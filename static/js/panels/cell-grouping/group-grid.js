@@ -80,7 +80,8 @@ function mount(host, ctx) {
         deps: { cells: () => (DataManager.getCells() || []).length, names: () => DataManager.allCellNames(), sources: groupSources().sources,
             refusal: (id) => codesRefusal(id, ctx.panelId), panelId: ctx.panelId, host }
     });
-    const bar = el('div', { class: 'cgg__bar' }, title, searchBox, viewGroup, exportButton, cellsExport.button, cellsExport.note);
+    const busyLabel = el('span', { class: 'cgg__busy', role: 'status', hidden: true, text: 'Updating…' });
+    const bar = el('div', { class: 'cgg__bar' }, title, busyLabel, searchBox, viewGroup, exportButton, cellsExport.button, cellsExport.note);
     const gridHost = el('div', { class: 'cgg__gridhost' });
     const foot = el('div', { class: 'cgg__foot', hidden: true });
     const root = el('div', { class: 'cgg', hidden: true }, bar, gridHost, foot);
@@ -506,6 +507,11 @@ function mount(host, ctx) {
         const snap = ctx.read();
         const reply = snap && snap.values && snap.values.reply;
         const recipe = ctx.recipe();
+        // a recompute that takes a moment: the groups of the last reply stay, dimmed, with "Updating…" until the next result
+        const busy = !!reply && typeof ctx.busy === 'function' && ctx.busy();
+        root.classList.toggle('cgg--busy', busy);
+        root.setAttribute('aria-busy', String(busy));
+        busyLabel.hidden = !busy;
         if (!reply) {
             root.hidden = true;
             return;

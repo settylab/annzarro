@@ -540,6 +540,78 @@ def test_a_gene_and_a_score_in_bins(page, served):
     assert _cards(page)[1]["title"] == "B score"
 
 
+# ------------------------------------------------------------------ 7b. a recompute shows that it is under way
+
+DEPTH_BINNED = {"source": {"type": "obs", "key": "depth"}, "binning": {"method": "equal_count", "bins": 4}}
+
+
+def _hold_recomputes(page):
+    """Hold every groups request that is not an estimate until the test lets it go (a throttled /data/cell_groups)."""
+    held = []
+
+    def handler(route):
+        body = json.loads(route.request.post_data or "{}")
+        if body.get("estimate_only"):
+            return route.continue_()
+        held.append(route)
+
+    page.route("**/api/v1/data/cell_groups*", handler)
+    return held
+
+
+def test_a_slow_recompute_dims_the_groups_and_says_updating(page, served):
+    _open(page, served, {GA: _grouping(partitionings=[DEPTH_BINNED])})
+    _ready(page)
+    held = _hold_recomputes(page)
+    page.click(f"{A} .az-card[data-index='0'] .az-card__edit")
+    page.select_option("[data-popover] .pbc-method", "equal_width")
+    until(page, "(s) => document.querySelector(s + ' .cgrp-status').dataset.state === 'computing'", A)
+    # past 300 ms: the groups of the last result stay, dimmed, with "Updating…" and a Cancel in the status strip
+    until(page, "(s) => !!document.querySelector(s + ' .cgg--busy')", A)
+    assert page.is_visible(f"{A} .cgg__busy") and page.inner_text(f"{A} .cgg__busy") == "Updating…"
+    assert page.get_attribute(f"{A} .cgg", "aria-busy") == "true"
+    until(page, "(s) => getComputedStyle(document.querySelector(s + ' .cgg__gridhost')).opacity === '0.5'", A)
+    assert _status(page)["actions"] == ["Cancel"]
+    assert held, "the recompute was asked for"
+    # the shared progress bar of the other panels comes once the wait passes progress_bar_s (10 s); before it there is none
+    assert page.query_selector(f"{A} .cgrp-status .source-progress") is None
+    until(page, "(s) => !!document.querySelector(s + ' .cgrp-status .source-progress')", A, timeout=30)
+    assert page.get_attribute(f"{A} .cgrp-status .source-progress", "role") == "progressbar"
+    for route in held:
+        route.continue_()
+    _ready(page)
+    until(page, "(s) => !document.querySelector(s + ' .cgg--busy')", A)
+    assert not page.is_visible(f"{A} .cgg__busy")
+    assert page.query_selector(f"{A} .cgrp-status .source-progress") is None, "the bar goes with the result"
+    assert page.get_attribute(f"{A} .cgg", "aria-busy") == "false"
+    assert _recipe(page)["partitionings"][0]["binning"]["method"] == "equal_width"
+
+
+def test_a_cancelled_recompute_clears_the_busy_state(page, served):
+    _open(page, served, {GA: _grouping(partitionings=[DEPTH_BINNED])})
+    _ready(page)
+    held = _hold_recomputes(page)
+    page.click(f"{A} .az-card[data-index='0'] .az-card__edit")
+    page.select_option("[data-popover] .pbc-method", "equal_width")
+    until(page, "(s) => !!document.querySelector(s + ' .cgg--busy')", A)
+    page.click(f"{A} .cgrp-action[data-action='cancel']")
+    until(page, "(s) => !document.querySelector(s + ' .cgg--busy') && document.querySelector(s + ' .cgrp-status').dataset.state !== 'computing'", A)
+    assert not page.is_visible(f"{A} .cgg__busy")
+
+
+def test_a_fast_recompute_does_not_flash_the_busy_state(page, served):
+    _open(page, served, {GA: _grouping(partitionings=[DEPTH_BINNED])})
+    _ready(page)
+    page.evaluate("""(s) => { window.__busySeen = false;
+        new MutationObserver(() => { if (document.querySelector(s + ' .cgg--busy')) window.__busySeen = true; })
+            .observe(document.querySelector(s), { subtree: true, attributes: true, attributeFilter: ['class'] }); }""", A)
+    page.click(f"{A} .az-card[data-index='0'] .az-card__edit")
+    page.select_option("[data-popover] .pbc-method", "equal_width")
+    until(page, "(id) => window.PanelManager.getPanel(id).getRecipe().partitionings[0].binning.method === 'equal_width'", GA)
+    _ready(page)
+    assert page.evaluate("() => window.__busySeen") is False
+
+
 # ------------------------------------------------------------------ 8. states from rewritten replies
 
 def _rewrite_estimate(page, seconds, tier="live"):

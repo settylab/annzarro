@@ -53,6 +53,7 @@ import {
     renameLevel, setRest, levelRows, SCORE_SOURCE, GROUP_SOURCE, TABLE_SOURCE
 } from './cell-grouping/factors.js';
 import { describeStatus, smallLine, noGroupReasons } from './cell-grouping/status.js';
+import { progressBar, paintProgress, barAfterS } from '../utils/source-notices.js';
 import { GROUP_GRID } from './cell-grouping/group-grid.js';
 import { factorColorsSection, levelSwatch, groupColorsSection, withOverride } from './cell-grouping/colours.js';
 import { factorColours } from '../utils/grouping-colours.js';
@@ -85,6 +86,11 @@ PARTS.groups = GROUP_GRID;
 
 const W = VOCABULARY.word;
 const fmt = (n) => Number(n).toLocaleString('en-US');
+
+/** The job states of a grouping on its way to a result (utils/source-notices.js ON_ITS_WAY). */
+const ON_ITS_WAY = Object.freeze(['estimating', 'queued', 'computing', 'updating']);
+/** A recompute shorter than this shows nothing: the groups are not dimmed and no "Updating…" flashes. */
+const BUSY_AFTER_MS = 300;
 
 const ADD_ENTRIES = Object.freeze([
     { entry: 'column', label: 'Column…', source: 'obs, obsm' },
@@ -850,6 +856,8 @@ const factorBody = (p) => stableStringify({ source: p.source, levels: p.levels |
         let D = null;
         let _handle = null;
         let _snap = null;
+        let _wait = { since: 0, key: null };    // since when the page has seen the job on its way (for "Updating…" and the bar)
+        let _waitTimer = null;
         let _visible = true;
         let _observer = null;
         let _missing = [];
@@ -926,6 +934,7 @@ const factorBody = (p) => stableStringify({ source: p.source, levels: p.levels |
         function cleanup() {
             for (const [target, type, fn] of _listeners.splice(0)) target.removeEventListener(type, fn);
             clearTimeout(_usedTimer);
+            clearTimeout(_waitTimer);
             release();
             if (_observer) _observer.disconnect();
             _observer = null;
@@ -1160,7 +1169,7 @@ const factorBody = (p) => stableStringify({ source: p.source, levels: p.levels |
         }
 
         function mountParts() {
-            const ctx = { panelId: _id, read: () => _snap, recipe: () => _recipe, set: setFields, shown, noGroup: () => !!_status && _status.isOpen() };
+            const ctx = { panelId: _id, read: () => _snap, recipe: () => _recipe, set: setFields, shown, noGroup: () => !!_status && _status.isOpen(), busy: () => _busy };
             if (PARTS.groups) _parts.push(PARTS.groups.mount(_dom.groups, ctx));
         }
 
@@ -1252,8 +1261,31 @@ const factorBody = (p) => stableStringify({ source: p.source, levels: p.levels |
             });
         }
 
+        let _busy = false;
+
+        /**
+         * The wait of a recompute made by the user's edit: the clock starts when the job is seen on its way and ends with its
+         * result, error or cancel. `_busy` (the grid dims, "Updating…") is true after BUSY_AFTER_MS; the progress bar of the
+         * shared painter comes at the server's progress_bar_s, as in the other panels. A held job (the user has not asked) is no wait.
+         */
+        function trackWait() {
+            const snap = _snap;
+            const waiting = !!snap && ON_ITS_WAY.includes(snap.state) && !snap.held && !snap.gate;
+            clearTimeout(_waitTimer);
+            _waitTimer = null;
+            if (!waiting) { _wait = { since: 0, key: null }; _busy = false; return 0; }
+            const t = performance.now();
+            if (!_wait.since) _wait = { since: t, key: snap.key };
+            const ms = t - _wait.since;
+            _busy = ms >= BUSY_AFTER_MS;
+            const left = _busy ? barAfterS() * 1000 - ms : BUSY_AFTER_MS - ms;
+            if (left > 0) _waitTimer = setTimeout(() => { _waitTimer = null; paint(); }, Math.ceil(left) + 5);
+            return ms / 1000;
+        }
+
         function paint() {
             if (!_dom) return;
+            const waited = trackWait();
             const desc = currentStatus();
             const s = shown();
             const reply = s ? s.reply : null;
@@ -1262,6 +1294,8 @@ const factorBody = (p) => stableStringify({ source: p.source, levels: p.levels |
                 reasons: reply ? noGroupReasons(s.made, reply, (i) => sourceName(s.made.partitionings[i].source, sourceTitle)) : [],
                 usedBy: _usedBy
             });
+            paintProgress(_status.element, progressBar(_snap, waited), desc.text);
+            _dom.root.classList.toggle('cgrp-busy', _busy);
             _dom.empty.hidden = desc.state !== 'empty';
             const drawn = [_recipe, reply, _missing.join(','), JSON.stringify([...cardNotes(desc)]), structureRead()];
             if (!_drawn || drawn.some((x, i) => x !== _drawn[i])) { _drawn = drawn; _factors.paint(); }

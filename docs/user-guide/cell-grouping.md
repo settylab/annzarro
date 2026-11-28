@@ -46,7 +46,7 @@ A Cell Grouping of cell type by age. The toolbar (1 to 3), a card for each facto
 
    The obs column list ends with the other groupings, under **Groupings**: a grouping can be a factor of another
    (up to 4 deep), and its groups are then the levels.
-3. Add more factors the same way, up to 8. The groups are counted and listed as soon as the server has them.
+3. Add more factors the same way, up to 8. The groups are counted and listed as soon as the server has them. While a change is being applied the status line says "Grouping … cells…" with **Cancel**. If the wait passes a third of a second, the list of groups is dimmed and marked "Updating…"; after 10 seconds a progress bar shows as well. The list returns to normal when the result arrives, or when the update fails or is cancelled.
 
 A gene or a cell is stored by name. It never follows the focus: "Use focused gene" fills the box once, and the factor
 then keeps that gene when the focus moves on.
