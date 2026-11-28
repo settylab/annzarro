@@ -47,8 +47,8 @@ import { stableStringify } from '../utils/url-history.js';
 import { VOCABULARY } from '../utils/vocabulary.js';
 import { RESERVED } from '../utils/level-id.js';
 import {
-    groupingReferences, missingFactors, obsmWidth, obsmKeys, obspKeys, layerList, factorKind, columnFactor, cellNamesFactor, geneFactor,
-    scoreFactor, tableFactor, groupingFactor, neighborsFactor, addFactorRefusal, cellNamesRefusal, referenceChoices, moveFactor,
+    groupingReferences, missingFactors, obsmWidth, obsmKeys, obspKeys, layerList, factorKind, columnFactor, geneFactor,
+    scoreFactor, tableFactor, groupingFactor, neighborsFactor, addFactorRefusal, referenceChoices, moveFactor,
     duplicateFactor, removeFactor, factorTitle, factorSummary, levelPreview, tickLevel, tickAll, tickNone, sortByCells, moveLevel,
     renameLevel, setRest, levelRows, SCORE_SOURCE, GROUP_SOURCE, TABLE_SOURCE
 } from './cell-grouping/factors.js';
@@ -87,12 +87,11 @@ const W = VOCABULARY.word;
 const fmt = (n) => Number(n).toLocaleString('en-US');
 
 const ADD_ENTRIES = Object.freeze([
-    { entry: 'column', label: 'Column…' },
-    { entry: 'cells', label: 'Cell names' },
-    { entry: 'gene', label: 'Gene…' },
-    { entry: 'score', label: 'Score…' },
-    { entry: 'table', label: 'Cell table…' },
-    { entry: 'neighbors', label: 'Neighbors of a cell…' }
+    { entry: 'column', label: 'Column…', source: 'obs, obsm' },
+    { entry: 'gene', label: 'Gene…', source: 'layer' },
+    { entry: 'score', label: 'Score…', source: 'layer' },
+    { entry: 'table', label: 'Cell table…', source: 'table' },
+    { entry: 'neighbors', label: 'Neighbors of a cell…', source: 'obsp' }
 ]);
 
 /**
@@ -150,11 +149,9 @@ function createFactors({ D, id, model, on }) {
     function paintMenu() {
         const m = model();
         D.clear(menu);
-        const cellsNote = cellNamesRefusal(m.cells);
-        for (const { entry, label } of ADD_ENTRIES) {
+        for (const { entry, label, source } of ADD_ENTRIES) {
             menu.appendChild(el('button', { type: 'button', role: 'menuitem', class: 'cgrp-add-item', data: { entry },
-                title: entry === 'cells' && cellsNote ? cellsNote : undefined,
-                on: { click: () => openRow(entry) } }, label));
+                on: { click: () => openRow(entry) } }, label, el('span', { class: 'cgrp-add-item__src', text: source })));
         }
         menu.hidden = !menuOpen;
         addBtn.setAttribute('aria-expanded', menuOpen ? 'true' : 'false');
@@ -205,6 +202,7 @@ function createFactors({ D, id, model, on }) {
                 if (type.value === 'obs') {
                     const index = (s.obs && s.obs.index) || '_index';
                     for (const c of ((s.obs && s.obs.columns) || []).filter((c) => c !== '_index' && c !== index)) key.appendChild(option(c, c));
+                    key.appendChild(option(index, `${index} (cell names)`));      // one group per cell, as the cell-name column of a subset of at most 2,000 cells
                     const groupings = referenceChoices(m.self, m.choices.groupings);
                     if (groupings.length) {
                         const og = el('optgroup', { label: 'Groupings' });
@@ -236,10 +234,6 @@ function createFactors({ D, id, model, on }) {
                 return { p, label: `add factor ${factorTitle(p, m.titleOf)}` };
             };
             validate = () => (key.value ? null : 'Choose a column.');
-        } else if (adding === 'cells') {
-            parts.push(el('span', { class: 'cgrp-addrow__fixed', text: 'obs index' }));
-            make = () => ({ p: cellNamesFactor(s), label: 'add factor cell names' });
-            validate = () => cellNamesRefusal(m.cells);
         } else if (adding === 'gene') {
             const layer = select('cgrp-addrow__key', 'Layer', ['X', ...layerList(s)].map((l) => option(l, l)));
             const gene = el('input', { type: 'text', class: 'form-control form-control-sm cgrp-addrow__gene', placeholder: 'Gene',

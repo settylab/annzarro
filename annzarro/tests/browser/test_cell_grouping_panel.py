@@ -13,7 +13,7 @@ under the small-group threshold), condition, sample, depth, a 50-wide obsm, laye
 5.  Close and reopen with the same id; a dataset switch keeps the recipe and names what is missing (GRP-13, GRP-14).
 6.  Settings: the small-groups choice (keep, collect, hide) and its status line; a separator edit asks for nothing
     (SHR-12, GRP-8).
-7.  Cell names as a factor: one group per cell (SHR-6).
+7.  The cell-name column as a factor: one group per cell (SHR-6); the Add factor menu names its sources.
 8.  The states of UX 2.6 that this store cannot reach by itself (slow, asks first, too many groups, obsm in the Update
     tier), from the route's own replies with the estimate or the result rewritten.
 9.  Loops: a menu option that would close a loop is unavailable with its reason; a loop from a link names the panels;
@@ -477,12 +477,34 @@ def test_settings_small_groups_keep_collect_hide_and_a_separator_that_asks_for_n
 
 # ------------------------------------------------------------------ 7. cell names
 
-def test_cell_names_make_one_group_per_cell(page, served):
+def test_the_cell_name_column_makes_one_group_per_cell(page, served):
+    """There is no Cell names entry: the cell-name column is chosen in Column… (obs), and gives one group per cell."""
     _open(page, served, {GA: _grouping()})
-    _add(page, "cells")
+    page.click(f"{A} .cgrp-add")
+    assert page.query_selector(f"{A} .cgrp-add-menu [data-entry='cells']") is None
+    page.click(f"{A} .cgrp-add")            # close the menu again
+    _add(page, "column", type_="obs", key="_index")
     _ready(page, text=f"{N:,} groups · {N:,} of {N:,} cells in a group")
     assert _recipe(page)["partitionings"] == [{"source": {"type": "obs", "key": "_index"}}]
     assert _cards(page)[0]["summary"] == f"categorical · {N:,} levels"
+
+
+def test_a_saved_grouping_with_cell_names_still_opens(page, served):
+    """A grouping saved with the retired Cell names entry is the same obs-index factor: it opens as a card, with Remove."""
+    _open(page, served, {GA: _grouping(partitionings=[{"source": {"type": "obs", "key": "_index"}}])})
+    _ready(page, text=f"{N:,} groups · {N:,} of {N:,} cells in a group")
+    assert _cards(page)[0]["summary"] == f"categorical · {N:,} levels"
+    page.click(f"{A} .az-card[data-index='0'] .az-card__more")
+    assert page.is_visible("[data-popover='card-menu'] [data-op='remove']")
+
+
+def test_the_add_menu_names_the_source_of_each_entry(page, served):
+    _open(page, served, {GA: _grouping()})
+    page.click(f"{A} .cgrp-add")
+    got = page.evaluate("""(s) => [...document.querySelectorAll(s + ' .cgrp-add-menu .cgrp-add-item')].map(b =>
+        [b.dataset.entry, b.firstChild.textContent, b.querySelector('.cgrp-add-item__src').textContent])""", A)
+    assert got == [["column", "Column…", "obs, obsm"], ["gene", "Gene…", "layer"], ["score", "Score…", "layer"],
+                   ["table", "Cell table…", "table"], ["neighbors", "Neighbors of a cell…", "obsp"]]
 
 
 def test_a_gene_and_a_score_in_bins(page, served):

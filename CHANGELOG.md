@@ -9,6 +9,7 @@ with the release after it. Older releases are listed on
 ## Unreleased
 
 ### Changed
+- **The Cell Grouping's Add factor menu says where each entry reads from, and loses "Cell names".** Each entry carries its source after the label (Column… obs, obsm; Gene… layer; Score… layer; Cell table… table; Neighbors of a cell… obsp), as the plot pickers do. One group per cell is the cell-name column in **Column…** (obs), the last in the list. A grouping saved with the old entry opens as before, now as a factor on that column.
 - **A new Gene Plot opens in 2D.** It draws the first two components of its embedding (for example PC1 against PC2); press **3D** to add the third component as the z axis. Saved views, panel sets and links that stored a 3D Gene Plot still open in 3D. The Cell Plot is unchanged.
 
 ### Fixed
