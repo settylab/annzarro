@@ -532,7 +532,7 @@ def test_link_round_trip_carries_the_recipe_and_nothing_computed(page, served):
     assert cfg["genes"] == ["GENE0001", "GENE0002", "KLF1"] and cfg["clip"] == 4 and cfg["method"] == "zscore_mean"
     assert cfg["version"] == 1 and cfg["down"] == [] and cfg["input"] == "X" and cfg["seed"] is None
     assert "currentEntries" not in cfg and "closedSelection" not in cfg, sorted(cfg)
-    assert set(cfg) <= {"id", "title", "genes", "down", "input", "method", "clip", "seed", "bins", "controls", "detect_above", "offered", "layers", "version", "controlsVisible"}
+    assert set(cfg) <= {"id", "title", "genes", "down", "input", "method", "clip", "seed", "bins", "controls", "detect_above", "offered", "layers", "version"}
     recipe_hash = page.evaluate("() => window.PanelManager.getPanel('gene-signature-S').getRecipeHash()")
 
     # the plot's filter was saved by id; closed, the signature goes into the link too
@@ -836,3 +836,58 @@ def test_ticking_and_clearing_never_move_the_gene_list(page, served):
     msg = page.locator(f"{S} .gsig-message")
     assert msg.get_attribute("title") == msg.inner_text()
     same("a long message in a narrow panel")
+
+
+def _usable(page, selector):
+    """Non-zero box, inside the tile, and the element is what a click at its centre reaches."""
+    return page.evaluate("""([tile, sel]) => {
+        const e = document.querySelector(tile + ' ' + sel), t = document.querySelector(tile).getBoundingClientRect();
+        if (!e) return false;
+        const r = e.getBoundingClientRect();
+        if (r.width <= 0 || r.height <= 0) return false;
+        if (r.left < t.left || r.right > t.right + 0.5 || r.top < t.top || r.bottom > t.bottom + 0.5) return false;
+        const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+        return top === e || e.contains(top); }""", [S, selector])
+
+
+def test_the_signature_tile_has_no_hide_controls_and_is_one_editor(page, served):
+    """An editor, not a visualization: no chevron, and search, add row and list are all there, in one controls block."""
+    _open_signature(page, served, with_plot=True)
+    assert page.locator(f"{S} .tile-toggle-controls").count() == 0
+    assert page.locator(f"{P} .tile-toggle-controls").count() == 1, "other panel types keep the chevron"
+    assert page.locator(f"{S} .gsig-searchbar").count() == 0
+    inside = page.evaluate("""(s) => { const c = document.querySelector(s + ' .gsig-controls');
+        return ['.gsig-search', ".gsig-toggle[title='Regular expression']", ".gsig-toggle[title='Match case']", '.gsig-add-row'].map(q => c.contains(c.ownerDocument.querySelector(s + ' ' + q))); }""", S)
+    assert inside == [True, True, True, True]
+    page.evaluate(f"() => document.querySelector('{S} .gsig-search').scrollIntoView({{block: 'center'}})")
+    for sel in (".gsig-search", ".gsig-toggle[title='Regular expression']", ".gsig-toggle[title='Match case']", ".gsig-addfrom"):
+        assert _usable(page, sel), f"{sel} not visible and usable"
+    # and it still searches: a regular expression with .* on, Aa off
+    page.click(f"{S} .gsig-toggle[title='Regular expression']")
+    _search(page, "^cd3.*d$")
+    assert [r["name"] for r in _rows(page)] == ["CD3D", "Cd3d"]
+    # the plot beside it still folds
+    page.click(f"{P} .tile-toggle-controls")
+    until(page, "(p) => document.querySelector(p + ' .plot-controls').style.display === 'none'", P)
+
+
+def test_a_view_saved_with_the_signatures_controls_hidden_opens_with_everything_shown(page, served):
+    """The operator's link: controlState false for the signature (and controlsVisible false in its config). Shown whole, saved without it."""
+    root, store = served
+    view = {"v": 1, "layout": {"v": 1, "hierarchy": [{"type": "split", "direction": "horizontal",
+            "panes": [{"percentage": 50}, {"percentage": 50}],
+            "children": [{"type": "tile", "id": SIG, "controlsVisible": False}, {"type": "tile", "id": "gene-plot-P", "controlsVisible": True}]}],
+            "controlState": {SIG: False, "gene-plot-P": True},
+            "panelConfigs": {SIG: _sig_cfg(["KLF1", "ACTB"], controlsVisible=False), "gene-plot-P": _plot_cfg()}}}
+    enc = base64.urlsafe_b64encode(json.dumps(view).encode()).decode().rstrip("=")
+    page.goto(f"{root}/?dataset_path={urllib.parse.quote(store, safe='/')}#view={enc}")
+    page.wait_for_selector(f"{S} .gsig-grid .gsig-row", timeout=30000)
+    page.wait_for_selector(f"{P} .js-plotly-plot", timeout=30000)
+    assert page.evaluate("(s) => document.querySelector(s + ' .gsig-controls').style.display", S) == "flex"
+    for sel in (".gsig-search", ".gsig-toggle[title='Regular expression']", ".gsig-toggle[title='Match case']", ".gsig-addfrom"):
+        assert _usable(page, sel), sel
+    _search(page, "klf")
+    assert [r["name"] for r in _rows(page)] == ["KLF1"]
+    saved = page.evaluate("() => window.sessionManager.captureView()")["layout"]
+    assert SIG not in saved["controlState"] and saved["controlState"]["gene-plot-P"] is True
+    assert "controlsVisible" not in saved["panelConfigs"][SIG]

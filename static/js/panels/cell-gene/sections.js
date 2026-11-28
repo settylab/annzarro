@@ -113,7 +113,7 @@ const DEFAULT_LABEL_EDGES = Object.freeze({ x: 'min', y: 'max' });
 
 /**
  * The 3D labels' options (Plot Options ▸ Axes, in 3D): `{side?: 'fixed', edges?: {x, y}, justify?: 'left'|'right'|'center',
- * rotation?: 'along'|'across'|'angle', angle?: number, padding?: number}`, defaults left out; null when nothing but
+ * rotation?: 'along'|'across'|'xvertical'|'angle', angle?: number, padding?: number}`, defaults left out; null when nothing but
  * defaults is left.
  */
 function cleanLabels3d(raw, problems) {
@@ -133,7 +133,7 @@ function cleanLabels3d(raw, problems) {
     // Rotation: Horizontal (the default, absent), Along or Across the axis, or Angle with `angle` from -90 to 90 (Plotly's,
     // clockwise; 0 absent). A number as the rotation is read as an Angle of it
     if ('rotation' in raw) {
-        if (raw.rotation === 'along' || raw.rotation === 'across' || raw.rotation === 'angle') out.rotation = raw.rotation;
+        if (raw.rotation === 'along' || raw.rotation === 'across' || raw.rotation === 'xvertical' || raw.rotation === 'angle') out.rotation = raw.rotation;
         else if (isNumber(raw.rotation)) { out.rotation = 'angle'; out.angle = raw.rotation; }
         else if (raw.rotation !== 'horizontal') problems.push(`labels3d: rotation ${JSON.stringify(raw.rotation)} is not known, horizontal used`);
     }

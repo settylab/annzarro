@@ -411,3 +411,66 @@ def test_grid_off_keeps_the_tick_labels_on_the_first_draw(page, server):
     assert _full(page, A, "xaxis.showgrid") is False
     assert _full(page, A, "xaxis.showticklabels") is True
     assert page.evaluate("(id) => (%s)(id).querySelectorAll('.xtick text').length > 0" % GD, A)
+
+
+def _bar_vs_axis(page, pid):
+    """The bar as drawn against the x range on screen: its length in coordinate units, its label, the width in view."""
+    return page.evaluate("""(id) => { const gd = (%s)(id); const r = gd._fullLayout.xaxis.range; const w = Math.abs(r[1] - r[0]);
+        const s = gd.layout.shapes.find(s => s.name === 'az-scalebar'); const a = gd.layout.annotations.find(a => a.name === 'az-scalebar');
+        return {len: Math.abs(s.x1 - s.x0), label: parseFloat(a.text), width: w, range: r.slice()}; }""" % GD, pid)
+
+
+def _bar_is_true(page, pid):
+    b = _bar_vs_axis(page, pid)
+    assert abs(b["len"] - b["label"]) < 1e-6 * max(1, b["len"]), b            # the label is the line's length
+    assert 0.5 * b["width"] / 5 <= b["len"] <= 2 * b["width"] / 5, b          # about a fifth of the width in view
+    return b
+
+
+def test_scale_bar_does_not_widen_the_axis_through_resizes(page, server):
+    """Plotly fits an autoranged axis around shapes: the bar, 4% in from the edge, widened the range at every fit after a
+    resize, so a plot resized narrow and back zoomed out step by step and the bar stopped matching the view.
+
+    The guarantee: at a given size, a fit again (Reset axes, a redraw) never leaves the x range wider than the first
+    fit at that size by more than 1%. The fit is the same or a little narrower, because the bar is taken off for it
+    (so the settled range is one of two, the second up to about 12% narrower; that is not asserted). The old code grew
+    the range by about 2.5% per fit (10.9 to 11.2 wide at 400 px, and [-5.3, 5.3] to [-7.0, 7.8] over six fits). The
+    label is always the bar's length. The wait is for the plot to settle (x range and bar unchanged over 10 animation
+    frames), not for any of the relayouts the bar's own redraw makes."""
+    _open(page, server, _cfgs(extra_a={"showScaleBar": True}))
+    page.wait_for_function("(id) => (%s)(id).layout.shapes && (%s)(id).layout.shapes.some(s => s.name === 'az-scalebar')" % (GD, GD), arg=A)
+    fit = """async (id) => { const gd = (%s)(id);
+        await Plotly.relayout(gd, {'xaxis.autorange': true, 'yaxis.autorange': true});
+        const view = () => JSON.stringify([gd._fullLayout.xaxis.range, (gd.layout.shapes || []).map(s => [s.x0, s.x1])]);
+        let last = view(), same = 0;
+        while (same < 10) { await new Promise(r => requestAnimationFrame(r)); const now = view(); same = now === last ? same + 1 : 0; last = now; } }""" % GD
+    for width in (500, 1500, 400, 1200, 400, 1500):
+        page.set_viewport_size({"width": width, "height": 1000})
+        page.wait_for_function("(id) => { const gd = (%s)(id); return Math.abs(gd._fullLayout.width - gd.clientWidth) < 1"
+                               " && gd.layout.shapes.some(s => s.name === 'az-scalebar'); }" % GD, arg=A)
+        page.evaluate(fit, A)
+        first = _bar_is_true(page, A)
+        for _ in range(3):
+            page.evaluate(fit, A)
+            again = _bar_is_true(page, A)
+            assert again["width"] <= 1.01 * first["width"], (width, first, again)
+
+
+def test_hidden_z_row_is_left_alone_and_filled_when_3d_turns_on(page, server):
+    """With 3D off the z row is hidden and its setting is null: filling its selectors is a no-op, not a throw, and turning
+    3D on afterwards builds the row (a source, an item list)."""
+    _open(page, server)
+    assert page.evaluate("""async (id) => {
+        const UI = await import('/static/js/panels/plot-utilities/panel-ui-update.js');
+        const { DataManager } = await import('/static/js/data-manager.js');
+        const root = document.querySelector(`.tile[data-tile-id="${id}"]`);
+        const structure = await DataManager.getDatasetStructure();
+        UI.setupAxisSelector(root, 'z', null, 'cells', structure, { consumer: 'cell-plot', roles: ['z'], aggregate: true });
+        document.dispatchEvent(new Event('annzarro:panels-changed'));
+        return true; }""", A)
+    toggle = f"#z-axis-toggle-{A}"
+    page.click(toggle)
+    page.wait_for_function("(id) => { const z = document.querySelector(`#z-axis-container-${id}`);"
+                           " const c = z && z.querySelector('.axis-column-select');"
+                           " return z && z.offsetParent !== null && c && c.options.length > 1 && !!z.querySelector('.axis-key-select').value; }", arg=A)
+    page.wait_for_function("(id) => { const gd = (%s)(id); return gd.data.some(t => t.type === 'scatter3d'); }" % GD, arg=A)

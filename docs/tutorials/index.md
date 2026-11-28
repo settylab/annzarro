@@ -1,6 +1,6 @@
 # Tutorials
 
-Worked analyses on the demonstration data, each answering one question. Several end in a view
+Each tutorial shows a set of AnnZarro features at work on the demonstration data, through one question about it. Several end in a view
 that appears as a figure in the AnnZarro paper; those figures are marked where they occur and show the
 interface of the version the paper cites.
 

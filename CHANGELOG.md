@@ -8,6 +8,28 @@ with the release after it. Older releases are listed on
 
 ## Unreleased
 
+## 0.8.1 (2026-11-28)
+
+### Added
+- **Upright x labels in the 3D Cell-Gene Plot.** **Plot Options ▸ Axes ▸ Rotation** has a new choice, **X vertical, Y horizontal**: the names along the x axis stand upright (turned 90°) and the names along the y axis stay level. They keep to it as you turn the scene and with **Swap axes**.
+
+### Changed
+- **The Gene Signature and Cell Grouping panels have no Hide Controls.** They are editors, with nothing in them but controls, so their tiles lose the chevron and are shown whole: the Gene Signature's search, add row and list, the Cell Grouping's toolbar, factors and groups. A saved view, panel set or link that had hidden their controls opens with everything shown, and saving it again no longer stores a hidden state. Other panels keep Hide Controls.
+- **The Cell Grouping's Add factor menu says where each entry reads from, and loses "Cell names".** Each entry carries its source after the label (Column… obs, obsm; Gene… layer; Score… layer; Cell table… table; Neighbors of a cell… obsp), as the plot pickers do. One group per cell is the cell-name column in **Column…** (obs), the last in the list. A grouping saved with the old entry opens as before, now as a factor on that column.
+- **A new Gene Plot opens in 2D.** It draws the first two components of its embedding (for example PC1 against PC2); press **3D** to add the third component as the z axis. Saved views, panel sets and links that stored a 3D Gene Plot still open in 3D. The Cell Plot is unchanged.
+
+### Fixed
+- **A Cell Grouping now shows that it is recomputing.** After a change to a factor (the method or number of bins, a level ticked, a factor added), the groups sat unchanged with no sign that anything was running. When the update takes more than a third of a second, the group list is dimmed and says "Updating…" until the new groups arrive, and the status line says "Grouping … cells…" with **Cancel**; after 10 seconds it also shows the progress bar the other panels show. A quick update changes nothing on screen. The dimming ends with the result, an error or Cancel.
+- **A plot whose input the open dataset lacks no longer says it is "too large to compute".** After switching to a dataset without a column a grouping or Cell Count Plot reads, the notice said "'Grouping 1' is too large to compute here, so it was not run". It now says "'Grouping 1' was not computed." and names the missing input ("midres_celltype is not in this dataset").
+- **A score in a table below the fold now starts when you scroll to it.** A gene-score column of a cell table that was off screen when the page loaded stayed at "Computing" for good, with a Cancel button that did nothing: nothing started it when the table came into view (scrolling, or a panel above it closing). It starts at once now. Until then the notice says "'Gene Signature 1' starts when it is on screen." (it said "Computing"), and Cancel on a score that has not started ends the wait.
+- In a Cell Plot or Gene Plot that is still drawing for the first time, the axis and colour menus are held (greyed, "Loading…") until the plot is ready to take a choice, instead of showing a choice the plot then ignored.
+- In a 3D plot, the axis labels now keep following the scene while you hold the mouse button after turning it, rather than waiting for you to move again or let go.
+- **Venn and UpSet sets on numeric categories.** A "Levels of a column" set on a column whose categories are integers past 2^53 now picks and counts the right level; before, the level the page named could match another level or none.
+- **The scale bar no longer zooms the plot out step by step as you resize.** With the scale bar on, each fit of the axes after a resize (or Reset axes) widened the view a little more, because the bar sits in the margin and the fit grew to include it, so a plot resized narrow and back showed more margin each time. A refit now never leaves the view wider than the first fit at that size. The bar's label is always its length in coordinate units.
+
+### Docs
+- The tutorials are titled by the AnnZarro feature each one shows (for example "Dot plots and heatmaps with the Cell-Gene Plot"); the question each answers about the data is now its first line.
+
 ## 0.8.0 (2026-11-26)
 
 ### Added

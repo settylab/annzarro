@@ -1,5 +1,7 @@
 (tut-group-statistics)=
-# Do cell types respond to age in the same way? Gene statistics over groups of cells
+# Gene statistics over groups of cells
+
+*The question: do cell types respond to age in the same way?*
 
 The store holds Kompot's estimate {cite:p}`otto2025kompot`, for every cell and gene, of how expression changes from
 young to old mice. This tutorial summarises it over whole cell types: each gene's mean fold change over the cells of a

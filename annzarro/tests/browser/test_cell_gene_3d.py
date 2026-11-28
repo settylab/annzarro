@@ -509,6 +509,48 @@ def test_rotation_horizontal_angle_and_along_the_axis_as_rendered(page, served):
     until(page, "(id) => !('labels3d' in window.PanelManager.getPanel(id).getConfig())", P)
 
 
+ANGLES_OF = """([s, name]) => { const g = document.querySelector(s);
+  return g._fullLayout.scene.annotations.map((a, i) => { if (a.name !== name) return null;
+    const t = g.querySelector(`g.annotation-scene[data-index="${i}"] .annotation-text-g`);
+    const m = t && /rotate\\(([-\\d.e]+)/.exec(t.getAttribute('transform') || ''); return m ? Number(m[1]) : null; }).filter(v => v !== null); }"""
+
+
+def _upright(page, x_want):
+    """x labels at `x_want` degrees and y labels level, as drawn (the SVG rotate of each label)."""
+    until(page, "([s, a]) => { const x = (" + ANGLES_OF + ")([s, 'x label']); const y = (" + ANGLES_OF + ")([s, 'y label']);"
+                " return x.length > 0 && y.length > 0 && x.every(v => Math.abs(v - a) < 0.5) && y.every(v => Math.abs(v) < 0.5); }",
+          [PLOT, x_want], timeout=15)
+
+
+@pytest.mark.parametrize("swap", [False, True])
+@pytest.mark.parametrize("mode", ["heatmap", "dots"])
+def test_rotation_x_vertical_y_horizontal_as_rendered(page, served, mode, swap):
+    _open3d(page, served, genes=8, view="3d", mode=mode, swap=swap, labels3d={"rotation": "xvertical"})
+    _mesh_drawn(page)
+    _labels(page)
+    _upright(page, 90)
+    # dragged: the labels move to other edges, the angles stay
+    _drag_until(page, lambda eye: eye["y"] > 0.3)
+    _upright(page, 90)
+    assert _config(page)["labels3d"] == {"rotation": "xvertical"}
+    for camera in Z_CLEAR[1:]:
+        page.evaluate("([s, c]) => window.Plotly.relayout(document.querySelector(s), {'scene.camera': c})", [PLOT, camera])
+        _upright(page, 90)
+        # no label crosses into the plot box worse than Horizontal does: titles clear the labels
+        # settled first: every label's rendered box unchanged across two animation frames; then one assertion
+        until(page, """(s) => { const g = document.querySelector(s); const now = JSON.stringify(g._fullLayout.scene.annotations.map((a, i) => {
+          const r = g.querySelector(`g.annotation-scene[data-index="${i}"] rect.bg`); const b = r && r.getBoundingClientRect();
+          return b ? [b.x, b.y, b.width, b.height] : null; }));
+          const same = window.__w58prev === now; window.__w58prev = now; return same && !now.includes('null'); }""", PLOT, timeout=15)
+        _assert_titles_clear(_labels(page))
+    # changed back and forth through Plot Options: one config value
+    _set_option(page, "labels3dRotation", "horizontal")
+    until(page, "(id) => !('labels3d' in window.PanelManager.getPanel(id).getConfig())", P)
+    _set_option(page, "labels3dRotation", "xvertical")
+    until(page, "(id) => (window.PanelManager.getPanel(id).getConfig().labels3d || {}).rotation === 'xvertical'", P)
+    _upright(page, 90)
+
+
 Z_CLEAR = [None,
            {"eye": {"x": 1.6, "y": 1.6, "z": 1.1}, "center": {"x": 0, "y": 0, "z": 0}, "up": {"x": 0, "y": 0, "z": 1}},
            {"eye": {"x": -1.2, "y": -1.9, "z": 0.9}, "center": {"x": 0, "y": 0, "z": 0}, "up": {"x": 0, "y": 0, "z": 1}}]

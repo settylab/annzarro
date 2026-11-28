@@ -377,7 +377,8 @@ A tile header.
 1. **Title.** Click it and type to rename the panel. The title is saved with the panel and
    shown in panel sets.
 2. **Toggle Controls** (chevron) shows or hides the panel's controls. Hide them to give the plot
-   the whole tile; your settings are kept.
+   the whole tile; your settings are kept. A Gene Signature or Cell Grouping tile has no such
+   chevron: it is an editor, all controls, and is always shown whole.
 3. **Split side by side** puts a new, empty pane to the right of this tile.
 4. **Split top and bottom** puts a new, empty pane below this tile.
 5. **Close** removes the tile. Its settings are kept under **Duplicate or Reopen Panel**.
@@ -398,11 +399,11 @@ The keys for these buttons are in {ref}`keyboard-shortcuts`.
    ```
 
 2. In the right pane, click **Gene Plot**. A gene plot opens there: genes at `varm/PCs`
-   columns 0, 1 and 2 in 3D, coloured by `var/highly_variable`.
+   columns 0 and 1 in 2D (press **3D** to add column 2), coloured by `var/highly_variable`.
 
    ```{figure} ../_static/screens/user-guide/ui-two-panels.png
    :class: screenshot
-   :alt: Two tiles side by side, a cell UMAP coloured by leiden on the left and a 3D gene plot of varm PCs coloured by highly_variable on the right.
+   :alt: Two tiles side by side, a cell UMAP coloured by leiden on the left and a gene plot of varm PCs coloured by highly_variable on the right.
 
    A cell plot and a gene plot side by side, controls hidden.
    ```

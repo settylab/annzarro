@@ -184,7 +184,7 @@ const cellGene = Object.freeze({
             justify: 'Justify',
             justifies: Object.freeze({ auto: 'Auto', left: 'Left', right: 'Right', center: 'Center' }),
             rotation: 'Rotation',
-            rotations: Object.freeze({ horizontal: 'Horizontal', along: 'Along the axis', across: 'Across the axis', angle: 'Angle' }),
+            rotations: Object.freeze({ horizontal: 'Horizontal', along: 'Along the axis', across: 'Across the axis', xvertical: 'X vertical, Y horizontal', angle: 'Angle' }),
             angle: 'Angle (°, clockwise)',
             padding: 'Padding (px)',
             sideHelp: 'Auto puts the gene and group names on the edges nearer you as the plot turns; Fixed keeps the edges they are on now.',

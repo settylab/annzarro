@@ -2,7 +2,7 @@ import { legacyFont } from '../utils/fonts.js';
 import { initAutoPointStyle } from '../utils/point-style.js';
 import { focusedOptionLabel } from './plot-utilities/panel-ui-update.js';
 import { attachPlotUndo } from './plot-utilities/plot-undo.js';
-import { createPanelStructure, initializeUIState, checkDatasetLoadingStatus } from './plot-utilities/panel-ui-make.js';
+import { createPanelStructure, initializeUIState, checkDatasetLoadingStatus, holdAxisControls } from './plot-utilities/panel-ui-make.js';
 import { loadDataAndCreatePlot } from './plot-utilities/plot-make.js';
 import { highlightFocusedEntity, updatePlotOnTableChange, refocusAxisOnEntity } from './plot-utilities/plot-update.js';
 import { followSessionDefault } from './plot-utilities/plot-aesthetics-menu.js';
@@ -46,7 +46,10 @@ const GenePlotPanel = (function() {
         const _settings = {
             x: undefined,
             y: undefined,
-            z: undefined, // undefined will try to set this, null will force 2d
+            // A new panel (options name no axis at all) opens in 2D: the 3D button picks the third component.
+            // Stored options that say nothing about z (undefined) keep the old meaning: the init picks a
+            // third axis, 3D. null forces 2D.
+            z: (options.x === undefined && options.z === undefined) ? null : undefined,
             color: { type: 'none', key: '', column: '' }, // Start with no coloring
             pointSize: (Config && Config.DEFAULTS && Config.DEFAULTS.POINT_SIZE) || 5,
             pointOpacity: (Config && Config.DEFAULTS && Config.DEFAULTS.POINT_OPACITY) || 0.7,
@@ -116,8 +119,10 @@ const GenePlotPanel = (function() {
                 
                 // Set up event listeners (these work even when no dataset is loaded)
                 _setupEventListeners();
+                holdAxisControls(_controlsContainer, false);
                 if (_undo) _undo.settled();
             } catch (error) {
+                holdAxisControls(_controlsContainer, false);
                 console.error('Error initializing panel:', error);
                 console.error(error.stack);
                 if (_plotContainer) {

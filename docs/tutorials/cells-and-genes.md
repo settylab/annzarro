@@ -1,5 +1,7 @@
 (tut-cells-and-genes)=
-# Where does a gene change, and how do two cells differ?
+# Read a cells × genes layer one gene or one cell at a time
+
+*The question: where does a gene change, and how do two cells differ?*
 
 Kompot {cite:p}`otto2025kompot` estimates a fold change for every cell and every gene: a cells x
 genes layer. Summarised per gene, it gives a volcano. But a gene with a mean change near zero can

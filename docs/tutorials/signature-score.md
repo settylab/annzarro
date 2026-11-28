@@ -1,5 +1,7 @@
 (tut-signature)=
-# Is the stem cell ageing response kept as cells differentiate? Gene lists from cut-offs, as signatures
+# Gene signatures from cut-offs, scored on every cell
+
+*The question: is the stem cell ageing response kept as cells differentiate?*
 
 The store holds a fold change for every cell and gene, from Kompot {cite:p}`otto2025kompot`. This page turns thresholds on
 that result into gene lists, scores each list on every cell as a **Gene Signature**, and follows the lists along a
@@ -209,7 +211,7 @@ Both changes are large in HSC and near zero from LMPP on: the HSC row is the onl
 
 ## 4. The list on the volcano
 
-Add a **Gene Plot** (it opens in 3D: press **3D** to turn that off, and set **Color** to **None (constant)**). **X** `var`
+Add a **Gene Plot** (it opens in 2D; set **Color** to **None (constant)**). **X** `var`
 `kompot_de_Young_to_Old_mean_lfc`, **Y** `var` `kompot_de_Young_to_Old_mahalanobis`, and in **Table** choose **Falls in
 HSCs**: its genes are drawn in colour.
 

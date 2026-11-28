@@ -13,7 +13,7 @@ under the small-group threshold), condition, sample, depth, a 50-wide obsm, laye
 5.  Close and reopen with the same id; a dataset switch keeps the recipe and names what is missing (GRP-13, GRP-14).
 6.  Settings: the small-groups choice (keep, collect, hide) and its status line; a separator edit asks for nothing
     (SHR-12, GRP-8).
-7.  Cell names as a factor: one group per cell (SHR-6).
+7.  The cell-name column as a factor: one group per cell (SHR-6); the Add factor menu names its sources.
 8.  The states of UX 2.6 that this store cannot reach by itself (slow, asks first, too many groups, obsm in the Update
     tier), from the route's own replies with the estimate or the result rewritten.
 9.  Loops: a menu option that would close a loop is unavailable with its reason; a loop from a link names the panels;
@@ -306,8 +306,7 @@ def test_job5_a_link_carries_the_recipe_and_nothing_computed_open_and_closed(pag
           open_ids=(GA, TA))
     _ready(page)
     cfg = page.evaluate("() => window.sessionManager.captureView()")["layout"]["panelConfigs"][GA]
-    assert set(cfg) <= {"id", "title", "version", "partitionings", "separator", "small", "offered", "layers", "detect_above",
-                        "controlsVisible"}, sorted(cfg)
+    assert set(cfg) <= {"id", "title", "version", "partitionings", "separator", "small", "offered", "layers", "detect_above"}, sorted(cfg)
     assert cfg["partitionings"] == [renamed, CONDITION] and cfg["separator"] == " / " and cfg["small"] == {"mode": "collect"}
     assert "groups" not in json.dumps(cfg) and "n_shown" not in json.dumps(cfg)
 
@@ -477,12 +476,34 @@ def test_settings_small_groups_keep_collect_hide_and_a_separator_that_asks_for_n
 
 # ------------------------------------------------------------------ 7. cell names
 
-def test_cell_names_make_one_group_per_cell(page, served):
+def test_the_cell_name_column_makes_one_group_per_cell(page, served):
+    """There is no Cell names entry: the cell-name column is chosen in Column… (obs), and gives one group per cell."""
     _open(page, served, {GA: _grouping()})
-    _add(page, "cells")
+    page.click(f"{A} .cgrp-add")
+    assert page.query_selector(f"{A} .cgrp-add-menu [data-entry='cells']") is None
+    page.click(f"{A} .cgrp-add")            # close the menu again
+    _add(page, "column", type_="obs", key="_index")
     _ready(page, text=f"{N:,} groups · {N:,} of {N:,} cells in a group")
     assert _recipe(page)["partitionings"] == [{"source": {"type": "obs", "key": "_index"}}]
     assert _cards(page)[0]["summary"] == f"categorical · {N:,} levels"
+
+
+def test_a_saved_grouping_with_cell_names_still_opens(page, served):
+    """A grouping saved with the retired Cell names entry is the same obs-index factor: it opens as a card, with Remove."""
+    _open(page, served, {GA: _grouping(partitionings=[{"source": {"type": "obs", "key": "_index"}}])})
+    _ready(page, text=f"{N:,} groups · {N:,} of {N:,} cells in a group")
+    assert _cards(page)[0]["summary"] == f"categorical · {N:,} levels"
+    page.click(f"{A} .az-card[data-index='0'] .az-card__more")
+    assert page.is_visible("[data-popover='card-menu'] [data-op='remove']")
+
+
+def test_the_add_menu_names_the_source_of_each_entry(page, served):
+    _open(page, served, {GA: _grouping()})
+    page.click(f"{A} .cgrp-add")
+    got = page.evaluate("""(s) => [...document.querySelectorAll(s + ' .cgrp-add-menu .cgrp-add-item')].map(b =>
+        [b.dataset.entry, b.firstChild.textContent, b.querySelector('.cgrp-add-item__src').textContent])""", A)
+    assert got == [["column", "Column…", "obs, obsm"], ["gene", "Gene…", "layer"], ["score", "Score…", "layer"],
+                   ["table", "Cell table…", "table"], ["neighbors", "Neighbors of a cell…", "obsp"]]
 
 
 def test_a_gene_and_a_score_in_bins(page, served):
@@ -516,6 +537,78 @@ def test_a_gene_and_a_score_in_bins(page, served):
     sent = [c for c in _requests(page) if any(p["source"]["type"] == "gene-score" for p in c.get("partitionings", []))]
     assert sent and sent[-1]["partitionings"][1]["source"]["recipe"]["genes"] == sig["genes"], [json.dumps(c)[:300] for c in page.calls]
     assert _cards(page)[1]["title"] == "B score"
+
+
+# ------------------------------------------------------------------ 7b. a recompute shows that it is under way
+
+DEPTH_BINNED = {"source": {"type": "obs", "key": "depth"}, "binning": {"method": "equal_count", "bins": 4}}
+
+
+def _hold_recomputes(page):
+    """Hold every groups request that is not an estimate until the test lets it go (a throttled /data/cell_groups)."""
+    held = []
+
+    def handler(route):
+        body = json.loads(route.request.post_data or "{}")
+        if body.get("estimate_only"):
+            return route.continue_()
+        held.append(route)
+
+    page.route("**/api/v1/data/cell_groups*", handler)
+    return held
+
+
+def test_a_slow_recompute_dims_the_groups_and_says_updating(page, served):
+    _open(page, served, {GA: _grouping(partitionings=[DEPTH_BINNED])})
+    _ready(page)
+    held = _hold_recomputes(page)
+    page.click(f"{A} .az-card[data-index='0'] .az-card__edit")
+    page.select_option("[data-popover] .pbc-method", "equal_width")
+    until(page, "(s) => document.querySelector(s + ' .cgrp-status').dataset.state === 'computing'", A)
+    # past 300 ms: the groups of the last result stay, dimmed, with "Updating…" and a Cancel in the status strip
+    until(page, "(s) => !!document.querySelector(s + ' .cgg--busy')", A)
+    assert page.is_visible(f"{A} .cgg__busy") and page.inner_text(f"{A} .cgg__busy") == "Updating…"
+    assert page.get_attribute(f"{A} .cgg", "aria-busy") == "true"
+    until(page, "(s) => getComputedStyle(document.querySelector(s + ' .cgg__gridhost')).opacity === '0.5'", A)
+    assert _status(page)["actions"] == ["Cancel"]
+    assert held, "the recompute was asked for"
+    # the shared progress bar of the other panels comes once the wait passes progress_bar_s (10 s); before it there is none
+    assert page.query_selector(f"{A} .cgrp-status .source-progress") is None
+    until(page, "(s) => !!document.querySelector(s + ' .cgrp-status .source-progress')", A, timeout=30)
+    assert page.get_attribute(f"{A} .cgrp-status .source-progress", "role") == "progressbar"
+    for route in held:
+        route.continue_()
+    _ready(page)
+    until(page, "(s) => !document.querySelector(s + ' .cgg--busy')", A)
+    assert not page.is_visible(f"{A} .cgg__busy")
+    assert page.query_selector(f"{A} .cgrp-status .source-progress") is None, "the bar goes with the result"
+    assert page.get_attribute(f"{A} .cgg", "aria-busy") == "false"
+    assert _recipe(page)["partitionings"][0]["binning"]["method"] == "equal_width"
+
+
+def test_a_cancelled_recompute_clears_the_busy_state(page, served):
+    _open(page, served, {GA: _grouping(partitionings=[DEPTH_BINNED])})
+    _ready(page)
+    held = _hold_recomputes(page)
+    page.click(f"{A} .az-card[data-index='0'] .az-card__edit")
+    page.select_option("[data-popover] .pbc-method", "equal_width")
+    until(page, "(s) => !!document.querySelector(s + ' .cgg--busy')", A)
+    page.click(f"{A} .cgrp-action[data-action='cancel']")
+    until(page, "(s) => !document.querySelector(s + ' .cgg--busy') && document.querySelector(s + ' .cgrp-status').dataset.state !== 'computing'", A)
+    assert not page.is_visible(f"{A} .cgg__busy")
+
+
+def test_a_fast_recompute_does_not_flash_the_busy_state(page, served):
+    _open(page, served, {GA: _grouping(partitionings=[DEPTH_BINNED])})
+    _ready(page)
+    page.evaluate("""(s) => { window.__busySeen = false;
+        new MutationObserver(() => { if (document.querySelector(s + ' .cgg--busy')) window.__busySeen = true; })
+            .observe(document.querySelector(s), { subtree: true, attributes: true, attributeFilter: ['class'] }); }""", A)
+    page.click(f"{A} .az-card[data-index='0'] .az-card__edit")
+    page.select_option("[data-popover] .pbc-method", "equal_width")
+    until(page, "(id) => window.PanelManager.getPanel(id).getRecipe().partitionings[0].binning.method === 'equal_width'", GA)
+    _ready(page)
+    assert page.evaluate("() => window.__busySeen") is False
 
 
 # ------------------------------------------------------------------ 8. states from rewritten replies
@@ -640,28 +733,39 @@ def test_a_new_grouping_is_titled_grouping_1_and_other_types_keep_their_label(pa
 
 # ------------------------------------------------------------------ 11. Toggle Controls
 
-def test_toggle_controls_hides_and_shows_the_grouping_bar_and_a_table_still_toggles(page, served):
+def test_the_grouping_tile_has_no_hide_controls_and_a_table_still_toggles(page, served):
     _open(page, served, {GA: _grouping(partitionings=[CELL_TYPE]), TA: _table()}, open_ids=(GA, TA))
     _ready(page)
     page.wait_for_selector(f"{T} .table-controls", timeout=30000)
     shown = "(s) => { const e = document.querySelector(s); return !!e && getComputedStyle(e).display !== 'none' && !e.closest('[hidden]'); }"
-    # a button inside the hidden toolbar: it takes no space (the toolbar is hidden, the button's own display is not)
     drawn = "(s) => { const e = document.querySelector(s); return !!e && e.getClientRects().length > 0; }"
+    assert page.locator(f"{A} .tile-toggle-controls").count() == 0
+    assert page.locator(f"{T} .tile-toggle-controls").count() == 1
     assert page.evaluate(shown, f"{A} .cgrp-controls") and page.evaluate(drawn, f"{A} .cgrp-settings-btn")
-    page.click(f"{A} .tile-toggle-controls")
-    until(page, f"() => !({shown})('{A} .cgrp-controls')")
-    assert not page.evaluate(drawn, f"{A} .cgrp-settings-btn"), "Settings hide with the controls (UX 2.1)"
-    assert not page.evaluate(drawn, f"{A} .az-card__edit"), "so does Edit: the cards are one line each"
-    assert page.evaluate(shown, f"{A} .cgrp-status") and page.evaluate(shown, f"{A} .az-card"), "the status and the cards stay"
-    assert page.evaluate(f"() => window.PanelManager.getPanel('{GA}').getConfig().controlsVisible") is False
-    page.click(f"{A} .tile-toggle-controls")
-    until(page, f"() => ({shown})('{A} .cgrp-controls')")
-    assert page.evaluate(drawn, f"{A} .cgrp-settings-btn") and page.evaluate(drawn, f"{A} .az-card__edit")
+    assert page.evaluate(drawn, f"{A} .az-card__edit")
+    assert "controlsVisible" not in page.evaluate(f"() => window.PanelManager.getPanel('{GA}').getConfig()")
     # a table toggles as before
     page.click(f"{T} .tile-toggle-controls")
     until(page, f"() => !({shown})('{T} .table-controls')")
     page.click(f"{T} .tile-toggle-controls")
     until(page, f"() => ({shown})('{T} .table-controls')")
+
+
+def test_a_view_saved_with_the_groupings_controls_hidden_opens_with_everything_shown(page, served):
+    root, store = served
+    view = {"v": 1, "layout": {"v": 1, "hierarchy": [{"type": "tile", "id": GA, "controlsVisible": False}],
+                               "controlState": {GA: False},
+                               "panelConfigs": {GA: _grouping(partitionings=[CELL_TYPE], controlsVisible=False)}}}
+    enc = base64.urlsafe_b64encode(json.dumps(view).encode()).decode().rstrip("=")
+    page.goto(f"{root}/?dataset_path={urllib.parse.quote(store, safe='/')}#view={enc}")
+    page.wait_for_selector(f"{A} .cgrp-panel .cgrp-status[data-state]", timeout=30000)
+    _ready(page)
+    drawn = "(s) => { const e = document.querySelector(s); return !!e && e.getClientRects().length > 0; }"
+    assert page.evaluate(drawn, f"{A} .cgrp-controls") and page.evaluate(drawn, f"{A} .cgrp-settings-btn")
+    assert page.evaluate(drawn, f"{A} .az-card__edit")
+    saved = page.evaluate("() => window.sessionManager.captureView()")["layout"]
+    assert GA not in saved["controlState"]
+    assert "controlsVisible" not in saved["panelConfigs"][GA]
 
 
 # ------------------------------------------------------------------ 12. delete from the panel menu

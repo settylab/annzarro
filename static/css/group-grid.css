@@ -88,3 +88,7 @@
 .cgg-inactive-row { display: flex; align-items: center; gap: 6px; }
 .cgg-inactive-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cgg-drop, .cgg-drop-all { padding: 0 4px; font-size: 0.75rem; }
+
+/* a recompute is under way: the last groups stay, dimmed and out of reach, with "Updating…" beside the title */
+.cgg__busy { color: var(--az-muted); font-size: 0.75rem; font-style: italic; }
+.cgg--busy .cgg__gridhost { opacity: 0.5; pointer-events: none; transition: opacity 0.15s; }

@@ -1,5 +1,7 @@
 (tut-cell-similarity)=
-# How similar are these cells really?
+# Colour cells by a cell × cell matrix (obsp)
+
+*The question: how similar are these cells really?*
 
 A UMAP invites you to read distance as similarity: cells drawn close together look alike,
 cells far apart look different. UMAP keeps local neighbourhoods only approximately and can place

@@ -55,6 +55,7 @@
     display: block; width: 100%; padding: 3px 10px; border: 0; background: none; text-align: left;
     font-size: 0.8125rem; color: var(--az-text);
 }
+.cgrp-add-item__src { margin-left: 8px; color: var(--az-muted); font-size: 0.6875rem; }
 .cgrp-add-item:hover, .cgrp-add-item:focus { background: var(--az-surface-3); outline: none; }
 .cgrp-addrow__controls { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
 .cgrp-addrow__controls .form-select, .cgrp-addrow__controls .form-control { width: auto; max-width: 14rem; }
@@ -87,9 +88,6 @@
 .cgrp-level__ok, .cgrp-level__cancel { padding: 0 6px; line-height: 1.4; }
 
 /* 5. Settings: the pop-over's form */
-
-/* Toggle Controls: the cards lose their Edit button (UX 2.1) */
-.cgrp-compact .az-card__edit { display: none; }
 
 /* Narrow (about 360 px): cards show source and kind only (UX 2.6) */
 @container cgrp (max-width: 420px) {
