@@ -216,7 +216,7 @@ const PLOT_OPTION_FIELDS = Object.freeze([
     { id: 'labels3dJustify', section: 'axes', type: 'select', path: 'labels3d.justify', label: W3.labels.justify, dflt: 'auto', when: in3d,
         choices: ['auto', 'left', 'right', 'center'].map((v) => [v, W3.labels.justifies[v]]) },
     { id: 'labels3dRotation', section: 'axes', type: 'select', path: 'labels3d.rotation', label: W3.labels.rotation, dflt: 'horizontal', when: in3d,
-        choices: ['horizontal', 'along', 'across', 'angle'].map((v) => [v, W3.labels.rotations[v]]) },
+        choices: ['horizontal', 'along', 'across', 'xvertical', 'angle'].map((v) => [v, W3.labels.rotations[v]]) },
     { id: 'labels3dAngle', section: 'axes', type: 'number', path: 'labels3d.angle', label: W3.labels.angle, dflt: 0, min: -90, max: 90, step: 5,
         when: (c) => in3d(c) && !!c.labels3d && c.labels3d.rotation === 'angle' },
     { id: 'labels3dPadding', section: 'axes', type: 'number', path: 'labels3d.padding', label: W3.labels.padding, dflt: 4, min: 0, max: 40, step: 1,

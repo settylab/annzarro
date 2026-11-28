@@ -398,6 +398,20 @@ test('Rotation: Horizontal is level; an angle tilts every label, anchored at the
     assert.ok(sign * Math.cos(t) < 0 && sign * Math.sin(t) > 0, `${ax} ${genes[0].xanchor}: the text runs down and to the left`);
 });
 
+test('Rotation X vertical, Y horizontal: x labels at 90, y labels level, for every camera, and it round-trips', () => {
+    for (const camera of [D.DEFAULT_CAMERA, ROTATED]) {
+        const list = D.sceneLabels(withOpts({ rotation: 'xvertical' }), camera);
+        const angles = (name) => [...new Set(list.filter((a) => a.name === name).map((a) => a.textangle))];
+        assert.deepEqual(angles('x label'), [90]);
+        assert.deepEqual(angles('y label'), [0]);
+    }
+    assert.equal(D.labelOptions3d({ labels3d: { rotation: 'xvertical' } }).rotation, 'xvertical');
+    assert.deepEqual(S.normalizeCellGene({ labels3d: { rotation: 'xvertical', padding: 10 } }).config.labels3d, { rotation: 'xvertical', padding: 10 });
+    const once = S.normalizeCellGene({ labels3d: { rotation: 'xvertical' } }).config;
+    assert.deepEqual(S.normalizeCellGene(once).config, once, 'normalising twice changes nothing');
+    assert.equal(S.normalizeCellGene({ labels3d: { rotation: 'xvertical' } }).problems.length, 0);
+});
+
 test('Padding sets the gap between a label and its tick; the default is 4', () => {
     assert.ok(xy(D.sceneLabels(withOpts({}), D.DEFAULT_CAMERA)).every((a) => Math.abs(a.xshift) === 4));
     assert.ok(xy(D.sceneLabels(withOpts({ padding: 12 }), D.DEFAULT_CAMERA)).every((a) => Math.abs(a.xshift) === 12));

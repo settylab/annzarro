@@ -1051,9 +1051,9 @@ function anchored(xanchor, angle, pad) {
 /**
  * The 3D labels' options as the drawing reads them, in one place: the shared Plot Options' Axes fields (WP-5a;
  * cell-gene/options.js PLOT_OPTION_FIELDS): `labels3d` (side, edges, justify, rotation and angle, padding), and the gene and
- * group label switches (`annotations.labels`). `rotation` comes back as 'horizontal', 'along', 'across' or the angle.
+ * group label switches (`annotations.labels`). `rotation` comes back as 'horizontal', 'along', 'across', 'xvertical' (the x labels at 90, the y labels level) or the angle.
  * @param {Object} model - the drawing model
- * @returns {{side?: string, edges?: Object, justify?: string, rotation: ('horizontal'|'along'|number), padding: number,
+ * @returns {{side?: string, edges?: Object, justify?: string, rotation: ('horizontal'|'along'|'xvertical'|number), padding: number,
  *   show: {genes: boolean, groups: boolean}}}
  */
 // export-unused-ok: the 3D labels' options in one place, for the Node tests and any later reader of the schema's fields
@@ -1062,7 +1062,7 @@ export function labelOptions3d(model) {
     const shown = (model && model.annotations && model.annotations.labels) || {};
     // Rotation ▸ Angle is its angle (a number); the others by name
     const angle = typeof l3.angle === 'number' && Number.isFinite(l3.angle) ? Math.max(-90, Math.min(90, l3.angle)) : 0;
-    const rotation = l3.rotation === 'along' || l3.rotation === 'across' ? l3.rotation
+    const rotation = l3.rotation === 'along' || l3.rotation === 'across' || l3.rotation === 'xvertical' ? l3.rotation
         : l3.rotation === 'angle' ? angle : typeof l3.rotation === 'number' && Number.isFinite(l3.rotation) ? l3.rotation : 'horizontal';
     const padding = typeof l3.padding === 'number' && Number.isFinite(l3.padding) ? Math.max(0, Math.min(PADDING_MAX, l3.padding)) : LABEL_GAP_PX;
     return { ...l3, rotation, padding, show: { genes: shown.genes !== false, groups: shown.groups !== false } };
@@ -1098,7 +1098,7 @@ export function sceneLabels(spec, camera) {
         const shown = axis.labels.length <= LABELS_3D_MAX;
         const perpendicular = opts.rotation === 'across' ? acrossAxis(dim, sides[dim].edge, spec.aspect, camera) : null;
         const angle = perpendicular ? perpendicular.angle : opts.rotation === 'along' ? axisAngle(dim, sides[dim].edge, spec.aspect, camera)
-            : typeof opts.rotation === 'number' ? opts.rotation : 0;
+            : opts.rotation === 'xvertical' ? (dim === 'x' ? 90 : 0) : typeof opts.rotation === 'number' ? opts.rotation : 0;
         // Across picks the end that runs out of the box, unless Justify sets the anchor
         const xanchor = perpendicular && !JUSTIFY.includes(opts.justify) ? perpendicular.xanchor : sides[dim].xanchor;
         if (axis.title) {
