@@ -8,6 +8,9 @@ with the release after it. Older releases are listed on
 
 ## Unreleased
 
+### Added
+- **Upright x labels in the 3D Gene Plot.** **Plot Options ▸ Axes ▸ Rotation** has a new choice, **X vertical, Y horizontal**: the names along the x axis stand upright (turned 90°) and the names along the y axis stay level. They keep to it as you turn the scene and with **Swap axes**.
+
 ### Changed
 - **A new Gene Plot opens in 2D.** It draws the first two components of its embedding (for example PC1 against PC2); press **3D** to add the third component as the z axis. Saved views, panel sets and links that stored a 3D Gene Plot still open in 3D. The Cell Plot is unchanged.
 

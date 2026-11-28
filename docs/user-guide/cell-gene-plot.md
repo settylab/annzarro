@@ -243,7 +243,9 @@ are, and pressing **3D** again returns to the 2D plot. Turning it on or off is o
   - **Justify**: **Auto** runs each name outward; **Left**, **Right** or **Center** sets every name's alignment.
   - **Rotation**: **Horizontal** (level on screen); **Along the axis** tilts the names with their edge as the scene
     turns (names lie end to end, so it suits a few short ones); **Across the axis** stands each name square to its
-    edge, running out of the box, which keeps many names apart; **Angle** tilts them by a fixed angle, from -90 to 90
+    edge, running out of the box, which keeps many names apart; **X vertical, Y horizontal** stands the names along the
+    x axis upright (turned 90 degrees) and keeps those along the y axis level, whichever edges they are on and
+    whatever the camera does (**Swap axes** swaps the data, not the axes, so the groups are then the upright names); **Angle** tilts them by a fixed angle, from -90 to 90
     degrees, clockwise.
   - **Padding**: the gap in px between a name and its tick (4 by default).
 - **The camera.** Turn, zoom and pan with the mouse. The view is kept with the plot (in links and panel sets) without a
