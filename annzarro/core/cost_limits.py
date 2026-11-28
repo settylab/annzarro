@@ -139,6 +139,16 @@ COST_LIMITS: Dict[str, CostLimit] = {c.name: c for c in (
     _limit("obsp_source_max_cells", 1_000_000, 10_000_000,
            label="Cells for an obsp source",
            help="Most cells a dataset may have for one of its obsp rows to be used as a per-cell source."),
+    _limit("moments_cache_mb", 64, 640,
+           label="Reference file size (MB)",
+           help="Most disk one layer's reference file may take (each gene's mean, SD and range over all cells, kept so "
+                "the z-score mean of a group is not a second pass over the layer). A layer with more genes is summed "
+                "in fewer, larger blocks, so a changed chunk costs more to sum again; a layer whose genes alone need "
+                "more cannot be kept and is refused."),
+    _limit("moments_cache_total_mb", 1024, 10240,
+           label="All reference files (MB)",
+           help="Most disk the reference files of all layers and datasets may take together; the least recently used "
+                "file is removed first. A file limit above this is lowered to it."),
     _limit("cell_export_max", 1_000_000, 10_000_000, enforced="browser", group="browser",
            label="Cells per grouping export",
            help="Most cells a grouping's cell export (CSV) writes; it is built in the browser tab."),
@@ -175,6 +185,8 @@ def ordered(values: Mapping[str, Any]) -> Dict[str, Any]:
     out["ask_first_s"] = min(out["ask_first_s"], refuse)
     out["live_update_s"] = min(out["live_update_s"], out["ask_first_s"])
     out["partitionings"] = min(out["partitionings"], out["request_partitionings"])
+    if "moments_cache_mb" in out and "moments_cache_total_mb" in out:
+        out["moments_cache_mb"] = min(out["moments_cache_mb"], out["moments_cache_total_mb"])
     return out
 
 
@@ -233,6 +245,9 @@ def check(values: Mapping[str, Any], where: str = "limits") -> List[str]:
         if merged[low] > merged[high]:
             errors.append(f"Invalid {where}.{low}: {merged[low]:g} is above {where}.{high} ({merged[high]:g}); "
                           f"live_update_s <= ask_first_s <= refuse_s")
+    if merged["moments_cache_mb"] > merged["moments_cache_total_mb"]:
+        errors.append(f"Invalid {where}.moments_cache_mb: {merged['moments_cache_mb']} is above "
+                      f"{where}.moments_cache_total_mb ({merged['moments_cache_total_mb']})")
     if merged["partitionings"] > merged["request_partitionings"]:
         errors.append(f"Invalid {where}.partitionings: {merged['partitionings']} is above "
                       f"{where}.request_partitionings ({merged['request_partitionings']})")

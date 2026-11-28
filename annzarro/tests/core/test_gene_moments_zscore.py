@@ -6,8 +6,8 @@ range read again and is summed directly, every other gene is ``n (mean_G - mu) /
 of the clipped z-score over the group (``n``, ``sum``, ``sumsq``; the two threshold moments are 0), so the browser's
 statistic is ``sum / n``, the number of S1's z-scored gene feature and of a one-gene signature's z-score mean.
 
-CSR and dense matrices refuse with ``zscore_needs_csc``: their group read is cheaper than the layer, so the reference
-would be a second whole-layer read (the moments cache, 0.8.1).
+CSR and dense matrices do not have the reference in their pass (their group read is cheaper than the layer): the
+source refuses with ``zscore_needs_csc``, and the request goes through the moments file instead (G1b).
 """
 import numpy as np
 import pytest
@@ -106,16 +106,17 @@ def test_the_group_mean_is_the_one_gene_signatures_score(stores, x):
 
 
 @pytest.mark.parametrize("layout", ["csr", "dense"])
-def test_other_layouts_refuse_with_the_reason(stores, x, layout):
+def test_other_layouts_do_not_have_the_reference_in_their_pass(stores, x, layout):
+    """Their group read is cheaper than the layer, so the reference is not taken from it: ``row_zscore_moments`` of the
+    source refuses, and the moments file (``test_gene_moments_zscore_cached.py``) is what the request goes through."""
     path = stores[layout, "zarr"]
     with pytest.raises(gsc.ScoreError) as e:
         zmoments(path, masks(x.shape[0])["all"])
     assert e.value.reason == "zscore_needs_csc" and e.value.status == 422
     request = gm.parse_request({"shape": "genes", "member": "t", "sets": {"t": _set(x.shape[0])}, "layer": "X",
                                 "transform": "zscore"})
-    with pytest.raises(gsc.ScoreError) as e:
-        gm.plan(get_reader(path), path, request)
-    assert e.value.reason == "zscore_needs_csc"
+    plan = gm.plan(get_reader(path), path, request)
+    assert plan.reference is not None and plan.reference.state == "build"
 
 
 def _set(n):

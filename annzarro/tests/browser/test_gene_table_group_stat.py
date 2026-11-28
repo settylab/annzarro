@@ -283,17 +283,18 @@ def served_csr(tmp_path_factory):
     proc.wait(10)
 
 
-def test_zscore_mean_greyed_on_csr(page, served_csr):
+def test_zscore_mean_offered_on_csr(page, served_csr):
+    """A CSR layer has each gene's mean and SD in the server's moments file (G1b), so the table offers z-score mean on it."""
     _open(page, served_csr)
     _open_tab(page)
     until(page, """async () => {
         const R = await import('/static/js/utils/source-registry.js');
         const m = R.getSource('group-stat').table.chooser.add.menus({ id: 'cell-grouping-A', title: 'Cell types' }, { method: 'mean', layer: 'logged' });
         const z = m.methods.find(o => o.value === 'zscore_mean');
-        return z.disabled && z.title.includes('stored by gene (CSC)');
+        return !!z && !z.disabled;
     }""", timeout=60)
     z = {e["v"]: e for e in _agg_entries(page)}["zscore_mean"]
-    assert z["off"] is True and "stored by gene (CSC)" in z["title"]
+    assert z["off"] is False
 
 
 # ------------------------------------------------------------------ states of a column

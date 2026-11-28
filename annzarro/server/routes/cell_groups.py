@@ -477,7 +477,7 @@ class _GenesJob(_Job):
                                                           n_shown=self.n_shown, entries_total=cover["entries"]):
                     if kind == "progress":
                         yield _frame({"type": "progress", **payload, **compute_stream.progress_fields(
-                            job, base + payload["done"], base + cover["entries"])})
+                            job, base + payload["done"], base + payload.get("total", cover["entries"]))})
                         continue
                     head, blocks = payload.to_reply()
                     head["estimate"] = est

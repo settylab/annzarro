@@ -546,12 +546,23 @@ def served_csr(tmp_path_factory):
     proc.wait(10)
 
 
-def test_zscore_mean_on_csr_disabled_with_reason(page, served_csr):
+def test_zscore_mean_on_csr_equals_cell_gene_row(page, served_csr):
+    """On a CSR store the same z-score mean is offered (G1b): the server sums the layer once into its moments file (the
+    first request is asked first when it is long; this layer is tiny, so it runs), and every gene's colour is the number
+    the Cell-Gene Plot's gene row shows."""
+    from annzarro.tests.core.moments_helpers import settle
+    settle(served_csr[1])                                                  # written long ago: its chunks are summed at once
     _open(page, served_csr, {G: _plot(color=_stat()), GA: _grouping()})
-    axis_sets.until_methods(page, G, "color", "(o) => o.some((e) => e.value === 'zscore_mean' && e.disabled && e.title.includes('stored by gene (CSC)'))")
-    rows = {r["v"]: r for r in axis_sets.aggregations(page, C, "color")}
-    assert rows["zscore_mean"]["off"] is True
-    assert rows["zscore_mean"]["title"] == "Z-score mean of a cell group needs this layer stored by gene (CSC)."
+    _wait_colours(page, 40)
+    axis_sets.until_methods(page, G, "color", "(o) => o.some((e) => e.value === 'zscore_mean' && !e.disabled)")
+    with page.expect_request(_computes_genes):
+        axis_sets.choose_aggregation(page, C, "color", "zscore_mean")
+    want = _zmeans()
+    until(page, """([t, want]) => { const gd = document.querySelector(t + ' .js-plotly-plot');
+        const v = ((gd && gd.data) || []).flatMap(d => Array.from((d.marker && d.marker.color) || [])).filter(x => typeof x === 'number' && x === x).sort((a, b) => a - b);
+        return v.length === want.length && v.every((x, i) => Math.abs(x - want[i]) < 1e-6 * Math.max(1, Math.abs(want[i])) + 1e-7); }""",
+          [C, want.tolist()], timeout=30)
+    assert _genes(page)[-1]["transform"] == "zscore"
 
 
 # ------------------------------------------------------------------ a grouping picked before its groups are known
