@@ -25,6 +25,9 @@ with the release after it. Older releases are listed on
 - **Venn and UpSet sets on numeric categories.** A "Levels of a column" set on a column whose categories are integers past 2^53 now picks and counts the right level; before, the level the page named could match another level or none.
 - **The scale bar no longer zooms the plot out step by step as you resize.** With the scale bar on, each fit of the axes after a resize (or Reset axes) widened the view a little more, because the bar sits in the margin and the fit grew to include it, so a plot resized narrow and back showed more margin each time. A refit now never leaves the view wider than the first fit at that size. The bar's label is always its length in coordinate units.
 
+### Docs
+- The tutorials are titled by the AnnZarro feature each one shows (for example "Dot plots and heatmaps with the Cell-Gene Plot"); the question each answers about the data is now its first line.
+
 ## 0.8.0 (2026-11-26)
 
 ### Added
