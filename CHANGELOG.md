@@ -8,6 +8,9 @@ with the release after it. Older releases are listed on
 
 ## Unreleased
 
+### Docs
+- **The slow-request alert in the monitoring guide now covers the compute routes.** Its pattern named only the matrix and table reads, so a slow `POST /data/cell_groups`, gene score, statistics or subset request never fired it. It now lists `data/cell_groups`, `data/gene_score`, `data/statistics`, `data/subset` and the remaining `data/` reads.
+
 ## 0.8.1 (2026-11-28)
 
 ### Added

@@ -157,7 +157,7 @@ The default is `text`.
 |---|---|---|
 | Server errors | `sum(rate(annzarro_http_requests_total{code=~"5.."}[5m])) > 0` for 10 minutes | a bug or a failing store |
 | Busy refusals | `sum(rate(annzarro_http_requests_total{code="503"}[5m])) > 0.1` | read budgets, name streams or subsets are full ({doc}`resource-limits`) |
-| Slow plots | `histogram_quantile(0.95, sum by (le) (rate(annzarro_http_request_duration_seconds_bucket{group=~"data/(X\|obs\|obsm\|layer)"}[5m]))) > 10` | reads are slow: cold storage, a remote store, too few workers |
+| Slow plots | `histogram_quantile(0.95, sum by (le) (rate(annzarro_http_request_duration_seconds_bucket{group=~"data/(X\|obs\|obsm\|obsp\|layer\|var\|varm\|varp\|subset\|statistics\|cell_groups\|gene_score)"}[5m]))) > 10` | reads and computations are slow: cold storage, a remote store, too few workers. The pattern names the matrix and table reads and the compute routes (`data/cell_groups`, `data/gene_score`, `data/statistics`, `data/subset`); a route you add must be added here too |
 | Threads exhausted | `sum(annzarro_http_requests_in_flight) >= 0.9 * <workers x threads>` for 5 minutes | requests queue behind long ones (slow readers of the name lists); add workers or threads |
 | Memory | `max(annzarro_process_resident_memory_bytes) / <machine RAM> > 0.7` | before the kernel kills a worker |
 | Cache churn | `rate(annzarro_cache_misses_total[15m]) / (rate(annzarro_cache_hits_total[15m]) + rate(annzarro_cache_misses_total[15m])) > 0.8` | the cache is too small for what people open (`server.cache_memory_mb`) |
