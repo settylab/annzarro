@@ -14,7 +14,7 @@ from .. import access, cache_reset, permissions
 from ...core import zarr_reader, h5ad_reader_obj
 from ...core import name_index
 from ...core import categories as category_rules
-from ...core import freshness
+from ...core import freshness, moments_cache
 from ...core.zarr_reader import consolidated_staleness, consolidated_notice, ZarrFormatError
 from ...core.read_guard import ReadTooLargeError, ReadBusyError
 
@@ -176,12 +176,16 @@ def register_zarr_routes(app, api_version):
         interval, large = _refresh_interval(dataset_path)
         result = freshness.revalidate(
             dataset_path, min_interval_s=interval,
-            inspect=lambda: {"consolidated_stale": consolidated_staleness(dataset_path)}, after=after)
+            inspect=lambda: {"consolidated_stale": consolidated_staleness(dataset_path),
+                             **moments_cache.inspect(dataset_path)}, after=after)
         if large and result.get("status") == "scheduled":
             result["message"] = (f"This dataset has more than {large[0]:,} cells, so a Refresh of it is limited to "
                                  f"once every {interval:g} s for each dataset. It runs in "
                                  f"{result['retry_after_s']:g} s.")
         stale = result.pop("consolidated_stale", None)
+        moved = result.pop("moments_stale", None)
+        if moved:
+            result["reference_stale"] = moved           # layers whose reference file no longer matches the chunks on disk
         if stale and result.get("changed"):
             logger.warning(f"Refresh of {dataset_path}: the consolidated metadata (.zmetadata / zarr.json listing) "
                            f"is out of date ({stale}); reading the store from its own metadata files instead.")

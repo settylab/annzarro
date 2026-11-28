@@ -61,6 +61,7 @@ from . import cell_groups as cg
 from . import cell_sources as cs
 from . import cost_limits
 from . import gene_score as gs
+from . import moments_cache as mc
 from .remote import is_remote_path
 
 ALGORITHM_VERSION = 1
@@ -471,7 +472,8 @@ def _gene_moments(bins: _Bins, sizes: np.ndarray, rows: Optional[np.ndarray], va
 
 def _zgene_moments(bins: _Bins, sizes: np.ndarray, n_obs: int, rows: Optional[np.ndarray], values: np.ndarray,
                    clip: Optional[float], thresholds: Sequence[float], outs: Sequence[Sequence[np.ndarray]],
-                   should_stop: Optional[Callable[[], bool]] = None) -> bool:
+                   should_stop: Optional[Callable[[], bool]] = None,
+                   on_reference: Optional[Callable[[gs.GeneReference], None]] = None) -> bool:
     """The moments of one gene's z-score, ``clip(((x - mean) / sd), +-clip)``, per code at each threshold, into
     ``outs``; False, with ``outs`` untouched, when the gene has no spread. Mean and SD are over every cell of the
     dataset (``gene_score.gene_reference``), whatever cells are shown.
@@ -486,6 +488,8 @@ def _zgene_moments(bins: _Bins, sizes: np.ndarray, n_obs: int, rows: Optional[np
     if rows is not None:
         rows, values = gs._canonical(np.asarray(rows), np.asarray(values))
     ref = gs.gene_reference(values, n_obs)
+    if on_reference is not None:
+        on_reference(ref)                                        # the moments file's canary (core/moments_cache.py)
     if ref.constant:
         return False
     mean, sd = ref.mean, ref.sd
@@ -594,8 +598,8 @@ def accumulate(work: Work, reader, dataset_path: str, rows: Optional[np.ndarray]
                     outs = [gene_rows[(r, col, variant, t)] for t in ts]
                     if variant[0] is None:
                         _gene_moments(bins, sizes, at, values, ts, outs, should_stop)
-                    elif not _zgene_moments(bins, sizes, work.n_cells, at, values, variant[1], ts, outs,
-                                            should_stop):
+                    elif not _zgene_moments(bins, sizes, work.n_cells, at, values, variant[1], ts, outs, should_stop,
+                                            lambda ref, layer=read.layer, col=col: mc.canary(dataset_path, layer, col, ref)):
                         constant.add((r, col))
                 done[r].add(col)
 

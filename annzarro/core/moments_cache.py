@@ -378,9 +378,18 @@ def _chunk_shape(doc: dict) -> List[int]:
     return [int(c) for c in doc["chunk_grid"]["configuration"]["chunk_shape"]]
 
 
+#: What of an array's metadata decides how its bytes decode and which files hold them (zarr 2, then zarr 3). Not its shape,
+#: which moves when cells are appended, and not what a writer adds that changes no byte (zarr 2 writes
+#: ``dimension_separator: "."`` into ``.zarray`` the first time it resizes an array that had none).
+_DECODING = ("zarr_format", "dtype", "chunks", "compressor", "filters", "order", "fill_value",
+             "node_type", "data_type", "chunk_grid", "chunk_key_encoding", "codecs", "storage_transformers")
+
+
 def _array_doc(doc: dict) -> dict:
-    """An array's metadata without what moves when cells are appended (its shape) or says nothing about the bytes."""
-    return {k: v for k, v in doc.items() if k not in ("shape", "attributes", "dimension_names")}
+    out = {k: v for k, v in doc.items() if k in _DECODING}
+    if "chunks" in out and "chunk_grid" not in out:
+        out["dimension_separator"] = doc.get("dimension_separator") or "."
+    return out
 
 
 def _unsupported(label: str, encoding) -> Exception:
@@ -682,8 +691,10 @@ class _State:
 
 
 def file_path(layer: LayerView) -> str:
-    return os.path.join(dataset_dir(layer.dataset_path),
-                        _digest([layer.input_name, layer.array_sig, layer.max_blocks()])[:32] + ".npz")
+    # the block layout in the key is what the size limit allows, not what this layer's length makes of it: appended cells
+    # and a replaced layer of the same kind keep the file (a CSC layer's blocks are one per chunk whatever their number)
+    layout = "csc" if layer.layout == "csc" else layer.max_blocks()
+    return os.path.join(dataset_dir(layer.dataset_path), _digest([layer.input_name, layer.array_sig, layout])[:32] + ".npz")
 
 
 def _load(path: str) -> Optional[_State]:
@@ -1131,3 +1142,77 @@ def drain(steps: Iterator[Dict[str, Any]]):
         except StopIteration as stop:
             return events, stop.value
 
+
+# --------------------------------------------------------------------------------------------------------------
+# What watches the file
+# --------------------------------------------------------------------------------------------------------------
+
+
+def inspect(dataset_path: str) -> Dict[str, Any]:
+    """For ``freshness.revalidate``'s ``inspect()``: list every layer that has a moments file and say which of them moved
+    on disk since it was summed. A listing only, no read of an entry; the sum is done by the next request that needs it.
+    ``{"moments_stale": {layer: {"blocks", "of", "signature"}}}``, or ``{"moments_stale": None}`` (the key is always there
+    so a later refresh that finds nothing records that)."""
+    folder = dataset_dir(dataset_path)
+    try:
+        names = [n for n in os.listdir(folder) if n.endswith(".npz")]
+    except OSError:
+        return {"moments_stale": None}
+    from . import get_reader
+    moved: Dict[str, Any] = {}
+    seen = set()
+    for name in names:
+        state = _load(os.path.join(folder, name))
+        layer_name = None if state is None else state.meta.get("layer")
+        if not layer_name or layer_name in seen:
+            continue
+        seen.add(layer_name)
+        try:
+            with open_layer(get_reader(dataset_path), dataset_path, layer_name) as view:
+                found = assess(view, fresh=True)
+        except Exception as exc:                       # the layer is gone or no longer readable: that is a change too
+            moved[layer_name] = {"blocks": None, "of": None, "signature": None, "error": str(exc)[:200]}
+            continue
+        if found.state != "valid":
+            moved[layer_name] = {"blocks": found.stale, "of": found.blocks, "signature": found.signature}
+    return {"moments_stale": moved or None}
+
+
+#: Relative difference between S1's reference of a gene and the file's that is a disagreement. Both are exact to about
+#: 1e-12; a rewritten chunk changes a mean or an SD by far more.
+CANARY_TOLERANCE = 1e-9
+
+
+def canary(dataset_path: str, layer_name: str, column: int, ref: "gs.GeneReference") -> bool:
+    """A free check on every Cell-Gene read of a z-scored gene: S1 has just read the gene's whole column and made its own
+    mean and SD (``gene_reference``). Where this process holds a moments file's totals of the layer, they must agree with
+    them. A disagreement means the file is out of date in a way its listing could not see (a chunk rewritten with the same
+    size and mtime): the file is dropped, freshness is bumped, and it is logged. False then. Reads nothing."""
+    if ref.constant:
+        return True
+    key = _dataset_key(dataset_path)
+    with _totals_lock:
+        held = [(path, entry) for path, entry in _TOTALS.items() if entry[3] == key and entry[4] == layer_name]
+    for path, entry in held:
+        file_ref = entry[2]
+        if not 0 <= column < file_ref.mean.size:
+            agree = False
+        else:
+            mu, sd = float(file_ref.mean[column]), float(file_ref.sd[column])
+            agree = bool(file_ref.usable[column]) \
+                and abs(mu - ref.mean) <= CANARY_TOLERANCE * (abs(ref.mean) + ref.sd) \
+                and abs(sd - ref.sd) <= CANARY_TOLERANCE * ref.sd
+        if agree:
+            continue
+        from . import freshness
+        logger.warning("%s: layer %s, gene %d: a read gives mean %.12g, SD %.12g, the reference file %.12g, %.12g; the "
+                       "file is dropped", dataset_path, layer_name, column, ref.mean, ref.sd,
+                       float("nan") if not 0 <= column < file_ref.mean.size else file_ref.mean[column],
+                       float("nan") if not 0 <= column < file_ref.mean.size else file_ref.sd[column])
+        with _totals_lock:
+            _TOTALS.pop(path, None)
+        with contextlib.suppress(OSError):
+            os.remove(path)
+        freshness.bump(dataset_path, reason="canary", layer=layer_name)
+        return False
+    return True
