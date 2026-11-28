@@ -1,5 +1,7 @@
 (tut-composition)=
-# Which cell states gain and lose with age? Differential abundance, counted
+# Count cells per group: Cell Grouping and the Cell Count Plot
+
+*The question: which cell states gain and lose with age?*
 
 The store holds, for every cell, a log fold change of abundance between young and old mice with a posterior tail
 probability, from Kompot {cite:p}`otto2025kompot`: how much more or less densely cells of that state occur in old mice.

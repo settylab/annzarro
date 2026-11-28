@@ -1,5 +1,7 @@
 (tut-dotplot)=
-# Where does each gene change with age? A cell type by gene plot
+# Dot plots and heatmaps with the Cell-Gene Plot
+
+*The question: where does each gene change with age?*
 
 Kompot scores how each gene responds to age in every single cell, and stores that as a layer
 {cite:p}`otto2025kompot`. The tutorial {doc}`cells-and-genes` reads that layer one gene or one cell at a time. Here you
