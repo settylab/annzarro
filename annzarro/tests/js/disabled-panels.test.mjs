@@ -82,10 +82,11 @@ test('the panel menu leaves out the types the policy disables', async () => {
     policyReply = { status: 200, body: { version: 'v1', values: { 'panel.gene-set.enabled': false, 'panel.cell-plot.enabled': true } } };
     await Policy.load();
     assert.deepEqual(menu(), ['cell-plot', 'gene-plot', 'cell-table', 'gene-table', 'gene-signature', 'cell-grouping', 'cell-gene', 'cell-count']);
-    // the config's own list still applies on top
+    // with a policy, the server has folded ui.enabled_panel_types into it: the list is not applied a second time,
+    // so a type the administrator switched on by its own key is offered although the list leaves it out
     const saved = Config.DEFAULTS.ENABLED_PANEL_TYPES;
-    Config.DEFAULTS.ENABLED_PANEL_TYPES = ['cell-plot', 'gene-set'];
-    assert.deepEqual(menu(), ['cell-plot']);
+    Config.DEFAULTS.ENABLED_PANEL_TYPES = ['cell-plot'];
+    assert.deepEqual(menu(), ['cell-plot', 'gene-plot', 'cell-table', 'gene-table', 'gene-signature', 'cell-grouping', 'cell-gene', 'cell-count']);
     Config.DEFAULTS.ENABLED_PANEL_TYPES = saved;
     // enabled again: back in the menu
     policyReply = { status: 200, body: { version: 'v2', values: { 'panel.gene-set.enabled': true } } };
@@ -93,6 +94,15 @@ test('the panel menu leaves out the types the policy disables', async () => {
     assert.ok(menu().includes('gene-set'));
     policyReply = { status: 404 };
     await Policy.load();
+});
+
+test('without a policy the config list still shapes the menu', async () => {
+    policyReply = { status: 404 };
+    await Policy.load();
+    const saved = Config.DEFAULTS.ENABLED_PANEL_TYPES;
+    Config.DEFAULTS.ENABLED_PANEL_TYPES = ['cell-plot', 'gene-set'];
+    assert.deepEqual(menu(), ['cell-plot', 'gene-set']);
+    Config.DEFAULTS.ENABLED_PANEL_TYPES = saved;
 });
 
 // --- the placeholder, in a stand-in DOM -----------------------------------

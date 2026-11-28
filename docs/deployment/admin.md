@@ -357,6 +357,14 @@ store_unreadable` until it is repaired.
 | [`panel.cell-gene.enabled`]{#policy-panel-cell-gene-enabled} | Cell-Gene Plot |
 | [`panel.cell-count.enabled`]{#policy-panel-cell-count-enabled} | Cell Count Plot |
 
+**`ui.enabled_panel_types` sets the default of these keys.** When the server's own configuration lists
+panel types there ({doc}`../reference/configuration`), every type it leaves out starts switched off, exactly as
+if its key were off: it is not offered in "Create New Panel", on the Distribution buttons or in any
+"Make a ..." action, and a panel set or link that holds one opens the placeholder below. A key set on the
+Settings page for a type (or for a user) decides instead of the list, so listing a type is the default and
+the key is the override. Without a list of your own every type is on. The configuration file cannot set
+these keys, only the list and the Settings page can.
+
 A disabled type is missing from the panel menu. A saved panel set or
 `#view=` link that holds one opens with a placeholder, "Disabled by the administrator", and keeps
 the panel's saved JSON, so saving the layout again loses nothing and enabling the panel restores

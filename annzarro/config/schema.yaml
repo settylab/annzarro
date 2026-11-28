@@ -664,7 +664,7 @@ ui:
               enabled: true
     enabled_panel_types:
       type: array
-      description: List of enabled panel types
+      description: Panel types this server offers; one left out of a list of your own is switched off (the default of panel.<type>.enabled)
       items:
         type: string
         enum: [cell-plot, gene-plot, cell-table, gene-table, gene-set, gene-signature, cell-grouping, cell-gene, cell-count]
