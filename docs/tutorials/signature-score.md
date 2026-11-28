@@ -1,5 +1,7 @@
 (tut-signature)=
-# Is the stem cell ageing response kept as cells differentiate? Gene lists from cut-offs, as signatures
+# Gene signatures from cut-offs, scored on every cell
+
+*The question: is the stem cell ageing response kept as cells differentiate?*
 
 The store holds a fold change for every cell and gene, from Kompot {cite:p}`otto2025kompot`. This page turns thresholds on
 that result into gene lists, scores each list on every cell as a **Gene Signature**, and follows the lists along a

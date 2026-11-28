@@ -1,5 +1,7 @@
 (tut-compare-cell-states)=
-# Compare the age response of two cell states by clicking
+# Lock a cell and compare it with another in a Gene Plot
+
+*The question: how does the age response of one cell state compare with another's?*
 
 Every cell has its own row of the stored fold-change layer: how each gene's expression changes from young to old mice
 in that cell's state, from Kompot {cite:p}`otto2025kompot`. A Gene Plot can put one cell's row on x and another's on y.

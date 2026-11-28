@@ -1,5 +1,7 @@
 (tut-gene-similarity)=
-# Which genes respond together?
+# Colour genes by a gene × gene matrix (varp)
+
+*The question: which genes respond together?*
 
 A differential expression test gives a list: here, 190 genes that change between young and old
 mouse bone marrow. The next question is which of them change *together*. The usual answer is to
