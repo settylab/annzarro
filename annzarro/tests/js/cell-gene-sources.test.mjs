@@ -81,6 +81,17 @@ test('a new plot: Color mean on the log-normalised layer, Size Fraction of cells
         { color: { stat: 'mean', layer: 'X' }, size: { stat: 'fraction_of_cells', layer: 'n1' } });
 });
 
+test('two log-kind layers: the first in the dataset layer order wins, whatever their names (bm_aging)', () => {
+    const kinds = { X: 'signed', cc_counts: 'log', logged_counts: 'log', raw: 'counts' };
+    const first = G.defaultMeasures(['X', 'cc_counts', 'logged_counts', 'raw'], kinds);
+    assert.deepEqual(first.color, { stat: 'mean', layer: 'cc_counts' });
+    assert.deepEqual(first.size, { stat: 'fraction_of_cells', layer: 'raw' });
+    // the same layers in the other listing order: the other one is first
+    assert.deepEqual(G.defaultMeasures(['X', 'logged_counts', 'cc_counts', 'raw'], kinds).color, { stat: 'mean', layer: 'logged_counts' });
+    // two counts-kind layers tie the same way
+    assert.equal(G.defaultMeasures(['X', 'a', 'b', 'lg'], { X: 'signed', a: 'counts', b: 'counts', lg: 'log' }).size.layer, 'a');
+});
+
 // ------------------------------------------------------------------ the request and the limit (finding 9)
 
 test('Color and Size on two layers: each gene once per layer, and the reads say why they double', () => {
