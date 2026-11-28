@@ -9,7 +9,7 @@ with the release after it. Older releases are listed on
 ## Unreleased
 
 ### Added
-- **Upright x labels in the 3D Gene Plot.** **Plot Options ▸ Axes ▸ Rotation** has a new choice, **X vertical, Y horizontal**: the names along the x axis stand upright (turned 90°) and the names along the y axis stay level. They keep to it as you turn the scene and with **Swap axes**.
+- **Upright x labels in the 3D Cell-Gene Plot.** **Plot Options ▸ Axes ▸ Rotation** has a new choice, **X vertical, Y horizontal**: the names along the x axis stand upright (turned 90°) and the names along the y axis stay level. They keep to it as you turn the scene and with **Swap axes**.
 
 ### Changed
 - **The Cell Grouping's Add factor menu says where each entry reads from, and loses "Cell names".** Each entry carries its source after the label (Column… obs, obsm; Gene… layer; Score… layer; Cell table… table; Neighbors of a cell… obsp), as the plot pickers do. One group per cell is the cell-name column in **Column…** (obs), the last in the list. A grouping saved with the old entry opens as before, now as a factor on that column.

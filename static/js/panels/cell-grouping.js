@@ -153,7 +153,6 @@ function createFactors({ D, id, model, on }) {
     }
 
     function paintMenu() {
-        const m = model();
         D.clear(menu);
         for (const { entry, label, source } of ADD_ENTRIES) {
             menu.appendChild(el('button', { type: 'button', role: 'menuitem', class: 'cgrp-add-item', data: { entry },
