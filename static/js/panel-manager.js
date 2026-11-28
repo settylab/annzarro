@@ -29,6 +29,7 @@ const PanelManager = (function() {
     const _panelsByType = new Map(); // Panels by type
     const _activePanels = new Set(); // Currently open panels
     const _panelTypes = new Map(); // Panel types (constructors)
+    const UNFOLDABLE_TYPES = new Set(['gene-signature', 'cell-grouping']); // editors: no Hide Controls
     
     // References to DOM elements
     let _container = null;
@@ -474,6 +475,17 @@ const PanelManager = (function() {
     }
     
     /**
+     * Whether a tile has a Hide Controls chevron. The Gene Signature and Cell Grouping panels are
+     * editors, all controls and no visualization, so they never fold.
+     * @param {string} id - tile id
+     * @returns {boolean}
+     * @private
+     */
+    function foldsControls(id) {
+        return !UNFOLDABLE_TYPES.has(panelTypeFromTileId(id));
+    }
+
+    /**
      * Toggle panel controls visibility
      * @param {string} id - ID of the panel
      * @param {HTMLElement} button - The toggle button element
@@ -481,7 +493,7 @@ const PanelManager = (function() {
      */
     function _togglePanelControls(id, button) {
         const panel = _panels.get(id);
-        if (!panel) return;
+        if (!panel || !foldsControls(id)) return;
         
         const tileElement = document.querySelector(`.tile[data-tile-id="${id}"]`);
         const contentContainer = tileElement.querySelector('.tile-content');
@@ -737,7 +749,8 @@ const PanelManager = (function() {
         _panels.forEach((panel, id) => {
             const tileElement = document.querySelector(`.tile[data-tile-id="${id}"]`);
             if (tileElement) {
-                const controlsElement = controlsElementOf(tileElement.querySelector('.tile-content'));
+                const controlsElement = foldsControls(id)
+                    ? controlsElementOf(tileElement.querySelector('.tile-content')) : null;
 
                 if (controlsElement) {
                     controlState[id] = controlsElement.style.display !== 'none';
@@ -1073,7 +1086,10 @@ const PanelManager = (function() {
         
         // Set up toggle controls handler
         const toggleControlsBtn = tileElement.querySelector('.tile-toggle-controls');
-        if (toggleControlsBtn) {
+        if (toggleControlsBtn && !foldsControls(id)) {
+            // an editor: everything in it is a control, so there is nothing to fold
+            toggleControlsBtn.remove();
+        } else if (toggleControlsBtn) {
             toggleControlsBtn.addEventListener('click', () => _togglePanelControls(id, toggleControlsBtn));
         }
     }
@@ -1085,6 +1101,7 @@ const PanelManager = (function() {
      * @private
      */
     function _applyControlsVisible(tileElement, visible) {
+        if (tileElement && tileElement.dataset && !foldsControls(tileElement.dataset.tileId)) return;
         const contentContainer = tileElement && tileElement.querySelector('.tile-content');
         if (!contentContainer) return;
         const controlsElement = controlsElementOf(contentContainer);

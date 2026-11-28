@@ -306,8 +306,7 @@ def test_job5_a_link_carries_the_recipe_and_nothing_computed_open_and_closed(pag
           open_ids=(GA, TA))
     _ready(page)
     cfg = page.evaluate("() => window.sessionManager.captureView()")["layout"]["panelConfigs"][GA]
-    assert set(cfg) <= {"id", "title", "version", "partitionings", "separator", "small", "offered", "layers", "detect_above",
-                        "controlsVisible"}, sorted(cfg)
+    assert set(cfg) <= {"id", "title", "version", "partitionings", "separator", "small", "offered", "layers", "detect_above"}, sorted(cfg)
     assert cfg["partitionings"] == [renamed, CONDITION] and cfg["separator"] == " / " and cfg["small"] == {"mode": "collect"}
     assert "groups" not in json.dumps(cfg) and "n_shown" not in json.dumps(cfg)
 
@@ -734,28 +733,39 @@ def test_a_new_grouping_is_titled_grouping_1_and_other_types_keep_their_label(pa
 
 # ------------------------------------------------------------------ 11. Toggle Controls
 
-def test_toggle_controls_hides_and_shows_the_grouping_bar_and_a_table_still_toggles(page, served):
+def test_the_grouping_tile_has_no_hide_controls_and_a_table_still_toggles(page, served):
     _open(page, served, {GA: _grouping(partitionings=[CELL_TYPE]), TA: _table()}, open_ids=(GA, TA))
     _ready(page)
     page.wait_for_selector(f"{T} .table-controls", timeout=30000)
     shown = "(s) => { const e = document.querySelector(s); return !!e && getComputedStyle(e).display !== 'none' && !e.closest('[hidden]'); }"
-    # a button inside the hidden toolbar: it takes no space (the toolbar is hidden, the button's own display is not)
     drawn = "(s) => { const e = document.querySelector(s); return !!e && e.getClientRects().length > 0; }"
+    assert page.locator(f"{A} .tile-toggle-controls").count() == 0
+    assert page.locator(f"{T} .tile-toggle-controls").count() == 1
     assert page.evaluate(shown, f"{A} .cgrp-controls") and page.evaluate(drawn, f"{A} .cgrp-settings-btn")
-    page.click(f"{A} .tile-toggle-controls")
-    until(page, f"() => !({shown})('{A} .cgrp-controls')")
-    assert not page.evaluate(drawn, f"{A} .cgrp-settings-btn"), "Settings hide with the controls (UX 2.1)"
-    assert not page.evaluate(drawn, f"{A} .az-card__edit"), "so does Edit: the cards are one line each"
-    assert page.evaluate(shown, f"{A} .cgrp-status") and page.evaluate(shown, f"{A} .az-card"), "the status and the cards stay"
-    assert page.evaluate(f"() => window.PanelManager.getPanel('{GA}').getConfig().controlsVisible") is False
-    page.click(f"{A} .tile-toggle-controls")
-    until(page, f"() => ({shown})('{A} .cgrp-controls')")
-    assert page.evaluate(drawn, f"{A} .cgrp-settings-btn") and page.evaluate(drawn, f"{A} .az-card__edit")
+    assert page.evaluate(drawn, f"{A} .az-card__edit")
+    assert "controlsVisible" not in page.evaluate(f"() => window.PanelManager.getPanel('{GA}').getConfig()")
     # a table toggles as before
     page.click(f"{T} .tile-toggle-controls")
     until(page, f"() => !({shown})('{T} .table-controls')")
     page.click(f"{T} .tile-toggle-controls")
     until(page, f"() => ({shown})('{T} .table-controls')")
+
+
+def test_a_view_saved_with_the_groupings_controls_hidden_opens_with_everything_shown(page, served):
+    root, store = served
+    view = {"v": 1, "layout": {"v": 1, "hierarchy": [{"type": "tile", "id": GA, "controlsVisible": False}],
+                               "controlState": {GA: False},
+                               "panelConfigs": {GA: _grouping(partitionings=[CELL_TYPE], controlsVisible=False)}}}
+    enc = base64.urlsafe_b64encode(json.dumps(view).encode()).decode().rstrip("=")
+    page.goto(f"{root}/?dataset_path={urllib.parse.quote(store, safe='/')}#view={enc}")
+    page.wait_for_selector(f"{A} .cgrp-panel .cgrp-status[data-state]", timeout=30000)
+    _ready(page)
+    drawn = "(s) => { const e = document.querySelector(s); return !!e && e.getClientRects().length > 0; }"
+    assert page.evaluate(drawn, f"{A} .cgrp-controls") and page.evaluate(drawn, f"{A} .cgrp-settings-btn")
+    assert page.evaluate(drawn, f"{A} .az-card__edit")
+    saved = page.evaluate("() => window.sessionManager.captureView()")["layout"]
+    assert GA not in saved["controlState"]
+    assert "controlsVisible" not in saved["panelConfigs"][GA]
 
 
 # ------------------------------------------------------------------ 12. delete from the panel menu

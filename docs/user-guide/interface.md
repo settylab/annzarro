@@ -377,7 +377,8 @@ A tile header.
 1. **Title.** Click it and type to rename the panel. The title is saved with the panel and
    shown in panel sets.
 2. **Toggle Controls** (chevron) shows or hides the panel's controls. Hide them to give the plot
-   the whole tile; your settings are kept.
+   the whole tile; your settings are kept. A Gene Signature or Cell Grouping tile has no such
+   chevron: it is an editor, all controls, and is always shown whole.
 3. **Split side by side** puts a new, empty pane to the right of this tile.
 4. **Split top and bottom** puts a new, empty pane below this tile.
 5. **Close** removes the tile. Its settings are kept under **Duplicate or Reopen Panel**.
