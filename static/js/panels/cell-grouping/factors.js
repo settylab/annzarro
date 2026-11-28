@@ -87,12 +87,6 @@ export function columnFactor(structure, type, key, column) {
     return isNumericColumn(structure, key) ? binned(source) : { source };
 }
 
-/** The cell names (the obs index) as a factor: one level per cell (SHR-6, E3's wire contract). */
-export function cellNamesFactor(structure) {
-    const index = structure && structure.obs && typeof structure.obs.index === 'string' ? structure.obs.index : '_index';
-    return { source: { type: 'obs', key: index } };
-}
-
 /** A gene of a layer in 4 equal-count bins; the gene is stored by name in `column` (SHR-1). */
 export function geneFactor(layer, gene) {
     return binned({ type: 'layer', key: layer, column: gene });
@@ -123,14 +117,6 @@ export function addFactorRefusal(recipe) {
     const n = recipe && Array.isArray(recipe.partitionings) ? recipe.partitionings.length : 0;
     return n >= GROUPING_LIMITS.partitionings
         ? `A grouping holds up to ${GROUPING_LIMITS.partitionings} ${VOCABULARY.plural.factor}. Remove one first.` : null;
-}
-
-/** Why the cell names cannot be a factor for this many cells shown, or null (SHR-6). */
-export function cellNamesRefusal(cellsShown) {
-    const limit = GROUPING_LIMITS.groups;
-    if (!(cellsShown > limit)) return null;
-    return `One ${W.group} per cell needs at most ${fmt(limit)} ${W.cellsShown}; ${fmt(cellsShown)} are shown. `
-        + 'Use a subset, or bin a numeric value instead.';
 }
 
 /** The card's sentence for a factor refused for its levels (SHR-6, UX 2.6). */

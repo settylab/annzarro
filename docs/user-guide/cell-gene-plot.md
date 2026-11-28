@@ -381,7 +381,7 @@ well-expressed genes read 10.5 billion stored values in about 3 minutes, against
 
 There is no separate mode for one row per cell. Two recipes give it:
 
-1. **One group per cell.** In a Cell Grouping, **Add factor ▾** → **Cell names**. Each cell shown is a group, as long
+1. **One group per cell.** In a Cell Grouping, **Add factor ▾** → **Column…** → obs → the cell-name column (the last one in the list). Each cell shown is a group, as long
    as at most 2,000 cells are shown: choose a subset of up to 2,000 cells first (the badge in the dataset bar,
    {doc}`subsets`). Use the grouping as **Groups**. With one cell per group, fraction of cells is 0 or 1, so the panel
    offers **Show as Heatmap**: a heatmap of single cells. The matrix limit then allows 200 genes at 2,000 cells.

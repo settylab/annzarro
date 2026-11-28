@@ -20,7 +20,7 @@ import {
 } from '../../../static/js/utils/panel-references.js';
 import { normalizeGrouping } from '../../../static/js/utils/cell-grouping.js';
 import {
-    groupingReferences, factorKind, columnFactor, cellNamesFactor, cellNamesRefusal, addFactorRefusal,
+    groupingReferences, factorKind, columnFactor, addFactorRefusal,
     moveFactor, duplicateFactor, removeFactor, referenceChoices, missingFactors, factorTitle, factorSummary,
     levelPreview, tickLevel, tickAll, tickNone, sortByCells, renameLevel, setRest, moveLevel, levelRows,
     tooManyLevelsText, scoreFactor, geneFactor, tableFactor, neighborsFactor
@@ -146,9 +146,10 @@ test('Add factor: a column is categorical at once, a number gets equal-count bin
     assert.deepEqual(tableFactor('cell-table-T'), { source: { type: 'table', key: 'cell-table-T' } });
     assert.deepEqual(neighborsFactor('connectivities', 'CELL0001'),
         { source: { type: 'obsp', key: 'connectivities', column: 'CELL0001' }, binning: { method: 'equal_count' } });
-    assert.deepEqual(cellNamesFactor(STRUCTURE), { source: { type: 'obs', key: '_index' } });
+    // a saved grouping with the cell names as a factor is an ordinary obs column factor on the index
+    assert.deepEqual(columnFactor(STRUCTURE, 'obs', '_index'), { source: { type: 'obs', key: '_index' } });
     // every factor made here passes the recipe's normaliser unchanged
-    for (const p of [columnFactor(STRUCTURE, 'obs', 'depth'), tableFactor('t'), cellNamesFactor(STRUCTURE)]) {
+    for (const p of [columnFactor(STRUCTURE, 'obs', 'depth'), tableFactor('t'), columnFactor(STRUCTURE, 'obs', '_index')]) {
         assert.deepEqual(normalizeGrouping({ partitionings: [p] }).recipe.partitionings[0], p);
     }
     assert.equal(factorKind(columnFactor(STRUCTURE, 'obs', 'cell_type')), 'categorical');
@@ -157,13 +158,10 @@ test('Add factor: a column is categorical at once, a number gets equal-count bin
     assert.equal(factorKind(groupSource('g')), 'grouping');
 });
 
-test('the limits: 8 factors (SHR-13) and one group per cell up to 2,000 cells shown (SHR-6)', () => {
+test('the limits: 8 factors (SHR-13) and 2,000 levels (SHR-6)', () => {
     const eight = { partitionings: Array.from({ length: 8 }, () => ({ source: { type: 'obs', key: 'cell_type' } })) };
     assert.equal(addFactorRefusal({ partitionings: [] }), null);
     assert.equal(addFactorRefusal(eight), 'A grouping holds up to 8 factors. Remove one first.');
-    assert.equal(cellNamesRefusal(2000), null);
-    assert.equal(cellNamesRefusal(8090),
-        'One group per cell needs at most 2,000 cells shown; 8,090 are shown. Use a subset, or bin a numeric value instead.');
     assert.equal(tooManyLevelsText('cell_id', 8090),
         'cell_id has 8,090 levels; a factor holds up to 2,000. Tick the levels to keep, use a subset, or bin a numeric value.');
 });

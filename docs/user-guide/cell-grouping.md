@@ -34,12 +34,11 @@ A Cell Grouping of cell type by age. The toolbar (1 to 3), a card for each facto
 
 1. Add a **Cell Grouping** panel (**Create New Panel** → **Cell Grouping**, or **New grouping…** at the end of any
    list of groupings). It opens as `Grouping 1`, with no factor: "Add a factor to divide the cells into groups."
-2. Click **Add factor ▾** and choose what to divide by. A row of the usual selects opens in place:
+2. Click **Add factor ▾** and choose what to divide by. Each entry names where it reads from (obs, obsm, layer, table, obsp) after its label. A row of the usual selects opens in place:
 
    | Entry | What you choose | The factor it makes |
    |---|---|---|
-   | **Column…** | an obs column or an obsm column, as in a Cell Plot | A categorical column gives one level per category at once; a numeric column gives 4 equal-count bins |
-   | **Cell names** | nothing more: the obs index | One group per cell, while at most 2,000 cells are shown (see {ref}`per-cell-views`) |
+   | **Column…** | an obs column or an obsm column, as in a Cell Plot; the last obs column, the cell names, gives one group per cell (see {ref}`per-cell-views`) | A categorical column gives one level per category at once; a numeric column gives 4 equal-count bins |
    | **Gene…** | a layer and a gene name; **Use focused gene** fills the box | 4 equal-count bins of the gene's values |
    | **Score…** | a signature or gene table, a method and a layer (every method and every layer, as in a Cell Plot; a combination that cannot be computed is greyed out) | 4 equal-count bins of the score |
    | **Cell table…** | an open or closed Cell Table | `in Table 1` and `not in Table 1` |
@@ -47,7 +46,7 @@ A Cell Grouping of cell type by age. The toolbar (1 to 3), a card for each facto
 
    The obs column list ends with the other groupings, under **Groupings**: a grouping can be a factor of another
    (up to 4 deep), and its groups are then the levels.
-3. Add more factors the same way, up to 8. The groups are counted and listed as soon as the server has them.
+3. Add more factors the same way, up to 8. The groups are counted and listed as soon as the server has them. While a change is being applied the status line says "Grouping … cells…" with **Cancel**. If the wait passes a third of a second, the list of groups is dimmed and marked "Updating…"; after 10 seconds a progress bar shows as well. The list returns to normal when the result arrives, or when the update fails or is cancelled.
 
 A gene or a cell is stored by name. It never follows the focus: "Use focused gene" fills the box once, and the factor
 then keeps that gene when the focus moves on.
