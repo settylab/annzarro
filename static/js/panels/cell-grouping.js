@@ -33,7 +33,7 @@ import { createEntityCard } from '../ui/entity-card.js';
 import { DataManager } from '../data-manager.js';
 import { makeDom } from './gene-set-utilities/dom.js';
 import { noDatasetScreenHtml } from '../utils/no-dataset-screen.js';
-import { setControlsVisible, syncControlsWithDataset } from '../utils/controls-visibility.js';
+import { syncControlsWithDataset } from '../utils/controls-visibility.js';
 import { UndoStack } from '../utils/gene-signature.js';
 import { normalizeGrouping, defaultLabelMaps, sourceName } from '../utils/cell-grouping.js';
 import { sourceList as scoreSources, noteDatasetLayers, scorePairMenus, scorePairAfter, scoreStartPair } from '../utils/score-source.js';
@@ -845,7 +845,6 @@ const factorBody = (p) => stableStringify({ source: p.source, levels: p.levels |
     function CellGroupingPanel(container, options = {}) {
         const _id = options.id || `${TYPE}-${Date.now()}`;
         let _title = options.title || DEFAULT_TITLE;
-        let _controlsVisible = options.controlsVisible;
         let _recipe = recipeFrom(options);
         const _undo = new UndoStack();
 
@@ -1036,7 +1035,6 @@ const factorBody = (p) => stableStringify({ source: p.source, levels: p.levels |
         /** The saved configuration: the title, the recipe and the panel's own page state. */
         function getConfig() {
             const cfg = { title: _title, ..._recipe };
-            if (_controlsVisible !== undefined) cfg.controlsVisible = _controlsVisible;
             return cfg;
         }
 
@@ -1102,10 +1100,6 @@ const factorBody = (p) => stableStringify({ source: p.source, levels: p.levels |
         function updateConfig(config) {
             if (!config) return;
             if (config.title && config.title !== _title) { _title = config.title; groupSources().sources.sourceChanged(_id); paint(); }
-            if (config.controlsVisible !== undefined) {
-                _controlsVisible = config.controlsVisible;
-                showControls();
-            }
             const keys = Object.keys(config).filter((k) => !PANEL_KEYS.includes(k));
             if (!keys.length) return;
             // Back and Forward give a whole configuration (it has the version); a remap gives the fields it rewrote.
@@ -1146,7 +1140,7 @@ const factorBody = (p) => stableStringify({ source: p.source, levels: p.levels |
             const messageText = el('span', { class: 'cgrp-message__text' });
             const messageUndo = el('button', { type: 'button', class: 'btn btn-sm btn-link cgrp-message__undo', hidden: true, on: { click: () => undo() } }, 'Undo');
             const message = el('div', { class: 'cgrp-message', role: 'status', aria: { live: 'polite' } }, messageText, messageUndo);
-            // what Toggle Controls hides (UX 2.1): the toolbar, Add factor, Methods, Settings and Undo; its forms are pop-overs
+            // the toolbar: Add factor, Methods, Settings and Undo; its forms are pop-overs
             const controls = el('div', { class: 'cgrp-controls', 'data-panel-controls': '' }, _factors.addElement, _methods.element, _settings.element, undoBtn);
             const groups = el('div', { class: 'cgrp-groups' });
             root.append(_status.element, empty, controls, message, _factors.listElement, groups);
@@ -1155,16 +1149,7 @@ const factorBody = (p) => stableStringify({ source: p.source, levels: p.levels |
             container.appendChild(root);
             _dom = { root, controls, undoBtn, empty, message, messageText, messageUndo, groups,
                 noData: root.querySelector(`#loading-screen-${_id}`) };
-            showControls();
             mountParts();
-        }
-
-        /** Toggle Controls: the toolbar hides, and the cards lose their Edit and ⋯ buttons. */
-        function showControls() {
-            if (!_dom) return;
-            const visible = _controlsVisible !== false;
-            if (!visible || _dom.controls.dataset.controlsHidden === 'true') setControlsVisible(_dom.controls, visible);
-            _dom.root.classList.toggle('cgrp-compact', !visible);
         }
 
         function mountParts() {
@@ -1411,7 +1396,7 @@ const factorBody = (p) => stableStringify({ source: p.source, levels: p.levels |
             undo,
             /** Open Methods ▾ (where a plot's "Grouping's setting" leads); false while the panel or its toolbar is not shown. */
             revealMethods() {
-                if (!_methods || _controlsVisible === false) return false;
+                if (!_methods) return false;
                 _methods.reveal();
                 return true;
             },

@@ -33,7 +33,7 @@ import { PanelManager } from '../panel-manager.js';
 import { DataManager } from '../data-manager.js';
 import { makeDom } from './gene-set-utilities/dom.js';
 import { noDatasetScreenHtml } from '../utils/no-dataset-screen.js';
-import { setControlsVisible, syncControlsWithDataset } from '../utils/controls-visibility.js';
+import { syncControlsWithDataset } from '../utils/controls-visibility.js';
 import { createGeneGrid } from '../utils/gene-grid.js';
 import { getFixedGenes } from './table-utilities/panel-tracker.js';
 import { OPTION_KEYS } from '../utils/signature-options.js';
@@ -94,7 +94,6 @@ const GeneSignaturePanel = (function() {
         let _title = options.title || 'Gene Signature';
         const _container = container;
         const { recipe: _recipe, notes: _loadNotes } = normalizeRecipe(options);
-        let _controlsVisible = options.controlsVisible;
 
         // derived, never saved
         let _names = [];                  // the dataset's genes, sorted
@@ -134,7 +133,6 @@ const GeneSignaturePanel = (function() {
             const loaded = DataManager.isDatasetLoaded();
             _dom.noData.style.display = loaded ? 'none' : 'flex';
             syncControlsWithDataset(_dom.controls, loaded);
-            if (_controlsVisible === false) setControlsVisible(_dom.controls, false);
             if (loaded) loadGenes();
             rebuildRows({ top: true });
             paint();
@@ -198,7 +196,6 @@ const GeneSignaturePanel = (function() {
         /** The saved configuration: the title, the recipe and the page state that is the panel's own. */
         function getConfig() {
             const cfg = { title: _title, ...storedRecipe(_recipe) };
-            if (_controlsVisible !== undefined) cfg.controlsVisible = _controlsVisible;
             // What a reader of a gene table reads, derived and never saved: not enumerable, so it is in no link,
             // panel set, history entry or copy of the config
             Object.defineProperty(cfg, 'currentEntries', {
@@ -228,7 +225,6 @@ const GeneSignaturePanel = (function() {
             if (!config) return;
             if (config.title && config.title !== _title) { _title = config.title; sourceRenamed(_id); }
             else if (config.title) _title = config.title;
-            if (config.controlsVisible !== undefined) _controlsVisible = config.controlsVisible;
             const recipeKeys = ['genes', 'down', 'down_weight', 'directions', ...OPTION_KEYS];
             if (recipeKeys.some(k => k in config)) {
                 setRecipe(Object.fromEntries(recipeKeys.filter(k => k in config).map(k => [k, config[k]])));
@@ -579,12 +575,10 @@ const GeneSignaturePanel = (function() {
                 data: { directions: '' }, aria: { pressed: 'false' }, on: { click: () => onDirectionSwitch(!_recipe.directions) } }, 'Up/Down');
             const dirAsk = el('div', { class: 'gsig-scoring__notice gsig-dirask', role: 'status', hidden: true, data: { directionAsk: '' } });
             const _flowHost = el('div', { class: 'gsig-flow', hidden: true });
-            // the search is not a control: the tile's Hide Controls hides the add row and Up/Down, never the search
-            // (a gene table's search stays too), so it sits in a band of its own above them
-            const searchBar = el('div', { class: 'gsig-searchbar' },
-                el('div', { class: 'gsig-search-row' }, search, regex, matchCase, tickAllBtn),
-                searchNote);
+            // one editor: the search, the add row and Up/Down are all controls, and the tile has no Hide Controls
             const controls = el('div', { class: 'gsig-controls' },
+                el('div', { class: 'gsig-search-row' }, search, regex, matchCase, tickAllBtn),
+                searchNote,
                 el('div', { class: 'gsig-add-row' }, addAsWrap, focusedBtn, ...inlineButtons(), addMenuHome, upDown),
                 dirAsk,
                 _flowHost);
@@ -626,10 +620,10 @@ const GeneSignaturePanel = (function() {
             root.addEventListener('keydown', onPanelKey);
             root.addEventListener('dragover', onPanelDragOver);
             root.addEventListener('drop', onPanelDrop);
-            root.append(status, searchBar, controls, listbar, dirBar, message, note, empty, _grid.element);
+            root.append(status, controls, listbar, dirBar, message, note, empty, _grid.element);
             _container.innerHTML = '';
             _container.appendChild(root);
-            _dom = { root, searchBar, controls, flowHost: _flowHost, status, summary, definition, usedBy, scoreLine, search, regex, matchCase, tickAllBtn, searchNote,
+            _dom = { root, controls, flowHost: _flowHost, status, summary, definition, usedBy, scoreLine, search, regex, matchCase, tickAllBtn, searchNote,
                 addFrom, addMenu, addMenuHome, focusedBtn, allBtn, selBtn, undoBtn, clearBtn, listbar, message, note, empty,
                 addAsWrap, addAsSel, addAsUp, addAsDown, dirBar, filterSel, setUpBtn, setDownBtn, upDown, dirAsk, distributionBtn,
                 noData: root.querySelector(`#loading-screen-${_id}`) };

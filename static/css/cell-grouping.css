@@ -89,9 +89,6 @@
 
 /* 5. Settings: the pop-over's form */
 
-/* Toggle Controls: the cards lose their Edit button (UX 2.1) */
-.cgrp-compact .az-card__edit { display: none; }
-
 /* Narrow (about 360 px): cards show source and kind only (UX 2.6) */
 @container cgrp (max-width: 420px) {
     .cgrp-usedby { margin-left: 0; }
