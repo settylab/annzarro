@@ -1117,7 +1117,14 @@ export function sceneLabels(spec, camera) {
             const band = shown ? pad + Math.abs(w * (Math.cos(t) * ux + Math.sin(t) * uy)) + Math.abs(lineH * (-Math.sin(t) * ux + Math.cos(t) * uy)) : 0;
             const titleW = String(axis.title).length * CHAR_EM * (fontPx + 1);
             const push = band + pad + (titleW / 2) * Math.abs(ux) + (lineH / 2) * Math.abs(uy) + (angle ? lineH / 2 : 0);
-            const mid = (Math.max(axis.extent, 1) - 1) / 2;
+            let mid = (Math.max(axis.extent, 1) - 1) / 2;
+            if (opts.rotation === 'xvertical' && dim === 'y') {
+                // the upright x names hang from the x edge across the corner it shares with this edge: the title moves
+                // three quarters of the way along the edge, away from that corner, to clear them
+                const hi = Math.max(axis.extent, 1) - 0.5;
+                const corner = sides.x.edge === 'min' ? -0.5 : hi;
+                mid = corner + 0.75 * ((corner === -0.5 ? hi : -0.5) - corner);
+            }
             out.push({ name: `${dim} title`, x: dim === 'x' ? mid : across, y: dim === 'x' ? across : mid, z: spec.z, text: axis.title,
                 showarrow: false, xanchor: 'center', yanchor: 'middle', font: { ...spec.font, size: fontPx + 1 },
                 // Plotly's yshift is up

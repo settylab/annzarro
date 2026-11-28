@@ -532,17 +532,17 @@ def test_rotation_x_vertical_y_horizontal_as_rendered(page, served, mode, swap):
     # dragged: the labels move to other edges, the angles stay
     _drag_until(page, lambda eye: eye["y"] > 0.3)
     _upright(page, 90)
-    page.evaluate("([s, c]) => window.Plotly.relayout(document.querySelector(s), {'scene.camera': c})",
-                  [PLOT, {"eye": {"x": -1.2, "y": -1.9, "z": 0.9}, "center": {"x": 0, "y": 0, "z": 0}, "up": {"x": 0, "y": 0, "z": 1}}])
-    _upright(page, 90)
     assert _config(page)["labels3d"] == {"rotation": "xvertical"}
-    # no label crosses into the plot box worse than Horizontal does: titles clear the labels
-    # settled first: every label's rendered box unchanged across two animation frames; then one assertion
-    until(page, """(s) => { const g = document.querySelector(s); const now = JSON.stringify(g._fullLayout.scene.annotations.map((a, i) => {
-      const r = g.querySelector(`g.annotation-scene[data-index="${i}"] rect.bg`); const b = r && r.getBoundingClientRect();
-      return b ? [b.x, b.y, b.width, b.height] : null; }));
-      const same = window.__w58prev === now; window.__w58prev = now; return same && !now.includes('null'); }""", PLOT, timeout=15)
-    _assert_titles_clear(_labels(page))
+    for camera in Z_CLEAR[1:]:
+        page.evaluate("([s, c]) => window.Plotly.relayout(document.querySelector(s), {'scene.camera': c})", [PLOT, camera])
+        _upright(page, 90)
+        # no label crosses into the plot box worse than Horizontal does: titles clear the labels
+        # settled first: every label's rendered box unchanged across two animation frames; then one assertion
+        until(page, """(s) => { const g = document.querySelector(s); const now = JSON.stringify(g._fullLayout.scene.annotations.map((a, i) => {
+          const r = g.querySelector(`g.annotation-scene[data-index="${i}"] rect.bg`); const b = r && r.getBoundingClientRect();
+          return b ? [b.x, b.y, b.width, b.height] : null; }));
+          const same = window.__w58prev === now; window.__w58prev = now; return same && !now.includes('null'); }""", PLOT, timeout=15)
+        _assert_titles_clear(_labels(page))
     # changed back and forth through Plot Options: one config value
     _set_option(page, "labels3dRotation", "horizontal")
     until(page, "(id) => !('labels3d' in window.PanelManager.getPanel(id).getConfig())", P)
