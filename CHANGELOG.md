@@ -8,6 +8,8 @@ with the release after it. Older releases are listed on
 
 ## Unreleased
 
+## 0.8.1 (2026-11-28)
+
 ### Added
 - **Upright x labels in the 3D Cell-Gene Plot.** **Plot Options ▸ Axes ▸ Rotation** has a new choice, **X vertical, Y horizontal**: the names along the x axis stand upright (turned 90°) and the names along the y axis stay level. They keep to it as you turn the scene and with **Swap axes**.
 

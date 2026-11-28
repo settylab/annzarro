@@ -4,6 +4,10 @@ What we are building next, what comes after it, and what we have decided not to 
 shipped, see the [changelog](CHANGELOG.md). Plans change. This page is updated with every release, and an
 item is only promised once it is in a release.
 
+## Released: 0.8.1
+
+A patch release: fixes for what 0.8.0 users met, a few small changes (a new Gene Plot opens in 2D, upright x labels in the 3D Cell-Gene Plot, Cell Grouping menu and progress), and tutorials titled by feature. The changelog lists each.
+
 ## Released: 0.8.0
 
 0.8.0 shipped five features together.
