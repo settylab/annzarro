@@ -99,5 +99,7 @@ export function debounced(run, delay = VIEW_STYLE_DELAY) {
   };
   call.cancel = () => { if (timer !== null) clearTimeout(timer); timer = null; };
   call.pending = () => timer !== null;      // a call is waiting out its delay (the export waits for none)
+  // run the waiting call now, without the rest of its delay (a resize wants the style of the area it was fitted to at once)
+  call.flush = () => { if (timer === null) return; clearTimeout(timer); timer = null; run(); };
   return call;
 }
