@@ -96,7 +96,9 @@ export function factorLevelOrder(recipe, reading, i, label) {
  * @property {string} generated - its generated name, what its settings are keyed by
  * @property {?string} colour - its colour, null when it has none
  * @property {'derived'|'custom'} origin - nothing saved for it / something saved for it (a custom group persists, with 0 cells when the data lacks it)
- * @property {string[]} saved - what is saved for it: 'name', 'colour', 'added' (an entry that sets nothing else), 'position', 'level-name', 'level-colour'
+ * @property {string[]} saved - what is saved for it: 'name', 'colour', 'off', 'added' (an entry that sets nothing else), 'position', 'level-name', 'level-colour'
+ * @property {boolean} off - the group is turned off: shown nowhere as a group, its cells still counted (its own switch, or an inner grouping's)
+ * @property {string[]} offBy - the titles of the inner groupings that turned a level of it off (empty when only its own switch, or none, is on)
  * @property {?Object} entry - its `groupOverrides` entry
  * @property {boolean} small - the collected small group
  */
@@ -109,7 +111,9 @@ export function factorLevelOrder(recipe, reading, i, label) {
  * @param {{generated?: string[], colours?: {groups: (string|null)[], factors: Map<string, string>[]}, titleOf?: Function}} [extra]
  * @returns {{groups: Int32Array, rank: Int32Array, all: OrderedGroup[], levels: string[][], status: Object}}
  *   `groups`: the reply's index at each display position (groups with cells, the small group last); `rank`: its inverse;
- *   `all`: every group in display order, the empty ones with `index` -1; `levels`: each factor's level ids in its order
+ *   `all`: every group in display order, the empty ones with `index` -1; `levels`: each factor's level ids in its order;
+ *   `drawn`: `all` without the groups that are off (what a consumer shows; the reply is what it counts); `off`: the key texts of
+ *   the groups that are off; `status.offGroups` and `status.offCells`: how many of them have cells, and those cells
  */
 // export-unused-ok: the seam makes it, WP-C to WP-E read it
 export function groupingOrder(recipe, reading, names, extra = {}) {
@@ -141,6 +145,7 @@ export function groupingOrder(recipe, reading, names, extra = {}) {
         const out = [];
         if (entry && typeof entry.label === 'string' && entry.label !== '') out.push('name');
         if (entry && isColour(entry.color)) out.push('colour');
+        if (entry && entry.off === true) out.push('off');
         if (entry && !out.length) out.push('added');
         if (listed.has(keyText(key))) out.push('position');
         if (oneFactor) {
@@ -150,7 +155,17 @@ export function groupingOrder(recipe, reading, names, extra = {}) {
         }
         return out;
     };
+    const offOf = (entry, offBy) => ({ off: !!(entry && entry.off === true) || offBy.length > 0, offBy });
     const originOf = (entry, saved) => (entry || saved.length ? 'custom' : 'derived');
+    // a level of an inner grouping that is off puts every group of this one that has it off, which only the inner grouping can undo
+    const offByOf = (key) => {
+        const by = [];
+        key.forEach((id, i) => {
+            const info = infos[i];
+            if (info && Array.isArray(info.off) && info.off.includes(id)) by.push(typeof info.offIn === 'string' ? info.offIn : '');
+        });
+        return by;
+    };
 
     // --- the real groups
     const real = groups.map((g, index) => {
@@ -158,7 +173,8 @@ export function groupingOrder(recipe, reading, names, extra = {}) {
         const saved = savedOf(g.key, matched[index]);
         return { key: g.key, index, n: g.n || 0, name: shown[index], generated: generated[index],
             colour: colours && colours.groups ? (colours.groups[index] || null) : null,
-            origin: originOf(matched[index], saved), saved, entry: matched[index] || null, small };
+            origin: originOf(matched[index], saved), saved, entry: matched[index] || null, small,
+            ...offOf(matched[index], small ? [] : offByOf(g.key)) };
     });
     const realKeys = new Set(real.map((g) => keyText(g.key)));
 
@@ -212,7 +228,7 @@ export function groupingOrder(recipe, reading, names, extra = {}) {
         else if (!colour && by !== null) colour = factorColour(by, key[by]);
         const saved = savedOf(key, entry);
         return { key, index: -1, n: 0, name: unique(label, taken), generated: unique(generatedOf(key), takenGenerated), colour,
-            origin: originOf(entry, saved), saved, entry, small: false };
+            origin: originOf(entry, saved), saved, entry, small: false, ...offOf(entry, offByOf(key)) };
     });
 
     // --- the default order (2.3): by each factor's order; an id the data lacks after the factor's levels, before other and no value
@@ -289,8 +305,10 @@ export function groupingOrder(recipe, reading, names, extra = {}) {
     const groupsIndex = Int32Array.from(ordered.map((g) => g.index));
     const rank = new Int32Array(groups.length);
     groupsIndex.forEach((index, position) => { rank[index] = position; });
-    status = { ...status, stored: status.stored || (order ? 1 : 0), groups: bodies.length, empty: empties.length, small: small.length > 0 };
-    return { groups: groupsIndex, rank, all, levels, status };
+    const offOnes = all.filter((g) => g.off);
+    status = { ...status, stored: status.stored || (order ? 1 : 0), groups: bodies.length, empty: empties.length, small: small.length > 0,
+        offGroups: offOnes.filter((g) => g.index >= 0).length, offCells: offOnes.reduce((sum, g) => sum + g.n, 0) };
+    return { groups: groupsIndex, rank, all, drawn: all.filter((g) => !g.off), off: new Set(offOnes.map((g) => keyText(g.key))), levels, status };
 }
 
 /**
@@ -504,6 +522,7 @@ function frozenEntry(group) {
     const out = { ...base, key: group.key };
     if (!(typeof out.label === 'string' && out.label !== '')) out.label = group.name;
     if (!isColour(out.color) && isColour(group.colour)) out.color = group.colour;
+    if (group.off) out.off = true;                      // an automatic group is off only through an inner grouping: Freeze makes that its own
     return out;
 }
 
@@ -568,6 +587,46 @@ export function freezeAll(recipe, ord, max = Infinity) {
     const groups = ord.all.filter((g) => g.index >= 0 && !g.small && g.origin === 'derived').slice(0, Math.max(0, max));
     if (!groups.length) return null;
     return result({ groupOverrides: mergeEntries(recipe, groups, groups.map(frozenEntry)), ...frozenPlace(recipe, ord) }, groups.length);
+}
+
+/**
+ * Turn a group off or on (group-states-082.md 2): `off: true` in the group's entry, which is made when it has none; turning it
+ * on takes `off` out and leaves the entry, so the group stays custom until Reset or Drop. Nothing is asked of the server and
+ * nothing is in the hash. The collected small group has no switch (Settings, Small groups is its control), and a group that
+ * is off only through an inner grouping is turned on there.
+ * @param {Object} recipe
+ * @param {ReturnType<typeof groupingOrder>} ord
+ * @param {string[]} key
+ * @param {boolean} off
+ * @returns {?{patch: Object, count: 1}} null when there is nothing to do
+ */
+// export-unused-ok: the group list's row menu
+export function setGroupOff(recipe, ord, key, off) {
+    const text = keyText(key);
+    const group = ord.all.find((g) => keyText(g.key) === text);
+    if (!group || group.small) return null;
+    const own = !!(group.entry && group.entry.off === true);
+    if (off === own) return null;
+    const list = Array.isArray(recipe.groupOverrides) ? [...recipe.groupOverrides] : [];
+    if (off) {
+        const entry = group.entry ? { ...group.entry, key: group.key, off: true } : { name: group.generated, key: group.key, off: true };
+        const at = group.entry ? list.findIndex((o) => entryId(o) === entryId(group.entry)) : -1;
+        if (at >= 0) list[at] = entry; else list.push(entry);
+    } else {
+        const at = list.findIndex((o) => entryId(o) === entryId(group.entry));
+        if (at < 0) return null;
+        list[at] = withoutField(list[at], 'off');
+    }
+    return { patch: { groupOverrides: list }, count: 1 };
+}
+
+/** Turn all groups on: `off` out of every entry that has it, the entries left (so the groups stay custom). Null when none is off. */
+// export-unused-ok: the All groups menu
+export function turnAllOn(recipe) {
+    const list = Array.isArray(recipe.groupOverrides) ? recipe.groupOverrides : [];
+    const count = list.filter((o) => o.off === true).length;
+    if (!count) return null;
+    return { patch: { groupOverrides: list.map((o) => (o.off === true ? withoutField(o, 'off') : o)) }, count };
 }
 
 /** Entries of `groupOverrides` without the ones whose `entryId` is in `gone`, as a patch field (ids are unique in a normalised list). */
@@ -685,10 +744,10 @@ export function resetAll(recipe) {
 
 /**
  * Every bulk action of the menu (2.7.5) as it would run now: its result with the count, or null (disabled at zero).
- * @returns {{resetNames: ?Object, resetColors: ?Object, resetOrder: ?Object, resetAll: ?Object, dropEmpty: ?Object, freezeAll: ?Object}}
+ * @returns {{resetNames: ?Object, resetColors: ?Object, resetOrder: ?Object, resetAll: ?Object, dropEmpty: ?Object, freezeAll: ?Object, turnAllOn: ?Object}}
  */
 // export-unused-ok: WP-C's bulk menu
 export function bulkActions(recipe, ord) {
     return { resetNames: resetGroupNames(recipe), resetColors: resetGroupColors(recipe), resetOrder: resetOrder(recipe),
-        resetAll: resetAll(recipe), dropEmpty: dropEmptyGroups(recipe, ord), freezeAll: freezeAll(recipe, ord) };
+        resetAll: resetAll(recipe), dropEmpty: dropEmptyGroups(recipe, ord), freezeAll: freezeAll(recipe, ord), turnAllOn: turnAllOn(recipe) };
 }

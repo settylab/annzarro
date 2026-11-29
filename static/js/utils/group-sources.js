@@ -441,7 +441,7 @@ export function createGroupSources({ store, host, context, genesStore = null, li
     }
 
     /**
-     * @type {WeakMap<Object, {names: Object, generatedNames: Object, colors: Object, order: string[]}>} an upstream grouping's
+     * @type {WeakMap<Object, {names: Object, generatedNames: Object, colors: Object, order: string[], off: string[]}>} an upstream grouping's
      * order -> its groups as the levels of a factor: `g:<key>` to the name, the generated name and the colour, and the ids in
      * the upstream's display order. The empty groups are in them (no cell shown has them), the collected one too.
      */
@@ -449,9 +449,10 @@ export function createGroupSources({ store, host, context, genesStore = null, li
     function asLevels(ord) {
         let out = levelMaps.get(ord);
         if (!out) {
-            out = { names: {}, generatedNames: {}, colors: {}, order: [] };
+            out = { names: {}, generatedNames: {}, colors: {}, order: [], off: [] };
             for (const g of ord.all) {
                 const id = groupLevelId(g.key);
+                if (g.off) out.off.push(id);
                 out.names[id] = g.name;
                 out.generatedNames[id] = g.generated;
                 out.colors[id] = g.colour || NO_COLOUR;
@@ -514,7 +515,9 @@ export function createGroupSources({ store, host, context, genesStore = null, li
         const reading = { ...reply, [field]: (reply[field] || []).map((p, i) => {
             if (!upOrders[i]) return p;
             const maps = asLevels(upOrders[i]);
-            return { ...p, names: maps.names, generatedNames: maps.generatedNames, colors: maps.colors, order: maps.order, orderStatus: upOrders[i].status };
+            // `off`: the levels the upstream grouping turned off (a group that has one is off here, which only it can undo), `offIn` its title
+            return { ...p, names: maps.names, generatedNames: maps.generatedNames, colors: maps.colors, order: maps.order, orderStatus: upOrders[i].status,
+                off: maps.off, offIn: host.titleOf(by.up[i].id) };
         }) };
         const out = { live, upNames, upColours, upOrders, recipe: namedRecipe(by.resolved.recipe, live), reading };
         readings.set(reply, out);

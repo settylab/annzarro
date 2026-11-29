@@ -15,7 +15,7 @@ import { codesRefusal } from '../../utils/cell-group-source.js';
 import { VOCABULARY } from '../../utils/vocabulary.js';
 import { inlineRename } from '../../ui/inline-rename.js';
 import { createPopover } from '../../ui/popover.js';
-import { setOrder, reverseOrder, dropUnused, moveInOrder, dropGroup, freezeGroup } from '../../utils/grouping-order.js';
+import { setOrder, reverseOrder, dropUnused, moveInOrder, dropGroup, freezeGroup, setGroupOff } from '../../utils/grouping-order.js';
 import { createAddGroup } from './add-group.js';
 import { createBulkMenu } from './bulk-actions.js';
 import { NO_COLOUR } from '../../utils/grouping-colours.js';
@@ -35,7 +35,7 @@ const LIST_COLUMNS = 'minmax(9rem, 1fr) 4.5rem 4rem';
 const SMALL_TITLE = 'Under 10 cells: statistics are unreliable';
 const O = VOCABULARY.order;
 /** The classes a row's decor sets (`rowDecor`); a class not named here is the grid's own. */
-const ROW_CLASSES = ['cgg-row--empty', 'cgg-row--unlisted-first', 'cgg-row--dragging', 'cgg-row--moved'];
+const ROW_CLASSES = ['cgg-row--empty', 'cgg-row--off', 'cgg-row--unlisted-first', 'cgg-row--dragging', 'cgg-row--moved'];
 
 /**
  * Hand a text to the user as a file.
@@ -149,7 +149,7 @@ function mount(host, ctx) {
         const cross = crossTable({ reply, levelName, levelOrder: ord.levels });
         const factor = (i) => (s.made.partitionings[i] ? sourceName(s.made.partitionings[i].source, sourceTitleOf) : '');
         const reasons = () => reasonRows(noGroupReasons(s.made, reply, factor));
-                return { recipe, reply, rows, cross, factor, reasons, total: rows.filter((r) => !r.empty).length, reasonList: null, generated: got.generated, namesRef: names, coloursRef: got, ord, orderRef: ord };
+                return { recipe, reply, rows, cross, factor, reasons, total: rows.filter((r) => !r.empty && !r.off).length, reasonList: null, generated: got.generated, namesRef: names, coloursRef: got, ord, orderRef: ord };
     }
 
     // ---------------------------------------------------------------------------------- the list
@@ -201,12 +201,13 @@ function mount(host, ctx) {
         // the grip is the pointer's way to move a group; the keyboard and the row menu are the others
         const grip = el('span', { class: 'cgg-grip', aria: { hidden: 'true' } });
         const origin = el('span', { class: 'cgg-origin', hidden: true });
+        const offMark = el('span', { class: 'cgg-off', hidden: true }, el('i', { class: 'fas fa-eye-slash', aria: { hidden: 'true' } }));
         // ✎ and Reset: shown on hover and focus, never tab stops (the row is the grid's one): F2 on a row renames it. Their glyphs are
         // CSS content, so a cell's text stays the group's name
         const renameBtn = el('button', { type: 'button', class: 'btn btn-sm btn-link cgg-rowbtn cgg-rename', tabindex: '-1' });
         const resetBtn = el('button', { type: 'button', class: 'btn btn-sm btn-link cgg-rowbtn cgg-reset', tabindex: '-1', hidden: true });
         const moreBtn = el('button', { type: 'button', class: 'btn btn-sm btn-link cgg-rowbtn cgg-more', tabindex: '-1' });
-        const first = el('div', { class: 'cgg-cell cgg-cell--name', role: 'gridcell' }, grip, swatch, name, origin, renameBtn, resetBtn, moreBtn);
+        const first = el('div', { class: 'cgg-cell cgg-cell--name', role: 'gridcell' }, grip, swatch, name, origin, offMark, renameBtn, resetBtn, moreBtn);
         const cells = el('div', { class: 'cgg-cell cgg-num cgg-cells cgg-narrow-hide', role: 'gridcell' });
         const share = el('div', { class: 'cgg-cell cgg-num cgg-share cgg-narrow-hide', role: 'gridcell' });
         row.append(first, cells, share);
@@ -251,7 +252,7 @@ function mount(host, ctx) {
             row.classList.add('cgg-row--dragging');
         });
         grip.addEventListener('dragend', () => endDrag());
-        return { first, swatch, input, name, cells, share, pill: null, renameBtn, resetBtn, moreBtn, grip, origin, pop };
+        return { first, swatch, input, name, cells, share, pill: null, renameBtn, resetBtn, moreBtn, grip, origin, offMark, pop };
     }
 
     const parts = new WeakMap();
@@ -332,6 +333,13 @@ function mount(host, ctx) {
             p.origin.setAttribute('role', 'img');
             p.origin.setAttribute('aria-label', O.row.markCustom);
             p.origin.dataset.saved = mark.saved;
+        }
+        const off = decor ? decor.offMark : null;
+        p.offMark.hidden = !off || open;
+        if (off) {
+            p.offMark.setAttribute('role', 'img');
+            p.offMark.setAttribute('aria-label', O.off.mark);
+            p.offMark.title = off.by.length ? O.off.offIn(off.by) : O.off.mark;
         }
         p.swatch.style.backgroundColor = r.color || 'transparent';
         p.swatch.hidden = !r.color || open;
@@ -446,10 +454,16 @@ function mount(host, ctx) {
         }
         add('rename', O.row.rename, O.row.keys.rename, { enabled: !!r.generated, run: () => startRename(r) });
         add('color', O.row.color, O.row.keys.color, { enabled: !!r.color, run: () => { if (rowEl.isConnected) openPicker(rowEl); } });
-        // what is saved for the group (UX 2.7): Freeze keeps it with its name and color; Reset (cells) and Drop (0 cells) take what is saved away
+        // turn the group off or on: a display fact in its entry, no request; Freeze makes an automatic group custom; Reset (cells) and Drop (0 cells) take what is saved away
         const saved = r.origin !== 'derived';
         const canFreeze = !r.collected && r.origin === 'derived';
-        if (canFreeze || saved) sep();
+        sep();
+        const own = !!(r.entry && r.entry.off === true);
+        const inherited = r.off && !own;
+        add('off', r.off ? O.off.turnOn : O.off.turnOff, '', {
+            enabled: !r.collected && !inherited,
+            title: r.collected ? O.off.collectedTitle : (inherited ? O.off.offIn(r.offBy) : (r.off ? O.off.turnOnTitle : O.off.turnOffTitle)),
+            run: () => toggleOff(r, !own) });
         if (canFreeze) add('freeze', O.freeze.item, '', { title: O.freeze.itemTitle, run: () => freezeRow(r) });
         if (saved) add(r.empty ? 'drop' : 'reset', r.empty ? O.freeze.drop : O.freeze.reset, '', { title: r.empty ? O.row.dropTitle : O.row.resetTitle, run: () => resetGroup(r) });
         return out;
@@ -464,6 +478,13 @@ function mount(host, ctx) {
             b.addEventListener('click', () => { if (d.enabled) pick(d.run); });
             body.append(b);
         }
+    }
+
+    /** Turn a group off or on: one undo step, a message with its cells, no request (it is a display fact). */
+    function toggleOff(r, off) {
+        if (!model || !model.ord || typeof ctx.set !== 'function') return;
+        const out = setGroupOff(model.recipe, model.ord, r.key, off);
+        if (out) ctx.set(out.patch, off ? O.off.undo.off(r.name) : O.off.undo.on(r.name), { said: off ? O.off.said.off(r.name, r.n) : O.off.said.on(r.name) });
     }
 
     /** Freeze: an automatic group made custom, with its name, color and place saved, so it stays when the data changes (also with 0 cells). */
@@ -997,6 +1018,7 @@ function mount(host, ctx) {
         items.forEach((it, k) => {
             if (k) foot.append(' \u00B7 ');
             if (it.mark === 'custom') foot.append(el('span', { class: 'cgg-origin', aria: { hidden: 'true' } }), ' ');
+            else if (it.mark === 'off') foot.append(el('span', { class: 'cgg-off', aria: { hidden: 'true' } }, el('i', { class: 'fas fa-eye-slash' })), ' ');
             foot.append(it.text);
         });
         foot.hidden = !items.length;
@@ -1010,7 +1032,7 @@ function mount(host, ctx) {
             download('groups-cross-table.csv', crossCsv(model.cross, [model.factor(0), model.factor(1)]));
             return;
         }
-        download('groups.csv', listCsv({ rows: model.rows.filter((r) => !r.empty), columns: listColumns() }));
+        download('groups.csv', listCsv({ rows: model.rows.filter((r) => !r.empty && !r.off), columns: listColumns() }));
     }
 
     // ---------------------------------------------------------------------------------- update

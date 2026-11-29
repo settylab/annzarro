@@ -805,11 +805,12 @@ function createStatus({ D, id, on }) {
 
     /**
      * @param {ReturnType<typeof describeStatus>} desc
-     * @param {{small?: ?string, reasons?: string[], usedBy?: string}} extra
+     * @param {{small?: ?string, reasons?: string[], usedBy?: string, off?: ?{groups: number, cells: number, every: boolean}}} extra
      */
     function paint(desc, extra = {}) {
         element.dataset.state = desc.state;
-        text.textContent = desc.text;
+        text.textContent = extra.off && desc.state === 'ready'
+            ? `${desc.text} \u00B7 ${extra.off.every ? VOCABULARY.order.off.allOff : VOCABULARY.order.off.status(extra.off.groups, extra.off.cells)}` : desc.text;
         D.clear(actions);
         for (const a of desc.actions) {
             actions.appendChild(el('button', { type: 'button', class: 'btn btn-sm btn-outline-primary cgrp-action', data: { action: a.id },
@@ -1369,6 +1370,13 @@ const factorBody = (p) => stableStringify({ source: p.source, levels: p.levels |
             return ms / 1000;
         }
 
+        /** The groups turned off, for the status line: how many have cells, those cells, and whether every group with cells is off. */
+        function offSummary(reply) {
+            const ord = reply ? groupSources().sources.orderOf(_id, reply) : null;
+            if (!ord || !ord.status.offGroups) return null;
+            return { groups: ord.status.offGroups, cells: ord.status.offCells, every: !ord.all.some((g) => g.index >= 0 && !g.off && !g.small) };
+        }
+
         function paint() {
             if (!_dom) return;
             const waited = trackWait();
@@ -1379,6 +1387,7 @@ const factorBody = (p) => stableStringify({ source: p.source, levels: p.levels |
                 small: desc.state === 'ready' && reply ? smallLine(reply) : null,
                 reasons: reply ? noGroupReasons(s.made, reply, (i) => sourceName(s.made.partitionings[i].source, sourceTitle)) : [],
                 usedBy: _usedBy,
+                off: offSummary(reply),
                 savedOrder: !reply && storedOrder(_recipe) && storedOrder(_recipe).kind === 'list' ? storedOrder(_recipe) : null
             });
             paintProgress(_status.element, progressBar(_snap, waited), desc.text);

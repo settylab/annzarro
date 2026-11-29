@@ -110,9 +110,10 @@ test('the counts the questions state: saved groups, empty ones among them, and t
 test('bulkItems: the menu as a list of descriptors with its counts, separators and the reasons it is off', () => {
     const w = world({ partitionings: [obs('x')] }, [{ levels: ['c:A', 'c:B'] }], [[['c:A'], 5], [['c:B'], 4]]);
     const items = BA.bulkItems(w.recipe, w.ord, { question() {}, run() {}, freezeNow() {} });
-    assert.deepEqual(items.map((i) => i.id || 'sep'), ['freeze', 'sep', 'names', 'colors', 'order', 'all', 'sep', 'empty']);
+    assert.deepEqual(items.map((i) => i.id || 'sep'), ['freeze', 'turn-on', 'sep', 'names', 'colors', 'order', 'all', 'sep', 'empty']);
     const by = Object.fromEntries(items.filter((i) => i.id).map((i) => [i.id, i]));
     assert.deepEqual([by.freeze.label, by.freeze.enabled], ['Freeze all (2)', true]);
     assert.deepEqual([by.names.label, by.names.enabled, by.names.off], ['Reset group names (0)', false, 'No group has a saved name']);
     assert.equal(by.empty.off, 'No empty group has anything saved');
+    assert.deepEqual([by['turn-on'].label, by['turn-on'].enabled, by['turn-on'].off], ['Turn all groups on (0)', false, 'No group is off']);
 });

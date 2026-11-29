@@ -112,10 +112,11 @@ export function ruleOf(order) {
 }
 
 /**
- * A group override entry as stored (decision 38 and 0.8.2): `{name, label?, color?, key?}`. `key` is the key of the group
- * it was set on: an entry that has one belongs to the group of that key. `keep` (0.8.2 builds before the two origins:
+ * A group override entry as stored (decision 38 and 0.8.2): `{name, label?, color?, key?, off?}`. `key` is the key of the group
+ * it was set on: an entry that has one belongs to the group of that key. `off: true` turns the group off (display only; absent
+ * when on). `keep` (0.8.2 builds before the two origins:
  * kept on purpose) is read and ignored, never written: the entry's key does what it did.
- * @returns {{key?: string[]}} the field that is valid; a bad `key` is reported through `bad`
+ * @returns {{key?: string[], off?: true}} the fields that are valid; a bad `key` or `off` is reported through `bad`
  */
 export function overrideKeyFields(entry, bad) {
     const out = {};
@@ -123,6 +124,10 @@ export function overrideKeyFields(entry, bad) {
         const key = validKey(entry.key);
         if (key && !isSmallKey(key)) out.key = key;
         else bad('groupOverrides.key', 'bad_group_overrides');
+    }
+    if (entry.off !== undefined) {
+        if (entry.off === true) out.off = true;
+        else if (entry.off !== false) bad('groupOverrides.off', 'bad_group_overrides');
     }
     return out;
 }
