@@ -172,7 +172,7 @@ The 20 called genes whose mean fold change in HSCs is below −0.5.
 The table keeps 20 genes. All 20 fall by more than half a log unit in HSCs and lie within 0.13 of zero in myelocyte
 progenitors and neutrophils. Among them are S100a8 (−1.16 in HSCs, −0.04 in Myelo P, +0.06 in neutrophils),
 S100a9, Camp, Lcn2 and Ngp. Their change over all cells is small for that reason: of 8,090 cells, 319 are HSCs. The
-cut-off (−0.5) is yours to move; {doc}`signature-score` uses the same list, **Falls in HSCs**, as a signature.
+cut-off (−0.5) is yours to move; {doc}`signature-score` builds gene lists from cut-offs the same way and scores them as signatures.
 
 (tut-gstat-opposite)=
 ## 4. Opposite directions in related cell states

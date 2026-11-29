@@ -1,11 +1,12 @@
 (tut-signature)=
 # Gene signatures from cut-offs, scored on every cell
 
-*The question: is the stem cell ageing response kept as cells differentiate?*
+*The question: which genes change with age in monocytes, and is the change already there in their progenitors?*
 
-The store holds a fold change for every cell and gene, from Kompot {cite:p}`otto2025kompot`. This page turns thresholds on
-that result into gene lists, scores each list on every cell as a **Gene Signature**, and follows the lists along a
-lineage. The cut-offs are yours to move; every count below is what the app shows for the cut-off written next to it.
+The store holds a fold change for every cell and gene, from Kompot {cite:p}`otto2025kompot`. This page turns cut-offs on
+that result into two gene lists for monocytes, scores each list on every cell as a **Gene Signature**, and then asks three
+things in turn: where the genes are expressed, whether the measured expression changes with age, and where along the lineage
+the change begins. The cut-offs are yours to move; every count below is what the app shows for the cut-off written next to it.
 
 ## What you need
 
@@ -16,14 +17,14 @@ lineage. The cut-offs are yours to move; every count below is what the app shows
 | Slot | Key | Used for |
 |---|---|---|
 | `obs` | `midres_celltype`, `highres_celltype`, `Age` | the groups: 19 and 31 cell types, and Young, Mid and Old |
-| `layers` | `logged_counts` | the scores of a signature on every cell |
+| `layers` | `logged_counts` | the scores of a signature on every cell, and the fraction of cells that express a gene |
 | `layers` | `kompot_de_Young_to_Old_fold_change` | the fold change (Old minus Young) per cell and gene |
 | `var` | `kompot_de_Young_to_Old_is_de`, `kompot_de_Young_to_Old_mean_lfc`, `kompot_de_Young_to_Old_mahalanobis` | the 190 genes the store marks as called, and the volcano |
 
 Every number below was read from the application on the store as deposited, by `docs/_tools/shoot_tut_signature.py`, which
 performs the steps in a headless browser.
 
-::::{dropdown} Start here: the fold change along the lineage (step 3), with the signatures closed
+::::{dropdown} Start here: the fold change along the monocyte lineage (step 4), with the signatures closed
 ```{literalinclude} ../_static/panelsets/tutorials/tut-signature-lineage.url.txt
 :language: text
 ```
@@ -34,42 +35,59 @@ The link is ready for a local server; {ref}`what to change for yours <tut-start-
 (tut-sig-list)=
 ## 1. A gene list from a cut-off
 
-A gene table can show the mean of a layer over one group of cells as a column, computed live. Here the group is the HSCs
-and the layer is the stored fold change, so the column says how much each gene moves in stem cells.
+A gene table can show a statistic of a layer over one group of cells as a column, computed live. Two such columns make the
+cut-off: how much the gene changes in monocytes, and how many monocytes express it.
 
 1. Add a **Cell Grouping** with one factor, `midres_celltype` (**Add factor ▾** ▸ **Column…**), and rename it **Cell type**.
 2. Add a **Gene Table**. On its `var` tab tick `kompot_de_Young_to_Old_is_de`.
-3. Open its **Cell groupings** tab. For the grouping **Cell type** choose the group `HSC` and the layer
-   `kompot_de_Young_to_Old_fold_change`; the button holds `x̄`. Press **Add column**, then **Apply Changes**. The column
-   is named "HSC: mean · kompot_de_Young_to_Old_fold_change".
-4. In **Advanced Search** add `kompot_de_Young_to_Old_is_de` **Equals** `Yes`, and the new column **Less Than** `-0.5`. The
-   strip reads "Showing 1 to 20 of 20 entries (filtered from 16,285 total entries)". Rename the table **Falls in HSCs table**.
+3. Open its **Cell groupings** tab. For the grouping **Cell type** choose the group `Monocyte` and the layer
+   `kompot_de_Young_to_Old_fold_change`; the button holds `x̄`. Press **Add column**. Then choose the group `Monocyte` and the
+   layer `logged_counts`, open the button and choose **Fraction of cells**, and press **Add column** again. Press **Apply
+   Changes**. The columns are named "Monocyte: mean · kompot_de_Young_to_Old_fold_change" and "Monocyte: fraction of cells ·
+   logged_counts".
+4. In **Advanced Search** add three conditions: `kompot_de_Young_to_Old_is_de` **Equals** `Yes`; the mean fold change column
+   **Greater Than** `0.15`; the fraction column **Greater Than** `0.1`. The first leaves the 190 called genes, the second 18
+   of them, the third 17. The strip reads "Showing 1 to 17 of 17 entries (filtered from 16,285 total entries)". A fold change in a gene that few cells
+   of the group express rests on few counts; the third condition keeps the list to genes the monocytes express (it drops
+   Ifitm1, which 9.5% of monocytes express). Rename the table **Up in monocytes table**.
+5. Make a second table, **Down in monocytes table**, with the same columns and conditions, the mean fold change column **Less
+   Than** `-0.15`: 9 genes, with or without the third condition.
 
 ```{figure} ../_static/screens/tutorials/sig-table-lo.png
 :class: screenshot
-:alt: A gene table with the called flag and the HSC mean fold change as columns, two conditions in Advanced Search, and 20 genes.
+:alt: A gene table with the called flag, the mean fold change in monocytes and the fraction of monocytes with a count as columns, three conditions in Advanced Search, and 9 genes.
 
-The 20 called genes whose mean fold change in HSCs is below -0.5. The column is computed from the layer, live.
+The 9 called genes whose mean fold change in monocytes is below -0.15 and that more than a tenth of monocytes express. Both
+columns are computed from the layers, live.
 ```
 
-5. Add a **Gene Signature**, rename it **Falls in HSCs**, and choose **Add from ▾** ▸ **Falls in HSCs table · 20 genes**. The
-   panel says "Added 20 genes from Falls in HSCs table." The genes are copied: later changes to the table do not change
-   the signature, and **Add from** always says how many of the genes were new.
+6. Add a **Gene Signature**, rename it **Up with age in monocytes**, and choose **Add from ▾** ▸ **Up in monocytes table · 17
+   genes**. The panel says "Added 17 genes from Up in monocytes table." The genes are copied: later changes to the table do not
+   change the signature, and **Add from** always says how many of the genes were new. Make **Down with age in monocytes** from
+   the second table in the same way (9 genes).
 
 ```{figure} ../_static/screens/tutorials/sig-add-from.png
 :class: screenshot
-:alt: The Falls in HSCs signature panel after Add from, with 20 genes selected and the message that 20 genes were added.
+:alt: The Up with age in monocytes signature panel after Add from, with 17 genes selected and the message that 17 genes were added.
 
 Add from copies the table's genes into the signature.
 ```
 
-6. Make a second table, **Rises in HSCs table**, with the same columns and the same first condition and the HSC column
-   **Greater Than** `0.5`: 42 genes. Add its genes to a second signature, **Rises in HSCs**.
-
+The Up list holds 17 genes: Fosb, AW112010, Prtn3, H2-Q7, Pim1, Pbx1, Jund, Dusp1, Ifi27, Txn1, Tap1, Psmb9, H2-Ab1,
+Gm47283, C130026I21Rik, Cd24a and Cirbp, with a mean fold change in monocytes of +0.156 to +0.365; the fraction of monocytes
+that express them runs from 12% (C130026I21Rik) to 95% (Txn1). The Down list holds Fkbp5, Apoe, Chil3, Fam111a, Lyz2,
+F630028O10Rik, 9930111J21Rik2, Macf1 and Ms4a6b, from -0.151 to -0.334, expressed by 34% (Fkbp5) to 100% (Lyz2) of monocytes.
 Move the cut-off and the lists move: the Gene Table and **Add from** are all it takes.
 
-7. Add a **Cell Plot**. In its **Color** row choose **layer**, then the layer `logged_counts`, then **Falls in HSCs** in the
-   item list (under **Gene signatures**). The button after the list shows `z̄`: the score is the z-score mean, the default.
+(tut-sig-where)=
+## 2. Where the genes are expressed
+
+A score on `logged_counts` says where a list is expressed. It does not say how the list changes with age; that is sections 3
+and 4.
+
+7. Add a **Cell Plot**. In its **Color** row choose **layer**, then the layer `logged_counts`, then **Down with age in
+   monocytes** in the item list (under **Gene signatures**). The button after the list shows `z̄`: the score is the z-score
+   mean, the default.
 8. Press that button. It lists the six ways to score a signature, each with its symbol: **Z-score mean** (`z̄`), **Mean**
    (`x̄`), **Sum** (`Σ`), **Control-adjusted** (`Δ`), **Fraction of genes** (`g⁺`) and **% of total** (`%`). Two carry a
    note: Control-adjusted "Reads the whole matrix once.", and % of total on `logged_counts` is "compressed by the log: it
@@ -77,18 +95,18 @@ Move the cut-off and the lists move: the Gene Table and **Add from** are all it 
 
 ```{figure} ../_static/screens/tutorials/sig-agg-button.png
 :class: screenshot
-:alt: A Cell Plot coloured by the Falls in HSCs score with the aggregation list open over it, showing six methods and their symbols.
+:alt: A Cell Plot coloured by the Down with age in monocytes score with the aggregation list open over it, showing six methods and their symbols.
 
 The aggregation button lists every way to score a signature.
 ```
 
-Choose **Rises in HSCs** as the item and compare the two plots:
+Choose **Up with age in monocytes** as the item and compare the two plots:
 
 ```{figure} ../_static/screens/tutorials/sig-umap.png
 :class: screenshot
-:alt: Two UMAPs side by side coloured by the Falls in HSCs score (left) and the Rises in HSCs score (right).
+:alt: Two UMAPs side by side coloured by the Down with age in monocytes score (left) and the Up with age in monocytes score (right).
 
-Falls in HSCs (left, -1.02 to 1.37) and Rises in HSCs (right, -0.68 to 2.18) on every cell.
+Down with age in monocytes (left, -0.94 to 1.66) and Up with age in monocytes (right, -0.98 to 1.09) on every cell.
 ```
 
 9. Add a **Cell-Gene Plot** with **Groups** **Cell Grouping** ▸ **Cell type**. Add both signatures with **Add genes ▾**, set
@@ -96,7 +114,7 @@ Falls in HSCs (left, -1.02 to 1.37) and Rises in HSCs (right, -0.68 to 2.18) on 
 
 ```{figure} ../_static/screens/tutorials/sig-three-rows.png
 :class: screenshot
-:alt: A Cell-Gene Plot with one row for each of the Falls in HSCs and Rises in HSCs signatures over 19 cell types.
+:alt: A Cell-Gene Plot with one row for each of the Down with age in monocytes and Up with age in monocytes signatures over 19 cell types.
 
 One dot per cell type for each signature.
 ```
@@ -106,41 +124,40 @@ Options** ▸ **Sections**.
 
 The score per cell type:
 
-| Cell type | Falls in HSCs | Rises in HSCs |
+| Cell type | Down with age in monocytes | Up with age in monocytes |
 |---|---|---|
-| HSC | -0.92 | 1.63 |
-| Neutrophil | 1.04 | -0.47 |
-| Monocyte | 0.42 | -0.26 |
-| T cell | -0.34 | -0.14 |
+| Monocyte | 0.95 | -0.25 |
+| Mono P | 0.24 | 0.07 |
+| Neutrophil | 0.20 | -0.29 |
+| LMPP | -0.08 | 0.42 |
+| HSC | -0.23 | 0.54 |
+| Pre-B cell | -0.56 | -0.11 |
 
-**Falls in HSCs** is highest in Neutrophil (1.04), Monocyte (0.42), pDC (0.22) and cDC (0.09), and lowest in HSC: the genes
-that go down in stem cells are the ones mature granulocytes and monocytes express most. **Rises in HSCs** is highest in
-HSC (1.63), then MKP (0.74), LMPP (0.58), CLP (0.37) and Ery P (0.29).
+**Down with age in monocytes** is highest in Monocyte (0.95), then cDC (0.38) and Mono P (0.24): these are genes of the
+monocyte itself (Lyz2, Chil3, Apoe, Ms4a6b). **Up with age in monocytes** is highest in HSC (0.54), LMPP (0.42) and CLP
+(0.38) and lowest in neutrophils (-0.29) and monocytes (-0.25): the genes that rise in ageing monocytes are expressed more in
+progenitors than in monocytes at any age. Neither row says anything about age yet.
 
 (tut-sig-signed)=
-## 2. A signature with two sides
+## 3. A signature with two sides, read across ages
 
-The same two steps give a list over all cells instead of one cell type.
+To see a change with age in the measured data, score the same lists in groups split by age.
 
-1. Make a **Gene Table** with `kompot_de_Young_to_Old_is_de` and `kompot_de_Young_to_Old_mean_lfc` from the `var` tab, and
-   the conditions `kompot_de_Young_to_Old_is_de` **Equals** `Yes` and `kompot_de_Young_to_Old_mean_lfc` **Greater Than**
-   `0.05`: 62 genes. Rename it **Rises over all cells table**. A second table with **Less Than** `-0.05` holds 28 genes:
-   **Falls over all cells table**.
-2. Add a **Gene Signature**, rename it **Response over all cells**, and press **Up/Down**.
-3. With **Add as** **Up**, choose **Add from ▾** ▸ **Rises over all cells table**. With **Add as** **Down**, choose
-   **Falls over all cells table**. The panel reads "Selected 90: 62 up, 28 down".
+1. Add a **Gene Signature**, rename it **Monocyte aging response**, and press **Up/Down**. With **Add as** **Up**, choose
+   **Add from ▾** ▸ **Up in monocytes table**. With **Add as** **Down**, choose **Down in monocytes table**. The panel reads
+   "Selected 26: 17 up, 9 down".
 
 ```{figure} ../_static/screens/tutorials/sig-panel.png
 :class: screenshot
-:alt: The Response over all cells signature panel with the Up and Down choice and the count of 62 up and 28 down genes.
+:alt: The Monocyte aging response signature panel with the Up and Down choice and the count of 17 up and 9 down genes.
 
 A signature with two sides: its score is the up genes minus the down genes.
 ```
 
-With down genes three of the six scores are greyed in the aggregation button, each with its reason: **Sum** ("Sum cannot
-be computed with down genes: a signed sum depends on how many genes each side has."), **Fraction of genes** and **% of
-total** (the difference of two fractions, or of two shares, is not a fraction or a share of anything). **Methods ▾** shows
-each method's settings, among them **Down genes**: each gene weighs equally, or each side does.
+2. With down genes three of the six scores are greyed in the aggregation button, each with its reason: **Sum** ("Sum cannot
+   be computed with down genes: a signed sum depends on how many genes each side has."), **Fraction of genes** and **% of
+   total** (the difference of two fractions, or of two shares, is not a fraction or a share of anything). **Methods ▾** shows
+   each method's settings, among them **Down genes**: each gene weighs equally, or each side does.
 
 ```{figure} ../_static/screens/tutorials/sig-methods.png
 :class: screenshot
@@ -149,97 +166,113 @@ each method's settings, among them **Down genes**: each gene weighs equally, or 
 The settings of each method, for every layer.
 ```
 
-4. Add a **Cell Grouping** with two factors, `midres_celltype` and `Age`, and rename it **Cell type by age**. It has 57
-   groups; "HSC | Young" has 7 cells and carries the **small** mark.
+3. Add a **Cell Grouping** with two factors, `midres_celltype` and `Age`, and rename it **Cell type by age**. It has 57
+   groups. The panel lists each group with its number of cells: "Monocyte | Young" 180, "Monocyte | Mid" 85, "Monocyte | Old"
+   123. A comparison between ages needs cells on both sides, and a group under 10 cells carries the **small** mark.
 
 ```{figure} ../_static/screens/tutorials/sig-grouping.png
 :class: screenshot
-:alt: A Cell Grouping with the factors cell type and age, 57 groups, and the group list with HSC | Young marked small.
+:alt: A Cell Grouping with the factors cell type and age, 57 groups, and the group list with cells per group.
 
-Two factors make 57 groups. The three HSC groups have 71, 241 and 7 cells (Mid, Old, Young).
+Two factors make 57 groups, listed with their cells. The Monocyte groups have 85, 123 and 180 cells (Mid, Old, Young).
 ```
 
-5. In a **Cell-Gene Plot** grouped by **Cell type by age** add **Falls in HSCs** and **Response over all cells**, set both
-   sections to **One row**, **Color** to **Z-score mean**, **Mode** to **Heatmap**, and press **Swap axes** so that the 57
-   groups run along the x axis.
+4. In a **Cell-Gene Plot** grouped by **Cell type by age** add **Down with age in monocytes**, **Up with age in monocytes**
+   and **Monocyte aging response**, set each section to **One row**, **Color** to **Z-score mean**, **Mode** to **Heatmap**,
+   and press **Swap axes** so that the 57 groups run along the x axis.
 
 ```{figure} ../_static/screens/tutorials/sig-age-rows.png
 :class: screenshot
-:alt: A Cell-Gene Plot with one row for the Falls in HSCs signature and one for the Response over all cells signature over cell type by age groups.
+:alt: A Cell-Gene Plot with one row for each of the Down with age in monocytes, Up with age in monocytes and Monocyte aging response signatures over cell type by age groups.
 
 One row per signature over the 57 groups.
 ```
 
-| Group | Response over all cells | Falls in HSCs |
-|---|---|---|
-| HSC, Young / Mid / Old | 0.41 / 0.57 / 0.72 | -0.88 / -0.91 / -0.92 |
-| LMPP, Young / Old | 0.12 / 0.29 | -0.63 / -0.63 |
-| Neutrophil, Young / Old | -0.28 / -0.15 | 1.04 / 1.05 |
-| T cell, Young / Old | -0.11 / 0.05 | -0.34 / -0.32 |
+| Group | Up | Down | Monocyte aging response |
+|---|---|---|---|
+| Monocyte, Young / Mid / Old | -0.42 / -0.19 / -0.05 | 1.11 / 0.83 / 0.80 | -0.66 / -0.41 / -0.31 |
+| Mono P, Young / Mid / Old | -0.02 / 0.11 / 0.17 | 0.32 / 0.19 / 0.17 | -0.13 / 0.00 / 0.05 |
+| LMPP, Young / Mid / Old | 0.31 / 0.42 / 0.52 | -0.07 / -0.06 / -0.09 | 0.22 / 0.29 / 0.37 |
+| Neutrophil, Young / Mid / Old | -0.35 / -0.33 / -0.22 | 0.26 / 0.18 / 0.17 | -0.32 / -0.28 / -0.20 |
+| T cell, Young / Mid / Old | -0.28 / -0.07 / 0.01 | 0.02 / 0.05 / -0.04 | -0.19 / -0.06 / 0.02 |
 
-The response score rises from Young to Old in every cell type listed, and averaged over all cell types it goes from -0.04
-to +0.05 to +0.10: the two lists were cut over all cells, so this is what they were built to show. **Falls in HSCs** hardly
-moves with age in any cell type. "HSC | Young" holds 7 cells, so read Mid against Old for the HSCs.
+In monocytes the measured scores move as the lists were cut: Up rises from -0.42 to -0.05, Down falls from 1.11 to 0.80, and
+the response rises from Young to Mid to Old. The response is still negative in old monocytes, because its level is set by
+where the genes are expressed (section 2); the change with age is the difference between the columns of one cell type, not
+the level. The response rises from Young to Old in all 19 cell types, in monocytes by 0.35, in Mono P by 0.18 and in
+neutrophils by 0.11. The Up row rises in monocytes by 0.37, in Mono P by 0.20 and in neutrophils by 0.13, and the Down row
+falls by 0.31, 0.15 and 0.08.
 
 (tut-sig-lineage)=
-## 3. Along the lineage
+## 4. Along the lineage
 
-The neutrophil lineage runs HSC, LMPP, GMP, Myelo P and Neutrophil. A Cell Grouping can hold just those.
+The monocyte lineage runs LMPP, GMP, Mono P, cMoP and Monocyte. A Cell Grouping can hold just those.
 
-1. Add a **Cell Grouping** with one factor, `highres_celltype`, and rename it **Stage**. Press its **Edit ▾**, **Tick
-   none**, tick `HSC`, `LMPP`, `GMP`, `Myelo P` and `Neutrophil`, and for the unticked levels choose **Leave out of all
-   groups**. The panel reads "5 groups · 3,864 of 8,090 cells in a group" and "4,226 in no group".
+1. Add a **Cell Grouping** with one factor, `highres_celltype`, and rename it **Stage**. Press its **Edit ▾**, **Tick none**,
+   tick `LMPP`, `GMP`, `Mono P`, `cMoP` and `Monocyte` in that order (the order of ticking is the order of the groups), and
+   for the unticked levels choose **Leave out of all groups**. The panel reads "5 groups · 1,792 of 8,090 cells in a group"
+   and "6,298 in no group".
 2. Add a **Cell-Gene Plot**: **Groups** **Cell Grouping**, **Stage**; **Color** the layer
-   `kompot_de_Young_to_Old_fold_change`, **Mean**. **Add genes ▾**: **Falls in HSCs** and **Rises in HSCs**. In **Color ▾**
-   choose **RdBu** and type `0` into **Center**.
+   `kompot_de_Young_to_Old_fold_change`, **Mean**. **Add genes ▾**: **Up with age in monocytes** and **Down with age in
+   monocytes**. In **Color ▾** choose **RdBu** and type `0` into **Center**.
 
 ```{figure} ../_static/screens/tutorials/sig-lineage-dots.png
 :class: screenshot
-:alt: A dot plot of the Falls in HSCs and Rises in HSCs genes over HSC, LMPP, GMP, Myelo P and Neutrophil, coloured by the mean fold change on a diverging scale. The HSC row is blue for Falls in HSCs and red for Rises in HSCs; the other rows are pale.
+:alt: A dot plot of the Up with age in monocytes and Down with age in monocytes genes over LMPP, GMP, Mono P, cMoP and Monocyte, coloured by the mean fold change on a diverging scale. The Up genes are red at every stage; the Down genes are pale until cMoP and blue in monocytes.
 
 The mean fold change of each gene at each stage. Dot size is the fraction of cells with a count above zero.
 ```
 
 The mean fold change over the genes of each list, read from the plot's **Download CSV**:
 
-| List | HSC | LMPP | GMP | Myelo P | Neutrophil |
+| List | LMPP | GMP | Mono P | cMoP | Monocyte |
 |---|---|---|---|---|---|
-| Falls in HSCs | -0.678 | -0.049 | +0.008 | +0.011 | +0.020 |
-| Rises in HSCs | +0.687 | +0.078 | +0.034 | +0.037 | +0.029 |
+| Up with age in monocytes | +0.169 | +0.130 | +0.145 | +0.168 | +0.234 |
+| Down with age in monocytes | -0.037 | -0.050 | -0.092 | -0.161 | -0.223 |
 
-Both changes are large in HSC and near zero from LMPP on: the HSC row is the only strongly coloured one.
+The Up genes are red at every stage: their rise with age is there from the LMPP on and grows only a little in monocytes. The
+Down genes are pale until the cells commit to the monocyte fate and reach -0.22 in monocytes. Read the dot size with the
+colour: averaged over the Down genes, 0.53 of LMPP and 0.64 of GMP have a count above zero, against 0.81 of monocytes, so a
+fold change near zero in the progenitors partly means there is less expression to lose. The Up genes run the other way: 0.82
+of LMPP and 0.47 of monocytes.
 
-## 4. The list on the volcano
+The rise is shared with the progenitors; the fall appears with the monocyte programme.
 
-Add a **Gene Plot** (it opens in 2D; set **Color** to **None (constant)**). **X** `var`
-`kompot_de_Young_to_Old_mean_lfc`, **Y** `var` `kompot_de_Young_to_Old_mahalanobis`, and in **Table** choose **Falls in
-HSCs**: its genes are drawn in colour.
+(tut-sig-volcano)=
+## 5. The lists on the volcano
+
+Add a **Gene Plot** (it opens in 2D; set **Color** to **None (constant)**). **X** `var` `kompot_de_Young_to_Old_mean_lfc`,
+**Y** `var` `kompot_de_Young_to_Old_mahalanobis`, and in **Table** choose **Down with age in monocytes**: its genes are drawn
+in colour. Choose **Up with age in monocytes** to see the other list.
 
 ```{figure} ../_static/screens/tutorials/sig-volcano.png
 :class: screenshot
-:alt: The Young-to-Old volcano with the Falls in HSCs genes in colour, close to a fold change of zero.
+:alt: The Young-to-Old volcano with the Down with age in monocytes genes in colour, close to a fold change of zero.
 
-The Falls in HSCs genes on the volcano of the stored call.
+The Down with age in monocytes genes on the volcano of the stored call.
 ```
 
-The genes sit close to a fold change of zero over all cells, though they are among the strongest changes in stem cells:
-`S100a9` is -0.051 over all cells and -1.20 in HSCs.
+The Up genes lie to the right over all cells as well (mean fold change +0.045 to +0.372): what rises in monocytes rises in
+most cell types. The Down genes sit near zero (-0.127 to -0.003): `Lyz2` is -0.003 over all cells and -0.187 in monocytes,
+where every cell expresses it.
 
 ## Check the numbers
 
-- The tables hold 20 (Falls in HSCs), 42 (Rises in HSCs), 62 and 28 genes; **Response over all cells** reads "Selected 90:
-  62 up, 28 down"; "Added 20 genes from Falls in HSCs table."
-- The grouping **Stage** has 5 groups and 3,864 cells; "HSC | Young" in **Cell type by age** has 7 cells.
-- The mean fold change of Falls in HSCs: -0.678 in HSC and -0.049 in LMPP; of Rises in HSCs: +0.687 and +0.078.
+- The tables hold 17 (Up in monocytes) and 9 (Down in monocytes) genes; without the fraction condition 18 and 9; "Added 17
+  genes from Up in monocytes table."; **Monocyte aging response** reads "Selected 26: 17 up, 9 down".
+- **Cell type by age** has 57 groups; "Monocyte | Young" has 180 cells. **Stage** has 5 groups and 1,792 cells.
+- The mean fold change of Up with age in monocytes: +0.169 in LMPP and +0.234 in Monocyte; of Down with age in monocytes:
+  -0.037 and -0.223.
 
 ## What you learned
 
 - A gene list can come from a cut-off: a table filter, then **Add from**, with a count of what was new.
+- A gene table can compute columns from a group of cells and a layer, a mean and a fraction of cells among them, and both
+  can be conditions of the same cut-off.
 - The six scores, which of them a signature with two sides allows, and the symbols that name them.
-- One row per signature turns a gene list into one number per group, comparable across cell types, ages and the stages
-  of a lineage.
-- A gene table can compute a column from a group of cells and a layer, and its genes can be added to a signature in one
-  step.
+- A score on `logged_counts` shows where a list is expressed; the same score split by age shows whether it changes; the
+  fold-change layer shows Kompot's estimate. They are three different readings.
+- A comparison between ages is only as good as the cells on both sides: the group list shows the counts.
 - A statistic over all cells (the volcano) and a statistic by cell type can tell different stories about the same gene.
 
 Next: {doc}`group-statistics` takes the per-group statistics further, as plot axes and table columns.

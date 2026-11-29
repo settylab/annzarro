@@ -8,6 +8,9 @@ with the release after it. Older releases are listed on
 
 ## Unreleased
 
+### Docs
+- **The gene-signature tutorial asks about monocytes.** "Gene signatures from cut-offs, scored on every cell" now builds its two gene lists from the monocyte fold change and the fraction of monocytes that express each gene, scores them where they are expressed and across ages, and follows them along the LMPP to monocyte lineage. All screenshots and the start link are new.
+
 ## 0.8.1 (2026-11-28)
 
 ### Added
