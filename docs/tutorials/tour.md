@@ -201,7 +201,7 @@ driven by the focused cell and the bottom row by the focused gene.
 
 Focused cell HSC, focused gene H2-Q7. Top left: the HSC's row of the walk. Top right: the
 HSC's fold change for each gene. Bottom left: H2-Q7's fold change in each cell. Bottom right:
-each gene's ρ with H2-Q7; H2-Q7 itself is the large dot at the top right (mean log₂ fold
+each gene's ρ with H2-Q7; H2-Q7 itself is the large dot at the top right (mean log fold
 change 0.37, Mahalanobis distance 15.2).
 ```
 
@@ -214,20 +214,19 @@ change 0.37, Mahalanobis distance 15.2).
 :width: 100%
 
 One click on a cell recolours the top row only: the walk now spreads over the monocytes, and
-the gene scatter shows this monocyte's fold changes, from −0.39 to +0.40 against −1.35 to
-+1.11 for the HSC. The bottom row depends only on the focused gene and did not change.
+the gene scatter shows this monocyte's fold changes. The bottom row depends only on the
+focused gene and did not change.
 ```
 
-15. Click `H2-Aa` in the bottom-right volcano: mean log₂ fold change 0.14, Mahalanobis
+15. Click `H2-Aa` in the bottom-right volcano: mean log fold change 0.14, Mahalanobis
     distance 12.6, below and left of H2-Q7. Hover to confirm the name.
 
 ```{figure} ../_static/screens/paper/fig1-3-gene-click.png
 :class: screenshot
-:alt: After clicking H2-Aa. Bottom left shows H2-Aa's fold change, blue in the naive B cells and red in the memory B cells below them; bottom right shows H2-Aa's correlation row. The top row is unchanged.
+:alt: After clicking H2-Aa. Bottom left shows H2-Aa's fold change, with a blue and a red region at the left; bottom right shows H2-Aa's correlation row. The top row is unchanged.
 :width: 100%
 
-One click on a gene recolours the bottom row only: H2-Aa's fold change in every cell (median
-−0.60 in naive B cells, +1.41 in memory B cells, the two clusters at the left) and its ρ with
+One click on a gene recolours the bottom row only: H2-Aa's fold change in every cell and its ρ with
 every gene, where the MHC class II genes near it turn red ({doc}`gene-similarity` follows this
 module). In both gene scatters the large dot moved to H2-Aa.
 ```

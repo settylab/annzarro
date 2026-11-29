@@ -135,6 +135,8 @@ The fine cell types: the naive states are blue, the memory states red.
 | Memory B cell | 117 | 0.86 | 0 |
 | Plasma cell | 12 | 0.75 | 0 |
 
+Bars of fewer than about 40 cells are read with their counts: the grouping of section 8 lists them.
+
 Inside the mature lineages the change is a loss of naive and a gain of memory states. No neutrophil is called either
 way; how their expression changes is the subject of {doc}`group-statistics`. The other cell types are in the table of
 section 8.
@@ -304,7 +306,7 @@ Panel set file: {download}`tut-composition-samples.json <../_static/panelsets/tu
 Left: every sample is one sorted fraction, with similar cell numbers. Right: the cell types within each fraction and age.
 ```
 
-For HSCs, young against old, the raw count and the stored abundance change agree. A share of sorted cells is not a
+For HSCs, young against old, the raw count and the stored abundance change agree in direction; the stored change is the smaller of the two, because a density is smoothed over neighbouring states. A share of sorted cells is not a
 density over the cell-state space, though: the density needs no cell types to be defined first, and every cell
 carries its own uncertainty.
 

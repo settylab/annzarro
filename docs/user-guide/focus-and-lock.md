@@ -233,7 +233,7 @@ the tour ({ref}`tut-tour-lock`).
 
 ```{figure} ../_static/screens/user-guide/focus-compare-genes.png
 :class: screenshot
-:alt: Two fold-change UMAPs on the same RdBu scale from -1 to 1: left H2-Q7, rising with age in most cells; right S100a9, strongly negative in the HSC cluster around the focus marker.
+:alt: Two fold-change UMAPs on the same RdBu scale from -1 to 1: left H2-Q7, rising with age in most cells; right S100a9, with a blue cluster around the focus marker.
 
 Left: locked to H2-Q7. Right: follows the focused gene (S100a9). Same scale.
 ```
