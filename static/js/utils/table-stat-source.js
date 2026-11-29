@@ -202,7 +202,8 @@ function binding() {
             matches: (rec, setting) => rec.tableId === setting.key && rec.layer === M.layerOf(setting),
             describe,
             stillUsed,
-            stale: (rec, snap) => (!!rec.drawnKey && !!snap.title && snap.title !== rec.setting.label)
+            stale: (rec, snap) => (!!rec.drawnKey && !!rec.drawnValues && !!snap.values && snap.values !== rec.drawnValues)
+                || (!!rec.drawnKey && !!snap.title && snap.title !== rec.setting.label)
                 || (rec.drawnKey === null && rec.drawnKind !== undefined && coverageKindOf(snap) !== rec.drawnKind),
             refresh: refreshPanel,
             visibilityChanged: () => groupSources().sources.visibilityChanged(),
@@ -243,6 +244,7 @@ function loadSeries(setting, { host, role, expected, unit = 'genes', quiet = fal
         }
         rec.drawnKey = snap.shownKey || snap.key;
         rec.drawnKind = undefined;
+        rec.drawnValues = snap.values;
         binding().paint(host);
         const values = valuesOf(snap.values.moments, M.statOf(setting), Number(snap.values.reply.n_var));
         return { type: 'numerical', values, coverage: Coverage.complete(values.length, 'genes') };

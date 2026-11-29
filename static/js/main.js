@@ -36,6 +36,7 @@ import { registerStatusActions, setStatusTag } from './utils/panel-surface.js';
 import './utils/score-source.js';
 import './utils/cell-group-source.js';
 import './utils/group-stat-source.js';
+import { forgetGroupResults } from './utils/group-host.js';
 import './utils/table-stat-source.js';
 import { actions as sourceActions } from './utils/source-actions.js';
 import { TableScores } from './panels/table-utilities/table-scores.js';
@@ -2936,6 +2937,9 @@ const App = (function() {
             if (!silent) {
                 // Notify panels of dataset change - this can cause UI resets
                 // Use await to ensure panels are updated (or update is aborted) before completing
+                // A Refresh re-reads the disk: the groups and the statistics of a group held for the page (a z-score mean of a
+                // group above all) are of the old files, and are asked for again by the panels notified below
+                if (refresh) forgetGroupResults();
                 await PanelManager.notifyPanels('datasetChanged', { dataset: datasetPath, refresh });
             }
             

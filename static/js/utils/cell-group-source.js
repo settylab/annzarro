@@ -383,7 +383,9 @@ function binding() {
             stillUsed,
             // drawn again when the grouping was renamed (its legend and axis titles name it), or when what the strip
             // said of a grouping with no value changed (a factor added to an empty grouping: computing now)
-            stale: (rec, snap) => (!!rec.drawnKey && !!snap.title && snap.title !== rec.setting.label)
+            // the same key with other codes: a Refresh re-read the disk and the grouping was asked for again
+            stale: (rec, snap) => (!!rec.drawnKey && !!rec.drawnValues && !!snap.values && snap.values !== rec.drawnValues)
+                || (!!rec.drawnKey && !!snap.title && snap.title !== rec.setting.label)
                 // drawn again when a color was changed in the grouping (no request: the colors are read from its recipe)
                 || (!!rec.drawnColours && !!snap.values && !!snap.values.reply && groupSources().sources.coloursOf(rec.setting.key, snap.values.reply) !== rec.drawnColours)
                 || (rec.drawnKey === null && rec.drawnKind !== undefined && coverageKindOf(snap) !== rec.drawnKind),
@@ -422,6 +424,7 @@ function loadGroupSeries(setting, { host, role, expected, unit = 'cells', large 
         if (Array.isArray(snap.values.reply.groups)) KNOWN_GROUPS.set(setting.key, snap.values.reply.groups.length);
         rec.drawnKey = snap.shownKey || snap.key;
         rec.drawnKind = undefined;
+        rec.drawnValues = snap.values;
         binding().paint(host);
         const names = groupSources().sources.namesOf(setting.key, snap.values.reply);
         rec.drawnColours = groupSources().sources.coloursOf(setting.key, snap.values.reply);

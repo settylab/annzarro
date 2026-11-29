@@ -290,6 +290,16 @@ function createGroupBinding({ api, limiter = null, ledger: codes, host, context,
 let _binding = null;
 
 /**
+ * Forget every grouping's result and every group's statistics the page holds (the header Refresh: the disk was read again).
+ * Nothing is made if the page has used neither. The panels that show them are notified after this and ask again.
+ */
+export function forgetGroupResults() {
+    if (!_binding) return;
+    _binding.store.clear();
+    _binding.genesStore.clear();
+}
+
+/**
  * The page's group store and group sources, made when first needed.
  * @returns {{store: ReturnType<typeof createGroupStore>, sources: ReturnType<typeof createGroupSources>}}
  */

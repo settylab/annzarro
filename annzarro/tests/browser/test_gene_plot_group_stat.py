@@ -675,6 +675,96 @@ def test_a_store_being_written_says_so_with_a_retry_and_draws_when_it_settles(pa
     assert _notice(page) is None
 
 
+# ------------------------------------------------------------------ F0: the header Refresh asks for the statistics again
+
+@pytest.fixture
+def served_csr_own(tmp_path_factory):
+    """A CSR store on a server of its own: a test rewrites its chunks."""
+    from annzarro.tests.browser import test_focus_outside_subset as focus
+    from annzarro.tests.browser.test_names_dataset_scope import _serve
+    from annzarro.tests.core import grouping_store as gstore
+    from annzarro.tests.core.moments_helpers import settle
+    original = focus._make_store
+    focus._make_store = lambda path: (gstore.make_store(str(path), "csr", "zarr", data=DATA), str(path))[1]
+    try:
+        proc, root, store = _serve(tmp_path_factory)
+    finally:
+        focus._make_store = original
+    settle(store)
+    yield root, store
+    proc.terminate()
+    proc.wait(10)
+
+
+def _logged_on_disk(store):
+    import scipy.sparse as sp
+    import zarr
+    folder = os.path.join(store, "layers", "logged")
+    part = {n: np.asarray(zarr.open_array(os.path.join(folder, n), mode="r")[:]) for n in ("data", "indices", "indptr")}
+    return sp.csr_matrix((part["data"], part["indices"], part["indptr"]), shape=DATA.logged.shape).toarray().astype(np.float64)
+
+
+def _zmeans_from(x):
+    sd = x.std(axis=0)
+    ok = sd > 0
+    return np.sort(np.clip((x[:, ok] - x[:, ok].mean(axis=0)) / sd[ok], -10, 10)[B].mean(axis=0))
+
+
+def _colours_of(page, tile):
+    return page.evaluate("""(t) => { const gd = document.querySelector(t + ' .js-plotly-plot');
+        return ((gd && gd.data) || []).flatMap(d => Array.from((d.marker && d.marker.color) || []))
+            .filter(x => typeof x === 'number' && x === x).sort((a, b) => a - b); }""", tile)
+
+
+def _until_colours(page, want, tile=C, timeout=60):
+    until(page, """([t, want]) => { const gd = document.querySelector(t + ' .js-plotly-plot');
+        const v = ((gd && gd.data) || []).flatMap(d => Array.from((d.marker && d.marker.color) || [])).filter(x => typeof x === 'number' && x === x).sort((a, b) => a - b);
+        return v.length === want.length && v.every((x, i) => Math.abs(x - want[i]) < 1e-6 * Math.max(1, Math.abs(want[i])) + 1e-7); }""",
+          [tile, [float(w) for w in want]], timeout=timeout)
+
+
+def _rewrite_logged(store):
+    from annzarro.tests.core.moments_helpers import age_recent, overwrite_a_chunk
+    overwrite_a_chunk(store, "csr", 1, layer="logged")
+    age_recent(store, 400)
+
+
+def _mean_of(x):
+    return np.sort(x[B].mean(axis=0))
+
+
+@pytest.mark.parametrize("stat", ["zscore_mean", "mean"])
+def test_the_header_refresh_asks_for_the_group_statistic_again_and_draws_the_new_values(page, served_csr_own, stat):
+    """A chunk is rewritten while the plot is open; Refresh dataset reads the disk again, the open plot asks for its group
+    statistic again (it used to keep the old moments for ever) and draws what is on disk now."""
+    store = served_csr_own[1]
+    _open(page, served_csr_own, {G: _plot(color=_stat(stat=stat)), GA: _grouping()})
+    reader = _zmeans_from if stat == "zscore_mean" else _mean_of
+    _until_colours(page, reader(_logged_on_disk(store)))
+    before = _logged_on_disk(store)
+    _rewrite_logged(store)
+    after = _logged_on_disk(store)
+    assert not np.allclose(reader(before), reader(after)), "the rewrite changes the statistic"
+    asked = len(_genes(page))
+    page.click("#refresh-dataset")
+    _until_colours(page, reader(after))
+    assert len(_genes(page)) > asked, "the statistic was asked for again"
+
+
+def test_a_plot_opened_after_a_refresh_draws_the_new_values_too(page, served_csr_own):
+    store = served_csr_own[1]
+    _open(page, served_csr_own, {G: _plot(color=_stat(stat="mean")), GA: _grouping()})
+    _until_colours(page, _mean_of(_logged_on_disk(store)))
+    _rewrite_logged(store)
+    page.click("#refresh-dataset")
+    _until_colours(page, _mean_of(_logged_on_disk(store)))
+    other = "gene-plot-H"
+    page.evaluate("([id, cfg]) => window.PanelManager.createPanel('gene-plot', cfg)", [other, _plot(id=other, title="Gene Plot 2", color=_stat(stat="mean"))])
+    tile = f'.tile[data-tile-id="{other}"]'
+    page.wait_for_selector(f"{tile} .js-plotly-plot", timeout=60000)
+    _until_colours(page, _mean_of(_logged_on_disk(store)), tile=tile)
+
+
 # ------------------------------------------------------------------ a grouping picked before its groups are known
 
 def test_a_grouping_picked_before_its_reply_lands_takes_its_first_group_with_one_request_and_no_undo_step(page, served):
