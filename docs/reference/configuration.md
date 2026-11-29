@@ -318,8 +318,8 @@ and fails `annzarro config validate`. What each limit protects, its refusal and 
 | `grid_categorical_levels` | 200 | 1 to 2,000 | Most levels on the x and on the y axis of a categorical count plot. |
 | `grid_sets` | 16 | 2 to 16 | Most sets one set count plot compares. 16 is also the most there can be (a cell's sets are a 16-bit mask), so this can only be lowered. |
 | `obsp_source_max_cells` | 1,000,000 | 1 to 10,000,000 | Most cells a dataset may have for one of its obsp rows to be used as a per-cell source. |
-| `moments_cache_mb` | 64 | 1 to 640 | Most disk one layer's reference file may take (each gene's mean, SD and range over all cells, kept so the z-score mean of a group is not a second pass over the layer). A layer with more genes is summed in fewer, larger blocks, so a changed chunk costs more to sum again; a layer whose genes alone need more cannot be kept and is refused. |
-| `moments_cache_total_mb` | 1,024 | 1 to 10,240 | Most disk the reference files of all layers and datasets may take together; the least recently used file is removed first. A file limit above this is lowered to it. |
+| `moments_cache_mb` | 64 | 1 to 640 | Most disk one layer's kept gene statistics may take (each gene's mean, SD and range over all cells, kept so a z-score mean of a cell group does not read the whole layer again). A layer with more genes is summed in fewer, larger chunk groups, so a changed chunk costs more to read again; a layer whose genes alone need more cannot be kept and is refused. |
+| `moments_cache_total_mb` | 1,024 | 1 to 10,240 | Most disk the kept gene statistics of all layers and datasets may take together; the least recently used file is removed first. A file limit above this is lowered to it. |
 | `cell_export_max` | 1,000,000 | 1 to 10,000,000 | Most cells a grouping's cell export (CSV) writes; it is built in the browser tab. |
 | `bars_3d_max` | 40,000 | 1 to 400,000 | Most bars a 3D bar view draws (provisional: WebGL memory of the tab). |
 | `density_points_draw` | 1,000,000 | 1 to 10,000,000 | Most cells the Cell points layer of a Cell Count Plot's 2D density draws; above it a seeded uniform sample of this many is drawn. |

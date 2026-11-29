@@ -63,5 +63,5 @@ test('the table\'s statistic list is the Gene Plot\'s, in order, without cell co
     for (const layout of ['csr', 'dense']) assert.equal(menu(layout).methods[0].disabled, false, layout);
     const odd = menu('coo').methods[0];
     assert.equal(odd.disabled, true);
-    assert.match(odd.title, /sparse \(CSR or CSC\) or dense/);
+    assert.match(odd.title, /cannot read this layer's storage format/);
 });
