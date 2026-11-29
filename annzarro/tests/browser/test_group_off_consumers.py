@@ -79,3 +79,20 @@ def test_a_gene_plot_holding_a_group_that_is_off_says_so_asks_for_nothing_and_dr
 def _open_gene(page, served, configs, open_ids):
     from annzarro.tests.browser import test_gene_plot_group_stat as gs
     gs._open(page, served, configs, open_ids)
+
+
+# ------------------------------------------------------------------ 3. a Cell Table's column and Export cells
+
+def test_a_cell_table_column_and_export_cells_leave_the_cells_of_a_group_that_is_off_without_a_group_and_keep_their_rows(page, served):
+    from annzarro.tests.browser import test_grouping_group_names as gn
+    table = {"id": gn.TA, "title": "Table 1", "columns": [{"type": "obs", "key": "cell_type", "column": ""}, by(GA)]}
+    gn._open(page, served, {GA: _grouping(groupOverrides=[OFF]), gn.TA: table}, (GA, gn.TA))
+    until(page, "(box) => [...document.querySelectorAll(box + ' .dataTables_scrollHead th')].some(th => th.textContent.trim() === 'Grouping 1')", gn.TBOX)
+    column = page.evaluate("""(box) => { const dt = $(box + ' .dataTables_scrollBody table').DataTable();
+        const i = [...document.querySelectorAll(box + ' .dataTables_scrollHead th')].findIndex(th => th.textContent.trim() === 'Grouping 1');
+        return [...new Set(dt.rows().indexes().toArray().map(r => String(dt.cell(r, i).render('display')).replace(/<[^>]+>/g, '').trim()))]; }""", gn.TBOX)
+    assert "NK cell" not in column and "Not in any group" in column and "B cell" in column, column
+    cells = gn._download_rows(page, f"{G} .cgg__export-cells")
+    assert len(cells) - 1 == 1200, "every cell keeps its row"
+    assert "NK cell" not in {row[1] for row in cells[1:]} and "B cell" in {row[1] for row in cells[1:]}
+    assert sum(1 for row in cells[1:] if row[1] == "Not in any group") == 200 or sum(1 for row in cells[1:] if row[1] in ("", "Not in any group")) == 200

@@ -42,6 +42,7 @@ import { DataManager } from '../data-manager.js';
 import { datasetLayersNow } from './score-source.js';
 import { GROUP_COLOURS, grouped, groupOf, groupLegendLabel } from './categories.js';
 import { VOCABULARY } from './vocabulary.js';
+import { shownCodes, offIndexes } from './group-shown-codes.js';
 import { createGroupTable } from '../panels/cell-grouping/table-column.js';
 
 const W = VOCABULARY.word;
@@ -156,30 +157,6 @@ function partsOf(id, reply, names) {
     return parts;
 }
 
-/**
- * The codes of a reply with the cells of the groups that are turned off made cells in no group (group-states-082.md 2): the
- * plot draws them in the grey of cells in no shown group and gives them no legend entry. The grouping's own codes are shared
- * and never changed; a copy is made only when a group is off, once per codes and order.
- * @param {ArrayBufferView} codes
- * @param {Object} ord - `orderOf`'s result
- * @param {number} MISSING
- * @returns {ArrayBufferView}
- */
-const SHOWN_CODES = new WeakMap();
-
-function shownCodes(codes, ord, MISSING) {
-    const off = ord && Array.isArray(ord.all) ? ord.all.filter((g) => g.off && g.index >= 0 && !g.small).map((g) => g.index) : [];
-    if (!off.length) return codes;
-    const was = SHOWN_CODES.get(codes);
-    if (was && was.ord === ord) return was.codes;
-    const hidden = new Uint8Array(MISSING + 1);
-    for (const index of off) if (index < hidden.length) hidden[index] = 1;
-    const out = new codes.constructor(codes.length);
-    for (let i = 0; i < codes.length; i++) out[i] = hidden[codes[i]] ? MISSING : codes[i];
-    SHOWN_CODES.set(codes, { ord, codes: out });
-    return out;
-}
-
 /** codes -> {names, values}: a hover line's values, one per cell, made once per codes and names. */
 const HOVER = new WeakMap();
 
@@ -188,7 +165,7 @@ function hoverValues(codes, MISSING, names, ord) {
     if (was && was.names === names && was.ord === ord) return was.values;
     const none = W.notInAnyGroup;
     // a cell of a group that is turned off still says which group it is in
-    const off = new Set(ord && Array.isArray(ord.all) ? ord.all.filter((g) => g.off && g.index >= 0 && !g.small).map((g) => g.index) : []);
+    const off = new Set(offIndexes(ord));
     const values = Array.from(codes, (c) => (c === MISSING ? none : (off.has(c) ? VOCABULARY.order.off.hoverOff(names[c]) : names[c])));
     HOVER.set(codes, { names, ord, values });
     return values;

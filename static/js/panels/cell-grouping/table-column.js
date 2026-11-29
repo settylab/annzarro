@@ -26,6 +26,7 @@
  */
 import { VOCABULARY } from '../../utils/vocabulary.js';
 import { wouldLoop } from '../../utils/panel-references.js';
+import { shownCodes } from '../../utils/group-shown-codes.js';
 // a function declaration, so it is ready inside the import cycle with cell-group-source.js (which imports this file)
 
 const W = VOCABULARY.word;
@@ -84,9 +85,11 @@ export function createGroupTable({ sources, titleOf, groupingPanel, describe, op
         const out = { ...snap, values: null, words: GROUP_WORDS };
         if (!values || !values.codes || !values.reply) return out;
         const names = sources().namesOf(id, values.reply);
-        out.codes = values.codes;
-        out.categories = names;
         out.MISSING = missingOf(values.codes);
+        // the cells of a group that is turned off are cells in no group here, as in a plot
+        const ord = typeof sources().orderOf === 'function' ? sources().orderOf(id, values.reply) : null;
+        out.codes = shownCodes(values.codes, ord, out.MISSING);
+        out.categories = names;
         out.rank = rankOf(names);
         out.missingLabel = NOT_IN_ANY_GROUP;
         return out;
