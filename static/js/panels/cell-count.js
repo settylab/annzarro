@@ -128,13 +128,13 @@ function coverageOf(table, names) {
  * settings: the title along the bar on its right, the same font, thickness, length and position. What the figure sets for
  * itself (the title text, a percent tick format) is kept. Changes the traces in place.
  */
-function withSharedColourBars(fig) {
+function withSharedColourBars(fig, look) {
     const share = (holder, key) => {
         const bar = holder && holder[key];
         if (!bar) return;
         const own = {};
         for (const k of ['tickformat', 'tickvals', 'ticktext']) if (bar[k] !== undefined) own[k] = bar[k];
-        holder[key] = { ...colourBar({}, bar.title && bar.title.text), ...own };
+        holder[key] = { ...colourBar({ textColor: look && look.textColor }, bar.title && bar.title.text), ...own };
     };
     for (const trace of fig.data) {
         share(trace, 'colorbar');
@@ -845,7 +845,7 @@ actions.register({
             const fig = in3d ? figure3d(config, table, { ...opts, view3d: view3dOptions(look) })
                 : part ? part.figure(config, table, opts)
                 : DENSITY_MODES.includes(config.mode) ? densityFigure(config, table, opts) : countFigure(config, table, opts);
-            withSharedColourBars(fig);
+            withSharedColourBars(fig, look);
             // the shared Plot Options (WP-5a) after the shared colour bars: it sets no colour bar of its own
             applyPlotStyle(fig, look, TYPE);
             // a density's sentences (UX 4.4): the bandwidth and the floor in Plot Options, the range in the strip
