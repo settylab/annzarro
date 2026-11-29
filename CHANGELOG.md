@@ -9,6 +9,7 @@ with the release after it. Older releases are listed on
 ## Unreleased
 
 ### Changed
+- **A factor's levels are ordered by a rule, and a custom order has its own grouping.** In a Cell Grouping, a factor's **Edit** pop-over has an **Order** field (Default, By cells, By name) and **Reverse**; the card says the rule ("categorical · 19 levels · by cells"). It changes nothing that is computed, so nothing is recalculated. **Sort by cells** and **Alt+Up/Down** on a level are gone: order the groups themselves in the group list, or choose **Edit names and order…** to make the factor a Cell Grouping of its own beside this one (its names, colours and order carry over, and Undo brings the factor back). A factor that is a grouping has **Open grouping** on its card.
 - **A Count Plot picks a Cell Grouping or a cell table under "grouping".** The first select of X, Y and Color by lists obs, obsm, obsp, layer and now **grouping**; its item list names the Cell Groupings and the Cell Tables, then **New grouping…**, and the row reads `grouping · Cell types` with no greyed layer box. A cell table is two levels, "in Table 1" and "not in Table 1", that follow the table's filter. Groupings no longer sit under **layer** in the Count Plot (the Cell Plot keeps them there). A link or view made before opens to the same plot; its row now says "grouping".
 
 ### Added
