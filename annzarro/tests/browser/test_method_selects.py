@@ -140,3 +140,70 @@ def test_the_add_factor_method_is_a_menu_of_the_score_family(page, served):
     assert "score_genes" in page.inner_text(".az-method-tip")
     page.keyboard.press("Escape")
     page.keyboard.press("Escape")
+
+
+# ------------------------------------------------------------------ the binning Method, a menu inside a pop-over
+
+
+def test_the_grouping_bins_popover_stays_open_while_its_method_menu_opens_and_the_choice_applies(page, served):
+    from annzarro.tests.browser import test_binning_control as bc
+    bc._open_binned(page, served, [bc._binned("depth", bins=5)])
+    bc._ready(page)
+    bc._ctrl_ready(page)
+    method = page.locator(f"{bc.CTRL} .pbc-method")
+    assert method.evaluate("e => e.tagName") == "BUTTON" and method_value(method) == "equal_count"
+    method.click()
+    page.locator(MENU).wait_for(state="visible")
+    assert page.locator(bc.BIN).count() == 1, "the pop-over the control is in stays open"
+    page.hover(f"{MENU} [data-agg='log']")
+    until(page, "() => !!document.querySelector('.az-method-tip')")
+    assert "Only positive values are binned" in page.inner_text(".az-method-tip")
+    # Escape closes the menu, then the pop-over
+    page.keyboard.press("Escape")
+    page.keyboard.press("Escape")
+    until(page, "() => !document.querySelector('.az-method-tip')")
+    assert page.locator(MENU).count() == 0 and page.locator(bc.BIN).count() == 1
+    pick_method(page.locator(f"{bc.CTRL} .pbc-method"), "equal_width")
+    bc._wait_binning(page, {"method": "equal_width", "bins": 5})
+    assert page.locator(bc.BIN).count() == 1, "choosing leaves the pop-over open"
+    until(page, "() => document.activeElement && document.activeElement.classList.contains('pbc-method')")
+    page.keyboard.press("Escape")
+    page.locator(bc.BIN).wait_for(state="hidden")
+
+
+def test_a_click_in_the_pop_over_closes_the_menu_and_a_click_outside_closes_both(page, served):
+    from annzarro.tests.browser import test_binning_control as bc
+    bc._open_binned(page, served, [bc._binned("depth", bins=5)])
+    bc._ready(page)
+    bc._ctrl_ready(page)
+    page.locator(f"{bc.CTRL} .pbc-method").click()
+    page.locator(MENU).wait_for(state="visible")
+    page.click(f"{bc.BIN} .az-popover-title")             # in the pop-over, not on the menu
+    page.locator(MENU).wait_for(state="hidden")
+    assert page.locator(bc.BIN).count() == 1
+    page.locator(f"{bc.CTRL} .pbc-method").click()
+    page.locator(MENU).wait_for(state="visible")
+    page.mouse.click(5, 5)
+    page.locator(MENU).wait_for(state="hidden")
+    page.locator(bc.BIN).wait_for(state="hidden")
+
+
+def test_the_count_plots_binning_popover_stays_open_while_its_method_menu_picks(page, served):
+    from annzarro.tests.browser import test_cell_count_panel as cc
+    depth = {"source": {"type": "obs", "key": "depth"}}
+    cc._open(page, served, {cc.CC: cc._count(mode="histogram", x=depth)})
+    cc._drawn(page, "histogram")
+    page.click(f"{cc.S} [data-row='x'] .ccnt-bins")
+    pop = "[data-popover='binning']"
+    method = page.locator(f"{pop} .ccnt-binning .pbc-method")
+    method.wait_for(state="visible")
+    method.click()
+    page.locator(MENU).wait_for(state="visible")
+    assert page.locator(pop).count() == 1
+    page.hover(f"{MENU} [data-agg='equal_count']")
+    until(page, "() => !!document.querySelector('.az-method-tip')")
+    page.keyboard.press("Escape")
+    page.keyboard.press("Escape")
+    pick_method(page.locator(f"{pop} .ccnt-binning .pbc-method"), "equal_count")
+    until(page, "(id) => window.PanelManager.getPanel(id).getConfig().x.binning.method === 'equal_count'", cc.CC)
+    assert page.locator(pop).count() == 1

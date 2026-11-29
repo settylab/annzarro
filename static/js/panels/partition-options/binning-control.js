@@ -19,6 +19,8 @@ import {
     BINS_MIN, BINS_MAX, DEFAULT_BINS, normalizeBinning, freezeThresholds, recipeEdges
 } from '../../utils/binning.js';
 import { VOCABULARY } from '../../utils/vocabulary.js';
+import { createMethodMenu } from '../../ui/method-menu.js';
+import { menuOptions } from '../../utils/definitions.js';
 import { sourceName } from '../../utils/cell-grouping.js';
 import { stableStringify } from '../../utils/url-history.js';
 
@@ -29,13 +31,6 @@ const figure = (x) => String(Number(Number(x).toPrecision(3)));
 
 const METHOD_LABEL = Object.freeze({
     equal_count: 'Equal count', equal_width: 'Equal width', log: 'Log-spaced', manual: 'Manual thresholds', categories: 'Categories'
-});
-const METHOD_HELP = Object.freeze({
-    equal_count: 'About the same cells per bin.',
-    equal_width: 'Bins of equal range.',
-    log: 'Equal ratios, for values spanning orders of magnitude.',
-    manual: 'Your thresholds.',
-    categories: 'One bin for each value.'
 });
 /** The order of the menu (UX 2.4); `categories` only for a column that is already split by its values. */
 const METHOD_ORDER = Object.freeze(['equal_count', 'equal_width', 'log', 'manual', 'categories']);
@@ -333,7 +328,7 @@ let held = null;
 function identify(el) {
     if (!el || !el.closest || !el.closest('.pbc')) return null;
     if (el.getAttribute('role') === 'slider') return { kind: 'slider', index: [...el.parentNode.children].indexOf(el) };
-    if (el.matches('input, select')) return { kind: 'field', cls: [...el.classList].find((c) => /^pbc-[a-z-]+$/.test(c) && c !== 'pbc-input') };
+    if (el.matches('input, select, button.pbc-method')) return { kind: 'field', cls: [...el.classList].find((c) => /^pbc-[a-z-]+$/.test(c) && c !== 'pbc-input') };
     return null;
 }
 
@@ -412,13 +407,14 @@ function mount(host, ctx) {
     const serial = ++_serial;
     let destroyed = false;
 
-    const apply = (next, text) => {
+    const apply = (next, text, focus = null) => {
         if (destroyed || stableStringify(next) === sig) return;
         mem.error = null;
         mem.moved = null;
         if (ctx.settled) ctx.settled();
         const now = host.contains(document.activeElement) ? identify(document.activeElement) : null;
-        held = now ? { key, ...now, at: Date.now() } : null;
+        // the focus is on the control it was on; a menu's choice gives it back to the menu's button (the menu was not in this card)
+        held = now ? { key, ...now, at: Date.now() } : (focus ? { key, ...focus, at: Date.now() } : null);
         ctx.commit({ ...p, binning: next }, text);
     };
 
@@ -467,10 +463,16 @@ function mount(host, ctx) {
 
     // ---- the first row: method, bins or thresholds, zero bin
     const methods = METHOD_ORDER.filter((m) => m !== 'categories' || method === 'categories');
-    const select = h('select', { class: 'form-select form-select-sm pbc-method', title: METHOD_HELP[method],
-        on: { change: () => apply(setMethod(binning, select.value, info, nb), `${METHOD_LABEL[select.value].toLowerCase()} bins of ${name}`) } },
-    methods.map((m) => h('option', { value: m, text: METHOD_LABEL[m], selected: m === method })));
-    const row = h('div', { class: 'pbc-row pbc-rows' }, label('Method', select));
+    // the method is the shared method menu (ui/method-menu.js): its list the binning family's, with what each means on hover; it opens
+    // beside the pop-over this control is in and leaves it open
+    let picked = false;           // a method was chosen: the menu is closing, not drawn over
+    const methodMenu = createMethodMenu({
+        label: 'Method', axis: 'binning', look: 'named', parent: () => root,
+        methods: () => menuOptions('binning', { ids: methods, chosen: method, nameOf: (id) => METHOD_LABEL[id] }),
+        onPick: (value) => { picked = true; apply(setMethod(binning, value, info, nb), `${METHOD_LABEL[value].toLowerCase()} bins of ${name}`, { kind: 'field', cls: 'pbc-method' }); }
+    });
+    methodMenu.button.classList.add('pbc-method');
+    const row = h('div', { class: 'pbc-row pbc-rows' }, label('Method', methodMenu.button));
 
     if (method in DEFAULT_BINS) {
         const shown = String(binning.bins === undefined ? DEFAULT_BINS[method] : binning.bins);
@@ -677,7 +679,13 @@ function mount(host, ctx) {
         }, 0);
     }
 
-    return { destroy() { destroyed = true; } };
+    // the card is drawn again whenever the groups or the preview change; a menu open at that moment is opened again on the new one
+    if (mem.menuWasOpen && Date.now() - mem.menuWasOpen < FOCUS_MS) {
+        mem.menuWasOpen = 0;
+        setTimeout(() => { if (!destroyed && methodMenu.button.isConnected) methodMenu.open(); }, 0);
+    }
+
+    return { destroy() { destroyed = true; if (methodMenu.isOpen() && !picked) mem.menuWasOpen = Date.now(); methodMenu.destroy(); } };
 }
 BINNING_SLOT.mount = mount;
 /**
