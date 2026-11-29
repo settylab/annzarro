@@ -353,12 +353,18 @@ const cellGene = Object.freeze({
         threshold: 'expressed above',
         thresholdHelp: 'A cell counts as expressing above this value.',
         /**
-         * The threshold box on a grouping axis (decision 35): empty follows the grouping's Expressed above, shown as the
-         * placeholder; a typed value overrides it for this plot.
+         * Expressed above where something else sets it (aggregation-hover-082.md 7.2): the menu has no box by default, only
+         * the owner's level and a link to where it is set; an override of this plot's own is a second line with Change and
+         * Remove, and "Use a different level here…" makes one. `ownerWord` is "Grouping 1's Methods".
          */
-        thresholdAuto: (value) => `auto (grouping: ${value})`,
-        thresholdFollows: (title, value) => `Follows ${title}'s Expressed above (${value}). Type a value to override it for this plot.`,
-        thresholdOverrides: (title, value) => `Overrides ${title} (above ${value}). Clear to follow it.`,
+        thresholdSetIn: (owner, value) => `Expressed above ${value}, set in ${owner}'s Methods.`,
+        thresholdMethods: (owner) => `${owner}'s Methods`,
+        thresholdHere: (value, owner, ownerValue) => `Expressed above ${value} here (${owner} uses ${ownerValue}).`,
+        thresholdOther: 'Use a different level here\u2026',
+        thresholdChange: 'Change',
+        thresholdRemove: 'Remove',
+        /** The box a different level is typed in: its placeholder is the owner's level. */
+        thresholdAuto: (value, owner) => `${value} (${owner})`,
         /** "3 genes on 2 layers": genes (in words) read on `n` layers, or at `n` thresholds. */
         geneReads: (genes, n, cause) => (cause === 'layers' ? `${genes} on ${n} layers` : cause === 'thresholds' ? `${genes} at ${n} thresholds` : genes),
         tooManyValues: (groups, features, values, limit) => `${groups} × ${features} = ${values} values; the limit is ${limit}.`,
@@ -822,4 +828,205 @@ const plotPanel = Object.freeze({
     view3dOnHelp: 'The plot is in 3D; click to go back to 2D'
 });
 
-export const VOCABULARY = Object.freeze({ aggregation, plotPanel, range, view3d, word, plural, never, phrase, count, cellGene, countPlot, countSets, cellExport, progress, reasons, reference, gateRefusal, table, sourceType });
+/**
+ * What each aggregation means, wherever it is offered (aggregation-hover-082.md section 2): one entry per family and id,
+ * `{short, formula, notes}`. `short` and `notes` may be functions of the context `{cells, t, clip}` (`cells`: "the group's
+ * cells", "the table's cells" or "the bar's cells"; `t`: Expressed above; `clip`: a z-score's clip). `x` is a value of the
+ * layer, "finite" means a number (NaN and infinity are missing values), and a value counts as expressed only when it is
+ * strictly above `t`. utils/definitions.js reads this block and is the only reader.
+ */
+/** Whether a context speaks of a Cell Table's cells: its definitions say "the table" and never "the group". */
+const ofTable = (c) => !!c && typeof c.cells === 'string' && c.cells.startsWith('the table');
+const definitions = Object.freeze({
+    group: Object.freeze({
+        mean: Object.freeze({
+            short: (c) => `Average value over ${c.cells}, zeros included.`,
+            formula: 'sum(x) / n',
+            notes: (c) => `n: ${c.cells} with a value. Unit: layer units. On a counts layer it follows sequencing depth.`
+        }),
+        zscore_mean: Object.freeze({
+            short: (c) => `Average of the gene's z-scores over ${c.cells}: how far they sit from the average cell, in SDs.`,
+            formula: (c) => `mean over ${ofTable(c) ? 'the table\'s cells' : 'the group'} of clip((x − μ) / σ, ±10)`,
+            notes: (c) => `μ and σ: the gene's mean and SD over all cells of the dataset, zeros included, not only the cells ${ofTable(c) ? 'shown' : 'shown or grouped'} (σ: population SD). A gene with the same value in every cell has no z-score. Unit: SD. The same number as a one-gene signature's z-score mean.`
+        }),
+        mean_vs_rest: Object.freeze({
+            short: (c) => `The mean over ${c.cells} minus the mean over all other ${ofTable(c) ? 'cells shown' : 'grouped cells'} (the rest).`,
+            formula: (c) => (ofTable(c) ? 'sum_T(x) / n_T - sum_R(x) / n_R' : 'sum_G(x) / n_G - sum_R(x) / n_R'),
+            notes: (c) => `R: every other cell ${ofTable(c) ? 'shown' : 'that is shown and in a group, whatever group'}. No value when either side has no cell with a value. Unit: layer units; on a log-transformed layer this is a log fold change in that layer's own log base. It answers "what marks ${ofTable(c) ? 'these cells' : 'this group'}", not a contrast between two named ${ofTable(c) ? 'sets' : 'groups'}.`
+        }),
+        fraction_of_cells: Object.freeze({
+            short: (c) => `Share of ${c.cells} in which the gene is above Expressed above.`,
+            formula: 'count(x > t) / n',
+            notes: () => '0 to 1. Strictly above: with t = 0, any positive value. Not offered on a layer with negative values.'
+        }),
+        mean_expressing: Object.freeze({
+            short: (c) => `Average over only those of ${c.cells} in which the gene is above Expressed above.`,
+            formula: 'sum(x where x > t) / count(x > t)',
+            notes: () => 'Drawn as 0, marked "no expressing cells", when no cell is above t. Unit: layer units.'
+        }),
+        sum: Object.freeze({
+            short: (c) => `Total over ${c.cells} (pseudobulk).`,
+            formula: 'sum(x)',
+            notes: () => 'Grows with the number of cells. Unit: layer units; on a log layer it is a sum of log values, not a total of counts.'
+        }),
+        sd: Object.freeze({
+            short: (c) => `Spread of the values over ${c.cells}.`,
+            formula: '√(sum(x²) / n − mean²)',
+            notes: (c) => `Population SD (divides by n, not n - 1). 0 for a ${ofTable(c) ? 'table' : 'group'} with one cell or one value. Unit: layer units.`
+        }),
+        count: Object.freeze({
+            short: (c) => `Number of ${c.cells}.`,
+            formula: 'n_cells',
+            notes: (c) => `Reads no layer and no gene; every shown cell of the ${ofTable(c) ? 'table' : 'group'} counts, also one without a value.`
+        })
+    }),
+    score: Object.freeze({
+        zscore_mean: Object.freeze({
+            short: () => 'Each gene scaled to mean 0 and SD 1 over all cells of the dataset, then averaged over the genes, so every gene counts equally.',
+            formula: 'mean over genes of clip((x − μ_g) / σ_g, ±clip)',
+            notes: (c) => `μ_g, σ_g: over all cells of the dataset, zeros included. Clip: the signature's (${c.clip === null || c.clip === undefined ? 10 : c.clip} by default). A gene with no spread is left out. Down genes enter with the opposite sign. Unit: SD.`
+        }),
+        mean: Object.freeze({
+            short: () => 'Average of the genes\' values in the cell.',
+            formula: 'sum over genes of x / n_genes',
+            notes: () => 'Highly expressed genes dominate. With down genes: up minus down. Unit: layer units.'
+        }),
+        sum: Object.freeze({
+            short: () => 'Total of the genes\' values in the cell.',
+            formula: 'sum over genes of x',
+            notes: () => 'Grows with the number of genes. Not offered with down genes. Unit: layer units.'
+        }),
+        control_adjusted: Object.freeze({
+            short: () => 'Mean of the genes minus the mean of control genes that are expressed in a similar share of cells.',
+            formula: 'mean(x of the set) - mean(x of the controls)',
+            notes: () => 'Controls: genes outside the set, drawn at random (the signature\'s seed) from the same bins of genes ranked by the share of cells that express them: `controls` genes per bin, `bins` bins. As scanpy\'s score_genes (Tirosh et al. 2016). Unit: layer units.'
+        }),
+        fraction_of_genes: Object.freeze({
+            short: () => 'Share of the set\'s genes that are above Expressed above in the cell.',
+            formula: 'count over genes (x > t) / n_genes',
+            notes: () => '0 to 1; strictly above. Not offered with down genes.'
+        }),
+        fraction_of_total: Object.freeze({
+            short: () => 'The genes\' share of the cell\'s total over all genes, in percent.',
+            formula: '100 × sum over the set of x / sum over all genes of x',
+            notes: () => 'As percent mitochondrial is reported. Meant for counts or linear normalized values; on a log layer it is flagged. Reads the whole layer once. Unit: %.'
+        })
+    }),
+    count: Object.freeze({
+        none: Object.freeze({ short: () => 'One color for every bar.', formula: 'constant', notes: () => 'The bars carry no second quantity.' }),
+        count: Object.freeze({
+            short: () => 'Cells in the bar.',
+            formula: 'n_cells',
+            notes: () => 'The cells shown that fall in the bar (or rectangle, or region).'
+        }),
+        'share:all': Object.freeze({
+            short: () => 'The bar\'s cells as a fraction of all cells counted in the plot.',
+            formula: 'n_bar / n_counted',
+            notes: () => '0 to 1. The denominator is the cells that fall in a bar of this plot: a cell with no value on one of its inputs is in none.'
+        }),
+        'share:x': Object.freeze({
+            short: () => 'The bar\'s cells as a fraction of the cells at its X.',
+            formula: 'n_bar / n_at_this_X',
+            notes: () => 'The segments of one X sum to 1.'
+        }),
+        'share:split': Object.freeze({
+            short: () => 'The bar\'s cells as a fraction of the cells of its color.',
+            formula: 'n_bar / n_of_this_color',
+            notes: () => 'One color\'s bars sum to 1 across X.'
+        }),
+        'share:row': Object.freeze({
+            short: () => 'The rectangle\'s cells as a fraction of the cells of its row.',
+            formula: 'n / n_row',
+            notes: () => 'Heatmap. A row sums to 1.'
+        }),
+        'share:column': Object.freeze({
+            short: () => 'The rectangle\'s cells as a fraction of the cells of its column.',
+            formula: 'n / n_column',
+            notes: () => 'Heatmap. A column sums to 1.'
+        }),
+        'share:total': Object.freeze({
+            short: () => 'The rectangle\'s cells as a fraction of all cells counted in the plot.',
+            formula: 'n / n_counted',
+            notes: () => 'Heatmap. All rectangles sum to 1.'
+        }),
+        fraction_of_total: Object.freeze({
+            short: () => 'The bar\'s share of the source\'s total over all cells this plot counts, in percent.',
+            formula: '100 × sum_bar(x) / sum_counted(x)',
+            notes: () => 'Unit: %. The total is over every cell the plot counts, with a value. No value when that total is 0.'
+        }),
+        zscore: Object.freeze({
+            short: () => 'The bar\'s mean, as a z-score against all cells this plot counts.',
+            formula: '(mean_bar - mean_counted) / SD_counted',
+            notes: () => 'Reference: the cells this plot counts, not the dataset. This is why it is not Z-score mean, which scales each cell before averaging and uses all cells of the dataset. 0 when the counted cells are constant. Population SD.'
+        }),
+        top_level: Object.freeze({
+            short: () => 'The commonest level of the chosen column among the rectangle\'s cells.',
+            formula: 'argmax over levels of n_level',
+            notes: () => 'Ties: the first level in the order the plot lists them.'
+        })
+    }),
+    scale: Object.freeze({
+        none: Object.freeze({ short: () => 'The statistic as computed.', formula: 'v', notes: () => 'No scaling.' }),
+        var: Object.freeze({
+            short: () => 'Each gene stretched to run from 0 (its lowest group) to 1 (its highest).',
+            formula: '(v - min_g) / (max_g - min_g), per gene over the groups drawn',
+            notes: () => 'A gene with the same value in every group is 0. Compares groups within a gene; hides differences between genes.'
+        }),
+        group: Object.freeze({
+            short: () => 'Each group stretched to run from 0 to 1 over the genes drawn.',
+            formula: '(v - min) / (max - min), per group over the genes',
+            notes: () => 'A group with the same value for every gene is 0. Compares genes within a group.'
+        }),
+        z_groups: Object.freeze({
+            short: () => 'Each gene\'s values as z-scores across the groups drawn; every group counts once.',
+            formula: '(v - mean over groups) / SD over groups',
+            notes: () => 'Population SD of the group values. Changes when the groups drawn change. Not clipped. A gene with the same value in every group is 0.'
+        }),
+        z_pooled: Object.freeze({
+            short: () => 'Each gene\'s values as z-scores against all grouped cells; a large group weighs more.',
+            formula: '(v − μ_cells) / σ_cells',
+            notes: () => 'μ, σ: the gene\'s mean and SD over every cell that is in a drawn group (population SD). Not clipped. 0 when that SD is 0.'
+        })
+    }),
+    rowStep: Object.freeze({
+        mean: Object.freeze({ short: () => 'The mean of the genes\' means.', formula: 'mean over genes of (sum(x) / n)', notes: () => 'One value per group: the set treated as one gene.' }),
+        mean_vs_rest: Object.freeze({ short: () => 'The mean of the genes\' mean differences vs. the rest.', formula: 'mean over genes of (mean_G - mean_R)', notes: () => 'The same as the difference of the means.' }),
+        zscore_mean: Object.freeze({ short: () => 'The z-score mean score of the set, averaged over the group\'s cells.', formula: 'mean over the group of the set\'s z-score mean', notes: () => 'Each cell is scored once, then averaged.' }),
+        fraction_of_cells: Object.freeze({ short: () => 'The fraction of cells expressing at least one gene.', formula: 'count(any gene x > t) / n', notes: () => 'Cells in which at least one of the set\'s genes is above Expressed above.' }),
+        mean_expressing: Object.freeze({ short: () => 'The mean of the genes\' means over their expressing cells.', formula: 'mean over genes of (sum(x where x > t) / count(x > t))', notes: () => 'Each gene over its own expressing cells.' }),
+        sum: Object.freeze({ short: () => 'The sum of the genes\' sums.', formula: 'sum over genes of sum(x)', notes: () => 'Grows with the number of genes.' }),
+        sd: Object.freeze({ short: () => 'The mean of the genes\' SDs.', formula: 'mean over genes of SD(x)', notes: () => 'Population SD of each gene over the group.' }),
+        count: Object.freeze({ short: () => 'The group\'s size.', formula: 'n_cells', notes: () => 'No genes are read.' }),
+        downMean: Object.freeze({ short: () => 'The signature\'s mean score (up minus down).', formula: 'mean over the up genes of x - mean over the down genes of x', notes: () => 'A set with down genes cannot be combined from its rows.' })
+    }),
+    sameAsColor: 'The bar\'s height is the number Color shows, scaling included.',
+    binning: Object.freeze({
+        equal_count: Object.freeze({
+            short: () => 'Bins that each hold about the same number of cells.',
+            formula: 'edges at the quantiles k / bins of the values',
+            notes: () => 'By default the edges follow the cells shown, so they move with the subset (Edges from can use all cells). Equal neighboring edges merge, so heavy ties give fewer bins than asked.'
+        }),
+        equal_width: Object.freeze({
+            short: () => 'Bins that each span the same range of values.',
+            formula: 'edges at min + k × (max − min) / bins',
+            notes: () => 'Sparse where few cells have a value. By default the edges follow the cells shown; a stored range replaces the minimum or maximum.'
+        }),
+        log: Object.freeze({
+            short: () => 'Bins that each span the same ratio, for values over several orders of magnitude.',
+            formula: 'edges at min * (max / min)^(k / bins)',
+            notes: () => 'Only positive values are binned: zeros go to their own bin when Zero as its own bin is ticked, and zeros and negative values otherwise have no bin.'
+        }),
+        manual: Object.freeze({
+            short: () => 'Bins between the thresholds you type.',
+            formula: 'edges = your thresholds',
+            notes: () => 'A bin includes its lower threshold. They do not move with the data or the subset.'
+        }),
+        categories: Object.freeze({
+            short: () => 'One bin for each distinct value.',
+            formula: 'one bin per value',
+            notes: () => 'Only for a column that already holds a few distinct values.'
+        })
+    })
+});
+
+export const VOCABULARY = Object.freeze({ aggregation, definitions, plotPanel, range, view3d, word, plural, never, phrase, count, cellGene, countPlot, countSets, cellExport, progress, reasons, reference, gateRefusal, table, sourceType });

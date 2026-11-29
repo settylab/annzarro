@@ -13,6 +13,7 @@ import path from 'node:path';
 
 const O = await import('../../../static/js/utils/signature-options.js');
 const G = await import('../../../static/js/utils/gene-signature.js');
+const { definitionOf } = await import('../../../static/js/utils/definitions.js');
 
 const recipe = (raw) => G.normalizeRecipe({ genes: ['A', 'B'], ...raw }).recipe;
 // The option fields as the offered model (options-model.js, kept until SO-3/SO-4 remove its last callers) reads them: a
@@ -22,7 +23,7 @@ const offer = (raw) => ({ ...recipe(raw), ...O.normalizeOptions(raw) });
 test('the aggregations are listed by common use with z-score mean first, each with a one-line definition', () => {
     assert.deepEqual(O.METHODS, ['zscore_mean', 'mean', 'sum', 'control_adjusted', 'fraction_of_genes', 'fraction_of_total']);
     assert.equal(O.DEFAULT_METHOD, 'zscore_mean');
-    for (const m of O.METHOD_INFO) assert.ok(m.definition.length > 20 && !m.definition.includes('\n'), m.value);
+    for (const m of O.METHOD_INFO) { const d = definitionOf('score', m.value).short; assert.ok(d.length > 20 && !d.includes('\n'), m.value); }
     const py = readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'core', 'gene_score.py'), 'utf8');
     const methods = /METHODS = \(([^)]*)\)/.exec(py)[1].split(',').map(s => s.trim().replace(/"/g, '')).filter(Boolean);
     assert.deepEqual(methods, [...O.METHODS], 'the server computes exactly these, in this order');

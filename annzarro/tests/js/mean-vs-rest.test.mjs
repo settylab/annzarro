@@ -123,6 +123,7 @@ const GS = await import('../../../static/js/utils/group-statistics.js');
 const { VOCABULARY } = await import('../../../static/js/utils/vocabulary.js');
 const SYM = await import('../../../static/js/utils/aggregation-symbols.js');
 const GM = await import('../../../static/js/utils/group-stat-model.js');
+const { definitionOf, CELLS } = await import('../../../static/js/utils/definitions.js');
 const CP = await import('../../../static/js/utils/count-plot-model.js');
 const { normalizeCellGene } = await import('../../../static/js/panels/cell-gene/sections.js');
 
@@ -131,13 +132,14 @@ test('the menus list it after Mean, graded as Mean is, with its definition and u
     assert.deepEqual(ids.slice(0, 3), ['zscore_mean', 'mean', 'mean_vs_rest']);
     const info = GS.STATISTIC_INFO[2];
     assert.deepEqual([info.label, info.menu, info.unit, info.needs], ['Mean difference vs. rest', 'mean difference vs. rest', 'layer units', []]);
-    assert.match(info.definition, /group's mean minus the mean of all other grouped cells \(the rest\), zeros included/);
-    assert.match(info.definition, /log fold change in that layer's own log base/);
+    const said = definitionOf('group', 'mean_vs_rest');
+    assert.match(said.short, /mean over the group's cells minus the mean over all other grouped cells \(the rest\)/);
+    assert.match(said.notes, /log fold change in that layer's own log base/);
     assert.equal(GS.statisticGrade('mean_vs_rest', 'counts', 'counts').grade, 'warn');
     assert.equal(GS.statisticGrade('mean_vs_rest', 'counts', 'counts').code, 'depth');
     assert.equal(GS.statisticGrade('mean_vs_rest', 'logged', 'log').grade, 'ok');
     assert.equal(GS.statisticGrade('mean_vs_rest', 'X', 'signed').grade, 'ok', 'a signed layer is no obstacle');
-    assert.match(GS.tableDefinition(info), /table's mean minus the mean of all other cells shown \(the rest\)/);
+    assert.match(definitionOf('group', 'mean_vs_rest', { cells: CELLS.table }).short, /mean over the table's cells minus the mean over all other cells shown \(the rest\)/);
 });
 
 test('Color and Height list it enabled; Size, the Count Plot, the Gene Plot and a table\'s cells list it disabled with their sentences', () => {

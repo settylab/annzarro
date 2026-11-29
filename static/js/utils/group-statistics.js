@@ -25,20 +25,13 @@ const VS_CANNOT = VOCABULARY.cellGene.vsRestCannot;
 /** The statistics a consumer picks from, in the order menus list them. `menu` is the name in running text. */
 // export-unused-ok: consumed by X3a and C2a (statistic menus read the same table)
 export const STATISTIC_INFO = Object.freeze([
-    { value: 'zscore_mean', label: NAME.zscore_mean, menu: 'z-score mean', needs: [], unit: 'SD',
-        definition: 'Each gene scaled to mean 0 and SD 1 over all cells of the dataset (clipped at ±10), then averaged over the group\'s cells. The same number as a one-gene signature\'s z-score mean.' },
-    { value: 'mean', label: NAME.mean, menu: 'mean', needs: [], unit: 'layer units',
-        definition: 'Average over the group\'s cells, zeros included.' },
-    { value: 'mean_vs_rest', label: NAME.mean_vs_rest, menu: 'mean difference vs. rest', needs: [], unit: 'layer units',
-        definition: 'The group\'s mean minus the mean of all other grouped cells (the rest), zeros included. On a log-transformed layer this is a log fold change in that layer\'s own log base.' },
-    { value: 'fraction_of_cells', label: NAME.fraction_of_cells, menu: 'fraction of cells', needs: ['detect_above'], unit: '0 to 1',
-        definition: 'Share of the group\'s cells in which the gene is above Expressed above, from 0 to 1.' },
-    { value: 'mean_expressing', label: NAME.mean_expressing, menu: 'mean of expressing cells', needs: ['detect_above'], unit: 'layer units',
-        definition: 'Average over the cells above the threshold.' },
-    { value: 'sum', label: NAME.sum, menu: 'sum', needs: [], unit: 'layer units',
-        definition: 'Total over the group\'s cells (pseudobulk).' },
-    { value: 'sd', label: NAME.sd, menu: 'SD', needs: [], unit: 'layer units',
-        definition: 'Spread over the group\'s cells.' }
+    { value: 'zscore_mean', label: NAME.zscore_mean, menu: 'z-score mean', needs: [], unit: 'SD' },
+    { value: 'mean', label: NAME.mean, menu: 'mean', needs: [], unit: 'layer units' },
+    { value: 'mean_vs_rest', label: NAME.mean_vs_rest, menu: 'mean difference vs. rest', needs: [], unit: 'layer units' },
+    { value: 'fraction_of_cells', label: NAME.fraction_of_cells, menu: 'fraction of cells', needs: ['detect_above'], unit: '0 to 1' },
+    { value: 'mean_expressing', label: NAME.mean_expressing, menu: 'mean of expressing cells', needs: ['detect_above'], unit: 'layer units' },
+    { value: 'sum', label: NAME.sum, menu: 'sum', needs: [], unit: 'layer units' },
+    { value: 'sd', label: NAME.sd, menu: 'SD', needs: [], unit: 'layer units' }
 ]);
 
 /** The statistics a new plot starts on, and what an old link's empty `offered` meant (SHR-26). */
@@ -110,12 +103,6 @@ export const METHODS_TEXT = Object.freeze({
     reset: 'Reset to defaults'
 });
 
-/** A statistic's definition over a Cell Table's cells rather than a group's (the table's Methods ▾). */
-export function tableDefinition(m) {
-    return m.definition.replace(/the group's cells/g, 'the table\'s cells').replace(/the group's mean/gi, (t) => `${t[0]}he table's mean`)
-        .replace(/all other grouped cells \(the rest\)/g, 'all other cells shown (the rest)');
-}
-
 /**
  * The parameters of the statistics, listed under the last statistic that uses each. Only Expressed above today (mean,
  * sum and SD take none; scaling is a plot option).
@@ -177,7 +164,7 @@ export const GROUP_STATISTICS_MODEL = createOptionsModel({
     sameParam: (key, have, want) => (have === undefined ? 0 : have) === want,
     paramValue: (recipe, key) => (key === 'detect_above' ? thresholdOf(recipe) : recipe[key]),
     grade: (method, layer, kind) => statisticGrade(method, layer, kind),
-    extraMethods: [{ value: CELL_COUNT, label: NAME.count, menu: 'cell count', definition: 'Number of cells in the group. Reads no layer.' }]
+    extraMethods: [{ value: CELL_COUNT, label: NAME.count, menu: 'cell count' }]
 });
 
 /** Decision 31: all five statistics and Cell count on `layer`, impossible ones disabled with their reason. See options-model.js. */

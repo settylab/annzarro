@@ -144,7 +144,7 @@ test('a constant gene draws no value and says why; its Z-score mean CSV header n
 });
 
 test('the one-row tooltip under z-score mean names the rule', () => {
-    assert.equal(rowReading({ color: { stat: 'zscore_mean', layer: 'logged' }, size: null }), 'Color: the z-score mean score of the set.');
+    assert.equal(rowReading({ color: { stat: 'zscore_mean', layer: 'logged' }, size: null }), "Color: the z-score mean score of the set: mean over the group of the set's z-score mean.");
 });
 
 test('the Gene Plot asks for the z-score of each gene as a request of its own', () => {

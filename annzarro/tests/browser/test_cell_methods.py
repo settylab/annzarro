@@ -97,8 +97,7 @@ def test_methods_opens_from_the_grouping_toolbar_lists_every_statistic_and_escap
 def test_expressed_above_redraws_the_cell_gene_plot_and_undo_restores_it(page, served):
     _plot_on_grouping(page, served)
     assert "Fraction of cells (> 0) · counts" in _hover(page)
-    assert CC.above(page, TP, "size")["value"] == ""
-    assert CC.above(page, TP, "size")["placeholder"] == "auto (grouping: 0)"
+    assert CC.threshold_line(page, TP, "size").startswith("Expressed above 0, set in Grouping 1's Methods.")
     n = len(page.calls)
     page.click(f"{TG} .cmeth__toggle")
     page.locator(POP).wait_for(state="visible")
@@ -118,24 +117,21 @@ def test_expressed_above_redraws_the_cell_gene_plot_and_undo_restores_it(page, s
     assert "expressed above 2" in toggle.get_attribute("title")
     page.keyboard.press("Escape")
     # (the plot's box is read after the grouping's pop-over is closed: opening Size's menu closes any other pop-over)
-    assert CC.above(page, TP, "size")["value"] == ""
-    assert CC.above(page, TP, "size")["placeholder"] == "auto (grouping: 2)"
+    assert CC.threshold_line(page, TP, "size").startswith("Expressed above 2, set in Grouping 1's Methods.")
     # one undo step of the grouping
     assert page.get_attribute(f"{TG} .cgrp-undo", "title") == "Undo: expressed above 2"
     page.click(f"{TG} .cgrp-undo")
     until(page, "(id) => !('detect_above' in window.PanelManager.getPanel(id).getConfig())", GA)
     until(page, "(s) => { const p = document.querySelector(s + ' .cgene-plot'); const t = JSON.stringify(p.data[0].hovertext || p.data[0].text);"
           " return t.includes('Fraction of cells (> 0) · counts'); }", TP, timeout=60)
-    assert CC.above(page, TP, "size")["placeholder"] == "auto (grouping: 0)"
+    assert CC.threshold_line(page, TP, "size").startswith("Expressed above 0, set in Grouping 1's Methods.")
     assert page.locator(f"{TG} .cmeth__toggle .cmeth__dot").is_hidden()
 
 
 def test_a_measure_with_its_own_threshold_is_unaffected(page, served):
     _plot_on_grouping(page, served, size={"stat": "fraction_of_cells", "layer": "counts", "detect_above": 0.5})
     assert "Fraction of cells (> 0.5) · counts" in _hover(page)
-    box = CC.above(page, TP, "size")
-    assert box["value"] == "0.5", "an override shows its value"
-    assert "Overrides Grouping 1" in box["title"]
+    assert CC.threshold_line(page, TP, "size").startswith("Expressed above 0.5 here (Grouping 1 uses 0)."), "an override shows its value"
     n = len(page.calls)
     page.click(f"{TG} .cmeth__toggle")
     page.locator(POP).wait_for(state="visible")
