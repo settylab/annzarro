@@ -1275,7 +1275,13 @@ export async function loadDataAndCreatePlot(container, plotContainer, settings, 
     // Validate that x and y axes have data.
     if (data.x && data.x.values && data.x.values.length > 0 &&
         data.y && data.y.values && data.y.values.length > 0) {
-      console.log(`Creating plot with ${data.x.values.length} data points`);
+      // Taken now: `data` is the panel's one object, and a newer load of the panel wipes and refills it
+      // (above) while this one is in the awaits below.
+      const nDrawn = data.x.values.length;
+      console.log(`Creating plot with ${nDrawn} data points`);
+      // True once a newer load (it aborted this one's signal), or a closing panel, has taken `data` over: its
+      // series are no longer this load's, and the newer load draws and finishes the plot (steps below included).
+      const superseded = () => (signal && signal.aborted) || data.generation !== generation;
       data.hoverExtra = await loadHoverColumns(settings, isGenePlot ? 'genes' : 'cells', plotContainer, signal);
       if (signal && signal.aborted) {
         throw new DOMException('Plot creation aborted', 'AbortError');
@@ -1283,11 +1289,15 @@ export async function loadDataAndCreatePlot(container, plotContainer, settings, 
       await createPlot(container, plotContainer, settings, data, id, isFirstLoad);
       drawn = true;
       plotContainer.__azDrawnDataset = DataManager.getCurrentDataset();
+      if (superseded()) return;
       await applyHoverInfo(plotContainer, data, settings);
+      if (superseded()) return;
       await applyLogColorbar(plotContainer, data, settings);
+      if (superseded()) return;
       await sortTracesByColor(plotContainer, settings);
+      if (superseded()) return;
       updateColorControlsVisibility(container, data.colorType, id);
-      if (!isGenePlot) recordLoad({ n: data.x.values.length, seconds: (performance.now() - started) / 1000 });
+      if (!isGenePlot) recordLoad({ n: nDrawn, seconds: (performance.now() - started) / 1000 });
     } else {
       console.error('Insufficient data for plotting');
       const nx = data.x && data.x.values ? data.x.values.length : 0;
