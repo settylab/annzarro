@@ -228,3 +228,22 @@ def test_metrics_without_login_has_no_health_section(app):
     _get(app.test_client(), "/api/v1/status")
     snap = app.extensions[metrics.EXTENSION].snapshots.snapshot()
     assert "metrics" in snap and "health" not in snap
+
+
+def test_the_documented_slow_request_pattern_names_only_real_groups_and_every_compute_route(app):
+    """The slow-plots alert in docs/deployment/monitoring.md must cover the compute routes."""
+    from annzarro.server.telemetry import route_group
+    docs = os.path.join(os.path.dirname(__file__), "..", "..", "..", "docs", "deployment", "monitoring.md")
+    text = open(docs, encoding="utf-8").read()
+    row = next(line for line in text.splitlines() if line.startswith("| Slow plots"))
+    pattern = re.search(r'group=~"([^"]+)"', row).group(1).replace("\\|", "|")
+    groups = set()
+    for rule in app.url_map.iter_rules():
+        class R:
+            url_rule = rule
+        groups.add(route_group(R))
+    named = re.fullmatch(r"data/\((.+)\)", pattern).group(1).split("|")
+    assert all("data/" + name in groups for name in named), "the alert names a group that does not exist"
+    compute = {"data/cell_groups", "data/gene_score", "data/statistics", "data/subset"}
+    assert all(re.fullmatch(pattern, group) for group in compute)
+    assert all(re.fullmatch(pattern, group) for group in ("data/X", "data/obs", "data/obsm", "data/layer"))

@@ -8,6 +8,15 @@ with the release after it. Older releases are listed on
 
 ## Unreleased
 
+### Changed
+- **`ui.enabled_panel_types` now switches panel types off.** A type your own list leaves out is no longer offered anywhere: not in "Create New Panel", not on the Distribution buttons, not in the "Make a ..." actions. A panel set or link that holds one opens a "Disabled by the administrator" placeholder that keeps its settings, never an error. The list is the default of `panel.<type>.enabled`; a value set for that key on the admin Settings page overrides it.
+
+### Upgrade notes
+- If your configuration sets its own `ui.enabled_panel_types`, every type it omits is now off, not just hidden from the chooser. Panels already in saved panel sets or links of an omitted type show the placeholder until you add the type to the list or switch it on under **Settings**. The list that ships with AnnZarro, and a server with no list of its own, change nothing.
+
+### Docs
+- **The slow-request alert in the monitoring guide now covers the compute routes.** Its pattern named only the matrix and table reads, so a slow `POST /data/cell_groups`, gene score, statistics or subset request never fired it. It now lists `data/cell_groups`, `data/gene_score`, `data/statistics`, `data/subset` and the remaining `data/` reads.
+
 ## 0.8.1 (2026-11-28)
 
 ### Added

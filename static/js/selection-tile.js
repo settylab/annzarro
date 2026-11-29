@@ -309,20 +309,15 @@ export class SelectionTile {
   
     // --- Panel Types Section ---
     get panelTypes() {
-      // Filter panel types based on enabled types in the config, then on the
-      // administrator's policy (panel.<type>.enabled)
-      const enabledTypes = Config.DEFAULTS.ENABLED_PANEL_TYPES || [];
+      // The administrator's policy decides (panel.<type>.enabled): the server has already folded the
+      // operator's ui.enabled_panel_types list into it, and a type switched on by its own key stays offered.
+      // Only a server without a policy falls back to the list.
       const allowed = Config.PANEL_TYPES.filter(panel => Policy.panelEnabled(panel.type));
-      
-      // If no panel types are specified as enabled, show all panel types
-      if (!enabledTypes.length) {
-        return allowed;
-      }
-      
-      // Filter the panel types to only show enabled ones
+      const enabledTypes = Config.DEFAULTS.ENABLED_PANEL_TYPES || [];
+      if (Policy.isAvailable() || !enabledTypes.length) return allowed;
       return allowed.filter(panel => enabledTypes.includes(panel.type));
     }
-  
+
     _initPanelTypeGrid() {
       const grid = this.tileSelector.querySelector(`#panel-type-grid-${this.selectionId}`);
       if (!grid) {

@@ -370,7 +370,8 @@ ui:
         dataset_match: prefix
         enabled: true
 
-  # Panel type settings
+  # Panel type settings: a list of your own switches off every type it leaves out
+  # (the default of panel.<type>.enabled; the admin Settings page overrides it)
   enabled_panel_types:
     - cell-plot
     - gene-plot

@@ -114,14 +114,28 @@ def _default_services(config) -> List[str]:
     return [s["id"] for s in GENE_SET_SERVICES if not (hosted and s["id"] in PUBLISHING_SERVICES)]
 
 
+def _listed_default(panel_type: str):
+    """The default of ``panel.<type>.enabled``: on, unless the operator's own
+    ``ui.enabled_panel_types`` list is set and leaves the type out. A value set for
+    the key itself (the YAML, the admin page, a user) always decides instead."""
+    def default(config) -> bool:
+        found, listed = config_lookup(config or {}, "ui.enabled_panel_types")
+        if found and isinstance(listed, (list, tuple)) and listed:
+            return panel_type in listed
+        return True
+    return default
+
+
 def _declare_panel_keys() -> None:
     for entry in panel_types():
         if entry.get("reserved") or entry.get("released") is False:
             continue
         declare(Key(
-            name=f"panel.{entry['type']}.enabled", type=Bool(), default=True, scope="user", combine="restrict",
-            description=f"Whether users may open the {entry.get('label', entry['type'])} panel. On by default. Off removes it from the "
-                        "panel menu; a saved panel set or link that holds one opens a placeholder and keeps the panel's settings.",
+            name=f"panel.{entry['type']}.enabled", type=Bool(), default=_listed_default(entry["type"]), scope="user",
+            combine="restrict",
+            description=f"Whether users may open the {entry.get('label', entry['type'])} panel. On by default, or off when the "
+                        "server's own ui.enabled_panel_types list leaves it out. Off removes it from the panel menu and from every "
+                        "button that makes one; a saved panel set or link that holds one opens a placeholder and keeps the panel's settings.",
             area="panels", guide=policy_guide(f"panel.{entry['type']}.enabled"),
             label=f"{entry.get('label', entry['type'])} panel"))
 

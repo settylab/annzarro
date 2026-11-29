@@ -275,7 +275,9 @@ export function statisticUsage(handles) {
 
 /**
  * The first layer that looks log-normalised and the first that holds raw counts, by what the numbers look like
- * (`kind` of core/matrix_kind.py), never by a layer's name; null for one not found.
+ * (`kind` of core/matrix_kind.py), never by a layer's name; null for one not found. When several layers share a
+ * kind the tie is broken by position, never by reading values (operator decision 2026-11-27): the first in `layers`,
+ * which is X, then the store's listing order (structure-keys.js layerKeys).
  * @param {string[]} layers - the dataset's matrices, X first
  * @param {Object<string, string>} kinds - layer -> kind; a layer not listed is not known yet
  * @returns {{log: (string|null), counts: (string|null)}}
