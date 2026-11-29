@@ -5,7 +5,6 @@
  * recipe fields. Every change is one undo step of the panel, made by the caller, and asks nothing of the server.
  */
 import { listAvailableColormaps } from '../plot-utilities/colors.js';
-import { isColourString } from '../../utils/uns-palette.js';
 
 const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 
@@ -74,33 +73,38 @@ function withoutOverrides(holder, all = false) {
     return all ? withColors(holder, { palette: undefined, overrides: undefined, by: undefined }) : withColors(holder, { overrides: undefined });
 }
 
+/** An entry still sets something: a label, a colour or `keep` (0.8.2: the entry's `key` alone sets nothing). */
+const sets = (o) => (typeof o.label === 'string' && o.label !== '') || (typeof o.color === 'string' && o.color !== '') || o.keep === true;
+
 /**
- * A recipe's `groupOverrides` (decision 38) with the color of the group of generated name `name` set (or, with no `css`,
- * removed); the entry keeps its other fields (a label), and an entry left with nothing but its name goes. Undefined when
- * none is left.
+ * One field of the entry of group `name`, set or (with no value) removed. The entry records the group's `key` when it is made
+ * (0.8.2), which places it on an axis when no group has its name; an entry that sets nothing goes. Undefined when none is left.
  */
-export function withGroupColor(recipe, name, css) {
+function withEntryField(recipe, name, field, value, key) {
     const list = Array.isArray(recipe.groupOverrides) ? recipe.groupOverrides : [];
     const at = list.findIndex((o) => o.name === name);
     const entry = { ...(at >= 0 ? list[at] : { name }) };
-    if (css) entry.color = css; else delete entry.color;
+    if (value) entry[field] = value; else delete entry[field];
+    if (Array.isArray(key) && key.length && !Array.isArray(entry.key)) entry.key = key;
     const next = list.filter((_, i) => i !== at);
-    if (Object.keys(entry).length > 1) next.splice(at >= 0 ? at : next.length, 0, entry);
+    if (sets(entry)) next.splice(at >= 0 ? at : next.length, 0, entry);
     return next.length ? next : undefined;
 }
 
 /**
- * A recipe's `groupOverrides` with the label of the group of generated name `name` set (an empty label clears it); the entry
- * keeps its colour, and an entry left with nothing but its name goes. Undefined when none is left.
+ * A recipe's `groupOverrides` (decision 38) with the color of the group of generated name `name` set (or, with no `css`,
+ * removed); the entry keeps its other fields (a label); `key` is the group's key, recorded with it.
  */
-export function withGroupLabel(recipe, name, label) {
-    const list = Array.isArray(recipe.groupOverrides) ? recipe.groupOverrides : [];
-    const at = list.findIndex((o) => o.name === name);
-    const entry = { ...(at >= 0 ? list[at] : { name }) };
-    if (label) entry.label = label; else delete entry.label;
-    const next = list.filter((_, i) => i !== at);
-    if (Object.keys(entry).length > 1) next.splice(at >= 0 ? at : next.length, 0, entry);
-    return next.length ? next : undefined;
+export function withGroupColor(recipe, name, css, key) {
+    return withEntryField(recipe, name, 'color', css, key);
+}
+
+/**
+ * A recipe's `groupOverrides` with the label of the group of generated name `name` set (an empty label clears it); the entry
+ * keeps its colour; `key` is the group's key, recorded with it.
+ */
+export function withGroupLabel(recipe, name, label, key) {
+    return withEntryField(recipe, name, 'label', label, key);
 }
 
 /** A recipe's `groupOverrides` without the entry of generated name `name` (Reset, Drop); undefined when none is left. */
@@ -110,20 +114,11 @@ export function withoutGroupOverride(recipe, name) {
 }
 
 /** A recipe's `groupOverrides` without the entries no current group (`generated` names) matches; undefined when none is left. */
+// export-unused-ok: unit-tested helper; the list "Not in these groups" is drawn from the rows now
 export function withoutInactiveOverrides(recipe, generated) {
     const names = new Set(generated);
     const next = (Array.isArray(recipe.groupOverrides) ? recipe.groupOverrides : []).filter((o) => names.has(o.name));
     return next.length ? next : undefined;
-}
-
-/** A recipe's `groupOverrides` with every group's color removed, its labels kept; undefined when none is left. */
-function withoutGroupColors(recipe) {
-    const list = (Array.isArray(recipe.groupOverrides) ? recipe.groupOverrides : []).map((o) => {
-        const out = { ...o };
-        delete out.color;
-        return out;
-    }).filter((o) => Object.keys(o).length > 1);
-    return list.length ? list : undefined;
 }
 
 /** A recipe's `groupOverrides` with every group's label removed, its colors kept; an entry left with neither goes. Undefined when none is left. */
@@ -133,7 +128,7 @@ export function withoutGroupLabels(recipe) {
         const out = { ...o };
         delete out.label;
         return out;
-    }).filter((o) => Object.keys(o).length > 1);
+    }).filter(sets);
     return list.length ? list : undefined;
 }
 
@@ -148,9 +143,6 @@ export function withoutLevelLabels(p) {
     delete out.labels;
     return out;
 }
-
-/** How many groups' colors the user has set by hand, active or not. */
-const groupColorCount = (recipe) => (Array.isArray(recipe.groupOverrides) ? recipe.groupOverrides.filter((o) => isColourString(o.color)).length : 0);
 
 let paletteSerial = 0;
 
@@ -198,8 +190,8 @@ export function levelSwatch({ D, id, label, colour, pick }) {
 }
 
 /**
- * The Colors section of Settings: what the groups are colored by (several factors), their palette, and the reset of
- * the colors set by hand. Shown for a grouping of two factors or more; a grouping of one has its factor's colors.
+ * The Colors section of Settings: what the groups are colored by (several factors) and their palette. The resets of the
+ * names and colors set by hand are in All groups ▾ (the group list). Shown for a grouping of two factors or more; a grouping of one has its factor's colors.
  * @param {{D: Object, id: string, recipe: () => Object, names: () => string[], set: (patch: Object, label: string) => void}} opts
  *   `set` takes `{colors}` or `{groupOverrides}` for the recipe (undefined when nothing is left)
  * @returns {{element: HTMLElement, paint: () => void}}
@@ -209,24 +201,17 @@ export function groupColorsSection({ D, id, recipe, names, set }) {
     const by = el('select', { class: 'form-select form-select-sm cgrp-color-by', id: `cgrp-colorby-${id}`, aria: { label: 'Color groups by' } });
     const palette = el('select', { class: 'form-select form-select-sm cgrp-group-palette', id: `cgrp-grouppal-${id}`, aria: { label: 'Palette of the groups' } });
     for (const o of groupPalettes()) palette.appendChild(el('option', { value: o.value, text: o.text }));
-    const reset = el('button', { type: 'button', class: 'btn btn-sm btn-link az-pop-reset cgrp-group-reset' });
-    const resetNames = el('button', { type: 'button', class: 'btn btn-sm btn-link az-pop-reset cgrp-group-names-reset',
-        title: 'Back to the generated names of the groups; their colors stay' });
     const fieldOf = (label, control) => el('div', { class: 'az-pop-field' },
         el('label', { class: 'az-pop-field__label', for: control.id, text: label }), el('span', { class: 'az-pop-field__control' }, control));
     const byLine = fieldOf('Color groups by', by);
     const paletteLine = fieldOf('Palette', palette);
     const element = el('details', { class: 'az-pop-section cgrp-settings__colors', open: true },
         el('summary', { class: 'az-pop-section__title', text: 'Colors' }),
-        el('div', { class: 'az-pop-section__body' }, byLine, paletteLine, el('div', { class: 'az-pop-section__foot' }, reset, resetNames)));
+        el('div', { class: 'az-pop-section__body' }, byLine, paletteLine));
     const change = (patch, label) => set({ colors: patched(recipe().colors, patch) }, label);
     by.addEventListener('change', () => change({ by: by.value === 'own' ? undefined : Number(by.value) },
         by.value === 'own' ? 'color groups by their own palette' : `color groups by ${by.selectedOptions[0].textContent}`));
     palette.addEventListener('change', () => change({ palette: palette.value }, `group palette ${palette.value || 'default'}`));
-    reset.addEventListener('click', () => set({ groupOverrides: withoutGroupColors(recipe()) }, 'reset group colors'));
-
-    resetNames.addEventListener('click', () => set({ groupOverrides: withoutGroupLabels(recipe()) }, 'reset group names'));
-
     function paint() {
         const r = recipe();
         const factors = names();
@@ -241,12 +226,6 @@ export function groupColorsSection({ D, id, recipe, names, set }) {
         }
         palette.value = (r.colors && r.colors.palette) || '';
         palette.disabled = by.value !== 'own';
-        const n = groupColorCount(r);
-        reset.textContent = `Reset group colors (${n})`;
-        reset.disabled = n === 0;
-        const named = groupLabelCount(r);
-        resetNames.textContent = `Reset group names (${named})`;
-        resetNames.disabled = named === 0;
     }
 
     return { element, paint };

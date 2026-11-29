@@ -559,10 +559,10 @@ export function freezeGroup(recipe, ord, key) {
     return result({ groupOverrides: mergeEntries(recipe, [group], [keptEntry(group)]), ...frozenPlace(recipe, ord) }, 1);
 }
 
-/** Freeze all (2.7.2): every group with cells that is not kept yet, one patch. */
+/** Freeze all (2.7.2): every group with cells that is not kept yet, one patch; at most `max` of them (the room the group limit leaves). */
 // export-unused-ok: WP-C's bulk menu
-export function freezeAll(recipe, ord) {
-    const groups = ord.all.filter((g) => g.index >= 0 && !g.small && !(g.entry && g.entry.keep));
+export function freezeAll(recipe, ord, max = Infinity) {
+    const groups = ord.all.filter((g) => g.index >= 0 && !g.small && !(g.entry && g.entry.keep)).slice(0, Math.max(0, max));
     if (!groups.length) return null;
     return result({ groupOverrides: mergeEntries(recipe, groups, groups.map(keptEntry)), ...frozenPlace(recipe, ord) }, groups.length);
 }

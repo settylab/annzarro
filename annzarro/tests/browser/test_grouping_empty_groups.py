@@ -1,0 +1,377 @@
+"""Add group, Freeze, Reset, Drop and the All groups ▾ menu of a Cell Grouping's list (0.8.2, category-order-ux-082.md 2.6, 2.7):
+the dialog and every state of its status box, a typed level read as the engine reads it, the row menu's Freeze, Reset and Drop,
+and the menu of bulk actions with its counts, its disabled items and its in-place questions. Each is one undo step and asks the
+server for nothing.
+
+Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWSER=1.
+"""
+import os
+
+import pytest
+
+if os.environ.get("ANNZARRO_REQUIRE_BROWSER") == "1":
+    import playwright.sync_api as playwright  # noqa: E402,F401
+else:
+    playwright = pytest.importorskip("playwright.sync_api")
+
+from annzarro.tests.browser import waits  # noqa: E402
+from annzarro.tests.browser.test_cell_grouping_panel import (  # noqa: E402,F401  (fixtures: served, page)
+    A, CELL_TYPE, CONDITION, GA, _grouping, _open, _ready, _recipe, served, page)
+from annzarro.tests.browser.test_memory_guard import until  # noqa: E402
+
+DIALOG = "[data-popover='add-group']"
+ROWMENU = "[data-popover='group-row']"
+ALL = "[data-popover='all-groups']"
+MANY = {"source": {"type": "obs", "key": "many"}}
+
+
+@pytest.fixture(autouse=True)
+def _remember_server(page, served):
+    page._served = served
+
+
+def _start(page, partitionings=(CELL_TYPE,), **extra):
+    _open(page, page._served, {GA: _grouping(partitionings=list(partitionings), **extra)})
+    _ready(page)
+    page.wait_for_selector(f"{A} .cgg-row", timeout=30000)
+
+
+def _row(name):
+    return f"{A} .cgg-row:has(.cgg-name:text-is('{name}'))"
+
+
+HAS_FOCUS = """([s, name]) => { const r = [...document.querySelectorAll(s + ' .cgg-row')].find((x) => x.querySelector('.cgg-name').textContent === name);
+    return !!r && r.contains(document.activeElement); }"""
+
+
+def _names(page):
+    return page.evaluate("(s) => [...document.querySelectorAll(s + ' .cgg-row .cgg-name')].map((e) => e.textContent)", A)
+
+
+def _message(page):
+    return page.evaluate("(s) => document.querySelector(s + ' .cgrp-message').textContent.replace(/\\s+/g, ' ').trim()", A)
+
+
+def _undo(page):
+    return page.evaluate("(id) => window.PanelManager.getPanel(id)._debugState().undo", GA)
+
+
+def _open_dialog(page):
+    page.click(f"{A} .cgg__add")
+    page.wait_for_selector(DIALOG)
+
+
+def _status(page):
+    return page.inner_text(f"{DIALOG} .cgg-add__status").replace("\n", " ").strip()
+
+
+def _add_title(page):
+    return page.get_attribute(f"{DIALOG} .cgg-add__go", "title")
+
+
+def _row_menu(page, name):
+    page.hover(_row(name))
+    page.click(f"{_row(name)} .cgg-more")
+    page.wait_for_selector(ROWMENU)
+    return page.evaluate("(m) => [...document.querySelectorAll(m + ' [role=menuitem]')].map((e) => e.textContent.replace(/\\s+/g, ' ').trim())", ROWMENU)
+
+
+def _bulk_menu(page):
+    page.click(f"{A} .cgg__all")
+    page.wait_for_selector(ALL)
+    return page.evaluate("""(m) => Object.fromEntries([...document.querySelectorAll(m + ' [role=menuitem]')].map((e) => [e.dataset.bulk,
+        [e.textContent.replace(/\\s+/g, ' ').trim(), e.getAttribute('aria-disabled') === 'true', e.title]]))""", ALL)
+
+
+# ------------------------------------------------------------------ Add group
+
+def test_add_group_with_a_typed_level_makes_a_kept_group_with_0_cells(page):
+    _start(page)
+    asked = len(page.calls)
+    undo = _undo(page)
+    _open_dialog(page)
+    assert _status(page) == "Choose a level for each factor."
+    assert page.is_disabled(f"{DIALOG} .cgg-add__go") and _add_title(page) == "Choose a level for each factor."
+    options = page.evaluate("(d) => [...document.querySelectorAll(d + ' .cgg-add__level option')].map((o) => o.textContent)", DIALOG)
+    assert options[0] == "Choose a level" and options[-1] == "Other value…" and "B cell" in options, options
+    page.select_option(f"{DIALOG} .cgg-add__level", "__typed__")
+    page.fill(f"{DIALOG} .cgg-add__value", "Plasmablast")
+    assert page.inner_text(f"{DIALOG} .cgg-add__read") == 'Read as the text "Plasmablast".'
+    assert _status(page) == "New group, 0 cells. It shows as a zero bar until cells have these levels."
+    assert page.is_enabled(f"{DIALOG} .cgg-add__go")
+    page.fill(f"{DIALOG} .cgg-add__name", "Plasma cells")
+    page.click(f"{DIALOG} .cgg-add__go")
+    page.wait_for_selector(DIALOG, state="detached")
+    until(page, "(id) => (window.PanelManager.getPanel(id).getRecipe().groupOverrides || []).length === 1", GA)
+    assert _recipe(page)["groupOverrides"] == [{"name": "Plasmablast", "key": ["c:Plasmablast"], "keep": True, "label": "Plasma cells"}]
+    row = _row("Plasma cells")
+    assert page.inner_text(f"{row} .cgg-cells") == "0"
+    assert page.query_selector(f"{row} .cgg-origin .fa-thumbtack") is not None
+    until(page, HAS_FOCUS, [A, "Plasma cells"])
+    assert "cgg-row--moved" in page.get_attribute(row, "class")
+    assert _message(page).startswith("Added Plasma cells.")
+    assert _undo(page) == undo + 1
+    waits.expect_stays(lambda: len(page.calls) == asked, "Add group asks the server for nothing", page=page, seconds=0.8)
+    page.click(f"{A} .cgrp-message__undo")
+    until(page, "(id) => !window.PanelManager.getPanel(id).getRecipe().groupOverrides", GA)
+
+
+def test_a_typed_space_is_pointed_out_and_can_be_removed_and_a_typed_level_of_the_data_is_that_level(page):
+    _start(page)
+    _open_dialog(page)
+    page.select_option(f"{DIALOG} .cgg-add__level", "__typed__")
+    page.fill(f"{DIALOG} .cgg-add__value", "Plasma ")
+    assert page.inner_text(f"{DIALOG} .cgg-add__read") == 'Read as the text "Plasma ", with a space at the end.'
+    page.click(f"{DIALOG} .cgg-add__fix")
+    assert page.input_value(f"{DIALOG} .cgg-add__value") == "Plasma"
+    assert page.inner_text(f"{DIALOG} .cgg-add__read") == 'Read as the text "Plasma".'
+    page.fill(f"{DIALOG} .cgg-add__value", "T cell")
+    until(page, "(d) => document.querySelector(d + ' .cgg-add__level').value === 'c:T cell'", DIALOG)
+    assert "This group exists: T cell, 300 cells." in _status(page)
+
+
+def test_a_group_that_exists_disables_add_with_the_reason_and_show_it_goes_to_its_row(page):
+    _start(page, order={"keys": [["c:Plasmablast"]]})
+    _open_dialog(page)
+    page.select_option(f"{DIALOG} .cgg-add__level", "c:B cell")
+    assert _status(page).startswith("This group exists: B cell, 500 cells.")
+    assert page.is_disabled(f"{DIALOG} .cgg-add__go")
+    assert _add_title(page).startswith("This group exists: B cell, 500 cells.")
+    page.select_option(f"{DIALOG} .cgg-add__level", "__typed__")
+    page.fill(f"{DIALOG} .cgg-add__value", "Plasmablast")
+    assert "This group exists: Plasmablast, 0 cells." in _status(page), "an empty group counts, 0 included"
+    page.click(f"{DIALOG} .cgg-add__show")
+    page.wait_for_selector(DIALOG, state="detached")
+    until(page, HAS_FOCUS, [A, "Plasmablast"])
+
+
+def test_a_factor_with_a_kept_list_offers_no_typed_value_and_says_why(page):
+    kept = {**CELL_TYPE, "levels": ["c:B cell", "c:T cell"], "rest": "other"}
+    _start(page, partitionings=[kept])
+    _open_dialog(page)
+    options = page.evaluate("(d) => [...document.querySelectorAll(d + ' .cgg-add__level option')].map((o) => o.textContent)", DIALOG)
+    assert "Other value…" not in options, options
+    assert page.inner_text(f"{DIALOG} .cgg-add__kept") == 'cell_type keeps a chosen list of levels, so a new value would fall into "cell_type other". Tick the level in the factor first.'
+
+
+def test_two_factors_need_a_level_each_and_the_name_is_the_generated_one(page):
+    _start(page, partitionings=[CELL_TYPE, CONDITION])
+    _open_dialog(page)
+    selects = page.query_selector_all(f"{DIALOG} .cgg-add__level")
+    assert len(selects) == 2
+    page.select_option(f"{DIALOG} .cgg-add__level[data-factor='0']", "__typed__")
+    page.fill(f"{DIALOG} .cgg-add__value", "Plasmablast")
+    assert _status(page) == "Choose a level for each factor."
+    page.select_option(f"{DIALOG} .cgg-add__level[data-factor='1']", "c:treated")
+    assert _status(page).startswith("New group, 0 cells.")
+    assert page.get_attribute(f"{DIALOG} .cgg-add__name", "placeholder") == "Plasmablast | treated"
+    page.click(f"{DIALOG} .cgg-add__go")
+    until(page, "(id) => (window.PanelManager.getPanel(id).getRecipe().groupOverrides || []).length === 1", GA)
+    assert _recipe(page)["groupOverrides"][0]["key"] == ["c:Plasmablast", "c:treated"]
+    assert "Plasmablast | treated" in _names(page)
+
+
+def test_escape_closes_the_dialog_with_nothing_saved(page):
+    _start(page)
+    undo = _undo(page)
+    _open_dialog(page)
+    page.select_option(f"{DIALOG} .cgg-add__level", "__typed__")
+    page.fill(f"{DIALOG} .cgg-add__value", "Gone")
+    page.keyboard.press("Escape")
+    page.wait_for_selector(DIALOG, state="detached")
+    assert _undo(page) == undo and "groupOverrides" not in _recipe(page)
+
+
+# ------------------------------------------------------------------ Freeze, Reset, Drop in the row menu
+
+def test_freeze_keeps_a_group_with_a_pin_and_reset_takes_it_back(page):
+    _start(page)
+    asked = len(page.calls)
+    items = _row_menu(page, "NK cell")
+    assert items == ["Move upAlt+↑", "Move downAlt+↓", "Move to topAlt+Home", "Move to bottomAlt+End", "Move to position…", "RenameF2", "Set colorEnter", "Freeze"], items
+    page.click(f"{ROWMENU} [role=menuitem]:has-text('Freeze')")
+    until(page, "(id) => (window.PanelManager.getPanel(id).getRecipe().groupOverrides || []).length === 1", GA)
+    entry = _recipe(page)["groupOverrides"][0]
+    assert entry["keep"] is True and entry["key"] == ["c:NK cell"] and entry["label"] == "NK cell" and entry["color"].startswith("#"), entry
+    assert page.query_selector(f"{_row('NK cell')} .cgg-origin .fa-thumbtack") is not None
+    assert _message(page).startswith("Frozen: NK cell. It keeps its name and color.")
+    items = _row_menu(page, "NK cell")
+    assert "Freeze" not in items and items[-1] == "Reset", items
+    page.click(f"{ROWMENU} [role=menuitem]:has-text('Reset')")
+    until(page, "(id) => !window.PanelManager.getPanel(id).getRecipe().groupOverrides", GA)
+    assert page.query_selector(f"{_row('NK cell')} .cgg-origin:not([hidden])") is None
+    assert _message(page).startswith("Reset NK cell.")
+    waits.expect_stays(lambda: len(page.calls) == asked, "Freeze and Reset ask the server for nothing", page=page, seconds=0.8)
+
+
+def test_a_derived_row_has_neither_reset_nor_drop_and_an_empty_saved_row_has_drop(page):
+    _start(page, order={"keys": [["c:Plasmablast"]]})
+    derived = _row_menu(page, "B cell")
+    assert "Reset" not in derived and "Drop" not in derived and derived[-1] == "Freeze", derived
+    page.keyboard.press("Escape")
+    empty = _row_menu(page, "Plasmablast")
+    assert empty[-2:] == ["Freeze", "Drop"], empty
+    page.click(f"{ROWMENU} [role=menuitem]:has-text('Drop')")
+    page.wait_for_selector(_row("Plasmablast"), state="detached")
+    assert "order" not in _recipe(page)
+    assert _message(page).startswith("Dropped Plasmablast.")
+
+
+# ------------------------------------------------------------------ All groups ▾
+
+def test_every_item_shows_its_count_and_is_disabled_at_zero_with_its_title(page):
+    _start(page)
+    items = _bulk_menu(page)
+    assert items["freeze"][0] == "Freeze all (6)" and items["freeze"][1] is False
+    assert items["names"][0] == "Reset group names (0)" and items["names"][1] and items["names"][2] == "No group has a saved name"
+    assert items["colors"][0] == "Reset group colors (0)" and items["colors"][1] and items["colors"][2] == "No group has a saved color"
+    assert items["order"][1] and items["order"][2] == "No order is saved"
+    assert items["all"][1] and items["all"][2] == "Nothing is saved for the groups"
+    assert items["empty"][0] == "Drop all empty groups (0)" and items["empty"][1] and items["empty"][2] == "No empty group has anything saved"
+    page.keyboard.press("Escape")
+
+
+def test_reset_names_and_colors_act_from_the_menu_and_are_gone_from_settings(page):
+    overrides = [{"name": "B cell", "label": "Bs", "color": "#fedcba"}, {"name": "T cell", "color": "#123456"}]
+    _start(page, groupOverrides=overrides)
+    page.click(f"{A} .cgrp-settings-btn")
+    page.wait_for_selector("[data-popover='settings']", state="visible")
+    assert page.query_selector("[data-popover='settings'] .cgrp-group-reset") is None
+    assert page.query_selector("[data-popover='settings'] .cgrp-group-names-reset") is None
+    page.keyboard.press("Escape")
+    undo = _undo(page)
+    items = _bulk_menu(page)
+    assert items["names"][0] == "Reset group names (1)" and items["colors"][0] == "Reset group colors (2)"
+    page.click(f"{ALL} [data-bulk='colors']")
+    until(page, "(id) => !(window.PanelManager.getPanel(id).getRecipe().groupOverrides || []).some((o) => o.color)", GA)
+    assert _recipe(page)["groupOverrides"] == [{"name": "B cell", "label": "Bs"}]
+    assert _undo(page) == undo + 1
+    assert _message(page).startswith("Colors of 2 groups reset.")
+    _bulk_menu(page)
+    page.click(f"{ALL} [data-bulk='names']")
+    until(page, "(id) => !window.PanelManager.getPanel(id).getRecipe().groupOverrides", GA)
+    assert _undo(page) == undo + 2
+    page.click(f"{A} .cgrp-undo")
+    until(page, "(id) => (window.PanelManager.getPanel(id).getRecipe().groupOverrides || []).length === 1", GA)
+
+
+def test_reset_order_clears_a_factors_rule_too_and_says_so_beforehand(page):
+    _start(page, partitionings=[{**CELL_TYPE, "order": {"by": "name"}}, CONDITION], order={"reverse": True})
+    items = _bulk_menu(page)
+    assert items["order"][0] == "Reset orderand 1 factor rule", items["order"]
+    page.click(f"{ALL} [data-bulk='order']")
+    until(page, "(id) => !window.PanelManager.getPanel(id).getRecipe().order", GA)
+    assert "order" not in _recipe(page)["partitionings"][0]
+    assert _message(page).startswith("Order reset.")
+
+
+def test_drop_all_empty_groups_asks_with_its_counts_escape_cancels_and_undo_restores_it(page):
+    _start(page, order={"keys": [["c:Gone"], ["c:Gone2"]]},
+           groupOverrides=[{"name": "Gone", "key": ["c:Gone"], "label": "Gone cells"}, {"name": "Loose", "label": "x"}])
+    undo = _undo(page)
+    items = _bulk_menu(page)
+    assert items["empty"][0] == "Drop all empty groups (3)", items["empty"]
+    page.click(f"{ALL} [data-bulk='empty']")
+    page.wait_for_selector(f"{A} .cgg__confirm:not([hidden])")
+    until(page, "() => document.activeElement && document.activeElement.classList.contains('cgg-confirm__go')")
+    assert page.inner_text(f"{A} .cgg__confirm-text") == "Drop 2 empty groups and 1 setting that match no group? Their names, colors and places go too."
+    assert page.get_attribute(f"{A} .cgg__confirm", "role") == "alertdialog"
+    page.keyboard.press("Escape")
+    page.wait_for_selector(f"{A} .cgg__confirm", state="hidden")
+    until(page, "(sel) => document.activeElement === document.querySelector(sel)", f"{A} .cgg__all")
+    assert _undo(page) == undo
+    _bulk_menu(page)
+    page.click(f"{ALL} [data-bulk='empty']")
+    page.click(f"{A} .cgg-confirm__go")
+    until(page, "(id) => !window.PanelManager.getPanel(id).getRecipe().groupOverrides", GA)
+    assert "order" not in _recipe(page)
+    assert _undo(page) == undo + 1
+    assert _message(page).startswith("2 empty groups dropped.")
+    page.click(f"{A} .cgrp-message__undo")
+    until(page, "(id) => (window.PanelManager.getPanel(id).getRecipe().groupOverrides || []).length === 2", GA)
+
+
+def test_reset_all_asks_and_leaves_the_factors_and_their_palettes(page):
+    kept = {**CELL_TYPE, "levels": ["c:B cell", "c:T cell"], "rest": "other", "colors": {"palette": "Set1"}, "order": {"by": "size"}}
+    _start(page, partitionings=[kept], order={"keys": [["c:Gone"]]}, groupOverrides=[{"name": "B cell", "key": ["c:B cell"], "label": "Bs"}])
+    _bulk_menu(page)
+    page.click(f"{ALL} [data-bulk='all']")
+    page.wait_for_selector(f"{A} .cgg__confirm:not([hidden])")
+    assert page.inner_text(f"{A} .cgg__confirm-text") == "Reset all 2 saved groups and the order? Every group follows the data again; 1 empty group goes."
+    page.click(f"{A} .cgg-confirm__go")
+    until(page, "(id) => !window.PanelManager.getPanel(id).getRecipe().order", GA)
+    recipe = _recipe(page)
+    assert "groupOverrides" not in recipe
+    assert recipe["partitionings"][0]["levels"] == ["c:B cell", "c:T cell"] and recipe["partitionings"][0]["colors"] == {"palette": "Set1"}
+    assert "order" not in recipe["partitionings"][0]
+    assert _message(page).startswith("All groups reset.")
+
+
+def test_freeze_all_asks_only_above_300_groups(page):
+    _start(page)
+    _bulk_menu(page)
+    page.click(f"{ALL} [data-bulk='freeze']")
+    until(page, "(id) => (window.PanelManager.getPanel(id).getRecipe().groupOverrides || []).length === 6", GA)
+    assert page.is_hidden(f"{A} .cgg__confirm")
+    assert _message(page).startswith("6 groups frozen.")
+    assert page.inner_text(f"{A} .cgg__foot").replace("\n", " ").count("6 kept") == 1
+
+
+def test_freeze_all_over_300_groups_says_what_it_adds_to_a_link_then_freezes(page):
+    _start(page, partitionings=[MANY])
+    _bulk_menu(page)
+    page.click(f"{ALL} [data-bulk='freeze']")
+    page.wait_for_selector(f"{A} .cgg__confirm:not([hidden])")
+    text = page.inner_text(f"{A} .cgg__confirm-text")
+    assert text.startswith("Freeze 1,200 groups with their names and colors? This adds about ") and text.endswith("kB to a share link."), text
+    assert page.get_attribute(f"{A} .cgg-confirm__go", "class").count("btn-outline-primary") == 1
+    page.click(f"{A} .cgg-confirm__go")
+    until(page, "(id) => (window.PanelManager.getPanel(id).getRecipe().groupOverrides || []).length === 1200", GA)
+    assert _message(page).startswith("1,200 groups frozen.")
+
+
+def test_add_group_and_all_groups_are_not_in_the_cells_in_no_group_view(page):
+    kept = {**CELL_TYPE, "levels": ["c:B cell"], "rest": "exclude"}
+    _start(page, partitionings=[kept])
+    assert not page.is_hidden(f"{A} .cgg__add") and not page.is_hidden(f"{A} .cgg__all")
+    page.click(f"{A} .cgrp-nogroup")
+    until(page, "(s) => document.querySelector(s + ' .cgg-grid').dataset.view === 'reasons'", A)
+    assert page.is_hidden(f"{A} .cgg__add") and page.is_hidden(f"{A} .cgg__all")
+
+
+# ------------------------------------------------------------------ the dark-theme pairs this package adds (UX 5.3)
+
+CONTRAST = """([sel, theme]) => {
+    document.documentElement.setAttribute('data-theme', theme);
+    const el = document.querySelector(sel);
+    const alpha = (c) => { const m = c.match(/rgba?\\(([^)]*)\\)/); if (!m) return 1; const p = m[1].split(',').map(Number); return p.length > 3 ? p[3] : 1; };
+    let bg = 'rgb(255, 255, 255)', n = el;
+    while (n && n.nodeType === 1) { const c = getComputedStyle(n).backgroundColor; if (alpha(c) > 0.5) { bg = c; break; } n = n.parentElement; }
+    return { color: getComputedStyle(el).color, bg };
+}"""
+
+
+def _lum(css):
+    r, g, b = [int(float(x)) for x in css[css.index("(") + 1:css.index(")")].split(",")[:3]]
+    lin = [(v / 255 / 12.92) if v / 255 <= 0.03928 else (((v / 255) + 0.055) / 1.055) ** 2.4 for v in (r, g, b)]
+    return 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2]
+
+
+def _ratio(a, b):
+    hi, lo = sorted((_lum(a), _lum(b)), reverse=True)
+    return (hi + 0.05) / (lo + 0.05)
+
+
+@pytest.mark.parametrize("theme", ["light", "dark"])
+def test_the_duplicate_warning_and_the_in_place_question_meet_4_5_to_1(page, theme):
+    _start(page, order={"keys": [["c:Gone"]]})
+    _open_dialog(page)
+    page.select_option(f"{DIALOG} .cgg-add__level", "c:B cell")
+    got = page.evaluate(CONTRAST, [f"{DIALOG} .cgg-add__status.is-warn", theme])
+    assert _ratio(got["color"], got["bg"]) >= 4.5, (theme, "the status box", got)
+    page.keyboard.press("Escape")
+    _bulk_menu(page)
+    page.click(f"{ALL} [data-bulk='empty']")
+    page.wait_for_selector(f"{A} .cgg__confirm:not([hidden])")
+    got = page.evaluate(CONTRAST, [f"{A} .cgg__confirm-text", theme])
+    assert _ratio(got["color"], got["bg"]) >= 4.5, (theme, "the question", got)

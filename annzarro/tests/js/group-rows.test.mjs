@@ -118,3 +118,95 @@ test('a cross-table column is as wide as its longest name needs, between the num
     assert.ok(long > 200 && long <= 280, `a default bin name fits: ${long}`);
     assert.equal(crossColumnWidth([{ label: 'x'.repeat(200) }]), 280, 'capped: a longer name is cut and its title says it');
 });
+
+// --- the order of the groups (0.8.2, category-order-ux-082.md 2.3, 2.4): rows in display order, empty groups, marks, moves ---
+
+const ORDER = await import('../../../static/js/utils/grouping-order.js');
+const CG = await import('../../../static/js/utils/cell-grouping.js');
+const GC = await import('../../../static/js/utils/grouping-colours.js');
+
+function ordered(raw, parts, groups) {
+    const recipe = CG.normalizeGrouping({ version: 1, ...raw }).recipe;
+    const reply = { n_shown: groups.reduce((s, [, n]) => s + n, 0), partitionings: parts.map((p) => ({ counts: p.levels.map(() => null), ...p })),
+        groups: groups.map(([key, n]) => ({ key, n })) };
+    const generated = CG.generatedGroupNames(recipe, reply);
+    const names = CG.groupNames(recipe, reply);
+    const colours = GC.groupingColours(recipe, reply, generated);
+    const ord = ORDER.groupingOrder(recipe, reply, names, { generated, colours });
+    const rows = M.orderedRows({ reply, names, colors: colours.groups, small: { threshold: 10, mode: 'keep' }, generated, ord, grey: '#969696',
+        orderKeys: recipe.order && recipe.order.keys });
+    return { recipe, reply, ord, rows };
+}
+const obs = (key) => ({ source: { type: 'obs', key } });
+
+test('orderedRows: display order, the groups with 0 cells among them, presence and origin, each row\'s place', () => {
+    const { rows } = ordered({ partitionings: [obs('x')], order: { keys: [['c:Gone'], ['c:B']] },
+        groupOverrides: [{ name: 'T', key: ['c:T'], label: 'Tee' }, { name: 'Kept', key: ['c:Kept'], keep: true, label: 'Kept one', color: '#112233' }] },
+    [{ levels: ['c:B', 'c:T'] }], [[['c:B'], 40], [['c:T'], 12]]);
+    assert.deepEqual(rows.map((r) => r.name), ['Gone', 'B', 'Tee', 'Kept one']);
+    assert.deepEqual(rows.map((r) => r.empty), [true, false, false, true]);
+    assert.deepEqual(rows.map((r) => r.position), [0, 1, 2, 3]);
+    assert.deepEqual(rows.map((r) => r.n), [0, 40, 12, 0]);
+    assert.deepEqual(rows.map((r) => r.share), [null, 40 / 52, 12 / 52, null]);
+    assert.deepEqual(rows.map((r) => r.origin), ['custom', 'custom', 'custom', 'kept']);
+    assert.equal(rows[0].color, '#969696', 'a group with no colour is grey');
+    assert.equal(rows[3].color, '#112233');
+    assert.equal(rows[1].index, 0);
+    assert.equal(rows[0].index, -1);
+    assert.equal(rows[2].generated, 'T');
+    assert.equal(rows[1].collected, false);
+});
+
+test('orderedRows: under a manual list the first group that is not in it is marked, and each one is unlisted; the collected group never is', () => {
+    const { rows } = ordered({ partitionings: [obs('x')], order: { keys: [['c:C']] } }, [{ levels: ['c:A', 'c:B', 'c:C'] }],
+        [[['c:A'], 30], [['c:B'], 20], [['c:C'], 20], [['@small'], 3]]);
+    assert.deepEqual(rows.map((r) => r.keyText), ['c:C', 'c:A', 'c:B', '@small']);
+    assert.deepEqual(rows.map((r) => !!r.unlisted), [false, true, true, false]);
+    assert.deepEqual(rows.map((r) => !!r.unlistedFirst), [false, true, false, false]);
+    assert.equal(rows[3].collected, true);
+    const none = ordered({ partitionings: [obs('x')] }, [{ levels: ['c:A'] }], [[['c:A'], 30]]).rows;
+    assert.ok(none.every((r) => !r.unlisted && !r.unlistedFirst), 'no list, nothing is unlisted');
+    // a listed group with no cells still comes first, so the first group with cells that is not listed is marked
+    const empty = ordered({ partitionings: [obs('x')], order: { keys: [['c:Z']] } }, [{ levels: ['c:A'] }], [[['c:A'], 30]]).rows;
+    assert.deepEqual(empty.map((r) => r.keyText), ['c:Z', 'c:A']);
+    assert.deepEqual(empty.map((r) => !!r.unlistedFirst), [false, true]);
+    // with no listed group before it nothing is separated
+    const lone = ordered({ partitionings: [obs('x')], order: { keys: [['c:B']] } }, [{ levels: ['c:A', 'c:B'] }], [[['c:A'], 30]]).rows;
+    assert.ok(lone.every((r) => !r.unlistedFirst || r.keyText !== 'c:B'));
+});
+
+test('footCounts: custom, kept and groups with 0 cells; the collected group is not counted', () => {
+    const { rows } = ordered({ partitionings: [obs('x')], order: { keys: [['c:Gone']] },
+        groupOverrides: [{ name: 'A', key: ['c:A'], label: 'a' }, { name: 'K', key: ['c:K'], keep: true, label: 'k' }] },
+    [{ levels: ['c:A', 'c:B'] }], [[['c:A'], 30], [['c:B'], 20], [['@small'], 3]]);
+    assert.deepEqual(M.footCounts(rows), { custom: 2, kept: 1, empty: 2 });
+    assert.deepEqual(M.footCounts(ordered({ partitionings: [obs('x')] }, [{ levels: ['c:A'] }], [[['c:A'], 30]]).rows), { custom: 0, kept: 0, empty: 0 });
+});
+
+test('moveTarget: a step, an end or a position; the group stays when there is nowhere to go; the collected group has no place', () => {
+    const { ord } = ordered({ partitionings: [obs('x')] }, [{ levels: ['c:A', 'c:B', 'c:C', 'c:D'] }],
+        [[['c:A'], 9], [['c:B'], 9], [['c:C'], 9], [['c:D'], 9], [['@small'], 1]]);
+    const t = (key, how) => M.moveTarget(ord.all, [key], how);
+    assert.deepEqual(t('c:B', 'up'), { before: ['c:A'], to: 1, of: 4 });
+    assert.deepEqual(t('c:B', 'down'), { before: ['c:D'], to: 3, of: 4 });
+    assert.deepEqual(t('c:C', 'down'), { before: null, to: 4, of: 4 });
+    assert.deepEqual(t('c:D', 'top'), { before: ['c:A'], to: 1, of: 4 });
+    assert.deepEqual(t('c:A', 'bottom'), { before: null, to: 4, of: 4 });
+    assert.deepEqual(t('c:A', 3), { before: ['c:D'], to: 3, of: 4 });
+    assert.deepEqual(t('c:D', 1), { before: ['c:A'], to: 1, of: 4 });
+    assert.deepEqual(t('c:A', 99), { before: null, to: 4, of: 4 }, 'a number past the end snaps to the end');
+    assert.deepEqual(t('c:A', -5), null, 'a number before the start snaps to the start, where it already is');
+    assert.equal(t('c:A', 'up'), null);
+    assert.equal(t('c:D', 'down'), null);
+    assert.equal(t('c:B', 2), null);
+    assert.equal(M.moveTarget(ord.all, ['@small'], 'up'), null);
+});
+
+test('the cross-table follows each factor\'s order when it is given', () => {
+    const cross = M.crossTable({ reply: REPLY, levelName: (i, id) => id.slice(2), levelOrder: [['c:T', 'c:B'], ['c:mid', 'c:young', 'c:old']] });
+    assert.deepEqual(cross.rows.map((r) => r.label), ['T', 'B']);
+    assert.deepEqual(cross.cols.map((c) => c.label), ['mid', 'young', 'old']);
+    assert.equal(cross.count(0, 0), 6);
+    assert.equal(cross.count(1, 2), 40);
+    assert.equal(cross.text, '5 of 6 combinations hold cells.');
+});

@@ -785,4 +785,127 @@ const plotPanel = Object.freeze({
     view3dOnHelp: 'The plot is in 3D; click to go back to 2D'
 });
 
-export const VOCABULARY = Object.freeze({ aggregation, plotPanel, range, view3d, word, plural, never, phrase, count, cellGene, countPlot, countSets, cellExport, progress, reasons, gateRefusal, table, sourceType });
+/**
+ * The words of a group order (0.8.2, category-order-ux-082.md 6.1): the Order button of a Cell Grouping's group list, its
+ * menu, the notes and the messages. US spelling. `state` is the button's `data-state`.
+ */
+const order = Object.freeze({
+    caret: '\u25BE',
+    button: Object.freeze({
+        default: 'Order', reverse: 'Order: reversed', size: 'Order: by cells', sizeReverse: 'Order: by cells, fewest first',
+        name: 'Order: by name', nameReverse: 'Order: by name, Z to A', manual: 'Order: manual', partial: 'Order: manual, in part',
+        unused: 'Order: saved, not used'
+    }),
+    buttonName: Object.freeze({
+        default: 'Order of the groups: default', reverse: 'Order of the groups: default, reversed',
+        size: 'Order of the groups: by cells, most first. Follows the cells shown.',
+        sizeReverse: 'Order of the groups: by cells, fewest first. Follows the cells shown.',
+        name: 'Order of the groups: by name', nameReverse: 'Order of the groups: by name, Z to A',
+        manual: 'Order of the groups: manual', partial: 'Order of the groups: manual, applies in part',
+        unused: 'An order is saved and not used here'
+    }),
+    menuTitle: 'Order of the groups',
+    menu: Object.freeze({
+        default: 'Default', defaultSub: 'by the factors', defaultSubReverse: 'by the factors, reversed',
+        size: 'By cells', sizeSub: 'most first, follows the cells shown', sizeSubReverse: 'fewest first, follows the cells shown',
+        name: 'By name', nameSub: 'A to Z, T2 before T10', nameSubReverse: 'Z to A',
+        manual: 'Manual', manualSub: (have, all) => `${fmt(have)} of ${fmt(all)} ordered groups have cells`,
+        reverse: 'Reverse', reverseTitle: 'Turn the order round',
+        dropUnused: 'Drop unused',
+        dropUnusedSub: (n) => (n === 1 ? '1 ordered group with 0 cells' : `${fmt(n)} ordered groups with 0 cells`),
+        reset: 'Reset order', resetTitle: 'Back to the default order. Names and colors stay.',
+        drop: 'Drop', dropTitle: 'Remove the saved order. Names and colors stay.'
+    }),
+    note: Object.freeze({
+        have: (have, all) => `${fmt(have)} of ${fmt(all)} ordered groups have cells.`,
+        unlisted: (n) => (n === 1 ? '1 group is not in the saved order; it comes last.' : `${fmt(n)} groups are not in the saved order; they come last.`),
+        none: (all) => (all === 1 ? 'An order is saved for 1 group. It has no cells.' : `An order is saved for ${fmt(all)} groups. None of them has cells.`),
+        noReply: (all) => `An order is saved for ${fmt(all)} ${all === 1 ? 'group' : 'groups'}. It is not used here.`,
+        dropUnusedName: 'Drop unused saved groups', resetName: 'Reset the order', dropName: 'Drop the saved order'
+    }),
+    add: Object.freeze({
+        button: 'Add group', buttonTitle: 'Add a group by its levels, also one that has no cells yet', title: 'Add group',
+        levels: 'Levels', nameColor: 'Name and color', choose: 'Choose a level', other: 'Other value\u2026', typePlaceholder: 'Type a value',
+        name: 'Name', color: 'Color', auto: 'Auto', autoTitle: 'The color the grouping would give it',
+        removeSpace: 'Remove the space', showIt: 'Show it', cancel: 'Cancel',
+        readText: (v) => `Read as the text "${v}".`,
+        readSpace: (v, where) => `Read as the text "${v}", with a space at the ${where}.`,
+        spaceWhere: Object.freeze({ start: 'start', end: 'end', both: 'start and at the end' }),
+        readNumber: (n) => `Read as the number ${n}.`,
+        notNumber: (factor) => `${factor} holds numbers. Enter a number.`,
+        isLevel: (v, factor) => `"${v}" is a level of ${factor}.`,
+        keptList: (factor) => `${factor} keeps a chosen list of levels, so a new value would fall into "${factor} other". Tick the level in the factor first.`,
+        statusNone: 'Choose a level for each factor.',
+        statusNew: 'New group, 0 cells. It shows as a zero bar until cells have these levels.',
+        statusExists: (name, n) => `This group exists: ${name}, ${fmt(n)} cells.`,
+        statusLimit: (n) => `A grouping holds up to ${fmt(n)} groups. Drop one first.`,
+        undo: (name) => `add group ${name}`, said: (name) => `Added ${name}.`
+    }),
+    bulk: Object.freeze({
+        button: 'All groups', buttonTitle: 'Actions on all groups',
+        freezeAll: (n) => `Freeze all (${fmt(n)})`, freezeAllTitle: 'Keep every group with cells, with its name and color',
+        resetNames: (n) => `Reset group names (${fmt(n)})`, resetNamesTitle: 'Back to the generated names of the groups; their colors stay',
+        resetColors: (n) => `Reset group colors (${fmt(n)})`, resetColorsTitle: 'Back to the default colors of the groups; palettes stay',
+        resetOrder: 'Reset order', resetOrderSub: (f) => (f === 1 ? 'and 1 factor rule' : `and ${fmt(f)} factor rules`),
+        resetOrderTitle: "Back to the data's order: clears the order of the groups and each factor's order rule",
+        resetAll: 'Reset all',
+        resetAllTitle: 'Every group follows the data again: clears saved names, colors, kept groups and order. Factors and their settings stay',
+        dropEmpty: (n) => `Drop all empty groups (${fmt(n)})`, dropEmptyTitle: 'Remove every group with 0 cells that has something saved, and the settings that match no group',
+        off: Object.freeze({ freeze: 'Every group with cells is kept already', names: 'No group has a saved name', colors: 'No group has a saved color',
+            order: 'No order is saved', all: 'Nothing is saved for the groups', empty: 'No empty group has anything saved' }),
+        askDrop: (n, m) => `Drop ${[n ? `${fmt(n)} empty ${n === 1 ? 'group' : 'groups'}` : '', m ? `${fmt(m)} ${m === 1 ? 'setting' : 'settings'} that match no group` : ''].filter(Boolean).join(' and ')}? Their names, colors and places go too.`,
+        askDropStay: (u) => ` ${fmt(u)} ${u === 1 ? 'level' : 'levels'} of the data stay, with 0 cells.`,
+        askReset: (n, e) => `Reset all ${fmt(n)} saved ${n === 1 ? 'group' : 'groups'} and the order? Every group follows the data again; ${fmt(e)} empty ${e === 1 ? 'group goes' : 'groups go'}.`,
+        askFreeze: (n, kb) => `Freeze ${fmt(n)} groups with their names and colors? This adds about ${fmt(kb)} kB to a share link.`,
+        askFreezeLimit: (n, max) => `${fmt(n)} groups can be frozen; a grouping holds up to ${fmt(max)} saved groups.`,
+        goDrop: (n, m) => (n ? `Drop ${fmt(n)} ${n === 1 ? 'group' : 'groups'}` : `Drop ${fmt(m)} ${m === 1 ? 'setting' : 'settings'}`), goReset: 'Reset all', goFreeze: (n) => `Freeze ${fmt(n)} groups`, cancel: 'Cancel',
+        said: Object.freeze({
+            frozen: (n) => (n === 1 ? '1 group frozen.' : `${fmt(n)} groups frozen.`), names: (n) => `Names of ${fmt(n)} ${n === 1 ? 'group' : 'groups'} reset.`,
+            colors: (n) => `Colors of ${fmt(n)} ${n === 1 ? 'group' : 'groups'} reset.`, order: 'Order reset.', all: 'All groups reset.',
+            dropped: (n, m = 0) => (n ? (n === 1 ? '1 empty group dropped.' : `${fmt(n)} empty groups dropped.`) : (m === 1 ? '1 setting dropped.' : `${fmt(m)} settings dropped.`))
+        }),
+        undo: Object.freeze({ freezeAll: 'freeze all groups', names: 'reset group names', colors: 'reset group colors', order: 'reset order and factor rules',
+            all: 'reset all groups', drop: 'drop empty groups' })
+    }),
+    freeze: Object.freeze({
+        item: 'Freeze', itemTitle: 'Keep this group with its name and color, also when no cell has it', reset: 'Reset', drop: 'Drop',
+        said: (name) => `Frozen: ${name}. It keeps its name and color.`, undo: (name) => `freeze group ${name}`,
+        resetSaid: (name) => `Reset ${name}.`, dropSaid: (name) => `Dropped ${name}.`
+    }),
+    say: Object.freeze({
+        size: 'Order: by cells, most first.', name: 'Order: by name.', reversed: 'Order reversed.', default: 'Order: default.',
+        moved: (name, at, n) => `${name} moved to position ${fmt(at)} of ${fmt(n)}.`,
+        movedManual: (name, at, n, was) => `${name} moved to position ${fmt(at)} of ${fmt(n)}. The order is now manual (it was ${was}).`,
+        was: Object.freeze({ default: 'the default order', reverse: 'reversed', size: 'by cells', name: 'by name' }),
+        clearSearch: 'Clear the search to move one place.',
+        listSize: (n, kb) => `A manual order of ${fmt(n)} groups adds about ${fmt(kb)} kB to a share link.`,
+        replaced: (by) => `Order: ${by}. The manual order was replaced.`,
+        reset: 'Order reset.', dropped: 'Saved order dropped.',
+        unusedDropped: (n) => (n === 1 ? '1 unused group dropped from the saved order.' : `${fmt(n)} unused groups dropped from the saved order.`)
+    }),
+    row: Object.freeze({
+        grip: 'Drag to move', gripSearch: 'Clear the search to drag', small: 'Small groups are always last',
+        more: (name) => `More for ${name}`,
+        up: 'Move up', down: 'Move down', top: 'Move to top', bottom: 'Move to bottom', position: 'Move to position\u2026',
+        rename: 'Rename', color: 'Set color',
+        keys: Object.freeze({ up: 'Alt+\u2191', down: 'Alt+\u2193', top: 'Alt+Home', bottom: 'Alt+End', rename: 'F2', color: 'Enter' }),
+        positionLabel: (name, n) => `Position of ${name}, 1 to ${fmt(n)}`,
+        positionPrefix: 'Position', positionOf: (n) => `of ${fmt(n)}`, positionSave: 'Save the position', positionHint: 'Enter moves, Escape cancels.',
+        titleCells: (name, cells, share, at, n) => `${name}: ${fmt(cells)} cells, ${share}; position ${fmt(at)} of ${fmt(n)}`,
+        titleEmpty: (name, at, n) => `${name}: 0 cells; position ${fmt(at)} of ${fmt(n)}`,
+        unlisted: '; not in the saved order',
+        custom: (what) => ` Custom: ${what}.`, kept: (what) => ` Kept (added or frozen): ${what}.`,
+        saved: Object.freeze({ name: 'name', colour: 'color', position: 'position', 'level-name': 'level name', 'level-colour': 'level color' }),
+        markCustom: 'custom', markKept: 'kept',
+        dropLabel: 'Drop', resetLabel: 'Reset', dropTitle: 'Remove this group and what is saved for it',
+        resetTitle: 'Back to the generated name and the default color',
+        footCustom: (n) => `${fmt(n)} custom`, footKept: (n) => `${fmt(n)} kept`, footEmpty: (n) => `${fmt(n)} with 0 cells`,
+        crossFoot: "The cross-table follows each factor's order."
+    }),
+    undo: Object.freeze({
+        move: (name) => `move group ${name}`, size: 'order by cells', name: 'order by name', reverse: 'reverse order', default: 'default order', reset: 'reset order',
+        drop: 'drop saved order', dropUnused: 'drop unused groups'
+    })
+});
+
+export const VOCABULARY = Object.freeze({ aggregation, order, plotPanel, range, view3d, word, plural, never, phrase, count, cellGene, countPlot, countSets, cellExport, progress, reasons, gateRefusal, table, sourceType });

@@ -21,6 +21,7 @@ const keyText = (key) => key.join('\u0001');
  * @param {{threshold: number, mode: string}} opts.small - the small-groups setting; a group is marked only when kept
  * @returns {{index: number, key: string[], keyText: string, name: string, color: string, n: number, share: number, small: boolean}[]}
  */
+// export-unused-ok: orderedRows builds on it, and the Node test holds the rows of a reply as it gives them
 export function groupRows({ reply, names, colors, small }) {
     const total = Number(reply.n_shown) || 0;
     const marks = small && small.mode === 'keep' ? small.threshold : 0;
@@ -28,6 +29,78 @@ export function groupRows({ reply, names, colors, small }) {
         index, key: g.key, keyText: keyText(g.key), name: names[index], color: colors[index], n: g.n,
         share: total > 0 ? g.n / total : 0, small: g.n < marks
     }));
+}
+
+/**
+ * The rows of the list in the grouping's display order (0.8.2 UX 2.3, 2.4): every group of `ord.all`, the groups with 0 cells
+ * included, each with its presence (`empty`), origin (`derived`, `custom`, `kept`), what is saved for it, its place in the whole
+ * list (`position`, from 0), and, under a manual list, whether it is in the saved order (`unlisted`, `unlistedFirst`).
+ * @param {Object} opts
+ * @param {Object} opts.reply
+ * @param {string[]} opts.names - the name of each group of the reply
+ * @param {string[]} opts.colors
+ * @param {{threshold: number, mode: string}} opts.small
+ * @param {string[]} opts.generated - the generated name of each group of the reply
+ * @param {Object} opts.ord - `orderOf`'s result
+ * @param {string} opts.grey - the colour of a group with none
+ * @param {string[][]} [opts.orderKeys] - the saved manual list
+ */
+export function orderedRows({ reply, names, colors, small, generated, ord, grey, orderKeys }) {
+    const byIndex = groupRows({ reply, names, colors, small });
+    for (const r of byIndex) r.generated = generated[r.index];
+    const listed = Array.isArray(orderKeys) ? new Set(orderKeys.map(keyText)) : null;
+    const rows = ord.all.map((g, position) => {
+        const base = g.index >= 0 ? byIndex[g.index] : {
+            index: -1, key: g.key, keyText: keyText(g.key), name: g.name, color: g.colour || grey, n: 0, share: null, small: false,
+            generated: g.generated };
+        return { ...base, empty: g.index < 0, collected: !!g.small, origin: g.origin, saved: g.saved, entry: g.entry, position };
+    });
+    if (listed) {
+        let seen = false;
+        let marked = false;
+        for (const r of rows) {
+            if (r.collected) continue;
+            if (listed.has(r.keyText)) { seen = true; continue; }
+            r.unlisted = true;
+            if (seen && !marked) { r.unlistedFirst = true; marked = true; }
+        }
+    }
+    return rows;
+}
+
+/** The counts of the foot line: groups that are custom, kept, and have 0 cells (0.8.2 UX 2.4). */
+export function footCounts(rows) {
+    const out = { custom: 0, kept: 0, empty: 0 };
+    for (const r of rows) {
+        if (r.collected) continue;
+        if (r.origin === 'custom') out.custom++;
+        else if (r.origin === 'kept') out.kept++;
+        if (r.empty) out.empty++;
+    }
+    return out;
+}
+
+/**
+ * Where a move puts a group (`moveInOrder`'s `beforeKey`) and the place it ends in.
+ * @param {{key: string[], small: boolean}[]} all - `ord.all`
+ * @param {string[]} key - the group to move
+ * @param {'up'|'down'|'top'|'bottom'|number} how - a step, an end, or a 1-based position (snapped to the list)
+ * @returns {?{before: ?string[], to: number, of: number}} null when the group stays where it is (or is not movable)
+ */
+export function moveTarget(all, key, how) {
+    const list = all.filter((g) => !g.small);
+    const at = list.findIndex((g) => keyText(g.key) === keyText(key));
+    if (at < 0) return null;
+    const n = list.length;
+    let to;
+    if (how === 'up') to = at - 1;
+    else if (how === 'down') to = at + 1;
+    else if (how === 'top') to = 0;
+    else if (how === 'bottom') to = n - 1;
+    else to = Math.min(n, Math.max(1, Math.trunc(Number(how)))) - 1;
+    if (!(to >= 0 && to < n) || to === at) return null;
+    const rest = list.filter((_, i) => i !== at);
+    return { before: to < rest.length ? rest[to].key : null, to: to + 1, of: n };
 }
 
 /** A share of the cells shown as the grid writes it: "7.6%", "100%", "<0.1%", and never a 0 that is not one. */
@@ -75,16 +148,17 @@ export function crossColumnWidth(cols) {
  * @param {Object} opts
  * @param {Object} opts.reply
  * @param {(factor: number, id: string) => string} opts.levelName - a level's label
+ * @param {string[][]} [opts.levelOrder] - each factor's level ids in its order (the grouping's `orderOf(...).levels`); the reply's order without it
  * @returns {?{rows: {id: string, label: string, total: number}[], cols: {id: string, label: string}[],
  *   count: (r: number, c: number) => number, holds: number, combinations: number, text: string}} null unless there are two factors
  */
-export function crossTable({ reply, levelName }) {
+export function crossTable({ reply, levelName, levelOrder }) {
     const parts = reply.partitionings;
     if (!Array.isArray(parts) || parts.length !== 2) return null;
     const pairs = (reply.groups || []).filter((g) => g.key.length === 2);
     const used = [new Set(), new Set()];
     for (const g of pairs) { used[0].add(g.key[0]); used[1].add(g.key[1]); }
-    const levels = parts.map((p, i) => (p.levels || []).filter((id) => used[i].has(id)));
+    const levels = parts.map((p, i) => (Array.isArray(levelOrder && levelOrder[i]) ? levelOrder[i] : (p.levels || [])).filter((id) => used[i].has(id)));
     const at = levels.map((list) => new Map(list.map((id, k) => [id, k])));
     const nc = levels[1].length;
     const counts = new Map();
