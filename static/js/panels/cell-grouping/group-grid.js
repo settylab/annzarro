@@ -14,6 +14,8 @@ import { groupSources, sourceTitleOf } from '../../utils/group-host.js';
 import { codesRefusal } from '../../utils/cell-group-source.js';
 import { VOCABULARY } from '../../utils/vocabulary.js';
 import { inlineRename } from '../../ui/inline-rename.js';
+import { createPopover } from '../../ui/popover.js';
+import { setOrder, reverseOrder, dropUnused } from '../../utils/grouping-order.js';
 import { cellExportEntry } from './cell-export.js';
 import { sourceName } from '../../utils/cell-grouping.js';
 import { toHex, withGroupColor, withGroupLabel, withoutGroupOverride, withoutInactiveOverrides } from './colours.js';
@@ -29,6 +31,7 @@ const LABEL_WIDTH = 160;
 /** The list's columns: name, cells, share. */
 const LIST_COLUMNS = 'minmax(9rem, 1fr) 4.5rem 4rem';
 const SMALL_TITLE = 'Under 10 cells: statistics are unreliable';
+const O = VOCABULARY.order;
 
 /**
  * Hand a text to the user as a file.
@@ -81,7 +84,10 @@ function mount(host, ctx) {
             refusal: (id) => codesRefusal(id, ctx.panelId), panelId: ctx.panelId, host }
     });
     const busyLabel = el('span', { class: 'cgg__busy', role: 'status', hidden: true, text: 'Updating…' });
-    const bar = el('div', { class: 'cgg__bar' }, title, busyLabel, searchBox, viewGroup, exportButton, cellsExport.button, cellsExport.note);
+    // the one indicator of the grouping's order (UX 2.1): its text is the state, its menu holds the sorts
+    const orderButton = el('button', { type: 'button', class: 'btn btn-sm btn-outline-secondary cgg__order', data: { state: 'default' } });
+    const orderNote = el('div', { class: 'cgg__ordernote', role: 'status', hidden: true });
+    const bar = el('div', { class: 'cgg__bar' }, title, busyLabel, searchBox, orderButton, viewGroup, exportButton, cellsExport.button, cellsExport.note, orderNote);
     const gridHost = el('div', { class: 'cgg__gridhost' });
     const foot = el('div', { class: 'cgg__foot', hidden: true });
     const root = el('div', { class: 'cgg', hidden: true }, bar, gridHost, foot);
@@ -121,9 +127,12 @@ function mount(host, ctx) {
         // the colours the recipe has now (a colour change asks for nothing), the same in every panel that draws the groups
         const got = groupSources().sources.coloursOf(ctx.panelId, reply);
         const colors = got.groups;
-        const rows = groupRows({ reply, names, colors, small: smallOf(s.made) });
+        const byIndex = groupRows({ reply, names, colors, small: smallOf(s.made) });
         // a group's own settings are keyed by its generated name (decision 38): every row knows it
-        for (const r of rows) r.generated = got.generated[r.index];
+        for (const r of byIndex) r.generated = got.generated[r.index];
+        // the rows are in the grouping's display order; names, colours and codes stay indexed by the reply
+        const ord = groupSources().sources.orderOf(ctx.panelId, reply);
+        const rows = ord ? Array.from(ord.groups, (i) => byIndex[i]) : byIndex;
         const levelName = (j, id) => {
             const k = s.index.indexOf(j);
             const live = k >= 0 ? recipe.partitionings[k] : null;
@@ -133,22 +142,44 @@ function mount(host, ctx) {
         const factor = (i) => (s.made.partitionings[i] ? sourceName(s.made.partitionings[i].source, sourceTitleOf) : '');
         const reasons = () => reasonRows(noGroupReasons(s.made, reply, factor));
         const overrides = new Map((Array.isArray(recipe.groupOverrides) ? recipe.groupOverrides : []).map((o) => [o.name, o]));
-        return { recipe, reply, rows, cross, factor, reasons, total: rows.length, reasonList: null, generated: got.generated, overrides, namesRef: names, coloursRef: got };
+        return { recipe, reply, rows, cross, factor, reasons, total: rows.length, reasonList: null, generated: got.generated, overrides, namesRef: names, coloursRef: got, ord, orderRef: ord };
     }
 
     // ---------------------------------------------------------------------------------- the list
 
     let head = null;
+    let headCells = null;
 
     /** The list's header: the group's own columns. */
     function buildHeader() {
         D.clear(head);
-        head.append(
-            el('div', { class: 'cgg-headcell', role: 'columnheader' }, 'Name'),
-            el('div', { class: 'cgg-headcell cgg-num cgg-cells cgg-narrow-hide', role: 'columnheader' }, 'Cells'),
+        headCells = {
+            name: el('div', { class: 'cgg-headcell', role: 'columnheader' }, 'Name'),
+            cells: el('div', { class: 'cgg-headcell cgg-num cgg-cells cgg-narrow-hide', role: 'columnheader' }, 'Cells')
+        };
+        head.append(headCells.name, headCells.cells,
             el('div', { class: 'cgg-headcell cgg-num cgg-narrow-hide', role: 'columnheader' }, 'Share'));
         grid.element.style.setProperty('--cgg-cols', LIST_COLUMNS);
         grid.element.setAttribute('aria-colcount', '3');
+        paintSortMarks();
+    }
+
+    /** Under a rule the sorted column's header says so (UX 2.5): `aria-sort` and a small arrow, which carries no meaning alone. */
+    function paintSortMarks() {
+        if (!headCells || !model || !model.ord) return;
+        const { state, reverse } = model.ord.status;
+        const mark = (cell, label, direction) => {
+            for (const m of cell.querySelectorAll('.cgg-sortmark')) m.remove();
+            cell.textContent = label;
+            if (direction) {
+                cell.setAttribute('aria-sort', direction);
+                cell.append(el('span', { class: 'cgg-sortmark', aria: { hidden: 'true' } }, direction === 'descending' ? '\u25BC' : '\u25B2'));
+            } else {
+                cell.removeAttribute('aria-sort');
+            }
+        };
+        mark(headCells.name, 'Name', state === 'name' ? (reverse ? 'descending' : 'ascending') : '');
+        mark(headCells.cells, 'Cells', state === 'size' ? (reverse ? 'ascending' : 'descending') : '');
     }
 
     function listParts(row) {
@@ -377,6 +408,142 @@ function mount(host, ctx) {
         }
     }
 
+    // ---------------------------------------------------------------------------------- the order of the groups (UX 2.1, 2.2)
+
+    /** The button's `data-state` and text key for the order's status. */
+    function orderState(status) {
+        const reverse = !!status.reverse;
+        switch (status.state) {
+            case 'reversed': return { state: 'reverse', text: 'reverse' };
+            case 'size': return { state: 'size', text: reverse ? 'sizeReverse' : 'size' };
+            case 'name': return { state: 'name', text: reverse ? 'nameReverse' : 'name' };
+            case 'manual': return { state: 'manual', text: 'manual' };
+            case 'partial': return { state: 'partial', text: 'partial' };
+            case 'none': return { state: 'unused', text: 'unused' };
+            default: return { state: 'default', text: 'default' };
+        }
+    }
+
+    const hasList = () => !!(model && model.recipe.order && Array.isArray(model.recipe.order.keys));
+
+    /** One order action: the patch of an edit of the grouping's order as one undo step, with what it says. */
+    function applyOrder(result, label, said) {
+        if (!result || typeof ctx.set !== 'function') return false;
+        ctx.set(result.patch, label, { said });
+        return true;
+    }
+
+    function chooseRule(rule, key) {
+        const replaced = hasList();
+        const by = key === 'size' ? 'by cells' : 'by name';
+        applyOrder(setOrder(model.recipe, 'groups', rule), O.undo[key], replaced ? O.say.replaced(by) : O.say[key]);
+    }
+
+    function chooseDefault() {
+        applyOrder(setOrder(model.recipe, 'groups', null), O.undo.default, O.say.default);
+    }
+
+    function doReverse() {
+        applyOrder(reverseOrder(model.recipe, 'groups'), O.undo.reverse, O.say.reversed);
+    }
+
+    function doDropUnused() {
+        const out = dropUnused(model.recipe, model.ord);
+        applyOrder(out, O.undo.dropUnused, out ? O.say.unusedDropped(out.count) : '');
+    }
+
+    function doReset(dropped) {
+        applyOrder(setOrder(model.recipe, 'groups', null), dropped ? O.undo.drop : O.undo.reset, dropped ? O.say.dropped : O.say.reset);
+    }
+
+    /** A row of the Order menu: a radio with a muted note, or an action. */
+    function menuRow(role, text, { sub = '', checked = false, title = '', onPick = null, data = {} } = {}) {
+        const item = el('button', { type: 'button', role, class: 'cgg-order-item', data, title: title || undefined, aria: role === 'menuitem' ? {} : { checked: String(checked) } });
+        if (role !== 'menuitem') item.append(el('span', { class: 'az-menu-check', aria: { hidden: 'true' } }, checked ? '\u2713' : ''));
+        item.append(el('span', { class: 'cgg-order-item__text' }, text));
+        if (sub) item.append(el('span', { class: 'az-menu-sub' }, sub));
+        if (role !== 'menuitem' && checked) item.setAttribute('tabindex', '0');
+        item.addEventListener('click', () => { if (onPick && !checked) onPick(); });
+        return item;
+    }
+
+    const orderPopover = createPopover({
+        anchor: orderButton, name: 'order', title: O.menuTitle, menu: true,
+        render: (body) => {
+            if (!model || !model.ord) return;
+            const st = model.ord.status;
+            const reversed = !!st.reverse;
+            const listed = hasList();
+            const kind = orderState(st).state;
+            body.append(el('div', { class: 'az-menu-title', role: 'presentation' }, O.menuTitle));
+            body.append(
+                menuRow('menuitemradio', O.menu.default, { checked: kind === 'default' || kind === 'reverse', data: { order: 'default' },
+                    sub: kind === 'reverse' ? O.menu.defaultSubReverse : O.menu.defaultSub, onPick: chooseDefault }),
+                menuRow('menuitemradio', O.menu.size, { checked: kind === 'size', data: { order: 'size' },
+                    sub: kind === 'size' && reversed ? O.menu.sizeSubReverse : O.menu.sizeSub, onPick: () => chooseRule({ by: 'size' }, 'size') }),
+                menuRow('menuitemradio', O.menu.name, { checked: kind === 'name', data: { order: 'name' },
+                    sub: kind === 'name' && reversed ? O.menu.nameSubReverse : O.menu.nameSub, onPick: () => chooseRule({ by: 'name' }, 'name') }));
+            if (listed) {
+                const part = kind === 'partial' || kind === 'unused';
+                body.append(menuRow('menuitemradio', O.menu.manual, { checked: true, data: { order: 'manual' },
+                    sub: part ? O.menu.manualSub(st.withCells, st.stored) : '' }));
+            }
+            body.append(el('div', { class: 'az-menu-sep', role: 'presentation' }),
+                menuRow('menuitem', O.menu.reverse, { title: O.menu.reverseTitle, data: { order: 'reverse' }, onPick: doReverse }));
+            if (listed) {
+                body.append(el('div', { class: 'az-menu-sep', role: 'presentation' }));
+                const unused = st.stored - st.withCells;
+                if (unused > 0) {
+                    body.append(menuRow('menuitem', O.menu.dropUnused, { sub: O.menu.dropUnusedSub(unused), data: { order: 'drop-unused' }, onPick: doDropUnused }));
+                }
+                const dropped = kind === 'unused';
+                body.append(menuRow('menuitem', dropped ? O.menu.drop : O.menu.reset, { title: dropped ? O.menu.dropTitle : O.menu.resetTitle,
+                    data: { order: 'reset' }, onPick: () => doReset(dropped) }));
+            }
+        }
+    });
+
+    /** The button's text and name, `data-state`, and the note line under the bar for the two states a user cannot guess. */
+    function paintOrder() {
+        const ord = model && model.ord;
+        const show = !!ord && gridView !== 'reasons';
+        orderButton.hidden = !show;
+        if (!show) { orderNote.hidden = true; return; }
+        const { state, text } = orderState(ord.status);
+        orderButton.dataset.state = state;
+        const [head, ...rest] = O.button[text].split(': ');
+        D.clear(orderButton);
+        orderButton.append(head);
+        if (rest.length) orderButton.append(': ', el('span', { class: 'cgg__order-state' }, rest.join(': ')));
+        orderButton.append(` ${O.caret}`);
+        const name = O.buttonName[text];
+        orderButton.setAttribute('aria-label', name);
+        orderButton.title = name;
+        const st = ord.status;
+        D.clear(orderNote);
+        const lines = [];
+        const links = [];
+        const link = (label, aria, run) => el('button', { type: 'button', class: 'btn btn-sm btn-link cgg-ordernote__link', aria: { label: aria },
+            on: { click: () => { run(); orderButton.focus(); } } }, label);
+        if (state === 'partial') {
+            if (st.withCells < st.stored) lines.push(O.note.have(st.withCells, st.stored));
+            if (st.unlisted > 0) lines.push(O.note.unlisted(st.unlisted));
+            if (st.withCells < st.stored) links.push(link(O.menu.dropUnused, O.note.dropUnusedName, doDropUnused));
+            links.push(link(O.menu.reset, O.note.resetName, () => doReset(false)));
+        } else if (state === 'unused') {
+            lines.push(O.note.none(st.stored));
+            links.push(link(O.menu.drop, O.note.dropName, () => doReset(true)));
+        }
+        orderNote.hidden = !lines.length;
+        if (lines.length) {
+            orderNote.append(lines.join(' '), ' ', ...links);
+            orderButton.setAttribute('aria-describedby', orderNote.id || (orderNote.id = `cgg-ordernote-${ctx.panelId}`));
+        } else {
+            orderButton.removeAttribute('aria-describedby');
+        }
+        paintSortMarks();
+    }
+
     // ---------------------------------------------------------------------------------- the cross-table
 
     let widthOf = null;
@@ -521,7 +688,8 @@ function mount(host, ctx) {
         // or recoloured with nothing in this recipe or reply changing
         const named = groupSources().sources.namesOf(ctx.panelId, reply);
         if (!model || model.reply !== reply || model.recipe !== recipe || model.namesRef !== named
-            || model.coloursRef !== groupSources().sources.coloursOf(ctx.panelId, reply)) {
+            || model.coloursRef !== groupSources().sources.coloursOf(ctx.panelId, reply)
+            || model.orderRef !== groupSources().sources.orderOf(ctx.panelId, reply)) {
             model = makeModel(recipe);
             if (!model) { root.hidden = true; return; }
         }
@@ -544,6 +712,7 @@ function mount(host, ctx) {
             paintRows({ top });
         }
         paintTitle();
+        paintOrder();
         paintInactive();
         paintInactive();
         flushFocus();
@@ -577,6 +746,7 @@ function mount(host, ctx) {
         focusFirstRow,
         destroy() {
             alive = false;
+            orderPopover.destroy();
             if (grid) grid.destroy();
             root.remove();
         }

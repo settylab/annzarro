@@ -36,6 +36,7 @@ import { noDatasetScreenHtml } from '../utils/no-dataset-screen.js';
 import { syncControlsWithDataset } from '../utils/controls-visibility.js';
 import { UndoStack } from '../utils/gene-signature.js';
 import { normalizeGrouping, defaultLabelMaps, sourceName } from '../utils/cell-grouping.js';
+import { storedOrder } from '../utils/grouping-order.js';
 import { sourceList as scoreSources, noteDatasetLayers, scorePairMenus, scorePairAfter, scoreStartPair } from '../utils/score-source.js';
 import { bindPairSelects } from '../utils/pair-selects.js';
 import {
@@ -722,9 +723,11 @@ function createStatus({ D, id, on }) {
     const actions = el('span', { class: 'cgrp-status__actions' });
     const usedBy = el('span', { class: 'cgrp-usedby', hidden: true });
     const small = el('div', { class: 'cgrp-small', hidden: true });
+    // a saved order of groups with no reply to place it on (a refused grouping, a factor this dataset lacks): it is said here, and can be dropped
+    const savedOrder = el('div', { class: 'cgrp-small cgrp-savedorder', role: 'status', hidden: true });
     const reasons = el('ul', { class: 'cgrp-reasons', id: `cgrp-reasons-${id}`, hidden: true });
     const element = el('div', { class: 'cgrp-status', role: 'region', aria: { label: 'Groups', live: 'polite' } },
-        el('div', { class: 'cgrp-status__row' }, text, noGroup, actions, usedBy), small, reasons);
+        el('div', { class: 'cgrp-status__row' }, text, noGroup, actions, usedBy), small, savedOrder, reasons);
     let lastReasons = [];
 
     // With the group grid mounted the grid is the one place the reasons show; the list stays filled (and readable) but hidden
@@ -761,6 +764,13 @@ function createStatus({ D, id, on }) {
         small.textContent = extra.small || '';
         usedBy.hidden = !extra.usedBy;
         usedBy.textContent = extra.usedBy || '';
+        D.clear(savedOrder);
+        savedOrder.hidden = !extra.savedOrder;
+        if (extra.savedOrder) {
+            savedOrder.append(VOCABULARY.order.note.noReply(extra.savedOrder.count), ' ',
+                el('button', { type: 'button', class: 'btn btn-sm btn-link cgrp-savedorder__drop', aria: { label: VOCABULARY.order.note.dropName },
+                    on: { click: () => on.dropOrder() } }, VOCABULARY.order.menu.drop));
+        }
     }
 
     return { element, paint, isOpen: () => reasonsOpen };
@@ -1083,10 +1093,10 @@ const factorBody = (p) => stableStringify({ source: p.source, levels: p.levels |
         }
 
         /** Set fields of the recipe (Settings) as one step. */
-        function setFields(patch, label) {
+        function setFields(patch, label, { said = '' } = {}) {
             const next = { ..._recipe };
             for (const [k, v] of Object.entries(patch)) { if (v === undefined) delete next[k]; else next[k] = v; }
-            commit(next, label);
+            commit(next, label, { said });
         }
 
         function undo() {
@@ -1137,7 +1147,7 @@ const factorBody = (p) => stableStringify({ source: p.source, levels: p.levels |
             const { el } = D;
             const root = el('div', { class: 'cgrp-panel', data: { panelId: _id } });
             root.insertAdjacentHTML('afterbegin', noDatasetScreenHtml(_id));
-            _status = createStatus({ D, id: _id, on: { action: onAction, toggled: () => { for (const part of _parts) if (part && part.update) part.update(); } } });
+            _status = createStatus({ D, id: _id, on: { action: onAction, dropOrder: () => setFields({ order: undefined }, VOCABULARY.order.undo.drop, { said: VOCABULARY.order.say.dropped }), toggled: () => { for (const part of _parts) if (part && part.update) part.update(); } } });
             _factors = createFactors({ D, id: _id, model: factorsModel, on: {
                 commit: (list, label, opts) => commit({ ..._recipe, partitionings: list }, label, opts),
                 add: (p, label) => addFactor(p, label),
@@ -1303,7 +1313,8 @@ const factorBody = (p) => stableStringify({ source: p.source, levels: p.levels |
             _status.paint(desc, {
                 small: desc.state === 'ready' && reply ? smallLine(reply) : null,
                 reasons: reply ? noGroupReasons(s.made, reply, (i) => sourceName(s.made.partitionings[i].source, sourceTitle)) : [],
-                usedBy: _usedBy
+                usedBy: _usedBy,
+                savedOrder: !reply && storedOrder(_recipe) && storedOrder(_recipe).kind === 'list' ? storedOrder(_recipe) : null
             });
             paintProgress(_status.element, progressBar(_snap, waited), desc.text);
             _dom.root.classList.toggle('cgrp-busy', _busy);

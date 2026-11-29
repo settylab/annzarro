@@ -92,3 +92,13 @@
 /* a recompute is under way: the last groups stay, dimmed and out of reach, with "Updating…" beside the title */
 .cgg__busy { color: var(--az-muted); font-size: 0.75rem; font-style: italic; }
 .cgg--busy .cgg__gridhost { opacity: 0.5; pointer-events: none; transition: opacity 0.15s; }
+
+/* the order of the groups (0.8.2 UX 2.1, 2.5): the Order button is the indicator, the note line under the bar says the two states a user cannot guess */
+.cgg__order[hidden] { display: none; }
+.cgg__order-state { font-weight: 600; }
+.cgg__order[data-state="partial"] .cgg__order-state, .cgg__order[data-state="unused"] .cgg__order-state { color: var(--az-warn-text); }
+.cgg__ordernote { flex: 1 1 100%; font-size: 0.75rem; color: var(--az-text-2); }
+.cgg__ordernote[hidden] { display: none; }
+.cgg-ordernote__link { padding: 0 4px; font-size: 0.75rem; }
+.cgg-sortmark { margin-left: 4px; color: var(--az-link); font-size: 0.625rem; }
+.cgrp-savedorder .btn-link { padding: 0 4px; font-size: 0.75rem; }

@@ -785,4 +785,54 @@ const plotPanel = Object.freeze({
     view3dOnHelp: 'The plot is in 3D; click to go back to 2D'
 });
 
-export const VOCABULARY = Object.freeze({ aggregation, plotPanel, range, view3d, word, plural, never, phrase, count, cellGene, countPlot, countSets, cellExport, progress, reasons, gateRefusal, table, sourceType });
+/**
+ * The words of a group order (0.8.2, category-order-ux-082.md 6.1): the Order button of a Cell Grouping's group list, its
+ * menu, the notes and the messages. US spelling. `state` is the button's `data-state`.
+ */
+const order = Object.freeze({
+    caret: '\u25BE',
+    button: Object.freeze({
+        default: 'Order', reverse: 'Order: reversed', size: 'Order: by cells', sizeReverse: 'Order: by cells, fewest first',
+        name: 'Order: by name', nameReverse: 'Order: by name, Z to A', manual: 'Order: manual', partial: 'Order: manual, in part',
+        unused: 'Order: saved, not used'
+    }),
+    buttonName: Object.freeze({
+        default: 'Order of the groups: default', reverse: 'Order of the groups: default, reversed',
+        size: 'Order of the groups: by cells, most first. Follows the cells shown.',
+        sizeReverse: 'Order of the groups: by cells, fewest first. Follows the cells shown.',
+        name: 'Order of the groups: by name', nameReverse: 'Order of the groups: by name, Z to A',
+        manual: 'Order of the groups: manual', partial: 'Order of the groups: manual, applies in part',
+        unused: 'An order is saved and not used here'
+    }),
+    menuTitle: 'Order of the groups',
+    menu: Object.freeze({
+        default: 'Default', defaultSub: 'by the factors', defaultSubReverse: 'by the factors, reversed',
+        size: 'By cells', sizeSub: 'most first, follows the cells shown', sizeSubReverse: 'fewest first, follows the cells shown',
+        name: 'By name', nameSub: 'A to Z, T2 before T10', nameSubReverse: 'Z to A',
+        manual: 'Manual', manualSub: (have, all) => `${fmt(have)} of ${fmt(all)} ordered groups have cells`,
+        reverse: 'Reverse', reverseTitle: 'Turn the order round',
+        dropUnused: 'Drop unused',
+        dropUnusedSub: (n) => (n === 1 ? '1 ordered group with 0 cells' : `${fmt(n)} ordered groups with 0 cells`),
+        reset: 'Reset order', resetTitle: 'Back to the default order. Names and colors stay.',
+        drop: 'Drop', dropTitle: 'Remove the saved order. Names and colors stay.'
+    }),
+    note: Object.freeze({
+        have: (have, all) => `${fmt(have)} of ${fmt(all)} ordered groups have cells.`,
+        unlisted: (n) => (n === 1 ? '1 group is not in the saved order; it comes last.' : `${fmt(n)} groups are not in the saved order; they come last.`),
+        none: (all) => (all === 1 ? 'An order is saved for 1 group. It has no cells.' : `An order is saved for ${fmt(all)} groups. None of them has cells.`),
+        noReply: (all) => `An order is saved for ${fmt(all)} ${all === 1 ? 'group' : 'groups'}. It is not used here.`,
+        dropUnusedName: 'Drop unused saved groups', resetName: 'Reset the order', dropName: 'Drop the saved order'
+    }),
+    say: Object.freeze({
+        size: 'Order: by cells, most first.', name: 'Order: by name.', reversed: 'Order reversed.', default: 'Order: default.',
+        replaced: (by) => `Order: ${by}. The manual order was replaced.`,
+        reset: 'Order reset.', dropped: 'Saved order dropped.',
+        unusedDropped: (n) => (n === 1 ? '1 unused group dropped from the saved order.' : `${fmt(n)} unused groups dropped from the saved order.`)
+    }),
+    undo: Object.freeze({
+        size: 'order by cells', name: 'order by name', reverse: 'reverse order', default: 'default order', reset: 'reset order',
+        drop: 'drop saved order', dropUnused: 'drop unused groups'
+    })
+});
+
+export const VOCABULARY = Object.freeze({ aggregation, order, plotPanel, range, view3d, word, plural, never, phrase, count, cellGene, countPlot, countSets, cellExport, progress, reasons, gateRefusal, table, sourceType });
