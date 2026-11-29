@@ -829,7 +829,7 @@ test('orderOf: the empty groups the grouping knows come with their names and col
     await w.finish(0, { levels: TYPE_LEVELS });
     const ord = w.sources.orderOf('g1', h.read().values.reply);
     const plasma = ord.all.find((g) => g.index < 0);
-    assert.deepEqual([plasma.name, plasma.colour, plasma.origin], ['Plasma cell', '#abcdef', 'kept']);
+    assert.deepEqual([plasma.name, plasma.colour, plasma.origin], ['Plasma cell', '#abcdef', 'custom']);
     assert.deepEqual([...ord.groups], [0, 1, 2], 'the groups of the reply only');
     assert.equal(w.calls.compute.length, 1);
 });

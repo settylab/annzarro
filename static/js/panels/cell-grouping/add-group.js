@@ -1,5 +1,5 @@
 /**
- * Add group (0.8.2 UX 2.6, model 2.6): a dialog that makes a kept group with 0 cells by choosing one level per factor, a level
+ * Add group (0.8.2 UX 2.6, model 2.6): a dialog that makes a custom group with 0 cells by choosing one level per factor, a level
  * the data lacks included (typed, read by `canonLabel` as the engine reads it). The pure parts (what a factor offers, what the
  * typed text means, what the status box says) are exported for Node; `createAddGroup` is the pop-over.
  */

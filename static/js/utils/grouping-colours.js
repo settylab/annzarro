@@ -97,7 +97,7 @@ export function factorColours(partitioning, info, levels) {
  * A grouping's own settings of single groups (`groupOverrides`, decision 38), split by whether a group has its name now.
  * @param {Object} recipe
  * @param {string[]} generated - the generated name of each group of the reply (cell-grouping.js `generatedGroupNames`)
- * @param {string[][]} [keys] - the key of each group; with them a kept entry (added or frozen) is active when a group has its key
+ * @param {string[][]} [keys] - the key of each group; with them an entry that has a key is active when a group has that key
  * @returns {{active: Object[], inactive: Object[]}} the entries, in stored order
  */
 // export-unused-ok: unit-tested helper; the list "Not in these groups" is drawn from the rows now
@@ -105,7 +105,7 @@ export function groupOverrideState(recipe, generated, keys) {
     const list = recipe && Array.isArray(recipe.groupOverrides) ? recipe.groupOverrides : [];
     const names = new Set(Array.isArray(generated) ? generated : []);
     const held = new Set(Array.isArray(keys) ? keys.map((k) => JSON.stringify(k)) : []);
-    const on = (o) => (o.keep && Array.isArray(o.key) && Array.isArray(keys) ? held.has(JSON.stringify(o.key)) : names.has(o.name));
+    const on = (o) => (Array.isArray(o.key) && Array.isArray(keys) ? held.has(JSON.stringify(o.key)) : names.has(o.name));
     return { active: list.filter(on), inactive: list.filter((o) => !on(o)) };
 }
 

@@ -242,19 +242,19 @@ def test_a_group_with_0_cells_is_a_row_that_renames_recolours_and_moves(page):
     assert "groupOverrides" not in _recipe(page) and "order" not in _recipe(page) or "Plasmablast" not in str(_recipe(page))
 
 
-def test_custom_and_kept_rows_carry_their_marks_and_the_foot_line_counts_them(page):
+def test_custom_rows_carry_their_mark_and_the_foot_line_counts_them(page):
     overrides = [{"name": "T cell", "key": ["c:T cell"], "label": "T lymphocytes"},
                  {"name": "NK cell", "key": ["c:NK cell"], "keep": True, "label": "NK cell", "color": "#112233"}]
     _start(page, order={"keys": [["c:Plasmablast"]]}, groupOverrides=overrides)
     marks = page.evaluate("""(s) => Object.fromEntries([...document.querySelectorAll(s + ' .cgg-row')].map((r) => [r.querySelector('.cgg-name').textContent,
         r.querySelector('.cgg-origin') && !r.querySelector('.cgg-origin').hidden ? r.querySelector('.cgg-origin').getAttribute('aria-label') : null]))""", A)
     assert marks["B cell"] is None and marks["Monocyte"] is None, marks
-    assert marks["T lymphocytes"] == "custom" and marks["NK cell"] == "kept" and marks["Plasmablast"] == "custom", marks
-    assert page.query_selector(f"{_row('NK cell')} .cgg-origin .fa-thumbtack") is not None
+    assert marks["T lymphocytes"] == "custom" and marks["NK cell"] == "custom" and marks["Plasmablast"] == "custom", marks
+    assert page.query_selector(f"{A} .cgg-origin .fa-thumbtack") is None, "one mark, no pin"
     assert "Custom: name." in page.get_attribute(_row("T lymphocytes"), "title")
-    assert "Kept (added or frozen): name, color." in page.get_attribute(_row("NK cell"), "title")
+    assert "Custom: name, color." in page.get_attribute(_row("NK cell"), "title")
     foot = page.inner_text(f"{A} .cgg__foot").replace("\n", " ")
-    assert foot.replace("●", "").replace("  ", " ").strip() == "2 custom · 1 kept · 1 with 0 cells", foot
+    assert foot.replace("●", "").replace("  ", " ").strip() == "3 custom · 1 with 0 cells", foot
     assert "Reset" in _before(page, "T lymphocytes", ".cgg-reset")
 
 

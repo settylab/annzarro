@@ -843,15 +843,15 @@ const orderInList = Object.freeze({
     }),
     bulk: Object.freeze({
         button: 'All groups', buttonTitle: 'Actions on all groups',
-        freezeAll: (n) => `Freeze all (${fmt(n)})`, freezeAllTitle: 'Keep every group with cells, with its name and color',
+        freezeAll: (n) => `Freeze all (${fmt(n)})`, freezeAllTitle: 'Make every automatic group with cells custom: save its name, color and status, so it stays when the data changes',
         resetNames: (n) => `Reset group names (${fmt(n)})`, resetNamesTitle: 'Back to the generated names of the groups; their colors stay',
         resetColors: (n) => `Reset group colors (${fmt(n)})`, resetColorsTitle: 'Back to the default colors of the groups; palettes stay',
         resetOrder: 'Reset order', resetOrderSub: (f) => (f === 1 ? 'and 1 factor rule' : `and ${fmt(f)} factor rules`),
         resetOrderTitle: "Back to the data's order: clears the order of the groups and each factor's order rule",
         resetAll: 'Reset all',
-        resetAllTitle: 'Every group follows the data again: clears saved names, colors, kept groups and order. Factors and their settings stay',
+        resetAllTitle: 'Every group follows the data again: clears saved names, colors, custom groups and order. Factors and their settings stay',
         dropEmpty: (n) => `Drop all empty groups (${fmt(n)})`, dropEmptyTitle: 'Remove every group with 0 cells that has something saved, and the settings that match no group',
-        off: Object.freeze({ freeze: 'Every group with cells is kept already', names: 'No group has a saved name', colors: 'No group has a saved color',
+        off: Object.freeze({ freeze: 'Every group with cells is custom already', names: 'No group has a saved name', colors: 'No group has a saved color',
             order: 'No order is saved', all: 'Nothing is saved for the groups', empty: 'No empty group has anything saved' }),
         askDrop: (n, m) => `Drop ${[n ? `${fmt(n)} empty ${n === 1 ? 'group' : 'groups'}` : '', m ? `${fmt(m)} ${m === 1 ? 'setting' : 'settings'} that match no group` : ''].filter(Boolean).join(' and ')}? Their names, colors and places go too.`,
         askDropStay: (u) => ` ${fmt(u)} ${u === 1 ? 'level' : 'levels'} of the data stay, with 0 cells.`,
@@ -868,8 +868,8 @@ const orderInList = Object.freeze({
             all: 'reset all groups', drop: 'drop empty groups' })
     }),
     freeze: Object.freeze({
-        item: 'Freeze', itemTitle: 'Keep this group with its name and color, also when no cell has it', reset: 'Reset', drop: 'Drop',
-        said: (name) => `Frozen: ${name}. It keeps its name and color.`, undo: (name) => `freeze group ${name}`,
+        item: 'Freeze', itemTitle: 'Make this group custom: save its name, color and status, so it stays when the data changes', reset: 'Reset', drop: 'Drop',
+        said: (name) => `Frozen: ${name}. It keeps its name, color and status.`, undo: (name) => `freeze group ${name}`,
         resetSaid: (name) => `Reset ${name}.`, dropSaid: (name) => `Dropped ${name}.`
     }),
     say: Object.freeze({
@@ -894,12 +894,12 @@ const orderInList = Object.freeze({
         titleCells: (name, cells, share, at, n) => `${name}: ${fmt(cells)} cells, ${share}; position ${fmt(at)} of ${fmt(n)}`,
         titleEmpty: (name, at, n) => `${name}: 0 cells; position ${fmt(at)} of ${fmt(n)}`,
         unlisted: '; not in the saved order',
-        custom: (what) => ` Custom: ${what}.`, kept: (what) => ` Kept (added or frozen): ${what}.`,
-        saved: Object.freeze({ name: 'name', colour: 'color', position: 'position', 'level-name': 'level name', 'level-colour': 'level color' }),
-        markCustom: 'custom', markKept: 'kept',
+        custom: (what) => ` Custom: ${what}.`,
+        saved: Object.freeze({ name: 'name', colour: 'color', added: 'added', position: 'position', 'level-name': 'level name', 'level-colour': 'level color' }),
+        markCustom: 'custom',
         dropLabel: 'Drop', resetLabel: 'Reset', dropTitle: 'Remove this group and what is saved for it',
         resetTitle: 'Back to the generated name and the default color',
-        footCustom: (n) => `${fmt(n)} custom`, footKept: (n) => `${fmt(n)} kept`, footEmpty: (n) => `${fmt(n)} with 0 cells`,
+        footCustom: (n) => `${fmt(n)} custom`, footEmpty: (n) => `${fmt(n)} with 0 cells`,
         crossFoot: "The cross-table follows each factor's order."
     }),
     undo: Object.freeze({

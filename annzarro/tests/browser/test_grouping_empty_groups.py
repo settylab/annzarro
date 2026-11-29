@@ -17,6 +17,7 @@ else:
 from annzarro.tests.browser import waits  # noqa: E402
 from annzarro.tests.browser.test_cell_grouping_panel import (  # noqa: E402,F401  (fixtures: served, page)
     A, CELL_TYPE, CONDITION, GA, _grouping, _open, _ready, _recipe, served, page)
+from annzarro.tests.browser.test_cell_grouping_panel import DATA, _url  # noqa: E402
 from annzarro.tests.browser.test_memory_guard import until  # noqa: E402
 
 DIALOG = "[data-popover='add-group']"
@@ -85,7 +86,7 @@ def _bulk_menu(page):
 
 # ------------------------------------------------------------------ Add group
 
-def test_add_group_with_a_typed_level_makes_a_kept_group_with_0_cells(page):
+def test_add_group_with_a_typed_level_makes_a_custom_group_with_0_cells(page):
     _start(page)
     asked = len(page.calls)
     undo = _undo(page)
@@ -103,10 +104,11 @@ def test_add_group_with_a_typed_level_makes_a_kept_group_with_0_cells(page):
     page.click(f"{DIALOG} .cgg-add__go")
     page.wait_for_selector(DIALOG, state="detached")
     until(page, "(id) => (window.PanelManager.getPanel(id).getRecipe().groupOverrides || []).length === 1", GA)
-    assert _recipe(page)["groupOverrides"] == [{"name": "Plasmablast", "key": ["c:Plasmablast"], "keep": True, "label": "Plasma cells"}]
+    assert _recipe(page)["groupOverrides"] == [{"name": "Plasmablast", "key": ["c:Plasmablast"], "label": "Plasma cells"}]
     row = _row("Plasma cells")
     assert page.inner_text(f"{row} .cgg-cells") == "0"
-    assert page.query_selector(f"{row} .cgg-origin .fa-thumbtack") is not None
+    assert page.query_selector(f"{row} .cgg-origin .fa-thumbtack") is None
+    assert page.get_attribute(f"{row} .cgg-origin", "aria-label") == "custom" and page.is_visible(f"{row} .cgg-origin")
     until(page, HAS_FOCUS, [A, "Plasma cells"])
     assert "cgg-row--moved" in page.get_attribute(row, "class")
     assert _message(page).startswith("Added Plasma cells.")
@@ -184,7 +186,7 @@ def test_escape_closes_the_dialog_with_nothing_saved(page):
 
 # ------------------------------------------------------------------ Freeze, Reset, Drop in the row menu
 
-def test_freeze_keeps_a_group_with_a_pin_and_reset_takes_it_back(page):
+def test_freeze_makes_a_group_custom_and_reset_takes_it_back(page):
     _start(page)
     asked = len(page.calls)
     items = _row_menu(page, "NK cell")
@@ -192,9 +194,11 @@ def test_freeze_keeps_a_group_with_a_pin_and_reset_takes_it_back(page):
     page.click(f"{ROWMENU} [role=menuitem]:has-text('Freeze')")
     until(page, "(id) => (window.PanelManager.getPanel(id).getRecipe().groupOverrides || []).length === 1", GA)
     entry = _recipe(page)["groupOverrides"][0]
-    assert entry["keep"] is True and entry["key"] == ["c:NK cell"] and entry["label"] == "NK cell" and entry["color"].startswith("#"), entry
-    assert page.query_selector(f"{_row('NK cell')} .cgg-origin .fa-thumbtack") is not None
-    assert _message(page).startswith("Frozen: NK cell. It keeps its name and color.")
+    assert "keep" not in entry and entry["key"] == ["c:NK cell"] and entry["label"] == "NK cell" and entry["color"].startswith("#"), entry
+    assert page.query_selector(f"{_row('NK cell')} .cgg-origin .fa-thumbtack") is None, "no pin"
+    assert page.is_visible(f"{_row('NK cell')} .cgg-origin") and page.get_attribute(f"{_row('NK cell')} .cgg-origin", "aria-label") == "custom"
+    assert "Custom: name, color." in page.get_attribute(_row("NK cell"), "title")
+    assert _message(page).startswith("Frozen: NK cell. It keeps its name, color and status.")
     items = _row_menu(page, "NK cell")
     assert "Freeze" not in items and items[-1] == "Reset", items
     page.click(f"{ROWMENU} [role=menuitem]:has-text('Reset')")
@@ -210,11 +214,112 @@ def test_a_derived_row_has_neither_reset_nor_drop_and_an_empty_saved_row_has_dro
     assert "Reset" not in derived and "Drop" not in derived and derived[-1] == "Freeze", derived
     page.keyboard.press("Escape")
     empty = _row_menu(page, "Plasmablast")
-    assert empty[-2:] == ["Freeze", "Drop"], empty
+    assert empty[-1] == "Drop" and "Freeze" not in empty, empty      # a saved place makes it custom: Freeze is for automatic rows
     page.click(f"{ROWMENU} [role=menuitem]:has-text('Drop')")
     page.wait_for_selector(_row("Plasmablast"), state="detached")
     assert "order" not in _recipe(page)
     assert _message(page).startswith("Dropped Plasmablast.")
+
+
+# ------------------------------------------------------------------ Freeze keeps a group through a change of the data (5.1)
+
+TWO = [CELL_TYPE, CONDITION]
+
+
+def _subset_without_platelets(page):
+    """A subset spec (the cells a link's subset shows) in which the 5 Platelet cells are absent and most other groups are not."""
+    root, store = page._served
+    cell_type = DATA.obs["cell_type"].astype(str).to_numpy()
+    import json as _json
+    import urllib.parse as _up
+    import urllib.request as _ur
+    for seed in range(1, 60):
+        spec = {"n": 300, "seed": seed, "part": 0}
+        with _ur.urlopen(f"{root}/api/v1/data/cells?{_up.urlencode({'dataset_path': store, 'subset': _json.dumps(spec)})}") as r:
+            rows = [int(c[4:]) for c in _json.load(r)["cells"]]
+        if not any(cell_type[i] == "Platelet" for i in rows):
+            return spec
+    raise AssertionError("no seed gave a subset without Platelet cells")
+
+
+def _open_view(page, recipe_extra, subset=None):
+    """The same grouping opened again in the link's view, with a subset when one is given: a change of the data."""
+    url = _url(page._served, [GA], {GA: _grouping(partitionings=TWO, **recipe_extra)})
+    if subset:
+        import base64
+        import json as _json
+        head, enc = url.split("#view=")
+        view = _json.loads(base64.urlsafe_b64decode(enc + "=" * (-len(enc) % 4)))
+        view["subset"] = subset
+        url = head + "#view=" + base64.urlsafe_b64encode(_json.dumps(view).encode()).decode().rstrip("=")
+    page.goto("about:blank")                    # a whole new load: the link's view is not a hash change of the page that is open
+    page.goto(url)
+    _ready(page)
+    page.wait_for_selector(f"{A} .cgg-row", timeout=30000)
+
+
+def _swatch(page, name):
+    return page.locator(_row(name)).locator(".cgg-swatch").evaluate("(e) => getComputedStyle(e).backgroundColor")
+
+
+def _cells(page, name):
+    return page.inner_text(f"{_row(name)} .cgg-cells").replace(",", "")
+
+
+def test_freeze_keeps_a_group_when_the_data_changes_and_an_automatic_group_disappears(page):
+    _start(page, partitionings=TWO)
+    frozen = "Platelet | " + str(DATA.obs.loc[DATA.obs["cell_type"].astype(str) == "Platelet", "condition"].astype(str).iloc[0])
+    full_names = _names(page)
+    assert frozen in full_names
+    asked = len(page.calls)
+    before = _swatch(page, frozen)
+    _row_menu(page, frozen)
+    page.click(f"{ROWMENU} [role=menuitem]:has-text('Freeze')")
+    until(page, "(id) => (window.PanelManager.getPanel(id).getRecipe().groupOverrides || []).length === 1", GA)
+    assert page.is_visible(f"{_row(frozen)} .cgg-origin") and page.query_selector(f"{_row(frozen)} .cgg-origin .fa-thumbtack") is None
+    assert "Undo" in page.inner_text(f"{A} .cgrp-message")
+    waits.expect_stays(lambda: len(page.calls) == asked, "Freeze asks the server for nothing", page=page, seconds=0.8)
+    recipe = _recipe(page)
+    extra = {"groupOverrides": recipe["groupOverrides"]}
+    assert "keep" not in recipe["groupOverrides"][0] and recipe["groupOverrides"][0]["key"], recipe["groupOverrides"]
+    # a subset in which no cell has the group: the frozen row stays, "0", with its swatch, and no automatic group has a row
+    subset = _subset_without_platelets(page)
+    _open_view(page, extra, subset)
+    names = _names(page)
+    assert frozen in names and _cells(page, frozen) == "0", names
+    assert _swatch(page, frozen) == before, "the same swatch color"
+    assert [n for n in full_names if n in names] == names, "the same order, the frozen group in its place"
+    empty = page.evaluate("(s) => [...document.querySelectorAll(s + ' .cgg-row')].filter((r) => r.querySelector('.cgg-cells').textContent === '0').map((r) => r.querySelector('.cgg-name').textContent)", A)
+    assert empty == [frozen], f"only the frozen group is listed with 0 cells, the others (not frozen) are gone: {empty}"
+    # the full data again: the group has its cells, with the frozen color
+    _open_view(page, extra)
+    in_group = ((DATA.obs["cell_type"].astype(str) == "Platelet") & (DATA.obs["condition"].astype(str) == frozen.split(" | ")[1])).sum()
+    assert int(_cells(page, frozen)) == in_group > 0 and _swatch(page, frozen) == before
+    # Reset: automatic again, so in the subset it is gone
+    _row_menu(page, frozen)
+    page.click(f"{ROWMENU} [role=menuitem]:has-text('Reset')")
+    until(page, "(id) => !window.PanelManager.getPanel(id).getRecipe().groupOverrides", GA)
+    assert page.query_selector(f"{_row(frozen)} .cgg-origin:not([hidden])") is None
+    _open_view(page, {}, subset)
+    assert frozen not in _names(page)
+
+
+def test_freeze_all_makes_every_automatic_group_custom_and_they_stay_through_a_subset(page):
+    _start(page, partitionings=TWO)
+    full_names = _names(page)
+    _bulk_menu(page)
+    label = page.inner_text(f"{ALL} [data-bulk='freeze']")
+    n = int(label.split("(")[1].rstrip(")"))
+    assert n == len(full_names)
+    page.click(f"{ALL} [data-bulk='freeze']")
+    until(page, f"(id) => (window.PanelManager.getPanel(id).getRecipe().groupOverrides || []).length === {n}", GA)
+    foot = page.inner_text(f"{A} .cgg__foot").replace("\n", " ").replace("●", "").replace("  ", " ").strip()
+    assert foot == f"{n} custom", foot
+    extra = {"groupOverrides": _recipe(page)["groupOverrides"]}
+    _open_view(page, extra, _subset_without_platelets(page))
+    names = _names(page)
+    assert sorted(names) == sorted(full_names), "every group is a row, with cells or 0"
+    assert any(_cells(page, name) == "0" for name in names)
 
 
 # ------------------------------------------------------------------ All groups ▾
@@ -223,6 +328,7 @@ def test_every_item_shows_its_count_and_is_disabled_at_zero_with_its_title(page)
     _start(page)
     items = _bulk_menu(page)
     assert items["freeze"][0] == "Freeze all (6)" and items["freeze"][1] is False
+    assert "Make every automatic group with cells custom" in items["freeze"][2], items["freeze"]
     assert items["names"][0] == "Reset group names (0)" and items["names"][1] and items["names"][2] == "No group has a saved name"
     assert items["colors"][0] == "Reset group colors (0)" and items["colors"][1] and items["colors"][2] == "No group has a saved color"
     assert items["order"][1] and items["order"][2] == "No order is saved"
@@ -314,7 +420,10 @@ def test_freeze_all_asks_only_above_300_groups(page):
     until(page, "(id) => (window.PanelManager.getPanel(id).getRecipe().groupOverrides || []).length === 6", GA)
     assert page.is_hidden(f"{A} .cgg__confirm")
     assert _message(page).startswith("6 groups frozen.")
-    assert page.inner_text(f"{A} .cgg__foot").replace("\n", " ").count("6 kept") == 1
+    foot = page.inner_text(f"{A} .cgg__foot").replace("\n", " ")
+    assert foot.count("6 custom") == 1 and "kept" not in foot, foot
+    assert page.query_selector(f"{A} .cgg-row .cgg-origin .fa-thumbtack") is None
+    assert page.evaluate("(s) => [...document.querySelectorAll(s + ' .cgg-row')].every((r) => r.querySelector('.cgg-origin') && !r.querySelector('.cgg-origin').hidden)", A)
 
 
 def test_freeze_all_over_300_groups_says_what_it_adds_to_a_link_then_freezes(page):

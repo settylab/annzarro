@@ -95,8 +95,8 @@ export function factorLevelOrder(recipe, reading, i, label) {
  * @property {string} name - its shown name
  * @property {string} generated - its generated name, what its settings are keyed by
  * @property {?string} colour - its colour, null when it has none
- * @property {'derived'|'custom'|'kept'} origin - nothing saved / something saved, matched by name / kept, matched by key
- * @property {string[]} saved - what is saved for it: 'name', 'colour', 'position', 'level-name', 'level-colour'
+ * @property {'derived'|'custom'} origin - nothing saved for it / something saved for it (a custom group persists, with 0 cells when the data lacks it)
+ * @property {string[]} saved - what is saved for it: 'name', 'colour', 'added' (an entry that sets nothing else), 'position', 'level-name', 'level-colour'
  * @property {?Object} entry - its `groupOverrides` entry
  * @property {boolean} small - the collected small group
  */
@@ -141,6 +141,7 @@ export function groupingOrder(recipe, reading, names, extra = {}) {
         const out = [];
         if (entry && typeof entry.label === 'string' && entry.label !== '') out.push('name');
         if (entry && isColour(entry.color)) out.push('colour');
+        if (entry && !out.length) out.push('added');
         if (listed.has(keyText(key))) out.push('position');
         if (oneFactor) {
             const p = parts[0];
@@ -149,7 +150,7 @@ export function groupingOrder(recipe, reading, names, extra = {}) {
         }
         return out;
     };
-    const originOf = (entry, saved) => (entry && entry.keep ? 'kept' : (saved.length ? 'custom' : 'derived'));
+    const originOf = (entry, saved) => (entry || saved.length ? 'custom' : 'derived');
 
     // --- the real groups
     const real = groups.map((g, index) => {
@@ -160,7 +161,6 @@ export function groupingOrder(recipe, reading, names, extra = {}) {
             origin: originOf(matched[index], saved), saved, entry: matched[index] || null, small };
     });
     const realKeys = new Set(real.map((g) => keyText(g.key)));
-    const generatedSet = new Set(generated);
 
     // --- the empty groups (2.5.1): one entry per key, in the order the recipe first names them
     const found = new Map();
@@ -179,10 +179,8 @@ export function groupingOrder(recipe, reading, names, extra = {}) {
         for (const id of Array.isArray(info.levels) ? info.levels : []) add([id]);
     }
     for (const key of order && Array.isArray(order.keys) ? order.keys : []) add(key);
-    for (const o of overrides) {
-        // an ordinary entry that has a group by its name is that group's; a kept one is placed by its key
-        if (Array.isArray(o.key) && (o.keep || !generatedSet.has(o.name))) add(o.key);
-    }
+    // every entry with a key places its group; one that a group with cells has is that group's, and `add` skips it
+    for (const o of overrides) if (Array.isArray(o.key)) add(o.key);
     if (oneFactor) {
         const p = parts[0];
         const info = infos[0] || {};
@@ -324,7 +322,8 @@ export function applyPatch(recipe, patch) {
 
 const result = (patch, count, more = {}) => (count > 0 ? { patch, count, ...more } : null);
 const listOrUndefined = (list) => (list.length ? list : undefined);
-const hasSetting = (o) => (typeof o.label === 'string' && o.label !== '') || isColour(o.color) || o.keep === true;
+// an entry with a key stays (a custom group); one with neither a key nor a label nor a colour goes
+const hasSetting = (o) => (typeof o.label === 'string' && o.label !== '') || isColour(o.color) || Array.isArray(o.key);
 const keysOf = (recipe) => (recipe.order && Array.isArray(recipe.order.keys) ? recipe.order.keys : null);
 
 function withFactor(recipe, i, change) {
@@ -499,29 +498,32 @@ export function duplicateOf(ord, key) {
     return null;
 }
 
-/** A group's `groupOverrides` entry, kept: written out with the name and colour shown. */
-function keptEntry(group) {
+/** A group's `groupOverrides` entry made explicit (Freeze): its key and the name and colour it shows now. */
+function frozenEntry(group) {
     const base = group.entry ? { ...group.entry } : { name: group.generated };
-    const out = { ...base, key: group.key, keep: true };
+    const out = { ...base, key: group.key };
     if (!(typeof out.label === 'string' && out.label !== '')) out.label = group.name;
     if (!isColour(out.color) && isColour(group.colour)) out.color = group.colour;
     return out;
 }
+
+/** What identifies an entry: its key when it has one, else its name (as `groupOverridesOf` matches them). */
+const entryId = (o) => (Array.isArray(o.key) ? `k${keyText(o.key)}` : `n${o.name}`);
 
 /** The list of overrides with `entries` in the place of the ones they extend, the rest appended. */
 function mergeEntries(recipe, groups, entries) {
     const list = Array.isArray(recipe.groupOverrides) ? [...recipe.groupOverrides] : [];
     entries.forEach((entry, n) => {
         const text = keyText(entry.key);
-        const at = list.findIndex((o) => (groups[n].entry && o.name === groups[n].entry.name) || (Array.isArray(o.key) && keyText(o.key) === text));
+        const at = list.findIndex((o) => (groups[n].entry && entryId(o) === entryId(groups[n].entry)) || (Array.isArray(o.key) && keyText(o.key) === text));
         if (at >= 0) list[at] = entry; else list.push(entry);
     });
     return list;
 }
 
 /**
- * Add group (2.6): an empty named group, kept, made by choosing one level per factor. One entry of `groupOverrides`
- * with the generated name, the key and `keep`; its place is the default's unless it is moved.
+ * Add group (2.6): an empty named group, custom, made by choosing one level per factor. One entry of `groupOverrides`
+ * with the generated name and the key; its place is the default's unless it is moved.
  * @param {Object} recipe
  * @param {ReturnType<typeof groupingOrder>} ord
  * @param {string[]} key - one level id per factor (`typedLevelId` for a typed value)
@@ -535,7 +537,7 @@ export function addGroup(recipe, ord, key, settings = {}, generatedOf) {
     if (!checked || checked.length !== recipe.partitionings.length || isSmallKey(checked)) return { error: 'bad_key' };
     const dup = duplicateOf(ord, checked);
     if (dup) return dup.reason === 'exists' ? { error: 'duplicate', of: dup.group } : { error: 'limit' };
-    const entry = { name: generatedOf ? generatedOf(checked) : checked.join(' | '), key: checked, keep: true };
+    const entry = { name: generatedOf ? generatedOf(checked) : checked.join(' | '), key: checked };
     if (typeof settings.label === 'string' && settings.label !== '') entry.label = settings.label;
     if (isColour(settings.color)) entry.color = settings.color;
     const list = Array.isArray(recipe.groupOverrides) ? recipe.groupOverrides : [];
@@ -548,29 +550,30 @@ function frozenPlace(recipe, ord) {
 }
 
 /**
- * Freeze (2.7.2): save a group as it looks now, so it stays as a kept group, found by its levels. The same entry as
- * Add group: key and `keep`, the name and the colour written out; an entry the group has is extended.
+ * Freeze (2.7.2): make an automatic group custom by saving what it shows now (its key, name and colour) as explicit values,
+ * so it is kept, found by its levels, when the data changes. Offered for an automatic group only; a custom one is left
+ * as it is.
  */
 // export-unused-ok: WP-C's Freeze
 export function freezeGroup(recipe, ord, key) {
     const text = keyText(key);
     const group = ord.all.find((g) => keyText(g.key) === text);
-    if (!group || group.small || (group.entry && group.entry.keep)) return null;
-    return result({ groupOverrides: mergeEntries(recipe, [group], [keptEntry(group)]), ...frozenPlace(recipe, ord) }, 1);
+    if (!group || group.small || group.origin !== 'derived') return null;
+    return result({ groupOverrides: mergeEntries(recipe, [group], [frozenEntry(group)]), ...frozenPlace(recipe, ord) }, 1);
 }
 
-/** Freeze all (2.7.2): every group with cells that is not kept yet, one patch; at most `max` of them (the room the group limit leaves). */
+/** Freeze all (2.7.2): every automatic group with cells, one patch; at most `max` of them (the room the group limit leaves). */
 // export-unused-ok: WP-C's bulk menu
 export function freezeAll(recipe, ord, max = Infinity) {
-    const groups = ord.all.filter((g) => g.index >= 0 && !g.small && !(g.entry && g.entry.keep)).slice(0, Math.max(0, max));
+    const groups = ord.all.filter((g) => g.index >= 0 && !g.small && g.origin === 'derived').slice(0, Math.max(0, max));
     if (!groups.length) return null;
-    return result({ groupOverrides: mergeEntries(recipe, groups, groups.map(keptEntry)), ...frozenPlace(recipe, ord) }, groups.length);
+    return result({ groupOverrides: mergeEntries(recipe, groups, groups.map(frozenEntry)), ...frozenPlace(recipe, ord) }, groups.length);
 }
 
-/** Entries of `groupOverrides` without the names in `gone`, as a patch field (names are unique in a normalised list). */
+/** Entries of `groupOverrides` without the ones whose `entryId` is in `gone`, as a patch field (ids are unique in a normalised list). */
 function withoutEntries(recipe, gone) {
     const list = Array.isArray(recipe.groupOverrides) ? recipe.groupOverrides : [];
-    return listOrUndefined(list.filter((o) => !gone.has(o.name)));
+    return listOrUndefined(list.filter((o) => !gone.has(entryId(o))));
 }
 
 /**
@@ -582,7 +585,7 @@ export function dropGroup(recipe, ord, key) {
     const text = keyText(key);
     const group = ord.all.find((g) => keyText(g.key) === text);
     if (!group || !group.saved.length && !(group.entry)) return null;
-    const entries = new Set((recipe.groupOverrides || []).filter((o) => (group.entry && o.name === group.entry.name) || (Array.isArray(o.key) && keyText(o.key) === text)).map((o) => o.name));
+    const entries = new Set((recipe.groupOverrides || []).filter((o) => (group.entry && entryId(o) === entryId(group.entry)) || (Array.isArray(o.key) && keyText(o.key) === text)).map(entryId));
     const patch = { ...orderWithout(recipe, new Set([text])) };
     if (entries.size) patch.groupOverrides = withoutEntries(recipe, entries);
     if (recipe.partitionings.length === 1 && (group.saved.includes('level-name') || group.saved.includes('level-colour'))) {
@@ -601,9 +604,9 @@ export function dropGroup(recipe, ord, key) {
 export function dropEmptyGroups(recipe, ord) {
     const empty = ord.all.filter((g) => g.index < 0);
     const list = Array.isArray(recipe.groupOverrides) ? recipe.groupOverrides : [];
-    const onGroups = new Set(ord.all.filter((g) => g.index >= 0 && g.entry).map((g) => g.entry.name));
-    const gone = new Set(list.filter((o) => !onGroups.has(o.name)).map((o) => o.name));
-    const placed = new Set(empty.map((g) => g.entry).filter(Boolean).map((o) => o.name));
+    const onGroups = new Set(ord.all.filter((g) => g.index >= 0 && g.entry).map((g) => entryId(g.entry)));
+    const gone = new Set(list.filter((o) => !onGroups.has(entryId(o))).map(entryId));
+    const placed = new Set(empty.map((g) => g.entry).filter(Boolean).map(entryId));
     const settings = [...gone].filter((name) => !placed.has(name)).length;
     const texts = new Set(empty.map((g) => keyText(g.key)));
     const patch = { ...orderWithout(recipe, texts) };

@@ -91,7 +91,7 @@ function mount(host, ctx) {
     // the one indicator of the grouping's order (UX 2.1): its text is the state, its menu holds the sorts
     const orderButton = el('button', { type: 'button', class: 'btn btn-sm btn-outline-secondary cgg__order', data: { state: 'default' } });
     const orderNote = el('div', { class: 'cgg__ordernote', role: 'status', hidden: true });
-    // Add group makes a kept group with 0 cells; All groups ▾ holds every action on all groups, and asks in the line under the bar
+    // Add group makes a custom group with 0 cells; All groups ▾ holds every action on all groups, and asks in the line under the bar
     const addButton = el('button', { type: 'button', class: 'btn btn-sm btn-outline-primary cgg__add', title: O.add.buttonTitle, hidden: true }, O.add.button);
     const allButton = el('button', { type: 'button', class: 'btn btn-sm btn-outline-secondary cgg__all', title: O.bulk.buttonTitle, hidden: true }, `${O.bulk.button} ${O.caret}`);
     const confirmLine = el('div', { class: 'cgg__confirm', hidden: true });
@@ -256,7 +256,7 @@ function mount(host, ctx) {
 
     const parts = new WeakMap();
 
-    /** The name a group's entry is kept under: the entry it has (a kept group's keeps the name it was made with), else its generated name. */
+    /** The name a group's entry is saved under: the entry it has (it keeps the name it was made with), else its generated name. */
     const entryName = (r) => (r.entry ? r.entry.name : r.generated);
 
     /** The user chose a color for the group of a row: it is the group's override. */
@@ -324,15 +324,13 @@ function mount(host, ctx) {
         p.grip.title = searching ? O.row.gripSearch : O.row.grip;
         const decor = reasons ? null : rowDecor(r, { total: model.rows.length, shown: shareText, dragging: dragging && dragging.keyText, moved });
         for (const name of ROW_CLASSES) row.classList.toggle(name, !!decor && !!decor.classes[name]);
-        // the mark after the name: ● custom, a pin for kept, nothing for derived
+        // the mark after the name: ● custom, nothing for automatic
         const mark = decor ? decor.mark : null;
         D.clear(p.origin);
         p.origin.hidden = !mark || open;
         if (mark) {
             p.origin.setAttribute('role', 'img');
-            p.origin.setAttribute('aria-label', mark.kind === 'kept' ? O.row.markKept : O.row.markCustom);
-            p.origin.classList.toggle('cgg-origin--kept', mark.kind === 'kept');
-            if (mark.kind === 'kept') p.origin.append(el('i', { class: 'fas fa-thumbtack', aria: { hidden: 'true' } }));
+            p.origin.setAttribute('aria-label', O.row.markCustom);
             p.origin.dataset.saved = mark.saved;
         }
         p.swatch.style.backgroundColor = r.color || 'transparent';
@@ -450,7 +448,7 @@ function mount(host, ctx) {
         add('color', O.row.color, O.row.keys.color, { enabled: !!r.color, run: () => { if (rowEl.isConnected) openPicker(rowEl); } });
         // what is saved for the group (UX 2.7): Freeze keeps it with its name and color; Reset (cells) and Drop (0 cells) take what is saved away
         const saved = r.origin !== 'derived';
-        const canFreeze = !r.collected && r.origin !== 'kept';
+        const canFreeze = !r.collected && r.origin === 'derived';
         if (canFreeze || saved) sep();
         if (canFreeze) add('freeze', O.freeze.item, '', { title: O.freeze.itemTitle, run: () => freezeRow(r) });
         if (saved) add(r.empty ? 'drop' : 'reset', r.empty ? O.freeze.drop : O.freeze.reset, '', { title: r.empty ? O.row.dropTitle : O.row.resetTitle, run: () => resetGroup(r) });
@@ -468,7 +466,7 @@ function mount(host, ctx) {
         }
     }
 
-    /** Freeze: the group saved as it looks now, so it stays as a kept group, also when no cell has it. */
+    /** Freeze: an automatic group made custom, with its name, color and place saved, so it stays when the data changes (also with 0 cells). */
     function freezeRow(r) {
         if (!model || !model.ord || typeof ctx.set !== 'function') return;
         const out = freezeGroup(model.recipe, model.ord, r.key);
@@ -687,8 +685,9 @@ function mount(host, ctx) {
 
     function paintInactive() {
         // only what no group can take now: an entry no row has (it has no key, or its key is another group's now)
-        const placed = new Set(model.rows.map((r) => (r.entry ? r.entry.name : null)));
-        const inactive = (Array.isArray(model.recipe.groupOverrides) ? model.recipe.groupOverrides : []).filter((o) => !placed.has(o.name));
+        const idOf = (o) => (Array.isArray(o.key) ? JSON.stringify(o.key) : `name:${o.name}`);
+        const placed = new Set(model.rows.map((r) => (r.entry ? idOf(r.entry) : null)));
+        const inactive = (Array.isArray(model.recipe.groupOverrides) ? model.recipe.groupOverrides : []).filter((o) => !placed.has(idOf(o)));
         const key = JSON.stringify(inactive);
         if (key === inactiveKey) return;           // drawn again only when it changed, so a Drop button keeps its focus
         inactiveKey = key;
@@ -702,7 +701,7 @@ function mount(host, ctx) {
                 el('span', { class: 'cgg-swatch', style: o.color ? `background-color:${o.color}` : '', hidden: !o.color, aria: { hidden: 'true' } }),
                 el('span', { class: 'cgg-inactive-name', text: o.label ? `${o.name} → ${o.label}` : o.name }),
                 el('button', { type: 'button', class: 'btn btn-sm btn-link cgg-drop', aria: { label: `Drop the settings of ${o.name}` },
-                    on: { click: () => ctx.set({ groupOverrides: withoutGroupOverride(ctx.recipe(), o.name) }, `drop settings of ${o.name}`) } }, 'Drop')));
+                    on: { click: () => ctx.set({ groupOverrides: withoutGroupOverride(ctx.recipe(), o.name, o.key) }, `drop settings of ${o.name}`) } }, 'Drop')));
         }
     }
 
@@ -990,7 +989,7 @@ function mount(host, ctx) {
         paintFoot();
     }
 
-    /** The legend of the two marks and the count of groups with 0 cells: "● 2 custom · pin 2 kept · 3 with 0 cells" (UX 2.4). */
+    /** The legend of the mark and the count of groups with 0 cells: "● 3 custom · 3 with 0 cells" (UX 2.4). */
     function paintFoot() {
         D.clear(foot);
         if (gridView !== 'list') { foot.hidden = true; return; }
@@ -998,7 +997,6 @@ function mount(host, ctx) {
         items.forEach((it, k) => {
             if (k) foot.append(' \u00B7 ');
             if (it.mark === 'custom') foot.append(el('span', { class: 'cgg-origin', aria: { hidden: 'true' } }), ' ');
-            else if (it.mark === 'kept') foot.append(el('span', { class: 'cgg-origin cgg-origin--kept', aria: { hidden: 'true' } }, el('i', { class: 'fas fa-thumbtack' })), ' ');
             foot.append(it.text);
         });
         foot.hidden = !items.length;
