@@ -35,6 +35,16 @@ PORTS = (8925, 8926)
 INDICES_CHUNKS = 192                       # data is chunked by 64 entries (gene_score_store._write_matrix)
 
 
+def _whole_rows(ptr, chunk):
+    """The last indices chunk ``k`` that holds whole rows, and those rows (each starts and ends inside chunk ``k``)."""
+    ptr = np.asarray(ptr, dtype=np.int64)
+    for k in range(int(ptr[-1] - 1) // chunk, -1, -1):
+        rows = np.flatnonzero((ptr[:-1] >= k * chunk) & (ptr[1:] <= (k + 1) * chunk) & (ptr[1:] > ptr[:-1]))
+        if rows.size:
+            return k, rows
+    raise AssertionError("no indices chunk holds a whole row")
+
+
 def _port():
     for p in PORTS:
         with socket.socket() as s:
@@ -133,9 +143,8 @@ def _rewrite(store, kind):
         k = (ia.shape[0] - 1) // INDICES_CHUNKS                         # the last indices chunk: its entries to other genes
         # whole rows only (gene j -> N_VAR-1-j within a row is a bijection: no (cell, gene) pair stored twice)
         ptr = np.asarray(zarr.open_array(os.path.join(_logged_dir(store), "indptr"), mode="r")[:])
-        start = int(ptr[np.searchsorted(ptr, k * INDICES_CHUNKS, side="left")])
-        assert start < ia.shape[0], "a row starts inside the last indices chunk"
-        sl = slice(start, ia.shape[0])
+        k, rows = _whole_rows(ptr, INDICES_CHUNKS)
+        sl = slice(int(ptr[rows[0]]), int(ptr[rows[-1] + 1]))
         ia[sl] = (gstore.N_VAR - 1 - np.asarray(ia[sl])).astype(ia.dtype)
     age_recent(store, 400)                                             # written a while ago: settled
 
