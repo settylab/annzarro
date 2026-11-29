@@ -25,6 +25,7 @@
  * Pure, so Node tests cover it.
  */
 import { parseLevelId, RESERVED } from './level-id.js';
+import { groupOverridesOf } from './group-overrides.js';
 import { isColourString } from './uns-palette.js';
 import { GROUP_COLOURS, groupOf } from './categories.js';
 import { generateDiscreteColors, groupColours } from '../panels/plot-utilities/colors.js';
@@ -96,12 +97,15 @@ export function factorColours(partitioning, info, levels) {
  * A grouping's own settings of single groups (`groupOverrides`, decision 38), split by whether a group has its name now.
  * @param {Object} recipe
  * @param {string[]} generated - the generated name of each group of the reply (cell-grouping.js `generatedGroupNames`)
+ * @param {string[][]} [keys] - the key of each group; with them a kept entry (added or frozen) is active when a group has its key
  * @returns {{active: Object[], inactive: Object[]}} the entries, in stored order
  */
-export function groupOverrideState(recipe, generated) {
+export function groupOverrideState(recipe, generated, keys) {
     const list = recipe && Array.isArray(recipe.groupOverrides) ? recipe.groupOverrides : [];
     const names = new Set(Array.isArray(generated) ? generated : []);
-    return { active: list.filter((o) => names.has(o.name)), inactive: list.filter((o) => !names.has(o.name)) };
+    const held = new Set(Array.isArray(keys) ? keys.map((k) => JSON.stringify(k)) : []);
+    const on = (o) => (o.keep && Array.isArray(o.key) && Array.isArray(keys) ? held.has(JSON.stringify(o.key)) : names.has(o.name));
+    return { active: list.filter(on), inactive: list.filter((o) => !on(o)) };
 }
 
 const isCollected = (key) => Array.isArray(key) && key.length === 1 && key[0] === RESERVED.small;
@@ -121,15 +125,14 @@ export function groupingColours(recipe, reply, generated) {
     const groups = reply && Array.isArray(reply.groups) ? reply.groups : [];
     const factors = parts.map((p, i) => factorColours(p, infos[i] || {}, infos[i] && infos[i].levels));
     const spec = recipe && isObject(recipe.colors) ? recipe.colors : {};
-    const overrides = new Map((recipe && Array.isArray(recipe.groupOverrides) ? recipe.groupOverrides : [])
-        .filter((o) => isObject(o) && valid(o.color)).map((o) => [o.name, o.color]));
+    const entries = Array.isArray(generated) ? groupOverridesOf(recipe, groups, generated) : [];
     const by = Number.isInteger(spec.by) && spec.by >= 0 && spec.by < parts.length ? spec.by : null;
     const own = named(GROUP_COLOURS, spec.palette) || groupColours(GROUP_COLOURS);
     const of = (factor, key) => (factors[factor] && factors[factor].get(key[factor])) || null;
     return {
         factors,
         groups: groups.map((g, i) => {
-            const mine = Array.isArray(generated) ? overrides.get(generated[i]) : undefined;
+            const mine = entries[i] ? entries[i].color : undefined;
             if (valid(mine)) return mine;
             if (isCollected(g.key)) return null;
             if (parts.length === 1) return of(0, g.key);

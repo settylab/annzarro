@@ -16,6 +16,7 @@ const { packBitset } = await import('../../../static/js/utils/cell-grouping.js')
 const { resolveGroup } = await import('../../../static/js/utils/group-reference.js');
 const { Ledger } = await import('../../../static/js/utils/memory-guard.js');
 const CP = await import('../../../static/js/utils/count-plot-model.js');
+const { groupLevelId } = await import('../../../static/js/utils/level-id.js');
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 5));
 const obs = (key, extra = {}) => ({ source: { type: 'obs', key }, ...extra });
@@ -778,4 +779,118 @@ test('H4: a Cell-Gene Plot groups by its own obs axis, and adding a gene keeps t
     await w.finish(1);
     assert.equal(h.read().state, 'ready');
     assert.equal(h.read().values.features.length, 2);
+});
+
+// --- the order of the groups (0.8.2, category-order-082.md 3.3, 8.1 B): a display field read through `orderOf` ---
+
+const TYPE_LEVELS = ['c:B cell', 'c:T cell', 'c:NK cell'];
+
+test('orderOf: the order edit is no request, the object is the same until the reply or the recipe changes, the names follow', async () => {
+    const w = world();
+    const g = w.grouping('g1', 'Grouping 1', [obs('cell_type')]);
+    const h = w.watch('g1', { codes: true });
+    await settle();
+    await w.finish(0, { levels: TYPE_LEVELS });
+    const reply = h.read().values.reply;
+    const base = w.sources.orderOf('g1', reply);
+    assert.deepEqual([...base.groups], [0, 1, 2]);
+    assert.equal(w.sources.orderOf('g1', reply), base, 'made once per reply and recipe');
+    const key = h.read().key;
+    g.raw = { version: 1, partitionings: [obs('cell_type')], order: { keys: [['c:NK cell'], ['c:B cell']] } };
+    w.sources.sourceChanged('g1');
+    await w.fire();
+    assert.equal(w.calls.compute.length, 1, 'an order edit asks the server for nothing');
+    assert.equal(w.calls.estimate.length, 1);
+    assert.equal(h.read().key, key, 'and is no new key');
+    assert.equal(h.read().values.reply, reply);
+    const moved = w.sources.orderOf('g1', reply);
+    assert.notEqual(moved, base);
+    assert.deepEqual([...moved.groups], [2, 0, 1]);
+    assert.deepEqual([...moved.rank], [1, 2, 0]);
+    assert.deepEqual(moved.all.map((x) => x.name), ['NK cell', 'B cell', 'T cell']);
+    assert.equal(w.sources.orderOf('g1', reply), moved);
+    // names and colours stay indexed by the reply: a move reorders neither
+    assert.deepEqual(w.sources.namesOf('g1', reply), ['B cell', 'T cell', 'NK cell']);
+    assert.deepEqual(w.sources.coloursOf('g1', reply).groups, w.sources.coloursOf('g1', reply).groups);
+    // a rule and a factor rule are display fields as well
+    g.raw = { version: 1, partitionings: [obs('cell_type', { order: { by: 'name' } })] };
+    w.sources.sourceChanged('g1');
+    await w.fire();
+    assert.equal(w.calls.compute.length, 1);
+    assert.deepEqual(w.sources.orderOf('g1', reply).all.map((x) => x.name), ['B cell', 'NK cell', 'T cell']);
+});
+
+test('orderOf: the empty groups the grouping knows come with their names and colours', async () => {
+    const w = world();
+    w.grouping('g1', 'Grouping 1', [obs('cell_type')], {
+        groupOverrides: [{ name: 'Plasma', key: ['c:Plasma'], keep: true, label: 'Plasma cell', color: '#abcdef' }] });
+    const h = w.watch('g1', { codes: true });
+    await settle();
+    await w.finish(0, { levels: TYPE_LEVELS });
+    const ord = w.sources.orderOf('g1', h.read().values.reply);
+    const plasma = ord.all.find((g) => g.index < 0);
+    assert.deepEqual([plasma.name, plasma.colour, plasma.origin], ['Plasma cell', '#abcdef', 'kept']);
+    assert.deepEqual([...ord.groups], [0, 1, 2], 'the groups of the reply only');
+    assert.equal(w.calls.compute.length, 1);
+});
+
+test('orderOf: a source that is no grouping (a count plot\'s grid) has none', async () => {
+    const w = world();
+    w.grouping('g1', 'Grouping 1', [obs('cell_type')]);
+    const h = w.watch('g1', {});
+    await settle();
+    await w.finish(0, { levels: TYPE_LEVELS });
+    assert.equal(w.sources.orderOf('g1', { axes: [], counts: [] }), null);
+    assert.ok(h);
+});
+
+test('a grouping used as a factor follows the inner grouping\'s order, and its parts carry the order, the names and the colours of the empty groups', async () => {
+    const w = world();
+    const g1 = w.grouping('g1', 'Grouping 1', [obs('cell_type')]);
+    w.grouping('g2', 'Grouping 2', [{ source: { type: 'cell-group', key: 'g1' } }]);
+    w.ports.set('g1', () => ({ grouping: 'g1' }));
+    const h = w.watch('g2', { codes: true });
+    await settle();
+    await w.finish(0, { levels: TYPE_LEVELS });
+    await settle();
+    // g2's own reply: the levels are the inner groups, as ids
+    const levelIds = TYPE_LEVELS.map((id) => groupLevelId([id]));
+    await w.finish(1, { levels: levelIds, groups: levelIds.map((id) => [id]) });
+    const reply = h.read().values.reply;
+    assert.equal(reply.partitionings[0].levels.length, 3);
+    const part = w.sources.replyOf('g2', reply).partitionings[0];
+    assert.deepEqual(part.order, levelIds, 'the inner order, as the part\'s default order');
+    assert.deepEqual(Object.keys(part.names), levelIds);
+    // the inner grouping is reordered and gains an empty group: nothing is asked
+    const computes = w.calls.compute.length;
+    g1.raw = { version: 1, partitionings: [obs('cell_type')], order: { keys: [['c:NK cell'], ['c:Plasma']] },
+        groupOverrides: [{ name: 'Plasma', key: ['c:Plasma'], keep: true, label: 'Plasma cell', color: '#abcdef' }] };
+    w.sources.sourceChanged('g1');
+    await w.fire();
+    assert.equal(w.calls.compute.length, computes);
+    const next = w.sources.replyOf('g2', reply).partitionings[0];
+    const plasma = groupLevelId(['c:Plasma']);
+    assert.deepEqual(next.order, [groupLevelId(['c:NK cell']), plasma, groupLevelId(['c:B cell']), groupLevelId(['c:T cell'])]);
+    assert.equal(next.names[plasma], 'Plasma cell');
+    assert.equal(next.colors[plasma], '#abcdef');
+    assert.equal(next.generatedNames[plasma], 'Plasma');
+    assert.equal(next.levels.includes(plasma), false, 'the levels are the groups the reply has: only a count plot pads the empty ones');
+    // and the outer grouping's default order follows it, with a stored list of its own winning
+    const outer = w.sources.orderOf('g2', reply);
+    assert.deepEqual(outer.all.map((x) => x.key[0]), [groupLevelId(['c:NK cell']), groupLevelId(['c:B cell']), groupLevelId(['c:T cell'])]);
+    assert.deepEqual(outer.levels[0].slice(0, 1), [groupLevelId(['c:NK cell'])]);
+});
+
+test('a consumer of a grouping is told when the grouping upstream is reordered', async () => {
+    const w = world();
+    const g1 = w.grouping('g1', 'Grouping 1', [obs('cell_type')]);
+    w.grouping('g2', 'Grouping 2', [{ source: { type: 'cell-group', key: 'g1' } }]);
+    w.ports.set('g1', () => ({ grouping: 'g1' }));
+    const h = w.watch('g2', { codes: true });
+    await w.drain({ levels: TYPE_LEVELS });
+    const told = h.states.length;
+    g1.raw = { version: 1, partitionings: [obs('cell_type')], order: { reverse: true } };
+    w.sources.sourceChanged('g1');
+    await w.fire();
+    assert.ok(h.states.length > told, 'the outer grouping redraws with the new order, as it does for a colour');
 });
