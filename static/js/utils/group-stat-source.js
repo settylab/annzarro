@@ -384,7 +384,7 @@ function openRecord(host, role, setting, onChange, opts = {}) {
     note = () => { series.observe(read()); onChange(read()); };
     rec.handle = {
         read,
-        release() { series.clear(); stop(); grouping.release(); },
+        release() { series.release(); stop(); grouping.release(); },
         sharers: () => (moments ? moments.sharers() : grouping.sharers()),
         // the buttons go to whichever of the two is waiting
         compute() { (moments && grouping.read().values ? moments : grouping).compute(); },
@@ -403,7 +403,9 @@ function binding() {
                 && rec.z === (M.statOf(setting) === M.ZSCORE),
             describe,
             stillUsed,
-            stale: (rec, snap) => (!!rec.drawnKey && !!snap.title && snap.title !== rec.setting.label)
+            // the same key with other values: a Refresh re-read the disk and the statistics were asked for again
+            stale: (rec, snap) => (!!rec.drawnKey && !!rec.drawnValues && !!snap.values && snap.values !== rec.drawnValues)
+                || (!!rec.drawnKey && !!snap.title && snap.title !== rec.setting.label)
                 || (!!rec.drawnKey && rec.drawnName !== undefined && snap.groupName !== undefined && snap.groupName !== rec.drawnName)
                 || (rec.drawnKey === null && rec.drawnKind !== undefined && coverageKindOf(snap) !== rec.drawnKind),
             refresh: refreshPanel,
@@ -447,6 +449,7 @@ function loadSeries(setting, { host, role, expected, unit = 'genes', quiet = fal
         rec.drawnKey = snap.shownKey || snap.key;
         rec.drawnName = snap.groupName;
         rec.drawnKind = undefined;
+        rec.drawnValues = snap.values;
         binding().paint(host);
         const values = valuesOf(snap.values.moments, M.statOf(setting), genes);
         return { type: 'numerical', values, coverage: Coverage.complete(values.length, 'genes') };

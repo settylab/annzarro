@@ -171,20 +171,20 @@ def test_clearing_the_cache_removes_the_reference_files(served):
     assert not os.path.exists(mc.dataset_dir(path))
 
 
-def test_a_cell_gene_read_of_a_z_scored_gene_is_the_canary_for_a_rewrite_the_listing_cannot_see(served, data):
-    """The file was summed; a chunk is then rewritten with the same name, size and mtime (nothing a listing can tell). The
+def test_a_cell_gene_read_of_a_z_scored_gene_is_the_canary_for_a_rewrite_the_listing_cannot_see(served, data, monkeypatch):
+    """The file was summed; a chunk is then rewritten and the listing says nothing moved (a remote store that gives no stamp; for a
+    local store the change time and inode move too). The
     next Cell-Gene read of a z-scored gene reads the gene's whole column anyway and compares it with the file: they disagree,
     so the file is dropped and the generation moves."""
     base, client, path = served
     settle(path)
     zscore(client, base)
-    folder = os.path.join(path, "layers", "logged", "data")
-    before = mc.list_local_chunks(folder)
+    heard = {os.path.join(path, "layers", "logged", n): mc.list_local_chunks(os.path.join(path, "layers", "logged", n))
+             for n in ("data", "indices", "indptr")}
     k = rewrite_a_chunk(path)
-    for key, (size, stamp) in before.items():                    # every file keeps the mtime it had
-        if mc.list_local_chunks(folder)[key][1] != stamp:
-            os.utime(chunk_file(folder, key[0]), ns=(stamp, stamp))
-    assert mc.list_local_chunks(folder) == before, "the listing sees nothing"
+    real = mc.list_local_chunks                                   # a listing that has no way to tell (a remote store without stamps)
+    monkeypatch.setattr(mc, "list_local_chunks", lambda d: heard.get(d, real(d)))
+    folder = os.path.join(path, "layers", "logged", "data")
     old, new = data.logged.astype(np.float64), logged_of(path).astype(np.float64)
     gene = int(np.flatnonzero(np.abs(old.mean(axis=0) - new.mean(axis=0)) > 1e-6)[0])
     token = freshness.token(path)

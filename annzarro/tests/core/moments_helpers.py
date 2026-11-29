@@ -70,34 +70,48 @@ def dense_of(path, layout):
     return make((part["data"], part["indices"], part["indptr"]), shape=shape).toarray()
 
 
+def _candidates(block, seed):
+    out = [-block] + [block * np.asarray(2.0 ** e, dtype=block.dtype) for e in (1, -1, 2, -2, 3)]
+    out += [np.random.default_rng(seed + i).permutation(block.reshape(-1)).reshape(block.shape) for i in range(40)]
+    return [c for c in out if not np.array_equal(c, block, equal_nan=True)]
+
+
 def overwrite_chunk(path, layout, k, seed=0, same_size=True, layer="X"):
     """Rewrite chunk ``k`` of the matrix's values in place with other values: the same file name and, with ``same_size``, the
     same number of bytes on disk, as a rewrite by another tool of the same shape of data would be. The values are the old
     ones negated, or scaled by a power of two, which keep what a codec sees (the same zeros and repeats) and change every
-    non-zero value; a permutation is the fallback. Returns ``(array dir, size before, size after)`` of the chunk file; when
-    no candidate has the old size the chunk is put back as it was and the sizes returned differ (the caller looks at
-    another chunk: ``overwrite_a_chunk``)."""
+    non-zero value; a permutation is the fallback. Which candidate keeps the size is found on a scratch copy of the array, so
+    the store itself is written once (a put-back would change the file's change time and inode, which a listing sees).
+    Returns ``(array dir, size before, size after)`` of the chunk file; when no candidate has the old size nothing is written
+    and the sizes returned differ (the caller looks at another chunk: ``overwrite_a_chunk``)."""
+    import shutil
+    import tempfile
     import zarr
     from annzarro.core import moments_cache as moments
     folder = _array_dir(path, layout, layer=layer)
-    arr = zarr.open_array(folder, mode="r+")
     key = (k, 0) if layout == "dense" else (k,)
-    size = lambda: moments.list_local_chunks(folder)[key][0]      # noqa: E731
-    before, stamp = moments.list_local_chunks(folder)[key]
+    before = moments.list_local_chunks(folder)[key][0]
+    arr = zarr.open_array(folder, mode="r+")
     h = arr.chunks[0]
     sl = slice(k * h, (k + 1) * h)
     block = np.asarray(arr[sl])
-    candidates = [-block] + [block * np.asarray(2.0 ** e, dtype=block.dtype) for e in (1, -1, 2, -2, 3)]
-    candidates += [np.random.default_rng(seed + i).permutation(block.reshape(-1)).reshape(block.shape) for i in range(40)]
-    for new in candidates:
-        if np.array_equal(new, block, equal_nan=True):
-            continue
-        arr[sl] = new
-        if not same_size or size() == before:
-            return folder, before, size()
-    arr[sl] = block                                               # put back as it was, mtime too
-    os.utime(chunk_file(folder, k, layout), ns=(stamp, stamp))
-    return folder, before, -1
+    chosen = None
+    scratch = tempfile.mkdtemp(prefix="w61-scout-")
+    try:
+        copy = os.path.join(scratch, "a")
+        shutil.copytree(folder, copy)
+        trial = zarr.open_array(copy, mode="r+")
+        for new in _candidates(block, seed):
+            trial[sl] = new
+            if not same_size or moments.list_local_chunks(copy)[key][0] == before:
+                chosen = new
+                break
+    finally:
+        shutil.rmtree(scratch, ignore_errors=True)
+    if chosen is None:
+        return folder, before, -1
+    arr[sl] = chosen
+    return folder, before, moments.list_local_chunks(folder)[key][0]
 
 
 def overwrite_a_chunk(path, layout, start=2, **kw):

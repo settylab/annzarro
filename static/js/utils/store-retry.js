@@ -12,6 +12,14 @@
 /** The states a request is in while it is being answered: the count is kept through them. */
 const IN_FLIGHT = new Set(['estimating', 'queued', 'computing', 'updating', 'awaiting', 'changing']);
 
+/** Every series made and not released: a Refresh clears them all (`clearAllStoreRetries`). */
+const LIVE = new Set();
+
+/** The header Refresh read the disk again and the statistics were dropped: no series keeps a count or a timer of the old answers. */
+export function clearAllStoreRetries() {
+    for (const series of [...LIVE]) series.clear();
+}
+
 const defaultTimers = () => ({ set: (fn, ms) => globalThis.setTimeout(fn, ms), clear: (id) => globalThis.clearTimeout(id) });
 
 /**
@@ -43,7 +51,7 @@ export function createStoreRetry({ retry, visible, timers = defaultTimers(), lim
         retry();
     }
 
-    return {
+    const series = {
         /** Hear a snapshot of the record. */
         observe(snap) {
             const changing = !!snap && snap.state === 'failed' && snap.reason === 'store_changing';
@@ -71,6 +79,10 @@ export function createStoreRetry({ retry, visible, timers = defaultTimers(), lim
         /** The user's Retry: a new series. */
         restart() { stop(); count = 0; done = false; counted = false; },
         /** The record is released or its setting changed. */
-        clear() { stop(); count = 0; done = false; counted = false; }
+        clear() { stop(); count = 0; done = false; counted = false; },
+        /** The record is gone for good: it is no longer cleared by a Refresh. */
+        release() { series.clear(); LIVE.delete(series); }
     };
+    LIVE.add(series);
+    return series;
 }

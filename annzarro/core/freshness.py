@@ -140,6 +140,9 @@ def bump(dataset_path=None, **recorded) -> None:
     process sees a new generation on its next stat(). ``recorded`` is kept
     in the file for the next refresh (``state``).
     """
+    if dataset_path is not None and is_remote_path(dataset_path):
+        from . import moments_cache               # the raw chunk bytes a remote store caches are of the old generation
+        moments_cache.drop_remote_cache_of(str(dataset_path))
     key = _key(dataset_path)
     # What an earlier bump recorded (a stale consolidated metadata finding)
     # holds until a refresh records otherwise: a cache reset right after a
