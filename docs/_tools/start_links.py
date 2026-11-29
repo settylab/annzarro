@@ -167,7 +167,8 @@ DROPPED = """(input) => {
     const id = p.getId(), given = input[id];
     if (!given || !p.getConfig) continue;
     const kept = p.getConfig() || {};
-    const lost = Object.keys(given).filter(k => !(k in kept));
+    // `id` is the file's key for the panel (the writers and the normaliser add it); not every panel's getConfig returns it
+    const lost = Object.keys(given).filter(k => k !== 'id' && !(k in kept));
     if (lost.length) out[id] = lost;
   }
   return out;
