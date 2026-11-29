@@ -1769,6 +1769,9 @@ const REFIT_EDGE = 0.15;
 export function refitAfterResize(gd) {
   if (!gd) return;
   clearTimeout(gd.__azRefitTimer);
+  // a resize's own style follows its fit at once, and so does the fit it needs (listeners.js setupResizeObserver)
+  const delay = gd.__azRefitNow ? 0 : REFIT_SETTLE_MS;
+  gd.__azRefitNow = false;
   gd.__azRefitTimer = setTimeout(() => {
     // under a pixel of padding the fit is the same to the pixel: no relayout (and no second draw of the scene)
     const moved = gd.__azPadMoved || 0;
@@ -1776,8 +1779,22 @@ export function refitAfterResize(gd) {
     if (moved < REFIT_MIN_PX) return;
     const fl = gd._fullLayout;
     if (!fl || !fl.xaxis || !fl.yaxis || fl.xaxis.autorange === false || fl.yaxis.autorange === false || typeof Plotly === 'undefined') return;
-    Promise.resolve(Plotly.relayout(gd, { 'xaxis.autorange': fl.xaxis.autorange, 'yaxis.autorange': fl.yaxis.autorange })).catch(() => {});
-  }, REFIT_SETTLE_MS);
+    refitAxes(gd);
+  }, delay);
+}
+/**
+ * Fit the autoranged axes again for the padding now stored, as a fresh draw does. Plotly 2.20 ignores `autorange: true` on an
+ * axis that is autoranged already, so the axes kept the fit made for the old padding: a plot resized from a larger size settled
+ * on another range than the same plot resized from a smaller one (C16). The layout's own `autorange` is put to false first, in
+ * the graph's layout and not by a relayout, so the one relayout that follows is a change to autorange and fits.
+ * @param {HTMLElement} gd
+ * @returns {Promise<*>}
+ */
+function refitAxes(gd) {
+  const fl = gd._fullLayout;
+  const want = { 'xaxis.autorange': fl.xaxis.autorange, 'yaxis.autorange': fl.yaxis.autorange };
+  if (gd.layout && gd.layout.xaxis && gd.layout.yaxis) { gd.layout.xaxis.autorange = false; gd.layout.yaxis.autorange = false; }
+  return Promise.resolve(Plotly.relayout(gd, want)).catch(() => {});
 }
 /** How long sizes must stay before the axes are fitted again (ms). */
 const REFIT_SETTLE_MS = 150;
