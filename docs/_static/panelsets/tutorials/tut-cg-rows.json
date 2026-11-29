@@ -1,0 +1,310 @@
+{
+ "name": "Tutorial: cells and genes, rows",
+ "timestamp": "2026-11-29T01:00:55+00:00",
+ "dataset": "bm_aging_annzarro.zarr",
+ "datasetName": "bm_aging_annzarro",
+ "constants": {
+  "focusedGene": "Chil3",
+  "focusedCell": "HSPC_Old_2#ACTCTCGCAAACCGGA-1",
+  "taxonomyId": "10090"
+ },
+ "panelConfigs": {
+  "gene-plot-cg": {
+   "id": "gene-plot-cg",
+   "type": "gene-plot",
+   "title": "Fold change: locked monocyte (x) against the focused LMPP (y)",
+   "config": {
+    "id": "gene-plot-cg",
+    "title": "Fold change: locked monocyte (x) against the focused LMPP (y)",
+    "x": {
+     "type": "layer",
+     "key": "kompot_de_Young_to_Old_fold_change",
+     "column": "Mature_Young_2#TCAATTCAGTGAGGCT-1",
+     "locked": true
+    },
+    "y": {
+     "type": "layer",
+     "key": "kompot_de_Young_to_Old_fold_change",
+     "column": "focused_cell",
+     "locked": false
+    },
+    "z": null,
+    "color": {
+     "type": "var",
+     "key": "kompot_de_Young_to_Old_is_de",
+     "column": ""
+    },
+    "pointSize": 6,
+    "pointOpacity": 0.9,
+    "highlightFocusedGene": true,
+    "showZeroLines": true,
+    "hoverInfo": [
+     {
+      "type": "var",
+      "key": "_index"
+     }
+    ]
+   },
+   "isSelectionTile": false
+  },
+  "gene-table-cg": {
+   "id": "gene-table-cg",
+   "type": "gene-table",
+   "title": "Called genes whose signs differ",
+   "config": {
+    "id": "gene-table-cg",
+    "title": "Called genes whose signs differ",
+    "pageLength": 25,
+    "searchBuilderEnabled": true,
+    "columns": [
+     {
+      "type": "var",
+      "key": "kompot_de_Young_to_Old_is_de",
+      "column": ""
+     },
+     {
+      "type": "layer",
+      "key": "kompot_de_Young_to_Old_fold_change",
+      "column": "Mature_Young_2#TCAATTCAGTGAGGCT-1"
+     },
+     {
+      "type": "layer",
+      "key": "kompot_de_Young_to_Old_fold_change",
+      "column": "focused_cell"
+     }
+    ],
+    "searchBuilderConfig": {
+     "logic": "AND",
+     "criteria": [
+      {
+       "condition": "=",
+       "data": "kompot_de_Young_to_Old_is_de",
+       "origData": "var_kompot_de_Young_to_Old_is_de_main",
+       "type": "string",
+       "value": [
+        "Yes"
+       ]
+      },
+      {
+       "logic": "OR",
+       "criteria": [
+        {
+         "logic": "AND",
+         "criteria": [
+          {
+           "condition": ">",
+           "data": "kompot_de_Young_to_Old_fold_change: monocyte",
+           "origData": "layer_kompot_de_Young_to_Old_fold_change_Mature_Young_2#TCAATTCAGTGAGGCT-1",
+           "type": "num",
+           "value": [
+            "0"
+           ]
+          },
+          {
+           "condition": "<",
+           "data": "kompot_de_Young_to_Old_fold_change: LMPP",
+           "origData": "layer_kompot_de_Young_to_Old_fold_change_focused_cell",
+           "type": "num",
+           "value": [
+            "0"
+           ]
+          }
+         ]
+        },
+        {
+         "logic": "AND",
+         "criteria": [
+          {
+           "condition": "<",
+           "data": "kompot_de_Young_to_Old_fold_change: monocyte",
+           "origData": "layer_kompot_de_Young_to_Old_fold_change_Mature_Young_2#TCAATTCAGTGAGGCT-1",
+           "type": "num",
+           "value": [
+            "0"
+           ]
+          },
+          {
+           "condition": ">",
+           "data": "kompot_de_Young_to_Old_fold_change: LMPP",
+           "origData": "layer_kompot_de_Young_to_Old_fold_change_focused_cell",
+           "type": "num",
+           "value": [
+            "0"
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   },
+   "isSelectionTile": false
+  }
+ },
+ "view": {
+  "v": 1,
+  "constants": {
+   "focusedGene": "Chil3",
+   "focusedCell": "HSPC_Old_2#ACTCTCGCAAACCGGA-1",
+   "taxonomyId": "10090"
+  },
+  "layout": {
+   "v": 1,
+   "hierarchy": [
+    {
+     "type": "split",
+     "direction": "horizontal",
+     "panes": [
+      {
+       "percentage": 55,
+       "controlsVisible": false
+      },
+      {
+       "percentage": 45,
+       "controlsVisible": false
+      }
+     ],
+     "children": [
+      {
+       "type": "tile",
+       "id": "gene-plot-cg",
+       "controlsVisible": false
+      },
+      {
+       "type": "tile",
+       "id": "gene-table-cg",
+       "controlsVisible": false
+      }
+     ]
+    }
+   ],
+   "controlState": {
+    "gene-plot-cg": false,
+    "gene-table-cg": false
+   },
+   "panelConfigs": {
+    "gene-plot-cg": {
+     "id": "gene-plot-cg",
+     "title": "Fold change: locked monocyte (x) against the focused LMPP (y)",
+     "x": {
+      "type": "layer",
+      "key": "kompot_de_Young_to_Old_fold_change",
+      "column": "Mature_Young_2#TCAATTCAGTGAGGCT-1",
+      "locked": true
+     },
+     "y": {
+      "type": "layer",
+      "key": "kompot_de_Young_to_Old_fold_change",
+      "column": "focused_cell",
+      "locked": false
+     },
+     "z": null,
+     "color": {
+      "type": "var",
+      "key": "kompot_de_Young_to_Old_is_de",
+      "column": ""
+     },
+     "pointSize": 6,
+     "pointOpacity": 0.9,
+     "highlightFocusedGene": true,
+     "showZeroLines": true,
+     "hoverInfo": [
+      {
+       "type": "var",
+       "key": "_index"
+      }
+     ]
+    },
+    "gene-table-cg": {
+     "id": "gene-table-cg",
+     "title": "Called genes whose signs differ",
+     "pageLength": 25,
+     "searchBuilderEnabled": true,
+     "columns": [
+      {
+       "type": "var",
+       "key": "kompot_de_Young_to_Old_is_de",
+       "column": ""
+      },
+      {
+       "type": "layer",
+       "key": "kompot_de_Young_to_Old_fold_change",
+       "column": "Mature_Young_2#TCAATTCAGTGAGGCT-1"
+      },
+      {
+       "type": "layer",
+       "key": "kompot_de_Young_to_Old_fold_change",
+       "column": "focused_cell"
+      }
+     ],
+     "searchBuilderConfig": {
+      "logic": "AND",
+      "criteria": [
+       {
+        "condition": "=",
+        "data": "kompot_de_Young_to_Old_is_de",
+        "origData": "var_kompot_de_Young_to_Old_is_de_main",
+        "type": "string",
+        "value": [
+         "Yes"
+        ]
+       },
+       {
+        "logic": "OR",
+        "criteria": [
+         {
+          "logic": "AND",
+          "criteria": [
+           {
+            "condition": ">",
+            "data": "kompot_de_Young_to_Old_fold_change: monocyte",
+            "origData": "layer_kompot_de_Young_to_Old_fold_change_Mature_Young_2#TCAATTCAGTGAGGCT-1",
+            "type": "num",
+            "value": [
+             "0"
+            ]
+           },
+           {
+            "condition": "<",
+            "data": "kompot_de_Young_to_Old_fold_change: LMPP",
+            "origData": "layer_kompot_de_Young_to_Old_fold_change_focused_cell",
+            "type": "num",
+            "value": [
+             "0"
+            ]
+           }
+          ]
+         },
+         {
+          "logic": "AND",
+          "criteria": [
+           {
+            "condition": "<",
+            "data": "kompot_de_Young_to_Old_fold_change: monocyte",
+            "origData": "layer_kompot_de_Young_to_Old_fold_change_Mature_Young_2#TCAATTCAGTGAGGCT-1",
+            "type": "num",
+            "value": [
+             "0"
+            ]
+           },
+           {
+            "condition": ">",
+            "data": "kompot_de_Young_to_Old_fold_change: LMPP",
+            "origData": "layer_kompot_de_Young_to_Old_fold_change_focused_cell",
+            "type": "num",
+            "value": [
+             "0"
+            ]
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     }
+    }
+   }
+  }
+ }
+}

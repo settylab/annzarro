@@ -2,7 +2,7 @@
  "v": 1,
  "constants": {
   "focusedGene": "Cd74",
-  "focusedCell": "Mature_Young_2#TCAATTCAGTGAGGCT-1",
+  "focusedCell": "HSPC_Old_2#ACTCTCGCAAACCGGA-1",
   "taxonomyId": "10090"
  },
  "layout": {
@@ -36,44 +36,10 @@
    }
   ],
   "controlState": {
-   "cell-plot-types": false,
    "gene-table-cmp": true,
    "gene-plot-cmp": false
   },
   "panelConfigs": {
-   "cell-plot-types": {
-    "id": "cell-plot-types",
-    "title": "Click a cell",
-    "x": {
-     "type": "obsm",
-     "key": "X_umap",
-     "column": "0"
-    },
-    "y": {
-     "type": "obsm",
-     "key": "X_umap",
-     "column": "1"
-    },
-    "z": null,
-    "color": {
-     "type": "obs",
-     "key": "midres_celltype",
-     "column": ""
-    },
-    "pointSize": 3,
-    "pointOpacity": 0.8,
-    "highlightFocusedCell": true,
-    "hoverInfo": [
-     {
-      "type": "obs",
-      "key": "_index"
-     },
-     {
-      "type": "obs",
-      "key": "highres_celltype"
-     }
-    ]
-   },
    "gene-table-cmp": {
     "id": "gene-table-cmp",
     "title": "Partners of Cd74",
@@ -108,17 +74,17 @@
    },
    "gene-plot-cmp": {
     "id": "gene-plot-cmp",
-    "title": "Fold change: locked HSC (x) against the focused cell (y)",
+    "title": "Fold change: locked monocyte (x) against the focused cell (y)",
     "x": {
      "type": "layer",
      "key": "kompot_de_Young_to_Old_fold_change",
-     "column": "HSPC_Old_1#GAAGCCCGTGGCTCTG-1",
+     "column": "Mature_Young_2#TCAATTCAGTGAGGCT-1",
      "locked": true
     },
     "y": {
      "type": "layer",
      "key": "kompot_de_Young_to_Old_fold_change",
-     "column": "Mature_Young_2#TCAATTCAGTGAGGCT-1",
+     "column": "HSPC_Old_2#ACTCTCGCAAACCGGA-1",
      "locked": false
     },
     "z": null,
