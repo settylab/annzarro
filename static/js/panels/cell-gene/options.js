@@ -28,6 +28,7 @@
  * COST. The menus repaint from the configuration and the drawing the panel last made; a repaint walks no gene, cell or
  * group. The CSV is built only when it is downloaded.
  */
+import { orderSection } from '../../ui/order-section.js';
 import { VOCABULARY } from '../../utils/vocabulary.js';
 import { Config } from '../../config.js';
 import { scaleOptionLabel, plotlyColorscale, DIVERGING_SCALES } from '../../utils/color-scales.js';
@@ -46,6 +47,7 @@ import { bars3dMax, checkBarCap } from '../../utils/bars-3d.js';
 
 const W = VOCABULARY.cellGene;
 const WO = VOCABULARY.cellGene.options;
+const VO = VOCABULARY.order;
 const W3 = VOCABULARY.cellGene.view3d;
 
 const SCALES = Object.freeze((Config && Config.DEFAULTS && Config.DEFAULTS.COLOR_SCALES) || ['Viridis']);
@@ -487,6 +489,8 @@ function mount(slot, ctx) {
         check('dendroGroups', WO.dendrogramGroups, (on) => setCluster({ dendrograms: { ...clusterOf(config()).dendrograms, groups: on } },
             onOff(on, `${WO.dendrogramGroups} ${WO.dendrograms}`))));
     dendroRow.classList.add('cgene-dendrograms');
+    // the order of the groups (UX 4.4): between Clustering and Dendrograms, when the Groups row holds a grouping
+    const orderHost = el('div', { class: 'cgene-order-host' });
     const clusterBody = el('div', { class: 'az-pop-options cgene-cluster-menu', role: 'group', aria: { label: WO.heading.clustering } },
         section(WO.heading.clustering,
             genesRow, groupsRow, sortGroups,
@@ -494,6 +498,7 @@ function mount(slot, ctx) {
             select('distance', WO.distanceLabel, DISTANCES.map((d) => [d, WO.distance[d]]),
                 (v) => setCluster({ distance: v }, `distance ${WO.distance[v]}`)),
             wardNote, summary),
+        orderHost,
         dendroRow);
 
     /** A scope's radios, made again only when its entries change (a factor more or less), so focus stays put. */
@@ -619,6 +624,37 @@ function mount(slot, ctx) {
         setTimeout(() => URL.revokeObjectURL(url), 0);
     }
 
+    // ---------------------------------------------------------------- the order of the groups (UX 4.3, 4.4)
+    /** What "This plot" says of the groups' order: the clustering wins over Sort groups by size, which wins over the grouping's own. */
+    function plotLine(cl, s, factors, title) {
+        const V = VO.plotValue;
+        if (cl.groups === 'all') return { text: V.clustered, wins: VO.clusterWins };
+        if (cl.groups === 'first' && factors.length >= 2) return { text: V.clusteredWithin(factors[0]), wins: VO.clusterWins };
+        if (s.sortGroups) return { text: V.size, wins: VO.plotWins };
+        return { text: VO.follows(title), wins: null };
+    }
+    let orderSig = null;
+    function paintOrder(c, s, cl, factors) {
+        const g = ctx.grouping ? ctx.grouping() : null;
+        if (!g) {
+            if (orderSig !== null) { orderHost.textContent = ''; orderSig = null; }
+            if (ctx.tag) ctx.tag('cgene-order', null);
+            return;
+        }
+        const plot = plotLine(cl, s, factors, g.title);
+        const sig = JSON.stringify([g.id, g.title, g.status, plot]);
+        if (sig !== orderSig) {
+            orderSig = sig;
+            orderHost.textContent = '';
+            orderHost.appendChild(orderSection(document, { title: VO.sectionGene, grouping: g.title, plot, status: g.status,
+                onEdit: () => { pops[0].close('button'); ctx.openGrouping(g.id); } }));
+        }
+        // the strip: what orders the groups here
+        const T = VO.tagGene;
+        const text = cl.groups === 'all' ? T.clustered : cl.groups === 'first' && factors.length >= 2 ? T.clusteredWithin(factors[0]) : s.sortGroups ? T.size : T.grouping(g.title);
+        if (ctx.tag) ctx.tag('cgene-order', { text, title: plot.wins || VO.follows(g.title) });
+    }
+
     // ---------------------------------------------------------------- paint
     function paint() {
         const c = config();
@@ -668,6 +704,8 @@ function mount(slot, ctx) {
         scalingNote.hidden = !scalingNote.textContent;
         dotSizes.hidden = !dotsMode;
         resetColor.disabled = !COLOR_FIELDS.some((k) => c[k] !== undefined);
+
+        paintOrder(c, s, cl, factors);
 
         const drawn = ctx.drawn();
         // rows or groups the clustering left out: a tag of the plot's status strip, not a line that wraps in the control

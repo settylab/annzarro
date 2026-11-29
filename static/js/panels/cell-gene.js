@@ -394,6 +394,12 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
         }
 
         /** The grouping of the cell axis, when it is one, or null (an obs column, or none). */
+        /** The grouping's display order of a reply's groups (the reply's index at each position), or null for a column. */
+        function groupOrderOf(reply) {
+            const ord = groupSources().sources.orderOf(axisId(), reply);
+            return ord ? ord.groups : null;
+        }
+
         function axisGrouping() {
             const axis = _config.cellAxis;
             if (!axis || axis.type !== GROUP_AXIS) return null;
@@ -901,6 +907,22 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
                 drawn: () => (_shown && _shown.model ? { model: _shown.model, order: _shown.order } : null),
                 // the recipe the cell axis's groups are of, for "Within <first factor>"
                 recipe: shownRecipe, titleOf: sourceTitleOf,
+                // the grouping on the Groups row, with the state of its order, for the Order of the groups section (UX 4.4)
+                grouping: () => {
+                    const g = axisGrouping();
+                    if (!g) return null;
+                    const reply = _shown && _shown.inputs && _shown.inputs[0] && _shown.inputs[0].reply;
+                    const ord = reply ? groupSources().sources.orderOf(axisId(), reply) : null;
+                    return { id: g.getId(), title: titleOfPanel(g.getId()), status: ord ? ord.status : null };
+                },
+                // Edit names and order…: the grouping's list, opened if closed, its first group focused
+                openGrouping: (gid) => {
+                    const g = panelOf(gid);
+                    if (!g) return;
+                    const open = isOpen(g);
+                    const panel = open ? g : PanelManager.reopenClosedPanel(gid, { nextTo: _id });
+                    if (panel && typeof panel.focusGroupList === 'function') panel.focusGroupList();
+                },
                 title: () => _title,
                 // the matrix drawn, for the 3D cap; the image export of Plot Options
                 shape: () => (_shown ? { rows: _shown.rows, groups: _shown.groups } : null),
@@ -1112,6 +1134,9 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
             // a color changed in the grouping: the strips and their legend are drawn again, with nothing asked of the server
             if (snap.state === 'ready' && snap.values && snap.values.reply && _shown && _shown.colours
                 && groupSources().sources.coloursOf(axisId(), snap.values.reply).factors !== _shown.colours) { redraw(); return; }
+            // the grouping's order changed (a move, a sort): the rows and strips are ordered again, nothing asked of the server
+            if (snap.state === 'ready' && snap.values && snap.values.reply && _shown && _shown.inputs[6] !== undefined
+                && groupSources().sources.orderOf(axisId(), snap.values.reply) !== _shown.inputs[6]) { redraw(); return; }
             // a section added while the others are drawn: its placeholder rows, once per plan, not per progress frame (CXG-18)
             if (snap.state === 'updating' && snap.values && _plan && _pending.now !== _plan && _planOf.has(snap.values) && _planOf.get(snap.values) !== _plan) {
                 redraw();
@@ -1195,7 +1220,9 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
             }
             if (snap.state !== 'ready' && !pending && _shown) { paint(); return; }
             // the colors of the groups are an input: a color changed in the grouping draws the strips again, asking nothing
-            const inputs = [values, shownPlan, _config, _kinds, currentTheme(), groupSources().sources.coloursOf(axisId(), values.reply).factors];
+            // and so is their order: a move in the grouping redraws the rows with no request
+            const inputs = [values, shownPlan, _config, _kinds, currentTheme(), groupSources().sources.coloursOf(axisId(), values.reply).factors,
+                groupSources().sources.orderOf(axisId(), values.reply)];
             if (_shown && _shown.inputs.every((x, i) => x === inputs[i])) { paint(); return; }
             let figure;
             let order;
@@ -1365,7 +1392,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
             });
             const parts = Array.isArray(reply.partitionings) ? reply.partitionings.length : 1;
             const order = await _order.order({ values: matrix.color.values, sections: orderSections, bars, groups, partitionings: parts,
-                cluster: style.cluster, sortBySize: style.sortBySize });
+                cluster: style.cluster, sortBySize: style.sortBySize, base: groupOrderOf(reply) });
             const names = groupSources().sources.namesOf(axisId(), reply);
             const permute = (arr) => (arr ? reorder(arr, order.rows, order.groups, G) : arr);
             const coloured = groupSources().sources.coloursOf(axisId(), reply);
