@@ -1,9 +1,12 @@
 #!/bin/bash
 # Final gate for the 0.8.2 docs fix (package 4). Run from the repo root on the merged tree.
-# Usage: PY=<python> docs/_tools/final_gate_082.sh
+# Usage: PY=<python> OUT=<html dir> docs/_tools/final_gate_082.sh            all steps
+#        STEP4_SHARD=I/N START_LINKS_PORT=889x ANNZARRO_DOCS_DATA=<dir> ONLY=4 PY=... docs/_tools/final_gate_082.sh
+#          runs only step 4 on shard I of N (each shard is one run-test call, to fit the time limit)
 set -u
 PY=${PY:-python}
 fail=0
+if [ "${ONLY:-}" != 4 ]; then
 echo "== 1. log2 grep (only the two math.log2 code lines each in chunking.md, preparing-a-store.md allowed)"
 hits=$(grep -rnE "log2|log₂" docs --include='*.md' | grep -vE "math\.log2")
 [ -z "$hits" ] && echo ok || { echo "$hits"; fail=1; }
@@ -20,8 +23,11 @@ done
 for pat in "5 groups · 1,792 of 8,090" "Monocyte \| Young" "tut-cg-column" "Both ages sampled"; do
   echo "-- $pat"; grep -rnE -- "$pat" docs --include='*.md' | cut -c1-160
 done
-echo "== 4. start_links check"
-$PY docs/_tools/start_links.py check || fail=1
+fi
+echo "== 4. start_links check ${STEP4_SHARD:-all}"
+$PY docs/_tools/start_links.py check ${STEP4_SHARD:+--shard $STEP4_SHARD} || fail=1
+if [ "${ONLY:-}" != 4 ]; then
 echo "== 5. sphinx -W"
 $PY -m sphinx -W -b html docs ${OUT:-/tmp/docs-gate-html} || fail=1
+fi
 echo "== gate exit: $fail"; exit $fail
