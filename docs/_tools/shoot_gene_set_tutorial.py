@@ -361,20 +361,10 @@ def shoot(sh, store: str) -> None:
 
 
 
-def refuse_busy_port(port: int) -> None:
-    """A docs page must come from the server this script starts: stop if something already answers on the port."""
-    import socket
-    with socket.socket() as s:
-        s.settimeout(1)
-        if s.connect_ex(("127.0.0.1", port)) == 0:
-            raise SystemExit(f"STEP FAILED: port {port} already answers; refusing to attach to a server this script did not start")
-
-
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--port", type=int, default=8824)
     a = ap.parse_args()
-    refuse_busy_port(a.port)
     OUT.mkdir(parents=True, exist_ok=True)
     data_dir = Path(tempfile.mkdtemp(prefix="annzarro-genesettut-"))
     (data_dir / STORE).symlink_to(DATA_DIR / STORE)

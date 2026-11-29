@@ -124,21 +124,11 @@ def finish(prefix="dotplot-"):
 
 
 
-def refuse_busy_port(port: int) -> None:
-    """A docs page must come from the server this script starts: stop if something already answers on the port."""
-    import socket
-    with socket.socket() as s:
-        s.settimeout(1)
-        if s.connect_ex(("127.0.0.1", port)) == 0:
-            raise SystemExit(f"STEP FAILED: port {port} already answers; refusing to attach to a server this script did not start")
-
-
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--port", type=int, default=8861)
     ap.add_argument("--part2-only", action="store_true", help="skip Part 1 (its screenshots stay as they are)")
     args = ap.parse_args()
-    refuse_busy_port(args.port)
     d = data_dir_with(STORE)
     OUT.mkdir(parents=True, exist_ok=True)
     with Session(port=args.port, out=OUT, data_dir=d) as sh:

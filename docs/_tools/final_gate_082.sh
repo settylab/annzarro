@@ -18,10 +18,10 @@ grep -nE "S100a9|S100a8|Cd79a|hsc_fold_change|hsc_vs_monocyte|stem cells change|
 echo "(review hits by hand: marker-dot-plot Part 1 marker genes are expected)"
 echo "== 3. cross-page numbers (table 0.6): counts per page, review for disagreement"
 for pat in "7,018" "190" "-0\.061" "-0\.31" "\+0\.30" "\+0\.24" "\+0\.41" "1,792" "180" "123" "115" "75 "; do
-  echo "-- $pat"; grep -rlE -- "$pat" docs/tutorials docs/data docs/paper --include='*.md' | tr '\n' ' '; echo
+  echo "-- $pat"; grep -rlE --include='*.md' -- "$pat" docs/tutorials docs/data docs/paper | tr '\n' ' '; echo
 done
 for pat in "5 groups · 1,792 of 8,090" "Monocyte \| Young" "tut-cg-column" "Both ages sampled"; do
-  echo "-- $pat"; grep -rnE -- "$pat" docs --include='*.md' | cut -c1-160
+  echo "-- $pat"; grep -rnE --include='*.md' -- "$pat" docs | cut -c1-160
 done
 fi
 echo "== 4. start_links check ${STEP4_SHARD:-all}"

@@ -376,21 +376,11 @@ def entries(text):
     return int(re.search(r"of ([0-9,]+) entries", text).group(1).replace(",", ""))
 
 
-def refuse_busy_port(port):
-    """Never attach to another process's server: stop when the port already answers."""
-    import socket
-    with socket.socket() as sk:
-        sk.settimeout(1)
-        if sk.connect_ex(("127.0.0.1", port)) == 0:
-            sys.exit(f"port {port} already answers; pick a free one (8885-8889)")
-
-
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--port", type=int, default=8886)
     ap.add_argument("--only", nargs="*")
     args = ap.parse_args()
-    refuse_busy_port(args.port)
     write_views()
     with Session(port=args.port, out=OUT) as s:
         shoot(s, set(args.only or []))

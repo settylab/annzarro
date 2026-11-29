@@ -9,7 +9,7 @@ still change strongly in one cell state, and two cells can carry different sets 
 either, read the layer itself: a gene's **column** over the cells, and a cell's **row** over the
 genes.
 
-This tutorial follows Chil3. Its mean log fold change over all cells is −0.06, so a volcano puts it
+This tutorial follows Chil3. Its mean log fold change over all cells is −0.061, so a volcano puts it
 near zero, yet it falls by about 0.3 in monocytes, a factor of two. You then lock one monocyte and
 compare its fold changes, gene by gene, with those of a progenitor cell, and you check which
 differences clear Kompot's own uncertainty.
@@ -72,7 +72,7 @@ Chil3's fold change in the cells where both ages are sampled. The darkest blue l
 cell is the focused monocyte (−0.37).
 ```
 
-The mean log fold change of Chil3 is −0.06, but per cell it runs from −0.66 to +0.26 in these cells. A cell table shows
+The mean log fold change of Chil3 is −0.061, but per cell it runs from −0.66 to +0.26 in these cells. A cell table shows
 where the loss is:
 
 8. In the table, add the focused gene's column of the fold-change layer (the `layers` tab's add row: choose `Chil3 (focused)`
