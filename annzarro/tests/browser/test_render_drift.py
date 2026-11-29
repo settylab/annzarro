@@ -573,6 +573,25 @@ def _cg_stat(which, value):
     return act
 
 
+def _method(sel, value):
+    """Choose a method in the menu of a converted select (H2: Scale, binning Method, Count Plot values): False when it cannot be chosen."""
+    menu = "[data-popover='aggregation']"
+
+    def act(page):
+        if not _usable(page, sel):
+            return False
+        page.click(sel)
+        page.locator(menu).wait_for(state="visible")
+        ok = page.evaluate("""(v) => { const o = document.querySelector(`[data-popover='aggregation'] [data-agg='${v}']`);
+            return !!o && !o.disabled && o.getAttribute('aria-checked') !== 'true'; }""", value)
+        if not ok:
+            page.keyboard.press("Escape")
+            page.locator(menu).wait_for(state="hidden")
+            return False
+        page.click(f"{menu} [data-agg='{value}']")
+    return act
+
+
 def _click(sel):
     def act(page):
         if not _usable(page, sel):
@@ -824,7 +843,7 @@ def _cg_add_section(rows):
 CELL_GENE_VOCABULARY = [
     lambda r: (lambda m: (f"mode {m} (control)", _cg_mode(m)))(r.choice(["dots", "heatmap"])),
     lambda r: (lambda m: (f"mode {m} (control)", _cg_mode(m)))(r.choice(["dots", "heatmap"])),
-    lambda r: (lambda s: (f"scale {s} (control)", _select(f"{G_TILE} .cgene-scale", s)))(r.choice(["none", "var", "group", "z_groups", "z_pooled"])),
+    lambda r: (lambda s: (f"scale {s} (control)", _method(f"{G_TILE} .cgene-scale", s)))(r.choice(["none", "var", "group", "z_groups", "z_pooled"])),
     lambda r: (lambda s: (f"color {s} (control)", _cg_stat("color", s)))(r.choice(["mean", "fraction_of_cells", "sum", "sd"])),
     lambda r: ("3D (control)", _click(f"{G_TILE} .cgene-3d-btn")),
     # the user's zoom (0.8.2): kept through every redraw, and in the link the edited page makes
@@ -861,7 +880,7 @@ CELL_GENE_RISKY = {
                           ("mode heatmap (control)", _cg_mode("heatmap")), ("mode dots (control)", _cg_mode("dots"))],
     # the zoom stays through the redraws a setting causes and Undo; other groups or genes draw fitted (0.8.2)
     "zoom-then-settings-and-undo": [("zoom", _zoom_to_middle(f"{G_TILE} .cgene-plot")), ("mode heatmap (control)", _cg_mode("heatmap")),
-                                    ("scale var (control)", _select(f"{G_TILE} .cgene-scale", "var")), ("color sum (control)", _cg_stat("color", "sum")),
+                                    ("scale var (control)", _method(f"{G_TILE} .cgene-scale", "var")), ("color sum (control)", _cg_stat("color", "sum")),
                                     ("undo (control)", _click(f"{G_TILE} .cgene-undo")), ("mode dots (control)", _cg_mode("dots")),
                                     ("gap 3", _update(CG, {"gap": 3})), ("totals", _update(CG, {"totals": True}))],
     "zoom-then-other-groups-and-genes": [("zoom", _zoom_to_middle(f"{G_TILE} .cgene-plot")), ("groups condition (control)", _select(f"{G_TILE} .cgene-axis-key", "condition")),

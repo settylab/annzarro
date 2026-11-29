@@ -918,6 +918,11 @@ const definitions = Object.freeze({
             formula: 'n_cells',
             notes: () => 'The cells shown that fall in the bar (or rectangle, or region).'
         }),
+        stat: Object.freeze({
+            short: () => 'A statistic of the source below, over the cells of the bar.',
+            formula: 'statistic(x over the bar\'s cells)',
+            notes: () => 'Choose the statistic (mean, fraction of cells, sum and the others) in the menu under the source; each is defined there.'
+        }),
         'share:all': Object.freeze({
             short: () => 'The bar\'s cells as a fraction of all cells counted in the plot.',
             formula: 'n_bar / n_counted',
@@ -951,12 +956,12 @@ const definitions = Object.freeze({
         fraction_of_total: Object.freeze({
             short: () => 'The bar\'s share of the source\'s total over all cells this plot counts, in percent.',
             formula: '100 × sum_bar(x) / sum_counted(x)',
-            notes: () => 'Unit: %. The total is over every cell the plot counts, with a value. No value when that total is 0.'
+            notes: () => 'Unit: %. The total is over every cell the plot counts, also those in no bar (no value on a binned input), so the bars can sum to under 100. No value when that total is 0.'
         }),
         zscore: Object.freeze({
             short: () => 'The bar\'s mean, as a z-score against all cells this plot counts.',
             formula: '(mean_bar - mean_counted) / SD_counted',
-            notes: () => 'Reference: the cells this plot counts, not the dataset. This is why it is not Z-score mean, which scales each cell before averaging and uses all cells of the dataset. 0 when the counted cells are constant. Population SD.'
+            notes: () => 'Reference: the cells this plot counts, not the dataset. This is why it is not Z-score mean, which scales each cell before averaging and uses all cells of the dataset. 0 when the counted cells are constant. Population SD. Cells in no bar (no value on a binned input) are in the reference.'
         }),
         top_level: Object.freeze({
             short: () => 'The commonest level of the chosen column among the rectangle\'s cells.',

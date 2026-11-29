@@ -4996,7 +4996,13 @@ body.az-skeleton-on #tile-container > *:not(#load-skeleton) { display: none !imp
 .az-method-tip__formula { display: block; margin: 4px 0; font-size: 0.6875rem; white-space: normal; color: var(--az-text); }
 .az-method-tip__notes { color: var(--az-muted); }
 .az-method-tip__warn { margin-top: 4px; color: var(--az-warn-text, var(--az-muted)); }
-.axis-agg-btn--named { text-align: left; }
+.axis-agg-btn--named { display: inline-flex; align-items: center; justify-content: space-between; gap: 6px; max-width: 16rem; text-align: left;
+    color: var(--az-text); border-color: var(--az-control-border); background-color: var(--az-surface); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.axis-agg-named { display: inline-grid; min-width: 0; text-align: left; }
+.axis-agg-named > * { grid-area: 1 / 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.axis-agg-named__size { visibility: hidden; height: 0; }
+.ccnt-row .axis-agg-btn--named { max-width: 13rem; }
+.axis-agg-btn--named::after { content: "\25BE"; flex: none; color: var(--az-muted); font-size: 0.75rem; }
 /* the sections of an item picker keep their headings readable */
 .axis-column-select optgroup { font-style: normal; font-weight: 600; }
 

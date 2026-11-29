@@ -27,7 +27,7 @@ const COUNT_NAME = VOCABULARY.countPlot.value;
 export const CELLS = Object.freeze({ group: "the group's cells", table: "the table's cells", bar: "the bar's cells" });
 
 /** The ids of the Cell Count Plot's own values; a measure's other statistics are the `group` family's. */
-const COUNT_IDS = Object.freeze(['none', 'count', 'share:all', 'share:x', 'share:split', 'share:row', 'share:column', 'share:total',
+const COUNT_IDS = Object.freeze(['none', 'count', 'stat', 'share:all', 'share:x', 'share:split', 'share:row', 'share:column', 'share:total',
     'top_level', 'fraction_of_total', 'zscore']);
 
 /**
@@ -79,7 +79,7 @@ export function definitionOf(family, id, ctx = {}) {
 const NAMES = Object.freeze({
     group: () => Object.fromEntries([...STATISTIC_INFO.map((m) => [m.value, m.label]), [CELL_COUNT, NAME.statistic.count]]),
     score: () => Object.fromEntries(METHOD_INFO.map((m) => [m.value, m.label])),
-    count: () => ({ none: COUNT_NAME.none, count: COUNT_NAME.count, 'share:all': COUNT_NAME.share.all, 'share:x': COUNT_NAME.share.x,
+    count: () => ({ none: COUNT_NAME.none, count: COUNT_NAME.count, stat: COUNT_NAME.statistic, 'share:all': COUNT_NAME.share.all, 'share:x': COUNT_NAME.share.x,
         'share:split': COUNT_NAME.share.split, 'share:row': COUNT_NAME.share.row, 'share:column': COUNT_NAME.share.column,
         'share:total': COUNT_NAME.share.total, top_level: COUNT_NAME.topLevel, fraction_of_total: COUNT_NAME.stat.fraction_of_total,
         zscore: COUNT_NAME.stat.zscore }),
@@ -166,4 +166,20 @@ export function definitionNodes(family, id, ctx, el, className) {
     return [el('small', { class: `${className} az-pop-help`, text: d.short }),
         el('code', { class: `${className}-formula az-pop-help`, text: d.formula }),
         el('small', { class: `${className}-notes az-pop-help`, text: d.notes })];
+}
+
+/**
+ * The entries of a menu whose values are a control's own choices (the Cell Count Plot's Height and Color: `share:x`, `stat`,
+ * `stat:mean`), each defined by the id it stands for: `{value, name, id?, heading?, disabled?, title?, definition?}`, `id`
+ * defaulting to the value. A `stat:<id>` is the statistic `<id>` over the bar's cells. An entry may bring a definition of its
+ * own (Same as Color).
+ * @returns {{options: Object[], chosen: string}}
+ */
+export function entryOptions(family, entries, chosen, context = {}) {
+    const options = entries.map((e) => {
+        const id = e.id || (e.value.startsWith('stat:') ? e.value.slice('stat:'.length) : e.value);
+        return { value: e.value, name: e.name, disabled: !!e.disabled, title: e.title || '', ...(e.heading ? { heading: e.heading } : {}),
+            definition: e.definition || definitionOf(family, id, context) };
+    });
+    return { options, chosen };
 }

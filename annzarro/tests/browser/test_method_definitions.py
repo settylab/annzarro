@@ -232,3 +232,18 @@ def test_a_statistic_that_reads_no_threshold_has_no_line(page, served):
     page.locator("[data-popover='aggregation']").wait_for(state="visible")
     assert page.locator("[data-popover='aggregation'] .axis-agg-line").count() == 0
     page.keyboard.press("Escape")
+
+
+def test_a_scores_fraction_of_genes_names_the_signatures_level_and_its_link_opens_its_methods_at_expressed_above(page, served):
+    from annzarro.tests.browser import test_gene_score_plots as gs
+    cell = gs._cell(color={**gs.SCORE, "column": "fraction_of_genes", "layer": "X"})
+    gs._open(page, served, plots=(("cell-plot-C", cell),), sig={**gs._sig(), "detect_above": 0.5}, sig_open=True)
+    button = f'{gs.C} button.axis-agg-btn[data-axis="color"]'
+    page.wait_for_selector(button)
+    page.click(button)
+    menu = "[data-popover='aggregation']"
+    page.locator(menu).wait_for(state="visible")
+    assert page.locator(f"{menu} .axis-agg-line").first.inner_text().strip() == "Expressed above 0.5, set in T cell score's Methods."
+    page.locator(f"{menu} .axis-agg-link").click()
+    page.locator("[data-popover='methods']").wait_for(state="visible")
+    until(page, "() => document.activeElement && document.activeElement.id && document.activeElement.id.includes('detect')")

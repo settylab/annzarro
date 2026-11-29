@@ -41,6 +41,7 @@ from annzarro.tests.browser import waits  # noqa: E402
 from annzarro.tests.browser.test_names_dataset_scope import _serve  # noqa: E402
 from annzarro.tests.browser.test_memory_guard import until  # noqa: E402
 from annzarro.tests.core import grouping_store as gstore  # noqa: E402
+from annzarro.tests.browser.method_menu import method_entries, method_value, pick_method  # noqa: E402,F401
 
 P = "cell-gene-P"
 GA = "cell-grouping-A"
@@ -197,7 +198,7 @@ def test_job1_marker_genes_as_a_dot_plot(page, served):
     # so is a change of statistic on the same layer, or of the scale
     CC.pick_stat(page, TP, "color", "sum")
     assert page.input_value(f"{TP} .cgene-color-layer") == "logged", "the layer stays: it can give the sum (WP-4)"
-    page.select_option(f"{TP} .cgene-scale", "var")
+    pick_method(page.locator(f"{TP} .cgene-scale"), "var")
     until(page, "(id) => window.PanelManager.getPanel(id).getConfig().scale === 'var'", P)
     _settle(page, "a change of statistic or scale reads only what is held, so there is no request to wait for")
     assert len(page.calls) == n
