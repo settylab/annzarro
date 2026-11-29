@@ -181,7 +181,8 @@ def test_the_canary_does_not_throw_away_a_file_the_listing_already_knows_is_out_
     build(path)
     da = zarr.open_array(os.path.join(path, "X", "data"), mode="r+")
     da[5 * 64:6 * 64] = np.asarray(da[5 * 64:6 * 64]) * 2           # one chunk, ordinary write
-    settle(path, 30)
+    then = time.time() - 30                                       # only the rewritten chunk moves (an ordinary write)
+    os.utime(os.path.join(path, "X", "data", "5"), (then, then))
     col = on_disk(path)[:, 0].astype(np.float64)
     mc.canary(path, "X", 0, gsc.gene_reference(col[col != 0], x.shape[0]))   # a Cell-Gene read of gene 0 with z-score
     reads = []
