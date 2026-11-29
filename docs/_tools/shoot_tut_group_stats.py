@@ -268,12 +268,22 @@ def wait_rows(page, tid):
 
 
 # --------------------------------------------------------------------------- the shots
+def fits(page, sel, name):
+    """The captured element lies inside the window: a screenshot of one that runs past the bottom is cut there."""
+    box = page.locator(sel).bounding_box()
+    h = page.viewport_size["height"]
+    print(f"NUMBER {name}: element {box['y']:.0f} to {box['y'] + box['height']:.0f} of a window {h} px high")
+    if box["y"] < 0 or box["y"] + box["height"] > h:
+        raise SystemExit(f"{name}: the element does not fit the window; make the window taller")
+
+
 def crop(s, page, tid, name):
     """One tile's content, as Shooter.shot crops its tiles (no hover, no modebar), without the whole window."""
     s.toasts(page, name)
     page.mouse.move(2, 2)
     page.add_style_tag(content=CLEAN_CSS + NO_MODEBAR_CSS)
     page.wait_for_timeout(300)
+    fits(page, f"{T(tid)} .tile-content", name)
     page.locator(f"{T(tid)} .tile-content").screenshot(path=str(s.out / f"{name}.png"))
     s.log.append(f"wrote {name}.png")
 
@@ -309,6 +319,7 @@ def shoot(s, only):
         print(f"NUMBER of those, same direction: {sum(1 for v in both if v[0] * v[1] > 0)}")
         crop(s, page, PLOT, "gstat-two-types-plot")
         # the X row of the controls: the layer, the grouping, the group and the aggregation button
+        fits(page, f"{T(PLOT)} .plot-controls", "gstat-axis-row")
         page.locator(f"{T(PLOT)} .plot-controls").screenshot(path=str(OUT / "gstat-axis-row.png"))
         page.context.close()
 
@@ -340,18 +351,24 @@ def shoot(s, only):
         page.context.close()
 
     if want("columns"):
-        page = s.open(COLUMNS_VIEW(), viewport={"width": 1400, "height": 1500})
+        page = s.open(COLUMNS_VIEW(), viewport={"width": 2400, "height": 2200})
         wait_rows(page, TABLE2)
         info_t = info(page, TABLE2)
         print("NUMBER columns table:", info_t)
         expect("table of section 3", "of 6 entries" in info_t, True)
         for r in table_rows(page, TABLE2):
             print("NUMBER columns row:", r)
+        # the body shows about five rows unless the panel is tall; give it room for all six and check that none scrolls
+        page.add_style_tag(content=":root { --az-table-body-min: 260px; }")
+        page.wait_for_function("""(s) => { const b = document.querySelector(s + ' .dataTables_scrollBody'); return b.scrollHeight <= b.clientHeight; }""",
+                               arg=T(TABLE2), timeout=15000)
+        expect("rows visible without scrolling", len(table_rows(page, TABLE2)), 6)
         crop(s, page, TABLE2, "gstat-columns-table")
         # the column chooser on its Cell groupings tab
         page.locator(f"#group-stat-tab-{TABLE2}").click()
         page.wait_for_selector(f"#group-stat-content-{TABLE2}", state="visible")
         page.wait_for_timeout(500)
+        fits(page, f"#group-stat-content-{TABLE2}", "gstat-table-tab")
         page.locator(f"#group-stat-content-{TABLE2}").screenshot(path=str(OUT / "gstat-table-tab.png"))
         page.context.close()
 
@@ -389,6 +406,7 @@ def shoot(s, only):
         print("NUMBER notice:", page.evaluate("""(s) => [...document.querySelectorAll(s + ' *')].filter(e => e.children.length === 0
             && /group/i.test(e.textContent)).map(e => e.textContent.trim()).slice(0, 8)""", T(PLOT)))
         page.mouse.move(2, 2)
+        fits(page, f"{T(PLOT)} .tile-content", "gstat-group-changed")
         page.locator(f"{T(PLOT)} .tile-content").screenshot(path=str(OUT / "gstat-group-changed.png"))
         # the grouping's Undo brings the group and the axis back
         page.locator(f"{T(STAGE)} button.cgrp-undo").click()
@@ -400,7 +418,7 @@ def shoot(s, only):
         page.context.close()
 
     if want("stage-heatmap"):
-        page = s.open(stage_heatmap())
+        page = s.open(stage_heatmap(), viewport={"width": 1600, "height": 1300})
         page.wait_for_function("(s) => document.querySelector(s + ' .cgene-panel').dataset.state === 'ready'", arg=T(CG), timeout=90000)
         wait_rows(page, TABLE)
         print("NUMBER table:", info(page, TABLE))
