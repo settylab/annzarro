@@ -20,6 +20,7 @@ import { BINS_MAX } from '../../utils/binning.js';
 import { RESERVED } from '../../utils/level-id.js';
 import { forControl } from './controls-model.js';
 
+
 const W = VOCABULARY.countPlot.saveGrouping;
 
 /** The modes whose inputs are factors: not the densities, not the sets. */
@@ -121,4 +122,55 @@ export function openSaveDialog(D, host, plan, on) {
     host.appendChild(box);
     (plan.problem ? cancel : save).focus();
     return { close };
+}
+
+/**
+ * Why an input cannot be switched to a grouping of its own now, or ''. A kept list with its unticked levels left out (`rest:
+ * 'exclude'`) would draw a "no value" bar after the switch (the grouping's cells in no group), so the plot would not look the same:
+ * refused until the grouping's axis leaves those cells out as the column does.
+ * @param {Object} p - the input
+ * @param {{keepsRestOut: string}} W
+ */
+export function switchRefusal(p, W) {
+    return p && p.rest === 'exclude' ? W.keepsRestOut : '';
+}
+
+/**
+ * A Cell Grouping of one input, as the stand-in the user can edit names and order in (category-order 5, UX 4.1): the input's
+ * source, kept levels (the ones this dataset lacks included), `rest`, renames and colours, as the plot has them, and the plot's
+ * config with that input turned into the grouping. A binned input has none (Save as grouping serves it); nor a number, a table
+ * or a grouping.
+ *
+ * Colours (model 5.1): the grouping's factor takes the plot's level palette when the plot has one, else the input's own `colors`;
+ * the dataset's and the app's colours are the factor's defaults and need nothing written. The plot's palette is removed
+ * when the converted input is the one it colours by level (Color by when set, else X), so it does not colour by the axis's index.
+ * @param {Object} config - the plot's config
+ * @param {string} field - 'x', 'y' or 'split'
+ * @param {{title: string, isCategorical: (source: Object) => boolean, groupType: string}} ctx - `groupType`: the source type of a grouping's groups
+ * @returns {?{recipe: Object, title: string, next: (id: string) => Object}} null when the input has no such stand-in
+ */
+export function groupingFromInput(config, field, { title, isCategorical, groupType }) {
+    const p = config && config[field];
+    if (!p || !p.source || p.binning || !isCategorical(p.source) || p.rest === 'exclude') return null;
+    const palette = config.color && typeof config.color.palette === 'string' && config.color.palette ? config.color.palette : '';
+    const part = { source: p.source };
+    for (const f of ['levels', 'rest', 'labels']) if (p[f] !== undefined) part[f] = p[f];
+    if (palette) part.colors = { palette };
+    else if (p.colors) part.colors = p.colors;
+    const { recipe } = normalizeGrouping({ partitionings: [part] });
+    const coloursByLevel = field === 'split' || (field === 'x' && !config.split);
+    return {
+        recipe: { ...recipe, title },
+        title,
+        next(id) {
+            const out = { ...config, [field]: { source: { type: groupType, key: id } } };
+            if (p.locked) out[field].locked = true;
+            if (palette && coloursByLevel) {
+                out.color = { ...config.color };
+                delete out.color.palette;
+                if (!Object.keys(out.color).length) delete out.color;
+            }
+            return out;
+        }
+    };
 }

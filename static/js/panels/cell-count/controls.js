@@ -21,6 +21,7 @@ import { createAggregationButton } from '../../ui/aggregation-button.js';
 import { tickAll, tickNone, setRest, BINNING_SLOT, TABLE_SOURCE } from '../cell-grouping/factors.js';
 import { countLevelRows, countTick, untickEmpty, emptyTicked, visibleLevelRows, isGroupingAxis, plotLine } from './levels.js';
 import { orderSection } from '../../ui/order-section.js';
+import { switchRefusal } from './save-grouping.js';
 import { getSource } from '../../utils/source-registry.js';
 import { isAggregate, displayTypeIn, isGroupingSetting, groupingEntry, GROUPING_ENTRY, clearSetting, applyAfter, decodeSet, encodeSet, startSet, startItem } from '../../utils/axis-aggregate.js';
 import { createPopover } from '../../ui/popover.js';
@@ -113,6 +114,12 @@ export function createControls({ D, id, model, on }) {
     // a switch of view by the X axis type, said once under the Mode select (viewForX, histogramFallback)
     const viewNote = el('div', { class: 'ccnt-help ccnt-view-note', role: 'status', hidden: true });
     modeRow.appendChild(viewNote);
+    // what a switch to a grouping says, for a few seconds, with its Undo (UX 4.1)
+    const switchText = el('span', { class: 'ccnt-switch-note__text' });
+    const switchUndo = el('button', { type: 'button', class: 'btn btn-sm btn-link ccnt-switch-note__undo', on: { click: () => { switchNote.hidden = true; on.undo(); } } }, C.buttons.undo);
+    const switchNote = el('div', { class: 'ccnt-help ccnt-switch-note', role: 'status', hidden: true }, switchText, switchUndo);
+    modeRow.appendChild(switchNote);
+    let switchTimer = 0;
 
     // ---------------------------------------------------------------- an input row (the cell plot's selects)
     function selectsRow(field, axis, label) {
@@ -513,7 +520,18 @@ export function createControls({ D, id, model, on }) {
             return [el('details', { class: 'az-pop-section', open: true }, el('summary', { class: 'az-pop-section__title', text: O.sectionCount }),
                 el('div', { class: 'az-pop-section__body' }, el('p', { class: 'az-pop-help ccnt-order-table', text: O.tableInput })))];
         }
-        if (!isGroupingAxis(info)) return [];
+        if (!isGroupingAxis(info)) {
+            // a column of categories (not a number, not binned): Edit names and order… makes a grouping of it and uses that (UX 4.1)
+            if (p.source.type !== 'obs' || p.binning || m.isNumeric(p.source)) return [];
+            const row = C.rows[field] || field;
+            const edit = el('button', { type: 'button', class: 'btn btn-sm btn-outline-primary az-pop-order__edit ccnt-make-grouping',
+                on: { click: () => { entry.pop.close('button'); on.makeGrouping(field); } } }, O.edit);
+            const refusal = switchRefusal(p, O);
+            if (refusal) { edit.disabled = true; edit.title = refusal; }
+            return [el('details', { class: 'az-pop-section az-pop-order', open: true }, el('summary', { class: 'az-pop-section__title', text: O.sectionCount }),
+                el('div', { class: 'az-pop-section__body' }, el('p', { class: 'az-pop-help', text: O.columnHelp }), edit,
+                    el('p', { class: 'az-pop-help', text: O.makes(p.source.key, row) })))];
+        }
         const title = m.titleOf(p.source) || p.source.key;
         return [orderSection(document, {
             title: O.sectionCount, grouping: title, plot: plotLine(m.config, field, title, O), status: info.orderStatus,
@@ -1133,6 +1151,13 @@ export function createControls({ D, id, model, on }) {
 
     return {
         element,
+        /** Say what the last step did, with its Undo, for 6 seconds. */
+        say(text) {
+            switchText.textContent = text;
+            switchNote.hidden = false;
+            clearTimeout(switchTimer);
+            switchTimer = setTimeout(() => { switchNote.hidden = true; }, 6000);
+        },
         /** Where the sets of Venn and UpSet are drawn (V1). */
         setsElement: setsSlot,
         /** The Plot Options button: the panel mounts the shared pop-over on it (WP-5a). */
