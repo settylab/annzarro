@@ -130,21 +130,10 @@ export function labelEdges(camera, aspect) {
 }
 
 /**
- * The angle (Plotly's textangle: degrees, clockwise) of the edge an axis's labels stand on, as drawn: Rotation ▸ Along
- * the axis. The edge's two ends are projected as Plotly's camera does, in perspective, in the scene's box (each axis
- * from -aspect/2 to aspect/2, the floor at the bottom), and the angle turned to read left to right (-90 to 90).
- * @param {'x'|'y'} dim
- * @param {'min'|'max'} edge - the edge across the box the labels stand on
- */
-function axisAngle(dim, edge, aspect, camera) {
-    return edgeOnScreen(dim, edge, aspect, camera).angle;
-}
-
-/**
- * The edge's angle on screen (as axisAngle) and which way is out of the box there: `outward` is the screen direction
+ * The angle on screen (Plotly's textangle: degrees, clockwise, turned to read left to right, -90 to 90) of the edge an axis's labels stand on, as drawn (Rotation ▸ Along the axis; the edge's two ends projected as Plotly's camera does, in perspective, in the scene's box) and which way is out of the box there: `outward` is the screen direction
  * (x right, y down) from the edge's middle away from the box's centre line.
  */
-function edgeOnScreen(dim, edge, aspect, camera) {
+export function edgeOnScreen(dim, edge, aspect, camera) {
     const look = lookOf(camera);
     const eye = look.eye;
     const forward = unit(minus(look.center || DEFAULT_CAMERA.center, eye));
@@ -167,17 +156,36 @@ function edgeOnScreen(dim, edge, aspect, camera) {
 
 /**
  * Rotation ▸ Across the axis: perpendicular to the edge on screen, each name running straight out of the box from its
- * tick, so names along a dense edge stand side by side instead of end to end. The anchor follows: a name whose text
- * runs outward starts at its tick (left), else it ends there (right).
+ * tick, so names along a dense edge stand side by side instead of end to end. Its angle; the end at the tick is
+ * `anchorFor`'s, like every angle's.
  */
 function acrossAxis(dim, edge, aspect, camera) {
-    const { angle, outward } = edgeOnScreen(dim, edge, aspect, camera);
-    let deg = angle + 90;
+    let deg = edgeOnScreen(dim, edge, aspect, camera).angle + 90;
     if (deg > 90) deg -= 180;
-    const t = deg * Math.PI / 180;
-    // the text's direction on screen (y down) at Plotly's clockwise angle
-    const runsOut = Math.cos(t) * outward.x + Math.sin(t) * outward.y > 0;
-    return { angle: Math.round(deg * 10) / 10, xanchor: runsOut ? 'left' : 'right' };
+    return Math.round(deg * 10) / 10;
+}
+
+/** How near to along the edge (|d . o|, the text's direction against the edge's outward normal) the text runs with its anchor kept to the screen side: about 10 degrees. */
+const ALONG_EDGE = 0.17;
+
+/**
+ * Which end of a label sits on its tick: the rule of design 8.2, a label always extends away from the scene.
+ * `justify` (Left, Right, Center) sets it. Level text (angle 0) takes `side`, the anchor of the screen side the axis is on.
+ * Any other angle: with d the direction the text runs on screen (x right, y down, Plotly's clockwise angle) and o the
+ * outward normal of the label's edge on screen, the text STARTS at its tick (`left`) when d . o > 0 and ENDS there
+ * (`right`) when d . o < 0, so its far end is never nearer the box than its tick. Text that runs along the edge
+ * (|d . o| under ALONG_EDGE) has neither end away, and keeps `side`.
+ * @param {{angle: number, outward: {x: number, y: number}, side: 'left'|'right', justify?: string}} given
+ * @returns {'left'|'right'|'center'}
+ */
+export function anchorFor({ angle, outward, side, justify }) {
+    if (JUSTIFY.includes(justify)) return justify;
+    if (!angle) return side;
+    const t = angle * Math.PI / 180;
+    const n = Math.hypot(outward.x, outward.y) || 1;
+    const along = (Math.cos(t) * outward.x + Math.sin(t) * outward.y) / n;
+    if (Math.abs(along) < ALONG_EDGE) return side;
+    return along > 0 ? 'left' : 'right';
 }
 
 /**
@@ -244,20 +252,14 @@ export function sceneLabels(spec, camera) {
         const other = spec[dim === 'x' ? 'y' : 'x'];
         const across = edgeAt(sides[dim].edge, other.extent);
         const shown = axis.labels.length <= LABELS_3D_MAX;
-        const perpendicular = opts.rotation === 'across' ? acrossAxis(dim, sides[dim].edge, spec.aspect, camera) : null;
-        const angle = perpendicular ? perpendicular.angle : opts.rotation === 'along' ? axisAngle(dim, sides[dim].edge, spec.aspect, camera)
+        const edgeShape = edgeOnScreen(dim, sides[dim].edge, spec.aspect, camera);
+        const angle = opts.rotation === 'across' ? acrossAxis(dim, sides[dim].edge, spec.aspect, camera)
+            : opts.rotation === 'along' ? edgeShape.angle
             : opts.rotation === 'xvertical' ? (dim === 'x' ? 90 : 0) : typeof opts.rotation === 'number' ? opts.rotation : 0;
-        // Across picks the end that runs out of the box, unless Justify sets the anchor
-        // A vertical label (X vertical, Angle 90) hangs down from its tick, away from the scene, whichever side the axis is on:
-        // the text reads top to bottom at +90, so it starts at its tick (left); at -90 it ends there (right). The screen
-        // side the axis is on sets the anchor only for labels that run along the screen (Plotly anchors the turned box).
-        const vertical = Math.abs(angle) >= VERTICAL_FROM && !JUSTIFY.includes(opts.justify);
-        const xanchor = vertical ? (angle > 0 ? 'left' : 'right')
-            : perpendicular && !JUSTIFY.includes(opts.justify) ? perpendicular.xanchor : sides[dim].xanchor;
+        const xanchor = anchorFor({ angle, outward: edgeShape.outward, side: sides[dim].xanchor, justify: opts.justify });
         if (axis.title) {
             // square to the edge as drawn (in perspective; x right, y down), on the side out of the box: the label band is
             // a strip along the edge, so this is the shortest way past it
-            const edgeShape = edgeOnScreen(dim, sides[dim].edge, spec.aspect, camera);
             const e = edgeShape.angle * Math.PI / 180;
             let ux = -Math.sin(e);
             let uy = Math.cos(e);
@@ -313,7 +315,7 @@ function zLabels(spec, camera, pad, fontPx, lineH) {
     for (const v of labelled) {
         const text = fmt(v);
         widest = Math.max(widest, text.length);
-        out.push({ name: 'z label', x: cx, y: cy, z: v, text, showarrow: false, font: spec.font, xanchor: 'right', yanchor: 'middle',
+        out.push({ name: 'z label', x: cx, y: cy, z: v, text, showarrow: false, font: spec.font, xanchor: anchorFor({ angle: 0, outward: { x: -1, y: 0 }, side: 'right' }), yanchor: 'middle',
             xshift: -pad, yshift: 0, textangle: 0 });
     }
     if (spec.zTitle) {
