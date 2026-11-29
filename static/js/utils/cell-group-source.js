@@ -42,6 +42,7 @@ import { DataManager } from '../data-manager.js';
 import { datasetLayersNow } from './score-source.js';
 import { GROUP_COLOURS, grouped, groupOf, groupLegendLabel } from './categories.js';
 import { VOCABULARY } from './vocabulary.js';
+import { shownCodes, offIndexes } from './group-shown-codes.js';
 import { createGroupTable } from '../panels/cell-grouping/table-column.js';
 
 const W = VOCABULARY.word;
@@ -159,12 +160,14 @@ function partsOf(id, reply, names) {
 /** codes -> {names, values}: a hover line's values, one per cell, made once per codes and names. */
 const HOVER = new WeakMap();
 
-function hoverValues(codes, MISSING, names) {
+function hoverValues(codes, MISSING, names, ord) {
     const was = HOVER.get(codes);
-    if (was && was.names === names) return was.values;
+    if (was && was.names === names && was.ord === ord) return was.values;
     const none = W.notInAnyGroup;
-    const values = Array.from(codes, (c) => (c === MISSING ? none : names[c]));
-    HOVER.set(codes, { names, values });
+    // a cell of a group that is turned off still says which group it is in
+    const off = new Set(offIndexes(ord));
+    const values = Array.from(codes, (c) => (c === MISSING ? none : (off.has(c) ? VOCABULARY.order.off.hoverOff(names[c]) : names[c])));
+    HOVER.set(codes, { names, ord, values });
     return values;
 }
 
@@ -176,13 +179,13 @@ function hoverValues(codes, MISSING, names) {
  * @param {string[]} names - the group names (group-sources.js `namesOf`), one per group of the reply
  * @param {{hover?: boolean}} [opts]
  */
-function groupSeries(id, values, names, { hover = false } = {}) {
-    const { codes } = values;
-    const MISSING = missingOf(codes);
+function groupSeries(id, values, names, { hover = false, ord = null } = {}) {
+    const MISSING = missingOf(values.codes);
+    const codes = shownCodes(values.codes, ord, MISSING);
     const parts = partsOf(id, values.reply, names);
     const series = { type: 'categorical', codes, MISSING, categories: names, colours: parts.colours, rankOf: parts.rankOf, ranked: false,
         groupNames: null, missingLabel: NOT_IN_ANY_GROUP, coverage: Coverage.complete(codes.length, 'cells') };
-    if (hover) series.values = hoverValues(codes, MISSING, names);
+    if (hover) series.values = hoverValues(values.codes, MISSING, names, ord);
     return series;
 }
 
@@ -193,9 +196,9 @@ function groupSeries(id, values, names, { hover = false } = {}) {
  * @param {{codes: ArrayBufferView, reply: Object}} values
  * @param {string[]} names
  */
-function groupLargeSeries(id, values, names) {
-    const { codes } = values;
-    const MISSING = missingOf(codes);
+function groupLargeSeries(id, values, names, ord = null) {
+    const MISSING = missingOf(values.codes);
+    const codes = shownCodes(values.codes, ord, MISSING);
     const parts = partsOf(id, values.reply, names);
     const missingLabel = NOT_IN_ANY_GROUP;
     if (parts.many) return { type: 'categorical', codes, MISSING, categories: [], ranked: true, groupNames: parts.groupNames, missingLabel };
@@ -386,6 +389,8 @@ function binding() {
             stale: (rec, snap) => (!!rec.drawnKey && !!snap.title && snap.title !== rec.setting.label)
                 // drawn again when a color was changed in the grouping (no request: the colors are read from its recipe)
                 || (!!rec.drawnColours && !!snap.values && !!snap.values.reply && groupSources().sources.coloursOf(rec.setting.key, snap.values.reply) !== rec.drawnColours)
+                // and when a group was turned off or on (a display fact: no request)
+                || (!!rec.drawnOrder && !!snap.values && !!snap.values.reply && groupSources().sources.orderOf(rec.setting.key, snap.values.reply) !== rec.drawnOrder)
                 || (rec.drawnKey === null && rec.drawnKind !== undefined && coverageKindOf(snap) !== rec.drawnKind),
             refresh: refreshPanel,
             visibilityChanged: () => groupSources().sources.visibilityChanged(),
@@ -425,7 +430,9 @@ function loadGroupSeries(setting, { host, role, expected, unit = 'cells', large 
         binding().paint(host);
         const names = groupSources().sources.namesOf(setting.key, snap.values.reply);
         rec.drawnColours = groupSources().sources.coloursOf(setting.key, snap.values.reply);
-        return large ? groupLargeSeries(setting.key, snap.values, names) : groupSeries(setting.key, snap.values, names, { hover: isHover(role) });
+        const ord = groupSources().sources.orderOf(setting.key, snap.values.reply);
+        rec.drawnOrder = ord;
+        return large ? groupLargeSeries(setting.key, snap.values, names, ord) : groupSeries(setting.key, snap.values, names, { hover: isHover(role), ord });
     }
     rec.drawnKey = null;
     rec.drawnKind = coverageKindOf(snap);

@@ -127,3 +127,28 @@ def test_the_collected_small_group_has_no_switch_and_says_where_it_is_controlled
     _row_menu(page, last)
     off = page.evaluate("(m) => { const b = document.querySelector(m + \" [data-item='off']\"); return [b.getAttribute('aria-disabled'), b.title]; }", ROWMENU)
     assert off == ["true", "The collected small group is controlled in Settings, Small groups."], off
+
+
+def test_export_csv_lists_a_group_that_is_off_with_shown_no_and_the_shares_still_sum_to_the_same(page):
+    import csv
+    import io
+    import pathlib
+
+    def rows(entries):
+        _start(page, groupOverrides=entries)
+        with page.expect_download() as info:
+            page.click(f"{A} .cgg__export")
+        return list(csv.reader(io.StringIO(pathlib.Path(info.value.path()).read_text())))
+
+    def total(table):
+        return sum(float(r[3].rstrip("%")) for r in table[1:])
+
+    on = rows([])
+    off = rows([NK])
+    assert off[0] == ["Key", "Name", "Cells", "Share", "Shown"]
+    assert len(off) == len(on), "every group is a line, the one that is off too"
+    assert [r[4] for r in on[1:]] == ["yes"] * 6
+    by_name = {r[1]: r for r in off[1:]}
+    assert by_name["NK cell"][4] == "no" and by_name["NK cell"][2] == "200", "its cells and share are there"
+    assert [r[4] for r in off[1:]].count("no") == 1
+    assert abs(total(off) - total(on)) < 1e-9, "the shares sum the same"

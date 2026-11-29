@@ -1032,7 +1032,7 @@ function mount(host, ctx) {
             download('groups-cross-table.csv', crossCsv(model.cross, [model.factor(0), model.factor(1)]));
             return;
         }
-        download('groups.csv', listCsv({ rows: model.rows.filter((r) => !r.empty && !r.off), columns: listColumns() }));
+        download('groups.csv', listCsv({ rows: model.rows.filter((r) => !r.empty), columns: listColumns() }));
     }
 
     // ---------------------------------------------------------------------------------- update

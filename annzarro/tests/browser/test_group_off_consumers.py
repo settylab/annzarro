@@ -1,0 +1,98 @@
+"""A group turned off, as the plots and lists that read the grouping see it (group-states-082.md 2): the group is not shown as a
+group, its cells stay in it for every count. Turning a group off is a display fact (`off: true` in the group's entry): nothing is
+asked of the server.
+
+1.  A Cell Plot coloured by the grouping: no legend entry for the group, its cells drawn as cells in no group.
+2.  A Gene Plot coloured by a statistic of one group: the group is not listed, a plot that holds it says "Group off" and asks for
+    nothing, and draws again by itself when the group is turned on.
+
+Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWSER=1.
+"""
+import os
+
+import pytest
+
+if os.environ.get("ANNZARRO_REQUIRE_BROWSER") == "1":
+    import playwright.sync_api as playwright  # noqa: E402,F401
+else:
+    playwright = pytest.importorskip("playwright.sync_api")
+
+from annzarro.tests.browser import waits  # noqa: E402
+from annzarro.tests.browser.test_cell_group_plots import (  # noqa: E402,F401  (fixtures: served, page)
+    C, GA, P, TYPES, _computes, _grouping, _open, _plot, _traces, _wait_legend, by, page, served)
+from annzarro.tests.browser.test_memory_guard import until  # noqa: E402
+
+G = f'.tile[data-tile-id="{GA}"]'
+OFF = {"name": "NK cell", "key": ["c:NK cell"], "off": True}
+
+
+def _set_overrides(page, entries):
+    """What the grouping's menu does: the entries of `groupOverrides` set on the panel (an edit of display fields)."""
+    page.evaluate("""([id, entries]) => { const p = window.PanelManager.getPanel(id);
+        p.updateConfig({ groupOverrides: entries.length ? entries : undefined }); }""", [GA, entries])
+
+
+def _names(page):
+    return [t[0] for t in _traces(page)]
+
+
+def test_a_cell_plot_draws_a_group_that_is_off_as_cells_in_no_group_and_follows_the_switch(page, served):
+    _open(page, served, {P: _plot(color=by(GA)), GA: _grouping(groupOverrides=[OFF])}, open_ids=(P, GA))
+    _wait_legend(page, ["B cell"])
+    names = _traces(page)
+    assert "NK cell" not in [n[0] for n in names], names
+    grey = [n for n in names if n[0] == "Not in any group"]
+    assert grey and grey[0][2] == 200, names                     # the 200 NK cells are drawn, as cells in no group
+    assert [n[0] for n in names if n[0] in TYPES] == [t for t in TYPES if t != "NK cell"], "the other groups keep their order"
+    asked = len(_computes(page))
+    # turned on again: the group is back in the legend, with its colour, and nothing was asked
+    _set_overrides(page, [])
+    _wait_legend(page, ["NK cell"])
+    assert "Not in any group" not in _names(page)
+    waits.expect_stays(lambda: len(_computes(page)) == asked, "a switch asks the server for nothing", page=page, seconds=0.8)
+    _set_overrides(page, [OFF])
+    until(page, "([t]) => { const gd = document.querySelector(t + ' .js-plotly-plot'); return !!gd && !gd.data.some(d => d.name === 'NK cell'); }", [C])
+
+
+# ------------------------------------------------------------------ 2. a Gene Plot holding the group
+
+def test_a_gene_plot_holding_a_group_that_is_off_says_so_asks_for_nothing_and_draws_when_it_is_turned_on(page, served):
+    import json as _json
+    from annzarro.tests.browser import test_gene_plot_group_stat as gs
+    stat = gs._stat(column=_json.dumps(["c:NK cell"], separators=(",", ":")), groupWas=["NK cell"])
+    _open_gene(page, served, {gs.G: gs._plot(color=stat), gs.GA: gs._grouping(groupOverrides=[OFF])}, (gs.G, gs.GA))
+    until(page, "(t) => { const n = document.querySelector(t + ' .score-notice'); return !!n && n.dataset.state === 'groupOff'; }", gs.C, timeout=60)
+    note = gs._notice(page)
+    assert note["text"].startswith("'NK cell' is turned off in 'Grouping 1'."), note
+    assert page.evaluate("(t) => [...new Set([...document.querySelectorAll(t + ' [data-ps-action]')].map((b) => b.dataset.psAction))].sort()", gs.C) == ["score-choose", "score-open"]
+    waits.expect_stays(lambda: not gs._genes(page), "a group that is off asks for nothing", page=page, seconds=1.0)
+    # it is not in the list of groups to choose, and the held one is marked
+    members = [m[1] for m in gs._members(page)]
+    assert "NK cell" not in members and "NK cell (turned off)" in members, members
+    assert [m for m in gs._members(page) if m[1] == "NK cell (turned off)"][0][2] is True, "marked, and not a choice"
+    page.evaluate("([id]) => window.PanelManager.getPanel(id).updateConfig({ groupOverrides: undefined })", [gs.GA])
+    until(page, "(t) => !document.querySelector(t + ' .score-notice')", gs.C, timeout=60)
+    gs._wait_colours(page, 40)
+    assert gs._genes(page), "turned on: drawn, with one request for the group"
+
+
+def _open_gene(page, served, configs, open_ids):
+    from annzarro.tests.browser import test_gene_plot_group_stat as gs
+    gs._open(page, served, configs, open_ids)
+
+
+# ------------------------------------------------------------------ 3. a Cell Table's column and Export cells
+
+def test_a_cell_table_column_and_export_cells_leave_the_cells_of_a_group_that_is_off_without_a_group_and_keep_their_rows(page, served):
+    from annzarro.tests.browser import test_grouping_group_names as gn
+    table = {"id": gn.TA, "title": "Table 1", "columns": [{"type": "obs", "key": "cell_type", "column": ""}, by(GA)]}
+    gn._open(page, served, {GA: _grouping(groupOverrides=[OFF]), gn.TA: table}, (GA, gn.TA))
+    until(page, "(box) => [...document.querySelectorAll(box + ' .dataTables_scrollHead th')].some(th => th.textContent.trim() === 'Grouping 1')", gn.TBOX)
+    column = page.evaluate("""(box) => { const dt = $(box + ' .dataTables_scrollBody table').DataTable();
+        const i = [...document.querySelectorAll(box + ' .dataTables_scrollHead th')].findIndex(th => th.textContent.trim() === 'Grouping 1');
+        return [...new Set(dt.rows().indexes().toArray().map(r => String(dt.cell(r, i).render('display')).replace(/<[^>]+>/g, '').trim()))]; }""", gn.TBOX)
+    assert "NK cell" not in column and "Not in any group" in column and "B cell" in column, column
+    cells = gn._download_rows(page, f"{G} .cgg__export-cells")
+    assert len(cells) - 1 == 1200, "every cell keeps its row"
+    assert "NK cell" not in {row[1] for row in cells[1:]} and "B cell" in {row[1] for row in cells[1:]}
+    assert sum(1 for row in cells[1:] if row[1] == "Not in any group") == 200 or sum(1 for row in cells[1:] if row[1] in ("", "Not in any group")) == 200
