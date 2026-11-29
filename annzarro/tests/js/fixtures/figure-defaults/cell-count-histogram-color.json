@@ -1,0 +1,128 @@
+{
+ "data": [
+  {
+   "type": "bar",
+   "orientation": "v",
+   "x": [
+    0,
+    1,
+    2
+   ],
+   "y": [
+    1,
+    2,
+    4
+   ],
+   "marker": {
+    "color": "#1f77b4"
+   },
+   "hovertext": [
+    "p × u<br>Cells: 1<br>Share: 0.067",
+    "q × u<br>Cells: 2<br>Share: 0.133",
+    "r × u<br>Cells: 4<br>Share: 0.267"
+   ],
+   "hoverinfo": "text",
+   "showlegend": true,
+   "cliponaxis": false,
+   "name": "u"
+  },
+  {
+   "type": "bar",
+   "orientation": "v",
+   "x": [
+    0,
+    1,
+    2
+   ],
+   "y": [
+    0,
+    3,
+    5
+   ],
+   "marker": {
+    "color": "#ff7f0e"
+   },
+   "hovertext": [
+    "p × v<br>Cells: 0<br>Share: 0",
+    "q × v<br>Cells: 3<br>Share: 0.2",
+    "r × v<br>Cells: 5<br>Share: 0.333"
+   ],
+   "hoverinfo": "text",
+   "showlegend": true,
+   "cliponaxis": false,
+   "name": "v"
+  }
+ ],
+ "layout": {
+  "paper_bgcolor": "rgba(0,0,0,0)",
+  "plot_bgcolor": "#ffffff",
+  "font": {
+   "color": "#000000",
+   "family": "\"Open Sans\", verdana, arial, sans-serif",
+   "size": 12
+  },
+  "uniformtext": {
+   "mode": "hide",
+   "minsize": 8
+  },
+  "margin": {
+   "l": 60,
+   "r": 20,
+   "t": 20,
+   "b": 50
+  },
+  "barmode": "stack",
+  "bargap": 0.02,
+  "showlegend": true,
+  "legend": {
+   "title": {
+    "text": "b"
+   }
+  },
+  "xaxis": {
+   "color": "#000000",
+   "gridcolor": "#e6e6e6",
+   "zerolinecolor": "#cccccc",
+   "automargin": true,
+   "title": {
+    "text": "a"
+   },
+   "tickmode": "array",
+   "tickvals": [
+    0,
+    1,
+    2
+   ],
+   "ticktext": [
+    "p",
+    "q",
+    "r"
+   ],
+   "gridwidth": 1,
+   "showline": false
+  },
+  "yaxis": {
+   "color": "#000000",
+   "gridcolor": "#e6e6e6",
+   "zerolinecolor": "#cccccc",
+   "automargin": true,
+   "title": {
+    "text": "Cell count"
+   },
+   "rangemode": "tozero",
+   "gridwidth": 1,
+   "showline": false
+  },
+  "meta": {
+   "azLegendPosition": "right",
+   "azLegendColumns": 1,
+   "azLegendGap": 24
+  }
+ },
+ "legendShown": {
+  "entries": 2,
+  "shown": 2,
+  "more": 0,
+  "proxies": false
+ }
+}
