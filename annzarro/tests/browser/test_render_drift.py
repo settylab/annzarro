@@ -626,6 +626,8 @@ COUNT_VOCABULARY = [
         r.choice([{"image": True}, {"lines": True}, {"fill": True}, {"fill": True, "lines": True}, {"image": True, "points": True},
                   {"lines": True, "points": True}])),
     lambda r: (lambda v: (f"pointSize {v}", _update(CC, {"pointSize": v})))(r.choice([2, 6])),
+    # the Plot Options text colour (0.8.2): every text of the plot follows it, set or cleared
+    lambda r: (lambda v: (f"text colour {v}", _update(CC, {"look": v})))(r.choice([None, {"textColor": "#cc3300"}, {"textColor": "#0033cc"}])),
     lambda r: (lambda v: (f"color {v}", _update(CC, {"color": v})))(
         r.choice([None, {"map": "Reds"}, {"map": "RdBu", "reverse": True}, {"min": 0, "max": 50}, {"palette": "tab10"}, {"slices": "levels"}])),
 ]
@@ -770,6 +772,7 @@ CELL_GENE_VOCABULARY = [
     lambda r: (lambda v: (f"printValues {v}", _update(CG, {"printValues": v})))(r.choice([True, None])),
     lambda r: (lambda v: (f"dotSizes {v}", _update(CG, {"dotSizes": v})))(r.choice([None, [5, 30]])),
     lambda r: (lambda v: (f"gap {v}", _update(CG, {"gap": v})))(r.choice([None, 0, 3])),
+    lambda r: (lambda v: (f"text colour {v}", _update(CG, {"look": v})))(r.choice([None, {"textColor": "#cc3300"}, {"textColor": "#0033cc"}])),
     lambda r: (lambda v: (f"totals {v}", _update(CG, {"totals": v})))(r.choice([True, None])),
     lambda r: (lambda v: (f"legend {v}", _update(CG, {"legend": v})))(r.choice([None, {"colorBar": False}, {"sizeLegend": False, "strips": False}])),
     lambda r: (lambda v: (f"cluster {v}", _update(CG, {"cluster": v})))(r.choice([None, {"genes": "sections"}, {"groups": "all"}, {"genes": "sections", "groups": "all"}])),
