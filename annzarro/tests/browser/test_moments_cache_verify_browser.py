@@ -131,7 +131,11 @@ def _rewrite(store, kind):
         import zarr
         ia = zarr.open_array(os.path.join(_logged_dir(store), "indices"), mode="r+")
         k = (ia.shape[0] - 1) // INDICES_CHUNKS                         # the last indices chunk: its entries to other genes
-        sl = slice(k * INDICES_CHUNKS, ia.shape[0])
+        # whole rows only (gene j -> N_VAR-1-j within a row is a bijection: no (cell, gene) pair stored twice)
+        ptr = np.asarray(zarr.open_array(os.path.join(_logged_dir(store), "indptr"), mode="r")[:])
+        start = int(ptr[np.searchsorted(ptr, k * INDICES_CHUNKS, side="left")])
+        assert start < ia.shape[0], "a row starts inside the last indices chunk"
+        sl = slice(start, ia.shape[0])
         ia[sl] = (gstore.N_VAR - 1 - np.asarray(ia[sl])).astype(ia.dtype)
     age_recent(store, 400)                                             # written a while ago: settled
 

@@ -90,8 +90,13 @@ def test_an_indices_chunk_rewritten_is_seen_when_indices_and_data_are_chunked_di
     assert_matches_disk(build(path)[0], on_disk(path), "first build")
     ia = zarr.open_array(os.path.join(path, "X", "indices"), mode="r+")
     k = (ia.shape[0] - 1) // indices_chunks                       # the last indices chunk
-    sl = slice(k * indices_chunks, ia.shape[0])
-    ia[sl] = (x.shape[1] - 1 - np.asarray(ia[sl])).astype(ia.dtype)    # same bytes (uncompressed), entries moved to other genes
+    # whole rows only (the first row that starts inside the chunk, to the end): gene j -> n_var-1-j is a bijection within a
+    # row, so no (cell, gene) pair is stored twice; same bytes (uncompressed), entries moved to other genes
+    ptr = np.asarray(zarr.open_array(os.path.join(path, "X", "indptr"), mode="r")[:])
+    start = int(ptr[np.searchsorted(ptr, k * indices_chunks, side="left")])
+    assert start < ia.shape[0], "a row starts inside the last indices chunk"
+    sl = slice(start, ia.shape[0])
+    ia[sl] = (x.shape[1] - 1 - np.asarray(ia[sl])).astype(ia.dtype)
     then = time.time() - 30
     os.utime(os.path.join(path, "X", "indices", str(k)), (then, then))  # an ordinary write 30 s ago: its mtime moved
     assert_matches_disk(build(path)[0], on_disk(path),
