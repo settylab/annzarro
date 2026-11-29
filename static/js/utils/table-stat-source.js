@@ -26,6 +26,8 @@ import { createHostBinding, isVisible, panelIdOf } from './host-binding.js';
 import { registerSource, SourceUnavailable } from './source-registry.js';
 import { registerPanelSourceType } from './panel-references.js';
 import { groupSources } from './group-host.js';
+import { createStoreRetry } from './store-retry.js';
+import { KEPT_STATES } from './group-stat-source.js';
 import { VOCABULARY } from './vocabulary.js';
 import { layerFacts, datasetLayersNow } from './score-source.js';
 import { STATISTIC_INFO } from './group-statistics.js';
@@ -68,6 +70,7 @@ function tableTitle(setting) {
 
 const kindsNow = () => layerFacts(datasetLayersNow() || [M.DEFAULT_LAYER]).kinds;
 const layersNow = () => datasetLayersNow() || [M.DEFAULT_LAYER];
+const layoutsNow = () => layerFacts(datasetLayersNow() || [M.DEFAULT_LAYER]).layouts;
 
 /** Write into a consumer's setting what it is called: `label`, the table's title, and the two lines a colour bar is titled by. */
 function nameSetting(setting) {
@@ -95,9 +98,10 @@ const aggregate = {
     },
     entryOf: (setting) => setting.key,
     layerOf: (setting) => M.layerOf(setting),
+    // graded as the group's menu is: z-score mean is offered on a CSC, CSR or dense layer, once the layer's layout is known
     methods: (setting) => ({
-        options: M.statMenu(setting, kindsNow()).options.map((o) => ({ value: o.value, name: STATISTIC_INFO.find((m) => m.value === o.value).label,
-            symbol: STAT_SYMBOLS[o.value], ...(o.value === M.ZSCORE ? { disabled: true, title: VOCABULARY.cellGene.zscoreCannot.table } : { disabled: !!o.disabled, title: o.title || '' }) })),
+        options: M.statMenu(setting, kindsNow(), layoutsNow()).options.map((o) => ({ value: o.value, name: STATISTIC_INFO.find((m) => m.value === o.value).label,
+            symbol: STAT_SYMBOLS[o.value], disabled: !!o.disabled, title: o.title || '' })),
         chosen: M.statOf(setting)
     }),
     layers: (setting) => M.layerMenu(setting, kindsNow(), layersNow()),
@@ -120,6 +124,8 @@ const VOCAB = Object.freeze({
         unset(snap, f) {
             return f.out('unset', 'notice', 'No table', 'No cell table is chosen.', '', [f.choose]);
         },
+        // a z-score against the kept gene statistics: the group's own notices (utils/group-stat-source.js)
+        ...KEPT_STATES,
         empty(snap, f) {
             return f.out('empty', 'notice', 'No cells', `${f.t} has no rows, so there is nothing to draw.`, 'Clear its filter, or choose another table.', [f.open, f.choose]);
         }
@@ -144,7 +150,7 @@ function stillUsed(rec) {
     const panel = rec.panelId ? PanelManager.getPanel(rec.panelId) : null;
     if (!panel || typeof panel.getConfig !== 'function') return true;
     const s = panel.getConfig()[rec.role];
-    return !!(s && s.type === TYPE && s.key === rec.tableId && M.layerOf(s) === rec.layer);
+    return !!(s && s.type === TYPE && s.key === rec.tableId && M.layerOf(s) === rec.layer && (M.statOf(s) === M.ZSCORE) === rec.z);
 }
 
 function refreshPanel(host) {
@@ -174,21 +180,28 @@ const PROVIDER = 'plot-table-stat';
 let _binding = null;
 
 /** The handle a record reads: the moments of the table's cells, asked as a group source of the table's own (`M.tableCellsId`). */
-function openRecord(host, role, setting, onChange) {
+function openRecord(host, role, setting, onChange, opts = {}) {
     const { sources } = groupSources();
     const id = setting.key;
     const consumer = { kind: 'plot', role, panelId: panelIdOf(host), host };
-    const rec = { tableId: id, layer: M.layerOf(setting), consumer, handle: null };
-    const withTitle = (snap) => ({ ...snap, title: snap.title || tableTitle({ key: id }) });
+    const z = M.statOf(setting) === M.ZSCORE;
+    const rec = { tableId: id, layer: M.layerOf(setting), z, consumer, handle: null };
+    // a layer being written to is asked again by itself, then offered Retry (A5 P0), as for a cell group
+    let note = () => {};
+    const series = createStoreRetry({ retry: () => moments.retry(), visible: () => isVisible(host), timers: opts.timers });
+    const withTitle = (snap) => ({ ...snap, title: snap.title || tableTitle({ key: id }), layer: rec.layer, keepAsking: !series.exhausted() });
     const moments = sources.watchGenes(M.tableCellsId(id), {
-        consumer, option: { group: M.IN_GROUP, layer: M.layerOf(setting), member: true }, visible: () => isVisible(host), onChange: (snap) => onChange(withTitle(snap))
+        consumer, option: { group: M.IN_GROUP, layer: M.layerOf(setting), member: true, ...(z ? { transform: 'zscore' } : {}) },
+        visible: () => isVisible(host), onChange: () => note()
     });
+    const read = () => withTitle(moments.read());
+    note = () => { series.observe(read()); onChange(read()); };
     rec.handle = {
-        read: () => withTitle(moments.read()),
-        release: () => moments.release(),
+        read,
+        release: () => { series.release(); moments.release(); },
         sharers: () => moments.sharers(),
         compute: () => moments.compute(),
-        retry: () => moments.retry(),
+        retry: () => { series.restart(); moments.retry(); },
         cancel: () => moments.cancel()
     };
     return rec;
@@ -199,7 +212,7 @@ function binding() {
         _binding = createHostBinding({
             id: PROVIDER,
             open: openRecord,
-            matches: (rec, setting) => rec.tableId === setting.key && rec.layer === M.layerOf(setting),
+            matches: (rec, setting) => rec.tableId === setting.key && rec.layer === M.layerOf(setting) && rec.z === (M.statOf(setting) === M.ZSCORE),
             describe,
             stillUsed,
             stale: (rec, snap) => (!!rec.drawnKey && !!rec.drawnValues && !!snap.values && snap.values !== rec.drawnValues)

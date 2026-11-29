@@ -228,6 +228,58 @@ function nameSetting(setting) {
 
 // ---------------------------------------------------------------------------------------------- notices
 
+/**
+ * The notices of a statistic taken against the kept gene statistics (the moments file): the question before the one pass that makes
+ * them, the layer changing under the read, the pass and the wait for another's, and the reply that brought them up to date. A cell
+ * group's states and a Cell Table's share them, so a z-score reads the same everywhere (A5 P3).
+ */
+export const KEPT_STATES = Object.freeze({
+    // a z-score mean on a layer whose reference (each gene's mean and SD over all cells) is not current: the question says
+    // that it is one pass over the layer, kept afterwards (G1d). The estimate's `reference` is the server's moments file.
+    awaiting(snap, f) {
+        const ref = snap.estimate && snap.estimate.reference;
+        if (!ref || !(ref.entries > 0)) return undefined;
+        const when = durationText(snap.estimate.seconds);
+        const layer = snap.layer || 'X';
+        const said = ref.state === 'update' ? VOCABULARY.reference.update(layer, when)
+            : VOCABULARY.reference.build(layer, when);
+        return f.out('awaiting', 'notice', f.tagOf('awaiting', 'Group statistic not computed'), `${said}${f.none}`, '',
+            [['score-compute', 'Compute'], f.choose]);
+    },
+    // the layer was being written to, or moved while it was read: no z-score was made; the other statistics still draw. The
+    // page asks again by itself (utils/store-retry.js), so there is no button until it has stopped asking
+    failed(snap, f) {
+        if (snap.reason !== 'store_changing') return undefined;
+        const layer = snap.layer || 'X';
+        if (snap.keepAsking === false) {
+            return f.out('changing', 'notice', VOCABULARY.reference.tags.changing, `${VOCABULARY.reference.stillChanging(layer)}${f.none}`, '', [['score-retry', 'Retry']]);
+        }
+        const statistic = VOCABULARY.cellGene.statistic.zscore_mean;
+        return f.out('changing', 'notice', VOCABULARY.reference.tags.changing, `${VOCABULARY.reference.changing(layer, statistic)}${f.none}`, '', []);
+    },
+    // this request is summing the layer for the reference, or is waiting for another that is: where it is, in the layer's words
+    computing(snap, f) {
+        const p = snap.progress;
+        if (!p || p.stage !== 'reference' || snap.notStarted) return undefined;
+        const queue = queueOf(p);
+        if (queue && queue.ahead > 0) return undefined;
+        const layer = snap.layer || 'X';
+        const share = Number(p.total) > 0 ? `${Math.min(100, Math.floor(100 * (Number(p.done) || 0) / Number(p.total)))}%` : '';
+        const left = timeLeftText(p);
+        const said = p.waiting ? VOCABULARY.reference.waiting(layer, share) : VOCABULARY.reference.summing(layer, [share, left].filter(Boolean).join(' · '));
+        return f.out('computing', 'notice', f.tagOf('computing', 'Group statistic…'), `${said}${f.none}`, '', [['score-cancel', f.cancelLabel]]);
+    },
+    // the reply found the layer changed on disk and brought the reference up to date: said in the strip, not over the plot
+    ready(snap, f) {
+        const ref = snap.held ? null : snap.header && snap.header.reference;
+        if (!ref || ref.state !== 'updated') return undefined;
+        const layer = snap.layer || 'X';
+        const made = f.out('refreshed', 'notice', VOCABULARY.reference.tags.updated, VOCABULARY.reference.updated(layer), '', []);
+        // the tag's tooltip says how much was read again (the count means nothing in the sentence itself)
+        return { ...made, tag: { ...made.tag, title: VOCABULARY.reference.updatedDetail(ref.changed, ref.blocks, layer) }, blocksAxis: false, tagOnly: true };
+    },
+});
+
 /** What a group's notices call things (utils/source-notices.js): the grouping's words, with the group's own states. */
 const VOCAB = Object.freeze({
     thing: W.grouping, source: W.grouping, result: 'group statistic', Computing: 'Computing', progressUnit: 'values',
@@ -238,50 +290,7 @@ const VOCAB = Object.freeze({
         unset(snap, f) {
             return f.out('unset', 'notice', 'No group', 'No group is chosen.', '', [f.choose]);
         },
-        // a z-score mean on a layer whose reference (each gene's mean and SD over all cells) is not current: the question says
-        // that it is one pass over the layer, kept afterwards (G1d). The estimate's `reference` is the server's moments file.
-        awaiting(snap, f) {
-            const ref = snap.estimate && snap.estimate.reference;
-            if (!ref || !(ref.entries > 0)) return undefined;
-            const when = durationText(snap.estimate.seconds);
-            const layer = snap.layer || 'X';
-            const said = ref.state === 'update' ? VOCABULARY.reference.update(layer, when)
-                : VOCABULARY.reference.build(layer, when);
-            return f.out('awaiting', 'notice', f.tagOf('awaiting', 'Group statistic not computed'), `${said}${f.none}`, '',
-                [['score-compute', 'Compute'], f.choose]);
-        },
-        // the layer was being written to, or moved while it was read: no z-score was made; the other statistics still draw. The
-        // page asks again by itself (utils/store-retry.js), so there is no button until it has stopped asking
-        failed(snap, f) {
-            if (snap.reason !== 'store_changing') return undefined;
-            const layer = snap.layer || 'X';
-            if (snap.keepAsking === false) {
-                return f.out('changing', 'notice', VOCABULARY.reference.tags.changing, `${VOCABULARY.reference.stillChanging(layer)}${f.none}`, '', [['score-retry', 'Retry']]);
-            }
-            const statistic = VOCABULARY.cellGene.statistic.zscore_mean;
-            return f.out('changing', 'notice', VOCABULARY.reference.tags.changing, `${VOCABULARY.reference.changing(layer, statistic)}${f.none}`, '', []);
-        },
-        // this request is summing the layer for the reference, or is waiting for another that is: where it is, in the layer's words
-        computing(snap, f) {
-            const p = snap.progress;
-            if (!p || p.stage !== 'reference' || snap.notStarted) return undefined;
-            const queue = queueOf(p);
-            if (queue && queue.ahead > 0) return undefined;
-            const layer = snap.layer || 'X';
-            const share = Number(p.total) > 0 ? `${Math.min(100, Math.floor(100 * (Number(p.done) || 0) / Number(p.total)))}%` : '';
-            const left = timeLeftText(p);
-            const said = p.waiting ? VOCABULARY.reference.waiting(layer, share) : VOCABULARY.reference.summing(layer, [share, left].filter(Boolean).join(' · '));
-            return f.out('computing', 'notice', f.tagOf('computing', 'Group statistic…'), `${said}${f.none}`, '', [['score-cancel', f.cancelLabel]]);
-        },
-        // the reply found the layer changed on disk and brought the reference up to date: said in the strip, not over the plot
-        ready(snap, f) {
-            const ref = snap.held ? null : snap.header && snap.header.reference;
-            if (!ref || ref.state !== 'updated') return undefined;
-            const layer = snap.layer || 'X';
-            const made = f.out('refreshed', 'notice', VOCABULARY.reference.tags.updated, VOCABULARY.reference.updated(layer), '', []);
-            // the tag's tooltip says how much was read again (the count means nothing in the sentence itself)
-            return { ...made, tag: { ...made.tag, title: VOCABULARY.reference.updatedDetail(ref.changed, ref.blocks, layer) }, blocksAxis: false, tagOnly: true };
-        },
+        ...KEPT_STATES,
         gone(snap, f) {
             const d = describeGroupReference({ state: 'gone', was: snap.was, say: false }, snap.title || 'the grouping');
             return f.out('gone', 'warning', d.tag, d.text, '', [f.choose]);

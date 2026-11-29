@@ -520,3 +520,31 @@ def test_the_reservation_holds_the_universe_only_when_it_is_asked(layout):
     a, a_keep = route.genes_reservation(plain, N, cover_entries=1000, codes_held=True)
     b, b_keep = route.genes_reservation(asked, N, cover_entries=1000, codes_held=True)
     assert b_keep > a_keep and b > a
+
+
+# --- z-score mean of a table's cells (A5 P3) -------------------------------------------------------------------------
+
+@pytest.mark.parametrize("name", ["csc.zarr", "csr.zarr", "dense.zarr", "csr.h5ad"])
+@pytest.mark.parametrize("shown", ["all", "subset"])
+def test_a_tables_cells_z_score_against_every_cell_of_the_dataset_also_under_a_subset(client, layout, data, name, shown):
+    """Per gene ``clip((x - mu) / sd, -10, 10)`` of the table's cells, ``mu`` and ``sd`` over ALL dataset cells (population SD):
+    a subset changes which cells are the table's, never the reference."""
+    from annzarro.tests.core.moments_helpers import settle
+    from annzarro.tests.core.test_gene_moments_zscore import reference as z_reference
+    settle(str(layout / "data" / name))
+    wanted = cells(data, "T cell")
+    extra = {}
+    if shown == "subset":
+        rows, _ = cell_subset.select_indices(N, cell_subset.parse_spec(SUBSET), None)
+        on_shown, wanted = wanted[rows], np.zeros(N, dtype=bool)
+        wanted[rows] = on_shown
+        body = table(on_shown, layer="X", transform="zscore", clip=10, subset=SUBSET)
+    else:
+        body = table(wanted, layer="X", transform="zscore", clip=10)
+    frames, blocks = run(client, layout, body, name=name)
+    assert frames[-1]["n_group"] == int(wanted.sum()) > 0
+    got = blocks["moments"].reshape(gstore.N_VAR, 5)
+    want = z_reference(data.x, wanted, 10.0)
+    np.testing.assert_allclose(got[:, :3], want[:, :3], rtol=1e-9, atol=1e-9)
+    assert (got[3] == 0).all(), "gene 3 is zero in every cell: constant, no z-score"
+    assert got[0, 0] > 0
