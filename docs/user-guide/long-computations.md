@@ -180,11 +180,13 @@ them. On a layer stored by cell (CSR) or a dense layer a group is read cheaply, 
   refused with the reason.
 - **To clear it.** An admin's **Clear cache** (or `POST /api/v1/cache/reset`) removes the files of one dataset or of all;
   the next z-score mean sums the layer again. Deleting the `moments` folder does the same.
-- **What it cannot see.** A chunk rewritten with the same name, size **and** modification time (a copy tool that keeps times,
-  such as `cp -p` or `rsync -t`, over same-size chunks) looks unchanged to the listing, so the reference is kept. The way
-  out is an admin's **Clear cache** (Settings ▸ Server health ▸ Clear cache, or `POST /api/v1/cache/reset`); a Cell-Gene
-  Plot that reads a z-scored gene also compares what it reads with the reference and drops the file when they disagree,
-  so it may catch such a rewrite first.
+- **What it cannot see.** The listing compares each chunk file's name, size, modification time, change time and inode, so a
+  rewrite that restores the modification time (`cp -p`, `rsync -t`, `touch -r`) or swaps a file in is still seen: the change time
+  and the inode move. (A `chmod` also moves the change time, and costs one part being summed again, never a wrong value.) What
+  is left is a store whose listing carries no stamp of its own: a plain HTTP store that sends neither a size nor a time, which is
+  summed afresh in every request and kept nowhere. If you suspect a stale reference anyway, an admin's **Clear cache**
+  (Settings ▸ Server health ▸ Clear cache, or `POST /api/v1/cache/reset`) removes it; a Cell-Gene Plot that reads a z-scored
+  gene also compares what it reads with the reference and drops the file when they disagree.
 - **A remote store** ({doc}`remote-datasets`) is compared with its listing at most once a minute (a listing is several requests). It has no modification times: the listing's size and ETag take their place, a rewrite changes the ETag, and the two-second rule for a chunk being written does not apply.
   A rewrite inside that minute is seen by the next request after it, or at once by **Refresh dataset**.
 

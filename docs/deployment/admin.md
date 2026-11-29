@@ -66,7 +66,7 @@ cells, which the server sums once per layer and keeps in `<state dir>/cache/mome
 a cache: delete the folder, or use **Clear cache**, and they are made again on the next request. A file is at most
 `limits.moments_cache_mb`, all together at most `limits.moments_cache_total_mb` ({doc}`resource-limits`); the least
 recently used goes first. Only one process makes a file at a time (a lock file beside it, kept alive every 5 seconds and
-taken over after 60 seconds without a sign), and the others wait for it and show its progress. A build that is stopped
+taken over after 60 seconds without a sign, or at once when it names a process of this host that no longer exists), and the others wait for it and show its progress. A build that is stopped
 keeps the parts it has done. See {ref}`long-computations-reference`.
 
 Every file is replaced atomically (a temporary file renamed over the old one) and changed under

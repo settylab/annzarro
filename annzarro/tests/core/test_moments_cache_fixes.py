@@ -103,3 +103,44 @@ def test_a_failed_save_leaves_no_temporary_file_and_old_ones_are_swept(tmp_path,
 def _view(path):
     cm = mc.open_layer(get_reader(path), path, "X")
     return cm.__enter__()
+
+
+def _dead_pid():
+    import subprocess
+    import sys
+    p = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+    p.kill()
+    p.wait()
+    return p.pid
+
+
+@pytest.mark.skipif(os.name != "posix", reason="a process is looked up with kill 0 on posix only")
+def test_a_lock_of_a_dead_process_on_this_host_is_stale_at_once_and_other_locks_are_not(tmp_path):
+    import json
+    lock = mc._BuildLock(str(tmp_path / "f.npz"))
+
+    def make(pid, host):
+        with open(lock.path, "w") as fh:
+            json.dump({"pid": pid, "host": host, "started": time.time()}, fh)
+    make(_dead_pid(), mc._host())
+    assert lock.stale() is True, "its builder was killed: no 57 s wait for the heartbeat to run out"
+    make(os.getppid(), mc._host())
+    assert lock.stale() is False, "a live builder (it exists) holds it"
+    make(_dead_pid(), "some-other-host")
+    assert lock.stale() is False, "on another host only the heartbeat can tell"
+    with open(lock.path, "w") as fh:
+        fh.write("{}")
+    assert lock.stale() is False, "a lock with no holder written (an old version's) waits for its heartbeat"
+
+
+def test_a_build_takes_over_a_dead_builders_lock_at_once(tmp_path, x):
+    import json
+    path = settle(store.make_store(tmp_path / "s.zarr", x, "csr", "zarr"))
+    with mc.open_layer(get_reader(path), path, "X") as view:
+        lock = mc._BuildLock(mc.file_path(view))
+    os.makedirs(os.path.dirname(lock.path), exist_ok=True)
+    with open(lock.path, "w") as fh:
+        json.dump({"pid": _dead_pid(), "host": mc._host(), "started": time.time()}, fh)
+    began = time.time()
+    ref, _ = build(path)
+    assert time.time() - began < 5 and ref.built > 0

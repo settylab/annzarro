@@ -231,3 +231,71 @@ def test_an_http_store_listing_moves_when_a_chunk_changes(http_store):
     after = mc.list_fs_chunks(fs, url)
     assert after != before, (f"an HTTP store lists every chunk as {before[(0,)]!r} (size, stamp): the block signatures do "
                              "not depend on the content, so its moments file never invalidates")
+
+
+# 6 ------------------------------------------------------------------------------------------------------------------
+
+def test_a_remote_chunk_rewritten_is_summed_from_the_store_not_from_the_chunk_cache(tmp_path, x, monkeypatch):
+    """An HTTP-served store through the real route, with an S3-like listing (ETag = MD5 of the object, as S3 gives for a
+    single-part upload) in place of fsspec's HTTP one, which has no stamp at all (test 5) and cannot be called on zarr's
+    async file system. A chunk rewritten on the server moves its ETag; the block must be summed from the new bytes."""
+    import functools
+    import hashlib
+    import http.server
+    import json
+    import threading
+    pytest.importorskip("aiohttp")
+    from annzarro.core import remote
+    from annzarro.core import zarr_reader
+    from annzarro.server.core import create_app
+    from annzarro.tests.core.test_gene_moments_zscore_cached import bitset
+    from annzarro.tests.server.test_cell_groups_route import parse
+    port = next((p for p in (8929, 8928, 8927) if _free(p)), None)
+    if port is None:
+        pytest.skip("no port free in 8927-8929")
+    path = csr_store(tmp_path / "s.zarr", x)
+    handler = type("H", (http.server.SimpleHTTPRequestHandler,), {"log_message": lambda *a: None})
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", port), functools.partial(handler, directory=str(tmp_path)))
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+
+    def s3_listing(fs, array_path):
+        folder = os.path.join(str(tmp_path), array_path.split(f":{port}/", 1)[1])
+        out = {}
+        for name in os.listdir(folder):
+            if name.isdigit():
+                raw = open(os.path.join(folder, name), "rb").read()
+                out[(int(name),)] = (len(raw), '"' + hashlib.md5(raw).hexdigest() + '"')
+        return out
+    monkeypatch.setattr(mc, "list_fs_chunks", s3_listing)
+    for var in (remote.ENV_MODE, remote.ENV_ALLOWLIST, remote.ENV_CREDENTIALS, remote.ENV_CHUNK_CACHE):
+        monkeypatch.delenv(var, raising=False)
+    saved = remote.get_remote_policy()
+    url = f"http://127.0.0.1:{port}/s.zarr"
+    mask = np.zeros(x.shape[0], dtype=bool)
+    mask[20:70] = True
+    try:
+        zarr_reader.clear_cache()
+        client = create_app({"TESTING": True, "host": "127.0.0.1", "log_file": str(tmp_path / "t.log")}).test_client()
+
+        def ask():
+            body = {"shape": "genes", "member": "t", "sets": {"t": bitset(mask)}, "layer": "X", "transform": "zscore"}
+            resp = client.post("/api/v1/data/cell_groups", query_string={"dataset_path": url}, data=json.dumps(body),
+                               content_type="application/json")
+            assert resp.status_code == 200, resp.get_data(as_text=True)[:300]
+            frames, blocks = parse(resp.get_data())
+            return frames[-1], blocks["moments"].reshape(x.shape[1], -1)[:, :3]
+        ask()
+        da = zarr.open_array(os.path.join(path, "X", "data"), mode="r+")
+        da[128:192] = (np.asarray(da[128:192]) * 2.0).astype(da.dtype)           # chunk 2, rewritten on the server
+        ask()                                                                     # sees the new ETag, sums the block again
+        zarr_reader.clear_cache()                                                 # the chunk cache is gone (a restart)
+        head, got = ask()
+        diff = float(np.abs(got - z_reference(on_disk(path), mask, 10.0)[:, :3]).max())
+        assert diff < 1e-8, (f"the block was summed again from the remote chunk cache's old bytes and saved under the new "
+                             f"ETag: after a restart the reference ({head.get('reference')}) still disagrees with the store, "
+                             f"max |z diff| {diff:.3g}")
+    finally:
+        remote._policy = saved
+        zarr_reader.clear_cache()
+        server.shutdown()
+        server.server_close()

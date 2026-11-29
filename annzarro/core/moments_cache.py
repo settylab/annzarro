@@ -152,7 +152,7 @@ def clear(dataset_path: Optional[str] = None) -> None:
 # Chunk listings
 # --------------------------------------------------------------------------------------------------------------
 
-Listing = Dict[Tuple[int, ...], Tuple[int, Any]]       # chunk coordinates -> (size, mtime_ns or an ETag string)
+Listing = Dict[Tuple[int, ...], Tuple]       # chunk coordinates -> (size, mtime_ns, ctime_ns, inode) local; (size, ETag) remote
 
 
 def _coords(parts: Tuple[str, ...]) -> Optional[Tuple[int, ...]]:
@@ -190,7 +190,7 @@ def list_local_chunks(array_dir: str) -> Listing:
                         continue
                     key = _coords(prefix + (name,))
                     if key is not None:
-                        out[key] = (int(st.st_size), int(st.st_mtime_ns))
+                        out[key] = (int(st.st_size), int(st.st_mtime_ns), int(st.st_ctime_ns), int(st.st_ino))
         except OSError:
             continue
     return out
@@ -370,8 +370,9 @@ class LayerView:
                 u = max(int(self.units.get(name, self.unit)), 1)
                 # the chunks of THIS array that hold the block's entries [lo, hi): its own chunk length, not data's
                 c0, c1 = (first, first + per) if self.layout == "dense" else (lo // u, -(-hi // u))
-                for key, (size, stamp) in (found.items if self.plain_stamp else found.span(c0, c1)):
-                    h.update(f"|{name}{key}:{size}:{stamp}".encode())
+                for key, (size, stamp, *more) in (found.items if self.plain_stamp else found.span(c0, c1)):
+                    # local: also the change time and the inode, which a restored mtime (cp -p, utime) or a swap cannot keep
+                    h.update(f"|{name}{key}:{size}:{stamp}:{more}".encode())
                     if isinstance(stamp, int):
                         newest = stamp if newest is None else max(newest, stamp)
             blocks.append(BlockSpec(lo, hi, h.hexdigest(), newest))
@@ -385,7 +386,7 @@ class LayerView:
             return False
         listing = self.listing(False)
         chunks = [v for name in self.signed for v in listing.get(name, {}).values()]
-        return bool(chunks) and all(not stamp for _, stamp in chunks)
+        return bool(chunks) and all(not v[1] for v in chunks)
 
     def refresh(self) -> None:
         """Open the file again (h5ad): a file replaced by temp-then-rename is a new inode, and the handle held is the old."""
@@ -986,6 +987,11 @@ def drop(layer: LayerView) -> None:
 # --------------------------------------------------------------------------------------------------------------
 
 
+def _host() -> str:
+    import socket
+    return socket.gethostname()
+
+
 class _BuildLock:
     """One process builds a file: ``O_CREAT | O_EXCL`` on ``<file>.lock``, kept alive by a heartbeat (the lock's mtime).
     Works on Windows. A lock whose heartbeat is older than ``LOCK_STALE_S`` is the builder's death and is taken over."""
@@ -1004,7 +1010,7 @@ class _BuildLock:
         except FileExistsError:
             return False
         with os.fdopen(fd, "w") as f:
-            json.dump({"pid": os.getpid(), "started": time.time()}, f)
+            json.dump({"pid": os.getpid(), "host": _host(), "started": time.time()}, f)
         self._stop.clear()
         self._thread = threading.Thread(target=self._beat, name="moments-heartbeat", daemon=True)
         self._thread.start()
@@ -1022,7 +1028,30 @@ class _BuildLock:
 
     def stale(self) -> bool:
         age = self.age()
-        return age is not None and age > LOCK_STALE_S
+        if age is None:
+            return False
+        if age > LOCK_STALE_S:
+            return True
+        return self._holder_is_dead()
+
+    def _holder_is_dead(self) -> bool:
+        """A lock made on this host by a process that no longer exists is stale at once: a killed builder is not waited
+        for until its heartbeat times out. On another host (a shared file system) only the heartbeat can say."""
+        try:
+            with open(self.path, encoding="utf-8") as f:
+                who = json.load(f)
+            pid, host = int(who["pid"]), who["host"]
+        except (OSError, ValueError, KeyError, TypeError):
+            return False
+        if os.name != "posix" or host != _host() or pid == os.getpid():
+            return False                         # (os.kill(pid, 0) would end a process on Windows)
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            return True
+        except OSError:                          # EPERM: it exists, under another user
+            return False
+        return False
 
     def break_stale(self) -> None:
         """Take a dead builder's lock away. Renamed first, so of several waiters only one removes it."""
