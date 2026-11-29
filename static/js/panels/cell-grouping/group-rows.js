@@ -9,6 +9,9 @@
  * A group is identified by its key (the typed ids of its levels), never by its position.
  */
 import { csvField } from '../../utils/csv-format.js';
+import { VOCABULARY } from '../../utils/vocabulary.js';
+
+const RO = VOCABULARY.order;
 
 const keyText = (key) => key.join('\u0001');
 
@@ -69,6 +72,7 @@ export function orderedRows({ reply, names, colors, small, generated, ord, grey,
 }
 
 /** The counts of the foot line: groups that are custom, kept, and have 0 cells (0.8.2 UX 2.4). */
+// export-unused-ok: footItems builds on it, and the Node test holds the counts
 export function footCounts(rows) {
     const out = { custom: 0, kept: 0, empty: 0 };
     for (const r of rows) {
@@ -101,6 +105,39 @@ export function moveTarget(all, key, how) {
     if (!(to >= 0 && to < n) || to === at) return null;
     const rest = list.filter((_, i) => i !== at);
     return { before: to < rest.length ? rest[to].key : null, to: to + 1, of: n };
+}
+
+/**
+ * Everything a row says about itself, from the row object in one place: its class list (class name to on or off), the mark after
+ * its name, and its title. A field the row does not know (a later release's) is ignored, so rows may grow. `dragging` and `moved`
+ * are the keyText of the row being dragged or just moved, which the grid knows and the row does not.
+ * @param {Object} r - a row of `orderedRows`
+ * @param {{total: number, shown: (share: number) => string, dragging?: ?string, moved?: ?string}} ctx
+ * @returns {{classes: Object<string, boolean>, mark: ?{kind: 'custom'|'kept', saved: string}, title: string}}
+ */
+export function rowDecor(r, { total, shown, dragging = null, moved = null }) {
+    const saved = (r.saved || []).map((k) => RO.row.saved[k] || k).join(', ');
+    const mark = r.origin === 'custom' || r.origin === 'kept' ? { kind: r.origin, saved } : null;
+    let title = r.empty ? RO.row.titleEmpty(r.name, r.position + 1, total) : RO.row.titleCells(r.name, r.n, shown(r.share), r.position + 1, total);
+    if (r.collected) title = `${RO.row.small}. ${title}`;
+    if (mark) title += (mark.kind === 'kept' ? RO.row.kept : RO.row.custom)(saved);
+    if (r.unlisted) title += RO.row.unlisted;
+    return { mark, title, classes: {
+        'cgg-row--empty': !!r.empty, 'cgg-row--unlisted-first': !!r.unlistedFirst,
+        'cgg-row--dragging': !!dragging && dragging === r.keyText, 'cgg-row--moved': !!moved && moved === r.keyText } };
+}
+
+/**
+ * The foot line as a list of items: `{id, count, text, mark}` for each kind of group with a count above 0 (a mark is the
+ * origin mark that item is the legend of). A later kind adds an item; the line draws whatever is here.
+ */
+export function footItems(rows) {
+    const n = footCounts(rows);
+    const items = [
+        { id: 'custom', count: n.custom, text: RO.row.footCustom(n.custom), mark: 'custom' },
+        { id: 'kept', count: n.kept, text: RO.row.footKept(n.kept), mark: 'kept' },
+        { id: 'empty', count: n.empty, text: RO.row.footEmpty(n.empty), mark: null }];
+    return items.filter((x) => x.count > 0);
 }
 
 /** A share of the cells shown as the grid writes it: "7.6%", "100%", "<0.1%", and never a 0 that is not one. */

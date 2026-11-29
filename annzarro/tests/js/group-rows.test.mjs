@@ -210,3 +210,33 @@ test('the cross-table follows each factor\'s order when it is given', () => {
     assert.equal(cross.count(1, 2), 40);
     assert.equal(cross.text, '5 of 6 combinations hold cells.');
 });
+
+// --- extension points: a row's decor, the foot line and the menus are lists built in one place each ---
+
+test('rowDecor: classes, the mark and the title come from the row; an unknown field is ignored', () => {
+    const { rows } = ordered({ partitionings: [obs('x')], order: { keys: [['c:Gone'], ['c:B']] },
+        groupOverrides: [{ name: 'T', key: ['c:T'], label: 'Tee' }, { name: 'Kept', key: ['c:Kept'], keep: true, label: 'Kept one' }] },
+    [{ levels: ['c:B', 'c:T', 'c:U'] }], [[['c:B'], 40], [['c:T'], 12], [['c:U'], 8]]);
+    const ctx = { total: rows.length, shown: M.shareText };
+    const by = Object.fromEntries(rows.map((r) => [r.name, M.rowDecor({ ...r, off: true, cellsOff: 3 }, ctx)]));
+    assert.deepEqual(by.Gone.classes, { 'cgg-row--empty': true, 'cgg-row--unlisted-first': false, 'cgg-row--dragging': false, 'cgg-row--moved': false });
+    assert.equal(by.Gone.title, 'Gone: 0 cells; position 1 of 5 Custom: position.');
+    assert.deepEqual(by.Gone.mark, { kind: 'custom', saved: 'position' });
+    assert.deepEqual(by['Kept one'].mark, { kind: 'kept', saved: 'name' });
+    assert.deepEqual(by.Tee.mark, { kind: 'custom', saved: 'name' });
+    assert.ok(by.Tee.title.endsWith('Custom: name.') || by.Tee.title.includes('Custom: name.'));
+    assert.deepEqual([by.Tee.classes['cgg-row--unlisted-first'], by.U.classes['cgg-row--unlisted-first']], [true, false]);
+    assert.ok(by.U.title.endsWith('; not in the saved order'));
+    const T = rows.find((r) => r.name === 'Tee');
+    assert.equal(M.rowDecor(T, { ...ctx, moved: T.keyText }).classes['cgg-row--moved'], true);
+    assert.equal(M.rowDecor(T, { ...ctx, dragging: T.keyText }).classes['cgg-row--dragging'], true);
+});
+
+test('footItems: one item per kind of group with a count, none at zero', () => {
+    const { rows } = ordered({ partitionings: [obs('x')], order: { keys: [['c:Gone']] },
+        groupOverrides: [{ name: 'A', key: ['c:A'], label: 'a' }, { name: 'K', key: ['c:K'], keep: true, label: 'k' }] },
+    [{ levels: ['c:A', 'c:B'] }], [[['c:A'], 30], [['c:B'], 20]]);
+    assert.deepEqual(M.footItems(rows).map((i) => [i.id, i.count, i.mark]), [['custom', 2, 'custom'], ['kept', 1, 'kept'], ['empty', 2, null]]);
+    assert.equal(M.footItems(rows)[2].text, '2 with 0 cells');
+    assert.deepEqual(M.footItems(ordered({ partitionings: [obs('x')] }, [{ levels: ['c:A'] }], [[['c:A'], 3]]).rows), []);
+});

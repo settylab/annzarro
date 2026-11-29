@@ -24,7 +24,7 @@ import { sourceName } from '../../utils/cell-grouping.js';
 import { toHex, withGroupColor, withGroupLabel, withoutGroupOverride } from './colours.js';
 import { noGroupReasons } from './status.js';
 import { smallOf } from './settings.js';
-import { orderedRows, footCounts, moveTarget, shareText, filterRows, reasonRows, crossTable, crossColumnWidth, listColumns, listCsv, crossCsv } from './group-rows.js';
+import { orderedRows, footItems, rowDecor, moveTarget, shareText, filterRows, reasonRows, crossTable, crossColumnWidth, listColumns, listCsv, crossCsv } from './group-rows.js';
 
 const fmt = (n) => Number(n).toLocaleString('en-US');
 const ROW_HEIGHT = 28;
@@ -34,6 +34,8 @@ const LABEL_WIDTH = 160;
 const LIST_COLUMNS = 'minmax(9rem, 1fr) 4.5rem 4rem';
 const SMALL_TITLE = 'Under 10 cells: statistics are unreliable';
 const O = VOCABULARY.order;
+/** The classes a row's decor sets (`rowDecor`); a class not named here is the grid's own. */
+const ROW_CLASSES = ['cgg-row--empty', 'cgg-row--unlisted-first', 'cgg-row--dragging', 'cgg-row--moved'];
 
 /**
  * Hand a text to the user as a file.
@@ -320,21 +322,19 @@ function mount(host, ctx) {
         p.grip.classList.toggle('is-disabled', searching);
         if (searching) p.grip.setAttribute('aria-disabled', 'true'); else p.grip.removeAttribute('aria-disabled');
         p.grip.title = searching ? O.row.gripSearch : O.row.grip;
-        // what is saved for the group: ● custom, a pin for kept, nothing for derived
+        const decor = reasons ? null : rowDecor(r, { total: model.rows.length, shown: shareText, dragging: dragging && dragging.keyText, moved });
+        for (const name of ROW_CLASSES) row.classList.toggle(name, !!decor && !!decor.classes[name]);
+        // the mark after the name: ● custom, a pin for kept, nothing for derived
+        const mark = decor ? decor.mark : null;
         D.clear(p.origin);
-        p.origin.hidden = !custom || open;
-        if (custom) {
-            const saved = (r.saved || []).map((k) => O.row.saved[k] || k).join(', ');
+        p.origin.hidden = !mark || open;
+        if (mark) {
             p.origin.setAttribute('role', 'img');
-            p.origin.setAttribute('aria-label', r.origin === 'kept' ? O.row.markKept : O.row.markCustom);
-            p.origin.classList.toggle('cgg-origin--kept', r.origin === 'kept');
-            if (r.origin === 'kept') p.origin.append(el('i', { class: 'fas fa-thumbtack', aria: { hidden: 'true' } }));
-            p.origin.dataset.saved = saved;
+            p.origin.setAttribute('aria-label', mark.kind === 'kept' ? O.row.markKept : O.row.markCustom);
+            p.origin.classList.toggle('cgg-origin--kept', mark.kind === 'kept');
+            if (mark.kind === 'kept') p.origin.append(el('i', { class: 'fas fa-thumbtack', aria: { hidden: 'true' } }));
+            p.origin.dataset.saved = mark.saved;
         }
-        row.classList.toggle('cgg-row--empty', !reasons && !!r.empty);
-        row.classList.toggle('cgg-row--unlisted-first', !reasons && !!r.unlistedFirst);
-        row.classList.toggle('cgg-row--dragging', !!dragging && dragging.keyText === r.keyText);
-        row.classList.toggle('cgg-row--moved', !!moved && moved === r.keyText);
         p.swatch.style.backgroundColor = r.color || 'transparent';
         p.swatch.hidden = !r.color || open;
         const input = p.input;
@@ -356,14 +356,7 @@ function mount(host, ctx) {
         }
         p.cells.textContent = r.n === null ? '' : fmt(r.n);
         p.share.textContent = r.share === null ? (r.empty ? '\u2014' : '') : shareText(r.share);
-        if (!reasons) {
-            const total = model.rows.length;
-            const note = r.unlisted ? O.row.unlisted : '';
-            let title = r.empty ? O.row.titleEmpty(r.name, r.position + 1, total) : O.row.titleCells(r.name, r.n, shareText(r.share), r.position + 1, total);
-            if (r.collected) title = `${O.row.small}. ${title}`;
-            if (custom) title += (r.origin === 'kept' ? O.row.kept : O.row.custom)(p.origin.dataset.saved);
-            row.title = title + note;
-        }
+        if (decor) row.title = decor.title;
     }
 
     // ---------------------------------------------------------------------------------- moving a group (UX 2.3)
@@ -434,33 +427,45 @@ function mount(host, ctx) {
         moveGroup(r, how);
     }
 
-    /** The items of a row's menu (UX 2.3); `pick(fn)` hands the chosen action to run once the menu has closed. */
-    function renderRowMenu(body, r, rowEl, pick) {
-        if (!r || !model || !model.ord) return;
+    /**
+     * The items of a row's menu as descriptors, in order: `{id, label, key, enabled, title, run}` or `{sep: true}`. The menu draws
+     * this list and nothing else, so an item a later release adds (a per-group switch) is one more descriptor here.
+     */
+    function rowMenuItems(r, rowEl) {
+        if (!r || !model || !model.ord) return [];
         const searching = !!search.trim();
-        const item = (text, key, { off = false, title = '', run }) => {
-            const b = el('button', { type: 'button', role: 'menuitem', class: 'cgg-row-item', title: title || undefined,
-                aria: off ? { disabled: 'true' } : {} }, el('span', { class: 'cgg-order-item__text' }, text), key ? el('span', { class: 'az-menu-sub' }, key) : null);
-            b.addEventListener('click', () => { if (!off) pick(run); });
-            body.append(b);
-        };
+        const out = [];
+        const add = (id, label, key, { enabled = true, title = '', run }) => out.push({ id, label, key, enabled, title, run });
+        const sep = () => out.push({ sep: true });
         if (!r.collected) {
-            const step = (how) => !moveTarget(model.ord.all, r.key, how);
-            item(O.row.up, O.row.keys.up, { off: searching || step('up'), title: searching ? O.row.gripSearch : '', run: () => moveGroup(r, 'up') });
-            item(O.row.down, O.row.keys.down, { off: searching || step('down'), title: searching ? O.row.gripSearch : '', run: () => moveGroup(r, 'down') });
-            item(O.row.top, O.row.keys.top, { off: step('top'), run: () => moveGroup(r, 'top') });
-            item(O.row.bottom, O.row.keys.bottom, { off: step('bottom'), run: () => moveGroup(r, 'bottom') });
-            item(O.row.position, '', { run: () => startPosition(r) });
-            body.append(el('div', { class: 'az-menu-sep', role: 'presentation' }));
+            const stuck = (how) => !moveTarget(model.ord.all, r.key, how);
+            add('up', O.row.up, O.row.keys.up, { enabled: !(searching || stuck('up')), title: searching ? O.row.gripSearch : '', run: () => moveGroup(r, 'up') });
+            add('down', O.row.down, O.row.keys.down, { enabled: !(searching || stuck('down')), title: searching ? O.row.gripSearch : '', run: () => moveGroup(r, 'down') });
+            add('top', O.row.top, O.row.keys.top, { enabled: !stuck('top'), run: () => moveGroup(r, 'top') });
+            add('bottom', O.row.bottom, O.row.keys.bottom, { enabled: !stuck('bottom'), run: () => moveGroup(r, 'bottom') });
+            add('position', O.row.position, '', { run: () => startPosition(r) });
+            sep();
         }
-        item(O.row.rename, O.row.keys.rename, { off: !r.generated, run: () => startRename(r) });
-        item(O.row.color, O.row.keys.color, { off: !r.color, run: () => { if (rowEl.isConnected) openPicker(rowEl); } });
+        add('rename', O.row.rename, O.row.keys.rename, { enabled: !!r.generated, run: () => startRename(r) });
+        add('color', O.row.color, O.row.keys.color, { enabled: !!r.color, run: () => { if (rowEl.isConnected) openPicker(rowEl); } });
         // what is saved for the group (UX 2.7): Freeze keeps it with its name and color; Reset (cells) and Drop (0 cells) take what is saved away
         const saved = r.origin !== 'derived';
         const canFreeze = !r.collected && r.origin !== 'kept';
-        if (canFreeze || saved) body.append(el('div', { class: 'az-menu-sep', role: 'presentation' }));
-        if (canFreeze) item(O.freeze.item, '', { title: O.freeze.itemTitle, run: () => freezeRow(r) });
-        if (saved) item(r.empty ? O.freeze.drop : O.freeze.reset, '', { title: r.empty ? O.row.dropTitle : O.row.resetTitle, run: () => resetGroup(r) });
+        if (canFreeze || saved) sep();
+        if (canFreeze) add('freeze', O.freeze.item, '', { title: O.freeze.itemTitle, run: () => freezeRow(r) });
+        if (saved) add(r.empty ? 'drop' : 'reset', r.empty ? O.freeze.drop : O.freeze.reset, '', { title: r.empty ? O.row.dropTitle : O.row.resetTitle, run: () => resetGroup(r) });
+        return out;
+    }
+
+    /** Draw the descriptors of `rowMenuItems`; `pick(fn)` hands the chosen action to run once the menu has closed. */
+    function renderRowMenu(body, r, rowEl, pick) {
+        for (const d of rowMenuItems(r, rowEl)) {
+            if (d.sep) { body.append(el('div', { class: 'az-menu-sep', role: 'presentation' })); continue; }
+            const b = el('button', { type: 'button', role: 'menuitem', class: 'cgg-row-item', data: { item: d.id }, title: d.title || undefined,
+                aria: d.enabled ? {} : { disabled: 'true' } }, el('span', { class: 'cgg-order-item__text' }, d.label), d.key ? el('span', { class: 'az-menu-sub' }, d.key) : null);
+            b.addEventListener('click', () => { if (d.enabled) pick(d.run); });
+            body.append(b);
+        }
     }
 
     /** Freeze: the group saved as it looks now, so it stays as a kept group, also when no cell has it. */
@@ -989,13 +994,14 @@ function mount(host, ctx) {
     function paintFoot() {
         D.clear(foot);
         if (gridView !== 'list') { foot.hidden = true; return; }
-        const n = footCounts(model.rows);
-        const bits = [];
-        if (n.custom) bits.push([el('span', { class: 'cgg-origin', aria: { hidden: 'true' } }), ` ${O.row.footCustom(n.custom)}`]);
-        if (n.kept) bits.push([el('span', { class: 'cgg-origin cgg-origin--kept', aria: { hidden: 'true' } }, el('i', { class: 'fas fa-thumbtack' })), ` ${O.row.footKept(n.kept)}`]);
-        if (n.empty) bits.push([O.row.footEmpty(n.empty)]);
-        bits.forEach((b, i) => foot.append(...(i ? [' \u00B7 '] : []), ...b));
-        foot.hidden = !bits.length;
+        const items = footItems(model.rows);
+        items.forEach((it, k) => {
+            if (k) foot.append(' \u00B7 ');
+            if (it.mark === 'custom') foot.append(el('span', { class: 'cgg-origin', aria: { hidden: 'true' } }), ' ');
+            else if (it.mark === 'kept') foot.append(el('span', { class: 'cgg-origin cgg-origin--kept', aria: { hidden: 'true' } }, el('i', { class: 'fas fa-thumbtack' })), ' ');
+            foot.append(it.text);
+        });
+        foot.hidden = !items.length;
     }
 
     // ---------------------------------------------------------------------------------- the export
