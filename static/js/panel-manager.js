@@ -1260,6 +1260,8 @@ const PanelManager = (function() {
         const gd = tile && tile.querySelector('.js-plotly-plot');
         const settings = gd && gd.__azSettings;
         const panel = _panels.get(id);
+        // a plot that keeps its zoom itself (the Cell-Gene and Cell Count Plots, utils/plane-zoom.js) moves it
+        if (gd && gd.__azPlaneZoom && panel && _activePanels.has(panel) && window.Plotly) return gd.__azPlaneZoom.apply(config.viewport2D);
         if (!gd || !settings || !panel || !_activePanels.has(panel) || !window.Plotly) return false;
         const view = viewOf(config);
         let update;

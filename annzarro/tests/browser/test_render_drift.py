@@ -155,6 +155,10 @@ SNAP = """(sel) => {
     // automatic ticks: dtick and tick0 are what the last tick pass computed, kept or not by the path that drew;
     // the ticks drawn are compared from the page (ticks, below)
     if (v.tickmode === 'auto') { delete out.dtick; delete out.tick0; }
+    // explicit ticks (an axis whose labels are given) and an axis that is not shown (the bands beside the Cell-Gene matrix): the
+    // ticks drawn are compared, in the ticks of the page and in tickvals; the step Plotly last computed is a leftover that
+    // depends on the ranges the axis passed through, as a zoom made after the draw has it
+    if (v.tickmode === 'array' || v.visible === false) { delete out.dtick; delete out.tick0; }
     // a 3D scene's autoranged axis: gl3d writes the range it computed back only on some paths (a relayout); the
     // scene drawn is the same (checked on screenshots), and an explicit range is still compared
     // (a 3D axis is told by spikesides, or by showbackground when its spikes are off and spikesides is not resolved: the
@@ -444,6 +448,22 @@ def _update(pid, patch):
     return act
 
 
+def _zoom_to_middle(plot_selector):
+    """Zoom the plot the way a drag does (a relayout of both ranges, into the middle half). False when the plot has no
+    plane to zoom (a pie, a Venn, a 3D scene): the edit is skipped."""
+    def act(page):
+        done = page.evaluate("""async (sel) => {
+            const gd = document.querySelector(sel);
+            const l = gd && gd._fullLayout;
+            if (!l || !l.xaxis || !l.yaxis || l.scene || l.xaxis.fixedrange || l.yaxis.fixedrange || l.xaxis.visible === false) return false;
+            const mid = (r) => [r[0] + (r[1] - r[0]) / 4, r[1] - (r[1] - r[0]) / 4];
+            const [x, y] = [mid(l.xaxis.range), mid(l.yaxis.range)];
+            await Plotly.relayout(gd, { 'xaxis.range[0]': x[0], 'xaxis.range[1]': x[1], 'yaxis.range[0]': y[0], 'yaxis.range[1]': y[1] });
+            return true; }""", plot_selector)
+        return None if done else False
+    return act
+
+
 def _focus_cell(name):
     def act(page):
         page.evaluate("async (n) => (await import('/static/js/data-manager.js')).DataManager.setFocusedCell(n)", name)
@@ -597,6 +617,9 @@ COUNT_VOCABULARY = [
     lambda r: (lambda v: (f"vennArea {v}", _update(CC, {"vennArea": v})))(r.choice([True, None])),
     lambda r: (lambda v: (f"sort {v}", _update(CC, {"sort": v})))(r.choice(["height", None])),
     lambda r: ("3D (control)", _click(f"{C_TILE} .ccnt-3d-btn")),
+    # the user's zoom (0.8.2): kept through every redraw, and in the link the edited page makes
+    lambda r: ("zoom", _zoom_to_middle(f"{C_TILE} .ccnt-plot")),
+    lambda r: ("zoom", _zoom_to_middle(f"{C_TILE} .ccnt-plot")),
     lambda r: (lambda v: (f"adjust {v}", _update(CC, {"adjust": v})))(r.choice([0.5, 1, 2])),
     lambda r: (lambda v: (f"scale {v}", _update(CC, {"scale": v})))(r.choice(["level", "size"])),
     lambda r: (lambda v: (f"layers {v}", _update(CC, {"layers": v})))(
@@ -641,6 +664,17 @@ COUNT_RISKY = {
                                    ("colour levels", _update(CC, {"color": {"slices": "levels"}})), ("labels none", _update(CC, {"labels": None})),
                                    ("undo (control)", _click(f"{C_TILE} .ccnt-undo")), ("undo (control)", _click(f"{C_TILE} .ccnt-undo")),
                                    ("colour continuous", _update(CC, {"color": None})), ("x cell_type", _update(CC, {"x": CT}))],
+    # the zoom stays through the redraws a setting causes, a mode there and back, and Undo (0.8.2)
+    "zoom-then-settings-and-undo": [("zoom", _zoom_to_middle(f"{C_TILE} .ccnt-plot")), ("arrangement dodge", _update(CC, {"arrangement": "dodge"})),
+                                    ("labels count", _update(CC, {"labels": "count"})), ("mode histogram (control)", _count_mode("histogram")),
+                                    ("mode bar (control)", _count_mode("bar")), ("undo (control)", _click(f"{C_TILE} .ccnt-undo")),
+                                    ("subset 300", _subset(300)), ("subset all", _subset(None))],
+    "zoom-then-other-categories": [("zoom", _zoom_to_middle(f"{C_TILE} .ccnt-plot")), ("x condition", _update(CC, {"x": COND})),
+                                   ("x cell_type", _update(CC, {"x": CT}))],
+    "zoom-hist2d-and-density2d": [("x score", _update(CC, {"x": COUNT_SCORE})), ("y depth", _update(CC, {"y": DEPTH})),
+                                  ("mode hist2d (control)", _count_mode("hist2d")), ("zoom", _zoom_to_middle(f"{C_TILE} .ccnt-plot")),
+                                  ("split none", _update(CC, {"split": None})), ("mode density2d (control)", _count_mode("density2d")),
+                                  ("zoom", _zoom_to_middle(f"{C_TILE} .ccnt-plot")), ("layers image", _update(CC, {"layers": {"image": True}}))],
     "mode-and-undo": [("x score", _update(CC, {"x": COUNT_SCORE})), ("y depth", _update(CC, {"y": DEPTH})),
                       ("mode hist2d (control)", _count_mode("hist2d")), ("mode density (control)", _count_mode("density")),
                       ("undo (control)", _click(f"{C_TILE} .ccnt-undo")), ("undo (control)", _click(f"{C_TILE} .ccnt-undo"))],
@@ -722,6 +756,9 @@ CELL_GENE_VOCABULARY = [
     lambda r: (lambda s: (f"scale {s} (control)", _select(f"{G_TILE} .cgene-scale", s)))(r.choice(["none", "var", "group", "z_groups", "z_pooled"])),
     lambda r: (lambda s: (f"color {s} (control)", _cg_stat("color", s)))(r.choice(["mean", "fraction_of_cells", "sum", "sd"])),
     lambda r: ("3D (control)", _click(f"{G_TILE} .cgene-3d-btn")),
+    # the user's zoom (0.8.2): kept through every redraw, and in the link the edited page makes
+    lambda r: ("zoom", _zoom_to_middle(f"{G_TILE} .cgene-plot")),
+    lambda r: ("zoom", _zoom_to_middle(f"{G_TILE} .cgene-plot")),
     lambda r: ("undo (control)", _click(f"{G_TILE} .cgene-undo")),
     lambda r: ("remove section 2 (control)", _cg_remove(1)),
     lambda r: (lambda rows: (f"add section ({rows})", _cg_add_section(rows)))(r.choice(["genes", "set"])),
@@ -748,6 +785,14 @@ CELL_GENE_RISKY = {
     "subset-in-and-out": [("subset 300", _subset(300)), ("mode heatmap (control)", _cg_mode("heatmap")), ("subset all", _subset(None))],
     "dots-heatmap-dots": [("mode heatmap (control)", _cg_mode("heatmap")), ("mode dots (control)", _cg_mode("dots")),
                           ("mode heatmap (control)", _cg_mode("heatmap")), ("mode dots (control)", _cg_mode("dots"))],
+    # the zoom stays through the redraws a setting causes and Undo; other groups or genes draw fitted (0.8.2)
+    "zoom-then-settings-and-undo": [("zoom", _zoom_to_middle(f"{G_TILE} .cgene-plot")), ("mode heatmap (control)", _cg_mode("heatmap")),
+                                    ("scale var (control)", _select(f"{G_TILE} .cgene-scale", "var")), ("color sum (control)", _cg_stat("color", "sum")),
+                                    ("undo (control)", _click(f"{G_TILE} .cgene-undo")), ("mode dots (control)", _cg_mode("dots")),
+                                    ("gap 3", _update(CG, {"gap": 3})), ("totals", _update(CG, {"totals": True}))],
+    "zoom-then-other-groups-and-genes": [("zoom", _zoom_to_middle(f"{G_TILE} .cgene-plot")), ("groups condition (control)", _select(f"{G_TILE} .cgene-axis-key", "condition")),
+                                         ("groups cell_type (control)", _select(f"{G_TILE} .cgene-axis-key", "cell_type")),
+                                         ("add section (genes)", _cg_add_section("genes")), ("swap", _update(CG, {"swap": True}))],
     "remove-section-and-undo": [("add section (set)", _cg_add_section("set")), ("remove section 2 (control)", _cg_remove(1)),
                                 ("undo (control)", _click(f"{G_TILE} .cgene-undo"))],
     "3d-on-and-off": [("3D (control)", _click(f"{G_TILE} .cgene-3d-btn")), ("mode heatmap (control)", _cg_mode("heatmap")),

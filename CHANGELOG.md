@@ -8,6 +8,9 @@ with the release after it. Older releases are listed on
 
 ## Unreleased
 
+### Fixed
+- **The Cell-Gene Plot and the Cell Count Plot keep your zoom.** A zoom or pan on the plot now stays when you change a setting that redraws it (the statistic, mode, scale, arrangement, colours), when you undo, resize, or press the header's **Refresh**, and it is saved in links, panel sets and the browser's Back and Forward, as for the Cell Plot and the Gene Plot. **Reset axes** and a double click return to the fitted plot. A zoom is applied only to the groups, genes or categories it was made on: if they change (another Groups column, other genes, another X), the plot is drawn fitted, and your zoom returns when the same ones are shown again. Opening another dataset starts fitted. Links saved before open fitted, as they did.
+
 ## 0.8.1 (2026-11-28)
 
 ### Added
