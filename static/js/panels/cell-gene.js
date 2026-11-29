@@ -901,6 +901,22 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
                 drawn: () => (_shown && _shown.model ? { model: _shown.model, order: _shown.order } : null),
                 // the recipe the cell axis's groups are of, for "Within <first factor>"
                 recipe: shownRecipe, titleOf: sourceTitleOf,
+                // the grouping on the Groups row, with the state of its order, for the Order of the groups section (UX 4.4)
+                grouping: () => {
+                    const g = axisGrouping();
+                    if (!g) return null;
+                    const reply = _shown && _shown.inputs && _shown.inputs[0] && _shown.inputs[0].reply;
+                    const ord = reply ? groupSources().sources.orderOf(axisId(), reply) : null;
+                    return { id: g.getId(), title: titleOfPanel(g.getId()), status: ord ? ord.status : null };
+                },
+                // Edit names and order…: the grouping's list, opened if closed, its first group focused
+                openGrouping: (gid) => {
+                    const g = panelOf(gid);
+                    if (!g) return;
+                    const open = isOpen(g);
+                    const panel = open ? g : PanelManager.reopenClosedPanel(gid, { nextTo: _id });
+                    if (panel && typeof panel.focusGroupList === 'function') panel.focusGroupList();
+                },
                 title: () => _title,
                 // the matrix drawn, for the 3D cap; the image export of Plot Options
                 shape: () => (_shown ? { rows: _shown.rows, groups: _shown.groups } : null),

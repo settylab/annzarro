@@ -808,6 +808,9 @@ const order = Object.freeze({
     untickEmptyStep: 'untick empty groups',
     searchLevels: 'Search levels',
     showing: (shown, total) => `Showing ${Number(shown).toLocaleString('en-US')} of ${Number(total).toLocaleString('en-US')}. Search to find a level.`,
+    /** The Cell-Gene Plot's tag (UX 4.3): what orders the groups there. */
+    tagGene: Object.freeze({ clustered: 'Order: clustered', clusteredWithin: (factor) => `Order: clustered within ${factor}`, size: 'Order: by size',
+        grouping: (title) => `Order: ${title}` }),
     tag: Object.freeze({ height: 'Order: by height', heightReversed: 'Order: by height, reversed', grouping: (title) => `Order: ${title}`,
         groupingReversed: (title) => `Order: ${title}, reversed` }),
     sortTitle: Object.freeze({
