@@ -8,6 +8,9 @@ with the release after it. Older releases are listed on
 
 ## Unreleased
 
+### Fixed
+- **Scrolling zooms the 3D Cell-Gene and Cell Count Plots at every step.** Each wheel step used to be followed by a redraw of the axis labels that swallowed the next one, so every other scroll step did nothing. The labels now move in place as you zoom, and the zoom is as smooth as in the 3D Cell Plot and Gene Plot.
+
 ### Added
 - **Download a panel set without saving it on the server.** The **Save Panel Set** dialog has a **Download** button beside **Save**: it writes the current view to a `.json` file in your downloads folder, and **Upload file** in the Load dialog opens that file as the same view. Each saved panel set's card has a **Download** button that fetches the stored file from the server.
 

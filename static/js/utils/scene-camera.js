@@ -115,7 +115,33 @@ export function sameCamera(a, b) {
 
 /** What makes two label lists differ on screen: where each stands, how it is anchored, shifted and turned. */
 const LABEL_FIELDS = Object.freeze(['x', 'y', 'xanchor', 'yanchor', 'xshift', 'yshift', 'textangle']);
+/** The fields a zoom moves: the offsets. The others (place, anchor, angle) change only when the scene turns. */
+const SHIFT_FIELDS = Object.freeze(['xshift', 'yshift']);
+const FIXED_FIELDS = LABEL_FIELDS.filter((f) => !SHIFT_FIELDS.includes(f));
 const labelSig = (list) => (list || []).map((a) => LABEL_FIELDS.map((f) => a[f]).join('|')).join(',');
+
+/**
+ * Put `next` on the scene's labels where they stand, when they are the same labels (same count, same text, same
+ * places, anchors and angles) that only shifted, as the title's offset does with the zoom: in the layout the panel holds
+ * and in the full layout the scene draws from, then draw the scene's annotations. A turn (labels on other edges) is
+ * not this: it is replotted.
+ * @returns {boolean} false when the labels differ in more than their places (the caller replots)
+ */
+function setLabelsInPlace(gd, next) {
+    const fl = gd._fullLayout;
+    const mine = gd.layout && gd.layout.scene && gd.layout.scene.annotations;
+    const full = fl && fl.scene && fl.scene.annotations;
+    const scene = fl && fl.scene && fl.scene._scene;
+    if (!mine || !full || !scene || typeof scene.drawAnnotations !== 'function'
+            || mine.length !== next.length || full.length !== next.length
+            || next.some((a, i) => a.text !== mine[i].text || FIXED_FIELDS.some((f) => (a[f] === undefined ? 0 : a[f]) !== (mine[i][f] === undefined ? 0 : mine[i][f])))) return false;
+    next.forEach((a, i) => {
+        // a field a label leaves out is Plotly's default (0 for the shifts), never undefined (a NaN transform)
+        for (const f of SHIFT_FIELDS) { const v = a[f] !== undefined ? a[f] : 0; full[i][f] = v; mine[i][f] = v; }
+    });
+    scene.drawAnnotations(scene);
+    return true;
+}
 
 /**
  * Keep the camera of a 3D plot the user turns: `store(camera)` is called once the camera has rested (CAMERA_STORE_MS), and
@@ -153,7 +179,11 @@ export function watchSceneCamera(gd, { labelsFor, store, key = '__azCameraWatch'
         // the labels are set again only when one changed, or a drag moved them in place (the relayout carries no camera)
         if (window.Plotly && gd.layout && gd.layout.scene) {
             const next = labelsFor(camera);
-            if (labelSig(next) !== labelSig(gd.layout.scene.annotations) || gd[movedKey]) window.Plotly.relayout(gd, { 'scene.annotations': next });
+            // Labels that only moved (the title's offset follows the zoom) are set in place: a Plotly.relayout here
+            // replots the scene, and the next wheel step after it was lost (every other scroll step did nothing)
+            if (labelSig(next) !== labelSig(gd.layout.scene.annotations) || gd[movedKey]) {
+                if (gd[movedKey] || !setLabelsInPlace(gd, next)) window.Plotly.relayout(gd, { 'scene.annotations': next });
+            }
             gd[movedKey] = false;
         }
         clearTimeout(timer);
