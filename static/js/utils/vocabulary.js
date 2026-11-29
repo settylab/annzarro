@@ -825,12 +825,36 @@ const order = Object.freeze({
     }),
     say: Object.freeze({
         size: 'Order: by cells, most first.', name: 'Order: by name.', reversed: 'Order reversed.', default: 'Order: default.',
+        moved: (name, at, n) => `${name} moved to position ${fmt(at)} of ${fmt(n)}.`,
+        movedManual: (name, at, n, was) => `${name} moved to position ${fmt(at)} of ${fmt(n)}. The order is now manual (it was ${was}).`,
+        was: Object.freeze({ default: 'the default order', reverse: 'reversed', size: 'by cells', name: 'by name' }),
+        clearSearch: 'Clear the search to move one place.',
+        listSize: (n, kb) => `A manual order of ${fmt(n)} groups adds about ${fmt(kb)} kB to a share link.`,
         replaced: (by) => `Order: ${by}. The manual order was replaced.`,
         reset: 'Order reset.', dropped: 'Saved order dropped.',
         unusedDropped: (n) => (n === 1 ? '1 unused group dropped from the saved order.' : `${fmt(n)} unused groups dropped from the saved order.`)
     }),
+    row: Object.freeze({
+        grip: 'Drag to move', gripSearch: 'Clear the search to drag', small: 'Small groups are always last',
+        more: (name) => `More for ${name}`,
+        up: 'Move up', down: 'Move down', top: 'Move to top', bottom: 'Move to bottom', position: 'Move to position\u2026',
+        rename: 'Rename', color: 'Set color',
+        keys: Object.freeze({ up: 'Alt+\u2191', down: 'Alt+\u2193', top: 'Alt+Home', bottom: 'Alt+End', rename: 'F2', color: 'Enter' }),
+        positionLabel: (name, n) => `Position of ${name}, 1 to ${fmt(n)}`,
+        positionPrefix: 'Position', positionOf: (n) => `of ${fmt(n)}`, positionSave: 'Save the position', positionHint: 'Enter moves, Escape cancels.',
+        titleCells: (name, cells, share, at, n) => `${name}: ${fmt(cells)} cells, ${share}; position ${fmt(at)} of ${fmt(n)}`,
+        titleEmpty: (name, at, n) => `${name}: 0 cells; position ${fmt(at)} of ${fmt(n)}`,
+        unlisted: '; not in the saved order',
+        custom: (what) => ` Custom: ${what}.`, kept: (what) => ` Kept (added or frozen): ${what}.`,
+        saved: Object.freeze({ name: 'name', colour: 'color', position: 'position', 'level-name': 'level name', 'level-colour': 'level color' }),
+        markCustom: 'custom', markKept: 'kept',
+        dropLabel: 'Drop', resetLabel: 'Reset', dropTitle: 'Remove this group and what is saved for it',
+        resetTitle: 'Back to the generated name and the default color',
+        footCustom: (n) => `${fmt(n)} custom`, footKept: (n) => `${fmt(n)} kept`, footEmpty: (n) => `${fmt(n)} with 0 cells`,
+        crossFoot: "The cross-table follows each factor's order."
+    }),
     undo: Object.freeze({
-        size: 'order by cells', name: 'order by name', reverse: 'reverse order', default: 'default order', reset: 'reset order',
+        move: (name) => `move group ${name}`, size: 'order by cells', name: 'order by name', reverse: 'reverse order', default: 'default order', reset: 'reset order',
         drop: 'drop saved order', dropUnused: 'drop unused groups'
     })
 });

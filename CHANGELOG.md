@@ -13,6 +13,7 @@ with the release after it. Older releases are listed on
 
 ### Added
 - **An Order button in a Cell Grouping's group list.** **Order ▾** names the grouping's order (default, reversed, by cells, by name, manual) and its menu sorts the groups: By cells and By name follow the data, Reverse turns the order round, Reset order goes back to the default. A manual order that only partly fits the data says so under the bar, with **Drop unused** and **Reset order**. Sorting asks the server for nothing.
+- **Move the groups of a Cell Grouping by hand, and see what is saved for each.** Drag a group by its grip, press Alt+Up, Alt+Down, Alt+Home or Alt+End on a row, or use the row's **⋯** menu (Move up, Move down, Move to top, Move to bottom, Move to position…). A first move turns the order into a manual one and says so. Groups the grouping knows but no cell shown has (a saved name, colour or place) are rows of the list with **0** cells, and a small mark after a name says what is saved: ● custom, a pin kept. A foot line counts them. The list's order reaches the cross-table too, and a group's name or colour you set now remembers its levels.
 
 ## 0.8.1 (2026-11-28)
 

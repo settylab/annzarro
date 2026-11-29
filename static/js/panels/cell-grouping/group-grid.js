@@ -15,14 +15,15 @@ import { codesRefusal } from '../../utils/cell-group-source.js';
 import { VOCABULARY } from '../../utils/vocabulary.js';
 import { inlineRename } from '../../ui/inline-rename.js';
 import { createPopover } from '../../ui/popover.js';
-import { setOrder, reverseOrder, dropUnused } from '../../utils/grouping-order.js';
+import { setOrder, reverseOrder, dropUnused, moveInOrder, dropGroup } from '../../utils/grouping-order.js';
+import { NO_COLOUR } from '../../utils/grouping-colours.js';
 import { cellExportEntry } from './cell-export.js';
 import { sourceName } from '../../utils/cell-grouping.js';
 import { toHex, withGroupColor, withGroupLabel, withoutGroupOverride, withoutInactiveOverrides } from './colours.js';
 import { groupOverrideState } from '../../utils/grouping-colours.js';
 import { noGroupReasons } from './status.js';
 import { smallOf } from './settings.js';
-import { groupRows, shareText, filterRows, reasonRows, crossTable, crossColumnWidth, listColumns, listCsv, crossCsv } from './group-rows.js';
+import { orderedRows, footCounts, moveTarget, shareText, filterRows, reasonRows, crossTable, crossColumnWidth, listColumns, listCsv, crossCsv } from './group-rows.js';
 
 const fmt = (n) => Number(n).toLocaleString('en-US');
 const ROW_HEIGHT = 28;
@@ -90,7 +91,8 @@ function mount(host, ctx) {
     const bar = el('div', { class: 'cgg__bar' }, title, busyLabel, searchBox, orderButton, viewGroup, exportButton, cellsExport.button, cellsExport.note, orderNote);
     const gridHost = el('div', { class: 'cgg__gridhost' });
     const foot = el('div', { class: 'cgg__foot', hidden: true });
-    const root = el('div', { class: 'cgg', hidden: true }, bar, gridHost, foot);
+    const footnote = el('div', { class: 'cgg__footnote', hidden: true });
+    const root = el('div', { class: 'cgg', hidden: true }, bar, gridHost, foot, footnote);
     host.appendChild(root);
 
     searchBox.addEventListener('input', () => {
@@ -127,22 +129,20 @@ function mount(host, ctx) {
         // the colours the recipe has now (a colour change asks for nothing), the same in every panel that draws the groups
         const got = groupSources().sources.coloursOf(ctx.panelId, reply);
         const colors = got.groups;
-        const byIndex = groupRows({ reply, names, colors, small: smallOf(s.made) });
-        // a group's own settings are keyed by its generated name (decision 38): every row knows it
-        for (const r of byIndex) r.generated = got.generated[r.index];
-        // the rows are in the grouping's display order; names, colours and codes stay indexed by the reply
+        // the rows are in the grouping's display order, the groups with 0 cells among them; names, colours and codes stay
+        // indexed by the reply
         const ord = groupSources().sources.orderOf(ctx.panelId, reply);
-        const rows = ord ? Array.from(ord.groups, (i) => byIndex[i]) : byIndex;
+        const rows = orderedRows({ reply, names, colors, small: smallOf(s.made), generated: got.generated, ord, grey: NO_COLOUR,
+            orderKeys: recipe.order && Array.isArray(recipe.order.keys) ? recipe.order.keys : null });
         const levelName = (j, id) => {
             const k = s.index.indexOf(j);
             const live = k >= 0 ? recipe.partitionings[k] : null;
             return (live && live.labels && live.labels[id]) || (s.defaults[j] && s.defaults[j].get(id)) || id;
         };
-        const cross = crossTable({ reply, levelName });
+        const cross = crossTable({ reply, levelName, levelOrder: ord.levels });
         const factor = (i) => (s.made.partitionings[i] ? sourceName(s.made.partitionings[i].source, sourceTitleOf) : '');
         const reasons = () => reasonRows(noGroupReasons(s.made, reply, factor));
-        const overrides = new Map((Array.isArray(recipe.groupOverrides) ? recipe.groupOverrides : []).map((o) => [o.name, o]));
-        return { recipe, reply, rows, cross, factor, reasons, total: rows.length, reasonList: null, generated: got.generated, overrides, namesRef: names, coloursRef: got, ord, orderRef: ord };
+                return { recipe, reply, rows, cross, factor, reasons, total: rows.filter((r) => !r.empty).length, reasonList: null, generated: got.generated, namesRef: names, coloursRef: got, ord, orderRef: ord };
     }
 
     // ---------------------------------------------------------------------------------- the list
@@ -182,38 +182,75 @@ function mount(host, ctx) {
         mark(headCells.cells, 'Cells', state === 'size' ? (reverse ? 'ascending' : 'descending') : '');
     }
 
+    /** The row menu buttons made so far: destroyed with the grid. */
+    let rowPops = [];
+
     function listParts(row) {
         // a click on the swatch opens the browser's color picker: the group's own color, one undo step. It is not a tab stop
         // (the grid keeps its one, the row): Enter or Space on a focused row opens it (openPicker)
         const input = el('input', { type: 'color', class: 'cgg-swatch-input', tabindex: '-1' });
         const swatch = el('span', { class: 'cgg-swatch' }, input);
         const name = el('span', { class: 'cgg-name' });
+        // the grip is the pointer's way to move a group; the keyboard and the row menu are the others
+        const grip = el('span', { class: 'cgg-grip', aria: { hidden: 'true' } });
+        const origin = el('span', { class: 'cgg-origin', hidden: true });
         // ✎ and Reset: shown on hover and focus, never tab stops (the row is the grid's one): F2 on a row renames it. Their glyphs are
         // CSS content, so a cell's text stays the group's name
         const renameBtn = el('button', { type: 'button', class: 'btn btn-sm btn-link cgg-rowbtn cgg-rename', tabindex: '-1' });
         const resetBtn = el('button', { type: 'button', class: 'btn btn-sm btn-link cgg-rowbtn cgg-reset', tabindex: '-1', hidden: true });
-        const first = el('div', { class: 'cgg-cell cgg-cell--name', role: 'gridcell' }, swatch, name, renameBtn, resetBtn);
+        const moreBtn = el('button', { type: 'button', class: 'btn btn-sm btn-link cgg-rowbtn cgg-more', tabindex: '-1' });
+        const first = el('div', { class: 'cgg-cell cgg-cell--name', role: 'gridcell' }, grip, swatch, name, origin, renameBtn, resetBtn, moreBtn);
         const cells = el('div', { class: 'cgg-cell cgg-num cgg-cells cgg-narrow-hide', role: 'gridcell' });
         const share = el('div', { class: 'cgg-cell cgg-num cgg-share cgg-narrow-hide', role: 'gridcell' });
         row.append(first, cells, share);
+        const rowOf = () => shownRows[Number(row.dataset.shownIndex)];
+        let chosen = null;
+        const pop = createPopover({ anchor: moreBtn, name: 'group-row', title: O.row.more(''), menu: true,
+            render: (body) => { chosen = null; renderRowMenu(body, rowOf(), row, (act) => { chosen = act; }); },
+            // the action runs once the menu has closed and given the focus back, so an editor it opens keeps the focus
+            onClose: (reason) => { const act = chosen; chosen = null; if (reason === 'select' && act) act(); } });
+        rowPops.push(pop);
         input.addEventListener('change', () => pickColor(row, input.value));
         row.addEventListener('keydown', (e) => {
-            if (e.target === row && e.key === 'F2' && !e.ctrlKey && !e.metaKey && !e.altKey) {
-                const r = shownRows[Number(row.dataset.shownIndex)];
+            if (e.target !== row) return;
+            if (e.altKey && !e.ctrlKey && !e.metaKey) {
+                const how = { ArrowUp: 'up', ArrowDown: 'down', Home: 'top', End: 'bottom' }[e.key];
+                const r = rowOf();
+                if (how && r && r.key && r.key.length && !r.collected && gridView === 'list') { e.preventDefault(); keyMove(r, how); }
+                return;
+            }
+            if ((e.key === 'F10' && e.shiftKey) || e.key === 'ContextMenu') {
+                if (gridView === 'list') { e.preventDefault(); pop.open(); }
+                return;
+            }
+            if (e.key === 'F2' && !e.ctrlKey && !e.metaKey) {
+                const r = rowOf();
                 if (r && r.generated) { e.preventDefault(); startRename(r); }
                 return;
             }
-            if (e.target !== row || (e.key !== 'Enter' && e.key !== ' ') || e.ctrlKey || e.metaKey || e.altKey) return;
+            if ((e.key !== 'Enter' && e.key !== ' ') || e.ctrlKey || e.metaKey) return;
             if (openPicker(row)) e.preventDefault();
         });
-        const rowOf = () => shownRows[Number(row.dataset.shownIndex)];
         name.addEventListener('dblclick', () => { const r = rowOf(); if (r && r.generated) startRename(r); });
         renameBtn.addEventListener('click', () => { const r = rowOf(); if (r && r.generated) startRename(r); });
         resetBtn.addEventListener('click', () => { const r = rowOf(); if (r && r.generated) resetGroup(r); });
-        return { first, swatch, input, name, cells, share, pill: null, renameBtn, resetBtn };
+        grip.addEventListener('dragstart', (e) => {
+            const r = rowOf();
+            if (!r || search.trim() || r.collected || !r.key || !r.key.length) { e.preventDefault(); return; }
+            dragging = { keyText: r.keyText, key: r.key, name: r.name };
+            e.dataTransfer.effectAllowed = 'move';
+            e.dataTransfer.setData('text/plain', r.name);
+            e.dataTransfer.setDragImage(row, 8, 8);
+            row.classList.add('cgg-row--dragging');
+        });
+        grip.addEventListener('dragend', () => endDrag());
+        return { first, swatch, input, name, cells, share, pill: null, renameBtn, resetBtn, moreBtn, grip, origin, pop };
     }
 
     const parts = new WeakMap();
+
+    /** The name a group's entry is kept under: the entry it has (a kept group's keeps the name it was made with), else its generated name. */
+    const entryName = (r) => (r.entry ? r.entry.name : r.generated);
 
     /** The user chose a color for the group of a row: it is the group's override. */
     function pickColor(row, css) {
@@ -224,7 +261,7 @@ function mount(host, ctx) {
     /** One group's own color, one undo step; keyed by the group's generated name (decision 38), so it holds while a group of that name exists. */
     function setGroupColor(r, css) {
         if (!r || !r.key || typeof r.generated !== 'string' || typeof ctx.set !== 'function') return;
-        ctx.set({ groupOverrides: withGroupColor(ctx.recipe(), r.generated, css) }, `color group ${r.name}`);
+        ctx.set({ groupOverrides: withGroupColor(ctx.recipe(), entryName(r), css, r.key) }, `color group ${r.name}`);
     }
 
     /** Open the color picker of a row's group from the keyboard; false when the row's group takes no color (a reason). */
@@ -256,23 +293,54 @@ function mount(host, ctx) {
         row.dataset.shownIndex = String(i);
         const editing = !reasons && !!renaming && r.generated === renaming.name;
         placeEditor(p, r, editing);
-        const custom = !reasons && !!model.overrides.get(r.generated);
-        p.renameBtn.hidden = reasons || !r.generated || editing;
+        const moving = !reasons && !!positioning && r.keyText === positioning.keyText;
+        placePositionEditor(p, r, moving);
+        const open = editing || moving;
+        const fixed = reasons || !!r.collected;
+        const custom = !reasons && r.origin !== 'derived' && !!r.origin;
+        p.renameBtn.hidden = reasons || !r.generated || open;
         p.renameBtn.setAttribute('aria-label', `Rename ${r.name}`);
         p.renameBtn.title = `Rename ${r.name} (F2)`;
-        p.resetBtn.hidden = !custom || editing;
-        p.resetBtn.setAttribute('aria-label', `Reset the name and color of ${r.name}`);
-        p.resetBtn.title = 'Back to the generated name and the default color';
+        p.resetBtn.hidden = !custom || open;
+        p.resetBtn.dataset.kind = r.empty ? 'drop' : 'reset';
+        p.resetBtn.setAttribute('aria-label', r.empty ? `Drop ${r.name}` : `Reset the name and color of ${r.name}`);
+        p.resetBtn.title = r.empty ? O.row.dropTitle : O.row.resetTitle;
+        p.moreBtn.hidden = reasons || open;
+        p.moreBtn.setAttribute('aria-label', O.row.more(r.name));
+        p.moreBtn.setAttribute('aria-haspopup', 'menu');
+        // the grip: the pointer's way to move; not for the collected small group, off while the search filters the list
+        const searching = !!search.trim();
+        p.grip.hidden = fixed || open;
+        p.grip.draggable = !searching;
+        p.grip.classList.toggle('is-disabled', searching);
+        if (searching) p.grip.setAttribute('aria-disabled', 'true'); else p.grip.removeAttribute('aria-disabled');
+        p.grip.title = searching ? O.row.gripSearch : O.row.grip;
+        // what is saved for the group: ● custom, a pin for kept, nothing for derived
+        D.clear(p.origin);
+        p.origin.hidden = !custom || open;
+        if (custom) {
+            const saved = (r.saved || []).map((k) => O.row.saved[k] || k).join(', ');
+            p.origin.setAttribute('role', 'img');
+            p.origin.setAttribute('aria-label', r.origin === 'kept' ? O.row.markKept : O.row.markCustom);
+            p.origin.classList.toggle('cgg-origin--kept', r.origin === 'kept');
+            if (r.origin === 'kept') p.origin.append(el('i', { class: 'fas fa-thumbtack', aria: { hidden: 'true' } }));
+            p.origin.dataset.saved = saved;
+        }
+        row.classList.toggle('cgg-row--empty', !reasons && !!r.empty);
+        row.classList.toggle('cgg-row--unlisted-first', !reasons && !!r.unlistedFirst);
+        row.classList.toggle('cgg-row--dragging', !!dragging && dragging.keyText === r.keyText);
+        row.classList.toggle('cgg-row--moved', !!moved && moved === r.keyText);
         p.swatch.style.backgroundColor = r.color || 'transparent';
-        p.swatch.hidden = !r.color || editing;
+        p.swatch.hidden = !r.color || open;
         const input = p.input;
         input.setAttribute('aria-label', `Color of ${r.name}`);
         input.title = `Set the color of ${r.name}`;
         input.value = toHex(r.color);
         input.disabled = reasons || !r.key;
-        // the row says its keys: Enter or Space opens its group's color picker
-        if (input.disabled || !r.color) row.removeAttribute('aria-keyshortcuts'); else row.setAttribute('aria-keyshortcuts', 'Enter Space');
-        if (p.pill) p.pill.hidden = editing;
+        // the row says its keys: Enter or Space opens its group's color picker; the grouping's order moves it
+        if (reasons || input.disabled || !r.color) row.removeAttribute('aria-keyshortcuts');
+        else row.setAttribute('aria-keyshortcuts', fixed ? 'Enter Space F2 Shift+F10' : 'Enter Space F2 Alt+ArrowUp Alt+ArrowDown Alt+Home Alt+End Shift+F10');
+        if (p.pill) p.pill.hidden = open;
         if (r.small && !p.pill) {
             p.pill = el('span', { class: 'cgg-small', title: SMALL_TITLE }, 'small');
             p.first.append(' ', p.pill);
@@ -282,8 +350,213 @@ function mount(host, ctx) {
             p.pill = null;
         }
         p.cells.textContent = r.n === null ? '' : fmt(r.n);
-        p.share.textContent = r.share === null ? '' : shareText(r.share);
-        if (!reasons) row.title = `${r.name}: ${fmt(r.n)} cells, ${shareText(r.share)}`;
+        p.share.textContent = r.share === null ? (r.empty ? '\u2014' : '') : shareText(r.share);
+        if (!reasons) {
+            const total = model.rows.length;
+            const note = r.unlisted ? O.row.unlisted : '';
+            let title = r.empty ? O.row.titleEmpty(r.name, r.position + 1, total) : O.row.titleCells(r.name, r.n, shareText(r.share), r.position + 1, total);
+            if (r.collected) title = `${O.row.small}. ${title}`;
+            if (custom) title += (r.origin === 'kept' ? O.row.kept : O.row.custom)(p.origin.dataset.saved);
+            row.title = title + note;
+        }
+    }
+
+    // ---------------------------------------------------------------------------------- moving a group (UX 2.3)
+
+    let dragging = null;                // {keyText, key, name} while a grip is dragged
+    let moved = null;                   // keyText of the row just moved, tinted for a moment
+    let movedTimer = 0;
+    let positioning = null;             // {keyText, name, fresh}: the "Move to position" editor
+    let posEditor = null;
+    let dropline = null;
+    let lastScroll = 0;
+
+    const openList = () => !!(model && model.recipe.order && Array.isArray(model.recipe.order.keys));
+
+    /** What the order was before a first move turned it into a list, in the words of the message. */
+    function wasOf(state) {
+        if (state === 'reversed') return O.say.was.reverse;
+        return O.say.was[state] || O.say.was.default;
+    }
+
+    /** The size a manual order of this many keys adds to a link, measured by deflating its JSON, in kB. */
+    async function linkKb(keys) {
+        const json = new TextEncoder().encode(JSON.stringify(keys));
+        let bytes = json.length;
+        if (typeof CompressionStream === 'function') {
+            try {
+                const out = new Response(new Blob([json]).stream().pipeThrough(new CompressionStream('deflate-raw')));
+                bytes = (await out.arrayBuffer()).byteLength;
+            } catch { /* the size of the text stands */ }
+        }
+        return Math.max(1, Math.round(bytes / 1000));
+    }
+
+    /**
+     * Move a group: one step of the grouping's recipe, a message with its place, the row tinted and kept in view and in focus.
+     * @param {Object} r - the row
+     * @param {'up'|'down'|'top'|'bottom'|number} how
+     */
+    function moveGroup(r, how) {
+        if (!model || !model.ord || typeof ctx.set !== 'function') return false;
+        const t = moveTarget(model.ord.all, r.key, how);
+        const out = t ? moveInOrder(model.recipe, model.ord, r.key, t.before) : null;
+        if (!out) return false;
+        const state = model.ord.status.state;
+        const list = state === 'manual' || state === 'partial' || state === 'none';
+        const before = openList() ? model.recipe.order.keys.length : 0;
+        const said = list ? O.say.moved(r.name, t.to, t.of) : O.say.movedManual(r.name, t.to, t.of, wasOf(state));
+        moved = r.keyText;
+        clearTimeout(movedTimer);
+        movedTimer = setTimeout(() => { moved = null; if (alive && grid) grid.refresh(); }, 1200);
+        ctx.set(out.patch, O.undo.move(r.name), { said });
+        // the list is drawn again: the moved row keeps the focus, wherever it landed
+        const at = shownRows.findIndex((x) => x.keyText === r.keyText);
+        if (at >= 0 && grid) grid.focusRow(at);
+        const keys = out.patch.order.keys;
+        if (keys.length > 500 && before <= 500 && typeof ctx.amend === 'function') {
+            linkKb(keys).then((kb) => { if (alive) ctx.amend(said, O.say.listSize(keys.length, kb)); });
+        }
+        return true;
+    }
+
+    /** A step from the keyboard: not while the search holds text, since a place among filtered rows has no clear meaning. */
+    function keyMove(r, how) {
+        if (search.trim()) {
+            if (typeof ctx.say === 'function') ctx.say(O.say.clearSearch);
+            return;
+        }
+        moveGroup(r, how);
+    }
+
+    /** The items of a row's menu (UX 2.3); `pick(fn)` hands the chosen action to run once the menu has closed. */
+    function renderRowMenu(body, r, rowEl, pick) {
+        if (!r || !model || !model.ord) return;
+        const searching = !!search.trim();
+        const item = (text, key, { off = false, title = '', run }) => {
+            const b = el('button', { type: 'button', role: 'menuitem', class: 'cgg-row-item', title: title || undefined,
+                aria: off ? { disabled: 'true' } : {} }, el('span', { class: 'cgg-order-item__text' }, text), key ? el('span', { class: 'az-menu-sub' }, key) : null);
+            b.addEventListener('click', () => { if (!off) pick(run); });
+            body.append(b);
+        };
+        if (!r.collected) {
+            const step = (how) => !moveTarget(model.ord.all, r.key, how);
+            item(O.row.up, O.row.keys.up, { off: searching || step('up'), title: searching ? O.row.gripSearch : '', run: () => moveGroup(r, 'up') });
+            item(O.row.down, O.row.keys.down, { off: searching || step('down'), title: searching ? O.row.gripSearch : '', run: () => moveGroup(r, 'down') });
+            item(O.row.top, O.row.keys.top, { off: step('top'), run: () => moveGroup(r, 'top') });
+            item(O.row.bottom, O.row.keys.bottom, { off: step('bottom'), run: () => moveGroup(r, 'bottom') });
+            item(O.row.position, '', { run: () => startPosition(r) });
+            body.append(el('div', { class: 'az-menu-sep', role: 'presentation' }));
+        }
+        item(O.row.rename, O.row.keys.rename, { off: !r.generated, run: () => startRename(r) });
+        item(O.row.color, O.row.keys.color, { off: !r.color, run: () => { if (rowEl.isConnected) openPicker(rowEl); } });
+    }
+
+    // "Move to position…": the name cell turns into an editor, "Position [ 2 ] of 1,912 ✓ ✕" (the rename's rules)
+    function ensurePositionEditor() {
+        if (posEditor) return posEditor;
+        const rename = inlineRename({ el, classes: { input: 'form-control form-control-sm cgg-edit__name cgg-edit__position', ok: 'btn btn-sm btn-outline-success cgg-edit__ok', cancel: 'btn btn-sm btn-outline-secondary cgg-edit__cancel' },
+            labels: { field: O.row.positionLabel('', 0), ok: O.row.positionSave, cancel: 'Cancel moving the group', hint: O.row.positionHint },
+            onSave: (text) => leavePosition(true, text), onCancel: () => leavePosition(false) });
+        rename.input.setAttribute('inputmode', 'numeric');
+        const prefix = el('span', { class: 'cgg-edit__label' }, O.row.positionPrefix);
+        const suffix = el('span', { class: 'cgg-edit__label' });
+        const box = el('span', { class: 'cgg-edit', role: 'group' }, prefix, rename.input, suffix, rename.ok, rename.cancel);
+        posEditor = { box, input: rename.input, suffix, rearm: rename.rearm };
+        rename.attach(box);
+        return posEditor;
+    }
+
+    function placePositionEditor(p, r, editing) {
+        if (!editing) {
+            if (posEditor && posEditor.box.parentNode === p.first) {
+                posEditor.box.remove();
+                if (!p.first.querySelector('.cgg-edit')) { p.first.classList.remove('is-editing'); p.name.hidden = false; }
+            }
+            return;
+        }
+        p.first.classList.add('is-editing');
+        p.name.hidden = true;
+        const e = ensurePositionEditor();
+        if (e.box.parentNode !== p.first) {
+            e.input.value = String(r.position + 1);
+            e.suffix.textContent = O.row.positionOf(model.rows.length);
+            e.input.setAttribute('aria-label', O.row.positionLabel(r.name, model.rows.length));
+            p.first.append(e.box);
+        }
+        if (positioning.fresh) {
+            positioning.fresh = false;
+            e.rearm();
+            setTimeout(() => { if (e.input.isConnected) { e.input.focus(); e.input.select(); } }, 0);
+        }
+    }
+
+    function startPosition(r) {
+        if (!r || r.collected || gridView !== 'list') return;
+        positioning = { keyText: r.keyText, key: r.key, name: r.name, fresh: true };
+        grid.refresh();
+    }
+
+    function leavePosition(keep, text = '') {
+        if (!positioning) return;
+        const cur = positioning;
+        positioning = null;
+        const r = model && model.rows.find((x) => x.keyText === cur.keyText);
+        const number = Number(String(text).trim());
+        let did = false;
+        if (keep && r && Number.isFinite(number) && String(text).trim() !== '') did = moveGroup(r, Math.trunc(number));
+        if (!did && grid) grid.refresh();
+        // the row keeps the focus: after a move the moved row has it already; after a cancel it comes back
+        setTimeout(() => {
+            const at = shownRows.findIndex((x) => x.keyText === cur.keyText);
+            if (at >= 0 && grid && !did) grid.focusRow(at);
+        }, 0);
+    }
+
+    // dragging a grip: a drop line marks the gap under the pointer; the grid scrolls near its edges; Escape and a drop elsewhere cancel
+    function gapAt(e) {
+        const g = grid.element;
+        const rect = g.getBoundingClientRect();
+        const y = e.clientY - rect.top + g.scrollTop - (head ? head.offsetHeight : 0);
+        const movable = shownRows.filter((x) => !x.collected).length;
+        return Math.min(movable, Math.max(0, Math.round(y / ROW_HEIGHT)));
+    }
+
+    function onDragOver(e) {
+        if (!dragging || gridView !== 'list') return;
+        e.preventDefault();
+        e.dataTransfer.dropEffect = 'move';
+        const g = grid.element;
+        const rect = g.getBoundingClientRect();
+        const now = Date.now();
+        if (now - lastScroll > 50) {
+            const top = rect.top + (head ? head.offsetHeight : 0);
+            if (e.clientY < top + ROW_HEIGHT) { g.scrollTop -= ROW_HEIGHT; lastScroll = now; }
+            else if (e.clientY > rect.bottom - ROW_HEIGHT) { g.scrollTop += ROW_HEIGHT; lastScroll = now; }
+        }
+        const gap = gapAt(e);
+        const from = shownRows.findIndex((x) => x.keyText === dragging.keyText);
+        const idle = gap === from || gap === from + 1;
+        if (dropline) {
+            dropline.hidden = idle;
+            dropline.style.transform = `translateY(${gap * ROW_HEIGHT}px)`;
+        }
+    }
+
+    function onDrop(e) {
+        if (!dragging) return;
+        e.preventDefault();
+        const gap = gapAt(e);
+        const r = model.rows.find((x) => x.keyText === dragging.keyText);
+        const from = shownRows.findIndex((x) => x.keyText === dragging.keyText);
+        endDrag();
+        if (r && from >= 0 && gap !== from && gap !== from + 1) moveGroup(r, gap > from ? gap : gap + 1);
+    }
+
+    function endDrag() {
+        dragging = null;
+        if (dropline) dropline.hidden = true;
+        if (grid) grid.refresh();
     }
 
     // ---------------------------------------------------------------------------------- naming a group
@@ -358,7 +631,7 @@ function mount(host, ctx) {
         else focusRowAfter = cur.name;
         if (keep && r && typeof ctx.set === 'function' && text !== r.name) {
             // the generated name is what a group is called without a label: typing it back is Reset for the name
-            ctx.set({ groupOverrides: withGroupLabel(ctx.recipe(), cur.name, text === cur.name ? '' : text) }, `rename group ${r.name}`);
+            ctx.set({ groupOverrides: withGroupLabel(ctx.recipe(), entryName(r), text === cur.name ? '' : text, r.key) }, `rename group ${r.name}`);
         }
         if (model) grid.refresh();
         if (!target) {
@@ -371,9 +644,11 @@ function mount(host, ctx) {
         }
     }
 
-    /** Back to the generated name and the default color: the group's override goes. */
+    /** Reset (a group with cells) or Drop (0 cells), one operation: what is saved for the group goes, its place in a manual order too. */
     function resetGroup(r) {
-        if (typeof ctx.set === 'function') ctx.set({ groupOverrides: withoutGroupOverride(ctx.recipe(), r.generated) }, `reset group ${r.name}`);
+        if (typeof ctx.set !== 'function' || !model || !model.ord) return;
+        const out = dropGroup(model.recipe, model.ord, r.key);
+        if (out) ctx.set(out.patch, `${r.empty ? 'drop' : 'reset'} group ${r.name}`);
     }
 
     // ---------------------------------------------------------------------------------- overrides no group has now
@@ -602,6 +877,7 @@ function mount(host, ctx) {
 
     function makeGrid(kind) {
         if (grid) { grid.destroy(); grid = null; }
+        for (const pop of rowPops.splice(0)) pop.destroy();
         D.clear(gridHost);
         head = el('div', { class: 'cgg-head', role: 'row' });
         const cross = kind === 'cross';
@@ -614,6 +890,14 @@ function mount(host, ctx) {
         });
         grid.element.dataset.view = kind;
         gridView = kind;
+        if (!cross && kind === 'list') {
+            dropline = el('div', { class: 'cgg-dropline', hidden: true, aria: { hidden: 'true' } });
+            grid.element.querySelector('.cgg-grid__sizer').append(dropline);
+            grid.element.addEventListener('dragover', onDragOver);
+            grid.element.addEventListener('drop', onDrop);
+        } else {
+            dropline = null;
+        }
         gridHost.appendChild(grid.element);
         if (cross) {
             head.classList.add('cgg-head--cross');
@@ -645,13 +929,30 @@ function mount(host, ctx) {
     function paintTitle() {
         if (gridView === 'cross') {
             title.textContent = `Groups ${fmt(model.total)}`;
+            D.clear(foot);
             foot.textContent = model.cross.text;
             foot.hidden = false;
+            footnote.textContent = O.row.crossFoot;
+            footnote.hidden = false;
             return;
         }
-        foot.hidden = true;
+        footnote.hidden = true;
         const filtered = gridView === 'list' && search.trim() && shownRows.length !== model.total;
         title.textContent = filtered ? `Groups ${fmt(shownRows.length)} of ${fmt(model.total)}` : `Groups ${fmt(model.total)}`;
+        paintFoot();
+    }
+
+    /** The legend of the two marks and the count of groups with 0 cells: "● 2 custom · pin 2 kept · 3 with 0 cells" (UX 2.4). */
+    function paintFoot() {
+        D.clear(foot);
+        if (gridView !== 'list') { foot.hidden = true; return; }
+        const n = footCounts(model.rows);
+        const bits = [];
+        if (n.custom) bits.push([el('span', { class: 'cgg-origin', aria: { hidden: 'true' } }), ` ${O.row.footCustom(n.custom)}`]);
+        if (n.kept) bits.push([el('span', { class: 'cgg-origin cgg-origin--kept', aria: { hidden: 'true' } }, el('i', { class: 'fas fa-thumbtack' })), ` ${O.row.footKept(n.kept)}`]);
+        if (n.empty) bits.push([O.row.footEmpty(n.empty)]);
+        bits.forEach((b, i) => foot.append(...(i ? [' \u00B7 '] : []), ...b));
+        foot.hidden = !bits.length;
     }
 
     // ---------------------------------------------------------------------------------- the export
@@ -662,7 +963,7 @@ function mount(host, ctx) {
             download('groups-cross-table.csv', crossCsv(model.cross, [model.factor(0), model.factor(1)]));
             return;
         }
-        download('groups.csv', listCsv({ rows: model.rows, columns: listColumns() }));
+        download('groups.csv', listCsv({ rows: model.rows.filter((r) => !r.empty), columns: listColumns() }));
     }
 
     // ---------------------------------------------------------------------------------- update
@@ -747,6 +1048,8 @@ function mount(host, ctx) {
         destroy() {
             alive = false;
             orderPopover.destroy();
+            clearTimeout(movedTimer);
+            for (const pop of rowPops.splice(0)) pop.destroy();
             if (grid) grid.destroy();
             root.remove();
         }

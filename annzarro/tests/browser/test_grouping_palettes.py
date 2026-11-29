@@ -264,7 +264,7 @@ def test_color_groups_by_a_factor_a_group_override_and_its_reset(page, served):
     page.keyboard.press("Escape")
     page.fill(f"{A} .cgg-row:has(.cgg-name:text-is('B cell | treated')) .cgg-swatch input[type=color]", "#fedcba")
     until(page, "([s]) => { const gd = document.querySelector(s + ' .js-plotly-plot'); return !!gd && gd.data.some(d => d.name === 'B cell | treated' && d.marker.color === '#fedcba'); }", [C])
-    assert _config(page)["groupOverrides"] == [{"name": "B cell | treated", "color": "#fedcba"}], "keyed by the generated name (decision 38)"
+    assert _config(page)["groupOverrides"] == [{"name": "B cell | treated", "color": "#fedcba", "key": ["c:B cell", "c:treated"]}], "keyed by the generated name (decision 38), with the key of its group (0.8.2)"
     page.click(SETTINGS_BUTTON)
     page.wait_for_selector(SETTINGS, state="visible")
     assert page.inner_text(f"{SETTINGS} .cgrp-group-reset") == "Reset group colors (1)"
@@ -280,7 +280,7 @@ def test_a_group_color_is_set_from_the_keyboard_and_the_grid_keeps_one_tab_stop(
     page.evaluate("""() => { window.__picked = []; const own = HTMLInputElement.prototype.showPicker;
         HTMLInputElement.prototype.showPicker = function () { window.__picked.push(this.getAttribute('aria-label')); }; window.__own = own; }""")
     row = f"{A} .cgg-row:has(.cgg-name:text-is('B cell | treated'))"
-    assert page.get_attribute(row, "aria-keyshortcuts") == "Enter Space"
+    assert page.get_attribute(row, "aria-keyshortcuts") == "Enter Space F2 Alt+ArrowUp Alt+ArrowDown Alt+Home Alt+End Shift+F10"
     page.focus(row)
     page.keyboard.press("Enter")
     page.keyboard.press(" ")

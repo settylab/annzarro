@@ -74,33 +74,38 @@ function withoutOverrides(holder, all = false) {
     return all ? withColors(holder, { palette: undefined, overrides: undefined, by: undefined }) : withColors(holder, { overrides: undefined });
 }
 
+/** An entry still sets something: a label, a colour or `keep` (0.8.2: the entry's `key` alone sets nothing). */
+const sets = (o) => (typeof o.label === 'string' && o.label !== '') || (typeof o.color === 'string' && o.color !== '') || o.keep === true;
+
 /**
- * A recipe's `groupOverrides` (decision 38) with the color of the group of generated name `name` set (or, with no `css`,
- * removed); the entry keeps its other fields (a label), and an entry left with nothing but its name goes. Undefined when
- * none is left.
+ * One field of the entry of group `name`, set or (with no value) removed. The entry records the group's `key` when it is made
+ * (0.8.2), which places it on an axis when no group has its name; an entry that sets nothing goes. Undefined when none is left.
  */
-export function withGroupColor(recipe, name, css) {
+function withEntryField(recipe, name, field, value, key) {
     const list = Array.isArray(recipe.groupOverrides) ? recipe.groupOverrides : [];
     const at = list.findIndex((o) => o.name === name);
     const entry = { ...(at >= 0 ? list[at] : { name }) };
-    if (css) entry.color = css; else delete entry.color;
+    if (value) entry[field] = value; else delete entry[field];
+    if (Array.isArray(key) && key.length && !Array.isArray(entry.key)) entry.key = key;
     const next = list.filter((_, i) => i !== at);
-    if (Object.keys(entry).length > 1) next.splice(at >= 0 ? at : next.length, 0, entry);
+    if (sets(entry)) next.splice(at >= 0 ? at : next.length, 0, entry);
     return next.length ? next : undefined;
 }
 
 /**
- * A recipe's `groupOverrides` with the label of the group of generated name `name` set (an empty label clears it); the entry
- * keeps its colour, and an entry left with nothing but its name goes. Undefined when none is left.
+ * A recipe's `groupOverrides` (decision 38) with the color of the group of generated name `name` set (or, with no `css`,
+ * removed); the entry keeps its other fields (a label); `key` is the group's key, recorded with it.
  */
-export function withGroupLabel(recipe, name, label) {
-    const list = Array.isArray(recipe.groupOverrides) ? recipe.groupOverrides : [];
-    const at = list.findIndex((o) => o.name === name);
-    const entry = { ...(at >= 0 ? list[at] : { name }) };
-    if (label) entry.label = label; else delete entry.label;
-    const next = list.filter((_, i) => i !== at);
-    if (Object.keys(entry).length > 1) next.splice(at >= 0 ? at : next.length, 0, entry);
-    return next.length ? next : undefined;
+export function withGroupColor(recipe, name, css, key) {
+    return withEntryField(recipe, name, 'color', css, key);
+}
+
+/**
+ * A recipe's `groupOverrides` with the label of the group of generated name `name` set (an empty label clears it); the entry
+ * keeps its colour; `key` is the group's key, recorded with it.
+ */
+export function withGroupLabel(recipe, name, label, key) {
+    return withEntryField(recipe, name, 'label', label, key);
 }
 
 /** A recipe's `groupOverrides` without the entry of generated name `name` (Reset, Drop); undefined when none is left. */
@@ -122,7 +127,7 @@ function withoutGroupColors(recipe) {
         const out = { ...o };
         delete out.color;
         return out;
-    }).filter((o) => Object.keys(o).length > 1);
+    }).filter(sets);
     return list.length ? list : undefined;
 }
 
@@ -133,7 +138,7 @@ export function withoutGroupLabels(recipe) {
         const out = { ...o };
         delete out.label;
         return out;
-    }).filter((o) => Object.keys(o).length > 1);
+    }).filter(sets);
     return list.length ? list : undefined;
 }
 

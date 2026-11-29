@@ -86,7 +86,7 @@ def test_a_group_renamed_in_the_grid_is_renamed_in_every_panel_with_no_request_a
     assert "B lymphocytes" in _names(page) and B not in _names(page)
     assert "B lymphocytes" in _legend_names(page), "the Cell Plot legend"
     until(page, "(s) => document.querySelector(s + ' .cgene-plot').layout.yaxis.ticktext.includes('B lymphocytes')", GT)
-    assert _config(page)["groupOverrides"] == [{"name": B, "label": "B lymphocytes"}], "keyed by the generated name"
+    assert _config(page)["groupOverrides"] == [{"name": B, "label": "B lymphocytes", "key": ["c:B cell"]}], "keyed by the generated name, with the key of its group (0.8.2)"
     assert _undo_size(page) == before + 1
     waits.expect_stays(lambda: len(_computes(page)) == asked, "a name is a label: past the live delay a request would have gone", page=page, seconds=1.0)
     page.click(f"{A} .cgrp-undo")
@@ -118,14 +118,14 @@ def test_the_ways_out_of_a_group_name_editor(page, served):
     page.fill(FIELD, "by button")
     page.click(f"{EDITOR} .cgg-edit__ok")
     _gone(page, f"{A} .cgg-edit")
-    assert _config(page)["groupOverrides"] == [{"name": B, "label": "by button"}]
+    assert _config(page)["groupOverrides"] == [{"name": B, "label": "by button", "key": ["c:B cell"]}]
     # a click elsewhere saves
     row = f"{A} .cgg-row:has(.cgg-name:text-is('by button'))"
     page.dblclick(f"{row} .cgg-name")
     page.fill(FIELD, "by click")
     page.click(f"{A} .cgrp-status")
     _gone(page, f"{A} .cgg-edit")
-    assert _config(page)["groupOverrides"] == [{"name": B, "label": "by click"}]
+    assert _config(page)["groupOverrides"] == [{"name": B, "label": "by click", "key": ["c:B cell"]}]
     # Reset (the name and the colour go)
     row = f"{A} .cgg-row:has(.cgg-name:text-is('by click'))"
     page.hover(row)
@@ -159,7 +159,7 @@ def test_the_colour_beside_the_field_is_the_groups_colour_everywhere_and_undo_re
     page.fill(f"{EDITOR} input.cgg-edit__color", "#fedcba")
     until(page, "([s]) => { const gd = document.querySelector(s + ' .js-plotly-plot'); return !!gd && gd.data.some(d => d.name === 'B cell' && d.marker.color === '#fedcba'); }", [C])
     assert _rgb(page, [_grid(page)[B]]) == _rgb(page, ["#fedcba"]), "the grid"
-    assert _config(page)["groupOverrides"] == [{"name": B, "color": "#fedcba"}]
+    assert _config(page)["groupOverrides"] == [{"name": B, "color": "#fedcba", "key": ["c:B cell"]}]
     assert page.locator(FIELD).count() == 1, "the field stays open while a colour is chosen"
     page.keyboard.press("Escape")
     assert _undo_size(page) == before + 1

@@ -102,3 +102,30 @@
 .cgg-ordernote__link { padding: 0 4px; font-size: 0.75rem; }
 .cgg-sortmark { margin-left: 4px; color: var(--az-link); font-size: 0.625rem; }
 .cgrp-savedorder .btn-link { padding: 0 4px; font-size: 0.75rem; }
+
+/* moving a group and what is saved for it (0.8.2 UX 2.3, 2.4): the grip, the row menu, the drop line, groups with 0 cells, the marks */
+.cgg-grip { flex: 0 0 auto; width: 0.9rem; color: var(--az-muted); cursor: grab; text-align: center; user-select: none; line-height: 1; }
+.cgg-grip[hidden] { display: none; }
+.cgg-grip.is-disabled { opacity: 0.35; cursor: not-allowed; }
+.cgg-more { color: var(--az-muted); }
+/* glyphs are CSS content, so a name cell's text stays the group's name */
+.cgg-grip::before { content: '\2261'; }
+.cgg-more::before { content: '\22EF'; }
+.cgg-origin:not(.cgg-origin--kept)::before { content: '\25CF'; }
+.cgg-origin { flex: 0 0 auto; color: var(--az-link); font-size: 0.6875rem; line-height: 1; }
+.cgg-origin[hidden] { display: none; }
+.cgg-origin .fas { font-size: 0.625rem; }
+.cgg-row--empty .cgg-name, .cgg-row--empty .cgg-cells, .cgg-row--empty .cgg-share { color: var(--az-muted); }
+.cgg-row--empty .cgg-swatch { opacity: 0.55; }
+.cgg-row--dragging { opacity: 0.45; }
+.cgg-row--unlisted-first { box-shadow: inset 0 1px 0 var(--az-border-strong); }
+.cgg-dropline { position: absolute; left: 0; right: 0; top: -1px; height: 2px; background: var(--az-link); pointer-events: none; z-index: 3; }
+.cgg-dropline[hidden] { display: none; }
+.cgg-reset[data-kind="drop"]::before { content: 'Drop'; }
+.cgg-edit__label { flex: 0 0 auto; color: var(--az-text-2); font-size: 0.75rem; }
+.cgg-edit__position { max-width: 4.5rem; flex: 0 1 4.5rem; }
+.cgg__footnote { flex: 0 0 auto; color: var(--az-muted); font-size: 0.75rem; }
+.cgg__footnote[hidden] { display: none; }
+@media (prefers-reduced-motion: no-preference) {
+    .cgg-row--moved { background: var(--az-accent-bg); }
+}

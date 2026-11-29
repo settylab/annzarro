@@ -1189,7 +1189,7 @@ const factorBody = (p) => stableStringify({ source: p.source, levels: p.levels |
         }
 
         function mountParts() {
-            const ctx = { panelId: _id, read: () => _snap, recipe: () => _recipe, set: setFields, shown, noGroup: () => !!_status && _status.isOpen(), busy: () => _busy };
+            const ctx = { panelId: _id, read: () => _snap, recipe: () => _recipe, set: setFields, say, amend, shown, noGroup: () => !!_status && _status.isOpen(), busy: () => _busy };
             if (PARTS.groups) _parts.push(PARTS.groups.mount(_dom.groups, ctx));
             flushListFocus();
         }
@@ -1347,6 +1347,13 @@ const factorBody = (p) => stableStringify({ source: p.source, levels: p.levels |
             _drawn = null;
             refreshUsedBy();
             paint();
+        }
+
+        /** Add a sentence to the message just said, when it is still the one on screen (a size that is measured a moment later). */
+        function amend(was, extra) {
+            if (_message.text !== was) return;
+            _message = { ..._message, text: `${was} ${extra}` };
+            if (_dom) _dom.messageText.textContent = _message.text;
         }
 
         function say(text) {
