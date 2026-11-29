@@ -122,3 +122,10 @@
 .az-pop-field--scaled .az-pop-field__control { flex: 1 1 12rem; justify-content: flex-end; min-width: 0; }
 .az-pop-field--scaled .form-range { flex: 1 1 4rem; min-width: 0; width: auto; }
 .az-pop-field--scaled .az-pop-num { flex: 0 0 auto; }
+
+/* The order section of a plot's pop-over (ui/order-section.js): two lines that say which order is shown, then the actions */
+.az-pop-order__lines { margin: 0 0 6px; }
+.az-pop-order__line { display: flex; gap: 6px; font-size: 0.8125rem; }
+.az-pop-order__who { color: var(--az-muted); flex: 0 0 5.5rem; font-weight: 400; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.az-pop-order__what { margin: 0; }
+.az-pop-order__wins { font-weight: 600; }

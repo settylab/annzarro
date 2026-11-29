@@ -789,7 +789,7 @@ const plotPanel = Object.freeze({
  * The words of a group order (0.8.2, category-order-ux-082.md 6.1): the Order button of a Cell Grouping's group list, its
  * menu, the notes and the messages. US spelling. `state` is the button's `data-state`.
  */
-const order = Object.freeze({
+const orderInList = Object.freeze({
     caret: '\u25BE',
     button: Object.freeze({
         default: 'Order', reverse: 'Order: reversed', size: 'Order: by cells', sizeReverse: 'Order: by cells, fewest first',
@@ -946,5 +946,40 @@ const factorOrder = Object.freeze({
         use: (title, factor) => `use grouping ${title} for ${factor}`
     })
 });
+
+
+/**
+ * The order of the groups as the plots say it (category-order UX 4.2, 4.3, 6.3): the Names and order section of a Count Plot input
+ * and the Order of the groups section of a Cell-Gene Plot, the strip tag, the titles of Sort by height. US spelling.
+ */
+const orderInPlots = Object.freeze({
+    sectionCount: 'Names and order',
+    sectionGene: 'Order of the groups',
+    thisPlot: 'This plot',
+    follows: (title) => `follows ${title}`,
+    plotValue: Object.freeze({ height: 'sorted by height', heightReversed: 'sorted by height, reversed', reversed: 'reversed',
+        clustered: 'clustered', clusteredWithin: (factor) => `clustered within ${factor}`, size: 'sorted by size' }),
+    groupingValue: Object.freeze({ default: 'default order', reversed: 'reversed', size: 'by cells', sizeFewest: 'by cells, fewest first',
+        name: 'by name', nameReversed: 'by name, Z to A', manual: 'manual order', manualPart: 'manual order, in part' }),
+    plotWins: "This plot's sort wins here. Other panels show the grouping's order.",
+    clusterWins: "This plot's clustering wins here. Other panels show the grouping's order.",
+    edit: 'Edit names and order\u2026',
+    openGrouping: (title) => `Opens the grouping "${title}".`,
+    tableInput: 'To rename or reorder these, add the table as a factor of a Cell Grouping.',
+    untickEmpty: 'Untick empty groups',
+    untickEmptyTitle: 'Untick the groups with 0 cells',
+    untickEmptyStep: 'untick empty groups',
+    searchLevels: 'Search levels',
+    showing: (shown, total) => `Showing ${Number(shown).toLocaleString('en-US')} of ${Number(total).toLocaleString('en-US')}. Search to find a level.`,
+    tag: Object.freeze({ height: 'Order: by height', heightReversed: 'Order: by height, reversed', grouping: (title) => `Order: ${title}`,
+        groupingReversed: (title) => `Order: ${title}, reversed` }),
+    sortTitle: Object.freeze({
+        off: (title) => `Sort the bars by height in this plot. Now they follow the order of ${title}.`,
+        on: (title) => `Bars are sorted by height in this plot. The order of ${title} breaks ties.`
+    })
+});
+
+
+const order = Object.freeze({ ...orderInList, ...orderInPlots });
 
 export const VOCABULARY = Object.freeze({ aggregation, order, factorOrder, plotPanel, range, view3d, word, plural, never, phrase, count, cellGene, countPlot, countSets, cellExport, progress, reasons, gateRefusal, table, sourceType });
