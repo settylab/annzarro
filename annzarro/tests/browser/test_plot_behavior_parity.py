@@ -1,0 +1,320 @@
+"""The Cell Count Plot and the Cell-Gene Plot behave the same, in a real browser (0.8.2, plot unification M0; design 9).
+
+One behavior per test, each run for both panels and for every 3D view they have (the Count Plot's heatmap, 2D histogram
+and bar plot with a Color by; the Cell-Gene Plot's dots and heatmap). The two panels share their 3D drawing code and still
+differ in what they do with it; each difference found is marked `xfail(strict=True)` with the design's row id. The phase that
+closes a row removes its mark, and from then on a difference in either panel fails. A test that fails for a reason that is not
+in the design's inventory is a finding, not a mark.
+
+Turning the scene is driven through the scene's own camera, with the events Plotly sends during a drag (`plotly_relayouting`,
+no final `plotly_relayout`) or after it; one real mouse drag per panel is in test_keep_3d_camera.py and the scroll tests.
+Labels are read from the scene's own annotations (plot_parity.LABELS), never from `_pdata` of the full layout.
+
+Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWSER=1.
+"""
+import os
+import struct
+
+import pytest
+
+if os.environ.get("ANNZARRO_REQUIRE_BROWSER") == "1":
+    import playwright.sync_api as playwright  # noqa: E402,F401
+else:
+    playwright = pytest.importorskip("playwright.sync_api")
+
+from annzarro.tests.browser import test_render_drift as drift  # noqa: E402
+from annzarro.tests.browser.plot_parity import (  # noqa: E402
+    CASE_IDS, CASES_3D, PANELS, camera_at, label_away, label_diff, same_camera, same_labels)
+from annzarro.tests.browser.scroll_zoom import scroll_in  # noqa: E402
+from annzarro.tests.browser.test_memory_guard import until  # noqa: E402
+from annzarro.tests.browser.test_render_drift import browser, served  # noqa: E402,F401 (the fixtures)
+
+DEFAULT_EYE_X = 1.6
+TURNED = camera_at(45, 30)          # looking from (+x, +y): the labels of both axes change edge and anchor
+
+
+@pytest.fixture
+def page(browser, served):
+    ctx = browser.new_context(viewport={"width": 1500, "height": 1100}, color_scheme="light")
+    ctx.set_default_timeout(60000)
+    page = ctx.new_page()
+    page.errors = []
+    page.on("pageerror", lambda e: page.errors.append(str(e)))
+    yield page
+    ctx.close()
+    assert not page.errors, page.errors
+
+
+def _case(panel, view, *marks):
+    return pytest.param(panel, view, id=f"{panel}-{view}", marks=list(marks))
+
+
+def _xfail(reason):
+    return pytest.mark.xfail(strict=True, reason=reason)
+
+
+def _params(table):
+    """Every (panel, view) of the 3D views, the ones named in `table` marked xfail with their reason."""
+    return [_case(panel, view, *([_xfail(table[(panel, view)])] if (panel, view) in table else [])) for panel, view in CASES_3D]
+
+
+def _everywhere(reason, only=None):
+    """`reason` as the xfail of every case (of the panel `only`, when given)."""
+    return {case: reason for case in CASES_3D if only is None or case[0] == only}
+
+
+def _open(page, served, panel, view, **fields):
+    p = PANELS[panel]
+    p.open(page, served, view, **fields)
+    return p
+
+
+# ------------------------------------------------------------------ S8: the labels follow a held drag
+
+@pytest.mark.parametrize("panel, view", _params(_everywhere("S8: the Count Plot's labels follow the camera on release only (cell-count.js watchCamera has no `live`)", "cell-count")))
+def test_labels_follow_a_held_drag(page, served, panel, view):
+    p = _open(page, served, panel, view)
+    p.labels_rest(page)
+    before = p.labels(page)
+    # the button is still down: the camera moves, Plotly says plotly_relayouting, there is no plotly_relayout yet
+    p.turn_held(page, TURNED)
+    p.labels_rest(page)
+    held = p.labels(page)
+    # the same camera, set for good (the label placement a release makes): the labels a held drag must already show
+    p.turn_released(page, TURNED)
+    p.labels_rest(page)
+    final = p.labels(page)
+    assert not same_labels(before, final), "the test turns the scene to where the labels change; they did not"
+    assert same_labels(held, final), f"labels mid-drag are not sceneLabels of the camera on screen: {label_diff(held, final)}"
+
+
+# ------------------------------------------------------------------ S9, S10: a rotated label extends away from the scene
+
+ROTATIONS = {"horizontal": {}, "along": {"rotation": "along"}, "across": {"rotation": "across"},
+             "xvertical": {"rotation": "xvertical"}, "angle60": {"rotation": "angle", "angle": 60}}
+CAMERAS = [camera_at(azimuth, 30) for azimuth in (45, 135, 225, 315)]   # each axis on each of its two edges
+
+
+def _rotation_params():
+    out = []
+    for panel, view in CASES_3D:
+        for rotation in ROTATIONS:
+            marks = []
+            if panel == "cell-count" and rotation != "horizontal":
+                marks.append(_xfail("S10: the Count Plot has no label rotation (rows 25-29)"))
+            elif panel == "cell-count":
+                marks.append(_xfail("S8: the Count Plot's labels follow the camera on release only"))
+            elif rotation == "angle60":
+                marks.append(_xfail("S9: Angle 60 takes the anchor of the screen side, so the text runs into the scene from some cameras (M1 anchorFor)"))
+            out.append(pytest.param(panel, view, rotation, id=f"{panel}-{view}-{rotation}", marks=marks))
+    return out
+
+
+@pytest.mark.parametrize("panel, view, rotation", _rotation_params())
+def test_a_rotated_label_extends_away_from_the_scene(page, served, panel, view, rotation):
+    p = _open(page, served, panel, view)
+    if rotation != "horizontal":
+        p.patch(page, labels3d=ROTATIONS[rotation])
+    assert p.rotation_applied(page, rotation), f"{panel} draws no {rotation} labels: the rotation was not applied"
+    for camera in CAMERAS:
+        for phase, turn in (("while turning", p.turn_held), ("after", p.turn_released)):
+            turn(page, camera)
+            p.labels_rest(page)
+            spec = p.spec(page)
+            eye = p.camera(page)
+            for a in (a for a in p.labels(page) if a["name"] in ("x label", "y label")):
+                assert label_away(a, spec, eye) in (True, None), f"{phase}, eye {camera['eye']}: {a['name']} {a['text']!r} extends into the scene: {a}"
+
+
+# ------------------------------------------------------------------ S4 to S6: the camera is kept, stored and reset
+
+@pytest.mark.parametrize("panel, view", _params({}))
+def test_camera_is_kept_stored_and_reset(page, served, panel, view):
+    p = _open(page, served, panel, view)
+    steps = p.undo_steps(page)
+    # a turn the way a mouse drag ends: the camera moves, the button is released over the scene
+    page.evaluate("""([s, c]) => { const g = document.querySelector(s); const sc = g._fullLayout.scene._scene;
+        sc.camera.lookAt([c.eye.x, c.eye.y, c.eye.z], [0, 0, 0], [0, 0, 1]); sc.glplot.canvas.dispatchEvent(new MouseEvent('mouseup', { bubbles: true })); }""",
+                  [p.plot, TURNED])
+    p.camera_reached(page, TURNED)
+    p.stored_camera(page, TURNED)
+    assert p.undo_steps(page) == steps, "a turn is no undo step"
+    # an option edit redraws the scene: the camera stays
+    p.mark(page)
+    p.set_field(page, "fontSize", 14)
+    p.wait_redrawn(page)
+    p.wait_scene(page)
+    assert same_camera(p.camera(page), TURNED), p.camera(page)
+    # the share link reopens the same view
+    payload = page.evaluate(drift.SHARE)
+    page.goto("about:blank")
+    page.goto(drift._link(served, payload))
+    p.wait_ready(page)
+    p.wait_scene(page)
+    p.camera_reached(page, TURNED)
+    assert same_camera(p.camera(page), TURNED), p.camera(page)
+    # Reset camera: the default view and no camera stored
+    page.click(f"{p.tile} .modebar-btn[data-title='Reset camera']")
+    until(page, "(id) => !('camera' in window.PanelManager.getPanel(id).getConfig())", p.pid)
+    until(page, "([s, x]) => Math.abs(document.querySelector(s)._fullLayout.scene._scene.getCamera().eye.x - x) < 2e-2", [p.plot, DEFAULT_EYE_X])
+
+
+# ------------------------------------------------------------------ S7: the wheel zooms at every step and the zoom is stored
+
+@pytest.mark.parametrize("panel, view", _params({}))
+def test_wheel_zoom_every_step(page, served, panel, view):
+    p = _open(page, served, panel, view)
+    scroll_in(page, p.plot)
+    # the zoomed camera is in the config once it rests (no undo step, no redraw)
+    until(page, "(id) => !!window.PanelManager.getPanel(id).getConfig().camera", p.pid)
+
+
+# ------------------------------------------------------------------ S17: a resize keeps the camera and the labels
+
+@pytest.mark.parametrize("panel, view", _params({}))
+def test_3d_resize_keeps_camera_and_labels(page, served, panel, view):
+    p = _open(page, served, panel, view)
+    p.turn_released(page, TURNED)
+    p.stored_camera(page, TURNED)
+    p.labels_rest(page)
+    labels = p.labels(page)
+    width = page.evaluate("(s) => document.querySelector(s)._fullLayout.width", p.plot)
+    page.set_viewport_size({"width": 1100, "height": 900})
+    until(page, "([s, w]) => Math.abs(document.querySelector(s)._fullLayout.width - w) > 60", [p.plot, width], timeout=30)
+    p.wait_ready(page)
+    p.wait_scene(page)
+    p.labels_rest(page)
+    assert same_camera(p.camera(page), TURNED), p.camera(page)
+    assert same_camera(p.config(page)["camera"], TURNED), "the stored camera is the one turned to"
+    now = p.labels(page)
+    assert same_labels(now, labels), f"a resize moved the labels: {label_diff(now, labels)}"
+
+
+# ------------------------------------------------------------------ S19: the modebar follows the text color
+
+@pytest.mark.parametrize("panel, view", _params(_everywhere("S19: the modebar takes the palette's text color, not the pinned Text color (cell-count.js modebarOf; the Cell-Gene Plot sets none)")))
+def test_modebar_follows_the_text_color(page, served, panel, view):
+    p = _open(page, served, panel, view)
+    modebar = "(s) => document.querySelector(s)._fullLayout.modebar.activecolor"
+    light = page.evaluate(modebar, p.plot)
+    p.mark(page)
+    page.click('#theme-toggle button[data-theme-mode="dark"]')
+    p.wait_redrawn(page)
+    p.wait_scene(page)
+    dark = page.evaluate(modebar, p.plot)
+    assert dark != light, f"the modebar kept {light!r} in the dark theme"
+    # a pinned Text color is the modebar's too
+    p.set_field(page, "textColor", "#ff0000")
+    until(page, "([s, m]) => document.querySelector(s)._fullLayout.modebar.activecolor.toLowerCase().replace(/\\s/g, '') === m", [p.plot, "#ff0000"], timeout=10)
+
+
+# ------------------------------------------------------------------ S16: the export of a scene
+
+SVG_SENTENCE = "3D exports as an image only."
+
+
+@pytest.mark.parametrize("panel, view", _params({}))
+def test_3d_export(page, served, panel, view):
+    p = _open(page, served, panel, view)
+    p.set_field(page, "exportWidth", 640)
+    p.set_field(page, "exportHeight", 480)
+    p.set_field(page, "export2x", False)
+    p.open_options(page)
+    svg = "[data-popover='plot-options'] .az-pop-export-btn[data-format='svg']"
+    png = "[data-popover='plot-options'] .az-pop-export-btn[data-format='png']"
+    assert page.is_disabled(svg), "SVG is refused in 3D"
+    assert page.get_attribute(svg, "title") == SVG_SENTENCE, "the one sentence, the same in both panels"
+    with page.expect_download(timeout=60000) as download:
+        page.click(png)
+    with open(download.value.path(), "rb") as fh:
+        head = fh.read(24)
+    assert head[:8] == b"\x89PNG\r\n\x1a\n", head[:8]
+    assert struct.unpack(">II", head[16:24]) == (640, 480), "the PNG is the size set"
+
+
+# ------------------------------------------------------------------ S23: 2D, 3D, 2D, 3D leaves nothing behind
+
+_COUNT_2D = {"heatmap": {"mode": "heatmap", "x": drift.CT, "y": drift.COND, "split": None},
+             "hist2d": {"mode": "hist2d", "x": drift.DEPTH, "y": drift.COUNT_SCORE, "split": None},
+             "bar+color": {"mode": "bar"}}
+
+
+@pytest.mark.parametrize("panel, view", _params({}))
+def test_2d_3d_round_trip_leaves_nothing_behind(browser, served, panel, view):
+    if panel == "cell-count":
+        h = drift._count(browser, served, **_COUNT_2D[view])
+        toggle = drift._click(f"{drift.C_TILE} .ccnt-3d-btn")
+    else:
+        h = drift._cell_gene(browser, served, mode=view)
+        toggle = drift._click(f"{drift.G_TILE} .cgene-3d-btn")
+    try:
+        for name in ("3D on", "3D off", "3D on"):
+            assert h.step(name, toggle) is not False, f"{name}: the 3D button is not there"
+        unknown, known, errors, message = h.check(f"{panel} {view}, 2D-3D-2D-3D")
+        assert not errors, errors
+        assert not unknown, message
+    finally:
+        h.close()
+
+
+# ------------------------------------------------------------------ rows 21, 25-43: the two pop-overs offer the same in 3D
+
+SECTIONS = """() => [...document.querySelectorAll("[data-popover='plot-options'] .az-pop-section")]
+  .filter((d) => !d.hidden && !d.closest('[hidden]'))
+  .map((d) => ({ title: (d.querySelector('summary') || d).textContent.trim().replace(/\\s+/g, ' '),
+    labels: [...d.querySelectorAll('.az-pop-field')].filter((f) => !f.hidden && !f.closest('[hidden]'))
+      .map((f) => (f.querySelector('label') || f).textContent.trim().replace(/\\s+/g, ' ')) }))"""
+# what only one of the two plots has, and is right to: the Count Plot's level legend, the Cell-Gene Plot's legend column and its
+# gene and group label switches (the one Tick labels switch is the common one; design Q2)
+ONE_SIDED = {"Show legend", "Position", "Title", "Column gap (px)", "Gene labels", "Group labels", "Size legend", "Strip legend",
+             "Size legend title"}
+SHARED_SECTIONS = ("Text", "Background", "Axes", "3D", "Legend", "Margins", "Export")
+
+
+def _sections_of(page, served, panel, view):
+    p = _open(page, served, panel, view)
+    p.open_options(page)
+    return {s["title"]: [label for label in s["labels"] if label not in ONE_SIDED] for s in page.evaluate(SECTIONS)}
+
+
+@pytest.mark.xfail(strict=True, reason="rows 21, 25-43: the Cell-Gene Plot has no 3D section, and the two Axes sections differ in 3D")
+def test_plot_options_3d_fields_are_the_same(page, served):
+    count = _sections_of(page, served, "cell-count", "heatmap")
+    gene = _sections_of(page, served, "cell-gene", "heatmap")
+    for title in SHARED_SECTIONS:
+        assert count.get(title, []) == gene.get(title, []), f"{title}: Cell Count Plot {count.get(title)} against Cell-Gene Plot {gene.get(title)}"
+
+
+# ------------------------------------------------------------------ rows 30-32: the Axes fields act in 3D
+
+AXES_3D = """(s) => { const l = document.querySelector(s)._fullLayout.scene; const sc = document.querySelector(s)._fullLayout.scene._scene;
+  sc.drawAnnotations(sc);
+  const notes = sc.fullSceneLayout.annotations;
+  return { grid: ['xaxis', 'yaxis', 'zaxis'].map((a) => l[a].showgrid),
+    labels: notes.filter((a) => /label$/.test(a.name)).length, titles: notes.filter((a) => /title$/.test(a.name)).length,
+    zTicks: l.zaxis.showticklabels !== false && notes.filter((a) => a.name === 'z label').length === 0 ? 1 : 0,
+    zTitle: (l.zaxis.title && l.zaxis.title.text) || '' }; }"""
+
+
+def _axes_3d(page, p):
+    p.labels_rest(page)
+    return page.evaluate(AXES_3D, p.plot)
+
+
+@pytest.mark.parametrize("panel, view", _params(
+    _everywhere("rows 30-32: the Count Plot's Axes fields are dead in 3D (applyPlotStyle skips the scene)", "cell-count")
+    | _everywhere("rows 30-32: Cell-Gene has no Tick labels, Axis titles or Grid lines field in 3D", "cell-gene")))
+def test_axes_fields_act_in_3d(page, served, panel, view):
+    p = _open(page, served, panel, view)
+    p.labels_rest(page)
+    shown = _axes_3d(page, p)
+    assert shown["labels"] > 0 and shown["titles"] > 0 and all(shown["grid"]), shown
+    p.set_field(page, "tickLabels", False)
+    p.set_field(page, "axisTitles", False)
+    p.set_field(page, "grid", False)
+    p.wait_redrawn(page)
+    p.wait_scene(page)
+    now = _axes_3d(page, p)
+    assert now["labels"] == 0 and now["zTicks"] == 0, f"Tick labels off leaves category or height labels: {now}"
+    assert now["titles"] == 0, f"Axis titles off leaves titles: {now}"
+    assert now["grid"] == [False, False, False], f"Grid lines off leaves grid on the scene axes: {now}"

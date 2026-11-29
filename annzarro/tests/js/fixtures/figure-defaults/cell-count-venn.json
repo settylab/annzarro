@@ -1,0 +1,232 @@
+{
+ "data": [
+  {
+   "type": "scatter",
+   "mode": "text",
+   "name": "regions",
+   "x": [
+    -1,
+    1,
+    0,
+    0,
+    -0.62,
+    0.62,
+    0
+   ],
+   "y": [
+    0.6,
+    0.6,
+    0.85,
+    -1.3,
+    -0.3,
+    -0.3,
+    0
+   ],
+   "text": [
+    "100<br>0.016",
+    "200<br>0.032",
+    "300<br>0.048",
+    "400<br>0.064",
+    "500<br>0.081",
+    "600<br>0.097",
+    "700<br>0.113"
+   ],
+   "hovertext": [
+    "in Table 1 only<br>100 cells (0.016 of 6,202 cells shown)",
+    "cell_type is T cell, NK only<br>200 cells (0.032 of 6,202 cells shown)",
+    "in Table 1 and cell_type is T cell, NK only<br>300 cells (0.048 of 6,202 cells shown)",
+    "Cd3e > 0.5 (logged_counts) only<br>400 cells (0.064 of 6,202 cells shown)",
+    "in Table 1 and Cd3e > 0.5 (logged_counts) only<br>500 cells (0.081 of 6,202 cells shown)",
+    "cell_type is T cell, NK and Cd3e > 0.5 (logged_counts) only<br>600 cells (0.097 of 6,202 cells shown)",
+    "in Table 1 and cell_type is T cell, NK and Cd3e > 0.5 (logged_counts)<br>700 cells (0.113 of 6,202 cells shown)"
+   ],
+   "hoverinfo": "text",
+   "customdata": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6
+   ],
+   "textfont": {
+    "color": "#000000",
+    "size": 13
+   }
+  }
+ ],
+ "layout": {
+  "paper_bgcolor": "#ffffff",
+  "plot_bgcolor": "#ffffff",
+  "font": {
+   "color": "#000000",
+   "size": 12,
+   "family": "\"Open Sans\", verdana, arial, sans-serif"
+  },
+  "showlegend": false,
+  "hovermode": "closest",
+  "shapes": [
+   {
+    "type": "circle",
+    "xref": "x",
+    "yref": "y",
+    "x0": -1.55,
+    "x1": 0.45,
+    "y0": -0.68,
+    "y1": 1.32,
+    "fillcolor": "#0072B2",
+    "opacity": 0.3,
+    "line": {
+     "color": "#0072B2",
+     "width": 2
+    },
+    "layer": "below"
+   },
+   {
+    "type": "circle",
+    "xref": "x",
+    "yref": "y",
+    "x0": -0.45,
+    "x1": 1.55,
+    "y0": -0.68,
+    "y1": 1.32,
+    "fillcolor": "#E69F00",
+    "opacity": 0.3,
+    "line": {
+     "color": "#E69F00",
+     "width": 2
+    },
+    "layer": "below"
+   },
+   {
+    "type": "circle",
+    "xref": "x",
+    "yref": "y",
+    "x0": -1,
+    "x1": 1,
+    "y0": -1.62,
+    "y1": 0.38,
+    "fillcolor": "#009E73",
+    "opacity": 0.3,
+    "line": {
+     "color": "#009E73",
+     "width": 2
+    },
+    "layer": "below"
+   }
+  ],
+  "annotations": [
+   {
+    "x": -0.7,
+    "y": 1.47,
+    "xref": "x",
+    "yref": "y",
+    "text": "A · in Table 1",
+    "showarrow": false,
+    "captureevents": true,
+    "xanchor": "right",
+    "hovertext": "A · in Table 1",
+    "font": {
+     "size": 14,
+     "color": "#000000"
+    }
+   },
+   {
+    "x": 0.7,
+    "y": 1.47,
+    "xref": "x",
+    "yref": "y",
+    "text": "B · cell_type is T cell…",
+    "showarrow": false,
+    "captureevents": true,
+    "xanchor": "left",
+    "hovertext": "B · cell_type is T cell, NK",
+    "font": {
+     "size": 14,
+     "color": "#000000"
+    }
+   },
+   {
+    "x": 0,
+    "y": -1.77,
+    "xref": "x",
+    "yref": "y",
+    "text": "C · Cd3e > 0.5 (logged_…",
+    "showarrow": false,
+    "captureevents": true,
+    "xanchor": "center",
+    "hovertext": "C · Cd3e > 0.5 (logged_counts)",
+    "font": {
+     "size": 14,
+     "color": "#000000"
+    }
+   },
+   {
+    "x": 1,
+    "y": 0,
+    "xref": "paper",
+    "yref": "paper",
+    "xanchor": "right",
+    "yanchor": "bottom",
+    "showarrow": false,
+    "text": "3,402 cells in no set",
+    "font": {
+     "size": 12,
+     "color": "#000000"
+    }
+   }
+  ],
+  "margin": {
+   "l": 16,
+   "r": 16,
+   "t": 16,
+   "b": 16
+  },
+  "xaxis": {
+   "autorange": false,
+   "fixedrange": true,
+   "tickmode": "linear",
+   "tick0": 0,
+   "dtick": 1,
+   "ticks": "",
+   "showticklabels": false,
+   "showgrid": false,
+   "zeroline": false,
+   "showline": false,
+   "range": [
+    -2.4,
+    2.4
+   ],
+   "gridwidth": 1
+  },
+  "yaxis": {
+   "autorange": false,
+   "fixedrange": true,
+   "tickmode": "linear",
+   "tick0": 0,
+   "dtick": 1,
+   "ticks": "",
+   "showticklabels": false,
+   "showgrid": false,
+   "zeroline": false,
+   "showline": false,
+   "range": [
+    -2,
+    1.8
+   ],
+   "scaleanchor": "x",
+   "gridwidth": 1
+  }
+ },
+ "config": {
+  "responsive": true,
+  "displaylogo": false
+ },
+ "legendShown": {
+  "entries": 0,
+  "shown": 0,
+  "more": 0,
+  "proxies": false
+ }
+}
