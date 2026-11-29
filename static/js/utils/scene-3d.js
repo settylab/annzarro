@@ -38,7 +38,7 @@ const PADDING_MAX = 40;
 const Z_FLOOR_SKIP = 0.08;
 export const Z_TICKS = 5;
 /** A capital letter's width in em (Arial's widest are about 0.72): the label band's width for the title's place. */
-const LABEL_EM_MAX = 0.7;
+export const LABEL_EM_MAX = 0.7;
 
 /**
  * A scene axis of categories: grid lines at the bar centres, thinned, over a box that is exactly the cells. Plotly
@@ -174,7 +174,8 @@ const ALONG_EDGE = 0.17;
  * Any other angle: with d the direction the text runs on screen (x right, y down, Plotly's clockwise angle) and o the
  * outward normal of the label's edge on screen, the text STARTS at its tick (`left`) when d . o > 0 and ENDS there
  * (`right`) when d . o < 0, so its far end is never nearer the box than its tick. Text that runs along the edge
- * (|d . o| under ALONG_EDGE) has neither end away, and keeps `side`.
+ * (|d . o| under ALONG_EDGE) has neither end away: it keeps `side` when it runs more across the screen than down it, and
+ * a text that runs more down it hangs down from its tick (starts there at a positive angle, ends there at a negative one).
  * @param {{angle: number, outward: {x: number, y: number}, side: 'left'|'right', justify?: string}} given
  * @returns {'left'|'right'|'center'}
  */
@@ -184,21 +185,63 @@ export function anchorFor({ angle, outward, side, justify }) {
     const t = angle * Math.PI / 180;
     const n = Math.hypot(outward.x, outward.y) || 1;
     const along = (Math.cos(t) * outward.x + Math.sin(t) * outward.y) / n;
-    if (Math.abs(along) < ALONG_EDGE) return side;
+    if (Math.abs(along) < ALONG_EDGE) return Math.abs(Math.cos(t)) >= Math.abs(Math.sin(t)) ? side : (angle > 0 ? 'left' : 'right');
     return along > 0 ? 'left' : 'right';
 }
 
+const rounded = (v) => Math.round(v * 1000) / 1000 + 0;
+
 /**
- * Where a label stands on its tick for an anchor and an angle. Plotly anchors the rotated label's bounding box, so a
- * tilted label is anchored at the corner where its text starts (left) or ends (right): its start, or end, is at the tick.
+ * Where a label stands on its tick: the centre-line rule (design 8.2). The label's centre line (along its text) passes
+ * through its tick, and its near short edge is `pad` px from the tick along the text's own direction, for every angle and
+ * every camera. Plotly anchors the BOUNDING BOX of a turned label, not the text, so the anchor is the box corner that the
+ * near short edge's end reaches and the shift adds the way from that corner to the edge's middle. With `s` +1 when the text
+ * starts at the tick (xanchor left) and -1 when it ends there, `t` the clockwise angle, d = (cos t, sin t) and
+ * n = (-sin t, cos t) (screen, y down), `h` the line's height: the edge's middle M = tick + pad * s * d; the box corner on
+ * the near side is M - (h/2) * (sx * |sin t|, sy * |cos t|), where sx is s (the box's left for a text that starts at the
+ * tick) and sy is -1 (top) when the near end is above (s * sin t > 0), else +1. None of it depends on the text's width.
+ * A level label (angle 0) keeps the middle anchor and the plain padding; a vertical one is centred on its tick; a centred
+ * label (Justify Center) has no near end and stands on the tick.
+ * @param {{xanchor: 'left'|'right'|'center', angle: number, pad: number, lineHeight: number}} given
+ * @returns {{xanchor: string, yanchor: string, xshift: number, yshift: number}} (`yshift` points up, as Plotly's)
  */
-function anchored(xanchor, angle, pad) {
-    // A vertical label: Plotly anchors the turned text's bounding box, so a corner anchor puts a box EDGE (the text's
-    // baseline side) on the tick and the gap to the scene changes with the camera. Centre the box on the tick instead
-    // (its centre line through the tick) and hang it from the top, `pad` px below, whichever way the text reads.
-    if (Math.abs(angle) >= VERTICAL_FROM) return { xanchor: 'center', yanchor: 'top', xshift: 0, yshift: -pad };
-    const yanchor = !angle || xanchor === 'center' ? 'middle' : (angle > 0) === (xanchor === 'left') ? 'top' : 'bottom';
-    return { xanchor, yanchor, xshift: xanchor === 'left' ? pad : xanchor === 'right' ? -pad : 0 };
+export function placeLabel({ xanchor, angle, pad, lineHeight }) {
+    if (xanchor === 'center') return { xanchor, yanchor: 'middle', xshift: 0, yshift: 0 };
+    const s = xanchor === 'left' ? 1 : -1;
+    if (!angle) return { xanchor, yanchor: 'middle', xshift: s * pad, yshift: 0 };
+    const t = angle * Math.PI / 180;
+    const sin = Math.sin(t);
+    const cos = Math.cos(t);
+    const vertical = Math.abs(cos) < 1e-9;
+    const half = lineHeight / 2;
+    const down = s * sin > 0;            // the near end is the top of the box (screen y down)
+    const x = pad * s * cos + (vertical ? 0 : -s * half * Math.abs(sin));
+    const y = pad * s * sin + (down ? -1 : 1) * half * Math.abs(cos);
+    return { xanchor: vertical ? 'center' : xanchor, yanchor: down ? 'top' : 'bottom', xshift: rounded(x), yshift: rounded(-y) };
+}
+
+/**
+ * How far a label's box reaches from its tick along `u` (a unit vector on screen, y down), px: the most any corner of the
+ * box, placed by placeLabel, lies along `u`, for a label of `width` px. At angle 0 the old estimate (the padding, the box's
+ * width and its whole height projected on `u`) stays, so a plot at its defaults draws its titles where it always did.
+ */
+function bandAlong(u, { xanchor, angle, pad, lineHeight, width }) {
+    if (!angle) return pad + width * Math.abs(u.x) + lineHeight * Math.abs(u.y);
+    const t = angle * Math.PI / 180;
+    const d = { x: Math.cos(t), y: Math.sin(t) };
+    const n = { x: -Math.sin(t), y: Math.cos(t) };
+    const s = xanchor === 'left' ? 1 : xanchor === 'right' ? -1 : 0;
+    // the box's near edge middle, then its far one, each with the edge's two ends
+    const near = { x: pad * s * d.x, y: pad * s * d.y };
+    let best = -Infinity;
+    for (const along of s ? [0, width] : [-width / 2, width / 2]) {
+        for (const side of [-1, 1]) {
+            const x = near.x + s * along * d.x + side * (lineHeight / 2) * n.x;
+            const y = near.y + s * along * d.y + side * (lineHeight / 2) * n.y;
+            best = Math.max(best, x * u.x + y * u.y);
+        }
+    }
+    return Math.max(0, best);
 }
 
 /**
@@ -220,9 +263,6 @@ export function labelOptions3d(model) {
     const padding = typeof l3.padding === 'number' && Number.isFinite(l3.padding) ? Math.max(0, Math.min(PADDING_MAX, l3.padding)) : LABEL_GAP_PX;
     return { ...l3, rotation, padding, show: { genes: shown.genes !== false, groups: shown.groups !== false } };
 }
-
-/** Labels turned this far or more from level (degrees) are vertical: they hang down from their tick. */
-const VERTICAL_FROM = 80;
 
 /**
  * The labels as scene annotations for a camera (figure3d's `labels3d`, again for each camera the user turns to):
@@ -267,11 +307,9 @@ export function sceneLabels(spec, camera) {
             // the label band's depth along that direction: a label is a w x lineH box turned by its angle, its widths
             // at a capital's em (names are often capitals, which CHAR_EM's average under-reads)
             const longest = shown ? axis.labels.reduce((m, l) => (String(l).length > m ? String(l).length : m), 0) : 0;
-            const w = longest * LABEL_EM_MAX * fontPx;
-            const t = angle * Math.PI / 180;
-            const band = shown ? pad + Math.abs(w * (Math.cos(t) * ux + Math.sin(t) * uy)) + Math.abs(lineH * (-Math.sin(t) * ux + Math.cos(t) * uy)) : 0;
+            const band = shown ? bandAlong({ x: ux, y: uy }, { xanchor, angle, pad, lineHeight: lineH, width: longest * LABEL_EM_MAX * fontPx }) : 0;
             const titleW = String(axis.title).length * CHAR_EM * (fontPx + 1);
-            const push = band + pad + (titleW / 2) * Math.abs(ux) + (lineH / 2) * Math.abs(uy) + (angle ? lineH / 2 : 0);
+            const push = band + pad + (titleW / 2) * Math.abs(ux) + (lineH / 2) * Math.abs(uy);
             let mid = (Math.max(axis.extent, 1) - 1) / 2;
             if (opts.rotation === 'xvertical' && dim === 'y') {
                 // the upright x names hang from the x edge across the corner it shares with this edge: the title moves
@@ -287,7 +325,7 @@ export function sceneLabels(spec, camera) {
         }
         if (!shown) continue;
         const ticks = axisTicks(axis.labels, LABELS_3D_MAX);
-        const place = anchored(xanchor, angle, pad);
+        const place = placeLabel({ xanchor, angle, pad, lineHeight: lineH });
         ticks.tickvals.forEach((k, n) => {
             const at = axis.positions[k];
             out.push({ name: `${dim} label`, x: dim === 'x' ? at : across, y: dim === 'x' ? across : at, z: spec.z,

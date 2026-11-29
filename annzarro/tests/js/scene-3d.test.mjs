@@ -81,13 +81,19 @@ test('anchorFor: Justify sets it; level text takes the screen side; a turned lab
     assert.equal(S3.anchorFor({ angle: 90, outward: { x: 0, y: -2 }, side: 'left' }), 'right', 'a vertical label seen from below the floor: the other end');
 });
 
-test('anchorFor: the 0.17 boundary between text along the edge (the screen side) and text that leaves it', () => {
-    const angle = 90;
-    const at = (c) => ({ x: Math.sqrt(1 - c * c), y: c });       // |d . o| = c for d = (0, 1)
-    assert.equal(S3.anchorFor({ angle, outward: at(0.16), side: 'right' }), 'right');
-    assert.equal(S3.anchorFor({ angle, outward: at(-0.16), side: 'left' }), 'left');
-    assert.equal(S3.anchorFor({ angle, outward: at(0.18), side: 'right' }), 'left');
-    assert.equal(S3.anchorFor({ angle, outward: at(-0.18), side: 'left' }), 'right');
+test('anchorFor: the 0.17 boundary between text along the edge and text that leaves it', () => {
+    // |d . o| = c, for d = (cos, sin) of the angle and o a unit outward normal at that angle to d
+    const outwardAt = (angle, c) => { const t = angle * Math.PI / 180; const k = Math.sqrt(1 - c * c); return { x: c * Math.cos(t) - k * Math.sin(t), y: c * Math.sin(t) + k * Math.cos(t) }; };
+    // text that runs more across the screen than down it, along the edge: the screen side
+    assert.equal(S3.anchorFor({ angle: 20, outward: outwardAt(20, 0.16), side: 'right' }), 'right');
+    assert.equal(S3.anchorFor({ angle: 20, outward: outwardAt(20, -0.16), side: 'left' }), 'left');
+    assert.equal(S3.anchorFor({ angle: 20, outward: outwardAt(20, 0.18), side: 'right' }), 'left');
+    assert.equal(S3.anchorFor({ angle: 20, outward: outwardAt(20, -0.18), side: 'left' }), 'right');
+    // text that runs more down the screen than across it, along the edge: it hangs down from its tick (w64's rule at 90 and -90)
+    for (const [angle, hangs] of [[90, 'left'], [-90, 'right'], [60, 'left'], [-60, 'right']]) {
+        assert.equal(S3.anchorFor({ angle, outward: outwardAt(angle, 0.16), side: angle > 0 ? 'right' : 'left' }), hangs, `${angle}`);
+        assert.equal(S3.anchorFor({ angle, outward: outwardAt(angle, -0.16), side: angle > 0 ? 'right' : 'left' }), hangs, `${angle}`);
+    }
 });
 
 test('anchorFor gives what Across gave (the end that runs out of the box) on every camera of the grid, both panels', () => {
@@ -131,3 +137,146 @@ test('at 90 and -90, above the floor, anchorFor gives what baa1929d gave: start 
     }
     assert.ok(n > 500);
 });
+
+// ------------------------------------------------------------------ the centre-line rule (placeLabel) and the titles
+
+const ROTATIONS = ['horizontal', 'along', 'across', 'xvertical', -90, -60, -45, -30, 30, 45, 60, 90];
+const SCALE = 800;       // px per screen unit: a scene about 800 px across
+
+/** Plotly's own semantics, written out apart from placeLabel: the anchor point of the turned box's bounding box is put at the
+ *  tick plus the shifts (y up); the box is `width` by `height` px at `angle` degrees clockwise. Returns the box's centre
+ *  (px from the tick, y down) and its text direction. */
+function boxOf(a, width, height) {
+    const t = (a.textangle || 0) * Math.PI / 180;
+    const d = { x: Math.cos(t), y: Math.sin(t) };
+    const hx = (width * Math.abs(d.x) + height * Math.abs(d.y)) / 2;
+    const hy = (width * Math.abs(d.y) + height * Math.abs(d.x)) / 2;
+    const ax = { left: -1, center: 0, right: 1 }[a.xanchor];
+    const ay = { top: -1, middle: 0, bottom: 1 }[a.yanchor];
+    const anchor = { x: a.xshift || 0, y: -(a.yshift || 0) };
+    return { centre: { x: anchor.x - ax * hx, y: anchor.y - ay * hy }, d, n: { x: -d.y, y: d.x }, width, height };
+}
+const cornersOf = (b) => [-1, 1].flatMap((i) => [-1, 1].map((j) => ({
+    x: b.centre.x + i * (b.width / 2) * b.d.x + j * (b.height / 2) * b.n.x, y: b.centre.y + i * (b.width / 2) * b.d.y + j * (b.height / 2) * b.n.y })));
+
+const widthOf = (a) => String(a.text).replace(/&lt;/g, '<').length * S3.LABEL_EM_MAX * ((a.font && a.font.size) || 12);
+
+test('placeLabel: a level label is today\'s; a vertical one is centred and hangs `pad` below its tick', () => {
+    assert.deepEqual(S3.placeLabel({ xanchor: 'left', angle: 0, pad: 4, lineHeight: 15.6 }), { xanchor: 'left', yanchor: 'middle', xshift: 4, yshift: 0 });
+    assert.deepEqual(S3.placeLabel({ xanchor: 'right', angle: 0, pad: 4, lineHeight: 15.6 }), { xanchor: 'right', yanchor: 'middle', xshift: -4, yshift: 0 });
+    assert.deepEqual(S3.placeLabel({ xanchor: 'center', angle: 0, pad: 4, lineHeight: 15.6 }), { xanchor: 'center', yanchor: 'middle', xshift: 0, yshift: 0 });
+    for (const [angle, xanchor] of [[90, 'left'], [-90, 'right']]) {
+        // what 4e128fe4 gave at |angle| >= 80
+        assert.deepEqual(S3.placeLabel({ xanchor, angle, pad: 6, lineHeight: 15.6 }), { xanchor: 'center', yanchor: 'top', xshift: 0, yshift: -6 }, `${angle}`);
+    }
+});
+
+for (const [name, spec] of Object.entries(SPECS)) {
+    test(`${name}: every label's centre line passes through its tick and its near end is the padding from it, at every camera`, () => {
+        let n = 0;
+        for (const rotation of ROTATIONS) {
+            for (const padding of [4, 12]) {
+                const options = { ...(spec.options || {}), rotation: rotation === 'xvertical' || typeof rotation === 'string' ? rotation : rotation, padding };
+                for (const camera of GRID) {
+                    for (const a of S3.sceneLabels({ ...spec, options }, camera).filter((x) => / label$/.test(x.name) && /^[xy] /.test(x.name))) {
+                        if (a.xanchor === 'center' && !a.textangle) continue;
+                        const b = boxOf(a, widthOf(a), (spec.font.size || 12) * 1.3);
+                        // the distance of the tick (the origin) from the centre line
+                        const off = Math.abs(b.centre.x * b.d.y - b.centre.y * b.d.x);
+                        assert.ok(off <= 1, `${name} ${rotation} ${a.name} ${JSON.stringify(camera.eye)}: ${off.toFixed(2)} px off the tick`);
+                        const near = [-1, 1].map((i) => ({ x: b.centre.x + i * (b.width / 2) * b.d.x, y: b.centre.y + i * (b.width / 2) * b.d.y }))
+                            .map((p) => Math.hypot(p.x, p.y)).reduce((m, v) => Math.min(m, v));
+                        assert.ok(Math.abs(near - padding) <= 2, `${name} ${rotation} ${a.name} ${JSON.stringify(camera.eye)}: the near end is ${near.toFixed(2)} px, not ${padding}`);
+                        n++;
+                    }
+                }
+            }
+        }
+        assert.ok(n > 5000, `${n}`);
+    });
+}
+
+
+// the screen as cell-gene/draw.js edgeOnScreen projects it (x right, y up), and the box's own coordinates
+const vsub = (a, b) => ({ x: a.x - b.x, y: a.y - b.y, z: a.z - b.z });
+const vunit = (a) => { const n = Math.hypot(a.x, a.y, a.z) || 1; return { x: a.x / n, y: a.y / n, z: a.z / n }; };
+const vcross = (a, b) => ({ x: a.y * b.z - a.z * b.y, y: a.z * b.x - a.x * b.z, z: a.x * b.y - a.y * b.x });
+const vdot = (a, b) => a.x * b.x + a.y * b.y + a.z * b.z;
+function projectScreen(p, camera) {
+    const flat = Math.hypot(camera.eye.x - camera.center.x, camera.eye.y - camera.center.y) < 1e-6;
+    const forward = vunit(vsub(camera.center, camera.eye));
+    const right = vunit(vcross(forward, flat ? { x: 0, y: 1, z: 0 } : camera.up));
+    const up = vcross(right, forward);
+    const v = vsub(p, camera.eye);
+    const depth = vdot(v, forward) || 1e-9;
+    return { x: vdot(v, right) / depth, y: vdot(v, up) / depth };
+}
+const tickInBox = (a, spec) => {
+    const Ex = Math.max(spec.x.extent, 1);
+    const Ey = Math.max(spec.y.extent, 1);
+    return { x: ((a.x + 0.5) / Ex - 0.5) * spec.aspect.x, y: ((a.y + 0.5) / Ey - 0.5) * spec.aspect.y, z: -0.5 * spec.aspect.z };
+};
+/** The direction (px, y down) out of the box, square to the edge the axis's labels stand on, as the title is pushed. */
+function titleDirection(dim, spec, camera) {
+    const edge = S3.labelEdges(camera, spec.aspect)[dim];
+    const shape = S3.edgeOnScreen(dim, edge, spec.aspect, camera);
+    const e = shape.angle * Math.PI / 180;
+    let u = { x: -Math.sin(e), y: Math.cos(e) };
+    if (u.x * shape.outward.x + u.y * shape.outward.y < 0) u = { x: -u.x, y: -u.y };
+    return u;
+}
+const projectPx = (p, camera) => { const q = projectScreen(p, camera); return { x: q.x * SCALE, y: -q.y * SCALE }; };
+
+for (const [name, spec] of Object.entries(SPECS)) {
+    for (const rotation of ['xvertical', 45]) {
+        test(`${name}: with ${rotation} labels no axis title overlaps a label, and each title clears its axis's labels by the padding`, () => {
+            const pad = 4;
+            for (const camera of GRID) {
+                const list = S3.sceneLabels({ ...spec, options: { ...(spec.options || {}), rotation, padding: pad } }, camera);
+                const lineH = (spec.font.size || 12) * 1.3;
+                const px = (a) => {
+                    const p = tickInBox(a, spec);
+                    const at = projectPx(p, camera);
+                    return at;
+                };
+                const boxes = list.filter((a) => / label$/.test(a.name) && /^[xy] /.test(a.name)).map((a) => {
+                    const at = px(a);
+                    const b = boxOf(a, widthOf(a), lineH);
+                    return { name: a.name, corners: cornersOf(b).map((c) => ({ x: c.x + at.x, y: c.y + at.y })) };
+                });
+                for (const t of list.filter((a) => /^[xy] title$/.test(a.name))) {
+                    const at = px(t);
+                    const w = String(t.text).length * S3.CHAR_EM * ((t.font && t.font.size) || 13);
+                    const tb = { x0: at.x + t.xshift - w / 2, x1: at.x + t.xshift + w / 2, y0: at.y - t.yshift - lineH / 2, y1: at.y - t.yshift + lineH / 2 };
+                    const own = boxes.filter((b) => b.name[0] === t.name[0]);
+                    // no overlap with any label of either axis: the separating test on the label's corners against the title's rectangle, by projection on the two axes of each
+                    for (const b of boxes) {
+                        const xs = b.corners.map((c) => c.x);
+                        const ys = b.corners.map((c) => c.y);
+                        const apartAxis = Math.max(...xs) <= tb.x0 || Math.min(...xs) >= tb.x1 || Math.max(...ys) <= tb.y0 || Math.min(...ys) >= tb.y1;
+                        // the turned box's own two axes
+                        const overlapsRect = (() => {
+                            const rect = [{ x: tb.x0, y: tb.y0 }, { x: tb.x1, y: tb.y0 }, { x: tb.x1, y: tb.y1 }, { x: tb.x0, y: tb.y1 }];
+                            const e = [{ x: b.corners[1].x - b.corners[0].x, y: b.corners[1].y - b.corners[0].y }, { x: b.corners[2].x - b.corners[0].x, y: b.corners[2].y - b.corners[0].y }];
+                            return e.every((v) => {
+                                const pr = (pts) => pts.map((p) => p.x * v.x + p.y * v.y);
+                                const A = pr(b.corners);
+                                const B = pr(rect);
+                                return !(Math.max(...A) <= Math.min(...B) || Math.max(...B) <= Math.min(...A));
+                            });
+                        })();
+                        assert.ok(apartAxis || !overlapsRect, `${name} ${rotation} ${t.name} overlaps a ${b.name} at ${JSON.stringify(camera.eye)}`);
+                    }
+                    // clearance along the title's outward normal from the farthest label corner of its axis: the padding (a level axis keeps
+                    // its old, wider estimate: titles do not move at defaults)
+                    if (!list.some((a) => a.name === `${t.name[0]} label` && a.textangle)) continue;
+                    const u = titleDirection(t.name[0], spec, camera);
+                    const far = Math.max(...own.flatMap((b) => b.corners.map((c) => c.x * u.x + c.y * u.y)));
+                    const tc = [{ x: tb.x0, y: tb.y0 }, { x: tb.x1, y: tb.y0 }, { x: tb.x1, y: tb.y1 }, { x: tb.x0, y: tb.y1 }];
+                    const near = Math.min(...tc.map((c) => c.x * u.x + c.y * u.y));
+                    assert.ok(Math.abs(near - far - pad) <= 2, `${name} ${rotation} ${t.name} at ${JSON.stringify(camera.eye)}: clears its labels by ${(near - far).toFixed(1)} px, not ${pad}`);
+                }
+            }
+        });
+    }
+}
