@@ -11,6 +11,9 @@ The committed 200-cell fixture, three Cell Plots on ``X_umap`` coloured by ``tot
 linked to one Cell Table. Opening the link must draw all three plots and log no error; and a plot whose series are
 released while its draw is in flight (the panel closed, or a newer load) must not log one either.
 
+The three-plot test is a smoke test: on this 200-cell fixture the loads finish too fast to race, so it passes without
+the fix and does NOT prove it. The second test is the one that fails without the fix.
+
 Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWSER=1 (set in CI), where a missing
 Playwright is an error.
 """
@@ -19,15 +22,12 @@ import json
 import os
 import shutil
 import socket
-import subprocess
-import sys
-import threading
 import urllib.parse
-import urllib.request
 
 import pytest
 
 from annzarro.tests.browser.waits import expect_stays
+from annzarro.tests.e2e import dsb_servers
 
 if os.environ.get("ANNZARRO_REQUIRE_BROWSER") == "1":
     import playwright.sync_api as playwright  # noqa: E402  (required: fail, do not skip)
@@ -55,28 +55,23 @@ def _free_port():
 
 
 @pytest.fixture(scope="module")
-def server(tmp_path_factory):
-    home = tmp_path_factory.mktemp("home")
-    data = tmp_path_factory.mktemp("data")
-    store = str(data / "fixture_race.zarr")
+def monkeypatch_module():
+    with pytest.MonkeyPatch.context() as mp:
+        yield mp
+
+
+@pytest.fixture(scope="module")
+def server(tmp_path_factory, monkeypatch_module):
+    tmp = tmp_path_factory.mktemp("race")
+    data = tmp / "data"
+    data.mkdir()
+    store = data / "fixture_race.zarr"
     shutil.copytree(os.path.join(DATA_DIR, "fixture_small.zarr"), store)
-    port = _free_port()
-    env = dict(os.environ, ANNZARRO_HOME=str(home), ANNZARRO_HEADLESS="1",
-               PYTHONPATH=REPO + os.pathsep + os.environ.get("PYTHONPATH", ""))
-    proc = subprocess.Popen([sys.executable, "-m", "annzarro.cli", "start", "--host", "127.0.0.1", "--port", str(port),
-                             "--data-dir", str(data), "--no-browser", "--auth-disabled"],
-                            env=env, cwd=REPO, stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT)
-    root = f"http://127.0.0.1:{port}"
-    for i in range(120):
-        try:
-            urllib.request.urlopen(root + "/api/v1/config", timeout=1)
-            break
-        except OSError:
-            threading.Event().wait(min(0.5, 0.1 * (i + 1)))
-    else:
-        proc.kill()
-        pytest.fail("server did not start")
-    yield root, store
+    # the server runs this checkout's code, on a port of this test's range
+    monkeypatch_module.setenv("PYTHONPATH", REPO + os.pathsep + os.environ.get("PYTHONPATH", ""))
+    monkeypatch_module.setattr(dsb_servers, "free_port", _free_port)
+    root, proc = dsb_servers.start(tmp, data)
+    yield root, str(store)
     proc.terminate()
     proc.wait(10)
 
