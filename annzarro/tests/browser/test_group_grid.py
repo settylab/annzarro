@@ -208,7 +208,7 @@ def test_the_csv_has_the_grids_columns_after_the_key(page, served):
         page.click(f"{A} .cgg__export")
     path = info.value.path()
     lines = pathlib.Path(path).read_text().rstrip("\n").split("\n")
-    assert lines[0].split(",") == ["Key"] + headers
+    assert lines[0].split(",") == ["Key"] + headers + ["Shown"]
     assert len(lines) == 1 + len(_expected_groups())
     assert info.value.suggested_filename.endswith(".csv")
 

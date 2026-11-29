@@ -227,15 +227,16 @@ export function listColumns() {
 
 /**
  * The list as CSV (GRP-18): the key (the typed ids as JSON, which a name cannot give back), then exactly the grid's
- * columns. Every group, whatever the search shows. The share is a percent with its sign.
+ * columns, then Shown (yes, or no for a group that is turned off: it is in the list with its cells and share, and not shown as a
+ * group elsewhere). Every group with cells, whatever the search shows. The share is a percent with its sign.
  * @param {{rows: Object[], columns: {id: string, header: string}[]}} opts
  * @returns {string}
  */
 export function listCsv({ rows, columns }) {
-    const lines = [['Key', ...columns.map((c) => c.header)].map((h) => csvField(h, { text: true })).join(',')];
+    const lines = [['Key', ...columns.map((c) => c.header), RO.off.shownHeader].map((h) => csvField(h, { text: true })).join(',')];
     for (const r of rows) {
         lines.push([csvField(JSON.stringify(r.key), { text: true }), csvField(r.name, { text: true }), String(r.n),
-            `${Number((r.share * 100).toFixed(2))}%`].join(','));
+            `${Number((r.share * 100).toFixed(2))}%`, r.off ? RO.off.shownNo : RO.off.shownYes].join(','));
     }
     return `${lines.join('\n')}\n`;
 }

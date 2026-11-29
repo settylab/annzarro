@@ -86,9 +86,19 @@ test('the list grid\'s columns, and the CSV that has exactly them after the key'
     assert.deepEqual(columns.map((c) => c.header), ['Name', 'Cells', 'Share'], 'no column for a focused gene');
     const csv = M.listCsv({ rows, columns });
     const lines = csv.trimEnd().split('\n');
-    assert.equal(lines[0], 'Key,Name,Cells,Share');
+    assert.equal(lines[0], 'Key,Name,Cells,Share,Shown');
     assert.equal(lines.length, 6);
-    assert.equal(lines[1], '"[""c:B"",""c:old""]",B | old,40,40%', 'the key is the typed ids as JSON; the share is a percent');
+    assert.equal(lines[1], '"[""c:B"",""c:old""]",B | old,40,40%,yes', 'the key is the typed ids as JSON; the share is a percent');
+});
+
+test('the CSV lists a group that is off, with Shown no and the same shares: nothing is left out of the total', () => {
+    const rows = M.groupRows({ reply: REPLY, names: NAMES, colors: COLORS, small: SMALL });
+    const share = (csv) => csv.trimEnd().split('\n').slice(1).reduce((sum, line) => sum + Number(line.split(',').pop() === '' ? 0 : line.split(',').slice(-2)[0].replace('%', '')), 0);
+    const on = M.listCsv({ rows, columns: M.listColumns() });
+    const off = M.listCsv({ rows: rows.map((r, i) => (i === 1 ? { ...r, off: true } : r)), columns: M.listColumns() });
+    assert.equal(off.trimEnd().split('\n').length, on.trimEnd().split('\n').length, 'every group is a line');
+    assert.deepEqual(off.trimEnd().split('\n').slice(1).map((l) => l.split(',').pop()), ['yes', 'no', 'yes', 'yes', 'yes']);
+    assert.equal(share(off), share(on), 'the shares sum the same');
 });
 
 test('a name or key that looks like a formula is written as text', () => {

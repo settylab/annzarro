@@ -874,6 +874,7 @@ const orderInList = Object.freeze({
         turnOnTitle: 'Show this group in plots and lists again.',
         collectedTitle: 'The collected small group is controlled in Settings, Small groups.',
         offIn: (by) => `Off in ${by.map((t) => `'${t}'`).join(', ')}. Turn it on there.`,
+        shownHeader: 'Shown', shownYes: 'yes', shownNo: 'no',
         hoverOff: (name) => `${name} (turned off)`,
         tag: 'Group off', groupOffText: (name, grouping) => `'${name}' is turned off in '${grouping}'.`,
         mark: 'off', foot: (n) => `${fmt(n)} off`,
