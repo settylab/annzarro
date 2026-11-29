@@ -173,18 +173,21 @@ def test_after_a_rewrite_and_refresh_the_gene_plot_draws_the_z_score_means_of_th
 
 
 def test_after_a_rewrite_a_reload_draws_the_z_score_means_of_the_data_on_disk(page, served):
-    """The control for the Refresh test: a page reload asks the server again."""
+    """The control for the Refresh test: the same link opened again asks the server again."""
     root, store, kind = served
     _open(page, (root, store), {G: _plot(color=_stat(stat="zscore_mean")), GA: _grouping()})
     before = _zmeans_of(_on_disk(store))
     assert _until_drawn(page, before)
     _rewrite(store, kind)
     after = _zmeans_of(_on_disk(store))
-    page.reload()
-    page.wait_for_selector(f"{C} .js-plotly-plot", timeout=30000)
-    if _until_drawn(page, after):
+    # a fresh browser context on the same link (a reload of this tab straight after the draw is refused by the unfinished-link guard,
+    # session-manager.js linkDidNotFinishHere, which strips the view: that is not what this test is about)
+    fresh = page.context.browser.new_page(viewport={"width": 1500, "height": 1100})   # its own storage
+    _open(fresh, (root, store), {G: _plot(color=_stat(stat="zscore_mean")), GA: _grouping()})
+    if _until_drawn(fresh, after):
         return
-    drawn = _drawn(page)
+    drawn = _drawn(fresh)
+    page = fresh
     still_old = drawn.size == before.size and np.allclose(drawn, before, rtol=1e-6, atol=1e-7)
-    pytest.fail(f"[{kind}] after a rewrite and a page reload, the Gene Plot draws {'the OLD values' if still_old else 'values'} "
+    pytest.fail(f"[{kind}] after a rewrite and the link opened again in a new tab, the Gene Plot draws {'the OLD values' if still_old else 'values'} "
                 f"that differ from NumPy of the files on disk (notice: {_notice(page)!r})")
