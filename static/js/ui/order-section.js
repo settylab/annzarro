@@ -11,7 +11,8 @@ import { VOCABULARY } from '../utils/vocabulary.js';
 const W = VOCABULARY.order;
 
 /** The grouping's line, from the state of its order (utils/grouping-order.js `status`). */
-function groupingValueOf(status) {
+// export-unused-ok: the Node test holds it; the Count Plot and the Cell-Gene Plot read it through orderSection and orderPush
+export function groupingValueOf(status) {
     const V = W.groupingValue;
     if (!status) return V.default;
     switch (status.state) {
@@ -65,4 +66,18 @@ export function orderSection(doc, { title, grouping, plot, status, onEdit, push 
     body.append(edit, el('p', 'az-pop-help', W.openGrouping(grouping)));
     section.appendChild(body);
     return section;
+}
+
+/**
+ * The "Use this order in the grouping" button's content, from what the plot shows against what the grouping has (UX 4.3, 6.3).
+ * @param {Object} o
+ * @param {string} o.title - the grouping's title
+ * @param {?Object} o.status - the grouping's order status
+ * @param {boolean} o.differs - whether the plot's order is not the grouping's
+ * @param {() => void} o.run
+ * @returns {{enabled: boolean, text: string, help: string, run: () => void}}
+ */
+export function orderPush({ title, status, differs, run }) {
+    const rule = status && ['size', 'name', 'reversed', 'manual', 'partial', 'none'].includes(status.state) ? groupingValueOf(status) : '';
+    return { enabled: differs, text: W.push.button, help: differs ? W.push.help(title, rule) : W.push.same, run };
 }

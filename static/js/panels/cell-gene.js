@@ -62,6 +62,7 @@ import { withoutLegacy } from '../utils/options-model.js';
 import { parseThresholdText } from '../utils/options-model.js';
 import { geneReads, scalingGrade, matrixWaysOut, oneRowReadsNoGenes } from '../utils/cell-gene-model.js';
 import { createCellGeneOrder } from '../utils/cell-gene-order.js';
+import { isSmallKey } from '../utils/grouping-order.js';
 import { buildFigure, colourBars, sceneLabels, labelEdges, DEFAULT_CAMERA } from './cell-gene/draw.js';
 import { roundCamera } from '../utils/view-rounding.js';
 import { watchSceneCamera, sameCamera } from '../utils/scene-camera.js';
@@ -88,7 +89,7 @@ import {
 } from './cell-gene/states.js';
 import { OPTIONS_PART, figureExtras, barSettings, view3dGate } from './cell-gene/options.js';
 import { CLICKS_PART } from './cell-gene/clicks.js';
-import { effectiveSmall } from '../utils/cell-grouping.js';
+import { effectiveSmall, normalizeGrouping } from '../utils/cell-grouping.js';
 import { RESERVED } from '../utils/level-id.js';
 
 const TYPE = 'cell-gene';
@@ -398,6 +399,17 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
         function groupOrderOf(reply) {
             const ord = groupSources().sources.orderOf(axisId(), reply);
             return ord ? ord.groups : null;
+        }
+
+        /**
+         * The keys of the groups in the order the plot draws them (its clustering or size sort over the grouping's order), the
+         * collected small group left out, and whether that differs from the grouping's own order. Null before a drawing.
+         */
+        function shownGroupOrder(reply, ord) {
+            if (!reply || !ord || !_shown || !_shown.order || !Array.isArray(reply.groups)) return null;
+            const drawn = Array.from(_shown.order.groups).filter((g) => !isSmallKey(reply.groups[g].key));
+            const own = Array.from(ord.groups).filter((g) => !isSmallKey(reply.groups[g].key));
+            return { keys: drawn.map((g) => reply.groups[g].key), differs: drawn.length > 0 && drawn.join() !== own.join() };
         }
 
         function axisGrouping() {
@@ -722,6 +734,21 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
             commit(withFreshMeasures({ ..._config, cellAxis: axis }), `groups ${axis.type === 'obs' ? axis.key : titleOfPanel(axis.key)}`);
         }
 
+        /**
+         * Edit names and order… of a column on the Groups row (UX 4.4 step 2): a Cell Grouping of that one column is made beside the
+         * plot and the row switches to it, in one undo step; the groups, names and colours stay as they were, since a one-factor
+         * grouping takes the column's own. The new list's first group takes the focus.
+         */
+        function makeGrouping() {
+            const axis = _config.cellAxis;
+            if (!axis || axis.type !== 'obs') return;
+            const { recipe } = normalizeGrouping({ partitionings: [{ source: { type: 'obs', key: axis.key } }] });
+            const panel = PanelManager.createPanelNextTo(GROUPING_TYPE, _id, { ...recipe, title: axis.key });
+            if (!panel) return;
+            setAxis({ type: GROUP_AXIS, key: panel.getId() });
+            if (typeof panel.focusGroupList === 'function') panel.focusGroupList();
+        }
+
         function newGrouping() {
             const panel = PanelManager.createPanelNextTo(GROUPING_TYPE, _id);
             if (panel) setAxis({ type: GROUP_AXIS, key: panel.getId() });
@@ -913,7 +940,17 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
                     if (!g) return null;
                     const reply = _shown && _shown.inputs && _shown.inputs[0] && _shown.inputs[0].reply;
                     const ord = reply ? groupSources().sources.orderOf(axisId(), reply) : null;
-                    return { id: g.getId(), title: titleOfPanel(g.getId()), status: ord ? ord.status : null };
+                    return { id: g.getId(), title: titleOfPanel(g.getId()), status: ord ? ord.status : null, shown: shownGroupOrder(reply, ord) };
+                },
+                // "Use this order in the grouping": the order drawn becomes the grouping's list, one step of the grouping
+                groupsColumn: () => (_config.cellAxis && _config.cellAxis.type === 'obs' ? _config.cellAxis.key : null),
+                makeGrouping,
+                pushOrder: () => {
+                    const g = axisGrouping();
+                    const reply = _shown && _shown.inputs && _shown.inputs[0] && _shown.inputs[0].reply;
+                    const shown = reply ? shownGroupOrder(reply, groupSources().sources.orderOf(axisId(), reply)) : null;
+                    if (!g || !shown || !shown.differs || typeof g.setOrderFromPlot !== 'function' || !g.setOrderFromPlot(shown.keys, _title)) return null;
+                    return { title: titleOfPanel(g.getId()), undo: () => g.undoLast() };
                 },
                 // Edit names and order…: the grouping's list, opened if closed, its first group focused
                 openGrouping: (gid) => {

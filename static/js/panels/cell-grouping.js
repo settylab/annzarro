@@ -45,6 +45,7 @@ import {
 } from '../utils/group-host.js';
 import { registerReferences, usersOf } from '../utils/panel-references.js';
 import { stableStringify } from '../utils/url-history.js';
+import { linkKb, LIST_NOTICE_KEYS } from '../utils/link-size.js';
 import { VOCABULARY } from '../utils/vocabulary.js';
 import { RESERVED } from '../utils/level-id.js';
 import {
@@ -1555,6 +1556,26 @@ const factorBody = (p) => stableStringify({ source: p.source, levels: p.levels |
                 _wantListFocus = true;           // kept for a panel whose parts are not mounted yet (just reopened)
                 flushListFocus();
             },
+            /**
+             * "Use this order in the grouping" (step 2): a plot's drawn order of this grouping's groups becomes its manual list, written
+             * once and never followed (PER-2), as one undo step of this panel.
+             * @param {string[][]} keys - the group keys in the plot's order
+             * @param {string} plotTitle
+             * @returns {boolean} whether a list was written
+             */
+            setOrderFromPlot(keys, plotTitle) {
+                if (!Array.isArray(keys) || !keys.length) return false;
+                const V = VOCABULARY.order;
+                const had = _recipe.order && Array.isArray(_recipe.order.keys) ? _recipe.order.keys.length : 0;
+                const said = V.push.grouping(plotTitle);
+                setFields({ order: { keys } }, V.push.undo(_title), { said });
+                if (keys.length > LIST_NOTICE_KEYS && had <= LIST_NOTICE_KEYS) {
+                    linkKb(keys).then((kb) => amend(said, V.say.listSize(keys.length, kb)));
+                }
+                return true;
+            },
+            /** Undo this panel's last step (a plot's message offers it after "Use this order in the grouping"). */
+            undoLast: () => undo(),
             /** Open Methods ▾ (where a plot's "Grouping's setting" leads); false while the panel or its toolbar is not shown. */
             revealMethods() {
                 if (!_methods) return false;

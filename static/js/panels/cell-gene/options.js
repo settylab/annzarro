@@ -28,7 +28,7 @@
  * COST. The menus repaint from the configuration and the drawing the panel last made; a repaint walks no gene, cell or
  * group. The CSV is built only when it is downloaded.
  */
-import { orderSection } from '../../ui/order-section.js';
+import { orderSection, orderPush } from '../../ui/order-section.js';
 import { VOCABULARY } from '../../utils/vocabulary.js';
 import { Config } from '../../config.js';
 import { scaleOptionLabel, plotlyColorscale, DIVERGING_SCALES } from '../../utils/color-scales.js';
@@ -634,20 +634,51 @@ function mount(slot, ctx) {
         return { text: VO.follows(title), wins: null };
     }
     let orderSig = null;
+    let pushTimer = 0;
+    let pushNote = null;            // what "Use this order in the grouping" said, with the Undo of the grouping's step
+    /** The push: the grouping keeps the order drawn now; the section says so, with Undo, until the next change. */
+    function runPush() {
+        const done = ctx.pushOrder ? ctx.pushOrder() : null;
+        if (!done) return;
+        pushNote = { text: VO.push.strip(done.title), undo: done.undo };
+        orderSig = null;
+        paint();
+        clearTimeout(pushTimer);
+        pushTimer = setTimeout(() => { pushNote = null; orderSig = null; paint(); }, 6000);
+    }
     function paintOrder(c, s, cl, factors) {
         const g = ctx.grouping ? ctx.grouping() : null;
         if (!g) {
-            if (orderSig !== null) { orderHost.textContent = ''; orderSig = null; }
+            // a column on the Groups row: Edit names and order… makes a grouping of it (UX 4.4 step 2)
+            const column = ctx.groupsColumn ? ctx.groupsColumn() : null;
+            const colSig = column ? JSON.stringify(['column', column]) : null;
+            if (colSig !== orderSig) {
+                orderSig = colSig;
+                orderHost.textContent = '';
+                if (column) {
+                    const edit = el('button', { type: 'button', class: 'btn btn-sm btn-outline-primary az-pop-order__edit cgene-make-grouping',
+                        on: { click: () => { pops[0].close('button'); ctx.makeGrouping(); } } }, VO.edit);
+                    orderHost.appendChild(el('details', { class: 'az-pop-section az-pop-order', open: true },
+                        el('summary', { class: 'az-pop-section__title', text: VO.sectionGene }),
+                        el('div', { class: 'az-pop-section__body' }, el('p', { class: 'az-pop-help', text: VO.columnHelp }), edit,
+                            el('p', { class: 'az-pop-help', text: VO.makes(column, WO.groupsRow || 'Groups') }))));
+                }
+            }
             if (ctx.tag) ctx.tag('cgene-order', null);
             return;
         }
         const plot = plotLine(cl, s, factors, g.title);
-        const sig = JSON.stringify([g.id, g.title, g.status, plot]);
+        const pushed = g.shown ? orderPush({ title: g.title, status: g.status, differs: g.shown.differs, run: () => runPush() }) : null;
+        const sig = JSON.stringify([g.id, g.title, g.status, plot, pushed && [pushed.enabled, pushed.help], pushNote && pushNote.text]);
         if (sig !== orderSig) {
             orderSig = sig;
             orderHost.textContent = '';
-            orderHost.appendChild(orderSection(document, { title: VO.sectionGene, grouping: g.title, plot, status: g.status,
+            orderHost.appendChild(orderSection(document, { title: VO.sectionGene, grouping: g.title, plot, status: g.status, push: pushed,
                 onEdit: () => { pops[0].close('button'); ctx.openGrouping(g.id); } }));
+            if (pushNote) {
+                const undo = el('button', { type: 'button', class: 'btn btn-sm btn-link cgene-push-undo', on: { click: () => { const f = pushNote.undo; pushNote = null; f(); paint(); } } }, WO.undo);
+                orderHost.appendChild(el('div', { class: 'cgene-push-note az-pop-help', role: 'status' }, el('span', { class: 'cgene-push-note__text', text: pushNote.text }), ' ', undo));
+            }
         }
         // the strip: what orders the groups here
         const T = VO.tagGene;

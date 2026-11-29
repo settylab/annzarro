@@ -15,6 +15,7 @@ import { codesRefusal } from '../../utils/cell-group-source.js';
 import { VOCABULARY } from '../../utils/vocabulary.js';
 import { inlineRename } from '../../ui/inline-rename.js';
 import { createPopover } from '../../ui/popover.js';
+import { linkKb } from '../../utils/link-size.js';
 import { setOrder, reverseOrder, dropUnused, moveInOrder, dropGroup, freezeGroup } from '../../utils/grouping-order.js';
 import { createAddGroup } from './add-group.js';
 import { createBulkMenu } from './bulk-actions.js';
@@ -373,19 +374,6 @@ function mount(host, ctx) {
     function wasOf(state) {
         if (state === 'reversed') return O.say.was.reverse;
         return O.say.was[state] || O.say.was.default;
-    }
-
-    /** The size a manual order of this many keys adds to a link, measured by deflating its JSON, in kB. */
-    async function linkKb(keys) {
-        const json = new TextEncoder().encode(JSON.stringify(keys));
-        let bytes = json.length;
-        if (typeof CompressionStream === 'function') {
-            try {
-                const out = new Response(new Blob([json]).stream().pipeThrough(new CompressionStream('deflate-raw')));
-                bytes = (await out.arrayBuffer()).byteLength;
-            } catch { /* the size of the text stands */ }
-        }
-        return Math.max(1, Math.round(bytes / 1000));
     }
 
     /**
