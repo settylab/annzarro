@@ -59,9 +59,10 @@ function fieldRow(f, onField) {
  * @param {(key: string, text: string) => void} [options.onField]
  * @param {() => string} [options.suffix]
  * @param {() => boolean} [options.pressed]
+ * @param {() => string} [options.note] - a sentence added to the button's title and name (what the rest of a difference is)
  * @returns {{button: HTMLButtonElement, update: () => void, destroy: () => void}}
  */
-export function createAggregationButton({ label, axis = '', methods, onPick, fields = null, onField = null, suffix = null, pressed = null }) {
+export function createAggregationButton({ label, axis = '', methods, onPick, fields = null, onField = null, suffix = null, pressed = null, note = null }) {
     // a label may be a function: a set's name in it can change while the button stays
     const nameOf = () => (typeof label === 'function' ? label() : label);
     const button = document.createElement('button');
@@ -118,7 +119,8 @@ export function createAggregationButton({ label, axis = '', methods, onPick, fie
             tail.textContent = extra;
             button.append(tail);
         }
-        const text = chosen ? `${nameOf()}: ${chosen.name}${extra ? ` ${extra}` : ''}` : nameOf();
+        const said = note ? note() : '';
+        const text = `${chosen ? `${nameOf()}: ${chosen.name}${extra ? ` ${extra}` : ''}` : nameOf()}${said ? `. ${said}` : ''}`;
         if (pressed) {
             const on = !!pressed();
             button.classList.toggle('active', on);

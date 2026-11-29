@@ -157,6 +157,7 @@ function measureRow(D, which, label, on) {
         onPick: (value) => on.stat(which, value),
         // a threshold of the measure's own shows on the button: no setting hides behind a closed pop-over
         suffix: () => (held && held.threshold !== null && held.own !== null ? `>${held.own}` : ''),
+        note: () => (held && held.note) || '',
         fields: () => {
             const m = held;
             if (!m || m.threshold === null) return [];
@@ -186,14 +187,14 @@ function measureRow(D, which, label, on) {
  * `own` the measure's stored threshold or null; `grouping` `{title, value}` of the axis grouping, whose Expressed above a
  * measure with no threshold of its own follows (decision 35), or null on an obs axis.
  */
-export function measureModel({ spec, datasetLayers, kinds, threshold, grouping = null, consumer }) {
+export function measureModel({ spec, datasetLayers, kinds, threshold, grouping = null, consumer, note = '' }) {
     const own = typeof spec.detect_above === 'number' && Number.isFinite(spec.detect_above) ? spec.detect_above : null;
     return {
         stat: spec.stat, layer: spec.layer,
         stats: statisticList({ kinds, held: spec, consumer }),
         layers: layerList({ datasetLayers, kinds, stat: spec.stat, held: spec }),
         threshold: spec.stat !== CELL_COUNT && needsThreshold(spec.stat) ? threshold : null,
-        own, grouping
+        own, grouping, note
     };
 }
 

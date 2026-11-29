@@ -160,7 +160,7 @@ def test_add_row_is_group_layer_aggregation_then_add(page, served):
     groups = page.eval_on_selector_all(f"{g} .az-score-add-group option", "os => os.map(o => [o.value, o.textContent, o.disabled])")
     assert groups[1] == [B_KEY, "B cell", False] and len(groups) == 7, groups
     names = [e["name"] for e in _agg_entries(page)]
-    assert names == ["Z-score mean", "Mean", "Fraction of cells", "Mean of expressing cells", "Sum", "SD"]
+    assert names == ["Z-score mean", "Mean", "Mean difference vs. rest", "Fraction of cells", "Mean of expressing cells", "Sum", "SD"]
 
 
 # ------------------------------------------------------------------ the values

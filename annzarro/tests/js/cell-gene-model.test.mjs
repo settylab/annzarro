@@ -381,7 +381,7 @@ test('this module writes no interface word as a literal', () => {
 
 test('the statistic, scaling and aggregation words of UX 3.2 and 3.3', () => {
     const W = V.cellGene;
-    assert.deepEqual(Object.keys(W.statistic), ['zscore_mean', 'mean', 'fraction_of_cells', 'mean_expressing', 'sum', 'sd', 'count']);
+    assert.deepEqual(Object.keys(W.statistic), ['zscore_mean', 'mean', 'mean_vs_rest', 'fraction_of_cells', 'mean_expressing', 'sum', 'sd', 'count']);
     assert.equal(W.statistic.fraction_of_cells, V.word.fractionOfCells);
     assert.deepEqual(Object.keys(W.scaling), M.SCALINGS);
     assert.deepEqual(Object.keys(W.scaled), M.SCALINGS);

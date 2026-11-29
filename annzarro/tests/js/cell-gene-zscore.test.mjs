@@ -40,7 +40,7 @@ test('the table lists z-score mean first, and every id is known', () => {
     assert.equal(STATISTIC_INFO[0].value, 'zscore_mean');
     assert.equal(STATISTIC_INFO[0].unit, 'SD');
     assert.deepEqual(STATISTIC_INFO[0].needs, []);
-    assert.deepEqual([...STATISTIC_IDS], ['zscore_mean', 'mean', 'fraction_of_cells', 'mean_expressing', 'sum', 'sd', 'count']);
+    assert.deepEqual([...STATISTIC_IDS], ['zscore_mean', 'mean', 'mean_vs_rest', 'fraction_of_cells', 'mean_expressing', 'sum', 'sd', 'count']);
     assert.equal(statInfo('nonsense').value, 'mean', 'an unknown statistic still reads as the mean, not as the first row');
 });
 
