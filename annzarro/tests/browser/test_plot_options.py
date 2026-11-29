@@ -233,7 +233,7 @@ def test_scale_bar_round_length_size_unit_corner_and_zoom(page, server):
     # about a fifth of the visible width
     width = page.evaluate("(id) => { const r = (%s)(id)._fullLayout.xaxis.range; return Math.abs(r[1] - r[0]); }" % GD, A)
     assert 0.5 * (width / 5) <= float(n) <= 2 * (width / 5), (n, width)
-    assert abs(abs(first["x"][1] - first["x"][0]) - float(n)) < 1e-6
+    assert abs(abs(first["x"][1] - first["x"][0]) * width - float(n)) < 1e-6       # a share of the plot area: its length in units is the label
     assert first["drawn"] >= 1
     # the size control: a larger bar, with a thicker line
     line = "(id) => (%s)(id).layout.shapes.find(s => s.name === 'az-scalebar').line.width" % GD
@@ -263,15 +263,17 @@ def test_scale_bar_round_length_size_unit_corner_and_zoom(page, server):
     page.wait_for_timeout(1500)
     after = page.evaluate(RANGE, A)
     assert abs((after[1] - after[0]) - (before[1] - before[0])) > 0.05 * (before[1] - before[0]), (before, after)
-    right_edge = page.evaluate("""(id) => { const gd = (%s)(id); const r = gd._fullLayout.xaxis.range; const lo = Math.min(...r), hi = Math.max(...r);
-        const s = gd.layout.shapes.find(s => s.name === 'az-scalebar'); return [s.x1, hi - 0.04 * (hi - lo)]; }""" % GD, A)
-    assert abs(right_edge[0] - right_edge[1]) < 1e-6, right_edge
+    right_edge = page.evaluate("""(id) => { const gd = (%s)(id); const r = gd._fullLayout.xaxis.range; const w = Math.abs(r[1] - r[0]);
+        const s = gd.layout.shapes.find(s => s.name === 'az-scalebar'); const a = gd.layout.annotations.find(a => a.name === 'az-scalebar');
+        return [s.x1, 0.96, Math.abs(s.x1 - s.x0) * w, parseFloat(a.text)]; }""" % GD, A)
+    assert abs(right_edge[0] - right_edge[1]) < 1e-9, right_edge                  # 4% in from the right edge of the plot area
+    assert abs(right_edge[2] - right_edge[3]) < 1e-6 * max(1, right_edge[3]), right_edge   # and its length in units on the new range is its label
     # the corner
     page.evaluate("""async (id) => { await Plotly.relayout((%s)(id), {'xaxis.autorange': true}); }""" % GD, A)
     page.select_option(f"#scale-bar-corner-{A}", "top-left")
     page.wait_for_timeout(500)
-    corner = page.evaluate("(id) => { const gd = (%s)(id); const s = gd.layout.shapes.find(s => s.name === 'az-scalebar'); const r = gd._fullLayout.xaxis.range; return [s.y0, s.x0 - Math.min(r[0], r[1]) < s.x1 - Math.min(r[0], r[1])? s.x0 : s.x1, Math.min(r[0], r[1]), Math.max(r[0], r[1])]; }" % GD, A)
-    assert corner[0] == 0.95 and corner[1] < (corner[2] + corner[3]) / 2, corner
+    corner = page.evaluate("(id) => { const s = (%s)(id).layout.shapes.find(s => s.name === 'az-scalebar'); return [s.y0, s.x0, s.x1]; }" % GD, A)
+    assert corner[0] == 0.95 and abs(corner[1] - 0.04) < 1e-9 and corner[2] < 0.5, corner     # the top left of the plot area
     # off again
     page.uncheck(f"#show-scale-bar-{A}")
     page.wait_for_function("(id) => !(%s)(id).layout.shapes || !(%s)(id).layout.shapes.some(s => s.name === 'az-scalebar')" % (GD, GD), arg=A)
@@ -414,10 +416,11 @@ def test_grid_off_keeps_the_tick_labels_on_the_first_draw(page, server):
 
 
 def _bar_vs_axis(page, pid):
-    """The bar as drawn against the x range on screen: its length in coordinate units, its label, the width in view."""
+    """The bar as drawn against the x range on screen: its length in coordinate units (its share of the plot area times the
+    width in view; a bar in axis coordinates, as before 0.8.2, is its own length), its label, the width in view."""
     return page.evaluate("""(id) => { const gd = (%s)(id); const r = gd._fullLayout.xaxis.range; const w = Math.abs(r[1] - r[0]);
         const s = gd.layout.shapes.find(s => s.name === 'az-scalebar'); const a = gd.layout.annotations.find(a => a.name === 'az-scalebar');
-        return {len: Math.abs(s.x1 - s.x0), label: parseFloat(a.text), width: w, range: r.slice()}; }""" % GD, pid)
+        return {len: Math.abs(s.x1 - s.x0) * (s.xref === 'paper' ? w : 1), label: parseFloat(a.text), width: w, range: r.slice()}; }""" % GD, pid)
 
 
 def _bar_is_true(page, pid):
@@ -428,15 +431,16 @@ def _bar_is_true(page, pid):
 
 
 def test_scale_bar_does_not_widen_the_axis_through_resizes(page, server):
-    """Plotly fits an autoranged axis around shapes: the bar, 4% in from the edge, widened the range at every fit after a
-    resize, so a plot resized narrow and back zoomed out step by step and the bar stopped matching the view.
+    """Plotly fits an autoranged axis around shapes in axis coordinates: the bar, 4% in from the edge, widened the range
+    at every fit after a resize, so a plot resized narrow and back zoomed out step by step and the bar stopped matching
+    the view. In paper coordinates it takes no part in the fit: every fit comes out as it does with the bar switched off.
 
-    The guarantee: at a given size, a fit again (Reset axes, a redraw) never leaves the x range wider than the first
-    fit at that size by more than 1%. The fit is the same or a little narrower, because the bar is taken off for it
-    (so the settled range is one of two, the second up to about 12% narrower; that is not asserted). The old code grew
-    the range by about 2.5% per fit (10.9 to 11.2 wide at 400 px, and [-5.3, 5.3] to [-7.0, 7.8] over six fits). The
-    label is always the bar's length. The wait is for the plot to settle (x range and bar unchanged over 10 animation
-    frames), not for any of the relayouts the bar's own redraw makes."""
+    The same sequence (resizes 500, 1500, 400, 1200, 400, 1500, a fit at each size and 3 more) is run with the bar on and
+    with it off, and every x range must be the same to 1e-9 of its width. (A plot as such settles on one of two ranges at
+    a size, about 10% apart, with or without a bar: the first fit after a resize and a repeat differ by the point-size
+    padding. That is not the bar's, so the bar-off run is the baseline, not a single range.) The 0.8.0 code grew the
+    range by about 2.5% per fit with the bar on ([-5.3, 5.3] to [-7.0, 7.8] over six fits). The label is always the bar's
+    length. The wait is for the plot to settle (x range and bar unchanged over 10 animation frames), never for a time."""
     _open(page, server, _cfgs(extra_a={"showScaleBar": True}))
     page.wait_for_function("(id) => (%s)(id).layout.shapes && (%s)(id).layout.shapes.some(s => s.name === 'az-scalebar')" % (GD, GD), arg=A)
     fit = """async (id) => { const gd = (%s)(id);
@@ -444,16 +448,31 @@ def test_scale_bar_does_not_widen_the_axis_through_resizes(page, server):
         const view = () => JSON.stringify([gd._fullLayout.xaxis.range, (gd.layout.shapes || []).map(s => [s.x0, s.x1])]);
         let last = view(), same = 0;
         while (same < 10) { await new Promise(r => requestAnimationFrame(r)); const now = view(); same = now === last ? same + 1 : 0; last = now; } }""" % GD
-    for width in (500, 1500, 400, 1200, 400, 1500):
-        page.set_viewport_size({"width": width, "height": 1000})
-        page.wait_for_function("(id) => { const gd = (%s)(id); return Math.abs(gd._fullLayout.width - gd.clientWidth) < 1"
-                               " && gd.layout.shapes.some(s => s.name === 'az-scalebar'); }" % GD, arg=A)
+    full = "(id) => (%s)(id)._fullLayout.xaxis.range.slice()" % GD
+
+    def run(bar):
+        ranges = []
+        page.set_viewport_size({"width": 1500, "height": 1000})
+        page.wait_for_function("(id) => { const gd = (%s)(id); return Math.abs(gd._fullLayout.width - gd.clientWidth) < 1; }" % GD, arg=A)
         page.evaluate(fit, A)
-        first = _bar_is_true(page, A)
-        for _ in range(3):
-            page.evaluate(fit, A)
-            again = _bar_is_true(page, A)
-            assert again["width"] <= 1.01 * first["width"], (width, first, again)
+        for width in (500, 1500, 400, 1200, 400, 1500):
+            page.set_viewport_size({"width": width, "height": 1000})
+            page.wait_for_function("(id) => { const gd = (%s)(id); return Math.abs(gd._fullLayout.width - gd.clientWidth) < 1; }" % GD, arg=A)
+            for _ in range(4):
+                page.evaluate(fit, A)
+                if bar:
+                    _bar_is_true(page, A)
+                ranges.append(page.evaluate(full, A))
+        return ranges
+
+    with_bar = run(True)
+    _menu(page, A, "axes")
+    page.uncheck(f"#show-scale-bar-{A}")
+    page.wait_for_function("(id) => !(%s)(id).layout.shapes || !(%s)(id).layout.shapes.some(s => s.name === 'az-scalebar')" % (GD, GD), arg=A)
+    without = run(False)
+    assert len(with_bar) == len(without) == 24
+    for n, (a, b) in enumerate(zip(with_bar, without)):
+        assert all(abs(x - y) < 1e-9 * abs(b[1] - b[0]) for x, y in zip(a, b)), (n, a, b)
 
 
 def test_hidden_z_row_is_left_alone_and_filled_when_3d_turns_on(page, server):
@@ -474,3 +493,29 @@ def test_hidden_z_row_is_left_alone_and_filled_when_3d_turns_on(page, server):
                            " const c = z && z.querySelector('.axis-column-select');"
                            " return z && z.offsetParent !== null && c && c.options.length > 1 && !!z.querySelector('.axis-key-select').value; }", arg=A)
     page.wait_for_function("(id) => { const gd = (%s)(id); return gd.data.some(t => t.type === 'scatter3d'); }" % GD, arg=A)
+
+
+def test_scale_bar_is_true_in_an_export_at_another_size(page, server):
+    """A full export draws the plot again at the export's size, and with Equal aspect its x range is not the one on
+    screen. The bar is a share of the plot area, so it is worked out again for the export: its length in units is its label."""
+    _open(page, server, _cfgs(extra_a={"showScaleBar": True}))
+    page.wait_for_function("(id) => (%s)(id).layout.shapes && (%s)(id).layout.shapes.some(s => s.name === 'az-scalebar')" % (GD, GD), arg=A)
+    got = page.evaluate("""async (id) => {
+        const { fullImage } = await import('/static/js/utils/plot-export.js');
+        const gd = (%s)(id);
+        const screen = gd._fullLayout.xaxis.range.slice();
+        const hook = gd.__azExportScaleBar; let seen = null;
+        gd.__azExportScaleBar = async (copy) => {
+            await hook(copy);
+            const r = copy._fullLayout.xaxis.range;
+            const s = copy.layout.shapes.find(s => s.name === 'az-scalebar'), a = copy.layout.annotations.find(a => a.name === 'az-scalebar');
+            seen = { width: Math.abs(r[1] - r[0]), units: Math.abs(s.x1 - s.x0) * Math.abs(r[1] - r[0]), label: parseFloat(a.text), xref: s.xref };
+        };
+        const svg = await fullImage(gd, { format: 'svg', width: 500, height: 900 });
+        gd.__azExportScaleBar = hook;
+        return { screen: Math.abs(screen[1] - screen[0]), seen, svg: svg.length > 0 };
+    }""" % GD, A)
+    seen = got["seen"]
+    assert got["svg"] and seen is not None, got
+    assert abs(seen["width"] - got["screen"]) > 0.05 * got["screen"], got       # the export's x range is another one
+    assert seen["xref"] == "paper" and abs(seen["units"] - seen["label"]) < 1e-6 * max(1, seen["label"]), seen

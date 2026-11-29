@@ -18,6 +18,7 @@ with the release after it. Older releases are listed on
 - **`ui.enabled_panel_types` now switches panel types off.** A type your own list leaves out is no longer offered anywhere: not in "Create New Panel", not on the Distribution buttons, not in the "Make a ..." actions. A panel set or link that holds one opens a "Disabled by the administrator" placeholder that keeps its settings, never an error. The list is the default of `panel.<type>.enabled`; a value set for that key on the admin Settings page overrides it.
 
 ### Fixed
+- **The scale bar no longer changes how the plot fits.** The bar is now drawn as a share of the plot area and its length is worked out again whenever the view or the plot's size changes, so it takes no part in fitting the axes: a plot with the scale bar on fits exactly as it does with it off, however often it is resized. An image export at another size draws its own bar, and the label always matches the bar's length in coordinate units.
 - **Vertical labels in the 3D Cell-Gene Plot always hang down from their tick.** With **X vertical** (or an angle of 90°), the labels of an axis that Plotly moves to the left of the screen as you turn the scene used to stand on their tick and run up into the plot. They now hang down, away from the plot, on either side and while you hold the drag. **Justify** still sets the side if you choose one.
 - **Scrolling zooms the 3D Cell-Gene and Cell Count Plots at every step.** Each wheel step used to be followed by a redraw of the axis labels that swallowed the next one, so every other scroll step did nothing. The labels now move in place as you zoom, and the zoom is as smooth as in the 3D Cell Plot and Gene Plot.
 - **Text colour in the Cell Count Plot now colours all its text.** Setting the text colour in Plot Options used to recolour only the legend. It now also colours the axis titles, tick labels and colour bars in every mode, and the 3D axes; the theme's colour still applies while no colour is set.
@@ -32,6 +33,7 @@ with the release after it. Older releases are listed on
 - **The gene-signature tutorial asks about monocytes.** "Gene signatures from cut-offs, scored on every cell" now builds its two gene lists from the monocyte fold change and the fraction of monocytes that express each gene, scores them where they are expressed and across ages, and follows them along the LMPP to monocyte lineage. All screenshots and the start link are new.
 - **The tutorials on cells and genes, comparing cell states, group statistics, dot plots, gene sets and gene groups work on cell types well sampled at both ages.** Their examples are monocytes, LMPPs and the other cell types with enough young and old cells for a fold change to be read, with Chil3 as the example gene; every number on the pages is read from the app, and fold changes are given on the log10 scale the demo store uses. Their panel sets and screenshots are new.
 
+||||||| parent of b231c571 (Draw the scale bar in paper coordinates so it takes no part in the axis fit)
 ## 0.8.1 (2026-11-28)
 
 ### Added

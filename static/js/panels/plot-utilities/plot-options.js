@@ -171,33 +171,38 @@ export function scaleBarActive(settings) {
  * Its length is the round number nearest a fifth of the visible width
  * times the size factor, in coordinate units, so it changes as the plot is
  * zoomed. Returns null when the bar does not draw.
+ *
+ * The bar is drawn in paper coordinates: the fraction of the plot area it covers, its length in
+ * coordinate units divided by the width of the x range. Plotly fits an autoranged axis around any
+ * shape or annotation placed in axis coordinates, and the bar sits in the padding, so a bar in
+ * coordinates widened the fit and moved with it (every refit settled somewhere else). In paper
+ * coordinates it takes no part in the fit. It is therefore drawn again whenever the x range or the
+ * plot's size changes (refreshScaleBar), and for an export at another size (plot-export.js).
  * @param {Object} settings
  * @param {number[]} xRange - the visible x range (either direction)
- * @returns {{shapes: Object[], annotations: Object[], length: number, label: string}|null}
+ * @returns {{shapes: Object[], annotations: Object[], length: number, label: string, fraction: number}|null}
  */
 export function scaleBar(settings, xRange) {
   if (!scaleBarActive(settings) || !Array.isArray(xRange) || !isNum(+xRange[0]) || !isNum(+xRange[1])) return null;
-  const x0 = +xRange[0], x1 = +xRange[1];
-  const width = Math.abs(x1 - x0);
+  const width = Math.abs(+xRange[1] - +xRange[0]);
   if (!(width > 0)) return null;
   const size = settings.scaleBarSize > 0 ? settings.scaleBarSize : 1;
   const length = niceLength(width * size / 5);          // coordinate units
-  const dir = x1 >= x0 ? 1 : -1;                        // an axis can be reversed
+  const fraction = length / width;                      // of the plot area; a reversed axis changes nothing, paper runs left to right on screen
   const corner = SCALE_BAR_CORNERS.includes(settings.scaleBarCorner) ? settings.scaleBarCorner : OPTION_DEFAULTS.scaleBarCorner;
   const [vert, side] = corner.split('-');
-  const inset = 0.04 * width;
-  const near = side === 'left' ? x0 + dir * inset : x1 - dir * inset;      // the edge the bar sits against
-  const a = side === 'left' ? near : near - dir * length;
-  const b = side === 'left' ? near + dir * length : near;
+  const inset = 0.04;
+  const a = side === 'left' ? inset : 1 - inset - fraction;
+  const b = side === 'left' ? inset + fraction : 1 - inset;
   const y = vert === 'top' ? 0.95 : 0.05;
   const colour = plotColour(settings, 'textColor');       // it follows the text colour, so the app theme
   const unit = (settings.scaleBarUnit || '').trim();
   const label = unit ? `${formatLength(length)} ${unit}` : formatLength(length);
   return {
-    length, label,
-    shapes: [{ type: 'line', name: SCALE_BAR, xref: 'x', yref: 'paper', x0: a, x1: b, y0: y, y1: y,
+    length, label, fraction,
+    shapes: [{ type: 'line', name: SCALE_BAR, xref: 'paper', yref: 'paper', x0: a, x1: b, y0: y, y1: y,
                line: { color: colour, width: 3 * size }, layer: 'above' }],
-    annotations: [{ name: SCALE_BAR, text: label, showarrow: false, xref: 'x', yref: 'paper',
+    annotations: [{ name: SCALE_BAR, text: label, showarrow: false, xref: 'paper', yref: 'paper',
                     x: (a + b) / 2, y, xanchor: 'center', yanchor: vert === 'top' ? 'top' : 'bottom',
                     yshift: (vert === 'top' ? -6 : 6) * size, font: { color: colour, size: 12 * size } }]
   };

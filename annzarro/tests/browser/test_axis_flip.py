@@ -88,9 +88,13 @@ def test_flip_with_equal_aspect_and_the_scale_bar(page, server):
     assert ax["anchor"] == "x" and ax["ratio"] == 1, ax            # Equal aspect is on in this fixture
     page.wait_for_function("(id) => (%s)(id).layout.shapes && (%s)(id).layout.shapes.some(s => s.name === 'az-scalebar')" % (GD, GD),
                            arg=A, timeout=15000)
-    bar = page.evaluate("(id) => { const s = (%s)(id).layout.shapes.find(s => s.name === 'az-scalebar'); const r = (%s)(id)._fullLayout.xaxis.range;"
-                        " return {x0: s.x0, x1: s.x1, lo: Math.min(...r), hi: Math.max(...r)}; }" % (GD, GD), A)
-    assert bar["lo"] <= bar["x0"] <= bar["hi"] and bar["lo"] <= bar["x1"] <= bar["hi"], bar    # the bar is inside the plot
+    bar = page.evaluate("(id) => { const gd = (%s)(id); const s = gd.layout.shapes.find(s => s.name === 'az-scalebar'); const r = gd._fullLayout.xaxis.range;"
+                        " const a = gd.layout.annotations.find(a => a.name === 'az-scalebar');"
+                        " return {x0: s.x0, x1: s.x1, xref: s.xref, units: Math.abs(s.x1 - s.x0) * Math.abs(r[1] - r[0]), label: parseFloat(a.text)}; }" % GD, A)
+    # the bar is inside the plot area, at its visual right whichever way the axes run, and as long as its label says
+    assert bar["xref"] == "paper" and 0 <= bar["x0"] < bar["x1"] <= 1, bar
+    assert abs(bar["x1"] - 0.96) < 1e-9, bar
+    assert abs(bar["units"] - bar["label"]) < 1e-6 * max(1, bar["label"]), bar
 
 
 def test_a_flip_in_a_link_comes_back_and_an_old_link_is_unflipped(page, server):

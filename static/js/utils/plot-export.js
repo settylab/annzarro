@@ -94,6 +94,10 @@ export async function fullImage(gd, { format = 'png', width = 1200, height = 800
         const layout = { ...copyLayout(gd.layout), width, height };
         const config = { ...(gd._context || {}), _exportedPlot: true, staticPlot: true, setBackground: false };
         await P.newPlot(clone, data, layout, config);
+        // the scale bar is a share of the plot area: its length is worked out again for the export's own x range
+        if (typeof gd.__azExportScaleBar === 'function') {
+            try { await gd.__azExportScaleBar(clone); } catch (err) { console.warn('Export scale bar not updated:', err && err.message); }
+        }
         // a legend in columns: placed for the export's own width (legend-options.js)
         await syncLegendColumns(clone);
         // automatic point size and opacity for the export's own plot area
