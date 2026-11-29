@@ -223,3 +223,37 @@ export function mirroredScale(absScale) {
     toPos: (v, side = 'low') => 1 - absScale.toPos(-v, side === 'high' ? 'low' : 'high')
   };
 }
+
+/**
+ * The track scales of a colour range's two thumbs, `{ min, max }`, with an optional centre.
+ *
+ * Without a centre one quantile scale serves both thumbs. With a centre `c` the Max thumb runs over `c + |v - c|`
+ * (a quantile scale of the distance from `c`) and the Min thumb is its mirror, so the min thumb at position 1 - p
+ * shows exactly as far below `c` as the max thumb at p shows above it. Centre 0 is the Cell Plot's "Center at 0".
+ * The thumbs do not follow each other: a limit left automatic follows the set one through the draw, not here.
+ * Returns null when no value is finite.
+ * @param {ArrayLike<number>} values
+ * @param {number|null} [center]
+ */
+export function colorTrackScales(values, center = null) {
+  if (center == null || !Number.isFinite(center)) {
+    const scale = quantileScale(values);
+    return scale && { min: scale, max: scale };
+  }
+  const c = center;
+  const abs = quantileScale(values, { transform: (v) => Math.abs(v - c) });
+  if (!abs) return null;
+  if (c === 0) return { min: mirroredScale(abs), max: abs };
+  return {
+    min: {
+      min: c - abs.max, max: c - abs.min, constant: abs.constant,
+      fromPos: (p) => c - abs.fromPos(1 - clamp01(p)),
+      toPos: (v, side = 'low') => 1 - abs.toPos(c - v, side === 'high' ? 'low' : 'high')
+    },
+    max: {
+      min: c + abs.min, max: c + abs.max, constant: abs.constant,
+      fromPos: (p) => c + abs.fromPos(p),
+      toPos: (v, side = 'low') => abs.toPos(v - c, side)
+    }
+  };
+}

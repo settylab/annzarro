@@ -229,3 +229,42 @@ test('the size track reaches every step and never skips one', () => {
     }
     assert.equal(seen.size, 51);                     // 1..51 steps: 0.392 .. 20 px
 });
+
+// ---- colorTrackScales (Values pop-over, 0.8.2) ----
+import { colorTrackScales } from '../../../static/js/utils/slider-scales.js';
+
+const trackValues = Float64Array.from({ length: 500 }, (_, i) => Math.pow(i / 50, 2) - 20);
+
+test('colorTrackScales without a center is one quantile scale for both thumbs', () => {
+    const t = colorTrackScales(trackValues, null);
+    const ref = quantileScale(trackValues);
+    assert.equal(t.min, t.max);
+    for (const p of positions) assert.equal(t.max.fromPos(p), ref.fromPos(p));
+    assert.equal(colorTrackScales([NaN, Infinity], null), null);
+});
+
+test('colorTrackScales at center 0 is the Cell Plot\'s centered pair', () => {
+    const t = colorTrackScales(trackValues, 0);
+    const abs = quantileScale(trackValues, { transform: Math.abs });
+    const mir = mirroredScale(abs);
+    for (const p of positions) {
+        assert.equal(t.max.fromPos(p), abs.fromPos(p));
+        assert.equal(t.min.fromPos(p), mir.fromPos(p));
+    }
+});
+
+test('colorTrackScales at center 2 mirrors the min thumb about 2 and inverts', () => {
+    const t = colorTrackScales(trackValues, 2);
+    for (const p of positions) {
+        assert.ok(close(t.min.fromPos(1 - p) - 2, -(t.max.fromPos(p) - 2)), `p=${p}`);
+        assert.ok(t.max.fromPos(p) >= 2);
+    }
+    assertMonotone(t.min, 'min');
+    assertMonotone(t.max, 'max');
+    for (const p of [0.1, 0.5, 0.9]) {
+        assert.ok(close(t.max.toPos(t.max.fromPos(p), 'low'), p, 1e-6), `max ${p}`);
+        assert.ok(close(t.min.toPos(t.min.fromPos(p), 'low'), p, 1e-6), `min ${p}`);
+    }
+    assert.equal(t.max.min, t.max.fromPos(0));
+    assert.equal(t.min.max, t.min.fromPos(1));
+});

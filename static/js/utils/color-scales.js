@@ -1,3 +1,5 @@
+import { PLOTLY_SCALE_STOPS } from './color-scale-stops.js';
+
 /**
  * Which way the sequential colour maps run, for the Map picker's labels,
  * and which points "Strong on top" draws last (strongOnTopKey, below).
@@ -117,4 +119,89 @@ export const EXTRA_SCALES = Object.freeze({
 /** What to give Plotly as `colorscale` for a map name: its stops for EXTRA_SCALES, else the name. */
 export function plotlyColorscale(name) {
     return Object.prototype.hasOwnProperty.call(EXTRA_SCALES, name) ? EXTRA_SCALES[name] : name;
+}
+
+/**
+ * The colour stops of a map by name, as the draw resolves them: EXTRA_SCALES (Inferno, Magma, Plasma) or Plotly's own
+ * (color-scale-stops.js). Synchronous, so a strip needs no off-screen plot. null for a name neither knows.
+ * @param {string} name
+ * @returns {Array<[number, string]>|null}
+ */
+export function scaleStops(name) {
+    if (Object.prototype.hasOwnProperty.call(EXTRA_SCALES, name)) return EXTRA_SCALES[name];
+    if (Object.prototype.hasOwnProperty.call(PLOTLY_SCALE_STOPS, name)) return PLOTLY_SCALE_STOPS[name];
+    return null;
+}
+
+/**
+ * Where a value sits on a colour bar that runs from `lo` to `hi`: 0 to 1, clamped (a value outside the range draws the
+ * colour of the nearer end). A range with no width puts a value below it at 0, above it at 1, on it at 0.5.
+ * NaN for a value that is not a finite number.
+ * @returns {number}
+ */
+export function colourPosition(v, lo, hi) {
+    if (typeof v !== 'number' || !Number.isFinite(v)) return NaN;
+    if (!(hi > lo)) return v < lo ? 0 : v > lo ? 1 : 0.5;
+    const t = (v - lo) / (hi - lo);
+    return t <= 0 ? 0 : t >= 1 ? 1 : t;
+}
+
+/** [r, g, b] of '#rgb', '#rrggbb' or 'rgb(r,g,b)'; null for anything else. */
+function parseColour(text) {
+    const s = String(text).trim();
+    let m = /^#([0-9a-f]{3})$/i.exec(s);
+    if (m) return [...m[1]].map((h) => parseInt(h + h, 16));
+    m = /^#([0-9a-f]{6})$/i.exec(s);
+    if (m) return [0, 2, 4].map((i) => parseInt(m[1].slice(i, i + 2), 16));
+    m = /^rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)/i.exec(s);
+    return m ? [+m[1], +m[2], +m[3]] : null;
+}
+
+/**
+ * The colour a map gives position `t` (0 to 1), blended linearly between neighbouring stops, as Plotly does.
+ * @param {Array<[number, string]>} stops
+ * @returns {string} 'rgb(r, g, b)'
+ */
+export function colourAt(stops, t) {
+    let i = 0;
+    while (i < stops.length - 2 && t > stops[i + 1][0]) i++;
+    const [t0, c0] = stops[i];
+    const [t1, c1] = stops[Math.min(i + 1, stops.length - 1)];
+    const a = parseColour(c0);
+    const b = parseColour(c1);
+    if (!a || !b) return c0;
+    const f = t1 > t0 ? Math.min(1, Math.max(0, (t - t0) / (t1 - t0))) : 0;
+    return `rgb(${a.map((x, k) => Math.round(x + f * (b[k] - x))).join(', ')})`;
+}
+
+/**
+ * The track of a colour-range slider painted with the map over the data: at each of `n` positions along the track the
+ * colour the draw gives the value there under the current Min, Max, Center and Reverse. Left of Min it is the low end's
+ * colour, right of Max the high end's, which is what clamping draws. An unset (null) Min or Max is the data's end
+ * (`scale.min`, `scale.max`); a Center makes the range symmetric about it, as the draw does.
+ * @param {Object} o
+ * @param {{fromPos: (p: number) => number, min: number, max: number}} o.scale - the slider's track scale
+ * @param {Array<[number, string]>} o.stops
+ * @param {boolean} [o.reversed]
+ * @param {number|null} [o.min]
+ * @param {number|null} [o.max]
+ * @param {number|null} [o.center]
+ * @param {number} [o.n]
+ * @returns {string} a CSS linear-gradient, low positions on the left
+ */
+export function trackGradient({ scale, stops, reversed = false, min = null, max = null, center = null, n = 24 }) {
+    let lo = min != null ? min : scale.min;
+    let hi = max != null ? max : scale.max;
+    if (center != null) {
+        const half = Math.max(Math.abs(hi - center), Math.abs(center - lo));
+        [lo, hi] = [center - half, center + half];
+    }
+    const steps = [];
+    for (let i = 0; i < n; i++) {
+        const p = n > 1 ? i / (n - 1) : 0;
+        const t = colourPosition(scale.fromPos(p), lo, hi);
+        const c = colourAt(stops, reversed ? 1 - (Number.isNaN(t) ? 0 : t) : (Number.isNaN(t) ? 0 : t));
+        steps.push(`${c} ${Math.round(p * 1000) / 10}%`);
+    }
+    return `linear-gradient(to right, ${steps.join(', ')})`;
 }

@@ -823,4 +823,40 @@ const plotPanel = Object.freeze({
     view3dOnHelp: 'The plot is in 3D; click to go back to 2D'
 });
 
-export const VOCABULARY = Object.freeze({ aggregation, plotPanel, range, view3d, word, plural, never, phrase, count, cellGene, countPlot, countSets, cellExport, progress, reasons, reference, gateRefusal, table, sourceType });
+/**
+ * The Values pop-over's words (0.8.2): the color-map strip, the level chips and the resolved map. `{map}`-style
+ * strings are functions of what they name. US spelling.
+ */
+const values = Object.freeze({
+    autoDiverging: 'Automatic for a diverging value.',
+    levelColorsShown: (n, m) => `${n} of ${m} level colors shown.`,
+    stripLabel: (map, reversed) => (reversed
+        ? `${map}, reversed: low values left, high right.` : `${map}: low values left, high right.`),
+    reverseNow: (direction) => `Reverse (now ${direction})`,
+    colorRange: 'Color range'
+});
+
+/** The range slider's words (ui/range-slider.js, 0.8.2): thumb names, the automatic state, the redraw note. */
+const rangeSlider = Object.freeze({
+    colorMin: 'Color minimum',
+    colorMax: 'Color maximum',
+    sizeMin: 'Size minimum',
+    sizeMax: 'Size maximum',
+    heightMin: 'Height minimum',
+    heightMax: 'Height maximum',
+    automatic: 'automatic',
+    automaticValue: (value) => `automatic, ${value}`,
+    settle: 'Updates when you pause.',
+    canceled: 'Change canceled.'
+});
+
+/** The map menu's words (ui/map-picker.js, 0.8.2). */
+const mapPicker = Object.freeze({
+    label: 'Color map',
+    sequential: 'Sequential',
+    diverging: 'Diverging',
+    other: 'Other',
+    buttonName: (map, reversed) => (reversed ? `Color map: ${map}, reversed` : `Color map: ${map}`)
+});
+
+export const VOCABULARY = Object.freeze({ values, rangeSlider, mapPicker, aggregation, plotPanel, range, view3d, word, plural, never, phrase, count, cellGene, countPlot, countSets, cellExport, progress, reasons, reference, gateRefusal, table, sourceType });
