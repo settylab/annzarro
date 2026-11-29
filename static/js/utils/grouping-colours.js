@@ -100,6 +100,7 @@ export function factorColours(partitioning, info, levels) {
  * @param {string[][]} [keys] - the key of each group; with them a kept entry (added or frozen) is active when a group has its key
  * @returns {{active: Object[], inactive: Object[]}} the entries, in stored order
  */
+// export-unused-ok: unit-tested helper; the list "Not in these groups" is drawn from the rows now
 export function groupOverrideState(recipe, generated, keys) {
     const list = recipe && Array.isArray(recipe.groupOverrides) ? recipe.groupOverrides : [];
     const names = new Set(Array.isArray(generated) ? generated : []);

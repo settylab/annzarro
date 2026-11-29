@@ -129,3 +129,20 @@
 @media (prefers-reduced-motion: no-preference) {
     .cgg-row--moved { background: var(--az-accent-bg); }
 }
+
+/* Add group, All groups ▾ and the in-place question (0.8.2 UX 2.6, 2.7) */
+.cgg__add[hidden], .cgg__all[hidden] { display: none; }
+.cgg__confirm { flex: 1 1 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 4px 8px; font-size: 0.75rem; color: var(--az-text); background: var(--az-accent-bg); border-radius: 4px; }
+.cgg__confirm[hidden] { display: none; }
+.cgg__confirm-text { flex: 1 1 14rem; }
+.cgg-confirm__go, .cgg-confirm__cancel { padding: 0 8px; font-size: 0.75rem; }
+.cgg-order-item__text { flex: 1 1 auto; }
+.cgg-add__typed { display: flex; flex-direction: column; gap: 2px; padding: 0 0 6px; }
+.cgg-add__read { min-height: 1em; }
+.cgg-add__read.is-warn, .cgg-add__status.is-warn { color: var(--az-warn-text); }
+.cgg-add__status { margin: 4px 0 8px; padding: 6px 8px; border-radius: 4px; background: var(--az-surface-2); color: var(--az-text-2); font-size: 0.8125rem; }
+.cgg-add__status.is-warn { background: var(--az-warn-bg); border: 1px solid var(--az-warn-border); }
+.cgg-add__show, .cgg-add__fix { padding: 0 4px; font-size: 0.8125rem; }
+.cgg-add__colorbox { display: inline-flex; align-items: center; gap: 6px; }
+.cgg-add__color { width: 2rem; height: 1.6rem; padding: 0; border: 1px solid var(--az-border-strong); background: none; }
+.cgg-add__foot { gap: 8px; }

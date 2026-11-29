@@ -15,12 +15,13 @@ import { codesRefusal } from '../../utils/cell-group-source.js';
 import { VOCABULARY } from '../../utils/vocabulary.js';
 import { inlineRename } from '../../ui/inline-rename.js';
 import { createPopover } from '../../ui/popover.js';
-import { setOrder, reverseOrder, dropUnused, moveInOrder, dropGroup } from '../../utils/grouping-order.js';
+import { setOrder, reverseOrder, dropUnused, moveInOrder, dropGroup, freezeGroup } from '../../utils/grouping-order.js';
+import { createAddGroup } from './add-group.js';
+import { createBulkMenu } from './bulk-actions.js';
 import { NO_COLOUR } from '../../utils/grouping-colours.js';
 import { cellExportEntry } from './cell-export.js';
 import { sourceName } from '../../utils/cell-grouping.js';
-import { toHex, withGroupColor, withGroupLabel, withoutGroupOverride, withoutInactiveOverrides } from './colours.js';
-import { groupOverrideState } from '../../utils/grouping-colours.js';
+import { toHex, withGroupColor, withGroupLabel, withoutGroupOverride } from './colours.js';
 import { noGroupReasons } from './status.js';
 import { smallOf } from './settings.js';
 import { orderedRows, footCounts, moveTarget, shareText, filterRows, reasonRows, crossTable, crossColumnWidth, listColumns, listCsv, crossCsv } from './group-rows.js';
@@ -88,7 +89,11 @@ function mount(host, ctx) {
     // the one indicator of the grouping's order (UX 2.1): its text is the state, its menu holds the sorts
     const orderButton = el('button', { type: 'button', class: 'btn btn-sm btn-outline-secondary cgg__order', data: { state: 'default' } });
     const orderNote = el('div', { class: 'cgg__ordernote', role: 'status', hidden: true });
-    const bar = el('div', { class: 'cgg__bar' }, title, busyLabel, searchBox, orderButton, viewGroup, exportButton, cellsExport.button, cellsExport.note, orderNote);
+    // Add group makes a kept group with 0 cells; All groups ▾ holds every action on all groups, and asks in the line under the bar
+    const addButton = el('button', { type: 'button', class: 'btn btn-sm btn-outline-primary cgg__add', title: O.add.buttonTitle, hidden: true }, O.add.button);
+    const allButton = el('button', { type: 'button', class: 'btn btn-sm btn-outline-secondary cgg__all', title: O.bulk.buttonTitle, hidden: true }, `${O.bulk.button} ${O.caret}`);
+    const confirmLine = el('div', { class: 'cgg__confirm', hidden: true });
+    const bar = el('div', { class: 'cgg__bar' }, title, busyLabel, searchBox, orderButton, addButton, allButton, viewGroup, exportButton, cellsExport.button, cellsExport.note, orderNote, confirmLine);
     const gridHost = el('div', { class: 'cgg__gridhost' });
     const foot = el('div', { class: 'cgg__foot', hidden: true });
     const footnote = el('div', { class: 'cgg__footnote', hidden: true });
@@ -450,6 +455,19 @@ function mount(host, ctx) {
         }
         item(O.row.rename, O.row.keys.rename, { off: !r.generated, run: () => startRename(r) });
         item(O.row.color, O.row.keys.color, { off: !r.color, run: () => { if (rowEl.isConnected) openPicker(rowEl); } });
+        // what is saved for the group (UX 2.7): Freeze keeps it with its name and color; Reset (cells) and Drop (0 cells) take what is saved away
+        const saved = r.origin !== 'derived';
+        const canFreeze = !r.collected && r.origin !== 'kept';
+        if (canFreeze || saved) body.append(el('div', { class: 'az-menu-sep', role: 'presentation' }));
+        if (canFreeze) item(O.freeze.item, '', { title: O.freeze.itemTitle, run: () => freezeRow(r) });
+        if (saved) item(r.empty ? O.freeze.drop : O.freeze.reset, '', { title: r.empty ? O.row.dropTitle : O.row.resetTitle, run: () => resetGroup(r) });
+    }
+
+    /** Freeze: the group saved as it looks now, so it stays as a kept group, also when no cell has it. */
+    function freezeRow(r) {
+        if (!model || !model.ord || typeof ctx.set !== 'function') return;
+        const out = freezeGroup(model.recipe, model.ord, r.key);
+        if (out) ctx.set(out.patch, O.freeze.undo(r.name), { said: O.freeze.said(r.name) });
     }
 
     // "Move to position…": the name cell turns into an editor, "Position [ 2 ] of 1,912 ✓ ✕" (the rename's rules)
@@ -648,7 +666,7 @@ function mount(host, ctx) {
     function resetGroup(r) {
         if (typeof ctx.set !== 'function' || !model || !model.ord) return;
         const out = dropGroup(model.recipe, model.ord, r.key);
-        if (out) ctx.set(out.patch, `${r.empty ? 'drop' : 'reset'} group ${r.name}`);
+        if (out) ctx.set(out.patch, `${r.empty ? 'drop' : 'reset'} group ${r.name}`, { said: r.empty ? O.freeze.dropSaid(r.name) : O.freeze.resetSaid(r.name) });
     }
 
     // ---------------------------------------------------------------------------------- overrides no group has now
@@ -663,18 +681,18 @@ function mount(host, ctx) {
     let inactiveKey = null;
 
     function paintInactive() {
-        const state = groupOverrideState(model.recipe, model.generated);
-        const key = JSON.stringify(state.inactive);
+        // only what no group can take now: an entry no row has (it has no key, or its key is another group's now)
+        const placed = new Set(model.rows.map((r) => (r.entry ? r.entry.name : null)));
+        const inactive = (Array.isArray(model.recipe.groupOverrides) ? model.recipe.groupOverrides : []).filter((o) => !placed.has(o.name));
+        const key = JSON.stringify(inactive);
         if (key === inactiveKey) return;           // drawn again only when it changed, so a Drop button keeps its focus
         inactiveKey = key;
         D.clear(inactiveBox);
-        inactiveBox.hidden = !state.inactive.length;
-        if (!state.inactive.length) return;
+        inactiveBox.hidden = !inactive.length;
+        if (!inactive.length) return;
         inactiveBox.append(el('div', { class: 'cgg__inactive-head' },
-            el('span', { class: 'cgg__inactive-title', text: 'Not in these groups', title: 'Names and colors set for groups that no group has now. They apply again if a group of that name returns.' }),
-            state.inactive.length > 1 ? el('button', { type: 'button', class: 'btn btn-sm btn-link cgg-drop-all',
-                on: { click: () => ctx.set({ groupOverrides: withoutInactiveOverrides(ctx.recipe(), model.generated) }, 'drop inactive group settings') } }, 'Drop all inactive') : null));
-        for (const o of state.inactive) {
+            el('span', { class: 'cgg__inactive-title', text: 'Not in these groups', title: 'Names and colors set for groups that no group has now. They apply again if a group of that name returns.' })));
+        for (const o of inactive) {
             inactiveBox.append(el('div', { class: 'cgg-inactive-row', data: { name: o.name } },
                 el('span', { class: 'cgg-swatch', style: o.color ? `background-color:${o.color}` : '', hidden: !o.color, aria: { hidden: 'true' } }),
                 el('span', { class: 'cgg-inactive-name', text: o.label ? `${o.name} → ${o.label}` : o.name }),
@@ -783,6 +801,7 @@ function mount(host, ctx) {
         const ord = model && model.ord;
         const show = !!ord && gridView !== 'reasons';
         orderButton.hidden = !show;
+        addButton.hidden = allButton.hidden = !show;
         if (!show) { orderNote.hidden = true; return; }
         const { state, text } = orderState(ord.status);
         orderButton.dataset.state = state;
@@ -818,6 +837,30 @@ function mount(host, ctx) {
         }
         paintSortMarks();
     }
+
+    // ---------------------------------------------------------------------------------- Add group and All groups ▾ (UX 2.6, 2.7)
+
+    /** Go to a group's row: clear a search that hides it, scroll to it, focus it and tint it for a moment. */
+    function showGroup(key) {
+        if (!model) return;
+        const same = (r) => JSON.stringify(r.key) === JSON.stringify(key);
+        if (!shownRows.some(same) && search.trim()) {
+            search = '';
+            searchBox.value = '';
+            update();
+        }
+        const at = shownRows.findIndex(same);
+        if (at < 0 || !grid) return;
+        moved = shownRows[at].keyText;
+        clearTimeout(movedTimer);
+        movedTimer = setTimeout(() => { moved = null; if (alive && grid) grid.refresh(); }, 1200);
+        grid.focusRow(at);
+    }
+
+    const readModel = () => (model && model.ord ? { recipe: model.recipe, reply: model.reply, ord: model.ord } : null);
+    const addGroupPop = createAddGroup({ el, anchor: addButton, model: readModel, set: (patch, label, opts) => ctx.set(patch, label, opts), show: showGroup, sourceTitle: sourceTitleOf });
+    const bulk = createBulkMenu({ el, anchor: allButton, ask: confirmLine, model: readModel, set: (patch, label, opts) => ctx.set(patch, label, opts),
+        kb: (list) => linkKb(list) });
 
     // ---------------------------------------------------------------------------------- the cross-table
 
@@ -1048,6 +1091,8 @@ function mount(host, ctx) {
         destroy() {
             alive = false;
             orderPopover.destroy();
+            addGroupPop.destroy();
+            bulk.popover.destroy();
             clearTimeout(movedTimer);
             for (const pop of rowPops.splice(0)) pop.destroy();
             if (grid) grid.destroy();

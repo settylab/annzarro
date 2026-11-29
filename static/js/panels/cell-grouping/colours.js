@@ -5,7 +5,6 @@
  * recipe fields. Every change is one undo step of the panel, made by the caller, and asks nothing of the server.
  */
 import { listAvailableColormaps } from '../plot-utilities/colors.js';
-import { isColourString } from '../../utils/uns-palette.js';
 
 const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 
@@ -115,20 +114,11 @@ export function withoutGroupOverride(recipe, name) {
 }
 
 /** A recipe's `groupOverrides` without the entries no current group (`generated` names) matches; undefined when none is left. */
+// export-unused-ok: unit-tested helper; the list "Not in these groups" is drawn from the rows now
 export function withoutInactiveOverrides(recipe, generated) {
     const names = new Set(generated);
     const next = (Array.isArray(recipe.groupOverrides) ? recipe.groupOverrides : []).filter((o) => names.has(o.name));
     return next.length ? next : undefined;
-}
-
-/** A recipe's `groupOverrides` with every group's color removed, its labels kept; undefined when none is left. */
-function withoutGroupColors(recipe) {
-    const list = (Array.isArray(recipe.groupOverrides) ? recipe.groupOverrides : []).map((o) => {
-        const out = { ...o };
-        delete out.color;
-        return out;
-    }).filter(sets);
-    return list.length ? list : undefined;
 }
 
 /** A recipe's `groupOverrides` with every group's label removed, its colors kept; an entry left with neither goes. Undefined when none is left. */
@@ -153,9 +143,6 @@ export function withoutLevelLabels(p) {
     delete out.labels;
     return out;
 }
-
-/** How many groups' colors the user has set by hand, active or not. */
-const groupColorCount = (recipe) => (Array.isArray(recipe.groupOverrides) ? recipe.groupOverrides.filter((o) => isColourString(o.color)).length : 0);
 
 let paletteSerial = 0;
 
@@ -203,8 +190,8 @@ export function levelSwatch({ D, id, label, colour, pick }) {
 }
 
 /**
- * The Colors section of Settings: what the groups are colored by (several factors), their palette, and the reset of
- * the colors set by hand. Shown for a grouping of two factors or more; a grouping of one has its factor's colors.
+ * The Colors section of Settings: what the groups are colored by (several factors) and their palette. The resets of the
+ * names and colors set by hand are in All groups ▾ (the group list). Shown for a grouping of two factors or more; a grouping of one has its factor's colors.
  * @param {{D: Object, id: string, recipe: () => Object, names: () => string[], set: (patch: Object, label: string) => void}} opts
  *   `set` takes `{colors}` or `{groupOverrides}` for the recipe (undefined when nothing is left)
  * @returns {{element: HTMLElement, paint: () => void}}
@@ -214,24 +201,17 @@ export function groupColorsSection({ D, id, recipe, names, set }) {
     const by = el('select', { class: 'form-select form-select-sm cgrp-color-by', id: `cgrp-colorby-${id}`, aria: { label: 'Color groups by' } });
     const palette = el('select', { class: 'form-select form-select-sm cgrp-group-palette', id: `cgrp-grouppal-${id}`, aria: { label: 'Palette of the groups' } });
     for (const o of groupPalettes()) palette.appendChild(el('option', { value: o.value, text: o.text }));
-    const reset = el('button', { type: 'button', class: 'btn btn-sm btn-link az-pop-reset cgrp-group-reset' });
-    const resetNames = el('button', { type: 'button', class: 'btn btn-sm btn-link az-pop-reset cgrp-group-names-reset',
-        title: 'Back to the generated names of the groups; their colors stay' });
     const fieldOf = (label, control) => el('div', { class: 'az-pop-field' },
         el('label', { class: 'az-pop-field__label', for: control.id, text: label }), el('span', { class: 'az-pop-field__control' }, control));
     const byLine = fieldOf('Color groups by', by);
     const paletteLine = fieldOf('Palette', palette);
     const element = el('details', { class: 'az-pop-section cgrp-settings__colors', open: true },
         el('summary', { class: 'az-pop-section__title', text: 'Colors' }),
-        el('div', { class: 'az-pop-section__body' }, byLine, paletteLine, el('div', { class: 'az-pop-section__foot' }, reset, resetNames)));
+        el('div', { class: 'az-pop-section__body' }, byLine, paletteLine));
     const change = (patch, label) => set({ colors: patched(recipe().colors, patch) }, label);
     by.addEventListener('change', () => change({ by: by.value === 'own' ? undefined : Number(by.value) },
         by.value === 'own' ? 'color groups by their own palette' : `color groups by ${by.selectedOptions[0].textContent}`));
     palette.addEventListener('change', () => change({ palette: palette.value }, `group palette ${palette.value || 'default'}`));
-    reset.addEventListener('click', () => set({ groupOverrides: withoutGroupColors(recipe()) }, 'reset group colors'));
-
-    resetNames.addEventListener('click', () => set({ groupOverrides: withoutGroupLabels(recipe()) }, 'reset group names'));
-
     function paint() {
         const r = recipe();
         const factors = names();
@@ -246,12 +226,6 @@ export function groupColorsSection({ D, id, recipe, names, set }) {
         }
         palette.value = (r.colors && r.colors.palette) || '';
         palette.disabled = by.value !== 'own';
-        const n = groupColorCount(r);
-        reset.textContent = `Reset group colors (${n})`;
-        reset.disabled = n === 0;
-        const named = groupLabelCount(r);
-        resetNames.textContent = `Reset group names (${named})`;
-        resetNames.disabled = named === 0;
     }
 
     return { element, paint };

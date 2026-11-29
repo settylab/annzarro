@@ -265,10 +265,10 @@ def test_color_groups_by_a_factor_a_group_override_and_its_reset(page, served):
     page.fill(f"{A} .cgg-row:has(.cgg-name:text-is('B cell | treated')) .cgg-swatch input[type=color]", "#fedcba")
     until(page, "([s]) => { const gd = document.querySelector(s + ' .js-plotly-plot'); return !!gd && gd.data.some(d => d.name === 'B cell | treated' && d.marker.color === '#fedcba'); }", [C])
     assert _config(page)["groupOverrides"] == [{"name": "B cell | treated", "color": "#fedcba", "key": ["c:B cell", "c:treated"]}], "keyed by the generated name (decision 38), with the key of its group (0.8.2)"
-    page.click(SETTINGS_BUTTON)
-    page.wait_for_selector(SETTINGS, state="visible")
-    assert page.inner_text(f"{SETTINGS} .cgrp-group-reset") == "Reset group colors (1)"
-    page.click(f"{SETTINGS} .cgrp-group-reset")
+    page.click(f"{A} .cgg__all")
+    page.wait_for_selector("[data-popover='all-groups']")
+    assert page.inner_text("[data-popover='all-groups'] [data-bulk='colors']") == "Reset group colors (1)"
+    page.click("[data-popover='all-groups'] [data-bulk='colors']")
     until(page, "([s]) => { const gd = document.querySelector(s + ' .js-plotly-plot'); return !!gd && !gd.data.some(d => d.marker && d.marker.color === '#fedcba'); }", [C])
     assert "groupOverrides" not in _config(page)
 

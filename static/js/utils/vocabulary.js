@@ -823,6 +823,55 @@ const order = Object.freeze({
         noReply: (all) => `An order is saved for ${fmt(all)} ${all === 1 ? 'group' : 'groups'}. It is not used here.`,
         dropUnusedName: 'Drop unused saved groups', resetName: 'Reset the order', dropName: 'Drop the saved order'
     }),
+    add: Object.freeze({
+        button: 'Add group', buttonTitle: 'Add a group by its levels, also one that has no cells yet', title: 'Add group',
+        levels: 'Levels', nameColor: 'Name and color', choose: 'Choose a level', other: 'Other value\u2026', typePlaceholder: 'Type a value',
+        name: 'Name', color: 'Color', auto: 'Auto', autoTitle: 'The color the grouping would give it',
+        removeSpace: 'Remove the space', showIt: 'Show it', cancel: 'Cancel',
+        readText: (v) => `Read as the text "${v}".`,
+        readSpace: (v, where) => `Read as the text "${v}", with a space at the ${where}.`,
+        spaceWhere: Object.freeze({ start: 'start', end: 'end', both: 'start and at the end' }),
+        readNumber: (n) => `Read as the number ${n}.`,
+        notNumber: (factor) => `${factor} holds numbers. Enter a number.`,
+        isLevel: (v, factor) => `"${v}" is a level of ${factor}.`,
+        keptList: (factor) => `${factor} keeps a chosen list of levels, so a new value would fall into "${factor} other". Tick the level in the factor first.`,
+        statusNone: 'Choose a level for each factor.',
+        statusNew: 'New group, 0 cells. It shows as a zero bar until cells have these levels.',
+        statusExists: (name, n) => `This group exists: ${name}, ${fmt(n)} cells.`,
+        statusLimit: (n) => `A grouping holds up to ${fmt(n)} groups. Drop one first.`,
+        undo: (name) => `add group ${name}`, said: (name) => `Added ${name}.`
+    }),
+    bulk: Object.freeze({
+        button: 'All groups', buttonTitle: 'Actions on all groups',
+        freezeAll: (n) => `Freeze all (${fmt(n)})`, freezeAllTitle: 'Keep every group with cells, with its name and color',
+        resetNames: (n) => `Reset group names (${fmt(n)})`, resetNamesTitle: 'Back to the generated names of the groups; their colors stay',
+        resetColors: (n) => `Reset group colors (${fmt(n)})`, resetColorsTitle: 'Back to the default colors of the groups; palettes stay',
+        resetOrder: 'Reset order', resetOrderSub: (f) => (f === 1 ? 'and 1 factor rule' : `and ${fmt(f)} factor rules`),
+        resetOrderTitle: "Back to the data's order: clears the order of the groups and each factor's order rule",
+        resetAll: 'Reset all',
+        resetAllTitle: 'Every group follows the data again: clears saved names, colors, kept groups and order. Factors and their settings stay',
+        dropEmpty: (n) => `Drop all empty groups (${fmt(n)})`, dropEmptyTitle: 'Remove every group with 0 cells that has something saved, and the settings that match no group',
+        off: Object.freeze({ freeze: 'Every group with cells is kept already', names: 'No group has a saved name', colors: 'No group has a saved color',
+            order: 'No order is saved', all: 'Nothing is saved for the groups', empty: 'No empty group has anything saved' }),
+        askDrop: (n, m) => `Drop ${[n ? `${fmt(n)} empty ${n === 1 ? 'group' : 'groups'}` : '', m ? `${fmt(m)} ${m === 1 ? 'setting' : 'settings'} that match no group` : ''].filter(Boolean).join(' and ')}? Their names, colors and places go too.`,
+        askDropStay: (u) => ` ${fmt(u)} ${u === 1 ? 'level' : 'levels'} of the data stay, with 0 cells.`,
+        askReset: (n, e) => `Reset all ${fmt(n)} saved ${n === 1 ? 'group' : 'groups'} and the order? Every group follows the data again; ${fmt(e)} empty ${e === 1 ? 'group goes' : 'groups go'}.`,
+        askFreeze: (n, kb) => `Freeze ${fmt(n)} groups with their names and colors? This adds about ${fmt(kb)} kB to a share link.`,
+        askFreezeLimit: (n, max) => `${fmt(n)} groups can be frozen; a grouping holds up to ${fmt(max)} saved groups.`,
+        goDrop: (n, m) => (n ? `Drop ${fmt(n)} ${n === 1 ? 'group' : 'groups'}` : `Drop ${fmt(m)} ${m === 1 ? 'setting' : 'settings'}`), goReset: 'Reset all', goFreeze: (n) => `Freeze ${fmt(n)} groups`, cancel: 'Cancel',
+        said: Object.freeze({
+            frozen: (n) => (n === 1 ? '1 group frozen.' : `${fmt(n)} groups frozen.`), names: (n) => `Names of ${fmt(n)} ${n === 1 ? 'group' : 'groups'} reset.`,
+            colors: (n) => `Colors of ${fmt(n)} ${n === 1 ? 'group' : 'groups'} reset.`, order: 'Order reset.', all: 'All groups reset.',
+            dropped: (n, m = 0) => (n ? (n === 1 ? '1 empty group dropped.' : `${fmt(n)} empty groups dropped.`) : (m === 1 ? '1 setting dropped.' : `${fmt(m)} settings dropped.`))
+        }),
+        undo: Object.freeze({ freezeAll: 'freeze all groups', names: 'reset group names', colors: 'reset group colors', order: 'reset order and factor rules',
+            all: 'reset all groups', drop: 'drop empty groups' })
+    }),
+    freeze: Object.freeze({
+        item: 'Freeze', itemTitle: 'Keep this group with its name and color, also when no cell has it', reset: 'Reset', drop: 'Drop',
+        said: (name) => `Frozen: ${name}. It keeps its name and color.`, undo: (name) => `freeze group ${name}`,
+        resetSaid: (name) => `Reset ${name}.`, dropSaid: (name) => `Dropped ${name}.`
+    }),
     say: Object.freeze({
         size: 'Order: by cells, most first.', name: 'Order: by name.', reversed: 'Order reversed.', default: 'Order: default.',
         moved: (name, at, n) => `${name} moved to position ${fmt(at)} of ${fmt(n)}.`,

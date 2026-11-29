@@ -199,11 +199,15 @@ def test_an_override_no_group_matches_is_kept_listed_at_the_bottom_reapplies_and
     assert _config(page)["groupOverrides"] == [{"name": B, "label": "B lymphocytes", "color": "#fedcba"}]
 
 
-def test_drop_all_inactive_removes_only_the_inactive_ones(page, served):
+def test_drop_all_empty_groups_removes_the_settings_no_group_has_and_nothing_else(page, served):
     overrides = [{"name": B, "label": "Bs"}, {"name": "Gone1", "color": "#010203"}, {"name": "Gone2", "label": "x"}]
     _open(page, served, {GA: _grouping(partitionings=[CELL_TYPE], groupOverrides=overrides)}, (GA,))
     until(page, "() => document.querySelectorAll('.cgg-inactive-row').length === 2")
-    page.click(f"{INACTIVE} .cgg-drop-all")
+    page.click(f"{A} .cgg__all")
+    page.wait_for_selector("[data-popover='all-groups']")
+    assert page.inner_text("[data-popover='all-groups'] [data-bulk='empty']") == "Drop all empty groups (2)"
+    page.click("[data-popover='all-groups'] [data-bulk='empty']")
+    page.click(f"{A} .cgg-confirm__go")
     until(page, "() => !document.querySelector('.cgg__inactive:not([hidden])')")
     assert _config(page)["groupOverrides"] == [{"name": B, "label": "Bs"}]
 
