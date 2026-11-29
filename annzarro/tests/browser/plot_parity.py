@@ -49,8 +49,8 @@ LABELS_REST = """([s, polls]) => { const sc = document.querySelector(s)._fullLay
 CAMERA_AT = """([s, c]) => { const e = document.querySelector(s)._fullLayout.scene._scene.getCamera().eye;
   return Math.abs(e.x - c.eye.x) < 2e-2 && Math.abs(e.y - c.eye.y) < 2e-2 && Math.abs(e.z - c.eye.z) < 2e-2; }"""
 # the drawing is a new one: Plotly makes a new full layout for each react
-MARK = "(s) => { document.querySelector(s)._fullLayout.__ppMark = true; }"
-REDRAWN = "(s) => { const l = document.querySelector(s)._fullLayout; return !!l && !l.__ppMark; }"
+MARK = "(s) => { const g = document.querySelector(s); g.__ppDone = false; g.once('plotly_afterplot', () => { g.__ppDone = true; }); }"
+REDRAWN = "(s) => !!document.querySelector(s).__ppDone"
 
 
 def camera_at(azimuth, elevation, radius=2.5):
@@ -269,8 +269,8 @@ class CountPlot(Panel):
         "bar+color": {"mode": "bar", "x": cc3.CELL_TYPE, "split": cc3.CONDITION},
     }
 
-    def config_of(self, view, **fields):
-        return cc._count(**self.VIEWS[view], **fields)
+    def config_of(self, which, **fields):
+        return cc._count(**self.VIEWS[which], **fields)
 
     def open(self, page, served, view, three_d=True, **fields):
         config = self.config_of(view, **({"view": "3d"} if three_d else {}), **fields)
@@ -281,6 +281,7 @@ class CountPlot(Panel):
         return config
 
     def wait_ready(self, page):
+        until(page, "(id) => !!window.PanelManager && !!window.PanelManager.getPanel(id)", self.pid, timeout=60)
         until(page, "([s, id]) => { const r = document.querySelector(s + ' .ccnt-panel'); const c = window.PanelManager.getPanel(id).getConfig();"
                     " return !!r && r.dataset.state === 'ready' && r.dataset.drawn === c.mode; }", [self.tile, self.pid], timeout=60)
 
@@ -302,6 +303,7 @@ class CellGenePlot(Panel):
             self.wait_scene(page)
 
     def wait_ready(self, page):
+        until(page, "(id) => !!window.PanelManager && !!window.PanelManager.getPanel(id)", self.pid, timeout=60)
         until(page, "(s) => { const e = document.querySelector(s + ' .cgene-panel'); return !!e && e.dataset.state === 'ready'; }", self.tile, timeout=60)
 
 

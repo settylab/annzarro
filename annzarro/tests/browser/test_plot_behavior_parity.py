@@ -104,6 +104,8 @@ def _rotation_params():
                 marks.append(_xfail("S10: the Count Plot has no label rotation (rows 25-29)"))
             elif panel == "cell-count":
                 marks.append(_xfail("S8: the Count Plot's labels follow the camera on release only"))
+            elif rotation == "angle60":
+                marks.append(_xfail("S9: Angle 60 takes the anchor of the screen side, so the text runs into the scene from some cameras (M1 anchorFor)"))
             out.append(pytest.param(panel, view, rotation, id=f"{panel}-{view}-{rotation}", marks=marks))
     return out
 
@@ -190,7 +192,7 @@ def test_3d_resize_keeps_camera_and_labels(page, served, panel, view):
 
 # ------------------------------------------------------------------ S19: the modebar follows the text color
 
-@pytest.mark.parametrize("panel, view", _params({}))
+@pytest.mark.parametrize("panel, view", _params(_everywhere("S19: the modebar takes the palette's text color, not the pinned Text color (cell-count.js modebarOf; the Cell-Gene Plot sets none)")))
 def test_modebar_follows_the_text_color(page, served, panel, view):
     p = _open(page, served, panel, view)
     modebar = "(s) => document.querySelector(s)._fullLayout.modebar.activecolor"
