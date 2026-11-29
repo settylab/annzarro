@@ -138,6 +138,13 @@ PANEL_STATE = """([ids, configs]) => ids.map(id => {
     return {id, state: genes > 0 && btn && btn.textContent.includes(waiting[1]) ? 'drawn' : 'empty',
             genes, note: 'not run'};
   }
+  // A Cell Grouping panel draws no plot or table: it is drawn when its header counts the groups
+  // ("3 groups · 8,090 of 8,090 cells in a group") and lists them.
+  if (tile.querySelector('.cgrp-panel')) {
+    const m = /([0-9,]+) groups? · ([0-9,]+) of ([0-9,]+) cells in a group/.exec(tile.innerText);
+    const groups = m ? Number(m[1].replace(/,/g, '')) : 0;
+    return {id, state: groups > 0 && Number(m[2].replace(/,/g, '')) > 0 ? 'drawn' : 'empty', groups};
+  }
   const gd = tile.querySelector('.js-plotly-plot');
   if (gd) {
     const points = (gd.data || []).reduce((n, t) => n + ((t.x && t.x.length) || 0), 0);
@@ -270,8 +277,8 @@ def check(files: list[Path] | None = None, shard: tuple[int, int] | None = None)
                 status = "ok" if not errors else "FAIL"
                 failures += bool(errors)
                 print(f"{status:4} {path.parent.name}/{path.stem}: {len(link)} chars, {cells}, "
-                      + ", ".join(f"{s['id']} {s.get('points', s.get('rows', s.get('genes', s['state'])))}"
-                                      + (" genes, not run" if "genes" in s else "") for s in states)
+                      + ", ".join(f"{s['id']} {s.get('points', s.get('rows', s.get('groups', s.get('genes', s['state']))))}"
+                                      + (" genes, not run" if "note" in s else " groups" if "groups" in s else "") for s in states)
                       + (f"; dropped settings {dropped}" if dropped else "")
                       + (f"; errors {errors}" if errors else ""))
                 page.close()
