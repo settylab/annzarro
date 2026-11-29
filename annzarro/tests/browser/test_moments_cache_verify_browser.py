@@ -156,7 +156,7 @@ def test_after_a_rewrite_and_refresh_the_gene_plot_draws_the_z_score_means_of_th
     assert _until_drawn(page, before), f"the first draw is the z-score mean (drawn {_drawn(page)[:5]}...)"
     _rewrite(store, kind)
     after = _zmeans_of(_on_disk(store))
-    assert not np.allclose(before, after), "the rewrite changes the statistic"
+    assert before.size != after.size or not np.allclose(before, after), "the rewrite changes the statistic"
     asked = len([c for c in page.calls if c.get("shape") == "genes"])
     refreshes = []
     page.on("response", lambda r: refreshes.append(r.status) if "/data/refresh" in r.url else None)
