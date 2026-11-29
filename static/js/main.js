@@ -2583,6 +2583,8 @@ const App = (function() {
         const confirmSessionBtn = document.getElementById('btn-confirm-session');
         if (confirmSessionBtn) {
             confirmSessionBtn.addEventListener('click', _handleSessionModalConfirm);
+            const downloadSessionBtn = document.getElementById('btn-download-session');
+            if (downloadSessionBtn) downloadSessionBtn.addEventListener('click', _handleSessionDownload);
         }
     }
     
@@ -3189,6 +3191,7 @@ const App = (function() {
         document.getElementById('toggle-upload-btn').style.display = 'none';
         document.getElementById('btn-confirm-session').textContent = 'Save';
         document.getElementById('btn-confirm-session').style.display = '';
+        document.getElementById('btn-download-session').style.display = '';
         document.getElementById('session-cancel-btn').textContent = 'Cancel';
         _setLoadHelp(false);
         
@@ -3278,6 +3281,7 @@ const App = (function() {
         document.getElementById('toggle-upload-btn').style.display = 'block';
         // every card has its own buttons: the footer's Load is not needed
         document.getElementById('btn-confirm-session').style.display = 'none';
+        document.getElementById('btn-download-session').style.display = 'none';
         document.getElementById('session-cancel-btn').textContent = 'Close';
         _setLoadHelp(true);
         _resetUploadCard();
@@ -3582,7 +3586,7 @@ const App = (function() {
                             <h5 class="session-card-title">${titleHTML}</h5>
                             <div class="session-card-dataset"><span class="session-card-subtitle">${datasetDisplay}</span></div>
                             <div class="session-card-actions">
-                                ${isAutosave ? '' : `<button class="btn btn-sm btn-outline-secondary session-export session-action-button" title="Export this panel set as a file" aria-label="Export">
+                                ${isAutosave ? '' : `<button class="btn btn-sm btn-outline-secondary session-export session-action-button" title="Download this panel set as a file" aria-label="Download">
                                     <i class="fas fa-download"></i>
                                 </button>`}
                                 ${locked ? `
@@ -3666,7 +3670,11 @@ const App = (function() {
                         e.stopPropagation();
                         const card = e.target.closest('.session-card');
                         const sessionName = card.dataset.sessionName;
-                        SessionManager.exportSession(sessionName);
+                        SessionManager.exportSession(sessionName).then((result) => {
+                            if (result && result.status !== 'success') {
+                                _dialogNote(card, failureLine(result, 'Downloading this panel set'));
+                            }
+                        });
                     });
                 });
                 
@@ -4092,6 +4100,30 @@ const App = (function() {
             card.appendChild(bar);
             cancelBtn.focus();
         });
+    }
+
+    /**
+     * Save dialog, Download: the current view as a panel set file; nothing is
+     * stored on the server, so no name collision or permission applies.
+     * @private
+     */
+    async function _handleSessionDownload() {
+        const input = document.getElementById('session-name');
+        const name = _sanitizeSessionName(input.value);
+        if (!name) {
+            _invalid(input, 'Enter a panel set name');
+            return;
+        }
+        const note = document.getElementById('session-save-note');
+        const result = await SessionManager.downloadCurrentPanelSet(name);
+        if (result.status === 'success') {
+            _hideSessionModal();
+            if (result.fingerprintPending) _noticeFingerprintPending();
+        } else {
+            note.hidden = false;
+            note.className = 'small mt-2 text-danger';
+            note.textContent = failureLine(result, 'Downloading this panel set');
+        }
     }
 
     /**
