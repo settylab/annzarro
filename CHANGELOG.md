@@ -14,6 +14,9 @@ with the release after it. Older releases are listed on
 ### Changed
 - **`ui.enabled_panel_types` now switches panel types off.** A type your own list leaves out is no longer offered anywhere: not in "Create New Panel", not on the Distribution buttons, not in the "Make a ..." actions. A panel set or link that holds one opens a "Disabled by the administrator" placeholder that keeps its settings, never an error. The list is the default of `panel.<type>.enabled`; a value set for that key on the admin Settings page overrides it.
 
+### Fixed
+- **The Cell-Gene Plot and the Cell Count Plot keep your zoom.** A zoom or pan on the plot now stays when you change a setting that redraws it (the statistic, mode, scale, arrangement, colours), when you undo, resize, or press the header's **Refresh**, and it is saved in links, panel sets and the browser's Back and Forward, as for the Cell Plot and the Gene Plot. **Reset axes** and a double click return to the fitted plot. A zoom is applied only to the groups, genes or categories it was made on: if they change (another Groups column, other genes, another X), the plot is drawn fitted, and your zoom returns when the same ones are shown again. Opening another dataset starts fitted. Links saved before open fitted, as they did.
+
 ### Upgrade notes
 - If your configuration sets its own `ui.enabled_panel_types`, every type it omits is now off, not just hidden from the chooser. Panels already in saved panel sets or links of an omitted type show the placeholder until you add the type to the list or switch it on under **Settings**. The list that ships with AnnZarro, and a server with no list of its own, change nothing.
 

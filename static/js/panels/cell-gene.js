@@ -65,6 +65,7 @@ import { createCellGeneOrder } from '../utils/cell-gene-order.js';
 import { buildFigure, colourBars, sceneLabels, labelEdges, DEFAULT_CAMERA } from './cell-gene/draw.js';
 import { roundCamera } from '../utils/view-rounding.js';
 import { watchSceneCamera, sameCamera } from '../utils/scene-camera.js';
+import { createPlaneZoom, planeKey } from '../utils/plane-zoom.js';
 import { exportPlot, copyPlotToClipboard } from './plot-utilities/plot-aesthetics-menu.js';
 import { createPlotToolbar } from '../ui/plot-toolbar.js';
 import { PLOT_PALETTES } from '../utils/plot-theme.js';
@@ -210,6 +211,8 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
         let _controlsVisible = options.controlsVisible;
         /** a link's one-row sections read from before decision 40 whose values changed: said once (configFrom) */
         let _loadNotices = [];
+        /** The zoom of the matrix (`viewport2D` in the saved configuration): a view, not a setting, so no undo step and no redraw */
+        const _zoom = createPlaneZoom({ onChange: () => { if (window.sessionManager && typeof window.sessionManager.notifyPanelUpdate === 'function') window.sessionManager.notifyPanelUpdate(); } });
         // a plot saved when Arial was the default has no font of its own: it keeps drawing in Arial (utils/fonts.js)
         let _config = configFrom(legacyFont({ ...options }, true));
         const _undo = new UndoStack();
@@ -265,6 +268,9 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
         function configFrom(raw) {
             const fields = {};
             for (const [k, v] of Object.entries(raw || {})) if (!PANEL_KEYS.includes(k)) fields[k] = v;
+            // the zoom is the panel's view, not a field of the configuration
+            if ('viewport2D' in fields) _zoom.load(fields.viewport2D);
+            delete fields.viewport2D;
             const read = normalizeCellGene(fields);
             _loadNotices = read.notices;
             return read.config;
@@ -619,6 +625,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
         /** The saved configuration: the title, the plot's fields and the panel's own page state. */
         function getConfig() {
             const cfg = { title: _title, ..._config };
+            if (_zoom.value) cfg.viewport2D = _zoom.value;
             if (_controlsVisible !== undefined) cfg.controlsVisible = _controlsVisible;
             return cfg;
         }
@@ -700,11 +707,14 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
             if (keys.includes('color') || keys.includes('size')) _fresh = false;
             // Back and Forward give a whole configuration (it has the version); a remap gives the fields it rewrote.
             // Either way the configuration as saved, with no undo step
+            // a whole configuration without a zoom is a fitted plot
+            const zoomMoved = 'version' in config && _zoom.load(config.viewport2D);
             _config = configFrom('version' in config ? config : { ..._config, ...config });
             _resolved.clear();
             const notices = takeLoadNotices();
             if (notices) _message = notices;
             if (_initialized) changed({ quiet: true });
+            if (zoomMoved && _dom && _dom.plot) _zoom.apply(_dom.plot, _zoom.value).catch(() => {});
         }
 
         // ---------------------------------------------------------------- edits
@@ -1210,7 +1220,9 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
             if (token !== _drawToken || !_dom || !window.Plotly) return;
             // every group the reply has is drawn: the cells shown are covered; the matrix's own count is a tag of the strip
             try {
-                await drawPlot(_dom.plot, figure.data, figure.layout, figure.config, Coverage.complete(values.reply.n_shown || 0, 'cells'), 'cells');
+                // the zoom the user made on these groups and genes stays through every redraw (utils/plane-zoom.js)
+                await drawPlot(_dom.plot, figure.data, _zoom.forLayout(figure.layout, figure.zoomKey), figure.config, Coverage.complete(values.reply.n_shown || 0, 'cells'), 'cells');
+                _zoom.attach(_dom.plot);
             } catch (error) {
                 // Plotly threw part-way: the div holds half a figure, and the next Plotly.react, diffed against it,
                 // redrew only part of the next one (operator, 2026-11-23: a heatmap whose annotations changed over the
@@ -1410,6 +1422,8 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
             }
             // the shared Plot Options (WP-5a): the font and colours the builder measures with, then the rest of the look
             const figure = applyPlotStyle(buildFigure(model, styleTheme(look, PLOT_PALETTES[currentTheme() === 'dark' ? 'dark' : 'light'])), look, TYPE);
+            // what a zoom of the matrix is a zoom of: the groups and the genes in their places, and which way round
+            figure.zoomKey = planeKey(model.swap, model.groups.map((g) => g.label), model.rows.map((r) => [r.label, r.section ? r.section.index : 0, r.gapBefore]));
             if (gate3d && !gate3d.ok) figure.refused3d = gate3d.text;
             if (model.view === '3d' && window.Plotly && window.Plotly.Icons) {
                 figure.config.modeBarButtonsToAdd = [{ name: 'resetCameraCellGene', title: W3.resetCamera, icon: window.Plotly.Icons.home, click: (gd) => resetCamera(gd) }];
@@ -1462,9 +1476,11 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
 
         // ---------------------------------------------------------------- events from the page
 
-        function onDataUpdate(updateType) {
+        function onDataUpdate(updateType, updateData) {
             if (!_initialized) return undefined;
             if (updateType === 'datasetChanged') {
+                // another dataset's groups are not these: the zoom does not apply; a Refresh of the same dataset keeps it
+                if (!(updateData && updateData.refresh)) _zoom.load(null);
                 _dom.noData.style.display = 'none';
                 syncControlsWithDataset(_dom.controls, true);
                 resetStructure();

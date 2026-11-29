@@ -70,6 +70,7 @@ import { exportPlot, copyPlotToClipboard } from './plot-utilities/plot-aesthetic
 import { currentTheme, THEME_EVENT } from '../utils/theme.js';
 import { groupColours } from './plot-utilities/colors.js';
 import { drawPlot, setStatusTag } from '../utils/panel-surface.js';
+import { createPlaneZoom } from '../utils/plane-zoom.js';
 import { watchSceneCamera, sameCamera } from '../utils/scene-camera.js';
 import { roundCamera } from '../utils/view-rounding.js';
 import { colourBar } from './plot-utilities/colour-bar.js';
@@ -227,6 +228,8 @@ actions.register({
         const _id = options.id || `${TYPE}-${Date.now()}`;
         let _title = options.title || 'Cell Count Plot 1';
         let _controlsVisible = options.controlsVisible;
+        /** The zoom of the plot (`viewport2D` in the saved config): a view, not a setting, so no undo step and no redraw */
+        const _zoom = createPlaneZoom({ onChange: () => { if (window.sessionManager && typeof window.sessionManager.notifyPanelUpdate === 'function') window.sessionManager.notifyPanelUpdate(); } });
         let _config = configFrom(options);
         const _undo = new UndoStack();
 
@@ -279,6 +282,9 @@ actions.register({
         function configFrom(raw) {
             const fields = {};
             for (const [k, v] of Object.entries(raw || {})) if (!PANEL_KEYS.includes(k)) fields[k] = v;
+            // the zoom is the panel's view, not a field of the config
+            if ('viewport2D' in fields) _zoom.load(fields.viewport2D);
+            delete fields.viewport2D;
             return normalizeCountPlot(fields).config;
         }
 
@@ -553,6 +559,7 @@ actions.register({
 
         function getConfig() {
             const cfg = { title: _title, ..._config };
+            if (_zoom.value) cfg.viewport2D = _zoom.value;
             if (_controlsVisible !== undefined) cfg.controlsVisible = _controlsVisible;
             return cfg;
         }
@@ -605,9 +612,12 @@ actions.register({
             const keys = Object.keys(config).filter((k) => !PANEL_KEYS.includes(k));
             if (!keys.length) return;
             // Back and Forward give a whole configuration (it has the version); a remap gives the fields it rewrote
+            // a whole configuration without a zoom is a fitted plot
+            const zoomMoved = 'version' in config && _zoom.load(config.viewport2D);
             _config = configFrom('version' in config ? config : { ..._config, ...config });
             fallBack();
             if (_initialized) changed();
+            if (zoomMoved && _dom && _dom.plot) _zoom.apply(_dom.plot, _zoom.value).catch(() => {});
         }
 
         /**
@@ -858,8 +868,10 @@ actions.register({
                 plotConfig.modeBarButtonsToRemove.push('resetCameraDefault3d', 'resetCameraLastSave3d');
                 if (window.Plotly.Icons) plotConfig.modeBarButtonsToAdd = [{ name: 'resetCameraCellCount', title: V3.resetCamera, icon: window.Plotly.Icons.home, click: (gd) => resetCamera(gd) }];
             }
-            drawPlot(plot, fig.data, { ...fig.layout, autosize: true, modebar: modebarOf(PLOT_PALETTES[theme].textColor) },
-                plotConfig, coverageOf(table, names), 'cells').then(() => {
+            // the zoom the user made on this plane stays through every redraw (utils/plane-zoom.js)
+            const layout = _zoom.forLayout({ ...fig.layout, autosize: true, modebar: modebarOf(PLOT_PALETTES[theme].textColor) });
+            drawPlot(plot, fig.data, layout, plotConfig, coverageOf(table, names), 'cells').then(() => {
+                _zoom.attach(plot);
                 watchCamera(in3d ? fig.labels3d : null);
                 // a click on a bar, slice or rectangle offers Save as grouping (CNT-21); a purge drops the listener
                 if (typeof plot.removeAllListeners === 'function') plot.removeAllListeners('plotly_click');
@@ -1118,9 +1130,11 @@ actions.register({
 
         // ---------------------------------------------------------------- events from the page
 
-        function onDataUpdate(updateType) {
+        function onDataUpdate(updateType, updateData) {
             if (!_initialized) return undefined;
             if (updateType === 'datasetChanged') {
+                // another dataset's categories are not these: the zoom does not apply; a Refresh of the same dataset keeps it
+                if (!(updateData && updateData.refresh)) _zoom.load(null);
                 _dom.noData.style.display = 'none';
                 syncControlsWithDataset(_dom.controls, true);
                 resetStructure();
