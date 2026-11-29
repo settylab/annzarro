@@ -384,7 +384,7 @@ function openRecord(host, role, setting, onChange, opts = {}) {
     note = () => { series.observe(read()); onChange(read()); };
     rec.handle = {
         read,
-        release() { series.clear(); stop(); grouping.release(); },
+        release() { series.release(); stop(); grouping.release(); },
         sharers: () => (moments ? moments.sharers() : grouping.sharers()),
         // the buttons go to whichever of the two is waiting
         compute() { (moments && grouping.read().values ? moments : grouping).compute(); },

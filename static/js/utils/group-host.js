@@ -21,6 +21,7 @@
 import { DataManager } from '../data-manager.js';
 import { Config } from '../config.js';
 import { Policy } from '../policy.js';
+import { clearAllStoreRetries } from './store-retry.js';
 import { serverRecipe, recipeHash } from './gene-signature.js';
 import { sourceName } from './cell-grouping.js';
 import { createGroupStore } from './group-store.js';
@@ -294,6 +295,7 @@ let _binding = null;
  * Nothing is made if the page has used neither. The panels that show them are notified after this and ask again.
  */
 export function forgetGroupResults() {
+    clearAllStoreRetries();                     // a pending 'asking again' of an old answer must not fire into the new ones
     if (!_binding) return;
     _binding.store.clear();
     _binding.genesStore.clear();
