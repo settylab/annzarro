@@ -76,6 +76,10 @@ REMOTE_LISTING_S = 60.0
 POLL_S = 0.25
 #: Seconds the browser is told to wait before asking again when the store is changing.
 RETRY_AFTER_S = 5
+#: A chunk stamped this far ahead of this clock was written by a clock that is ahead: not "just now".
+FUTURE_SKEW_S = 5.0
+#: A temporary file of a save that failed is removed once it is this old.
+TMP_STALE_S = 3600.0
 #: Reader threads of a build (each holds one chunk's temporaries, about 100 MB at the usual 2M entries).
 MOMENT_THREADS = 4
 #: Matrix elements summed per second by a build, by layout. Unmeasured: the sparse rate is the design's planning figure
@@ -148,7 +152,7 @@ def clear(dataset_path: Optional[str] = None) -> None:
 # Chunk listings
 # --------------------------------------------------------------------------------------------------------------
 
-Listing = Dict[Tuple[int, ...], Tuple[int, Any]]       # chunk coordinates -> (size, mtime_ns or an ETag string)
+Listing = Dict[Tuple[int, ...], Tuple]       # chunk coordinates -> (size, mtime_ns, ctime_ns, inode) local; (size, ETag) remote
 
 
 def _coords(parts: Tuple[str, ...]) -> Optional[Tuple[int, ...]]:
@@ -186,18 +190,32 @@ def list_local_chunks(array_dir: str) -> Listing:
                         continue
                     key = _coords(prefix + (name,))
                     if key is not None:
-                        out[key] = (int(st.st_size), int(st.st_mtime_ns))
+                        out[key] = (int(st.st_size), int(st.st_mtime_ns), int(st.st_ctime_ns), int(st.st_ino))
         except OSError:
             continue
     return out
+
+
+def _find(fs, path: str) -> Dict[str, Any]:
+    """``fs.find(path, detail=True)`` for a sync or an async fsspec instance. zarr's own instance is async (bound to its
+    event loop thread): the sync method fails there with "Loop is not running", so its coroutine is run on zarr's loop."""
+    if getattr(fs, "asynchronous", False) and hasattr(fs, "_find"):
+        try:
+            from zarr.core.sync import sync
+        except ImportError:                    # pragma: no cover
+            from fsspec.asyn import sync as _fsspec_sync
+            return _fsspec_sync(fs.loop, fs._find, path, detail=True)
+        return sync(fs._find(path, detail=True))
+    return fs.find(path, detail=True)
 
 
 def list_fs_chunks(fs, array_path: str) -> Listing:
     """The same for an fsspec file system (a remote store): ``(size, ETag)`` from one recursive listing, no request
     per object."""
     out: Listing = {}
+    bare: Dict[Tuple[int, ...], str] = {}
     base = array_path.rstrip("/") + "/"
-    for path, info in fs.find(array_path, detail=True).items():
+    for path, info in _find(fs, array_path).items():
         rel = str(path)
         rel = rel[len(base):] if rel.startswith(base) else rel.rsplit("/", 1)[-1]
         parts = tuple(p for p in rel.split("/") if p)
@@ -206,10 +224,38 @@ def list_fs_chunks(fs, array_path: str) -> Listing:
         key = _coords(parts)
         if key is None:
             continue
-        stamp = info.get("ETag") or info.get("etag") or info.get("LastModified") or info.get("mtime") \
-            or info.get("last_modified") or info.get("Last-Modified") or ""
-        out[key] = (int(info.get("size") or 0), str(stamp))
+        out[key] = _stamped(info)
+        if out[key] == (0, ""):
+            bare[key] = str(path)
+    if bare and len(bare) <= MAX_INFO_CALLS:
+        # a store that cannot list sizes or stamps (plain HTTP): one HEAD per chunk, in parallel, still no read of a byte
+        from concurrent.futures import ThreadPoolExecutor
+        with ThreadPoolExecutor(max_workers=16) as pool:
+            for key, info in zip(bare, pool.map(lambda p: _info(fs, p), bare.values())):
+                if info:
+                    out[key] = _stamped(info)
     return out
+
+
+#: Most chunks of one array a listing without sizes or stamps looks up one by one; above it the listing says nothing and the
+#: layer is summed in the request (``LayerView.volatile``).
+MAX_INFO_CALLS = 3000
+
+
+def _stamped(info: Dict[str, Any]) -> Tuple[int, str]:
+    stamp = info.get("ETag") or info.get("etag") or info.get("LastModified") or info.get("mtime") \
+        or info.get("last_modified") or info.get("Last-Modified") or ""
+    return int(info.get("size") or 0), str(stamp)
+
+
+def _info(fs, path: str) -> Optional[Dict[str, Any]]:
+    try:
+        if getattr(fs, "asynchronous", False) and hasattr(fs, "_info"):
+            from zarr.core.sync import sync
+            return sync(fs._info(path))
+        return fs.info(path)
+    except Exception:
+        return None
 
 
 class _Sorted:
@@ -262,6 +308,10 @@ class LayerView:
     array_sig: str
     lister: Callable[[], Dict[str, Listing]]
     signed: Tuple[str, ...]                  # the arrays whose chunks a block holds
+    units: Dict[str, int] = field(default_factory=dict)   # entries of one storage chunk, per signed array (default: ``unit``)
+    same_file: Optional[Callable[[], bool]] = None        # h5ad: the open handle is still the file at the path
+    reopen: Optional[Callable[[], "LayerView"]] = None    # h5ad: a view of the file as it is now
+    drop_cache: Optional[Callable[[], None]] = None       # remote: forget the store's cached raw chunk bytes
     plain_stamp: bool = False                # one signature for the whole file (h5ad): every block is the file's
     _closer: Optional[Callable[[], None]] = None
     _last: Optional[Tuple[float, Dict[str, Listing]]] = field(default=None, repr=False)
@@ -317,13 +367,36 @@ class LayerView:
                 h.update(indptr_sig.encode())          # a gene's range moved: the block's rows moved
             for name in self.signed:
                 found = sorted_.get(name, _Sorted({}))
-                for key, (size, stamp) in (found.items if self.plain_stamp else found.span(first, first + per)):
-                    h.update(f"|{name}{key}:{size}:{stamp}".encode())
+                u = max(int(self.units.get(name, self.unit)), 1)
+                # the chunks of THIS array that hold the block's entries [lo, hi): its own chunk length, not data's
+                c0, c1 = (first, first + per) if self.layout == "dense" else (lo // u, -(-hi // u))
+                for key, (size, stamp, *more) in (found.items if self.plain_stamp else found.span(c0, c1)):
+                    # local: also the change time and the inode, which a restored mtime (cp -p, utime) or a swap cannot keep
+                    h.update(f"|{name}{key}:{size}:{stamp}:{more}".encode())
                     if isinstance(stamp, int):
                         newest = stamp if newest is None else max(newest, stamp)
             blocks.append(BlockSpec(lo, hi, h.hexdigest(), newest))
         layer_sig = _digest([self.array_sig, indptr_sig, self.n_obs, [b.sig for b in blocks]])[:20]
         return Snapshot(blocks, layer_sig, indptr_sig, per, _now())
+
+    def volatile(self) -> bool:
+        """A remote listing that gives no stamp at all (no ETag, no mtime): nothing says a chunk changed, so no file is kept
+        and the reference is summed in the request, as CSC's is."""
+        if not self.remote:
+            return False
+        listing = self.listing(False)
+        chunks = [v for name in self.signed for v in listing.get(name, {}).values()]
+        return bool(chunks) and all(not v[1] for v in chunks)
+
+    def refresh(self) -> None:
+        """Open the file again (h5ad): a file replaced by temp-then-rename is a new inode, and the handle held is the old."""
+        if self.reopen is None:
+            return
+        old = self._closer
+        new = self.reopen()
+        self.__dict__.update(new.__dict__)
+        if old is not None:
+            old()
 
     def signature(self, cpb: int, fresh: bool = True) -> str:
         return self.snapshot(cpb, fresh).layer_sig
@@ -430,7 +503,8 @@ def _open_local_zarr(dataset_path: str, input_name: str) -> LayerView:
                        "v": ALGORITHM_VERSION})
         dirs = {n: os.path.join(node_dir, n) for n in ("data", "indices", "indptr")}
         return LayerView(dataset_path, input_name, layout, n_obs, n_var, False, "zarr", source, unit, length, sig,
-                         lambda: {n: list_local_chunks(d) for n, d in dirs.items()}, ("data", "indices"))
+                         lambda: {n: list_local_chunks(d) for n, d in dirs.items()}, ("data", "indices"),
+                         units={"data": unit, "indices": _chunk_shape(idx_doc)[0]})
     doc = docs["doc"]
     shape = doc.get("shape")
     if not shape or len(shape) != 2:
@@ -461,11 +535,20 @@ def _open_h5(reader, dataset_path: str, input_name: str) -> LayerView:
         sig = _digest({"h5ad": True, "n_var": source.n_var, "layout": source.layout, "dtype": str(data.dtype),
                        "chunks": None if not chunks else list(chunks), "v": ALGORITHM_VERSION})
 
+        handle = getattr(source, "group", None) or getattr(source, "data", None) or getattr(source, "array", None)
+        fd = handle.file.id.get_vfd_handle()
+
         def lister() -> Dict[str, Listing]:
-            st = os.stat(dataset_path)
+            st = os.fstat(fd)                       # the file this view reads, not whatever is at the path now
             return {"file": {(0,): (int(st.st_size), int(st.st_mtime_ns))}}
+
+        def same_file() -> bool:
+            a, b = os.fstat(fd), os.stat(dataset_path)
+            return (a.st_ino, a.st_dev) == (b.st_ino, b.st_dev)
         view = LayerView(dataset_path, input_name, source.layout, source.n_obs, source.n_var, False, "h5ad", source, unit,
-                         length, sig, lister, ("file",), plain_stamp=True, _closer=lambda: opened.__exit__(None, None, None))
+                         length, sig, lister, ("file",), plain_stamp=True, same_file=same_file,
+                         reopen=lambda: _open_h5(reader, dataset_path, input_name),
+                         _closer=lambda: opened.__exit__(None, None, None))
         return view
     except BaseException:
         opened.__exit__(None, None, None)
@@ -498,10 +581,34 @@ def _open_remote(reader, dataset_path: str, input_name: str) -> LayerView:
                        "v": ALGORITHM_VERSION})
         return LayerView(dataset_path, input_name, source.layout, source.n_obs, source.n_var, True, "zarr", source, unit,
                          length, sig, lambda: {n: list_fs_chunks(fs, p) for n, p in arrays.items()}, signed,
+                         drop_cache=lambda: drop_remote_chunk_cache(root),
+                         units={} if source.layout == "dense" else {"data": unit, "indices": int(node["indices"].chunks[0])},
                          _closer=lambda: opened.__exit__(None, None, None))
     except BaseException:
         opened.__exit__(None, None, None)
         raise
+
+
+def drop_remote_chunk_cache(root) -> None:
+    """Forget the raw chunk bytes a remote store holds (``remote_chunk_cache_mb``): a block summed again must be read from the
+    store, not from bytes cached before the chunk changed, or the new signature would be saved over the old values."""
+    store = getattr(root, "store", None)
+    held = getattr(store, "__dict__", {}).get("_lru_data")
+    if held is not None:
+        held.clear()
+        store._lru_bytes = 0
+
+
+def drop_remote_cache_of(dataset_path: str) -> None:
+    """``drop_remote_chunk_cache`` of the open root of a remote dataset, if this process has one (``freshness.bump``)."""
+    try:
+        from . import get_reader
+        roots = getattr(get_reader(dataset_path), "_remote_roots", None)
+        root = None if roots is None else roots.get(dataset_path)
+        if root is not None:
+            drop_remote_chunk_cache(root)
+    except Exception as exc:                              # never let a cache drop break a bump
+        logger.debug("remote chunk cache not dropped: %s", exc)
 
 
 _REMOTE_VIEWS: Dict[Tuple[str, str], Tuple[float, Any]] = {}
@@ -706,7 +813,12 @@ def _load(path: str) -> Optional[_State]:
                 return None
             off = z["off"]
             cols = {k: z[k] for k in ("gene", "n", "bad", "mean", "m2", "lo", "hi")}
-    except (OSError, ValueError, KeyError, EOFError):
+    except FileNotFoundError:
+        return None
+    except Exception as exc:                  # truncated, CRC-bad, not a zip, wrong members: an unreadable file is an absent one
+        logger.warning("moments: unreadable file %s removed (%s: %s)", path, type(exc).__name__, exc)
+        with contextlib.suppress(OSError):
+            os.remove(path)
         return None
     parts: List[Optional[Part]] = []
     for i, b in enumerate(meta["blocks"]):
@@ -720,6 +832,8 @@ def _load(path: str) -> Optional[_State]:
 
 
 def _save(path: str, layer: LayerView, snap: Snapshot, parts: List[Optional[Part]], at: Dict[int, float]) -> None:
+    if layer.same_file is not None and not layer.same_file():
+        raise StoreChanging(f"'{layer.input_name}' was replaced while it was read; nothing of the old file is kept.")
     os.makedirs(os.path.dirname(path), exist_ok=True)
     blocks, rows = [], []
     off = [0]
@@ -736,12 +850,17 @@ def _save(path: str, layer: LayerView, snap: Snapshot, parts: List[Optional[Part
             "dataset": str(layer.dataset_path), "saved": time.time()}
     cat = (lambda f, dt: np.concatenate([getattr(p, f) for p in rows]) if rows else np.empty(0, dtype=dt))   # noqa: E731
     tmp = f"{path}.{os.getpid()}.{threading.get_ident()}.tmp"
-    with open(tmp, "wb") as f:
-        np.savez(f, meta=np.frombuffer(json.dumps(meta).encode("utf-8"), dtype=np.uint8),
-                 off=np.asarray(off, dtype=np.int64), gene=cat("genes", np.int32), n=cat("n", np.float64),
-                 bad=cat("bad", np.float64), mean=cat("mean", np.float64), m2=cat("m2", np.float64),
-                 lo=cat("lo", np.float64), hi=cat("hi", np.float64))
-    os.replace(tmp, path)
+    try:
+        with open(tmp, "wb") as f:
+            np.savez(f, meta=np.frombuffer(json.dumps(meta).encode("utf-8"), dtype=np.uint8),
+                     off=np.asarray(off, dtype=np.int64), gene=cat("genes", np.int32), n=cat("n", np.float64),
+                     bad=cat("bad", np.float64), mean=cat("mean", np.float64), m2=cat("m2", np.float64),
+                     lo=cat("lo", np.float64), hi=cat("hi", np.float64))
+        os.replace(tmp, path)
+    except BaseException:
+        with contextlib.suppress(OSError):
+            os.remove(tmp)
+        raise
     _evict(os.path.dirname(os.path.dirname(path)), keep=path)
 
 
@@ -751,7 +870,11 @@ def _evict(root: str, keep: Optional[str] = None) -> None:
     files = []
     for folder, _, names in os.walk(root):
         for name in names:
-            if name.endswith(".npz"):
+            if name.endswith(".tmp"):                 # left by a process that died between writing and renaming
+                with contextlib.suppress(OSError):
+                    if time.time() - os.stat(os.path.join(folder, name)).st_mtime > TMP_STALE_S:
+                        os.remove(os.path.join(folder, name))
+            elif name.endswith(".npz"):
                 p = os.path.join(folder, name)
                 try:
                     st = os.stat(p)
@@ -864,6 +987,11 @@ def drop(layer: LayerView) -> None:
 # --------------------------------------------------------------------------------------------------------------
 
 
+def _host() -> str:
+    import socket
+    return socket.gethostname()
+
+
 class _BuildLock:
     """One process builds a file: ``O_CREAT | O_EXCL`` on ``<file>.lock``, kept alive by a heartbeat (the lock's mtime).
     Works on Windows. A lock whose heartbeat is older than ``LOCK_STALE_S`` is the builder's death and is taken over."""
@@ -882,7 +1010,7 @@ class _BuildLock:
         except FileExistsError:
             return False
         with os.fdopen(fd, "w") as f:
-            json.dump({"pid": os.getpid(), "started": time.time()}, f)
+            json.dump({"pid": os.getpid(), "host": _host(), "started": time.time()}, f)
         self._stop.clear()
         self._thread = threading.Thread(target=self._beat, name="moments-heartbeat", daemon=True)
         self._thread.start()
@@ -900,7 +1028,30 @@ class _BuildLock:
 
     def stale(self) -> bool:
         age = self.age()
-        return age is not None and age > LOCK_STALE_S
+        if age is None:
+            return False
+        if age > LOCK_STALE_S:
+            return True
+        return self._holder_is_dead()
+
+    def _holder_is_dead(self) -> bool:
+        """A lock made on this host by a process that no longer exists is stale at once: a killed builder is not waited
+        for until its heartbeat times out. On another host (a shared file system) only the heartbeat can say."""
+        try:
+            with open(self.path, encoding="utf-8") as f:
+                who = json.load(f)
+            pid, host = int(who["pid"]), who["host"]
+        except (OSError, ValueError, KeyError, TypeError):
+            return False
+        if os.name != "posix" or host != _host() or pid == os.getpid():
+            return False                         # (os.kill(pid, 0) would end a process on Windows)
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            return True
+        except OSError:                          # EPERM: it exists, under another user
+            return False
+        return False
 
     def break_stale(self) -> None:
         """Take a dead builder's lock away. Renamed first, so of several waiters only one removes it."""
@@ -997,6 +1148,9 @@ def assess(layer: LayerView, fresh: bool = False) -> Assessment:
     cpb = cpb or layer.initial_cpb()
     snap = layer.snapshot(cpb, fresh=fresh)
     ok = _compare(state, snap)
+    if layer.volatile():
+        ok = [False] * len(snap.blocks)           # nothing is kept: every request sums the layer
+        state = None
     stale = [i for i, good in enumerate(ok) if not good]
     entries = sum(_elements(layer, snap.blocks[i]) for i in stale)
     if not stale:
@@ -1025,7 +1179,13 @@ def ensure(layer: LayerView, *, should_stop=None, pause=None, fresh: bool = True
     another process builds, and returns the reference. Raises :class:`StoreChanging` when a chunk is being written (or does
     not decode), :class:`NotCanonical`, ``ScoreCancelled``."""
     path = file_path(layer)
+    first = True
     while True:
+        if not first:
+            layer.refresh()                          # every attempt reads the file as it is now (a rename gives a new inode)
+        first = False
+        if layer.volatile():
+            return (yield from _in_request(layer, should_stop, pause))
         state, cpb = _prior(layer, path)
         cpb = cpb or layer.initial_cpb()
         snap = layer.snapshot(cpb, fresh=fresh)
@@ -1067,6 +1227,8 @@ def ensure(layer: LayerView, *, should_stop=None, pause=None, fresh: bool = True
 def _build(layer: LayerView, path: str, lock: _BuildLock, state: Optional[_State], snap: Snapshot, ok: List[bool],
            stale: List[int], should_stop, pause) -> Iterator[Dict[str, Any]]:
     """Sum the blocks in ``stale`` (the lock is held), checkpointing; return the reference."""
+    if layer.drop_cache is not None:
+        layer.drop_cache()
     changed_from_complete = state is not None and bool(state.meta.get("complete")) and snap.cpb == state.meta.get("cpb")
     parts: List[Optional[Part]] = [None] * len(snap.blocks)
     done_at: Dict[int, float] = {}
@@ -1077,8 +1239,11 @@ def _build(layer: LayerView, path: str, lock: _BuildLock, state: Optional[_State
                 parts[i] = state.parts[i]
                 prior_at[i] = state.meta["blocks"][i].get("at") or 0.0
     began = _now()
+    # a chunk is racy when it is younger than RACY_S; one stamped in the FUTURE (a writer's clock ahead of this one) is not
+    # racy but changed now: it is summed and kept, since waiting would last until this clock catches up
     settled = [i for i in stale
-               if snap.blocks[i].newest is None or began - snap.blocks[i].newest / 1e9 >= RACY_S]
+               if snap.blocks[i].newest is None or began - snap.blocks[i].newest / 1e9 >= RACY_S
+               or snap.blocks[i].newest / 1e9 - began > FUTURE_SKEW_S]
     unsettled = [i for i in stale if i not in settled]
     if changed_from_complete:
         _bump_changed(layer, len(stale), len(snap.blocks))
@@ -1156,6 +1321,15 @@ def drain(steps: Iterator[Dict[str, Any]]):
 
 
 def inspect(dataset_path: str) -> Dict[str, Any]:
+    """See ``_inspect``; whatever goes wrong here is logged and says nothing: a Refresh always reaches its bump."""
+    try:
+        return _inspect(dataset_path)
+    except Exception as exc:
+        logger.warning("moments: inspect of %s failed: %s: %s", dataset_path, type(exc).__name__, exc)
+        return {"moments_stale": None}
+
+
+def _inspect(dataset_path: str) -> Dict[str, Any]:
     """For ``freshness.revalidate``'s ``inspect()``: list every layer that has a moments file and say which of them moved
     on disk since it was summed. A listing only, no read of an entry; the sum is done by the next request that needs it.
     ``{"moments_stale": {layer: {"blocks", "of", "signature"}}}``, or ``{"moments_stale": None}`` (the key is always there
@@ -1211,6 +1385,13 @@ def canary(dataset_path: str, layer_name: str, column: int, ref: "gs.GeneReferen
                 and abs(sd - ref.sd) <= CANARY_TOLERANCE * ref.sd
         if agree:
             continue
+        try:                                          # a file the listing already shows out of date is not the canary's: the
+            from . import get_reader                  # next request sums only its changed blocks, not the whole layer
+            with open_layer(get_reader(dataset_path), dataset_path, layer_name) as view:
+                if assess(view, fresh=True).state != "valid":
+                    return True
+        except Exception:
+            pass
         from . import freshness
         logger.warning("%s: layer %s, gene %d: a read gives mean %.12g, SD %.12g, the reference file %.12g, %.12g; the "
                        "file is dropped", dataset_path, layer_name, column, ref.mean, ref.sd,
@@ -1223,3 +1404,26 @@ def canary(dataset_path: str, layer_name: str, column: int, ref: "gs.GeneReferen
         freshness.bump(dataset_path, reason="canary", layer=layer_name)
         return False
     return True
+
+
+def _in_request(layer: LayerView, should_stop, pause) -> Iterator[Dict[str, Any]]:
+    """The reference of a layer whose listing gives no stamp, summed in this request and kept nowhere (as CSC's is): with
+    nothing to say a chunk changed, a file could not be trusted. Returns the :class:`Reference`."""
+    snap = layer.snapshot(layer.initial_cpb(), fresh=True)
+    if layer.drop_cache is not None:
+        layer.drop_cache()
+    parts: List[Optional[Part]] = [None] * len(snap.blocks)
+    total = sum(_elements(layer, b) for b in snap.blocks)
+    done = 0
+    yield {"stage": "reference", "waiting": False, "done": 0, "total": total}
+    tasks = [gs._Task([], min(max(layer.unit, 1), 1 << 22), (lambda i=i: _sum_block(layer, i, snap.blocks[i], should_stop)))
+             for i in range(len(snap.blocks))]
+    for (task, result, _), i in zip(gs.pipeline(tasks, MOMENT_THREADS, gs.READ_AHEAD_ENTRIES, pause), range(len(tasks))):
+        if should_stop is not None and should_stop():
+            raise gs.ScoreCancelled()
+        parts[i] = result
+        done += _elements(layer, snap.blocks[i])
+        yield {"stage": "reference", "waiting": False, "done": done, "total": total}
+    ref = reference_of(parts, layer, snap.layer_sig)
+    ref.built, ref.blocks, ref.cpb = len(parts), len(parts), snap.cpb
+    return ref

@@ -21,6 +21,7 @@
 import { DataManager } from '../data-manager.js';
 import { Config } from '../config.js';
 import { Policy } from '../policy.js';
+import { clearAllStoreRetries } from './store-retry.js';
 import { serverRecipe, recipeHash } from './gene-signature.js';
 import { sourceName } from './cell-grouping.js';
 import { createGroupStore } from './group-store.js';
@@ -288,6 +289,17 @@ function createGroupBinding({ api, limiter = null, ledger: codes, host, context,
 }
 
 let _binding = null;
+
+/**
+ * Forget every grouping's result and every group's statistics the page holds (the header Refresh: the disk was read again).
+ * Nothing is made if the page has used neither. The panels that show them are notified after this and ask again.
+ */
+export function forgetGroupResults() {
+    clearAllStoreRetries();                     // a pending 'asking again' of an old answer must not fire into the new ones
+    if (!_binding) return;
+    _binding.store.clear();
+    _binding.genesStore.clear();
+}
 
 /**
  * The page's group store and group sources, made when first needed.

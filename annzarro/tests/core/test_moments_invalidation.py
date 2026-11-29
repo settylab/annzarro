@@ -126,23 +126,60 @@ def test_a_store_written_just_now_answers_store_changing_until_it_settles(tmp_pa
     agrees_with_disk(ref, path, "csr")
 
 
-def test_the_canary_catches_the_rewrite_a_listing_cannot_see(tmp_path, x):
+def test_a_rewrite_that_restores_name_size_and_mtime_is_seen_by_the_change_time(tmp_path, x, reads):
+    """cp -p, rsync -t and utime restores keep name, size and mtime, but not the change time (nor the inode of a swap)."""
     path = make(tmp_path, x, "csr")
-    first, _ = build(path)
+    build(path)
     folder = os.path.join(path, "X", "data")
     stamp = os.stat(chunk_file(folder, 2)).st_mtime_ns
-    overwrite_chunk(path, "csr", 2)
-    os.utime(chunk_file(folder, 2), ns=(stamp, stamp))           # same name, same size, same mtime
-    assert assess(path).state == "valid", "honest: a listing alone cannot see it"
+    k, _, _ = overwrite_a_chunk(path, "csr", 2)
+    os.utime(chunk_file(folder, k), ns=(stamp, stamp))           # same name, same size, same mtime
+    assert assess(path).state == "update", "the listing sees it"
+    reads.clear()
+    again, _ = build(path)
+    assert reads == [k]
+    agrees_with_disk(again, path, "csr")
+
+
+def test_a_swapped_in_chunk_with_the_old_size_and_mtime_is_seen_by_its_inode(tmp_path, x, reads):
+    path = make(tmp_path, x, "csr")
+    build(path)
+    folder = os.path.join(path, "X", "data")
+    f = chunk_file(folder, 2)
+    st = os.stat(f)
+    with open(f, "rb") as fh:
+        body = fh.read()
+    tmp = f + ".swap"
+    with open(tmp, "wb") as fh:
+        fh.write(body[:-1] + bytes([body[-1] ^ 1]))               # one bit, same size
+    os.utime(tmp, ns=(st.st_atime_ns, st.st_mtime_ns))
+    os.replace(tmp, f)
+    assert assess(path).state == "update"
+
+
+def test_the_canary_catches_what_no_listing_can_see(tmp_path, x):
+    """A listing with every stamp restored is out of reach (a remote store that gives no stamp): the canary still compares."""
+    path = make(tmp_path, x, "csr")
+    first, _ = build(path)
+    with mc.open_layer(get_reader(path), path, "X") as view:
+        heard = view.lister()
+    overwrite_a_chunk(path, "csr", 2)
+    age_recent(path, 300)
     new = dense_of(path, "csr")
     n, mean, sd, *_ = truth(new)
     gene = int(np.flatnonzero(np.abs(mean - first.mean) > 1e-6)[0])
     s1 = gsc.gene_reference(new[:, gene].astype(np.float64), new.shape[0])
-    token = freshness.token(path)
-    assert mc.canary(path, "X", gene, s1) is False
-    assert not os.path.exists(mc.file_path(_view(path))), "the file is dropped"
-    assert freshness.token(path) != token
-    agrees_with_disk(build(path)[0], path, "csr")                 # and the next request sums the layer again
+    with mc.open_layer(get_reader(path), path, "X") as view:
+        view.lister = lambda: heard                                                  # a listing that says nothing moved
+        original = mc.assess
+        mc.assess = lambda *a, **k: original(view)                                    # (the canary's validity look)
+        try:
+            token = freshness.token(path)
+            file = mc.file_path(view)
+            assert mc.canary(path, "X", gene, s1) is False
+        finally:
+            mc.assess = original
+    assert not os.path.exists(file) and freshness.token(path) != token
 
 
 def test_the_canary_leaves_a_file_that_agrees_alone(tmp_path, x):

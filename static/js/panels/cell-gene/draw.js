@@ -1044,6 +1044,10 @@ function acrossAxis(dim, edge, aspect, camera) {
  * tilted label is anchored at the corner where its text starts (left) or ends (right): its start, or end, is at the tick.
  */
 function anchored(xanchor, angle, pad) {
+    // A vertical label: Plotly anchors the turned text's bounding box, so a corner anchor puts a box EDGE (the text's
+    // baseline side) on the tick and the gap to the scene changes with the camera. Centre the box on the tick instead
+    // (its centre line through the tick) and hang it from the top, `pad` px below, whichever way the text reads.
+    if (Math.abs(angle) >= VERTICAL_FROM) return { xanchor: 'center', yanchor: 'top', xshift: 0, yshift: -pad };
     const yanchor = !angle || xanchor === 'center' ? 'middle' : (angle > 0) === (xanchor === 'left') ? 'top' : 'bottom';
     return { xanchor, yanchor, xshift: xanchor === 'left' ? pad : xanchor === 'right' ? -pad : 0 };
 }

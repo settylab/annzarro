@@ -139,7 +139,13 @@ export function setupResizeObserver(plotContainer) {
         if (plotContainer.data && plotContainer.data.length > 0
             && sizeChanged(plotContainer)) {
           preFit(plotContainer);
-          Plotly.relayout(plotContainer, { autosize: true });
+          // The automatic point style for the area it was fitted to follows at once, and the axes are fitted again for its padding
+          // at once (plot-update.js refitAfterResize): the fit a resize makes is not left stale for the delays of both (C16). preFit
+          // cannot always know that area: Plotly narrows the margins when the old ones no longer fit
+          Promise.resolve(Plotly.relayout(plotContainer, { autosize: true })).then(() => {
+            const follow = plotContainer.__azFollowView;
+            if (follow && typeof follow.flush === 'function' && follow.pending()) { plotContainer.__azRefitNow = true; follow.flush(); }
+          }).catch(() => {});
         }
       } catch (error) {
         console.error('Error during Plotly.relayout:', error);
