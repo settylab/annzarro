@@ -313,7 +313,7 @@ carries its own uncertainty.
 (tut-comp-limit)=
 ## 10. A limit, on purpose
 
-::::{dropdown} Start here: the 2D histogram of the two densities, coloured by 31 fine cell types
+::::{dropdown} Start here: the 2D histogram of the two densities, coloured by the stored direction
 ```{literalinclude} ../_static/panelsets/tutorials/tut-composition-ways-out.url.txt
 :language: text
 ```
@@ -321,7 +321,8 @@ Panel set file: {download}`tut-composition-ways-out.json <../_static/panelsets/t
 ::::
 
 **Mode** **2D histogram**, **X** `kompot_da_Young_log_density`, **Y** `kompot_da_Old_log_density`, **Color by**
-`highres_celltype`. The plot is not drawn, and says why:
+`kompot_da_Young_to_Old_lfc_direction` (3 levels), 40 bins on X and Y in their **Bins** pop-overs. Set **Color by**
+to `highres_celltype` instead and the plot is not drawn, and says why:
 
 ```{figure} ../_static/screens/tutorials/comp-ways-out.png
 :class: screenshot
@@ -330,8 +331,8 @@ Panel set file: {download}`tut-composition-ways-out.json <../_static/panelsets/t
 Too many colours for a 2D histogram: the limit, and the ways out.
 ```
 
-Take **Split by another column ▾** and choose `kompot_da_Young_to_Old_lfc_direction` (3 levels). For the X and Y
-bins to hold enough cells to see, set 40 bins on each in their **Bins** pop-overs.
+Take **Split by another column ▾** and choose `kompot_da_Young_to_Old_lfc_direction` (3 levels): the plot is drawn
+again, with 40 bins on each of X and Y.
 
 ```{figure} ../_static/screens/tutorials/comp-ways-out-split.png
 :class: screenshot

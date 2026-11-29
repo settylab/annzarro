@@ -9,6 +9,8 @@ import http.server
 import os
 import sys
 import tempfile
+import signal
+import subprocess
 import threading
 from pathlib import Path
 
@@ -22,20 +24,43 @@ data.mkdir()
 log = tmp / "server.log"
 annzarro = str(Path(sys.executable).parent / "annzarro")
 
+# every server the test starts is stopped in the end, also when an assertion fails (against the
+# old start_server, which returns a process that never bound the port, it would stay running)
+started = []
+_popen = subprocess.Popen
+
+
+def _recording_popen(*a, **k):
+    proc = _popen(*a, **k)
+    started.append(proc)
+    return proc
+
+
+subprocess.Popen = _recording_popen
+
 dummy = http.server.ThreadingHTTPServer(("127.0.0.1", port), http.server.SimpleHTTPRequestHandler)
 threading.Thread(target=dummy.serve_forever, daemon=True).start()
 try:
-    shots.start_server(annzarro, port, log, data_dir=data)
-except SystemExit as e:
-    assert f"port {port} already answers" in str(e), e
-else:
-    raise AssertionError("start_server returned although a foreign server holds the port")
-dummy.shutdown()
-dummy.server_close()
+    try:
+        shots.start_server(annzarro, port, log, data_dir=data)
+    except SystemExit as e:
+        assert f"port {port} already answers" in str(e), e
+    else:
+        raise AssertionError("start_server returned although a foreign server holds the port")
+    dummy.shutdown()
+    dummy.server_close()
 
-proc = shots.start_server(annzarro, port, log, data_dir=data)
-try:
-    assert proc.poll() is None and f"Serving on http://127.0.0.1:{port}" in log.read_text()
+    proc = shots.start_server(annzarro, port, log, data_dir=data)
+    try:
+        assert proc.poll() is None and f"Serving on http://127.0.0.1:{port}" in log.read_text()
+    finally:
+        shots.stop_server(proc)
+    print("OK")
 finally:
-    shots.stop_server(proc)
-print("OK")
+    for proc in started:
+        try:
+            os.killpg(proc.pid, signal.SIGKILL)
+        except OSError:
+            pass
+        proc.wait()
+    dummy.server_close()
