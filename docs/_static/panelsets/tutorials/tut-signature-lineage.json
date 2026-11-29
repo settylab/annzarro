@@ -1,6 +1,6 @@
 {
- "name": "Signature tutorial: the fold change along the neutrophil lineage",
- "timestamp": "2026-11-26T09:16:44+00:00",
+ "name": "Signature tutorial: the fold change along the monocyte lineage",
+ "timestamp": "2026-11-29T00:03:05+00:00",
  "dataset": "bm_aging_annzarro.zarr",
  "datasetName": "bm_aging_annzarro",
  "constants": {
@@ -11,12 +11,12 @@
   }
  },
  "panelConfigs": {
-  "cell-gene-1795684589727": {
-   "id": "cell-gene-1795684589727",
+  "cell-gene-1795910570215": {
+   "id": "cell-gene-1795910570215",
    "type": "cell-gene",
    "title": "Cell-Gene Plot 3",
    "config": {
-    "id": "cell-gene-1795684589727",
+    "id": "cell-gene-1795910570215",
     "title": "Cell-Gene Plot 3",
     "styleDefault": true,
     "fontModel": 2,
@@ -32,114 +32,48 @@
     },
     "sections": [
      {
-      "source": "gene-signature-1795684475745",
+      "source": "gene-signature-1795910476331",
       "rows": "genes"
      },
      {
-      "source": "gene-signature-1795684480126",
+      "source": "gene-signature-1795910480714",
       "rows": "genes"
      }
     ],
     "cellAxis": {
      "type": "cell-group",
-     "key": "cell-grouping-1795684577775"
+     "key": "cell-grouping-1795910558300"
     },
     "colorScale": "RdBu",
     "center": 0
    },
    "isSelectionTile": false
   },
-  "gene-signature-1795684475745": {
-   "id": "gene-signature-1795684475745",
+  "gene-signature-1795910476331": {
+   "id": "gene-signature-1795910476331",
    "type": "gene-signature",
-   "title": "Falls in HSCs",
+   "title": "Up with age in monocytes",
    "config": {
-    "id": "gene-signature-1795684475745",
-    "title": "Falls in HSCs",
-    "genes": [
-     "Anxa2",
-     "Camp",
-     "Cd37",
-     "Cd52",
-     "Cybb",
-     "Fcer1g",
-     "Hp",
-     "Ighm",
-     "Lcn2",
-     "Ly6c2",
-     "Msrb1",
-     "Ncf1",
-     "Ngp",
-     "Retnlg",
-     "S100a8",
-     "S100a9",
-     "Sell",
-     "Sorl1",
-     "Tyrobp",
-     "Wfdc21"
-    ],
-    "down": [],
-    "input": "X",
-    "method": "zscore_mean",
-    "clip": 10,
-    "seed": null,
-    "bins": 25,
-    "controls": 50,
-    "detect_above": 0,
-    "version": 1
-   },
-   "isSelectionTile": false
-  },
-  "gene-signature-1795684480126": {
-   "id": "gene-signature-1795684480126",
-   "type": "gene-signature",
-   "title": "Rises in HSCs",
-   "config": {
-    "id": "gene-signature-1795684480126",
-    "title": "Rises in HSCs",
+    "id": "gene-signature-1795910476331",
+    "title": "Up with age in monocytes",
     "genes": [
      "AW112010",
-     "Adgrg1",
-     "Aldh1a1",
-     "Angpt1",
-     "Apoe",
-     "Car2",
-     "Cavin2",
-     "Ccnd2",
-     "Cd63",
-     "Cd81",
+     "C130026I21Rik",
+     "Cd24a",
      "Cirbp",
-     "Clec1a",
-     "Ctla2a",
+     "Dusp1",
      "Fosb",
-     "Gimap1",
-     "Gimap5",
-     "Gimap6",
-     "Gng11",
+     "Gm47283",
+     "H2-Ab1",
      "H2-Q7",
-     "Hlf",
-     "Ifitm1",
-     "Ifitm3",
-     "Iigp1",
-     "Jun",
-     "Kcnq1ot1",
-     "Lmo2",
-     "Ly6a",
-     "Mllt3",
-     "Mmrn1",
-     "Mt1",
-     "Nedd4",
-     "Nrgn",
-     "Nupr1",
+     "Ifi27",
+     "Jund",
      "Pbx1",
      "Pim1",
      "Prtn3",
-     "Sult1a1",
-     "Tmem176a",
-     "Tmem176b",
-     "Trim47",
-     "Txnip",
-     "Zbtb20"
+     "Psmb9",
+     "Tap1",
+     "Txn1"
     ],
     "down": [],
     "input": "X",
@@ -153,12 +87,42 @@
    },
    "isSelectionTile": false
   },
-  "cell-grouping-1795684577775": {
-   "id": "cell-grouping-1795684577775",
+  "gene-signature-1795910480714": {
+   "id": "gene-signature-1795910480714",
+   "type": "gene-signature",
+   "title": "Down with age in monocytes",
+   "config": {
+    "id": "gene-signature-1795910480714",
+    "title": "Down with age in monocytes",
+    "genes": [
+     "9930111J21Rik2",
+     "Apoe",
+     "Chil3",
+     "F630028O10Rik",
+     "Fam111a",
+     "Fkbp5",
+     "Lyz2",
+     "Macf1",
+     "Ms4a6b"
+    ],
+    "down": [],
+    "input": "X",
+    "method": "zscore_mean",
+    "clip": 10,
+    "seed": null,
+    "bins": 25,
+    "controls": 50,
+    "detect_above": 0,
+    "version": 1
+   },
+   "isSelectionTile": false
+  },
+  "cell-grouping-1795910558300": {
+   "id": "cell-grouping-1795910558300",
    "type": "cell-grouping",
    "title": "Stage",
    "config": {
-    "id": "cell-grouping-1795684577775",
+    "id": "cell-grouping-1795910558300",
     "title": "Stage",
     "version": 1,
     "partitionings": [
@@ -168,11 +132,11 @@
        "key": "highres_celltype"
       },
       "levels": [
-       "c:HSC",
        "c:LMPP",
        "c:GMP",
-       "c:Myelo P",
-       "c:Neutrophil"
+       "c:Mono P",
+       "c:cMoP",
+       "c:Monocyte"
       ],
       "rest": "exclude"
      }
@@ -195,19 +159,19 @@
    "hierarchy": [
     {
      "type": "tile",
-     "id": "cell-gene-1795684589727",
+     "id": "cell-gene-1795910570215",
      "controlsVisible": false
     }
    ],
    "controlState": {
-    "cell-gene-1795684589727": false,
-    "gene-signature-1795684475745": false,
-    "gene-signature-1795684480126": false,
-    "cell-grouping-1795684577775": false
+    "cell-gene-1795910570215": false,
+    "gene-signature-1795910476331": false,
+    "gene-signature-1795910480714": false,
+    "cell-grouping-1795910558300": false
    },
    "panelConfigs": {
-    "cell-gene-1795684589727": {
-     "id": "cell-gene-1795684589727",
+    "cell-gene-1795910570215": {
+     "id": "cell-gene-1795910570215",
      "title": "Cell-Gene Plot 3",
      "styleDefault": true,
      "fontModel": 2,
@@ -223,102 +187,42 @@
      },
      "sections": [
       {
-       "source": "gene-signature-1795684475745",
+       "source": "gene-signature-1795910476331",
        "rows": "genes"
       },
       {
-       "source": "gene-signature-1795684480126",
+       "source": "gene-signature-1795910480714",
        "rows": "genes"
       }
      ],
      "cellAxis": {
       "type": "cell-group",
-      "key": "cell-grouping-1795684577775"
+      "key": "cell-grouping-1795910558300"
      },
      "colorScale": "RdBu",
      "center": 0
     },
-    "gene-signature-1795684475745": {
-     "id": "gene-signature-1795684475745",
-     "title": "Falls in HSCs",
-     "genes": [
-      "Anxa2",
-      "Camp",
-      "Cd37",
-      "Cd52",
-      "Cybb",
-      "Fcer1g",
-      "Hp",
-      "Ighm",
-      "Lcn2",
-      "Ly6c2",
-      "Msrb1",
-      "Ncf1",
-      "Ngp",
-      "Retnlg",
-      "S100a8",
-      "S100a9",
-      "Sell",
-      "Sorl1",
-      "Tyrobp",
-      "Wfdc21"
-     ],
-     "down": [],
-     "input": "X",
-     "method": "zscore_mean",
-     "clip": 10,
-     "seed": null,
-     "bins": 25,
-     "controls": 50,
-     "detect_above": 0,
-     "version": 1
-    },
-    "gene-signature-1795684480126": {
-     "id": "gene-signature-1795684480126",
-     "title": "Rises in HSCs",
+    "gene-signature-1795910476331": {
+     "id": "gene-signature-1795910476331",
+     "title": "Up with age in monocytes",
      "genes": [
       "AW112010",
-      "Adgrg1",
-      "Aldh1a1",
-      "Angpt1",
-      "Apoe",
-      "Car2",
-      "Cavin2",
-      "Ccnd2",
-      "Cd63",
-      "Cd81",
+      "C130026I21Rik",
+      "Cd24a",
       "Cirbp",
-      "Clec1a",
-      "Ctla2a",
+      "Dusp1",
       "Fosb",
-      "Gimap1",
-      "Gimap5",
-      "Gimap6",
-      "Gng11",
+      "Gm47283",
+      "H2-Ab1",
       "H2-Q7",
-      "Hlf",
-      "Ifitm1",
-      "Ifitm3",
-      "Iigp1",
-      "Jun",
-      "Kcnq1ot1",
-      "Lmo2",
-      "Ly6a",
-      "Mllt3",
-      "Mmrn1",
-      "Mt1",
-      "Nedd4",
-      "Nrgn",
-      "Nupr1",
+      "Ifi27",
+      "Jund",
       "Pbx1",
       "Pim1",
       "Prtn3",
-      "Sult1a1",
-      "Tmem176a",
-      "Tmem176b",
-      "Trim47",
-      "Txnip",
-      "Zbtb20"
+      "Psmb9",
+      "Tap1",
+      "Txn1"
      ],
      "down": [],
      "input": "X",
@@ -330,8 +234,32 @@
      "detect_above": 0,
      "version": 1
     },
-    "cell-grouping-1795684577775": {
-     "id": "cell-grouping-1795684577775",
+    "gene-signature-1795910480714": {
+     "id": "gene-signature-1795910480714",
+     "title": "Down with age in monocytes",
+     "genes": [
+      "9930111J21Rik2",
+      "Apoe",
+      "Chil3",
+      "F630028O10Rik",
+      "Fam111a",
+      "Fkbp5",
+      "Lyz2",
+      "Macf1",
+      "Ms4a6b"
+     ],
+     "down": [],
+     "input": "X",
+     "method": "zscore_mean",
+     "clip": 10,
+     "seed": null,
+     "bins": 25,
+     "controls": 50,
+     "detect_above": 0,
+     "version": 1
+    },
+    "cell-grouping-1795910558300": {
+     "id": "cell-grouping-1795910558300",
      "title": "Stage",
      "version": 1,
      "partitionings": [
@@ -341,11 +269,11 @@
         "key": "highres_celltype"
        },
        "levels": [
-        "c:HSC",
         "c:LMPP",
         "c:GMP",
-        "c:Myelo P",
-        "c:Neutrophil"
+        "c:Mono P",
+        "c:cMoP",
+        "c:Monocyte"
        ],
        "rest": "exclude"
       }
@@ -356,7 +284,7 @@
   "store": {
    "path": "bm_aging_annzarro.zarr",
    "name": "bm_aging_annzarro.zarr",
-   "abs": "/var/folders/h_/5f32jgps7yq4np44vpfbx4300000gn/T/tutorial-data-zi0dpudk/bm_aging_annzarro.zarr",
+   "abs": "/var/folders/h_/5f32jgps7yq4np44vpfbx4300000gn/T/tutorial-data-ft4nk84s/bm_aging_annzarro.zarr",
    "fp": {
     "v": 1,
     "n_obs": 8090,
@@ -531,6 +459,6 @@
     }
    }
   },
-  "annzarro": "0.7.6"
+  "annzarro": "0.8.1"
  }
 }

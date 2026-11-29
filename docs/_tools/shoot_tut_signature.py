@@ -1,10 +1,11 @@
-"""Screenshots and numbers for the tutorial "Is the stem cell ageing response kept as cells differentiate?"
-(docs/tutorials/signature-score.md).
+"""Screenshots and numbers for the tutorial "Gene signatures from cut-offs, scored on every cell"
+(docs/tutorials/signature-score.md): which genes change with age in monocytes, and is the change already there in their progenitors.
 
-It drives the real interface the way the page tells a reader to: gene lists from cut-offs on the stored fold change (a Gene Table
-filter, then Add from in a Gene Signature), the six scores, a signature with two sides, one-row sections per cell type and
-age, and the lineage. It stops with "STEP FAILED" when the application does not do what the page says. Every number the
-page quotes is printed in the log.
+It drives the real interface the way the page tells a reader to: gene lists from cut-offs on the stored fold change and on the
+fraction of monocytes that express a gene (a Gene Table filter, then Add from in a Gene Signature), where the lists are
+expressed, a signature with two sides read across ages, and the lineage. It stops with "STEP FAILED" when the application does
+not do what the page says. Every number the page quotes is printed in the log; numbers the design computed offline are compared
+with the app's ("CHECK ok" / "CHECK DIFF"), and the app wins.
 
 Run (it starts its own server on --port):
   python docs/_tools/shoot_tut_signature.py [--port 8862]
@@ -125,8 +126,9 @@ def add_grouping(page, title, columns):
     return cg
 
 
-def hsc_table(page, grouping_title, title, op, value, log):
-    """A Gene Table of the called genes (`is_de`) with the mean fold change in HSC as a column (the Cell groupings tab), filtered on it."""
+def mono_table(page, grouping_title, title, op, value, log):
+    """A Gene Table of the called genes (`is_de`) with two columns computed live over the Monocyte group (the Cell groupings tab):
+    the mean fold change and the fraction of cells with a count; filtered on is_de, the mean fold change and the fraction."""
     pid = add_panel(page, "gene-table")
     t = T(pid)
     page.wait_for_selector(f"{t} .nav-link", timeout=30000)
@@ -136,9 +138,22 @@ def hsc_table(page, grouping_title, title, op, value, log):
     page.locator(f"{t} .nav-link", has_text="Cell groupings").first.click()
     page.wait_for_timeout(800)
     row = page.locator(f"{t} .az-score-group:has(.az-score-group-title[title='{grouping_title}'])").first
-    row.locator("select").nth(0).select_option("HSC")
+    row.locator("select").nth(0).select_option("Monocyte")
     page.wait_for_timeout(400)
     row.locator("select").nth(1).select_option(FC)
+    page.wait_for_timeout(600)
+    log(f"{title}: aggregation button of the add row reads: {row.locator('button.az-score-add-agg').inner_text()!r}")
+    row.locator("button.az-score-add-btn").click()
+    page.wait_for_timeout(1000)
+    row = page.locator(f"{t} .az-score-group:has(.az-score-group-title[title='{grouping_title}'])").first
+    row.locator("select").nth(0).select_option("Monocyte")
+    page.wait_for_timeout(400)
+    row.locator("select").nth(1).select_option("logged_counts")
+    page.wait_for_timeout(600)
+    row.locator("button.az-score-add-agg").click()
+    page.locator("[data-popover='aggregation']").wait_for(state="visible")
+    log(f"{title}: statistics offered: " + json.dumps(page.evaluate("() => [...document.querySelectorAll(\"[data-popover='aggregation'] [data-agg]\")].map(r => [r.dataset.agg, r.querySelector('.axis-agg-name').textContent])")))
+    page.click("[data-popover='aggregation'] [data-agg='fraction_of_cells']")
     page.wait_for_timeout(600)
     row.locator("button.az-score-add-btn").click()
     page.wait_for_timeout(1000)
@@ -147,8 +162,9 @@ def hsc_table(page, grouping_title, title, op, value, log):
     heads = page.evaluate("(t) => [...document.querySelectorAll(t + ' .dataTables_scrollHead th')].map(e => e.textContent.trim())", t)
     log(f"{title}: headers {heads}")
     rename(page, pid, title)
-    hsc_col = [h for h in heads if h.startswith("HSC")][0]
-    for i, (col, cond, val) in enumerate([("kompot_de_Young_to_Old_is_de", "Equals", "Yes"), (hsc_col, op, value)]):
+    fc_col = [h for h in heads if h.startswith("Monocyte") and "fold_change" in h][0]
+    fr_col = [h for h in heads if h.startswith("Monocyte") and "logged_counts" in h][0]
+    for i, (col, cond, val) in enumerate([("kompot_de_Young_to_Old_is_de", "Equals", "Yes"), (fc_col, op, value), (fr_col, "Greater Than", "0.1")]):
         page.locator(f"{t} button", has_text="Add Condition").first.click()
         page.wait_for_timeout(800)
         c = page.locator(f"{t} .dtsb-criteria").nth(i)
@@ -163,9 +179,14 @@ def hsc_table(page, grouping_title, title, op, value, log):
             c.locator("input.dtsb-value").first.fill(str(val))
             c.locator("input.dtsb-value").first.press("Tab")
         page.wait_for_timeout(1500)
-    n = page.evaluate("(i) => window.PanelManager.getPanel(i).getConfig().currentEntries.length", pid)
-    log(f"{title}: {n} genes pass")
-    return pid
+        n = page.evaluate("(i) => window.PanelManager.getPanel(i).getConfig().currentEntries.length", pid)
+        log(f"{title}: after condition {i + 1} ({col} {cond} {val}): {n} genes")
+    names = page.evaluate("(i) => window.PanelManager.getPanel(i).getConfig().currentEntries.map(e => e.name || e.gene || e.id || JSON.stringify(e).slice(0, 60))", pid)
+    rows = page.evaluate("(t) => [...document.querySelectorAll(t + ' tbody tr')].map(r => [...r.children].map(c => c.textContent.trim()).join(' | '))", t)
+    log(f"{title}: rows (gene | called | mean fold change | fraction): " + " ;; ".join(rows))
+    strip = page.evaluate("(t) => (document.querySelector(t + ' .dataTables_info') || {}).textContent", t)
+    log(f"{title}: info strip {strip!r}")
+    return pid, len(names), names
 
 
 def add_from(page, sig_tile, table_title, side=None):
@@ -253,18 +274,43 @@ def one_row_color(page, tile_, pid):
     page.wait_for_timeout(3000)
 
 
+CHECKS = []
+
+
+def expect(log, what, got, want):
+    """Compare a number the page quotes with the design's offline value; the app wins, a difference is logged and kept."""
+    ok = got == want
+    CHECKS.append((what, got, want, ok))
+    log(f"CHECK {'ok  ' if ok else 'DIFF'} {what}: app {got!r}, design {want!r}")
+
+
+def sections_ready(page, tile_, n):
+    until(page, "([t, n]) => document.querySelectorAll(t + \" select[class*='cgene-section']\").length >= n", f"{n} sections", [tile_, n], timeout=30)
+
+
+def csv_values(df, prefix):
+    col = [c for c in df.columns if c.startswith(prefix)][0]
+    return {sec: part.set_index("Group")[col] for sec, part in df.groupby("Section")}
+
+
 def shoot(sh, page, log):
-    # ---- 1. a gene list from a cut-off: the called genes whose mean fold change in HSCs is below -0.5
-    g_type = add_grouping(page, "Cell type", ["midres_celltype"])
-    t_fall = hsc_table(page, "Cell type", "Falls in HSCs table", "Less Than", "-0.5", log)
-    shot_tile(page, t_fall, "sig-table-lo")
-    t_rise = hsc_table(page, "Cell type", "Rises in HSCs table", "Greater Than", "0.5", log)
-    sigF = signature_from(page, "Falls in HSCs", ["Falls in HSCs table"], log)
-    shot_tile(page, sigF, "sig-add-from")
-    sigR = signature_from(page, "Rises in HSCs", ["Rises in HSCs table"], log)
+    import tempfile
+    tmp = Path(tempfile.mkdtemp(prefix="sig-csv-"))
+    DOWN, UP, RESP = "Down with age in monocytes", "Up with age in monocytes", "Monocyte aging response"
+    # ---- 1. a gene list from a cut-off: called genes, mean fold change in monocytes beyond 0.15, expressed in more than a tenth of them
+    add_grouping(page, "Cell type", ["midres_celltype"])
+    t_dn, n_dn, names_dn = mono_table(page, "Cell type", "Down in monocytes table", "Less Than", "-0.15", log)
+    shot_tile(page, t_dn, "sig-table-lo")
+    t_up, n_up, names_up = mono_table(page, "Cell type", "Up in monocytes table", "Greater Than", "0.15", log)
+    expect(log, "Up in monocytes table genes", n_up, 17)
+    expect(log, "Down in monocytes table genes", n_dn, 9)
+    sigU = signature_from(page, UP, ["Up in monocytes table"], log)
+    shot_tile(page, sigU, "sig-add-from")
+    sigD = signature_from(page, DOWN, ["Down in monocytes table"], log)
+    # ---- 2. where the genes are expressed
     cp = add_panel(page, "cell-plot")
     ct = T(cp)
-    pick_set(page, ct, "color", sigF, layer="logged_counts")
+    pick_set(page, ct, "color", sigD, layer="logged_counts")
     until(page, "(t) => { const g = document.querySelector(t + ' .js-plotly-plot'); return !!g && (g.data || []).some(d => d.marker && d.marker.color && d.marker.color.length > 1000); }", "the coloured UMAP", ct, timeout=120)
     page.wait_for_timeout(1500)
     rows = agg_menu(page, ct, "color")
@@ -275,17 +321,17 @@ def shoot(sh, page, log):
     page.wait_for_timeout(500)
     shot_tile(page, cp, "sig-umap-lo")
     colors = plot_colors(page, cp)
-    log(f"Falls in HSCs z-score mean on the UMAP: min {min(colors):.2f}, max {max(colors):.2f}")
-    pick_set(page, ct, "color", sigR, layer="logged_counts")
+    log(f"{DOWN} z-score mean on the UMAP: min {min(colors):.2f}, max {max(colors):.2f}")
+    pick_set(page, ct, "color", sigU, layer="logged_counts")
     page.wait_for_timeout(3500)
     shot_tile(page, cp, "sig-umap-hi")
     colors = plot_colors(page, cp)
-    log(f"Rises in HSCs z-score mean on the UMAP: min {min(colors):.2f}, max {max(colors):.2f}")
+    log(f"{UP} z-score mean on the UMAP: min {min(colors):.2f}, max {max(colors):.2f}")
     side_by_side("sig-umap-lo", "sig-umap-hi", "sig-umap")
     cgt = cell_gene(page, None, by_grouping="Cell type")
-    for name in ("Falls in HSCs", "Rises in HSCs"):
+    for name in (DOWN, UP):
         add_section_exact(page, T(cgt), name)
-    until(page, "(t) => document.querySelectorAll(t + ' select.form-select').length >= 8", "two sections", T(cgt), timeout=30)
+    sections_ready(page, T(cgt), 2)
     for i in (0, 1):
         one_row(page, T(cgt), i)
     one_row_color(page, T(cgt), cgt)
@@ -295,34 +341,43 @@ def shoot(sh, page, log):
     log("Plot Options, gap lines: " + str(page.evaluate("() => [...document.querySelectorAll('[data-popover]')].filter(e => e.getBoundingClientRect().width).flatMap(e => e.innerText.split('\\n')).filter(l => /Gap|SECTIONS|Sections/.test(l))")))
     page.keyboard.press("Escape")
     page.wait_for_timeout(400)
-    d1 = csv_of(page, cgt, "/tmp/sig-type.csv")
-    c1 = [c for c in d1.columns if c.startswith("Z-score")][0]
-    for sec, part in d1.groupby("Section"):
-        v1 = part.set_index("Group")[c1].sort_values(ascending=False)
-        log(f"  {sec} by cell type: highest " + ", ".join(f"{k} {float(x):.2f}" for k, x in list(v1.items())[:5]) + f"; HSC {float(v1['HSC']):.2f}; Neutrophil {float(v1['Neutrophil']):.2f}; Monocyte {float(v1['Monocyte']):.2f}; T cell {float(v1['T cell']):.2f}")
-    # ---- 2. a signature with two sides: what rises and falls over all cells
-    t_up = make_gene_table(page, "Rises over all cells table", [("var", "kompot_de_Young_to_Old_is_de"), ("var", "kompot_de_Young_to_Old_mean_lfc")],
-                           [("kompot_de_Young_to_Old_is_de", "Equals", "Yes"), ("kompot_de_Young_to_Old_mean_lfc", "Greater Than", "0.05")], log)
-    t_dn = make_gene_table(page, "Falls over all cells table", [("var", "kompot_de_Young_to_Old_is_de"), ("var", "kompot_de_Young_to_Old_mean_lfc")],
-                           [("kompot_de_Young_to_Old_is_de", "Equals", "Yes"), ("kompot_de_Young_to_Old_mean_lfc", "Less Than", "-0.05")], log)
-    sigUD = signature_from(page, "Response over all cells", ["Rises over all cells table", "Falls over all cells table"], log, sides=["Up", "Down"])
+    d1 = csv_of(page, cgt, str(tmp / "type.csv"))
+    by_type = csv_values(d1, "Z-score")
+    for sec, v in by_type.items():
+        v = v.sort_values(ascending=False)
+        log(f"  {sec} by cell type, all groups: " + ", ".join(f"{k} {float(x):.2f}" for k, x in v.items()))
+    for sec, v in by_type.items():
+        log(f"  {sec} table rows: " + "; ".join(f"{k} {float(v[k]):.2f}" for k in ("Monocyte", "Mono P", "Neutrophil", "LMPP", "HSC", "Pre-B cell") if k in v.index))
+    # ---- 3. a signature with two sides, read across ages
+    sigUD = add_panel(page, "gene-signature")
+    st = T(sigUD)
+    rename(page, sigUD, RESP)
+    page.locator(f"{st} button", has_text="Up/Down").first.click()
+    page.wait_for_timeout(500)
+    add_from(page, st, "Up in monocytes table", "Up")
+    add_from(page, st, "Down in monocytes table", "Down")
+    log(f"{RESP} panel: " + page.inner_text(st).replace("\n", " | ")[:360])
     shot_tile(page, sigUD, "sig-panel")
     pick_set(page, ct, "color", sigUD, layer="logged_counts")
     page.wait_for_timeout(3500)
     rows = agg_menu(page, ct, "color")
     log("aggregation list with down genes: " + json.dumps([(r["v"], r["off"], r["why"] or r["title"]) for r in rows]))
-    page.locator(f"{T(sigUD)} button", has_text="Methods").first.click()
+    page.locator(f"{st} button", has_text="Methods").first.click()
     page.wait_for_timeout(600)
     shot_tile(page, sigUD, "sig-methods")
     page.keyboard.press("Escape")
     g_age = add_grouping(page, "Cell type by age", ["midres_celltype", "Age"])
-    log("Cell type by age: " + page.inner_text(T(g_age)).replace("\n", " | ")[:200])
+    gtxt = page.inner_text(T(g_age)).replace("\n", " | ")
+    log("Cell type by age: " + gtxt[:260])
+    for key in ("Monocyte | Young", "Monocyte | Mid", "Monocyte | Old", "HSC | Young"):
+        m = re.search(re.escape(key) + r"\s*\|?\s*([\d,]+)", gtxt)
+        log(f"  group {key}: cells {m.group(1) if m else 'not found in panel text'}")
     shot_tile(page, g_age, "sig-grouping")
     cga = cell_gene(page, None, by_grouping="Cell type by age")
-    for name in ("Falls in HSCs", "Response over all cells"):
+    for name in (DOWN, UP, RESP):
         add_section_exact(page, T(cga), name)
-    until(page, "(t) => document.querySelectorAll(t + ' select.form-select').length >= 8", "two sections", T(cga), timeout=30)
-    for i in (0, 1):
+    sections_ready(page, T(cga), 3)
+    for i in (0, 1, 2):
         one_row(page, T(cga), i)
     one_row_color(page, T(cga), cga)
     page.locator(f"{T(cga)} select.cgene-mode").select_option(label="Heatmap")
@@ -330,32 +385,46 @@ def shoot(sh, page, log):
     page.locator(f"{T(cga)} button.cgene-swap").first.click()
     page.wait_for_timeout(2500)
     shot_tile(page, cga, "sig-age-rows")
-    d2 = csv_of(page, cga, "/tmp/sig-age.csv")
-    c2 = [c for c in d2.columns if c.startswith("Z-score")][0]
-    for sec, part in d2.groupby("Section"):
-        vals = part.set_index("Group")[c2]
-        log(f"  {sec}: " + "; ".join(f"{k} {float(vals[k]):.2f}" for k in ("HSC | Young", "HSC | Mid", "HSC | Old", "LMPP | Young", "LMPP | Old", "Neutrophil | Young", "Neutrophil | Old", "Monocyte | Young", "Monocyte | Old", "T cell | Young", "T cell | Old", "Mature B cell | Young", "Mature B cell | Old") if k in vals.index))
-        ages = {a: round(float(np_mean([v for k, v in vals.items() if k.endswith("| " + a)])), 3) for a in ("Young", "Mid", "Old")}
-        log(f"  {sec}: mean over the cell types by age {ages}")
-    # ---- 3. the lineage
+    d2 = csv_of(page, cga, str(tmp / "age.csv"))
+    by_age = csv_values(d2, "Z-score")
+    ct_names = sorted({k.rsplit(" | ", 1)[0] for k in by_age[UP].index})
+    log(f"cell types in the age plot: {len(ct_names)}; groups {len(by_age[UP])}")
+    expect(log, "groups of Cell type by age", len(by_age[UP]), 57)
+    for ctn in ("Monocyte", "Mono P", "LMPP", "Neutrophil", "T cell", "HSC"):
+        for sec in (UP, DOWN, RESP):
+            v = by_age[sec]
+            log(f"  {sec} | {ctn}: " + " / ".join(f"{float(v[f'{ctn} | {a}']):.2f}" if f"{ctn} | {a}" in v.index else "-" for a in ("Young", "Mid", "Old")))
+    rises = [c for c in ct_names if all(f"{c} | {a}" in by_age[RESP].index for a in ("Young", "Old")) and by_age[RESP][f"{c} | Old"] > by_age[RESP][f"{c} | Young"]]
+    both = [c for c in ct_names if all(f"{c} | {a}" in by_age[RESP].index for a in ("Young", "Old"))]
+    log(f"response rises Young to Old in {len(rises)} of {len(both)} cell types with both ages; not: {sorted(set(both) - set(rises))}")
+    for sec in (UP, DOWN, RESP):
+        v = by_age[sec]
+        ch = {c: float(v[f"{c} | Old"] - v[f"{c} | Young"]) for c in both}
+        top = sorted(ch.items(), key=lambda kv: -abs(kv[1]))[:6]
+        log(f"  {sec}: Old minus Young per cell type, largest: " + ", ".join(f"{k} {x:+.2f}" for k, x in top) + f"; Monocyte {ch.get('Monocyte', float('nan')):+.2f}, Mono P {ch.get('Mono P', float('nan')):+.2f}, Neutrophil {ch.get('Neutrophil', float('nan')):+.2f}")
+    # ---- 4. along the lineage
     g_stage = add_grouping(page, "Stage", ["highres_celltype"])
     page.locator(f"{T(g_stage)} button", has_text="Edit").first.click()
     page.wait_for_timeout(700)
     pop = page.locator("[data-popover]").filter(has_text="Levels of highres_celltype").first
     pop.get_by_text("Tick none", exact=True).click()
     page.wait_for_timeout(500)
-    for stage in ("HSC", "LMPP", "GMP", "Myelo P", "Neutrophil"):
+    for stage in ("LMPP", "GMP", "Mono P", "cMoP", "Monocyte"):      # tick order is the group order
         pop.locator(f"input[type=checkbox][aria-label='{stage}']").check()
         page.wait_for_timeout(250)
     pop.get_by_text("Leave out of all groups", exact=True).click()
     page.wait_for_timeout(1500)
     page.keyboard.press("Escape")
     page.wait_for_timeout(1000)
-    log("Stage grouping: " + page.inner_text(T(g_stage)).replace("\n", " | ")[:420])
+    stxt = page.inner_text(T(g_stage)).replace("\n", " | ")
+    log("Stage grouping: " + stxt[:420])
+    expect(log, "Stage panel says 5 groups", "5 groups" in stxt, True)
+    expect(log, "Stage cells in a group", "1,792 of 8,090" in stxt, True)
+    expect(log, "Stage cells in no group", "6,298" in stxt, True)
     cgs = cell_gene(page, None, layer=FC, by_grouping="Stage")
-    for name in ("Falls in HSCs", "Rises in HSCs"):
+    for name in (UP, DOWN):
         add_section_exact(page, T(cgs), name)
-    until(page, "(t) => document.querySelectorAll(t + ' select.form-select').length >= 8", "two sections", T(cgs), timeout=30)
+    sections_ready(page, T(cgs), 2)
     page.wait_for_timeout(3000)
     page.locator(f"{T(cgs)} button.cgene-color-btn").first.click()
     page.wait_for_timeout(500)
@@ -367,17 +436,24 @@ def shoot(sh, page, log):
     page.keyboard.press("Escape")
     page.wait_for_timeout(1500)
     shot_tile(page, cgs, "sig-lineage-dots")
-    d4 = csv_of(page, cgs, "/tmp/sig-lineage.csv")
+    d4 = csv_of(page, cgs, str(tmp / "lineage.csv"))
     c4 = [c for c in d4.columns if c.startswith("Mean")][0]
+    log(f"lineage CSV columns {list(d4.columns)}; groups in plot order: {list(dict.fromkeys(d4['Group']))}")
+    fcols = [c for c in d4.columns if "raction" in c or "xpress" in c]
     for sec, part in d4.groupby("Section"):
-        by = part.groupby("Group")[c4].mean()
+        by = part.groupby("Group", sort=False)[c4].mean()
         log(f"  {sec}: mean fold change over its genes by stage: " + ", ".join(f"{k} {float(by[k]):.3f}" for k in by.index))
-    save_view(page, "lineage", [cgs], [sigF, sigR, g_stage], "Signature tutorial: the fold change along the neutrophil lineage")
-    # ---- 4. the volcano
+        for fc in fcols:
+            fr = part.groupby("Group", sort=False)[fc].mean()
+            log(f"  {sec}: mean of '{fc}' by stage: " + ", ".join(f"{k} {float(fr[k]):.3f}" for k in fr.index))
+    save_view(page, "lineage", [cgs], [sigU, sigD, g_stage], "Signature tutorial: the fold change along the monocyte lineage")
+    # ---- 5. the lists on the volcano
     gpl = add_panel(page, "gene-plot")
     gpt = T(gpl)
-    page.locator(f"{gpt} button", has_text="3D").first.click()
-    page.wait_for_timeout(1500)
+    if page.locator(f"{gpt} button", has_text="✓ 3D").count():
+        page.locator(f"{gpt} button", has_text="3D").first.click()     # the plot is drawn in 2D
+        page.wait_for_timeout(1500)
+    expect(log, "Gene Plot opens in 2D", page.locator(f"{gpt} button", has_text="✓ 3D").count(), 0)
     page.select_option(axis_sel(gpt, "color", "type"), "none")
     page.wait_for_timeout(800)
     for axis, col in (("x", "kompot_de_Young_to_Old_mean_lfc"), ("y", "kompot_de_Young_to_Old_mahalanobis")):
@@ -385,9 +461,18 @@ def shoot(sh, page, log):
         page.wait_for_timeout(500)
         page.select_option(axis_sel(gpt, axis, "key"), col)
         page.wait_for_timeout(800)
-    page.select_option(f"{gpt} select[class*=table-filter]", sigF)
-    page.wait_for_timeout(3000)
-    shot_tile(page, gpl, "sig-volcano")
+    for sig, title in ((sigU, UP), (sigD, DOWN)):
+        page.select_option(f"{gpt} select[class*=table-filter]", sig)
+        page.wait_for_timeout(3000)
+        for tr in plot_data(page, gpl):
+            if tr["x"] and tr["name"] and len(tr["x"]) < 100:
+                xs = [x for x in tr["x"] if isinstance(x, (int, float))]
+                log(f"  volcano, {title}: trace {tr['name']!r}: {len(xs)} genes, mean fold change {min(xs):+.3f} to {max(xs):+.3f}")
+                for h, x in zip(tr.get("text") or tr.get("hover") or [], tr["x"]):
+                    if isinstance(h, str) and h in ("Chil3", "Fkbp5"):
+                        log(f"    {h}: mean fold change over all cells {x:+.4f}")
+    shot_tile(page, gpl, "sig-volcano")   # the Down list highlighted
+    log("SUMMARY OF CHECKS: " + json.dumps([c for c in CHECKS if not c[3]]) if any(not c[3] for c in CHECKS) else "SUMMARY OF CHECKS: every asserted number matches the design")
     sys.stdout.flush()
 
 

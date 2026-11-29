@@ -12,12 +12,14 @@ Run:
   .venv-docs/bin/python docs/_tools/start_links.py scale      # the Tahoe-100M views of the scale figure
   .venv-docs/bin/python docs/_tools/start_links.py write      # every .url.txt from its .json
   .venv-docs/bin/python docs/_tools/start_links.py check      # open each link headless
+  .venv-docs/bin/python docs/_tools/start_links.py check --shard 0/4   # every 4th set, to fit a time limit
 
 `check` serves bm_aging_annzarro.zarr and neuro_demo/celegans_connectome_cengen.zarr
 (when built, by docs/_tools/datasets/celegans_connectome.py) from ANNZARRO_DOCS_DATA (default
 ~/annzarro-data) through a temporary data directory of symlinks, opens every link with
 its host:port swapped for the test server, and fails on a page error or a panel that does not
-draw. A Gene Set Analysis panel with Auto-update off draws when it says how many gene ids Run would
+draw. A panel the view lists as closed (no tile) must be in the restored state: held by the panel
+manager, closed, of the type its id names, with its saved title. A Gene Set Analysis panel with Auto-update off draws when it says how many gene ids Run would
 send (opening a link sends nothing); with Auto-update on it has to show results. It also reports panel settings the app dropped while loading (renamed or retired keys).
 Links to a store that is not available are skipped; set ANNZARRO_SCALE_STORE to a Tahoe-100M
 store (or any prefix of it, e.g. its first 2 million cells) to check the scale links against it.
@@ -136,6 +138,13 @@ PANEL_STATE = """([ids, configs]) => ids.map(id => {
     return {id, state: genes > 0 && btn && btn.textContent.includes(waiting[1]) ? 'drawn' : 'empty',
             genes, note: 'not run'};
   }
+  // A Cell Grouping panel draws no plot or table: it is drawn when its header counts the groups
+  // ("3 groups · 8,090 of 8,090 cells in a group") and lists them.
+  if (tile.querySelector('.cgrp-panel')) {
+    const m = /([0-9,]+) groups? · ([0-9,]+) of ([0-9,]+) cells in a group/.exec(tile.innerText);
+    const groups = m ? Number(m[1].replace(/,/g, '')) : 0;
+    return {id, state: groups > 0 && Number(m[2].replace(/,/g, '')) > 0 ? 'drawn' : 'empty', groups};
+  }
   const gd = tile.querySelector('.js-plotly-plot');
   if (gd) {
     const points = (gd.data || []).reduce((n, t) => n + ((t.x && t.x.length) || 0), 0);
@@ -146,22 +155,61 @@ PANEL_STATE = """([ids, configs]) => ids.map(id => {
   return {id, state: rows > 0 ? 'drawn' : 'empty', rows};
 })"""
 
+# A closed panel has no tile. It is checked against the state the link restored: the panel manager
+# holds it, it is closed (not among the active panels), it has the type its id names and the title the
+# file saved. A closed panel absent from the restored state is a failure.
+CLOSED_STATE = """([ids, types, configs]) => ids.map(id => {
+  const p = window.PanelManager && PanelManager.getPanel(id);
+  if (!p) return {id, state: 'missing'};
+  if (PanelManager.getActivePanels().includes(p)) return {id, state: 'not closed'};
+  if (p.getType() !== types[id]) return {id, state: 'wrong type ' + p.getType()};
+  const title = (configs[id] || {}).title;
+  if (title && p.getConfig().title !== title) return {id, state: 'wrong title'};
+  return {id, state: 'closed'};
+})"""
+
 DROPPED = """(input) => {
   const out = {};
   for (const p of (window.PanelManager ? PanelManager.getActivePanels() : [])) {
     const id = p.getId(), given = input[id];
     if (!given || !p.getConfig) continue;
     const kept = p.getConfig() || {};
-    const lost = Object.keys(given).filter(k => !(k in kept));
+    // `id` is the file's key for the panel (the writers and the normaliser add it); not every panel's getConfig returns it
+    const lost = Object.keys(given).filter(k => k !== 'id' && !(k in kept));
     if (lost.length) out[id] = lost;
   }
   return out;
 }"""
 
 
+def split_panels(view: dict) -> tuple[list[str], dict[str, str]]:
+    """The panels a view lists: (ids drawn as a tile, {id: type} of the closed ones).
+
+    Closed panels are the entries of ``layout.panelConfigs`` with no tile in ``layout.hierarchy``
+    (static/js/utils/closed-restore.js); the type is the id without its numeric suffix."""
+    layout = view["layout"]
+    open_ids: list[str] = []
+
+    def visit(node):
+        if not isinstance(node, dict):
+            return
+        if node.get("type") == "tile" and node.get("id"):
+            open_ids.append(node["id"])
+        elif node.get("type") == "split":
+            for child in node.get("children") or []:
+                visit(child)
+
+    for node in layout.get("hierarchy") or []:
+        visit(node)
+    closed = {i: i.rsplit("-", 1)[0] for i in layout["panelConfigs"] if i not in set(open_ids)}
+    return open_ids, closed
+
+
 def _serve(data_dir: Path) -> tuple[subprocess.Popen, str]:
     with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
+        s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        # START_LINKS_PORT pins the port (it must be free: bind fails otherwise)
+        s.bind(("127.0.0.1", int(os.environ.get("START_LINKS_PORT", "0"))))
         port = s.getsockname()[1]
     env = dict(os.environ, ANNZARRO_HOME=tempfile.mkdtemp(), ANNZARRO_HEADLESS="1",
                PYTHONPATH=str(REPO) + os.pathsep + os.environ.get("PYTHONPATH", ""))
@@ -180,7 +228,8 @@ def _serve(data_dir: Path) -> tuple[subprocess.Popen, str]:
     raise SystemExit("server did not start")
 
 
-def check() -> int:
+def check(files: list[Path] | None = None, shard: tuple[int, int] | None = None) -> int:
+    """Open every panel set file (or `files`; or shard i of n of them, 0-based) headless."""
     from playwright.sync_api import sync_playwright
 
     data_dir = Path(tempfile.mkdtemp(prefix="start-links-"))
@@ -196,7 +245,10 @@ def check() -> int:
     try:
         with sync_playwright() as p:
             browser = p.chromium.launch()
-            for path in panel_set_files():
+            todo = files if files is not None else panel_set_files()
+            if shard:
+                todo = [f for k, f in enumerate(todo) if k % shard[1] == shard[0]]
+            for path in todo:
                 ps = json.loads(path.read_text())
                 if not (data_dir / ps["dataset"]).exists():
                     print(f"skip {path.parent.name}/{path.stem}: {ps['dataset']} not available")
@@ -204,6 +256,7 @@ def check() -> int:
                 link = path.with_suffix(".url.txt").read_text().strip()
                 assert link.startswith(START_BASE + "/?dataset_path="), link
                 configs = ps["view"]["layout"]["panelConfigs"]
+                open_ids, closed = split_panels(ps["view"])
                 page = browser.new_page(viewport={"width": 1600, "height": 1000})
                 errors = []
                 page.on("pageerror", lambda e, errors=errors: errors.append(str(e)))
@@ -212,19 +265,20 @@ def check() -> int:
                 page.goto(root + link[len(START_BASE):])
                 states = []
                 for _ in range(120):
-                    states = page.evaluate(PANEL_STATE, [list(configs), configs])
-                    if all(s["state"] == "drawn" for s in states):
+                    states = page.evaluate(PANEL_STATE, [open_ids, configs])
+                    states += page.evaluate(CLOSED_STATE, [list(closed), closed, configs])
+                    if all(s["state"] in ("drawn", "closed") for s in states):
                         break
                     page.wait_for_timeout(500)
                 page.wait_for_timeout(1000)
-                errors += [f"{s['id']}: {s['state']}" for s in states if s["state"] != "drawn"]
-                dropped = page.evaluate(DROPPED, configs)
+                errors += [f"{s['id']}: {s['state']}" for s in states if s["state"] not in ("drawn", "closed")]
+                dropped = page.evaluate(DROPPED, {i: configs[i] for i in open_ids})
                 cells = page.inner_text("#cell-count")
                 status = "ok" if not errors else "FAIL"
                 failures += bool(errors)
                 print(f"{status:4} {path.parent.name}/{path.stem}: {len(link)} chars, {cells}, "
-                      + ", ".join(f"{s['id']} {s.get('points', s.get('rows', s.get('genes')))}"
-                                      + (" genes, not run" if "genes" in s else "") for s in states)
+                      + ", ".join(f"{s['id']} {s.get('points', s.get('rows', s.get('groups', s.get('genes', s['state']))))}"
+                                      + (" genes, not run" if "note" in s else " groups" if "groups" in s else "") for s in states)
                       + (f"; dropped settings {dropped}" if dropped else "")
                       + (f"; errors {errors}" if errors else ""))
                 page.close()
@@ -238,7 +292,9 @@ def check() -> int:
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("what", choices=["protocol", "scale", "write", "check"])
-    what = ap.parse_args().what
+    ap.add_argument("--shard", help="check only: I/N, every N-th panel set file starting at I (0-based)")
+    args = ap.parse_args()
+    what = args.what
     if what == "protocol":
         import_protocol()
     elif what == "scale":
@@ -246,7 +302,8 @@ def main() -> int:
     elif what == "write":
         write_links()
     else:
-        return check()
+        shard = tuple(int(x) for x in args.shard.split("/")) if args.shard else None
+        return check(shard=shard)
     return 0
 
 

@@ -1,21 +1,21 @@
 {
  "name": "Gene groups: tightened, auto-update on",
- "timestamp": "2026-11-26T03:59:18+00:00",
+ "timestamp": "2026-11-29T00:33:16+00:00",
  "dataset": "bm_aging_annzarro.zarr",
  "datasetName": "bm_aging_annzarro",
  "constants": {
   "focusedGene": "H2-Q7",
-  "focusedCell": "HSPC_Old_1#GAAGCCCGTGGCTCTG-1",
+  "focusedCell": "Mature_Young_2#TCAATTCAGTGAGGCT-1",
   "taxonomyId": "10090"
  },
  "panelConfigs": {
   "gene-table-g": {
    "id": "gene-table-g",
    "type": "gene-table",
-   "title": "Genes like H2-Q7 that rise in this HSC",
+   "title": "Genes like H2-Q7 that rise in this monocyte",
    "config": {
     "id": "gene-table-g",
-    "title": "Genes like H2-Q7 that rise in this HSC",
+    "title": "Genes like H2-Q7 that rise in this monocyte",
     "columns": [
      {
       "type": "var",
@@ -35,7 +35,7 @@
      {
       "type": "layer",
       "key": "kompot_de_Young_to_Old_fold_change",
-      "column": "HSPC_Old_1#GAAGCCCGTGGCTCTG-1"
+      "column": "Mature_Young_2#TCAATTCAGTGAGGCT-1"
      }
     ],
     "searchBuilderEnabled": true,
@@ -49,16 +49,16 @@
        "origData": "varp_spearman_fold_change_H2-Q7",
        "type": "az-num",
        "value": [
-        "0.5"
+        "0.4"
        ]
       },
       {
        "condition": ">",
-       "data": "kompot_de_Young_to_Old_fold_change: HSPC_Old_1#GAAGCCCGTGGCTCTG-1",
-       "origData": "layer_kompot_de_Young_to_Old_fold_change_HSPC_Old_1#GAAGCCCGTGGCTCTG-1",
+       "data": "kompot_de_Young_to_Old_fold_change: Mature_Young_2#TCAATTCAGTGAGGCT-1",
+       "origData": "layer_kompot_de_Young_to_Old_fold_change_Mature_Young_2#TCAATTCAGTGAGGCT-1",
        "type": "az-num",
        "value": [
-        "0.2"
+        "0.1"
        ]
       }
      ],
@@ -259,7 +259,7 @@
      "listOpen": false
     },
     "consent": {
-     "selection": "j-3e004f8deb0c617bc9f9feeb",
+     "selection": "f-b6232865cc57bcc39fb33726",
      "hosts": [
       "biit.cs.ut.ee",
       "mygene.info",
@@ -274,7 +274,7 @@
   "v": 1,
   "constants": {
    "focusedGene": "H2-Q7",
-   "focusedCell": "HSPC_Old_1#GAAGCCCGTGGCTCTG-1",
+   "focusedCell": "Mature_Young_2#TCAATTCAGTGAGGCT-1",
    "taxonomyId": "10090"
   },
   "layout": {
@@ -340,7 +340,7 @@
    "panelConfigs": {
     "gene-table-g": {
      "id": "gene-table-g",
-     "title": "Genes like H2-Q7 that rise in this HSC",
+     "title": "Genes like H2-Q7 that rise in this monocyte",
      "columns": [
       {
        "type": "var",
@@ -360,7 +360,7 @@
       {
        "type": "layer",
        "key": "kompot_de_Young_to_Old_fold_change",
-       "column": "HSPC_Old_1#GAAGCCCGTGGCTCTG-1"
+       "column": "Mature_Young_2#TCAATTCAGTGAGGCT-1"
       }
      ],
      "searchBuilderEnabled": true,
@@ -374,16 +374,16 @@
         "origData": "varp_spearman_fold_change_H2-Q7",
         "type": "az-num",
         "value": [
-         "0.5"
+         "0.4"
         ]
        },
        {
         "condition": ">",
-        "data": "kompot_de_Young_to_Old_fold_change: HSPC_Old_1#GAAGCCCGTGGCTCTG-1",
-        "origData": "layer_kompot_de_Young_to_Old_fold_change_HSPC_Old_1#GAAGCCCGTGGCTCTG-1",
+        "data": "kompot_de_Young_to_Old_fold_change: Mature_Young_2#TCAATTCAGTGAGGCT-1",
+        "origData": "layer_kompot_de_Young_to_Old_fold_change_Mature_Young_2#TCAATTCAGTGAGGCT-1",
         "type": "az-num",
         "value": [
-         "0.2"
+         "0.1"
         ]
        }
       ],
@@ -572,7 +572,7 @@
       "listOpen": false
      },
      "consent": {
-      "selection": "j-3e004f8deb0c617bc9f9feeb",
+      "selection": "f-b6232865cc57bcc39fb33726",
       "hosts": [
        "biit.cs.ut.ee",
        "mygene.info",

@@ -21,6 +21,7 @@ import base64
 import json
 import os
 import signal
+import socket
 import subprocess
 import sys
 import tempfile
@@ -118,16 +119,37 @@ def start_server(annzarro: str, port: int, log: Path, data_dir: Path = DATA_DIR,
            "--data-dir", str(data_dir), "--no-browser", "--auth-disabled"]
     if config is not None:
         cmd += ["--config", str(config)]
+    # A server of someone else on this port would answer our readiness probe while ours failed to
+    # bind, and the shoot would run against theirs: refuse before starting.
+    try:
+        urllib.request.urlopen(f"http://127.0.0.1:{port}/", timeout=2)
+    except Exception:
+        pass
+    else:
+        sys.exit(f"port {port} already answers")
+    with socket.socket() as probe:
+        if probe.connect_ex(("127.0.0.1", port)) == 0:
+            sys.exit(f"port {port} already answers")
     proc = subprocess.Popen(cmd, stdout=log.open("w"), stderr=subprocess.STDOUT,
                             start_new_session=True)
+    ours = f"Serving on http://127.0.0.1:{port}"   # waitress logs this once it has bound the port
     for _ in range(120):
+        if proc.poll() is not None:
+            sys.exit(f"server exited, see {log}")
         try:
             urllib.request.urlopen(f"http://127.0.0.1:{port}/", timeout=2)
-            return proc
         except Exception:
+            time.sleep(0.5)
+            continue
+        # it answers: confirm the answer is ours (our process is alive and logged the bind)
+        for _ in range(20):
             if proc.poll() is not None:
                 sys.exit(f"server exited, see {log}")
+            if ours in log.read_text(errors="replace"):
+                return proc
             time.sleep(0.5)
+        stop_server(proc)
+        sys.exit(f"port {port} answers but our server did not bind it, see {log}")
     stop_server(proc)
     sys.exit("server did not come up")
 

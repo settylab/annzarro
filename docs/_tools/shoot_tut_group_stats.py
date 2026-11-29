@@ -22,6 +22,7 @@ import argparse
 import json
 import re
 import sys
+import tempfile
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -36,12 +37,14 @@ STORE = "bm_aging_annzarro.zarr"
 
 FC = "kompot_de_Young_to_Old_fold_change"
 LOG = "logged_counts"
-MID, HIGH = "cell-grouping-ct", "cell-grouping-fine"
-PLOT, PLOT2, TABLE, CG = "gene-plot-gs", "gene-plot-gs2", "gene-table-gs", "cell-gene-gs"
-CT_MID, CT_OLD = "cell-table-mid", "cell-table-old"
+MID, STAGE = "cell-grouping-ct", "cell-grouping-stage"
+PLOT, PLOT2, TABLE, CG, TABLE2 = "gene-plot-gs", "gene-plot-gs2", "gene-table-gs", "cell-gene-gs", "gene-table-gs2"
+CT_YOUNG, CT_OLD = "cell-table-young", "cell-table-old"
 IS_DE = {"type": "var", "key": "kompot_de_Young_to_Old_is_de", "column": ""}
-MAHAL = {"type": "var", "key": "kompot_de_Young_to_Old_mahalanobis", "column": ""}
-GROUPING_TITLE = {MID: "Cell types", HIGH: "Fine cell types"}
+MEAN_LFC = {"type": "var", "key": "kompot_de_Young_to_Old_mean_lfc", "column": ""}
+MONO_ROW = {"type": "var", "key": "monocyte_fold_change", "column": ""}
+GROUPING_TITLE = {MID: "Cell types", STAGE: "Stage"}
+STAGES = ["LMPP", "GMP", "Mono P", "cMoP", "Monocyte"]
 
 
 def T(tid):
@@ -49,9 +52,12 @@ def T(tid):
 
 
 # --------------------------------------------------------------------------- panels
-def grouping(gid, obs, title=None):
-    return {"id": gid, "title": title or GROUPING_TITLE[gid], "version": 1,
-            "partitionings": [{"source": {"type": "obs", "key": obs}}]}
+def grouping(gid, obs, levels=None):
+    """`levels`: the ticked levels in group order, the rest left out of all groups (the Stage grouping of the signature page)."""
+    part = {"source": {"type": "obs", "key": obs}}
+    if levels:
+        part.update({"levels": [f"c:{lv}" for lv in levels], "rest": "exclude"})
+    return {"id": gid, "title": GROUPING_TITLE[gid], "version": 1, "partitionings": [part]}
 
 
 def group_key(level):
@@ -103,6 +109,11 @@ def num(c, op, value):
     return {"condition": op, "data": header(c), "origData": col_key(c), "type": "num", "value": [str(value)]}
 
 
+def between(c, lo, hi, negate=False):
+    return {"condition": "!between" if negate else "between", "data": header(c), "origData": col_key(c), "type": "num",
+            "value": [str(lo), str(hi)]}
+
+
 def is_true(c):
     return {"condition": "=", "data": header(c), "origData": col_key(c), "type": "string", "value": ["true"]}
 
@@ -122,17 +133,17 @@ def cell_table(tid, title, age):
     return {"id": tid, "title": title, "pageLength": 5,
             "columns": [{"type": "obs", "key": "midres_celltype", "column": ""}, {"type": "obs", "key": "Age", "column": ""}],
             "searchBuilderEnabled": True,
-            "searchBuilderConfig": {"criteria": [obs_eq("midres_celltype", "HSC"), obs_eq("Age", age)], "logic": "AND"}}
+            "searchBuilderConfig": {"criteria": [obs_eq("midres_celltype", "Monocyte"), obs_eq("Age", age)], "logic": "AND"}}
 
 
-def view(layout, configs, controls=None, focus="Apoe"):
+def view(layout, configs, controls=None, focus="Chil3"):
     controls = controls or {}
     return {"v": 1, "constants": {"focusedGene": focus, "taxonomyId": "10090"},
             "layout": {"v": 1, "hierarchy": [layout], "controlState": {k: controls.get(k, False) for k in configs},
                        "panelConfigs": configs}}
 
 
-def plot_and(pid, plot, *extra, controls=None, focus="Apoe", below=False):
+def plot_and(pid, plot, *extra, controls=None, focus="Chil3", below=False):
     """The Gene Plot over the full width with its controls open (its axis row needs the width to show the grouping and
     the group by name); the panels it reads are closed (`below=False`: a closed grouping or table still serves its
     cells), or side by side under the plot (`below=True`)."""
@@ -150,64 +161,56 @@ def plot_and(pid, plot, *extra, controls=None, focus="Apoe", below=False):
 
 
 # --------------------------------------------------------------------------- the views
-HSC_MONO = lambda: plot_and(PLOT, gene_plot(PLOT, "Mean fold change: HSC (x) against Monocyte (y)", stat("HSC"), stat("Monocyte")),  # noqa: E731
-                            grouping(MID, "midres_celltype"))
-DIAGONAL = lambda: plot_and(PLOT, gene_plot(PLOT, "One old HSC (x) against all HSCs (y)",  # noqa: E731
-                                            {"type": "var", "key": "hsc_fold_change", "column": ""}, stat("HSC")),
-                            grouping(MID, "midres_celltype"))
-GRAN_COLUMNS = [IS_DE, MAHAL, column("HSC"), column("Myelo P"), column("Neutrophil")]
-GRANULOCYTE = lambda: view(  # noqa: E731
-    split("horizontal", tile(TABLE), tile(MID), 75),
-    {TABLE: gene_table(TABLE, "Falls in HSCs", GRAN_COLUMNS,
-                       [is_true(IS_DE), num(column("HSC"), "<", -0.5)]),
-     MID: grouping(MID, "midres_celltype")}, {TABLE: True}, focus="S100a8")
-B_NAIVE, B_MEMORY = column("Mature Naive B cell", gid=HIGH), column("Memory B cell", gid=HIGH)
-NAIVE_MEMORY = lambda: plot_and(PLOT, gene_plot(PLOT, "Mean fold change: naive (x) against memory B cells (y)",  # noqa: E731
-                                                stat("Mature Naive B cell", gid=HIGH), stat("Memory B cell", gid=HIGH)),
-                                grouping(HIGH, "highres_celltype"), focus="Cd79a")
-OPPOSING = [IS_DE, B_NAIVE, B_MEMORY]
+CT = lambda: grouping(MID, "midres_celltype")  # noqa: E731
+ST = lambda: grouping(STAGE, "highres_celltype", STAGES)  # noqa: E731
+MONO, MONOP, NEUT = column("Monocyte"), column("Mono P"), column("Neutrophil")
 
-
-def opposing_table():
-    return gene_table(TABLE, "Opposite in naive and memory B cells", OPPOSING,
-                      [is_true(IS_DE), num(B_NAIVE, "<", -0.2), num(B_MEMORY, ">", 0.2)])
-
-
-def divergent():
-    cg = {"id": CG, "title": "Opposing genes by fine cell type", "version": 1, "mode": "heatmap",
-          "sections": [{"source": TABLE, "rows": "genes"}], "cellAxis": {"type": "cell-group", "key": HIGH},
-          "color": {"stat": "mean", "layer": FC}, "colorScale": "RdBu", "center": 0, "swap": False}
-    # the table stays open under the plot: it is the section's gene list
-    return view(split("horizontal", tile(CG), tile(TABLE), 64),
-                {CG: cg, TABLE: opposing_table(), HIGH: grouping(HIGH, "highres_celltype")}, {CG: False}, focus="Cd79a")
-
-
-CELL_TABLES = lambda: plot_and(PLOT, gene_plot(PLOT, "Mean of logged_counts: Mid HSCs (x) against Old HSCs (y)",  # noqa: E731
-                                               table_stat(CT_MID), table_stat(CT_OLD)),
-                               cell_table(CT_MID, "Mid HSCs", "Mid"), cell_table(CT_OLD, "Old HSCs", "Old"), focus="Cd74", below=True)
-AGG = lambda: plot_and(PLOT, gene_plot(PLOT, "Mean of logged_counts in HSCs", stat("HSC", layer=LOG), stat("Monocyte", layer=LOG)),  # noqa: E731
-                       grouping(MID, "midres_celltype"))
-GONE = lambda: plot_and(PLOT, gene_plot(PLOT, "After the grouping's factor changed", stat("Mature B cell", gid=MID), stat("Monocyte", gid=MID)),  # noqa: E731
-                        {**grouping(MID, "highres_celltype"), "title": "Cell types"})
-VARM_CHECK = lambda: plot_and(PLOT, gene_plot(PLOT, "Stored HSC mean (x) against the live HSC mean (y)",  # noqa: E731
-                                              {"type": "varm", "key": "mean_by_celltype", "column": "HSC"}, stat("HSC", layer=LOG)),
-                              grouping(MID, "midres_celltype"))
-
-MONO = column("Monocyte")
+TWO_TYPES = lambda: plot_and(PLOT, gene_plot(PLOT, "Mean fold change: Monocyte (x) against Neutrophil (y)",  # noqa: E731
+                                             stat("Monocyte"), stat("Neutrophil")), CT())
+DIAGONAL = lambda: plot_and(PLOT, gene_plot(PLOT, "One monocyte (x) against all monocytes (y)", MONO_ROW, stat("Monocyte")), CT())  # noqa: E731
 
 
 def monocyte_table():
     """Moves in monocytes: called genes whose mean fold change over the monocytes is beyond 0.25 either way."""
     either = {"criteria": [num(MONO, ">", 0.25), num(MONO, "<", -0.25)], "logic": "OR"}
-    return gene_table(TABLE, "Moves in monocytes", [IS_DE, column("HSC"), MONO], [is_true(IS_DE), either])
+    return gene_table(TABLE, "Moves in monocytes", [IS_DE, MONO, NEUT], [is_true(IS_DE), either])
 
 
-MONOCYTES = lambda: plot_and(PLOT, gene_plot(PLOT, "Mean fold change: HSC (x) against Monocyte (y)",  # noqa: E731
-                                             stat("HSC"), stat("Monocyte"), table=TABLE),
-                             monocyte_table(), grouping(MID, "midres_celltype"), focus="AW112010", below=True)
+MONOCYTES = lambda: plot_and(PLOT, gene_plot(PLOT, "Mean fold change: Monocyte (x) against Neutrophil (y)",  # noqa: E731
+                                             stat("Monocyte"), stat("Neutrophil"), table=TABLE),
+                             monocyte_table(), CT(), focus="AW112010", below=True)
+COLUMNS_COLS = [IS_DE, MEAN_LFC, MONO, MONOP, NEUT]
+COLUMNS_VIEW = lambda: view(  # noqa: E731
+    split("horizontal", tile(TABLE2), tile(MID), 75),
+    {TABLE2: gene_table(TABLE2, "In monocytes, not in neutrophils", COLUMNS_COLS,
+                        [is_true(IS_DE), between(MONO, -0.25, 0.25, negate=True), between(NEUT, -0.1, 0.1)]),
+     MID: CT()}, {TABLE2: True})
+STAGES_VIEW = lambda: plot_and(PLOT, gene_plot(PLOT, "Mean fold change: cMoP (x) against Monocyte (y)",  # noqa: E731
+                                               stat("cMoP", gid=STAGE), stat("Monocyte", gid=STAGE)), ST())
+GONE = lambda: plot_and(PLOT, gene_plot(PLOT, "Mean fold change: cMoP (x) against Monocyte (y)",  # noqa: E731
+                                        stat("cMoP", gid=STAGE), stat("Monocyte", gid=STAGE)), ST(), below=True)
 
-VIEWS_ALL = {"hsc-monocyte": HSC_MONO, "monocytes": MONOCYTES, "diagonal": DIAGONAL, "granulocyte": GRANULOCYTE, "naive-memory": NAIVE_MEMORY,
-             "divergent": divergent, "cell-tables": CELL_TABLES, "stored-check": VARM_CHECK}
+
+def stage_heatmap(controls=False):
+    cg = {"id": CG, "title": "Moves in monocytes by stage", "version": 1, "mode": "heatmap",
+          "sections": [{"source": TABLE, "rows": "genes"}], "cellAxis": {"type": "cell-group", "key": STAGE},
+          "color": {"stat": "mean", "layer": FC}, "colorScale": "RdBu", "center": 0, "swap": False}
+    # the table stays open next to the plot: it is the section's gene list
+    return view(split("horizontal", tile(CG), tile(TABLE), 70),
+                {CG: cg, TABLE: monocyte_table(), STAGE: ST(), MID: CT()}, {CG: controls}, focus="Chil3")
+
+
+CELL_TABLES = lambda: plot_and(PLOT, gene_plot(PLOT, "Mean of logged_counts: young (x) against old monocytes (y)",  # noqa: E731
+                                               table_stat(CT_YOUNG), table_stat(CT_OLD), table=TABLE),
+                               cell_table(CT_YOUNG, "Young monocytes", "Young"), cell_table(CT_OLD, "Old monocytes", "Old"),
+                               monocyte_table(), CT(), focus="Chil3", below=True)
+AGG = lambda: plot_and(PLOT, gene_plot(PLOT, "Mean of logged_counts in monocytes", stat("Monocyte", layer=LOG), stat("Neutrophil", layer=LOG)), CT())  # noqa: E731
+VARM_CHECK = lambda: plot_and(PLOT, gene_plot(PLOT, "Stored monocyte mean (x) against the live monocyte mean (y)",  # noqa: E731
+                                              {"type": "varm", "key": "mean_by_celltype", "column": "Monocyte"},
+                                              stat("Monocyte", layer=LOG, gid=STAGE)), ST())
+
+VIEWS_ALL = {"two-types": TWO_TYPES, "monocytes": MONOCYTES, "diagonal": DIAGONAL, "columns": COLUMNS_VIEW, "stages": STAGES_VIEW,
+             "stage-heatmap": stage_heatmap, "cell-tables": CELL_TABLES, "stored-check": VARM_CHECK}
 
 
 def write_views():
@@ -265,39 +268,69 @@ def wait_rows(page, tid):
 
 
 # --------------------------------------------------------------------------- the shots
+def fits(page, sel, name):
+    """The captured element lies inside the window: a screenshot of one that runs past the bottom is cut there."""
+    box = page.locator(sel).bounding_box()
+    h = page.viewport_size["height"]
+    print(f"NUMBER {name}: element {box['y']:.0f} to {box['y'] + box['height']:.0f} of a window {h} px high")
+    if box["y"] < 0 or box["y"] + box["height"] > h:
+        raise SystemExit(f"{name}: the element does not fit the window; make the window taller")
+
+
 def crop(s, page, tid, name):
     """One tile's content, as Shooter.shot crops its tiles (no hover, no modebar), without the whole window."""
     s.toasts(page, name)
     page.mouse.move(2, 2)
     page.add_style_tag(content=CLEAN_CSS + NO_MODEBAR_CSS)
     page.wait_for_timeout(300)
+    fits(page, f"{T(tid)} .tile-content", name)
     page.locator(f"{T(tid)} .tile-content").screenshot(path=str(s.out / f"{name}.png"))
     s.log.append(f"wrote {name}.png")
 
+
+
+def expect(tag, got, want):
+    """A count the plan fixes: fail loudly where the app differs (the lead decides, not the page)."""
+    print(f"EXPECT {tag}: got {got!r}, plan {want!r}" + ("" if got == want else "   <<< DIFFERS"))
+    if got != want:
+        DIFFS.append((tag, got, want))
+
+
+DIFFS: list = []
+
+
+def table_rows(page, tid, n=30):
+    return page.evaluate("""([s, n]) => [...document.querySelectorAll(s + ' tbody tr')]
+        .map(r => [...r.children].map(c => c.textContent.trim()).join(' | ')).filter(t => t.includes('|')).slice(0, n)""", [T(tid), n])
 
 
 def shoot(s, only):
     def want(name):
         return not only or name in only
 
-    if want("hsc-monocyte"):
-        page = s.open(HSC_MONO())
+    if want("two-types"):
+        page = s.open(TWO_TYPES())
         pts = points(page)
-        say("HSC×Monocyte", pts, ["H2-Q7", "Apoe", "S100a9", "H2-Aa", "H2-Ab1", "H2-Eb1", "Cd74", "AW112010", "Igkc"])
-        de = [v for v in pts.values() if v[2] == "true"]
-        print(f"NUMBER called genes {len(de)}: same sign {sum(1 for v in de if v[0] * v[1] > 0)}, "
-              f"opposite {sum(1 for v in de if v[0] * v[1] < 0)}")
-        crop(s, page, PLOT, "gstat-hsc-monocyte-plot")
+        say("Monocyte x Neutrophil", pts, ["H2-Q7", "Chil3", "Prtn3", "Lilr4b", "Fkbp5", "Apoe", "Fosb", "Cd74"])
+        de = {g: v for g, v in pts.items() if v[2] == "true"}
+        expect("called genes", len(de), 190)
+        both = [v for v in de.values() if abs(v[0]) > 0.1 and abs(v[1]) > 0.1]
+        expect("called genes beyond 0.1 in both cell types", len(both), 23)
+        print(f"NUMBER of those, same direction: {sum(1 for v in both if v[0] * v[1] > 0)}")
+        crop(s, page, PLOT, "gstat-two-types-plot")
         # the X row of the controls: the layer, the grouping, the group and the aggregation button
+        fits(page, f"{T(PLOT)} .plot-controls", "gstat-axis-row")
         page.locator(f"{T(PLOT)} .plot-controls").screenshot(path=str(OUT / "gstat-axis-row.png"))
         page.context.close()
 
     if want("monocytes"):
         page = s.open(MONOCYTES())
         wait_rows(page, TABLE)
-        print("NUMBER monocyte table:", info(page, TABLE))
-        print("NUMBER monocyte rows:", page.evaluate("""(s) => [...document.querySelectorAll(s + ' tbody tr')]
-            .map(r => [...r.children].map(c => c.textContent.trim()).join(' | ')).filter(t => t.includes('|')).slice(0, 25)""", T(TABLE)))
+        info_t = info(page, TABLE)
+        print("NUMBER monocyte table:", info_t)
+        expect("Moves in monocytes rows", "9" in info_t.split("of")[-1] and "entries" in info_t and info_t.strip().endswith("9 entries") or "of 9 entries" in info_t, True)
+        for r in table_rows(page, TABLE):
+            print("NUMBER monocyte row:", r)
         page.wait_for_timeout(3000)
         crop(s, page, PLOT, "gstat-monocytes-plot")
         page.context.close()
@@ -306,53 +339,115 @@ def shoot(s, only):
         page = s.open(DIAGONAL())
         pts = points(page)
         n, r = corr(pts)
-        print(f"NUMBER stored HSC cell against the HSC mean: {n} genes, r = {r:.3f}")
-        say("stored×live", pts, ["Apoe", "S100a9"])
+        print(f"NUMBER one monocyte against the monocyte mean: {n} genes, r = {r:.3f}")
+        dp = [v for v in pts.values() if v[2] == "true"]
+        xs = [v[0] for v in dp]
+        ys = [v[1] for v in dp]
+        mx, my = sum(xs) / len(xs), sum(ys) / len(ys)
+        rc = sum((a - mx) * (b - my) for a, b in zip(xs, ys)) / (sum((a - mx) ** 2 for a in xs) * sum((b - my) ** 2 for b in ys)) ** 0.5
+        print(f"NUMBER over the {len(dp)} called genes r = {rc:.3f}")
+        say("one monocyte x all monocytes", pts, ["Chil3", "Prtn3", "H2-Q7"])
         crop(s, page, PLOT, "gstat-diagonal-plot")
         page.context.close()
 
-    if want("granulocyte"):
-        page = s.open(GRANULOCYTE())
-        wait_rows(page, TABLE)
-        print("NUMBER granulocyte table:", info(page, TABLE))
-        print("NUMBER granulocyte rows:", page.evaluate("""(s) => [...document.querySelectorAll(s + ' .dataTables_scrollBody tbody tr, ' + s + ' tbody tr')]
-            .map(r => [...r.children].map(c => c.textContent.trim()).join(' | ')).filter(t => t.includes('|')).slice(0, 25)""", T(TABLE)))
-        crop(s, page, TABLE, "gstat-granulocyte-table")
+    if want("columns"):
+        page = s.open(COLUMNS_VIEW(), viewport={"width": 2400, "height": 2200})
+        wait_rows(page, TABLE2)
+        info_t = info(page, TABLE2)
+        print("NUMBER columns table:", info_t)
+        expect("table of section 3", "of 6 entries" in info_t, True)
+        for r in table_rows(page, TABLE2):
+            print("NUMBER columns row:", r)
+        # the body shows about five rows unless the panel is tall; give it room for all six and check that none scrolls
+        page.add_style_tag(content=":root { --az-table-body-min: 260px; }")
+        page.wait_for_function("""(s) => { const b = document.querySelector(s + ' .dataTables_scrollBody'); return b.scrollHeight <= b.clientHeight; }""",
+                               arg=T(TABLE2), timeout=15000)
+        expect("rows visible without scrolling", len(table_rows(page, TABLE2)), 6)
+        crop(s, page, TABLE2, "gstat-columns-table")
         # the column chooser on its Cell groupings tab
-        page.locator(f"#group-stat-tab-{TABLE}").click()
-        page.wait_for_selector(f"#group-stat-content-{TABLE}", state="visible")
+        page.locator(f"#group-stat-tab-{TABLE2}").click()
+        page.wait_for_selector(f"#group-stat-content-{TABLE2}", state="visible")
         page.wait_for_timeout(500)
-        page.locator(f"#group-stat-content-{TABLE}").screenshot(path=str(OUT / "gstat-table-tab.png"))
+        fits(page, f"#group-stat-content-{TABLE2}", "gstat-table-tab")
+        page.locator(f"#group-stat-content-{TABLE2}").screenshot(path=str(OUT / "gstat-table-tab.png"))
         page.context.close()
 
-    if want("naive-memory"):
-        page = s.open(NAIVE_MEMORY())
+    if want("stages"):
+        page = s.open(STAGES_VIEW())
         pts = points(page)
-        say("naive×memory B", pts, ["Cd79a", "Ighm", "Cd74", "Ms4a1", "Cd79b", "Igkc"])
+        say("cMoP x Monocyte", pts, ["Chil3", "H2-Q7", "Apoe", "Prtn3", "Fosb", "Fkbp5"])
         de = [v for v in pts.values() if v[2] == "true"]
-        opp = sum(1 for v in de if v[0] < -0.2 and v[1] > 0.2)
-        print(f"NUMBER called genes falling in naive B (< -0.2) and rising in memory B (> 0.2): {opp}")
-        crop(s, page, PLOT, "gstat-naive-memory-plot")
+        n, r = corr({g: v for g, v in pts.items()})
+        print(f"NUMBER r over all genes {r:.2f} ({n}); called genes same direction: {sum(1 for v in de if v[0] * v[1] > 0)} of {len(de)}")
+        expect("cMoP / Monocyte same sign", sum(1 for v in de if v[0] * v[1] > 0), 154)
+        n2, r2 = corr({g: v for g, v in pts.items() if v[2] == "true"})
+        print(f"NUMBER r over the called genes {r2:.2f}")
+        crop(s, page, PLOT, "gstat-stages-plot")
         page.context.close()
 
-    if want("divergent"):
-        page = s.open(divergent())
+    if want("gone"):
+        page = s.open(GONE())
+        points(page)
+        stxt = page.inner_text(T(STAGE)).replace("\n", " | ")
+        print("NUMBER Stage grouping:", stxt[:300])
+        expect("Stage groups", "5 groups" in stxt, True)
+        expect("Stage cells", "1,792 of 8,090" in stxt, True)
+        page.locator(f"{T(STAGE)} button", has_text="Edit").first.click()
+        pop = page.locator("[data-popover]").filter(has_text="Levels of highres_celltype").first
+        pop.wait_for(state="visible")
+        pop.locator("input[type=checkbox][aria-label='cMoP']").uncheck()
+        page.keyboard.press("Escape")
+        try:
+            page.wait_for_function("(s) => /no longer a group/i.test(document.querySelector(s).textContent)", arg=T(PLOT), timeout=30000)
+        except Exception:
+            print("NUMBER tile text:", page.evaluate("(s) => document.querySelector(s).innerText.slice(0, 1500)", T(PLOT)))
+            page.screenshot(path=str(OUT / "_gone-debug.png"))
+            raise
+        print("NUMBER notice:", page.evaluate("""(s) => [...document.querySelectorAll(s + ' *')].filter(e => e.children.length === 0
+            && /group/i.test(e.textContent)).map(e => e.textContent.trim()).slice(0, 8)""", T(PLOT)))
+        page.mouse.move(2, 2)
+        fits(page, f"{T(PLOT)} .tile-content", "gstat-group-changed")
+        page.locator(f"{T(PLOT)} .tile-content").screenshot(path=str(OUT / "gstat-group-changed.png"))
+        # the grouping's Undo brings the group and the axis back
+        page.locator(f"{T(STAGE)} button.cgrp-undo").click()
+        page.wait_for_function("(s) => !/no longer a group/i.test(document.querySelector(s).textContent)", arg=T(PLOT), timeout=30000)
+        print("NUMBER after Undo, Stage:", page.inner_text(T(STAGE)).replace("\n", " | ")[:200])
+        pts = points(page)
+        say("after Undo", pts, ["Chil3"])
+        expect("Undo restores the axis", pts.get("Chil3", [None])[0] is not None, True)
+        page.context.close()
+
+    if want("stage-heatmap"):
+        page = s.open(stage_heatmap(), viewport={"width": 1600, "height": 1300})
         page.wait_for_function("(s) => document.querySelector(s + ' .cgene-panel').dataset.state === 'ready'", arg=T(CG), timeout=90000)
         wait_rows(page, TABLE)
-        print("NUMBER opposing table:", info(page, TABLE))
-        print("NUMBER heatmap:", page.evaluate("(s) => (document.querySelector(s).innerText.match(/[0-9]+ groups × [0-9]+ rows?/) || [''])[0]", T(CG)))
-        crop(s, page, CG, "gstat-divergent-heatmap")
+        print("NUMBER table:", info(page, TABLE))
+        print("NUMBER heatmap:", page.evaluate("(s) => (document.querySelector(s).innerText.match(/[0-9]+ groups . [0-9]+ rows?/) || [''])[0]", T(CG)))
+        crop(s, page, CG, "gstat-stage-heatmap")
+        page.context.close()
+        # Plot Options is on the toolbar, which a closed controls row hides: read the CSV from a second page
+        page = s.open(stage_heatmap(controls=True))
+        page.wait_for_function("(s) => document.querySelector(s + ' .cgene-panel').dataset.state === 'ready'", arg=T(CG), timeout=90000)
+        sys.path.insert(0, str(HERE))
+        from tut_ui import csv_of  # noqa: E402
+        df = csv_of(page, CG, str(Path(tempfile.gettempdir()) / "gstat-stage-heatmap.csv"))
+        print("NUMBER CSV:", len(df), "rows; columns", list(df.columns))
+        expect("CSV rows", len(df), 45)
+        print(df.to_string())
         page.context.close()
 
     if want("cell-tables"):
         page = s.open(CELL_TABLES())
-        wait_rows(page, CT_MID)
+        wait_rows(page, CT_YOUNG)
         wait_rows(page, CT_OLD)
-        print("NUMBER Mid HSC table:", info(page, CT_MID), "| Old HSC table:", info(page, CT_OLD))
+        iy, io = info(page, CT_YOUNG), info(page, CT_OLD)
+        print("NUMBER Young monocyte table:", iy, "| Old monocyte table:", io)
+        expect("Young monocytes", "of 180 entries" in iy, True)
+        expect("Old monocytes", "of 123 entries" in io, True)
         pts = points(page)
-        say("Mid×Old HSC", pts, ["Cd74", "H2-Aa", "H2-Eb1"])
-        rise = sorted(((v[1] - v[0], g) for g, v in pts.items() if v[0] is not None and v[1] is not None), reverse=True)[:5]
-        print("NUMBER largest rises Mid to Old:", [(g, round(d, 2)) for d, g in rise])
+        say("young x old monocytes", pts, ["Chil3", "Apoe", "Prtn3", "Fosb", "Fkbp5", "H2-Q7"])
+        n, r = corr(pts)
+        print(f"NUMBER r over {n} genes {r:.3f}")
         s.shot(page, "gstat-cell-tables")
         page.context.close()
 
@@ -373,27 +468,17 @@ def shoot(s, only):
         page.screenshot(path=str(OUT / "gstat-agg-greyed.png"), clip={"x": x0, "y": y0, "width": x1 - x0, "height": y1 - y0})
         page.context.close()
 
-    if want("gone"):
-        page = s.open(GONE())
-        try:
-            page.wait_for_function("(s) => /no longer a group|group changed/i.test(document.querySelector(s).textContent)", arg=T(PLOT), timeout=30000)
-        except Exception:
-            print("NUMBER tile text:", page.evaluate("(s) => document.querySelector(s).innerText.slice(0, 1500)", T(PLOT)))
-            page.screenshot(path=str(OUT / "_gone-debug.png"))
-            raise
-        page.wait_for_timeout(1000)
-        print("NUMBER notice:", page.evaluate("""(s) => [...document.querySelectorAll(s + ' *')].filter(e => e.children.length === 0
-            && /group/i.test(e.textContent)).map(e => e.textContent.trim()).slice(0, 8)""", T(PLOT)))
-        page.locator(f"{T(PLOT)} .tile-content").screenshot(path=str(OUT / "gstat-group-changed.png"))
-        page.context.close()
-
     if want("stored-check"):
         page = s.open(VARM_CHECK())
         pts = points(page)
         n, r = corr(pts)
         print(f"NUMBER stored per-cell-type mean against the live one: {n} genes, r = {r:.4f}")
-        say("varm×live", pts, ["Apoe", "Hlf"])
+        say("varm x live", pts, ["Chil3", "Apoe"])
+        expect("stored and live Chil3 agree to 2 decimals", round(pts["Chil3"][0], 2) == round(pts["Chil3"][1], 2), True)
         page.context.close()
+
+    if DIFFS:
+        print("DIFFERENCES FROM THE PLAN:", DIFFS)
 
 
 def main():

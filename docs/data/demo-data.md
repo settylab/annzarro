@@ -125,10 +125,10 @@ First what `bm_aging.py` writes, then what `make_annzarro_store.py` adds.
 | Key | Encoding | What it holds |
 |---|---|---|
 | `X` | CSC sparse | expression as stored in the source h5ad |
-| `layers/kompot_de_Young_smoothed`, `layers/kompot_de_Old_smoothed` | dense, chunks (1024, 1024) | Kompot's smoothed log2 expression per condition, at every cell |
-| `layers/kompot_de_Young_to_Old_fold_change` | dense | Old minus Young smoothed expression, per cell and gene |
+| `layers/kompot_de_Young_smoothed`, `layers/kompot_de_Old_smoothed` | dense, chunks (1024, 1024) | Kompot's smoothed log10 expression per condition, at every cell (on the scale of `logged_counts`) |
+| `layers/kompot_de_Young_to_Old_fold_change` | dense | Old minus Young smoothed expression, per cell and gene: a difference of log10 values, where 0.3 is a factor of two |
 | `layers/MAGIC_imputed_data` | dense | MAGIC imputation from the source data |
-| `layers/logged_counts` | CSR sparse | log2(x + 0.1) - log2(0.1) of the counts. This is Kompot's input. |
+| `layers/logged_counts` | CSR sparse | log10(x + 0.1) + 1 of the normalised counts, that is log10(x + 0.1) - log10(0.1): zero for a count of zero. This is Kompot's input. |
 | `layers/raw_counts`, `layers/normalized_counts`, `layers/cc_counts` | CSR sparse | counts from the source data |
 
 #### Cells x cells and genes x genes
@@ -156,15 +156,16 @@ First what `bm_aging.py` writes, then what `make_annzarro_store.py` adds.
 
 #### Example cells and genes
 
-The file {repro}`data_prep/demo_panelsets/examples.json` in the paper's
-{ref}`companion repository <paper-companion>` records the cells and genes
-that the guides and figures focus on. Each was chosen by a rule, not by eye:
+The tutorials focus on a few cells and genes, each chosen by a rule:
 
-- **Focus gene S100a9.** Rank 8 by Mahalanobis distance. Its mean log fold change is -0.051,
-  yet in HSCs the median fold change is -1.35.
-- **Alternative gene H2-Q7.** Rank 1. It leads the MHC class I age response.
-- **Locked HSC `HSPC_Old_1#GAAGCCCGTGGCTCTG-1`** (index 2089) and **focused monocyte
-  `Mature_Young_2#TCAATTCAGTGAGGCT-1`** (index 4236).
+- **Chil3.** Rank 72 by Mahalanobis distance; its mean log fold change is -0.061, and its mean over the 388
+  monocytes is -0.31.
+- **H2-Q7.** Rank 1. It leads the MHC class I age response.
+- **Monocyte `Mature_Young_2#TCAATTCAGTGAGGCT-1`** (index 4236) and **LMPP `HSPC_Old_2#ACTCTCGCAAACCGGA-1`**
+  (index 2335): the two cells whose fold-change rows the tutorials compare.
+- **HSC `HSPC_Old_1#GAAGCCCGTGGCTCTG-1`** (index 2089): the start of the diffusion walks.
+- The paper's figures use these and S100a9 (rank 8); {repro}`data_prep/demo_panelsets/examples.json` in the paper's
+  {ref}`companion repository <paper-companion>` records them.
 
 Cell names contain `#`. Deep links encode it; type it URL-encoded if you build an API query by hand.
 
@@ -220,8 +221,8 @@ Used in {doc}`../tutorials/cells-and-genes`; paper figure: {doc}`../paper/cells-
 
 | Slot and key | What it is | Use in the app | Checked against the paper |
 |---|---|---|---|
-| `layers/kompot_de_Young_to_Old_fold_change_zscores` | Fold change divided by Kompot's per-cell standard deviation, sqrt(σ²_Young + σ²_Old) {cite:p}`otto2025kompot` | Colour any gene by signal over noise; \|z\| > 1.96 as the noise level of cells and genes, d | 120 DE genes beyond 1.96 in the HSC, 13 in the monocyte. Apoe is the only opposite-direction gene beyond it in both. |
-| `var/hsc_fold_change`, `var/monocyte_fold_change` | The two cells' rows of the fold-change layer | Axes of cells and genes, d | Apoe +0.94 / −0.35 |
+| `layers/kompot_de_Young_to_Old_fold_change_zscores` | Fold change divided by Kompot's per-cell standard deviation, sqrt(σ²_Young + σ²_Old) {cite:p}`otto2025kompot` | Colour any gene by signal over noise; \|z\| > 1.96 as the noise level of cells and genes, d | 13 DE genes beyond 1.96 in the monocyte. |
+| `var/hsc_fold_change`, `var/monocyte_fold_change` | The two cells' rows of the fold-change layer | Axes of cells and genes, d | Chil3 −0.37 in the monocyte |
 | `var/hsc_fold_change_z`, `var/monocyte_fold_change_z` | The same rows of the z-score layer | Filter the gene table by noise level | |
 | `var/hsc_vs_monocyte_direction` | DE genes with the same or opposite sign in the two cells | Colour (cells and genes, d) | 129 same, 61 opposite |
 

@@ -45,7 +45,7 @@
     "split": {
      "source": {
       "type": "obs",
-      "key": "highres_celltype"
+      "key": "kompot_da_Young_to_Old_lfc_direction"
      }
     }
    }

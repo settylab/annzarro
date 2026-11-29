@@ -210,7 +210,10 @@ def ways_out(split_key="highres_celltype"):
 
 VIEWS_ALL = {"da-umap": da_umap, "call": call, "check": check, "by-type": by_type,
              "direction-bars": direction_bars, "celltype-filled": celltype_filled, "highres": highres,
-             "mean-lfc": mean_lfc, "da-histogram": da_histogram, "samples": samples, "ways-out": ways_out}
+             "mean-lfc": mean_lfc, "da-histogram": da_histogram, "samples": samples,
+             # the start link opens the drawn plot (coloured by the direction); the refusal of section 10 is
+             # reached by setting Color by to highres_celltype, and shot from ways_out() below
+             "ways-out": lambda: ways_out(DIRECTION)}
 
 
 def write_views():

@@ -112,6 +112,7 @@ These are the paper's Options B-D; {doc}`../paper/index` has the full walk-throu
 - **Two cells against each other.** Gene Plot, X = fold-change layer of the locked cell,
   Y = of the focused cell ({doc}`../user-guide/focus-and-lock`).
 - **Abundance.** Cell Plot coloured by obs `kompot_da_..._lfc_zscore`; Cell Table filtered on it.
+- **Read fold changes where both conditions have cells.** A fold change at a cell state compares two estimates. Where one condition has few cells nearby, its estimate rests on cells further away. Colour a second Cell Plot by `kompot_da_..._lfc` beside the fold change, or mask with a Cell Table on `..._lfc_direction` **Equals** `neutral` ({ref}`tut-cg-column`). With `groups`, Kompot reports conditions that are under-represented in a group (`check_representation`).
 
 Gene-module views need a genes × genes matrix Kompot does not write; {doc}`pairwise-matrices`
 adds Spearman correlations of the fold-change and smoothed layers.
