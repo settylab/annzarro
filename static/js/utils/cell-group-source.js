@@ -607,6 +607,76 @@ const groupAggregate = {
     symbolOf: () => ''
 };
 
+// ---------------------------------------------------------------------------------------------- the Count Plot's entry
+
+/** The panel type whose panels are cell tables, and the type of a source that reads one (utils/cell-grouping.js `wirePartitions`). */
+const TABLE_PANEL = 'cell-table';
+const TABLE_TYPE = 'table';
+const TABLE_PREFIX = `${TABLE_TYPE}:`;
+
+/** Every cell table, open or closed, in the order they were made: [{id, title, open}]. */
+function tableList() {
+    const open = new Set(PanelManager.getActivePanels().map((p) => p.getId()));
+    return PanelManager.getAllPanels().filter((p) => p && typeof p.getType === 'function' && p.getType() === TABLE_PANEL)
+        .map((p) => ({ id: p.getId(), title: p.getTitle(), open: open.has(p.getId()) }));
+}
+
+const G = VOCABULARY.aggregation.groupingEntry;
+const titled = (e) => (e.open ? e.title : G.closed(e.title));
+
+/**
+ * What the `grouping` entry of a Count Plot's first select lists (0.8.2 UX 4.6): the Cell Groupings and the Cell Tables, each
+ * by title, then "New grouping…". The stored source is the provider's own as before, `{type: 'cell-group', key}` for a
+ * grouping and `{type: 'table', key}` for a table (two levels, "in <table>" and "not in <table>"); only the picker moved, so a
+ * link made while groupings sat under layer opens the same plot. The values of the item select are `cell-group:<id>`,
+ * `table:<id>` and the new-grouping value; a Cell Plot's axes do not use any of this (they keep groupings under layer).
+ */
+const countEntry = {
+    /** The item select's content for a row holding `setting` (a grouping or a table, or none yet). */
+    content(setting) {
+        const groupings = groupingList();
+        const tables = tableList();
+        const held = setting && setting.key ? (setting.type === TABLE_TYPE ? `${TABLE_PREFIX}${setting.key}` : groupValue(setting.key)) : '';
+        const sections = [];
+        if (groupings.length) sections.push({ heading: VOCABULARY.aggregation.sections.groupings, entries: groupings.map((g) => ({ value: groupValue(g.id), text: titled(g) })) });
+        if (tables.length) sections.push({ heading: VOCABULARY.aggregation.sections.cellTables, entries: tables.map((t) => ({ value: `${TABLE_PREFIX}${t.id}`, text: titled(t) })) });
+        const loose = [];
+        if (!held) loose.push({ value: '', text: G.choose, disabled: true });
+        else if (!sections.some((g) => g.entries.some((e) => e.value === held))) {
+            // a panel that is gone stays where it was chosen, marked, so the plot keeps its source and says why
+            loose.push({ value: held, text: G.deleted((setting && setting.label) || setting.key) });
+        }
+        return { loose, sections, tail: [{ value: NEW_GROUPING, text: G.newGrouping }], chosen: held };
+    },
+    /** What a value of the item select means: `{type, key}`, `{make: true}` for "New grouping…", or null. */
+    parse(value) {
+        if (value === NEW_GROUPING) return { make: true };
+        if (typeof value !== 'string') return null;
+        if (value.startsWith(GROUP_PREFIX)) return { type: GROUP_TYPE, key: value.slice(GROUP_PREFIX.length) };
+        if (value.startsWith(TABLE_PREFIX)) return { type: TABLE_TYPE, key: value.slice(TABLE_PREFIX.length) };
+        return null;
+    },
+    /** The source of the grouping panel made beside `nextTo` ("New grouping…"), or null. */
+    make(nextTo) {
+        const made = PanelManager.createPanelNextTo(GROUPING_PANEL, nextTo);
+        return made ? { type: GROUP_TYPE, key: made.getId() } : null;
+    },
+    /** The source a row takes on switching to the entry: the one it held last (`history`), else the first grouping, else the first table; with none, a grouping with no key. */
+    first(history = {}) {
+        const groupings = groupingList();
+        const tables = tableList();
+        const was = history[GROUP_TYPE] && history[GROUP_TYPE].key;
+        if (was && groupings.some((g) => g.id === was)) return { type: GROUP_TYPE, key: was };
+        const wasTable = history[TABLE_TYPE] && history[TABLE_TYPE].key;
+        if (wasTable && tables.some((t) => t.id === wasTable)) return { type: TABLE_TYPE, key: wasTable };
+        if (groupings.length) return { type: GROUP_TYPE, key: groupings[0].id };
+        if (tables.length) return { type: TABLE_TYPE, key: tables[0].id };
+        return { type: GROUP_TYPE, key: '' };
+    },
+    /** How many levels a picked source has when it is known before the plot is asked (a table's two; a grouping's once read). */
+    levelCount: (picked) => (picked && picked.type === TABLE_TYPE ? 2 : picked && picked.type === GROUP_TYPE ? groupAggregate.levelCount(picked.key) : null)
+};
+
 // ---------------------------------------------------------------------------------------------- the provider
 
 // a plot's colour, axes and hover entries of a grouping, and a table's columns, follow their panel in a remap (CAT-9)
@@ -622,6 +692,7 @@ registerSource({
     largeAxes: ['color'],
     largeAxesReason: LARGE_AXIS_REASON,
     aggregate: groupAggregate,
+    countEntry,
     defaultSub: '',
     // a grouping's colours are its own (SHR-11): the first palette option says so, not the dataset's uns
     paletteLabel: VOCABULARY.phrase.ownColors(W.grouping),

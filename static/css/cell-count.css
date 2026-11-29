@@ -34,6 +34,8 @@
 .ccnt-row .form-select, .ccnt-row .form-control { width: auto; max-width: 13rem; }
 .ccnt-row .form-select:disabled { opacity: 0.6; }
 .ccnt-row__extra { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+/* the two levels of a cell table as an input, named beside Choose levels (0.8.2 UX 4.6) */
+.ccnt-row__levels { color: var(--az-muted); font-size: 0.75rem; }
 .ccnt-bins, .ccnt-choose { padding: 0 2px; font-size: 0.75rem; text-decoration: none; }
 .ccnt-help { color: var(--az-muted); font-size: 0.75rem; }
 

@@ -732,7 +732,15 @@ const cellExport = Object.freeze({
 /** What an aggregation is called; its symbols are utils/aggregation-symbols.js's, its names the method tables' labels. */
 const aggregation = Object.freeze({
     label: 'Aggregation',
-    sections: Object.freeze({ genes: 'Genes', cells: 'Cells', signatures: 'Gene signatures', tables: 'Gene tables', groupings: 'Cell groupings', cellTables: 'Cell tables' })
+    sections: Object.freeze({ genes: 'Genes', cells: 'Cells', signatures: 'Gene signatures', tables: 'Gene tables', groupings: 'Cell groupings', cellTables: 'Cell tables' }),
+    /** The `grouping` entry of a Count Plot's first select (0.8.2 UX 4.6): groupings and cell tables, each by title, then a new grouping. */
+    groupingEntry: Object.freeze({
+        entry: 'grouping',
+        choose: 'Choose a grouping',
+        newGrouping: `New ${word.grouping}\u2026`,
+        closed: (title) => `${title} (closed)`,
+        deleted: (title) => `${title} (deleted)`
+    })
 });
 
 const sourceType = Object.freeze({ score: 'Gene score', grouping: 'Cell Grouping', groupStatTab: 'Cell groupings' });
