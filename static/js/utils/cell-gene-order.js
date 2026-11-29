@@ -19,7 +19,7 @@
  * **Rules.**
  * - Genes: `off` keeps the source order (CXG-7). `sections` clusters each gene section on its own, across the groups;
  *   sections never mix and never move, and an aggregated row is never clustered. One section is the whole axis.
- * - Groups: `off` keeps SHR-10's order, or sorts by cells (descending, ties in that order) with `sortBySize` (CXG-13).
+ * - Groups: `off` keeps the BASE order (`input.base`, the grouping's own display order, 0.8.2; SHR-10's reply order without it), or sorts by cells (descending, ties in that order) with `sortBySize` (CXG-13).
  *   `all` clusters every group as one block, on every row; `first` clusters within each level of the first factor,
  *   whose blocks stay intact and in order, and acts as `off` for a grouping of one factor. Clustering wins over the
  *   size sort.
@@ -150,9 +150,38 @@ function compute(cluster, input, rows) {
     }));
 }
 
+/**
+ * The grouping's display order as a permutation of the reply's groups (`input.base`: the reply's index at each position), or null
+ * when there is none or it is the reply's own order. A base that is no permutation is ignored.
+ */
+function baseOf(input) {
+    const G = input.groups.length;
+    const base = input.base;
+    if (!base || base.length !== G) return null;
+    const seen = new Uint8Array(G);
+    let same = true;
+    for (let p = 0; p < G; p++) {
+        const g = base[p];
+        if (!Number.isInteger(g) || g < 0 || g >= G || seen[g]) return null;
+        seen[g] = 1;
+        if (g !== p) same = false;
+    }
+    return same ? null : Int32Array.from(base);
+}
+
+/** The same input with its groups (the matrix's columns) in base order, so every rule below reads "in order" as the base's. */
+function inBase(input, base) {
+    const G = input.groups.length;
+    const rows = G ? input.values.length / G : 0;
+    const values = new Float64Array(input.values.length);
+    for (let r = 0; r < rows; r++) for (let p = 0; p < G; p++) values[r * G + p] = input.values[r * G + base[p]];
+    return { ...input, values, groups: Array.from(base, (g) => input.groups[g]) };
+}
+
 const settingsKey = (input) => {
     const c = input.cluster;
-    return `${c.genes}|${c.groups}|${c.linkage}|${c.distance}|${input.partitionings}|${input.sortBySize ? 1 : 0}`;
+    const base = baseOf(input);
+    return `${c.genes}|${c.groups}|${c.linkage}|${c.distance}|${input.partitionings}|${input.sortBySize ? 1 : 0}|${base ? base.join(',') : ''}`;
 };
 
 /**
@@ -183,7 +212,10 @@ export function createCellGeneOrder({ cluster } = {}) {
                 && known.bars === input.bars) {
                 return known.answer;
             }
-            const answer = compute(run, input, rows);
+            // the grouping's order is the base: the rules run on the groups placed in it, and the answer maps back to the reply's index
+            const base = baseOf(input);
+            const answer = (base ? compute(run, inBase(input, base), rows).then((r) => ({ ...r, groups: Int32Array.from(r.groups, (p) => base[p]) }))
+                : compute(run, input, rows));
             const entry = { key, sections: input.sections, groups: input.groups, bars: input.bars, answer };
             shown.set(input.values, entry);
             answer.catch(() => { if (shown.get(input.values) === entry) shown.delete(input.values); });

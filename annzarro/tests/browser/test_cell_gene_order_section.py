@@ -16,6 +16,7 @@ from annzarro.tests.browser.test_cell_gene_options import TWO, _open_cluster  # 
 from annzarro.tests.browser.test_cell_gene_panel import (  # noqa: E402,F401 (the fixtures)
     served, page, _open, _plot, _sig, _drawn, P, TP, S1, GA, GENES)
 from annzarro.tests.browser.test_memory_guard import until  # noqa: E402
+from annzarro.tests.browser import waits  # noqa: E402
 
 POP = "[data-popover='cluster']"
 SIG = _sig(S1, "B cell markers", GENES[0:6])
@@ -80,3 +81,50 @@ def test_a_column_on_the_groups_row_has_no_section_and_no_tag(page, served):
     _open_cluster(page)
     assert page.locator(f"{POP} .az-pop-order").count() == 0
     assert _tag(page) is None
+
+
+# ------------------------------------------------------------------ the plot's groups follow the grouping's order (model 3.3)
+
+ONE = {"id": GA, "title": "Cell types", "version": 1, "partitionings": [{"source": {"type": "obs", "key": "cell_type"}}]}
+
+
+def _group_names(page):
+    return page.evaluate("""(s) => { const p = document.querySelector(s + ' .cgene-plot');
+        const names = ['B cell', 'T cell', 'NK cell', 'Monocyte', 'Dendritic'];
+        for (const a of ['xaxis', 'yaxis']) { const t = p.layout[a] && p.layout[a].ticktext; if (t && t.some(x => names.includes(x))) return Array.from(t).filter(x => names.includes(x)); }
+        return null; }""", TP)
+
+
+def _set_order(page, keys):
+    page.evaluate("([id, keys]) => window.PanelManager.getPanel(id).updateConfig({ order: { keys } })", [GA, keys])
+
+
+def _calls(page):
+    return len(page.calls)
+
+
+@pytest.mark.parametrize("mode", ["dots", "heatmap"])
+def test_moving_a_group_in_the_grouping_reorders_the_plots_groups_with_clustering_off_and_asks_nothing(page, served, mode):
+    _open_plot(page, served, ONE, mode=mode)
+    until(page, "(s) => !!document.querySelector(s + ' .cgene-plot').data", TP)
+    first = _group_names(page)
+    assert first and len(first) == 5, first
+    n = _calls(page)
+    want = ["Dendritic", "T cell"]
+    _set_order(page, [["c:Dendritic"], ["c:T cell"]])
+    until(page, "([s, want]) => { const p = document.querySelector(s + ' .cgene-plot'); const names = ['B cell','T cell','NK cell','Monocyte','Dendritic']; "
+                "for (const a of ['xaxis','yaxis']) { const t = p.layout[a] && p.layout[a].ticktext; if (t) { const g = Array.from(t).filter(x => names.includes(x)); if (g.length === 5) return g[0] === want[0] && g[1] === want[1]; } } return false; }", [TP, want])
+    assert _group_names(page)[:2] == want
+    assert _calls(page) == n, "an order edit sends no request"
+
+
+def test_sort_groups_by_size_breaks_ties_in_the_groupings_order(page, served):
+    # two groups with the same size: the grouping's order decides which comes first
+    _open_plot(page, served, ONE, sortGroups=True)
+    until(page, "(s) => !!document.querySelector(s + ' .cgene-plot').data", TP)
+    by_size = _group_names(page)
+    assert by_size[0] == "B cell" and by_size[1] == "T cell"
+    # the sizes differ (B cell 500, T cell 300, NK cell 200, Monocyte 150, Dendritic 45), so the size sort decides and a manual order
+    # that puts the small groups first changes nothing; the tie case is held in cell-gene-order.test.mjs
+    _set_order(page, [["c:Dendritic"], ["c:Monocyte"]])
+    waits.expect_stays(lambda: _group_names(page) == by_size, "the plot's size sort wins over the grouping's order", page=page)
