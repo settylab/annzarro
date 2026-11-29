@@ -235,7 +235,7 @@ def test_switching_x_from_a_signature_to_obs_leaves_no_method_or_layer_and_the_p
     assert page.locator(f"{_row('x')} .axis-agg-btn").count() == 0
 
 
-def test_split_by_another_column_on_a_layer_row_opens_the_item_list_with_groupings_over_the_cap_greyed_in_their_section(page, served):
+def test_split_by_another_column_on_a_grouping_row_opens_the_item_list_with_groupings_over_the_cap_greyed_in_their_section(page, served):
     # a 2D histogram colours up to 8 levels: Color by Grouping 2 with 12 kept levels is refused before any request
     big = {"id": "cell-grouping-B", "title": "Grouping 2", "version": 1, "partitionings": [{"source": {"type": "obs", "key": "sample"}}]}
     count = cc._count(mode="hist2d", x={"source": {"type": "obs", "key": "depth"}}, y={"source": {"type": "obs", "key": "score"}},
