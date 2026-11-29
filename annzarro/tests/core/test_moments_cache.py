@@ -294,3 +294,37 @@ def test_on_a_remote_listing_a_changed_etag_changes_the_block_signature_and_no_r
     b = view({"data": {(0,): (10, "etag-a"), (1,): (10, "etag-c")}, "indptr": {}}).snapshot(1)
     assert a.blocks[0].sig == b.blocks[0].sig and a.blocks[1].sig != b.blocks[1].sig and a.layer_sig != b.layer_sig
     assert all(blk.newest is None for blk in a.blocks), "no mtime: nothing is held back as too young"
+
+
+@pytest.mark.parametrize("how", ["close", "deadline"])
+def test_a_build_ended_by_closing_the_stream_keeps_the_blocks_it_built(tmp_path, x, monkeypatch, how):
+    """The Try-anyway deadline (and a client that goes away) ends the build by closing its generator, not by ScoreCancelled:
+    the blocks summed so far, less than one checkpoint's worth, are kept and the next build resumes from them."""
+    if zarr_compat.SHARDED:
+        pytest.skip("one shard is one block")
+    path = make(tmp_path, x, "csc")
+    monkeypatch.setattr(mc, "CHECKPOINT_BLOCKS", 1000)          # nothing is checkpointed before the end
+    total = assess(path).blocks
+    assert total > 8
+    view = _view(path)
+    steps = mc.ensure(view)
+    seen = 0
+    while seen < 5:                                             # five blocks done, as progress events say
+        event = next(steps)
+        seen += 1 if event["done"] else 0
+    if how == "close":
+        steps.close()
+    else:
+        class Deadline(BaseException):
+            """What a deadline that unwinds the worker looks like."""
+        with pytest.raises(Deadline):
+            steps.throw(Deadline())
+    state = mc._load(mc.file_path(view))
+    kept = [i for i, b in enumerate(state.meta["blocks"]) if b["done"]]
+    assert len(kept) >= 5 and not os.path.exists(mc._BuildLock(mc.file_path(view)).path), (kept, "lock released too")
+    reads = []
+    monkeypatch.setattr(mc, "_on_block_read", reads.append)
+    ref, _ = build(path)
+    assert sorted(reads) == [i for i in range(total) if i not in kept]
+    n, mean, sd, *_ = truth(x)
+    np.testing.assert_allclose(ref.sd, sd, rtol=1e-12, atol=1e-13)
