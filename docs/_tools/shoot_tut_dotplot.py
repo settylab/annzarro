@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 from datetime import date
 from pathlib import Path
@@ -122,18 +123,33 @@ def finish(prefix="dotplot-"):
             im.quantize(colors=256, method=Image.Quantize.MEDIANCUT).save(path, optimize=True)
 
 
+
+def refuse_busy_port(port: int) -> None:
+    """A docs page must come from the server this script starts: stop if something already answers on the port."""
+    import socket
+    with socket.socket() as s:
+        s.settimeout(1)
+        if s.connect_ex(("127.0.0.1", port)) == 0:
+            raise SystemExit(f"STEP FAILED: port {port} already answers; refusing to attach to a server this script did not start")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--port", type=int, default=8861)
+    ap.add_argument("--part2-only", action="store_true", help="skip Part 1 (its screenshots stay as they are)")
     args = ap.parse_args()
+    refuse_busy_port(args.port)
     d = data_dir_with(STORE)
     OUT.mkdir(parents=True, exist_ok=True)
     with Session(port=args.port, out=OUT, data_dir=d) as sh:
         log = sh.log.append
         log(f"date of the shots: {date.today().isoformat()}")
         page = open_plain(sh, d / STORE, viewport={"width": 1600, "height": 1400})
-        shoot(sh, page, log)
-    finish()
+        if args.part2_only:
+            part2(sh, page, log)
+        else:
+            shoot(sh, page, log)
+    finish("dotplot-fc-" if args.part2_only else "dotplot-")
 
 
 def hover_table(page, pid):
@@ -252,31 +268,105 @@ def shoot(sh, page, log):
         page.locator("[data-popover]").get_by_text("Download CSV", exact=True).first.click()
     path = dl.value.path()
     csv = Path(path).read_text()
-    Path("/tmp/dotplot-markers.csv").write_text(csv)
+    Path(SCRATCH + "/dotplot-markers.csv").write_text(csv)
     log("CSV head: " + " || ".join(csv.splitlines()[:4]))
     page.keyboard.press("Escape")
     part2(sh, page, log, cg)
 
 
-def part2(sh, page, log, cg1):
+TEN = ["Neutrophil", "LMPP", "Ery P", "Pre-B cell", "Monocyte", "Mono P", "MKP", "Myelo P", "Immature B cell", "CLP"]
+CHECKS = []
+SCRATCH = os.environ.get("DOCS_SCRATCH", "/tmp")
+
+
+def expect(log, what, got, want):
+    """Compare a number the page quotes with the plan's offline value; a difference is logged, collected and reported."""
+    ok = got == want
+    CHECKS.append((what, got, want, ok))
+    log(f"CHECK {'ok  ' if ok else 'DIFF'} {what}: app {got!r}, plan {want!r}")
+
+
+def ten_cell_types(page, log):
+    """A Cell Grouping `Ten cell types` on midres_celltype with ten levels ticked and the rest left out of all groups."""
+    cgp = add_panel(page, "cell-grouping")
+    gt = T(cgp)
+    page.locator(f"{gt} button.cgrp-add").first.click()
+    page.wait_for_timeout(500)
+    page.locator("button.cgrp-add-item:visible").filter(has_text="Column").first.click()
+    page.wait_for_timeout(600)
+    sels = page.locator(f"{gt} select[class*='cgrp-addrow']")
+    sels.nth(0).select_option("obs")
+    page.wait_for_timeout(300)
+    sels.nth(1).select_option("midres_celltype")
+    page.locator(f"{gt} button.btn-primary", has_text="Add").first.click()
+    page.wait_for_timeout(2500)
+    rename(page, cgp, "Ten cell types")
+    page.wait_for_timeout(800)
+    page.locator(f"{gt} button", has_text="Edit").first.click()
+    page.wait_for_timeout(700)
+    pop = page.locator("[data-popover]").filter(has_text="Levels of midres_celltype").first
+    pop.get_by_text("Tick none", exact=True).click()
+    page.wait_for_timeout(500)
+    for lvl in TEN:
+        pop.locator(f"input[type=checkbox][aria-label='{lvl}']").check()
+        page.wait_for_timeout(200)
+    pop.get_by_text("Leave out of all groups", exact=True).click()
+    page.wait_for_timeout(1500)
+    page.keyboard.press("Escape")
+    page.wait_for_timeout(1000)
+    txt = page.inner_text(gt).replace("\n", " | ")
+    log("Ten cell types grouping: " + txt[:400])
+    expect(log, "Ten cell types: 10 groups", "10 groups" in txt, True)
+    expect(log, "Ten cell types: cells in a group", "6,540 of 8,090" in txt, True)
+    return cgp
+
+
+def add_gene_section(page, t, name):
+    page.locator(f"{t} button.cgene-add").first.click()
+    page.wait_for_timeout(400)
+    page.locator("button.cgene-add-item:visible").filter(has_text=name).first.click()
+    page.wait_for_timeout(1500)
+
+
+def fc_heatmap(page, t):
+    page.locator(f"{t} select.cgene-color-layer").select_option(FC)
+    page.wait_for_timeout(2500)
+    page.locator(f"{t} select.cgene-mode").select_option(label="Heatmap")
+    page.wait_for_timeout(2500)
+    page.locator(f"{t} button.cgene-color-btn").first.click()
+    page.wait_for_timeout(500)
+    page.locator('[data-popover] select[data-option="colorScale"]').select_option("RdBu")
+    page.wait_for_timeout(800)
+    page.locator('[data-popover] input[data-option="center"]').fill("0")
+    page.locator('[data-popover] input[data-option="center"]').press("Enter")
+    page.wait_for_timeout(1500)
+    page.keyboard.press("Escape")
+    page.keyboard.press("Escape")
+    page.wait_for_timeout(800)
+
+
+def part2(sh, page, log, cg1=None):
     # ---- part 2: Kompot's fold change
     page.evaluate("() => window.scrollTo(0, 0)")
     de = make_gene_table(page, "Kompot DE genes",
                          [("var", "kompot_de_Young_to_Old_is_de"), ("var", "kompot_de_Young_to_Old_mahalanobis"), ("var", "kompot_de_Young_to_Old_mean_lfc")],
                          [("kompot_de_Young_to_Old_is_de", "Equals", "Yes")], log)
-    log("strip of the table: " + page.locator(f"{T(de)} .table-status, {T(de)} .dataTables_info").first.inner_text())
+    strip = page.locator(f"{T(de)} .table-status, {T(de)} .dataTables_info").first.inner_text()
+    log("strip of the table: " + strip)
+    expect(log, "called genes", "of 190 entries" in strip, True)
     shot_tile(page, de, "dotplot-de-table")
+    # ---- step 8: the ten cell types, the second Cell-Gene Plot
+    grp = ten_cell_types(page, log)
     cg = add_panel(page, "cell-gene")
     t = T(cg)
-    page.locator(f"{t} select.cgene-axis-type").select_option("obs")
-    page.locator(f"{t} select.cgene-axis-key").select_option("midres_celltype")
-    page.locator(f"{t} button.cgene-add").first.click()
-    page.wait_for_timeout(300)
-    page.locator("button.cgene-add-item").filter(has_text="Kompot DE genes").first.click()
+    rename(page, cg, "Cell-Gene Plot 2")          # the page's second plot, whether or not Part 1 was shot in this run
+    page.locator(f"{t} select.cgene-axis-type").select_option(label="Cell Grouping")
+    page.wait_for_timeout(500)
+    page.locator(f"{t} select.cgene-axis-key").select_option(label="Ten cell types")
     page.wait_for_timeout(1500)
+    add_gene_section(page, t, "Kompot DE genes")
     page.locator(f"{t} select.cgene-color-layer").select_option(FC)
     page.wait_for_timeout(2500)
-    # Fraction of cells on this layer is greyed
     page.locator(f"{t} button.cgene-size").first.click()
     page.wait_for_timeout(500)
     log("Size list on the fold-change layer (if any): " + json.dumps(page.evaluate("() => [...document.querySelectorAll('.axis-agg-item')].map(e => [e.dataset.agg, e.disabled, e.title])")))
@@ -300,8 +390,8 @@ def part2(sh, page, log, cg1):
     page.keyboard.press("Escape")
     page.wait_for_timeout(800)
     shot_tile(page, cg, "dotplot-fc-heatmap")
-    save_view(page, "fold-change", [de, cg], [], "Dot plot tutorial: Kompot's fold change")
-    fc = csv_of(page, cg, "/tmp/dotplot-fc.csv")
+    save_view(page, "fold-change", [de, cg], [grp], "Dot plot tutorial: Kompot's fold change")
+    fc = csv_of(page, cg, SCRATCH + "/dotplot-fc.csv")
     report_fc(fc, log)
     # genes clustered within sections
     page.locator(f"{t} button.cgene-cluster-btn").first.click()
@@ -311,53 +401,71 @@ def part2(sh, page, log, cg1):
     page.keyboard.press("Escape")
     page.wait_for_timeout(600)
     shot_tile(page, cg, "dotplot-fc-clustered")
-    modules(sh, page, log, de)
-    # finer groups, axes swapped
-    page.locator(f"{t} select.cgene-axis-key").select_option("highres_celltype")
-    page.wait_for_timeout(3000)
-    page.wait_for_timeout(1500)
-    shot_tile(page, cg, "dotplot-fc-highres")
-    fc2 = csv_of(page, cg, "/tmp/dotplot-fc-highres.csv")
-    log(f"highres CSV rows: {len(fc2)}; groups: {fc2['Group'].nunique()}")
+    sections(sh, page, log, de, grp)
     sys.stdout.flush()
+    bad = [c for c in CHECKS if not c[3]]
+    log(f"CHECKS: {len(CHECKS) - len(bad)} ok, {len(bad)} differ from the plan")
+    for what, got, want, _ in bad:
+        log(f"  DIFF {what}: app {got!r}, plan {want!r}")
 
 
-def modules(sh, page, log, de):
-    """The three stored modules of the 190 genes as three sections of a third plot, each clustered within itself."""
-    mods = [make_gene_table(page, f"Module {k}", [("var", "gene_module_k3")], [("gene_module_k3", "Equals", f"module {k}")], log) for k in (1, 2, 3)]
+def sections(sh, page, log, de, grp):
+    """Three gene tables cut from the stored mean fold change, as three sections of a third plot, each clustered within itself."""
+    MLFC = "kompot_de_Young_to_Old_mean_lfc"
+    specs = [("Up over all cells", ("Greater Than", "0.05"), 62), ("Down over all cells", ("Less Than", "-0.05"), 28), ("Near zero over all cells", ("Between", ("-0.05", "0.05")), 100)]
+    tabs = []
+    for title, (cond, val), want in specs:
+        pid = make_gene_table(page, title, [("var", "kompot_de_Young_to_Old_is_de"), ("var", MLFC)],
+                              [("kompot_de_Young_to_Old_is_de", "Equals", "Yes")] + ([(MLFC, cond, val)] if cond != "Between" else []), log)
+        if cond == "Between":
+            tt = T(pid)
+            page.locator(f"{tt} button", has_text="Add Condition").first.click()
+            page.wait_for_timeout(800)
+            c = page.locator(f"{tt} .dtsb-criteria").nth(1)
+            c.locator(".dtsb-data").select_option(label=MLFC)
+            page.wait_for_timeout(600)
+            c.locator(".dtsb-condition").select_option(label="Between")
+            page.wait_for_timeout(600)
+            ins = c.locator("input.dtsb-value")
+            log(f"Between inputs: {ins.count()}")
+            ins.nth(0).fill(val[0])
+            ins.nth(1).fill(val[1])
+            ins.nth(1).press("Tab")
+            page.wait_for_timeout(1500)
+        n = page.evaluate("(i) => window.PanelManager.getPanel(i).getConfig().currentEntries.length", pid)
+        expect(log, f"{title} genes", n, want)
+        tabs.append(pid)
     cg = add_panel(page, "cell-gene")
     t = T(cg)
-    page.locator(f"{t} select.cgene-axis-type").select_option("obs")
-    page.locator(f"{t} select.cgene-axis-key").select_option("midres_celltype")
-    for k in (1, 2, 3):
-        page.locator(f"{t} button.cgene-add").first.click()
-        page.wait_for_timeout(300)
-        page.locator("button.cgene-add-item").filter(has_text=f"Module {k}").first.click()
-        page.wait_for_timeout(1200)
-    page.locator(f"{t} select.cgene-color-layer").select_option(FC)
-    page.wait_for_timeout(2500)
-    page.locator(f"{t} select.cgene-mode").select_option(label="Heatmap")
-    page.wait_for_timeout(2500)
-    page.locator(f"{t} button.cgene-color-btn").first.click()
+    rename(page, cg, "Cell-Gene Plot 3")
+    page.locator(f"{t} select.cgene-axis-type").select_option(label="Cell Grouping")
     page.wait_for_timeout(500)
-    page.locator('[data-popover] select[data-option="colorScale"]').select_option("RdBu")
-    page.locator('[data-popover] input[data-option="center"]').fill("0")
-    page.locator('[data-popover] input[data-option="center"]').press("Enter")
-    page.wait_for_timeout(1000)
-    page.keyboard.press("Escape")
-    page.keyboard.press("Escape")
+    page.locator(f"{t} select.cgene-axis-key").select_option(label="Ten cell types")
+    page.wait_for_timeout(1500)
+    for title, _, _ in specs:
+        add_gene_section(page, t, title)
+    fc_heatmap(page, t)
     page.locator(f"{t} button.cgene-cluster-btn").first.click()
     page.wait_for_timeout(500)
     popover_click(page, "Within sections")
     page.keyboard.press("Escape")
     page.wait_for_timeout(1500)
-    shot_tile(page, cg, "dotplot-fc-modules")
-    save_view(page, "modules", [cg], mods + [de], "Dot plot tutorial: the three modules")
-    df = csv_of(page, cg, "/tmp/dotplot-fc-modules.csv")
+    shot_tile(page, cg, "dotplot-fc-sections")
+    save_view(page, "sections", [cg], tabs + [de, grp], "Dot plot tutorial: the three sections")
+    df = csv_of(page, cg, SCRATCH + "/dotplot-fc-sections.csv")
     col = [c for c in df.columns if c.startswith("Mean")][0]
+    rows = {}
     for sec, part in df.groupby("Section"):
         g = part.groupby("Group")[col].mean()
-        log(f"  {sec}: {part['Row'].nunique()} genes; mean fold change HSC {g['HSC']:.2f}, Monocyte {g['Monocyte']:.2f}, Treg {g['Treg']:.2f}, Neutrophil {g['Neutrophil']:.2f}")
+        rows[sec] = g
+        log(f"  {sec}: {part['Row'].nunique()} genes; mean fold change by cell type: " + ", ".join(f"{k} {v:+.3f}" for k, v in g.items()))
+        log(f"    range {g.min():+.3f} to {g.max():+.3f}; Monocyte {g['Monocyte']:+.3f}")
+    # the exceptions the page names, read from the near-zero section
+    near = df[df["Section"].astype(str).str.startswith("Near")]
+    for gene in ("Apoe", "Pbx1"):
+        r = near[near["Row"] == gene]
+        if len(r):
+            log(f"  {gene} in the near-zero section: " + ", ".join(f"{a} {b:+.2f}" for a, b in zip(r["Group"], r[col])))
 
 
 def csv_of(page, pid, where):
@@ -376,16 +484,19 @@ def csv_of(page, pid, where):
 def report_fc(df, log):
     col = [c for c in df.columns if c.startswith("Mean") or c.startswith("Fold")][0]
     log(f"fold-change CSV: {len(df)} rows, columns {list(df.columns)}")
+    expect(log, "fold-change CSV rows", len(df), 1900)
     g = df.pivot_table(index="Row", columns="Group", values=col)
-    log(f"genes {g.shape[0]}, groups {g.shape[1]}")
-    for gene in ("H2-Q7", "S100a9", "S100a8", "Apoe", "Mt1", "Fosb"):
+    log(f"genes {g.shape[0]}, groups {g.shape[1]}: {list(g.columns)}")
+    for gene in ("H2-Q7", "H2-Q6", "Ifi27", "Chil3", "Prtn3", "Apoe", "Pbx1"):
         if gene in g.index:
-            r = g.loc[gene]
-            log(f"  {gene}: HSC {r.get('HSC'):.2f}, Monocyte {r.get('Monocyte'):.2f}, Neutrophil {r.get('Neutrophil'):.2f}")
-    for grp in ("HSC", "Monocyte", "Neutrophil", "T cell", "Mature B cell"):
-        if grp in g.columns:
-            log(f"  |fold change| above 0.25 in {grp}: {(g[grp].abs() > 0.25).sum()}; mean |fc| {g[grp].abs().mean():.2f}")
-    log(f"  most red gene in HSC: {g['HSC'].idxmax()} {g['HSC'].max():.2f}; bluest {g['HSC'].idxmin()} {g['HSC'].min():.2f}")
+            log(f"  {gene}: " + ", ".join(f"{c} {v:+.2f}" for c, v in g.loc[gene].items()))
+    want = {"Neutrophil": 2, "LMPP": 8, "Ery P": 5, "Pre-B cell": 5, "Monocyte": 9, "Mono P": 2, "MKP": 6, "Myelo P": 2, "Immature B cell": 8, "CLP": 10}
+    for grp in g.columns:
+        n = int((g[grp].abs() > 0.25).sum())
+        log(f"  |fold change| above 0.25 in {grp}: {n}; mean |fc| {g[grp].abs().mean():.2f}")
+        if grp in want:
+            expect(log, f"beyond 0.25 in {grp}", n, want[grp])
+    expect(log, "H2-Q7 above +0.1 in all ten", bool((g.loc["H2-Q7"] > 0.1).all()), True)
 
 
 if __name__ == "__main__":

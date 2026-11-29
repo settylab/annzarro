@@ -1,6 +1,6 @@
 {
  "name": "Dot plot tutorial: Kompot's fold change",
- "timestamp": "2026-11-26T09:19:47+00:00",
+ "timestamp": "2026-11-29T00:24:40+00:00",
  "dataset": "bm_aging_annzarro.zarr",
  "datasetName": "bm_aging_annzarro",
  "constants": {
@@ -11,12 +11,12 @@
   }
  },
  "panelConfigs": {
-  "gene-table-1795684763128": {
-   "id": "gene-table-1795684763128",
+  "gene-table-1795911842294": {
+   "id": "gene-table-1795911842294",
    "type": "gene-table",
    "title": "Kompot DE genes",
    "config": {
-    "id": "gene-table-1795684763128",
+    "id": "gene-table-1795911842294",
     "title": "Kompot DE genes",
     "columns": [
      {
@@ -61,12 +61,12 @@
    },
    "isSelectionTile": false
   },
-  "cell-gene-1795684773393": {
-   "id": "cell-gene-1795684773393",
+  "cell-gene-1795911864810": {
+   "id": "cell-gene-1795911864810",
    "type": "cell-gene",
    "title": "Cell-Gene Plot 2",
    "config": {
-    "id": "cell-gene-1795684773393",
+    "id": "cell-gene-1795911864810",
     "title": "Cell-Gene Plot 2",
     "styleDefault": true,
     "fontModel": 2,
@@ -82,16 +82,48 @@
     },
     "sections": [
      {
-      "source": "gene-table-1795684763128",
+      "source": "gene-table-1795911842294",
       "rows": "genes"
      }
     ],
     "cellAxis": {
-     "type": "obs",
-     "key": "midres_celltype"
+     "type": "cell-group",
+     "key": "cell-grouping-1795911852477"
     },
     "colorScale": "RdBu",
     "center": 0
+   },
+   "isSelectionTile": false
+  },
+  "cell-grouping-1795911852477": {
+   "id": "cell-grouping-1795911852477",
+   "type": "cell-grouping",
+   "title": "Ten cell types",
+   "config": {
+    "id": "cell-grouping-1795911852477",
+    "title": "Ten cell types",
+    "version": 1,
+    "partitionings": [
+     {
+      "source": {
+       "type": "obs",
+       "key": "midres_celltype"
+      },
+      "levels": [
+       "c:Neutrophil",
+       "c:LMPP",
+       "c:Ery P",
+       "c:Pre-B cell",
+       "c:Monocyte",
+       "c:Mono P",
+       "c:MKP",
+       "c:Myelo P",
+       "c:Immature B cell",
+       "c:CLP"
+      ],
+      "rest": "exclude"
+     }
+    ]
    },
    "isSelectionTile": false
   }
@@ -124,24 +156,25 @@
      "children": [
       {
        "type": "tile",
-       "id": "gene-table-1795684763128",
+       "id": "gene-table-1795911842294",
        "controlsVisible": false
       },
       {
        "type": "tile",
-       "id": "cell-gene-1795684773393",
+       "id": "cell-gene-1795911864810",
        "controlsVisible": false
       }
      ]
     }
    ],
    "controlState": {
-    "gene-table-1795684763128": false,
-    "cell-gene-1795684773393": false
+    "gene-table-1795911842294": false,
+    "cell-gene-1795911864810": false,
+    "cell-grouping-1795911852477": false
    },
    "panelConfigs": {
-    "gene-table-1795684763128": {
-     "id": "gene-table-1795684763128",
+    "gene-table-1795911842294": {
+     "id": "gene-table-1795911842294",
      "title": "Kompot DE genes",
      "columns": [
       {
@@ -184,8 +217,8 @@
      "filteredGenes": null,
      "scoreOptions": null
     },
-    "cell-gene-1795684773393": {
-     "id": "cell-gene-1795684773393",
+    "cell-gene-1795911864810": {
+     "id": "cell-gene-1795911864810",
      "title": "Cell-Gene Plot 2",
      "styleDefault": true,
      "fontModel": 2,
@@ -201,23 +234,49 @@
      },
      "sections": [
       {
-       "source": "gene-table-1795684763128",
+       "source": "gene-table-1795911842294",
        "rows": "genes"
       }
      ],
      "cellAxis": {
-      "type": "obs",
-      "key": "midres_celltype"
+      "type": "cell-group",
+      "key": "cell-grouping-1795911852477"
      },
      "colorScale": "RdBu",
      "center": 0
+    },
+    "cell-grouping-1795911852477": {
+     "id": "cell-grouping-1795911852477",
+     "title": "Ten cell types",
+     "version": 1,
+     "partitionings": [
+      {
+       "source": {
+        "type": "obs",
+        "key": "midres_celltype"
+       },
+       "levels": [
+        "c:Neutrophil",
+        "c:LMPP",
+        "c:Ery P",
+        "c:Pre-B cell",
+        "c:Monocyte",
+        "c:Mono P",
+        "c:MKP",
+        "c:Myelo P",
+        "c:Immature B cell",
+        "c:CLP"
+       ],
+       "rest": "exclude"
+      }
+     ]
     }
    }
   },
   "store": {
    "path": "bm_aging_annzarro.zarr",
    "name": "bm_aging_annzarro.zarr",
-   "abs": "/var/folders/h_/5f32jgps7yq4np44vpfbx4300000gn/T/tutorial-data-lhnjgzdq/bm_aging_annzarro.zarr",
+   "abs": "/var/folders/h_/5f32jgps7yq4np44vpfbx4300000gn/T/tutorial-data-ioj63u6i/bm_aging_annzarro.zarr",
    "fp": {
     "v": 1,
     "n_obs": 8090,
@@ -392,6 +451,6 @@
     }
    }
   },
-  "annzarro": "0.7.6"
+  "annzarro": "0.8.1"
  }
 }

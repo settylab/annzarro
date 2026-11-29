@@ -20,11 +20,10 @@ of each group ({doc}`../user-guide/cell-gene-plot`).
 | Slot | Key | Used for |
 |---|---|---|
 | `obs` | `midres_celltype` | the 19 cell types, as the groups of the plot |
-| `obs` | `highres_celltype` | the 31 finer cell types of step 11 |
+| `obs` | `Age`, `kompot_da_Young_to_Old_lfc_direction` | the rule behind the ten cell types of step 8: cells of each age, and the stored abundance call |
 | `layers` | `logged_counts`, `raw_counts` | the markers: colour from the log values, dot size from the counts |
 | `layers` | `kompot_de_Young_to_Old_fold_change` | Kompot's fold change (Old minus Young) per cell and gene, signed |
-| `var` | `kompot_de_Young_to_Old_is_de`, `kompot_de_Young_to_Old_mahalanobis`, `kompot_de_Young_to_Old_mean_lfc` | the 190 genes Kompot calls, and the volcano's two axes |
-| `var` | `gene_module_k3` | three gene modules of those 190 genes |
+| `var` | `kompot_de_Young_to_Old_is_de`, `kompot_de_Young_to_Old_mahalanobis`, `kompot_de_Young_to_Old_mean_lfc` | the 190 genes Kompot calls, their significance, and the mean fold change that cuts the three sections of step 10 |
 
 Every number below was read from the application on the store as deposited, by `docs/_tools/shoot_tut_dotplot.py`, which
 performs the steps in a headless browser.
@@ -211,10 +210,15 @@ A gene table is a gene list, and every panel that takes genes takes it.
 
 ### 8. A second Cell-Gene Plot of the fold change
 
-1. Add a second **Cell-Gene Plot**, **Groups** **obs** `midres_celltype`, and **Add genes ▾** **Kompot DE genes**.
-2. Set the **Color** layer to `kompot_de_Young_to_Old_fold_change`. The colour is now the mean fold change of each gene
+1. Add a **Cell Grouping** on `midres_celltype`, rename it `Ten cell types`, and in **Edit ▾** press **Tick none**, tick
+   Neutrophil, LMPP, Ery P, Pre-B cell, Monocyte, Mono P, MKP, Myelo P, Immature B cell and CLP, then press **Leave out of
+   all groups**. These are the cell types with at least 90 cells of each age in which the stored abundance result calls at
+   least nine in ten of the cells `neutral`. The panel reads "10 groups · 6,540 of 8,090 cells in a group".
+2. Add a second **Cell-Gene Plot**, **Groups** **Cell Grouping** `Ten cell types`, and **Add genes ▾** **Kompot DE
+   genes**.
+3. Set the **Color** layer to `kompot_de_Young_to_Old_fold_change`. The colour is now the mean fold change of each gene
    in each cell type.
-3. Press the **x̄** button. **Fraction of cells** and **Mean of expressing cells** are greyed: "Fraction of cells cannot be
+4. Press the **x̄** button. **Fraction of cells** and **Mean of expressing cells** are greyed: "Fraction of cells cannot be
    computed on 'kompot_de_Young_to_Old_fold_change': it has negative values. Choose a layer." The layer is signed, so
    a share above zero means nothing.
 
@@ -225,43 +229,40 @@ A gene table is a gene list, and every panel that takes genes takes it.
 On a signed layer the statistics that count cells above zero are greyed, each with its reason.
 ```
 
-4. In **Mode** **Dots**, the default, colour is the mean fold change and dot size the fraction of cells with a count
+5. In **Mode** **Dots**, the default, colour is the mean fold change and dot size the fraction of cells with a count
    above zero (the **Size** layer stays `raw_counts`). For 190 genes the dots are small; set **Mode** to
    **Heatmap**. In **Color ▾** choose the colour scale **RdBu** and type `0` into **Center**, so that zero is the pale
    middle and gains are red.
+
+The fold change is a difference of log10 expression: 0.3 is a factor of two, 1 a factor of ten.
 
 (tut-dotplot-fc-read)=
 ### 9. Read it
 
 ```{figure} ../_static/screens/tutorials/dotplot-fc-heatmap.png
 :class: screenshot
-:alt: A heatmap of 190 genes by 19 cell types in a red and blue diverging scale centred on zero. The HSC row carries the strongest colours.
+:alt: A heatmap of 190 genes by ten cell types in a red and blue diverging scale centred on zero. No row stands out.
 
-The stored mean fold change, 190 genes by 19 cell types.
+The stored mean fold change, 190 genes by ten cell types.
 ```
 
-HSC carries the most colour. Of the 190 genes, 126 have a mean fold change beyond 0.25 in absolute value in HSC, against
-9 in Monocyte, 14 in T cell, 12 in Mature B cell and 2 in Neutrophil. The mean absolute fold change is 0.39 in HSC, and
-0.06 to 0.11 in most others. Treg (97 genes beyond 0.25, 55 cells) and ILC (57 genes, 13 cells) also stand out; they are
-small groups, so their means rest on few cells.
+No row stands out. The number of genes beyond 0.25 in absolute value runs from 2 (Neutrophil, Mono P, Myelo P) to 10
+(CLP), with 9 in Monocyte. The plot is read by gene. Three genes, with the mean over all cells in the last column (the
+`var` column `kompot_de_Young_to_Old_mean_lfc`):
 
-Three genes show what a summary over all cells misses (the last column is the gene's `var` column of that name):
-
-| Gene | HSC | Monocyte | Neutrophil | `mean_lfc` over all cells |
+| Gene | Monocyte | Neutrophil | LMPP | `mean_lfc` over all cells |
 |---|---|---|---|---|
-| `H2-Q7` | +0.76 | +0.30 | +0.24 | +0.372 |
-| `S100a9` | -1.20 | -0.04 | +0.05 | -0.051 |
-| `Apoe` | +0.81 | -0.32 | -0.05 | -0.039 |
+| `H2-Q7` | +0.30 | +0.24 | +0.41 | +0.372 |
+| `Chil3` | -0.31 | -0.05 | -0.03 | -0.061 |
+| `Prtn3` | +0.31 | -0.01 | +0.09 | +0.054 |
 
-`H2-Q7` is red in nearly every cell type: a response everywhere. `S100a9` and `S100a8` (-1.16 in HSC) are deep blue in
-HSC and white elsewhere, so over all cells their mean is close to zero (-0.051), though they are among the strongest
-changes in stem cells. `Apoe` is red in HSC and blue in Monocyte: the same gene changes in opposite directions in two
-cell types, and the all-cell mean (-0.039) hides both. The most positive HSC value is `Ifitm1` (+0.99), the most
-negative `S100a9`.
+`H2-Q7` is red in every row: a response everywhere (above +0.1 in all ten cell types, as are `H2-Q6` and `Ifi27`).
+`Chil3` is blue in Monocyte and Mono P and pale elsewhere, and `Prtn3` is red in Monocyte only, so over all cells both
+means are close to zero. A summary over all cells can hide a change that happens in one cell type.
 
 Reading one cell type against another, cell by cell, is the subject of {doc}`compare-cell-states`.
 
-### 10. Cluster the genes: modules
+### 10. Cluster the genes, in sections
 
 1. **Cluster ▾**, **Cluster genes** **Within sections**. Genes with similar profiles across cell types move together.
 
@@ -272,40 +273,31 @@ Reading one cell type against another, cell by cell, is the subject of {doc}`com
 The genes clustered within their one section.
 ```
 
-2. The store has three modules of these genes, `gene_module_k3`, made in Python. Add one **Gene Table** per module (the
-   column `gene_module_k3` and the condition **Equals** `module 1`, `module 2`, `module 3`), name them **Module 1** to
-   **Module 3**, and add them as three sections of a third Cell-Gene Plot with the same layer, colours and
-   **Cluster genes** **Within sections**. The tables hold 87, 68 and 35 genes.
+2. Add three **Gene Tables** from cut-offs on the stored result, each with `kompot_de_Young_to_Old_is_de` **Equals**
+   `Yes`: `Up over all cells` (`kompot_de_Young_to_Old_mean_lfc` **Greater Than** `0.05`), `Down over all cells` (**Less
+   Than** `-0.05`) and `Near zero over all cells` (**Between** `-0.05` and `0.05`). They hold 62, 28 and 100 genes. Add
+   them as three sections of a third Cell-Gene Plot with the same groups, layer, colours and **Cluster genes**
+   **Within sections**.
 
-```{figure} ../_static/screens/tutorials/dotplot-fc-modules.png
+```{figure} ../_static/screens/tutorials/dotplot-fc-sections.png
 :class: screenshot
-:alt: Three heatmap sections, Module 1, Module 2 and Module 3, of the fold-change layer over 19 cell types, each clustered inside itself. Module 1 is red in HSC, modules 2 and 3 blue.
+:alt: Three heatmap sections, Up over all cells, Down over all cells and Near zero over all cells, of the fold-change layer over ten cell types, each clustered inside itself.
 
-The three stored modules. Module 1 is red in HSC; modules 2 and 3 are blue.
+The three sections cut from the stored mean fold change. The first is mostly red at every cell type, the second mostly blue.
 ```
 
-::::{dropdown} Start here: the three module tables and their plot (step 10)
-```{literalinclude} ../_static/panelsets/tutorials/tut-dotplot-modules.url.txt
+::::{dropdown} Start here: the three gene tables and their plot (step 10)
+```{literalinclude} ../_static/panelsets/tutorials/tut-dotplot-sections.url.txt
 :language: text
 ```
-Panel set file: {download}`tut-dotplot-modules.json <../_static/panelsets/tutorials/tut-dotplot-modules.json>`.
+Panel set file: {download}`tut-dotplot-sections.json <../_static/panelsets/tutorials/tut-dotplot-sections.json>`.
 ::::
 
-The modules behave as blocks. In HSC the mean fold change is +0.46 for module 1, -0.30 for module 2 and -0.34 for
-module 3; in Monocyte it is +0.08, -0.02 and -0.01. The modules say which genes go up or down together in stem cells,
-and that the rest of the cell types hardly move.
+The first two sections are blocks at every cell type: the mean fold change of Up runs from +0.06 to +0.13 and that of
+Down from -0.04 to -0.10 across the ten rows (+0.12 and -0.10 in Monocyte). The third averages within 0.012 of zero in
+every row, and clustering inside it brings the exceptions together: `Apoe` (-0.32) and `Pbx1` (+0.25) in Monocyte.
 
-### 11. Finer groups
-
-Set **Groups** to `highres_celltype` (31 cell types). The naive and memory states of the B and T cells are now separate
-rows.
-
-```{figure} ../_static/screens/tutorials/dotplot-fc-highres.png
-:class: screenshot
-:alt: The fold-change heatmap with 31 finer cell types as rows.
-
-The same plot over 31 cell types.
-```
+### 11. Export
 
 Use **Plot Options** to export the figure: the preset **Publication**, the format **SVG**, and **Download CSV** for the
 cell type by gene table of mean fold changes, which the store does not hold. Each change of the plot is a step of
@@ -316,9 +308,9 @@ cell type by gene table of mean fold changes, which the store does not hold. Eac
 
 - The marker plot has 19 groups and 28 rows. `Hlf` in HSC: colour 1.569, size 0.95 (hover over the dot).
 - `S100a8`: 4.236 in Neutrophil, 2.017 in Mature B cell; at a threshold of 5 the shares are 0.999 and 0.415.
-- The gene table of step 7 shows 190 genes. In the fold-change plot, `Apoe` is +0.81 in HSC and -0.32 in Monocyte, and
-  the **Download CSV** has 3,610 rows: 190 genes times 19 cell types.
-- The modules hold 87, 68 and 35 genes; module 1 averages +0.46 in HSC.
+- The gene table of step 7 shows 190 genes. In the fold-change plot, `Chil3` is -0.31 in Monocyte and -0.05 in
+  Neutrophil, and the **Download CSV** has 1,900 rows: 190 genes times ten cell types.
+- The three sections hold 62, 28 and 100 genes; Up averages +0.12 in Monocyte.
 
 ## What you learned
 
