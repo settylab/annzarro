@@ -17,7 +17,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { CASES, figureOf } from './helpers/plot-figures.mjs';
 
-const { sceneLabels } = await import('../../../static/js/panels/cell-gene/draw.js');
+const { sceneLabels } = await import('../../../static/js/utils/scene-3d.js');
 
 const minus = (a, b) => ({ x: a.x - b.x, y: a.y - b.y, z: a.z - b.z });
 const unit = (a) => { const n = Math.hypot(a.x, a.y, a.z) || 1; return { x: a.x / n, y: a.y / n, z: a.z / n }; };

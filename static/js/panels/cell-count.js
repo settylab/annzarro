@@ -39,7 +39,8 @@ import { setControlsVisible, syncControlsWithDataset } from '../utils/controls-v
 import { UndoStack } from '../utils/gene-signature.js';
 import { normalizeCountPlot, gridShape, planGrid, readGrid, countTable, levelLabelsOf, waysOut, inputSizes } from '../utils/count-plot-model.js';
 import { countFigure, countCsv, DRAWN_MODES } from './cell-count/draw.js';
-import { figure3d, view3dGate, sceneLabels, DEFAULT_CAMERA } from './cell-count/draw-3d.js';
+import { figure3d, view3dGate } from './cell-count/draw-3d.js';
+import { sceneLabels, DEFAULT_CAMERA } from '../utils/scene-3d.js';
 import { view3dOptions, COUNT_SECTIONS } from './cell-count/options.js';
 import { densityFigure, DENSITY_MODES } from './cell-count/draw-density.js';
 import { pointsRefusal } from './cell-count/density-points.js';
