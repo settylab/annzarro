@@ -239,7 +239,7 @@ test('the grid is what the brief says: 24 azimuths, 4 elevations, 10 rotations, 
     }
 });
 
-test('a label extends away from the scene: its far end is farther from the box\'s middle than its tick, but for the known cases', () => {
+test('a label extends away from the scene: its far end is farther out of the box than its tick, but for the known cases', () => {
     const failing = inward();
     const fresh = [...failing].filter((k) => !known.has(k));
     const gone = [...known].filter((k) => !failing.has(k));

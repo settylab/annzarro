@@ -448,6 +448,66 @@ def _update(pid, patch):
     return act
 
 
+# Plot Options as a walk step (0.8.2, plot unification M0): the schema's own fields, so a field added to a kind is walked
+# without anyone remembering it. The step picks a field of the kind from the page (`fieldsOf`, once the panels have
+# registered theirs) and either stores a valid non-default value or takes the value away, through the panel's public
+# updateConfig (the path Back and Forward take). The random numbers are drawn when the step is made, so a seed always
+# makes the same walk; the field chosen is printed (pytest shows it with a failure).
+PLOT_OPTION = """async ([id, kind, pick, val]) => {
+  const S = await import('/static/js/panels/plot-utilities/options-schema.js');
+  const p = window.PanelManager.getPanel(id);
+  const fields = S.fieldsOf(kind).filter((f) => f.section !== 'export');
+  const f = fields[Math.min(fields.length - 1, Math.floor(pick * fields.length))];
+  const dflt = S.defaultOf(f, kind);
+  const frac = Math.max(0, Math.min(1, (val - 0.2) / 0.8));
+  let v = null;                       // val under 0.2: the value is taken away (absent)
+  if (val >= 0.2) {
+    if (f.type === 'check') v = !dflt;
+    else if (f.type === 'number' || f.type === 'range') {
+      const step = f.step || 1;
+      v = Math.round((f.min + frac * (f.max - f.min)) / step) * step;
+      v = Number(Math.max(f.min, Math.min(f.max, v)).toFixed(4));
+      if (v === dflt) v = f.max === dflt ? f.min : f.max;
+    } else if (f.type === 'select') {
+      const values = f.choices.map((c) => (Array.isArray(c) ? c[0] : c)).filter((c) => c !== dflt);
+      v = values[Math.min(values.length - 1, Math.floor(frac * values.length))];
+    } else if (f.type === 'color') v = '#' + Math.floor(frac * 0xffffff).toString(16).padStart(6, '0');
+    else if (f.type === 'text') v = 'T' + Math.floor(frac * 99);
+    else return null;
+  }
+  const config = JSON.parse(JSON.stringify(p.getConfig()));
+  p.updateConfig(S.writeField(config, f, v, kind));
+  return f.path + ' = ' + JSON.stringify(v);
+}"""
+
+
+def _plot_option(pid, kind, pick, val):
+    """One generated Plot Options edit of `kind` (the walk's `pick` and `val`, both in [0, 1))."""
+    def act(page):
+        chosen = page.evaluate(PLOT_OPTION, [pid, kind, pick, val])
+        if chosen is None:
+            return False
+        print(f"generated plot option ({pid}): {chosen}")
+    return act
+
+
+def _look(pid, look):
+    """The panel's `look` set whole (a page edit, as _update does), merged into the one it has."""
+    def act(page):
+        page.evaluate("""([id, look]) => { const p = window.PanelManager.getPanel(id); const c = JSON.parse(JSON.stringify(p.getConfig()));
+            c.look = { ...(c.look || {}), ...look }; p.updateConfig(c); }""", [pid, look])
+    return act
+
+
+def _preset(pid, kind, name):
+    """A preset of Plot Options (Default, Publication, Bare) applied to the panel, as the pop-over does it."""
+    def act(page):
+        page.evaluate("""async ([id, kind, name]) => { const S = await import('/static/js/panels/plot-utilities/options-schema.js');
+            const p = window.PanelManager.getPanel(id); p.updateConfig(S.applyPreset(JSON.parse(JSON.stringify(p.getConfig())), name, kind)); }""",
+                      [pid, kind, name])
+    return act
+
+
 def _zoom_to_middle(plot_selector):
     """Zoom the plot the way a drag does (a relayout of both ranges, into the middle half). False when the plot has no
     plane to zoom (a pie, a Venn, a 3D scene): the edit is skipped."""
@@ -628,6 +688,8 @@ COUNT_VOCABULARY = [
     lambda r: (lambda v: (f"pointSize {v}", _update(CC, {"pointSize": v})))(r.choice([2, 6])),
     lambda r: (lambda v: (f"color {v}", _update(CC, {"color": v})))(
         r.choice([None, {"map": "Reds"}, {"map": "RdBu", "reverse": True}, {"min": 0, "max": 50}, {"palette": "tab10"}, {"slices": "levels"}])),
+    # a Plot Options field of the schema, generated (0.8.2): two of the walk's random numbers pick the field and its value
+    lambda r: (lambda a, b: (f"plot option {a:.3f}/{b:.3f} (generated)", _plot_option(CC, "cell-count", a, b)))(r.random(), r.random()),
 ]
 
 
@@ -678,6 +740,13 @@ COUNT_RISKY = {
     "mode-and-undo": [("x score", _update(CC, {"x": COUNT_SCORE})), ("y depth", _update(CC, {"y": DEPTH})),
                       ("mode hist2d (control)", _count_mode("hist2d")), ("mode density (control)", _count_mode("density")),
                       ("undo (control)", _click(f"{C_TILE} .ccnt-undo")), ("undo (control)", _click(f"{C_TILE} .ccnt-undo"))],
+    # Plot Options set in 3D, where the Axes block did not reach the scene, then 2D, then 3D again (0.8.2)
+    "look-in-3d-and-back": [("mode heatmap (control)", _count_mode("heatmap")), ("3D (control)", _click(f"{C_TILE} .ccnt-3d-btn")),
+                            ("grid lines off, axis lines on, font size 16", _look(CC, {"grid": False, "axisLines": True, "fontSize": 16})),
+                            ("3D (control)", _click(f"{C_TILE} .ccnt-3d-btn")), ("3D (control)", _click(f"{C_TILE} .ccnt-3d-btn"))],
+    "preset-in-3d": [("mode heatmap (control)", _count_mode("heatmap")), ("3D (control)", _click(f"{C_TILE} .ccnt-3d-btn")),
+                     ("preset Publication", _preset(CC, "cell-count", "publication")), ("3D (control)", _click(f"{C_TILE} .ccnt-3d-btn")),
+                     ("preset Bare", _preset(CC, "cell-count", "bare")), ("3D (control)", _click(f"{C_TILE} .ccnt-3d-btn"))],
 }
 
 
@@ -773,6 +842,8 @@ CELL_GENE_VOCABULARY = [
     lambda r: (lambda v: (f"totals {v}", _update(CG, {"totals": v})))(r.choice([True, None])),
     lambda r: (lambda v: (f"legend {v}", _update(CG, {"legend": v})))(r.choice([None, {"colorBar": False}, {"sizeLegend": False, "strips": False}])),
     lambda r: (lambda v: (f"cluster {v}", _update(CG, {"cluster": v})))(r.choice([None, {"genes": "sections"}, {"groups": "all"}, {"genes": "sections", "groups": "all"}])),
+    # a Plot Options field of the schema, generated (0.8.2): two of the walk's random numbers pick the field and its value
+    lambda r: (lambda a, b: (f"plot option {a:.3f}/{b:.3f} (generated)", _plot_option(CG, "cell-gene", a, b)))(r.random(), r.random()),
 ]
 
 
@@ -804,6 +875,14 @@ CELL_GENE_RISKY = {
     "clustered-heatmap-back-to-dots": [("cluster genes and groups", _update(CG, {"cluster": {"genes": "sections", "groups": "all"}})),
                                        ("mode heatmap (control)", _cg_mode("heatmap")), ("cluster none", _update(CG, {"cluster": None})),
                                        ("mode dots (control)", _cg_mode("dots"))],
+    # Plot Options set in 3D, where the Axes block did not reach the scene, then 2D, then 3D again (0.8.2). The panel's grid
+    # is off by default, so the step turns it on
+    "look-in-3d-and-back": [("3D (control)", _click(f"{G_TILE} .cgene-3d-btn")),
+                            ("grid lines on, axis lines on, font size 16", _look(CG, {"grid": True, "axisLines": True, "fontSize": 16})),
+                            ("3D (control)", _click(f"{G_TILE} .cgene-3d-btn")), ("3D (control)", _click(f"{G_TILE} .cgene-3d-btn"))],
+    "preset-in-3d": [("3D (control)", _click(f"{G_TILE} .cgene-3d-btn")), ("preset Publication", _preset(CG, "cell-gene", "publication")),
+                     ("3D (control)", _click(f"{G_TILE} .cgene-3d-btn")), ("preset Bare", _preset(CG, "cell-gene", "bare")),
+                     ("3D (control)", _click(f"{G_TILE} .cgene-3d-btn"))],
 }
 
 
