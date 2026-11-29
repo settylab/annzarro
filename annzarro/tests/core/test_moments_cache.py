@@ -223,3 +223,74 @@ def test_nothing_is_written_inside_the_dataset(tmp_path, x):
     after = sorted(os.path.join(d, f) for d, _, fs in os.walk(path) for f in fs)
     assert before == after
     assert os.path.realpath(mc.root_dir()).startswith(os.path.realpath(os.environ["ANNZARRO_HOME"]))
+
+
+# --- what a store that is not a canonical sparse matrix, and a store that cannot be listed, answer --------------------
+
+def _rewrite_array(path, member, edit):
+    import zarr
+    arr = zarr.open_array(os.path.join(path, "X", member), mode="r+")
+    values = np.asarray(arr[:]).copy()
+    edit(values)
+    arr[:] = values
+
+
+def test_a_csc_matrix_that_lists_a_cell_twice_is_not_canonical_and_nothing_is_kept(tmp_path, x):
+    path = make(tmp_path, x, "csc")
+
+    def twice(indices):
+        first = np.flatnonzero(indices[1:] > indices[:-1])[0]            # two neighbours of one gene
+        indices[first + 1] = indices[first]
+    _rewrite_array(path, "indices", twice)
+    settle(path)
+    with pytest.raises(gsc.ScoreError) as e:
+        build(path)
+    assert e.value.reason == "not_canonical_sparse" and e.value.status == 422
+    state = mc._load(mc.file_path(_view(path)))
+    assert state is None or not state.meta["complete"], "a store that fails is never answered from the cache"
+
+
+@pytest.mark.parametrize("layout,member", [("csc", "indices"), ("csr", "indices")])
+def test_an_index_outside_the_matrix_is_not_canonical(tmp_path, x, layout, member):
+    path = make(tmp_path, x, layout)
+    _rewrite_array(path, member, lambda indices: indices.__setitem__(3, 10_000))
+    settle(path)
+    with pytest.raises(gsc.ScoreError) as e:
+        build(path)
+    assert e.value.reason == "not_canonical_sparse"
+
+
+def test_a_chunk_listing_of_a_file_system_names_the_chunks_by_their_coordinates_and_leaves_the_rest_out():
+    import fsspec
+    fs = fsspec.filesystem("memory")
+    base = "/w61-listing/X/data"
+    for name, size in (("0", 10), ("1", 20), (".zarray", 3), ("c/2", 5), ("3.partial.tmp", 1), ("zarr.json", 4)):
+        fs.pipe(f"{base}/{name}", b"x" * size)
+    try:
+        listed = mc.list_fs_chunks(fs, base)
+        assert {k: v[0] for k, v in listed.items()} == {(0,): 10, (1,): 20, (2,): 5}
+        assert set(mc.list_fs_chunks(fs, "/w61-listing/X/nothing")) == set()
+    finally:
+        fs.rm("/w61-listing", recursive=True)
+
+
+def test_dense_chunks_of_two_coordinates_are_listed_in_either_key_style(tmp_path):
+    folder = tmp_path / "a"
+    (folder / "0").mkdir(parents=True)
+    (folder / "1.0").write_bytes(b"x")
+    (folder / "0" / "1").write_bytes(b"xy")
+    (folder / "c" / "2" ).mkdir(parents=True)
+    (folder / "c" / "2" / "0").write_bytes(b"xyz")
+    (folder / ".zarray").write_text("{}")
+    assert {k: v[0] for k, v in mc.list_local_chunks(str(folder)).items()} == {(1, 0): 1, (0, 1): 2, (2, 0): 3}
+
+
+def test_on_a_remote_listing_a_changed_etag_changes_the_block_signature_and_no_racy_rule_applies():
+    listing = {"data": {(0,): (10, "etag-a"), (1,): (10, "etag-b")}, "indptr": {}}
+
+    def view(listed):
+        return mc.LayerView("s3://b/x.zarr", "X", "csr", 10, 4, True, "zarr", None, 4, 8, "sig", lambda: listed, ("data",))
+    a = view(listing).snapshot(1)
+    b = view({"data": {(0,): (10, "etag-a"), (1,): (10, "etag-c")}, "indptr": {}}).snapshot(1)
+    assert a.blocks[0].sig == b.blocks[0].sig and a.blocks[1].sig != b.blocks[1].sig and a.layer_sig != b.layer_sig
+    assert all(blk.newest is None for blk in a.blocks), "no mtime: nothing is held back as too young"

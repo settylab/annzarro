@@ -8,6 +8,10 @@ with the release after it. Older releases are listed on
 
 ## Unreleased
 
+### Added
+- **Z-score mean of a cell group on CSR and dense layers.** The Gene Plot's and the Gene Table's z-score mean (z̄) was offered only on a layer stored by gene (CSC). It is now offered on every layer. On a CSR or dense layer the server sums the layer once for each gene's mean and SD over all cells and keeps them in a small file in its cache folder (never in your dataset); every group and statistic after that reads against it. The first request is asked first when it is long ("Z-score mean needs each gene's mean and SD over all cells: one pass over 'X' (about 6 minutes), kept afterwards."), shows its progress, and a second request for the same layer waits for the first instead of summing it again. Admins can limit the size of one file and of all files with **Reference file size** and **All reference files** (Settings, limits), and **Clear cache** removes them.
+- **A layer you write to while viewing it is seen.** For a layer that has such a file, every z-score request and **Refresh dataset** compare the layer's chunk files with what the file was made from; only the parts that changed are summed again, the strip says so ("'X' changed on disk (1 of 5,008 parts). Reference updated."), and the caches of the dataset are dropped, so a chunk overwritten in place no longer keeps serving old values for that layer until a manual refresh. A store that is being written (a chunk written in the last two seconds, or one that does not read) says "The store is being written. Z-score mean is drawn when it settles." with **Retry**; the other statistics still draw.
+
 ## 0.8.1 (2026-11-28)
 
 ### Added

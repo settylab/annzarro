@@ -116,7 +116,7 @@ test('the score vocabulary no longer carries the building and ask sentences', as
 
 const LIMITS = ['too_many_measures', 'too_many_thresholds', 'range_too_wide', 'unsupported_column', 'too_many_values',
     'too_many_partitionings', 'obsp_too_large'];
-const PASSING = ['set_length_mismatch', 'read_busy'];
+const PASSING = ['set_length_mismatch', 'read_busy', 'store_changing'];
 
 test('every new reason has a sentence; a limit is a refusal with no Retry, a busy server a failure with Retry', () => {
     for (const reason of LIMITS) {

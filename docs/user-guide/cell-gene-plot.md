@@ -74,7 +74,7 @@ group that have a value (the symbol is on the button):
 
 | Statistic | Is |
 |---|---|
-| **Z-score mean** | Each gene is scaled to mean 0 and SD 1 over all cells of the dataset (clipped at ±10), then averaged over the group's cells, so a gene row is the same number as a one-gene signature on z-score mean. Colour and Height only: it is signed, so **Size** cannot show it ("Z-score mean is signed; dot size cannot show a sign. Use it for Color."). A gene with no spread over the dataset has no value, and its hover says "constant over all cells: no z-score". A Gene Plot offers it only on a layer stored by gene (CSC) |
+| **Z-score mean** | Each gene is scaled to mean 0 and SD 1 over all cells of the dataset (clipped at ±10), then averaged over the group's cells, so a gene row is the same number as a one-gene signature on z-score mean. Colour and Height only: it is signed, so **Size** cannot show it ("Z-score mean is signed; dot size cannot show a sign. Use it for Color."). A gene with no spread over the dataset has no value, and its hover says "constant over all cells: no z-score". On a layer stored by cell (CSR) or a dense layer the server sums the layer once for each gene's mean and SD, asks first when that is long, and keeps them ({ref}`long-computations-reference`) |
 | **Mean** | The average, zeros included |
 | **Fraction of cells** | The share of the group's cells above the threshold (0 by default), from 0 to 1 |
 | **Mean of expressing cells** | The average over the cells above the threshold. A group with no expressing cell gets 0, as scanpy writes it; the hover then says "no expressing cells" |

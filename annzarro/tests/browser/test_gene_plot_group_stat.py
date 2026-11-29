@@ -14,6 +14,7 @@ Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWS
 """
 import json
 import os
+import re
 import urllib.parse
 
 import numpy as np
@@ -563,6 +564,115 @@ def test_zscore_mean_on_csr_equals_cell_gene_row(page, served_csr):
         return v.length === want.length && v.every((x, i) => Math.abs(x - want[i]) < 1e-6 * Math.max(1, Math.abs(want[i])) + 1e-7); }""",
           [C, want.tolist()], timeout=30)
     assert _genes(page)[-1]["transform"] == "zscore"
+
+
+# ------------------------------------------------------------------ G1d: the words of the reference of a z-score mean
+
+@pytest.fixture
+def served_csr_ask(tmp_path_factory):
+    """A CSR store on a server that asks before every computation (``ask_first_s`` 0), so the question of the reference pass
+    is on screen; one server for each test, for the reference file it makes is the test's own."""
+    from annzarro.tests.browser import test_focus_outside_subset as focus
+    from annzarro.tests.browser.test_names_dataset_scope import _serve
+    from annzarro.tests.core import grouping_store as gstore
+    from annzarro.tests.core.moments_helpers import settle
+    original = focus._make_store
+    focus._make_store = lambda path: (gstore.make_store(str(path), "csr", "zarr", data=DATA), str(path))[1]
+    try:
+        proc, root, store = _serve(tmp_path_factory, config="limits:\n  ask_first_s: 0\n  live_update_s: 0\n")
+    finally:
+        focus._make_store = original
+    settle(store)
+    yield root, store
+    proc.terminate()
+    proc.wait(10)
+
+
+def _act(page, action):
+    page.click(f"{C} .score-notice [data-ps-action='{action}']")
+
+
+def _until_notice(page, state):
+    until(page, """([t, state]) => { const el = document.querySelector(t + ' .score-notice'); return !!el && el.dataset.state === state; }""", [C, state], timeout=60)
+    return _notice(page)
+
+
+def _strip_tag(page, kind="score"):
+    return page.evaluate("""([t, kind]) => { const el = document.querySelector(t + ' .ps-tag[data-tag="' + kind + '"]'); return el ? el.textContent.replace(/\\s+/g, ' ').trim() : null; }""", [C, kind])
+
+
+def _open_z(page, served):
+    _open(page, served, {G: _plot(color=_stat(stat="zscore_mean")), GA: _grouping()})
+
+
+def _question_of_the_reference(page):
+    """The grouping asks first too on this server (every computation does): answer it, and return the question of the z-score."""
+    until(page, """(t) => { const el = document.querySelector(t + ' .score-notice'); return !!el && el.dataset.state === 'awaiting'; }""", C, timeout=60)
+    if "Grouping 1" in _notice(page)["text"]:
+        _act(page, "score-compute")
+        until(page, """(t) => { const el = document.querySelector(t + ' .score-notice'); return !!el && el.dataset.state === 'awaiting' && !el.textContent.includes("'Grouping 1' will take"); }""", C, timeout=60)
+    return _notice(page)
+
+
+def test_the_first_z_score_asks_first_with_the_pass_over_the_layer_in_words_and_then_draws(page, served_csr_ask):
+    _open_z(page, served_csr_ask)
+    said = _question_of_the_reference(page)
+    assert re.search(r"Z-score mean needs each gene's mean and SD over all cells: one pass over 'logged' \(about \d+ seconds?\), kept afterwards\.", said["text"]), said
+    assert not _genes(page), "nothing was computed before the question was answered"
+    _act(page, "score-compute")
+    _wait_colours(page, 40)
+    assert _genes(page)[-1]["transform"] == "zscore"
+    assert _notice(page) is None, "the plot is not covered once it is drawn"
+    assert _strip_tag(page) is None, "a first build says nothing more: it is what was asked"
+    assert _close([c for c in _colours(page) if c == c], _zmeans().tolist()), "the colours are the z-score mean (a gene with no spread has none)"
+
+
+def _another_group(page):
+    """Choose the group after the one the plot has (one request)."""
+    members = [m for m in _members(page) if not m[2]]
+    other = next(v for v, _, _ in members if v != _config(page).get("column"))
+    page.select_option(_member(), other)
+    return other
+
+
+def test_a_chunk_rewritten_in_place_is_asked_first_then_said_in_the_strip_and_the_plot_stays_drawn(page, served_csr_ask):
+    from annzarro.tests.core.moments_helpers import age_recent, overwrite_a_chunk
+    _open_z(page, served_csr_ask)
+    _question_of_the_reference(page)
+    _act(page, "score-compute")
+    _wait_colours(page, 40)
+    k, _, _ = overwrite_a_chunk(served_csr_ask[1], "csr", 1, layer="logged")
+    age_recent(served_csr_ask[1], 400)
+    _another_group(page)
+    said = _until_notice(page, "awaiting")
+    assert re.search(r"^.*'logged' changed on disk \(1 of \d+ parts\)\. The reference is updated first \(about \d+ seconds?\)\.", said["text"]), said
+    _act(page, "score-compute")
+    until(page, """(t) => { const el = document.querySelector(t + ' .ps-tag[data-tag="score"]'); return !!el && el.textContent.includes('Reference updated'); }""", C, timeout=60)
+    assert _notice(page) is None, "a status line, not a card over the plot"
+    _wait_colours(page, 40)
+    tag = page.evaluate("(t) => document.querySelector(t + ' .ps-tag[data-tag=\"score\"]').title", C)
+    assert re.search(r"'logged' changed on disk \(1 of \d+ parts\)\. Reference updated\.", tag), tag
+
+
+def test_a_store_being_written_says_so_with_a_retry_and_draws_when_it_settles(page, served_csr_ask):
+    from annzarro.tests.core.moments_helpers import age_recent, overwrite_a_chunk
+    _open_z(page, served_csr_ask)
+    _question_of_the_reference(page)
+    _act(page, "score-compute")
+    _wait_colours(page, 40)
+    overwrite_a_chunk(served_csr_ask[1], "csr", 1, layer="logged")               # written just now: not settled
+    _another_group(page)
+    _until_notice(page, "awaiting")
+    _act(page, "score-compute")
+    said = _until_notice(page, "changing")
+    assert said["text"].startswith("The store is being written. Z-score mean is drawn when it settles.")
+    age_recent(served_csr_ask[1], 400)                                            # it settles
+    _act(page, "score-retry")
+    until(page, """(t) => { const el = document.querySelector(t + ' .score-notice'); return !el || el.dataset.state === 'awaiting'; }""", C, timeout=60)
+    if _notice(page):
+        _act(page, "score-compute")
+    _wait_colours(page, 40)
+    assert _notice(page) is None
 
 
 # ------------------------------------------------------------------ a grouping picked before its groups are known

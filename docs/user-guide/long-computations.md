@@ -143,14 +143,50 @@ Most waits and refusals come from one of two things.
 1. **The layout of the matrix.** A matrix stored by gene (CSC) is read by gene: 200 genes cost 200 columns. A matrix stored
    by cell (CSR) has to be read in whole to find a gene, so the same request costs the whole matrix, and a score, a
    Cell-Gene Plot or a Gene Plot's cell-group statistic that is quick on CSC may be asked first or refused on CSR. Z-score
-   mean of a cell group is offered only on a layer stored by gene: it needs every gene's mean and SD over all cells, which
-   the pass that reads the group provides on CSC. How to store a layer by gene: {doc}`../data/preparing-a-store`.
+   mean of a cell group needs every gene's mean and SD over all cells: on CSC the pass that reads the group provides them,
+   on CSR and dense layers the server keeps them in a file after one pass over the layer
+   ({ref}`long-computations-reference`). How to store a layer by gene: {doc}`../data/preparing-a-store`.
 2. **The number of cells.** Counts, scores and group statistics read the cells shown. A **subset** ({doc}`subsets`) reads
    fewer, so it is cheaper.
 
 A computation that has already been done is not done again: a signature's score, a grouping's groups and a group's
 statistics are held for the page while they are used, so changing the statistic, the scaling, the colour, the order or the
 style asks the server for nothing.
+
+(long-computations-reference)=
+## The reference of a z-score mean
+
+A **z-score mean** of a cell group in a Gene Plot scales each gene against all cells of the dataset: its mean and SD over
+every cell, which the group's own cells cannot give. On a layer stored by gene (CSC) the pass that reads the group gives
+them. On a layer stored by cell (CSR) or a dense layer a group is read cheaply, so the server instead sums the whole layer
+**once**, keeps each gene's mean, SD and range in a small file (the *reference*), and reads each group against it.
+
+- **The first time** you ask for z-score mean on a layer, the panel says what it will do and asks first when it is long:
+  "Z-score mean needs each gene's mean and SD over all cells: one pass over 'X' (about 6 minutes), kept afterwards."
+  While it runs the panel says how far it has got. If another request (yours or another user's) is already making the
+  reference, this one waits for it, shows its progress, and is drawn when it ends: the layer is summed once, whoever asks.
+- **After that** every group and every statistic reads against the file. Nothing is summed again while the layer is
+  unchanged, also after the server restarts.
+- **When you write to the store while viewing it**, the next request sees it. The server lists the layer's chunk files and
+  compares them with what the reference was made from; only the parts whose chunks changed are summed again. If one did,
+  the panel's strip says so ("'X' changed on disk (1 of 5,008 parts). Reference updated."), and a long update is asked first
+  as the first pass is. A chunk that was written in the last two seconds, or that does not read, is not trusted: the panel
+  says "The store is being written. Z-score mean is drawn when it settles." with **Retry**, and the other statistics still
+  draw. A z-score is never made against a reference that disagrees with the cells it was read from.
+- **Where it lives.** In the server's cache folder (`<state dir>/cache/moments/`, or `server.cache_dir`), never inside a
+  dataset: AnnZarro does not write to a dataset. A file is at most `limits.moments_cache_mb` (64 MB; 52 bytes a gene for
+  each part, so a layer of 30,000 genes is summed in at most 40 parts), all files together at most
+  `limits.moments_cache_total_mb` (1 GB, least recently used first). A layer with more genes than one file can hold is
+  refused with the reason.
+- **To clear it.** An admin's **Clear cache** (or `POST /api/v1/cache/reset`) removes the files of one dataset or of all;
+  the next z-score mean sums the layer again. Deleting the `moments` folder does the same.
+- **What it cannot see.** A chunk rewritten with the same name, size **and** modification time (a copy tool that keeps times,
+  such as `cp -p` or `rsync -t`, over same-size chunks) looks unchanged to the listing, so the reference is kept. The way
+  out is an admin's **Clear cache** (Settings ▸ Server health ▸ Clear cache, or `POST /api/v1/cache/reset`); a Cell-Gene
+  Plot that reads a z-scored gene also compares what it reads with the reference and drops the file when they disagree,
+  so it may catch such a rewrite first.
+- **A remote store** ({doc}`remote-datasets`) is compared with its listing at most once a minute (a listing is several requests). It has no modification times: the listing's size and ETag take their place, a rewrite changes the ETag, and the two-second rule for a chunk being written does not apply.
+  A rewrite inside that minute is seen by the next request after it, or at once by **Refresh dataset**.
 
 ## Limits in one table
 
