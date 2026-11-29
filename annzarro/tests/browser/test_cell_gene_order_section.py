@@ -182,8 +182,8 @@ def _picture(page):
     return page.evaluate("""(s) => { const p = document.querySelector(s + ' .cgene-plot');
         return { x: p.layout.xaxis.ticktext && Array.from(p.layout.xaxis.ticktext), y: p.layout.yaxis.ticktext && Array.from(p.layout.yaxis.ticktext),
                  traces: p.data.filter(t => t.name !== 'size legend').map(t => ({ name: t.name || '', n: (t.x || t.z || []).length, marker: t.marker && JSON.stringify(t.marker.color) })) }; }""", TP)
-    # the size legend is left out: the dots' sizes differ by a constant factor between a column and a grouping on the Groups row
-    # (found while reading; the same without this switch, so a finding for the lead, not part of what Edit names and order promises)
+    # the size legend is left out: the dots fill their cell, and the switch opens the grouping beside the plot, which narrows it, so the
+    # sizes change with the tile and not with the axis (a column and a grouping draw the same in the same layout)
 
 
 def test_edit_names_and_order_on_a_column_makes_a_grouping_and_the_plot_looks_the_same(page, served):
