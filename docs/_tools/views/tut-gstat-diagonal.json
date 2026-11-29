@@ -1,7 +1,7 @@
 {
  "v": 1,
  "constants": {
-  "focusedGene": "Apoe",
+  "focusedGene": "Chil3",
   "taxonomyId": "10090"
  },
  "layout": {
@@ -19,20 +19,20 @@
   "panelConfigs": {
    "gene-plot-gs": {
     "id": "gene-plot-gs",
-    "title": "One old HSC (x) against all HSCs (y)",
+    "title": "One monocyte (x) against all monocytes (y)",
     "x": {
      "type": "var",
-     "key": "hsc_fold_change",
+     "key": "monocyte_fold_change",
      "column": ""
     },
     "y": {
      "type": "group-stat",
      "key": "cell-grouping-ct",
-     "column": "[\"c:HSC\"]",
+     "column": "[\"c:Monocyte\"]",
      "stat": "mean",
      "layer": "kompot_de_Young_to_Old_fold_change",
      "groupWas": [
-      "HSC"
+      "Monocyte"
      ]
     },
     "z": null,

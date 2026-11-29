@@ -1,7 +1,7 @@
 {
  "v": 1,
  "constants": {
-  "focusedGene": "Cd79a",
+  "focusedGene": "Chil3",
   "taxonomyId": "10090"
  },
  "layout": {
@@ -19,25 +19,25 @@
   "panelConfigs": {
    "gene-plot-gs": {
     "id": "gene-plot-gs",
-    "title": "Mean fold change: naive (x) against memory B cells (y)",
+    "title": "Mean fold change: cMoP (x) against Monocyte (y)",
     "x": {
      "type": "group-stat",
-     "key": "cell-grouping-fine",
-     "column": "[\"c:Mature Naive B cell\"]",
+     "key": "cell-grouping-stage",
+     "column": "[\"c:cMoP\"]",
      "stat": "mean",
      "layer": "kompot_de_Young_to_Old_fold_change",
      "groupWas": [
-      "Mature Naive B cell"
+      "cMoP"
      ]
     },
     "y": {
      "type": "group-stat",
-     "key": "cell-grouping-fine",
-     "column": "[\"c:Memory B cell\"]",
+     "key": "cell-grouping-stage",
+     "column": "[\"c:Monocyte\"]",
      "stat": "mean",
      "layer": "kompot_de_Young_to_Old_fold_change",
      "groupWas": [
-      "Memory B cell"
+      "Monocyte"
      ]
     },
     "z": null,
@@ -58,16 +58,24 @@
     ],
     "tableFilter": "none"
    },
-   "cell-grouping-fine": {
-    "id": "cell-grouping-fine",
-    "title": "Fine cell types",
+   "cell-grouping-stage": {
+    "id": "cell-grouping-stage",
+    "title": "Stage",
     "version": 1,
     "partitionings": [
      {
       "source": {
        "type": "obs",
        "key": "highres_celltype"
-      }
+      },
+      "levels": [
+       "c:LMPP",
+       "c:GMP",
+       "c:Mono P",
+       "c:cMoP",
+       "c:Monocyte"
+      ],
+      "rest": "exclude"
      }
     ]
    }

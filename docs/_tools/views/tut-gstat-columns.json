@@ -1,7 +1,7 @@
 {
  "v": 1,
  "constants": {
-  "focusedGene": "S100a8",
+  "focusedGene": "Chil3",
   "taxonomyId": "10090"
  },
  "layout": {
@@ -23,7 +23,7 @@
     "children": [
      {
       "type": "tile",
-      "id": "gene-table-gs",
+      "id": "gene-table-gs2",
       "controlsVisible": false
      },
      {
@@ -35,13 +35,13 @@
    }
   ],
   "controlState": {
-   "gene-table-gs": true,
+   "gene-table-gs2": true,
    "cell-grouping-ct": false
   },
   "panelConfigs": {
-   "gene-table-gs": {
-    "id": "gene-table-gs",
-    "title": "Falls in HSCs",
+   "gene-table-gs2": {
+    "id": "gene-table-gs2",
+    "title": "In monocytes, not in neutrophils",
     "columns": [
      {
       "type": "var",
@@ -50,28 +50,28 @@
      },
      {
       "type": "var",
-      "key": "kompot_de_Young_to_Old_mahalanobis",
+      "key": "kompot_de_Young_to_Old_mean_lfc",
       "column": ""
      },
      {
       "type": "group-stat",
       "key": "cell-grouping-ct",
-      "column": "[\"c:HSC\"]",
+      "column": "[\"c:Monocyte\"]",
       "stat": "mean",
       "layer": "kompot_de_Young_to_Old_fold_change",
       "groupWas": [
-       "HSC"
+       "Monocyte"
       ],
       "label": "Cell types"
      },
      {
       "type": "group-stat",
       "key": "cell-grouping-ct",
-      "column": "[\"c:Myelo P\"]",
+      "column": "[\"c:Mono P\"]",
       "stat": "mean",
       "layer": "kompot_de_Young_to_Old_fold_change",
       "groupWas": [
-       "Myelo P"
+       "Mono P"
       ],
       "label": "Cell types"
      },
@@ -101,12 +101,23 @@
        ]
       },
       {
-       "condition": "<",
-       "data": "HSC: mean \u00b7 kompot_de_Young_to_Old_fold_change",
-       "origData": "group-stat_cell-grouping-ct_\u241e5b\u241e\"c:HSC\"\u241e5d\u241e__of_kompot_de_Young_to_Old_fold_change__as_mean",
+       "condition": "!between",
+       "data": "Monocyte: mean \u00b7 kompot_de_Young_to_Old_fold_change",
+       "origData": "group-stat_cell-grouping-ct_\u241e5b\u241e\"c:Monocyte\"\u241e5d\u241e__of_kompot_de_Young_to_Old_fold_change__as_mean",
        "type": "num",
        "value": [
-        "-0.5"
+        "-0.25",
+        "0.25"
+       ]
+      },
+      {
+       "condition": "between",
+       "data": "Neutrophil: mean \u00b7 kompot_de_Young_to_Old_fold_change",
+       "origData": "group-stat_cell-grouping-ct_\u241e5b\u241e\"c:Neutrophil\"\u241e5d\u241e__of_kompot_de_Young_to_Old_fold_change__as_mean",
+       "type": "num",
+       "value": [
+        "-0.1",
+        "0.1"
        ]
       }
      ],

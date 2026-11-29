@@ -1,7 +1,7 @@
 {
  "v": 1,
  "constants": {
-  "focusedGene": "Cd79a",
+  "focusedGene": "Chil3",
   "taxonomyId": "10090"
  },
  "layout": {
@@ -12,11 +12,11 @@
     "direction": "horizontal",
     "panes": [
      {
-      "percentage": 64,
+      "percentage": 70,
       "controlsVisible": false
      },
      {
-      "percentage": 36,
+      "percentage": 30,
       "controlsVisible": false
      }
     ],
@@ -37,12 +37,13 @@
   "controlState": {
    "cell-gene-gs": false,
    "gene-table-gs": false,
-   "cell-grouping-fine": false
+   "cell-grouping-stage": false,
+   "cell-grouping-ct": false
   },
   "panelConfigs": {
    "cell-gene-gs": {
     "id": "cell-gene-gs",
-    "title": "Opposing genes by fine cell type",
+    "title": "Moves in monocytes by stage",
     "version": 1,
     "mode": "heatmap",
     "sections": [
@@ -53,7 +54,7 @@
     ],
     "cellAxis": {
      "type": "cell-group",
-     "key": "cell-grouping-fine"
+     "key": "cell-grouping-stage"
     },
     "color": {
      "stat": "mean",
@@ -65,7 +66,7 @@
    },
    "gene-table-gs": {
     "id": "gene-table-gs",
-    "title": "Opposite in naive and memory B cells",
+    "title": "Moves in monocytes",
     "columns": [
      {
       "type": "var",
@@ -74,25 +75,25 @@
      },
      {
       "type": "group-stat",
-      "key": "cell-grouping-fine",
-      "column": "[\"c:Mature Naive B cell\"]",
+      "key": "cell-grouping-ct",
+      "column": "[\"c:Monocyte\"]",
       "stat": "mean",
       "layer": "kompot_de_Young_to_Old_fold_change",
       "groupWas": [
-       "Mature Naive B cell"
+       "Monocyte"
       ],
-      "label": "Fine cell types"
+      "label": "Cell types"
      },
      {
       "type": "group-stat",
-      "key": "cell-grouping-fine",
-      "column": "[\"c:Memory B cell\"]",
+      "key": "cell-grouping-ct",
+      "column": "[\"c:Neutrophil\"]",
       "stat": "mean",
       "layer": "kompot_de_Young_to_Old_fold_change",
       "groupWas": [
-       "Memory B cell"
+       "Neutrophil"
       ],
-      "label": "Fine cell types"
+      "label": "Cell types"
      }
     ],
     "pageLength": 25,
@@ -109,36 +110,62 @@
        ]
       },
       {
-       "condition": "<",
-       "data": "Mature Naive B cell: mean \u00b7 kompot_de_Young_to_Old_fold_change",
-       "origData": "group-stat_cell-grouping-fine_\u241e5b\u241e\"c:Mature_Naive_B_cell\"\u241e5d\u241e__of_kompot_de_Young_to_Old_fold_change__as_mean",
-       "type": "num",
-       "value": [
-        "-0.2"
-       ]
-      },
-      {
-       "condition": ">",
-       "data": "Memory B cell: mean \u00b7 kompot_de_Young_to_Old_fold_change",
-       "origData": "group-stat_cell-grouping-fine_\u241e5b\u241e\"c:Memory_B_cell\"\u241e5d\u241e__of_kompot_de_Young_to_Old_fold_change__as_mean",
-       "type": "num",
-       "value": [
-        "0.2"
-       ]
+       "criteria": [
+        {
+         "condition": ">",
+         "data": "Monocyte: mean \u00b7 kompot_de_Young_to_Old_fold_change",
+         "origData": "group-stat_cell-grouping-ct_\u241e5b\u241e\"c:Monocyte\"\u241e5d\u241e__of_kompot_de_Young_to_Old_fold_change__as_mean",
+         "type": "num",
+         "value": [
+          "0.25"
+         ]
+        },
+        {
+         "condition": "<",
+         "data": "Monocyte: mean \u00b7 kompot_de_Young_to_Old_fold_change",
+         "origData": "group-stat_cell-grouping-ct_\u241e5b\u241e\"c:Monocyte\"\u241e5d\u241e__of_kompot_de_Young_to_Old_fold_change__as_mean",
+         "type": "num",
+         "value": [
+          "-0.25"
+         ]
+        }
+       ],
+       "logic": "OR"
       }
      ],
      "logic": "AND"
     }
    },
-   "cell-grouping-fine": {
-    "id": "cell-grouping-fine",
-    "title": "Fine cell types",
+   "cell-grouping-stage": {
+    "id": "cell-grouping-stage",
+    "title": "Stage",
     "version": 1,
     "partitionings": [
      {
       "source": {
        "type": "obs",
        "key": "highres_celltype"
+      },
+      "levels": [
+       "c:LMPP",
+       "c:GMP",
+       "c:Mono P",
+       "c:cMoP",
+       "c:Monocyte"
+      ],
+      "rest": "exclude"
+     }
+    ]
+   },
+   "cell-grouping-ct": {
+    "id": "cell-grouping-ct",
+    "title": "Cell types",
+    "version": 1,
+    "partitionings": [
+     {
+      "source": {
+       "type": "obs",
+       "key": "midres_celltype"
       }
      }
     ]
