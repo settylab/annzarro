@@ -1,33 +1,33 @@
 {
  "name": "Tutorial: group statistics, stored-check",
- "timestamp": "2026-11-26T09:09:39+00:00",
+ "timestamp": "2026-11-29T00:25:53+00:00",
  "dataset": "bm_aging_annzarro.zarr",
  "datasetName": "bm_aging_annzarro",
  "constants": {
-  "focusedGene": "Apoe",
+  "focusedGene": "Chil3",
   "taxonomyId": "10090"
  },
  "panelConfigs": {
   "gene-plot-gs": {
    "id": "gene-plot-gs",
    "type": "gene-plot",
-   "title": "Stored HSC mean (x) against the live HSC mean (y)",
+   "title": "Stored monocyte mean (x) against the live monocyte mean (y)",
    "config": {
     "id": "gene-plot-gs",
-    "title": "Stored HSC mean (x) against the live HSC mean (y)",
+    "title": "Stored monocyte mean (x) against the live monocyte mean (y)",
     "x": {
      "type": "varm",
      "key": "mean_by_celltype",
-     "column": "HSC"
+     "column": "Monocyte"
     },
     "y": {
      "type": "group-stat",
-     "key": "cell-grouping-ct",
-     "column": "[\"c:HSC\"]",
+     "key": "cell-grouping-stage",
+     "column": "[\"c:Monocyte\"]",
      "stat": "mean",
      "layer": "logged_counts",
      "groupWas": [
-      "HSC"
+      "Monocyte"
      ]
     },
     "z": null,
@@ -50,20 +50,28 @@
    },
    "isSelectionTile": false
   },
-  "cell-grouping-ct": {
-   "id": "cell-grouping-ct",
+  "cell-grouping-stage": {
+   "id": "cell-grouping-stage",
    "type": "cell-grouping",
-   "title": "Cell types",
+   "title": "Stage",
    "config": {
-    "id": "cell-grouping-ct",
-    "title": "Cell types",
+    "id": "cell-grouping-stage",
+    "title": "Stage",
     "version": 1,
     "partitionings": [
      {
       "source": {
        "type": "obs",
-       "key": "midres_celltype"
-      }
+       "key": "highres_celltype"
+      },
+      "levels": [
+       "c:LMPP",
+       "c:GMP",
+       "c:Mono P",
+       "c:cMoP",
+       "c:Monocyte"
+      ],
+      "rest": "exclude"
      }
     ]
    },
@@ -73,7 +81,7 @@
  "view": {
   "v": 1,
   "constants": {
-   "focusedGene": "Apoe",
+   "focusedGene": "Chil3",
    "taxonomyId": "10090"
   },
   "layout": {
@@ -91,20 +99,20 @@
    "panelConfigs": {
     "gene-plot-gs": {
      "id": "gene-plot-gs",
-     "title": "Stored HSC mean (x) against the live HSC mean (y)",
+     "title": "Stored monocyte mean (x) against the live monocyte mean (y)",
      "x": {
       "type": "varm",
       "key": "mean_by_celltype",
-      "column": "HSC"
+      "column": "Monocyte"
      },
      "y": {
       "type": "group-stat",
-      "key": "cell-grouping-ct",
-      "column": "[\"c:HSC\"]",
+      "key": "cell-grouping-stage",
+      "column": "[\"c:Monocyte\"]",
       "stat": "mean",
       "layer": "logged_counts",
       "groupWas": [
-       "HSC"
+       "Monocyte"
       ]
      },
      "z": null,
@@ -125,16 +133,24 @@
      ],
      "tableFilter": "none"
     },
-    "cell-grouping-ct": {
-     "id": "cell-grouping-ct",
-     "title": "Cell types",
+    "cell-grouping-stage": {
+     "id": "cell-grouping-stage",
+     "title": "Stage",
      "version": 1,
      "partitionings": [
       {
        "source": {
         "type": "obs",
-        "key": "midres_celltype"
-       }
+        "key": "highres_celltype"
+       },
+       "levels": [
+        "c:LMPP",
+        "c:GMP",
+        "c:Mono P",
+        "c:cMoP",
+        "c:Monocyte"
+       ],
+       "rest": "exclude"
       }
      ]
     }

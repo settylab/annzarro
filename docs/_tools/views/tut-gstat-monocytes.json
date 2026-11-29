@@ -63,18 +63,8 @@
   "panelConfigs": {
    "gene-plot-gs": {
     "id": "gene-plot-gs",
-    "title": "Mean fold change: HSC (x) against Monocyte (y)",
+    "title": "Mean fold change: Monocyte (x) against Neutrophil (y)",
     "x": {
-     "type": "group-stat",
-     "key": "cell-grouping-ct",
-     "column": "[\"c:HSC\"]",
-     "stat": "mean",
-     "layer": "kompot_de_Young_to_Old_fold_change",
-     "groupWas": [
-      "HSC"
-     ]
-    },
-    "y": {
      "type": "group-stat",
      "key": "cell-grouping-ct",
      "column": "[\"c:Monocyte\"]",
@@ -82,6 +72,16 @@
      "layer": "kompot_de_Young_to_Old_fold_change",
      "groupWas": [
       "Monocyte"
+     ]
+    },
+    "y": {
+     "type": "group-stat",
+     "key": "cell-grouping-ct",
+     "column": "[\"c:Neutrophil\"]",
+     "stat": "mean",
+     "layer": "kompot_de_Young_to_Old_fold_change",
+     "groupWas": [
+      "Neutrophil"
      ]
     },
     "z": null,
@@ -114,22 +114,22 @@
      {
       "type": "group-stat",
       "key": "cell-grouping-ct",
-      "column": "[\"c:HSC\"]",
+      "column": "[\"c:Monocyte\"]",
       "stat": "mean",
       "layer": "kompot_de_Young_to_Old_fold_change",
       "groupWas": [
-       "HSC"
+       "Monocyte"
       ],
       "label": "Cell types"
      },
      {
       "type": "group-stat",
       "key": "cell-grouping-ct",
-      "column": "[\"c:Monocyte\"]",
+      "column": "[\"c:Neutrophil\"]",
       "stat": "mean",
       "layer": "kompot_de_Young_to_Old_fold_change",
       "groupWas": [
-       "Monocyte"
+       "Neutrophil"
       ],
       "label": "Cell types"
      }
