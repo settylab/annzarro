@@ -76,12 +76,14 @@ import { colourBar } from './plot-utilities/colour-bar.js';
 import { Coverage, GAP } from '../utils/coverage.js';
 import { installSets } from './cell-count/sets.js';
 import { orderTag } from './cell-count/levels.js';
+import { groupingFromInput } from './cell-count/save-grouping.js';
 import './partition-options/binning-control.js';
 
 const TYPE = 'cell-count';
 /** Keys of a configuration that are the panel's own, not the plot's. */
 const PANEL_KEYS = ['id', 'title', 'controlsVisible', '_closed', 'active'];
 const C = VOCABULARY.countPlot;
+const V_ORDER = VOCABULARY.order;
 const V3 = C.view3d;
 /** The consumer whose providers the selects list (CNT-2): the cell plot's. */
 const MENU_CONSUMER = 'cell-plot';
@@ -552,6 +554,23 @@ actions.register({
 
         // ---------------------------------------------------------------- the config
 
+        /**
+         * Edit names and order… of a column input (UX 4.1): a Cell Grouping of that one input is made beside this plot and the
+         * input is switched to it, in one undo step; the new panel's first group takes the focus.
+         */
+        function makeGrouping(field) {
+            const p = _config[field];
+            const title = p && p.source ? p.source.key : '';
+            const plan = groupingFromInput(_config, field, { title, groupType: cellGroupType(), isCategorical: (s) => s.type === 'obs' && !page.isNumeric(s) });
+            if (!plan) return;
+            const panel = PanelManager.createPanelNextTo(GROUPING_TYPE, _id, plan.recipe);
+            if (!panel) return;
+            const row = C.rows[field] || field;
+            commit(plan.next(panel.getId()), V_ORDER.switchStep(title, row));
+            if (_controls) _controls.say(V_ORDER.switched(row, title));
+            if (typeof panel.focusGroupList === 'function') panel.focusGroupList();
+        }
+
         /** Go to a grouping's list (Edit names and order…): its panel opened beside this one, or shown, the first group focused. */
         function openGrouping(key) {
             const found = globalThis.PanelManager.getPanel(key);
@@ -655,7 +674,7 @@ actions.register({
             const root = el('div', { class: 'ccnt-panel', data: { panelId: _id } });
             root.insertAdjacentHTML('afterbegin', noDatasetScreenHtml(_id));
             _controls = createControls({ D, id: _id, model: controlsModel, on: {
-                commit, undo: () => undo(), csv: downloadCsv, saveAsGrouping, wayOut: takeWayOut, openGrouping,
+                commit, undo: () => undo(), csv: downloadCsv, saveAsGrouping, wayOut: takeWayOut, openGrouping, makeGrouping,
                 // a row picks a gene signature or a gene table in its item list under layer, as a Cell Plot's axis does
                 // (utils/axis-aggregate.js), and a cell grouping or a cell table under the `grouping` entry of its first select (0.8.2
                 // UX 4.6); `numeric` is a row that takes a number per cell (the measure): no grouping there

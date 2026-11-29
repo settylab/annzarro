@@ -143,6 +143,12 @@ export function groupingColours(recipe, reply, generated) {
     };
 }
 
+/** Whether a level id is a group of a grouping whose key holds only reserved ids: the group of unticked levels, or of no value. */
+function isReservedGroupLevel(id) {
+    const l = typeof id === 'string' && id.startsWith('g:') ? parseLevelId(id) : null;
+    return !!l && l.kind === 'group' && l.key.length > 0 && l.key.every((x) => isReserved(x));
+}
+
 /**
  * A count plot's factor as its levels are coloured: with the plot's own level palette (WP-6a, `config.color.palette`),
  * that palette replaces the factor's colours, as another palette in a Cell Plot's menu does; without one, the factor's.
@@ -201,11 +207,13 @@ const AXES = new WeakMap();
  */
 export function tableLevelColour(config, table, a, i, grey) {
     const axis = table.axes[a];
+    // other and no value of a grouping's axis are `g:["@other"]`, `g:["@na"]`: reserved, the theme's grey, never a palette step
+    if (isReservedGroupLevel(axis.levels[i])) return grey;
     const part = (axis.input === 'factor' ? config.value && config.value.factor : config[axis.input]) || null;
     const palette = config && isObject(config.color) && typeof config.color.palette === 'string' ? config.color.palette : '';
     let found = AXES.get(axis);
     if (!found || found.part !== part || found.palette !== palette) {
-        found = { part, palette, map: factorColours(plotPaletteOf(config, part), axis.info, axis.levels) };
+        found = { part, palette, map: factorColours(plotPaletteOf(config, part), axis.info, axis.levels.filter((id) => !isReservedGroupLevel(id))) };
         AXES.set(axis, found);
     }
     const colour = found.map.get(axis.levels[i]);
