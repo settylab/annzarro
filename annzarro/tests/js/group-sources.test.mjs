@@ -881,6 +881,35 @@ test('a grouping used as a factor follows the inner grouping\'s order, and its p
     assert.deepEqual(outer.levels[0].slice(0, 1), [groupLevelId(['c:NK cell'])]);
 });
 
+test('a level turned off in the inner grouping puts the outer groups that have it off, with the inner grouping\'s title, and is told as a change', async () => {
+    const w = world();
+    const g1 = w.grouping('g1', 'Grouping 1', [obs('cell_type')]);
+    w.grouping('g2', 'Grouping 2', [{ source: { type: 'cell-group', key: 'g1' } }]);
+    w.ports.set('g1', () => ({ grouping: 'g1' }));
+    const h = w.watch('g2', { codes: true });
+    await settle();
+    await w.finish(0, { levels: TYPE_LEVELS });
+    await settle();
+    const levelIds = TYPE_LEVELS.map((id) => groupLevelId([id]));
+    await w.finish(1, { levels: levelIds, groups: levelIds.map((id) => [id]) });
+    const reply = h.read().values.reply;
+    assert.equal(w.sources.orderOf('g2', reply).off.size, 0);
+    const told = h.states.length;
+    const computes = w.calls.compute.length;
+    g1.raw = { version: 1, partitionings: [obs('cell_type')], groupOverrides: [{ name: 'T cell', key: ['c:T cell'], off: true }] };
+    w.sources.sourceChanged('g1');
+    await w.fire();
+    assert.equal(w.calls.compute.length, computes, 'off is a display fact: nothing is asked');
+    assert.ok(h.states.length > told, 'the outer grouping is told');
+    const part = w.sources.replyOf('g2', reply).partitionings[0];
+    assert.deepEqual(part.off, [groupLevelId(['c:T cell'])]);
+    assert.equal(part.offIn, 'Grouping 1');
+    const outer = w.sources.orderOf('g2', reply);
+    const t = outer.all.find((g) => g.key[0] === groupLevelId(['c:T cell']));
+    assert.deepEqual([t.off, t.offBy, t.origin], [true, ['Grouping 1'], 'derived']);
+    assert.equal(outer.drawn.length, outer.all.length - 1);
+});
+
 test('a consumer of a grouping is told when the grouping upstream is reordered', async () => {
     const w = world();
     const g1 = w.grouping('g1', 'Grouping 1', [obs('cell_type')]);

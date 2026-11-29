@@ -8,7 +8,7 @@
  * colors?}`. `colors` is how it is coloured (utils/grouping-colours.js): a factor's is `{palette?: string,
  * overrides?: {levelId: css}}`, a grouping's `{by?: factor index, palette?: string}` (`by` absent: the grouping's own
  * palette). `order` is the order of the final groups and a factor's `order` a rule (utils/order-schema.js,
- * utils/grouping-order.js): display fields like the names and colours, no part of the hash. `groupOverrides` is what the user set for single groups (operator decision 38): `[{name, label?, color?, key?}]`,
+ * utils/grouping-order.js): display fields like the names and colours, no part of the hash. `groupOverrides` is what the user set for single groups (operator decision 38): `[{name, label?, color?, key?, off?}]`,
  * each keyed by the group's generated name (`generatedGroupNames`: its level labels joined by the separator), so it
  * applies only while a group of that name exists and stays stored, inactive, while none does (another dataset, another
  * factor, moved bins); from 0.8.2 it also records the group's `key`: an entry that has one belongs to the group of that key,
@@ -63,7 +63,7 @@ const DEFAULT_SEPARATOR = ' | ';
 const SOURCE_FIELDS = ['type', 'key', 'column', 'layer'];
 const PARTITIONING_FIELDS = ['source', 'levels', 'rest', 'labels', 'binning', 'colors'];
 const GROUPING_FIELDS = ['version', 'partitionings', 'separator', 'small', 'offered', 'layers', 'detect_above', 'colors', 'groupOverrides', 'order'];
-const GROUP_OVERRIDE_FIELDS = ['name', 'label', 'color', 'key', 'keep'];     // `keep` is known so it is never copied on: read, never written
+const GROUP_OVERRIDE_FIELDS = ['name', 'label', 'color', 'key', 'off', 'keep'];     // `keep` is known so it is never copied on: read, never written
 
 const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const unknownFields = (raw, known, into) => {
@@ -84,8 +84,9 @@ function colourMap(raw, bad, field) {
 }
 
 /**
- * `groupOverrides` in its stored form (decision 38, 0.8.2): entries `{name, label?, color?, key?}` with a non-empty name, a
- * string label, a valid colour and the `key` of the group the entry was set on; unknown fields kept. An entry with a key is
+ * `groupOverrides` in its stored form (decision 38, 0.8.2): entries `{name, label?, color?, key?, off?}` with a non-empty name, a
+ * string label, a valid colour, the `key` of the group the entry was set on and `off: true` (the group is turned off: a display
+ * fact, never in the hash; `false` is the same as absent); unknown fields kept. An entry with a key is
  * valid whatever else it holds (a custom group); one with neither key, label nor colour is dropped. One entry per key (the
  * last one given wins) and, for entries with no key, one per name. `keep`, written by an earlier 0.8.2 build, is accepted
  * without a report and not returned. Null when none is left.
@@ -112,6 +113,8 @@ function normalizeGroupOverrides(raw, bad) {
         }
         const fields = overrideKeyFields(entry, bad);
         if (fields.key) out.key = fields.key;
+        if (fields.off && fields.key) out.off = true;
+        else if (fields.off) bad('groupOverrides.off', 'bad_group_overrides');      // a switch is found by its key
         unknownFields(entry, GROUP_OVERRIDE_FIELDS, out);
         const id = out.key ? `k${keyText(out.key)}` : `n${out.name}`;
         entries.delete(id);

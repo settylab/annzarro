@@ -42,6 +42,8 @@ export function bulkItems(recipe, ord, how) {
     const add = (id, label, { sub = '', title = '', off = null, run }) => out.push({ id, label, sub, title, off, enabled: !off, run });
     const frozen = acts.freezeAll;
     add('freeze', B.freezeAll(frozen ? frozen.count : 0), { title: B.freezeAllTitle, off: frozen ? null : B.off.freeze, run: () => how.freezeNow(recipe, ord, room, frozen) });
+    add('turn-on', B.turnOn(acts.turnAllOn ? acts.turnAllOn.count : 0), { title: B.turnOnTitle, off: acts.turnAllOn ? null : B.off.turnOn,
+        run: () => how.run(acts.turnAllOn, VOCABULARY.order.off.undo.all, VOCABULARY.order.off.said.all(acts.turnAllOn.count)) });
     out.push({ sep: true });
     add('names', B.resetNames(acts.resetNames ? acts.resetNames.count : 0), { title: B.resetNamesTitle, off: acts.resetNames ? null : B.off.names,
         run: () => how.run(acts.resetNames, B.undo.names, B.said.names(acts.resetNames.count)) });

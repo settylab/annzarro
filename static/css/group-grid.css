@@ -114,6 +114,11 @@
 .cgg-origin::before { content: '\25CF'; }
 .cgg-origin { flex: 0 0 auto; color: var(--az-link); font-size: 0.6875rem; line-height: 1; }
 .cgg-origin[hidden] { display: none; }
+/* a group turned off: its name and numbers muted (not struck: it still holds its cells), its swatch faded, the eye-slash mark after the name */
+.cgg-off { flex: 0 0 auto; color: var(--az-muted); font-size: 0.6875rem; line-height: 1; }
+.cgg-off[hidden] { display: none; }
+.cgg-row--off .cgg-name, .cgg-row--off .cgg-cells, .cgg-row--off .cgg-share { color: var(--az-muted); }
+.cgg-row--off .cgg-swatch { opacity: 0.55; }
 .cgg-row--empty .cgg-name, .cgg-row--empty .cgg-cells, .cgg-row--empty .cgg-share { color: var(--az-muted); }
 .cgg-row--empty .cgg-swatch { opacity: 0.55; }
 .cgg-row--dragging { opacity: 0.45; }

@@ -657,6 +657,105 @@ test('Freeze all keeps every group with cells through a change of the data', () 
     assert.ok(subset.all.every((g) => g.origin === 'custom'));
 });
 
+// ============================================================================================ turning a group off
+
+test('off: stored as off: true in the entry (a key to find it), false is absent, anything else is reported', () => {
+    const r = normalizeGrouping({ version: 1, partitionings: [obs('a')], groupOverrides: [
+        { name: 'A', key: ['c:A'], off: true },
+        { name: 'B', key: ['c:B'], off: false, label: 'Bee' },
+        { name: 'C', key: ['c:C'], off: 'yes' },
+        { name: 'D', off: true }] });
+    assert.deepEqual(r.recipe.groupOverrides, [{ name: 'A', key: ['c:A'], off: true }, { name: 'B', key: ['c:B'], label: 'Bee' }, { name: 'C', key: ['c:C'] }]);
+    assert.deepEqual(r.problems.map((p) => p.reason), ['bad_group_overrides', 'bad_group_overrides'], 'a bad value and a switch with no key');
+    const again = normalizeGrouping(r.recipe);
+    assert.deepEqual(again.recipe, r.recipe, 'a round trip is the same');
+    assert.deepEqual(again.problems, []);
+});
+
+test('setGroupOff makes an automatic group custom and off; turning it on leaves the entry; each is one patch', () => {
+    const { recipe, ord } = oneFactor(null);
+    const out = O.setGroupOff(recipe, ord, ['c:T'], true);
+    assert.equal(out.count, 1);
+    assert.deepEqual(out.patch.groupOverrides, [{ name: 'T', key: ['c:T'], off: true }]);
+    const off = noProblem(O.applyPatch(recipe, out.patch));
+    const t = (r) => orderOfRecipe(r).ord.all.find((g) => g.key[0] === 'c:T');
+    assert.deepEqual([t(off).off, t(off).origin, t(off).saved, t(off).offBy], [true, 'custom', ['off'], []]);
+    assert.equal(O.setGroupOff(off, orderOfRecipe(off).ord, ['c:T'], true), null, 'already off');
+    const on = noProblem(O.applyPatch(off, O.setGroupOff(off, orderOfRecipe(off).ord, ['c:T'], false).patch));
+    assert.deepEqual(on.groupOverrides, [{ name: 'T', key: ['c:T'] }], 'the entry stays');
+    assert.deepEqual([t(on).off, t(on).origin, t(on).saved], [false, 'custom', ['added']], 'on again, still custom until Reset');
+    assert.equal(O.setGroupOff(recipe, ord, ['c:T'], false), null, 'an automatic group is on already');
+    // a group with a name of its own keeps it
+    const named = orderOf({ partitionings: [obs('cell_type')], groupOverrides: [{ name: 'B', key: ['c:B'], label: 'Bee', color: '#112233' }] },
+        [{ levels: TYPES.map(c) }], TYPES.map((x, i) => [[c(x)], 10 - i]));
+    const withOff = O.setGroupOff(named.recipe, named.ord, ['c:B'], true).patch.groupOverrides;
+    assert.deepEqual(withOff, [{ name: 'B', key: ['c:B'], label: 'Bee', color: '#112233', off: true }]);
+});
+
+test('off: drawn leaves the off groups out, groups and all keep them; the status counts them and their cells', () => {
+    const base = oneFactor(null);
+    const off = noProblem(O.applyPatch(base.recipe, O.setGroupOff(base.recipe, base.ord, ['c:T'], true).patch));
+    const { ord } = orderOfRecipe(off);
+    assert.deepEqual(ord.all.map((g) => g.key[0]), ['c:B', 'c:T', 'c:NK', 'c:Mono']);
+    assert.deepEqual(ord.drawn.map((g) => g.key[0]), ['c:B', 'c:NK', 'c:Mono']);
+    assert.deepEqual([...ord.groups], [0, 1, 2, 3], 'the reply\'s own groups are all there: the cells stay counted');
+    assert.deepEqual([...ord.off], [O.keyText(['c:T'])]);
+    assert.deepEqual([ord.status.offGroups, ord.status.offCells], [1, 40]);
+    assert.deepEqual(oneFactor(null).ord.drawn.map((g) => g.key[0]), ['c:B', 'c:T', 'c:NK', 'c:Mono'], 'nothing off: drawn is every group');
+    // a group off with no cell is off and listed, and has no cells to count
+    const gone = orderOf({ partitionings: [obs('x')], groupOverrides: [{ name: 'Z', key: ['c:Z'], off: true }] }, [{ levels: ['c:A'] }], [[['c:A'], 3]]).ord;
+    const z = gone.all.find((g) => g.key[0] === 'c:Z');
+    assert.deepEqual([z.index, z.off, z.origin, gone.status.offGroups, gone.status.offCells], [-1, true, 'custom', 0, 0]);
+});
+
+test('off from an inner grouping: the group is off, automatic, named by the inner grouping, and only turned on there', () => {
+    const inner = 'g:["c:T"]';
+    const levels = ['g:["c:B"]', inner, 'g:["c:NK"]'];
+    const parts = [{ levels, off: [inner], offIn: 'Cell types' }, { levels: ['c:x', 'c:y'] }];
+    const { recipe, ord } = orderOf({ partitionings: [obs('a'), obs('b')] }, parts, [[['g:["c:B"]', 'c:x'], 5], [[inner, 'c:x'], 4], [[inner, 'c:y'], 3], [['g:["c:NK"]', 'c:y'], 2]]);
+    const by = Object.fromEntries(ord.all.map((g) => [g.key.join('/'), g]));
+    assert.deepEqual([by[`${inner}/c:x`].off, by[`${inner}/c:x`].offBy, by[`${inner}/c:x`].origin], [true, ['Cell types'], 'derived']);
+    assert.deepEqual([by[`${inner}/c:y`].off, by['g:["c:B"]/c:x'].off], [true, false]);
+    assert.equal(ord.drawn.length, 2);
+    assert.deepEqual([ord.status.offGroups, ord.status.offCells], [2, 7]);
+    assert.equal(O.setGroupOff(recipe, ord, [inner, 'c:x'], false), null, 'it is turned on in the inner grouping, not here');
+    // Freeze (an automatic group) makes that status its own
+    const frozen = O.freezeGroup(recipe, ord, [inner, 'c:x']).patch.groupOverrides.find((o) => o.key.join() === `${inner},c:x`);
+    assert.equal(frozen.off, true);
+});
+
+test('the collected small group has no switch', () => {
+    const { recipe, ord } = orderOf({ partitionings: [obs('x')], small: { threshold: 10, mode: 'collect' } }, [{ levels: ['c:A', 'c:B'] }], [[['c:A'], 50], [['@small'], 6]]);
+    assert.equal(O.setGroupOff(recipe, ord, ['@small'], true), null);
+    assert.equal(ord.all.find((g) => g.small).off, false);
+});
+
+test('turnAllOn takes off out of every entry and leaves the entries; Reset, Drop and Reset all clear the switch', () => {
+    const raw = { partitionings: [obs('cell_type')], groupOverrides: [{ name: 'T', key: ['c:T'], off: true, label: 'Tee' }, { name: 'NK', key: ['c:NK'], off: true }, { name: 'B', key: ['c:B'], label: 'Bee' }] };
+    const { recipe, ord } = orderOf(raw, [{ levels: TYPES.map(c) }], TYPES.map((x, i) => [[c(x)], 10 - i]));
+    const all = O.turnAllOn(recipe);
+    assert.equal(all.count, 2);
+    assert.deepEqual(all.patch.groupOverrides, [{ name: 'T', key: ['c:T'], label: 'Tee' }, { name: 'NK', key: ['c:NK'] }, { name: 'B', key: ['c:B'], label: 'Bee' }]);
+    assert.equal(O.turnAllOn(noProblem({ ...raw, ...all.patch })), null, 'none is off');
+    // Reset (a group with cells) removes everything saved for it, the switch included
+    const reset = O.dropGroup(recipe, ord, ['c:T']);
+    assert.deepEqual(noProblem(O.applyPatch(recipe, reset.patch)).groupOverrides.map((o) => o.name), ['NK', 'B']);
+    // Drop all empty groups drops the switch of a group it drops
+    const gone = orderOf({ partitionings: [obs('x')], groupOverrides: [{ name: 'Z', key: ['c:Z'], off: true }] }, [{ levels: ['c:A'] }], [[['c:A'], 3]]);
+    assert.equal(O.applyPatch(gone.recipe, O.dropEmptyGroups(gone.recipe, gone.ord).patch).groupOverrides, undefined);
+    assert.equal(O.applyPatch(recipe, O.resetAll(recipe).patch).groupOverrides, undefined);
+    assert.ok(O.bulkActions(recipe, ord).turnAllOn.count === 2);
+    // a Reset of names or colors leaves the switch
+    assert.equal(O.resetGroupNames(recipe) && O.applyPatch(recipe, O.resetGroupNames(recipe).patch).groupOverrides.find((o) => o.name === 'T').off, true);
+});
+
+test('off is no part of the hash and asks the server for nothing', () => {
+    const { recipe, ord } = oneFactor(null);
+    const off = noProblem(O.applyPatch(recipe, O.setGroupOff(recipe, ord, ['c:T'], true).patch));
+    assert.equal(groupingHasher(recipe)(recipe), groupingHasher(off)(off));
+    assert.equal(JSON.stringify(serverRequest(recipe, {}, { codes: true })), JSON.stringify(serverRequest(off, {}, { codes: true })), 'byte for byte');
+});
+
 // ============================================================================================ dropping, the bulk menu
 
 test('dropEmptyGroups removes what 2.7.4 says and keeps the rest', () => {
