@@ -14,6 +14,7 @@ const { statisticColumn } = await import('../../../static/js/utils/cell-gene-mod
 const { resolveGroup, keepGroup } = await import('../../../static/js/utils/group-reference.js');
 const { createGenesApi } = await import('../../../static/js/utils/cell-groups-client.js');
 const { REASON } = await import('../../../static/js/utils/options-model.js');
+const { VOCABULARY } = await import('../../../static/js/utils/vocabulary.js');
 
 const B = ['c:B cell'];
 const setting = (extra = {}) => ({ type: 'group-stat', key: 'cell-grouping-A', column: M.columnOf(B), stat: 'mean', layer: 'logged',
@@ -47,7 +48,9 @@ test('a setting survives a link: the group key, the statistic, the layer and the
 });
 
 test('every statistic from the moments equals the Cell-Gene Plot\'s, in its units (Fraction of cells is 0 to 1)', () => {
-    for (const stat of M.STAT_IDS) {
+    // mean difference vs. rest compares groups; with genes in their place it would compare genes: not computed here until P2b
+    assert.throws(() => M.statValues('mean_vs_rest', MOMENTS, 4), /needs the rest of the group/);
+    for (const stat of M.STAT_IDS.filter((s) => s !== 'mean_vs_rest')) {
         const want = statisticColumn(stat, MOMENTS, 4);
         const got = M.statValues(stat, MOMENTS, 4);
         for (let i = 0; i < 4; i++) {
@@ -96,12 +99,13 @@ test('a group is ok, changed (its default labels differ) or gone, as the group r
 
 test('the statistic select lists every statistic but Cell count, graded on the layer; the layer select every layer', () => {
     const stat = M.statMenu(setting({ layer: 'X' }), { X: 'signed', logged: 'log' });
-    assert.deepEqual(stat.options.map((o) => o.value), ['zscore_mean', 'mean', 'fraction_of_cells', 'mean_expressing', 'sum', 'sd']);
+    assert.deepEqual(stat.options.map((o) => o.value), ['zscore_mean', 'mean', 'mean_vs_rest', 'fraction_of_cells', 'mean_expressing', 'sum', 'sd']);
     assert.equal(stat.chosen, 'mean');
     const byValue = Object.fromEntries(stat.options.map((o) => [o.value, o]));
     assert.equal(byValue.fraction_of_cells.disabled, true, 'Fraction of cells cannot be computed on a signed layer');
     assert.ok(byValue.fraction_of_cells.title.includes('negative values'));
     assert.equal(byValue.mean.disabled, false);
+    assert.deepEqual([byValue.mean_vs_rest.disabled, byValue.mean_vs_rest.title], [true, VOCABULARY.cellGene.vsRestCannot.genes], 'the rest cannot be read with a gene yet');
     const layers = M.layerMenu(setting({ stat: 'fraction_of_cells', layer: 'logged' }), { X: 'signed', logged: 'log' }, ['X', 'logged']);
     assert.deepEqual(layers.options.map((o) => [o.value, o.disabled]), [['X', true], ['logged', false]]);
     assert.equal(layers.chosen, 'logged');

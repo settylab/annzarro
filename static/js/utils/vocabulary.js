@@ -88,6 +88,7 @@ const cellGene = Object.freeze({
     statistic: Object.freeze({
         zscore_mean: 'Z-score mean',
         mean: 'Mean',
+        mean_vs_rest: 'Mean difference vs. rest',
         fraction_of_cells: 'Fraction of cells',
         mean_expressing: 'Mean of expressing cells',
         sum: 'Sum',
@@ -119,6 +120,21 @@ const cellGene = Object.freeze({
         table: 'Z-score mean is not offered for a table\'s cells. Use it for cell groups (Color of a Cell-Gene Plot).',
         genesLayoutUnknown: 'Z-score mean of a cell group is offered once the layer\'s storage layout is known.'
     }),
+    /** Why Mean difference vs. rest is disabled where it is not offered (A5 P1), and what the strip says of the rest. */
+    vsRestCannot: Object.freeze({
+        size: 'Mean difference vs. rest is signed; dot size cannot show a sign. Use it for Color.',
+        countPlot: 'Not offered for a Count Plot statistic: the plot\'s bars stand beside each other already.',
+        genes: 'Mean difference vs. rest is offered here once the rest can be read with the group.'
+    }),
+    vsRest: Object.freeze({
+        fewTag: 'Few cells',
+        few: (name, n) => `'${name}' has ${n} cells. A difference against so few cells mostly shows those cells.`,
+        fewRest: (name, n) => `The rest of '${name}' has ${n} cells. A difference against so few cells mostly shows those cells.`,
+        fewMany: (k, t) => `${k} groups have fewer than ${t} cells, in the group or in its rest. Their differences mostly show those cells.`,
+        noRestTag: 'No rest',
+        noRest: (name) => `'${name}' holds every grouped cell, so there is nothing to compare it with.`,
+        whatRest: (others, title) => `The rest is all ${others} other groups of '${title}', not only the other levels of one factor.`
+    }),
     /** What a colour bar or a CSV header says of the scaling. */
     scaled: Object.freeze({
         none: 'not scaled',
@@ -140,13 +156,13 @@ const cellGene = Object.freeze({
         anyGene: (title, up, down, t, layer) => `Fraction of cells expressing at least one of ${title}'s ${up} ${down > 0 && up > 0 ? 'up ' : ''}genes (> ${t}) \u00b7 ${layer}`,
         /** What a one-row section shows under each statistic, for its tooltip (the rule of cell-gene-model.js ROW_RULE). */
         reading: Object.freeze({
-            mean: "the mean of the genes' means", zscore_mean: 'the z-score mean score of the set', fraction_of_cells: 'the fraction of cells expressing at least one gene',
+            mean: "the mean of the genes' means", mean_vs_rest: "the mean of the genes' mean differences vs. the rest", zscore_mean: 'the z-score mean score of the set', fraction_of_cells: 'the fraction of cells expressing at least one gene',
             mean_expressing: "the mean of the genes' means over their expressing cells", sum: "the sum of the genes' sums", sd: "the mean of the genes' SDs",
             count: "the group's size", downMean: "the signature's mean score (up minus down)"
         }),
         /** The cell step of a score, in the legend. */
         cells: Object.freeze({
-            zscore_mean: () => 'mean', mean: () => 'mean', sum: () => 'sum', sd: () => 'SD'
+            zscore_mean: () => 'mean', mean: () => 'mean', mean_vs_rest: () => 'mean difference vs. rest', sum: () => 'sum', sd: () => 'SD'
         }),
         /** The legend's and hover's name of a row's quantity: the two steps, in the order they are taken. */
         quantity: Object.freeze({

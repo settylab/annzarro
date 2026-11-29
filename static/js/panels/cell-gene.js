@@ -85,7 +85,7 @@ import {
     createSectionList
 } from './cell-gene/controls.js';
 import {
-    gateMatrix, describePlot, ownJobAhead, plotState, matrixTag, oneCellPerGroup, createChecklist
+    gateMatrix, describePlot, ownJobAhead, plotState, matrixTag, oneCellPerGroup, createChecklist, vsRestNotes
 } from './cell-gene/states.js';
 import { OPTIONS_PART, figureExtras, barSettings, view3dGate } from './cell-gene/options.js';
 import { CLICKS_PART } from './cell-gene/clicks.js';
@@ -248,6 +248,8 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
         const _order = createCellGeneOrder();
         /** what the plot last drew from, so a repaint with the same inputs draws nothing */
         let _shown = null;
+        /** The sentences of the last drawing's Mean difference vs. rest (strip tags, the button's note); null when it is not drawn. */
+        let _vsRest = null;
         /** A drawing Plotly threw on: {key} of the values it was of, until a drawing succeeds. */
         let _drawFailed = null;
         let _drawToken = 0;
@@ -968,7 +970,9 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
         function measure(spec, consumer) {
             const g = axisGrouping();
             return measureModel({ spec, datasetLayers: datasetLayers(), kinds: _kinds, threshold: isNumber(spec.detect_above) ? spec.detect_above : baseThreshold(),
-                grouping: g ? { title: g.getTitle(), value: baseThreshold() } : null, consumer });
+                grouping: g ? { title: g.getTitle(), value: baseThreshold() } : null, consumer,
+                // what the rest is, said on the statistic's button when a grouping of several factors is drawn (A5 P1)
+                note: spec.stat === 'mean_vs_rest' && _vsRest ? _vsRest.rest || '' : '' });
         }
 
         /** Height's row: its own measure, or Same as Color (Color's statistics listed after it, no layer, no threshold). */
@@ -1243,6 +1247,15 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
                 setStatusTag(_dom.plot, 'cgene-notdrawn', null);
             }
             setStatusTag(_dom.plot, 'cgene-matrix', matrixTag(figure.groups, figure.rows, figure.missing));
+            // Mean difference vs. rest: the counts of each side, said as the strip's tags (A5 P1)
+            const vsRecipe = shownRecipe() || {};
+            const vsGroup = axisGrouping();
+            _vsRest = vsRestNotes({ stats: [_config.color.stat, _config.height ? _config.height.stat : null], groups: values.reply.groups || [],
+                names: groupSources().sources.namesOf(axisId(), values.reply),
+                threshold: effectiveSmall(vsRecipe).threshold, factors: (vsRecipe.partitionings || []).length,
+                title: vsGroup ? vsGroup.getTitle() : ((vsRecipe.partitionings || [])[0] || { source: {} }).source.key || '' });
+            setStatusTag(_dom.plot, 'cgene-fewcells', _vsRest.few);
+            setStatusTag(_dom.plot, 'cgene-norest', _vsRest.noRest);
             // what a narrow width gave up so the matrix stays readable (draw.js fitMatrix)
             const gaveUp = (figure.hidden || []).map((part) => VOCABULARY.cellGene.narrow[part]).join(' ');
             setStatusTag(_dom.plot, 'cgene-narrow', gaveUp ? { text: VOCABULARY.cellGene.narrow.tag, title: gaveUp } : null);

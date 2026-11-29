@@ -45,7 +45,7 @@ export const GROUPING_LIMITS = Object.freeze({
 });
 
 /** The statistic ids a grouping can offer to its consumers (plan 1.6). */
-export const STATISTIC_IDS = Object.freeze(['zscore_mean', 'mean', 'fraction_of_cells', 'mean_expressing', 'sum', 'sd', 'count']);
+export const STATISTIC_IDS = Object.freeze(['zscore_mean', 'mean', 'mean_vs_rest', 'fraction_of_cells', 'mean_expressing', 'sum', 'sd', 'count']);
 /** Ids an old link, session or panel set may hold for a statistic: read as the current id, never written (aggregation-unify-080.md 13.3). */
 const STATISTIC_ALIASES = Object.freeze({ pct_expressing: 'fraction_of_cells' });
 /** `stat` under its current id. */

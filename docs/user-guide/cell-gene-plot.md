@@ -45,7 +45,7 @@ Options**, in the same places as in every plot panel ({ref}`interface-toolbar`).
   raw counts.
 
 The **symbol button** opens the list of statistics, each as its symbol and its name: **Z-score mean** (z̄), **Mean** (x̄),
-**Fraction of cells** (c⁺), **Mean of expressing cells** (x̄⁺), **Sum** (Σ) and **SD** (σ), then **Cell count** (n), which
+**Mean difference vs. rest** (Δx̄), **Fraction of cells** (c⁺), **Mean of expressing cells** (x̄⁺), **Sum** (Σ) and **SD** (σ), then **Cell count** (n), which
 reads no layer, so the layer select hides. In **Height** the list starts with **Same as Color** (≡). The symbols are
 explained under {ref}`interface-symbols`.
 
@@ -76,6 +76,7 @@ group that have a value (the symbol is on the button):
 |---|---|
 | **Z-score mean** | Each gene is scaled to mean 0 and SD 1 over all cells of the dataset (clipped at ±10), then averaged over the group's cells, so a gene row is the same number as a one-gene signature on z-score mean. Colour and Height only: it is signed, so **Size** cannot show it ("Z-score mean is signed; dot size cannot show a sign. Use it for Color."). A gene with no spread over the dataset has no value, and its hover says "constant over all cells: no z-score". On a layer stored by cell (CSR) or a dense layer the server sums the layer once for each gene's mean and SD, asks first when that is long, and keeps them ({ref}`long-computations-reference`) |
 | **Mean** | The average, zeros included |
+| **Mean difference vs. rest** | The group's mean minus the mean of all other grouped cells (the rest), zeros included, in the layer's own units. The rest is every other cell the plot's groups hold: cells in no group (a level left out of the grouping, a small group hidden, a cell with no value) are not in it. Colour and Height only: it is signed, so **Size** cannot show it. On a log-transformed layer it is a log fold change in that layer's own log base (log10 in the demo dataset). It answers "what marks this group", not a contrast between two named groups; with a grouping of several factors the rest is all other groups, not only the other levels of one factor. A group or a rest with fewer cells than the grouping's small-group threshold (10 by default) gets the **Few cells** tag in the strip, since a difference against so few cells mostly shows those cells; a grouping with one group that holds every grouped cell has no rest (**No rest**). Without a colour map of your own the bar is RdBu, centred on 0. The Gene Plot and the Gene Table do not offer it yet |
 | **Fraction of cells** | The share of the group's cells above the threshold (0 by default), from 0 to 1 |
 | **Mean of expressing cells** | The average over the cells above the threshold. A group with no expressing cell gets 0, as scanpy writes it; the hover then says "no expressing cells" |
 | **Sum** | The total over the group's cells |

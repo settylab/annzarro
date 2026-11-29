@@ -522,6 +522,17 @@ test('WP-3 under a z-score the default is RdBu centred at 0; a stored map or cen
     assert.equal(compose({ scale: 'group' }).extras.color.colorscale, 'Reds', '0-to-1 scalings stay sequential');
 });
 
+test('A5 P1 mean difference vs. rest is signed: the default is RdBu centred at 0, symmetric about 0; a stored map or center wins', () => {
+    const color = { stat: 'mean_vs_rest', layer: 'logged' };
+    const m = matrixTraces(compose({ color }).figure)[0].marker;
+    assert.equal(m.colorscale, 'RdBu');
+    assert.equal(m.cmin, -m.cmax, 'symmetric about 0');
+    assert.equal(O.barSettings(normalizeCellGene({ color }).config).center, 0);
+    assert.equal(matrixTraces(compose({ color, colorScale: 'Viridis' }).figure)[0].marker.colorscale, 'Viridis');
+    assert.equal(O.barSettings(compose({ color, center: 1 }).config).center, 1);
+    assert.equal(compose({ color: { stat: 'mean', layer: 'logged' } }).extras.color.colorscale, 'Reds', 'the mean stays sequential');
+});
+
 test('WP-3 dots carry a black 0.5 px outline; width 0 draws none; a heatmap has none', () => {
     assert.deepEqual(matrixTraces(compose().figure)[0].marker.line, { color: '#000', width: 0.5 });
     assert.deepEqual(matrixTraces(compose({ outline: { color: '#ff0000', width: 2 } }).figure)[0].marker.line, { color: '#ff0000', width: 2 });

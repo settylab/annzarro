@@ -148,8 +148,10 @@ def test_a_table_is_one_request_of_its_bitset_and_a_switch_of_statistic_sends_no
     assert cfg.get("column", "") == "", "the table has no group: nothing is stored in column"
     assert page.get_attribute(axis_sets.button(C, "color"), "aria-label") == "Aggregation: Mean"
     rows = axis_sets.aggregations(page, C, "color")
-    assert [r["v"] for r in rows] == ["zscore_mean", "mean", "fraction_of_cells", "mean_expressing", "sum", "sd"], "the group statistics, in their order"
+    assert [r["v"] for r in rows] == ["zscore_mean", "mean", "mean_vs_rest", "fraction_of_cells", "mean_expressing", "sum", "sd"], "the group statistics, in their order"
     assert rows[0]["off"] is True and "cell groups" in rows[0]["title"], "z-score mean is not offered for a table, and says why"
+    # A5 P1: a table's cells have no rest read with them yet: listed, disabled, with the reason
+    assert rows[2]["off"] is True and rows[2]["title"] == "Mean difference vs. rest is offered here once the rest can be read with the group.", rows[2]
     for stat in ("fraction_of_cells", "sum", "mean"):
         axis_sets.choose_aggregation(page, C, "color", stat)
         until(page, "([s]) => window.PanelManager.getPanel('gene-plot-G').getConfig().color.stat === s", [stat])
