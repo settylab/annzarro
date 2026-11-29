@@ -35,6 +35,16 @@ PORTS = (8925, 8926)
 INDICES_CHUNKS = 192                       # data is chunked by 64 entries (gene_score_store._write_matrix)
 
 
+def _whole_rows(ptr, chunk):
+    """The last indices chunk ``k`` that holds whole rows, and those rows (each starts and ends inside chunk ``k``)."""
+    ptr = np.asarray(ptr, dtype=np.int64)
+    for k in range(int(ptr[-1] - 1) // chunk, -1, -1):
+        rows = np.flatnonzero((ptr[:-1] >= k * chunk) & (ptr[1:] <= (k + 1) * chunk) & (ptr[1:] > ptr[:-1]))
+        if rows.size:
+            return k, rows
+    raise AssertionError("no indices chunk holds a whole row")
+
+
 def _port():
     for p in PORTS:
         with socket.socket() as s:
@@ -131,7 +141,10 @@ def _rewrite(store, kind):
         import zarr
         ia = zarr.open_array(os.path.join(_logged_dir(store), "indices"), mode="r+")
         k = (ia.shape[0] - 1) // INDICES_CHUNKS                         # the last indices chunk: its entries to other genes
-        sl = slice(k * INDICES_CHUNKS, ia.shape[0])
+        # whole rows only (gene j -> N_VAR-1-j within a row is a bijection: no (cell, gene) pair stored twice)
+        ptr = np.asarray(zarr.open_array(os.path.join(_logged_dir(store), "indptr"), mode="r")[:])
+        k, rows = _whole_rows(ptr, INDICES_CHUNKS)
+        sl = slice(int(ptr[rows[0]]), int(ptr[rows[-1] + 1]))
         ia[sl] = (gstore.N_VAR - 1 - np.asarray(ia[sl])).astype(ia.dtype)
     age_recent(store, 400)                                             # written a while ago: settled
 
@@ -143,7 +156,7 @@ def test_after_a_rewrite_and_refresh_the_gene_plot_draws_the_z_score_means_of_th
     assert _until_drawn(page, before), f"the first draw is the z-score mean (drawn {_drawn(page)[:5]}...)"
     _rewrite(store, kind)
     after = _zmeans_of(_on_disk(store))
-    assert not np.allclose(before, after), "the rewrite changes the statistic"
+    assert before.size != after.size or not np.allclose(before, after), "the rewrite changes the statistic"
     asked = len([c for c in page.calls if c.get("shape") == "genes"])
     refreshes = []
     page.on("response", lambda r: refreshes.append(r.status) if "/data/refresh" in r.url else None)
@@ -160,18 +173,21 @@ def test_after_a_rewrite_and_refresh_the_gene_plot_draws_the_z_score_means_of_th
 
 
 def test_after_a_rewrite_a_reload_draws_the_z_score_means_of_the_data_on_disk(page, served):
-    """The control for the Refresh test: a page reload asks the server again."""
+    """The control for the Refresh test: the same link opened again asks the server again."""
     root, store, kind = served
     _open(page, (root, store), {G: _plot(color=_stat(stat="zscore_mean")), GA: _grouping()})
     before = _zmeans_of(_on_disk(store))
     assert _until_drawn(page, before)
     _rewrite(store, kind)
     after = _zmeans_of(_on_disk(store))
-    page.reload()
-    page.wait_for_selector(f"{C} .js-plotly-plot", timeout=30000)
-    if _until_drawn(page, after):
+    # a fresh browser context on the same link (a reload of this tab straight after the draw is refused by the unfinished-link guard,
+    # session-manager.js linkDidNotFinishHere, which strips the view: that is not what this test is about)
+    fresh = page.context.browser.new_page(viewport={"width": 1500, "height": 1100})   # its own storage
+    _open(fresh, (root, store), {G: _plot(color=_stat(stat="zscore_mean")), GA: _grouping()})
+    if _until_drawn(fresh, after):
         return
-    drawn = _drawn(page)
+    drawn = _drawn(fresh)
+    page = fresh
     still_old = drawn.size == before.size and np.allclose(drawn, before, rtol=1e-6, atol=1e-7)
-    pytest.fail(f"[{kind}] after a rewrite and a page reload, the Gene Plot draws {'the OLD values' if still_old else 'values'} "
+    pytest.fail(f"[{kind}] after a rewrite and the link opened again in a new tab, the Gene Plot draws {'the OLD values' if still_old else 'values'} "
                 f"that differ from NumPy of the files on disk (notice: {_notice(page)!r})")

@@ -42,6 +42,16 @@ def x():
     return np.nan_to_num(store.make_matrix(), nan=0.0, posinf=0.0)
 
 
+def _whole_rows(ptr, chunk):
+    """The last indices chunk ``k`` that holds whole rows, and those rows (each starts and ends inside chunk ``k``)."""
+    ptr = np.asarray(ptr, dtype=np.int64)
+    for k in range(int(ptr[-1] - 1) // chunk, -1, -1):
+        rows = np.flatnonzero((ptr[:-1] >= k * chunk) & (ptr[1:] <= (k + 1) * chunk) & (ptr[1:] > ptr[:-1]))
+        if rows.size:
+            return k, rows
+    raise AssertionError("no indices chunk holds a whole row")
+
+
 def csr_store(path, x, data_chunks=64, indices_chunks=64, compressor=None):
     """The fixture store with X a CSR matrix of ``x`` (zarr format 2), ``data`` and ``indices`` chunked independently."""
     path = str(path)
@@ -90,8 +100,12 @@ def test_an_indices_chunk_rewritten_is_seen_when_indices_and_data_are_chunked_di
     assert_matches_disk(build(path)[0], on_disk(path), "first build")
     ia = zarr.open_array(os.path.join(path, "X", "indices"), mode="r+")
     k = (ia.shape[0] - 1) // indices_chunks                       # the last indices chunk
-    sl = slice(k * indices_chunks, ia.shape[0])
-    ia[sl] = (x.shape[1] - 1 - np.asarray(ia[sl])).astype(ia.dtype)    # same bytes (uncompressed), entries moved to other genes
+    # whole rows only (each inside one indices chunk k): gene j -> n_var-1-j is a bijection within a
+    # row, so no (cell, gene) pair is stored twice; same bytes (uncompressed), entries moved to other genes
+    ptr = np.asarray(zarr.open_array(os.path.join(path, "X", "indptr"), mode="r")[:])
+    k, rows = _whole_rows(ptr, indices_chunks)
+    sl = slice(int(ptr[rows[0]]), int(ptr[rows[-1] + 1]))
+    ia[sl] = (x.shape[1] - 1 - np.asarray(ia[sl])).astype(ia.dtype)
     then = time.time() - 30
     os.utime(os.path.join(path, "X", "indices", str(k)), (then, then))  # an ordinary write 30 s ago: its mtime moved
     assert_matches_disk(build(path)[0], on_disk(path),
