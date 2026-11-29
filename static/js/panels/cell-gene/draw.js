@@ -1068,6 +1068,9 @@ export function labelOptions3d(model) {
     return { ...l3, rotation, padding, show: { genes: shown.genes !== false, groups: shown.groups !== false } };
 }
 
+/** Labels turned this far or more from level (degrees) are vertical: they hang down from their tick. */
+const VERTICAL_FROM = 80;
+
 /**
  * The labels as scene annotations for a camera (figure3d's `labels3d`, again for each camera the user turns to):
  * - each category label at its tick on the near edge of the box, on the floor, anchored by sceneLabelSides and Padding
@@ -1100,7 +1103,12 @@ export function sceneLabels(spec, camera) {
         const angle = perpendicular ? perpendicular.angle : opts.rotation === 'along' ? axisAngle(dim, sides[dim].edge, spec.aspect, camera)
             : opts.rotation === 'xvertical' ? (dim === 'x' ? 90 : 0) : typeof opts.rotation === 'number' ? opts.rotation : 0;
         // Across picks the end that runs out of the box, unless Justify sets the anchor
-        const xanchor = perpendicular && !JUSTIFY.includes(opts.justify) ? perpendicular.xanchor : sides[dim].xanchor;
+        // A vertical label (X vertical, Angle 90) hangs down from its tick, away from the scene, whichever side the axis is on:
+        // the text reads top to bottom at +90, so it starts at its tick (left); at -90 it ends there (right). The screen
+        // side the axis is on sets the anchor only for labels that run along the screen (Plotly anchors the turned box).
+        const vertical = Math.abs(angle) >= VERTICAL_FROM && !JUSTIFY.includes(opts.justify);
+        const xanchor = vertical ? (angle > 0 ? 'left' : 'right')
+            : perpendicular && !JUSTIFY.includes(opts.justify) ? perpendicular.xanchor : sides[dim].xanchor;
         if (axis.title) {
             // square to the edge as drawn (in perspective; x right, y down), on the side out of the box: the label band is
             // a strip along the edge, so this is the shortest way past it
