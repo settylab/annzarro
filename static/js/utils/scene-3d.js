@@ -225,26 +225,22 @@ export function placeLabel({ xanchor, angle, pad, lineHeight }) {
 }
 
 /**
- * How far a label's box reaches from its tick along `u` (a unit vector on screen, y down), px: the most any corner of the
- * box, placed by placeLabel, lies along `u`, for a label of `width` px. At angle 0 the old estimate (the padding, the box's
- * width and its whole height projected on `u`) stays, so a plot at its defaults draws its titles where it always did.
+ * How far a label reaches from its tick along `u` (a unit vector on screen, y down), px: the most any corner of the
+ * label's bounding box (the box Plotly draws and anchors, as placeLabel puts it) lies along `u`, for a label of `width` px.
+ * The title is a box of its own, so it clears the labels' bounding boxes, not the turned text inside. At angle 0 the old
+ * estimate (the padding, the width and the whole height projected on `u`) stays, so a plot at its defaults draws its titles
+ * where it always did.
  */
 function bandAlong(u, { xanchor, angle, pad, lineHeight, width }) {
     if (!angle) return pad + width * Math.abs(u.x) + lineHeight * Math.abs(u.y);
     const t = angle * Math.PI / 180;
     const d = { x: Math.cos(t), y: Math.sin(t) };
-    const n = { x: -Math.sin(t), y: Math.cos(t) };
     const s = xanchor === 'left' ? 1 : xanchor === 'right' ? -1 : 0;
-    // the box's near edge middle, then its far one, each with the edge's two ends
-    const near = { x: pad * s * d.x, y: pad * s * d.y };
-    let best = -Infinity;
-    for (const along of s ? [0, width] : [-width / 2, width / 2]) {
-        for (const side of [-1, 1]) {
-            const x = near.x + s * along * d.x + side * (lineHeight / 2) * n.x;
-            const y = near.y + s * along * d.y + side * (lineHeight / 2) * n.y;
-            best = Math.max(best, x * u.x + y * u.y);
-        }
-    }
+    // the box's centre from its near edge's middle (pad along the text), and the bounding box's half sizes
+    const centre = { x: pad * s * d.x + s * (width / 2) * d.x, y: pad * s * d.y + s * (width / 2) * d.y };
+    const hx = (width * Math.abs(d.x) + lineHeight * Math.abs(d.y)) / 2;
+    const hy = (width * Math.abs(d.y) + lineHeight * Math.abs(d.x)) / 2;
+    const best = centre.x * u.x + centre.y * u.y + hx * Math.abs(u.x) + hy * Math.abs(u.y);
     return Math.max(0, best);
 }
 

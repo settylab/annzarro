@@ -158,8 +158,6 @@ function boxOf(a, width, height) {
     const anchor = { x: a.xshift || 0, y: -(a.yshift || 0) };
     return { centre: { x: anchor.x - ax * hx, y: anchor.y - ay * hy }, d, n: { x: -d.y, y: d.x }, width, height };
 }
-const cornersOf = (b) => [-1, 1].flatMap((i) => [-1, 1].map((j) => ({
-    x: b.centre.x + i * (b.width / 2) * b.d.x + j * (b.height / 2) * b.n.x, y: b.centre.y + i * (b.width / 2) * b.d.y + j * (b.height / 2) * b.n.y })));
 
 const widthOf = (a) => String(a.text).replace(/&lt;/g, '<').length * S3.LABEL_EM_MAX * ((a.font && a.font.size) || 12);
 
@@ -244,7 +242,10 @@ for (const [name, spec] of Object.entries(SPECS)) {
                 const boxes = list.filter((a) => / label$/.test(a.name) && /^[xy] /.test(a.name)).map((a) => {
                     const at = px(a);
                     const b = boxOf(a, widthOf(a), lineH);
-                    return { name: a.name, corners: cornersOf(b).map((c) => ({ x: c.x + at.x, y: c.y + at.y })) };
+                    const hx = (b.width * Math.abs(b.d.x) + b.height * Math.abs(b.d.y)) / 2;
+                    const hy = (b.width * Math.abs(b.d.y) + b.height * Math.abs(b.d.x)) / 2;
+                    // the box as Plotly draws it: its bounding box
+                    return { name: a.name, corners: [-1, 1].flatMap((i) => [-1, 1].map((j) => ({ x: b.centre.x + i * hx + at.x, y: b.centre.y + j * hy + at.y }))) };
                 });
                 for (const t of list.filter((a) => /^[xy] title$/.test(a.name))) {
                     const at = px(t);
