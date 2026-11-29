@@ -73,3 +73,17 @@ test('plotArea: the axes\' area drawn, else the container less the margins, else
     assert.equal(plotArea({ _fullLayout: { _size: { w: 0, h: 0 } } }), undefined);
     assert.equal(plotArea(null), undefined);
 });
+
+test('debounced.flush: the waiting call runs now, once, and a flush with nothing waiting runs nothing (C16)', () => {
+    let runs = 0;
+    const d = debounced(() => { runs++; }, 10000);
+    d.flush();
+    assert.equal(runs, 0, 'nothing waits');
+    d();
+    assert.equal(d.pending(), true);
+    d.flush();
+    assert.equal(runs, 1);
+    assert.equal(d.pending(), false);
+    d.flush();
+    assert.equal(runs, 1, 'it ran once');
+});
