@@ -194,7 +194,13 @@ them. On a layer stored by cell (CSR) or a dense layer a group is read cheaply, 
   summed afresh in every request and kept nowhere. If you suspect a stale statistics anyway, an admin's **Clear cache**
   (Settings ▸ Server health ▸ Clear cache, or `POST /api/v1/cache/reset`) removes it; a Cell-Gene Plot that reads a z-scored
   gene also compares what it reads with the kept statistics and drops the file when they disagree.
-- **A remote store** ({doc}`remote-datasets`) is compared with its listing at most once a minute (a listing is several requests). It has no modification times: the listing's size and ETag take their place, a rewrite changes the ETag, and the two-second rule for a chunk being written does not apply.
+- **What a clock can hide.** A chunk written in the last two seconds is never trusted, whatever its stamp says (a remote stamp
+  that is a time, a `Last-Modified` date or an nginx-style `"<mtime>-<size>"` ETag, counts the same, compared with this
+  server's clock). Three things weaken that: a writer whose clock is more than 5 seconds ahead of the server's (what it writes now
+  is stamped in the future and so is taken as settled), a file system whose modification time ticks only every second or two (a same-size rewrite
+  inside the tick), and a remote stamp of one second's resolution. The change time and the inode of a local file narrow the
+  first two; **Refresh dataset** or **Clear cache** closes the rest.
+- **A remote store** ({doc}`remote-datasets`) is compared with its listing at most once a minute (a listing is several requests). It has no modification times of its own: the listing's size and ETag take their place, a rewrite changes the ETag, and where the store's stamp is a time (`Last-Modified`, or an nginx-style ETag) the two-second rule for a chunk being written applies to it as it does locally.
   A rewrite inside that minute is seen by the next request after it, or at once by **Refresh dataset**.
 
 ## Limits in one table

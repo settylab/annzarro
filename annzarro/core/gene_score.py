@@ -416,6 +416,59 @@ class MomentSums:
                 other[...] = m
 
 
+class CentredSums:
+    """Per gene ``(n, mean, M2)`` of the finite values given, merged chunk by chunk with Chan's formula (centred, so a
+    gene shifted far from zero keeps its precision; never a raw sum of squares). A sparse source gives its stored
+    entries to :meth:`add_sparse` and :meth:`out` merges the implicit zeros; a dense one gives blocks to
+    :meth:`add_dense`."""
+
+    def __init__(self, n_var: int):
+        self.n_var = n_var
+        self.n = np.zeros(n_var, dtype=np.float64)
+        self.mean = np.zeros(n_var, dtype=np.float64)
+        self.m2 = np.zeros(n_var, dtype=np.float64)
+        self.stored = np.zeros(n_var, dtype=np.float64)          # entries given, finite or not
+
+    def _merge(self, cnt, mean_b, m2_b) -> None:
+        self.n, self.mean, self.m2 = _chan(self.n, self.mean, self.m2, cnt, mean_b, m2_b)
+
+    def add_sparse(self, genes: np.ndarray, values: np.ndarray) -> None:
+        if not genes.size:
+            return
+        n = self.n_var
+        v = np.asarray(values, dtype=np.float64)
+        finite = np.isfinite(v)
+        w = finite.astype(np.float64)
+        v = np.where(finite, v, 0.0)
+        cnt = np.bincount(genes, weights=w, minlength=n)
+        total = np.bincount(genes, weights=v, minlength=n)
+        mean_b = np.where(cnt > 0, total / np.maximum(cnt, 1.0), 0.0)
+        dev = (v - mean_b[genes]) * w
+        m2_b = np.bincount(genes, weights=dev * dev, minlength=n)
+        self.stored += np.bincount(genes, minlength=n)
+        self._merge(cnt, mean_b, m2_b)
+
+    def add_dense(self, block: np.ndarray) -> None:
+        if not block.shape[0]:
+            return
+        v = np.asarray(block, dtype=np.float64)
+        finite = np.isfinite(v)
+        v = np.where(finite, v, 0.0)
+        cnt = finite.sum(axis=0).astype(np.float64)
+        mean_b = np.where(cnt > 0, v.sum(axis=0) / np.maximum(cnt, 1.0), 0.0)
+        dev = np.where(finite, v - mean_b, 0.0)
+        self._merge(cnt, mean_b, (dev * dev).sum(axis=0))
+
+    def out(self, n_cells: int, sparse: bool) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
+        """``(n, mean, M2)`` over ``n_cells`` cells; a sparse gene's cells with no stored entry hold a finite zero."""
+        n, mean, m2 = self.n, self.mean, self.m2
+        if sparse:
+            n0 = np.maximum(n_cells - self.stored, 0.0)
+            z = np.zeros(self.n_var, dtype=np.float64)
+            n, mean, m2 = _chan(n, mean, m2, n0, z, z)
+        return n.copy(), mean.copy(), m2.copy()
+
+
 # ---------------------------------------------------------------------------
 # Reading genes: one source per backing store
 # ---------------------------------------------------------------------------
@@ -471,11 +524,16 @@ class _Source:
 
     def row_moments(self, mask: np.ndarray, thresholds: Sequence[float],
                     should_stop: Optional[Callable[[], bool]] = None, pause=None,
-                    budget: int = MOMENT_READ_AHEAD_ENTRIES) -> Iterator[int]:
+                    budget: int = MOMENT_READ_AHEAD_ENTRIES, universe: Optional[np.ndarray] = None) -> Iterator[int]:
         """The moments of every gene over the cells of ``mask``: yields the entries read after each read and returns a
         float64 array ``[n_var, len(thresholds), 5]`` of ``n, sum, sumsq, n_above, sum_above`` (``MomentSums``'
         definitions: a non-finite value is in none of the five, an unstored entry is a finite zero). ``should_stop`` is
-        asked and ``pause`` honoured between reads; at most ``budget`` entries are read ahead."""
+        asked and ``pause`` honoured between reads; at most ``budget`` entries are read ahead.
+
+        ``universe`` (a bool per cell, holding every cell of ``mask``): the same pass also gives each gene's
+        ``(n, mean, M2)`` over the cells of the universe (finite values, an unstored entry a finite zero, centred by
+        Chan's merge), and the return value is ``(moments, (n, mean, M2))``. A CSC matrix reads every entry anyway; a
+        CSR matrix or dense array reads the rows of the universe, one pass for both."""
         raise NotImplementedError
 
     def row_zscore_moments(self, mask: np.ndarray, clip: Optional[float],
@@ -588,6 +646,13 @@ def _check_mask(mask: np.ndarray, n_obs: int) -> np.ndarray:
     if mask.shape != (n_obs,):
         raise ValueError(f"The mask has {mask.shape} cells; the matrix has {n_obs}.")
     return mask
+
+
+def _check_universe(universe: np.ndarray, mask: np.ndarray, n_obs: int) -> np.ndarray:
+    universe = _check_mask(universe, n_obs)
+    if (mask & ~universe).any():
+        raise ValueError("The group has cells outside its universe.")
+    return universe
 
 
 def _read_spans(starts: np.ndarray, ends: np.ndarray, chunk: int, cap: int) -> List[Tuple[int, int]]:
@@ -725,24 +790,36 @@ class _CscSource(_Source):
         mask = _check_mask(mask, self.n_obs)
         return int(self.indptr[-1]) if mask.any() else 0           # every gene's range is read
 
-    def row_moments(self, mask, thresholds, should_stop=None, pause=None, budget=MOMENT_READ_AHEAD_ENTRIES):
+    def row_moments(self, mask, thresholds, should_stop=None, pause=None, budget=MOMENT_READ_AHEAD_ENTRIES,
+                    universe=None):
         mask = _check_mask(mask, self.n_obs)
         sums = MomentSums(self.n_var, thresholds)
-        total = int(self.indptr[-1]) if mask.any() else 0
+        if universe is not None:
+            universe = _check_universe(universe, mask, self.n_obs)
+        total = int(self.indptr[-1]) if (mask.any() if universe is None else universe.any()) else 0
+        centred = None if universe is None else CentredSums(self.n_var)
 
         def read(lo, hi):
             genes = np.searchsorted(self.indptr, np.arange(lo, hi, dtype=np.int64), side="right") - 1
-            keep = mask[np.asarray(self.indices[lo:hi], dtype=np.int64)]
-            return [(0, genes[keep], np.asarray(self.data[lo:hi])[keep])]
+            rows = np.asarray(self.indices[lo:hi], dtype=np.int64)
+            if universe is None:
+                keep = mask[rows]
+                return [(0, genes[keep], np.asarray(self.data[lo:hi])[keep], None)]
+            inside = universe[rows]
+            return [(0, genes[inside], np.asarray(self.data[lo:hi])[inside], mask[rows][inside])]
         tasks = [_Task([], min(STAT_CHUNK, total - lo), lambda lo=lo: read(lo, min(lo + STAT_CHUNK, total)))
                  for lo in range(0, total, STAT_CHUNK)]
         for task, result, _ in pipeline(tasks, self.threads, budget, pause):
             _checkpoint(should_stop, None)
-            for _, genes, values in result:
+            for _, genes, values, in_group in result:
+                if in_group is not None:
+                    centred.add_sparse(genes, values)
+                    genes, values = genes[in_group], values[in_group]
                 if genes.size:
                     sums.add(genes, values)
             yield task.entries
-        return _moments_out(sums, self.n_var, thresholds, int(np.count_nonzero(mask)))
+        out = _moments_out(sums, self.n_var, thresholds, int(np.count_nonzero(mask)))
+        return out if universe is None else (out, centred.out(int(np.count_nonzero(universe)), True))
 
     def row_zscore_moments(self, mask, clip, should_stop=None, pause=None, budget=MOMENT_READ_AHEAD_ENTRIES):
         """See ``_Source``. One pass over every stored entry gives each gene's all-cell reference (Chan's merge of
@@ -913,15 +990,20 @@ class _CsrSource(_Source):
         chunks = getattr(self.group["data"], "chunks", None)
         return int(chunks[0]) if chunks else 0
 
-    def _row_ranges(self, mask, r0: int, r1: int):
-        """``(starts, ends)`` of the stored entries of the rows of ``mask`` in ``r0 <= row < r1`` that have any."""
+    def _row_ranges(self, mask, r0: int, r1: int, group=None):
+        """``(starts, ends)`` of the stored entries of the rows of ``mask`` in ``r0 <= row < r1`` that have any; with
+        ``group`` (a bool per cell) also ``in_group``, a bool per range."""
         sel = np.flatnonzero(mask[r0:r1])
         if not sel.size:
             return None
         ptr = np.asarray(self.group["indptr"][r0:r1 + 1], dtype=np.int64)
         starts, ends = ptr[sel], ptr[sel + 1]
         keep = ends > starts
-        return (starts[keep], ends[keep]) if keep.any() else None
+        if not keep.any():
+            return None
+        if group is None:
+            return starts[keep], ends[keep]
+        return starts[keep], ends[keep], group[r0:r1][sel][keep]
 
     def row_coverage(self, mask):
         mask = _check_mask(mask, self.n_obs)
@@ -939,11 +1021,23 @@ class _CsrSource(_Source):
             last_touched = last_touched or prev_hi == last
         return touched * c - (((last + 1) * c - self.nnz) if last_touched else 0)
 
-    def row_moments(self, mask, thresholds, should_stop=None, pause=None, budget=MOMENT_READ_AHEAD_ENTRIES):
+    def row_moments(self, mask, thresholds, should_stop=None, pause=None, budget=MOMENT_READ_AHEAD_ENTRIES,
+                    universe=None):
         mask = _check_mask(mask, self.n_obs)
         sums = MomentSums(self.n_var, thresholds)
-        yield from self._row_pass(mask, sums.add, should_stop, pause, budget)
-        return _moments_out(sums, self.n_var, thresholds, int(np.count_nonzero(mask)))
+        if universe is None:
+            yield from self._row_pass(mask, sums.add, should_stop, pause, budget)
+            return _moments_out(sums, self.n_var, thresholds, int(np.count_nonzero(mask)))
+        universe = _check_universe(universe, mask, self.n_obs)
+        centred = CentredSums(self.n_var)
+
+        def add(genes, values, in_group):
+            centred.add_sparse(genes, values)
+            if in_group.any():
+                sums.add(genes[in_group], values[in_group])
+        yield from self._row_pass(universe, add, should_stop, pause, budget, group=mask)
+        return (_moments_out(sums, self.n_var, thresholds, int(np.count_nonzero(mask))),
+                centred.out(int(np.count_nonzero(universe)), True))
 
     def row_zscore_reference(self, mask, reference, clip, should_stop=None, pause=None, budget=MOMENT_READ_AHEAD_ENTRIES):
         mask = _check_mask(mask, self.n_obs)
@@ -951,32 +1045,42 @@ class _CsrSource(_Source):
         yield from self._row_pass(mask, sums.add_sparse, should_stop, pause, budget)
         return sums.out(int(np.count_nonzero(mask)), True)
 
-    def _row_pass(self, mask, add, should_stop, pause, budget):
-        """Read the stored entries of the group's rows, ``add(genes, values)`` each read; yields the entries read."""
+    def _row_pass(self, mask, add, should_stop, pause, budget, group=None):
+        """Read the stored entries of the rows of ``mask``, ``add(genes, values)`` each read; yields the entries read.
+        With ``group`` (a bool per cell, inside ``mask``) ``add(genes, values, in_group)``: a bool per entry says whether
+        its row is in the group, so one pass fills two bins."""
         indices, data, chunk = self.group["indices"], self.group["data"], self._chunk()
 
-        def read(lo, hi, s, e):
+        def read(lo, hi, s, e, g):
             genes, values = np.asarray(indices[lo:hi], dtype=np.int64), np.asarray(data[lo:hi])
+            in_group = None
+            if g is not None:
+                sg, eg = s[g], e[g]
+                delta = np.bincount(sg - lo, minlength=hi - lo + 1) - np.bincount(eg - lo, minlength=hi - lo + 1)
+                in_group = np.cumsum(delta[:-1]) > 0
             if s.size > 1 and not np.array_equal(s[1:], e[:-1]):        # entries of rows that are not in the group
                 delta = np.bincount(s - lo, minlength=hi - lo + 1) - np.bincount(e - lo, minlength=hi - lo + 1)
                 keep = np.cumsum(delta[:-1]) > 0
                 genes, values = genes[keep], values[keep]
-            return [(0, genes, values)]
+                in_group = None if in_group is None else in_group[keep]
+            return [(0, genes, values, in_group)]
         for r0 in range(0, self.n_obs, ROW_BLOCK):
             _checkpoint(should_stop, pause)
-            ranges = self._row_ranges(mask, r0, min(r0 + ROW_BLOCK, self.n_obs))
+            ranges = self._row_ranges(mask, r0, min(r0 + ROW_BLOCK, self.n_obs), group)
             if ranges is None:
                 continue
-            starts, ends = ranges
+            starts, ends = ranges[0], ranges[1]
+            flags = ranges[2] if group is not None else None
             tasks = []
             for i, j in _read_spans(starts, ends, chunk, max(MAX_GROUP_ENTRIES, chunk)):
                 lo, hi = int(starts[i]), int(ends[j - 1])
-                tasks.append(_Task([], hi - lo, lambda lo=lo, hi=hi, s=starts[i:j], e=ends[i:j]: read(lo, hi, s, e)))
+                tasks.append(_Task([], hi - lo, lambda lo=lo, hi=hi, s=starts[i:j], e=ends[i:j],
+                                   g=None if flags is None else flags[i:j]: read(lo, hi, s, e, g)))
             for task, result, _ in pipeline(tasks, self.threads, budget, pause):
                 _checkpoint(should_stop, None)
-                for _, genes, values in result:
+                for _, genes, values, in_group in result:
                     if genes.size:
-                        add(genes, values)
+                        add(genes, values) if group is None else add(genes, values, in_group)
                 yield task.entries
 
     def tasks(self, cols):
@@ -1048,13 +1152,26 @@ class _DenseSource(_Source):
             rows -= -(-self.n_obs // h) * h - self.n_obs
         return int(rows) * self.n_var
 
-    def row_moments(self, mask, thresholds, should_stop=None, pause=None, budget=MOMENT_READ_AHEAD_ENTRIES):
+    def row_moments(self, mask, thresholds, should_stop=None, pause=None, budget=MOMENT_READ_AHEAD_ENTRIES,
+                    universe=None):
         mask = _check_mask(mask, self.n_obs)
         sums = MomentSums(self.n_var, thresholds)
         genes_of = np.arange(self.n_var, dtype=np.int64)
-        yield from self._row_pass(mask, lambda part: sums.add(np.tile(genes_of, part.shape[0]), part.reshape(-1)),
-                                  should_stop, pause, budget)
-        return _moments_out(sums, self.n_var, thresholds, int(np.count_nonzero(mask)))
+        if universe is None:
+            yield from self._row_pass(mask, lambda part: sums.add(np.tile(genes_of, part.shape[0]), part.reshape(-1)),
+                                      should_stop, pause, budget)
+            return _moments_out(sums, self.n_var, thresholds, int(np.count_nonzero(mask)))
+        universe = _check_universe(universe, mask, self.n_obs)
+        centred = CentredSums(self.n_var)
+
+        def add(part, in_group):
+            centred.add_dense(part)
+            inside = part[in_group]
+            if inside.shape[0]:
+                sums.add(np.tile(genes_of, inside.shape[0]), inside.reshape(-1))
+        yield from self._row_pass(universe, add, should_stop, pause, budget, group=mask)
+        return (_moments_out(sums, self.n_var, thresholds, int(np.count_nonzero(mask))),
+                centred.out(int(np.count_nonzero(universe)), False))
 
     def row_zscore_reference(self, mask, reference, clip, should_stop=None, pause=None, budget=MOMENT_READ_AHEAD_ENTRIES):
         mask = _check_mask(mask, self.n_obs)
@@ -1062,8 +1179,9 @@ class _DenseSource(_Source):
         yield from self._row_pass(mask, sums.add_dense, should_stop, pause, budget)
         return sums.out(int(np.count_nonzero(mask)), False)
 
-    def _row_pass(self, mask, add, should_stop, pause, budget):
-        """Read the row chunks that hold a cell of the group, ``add(rows)`` the group's rows of each slab."""
+    def _row_pass(self, mask, add, should_stop, pause, budget, group=None):
+        """Read the row chunks that hold a cell of ``mask``, ``add(rows)`` its rows of each slab. With ``group`` (a bool
+        per cell, inside ``mask``) ``add(rows, in_group)``: a bool per row says whether the cell is in the group."""
         h, blocks = self._height(), self._blocks(mask)
         per_read = max(h, max(SEGMENT_ENTRIES // max(self.n_var, 1), 1) // h * h)        # rows, whole chunks
         reads, i = [], 0
@@ -1075,14 +1193,18 @@ class _DenseSource(_Source):
             i = j
 
         def read(r0, r1):
-            return [(0, None, np.asarray(self.array[r0:r1])[mask[r0:r1]])]
+            inside = mask[r0:r1]
+            return [(0, None, np.asarray(self.array[r0:r1])[inside], None if group is None else group[r0:r1][inside])]
         tasks = [_Task([], (r1 - r0) * self.n_var, lambda r0=r0, r1=r1: read(r0, r1)) for r0, r1 in reads]
         step = max(SEGMENT_ENTRIES // max(self.n_var, 1), 1)
         for task, result, _ in pipeline(tasks, self.threads, budget, pause):
             _checkpoint(should_stop, None)
-            for _, _, block in result:
+            for _, _, block, in_group in result:
                 for a in range(0, block.shape[0], step):
-                    add(block[a:a + step])
+                    if group is None:
+                        add(block[a:a + step])
+                    else:
+                        add(block[a:a + step], in_group[a:a + step])
             yield task.entries
 
     def tasks(self, cols):
