@@ -498,3 +498,14 @@ def test_the_browser_reads_every_limit_through_limits_js_and_keeps_no_copy():
         assert "limits.js" in text, f"{path} does not read utils/limits.js"
         for word in words:
             assert word not in text, f"{path} still holds {word!r}"
+
+
+def test_the_reference_file_limit_is_never_above_the_limit_of_all_files():
+    """A moments file above the directory's limit could not be kept (G1b): the stricter value wins, as for the time tiers."""
+    assert cl.ordered({**cl.defaults(), "moments_cache_mb": 500, "moments_cache_total_mb": 200})["moments_cache_mb"] == 200
+    assert cl.ordered({**cl.defaults(), "moments_cache_mb": 64, "moments_cache_total_mb": 1024})["moments_cache_mb"] == 64
+    assert cl.check({"moments_cache_mb": 500, "moments_cache_total_mb": 200}) \
+        and not cl.check({"moments_cache_mb": 64, "moments_cache_total_mb": 1024})
+    from annzarro.server import limits
+    errors = limits.order_errors({"limits.moments_cache_mb": 500, "limits.moments_cache_total_mb": 200})
+    assert list(errors) == ["limits.moments_cache_mb"] and "may not be larger" in errors["limits.moments_cache_mb"]

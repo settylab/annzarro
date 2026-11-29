@@ -116,6 +116,7 @@ ADMIN_EDITABLE_COSTS = {
     "partitionings", "request_partitionings", "measures", "thresholds", "grid_cells", "grid_2d_bins", "grid_2d_split",
     "grid_1d_bins", "grid_1d_split", "grid_categorical_levels", "grid_sets", "obsp_source_max_cells",
     "cell_export_max", "bars_3d_max", "dendrogram_rows", "density_points_draw", "density_points_load",
+    "moments_cache_mb", "moments_cache_total_mb",
 }
 #: read when the server starts (gunicorn, the ledger, the read and subset budgets and their waits and shares)
 READ_AT_START = {

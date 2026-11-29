@@ -191,11 +191,12 @@ const CANNOT_FOR = Object.freeze({
 });
 
 /**
- * The matrix layouts a Gene Plot's z-score mean of a cell group is offered on (G1a, decision 44): a compressed-sparse-column
+ * The matrix layouts a Gene Plot's z-score mean of a cell group is offered on (G1a, G1b, decision 44). A compressed-sparse-column
  * matrix reads every stored entry for any group, so each gene's mean and SD over all cells come from the pass already paid
- * for. CSR and dense stay listed, disabled, until the moments cache (0.8.1). Empty: not offered at all (Q1's first answer).
+ * for; a CSR or dense layer has them in the server's moments file (one pass over the layer, then kept; `core/moments_cache.py`).
+ * Empty: not offered at all (Q1's first answer).
  */
-const GENE_PLOT_ZSCORE_LAYOUTS = Object.freeze(['csc']);
+const GENE_PLOT_ZSCORE_LAYOUTS = Object.freeze(['csc', 'csr', 'dense']);
 
 /** Why z-score mean is disabled in a Gene Plot's cell group on `layout` (undefined: not yet known); '' when it is offered. */
 function genesZscoreReason(layout) {

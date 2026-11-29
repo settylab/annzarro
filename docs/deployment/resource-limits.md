@@ -140,6 +140,8 @@ users' computers) has the memory and time it protects.
 | `grid_categorical_levels`{#cost-grid-categorical-levels} | 200 | 1 to 2,000 | server | safety | `422 too_many_levels` |
 | `grid_sets`{#cost-grid-sets} | 16 | 2 to 16 | server | safety | `422 too_many_sets` |
 | `obsp_source_max_cells`{#cost-obsp-source-max-cells} | 1,000,000 | 1 to 10,000,000 | server | safety | `422 obsp_too_large` |
+| `moments_cache_mb`{#cost-moments-cache-mb} | 64 | 1 to 640 | server | safety | a layer whose genes alone need more than this cannot be kept: `422 zscore_not_cacheable`; a larger layer is summed in fewer, larger blocks |
+| `moments_cache_total_mb`{#cost-moments-cache-total-mb} | 1,024 | 1 to 10,240 | server | safety | the least recently used reference file is removed; the next Z-score mean of a group on that layer sums it again |
 | `cell_export_max`{#cost-cell-export-max} | 1,000,000 | 1 to 10,000,000 | browser | safety | the export is disabled, with the reason |
 | `bars_3d_max`{#cost-bars-3d-max} | 40,000 | 1 to 400,000 | browser | safety | the 3D view is not drawn, with the reason |
 | `density_points_draw`{#cost-density-points-draw} | 1,000,000 | 1 to 10,000,000 | browser | safety | a seeded sample of this many cells is drawn, and the plot says so |

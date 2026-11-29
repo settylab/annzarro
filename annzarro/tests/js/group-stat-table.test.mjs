@@ -54,13 +54,14 @@ test('column names: row, header and export', () => {
     assert.equal(half.label({ ...column, stat: 'zscore_mean' }), 'B cell: z-score mean · logged');
 });
 
-test('the table\'s statistic list is the Gene Plot\'s, in order, without cell count, z-score mean graded by layout', () => {
+test('the table\'s statistic list is the Gene Plot\'s, in order, without cell count, z-score mean graded by layout (offered on every stored one)', () => {
     const half = tableHalfOf({ type: TYPE });
     const menu = (layout) => half.chooser.add.menus(ENTITY, { method: 'mean', layer: 'logged' }, { kinds: { logged: 'log' }, layouts: { logged: layout } });
     const csc = menu('csc').methods;
     assert.deepEqual(csc.map((o) => o.value), ['zscore_mean', 'mean', 'fraction_of_cells', 'mean_expressing', 'sum', 'sd']);
     assert.equal(csc[0].disabled, false);
-    const csr = menu('csr').methods[0];
-    assert.equal(csr.disabled, true);
-    assert.match(csr.title, /stored by gene \(CSC\)/);
+    for (const layout of ['csr', 'dense']) assert.equal(menu(layout).methods[0].disabled, false, layout);
+    const odd = menu('coo').methods[0];
+    assert.equal(odd.disabled, true);
+    assert.match(odd.title, /sparse \(CSR or CSC\) or dense/);
 });
