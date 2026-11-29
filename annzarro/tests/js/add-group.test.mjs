@@ -87,7 +87,7 @@ test('the status box: no level yet, a refused value, new, existing with cells, e
 });
 
 test('freezeAll stops at the room it is given, and the room is what the group limit leaves', () => {
-    const w = world({ partitionings: [obs('x')], groupOverrides: [{ name: 'K', key: ['c:K'], keep: true, label: 'k' }] }, [{ levels: ['c:A', 'c:B', 'c:C'] }],
+    const w = world({ partitionings: [obs('x')], groupOverrides: [{ name: 'K', key: ['c:K'], label: 'k' }] }, [{ levels: ['c:A', 'c:B', 'c:C'] }],
         [[['c:A'], 5], [['c:B'], 4], [['c:C'], 3]]);
     assert.equal(ORDER.freezeAll(w.recipe, w.ord).count, 3);
     const two = ORDER.freezeAll(w.recipe, w.ord, 2);

@@ -73,16 +73,19 @@ function withoutOverrides(holder, all = false) {
     return all ? withColors(holder, { palette: undefined, overrides: undefined, by: undefined }) : withColors(holder, { overrides: undefined });
 }
 
-/** An entry still sets something: a label, a colour or `keep` (0.8.2: the entry's `key` alone sets nothing). */
-const sets = (o) => (typeof o.label === 'string' && o.label !== '') || (typeof o.color === 'string' && o.color !== '') || o.keep === true;
+/** An entry still holds something: a label, a colour or a `key` (0.8.2: an entry with a key is a custom group, however little else it sets). */
+const sets = (o) => (typeof o.label === 'string' && o.label !== '') || (typeof o.color === 'string' && o.color !== '') || Array.isArray(o.key);
 
 /**
  * One field of the entry of group `name`, set or (with no value) removed. The entry records the group's `key` when it is made
- * (0.8.2), which places it on an axis when no group has its name; an entry that sets nothing goes. Undefined when none is left.
+ * (0.8.2): the entry belongs to the group of that key. An entry with a key stays, however little it holds (the group is custom
+ * until Reset or Drop); one with neither a key, a label nor a colour goes. Undefined when none is left.
  */
 function withEntryField(recipe, name, field, value, key) {
     const list = Array.isArray(recipe.groupOverrides) ? recipe.groupOverrides : [];
-    const at = list.findIndex((o) => o.name === name);
+    const text = Array.isArray(key) ? JSON.stringify(key) : null;
+    let at = text ? list.findIndex((o) => Array.isArray(o.key) && JSON.stringify(o.key) === text) : -1;
+    if (at < 0) at = list.findIndex((o) => o.name === name && !(text && Array.isArray(o.key)));
     const entry = { ...(at >= 0 ? list[at] : { name }) };
     if (value) entry[field] = value; else delete entry[field];
     if (Array.isArray(key) && key.length && !Array.isArray(entry.key)) entry.key = key;
@@ -107,9 +110,11 @@ export function withGroupLabel(recipe, name, label, key) {
     return withEntryField(recipe, name, 'label', label, key);
 }
 
-/** A recipe's `groupOverrides` without the entry of generated name `name` (Reset, Drop); undefined when none is left. */
-export function withoutGroupOverride(recipe, name) {
-    const next = (Array.isArray(recipe.groupOverrides) ? recipe.groupOverrides : []).filter((o) => o.name !== name);
+/** A recipe's `groupOverrides` without the entry of `name` (Reset, Drop), that of `key` when it is given; undefined when none is left. */
+export function withoutGroupOverride(recipe, name, key) {
+    const text = Array.isArray(key) ? JSON.stringify(key) : null;
+    const next = (Array.isArray(recipe.groupOverrides) ? recipe.groupOverrides : [])
+        .filter((o) => (text && Array.isArray(o.key) ? JSON.stringify(o.key) !== text : o.name !== name));
     return next.length ? next : undefined;
 }
 

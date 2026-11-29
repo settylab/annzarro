@@ -36,7 +36,7 @@ export function groupRows({ reply, names, colors, small }) {
 
 /**
  * The rows of the list in the grouping's display order (0.8.2 UX 2.3, 2.4): every group of `ord.all`, the groups with 0 cells
- * included, each with its presence (`empty`), origin (`derived`, `custom`, `kept`), what is saved for it, its place in the whole
+ * included, each with its presence (`empty`), origin (`derived`, `custom`), what is saved for it, its place in the whole
  * list (`position`, from 0), and, under a manual list, whether it is in the saved order (`unlisted`, `unlistedFirst`).
  * @param {Object} opts
  * @param {Object} opts.reply
@@ -71,14 +71,13 @@ export function orderedRows({ reply, names, colors, small, generated, ord, grey,
     return rows;
 }
 
-/** The counts of the foot line: groups that are custom, kept, and have 0 cells (0.8.2 UX 2.4). */
+/** The counts of the foot line: groups that are custom and groups with 0 cells (0.8.2 UX 2.4). */
 // export-unused-ok: footItems builds on it, and the Node test holds the counts
 export function footCounts(rows) {
-    const out = { custom: 0, kept: 0, empty: 0 };
+    const out = { custom: 0, empty: 0 };
     for (const r of rows) {
         if (r.collected) continue;
         if (r.origin === 'custom') out.custom++;
-        else if (r.origin === 'kept') out.kept++;
         if (r.empty) out.empty++;
     }
     return out;
@@ -113,14 +112,14 @@ export function moveTarget(all, key, how) {
  * are the keyText of the row being dragged or just moved, which the grid knows and the row does not.
  * @param {Object} r - a row of `orderedRows`
  * @param {{total: number, shown: (share: number) => string, dragging?: ?string, moved?: ?string}} ctx
- * @returns {{classes: Object<string, boolean>, mark: ?{kind: 'custom'|'kept', saved: string}, title: string}}
+ * @returns {{classes: Object<string, boolean>, mark: ?{kind: 'custom', saved: string}, title: string}}
  */
 export function rowDecor(r, { total, shown, dragging = null, moved = null }) {
     const saved = (r.saved || []).map((k) => RO.row.saved[k] || k).join(', ');
-    const mark = r.origin === 'custom' || r.origin === 'kept' ? { kind: r.origin, saved } : null;
+    const mark = r.origin === 'custom' ? { kind: 'custom', saved } : null;
     let title = r.empty ? RO.row.titleEmpty(r.name, r.position + 1, total) : RO.row.titleCells(r.name, r.n, shown(r.share), r.position + 1, total);
     if (r.collected) title = `${RO.row.small}. ${title}`;
-    if (mark) title += (mark.kind === 'kept' ? RO.row.kept : RO.row.custom)(saved);
+    if (mark) title += RO.row.custom(saved);
     if (r.unlisted) title += RO.row.unlisted;
     return { mark, title, classes: {
         'cgg-row--empty': !!r.empty, 'cgg-row--unlisted-first': !!r.unlistedFirst,
@@ -135,7 +134,6 @@ export function footItems(rows) {
     const n = footCounts(rows);
     const items = [
         { id: 'custom', count: n.custom, text: RO.row.footCustom(n.custom), mark: 'custom' },
-        { id: 'kept', count: n.kept, text: RO.row.footKept(n.kept), mark: 'kept' },
         { id: 'empty', count: n.empty, text: RO.row.footEmpty(n.empty), mark: null }];
     return items.filter((x) => x.count > 0);
 }

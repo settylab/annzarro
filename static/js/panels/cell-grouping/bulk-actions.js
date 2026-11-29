@@ -25,7 +25,7 @@ export function dataLevelsLeft(recipe, ord) {
     return recipe.partitionings.length === 1 ? ord.all.filter((g) => g.index < 0 && g.origin === 'derived').length : 0;
 }
 
-/** The room the group limit leaves for kept groups. */
+/** The room the group limit leaves for custom groups. */
 // export-unused-ok: the Node test holds what the dialog and its questions say
 export const freezeRoom = (recipe) => Math.max(0, GROUPING_LIMITS.groups - (Array.isArray(recipe.groupOverrides) ? recipe.groupOverrides.length : 0));
 

@@ -111,10 +111,9 @@
 /* glyphs are CSS content, so a name cell's text stays the group's name */
 .cgg-grip::before { content: '\2261'; }
 .cgg-more::before { content: '\22EF'; }
-.cgg-origin:not(.cgg-origin--kept)::before { content: '\25CF'; }
+.cgg-origin::before { content: '\25CF'; }
 .cgg-origin { flex: 0 0 auto; color: var(--az-link); font-size: 0.6875rem; line-height: 1; }
 .cgg-origin[hidden] { display: none; }
-.cgg-origin .fas { font-size: 0.625rem; }
 .cgg-row--empty .cgg-name, .cgg-row--empty .cgg-cells, .cgg-row--empty .cgg-share { color: var(--az-muted); }
 .cgg-row--empty .cgg-swatch { opacity: 0.55; }
 .cgg-row--dragging { opacity: 0.45; }
