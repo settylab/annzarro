@@ -546,6 +546,26 @@ function mount(host, ctx) {
         paintTitle();
         paintInactive();
         paintInactive();
+        flushFocus();
+    }
+
+    // ---------------------------------------------------------------------------------- go to the list (focusGroupList)
+
+    /** Asked to focus the first row before the rows were there (the panel was just reopened, its groups are computing). */
+    let focusWhenDrawn = false;
+
+    /** Focus row 1 once there is a drawn row to take it; until then the wish stays. */
+    function flushFocus() {
+        if (!focusWhenDrawn || !grid || root.hidden || grid.drawnCount() === 0) return;
+        focusWhenDrawn = false;
+        grid.element.scrollTop = 0;
+        grid.focusRow(0);
+    }
+
+    /** The list's first row takes the focus, now or as soon as the groups are drawn. */
+    function focusFirstRow() {
+        focusWhenDrawn = true;
+        flushFocus();
     }
     let gridModel = null;
     let rowsFor = { model: null, key: null };
@@ -554,6 +574,7 @@ function mount(host, ctx) {
 
     return {
         update,
+        focusFirstRow,
         destroy() {
             alive = false;
             if (grid) grid.destroy();

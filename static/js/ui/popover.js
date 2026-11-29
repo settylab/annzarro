@@ -31,11 +31,21 @@
  *   pop.toggle();                        // also bound to the anchor's click
  *   pop.destroy();                       // on panel teardown
  *
- * `menu: true` gives the menu variant: `role="menu"`, no header, children marked `role="menuitem"` are
- * reached with the arrow keys, and activating one closes the menu (reason 'select').
+ * `menu: true` gives the menu variant: `role="menu"`, no header, children marked `role="menuitem"`, `"menuitemradio"` or
+ * `"menuitemcheckbox"` (MENU_ITEM) are reached with the arrow keys, and activating one closes the menu (reason 'select').
+ * A row that is no item (a heading `.az-menu-title`, a separator `.az-menu-sep`, a muted note) carries none of those roles,
+ * so the arrow keys step over it; a checked row has `aria-checked="true"` and a `.az-menu-check` mark (popover.css).
  *
  * Styles: static/css/popover.css. Test hooks: `[data-popover=<name>]`, `.az-popover-close`, `.az-popover-body`.
  */
+
+/** The rows of a menu the arrow keys reach and a click on which closes it: `menuitem`, `menuitemradio`, `menuitemcheckbox`. */
+// export-unused-ok: the Node test holds it; the order menus (C1, C4) and the Count Plot's source menu (S) read the role
+export const MENU_ITEM = '[role^="menuitem"]';
+
+/** Whether a role is a menu item's (the same test as MENU_ITEM, for a value read off an element). */
+// export-unused-ok: see MENU_ITEM
+export const isMenuItemRole = (role) => typeof role === 'string' && role.startsWith('menuitem');
 
 /** Why a pop-over closed, as passed to `onClose`. */
 // export-unused-ok: the pop-over API for the panel work packages (WP-2, 5a, 5b, 6, 7, 8)
@@ -253,7 +263,7 @@ export function createPopover(cfg) {
                 list[next].focus();
             }
         } else if (menu && ['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) {
-            const items = Array.from(surface.querySelectorAll('[role=menuitem]')).filter(visible);
+            const items = Array.from(surface.querySelectorAll(MENU_ITEM)).filter(visible);
             const at = items.indexOf(document.activeElement);
             const next = nextMenuIndex(at, items.length, e.key);
             if (next >= 0) { e.preventDefault(); items[next].focus(); }
@@ -261,7 +271,7 @@ export function createPopover(cfg) {
     }
 
     function onSurfaceClick(e) {
-        if (menu && e.target.closest && e.target.closest('[role=menuitem]')) {
+        if (menu && e.target.closest && e.target.closest(MENU_ITEM)) {
             // Let the item's own handler run first, then close.
             setTimeout(() => { if (isOpen) close('select'); }, 0);
         }

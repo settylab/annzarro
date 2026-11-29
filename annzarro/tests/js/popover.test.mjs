@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-const { placePopover, pressInside, nextTabIndex, nextMenuIndex, createRegistry, SHEET_BELOW } =
+const { placePopover, pressInside, nextTabIndex, nextMenuIndex, createRegistry, SHEET_BELOW, MENU_ITEM, isMenuItemRole } =
   await import("../../../static/js/ui/popover.js");
 
 const VP = { width: 1200, height: 800 };
@@ -130,4 +130,21 @@ test("registry: re-opening the same token closes nothing", () => {
   r.open("a", () => n++);
   r.open("a", () => n++);
   assert.equal(n, 0);
+});
+
+test("a menu item is a menuitem, a menuitemradio or a menuitemcheckbox; a heading, a separator and a note are none", () => {
+  assert.equal(MENU_ITEM, '[role^="menuitem"]');
+  for (const role of ["menuitem", "menuitemradio", "menuitemcheckbox"]) assert.equal(isMenuItemRole(role), true, role);
+  for (const role of ["menu", "separator", "heading", "presentation", "", null, undefined]) assert.equal(isMenuItemRole(role), false, String(role));
+});
+
+test("the arrow keys step over the rows that are no item and reach a radio row", () => {
+  // the rows of the Order menu: a heading, three radios, a separator, an action; the index list is the items' only
+  const rows = ["heading", "menuitemradio", "menuitemradio", "menuitemradio", "separator", "menuitem"];
+  const items = rows.filter(isMenuItemRole);
+  assert.equal(items.length, 4);
+  assert.equal(nextMenuIndex(-1, items.length, "ArrowDown"), 0);
+  assert.equal(rows.filter(isMenuItemRole)[nextMenuIndex(2, items.length, "ArrowDown")], "menuitem");
+  assert.equal(nextMenuIndex(3, items.length, "ArrowDown"), 0);
+  assert.equal(nextMenuIndex(0, items.length, "ArrowUp"), 3);
 });

@@ -82,6 +82,24 @@ registerReferences(TYPE, groupingReferences);
 export const PARTS = { groups: null };
 PARTS.groups = GROUP_GRID;
 
+/**
+ * Go to a grouping's list: open its panel beside `nextTo` when it is closed (the same id, so everything that names it keeps
+ * meaning it), scroll it into view and focus the first row of its groups. The cards of a factor and both plots use it (UX 5.2:
+ * Edit names and order…, Open grouping).
+ * @param {string} panelId - the grouping's panel id
+ * @param {string|null} [nextTo] - the panel the request came from, for a reopened panel's place
+ * @returns {boolean} false when there is no such grouping
+ */
+// export-unused-ok: the factor editor (C3) and the Count and Cell-Gene plots (D, E) call it
+export function focusGroupList(panelId, nextTo = null) {
+    const found = panelId ? PanelManager.getPanel(panelId) : null;
+    if (!found || found.getType() !== TYPE) return false;
+    const panel = PanelManager.getActivePanels().includes(found) ? found : PanelManager.reopenClosedPanel(panelId, { nextTo });
+    if (!panel || typeof panel.focusGroupList !== 'function') return false;
+    panel.focusGroupList();
+    return true;
+}
+
 // ================================================================================================ the views
 
 const W = VOCABULARY.word;
@@ -1152,9 +1170,18 @@ const factorBody = (p) => stableStringify({ source: p.source, levels: p.levels |
             mountParts();
         }
 
+        /** Asked to focus the list's first row; given to the groups part, which holds it until its rows are drawn. */
+        let _wantListFocus = false;
+        function flushListFocus() {
+            if (!_wantListFocus || !_parts.length) return;
+            _wantListFocus = false;
+            for (const part of _parts) if (part && part.focusFirstRow) part.focusFirstRow();
+        }
+
         function mountParts() {
             const ctx = { panelId: _id, read: () => _snap, recipe: () => _recipe, set: setFields, shown, noGroup: () => !!_status && _status.isOpen(), busy: () => _busy };
             if (PARTS.groups) _parts.push(PARTS.groups.mount(_dom.groups, ctx));
+            flushListFocus();
         }
 
         function onKey(e) {
@@ -1394,6 +1421,16 @@ const factorBody = (p) => stableStringify({ source: p.source, levels: p.levels |
             getRecipe,
             addFactor,
             undo,
+            /**
+             * Go to this grouping's list (U0): the panel scrolled into view and the first row of its group grid focused, at
+             * once when the groups are drawn, else as soon as they are. Opening a closed panel is `focusGroupList(id)`.
+             */
+            focusGroupList() {
+                const tile = document.querySelector(`.tile[data-tile-id="${CSS.escape(_id)}"]`);
+                if (tile && tile.scrollIntoView) tile.scrollIntoView({ block: 'nearest' });
+                _wantListFocus = true;           // kept for a panel whose parts are not mounted yet (just reopened)
+                flushListFocus();
+            },
             /** Open Methods ▾ (where a plot's "Grouping's setting" leads); false while the panel or its toolbar is not shown. */
             revealMethods() {
                 if (!_methods) return false;
