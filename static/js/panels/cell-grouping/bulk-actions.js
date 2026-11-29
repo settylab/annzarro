@@ -30,6 +30,38 @@ export function dataLevelsLeft(recipe, ord) {
 export const freezeRoom = (recipe) => Math.max(0, GROUPING_LIMITS.groups - (Array.isArray(recipe.groupOverrides) ? recipe.groupOverrides.length : 0));
 
 /**
+ * The items of the All groups menu as descriptors, in order: `{id, label, sub, enabled, title, off, run}` or `{sep: true}`; `off`
+ * is the reason an item is disabled. The menu draws this list, so a later action is one more descriptor. `how` gives the actions
+ * what they need to ask or to run: `question(text, goLabel, go, opts)`, `run(result, undoLabel, said)`, `freezeNow(...)`.
+ */
+// export-unused-ok: the Node test holds the descriptors; the menu draws them
+export function bulkItems(recipe, ord, how) {
+    const acts = bulkActions(recipe, ord);
+    const room = freezeRoom(recipe);
+    const out = [];
+    const add = (id, label, { sub = '', title = '', off = null, run }) => out.push({ id, label, sub, title, off, enabled: !off, run });
+    const frozen = acts.freezeAll;
+    add('freeze', B.freezeAll(frozen ? frozen.count : 0), { title: B.freezeAllTitle, off: frozen ? null : B.off.freeze, run: () => how.freezeNow(recipe, ord, room, frozen) });
+    out.push({ sep: true });
+    add('names', B.resetNames(acts.resetNames ? acts.resetNames.count : 0), { title: B.resetNamesTitle, off: acts.resetNames ? null : B.off.names,
+        run: () => how.run(acts.resetNames, B.undo.names, B.said.names(acts.resetNames.count)) });
+    add('colors', B.resetColors(acts.resetColors ? acts.resetColors.count : 0), { title: B.resetColorsTitle, off: acts.resetColors ? null : B.off.colors,
+        run: () => how.run(acts.resetColors, B.undo.colors, B.said.colors(acts.resetColors.count)) });
+    const rules = acts.resetOrder ? acts.resetOrder.rules : 0;
+    add('order', B.resetOrder, { title: B.resetOrderTitle, off: acts.resetOrder ? null : B.off.order, sub: rules ? B.resetOrderSub(rules) : '',
+        run: () => how.run(acts.resetOrder, B.undo.order, B.said.order) });
+    const counts = savedCounts(ord);
+    add('all', B.resetAll, { title: B.resetAllTitle, off: acts.resetAll ? null : B.off.all,
+        run: () => how.question(B.askReset(counts.saved, counts.empty), B.goReset, () => how.run(acts.resetAll, B.undo.all, B.said.all)) });
+    out.push({ sep: true });
+    const dropped = acts.dropEmpty;
+    add('empty', B.dropEmpty(dropped ? dropped.count : 0), { title: B.dropEmptyTitle, off: dropped ? null : B.off.empty,
+        run: () => how.question(B.askDrop(dropped.groups, dropped.settings) + (dataLevelsLeft(recipe, ord) ? B.askDropStay(dataLevelsLeft(recipe, ord)) : ''),
+            B.goDrop(dropped.groups, dropped.settings), () => how.run(dropped, B.undo.drop, B.said.dropped(dropped.groups, dropped.settings))) });
+    return out;
+}
+
+/**
  * @param {Object} opts
  * @param {Function} opts.el
  * @param {HTMLElement} opts.anchor - the All groups button
@@ -73,33 +105,13 @@ export function createBulkMenu({ el, anchor, ask, model, set, kb }) {
             chosen = null;
             const m = model();
             if (!m) return;
-            const { recipe, ord } = m;
-            const acts = bulkActions(recipe, ord);
-            const room = freezeRoom(recipe);
-            const frozen = acts.freezeAll;
-            const item = (text, { sub = '', off = null, title = '', run: go, data }) => {
-                const b = el('button', { type: 'button', role: 'menuitem', class: 'cgg-all-item', data: { bulk: data }, title: off || title || undefined,
-                    aria: off ? { disabled: 'true' } : {} }, el('span', { class: 'cgg-order-item__text' }, text), sub ? el('span', { class: 'az-menu-sub' }, sub) : null);
-                b.addEventListener('click', () => { if (!off) chosen = go; });
+            for (const d of bulkItems(m.recipe, m.ord, { question, run, freezeNow })) {
+                if (d.sep) { body.append(el('div', { class: 'az-menu-sep', role: 'presentation' })); continue; }
+                const b = el('button', { type: 'button', role: 'menuitem', class: 'cgg-all-item', data: { bulk: d.id }, title: d.enabled ? d.title : d.off,
+                    aria: d.enabled ? {} : { disabled: 'true' } }, el('span', { class: 'cgg-order-item__text' }, d.label), d.sub ? el('span', { class: 'az-menu-sub' }, d.sub) : null);
+                b.addEventListener('click', () => { if (d.enabled) chosen = d.run; });
                 body.append(b);
-            };
-            item(B.freezeAll(frozen ? frozen.count : 0), { data: 'freeze', title: B.freezeAllTitle, off: frozen ? null : B.off.freeze, run: () => freezeNow(recipe, ord, room, frozen) });
-            body.append(el('div', { class: 'az-menu-sep', role: 'presentation' }));
-            item(B.resetNames(acts.resetNames ? acts.resetNames.count : 0), { data: 'names', title: B.resetNamesTitle, off: acts.resetNames ? null : B.off.names,
-                run: () => run(acts.resetNames, B.undo.names, B.said.names(acts.resetNames.count)) });
-            item(B.resetColors(acts.resetColors ? acts.resetColors.count : 0), { data: 'colors', title: B.resetColorsTitle, off: acts.resetColors ? null : B.off.colors,
-                run: () => run(acts.resetColors, B.undo.colors, B.said.colors(acts.resetColors.count)) });
-            const rules = acts.resetOrder ? acts.resetOrder.rules : 0;
-            item(B.resetOrder, { data: 'order', title: B.resetOrderTitle, off: acts.resetOrder ? null : B.off.order, sub: rules ? B.resetOrderSub(rules) : '',
-                run: () => run(acts.resetOrder, B.undo.order, B.said.order) });
-            const counts = savedCounts(ord);
-            item(B.resetAll, { data: 'all', title: B.resetAllTitle, off: acts.resetAll ? null : B.off.all,
-                run: () => question(B.askReset(counts.saved, counts.empty), B.goReset, () => run(acts.resetAll, B.undo.all, B.said.all)) });
-            body.append(el('div', { class: 'az-menu-sep', role: 'presentation' }));
-            const dropped = acts.dropEmpty;
-            item(B.dropEmpty(dropped ? dropped.count : 0), { data: 'empty', title: B.dropEmptyTitle, off: dropped ? null : B.off.empty,
-                run: () => question(B.askDrop(dropped.groups, dropped.settings) + (dataLevelsLeft(recipe, ord) ? B.askDropStay(dataLevelsLeft(recipe, ord)) : ''),
-                    B.goDrop(dropped.groups, dropped.settings), () => run(dropped, B.undo.drop, B.said.dropped(dropped.groups, dropped.settings))) });
+            }
         } });
 
     /** Freeze all: asks first above 300 groups (the size it adds to a link) and at the group limit. */
