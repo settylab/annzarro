@@ -76,7 +76,7 @@ The Load Panel Set dialog.
   - **Add panels closed** (folder with a plus) keeps the dataset and the open panels and only adds
     the set's panels to the closed list ({ref}`below <panelsets-add>`).
 - The **?** in the header (6) lists the three ways to load with their icons, on hover or click.
-- The **download** icon on a card saves that stored panel set as a `.json` file, exactly as the
+- The **Download** button on each card saves that stored panel set as a `.json` file, exactly as the
   server holds it. You can download every set you can see, including those that belong to someone
   else and are locked against changes.
 - **Upload file** (7) adds a panel set from a JSON file (also the panel-set files offered for

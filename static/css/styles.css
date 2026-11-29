@@ -2005,6 +2005,13 @@ button.dtsb-button.dtsb-clear:hover {
     flex: 1 1 100%;
 }
 
+/* Download sits on its own line under the Load buttons, text and icon */
+.session-card-footer .session-export {
+    order: 2;
+    flex: 0 0 auto;
+    white-space: nowrap;
+}
+
 .load-actions {
     display: flex;
     align-items: stretch;

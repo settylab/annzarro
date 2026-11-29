@@ -81,7 +81,8 @@ def test_each_saved_set_has_a_download_that_returns_the_stored_document(server, 
         _wait_dialog_closed(page)
         _open_dialog(page)
         card = _card(page, "kept-set")
-        button = card.locator(".session-export")
+        button = card.get_by_role("button", name="Download")
+        assert button.inner_text().strip() == "Download"
         assert button.get_attribute("title") == "Download this panel set as a file"
         assert button.evaluate("e => e.tagName") == "BUTTON"      # reachable by keyboard
         with page.expect_download() as info:
@@ -92,5 +93,28 @@ def test_each_saved_set_has_a_download_that_returns_the_stored_document(server, 
         download.save_as(path)
         assert json.loads(path.read_text()) == json.loads((DATA["sets"] / "kept-set.json").read_text())
         assert seen["errors"] == [] and seen["dialogs"] == []
+    finally:
+        ctx.close()
+
+
+@pytest.mark.parametrize("width", [1400, 420])
+def test_the_download_button_is_visible_text_and_fits_the_card(server, browser, width):
+    ctx = browser.new_context(viewport={"width": width, "height": 900})
+    page = ctx.new_page()
+    try:
+        page.goto(server)
+        page.wait_for_selector(".panel-type-option[data-type='cell-plot']", timeout=30000)
+        _build(page)
+        page.click("#btn-save-session")
+        page.fill("#session-name", f"fit-{width}")
+        page.click("#btn-confirm-session")
+        _wait_dialog_closed(page)
+        _open_dialog(page)
+        card = _card(page, f"fit-{width}")
+        button = card.get_by_role("button", name="Download")
+        assert button.is_visible() and button.inner_text().strip() == "Download"
+        box, outer = button.bounding_box(), card.bounding_box()
+        assert box["x"] >= outer["x"] and box["x"] + box["width"] <= outer["x"] + outer["width"]
+        assert box["y"] + box["height"] <= outer["y"] + outer["height"]
     finally:
         ctx.close()

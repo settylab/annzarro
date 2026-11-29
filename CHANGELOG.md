@@ -9,7 +9,7 @@ with the release after it. Older releases are listed on
 ## Unreleased
 
 ### Added
-- **Download a panel set without saving it on the server.** The **Save Panel Set** dialog has a **Download** button beside **Save**: it writes the current view to a `.json` file in your downloads folder, and **Upload file** in the Load dialog opens that file as the same view. The download icon on each saved panel set's card is now labelled **Download** and fetches the stored file from the server.
+- **Download a panel set without saving it on the server.** The **Save Panel Set** dialog has a **Download** button beside **Save**: it writes the current view to a `.json` file in your downloads folder, and **Upload file** in the Load dialog opens that file as the same view. Each saved panel set's card has a **Download** button that fetches the stored file from the server.
 
 ## 0.8.1 (2026-11-28)
 

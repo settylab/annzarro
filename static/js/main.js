@@ -3569,7 +3569,9 @@ const App = (function() {
                     const footerButtons = isAutosave ?
                         `<button class="btn btn-sm btn-info session-restore" title="Restore this autosaved session">
                             <i class="fas fa-history me-1"></i> Restore
-                        </button>` : '';
+                        </button>` : `<button class="btn btn-sm btn-outline-secondary session-export" title="Download this panel set as a file" aria-label="Download">
+                            <i class="fas fa-download me-1"></i> Download
+                        </button>`;
                     
                     // Create panel preview icons based on session data
                     // Panel configurations might not be included in the session list API
@@ -3586,9 +3588,6 @@ const App = (function() {
                             <h5 class="session-card-title">${titleHTML}</h5>
                             <div class="session-card-dataset"><span class="session-card-subtitle">${datasetDisplay}</span></div>
                             <div class="session-card-actions">
-                                ${isAutosave ? '' : `<button class="btn btn-sm btn-outline-secondary session-export session-action-button" title="Download this panel set as a file" aria-label="Download">
-                                    <i class="fas fa-download"></i>
-                                </button>`}
                                 ${locked ? `
                                 <span class="session-lock session-action-button" title="${escapeHtml(lockText)}" aria-label="${escapeHtml(lockText)}">
                                     <i class="fas fa-lock"></i>
