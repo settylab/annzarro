@@ -3,6 +3,8 @@ group, its cells stay in it for every count. Turning a group off is a display fa
 asked of the server.
 
 1.  A Cell Plot coloured by the grouping: no legend entry for the group, its cells drawn as cells in no group.
+2.  A Gene Plot coloured by a statistic of one group: the group is not listed, a plot that holds it says "Group off" and asks for
+    nothing, and draws again by itself when the group is turned on.
 
 Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWSER=1.
 """
@@ -50,3 +52,30 @@ def test_a_cell_plot_draws_a_group_that_is_off_as_cells_in_no_group_and_follows_
     waits.expect_stays(lambda: len(_computes(page)) == asked, "a switch asks the server for nothing", page=page, seconds=0.8)
     _set_overrides(page, [OFF])
     until(page, "([t]) => { const gd = document.querySelector(t + ' .js-plotly-plot'); return !!gd && !gd.data.some(d => d.name === 'NK cell'); }", [C])
+
+
+# ------------------------------------------------------------------ 2. a Gene Plot holding the group
+
+def test_a_gene_plot_holding_a_group_that_is_off_says_so_asks_for_nothing_and_draws_when_it_is_turned_on(page, served):
+    import json as _json
+    from annzarro.tests.browser import test_gene_plot_group_stat as gs
+    stat = gs._stat(column=_json.dumps(["c:NK cell"], separators=(",", ":")), groupWas=["NK cell"])
+    _open_gene(page, served, {gs.G: gs._plot(color=stat), gs.GA: gs._grouping(groupOverrides=[OFF])}, (gs.G, gs.GA))
+    until(page, "(t) => { const n = document.querySelector(t + ' .score-notice'); return !!n && n.dataset.state === 'groupOff'; }", gs.C, timeout=60)
+    note = gs._notice(page)
+    assert note["text"].startswith("'NK cell' is turned off in 'Grouping 1'."), note
+    assert page.evaluate("(t) => [...new Set([...document.querySelectorAll(t + ' [data-ps-action]')].map((b) => b.dataset.psAction))].sort()", gs.C) == ["score-choose", "score-open"]
+    waits.expect_stays(lambda: not gs._genes(page), "a group that is off asks for nothing", page=page, seconds=1.0)
+    # it is not in the list of groups to choose, and the held one is marked
+    members = [m[1] for m in gs._members(page)]
+    assert "NK cell" not in members and "NK cell (turned off)" in members, members
+    assert [m for m in gs._members(page) if m[1] == "NK cell (turned off)"][0][2] is True, "marked, and not a choice"
+    page.evaluate("([id]) => window.PanelManager.getPanel(id).updateConfig({ groupOverrides: undefined })", [gs.GA])
+    until(page, "(t) => !document.querySelector(t + ' .score-notice')", gs.C, timeout=60)
+    gs._wait_colours(page, 40)
+    assert gs._genes(page), "turned on: drawn, with one request for the group"
+
+
+def _open_gene(page, served, configs, open_ids):
+    from annzarro.tests.browser import test_gene_plot_group_stat as gs
+    gs._open(page, served, configs, open_ids)

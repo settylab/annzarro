@@ -875,6 +875,7 @@ const orderInList = Object.freeze({
         collectedTitle: 'The collected small group is controlled in Settings, Small groups.',
         offIn: (by) => `Off in ${by.map((t) => `'${t}'`).join(', ')}. Turn it on there.`,
         hoverOff: (name) => `${name} (turned off)`,
+        tag: 'Group off', groupOffText: (name, grouping) => `'${name}' is turned off in '${grouping}'.`,
         mark: 'off', foot: (n) => `${fmt(n)} off`,
         rowTitle: (name, cells, at, n) => `${name}: off, ${fmt(cells)} ${cells === 1 ? 'cell' : 'cells'}; they still count in the rest of other groups; position ${fmt(at)} of ${fmt(n)}`,
         status: (n, cells) => `${n === 1 ? '1 group' : `${fmt(n)} groups`} off (${fmt(cells)} cells)`, allOff: 'Every group is off.',
