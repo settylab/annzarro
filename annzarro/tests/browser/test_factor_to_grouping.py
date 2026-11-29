@@ -7,6 +7,7 @@ grouping beside this one, with its colours, and focuses that grouping's first gr
 Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWSER=1.
 """
 import os
+import time
 
 import pytest
 
@@ -192,3 +193,36 @@ def test_the_open_grouping_button_reads_in_both_themes(page, opened, theme):
     page.keyboard.press("Escape")
     got = page.evaluate(_PROBE, [f"{A} .az-card[data-index='1'] .az-card__open", theme])
     assert _ratio(got["fg"], got["bg"]) >= 4.5, (theme, got)
+
+
+# ------------------------------------------------------------------ the outer grouping looks the same after the switch (model 5.2)
+
+ROWS = """(sel) => [...document.querySelectorAll(sel + ' .cgg-row')].sort((a, b) => Number(a.dataset.index) - Number(b.dataset.index)).map((r) => [
+    r.querySelector('.cgg-name').textContent, r.querySelector('.cgg-cells').textContent.trim(), r.querySelector('.cgg-swatch').style.backgroundColor])"""
+
+
+def test_the_outer_groups_are_the_same_before_and_after_the_switch(page, opened):
+    cell = {**CELL_TYPE, "labels": {"c:T cell": "T lymphocyte"}, "colors": {"overrides": {"c:B cell": "#ff0000"}}, "order": {"by": "size"}}
+    opened({GA: _grouping(partitionings=[cell, CONDITION],
+                          groupOverrides=[{"name": "NK cell | ctrl", "label": "NK control", "color": "#00aa00"}])})
+    page.keyboard.press("Escape")
+    page.wait_for_selector(POP, state="detached", timeout=5000)
+    until(page, "(s) => document.querySelectorAll(s + ' .cgg-row').length >= 10", A)
+    before = page.evaluate(ROWS, A)
+    assert any(r[0] == "NK control" and r[2] == "rgb(0, 170, 0)" for r in before), before
+    assert any(r[0].startswith("T lymphocyte") for r in before), before
+    assert [r[1] for r in before[:2]] == sorted((r[1] for r in before[:2]), key=int, reverse=True), before
+    sent = len(page.calls)
+    page.click(EDIT)
+    page.wait_for_selector(POP, timeout=10000)
+    page.click(f"{POP} .cgrp-tograp")
+    until(page, "() => window.PanelManager.getPanel('cell-grouping-A').getRecipe().partitionings[0].source.type === 'cell-group'", None)
+    _ready(page)
+    until(page, "(n) => window.__calls === undefined || true", sent)
+    # the outer grouping computes once, for its changed factor, and draws the same groups
+    until(page, "(s) => document.querySelectorAll(s + ' .cgg-row').length >= 10", A)
+    until(page, "([s, want]) => JSON.stringify([...document.querySelectorAll(s + ' .cgg-row')].sort((a, b) => Number(a.dataset.index) - Number(b.dataset.index)).map((r) => [r.querySelector('.cgg-name').textContent, r.querySelector('.cgg-cells').textContent.trim(), r.querySelector('.cgg-swatch').style.backgroundColor])) === want",
+          [A, __import__("json").dumps(before, separators=(",", ":"))])
+    assert page.evaluate(ROWS, A) == before
+    nested = [c for c in page.calls[sent:] if "recipe" in str(c.get("partitionings"))]
+    assert len(nested) <= 2, f"the outer grouping asks once (an estimate and a computation): {len(nested)} requests"
