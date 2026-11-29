@@ -998,14 +998,14 @@ limits:
       minimum: 1
       maximum: 640
       description: >-
-        Most disk one layer's reference file may take (each gene's mean, SD and range over all cells, kept so the z-score mean of a group is not a second pass over the layer). A layer with more genes is summed in fewer, larger blocks, so a changed chunk costs more to sum again; a layer whose genes alone need more cannot be kept and is refused.
+        Most disk one layer's kept gene statistics may take (each gene's mean, SD and range over all cells, kept so a z-score mean of a cell group does not read the whole layer again). A layer with more genes is summed in fewer, larger chunk groups, so a changed chunk costs more to read again; a layer whose genes alone need more cannot be kept and is refused.
       default: 64
     moments_cache_total_mb:
       type: integer
       minimum: 1
       maximum: 10240
       description: >-
-        Most disk the reference files of all layers and datasets may take together; the least recently used file is removed first. A file limit above this is lowered to it.
+        Most disk the kept gene statistics of all layers and datasets may take together; the least recently used file is removed first. A file limit above this is lowered to it.
       default: 1024
     cell_export_max:
       type: integer

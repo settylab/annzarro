@@ -87,13 +87,13 @@ test('(4) Size cannot be z-score mean; a Gene Plot cell group has it on every st
     const g = (layout) => statisticChoices({ layer: 'logged', kinds, consumer: 'genes', layout }).find((e) => e.value === 'zscore_mean');
     for (const layout of ['csc', 'csr', 'dense']) assert.equal(g(layout).disabled, false, layout);
     assert.equal(g('coo').disabled, true);
-    assert.match(g('coo').title, /needs this layer stored as a sparse \(CSR or CSC\) or dense matrix/);
+    assert.match(g('coo').title, /cannot read this layer's storage format/);
     assert.equal(g(undefined).disabled, true);
     // the Gene Plot lists it first, in the same place
     const menu = statMenu({ stat: 'mean', layer: 'logged' }, kinds, { logged: 'coo' });
     assert.equal(menu.options[0].value, 'zscore_mean');
     assert.equal(menu.options[0].disabled, true);
-    assert.match(menu.options[0].title, /sparse \(CSR or CSC\) or dense/);
+    assert.match(menu.options[0].title, /cannot read this layer's storage format/);
     for (const layout of ['csc', 'csr', 'dense']) assert.equal(statMenu({ stat: 'mean', layer: 'logged' }, kinds, { logged: layout }).options[0].disabled, false, layout);
     // a stored Size of z-score mean reads as the default Size
     const read = normalizeCellGene({ color: { stat: 'mean', layer: 'X' }, size: { stat: 'zscore_mean', layer: 'X' } });

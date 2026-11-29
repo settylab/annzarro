@@ -509,3 +509,16 @@ def test_the_reference_file_limit_is_never_above_the_limit_of_all_files():
     from annzarro.server import limits
     errors = limits.order_errors({"limits.moments_cache_mb": 500, "limits.moments_cache_total_mb": 200})
     assert list(errors) == ["limits.moments_cache_mb"] and "may not be larger" in errors["limits.moments_cache_mb"]
+
+
+def test_the_kept_gene_statistics_limits_say_so_and_keep_their_keys_defaults_and_ranges():
+    """A5 P0: the rename is in the labels and help only; "reference" has no meaning on the Settings page."""
+    one, total = cl.COST_LIMITS["moments_cache_mb"], cl.COST_LIMITS["moments_cache_total_mb"]
+    assert one.label == "Kept gene statistics, one file (MB)"
+    assert total.label == "Kept gene statistics, all files (MB)"
+    assert "each gene's mean, SD and range over all cells" in one.help and "chunk groups" in one.help
+    assert "kept gene statistics of all layers and datasets" in total.help
+    for limit in (one, total):
+        assert "reference" not in (limit.label + limit.help).lower() and "block" not in limit.help
+    assert (one.default, one.minimum, one.maximum) == (64, 1, 640)
+    assert (total.default, total.minimum, total.maximum) == (1024, 1, 10240)
