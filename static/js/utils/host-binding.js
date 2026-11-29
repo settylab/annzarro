@@ -150,7 +150,7 @@ export function createPainter({ now = () => Date.now(), setTimer = (fn, ms) => s
         st.shown = shownEntry ? { provider: shownEntry.provider, role: shownEntry.role, rec: shownEntry.rec || null } : null;
         const notice = withBar(st, shownEntry, t);
         // an axis that cannot be drawn: nothing truthful can be shown, so the plot area says it, as a placeholder
-        paint(host, notice, { overlay: !axisEntry });
+        paint(host, notice, { overlay: !axisEntry && !(notice && notice.tagOnly) });
         // the panel's tick, in its strip, whatever the host says now
         seen.add(host);
         unasked(host, policy.get(panelIdOf(host)));

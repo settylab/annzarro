@@ -76,6 +76,25 @@ function axisKeys(layout, kind) {
     return Object.keys(layout).filter((k) => /^[xy]axis\d*$/.test(k) && layout[k]);
 }
 
+/**
+ * The text colour on every axis of the layout (in place). A builder colours an axis with `color`, the axis colour, which
+ * Plotly takes for the line and also for the tick labels and the title, so the layout's font colour never reached them.
+ * Every 2D axis, the small ones of the Cell-Gene Plot's legend column and bands too, gets the colour on its title and its
+ * tick labels; a 3D scene's axes the same.
+ */
+function axisText(L, colour) {
+    const paint = (axis) => {
+        const title = typeof axis.title === 'string' ? { text: axis.title } : (axis.title || {});
+        return { ...axis, tickfont: { ...(axis.tickfont || {}), color: colour }, title: { ...title, font: { ...(title.font || {}), color: colour } } };
+    };
+    for (const key of Object.keys(L)) {
+        if (/^[xy]axis\d*$/.test(key) && L[key]) L[key] = paint(L[key]);
+    }
+    if (L.scene) {
+        for (const key of ['xaxis', 'yaxis', 'zaxis']) if (L.scene[key]) L.scene = { ...L.scene, [key]: paint(L.scene[key]) };
+    }
+}
+
 /** A trace's colour for its legend proxy. */
 function colourOf(t) {
     const pick = (c) => (Array.isArray(c) ? c.find((x) => typeof x === 'string') : typeof c === 'string' ? c : undefined);
@@ -152,7 +171,7 @@ export function applyPlotStyle(figure, style, kind) {
 
     // Text
     L.font = { ...(L.font || {}), family: s.fontFamily, size: s.fontSize };
-    if (s.textColor) L.font.color = s.textColor;
+    if (s.textColor) { L.font.color = s.textColor; axisText(L, s.textColor); }
     if (kind === 'cell-count' && s.plotTitle) L.title = { text: esc(s.plotTitle) };
     if (L.title && L.title.text) {
         L.title = { ...L.title, font: { ...(L.title.font || {}), size: titleSizeOf(s), ...(s.textColor ? { color: s.textColor } : {}) } };

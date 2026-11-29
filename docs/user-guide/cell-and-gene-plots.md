@@ -141,9 +141,9 @@ its first. Each gene's value is then one statistic of that gene over the cells o
 ({doc}`cell-grouping`). After the selects a button holds the **aggregation**: its symbol (z̄ Z-score mean, x̄ mean, c⁺ fraction of cells, x̄⁺ mean of
 expressing cells, Σ sum, σ SD), opening the statistics, each as a symbol and a name, with one the layer cannot give disabled and
 its reason as the hint ("Fraction of cells cannot be computed on 'X': it has negative values"). The symbols are explained under
-{ref}`interface-symbols`. **Z-score mean** is offered only on a layer stored by gene (CSC), where each gene's mean and SD over
-all cells come from the pass that reads the group; on another layout it is greyed out with the reason ("Z-score mean of a cell
-group needs this layer stored by gene (CSC)."). It is always greyed out for a Cell Table's cells ("Z-score mean is not offered for a table's cells. Use it for cell groups (Color of a Cell-Gene Plot)."). The row is one line: source, layer, grouping, group,
+{ref}`interface-symbols`. **Z-score mean** needs each gene's mean and SD over all cells: on a layer stored by gene (CSC) they come from the pass
+that reads the group; on a CSR or dense layer the server sums the layer once and keeps them
+({ref}`long-computations-reference`), so the first request on such a layer can be long and is asked first. It is always greyed out for a Cell Table's cells ("Z-score mean is not offered for a table's cells. Use it for cell groups (Color of a Cell-Gene Plot)."). The row is one line: source, layer, grouping, group,
 aggregation; the grouping and the group share the width the item has on every other row. Nothing is asked of the server until a
 group is chosen; then one request returns the five moments of every gene over the group, and the plot is coloured from them.
 Choosing another layer asks again. Switching   to another statistic of the same layer, or back, asks for nothing. Another group or layer asks once, and

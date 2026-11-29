@@ -488,8 +488,73 @@ class _Source:
         compressed-sparse-column matrix has the reference in the pass it reads anyway; other layouts refuse."""
         raise ZscoreNeedsPass(self.layout)
 
+    def row_zscore_reference(self, mask: np.ndarray, reference, clip: Optional[float],
+                             should_stop: Optional[Callable[[], bool]] = None, pause=None,
+                             budget: int = MOMENT_READ_AHEAD_ENTRIES) -> Iterator[int]:
+        """As ``row_zscore_moments`` for a layout whose group read is cheaper than the layer: the mean and SD of each gene
+        over ALL cells come from ``reference`` (the moments file, ``core/moments_cache.py``) instead of this pass. Each stored
+        entry of the group's cells is turned into its clipped z-score as it is read, so the clip needs no second read and
+        nothing is derived from a statistic that was not computed in this request. Yields the entries read, returns float64
+        ``[n_var, 5]`` as ``row_zscore_moments`` does."""
+        raise ZscoreNeedsPass(self.layout)
+
     def close(self) -> None:
         pass
+
+
+class _ZSums:
+    """The clipped z-scores of a group's entries, per gene, against a reference (``n``, ``sum``, ``sumsq``)."""
+
+    def __init__(self, reference, clip: Optional[float]):
+        self.clip = clip
+        self.mu = np.asarray(reference.mean, dtype=np.float64)
+        self.usable = np.asarray(reference.usable, dtype=bool)
+        self.sd = np.where(self.usable, np.asarray(reference.sd, dtype=np.float64), 1.0)
+        n_var = self.mu.size
+        self.n, self.sum, self.sumsq, self.stored = (np.zeros(n_var) for _ in range(4))
+
+    def _z(self, x: np.ndarray, genes) -> np.ndarray:
+        z = (x - self.mu[genes]) / self.sd[genes]
+        return z if self.clip is None else np.clip(z, -self.clip, self.clip)
+
+    def add_sparse(self, genes: np.ndarray, values: np.ndarray) -> None:
+        v = values.astype(np.float64)
+        finite = np.isfinite(v)
+        z = np.where(finite, self._z(np.where(finite, v, 0.0), genes), 0.0)
+        w = finite.astype(np.float64)
+        n = self.n.size
+        self.n += np.bincount(genes, weights=w, minlength=n)
+        self.sum += np.bincount(genes, weights=z, minlength=n)
+        self.sumsq += np.bincount(genes, weights=z * z, minlength=n)
+        self.stored += np.bincount(genes, minlength=n)
+
+    def add_dense(self, block: np.ndarray) -> None:
+        v = block.astype(np.float64)
+        finite = np.isfinite(v)
+        z = (np.where(finite, v, 0.0) - self.mu) / self.sd
+        if self.clip is not None:
+            z = np.clip(z, -self.clip, self.clip)
+        z = np.where(finite, z, 0.0)
+        self.n += finite.sum(axis=0)
+        self.sum += z.sum(axis=0)
+        self.sumsq += (z * z).sum(axis=0)
+
+    def out(self, n_group: int, sparse: bool) -> np.ndarray:
+        """``[n_var, 5]``; a sparse gene's group cells with no stored entry hold zero, a finite value."""
+        n, total, squares = self.n.copy(), self.sum.copy(), self.sumsq.copy()
+        if sparse:
+            n0 = n_group - self.stored
+            z0 = (0.0 - self.mu) / self.sd
+            z0 = z0 if self.clip is None else np.clip(z0, -self.clip, self.clip)
+            n += n0
+            total += n0 * z0
+            squares += n0 * z0 * z0
+        keep = self.usable & (n > 0)
+        out = np.zeros((n.size, 5), dtype=np.float64)
+        out[:, 0] = np.where(keep, n, 0.0)
+        out[:, 1] = np.where(keep, total, 0.0)
+        out[:, 2] = np.where(keep, squares, 0.0)
+        return out
 
 
 class ZscoreNeedsPass(ScoreError):
@@ -877,6 +942,17 @@ class _CsrSource(_Source):
     def row_moments(self, mask, thresholds, should_stop=None, pause=None, budget=MOMENT_READ_AHEAD_ENTRIES):
         mask = _check_mask(mask, self.n_obs)
         sums = MomentSums(self.n_var, thresholds)
+        yield from self._row_pass(mask, sums.add, should_stop, pause, budget)
+        return _moments_out(sums, self.n_var, thresholds, int(np.count_nonzero(mask)))
+
+    def row_zscore_reference(self, mask, reference, clip, should_stop=None, pause=None, budget=MOMENT_READ_AHEAD_ENTRIES):
+        mask = _check_mask(mask, self.n_obs)
+        sums = _ZSums(reference, clip)
+        yield from self._row_pass(mask, sums.add_sparse, should_stop, pause, budget)
+        return sums.out(int(np.count_nonzero(mask)), True)
+
+    def _row_pass(self, mask, add, should_stop, pause, budget):
+        """Read the stored entries of the group's rows, ``add(genes, values)`` each read; yields the entries read."""
         indices, data, chunk = self.group["indices"], self.group["data"], self._chunk()
 
         def read(lo, hi, s, e):
@@ -900,9 +976,8 @@ class _CsrSource(_Source):
                 _checkpoint(should_stop, None)
                 for _, genes, values in result:
                     if genes.size:
-                        sums.add(genes, values)
+                        add(genes, values)
                 yield task.entries
-        return _moments_out(sums, self.n_var, thresholds, int(np.count_nonzero(mask)))
 
     def tasks(self, cols):
         cols = [int(c) for c in np.sort(np.asarray(cols, dtype=np.int64))]
@@ -976,6 +1051,19 @@ class _DenseSource(_Source):
     def row_moments(self, mask, thresholds, should_stop=None, pause=None, budget=MOMENT_READ_AHEAD_ENTRIES):
         mask = _check_mask(mask, self.n_obs)
         sums = MomentSums(self.n_var, thresholds)
+        genes_of = np.arange(self.n_var, dtype=np.int64)
+        yield from self._row_pass(mask, lambda part: sums.add(np.tile(genes_of, part.shape[0]), part.reshape(-1)),
+                                  should_stop, pause, budget)
+        return _moments_out(sums, self.n_var, thresholds, int(np.count_nonzero(mask)))
+
+    def row_zscore_reference(self, mask, reference, clip, should_stop=None, pause=None, budget=MOMENT_READ_AHEAD_ENTRIES):
+        mask = _check_mask(mask, self.n_obs)
+        sums = _ZSums(reference, clip)
+        yield from self._row_pass(mask, sums.add_dense, should_stop, pause, budget)
+        return sums.out(int(np.count_nonzero(mask)), False)
+
+    def _row_pass(self, mask, add, should_stop, pause, budget):
+        """Read the row chunks that hold a cell of the group, ``add(rows)`` the group's rows of each slab."""
         h, blocks = self._height(), self._blocks(mask)
         per_read = max(h, max(SEGMENT_ENTRIES // max(self.n_var, 1), 1) // h * h)        # rows, whole chunks
         reads, i = [], 0
@@ -989,16 +1077,13 @@ class _DenseSource(_Source):
         def read(r0, r1):
             return [(0, None, np.asarray(self.array[r0:r1])[mask[r0:r1]])]
         tasks = [_Task([], (r1 - r0) * self.n_var, lambda r0=r0, r1=r1: read(r0, r1)) for r0, r1 in reads]
-        genes_of = np.arange(self.n_var, dtype=np.int64)
         step = max(SEGMENT_ENTRIES // max(self.n_var, 1), 1)
         for task, result, _ in pipeline(tasks, self.threads, budget, pause):
             _checkpoint(should_stop, None)
             for _, _, block in result:
                 for a in range(0, block.shape[0], step):
-                    part = block[a:a + step]
-                    sums.add(np.tile(genes_of, part.shape[0]), part.reshape(-1))
+                    add(block[a:a + step])
             yield task.entries
-        return _moments_out(sums, self.n_var, thresholds, int(np.count_nonzero(mask)))
 
     def tasks(self, cols):
         return [_Task(batch, self.n_obs * len(batch), lambda b=batch: self._read(b))

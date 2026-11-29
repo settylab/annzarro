@@ -497,9 +497,14 @@ def test_badges_never_overlap_the_card_icons(page, served, width):
         os.makedirs(shot, exist_ok=True)
         card.screenshot(path=os.path.join(shot, f"card-{width}.png"))
     boxes = card.evaluate(BOXES)
-    assert len(boxes["icons"]) == 2 and len(boxes["badges"]) >= 3, boxes["names"]    # name, dataset badge, Style badge
+    # the header holds the delete icon; Download is a text button in the card's footer (0.8.2), checked as well
+    assert len(boxes["icons"]) == 1 and len(boxes["badges"]) >= 3, boxes["names"]    # name, dataset badge, Style badge
+    download = card.locator(".session-export")
+    assert download.is_visible() and download.inner_text().strip() == "Download"
+    icons = boxes["icons"] + [card.locator(".session-export").evaluate(
+        "(e) => { const b = e.getBoundingClientRect(); return [b.left, b.top, b.right, b.bottom]; }")]
     for badge in boxes["badges"]:
-        for icon in boxes["icons"]:
+        for icon in icons:
             assert not _meets(badge, icon), (boxes["names"], badge, icon)
 
 

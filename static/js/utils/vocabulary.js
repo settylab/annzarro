@@ -115,7 +115,7 @@ const cellGene = Object.freeze({
         size: 'Z-score mean is signed; dot size cannot show a sign. Use it for Color.',
         countPlot: 'Not available for a Count Plot statistic yet. "Mean, as z-score against all counted cells" is the bar\'s own.',
         genes: 'Z-score mean of a cell group is not available in the Gene Plot yet: it needs every gene\'s mean and SD over all cells.',
-        genesLayout: 'Z-score mean of a cell group needs this layer stored by gene (CSC).',
+        genesLayout: 'Z-score mean of a cell group needs this layer stored as a sparse (CSR or CSC) or dense matrix.',
         table: 'Z-score mean is not offered for a table\'s cells. Use it for cell groups (Color of a Cell-Gene Plot).',
         genesLayoutUnknown: 'Z-score mean of a cell group is offered once the layer\'s storage layout is known.'
     }),
@@ -702,7 +702,30 @@ const reasons = Object.freeze({
     set_length_mismatch: Object.freeze({ retry: true,
         text: `A ${word.set} no longer matched the ${word.cellsShown}; they changed while it was sent. Try again.` }),
     read_busy: Object.freeze({ retry: true,
-        text: 'The server was busy with other computations and could not start this one in time. Try again in a moment.' })
+        text: 'The server was busy with other computations and could not start this one in time. Try again in a moment.' }),
+    store_changing: Object.freeze({ retry: true,
+        text: 'The store is being written. Z-score mean is drawn when it settles.' })
+});
+
+/**
+ * What a z-score mean of a group says of the reference it is taken against: each gene's mean and SD over all cells, kept by the
+ * server in a file beside its other caches (G1b to G1d). `when` is a duration in words ("about 6 minutes"); a "part" is one
+ * run of the layer's stored chunks the file sums on its own, so one changed chunk costs one part.
+ */
+const reference = Object.freeze({
+    /** The first use of a layer: asked before the one pass over it. */
+    build: (layer, when) => `Z-score mean needs each gene's mean and SD over all cells: one pass over '${layer}' (${when}), kept afterwards.`,
+    /** A layer that changed on disk since the file was made: asked before the changed parts are summed again. */
+    update: (layer, parts, of, when) => `'${layer}' changed on disk (${parts.toLocaleString('en-US')} of ${of.toLocaleString('en-US')} parts). `
+        + `The reference is updated first (${when}).`,
+    /** After a request that found the layer changed and brought the file up to date. */
+    updated: (layer, parts, of) => `'${layer}' changed on disk (${parts.toLocaleString('en-US')} of ${of.toLocaleString('en-US')} parts). Reference updated.`,
+    /** While this panel's request sums the layer. */
+    summing: (layer, share) => `Reading each gene's mean and SD over all cells of '${layer}'${share ? `: ${share}` : ''}.`,
+    /** While another request (another user's, another worker's) is summing the same layer: this one is drawn when that ends. */
+    waiting: (layer, share) => `Another request is reading each gene's mean and SD over all cells of '${layer}'${share ? ` (${share})` : ''}. `
+        + 'This one is drawn when it ends.',
+    changing: 'The store is being written. Z-score mean is drawn when it settles.'
 });
 
 /** "1 group", "28 groups", "1,204 levels". `noun` is a key of `word` that has a plural. */
@@ -777,4 +800,4 @@ const plotPanel = Object.freeze({
     view3dOnHelp: 'The plot is in 3D; click to go back to 2D'
 });
 
-export const VOCABULARY = Object.freeze({ aggregation, plotPanel, range, view3d, word, plural, never, phrase, count, cellGene, countPlot, countSets, cellExport, progress, reasons, gateRefusal, table, sourceType });
+export const VOCABULARY = Object.freeze({ aggregation, plotPanel, range, view3d, word, plural, never, phrase, count, cellGene, countPlot, countSets, cellExport, progress, reasons, reference, gateRefusal, table, sourceType });

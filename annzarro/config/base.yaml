@@ -511,6 +511,8 @@ limits:
   grid_categorical_levels: 200
   grid_sets: 16
   obsp_source_max_cells: 1000000
+  moments_cache_mb: 64
+  moments_cache_total_mb: 1024
   cell_export_max: 1000000
   bars_3d_max: 40000
   density_points_draw: 1000000
