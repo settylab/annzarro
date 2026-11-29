@@ -3,7 +3,7 @@
  * an impossible one disabled with its reason. Pure (no DOM, no page state). A provider (the gene signature's six
  * scores, the grouping's statistics) supplies:
  *
- *   methods         the method table: { value, label, menu, needs, unit, definition }; `needs` names the parameters
+ *   methods         the method table: { value, label, menu, needs, unit }; `needs` names the parameters
  *                   the method uses (keys of the recipe), and two methods may need the same one (a shared threshold)
  *   defaultMethod, defaultOffered, defaultLayer   (defaultOffered only reads a link made before decision 31)
  *   paramDefaults   { method: { key: default } }, for "Reset" under a method
@@ -12,7 +12,7 @@
  *   grade           (method, layer, kind, ctx) -> { grade: 'ok'|'warn'|'cannot', code, reason, down? }: the
  *                   provider's grading of a method on a layer of this kind. ctx = { stats, ...context(recipe) }
  *   context         (recipe) -> the recipe-dependent facts grade needs (the signature's `hasDown`, its threshold)
- *   extraMethods    entries listed after the table that read no layer: { value, label, menu, definition } (a grouping's
+ *   extraMethods    entries listed after the table that read no layer: { value, label, menu } (a grouping's
  *                   cell count). They are always usable and have no layer
  *
  * and gets, as ONE implementation: `methodChoices`, `layerChoices` and `pairAfter` (ALL methods and ALL of the
@@ -212,15 +212,15 @@ export function createOptionsModel(spec) {
      * that stored it keeps drawing nothing and says why (SHR-27).
      * @param {{recipe?: Object, layer?: (string|null), kinds?: Object<string, string>, stats?: Object<string, Object>, held?: string}} opts
      *   `layer` null/undefined grades nothing
-     * @returns {Array<{value: string, label: string, name: string, definition: string, grade: string, code: string,
+     * @returns {Array<{value: string, label: string, name: string, grade: string, code: string,
      *   reason: string, note: string, title: string, disabled: boolean, lapsed?: boolean}>}
      */
     function methodChoices({ recipe = {}, layer, kinds = {}, stats = {}, held } = {}) {
         const out = methods.map((m) => {
             const g = layer ? gradeOf(m.value, layer, kinds[layer], recipe, { stats: stats[layer] }) : OK;
-            return choice(m.value, m.menu, g, { name: m.label, definition: m.definition });
+            return choice(m.value, m.menu, g, { name: m.label });
         });
-        for (const m of extraMethods) out.push(choice(m.value, m.menu, OK, { name: m.label, definition: m.definition || '' }));
+        for (const m of extraMethods) out.push(choice(m.value, m.menu, OK, { name: m.label }));
         return out.map((e) => (e.disabled && e.value === held
             ? { ...e, disabled: false, lapsed: true, label: `${e.label} (not available)` } : e));
     }

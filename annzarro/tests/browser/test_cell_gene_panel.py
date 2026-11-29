@@ -240,7 +240,7 @@ def test_job3_one_row_per_pathway(page, served):
     assert st["rows"] == 1
     # the set is one gene: no control of its own, only the rule in its tooltip (aggregation-unify-080.md 11)
     assert page.locator(f"{TP} .cgene-section button").count() == 2, "the card's head and ⋯ only"
-    assert CR.rule(page, TP, 0) == "Color: the mean of the genes' means. Size: the fraction of cells expressing at least one gene."
+    assert CR.rule(page, TP, 0) == "Color: the mean of the genes' means: mean over genes of (sum(x) / n). Size: the fraction of cells expressing at least one gene: count(any gene x > t) / n."
     # Color reads the gene rows; Size, the share of cells expressing any gene: one score feature (`fraction_of_genes`), on Size's layer
     feats = _features(page.calls)
     assert sorted(f["kind"] for f in feats) == ["gene"] * 6 + ["score"]

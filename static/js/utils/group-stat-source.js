@@ -27,6 +27,8 @@ import { registerPanelSourceType, wouldLoop } from './panel-references.js';
 import { groupSources } from './group-host.js';
 import { VOCABULARY } from './vocabulary.js';
 import { createStoreRetry } from './store-retry.js';
+import { gradedOptions } from './definitions.js';
+import { openMethodsOf } from './threshold-line.js';
 import { referToGroup, resolveGroup, keepGroup, describeGroupReference } from './group-reference.js';
 import { layerFacts, datasetLayersNow, noteDatasetLayers } from './score-source.js';
 import { layerKeys } from './structure-keys.js';
@@ -603,11 +605,9 @@ const groupAggregate = {
     },
     entryOf: (setting) => setting.key,
     layerOf: (setting) => M.layerOf(setting),
-    methods: (setting) => ({
-        options: M.statMenu(setting, kindsNow(), layoutsNow()).options.map(o => ({ value: o.value, name: STATISTIC_INFO.find(m => m.value === o.value).label, symbol: STAT_SYMBOLS[o.value],
-            disabled: !!o.disabled, title: o.title || '' })),
-        chosen: M.statOf(setting)
-    }),
+    methods: (setting) => gradedOptions('group', M.statMenu(setting, kindsNow(), layoutsNow()).options, M.statOf(setting)),
+    // Expressed above is the grouping's Methods: the menu names its level and links there, with no box (aggregation-hover-082.md 7.2)
+    threshold: (setting) => thresholdOwner(setting.key, M.statOf(setting)),
     layers: (setting) => layerMenu(setting),
     after: (setting, kind, value) => settingAfter(setting, kind === 'method' ? 'stat' : kind === 'member' ? 'column' : kind, value),
     symbolOf: (setting) => STAT_SYMBOLS[M.statOf(setting)]
@@ -663,7 +663,17 @@ function columnOf(entity, { group, groupWas, stat = M.DEFAULT_STAT, layer = M.DE
 const columnIdentity = (column) => [column.key, column.column || '', M.statOf(column), M.layerOf(column)].join('|');
 
 /** The table's add row for one grouping: its group select (w43's menu), then the layer and the statistic, graded as the plot's are. */
+/** Who sets Expressed above for a statistic of a grouping's group: the grouping, when the statistic reads a threshold. */
+const THRESHOLD_STATS = STATISTIC_INFO.filter((m) => m.needs.includes('detect_above')).map((m) => m.value);
+function thresholdOwner(id, stat) {
+    const panel = groupingPanel(id);
+    if (!panel || !THRESHOLD_STATS.includes(stat)) return null;
+    return { title: panel.getTitle(), value: M.thresholdOf(panel.getConfig()), open: () => openMethodsOf(id) };
+}
+
 const groupAdd = {
+    family: 'group',
+    threshold: (entity, pair) => thresholdOwner(entity.id, pair.method),
     symbols: STAT_SYMBOLS,
     name: (stat) => (STATISTIC_INFO.find((m) => m.value === stat) || { label: stat }).label,
     start: () => ({ method: M.DEFAULT_STAT, layer: M.DEFAULT_LAYER }),

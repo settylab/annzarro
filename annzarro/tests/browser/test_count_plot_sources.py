@@ -190,8 +190,9 @@ def test_a_grouping_axis_with_a_gene_measure_follows_expressed_above_and_a_signa
     sent = [r for r in cc._requests(page) if r.get("measures")]
     assert sent and all(m["above"] == 1 for r in sent for m in r["measures"]), sent
     page.click(f"{_row('measure')} .ccnt-measure-stat")
-    page.wait_for_selector(f"{POP} input[data-field='above']")
-    assert page.get_attribute(f"{POP} input[data-field='above']", "placeholder") == "auto (grouping: 1)"
+    page.wait_for_selector(f"{POP} .axis-agg-line")
+    assert page.locator(f"{POP} .axis-agg-line").first.inner_text().startswith("Expressed above 1, set in Grouping 1's Methods.")
+    assert page.locator(f"{POP} input[data-field='above']").count() == 0
     page.keyboard.press("Escape")
     # a score is displayed under layer but stored with its own type: the grouping's Expressed above is a gene's, not a score's
     count = cc._count(mode="bar", x={"source": GROUPING}, value={"kind": "measure"}, measure={"stat": "fraction_of_cells", "source": SCORE})

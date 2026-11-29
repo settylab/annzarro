@@ -63,10 +63,25 @@ def above(page, tp, which):
     return out
 
 
+def threshold_line(page, tp, which):
+    """The line the menu shows where something else sets Expressed above (aggregation-hover-082.md 7.2), or None; the menu is closed again."""
+    open_menu(page, tp, which)
+    line = page.locator(f"{MENU} .axis-agg-line")
+    out = line.first.inner_text().replace("\n", " ").strip() if line.count() else None
+    close_menu(page)
+    return out
+
+
 def set_above(page, tp, which, text):
-    """Type the threshold in the menu and press Enter; the menu is closed again."""
+    """Type the threshold in the menu and press Enter; the menu is closed again. Over a grouping the box is opened first by
+    "Use a different level here..." (or Change)."""
     open_menu(page, tp, which)
     box = page.locator(f"{MENU} input[data-field='above']")
+    if not box.count():
+        action = page.locator(f"{MENU} [data-action='other'], {MENU} [data-action='change']")
+        if action.count():
+            action.first.click()
+            box.wait_for(state="visible")
     box.fill(text)
     box.press("Enter")
     close_menu(page)

@@ -18,7 +18,7 @@ import { SCORE_TYPE, sourceInput } from '../../utils/score-source.js';
 import { DEFAULT_INPUT } from '../../utils/signature-options.js';
 import { setText } from '../../utils/set-plot-model.js';
 import { STATISTIC_INFO, statisticChoices } from '../../utils/group-statistics.js';
-import { STAT_SYMBOLS } from '../../utils/aggregation-symbols.js';
+import { menuOptions } from '../../utils/definitions.js';
 
 const C = VOCABULARY.countPlot;
 const P = VOCABULARY.phrase;
@@ -742,23 +742,24 @@ const THRESHOLD_STATS = Object.freeze(STATISTIC_INFO.filter((s) => s.needs.inclu
 export const usesThreshold = (stat) => THRESHOLD_STATS.includes(canonicalMeasureStat(stat));
 
 /** The Count Plot's own two entries, after the shared table's: a share of the total (V2 moves it into the table) and today's z-score. */
-const OWN_STATISTICS = Object.freeze([
-    { value: 'fraction_of_total', label: C.value.stat.fraction_of_total, symbol: { text: '%', over: false }, title: '' },
-    { value: 'zscore', label: C.value.stat.zscore, symbol: { text: 'z', over: false }, title: C.valueHelp.zscore }
-]);
+const OWN_STATISTICS = Object.freeze(['fraction_of_total', 'zscore']);
 
 /**
- * The entries of the aggregation button of a measure: every statistic of the shared table in its order with its name and symbol
- * (z-score mean greyed, with its reason: a Count Plot measure has no scale against the dataset yet), then the plot's own two.
+ * The entries of the aggregation button of a measure: every statistic of the shared table in its order (z-score mean greyed,
+ * with its reason: a Count Plot measure has no scale against the dataset yet), then the plot's own two. The list and each
+ * entry's definition come from the `count` family (utils/definitions.js); this supplies the grading.
  * @param {string} held - the statistic in force
  * @returns {{options: Object[], chosen: string}}
  */
 export function measureStatChoices(held) {
     const stat = canonicalMeasureStat(held);
-    const shared = statisticChoices({ consumer: 'count-plot', held: stat }).filter((e) => e.value !== 'count')
-        .map((e) => ({ value: e.value, name: e.label, symbol: STAT_SYMBOLS[e.value], disabled: !!e.disabled, ...(e.title ? { title: e.title } : {}) }));
-    const own = OWN_STATISTICS.map((e) => ({ value: e.value, name: e.label, symbol: e.symbol, disabled: false, ...(e.title ? { title: e.title } : {}) }));
-    return { options: [...shared, ...own], chosen: stat };
+    const shared = statisticChoices({ consumer: 'count-plot', held: stat }).filter((e) => e.value !== 'count');
+    const graded = new Map(shared.map((e) => [e.value, e]));
+    return menuOptions('count', {
+        ids: [...shared.map((e) => e.value), ...OWN_STATISTICS], chosen: stat,
+        grade: (id) => { const e = graded.get(id); return e ? { disabled: !!e.disabled, reason: e.title || '' } : null; },
+        nameOf: (id, name) => (graded.has(id) ? graded.get(id).label : C.value.stat[id] || name)
+    });
 }
 
 /** The config with the measure's statistic chosen; a threshold the statistic does not read is dropped. */

@@ -24,7 +24,8 @@ import { removeColumnFromChooser } from './table-utilities/table-ui-make.js';
 import { TableResolver } from '../utils/table-resolver.js';
 import { makeDom } from './gene-set-utilities/dom.js';
 import { createCellMethods } from './cell-grouping/methods.js';
-import { METHODS_TEXT, cleanMethods, tableDefinition } from '../utils/group-statistics.js';
+import { METHODS_TEXT, cleanMethods } from '../utils/group-statistics.js';
+import { CELLS } from '../utils/definitions.js';
 import './table-utilities/table-background.js';
 import { createTableUndo, changesTableState, giveBack } from './table-utilities/table-undo.js';
 
@@ -121,7 +122,7 @@ const CellTablePanel = (function() {
             const host = _controlsContainer && _controlsContainer.querySelector('.action-buttons');
             if (!host) return;
             if (_methodsUi) _methodsUi.destroy();
-            _methodsUi = createCellMethods({ D: makeDom(document), id: _id, intro: METHODS_TEXT.tableIntro, definitionOf: tableDefinition, getFields: () => _methods,
+            _methodsUi = createCellMethods({ D: makeDom(document), id: _id, intro: METHODS_TEXT.tableIntro, cells: CELLS.table, getFields: () => _methods,
                 apply: (patch) => setMethods({ ..._methods, ...patch }) });
             host.prepend(_methodsUi.element);
         }

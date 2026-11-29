@@ -49,13 +49,13 @@ def test_one_row_section_has_no_aggregation_control(page, served):
 
 def test_section_tooltip_states_the_rule(page, served):
     _one_row(page, served)
-    assert CR.rule(page, TP, 0) == "Color: the mean of the genes' means. Size: the fraction of cells expressing at least one gene."
+    assert CR.rule(page, TP, 0) == "Color: the mean of the genes' means: mean over genes of (sum(x) / n). Size: the fraction of cells expressing at least one gene: count(any gene x > t) / n."
     CC.pick_stat(page, TP, "color", "zscore_mean")
     until(page, "(id) => window.PanelManager.getPanel(id).getConfig().color.stat === 'zscore_mean'", P)
     CC.pick_stat(page, TP, "size", "sum")
     until(page, "(id) => window.PanelManager.getPanel(id).getConfig().size.stat === 'sum'", P)
     until(page, "([s]) => /z-score mean score of the set/.test(document.querySelector(s + ' .az-card__head').title)", [TP])
-    assert CR.rule(page, TP, 0) == "Color: the z-score mean score of the set. Size: the sum of the genes' sums."
+    assert CR.rule(page, TP, 0) == "Color: the z-score mean score of the set: mean over the group of the set's z-score mean. Size: the sum of the genes' sums: sum over genes of sum(x)."
 
 
 def test_row_follows_color_and_size_changes(page, served):

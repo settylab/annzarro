@@ -153,7 +153,7 @@ level or leaves them out.
 
 Axis titles name the source and layer ("Mean of Mrpl15 · logged_counts", "Fraction of cells shown").
 
-**Expressed above.** **Fraction of cells** and **Mean of expressing cells** count a cell when its value is above a threshold. When the bars are the groups of a Cell Grouping and the source is a gene of a layer, the threshold is the grouping's **Expressed above** (its **Methods ▾**): the box in the statistic's menu is empty and reads "auto (grouping: 1)", an edit of the grouping reaches the plot, and a value typed in the box overrides it for this plot only. For any other source (a column of numbers, a gene score) or any other axis, no grouping owns a threshold, so the box is the plot's own and empty means 0.
+**Expressed above.** **Fraction of cells** and **Mean of expressing cells** count a cell when its value is above a threshold. When the bars are the groups of a Cell Grouping and the source is a gene of a layer, the threshold is the grouping's **Expressed above** (its **Methods ▾**): the statistic's menu has no box and says "Expressed above 1, set in Grouping 1's Methods." (the name opens the grouping's Methods), an edit of the grouping reaches the plot, and **Use a different level here…** makes a value of the plot's own, shown as "Expressed above 2 here (Grouping 1 uses 1)." with **Change** and **Remove**. For any other source (a column of numbers, a gene score) or any other axis, no grouping owns a threshold, so the box is the plot's own and empty means 0.
 
 ## 3D
 

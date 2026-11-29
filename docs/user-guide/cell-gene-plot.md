@@ -54,13 +54,13 @@ explained under {ref}`interface-symbols`.
   reason as its tooltip; one that can be computed but misleads (a mean of raw counts follows sequencing depth) carries the
   warning as its tooltip. Choosing a statistic the current layer cannot give moves the layer to the first one that can,
   and the status line says so once ("Layer changed to logged: fraction of cells cannot be computed on 'X'.").
-- **The threshold** is in the button's list too, in a box labelled **above**, shown for a statistic that counts expressing
-  cells (fraction of cells, mean of expressing cells). A cell counts as expressing above it. When the groups are a
-  grouping, the box is empty and reads `auto (grouping: 0)`: the measure follows the grouping's **Expressed above**, set in
-  the grouping's **Methods ▾** ({doc}`cell-grouping`), and changes with it. A value typed here overrides the grouping for that
-  measure only (Color, Size and Height each have their own), and its tooltip says so ("Overrides Grouping 1 (above 0). Clear
-  to follow it."); empty the box and press **Enter** to follow the grouping again. An own threshold shows on the button as a
-  suffix, for example `>1`. When the groups are an obs column, the box holds the measure's own threshold, 0 by default. The
+- **The threshold** is in the button's list too, for a statistic that counts expressing cells (fraction of cells, mean of
+  expressing cells). A cell counts as expressing above it. When the groups are a grouping, the menu has no box: it says
+  "Expressed above 0, set in Grouping 1's Methods." and the name opens the grouping's **Methods ▾** ({doc}`cell-grouping`),
+  where the level is set and changes with it. **Use a different level here…** makes a level for that measure only (Color,
+  Size and Height each have their own); the menu then says "Expressed above 1 here (Grouping 1 uses 0).", with **Change**
+  and **Remove**, and **Remove** follows the grouping again. An own threshold shows on the button as a suffix, for example
+  `>1`. When the groups are an obs column, the box holds the measure's own threshold, 0 by default. The
   legends and the hover name the threshold in force either way.
 
 The lists are the same whether the groups are a grouping or an obs column: nothing has to be set up first. A choice
@@ -90,6 +90,19 @@ heatmap, never a 0. The strip below the plot counts them ("12 cells of the matri
 dots are then drawn at one size, the size legend says "Fraction of cells cannot be computed on 'X': it has negative values.
 Choose a layer.", the strip says **No size**, and the Size layer select marks X "(not available)" and lists the
 layers that work.
+
+### What a method means
+
+Hover over a method in any aggregation menu (Color, Size and Height here, the same menu on an axis of a Cell Plot or a
+Gene Plot, in a Cell Count Plot's measure, and in the add-column rows of the tables), or move to it with the arrow
+keys, and a card opens beside it: what it is, its formula, and what it does with zeros, missing values and units.
+On a touch screen, press and hold. Escape closes the card first and then the menu. The same text is in the Methods
+pop-overs of a Gene Signature, a Cell Grouping and a Cell Table.
+
+Where a grouping, a table or a signature sets **Expressed above**, the menu has no number box: it says "Expressed above 0.5,
+set in Grouping 1's Methods." and the name of the grouping opens its Methods. In the Cell-Gene Plot and the Cell Count
+Plot, **Use a different level here…** makes a level of the plot's own; the menu then says "Expressed above 1 here
+(Grouping 1 uses 0.5).", with **Change** and **Remove**. Over a plain column the box stays.
 
 ### Scale
 

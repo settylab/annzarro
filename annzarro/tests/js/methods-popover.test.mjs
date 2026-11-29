@@ -14,6 +14,7 @@ const { makeDom } = await import('../../../static/js/panels/gene-set-utilities/d
 const { createMethodsPopover } = await import('../../../static/js/panels/score-options/methods-popover.js');
 const O = await import('../../../static/js/utils/signature-options.js');
 const G = await import('../../../static/js/utils/gene-signature.js');
+const { definitionOf } = await import('../../../static/js/utils/definitions.js');
 
 // A document that counts every change to a node, so "no mutation" is a number.
 function recordingDocument() {
@@ -89,7 +90,7 @@ test('every method is listed with its definition and parameters, and nothing is 
     assert.equal(el.queryAll(n => 'offerMethod' in n.dataset || 'layerOffer' in n.dataset).length, 0, 'no Offer boxes, no layer list');
     for (const info of O.METHOD_INFO) {
         const row = el.querySelector(`[data-method="${info.value}"]`);
-        assert.ok(row.textContent.includes(info.label) && row.textContent.includes(info.definition), info.value);
+        assert.ok(row.textContent.includes(info.label) && row.textContent.includes(definitionOf('score', info.value).short), info.value);
     }
     for (const key of ['clip', 'bins', 'controls', 'seed', 'detect']) assert.ok(el.querySelector(`[data-param="${key}"]`), key);
     assert.equal(el.querySelector('[data-methods-intro]').textContent,

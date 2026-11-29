@@ -970,7 +970,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
         function measure(spec, consumer) {
             const g = axisGrouping();
             return measureModel({ spec, datasetLayers: datasetLayers(), kinds: _kinds, threshold: isNumber(spec.detect_above) ? spec.detect_above : baseThreshold(),
-                grouping: g ? { title: g.getTitle(), value: baseThreshold() } : null, consumer,
+                grouping: g ? { title: g.getTitle(), value: baseThreshold(), id: g.getId() } : null, consumer,
                 // what the rest is, said on the statistic's button when a grouping of several factors is drawn (A5 P1)
                 note: spec.stat === 'mean_vs_rest' && _vsRest ? _vsRest.rest || '' : '' });
         }
