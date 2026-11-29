@@ -88,6 +88,7 @@ const cellGene = Object.freeze({
     statistic: Object.freeze({
         zscore_mean: 'Z-score mean',
         mean: 'Mean',
+        mean_vs_rest: 'Mean difference vs. rest',
         fraction_of_cells: 'Fraction of cells',
         mean_expressing: 'Mean of expressing cells',
         sum: 'Sum',
@@ -115,9 +116,24 @@ const cellGene = Object.freeze({
         size: 'Z-score mean is signed; dot size cannot show a sign. Use it for Color.',
         countPlot: 'Not available for a Count Plot statistic yet. "Mean, as z-score against all counted cells" is the bar\'s own.',
         genes: 'Z-score mean of a cell group is not available in the Gene Plot yet: it needs every gene\'s mean and SD over all cells.',
-        genesLayout: 'Z-score mean of a cell group needs this layer stored as a sparse (CSR or CSC) or dense matrix.',
+        genesLayout: 'Z-score mean of a cell group cannot read this layer\'s storage format.',
         table: 'Z-score mean is not offered for a table\'s cells. Use it for cell groups (Color of a Cell-Gene Plot).',
         genesLayoutUnknown: 'Z-score mean of a cell group is offered once the layer\'s storage layout is known.'
+    }),
+    /** Why Mean difference vs. rest is disabled where it is not offered (A5 P1), and what the strip says of the rest. */
+    vsRestCannot: Object.freeze({
+        size: 'Mean difference vs. rest is signed; dot size cannot show a sign. Use it for Color.',
+        countPlot: 'Not offered for a Count Plot statistic: the plot\'s bars stand beside each other already.',
+        genes: 'Mean difference vs. rest is offered here once the rest can be read with the group.'
+    }),
+    vsRest: Object.freeze({
+        fewTag: 'Few cells',
+        few: (name, n) => `'${name}' has ${n} cells. A difference against so few cells mostly shows those cells.`,
+        fewRest: (name, n) => `The rest of '${name}' has ${n} cells. A difference against so few cells mostly shows those cells.`,
+        fewMany: (k, t) => `${k} groups have fewer than ${t} cells, in the group or in its rest. Their differences mostly show those cells.`,
+        noRestTag: 'No rest',
+        noRest: (name) => `'${name}' holds every grouped cell, so there is nothing to compare it with.`,
+        whatRest: (others, title) => `The rest is all ${others} other groups of '${title}', not only the other levels of one factor.`
     }),
     /** What a colour bar or a CSV header says of the scaling. */
     scaled: Object.freeze({
@@ -140,13 +156,13 @@ const cellGene = Object.freeze({
         anyGene: (title, up, down, t, layer) => `Fraction of cells expressing at least one of ${title}'s ${up} ${down > 0 && up > 0 ? 'up ' : ''}genes (> ${t}) \u00b7 ${layer}`,
         /** What a one-row section shows under each statistic, for its tooltip (the rule of cell-gene-model.js ROW_RULE). */
         reading: Object.freeze({
-            mean: "the mean of the genes' means", zscore_mean: 'the z-score mean score of the set', fraction_of_cells: 'the fraction of cells expressing at least one gene',
+            mean: "the mean of the genes' means", mean_vs_rest: "the mean of the genes' mean differences vs. the rest", zscore_mean: 'the z-score mean score of the set', fraction_of_cells: 'the fraction of cells expressing at least one gene',
             mean_expressing: "the mean of the genes' means over their expressing cells", sum: "the sum of the genes' sums", sd: "the mean of the genes' SDs",
             count: "the group's size", downMean: "the signature's mean score (up minus down)"
         }),
         /** The cell step of a score, in the legend. */
         cells: Object.freeze({
-            zscore_mean: () => 'mean', mean: () => 'mean', sum: () => 'sum', sd: () => 'SD'
+            zscore_mean: () => 'mean', mean: () => 'mean', mean_vs_rest: () => 'mean difference vs. rest', sum: () => 'sum', sd: () => 'SD'
         }),
         /** The legend's and hover's name of a row's quantity: the two steps, in the order they are taken. */
         quantity: Object.freeze({
@@ -704,7 +720,7 @@ const reasons = Object.freeze({
     read_busy: Object.freeze({ retry: true,
         text: 'The server was busy with other computations and could not start this one in time. Try again in a moment.' }),
     store_changing: Object.freeze({ retry: true,
-        text: 'The store is being written. Z-score mean is drawn when it settles.' })
+        text: 'The dataset is being written to. Try again when writing has stopped.' })
 });
 
 /**
@@ -713,19 +729,26 @@ const reasons = Object.freeze({
  * run of the layer's stored chunks the file sums on its own, so one changed chunk costs one part.
  */
 const reference = Object.freeze({
-    /** The first use of a layer: asked before the one pass over it. */
-    build: (layer, when) => `Z-score mean needs each gene's mean and SD over all cells: one pass over '${layer}' (${when}), kept afterwards.`,
-    /** A layer that changed on disk since the file was made: asked before the changed parts are summed again. */
-    update: (layer, parts, of, when) => `'${layer}' changed on disk (${parts.toLocaleString('en-US')} of ${of.toLocaleString('en-US')} parts). `
-        + `The reference is updated first (${when}).`,
-    /** After a request that found the layer changed and brought the file up to date. */
-    updated: (layer, parts, of) => `'${layer}' changed on disk (${parts.toLocaleString('en-US')} of ${of.toLocaleString('en-US')} parts). Reference updated.`,
-    /** While this panel's request sums the layer. */
-    summing: (layer, share) => `Reading each gene's mean and SD over all cells of '${layer}'${share ? `: ${share}` : ''}.`,
-    /** While another request (another user's, another worker's) is summing the same layer: this one is drawn when that ends. */
-    waiting: (layer, share) => `Another request is reading each gene's mean and SD over all cells of '${layer}'${share ? ` (${share})` : ''}. `
-        + 'This one is drawn when it ends.',
-    changing: 'The store is being written. Z-score mean is drawn when it settles.'
+    /** The first use of a layer: asked before the gene statistics are computed. */
+    build: (layer, when) => `Z-score mean scales each gene by its mean and SD over all cells. Computing them for '${layer}' takes ${when}, once; they are kept for later plots.`,
+    /** A layer that changed on disk since its statistics were kept: asked before they are updated. */
+    update: (layer, when) => `'${layer}' has changed on disk. Each gene's mean and SD over all cells are updated first (${when}).`,
+    /** After a request that found the layer changed and brought its kept statistics up to date. */
+    updated: (layer) => `'${layer}' has changed on disk. Each gene's mean and SD over all cells were updated.`,
+    /** The tooltip of the "Data changed" tag: how much of the layer was read again. */
+    updatedDetail: (n, of, layer) => `${Number(n).toLocaleString('en-US')} of ${Number(of).toLocaleString('en-US')} chunk groups of '${layer}' ${n === 1 ? 'was' : 'were'} read again.`,
+    /** While this panel's request computes them. */
+    summing: (layer, share) => `Computing each gene's mean and SD over all cells of '${layer}'${share ? `: ${share}` : ''}.`,
+    /** While another plot's request is computing them for the same layer: this plot is drawn when that finishes. */
+    waiting: (layer, share) => `Each gene's mean and SD over all cells of '${layer}' are already being computed for another plot${share ? ` (${share})` : ''}. `
+        + 'This plot is drawn when that finishes.',
+    /** The layer is being written to: the page asks again by itself (utils/store-retry.js). `statistic` is the statistic's label. */
+    changing: (layer, statistic) => `'${layer}' is being written to. ${statistic} is drawn when writing has stopped.`,
+    /** After the page has asked again for about a minute: Retry starts a new series. */
+    stillChanging: (layer) => `'${layer}' is still being written to.`,
+    /** Refresh dataset found the layer's kept statistics out of date. */
+    refreshFound: (layer) => `'${layer}' has changed on disk.`,
+    tags: Object.freeze({ changing: 'Dataset changing', updated: 'Data changed' })
 });
 
 /** "1 group", "28 groups", "1,204 levels". `noun` is a key of `word` that has a plural. */

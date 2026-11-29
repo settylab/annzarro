@@ -40,7 +40,7 @@ test('the table lists z-score mean first, and every id is known', () => {
     assert.equal(STATISTIC_INFO[0].value, 'zscore_mean');
     assert.equal(STATISTIC_INFO[0].unit, 'SD');
     assert.deepEqual(STATISTIC_INFO[0].needs, []);
-    assert.deepEqual([...STATISTIC_IDS], ['zscore_mean', 'mean', 'fraction_of_cells', 'mean_expressing', 'sum', 'sd', 'count']);
+    assert.deepEqual([...STATISTIC_IDS], ['zscore_mean', 'mean', 'mean_vs_rest', 'fraction_of_cells', 'mean_expressing', 'sum', 'sd', 'count']);
     assert.equal(statInfo('nonsense').value, 'mean', 'an unknown statistic still reads as the mean, not as the first row');
 });
 
@@ -87,13 +87,13 @@ test('(4) Size cannot be z-score mean; a Gene Plot cell group has it on every st
     const g = (layout) => statisticChoices({ layer: 'logged', kinds, consumer: 'genes', layout }).find((e) => e.value === 'zscore_mean');
     for (const layout of ['csc', 'csr', 'dense']) assert.equal(g(layout).disabled, false, layout);
     assert.equal(g('coo').disabled, true);
-    assert.match(g('coo').title, /needs this layer stored as a sparse \(CSR or CSC\) or dense matrix/);
+    assert.match(g('coo').title, /cannot read this layer's storage format/);
     assert.equal(g(undefined).disabled, true);
     // the Gene Plot lists it first, in the same place
     const menu = statMenu({ stat: 'mean', layer: 'logged' }, kinds, { logged: 'coo' });
     assert.equal(menu.options[0].value, 'zscore_mean');
     assert.equal(menu.options[0].disabled, true);
-    assert.match(menu.options[0].title, /sparse \(CSR or CSC\) or dense/);
+    assert.match(menu.options[0].title, /cannot read this layer's storage format/);
     for (const layout of ['csc', 'csr', 'dense']) assert.equal(statMenu({ stat: 'mean', layer: 'logged' }, kinds, { logged: layout }).options[0].disabled, false, layout);
     // a stored Size of z-score mean reads as the default Size
     const read = normalizeCellGene({ color: { stat: 'mean', layer: 'X' }, size: { stat: 'zscore_mean', layer: 'X' } });

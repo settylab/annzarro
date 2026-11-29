@@ -77,13 +77,13 @@ def test_color_is_layer_then_agg_button(page, served):
 def test_channel_menu_equals_statistic_info(page, served):
     """Order and names of the menu: every statistic of STATISTIC_INFO, then Cell count; each with its symbol."""
     _example(page, served)
-    names = ["Z-score mean", "Mean", "Fraction of cells", "Mean of expressing cells", "Sum", "SD", "Cell count"]
+    names = ["Z-score mean", "Mean", "Mean difference vs. rest", "Fraction of cells", "Mean of expressing cells", "Sum", "SD", "Cell count"]
     for which in ("color", "size"):
         assert CC.stat_names(page, TP, which) == names
     CC.open_menu(page, TP, "color")
     syms = page.eval_on_selector_all(f"{CC.MENU} [data-agg] .axis-agg-sym", "os => os.map(o => o.textContent)")
     CC.close_menu(page)
-    assert syms == ["z", "x", "c⁺", "x⁺", "Σ", "σ", "n"], syms
+    assert syms == ["z", "x", "Δx", "c⁺", "x⁺", "Σ", "σ", "n"], syms
 
 
 def test_threshold_lives_in_the_popover_and_shows_on_the_button(page, served):
@@ -120,7 +120,7 @@ def test_height_lists_same_as_color_first(page, served):
     _drawn(page)
     entries = CC.stat_entries(page, TP, "height")
     assert entries[0]["v"] == "__same_as_color__" and entries[0]["on"]
-    assert [e["v"] for e in entries[1:]] == ["zscore_mean", "mean", "fraction_of_cells", "mean_expressing", "sum", "sd", "count"]
+    assert [e["v"] for e in entries[1:]] == ["zscore_mean", "mean", "mean_vs_rest", "fraction_of_cells", "mean_expressing", "sum", "sd", "count"]
 
 
 def test_one_undo_step_per_pick(page, served):

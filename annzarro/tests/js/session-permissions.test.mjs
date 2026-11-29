@@ -33,6 +33,7 @@ const {
   failureLine,
   authIndicator,
   partialRefreshNotice,
+  staleLayersNotice,
 } = await import(pathToFileURL(MODULE_PATH).href);
 
 function jsonResponse(status, body, statusText = "") {
@@ -162,4 +163,14 @@ test("partialRefreshNotice speaks only for a partial check, and never claims the
   assert.match(notice.message, /dropped everything it remembered/);
   assert.doesNotMatch(notice.message, /no change|unchanged|may not show/i);
   assert.deepEqual(partialRefreshNotice({ status: "partial" }, { cleared: true }), notice, "an admin's clear changes nothing");
+});
+
+test("staleLayersNotice names every layer whose kept gene statistics moved, found or not by `changed`", () => {
+  assert.equal(staleLayersNotice(null), null);
+  assert.equal(staleLayersNotice({ changed: true }), null);
+  assert.equal(staleLayersNotice({ changed: false, reference_stale: {} }), null);
+  const one = staleLayersNotice({ changed: false, reference_stale: { X: { blocks: 1, of: 9, signature: "s" } } });
+  assert.match(one.message, /'X' has changed on disk\./);
+  const two = staleLayersNotice({ changed: true, reference_stale: { X: {}, logged: {} } });
+  assert.equal(two.message, "'X' has changed on disk. 'logged' has changed on disk.");
 });

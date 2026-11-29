@@ -193,8 +193,11 @@ def test_the_path_through_the_row_sends_one_request_and_a_switch_of_statistic_se
         ("group-stat", GA, B_KEY, "mean", "logged", ["B cell"])
     assert page.get_attribute(axis_sets.button(C, "color"), "aria-label") == "Aggregation: Mean"
     stats = axis_sets.aggregations(page, C, "color")
-    assert [r["v"] for r in stats] == ["zscore_mean", "mean", "fraction_of_cells", "mean_expressing", "sum", "sd"], "every statistic but Cell count"
-    assert [r["text"].split(" ", 1)[1] for r in stats] == ["Z-score mean", "Mean", "Fraction of cells", "Mean of expressing cells", "Sum", "SD"]
+    assert [r["v"] for r in stats] == ["zscore_mean", "mean", "mean_vs_rest", "fraction_of_cells", "mean_expressing", "sum", "sd"], "every statistic but Cell count"
+    assert [r["text"].split(" ", 1)[1] for r in stats] == ["Z-score mean", "Mean", "Mean difference vs. rest", "Fraction of cells", "Mean of expressing cells", "Sum", "SD"]
+    # A5 P1: the rest is read with the group, which this plot does not have yet: listed, disabled, with the reason
+    vs = next(r for r in stats if r["v"] == "mean_vs_rest")
+    assert vs["off"] is True and vs["title"] == "Mean difference vs. rest is offered here once the rest can be read with the group.", vs
     # the other statistics are the same moments: no request; Fraction of cells is 0 to 1
     for stat in ("fraction_of_cells", "sd", "mean_expressing", "sum", "mean"):
         axis_sets.choose_aggregation(page, C, "color", stat)
@@ -617,7 +620,7 @@ def _question_of_the_reference(page):
 def test_the_first_z_score_asks_first_with_the_pass_over_the_layer_in_words_and_then_draws(page, served_csr_ask):
     _open_z(page, served_csr_ask)
     said = _question_of_the_reference(page)
-    assert re.search(r"Z-score mean needs each gene's mean and SD over all cells: one pass over 'logged' \(about \d+ seconds?\), kept afterwards\.", said["text"]), said
+    assert re.search(r"Z-score mean scales each gene by its mean and SD over all cells\. Computing them for 'logged' takes about \d+ seconds?, once; they are kept for later plots\.", said["text"]), said
     assert not _genes(page), "nothing was computed before the question was answered"
     _act(page, "score-compute")
     _wait_colours(page, 40)
@@ -645,16 +648,18 @@ def test_a_chunk_rewritten_in_place_is_asked_first_then_said_in_the_strip_and_th
     age_recent(served_csr_ask[1], 400)
     _another_group(page)
     said = _until_notice(page, "awaiting")
-    assert re.search(r"^.*'logged' changed on disk \(1 of \d+ parts\)\. The reference is updated first \(about \d+ seconds?\)\.", said["text"]), said
+    assert re.search(r"'logged' has changed on disk\. Each gene's mean and SD over all cells are updated first \(about \d+ seconds?\)\.", said["text"]), said
+    assert "chunk" not in said["text"] and "parts" not in said["text"], "the awaiting notice carries no count"
     _act(page, "score-compute")
-    until(page, """(t) => { const el = document.querySelector(t + ' .ps-tag[data-tag="score"]'); return !!el && el.textContent.includes('Reference updated'); }""", C, timeout=60)
+    until(page, """(t) => { const el = document.querySelector(t + ' .ps-tag[data-tag="score"]'); return !!el && el.textContent.includes('Data changed'); }""", C, timeout=60)
     assert _notice(page) is None, "a status line, not a card over the plot"
     _wait_colours(page, 40)
     tag = page.evaluate("(t) => document.querySelector(t + ' .ps-tag[data-tag=\"score\"]').title", C)
-    assert re.search(r"'logged' changed on disk \(1 of \d+ parts\)\. Reference updated\.", tag), tag
+    assert re.search(r"1 of \d+ chunk groups of 'logged' was read again\.", tag), tag
 
 
-def test_a_store_being_written_says_so_with_a_retry_and_draws_when_it_settles(page, served_csr_ask):
+def test_a_layer_being_written_says_so_and_the_plot_draws_by_itself_when_writing_has_stopped(page, served_csr_ask):
+    """A5 P0: the sentence promises a redraw, so the page asks again by itself: no Retry button, and no click after the write."""
     from annzarro.tests.core.moments_helpers import age_recent, overwrite_a_chunk
     _open_z(page, served_csr_ask)
     _question_of_the_reference(page)
@@ -665,12 +670,12 @@ def test_a_store_being_written_says_so_with_a_retry_and_draws_when_it_settles(pa
     _until_notice(page, "awaiting")
     _act(page, "score-compute")
     said = _until_notice(page, "changing")
-    assert said["text"].startswith("The store is being written. Z-score mean is drawn when it settles.")
-    age_recent(served_csr_ask[1], 400)                                            # it settles
-    _act(page, "score-retry")
+    assert said["text"].startswith("'logged' is being written to. Z-score mean is drawn when writing has stopped.")
+    assert page.locator(f"{C} .score-notice [data-ps-action]").count() == 0, "no button while the page asks again by itself"
+    age_recent(served_csr_ask[1], 400)                                            # writing has stopped
     until(page, """(t) => { const el = document.querySelector(t + ' .score-notice'); return !el || el.dataset.state === 'awaiting'; }""", C, timeout=60)
     if _notice(page):
-        _act(page, "score-compute")
+        _act(page, "score-compute")                                               # the update of the changed layer is asked first
     _wait_colours(page, 40)
     assert _notice(page) is None
 

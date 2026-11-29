@@ -33,7 +33,7 @@ const VERSION = 1;
 export const COUNT_MODES = Object.freeze(['bar', 'histogram', 'hist2d', 'density', 'density2d', 'pie', 'heatmap', 'venn', 'upset']);
 // export-unused-ok: C2a lists the statistics of the Height menu
 export const MEASURE_STATS = Object.freeze([
-    ...STATISTIC_INFO.map((s) => s.value).filter((id) => id !== 'zscore_mean'), 'fraction_of_total', 'zscore']);
+    ...STATISTIC_INFO.map((s) => s.value).filter((id) => id !== 'zscore_mean' && id !== 'mean_vs_rest'), 'fraction_of_total', 'zscore']);
 /**
  * Ids an old link, session or panel set may hold for a measure's statistic: read as the current id, never written
  * (aggregation-unify-080.md 15.3). A colour range typed under the old id was in its old units (0 to 100) and is dropped.

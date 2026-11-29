@@ -58,10 +58,10 @@ test('the table\'s statistic list is the Gene Plot\'s, in order, without cell co
     const half = tableHalfOf({ type: TYPE });
     const menu = (layout) => half.chooser.add.menus(ENTITY, { method: 'mean', layer: 'logged' }, { kinds: { logged: 'log' }, layouts: { logged: layout } });
     const csc = menu('csc').methods;
-    assert.deepEqual(csc.map((o) => o.value), ['zscore_mean', 'mean', 'fraction_of_cells', 'mean_expressing', 'sum', 'sd']);
+    assert.deepEqual(csc.map((o) => o.value), ['zscore_mean', 'mean', 'mean_vs_rest', 'fraction_of_cells', 'mean_expressing', 'sum', 'sd']);
     assert.equal(csc[0].disabled, false);
     for (const layout of ['csr', 'dense']) assert.equal(menu(layout).methods[0].disabled, false, layout);
     const odd = menu('coo').methods[0];
     assert.equal(odd.disabled, true);
-    assert.match(odd.title, /sparse \(CSR or CSC\) or dense/);
+    assert.match(odd.title, /cannot read this layer's storage format/);
 });

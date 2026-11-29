@@ -113,7 +113,9 @@ test('scale bar: about a fifth of the visible width, a round number, label with 
     assert.equal(bar.label, '200 µm');
     const [shape] = bar.shapes;
     assert.equal(shape.name, SCALE_BAR);
-    assert.equal(shape.x1 - shape.x0, 200);
+    assert.equal(shape.xref, 'paper');                                            // it takes no part in the axis fit
+    assert.equal(bar.fraction, 0.2);
+    assert.ok(Math.abs((shape.x1 - shape.x0) * 1000 - 200) < 1e-9);               // 200 units of a range 1000 wide
     assert.equal(shape.y0, 0.05);
     assert.equal(bar.annotations[0].text, '200 µm');
 });
@@ -141,17 +143,23 @@ test('scale bar: zooming in shortens it', () => {
 
 test('scale bar: corners, and a reversed axis', () => {
     const at = (corner, range) => scaleBar({ ...SB, scaleBarCorner: corner }, range).shapes[0];
+    const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-12, `${a} is not ${b}`);
     const br = at('bottom-right', [0, 1000]);
-    assert.equal(br.x1, 960);
+    near(br.x1, 0.96);                                                            // 4% in from the right edge of the plot area
+    near(br.x0, 0.76);
     const bl = at('bottom-left', [0, 1000]);
-    assert.equal(bl.x0, 40);
+    near(bl.x0, 0.04);
+    near(bl.x1, 0.24);
     const tr = at('top-right', [0, 1000]);
     assert.equal(tr.y0, 0.95);
     assert.equal(scaleBar({ ...SB, scaleBarCorner: 'top-left' }, [0, 1000]).annotations[0].yanchor, 'top');
-    // reversed x: the bar still sits at the visual right, which is the range's second end
+    // reversed x: paper runs left to right on screen whichever way the axis runs, so the bar sits at the visual right as well
     const rev = at('bottom-right', [1000, 0]);
-    assert.equal(rev.x1, 40);
-    assert.equal(rev.x0, 240);
+    near(rev.x1, 0.96);
+    near(rev.x0, 0.76);
+    // the bar is the same share of the plot at any zoom, and its label (not its width) says how long it is
+    assert.equal(scaleBar(SB, [400, 500]).fraction, 0.2);
+    assert.equal(scaleBar(SB, [400, 500]).label, '20 µm');
 });
 
 test('scale bar needs Equal aspect, a 2D plot and the switch', () => {

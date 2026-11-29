@@ -12,6 +12,7 @@
  */
 import { appUrl } from './app-url.js';
 import { csrfFetch } from './csrf.js';
+import { VOCABULARY } from './vocabulary.js';
 
 /**
  * Escape text for interpolation into an HTML template string. Panel-set names,
@@ -183,4 +184,16 @@ export function partialRefreshNotice(result) {
         message: 'This dataset is too large to check file by file, so AnnZarro cannot tell whether it ' +
             'changed. It dropped everything it remembered of it and read it again from disk.'
     };
+}
+
+/**
+ * What Refresh says when the walk found a layer whose kept gene statistics are out of date (A5 P0): `'X' has changed on
+ * disk.` per layer, whether or not the reply says `changed`. The reply's `reference_stale` is `{layer: {blocks, of, signature}}`.
+ * @param {Object|null} result - the reply of POST data/refresh
+ * @returns {{title: string, message: string}|null} null when no layer is named
+ */
+export function staleLayersNotice(result) {
+    const stale = result && result.reference_stale && typeof result.reference_stale === 'object' ? Object.keys(result.reference_stale) : [];
+    if (!stale.length) return null;
+    return { title: 'Dataset refreshed', message: stale.map((layer) => VOCABULARY.reference.refreshFound(layer)).join(' ') };
 }

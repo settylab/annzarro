@@ -28,6 +28,9 @@ export const STAT_IDS = Object.freeze(STATISTIC_INFO.map((m) => m.value));
 /** The statistic the server z-scores each gene for (over all cells): a request of its own (G1a). */
 export const ZSCORE = 'zscore_mean';
 
+/** The statistic that compares a group with the other grouped cells: the Cell-Gene Plot's until P2b. */
+const VS_REST = 'mean_vs_rest';
+
 /** A statistic's entry of the table (`value`, `label`, `menu`...); the default's for one this page does not know. */
 export const statInfo = (stat) => STATISTIC_INFO.find((m) => m.value === stat) || STATISTIC_INFO.find((m) => m.value === DEFAULT_STAT);
 
@@ -95,6 +98,8 @@ export function momentsHash(groupingKey, group, layer, threshold, transform = nu
  */
 export function statValues(stat, moments, genes) {
     if (stat === CELL_COUNT || !STAT_IDS.includes(stat)) throw new Error(`unknown statistic ${stat}`);
+    // genes stand in the place of groups here: the rest would be the other GENES. It needs the group's universe (P2b)
+    if (stat === VS_REST) throw new Error('mean difference vs. rest of a gene needs the rest of the group (not offered here yet)');
     if (moments.length !== genes * MOMENT_STRIDE) throw new Error('the moments do not hold five numbers for every gene');
     return statisticColumn(stat, moments, genes);
 }
@@ -111,7 +116,7 @@ const asOption = (e, text) => ({ value: e.value, text, disabled: !!e.disabled, t
  */
 export function statMenu(held, kinds, layouts = {}) {
     const stat = statOf(held);
-    // z-score mean needs every gene's mean and SD over all cells: offered on a CSC layer, listed disabled otherwise (G1a)
+    // z-score mean needs every gene's mean and SD over all cells: offered on a sparse (CSC or CSR) or dense layer, listed disabled with its reason otherwise (G1a)
     const list = statisticChoices({ layer: layerOf(held), kinds, held: stat, consumer: 'genes', layout: layouts[layerOf(held)] }).filter((e) => e.value !== CELL_COUNT);
     return { options: list.map((e) => asOption(e, e.label)), chosen: stat };
 }

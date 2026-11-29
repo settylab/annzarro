@@ -113,7 +113,7 @@ export function createGenesApi(groupsApi) {
             if (ref && ref.status === 'store_changing') {
                 // a chunk was being written, or moved while the group was read: no z-score was made (the server's reference
                 // file never holds a block it could not trust). Asking again after `retry_after_s` is the store's Retry.
-                throw Object.assign(new Error(ref.message || VOCABULARY.reasons.store_changing.text),
+                throw Object.assign(new Error(VOCABULARY.reasons.store_changing.text),
                     { status: 503, reason: 'store_changing', retry_after_s: ref.retry_after_s });
             }
             return { header, values: { moments: values.moments, reply: header } };

@@ -140,15 +140,15 @@ COST_LIMITS: Dict[str, CostLimit] = {c.name: c for c in (
            label="Cells for an obsp source",
            help="Most cells a dataset may have for one of its obsp rows to be used as a per-cell source."),
     _limit("moments_cache_mb", 64, 640,
-           label="Reference file size (MB)",
-           help="Most disk one layer's reference file may take (each gene's mean, SD and range over all cells, kept so "
-                "the z-score mean of a group is not a second pass over the layer). A layer with more genes is summed "
-                "in fewer, larger blocks, so a changed chunk costs more to sum again; a layer whose genes alone need "
-                "more cannot be kept and is refused."),
+           label="Kept gene statistics, one file (MB)",
+           help="Most disk one layer's kept gene statistics may take (each gene's mean, SD and range over all cells, kept "
+                "so a z-score mean of a cell group does not read the whole layer again). A layer with more genes is "
+                "summed in fewer, larger chunk groups, so a changed chunk costs more to read again; a layer whose "
+                "genes alone need more cannot be kept and is refused."),
     _limit("moments_cache_total_mb", 1024, 10240,
-           label="All reference files (MB)",
-           help="Most disk the reference files of all layers and datasets may take together; the least recently used "
-                "file is removed first. A file limit above this is lowered to it."),
+           label="Kept gene statistics, all files (MB)",
+           help="Most disk the kept gene statistics of all layers and datasets may take together; the least recently "
+                "used file is removed first. A file limit above this is lowered to it."),
     _limit("cell_export_max", 1_000_000, 10_000_000, enforced="browser", group="browser",
            label="Cells per grouping export",
            help="Most cells a grouping's cell export (CSV) writes; it is built in the browser tab."),

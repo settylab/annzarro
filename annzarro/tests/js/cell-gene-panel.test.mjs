@@ -394,7 +394,7 @@ test('Color and Size list every statistic and every layer, graded, then Cell cou
     const kinds = { X: 'signed', logged: 'log' };
     const datasetLayers = ['X', 'logged', 'counts'];
     const stats = statisticList({ kinds, held: { stat: 'mean', layer: 'X' } });
-    assert.deepEqual(stats.map((e) => e.value), ['zscore_mean', 'mean', 'fraction_of_cells', 'mean_expressing', 'sum', 'sd', 'count']);
+    assert.deepEqual(stats.map((e) => e.value), ['zscore_mean', 'mean', 'mean_vs_rest', 'fraction_of_cells', 'mean_expressing', 'sum', 'sd', 'count']);
     assert.equal(stats.find((e) => e.value === 'fraction_of_cells').disabled, true, 'Fraction of cells cannot be read on a signed X (OD 8)');
     assert.equal(stats.find((e) => e.value === 'mean').label, 'Mean');
     assert.equal(stats.find((e) => e.value === 'count').label, 'Cell count');

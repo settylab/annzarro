@@ -26,6 +26,7 @@ import { registerSource, SourceUnavailable } from './source-registry.js';
 import { registerPanelSourceType, wouldLoop } from './panel-references.js';
 import { groupSources } from './group-host.js';
 import { VOCABULARY } from './vocabulary.js';
+import { createStoreRetry } from './store-retry.js';
 import { referToGroup, resolveGroup, keepGroup, describeGroupReference } from './group-reference.js';
 import { layerFacts, datasetLayersNow, noteDatasetLayers } from './score-source.js';
 import { layerKeys } from './structure-keys.js';
@@ -244,15 +245,21 @@ const VOCAB = Object.freeze({
             if (!ref || !(ref.entries > 0)) return undefined;
             const when = durationText(snap.estimate.seconds);
             const layer = snap.layer || 'X';
-            const said = ref.state === 'update' ? VOCABULARY.reference.update(layer, ref.stale, ref.blocks, when)
+            const said = ref.state === 'update' ? VOCABULARY.reference.update(layer, when)
                 : VOCABULARY.reference.build(layer, when);
             return f.out('awaiting', 'notice', f.tagOf('awaiting', 'Group statistic not computed'), `${said}${f.none}`, '',
                 [['score-compute', 'Compute'], f.choose]);
         },
-        // the store was being written, or moved while it was read: no z-score was made; the other statistics still draw
+        // the layer was being written to, or moved while it was read: no z-score was made; the other statistics still draw. The
+        // page asks again by itself (utils/store-retry.js), so there is no button until it has stopped asking
         failed(snap, f) {
             if (snap.reason !== 'store_changing') return undefined;
-            return f.out('changing', 'notice', 'Store changing', `${VOCABULARY.reference.changing}${f.none}`, '', [['score-retry', 'Retry']]);
+            const layer = snap.layer || 'X';
+            if (snap.keepAsking === false) {
+                return f.out('changing', 'notice', VOCABULARY.reference.tags.changing, `${VOCABULARY.reference.stillChanging(layer)}${f.none}`, '', [['score-retry', 'Retry']]);
+            }
+            const statistic = VOCABULARY.cellGene.statistic.zscore_mean;
+            return f.out('changing', 'notice', VOCABULARY.reference.tags.changing, `${VOCABULARY.reference.changing(layer, statistic)}${f.none}`, '', []);
         },
         // this request is summing the layer for the reference, or is waiting for another that is: where it is, in the layer's words
         computing(snap, f) {
@@ -270,8 +277,10 @@ const VOCAB = Object.freeze({
         ready(snap, f) {
             const ref = snap.held ? null : snap.header && snap.header.reference;
             if (!ref || ref.state !== 'updated') return undefined;
-            return { ...f.out('refreshed', 'notice', 'Reference updated', VOCABULARY.reference.updated(snap.layer || 'X', ref.changed, ref.blocks), '', []),
-                blocksAxis: false, tagOnly: true };
+            const layer = snap.layer || 'X';
+            const made = f.out('refreshed', 'notice', VOCABULARY.reference.tags.updated, VOCABULARY.reference.updated(layer), '', []);
+            // the tag's tooltip says how much was read again (the count means nothing in the sentence itself)
+            return { ...made, tag: { ...made.tag, title: VOCABULARY.reference.updatedDetail(ref.changed, ref.blocks, layer) }, blocksAxis: false, tagOnly: true };
         },
         gone(snap, f) {
             const d = describeGroupReference({ state: 'gone', was: snap.was, say: false }, snap.title || 'the grouping');
@@ -351,6 +360,9 @@ function openRecord(host, role, setting, onChange, opts = {}) {
     const grouping = sources.watch(id, { consumer, option: {}, visible, onChange: () => note() });
     let moments = null;
     const stop = () => { if (moments) { moments.release(); moments = null; } };
+    // a layer being written to is asked again by itself, then offered Retry (A5 P0)
+    const retryNow = () => (moments && grouping.read().values ? moments : grouping).retry();
+    const series = createStoreRetry({ retry: retryNow, visible: () => visible(), timers: opts.timers });
 
     function read() {
         const s = rec.setting || setting;
@@ -367,16 +379,16 @@ function openRecord(host, role, setting, onChange, opts = {}) {
             moments = sources.watchGenes(id, { consumer, option: { group: ref.group, layer: M.layerOf(s), ...(rec.z ? { transform: 'zscore' } : {}) }, visible, onChange: () => note() });
         }
         const out = moments.read();
-        return { ...out, title, layer: M.layerOf(s), group: found, held: g.held, groupName: groupNameOf(s) };
+        return { ...out, title, layer: M.layerOf(s), group: found, held: g.held, groupName: groupNameOf(s), keepAsking: !series.exhausted() };
     }
-    note = () => onChange(read());
+    note = () => { series.observe(read()); onChange(read()); };
     rec.handle = {
         read,
-        release() { stop(); grouping.release(); },
+        release() { series.clear(); stop(); grouping.release(); },
         sharers: () => (moments ? moments.sharers() : grouping.sharers()),
         // the buttons go to whichever of the two is waiting
         compute() { (moments && grouping.read().values ? moments : grouping).compute(); },
-        retry() { (moments && grouping.read().values ? moments : grouping).retry(); },
+        retry() { series.restart(); retryNow(); },
         cancel() { (moments && grouping.read().values ? moments : grouping).cancel(); }
     };
     return rec;
