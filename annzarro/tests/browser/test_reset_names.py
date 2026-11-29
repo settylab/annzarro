@@ -23,6 +23,8 @@ def _open_menu(page):
 def test_reset_group_names_removes_labels_keeps_colours_one_undo_step_no_request(page, served):
     overrides = [{"name": B, "label": "B lymphocytes", "color": "#fedcba"}, {"name": "T cell", "label": "T"}]
     _open(page, served, {GA: _grouping(partitionings=[CELL_TYPE], groupOverrides=overrides)}, (GA,))
+    # the opening compute is a request too: wait for it (the panel is ready) before counting, or it lands inside the window
+    _ready(page)
     asked, undo = len(_computes(page)), _undo_size(page)
     button = _open_menu(page)
     assert page.inner_text(button) == "Reset group names (2)"
