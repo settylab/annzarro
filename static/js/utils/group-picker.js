@@ -41,12 +41,12 @@ function narrow(select, query) {
 
 /**
  * Fill a select with entries in sections: loose entries first (the empty "choose" entry, a note), then each section as an
- * `<optgroup>` with its heading. An entry is `{value, text, alt?, disabled?, title?}`; `alt` is another name a filter
+ * `<optgroup>` with its heading, then the `tail` entries ("New grouping…") loose after the last section. An entry is `{value, text, alt?, disabled?, title?}`; `alt` is another name a filter
  * field finds it by. The chosen value is selected; the select is left alone when it already holds the same entries.
  * @param {HTMLSelectElement} select
- * @param {{loose?: Array<Object>, sections?: Array<{heading: string, entries: Array<Object>}>, chosen?: string}} content
+ * @param {{loose?: Array<Object>, sections?: Array<{heading: string, entries: Array<Object>}>, tail?: Array<Object>, chosen?: string}} content
  */
-export function fillSections(select, { loose = [], sections = [], chosen = null }) {
+export function fillSections(select, { loose = [], sections = [], tail = [], chosen = null }) {
     const make = (e) => {
         const o = new Option(e.text, e.value);
         o.disabled = !!e.disabled;
@@ -54,7 +54,7 @@ export function fillSections(select, { loose = [], sections = [], chosen = null 
         if (e.alt && e.alt !== e.text) o.dataset.alt = e.alt;
         return o;
     };
-    const wanted = JSON.stringify([loose, sections.map((g) => [g.heading, g.entries])]);
+    const wanted = JSON.stringify([loose, sections.map((g) => [g.heading, g.entries]), tail]);
     // unchanged only when what it holds is still what was built (a loading line may have replaced it)
     if (select.__sections !== wanted || select.__built !== select.firstChild) {
         select.replaceChildren(...loose.map(make), ...sections.map((g) => {
@@ -62,7 +62,7 @@ export function fillSections(select, { loose = [], sections = [], chosen = null 
             group.label = g.heading;
             group.append(...g.entries.map(make));
             return group;
-        }));
+        }), ...tail.map(make));
         select.__sections = wanted;
         select.__built = select.firstChild;
     }

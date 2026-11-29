@@ -311,6 +311,59 @@ def test_the_menu_opens_with_arrow_down_from_the_anchor(page):
     assert surface(page, "add").count() == 1
 
 
+def test_menu_rows_with_a_radio_a_heading_and_a_separator_are_reached_by_the_arrows_and_choosing_one_closes(page):
+    page.click("#m2")
+    s = surface(page, "order")
+    assert s.get_attribute("role") == "menu"
+    assert active_id(page) == "r1", "the first item, not the heading, takes the focus"
+    page.keyboard.press("ArrowDown")
+    assert active_id(page) == "r2"
+    page.keyboard.press("ArrowDown")
+    assert active_id(page) == "a1x", "the separator is stepped over"
+    page.keyboard.press("ArrowDown")
+    assert active_id(page) == "a2x", "a disabled action stays reachable and says why"
+    page.keyboard.press("ArrowDown")
+    assert active_id(page) == "r1", "wraps over the heading"
+    page.keyboard.press("End")
+    assert active_id(page) == "a2x"
+    page.keyboard.press("Home")
+    assert active_id(page) == "r1"
+    page.keyboard.press("ArrowDown")
+    page.keyboard.press("Enter")
+    page.wait_for_function("() => !document.querySelector('[data-popover=order]')")
+    assert closes(page) == [["m2", "select"]]
+    assert active_id(page) == "m2"
+
+
+def test_a_click_on_a_radio_row_closes_the_menu_with_select_and_a_click_on_the_heading_does_not(page):
+    page.click("#m2")
+    page.click("#mt")
+    assert surface(page, "order").count() == 1 and closes(page) == []
+    page.click("#ms", force=True)
+    assert surface(page, "order").count() == 1 and closes(page) == []
+    page.click("#r2")
+    page.wait_for_function("() => !document.querySelector('[data-popover=order]')")
+    assert closes(page) == [["m2", "select"]]
+
+
+def test_menu_rows_are_laid_out_as_the_design_has_them_and_plain_rows_are_as_before(page):
+    page.click("#m2")
+    got = page.evaluate("""() => { const q = (id) => document.getElementById(id);
+        const cs = (e) => getComputedStyle(e);
+        const row = q('r1');
+        return { rowDisplay: cs(row).display, subAt: row.querySelector('.az-menu-sub').getBoundingClientRect().right - row.getBoundingClientRect().right,
+                 sepH: q('ms').getBoundingClientRect().height, titleTransform: cs(q('mt')).textTransform, titleSize: cs(q('mt')).fontSize,
+                 disabled: cs(q('a2x')).color, plain: cs(q('a1x')).color, checkW: row.querySelector('.az-menu-check').getBoundingClientRect().width }; }""")
+    assert got["rowDisplay"] == "flex"
+    assert got["subAt"] <= 0 and got["subAt"] > -20, "the note sits at the row's right end"
+    assert got["sepH"] == 1 and got["titleTransform"] == "uppercase" and got["titleSize"] == "11px"
+    assert got["disabled"] != got["plain"], "a disabled action is muted"
+    assert 14 <= got["checkW"] <= 18
+    page.keyboard.press("Escape")
+    page.click("#m1")
+    assert page.evaluate("() => getComputedStyle(document.getElementById('mi1')).display") == "block", "a plain menu is drawn as it was"
+
+
 @pytest.mark.parametrize("theme", ["light", "dark"])
 def test_tokens_give_readable_surfaces_in_both_themes(page, theme):
     page.evaluate("t => document.documentElement.setAttribute('data-theme', t)", theme)

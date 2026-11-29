@@ -18,9 +18,9 @@ import { VOCABULARY } from '../../utils/vocabulary.js';
 import { sourceName } from '../../utils/cell-grouping.js';
 import { arrangementShown, binsRange, binSpacingOf, splitUsed, measureThreshold } from '../../utils/count-plot-model.js';
 import { createAggregationButton } from '../../ui/aggregation-button.js';
-import { levelRows, tickLevel, tickAll, tickNone, setRest, BINNING_SLOT } from '../cell-grouping/factors.js';
+import { levelRows, tickLevel, tickAll, tickNone, setRest, BINNING_SLOT, TABLE_SOURCE } from '../cell-grouping/factors.js';
 import { getSource } from '../../utils/source-registry.js';
-import { isAggregate, displayType, clearSetting, applyAfter, decodeSet, encodeSet, startSet, startItem } from '../../utils/axis-aggregate.js';
+import { isAggregate, displayTypeIn, isGroupingSetting, groupingEntry, GROUPING_ENTRY, clearSetting, applyAfter, decodeSet, encodeSet, startSet, startItem } from '../../utils/axis-aggregate.js';
 import { createPopover } from '../../ui/popover.js';
 import { createPlotToolbar } from '../../ui/plot-toolbar.js';
 import { Config } from '../../config.js';
@@ -168,7 +168,9 @@ export function createControls({ D, id, model, on }) {
      * "New …" entry makes one beside this panel; leaving it clears its method and layer completely.
      */
     function wireSelects(row, stored, apply) {
-        const setup = () => on.setupAxis(row.element, row.axis, row.setting, row.roles, { numeric: !!row.numeric, aggLabel: row.aggLabel || null });
+        // a row that takes groups (not a number) has the `grouping` entry: a cell grouping or a cell table (UX 4.6)
+        const use = () => ({ grouping: !row.numeric });
+        const setup = () => on.setupAxis(row.element, row.axis, row.setting, row.roles, { numeric: !!row.numeric, aggLabel: row.aggLabel || null, grouping: !row.numeric });
         const remember = (type, key, column) => {
             const h = row.setting.history;
             h[type] = { ...(h[type] || {}), key, columns: { ...((h[type] && h[type].columns) || {}), [key]: column } };
@@ -176,11 +178,20 @@ export function createControls({ D, id, model, on }) {
         row.type.addEventListener('change', () => {
             const s = row.setting;
             const now = row.type.value;
-            if (displayType(s) === now) return;
+            if (displayTypeIn(s, use()) === now) return;
             // a set is a way to read a layer: leaving the layer source clears it entirely, so no method or layer outlives it
             const was = { type: s.type, key: s.key, column: s.column };
             if (isAggregate(s)) clearSetting(s);
             remember(was.type, was.key, was.column);
+            if (now === GROUPING_ENTRY) {
+                // the row takes the grouping or table it held last, else the first there is; with none, it waits for a pick
+                const taken = groupingEntry().first(s.history);
+                clearSetting(s);
+                Object.assign(s, { type: taken.type, key: taken.key, column: '' });
+                setup();
+                if (taken.key) apply(sourceFromSetting(s));
+                return;
+            }
             s.type = now;
             s.key = getSource(now) ? ((s.history[now] && s.history[now].key) || '') : s.key;
             if (now === 'none') { apply(null); return; }
@@ -206,6 +217,22 @@ export function createControls({ D, id, model, on }) {
         });
         row.column.addEventListener('change', () => {
             const s = row.setting;
+            if (row.column.__aggregate && !row.numeric && isGroupingSetting(s)) {
+                // the item select of the `grouping` entry: a grouping, a cell table, or "New grouping…" (it opens beside this plot and the row takes it)
+                const picked = groupingEntry().parse(row.column.value);
+                if (!picked) { setup(); return; }
+                let next = picked;
+                if (picked.make) {
+                    next = groupingEntry().make(id);
+                    if (!next) { setup(); return; }
+                }
+                remember(s.type, s.key, s.column);
+                clearSetting(s);
+                Object.assign(s, { type: next.type, key: next.key, column: '' });
+                setup();
+                apply(sourceFromSetting(s));
+                return;
+            }
             if (row.column.__aggregate) {
                 // the item list of a layer: a set, a single item, or (the button's menu) another aggregation of the set held
                 const touched = row.column.__touched;
@@ -264,7 +291,7 @@ export function createControls({ D, id, model, on }) {
                 row.setting.type = '';
                 D.clear(row.type);
                 row.type.appendChild(option('', '—'));
-                for (const c of on.typeChoices(row.roles)) row.type.appendChild(option(c.value, c.text));
+                for (const c of on.typeChoices(row.roles, !row.numeric)) row.type.appendChild(option(c.value, c.text));
                 row.type.value = '';
                 row.type.disabled = false;
                 for (const select of [row.key, row.column]) { D.clear(select); select.disabled = true; }
@@ -397,7 +424,16 @@ export function createControls({ D, id, model, on }) {
         const entry = editorOf(row, kind, sourceName(p.source, m.titleOf));
         const text = kind === 'binning' ? binningLine(p, m.config.mode) : C.buttons.chooseLevels;
         entry.btn.textContent = `${text} ▾`;
-        if (row.extra.firstChild !== entry.btn) row.extra.replaceChildren(entry.btn);
+        // a cell table is two levels: the row names them in muted text, then Choose levels (UX 4.6)
+        const isTable = p.source.type === TABLE_SOURCE;
+        let note = row.extra.querySelector('.ccnt-row__levels');
+        if (isTable) {
+            const title = m.titleOf(p.source) || p.source.key;
+            if (!note) note = el('span', { class: 'ccnt-row__levels' });
+            note.textContent = `${P.inTable(title)} \u00b7 ${P.notInTable(title)}`;
+        }
+        const wanted = isTable ? [note, entry.btn] : [entry.btn];
+        if (row.extra.children.length !== wanted.length || wanted.some((e, i) => row.extra.children[i] !== e)) row.extra.replaceChildren(...wanted);
         if (entry.pop.isOpen()) fillEditor(entry);
         flushReveal();
     }
@@ -425,14 +461,19 @@ export function createControls({ D, id, model, on }) {
         if (!row) return;
         const cap = m.levelCap ? m.levelCap(field) : null;
         // a row on a layer picks in its item list (a grouping under Cell groupings); any other row, in its key list or its columns
-        const onList = !!(row.setting && row.column.__aggregate && (row.setting.type === 'layer' || isAggregate(row.setting)));
+        const onGrouping = !!(row.setting && row.column.__aggregate && !row.numeric && isGroupingSetting(row.setting));
+        const onList = onGrouping || !!(row.setting && row.column.__aggregate && (row.setting.type === 'layer' || isAggregate(row.setting)));
         const select = onList ? row.column : (row.setting && row.setting.type === 'obs' ? row.key : row.column);
         if (cap !== null && m.levelCountOf && row.setting) {
             for (const opt of select.options) {
                 if (opt.dataset.plain === undefined) opt.dataset.plain = opt.textContent;
                 if (!opt.value) continue;
                 let n = null;
-                if (onList) {
+                if (onGrouping) {
+                    // the groups of a grouping once it has been read, a table's two
+                    const picked = groupingEntry().parse(opt.value);
+                    n = picked && !picked.make ? groupingEntry().levelCount(picked) : null;
+                } else if (onList) {
                     // a grouping's groups are known once it has been read (its provider says); a gene or a signature has none to count
                     const set = decodeSet(opt.value);
                     const levelCount = set && getSource(set.type).aggregate.levelCount;

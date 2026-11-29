@@ -646,13 +646,14 @@ actions.register({
             root.insertAdjacentHTML('afterbegin', noDatasetScreenHtml(_id));
             _controls = createControls({ D, id: _id, model: controlsModel, on: {
                 commit, undo: () => undo(), csv: downloadCsv, saveAsGrouping, wayOut: takeWayOut,
-                // a row picks a gene signature, a gene table or a cell grouping in its item list under layer, as a Cell Plot's axis does
-                // (utils/axis-aggregate.js); `numeric` is a row that takes a number per cell (the measure): no grouping there
+                // a row picks a gene signature or a gene table in its item list under layer, as a Cell Plot's axis does
+                // (utils/axis-aggregate.js), and a cell grouping or a cell table under the `grouping` entry of its first select (0.8.2
+                // UX 4.6); `numeric` is a row that takes a number per cell (the measure): no grouping there
                 setupAxis: (rowEl, axis, setting, roles, extra = {}) => {
                     const structure = structureRead();
                     if (structure) setupAxisSelector(rowEl, axis, setting, 'cells', structure, { consumer: MENU_CONSUMER, roles, aggregate: true, ...extra });
                 },
-                typeChoices: (roles) => typeChoices('cells', roles)
+                typeChoices: (roles, grouping) => typeChoices('cells', roles, grouping)
             } });
             const plot = el('div', { class: 'ccnt-plot', id: `ccnt-plot-${_id}` });
             // what the plot area says for a plan that asks nothing: the sentence (the live region) and its way out beside it
