@@ -469,8 +469,8 @@ def shoot(sh, page, log):
                 xs = [x for x in tr["x"] if isinstance(x, (int, float))]
                 log(f"  volcano, {title}: trace {tr['name']!r}: {len(xs)} genes, mean fold change {min(xs):+.3f} to {max(xs):+.3f}")
                 for h, x in zip(tr.get("text") or tr.get("hover") or [], tr["x"]):
-                    if isinstance(h, str) and "Lyz2" in h:
-                        log(f"    Lyz2: x {x:+.4f} ({h[:80]!r})")
+                    if isinstance(h, str) and h in ("Chil3", "Fkbp5"):
+                        log(f"    {h}: mean fold change over all cells {x:+.4f}")
     shot_tile(page, gpl, "sig-volcano")   # the Down list highlighted
     log("SUMMARY OF CHECKS: " + json.dumps([c for c in CHECKS if not c[3]]) if any(not c[3] for c in CHECKS) else "SUMMARY OF CHECKS: every asserted number matches the design")
     sys.stdout.flush()

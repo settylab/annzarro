@@ -253,8 +253,7 @@ The Down with age in monocytes genes on the volcano of the stored call.
 ```
 
 The Up genes lie to the right over all cells as well (mean fold change +0.045 to +0.372): what rises in monocytes rises in
-most cell types. The Down genes sit near zero (-0.127 to -0.003): `Lyz2` is -0.003 over all cells and -0.187 in monocytes,
-where every cell expresses it.
+most cell types. The Down genes sit near zero (-0.127 to -0.003): `Chil3` is -0.061 over all cells and -0.314 in monocytes.
 
 ## Check the numbers
 
