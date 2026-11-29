@@ -18,6 +18,8 @@ import { VOCABULARY } from '../../utils/vocabulary.js';
 import { sourceName } from '../../utils/cell-grouping.js';
 import { arrangementShown, binsRange, binSpacingOf, splitUsed, measureThreshold } from '../../utils/count-plot-model.js';
 import { createAggregationButton } from '../../ui/aggregation-button.js';
+import { thresholdFields, openMethodsOf } from '../../utils/threshold-line.js';
+import { cellGroupType } from '../../utils/cell-group-source.js';
 import { levelRows, tickLevel, tickAll, tickNone, setRest, BINNING_SLOT } from '../cell-grouping/factors.js';
 import { getSource } from '../../utils/source-registry.js';
 import { isAggregate, displayType, clearSetting, applyAfter, decodeSet, encodeSet, startSet, startItem } from '../../utils/axis-aggregate.js';
@@ -536,7 +538,7 @@ export function createControls({ D, id, model, on }) {
     };
     // the statistic of the measure is the shared aggregation button (the Cell-Gene Plot's): the shared table's names and symbols;
     // its threshold box is Expressed above, empty while it follows the grouping's (aggregation-unify-080.md 15.2)
-    const CGS = VOCABULARY.cellGene.sources;
+    let asking = false;               // the threshold box is open inside the menu
     const thresholdOf = () => { const c = model().config; return measureThreshold(c, { groupingThreshold: model().groupingThreshold }); };
     const agg = createAggregationButton({
         label: C.measureStat.label, axis: 'measure',
@@ -547,15 +549,24 @@ export function createControls({ D, id, model, on }) {
             if (next) commit(next, `statistic ${measureStatChoices(stat).options.find((o) => o.value === stat).name.toLowerCase()}`);
         },
         suffix: () => { const c = model().config; return c.measure && usesThreshold(c.measure.stat) && c.measure.above !== undefined ? `>${c.measure.above}` : ''; },
+        // Expressed above: a box where the plot owns it; with a grouping on an axis, the grouping's level as a line with its link,
+        // and a level this plot holds of its own as a second line (aggregation-hover-082.md 7.2). Which one is in force is
+        // measureThreshold's, unchanged.
         fields: () => {
             const c = model().config;
             if (!c.measure || !usesThreshold(c.measure.stat)) return [];
             const t = thresholdOf();
-            return [{ key: 'above', label: C.rows.above, value: c.measure.above === undefined ? '' : String(c.measure.above),
-                placeholder: t.grouping ? CGS.thresholdAuto(t.grouping.value) : '0',
-                title: t.grouping && !t.own ? CGS.thresholdFollows(t.grouping.key, t.grouping.value) : CGS.thresholdHelp }];
+            // the grouping's level even while an own one wins (measureThreshold names no grouping then)
+            const base = t.grouping || measureThreshold({ ...c, measure: { ...c.measure, above: undefined } }, { groupingThreshold: model().groupingThreshold }).grouping;
+            const own = c.measure.above === undefined ? null : c.measure.above;
+            return thresholdFields({
+                label: C.rows.above, canOverride: true, own, asking, plainValue: own === null ? '' : String(own), plainPlaceholder: '0',
+                owner: base ? { title: model().titleOf({ type: cellGroupType(), key: base.key }) || base.key, value: base.value, open: () => openMethodsOf(base.key) } : null,
+                on: { ask: () => { asking = true; agg.repaintFields(); }, cancel: () => { asking = false; agg.repaintFields(); },
+                    remove: () => { asking = false; commitAbove(''); } }
+            });
         },
-        onField: (key, text) => commitAbove(text)
+        onField: (key, text) => { asking = false; commitAbove(text); agg.repaintFields(); }
     });
     agg.button.classList.add('ccnt-measure-stat');
     // the statistic (cells to bar) is the first step of the line, before the source it reads; the score method, where the source has one, is after it

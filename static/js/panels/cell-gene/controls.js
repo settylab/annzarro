@@ -22,6 +22,8 @@ import { CELL_COUNT, STATISTIC_INFO, statisticChoices, statisticLayerChoices, st
 import { SCALINGS, MODE_INFO, modeShowsChannel, scalingGrade } from '../../utils/cell-gene-model.js';
 import { loopReason } from '../../utils/panel-references.js';
 import { createAggregationButton } from '../../ui/aggregation-button.js';
+import { menuOptions, SAME_AS_COLOR_TEXT } from '../../utils/definitions.js';
+import { thresholdFields, openMethodsOf } from '../../utils/threshold-line.js';
 import { createEntityCard } from '../../ui/entity-card.js';
 import { MEASURE_SYMBOLS } from '../../utils/aggregation-symbols.js';
 import { GROUP_AXIS, SAME_AS_COLOR, needsThreshold } from './sections.js';
@@ -147,27 +149,42 @@ function options(D, select, list) {
 function measureRow(D, which, label, on) {
     const { el } = D;
     let held = null;                // the model last painted: the button's entries and the threshold read it
+    let asking = false;             // the threshold box is open inside the menu (the action "Use a different level here…" or Change)
     const layer = el('select', { class: `form-select form-select-sm cgene-${which}-layer`, aria: { label: `${label}: layer` },
         on: { change: () => on.layer(which, layer.value) } });
-    const symbolOf = (value) => (value === SAME_AS_COLOR ? MEASURE_SYMBOLS.same : MEASURE_SYMBOLS[value]) || MEASURE_SYMBOLS.same;
+    const byValue = () => new Map(held.stats.map((e) => [e.value, e]));
     const button = createAggregationButton({
         label: `${label}: aggregation`, axis: which,
-        methods: () => (held ? { options: held.stats.map((e) => ({ value: e.value, name: e.label, symbol: symbolOf(e.value),
-            disabled: !!e.disabled, title: e.title || '' })), chosen: held.stat } : null),
+        // the list comes from the group family; this row supplies the grading of the layer it reads, and Height's "Same as Color"
+        methods: () => {
+            if (!held) return null;
+            const graded = byValue();
+            const same = graded.get(SAME_AS_COLOR);
+            return menuOptions('group', {
+                ids: held.stats.map((e) => e.value).filter((v) => v !== SAME_AS_COLOR), chosen: held.stat,
+                extras: same ? [{ value: SAME_AS_COLOR, name: same.label, symbol: MEASURE_SYMBOLS.same, definition: { short: SAME_AS_COLOR_TEXT, formula: '', notes: '' } }] : [],
+                grade: (id) => { const e = graded.get(id); return { disabled: !!e.disabled, reason: e.title || '', lapsed: !!e.lapsed }; },
+                nameOf: (id) => graded.get(id).label
+            });
+        },
         onPick: (value) => on.stat(which, value),
         // a threshold of the measure's own shows on the button: no setting hides behind a closed pop-over
         suffix: () => (held && held.threshold !== null && held.own !== null ? `>${held.own}` : ''),
         note: () => (held && held.note) || '',
+        // Expressed above: a box where the plot owns it; over a grouping, the grouping's level as a line with its link, and an
+        // override of this measure's own (decision 35) as a second line (aggregation-hover-082.md 7.2)
         fields: () => {
             const m = held;
             if (!m || m.threshold === null) return [];
             const g = m.grouping;
-            // on a grouping axis the box overrides the grouping's Expressed above (decision 35): empty while it follows it
-            return [{ key: 'above', label: CG.sources.above, value: g && m.own === null ? '' : String(m.threshold),
-                placeholder: g ? CG.sources.thresholdAuto(g.value) : '',
-                title: !g ? CG.sources.thresholdHelp : m.own === null ? CG.sources.thresholdFollows(g.title, g.value) : CG.sources.thresholdOverrides(g.title, g.value) }];
+            return thresholdFields({
+                label: CG.sources.above, canOverride: true, own: m.own, asking, plainValue: String(m.threshold),
+                owner: g ? { title: g.title, value: g.value, open: g.id ? () => openMethodsOf(g.id) : null } : null,
+                on: { ask: () => { asking = true; button.repaintFields(); }, cancel: () => { asking = false; button.repaintFields(); },
+                    remove: () => { asking = false; on.above(which, ''); } }
+            });
         },
-        onField: (key, text) => on.above(which, text)
+        onField: (key, text) => { asking = false; on.above(which, text); button.repaintFields(); }
     });
     button.button.classList.add(`cgene-${which}`, 'cgene-agg');
     const element = el('label', { class: `cgene-field cgene-field--${which} cgene-measure` }, el('span', { class: 'cgene-field__label', text: label }),
@@ -178,6 +195,7 @@ function measureRow(D, which, label, on) {
         layer.hidden = !m.layers.length;
         if (m.layers.length) layer.value = m.layer;
         button.update();
+        button.repaintFields();
     }
     return { element, paint };
 }

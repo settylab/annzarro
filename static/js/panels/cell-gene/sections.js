@@ -33,6 +33,7 @@ import { stableStringify } from '../../utils/url-history.js';
 import { cellGroupType } from '../../utils/cell-group-source.js';
 import { limit } from '../../utils/limits.js';
 import { methodShort } from '../../utils/signature-options.js';
+import { definitionOf } from '../../utils/definitions.js';
 
 const CG = VOCABULARY.cellGene;
 
@@ -453,8 +454,9 @@ function stepName(genes) {
  */
 export function rowReading(channels, down = 0) {
     const part = (label, channel) => {
-        const text = rowRule(channel.stat, { down }).downMean ? CG.rowStep.reading.downMean : CG.rowStep.reading[channel.stat];
-        return `${label}: ${text}`;
+        const key = rowRule(channel.stat, { down }).downMean ? 'downMean' : channel.stat;
+        // the phrase, then the formula it stands for (aggregation-hover-082.md 2.5)
+        return `${label}: ${CG.rowStep.reading[key]}: ${definitionOf('rowStep', key).formula}`;
     };
     return [part('Color', channels.color), channels.size ? part('Size', channels.size) : null].filter(Boolean).join('. ') + '.';
 }

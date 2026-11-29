@@ -11,6 +11,7 @@ import { fillSections } from '../../utils/group-picker.js';
 import { aggregateProviders, setSections, isAggregate, displayType, heldSet, aggregateOf, membersOf } from '../../utils/axis-aggregate.js';
 import { VOCABULARY } from '../../utils/vocabulary.js';
 import { createAggregationButton } from '../../ui/aggregation-button.js';
+import { thresholdFields } from '../../utils/threshold-line.js';
 import { getSource, paletteLabelOf } from '../../utils/source-registry.js';
 import { Config } from '../../config.js';
 import { largeThreshold, textObsColumns, limitTextAxisOptions, limitSetOptions } from './large-plot-controls.js';
@@ -665,6 +666,13 @@ function ensureAggregationButton(columnSelect, settings) {
         const row = columnSelect.__row;
         const provider = row && aggregateOf(row.settings);
         return provider ? provider.aggregate.methods(row.settings) : null;
+      },
+      // Expressed above is set where the set is made: the menu names its level and links there, with no box (aggregation-hover-082.md 7.2)
+      fields: () => {
+        const row = columnSelect.__row;
+        const owner = row && aggregateOf(row.settings);
+        const t = owner && owner.aggregate.threshold ? owner.aggregate.threshold(row.settings) : null;
+        return t ? thresholdFields({ label: VOCABULARY.cellGene.sources.above, owner: t }) : [];
       },
       onPick: (value) => {
         columnSelect.__touched = 'agg';

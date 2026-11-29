@@ -41,6 +41,8 @@ const scoreSub = (setting) => canonicalMethod(subKeyOf(setting));
 import { pinScoreLayers } from './score-column.js';
 import { DEFAULT_METHOD, effectiveDownWeight } from './gene-signature.js';
 import { SCORE_SYMBOLS } from './aggregation-symbols.js';
+import { gradedOptions } from './definitions.js';
+import { openMethodsOf } from './threshold-line.js';
 import { DEFAULT_INPUT, METHODS, METHOD_INFO, SIGNATURE_MODEL, methodShort, canonicalMethod } from './signature-options.js';
 import { legacyPair } from './options-model.js';
 import { createSourceAdapter, entityLabel, isSourceType, kindOfType, optionFieldsOf, scoreKeyOptions } from './score-source-panels.js';
@@ -683,6 +685,8 @@ const scoreTable = {
          * plot's axis row. `symbols` and `name` are the button's table: a method's symbol and its name, as the axis lists them.
          */
         add: {
+            family: 'score',
+            threshold: (sig, pair) => scoreThresholdOwner(sig.id, pair.method),
             symbols: SCORE_SYMBOLS,
             name: (method) => (METHOD_INFO.find(m => m.value === method) || { label: method }).label,
             start: (sig) => scoreStartPair(sig.id),
@@ -700,6 +704,15 @@ const scoreTable = {
  * the aggregation, read on the layer of the row.
  */
 const A = VOCABULARY.aggregation;
+/** Who sets Expressed above for a score: the signature, when its method reads a threshold (a link only where the panel can open it). */
+function scoreThresholdOwner(id, method) {
+    const panel = sourcePanel(id);
+    const recipe = panel && typeof panel.getRecipe === 'function' ? panel.getRecipe() : null;
+    if (!recipe || canonicalMethod(method) !== 'fraction_of_genes') return null;
+    const value = typeof recipe.detect_above === 'number' && Number.isFinite(recipe.detect_above) ? recipe.detect_above : 0;
+    return { title: panel.getTitle(), value, ...(typeof panel.revealMethods === 'function' ? { open: () => openMethodsOf(id) } : {}) };
+}
+
 const scoreAggregate = {
     sections: () => {
         const list = sourceList();
@@ -714,12 +727,9 @@ const scoreAggregate = {
     },
     entryOf: (setting) => setting.key,
     layerOf: (setting) => heldLayer(setting),
-    methods: (setting) => ({
-        options: scorePairMenus(setting.key, { method: heldMethod(setting), layer: heldLayer(setting) }).methods.map(o => ({
-            value: o.value, name: (METHOD_INFO.find(m => m.value === o.value) || { label: o.text }).label, symbol: SCORE_SYMBOLS[o.value],
-            disabled: !!o.disabled, title: o.title || '' })),
-        chosen: heldMethod(setting)
-    }),
+    methods: (setting) => gradedOptions('score', scorePairMenus(setting.key, { method: heldMethod(setting), layer: heldLayer(setting) }).methods, heldMethod(setting)),
+    // Expressed above is the signature's Methods (aggregation-hover-082.md 7.2); a gene table has none
+    threshold: (setting) => scoreThresholdOwner(setting.key, heldMethod(setting)),
     layers: (setting) => scoreLayerMenu(setting),
     after: (setting, kind, value) => scoreSettingAfter(setting, kind, value),
     symbolOf: (setting) => SCORE_SYMBOLS[heldMethod(setting)]

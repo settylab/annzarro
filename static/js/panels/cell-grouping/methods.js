@@ -25,19 +25,20 @@
 import { createPopover } from '../../ui/popover.js';
 import { parseThresholdText, figure } from '../../utils/options-model.js';
 import { STATISTIC_INFO, METHOD_PARAMS, METHODS_TEXT, methodsSummary } from '../../utils/group-statistics.js';
+import { CELLS, definitionNodes } from '../../utils/definitions.js';
 
 /**
  * @param {Object} o
  * @param {{el: Function, clear: Function}} o.D - the DOM builder (panels/gene-set-utilities/dom.js)
  * @param {string} o.id - the panel's id, for unique element ids
  * @param {string} [o.intro] - the first sentence (a table speaks of its cells, a grouping of a group's)
- * @param {(m: Object) => string} [o.definitionOf] - a statistic's definition (a table speaks of the table's cells)
+ * @param {string} [o.cells] - whose cells the statistics are over (CELLS: a table speaks of the table's cells)
  * @param {() => Object} o.getFields - the method fields now (a grouping's recipe, a table's `methods`)
  * @param {(patch: Object, label: string) => void} o.apply - set the fields of `patch` (undefined: back to the default)
  * @param {() => string[]} [o.usedBy] - one line per reader: "Cell-Gene Plot 1 (fraction of cells · counts)"
  * @returns {{element: HTMLElement, paint: () => void, reveal: () => void, isOpen: () => boolean, destroy: () => void}}
  */
-export function createCellMethods({ D, id, intro = METHODS_TEXT.intro, definitionOf = (m) => m.definition, getFields, apply, usedBy = () => [] }) {
+export function createCellMethods({ D, id, intro = METHODS_TEXT.intro, cells = CELLS.group, getFields, apply, usedBy = () => [] }) {
     const { el } = D;
     const sid = (x) => `cmeth-${x}-${id}`;
 
@@ -84,7 +85,7 @@ export function createCellMethods({ D, id, intro = METHODS_TEXT.intro, definitio
         const params = METHOD_PARAMS.filter((p) => p.after === m.value).map(paramBlock);
         list.append(el('details', { class: 'az-pop-section cmeth__stat', open: true },
             el('summary', { class: 'az-pop-section__title' }, el('span', { class: 'cmeth__name', data: { method: m.value }, text: m.label })),
-            el('div', { class: 'az-pop-section__body' }, el('small', { class: 'cmeth__definition az-pop-help', text: definitionOf(m) }), ...params)));
+            el('div', { class: 'az-pop-section__body' }, ...definitionNodes('group', m.value, { cells }, el, 'cmeth__definition'), ...params)));
     }
     const used = el('div', { class: 'cmeth__used az-pop-help', data: { usedBy: '' } });
     const reset = el('button', { type: 'button', class: 'btn btn-sm btn-link az-pop-reset cmeth__reset', on: { click: resetAll } }, METHODS_TEXT.reset);
@@ -124,7 +125,12 @@ export function createCellMethods({ D, id, intro = METHODS_TEXT.intro, definitio
         element: button,
         paint,
         /** Open the pop-over (its anchor must be shown). */
-        reveal: () => { if (!pop.isOpen()) pop.open(); },
+        reveal: () => {
+            if (!pop.isOpen()) pop.open();
+            // where a plot's line "set in Grouping 1's Methods" leads: Expressed above, ready to type
+            const box = body.querySelector("[data-param='detect_above']");
+            if (box) box.focus();
+        },
         isOpen: () => pop.isOpen(),
         destroy: () => pop.destroy()
     };

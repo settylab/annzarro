@@ -28,18 +28,12 @@ export { cleanThreshold, cleanWhole, kindWord, parseClipText, parseSeedText, par
  * parameters it uses (the keys of the recipe).
  */
 export const METHOD_INFO = Object.freeze([
-    { value: 'zscore_mean', label: 'Z-score mean', menu: 'z-score mean', needs: ['clip'], unit: 'SD',
-        definition: 'Each gene scaled to mean 0 and SD 1 over all cells, then averaged, so every gene counts equally.' },
-    { value: 'mean', label: 'Mean', menu: 'mean', needs: [], unit: 'layer units',
-        definition: 'Average of the genes\' values, in the layer\'s units.' },
-    { value: 'sum', label: 'Sum', menu: 'sum', needs: [], unit: 'layer units',
-        definition: 'Total of the genes\' values, in the layer\'s units. Grows with the number of genes.' },
-    { value: 'control_adjusted', label: 'Control-adjusted', menu: 'control-adjusted', needs: ['bins', 'controls', 'seed'], unit: 'layer units',
-        definition: 'Mean of the genes minus the mean of control genes expressed in a similar share of cells, like scanpy\'s score_genes.' },
-    { value: 'fraction_of_genes', label: 'Fraction of genes', menu: 'fraction of genes', needs: ['detect_above'], unit: '0 to 1',
-        definition: 'Share of the set\'s genes that are above Expressed above in the cell, from 0 to 1.' },
-    { value: 'fraction_of_total', label: '% of total', menu: '% of total', needs: [], unit: '%',
-        definition: 'The genes\' share of the cell\'s total over all genes, in percent, as for % mitochondrial.' }
+    { value: 'zscore_mean', label: 'Z-score mean', menu: 'z-score mean', needs: ['clip'], unit: 'SD' },
+    { value: 'mean', label: 'Mean', menu: 'mean', needs: [], unit: 'layer units' },
+    { value: 'sum', label: 'Sum', menu: 'sum', needs: [], unit: 'layer units' },
+    { value: 'control_adjusted', label: 'Control-adjusted', menu: 'control-adjusted', needs: ['bins', 'controls', 'seed'], unit: 'layer units' },
+    { value: 'fraction_of_genes', label: 'Fraction of genes', menu: 'fraction of genes', needs: ['detect_above'], unit: '0 to 1' },
+    { value: 'fraction_of_total', label: '% of total', menu: '% of total', needs: [], unit: '%' }
 ]);
 
 export const METHODS = Object.freeze(METHOD_INFO.map(m => m.value));

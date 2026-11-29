@@ -11,6 +11,9 @@ import { isScoreColumn, subOf } from '../../utils/score-column.js';
 import { tableHalfOf, tableProviders } from '../../utils/table-source.js';
 import { bindPairSelects } from '../../utils/pair-selects.js';
 import { createAggregationButton } from '../../ui/aggregation-button.js';
+import { gradedOptions } from '../../utils/definitions.js';
+import { thresholdFields } from '../../utils/threshold-line.js';
+import { VOCABULARY } from '../../utils/vocabulary.js';
 import { symbolSpan } from '../../utils/aggregation-symbols.js';
 import { middleEllipsis } from '../../utils/plot-titles.js';
 import { noDatasetScreenHtml } from '../../utils/no-dataset-screen.js';
@@ -583,11 +586,12 @@ function sourceAddRow(provider, entity, group, id, settings, restore = null) {
     let pair = null;
     const agg = createAggregationButton({
         label: `Aggregation of a new ${entity.title} column`, axis: 'add',
-        methods: () => (pair ? {
-            options: add.menus(entity, pair.value()).methods.map(o => ({ value: o.value, name: add.name(o.value), symbol: add.symbols[o.value],
-                disabled: !!o.disabled, title: o.title || '' })),
-            chosen: pair.value().method
-        } : null),
+        methods: () => (pair ? gradedOptions(add.family, add.menus(entity, pair.value()).methods, pair.value().method) : null),
+        // Expressed above is set in the entity's Methods: the menu names its level and links there (aggregation-hover-082.md 7.2)
+        fields: () => {
+            const t = pair && add.threshold ? add.threshold(entity, pair.value()) : null;
+            return t ? thresholdFields({ label: VOCABULARY.cellGene.sources.above, owner: t }) : [];
+        },
         onPick: (value) => pair.pick('method', value)
     });
     agg.button.classList.add('az-score-add-agg');

@@ -10,6 +10,7 @@ const { statisticColumn, formatFraction } = await import("../../../static/js/uti
 const { normalizeCellGene } = await import("../../../static/js/panels/cell-gene/sections.js");
 const { normalizeGrouping } = await import("../../../static/js/utils/cell-grouping.js");
 const { statOf } = await import("../../../static/js/utils/group-stat-model.js");
+const { definitionOf } = await import("../../../static/js/utils/definitions.js");
 
 const strings = (v, out = []) => {
   if (typeof v === "string") out.push(v);
@@ -18,8 +19,9 @@ const strings = (v, out = []) => {
 };
 
 test("no user string says detected or % expressing, and the three shares have exactly their words", () => {
-  const words = [...strings(VOCABULARY), ...STATISTIC_INFO.flatMap((s) => [s.label, s.menu, s.definition, s.unit]),
-    ...METHOD_INFO.flatMap((m) => [m.label, m.menu, m.definition, m.unit])];
+  const said = (family, id) => { const d = definitionOf(family, id); return [d.short, d.formula, d.notes]; };
+  const words = [...strings(VOCABULARY), ...STATISTIC_INFO.flatMap((s) => [s.label, s.menu, ...said("group", s.value), s.unit]),
+    ...METHOD_INFO.flatMap((m) => [m.label, m.menu, ...said("score", m.value), m.unit])];
   const bad = words.filter((w) => /detect|% expressing|n\/N/i.test(w));
   assert.deepEqual(bad, []);
   const label = (list, id) => list.find((x) => x.value === id).label;

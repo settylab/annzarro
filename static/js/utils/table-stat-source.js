@@ -28,8 +28,9 @@ import { registerPanelSourceType } from './panel-references.js';
 import { groupSources } from './group-host.js';
 import { VOCABULARY } from './vocabulary.js';
 import { layerFacts, datasetLayersNow } from './score-source.js';
-import { STATISTIC_INFO } from './group-statistics.js';
 import { STAT_SYMBOLS } from './aggregation-symbols.js';
+import { gradedOptions, CELLS } from './definitions.js';
+import { openMethodsOf } from './threshold-line.js';
 import * as M from './group-stat-model.js';
 
 /** The type of the source this module provides: what a consumer's setting names. */
@@ -95,11 +96,14 @@ const aggregate = {
     },
     entryOf: (setting) => setting.key,
     layerOf: (setting) => M.layerOf(setting),
-    methods: (setting) => ({
-        options: M.statMenu(setting, kindsNow()).options.map((o) => ({ value: o.value, name: STATISTIC_INFO.find((m) => m.value === o.value).label,
-            symbol: STAT_SYMBOLS[o.value], ...(o.value === M.ZSCORE ? { disabled: true, title: VOCABULARY.cellGene.zscoreCannot.table } : { disabled: !!o.disabled, title: o.title || '' }) })),
-        chosen: M.statOf(setting)
-    }),
+    methods: (setting) => gradedOptions('group', M.statMenu(setting, kindsNow()).options, M.statOf(setting), { cells: CELLS.table },
+        (id) => (id === M.ZSCORE ? { disabled: true, reason: VOCABULARY.cellGene.zscoreCannot.table } : null)),
+    // Expressed above is the table's Methods (aggregation-hover-082.md 7.2)
+    threshold: (setting) => {
+        const panel = tablePanel(setting.key);
+        if (!panel || !['fraction_of_cells', 'mean_expressing'].includes(M.statOf(setting))) return null;
+        return { title: panel.getTitle(), value: M.thresholdOf(typeof panel.getMethods === 'function' ? panel.getMethods() : {}), open: () => openMethodsOf(setting.key) };
+    },
     layers: (setting) => M.layerMenu(setting, kindsNow(), layersNow()),
     after: (setting, kind, value) => {
         const p = M.pairAfter(setting, kind === 'method' ? 'stat' : 'layer', value, kindsNow(), layersNow());
