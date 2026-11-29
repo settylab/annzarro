@@ -24,6 +24,7 @@ with the release after it. Older releases are listed on
 ### Docs
 - **The slow-request alert in the monitoring guide now covers the compute routes.** Its pattern named only the matrix and table reads, so a slow `POST /data/cell_groups`, gene score, statistics or subset request never fired it. It now lists `data/cell_groups`, `data/gene_score`, `data/statistics`, `data/subset` and the remaining `data/` reads.
 - **The gene-signature tutorial asks about monocytes.** "Gene signatures from cut-offs, scored on every cell" now builds its two gene lists from the monocyte fold change and the fraction of monocytes that express each gene, scores them where they are expressed and across ages, and follows them along the LMPP to monocyte lineage. All screenshots and the start link are new.
+- **The tutorials on cells and genes, comparing cell states, group statistics, dot plots, gene sets and gene groups work on cell types well sampled at both ages.** Their examples are monocytes, LMPPs and the other cell types with enough young and old cells for a fold change to be read, with Chil3 as the example gene; every number on the pages is read from the app, and fold changes are given on the log10 scale the demo store uses. Their panel sets and screenshots are new.
 
 ## 0.8.1 (2026-11-28)
 
