@@ -20,6 +20,7 @@ import { countsAs, emptyUsage } from './consumer-kinds.js';
 
 const NAME = VOCABULARY.cellGene.statistic;
 const Z_CANNOT = VOCABULARY.cellGene.zscoreCannot;
+const VS_CANNOT = VOCABULARY.cellGene.vsRestCannot;
 
 /** The statistics a consumer picks from, in the order menus list them. `menu` is the name in running text. */
 // export-unused-ok: consumed by X3a and C2a (statistic menus read the same table)
@@ -28,6 +29,8 @@ export const STATISTIC_INFO = Object.freeze([
         definition: 'Each gene scaled to mean 0 and SD 1 over all cells of the dataset (clipped at ±10), then averaged over the group\'s cells. The same number as a one-gene signature\'s z-score mean.' },
     { value: 'mean', label: NAME.mean, menu: 'mean', needs: [], unit: 'layer units',
         definition: 'Average over the group\'s cells, zeros included.' },
+    { value: 'mean_vs_rest', label: NAME.mean_vs_rest, menu: 'mean difference vs. rest', needs: [], unit: 'layer units',
+        definition: 'The group\'s mean minus the mean of all other grouped cells (the rest), zeros included. On a log-transformed layer this is a log fold change in that layer\'s own log base.' },
     { value: 'fraction_of_cells', label: NAME.fraction_of_cells, menu: 'fraction of cells', needs: ['detect_above'], unit: '0 to 1',
         definition: 'Share of the group\'s cells in which the gene is above Expressed above, from 0 to 1.' },
     { value: 'mean_expressing', label: NAME.mean_expressing, menu: 'mean of expressing cells', needs: ['detect_above'], unit: 'layer units',
@@ -49,7 +52,7 @@ const THRESHOLD_USERS = STATISTIC_INFO.filter((m) => m.needs.includes('detect_ab
 /** The statistic a dot plot's size starts on (SHR-27). */
 const SIZE_STATISTIC = 'fraction_of_cells';
 /** The statistics that follow how deeply a cell was sequenced, on raw counts. */
-const DEPTH_STATISTICS = Object.freeze(['zscore_mean', 'mean', 'sum', 'sd']);
+const DEPTH_STATISTICS = Object.freeze(['zscore_mean', 'mean', 'mean_vs_rest', 'sum', 'sd']);
 
 /** "fraction of cells cannot be computed on 'X': it has negative values. Choose a layer." (SHR-27) */
 // export-unused-ok: consumed by X3a (the control says it where a size would have been)
@@ -109,7 +112,8 @@ export const METHODS_TEXT = Object.freeze({
 
 /** A statistic's definition over a Cell Table's cells rather than a group's (the table's Methods ▾). */
 export function tableDefinition(m) {
-    return m.definition.replace(/the group's cells/g, 'the table\'s cells');
+    return m.definition.replace(/the group's cells/g, 'the table\'s cells').replace(/the group's mean/gi, (t) => `${t[0]}he table's mean`)
+        .replace(/all other grouped cells \(the rest\)/g, 'all other cells shown (the rest)');
 }
 
 /**
@@ -185,9 +189,9 @@ export const { layerChoices: statisticLayerChoices, pairAfter: statisticPairAfte
  * the answer is flipped in one place. Color and Height can, so can a caller that names no consumer.
  */
 const CANNOT_FOR = Object.freeze({
-    size: Object.freeze({ zscore_mean: Z_CANNOT.size }),
+    size: Object.freeze({ zscore_mean: Z_CANNOT.size, mean_vs_rest: VS_CANNOT.size }),
     // a Count Plot's measure has the bar's mean against all counted cells (its own entry), not this statistic
-    'count-plot': Object.freeze({ zscore_mean: Z_CANNOT.countPlot })
+    'count-plot': Object.freeze({ zscore_mean: Z_CANNOT.countPlot, mean_vs_rest: VS_CANNOT.countPlot })
 });
 
 /**
@@ -213,7 +217,8 @@ function genesZscoreReason(layout) {
  */
 export function statisticChoices({ consumer, layout, ...rest } = {}) {
     const list = GROUP_STATISTICS_MODEL.methodChoices(rest);
-    const cannot = consumer === 'genes' ? (genesZscoreReason(layout) ? { zscore_mean: genesZscoreReason(layout) } : null) : CANNOT_FOR[consumer];
+    // a Gene Plot's cell group and a table's cells cannot read the rest with the group yet (P2b): its genes stand in the place of groups
+    const cannot = consumer === 'genes' ? { ...(genesZscoreReason(layout) ? { zscore_mean: genesZscoreReason(layout) } : {}), mean_vs_rest: VS_CANNOT.genes } : CANNOT_FOR[consumer];
     if (!cannot) return list;
     return list.map((e) => {
         if (!cannot[e.value]) return e;
