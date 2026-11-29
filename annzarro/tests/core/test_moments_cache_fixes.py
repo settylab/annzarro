@@ -1,0 +1,105 @@
+"""F2, F4, F7 of the cache verifier: the remote chunk LRU, a listing with no stamps, a clock ahead, leftover temporary files."""
+import os
+import time
+import types
+
+import numpy as np
+import pytest
+
+from annzarro.core import get_reader
+from annzarro.core import moments_cache as mc
+from annzarro.tests import zarr_compat
+from annzarro.tests.core import gene_score_store as store
+from annzarro.tests.core.moments_helpers import age_recent, build, overwrite_a_chunk, settle, truth
+
+pytestmark = pytest.mark.skipif(zarr_compat.SHARDED, reason="one shard is one block")
+
+
+@pytest.fixture(scope="module")
+def x():
+    return store.make_matrix()
+
+
+def test_a_build_forgets_the_remote_chunk_cache_before_it_sums_and_a_valid_file_does_not(tmp_path, x):
+    path = settle(store.make_store(tmp_path / "s.zarr", x, "csr", "zarr"))
+    calls = []
+    with mc.open_layer(get_reader(path), path, "X") as view:
+        view.drop_cache = lambda: calls.append(1)
+        mc.drain(mc.ensure(view))
+        assert calls == [1]
+        mc.drain(mc.ensure(view))
+        assert calls == [1], "nothing was summed, nothing to forget"
+    overwrite_a_chunk(path, "csr", 2)
+    age_recent(path, 300)
+    with mc.open_layer(get_reader(path), path, "X") as view:
+        view.drop_cache = lambda: calls.append(2)
+        mc.drain(mc.ensure(view))
+    assert calls == [1, 2]
+
+
+def test_the_lru_of_a_remote_store_is_emptied():
+    held = {("0", None): b"old"}
+    store_ = types.SimpleNamespace(__dict__={})
+    store_.__dict__["_lru_data"] = held
+    store_._lru_bytes = 3
+    mc.drop_remote_chunk_cache(types.SimpleNamespace(store=store_))
+    assert held == {} and store_._lru_bytes == 0
+    mc.drop_remote_chunk_cache(types.SimpleNamespace(store=types.SimpleNamespace()))       # no LRU: nothing to do
+
+
+def test_a_remote_listing_without_any_stamp_is_summed_in_the_request_and_nothing_is_kept(tmp_path, x, monkeypatch):
+    path = settle(store.make_store(tmp_path / "s.zarr", x, "csr", "zarr"))
+    with mc.open_layer(get_reader(path), path, "X") as view:
+        view.remote = True
+        bare = {n: {k: (0, "") for k in mc.list_local_chunks(os.path.join(path, "X", n))} for n in ("data", "indices")}
+        view.lister = lambda: {**bare, "indptr": {}}
+        view._last = None
+        assert view.volatile() is True
+        found = mc.assess(view)
+        assert found.state == "build" and found.stale == found.blocks
+        events, ref = mc.drain(mc.ensure(view))
+        again = mc.drain(mc.ensure(view))[1]
+    n, mean, sd, *_ = truth(x)
+    np.testing.assert_allclose(ref.sd, sd, rtol=1e-12, atol=1e-13)
+    np.testing.assert_array_equal(again.mean, ref.mean)
+    assert not os.path.exists(mc.dataset_dir(path)) or not [f for f in os.listdir(mc.dataset_dir(path)) if f.endswith(".npz")]
+
+
+def test_a_chunk_stamped_in_the_future_is_summed_now_not_held_back(tmp_path, x):
+    path = settle(store.make_store(tmp_path / "s.zarr", x, "csr", "zarr"))
+    ahead = time.time() + 3600
+    for name in os.listdir(os.path.join(path, "X", "data")):
+        if name.isdigit():
+            os.utime(os.path.join(path, "X", "data", name), (ahead, ahead))
+    ref, _ = build(path)                               # was StoreChanging until the clock caught up
+    n, mean, sd, *_ = truth(x)
+    np.testing.assert_allclose(ref.sd, sd, rtol=1e-12, atol=1e-13)
+
+
+def test_a_failed_save_leaves_no_temporary_file_and_old_ones_are_swept(tmp_path, x, monkeypatch):
+    path = settle(store.make_store(tmp_path / "s.zarr", x, "csr", "zarr"))
+    build(path)
+    folder = mc.dataset_dir(path)
+    real = np.savez
+
+    def broken(*a, **k):
+        raise OSError("disk full")
+    monkeypatch.setattr(np, "savez", broken)
+    with mc.open_layer(get_reader(path), path, "X") as view:
+        snap = view.snapshot(1)
+        with pytest.raises(OSError):
+            mc._save(mc.file_path(view), view, snap, [None] * len(snap.blocks), {})
+    monkeypatch.setattr(np, "savez", real)
+    assert not [f for f in os.listdir(folder) if f.endswith(".tmp")]
+    old = os.path.join(folder, "x.1.2.tmp")
+    open(old, "w").close()
+    t = time.time() - 2 * mc.TMP_STALE_S
+    os.utime(old, (t, t))
+    build_again = mc.file_path(_view(path))
+    mc._evict(mc.root_dir(), keep=build_again)
+    assert not os.path.exists(old)
+
+
+def _view(path):
+    cm = mc.open_layer(get_reader(path), path, "X")
+    return cm.__enter__()
