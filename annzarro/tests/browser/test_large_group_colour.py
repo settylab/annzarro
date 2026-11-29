@@ -167,3 +167,14 @@ def test_codes_that_do_not_fit_are_refused_before_the_request_and_another_that_f
     assert page.evaluate(HELD) == before["held"] + N, "one byte a cell on the ledger"
     assert not [c for c in page.calls if c.get("partitionings") and c["partitionings"][0]["source"]["key"] == "cell_type"
                 and c["want"]["codes"]], "the refused grouping's codes were never asked for"
+
+
+def test_a_large_plot_does_not_draw_the_cells_of_a_group_that_is_off(page, large_served):
+    off = {"name": "NK cell", "key": ["c:NK cell"], "off": True}
+    _open(page, large_served, {P: _plot(color=by(GA)), GA: _grouping(groupOverrides=[off])}, open_ids=(P, GA))
+    _wait_legend(page, ["B cell"])
+    names = [t[0] for t in _traces(page)]
+    assert "NK cell" not in names and "Not in any group" not in names, names
+    drawn = page.evaluate("""(t) => { const gd = document.querySelector(t + ' .js-plotly-plot');
+        return gd.data.filter((d) => d.x && d.showlegend === false).reduce((n, d) => n + d.x.filter((v) => v !== null).length, 0); }""", C)
+    assert drawn == N - 200, (drawn, N)

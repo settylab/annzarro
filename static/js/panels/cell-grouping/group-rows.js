@@ -58,6 +58,14 @@ export function orderedRows({ reply, names, colors, small, generated, ord, grey,
             generated: g.generated };
         return { ...base, empty: g.index < 0, collected: !!g.small, origin: g.origin, saved: g.saved, entry: g.entry, position, off: !!g.off, offBy: g.offBy || [] };
     });
+    // The share is over the cells of the groups that are on, as a plot's is (group-off-rev3-082.md Q3): a group that is off keeps its
+    // count and has no share. With no group off it is the share of the cells shown, as ever.
+    const shown = Number(reply.n_shown) || 0;
+    const offCells = rows.reduce((sum, r) => sum + (r.off && !r.empty ? r.n : 0), 0);
+    if (offCells > 0) {
+        const total = shown - offCells;
+        for (const r of rows) if (!r.empty) r.share = r.off ? null : (total > 0 ? r.n / total : 0);
+    }
     if (listed) {
         let seen = false;
         let marked = false;
@@ -228,7 +236,8 @@ export function listColumns() {
 /**
  * The list as CSV (GRP-18): the key (the typed ids as JSON, which a name cannot give back), then exactly the grid's
  * columns, then Shown (yes, or no for a group that is turned off: it is in the list with its cells and share, and not shown as a
- * group elsewhere). Every group with cells, whatever the search shows. The share is a percent with its sign.
+ * group elsewhere). Every group with cells, whatever the search shows. The share is a percent with its sign, over the cells
+ * of the groups that are on; a group that is off has no share.
  * @param {{rows: Object[], columns: {id: string, header: string}[]}} opts
  * @returns {string}
  */
@@ -236,7 +245,7 @@ export function listCsv({ rows, columns }) {
     const lines = [['Key', ...columns.map((c) => c.header), RO.off.shownHeader].map((h) => csvField(h, { text: true })).join(',')];
     for (const r of rows) {
         lines.push([csvField(JSON.stringify(r.key), { text: true }), csvField(r.name, { text: true }), String(r.n),
-            `${Number((r.share * 100).toFixed(2))}%`, r.off ? RO.off.shownNo : RO.off.shownYes].join(','));
+            r.share === null || r.share === undefined ? '' : `${Number((r.share * 100).toFixed(2))}%`, r.off ? RO.off.shownNo : RO.off.shownYes].join(','));
     }
     return `${lines.join('\n')}\n`;
 }

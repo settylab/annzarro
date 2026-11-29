@@ -56,6 +56,8 @@
  *                     those ranks themselves, with no labels: then `groupNames` names each colour's legend entry.
  *                     `missingLabel`, optional: what the legend calls the points without a category ('Not in any
  *                     group'); 'NA' when not given
+ *                     `hide`, optional: a Uint8Array, 1 for a point the plot leaves out (a grouping's cells of a group that is
+ *                     turned off), and `hideInfo` `{groups, cells, title}` for what the strip says of them
  *                     It names what it read in the setting: `label` (the entity's title, kept for when it is
  *                     gone) and, when the title has two lines, `labelFull` (joined by '\n'); titles read them, as
  *                     they cannot reach the page. A series that cannot be drawn yet throws SourceUnavailable
@@ -206,7 +208,7 @@ export class SourceUnavailable extends Error {
 export function plotSeries(series) {
     if (series.type !== 'categorical') {
         return { values: series.values, type: series.type, categories: null, coverage: series.coverage, rankOf: null, ranked: false,
-            groupNames: null, colours: null, missingLabel: null };
+            groupNames: null, colours: null, missingLabel: null, hide: null, hideInfo: null };
     }
     const { codes, MISSING } = series;
     // ranked codes have no labels: each point's value is its rank, as the plot's own ranked categories are
@@ -214,5 +216,6 @@ export function plotSeries(series) {
     const categories = ranked ? null : series.categories;
     const values = series.values || Array.from(codes, c => (c === MISSING ? null : ranked ? c : categories[c]));
     return { values, type: 'categorical', categories, coverage: series.coverage, rankOf: series.rankOf || null,
-        ranked, groupNames: series.groupNames || null, colours: series.colours || null, missingLabel: series.missingLabel || null };
+        ranked, groupNames: series.groupNames || null, colours: series.colours || null, missingLabel: series.missingLabel || null,
+        hide: series.hide || null, hideInfo: series.hideInfo || null };
 }

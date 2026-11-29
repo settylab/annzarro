@@ -156,12 +156,12 @@ function providerCategories(got) {
   const { codes, MISSING } = got;
   if (got.ranked) {
     return { codes, MISSING, categories: [], ranked: true, used: GROUP_COLOURS, rankOfCode: null, groupNames: got.groupNames || null,
-      labelOfRank: new Map(), colours: null, missingLabel: got.missingLabel || null };
+      labelOfRank: new Map(), colours: null, missingLabel: got.missingLabel || null, hide: got.hide || null, hideInfo: got.hideInfo || null };
   }
   const categories = got.categories;
   if (!grouped(categories.length)) {
     return { codes, MISSING, categories, ranked: false, rankOfCode: null, groupNames: null, labelOfRank: null, colours: got.colours || null,
-      missingLabel: got.missingLabel || null };
+      missingLabel: got.missingLabel || null, hide: got.hide || null, hideInfo: got.hideInfo || null };
   }
   const rankOfCode = new Uint32Array(categories.length);
   const labelOfRank = new Map();
@@ -173,7 +173,7 @@ function providerCategories(got) {
     labelOfRank.set(r, label);
   });
   return { codes, MISSING, categories, ranked: true, used: unranked, rankOfCode, groupNames: null, labelOfRank, colours: null,
-    missingLabel: got.missingLabel || null };
+    missingLabel: got.missingLabel || null, hide: got.hide || null, hideInfo: got.hideInfo || null };
 }
 
 /**
@@ -550,7 +550,7 @@ async function _drawLargePlot(plotContainer, settings, data, container, id, sign
   layout.hovermode = false;
   let filtered;
   // why each dropped point is not drawn, the first reason that applies
-  const only = { coords: 0, table: 0, nan: 0, outliers: 0 };
+  const only = { coords: 0, table: 0, nan: 0, outliers: 0, off: 0 };
 
   if (cs && cs.codes) {
     // categorical: key = category, missing values last-but-drawn-first.
@@ -567,6 +567,8 @@ async function _drawLargePlot(plotContainer, settings, data, container, id, sign
     for (let i = 0; i < n; i++) {
       const c = cs.codes[i];
       if (x[i] !== x[i] || y[i] !== y[i]) { key[i] = DROP; only.coords++; }
+      // the cells of a group that is turned off in the grouping are not drawn (not even as cells in no group)
+      else if (cs.hide && cs.hide[i]) { key[i] = DROP; only.off++; }
       else if (c === cs.MISSING) {
         key[i] = settings.hideNaN ? DROP : NA;
         if (settings.hideNaN) only.nan++;
@@ -742,7 +744,8 @@ async function _drawLargePlot(plotContainer, settings, data, container, id, sign
   // every series here is whole or threw, so the gaps are the points dropped
   const drawn = classifyFilterStats({
     total: n, filtered, exclusive: only, xNaN: only.coords, yNaN: only.coords, zNaN: 0,
-    hideNaNActive: !!settings.hideNaN, hideOutliersActive: !!settings.hideOutliers, tableFilterActive: false
+    hideNaNActive: !!settings.hideNaN, hideOutliersActive: !!settings.hideOutliers, tableFilterActive: false,
+    offInfo: cs && cs.hide ? cs.hideInfo || null : null
   }, 'cells');
   const coverage = withSubsetCoverage(colourGap ? Coverage.merge([drawn, colourGap], 'cells') : drawn);
   // Drawn from nothing, not into the graph shown: a Plotly.react into the

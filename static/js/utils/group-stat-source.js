@@ -167,7 +167,7 @@ function groupMenu(setting) {
     const names = groupSources().sources.namesOf(id, reply);
     // a group is found by the name it is shown with (a label the user gave it) and by its generated name
     const generated = groupSources().sources.coloursOf(id, reply).generated;
-    // a group that is turned off is no group to choose (its cells still count in every rest); one that is held stays, marked
+    // a group that is turned off is no group to choose (its cells are left out of every rest); one that is held stays, marked
     const off = offIndexes(id, reply);
     const options = [choose, ...reply.groups.map((g, i) => ({ value: M.columnOf(g.key), text: off.has(i) ? VOCABULARY.order.off.hoverOff(names[i]) : names[i], column: M.columnOf(g.key),
         alt: generated[i] !== names[i] ? generated[i] : '', ...(off.has(i) ? { disabled: true } : {}) })).filter((o, i) => !off.has(i) || o.value === (setting.column || ''))];

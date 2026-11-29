@@ -1000,6 +1000,8 @@ export function classifyFilterStats(filterStats, unit = 'values', { axisCoverage
         if (filterStats.hideOutliersActive) {
             add(only.outliers, 'color', 'points outside the color range (Hide Outliers is on)', 'outliers');
         }
+        // the cells of groups turned off in the grouping a plot uses: not drawn, and said so
+        add(only.off, 'grouping', offDetail(only.off, filterStats.offInfo), 'off');
     } else {
         addAxis(filterStats.xNaN, 'x-axis', 'points with no x value', axisCoverage && axisCoverage.x);
         addAxis(filterStats.yNaN, 'y-axis', 'points with no y value', axisCoverage && axisCoverage.y);
@@ -1027,6 +1029,13 @@ export function classifyFilterStats(filterStats, unit = 'values', { axisCoverage
     return new Coverage({ shown, total, unit, gaps });
 }
 
+/** "212 cells of 2 groups turned off in 'Cell types' are not drawn", from the plot's own count and the grouping's. */
+function offDetail(n, info) {
+    const groups = info && info.groups > 0 ? ` of ${info.groups === 1 ? '1 group' : `${exactCount(info.groups)} groups`}` : '';
+    const where = info && info.title ? ` in '${info.title}'` : '';
+    return `cells${groups} turned off${where} are not drawn`;
+}
+
 /**
  * A count for the status strip: exact below a million ("99,812"), compact
  * above ("95.6M"). The popover uses exact counts throughout (`exactCount`).
@@ -1048,12 +1057,12 @@ export function exactCount(n) {
 
 /** Short chip text per kind of hidden point (or a function of the gap); see `breakdown`. */
 const KIND_CHIP = Object.freeze({
-    coords: 'no coordinates', table: 'table filter', nan: 'NaN hidden', outliers: 'outliers hidden', unselected: 'not selected',
+    coords: 'no coordinates', table: 'table filter', nan: 'NaN hidden', outliers: 'outliers hidden', off: 'group off', unselected: 'not selected',
     unmapped: (g) => `not found in ${g.source || 'the service'}`
 });
 
 /** Order in which the breakdown lists reasons, as createFilterMask attributes them. */
-const KIND_ORDER = Object.freeze({ outside: 0, coords: 1, '': 2, table: 3, nan: 4, outliers: 5 });
+const KIND_ORDER = Object.freeze({ outside: 0, coords: 1, '': 2, table: 3, nan: 4, outliers: 5, off: 6 });
 
 /**
  * What the status strip and its popover say about a Coverage: the headline

@@ -91,16 +91,6 @@ test('the list grid\'s columns, and the CSV that has exactly them after the key'
     assert.equal(lines[1], '"[""c:B"",""c:old""]",B | old,40,40%,yes', 'the key is the typed ids as JSON; the share is a percent');
 });
 
-test('the CSV lists a group that is off, with Shown no and the same shares: nothing is left out of the total', () => {
-    const rows = M.groupRows({ reply: REPLY, names: NAMES, colors: COLORS, small: SMALL });
-    const share = (csv) => csv.trimEnd().split('\n').slice(1).reduce((sum, line) => sum + Number(line.split(',').pop() === '' ? 0 : line.split(',').slice(-2)[0].replace('%', '')), 0);
-    const on = M.listCsv({ rows, columns: M.listColumns() });
-    const off = M.listCsv({ rows: rows.map((r, i) => (i === 1 ? { ...r, off: true } : r)), columns: M.listColumns() });
-    assert.equal(off.trimEnd().split('\n').length, on.trimEnd().split('\n').length, 'every group is a line');
-    assert.deepEqual(off.trimEnd().split('\n').slice(1).map((l) => l.split(',').pop()), ['yes', 'no', 'yes', 'yes', 'yes']);
-    assert.equal(share(off), share(on), 'the shares sum the same');
-});
-
 test('a name or key that looks like a formula is written as text', () => {
     const reply = { n_shown: 1, partitionings: [{ levels: ['c:=1+1'] }], groups: [{ key: ['c:=1+1'], n: 1 }] };
     const rows = M.groupRows({ reply, names: ['=1+1'], colors: ['#000000'], small: SMALL });
@@ -148,6 +138,23 @@ function ordered(raw, parts, groups) {
     return { recipe, reply, ord, rows };
 }
 const obs = (key) => ({ source: { type: 'obs', key } });
+
+test('the CSV lists a group that is off with Shown no, its cells and no share; the shares of the groups that are on sum to 1', () => {
+    const make = (entries) => ordered({ partitionings: [obs('x')], ...(entries ? { groupOverrides: entries } : {}) },
+        [{ levels: ['c:B', 'c:T', 'c:U'] }], [[['c:B'], 40], [['c:T'], 12], [['c:U'], 8]]).rows;
+    const on = make(null);
+    const off = make([{ name: 'T', key: ['c:T'], off: true }]);
+    assert.ok(Math.abs(on.reduce((sum, r) => sum + r.share, 0) - 1) < 1e-12);
+    const shares = off.filter((r) => !r.off).map((r) => r.share);
+    assert.deepEqual(shares, [40 / 48, 8 / 48], 'over the cells of the groups that are on');
+    assert.ok(Math.abs(shares.reduce((a, b) => a + b, 0) - 1) < 1e-12, 'they sum to 1');
+    const t = off.find((r) => r.off);
+    assert.deepEqual([t.n, t.share], [12, null], 'its cells stay, its share is empty');
+    const lines = M.listCsv({ rows: off, columns: M.listColumns() }).trimEnd().split('\n');
+    assert.equal(lines.length, 4, 'every group is a line');
+    assert.equal(lines[2], '"[""c:T""]",T,12,,no', 'Shown no, its cells, an empty share');
+    assert.ok(lines[1].endsWith(',83.33%,yes'), lines[1]);
+});
 
 test('orderedRows: display order, the groups with 0 cells among them, presence and origin, each row\'s place', () => {
     const { rows } = ordered({ partitionings: [obs('x')], order: { keys: [['c:Gone'], ['c:B']] },
@@ -249,7 +256,7 @@ test('an off row: its class, its mark, its title and the foot count; an inner gr
     const by = Object.fromEntries(rows.map((r) => [r.name, M.rowDecor(r, ctx)]));
     assert.equal(by.T.classes['cgg-row--off'], true);
     assert.deepEqual(by.T.offMark, { by: [] });
-    assert.equal(by.T.title, 'T: off, 12 cells; they still count in the rest of other groups; position 2 of 3 Custom: off.');
+    assert.equal(by.T.title, 'T: off, 12 cells left out of plots, counts and every rest; position 2 of 3 Custom: off.');
     assert.equal(by.B.offMark, null);
     assert.equal(by.B.classes['cgg-row--off'], false);
     assert.deepEqual(M.footCounts(rows), { custom: 2, off: 1, empty: 0 });

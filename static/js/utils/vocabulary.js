@@ -870,7 +870,7 @@ const orderInList = Object.freeze({
     }),
     off: Object.freeze({
         turnOff: 'Turn off', turnOn: 'Turn on',
-        turnOffTitle: 'Do not show this group in plots and lists. Its cells still count in the rest of the other groups.',
+        turnOffTitle: 'Leave this group out of every plot that uses the grouping. Its cells are not drawn or counted there and are not in the rest of other groups. Tables keep them, in no group.',
         turnOnTitle: 'Show this group in plots and lists again.',
         collectedTitle: 'The collected small group is controlled in Settings, Small groups.',
         offIn: (by) => `Off in ${by.map((t) => `'${t}'`).join(', ')}. Turn it on there.`,
@@ -878,10 +878,10 @@ const orderInList = Object.freeze({
         hoverOff: (name) => `${name} (turned off)`,
         tag: 'Group off', groupOffText: (name, grouping) => `'${name}' is turned off in '${grouping}'.`,
         mark: 'off', foot: (n) => `${fmt(n)} off`,
-        rowTitle: (name, cells, at, n) => `${name}: off, ${fmt(cells)} ${cells === 1 ? 'cell' : 'cells'}; they still count in the rest of other groups; position ${fmt(at)} of ${fmt(n)}`,
+        rowTitle: (name, cells, at, n) => `${name}: off, ${fmt(cells)} ${cells === 1 ? 'cell' : 'cells'} left out of plots, counts and every rest; position ${fmt(at)} of ${fmt(n)}`,
         status: (n, cells) => `${n === 1 ? '1 group' : `${fmt(n)} groups`} off (${fmt(cells)} cells)`, allOff: 'Every group is off.',
         said: Object.freeze({
-            off: (name, cells) => `Turned off ${name}. Its ${fmt(cells)} cells still count in the rest.`, on: (name) => `Turned on ${name}.`,
+            off: (name, cells) => `Turned off ${name}. Its ${fmt(cells)} cells are left out of plots, counts and every rest.`, on: (name) => `Turned on ${name}.`,
             all: (n) => (n === 1 ? '1 group turned on.' : `${fmt(n)} groups turned on.`)
         }),
         undo: Object.freeze({ off: (name) => `turn off group ${name}`, on: (name) => `turn on group ${name}`, all: 'turn all groups on' })

@@ -2,7 +2,8 @@
 group, its cells stay in it for every count. Turning a group off is a display fact (`off: true` in the group's entry): nothing is
 asked of the server.
 
-1.  A Cell Plot coloured by the grouping: no legend entry for the group, its cells drawn as cells in no group.
+1.  A Cell Plot coloured by the grouping: the cells of a group that is off are not drawn (no point, no legend entry, no gray trace),
+    the cells truly in no group keep their gray trace, and the plot says what it left out.
 2.  A Gene Plot coloured by a statistic of one group: the group is not listed, a plot that holds it says "Group off" and asks for
     nothing, and draws again by itself when the group is turned on.
 
@@ -19,7 +20,7 @@ else:
 
 from annzarro.tests.browser import waits  # noqa: E402
 from annzarro.tests.browser.test_cell_group_plots import (  # noqa: E402,F401  (fixtures: served, page)
-    C, GA, P, TYPES, _computes, _grouping, _open, _plot, _traces, _wait_legend, by, page, served)
+    C, CELL_TYPE, GA, P, TYPES, _computes, _grouping, _open, _plot, _traces, _wait_legend, by, page, served)
 from annzarro.tests.browser.test_memory_guard import until  # noqa: E402
 
 G = f'.tile[data-tile-id="{GA}"]'
@@ -36,22 +37,52 @@ def _names(page):
     return [t[0] for t in _traces(page)]
 
 
-def test_a_cell_plot_draws_a_group_that_is_off_as_cells_in_no_group_and_follows_the_switch(page, served):
+def _points(page):
+    """The cells drawn: every trace's points, but not the one-point proxies of the legend and not the focus marker."""
+    return page.evaluate("""(t) => { const gd = document.querySelector(t + ' .js-plotly-plot');
+        return gd.data.filter((d) => d.name !== 'Focused Cell' && !(d.showlegend !== false && (d.x || []).length === 1 && d.legendgroup))
+            .reduce((n, d) => n + (d.x ? d.x.filter((v) => v !== null).length : 0), 0); }""", C)
+
+
+def _strip(page):
+    return page.evaluate("(t) => [...document.querySelectorAll(t + ' .plot-status *')].map((e) => (e.getAttribute('title') || '') + ' ' + (e.dataset.pop || '')).join(' ') + document.querySelector(t + ' .plot-status').textContent", C)
+
+
+def test_a_cell_plot_does_not_draw_the_cells_of_a_group_that_is_off_and_follows_the_switch(page, served):
     _open(page, served, {P: _plot(color=by(GA)), GA: _grouping(groupOverrides=[OFF])}, open_ids=(P, GA))
     _wait_legend(page, ["B cell"])
     names = _traces(page)
     assert "NK cell" not in [n[0] for n in names], names
-    grey = [n for n in names if n[0] == "Not in any group"]
-    assert grey and grey[0][2] == 200, names                     # the 200 NK cells are drawn, as cells in no group
+    assert "Not in any group" not in [n[0] for n in names], "the cells of a group that is off are not drawn at all, not even gray"
     assert [n[0] for n in names if n[0] in TYPES] == [t for t in TYPES if t != "NK cell"], "the other groups keep their order"
+    assert _points(page) == 1000, "1,200 cells, 200 of them in the group that is off"
     asked = len(_computes(page))
-    # turned on again: the group is back in the legend, with its colour, and nothing was asked
+    # turned on again: the group is back in the legend, with its colour, every cell is drawn, and nothing was asked
     _set_overrides(page, [])
     _wait_legend(page, ["NK cell"])
-    assert "Not in any group" not in _names(page)
+    assert _points(page) == 1200
     waits.expect_stays(lambda: len(_computes(page)) == asked, "a switch asks the server for nothing", page=page, seconds=0.8)
     _set_overrides(page, [OFF])
     until(page, "([t]) => { const gd = document.querySelector(t + ' .js-plotly-plot'); return !!gd && !gd.data.some(d => d.name === 'NK cell'); }", [C])
+    assert _points(page) == 1000
+
+
+def test_cells_truly_in_no_group_keep_their_gray_trace_when_a_group_is_off(page, served):
+    # Dendritic (45) and Platelet (5) are left out of the grouping: 50 cells in no group
+    part = {"source": CELL_TYPE["source"], "levels": ["c:B cell", "c:T cell", "c:NK cell", "c:Monocyte"], "rest": "exclude"}
+    _open(page, served, {P: _plot(color=by(GA)), GA: _grouping(partitionings=[part], groupOverrides=[OFF])}, open_ids=(P, GA))
+    _wait_legend(page, ["B cell", "Not in any group"])
+    names = _traces(page)
+    assert "NK cell" not in [n[0] for n in names]
+    assert [n for n in names if n[0] == "Not in any group"][0][2] == 50, names
+    assert _points(page) == 1200 - 200
+
+
+def test_the_plot_says_how_many_cells_of_which_groups_it_leaves_out(page, served):
+    _open(page, served, {P: _plot(color=by(GA)), GA: _grouping(groupOverrides=[OFF])}, open_ids=(P, GA))
+    _wait_legend(page, ["B cell"])
+    text = _strip(page)
+    assert "200" in text and "turned off in 'Grouping 1'" in text, text
 
 
 # ------------------------------------------------------------------ 2. a Gene Plot holding the group
@@ -96,3 +127,15 @@ def test_a_cell_table_column_and_export_cells_leave_the_cells_of_a_group_that_is
     assert len(cells) - 1 == 1200, "every cell keeps its row"
     assert "NK cell" not in {row[1] for row in cells[1:]} and "B cell" in {row[1] for row in cells[1:]}
     assert sum(1 for row in cells[1:] if row[1] == "Not in any group") == 200 or sum(1 for row in cells[1:] if row[1] in ("", "Not in any group")) == 200
+
+
+def test_a_3d_cell_plot_does_not_draw_the_cells_of_a_group_that_is_off(page, served):
+    from annzarro.tests.browser.test_cell_group_plots import UMAP_X
+    z = {"type": "obsm", "key": "X_wide", "column": "0"}
+    _open(page, served, {P: _plot(color=by(GA), z=z), GA: _grouping(groupOverrides=[OFF])}, open_ids=(P, GA))
+    _wait_legend(page, ["B cell"])
+    names = _traces(page)
+    assert "NK cell" not in [n[0] for n in names], names
+    assert page.evaluate("(t) => document.querySelector(t + ' .js-plotly-plot').data.some((d) => d.type === 'scatter3d')", C)
+    assert _points(page) == 1000
+    del UMAP_X
