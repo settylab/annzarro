@@ -785,4 +785,42 @@ const plotPanel = Object.freeze({
     view3dOnHelp: 'The plot is in 3D; click to go back to 2D'
 });
 
-export const VOCABULARY = Object.freeze({ aggregation, plotPanel, range, view3d, word, plural, never, phrase, count, cellGene, countPlot, countSets, cellExport, progress, reasons, gateRefusal, table, sourceType });
+/**
+ * A factor's order and the switch to a grouping of its own (UX 3, 6.2): the Order field of the factor editor, the card's
+ * summary words, the one-factor and leftover-rule notes, Edit names and order…, Open grouping. US spelling.
+ */
+const factorOrder = Object.freeze({
+    label: 'Order',
+    options: Object.freeze({ default: 'Default', size: 'By cells', name: 'By name' }),
+    reverse: 'Reverse',
+    help: Object.freeze({
+        default: 'The dataset\'s order.',
+        defaultKept: 'The order of the kept levels.',
+        defaultGrouping: (title) => `The order of the grouping ${title}.`,
+        defaultReversed: 'The dataset\'s order, reversed.',
+        size: 'Most cells first. Follows the cells shown.',
+        sizeReversed: 'Fewest cells first. Follows the cells shown.',
+        name: 'A to Z, T2 before T10.',
+        nameReversed: 'Z to A, T10 before T2.'
+    }),
+    summary: Object.freeze({ size: 'by cells', name: 'by name', reverse: 'reversed', sizeReversed: 'by cells, reversed', nameReversed: 'by name, reversed' }),
+    link: 'Edit names and order…',
+    linkHelp: (factor) => `For an order of your own: makes ${factor} a grouping of its own, beside this one. Names and colors carry over.`,
+    linkRefused: 'Groupings nest at most 4 deep, and this one is at the limit.',
+    oneFactor: 'With one factor, the groups are its levels. Order them in the group list (Order ▾, or drag).',
+    leftover: (rule) => `Order: ${rule}.`,
+    leftoverReset: 'Reset',
+    leftoverResetHelp: 'Back to the default order of this factor',
+    openGrouping: 'Open grouping',
+    openGroupingHelp: (title) => `Open ${title} and go to its groups`,
+    switched: (factor, title) => `${factor} is now the grouping "${title}", beside this one. Its names, colors and order are edited there.`,
+    undo: Object.freeze({
+        size: 'order levels by cells',
+        name: 'order levels by name',
+        reverse: 'reverse level order',
+        default: 'default level order',
+        use: (title, factor) => `use grouping ${title} for ${factor}`
+    })
+});
+
+export const VOCABULARY = Object.freeze({ aggregation, factorOrder, plotPanel, range, view3d, word, plural, never, phrase, count, cellGene, countPlot, countSets, cellExport, progress, reasons, gateRefusal, table, sourceType });

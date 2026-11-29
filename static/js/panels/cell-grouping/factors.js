@@ -18,6 +18,9 @@ import { parseLevelId, RESERVED } from '../../utils/level-id.js';
 import { wouldLoop, loopReason } from '../../utils/panel-references.js';
 import { SCORE_TYPE } from '../../utils/score-source.js';
 import { cellGroupType } from '../../utils/cell-group-source.js';
+import { ruleOf } from '../../utils/order-schema.js';
+import { factorLevelOrder, setOrder, rekeyOrder } from '../../utils/grouping-order.js';
+import { MAX_NESTING } from '../../utils/cell-grouping.js';
 
 const W = VOCABULARY.word;
 const fmt = (n) => Number(n).toLocaleString('en-US');
@@ -262,7 +265,97 @@ export function factorSummary(p, info) {
     const parts = [kind];
     if (kind === 'binned') parts.push(METHOD_LABEL[p.binning.method] || p.binning.method);
     if (info && Array.isArray(info.levels)) parts.push(VOCABULARY.count(info.levels.length, 'level'));
+    const rule = orderSummary(p);
+    if (rule) parts.push(rule);
     return parts.join(' · ');
+}
+
+// ---------------------------------------------------------------------------------------------- a factor's order rule (UX 3.1)
+
+const FO = VOCABULARY.factorOrder;
+
+/** A factor's rule as the editor shows it: `{by: 'size'|'name'|null, reverse}`. A binned factor has none. */
+export function factorRule(p) {
+    if (!p || p.binning) return { by: null, reverse: false };
+    const { rule, reverse } = ruleOf(p.order);
+    return { by: rule, reverse };
+}
+
+/** The card's words for the rule ("by cells", "by name, reversed", "reversed"), or '' at the default. */
+export function orderSummary(p) {
+    const { by, reverse } = factorRule(p);
+    if (by) return reverse ? FO.summary[`${by}Reversed`] : FO.summary[by];
+    return reverse ? FO.summary.reverse : '';
+}
+
+/**
+ * The help line under the Order field.
+ * @param {Object} p
+ * @param {{groupingTitle?: string}} [ctx] - the title of the grouping when the factor is one
+ */
+export function orderHelp(p, { groupingTitle = '' } = {}) {
+    const { by, reverse } = factorRule(p);
+    if (by === 'size') return reverse ? FO.help.sizeReversed : FO.help.size;
+    if (by === 'name') return reverse ? FO.help.nameReversed : FO.help.name;
+    if (reverse) return FO.help.defaultReversed;
+    if (groupingTitle) return FO.help.defaultGrouping(groupingTitle);
+    return Array.isArray(p.levels) ? FO.help.defaultKept : FO.help.default;
+}
+
+/**
+ * The factor `i` with its rule changed to `{by, reverse}` (`by` null: the default order): the new partitionings and the
+ * undo label, or null when nothing changes. Written through the model's `setOrder`: a rule is a field of the factor, so
+ * no group is recomputed and no request is sent.
+ * @returns {?{partitionings: Object[], label: string}}
+ */
+export function withFactorRule(recipe, i, { by, reverse }, { toggled = false } = {}) {
+    const rule = {};
+    if (by) rule.by = by;
+    if (reverse) rule.reverse = true;
+    const made = setOrder(recipe, i, Object.keys(rule).length ? rule : null);
+    if (!made) return null;
+    const label = toggled ? FO.undo.reverse : by === 'size' ? FO.undo.size : by === 'name' ? FO.undo.name : FO.undo.default;
+    return { partitionings: made.patch.partitionings, label };
+}
+
+// ---------------------------------------------------------------------------------------------- a factor as its own grouping (UX 3.2)
+
+/** Whether Edit names and order… is offered: a categorical column factor of a grouping of two or more factors. */
+export function canSwitchToGrouping(recipe, i) {
+    const p = recipe && recipe.partitionings[i];
+    return !!p && recipe.partitionings.length >= 2 && factorKind(p) === 'categorical';
+}
+
+/**
+ * The recipe of the grouping a factor becomes: that one factor as it is (`source`, kept levels, `rest`, renames and colors,
+ * the existing colors included) and its rule as the grouping's order.
+ */
+export function groupingOfFactor(p) {
+    const { order, ...factor } = p;
+    const out = { partitionings: [JSON.parse(JSON.stringify(factor))] };
+    if (order) out.order = JSON.parse(JSON.stringify(order));
+    return out;
+}
+
+/**
+ * The outer grouping after the switch: factor `i` is the grouping `id`, with no kept levels, renames, colors or rule of its
+ * own, and its saved order and group settings are rekeyed to the groups it has now.
+ * @returns {Object} the whole next recipe
+ */
+export function useGroupingFor(recipe, i, id) {
+    const partitionings = recipe.partitionings.map((p, k) => (k === i ? groupingFactor(id) : p));
+    const next = { ...recipe, partitionings };
+    const rekeyed = rekeyOrder(recipe, i);
+    if (rekeyed) for (const [field, value] of Object.entries(rekeyed.patch)) next[field] = value;
+    return next;
+}
+
+/**
+ * Why the switch is refused, or null: the grouping would sit in a chain deeper than the nesting limit. `above` counts the
+ * groupings that use this one in the longest chain, `below` the groupings in the chain under it, itself included.
+ */
+export function switchRefusal(above, below) {
+    return above + Math.max(below, 2) > MAX_NESTING + 1 ? FO.linkRefused : null;
 }
 
 /**
@@ -313,6 +406,7 @@ export function tickNone(p) {
 }
 
 /** The ticked levels by their cells, most first. */
+// export-unused-ok: no longer in the editor (the factor's rule, By cells, replaced it); the old pure helper stays with its Node test
 export function sortByCells(p, info) {
     const counts = new Map((info.levels || []).map((id, i) => [id, info.counts && typeof info.counts[i] === 'number' ? info.counts[i] : 0]));
     const ticked = [...tickedOf(p, info)];
@@ -321,6 +415,7 @@ export function sortByCells(p, info) {
 }
 
 /** A ticked level one place up (-1) or down (+1) in the order (SHR-10). */
+// export-unused-ok: no longer in the editor (a custom order is a grouping of its own); the old pure helper stays with its Node test
 export function moveLevel(p, info, id, by) {
     const ticked = [...tickedOf(p, info)];
     const i = ticked.indexOf(id);
@@ -369,7 +464,24 @@ export function levelRows(p, info, defaults) {
     for (const id of ticked) row(id, true, true);
     for (const id of categoriesOf(info)) if (!tickedSet.has(id)) row(id, false, true);
     for (const id of info.levels || []) if (!isCategory(id)) row(id, null, false);
-    return rows;
+    return ruleOrdered(p, info, rows);
+}
+
+/**
+ * The rows in the factor's rule (UX 3.1): the ticked first, the unticked after, the reserved last, each block in the rule's
+ * order. Without a rule, as given (a kept list keeps its own order). Orders a factor's levels with the model's.
+ */
+function ruleOrdered(p, info, rows) {
+    const { by, reverse } = factorRule(p);
+    if (!by && !reverse) return rows;
+    const ids = rows.map((r) => r.id);
+    const known = new Set(info.levels || []);
+    const reading = { partitionings: [{ levels: ids, counts: rows.map((r) => (known.has(r.id) && typeof r.n === 'number' ? r.n : 0)),
+        order: info.order }], groups: [] };
+    const shown = new Map(rows.map((r) => [r.id, r.label]));
+    const rank = new Map(factorLevelOrder({ partitionings: [p] }, reading, 0, (_, id) => shown.get(id)).map((id, k) => [id, k]));
+    const block = (r) => (r.ticked === null ? 2 : r.ticked ? 0 : 1);
+    return [...rows].sort((a, b) => block(a) - block(b) || rank.get(a.id) - rank.get(b.id));
 }
 
 
