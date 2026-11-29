@@ -43,14 +43,14 @@ PANELSETS = DOCS / "_static" / "panelsets" / "tutorials"
 STORE = "bm_aging_annzarro.zarr"
 NAME = "gene-set-analysis"
 
-HSC = "HSPC_Old_1#GAAGCCCGTGGCTCTG-1"
+CELL = "Mature_Young_2#TCAATTCAGTGAGGCT-1"      # the monocyte the other tutorials lock
 FC = "kompot_de_Young_to_Old_fold_change"
 MAHAL = "kompot_de_Young_to_Old_mahalanobis"
 LFC = "kompot_de_Young_to_Old_mean_lfc"
 ISDE = "kompot_de_Young_to_Old_is_de"
-FC_LABEL = f"{FC}: {HSC}"
+FC_LABEL = f"{FC}: {CELL}"
 # No taxonomy id: the reader checks what the panel finds for Species
-CONST = {"focusedGene": "H2-Q7", "focusedCell": HSC}
+CONST = {"focusedGene": "H2-Q7", "focusedCell": CELL}
 
 TBL, PLOT = "gene-table-s", "gene-plot-s"
 
@@ -65,9 +65,9 @@ def var(key: str) -> dict:
 
 def start_view() -> dict:
     cfgs = {
-        TBL: {"id": TBL, "title": "Up in old, DE, rising in the HSC", "columns": [var(MAHAL), var(LFC)]},
+        TBL: {"id": TBL, "title": "Up in old, DE, rising in the monocyte", "columns": [var(MAHAL), var(LFC)]},
         PLOT: {"id": PLOT, "title": "Volcano: the table's genes in colour", "x": var(LFC), "y": var(MAHAL),
-               "z": None, "color": {"type": "layer", "key": FC, "column": HSC, "locked": True},
+               "z": None, "color": {"type": "layer", "key": FC, "column": CELL, "locked": True},
                "colorScale": "RdBu", "centeringActive": True, "pointSize": 6, "pointOpacity": 0.9,
                "highlightFocusedGene": True, "tableFilter": TBL, "removeNonTableEntries": False},
     }
@@ -163,6 +163,14 @@ def criterion(page, n, col, cond, val):
     page.wait_for_timeout(1500)
 
 
+def shot_in_tile(page, tile_sel, loc, path):
+    """A section of the panel as it shows in the tile: its box cut where the tile ends (the rest is other panels' space)."""
+    loc.scroll_into_view_if_needed()
+    b, t = loc.bounding_box(), page.locator(tile_sel).bounding_box()
+    top, bottom = max(b["y"], t["y"]), min(b["y"] + b["height"], t["y"] + t["height"])
+    page.screenshot(path=str(path), clip={"x": b["x"], "y": top, "width": b["width"], "height": bottom - top})
+
+
 def shoot(sh, store: str) -> None:
     log = sh.log.append
     log(f"date of the shots: {date.today().isoformat()}")
@@ -198,7 +206,7 @@ def shoot(sh, store: str) -> None:
     tab("var")
     tick(ISDE)
     tab("layers")
-    add(HSC, FC)
+    add(CELL, FC)
     page.locator(f"{t} button", has_text="Apply Changes").click()
     sh.ready(page)
     toggle_controls(sh, page, TBL)
@@ -210,8 +218,8 @@ def shoot(sh, store: str) -> None:
         log(f"set: after condition {i + 1} ({col} {cond} {val}): {rows_passing(page)} genes")
     sh.ready(page)
     n = rows_passing(page)
-    if n != 52:
-        fail(f"the four conditions keep {n} genes, expected 52")
+    if n != 56:
+        fail(f"the four conditions keep {n} genes, expected 56")
     clean(page)
     full(page, OUT / f"{NAME}-set.png")
 
@@ -275,14 +283,21 @@ def shoot(sh, store: str) -> None:
         page.wait_for_timeout(800)
     log("STRING GO Process rows: " + json.dumps(rows("string-enrichment")))
     clean(page)
-    section("string-enrichment").screenshot(path=str(OUT / f"{NAME}-string.png"))
+    shot_in_tile(page, GS, section("string-enrichment"), str(OUT / f"{NAME}-string.png"))
     log("g:Profiler: " + section("gprofiler-gost").inner_text()[:300].replace("\n", " | "))
     log("g:Profiler rows: " + json.dumps(rows("gprofiler-gost")))
-    section("gprofiler-gost").screenshot(path=str(OUT / f"{NAME}-gprofiler.png"))
+    shot_in_tile(page, GS, section("gprofiler-gost"), str(OUT / f"{NAME}-gprofiler.png"))
     log("network: " + section("string-network").inner_text()[:400].replace("\n", " | "))
-    section("string-network").screenshot(path=str(OUT / f"{NAME}-network.png"))
+    # the section's picture, as the service returned it (the section scrolls inside the tile, so it is drawn on a page of its own)
+    svg = page.evaluate(f"""async () => {{ const img = document.querySelector('{GS} .gs-section[data-section="string-network"] .gs-network img');
+        return await (await fetch(img.src)).text(); }}""")
+    net = page.context.new_page()
+    net.set_viewport_size({"width": 1400, "height": 1100})
+    net.set_content(f'<body style="margin:0;background:white">{svg}</body>')
+    net.locator("svg").first.screenshot(path=str(OUT / f"{NAME}-network.png"))
+    net.close()
     log("card: " + section("mygene-card").inner_text()[:400].replace("\n", " | "))
-    section("mygene-card").screenshot(path=str(OUT / f"{NAME}-card.png"))
+    shot_in_tile(page, GS, section("mygene-card"), str(OUT / f"{NAME}-card.png"))
     # the service's own page, and the CSV
     href = section("string-enrichment").locator("a[title^='Open in']").first.get_attribute("href")
     log(f"STRING open link: {href[:160]}")
@@ -294,19 +309,21 @@ def shoot(sh, store: str) -> None:
     log(f"CSV {dl.value.suggested_filename}: {len(lines) - 1} rows; header {lines[0][:200]}; first {lines[1][:200]}")
     page.locator(f'{GS} .gs-links__list button:has-text("Show list")').click()
     page.wait_for_selector(f"{GS} .gs-links__table tbody tr")
-    section("links").screenshot(path=str(OUT / f"{NAME}-links.png"))
+    shot_in_tile(page, GS, section("links"), str(OUT / f"{NAME}-links.png"))
     save(f"{NAME}-results", {"v": 1, "constants": dict(CONST),
                              "layout": json.loads(page.evaluate("JSON.stringify(PanelManager.saveLayout())"))},
          "Gene set analysis: the set and its panel")
 
     # 4. Change a threshold: stale, then Run again
     box = page.locator(f"{t} .dtsb-criteria").nth(3).locator("input.dtsb-value").first
-    box.fill("0.3")
+    box.fill("0.1")
     box.press("Tab")
     page.wait_for_timeout(1500)
     sh.ready(page)
     n2 = rows_passing(page)
-    log(f"threshold 0.3: {n2} genes")
+    log(f"threshold 0.1: {n2} genes")
+    if n2 != 36:
+        fail(f"the threshold 0.1 keeps {n2} genes, expected 36")
     until(page, f"() => /Selection changed/.test(document.querySelector('{GS} .gs-bar__text').textContent)",
           "the stale notice", 60)
     log("stale bar: " + page.locator(f"{GS} .gs-bar__text").inner_text())
@@ -339,7 +356,7 @@ def shoot(sh, store: str) -> None:
     log("rerun network: " + section("string-network").inner_text()[:300].replace("\n", " | "))
     clean(page)
     page.locator(f"{GS} .gs-bar").screenshot(path=str(OUT / f"{NAME}-rerun-bar.png"))
-    section("string-enrichment").screenshot(path=str(OUT / f"{NAME}-string-rerun.png"))
+    shot_in_tile(page, GS, section("string-enrichment"), str(OUT / f"{NAME}-string-rerun.png"))
     page.context.close()
 
 

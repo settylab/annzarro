@@ -38,18 +38,18 @@ VIEWS = HERE / "views"
 PANELSETS = DOCS / "_static" / "panelsets" / "tutorials"
 STORE = "bm_aging_annzarro.zarr"
 
-HSC = "HSPC_Old_1#GAAGCCCGTGGCTCTG-1"      # the example HSC of the other tutorials
-MONO = "Mature_Young_2#TCAATTCAGTGAGGCT-1"  # the example monocyte
+MONO = "Mature_Young_2#TCAATTCAGTGAGGCT-1"  # the example monocyte of the other tutorials
+LMPP = "HSPC_Old_2#ACTCTCGCAAACCGGA-1"      # the LMPP the focus moves to in step 6
 GENE = "H2-Q7"
 FC = "kompot_de_Young_to_Old_fold_change"
 MAHAL = "kompot_de_Young_to_Old_mahalanobis"
 LFC = "kompot_de_Young_to_Old_mean_lfc"
 RHO = "spearman_fold_change"
-CONST = {"focusedGene": GENE, "focusedCell": HSC, "taxonomyId": "10090"}
+CONST = {"focusedGene": GENE, "focusedCell": MONO, "taxonomyId": "10090"}
 
 TBL, PLOT, GS = "gene-table-g", "gene-plot-g", "gene-set-g"
 RHO_LABEL = f"{RHO}: {GENE}"            # the column headers the chooser makes
-FC_LABEL = f"{FC}: {HSC}"
+FC_LABEL = f"{FC}: {MONO}"
 
 
 def T(tid: str) -> str:
@@ -64,7 +64,7 @@ def start_view() -> dict:
     """Where the tutorial starts: a gene table of two var columns, a volcano filtered by the
     table (genes outside it grey) and a Gene Set Analysis panel following the table."""
     cfgs = {
-        TBL: {"id": TBL, "title": "Genes like H2-Q7 that rise in this HSC",
+        TBL: {"id": TBL, "title": "Genes like H2-Q7 that rise in this monocyte",
               "columns": [var(MAHAL), var(LFC)]},
         PLOT: {"id": PLOT, "title": "Volcano: genes in the table coloured by rho with H2-Q7, the rest grey",
                "x": var(LFC), "y": var(MAHAL), "z": None,
@@ -263,7 +263,7 @@ def shoot(sh, store: str) -> None:
     clean(page)
     page.locator(f"{t} .table-controls").first.screenshot(path=str(OUT / "gene-groups-chooser-varp.png"))
     tab("layers")
-    add(HSC, FC)
+    add(MONO, FC)
     clean(page)
     page.locator(f"{t} .table-controls").first.screenshot(path=str(OUT / "gene-groups-chooser-layer.png"))
     page.locator(f"{t} button", has_text="Apply Changes").click()
@@ -278,15 +278,23 @@ def shoot(sh, store: str) -> None:
     # 2. Conditions on those columns
     page.locator(f"{t} button", has_text="Add Condition").first.click()
     page.wait_for_timeout(800)
-    criterion(page, 0, RHO_LABEL, "Greater Than", 0.4)
+    criterion(page, 0, RHO_LABEL, "Greater Than", 0.3)
     page.locator(f"{t} button", has_text="Add Condition").first.click()
     page.wait_for_timeout(800)
-    criterion(page, 1, FC_LABEL, "Greater Than", 0.2)
+    criterion(page, 1, FC_LABEL, "Greater Than", 0.1)
     sh.ready(page)
     n_rows, n_plot = rows_passing(page), plot_in_table(page)
-    log(f"filter rho > 0.4 AND fc(HSC) > 0.2: {info(page)}; rows passing {n_rows}; volcano colours {n_plot}")
+    log(f"filter rho > 0.3 AND fc(monocyte) > 0.1: {info(page)}; rows passing {n_rows}; volcano colours {n_plot}")
+    if n_rows != 29:
+        fail(f"rho > 0.3 and fold change > 0.1 keep {n_rows} genes, expected 29")
+    log("first entry: " + json.dumps(page.evaluate(f"() => window.PanelManager.getPanel('{TBL}').getConfig().currentEntries[0]"))[:400])
     if n_plot != n_rows:
         fail(f"the volcano colours {n_plot} genes, the table passes {n_rows}")
+    ys = page.evaluate(f"""() => {{ const g = document.querySelector('{T(PLOT)} .js-plotly-plot'); const out = [];
+        for (const t of g._fullData) {{ const c = t.marker && t.marker.color;
+            if (Array.isArray(c) && t.customdata) c.forEach((v, i) => {{ if (typeof v === 'number' && Number.isFinite(v)) out.push(t.y[i]); }}); }}
+        return out; }}""")
+    log(f"volcano: {len(ys)} coloured genes, {sum(1 for y in ys if y > 5.82)} with Mahalanobis above 5.82")
     gs = gs_state(page)
     log(f"gene set source: {gs['source']}")
     if gs["source"]["count"] != n_rows:
@@ -322,10 +330,13 @@ def shoot(sh, store: str) -> None:
          "Gene groups: filtered")
 
     # 4. Tighten a threshold: the table, the volcano and the gene set panel follow
-    set_value(page, 0, 0.5)
+    set_value(page, 0, 0.4)
     sh.ready(page)
     n_rows2, n_plot2 = rows_passing(page), plot_in_table(page)
-    log(f"filter rho > 0.5: {info(page)}; rows {n_rows2}; volcano colours {n_plot2}")
+    log(f"filter rho > 0.4: {info(page)}; rows {n_rows2}; volcano colours {n_plot2}")
+    if n_rows2 != 15:
+        fail(f"rho > 0.4 keeps {n_rows2} genes, expected 15")
+    log("tightened genes: " + json.dumps(page.evaluate(f"[...document.querySelectorAll('{T(TBL)} tbody tr')].map(r => r.innerText.split(String.fromCharCode(9))[0].trim()).filter(x => x)")))
     if n_plot2 != n_rows2:
         fail(f"after the change the volcano colours {n_plot2}, the table passes {n_rows2}")
     until(page, f"() => /Selection changed|changed/.test(document.querySelector('{T(GS)} .gs-bar__text').textContent)",
@@ -351,14 +362,14 @@ def shoot(sh, store: str) -> None:
 
     # 5. Focus another cell: the column keeps its cell, the group and the results stay
     before = (headers(page), rows_passing(page), gs_state(page)["snapshot"]["hash"])
-    focus_cell(sh, page, MONO)
+    focus_cell(sh, page, LMPP)
     page.wait_for_timeout(2500)
     sh.ready(page)
     focused = page.evaluate("document.getElementById('focused-cell').value")
     after = (headers(page), rows_passing(page), gs_state(page)["snapshot"]["hash"])
     log(f"refocus: focused cell {focused}; headers {after[0]}; rows {after[1]}; {info(page)}")
-    if focused != MONO:
-        fail(f"the focused cell is {focused}, not {MONO}")
+    if focused != LMPP:
+        fail(f"the focused cell is {focused}, not {LMPP}")
     if before != after:
         fail(f"focusing another cell changed the table: {before} -> {after}")
     if gs_state(page)["stale"]:
@@ -366,7 +377,7 @@ def shoot(sh, store: str) -> None:
     clean(page)
     clip(page, OUT / "gene-groups-refocused-header.png", ["#focused-cell", f"{T(TBL)} .dataTables_scrollHead",
                                                            f"{T(TBL)} .dataTables_info"])
-    # the chooser now offers the monocyte as well, beside the HSC the table already holds
+    # the chooser now offers the monocyte as well, beside the monocyte the table already holds
     toggle_controls(sh, page, TBL)
     tab("layers")
     ticked = page.evaluate(f"[...document.querySelectorAll('{t} .tab-pane.active .az-entity-group label')]"
@@ -374,8 +385,8 @@ def shoot(sh, store: str) -> None:
     offered = page.evaluate(f"[...document.querySelectorAll('{t} .tab-pane.active .az-entity-item option')]"
                             f".map(o => o.value)")
     log(f"refocus: layer chooser ticks {ticked}, add row offers {offered}")
-    if MONO not in offered or HSC not in ticked:
-        fail(f"after the refocus the add row should offer the monocyte {MONO} and keep the HSC column: {ticked} / {offered}")
+    if LMPP not in offered or MONO not in ticked:
+        fail(f"after the refocus the add row should offer the LMPP {LMPP} and keep the monocyte column: {ticked} / {offered}")
     clean(page)
     page.locator(f"{t} .table-controls").first.screenshot(path=str(OUT / "gene-groups-chooser-after.png"))
     page.context.close()
