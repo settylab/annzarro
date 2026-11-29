@@ -8,6 +8,9 @@ with the release after it. Older releases are listed on
 
 ## Unreleased
 
+### Fixed
+- **A plot that a newer load replaced while it was drawing no longer reports an error.** Opening a panel set with several Cell Plots linked to one Cell Table could log "Error loading plot data" after the plots had drawn (`Cannot read properties of null (reading 'values')`); the plots themselves were right. The older load now stops quietly once a newer one has taken over.
+
 ### Docs
 - **The gene-signature tutorial asks about monocytes.** "Gene signatures from cut-offs, scored on every cell" now builds its two gene lists from the monocyte fold change and the fraction of monocytes that express each gene, scores them where they are expressed and across ages, and follows them along the LMPP to monocyte lineage. All screenshots and the start link are new.
 

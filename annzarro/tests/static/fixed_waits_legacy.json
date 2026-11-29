@@ -1,5 +1,5 @@
 {
- "comment": "Fixed waits (wait_for_timeout, time.sleep, asyncio.sleep) per browser or e2e test file on the 0.8.0 bundle base (59b13127). A ceiling that can only fall: a file not listed has 0. New waits go through browser/waits.py expect_stays.",
+ "comment": "Fixed waits (wait_for_timeout, time.sleep, asyncio.sleep, threading.Event().wait) per browser or e2e test file on the 0.8.0 bundle base (59b13127). A ceiling that can only fall: a file not listed has 0. New waits go through browser/waits.py expect_stays.",
  "ceilings": {
   "browser/loading_helpers.py": 3,
   "browser/test_about_dialog.py": 5,
@@ -47,6 +47,7 @@
   "browser/test_focus_outside_subset.py": 4,
   "browser/test_focused_style.py": 16,
   "browser/test_focused_style_large.py": 6,
+  "browser/test_font_measure.py": 1,
   "browser/test_gene_paste_preview.py": 2,
   "browser/test_gene_score_layers.py": 9,
   "browser/test_gene_score_options.py": 11,
