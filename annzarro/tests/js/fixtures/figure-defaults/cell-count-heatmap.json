@@ -1,0 +1,117 @@
+{
+ "data": [
+  {
+   "type": "heatmap",
+   "x": [
+    0,
+    1,
+    2
+   ],
+   "y": [
+    0,
+    1
+   ],
+   "z": [
+    [
+     1,
+     2,
+     4
+    ],
+    [
+     0,
+     3,
+     5
+    ]
+   ],
+   "hovertext": [
+    [
+     "p × u<br>Cells: 1<br>Share: 0.067",
+     "q × u<br>Cells: 2<br>Share: 0.133",
+     "r × u<br>Cells: 4<br>Share: 0.267"
+    ],
+    [
+     "p × v<br>Cells: 0<br>Share: 0",
+     "q × v<br>Cells: 3<br>Share: 0.2",
+     "r × v<br>Cells: 5<br>Share: 0.333"
+    ]
+   ],
+   "hoverinfo": "text",
+   "hoverongaps": false,
+   "colorscale": "Viridis",
+   "colorbar": {
+    "title": {
+     "text": "Cell count"
+    }
+   }
+  }
+ ],
+ "layout": {
+  "paper_bgcolor": "rgba(0,0,0,0)",
+  "plot_bgcolor": "#ffffff",
+  "font": {
+   "color": "#000000",
+   "family": "\"Open Sans\", verdana, arial, sans-serif",
+   "size": 12
+  },
+  "uniformtext": {
+   "mode": "hide",
+   "minsize": 8
+  },
+  "margin": {
+   "l": 60,
+   "r": 20,
+   "t": 20,
+   "b": 50
+  },
+  "showlegend": false,
+  "xaxis": {
+   "color": "#000000",
+   "gridcolor": "#e6e6e6",
+   "zerolinecolor": "#cccccc",
+   "automargin": true,
+   "title": {
+    "text": "a"
+   },
+   "tickmode": "array",
+   "tickvals": [
+    0,
+    1,
+    2
+   ],
+   "ticktext": [
+    "p",
+    "q",
+    "r"
+   ],
+   "gridwidth": 1,
+   "showline": false
+  },
+  "yaxis": {
+   "color": "#000000",
+   "gridcolor": "#e6e6e6",
+   "zerolinecolor": "#cccccc",
+   "automargin": true,
+   "title": {
+    "text": "b"
+   },
+   "tickmode": "array",
+   "tickvals": [
+    0,
+    1
+   ],
+   "ticktext": [
+    "u",
+    "v"
+   ],
+   "autorange": "reversed",
+   "gridwidth": 1,
+   "showline": false
+  }
+ },
+ "legendShown": {
+  "entries": 0,
+  "shown": 0,
+  "more": 0,
+  "proxies": false
+ }
+}
