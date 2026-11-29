@@ -8,6 +8,9 @@ with the release after it. Older releases are listed on
 
 ## Unreleased
 
+### Fixed
+- **A plot that a newer load replaced while it was drawing no longer reports an error.** Opening a panel set with several Cell Plots linked to one Cell Table could log "Error loading plot data" after the plots had drawn (`Cannot read properties of null (reading 'values')`); the plots themselves were right. The older load now stops quietly once a newer one has taken over.
+
 ## 0.8.1 (2026-11-28)
 
 ### Added
