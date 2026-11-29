@@ -104,8 +104,6 @@ def _rotation_params():
                 marks.append(_xfail("S10: the Count Plot has no label rotation (rows 25-29)"))
             elif panel == "cell-count":
                 marks.append(_xfail("S8: the Count Plot's labels follow the camera on release only"))
-            elif rotation == "angle60":
-                marks.append(_xfail("S9: Angle 60 takes the anchor of the screen side, so the text runs into the scene from some cameras (M1 anchorFor)"))
             out.append(pytest.param(panel, view, rotation, id=f"{panel}-{view}-{rotation}", marks=marks))
     return out
 
@@ -318,3 +316,53 @@ def test_axes_fields_act_in_3d(page, served, panel, view):
     assert now["labels"] == 0 and now["zTicks"] == 0, f"Tick labels off leaves category or height labels: {now}"
     assert now["titles"] == 0, f"Axis titles off leaves titles: {now}"
     assert now["grid"] == [False, False, False], f"Grid lines off leaves grid on the scene axes: {now}"
+
+
+# ------------------------------------------------------------------ the centre-line rule: a rotated label is centred on its tick
+
+# each category label as drawn: where its tick is, the centre of its box on screen, its text's direction and the box's own size
+CENTRED = """(s) => { const g = document.querySelector(s); const sc = g._fullLayout.scene._scene; sc.drawAnnotations(sc);
+  const fl = g._fullLayout; const sz = fl._size; const d = fl.scene.domain; const svg = g.querySelector('.main-svg').getBoundingClientRect();
+  return sc.fullSceneLayout.annotations.map((a, i) => { const p = a._pdata; const el = g.querySelector(`g.annotation-scene[data-index="${i}"] rect.bg`);
+    if (!/^[xy] label$/.test(a.name) || !p || !el) return null; const r = el.getBoundingClientRect(); const bb = el.getBBox();
+    return { name: a.name, angle: a.textangle || 0, w: bb.width, h: bb.height,
+      tickX: sz.l + d.x[0] * sz.w + 0.5 * (1 + p[0] / p[3]) * sz.w * (d.x[1] - d.x[0]),
+      tickY: sz.t + (1 - d.y[1]) * sz.h + 0.5 * (1 - p[1] / p[3]) * sz.h * (d.y[1] - d.y[0]),
+      cx: (r.left + r.right) / 2 - svg.left, cy: (r.top + r.bottom) / 2 - svg.top }; }); }"""
+CENTRED_ROTATIONS = {"xvertical": {"rotation": "xvertical"}, "angle60": {"rotation": "angle", "angle": 60}, "angle-45": {"rotation": "angle", "angle": -45}}
+CENTRED_CAMERAS = [camera_at(azimuth, 30) for azimuth in (45, 135, 225, 315)]    # each category axis on each of its two edges
+
+
+def _centred_params():
+    out = []
+    for panel, view in CASES_3D:
+        for rotation in CENTRED_ROTATIONS:
+            marks = [_xfail("S10: no rotation in the Count Plot until M2")] if panel == "cell-count" else []
+            out.append(pytest.param(panel, view, rotation, id=f"{panel}-{view}-{rotation}", marks=marks))
+    return out
+
+
+@pytest.mark.parametrize("panel, view, rotation", _centred_params())
+def test_a_rotated_label_is_centred_on_its_tick(page, served, panel, view, rotation):
+    import math
+    p = _open(page, served, panel, view)
+    p.patch(page, labels3d=CENTRED_ROTATIONS[rotation])
+    assert p.rotation_applied(page, "xvertical" if rotation == "xvertical" else "angle60" if rotation == "angle60" else "across"), \
+        f"{panel} draws no {rotation} labels: the rotation was not applied"
+    gaps = []
+    for camera in CENTRED_CAMERAS:
+        p.turn_released(page, camera)
+        p.labels_rest(page)
+        until(page, "(s) => { const g = document.querySelector(s); return g._fullLayout.scene.annotations.every((a, i) => a._pdata"
+                    " && g.querySelector(`g.annotation-scene[data-index=\"${i}\"] rect.bg`)); }", p.plot, timeout=15)
+        for b in (b for b in page.evaluate(CENTRED, p.plot) if b and b["angle"]):
+            t = math.radians(b["angle"])
+            dx, dy = math.cos(t), math.sin(t)
+            off = abs((b["cx"] - b["tickX"]) * dy - (b["cy"] - b["tickY"]) * dx)
+            # the placement models the box as the font size's 1.3 lines; Plotly's own box is a pixel or two taller (17 px at 12 px
+            # text), which moves the centre line by half of that at most: 1.5 px
+            assert off <= 1.5, f"{camera['eye']}: the centre line of {b['name']} is {off:.1f} px off its tick"
+            ends = [math.hypot(b["cx"] + k * b["w"] / 2 * dx - b["tickX"], b["cy"] + k * b["w"] / 2 * dy - b["tickY"]) for k in (-1, 1)]
+            gaps.append(min(ends))
+    assert len(gaps) >= 8
+    assert max(gaps) - min(gaps) <= 2, f"the gap from the tick to the near end varies from {min(gaps):.1f} to {max(gaps):.1f} px across cameras"
