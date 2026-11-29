@@ -78,7 +78,7 @@ ready for a local server; {ref}`what to change for yours <tut-start-links>`.
    ```
 
    H2-Q7, a non-classical MHC class I gene, has the largest Mahalanobis distance of all genes
-   (15.2, mean log2 fold change 0.37). The red dot at the top right marks it. Every other gene now
+   (15.2, mean log fold change 0.37). The red dot at the top right marks it. Every other gene now
    shows its correlation with H2-Q7:
 
    ```{figure} ../_static/screens/paper/fig4a-volcano-h2q7.png
@@ -88,7 +88,7 @@ ready for a local server; {ref}`what to change for yours <tut-start-links>`.
    Every gene coloured by its Spearman ρ with H2-Q7.
    ```
 
-8. Hover over the dark red point at mean log2 fold change 0.24, Mahalanobis 9.8. The label reads
+8. Hover over the dark red point at mean log fold change 0.24, Mahalanobis 9.8. The label reads
    `H2-Q6`, and `c: 0.8172` is its ρ with H2-Q7.
 
    ```{figure} ../_static/screens/paper/fig4a-hover-h2q6.png
@@ -158,7 +158,7 @@ Panel set file: {download}`gene-by-gene-ab.json <../_static/panelsets/paper/gene
 ready for a local server; {ref}`what to change for yours <tut-start-links>`.
 ::::
 
-1. Click the point at mean log2 fold change 0.14, Mahalanobis 12.6. That is H2-Aa, an MHC class II
+1. Click the point at mean log fold change 0.14, Mahalanobis 12.6. That is H2-Aa, an MHC class II
    gene. The header's **Focused Gene** changes to `H2-Aa`, the red marker moves to it, and the
    plot recolours with H2-Aa's row.
 
