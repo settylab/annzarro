@@ -1115,6 +1115,13 @@ def _build(layer: LayerView, path: str, lock: _BuildLock, state: Optional[_State
         failure = StoreChanging(f"A chunk of '{layer.input_name}' could not be read ({type(exc).__name__}); the store "
                                 f"is being written.")
         logger.info("moments: block read failed: %s", exc)
+    except BaseException:
+        # the stream was closed (Try anyway's deadline, a client that went away) or the worker is unwinding: the blocks
+        # summed so far are kept, as a cancel keeps them. _save replaces the file whole, so it is never torn.
+        if since_save:
+            with contextlib.suppress(BaseException):
+                _save(path, layer, snap, parts, {**prior_at, **done_at})
+        raise
     if since_save or failure is not None or unsettled:
         with contextlib.suppress(Exception):
             _save(path, layer, snap, parts, {**prior_at, **done_at})
