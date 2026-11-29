@@ -41,6 +41,7 @@ import json
 import logging
 import math
 import os
+import re
 import shutil
 import threading
 import time
@@ -243,9 +244,47 @@ MAX_INFO_CALLS = 3000
 
 
 def _stamped(info: Dict[str, Any]) -> Tuple[int, str]:
-    stamp = info.get("ETag") or info.get("etag") or info.get("LastModified") or info.get("mtime") \
-        or info.get("last_modified") or info.get("Last-Modified") or ""
-    return int(info.get("size") or 0), str(stamp)
+    """``(size, stamp)``: the ETag and the modification time together when a store gives both (the ETag of one store is its
+    mtime and size, of another a hash of the content; the time is what the racy rule reads)."""
+    parts = []
+    for names in (("ETag", "etag"), ("LastModified", "last_modified", "Last-Modified", "mtime")):
+        value = next((info[n] for n in names if info.get(n)), None)
+        if value is not None:
+            parts.append(str(value))
+    return int(info.get("size") or 0), "|".join(parts)
+
+
+_NGINX_ETAG = re.compile(r'^(?:W/)?"?([0-9a-f]{1,12})-([0-9a-f]{1,12})"?$')
+
+
+def _stamp_time(stamp: Any) -> Optional[float]:
+    """The time, in seconds since the epoch, a remote stamp says its object was last modified; None when it says none.
+
+    A ``Last-Modified`` date (HTTP dates, S3's ``LastModified``), or an ETag of the form nginx and Apache give by default,
+    ``"<mtime in hex>-<size in hex>"``. A hash of the content (S3's MD5, a multipart ``md5-N``) is no time: it is too large for
+    one, and a time before 2001 or after tomorrow is not taken for one either. Both have a resolution of one second."""
+    if not isinstance(stamp, str) or not stamp:
+        return None
+    now = time.time()
+    for part in stamp.split("|"):
+        part = part.strip()
+        m = _NGINX_ETAG.match(part)
+        if m:
+            t = int(m.group(1), 16)
+            if 1_000_000_000 < t < now + 86400:
+                return float(t)
+            continue
+        try:
+            from email.utils import parsedate_to_datetime
+            return parsedate_to_datetime(part).timestamp()
+        except (TypeError, ValueError, IndexError):
+            pass
+        try:
+            import datetime
+            return datetime.datetime.fromisoformat(part.replace("Z", "+00:00")).timestamp()
+        except ValueError:
+            pass
+    return None
 
 
 def _info(fs, path: str) -> Optional[Dict[str, Any]]:
@@ -373,6 +412,9 @@ class LayerView:
                 for key, (size, stamp, *more) in (found.items if self.plain_stamp else found.span(c0, c1)):
                     # local: also the change time and the inode, which a restored mtime (cp -p, utime) or a swap cannot keep
                     h.update(f"|{name}{key}:{size}:{stamp}:{more}".encode())
+                    if not isinstance(stamp, int):
+                        seconds = _stamp_time(stamp)             # a remote stamp that is a time: the racy rule reads it too
+                        stamp = None if seconds is None else int(seconds * 1e9)
                     if isinstance(stamp, int):
                         newest = stamp if newest is None else max(newest, stamp)
             blocks.append(BlockSpec(lo, hi, h.hexdigest(), newest))
@@ -1240,7 +1282,12 @@ def _build(layer: LayerView, path: str, lock: _BuildLock, state: Optional[_State
                 prior_at[i] = state.meta["blocks"][i].get("at") or 0.0
     began = _now()
     # a chunk is racy when it is younger than RACY_S; one stamped in the FUTURE (a writer's clock ahead of this one) is not
-    # racy but changed now: it is summed and kept, since waiting would last until this clock catches up
+    # racy but changed now: it is summed and kept, since waiting would last until this clock catches up.
+    # What is left (residual, documented in long-computations.md): with a writer's clock more than FUTURE_SKEW_S ahead the
+    # racy rule is off for what that writer writes now; a file system whose mtime has a coarse tick (one or two seconds, FAT,
+    # some network file systems) shows a same-size rewrite within the tick of the sum with the old stamp; a remote stamp has a
+    # resolution of a second and is compared with this clock, not the server's Date. The change time and the inode narrow the
+    # first two locally; Refresh or Clear cache is the way out of the rest.
     settled = [i for i in stale
                if snap.blocks[i].newest is None or began - snap.blocks[i].newest / 1e9 >= RACY_S
                or snap.blocks[i].newest / 1e9 - began > FUTURE_SKEW_S]
