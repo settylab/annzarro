@@ -514,7 +514,7 @@ export function createGroupSources({ store, host, context, genesStore = null, li
         const reading = { ...reply, [field]: (reply[field] || []).map((p, i) => {
             if (!upOrders[i]) return p;
             const maps = asLevels(upOrders[i]);
-            return { ...p, names: maps.names, generatedNames: maps.generatedNames, colors: maps.colors, order: maps.order };
+            return { ...p, names: maps.names, generatedNames: maps.generatedNames, colors: maps.colors, order: maps.order, orderStatus: upOrders[i].status };
         }) };
         const out = { live, upNames, upColours, upOrders, recipe: namedRecipe(by.resolved.recipe, live), reading };
         readings.set(reply, out);

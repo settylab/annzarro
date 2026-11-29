@@ -75,6 +75,7 @@ import { roundCamera } from '../utils/view-rounding.js';
 import { colourBar } from './plot-utilities/colour-bar.js';
 import { Coverage, GAP } from '../utils/coverage.js';
 import { installSets } from './cell-count/sets.js';
+import { orderTag } from './cell-count/levels.js';
 import './partition-options/binning-control.js';
 
 const TYPE = 'cell-count';
@@ -551,6 +552,15 @@ actions.register({
 
         // ---------------------------------------------------------------- the config
 
+        /** Go to a grouping's list (Edit names and order…): its panel opened beside this one, or shown, the first group focused. */
+        function openGrouping(key) {
+            const found = globalThis.PanelManager.getPanel(key);
+            if (!found) return;
+            const open = globalThis.PanelManager.getActivePanels().includes(found);
+            const panel = open ? found : globalThis.PanelManager.reopenClosedPanel(key, { nextTo: _id });
+            if (panel && typeof panel.focusGroupList === 'function') panel.focusGroupList();
+        }
+
         function getConfig() {
             const cfg = { title: _title, ..._config };
             if (_controlsVisible !== undefined) cfg.controlsVisible = _controlsVisible;
@@ -645,7 +655,7 @@ actions.register({
             const root = el('div', { class: 'ccnt-panel', data: { panelId: _id } });
             root.insertAdjacentHTML('afterbegin', noDatasetScreenHtml(_id));
             _controls = createControls({ D, id: _id, model: controlsModel, on: {
-                commit, undo: () => undo(), csv: downloadCsv, saveAsGrouping, wayOut: takeWayOut,
+                commit, undo: () => undo(), csv: downloadCsv, saveAsGrouping, wayOut: takeWayOut, openGrouping,
                 // a row picks a gene signature or a gene table in its item list under layer, as a Cell Plot's axis does
                 // (utils/axis-aggregate.js), and a cell grouping or a cell table under the `grouping` entry of its first select (0.8.2
                 // UX 4.6); `numeric` is a row that takes a number per cell (the measure): no grouping there
@@ -851,6 +861,8 @@ actions.register({
             const kind = JSON.stringify([config.mode, in3d, ['xaxis', 'yaxis'].map((a) => (fig.layout[a] && fig.layout[a].tickmode) || '')]);
             if (_drawnKind !== null && kind !== _drawnKind && plot._fullLayout && window.Plotly) window.Plotly.purge(plot);
             _drawnKind = kind;
+            // which order the bars are in, when the ordered input is a grouping (UX 4.3)
+            setStatusTag(plot, 'ccnt-order', orderTag(config, table, sourceTitleOf, VOCABULARY.order));
             // what 3D says in the strip: what it leaves out; over the cap, why the plot is in 2D (a mode with no bars is simply 2D)
             setStatusTag(plot, 'ccnt-3d', in3d ? { text: V3.tag, title: V3.leftOut, pop: { text: V3.leftOut } }
                 : gate3d && gate3d.why === 'cap' ? { text: V3.offTag, title: gate3d.text, severity: 'warning', pop: { text: gate3d.text } } : null);
