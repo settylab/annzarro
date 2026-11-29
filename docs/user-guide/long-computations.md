@@ -154,39 +154,46 @@ statistics are held for the page while they are used, so changing the statistic,
 style asks the server for nothing.
 
 (long-computations-reference)=
-## The reference of a z-score mean
+## Gene statistics the server keeps
 
 A **z-score mean** of a cell group in a Gene Plot scales each gene against all cells of the dataset: its mean and SD over
 every cell, which the group's own cells cannot give. On a layer stored by gene (CSC) the pass that reads the group gives
 them. On a layer stored by cell (CSR) or a dense layer a group is read cheaply, so the server instead sums the whole layer
-**once**, keeps each gene's mean, SD and range in a small file (the *reference*), and reads each group against it.
+**once**, keeps each gene's mean, SD and range in a small file (the kept gene statistics), and reads each group against it.
 
 - **The first time** you ask for z-score mean on a layer, the panel says what it will do and asks first when it is long:
-  "Z-score mean needs each gene's mean and SD over all cells: one pass over 'X' (about 6 minutes), kept afterwards."
-  While it runs the panel says how far it has got. If another request (yours or another user's) is already making the
-  reference, this one waits for it, shows its progress, and is drawn when it ends: the layer is summed once, whoever asks.
+  "Z-score mean scales each gene by its mean and SD over all cells. Computing them for 'X' takes about 6 minutes, once; they are kept for later plots."
+  While it runs the panel says how far it has got ("Computing each gene's mean and SD over all cells of 'X': 42%."). If
+  another plot's request (yours or another user's) is already computing them, this one waits for it, shows its progress,
+  and is drawn when that finishes ("Each gene's mean and SD over all cells of 'X' are already being computed for another
+  plot (42%). This plot is drawn when that finishes."): the layer is summed once, whoever asks.
 - **After that** every group and every statistic reads against the file. Nothing is summed again while the layer is
   unchanged, also after the server restarts.
 - **When you write to the store while viewing it**, the next request sees it. The server lists the layer's chunk files and
-  compares them with what the reference was made from; only the parts whose chunks changed are summed again. If one did,
-  the panel's strip says so ("'X' changed on disk (1 of 5,008 parts). Reference updated."), and a long update is asked first
-  as the first pass is. A chunk that was written in the last two seconds, or that does not read, is not trusted: the panel
-  says "The store is being written. Z-score mean is drawn when it settles." with **Retry**, and the other statistics still
-  draw. A z-score is never made against a reference that disagrees with the cells it was read from.
+  compares them with what the kept statistics were made from; only the chunks that changed are read again. If one did,
+  the panel's strip says so with a **Data changed** tag ("'X' has changed on disk. Each gene's mean and SD over all cells
+  were updated."; the tag's tooltip says how many chunk groups were read again), and a long update is asked first as the
+  first computation is ("'X' has changed on disk. Each gene's mean and SD over all cells are updated first (about 2
+  minutes)."). **Refresh dataset** names a layer that changed in the same way ("'X' has changed on disk."). A chunk that was
+  written in the last two seconds, or that does not read, is not trusted: the panel says "'X' is being written to.
+  Z-score mean is drawn when writing has stopped." with the tag **Dataset changing**, asks again by itself every 5
+  seconds for about a minute, and draws the plot as soon as writing has stopped, with no click. If the layer is still being
+  written to after that, the panel says "'X' is still being written to." and offers **Retry**. The other statistics draw
+  meanwhile. A z-score is never made against statistics that disagree with the cells they were read from.
 - **Where it lives.** In the server's cache folder (`<state dir>/cache/moments/`, or `server.cache_dir`), never inside a
   dataset: AnnZarro does not write to a dataset. A file is at most `limits.moments_cache_mb` (64 MB; 52 bytes a gene for
-  each part, so a layer of 30,000 genes is summed in at most 40 parts), all files together at most
+  each chunk group, so a layer of 30,000 genes is summed in at most 40 chunk groups), all files together at most
   `limits.moments_cache_total_mb` (1 GB, least recently used first). A layer with more genes than one file can hold is
   refused with the reason.
 - **To clear it.** An admin's **Clear cache** (or `POST /api/v1/cache/reset`) removes the files of one dataset or of all;
-  the next z-score mean sums the layer again. Deleting the `moments` folder does the same.
+  the next z-score mean computes the layer's statistics again. Deleting the `moments` folder does the same.
 - **What it cannot see.** The listing compares each chunk file's name, size, modification time, change time and inode, so a
   rewrite that restores the modification time (`cp -p`, `rsync -t`, `touch -r`) or swaps a file in is still seen: the change time
-  and the inode move. (A `chmod` also moves the change time, and costs one part being summed again, never a wrong value.) What
+  and the inode move. (A `chmod` also moves the change time, and costs one chunk group being summed again, never a wrong value.) What
   is left is a store whose listing carries no stamp of its own: a plain HTTP store that sends neither a size nor a time, which is
-  summed afresh in every request and kept nowhere. If you suspect a stale reference anyway, an admin's **Clear cache**
+  summed afresh in every request and kept nowhere. If you suspect a stale statistics anyway, an admin's **Clear cache**
   (Settings ▸ Server health ▸ Clear cache, or `POST /api/v1/cache/reset`) removes it; a Cell-Gene Plot that reads a z-scored
-  gene also compares what it reads with the reference and drops the file when they disagree.
+  gene also compares what it reads with the kept statistics and drops the file when they disagree.
 - **A remote store** ({doc}`remote-datasets`) is compared with its listing at most once a minute (a listing is several requests). It has no modification times: the listing's size and ETag take their place, a rewrite changes the ETag, and the two-second rule for a chunk being written does not apply.
   A rewrite inside that minute is seen by the next request after it, or at once by **Refresh dataset**.
 

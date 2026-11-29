@@ -111,7 +111,7 @@ const asOption = (e, text) => ({ value: e.value, text, disabled: !!e.disabled, t
  */
 export function statMenu(held, kinds, layouts = {}) {
     const stat = statOf(held);
-    // z-score mean needs every gene's mean and SD over all cells: offered on a CSC layer, listed disabled otherwise (G1a)
+    // z-score mean needs every gene's mean and SD over all cells: offered on a sparse (CSC or CSR) or dense layer, listed disabled with its reason otherwise (G1a)
     const list = statisticChoices({ layer: layerOf(held), kinds, held: stat, consumer: 'genes', layout: layouts[layerOf(held)] }).filter((e) => e.value !== CELL_COUNT);
     return { options: list.map((e) => asOption(e, e.label)), chosen: stat };
 }

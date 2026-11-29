@@ -181,7 +181,8 @@ export const { layerChoices: statisticLayerChoices, pairAfter: statisticPairAfte
 
 /**
  * The consumers that cannot show a statistic, and why (aggregation-unify-080 2.4): Size cannot show a sign, and a Gene
- * Plot's cell group has no z-score mean until every gene's mean and SD over all cells is read (Q1). Each is one entry here, so
+ * Plot's cell group has a z-score mean on a layer stored as CSC, CSR or dense, once each gene's mean and SD over all cells
+ * are kept (Q1; the layout is `genesZscoreReason`'s). Each is one entry here, so
  * the answer is flipped in one place. Color and Height can, so can a caller that names no consumer.
  */
 const CANNOT_FOR = Object.freeze({

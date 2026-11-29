@@ -14,7 +14,7 @@ import {
     parseDeepLinkLocation, buildDeepLinkUrl, syncedLocation, collectTileIds, panelSetToView, closePlanPanels, panelsToAdd,
     sameDatasetPath
 } from './utils/deeplink.js';
-import { escapeHtml, canModify, lockReason, failureLine, authIndicator, refreshPlan, partialRefreshNotice, signOut } from './utils/session-permissions.js';
+import { escapeHtml, canModify, lockReason, failureLine, authIndicator, refreshPlan, partialRefreshNotice, staleLayersNotice, signOut } from './utils/session-permissions.js';
 import { accountLinks } from './utils/account-links.js';
 import { mountNamePicker, fetchNameMatches, fetchNameIndexState, mergeScopedMatches, datasetNamesScanned } from './utils/name-picker.js';
 import { NOTIFY_EVENT } from './utils/notify.js';
@@ -2438,6 +2438,9 @@ const App = (function() {
                 // what changed but read it all again; say that (once per press, not per poll)
                 const partial = partialRefreshNotice(refreshed);
                 if (partial) _showNotification(partial.title, partial.message, 'info');
+                // a layer whose kept gene statistics moved on disk is named, found or not by the walk's `changed`
+                const stale = staleLayersNotice(refreshed);
+                if (stale) _showNotification(stale.title, stale.message, 'info');
                 
                 // Reload available datasets
                 await _loadDatasets();

@@ -115,7 +115,7 @@ const cellGene = Object.freeze({
         size: 'Z-score mean is signed; dot size cannot show a sign. Use it for Color.',
         countPlot: 'Not available for a Count Plot statistic yet. "Mean, as z-score against all counted cells" is the bar\'s own.',
         genes: 'Z-score mean of a cell group is not available in the Gene Plot yet: it needs every gene\'s mean and SD over all cells.',
-        genesLayout: 'Z-score mean of a cell group needs this layer stored as a sparse (CSR or CSC) or dense matrix.',
+        genesLayout: 'Z-score mean of a cell group cannot read this layer\'s storage format.',
         table: 'Z-score mean is not offered for a table\'s cells. Use it for cell groups (Color of a Cell-Gene Plot).',
         genesLayoutUnknown: 'Z-score mean of a cell group is offered once the layer\'s storage layout is known.'
     }),
@@ -704,7 +704,7 @@ const reasons = Object.freeze({
     read_busy: Object.freeze({ retry: true,
         text: 'The server was busy with other computations and could not start this one in time. Try again in a moment.' }),
     store_changing: Object.freeze({ retry: true,
-        text: 'The store is being written. Z-score mean is drawn when it settles.' })
+        text: 'The dataset is being written to. Try again when writing has stopped.' })
 });
 
 /**
@@ -713,19 +713,26 @@ const reasons = Object.freeze({
  * run of the layer's stored chunks the file sums on its own, so one changed chunk costs one part.
  */
 const reference = Object.freeze({
-    /** The first use of a layer: asked before the one pass over it. */
-    build: (layer, when) => `Z-score mean needs each gene's mean and SD over all cells: one pass over '${layer}' (${when}), kept afterwards.`,
-    /** A layer that changed on disk since the file was made: asked before the changed parts are summed again. */
-    update: (layer, parts, of, when) => `'${layer}' changed on disk (${parts.toLocaleString('en-US')} of ${of.toLocaleString('en-US')} parts). `
-        + `The reference is updated first (${when}).`,
-    /** After a request that found the layer changed and brought the file up to date. */
-    updated: (layer, parts, of) => `'${layer}' changed on disk (${parts.toLocaleString('en-US')} of ${of.toLocaleString('en-US')} parts). Reference updated.`,
-    /** While this panel's request sums the layer. */
-    summing: (layer, share) => `Reading each gene's mean and SD over all cells of '${layer}'${share ? `: ${share}` : ''}.`,
-    /** While another request (another user's, another worker's) is summing the same layer: this one is drawn when that ends. */
-    waiting: (layer, share) => `Another request is reading each gene's mean and SD over all cells of '${layer}'${share ? ` (${share})` : ''}. `
-        + 'This one is drawn when it ends.',
-    changing: 'The store is being written. Z-score mean is drawn when it settles.'
+    /** The first use of a layer: asked before the gene statistics are computed. */
+    build: (layer, when) => `Z-score mean scales each gene by its mean and SD over all cells. Computing them for '${layer}' takes ${when}, once; they are kept for later plots.`,
+    /** A layer that changed on disk since its statistics were kept: asked before they are updated. */
+    update: (layer, when) => `'${layer}' has changed on disk. Each gene's mean and SD over all cells are updated first (${when}).`,
+    /** After a request that found the layer changed and brought its kept statistics up to date. */
+    updated: (layer) => `'${layer}' has changed on disk. Each gene's mean and SD over all cells were updated.`,
+    /** The tooltip of the "Data changed" tag: how much of the layer was read again. */
+    updatedDetail: (n, of, layer) => `${Number(n).toLocaleString('en-US')} of ${Number(of).toLocaleString('en-US')} chunk groups of '${layer}' ${n === 1 ? 'was' : 'were'} read again.`,
+    /** While this panel's request computes them. */
+    summing: (layer, share) => `Computing each gene's mean and SD over all cells of '${layer}'${share ? `: ${share}` : ''}.`,
+    /** While another plot's request is computing them for the same layer: this plot is drawn when that finishes. */
+    waiting: (layer, share) => `Each gene's mean and SD over all cells of '${layer}' are already being computed for another plot${share ? ` (${share})` : ''}. `
+        + 'This plot is drawn when that finishes.',
+    /** The layer is being written to: the page asks again by itself (utils/store-retry.js). `statistic` is the statistic's label. */
+    changing: (layer, statistic) => `'${layer}' is being written to. ${statistic} is drawn when writing has stopped.`,
+    /** After the page has asked again for about a minute: Retry starts a new series. */
+    stillChanging: (layer) => `'${layer}' is still being written to.`,
+    /** Refresh dataset found the layer's kept statistics out of date. */
+    refreshFound: (layer) => `'${layer}' has changed on disk.`,
+    tags: Object.freeze({ changing: 'Dataset changing', updated: 'Data changed' })
 });
 
 /** "1 group", "28 groups", "1,204 levels". `noun` is a key of `word` that has a plural. */

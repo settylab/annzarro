@@ -61,13 +61,13 @@ two servers apart.
 | `audit.jsonl`, `audit.head`, `audit.jsonl.1` to `.5` | The audit log ({ref}`admin-audit`). |
 | `health/<host>-<pid>.json` | One snapshot per server process, rewritten every 2 seconds, read by Server health and by `/metrics` ({doc}`monitoring`). Ephemeral. |
 
-**Reference files.** The z-score mean of a cell group on a CSR or dense layer is made against each gene's mean and SD over all
+**Kept gene statistics.** The z-score mean of a cell group on a CSR or dense layer is made against each gene's mean and SD over all
 cells, which the server sums once per layer and keeps in `<state dir>/cache/moments/<dataset>/` (or under `server.cache_dir`; never inside a dataset). They are
 a cache: delete the folder, or use **Clear cache**, and they are made again on the next request. A file is at most
 `limits.moments_cache_mb`, all together at most `limits.moments_cache_total_mb` ({doc}`resource-limits`); the least
 recently used goes first. Only one process makes a file at a time (a lock file beside it, kept alive every 5 seconds and
 taken over after 60 seconds without a sign, or at once when it names a process of this host that no longer exists), and the others wait for it and show its progress. A build that is stopped
-keeps the parts it has done. See {ref}`long-computations-reference`.
+keeps the chunk groups it has done. See {ref}`long-computations-reference`.
 
 Every file is replaced atomically (a temporary file renamed over the old one) and changed under
 a lock, so two admins and the command line never overwrite each other. A request waits for the
@@ -533,8 +533,8 @@ Each worker writes its own snapshot every 2 seconds, so the numbers are per proc
 worker is replaced (`max_requests`). A worker that has not written for a minute is shown as stale
 and left out of the totals: it is stuck, or it ran on another host and is gone (a process of this
 host that is gone is dropped). **Clear cache** empties the result caches of every worker (all datasets,
-or one) and is audited; it does what `POST /cache/reset` does for an admin, and removes the reference files of the z-score mean
-(they are summed again by the next request that needs them).
+or one) and is audited; it does what `POST /cache/reset` does for an admin, and removes the kept gene statistics of the z-score mean
+(they are computed again by the next request that needs them).
 
 The **Description search** block shows the state of the index the dataset browser searches: off (the switch is on the Settings page,
 [Searching descriptions](#policy-datasets-text-search-enabled)), building, up to date, not complete (the server continues), or failed; how
