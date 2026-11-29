@@ -356,6 +356,17 @@ test('several group sets changed at once are one line, Keep all and Review; a ke
     assert.deepEqual(out.rows[2].note.actions.map((a) => a.label), ['Choose another']);
 });
 
+test('a group set whose group is turned off says Group off with Choose another, and is drawn as off; the others stay ok', () => {
+    const sets = [groupSet(['bin:0'], ['x < 0.5']), groupSet(['bin:1'], ['x 0.5 to 1'])];
+    const ctx = { ...statesCtx({ g1: labelled([[['bin:0'], ['x < 0.5']], [['bin:1'], ['x 0.5 to 1']]]) }), offOf: () => new Set([JSON.stringify(['bin:1'])]) };
+    const out = S.setStates(sets, ctx);
+    assert.deepEqual(out.rows.map((r) => r.state), ['ok', 'off']);
+    assert.equal(out.rows[1].note.tag, 'Group off');
+    assert.equal(out.rows[1].note.text, "'x 0.5 to 1' is turned off in 'Grouping 1'.");
+    assert.deepEqual(out.rows[1].note.actions.map((a) => a.label), ['Choose another']);
+    assert.equal(S.setStates(sets, { ...ctx, offOf: () => new Set() }).rows[1].state, 'ok', 'turned on again: ok, with no step in between');
+});
+
 test('a group whose grouping has no groups here yet is ok until it has; toggling back clears the change silently', () => {
     const sets = [groupSet(['bin:1'], ['x 0.5 to 1'])];
     assert.deepEqual(S.setStates(sets, statesCtx({})).rows[0], { state: 'ok', note: null });

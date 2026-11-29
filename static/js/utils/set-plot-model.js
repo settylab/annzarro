@@ -17,7 +17,7 @@
 import { VOCABULARY } from './vocabulary.js';
 import { heightValues } from './count-plot-model.js';
 import { resolveGroup, summariseChanges, describeGroupReference } from './group-reference.js';
-import { parseLevelId, RESERVED, canonLabel } from './level-id.js';
+import { parseLevelId, RESERVED, canonLabel, canonKey } from './level-id.js';
 import { sourceName } from './cell-grouping.js';
 import { wouldLoop, loopReason } from './panel-references.js';
 import { GROUP_SOURCE, PANEL_SOURCES } from '../panels/cell-grouping/factors.js';
@@ -173,6 +173,12 @@ export function setStates(sets, ctx) {
         const labelled = grouping ? ctx.labelledOf(grouping) : null;
         if (!labelled) return { state: 'ok', note: null };
         const result = resolveGroup(set.member, labelled, ctx.seenOf(grouping));
+        // a group that is turned off in its grouping is no group to show: the set says so and is not drawn as a group
+        const off = result.state !== 'gone' && typeof ctx.offOf === 'function' ? ctx.offOf(grouping) : null;
+        if (off && off.has(canonKey(set.member.group))) {
+            const name = Array.isArray(set.member.groupWas) ? set.member.groupWas.join(labelled.separator) : '';
+            return { state: 'off', note: { tag: VOCABULARY.order.off.tag, text: VOCABULARY.order.off.groupOffText(name, ctx.titleOf(grouping)), actions: [{ id: 'chooseAnother', label: 'Choose another' }] } };
+        }
         results.push(result);
         const row = { state: result.state, note: describeGroupReference(result, ctx.titleOf(grouping)) };
         if (result.update) row.update = result.update;
@@ -182,7 +188,7 @@ export function setStates(sets, ctx) {
 }
 
 /** A SetPlot state of a set's row state: a group that is gone draws as deleted. */
-const drawnState = (state) => (state === 'gone' ? 'deleted' : state);
+const drawnState = (state) => (state === 'gone' ? 'deleted' : state);      // 'off' is drawn as such
 
 /**
  * An UpSet's own options, from the config's style fields (`sort`, `top`, `minSize`; defaults not written). A field of

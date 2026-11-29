@@ -67,7 +67,8 @@ const text = Object.freeze({
     hidden: (h) => `${fmtFraction(h.share)} of cells are in ${h.regions.toLocaleString('en-US')} bars not shown`,
     approximate: (error) => `Areas are approximate: largest error ${error} of the cells in the sets`,
     changed: (name) => `${name} (group changed)`,
-    deleted: (name) => `${name} (deleted)`
+    deleted: (name) => `${name} (deleted)`,
+    off: (name) => VOCABULARY.order.off.hoverOff(name)
 });
 
 function regionLabel(region, labels) {
@@ -82,6 +83,7 @@ function regionLabel(region, labels) {
 function setName(set) {
     if (set.state === 'changed') return text.changed(set.name);
     if (set.state === 'deleted') return text.deleted(set.name);
+    if (set.state === 'off') return text.off(set.name);
     return set.name;
 }
 

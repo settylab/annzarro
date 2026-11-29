@@ -207,7 +207,18 @@ function mount(host, ctx) {
         const reply = snap.values.reply;
         const names = groupSources().sources.namesOf(gid, reply);
         const generated = groupSources().sources.coloursOf(gid, reply).generated;
-        return reply.groups.map((g, i) => ({ key: g.key, name: names[i], alt: generated[i] }));
+        // a group that is turned off is no group to choose (its cells still count in every rest)
+        const off = offOf(gid);
+        return reply.groups.map((g, i) => ({ key: g.key, name: names[i], alt: generated[i] })).filter((g) => !off.has(canonKey(g.key)));
+    }
+
+    /** The keys of the groups of grouping `gid` that are turned off, as `canonKey` text. */
+    function offOf(gid) {
+        const h = watches.get(gid);
+        const snap = h ? h.read() : null;
+        const reply = snap && snap.state === 'ready' && snap.values && snap.values.reply ? snap.values.reply : null;
+        const ord = reply ? groupSources().sources.orderOf(gid, reply) : null;
+        return new Set(ord ? ord.all.filter((g) => g.off).map((g) => canonKey(g.key)) : []);
     }
 
     function seenOf(gid) {
@@ -218,6 +229,7 @@ function mount(host, ctx) {
     const statesCtx = {
         exists: (pid) => !!panelOf(pid),
         labelledOf,
+        offOf,
         seenOf,
         titleOf: (gid) => titleOfPanel(gid)
     };
@@ -668,9 +680,9 @@ function mount(host, ctx) {
         // what the row has to say beyond its line: a tag, the cells without a value, and for a deleted set Choose another
         const sub = el('div', { class: 'ccnt-set__sub', hidden: !(tag || counts.noValue) },
             el('span', { class: 'ccnt-set__tag', text: tag }), el('span', { class: 'ccnt-set__novalue', text: counts.noValue }));
-        if (row.state === 'deleted') sub.append(actionButton({ id: 'chooseAnother', label: W.buttons.chooseAnother }, i));
+        if (row.state === 'deleted' || row.state === 'off') sub.append(actionButton({ id: 'chooseAnother', label: W.buttons.chooseAnother }, i));
         li.append(sub);
-        const show = !!row.note && !!row.note.text && (showNotes || row.state === 'gone');
+        const show = !!row.note && !!row.note.text && (showNotes || row.state === 'gone' || row.state === 'off');
         li.append(noteBox(row.note || { text: '', actions: [] }, show, i));
         return li;
     }
