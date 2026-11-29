@@ -303,100 +303,146 @@ const SessionManager = (function() {
         }
         
         try {
-            // Create the panel set data structure
-            const sessionData = {};
-            sessionData.name = name;
-            sessionData.timestamp = new Date().toISOString();
-
-            // No panel at all: only a set that is the session's default style can be saved (it names no
-            // dataset and opens no panel; loading it sets the style)
-            const held = PanelManager.getAllPanels ? PanelManager.getAllPanels() : PanelManager.getActivePanels();
-            if (!held.length) {
-                const styles = storableSessionStyles();
-                if (!styles) {
-                    return { status: 'error', message: 'There is nothing to save: open a panel, or make a plot\'s look ' +
-                        'the session default (Plot Options, Apply to other panels) to save the style alone.' };
-                }
-                Object.assign(sessionData, {
-                    dataset: '', datasetName: '', constants: {}, panelConfigs: {}, styleOnly: true,
-                    view: { v: VIEW_SCHEMA_VERSION, sessionStyles: styles }
-                });
-                return await _storePanelSet(name, sessionData, { complete: true });
-            }
-            
-            // 1. Save dataset information: relative to the data directory
-            //    when the store is inside it, so the set opens on another
-            //    server; the absolute path stays as a hint
-            const settled = await settleStoreOfView();
-            const store = storeOfView();
-            sessionData.dataset = store ? store.path : DataManager.getCurrentDataset();
-            if (store && store.abs) sessionData.datasetAbs = store.abs;
-            // Get dataset name from URL parameter if available
-            const urlParams = new URLSearchParams(window.location.search);
-            const datasetName = urlParams.get('dataset_name');
-            sessionData.datasetName = datasetName || '';
-            
-            // 2. Save focus state
-            sessionData.constants = _constants();
-            
-            // 3. We don't need to access the container directly for panel configs
-            console.log('Getting panels for panel set');
-            
-            // 4. Save panel configurations only (not layout)
-            console.log('Saving panel configurations');
-            const panelConfigs = {};
-            
-            // Get all panels including closed ones
-            const allPanels = PanelManager.getAllPanels ? PanelManager.getAllPanels() : PanelManager.getActivePanels();
-            
-            console.log(`Found ${allPanels.length} panels to save`);
-            
-            // Collect all panels (we'll save their configurations but not their layout positions)
-            allPanels.forEach(panel => {
-                const id = panel.getId();
-                if (!id) {
-                    console.warn('Panel missing ID, skipping in panel set save');
-                    return;
-                }
-                
-                const type = panel.getType();
-                if (!type) {
-                    console.warn(`Panel ${id} missing type, skipping in panel set save`);
-                    return;
-                }
-                
-                try {
-                    // Get panel configuration and associated data
-                    const config = serializableConfig(panel.getConfig() || {});
-                    const title = panel.getTitle() || `${type.charAt(0).toUpperCase() + type.slice(1)}`;
-                    
-                    // For each panel, store only its configuration
-                    panelConfigs[id] = {
-                        id: id,
-                        type: type,
-                        title: title,
-                        config: config,
-                        isSelectionTile: false
-                    };
-                    
-                    console.log(`Saved config for panel: ${id} (${type})`);
-                } catch (err) {
-                    console.error(`Error saving panel config for ${id}:`, err);
-                }
-            });
-            
-            // Store only the panel configurations in the session data
-            sessionData.panelConfigs = panelConfigs;
-
-            // The full view (focus + split layout + every panel's config), the
-            // same object a share link encodes; what loading restores.
-            sessionData.view = captureView();
-            
-            return await _storePanelSet(name, sessionData, settled);
+            const built = await _buildPanelSet(name);
+            if (built.status === 'error') return built;
+            return await _storePanelSet(name, built.sessionData, built.settled);
         } catch (error) {
             console.error('Error saving panel set:', error);
             return { status: 'error', message: error.message };
         }
+    }
+
+    /**
+     * The panel set document for the current view: what Save stores and
+     * Download writes to a file, so a file loads to the identical view.
+     * @returns {Promise<{sessionData: Object, settled: {complete: boolean}}|{status: string, message: string}>}
+     * @private
+     */
+    async function _buildPanelSet(name) {
+        // Create the panel set data structure
+        const sessionData = {};
+        sessionData.name = name;
+        sessionData.timestamp = new Date().toISOString();
+
+        // No panel at all: only a set that is the session's default style can be saved (it names no
+        // dataset and opens no panel; loading it sets the style)
+        const held = PanelManager.getAllPanels ? PanelManager.getAllPanels() : PanelManager.getActivePanels();
+        if (!held.length) {
+            const styles = storableSessionStyles();
+            if (!styles) {
+                return { status: 'error', message: 'There is nothing to save: open a panel, or make a plot\'s look ' +
+                    'the session default (Plot Options, Apply to other panels) to save the style alone.' };
+            }
+            Object.assign(sessionData, {
+                dataset: '', datasetName: '', constants: {}, panelConfigs: {}, styleOnly: true,
+                view: { v: VIEW_SCHEMA_VERSION, sessionStyles: styles }
+            });
+            return { sessionData, settled: { complete: true } };
+        }
+        
+        // 1. Save dataset information: relative to the data directory
+        //    when the store is inside it, so the set opens on another
+        //    server; the absolute path stays as a hint
+        const settled = await settleStoreOfView();
+        const store = storeOfView();
+        sessionData.dataset = store ? store.path : DataManager.getCurrentDataset();
+        if (store && store.abs) sessionData.datasetAbs = store.abs;
+        // Get dataset name from URL parameter if available
+        const urlParams = new URLSearchParams(window.location.search);
+        const datasetName = urlParams.get('dataset_name');
+        sessionData.datasetName = datasetName || '';
+        
+        // 2. Save focus state
+        sessionData.constants = _constants();
+        
+        // 3. We don't need to access the container directly for panel configs
+        console.log('Getting panels for panel set');
+        
+        // 4. Save panel configurations only (not layout)
+        console.log('Saving panel configurations');
+        const panelConfigs = {};
+        
+        // Get all panels including closed ones
+        const allPanels = PanelManager.getAllPanels ? PanelManager.getAllPanels() : PanelManager.getActivePanels();
+        
+        console.log(`Found ${allPanels.length} panels to save`);
+        
+        // Collect all panels (we'll save their configurations but not their layout positions)
+        allPanels.forEach(panel => {
+            const id = panel.getId();
+            if (!id) {
+                console.warn('Panel missing ID, skipping in panel set save');
+                return;
+            }
+            
+            const type = panel.getType();
+            if (!type) {
+                console.warn(`Panel ${id} missing type, skipping in panel set save`);
+                return;
+            }
+            
+            try {
+                // Get panel configuration and associated data
+                const config = serializableConfig(panel.getConfig() || {});
+                const title = panel.getTitle() || `${type.charAt(0).toUpperCase() + type.slice(1)}`;
+                
+                // For each panel, store only its configuration
+                panelConfigs[id] = {
+                    id: id,
+                    type: type,
+                    title: title,
+                    config: config,
+                    isSelectionTile: false
+                };
+                
+                console.log(`Saved config for panel: ${id} (${type})`);
+            } catch (err) {
+                console.error(`Error saving panel config for ${id}:`, err);
+            }
+        });
+        
+        // Store only the panel configurations in the session data
+        sessionData.panelConfigs = panelConfigs;
+
+        // The full view (focus + split layout + every panel's config), the
+        // same object a share link encodes; what loading restores.
+        sessionData.view = captureView();
+        
+        return { sessionData, settled };
+    }
+
+    /**
+     * Download the current view as a panel set file, without storing anything
+     * on the server. Uploading the file restores the same view.
+     * @param {string} name - Panel set name (also the file name)
+     * @returns {Promise<Object>} - { status, message, fileName }
+     */
+    async function downloadCurrentPanelSet(name) {
+        if (!name) return { status: 'error', message: 'Panel set name is required' };
+        try {
+            const built = await _buildPanelSet(name);
+            if (built.status === 'error') return built;
+            const fileName = `${name}.json`;
+            _saveBlob(new Blob([JSON.stringify(built.sessionData, null, 2)], { type: 'application/json' }), fileName);
+            const result = { status: 'success', message: `Downloaded "${name}"`, fileName };
+            if (!built.settled.complete) result.fingerprintPending = true;
+            return result;
+        } catch (error) {
+            console.error('Error downloading panel set:', error);
+            return { status: 'error', message: error.message };
+        }
+    }
+
+    /** Hand a blob to the browser as a download. @private */
+    function _saveBlob(blob, fileName) {
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = fileName;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
     }
 
     /**
@@ -559,40 +605,15 @@ const SessionManager = (function() {
     async function exportSession(name) {
         if (!name) {
             console.error('Panel set name is required');
-            return;
+            return { status: 'error', message: 'Panel set name is required' };
         }
         
         try {
-            // First, try to load the session data to ensure it exists
-            const response = await fetch(`${Config.API.SESSIONS_LOAD}?name=${encodeURIComponent(name)}`);
-            
-            if (!response.ok) {
-                throw new Error(`API error: ${response.statusText}`);
-            }
-            
-            // Get the session data
-            const sessionData = await response.json();
-            
-            // Create a Blob from the session data
-            const blob = new Blob([JSON.stringify(sessionData, null, 2)], { type: 'application/json' });
-            
-            // Create a URL for the Blob
-            const url = URL.createObjectURL(blob);
-            
-            // Create a link to download the Blob
-            const link = document.createElement('a');
-            link.href = url;
-            link.download = `${name}.json`;
-            
-            // Click the link to download the file
-            document.body.appendChild(link);
-            link.click();
-            
-            // Clean up
-            document.body.removeChild(link);
-            URL.revokeObjectURL(url);
-            
-            return { status: 'success', message: `Exported "${name}"` };
+            // The server's export route: the stored document, as saved
+            const response = await fetch(`${Config.API.SESSIONS_EXPORT}?name=${encodeURIComponent(name)}`);
+            if (!response.ok) return await errorFromResponse(response);
+            _saveBlob(await response.blob(), `${name}.json`);
+            return { status: 'success', message: `Downloaded "${name}"` };
         } catch (error) {
             console.error('Error exporting session:', error);
             return { status: 'error', message: error.message };
@@ -1210,6 +1231,7 @@ const SessionManager = (function() {
         loadSession,
         deleteSession,
         exportSession,
+        downloadCurrentPanelSet,
         importSession,
         getCurrentSession,
         hasSession,

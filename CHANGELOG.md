@@ -8,6 +8,9 @@ with the release after it. Older releases are listed on
 
 ## Unreleased
 
+### Added
+- **Download a panel set without saving it on the server.** The **Save Panel Set** dialog has a **Download** button beside **Save**: it writes the current view to a `.json` file in your downloads folder, and **Upload file** in the Load dialog opens that file as the same view. Each saved panel set's card has a **Download** button that fetches the stored file from the server.
+
 ### Changed
 - **`ui.enabled_panel_types` now switches panel types off.** A type your own list leaves out is no longer offered anywhere: not in "Create New Panel", not on the Distribution buttons, not in the "Make a ..." actions. A panel set or link that holds one opens a "Disabled by the administrator" placeholder that keeps its settings, never an error. The list is the default of `panel.<type>.enabled`; a value set for that key on the admin Settings page overrides it.
 
