@@ -121,7 +121,7 @@ test('at 90 and -90, above the floor, anchorFor gives what baa1929d gave: start 
         for (const el of [20, 45, 70]) {
             for (const az of azimuths) {
                 const camera = cameraAt(az, el);
-                for (const [rotation, angle, want] of [['angle', 90, 'left'], ['angle', -90, 'right']]) {
+                for (const [angle, want] of [[90, 'left'], [-90, 'right']]) {
                     const labels = S3.sceneLabels({ ...spec, options: { ...(spec.options || {}), rotation: angle } }, camera).filter((a) => a.name === 'x label' || a.name === 'y label');
                     for (const a of labels) { assert.equal(a.textangle, angle); n++; }
                     // the label's own anchor is the placement's (the box is centred on the tick); the rule's answer is what the text does
@@ -141,6 +141,8 @@ test('at 90 and -90, above the floor, anchorFor gives what baa1929d gave: start 
 // ------------------------------------------------------------------ the centre-line rule (placeLabel) and the titles
 
 const ROTATIONS = ['horizontal', 'along', 'across', 'xvertical', -90, -60, -45, -30, 30, 45, 60, 90];
+const hi = (a) => a.reduce((m, v) => (v > m ? v : m), -Infinity);
+const lo = (a) => a.reduce((m, v) => (v < m ? v : m), Infinity);
 const SCALE = 800;       // px per screen unit: a scene about 800 px across
 
 /** Plotly's own semantics, written out apart from placeLabel: the anchor point of the turned box's bounding box is put at the
@@ -176,7 +178,7 @@ for (const [name, spec] of Object.entries(SPECS)) {
         let n = 0;
         for (const rotation of ROTATIONS) {
             for (const padding of [4, 12]) {
-                const options = { ...(spec.options || {}), rotation: rotation === 'xvertical' || typeof rotation === 'string' ? rotation : rotation, padding };
+                const options = { ...(spec.options || {}), rotation, padding };
                 for (const camera of GRID) {
                     for (const a of S3.sceneLabels({ ...spec, options }, camera).filter((x) => / label$/.test(x.name) && /^[xy] /.test(x.name))) {
                         if (a.xanchor === 'center' && !a.textangle) continue;
@@ -253,7 +255,7 @@ for (const [name, spec] of Object.entries(SPECS)) {
                     for (const b of boxes) {
                         const xs = b.corners.map((c) => c.x);
                         const ys = b.corners.map((c) => c.y);
-                        const apartAxis = Math.max(...xs) <= tb.x0 || Math.min(...xs) >= tb.x1 || Math.max(...ys) <= tb.y0 || Math.min(...ys) >= tb.y1;
+                        const apartAxis = hi(xs) <= tb.x0 || lo(xs) >= tb.x1 || hi(ys) <= tb.y0 || lo(ys) >= tb.y1;
                         // the turned box's own two axes
                         const overlapsRect = (() => {
                             const rect = [{ x: tb.x0, y: tb.y0 }, { x: tb.x1, y: tb.y0 }, { x: tb.x1, y: tb.y1 }, { x: tb.x0, y: tb.y1 }];
@@ -262,7 +264,7 @@ for (const [name, spec] of Object.entries(SPECS)) {
                                 const pr = (pts) => pts.map((p) => p.x * v.x + p.y * v.y);
                                 const A = pr(b.corners);
                                 const B = pr(rect);
-                                return !(Math.max(...A) <= Math.min(...B) || Math.max(...B) <= Math.min(...A));
+                                return !(hi(A) <= lo(B) || hi(B) <= lo(A));
                             });
                         })();
                         assert.ok(apartAxis || !overlapsRect, `${name} ${rotation} ${t.name} overlaps a ${b.name} at ${JSON.stringify(camera.eye)}`);
@@ -271,9 +273,9 @@ for (const [name, spec] of Object.entries(SPECS)) {
                     // its old, wider estimate: titles do not move at defaults)
                     if (!list.some((a) => a.name === `${t.name[0]} label` && a.textangle)) continue;
                     const u = titleDirection(t.name[0], spec, camera);
-                    const far = Math.max(...own.flatMap((b) => b.corners.map((c) => c.x * u.x + c.y * u.y)));
+                    const far = hi(own.flatMap((b) => b.corners.map((c) => c.x * u.x + c.y * u.y)));
                     const tc = [{ x: tb.x0, y: tb.y0 }, { x: tb.x1, y: tb.y0 }, { x: tb.x1, y: tb.y1 }, { x: tb.x0, y: tb.y1 }];
-                    const near = Math.min(...tc.map((c) => c.x * u.x + c.y * u.y));
+                    const near = lo(tc.map((c) => c.x * u.x + c.y * u.y));
                     assert.ok(Math.abs(near - far - pad) <= 2, `${name} ${rotation} ${t.name} at ${JSON.stringify(camera.eye)}: clears its labels by ${(near - far).toFixed(1)} px, not ${pad}`);
                 }
             }

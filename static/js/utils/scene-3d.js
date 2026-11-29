@@ -38,6 +38,7 @@ const PADDING_MAX = 40;
 const Z_FLOOR_SKIP = 0.08;
 export const Z_TICKS = 5;
 /** A capital letter's width in em (Arial's widest are about 0.72): the label band's width for the title's place. */
+// export-unused-ok: the Node tests hold it (scene-3d.test.mjs); sceneLabels is its caller
 export const LABEL_EM_MAX = 0.7;
 
 /**
@@ -133,6 +134,7 @@ export function labelEdges(camera, aspect) {
  * The angle on screen (Plotly's textangle: degrees, clockwise, turned to read left to right, -90 to 90) of the edge an axis's labels stand on, as drawn (Rotation ▸ Along the axis; the edge's two ends projected as Plotly's camera does, in perspective, in the scene's box) and which way is out of the box there: `outward` is the screen direction
  * (x right, y down) from the edge's middle away from the box's centre line.
  */
+// export-unused-ok: the Node tests hold it (scene-3d.test.mjs); sceneLabels is its caller
 export function edgeOnScreen(dim, edge, aspect, camera) {
     const look = lookOf(camera);
     const eye = look.eye;
@@ -179,6 +181,7 @@ const ALONG_EDGE = 0.17;
  * @param {{angle: number, outward: {x: number, y: number}, side: 'left'|'right', justify?: string}} given
  * @returns {'left'|'right'|'center'}
  */
+// export-unused-ok: the Node tests hold it (scene-3d.test.mjs); sceneLabels is its caller
 export function anchorFor({ angle, outward, side, justify }) {
     if (JUSTIFY.includes(justify)) return justify;
     if (!angle) return side;
@@ -205,6 +208,7 @@ const rounded = (v) => Math.round(v * 1000) / 1000 + 0;
  * @param {{xanchor: 'left'|'right'|'center', angle: number, pad: number, lineHeight: number}} given
  * @returns {{xanchor: string, yanchor: string, xshift: number, yshift: number}} (`yshift` points up, as Plotly's)
  */
+// export-unused-ok: the Node tests hold it (scene-3d.test.mjs); sceneLabels is its caller
 export function placeLabel({ xanchor, angle, pad, lineHeight }) {
     if (xanchor === 'center') return { xanchor, yanchor: 'middle', xshift: 0, yshift: 0 };
     const s = xanchor === 'left' ? 1 : -1;
