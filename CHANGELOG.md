@@ -9,6 +9,7 @@ with the release after it. Older releases are listed on
 ## Unreleased
 
 ### Fixed
+- **Vertical labels in the 3D Cell-Gene Plot always hang down from their tick.** With **X vertical** (or an angle of 90°), the labels of an axis that Plotly moves to the left of the screen as you turn the scene used to stand on their tick and run up into the plot. They now hang down, away from the plot, on either side and while you hold the drag. **Justify** still sets the side if you choose one.
 - **Scrolling zooms the 3D Cell-Gene and Cell Count Plots at every step.** Each wheel step used to be followed by a redraw of the axis labels that swallowed the next one, so every other scroll step did nothing. The labels now move in place as you zoom, and the zoom is as smooth as in the 3D Cell Plot and Gene Plot.
 
 ### Added
