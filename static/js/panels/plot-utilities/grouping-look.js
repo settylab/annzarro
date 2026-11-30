@@ -55,6 +55,26 @@ function tracesOf(data) {
 }
 
 /**
+ * The groups' traces in the grouping's order: the group at the top of its list is drawn last, as a fresh load makes them
+ * (plot-make-helper.js processCategories). The point traces keep the places they have among the figure's traces, and so do the
+ * proxies; only which group stands in which place changes. No point is touched: Plotly moves the traces.
+ */
+function moveToDrawOrder(gd, byId, ids, rank, Plotly) {
+    for (const kind of ['points', 'proxy']) {
+        const slots = [];
+        ids.forEach((id, i) => { const own = byId.get(id); if (own) for (const at of own[kind]) slots.push([at, i]); });
+        const places = slots.map(([at]) => at).sort((a, b) => a - b);
+        // the last place is the top group's: drawn last
+        const wanted = slots.slice().sort((p, q) => (rank[q[1]] - rank[p[1]]) || (q[0] - p[0])).map(([at]) => at);
+        if (wanted.every((at, k) => at === places[k]) || !Plotly.moveTraces) continue;
+        Plotly.moveTraces(gd, wanted, places);
+        // moveTraces reorders gd.data itself; the next kind reads the new places
+        byId.clear();
+        for (const [id, own] of tracesOf(gd.data)) byId.set(id, own);
+    }
+}
+
+/**
  * Bring the figure to `after`. Nothing is touched unless every change can be made (checked first).
  * @param {Object} gd - the graph div: `data` is what is drawn
  * @param {Object} before - `lookOf` of what it was drawn from
@@ -108,5 +128,6 @@ export function applyGroupingLook(gd, before, after, Plotly) {
     restyle('hovertemplate', templates);
     restyle('marker.color', colours);
     restyle('legendrank', ranks);
+    if (diff.rank) moveToDrawOrder(gd, byId, before.ids, after.rank, Plotly);
     return true;
 }

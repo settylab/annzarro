@@ -192,3 +192,16 @@ def test_a_large_plot_legend_follows_the_groupings_order(page, large_served):
     until(page, "([t, f]) => { const gd = document.querySelector(t + ' .js-plotly-plot'); const p = gd.data.find((d) => d.name === f && d.showlegend !== false); return !!p && p.legendrank === 1; }",
           [C, sorted(TYPES)[-1]])
     assert page.evaluate(order, [C]) == sorted(TYPES, reverse=True)
+
+
+def test_a_large_plot_draws_the_groupings_top_group_last(page, large_served):
+    # operator (0.8.2), asked "the cell plot traces also follow this plotting order (as the legend)": "yes". The top group of the
+    # grouping's list is drawn on top: its points are the last point traces, after a load and after a reorder
+    last = "([t]) => { const gd = document.querySelector(t + ' .js-plotly-plot'); const p = gd.data.filter((d) => d.showlegend === false && d.legendgroup && d.legendgroup !== 'Not in any group');" \
+           " return p.length ? p[p.length - 1].name : null; }"
+    _open(page, large_served, {P: _plot(color=by(GA)), GA: _grouping(order={"by": "name"})}, open_ids=(P, GA))
+    _wait_legend(page, TYPES)
+    assert page.evaluate(last, [C]) == sorted(TYPES)[0]
+    page.evaluate("([id]) => window.PanelManager.getPanel(id).updateConfig({ order: { by: 'name', reverse: true } })", [GA])
+    until(page, "([t, f]) => { const gd = document.querySelector(t + ' .js-plotly-plot'); const p = gd.data.filter((d) => d.showlegend === false && d.legendgroup);"
+                " return p.length > 0 && p[p.length - 1].name === f; }", [C, sorted(TYPES)[-1]])

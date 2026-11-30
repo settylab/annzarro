@@ -4,6 +4,10 @@ operator: "changing group orders does not update the legend of a Cell Plot that 
 Reorder: the legend lists the groups in the grouping's order, and follows an order change with no request. The legend order is
 `legendrank`; the trace order (and so the drawing order of the points) does not change.
 
+Drawing order: the Cell Plot's traces follow the grouping's order too, as its legend does. Operator (0.8.2), asked "the cell plot
+traces also follow this plotting order (as the legend)": "yes". The group at the top of the grouping's list is drawn on top, so
+its trace is drawn last, after a load and after a reorder (the traces are moved in place).
+
 Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWSER=1.
 """
 import os
@@ -42,6 +46,7 @@ def test_the_legend_follows_the_groupings_order(page, served):
     _wait_legend(page, TYPES)
     assert _legend_order(page) == sorted(TYPES), "the grouping's order (by name), not the order the server listed the groups in"
     points = _trace_order(page)
+    assert points == sorted(TYPES, reverse=True), "the top group of the list is the trace drawn last"
     asked = len(_computes(page))
     _set_order(page, {"by": "name", "reverse": True})
     until(page, "([t, first]) => { const gd = document.querySelector(t + ' .js-plotly-plot');"
@@ -50,6 +55,7 @@ def test_the_legend_follows_the_groupings_order(page, served):
                 " return l[0] === first; }", [C, sorted(TYPES)[-1]])
     assert _legend_order(page) == sorted(TYPES, reverse=True)
     waits.expect_stays(lambda: len(_computes(page)) == asked, "an order change asks the server for nothing", page=page, seconds=0.8)
+    assert _trace_order(page) == sorted(TYPES), "after the reorder the new top group is drawn last"
     assert sorted(_trace_order(page)) == sorted(points), "the same groups are drawn"
 
 
@@ -64,13 +70,15 @@ SIG_JS = """(t) => { const gd = document.querySelector(t + ' .js-plotly-plot');
 def _mark(page):
     """Remember the graph div and the point traces' arrays: what an in-place change must leave as it was."""
     page.evaluate("""(t) => { const gd = document.querySelector(t + ' .js-plotly-plot');
-        window.__mark = { gd, xs: gd.data.map((d) => d.x), colours: gd.data.map((d) => d.marker && d.marker.color) }; }""", C)
+        const k = (d, i) => (d.azKey || d.name || i) + (d.showlegend === false ? ':p' : ':l');
+        window.__mark = { gd, xs: new Map(gd.data.map((d, i) => [k(d, i), d.x])), colours: new Map(gd.data.map((d, i) => [k(d, i), d.marker && d.marker.color])) }; }""", C)
 
 
 def _same_nodes(page, unchanged_markers=True):
     return page.evaluate("""([t, markers]) => { const gd = document.querySelector(t + ' .js-plotly-plot'); const m = window.__mark;
-        return { gd: gd === m.gd, xs: gd.data.length === m.xs.length && gd.data.every((d, i) => d.x === m.xs[i]),
-                 markers: gd.data.map((d, i) => (d.marker && d.marker.color) === m.colours[i]) }; }""", [C, unchanged_markers])
+        const k = (d, i) => (d.azKey || d.name || i) + (d.showlegend === false ? ':p' : ':l');
+        return { gd: gd === m.gd, xs: gd.data.length === m.xs.size && gd.data.every((d, i) => d.x === m.xs.get(k(d, i))),
+                 markers: gd.data.map((d, i) => (d.marker && d.marker.color) === m.colours.get(k(d, i))) }; }""", [C, unchanged_markers])
 
 
 def _fresh(page, served, configs):

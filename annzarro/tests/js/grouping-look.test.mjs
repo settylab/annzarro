@@ -31,7 +31,8 @@ const figure = () => ({ data: IDS.flatMap((id, i) => [
     { name: ['A', 'B', 'C'][i], showlegend: false, azKey: id, legendgroup: id, legendrank: i + 1, marker: { color: ['#111', '#222', '#333'][i] },
       hovertemplate: `%{text}<br>x: %{x}<br>${['A', 'B', 'C'][i]}<extra></extra>` }
 ]).concat(IDS.map((id, i) => ({ name: ['A', 'B', 'C'][i], showlegend: true, azKey: id, legendgroup: id, legendrank: i + 1, marker: { color: ['#111', '#222', '#333'][i] } }))) });
-const fake = () => { const calls = []; return { calls, restyle: (gd, update, at) => calls.push([update, at]) }; };
+const fake = () => { const calls = []; return { calls, restyle: (gd, update, at) => calls.push([update, at]),
+    moveTraces: (gd, from, to) => { calls.push(['move', from, to]); const moved = from.map((i) => gd.data[i]); to.forEach((at, k) => { gd.data[at] = moved[k]; }); } }; };
 
 test('a rename restyles the name of the two traces and the hover of the points; nothing else', () => {
     const gd = figure(); const P = fake();
@@ -42,7 +43,8 @@ test('a rename restyles the name of the two traces and the hover of the points; 
 test('an order restyles legendrank on every group trace, a color the marker color of that group only', () => {
     let P = fake();
     assert.equal(applyGroupingLook(figure(), look(), look({ rank: [2, 0, 1] }), P), true);
-    assert.deepEqual(P.calls, [[{ legendrank: [3, 3, 1, 1, 2, 2] }, [0, 3, 1, 4, 2, 5]]]);
+    assert.deepEqual(P.calls, [[{ legendrank: [3, 3, 1, 1, 2, 2] }, [0, 3, 1, 4, 2, 5]], ['move', [0, 2, 1], [0, 1, 2]], ['move', [3, 5, 4], [3, 4, 5]]],
+        'the ranks, then the traces in the grouping order: the top group (rank 0) last, points and proxies alike');
     P = fake();
     assert.equal(applyGroupingLook(figure(), look(), look({ colours: ['#111', '#222', '#999'] }), P), true);
     assert.deepEqual(P.calls, [[{ 'marker.color': ['#999', '#999'] }, [2, 5]]]);

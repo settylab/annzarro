@@ -653,11 +653,17 @@ async function _drawLargePlot(plotContainer, settings, data, container, id, sign
       const color = palette[k % palette.length];
       if (start[k + 1] > start[k]) {
         groups.push(chunkTraces(X, Y, start[k], start[k + 1], name, color, settings, group));
+        groups[groups.length - 1].rank = !many && cs.legendRank ? cs.legendRank[k] : null;
         traces.push(legendTrace(name, color, settings, !many && cs.legendRank ? cs.legendRank[k] + 1 : k + 1, group));
       }
     }
     if (start[NA + 1] > start[NA]) traces.push(legendTrace(missingName, NA_COLOR, settings, 1001));
-    traces.push(...interleave(groups));
+    // a grouping's order is the drawing order (operator, 0.8.2): its top group is drawn on top, so whole groups are drawn from the
+    // bottom one up, not interleaved. Interleaving stays for every other colour, where no group has a claim to be on top
+    if (groups.length && groups.every((g) => g.rank !== null)) {
+      groups.sort((p, q) => q.rank - p.rank);
+      for (const g of groups) traces.push(...g);
+    } else traces.push(...interleave(groups));
     layout.showlegend = settings.showLegend !== false;     // Show Legend off: none
     // legend as the regular path draws it (plot-make.js, categorical branch)
     const pos = getPositioningByLocation(settings.legendPosition || 'right');
