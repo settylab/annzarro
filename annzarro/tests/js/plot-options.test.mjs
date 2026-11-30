@@ -66,10 +66,10 @@ test('tick marks follow the tick labels until set on their own', () => {
 
 test('tick keys: marks, labels and count per axis; 2D and 3D axes', () => {
     assert.deepEqual(tickKeys({ showAxisLabels: true, showTickMarks: false, tickCount: 6 }, axisPaths({})), {
-        'xaxis.ticks': '', 'xaxis.showticklabels': true, 'xaxis.nticks': 6, 'xaxis.visible': true, 'xaxis.showspikes': null,
-        'yaxis.ticks': '', 'yaxis.showticklabels': true, 'yaxis.nticks': 6, 'yaxis.visible': true, 'yaxis.showspikes': null });
+        'xaxis.ticks': '', 'xaxis.showticklabels': true, 'xaxis.nticks': 6,
+        'yaxis.ticks': '', 'yaxis.showticklabels': true, 'yaxis.nticks': 6 });
     const keys = tickKeys({ showAxisLabels: false, tickCount: null }, axisPaths({ z: { type: 'obsm' } }));
-    assert.equal(Object.keys(keys).length, 15);
+    assert.equal(Object.keys(keys).length, 9);
     assert.equal(keys['scene.zaxis.nticks'], 0);
     assert.equal(keys['scene.xaxis.showticklabels'], false);
 });
@@ -267,12 +267,14 @@ test('export: twice the size unless a panel says otherwise', () => {
     assert.deepEqual(exportOptions({ exportWidth: 1000, exportHeight: 1000 }), { width: 1000, height: 1000, scale: 2 });
 });
 
-test('Bare: only the points; Default undoes it, and the data and colours are not touched', () => {
+// Operator, 2026-11-30: "The presets should just be a set of options that are all reachable through the plot options." Bare once also set a
+// `bare` state that hid every axis, which no control could bring back: ticking Grid did nothing after it.
+test('Bare: only the points, through the options Plot Options has; Default undoes it, and the data and colours are not touched', () => {
     const bare = presetChanges('bare');
     assert.deepEqual(bare.margins, { l: 0, r: 0, t: 0, b: 0, pad: 0 });
     assert.equal(bare.showLegend, false);
     assert.equal(bare.showScaleBar, false);
-    assert.equal(bare.bare, true);
+    assert.equal('bare' in bare, false, 'no state of its own that hides the axes');
     for (const k of ['showGrid', 'showZeroLines', 'showAxisTitles', 'showAxisLabels', 'showAxisLines', 'showTickMarks']) assert.equal(bare[k], false, k);
     for (const k of ['bgColor', 'textColor', 'pointSize', 'pointOpacity', 'color', 'x', 'y', 'fontSize']) assert.equal(k in bare, false, k);   // kept
     const s = { bgColor: '#123456', pointSize: 3, margins: { l: 80, r: 80, t: 80, b: 60, pad: 4 }, showLegend: true };
@@ -280,12 +282,12 @@ test('Bare: only the points; Default undoes it, and the data and colours are not
     assert.equal(s.bgColor, '#123456');
     assert.equal(s.pointSize, 3);
     const keys = tickKeys(s, ['xaxis', 'scene.zaxis']);
-    assert.deepEqual([keys['xaxis.visible'], keys['scene.zaxis.visible'], keys['xaxis.showspikes']], [false, false, false]);
+    assert.equal('xaxis.visible' in keys, false, 'the axes are never hidden as a whole');
     applyPreset(s, 'default');
-    assert.equal(s.bare, false);
+    assert.equal('bare' in s, false);
     assert.equal(s.showLegend, true);
     assert.deepEqual(s.margins, DEFAULT_MARGINS);
-    assert.equal(tickKeys(s, ['xaxis'])['xaxis.visible'], true);
-    assert.equal(normalizePlotOptions({ bare: 'yes' }).bare, false);
-    assert.ok(STYLE_KEYS.includes('bare'));          // Apply to other panels copies it
+    // a link made with the old Bare keeps drawing the axes its switches say: the key is dropped
+    assert.equal('bare' in normalizePlotOptions({ bare: true }), false);
+    assert.ok(!STYLE_KEYS.includes('bare'));
 });

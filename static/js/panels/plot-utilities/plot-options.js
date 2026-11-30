@@ -33,7 +33,6 @@ export const OPTION_DEFAULTS = Object.freeze({
   legendTitleAlign: null,          // null: follows the legend's position (centre above or below, markers beside); else markers, labels, centre or right
   legendTitleSize: null,           // null: 2 px above the text size; else the legend title's size in px
   legendTitleGap: null,            // null: a blank line; else the gap in px between the title and the first entry
-  bare: false,                     // the Bare preset: no axis at all (set with it; the Default preset clears it)
   showScaleBar: false,
   scaleBarCorner: 'bottom-right',
   scaleBarSize: 1,                 // scales the bar's target length, line and label together
@@ -75,7 +74,7 @@ export function normalizePlotOptions(settings) {
   s.showLegendTitle = s.showLegendTitle !== false;
   s.legendTitleSize = isNum(s.legendTitleSize) ? Math.max(TITLE_SIZE_MIN, Math.min(TITLE_SIZE_MAX, Math.round(s.legendTitleSize))) : null;
   s.legendTitleGap = isNum(s.legendTitleGap) ? Math.max(0, Math.min(TITLE_GAP_MAX, Math.round(s.legendTitleGap))) : null;
-  s.bare = s.bare === true;
+  delete s.bare;      // the Bare preset once hid every axis (no control could bring one back); links from then draw the axes their switches say
   s.showScaleBar = s.showScaleBar === true && !!s.equalAspect;     // it needs Equal aspect
   s.scaleBarCorner = SCALE_BAR_CORNERS.includes(s.scaleBarCorner) ? s.scaleBarCorner : OPTION_DEFAULTS.scaleBarCorner;
   s.scaleBarSize = isNum(s.scaleBarSize) && s.scaleBarSize >= 0.25 && s.scaleBarSize <= 4
@@ -101,9 +100,6 @@ export function tickKeys(settings, axes) {
     keys[`${axis}.ticks`] = tickMarksOn(settings) ? 'outside' : '';
     keys[`${axis}.showticklabels`] = settings.showAxisLabels !== false;
     keys[`${axis}.nticks`] = settings.tickCount || 0;
-    // the Bare preset: no axis drawn at all (a hidden axis has no line, ticks, labels, title, grid, zero line or mirror)
-    keys[`${axis}.visible`] = !settings.bare;
-    keys[`${axis}.showspikes`] = settings.bare ? false : null;
   }
   return keys;
 }
@@ -228,7 +224,6 @@ export function defaultLook() {
     margins: { ...DEFAULT_MARGINS }, marginsUnlinked: false,
     legendPosition: 'right', showLegend: true, legendDotSize: null, legendColumns: null, showLegendTitle: true,
     legendTitleSize: null, legendTitleGap: null, legendColumnGap: null, legendTitleAlign: null,
-    bare: false,
     colorbarPosition: 'legend', colorbarLength: 1, colorbarTicks: null,
     showScaleBar: false, scaleBarCorner: 'bottom-right'
   };
@@ -268,12 +263,14 @@ export function presetChanges(name) {
     };
   }
   if (name === 'bare') {
-    // only the points: no margins, legend, colour bar, scale bar, axes (titles, labels, lines, ticks), grid or
-    // zero lines. The data, colours, point size and opacity, and the background colour stay.
+    // only the points: no margins, legend, scale bar, axes (titles, labels, lines, ticks), grid or zero lines. Only what Plot Options'
+    // own controls set (operator: "The presets should just be a set of options that are all reachable through the plot options"): the
+    // axes are not hidden by a state of the preset's own, so ticking Grid or Axis lines again draws them. The data, colours, point size
+    // and opacity, and the background colour stay.
     return {
       showGrid: false, showZeroLines: false, showAxisTitles: false, showAxisLabels: false, showAxisLines: false,
       showTickMarks: false, tickCount: null, margins: { l: 0, r: 0, t: 0, b: 0, pad: 0 }, marginsUnlinked: false,
-      showLegend: false, showScaleBar: false, bare: true
+      showLegend: false, showScaleBar: false
     };
   }
   return {};
@@ -293,7 +290,7 @@ export const STYLE_KEYS = Object.freeze([
   'showGrid', 'showAxisTitles', 'showAxisLabels', 'showAxisLines', 'showZeroLines', 'showTickMarks', 'tickCount',
   'bgColor', 'gridColor', 'axisColor', 'textColor', 'zeroLineColor', 'backdropColor', 'showBackdrop',
   'axisLineWidth', 'gridLineWidth', 'zeroLineWidth', 'fontSize', 'fontFamily',
-  'margins', 'marginsUnlinked', 'legendPosition', 'showLegend', 'legendDotSize', 'legendColumns', 'showLegendTitle', 'legendTitleSize', 'legendTitleGap', 'legendColumnGap', 'legendTitleAlign', 'bare',
+  'margins', 'marginsUnlinked', 'legendPosition', 'showLegend', 'legendDotSize', 'legendColumns', 'showLegendTitle', 'legendTitleSize', 'legendTitleGap', 'legendColumnGap', 'legendTitleAlign',
   'colorbarPosition', 'colorbarLength', 'colorbarTicks',
   'showScaleBar', 'scaleBarCorner', 'scaleBarSize', 'scaleBarUnit',
   'notInTableScale', 'notInTableOpacity', 'notInTableColor',
