@@ -262,3 +262,51 @@ def test_the_order_section_says_the_order_comes_from_clustering_while_it_is_on(p
     _open_cluster(page)
     assert _lines(page)[0] == ["This plot", "clustered", True]
     assert page.text_content(f"{POP} .az-pop-order__sentence") == "This plot's clustering wins here. Other panels show the grouping's order."
+
+
+# the dendrogram's trees against the colours the dots show: a tree of two leaves joins them at the correlation distance of their two columns
+TREES = """(s) => { const p = document.querySelector(s + ' .cgene-plot');
+    const dots = p.data[0]; const cols = {};
+    dots.x.forEach((gene, i) => { (cols[dots.y[i]] = cols[dots.y[i]] || {})[gene] = dots.marker.color[i]; });
+    const corr = (a, b) => { const k = Object.keys(a).filter((g) => Number.isFinite(a[g]) && Number.isFinite(b[g]));
+        const n = k.length; if (n < 3) return null; const ma = k.reduce((m, g) => m + a[g], 0) / n, mb = k.reduce((m, g) => m + b[g], 0) / n;
+        let sab = 0, saa = 0, sbb = 0; for (const g of k) { sab += (a[g] - ma) * (b[g] - mb); saa += (a[g] - ma) ** 2; sbb += (b[g] - mb) ** 2; }
+        return saa > 0 && sbb > 0 ? sab / Math.sqrt(saa * sbb) : null; };
+    const names = p.layout.yaxis.ticktext.map((t) => t.replace(/ <i>small<\\/i>/, ''));
+    const d = p.data.find((t) => t.name === 'dendrogram groups'); const out = []; let from = 0;
+    for (let i = 0; i <= d.x.length; i++) { if (i === d.x.length || d.x[i] === null) {
+        if (i - from === 4) { const [a, b, c, e] = [from, from + 1, from + 2, from + 3];
+            if (d.x[a] === 0 && d.x[e] === 0) { const r = corr(cols[d.y[a]] || {}, cols[d.y[e]] || {});
+                out.push({ pair: [names[d.y[a]], names[d.y[e]]], height: d.x[b], expected: r === null ? null : 1 - r }); } }
+        from = i + 1; } }
+    return out; }"""
+
+
+@pytest.mark.parametrize("mode", ["dots"])
+def test_every_tree_joins_the_columns_it_stands_over_at_their_own_distance_with_a_manual_order_in_the_way(page, served, mode):
+    # a two-factor grouping clustered within its first factor, with a manual order that is neither the data's, nor reversed, nor sorted:
+    # the blocks of the first factor follow the order, and each block's tree is over its own two columns
+    two = {**TWO, "order": {"keys": [["c:T cell", "c:treated"], ["c:Platelet", "c:ctrl"], ["c:NK cell", "c:ctrl"], ["c:Dendritic", "c:treated"]]}}
+    _open_plot(page, served, two, mode=mode, cluster={"groups": "first", "distance": "correlation"})
+    until(page, "(s) => !!document.querySelector(s + ' .cgene-plot').data.find((t) => t.name === 'dendrogram groups')", TP)
+    trees = page.evaluate(TREES, TP)
+    assert len(trees) == 6, trees
+    checked = 0
+    for t in trees:
+        assert t["pair"][0].split(" | ")[0] == t["pair"][1].split(" | ")[0], f"a tree joins the two columns of one block: {t}"
+        if t["expected"] is not None:
+            checked += 1
+            assert abs(t["height"] - t["expected"]) < 1e-6, f"the tree's height is not the distance of the columns it stands over: {t}"
+    assert checked >= 3, trees
+    # the blocks follow the grouping's order (T cell, Platelet, NK cell, then the rest): the tree is over the right columns after a reorder too
+    names = page.evaluate("(s) => document.querySelector(s + ' .cgene-plot').layout.yaxis.ticktext.map((t) => t.replace(/ <i>small<\\/i>/, ''))", TP)
+    assert [n.split(" | ")[0] for n in names[::2]][:3] == ["T cell", "Platelet", "NK cell"], names
+    _set_order(page, [["c:Monocyte", "c:ctrl"], ["c:B cell", "c:treated"]])
+    until(page, "([g, first]) => [...document.querySelectorAll(g + ' .cgg-row .cgg-name')][0].textContent.startsWith(first)", [f".tile[data-tile-id='{GA}']", "Monocyte"])
+    until(page, "(s) => document.querySelector(s + ' .cgene-plot').layout.yaxis.ticktext[0].startsWith('Monocyte')", TP)
+    after = page.evaluate(TREES, TP)
+    assert len(after) == 6
+    for t in after:
+        assert t["pair"][0].split(" | ")[0] == t["pair"][1].split(" | ")[0], t
+        if t["expected"] is not None:
+            assert abs(t["height"] - t["expected"]) < 1e-6, t

@@ -202,6 +202,17 @@ function inBase(input, base) {
     return { ...input, values, groups: Array.from(base, (g) => input.groups[g]) };
 }
 
+/**
+ * An answer computed on the groups placed in base order, in the reply's own indexes. EVERY index the answer holds is one of the groups
+ * of the matrix: the groups at each drawn position, and the groups each block clustered or left out (the dendrograms find a leaf's drawn
+ * place by looking its group up in `groups`, so the two must speak the same indexes). Blocks' places and counts, and the merges (which
+ * index the block's own leaves), are positions and stay.
+ */
+function fromBase(r, base) {
+    const back = (a) => (a ? Int32Array.from(a, (p) => base[p]) : a);
+    return { ...r, groups: back(r.groups), groupBlocks: r.groupBlocks.map((b) => (b.clustered ? { ...b, clustered: back(b.clustered), excluded: back(b.excluded) } : b)) };
+}
+
 const settingsKey = (input) => {
     const c = input.cluster;
     const base = effectiveBase(input);
@@ -238,8 +249,7 @@ export function createCellGeneOrder({ cluster } = {}) {
             }
             // the grouping's order is the base: the rules run on the groups placed in it, and the answer maps back to the reply's index
             const base = effectiveBase(input);
-            const answer = (base ? compute(run, inBase(input, base), rows).then((r) => ({ ...r, groups: Int32Array.from(r.groups, (p) => base[p]) }))
-                : compute(run, input, rows));
+            const answer = (base ? compute(run, inBase(input, base), rows).then((r) => fromBase(r, base)) : compute(run, input, rows));
             const entry = { key, sections: input.sections, groups: input.groups, bars: input.bars, answer };
             shown.set(input.values, entry);
             answer.catch(() => { if (shown.get(input.values) === entry) shown.delete(input.values); });
