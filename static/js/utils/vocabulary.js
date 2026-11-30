@@ -242,7 +242,7 @@ const cellGene = Object.freeze({
         notClusteredTag: 'Partly clustered',
         tooMany: (title, n, limit) => `Not clustered: ${title} has ${fmt(n)} rows; clustering stops at ${fmt(limit)}.`,
         heading: Object.freeze({
-            dots: 'Dots', colors: 'Colors', sections: 'Sections', labels: 'Labels', clustering: 'Clustering', legend: 'Legend', totals: 'Totals'
+            dots: 'Dots', colors: 'Colors', colorMap: 'Color map', colorRange: 'Color range', printValues: 'Print values', dotSizeRange: 'Dots size range', sections: 'Sections', labels: 'Labels', clustering: 'Clustering', legend: 'Legend', totals: 'Totals'
         }),
         /** Plot Options ▸ Dots: the largest dot as a share of its cell, the smallest in px. */
         largestDotOfCell: 'Largest dot (% of cell)',
@@ -257,7 +257,7 @@ const cellGene = Object.freeze({
         outlineColor: 'Dot outline color',
         outlineWidth: 'Dot outline width (px)',
         dotOpacity: 'Dot opacity',
-        colorScale: 'Color scale',
+        colorScale: 'Map',
         min: 'Min',
         max: 'Max',
         center: 'Center',
@@ -521,12 +521,12 @@ const countPlot = Object.freeze({
     }),
     adjustProblem: 'Enter a number from 0.1 to 10.',
     /**
-     * The Display pop-over (WP-6a, renamed: it holds how the data is drawn, not only its color): the colour map, Reverse, the
-     * range (of the colour scale, or of a density), the palette of a Color by's levels, and the Cell points' size and opacity.
+     * The Color pop-over, named as the Cell-Gene Plot's (A5 M7a): the colour map, Reverse, the range (of the colour scale, or of a
+     * density) and the palette of a Color by's levels. The Cell points' size and opacity are Plot Options' Points section.
      */
     colour: Object.freeze({
-        button: 'Display', title: 'Display', map: 'Map', reverse: 'Reverse', min: 'Min', max: 'Max', center: 'Center', auto: 'auto',
-        densityRange: 'Density range', points: 'Cell points', pointSize: 'Size', pointOpacity: 'Opacity', pointFade: 'Density as opacity',
+        button: 'Color', title: 'Color', pointsSection: 'Points', sectionMap: 'Color map', sectionRange: 'Color range', map: 'Map', reverse: 'Reverse', min: 'Min', max: 'Max', center: 'Center', auto: 'auto',
+        densityRange: 'Density range', points: 'Cell points', pointSize: 'Point size (px)', pointOpacity: 'Point opacity', pointFade: 'Density as opacity',
         palette: 'Level palette', paletteDefault: 'Default', reset: 'Reset',
         problem: 'Enter a number, or leave it empty for automatic.',
         centerNote: 'Center has no effect while both Min and Max are set.'

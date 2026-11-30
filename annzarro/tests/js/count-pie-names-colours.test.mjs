@@ -174,7 +174,7 @@ test('an old pie link draws as before: categories unchanged, no new field', () =
     assert.ok(f.data.slice(1).every((t) => !(t.marker && t.marker.showscale)));
 });
 
-test('the Display pop-over: a pie of bins has the colour map unless the palette is kept; categories have the palette only', () => {
+test('the Color pop-over: a pie of bins has the colour map unless the palette is kept; categories have the palette only', () => {
     const isNumeric = (s) => s.key === 'depth';
     const use = (c) => K.colorUse(norm(c), isNumeric);
     assert.deepEqual(use({ x: obs('depth') }), { map: true, palette: false });

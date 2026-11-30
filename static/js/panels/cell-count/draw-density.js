@@ -177,7 +177,7 @@ export function densityFigure(config, table, opts) {
     const peak = smooth.reduce((m, f) => { for (let k = 0; k < f.length; k++) if (f[k] > m) m = f[k]; return m; }, 0) || 1;
     const data = [];
     const contoured = layers.fill || layers.lines;
-    // the density range of the Display pop-over: Min and Max of the density, the plot's own range when not set. It maps
+    // the density range of the Color pop-over: Min and Max of the density, the plot's own range when not set. It maps
     // the opacity, spaces the isoline levels and steps the points' opacity alike
     const colour = options.colour || {};
     const lo = Number.isFinite(colour.min) ? colour.min : 0;

@@ -840,7 +840,7 @@ export function createControls({ D, id, model, on }) {
     // the shared plot toolbar (ui/plot-toolbar.js): the same order, styles and places in every plot panel
     const toolbar = createPlotToolbar({ className: 'ccnt-toolbar', actions: [saveBtn, view3dBtn], menus: [colorBtn], undo: undoBtn, options: optionsBtn }).element;
 
-    // Color: the colour map, Reverse, the range, the level palette. Every edit applies live as one undoable step.
+    // Color: the colour map, Reverse, the range, the level palette (the Cell points are Plot Options' Points section). Every edit applies live as one undoable step.
     const colorPop = createPopover({
         anchor: colorBtn, name: 'color', title: CL.title,
         render: (body, ctl) => {
@@ -913,12 +913,12 @@ export function createControls({ D, id, model, on }) {
             map.value = COLOR_MAPS.includes(c.map) ? c.map : DEFAULT_COLORSCALE;
             const reverse = el('input', { type: 'checkbox', class: 'ccnt-color-reverse', checked: c.reverse === true,
                 on: { change: () => withColor((o) => { if (reverse.checked) o.reverse = true; else delete o.reverse; }, reverse.checked ? 'reverse color map' : 'color map as is') } });
-            section('Color map');
+            section(CL.sectionMap);
             cur.append(line(el('label', { for: idOf('map'), text: CL.map }), map),
                 line(el('label', { class: 'ccnt-opt' }, reverse, ` ${CL.reverse}`)));
         }
         if (use.map || use.range) {
-            section(use.map ? 'Color range' : CL.densityRange);
+            section(use.map ? CL.sectionRange : CL.densityRange);
             const problem = el('small', { class: 'ccnt-color__problem az-pop-error', role: 'alert' });
             // Min, Max and Center: boxes saying "auto" with the drawn value, and ↺ back to auto (ui/range-boxes.js). With a map
             // they are the colour scale's; for a density they are the density's, mapping its opacity and isoline levels alike
@@ -945,43 +945,15 @@ export function createControls({ D, id, model, on }) {
             section(CL.palette);
             cur.append(line(el('label', { for: idOf('palette'), text: CL.palette }), palette));
         }
-        if (use.points) {
-            // the Cell points layer: its size and opacity live here, so no control outside a pop-over moves the panel
-            const o = drawOptions(m.config);
-            section(CL.points);
-            const stored = (key, value, dflt, label, make) => {
-                const next = { ...model().config };
-                if (value === undefined || value === dflt) delete next[key]; else next[key] = value;
-                if (JSON.stringify(next) !== JSON.stringify(model().config)) commit(next, make(value === undefined ? dflt : value));
-            };
-            const size = el('input', { type: 'number', class: 'form-control form-control-sm az-pop-num ccnt-point-size', id: idOf('size'), min: '1', max: '12', step: '1',
-                placeholder: '3', autocomplete: 'off', value: m.config.pointSize === undefined ? '' : String(m.config.pointSize) });
-            size.addEventListener('change', () => {
-                const v = Number(size.value);
-                stored('pointSize', size.value === '' || !Number.isFinite(v) ? undefined : Math.min(12, Math.max(1, Math.round(v))), 3, CL.pointSize, (x) => `point size ${x}`);
-            });
-            const opacity = el('input', { type: 'number', class: 'form-control form-control-sm az-pop-num ccnt-point-opacity', id: idOf('opacity'), min: '0.05', max: '1', step: '0.05',
-                placeholder: '1', autocomplete: 'off', value: m.config.pointOpacity === undefined ? '' : String(m.config.pointOpacity) });
-            opacity.addEventListener('change', () => {
-                const v = Number(opacity.value);
-                stored('pointOpacity', opacity.value === '' || !Number.isFinite(v) ? undefined : Math.min(1, Math.max(0.05, v)), 1, CL.pointOpacity, (x) => `point opacity ${x}`);
-            });
-            cur.append(line(el('label', { for: idOf('size'), text: CL.pointSize }), size), line(el('label', { for: idOf('opacity'), text: CL.pointOpacity }), opacity));
-            if (use.fade) {
-                const fade = el('input', { type: 'checkbox', class: 'ccnt-point-fade', checked: o.pointFade,
-                    on: { change: () => stored('pointFade', fade.checked ? true : undefined, undefined, CL.pointFade, () => `${fade.checked ? '' : 'no '}${CL.pointFade.toLowerCase()}`) } });
-                cur.append(line(el('label', { class: 'ccnt-opt' }, fade, ` ${CL.pointFade}`)));
-            }
-        }
-        root.append(el('div', { class: 'az-pop-section__foot' }, el('button', { type: 'button', class: 'btn btn-sm btn-link az-pop-reset ccnt-color-reset', disabled: !(m.config.color || m.config.pointSize !== undefined || m.config.pointOpacity !== undefined || m.config.pointFade),
-            on: { click: () => { const next = { ...model().config }; for (const k of ['color', 'pointSize', 'pointOpacity', 'pointFade']) delete next[k]; commit(next, 'reset display'); } } }, CL.reset)));
+        root.append(el('div', { class: 'az-pop-section__foot' }, el('button', { type: 'button', class: 'btn btn-sm btn-link az-pop-reset ccnt-color-reset', disabled: !m.config.color,
+            on: { click: () => { const next = { ...model().config }; delete next.color; commit(next, 'reset color'); } } }, CL.reset)));
         if (at >= 0) { const again = focusables()[at]; if (again) again.focus({ preventScroll: true }); }
         colorState.ctl.update();
     }
 
     function paintToolbar(m) {
         const use = popoverUse(m.config, m.isNumeric);
-        colorBtn.hidden = !(use.map || use.palette || use.range || use.points);
+        colorBtn.hidden = !(use.map || use.palette || use.range);
         if (colorBtn.hidden && colorPop.isOpen()) colorPop.close('api');
         else if (colorPop.isOpen()) fillColor();
         saveBtn.hidden = !m.canSave;

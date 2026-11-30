@@ -270,8 +270,10 @@ are, and pressing **3D** again returns to the 2D plot. Turning it on or off is o
 
 | Section | Controls |
 |---|---|
-| Colors | **Color scale**, **Reverse**, **Min**, **Max** and **Center** (see below) (for a diverging scale); **Print values in cells** (heatmap); the scaling's help line |
-| Dots | **Size min** and **Size max** (scanpy's `dot_min`, `dot_max`; see below). Size's threshold is in the list of Size's symbol button |
+| Color map | **Map**, **Reverse** |
+| Color range | **Min**, **Max** and **Center** (see below) (for a diverging scale); the scaling's help line |
+| Print values | **Print values in cells** (heatmap) |
+| Dots size range | **Size min** and **Size max** (scanpy's `dot_min`, `dot_max`; see below). Size's threshold is in the list of Size's symbol button |
 | Height (3D) | **Min** and **Max** of the bars' height |
 
 By default the largest dot fills its cell: the spacing of the genes or of the groups, whichever is smaller, less a
@@ -414,7 +416,7 @@ How scanpy's options map onto the plot:
 | `groupby`, one key or several | **Groups**: an obs column, or a grouping whose factors are the keys |
 | `categories_order` | The level order in the grouping (tick and drag levels) |
 | `num_categories` | Equal-width bins of a grouping's factor (see below) |
-| `cmap`, `vmin`, `vmax`, `vcenter` | **Color scale**, **Min**, **Max**, **Center** |
+| `cmap`, `vmin`, `vmax`, `vcenter` | **Map**, **Min**, **Max**, **Center** |
 | `dot_min`, `dot_max`, `smallest_dot`, `largest_dot` | **Size min**, **Size max**, **Smallest dot**; the largest dot is a share of its cell (**Largest dot**) rather than a size in px |
 | `swap_axes` | **Swap axes** |
 | `add_totals` | **Cells per group** and **Sort groups by size** |

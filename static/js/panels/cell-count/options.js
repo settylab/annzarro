@@ -4,15 +4,26 @@
  * `zTitle`), each absent at its default, and read by the 3D figure (draw-3d.js `figure3d`'s `opts.view3d`).
  */
 import { VOCABULARY } from '../../utils/vocabulary.js';
+import { pointsUse } from './controls-model.js';
 import { BAR_FILL } from '../../utils/bars-3d.js';
 import { registerPanelFields } from '../plot-utilities/options-schema.js';
 
 const WO = VOCABULARY.countPlot.view3d.options;
+const CL = VOCABULARY.countPlot.colour;
 
 /** Whether the plot is in 3D: the section's fields are shown only then. */
 const in3d = (config) => !!config && config.view === '3d';
 
+/** The Points section (A5 M7a): the Cell points layer of a 2D density, shown while it is a layer. */
+const onPoints = (config) => pointsUse(config || {}).points;
+const onFade = (config) => pointsUse(config || {}).fade;
+
 const FIELDS = Object.freeze([
+    // the stored keys are the ones the Color pop-over's Cell points always wrote, at the top of the configuration, so a link made
+    // before opens the same; a view, not a look (`look: false`), and not carried by Apply to other panels
+    { id: 'pointSize', section: 'panel:points', type: 'number', path: 'pointSize', label: CL.pointSize, dflt: 3, min: 1, max: 12, step: 1, copy: false, look: false, when: onPoints },
+    { id: 'pointOpacity', section: 'panel:points', type: 'number', path: 'pointOpacity', label: CL.pointOpacity, dflt: 1, min: 0.05, max: 1, step: 0.05, copy: false, look: false, when: onPoints },
+    { id: 'pointFade', section: 'panel:points', type: 'check', path: 'pointFade', label: CL.pointFade, dflt: false, copy: false, look: false, when: onFade },
     { id: 'footprint3d', section: 'panel:view3d', type: 'range', path: 'view3d.footprint', label: WO.footprint, dflt: BAR_FILL, min: 0.5, max: 1, step: 0.05, when: in3d },
     { id: 'lighting3d', section: 'panel:view3d', type: 'check', path: 'view3d.lighting', label: WO.lighting, dflt: true, when: in3d },
     { id: 'axisBox3d', section: 'panel:view3d', type: 'check', path: 'view3d.box', label: WO.box, dflt: true, when: in3d },
@@ -21,7 +32,7 @@ const FIELDS = Object.freeze([
 registerPanelFields('cell-count', FIELDS);
 
 /** The panel's sections for the pop-over (options-popover.js `sections`). */
-export const COUNT_SECTIONS = Object.freeze({ 'panel:view3d': { title: WO.section, when: in3d } });
+export const COUNT_SECTIONS = Object.freeze({ 'panel:points': { title: CL.pointsSection, when: onPoints }, 'panel:view3d': { title: WO.section, when: in3d } });
 
 /** The 3D figure's options from a resolved style (options-schema.js `resolveStyle`). */
 export function view3dOptions(look) {

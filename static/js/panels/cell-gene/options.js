@@ -565,17 +565,18 @@ function mount(slot, ctx) {
     controls.dotMin = sizeRange.fields[0];
     controls.dotMax = sizeRange.fields[1];
     // Largest dot and Smallest dot are Plot Options ▸ Dots fields (PLOT_OPTION_FIELDS); Color ▾ keeps the size's range
-    const dotSizes = section(WO.heading.dots, sizeRange.element);
+    const dotSizes = section(WO.heading.dotSizeRange, sizeRange.element);
+    const printSection = section(WO.heading.printValues, check('printValues', WO.printValues, (on) => flat('printValues', on, false, onOff(on, WO.printValues))));
     const resetColor = el('button', { type: 'button', class: 'btn btn-sm btn-link az-pop-reset cgene-color-reset', title: WO.resetColorHelp,
         on: { click: () => ctx.set(Object.fromEntries(COLOR_FIELDS.map((k) => [k, undefined])), 'reset colors') } }, WO.resetColor);
     const colorBody = el('div', { class: 'az-pop-options cgene-color-menu' },
-        section(WO.heading.colors,
+        // the Count Plot's Color pop-over has the same two leading sections (A5 M7a): the panel's own follow
+        section(WO.heading.colorMap,
             select('colorScale', WO.colorScale, SCALES.map((s) => [s, scaleOptionLabel(s)]),
                 (v) => flat('colorScale', v, isSignedColour(config()) ? null : DEFAULT_SCALE, `color scale ${v}`)),
-            check('reverse', WO.reverse, (on) => flat('reverse', on, false, onOff(on, `${WO.reverse} colors`))),
-            colorRange.element,
-            check('printValues', WO.printValues, (on) => flat('printValues', on, false, onOff(on, WO.printValues))),
-            scalingNote),
+            check('reverse', WO.reverse, (on) => flat('reverse', on, false, onOff(on, `${WO.reverse} colors`)))),
+        section(WO.heading.colorRange, colorRange.element, scalingNote),
+        printSection,
         dotSizes,
         heightSection,
         el('div', { class: 'az-pop-section__foot' }, resetColor));
@@ -664,7 +665,7 @@ function mount(slot, ctx) {
         heightSection.hidden = !(c.view === '3d');
         controls.center.disabled = !DIVERGING_SCALES.has(s.colorScale);
         controls.printValues.checked = s.printValues;
-        controls.printValues.closest('.az-pop-field').hidden = dotsMode;
+        printSection.hidden = dotsMode;
         scalingNote.textContent = scalingNotes(c).join(' ');
         scalingNote.hidden = !scalingNote.textContent;
         dotSizes.hidden = !dotsMode;

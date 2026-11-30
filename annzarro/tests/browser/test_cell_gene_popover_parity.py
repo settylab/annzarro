@@ -129,3 +129,25 @@ def test_cluster_and_color_look_like_plot_options(page, served, theme):
 
 def _shown_reference(reference, piece):
     return reference.get(piece)
+
+
+# ------------------------------------------------------------------ the Color pop-over is named and ordered as the Count Plot's (A5 M7a)
+
+# the same list test_cell_count_popovers.py asserts for the Count Plot, then the panel's own: Print values (a heatmap), Dots size range (dots)
+COLOR_LEADING = ["Color map", "Color range"]
+COLOR_SECTIONS = """() => [...document.querySelectorAll("[data-popover='color'] details.az-pop-section")].filter((d) => !d.hidden)
+    .map((d) => d.querySelector('summary').textContent.trim())"""
+
+
+@pytest.mark.parametrize("mode, own", [("dots", ["Dots size range"]), ("heatmap", ["Print values"])])
+def test_the_color_pop_over_leads_with_color_map_then_color_range_then_its_own(page, served, mode, own):
+    _open(page, served, {P: _plot(cellAxis={"type": "obs", "key": "cell_type"}, sections=[{"source": S1, "rows": "genes"}], mode=mode),
+                         S1: _sig(S1, "Markers", GENES[:4])}, open_ids=(P, S1))
+    _drawn(page)
+    assert page.inner_text(f"{TP} {BUTTONS['color']}") == "Color ▾"
+    page.click(f"{TP} {BUTTONS['color']}")
+    page.wait_for_selector("[data-popover='color']")
+    assert page.inner_text("[data-popover='color'] .az-popover-title") == "Color"
+    assert page.evaluate(COLOR_SECTIONS) == COLOR_LEADING + own
+    labels = page.evaluate("() => [...document.querySelectorAll(\"[data-popover='color'] .az-pop-field__label, [data-popover='color'] .cgene-opt\")].map((e) => e.textContent.trim())")
+    assert labels[:2] == ["Map", "Reverse"], labels
