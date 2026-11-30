@@ -16,7 +16,7 @@
  *  - Bins are always spaced evenly in 3D (WP-9): each at its index with the grid lines at the borders, labelled by the
  *    edges, so a log or equal-count axis reads the same as in 2D's even drawing.
  *  - The scene, its category labels (anchored on their ticks, turned with the camera) and the camera come from the
- *    Cell-Gene Plot's 3D (cell-gene/draw.js `sceneAxis`, `sceneLabels`, `sceneAspect`).
+ *    Cell-Gene Plot's 3D (utils/scene-3d.js `sceneAxis`, `sceneLabels`, `sceneAspect`).
  *  - Plot Options' 3D section (`opts.view3d`): the footprint, the lighting, the axis box and the height's title.
  *
  * Left out in 3D (the strip says so): printed values, the log count axis, horizontal bars, arrangements and the fade.
@@ -27,9 +27,7 @@ import { axisOrder, heightChoiceValues, splitUsed } from '../../utils/count-plot
 import { bars3d, checkBarCap, bars3dMax, BAR_FILL, VERTICES_PER_BAR } from '../../utils/bars-3d.js';
 import { countFigure, axisOf, valueSpec, hoverOf, labelMapsOf, labelFn, evenBins } from './draw.js';
 import { scaleKeys } from './colour.js';
-import { sceneAxis, sceneLabels, sceneAspect, DEFAULT_CAMERA } from '../cell-gene/draw.js';
-
-export { DEFAULT_CAMERA, sceneLabels };
+import { sceneAxis, sceneLabels, sceneAspect, DEFAULT_CAMERA } from '../../utils/scene-3d.js';
 
 const W = VOCABULARY.countPlot.view3d;
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');

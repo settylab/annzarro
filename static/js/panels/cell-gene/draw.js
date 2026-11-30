@@ -46,7 +46,8 @@ import { VOCABULARY } from '../../utils/vocabulary.js';
 import { PLOT_PALETTES, GAP_COLOUR, MODEBAR_REMOVE } from '../../utils/plot-theme.js';
 import { arrayMin, arrayMax } from '../../utils/array-stats.js';
 import { annotateFigure, matrixPixels, rowCoordinates, MODEBAR_PX } from './draw-annotations.js';
-import { bars3d, footprintFromSize, axisTicks } from '../../utils/bars-3d.js';
+import { bars3d, footprintFromSize } from '../../utils/bars-3d.js';
+import { CHAR_EM, esc, fmt, DEFAULT_CAMERA, Z_TICKS, niceTicks, sceneAspect, sceneAxis, labelOptions3d, sceneLabels } from '../../utils/scene-3d.js';
 import { colourBar as colourBarOf } from '../plot-utilities/colour-bar.js';
 
 const W = VOCABULARY.cellGene;
@@ -92,7 +93,6 @@ const LEGEND_MIN_LABEL_CHARS = 8;
 const DEFAULT_HEIGHT = 600;
 const MAIN = 'main';
 /** A character's width in em, on average (as draw-annotations.js measures labels), and the most lines a title wraps to. */
-const CHAR_EM = 0.58;
 const TITLE_LINES = 3;
 /** A color bar: the px a line of its title takes, the least length left to the bar itself, and its padding (Plotly's ypad). */
 const TITLE_LINE_PX = 17;
@@ -109,8 +109,6 @@ const LEGEND_LINE_PX = 15;
 const PENDING_DOT = 5;
 
 /** Plotly reads a little markup in titles, ticks and hover text, so a name holding `<` or `&` is escaped. */
-const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
-const fmt = (v) => String(Number(v.toPrecision(4)));
 const fmtCount = (n) => n.toLocaleString('en-US');
 /** A statistic's value as text: a fraction in the fraction's format (`digits` decimals), any other as `fmt`. */
 const fmtOf = (stat, digits = 2) => (stat === 'fraction_of_cells' ? (v) => formatFraction(v, digits) : fmt);
@@ -868,321 +866,6 @@ function heatmapTraces(model, P, stack, th) {
     return layers;
 }
 
-// --- 3D (UX 6b, WP-12) ------------------------------------------------------------------------------------------
-
-/** The camera of a new 3D view (UX 6b). */
-export const DEFAULT_CAMERA = Object.freeze({
-    eye: Object.freeze({ x: 1.6, y: -1.6, z: 1.1 }), center: Object.freeze({ x: 0, y: 0, z: 0 }), up: Object.freeze({ x: 0, y: 0, z: 1 })
-});
-/** Above this many categories on an axis its labels are hidden; the hover names each bar (UX 6b). */
-const LABELS_3D_MAX = 60;
-/** x:y of the scene follows the bar counts, clamped to 1:4..4:1; z is this share of the longer side. */
-const ASPECT_CLAMP = 4;
-const ASPECT_Z = 0.6;
-const UIREVISION_3D = 'cgene-3d';
-
-/** The scene's aspect ratio for `xCount` bars along x and `yCount` along y (the Count Plot's 3D shares it). */
-export function sceneAspect(xCount, yCount) {
-    const ratio = Math.min(ASPECT_CLAMP, Math.max(1 / ASPECT_CLAMP, Math.max(xCount, 1) / Math.max(yCount, 1)));
-    return ratio >= 1 ? { x: 1, y: 1 / ratio, z: ASPECT_Z } : { x: ratio, y: 1, z: ASPECT_Z };
-}
-
-/**
- * The gap, px, between a label and its tick on the box edge, on the label's side (Plot Options ▸ Axes ▸ Padding, in 3D).
- * Plotly drops a scene annotation outside the axis ranges, so the anchor is ON the edge and the gap is a screen shift.
- */
-const LABEL_GAP_PX = 4;
-const PADDING_MAX = 40;
-/** A z tick this close to the floor (a share of the z span) is not labelled: the floor corner is where the labels start. */
-const Z_FLOOR_SKIP = 0.08;
-const Z_TICKS = 5;
-/** A capital letter's width in em (Arial's widest are about 0.72): the label band's width for the title's place. */
-const LABEL_EM_MAX = 0.7;
-
-/**
- * A scene axis of categories: grid lines at the bar centres, thinned, over a box that is exactly the cells. Plotly
- * centres a 3D tick label on its tick and has no anchor for it, and sets the axis title where its own labels end, so
- * both are hidden here and sceneLabels draws them.
- */
-export function sceneAxis(labels, positions, extent, th) {
-    const base = {
-        title: { text: '' }, color: th.textColor, gridcolor: th.gridColor, linecolor: th.axisColor, showticklabels: false,
-        zeroline: false, showspikes: false, backgroundcolor: th.bgColor, range: [-0.5, Math.max(extent, 1) - 0.5], autorange: false
-    };
-    if (labels.length > LABELS_3D_MAX) return base;
-    const ticks = axisTicks(labels, LABELS_3D_MAX);
-    return { ...base, tickmode: 'array', tickvals: ticks.tickvals.map((k) => positions[k]), ticktext: ticks.ticktext };
-}
-
-/** About `count` round values from lo to hi (1, 2 or 5 times a power of ten apart), as an axis would tick them. */
-function niceTicks(lo, hi, count) {
-    if (!(hi > lo)) return [lo];
-    const raw = (hi - lo) / Math.max(count, 1);
-    const p = 10 ** Math.floor(Math.log10(raw));
-    const step = [1, 2, 5, 10].map((m) => m * p).find((v) => v >= raw) || 10 * p;
-    const out = [];
-    for (let v = Math.ceil(lo / step) * step; v <= hi + step * 1e-9; v += step) out.push(Number(v.toPrecision(12)));
-    return out;
-}
-
-const minus = (a, b) => ({ x: a.x - b.x, y: a.y - b.y, z: a.z - b.z });
-const unit = (a) => { const n = Math.hypot(a.x, a.y, a.z) || 1; return { x: a.x / n, y: a.y / n, z: a.z / n }; };
-const cross = (a, b) => ({ x: a.y * b.z - a.z * b.y, y: a.z * b.x - a.x * b.z, z: a.x * b.y - a.y * b.x });
-const dot = (a, b) => a.x * b.x + a.y * b.y + a.z * b.z;
-
-/** The camera looked through: the default one when looking straight down or up, where the camera sets no screen right. */
-function lookOf(camera) {
-    const c0 = camera.center || DEFAULT_CAMERA.center;
-    return Math.hypot(camera.eye.x - c0.x, camera.eye.y - c0.y) < 1e-6 ? DEFAULT_CAMERA : camera;
-}
-
-/** The screen's right and up in the scene (orthographic): forward x up, and right x forward. */
-function screenAxes(camera) {
-    const look = lookOf(camera);
-    const forward = minus(look.center || DEFAULT_CAMERA.center, look.eye);
-    const right = unit(cross(forward, look.up || DEFAULT_CAMERA.up));
-    return { right, up: unit(cross(right, forward)) };
-}
-
-/** The screen's right in the scene: forward x up, in the frame Plotly's camera is given in. */
-function screenRight(camera) {
-    return cross(minus(camera.center || DEFAULT_CAMERA.center, camera.eye), camera.up || DEFAULT_CAMERA.up);
-}
-
-/** The anchors Justify may set (Plot Options ▸ Axes, in 3D); Auto is none of them. */
-const JUSTIFY = Object.freeze(['left', 'right', 'center']);
-
-/**
- * Where each category axis's labels go for a camera (operator: a label is never centred on its tick). Each axis's labels
- * run along the box edge nearer the camera, and the side of the screen that edge's middle falls on sets the anchor: on
- * the right a label starts at its tick (`left`), on the left it ends there (`right`), so it always runs outward, away
- * from the bars. One anchor per axis, so an axis never mixes them. Screen right is forward x up, in the scene's
- * normalised box (the aspect ratio, centred on 0), the frame Plotly's camera is given in. Side Fixed keeps the stored
- * edges; Justify Left, Right or Center sets the anchor.
- * @returns {{x: {edge: 'min'|'max', xanchor: string}, y: {edge: 'min'|'max', xanchor: string}}}
- */
-function sceneLabelSides({ camera, aspect, options = {} }) {
-    const look = lookOf(camera);
-    const eye = look.eye;
-    const center = look.center || DEFAULT_CAMERA.center;
-    const right = screenRight(look);
-    const side = (p) => (p.x * right.x + p.y * right.y > 0 ? 'left' : 'right');
-    const fixed = options.side === 'fixed' && options.edges ? options.edges : null;
-    const yEdge = fixed ? fixed.x : eye.y < center.y ? 'min' : 'max';
-    const xEdge = fixed ? fixed.y : eye.x < center.x ? 'min' : 'max';
-    const half = (edge, len) => (edge === 'min' ? -len / 2 : len / 2);
-    const justify = JUSTIFY.includes(options.justify) ? options.justify : null;
-    const anchor = (p) => justify || side(p);
-    return {
-        x: { edge: yEdge, xanchor: anchor({ x: 0, y: half(yEdge, aspect.y) }) },
-        y: { edge: xEdge, xanchor: anchor({ x: half(xEdge, aspect.x), y: 0 }) }
-    };
-}
-
-/**
- * The edges the labels are on for a camera (Auto's choice), as Side Fixed stores them: `{x, y}`, each 'min' or 'max', the
- * edge across the box from that axis's labels.
- */
-export function labelEdges(camera, aspect) {
-    const sides = sceneLabelSides({ camera, aspect });
-    return { x: sides.x.edge, y: sides.y.edge };
-}
-
-/**
- * The angle (Plotly's textangle: degrees, clockwise) of the edge an axis's labels stand on, as drawn: Rotation ▸ Along
- * the axis. The edge's two ends are projected as Plotly's camera does, in perspective, in the scene's box (each axis
- * from -aspect/2 to aspect/2, the floor at the bottom), and the angle turned to read left to right (-90 to 90).
- * @param {'x'|'y'} dim
- * @param {'min'|'max'} edge - the edge across the box the labels stand on
- */
-function axisAngle(dim, edge, aspect, camera) {
-    return edgeOnScreen(dim, edge, aspect, camera).angle;
-}
-
-/**
- * The edge's angle on screen (as axisAngle) and which way is out of the box there: `outward` is the screen direction
- * (x right, y down) from the edge's middle away from the box's centre line.
- */
-function edgeOnScreen(dim, edge, aspect, camera) {
-    const look = lookOf(camera);
-    const eye = look.eye;
-    const forward = unit(minus(look.center || DEFAULT_CAMERA.center, eye));
-    const right = unit(cross(forward, look.up || DEFAULT_CAMERA.up));
-    const up = cross(right, forward);
-    const across = edge === 'min' ? -0.5 : 0.5;
-    const at = (t) => (dim === 'x' ? { x: t * aspect.x, y: across * aspect.y, z: -0.5 * aspect.z }
-        : { x: across * aspect.x, y: t * aspect.y, z: -0.5 * aspect.z });
-    const screen = (p) => { const v = minus(p, eye); const depth = dot(v, forward) || 1e-9; return { x: dot(v, right) / depth, y: dot(v, up) / depth }; };
-    const a = screen(at(-0.5));
-    const b = screen(at(0.5));
-    let deg = Math.atan2(-(b.y - a.y), b.x - a.x) * 180 / Math.PI;
-    if (deg > 90) deg -= 180;
-    if (deg <= -90) deg += 180;
-    // out of the box: from the middle of the opposite edge to the middle of this one, on screen (y down)
-    const mid = screen(at(0));
-    const opposite = screen(dim === 'x' ? { x: 0, y: -across * aspect.y, z: -0.5 * aspect.z } : { x: -across * aspect.x, y: 0, z: -0.5 * aspect.z });
-    return { angle: Math.round(deg * 10) / 10, outward: { x: mid.x - opposite.x, y: -(mid.y - opposite.y) } };
-}
-
-/**
- * Rotation ▸ Across the axis: perpendicular to the edge on screen, each name running straight out of the box from its
- * tick, so names along a dense edge stand side by side instead of end to end. The anchor follows: a name whose text
- * runs outward starts at its tick (left), else it ends there (right).
- */
-function acrossAxis(dim, edge, aspect, camera) {
-    const { angle, outward } = edgeOnScreen(dim, edge, aspect, camera);
-    let deg = angle + 90;
-    if (deg > 90) deg -= 180;
-    const t = deg * Math.PI / 180;
-    // the text's direction on screen (y down) at Plotly's clockwise angle
-    const runsOut = Math.cos(t) * outward.x + Math.sin(t) * outward.y > 0;
-    return { angle: Math.round(deg * 10) / 10, xanchor: runsOut ? 'left' : 'right' };
-}
-
-/**
- * Where a label stands on its tick for an anchor and an angle. Plotly anchors the rotated label's bounding box, so a
- * tilted label is anchored at the corner where its text starts (left) or ends (right): its start, or end, is at the tick.
- */
-function anchored(xanchor, angle, pad) {
-    // A vertical label: Plotly anchors the turned text's bounding box, so a corner anchor puts a box EDGE (the text's
-    // baseline side) on the tick and the gap to the scene changes with the camera. Centre the box on the tick instead
-    // (its centre line through the tick) and hang it from the top, `pad` px below, whichever way the text reads.
-    if (Math.abs(angle) >= VERTICAL_FROM) return { xanchor: 'center', yanchor: 'top', xshift: 0, yshift: -pad };
-    const yanchor = !angle || xanchor === 'center' ? 'middle' : (angle > 0) === (xanchor === 'left') ? 'top' : 'bottom';
-    return { xanchor, yanchor, xshift: xanchor === 'left' ? pad : xanchor === 'right' ? -pad : 0 };
-}
-
-/**
- * The 3D labels' options as the drawing reads them, in one place: the shared Plot Options' Axes fields (WP-5a;
- * cell-gene/options.js PLOT_OPTION_FIELDS): `labels3d` (side, edges, justify, rotation and angle, padding), and the gene and
- * group label switches (`annotations.labels`). `rotation` comes back as 'horizontal', 'along', 'across', 'xvertical' (the x labels at 90, the y labels level) or the angle.
- * @param {Object} model - the drawing model
- * @returns {{side?: string, edges?: Object, justify?: string, rotation: ('horizontal'|'along'|'xvertical'|number), padding: number,
- *   show: {genes: boolean, groups: boolean}}}
- */
-// export-unused-ok: the 3D labels' options in one place, for the Node tests and any later reader of the schema's fields
-export function labelOptions3d(model) {
-    const l3 = (model && model.labels3d) || {};
-    const shown = (model && model.annotations && model.annotations.labels) || {};
-    // Rotation ▸ Angle is its angle (a number); the others by name
-    const angle = typeof l3.angle === 'number' && Number.isFinite(l3.angle) ? Math.max(-90, Math.min(90, l3.angle)) : 0;
-    const rotation = l3.rotation === 'along' || l3.rotation === 'across' || l3.rotation === 'xvertical' ? l3.rotation
-        : l3.rotation === 'angle' ? angle : typeof l3.rotation === 'number' && Number.isFinite(l3.rotation) ? l3.rotation : 'horizontal';
-    const padding = typeof l3.padding === 'number' && Number.isFinite(l3.padding) ? Math.max(0, Math.min(PADDING_MAX, l3.padding)) : LABEL_GAP_PX;
-    return { ...l3, rotation, padding, show: { genes: shown.genes !== false, groups: shown.groups !== false } };
-}
-
-/** Labels turned this far or more from level (degrees) are vertical: they hang down from their tick. */
-const VERTICAL_FROM = 80;
-
-/**
- * The labels as scene annotations for a camera (figure3d's `labels3d`, again for each camera the user turns to):
- * - each category label at its tick on the near edge of the box, on the floor, anchored by sceneLabelSides and Padding
- *   px off it, at the Rotation's angle (Horizontal, Along the axis, or an angle);
- * - each axis's title at the middle of that edge, moved on screen along the edge's outward normal past the label band
- *   (labels estimated at CHAR_EM per character; with the labels hidden, by the padding alone);
- * - the height's labels and title on the vertical edge at the left of the screen, ending at the edge; the tick at the
- *   floor is not labelled, since the floor corner is where the category labels start (operator: the 0 collided).
- * An axis whose labels are hidden (Plot Options ▸ Labels) has neither labels nor title.
- * @param {{x: {labels, positions, extent, title, show?}, y: {...}, aspect, z: number, zTicks?: number[], zRange?: number[],
- *   zTitle?: string, font: Object, options?: Object}} spec - `options` is labelOptions3d's
- * @param {{eye, center?, up?}} camera
- * @returns {Object[]}
- */
-export function sceneLabels(spec, camera) {
-    const opts = spec.options || {};
-    const pad = typeof opts.padding === 'number' ? opts.padding : LABEL_GAP_PX;
-    const sides = sceneLabelSides({ camera, aspect: spec.aspect, options: opts });
-    const out = [];
-    const edgeAt = (edge, extent) => (edge === 'min' ? -0.5 : Math.max(extent, 1) - 0.5);
-    const fontPx = (spec.font && spec.font.size) || 12;
-    const lineH = fontPx * 1.3;
-    for (const dim of ['x', 'y']) {
-        const axis = spec[dim];
-        if (axis.show === false) continue;
-        const other = spec[dim === 'x' ? 'y' : 'x'];
-        const across = edgeAt(sides[dim].edge, other.extent);
-        const shown = axis.labels.length <= LABELS_3D_MAX;
-        const perpendicular = opts.rotation === 'across' ? acrossAxis(dim, sides[dim].edge, spec.aspect, camera) : null;
-        const angle = perpendicular ? perpendicular.angle : opts.rotation === 'along' ? axisAngle(dim, sides[dim].edge, spec.aspect, camera)
-            : opts.rotation === 'xvertical' ? (dim === 'x' ? 90 : 0) : typeof opts.rotation === 'number' ? opts.rotation : 0;
-        // Across picks the end that runs out of the box, unless Justify sets the anchor
-        // A vertical label (X vertical, Angle 90) hangs down from its tick, away from the scene, whichever side the axis is on:
-        // the text reads top to bottom at +90, so it starts at its tick (left); at -90 it ends there (right). The screen
-        // side the axis is on sets the anchor only for labels that run along the screen (Plotly anchors the turned box).
-        const vertical = Math.abs(angle) >= VERTICAL_FROM && !JUSTIFY.includes(opts.justify);
-        const xanchor = vertical ? (angle > 0 ? 'left' : 'right')
-            : perpendicular && !JUSTIFY.includes(opts.justify) ? perpendicular.xanchor : sides[dim].xanchor;
-        if (axis.title) {
-            // square to the edge as drawn (in perspective; x right, y down), on the side out of the box: the label band is
-            // a strip along the edge, so this is the shortest way past it
-            const edgeShape = edgeOnScreen(dim, sides[dim].edge, spec.aspect, camera);
-            const e = edgeShape.angle * Math.PI / 180;
-            let ux = -Math.sin(e);
-            let uy = Math.cos(e);
-            if (ux * edgeShape.outward.x + uy * edgeShape.outward.y < 0) { ux = -ux; uy = -uy; }
-            // the label band's depth along that direction: a label is a w x lineH box turned by its angle, its widths
-            // at a capital's em (names are often capitals, which CHAR_EM's average under-reads)
-            const longest = shown ? axis.labels.reduce((m, l) => (String(l).length > m ? String(l).length : m), 0) : 0;
-            const w = longest * LABEL_EM_MAX * fontPx;
-            const t = angle * Math.PI / 180;
-            const band = shown ? pad + Math.abs(w * (Math.cos(t) * ux + Math.sin(t) * uy)) + Math.abs(lineH * (-Math.sin(t) * ux + Math.cos(t) * uy)) : 0;
-            const titleW = String(axis.title).length * CHAR_EM * (fontPx + 1);
-            const push = band + pad + (titleW / 2) * Math.abs(ux) + (lineH / 2) * Math.abs(uy) + (angle ? lineH / 2 : 0);
-            let mid = (Math.max(axis.extent, 1) - 1) / 2;
-            if (opts.rotation === 'xvertical' && dim === 'y') {
-                // the upright x names hang from the x edge across the corner it shares with this edge: the title moves
-                // three quarters of the way along the edge, away from that corner, to clear them
-                const hi = Math.max(axis.extent, 1) - 0.5;
-                const corner = sides.x.edge === 'min' ? -0.5 : hi;
-                mid = corner + 0.75 * ((corner === -0.5 ? hi : -0.5) - corner);
-            }
-            out.push({ name: `${dim} title`, x: dim === 'x' ? mid : across, y: dim === 'x' ? across : mid, z: spec.z, text: axis.title,
-                showarrow: false, xanchor: 'center', yanchor: 'middle', font: { ...spec.font, size: fontPx + 1 },
-                // Plotly's yshift is up
-                xshift: Math.round(ux * push), yshift: Math.round(-uy * push), textangle: 0 });
-        }
-        if (!shown) continue;
-        const ticks = axisTicks(axis.labels, LABELS_3D_MAX);
-        const place = anchored(xanchor, angle, pad);
-        ticks.tickvals.forEach((k, n) => {
-            const at = axis.positions[k];
-            out.push({ name: `${dim} label`, x: dim === 'x' ? at : across, y: dim === 'x' ? across : at, z: spec.z,
-                text: esc(ticks.ticktext[n]), showarrow: false, font: spec.font, textangle: angle, yshift: 0, ...place });
-        });
-    }
-    if (spec.zTicks && spec.zTicks.length) out.push(...zLabels(spec, camera, pad, fontPx, lineH));
-    return out;
-}
-
-/** The height's tick labels and title on the floor corner furthest left on screen, ending at its vertical edge. */
-function zLabels(spec, camera, pad, fontPx, lineH) {
-    const { right } = screenAxes(camera);
-    const X = Math.max(spec.x.extent, 1) - 0.5;
-    const Y = Math.max(spec.y.extent, 1) - 0.5;
-    const xMid = (X - 0.5) / 2;
-    const yMid = (Y - 0.5) / 2;
-    const corners = [[-0.5, -0.5], [X, -0.5], [-0.5, Y], [X, Y]];
-    const screenX = ([x, y]) => ((x - xMid) / (X + 0.5)) * spec.aspect.x * right.x + ((y - yMid) / (Y + 0.5)) * spec.aspect.y * right.y;
-    const [cx, cy] = corners.reduce((a, b) => (screenX(b) < screenX(a) ? b : a));
-    const [lo, hi] = spec.zRange;
-    const out = [];
-    const labelled = spec.zTicks.filter((v) => v - lo > Z_FLOOR_SKIP * (hi - lo));
-    let widest = 0;
-    for (const v of labelled) {
-        const text = fmt(v);
-        widest = Math.max(widest, text.length);
-        out.push({ name: 'z label', x: cx, y: cy, z: v, text, showarrow: false, font: spec.font, xanchor: 'right', yanchor: 'middle',
-            xshift: -pad, yshift: 0, textangle: 0 });
-    }
-    if (spec.zTitle) {
-        out.push({ name: 'z title', x: cx, y: cy, z: (lo + hi) / 2, text: spec.zTitle, showarrow: false, font: { ...spec.font, size: fontPx + 1 },
-            xanchor: 'center', yanchor: 'middle', textangle: -90,
-            xshift: -Math.round(pad + widest * CHAR_EM * fontPx + pad + lineH / 2), yshift: 0 });
-    }
-    return out;
-}
-
 /**
  * The 3D figure (UX 6b): one `mesh3d` of bars (utils/bars-3d.js), genes along x and groups along y (swapped with Swap
  * axes), the height up. Colour, height and, in dots, Size (the footprint's area, footprintFromSize) are all shown. A
@@ -1191,6 +874,8 @@ function zLabels(spec, camera, pad, fontPx, lineH) {
  * its own bar, as the clustering reads it, and its hover gives its own value. Dendrograms, strips, brackets, totals,
  * printed values and the size legend are not drawn (the panel's strip says so); the order still applies.
  */
+const UIREVISION_3D = 'cgene-3d';
+
 function figure3d(model, th) {
     const dots = model.mode === 'dots';
     const P = prepare(dots ? model : { ...model, size: { none: true } });
