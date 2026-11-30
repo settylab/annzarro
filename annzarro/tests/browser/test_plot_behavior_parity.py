@@ -334,8 +334,17 @@ def _centred_params():
 
 @pytest.mark.parametrize("panel, view, rotation", _centred_params())
 def test_a_rotated_label_is_centred_on_its_tick(page, served, panel, view, rotation):
+    _assert_centred(page, served, panel, view, rotation)
+
+
+def _assert_centred(page, served, panel, view, rotation, font=None, size=None):
     import math
     p = _open(page, served, panel, view)
+    if font:
+        p.set_field(page, "fontFamily", font)
+        p.set_field(page, "fontSize", size)
+        p.wait_redrawn(page)
+        p.wait_scene(page)
     p.patch(page, labels3d=CENTRED_ROTATIONS[rotation])
     assert p.rotation_applied(page, "xvertical" if rotation == "xvertical" else "angle60" if rotation == "angle60" else "across"), \
         f"{panel} draws no {rotation} labels: the rotation was not applied"
@@ -354,6 +363,16 @@ def test_a_rotated_label_is_centred_on_its_tick(page, served, panel, view, rotat
             gaps.append(min(ends))
     assert len(gaps) >= 8
     assert max(gaps) - min(gaps) <= 2, f"the gap from the tick to the near end varies from {min(gaps):.1f} to {max(gaps):.1f} px across cameras"
+
+
+
+
+@pytest.mark.parametrize("font", ["Courier, monospace", "Georgia, serif", "'Times New Roman', Times, serif"], ids=["courier", "georgia", "times"])
+@pytest.mark.parametrize("panel", ["cell-count", "cell-gene"])
+def test_centring_holds_in_any_font(page, served, panel, font):
+    """The box's height is measured for the font that is drawn: the 1 px holds in a font the placement was never fitted to (at 24 px
+    the lines of Times, Courier and Georgia are 6 px shorter than Open Sans's, which the fitted line would put 3 px off the tick)."""
+    _assert_centred(page, served, panel, PANELS[panel].views[0], "angle60", font, 24)
 
 
 # ------------------------------------------------------------------ the rendered boxes of turned labels stay out of the scene

@@ -1,10 +1,11 @@
 /**
- * The 3D scene's geometry, shared by the Cell-Gene Plot and the Cell Count Plot (plot unification M1; design 8.2). Pure: no
- * DOM and no Plotly. The scene's camera, aspect ratio, category axes and the labels and titles drawn as scene annotations
+ * The 3D scene's geometry, shared by the Cell-Gene Plot and the Cell Count Plot (plot unification M1; design 8.2). Pure but for
+ * measuring a font in the page (text-box.js; Node has no page and uses a fitted line), and no Plotly. The scene's camera, aspect ratio, category axes and the labels and titles drawn as scene annotations
  * for a camera (Plotly cannot anchor a category label on its tick, so the panels draw them). Moved from
  * panels/cell-gene/draw.js, where the Count Plot's 3D imported it from.
  */
 import { axisTicks } from './bars-3d.js';
+import { measuredLineHeight } from './text-box.js';
 
 /** A character's width in em, on average (as draw-annotations.js measures labels). */
 export const CHAR_EM = 0.58;
@@ -192,18 +193,21 @@ export function anchorFor({ angle, outward, side, justify }) {
     return along > 0 ? 'left' : 'right';
 }
 
+/** What Plotly adds to a label's text line: its padding (1 px each side) and a border pixel. */
+const BOX_PADDING_PX = 3;
+
 /**
- * The height (px) of a label's box as Plotly draws it, from the font: the text's line (taller in Open Sans than in Arial or
- * Helvetica) and 3 px of padding. Fitted to the rendered annotations for 8 to 24 px text, within a pixel:
- * Arial 12, 14, 15, 17, 19, 20, 23, 25, 30 px at 8, 10, 11, 12, 14, 16, 18, 20, 24 (1.2 x size + 2.6); Open Sans
- * 14, 17, 18, 20, 22, 25, 27, 30, 36 (1.35 x size + 3.5). The placement of a turned label uses it, since the corner anchor's
- * offset to the near edge's middle is half of it.
+ * The height (px) of a label's box as Plotly draws it: the font's line, measured in the page for the font that is really
+ * drawn (utils/text-box.js), and 3 px of padding. Where nothing can be measured (Node, a font still loading) it is the line of
+ * Open Sans, the app's own font: 1.35 x size, fitted to the rendered annotations for 8 to 24 px text (within a pixel). The
+ * placement of a turned label uses it, since the corner anchor's offset to the near edge's middle is half of it.
  * @param {number} fontPx
  * @param {string} [family] - the CSS font family of the labels
  */
 // export-unused-ok: the Node tests model the box with it
 export function boxHeight(fontPx, family = '') {
-    return /^\s*["']?(arial|helvetica)/i.test(family) ? fontPx * 1.2 + 2.6 : fontPx * 1.35 + 3.5;
+    const line = family ? measuredLineHeight(fontPx, family) : null;
+    return (line === null ? fontPx * 1.35 + 0.5 : line) + BOX_PADDING_PX;
 }
 
 const rounded = (v) => Math.round(v * 1000) / 1000 + 0;
