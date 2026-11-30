@@ -96,14 +96,14 @@
     1
    ],
    "text": [
-    "10",
+    "10.96",
     "20"
    ],
    "textposition": "middle right",
    "cliponaxis": false,
    "marker": {
     "size": [
-     0.75,
+     4,
      34.5
     ],
     "color": "#000000",

@@ -846,3 +846,13 @@ test('Largest dot: the slider runs 10 to 200, a typed share goes to 1000, and la
     assert.ok(largestAt(350) > largestAt(200) && largestAt(200) > largestAt(null));
     assert.equal(largestAt(5000), largestAt(1000), 'a stored share past the ceiling draws at the ceiling');
 });
+
+test('the legend\'s smallest dot is off in 3D, which draws no size legend, and says why; it is on in 2D dots and absent in a heatmap', async () => {
+    const { fieldsOf, disabledOf } = await import('./helpers/plot-figures.mjs');
+    const field = fieldsOf('cell-gene').find((f) => f.id === 'legendDotMin');
+    assert.ok(field, 'it is a Plot Options field');
+    assert.equal(field.dflt, 4);
+    assert.equal(disabledOf(field, { mode: 'dots' }), '');
+    assert.equal(disabledOf(field, { mode: 'dots', view: '3d' }), 'Not drawn in 3D.');
+    assert.equal(field.when({ mode: 'heatmap' }), false, 'a heatmap has no size legend');
+});

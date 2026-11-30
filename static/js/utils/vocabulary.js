@@ -256,6 +256,7 @@ const cellGene = Object.freeze({
         largestDotOfCell: 'Largest dot (% of cell)',
         smallestDotPx: 'Smallest dot (px)',
         legendDotMin: 'Smallest legend dot (px)',
+        notIn3d: 'Not drawn in 3D.',
         legendDotMinHelp: 'The size legend starts at the value whose dot is this wide, so its first entry is clearly visible. The dots in the plot keep their sizes.',
         /** Largest dot's help: past the slider's end a share is typed, up to a ceiling. */
         largestDotHelp: (slider, ceiling) => `Over ${slider}%, type the share; values over ${ceiling}% are set to ${ceiling}%.`,
