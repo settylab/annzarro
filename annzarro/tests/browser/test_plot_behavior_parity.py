@@ -104,8 +104,6 @@ def _rotation_params():
                 marks.append(_xfail("S10: the Count Plot has no label rotation (rows 25-29)"))
             elif panel == "cell-count":
                 marks.append(_xfail("S8: the Count Plot's labels follow the camera on release only"))
-            elif rotation == "angle60":
-                marks.append(_xfail("S9: Angle 60 takes the anchor of the screen side, so the text runs into the scene from some cameras (M1 anchorFor)"))
             out.append(pytest.param(panel, view, rotation, id=f"{panel}-{view}-{rotation}", marks=marks))
     return out
 
@@ -318,3 +316,109 @@ def test_axes_fields_act_in_3d(page, served, panel, view):
     assert now["labels"] == 0 and now["zTicks"] == 0, f"Tick labels off leaves category or height labels: {now}"
     assert now["titles"] == 0, f"Axis titles off leaves titles: {now}"
     assert now["grid"] == [False, False, False], f"Grid lines off leaves grid on the scene axes: {now}"
+
+
+# ------------------------------------------------------------------ the centre-line rule: a rotated label is centred on its tick
+
+# each category label as drawn: where its tick is, the centre of its box on screen, its text's direction and the box's own size
+CENTRED = """(s) => { const g = document.querySelector(s); const sc = g._fullLayout.scene._scene; sc.drawAnnotations(sc);
+  const fl = g._fullLayout; const sz = fl._size; const d = fl.scene.domain; const svg = g.querySelector('.main-svg').getBoundingClientRect();
+  return sc.fullSceneLayout.annotations.map((a, i) => { const p = a._pdata; const el = g.querySelector(`g.annotation-scene[data-index="${i}"] rect.bg`);
+    if (!/^[xy] label$/.test(a.name) || !p || !el) return null; const r = el.getBoundingClientRect(); const bb = el.getBBox();
+    return { name: a.name, angle: a.textangle || 0, w: bb.width, h: bb.height,
+      tickX: sz.l + d.x[0] * sz.w + 0.5 * (1 + p[0] / p[3]) * sz.w * (d.x[1] - d.x[0]),
+      tickY: sz.t + (1 - d.y[1]) * sz.h + 0.5 * (1 - p[1] / p[3]) * sz.h * (d.y[1] - d.y[0]),
+      cx: (r.left + r.right) / 2 - svg.left, cy: (r.top + r.bottom) / 2 - svg.top }; }); }"""
+CENTRED_ROTATIONS = {"xvertical": {"rotation": "xvertical"}, "angle60": {"rotation": "angle", "angle": 60}, "angle-45": {"rotation": "angle", "angle": -45}}
+CENTRED_CAMERAS = [camera_at(azimuth, 30) for azimuth in (45, 135, 225, 315)]    # each category axis on each of its two edges
+
+
+def _centred_params():
+    out = []
+    for panel, view in CASES_3D:
+        for rotation in CENTRED_ROTATIONS:
+            marks = [_xfail("S10: no rotation in the Count Plot until M2")] if panel == "cell-count" else []
+            out.append(pytest.param(panel, view, rotation, id=f"{panel}-{view}-{rotation}", marks=marks))
+    return out
+
+
+@pytest.mark.parametrize("panel, view, rotation", _centred_params())
+def test_a_rotated_label_is_centred_on_its_tick(page, served, panel, view, rotation):
+    import math
+    p = _open(page, served, panel, view)
+    p.patch(page, labels3d=CENTRED_ROTATIONS[rotation])
+    assert p.rotation_applied(page, "xvertical" if rotation == "xvertical" else "angle60" if rotation == "angle60" else "across"), \
+        f"{panel} draws no {rotation} labels: the rotation was not applied"
+    gaps = []
+    for camera in CENTRED_CAMERAS:
+        p.turn_released(page, camera)
+        p.labels_rest(page)
+        until(page, "(s) => { const g = document.querySelector(s); return g._fullLayout.scene.annotations.every((a, i) => a._pdata"
+                    " && g.querySelector(`g.annotation-scene[data-index=\"${i}\"] rect.bg`)); }", p.plot, timeout=15)
+        for b in (b for b in page.evaluate(CENTRED, p.plot) if b and b["angle"]):
+            t = math.radians(b["angle"])
+            dx, dy = math.cos(t), math.sin(t)
+            off = abs((b["cx"] - b["tickX"]) * dy - (b["cy"] - b["tickY"]) * dx)
+            # the placement models the box as the font size's 1.3 lines; Plotly's own box is a pixel or two taller (17 px at 12 px
+            # text), which moves the centre line by half of that at most: 1.5 px
+            assert off <= 1.5, f"{camera['eye']}: the centre line of {b['name']} is {off:.1f} px off its tick"
+            ends = [math.hypot(b["cx"] + k * b["w"] / 2 * dx - b["tickX"], b["cy"] + k * b["w"] / 2 * dy - b["tickY"]) for k in (-1, 1)]
+            gaps.append(min(ends))
+    assert len(gaps) >= 8
+    assert max(gaps) - min(gaps) <= 2, f"the gap from the tick to the near end varies from {min(gaps):.1f} to {max(gaps):.1f} px across cameras"
+
+
+# ------------------------------------------------------------------ the rendered boxes of turned labels stay out of the scene
+
+# For each label as drawn: how far its deepest corner is inside the scene, along the outward normal of its edge on screen (the
+# module's own `edgeOnScreen`), and the two ends of the text: the near one is the end nearer the tick
+INTRUSION = """async ([s, camera]) => { const M = await import('/static/js/utils/scene-3d.js');
+  const g = document.querySelector(s); const sc = g._fullLayout.scene._scene; sc.drawAnnotations(sc);
+  const fl = g._fullLayout; const sz = fl._size; const d = fl.scene.domain; const svg = g.querySelector('.main-svg').getBoundingClientRect();
+  const aspect = fl.scene.aspectratio; const edges = M.labelEdges(camera, aspect);
+  return sc.fullSceneLayout.annotations.map((a, i) => { const p = a._pdata; const el = g.querySelector(`g.annotation-scene[data-index="${i}"] rect.bg`);
+    if (!/^[xy] label$/.test(a.name) || !p || !el) return null; const r = el.getBoundingClientRect(); const bb = el.getBBox();
+    const dim = a.name[0]; const o = M.edgeOnScreen(dim, edges[dim], aspect, camera).outward; const n = Math.hypot(o.x, o.y) || 1;
+    const tickX = sz.l + d.x[0] * sz.w + 0.5 * (1 + p[0] / p[3]) * sz.w * (d.x[1] - d.x[0]);
+    const tickY = sz.t + (1 - d.y[1]) * sz.h + 0.5 * (1 - p[1] / p[3]) * sz.h * (d.y[1] - d.y[0]);
+    const cx = (r.left + r.right) / 2 - svg.left, cy = (r.top + r.bottom) / 2 - svg.top;
+    const t = (a.textangle || 0) * Math.PI / 180, dx = Math.cos(t), dy = Math.sin(t), nx = -dy, ny = dx;
+    const out = (x, y) => ((x - tickX) * o.x + (y - tickY) * o.y) / n;
+    const ends = [-1, 1].map((k) => out(cx + k * bb.width / 2 * dx, cy + k * bb.width / 2 * dy));
+    const corners = [-1, 1].flatMap((i2) => [-1, 1].map((j) => out(cx + i2 * bb.width / 2 * dx + j * bb.height / 2 * nx, cy + i2 * bb.width / 2 * dy + j * bb.height / 2 * ny)));
+    const dist = (k) => Math.hypot(cx + k * bb.width / 2 * dx - tickX, cy + k * bb.width / 2 * dy - tickY);
+    const nearIs = dist(-1) <= dist(1) ? 0 : 1;
+    return { name: a.name, dim, angle: a.textangle || 0, w: bb.width, h: bb.height, along: Math.abs(dx * o.x + dy * o.y) / n,
+      near: ends[nearIs], far: ends[1 - nearIs], deepest: Math.min(...corners) }; }); }"""
+ALONG_EDGE = 0.17
+INTRUSION_CAMERAS = [camera_at(45, 20), camera_at(135, 20), camera_at(60, 45), camera_at(225, 45), camera_at(15, 45), camera_at(120, 70)]
+INTRUSION_ROTATIONS = {"angle60": {"rotation": "angle", "angle": 60}, "angle-60": {"rotation": "angle", "angle": -60}, "along": {"rotation": "along"}, "across": {"rotation": "across"}}
+
+
+def _intrusion_params():
+    out = []
+    for panel, view in CASES_3D:
+        for rotation in INTRUSION_ROTATIONS:
+            marks = [_xfail("S10: no rotation in the Count Plot until M2")] if panel == "cell-count" else []
+            out.append(pytest.param(panel, view, rotation, id=f"{panel}-{view}-{rotation}", marks=marks))
+    return out
+
+
+@pytest.mark.parametrize("panel, view, rotation", _intrusion_params())
+def test_a_rotated_label_as_drawn_stays_out_of_the_scene(page, served, panel, view, rotation):
+    p = _open(page, served, panel, view)
+    p.patch(page, labels3d=INTRUSION_ROTATIONS[rotation])
+    assert p.rotation_applied(page, "angle60" if rotation == "angle60" else "across"), f"{panel} draws no {rotation} labels: the rotation was not applied"
+    worst = []
+    for camera in INTRUSION_CAMERAS:
+        p.turn_released(page, camera)
+        p.labels_rest(page)
+        until(page, "(s) => { const g = document.querySelector(s); return g._fullLayout.scene.annotations.every((a, i) => a._pdata"
+                    " && g.querySelector(`g.annotation-scene[data-index=\"${i}\"] rect.bg`)); }", p.plot, timeout=15)
+        for b in (b for b in page.evaluate(INTRUSION, [p.plot, camera]) if b and b["angle"]):
+            if b["along"] >= ALONG_EDGE:
+                assert b["far"] >= b["near"] - 1, f"{camera['eye']}: {b['name']} {b['angle']} deg: the far end is {b['near'] - b['far']:.1f} px nearer the scene than the near end"
+            else:
+                allowed = b["h"] / 2 + ALONG_EDGE * b["w"] + 1
+                worst.append((-b["deepest"] - allowed, b["name"], camera["eye"]))
+                assert -b["deepest"] <= allowed, f"{camera['eye']}: {b['name']} runs along its edge and its corner is {-b['deepest']:.1f} px inside the scene (at most {allowed:.1f})"

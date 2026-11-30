@@ -45,6 +45,7 @@ import { noDatasetScreenHtml } from '../utils/no-dataset-screen.js';
 import { setControlsVisible, syncControlsWithDataset } from '../utils/controls-visibility.js';
 import { setStatusTag, clearCoverageNotice } from '../utils/panel-surface.js';
 import { UndoStack, serverRecipe } from '../utils/gene-signature.js';
+import { createTransactions } from '../utils/config-transaction.js';
 import { AXIS_PREFIX, groupSources, panelOf, typeOf, isOpen, titleOfPanel, hasGene, loadStructure, structureRead, resetStructure, sourceTitleOf } from '../utils/group-host.js';
 import { registerReferences, wouldLoop, dependsOn } from '../utils/panel-references.js';
 import { createHostBinding, isVisible } from '../utils/host-binding.js';
@@ -62,7 +63,8 @@ import { withoutLegacy } from '../utils/options-model.js';
 import { parseThresholdText } from '../utils/options-model.js';
 import { geneReads, scalingGrade, matrixWaysOut, oneRowReadsNoGenes } from '../utils/cell-gene-model.js';
 import { createCellGeneOrder } from '../utils/cell-gene-order.js';
-import { buildFigure, colourBars, sceneLabels, labelEdges, DEFAULT_CAMERA } from './cell-gene/draw.js';
+import { buildFigure, colourBars } from './cell-gene/draw.js';
+import { sceneLabels, labelEdges, DEFAULT_CAMERA } from '../utils/scene-3d.js';
 import { roundCamera } from '../utils/view-rounding.js';
 import { watchSceneCamera, sameCamera } from '../utils/scene-camera.js';
 import { createPlaneZoom, planeKey } from '../utils/plane-zoom.js';
@@ -216,6 +218,20 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
         // a plot saved when Arial was the default has no font of its own: it keeps drawing in Arial (utils/fonts.js)
         let _config = configFrom(legacyFont({ ...options }, true));
         const _undo = new UndoStack();
+        /**
+         * A gesture of many changes that is one step (a slider being dragged; utils/config-transaction.js): `preview` draws each
+         * without a step, a notice or a session note, `commit` makes the one step, `cancel` goes back. A preview is for a style
+         * field (a color limit, a dot size, a height range), which asks for nothing new from the sources. Cancelled by anything else
+         * that changes the configuration.
+         */
+        const _tx = createTransactions({
+            get: () => _config, set: (config) => { _config = config; },
+            normalize: (next, before) => normalizeCellGene(prepare(next, before)).config,
+            push: (label, before) => { _undo.push(label, [JSON.stringify(before)]); _message = ''; },
+            draw: () => { paint(); return redraw(); },
+            finish: ({ drawn }) => changed({ drawn })
+        });
+        const transaction = (label) => _tx.begin(label);
         /** A new plot whose Color and Size the user has not chosen: they follow matrix kind (decision 24) */
         let _fresh = !options || (!('color' in options) && !('size' in options));
 
@@ -647,15 +663,22 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
             return labelEdges(camera, fl && fl.scene ? fl.scene.aspectratio : { x: 1, y: 1, z: 0.6 });
         }
 
-        /** One undoable step: the configuration becomes `next`. */
-        function commit(next, label, { said = '' } = {}) {
+        /** `next` as a commit makes it, from the configuration `base`. */
+        function prepare(next, base) {
             // Side Fixed (Plot Options ▸ Axes, in 3D) keeps the edges the labels are on now: read from the camera on screen
             const l3 = next && next.labels3d;
             if (l3 && l3.side === 'fixed' && !l3.edges) next = { ...next, labels3d: { ...l3, edges: currentLabelEdges() } };
-            if (JSON.stringify(next) === JSON.stringify(_config)) return;
             // a link from before keeps its px dot range (`dotSizes`) until Largest dot (Plot Options) is moved: then the
             // largest dot is a share of its cell, as the slider says (its smallest is already Smallest dot, sections.js)
-            if (_config.dotSizes !== undefined && next.dotScale !== _config.dotScale) next = withoutKey(next, 'dotSizes');
+            if (base.dotSizes !== undefined && next.dotScale !== base.dotScale) next = withoutKey(next, 'dotSizes');
+            return next;
+        }
+
+        /** One undoable step: the configuration becomes `next`. */
+        function commit(next, label, { said = '' } = {}) {
+            _tx.cancel();
+            next = prepare(next, _config);
+            if (JSON.stringify(next) === JSON.stringify(_config)) return;
             _undo.push(label, [JSON.stringify(_config)]);
             _config = normalizeCellGene(next).config;
             _message = said;
@@ -663,6 +686,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
         }
 
         function undo() {
+            _tx.cancel();
             const step = _undo.pop();
             if (!step) return false;
             _config = normalizeCellGene(JSON.parse(step.before[0])).config;
@@ -672,13 +696,13 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
         }
 
         /** The configuration changed: what is asked, what is drawn, the saved state and the history follow. */
-        function changed({ quiet = false } = {}) {
+        function changed({ quiet = false, drawn = false } = {}) {
             _plan = null;
             axisRecipeChanged();
             watchSources();
             sync();
             paint();
-            redraw();
+            if (!drawn) redraw();      // a transaction's last preview drew this configuration already
             if (!quiet && window.sessionManager && typeof window.sessionManager.notifyPanelUpdate === 'function') window.sessionManager.notifyPanelUpdate();
         }
 
@@ -699,6 +723,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
 
         function updateConfig(config) {
             if (!config) return;
+            _tx.cancel();
             if (config.title && config.title !== _title) { _title = config.title; paint(); }
             if (config.controlsVisible !== undefined) {
                 _controlsVisible = config.controlsVisible;
@@ -794,8 +819,8 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
             plot.__azCellGene = true;
             plot.__azChooser = null;
             const area = el('div', { class: 'cgene-area' }, plot, el('div', { class: 'cgene-empty' }, checklist));
-            // Cluster ▾, Color ▾ and Plot Options are pop-overs (cell-gene/options.js), out of the panel's flow
-            // the shared plot toolbar (ui/plot-toolbar.js): [3D] [Swap axes] [Cluster ▾] [Color ▾] ... [Undo] [Plot Options], as in every plot
+            // Cluster ▾, Values ▾ and Plot Options are pop-overs (cell-gene/options.js), out of the panel's flow
+            // the shared plot toolbar (ui/plot-toolbar.js): [3D] [Swap axes] [Cluster ▾] [Values ▾] ... [Undo] [Plot Options], as in every plot
             _toolbar = createPlotToolbar({ className: 'cgene-toolbar', undo: undoBtn });
             _controls.element.append(_toolbar.element);
             root.append(_controls.element, message, hint, area);
@@ -908,7 +933,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
 
         function mountParts() {
             const ctx = {
-                panelId: _id, D, config: () => _config, set: (patch, label) => commit({ ..._config, ...patch }, label), undo,
+                panelId: _id, D, config: () => _config, set: (patch, label) => commit({ ..._config, ...patch }, label), transaction, undo,
                 // the drawing as last drawn, for the clustering's sentences and Download CSV
                 drawn: () => (_shown && _shown.model ? { model: _shown.model, order: _shown.order } : null),
                 // the recipe the cell axis's groups are of, for "Within <first factor>"
@@ -921,7 +946,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
                 // the shared Plot Options (WP-5a): a whole configuration as one undoable step, or (the session default
                 // followed) without one; the plot's size on screen, for an export of the size shown
                 commit: (next, label) => commit(next, label),
-                replace: (next) => { _config = normalizeCellGene(next).config; changed(); },
+                replace: (next) => { _tx.cancel(); _config = normalizeCellGene(next).config; changed(); },
                 plotSize: () => (_dom ? { width: _dom.plot.clientWidth, height: _dom.plot.clientHeight } : {}),
                 plot: () => (_dom ? _dom.plot : null),
                 toolbar: _toolbar,
@@ -929,7 +954,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
                 tag: (kind, tag) => { if (_dom) setStatusTag(_dom.plot, kind, tag); }
             };
             _parts.push(PARTS.options.mount(_controls.layoutSlot, ctx));
-            // [3D] [Swap axes] [Cluster ▾] [Color ▾] … [Undo] [⚙ Plot Options] (decision 39): Swap axes after 3D, both views
+            // [3D] [Swap axes] [Cluster ▾] [Values ▾] … [Undo] [⚙ Plot Options] (decision 39): Swap axes after 3D, both views
             if (_toolbar) _toolbar.add({ actions: [_controls.swap] });
             // a gene clicked is focused; a group's label offers Open grouping when the groups are a grouping's (CXG-15)
             _parts.push(PARTS.clicks.mount(_dom.area, {
@@ -1544,6 +1569,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
             getConfig,
             updateConfig,
             setConfig: updateConfig,
+            transaction,
             /** The page's group sources read an obs cell axis through this (utils/group-host.js, 'axis:<id>'). */
             axisSource: () => (_config.cellAxis && _config.cellAxis.type === 'obs'
                 ? { title: _config.cellAxis.key, kind: 'grouping', recipe: () => axisRecipe(_config.cellAxis), shape: GROUPING } : null),

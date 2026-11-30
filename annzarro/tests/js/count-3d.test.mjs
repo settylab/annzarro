@@ -17,6 +17,7 @@ import { expected } from './fixtures/grouping.mjs';
 const M = await import('../../../static/js/utils/count-plot-model.js');
 const D = await import('../../../static/js/panels/cell-count/draw.js');
 const D3 = await import('../../../static/js/panels/cell-count/draw-3d.js');
+const S3 = await import('../../../static/js/utils/scene-3d.js');
 const B = await import('../../../static/js/utils/bars-3d.js');
 const { PLOT_PALETTES } = await import('../../../static/js/utils/plot-theme.js');
 
@@ -231,7 +232,7 @@ test('the stored camera is the scene\'s camera, and a figure without one has the
     const { config, table } = rect('hist2d', { view: '3d', camera: CAMERA });
     assert.deepEqual(D3.figure3d(config, table, opts()).layout.scene.camera, CAMERA);
     const plain = D3.figure3d(rect('hist2d', { view: '3d' }).config, table, opts());
-    assert.deepEqual(plain.layout.scene.camera, D3.DEFAULT_CAMERA);
+    assert.deepEqual(plain.layout.scene.camera, S3.DEFAULT_CAMERA);
 });
 
 // ------------------------------------------------------------------ what 3D is offered for, and the cap
