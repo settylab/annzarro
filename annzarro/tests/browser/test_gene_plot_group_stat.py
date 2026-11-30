@@ -195,9 +195,9 @@ def test_the_path_through_the_row_sends_one_request_and_a_switch_of_statistic_se
     stats = axis_sets.aggregations(page, C, "color")
     assert [r["v"] for r in stats] == ["zscore_mean", "mean", "mean_vs_rest", "fraction_of_cells", "mean_expressing", "sum", "sd"], "every statistic but Cell count"
     assert [r["text"].split(" ", 1)[1] for r in stats] == ["Z-score mean", "Mean", "Mean difference vs. rest", "Fraction of cells", "Mean of expressing cells", "Sum", "SD"]
-    # A5 P1: the rest is read with the group, which this plot does not have yet: listed, disabled, with the reason
+    # A5 P2b: the rest is read with the group (the universe the route sends with it): offered like the other statistics
     vs = next(r for r in stats if r["v"] == "mean_vs_rest")
-    assert vs["off"] is True and vs["title"] == "Mean difference vs. rest is offered here once the rest can be read with the group.", vs
+    assert vs["off"] is False and vs["title"] == "", vs
     # the other statistics are the same moments: no request; Fraction of cells is 0 to 1
     for stat in ("fraction_of_cells", "sd", "mean_expressing", "sum", "mean"):
         axis_sets.choose_aggregation(page, C, "color", stat)

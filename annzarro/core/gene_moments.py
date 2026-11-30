@@ -239,7 +239,7 @@ def mask_of(plan_: Plan, rows: Optional[np.ndarray], grouping: Optional[cg.Group
 def universe_of(plan_: Plan, rows: Optional[np.ndarray], grouping: Optional[cg.GroupingResult]) -> np.ndarray:
     """The universe of the group (design 1.1) as a bool per cell of the dataset: the cells shown that the grouping puts
     in a group (any code but "no group"), or, for a table's cells, every cell shown. A group turned off in the browser
-    is still in it: off is display only and never reaches the server."""
+    is taken out there, from that group's own moments; this route never sees off."""
     request = plan_.request
     if request.member is not None:
         shown = np.ones(request.sets[request.member].size, dtype=bool)

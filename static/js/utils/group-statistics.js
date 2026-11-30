@@ -205,8 +205,8 @@ function genesZscoreReason(layout) {
  */
 export function statisticChoices({ consumer, layout, ...rest } = {}) {
     const list = GROUP_STATISTICS_MODEL.methodChoices(rest);
-    // a Gene Plot's cell group and a table's cells cannot read the rest with the group yet (P2b): its genes stand in the place of groups
-    const cannot = consumer === 'genes' ? { ...(genesZscoreReason(layout) ? { zscore_mean: genesZscoreReason(layout) } : {}), mean_vs_rest: VS_CANNOT.genes } : CANNOT_FOR[consumer];
+    // a Gene Plot's cell group and a table's cells take the rest of the group from the universe read with it (P2b)
+    const cannot = consumer === 'genes' ? (genesZscoreReason(layout) ? { zscore_mean: genesZscoreReason(layout) } : null) : CANNOT_FOR[consumer];
     if (!cannot) return list;
     return list.map((e) => {
         if (!cannot[e.value]) return e;

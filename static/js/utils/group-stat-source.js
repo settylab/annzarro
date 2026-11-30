@@ -35,6 +35,7 @@ import { referToGroup, resolveGroup, keepGroup, describeGroupReference } from '.
 import { layerFacts, datasetLayersNow, noteDatasetLayers } from './score-source.js';
 import { layerKeys } from './structure-keys.js';
 import * as M from './group-stat-model.js';
+import { effectiveSmall } from './cell-grouping.js';
 import { STATISTIC_INFO } from './group-statistics.js';
 import { STAT_SYMBOLS } from './aggregation-symbols.js';
 
@@ -238,6 +239,27 @@ function nameSetting(setting) {
 // ---------------------------------------------------------------------------------------------- notices
 
 /**
+ * What the strip says of a "vs. rest" that is drawn (A5 P2b): nothing to compare when the rest is empty (nothing is drawn), Few
+ * cells when the group or its rest is small, else the counts of the group and of its rest, with what was left out of it. null for
+ * any other statistic.
+ */
+function restNotice(snap, f) {
+    const rest = snap.rest;
+    if (!rest) return undefined;
+    const W = VOCABULARY.cellGene.vsRest;
+    const name = snap.groupName || (snap.group && snap.group.was && snap.group.was.join(' | ')) || 'the group';
+    const sentences = [rest.table ? W.tableRest : '', rest.otherGroups > 0 && !rest.table && rest.factors > 1 ? W.whatRest(rest.otherGroups, snap.title || 'the grouping') : '',
+        rest.offCells > 0 ? W.leftOut(rest.offCells, rest.offGroups) : ''].filter(Boolean).join(' ');
+    if (rest.rest < 1) {
+        return { ...f.out('norest', 'notice', W.noRestTag, rest.table ? W.tableNoRest(name) : W.noRest(name), '', []), blocksAxis: true };
+    }
+    const t = rest.threshold;
+    const few = (rest.n > 0 && rest.n < t) ? W.few(name, rest.n) : (rest.rest > 0 && rest.rest < t) ? W.fewRest(name, rest.rest) : '';
+    if (few) return { ...f.out('few', 'warning', W.fewTag, few, sentences, []), blocksAxis: false, tagOnly: true };
+    return { ...f.out('restcounts', 'notice', W.counts(name, rest.n, rest.rest), W.counts(name, rest.n, rest.rest), sentences, []), blocksAxis: false, tagOnly: true };
+}
+
+/**
  * The notices of a statistic taken against the kept gene statistics (the moments file): the question before the one pass that makes
  * them, the layer changing under the read, the pass and the wait for another's, and the reply that brought them up to date. A cell
  * group's states and a Cell Table's share them, so a z-score reads the same everywhere (A5 P3).
@@ -251,7 +273,7 @@ export const KEPT_STATES = Object.freeze({
         const when = durationText(snap.estimate.seconds);
         const layer = snap.layer || 'X';
         const said = ref.state === 'update' ? VOCABULARY.reference.update(layer, when)
-            : VOCABULARY.reference.build(layer, when);
+            : snap.vsRest ? VOCABULARY.reference.buildVsRest(layer, when) : VOCABULARY.reference.build(layer, when);
         return f.out('awaiting', 'notice', f.tagOf('awaiting', 'Group statistic not computed'), `${said}${f.none}`, '',
             [['score-compute', 'Compute'], f.choose]);
     },
@@ -263,11 +285,17 @@ export const KEPT_STATES = Object.freeze({
         if (snap.keepAsking === false) {
             return f.out('changing', 'notice', VOCABULARY.reference.tags.changing, `${VOCABULARY.reference.stillChanging(layer)}${f.none}`, '', [['score-retry', 'Retry']]);
         }
-        const statistic = VOCABULARY.cellGene.statistic.zscore_mean;
+        const statistic = VOCABULARY.cellGene.statistic[snap.vsRest ? 'mean_vs_rest' : 'zscore_mean'];
         return f.out('changing', 'notice', VOCABULARY.reference.tags.changing, `${VOCABULARY.reference.changing(layer, statistic)}${f.none}`, '', []);
     },
     // this request is summing the layer for the reference, or is waiting for another that is: where it is, in the layer's words
     computing(snap, f) {
+        // "vs. rest" reading the groups that are off (or the other groups) beside the group's own moments (A5 P2b)
+        if (snap.reading) {
+            const said = snap.reading.merge ? VOCABULARY.cellGene.vsRest.readingMerge(snap.reading.done, snap.reading.total)
+                : VOCABULARY.cellGene.vsRest.reading(snap.reading.done, snap.reading.total);
+            return f.out('computing', 'notice', f.tagOf('computing', 'Group statistic…'), `${said}${f.none}`, '', [['score-cancel', f.cancelLabel]]);
+        }
         const p = snap.progress;
         if (!p || p.stage !== 'reference' || snap.notStarted) return undefined;
         const queue = queueOf(p);
@@ -281,7 +309,7 @@ export const KEPT_STATES = Object.freeze({
     // the reply found the layer changed on disk and brought the reference up to date: said in the strip, not over the plot
     ready(snap, f) {
         const ref = snap.held ? null : snap.header && snap.header.reference;
-        if (!ref || ref.state !== 'updated') return undefined;
+        if (!ref || ref.state !== 'updated') return restNotice(snap, f);
         const layer = snap.layer || 'X';
         const made = f.out('refreshed', 'notice', VOCABULARY.reference.tags.updated, VOCABULARY.reference.updated(layer), '', []);
         // the tag's tooltip says how much was read again (the count means nothing in the sentence itself)
@@ -337,7 +365,7 @@ function stillUsed(rec) {
     if (!panel || typeof panel.getConfig !== 'function') return true;
     const s = panel.getConfig()[rec.role];
     return !!(s && s.type === TYPE && s.key === rec.groupId && (s.column || '') === rec.column && M.layerOf(s) === rec.layer
-        && (M.statOf(s) === M.ZSCORE) === rec.z);
+        && (M.statOf(s) === M.ZSCORE) === rec.z && (M.statOf(s) === M.VS_REST) === rec.vsRest);
 }
 
 function refreshPanel(host) {
@@ -365,6 +393,22 @@ function drawGroupPlaceholder(host, notice) {
 /** The id of this provider: its notices on the painter, its actions in the registry. */
 const PROVIDER = 'plot-group-stat';
 
+/** Whether two "vs. rest" reads are of the same replies (the universe and the groups' moments are held by identity). */
+function sameRest(a, b) {
+    const x = [a.form, a.universe, ...a.others];
+    const y = [b.form, b.universe, ...b.others];
+    return x.length === y.length && x.every((v, i) => v === y[i]);
+}
+
+/** The grouping's key a reply of the moments was made for (the `g` of its hash): replies of different keys are never one value. */
+function groupingKeyOf(snap) {
+    try {
+        return snap && typeof snap.key === 'string' ? JSON.parse(snap.key.split('\u0001')[0]).g : null;
+    } catch {
+        return null;
+    }
+}
+
 let _binding = null;
 
 /**
@@ -375,14 +419,20 @@ function openRecord(host, role, setting, onChange, opts = {}) {
     const { sources } = groupSources();
     const id = setting.key;
     const consumer = opts.consumer || { kind: 'plot', role, panelId: panelIdOf(host), host };
-    const rec = { groupId: id, column: setting.column || '', layer: M.layerOf(setting), z: M.statOf(setting) === M.ZSCORE, consumer, seen: new Map(), handle: null, stat: null };
+    const rec = { groupId: id, column: setting.column || '', layer: M.layerOf(setting), z: M.statOf(setting) === M.ZSCORE, vsRest: M.statOf(setting) === M.VS_REST,
+        consumer, seen: new Map(), handle: null, stat: null };
     const visible = opts.visible || (() => isVisible(host));
     let note = () => {};
     const grouping = sources.watch(id, { consumer, option: {}, visible, onChange: () => note() });
     let moments = null;
-    const stop = () => { if (moments) { moments.release(); moments = null; } };
+    let withUniverse = false;               // whether the group's own request asks the universe (the rest by subtraction)
+    const sides = new Map();                // "vs. rest": the groups the rest is read of, by their key (A5 P2b)
+    let waiting = null;                     // the handle a notice's buttons go to: the first that is not ready
+    const dropSides = () => { for (const h of sides.values()) h.release(); sides.clear(); };
+    const stop = () => { if (moments) { moments.release(); moments = null; } dropSides(); waiting = null; };
+    const target = () => (waiting || (moments && grouping.read().values ? moments : grouping));
     // a layer being written to is asked again by itself, then offered Retry (A5 P0)
-    const retryNow = () => (moments && grouping.read().values ? moments : grouping).retry();
+    const retryNow = () => target().retry();
     const series = createStoreRetry({ retry: retryNow, visible: () => visible(), timers: opts.timers });
 
     function read() {
@@ -400,21 +450,61 @@ function openRecord(host, role, setting, onChange, opts = {}) {
         const ord = sources.orderOf(id, g.values.reply);
         const shown = ord ? ord.all.find((x) => x.index >= 0 && canonKey(x.key) === canonKey(ref.group)) : null;
         if (shown && shown.off) { stop(); return { state: 'groupOff', title, key: null, was: found.was, groupName: shown.name, group: found }; }
+        // "vs. rest": the group's rest is the universe minus the groups that are off, or the other groups that are on, whichever needs the
+        // moments of fewer groups; the group's own request asks the universe only for the first (group-off-rev3-082.md 2.1)
+        const plan = rec.vsRest ? M.restPlan(ord, ref.group) : null;
+        const wantUniverse = !!plan && plan.form === 'subtract';
+        if (moments && withUniverse !== wantUniverse) { moments.release(); moments = null; }
         if (!moments) {
-            moments = sources.watchGenes(id, { consumer, option: { group: ref.group, layer: M.layerOf(s), ...(rec.z ? { transform: 'zscore' } : {}) }, visible, onChange: () => note() });
+            withUniverse = wantUniverse;
+            moments = sources.watchGenes(id, { consumer, option: { group: ref.group, layer: M.layerOf(s), ...(rec.z ? { transform: 'zscore' } : {}), ...(wantUniverse ? { universe: true } : {}) },
+                visible, onChange: () => note() });
         }
         const out = moments.read();
-        return { ...out, title, layer: M.layerOf(s), group: found, held: g.held, groupName: groupNameOf(s), keepAsking: !series.exhausted() };
+        const extra = { title, layer: M.layerOf(s), group: found, held: g.held, groupName: groupNameOf(s), keepAsking: !series.exhausted(), vsRest: rec.vsRest };
+        if (!plan) { dropSides(); waiting = null; return { ...out, ...extra }; }
+        const wanted = new Map(plan.others.map((k) => [JSON.stringify(k), k]));
+        for (const [k, h] of [...sides]) if (!wanted.has(k)) { h.release(); sides.delete(k); }
+        for (const [k, key] of wanted) {
+            if (!sides.has(k)) sides.set(k, sources.watchGenes(id, { consumer, option: { group: key, layer: M.layerOf(s) }, visible, onChange: () => note() }));
+        }
+        const reads = plan.others.map((k) => ({ handle: sides.get(JSON.stringify(k)), snap: sides.get(JSON.stringify(k)).read() }));
+        const ready = (sn) => !!(sn && sn.values && sn.values.moments);
+        // a value is made only of replies of one grouping: a regroup moves every handle to "updating" together, and a reply of another key waits
+        const same = (sn) => groupingKeyOf(sn) === groupingKeyOf(out);
+        const first = !ready(out) ? null : reads.find((r) => !ready(r.snap) || !same(r.snap));
+        if (!ready(out) || !first) {
+            waiting = null;
+            if (!ready(out)) return { ...out, ...extra };
+        } else {
+            waiting = first.handle;
+            const done = reads.filter((r) => ready(r.snap) && same(r.snap)).length;
+            const state = ready(first.snap) ? 'updating' : first.snap.state;
+            return { ...first.snap, ...extra, state, values: null, reading: { done: done + 1, total: reads.length, merge: plan.form === 'merge' } };
+        }
+        if (wantUniverse && !out.values.universe) return { ...out, ...extra, state: 'updating', values: null };
+        const n = Number(out.values.reply.n_group);
+        const sideCells = reads.reduce((p, r) => p + Number(r.snap.values.reply.n_group), 0);
+        const universeCells = wantUniverse ? Number(out.values.reply.universe && out.values.reply.universe.cells) : 0;
+        const panel = groupingPanel(id);
+        const status = ord && ord.status ? ord.status : { offCells: 0, offGroups: 0 };
+        const rest = { form: plan.form, universe: out.values.universe || null, others: reads.map((r) => r.snap.values.moments),
+            n, rest: wantUniverse ? universeCells - n - sideCells : sideCells,
+            threshold: panel && typeof panel.getRecipe === 'function' ? effectiveSmall(panel.getRecipe()).threshold : 10,
+            offCells: status.offCells, offGroups: status.offGroups,
+            otherGroups: ord ? ord.all.filter((x) => x.index >= 0 && !x.off).length - 1 : 0,
+            factors: (g.values.reply.partitionings || []).length };
+        return { ...out, ...extra, rest };
     }
     note = () => { series.observe(read()); onChange(read()); };
     rec.handle = {
         read,
         release() { series.release(); stop(); grouping.release(); },
         sharers: () => (moments ? moments.sharers() : grouping.sharers()),
-        // the buttons go to whichever of the two is waiting
-        compute() { (moments && grouping.read().values ? moments : grouping).compute(); },
+        // the buttons go to whichever handle is waiting: the grouping's, the group's moments, or a group read for the rest
+        compute() { target().compute(); },
         retry() { series.restart(); retryNow(); },
-        cancel() { (moments && grouping.read().values ? moments : grouping).cancel(); }
+        cancel() { target().cancel(); }
     };
     return rec;
 }
@@ -425,11 +515,12 @@ function binding() {
             id: PROVIDER,
             open: openRecord,
             matches: (rec, setting) => rec.groupId === setting.key && rec.column === (setting.column || '') && rec.layer === M.layerOf(setting)
-                && rec.z === (M.statOf(setting) === M.ZSCORE),
+                && rec.z === (M.statOf(setting) === M.ZSCORE) && rec.vsRest === (M.statOf(setting) === M.VS_REST),
             describe,
             stillUsed,
             // the same key with other values: a Refresh re-read the disk and the statistics were asked for again
             stale: (rec, snap) => (!!rec.drawnKey && !!rec.drawnValues && !!snap.values && snap.values !== rec.drawnValues)
+                || (!!rec.drawnKey && !!rec.drawnRest && !!snap.rest && !sameRest(rec.drawnRest, snap.rest))
                 || (!!rec.drawnKey && !!snap.title && snap.title !== rec.setting.label)
                 || (!!rec.drawnKey && rec.drawnName !== undefined && snap.groupName !== undefined && snap.groupName !== rec.drawnName)
                 || (rec.drawnKey === null && rec.drawnKind !== undefined && coverageKindOf(snap) !== rec.drawnKind),
@@ -447,9 +538,18 @@ function binding() {
 const DERIVED = new WeakMap();
 
 /** The statistic of every gene as a plain array (the regular plot's form), made once per moments and statistic. */
-function valuesOf(moments, stat, genes) {
+function valuesOf(moments, stat, genes, rest = null) {
     let byStat = DERIVED.get(moments);
     if (!byStat) DERIVED.set(moments, byStat = new Map());
+    if (rest) {
+        // "vs. rest" is of the moments AND the replies the rest was read from: made again when any of them is another reply
+        const sig = [rest.form, rest.universe, ...rest.others];
+        const held = byStat.get(`${stat}:rest`);
+        if (held && held.sig.length === sig.length && held.sig.every((x, i) => x === sig[i])) return held.values;
+        const values = Array.from(M.statValues(stat, moments, genes, rest));
+        byStat.set(`${stat}:rest`, { sig, values });
+        return values;
+    }
     let values = byStat.get(stat);
     if (!values) byStat.set(stat, values = Array.from(M.statValues(stat, moments, genes)));
     return values;
@@ -471,12 +571,21 @@ function loadSeries(setting, { host, role, expected, unit = 'genes', quiet = fal
     const snap = rec.handle.read();
     if (snap.values && snap.values.moments) {
         const genes = Number(snap.values.reply.n_var);
+        // a group with no rest has nothing to compare with: nothing is drawn, and the strip says why
+        if (snap.rest && snap.rest.rest < 1 && snap.rest.n >= 1) {
+            const notice = describe(snap, { role: roleWord(role) });
+            rec.drawnKey = null;
+            rec.drawnKind = 'stopped';
+            binding().paint(host);
+            throw unavailable(notice, missingCoverage(notice, setting, unit, expected, 'stopped'), 'norest');
+        }
         rec.drawnKey = snap.shownKey || snap.key;
         rec.drawnName = snap.groupName;
         rec.drawnKind = undefined;
         rec.drawnValues = snap.values;
+        rec.drawnRest = snap.rest || null;
         binding().paint(host);
-        const values = valuesOf(snap.values.moments, M.statOf(setting), genes);
+        const values = valuesOf(snap.values.moments, M.statOf(setting), genes, snap.rest || null);
         return { type: 'numerical', values, coverage: Coverage.complete(values.length, 'genes') };
     }
     rec.drawnKey = null;
@@ -646,9 +755,17 @@ registerPanelSourceType(TYPE);
 /** moments -> {stat -> Float32Array}: a column's series is made once per moments and statistic (a table holds floats). */
 const SERIES = new WeakMap();
 
-function seriesOf(moments, stat, genes) {
+function seriesOf(moments, stat, genes, rest = null) {
     let byStat = SERIES.get(moments);
     if (!byStat) SERIES.set(moments, byStat = new Map());
+    if (rest) {
+        const sig = [rest.form, rest.universe, ...rest.others];
+        const held = byStat.get(`${stat}:rest`);
+        if (held && held.sig.length === sig.length && held.sig.every((x, i) => x === sig[i])) return held.values;
+        const values = Float32Array.from(M.statValues(stat, moments, genes, rest));
+        byStat.set(`${stat}:rest`, { sig, values });
+        return values;
+    }
     let values = byStat.get(stat);
     if (!values) byStat.set(stat, values = Float32Array.from(M.statValues(stat, moments, genes)));
     return values;
@@ -663,7 +780,7 @@ function columnSnapshot(raw, column) {
     // what the column's names (the export header) are made of: a renamed grouping is a change the table redraws for
     out.held = { edits: [raw.held && raw.held.edits, groupingTitle(column), columnLabel(column)].join('|') };
     if (raw.values && raw.values.moments) {
-        out.values = seriesOf(raw.values.moments, M.statOf(column), Number(raw.values.reply.n_var));
+        out.values = seriesOf(raw.values.moments, M.statOf(column), Number(raw.values.reply.n_var), raw.rest || null);
         if (out.state !== 'updating') out.state = 'ready';
     }
     return out;

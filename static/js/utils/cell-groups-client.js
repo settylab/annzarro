@@ -116,7 +116,14 @@ export function createGenesApi(groupsApi) {
                 throw Object.assign(new Error(VOCABULARY.reasons.store_changing.text),
                     { status: 503, reason: 'store_changing', retry_after_s: ref.retry_after_s });
             }
-            return { header, values: { moments: values.moments, reply: header } };
+            // the universe the group's rest is taken from (A5 P2a), when it was asked for: the layer being written to is the same
+            // failure, asked again by itself; the plain statistics of other records are not affected (they asked no universe)
+            const universe = header.universe;
+            if (universe && universe.status === 'store_changing') {
+                throw Object.assign(new Error(VOCABULARY.reasons.store_changing.text),
+                    { status: 503, reason: 'store_changing', retry_after_s: universe.retry_after_s });
+            }
+            return { header, values: { moments: values.moments, ...(values.universe ? { universe: values.universe } : {}), reply: header } };
         }
     };
 }
