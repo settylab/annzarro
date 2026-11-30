@@ -18,7 +18,7 @@ import { defaultLabelMaps } from '../../utils/cell-grouping.js';
 import { formatFraction } from '../../utils/cell-gene-model.js';
 import { parseLevelId, RESERVED } from '../../utils/level-id.js';
 import { asHex, factorColours, tableLevelColour, plotPaletteOf } from '../../utils/grouping-colours.js';
-import { scaleKeys, scaleColours } from './colour.js';
+import { scaleKeys, scaleColours, scaleFallback, finiteRange } from './colour.js';
 
 /** The modes this module draws; the others (density, Venn, UpSet) have their own drawing. */
 // export-unused-ok: C2a offers the count modes that draw here
@@ -392,9 +392,8 @@ function rectFigure(config, table, opts) {
             marker: { symbol: 'square', size: 10, color: topColour(id) }
         }));
     } else {
-        const diverging = config.value && config.value.kind === 'measure' && config.measure.stat === 'zscore';
         Object.assign(trace, {
-            ...scaleKeys(opts.options, 'z', diverging ? { map: 'RdBu', reverse: true, center: 0 } : {}),
+            ...scaleKeys(opts.options, 'z', scaleFallback(config), finiteRange(z)),
             colorbar: { title: { text: esc(spec.title) }, tickformat: spec.fraction ? FRACTION_TICKS : undefined }
         });
     }

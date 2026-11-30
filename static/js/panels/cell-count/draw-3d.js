@@ -26,7 +26,7 @@ import { VOCABULARY } from '../../utils/vocabulary.js';
 import { axisOrder, baseOrder, heightChoiceValues, splitUsed } from '../../utils/count-plot-model.js';
 import { bars3d, checkBarCap, bars3dMax, BAR_FILL, VERTICES_PER_BAR } from '../../utils/bars-3d.js';
 import { countFigure, axisOf, valueSpec, hoverOf, labelMapsOf, labelFn, evenBins } from './draw.js';
-import { scaleKeys } from './colour.js';
+import { scaleKeys, scaleFallback, finiteRange } from './colour.js';
 import { sceneAxis, sceneLabels, sceneAspect, labelOptions3d, DEFAULT_CAMERA } from '../../utils/scene-3d.js';
 
 const W = VOCABULARY.countPlot.view3d;
@@ -163,8 +163,7 @@ function barBars(config, table, opts) {
             hover[i] = hoverLine(hoverOf(config, table, opts, r, labelAt), own, r);
         }
     }
-    const diverging = config.value && config.value.kind === 'measure' && config.measure.stat === 'zscore';
-    const keys = { ...scaleKeys(opts.options, 'marker', diverging ? { map: 'RdBu', reverse: true, center: 0 } : {}) };
+    const keys = { ...scaleKeys(opts.options, 'marker', scaleFallback(config), finiteRange(values)) };
     const reversescale = keys.reversescale === true;
     delete keys.reversescale;
     keys.colorbar = { title: { text: esc(spec.title) }, tickformat: spec.fraction ? '.2~f' : undefined };

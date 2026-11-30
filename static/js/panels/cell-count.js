@@ -47,7 +47,7 @@ import { pointsRefusal } from './cell-count/density-points.js';
 import { groupLevelId } from '../utils/level-id.js';
 import { pointsRefused, pointsKey, loadCellPoints, pointsForFigure } from './cell-count/density-points-load.js';
 import { createControls } from './cell-count/controls.js';
-import { colourValues } from './cell-count/colour.js';
+import { colourValues, legendColours, drawnLimits } from './cell-count/colour.js';
 import {
     countReferences, shownConfig, drawOptions, inputNames, shownLabels, followFocus, measureSourceName, levelTotals,
     isNumericSource, levelCountOf, valueDefaults, rowsOf, viewForX, histogramFallback
@@ -255,7 +255,7 @@ actions.register({
             draw: () => { _drawDone = null; paint(); return _drawDone; },
             finish: () => changed()
         });
-        const transaction = (label) => _tx.begin(label);
+        const transaction = (label, opts) => _tx.begin(label, opts);
 
         // derived, never saved
         let _initialized = false;
@@ -290,6 +290,8 @@ actions.register({
         let _viewNote = '';
         /** The numbers the colour scale is drawn over (the Values pop-over's range sliders) */
         let _colourData = null;
+        let _drawnLimits = null;         // the color limits the last drawing resolved (Plotly's, an automatic one filled in)
+        let _levelColours = [];          // the colors the last drawing gave its levels (its legend's entries)
         let _drawSerial = 0;
         let _drawDone = null;                   // the promise of the draw last started (a transaction's preview times it)
         /** The kind of figure last drawn (mode and how each axis ticks): a change of it is drawn on a clean plot */
@@ -858,7 +860,7 @@ actions.register({
             if (!_dom) return;
             draw();
             paintState();
-            const from = [_config, structureRead(), _structureVersion, _undo.peek(), _infos, !!_drawing, _notes, _levelInfo, _points, _colourData, _viewNote, _drawing ? _drawing.table.rows : -1];
+            const from = [_config, structureRead(), _structureVersion, _undo.peek(), _infos, !!_drawing, _notes, _levelInfo, _points, _colourData, _levelColours, _viewNote, _drawing ? _drawing.table.rows : -1];
             if (!_controlsFrom || from.some((x, i) => x !== _controlsFrom[i])) {
                 _controlsFrom = from;
                 _controls.paint();
@@ -882,6 +884,8 @@ actions.register({
                 _drawSerial++;
                 _notes = null;
                 _colourData = null;
+                _levelColours = [];
+                _drawnLimits = null;
                 _infos = {};
                 _labelMaps = {};
                 delete _dom.root.dataset.drawn;
@@ -924,6 +928,7 @@ actions.register({
             // a density's sentences (UX 4.4): the bandwidth and the floor in Plot Options, the range in the strip
             _notes = fig.notes || null;
             _colourData = fig.colourData || colourValues(fig.data);
+            _levelColours = legendColours(fig.data);
             const serial = ++_drawSerial;
             delete _dom.root.dataset.drawn;
             const root = _dom.root;
@@ -943,6 +948,11 @@ actions.register({
             const layout = _zoom.forLayout({ ...fig.layout, autosize: true, modebar: modebarOf(PLOT_PALETTES[theme].textColor) });
             _drawDone = drawPlot(plot, fig.data, layout, plotConfig, coverageOf(table, names), 'cells').then(() => {
                 _zoom.attach(plot);
+                // an automatic limit is what the plot resolved: the Values pop-over's boxes and thumbs say it (not the data's own range)
+                if (serial === _drawSerial) {
+                    const limits = drawnLimits(plot);
+                    if (JSON.stringify(limits) !== JSON.stringify(_drawnLimits)) { _drawnLimits = limits; if (_controls) _controls.paint(); }
+                }
                 _scene.afterDraw(in3d ? fig : null);
                 // a click on a bar, slice or rectangle offers Save as grouping (CNT-21); a purge drops the listener
                 if (typeof plot.removeAllListeners === 'function') plot.removeAllListeners('plotly_click');

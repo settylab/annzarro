@@ -223,6 +223,18 @@ export function colourBars(matrix, sections, settings) {
     });
 }
 
+/**
+ * The color range the genes' bar is drawn over, `[lo, hi]` (Min, Max and Center of the model applied, as `colourBars` makes them): what an
+ * automatic limit is, for the Values pop-over's boxes and thumbs. The same function the drawing uses, so they cannot differ.
+ * @returns {[number, number]|null}
+ */
+export function drawnColourRange(model) {
+    if (!model || !model.color || !model.color.values || !model.rows || !model.groups) return null;
+    const bars = colourBars({ values: model.color.values, rows: model.rows.length, groups: model.groups.length }, sectionsOf(model.rows), model.color);
+    const main = bars.find((bar) => bar.key === MAIN) || bars[0];
+    return main ? [main.lo, main.hi] : null;
+}
+
 /** The model's rows, cells and legends as the traces need them. */
 function prepare(model) {
     const { groups, rows, color } = model;

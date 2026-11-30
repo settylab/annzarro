@@ -231,7 +231,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
             draw: () => { paint(); return redraw(); },
             finish: ({ drawn }) => changed({ drawn })
         });
-        const transaction = (label) => _tx.begin(label);
+        const transaction = (label, opts) => _tx.begin(label, opts);
         /** A new plot whose Color and Size the user has not chosen: they follow matrix kind (decision 24) */
         let _fresh = !options || (!('color' in options) && !('size' in options));
 

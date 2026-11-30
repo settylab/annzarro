@@ -17,6 +17,9 @@
  *  - Tab and Shift+Tab cycle inside the surface. Menus also take the arrow keys, Home and End.
  *  - Opening focuses the control used last in that pop-over, else the first.
  *  - It closes when its anchor is removed, hidden or scrolled out of the viewport.
+ *  - `ctl.peek(line, { onEscape })` hides everything but one control while the user drags it, so the plot under the surface can be seen
+ *    (A5 V2): the surface is `visibility: hidden` and `line` stays visible where it is; the surface is not placed again, Tab is ignored,
+ *    and Escape calls `onEscape` and ends the peek without closing the pop-over. It returns `end()`.
  *
  * Usage:
  *   import { createPopover } from '../ui/popover.js';
@@ -217,6 +220,7 @@ export function createPopover(cfg) {
     let pressedInside = null;
     let last = null;                 // {id, index} of the control used last, to focus it again
     let isOpen = false;
+    let peeking = null;              // {line, onEscape} while one control is shown alone over the plot
 
     anchor.setAttribute('aria-haspopup', menu ? 'menu' : 'dialog');
     anchor.setAttribute('aria-expanded', 'false');
@@ -233,6 +237,7 @@ export function createPopover(cfg) {
             close('anchor-gone');
             return;
         }
+        if (peeking) return;         // the line under the pointer must not move
         // measured at its natural height: the body's scroll is kept across (a surface without a cap has no scroll)
         const scrolled = body && body !== surface ? body.scrollTop : surface.scrollTop;
         surface.style.maxHeight = 'none';
@@ -264,6 +269,14 @@ export function createPopover(cfg) {
 
     function onDocKey(e) {
         if (e.key !== 'Escape' || !isOpen) return;
+        if (peeking) {               // the drag is cancelled; the pop-over stays
+            const { onEscape } = peeking;
+            e.stopPropagation();
+            e.preventDefault();
+            endPeek();
+            if (onEscape) onEscape();
+            return;
+        }
         if (registry.hasChildren(token)) return;           // the pop-over opened from this one answers first, then this
         // A control inside the surface that has an Escape of its own (a field being edited: Escape cancels the edit) marks
         // itself `data-az-own-escape` and handles the key; the next Escape, from elsewhere, closes the pop-over.
@@ -274,6 +287,7 @@ export function createPopover(cfg) {
     }
 
     function onSurfaceKey(e) {
+        if (e.key === 'Tab' && peeking) { e.preventDefault(); return; }   // every other control is hidden and takes no focus
         if (e.key === 'Tab') {
             const list = focusables(surface);
             const next = nextTabIndex(list.indexOf(document.activeElement), list.length, e.shiftKey);
@@ -310,6 +324,24 @@ export function createPopover(cfg) {
         if (e.target.closest && e.target.closest('a[download]')) return;
         if (!was) close('outside');
     };
+
+    function endPeek() {
+        if (!peeking) return;
+        const { line } = peeking;
+        peeking = null;
+        line.classList.remove('az-peek-line');
+        if (surface) { surface.classList.remove('az-popover--peek'); position(); }
+    }
+
+    /** Show `line` alone, over the plot, until the returned `end()` is called. Refused (null) while closed or while another peek runs. */
+    function peek(line, { onEscape = null } = {}) {
+        if (!isOpen || peeking || !surface || !line) return null;
+        const entry = { line, onEscape };
+        peeking = entry;
+        surface.classList.add('az-popover--peek');
+        line.classList.add('az-peek-line');
+        return () => { if (peeking === entry) endPeek(); };
+    }
 
     function open() {
         if (isOpen) return;
@@ -354,7 +386,7 @@ export function createPopover(cfg) {
         anchor.setAttribute('aria-expanded', 'true');
         anchor.setAttribute('aria-controls', surfaceId);
         anchor.classList.add('az-popover-anchor-open');
-        const ret = render(body, { close: () => close('api'), update: position, surface });
+        const ret = render(body, { close: () => close('api'), update: position, surface, peek });
         cleanup = typeof ret === 'function' ? ret : null;
         position();
         if (!isOpen) return;
@@ -378,6 +410,7 @@ export function createPopover(cfg) {
     function close(reason = 'api') {
         if (!isOpen) return;
         isOpen = false;
+        peeking = null;
         registry.closeChildren(token);
         registry.closed(token);
         parentToken = null;
@@ -418,6 +451,7 @@ export function createPopover(cfg) {
         open, close, toggle,
         isOpen: () => isOpen,
         update: position,
+        peek,
         get surface() { return surface; },
         destroy() {
             if (isOpen) close('api');
