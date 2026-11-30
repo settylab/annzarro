@@ -13,6 +13,7 @@ globalThis.fetch = async () => ({ ok: false, status: 404, statusText: 'offline i
 const M = await import('../../../static/js/utils/count-plot-model.js');
 const D = await import('../../../static/js/panels/cell-count/draw.js');
 const D3 = await import('../../../static/js/panels/cell-count/draw-3d.js');
+const DD = await import('../../../static/js/panels/cell-count/draw-density.js');
 const { PLOT_PALETTES } = await import('../../../static/js/utils/plot-theme.js');
 
 const words = { count: 'Cell count', fill: '% of cells', hoverCount: 'Cells', hoverShare: 'Share', share: (b) => `Share of ${b}`, measure: () => '', topLevel: (n) => n };
@@ -66,4 +67,20 @@ test('a bar plot with a Color by in 3D puts the grouping\'s groups on the scene\
     const table = tableOf(config, { axes: [{ levels: ['c:p', 'c:q'] }, GROUPS], counts: [1, 2, 3, 4, 5, 6], n_counted: 21 }, ['x', 'split']);
     const fig = D3.figure3d(config, table, opts());
     assert.deepEqual(fig.labels3d.y.labels, IN_ORDER);
+});
+
+test('a density with a Color by draws its curves in the grouping\'s order, each curve its own group\'s', () => {
+    const bins = 8;
+    const x = { levels: Array.from({ length: bins }, (_, i) => `bin:${i}`), edges: Array.from({ length: bins + 1 }, (_, i) => i), bins_made: bins, degenerate: false,
+        density: { n: 90, sigma: 1, bandwidth: 0.5, quantiles: [0, 8], range: [0, 8] } };
+    const config = norm({ mode: 'density', x: obs('score'), split: grouping });
+    // a group's mass sits in its own bin: Alpha in bin 1, Beta in bin 4, Gamma in bin 7 (rows are bins, then the three groups)
+    const counts = new Float64Array(bins * 3);
+    [[1, 0], [4, 1], [7, 2]].forEach(([bin, group]) => { counts[bin * 3 + group] = 30; });
+    const table = tableOf(config, { axes: [x, GROUPS], counts, n_counted: 90 }, ['x', 'split']);
+    const fig = DD.densityFigure(config, table, { ...opts(), options: {}, labels: undefined });
+    const curves = fig.data.filter((t) => t.mode === 'lines');
+    assert.deepEqual(curves.map((t) => t.name), IN_ORDER);
+    const peakBin = (t) => t.y.reduce((best, v, i) => (v > t.y[best] ? i : best), 0);
+    assert.deepEqual(Object.fromEntries(curves.map((t) => [t.name, peakBin(t)])), { Alpha: 1, Beta: 4, Gamma: 7 }, 'each curve is its own group\'s, whatever its place');
 });
