@@ -143,6 +143,8 @@ the same either way. Pressing **Escape** in the binning control closes it. A den
 **Choose levels** on a categorical input keeps the levels you tick, in your order, and either counts the others as one
 level or leaves them out.
 
+When the input is a {doc}`cell-grouping`, a group that is turned off is not a level here: it has no bar, slice or row, every share is over the cells left, and **Choose levels** lists it apart, under "Turned off in 'Grouping 1'", with **Open grouping** ({ref}`grouping-off`). The input's **Names and order** section holds **Edit names and order…** and **Use this order in the grouping** ({ref}`grouping-order-plots`).
+
 ## Height and colour
 
 | Entry | Shows |
