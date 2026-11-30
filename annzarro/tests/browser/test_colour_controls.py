@@ -33,6 +33,8 @@ import urllib.request
 
 import pytest
 
+from annzarro.tests.browser.map_picker import pick_map
+
 if os.environ.get("ANNZARRO_REQUIRE_BROWSER") == "1":
     import playwright.sync_api as playwright  # noqa: E402  (required: fail, do not skip)
 else:
@@ -155,7 +157,7 @@ def test_map_picker_labels_the_direction(server):
                     assert name in {"Bluered", "RdBu", "Picnic", "Rainbow", "Portland", "Jet"}, name
 
             # the swatch shows the map as drawn; Reverse flips it, and its tooltip says so
-            swatch = f"#color-scale-preview-{PID}"
+            swatch = f"#color-scale-button-{PID} .az-map-picker__strip"
             page.wait_for_function(f"() => getComputedStyle(document.querySelector('{swatch}')).backgroundImage.includes('gradient')")
             drawn = page.evaluate(f"() => getComputedStyle(document.querySelector('{swatch}')).backgroundImage")
             assert drawn.startswith("linear-gradient(to right, rgb(5, 10, 172) 0%"), drawn
@@ -503,8 +505,7 @@ def test_strong_on_top_centred_is_unchanged(server):
             page, errors = _open(browser, _link(server, color=SIGNED, colorScale="RdBu", centeringActive=True))
             v = [x for x in page.evaluate(ORDER)["values"] if x is not None]
             assert [abs(x) for x in v] == sorted(abs(x) for x in v)
-            page.click(f"#color-scale-{PID}")                    # a sequential map, still centred: |value|
-            page.select_option(f"#color-scale-{PID}", "Blues")
+            pick_map(page, PID, "Blues")                         # a sequential map, still centred: |value|
             page.wait_for_timeout(1000)
             v = [x for x in page.evaluate(ORDER)["values"] if x is not None]
             assert [abs(x) for x in v] == sorted(abs(x) for x in v)
@@ -595,7 +596,7 @@ DRAWN_SCALE = f"""() => {{
 
 
 def _pick_map(page, name):
-    page.select_option(f"#color-scale-{PID}", name)
+    pick_map(page, PID, name)
     page.wait_for_timeout(700)
 
 
