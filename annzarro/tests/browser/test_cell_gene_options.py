@@ -620,3 +620,22 @@ def test_screenshots_of_the_options_and_the_strip_legend(page, served, dark):
     page.screenshot(path=os.path.join(SHOTS, f"x5-cluster-{theme}.png"))
     _open_color(page)
     page.screenshot(path=os.path.join(SHOTS, f"wp2-color-{theme}.png"))
+
+
+# ------------------------------------------------------------------ a transaction of the configuration (A5 V0)
+
+def test_a_transaction_previews_without_a_step_and_commits_one(page, served):
+    _open(page, served, {P: _plot(cellAxis={"type": "obs", "key": "cell_type"}, sections=[{"source": S1, "rows": "genes"}]),
+                         S1: _sig(S1, "Markers", GENES[:4])}, open_ids=(P, S1))
+    _drawn(page)
+    steps = page.evaluate(f"() => window.PanelManager.getPanel('{P}')._debugState().undo")
+    page.evaluate(f"""() => {{ const p = window.PanelManager.getPanel('{P}'); window.__tx = p.transaction('color maximum');
+        window.__tx.preview({{ ...p.getConfig(), limits: [0, 3] }}); window.__tx.preview({{ ...p.getConfig(), limits: [0, 4] }}); }}""")
+    until(page, f"() => JSON.stringify(window.PanelManager.getPanel('{P}').getConfig().limits) === '[0,4]'")
+    assert page.evaluate(f"() => window.PanelManager.getPanel('{P}')._debugState().undo") == steps, "a preview is no step"
+    assert page.evaluate("() => window.__tx.commit()") is True
+    assert page.evaluate(f"() => window.PanelManager.getPanel('{P}')._debugState().undo") == steps + 1
+    page.evaluate(f"""() => {{ const p = window.PanelManager.getPanel('{P}'); window.__tx = p.transaction('x');
+        window.__tx.preview({{ ...p.getConfig(), limits: [0, 8] }}); window.__tx.cancel(); }}""")
+    until(page, f"() => JSON.stringify(window.PanelManager.getPanel('{P}').getConfig().limits) === '[0,4]'")
+    assert page.evaluate(f"() => window.PanelManager.getPanel('{P}')._debugState().undo") == steps + 1

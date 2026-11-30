@@ -840,17 +840,20 @@ export function createControls({ D, id, model, on }) {
     // the shared plot toolbar (ui/plot-toolbar.js): the same order, styles and places in every plot panel
     const toolbar = createPlotToolbar({ className: 'ccnt-toolbar', actions: [saveBtn, view3dBtn], menus: [colorBtn], undo: undoBtn, options: optionsBtn }).element;
 
-    // Color: the colour map, Reverse, the range, the level palette (the Cell points are Plot Options' Points section). Every edit applies live as one undoable step.
+    // Values: the colour map, Reverse, the range, the level palette (the Cell points are Plot Options' Points section). Every edit applies
+    // live as one undoable step. The body is built once per open and painted in place (A5 V0), so the node a user holds (a slider
+    // being dragged, a box being typed in) is never replaced by a draw.
     const colorPop = createPopover({
         anchor: colorBtn, name: 'color', title: CL.title,
         render: (body, ctl) => {
             colorState.body = body;
             colorState.ctl = ctl;
-            fillColor();
-            return () => { colorState.body = colorState.ctl = null; };
+            colorState.values = buildValues(body);
+            paintValues();
+            return () => { colorState.body = colorState.ctl = colorState.values = null; };
         }
     });
-    const colorState = { body: null, ctl: null };
+    const colorState = { body: null, ctl: null, values: null };
 
     const withColor = (change, label) => {
         const c = model().config;
@@ -861,22 +864,23 @@ export function createControls({ D, id, model, on }) {
         commit(next, label);
     };
 
-    function fillColor() {
-        if (!colorState.body) return;
-        const m = model();
-        const use = popoverUse(m.config, m.isNumeric);
-        const c = m.config.color || {};
-        const body = colorState.body;
-        const focusables = () => [...body.querySelectorAll('input, button, select')].filter((e) => !e.disabled);
-        const at = focusables().indexOf(document.activeElement);
+    /**
+     * The Values body, made once: one titled section per group of controls (the body standard, popover.css), each kept and shown or
+     * hidden by `paintValues`. The range boxes are the one control whose shape depends on the plot (a colour scale has a Center, a
+     * density's range has none): they are made again only when that changes, never by a draw.
+     * @returns {Object} the sections and controls `paintValues` sets
+     */
+    function buildValues(body) {
         D.clear(body);
         const root = el('div', { class: 'az-pop-options ccnt-color-body' });
         body.append(root);
-        // one titled section per group of controls (the body standard, popover.css); `cur` is the body of the open one
-        let cur = null;
-        const section = (title) => {
-            cur = el('div', { class: 'az-pop-section__body' });
-            root.append(el('details', { class: 'az-pop-section', open: true }, el('summary', { class: 'az-pop-section__title', text: title }), cur));
+        const idOf = (k) => `ccnt-color-${k}-${id}`;
+        const section = (title, ...children) => {
+            const titleEl = el('summary', { class: 'az-pop-section__title', text: title });
+            const bodyEl = el('div', { class: 'az-pop-section__body' }, ...children);
+            const details = el('details', { class: 'az-pop-section', open: true }, titleEl, bodyEl);
+            root.append(details);
+            return { details, titleEl, bodyEl };
         };
         // a row: its label left, its control right; a lone checkbox label is a check row
         const line = (label, ...controls) => {
@@ -887,67 +891,104 @@ export function createControls({ D, id, model, on }) {
             label.classList.add('az-pop-field__label');
             return el('div', { class: 'az-pop-field' }, label, el('span', { class: 'az-pop-field__control' }, ...controls));
         };
-        const idOf = (k) => `ccnt-color-${k}-${id}`;
+        const v = {};
+        // a pie's slices: a continuous scale for bins of a number (the default), the level palette for categories
+        const group = `ccnt-slices-${id}`;
+        const radio = (value, text) => {
+            const input = el('input', { type: 'radio', name: group, value, class: `ccnt-slices-${value}`,
+                on: { change: () => withColor((o) => { if (value === 'levels') o.slices = 'levels'; else delete o.slices; }, `slice colors ${text.toLowerCase()}`) } });
+            const label = el('label', { class: 'ccnt-opt az-pop-check' }, input, ` ${text}`);
+            return { input, label };
+        };
+        v.continuous = radio('continuous', CL_SLICES.continuous);
+        v.levels = radio('levels', CL_SLICES.levels);
+        v.sliceNote = el('small', { class: 'ccnt-slices__note az-pop-help' });
+        v.slices = section(CL_SLICES.colours, el('div', { class: 'ccnt-slices az-pop-field az-pop-field--check', role: 'radiogroup', aria: { label: CL_SLICES.colours } },
+            el('span', { class: 'az-pop-field__control az-pop-field__control--stack' }, v.continuous.label, v.levels.label), v.sliceNote));
+        // the colour map and Reverse
+        v.map = el('select', { class: 'form-select form-select-sm ccnt-color-map', id: idOf('map'),
+            on: { change: () => withColor((o) => { if (v.map.value === DEFAULT_COLORSCALE) delete o.map; else o.map = v.map.value; }, `color map ${v.map.value}`) } });
+        for (const scale of COLOR_MAPS) v.map.appendChild(option(scale, scaleOptionLabel(scale)));
+        v.reverse = el('input', { type: 'checkbox', class: 'ccnt-color-reverse',
+            on: { change: () => withColor((o) => { if (v.reverse.checked) o.reverse = true; else delete o.reverse; }, v.reverse.checked ? 'reverse color map' : 'color map as is') } });
+        v.mapSection = section(CL.sectionMap, line(el('label', { for: idOf('map'), text: CL.map }), v.map), line(el('label', { class: 'ccnt-opt' }, v.reverse, ` ${CL.reverse}`)));
+        // the range: Min, Max and Center of a colour scale, or Min and Max of a density
+        v.problem = el('small', { class: 'ccnt-color__problem az-pop-error', role: 'alert' });
+        v.centerNote = el('small', { class: 'az-pop-help', text: CL.centerNote });
+        v.rangeKind = null;
+        v.range = null;
+        v.rangeSection = section(CL.sectionRange);
+        // the level palette
+        v.palette = el('select', { class: 'form-select form-select-sm ccnt-color-palette', id: idOf('palette'),
+            on: { change: () => withColor((o) => { if (v.palette.value) o.palette = v.palette.value; else delete o.palette; }, `level palette ${v.palette.value || 'default'}`) } });
+        v.palette.appendChild(option('', CL.paletteDefault));
+        for (const name of listAvailableColormaps()['Discrete Palettes']) v.palette.appendChild(option(name, name));
+        v.paletteSection = section(CL.palette, line(el('label', { for: idOf('palette'), text: CL.palette }), v.palette));
+        v.reset = el('button', { type: 'button', class: 'btn btn-sm btn-link az-pop-reset ccnt-color-reset',
+            on: { click: () => { const next = { ...model().config }; delete next.color; commit(next, 'reset color'); } } }, CL.reset);
+        root.append(el('div', { class: 'az-pop-section__foot' }, v.reset));
+        v.idOf = idOf;
+        return v;
+    }
+
+    /** The range boxes of `kind` ('map': Min, Max, Center; 'density': Min, Max), made once and put in the section. */
+    function rangeBoxesOf(v, kind) {
+        if (v.rangeKind === kind) return v.range;
+        const map = kind === 'map';
+        // Min, Max and Center: boxes saying "auto" with the drawn value, and ↺ back to auto (ui/range-boxes.js). With a map
+        // they are the colour scale's; for a density they are the density's, mapping its opacity and isoline levels alike
+        const setLimit = (key, text, value) => withColor((o) => { if (value === null) delete o[key]; else o[key] = value; },
+            `${map ? 'color' : 'density'} ${text.toLowerCase()} ${value === null ? 'auto' : value}`);
+        const ENDS = [{ label: CL.min, key: 'min', className: 'ccnt-color-min' }, { label: CL.max, key: 'max', className: 'ccnt-color-max' }];
+        if (map) ENDS.push({ label: CL.center, key: 'center', className: 'ccnt-color-center', hint: false });
+        const range = createRangeBoxes({ el, what: map ? VOCABULARY.cellGene.options.rangeWhat.color : CL.densityRange, group: 'colorRange', inputType: 'text', onProblem: (msg) => { v.problem.textContent = msg; },
+            parse: parseColourLimit,
+            ends: ENDS.map((e) => ({ label: e.label, option: e.key, className: e.className, id: v.idOf(e.key), ...(e.hint === false ? { hint: false } : {}) })),
+            onCommit: (k, value) => setLimit(ENDS[k].key, ENDS[k].label, value),
+            onReset: () => withColor((o) => { delete o.min; delete o.max; delete o.center; }, `${map ? 'color' : 'density'} range to auto`) });
+        range.keys = ENDS.map((e) => e.key);
+        v.range = range;
+        v.rangeKind = kind;
+        v.rangeSection.bodyEl.replaceChildren(range.element, v.problem, v.centerNote);
+        return range;
+    }
+
+    /** Set what the Values body shows from the configuration and the drawing: values, `hidden` and `disabled` only. */
+    function paintValues() {
+        const v = colorState.values;
+        if (!v) return;
+        const m = model();
+        const use = popoverUse(m.config, m.isNumeric);
+        const c = m.config.color || {};
         const slices = sliceColourUse(m.config, m.isNumeric);
+        v.slices.details.hidden = !slices.offered;
         if (slices.offered) {
-            // a pie's slices: a continuous scale for bins of a number (the default), the level palette for categories
-            const group = `ccnt-slices-${id}`;
-            const radio = (value, text, disabled, title) => {
-                const input = el('input', { type: 'radio', name: group, value, class: `ccnt-slices-${value}`, disabled,
-                    checked: value === (use.map ? 'continuous' : 'levels'),
-                    on: { change: () => withColor((o) => { if (value === 'levels') o.slices = 'levels'; else delete o.slices; }, `slice colors ${text.toLowerCase()}`) } });
-                return el('label', { class: 'ccnt-opt az-pop-check', ...(title ? { title } : {}) }, input, ` ${text}`);
-            };
             const bins = binSpacingOf(m.config, 'x') === 'even';
-            section(CL_SLICES.colours);
-            cur.append(el('div', { class: 'ccnt-slices az-pop-field az-pop-field--check', role: 'radiogroup', aria: { label: CL_SLICES.colours } },
-                el('span', { class: 'az-pop-field__control az-pop-field__control--stack' },
-                    radio('continuous', CL_SLICES.continuous, !slices.continuous, slices.refusal),
-                    radio('levels', CL_SLICES.levels, false, '')),
-                el('small', { class: 'ccnt-slices__note az-pop-help', text: slices.refusal || (use.map ? (bins ? CL_SLICES.byOrder : CL_SLICES.byCentre) : '') })));
+            v.continuous.input.checked = use.map;
+            v.levels.input.checked = !use.map;
+            v.continuous.input.disabled = !slices.continuous;
+            if (slices.refusal) v.continuous.label.title = slices.refusal; else v.continuous.label.removeAttribute('title');
+            v.sliceNote.textContent = slices.refusal || (use.map ? (bins ? CL_SLICES.byOrder : CL_SLICES.byCentre) : '');
         }
+        v.mapSection.details.hidden = !use.map;
         if (use.map) {
-            const map = el('select', { class: 'form-select form-select-sm ccnt-color-map', id: idOf('map'),
-                on: { change: () => withColor((o) => { if (map.value === DEFAULT_COLORSCALE) delete o.map; else o.map = map.value; }, `color map ${map.value}`) } });
-            for (const scale of COLOR_MAPS) map.appendChild(option(scale, scaleOptionLabel(scale)));
-            map.value = COLOR_MAPS.includes(c.map) ? c.map : DEFAULT_COLORSCALE;
-            const reverse = el('input', { type: 'checkbox', class: 'ccnt-color-reverse', checked: c.reverse === true,
-                on: { change: () => withColor((o) => { if (reverse.checked) o.reverse = true; else delete o.reverse; }, reverse.checked ? 'reverse color map' : 'color map as is') } });
-            section(CL.sectionMap);
-            cur.append(line(el('label', { for: idOf('map'), text: CL.map }), map),
-                line(el('label', { class: 'ccnt-opt' }, reverse, ` ${CL.reverse}`)));
+            v.map.value = COLOR_MAPS.includes(c.map) ? c.map : DEFAULT_COLORSCALE;
+            v.reverse.checked = c.reverse === true;
         }
-        if (use.map || use.range) {
-            section(use.map ? CL.sectionRange : CL.densityRange);
-            const problem = el('small', { class: 'ccnt-color__problem az-pop-error', role: 'alert' });
-            // Min, Max and Center: boxes saying "auto" with the drawn value, and ↺ back to auto (ui/range-boxes.js). With a map
-            // they are the colour scale's; for a density they are the density's, mapping its opacity and isoline levels alike
-            const setLimit = (key, text, value) => withColor((o) => { if (value === null) delete o[key]; else o[key] = value; },
-                `${use.map ? 'color' : 'density'} ${text.toLowerCase()} ${value === null ? 'auto' : value}`);
-            const ENDS = [{ label: CL.min, key: 'min', className: 'ccnt-color-min' }, { label: CL.max, key: 'max', className: 'ccnt-color-max' }];
-            if (use.map) ENDS.push({ label: CL.center, key: 'center', className: 'ccnt-color-center', hint: false });
-            const range = createRangeBoxes({ el, what: use.map ? CL.button : CL.densityRange, group: 'colorRange', inputType: 'text', onProblem: (msg) => { problem.textContent = msg; },
-                parse: parseColourLimit,
-                ends: ENDS.map((e) => ({ label: e.label, option: e.key, className: e.className, id: idOf(e.key), ...(e.hint === false ? { hint: false } : {}) })),
-                onCommit: (k, v) => setLimit(ENDS[k].key, ENDS[k].label, v),
-                onReset: () => withColor((o) => { delete o.min; delete o.max; delete o.center; }, `${use.map ? 'color' : 'density'} range to auto`) });
-            range.set({ limits: ENDS.map((e) => c[e.key]), drawn: drawnRange(m.colourData) });
-            cur.append(range.element, problem);
-            if (use.map && Number.isFinite(c.center) && Number.isFinite(c.min) && Number.isFinite(c.max)) cur.append(el('small', { class: 'az-pop-help', text: CL.centerNote }));
+        const showRange = use.map || use.range;
+        v.rangeSection.details.hidden = !showRange;
+        if (showRange) {
+            const range = rangeBoxesOf(v, use.map ? 'map' : 'density');
+            v.rangeSection.titleEl.textContent = use.map ? CL.sectionRange : CL.densityRange;
+            range.set({ limits: range.keys.map((k) => c[k]), drawn: drawnRange(m.colourData) });
+            v.centerNote.hidden = !(use.map && Number.isFinite(c.center) && Number.isFinite(c.min) && Number.isFinite(c.max));
         }
+        v.paletteSection.details.hidden = !use.palette;
         if (use.palette) {
-            const palette = el('select', { class: 'form-select form-select-sm ccnt-color-palette', id: idOf('palette'),
-                on: { change: () => withColor((o) => { if (palette.value) o.palette = palette.value; else delete o.palette; }, `level palette ${palette.value || 'default'}`) } });
-            palette.appendChild(option('', CL.paletteDefault));
-            for (const name of listAvailableColormaps()['Discrete Palettes']) palette.appendChild(option(name, name));
-            palette.value = c.palette || '';
-            if (palette.value !== (c.palette || '')) palette.value = '';
-            section(CL.palette);
-            cur.append(line(el('label', { for: idOf('palette'), text: CL.palette }), palette));
+            v.palette.value = c.palette || '';
+            if (v.palette.value !== (c.palette || '')) v.palette.value = '';
         }
-        root.append(el('div', { class: 'az-pop-section__foot' }, el('button', { type: 'button', class: 'btn btn-sm btn-link az-pop-reset ccnt-color-reset', disabled: !m.config.color,
-            on: { click: () => { const next = { ...model().config }; delete next.color; commit(next, 'reset color'); } } }, CL.reset)));
-        if (at >= 0) { const again = focusables()[at]; if (again) again.focus({ preventScroll: true }); }
+        v.reset.disabled = !m.config.color;
         colorState.ctl.update();
     }
 
@@ -955,7 +996,7 @@ export function createControls({ D, id, model, on }) {
         const use = popoverUse(m.config, m.isNumeric);
         colorBtn.hidden = !(use.map || use.palette || use.range);
         if (colorBtn.hidden && colorPop.isOpen()) colorPop.close('api');
-        else if (colorPop.isOpen()) fillColor();
+        else if (colorPop.isOpen()) paintValues();
         saveBtn.hidden = !m.canSave;
         saveBtn.disabled = !m.canExport;
         // 3D: pressed while it is drawn or stored over the cap; refused with its reason elsewhere (a stored 3D over the cap can always be turned off)

@@ -135,7 +135,7 @@ def test_color_shows_when_a_colour_scale_or_a_level_palette_applies_and_the_map_
     _drawn(page, "hist2d")
     page.click(f"{S} .ccnt-color-btn")
     page.wait_for_selector("[data-popover='color'] .ccnt-color-palette")
-    assert page.query_selector("[data-popover='color'] .ccnt-color-map") is None
+    assert not page.is_visible("[data-popover='color'] .ccnt-color-map"), "the map's section is hidden (kept in place), not removed"
     page.select_option("[data-popover='color'] .ccnt-color-palette", "tab10")
     _drawn(page, "hist2d", "c.color && c.color.palette === 'tab10'")
     cols = page.evaluate("(s) => [...document.querySelector(s + ' .ccnt-plot').data].filter(t => t.type === 'scatter').map(t => t.marker.color)", S)
@@ -199,7 +199,7 @@ def test_the_values_pop_over_is_named_by_the_key_and_leads_with_color_map_then_c
     assert page.inner_text("[data-popover='color'] .az-popover-title") == name
     assert page.evaluate(POPOVER_SECTIONS)[:2] == COLOR_LEADING
     assert "Display" not in page.inner_text("[data-popover='color']") and "Display" not in page.inner_text(f"{S} .ccnt-toolbar")
-    labels = page.evaluate("() => [...document.querySelectorAll(\"[data-popover='color'] .az-pop-field__label, [data-popover='color'] .ccnt-opt\")].map((e) => e.textContent.trim())")
+    labels = page.evaluate("() => [...document.querySelectorAll(\"[data-popover='color'] details:not([hidden]) .az-pop-field__label, [data-popover='color'] details:not([hidden]) .ccnt-opt\")].map((e) => e.textContent.trim())")
     assert labels[:2] == ["Map", "Reverse"], labels
 
 
@@ -211,3 +211,92 @@ def test_a_level_palette_is_the_panels_own_section_after_the_two_leading_ones(pa
     page.wait_for_selector("[data-popover='color']")
     sections = page.evaluate(POPOVER_SECTIONS)
     assert sections[-1] == "Level palette" and "Cell points" not in sections and "Points" not in sections, sections
+
+
+# ------------------------------------------------------------------ the Values body is built once and painted in place (A5 V0)
+
+TAG_NODES = "window.__vnodes = (() => { const b = document.querySelector(\"[data-popover='color'] .az-pop-options\"); return [b, ...b.querySelectorAll('select, input, button, details')]; })()"
+SAME_NODES = """() => { const b = document.querySelector("[data-popover='color'] .az-pop-options");
+    const now = [b, ...b.querySelectorAll('select, input, button, details')];
+    return now.length === window.__vnodes.length && now.every((n, i) => n === window.__vnodes[i]); }"""
+
+
+def test_a_commit_and_a_redraw_leave_every_control_of_the_values_body_in_place_with_focus_where_it_was(page, served):
+    depth, score = obs("depth"), obs("score")
+    _open(page, served, {CC: _count(mode="hist2d", x=depth, y=score)})
+    _drawn(page, "hist2d")
+    page.click(f"{S} .ccnt-color-btn")
+    page.wait_for_selector("[data-popover='color']")
+    page.evaluate(TAG_NODES)
+    page.focus("[data-popover='color'] .ccnt-color-max")
+    page.select_option("[data-popover='color'] .ccnt-color-map", "Cividis")
+    _drawn(page, "hist2d", "c.color && c.color.map === 'Cividis'")
+    page.check("[data-popover='color'] .ccnt-color-reverse")
+    _drawn(page, "hist2d", "c.color.reverse === true")
+    page.fill("[data-popover='color'] .ccnt-color-min", "2")
+    page.press("[data-popover='color'] .ccnt-color-min", "Enter")
+    _drawn(page, "hist2d", "c.color.min === 2")
+    assert page.evaluate(SAME_NODES), "no control was replaced by a commit or the draw after it"
+    # the plot is drawn again (a redraw with nothing changed in the config) and the nodes are still the same
+    page.evaluate(f"() => window.PanelManager.getPanel('{CC}').updateConfig({{ title: 'Count renamed' }})")
+    assert page.evaluate(SAME_NODES)
+    assert _focus_is(page, "[data-popover='color'] .ccnt-color-min"), "focus stays where the user left it"
+    assert page.input_value("[data-popover='color'] .ccnt-color-min") == "2"
+
+
+def test_a_mode_that_changes_what_applies_hides_sections_and_does_not_remove_the_ones_it_keeps(page, served):
+    depth, score = obs("depth"), obs("score")
+    _open(page, served, {CC: _count(mode="hist2d", x=depth, y=score)})
+    _drawn(page, "hist2d")
+    page.click(f"{S} .ccnt-color-btn")
+    page.wait_for_selector("[data-popover='color']")
+    page.evaluate("() => { window.__reverse = document.querySelector(\"[data-popover='color'] .ccnt-color-reverse\"); }")
+    page.evaluate(f"() => window.PanelManager.getPanel('{CC}').updateConfig({{ mode: 'density2d', x: {{ source: {{ type: 'obs', key: 'depth' }} }}, y: {{ source: {{ type: 'obs', key: 'score' }} }}, split: {{ source: {{ type: 'obs', key: 'condition' }} }} }})")
+    _drawn(page, "density2d")
+    assert page.evaluate("() => window.__reverse === document.querySelector(\"[data-popover='color'] .ccnt-color-reverse\")")
+    titles = page.evaluate("() => [...document.querySelectorAll(\"[data-popover='color'] details.az-pop-section\")].filter((d) => !d.hidden).map((d) => d.querySelector('summary').textContent.trim())")
+    assert titles == ["Density range", "Level palette"], titles   # a Color by: no map, a density range and the palette
+    assert not page.is_visible("[data-popover='color'] .ccnt-color-reverse"), "kept, and hidden"
+    assert page.locator("[data-popover='color'] .ccnt-color-center").count() == 0, "a density's range has no Center"
+
+
+def _undo_count(page):
+    return page.evaluate(f"() => window.PanelManager.getPanel('{CC}')._debugState().undo")
+
+
+def _zmax(page):
+    return page.evaluate("(s) => document.querySelector(s + ' .ccnt-plot').data[0].zmax", S)
+
+
+def test_a_transaction_previews_without_a_step_and_commits_one_and_cancel_and_outside_changes_go_back(page, served):
+    depth, score = obs("depth"), obs("score")
+    _open(page, served, {CC: _count(mode="hist2d", x=depth, y=score)})
+    _drawn(page, "hist2d")
+    steps = _undo_count(page)
+    page.evaluate(f"""() => {{ const p = window.PanelManager.getPanel('{CC}'); window.__tx = p.transaction('color maximum');
+        window.__tx.preview({{ ...p.getConfig(), color: {{ max: 7 }} }}); }}""")
+    _drawn(page, "hist2d", "c.color && c.color.max === 7")
+    until(page, "(s) => document.querySelector(s + ' .ccnt-plot').data[0].zmax === 7", S)
+    assert _undo_count(page) == steps, "a preview is no step"
+    page.evaluate("() => window.__tx.preview({ ...window.PanelManager.getPanel('%s').getConfig(), color: { max: 9 } })" % CC)
+    until(page, "(s) => document.querySelector(s + ' .ccnt-plot').data[0].zmax === 9", S)
+    assert page.evaluate("() => window.__tx.commit()") is True
+    assert _undo_count(page) == steps + 1, "one step for the whole gesture"
+    assert _config(page)["color"]["max"] == 9
+    page.click(f"{S} .ccnt-undo")
+    _drawn(page, "hist2d", "c.color === undefined")
+    assert _undo_count(page) == steps
+    # cancel: back to what it was, no step
+    page.evaluate(f"""() => {{ const p = window.PanelManager.getPanel('{CC}'); window.__tx = p.transaction('x');
+        window.__tx.preview({{ ...p.getConfig(), color: {{ max: 4 }} }}); }}""")
+    until(page, "(s) => document.querySelector(s + ' .ccnt-plot').data[0].zmax === 4", S)
+    page.evaluate("() => window.__tx.cancel()")
+    _drawn(page, "hist2d", "c.color === undefined")
+    assert _undo_count(page) == steps
+    # a change from outside (a link, Back, another panel) cancels the open one
+    page.evaluate(f"""() => {{ const p = window.PanelManager.getPanel('{CC}'); window.__tx = p.transaction('y');
+        window.__tx.preview({{ ...p.getConfig(), color: {{ max: 3 }} }}); }}""")
+    until(page, "(s) => document.querySelector(s + ' .ccnt-plot').data[0].zmax === 3", S)
+    page.evaluate(f"() => window.PanelManager.getPanel('{CC}').updateConfig({{ title: 'Renamed' }})")
+    _drawn(page, "hist2d", "c.color === undefined")
+    assert page.evaluate("() => window.__tx.commit()") is False and _undo_count(page) == steps
