@@ -25,7 +25,7 @@ else:
 from annzarro.tests.browser import waits  # noqa: E402
 from annzarro.tests.browser.test_cell_gene_panel import GENES, P, S1, S2, TP, _plot, _sig  # noqa: E402
 from annzarro.tests.browser.test_cell_grouping_panel import (  # noqa: E402,F401
-    A, CELL_TYPE, CONDITION, GA, _grouping, _open, _ready, _state, _url, served)
+    A, CELL_TYPE, CONDITION, GA, _grouping, _hold_recomputes, _open, _ready, _state, _url, served)
 from annzarro.tests.browser.test_memory_guard import until  # noqa: E402
 
 CC = "cell-count-A"
@@ -87,7 +87,9 @@ def _layout(page):
         const box = (s) => { const e = document.querySelector(s); const r = e.getBoundingClientRect();
             return [r.x, r.y, r.width, r.height].map(Math.round); };
         const scrolls = [];
-        for (let e = document.querySelector(a + ' .cgrp-panel'); e; e = e.parentElement) scrolls.push([e.className || e.tagName, e.scrollTop, e.scrollHeight]);
+        // the class names tell the elements apart; `cgrp-busy` is a state the panel is in while it recomputes (dimmed, "Updating…"), not a
+        // place, so it is no part of what an element is
+        for (let e = document.querySelector(a + ' .cgrp-panel'); e; e = e.parentElement) scrolls.push([(e.className || e.tagName).replace(/\\bcgrp-busy\\b/, '').trim(), e.scrollTop, e.scrollHeight]);
         const doc = document.scrollingElement;
         return { tile: box(a), others: others.map(box), scrolls, page: [doc.scrollTop, doc.scrollHeight] };
     }""", [A, [TP, SC]])
@@ -125,6 +127,22 @@ def test_editing_a_factor_moves_nothing_in_three_tiles(page, served):
     page.keyboard.press("Escape")
     page.wait_for_selector(POP, state="detached", timeout=5000)
     assert _unmoved(page, before, "closing the pop-over")
+
+
+def test_editing_a_factor_moves_nothing_while_the_groups_are_recomputing(page, served):
+    # a recompute that takes a moment dims the groups ("Updating…"), which is a state of the panel and moves nothing
+    _open_three(page, served)
+    before = _layout(page)
+    held = _hold_recomputes(page)
+    _open_editor(page)
+    _tick_t_cell(page)
+    until(page, "(s) => !!document.querySelector(s + ' .cgrp-panel.cgrp-busy')", A, timeout=30)
+    assert held, "the recompute was asked for"
+    waits.expect_stays(lambda: _unmoved(page, before, "editing a factor while the groups update"),
+                       "the dimmed groups are the same boxes; nothing in the layout reads the busy state", page=page, seconds=1.0)
+    for route in held:
+        route.continue_()
+    until(page, "(s) => !document.querySelector(s + ' .cgrp-panel.cgrp-busy')", A, timeout=60)
 
 
 def test_settings_move_nothing_in_three_tiles(page, served):
