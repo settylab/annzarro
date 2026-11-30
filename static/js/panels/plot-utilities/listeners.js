@@ -811,8 +811,8 @@ export function setupColorControls(
           settings.showScaleBar = false;
           refreshScaleBar(plotContainer, settings);
         }
-        // refit both axes for the new constraint (unless hiding pins them)
-        const refit = (settings.hideNaN || settings.hideOutliers) ? {} : { 'xaxis.autorange': autorangeValue(settings, 'x'), 'yaxis.autorange': autorangeValue(settings, 'y') };
+        // refit both axes for the new constraint (unless hiding pins them); a 3D scene has no 2D axes to refit
+        const refit = (settings.z || settings.hideNaN || settings.hideOutliers) ? {} : { 'xaxis.autorange': autorangeValue(settings, 'x'), 'yaxis.autorange': autorangeValue(settings, 'y') };
         Promise.resolve().then(() => Plotly.relayout(plotContainer, { ...aspectUpdate(settings), ...refit }))
             .catch(err => console.warn('Aspect not changed:', err && err.message));
     });
