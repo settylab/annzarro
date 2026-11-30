@@ -181,3 +181,47 @@ def test_levels_excluded_in_the_grouping_leave_the_rest_to_the_grouped_cells(pag
         assert got is not None and abs(got - want[level]) <= 1e-5 * (1 + abs(want[level])), (level, got, want[level])
     # the cells of the levels left out are in no group: the values are not those over every cell
     assert abs(want["B cell"] - _expected(GENE_A)["B cell"]) > 1e-4
+
+
+# ------------------------------------------------------------------ groups turned off (group-off-rev3-082.md S2c-v)
+
+def _off(*names):
+    return [{"name": n, "key": [f"c:{n}"], "off": True} for n in names]
+
+
+def _open_grouped(page, served, entries):
+    grouping = {"id": GA, "title": "Grouping 1", "version": 1, "partitionings": [{"source": OBS}],
+                **({"groupOverrides": entries} if entries else {})}
+    cfg = {P: _plot(cellAxis={"type": "cell-group", "key": GA}, mode="heatmap", color=VS, sections=[{"source": S1, "rows": "genes"}]),
+           S1: _sig(S1, "Markers", [GENE_A]), GA: grouping}
+    _open(page, served, cfg, open_ids=(P, S1, GA))
+    _drawn(page)
+
+
+def test_with_a_group_off_the_value_of_another_is_numpy_over_the_groups_that_are_on(page, served):
+    on = [lv for lv in LEVELS if lv != "NK cell"]
+    _open_grouped(page, served, _off("NK cell"))
+    heat = _heat(page)
+    want = _expected(GENE_A, keep=on)
+    assert (GENE_A, "NK cell") not in heat
+    for level in on:
+        got = heat[(GENE_A, level)]
+        assert got is not None and abs(got - want[level]) <= 1e-5 * (1 + abs(want[level])), (level, got, want[level])
+    assert abs(want["B cell"] - _expected(GENE_A)["B cell"]) > 1e-4, "the value changed: NK cell's cells left the rest"
+    tag = _tag(page, "cgene-fewcells")
+    assert tag and "'Platelet' has 5 cells" in tag["title"]
+
+
+def test_few_cells_counts_the_rest_without_the_cells_that_are_off(page, served):
+    # B cell 500 and Platelet 5 are on; the rest of B cell is the 5 Platelet cells, and the 695 others are off
+    _open_grouped(page, served, _off("T cell", "NK cell", "Monocyte", "Dendritic"))
+    tag = _tag(page, "cgene-fewcells")
+    assert tag and tag["title"].startswith("2 groups have fewer than 10 cells"), tag
+
+
+def test_with_one_group_left_on_there_is_no_rest(page, served):
+    _open_grouped(page, served, _off(*[lv for lv in LEVELS if lv != "B cell"]))
+    until(page, "([s]) => !!document.querySelector(s + ' .ps-tag[data-tag=\"cgene-norest\"]')", [TP])
+    tag = _tag(page, "cgene-norest")
+    assert tag["text"] == "No rest" and "'B cell' holds every grouped cell" in tag["title"], tag
+    assert _heat(page)[(GENE_A, "B cell")] is None

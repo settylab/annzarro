@@ -30,23 +30,31 @@ def moments_of(x, code, groups):
     return out
 
 
-def expected_of(x, code, groups):
+def expected_of(x, code, groups, off=()):
+    """Per gene and group. A group in `off` has no value (it does not exist), and its cells are in no rest."""
+    on = [g for g in range(groups) if g not in off]
     out = []
     for j in range(x.shape[1]):
         col = x[:, j].astype(np.float64)
         fin = np.isfinite(col)
         vals = []
         for g in range(groups):
+            if g in off:
+                vals.append(None)
+                continue
             inside = col[(code == g) & fin]
-            rest = col[(code != g) & (code >= 0) & fin]
+            rest = col[(code != g) & np.isin(code, on) & fin]
             vals.append(float(inside.mean() - rest.mean()) if inside.size and rest.size else None)
         out.append(vals)
     return out
 
 
-def case(name, x, code, groups, note):
-    return {"name": name, "note": note, "groups": groups, "sizes": [int((code == g).sum()) for g in range(groups)],
-            "ungrouped": int((code < 0).sum()), "moments": moments_of(x, code, groups), "expected": expected_of(x, code, groups)}
+def case(name, x, code, groups, note, off=()):
+    out = {"name": name, "note": note, "groups": groups, "sizes": [int((code == g).sum()) for g in range(groups)],
+           "ungrouped": int((code < 0).sum()), "moments": moments_of(x, code, groups), "expected": expected_of(x, code, groups, off)}
+    if off:
+        out["off"] = list(off)   # the groups turned off: the moments are the server's (every group), the expected values are over the others
+    return out
 
 
 def values(rng, scale=1.0, shift=0.0):
@@ -106,7 +114,15 @@ def build():
     x = values(rng, scale=1.0, shift=1e6)
     x[:, 5] = (rng.normal(1e6, 1.0, N_CELLS)).astype(np.float32)
     cases.append(case("shifted_mean_1e6", x, codes(rng, 5), 5, "genes shifted to a mean of 1e6; gene 5 has SD 1 there"))
-    return {"comment": "NumPy reference for mean difference vs. rest (A5 P1). expected[gene][group] is null where a side has no cell with a value.",
+    # groups turned off (group-off-rev3-082.md S2c-v): the rest of a group is the other groups that are ON
+    x = values(rng)
+    code = codes(rng, 6)
+    cases.append(case("one_group_off", x, code, 6, "group 2 is off: its cells are in no group's rest", off=(2,)))
+    cases.append(case("two_groups_off", x, code, 6, "groups 1 and 4 are off", off=(1, 4)))
+    cases.append(case("all_but_two_off", x, code, 6, "only groups 0 and 5 are on: each is the other's whole rest", off=(1, 2, 3, 4)))
+    sizes = [int((code == g).sum()) for g in range(6)]
+    cases.append(case("the_largest_group_off", x, code, 6, "the largest group is off", off=(int(np.argmax(sizes)),)))
+    return {"comment": "NumPy reference for mean difference vs. rest (A5 P1). expected[gene][group] is null where a side has no cell with a value or the group is in `off`.",
             "cells": N_CELLS, "genes": N_GENES, "cases": cases}
 
 

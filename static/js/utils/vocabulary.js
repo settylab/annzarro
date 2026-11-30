@@ -138,7 +138,11 @@ const cellGene = Object.freeze({
         fewMany: (k, t) => `${k} groups have fewer than ${t} cells, in the group or in its rest. Their differences mostly show those cells.`,
         noRestTag: 'No rest',
         noRest: (name) => `'${name}' holds every grouped cell, so there is nothing to compare it with.`,
-        whatRest: (others, title) => `The rest is all ${others} other groups of '${title}', not only the other levels of one factor.`
+        whatRest: (others, title) => `The rest is all ${others} other groups of '${title}', not only the other levels of one factor.`,
+        /** With groups turned off: the rest is of the groups that are on. */
+        whatRestOn: (others, title) => `The rest is all ${others} other groups of '${title}' that are on, not only the other levels of one factor.`,
+        restOff: (groups, cells) => (groups === 1 ? `The rest leaves out the group that is turned off (${cells.toLocaleString('en-US')} cells).`
+            : `The rest leaves out the ${groups} groups that are turned off (${cells.toLocaleString('en-US')} cells).`)
     }),
     /** What a colour bar or a CSV header says of the scaling. */
     scaled: Object.freeze({
