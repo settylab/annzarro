@@ -8,18 +8,13 @@ Now every panel is a row (`li.panel-entry`): its type icon, the title on two lin
 what it is, and buttons. A click on a row takes you to that panel (Go to for an open one, Reopen for a closed
 one); Duplicate is a button; a click on a row never makes a panel.
 
-Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWSER=1. Ports 8990-8994 only.
+Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWSER=1.
 """
 import base64
 import json
 import os
 import re
-import socket
-import subprocess
-import sys
-import time
 import urllib.parse
-import urllib.request
 
 import pytest
 
@@ -28,10 +23,10 @@ if os.environ.get("ANNZARRO_REQUIRE_BROWSER") == "1":
 else:
     playwright = pytest.importorskip("playwright.sync_api")
 
+from annzarro.tests.browser.test_memory_guard import STORE, _serve  # noqa: E402
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
-DATA_DIR = os.path.join(os.path.dirname(HERE), "data")
-STORE = os.path.join(DATA_DIR, "fixture_small.zarr")
 CSS = os.path.join(REPO, "static", "css", "panel-entry.css")
 
 T120 = ("Bone marrow hematopoietic stem and progenitor cells colored by cell type with the interferon "
@@ -48,41 +43,9 @@ OPENER = ".tile-container > .tile-selector"
 ROW = ".panel-entry"
 
 
-def _port():
-    """A port of this suite's range, one per xdist worker: two workers never pick the same one (a shared
-    port had one worker's fixture stop the server the other still used)."""
-    worker = os.environ.get("PYTEST_XDIST_WORKER", "gw0")
-    first = int(worker[2:]) if worker.startswith("gw") and worker[2:].isdigit() else 0
-    for port in [8990 + first % 5] + list(range(8990, 8995)):
-        with socket.socket() as s:
-            try:
-                s.bind(("127.0.0.1", port))
-            except OSError:
-                continue
-            return port
-    pytest.skip("no port free in 8990-8994")
-
-
 @pytest.fixture(scope="module")
 def server(tmp_path_factory):
-    home = tmp_path_factory.mktemp("home")
-    port = _port()
-    env = dict(os.environ, ANNZARRO_HOME=str(home), ANNZARRO_HEADLESS="1",
-               PYTHONPATH=REPO + os.pathsep + os.environ.get("PYTHONPATH", ""))
-    proc = subprocess.Popen([sys.executable, "-m", "annzarro.cli", "start", "--host", "127.0.0.1",
-                             "--port", str(port), "--data-dir", DATA_DIR, "--no-browser", "--auth-disabled"],
-                            env=env, cwd=REPO, stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT)
-    root = f"http://127.0.0.1:{port}"
-    for i in range(240):
-        try:
-            urllib.request.urlopen(root + "/api/v1/config", timeout=1)
-            break
-        except OSError:
-            assert proc.poll() is None, "the server exited"
-            time.sleep(min(0.5, 0.1 * (i + 1)))
-    else:
-        proc.kill()
-        pytest.fail("server did not start")
+    root, proc = _serve(tmp_path_factory)      # the suite's shared server helper (a free port per worker)
     yield root
     proc.terminate()
     proc.wait(10)
