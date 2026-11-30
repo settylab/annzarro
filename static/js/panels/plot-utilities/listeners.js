@@ -23,6 +23,8 @@ import { colorBoundFromData, colorBoundToData } from '../../utils/array-stats.js
 import { SLIDER_STEPS, opacityScale, valueAt, roundSig } from '../../utils/slider-scales.js';
 import { coalesce } from '../../utils/render-queue.js';
 import { VOCABULARY } from '../../utils/vocabulary.js';
+import { signedColourPatch } from '../../utils/signed-colour.js';
+import { Config } from '../../config.js';
 
 export function setupPlotEventListeners({
     plotContainer,
@@ -1290,7 +1292,17 @@ function setupAxisSelectorListeners(
           if (value) startSet(s, value, layer);
         }
         else startItem(s, layer, picked);
-        refillRow(axis).then(() => { sayPair(this, said); handleAxisUpdate(axis, plotType); });
+        refillRow(axis).then(() => {
+          sayPair(this, said);
+          // a signed statistic (z-score mean, mean difference vs. rest) colours red-blue around 0 unless a map was picked; one rule for
+          // the Cell-Gene Plot and this plot (utils/signed-colour.js), applied when the colour's statistic changes
+          const patch = axis === 'color' ? signedColourPatch(settings, (Config && Config.DEFAULTS && Config.DEFAULTS.COLOR_SCALE) || 'Portland') : null;
+          if (patch) {
+            for (const [field, value] of Object.entries(patch)) { if (value === undefined) delete settings[field]; else settings[field] = value; }
+            $.updateButtonState($container.find(`#center-colormap-${id}`), settings.centeringActive);
+            loadDataAndCreatePlot();
+          } else handleAxisUpdate(axis, plotType);
+        });
         return;
       }
     }

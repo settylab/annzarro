@@ -138,9 +138,12 @@ const cellGene = Object.freeze({
         noRestTag: 'No rest',
         noRest: (name) => `'${name}' holds every grouped cell, so there is nothing to compare it with.`,
         whatRest: (others, title) => `The rest is all ${others} other groups of '${title}', not only the other levels of one factor.`,
+        /** With groups turned off: the rest is of the groups that are on. The same words as the Cell-Gene Plot's button. */
+        whatRestOn: (others, title) => `The rest is all ${others} other groups of '${title}' that are on, not only the other levels of one factor.`,
+        restOff: (groups, cells) => (groups === 1 ? `The rest leaves out the group that is turned off (${cells.toLocaleString('en-US')} cells).`
+            : `The rest leaves out the ${groups} groups that are turned off (${cells.toLocaleString('en-US')} cells).`),
         /** The Gene Plot's and Gene Table's "vs. rest" (A5 P2b): what the group and its rest hold, and what was left out of the rest. */
         counts: (group, n, rest) => `${group}: ${Number(n).toLocaleString('en-US')} cells \u00b7 rest: ${Number(rest).toLocaleString('en-US')} cells`,
-        leftOut: (cells, groups) => `${Number(cells).toLocaleString('en-US')} cells of ${groups} ${groups === 1 ? 'group' : 'groups'} turned off ${groups === 1 ? 'is' : 'are'} left out.`,
         tableRest: 'The rest is all other cells shown.',
         tableNoRest: (name) => `'${name}' holds every cell shown, so there is nothing to compare it with.`,
         /** While the moments of the groups that are off are read, to leave them out of the rest. */

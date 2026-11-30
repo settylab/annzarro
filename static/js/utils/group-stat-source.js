@@ -248,8 +248,13 @@ function restNotice(snap, f) {
     if (!rest) return undefined;
     const W = VOCABULARY.cellGene.vsRest;
     const name = snap.groupName || (snap.group && snap.group.was && snap.group.was.join(' | ')) || 'the group';
-    const sentences = [rest.table ? W.tableRest : '', rest.otherGroups > 0 && !rest.table && rest.factors > 1 ? W.whatRest(rest.otherGroups, snap.title || 'the grouping') : '',
-        rest.offCells > 0 ? W.leftOut(rest.offCells, rest.offGroups) : ''].filter(Boolean).join(' ');
+    // the Cell-Gene Plot's sentence: with several factors the rest is named by its groups (those that are on, when some are off);
+    // with one factor, or a table, only what the turned-off groups take out is said
+    const off = rest.offGroups > 0;
+    const named = rest.otherGroups > 0 && !rest.table && rest.factors > 1;
+    const sentences = [rest.table ? W.tableRest : '',
+        named ? (off ? W.whatRestOn : W.whatRest)(rest.otherGroups, snap.title || 'the grouping') : '',
+        off && !named ? W.restOff(rest.offGroups, rest.offCells) : ''].filter(Boolean).join(' ');
     if (rest.rest < 1) {
         return { ...f.out('norest', 'notice', W.noRestTag, rest.table ? W.tableNoRest(name) : W.noRest(name), '', []), blocksAxis: true };
     }

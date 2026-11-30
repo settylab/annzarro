@@ -135,22 +135,23 @@ def test_the_strip_says_the_counts_and_what_was_left_out(page, served):
     _until_values(page, _want(off=["T cell"]))
     until(page, """(t) => [...document.querySelectorAll(t + ' .ps-tag')].some(e => /B cell: 500 cells . rest: 400 cells/.test(e.textContent))""", C, timeout=30)
     tag = page.evaluate("""(t) => { const e = [...document.querySelectorAll(t + ' .ps-tag')].find(x => /rest:/.test(x.textContent)); return e ? e.title : ''; }""", C)
-    assert "300 cells of 1 group turned off is left out." in tag, tag
+    assert "The rest leaves out the group that is turned off (300 cells)." in tag, tag
 
 
 
 def _settle(page, n=40):
-    """Answer every ask-first notice (this server asks before every computation) until the colours are drawn."""
+    """Answer every ask-first notice (this server asks before every computation) until the colours are drawn.
+
+    The answer is one in-page step: it looks for the Compute button and presses it in the same task, so the notice cannot be redrawn
+    between the look and the press (a click from outside could land on a node that was just replaced). Nothing is retried blind:
+    each round waits for the stated condition (a notice asking, or the n colours drawn), and a notice that asks again is answered again."""
     for _ in range(6):
         until(page, """([t, n]) => { const el = document.querySelector(t + ' .score-notice'); if (el) return el.dataset.state === 'awaiting';
             const gd = document.querySelector(t + ' .js-plotly-plot');
             return !!gd && ((gd && gd.data) || []).flatMap(d => Array.from((d.marker && d.marker.color) || [])).filter(x => typeof x === 'number').length === n; }""", [C, n], timeout=60)
         if not _notice(page):
             return
-        try:
-            page.click(f"{C} .score-notice [data-ps-action='score-compute']", timeout=8000)
-        except playwright.Error:
-            pass                                                      # the notice was drawn again under the click: look at it again
+        page.evaluate("(t) => { const b = document.querySelector(t + \" .score-notice [data-ps-action='score-compute']\"); if (b && !b.disabled) b.click(); }", C)
     raise AssertionError("the plot never drew")
 
 
@@ -170,3 +171,45 @@ def test_a_layer_being_written_shows_the_dataset_changing_notice_for_vs_rest_and
     age_recent(served_csr_ask[1], 400)                                            # writing has stopped
     _settle(page)
     assert _notice(page) is None
+
+
+# ------------------------------------------------------------------ a signed statistic colours red-blue around 0 unless a map was picked
+
+def _settings(page):
+    return page.evaluate("(id) => { const c = window.PanelManager.getPanel(id).getConfig(); return { scale: c.colorScale, centred: !!c.centeringActive, note: c.signedColourDefault === true }; }", G)
+
+
+def _marker(page):
+    return page.evaluate("""(t) => { const gd = document.querySelector(t + ' .js-plotly-plot'); const m = ((gd && gd.data) || []).map(d => d.marker).find(m => m && Array.isArray(m.color));
+        return m ? { cmin: m.cmin, cmax: m.cmax, first: JSON.stringify(m.colorscale[0]) } : null; }""", C)
+
+
+def test_a_signed_statistic_takes_red_blue_centred_on_zero_and_gives_the_default_back(page, served):
+    _open(page, served, {G: _plot(color=_stat()), GA: _grouping()})
+    _wait_colours(page, 40)
+    before = _settings(page)
+    assert before["scale"] != "RdBu" and not before["centred"] and not before["note"], before
+    default = before["scale"]
+    axis_sets.choose_aggregation(page, C, "color", "mean_vs_rest")
+    _until_values(page, _want())
+    assert _settings(page) == {"scale": "RdBu", "centred": True, "note": True}
+    until(page, """(t) => { const gd = document.querySelector(t + ' .js-plotly-plot'); const m = ((gd && gd.data) || []).map(d => d.marker).find(m => m && Array.isArray(m.color));
+        return !!m && m.cmin === -m.cmax && m.cmax > 0; }""", C, timeout=30)
+    # leaving it gives the plot's own map back, while nobody moved it
+    axis_sets.choose_aggregation(page, C, "color", "mean")
+    until(page, "(id) => window.PanelManager.getPanel(id).getConfig().colorScale !== 'RdBu'", G)
+    assert _settings(page) == {"scale": default, "centred": False, "note": False}
+
+
+def test_a_map_the_user_picked_wins_and_an_old_link_is_unchanged(page, served):
+    _open(page, served, {G: _plot(color=_stat(), colorScale="Viridis"), GA: _grouping()})
+    _wait_colours(page, 40)
+    axis_sets.choose_aggregation(page, C, "color", "mean_vs_rest")
+    _until_values(page, _want())
+    assert _settings(page) == {"scale": "Viridis", "centred": False, "note": False}, "the user's map stays"
+    # a link that already holds the statistic opens as it was stored: nothing is adopted at load
+    page.goto("about:blank")
+    _open(page, served, {G: _plot(color=_stat(stat="mean_vs_rest")), GA: _grouping()})
+    _until_values(page, _want())
+    stored = _settings(page)
+    assert stored["scale"] != "RdBu" and not stored["centred"] and not stored["note"], stored

@@ -21,11 +21,19 @@ test('a drawn "vs. rest" says the group\'s cells and its rest\'s in the strip, a
     assert.equal(n.tag.text, 'B cell: 1,204 cells · rest: 6,674 cells');
 });
 
+test('with several factors the rest is named by its groups, those that are on when some are off, as in the Cell-Gene Plot', () => {
+    const V = rest({ factors: 2, otherGroups: 5 });
+    assert.match(describe({ state: 'ready', rest: V }).tag.title, /The rest is all 5 other groups of 'Cell types', not only the other levels of one factor\./);
+    const off = describe({ state: 'ready', rest: { ...V, offCells: 212, offGroups: 2 } }).tag.title;
+    assert.match(off, /The rest is all 5 other groups of 'Cell types' that are on, not only the other levels of one factor\./);
+    assert.doesNotMatch(off, /turned off/);
+});
+
 test('what was left out of the rest is said, with its cells and groups', () => {
     const one = describe({ state: 'ready', rest: rest({ offCells: 200, offGroups: 1 }) });
-    assert.match(one.tag.title, /200 cells of 1 group turned off is left out\./);
+    assert.match(one.tag.title, /The rest leaves out the group that is turned off \(200 cells\)\./);
     const two = describe({ state: 'ready', rest: rest({ offCells: 212, offGroups: 2 }) });
-    assert.match(two.tag.title, /212 cells of 2 groups turned off are left out\./);
+    assert.match(two.tag.title, /The rest leaves out the 2 groups that are turned off \(212 cells\)\./);
 });
 
 test('a grouping of several factors says the rest is all the other groups', () => {
