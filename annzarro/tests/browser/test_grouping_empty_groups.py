@@ -381,9 +381,10 @@ def test_drop_all_next_to_not_in_these_groups_drops_them_in_one_step_and_undo_re
     _start(page, groupOverrides=loose)
     box = f"{A} .cgg__inactive"
     page.wait_for_selector(f"{box}:not([hidden])")
-    button = f"{box} .cgg-drop-all"
+    button = f"{box} .cgg-dropall"
     assert page.get_attribute(button, "aria-label") == "Drop all 3 groups not in these groups"
     assert page.inner_text(button) == "Drop all"
+    assert page.locator(f"{box} .cgg-drop").count() == 3, "the per-row Drop buttons are the only .cgg-drop: Drop all is its own control"
     undo = _undo(page)
     page.click(button)
     page.wait_for_selector(f"{A} .cgg__confirm:not([hidden])")

@@ -712,7 +712,7 @@ function mount(host, ctx) {
         if (!inactive.length) return;
         inactiveBox.append(el('div', { class: 'cgg__inactive-head' },
             el('span', { class: 'cgg__inactive-title', text: 'Not in these groups', title: 'Names and colors set for groups that no group has now. They apply again if a group of that name returns.' }),
-            el('button', { type: 'button', class: 'btn btn-sm btn-link cgg-drop cgg-drop-all', aria: { label: O.row.dropAllLabel(inactive.length) }, title: O.row.dropAllTitle,
+            el('button', { type: 'button', class: 'btn btn-sm btn-link cgg-dropall', aria: { label: O.row.dropAllLabel(inactive.length) }, title: O.row.dropAllTitle,
                 on: { click: () => bulk.dropAll() } }, O.row.dropAll)));
         for (const o of inactive) {
             inactiveBox.append(el('div', { class: 'cgg-inactive-row', data: { name: o.name } },
