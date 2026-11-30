@@ -429,3 +429,29 @@ def test_ticking_grid_after_bare_draws_the_grid(page, served, which, z):
     page.check(f"#axis-lines-toggle-{pid}") if page.locator(f"#axis-lines-toggle-{pid}").count() else None
     page.uncheck(f"#grid-toggle-{pid}")
     until(page, "(id) => { const l = document.getElementById('plot-container-' + id)._fullLayout; const a = l.scene ? l.scene.xaxis : l.xaxis; return !a.showgrid; }", pid)
+
+
+NOTHING_DRAWABLE = """(id) => { const l = document.getElementById('plot-container-' + id)._fullLayout;
+  const axes = l.scene ? [l.scene.xaxis, l.scene.yaxis, l.scene.zaxis] : [l.xaxis, l.yaxis];
+  return { axes: axes.map((a) => ({ grid: !!a.showgrid, line: !!a.showline, zero: !!a.zeroline, labels: a.showticklabels !== false, ticks: !!a.ticks,
+      title: !!(a.title && a.title.text), bg: !!a.showbackground })),
+    margin: l.margin, legend: !!l.showlegend, ann: (l.annotations || []).length, bars: document.querySelectorAll('#plot-container-' + id + ' .colorbar').length }; }"""
+
+
+@pytest.mark.parametrize("z", [False, True], ids=["2d", "3d"])
+@pytest.mark.parametrize("which", WHICH)
+def test_bare_draws_no_axis_text_line_grid_or_background(page, served, which, z):
+    """Operator, 2026-11-30: "The new bare preset should still look bare too. It is very reachable using existing options." Bare is
+    the same picture as before, made only of Plot Options' own switches: nothing is drawable, and each switch is there to bring it back."""
+    Z = {"type": "obs", "key": "depth", "column": ""}
+    pid = _open(page, served, which, **({"z": Z} if z else {}))
+    _open_options(page, pid)
+    _section(page, pid, "presets")
+    page.click(f"#preset-bare-{pid}")
+    until(page, "(id) => window.PanelManager.getPanel(id).getConfig().showGrid === false", pid)
+    until(page, "(id) => { const l = document.getElementById('plot-container-' + id)._fullLayout; return l.margin.l === 0 && l.margin.b === 0; }", pid)
+    got = page.evaluate(NOTHING_DRAWABLE, pid)
+    for a in got["axes"]:
+        assert a == {"grid": False, "line": False, "zero": False, "labels": False, "ticks": False, "title": False, "bg": False}, got
+    assert got["margin"]["l"] == got["margin"]["r"] == got["margin"]["t"] == got["margin"]["b"] == 0, got
+    assert not got["legend"] and got["ann"] == 0 and got["bars"] == 0, got
