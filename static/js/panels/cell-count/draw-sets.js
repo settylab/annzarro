@@ -26,6 +26,7 @@ import { VOCABULARY } from '../../utils/vocabulary.js';
 import { scaleKeys, finiteRange } from './colour.js';
 import { defaultSetColour } from '../../utils/set-colours.js';
 import { eulerLayout, MATCH_AT, APPROX_AT } from '../../utils/venn-euler.js';
+import { shareText } from '../cell-grouping/group-rows.js';
 
 const VENN_MAX_SETS = 3;
 const UPSET_MAX_SETS = 16;
@@ -81,6 +82,8 @@ function regionLabel(region, labels) {
     const share = fmtFraction(region.share);
     if (labels === 'count') return count;
     if (labels === 'share') return share;
+    if (labels === 'percent') return shareText(region.share);
+    if (labels === 'countPercent') return `${count}<br>${shareText(region.share)}`;
     return `${count}<br>${share}`;
 }
 
@@ -91,7 +94,8 @@ function setName(set) {
 }
 
 const F = VOCABULARY.countSets.fit;
-const percent = (fraction) => `${(Math.round(fraction * 1000) / 10).toLocaleString('en-US', { minimumFractionDigits: 1 })}%`;
+/** A share as a percent, one decimal, as the labels, the group list and the hover write it. */
+const percent = shareText;
 /** "A only", "A and C only", "A, B and C": the sets of a region by their letters. */
 function regionName(code, sets) {
     const letters = [];
@@ -260,7 +264,7 @@ function vennFigure(plot, theme, opts) {
             else {
                 const size = (t) => { const ls = t.split('<br>'); return [ls.reduce((m, l) => Math.max(m, l.length), 0), ls.length]; };
                 const [chars, ls] = size(full);
-                const countOnly = labels === 'both' ? plain(r.count) : null;
+                const countOnly = labels === 'both' || labels === 'countPercent' ? plain(r.count) : null;
                 if (labelFits(room, chars, ls, pxPerUnit)) shown = full;
                 else if (countOnly && labelFits(room, countOnly.length, 1, pxPerUnit)) shown = countOnly;
                 else { shown = ''; leaders.push({ code, at, text: full, chars, lines: ls, off, ri }); }
