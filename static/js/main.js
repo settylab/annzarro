@@ -3727,7 +3727,7 @@ const App = (function() {
             sessionGrid.innerHTML = `
                 <div class="no-sessions-message text-danger">
                     <i class="fas fa-exclamation-triangle me-2"></i>
-                    Error loading panel sets: ${error.message}
+                    Error loading panel sets: ${escapeHtml(error.message)}
                 </div>
             `;
         }
@@ -3969,7 +3969,7 @@ const App = (function() {
      */
     function _updatePanelPreview(session) {
         // Find all preview containers for this session
-        const previewContainers = document.querySelectorAll(`.session-card-preview[data-session-name="${session.name}"]`);
+        const previewContainers = document.querySelectorAll(`.session-card-preview[data-session-name="${CSS.escape(String(session.name))}"]`);
         
         if (!previewContainers.length) return;
         
@@ -3996,7 +3996,7 @@ const App = (function() {
                 for (let i = 0; i < visibleIcons; i++) {
                     const panel = panelConfigs[i];
                     const icon = typeIcons[panel.type] || 'fas fa-window-maximize';
-                    previewHTML += `<i class="${icon}" title="${panel.title || panel.type}"></i>`;
+                    previewHTML += `<i class="${escapeHtml(icon)}" title="${escapeHtml(panel.title || panel.type)}"></i>`;
                 }
                 
                 // Add the +N indicator if there are more panels
@@ -4029,7 +4029,7 @@ const App = (function() {
      * @private
      */
     function _updateErrorPreview(session) {
-        const previewContainers = document.querySelectorAll(`.session-card-preview[data-session-name="${session.name}"]`);
+        const previewContainers = document.querySelectorAll(`.session-card-preview[data-session-name="${CSS.escape(String(session.name))}"]`);
         
         if (!previewContainers.length) return;
         

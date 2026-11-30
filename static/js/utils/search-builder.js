@@ -13,6 +13,7 @@
  * 2. A saved filter with a top-level OR came back as AND: only `criteria`
  *    was handed to SearchBuilder's preDefined, not `logic`.
  */
+import { htmlToText } from './escape-html.js';
 
 /** True if every present value is a boolean (and at least one is). */
 export function isBooleanColumn(values) {
@@ -202,7 +203,7 @@ export function fastSelectInit(Criteria, $) {
         const options = keys.map((key) => {
             const [v, text] = seen.get(key);
             const option = $('<option>', { type: 'String', value: v }).data('sbv', v)
-                .addClass(that.classes.option).addClass(that.classes.notItalic).html(strip(text));
+                .addClass(that.classes.option).addClass(that.classes.notItalic).text(htmlToText(strip(text)));
             if (wanted !== undefined && key === String(wanted)) {
                 option.prop('selected', true);
                 select.removeClass(Criteria.classes.italic);

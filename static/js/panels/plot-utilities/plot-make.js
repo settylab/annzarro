@@ -1,4 +1,5 @@
 import { DEFAULT_FONT } from '../../utils/fonts.js';
+import { escapeHtml } from '../../utils/escape-html.js';
 import { strongOnTopKey, plotlyColorscale } from '../../utils/color-scales.js';
 import { DataManager } from '../../data-manager.js';
 import { outsideDetail } from '../../utils/subset.js';
@@ -1347,9 +1348,9 @@ export async function loadDataAndCreatePlot(container, plotContainer, settings, 
           
           // Create a more user-friendly error message
           if (type && key) {
-            errorDetails = `<br><br><strong>Failed data:</strong> ${type} "${key}"`;
+            errorDetails = `<br><br><strong>Failed data:</strong> ${escapeHtml(type)} "${escapeHtml(key)}"`;
             if (column) {
-              errorDetails += `, column "${column}"`;
+              errorDetails += `, column "${escapeHtml(column)}"`;
             }
             
             // Add potential solutions based on the error type

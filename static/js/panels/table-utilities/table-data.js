@@ -83,13 +83,13 @@ export async function loadTableData(settings, entityType, signal = null) {
                     const name = cells instanceof RemoteNames ? cells.peek(RemoteNames.tokenIndex(data)) : undefined;
                     if (type === 'display') {
                         const text = name === undefined ? '' : escapeAttr(name);
-                        return `<span class="entity-index-value" data-token="${data}" data-entity="${text}">${text || '&hellip;'}</span>`;
+                        return `<span class="entity-index-value" data-token="${escapeAttr(data)}" data-entity="${text}">${text || '&hellip;'}</span>`;
                     }
                     return name === undefined ? '' : name;
                 }
                 // For display/filter/sort, use as-is
                 if (type === 'display') {
-                    return `<span class="entity-index-value" data-entity="${data}">${data}</span>`;
+                    return `<span class="entity-index-value" data-entity="${escapeAttr(data)}">${escapeAttr(data)}</span>`;
                 }
                 return data;
             }
@@ -143,7 +143,8 @@ export async function loadTableData(settings, entityType, signal = null) {
                         // booleans, typed the column num, and kept 0 rows)
                         booleanColumns.push(columnKey);
                         columnDefinitions.push({
-                            title: displayName,
+                            title: escapeAttr(displayName),   // the header is markup: the name as text
+                            searchBuilderTitle: displayName,   // SearchBuilder lists it as text
                             data: columnKey,
                             className: 'dt-center',
                             type: 'string',
@@ -152,7 +153,8 @@ export async function loadTableData(settings, entityType, signal = null) {
                         continue;
                     }
                     columnDefinitions.push({
-                        title: displayName,
+                        title: escapeAttr(displayName),   // the header is markup: the name as text
+                            searchBuilderTitle: displayName,   // SearchBuilder lists it as text
                         data: columnKey,
                         className: 'dt-center',
                         render: function(data, type, row) {
@@ -165,6 +167,8 @@ export async function loadTableData(settings, entityType, signal = null) {
                                 } else if (typeof data === 'boolean') {
                                     return data ? 'Yes' : 'No';
                                 }
+                                // a value of the dataset: shown as text, not parsed as markup
+                                return escapeAttr(data);
                             }
                             return data;
                         }
@@ -245,7 +249,8 @@ function scoreColumnDefinition(column, columnKey, reader) {
     const half = tableHalfOf(column);
     const listed = categorical && !!half && half.listsCategories === true;
     return {
-        title: getColumnDisplayName(column),
+        title: escapeAttr(getColumnDisplayName(column)),   // the header is markup: the name as text
+        searchBuilderTitle: getColumnDisplayName(column),   // SearchBuilder lists it as text
         data: columnKey,
         defaultContent: '',
         className: 'dt-center az-score-col',
@@ -1174,7 +1179,7 @@ export function initializeDataTable(tableContainer, tableData, settings, entityT
                     const labelText = $label.text();
                     
                     // Create a new label with proper Bootstrap 5 styling
-                    const $newLabel = $(`<label class="form-label me-2 dt-search-label">${labelText}</label>`);
+                    const $newLabel = $('<label class="form-label me-2 dt-search-label"></label>').text(labelText);
                     
                     // Clear the parent and build our new structure
                     $searchParent.empty();
