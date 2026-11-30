@@ -1081,6 +1081,7 @@ export function keptViewRanges(settings) {
       return trace;
     };
 
+    const ids = Array.isArray(data.colorIds) && data.colorIds.length === categories.length ? data.colorIds : null;
     const legendRank = Array.isArray(data.colorLegendRank) && data.colorLegendRank.length === categories.length ? data.colorLegendRank : null;
     const traces = [];
 
@@ -1154,6 +1155,8 @@ export function keptViewRanges(settings) {
       const trace = makeTrace(bySlot[i], category, selectedPalette[i % selectedPalette.length], category);
       // the legend lists the categories in the grouping's display order; the traces keep the order of the codes
       if (legendRank && legendRank[i] !== undefined) trace.legendrank = legendRank[i] + 1;
+      // a group is known by its id, a name is a label that may change (grouping-look.js)
+      if (ids) { trace.azKey = ids[i]; trace.legendgroup = ids[i]; }
       traces.push(trace);
     });
 
@@ -1206,6 +1209,7 @@ export function keptViewRanges(settings) {
         marker: { size: proxyMarkerSize(settings), opacity: 1, color: t.marker && t.marker.color } };
       if (t.type === 'scatter3d') p.z = [null];
       if (t.legendrank !== undefined) p.legendrank = t.legendrank;
+      if (t.azKey !== undefined) p.azKey = t.azKey;
       proxies.push(p);
     }
     return traces.concat(proxies);

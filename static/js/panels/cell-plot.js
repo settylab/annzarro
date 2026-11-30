@@ -685,6 +685,8 @@ const CellPlotPanel = (function() {
         return {
             init,
             refreshPlot,
+            // the values the plot was drawn from, for a look that is changed in place (utils/cell-group-source.js)
+            getPlotData: () => _data,
             cleanup,
             destroy,
             getId,

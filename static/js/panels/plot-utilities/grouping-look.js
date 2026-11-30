@@ -1,0 +1,112 @@
+/**
+ * What a plot drew of a grouping's look (names, colors, legend order, groups that are off), and the least Plotly call that
+ * brings the figure to the look the grouping has now (grouping-top-level-082.md 4.3). A grouping's look changes with no
+ * request: nothing in the codes moves, so no point is made again.
+ *
+ * Every group has one id (its key), which the point trace and the legend proxy of the group carry as `azKey` and
+ * `legendgroup`; a name is only a label. `lookDiff` says what moved; `applyGroupingLook` restyles those traces and says
+ * `false` when the figure cannot be brought there from where it is (the caller then draws it again, as it always did): the
+ * in-place path is an optimization with a safe fallback, never a second way to draw.
+ *
+ * Pure but for `Plotly`, which the caller gives.
+ */
+import { plotlyText } from '../../utils/escape-html.js';
+import { GROUP_COLOURS } from '../../utils/categories.js';
+
+/**
+ * @param {{ids: string[], names: string[], colours: ?string[], rank: ?ArrayLike<number>, off?: ?ArrayLike<number>}} parts
+ * @returns {{ids: string[], names: string[], colours: ?string[], rank: ?number[], off: number[], title: string}}
+ */
+export function lookOf({ ids, names, colours = null, rank = null, off = [], title = '' }) {
+    return { ids: ids.slice(), names: names.slice(), colours: colours ? colours.slice() : null,
+        rank: rank ? Array.from(rank) : null, off: Array.from(off || []), title };
+}
+
+const same = (a, b) => a === b || (Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((v, i) => v === b[i]));
+const indexesWhere = (a, b) => a.map((v, i) => (v === b[i] ? -1 : i)).filter((i) => i >= 0);
+
+/**
+ * What moved between two looks of the same groups.
+ * @returns {?{names: number[], colours: number[], rank: boolean, off: boolean, title: boolean}} null when the groups are not
+ *   the same ones (other ids): the plot is drawn again
+ */
+export function lookDiff(before, after) {
+    if (!before || !after || !same(before.ids, after.ids) || before.names.length !== after.names.length) return null;
+    return {
+        names: indexesWhere(before.names, after.names),
+        colours: before.colours && after.colours && before.colours.length === after.colours.length ? indexesWhere(before.colours, after.colours) : [],
+        rank: !same(before.rank, after.rank),
+        off: !same(before.off, after.off),
+        title: before.title !== after.title
+    };
+}
+
+/** The traces of each group, by its id: `{points: index[], proxy: index[]}`. */
+function tracesOf(data) {
+    const byId = new Map();
+    data.forEach((t, i) => {
+        const id = t && (typeof t.azKey === 'string' && t.azKey !== '' ? t.azKey : t.legendgroup);
+        if (typeof id !== 'string' || id === '') return;
+        const own = byId.get(id) || { points: [], proxy: [] };
+        (t.showlegend === false ? own.points : own.proxy).push(i);
+        byId.set(id, own);
+    });
+    return byId;
+}
+
+/**
+ * Bring the figure to `after`. Nothing is touched unless every change can be made (checked first).
+ * @param {Object} gd - the graph div: `data` is what is drawn
+ * @param {Object} before - `lookOf` of what it was drawn from
+ * @param {Object} after - `lookOf` of the grouping now
+ * @param {{restyle: Function}} Plotly
+ * @returns {boolean} whether the figure now shows `after`; false: nothing was changed, draw it again
+ */
+export function applyGroupingLook(gd, before, after, Plotly) {
+    const diff = lookDiff(before, after);
+    // other groups, a group turned off or on (its cells are left out of the points), the title (the legend's and an axis') and
+    // past one trace a group (color groups: a group's own color and name are not drawn): drawn again
+    if (!diff || diff.off || diff.title || !gd || !Array.isArray(gd.data) || before.ids.length > GROUP_COLOURS) return false;
+    const byId = tracesOf(gd.data);
+    const names = []; const colours = []; const ranks = []; const templates = [];
+    const touched = (i) => byId.get(before.ids[i]);
+    // every trace of a changed group must still show what the plot drew from `before`: else something else changed it
+    for (const i of diff.names) {
+        const own = touched(i);
+        if (!own) continue;
+        for (const at of own.points.concat(own.proxy)) {
+            if (gd.data[at].name !== plotlyText(before.names[i])) return false;
+        }
+        for (const at of own.points) {
+            const was = `<br>${plotlyText(before.names[i])}<extra></extra>`;
+            const t = gd.data[at].hovertemplate;
+            if (typeof t !== 'string' || !t.endsWith(was)) return false;
+            templates.push([at, t.slice(0, t.length - was.length) + `<br>${plotlyText(after.names[i])}<extra></extra>`]);
+        }
+        for (const at of own.points.concat(own.proxy)) names.push([at, plotlyText(after.names[i])]);
+    }
+    for (const i of diff.colours) {
+        const own = touched(i);
+        if (!own) continue;
+        for (const at of own.points.concat(own.proxy)) {
+            const m = gd.data[at].marker;
+            if (!m || m.color !== before.colours[i]) return false;
+            colours.push([at, after.colours[i]]);
+        }
+    }
+    if (diff.rank) {
+        if (!after.rank || after.rank.length !== after.ids.length) return false;
+        for (let i = 0; i < after.ids.length; i++) {
+            const own = touched(i);
+            if (!own) continue;
+            for (const at of own.points.concat(own.proxy)) ranks.push([at, after.rank[i] + 1]);
+        }
+    }
+    // one batch, one call per attribute
+    const restyle = (attribute, list) => { if (list.length) Plotly.restyle(gd, { [attribute]: list.map(([, v]) => v) }, list.map(([at]) => at)); };
+    restyle('name', names);
+    restyle('hovertemplate', templates);
+    restyle('marker.color', colours);
+    restyle('legendrank', ranks);
+    return true;
+}

@@ -1214,6 +1214,7 @@ export async function loadDataAndCreatePlot(container, plotContainer, settings, 
           data.colorRankOf = colorData.rankOf || null;
           // each category's place in the legend, a grouping's display order (null: the order the categories came in)
           data.colorLegendRank = colorData.legendRank || null;
+          data.colorIds = colorData.ids || null;
           data.colorRanked = !!colorData.ranked;
           data.colorGroupNames = colorData.groupNames || null;
           // what the legend calls the points without a category: a provider's own words ('Not in any group'), else 'NA'
