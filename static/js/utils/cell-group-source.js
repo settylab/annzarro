@@ -185,6 +185,8 @@ function groupSeries(id, values, names, { hover = false, ord = null, title = '' 
     const parts = partsOf(id, values.reply, names);
     const series = { type: 'categorical', codes, MISSING, categories: names, colours: parts.colours, rankOf: parts.rankOf, ranked: false,
         groupNames: null, missingLabel: NOT_IN_ANY_GROUP, coverage: Coverage.complete(codes.length, 'cells') };
+    // the grouping's display order: each group's place in its legend, which no reorder of the traces may follow (T4)
+    if (ord && ord.rank && ord.rank.length === names.length) series.legendRank = Array.from(ord.rank);
     if (hover) series.values = hoverValues(values.codes, MISSING, names, ord);
     // the cells of a group that is off are not drawn by a plot whose colour or axis this is; a hover line only names them (rev 3, Q2)
     else {

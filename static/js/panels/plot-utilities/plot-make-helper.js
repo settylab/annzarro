@@ -1081,6 +1081,7 @@ export function keptViewRanges(settings) {
       return trace;
     };
 
+    const legendRank = Array.isArray(data.colorLegendRank) && data.colorLegendRank.length === categories.length ? data.colorLegendRank : null;
     const traces = [];
 
     // One trace for all non-table entities, drawn first so it sits at the bottom.
@@ -1150,7 +1151,10 @@ export function keptViewRanges(settings) {
 
     categories.forEach((category, i) => {
       if (bySlot[i].length === 0) return; // Skip this category if there are no points
-      traces.push(makeTrace(bySlot[i], category, selectedPalette[i % selectedPalette.length], category));
+      const trace = makeTrace(bySlot[i], category, selectedPalette[i % selectedPalette.length], category);
+      // the legend lists the categories in the grouping's display order; the traces keep the order of the codes
+      if (legendRank && legendRank[i] !== undefined) trace.legendrank = legendRank[i] + 1;
+      traces.push(trace);
     });
 
     const out = withLegendProxies(traces, settings);
