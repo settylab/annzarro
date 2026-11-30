@@ -3410,14 +3410,6 @@ button.dtsb-button.dtsb-clear:hover {
 .axis-selector:has(> .axis-layer-select) > .axis-key-select { flex: 1 1 calc(100% - 7.5rem); }
 .axis-selector:has(> .axis-layer-select) > .axis-column-select,
 .axis-selector > .axis-layer-select { flex: 1 1 calc(50% - var(--ctl-u)); }
-/* A group's statistic has five selects, on two lines like a score's: the type, the grouping and the group on the first (a
-   long list of groups has its filter field before the group select), the statistic and the layer side by side on the
-   second */
-.axis-selector:has(> .axis-stat-select) { flex-wrap: wrap; }
-.axis-selector:has(> .axis-stat-select) > .axis-key-select,
-.axis-selector:has(> .axis-stat-select) > .axis-column-select { flex: 1 1 calc(50% - 4rem); }
-.axis-selector > .axis-stat-select,
-.axis-selector:has(> .axis-stat-select) > .axis-layer-select { flex: 1 1 calc(50% - var(--ctl-u)); }
 .axis-selector > .group-filter { flex: 0 1 5rem; min-width: 0; }
 /* A score's layer select moved the method select to a usable value (or the other way round): said once */
 .axis-pair-note { margin: 0 0 0.25rem; font-size: 0.75rem; }

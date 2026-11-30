@@ -179,11 +179,6 @@ function groupMenu(setting) {
     return { options, chosen: held, adopt: null };
 }
 
-/** The statistic select (the registry's statMenu): every statistic graded on the layer the setting holds. */
-function statMenu(setting) {
-    return M.statMenu(setting, kindsNow(), layoutsNow());
-}
-
 /** The layer select (the registry's layerMenu): every layer, graded for the setting's statistic. */
 function layerMenu(setting) {
     return M.layerMenu(setting, kindsNow(), layersNow());
@@ -787,7 +782,6 @@ registerSource({
     newEntity: { value: NEW_GROUPING, run: (nextTo) => PanelManager.createPanelNextTo(GROUPING_PANEL, nextTo) || null },
     subKeys: () => [],
     subKeyMenu: groupMenu,
-    statMenu,
     layerMenu,
     settingAfter,
     load: loadForPlot,
