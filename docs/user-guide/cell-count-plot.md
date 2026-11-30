@@ -284,7 +284,7 @@ A Venn of three sets, with the set list above it and each region's count and fra
 you point at it) and its size ("A · in Old (6,671)"), with each region's count and fraction of the cells shown. Three controls sit in the row under the set list, where a
 pie's **Labels** and **Names** are:
 
-- **Labels** chooses what each region prints: **Count and fraction** (the default), **Count**, **Fraction** or **None**.
+- **Labels** chooses what each region prints: **Count and fraction** (the default), **Count and %**, **Count**, **Fraction**, **%** or **None**. A percent has one decimal ("22.8%"), as in the group list.
 - **Names** (on by default) prints each set's letter, name and size beside its circle; with it off, and **Labels** on None, the plot
   shows the circles alone, and every region still names its sets, count and fraction when you point at it.
 - **Area reflects counts** (off by default) draws the plot to scale, an Euler diagram: the areas follow the counts of the

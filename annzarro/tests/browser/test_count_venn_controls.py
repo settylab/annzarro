@@ -87,7 +87,7 @@ def test_venn_controls_sit_in_the_labels_row_and_default_to_what_old_links_drew(
                  value: r.querySelector('.ccnt-labels').value, names: r.querySelector('.ccnt-names').checked,
                  area: r.querySelector('.ccnt-venn-area').checked, areaShown: r.querySelector('.ccnt-venn-area').offsetParent !== null,
                  areaLabel: r.querySelector('.ccnt-venn-area').parentElement.textContent.trim() }; }""", S)
-    assert row == {"shown": True, "select": ["Count and fraction", "Count", "Fraction", "None"], "value": "both", "names": True,
+    assert row == {"shown": True, "select": ["Count and fraction", "Count and %", "Count", "Fraction", "%", "None"], "value": "both", "names": True,
                    "area": False, "areaShown": True, "areaLabel": "Area reflects counts"}, row
     brute = _regions(SETS)
     fig = _figure(page)
@@ -380,3 +380,21 @@ def test_counts_that_no_circles_can_draw_fall_back_to_equal_circles_with_the_rea
     assert _fixed(fig) and fig["radii"] == [1, 1, 1]
     assert _config(page)["vennArea"] is True, "the stored option stays on: the proportional picture returns when the data allows"
     until(page, f"(s) => !!({TAG})(s)", S)
+
+
+def test_labels_offer_percent_in_a_venn_and_in_a_bar_plot_and_each_is_one_step(page, served):
+    _venn(page, served)
+    page.select_option(f"{S} .ccnt-labels", "percent")
+    _drawn(page, "venn", "c.vennLabels === 'percent'")
+    _wait_text(page, "f.text.some(t => t) && f.text.every(t => t === '' || /^(\\d+(\\.\\d)?%|<0\\.1%)$/.test(t))")
+    page.select_option(f"{S} .ccnt-labels", "countPercent")
+    _drawn(page, "venn", "c.vennLabels === 'countPercent'")
+    _wait_text(page, "f.text.some(t => t) && f.text.every(t => t === '' || /^[\\d,]+<br>(\\d+(\\.\\d)?%|<0\\.1%)$/.test(t))")
+    page.click(f"{S} .ccnt-undo")
+    _drawn(page, "venn", "c.vennLabels === 'percent'")
+    # the Count Plot's other modes share the control: a bar prints the same shares as percents
+    _open(page, served, {CC: _count(mode="bar", x={"source": {"type": "obs", "key": "cell_type"}}, labels="percent")})
+    _drawn(page, "bar")
+    texts = page.evaluate("(s) => Array.from(document.querySelector(s + ' .ccnt-plot')._fullData[0].text || [])", S)
+    assert texts and all(t.endswith("%") for t in texts), texts
+    assert "Percent" in page.evaluate("(s) => [...document.querySelectorAll(s + ' .ccnt-labels option')].map(o => o.textContent)", S)

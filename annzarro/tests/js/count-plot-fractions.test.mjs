@@ -27,7 +27,8 @@ test("no word of the Count Plot says Share, or has a % but \"% of total\"", () =
     ...M.MEASURE_STATS.map((s) => C.measure(s, "Gene · X", 0)), ...strings(VOCABULARY.countSets || {})];
   const bad = [...said, ...made].filter((t) => /\bshare\b/i.test(t) && !/(frequent)/i.test(t));
   assert.deepEqual(bad, []);
-  const percent = [...said, ...made].filter((t) => t.includes("%") && !t.includes("% of total"));
+  // the Labels menu offers a share as a percent beside the fraction (operator, 0.8.2): its two entries are the only other words with a %
+  const percent = [...said, ...made].filter((t) => t.includes("%") && !t.includes("% of total") && !["Count and %", "%"].includes(t));
   assert.deepEqual(percent, []);
   assert.equal(C.arrangement.fill, "Filled");
   assert.equal(C.share("x", { x: "cell_type" }), "Fraction within each cell_type");

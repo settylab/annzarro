@@ -467,10 +467,10 @@ const countPlot = Object.freeze({
         zscore: "The bar's mean, as a z-score against all counted cells.",
         topLevel: `Colors each rectangle by its commonest ${word.level}.`
     }),
-    labels: Object.freeze({ none: 'None', count: 'Count', share: 'Fraction', measure: capital(word.statistic) }),
+    labels: Object.freeze({ none: 'None', count: 'Count', share: 'Fraction', percent: 'Percent', measure: capital(word.statistic) }),
     /** A Venn's own controls (next to a pie's Labels and Names): what its regions print, the set names, and area by count. */
     venn: Object.freeze({
-        labels: Object.freeze({ both: 'Count and fraction', count: 'Count', share: 'Fraction', none: 'None' }),
+        labels: Object.freeze({ both: 'Count and fraction', countPercent: 'Count and %', count: 'Count', share: 'Fraction', percent: '%', none: 'None' }),
         names: 'Names', namesTitle: 'Print each set\'s letter and name beside its circle (the whole name is in its hover)',
         area: 'Area reflects counts',
         areaTitle: 'Draw each circle\'s area in proportion to its set and each overlap\'s in proportion to the cells in both (exact for two sets, approximate for three; a region with no cells may vanish)'

@@ -11,6 +11,7 @@
  * `utils/vocabulary.js`), `labels` (the level labels it shows, renames applied), `inputNames`, a `palette` and the
  * plot theme's colors. A level's label is never made here.
  */
+import { shareText } from '../cell-grouping/group-rows.js';
 import {
     arrangementShown, axisOrder, baseOrder, binSpacingOf, heightValues, shareValues, measureValues, levelLabelsOf, levelsAt, tableRows, tableCsv
 } from '../../utils/count-plot-model.js';
@@ -86,6 +87,8 @@ function labelSpec(config, table, opts) {
     if (!kind || kind === 'none') return null;
     if (kind === 'count') return { values: table.count, show: num };
     if (kind === 'share') return { values: shareValues(table, valueOf(config).kind === 'share' ? valueOf(config).base : 'all'), show: frac };
+    // the same share as a percent, written as the group list and the Venn write it ("22.8%")
+    if (kind === 'percent') return { values: shareValues(table, valueOf(config).kind === 'share' ? valueOf(config).base : 'all'), show: shareText };
     if (kind === 'measure') {
         const values = config.measure ? measureValues(table, config.measure.stat) : null;
         return values ? { values, show: measureShow(config.measure.stat) } : null;
