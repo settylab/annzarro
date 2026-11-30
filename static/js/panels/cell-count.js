@@ -794,7 +794,7 @@ actions.register({
                 copyImage: (settings) => { if (_dom && _drawing) copyPlotToClipboard(_dom.plot, settings); },
                 plotSize: () => (_dom ? { width: _dom.plot.clientWidth, height: _dom.plot.clientHeight } : {}),
                 csv: downloadCsv, canExport: () => !!_drawing, plot: () => plot,
-                sections: COUNT_SECTIONS, exportOff: (format) => (_scene ? _scene.exportOff(format) : ''),
+                sections: COUNT_SECTIONS, facts: () => (_drawing ? { drawn3d: !!_drawing.is3d } : {}), exportOff: (format) => (_scene ? _scene.exportOff(format) : ''),
                 classes: { csv: 'ccnt-csv' }
             });
             if (PARTS.sets && PARTS.sets.mount) {

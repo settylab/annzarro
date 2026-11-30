@@ -610,3 +610,20 @@ def test_padding_sets_the_gap_between_a_label_and_its_tick(page, served):
             break
         if time.time() > end:
             raise AssertionError(("padding 14 not drawn", gaps))
+
+
+def test_a_stored_3d_drawn_in_2d_over_the_cap_has_the_controls_that_act_in_2d(page, served):
+    """The pop-over follows the view that is drawn: over the bar cap a stored 3D is drawn in 2D, so the controls 3D leaves out are on and act,
+    and the 3D-only ones (the 3D section, Axis titles) are not shown."""
+    _serve_bar_cap(page)
+    _open3d(page, served, view="3d", mode="dots")
+    until(page, "(s) => { const t = document.querySelector(s + ' .ps-tag[data-tag=\"cgene-3d\"]'); return !!t && t.textContent === '2D'; }", TP)
+    assert "mesh3d" not in _types(page), "drawn in 2D"
+    _plot_options(page)
+    assert page.is_enabled("[data-popover='plot-options'] [data-option='totals']"), "Cells per group is on: 2D draws it"
+    assert page.locator("[data-popover='plot-options'] [data-option='labels3dSide']").is_hidden(), "the 3D section is for a scene"
+    assert page.locator("[data-popover='plot-options'] [data-option='axisTitles']").is_hidden(), "Axis titles are 3D only"
+    before = page.evaluate("(s) => document.querySelector(s).data.length", PLOT)
+    page.set_checked("[data-popover='plot-options'] [data-option='totals']", True)
+    until(page, "(id) => window.PanelManager.getPanel(id).getConfig().totals === true", P)
+    until(page, "([s, n]) => document.querySelector(s).data.length > n", [PLOT, before])

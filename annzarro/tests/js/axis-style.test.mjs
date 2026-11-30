@@ -183,3 +183,40 @@ test('a disabled field keeps its stored value', () => {
     assert.equal(disabled('cell-count', 'axisLines', config), WHY.noAxes);
     assert.equal(schema.readField(config, field, 'cell-count'), true);
 });
+
+// ------------------------------------------------------------------ the controls follow the view that is drawn, not the stored one
+
+test('a stored 3D drawn in 2D over the bar cap: the controls that act in 2D are on, the 3D-only ones are off (they follow what the panel drew)', () => {
+    const stored = { mode: 'dots', view: '3d' };
+    const drawn2d = { kind: 'cell-gene', drawn3d: false };
+    const drawn3d = { kind: 'cell-gene', drawn3d: true };
+    const off = (id, env, config = stored) => schema.disabledOf(schema.fieldOf('cell-gene', id), config, env);
+    const hidden = (id, env, config = stored) => !schema.fieldOf('cell-gene', id).when(config, 'cell-gene', env);
+    // what the 3D bars do not draw is drawn in 2D: on there, off in a scene
+    for (const id of ['outlineColor', 'outlineWidth', 'dotOpacity', 'dotScale', 'dotSmallest', 'sizeLegend', 'sizeTitle', 'sectionTitles', 'totals', 'colorStrips', 'legendSpace']) {
+        assert.equal(off(id, drawn2d), '', `${id} over the cap`);
+        assert.equal(off(id, drawn3d), WHY.notIn3d, `${id} in a scene`);
+    }
+    // the 3D-only controls are hidden when 2D is drawn
+    for (const id of ['axisTitles', 'zeroLines', 'tickCount']) {
+        assert.equal(hidden(id, drawn2d), true, `${id} over the cap`);
+        assert.equal(hidden(id, drawn3d), false, `${id} in a scene`);
+    }
+    // before anything is drawn the stored view says
+    assert.equal(off('totals', { kind: 'cell-gene' }), WHY.notIn3d);
+    // the Count Plot the same: its legend fields are on in 2D, off in a scene
+    const count = { mode: 'heatmap', value: { kind: 'top_level' }, view: '3d' };
+    assert.equal(schema.disabledOf(schema.fieldOf('cell-count', 'legendColumns'), count, { kind: 'cell-count', drawn3d: false }), '');
+    assert.equal(schema.disabledOf(schema.fieldOf('cell-count', 'legendColumns'), count, { kind: 'cell-count', drawn3d: true }), WHY.notIn3d);
+});
+
+test('the strip legend controls say "There is no strip legend.", only when it is the strip legend that is missing', () => {
+    assert.equal(WHY.noStripLegend, 'There is no strip legend.');
+    for (const id of ['strips', 'legendColumns', 'legendMax']) {
+        assert.equal(disabled('cell-gene', id, { mode: 'dots', colorStrips: 'none' }), WHY.noStripLegend, id);
+    }
+    for (const id of ['legendColumns', 'legendMax']) assert.equal(disabled('cell-gene', id, { mode: 'dots', legend: { strips: false } }), WHY.noStripLegend, id);
+    // the Strip legend switch itself stays on while the strips are drawn, and the size legend's and color bar's switches stay on without strips
+    assert.equal(disabled('cell-gene', 'strips', { mode: 'dots', legend: { strips: false } }), '');
+    for (const id of ['sizeLegend', 'colorBar', 'legendSpace']) assert.equal(disabled('cell-gene', id, { mode: 'dots', colorStrips: 'none' }), '', id);
+});

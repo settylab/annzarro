@@ -6,14 +6,14 @@
 import { VOCABULARY } from '../../utils/vocabulary.js';
 import { pointsUse } from './controls-model.js';
 import { BAR_FILL } from '../../utils/bars-3d.js';
-import { registerPanelFields, registerDisabled } from '../plot-utilities/options-schema.js';
+import { registerPanelFields, registerDisabled, drawnIn3d } from '../plot-utilities/options-schema.js';
 import { labels3dFields } from '../plot-utilities/option-groups.js';
 
 const WO = VOCABULARY.countPlot.view3d.options;
 const CL = VOCABULARY.countPlot.colour;
 
 /** Whether the plot is in 3D: the section's fields are shown only then. */
-const in3d = (config) => !!config && config.view === '3d';
+const in3d = (config, kind, env) => drawnIn3d(config, env);
 
 /** The Points section (A5 M7a): the Cell points layer of a 2D density, shown while it is a layer. */
 const onPoints = (config) => pointsUse(config || {}).points;
@@ -35,7 +35,7 @@ const FIELDS = Object.freeze([
 registerPanelFields('cell-count', FIELDS);
 
 /** The panel's sections for the pop-over (options-popover.js `sections`). */
-export const COUNT_SECTIONS = Object.freeze({ 'panel:points': { title: CL.pointsSection, when: onPoints }, 'panel:view3d': { title: WO.section, when: in3d } });
+export const COUNT_SECTIONS = Object.freeze({ 'panel:points': { title: CL.pointsSection, when: onPoints }, 'panel:view3d': { title: WO.section, when: (c, env) => drawnIn3d(c, env) } });
 
 /** The 3D figure's options from a resolved style (options-schema.js `resolveStyle`). */
 export function view3dOptions(look) {
@@ -49,33 +49,33 @@ const AXES_FIELDS = new Set(['grid', 'gridColor', 'gridWidth', 'axisLines', 'axi
 const LEGEND_FIELDS = new Set(['showLegend', 'legendPosition', 'legendSpace', 'legendTitle', 'legendColumnGap', 'legendColumns', 'legendMax']);
 
 /** Whether the configuration is drawn as a 3D scene: 3D is on and the mode has bars (a bar plot needs its Color by, a 2D histogram has none). */
-function scene3d(c) {
-    return !!c && c.view === '3d' && (c.mode === 'heatmap' || (c.mode === 'bar' && !!c.split) || (c.mode === 'hist2d' && !c.split));
+function scene3d(c, env) {
+    return !!c && drawnIn3d(c, env) && (c.mode === 'heatmap' || (c.mode === 'bar' && !!c.split) || (c.mode === 'hist2d' && !c.split));
 }
 
 /**
  * Whether the plot lists levels in a legend: a pie its slices, a Color by its levels (a 2D histogram's layers too), a heatmap of the
  * most frequent level its levels; a plot with no Color by (and a Venn or an UpSet) has none.
  */
-function drawsLegend(c) {
+function drawsLegend(c, env) {
     if (!c) return false;
     if (c.mode === 'pie') return true;
     if (c.mode === 'venn' || c.mode === 'upset') return false;
     // a scene lists levels only for a heatmap of the most frequent level (a bar plot's Color by stands on its own axis)
-    if (scene3d(c)) return c.mode === 'heatmap' && !!c.value && c.value.kind === 'top_level';
+    if (scene3d(c, env)) return c.mode === 'heatmap' && !!c.value && c.value.kind === 'top_level';
     if (c.mode === 'heatmap') return !!c.value && c.value.kind === 'top_level';
     return !!c.split;
 }
 
-registerDisabled('cell-count', (field, c) => {
+registerDisabled('cell-count', (field, c, env) => {
     if (AXES_FIELDS.has(field.id)) {
         if (c.mode === 'pie' || c.mode === 'venn') return WHY.noAxes;
-        if (field.id === 'tickCount' && c.mode === 'heatmap' && !scene3d(c)) return WHY.categoryTicks;
+        if (field.id === 'tickCount' && c.mode === 'heatmap' && !scene3d(c, env)) return WHY.categoryTicks;
     }
     if (LEGEND_FIELDS.has(field.id)) {
-        if (!drawsLegend(c)) return WHY.noLegend;
+        if (!drawsLegend(c, env)) return WHY.noLegend;
         // the scene lists its levels with markers of its own: only Show legend reaches them
-        if (scene3d(c) && field.id !== 'showLegend') return WHY.notIn3d;
+        if (scene3d(c, env) && field.id !== 'showLegend') return WHY.notIn3d;
     }
     return '';
 });
