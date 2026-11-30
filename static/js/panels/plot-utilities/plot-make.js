@@ -546,6 +546,17 @@ export async function loadAxisData(settings, plotType = null, plotContainer = nu
                 rankOf: null, ranked: true, groupNames };
             }
           }
+        } else if (type === 'obs' && (axis === 'x' || axis === 'y' || axis === 'z')) {
+          // a categorical column on an axis lies in the column's own category order (plot-utilities/grouping-look.js axisOrder):
+          // the list comes with the values, asked for only up to the colour-group limit, and the structure it is counted from is held
+          let structure = null;
+          try {
+            structure = await DataManager.getDatasetStructure(datasetPath);
+          } catch {
+            structure = null;
+          }
+          const count = categoryCount(structure, type, key);
+          if (count !== null && !grouped(count)) categoriesWanted = 'all';
         }
         // Colour groups (utils/categories.js): each point's category's rank
         // over the WHOLE column, so a category's colour does not depend on

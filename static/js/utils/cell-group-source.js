@@ -37,7 +37,7 @@ import { registerSource, SourceUnavailable } from './source-registry.js';
 import { registerPanelSourceType } from './panel-references.js';
 import { groupSources } from './group-host.js';
 import { keyText } from './order-schema.js';
-import { lookOf, applyGroupingLook } from '../panels/plot-utilities/grouping-look.js';
+import { lookOf, applyGroupingLook, applyAxisLook } from '../panels/plot-utilities/grouping-look.js';
 import { codeBytes } from './group-store.js';
 import { codesCheck, shortRefusalText } from './memory-guard-ui.js';
 import { DataManager } from '../data-manager.js';
@@ -369,7 +369,8 @@ function lookOfReply(id, reply, ord, names, title) {
  * else, and anything it cannot do, is drawn again by the panel as before.
  */
 function updateLook(host, rec, snap) {
-    if (rec.role !== 'color' || !rec.drawnLook || !snap.values || snap.values !== rec.drawnValues || !isVisible(host)) return false;
+    const axis = ['x', 'y', 'z'].includes(rec.role);
+    if ((rec.role !== 'color' && !axis) || !rec.drawnLook || !snap.values || snap.values !== rec.drawnValues || !isVisible(host)) return false;
     if ((snap.shownKey || snap.key) !== rec.drawnKey || !snap.values.reply || !Array.isArray(snap.values.reply.groups)) return false;
     const panel = PanelManager.getPanel(panelIdOf(host));
     const data = panel && typeof panel.getPlotData === 'function' ? panel.getPlotData() : null;
@@ -379,16 +380,28 @@ function updateLook(host, rec, snap) {
     const ord = groupSources().sources.orderOf(id, snap.values.reply);
     const after = lookOfReply(id, snap.values.reply, ord, names, rec.setting.label || '');
     const before = rec.drawnLook;
-    // the plot's cached values are what its later redraws are made of: they say the same as the figure
-    if (!gd || !data || !Array.isArray(data.colorCategories) || !Array.isArray(data.color) || data.colorCategories.length !== before.names.length) return false;
     const Plotly = globalThis.Plotly;
-    if (!Plotly || !applyGroupingLook(gd, before, after, Plotly)) return false;
-    const renamed = new Map();
-    before.names.forEach((n, i) => { if (n !== after.names[i]) renamed.set(n, after.names[i]); });
-    if (renamed.size) data.color = data.color.map((v) => (renamed.has(v) ? renamed.get(v) : v));
-    data.colorCategories = after.names.slice();
-    data.colorColours = data.colorColours ? after.colours : data.colorColours;
-    data.colorLegendRank = after.rank;
+    if (axis) {
+        // a grouping as x, y or z: its names are the coordinates, its order the axis' (plot-utilities/grouping-look.js)
+        const series = data && data[rec.role];
+        if (!gd || !series || !Array.isArray(series.values) || !Array.isArray(series.categories) || series.categories.length !== before.names.length) return false;
+        if (!Plotly || !applyAxisLook(gd, rec.role, before, after, Plotly)) return false;
+        const renamed = new Map();
+        before.names.forEach((n, i) => { if (n !== after.names[i]) renamed.set(n, after.names[i]); });
+        if (renamed.size) series.values = series.values.map((v) => (renamed.has(v) ? renamed.get(v) : v));
+        series.categories = after.names.slice();
+        series.legendRank = after.rank;
+    } else {
+        // the plot's cached values are what its later redraws are made of: they say the same as the figure
+        if (!gd || !data || !Array.isArray(data.colorCategories) || !Array.isArray(data.color) || data.colorCategories.length !== before.names.length) return false;
+        if (!Plotly || !applyGroupingLook(gd, before, after, Plotly)) return false;
+        const renamed = new Map();
+        before.names.forEach((n, i) => { if (n !== after.names[i]) renamed.set(n, after.names[i]); });
+        if (renamed.size) data.color = data.color.map((v) => (renamed.has(v) ? renamed.get(v) : v));
+        data.colorCategories = after.names.slice();
+        data.colorColours = data.colorColours ? after.colours : data.colorColours;
+        data.colorLegendRank = after.rank;
+    }
     rec.drawnLook = after;
     rec.drawnNames = names;
     rec.drawnOrder = ord;
@@ -500,7 +513,15 @@ function loadGroupSeries(setting, { host, role, expected, unit = 'cells', large 
         rec.drawnNames = names;
         rec.drawnLook = large ? null : lookOfReply(setting.key, snap.values.reply, ord, names, setting.label || '');
         const title = setting.label || '';
-        return large ? groupLargeSeries(setting.key, snap.values, names, ord, title) : groupSeries(setting.key, snap.values, names, { hover: isHover(role), ord, title });
+        if (large) return groupLargeSeries(setting.key, snap.values, names, ord, title);
+        const series = groupSeries(setting.key, snap.values, names, { hover: isHover(role), ord, title });
+        // on an axis the cells in no group are the last category, so the axis accounts for every cell drawn (the off groups' cells are
+        // left out by `series.hide`, not by this): a value for each cell, the group's name or "Not in any group"
+        if (['x', 'y', 'z'].includes(role)) {
+            const { codes, MISSING } = series;
+            series.values = Array.from(codes, (c) => (c === MISSING ? series.missingLabel : names[c]));
+        }
+        return series;
     }
     rec.drawnKey = null;
     rec.drawnKind = coverageKindOf(snap);
