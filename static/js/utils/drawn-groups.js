@@ -50,6 +50,7 @@ export function narrowGroups(list, map) {
 }
 
 /** The reply's index of drawn group `d`. */
+// export-unused-ok: a handler that needs the reply's group (its key) converts with it; no click handler does today (they read the drawn label)
 export function replyIndexOf(map, d) {
     return map ? map.index[d] : d;
 }
