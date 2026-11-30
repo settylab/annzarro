@@ -8,10 +8,11 @@
  * 16 sets).
  *
  * Venn (2 or 3 sets; one is drawn too) is circles of equal size with each region's count and share, not area
- * proportional, unless `proportional` is set: then each circle's area follows its set's size and each overlap's the
- * intersection's (utils/venn-euler.js; exact for two sets, an approximation for three, with its error stated under the
- * plot above `NOTE_AT`), and a region's label is dropped when the region is too small to hold it (`labelFits`: one rule,
- * the region's widest inscribed circle against the label's size at the plot's width; the hover still names the region).
+ * proportional, unless `proportional` is set: then the areas follow the counts (utils/venn-euler.js; exact for two sets, a fit
+ * for three), the plot always says under it how well (`fit`), and every region that has cells shows its count: inside it when
+ * it fits (`labelFits`: the region's widest inscribed circle against the label's size at the plot's size), else on a leader
+ * line beside the diagram, else in the "Not drawn" line when circles cannot draw the region at all. A set's name carries its
+ * size.
  * Each circle has its set's colour and a label with the letter and the name (cut short, the whole name in the hover),
  * which `names: false` leaves off. The text is the theme's text colour over the circles' 0.3 fill, which reads on both. UpSet is intersection bars over a dot matrix, with the sets named in full and a bar for each set's size
  * in its colour; the bars are one neutral colour unless the plot is coloured.
@@ -24,7 +25,7 @@ import { plotlyText } from '../../utils/escape-html.js';
 import { VOCABULARY } from '../../utils/vocabulary.js';
 import { scaleKeys, finiteRange } from './colour.js';
 import { defaultSetColour } from '../../utils/set-colours.js';
-import { eulerLayout, regionPoint } from '../../utils/venn-euler.js';
+import { eulerLayout, MATCH_AT, APPROX_AT } from '../../utils/venn-euler.js';
 
 const VENN_MAX_SETS = 3;
 const UPSET_MAX_SETS = 16;
@@ -52,10 +53,14 @@ const VENN = Object.freeze({
     }
 });
 
-/** A proportional Venn states its error under the plot from this fraction (0.05 of the cells in the sets). */
-const NOTE_AT = 0.05;
 /** Text height and width per character of a region's label, in pixels, for `labelFits`. */
 const LINE_PX = 16;
+/** The width of a character of a leader label (13 px text) and of a set's name (14 px text), and the height of a name, in pixels. */
+const LEADER_CHAR_PX = 7.2;
+const NAME_CHAR_PX = 7.6;
+const NAME_PX = 18;
+/** How far the leader labels stand from the diagram, in plot units. */
+const LEADER_OFFSET = 0.3;
 /** The plot's room, in pixels, when the caller gives no width or height (the panel's usual size). */
 const DEFAULT_PX = [720, 540];
 
@@ -66,7 +71,6 @@ const text = Object.freeze({
     setSize: 'Cells in set',
     noSet: (n) => `${plain(n)} cells in no ${VOCABULARY.word.set}`,
     hidden: (h) => `${fmtFraction(h.share)} of cells are in ${h.regions.toLocaleString('en-US')} bars not shown`,
-    approximate: (error) => `Areas are approximate: largest error ${error} of the cells in the sets`,
     changed: (name) => `${name} (group changed)`,
     deleted: (name) => `${name} (deleted)`
 });
@@ -84,6 +88,33 @@ function setName(set) {
     if (set.state === 'changed') return text.changed(set.name);
     if (set.state === 'deleted') return text.deleted(set.name);
     return set.name;
+}
+
+const F = VOCABULARY.countSets.fit;
+const percent = (fraction) => `${(Math.round(fraction * 1000) / 10).toLocaleString('en-US', { minimumFractionDigits: 1 })}%`;
+/** "A only", "A and C only", "A, B and C": the sets of a region by their letters. */
+function regionName(code, sets) {
+    const letters = [];
+    for (let s = 0; s < sets.length; s++) if (code & (1 << s)) letters.push(sets[s].letter);
+    const who = letters.length < 3 ? letters.join(' and ') : `${letters.slice(0, -1).join(', ')} and ${letters[letters.length - 1]}`;
+    return letters.length < sets.length ? `${who} only` : who;
+}
+/** Regions named one after another: the names hold "and" and a comma themselves, so they are told apart by a semicolon. */
+const listOf = (names) => names.join('; ');
+
+/** The sentence under a proportional Venn and what it says of the fit (venn-area-082.md 3.2). */
+function fitStatement(layout, sets) {
+    if (layout.exact) return { text: F.match, poor: false, notDrawn: [], off: [] };
+    const named = (list) => listOf(list.map((r) => regionName(r.code, sets)));
+    const off = layout.regions.filter((r) => r.off && r.exists);
+    const large = off.filter((r) => r.direction === 'large'), small = off.filter((r) => r.direction === 'small');
+    const pct = Math.max(1, Math.ceil(layout.diagError * 100 - 1e-9));
+    let said;
+    const poor = layout.diagError > APPROX_AT;
+    if (poor) said = F.poor(pct);
+    else if (layout.diagError <= MATCH_AT && !off.length) said = F.within(pct);
+    else said = [F.approximate(pct), large.length ? F.large(named(large)) : '', small.length ? F.small(named(small)) : ''].filter(Boolean).join(' ');
+    return { text: said, poor, notDrawn: layout.missing, off };
 }
 
 /** What pointing at a region says: the sets it is in, the count and the share of the universe. */
@@ -134,15 +165,53 @@ function proportionalGeometry(plot) {
     const lo = [circles.reduce((m, c) => Math.min(m, c.x - c.r), Infinity), circles.reduce((m, c) => Math.min(m, c.y - c.r), Infinity)];
     const hi = [circles.reduce((m, c) => Math.max(m, c.x + c.r), -Infinity), circles.reduce((m, c) => Math.max(m, c.y + c.r), -Infinity)];
     return {
-        circles,
-        labelAt: (code) => { const p = regionPoint(circles, code); return { at: [p.x, p.y], room: p.room }; },
+        circles, layout, lo, hi,
+        labelAt: (code) => {
+            const r = layout.regions[code - 1];
+            return r && r.exists && r.pole ? { at: [r.pole.x, r.pole.y], room: r.room, exists: true } : { at: [0, 0], room: 0, exists: false };
+        },
         letterAt: (s) => {
             const c = circles[s];
             if (below && s === lowest) return { x: c.x, y: c.y - c.r - 0.17, side: 0 };
-            return { x: c.x, y: c.y + c.r + 0.17, side: k > 1 ? (c.x < meanX ? -1 : 1) : 0 };
+            // two sets on one spot (equal sets) lean apart by their order; else by which side of the middle they are on
+            const side = k > 1 ? (c.x < meanX - 1e-9 ? -1 : c.x > meanX + 1e-9 ? 1 : (s === 0 ? -1 : 1)) : 0;
+            return { x: c.x, y: c.y + c.r + 0.17, side };
         },
-        xRange: [lo[0] - 1.0, hi[0] + 1.0], yRange: [lo[1] - 0.5, hi[1] + 0.5], error: layout.error
+        xRange: [lo[0] - 1.0, hi[0] + 1.0], yRange: [lo[1] - 0.5, hi[1] + 0.5]
     };
+}
+
+/**
+ * Where the labels that do not fit inside their region stand: on a side of the diagram nearest the region, in a column, sorted
+ * along it, each at least its own height from the others, from the set names and from the diagram's other labels, so none overlap.
+ * @param {{code: number, at: number[], chars: number, lines: number}[]} items - each region's pole in plot units, and its label's size
+ * @param {{lo: number[], hi: number[], px: number, obstacles?: {x0: number, x1: number, y0: number, y1: number}[]}} frame - the diagram's
+ *   extent, the pixels per plot unit, and boxes (plot units) that a label must not touch
+ * @returns {{code: number, side: -1|1, x: number, y: number, box: {x0: number, x1: number, y0: number, y1: number}}[]}
+ */
+// export-unused-ok: the leaders' tests hold that no two labels, and no label and a set's name, overlap
+export function placeLeaders(items, { lo, hi, px, obstacles = [] }) {
+    const mid = (lo[0] + hi[0]) / 2;
+    const placed = [...obstacles];
+    const hits = (b) => placed.some((o) => b.x0 < o.x1 && o.x0 < b.x1 && b.y0 < o.y1 && o.y0 < b.y1);
+    const out = [];
+    const order = [...items].sort((p, q) => q.at[1] - p.at[1] || p.code - q.code);
+    for (const item of order) {
+        const side = item.at[0] >= mid ? 1 : -1;
+        const w = (item.chars * LEADER_CHAR_PX) / px, h = (item.lines * LINE_PX + 4) / px;
+        const x = side > 0 ? hi[0] + LEADER_OFFSET : lo[0] - LEADER_OFFSET;
+        let box = null, y = item.at[1];
+        for (let step = 0; step < 400 && !box; step++) {
+            const dy = Math.ceil(step / 2) * (step % 2 ? 1 : -1) * (h / 2);
+            const yy = item.at[1] + dy;
+            const b = { x0: side > 0 ? x : x - w, x1: side > 0 ? x + w : x, y0: yy - h / 2, y1: yy + h / 2 };
+            if (!hits(b)) { box = b; y = yy; }
+        }
+        if (!box) box = { x0: side > 0 ? x : x - w, x1: side > 0 ? x + w : x, y0: y - h / 2, y1: y + h / 2 };
+        placed.push(box);
+        out.push({ code: item.code, side, x, y, box });
+    }
+    return out;
 }
 
 function vennFigure(plot, theme, opts) {
@@ -152,18 +221,57 @@ function vennFigure(plot, theme, opts) {
     const labels = opts.labels || 'both';
     const names = opts.names !== false;
     const proportional = opts.proportional === true;
-    const g = (proportional && proportionalGeometry(plot)) || fixedGeometry(k, geo);
+    const wanted = proportional ? proportionalGeometry(plot) : null;
+    // circles cannot draw these counts at all: the equal circles, with the reason, and the stored option stays on
+    const cannot = wanted && wanted.layout.outcome === 'none' ? wanted.layout.reason : '';
+    const fitted = wanted && !cannot ? wanted : null;
+    const g = fitted || fixedGeometry(k, geo);
     const width = opts.width || DEFAULT_PX[0], height = opts.height || DEFAULT_PX[1];
-    const pxPerUnit = Math.min((width - 32) / (g.xRange[1] - g.xRange[0]), (height - 32) / (g.yRange[1] - g.yRange[0]));
+    const statement = fitted ? fitStatement(fitted.layout, plot.sets) : null;
+    const notDrawn = fitted ? fitted.layout.missing.map((code) => plot.regions.find((r) => codeOf(r.key) === code)).filter(Boolean) : [];
+    const sentence = proportional && wanted ? (cannot ? F.cannot(cannot) : statement.text) : '';
+    const lines = [];
+    if (proportional && wanted) {
+        const parts = [sentence];
+        if (notDrawn.length) parts.push(F.notDrawn(notDrawn.map((r) => regionName(codeOf(r.key), plot.sets)).join('; '), notDrawn.reduce((a, r) => a + r.count, 0)));
+        const room = Math.max(30, Math.floor((width - 32) / 6.4));
+        let line = '';
+        for (const sentenceText of parts.join(' ').split(/(?<=\.) /)) {
+            if (line && line.length + 1 + sentenceText.length > room) { lines.push(line); line = sentenceText; } else line = line ? `${line} ${sentenceText}` : sentenceText;
+        }
+        if (line) lines.push(line);
+    }
+    const bottom = lines.length ? 16 + 17 * lines.length : 16;
+    const pxPerUnit = Math.min((width - 32) / (g.xRange[1] - g.xRange[0]), (height - 16 - bottom) / (g.yRange[1] - g.yRange[0]));
     const x = [], y = [], texts = [], hover = [], region = [];
+    const leaders = [];
+    const mark = F.mark;
     for (const ri of plot.shown) {
         const r = plot.regions[ri];
-        const { at, room } = g.labelAt(codeOf(r.key));
+        const code = codeOf(r.key);
+        const { at, room, exists } = g.labelAt(code);
         x.push(at[0]); y.push(at[1]);
-        const text = regionLabel(r, labels);
-        const lines = text.split('<br>');
-        texts.push(proportional && !labelFits(room, lines.reduce((m, l) => Math.max(m, l.length), 0), lines.length, pxPerUnit) ? '' : text);
-        hover.push(regionHover(r, plot.sets, plot.universe));
+        const full = regionLabel(r, labels);
+        const fit = fitted ? fitted.layout.regions[code - 1] : null;
+        const off = !!(fit && fit.off && fit.exists);
+        let shown = full;
+        if (proportional && fitted) {
+            if (!exists || !full) shown = '';
+            else {
+                const size = (t) => { const ls = t.split('<br>'); return [ls.reduce((m, l) => Math.max(m, l.length), 0), ls.length]; };
+                const [chars, ls] = size(full);
+                const countOnly = labels === 'both' ? plain(r.count) : null;
+                if (labelFits(room, chars, ls, pxPerUnit)) shown = full;
+                else if (countOnly && labelFits(room, countOnly.length, 1, pxPerUnit)) shown = countOnly;
+                else { shown = ''; leaders.push({ code, at, text: full, chars, lines: ls, off, ri }); }
+            }
+        }
+        texts.push(shown && off ? `${shown.split('<br>')[0]}${mark}${shown.includes('<br>') ? `<br>${shown.split('<br>').slice(1).join('<br>')}` : ''}` : shown);
+        let tip = regionHover(r, plot.sets, plot.universe);
+        if (fit && !layoutIsExact(fitted)) {
+            tip += `<br>${fit.exists ? (off ? F.drawnOfCells(percent(fit.area), percent(fit.counted)) : F.drawnOf(percent(fit.area))) : F.notDrawn(regionName(code, plot.sets), r.count)}`;
+        }
+        hover.push(tip);
         region.push(ri);
     }
     const colours = coloursOf(plot);
@@ -171,42 +279,70 @@ function vennFigure(plot, theme, opts) {
         type: 'circle', xref: 'x', yref: 'y', x0: cx - r, x1: cx + r, y0: cy - r, y1: cy + r,
         fillcolor: colours[s], opacity: 0.3, line: { color: colours[s], width: 2 }, layer: 'below'
     }));
-    // the label beside each circle: the letter and the name; the two upper ones lean away from each other
+    // the label beside each circle: the letter, the name and the set's size; the two upper ones lean away from each other
+    const obstacles = [];
     const annotations = names ? plot.sets.map((set, s) => {
         const { x: lx, y: ly, side } = g.letterAt(s);
         const full = setName(set);
         const cut = full.length > LABEL_CHARS ? `${full.slice(0, LABEL_CHARS - 1)}…` : full;
+        const label = F.setSized(set.letter, plotlyText(cut), set.size);
+        const w = (`${set.letter} · ${cut} (${plain(set.size)})`.length * NAME_CHAR_PX) / 1;
+        const ax = lx + side * 0.15, wu = w / (pxPerUnit || 1), hu = NAME_PX / (pxPerUnit || 1);
+        obstacles.push({ x0: side < 0 ? ax - wu : (side > 0 ? ax : ax - wu / 2), x1: side < 0 ? ax : (side > 0 ? ax + wu : ax + wu / 2), y0: ly - hu / 2, y1: ly + hu / 2 });
         return {
-            x: lx + side * 0.15, y: ly, xref: 'x', yref: 'y', text: `${set.letter} · ${plotlyText(cut)}`, showarrow: false, captureevents: true,
-            xanchor: side < 0 ? 'right' : (side > 0 ? 'left' : 'center'), hovertext: `${set.letter} · ${plotlyText(full)}`,
+            x: ax, y: ly, xref: 'x', yref: 'y', text: label, showarrow: false, captureevents: true,
+            xanchor: side < 0 ? 'right' : (side > 0 ? 'left' : 'center'), hovertext: F.setSized(set.letter, plotlyText(full), set.size),
             font: { size: 14, color: theme.textColor }
         };
     }) : [];
+    let xRange = g.xRange;
+    if (leaders.length) {
+        const placed = placeLeaders(leaders, { lo: g.lo, hi: g.hi, px: pxPerUnit, obstacles });
+        for (const p of placed) {
+            const item = leaders.find((l) => l.code === p.code);
+            xRange = [Math.min(xRange[0], p.box.x0 - 0.2), Math.max(xRange[1], p.box.x1 + 0.2)];
+            annotations.push({
+                x: item.at[0], y: item.at[1], xref: 'x', yref: 'y', axref: 'pixel', ayref: 'pixel', ax: (p.x - item.at[0]) * pxPerUnit, ay: -(p.y - item.at[1]) * pxPerUnit,
+                showarrow: true, arrowhead: 4, arrowsize: 0.6, arrowwidth: 1, arrowcolor: theme.textColor, standoff: 0, startstandoff: 2,
+                text: item.off ? `${item.text.split('<br>')[0]}${mark}${item.text.includes('<br>') ? `<br>${item.text.split('<br>').slice(1).join('<br>')}` : ''}` : item.text,
+                xanchor: p.side > 0 ? 'left' : 'right', yanchor: 'middle', align: p.side > 0 ? 'left' : 'right', font: { size: 13, color: theme.textColor },
+                hovertext: hover[region.indexOf(item.ri)]
+            });
+        }
+    }
     annotations.push({
         x: 1, y: 0, xref: 'paper', yref: 'paper', xanchor: 'right', yanchor: 'bottom', showarrow: false,
         text: text.noSet(plot.inNone), font: { size: 12, color: theme.textColor }
     });
-    const note = proportional && g.error !== null && g.error > NOTE_AT;
-    if (note) {
+    if (lines.length) {
         annotations.push({
-            x: 0, y: 0, xref: 'paper', yref: 'paper', xanchor: 'left', yanchor: 'top', yshift: -6, showarrow: false,
-            text: text.approximate(fmtFraction(g.error)), font: { size: 12, color: theme.textColor }
+            x: 0, y: 0, xref: 'paper', yref: 'paper', xanchor: 'left', yanchor: 'top', yshift: -6, showarrow: false, align: 'left',
+            text: lines.map(plotlyText).join('<br>'), font: { size: 12, color: theme.textColor }
         });
     }
+    const fit = proportional && wanted ? {
+        outcome: cannot ? 'none' : (fitted ? fitted.layout.outcome : 'exact'), reason: cannot, poor: !!(statement && statement.poor),
+        diagError: fitted ? fitted.layout.diagError : 0, notDrawn: notDrawn.map((r) => codeOf(r.key)), sentence: lines.join(' ')
+    } : null;
     return {
         data: [{ type: 'scatter', mode: 'text', name: 'regions', x, y, text: texts, hovertext: hover, hoverinfo: 'text',
             customdata: region, textfont: { color: theme.textColor, size: 13 } }],
         layout: {
-            ...themeLayout(theme), shapes, annotations, margin: { l: 16, r: 16, t: 16, b: note ? 40 : 16 },
+            ...themeLayout(theme), shapes, annotations, margin: { l: 16, r: 16, t: 16, b: bottom },
+            // the plot size the labels were fitted for (a size that moved draws the Venn again)
+            ...(proportional ? { meta: { drawnFor: [width, height] } } : {}),
             // the circles are drawn in these axes' coordinates, so they are pinned: a fixed range, no autorange, and no ticks of any kind
             // (an axis with `visible: false` still has Plotly compute a tick step on some redraws, which made a plot drawn twice differ
             // from one drawn once: tests/browser/test_render_drift.py)
-            xaxis: { ...HIDDEN_AXIS, range: g.xRange },
+            xaxis: { ...HIDDEN_AXIS, range: xRange },
             yaxis: { ...HIDDEN_AXIS, range: g.yRange, scaleanchor: 'x' }
         },
-        config: CONFIG
+        config: CONFIG,
+        ...(fit ? { fit } : {})
     };
 }
+
+const layoutIsExact = (fitted) => !!(fitted && fitted.layout.exact);
 
 function upsetFigure(plot, theme, opts) {
     const k = plot.sets.length;

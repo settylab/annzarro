@@ -122,10 +122,10 @@ function figure(config, table, opts) {
     if (inst) inst.drew(sets, plot, states);
     const venn = (opts.options && opts.options.venn) || {};
     const fig = buildFigure(plot, opts.theme, {
-        width: inst ? inst.width() : undefined, colorscale: opts.options && opts.options.colorscale, colour: opts.options && opts.options.colour,
+        width: inst ? inst.width() : undefined, height: inst ? inst.height() : undefined, colorscale: opts.options && opts.options.colorscale, colour: opts.options && opts.options.colour,
         ...(config.mode === 'venn' ? { labels: venn.labels, names: venn.names, proportional: venn.proportional } : {})
     });
-    return { data: fig.data, layout: fig.layout };
+    return { data: fig.data, layout: fig.layout, ...(fig.fit ? { fit: fig.fit } : {}) };
 }
 
 /**
@@ -784,6 +784,11 @@ function mount(host, ctx) {
             width() {
                 const plot = host.closest('.ccnt-panel') && host.closest('.ccnt-panel').querySelector('.ccnt-plot');
                 return plot && plot.clientWidth ? plot.clientWidth : undefined;
+            },
+            /** The plot's height in pixels: a Venn's labels fit its region at the plot's size, both ways. */
+            height() {
+                const plot = host.closest('.ccnt-panel') && host.closest('.ccnt-panel').querySelector('.ccnt-plot');
+                return plot && plot.clientHeight ? plot.clientHeight : undefined;
             }
         };
     }
