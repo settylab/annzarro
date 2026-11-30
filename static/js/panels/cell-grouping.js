@@ -38,6 +38,8 @@ import { UndoStack } from '../utils/gene-signature.js';
 import { normalizeGrouping, defaultLabelMaps, sourceName } from '../utils/cell-grouping.js';
 import { sourceList as scoreSources, noteDatasetLayers, scorePairMenus, scorePairAfter, scoreStartPair } from '../utils/score-source.js';
 import { bindPairSelects } from '../utils/pair-selects.js';
+import { createMethodMenu } from '../ui/method-menu.js';
+import { gradedOptions } from '../utils/definitions.js';
 import {
     groupSources, panelOf, typeOf, isOpen, titleOfPanel, cycleIds, hasGene, loadStructure, structureNow, structureRead, resetStructure,
     sourceTitleOf
@@ -122,6 +124,7 @@ function createFactors({ D, id, model, on }) {
     let staleNow = new Set();           // the factors whose editor shows counts of an earlier reply (set when an editor is drawn)
     let focusRow = null;                // {index, id}: the level row whose rename button takes the focus after the next redraw
     let menuOpen = false;
+    const menus = [];                   // the method menus of the inline add row, destroyed when it is drawn again
 
     const addBtn = el('button', { type: 'button', class: 'btn btn-sm btn-outline-primary cgrp-add',
         aria: { haspopup: 'menu', expanded: 'false', controls: `cgrp-add-menu-${id}` }, on: { click: toggleMenu } }, 'Add factor ▾');
@@ -187,6 +190,7 @@ function createFactors({ D, id, model, on }) {
     }
 
     function paintRow() {
+        for (const old of menus.splice(0)) old.destroy();       // the row's method menus (their pop-overs) go with it
         D.clear(addRow);
         addRow.hidden = !adding;
         if (!adding) return;
@@ -254,19 +258,26 @@ function createFactors({ D, id, model, on }) {
             const scores = referenceChoices(m.self, m.choices.scores);
             const src = select('cgrp-addrow__key', 'Score', scores.map((c) => option(c.id, c.title, { disabled: c.disabled, title: c.reason })));
             // decision 31: the method, then the layer, each listing every entry; an impossible pair is disabled with its reason
-            const method = select('cgrp-addrow__column cgrp-addrow__method', 'Method', []);
+            // the method is the shared method menu (ui/method-menu.js), its list the score family's, graded for the pair held
+            let pair = null;
+            const method = createMethodMenu({ label: 'Method', axis: 'add-factor',
+                methods: () => (pair ? gradedOptions('score', scorePairMenus(src.value, pair.value()).methods, pair.value().method) : null),
+                onPick: (value) => pair.pick('method', value) });
+            method.button.className += ' cgrp-addrow__column cgrp-addrow__method';
+            menus.push(method);
             const layer = select('cgrp-addrow__layer', 'Layer', []);
             const first = scores.find((c) => !c.disabled);
             if (first) src.value = first.id;
             noteDatasetLayers(['X', ...layerList(s)]);
-            const pair = bindPairSelects({
-                method, layer, note,
+            pair = bindPairSelects({
+                layer, note, onPaint: () => method.update(),
                 start: () => scoreStartPair(src.value),
                 menus: (p) => scorePairMenus(src.value, p),
                 after: (changed, value, p) => scorePairAfter(src.value, changed, value, p)
             });
             src.addEventListener('change', () => pair.reset());
-            parts.push(src, method, layer);
+            method.update();       // the first paint came before the pair existed
+            parts.push(src, method.button, layer);
             make = () => {
                 const p = pair.value();
                 return { p: scoreFactor(src.value, p.method, p.layer), label: `add factor ${m.titleOf({ type: SCORE_SOURCE, key: src.value }) || src.value}` };

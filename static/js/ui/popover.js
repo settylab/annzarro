@@ -122,16 +122,35 @@ export function nextMenuIndex(index, count, key) {
 // export-unused-ok: the pop-over API for the panel work packages (WP-2, 5a, 5b, 6, 7, 8)
 export function createRegistry() {
     let current = null;
+    const children = new Map();             // the open one's token -> [{token, closeFn}]: pop-overs opened from inside it
+    const forget = (token) => { for (const [parent, list] of children) { const kept = list.filter((c) => c.token !== token); if (kept.length) children.set(parent, kept); else children.delete(parent); } };
     return {
         open(token, closeFn) {
             const prev = current;
             current = { token, closeFn };
+            // an unrelated pop-over closes the whole chain: the open one, which closes what it holds
             if (prev && prev.token !== token) prev.closeFn();
             return prev ? prev.token : null;
         },
+        /**
+         * A pop-over opened from inside the open one `parent` (a menu in a pop-over): the parent stays open and the child is
+         * closed with it. When `parent` is not the open one it is an ordinary open.
+         */
+        openChild(parent, token, closeFn) {
+            if (!current || current.token !== parent) return this.open(token, closeFn);
+            children.set(parent, [...(children.get(parent) || []), { token, closeFn }]);
+            return null;
+        },
         closed(token) {
             if (current && current.token === token) current = null;
+            forget(token);
         },
+        /** Close what `parent` holds open (called as it closes), the last opened first. */
+        closeChildren(parent) {
+            for (const child of [...(children.get(parent) || [])].reverse()) child.closeFn();
+            children.delete(parent);
+        },
+        hasChildren: (parent) => (children.get(parent) || []).length > 0,
         current() {
             return current ? current.token : null;
         }
@@ -176,8 +195,9 @@ function focusables(root) {
  *            readonly surface:(HTMLElement|null)}}
  */
 export function createPopover(cfg) {
-    const { anchor, name, title = '', wide = false, menu = false, render, onClose } = cfg;
+    const { anchor, name, title = '', wide = false, menu = false, render, onClose, parent = null } = cfg;
     const token = ++serial;
+    let parentToken = null;          // the pop-over this one was opened from inside, while it is open
     const surfaceId = `az-popover-${token}`;
     let surface = null;
     let body = null;
@@ -191,7 +211,8 @@ export function createPopover(cfg) {
     anchor.setAttribute('aria-haspopup', menu ? 'menu' : 'dialog');
     anchor.setAttribute('aria-expanded', 'false');
 
-    const inside = (t) => !!(t && t.closest && ((surface && surface.contains(t)) || anchor.contains(t)));
+    // what is inside: the surface, the anchor, and a pop-over opened from this one (its menu)
+    const inside = (t) => !!(t && t.closest && ((surface && surface.contains(t)) || anchor.contains(t) || t.closest(`[data-az-parent="${token}"]`)));
 
     function position() {
         if (!surface) return;
@@ -233,6 +254,7 @@ export function createPopover(cfg) {
 
     function onDocKey(e) {
         if (e.key !== 'Escape' || !isOpen) return;
+        if (registry.hasChildren(token)) return;           // the pop-over opened from this one answers first, then this
         // A control inside the surface that has an Escape of its own (a field being edited: Escape cancels the edit) marks
         // itself `data-az-own-escape` and handles the key; the next Escape, from elsewhere, closes the pop-over.
         if (e.target && e.target.closest && e.target.closest('[data-az-own-escape]') && surface && surface.contains(e.target)) return;
@@ -281,12 +303,19 @@ export function createPopover(cfg) {
 
     function open() {
         if (isOpen) return;
-        registry.open(token, () => close('other'));
+        // `parent` (an element, or a function giving one) inside another open pop-over: this one opens beside it and does not close it
+        const parentEl = typeof parent === 'function' ? parent() : parent;
+        const parentSurface = parentEl && parentEl.closest ? parentEl.closest('[data-az-token]') : null;
+        parentToken = parentSurface ? Number(parentSurface.dataset.azToken) : null;
+        if (parentToken !== null) registry.openChild(parentToken, token, () => close('other'));
+        else registry.open(token, () => close('other'));
         isOpen = true;
         surface = document.createElement('div');
         surface.id = surfaceId;
         surface.className = `az-popover${menu ? ' az-popover-menu' : ''}${wide ? ' az-popover-wide' : ''}`;
         surface.dataset.popover = name;
+        surface.dataset.azToken = String(token);
+        if (parentToken !== null) surface.dataset.azParent = String(parentToken);
         surface.tabIndex = -1;
         surface.setAttribute('role', menu ? 'menu' : 'dialog');
         if (menu) {
@@ -339,7 +368,9 @@ export function createPopover(cfg) {
     function close(reason = 'api') {
         if (!isOpen) return;
         isOpen = false;
+        registry.closeChildren(token);
         registry.closed(token);
+        parentToken = null;
         document.removeEventListener('keydown', onDocKey, true);
         document.removeEventListener('pointerdown', onPress, true);
         document.removeEventListener('click', onClickAway);

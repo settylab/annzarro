@@ -120,15 +120,17 @@ let tipSerial = 0;
  * @param {() => string} [options.note] - a sentence added to the button's title and name (what the rest of a difference is)
  * @param {'symbol'|'named'} [options.look]
  * @param {{set: Function, clear: Function}} [options.timers] - injectable, for tests
- * @returns {{button: HTMLButtonElement, update: () => void, repaintFields: () => void, destroy: () => void, flyout: () => (HTMLElement|null)}}
+ * @param {Element|(() => Element)} [options.parent] - an element of the pop-over this menu is in: the menu opens beside it and the pop-over stays open
+ * @returns {{button: HTMLButtonElement, update: () => void, repaintFields: () => void, destroy: () => void, flyout: () => (HTMLElement|null),
+ *   isOpen: () => boolean, open: () => void}}
  */
 export function createMethodMenu({ label, axis = '', methods, onPick, fields = null, onField = null, suffix = null, pressed = null, note = null,
-    look = 'symbol', timers = defaultTimers() }) {
+    look = 'symbol', timers = defaultTimers(), parent = null }) {
     // a label may be a function: a set's name in it can change while the button stays
     const nameOf = () => (typeof label === 'function' ? label() : label);
     const button = document.createElement('button');
     button.type = 'button';
-    button.className = look === 'named' ? 'btn btn-sm btn-outline-secondary form-select form-select-sm axis-agg-btn axis-agg-btn--named'
+    button.className = look === 'named' ? 'btn btn-sm btn-outline-secondary axis-agg-btn axis-agg-btn--named'
         : 'btn btn-sm btn-outline-secondary axis-agg-btn';
     button.dataset.axis = axis;
     const serial = ++tipSerial;
@@ -140,6 +142,7 @@ export function createMethodMenu({ label, axis = '', methods, onPick, fields = n
     let press = null;               // {timer, fired} of a touch
     let heldTitle = null;           // [element, title]: native titles are set aside while the flyout shows, so there is one tooltip
     const hidden = new Map();       // entry value -> the hidden description element
+    let closedAt = 0;               // when the menu last closed: the focus it gives back to its button shows no flyout
     let byKeys = false;             // the focus moved by the arrow keys: only then does a focused entry open its flyout
     let fieldsHost = null;          // where the settings under the entries are drawn; repainted in place, the menu stays open
     let buttonDesc = null;          // the closed button's hidden description, in the document body (a sibling would change the row)
@@ -228,7 +231,7 @@ export function createMethodMenu({ label, axis = '', methods, onPick, fields = n
         fieldsHost.replaceChildren(...(fields ? fields() : []).map((f) => (f.kind === 'line' ? lineRow(f) : fieldRow(f, onField))));
     }
     const popover = createPopover({
-        anchor: button, name: 'aggregation', title: nameOf(), menu: true,
+        anchor: button, name: 'aggregation', title: nameOf(), menu: true, parent,
         render: (body) => {
             const held = methods();
             if (!held) return undefined;
@@ -297,9 +300,22 @@ export function createMethodMenu({ label, axis = '', methods, onPick, fields = n
             paintFields();
             byKeys = false;
             const onArrow = (e) => { if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) byKeys = true; };
+            // typing a letter moves to the next entry that starts with it, as in a select
+            const onType = (e) => {
+                if (e.key.length !== 1 || e.ctrlKey || e.metaKey || e.altKey || e.target.closest('input, textarea')) return;
+                const items = [...body.querySelectorAll('[role=menuitem].axis-agg-item')].filter((i) => !i.disabled);
+                const at = items.indexOf(document.activeElement);
+                const key = e.key.toLowerCase();
+                const next = [...items.slice(at + 1), ...items.slice(0, at + 1)].find((i) => i.querySelector('.axis-agg-name').textContent.trim().toLowerCase().startsWith(key));
+                if (!next) return;
+                e.preventDefault();
+                byKeys = true;
+                next.focus();
+            };
             body.addEventListener('keydown', onArrow, true);
+            body.addEventListener('keydown', onType);
             document.addEventListener('keydown', onEscape, true);
-            return () => { document.removeEventListener('keydown', onEscape, true); body.removeEventListener('keydown', onArrow, true); hideTip(); fieldsHost = null; };
+            return () => { closedAt = Date.now(); document.removeEventListener('keydown', onEscape, true); body.removeEventListener('keydown', onArrow, true); body.removeEventListener('keydown', onType); hideTip(); fieldsHost = null; };
         }
     });
 
@@ -308,7 +324,22 @@ export function createMethodMenu({ label, axis = '', methods, onPick, fields = n
         const chosen = held && held.options.find((o) => o.value === held.chosen);
         const extra = suffix ? suffix() : '';
         if (look === 'named') {
-            button.replaceChildren(document.createTextNode(chosen ? chosen.name : nameOf()));
+            // the width is that of the widest entry, as a select's is, so choosing never moves the controls beside it: every name is
+            // laid in the same grid cell, all but the chosen one invisible
+            const named = document.createElement('span');
+            named.className = 'axis-agg-named';
+            const shown = document.createElement('span');
+            shown.className = 'axis-agg-named__label';
+            shown.textContent = chosen ? chosen.name : nameOf();
+            named.append(shown);
+            for (const o of held ? held.options : []) {
+                const size = document.createElement('span');
+                size.className = 'axis-agg-named__size';
+                size.setAttribute('aria-hidden', 'true');
+                size.textContent = o.name;
+                named.append(size);
+            }
+            button.replaceChildren(named);
             button.dataset.value = chosen ? chosen.value : '';
         } else {
             button.replaceChildren(...(chosen ? [symbolSpan(chosen.symbol, 'axis-agg-sym axis-agg-sym--button')] : []));
@@ -328,6 +359,7 @@ export function createMethodMenu({ label, axis = '', methods, onPick, fields = n
         }
         button.title = text;
         button.setAttribute('aria-label', text);
+        button.dataset.value = chosen ? chosen.value : '';
         // the closed button's own flyout: the chosen method's definition, on hover and focus
         if (chosen && chosen.definition) {
             const id = `az-method-btn-${serial}`;
@@ -342,12 +374,12 @@ export function createMethodMenu({ label, axis = '', methods, onPick, fields = n
         }
         button._chosen = chosen || null;
     }
-    button.addEventListener('focus', () => { if (!popover.isOpen() && button._chosen) showTip(button, button._chosen, null); });
+    button.addEventListener('focus', () => { if (!popover.isOpen() && button._chosen && Date.now() - closedAt > 150) showTip(button, button._chosen, null); });
     button.addEventListener('blur', () => { if (tipFor === button) hideTip(); });
     button.addEventListener('mouseenter', () => { if (!popover.isOpen() && button._chosen) later(button, button._chosen, null); });
     button.addEventListener('mouseleave', () => { stopTimer(); if (tipFor === button) hideTip(); });
     button.addEventListener('click', () => { if (tipFor === button) hideTip(); });
     button.addEventListener('keydown', (e) => { if (e.key === 'Escape' && tip && tipFor === button) { e.stopPropagation(); hideTip(); } });
     update();
-    return { button, update, repaintFields: paintFields, flyout: () => tip, destroy() { hideTip(); popover.destroy(); button.remove(); if (buttonDesc) buttonDesc.remove(); } };
+    return { button, update, repaintFields: paintFields, flyout: () => tip, isOpen: () => popover.isOpen(), open: () => popover.open(), destroy() { hideTip(); popover.destroy(); button.remove(); if (buttonDesc) buttonDesc.remove(); } };
 }

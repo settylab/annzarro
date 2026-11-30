@@ -56,6 +56,7 @@ from annzarro.tests.browser.test_cell_gene_panel import (  # noqa: E402,F401 (th
 from annzarro.tests.browser.test_memory_guard import until  # noqa: E402
 from annzarro.tests.browser.test_names_dataset_scope import _serve  # noqa: E402
 from annzarro.tests.rich_info_store import _frame  # noqa: E402
+from annzarro.tests.browser.method_menu import method_entries, method_value, pick_method  # noqa: E402,F401
 
 ORACLE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data", "oracle")
 DOT = np.load(os.path.join(ORACLE, "dotplot_matrixplot.npz"), allow_pickle=False)
@@ -139,7 +140,7 @@ def _csv(page):
 
 def _rescale(page, scaling):
     """Change Scale in the panel (no request), and wait until the drawing is of it."""
-    page.select_option(f"{TP} .cgene-scale", scaling)
+    pick_method(page.locator(f"{TP} .cgene-scale"), scaling)
     until(page, "([s, t]) => { const p = document.querySelector(s + ' .cgene-plot');"
                 " return !!p && !!p.data && JSON.stringify(p.data).includes(t); }", [TP, SCALED[scaling]])
 

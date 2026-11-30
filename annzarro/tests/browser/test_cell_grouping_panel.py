@@ -39,6 +39,7 @@ from annzarro.tests.browser import waits  # noqa: E402
 from annzarro.tests.browser.test_names_dataset_scope import _serve  # noqa: E402
 from annzarro.tests.browser.test_memory_guard import until  # noqa: E402
 from annzarro.tests.core import grouping_store as gstore  # noqa: E402
+from annzarro.tests.browser.method_menu import method_entries, method_value, pick_method  # noqa: E402,F401
 
 GA = "cell-grouping-A"
 GB = "cell-grouping-B"
@@ -563,7 +564,7 @@ def test_a_slow_recompute_dims_the_groups_and_says_updating(page, served):
     _ready(page)
     held = _hold_recomputes(page)
     page.click(f"{A} .az-card[data-index='0'] .az-card__edit")
-    page.select_option("[data-popover] .pbc-method", "equal_width")
+    pick_method(page.locator("[data-popover] .pbc-method"), "equal_width")
     until(page, "(s) => document.querySelector(s + ' .cgrp-status').dataset.state === 'computing'", A)
     # past 300 ms: the groups of the last result stay, dimmed, with "Updating…" and a Cancel in the status strip
     until(page, "(s) => !!document.querySelector(s + ' .cgg--busy')", A)
@@ -591,7 +592,7 @@ def test_a_cancelled_recompute_clears_the_busy_state(page, served):
     _ready(page)
     held = _hold_recomputes(page)
     page.click(f"{A} .az-card[data-index='0'] .az-card__edit")
-    page.select_option("[data-popover] .pbc-method", "equal_width")
+    pick_method(page.locator("[data-popover] .pbc-method"), "equal_width")
     until(page, "(s) => !!document.querySelector(s + ' .cgg--busy')", A)
     page.click(f"{A} .cgrp-action[data-action='cancel']")
     until(page, "(s) => !document.querySelector(s + ' .cgg--busy') && document.querySelector(s + ' .cgrp-status').dataset.state !== 'computing'", A)
@@ -605,7 +606,7 @@ def test_a_fast_recompute_does_not_flash_the_busy_state(page, served):
         new MutationObserver(() => { if (document.querySelector(s + ' .cgg--busy')) window.__busySeen = true; })
             .observe(document.querySelector(s), { subtree: true, attributes: true, attributeFilter: ['class'] }); }""", A)
     page.click(f"{A} .az-card[data-index='0'] .az-card__edit")
-    page.select_option("[data-popover] .pbc-method", "equal_width")
+    pick_method(page.locator("[data-popover] .pbc-method"), "equal_width")
     until(page, "(id) => window.PanelManager.getPanel(id).getRecipe().partitionings[0].binning.method === 'equal_width'", GA)
     _ready(page)
     assert page.evaluate("() => window.__busySeen") is False

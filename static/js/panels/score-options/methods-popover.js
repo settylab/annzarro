@@ -326,6 +326,12 @@ export function createMethodsPopover({ D, id, label = 'Methods', getRecipe, appl
             paint();
         },
         open: () => { if (!destroyed && !pop.isOpen()) pop.open(); },
+        /** Open it at Expressed above, ready to type: where a plot's line "set in Pathway's Methods" leads. */
+        reveal() {
+            if (destroyed) return;
+            if (!pop.isOpen()) pop.open();
+            if (boxes.detect && boxes.detect.input) boxes.detect.input.focus();
+        },
         close: () => { if (pop.isOpen()) pop.close(); },
         isOpen: () => pop.isOpen(),
         destroy() {

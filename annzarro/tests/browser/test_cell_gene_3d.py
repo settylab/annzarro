@@ -28,6 +28,7 @@ from annzarro.tests.browser import cgene_controls as CC  # noqa: E402
 from annzarro.tests.browser.test_cell_gene_panel import (  # noqa: E402,F401
     GENES, P, S1, TP, _config, _drawn, _features, _open, _plot, _sig, _state, _url, page, served)
 from annzarro.tests.browser.test_memory_guard import until  # noqa: E402
+from annzarro.tests.browser.method_menu import method_entries, method_value, pick_method  # noqa: E402,F401
 
 OBS = {"type": "obs", "key": "cell_type"}
 PLOT = f"{TP} .cgene-plot"
@@ -132,7 +133,7 @@ def test_the_camera_is_stored_without_an_undo_step_survives_a_redraw_and_reset_c
     until(page, "(id) => { const c = window.PanelManager.getPanel(id).getConfig().camera; return !!c && Math.abs(c.eye.x - 0.3) < 1e-6; }", P)
     assert _state(page)["undo"] == undo, "a turn is no undo step"
     # a redraw (another scaling) keeps the camera
-    page.select_option(f"{TP} .cgene-scale", "var")
+    pick_method(page.locator(f"{TP} .cgene-scale"), "var")
     until(page, "(id) => window.PanelManager.getPanel(id).getConfig().scale === 'var'", P)
     _mesh_drawn(page)
     page.wait_for_function("(s) => { const g = document.querySelector(s); return g.data[0].hovertext[0].includes('scaled 0 to 1'); }", arg=PLOT)

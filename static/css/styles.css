@@ -3410,14 +3410,6 @@ button.dtsb-button.dtsb-clear:hover {
 .axis-selector:has(> .axis-layer-select) > .axis-key-select { flex: 1 1 calc(100% - 7.5rem); }
 .axis-selector:has(> .axis-layer-select) > .axis-column-select,
 .axis-selector > .axis-layer-select { flex: 1 1 calc(50% - var(--ctl-u)); }
-/* A group's statistic has five selects, on two lines like a score's: the type, the grouping and the group on the first (a
-   long list of groups has its filter field before the group select), the statistic and the layer side by side on the
-   second */
-.axis-selector:has(> .axis-stat-select) { flex-wrap: wrap; }
-.axis-selector:has(> .axis-stat-select) > .axis-key-select,
-.axis-selector:has(> .axis-stat-select) > .axis-column-select { flex: 1 1 calc(50% - 4rem); }
-.axis-selector > .axis-stat-select,
-.axis-selector:has(> .axis-stat-select) > .axis-layer-select { flex: 1 1 calc(50% - var(--ctl-u)); }
 .axis-selector > .group-filter { flex: 0 1 5rem; min-width: 0; }
 /* A score's layer select moved the method select to a usable value (or the other way round): said once */
 .axis-pair-note { margin: 0 0 0.25rem; font-size: 0.75rem; }
@@ -4996,7 +4988,13 @@ body.az-skeleton-on #tile-container > *:not(#load-skeleton) { display: none !imp
 .az-method-tip__formula { display: block; margin: 4px 0; font-size: 0.6875rem; white-space: normal; color: var(--az-text); }
 .az-method-tip__notes { color: var(--az-muted); }
 .az-method-tip__warn { margin-top: 4px; color: var(--az-warn-text, var(--az-muted)); }
-.axis-agg-btn--named { text-align: left; }
+.axis-agg-btn--named { display: inline-flex; align-items: center; justify-content: space-between; gap: 6px; max-width: 16rem; text-align: left;
+    color: var(--az-text); border-color: var(--az-control-border); background-color: var(--az-surface); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.axis-agg-named { display: inline-grid; min-width: 0; text-align: left; }
+.axis-agg-named > * { grid-area: 1 / 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.axis-agg-named__size { visibility: hidden; height: 0; }
+.ccnt-row .axis-agg-btn--named { max-width: 13rem; }
+.axis-agg-btn--named::after { content: "\25BE"; flex: none; color: var(--az-muted); font-size: 0.75rem; }
 /* the sections of an item picker keep their headings readable */
 .axis-column-select optgroup { font-style: normal; font-weight: 600; }
 

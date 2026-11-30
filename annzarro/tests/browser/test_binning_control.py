@@ -33,6 +33,7 @@ from annzarro.tests.browser import waits  # noqa: E402
 from annzarro.tests.browser.test_cell_grouping_panel import (  # noqa: E402,F401
     _captured_url, _requests, A, GA, DATA, N, _add, _grouping, _ready, _recipe, _state, page, served)
 from annzarro.tests.browser.test_memory_guard import until  # noqa: E402
+from annzarro.tests.browser.method_menu import method_entries, method_value, pick_method  # noqa: E402,F401
 
 BIN = "[data-popover='binning']"                  # a binned factor's Edit pop-over
 CTRL = f"{BIN} .pbc"
@@ -281,11 +282,11 @@ def test_methods_change_the_recipe_and_log_spaced_bins_say_which_cells_have_no_b
     _open_binned(page, served, [_binned("depth", bins=5)])
     _ready(page)
     _ctrl_ready(page)
-    options = page.eval_on_selector_all(f"{CTRL} .pbc-method option", "(o) => o.map(e => e.textContent)")
+    options = [e["text"] for e in method_entries(page.locator(f"{CTRL} .pbc-method"))]
     assert options == ["Equal count", "Equal width", "Log-spaced", "Manual thresholds"]
-    page.select_option(f"{CTRL} .pbc-method", "equal_width")
+    pick_method(page.locator(f"{CTRL} .pbc-method"), "equal_width")
     _wait_binning(page, {"method": "equal_width", "bins": 5})
-    page.select_option(f"{CTRL} .pbc-method", "log")
+    pick_method(page.locator(f"{CTRL} .pbc-method"), "log")
     _wait_binning(page, {"method": "log", "bins": 5})
     zeros = int((DATA.obs["depth"] == 0).sum())
     until(page, "(s) => /have no bin/.test(document.querySelector(s + ' .pbc-notes').textContent)", CTRL)
@@ -401,7 +402,7 @@ def test_freeze_keeps_todays_edges_as_manual_thresholds_and_undo_gives_the_metho
     until(page, "(id) => window.PanelManager.getPanel(id).getRecipe().partitionings[0].binning.method === 'manual'", GA)
     got = _binning(page)["thresholds"]
     assert len(got) == 3 and all(abs(a - b) < 1e-9 * max(1, abs(b)) for a, b in zip(got, expected)), (got, expected)
-    assert page.eval_on_selector(f"{CTRL} .pbc-method", "(e) => e.value") == "manual"
+    assert method_value(page.locator(f"{CTRL} .pbc-method")) == "manual"
     until(page, "(s) => !!document.querySelector(s + ' .pbc-frozen')", CTRL)
     assert page.inner_text(f"{CTRL} .pbc-frozen").startswith(f"Frozen from equal count on the {N:,} cells shown.")
     assert page.locator(f"{CTRL} .pbc-freeze").is_disabled()
@@ -467,7 +468,7 @@ def test_screenshots(page, served, theme):
     until(page, "(s) => !!document.querySelector(s + ' .pbc-zero:checked')", CTRL)
     _ready(page)
     page.locator(BIN).screenshot(path=str(out / f"binned-card-equal-count-{theme}.png"))
-    page.select_option(f"{CTRL} .pbc-method", "manual")
+    pick_method(page.locator(f"{CTRL} .pbc-method"), "manual")
     until(page, "(s) => document.querySelectorAll(s + ' .pbc-line').length > 0", CTRL)
     page.locator(BIN).screenshot(path=str(out / f"binned-card-manual-{theme}.png"))
 

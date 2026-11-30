@@ -27,6 +27,7 @@ if os.environ.get("ANNZARRO_REQUIRE_BROWSER") == "1":
 else:
     playwright = pytest.importorskip("playwright.sync_api")
 
+from annzarro.tests.browser.method_menu import method_entries, method_value, pick_method  # noqa: E402
 from annzarro.tests.browser.test_cell_gene_panel import served, GENES  # noqa: E402,F401
 from annzarro.tests.browser import waits  # noqa: E402
 from annzarro.tests.browser.test_memory_guard import until  # noqa: E402
@@ -231,13 +232,13 @@ def test_a_cell_grouping_score_factor_is_chosen_with_method_and_layer_selects(pa
     page.click(f"{tile} .cgrp-add")
     page.click(f"{tile} .cgrp-add-menu [data-entry='score']")
     row = f"{tile} .cgrp-addrow"
-    page.wait_for_selector(f"{row} select.cgrp-addrow__method", timeout=10000)
-    methods = page.evaluate("(s) => [...document.querySelector(s).options].map(o => o.value)", f"{row} select.cgrp-addrow__method")
+    page.wait_for_selector(f"{row} button.cgrp-addrow__method", timeout=10000)
+    methods = [e["v"] for e in method_entries(page.locator(f"{row} button.cgrp-addrow__method"))]
     layers = page.evaluate("(s) => [...document.querySelector(s).options].map(o => o.value)", f"{row} select.cgrp-addrow__layer")
     assert len(methods) == 6 and layers == ["X", "counts", "logged"]
-    assert page.evaluate("(s) => document.querySelector(s).value", f"{row} select.cgrp-addrow__method") == "zscore_mean"
+    assert method_value(page.locator(f"{row} button.cgrp-addrow__method")) == "zscore_mean"
     assert page.evaluate("(s) => document.querySelector(s).value", f"{row} select.cgrp-addrow__layer") == "X"
-    page.select_option(f"{row} select.cgrp-addrow__method", "mean")
+    pick_method(page.locator(f"{row} button.cgrp-addrow__method"), "mean")
     page.select_option(f"{row} select.cgrp-addrow__layer", "logged")
     _shot(page.locator(row), "cell-grouping-score-row.png")
     page.click(f"{row} .cgrp-addrow__ok")

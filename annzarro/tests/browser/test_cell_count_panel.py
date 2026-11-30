@@ -38,6 +38,7 @@ from annzarro.tests.browser import waits  # noqa: E402
 from annzarro.tests.browser.test_names_dataset_scope import _serve  # noqa: E402
 from annzarro.tests.browser.test_memory_guard import until  # noqa: E402
 from annzarro.tests.core import grouping_store as gstore  # noqa: E402
+from annzarro.tests.browser.method_menu import method_entries, method_value, pick_method  # noqa: E402,F401
 
 CC = "cell-count-A"
 GA = "cell-grouping-G"
@@ -177,14 +178,20 @@ def test_job1_cells_per_cluster_split_by_condition_as_shares(page, served):
     assert sent and sent[-1]["shape"] == "grid" and [p["source"]["key"] for p in sent[-1]["partitionings"]] == ["cell_type", "condition"]
     asked = len(sent)
 
-    page.select_option(f"{S} .ccnt-value", "share:x")
+    pick_method(page.locator(f"{S} .ccnt-value"), "share:x")
     _drawn(page, "bar", "c.value && c.value.of === 'x'")
     shares = _bars(page)
     per_type = want.groupby(level=0, observed=True).sum()
     for (ct, cond), n in want.items():
         assert abs(shares[(ct, cond)] - n / per_type[ct]) < 1e-12
     assert _plot(page)["layout"]["yaxis"]["title"]["text"] == "Fraction within each cell_type"
-    assert page.inner_text(f"{S} .ccnt-value__help") == "As a fraction, 0 to 1."
+    # the help line beside the select went: what the entry means is its flyout (aggregation-hover-082.md 3.4)
+    page.locator(f"{S} .ccnt-value").click()
+    page.hover(f"[data-popover='aggregation'] [data-agg='share:x']")
+    until(page, "() => !!document.querySelector('.az-method-tip')")
+    assert "n_at_this_X" in page.inner_text(".az-method-tip") or "fraction of the cells at its X" in page.inner_text(".az-method-tip")
+    page.keyboard.press("Escape")
+    page.keyboard.press("Escape")
 
     page.click(f"{S} .ccnt-arrangement__opt:has-text('Filled')")
     _drawn(page, "bar", "c.arrangement === 'fill'")
@@ -252,7 +259,7 @@ def test_job5_mean_of_the_focused_gene_per_cluster_follows_the_focus_until_locke
     _open(page, served, {CC: _count(mode="bar", x=CELL_TYPE)})
     _drawn(page, "bar")
     _focus_gene(page, gstore.gene(3))
-    page.select_option(f"{S} .ccnt-value", "stat")
+    pick_method(page.locator(f"{S} .ccnt-value"), "stat")
     _drawn(page, "bar", f"c.measure && c.measure.source.column === '{gstore.gene(3)}' && c.value && c.value.kind === 'measure'")
     assert _config(page)["measure"] == {"stat": "mean", "source": {"type": "layer", "key": "X", "column": gstore.gene(3)}}
     assert page.is_visible(f"{S} [data-row='measure']")
@@ -323,10 +330,10 @@ def test_a_2d_histogram_its_default_bins_and_the_most_frequent_level(page, serve
     z = _plot(page)["data"][0]["z"]
     assert len(z) == 100 and len(z[0]) == 100
     assert sum(v for r in z for v in r if v is not None) == N
-    entries = page.evaluate("(s) => [...document.querySelectorAll(s + ' .ccnt-value option')].map(o => o.textContent)", S)
+    entries = [e["text"] for e in method_entries(page.locator(f"{S} .ccnt-value"))]
     assert entries == ["Count", "Fraction of the row", "Fraction of the column", "Fraction of the total", "Statistic of…",
                        "Most frequent level of…"]
-    page.select_option(f"{S} .ccnt-value", "top_level")
+    pick_method(page.locator(f"{S} .ccnt-value"), "top_level")
     _drawn(page, "hist2d", "c.value && c.value.kind === 'top_level'")
     assert _config(page)["value"] == {"kind": "top_level", "factor": CELL_TYPE}
     assert page.is_visible(f"{S} [data-row='factor']")
@@ -570,7 +577,7 @@ def test_a_2d_histogram_colored_by_a_level_draws_opacity_layers(page, served):
     assert [p["source"]["key"] for p in sent["partitionings"]] == ["depth", "score", "condition"]
     _shot(page, "hist2d-color-by")
     # a color that says something else takes the rectangles back: the Color by row goes and is kept
-    page.select_option(f"{S} .ccnt-value", "top_level")
+    pick_method(page.locator(f"{S} .ccnt-value"), "top_level")
     _drawn(page, "hist2d", "c.value && c.value.kind === 'top_level'")
     assert "Color by" not in _rows(page)
     assert _config(page)["split"] == CONDITION

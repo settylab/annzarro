@@ -22,6 +22,7 @@ from annzarro.tests.browser.test_cell_count_panel import (  # noqa: E402,F401  (
 from annzarro.tests.browser.test_count_sets import (  # noqa: E402
     LEVELS_SET, COND_SET, BOOL_SET, _drawn, _rows, _undo_steps,
 )
+from annzarro.tests.browser.method_menu import method_entries, method_value, pick_method  # noqa: E402,F401
 
 POP = "[data-popover='set-definition']"
 ROW = f"{S} .ccnt-set[data-set-index='{{}}']"
@@ -161,11 +162,11 @@ def test_upset_bars_are_one_colour_until_count_colours_them_by_count(page, serve
         return { color: t.marker.color, scale: !!t.marker.showscale, sizes: Array.from(sizes.marker.color) }; }""", S)
     assert isinstance(fig["color"], str) and not fig["scale"], "uniform by default"
     assert fig["sizes"] == ["#0072B2", "#E69F00", "#009E73"]
-    choices = page.evaluate("(s) => [...document.querySelectorAll(s + ' .ccnt-value option')].map(o => o.textContent)", S)
+    choices = [e["text"] for e in method_entries(page.locator(f"{S} .ccnt-value"))]
     assert choices[:2] == ["None", "Count"]
-    assert page.eval_on_selector(f"{S} .ccnt-value", "e => e.value") == "none"
+    assert method_value(page.locator(f"{S} .ccnt-value")) == "none"
 
-    page.select_option(f"{S} .ccnt-value", "count")
+    pick_method(page.locator(f"{S} .ccnt-value"), "count")
     until(page, f"() => (window.PanelManager.getPanel('{CC}').getConfig().value || {{}}).kind === 'count'")
     until(page, """(s) => { const t = document.querySelector(s + ' .ccnt-plot').data.find(d => d.name === 'intersections');
         return t && Array.isArray(t.marker.color) && t.marker.showscale; }""", S)
@@ -174,7 +175,7 @@ def test_upset_bars_are_one_colour_until_count_colours_them_by_count(page, serve
     assert bars["color"] == bars["y"], "each bar is coloured by its count"
     page.wait_for_selector(f"{S} .ccnt-plot .colorbar")
 
-    page.select_option(f"{S} .ccnt-value", "none")
+    pick_method(page.locator(f"{S} .ccnt-value"), "none")
     until(page, f"() => !('value' in window.PanelManager.getPanel('{CC}').getConfig())")
 
 

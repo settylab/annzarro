@@ -19,7 +19,7 @@
 import { VOCABULARY } from '../../utils/vocabulary.js';
 import { normalizeGrouping } from '../../utils/cell-grouping.js';
 import { CELL_COUNT, STATISTIC_INFO, statisticChoices, statisticLayerChoices, statisticPairAfter } from '../../utils/group-statistics.js';
-import { SCALINGS, MODE_INFO, modeShowsChannel, scalingGrade } from '../../utils/cell-gene-model.js';
+import { MODE_INFO, modeShowsChannel, scalingGrade } from '../../utils/cell-gene-model.js';
 import { loopReason } from '../../utils/panel-references.js';
 import { createAggregationButton } from '../../ui/aggregation-button.js';
 import { menuOptions, SAME_AS_COLOR_TEXT } from '../../utils/definitions.js';
@@ -242,17 +242,21 @@ export function createControls({ D, model, on, sections, addGenes }) {
     options(D, mode, MODE_INFO.map((m) => ({ value: m.value, label: m.label })));
 
     const color = measureRow(D, 'color', 'Color', on);
-    const scaleSel = el('select', { class: 'form-select form-select-sm cgene-scale', aria: { label: 'Scale' }, on: { change: () => on.scale(scaleSel.value) } });
-    let scaleFor = null;           // the Color statistic the options were graded for
-    const paintScale = (colorStat) => {
-        if (scaleFor === colorStat) return;
+    // Scale is the method menu of the scale family (ui/method-menu.js); this supplies the grading: the two z-scores are disabled
+    // under a z-score mean Color, with the reason
+    let scaleFor = 'mean';         // the Color statistic the entries are graded for
+    let scaleHeld = 'none';        // the scaling in force
+    const scaleMenu = createAggregationButton({
+        label: 'Scale', axis: 'scale', look: 'named',
+        methods: () => menuOptions('scale', { chosen: scaleHeld, grade: (id) => { const g = scalingGrade(id, scaleFor); return { disabled: !g.ok, reason: g.ok ? '' : g.reason }; } }),
+        onPick: (value) => on.scale(value)
+    });
+    scaleMenu.button.classList.add('cgene-scale');
+    const paintScale = (colorStat, scaling) => {
         scaleFor = colorStat;
-        options(D, scaleSel, SCALINGS.map((s) => {
-            const g = scalingGrade(s, colorStat);
-            return { value: s, label: CG.scaling[s], disabled: !g.ok, title: g.ok ? '' : g.reason };
-        }));
+        scaleHeld = scaling;
+        scaleMenu.update();
     };
-    paintScale('mean');
     const size = measureRow(D, 'size', 'Size', on);
     // the 3D bars' height (UX 6b, WP-12): its statistic select starts with Same as Color; shown while 3D is on
     const height = measureRow(D, 'height', CG.view3d.height, on);
@@ -265,7 +269,7 @@ export function createControls({ D, model, on, sections, addGenes }) {
     // together, then the section list, one line to a section
     const head = el('div', { class: 'cgene-group cgene-group--head', role: 'group', aria: { label: 'Plot setup' } },
         el('div', { class: 'cgene-row' }, field('Groups', el('span', { class: 'cgene-axis' }, axisType, axisKey)), field('Mode', mode),
-            color.element, size.element, field('Scale', scaleSel), height.element, addGenes));
+            color.element, size.element, field('Scale', scaleMenu.button), height.element, addGenes));
     const genes = el('div', { class: 'cgene-genes' }, sections);
     // Swap axes is a panel action of the shared plot toolbar (panels/cell-gene.js puts it there, after 3D; operator,
     // 2026-11-23: in a group of its own it was often pushed onto a line by itself); the slot is options.js's fallback
@@ -311,8 +315,7 @@ export function createControls({ D, model, on, sections, addGenes }) {
         size.element.hidden = !modeShowsChannel(m.mode, 'size');
         if (m.height) height.paint(m.height);
         height.element.hidden = !m.height || !m.view3d;
-        paintScale(m.color.stat);      // the two z-scores are disabled under a z-score mean Color, with the reason
-        scaleSel.value = m.scale;
+        paintScale(m.color.stat, m.scale);      // the two z-scores are disabled under a z-score mean Color, with the reason
         swap.setAttribute('aria-pressed', m.swap ? 'true' : 'false');
         swap.classList.toggle('active', !!m.swap);
     }

@@ -19,6 +19,7 @@ import { sourceName } from '../../utils/cell-grouping.js';
 import { arrangementShown, binsRange, binSpacingOf, splitUsed, measureThreshold } from '../../utils/count-plot-model.js';
 import { createAggregationButton } from '../../ui/aggregation-button.js';
 import { thresholdFields, openMethodsOf } from '../../utils/threshold-line.js';
+import { entryOptions } from '../../utils/definitions.js';
 import { cellGroupType } from '../../utils/cell-group-source.js';
 import { levelRows, tickLevel, tickAll, tickNone, setRest, BINNING_SLOT } from '../cell-grouping/factors.js';
 import { getSource } from '../../utils/source-registry.js';
@@ -522,11 +523,19 @@ export function createControls({ D, id, model, on }) {
     }
 
     // ---------------------------------------------------------------- Height / Color, with its source or its factor
-    const valueSelect = el('select', { class: 'form-select form-select-sm ccnt-value', id: `ccnt-value-${id}`,
-        on: { change: () => chooseValue(valueSelect.value) } });
+    // Height and Color are the method menu of the count family (ui/method-menu.js): its entries are the plot's own choices, each
+    // defined by what it stands for, in the groups Fraction and Statistic; what the entry means is its flyout
     const valueLabel = el('label', { class: 'ctl-label', for: `ccnt-value-${id}` });
-    const valueHelp = el('span', { class: 'ccnt-help ccnt-value__help' });
-    const valueRow = el('div', { class: 'ctl-row ccnt-row ccnt-row--value' }, valueLabel, valueSelect, valueHelp);
+    let valueHeld = { choices: [], chosen: '' };
+    const valueMenu = createAggregationButton({
+        label: () => valueLabel.textContent || C.rows.height, axis: 'value', look: 'named',
+        methods: () => countMenu(valueHeld.choices, valueHeld.chosen, model().config),
+        onPick: (choice) => chooseValue(choice)
+    });
+    const valueSelect = valueMenu.button;
+    valueSelect.id = `ccnt-value-${id}`;
+    valueSelect.classList.add('ccnt-value');
+    const valueRow = el('div', { class: 'ctl-row ccnt-row ccnt-row--value' }, valueLabel, valueSelect);
     const measureRow = selectsRow('measure', 'measure', C.rows.source);
     measureRow.roles = ['x'];
     // a number per cell: no grouping under layer; a signature or gene table as the source has its own button (the score method) after it
@@ -584,17 +593,30 @@ export function createControls({ D, id, model, on }) {
     rows.set('factor', factorRow);
 
     // the 3D height (UX 6b): its own source, Same as Color first; shown only in 3D
-    const heightSelect = el('select', { class: 'form-select form-select-sm ccnt-height3d', id: `ccnt-height3d-${id}`,
-        on: { change: () => chooseHeight(heightSelect.value) } });
-    const heightHelp = el('span', { class: 'ccnt-help ccnt-height3d__help' });
+    let heightHeld = { choices: [], chosen: '' };
+    const heightMenu = createAggregationButton({
+        label: V3.heightRow, axis: 'height3d', look: 'named',
+        methods: () => countMenu(heightHeld.choices, heightHeld.chosen, model().config),
+        onPick: (choice) => chooseHeight(choice)
+    });
+    const heightSelect = heightMenu.button;
+    heightSelect.id = `ccnt-height3d-${id}`;
+    heightSelect.classList.add('ccnt-height3d');
     const heightRow = el('div', { class: 'ctl-row ccnt-row ccnt-row--height3d', hidden: true },
-        el('label', { class: 'ctl-label', for: `ccnt-height3d-${id}`, text: V3.heightRow }), heightSelect, heightHelp);
+        el('label', { class: 'ctl-label', for: `ccnt-height3d-${id}`, text: V3.heightRow }), heightSelect);
+
+    /** The entries of a Height or Color menu: the plot's own choices, defined by the count family. */
+    function countMenu(choices, chosen, config) {
+        const cells = config.mode === 'heatmap' || config.mode === 'hist2d' ? 'the rectangle\'s cells' : undefined;
+        return entryOptions('count', choices.map((c) => ({ value: c.value, name: c.label, heading: c.group ? C.value.groups[c.group] : undefined,
+            ...(c.value === SAME_HEIGHT ? { definition: { short: c.help, formula: '', notes: '' } } : {}) })), chosen, cells ? { cells } : {});
+    }
 
     function chooseHeight(choice) {
         const m = model();
         const next = applyHeightChoice(m.config, choice, m.valueDefaults());
         const entry = heightChoices(m.config).find((c) => c.value === choice);
-        if (!next) { heightSelect.value = heightChoiceOf(m.config); return; }
+        if (!next) { heightHeld = { ...heightHeld, chosen: heightChoiceOf(m.config) }; heightMenu.update(); return; }
         commit(next, `${V3.heightRow} ${entry ? entry.label.replace('…', '') : choice}`);
     }
 
@@ -602,22 +624,9 @@ export function createControls({ D, id, model, on }) {
         const shownNow = !!m.view3d && m.view3d.shown;
         heightRow.hidden = !shownNow;
         if (!shownNow) return;
-        D.clear(heightSelect);
-        const groups = new Map();
-        for (const c of heightChoices(m.config)) {
-            const o = option(c.value, c.label);
-            o.title = c.help;
-            if (!c.group) { heightSelect.appendChild(o); continue; }
-            if (!groups.has(c.group)) {
-                groups.set(c.group, el('optgroup', { label: C.value.groups[c.group] }));
-                heightSelect.appendChild(groups.get(c.group));
-            }
-            groups.get(c.group).appendChild(o);
-        }
         const choice = heightChoiceOf(m.config);
-        heightSelect.value = choice;
-        const entry = heightChoices(m.config).find((c) => c.value === choice);
-        heightHelp.textContent = choice === SAME_HEIGHT ? V3.heightHelp : (entry ? entry.help : '');
+        heightHeld = { choices: heightChoices(m.config), chosen: choice };
+        heightMenu.update();
         // a statistic as the height reads the measure beside the Color's: its source and threshold are the row above's
         if (choice.startsWith('stat:') && measureRow.element.hidden && m.config.measure) {
             measureRow.element.hidden = false;
@@ -643,7 +652,7 @@ export function createControls({ D, id, model, on }) {
         const m = model();
         const next = applyValueChoice(m.config, choice, m.valueDefaults());
         const entry = valueChoices(m.config).find((c) => c.value === choice);
-        if (!next) { valueSelect.value = valueChoiceOf(m.config); return; }
+        if (!next) { valueHeld = { ...valueHeld, chosen: valueChoiceOf(m.config) }; valueMenu.update(); return; }
         commit(next, `${rowsOf(m.config.mode).value === 'color' ? C.rows.color : C.rows.height} ${entry ? entry.label.replace('…', '') : choice}`);
     }
 
@@ -654,22 +663,9 @@ export function createControls({ D, id, model, on }) {
         factorRow.element.hidden = true;
         if (!kind) return;
         valueLabel.textContent = kind === 'color' ? C.rows.color : C.rows.height;
-        D.clear(valueSelect);
-        const groups = new Map();
-        for (const c of valueChoices(m.config)) {
-            const o = option(c.value, c.label);
-            o.title = c.help;
-            if (!c.group) { valueSelect.appendChild(o); continue; }
-            if (!groups.has(c.group)) {
-                groups.set(c.group, el('optgroup', { label: C.value.groups[c.group] }));
-                valueSelect.appendChild(groups.get(c.group));
-            }
-            groups.get(c.group).appendChild(o);
-        }
         const choice = valueChoiceOf(m.config);
-        valueSelect.value = choice;
-        const entry = valueChoices(m.config).find((c) => c.value === choice);
-        valueHelp.textContent = entry ? entry.help : '';
+        valueHeld = { choices: valueChoices(m.config), chosen: choice };
+        valueMenu.update();
         if (choice === 'stat') {
             measureRow.element.hidden = false;
             measureRow.sync();

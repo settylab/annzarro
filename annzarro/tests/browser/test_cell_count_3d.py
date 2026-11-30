@@ -27,6 +27,7 @@ else:
 
 from annzarro.tests.browser import test_cell_count_panel as cc  # noqa: E402
 from annzarro.tests.browser.test_memory_guard import until  # noqa: E402
+from annzarro.tests.browser.method_menu import method_entries, method_value, pick_method  # noqa: E402,F401
 
 served = cc.served
 page = cc.page
@@ -114,7 +115,7 @@ def test_the_3d_toggle_draws_a_scene_one_undo_step_and_undo_returns_to_2d(page, 
     tag = _tag(page)
     assert tag and tag["text"] == "3D" and "printed values" in tag["title"], tag
     assert page.locator(f"{S} .ccnt-row--height3d").is_visible()
-    assert page.input_value(f"{S} .ccnt-height3d") == "__same__"
+    assert method_value(page.locator(f"{S} .ccnt-height3d")) == "__same__"
     tops = _tops(page)
     assert tops and all(h == v for h, v in tops), "Same as Color: the height is the colour value"
     _shot(page, "count-3d-hist2d.png")
@@ -131,7 +132,7 @@ def test_a_height_of_its_own_changes_the_bars_and_not_the_colour(page, served):
     _mesh_drawn(page)
     before = _tops(page)
     calls = len(page.calls)
-    page.select_option(f"{S} .ccnt-height3d", "share:total")
+    pick_method(page.locator(f"{S} .ccnt-height3d"), "share:total")
     _drawn(page, "hist2d", "c.height === 'share:total'")
     until(page, "(s) => { const t = document.querySelector(s).data[0]; return t.type === 'mesh3d' && t.hovertext[0].includes('Height'); }", PLOT, timeout=30)
     after = _tops(page)

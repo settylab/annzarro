@@ -142,6 +142,24 @@ def main():
     finish("dotplot-fc-" if args.part2_only else "dotplot-")
 
 
+def pick_scale(page, t, label):
+    """Choose a Scale by its name in the method menu (the Scale control is a menu since 0.8.2, not a select)."""
+    page.locator(f"{t} .cgene-scale").click()
+    page.locator("[data-popover='aggregation']").wait_for(state="visible")
+    page.locator(f"[data-popover='aggregation'] .axis-agg-item:has(.axis-agg-name:text-is('{label}'))").click()
+    page.locator("[data-popover='aggregation']").wait_for(state="hidden")
+
+
+def scale_choices(page, t):
+    """[name, disabled, reason] of every Scale entry; the menu is closed again."""
+    page.locator(f"{t} .cgene-scale").click()
+    page.locator("[data-popover='aggregation']").wait_for(state="visible")
+    rows = page.evaluate("() => [...document.querySelectorAll(\"[data-popover='aggregation'] .axis-agg-item\")].map(e => [e.querySelector('.axis-agg-name').textContent, e.disabled, e.title])")
+    page.keyboard.press("Escape")
+    page.locator("[data-popover='aggregation']").wait_for(state="hidden")
+    return rows
+
+
 def hover_table(page, pid):
     """{(group, gene): [lines of its hover]} of every dot, from the figure (a section may be a trace of its own)."""
     out = {}
@@ -220,11 +238,11 @@ def shoot(sh, page, log):
     page.keyboard.press("Escape")
     page.keyboard.press("Escape")
     # ---- step 5: scale, z-score mean, cluster
-    page.locator(f"{t} select.cgene-scale").select_option(label="0 to 1 per gene")
+    pick_scale(page, t, "0 to 1 per gene")
     page.wait_for_timeout(2500)
     hs = hover_table(page, cg)
     log(f"  0 to 1 per gene, HSC Hlf: {hs.get(('HSC', 'Hlf'))}; Neutrophil S100a8: {hs.get(('Neutrophil', 'S100a8'))}")
-    page.locator(f"{t} select.cgene-scale").select_option(label="None")
+    pick_scale(page, t, "None")
     page.wait_for_timeout(1500)
     page.locator(f"{t} button.cgene-color").first.click()
     page.wait_for_timeout(400)
@@ -234,11 +252,11 @@ def shoot(sh, page, log):
     page.wait_for_timeout(3000)
     hz = hover_table(page, cg)
     log(f"  z-score mean, HSC Hlf: {hz.get(('HSC', 'Hlf'))}; Neutrophil S100a8: {hz.get(('Neutrophil', 'S100a8'))}")
-    log("scale choices under a z-score mean Color: " + json.dumps(page.evaluate("(t) => [...document.querySelectorAll(t + ' select.cgene-scale option')].map(o => [o.textContent, o.disabled, o.title])", t)))
+    log("scale choices under a z-score mean Color: " + json.dumps(scale_choices(page, t)))
     page.locator(f"{t} button.cgene-color").first.click()
     page.locator('.axis-agg-item[data-agg="mean"]').click()
     page.wait_for_timeout(2000)
-    page.locator(f"{t} select.cgene-scale").select_option(label="0 to 1 per gene")
+    pick_scale(page, t, "0 to 1 per gene")
     page.wait_for_timeout(1500)
     page.locator(f"{t} button.cgene-cluster-btn").first.click()
     page.wait_for_timeout(500)
@@ -250,7 +268,7 @@ def shoot(sh, page, log):
     page.wait_for_timeout(600)
     shot_tile(page, cg, "dotplot-clustered")
     # ---- step 6: the numbers, as a CSV
-    page.locator(f"{t} select.cgene-scale").select_option(label="None")
+    pick_scale(page, t, "None")
     page.wait_for_timeout(1500)
     page.locator(f"{t} button.cgene-options-btn").first.click()
     page.wait_for_timeout(500)

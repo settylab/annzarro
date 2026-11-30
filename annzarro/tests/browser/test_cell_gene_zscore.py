@@ -25,6 +25,7 @@ from annzarro.tests.browser import cgene_controls as CC  # noqa: E402
 from annzarro.tests.browser.test_cell_gene_panel import (  # noqa: E402,F401 (the fixtures)
     DATA, GENES, P, S1, S2, TP, _config, _drawn, _features, _open, _plot, _sig, page, served)
 from annzarro.tests.browser.test_memory_guard import until  # noqa: E402
+from annzarro.tests.browser.method_menu import method_entries, method_value, pick_method  # noqa: E402,F401
 
 OBS = {"type": "obs", "key": "cell_type"}
 Z = {"stat": "zscore_mean", "layer": "logged"}
@@ -106,8 +107,7 @@ def test_zscore_disabled_for_size_with_reason(page, served):
     size = [[e["v"], e["off"], e["title"]] for e in CC.stat_entries(page, TP, "size")]
     assert size[0][2] == "Z-score mean is signed; dot size cannot show a sign. Use it for Color."
     # Scale's two z-scores are disabled under it, with the reason
-    scales = dict((v, (d, t)) for v, d, t in page.eval_on_selector_all(
-        f"{TP} .cgene-scale option", "os => os.map(o => [o.value, o.disabled, o.title])"))
+    scales = dict((e["v"], (e["off"], e["title"])) for e in method_entries(page.locator(f"{TP} .cgene-scale")))
     assert scales["z_groups"] == (True, "Color is already a z-score.") and scales["z_pooled"][0] is True
     assert scales["var"][0] is False
 
