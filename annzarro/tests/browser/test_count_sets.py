@@ -375,3 +375,38 @@ def test_each_set_row_says_what_it_reads_from_by_source_type_and_name(page, serv
     _drawn(page, "venn")
     got = page.evaluate("(s) => [...document.querySelectorAll(s + ' .ccnt-set:not(.ccnt-set--draft) .ccnt-set__source')].map(e => e.textContent)", S)
     assert got == ["obs cell_type", "obs pseudotime", "obs is_doublet"], got
+
+
+COUNT_LISTENERS = """() => { if (!window.__pd) { window.__pd = 0; const add = document.addEventListener.bind(document), rm = document.removeEventListener.bind(document);
+    const live = new Set();
+    document.addEventListener = (t, f, c) => { if (t === 'pointerdown' && c === true && !live.has(f)) { live.add(f); window.__pd = live.size; } return add(t, f, c); };
+    document.removeEventListener = (t, f, c) => { if (t === 'pointerdown' && c === true) { live.delete(f); window.__pd = live.size; } return rm(t, f, c); }; }
+    return window.__pd; }"""
+
+
+def test_the_add_menus_close_on_an_outside_click_keep_the_focus_there_and_leave_no_listener(page, served):
+    _open(page, served, {CC: _count(mode="venn", sets=[LEVELS_SET, COND_SET])})
+    _drawn(page, "venn")
+    page.evaluate(COUNT_LISTENERS)
+    base = page.evaluate("() => window.__pd")
+    page.click(f"{S} .ccnt-sets__add")
+    assert page.locator(f"{S} .cgrp-add-menu").is_visible()
+    assert page.evaluate("() => window.__pd") == base + 1, "one listener while open"
+    # a press on the plot closes it
+    page.mouse.click(5, 5)
+    until(page, "(s) => document.querySelector(s + ' .cgrp-add-menu').hidden", S)
+    assert page.evaluate("() => window.__pd") == base, "none after it closes"
+    # a press on another control closes it and the focus goes to that control, not back to the button
+    page.click(f"{S} .ccnt-sets__add")
+    page.focus(f"{S} .ccnt-labels")
+    page.click(f"{S} .ccnt-labels")
+    page.keyboard.press("Escape")
+    until(page, "(s) => document.querySelector(s + ' .cgrp-add-menu').hidden", S)
+    assert page.evaluate("(s) => document.activeElement !== document.querySelector(s + ' .ccnt-sets__add')", S)
+    # the button toggles, and a menu left open does not leave its listener when the panel goes
+    page.click(f"{S} .ccnt-sets__add")
+    page.click(f"{S} .ccnt-sets__add")
+    until(page, "(s) => document.querySelector(s + ' .cgrp-add-menu').hidden", S)
+    page.click(f"{S} .ccnt-sets__add")
+    page.evaluate("(id) => window.PanelManager.getPanel(id).destroy()", CC)
+    assert page.evaluate("() => window.__pd") == base, "the panel's destroy took the listener off an open menu"

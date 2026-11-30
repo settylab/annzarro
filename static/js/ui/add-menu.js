@@ -3,7 +3,8 @@
  * Grouping's Add factor and a Venn's or UpSet's Add set are this one component, so the two look and behave alike.
  *
  * The button opens the menu; Escape closes it and returns the focus to the button, Up and Down move between the entries, Tab
- * leaves it, and a choice closes it and calls `onPick(value)`. Nothing is created until the user chooses, and an entry with no
+ * leaves it, a click anywhere outside the button and the menu closes it (the focus stays where the click put it), and a choice
+ * closes it and calls `onPick(value)`. The listener on the document exists only while the menu is open, and `destroy` takes it off. Nothing is created until the user chooses, and an entry with no
  * choice to make is not drawn.
  */
 
@@ -16,11 +17,13 @@
  * @param {() => Array<{value: string, label: string, source?: string}>} opts.entries - the entries, read each time the menu opens
  * @param {(value: string) => void} opts.onPick - the entry chosen
  * @returns {{element: HTMLElement, button: HTMLButtonElement, menu: HTMLElement, close: () => void, paint: () => void,
- *   isOpen: () => boolean, setDisabled: (disabled: boolean, title?: string) => void}}
+ *   isOpen: () => boolean, destroy: () => void, setDisabled: (disabled: boolean, title?: string) => void}}
  */
 export function createAddMenu({ D, id, label, className = '', entries, onPick }) {
     const { el } = D;
     let open = false;
+    /** A press outside the menu's wrap closes it; the focus is left to the click. */
+    const outside = (e) => { if (!element.contains(e.target)) close(); };
 
     const button = el('button', { type: 'button', class: `btn btn-sm btn-outline-primary cgrp-add${className ? ` ${className}` : ''}`,
         aria: { haspopup: 'menu', expanded: 'false', controls: `cgrp-add-menu-${id}` }, on: { click: toggle } }, label);
@@ -57,12 +60,15 @@ export function createAddMenu({ D, id, label, className = '', entries, onPick })
             }
         }
         menu.hidden = !open;
+        document.removeEventListener('pointerdown', outside, true);
+        if (open) document.addEventListener('pointerdown', outside, true);
         button.setAttribute('aria-expanded', open ? 'true' : 'false');
     }
 
     return {
         element, button, menu, close, paint,
         isOpen: () => open,
+        destroy() { open = false; document.removeEventListener('pointerdown', outside, true); },
         setDisabled(disabled, title = '') { button.disabled = !!disabled; button.title = disabled ? title : ''; }
     };
 }
