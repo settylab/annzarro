@@ -1663,7 +1663,7 @@ export async function refocusAxisOnEntity(
     } else if (settings[axis].column !== focusedEntity) {
       settings[axis].column = focusedEntity;
       updateMenueLabelsForFocus(focusedEntity, entityType, axis);
-      if (data && data.generation === null) {
+      if (data && (data.generation === null || data.large)) {
         refreshPlot();
         return;
       }

@@ -55,6 +55,7 @@ import { buildPointIndexSliced } from '../../utils/point-index.js';
 import { attachLargeInteraction, detachLargeInteraction, highlightLargeFocus, applyPendingClick } from './large-interact.js';
 import { updateColorControlsVisibility, updateColorSliderUI } from './panel-ui-update.js';
 import { colourTitle } from '../../utils/plot-titles.js';
+import { VOCABULARY } from '../../utils/vocabulary.js';
 import { proxyMarkerSize, legendOptionsIntoLayout, legendTitleFontSize } from '../../utils/legend-options.js';
 import { usableUnsPalette, unsPaletteTag, UNS_PALETTE_TAG } from '../../utils/uns-palette.js';
 import { GROUP_COLOURS, LEGEND_NAMES, grouped, groupOf, groupLegendName, categoryCount, colourGroupKey } from '../../utils/categories.js';
@@ -112,7 +113,7 @@ export async function loadSeries(s, datasetPath, structure, signal, { axis = nul
       unit: 'cells', signal });
     return got.type === 'categorical' ? providerCategories(got) : { values: got.vector };
   }
-  if (s.type === 'obsp') return loadObspSeries(s, datasetPath, signal);
+  if (s.type === 'obsp') return loadObspSeries(s, datasetPath, signal, role);
   if (s.type === 'obsm') {
     const v = await DataManager.loadVector(`${Config.API.OBSM}/${s.key}`,
       { dataset_path: datasetPath, column_name: String(s.column) }, signal);
@@ -151,13 +152,13 @@ export async function loadSeries(s, datasetPath, structure, signal, { axis = nul
  * `format=sparse`) and spread over one number per cell, NaN where there is none. `have` says how many there are.
  * Thrown with a coverage when no cell is clicked yet, or the cell cannot be read.
  */
-async function loadObspSeries(s, datasetPath, signal) {
+async function loadObspSeries(s, datasetPath, signal, role) {
   const total = (DataManager.getCells() || []).length;
   const source = seriesSource(s);
   const stop = (reason, detail) => Object.assign(new Error(detail), {
     coverage: Coverage.missing(reason, detail, { source, unit: 'cells', total }) });
   if (!s.key) throw stop(GAP.UNAVAILABLE, 'this dataset has no obsp matrices');
-  if (!s.column) throw stop(GAP.UNFOCUSED, 'click a cell: its row of this matrix colors the plot');
+  if (!s.column) throw stop(GAP.UNFOCUSED, VOCABULARY.obspRow.needsClick(role));
   const cell = await DataManager.locateCell(s.column);
   if (!DataManager.cellRowParams(cell)) throw stop(GAP.UNAVAILABLE, `the cell "${s.column}" cannot be read`);
   const row = await DataManager.loadObspRow({ datasetPath, obspKey: s.key, cell, signal });
@@ -784,9 +785,15 @@ async function _drawLargePlot(plotContainer, settings, data, container, id, sign
   }, 'cells');
   // an obsp row colors the cells it has a value for: how many that is, whatever Hide NaN does with the rest
   const haveGap = cs && typeof cs.have === 'number' && cs.have < n
-    ? Coverage.partial(cs.have, n, GAP.EMPTY, `${exactCount(cs.have)} of ${compactCount(n)} cells have a value`,
+    ? Coverage.partial(cs.have, n, GAP.EMPTY, VOCABULARY.obspRow.colors(exactCount(cs.have), compactCount(n)),
       { source: seriesSource(settings.color), unit: 'cells' }).asDescribing() : null;
-  const parts = [drawn, colourGap, haveGap].filter(Boolean);
+  // an obsp row on an axis places only the cells it has a value for (with both axes, those with both): the rest are not drawn
+  const onAxes = [xs, ys].some(a => a && typeof a.have === 'number');
+  const placed = n - only.coords;
+  const axisGap = onAxes && placed < n
+    ? Coverage.partial(placed, n, GAP.EMPTY, VOCABULARY.obspRow.drawn(exactCount(placed), compactCount(n)),
+      { source: seriesSource(xs && typeof xs.have === 'number' ? settings.x : settings.y), unit: 'cells' }) : null;
+  const parts = [drawn, colourGap, haveGap, axisGap].filter(Boolean);
   const coverage = withSubsetCoverage(parts.length > 1 ? Coverage.merge(parts, 'cells') : drawn);
   // Drawn from nothing, not into the graph shown: a Plotly.react into the
   // drawn large plot kept the old plot's calc and scene beside the new one
