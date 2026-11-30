@@ -1024,3 +1024,11 @@ test('an old link whose levels were hand-ordered shows the engine\'s order, whic
     assert.deepEqual(ord.all.map((g) => g.index), rd.groups.map((_, i) => i));
     assert.deepEqual(ord.levels, [levels]);
 });
+
+test('a level hidden as a small group has cells and is no empty group; a level with no cell is', () => {
+    const levels = ['c:A', 'c:B', 'c:C'];
+    const { ord } = orderOf({ partitionings: [obs('x')], small: { threshold: 10, mode: 'hide' } },
+        [{ levels, counts: [50, 5, 0], categories: levels }], [[['c:A'], 50]]);
+    assert.deepEqual(keysIn(ord), ['c:A', 'c:C'], 'B (5 cells, hidden) is not a group of any kind; C has no cell');
+    assert.deepEqual(ord.all.map((g) => g.index), [0, -1]);
+});

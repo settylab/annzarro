@@ -44,6 +44,8 @@ CASES = [
     ("x", dict(x=cc.CELL_TYPE)),
     ("x", dict(x=cc.CELL_TYPE, split=cc.CONDITION)),
     ("x", dict(x={"source": CT, "levels": ["c:T cell", "c:B cell", "c:Gone"]})),
+    # a kept list that leaves the rest out: the grouping's axis leaves those cells out too, so no "no value" bar appears
+    ("x", dict(x={"source": CT, "levels": ["c:T cell", "c:B cell"], "rest": "exclude"})),
     ("x", dict(x=cc.CELL_TYPE, color={"palette": "tab10"})),
     ("x", dict(x=cc.CELL_TYPE, split=cc.CONDITION, color={"palette": "tab10"})),
     ("x", dict(x={"source": CT, "colors": {"overrides": {"c:T cell": "#ff0000"}}})),
@@ -54,7 +56,7 @@ CASES = [
     ("split", dict(x=cc.CONDITION, split={"source": CT, "levels": ["c:T cell", "c:B cell"]})),
     ("y", dict(mode="heatmap", x=cc.CONDITION, y=cc.CELL_TYPE)),
 ]
-IDS = ["x-plain", "x-split", "x-kept-absent", "x-palette", "x-palette-split", "x-overrides",
+IDS = ["x-plain", "x-split", "x-kept-absent", "x-kept-exclude", "x-palette", "x-palette-split", "x-overrides",
        "color-by", "color-by-palette", "color-by-overrides", "color-by-kept", "y-heatmap"]
 
 
@@ -81,17 +83,6 @@ def test_color_by_is_switched_with_its_message_and_one_undo_step(page, served):
     page.click(f"{S} .ccnt-switch-note__undo")
     cc._drawn(page, "bar", "c.split.source.type === 'obs'")
     assert cc._config(page)["split"] == cc.CELL_TYPE
-
-
-def test_an_input_that_leaves_its_unticked_levels_out_cannot_be_switched_and_says_why(page, served):
-    # the case held for the seam fix: the grouping's axis would draw the excluded cells as a "no value" bar
-    cc._open(page, served, {CC: cc._count(mode="bar", x={"source": CT, "levels": ["c:T cell", "c:B cell"], "rest": "exclude"})})
-    cc._drawn(page, "bar")
-    page.click(f"{S} [data-input='x'] .ccnt-choose")
-    page.wait_for_selector(f"{POP} .ccnt-make-grouping")
-    assert page.is_disabled(f"{POP} .ccnt-make-grouping")
-    assert "no value" in page.get_attribute(f"{POP} .ccnt-make-grouping", "title")
-    assert _grouping_ids(page) == []
 
 
 def test_other_and_no_value_stay_the_themes_grey(page, served):

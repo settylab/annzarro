@@ -1310,7 +1310,6 @@ const orderInPlots = Object.freeze({
     columnHelp: "A column's levels keep the dataset's names and order. To rename or reorder them, use a Cell Grouping.",
     makes: (title, row) => `Makes the grouping "${title}" beside this plot and uses it for ${row}. The plot looks the same.`,
     switched: (row, title) => `${row} now uses the grouping "${title}".`,
-    keepsRestOut: 'This input leaves its unticked levels out. A grouping would count them as "no value", so the plot would change.',
     switchStep: (title, row) => `use grouping ${title} for ${row}`,
     untickEmpty: 'Untick empty groups',
     untickEmptyTitle: 'Untick the groups with 0 cells',
