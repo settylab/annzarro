@@ -18,6 +18,7 @@
  * changed (Keep, Choose another) and one that is gone (Choose another).
  */
 import { drawPlaceholder } from './panel-surface.js';
+import { announcePanelsChanged } from './panels-changed.js';
 import { Coverage, GAP } from './coverage.js';
 import { describeSource, paintProgress, sentenceOf, coverageKindOf, durationText, timeLeftText, queueOf } from './source-notices.js';
 import { actions } from './source-actions.js';
@@ -112,7 +113,7 @@ function menuReply(id) {
                 const reply = snap.values && snap.values.reply ? snap.values.reply : null;
                 if (reply === held.reply) return;
                 held.reply = reply;
-                if (typeof document !== 'undefined') document.dispatchEvent(new CustomEvent('annzarro:panels-changed'));
+                announcePanelsChanged();
             }
         });
         const snap = held.handle.read();
@@ -123,10 +124,12 @@ function menuReply(id) {
         held.off = groupSources().sources.onSource(id, () => {
             const names = held.reply ? groupSources().sources.namesOf(id, held.reply) : null;
             const title = groupingTitle({ key: id });
-            if (names === held.names && title === held.title) return;
+            // the names by value: an answer made again with the same names is no change (and, said as one, would call the menus again for ever)
+            const same = names === held.names || (!!names && !!held.names && names.length === held.names.length && names.every((n, i) => n === held.names[i]));
+            if (same && title === held.title) return;
             held.names = names;
             held.title = title;
-            if (typeof document !== 'undefined') document.dispatchEvent(new CustomEvent('annzarro:panels-changed'));
+            announcePanelsChanged();
         });
         held.names = held.reply ? groupSources().sources.namesOf(id, held.reply) : null;
     }
