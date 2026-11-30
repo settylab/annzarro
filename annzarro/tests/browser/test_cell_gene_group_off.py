@@ -124,3 +124,19 @@ def test_3d_draws_the_columns_that_are_on(page, served):
     _open(page, served, {P: _plot_cfg(view="3d"), S1: _sig(S1, "Markers", [GENE]), GA: _grouping([OFF])}, open_ids=(P, S1))
     _drawn(page)
     assert _groups(page) == 5
+
+
+def test_a_click_on_the_column_where_the_group_that_is_off_stood_opens_the_group_drawn_there(page, served):
+    from annzarro.tests.browser.test_cell_gene_clicks import _tick  # noqa: E402
+    _open(page, served, {P: _plot_cfg(), S1: _sig(S1, "Markers", [GENE]), GA: _grouping([OFF])}, open_ids=(P, S1))
+    _drawn(page)
+    ticks = page.evaluate("(s) => document.querySelector(s + ' .cgene-plot').layout.yaxis.ticktext", TP)
+    at = TYPES.index("NK cell")
+    drawn = ticks[at]
+    assert drawn == TYPES[at + 1] and "NK cell" not in ticks, "the group after NK cell stands where NK cell would"
+    page.mouse.click(*_tick(page, "y", index=at))
+    page.wait_for_selector(f"{MENU}:not([hidden])")
+    assert page.inner_text(f"{MENU} .cgene-group-menu__head").lower() == drawn.lower()
+    page.click(f"{MENU} [role='menuitem']")
+    page.wait_for_selector(f'.tile[data-tile-id="{GA}"]', timeout=30000)
+    assert page.locator(f"{MENU}").is_hidden()
