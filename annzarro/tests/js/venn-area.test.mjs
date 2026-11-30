@@ -101,6 +101,9 @@ test('3. zero stays zero: a region without cells has no area, no arc and no labe
             assert.equal(r.area, 0, `${name} region ${r.code} has no cells and no area`);
             assert.equal(r.exists, false, `${name} region ${r.code} does not exist`);
         }
+        // sets with nothing in common are kept at the visible gap, not wherever the fit left them: the picture is compact
+        const width = maxOf(layout.circles.map((c) => c.x + c.r)) - minOf(layout.circles.map((c) => c.x - c.r));
+        assert.ok(width < 2 * layout.circles.reduce((a, c) => a + c.r, 0) + 0.5, `${name}: ${width} wide`);
     }
 });
 
@@ -291,4 +294,20 @@ test('15. the set\'s size is in its name, in both Venn layouts', () => {
     const big = plotOf([6671, 0, 0, 0, 0, 0, 0], 1);
     big.sets[0].name = 'in Old';
     assert.equal(D.buildFigure(big, LIGHT).layout.annotations.find((a) => /^A · /.test(a.text)).text, 'A · in Old (6,671)');
+});
+
+test('the fit is fast and memoised: each canonical case under 250 ms the first time (about 10 to 40 ms measured), and none the second', () => {
+    const times = [];
+    for (const [name, counts] of Object.entries(CASES)) {
+        const fresh = counts.map((v) => v + 7919);   // counts no earlier test used, so the memo is cold
+        const t0 = performance.now();
+        layoutOf(fresh);
+        const first = performance.now() - t0, t1 = performance.now();
+        layoutOf(fresh);
+        const second = performance.now() - t1;
+        times.push(`${name} ${first.toFixed(0)}ms`);
+        assert.ok(first < 250, `${name}: ${first} ms`);
+        assert.ok(second < 5, `${name} again: ${second} ms`);
+    }
+    console.log(`# fit times: ${times.join(', ')}`);
 });

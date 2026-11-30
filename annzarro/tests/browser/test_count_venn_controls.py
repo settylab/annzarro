@@ -333,3 +333,50 @@ def test_a_resized_plot_keeps_every_count_the_labels_follow_its_size(page, serve
             const t = p._fullData.find(d => d.name === 'regions');
             const n = Array.from(t.text).filter(Boolean).length + p._fullLayout.annotations.filter(a => a.showarrow).length;
             return n >= {sum(1 for c, v in brute.items() if c > 0 and v > 0)}; }}""", S)
+
+
+# ------------------------------------------------------------------ V1b: a poor fit is said and offered, and no layout falls back
+
+TAG = """(s) => { const t = document.querySelector(s + ' .ps-tag[data-tag="ccnt-venn-fit"]'); return t ? { text: t.textContent.trim(), title: t.getAttribute('title') || '' } : null; }"""
+CT = {"type": "obs", "key": "cell_type"}
+
+
+def _levels(*names):
+    return {"source": CT, "member": {"levels": [f"c:{n}" for n in names]}}
+
+
+# circles can be laid out for these counts (every region that has cells exists, none that has not) but cannot follow them: 7% off
+POOR = [_levels("B cell", "T cell"), _levels("NK cell", "Monocyte"), _levels("T cell", "NK cell", "Platelet")]
+# three sets that pairwise overlap and never all three together, with nothing of one set alone: no circles draw it at all
+NONE = [_levels("B cell", "T cell"), _levels("T cell", "NK cell"), _levels("B cell", "NK cell")]
+
+
+def test_a_poor_fit_is_said_in_the_strip_and_one_step_shows_equal_circles(page, served):
+    _open(page, served, {CC: _count(mode="venn", sets=POOR, vennArea=True)})
+    _drawn(page, "venn")
+    until(page, "(s) => !!document.querySelector(s + ' .ccnt-plot')._fullData", S)
+    until(page, f"(s) => !!({TAG})(s)", S)
+    assert page.evaluate(TAG, S)["text"] == "Poor fit"
+    fig = _figure(page)
+    assert fig["sentence"] and ("do not follow the counts well" in fig["sentence"] or "approximate" in fig["sentence"]), fig["sentence"]
+    steps = _undo_steps(page)
+    page.click(f"{S} .ps-tag[data-tag='ccnt-venn-fit']")
+    page.click("text=Show equal circles")
+    _drawn(page, "venn", "c.vennArea === undefined")
+    assert _undo_steps(page) == steps + 1
+    _wait_text(page, "f.radii.every(r => r === 1)")
+    assert page.evaluate(TAG, S) is None
+    page.click(f"{S} .ccnt-undo")
+    _drawn(page, "venn", "c.vennArea === true")
+
+
+def test_counts_that_no_circles_can_draw_fall_back_to_equal_circles_with_the_reason_and_the_option_stays_on(page, served):
+    _open(page, served, {CC: _count(mode="venn", sets=NONE, vennArea=True)})
+    _drawn(page, "venn")
+    until(page, "(s) => !!document.querySelector(s + ' .ccnt-plot')._fullData", S)
+    _wait_text(page, "f.sentence !== null")
+    fig = _figure(page)
+    assert fig["sentence"].startswith("Areas cannot follow these counts: ") and fig["sentence"].endswith("Showing equal circles."), fig["sentence"]
+    assert _fixed(fig) and fig["radii"] == [1, 1, 1]
+    assert _config(page)["vennArea"] is True, "the stored option stays on: the proportional picture returns when the data allows"
+    until(page, f"(s) => !!({TAG})(s)", S)
