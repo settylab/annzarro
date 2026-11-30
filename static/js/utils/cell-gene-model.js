@@ -205,7 +205,8 @@ export function restCounts(moments, groups) {
 
 /**
  * Mean difference vs. rest (A5 P1): a group's mean minus the mean of every other group's cells. The universe is summed over
- * EVERY group of `moments`, drawn or not: a group the plot leaves out (the group off switch, later) stays in every rest. NaN
+ * the groups of `moments` it is given; the Cell-Gene Plot gives it the groups that are on (utils/drawn-groups.js), so a group that
+ * is turned off is in no rest. NaN
  * where the group or its rest has no cell with a value. No clip, no pseudocount; the layer's own units.
  * @param {Float64Array} moments - groups x 5, one feature
  * @param {number} groups
@@ -227,20 +228,17 @@ export function meanVsRest(moments, groups) {
 
 /**
  * The groups a difference against so few cells mostly shows those cells: a group, or its rest, with fewer than `threshold`
- * cells (and more than none). Only groups with `shown[g]` set are listed when `shown` is given; the cells of a group that
- * is not shown still count in the rest of every other.
+ * cells (and more than none), over the groups of `moments`.
  * @param {Float64Array} moments - groups x 5 (the counts are read)
  * @param {number} groups
  * @param {number} threshold - the grouping's small-group threshold
- * @param {ArrayLike<number>|null} [shown]
  * @returns {number[]} group indices
  */
 // export-unused-ok: the strip's Few cells tag (cell-gene.js)
-export function fewCells(moments, groups, threshold, shown = null) {
+export function fewCells(moments, groups, threshold) {
     const { n, rest } = restCounts(moments, groups);
     const out = [];
     for (let g = 0; g < groups; g++) {
-        if (shown && !shown[g]) continue;
         if ((n[g] > 0 && n[g] < threshold) || (rest[g] > 0 && rest[g] < threshold)) out.push(g);
     }
     return out;

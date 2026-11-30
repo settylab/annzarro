@@ -1368,8 +1368,12 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
             // Mean difference vs. rest: the counts of each side, said as the strip's tags (A5 P1)
             const vsRecipe = shownRecipe() || {};
             const vsGroup = axisGrouping();
-            _vsRest = vsRestNotes({ stats: [_config.color.stat, _config.height ? _config.height.stat : null], groups: values.reply.groups || [],
-                names: groupSources().sources.namesOf(axisId(), values.reply),
+            // the groups that are on (the plot's own width, utils/drawn-groups.js): a group that is off is in no rest
+            const vsOrd = groupSources().sources.orderOf(axisId(), values.reply);
+            const vsMap = drawnGroups(vsOrd, values.reply.groups);
+            _vsRest = vsRestNotes({ stats: [_config.color.stat, _config.height ? _config.height.stat : null], groups: drawn,
+                names: narrowGroups(groupSources().sources.namesOf(axisId(), values.reply), vsMap),
+                off: vsMap && vsOrd ? { groups: vsOrd.status.offGroups, cells: vsOrd.status.offCells } : null,
                 threshold: effectiveSmall(vsRecipe).threshold, factors: (vsRecipe.partitionings || []).length,
                 title: vsGroup ? vsGroup.getTitle() : ((vsRecipe.partitionings || [])[0] || { source: {} }).source.key || '' });
             setStatusTag(_dom.plot, 'cgene-fewcells', _vsRest.few);

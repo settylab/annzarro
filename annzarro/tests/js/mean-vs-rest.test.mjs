@@ -1,7 +1,6 @@
 /**
  * "Mean difference vs. rest" of the Cell-Gene Plot (A5 P1): the numbers against NumPy (tests/data/golden/mean_vs_rest.json, written by
- * tests/data/make_mean_vs_rest_golden.py from the cells, never from the moments), the sum over EVERY group of the reply (the hook
- * the group off switch will rely on), the counts of each side and the few-cells rule.
+ * tests/data/make_mean_vs_rest_golden.py from the cells, never from the moments), the groups it is given (the Cell-Gene Plot gives it the groups that are on), the counts of each side and the few-cells rule.
  *
  * Run:  node --test annzarro/tests/js/mean-vs-rest.test.mjs
  */
@@ -42,7 +41,8 @@ test('the golden file has every case the design names', () => {
 
 test('mean_vs_rest equals NumPy for every gene and group of every case, NaN exactly where NumPy has no value', () => {
     let checked = 0;
-    for (const c of golden.cases) {
+    // the cases with groups off are drawn through narrowMoments, below
+    for (const c of golden.cases.filter((k) => !k.off)) {
         c.moments.forEach((gene, j) => {
             const moments = flat(gene);
             const got = M.statisticColumn('mean_vs_rest', moments, c.groups);
@@ -74,7 +74,7 @@ test('a group holding every grouped cell has no rest: every value is NaN', () =>
     for (const gene of c.moments) assert.ok(Number.isNaN(M.statisticColumn('mean_vs_rest', flat(gene), 1)[0]));
 });
 
-test('HOOK: the rest is summed over EVERY group of the reply, drawn or not (the group off switch relies on it)', () => {
+test('the rest is the other groups of the moments given: leaving a group out changes the value', () => {
     const c = byName('plain');
     const j = 0;
     const all = flat(c.moments[j]);
@@ -99,15 +99,14 @@ test('restCounts: the cells of each group and of its rest', () => {
     assert.deepEqual(Array.from(rest), c.sizes.map((s) => total - s));
 });
 
-test('fewCells: groups where the group or its rest has fewer than the threshold cells, 0 cells excepted; `shown` leaves a group out of the list only', () => {
+test('fewCells: groups where the group or its rest has fewer than the threshold cells, 0 cells excepted', () => {
     const moments = Float64Array.from([5, 0, 0, 0, 0, 40, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0, 0, 100, 0, 0, 0, 0]);
     // groups of 5, 40, 0, 3 and 100 cells
     assert.deepEqual(M.fewCells(moments, 5, 10), [0, 3]);
-    assert.deepEqual(M.fewCells(moments, 5, 10, [1, 1, 1, 0, 1]), [0], 'a group that is not shown is not listed');
-    // the cells of an unshown group still count in every rest
+    // over the moments given: a group that is off is not among them
     const small = Float64Array.from([50, 0, 0, 0, 0, 5, 0, 0, 0, 0]);
     assert.deepEqual(M.fewCells(small, 2, 10), [0, 1], 'the rest of the big group is 5 cells');
-    assert.deepEqual(M.fewCells(small, 2, 10, [1, 0]), [0], 'group 1 off: it is not listed, its 5 cells still make the big group\'s rest few');
+    assert.deepEqual(M.fewCells(small.slice(0, 5), 1, 10), [], 'group 1 off: the big group has no rest, so no few-cells note');
     assert.deepEqual(M.fewCells(small, 2, 4), []);
 });
 
@@ -214,9 +213,8 @@ test('Few cells: one group, the rest of one group, several; and nothing when bot
     assert.equal(one.title, "'G2' has 3 cells. A difference against so few cells mostly shows those cells.");
     const rest = notes([4, 5]).few;
     assert.equal(rest.title, '2 groups have fewer than 10 cells, in the group or in its rest. Their differences mostly show those cells.');
-    // with a group not drawn (off, later) only the groups drawn are listed; the rest of the big one still has the 4 cells of the other
-    const hidden = notes([6000, 4], { shown: [1, 0] }).few;
-    assert.equal(hidden.title, "The rest of 'G0' has 4 cells. A difference against so few cells mostly shows those cells.");
+    const hidden = notes([6000, 4]).few;
+    assert.equal(hidden.title, "2 groups have fewer than 10 cells, in the group or in its rest. Their differences mostly show those cells.");
     const several = notes([500, 3, 4]).few;
     assert.equal(several.title, '3 groups have fewer than 10 cells, in the group or in its rest. Their differences mostly show those cells.');
 });
@@ -247,4 +245,46 @@ test('nothing is said when neither Color nor Height is the statistic', () => {
     const n = ST.vsRestNotes({ stats: ['mean', undefined], groups: reply([3, 5]), names: ['A', 'B'], threshold: 10, factors: 2, title: 'G' });
     assert.deepEqual(n, { few: null, noRest: null, rest: null });
     assert.notEqual(ST.vsRestNotes({ stats: ['mean', 'mean_vs_rest'], groups: reply([3, 5]), names: ['A', 'B'], threshold: 10, factors: 1, title: 'G' }).few, null);
+});
+
+// --- groups turned off (group-off-rev3-082.md S2c-v) ----------------------------------------------------------------
+
+const { drawnGroups, narrowMoments } = await import('../../../static/js/utils/drawn-groups.js');
+const ordOf = (groups, off) => ({ all: Array.from({ length: groups }, (_, i) => ({ index: i, off: off.includes(i), small: false })), groups: Int32Array.from({ length: groups }, (_, i) => i) });
+
+for (const c of golden.cases.filter((k) => k.off)) {
+    test(`vs rest with groups off, through narrowMoments: ${c.name}`, () => {
+        const map = drawnGroups(ordOf(c.groups, c.off), Array.from({ length: c.groups }, () => ({})));
+        assert.equal(map.count, c.groups - c.off.length);
+        for (let j = 0; j < c.moments.length; j++) {
+            const narrowed = narrowMoments(flat(c.moments[j]), map);
+            const col = M.statisticColumn('mean_vs_rest', narrowed, map.count);
+            for (let d = 0; d < map.count; d++) {
+                const g = map.index[d];
+                const want = c.expected[j][g];
+                if (want === null) { assert.ok(Number.isNaN(col[d]), `gene ${j} group ${g} has no value`); continue; }
+                assert.ok(Math.abs(col[d] - want) <= bound(narrowed, map.count, d, want), `gene ${j} group ${g}: ${col[d]} vs ${want}`);
+            }
+            // the full-width moments would give the old value: the off group's cells are in the universe
+            if (c.off.length) {
+                const wide = M.statisticColumn('mean_vs_rest', flat(c.moments[j]), c.groups);
+                const g = map.index[0];
+                if (c.expected[j][g] !== null && c.sizes[c.off[0]] > 0) assert.ok(Math.abs(wide[g] - c.expected[j][g]) > 1e-9 || c.moments[j][c.off[0]][1] === 0, 'wide moments are not the answer');
+            }
+        }
+    });
+}
+
+test('the rest sentences with groups off: one factor names what it leaves out, two or more factors say the rest is of the groups that are on', () => {
+    const off = { groups: 2, cells: 212 };
+    assert.equal(notes([500, 300], { off }).rest, 'The rest leaves out the 2 groups that are turned off (212 cells).');
+    assert.equal(notes([500, 300], { off: { groups: 1, cells: 1200 } }).rest, 'The rest leaves out the group that is turned off (1,200 cells).');
+    assert.equal(notes([500, 300, 40], { off, factors: 2 }).rest, "The rest is all 2 other groups of 'Grouping 1' that are on, not only the other levels of one factor.");
+    assert.equal(notes([500, 300, 40], { factors: 2 }).rest, "The rest is all 2 other groups of 'Grouping 1', not only the other levels of one factor.");
+    assert.equal(notes([500, 300]).rest, null);
+});
+
+test('with one group left on there is no rest', () => {
+    const one = notes([500], { off: { groups: 3, cells: 100 } });
+    assert.equal(one.noRest.text, 'No rest');
 });
