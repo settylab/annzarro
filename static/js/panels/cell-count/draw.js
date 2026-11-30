@@ -389,7 +389,8 @@ function rectFigure(config, table, opts) {
             return stepsOf === 1 ? base : faded(base, opts.theme.bgColor, FADE_FROM + (1 - FADE_FROM) * ((s + 1) / stepsOf));
         }));
         Object.assign(trace, { colorscale: steppedScale(colors), zmin: -0.5, zmax: colors.length - 0.5, showscale: false });
-        top.levels.forEach((id) => extra.push({
+        // the legend lists the factor's levels in the grouping's order when it is one (the cells keep the level's own number)
+        baseOrder({ levels: top.levels, info: top.info }, top.levels.length).map((i) => top.levels[i]).forEach((id) => extra.push({
             type: 'scatter', mode: 'markers', x: [null], y: [null], name: esc(names.get(id) || id), hoverinfo: 'skip',
             marker: { symbol: 'square', size: 10, color: topColour(id) }
         }));

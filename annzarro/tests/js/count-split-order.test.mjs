@@ -84,3 +84,10 @@ test('a density with a Color by draws its curves in the grouping\'s order, each 
     const peakBin = (t) => t.y.reduce((best, v, i) => (v > t.y[best] ? i : best), 0);
     assert.deepEqual(Object.fromEntries(curves.map((t) => [t.name, peakBin(t)])), { Alpha: 1, Beta: 4, Gamma: 7 }, 'each curve is its own group\'s, whatever its place');
 });
+
+test('a heatmap\'s Most frequent level of a grouping lists its legend in the grouping\'s order', () => {
+    const config = norm({ mode: 'heatmap', x: obs('a'), y: obs('b'), value: { kind: 'top_level', factor: grouping } });
+    const table = tableOf(config, { axes: [{ levels: ['c:p', 'c:q'] }, { levels: ['c:u', 'c:v'] }, GROUPS], counts: Array.from({ length: 12 }, (_, i) => i + 1), n_counted: 78 }, ['x', 'y', 'factor']);
+    const fig = D.countFigure(config, table, opts());
+    assert.deepEqual(fig.data.filter((t) => t.type === 'scatter' && t.name).map((t) => t.name), IN_ORDER);
+});

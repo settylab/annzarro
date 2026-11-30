@@ -222,7 +222,11 @@ export function densityFigure(config, table, opts) {
     }
     if (layers.points && opts.points) {
         // each cell a point at its place, drawn over the other layers; the points' own hover is off, the grid's is the hover
-        const pts = opts.points;
+        // the points carry each cell's level as the table lists it; the layers, colours and densities here are in the grouping's order
+        // (`levels`), so a cell's level is its place in that order: the points of a level are drawn in that level's colour and place
+        const place = sa >= 0 ? Int16Array.from({ length: table.dims[sa] }, () => -1) : null;
+        if (place) levels.forEach((s, i) => { place[s] = i; });
+        const pts = place && opts.points.level ? { ...opts.points, level: Int16Array.from(opts.points.level, (l) => (l >= 0 && l < place.length ? place[l] : -1)) } : opts.points;
         const one = sa < 0;
         if (!layers.image && !contoured) {
             levels.forEach((s, i) => data.push({ ...base(i, s), type: 'heatmap', showscale: false, zmin: lo, zmax: hi,
