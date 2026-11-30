@@ -156,7 +156,7 @@ for (const [name, spec] of Object.entries(SPECS)) {
                 for (const camera of GRID) {
                     for (const a of S3.sceneLabels({ ...spec, options }, camera).filter((x) => / label$/.test(x.name) && /^[xy] /.test(x.name))) {
                         if (a.xanchor === 'center' && !a.textangle) continue;
-                        const b = boxOf(a, widthOf(a), (spec.font.size || 12) * 1.3);
+                        const b = boxOf(a, widthOf(a), S3.boxHeight(spec.font.size || 12));
                         // the distance of the tick (the origin) from the centre line
                         const off = Math.abs(b.centre.x * b.d.y - b.centre.y * b.d.x);
                         assert.ok(off <= 1, `${name} ${rotation} ${a.name} ${JSON.stringify(camera.eye)}: ${off.toFixed(2)} px off the tick`);
@@ -198,7 +198,7 @@ for (const [name, spec] of Object.entries(SPECS)) {
                 };
                 const boxes = list.filter((a) => / label$/.test(a.name) && /^[xy] /.test(a.name)).map((a) => {
                     const at = px(a);
-                    const b = boxOf(a, widthOf(a), lineH);
+                    const b = boxOf(a, widthOf(a), S3.boxHeight(spec.font.size || 12));
                     const hx = (b.width * Math.abs(b.d.x) + b.height * Math.abs(b.d.y)) / 2;
                     const hy = (b.width * Math.abs(b.d.y) + b.height * Math.abs(b.d.x)) / 2;
                     // the box as Plotly draws it: its bounding box

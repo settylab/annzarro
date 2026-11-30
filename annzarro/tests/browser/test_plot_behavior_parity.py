@@ -359,9 +359,7 @@ def test_a_rotated_label_is_centred_on_its_tick(page, served, panel, view, rotat
             t = math.radians(b["angle"])
             dx, dy = math.cos(t), math.sin(t)
             off = abs((b["cx"] - b["tickX"]) * dy - (b["cy"] - b["tickY"]) * dx)
-            # the placement models the box as the font size's 1.3 lines; Plotly's own box is a pixel or two taller (17 px at 12 px
-            # text), which moves the centre line by half of that at most: 1.5 px
-            assert off <= 1.5, f"{camera['eye']}: the centre line of {b['name']} is {off:.1f} px off its tick"
+            assert off <= 1, f"{camera['eye']}: the centre line of {b['name']} is {off:.1f} px off its tick"
             ends = [math.hypot(b["cx"] + k * b["w"] / 2 * dx - b["tickX"], b["cy"] + k * b["w"] / 2 * dy - b["tickY"]) for k in (-1, 1)]
             gaps.append(min(ends))
     assert len(gaps) >= 8
