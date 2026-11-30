@@ -12,7 +12,7 @@ scaling, the order or the style asks the server for nothing.
 
 ```{figure} ../_static/screens/user-guide/cellgene-overview.png
 :class: screenshot
-:alt: A Cell-Gene Plot of two gene signatures over 19 cell types, with numbered parts: Groups (1), Mode (2), Color (3), Size (4), Scale (5), Add genes (6), the section list (7), and the toolbar row with 3D (8), Swap axes (9), Cluster (10), Color (11), Undo (12) and Plot Options (13). The dots are coloured by the mean and sized by the fraction of cells.
+:alt: A Cell-Gene Plot of two gene signatures over 19 cell types, with numbered parts: Groups (1), Mode (2), Color (3), Size (4), Scale (5), Add genes (6), the section list (7), and the toolbar row with 3D (8), Swap axes (9), Cluster (10), Values (11), Undo (12) and Plot Options (13). The dots are coloured by the mean and sized by the fraction of cells.
 
 A Cell-Gene Plot. The control row: **Groups** (1), **Mode** (2), **Color** (3), **Size** (4), **Scale** (5) and **Add genes ▾** (6), then the sections (7). The toolbar row: **3D** (8), **Swap axes** (9), **Cluster ▾** (10), **Values ▾** (11), **Undo** (12) and **Plot Options** (13).
 ```
@@ -173,7 +173,7 @@ compares with its genes' rows. Hover over the section to read the rule in force.
 | Cell count | The group's size. | The gene rows' |
 
 A row on the gene rows' scale is drawn under their colour bar or size legend. The **Sum** row has its own, titled with
-the section and both steps ("cells: Sum; genes: sum"). The plot's **Scale** select z-scores every row, one-row sections
+the section and both steps ("cells: Sum; genes: sum"). The plot's **Scale** menu z-scores every row, one-row sections
 included. The other score methods of a signature (control-adjusted, fraction of genes, % of total) are not drawn as
 Cell-Gene rows; they stay available on a Cell Plot's axes, in a Cell Count Plot, in a Cell Table's columns and as a Cell Grouping's
 score factor.
