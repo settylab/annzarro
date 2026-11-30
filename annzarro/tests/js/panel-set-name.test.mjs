@@ -1,0 +1,20 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+
+const { refusedNameText } = await import("../../../static/js/utils/panel-set-name.js");
+
+test("a name with a markup character is refused, saying which", () => {
+  for (const name of ["a<b", "x=1", "a>b", "<img src=x onerror=1>", '"><svg onload=1>']) {
+    const text = refusedNameText(name);
+    assert.ok(text.length > 0, name);
+    assert.ok(text.includes('"<", ">", "="'), "it names what is refused");
+  }
+  assert.match(refusedNameText("x=1"), /Remove "=" and save/);
+  assert.match(refusedNameText("a<b>"), /Remove "<" and ">" and save/);
+});
+
+test("an ordinary name is not refused", () => {
+  for (const name of ["Fig 1", "T cells_v2", "naïve-B", "", null, undefined, "a.b", "a (b)", "x&y"]) {
+    assert.equal(refusedNameText(name), "", String(name));
+  }
+});
