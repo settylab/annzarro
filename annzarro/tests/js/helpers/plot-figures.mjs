@@ -167,7 +167,7 @@ function countFigure(made, config) {
 // ------------------------------------------------------------------------------------------------ Cell-Gene Plot builders
 
 /** A drawing model of the panel: 3 genes by 2 groups, colored (and sized in dots), with the options' extras as the panel adds them. */
-function geneModel(config, { strips }) {
+function geneModel(config) {
     const rows = 3;
     const groups = 2;
     const color = new Float64Array(rows * groups);
@@ -190,10 +190,11 @@ function geneModel(config, { strips }) {
     };
     // the strips as options.js groupStrips makes them: one per factor, the Group band alone, or none (Color strips)
     const shown = config.colorStrips || 'factors';
-    if (strips && shown === 'factors') {
+    // the grouping has factors to draw as strips whenever Color strips is not none (a case without strips says none in its configuration)
+    if (shown === 'factors') {
         model.annotations.strips = [{ title: 'cell_type', colours: ['#e41a1c', '#377eb8'], levels: ['B', 'T'],
             legend: [{ label: 'B', colour: '#e41a1c' }, { label: 'T', colour: '#377eb8' }, { label: 'NK', colour: '#4daf4a' }] }];
-    } else if (strips && shown === 'group') {
+    } else if (shown === 'group') {
         model.annotations.strips = [{ title: 'Group', colours: ['#e41a1c', '#377eb8'], levels: ['group 0', 'group 1'],
             legend: [{ label: 'group 0', colour: '#e41a1c' }, { label: 'group 1', colour: '#377eb8' }] }];
     }
@@ -207,7 +208,7 @@ function geneModel(config, { strips }) {
 
 function geneFigure(made, config) {
     const look = resolveStyle(config, 'cell-gene');
-    const fig = G.buildFigure(geneModel(config, made), styleTheme(look, PLOT_PALETTES.light));
+    const fig = G.buildFigure(geneModel(config), styleTheme(look, PLOT_PALETTES.light));
     return applyPlotStyle(fig, look, 'cell-gene');
 }
 
@@ -230,7 +231,8 @@ function countCase(mode, view, variant, made, legend) {
         mode, view, legend, base: config, build: (c) => countFigure(made, c) };
 }
 function geneCase(mode, view, strips) {
-    const base = { mode, ...(view === '3d' ? { view: '3d' } : {}) };
+    // a case with no strips says so in its configuration (Color strips: none), as a plot with no strips does
+    const base = { mode, ...(view === '3d' ? { view: '3d' } : {}), ...(strips ? {} : { colorStrips: 'none' }) };
     return { id: `cell-gene-${mode}${view === '3d' ? '-3d' : ''}${strips ? '-legend' : ''}`, group: `cell-gene:${mode}:${view}`, kind: 'cell-gene',
         mode, view, legend: strips, base, build: (c) => geneFigure({ strips }, c) };
 }
