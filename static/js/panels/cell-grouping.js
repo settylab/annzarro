@@ -746,6 +746,7 @@ function createFactors({ D, id, model, on }) {
             closeMenu();
         },
         destroy() {
+            addMenu.destroy();
             for (const old of cards.splice(0)) old.destroy();
             for (const entry of editors.values()) {
                 entry.pop.destroy();
