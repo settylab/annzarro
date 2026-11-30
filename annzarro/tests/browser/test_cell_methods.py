@@ -36,7 +36,7 @@ TT = f'.tile[data-tile-id="{T}"]'
 POP = "[data-popover='methods']"
 OBS = {"type": "obs", "key": "cell_type"}
 AXIS = {"type": "cell-group", "key": GA}
-STATS = ["Z-score mean", "Mean", "Fraction of cells", "Mean of expressing cells", "Sum", "SD"]
+STATS = ["Z-score mean", "Mean", "Mean difference vs. rest", "Fraction of cells", "Mean of expressing cells", "Sum", "SD"]
 
 
 def _grouping(**fields):

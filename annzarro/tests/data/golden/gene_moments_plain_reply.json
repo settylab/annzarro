@@ -1,0 +1,176 @@
+{
+ "csc": {
+  "blocks": {
+   "moments": "4d4bdc164bbb0f52252a72b7e0d3f0b62616e83d7884ae9af22a8d01008b3ac0"
+  },
+  "estimate": {
+   "auto_max_s": 60.0,
+   "coverage": {
+    "entries": 1451,
+    "fraction": 1.0,
+    "known": true,
+    "layer_entries": 1451,
+    "n_group": 50
+   },
+   "entries": 1451,
+   "lane": "heavy",
+   "layout": "csc",
+   "live_max_s": 5.0,
+   "max_s": 600.0,
+   "n_cells": 200,
+   "n_var": 20,
+   "seconds": 0.2,
+   "tier": "auto",
+   "try": {
+    "allowed": true,
+    "max_s": 1800.0,
+    "why": null
+   }
+  },
+  "head": {
+   "blocks": [
+    {
+     "dtype": "float64",
+     "name": "moments",
+     "shape": [
+      20,
+      5
+     ]
+    }
+   ],
+   "group": null,
+   "moments": [
+    "n",
+    "sum",
+    "sumsq",
+    "n_above",
+    "sum_above"
+   ],
+   "n_group": 50,
+   "n_shown": 200,
+   "n_var": 20,
+   "shape": "genes",
+   "thresholds": [
+    0.0
+   ],
+   "type": "result",
+   "version": 1
+  }
+ },
+ "csr": {
+  "blocks": {
+   "moments": "4d4bdc164bbb0f52252a72b7e0d3f0b62616e83d7884ae9af22a8d01008b3ac0"
+  },
+  "estimate": {
+   "auto_max_s": 60.0,
+   "coverage": {
+    "entries": 384,
+    "fraction": 0.26464507236388696,
+    "known": true,
+    "layer_entries": 1451,
+    "n_group": 50
+   },
+   "entries": 384,
+   "lane": "light",
+   "layout": "csr",
+   "live_max_s": 5.0,
+   "max_s": 600.0,
+   "n_cells": 200,
+   "n_var": 20,
+   "seconds": 0.2,
+   "tier": "auto",
+   "try": {
+    "allowed": true,
+    "max_s": 1800.0,
+    "why": null
+   }
+  },
+  "head": {
+   "blocks": [
+    {
+     "dtype": "float64",
+     "name": "moments",
+     "shape": [
+      20,
+      5
+     ]
+    }
+   ],
+   "group": null,
+   "moments": [
+    "n",
+    "sum",
+    "sumsq",
+    "n_above",
+    "sum_above"
+   ],
+   "n_group": 50,
+   "n_shown": 200,
+   "n_var": 20,
+   "shape": "genes",
+   "thresholds": [
+    0.0
+   ],
+   "type": "result",
+   "version": 1
+  }
+ },
+ "dense": {
+  "blocks": {
+   "moments": "4d4bdc164bbb0f52252a72b7e0d3f0b62616e83d7884ae9af22a8d01008b3ac0"
+  },
+  "estimate": {
+   "auto_max_s": 60.0,
+   "coverage": {
+    "entries": 2560,
+    "fraction": 0.64,
+    "known": true,
+    "layer_entries": 4000,
+    "n_group": 50
+   },
+   "entries": 2560,
+   "lane": "light",
+   "layout": "dense",
+   "live_max_s": 5.0,
+   "max_s": 600.0,
+   "n_cells": 200,
+   "n_var": 20,
+   "seconds": 0.2,
+   "tier": "auto",
+   "try": {
+    "allowed": true,
+    "max_s": 1800.0,
+    "why": null
+   }
+  },
+  "head": {
+   "blocks": [
+    {
+     "dtype": "float64",
+     "name": "moments",
+     "shape": [
+      20,
+      5
+     ]
+    }
+   ],
+   "group": null,
+   "moments": [
+    "n",
+    "sum",
+    "sumsq",
+    "n_above",
+    "sum_above"
+   ],
+   "n_group": 50,
+   "n_shown": 200,
+   "n_var": 20,
+   "shape": "genes",
+   "thresholds": [
+    0.0
+   ],
+   "type": "result",
+   "version": 1
+  }
+ }
+}

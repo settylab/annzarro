@@ -7,7 +7,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-const { FAMILIES, definitionOf, methodList, CELLS } = await import('../../../static/js/utils/definitions.js');
+const defs = await import('../../../static/js/utils/definitions.js');
+const { FAMILIES, definitionOf, methodList, CELLS } = defs;
+globalThis.__defs = defs;
 const { VOCABULARY } = await import('../../../static/js/utils/vocabulary.js');
 const { MEASURE_STATS, SHARE_BASES } = await import('../../../static/js/utils/count-plot-model.js');
 
@@ -67,4 +69,18 @@ test('a family lists its ids in menu order with names, and symbols where it has 
     assert.deepEqual(stats.find((m) => m.value === 'mean').symbol, { text: 'x', over: true });
     assert.ok(methodList('score').every((m) => m.symbol));
     assert.ok(methodList('scale').every((m) => !m.symbol && m.name));
+});
+
+test('a Cell Table\'s definitions never say group: the formula and the notes speak of the table\'s cells too', () => {
+    const { FAMILIES, definitionOf, CELLS } = globalThis.__defs;
+    for (const id of FAMILIES.group()) {
+        const d = definitionOf('group', id, { cells: CELLS.table });
+        assert.doesNotMatch(`${d.short} ${d.formula} ${d.notes}`.toLowerCase(), /group/, `group.${id}: ${d.text}`);
+    }
+    const z = definitionOf('group', 'zscore_mean', { cells: CELLS.table });
+    assert.match(z.formula, /mean over the table's cells of clip/);
+    const r = definitionOf('group', 'mean_vs_rest', { cells: CELLS.table });
+    assert.match(r.formula, /sum_T\(x\) \/ n_T - sum_R\(x\) \/ n_R/);
+    assert.match(r.notes, /^R: every other cell shown\./);
+    assert.match(definitionOf('group', 'mean_vs_rest').notes, /every other cell that is shown and in a group/, 'a group keeps its words');
 });

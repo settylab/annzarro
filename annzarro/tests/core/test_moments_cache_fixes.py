@@ -144,3 +144,53 @@ def test_a_build_takes_over_a_dead_builders_lock_at_once(tmp_path, x):
     began = time.time()
     ref, _ = build(path)
     assert time.time() - began < 5 and ref.built > 0
+
+
+# --- N1: a remote stamp with a one-second resolution has the racy rule too ----------------------------------------------
+
+def _remote_listing(path, stamp_of):
+    """The chunk listing of a local CSR store as a remote one gives it: (size, stamp string), no mtimes."""
+    out = {}
+    for name in ("data", "indices"):
+        out[name] = {k: (v[0], stamp_of(k)) for k, v in mc.list_local_chunks(os.path.join(path, "X", name)).items()}
+    out["indptr"] = {}
+    return out
+
+
+def _http_date(t):
+    from email.utils import formatdate
+    return formatdate(t, usegmt=True)
+
+
+@pytest.mark.parametrize("kind", ["last-modified", "nginx-etag"])
+def test_a_remote_chunk_stamped_within_the_racy_window_is_not_summed_and_an_old_one_is(tmp_path, x, kind):
+    path = settle(store.make_store(tmp_path / "s.zarr", x, "csr", "zarr"))
+
+    def stamp(age):
+        t = int(time.time() - age)                             # whole seconds, as http.server and nginx give
+        return _http_date(t) if kind == "last-modified" else f'"{t:x}-{1000:x}"'
+    with mc.open_layer(get_reader(path), path, "X") as view:
+        view.remote = True
+        young = _remote_listing(path, lambda k: stamp(0.5))
+        view.lister = lambda: young
+        view._last = None
+        with pytest.raises(mc.StoreChanging):
+            mc.drain(mc.ensure(view))                          # a same-size rewrite in this second would be invisible
+        assert mc._load(mc.file_path(view)) is None or not any(b["done"] for b in mc._load(mc.file_path(view)).meta["blocks"])
+        old = _remote_listing(path, lambda k: stamp(600))
+        view.lister = lambda: old
+        view._last = None
+        ref = mc.drain(mc.ensure(view))[1]
+    n, mean, sd, *_ = truth(x)
+    np.testing.assert_allclose(ref.sd, sd, rtol=1e-12, atol=1e-13)
+
+
+def test_a_stamp_that_is_not_a_time_gives_no_age_and_a_content_hash_is_not_taken_for_one():
+    assert mc._stamp_time("Sat, 29 Nov 2026 10:00:00 GMT") is not None
+    then = int(time.time()) - 100
+    assert mc._stamp_time('"%x-%x"' % (then, 4096)) == then
+    assert mc._stamp_time('W/"%x-%x"' % (then, 4096)) == then
+    assert mc._stamp_time('"d41d8cd98f00b204e9800998ecf8427e"') is None            # an MD5 (S3's ETag)
+    assert mc._stamp_time('"d41d8cd98f00b204e9800998ecf8427e-12"') is None         # a multipart S3 ETag
+    assert mc._stamp_time("") is None and mc._stamp_time("etag-a") is None
+    assert mc._stamp_time('"%x-%x"' % (5, 4096)) is None                            # not a plausible time

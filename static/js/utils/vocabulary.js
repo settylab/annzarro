@@ -117,7 +117,6 @@ const cellGene = Object.freeze({
         countPlot: 'Not available for a Count Plot statistic yet. "Mean, as z-score against all counted cells" is the bar\'s own.',
         genes: 'Z-score mean of a cell group is not available in the Gene Plot yet: it needs every gene\'s mean and SD over all cells.',
         genesLayout: 'Z-score mean of a cell group cannot read this layer\'s storage format.',
-        table: 'Z-score mean is not offered for a table\'s cells. Use it for cell groups (Color of a Cell-Gene Plot).',
         genesLayoutUnknown: 'Z-score mean of a cell group is offered once the layer\'s storage layout is known.'
     }),
     /** Why Mean difference vs. rest is disabled where it is not offered (A5 P1), and what the strip says of the rest. */
@@ -836,6 +835,8 @@ const plotPanel = Object.freeze({
  * layer, "finite" means a number (NaN and infinity are missing values), and a value counts as expressed only when it is
  * strictly above `t`. utils/definitions.js reads this block and is the only reader.
  */
+/** Whether a context speaks of a Cell Table's cells: its definitions say "the table" and never "the group". */
+const ofTable = (c) => !!c && typeof c.cells === 'string' && c.cells.startsWith('the table');
 const definitions = Object.freeze({
     group: Object.freeze({
         mean: Object.freeze({
@@ -845,13 +846,13 @@ const definitions = Object.freeze({
         }),
         zscore_mean: Object.freeze({
             short: (c) => `Average of the gene's z-scores over ${c.cells}: how far they sit from the average cell, in SDs.`,
-            formula: 'mean over the group of clip((x − μ) / σ, ±10)',
-            notes: () => 'μ and σ: the gene\'s mean and SD over all cells of the dataset, zeros included, not only the cells shown or grouped (σ: population SD). A gene with the same value in every cell has no z-score. Unit: SD. The same number as a one-gene signature\'s z-score mean.'
+            formula: (c) => `mean over ${ofTable(c) ? 'the table\'s cells' : 'the group'} of clip((x − μ) / σ, ±10)`,
+            notes: (c) => `μ and σ: the gene's mean and SD over all cells of the dataset, zeros included, not only the cells ${ofTable(c) ? 'shown' : 'shown or grouped'} (σ: population SD). A gene with the same value in every cell has no z-score. Unit: SD. The same number as a one-gene signature's z-score mean.`
         }),
         mean_vs_rest: Object.freeze({
-            short: (c) => `The mean over ${c.cells} minus the mean over all other ${c.cells.startsWith('the table') ? 'cells shown' : 'grouped cells'} (the rest).`,
-            formula: 'sum_G(x) / n_G - sum_R(x) / n_R',
-            notes: () => 'R: every other cell that is shown and in a group, whatever group. No value when either side has no cell with a value. Unit: layer units; on a log-transformed layer this is a log fold change in that layer\'s own log base. It answers "what marks this group", not a contrast between two named groups.'
+            short: (c) => `The mean over ${c.cells} minus the mean over all other ${ofTable(c) ? 'cells shown' : 'grouped cells'} (the rest).`,
+            formula: (c) => (ofTable(c) ? 'sum_T(x) / n_T - sum_R(x) / n_R' : 'sum_G(x) / n_G - sum_R(x) / n_R'),
+            notes: (c) => `R: every other cell ${ofTable(c) ? 'shown' : 'that is shown and in a group, whatever group'}. No value when either side has no cell with a value. Unit: layer units; on a log-transformed layer this is a log fold change in that layer's own log base. It answers "what marks ${ofTable(c) ? 'these cells' : 'this group'}", not a contrast between two named ${ofTable(c) ? 'sets' : 'groups'}.`
         }),
         fraction_of_cells: Object.freeze({
             short: (c) => `Share of ${c.cells} in which the gene is above Expressed above.`,
@@ -871,12 +872,12 @@ const definitions = Object.freeze({
         sd: Object.freeze({
             short: (c) => `Spread of the values over ${c.cells}.`,
             formula: '√(sum(x²) / n − mean²)',
-            notes: () => 'Population SD (divides by n, not n - 1). 0 for a group with one cell or one value. Unit: layer units.'
+            notes: (c) => `Population SD (divides by n, not n - 1). 0 for a ${ofTable(c) ? 'table' : 'group'} with one cell or one value. Unit: layer units.`
         }),
         count: Object.freeze({
             short: (c) => `Number of ${c.cells}.`,
             formula: 'n_cells',
-            notes: () => 'Reads no layer and no gene; every shown cell of the group counts, also one without a value.'
+            notes: (c) => `Reads no layer and no gene; every shown cell of the ${ofTable(c) ? 'table' : 'group'} counts, also one without a value.`
         })
     }),
     score: Object.freeze({
@@ -1033,4 +1034,40 @@ const definitions = Object.freeze({
     })
 });
 
-export const VOCABULARY = Object.freeze({ aggregation, definitions, plotPanel, range, view3d, word, plural, never, phrase, count, cellGene, countPlot, countSets, cellExport, progress, reasons, reference, gateRefusal, table, sourceType });
+/**
+ * The Values pop-over's words (0.8.2): the color-map strip, the level chips and the resolved map. `{map}`-style
+ * strings are functions of what they name. US spelling.
+ */
+const values = Object.freeze({
+    autoDiverging: 'Automatic for a diverging value.',
+    levelColorsShown: (n, m) => `${n} of ${m} level colors shown.`,
+    stripLabel: (map, reversed) => (reversed
+        ? `${map}, reversed: low values left, high right.` : `${map}: low values left, high right.`),
+    reverseNow: (direction) => `Reverse (now ${direction})`,
+    colorRange: 'Color range'
+});
+
+/** The range slider's words (ui/range-slider.js, 0.8.2): thumb names, the automatic state, the redraw note. */
+const rangeSlider = Object.freeze({
+    colorMin: 'Color minimum',
+    colorMax: 'Color maximum',
+    sizeMin: 'Size minimum',
+    sizeMax: 'Size maximum',
+    heightMin: 'Height minimum',
+    heightMax: 'Height maximum',
+    automatic: 'automatic',
+    automaticValue: (value) => `automatic, ${value}`,
+    settle: 'Updates when you pause.',
+    canceled: 'Change canceled.'
+});
+
+/** The map menu's words (ui/map-picker.js, 0.8.2). */
+const mapPicker = Object.freeze({
+    label: 'Color map',
+    sequential: 'Sequential',
+    diverging: 'Diverging',
+    other: 'Other',
+    buttonName: (map, reversed) => (reversed ? `Color map: ${map}, reversed` : `Color map: ${map}`)
+});
+
+export const VOCABULARY = Object.freeze({ values, rangeSlider, mapPicker, aggregation, definitions, plotPanel, range, view3d, word, plural, never, phrase, count, cellGene, countPlot, countSets, cellExport, progress, reasons, reference, gateRefusal, table, sourceType });

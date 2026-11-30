@@ -377,6 +377,8 @@ def genes_reservation(plan, n_shown, cover_entries, codes_held=False):
     """``(full, keep)`` bytes a genes request holds on the ledger while it runs and while it has given way."""
     t = len(plan.request.thresholds)
     held = plan.n_cells + 8 * plan.n_var * (4 + 2 * t + 5 * t)
+    if plan.request.universe:                          # its mask, its accumulators and the block
+        held += plan.n_cells + 8 * plan.n_var * (3 + 4 + 3)
     resolve_full = resolve_keep = 0
     if plan.groups is not None:
         empty = group_features.Work(features=(), measures=(), n_cells=plan.n_cells, reads=[], vectors=[],
@@ -394,8 +396,9 @@ class _GenesJob(_Job):
     (:class:`_Job`); the cells' coverage is exact once the group is known (a hit, or a table's cells), else it is the
     whole layer until the grouping is resolved, and the tier of the exact figure is then applied in the stream."""
 
-    def __init__(self, plan, rows, mask, cover, est, cached=None, force=False):
+    def __init__(self, plan, rows, mask, cover, est, cached=None, force=False, universe=None):
         self.shape, self.plan, self.rows, self.want_codes, self.grid = "genes", plan, rows, False, False
+        self.universe = universe                        # a bool per cell, when the request asks for the universe
         self.force, self.tried = force, None            # force: Try anyway was asked for; tried: the run holding its slot
         self.mask, self.cover, self.estimate, self.cached, self.pinned = mask, cover, est, cached, None
         self.entries, self.lane, self.tier = est["entries"], est["lane"], est["tier"]
@@ -422,6 +425,7 @@ class _GenesJob(_Job):
 
     def frames(self, job):
         claim, events, mask, cover, est = None, None, self.mask, self.cover, self.estimate
+        universe = self.universe
         entries = [0]
         tried = self.tried                              # taken before the stream when the estimate was known
         if tried is not None:
@@ -455,8 +459,10 @@ class _GenesJob(_Job):
                                       "n_shown": self.n_shown, "refused": grouping.refused})
                         return
                     mask = gene_moments.mask_of(self.plan, self.rows, grouping)
+                    if self.plan.request.universe:
+                        universe = gene_moments.universe_of(self.plan, self.rows, grouping)
                     if self.mask is None:              # the exact figures, now the group is known
-                        cover = gene_moments.coverage(self.plan, mask)
+                        cover = gene_moments.coverage(self.plan, mask, universe)
                         with cost_limits.override(**self.limits):
                             est = gene_moments.estimate(self.plan, cover)
                             message = self._refused_frame(est)
@@ -474,7 +480,8 @@ class _GenesJob(_Job):
                             return
                 base = entries[0]                          # what the resolve read; the genes' reads follow
                 for kind, payload in gene_moments.compute(self.plan, mask, pause=job if tried is None else tried.pause(job),
-                                                          n_shown=self.n_shown, entries_total=cover["entries"]):
+                                                          n_shown=self.n_shown, entries_total=cover["entries"],
+                                                          universe=universe):
                     if kind == "progress":
                         yield _frame({"type": "progress", **payload, **compute_stream.progress_fields(
                             job, base + payload["done"], base + payload.get("total", cover["entries"]))})
@@ -532,7 +539,7 @@ def _genes_response(app_, reader, dataset_path, body, force=False):
         if members.size != n_shown:
             return _error(400, "set_length_mismatch", f"Set '{ref}' has {members.size} cells; the request shows "
                           f"{n_shown}.", count=int(members.size), shown=n_shown)
-    unpin, cached, mask = None, None, None
+    unpin, cached, mask, universe = None, None, None, None
     try:
         if plan.groups is not None:
             key = group_cache.key_of(dataset_path, plan.cache_key, n_shown)
@@ -541,7 +548,9 @@ def _genes_response(app_, reader, dataset_path, body, force=False):
                 unpin = lambda: CODES.unpin(key)       # noqa: E731
         if plan.groups is None or cached is not None:
             mask = gene_moments.mask_of(plan, rows, cached)
-        cover = gene_moments.coverage(plan, mask)
+            if parsed.universe:
+                universe = gene_moments.universe_of(plan, rows, cached)
+        cover = gene_moments.coverage(plan, mask, universe)
         estimate = gene_moments.estimate(plan, cover, resolve=plan.groups is not None and cached is None)
         failure = None
         if parsed.estimate_only:
@@ -552,7 +561,7 @@ def _genes_response(app_, reader, dataset_path, body, force=False):
             if unpin is not None:
                 unpin()
             return failure
-        job = _GenesJob(plan, rows, mask, cover, estimate, cached=cached, force=force)
+        job = _GenesJob(plan, rows, mask, cover, estimate, cached=cached, force=force, universe=universe)
         if mask is not None:                          # the figure is known: a tried run takes its slot now (429 when taken)
             job.tried = compute_stream.tried_run_of(force, estimate["tier"], estimate)
             if job.tried is not None and not job.tried.claim():
