@@ -1,10 +1,10 @@
-"""A refusal of large-plot mode is not sticky: when the input it refused changes, the plot is drawn with the new choice.
+"""A refusal of large-plot mode is not sticky, and the plot under it is not repainted by a change the refusal does not allow.
 
-Large-plot mode is on above 100 points here (the fixture has 200 cells; a 50-cell subset is a regular plot). A 3D view is not
-drawn in large-plot mode (an obsp row is, as a color or an axis). The operator's case, then with a colour from obsp
-which large mode refused, and 3D the setting large mode still refuses: a plot on a subset, the subset turned off (the panel says "Not drawn: see why" over the plot that was
-there), and then another setting chosen: the message stayed and nothing was drawn, whatever was chosen. A change to the setting
-the mode refused must clear the refusal and draw the plot with every choice made meanwhile.
+Large-plot mode is on above 100 points here (the fixture has 200 cells; a 50-cell subset is a regular plot). A 3D view is what the
+mode still refuses (an obsp row is drawn, as a color or an axis), and its toggle is off there, so a user leaves the refusal with a
+subset. The operator's case, with the obsp color the mode then refused: a plot on a subset, the subset turned off (the panel says
+"Not drawn: see why" over the plot that was there), and a setting changed: the message stayed and the stale plot was updated
+under it. A change must decide again (still refused: the old plot is as it was) and a subset must draw it with every choice made.
 
 Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWSER=1.
 """
@@ -13,6 +13,8 @@ import json
 import urllib.parse
 
 import pytest
+
+from annzarro.tests.browser.waits import expect_stays
 
 from annzarro.tests.browser import test_large_plot_mode as plot_mode
 from annzarro.tests.browser.test_large_plot_mode import _set_subset, _wait  # noqa: F401  (helpers)
@@ -59,11 +61,6 @@ def _open_refused(page, server):
     page.wait_for_function("(js) => eval('(' + js + ')')().refusal", arg=SEEN, timeout=30000)
 
 
-def _3d_off(page):
-    """Turn 3D off as the toggle does (its button is disabled in large-plot mode, which is why the plot is refused)."""
-    page.evaluate("""() => { const b = document.querySelector('%s button[id^="z-axis-toggle-"]'); b.disabled = false; b.click(); }""" % TILE.strip())
-
-
 def _pick(page, axis, kind, key=None, column=None):
     page.select_option(TILE + f'.axis-type-select[data-axis="{axis}"]', kind)
     for part, value in (("key", key), ("column", column)):
@@ -80,24 +77,29 @@ def _settled(page, condition):
     return page.evaluate(SEEN)
 
 
-def test_a_change_while_refused_decides_again_and_turning_3d_off_draws_with_the_colour_chosen_meanwhile(server):
+def test_a_color_chosen_while_refused_does_not_touch_the_old_plot_and_a_subset_draws_it(server):
+    """3D is what large-plot mode still refuses, and its toggle is off there, so a user leaves the refusal with a subset. A color
+    picked meanwhile must not repaint the old plot under the refusal (it used to: the update ran on the stale plot), and is
+    drawn when the subset turns on."""
     with playwright.sync_playwright() as pw:
         browser = pw.chromium.launch()
         try:
             page = browser.new_page(viewport={"width": 1300, "height": 900})
             _open_refused(page, server)
-            # a colour chosen while 3D is refused: still refused (the setting it refused is unchanged)
+            before = _settled(page, "seen.refusal && !seen.large")["names"]
             _pick(page, "color", "obs", "leiden")
             assert _settled(page, "seen.refusal && !seen.large")["refusal"]
-            _3d_off(page)
-            seen = _settled(page, "!seen.refusal && seen.large && seen.names.length >= 2")
-            assert not seen["refusal"], seen
-            assert seen["large"] and len(seen["names"]) >= 2, ("drawn large, colored by leiden", seen)
+            expect_stays(lambda: page.evaluate(SEEN)["names"] == before and page.evaluate(SEEN)["refusal"],
+                         "the old plot stays as it was, with the refusal over it", page=page, seconds=1.5)
+            _set_subset(page, True)
+            _wait(page, lambda s: s["points"] == 50 and not s["busy"])
+            seen = _settled(page, "!seen.refusal && !seen.large")
+            assert not seen["refusal"] and seen["names"] != before, ("drawn regular, colored by leiden", seen, before)
         finally:
             browser.close()
 
 
-def test_choosing_none_for_the_color_while_refused_and_then_turning_3d_off_draws(server):
+def test_choosing_none_while_refused_is_drawn_when_the_subset_turns_on(server):
     with playwright.sync_playwright() as pw:
         browser = pw.chromium.launch()
         try:
@@ -105,9 +107,9 @@ def test_choosing_none_for_the_color_while_refused_and_then_turning_3d_off_draws
             _open_refused(page, server)
             _pick(page, "color", "none")
             assert _settled(page, "seen.refusal && !seen.large")["refusal"]
-            _3d_off(page)
-            seen = _settled(page, "!seen.refusal && seen.large")
-            assert not seen["refusal"] and seen["large"], seen
+            _set_subset(page, True)
+            _wait(page, lambda s: s["points"] == 50 and not s["busy"])
+            assert not _settled(page, "!seen.refusal && !seen.large")["refusal"]
         finally:
             browser.close()
 

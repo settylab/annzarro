@@ -298,13 +298,56 @@ def test_each_focus_change_sends_one_row_request_per_obsp_axis(page, server):
                  "a redraw after the last rows arrived would ask for a row again", page=page, seconds=1.5)
 
 
-def test_a_locked_obsp_axis_does_not_follow_the_focus(page, server):
-    _open_axis(page, server, x={"type": "obsp", "key": "knn", "column": "cell_0005", "locked": True})
+XS = """() => { const g = document.querySelector('%s .js-plotly-plot');
+  return g.data.filter(t => t.meta !== 'az-colorbar' && !/Focused/.test(t.name || '') && t.x).flatMap(t => Array.from(t.x)).filter(v => v !== null && v === v).sort((a, b) => a - b); }""" % TILE
+FOCUS = """async (n) => { (await import('/static/js/data-manager.js')).DataManager.setFocusedCell(n, false); }"""
+
+
+def test_a_locked_obsp_axis_keeps_its_cell_and_an_unlocked_one_follows_the_focus(page, server):
+    _open_axis(page, server, x={"type": "obsp", "key": "knn", "column": ""})
+    page.evaluate(FOCUS, "cell_0010")
+    page.wait_for_function("(n) => document.querySelector('%s select.axis-column-select[data-axis=\"x\"]').value === n" % TILE, arg="cell_0010", timeout=30000)
     _status_is(page, "3 of 200 cells shown")
-    before = len(_sparse_requests(page))
-    page.evaluate("""async (n) => { (await import('/static/js/data-manager.js')).DataManager.setFocusedCell(n, false); }""", "cell_0050")
-    expect_stays(lambda: len(_sparse_requests(page)) == before,
-                 "a locked axis keeps its cell, so a focus change must not read another row", page=page, seconds=1.5)
+    page.wait_for_function(READY, timeout=30000)
+    at_10 = page.evaluate(XS)
+    assert len(at_10) == 3
+    # unlocked: another focus moves the cells (and reads one row)
+    seen = len(_sparse_requests(page))
+    with page.expect_request(lambda r: "format=sparse" in r.url, timeout=30000):
+        page.evaluate(FOCUS, "cell_0050")
+    page.wait_for_function("(js) => { const g = document.querySelector('%s .js-plotly-plot'); return !!g && g.__isLarge; }" % TILE, timeout=30000)
+    page.wait_for_function("([js, a]) => JSON.stringify(eval('(' + js + ')')()) !== a", arg=[XS, json.dumps(at_10)], timeout=30000)
+    assert len(_sparse_requests(page)) == seen + 1
+    at_50 = page.evaluate(XS)
+    # lock the axis to cell_0050 (the lock button, as a user presses it), focus another cell: no row is read, nothing moves
+    page.click(TILE + ' .axis-lock-btn[data-axis="x"]')
+    page.wait_for_function("() => !!document.querySelector('%s .axis-lock-btn[data-axis=\"x\"].active, %s .axis-lock-btn[data-axis=\"x\"].btn-primary')" % (TILE, TILE), timeout=15000)
+    locked = len(_sparse_requests(page))
+    page.evaluate(FOCUS, "cell_0120")
+    page.wait_for_function("(n) => document.getElementById('focused-cell').value === n", arg="cell_0120", timeout=15000)
+    expect_stays(lambda: len(_sparse_requests(page)) == locked and page.evaluate(XS) == at_50,
+                 "a locked axis keeps its cell: no row is read and the cells stay where they are", page=page, seconds=2.0)
+
+
+def test_a_focus_change_reads_only_the_obsp_row(page, server):
+    """The columns of x, y and color are served from the page's cache: of every request a focus change makes, the obsp row is the only one."""
+    _open_axis(page, server, x={"type": "obsp", "key": "knn", "column": ""}, y={"type": "obsm", "key": "X_umap", "column": "1"},
+               color={"type": "obs", "key": "cell_type", "column": ""})
+    _status_is(page, "3 of 200 cells shown")
+    page.wait_for_function(READY, timeout=30000)
+    api = []
+    page.on("request", lambda r: api.append(r.url) if "/api/v1/data/" in r.url else None)
+    for n in ("cell_0030", "cell_0070"):
+        with page.expect_request(lambda r: "format=sparse" in r.url, timeout=30000):
+            page.evaluate(FOCUS, n)
+        page.wait_for_function("(n) => document.getElementById('focused-cell').value === n", arg=n, timeout=15000)
+        page.wait_for_function(READY, timeout=30000)
+    waited = len(api)
+    expect_stays(lambda: len(api) == waited, "the redraw after a focus change asks for no more once the row is in", page=page, seconds=1.5)
+    kinds = sorted({u.split("/api/v1/data/")[1].split("?")[0].split("/")[0] for u in api})
+    # the cell's name is looked up (a typed name has no row yet), and its one row is read: no obsm, obs or layer column again
+    assert kinds == ["names", "obsp"], api
+    assert sum("/data/obsp/knn" in u and "format=sparse" in u for u in api) == 2, api
 
 
 def test_an_obsp_axis_says_click_a_cell_first_without_a_focus(page, server):
