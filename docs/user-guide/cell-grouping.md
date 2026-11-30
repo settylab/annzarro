@@ -234,10 +234,6 @@ Turning a group off differs from unticking a level in a factor's **Edit ▾**:
 (grouping-order)=
 ## The order of the groups
 
-```{note}
-This section describes the order as designed for 0.8.2 and is to be checked against the build before release.
-```
-
 The **Order ▾** button above the list orders the groups, for the list and for every plot that follows the grouping's order. It
 has two kinds of order, and exactly one is in force:
 
@@ -251,13 +247,13 @@ counts still re-sorts the groups you did not move.
 
 | You do | The order becomes |
 |---|---|
-| Drag a group, press **Alt+Up**, **Alt+Down**, **Alt+Home** or **Alt+End** on a focused row, or use **Move to top**, **Move to bottom** or **Move to position** | Manual: the group takes its new place and the rule orders the others. Moving a group back to its natural place removes its place, and it is automatic again |
+| Drag a group, press **Alt+Up**, **Alt+Down**, **Alt+Home** or **Alt+End** on a focused row, or use **Move to top**, **Move to bottom** or **Move to position…** | Manual: the group takes its new place and the rule orders the others. Moving a group back to its natural place removes its place, and it is automatic again |
 | Choose **Default**, **By cells** or **By name** | That rule alone. The places you moved are kept, not used, and mark no group as custom |
 | Choose **Manual** | The places you moved apply again, over the rule that is active now |
 | Move or **Freeze** a group while a rule is active | A new manual order. The places kept from before are dropped, and the message says how many; **Undo** brings them back |
 | **Reverse** | The list on screen turned round, moved groups included. In a rule it reverses the rule; in Manual it mirrors the whole shown order and stays Manual |
 | **Put moved groups back (n)** | The rule alone, with every saved place removed |
-| **Reset order** (**All groups ▾**) | The default rule, with the factors' own rules |
+| **Reset order** (**All groups ▾**) | The default rule, with every saved place and the factors' own rules removed |
 
 **Freeze** on a group saves its place as it is shown, in every rule, so it stays between the same neighbours when the data
 changes. A place whose neighbour is missing from the data passes to that neighbour's own place, and when there is none the group
