@@ -79,7 +79,8 @@ def test_a_column_on_the_groups_row_has_no_section_and_no_tag(page, served):
     _open(page, served, cfg)
     _drawn(page)
     _open_cluster(page)
-    assert page.locator(f"{POP} .az-pop-order").count() == 0
+    # a column has no order to state: no lines, no tag, and the way to make a grouping of it
+    assert page.locator(f"{POP} .az-pop-order__line").count() == 0 and page.locator(f"{POP} .cgene-make-grouping").count() == 1
     assert _tag(page) is None
 
 
@@ -90,7 +91,7 @@ ONE = {"id": GA, "title": "Cell types", "version": 1, "partitionings": [{"source
 
 def _group_names(page):
     return page.evaluate("""(s) => { const p = document.querySelector(s + ' .cgene-plot');
-        const names = ['B cell', 'T cell', 'NK cell', 'Monocyte', 'Dendritic'];
+        const names = ['B cell', 'T cell', 'NK cell', 'Monocyte', 'Dendritic', 'Platelet <i>small</i>'];
         for (const a of ['xaxis', 'yaxis']) { const t = p.layout[a] && p.layout[a].ticktext; if (t && t.some(x => names.includes(x))) return Array.from(t).filter(x => names.includes(x)); }
         return null; }""", TP)
 
@@ -108,12 +109,12 @@ def test_moving_a_group_in_the_grouping_reorders_the_plots_groups_with_clusterin
     _open_plot(page, served, ONE, mode=mode)
     until(page, "(s) => !!document.querySelector(s + ' .cgene-plot').data", TP)
     first = _group_names(page)
-    assert first and len(first) == 5, first
+    assert first and len(first) == 6, first
     n = _calls(page)
     want = ["Dendritic", "T cell"]
     _set_order(page, [["c:Dendritic"], ["c:T cell"]])
-    until(page, "([s, want]) => { const p = document.querySelector(s + ' .cgene-plot'); const names = ['B cell','T cell','NK cell','Monocyte','Dendritic']; "
-                "for (const a of ['xaxis','yaxis']) { const t = p.layout[a] && p.layout[a].ticktext; if (t) { const g = Array.from(t).filter(x => names.includes(x)); if (g.length === 5) return g[0] === want[0] && g[1] === want[1]; } } return false; }", [TP, want])
+    until(page, "([s, want]) => { const p = document.querySelector(s + ' .cgene-plot'); const names = ['B cell','T cell','NK cell','Monocyte','Dendritic','Platelet <i>small</i>']; "
+                "for (const a of ['xaxis','yaxis']) { const t = p.layout[a] && p.layout[a].ticktext; if (t) { const g = Array.from(t).filter(x => names.includes(x)); if (g.length === 6) return g[0] === want[0] && g[1] === want[1]; } } return false; }", [TP, want])
     assert _group_names(page)[:2] == want
     assert _calls(page) == n, "an order edit sends no request"
 
@@ -123,8 +124,85 @@ def test_sort_groups_by_size_breaks_ties_in_the_groupings_order(page, served):
     _open_plot(page, served, ONE, sortGroups=True)
     until(page, "(s) => !!document.querySelector(s + ' .cgene-plot').data", TP)
     by_size = _group_names(page)
-    assert by_size[0] == "B cell" and by_size[1] == "T cell"
+    assert by_size[:2] == ["B cell", "T cell"]
     # the sizes differ (B cell 500, T cell 300, NK cell 200, Monocyte 150, Dendritic 45), so the size sort decides and a manual order
     # that puts the small groups first changes nothing; the tie case is held in cell-gene-order.test.mjs
     _set_order(page, [["c:Dendritic"], ["c:Monocyte"]])
     waits.expect_stays(lambda: _group_names(page) == by_size, "the plot's size sort wins over the grouping's order", page=page)
+
+
+# ------------------------------------------------------------------ step 2: Use this order in the grouping; Edit names and order… for a column
+
+PUSH = f"{POP} .az-pop-order__push"
+
+
+def _recipe_order(page):
+    return page.evaluate("(id) => (window.PanelManager.getPanel(id).getRecipe().order || null)", GA)
+
+
+def _order_button(page):
+    return page.evaluate("() => document.querySelector('.tile[data-tile-id=\"%s\"] .cgg__order').textContent.trim()" % GA)
+
+
+def test_the_push_writes_the_clustered_order_and_the_plot_shows_it_with_clustering_off(page, served):
+    _open_plot(page, served, ONE, cluster={"groups": "all"})
+    until(page, "(s) => !!document.querySelector(s + ' .cgene-plot').data", TP)
+    clustered = _group_names(page)
+    assert len(clustered) == 6
+    _open_cluster(page)
+    if page.is_disabled(PUSH):
+        pytest.skip("the clustering happens to give the grouping's own order on this fixture")
+    page.click(PUSH)
+    until(page, "(id) => Array.isArray(((window.PanelManager.getPanel(id).getRecipe().order) || {}).keys)", GA)
+    assert [k[0] for k in _recipe_order(page)["keys"]] == [f"c:{n.replace(' <i>small</i>', '')}" for n in clustered]
+    assert _order_button(page).startswith("Order: manual")
+    assert page.inner_text(f"{POP} .cgene-push-note__text") == "Cell types now uses this order."
+    # the same plot with clustering off shows the same sequence
+    page.check(f"{POP} .cgene-cluster-scope[data-scope='groups'] input[value='off']")
+    until(page, "([s, want]) => { const p = document.querySelector(s + ' .cgene-plot'); const names = ['B cell','T cell','NK cell','Monocyte','Dendritic','Platelet <i>small</i>']; for (const a of ['xaxis','yaxis']) { const t = p.layout[a] && p.layout[a].ticktext; if (t) { const g = Array.from(t).filter(x => names.includes(x)); if (g.length === 6) return g.join() === want; } } return false; }", [TP, ",".join(clustered)])
+    # Undo in the section undoes the grouping's step
+    page.click(f"{POP} .cgene-push-undo")
+    until(page, "(id) => !((window.PanelManager.getPanel(id).getRecipe().order) || {}).keys", GA)
+    assert _order_button(page) == "Order ▾"
+
+
+def test_sort_groups_by_size_pushes_when_it_differs_and_is_disabled_when_it_does_not(page, served):
+    _open_plot(page, served, {**ONE, "order": {"by": "name"}}, sortGroups=True)
+    until(page, "(s) => !!document.querySelector(s + ' .cgene-plot').data", TP)
+    _open_cluster(page)
+    assert not page.is_disabled(PUSH)
+    page.click(PUSH)
+    until(page, "(id) => Array.isArray(((window.PanelManager.getPanel(id).getRecipe().order) || {}).keys)", GA)
+    assert [k[0] for k in _recipe_order(page)["keys"]] == ["c:B cell", "c:T cell", "c:NK cell", "c:Monocyte", "c:Dendritic", "c:Platelet"]
+    until(page, "() => document.querySelector(\"[data-popover='cluster'] .az-pop-order__push\").disabled")
+    assert page.inner_text(f"{POP} .az-pop-order__push + .az-pop-help") == "This plot already shows the grouping's order."
+
+
+def _picture(page):
+    return page.evaluate("""(s) => { const p = document.querySelector(s + ' .cgene-plot');
+        return { x: p.layout.xaxis.ticktext && Array.from(p.layout.xaxis.ticktext), y: p.layout.yaxis.ticktext && Array.from(p.layout.yaxis.ticktext),
+                 traces: p.data.filter(t => t.name !== 'size legend').map(t => ({ name: t.name || '', n: (t.x || t.z || []).length, marker: t.marker && JSON.stringify(t.marker.color) })) }; }""", TP)
+    # the size legend is left out: the dots fill their cell, and the switch opens the grouping beside the plot, which narrows it, so the
+    # sizes change with the tile and not with the axis (a column and a grouping draw the same in the same layout)
+
+
+def test_edit_names_and_order_on_a_column_makes_a_grouping_and_the_plot_looks_the_same(page, served):
+    cfg = {P: _plot(cellAxis={"type": "obs", "key": "cell_type"}, sections=[{"source": S1, "rows": "genes"}]), S1: SIG}
+    _open(page, served, cfg)
+    _drawn(page)
+    until(page, "(s) => !!document.querySelector(s + ' .cgene-plot').data", TP)
+    before = _picture(page)
+    _open_cluster(page)
+    page.click(f"{POP} .cgene-make-grouping")
+    until(page, "(id) => (window.PanelManager.getPanel(id).getConfig().cellAxis || {}).type === 'cell-group'", P)
+    made = page.evaluate("() => window.PanelManager.getAllPanels().filter(p => p.getType() === 'cell-grouping').map(p => p.getId())")
+    assert len(made) == 1
+    _drawn(page)
+    until(page, "(s) => !!document.querySelector(s + ' .cgene-plot').data", TP)
+    after = _picture(page)
+    assert after["x"] == before["x"] and after["y"] == before["y"], (before["y"], after["y"])
+    assert after["traces"] == before["traces"], (before["traces"], after["traces"])
+    until(page, "() => { const e = document.activeElement; const r = e && e.closest && e.closest('.cgg-row'); return !!r && r.dataset.index === '0'; }")
+    # one undo step: the column comes back
+    page.evaluate("(id) => window.PanelManager.getPanel(id).undo()", P)
+    until(page, "(id) => (window.PanelManager.getPanel(id).getConfig().cellAxis || {}).type === 'obs'", P)

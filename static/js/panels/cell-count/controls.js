@@ -20,7 +20,7 @@ import { arrangementShown, binsRange, binSpacingOf, splitUsed, measureThreshold 
 import { createAggregationButton } from '../../ui/aggregation-button.js';
 import { tickAll, tickNone, setRest, BINNING_SLOT, TABLE_SOURCE } from '../cell-grouping/factors.js';
 import { countLevelRows, countTick, untickEmpty, emptyTicked, visibleLevelRows, isGroupingAxis, plotLine } from './levels.js';
-import { orderSection } from '../../ui/order-section.js';
+import { orderSection, orderPush } from '../../ui/order-section.js';
 import { switchRefusal } from './save-grouping.js';
 import { getSource } from '../../utils/source-registry.js';
 import { isAggregate, displayTypeIn, isGroupingSetting, groupingEntry, GROUPING_ENTRY, clearSetting, applyAfter, decodeSet, encodeSet, startSet, startItem } from '../../utils/axis-aggregate.js';
@@ -116,7 +116,8 @@ export function createControls({ D, id, model, on }) {
     modeRow.appendChild(viewNote);
     // what a switch to a grouping says, for a few seconds, with its Undo (UX 4.1)
     const switchText = el('span', { class: 'ccnt-switch-note__text' });
-    const switchUndo = el('button', { type: 'button', class: 'btn btn-sm btn-link ccnt-switch-note__undo', on: { click: () => { switchNote.hidden = true; on.undo(); } } }, C.buttons.undo);
+    let switchUndoFn = null;
+    const switchUndo = el('button', { type: 'button', class: 'btn btn-sm btn-link ccnt-switch-note__undo', on: { click: () => { switchNote.hidden = true; (switchUndoFn || on.undo)(); } } }, C.buttons.undo);
     const switchNote = el('div', { class: 'ccnt-help ccnt-switch-note', role: 'status', hidden: true }, switchText, switchUndo);
     modeRow.appendChild(switchNote);
     let switchTimer = 0;
@@ -535,7 +536,12 @@ export function createControls({ D, id, model, on }) {
         const title = m.titleOf(p.source) || p.source.key;
         return [orderSection(document, {
             title: O.sectionCount, grouping: title, plot: plotLine(m.config, field, title, O), status: info.orderStatus,
-            onEdit: () => { entry.pop.close('button'); on.openGrouping(p.source.key); }
+            onEdit: () => { entry.pop.close('button'); on.openGrouping(p.source.key); },
+            // step 2: the order shown becomes the grouping's own (enabled only while the two differ)
+            push: m.pushOf ? (() => {
+                const pushed = m.pushOf(field);
+                return pushed ? orderPush({ title, status: info.orderStatus, differs: pushed.differs, run: () => { entry.pop.close('button'); on.pushOrder(field); } }) : null;
+            })() : null
         })];
     }
 
@@ -1152,7 +1158,8 @@ export function createControls({ D, id, model, on }) {
     return {
         element,
         /** Say what the last step did, with its Undo, for 6 seconds. */
-        say(text) {
+        say(text, undoFn = null) {
+            switchUndoFn = undoFn;
             switchText.textContent = text;
             switchNote.hidden = false;
             clearTimeout(switchTimer);

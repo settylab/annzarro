@@ -998,6 +998,15 @@ const orderInPlots = Object.freeze({
     /** The Cell-Gene Plot's tag (UX 4.3): what orders the groups there. */
     tagGene: Object.freeze({ clustered: 'Order: clustered', clusteredWithin: (factor) => `Order: clustered within ${factor}`, size: 'Order: by size',
         grouping: (title) => `Order: ${title}` }),
+    /** "Use this order in the grouping" (step 2, UX 4.3, 6.3): the button, its two helps, and the three messages. */
+    push: Object.freeze({
+        button: 'Use this order in the grouping',
+        help: (title, replaces) => `Saves the order shown now as the manual order of ${title}.${replaces ? ` It replaces "${replaces}" and does not follow later changes of this plot.` : ' It does not follow later changes of this plot.'}`,
+        same: "This plot already shows the grouping's order.",
+        strip: (title) => `${title} now uses this order.`,
+        grouping: (plotTitle) => `Order set from ${plotTitle}.`,
+        undo: (title) => `use the order of ${title}`
+    }),
     tag: Object.freeze({ height: 'Order: by height', heightReversed: 'Order: by height, reversed', grouping: (title) => `Order: ${title}`,
         groupingReversed: (title) => `Order: ${title}, reversed` }),
     sortTitle: Object.freeze({
