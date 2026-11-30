@@ -161,6 +161,7 @@ function providerCategories(got) {
   const categories = got.categories;
   if (!grouped(categories.length)) {
     return { codes, MISSING, categories, ranked: false, rankOfCode: null, groupNames: null, labelOfRank: null, colours: got.colours || null,
+      legendRank: Array.isArray(got.legendRank) && got.legendRank.length === categories.length ? got.legendRank : null,
       missingLabel: got.missingLabel || null, hide: got.hide || null, hideInfo: got.hideInfo || null };
   }
   const rankOfCode = new Uint32Array(categories.length);
@@ -652,7 +653,7 @@ async function _drawLargePlot(plotContainer, settings, data, container, id, sign
       const color = palette[k % palette.length];
       if (start[k + 1] > start[k]) {
         groups.push(chunkTraces(X, Y, start[k], start[k + 1], name, color, settings, group));
-        traces.push(legendTrace(name, color, settings, k + 1, group));
+        traces.push(legendTrace(name, color, settings, !many && cs.legendRank ? cs.legendRank[k] + 1 : k + 1, group));
       }
     }
     if (start[NA + 1] > start[NA]) traces.push(legendTrace(missingName, NA_COLOR, settings, 1001));

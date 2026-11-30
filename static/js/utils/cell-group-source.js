@@ -215,7 +215,9 @@ function groupLargeSeries(id, values, names, ord = null, title = '') {
     const hide = hiddenCells(codes, ord, MISSING);
     const extra = hide ? { hide, hideInfo: hideInfoOf(ord, title) } : {};
     if (parts.many) return { type: 'categorical', codes, MISSING, categories: [], ranked: true, groupNames: parts.groupNames, missingLabel, ...extra };
-    return { type: 'categorical', codes, MISSING, categories: names, colours: parts.colours, missingLabel, ...extra };
+    // the legend lists the groups in the grouping's display order, as a regular plot's does
+    const legendRank = ord && ord.rank && ord.rank.length === names.length ? { legendRank: Array.from(ord.rank) } : {};
+    return { type: 'categorical', codes, MISSING, categories: names, colours: parts.colours, missingLabel, ...legendRank, ...extra };
 }
 
 /** What the plot says of the cells it leaves out: how many groups are off in the grouping, their cells, and its title. */
