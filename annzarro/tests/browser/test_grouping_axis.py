@@ -1,6 +1,13 @@
 """A grouping as the x axis of a Cell Plot, like a categorical column (0.8.2, T6): its groups lie on the axis in the grouping's order,
 and a reorder or a rename of the grouping follows in place, with no request and no new traces (grouping-top-level-082.md 5.2).
 
+A rename gives the renamed group's cells a new name in the traces' arrays (new array objects, no new traces, no request); a reorder
+changes only the axis' category order, so the arrays stay the same objects.
+
+A categorical column on an axis lies in the column's own category order, and a grouping of it, untouched, has the same axis (parity).
+The cells of a grouping that are in no group are the axis' last category, "Not in any group"; the cells of a group that is off are not
+drawn at all.
+
 Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWSER=1.
 """
 import os
@@ -14,7 +21,7 @@ else:
 
 from annzarro.tests.browser import waits  # noqa: E402
 from annzarro.tests.browser.test_cell_group_plots import (  # noqa: E402,F401  (fixtures: served, page)
-    C, GA, P, TYPES, _computes, _grouping, _open, _plot, by, page, served)
+    C, CELL_TYPE, GA, P, TYPES, _computes, _grouping, _open, _plot, by, page, served)
 from annzarro.tests.browser.test_memory_guard import until  # noqa: E402
 
 NK = ["c:NK cell"]
@@ -80,3 +87,42 @@ def test_a_rename_changes_the_tick_in_place(page, served):
     axis = _axis(page)
     assert "NK cell" not in axis["array"] and "NK cell" not in axis["names"], axis
     assert _fresh(page, served, order={"by": "name"}, groupOverrides=[entry]) == axis, "the same axis as a fresh load"
+
+
+def _open_col(page, served):
+    col = {"type": "obs", "key": "cell_type", "column": ""}
+    _open(page, served, {P: _plot(x=col)}, open_ids=(P,))
+    until(page, "(t) => { const gd = document.querySelector(t + ' .js-plotly-plot'); return !!gd && !!gd.layout && !!gd.layout.xaxis && gd.layout.xaxis.type === 'category'"
+                " && !!gd.data.length && (gd.data[0].x || []).length > 100; }", C)
+
+
+def test_a_categorical_column_on_x_lies_in_the_columns_category_order(page, served):
+    _open_col(page, served)
+    axis = _axis(page)
+    assert axis["order"] == "array" and axis["array"] == TYPES, axis
+
+
+def test_an_untouched_grouping_of_a_column_has_the_columns_axis(page, served):
+    _open_col(page, served)
+    column = _axis(page)
+    page.goto("about:blank")
+    _open_x(page, served)
+    assert _axis(page) == column, "the same categories in the same order"
+
+
+def test_the_cells_in_no_group_are_the_last_category(page, served):
+    # Dendritic (45) and Platelet (5) are left out of the grouping: 50 cells in no group
+    part = {"source": CELL_TYPE["source"], "levels": ["c:B cell", "c:T cell", "c:NK cell", "c:Monocyte"], "rest": "exclude"}
+    _open_x(page, served, partitionings=[part], order={"by": "name"})
+    axis = _axis(page)
+    assert axis["array"] == sorted(["B cell", "T cell", "NK cell", "Monocyte"]) + ["Not in any group"], axis
+    counts = page.evaluate("""(t) => { const gd = document.querySelector(t + ' .js-plotly-plot'); const n = {};
+        for (const d of gd.data.filter((e) => e.name !== 'Focused Cell')) for (const v of (d.x || [])) if (typeof v === 'string') n[v] = (n[v] || 0) + 1; return n; }""", C)
+    assert counts["Not in any group"] == 50, counts
+    assert sum(counts.values()) == 1200, "every cell is on the axis"
+
+
+def test_the_cells_of_a_group_that_is_off_are_not_on_the_axis(page, served):
+    _open_x(page, served, order={"by": "name"}, groupOverrides=[{"name": "NK cell", "key": NK, "off": True}])
+    axis = _axis(page)
+    assert "NK cell" not in axis["array"] and "NK cell" not in axis["names"], axis

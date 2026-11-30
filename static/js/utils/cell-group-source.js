@@ -513,7 +513,15 @@ function loadGroupSeries(setting, { host, role, expected, unit = 'cells', large 
         rec.drawnNames = names;
         rec.drawnLook = large ? null : lookOfReply(setting.key, snap.values.reply, ord, names, setting.label || '');
         const title = setting.label || '';
-        return large ? groupLargeSeries(setting.key, snap.values, names, ord, title) : groupSeries(setting.key, snap.values, names, { hover: isHover(role), ord, title });
+        if (large) return groupLargeSeries(setting.key, snap.values, names, ord, title);
+        const series = groupSeries(setting.key, snap.values, names, { hover: isHover(role), ord, title });
+        // on an axis the cells in no group are the last category, so the axis accounts for every cell drawn (the off groups' cells are
+        // left out by `series.hide`, not by this): a value for each cell, the group's name or "Not in any group"
+        if (['x', 'y', 'z'].includes(role)) {
+            const { codes, MISSING } = series;
+            series.values = Array.from(codes, (c) => (c === MISSING ? series.missingLabel : names[c]));
+        }
+        return series;
     }
     rec.drawnKey = null;
     rec.drawnKind = coverageKindOf(snap);
