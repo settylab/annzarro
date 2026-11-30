@@ -192,6 +192,16 @@ export function anchorFor({ angle, outward, side, justify }) {
     return along > 0 ? 'left' : 'right';
 }
 
+/**
+ * The height (px) of a label's box as Plotly draws it, from the font size: 17 px at 12 px text (measured on the rendered
+ * annotations for 8 to 24 px: 12, 14, 17, 19, 23, 25, 30; within half a pixel of 1.2 x size + 2.6). The placement of a
+ * turned label uses it, since the corner anchor's offset to the near edge's middle is half of it.
+ */
+// export-unused-ok: the Node tests model the box with it
+export function boxHeight(fontPx) {
+    return fontPx * 1.2 + 2.6;
+}
+
 const rounded = (v) => Math.round(v * 1000) / 1000 + 0;
 
 /**
@@ -286,6 +296,7 @@ export function sceneLabels(spec, camera) {
     const edgeAt = (edge, extent) => (edge === 'min' ? -0.5 : Math.max(extent, 1) - 0.5);
     const fontPx = (spec.font && spec.font.size) || 12;
     const lineH = fontPx * 1.3;
+    const boxH = boxHeight(fontPx);
     for (const dim of ['x', 'y']) {
         const axis = spec[dim];
         if (axis.show === false) continue;
@@ -307,7 +318,7 @@ export function sceneLabels(spec, camera) {
             // the label band's depth along that direction: a label is a w x lineH box turned by its angle, its widths
             // at a capital's em (names are often capitals, which CHAR_EM's average under-reads)
             const longest = shown ? axis.labels.reduce((m, l) => (String(l).length > m ? String(l).length : m), 0) : 0;
-            const band = shown ? bandAlong({ x: ux, y: uy }, { xanchor, angle, pad, lineHeight: lineH, width: longest * LABEL_EM_MAX * fontPx }) : 0;
+            const band = shown ? bandAlong({ x: ux, y: uy }, { xanchor, angle, pad, lineHeight: angle ? boxH : lineH, width: longest * LABEL_EM_MAX * fontPx }) : 0;
             const titleW = String(axis.title).length * CHAR_EM * (fontPx + 1);
             const push = band + pad + (titleW / 2) * Math.abs(ux) + (lineH / 2) * Math.abs(uy);
             let mid = (Math.max(axis.extent, 1) - 1) / 2;
@@ -325,7 +336,7 @@ export function sceneLabels(spec, camera) {
         }
         if (!shown) continue;
         const ticks = axisTicks(axis.labels, LABELS_3D_MAX);
-        const place = placeLabel({ xanchor, angle, pad, lineHeight: lineH });
+        const place = placeLabel({ xanchor, angle, pad, lineHeight: boxH });
         ticks.tickvals.forEach((k, n) => {
             const at = axis.positions[k];
             out.push({ name: `${dim} label`, x: dim === 'x' ? at : across, y: dim === 'x' ? across : at, z: spec.z,

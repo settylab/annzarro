@@ -34,7 +34,7 @@ const INTRUSION_PX = 1;
  * @param {{x: number, y: number}} outward - the edge's outward direction on screen (y down), any length
  */
 export function awayProblem(a, outward) {
-    const b = boxOf(a, widthOf(a), (a.font && a.font.size ? a.font.size : 12) * 1.3);
+    const b = boxOf(a, widthOf(a), S3.boxHeight(a.font && a.font.size ? a.font.size : 12));
     const n = Math.hypot(outward.x, outward.y) || 1;
     const o = { x: outward.x / n, y: outward.y / n };
     const out = (p) => p.x * o.x + p.y * o.y;
