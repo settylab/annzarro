@@ -71,7 +71,7 @@ def _open(page, served, panel, view, **fields):
 
 # ------------------------------------------------------------------ S8: the labels follow a held drag
 
-@pytest.mark.parametrize("panel, view", _params(_everywhere("S8: the Count Plot's labels follow the camera on release only (cell-count.js watchCamera has no `live`)", "cell-count")))
+@pytest.mark.parametrize("panel, view", _params({}))
 def test_labels_follow_a_held_drag(page, served, panel, view):
     p = _open(page, served, panel, view)
     p.labels_rest(page)
@@ -96,16 +96,7 @@ CAMERAS = [camera_at(azimuth, 30) for azimuth in (45, 135, 225, 315)]   # each a
 
 
 def _rotation_params():
-    out = []
-    for panel, view in CASES_3D:
-        for rotation in ROTATIONS:
-            marks = []
-            if panel == "cell-count" and rotation != "horizontal":
-                marks.append(_xfail("S10: the Count Plot has no label rotation (rows 25-29)"))
-            elif panel == "cell-count":
-                marks.append(_xfail("S8: the Count Plot's labels follow the camera on release only"))
-            out.append(pytest.param(panel, view, rotation, id=f"{panel}-{view}-{rotation}", marks=marks))
-    return out
+    return [pytest.param(panel, view, rotation, id=f"{panel}-{view}-{rotation}") for panel, view in CASES_3D for rotation in ROTATIONS]
 
 
 @pytest.mark.parametrize("panel, view, rotation", _rotation_params())
@@ -337,15 +328,23 @@ def _centred_params():
     out = []
     for panel, view in CASES_3D:
         for rotation in CENTRED_ROTATIONS:
-            marks = [_xfail("S10: no rotation in the Count Plot until M2")] if panel == "cell-count" else []
-            out.append(pytest.param(panel, view, rotation, id=f"{panel}-{view}-{rotation}", marks=marks))
+            out.append(pytest.param(panel, view, rotation, id=f"{panel}-{view}-{rotation}"))
     return out
 
 
 @pytest.mark.parametrize("panel, view, rotation", _centred_params())
 def test_a_rotated_label_is_centred_on_its_tick(page, served, panel, view, rotation):
+    _assert_centred(page, served, panel, view, rotation)
+
+
+def _assert_centred(page, served, panel, view, rotation, font=None, size=None):
     import math
     p = _open(page, served, panel, view)
+    if font:
+        p.set_field(page, "fontFamily", font)
+        p.set_field(page, "fontSize", size)
+        p.wait_redrawn(page)
+        p.wait_scene(page)
     p.patch(page, labels3d=CENTRED_ROTATIONS[rotation])
     assert p.rotation_applied(page, "xvertical" if rotation == "xvertical" else "angle60" if rotation == "angle60" else "across"), \
         f"{panel} draws no {rotation} labels: the rotation was not applied"
@@ -364,6 +363,16 @@ def test_a_rotated_label_is_centred_on_its_tick(page, served, panel, view, rotat
             gaps.append(min(ends))
     assert len(gaps) >= 8
     assert max(gaps) - min(gaps) <= 2, f"the gap from the tick to the near end varies from {min(gaps):.1f} to {max(gaps):.1f} px across cameras"
+
+
+
+
+@pytest.mark.parametrize("font", ["Courier, monospace", "Georgia, serif", "'Times New Roman', Times, serif"], ids=["courier", "georgia", "times"])
+@pytest.mark.parametrize("panel", ["cell-count", "cell-gene"])
+def test_centring_holds_in_any_font(page, served, panel, font):
+    """The box's height is measured for the font that is drawn: the 1 px holds in a font the placement was never fitted to (at 24 px
+    the lines of Times, Courier and Georgia are 6 px shorter than Open Sans's, which the fitted line would put 3 px off the tick)."""
+    _assert_centred(page, served, panel, PANELS[panel].views[0], "angle60", font, 24)
 
 
 # ------------------------------------------------------------------ the rendered boxes of turned labels stay out of the scene
@@ -397,8 +406,7 @@ def _intrusion_params():
     out = []
     for panel, view in CASES_3D:
         for rotation in INTRUSION_ROTATIONS:
-            marks = [_xfail("S10: no rotation in the Count Plot until M2")] if panel == "cell-count" else []
-            out.append(pytest.param(panel, view, rotation, id=f"{panel}-{view}-{rotation}", marks=marks))
+            out.append(pytest.param(panel, view, rotation, id=f"{panel}-{view}-{rotation}"))
     return out
 
 
@@ -420,3 +428,52 @@ def test_a_rotated_label_as_drawn_stays_out_of_the_scene(page, served, panel, vi
                 allowed = b["h"] / 2 + ALONG_EDGE * b["w"] + 1
                 worst.append((-b["deepest"] - allowed, b["name"], camera["eye"]))
                 assert -b["deepest"] <= allowed, f"{camera['eye']}: {b['name']} runs along its edge and its corner is {-b['deepest']:.1f} px inside the scene (at most {allowed:.1f})"
+
+
+# ------------------------------------------------------------------ rows 25-29: the five label controls, in both pop-overs
+
+LABEL_CONTROLS = ("labels3dSide", "labels3dJustify", "labels3dRotation", "labels3dPadding")      # Label angle shows with Rotation: Angle
+X_ANGLES = """(s) => { const sc = document.querySelector(s)._fullLayout.scene._scene; sc.drawAnnotations(sc);
+  return sc.fullSceneLayout.annotations.filter((a) => a.name === 'x label').map((a) => a.textangle || 0); }"""
+
+
+def _unfolded(page):
+    page.wait_for_selector("[data-popover='plot-options']", state="visible")
+    page.evaluate("() => document.querySelectorAll(\"[data-popover='plot-options'] details\").forEach((d) => { d.open = true; })")
+
+
+def _control(name):
+    return f"[data-popover='plot-options'] [data-option='{name}']"
+
+
+@pytest.mark.parametrize("panel, view", _params({}))
+def test_the_label_controls_are_in_the_pop_over_in_3d_and_act(page, served, panel, view):
+    p = _open(page, served, panel, view)
+    p.open_options(page)
+    _unfolded(page)
+    for name in LABEL_CONTROLS:
+        assert page.locator(_control(name)).is_visible(), f"{panel}: {name} is not in the pop-over in 3D"
+    assert page.locator(_control("labels3dAngle")).count() == 0 or page.locator(_control("labels3dAngle")).is_hidden(), "Label angle shows with Rotation: Angle only"
+    assert page.locator(_control("labels3dRotation")).evaluate("(e) => e.closest('.az-pop-field').querySelector('label').textContent.trim()") == "Label rotation"
+    p.labels_rest(page)
+    assert set(page.evaluate(X_ANGLES, p.plot)) == {0}
+    steps = p.undo_steps(page)
+    page.select_option(_control("labels3dRotation"), "xvertical")
+    until(page, "(id) => (window.PanelManager.getPanel(id).getConfig().labels3d || {}).rotation === 'xvertical'", p.pid)
+    until(page, "([s]) => { const sc = document.querySelector(s)._fullLayout.scene._scene; sc.drawAnnotations(sc);"
+                " const a = sc.fullSceneLayout.annotations.filter((x) => x.name === 'x label'); return a.length > 0 && a.every((x) => x.textangle === 90); }", [p.plot], timeout=30)
+    assert p.undo_steps(page) == steps + 1, "a label control is one undoable step"
+    page.keyboard.press("Escape")
+    page.click(p.undo_button)
+    until(page, "(id) => !('labels3d' in window.PanelManager.getPanel(id).getConfig())", p.pid)
+    until(page, "([s]) => { const sc = document.querySelector(s)._fullLayout.scene._scene; sc.drawAnnotations(sc);"
+                " const a = sc.fullSceneLayout.annotations.filter((x) => x.name === 'x label'); return a.length > 0 && a.every((x) => !x.textangle); }", [p.plot], timeout=30)
+
+
+@pytest.mark.parametrize("panel", ["cell-count", "cell-gene"])
+def test_the_label_controls_are_not_in_the_pop_over_in_2d(page, served, panel):
+    p = _open(page, served, panel, PANELS[panel].views[0], three_d=False)
+    p.open_options(page)
+    _unfolded(page)
+    for name in (*LABEL_CONTROLS, "labels3dAngle"):
+        assert page.locator(_control(name)).count() == 0 or page.locator(_control(name)).is_hidden(), f"{panel}: {name} is shown in 2D"

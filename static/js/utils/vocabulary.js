@@ -192,27 +192,7 @@ const cellGene = Object.freeze({
         heightHelp: 'Same as Color draws the colors\' numbers, scaling included. A statistic of its own is drawn unscaled.',
         genes: 'Genes',
         groups: 'Groups',
-        tag: '3D',
-        leftOut: '3D does not draw dendrograms, strips, section brackets, totals or printed values.',
-        offTag: '2D',
-        resetCamera: 'Reset camera',
-        svgOff: '3D exports as an image only.',
-        /** Plot Options ▸ 3D labels: where the gene and group names stand, and which way they run. */
-        labels: Object.freeze({
-            heading: '3D labels',
-            side: 'Side',
-            sides: Object.freeze({ auto: 'Auto', fixed: 'Fixed' }),
-            justify: 'Justify',
-            justifies: Object.freeze({ auto: 'Auto', left: 'Left', right: 'Right', center: 'Center' }),
-            rotation: 'Rotation',
-            rotations: Object.freeze({ horizontal: 'Horizontal', along: 'Along the axis', across: 'Across the axis', xvertical: 'X vertical, Y horizontal', angle: 'Angle' }),
-            angle: 'Angle (°, clockwise)',
-            padding: 'Padding (px)',
-            sideHelp: 'Auto puts the gene and group names on the edges nearer you as the plot turns; Fixed keeps the edges they are on now.',
-            help: 'Side Auto puts the names on the edges nearer you as the plot turns; Fixed keeps the edges they are on now. '
-                + 'Justify Auto runs each name outward from the bars. Rotation Along the axis tilts the names with their edge as '
-                + 'the plot turns. Padding is the gap between a name and its tick.'
-        })
+        leftOut: '3D does not draw dendrograms, strips, section brackets, totals or printed values.'
     }),
     /** The Cell-Gene Plot when every group of its grouping is turned off (group-off-rev3-082.md 3). */
     allOff: (title) => `Every group of '${title}' is turned off: there is nothing to draw.`,
@@ -517,11 +497,7 @@ const countPlot = Object.freeze({
         sameAs: (what) => `Same as ${what}`,
         heightHelp: 'Same as the color draws the color\'s numbers as heights. A count, a fraction or a statistic can be the height instead.',
         hoverHeight: 'Height',
-        tag: '3D',
-        offTag: '2D',
         leftOut: '3D does not draw printed values, a log count axis, horizontal bars, arrangements or the fade by fraction.',
-        resetCamera: 'Reset camera',
-        svgOff: '3D exports as an image only.',
         refused: Object.freeze({
             mode: '3D is for the 2D histogram, the heatmap and the bar plot with a Color by.',
             needSplit: '3D needs a Color by: the bars stand over X and Color by.',
@@ -822,6 +798,26 @@ const table = Object.freeze({
  * `tooMany(max, count, hint)` reads "3D draws at most 40,000 bars; this plot has 262,144. Use fewer bins."
  */
 const view3d = Object.freeze({
+    /** The words both panels' 3D views share (panels/plot-utilities/scene-host.js): the strip's tags, Reset camera and the export's sentence. */
+    tag: '3D',
+    offTag: '2D',
+    resetCamera: 'Reset camera',
+    svgOff: '3D exports as an image only.',
+    /** Plot Options ▸ Label side, justification, rotation, angle and padding (both panels; option-groups.js `labels3dFields`). */
+    labels: Object.freeze({
+        side: 'Label side',
+        sides: Object.freeze({ auto: 'Auto', fixed: 'Fixed' }),
+        justify: 'Label justification',
+        justifies: Object.freeze({ auto: 'Auto', left: 'Left', right: 'Right', center: 'Center' }),
+        rotation: 'Label rotation',
+        rotations: Object.freeze({ horizontal: 'Horizontal', along: 'Along the axis', across: 'Across the axis', xvertical: 'X vertical, Y horizontal', angle: 'Angle' }),
+        angle: 'Label angle (°, clockwise)',
+        padding: 'Label padding (px)',
+        sideHelp: 'Auto puts the names on the edges nearer you as the plot turns; Fixed keeps the edges they are on now.',
+        help: 'Side Auto puts the names on the edges nearer you as the plot turns; Fixed keeps the edges they are on now. '
+            + 'Justify Auto runs each name outward from the plot. Rotation Along the axis tilts the names with their edge as '
+            + 'the plot turns. Padding is the gap between a name and its tick.'
+    }),
     tooManyBase: (max, count) => `3D draws at most ${fmt(max)} bars; this plot has ${fmt(count)}.`,
     hint: Object.freeze({ bins: 'Use fewer bins.', matrix: 'Use fewer genes or groups.' }),
     tooMany: (max, count, hint = 'bins') => `${view3d.tooManyBase(max, count)} ${view3d.hint[hint] || view3d.hint.bins}`

@@ -18,6 +18,9 @@ const CC = 'cell-count';
 const CG = 'cell-gene';
 const ATTRIBUTES = ['id', 'path', 'label', 'type', 'min', 'max', 'step', 'section'];
 
+/** Concepts whose section may differ for now: the 3D labels stand in Axes in the Cell-Gene Plot and in the 3D section of the Count Plot until M4 puts the 3D section in both (row 21). */
+const SECTION_UNTIL_M4 = new Set(['labels3dSide', 'labels3dJustify', 'labels3dRotation', 'labels3dAngle', 'labels3dPadding']);
+
 /** concept -> { has: the kind that has it, row: the design's row(s), why: the reason (justified rows) or the gap } */
 const ONLY = Object.freeze({
     // ---- justified by what the plot is (rows 1 to 13)
@@ -51,11 +54,6 @@ const ONLY = Object.freeze({
     axisTitles: { has: CC, row: '31', gap: 'Cell-Gene gains Axis titles (3D)' },
     zeroLines: { has: CC, row: '38', gap: 'Cell-Gene gains Zero lines (3D)' },
     tickCount: { has: CC, row: '39', gap: 'Cell-Gene gains Ticks per axis (3D)' },
-    labels3dSide: { has: CG, row: '25', gap: 'Count Plot gains Label side' },
-    labels3dJustify: { has: CG, row: '26', gap: 'Count Plot gains Label justification' },
-    labels3dRotation: { has: CG, row: '27', gap: 'Count Plot gains Label rotation' },
-    labels3dAngle: { has: CG, row: '28', gap: 'Count Plot gains Label angle' },
-    labels3dPadding: { has: CG, row: '29', gap: 'Count Plot gains Label padding' },
     lighting3d: { has: CC, row: '40', gap: 'Cell-Gene gains Lighting' },
     axisBox3d: { has: CC, row: '41', gap: 'Cell-Gene gains Axis box' },
     zTitle3d: { has: CC, row: '42', gap: 'Cell-Gene gains Height title' },
@@ -72,7 +70,7 @@ test('a concept both plots offer is the same control: id, path, label, type, min
     for (const [concept, a] of cc) {
         const b = cg.get(concept);
         if (!b) continue;
-        for (const attr of ATTRIBUTES) if (JSON.stringify(a[attr]) !== JSON.stringify(b[attr])) differ.push(`${concept}.${attr}: ${CC} ${JSON.stringify(a[attr])} vs ${CG} ${JSON.stringify(b[attr])}`);
+        for (const attr of ATTRIBUTES) if (!(attr === 'section' && SECTION_UNTIL_M4.has(concept)) && JSON.stringify(a[attr]) !== JSON.stringify(b[attr])) differ.push(`${concept}.${attr}: ${CC} ${JSON.stringify(a[attr])} vs ${CG} ${JSON.stringify(b[attr])}`);
     }
     assert.deepEqual(differ, []);
 });

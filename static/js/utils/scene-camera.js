@@ -121,27 +121,32 @@ const FIXED_FIELDS = LABEL_FIELDS.filter((f) => !SHIFT_FIELDS.includes(f));
 const labelSig = (list) => (list || []).map((a) => LABEL_FIELDS.map((f) => a[f]).join('|')).join(',');
 
 /**
- * Put `next` on the scene's labels where they stand, when they are the same labels (same count, same text, same
- * places, anchors and angles) that only shifted, as the title's offset does with the zoom: in the layout the panel holds
- * and in the full layout the scene draws from, then draw the scene's annotations. A turn (labels on other edges) is
- * not this: it is replotted.
- * @returns {boolean} false when the labels differ in more than their places (the caller replots)
+ * Write `fields` of `next` onto the scene's labels where they stand, when they are the same labels (same count, same
+ * texts): in the layout the panel holds AND in the full layout the scene draws from, then draw the scene's annotations. The
+ * one writer of annotation fields in place: a zoom moves only the shifts (a Plotly.relayout there replots the scene and the
+ * next wheel step is lost), a drag moves all seven fields each frame.
+ * @param {HTMLElement} gd
+ * @param {Object[]} next - the labels the camera now calls for
+ * @param {readonly string[]} fields - the fields to write
+ * @returns {boolean} false when the labels differ in count or text (the caller replots)
  */
-function setLabelsInPlace(gd, next) {
+function writeLabels(gd, next, fields) {
     const fl = gd._fullLayout;
     const mine = gd.layout && gd.layout.scene && gd.layout.scene.annotations;
     const full = fl && fl.scene && fl.scene.annotations;
-    const scene = fl && fl.scene && fl.scene._scene;
-    if (!mine || !full || !scene || typeof scene.drawAnnotations !== 'function'
-            || mine.length !== next.length || full.length !== next.length
-            || next.some((a, i) => a.text !== mine[i].text || FIXED_FIELDS.some((f) => (a[f] === undefined ? 0 : a[f]) !== (mine[i][f] === undefined ? 0 : mine[i][f])))) return false;
+    if (!mine || !full || mine.length !== next.length || full.length !== next.length || next.some((a, i) => a.text !== mine[i].text)) return false;
     next.forEach((a, i) => {
         // a field a label leaves out is Plotly's default (0 for the shifts), never undefined (a NaN transform)
-        for (const f of SHIFT_FIELDS) { const v = a[f] !== undefined ? a[f] : 0; full[i][f] = v; mine[i][f] = v; }
+        for (const f of fields) { const v = a[f] !== undefined ? a[f] : 0; full[i][f] = v; mine[i][f] = v; }
     });
-    scene.drawAnnotations(scene);
+    const scene = fl.scene._scene;
+    if (scene && typeof scene.drawAnnotations === 'function') scene.drawAnnotations(scene);
     return true;
 }
+
+/** Whether `next` differs from the labels shown only in their shifts (all a zoom changes): same places, anchors and angles. */
+const shiftsOnly = (shown, next) => !!shown && shown.length === next.length
+    && next.every((a, i) => FIXED_FIELDS.every((f) => (a[f] === undefined ? 0 : a[f]) === (shown[i][f] === undefined ? 0 : shown[i][f])));
 
 /**
  * Keep the camera of a 3D plot the user turns: `store(camera)` is called once the camera has rested (CAMERA_STORE_MS), and
@@ -182,7 +187,7 @@ export function watchSceneCamera(gd, { labelsFor, store, key = '__azCameraWatch'
             // Labels that only moved (the title's offset follows the zoom) are set in place: a Plotly.relayout here
             // replots the scene, and the next wheel step after it was lost (every other scroll step did nothing)
             if (labelSig(next) !== labelSig(gd.layout.scene.annotations) || gd[movedKey]) {
-                if (gd[movedKey] || !setLabelsInPlace(gd, next)) window.Plotly.relayout(gd, { 'scene.annotations': next });
+                if (gd[movedKey] || !(shiftsOnly(gd.layout.scene.annotations, next) && writeLabels(gd, next, SHIFT_FIELDS))) window.Plotly.relayout(gd, { 'scene.annotations': next });
             }
             gd[movedKey] = false;
         }
@@ -197,12 +202,8 @@ export function watchSceneCamera(gd, { labelsFor, store, key = '__azCameraWatch'
         const fl = gd._fullLayout;
         if (!gd.layout || !gd.layout.scene || !fl || !fl.scene) return;
         const next = labelsFor(camera);
-        const mine = gd.layout.scene.annotations || [];
-        const full = fl.scene.annotations || [];
-        if (mine.length !== next.length || full.length !== next.length || labelSig(next) === labelSig(full)) return;
-        // a field a label leaves out is Plotly's default (0 for the shifts), never undefined (a NaN transform)
-        next.forEach((a, i) => { for (const f of LABEL_FIELDS) full[i][f] = a[f] !== undefined ? a[f] : 0; });
-        gd[movedKey] = true;
+        if (labelSig(next) === labelSig(fl.scene.annotations || [])) return;
+        if (writeLabels(gd, next, LABEL_FIELDS)) gd[movedKey] = true;
     };
     // Plotly sends plotly_relayouting per mouse move, but the scene's camera is damped and goes on turning for some frames
     // after the last one. So the labels follow the scene's own camera, frame by frame, until it has rested.
