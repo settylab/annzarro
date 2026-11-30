@@ -226,11 +226,15 @@ const PLOT_OPTION_FIELDS = Object.freeze([
     { id: 'labels3dPadding', section: 'axes', type: 'number', path: 'labels3d.padding', label: W3.labels.padding, dflt: 4, min: 0, max: 40, step: 1,
         when: in3d },
     { id: 'colorBar', section: 'legend', type: 'check', path: 'legend.colorBar', label: WO.colorBar, dflt: true },
-    { id: 'sizeLegend', section: 'legend', type: 'check', path: 'legend.sizeLegend', label: WO.sizeLegend, dflt: true, when: dotsMode },
+    { id: 'sizeLegend', section: 'legend', type: 'check', path: 'legend.sizeLegend', label: WO.sizeLegend, dflt: true, when: dotsMode,
+        disabled: (c) => (in3d(c) ? WO.notIn3d : '') },
     { id: 'strips', section: 'legend', type: 'check', path: 'legend.strips', label: WO.strips, dflt: true },
     { id: 'colorTitle', section: 'legend', type: 'text', path: 'titles.color', label: WO.colorTitle, dflt: '', copy: false },
-    { id: 'legendDotMin', section: 'legend', type: 'number', path: 'legendDotMin', label: WO.legendDotMin, dflt: 4, min: DOT_PX.min, max: DOT_PX.max, step: 1, when: dotsMode, help: WO.legendDotMinHelp },
-    { id: 'sizeTitle', section: 'legend', type: 'text', path: 'titles.size', label: WO.sizeTitle, dflt: '', copy: false, when: dotsMode },
+    { id: 'legendDotMin', section: 'legend', type: 'number', path: 'legendDotMin', label: WO.legendDotMin, dflt: 4, min: DOT_PX.min, max: DOT_PX.max, step: 1, when: dotsMode, help: WO.legendDotMinHelp,
+        // the 3D drawing has bars and a colour bar only: no size legend for the setting to act on
+        disabled: (c) => (in3d(c) ? WO.notIn3d : '') },
+    { id: 'sizeTitle', section: 'legend', type: 'text', path: 'titles.size', label: WO.sizeTitle, dflt: '', copy: false, when: dotsMode,
+        disabled: (c) => (in3d(c) ? WO.notIn3d : '') },
     { id: 'totals', section: 'panel:annotations', type: 'check', path: 'totals', label: WO.totals, dflt: false },
     { id: 'colorStrips', section: 'panel:annotations', type: 'select', path: 'colorStrips', label: WO.colorStrips, dflt: COLOR_STRIPS[0],
         choices: COLOR_STRIPS.map((v) => [v, WO.colorStripsChoice[v]]) }

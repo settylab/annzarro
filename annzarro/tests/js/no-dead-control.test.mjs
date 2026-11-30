@@ -22,7 +22,7 @@ const LEGEND = ['showLegend', 'legendPosition', 'legendSpace', 'legendTitle', 'l
 const NO_LEGEND = 'measured: the mode draws no legend, so the legend fields have nothing to act on';
 const GRID_3D = AXES_2D.filter((f) => f !== 'gridColor');
 const SCENE_AXES_CG = ['grid', 'gridWidth', 'axisLines', 'axisColor', 'axisWidth', 'tickMarks'];
-const ONLY_COLOR_BAR = 'measured: 3D draws bars and the color bar only (no dots, brackets, strips, totals, size legend)';
+const ONLY_COLOR_BAR = 'measured: 3D draws bars and the color bar only (no dots, brackets, strips, totals; the size legend controls are off with Not drawn in 3D)';
 
 /** [group, field ids, row]: the dead fields of a group, with the row of the design that says so (or 'measured' by M0). */
 const DEAD_ROWS = [
@@ -50,8 +50,8 @@ const MEASURED_ROWS = [
     ['cell-count:venn:2d', LEGEND, NO_LEGEND],
     ['cell-count:venn:2d', ['grid', 'axisTitles', 'tickLabels', 'zeroLines'], 'measured: a Venn has hidden axes (draw-sets.js:103)'],
     ['cell-count:upset:2d', LEGEND, NO_LEGEND],
-    ['cell-gene:dots:3d', ['legendColumns', 'legendMax', 'outlineColor', 'outlineWidth', 'dotOpacity', 'dotScale', 'dotSmallest', 'sectionTitles', 'sizeLegend',
-        'strips', 'sizeTitle', 'totals', 'colorStrips'], ONLY_COLOR_BAR],
+    ['cell-gene:dots:3d', ['legendColumns', 'legendMax', 'outlineColor', 'outlineWidth', 'dotOpacity', 'dotScale', 'dotSmallest', 'sectionTitles',
+        'strips', 'totals', 'colorStrips'], ONLY_COLOR_BAR],
     ['cell-gene:heatmap:3d', ['legendColumns', 'legendMax', 'sectionTitles', 'strips', 'totals', 'colorStrips'], ONLY_COLOR_BAR]
 ];
 

@@ -33,6 +33,7 @@ const ONLY = Object.freeze({
     sizeLegend: { has: CG, row: '4', why: 'its legend column has a size legend' },
     strips: { has: CG, row: '4', why: 'its legend column has a strip legend' },
     sizeTitle: { has: CG, row: '4', why: 'the size legend title' },
+    legendDotMin: { has: CG, row: '4', why: 'the smallest dot of the size legend; the Count Plot has no size legend' },
     showLegend: { has: CC, row: '10', why: 'the Count Plot has a level legend; the Cell-Gene Plot builds a legend column' },
     legendPosition: { has: CC, row: '10', why: 'level legend' },
     legendTitle: { has: CC, row: '10', why: 'level legend' },
