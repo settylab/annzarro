@@ -59,8 +59,6 @@ class Count:
     drawn_js = "(s) => { const t = document.querySelector(s)._fullData[0]; return [t.zmin, t.zmax]; }"
 
     def open(self, page, served, **fields):
-        # Plotly takes a color limit only when both are given (`zauto`), so Min is set and Max is the one dragged
-        fields.setdefault("color", {"min": 0})
         cc._open(page, served, {CC: cc._count(mode="hist2d", x=DEPTH, y=SCORE, **fields)})
         cc._drawn(page, "hist2d")
         page.click(f"{CS} .ccnt-color-btn")
@@ -316,7 +314,8 @@ def test_the_hide_works_on_the_other_engines(served, engine):
             until(page, "() => !document.querySelector(\"[data-popover='color']\").classList.contains('az-popover--peek')")
             page.mouse.up()
             assert page.is_visible(POP)
-            assert page.evaluate("() => { const c = window.PanelManager.getPanel('%s').getConfig().color; return !c || c.max === undefined; }" % CC)
+            now = page.evaluate("() => JSON.stringify(window.PanelManager.getPanel('%s').getConfig().color)" % CC)
+            assert now in (None, "null", "undefined") or '"max"' not in now, now
             # and a drag that ends commits
             t = thumb(page, None)
             page.mouse.move(t["x"], t["y"])
@@ -356,3 +355,30 @@ def test_a_touch_drag_hides_after_eight_pixels_restores_and_commits_one_step(ser
             assert panel.value(page) is not None and page.evaluate(SURFACE)["surface"] == "visible"
         finally:
             browser.close()
+
+
+# ------------------------------------------------------------------ one limit alone (Plotly takes a limit only when both are given)
+
+def _type(page, selector, text):
+    page.fill(selector, text)
+    page.press(selector, "Enter")
+
+
+def _limits(page):
+    return page.evaluate("(s) => { const t = document.querySelector(s)._fullData[0]; return [t.zmin, t.zmax]; }", Count.plot)
+
+
+def test_a_color_max_alone_and_a_color_min_alone_change_the_drawn_limits(page, served):
+    panel = Count()
+    panel.open(page, served)                                 # neither limit set
+    lo, hi = _limits(page)
+    assert lo < hi
+    target = lo + (hi - lo) / 2
+    _type(page, panel.box, f"{target}")
+    until(page, "([s, v]) => document.querySelector(s)._fullData[0].zmax === v", [Count.plot, target])
+    assert _limits(page) == [lo, target], "Max alone: Min stays at the data's smallest value"
+    page.click(f"{POP} [data-option='colorRange']")
+    until(page, "([s, v]) => document.querySelector(s)._fullData[0].zmax === v", [Count.plot, hi])
+    _type(page, f"{POP} .ccnt-color-min", f"{target}")
+    until(page, "([s, v]) => document.querySelector(s)._fullData[0].zmin === v", [Count.plot, target])
+    assert _limits(page) == [target, hi], "Min alone: Max stays at the data's largest value"

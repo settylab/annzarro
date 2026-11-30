@@ -47,6 +47,9 @@ export function createRangeSlider({ el, thumbs, format = formatRangeValue, onSta
     let gesture = null;              // {index, key, pointer: bool, startX, startY, touch, end: (Function|null), last: number}
     let pressed = null;              // the pointer that is down on a thumb: {x, y, touch, index}
     let keyTimer = null;
+    // Escape ended a drag whose pointer is still down: the browser's own drag goes on (Firefox sends one more input and change AFTER the
+    // pointer's release), and is ignored until the next press or key
+    let cancelled = false;
 
     const track = el('div', { class: 'az-rs__track' });
     const tick = el('span', { class: 'az-rs__tick', hidden: true });
@@ -80,6 +83,7 @@ export function createRangeSlider({ el, thumbs, format = formatRangeValue, onSta
     function onInput(i) {
         const scale = scaleOf(i);
         if (!scale) return;
+        if (cancelled) { paintThumb(i); return; }
         const side = thumbs[i].side;
         let v = roundSig(scale.fromPos(Number(inputs[i].value) / SLIDER_STEPS), 3);
         if (!Number.isFinite(v)) return;
@@ -133,6 +137,7 @@ export function createRangeSlider({ el, thumbs, format = formatRangeValue, onSta
     function cancel() {
         const g = clearGesture();
         if (!g) return;
+        if (pressed) cancelled = true;
         state.values[g.index] = null;
         if (onCancel) onCancel(g.key);
         status.textContent = T.canceled;
@@ -145,7 +150,7 @@ export function createRangeSlider({ el, thumbs, format = formatRangeValue, onSta
     }
 
     // ---- pointer
-    const downs = inputs.map((_, i) => (e) => { pressed = { x: e.clientX, y: e.clientY, touch: e.pointerType === 'touch', index: i }; });
+    const downs = inputs.map((_, i) => (e) => { cancelled = false; pressed = { x: e.clientX, y: e.clientY, touch: e.pointerType === 'touch', index: i }; });
     inputs.forEach((input, i) => {
         input.addEventListener('pointerdown', downs[i]);
         input.addEventListener('input', () => onInput(i));
@@ -155,7 +160,7 @@ export function createRangeSlider({ el, thumbs, format = formatRangeValue, onSta
             if (!gesture) bubbles[i].classList.remove('az-rs__bubble--on');
         });
         input.addEventListener('dblclick', () => toAuto(i));
-        input.addEventListener('keydown', (e) => { if ((e.key === 'Delete' || e.key === 'Backspace') && Number.isFinite(state.values[i])) { e.preventDefault(); toAuto(i); } });
+        input.addEventListener('keydown', (e) => { cancelled = false; if ((e.key === 'Delete' || e.key === 'Backspace') && Number.isFinite(state.values[i])) { e.preventDefault(); toAuto(i); } });
     });
 
     /** Back to automatic: one change of its own. */
@@ -181,6 +186,7 @@ export function createRangeSlider({ el, thumbs, format = formatRangeValue, onSta
             const near = thumbs.map((_, k) => Math.abs((shown(k) === null ? (k === 0 ? 0 : 1) : posOf(k, shown(k))) - p));
             i = near[1] < near[0] || (near[1] === near[0] && p > posOf(0, shown(0) ?? 0)) ? 1 : 0;
         }
+        cancelled = false;
         pressed = { x: e.clientX, y: e.clientY, touch: e.pointerType === 'touch', index: i };
         dragging = i;
         inputs[i].focus({ preventScroll: true });
