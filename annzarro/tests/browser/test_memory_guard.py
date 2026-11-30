@@ -259,9 +259,12 @@ def test_tiles_follow_the_headroom_and_close_frees(server, page):
     assert create.locator(".memory-note").inner_text() == "Not enough JS memory"
     # the gene plot tile is not a Cell Plot of 200 cells: its own check
     # the duplicate tile of the open plot is refused the same way
+    # (a row refuses only what makes a tile: its Duplicate button, with the reason; Go to still works)
     dup = page.locator('.source-panel-option').first
     assert "memory-blocked" in dup.get_attribute("class")
-    assert "duplicate it" in dup.get_attribute("title")
+    assert dup.locator(".panel-duplicate-btn").is_disabled()
+    assert "duplicate it" in dup.locator(".panel-duplicate-btn").get_attribute("title")
+    assert dup.locator(".panel-goto-btn").is_enabled()
     # a click on a refused tile opens nothing
     before = page.locator(".tile[data-tile-id^='cell-plot']").count()
     create.click(force=True)

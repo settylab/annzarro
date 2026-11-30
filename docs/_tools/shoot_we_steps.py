@@ -3,7 +3,7 @@
 Each one starts from a tutorial's view and then does the step as a user would:
 
 - Worked example 1, Steps 16-17 (cell-similarity.md): step the focus back with the history
-  arrows; duplicate the walk panel from "Duplicate or Reopen Panel" and colour the copy by
+  arrows; duplicate the walk panel from "Current panels" and colour the copy by
   DM_Kernel.
 - Worked example 2, Step 21 (gene-similarity.md): fade weak correlations with Blues, Reverse,
   Min 0.3 and the locked range, then move the focus.
@@ -132,10 +132,11 @@ def walk(sh, data):
     # Step 17: duplicate the walk panel and colour the copy by DM_Kernel
     page.locator(f"{T(W)} .tile-split-h").first.click()
     time.sleep(2)
-    sec = page.locator(".split-pane .selection-section", has_text="Duplicate or Reopen Panel").last
+    sec = page.locator(".split-pane .selection-section", has_text="Current panels").last
     cards = sec.locator(".source-panel-option")
     sh.log.append("WE1 step 17: cards = " + json.dumps(cards.all_inner_texts()))
-    sec.locator(".source-panel-option", has_text="5-step diffusion walk").first.click()
+    # a click on a row only goes to the panel; Duplicate is its own button
+    sec.locator(".source-panel-option", has_text="5-step diffusion walk").first.locator(".panel-duplicate-btn").click()
     time.sleep(2)
     sh.ready(page)
     tids = page.evaluate("[...document.querySelectorAll('.tile[data-tile-id^=\"cell-plot\"]')].map(t => t.dataset.tileId)")

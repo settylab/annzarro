@@ -228,7 +228,7 @@ def test_the_default_restyles_plots_on_default_and_leaves_the_rest(page, served)
     n3 = _new_plot(page)
     assert _look(page, n3) == (18, 4, True)
     before = set(page.evaluate(TILES))
-    page.evaluate("(id) => setTimeout(() => document.querySelector(`.source-panel-option[data-id='${id}']`).click(), 0)", n2)
+    page.evaluate("(id) => setTimeout(() => document.querySelector(`.source-panel-option[data-id='${id}'] .panel-duplicate-btn`).click(), 0)", n2)
     page.wait_for_function("(b) => [...document.querySelectorAll('.tile[data-tile-id]')].some(t => !b.includes(t.dataset.tileId))",
                            arg=sorted(before), timeout=30000)
     (dup,) = set(page.evaluate(TILES)) - before

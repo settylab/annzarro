@@ -49,7 +49,11 @@ ROW = ".panel-entry"
 
 
 def _port():
-    for port in range(8990, 8995):
+    """A port of this suite's range, one per xdist worker: two workers never pick the same one (a shared
+    port had one worker's fixture stop the server the other still used)."""
+    worker = os.environ.get("PYTEST_XDIST_WORKER", "gw0")
+    first = int(worker[2:]) if worker.startswith("gw") and worker[2:].isdigit() else 0
+    for port in [8990 + first % 5] + list(range(8990, 8995)):
         with socket.socket() as s:
             try:
                 s.bind(("127.0.0.1", port))
@@ -74,6 +78,7 @@ def server(tmp_path_factory):
             urllib.request.urlopen(root + "/api/v1/config", timeout=1)
             break
         except OSError:
+            assert proc.poll() is None, "the server exited"
             time.sleep(min(0.5, 0.1 * (i + 1)))
     else:
         proc.kill()
