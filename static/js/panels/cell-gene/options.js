@@ -198,6 +198,9 @@ const dotsMode = (config) => !config || config.mode !== 'heatmap';
  * they always had: the dots' outline, the sections' gap and titles, the gene and group labels (in Axes), the legends'
  * switches and titles (in Legend), the totals (Annotations). The plot title is the common Text section's (`titles.plot`).
  */
+/** The plot is drawn in 3D (its stored view): what the size legend's controls are off in. */
+const in3d = (config) => !!config && config.view === '3d';
+
 const PLOT_OPTION_FIELDS = Object.freeze([
     { id: 'outlineColor', section: 'panel:dots', type: 'color', path: 'outline.color', label: WO.outlineColor, dflt: DEFAULT_OUTLINE.color, when: dotsMode },
     { id: 'outlineWidth', section: 'panel:dots', type: 'number', path: 'outline.width', label: WO.outlineWidth, dflt: DEFAULT_OUTLINE.width,
