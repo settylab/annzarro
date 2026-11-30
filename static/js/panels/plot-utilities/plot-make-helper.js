@@ -1081,6 +1081,7 @@ export function keptViewRanges(settings) {
       return trace;
     };
 
+    const ids = Array.isArray(data.colorIds) && data.colorIds.length === categories.length ? data.colorIds : null;
     const legendRank = Array.isArray(data.colorLegendRank) && data.colorLegendRank.length === categories.length ? data.colorLegendRank : null;
     const traces = [];
 
@@ -1149,11 +1150,19 @@ export function keptViewRanges(settings) {
       return withLegendProxies(traces, settings);
     }
 
-    categories.forEach((category, i) => {
+    // Drawing order follows the grouping's order (operator, 0.8.2: "yes", to "the cell plot traces also follow this plotting
+    // order (as the legend)"): the group at the top of its list is drawn on top, so its trace is drawn last. Without a
+    // grouping's order the categories come in the order of the codes
+    const drawOrder = categories.map((_, i) => i);
+    if (legendRank) drawOrder.sort((p, q) => (legendRank[q] - legendRank[p]) || (q - p));
+    drawOrder.forEach((i) => {
+      const category = categories[i];
       if (bySlot[i].length === 0) return; // Skip this category if there are no points
       const trace = makeTrace(bySlot[i], category, selectedPalette[i % selectedPalette.length], category);
-      // the legend lists the categories in the grouping's display order; the traces keep the order of the codes
+      // the legend lists the categories in the grouping's display order (legendrank), the points are drawn in it, last first
       if (legendRank && legendRank[i] !== undefined) trace.legendrank = legendRank[i] + 1;
+      // a group is known by its id, a name is a label that may change (grouping-look.js)
+      if (ids) { trace.azKey = ids[i]; trace.legendgroup = ids[i]; }
       traces.push(trace);
     });
 
@@ -1206,6 +1215,7 @@ export function keptViewRanges(settings) {
         marker: { size: proxyMarkerSize(settings), opacity: 1, color: t.marker && t.marker.color } };
       if (t.type === 'scatter3d') p.z = [null];
       if (t.legendrank !== undefined) p.legendrank = t.legendrank;
+      if (t.azKey !== undefined) p.azKey = t.azKey;
       proxies.push(p);
     }
     return traces.concat(proxies);

@@ -149,7 +149,10 @@ def _traces(page):
         if (!gd || !gd.data) return [];
         const points = (d) => gd.data.filter(e => e !== d && e.showlegend === false && e.legendgroup === d.legendgroup)
             .reduce((n, e) => n + (e.x || []).length, 0) || (d.x || []).filter(v => v !== null).length;
-        return gd.data.filter(d => d.showlegend !== false).map(d => [d.name || '', typeof (d.marker && d.marker.color) === 'string' ? d.marker.color : null,
+        // in the order the legend lists them: by `legendrank`, then by place (Plotly's rule); the traces themselves are in drawing order
+        const shown = gd.data.map((d, i) => [d, i]).filter(([d]) => d.showlegend !== false)
+            .sort((a, b) => ((a[0].legendrank ?? 1000) - (b[0].legendrank ?? 1000)) || (a[1] - b[1])).map(([d]) => d);
+        return shown.map(d => [d.name || '', typeof (d.marker && d.marker.color) === 'string' ? d.marker.color : null,
             points(d)]); }""", C)
 
 
@@ -585,7 +588,7 @@ def test_the_first_palette_option_names_the_groupings_colors_and_another_palette
     page.select_option(f"#category-palette-{P}", "Dark2")
     dark2 = ["#1b9e77", "#d95f02", "#7570b3", "#e7298a", "#66a61e", "#e6ab02"]
     until(page, "([t, want]) => { const gd = document.querySelector(t + ' .js-plotly-plot');"
-                " return !!gd && JSON.stringify(gd.data.filter(d => d.showlegend !== false).map(d => d.marker.color)) === JSON.stringify(want); }",
+                " return !!gd && JSON.stringify(gd.data.map((d, i) => [d, i]).filter(([d]) => d.showlegend !== false).sort((a, b) => ((a[0].legendrank ?? 1000) - (b[0].legendrank ?? 1000)) || (a[1] - b[1])).map(([d]) => d.marker.color)) === JSON.stringify(want); }",
           [C, dark2])
     assert [t[0] for t in _traces(page)] == TYPES, "the groups keep their order"
     assert before != dark2

@@ -47,12 +47,15 @@ test('without a rank the legend is in the order of the categories', () => {
     assert.deepEqual(legendOrder(traces), NAMES);
 });
 
-test('a rank per category orders the legend, on the point traces and on the proxies; the traces keep their order', () => {
+test('a rank per category orders the legend, on the point traces and on the proxies; the top group is drawn last', () => {
+    // operator (0.8.2), asked "the cell plot traces also follow this plotting order (as the legend)": "yes". The group at the top of
+    // the grouping's list is drawn on top, so its trace comes last; this replaces the first rule, which kept the codes' order
     const traces = processCategories(settings, data({ colorLegendRank: [2, 0, 1] }), NAMES);
     assert.deepEqual(legendOrder(traces), ['T cell', 'NK cell', 'B cell']);
-    const points = traces.filter((t) => t.showlegend === false).map((t) => t.name);
-    assert.deepEqual(points, NAMES, 'the drawing order of the points is the codes order');
-    assert.ok(traces.filter((t) => t.showlegend === false).every((t, i) => t.legendrank === [3, 1, 2][i]));
+    const points = traces.filter((t) => t.showlegend === false);
+    assert.deepEqual(points.map((t) => t.name), ['B cell', 'NK cell', 'T cell'], 'the top group is the last trace drawn');
+    assert.deepEqual(points.map((t) => t.legendrank), [3, 2, 1]);
+    assert.deepEqual(traces.filter((t) => t.showlegend !== false).map((t) => t.name), ['B cell', 'NK cell', 'T cell'], 'the proxies follow the traces');
 });
 
 test('a rank that does not fit the categories is ignored', () => {

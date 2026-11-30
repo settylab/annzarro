@@ -1223,6 +1223,34 @@ def test_cell_plot_large_mode_risky_sequence(browser, served_large, name):
     _run(_cell_plot(browser, served_large), CELL_PLOT_RISKY[name], f"large cell plot, {name}")
 
 
+# a grouping's look changed in place (0.8.2, T4): a rename, a reorder and a color change restyle the legend with no
+# request and no new traces (utils/cell-group-source.js updateLook); the figure must be the one a fresh load draws
+GA_D = "cell-grouping-D"
+CG_COLOUR = {"type": "cell-group", "key": GA_D, "column": ""}
+NK_KEY = ["c:NK cell"]
+
+
+def _grouped_cell_plot(browser, served, **extra):
+    grouping = {"id": GA_D, "title": "Cell types", "version": 1, "partitionings": [{"source": {"type": "obs", "key": "cell_type"}}], "order": {"by": "name"}}
+    configs = {CP: _cell_plot_config(color=CG_COLOUR, **extra), GA_D: grouping}
+    return Harness(browser, served, CP, "plot", configs, [CP, GA_D])
+
+
+GROUPING_LOOK = {
+    "rename": [("rename NK cell", _update(GA_D, {"groupOverrides": [{"name": "NK cell", "key": NK_KEY, "label": "Natural killer"}]}))],
+    "color": [("color NK cell", _update(GA_D, {"groupOverrides": [{"name": "NK cell", "key": NK_KEY, "color": "#123456"}]}))],
+    "reorder": [("order by name, reversed", _update(GA_D, {"order": {"by": "name", "reverse": True}}))],
+    "all-three-and-back": [("rename", _update(GA_D, {"groupOverrides": [{"name": "NK cell", "key": NK_KEY, "label": "Natural killer", "color": "#123456"}]})),
+                           ("order by size", _update(GA_D, {"order": {"by": "size"}})),
+                           ("reset", _update(GA_D, {"groupOverrides": None, "order": {"by": "name"}}))],
+}
+
+
+@pytest.mark.parametrize("name", sorted(GROUPING_LOOK))
+def test_cell_plot_grouping_look_in_place(browser, served, name):
+    _run(_grouped_cell_plot(browser, served), GROUPING_LOOK[name], f"cell plot on a grouping, {name}")
+
+
 # ------------------------------------------------------------------ Gene Plot
 
 ROW = lambda layer: {"type": "layer", "key": layer, "column": ""}  # noqa: E731
