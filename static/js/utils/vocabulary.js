@@ -502,9 +502,6 @@ const countPlot = Object.freeze({
             mode: '3D is for the 2D histogram, the heatmap and the bar plot with a Color by.',
             needSplit: '3D needs a Color by: the bars stand over X and Color by.',
             layers: 'A 2D histogram with a Color by is drawn in layers. 3D draws it without the Color by.'
-        }),
-        options: Object.freeze({
-            section: '3D', footprint: 'Bar footprint (fraction of the cell)', lighting: 'Lighting', box: 'Axis box', zTitle: 'Height title'
         })
     }),
     /** The layers of a 2D density, each a box of Plot Options. */
@@ -803,6 +800,11 @@ const view3d = Object.freeze({
     offTag: '2D',
     resetCamera: 'Reset camera',
     svgOff: '3D exports as an image only.',
+    /** Plot Options' 3D section (both panels): its heading and the four fields beside the labels'. */
+    options: Object.freeze({
+        section: '3D', footprint: 'Bar footprint (fraction of the cell)', lighting: 'Lighting', box: 'Axis box', zTitle: 'Height title',
+        footprintInDots: 'In dots the footprint shows Size.'
+    }),
     /** Plot Options ▸ Label side, justification, rotation, angle and padding (both panels; option-groups.js `labels3dFields`). */
     labels: Object.freeze({
         side: 'Label side',

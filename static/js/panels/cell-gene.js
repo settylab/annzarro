@@ -67,6 +67,7 @@ import { createCellGeneOrder } from '../utils/cell-gene-order.js';
 import { isSmallKey } from '../utils/grouping-order.js';
 import { buildFigure, colourBars } from './cell-gene/draw.js';
 import { mountSceneHost } from './plot-utilities/scene-host.js';
+import { view3dOptions } from './plot-utilities/option-groups.js';
 import { createPlaneZoom, planeKey } from '../utils/plane-zoom.js';
 import { exportPlot, copyPlotToClipboard } from './plot-utilities/plot-aesthetics-menu.js';
 import { createPlotToolbar } from '../ui/plot-toolbar.js';
@@ -1513,8 +1514,8 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
                 dotOpacity: extras.dotOpacity,
                 // the shared Plot Options' legend column: space, columns, cap (WP-5a)
                 legendLayout: cellGeneLegend(look),
-                // Plot Options' Ticks per axis, for the height axis of the 3D view (draw.js figure3d)
-                zTickCount: look.tickCount || undefined,
+                // Plot Options' 3D section and Ticks per axis (draw.js figure3d)
+                view3d: view3dOptions(look),
                 pendingText: pending ? pendingText(plan, pending) : ''
             };
             // 3D (UX 6b): within the bar cap; above it the plot is drawn in 2D and the strip says why

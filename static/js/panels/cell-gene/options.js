@@ -31,7 +31,7 @@
 import { orderSection, orderPush } from '../../ui/order-section.js';
 import { VOCABULARY } from '../../utils/vocabulary.js';
 import { Config } from '../../config.js';
-import { labels3dFields } from '../plot-utilities/option-groups.js';
+import { view3dFields } from '../plot-utilities/option-groups.js';
 import { scaleOptionLabel, plotlyColorscale, DIVERGING_SCALES } from '../../utils/color-scales.js';
 import { defaultLabelMaps, sourceName } from '../../utils/cell-grouping.js';
 import { RESERVED } from '../../utils/level-id.js';
@@ -219,9 +219,9 @@ const PLOT_OPTION_FIELDS = Object.freeze([
     { id: 'sectionTitles', section: 'panel:sections', type: 'check', path: 'sectionTitles', label: WO.sectionTitles, dflt: true },
     { id: 'geneLabels', section: 'axes', type: 'check', path: 'labels.genes', label: WO.geneLabels, dflt: true },
     { id: 'groupLabels', section: 'axes', type: 'check', path: 'labels.groups', label: WO.groupLabels, dflt: true },
-    // the 3D labels: the same five fields in the Count Plot (plot-utilities/option-groups.js); utils/scene-3d.js reads them, sections.js cleans them,
-    // the panel stores Side Fixed's edges from the camera
-    ...labels3dFields('axes'),
+    // the 3D section: the same nine fields in the Count Plot (plot-utilities/option-groups.js); utils/scene-3d.js reads the labels' options,
+    // sections.js cleans them, the panel stores Side Fixed's edges from the camera
+    ...view3dFields(),
     { id: 'colorBar', section: 'legend', type: 'check', path: 'legend.colorBar', label: WO.colorBar, dflt: true },
     { id: 'sizeLegend', section: 'legend', type: 'check', path: 'legend.sizeLegend', label: WO.sizeLegend, dflt: true, when: dotsMode,
         disabled: (c, env) => (drawnIn3d(c, env) ? WO.notIn3d : '') },
@@ -249,6 +249,8 @@ const STRIP_LEGEND = new Set(['legendColumns', 'legendMax']);
 
 registerDisabled('cell-gene', (field, c, env) => {
     if (drawnIn3d(c, env) && NOT_IN_3D.has(field.id)) return VOCABULARY.plotOptionsWhy.notIn3d;
+    // in dots the footprint's area is Size
+    if (field.id === 'footprint3d' && c.mode !== 'heatmap') return VOCABULARY.view3d.options.footprintInDots;
     const noStrips = c.colorStrips === 'none';
     if ((noStrips && field.id === 'strips') || ((noStrips || (c.legend && c.legend.strips === false)) && STRIP_LEGEND.has(field.id))) return VOCABULARY.plotOptionsWhy.noStripLegend;
     return '';

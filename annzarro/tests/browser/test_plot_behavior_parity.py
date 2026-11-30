@@ -255,7 +255,8 @@ SECTIONS = """() => [...document.querySelectorAll("[data-popover='plot-options']
       .map((f) => (f.querySelector('label') || f).textContent.trim().replace(/\\s+/g, ' ')) }))"""
 # what only one of the two plots has, and is right to: the Count Plot's level legend, the Cell-Gene Plot's legend column and its
 # gene and group label switches (the one Tick labels switch is the common one; design Q2)
-ONE_SIDED = {"Show legend", "Position", "Title", "Column gap (px)", "Gene labels", "Group labels", "Size legend", "Strip legend",
+# (Color bar and Color bar title are the Cell-Gene Plot's until the Count Plot gets them: rows 45 and 46, 0.9.0)
+ONE_SIDED = {"Show legend", "Position", "Title", "Column gap (px)", "Gene labels", "Group labels", "Size legend", "Strip legend", "Color bar", "Color bar title",
              "Size legend title"}
 SHARED_SECTIONS = ("Text", "Background", "Axes", "3D", "Legend", "Margins", "Export")
 
@@ -266,7 +267,6 @@ def _sections_of(page, served, panel, view):
     return {s["title"]: [label for label in s["labels"] if label not in ONE_SIDED] for s in page.evaluate(SECTIONS)}
 
 
-@pytest.mark.xfail(strict=True, reason="rows 21, 25-43: the Cell-Gene Plot has no 3D section, and the two Axes sections differ in 3D")
 def test_plot_options_3d_fields_are_the_same(page, served):
     count = _sections_of(page, served, "cell-count", "heatmap")
     gene = _sections_of(page, served, "cell-gene", "heatmap")
@@ -475,3 +475,39 @@ def test_the_label_controls_are_not_in_the_pop_over_in_2d(page, served, panel):
     _unfolded(page)
     for name in (*LABEL_CONTROLS, "labels3dAngle"):
         assert page.locator(_control(name)).count() == 0 or page.locator(_control(name)).is_hidden(), f"{panel}: {name} is shown in 2D"
+
+
+# ------------------------------------------------------------------ S2, S14: the height axis and the color bar of a scene
+
+HEIGHT_AND_BAR = """(s) => { const g = document.querySelector(s); const sc = g._fullLayout.scene._scene; sc.drawAnnotations(sc);
+  const z = g._fullLayout.scene.zaxis; const bar = g._fullData[0].colorbar || {};
+  return { zLabels: sc.fullSceneLayout.annotations.filter((a) => a.name === 'z label').length, zTitles: sc.fullSceneLayout.annotations.filter((a) => a.name === 'z title').length,
+    nativeLabels: z.showticklabels, nativeTitle: (z.title && z.title.text) || '', thickness: bar.thickness, len: bar.len }; }"""
+
+
+@pytest.mark.parametrize("panel, view", _params({}))
+def test_the_height_axis_and_the_color_bar_are_the_same(page, served, panel, view):
+    """The height's labels and title are annotations (Plotly's own would collide with the floor's labels), the color bar is the Cell Plot's: 12 px, 0.7 long."""
+    p = _open(page, served, panel, view)
+    p.labels_rest(page)
+    got = page.evaluate(HEIGHT_AND_BAR, p.plot)
+    assert got["zLabels"] > 0 and got["zTitles"] == 1, got
+    assert got["nativeLabels"] is False and got["nativeTitle"] == "", got
+    assert got["thickness"] == 12 and abs(got["len"] - 0.7) < 1e-6, got
+
+
+@pytest.mark.parametrize("panel", ["cell-count", "cell-gene"])
+def test_the_3d_section_has_the_nine_controls_and_axes_has_no_label_field(page, served, panel):
+    p = _open(page, served, panel, PANELS[panel].views[0])
+    p.open_options(page)
+    _unfolded(page)
+    section = "[data-popover='plot-options'] .az-pop-section[data-section='view3d']"
+    assert page.locator(section).is_visible()
+    assert page.locator(f"{section} > summary").inner_text().strip() == "3D"
+    labels = page.eval_on_selector_all(f"{section} .az-pop-field", "(els) => els.filter((e) => !e.hidden).map((e) => (e.querySelector('label') || e).textContent.trim())")
+    heatmap = ["Label side", "Label justification", "Label rotation", "Bar footprint (fraction of the cell)", "Lighting", "Axis box", "Height title", "Label padding (px)"]
+    assert sorted(labels) == sorted(heatmap), labels
+    axes = "[data-popover='plot-options'] .az-pop-section[data-section='axes']"
+    for name in ("labels3dSide", "labels3dJustify", "labels3dRotation", "labels3dPadding"):
+        assert page.locator(f"{axes} [data-option='{name}']").count() == 0, f"{name} is still in Axes"
+        assert page.locator(f"{section} [data-option='{name}']").count() == 1

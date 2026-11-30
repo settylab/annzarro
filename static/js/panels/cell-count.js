@@ -41,7 +41,8 @@ import { createTransactions } from '../utils/config-transaction.js';
 import { normalizeCountPlot, gridShape, planGrid, readGrid, countTable, levelLabelsOf, waysOut, inputSizes } from '../utils/count-plot-model.js';
 import { countFigure, countCsv, DRAWN_MODES } from './cell-count/draw.js';
 import { figure3d, view3dGate } from './cell-count/draw-3d.js';
-import { view3dOptions, COUNT_SECTIONS } from './cell-count/options.js';
+import { COUNT_SECTIONS } from './cell-count/options.js';
+import { view3dOptions } from './plot-utilities/option-groups.js';
 import { densityFigure, DENSITY_MODES } from './cell-count/draw-density.js';
 import { pointsRefusal } from './cell-count/density-points.js';
 import { groupLevelId } from '../utils/level-id.js';
@@ -922,7 +923,8 @@ actions.register({
             const fig = in3d ? figure3d(config, table, { ...opts, view3d: view3dOptions(look) })
                 : part ? part.figure(config, table, opts)
                 : DENSITY_MODES.includes(config.mode) ? densityFigure(config, table, opts) : countFigure(config, table, opts);
-            withSharedColourBars(fig, look);
+            // a scene's colour bar is built with the scene (sceneColourBar: the Cell Plot's, 12 px thick and 0.7 long)
+            if (!in3d) withSharedColourBars(fig, look);
             // the shared Plot Options (WP-5a) after the shared colour bars: it sets no colour bar of its own
             applyPlotStyle(fig, look, TYPE);
             // a density's sentences (UX 4.4): the bandwidth and the floor in Plot Options, the range in the strip

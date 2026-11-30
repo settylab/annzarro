@@ -9,9 +9,8 @@
  *
  * 3D (`scene` true, `dim` 'x', 'y' or 'z'): only what differs from the figure its builder draws at the defaults, so a plot at its
  * defaults is byte-identical: grid lines off, a grid width other than 1, axis lines on (their width and color), tick marks, the
- * height axis's zero line off and its tick count. The category axes' tick labels and titles are annotations
- * (utils/scene-3d.js `sceneLabels`), switched by `labelFlags`; the Count Plot's height axis is Plotly's own, so its labels and
- * title go here (`showticklabels`, an empty title).
+ * height axis's zero line off. The tick labels and titles of all three axes are annotations (utils/scene-3d.js `sceneLabels`),
+ * switched by `labelFlags`; the height's tick count is `niceTicks`'s (utils/scene-3d.js `sceneFigure`).
  */
 
 /** The plot's default grid width and axis width (the schema's): a scene axis is written only for another. */
@@ -63,12 +62,6 @@ export function axisLook(style, { kind, scene = false, dim = 'x', axis = {} }) {
     if (s.axisColor) out.zerolinecolor = s.axisColor;
     if (dim === 'z') {
         if (s.zeroLines === false) out.zeroline = false;
-        // the height axis's own labels and title (Plotly's, in the Count Plot): the Cell-Gene Plot's are annotations
-        if (kind === 'cell-count') {
-            if (s.tickLabels === false) out.showticklabels = false;
-            if (s.axisTitles === false && axis.title) out.title = { ...(typeof axis.title === 'object' ? axis.title : {}), text: '' };
-            if (s.tickCount && !axis.tickvals) out.nticks = s.tickCount;
-        }
     }
     return out;
 }
