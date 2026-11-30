@@ -8,10 +8,15 @@ the mode refused must clear the refusal and draw the plot with every choice made
 
 Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWSER=1.
 """
+import base64
+import json
+import urllib.parse
+
 import pytest
 
-from annzarro.tests.browser.test_large_plot_mode import (  # noqa: F401  (the server fixture and the helpers)
-    STATE, _link, _set_subset, _wait, server)
+from annzarro.tests.browser import test_large_plot_mode as plot_mode
+from annzarro.tests.browser.test_large_plot_mode import _set_subset, _wait  # noqa: F401  (helpers)
+from annzarro.tests.browser.test_large_obsp_color import server  # noqa: F401  (a store with obsp, large above 100)
 
 try:
     import playwright.sync_api as playwright
@@ -20,9 +25,22 @@ except ImportError:  # pragma: no cover
 
 TILE = '.tile[data-tile-id="cell-plot-L"] '
 OBSP = {"type": "obs", "key": "cell_type", "column": ""}
-X_OBSP = {"type": "obsp", "key": "distances", "column": ""}
+X_OBSP = {"type": "obsp", "key": "knn", "column": ""}
 REFUSAL = ("An x axis from obsp is not available for 200 points: turn on a subset, "
            "or choose an embedding (obsm), an obs column or a gene")
+
+
+def _link(server, colour, subset, x=None):
+    """plot_mode._link, for the served store that has an obsp matrix."""
+    root, store = server
+    saved = plot_mode.STORE
+    plot_mode.STORE = urllib.parse.quote(store, safe="/")
+    try:
+        return plot_mode._link(root, colour, subset, x=x)
+    finally:
+        plot_mode.STORE = saved
+
+
 SEEN = """() => { const tile = document.querySelector('.tile[data-tile-id="cell-plot-L"]'); const g = tile.querySelector('.js-plotly-plot');
   const tags = [...tile.querySelectorAll('.plot-status .ps-tag')].map(t => ({ kind: t.dataset.tag, title: t.getAttribute('title') || '' }));
   return { refusal: tile.innerText.includes('is not available for') || tags.some(t => t.title.includes('is not available for')),
