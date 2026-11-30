@@ -95,7 +95,7 @@ test('Equals lists each value once, in one pass over the rows, sorted and presel
         Object.assign(el, {
             addClass(c) { el.classes.add(c); return el; }, removeClass(c) { el.classes.delete(c); return el; },
             append(c) { el.children.push(...(Array.isArray(c) ? c : [c])); return el; }, on() { return el; },
-            data(k, v) { el.store[k] = v; return el; }, html(h) { el.text = h; return el; },
+            data(k, v) { el.store[k] = v; return el; }, text(t) { el.text = t; return el; },
             prop(k, v) { el.props[k] = v; return el; }, removeProp(k) { delete el.props[k]; return el; }
         });
         return el;

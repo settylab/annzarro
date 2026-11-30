@@ -14,20 +14,8 @@ import { appUrl } from './app-url.js';
 import { csrfFetch } from './csrf.js';
 import { VOCABULARY } from './vocabulary.js';
 
-/**
- * Escape text for interpolation into an HTML template string. Panel-set names,
- * dataset labels and owners come from files any user can upload.
- * @param {*} value
- * @returns {string}
- */
-export function escapeHtml(value) {
-    return String(value ?? '')
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;')
-        .replace(/'/g, '&#39;');
-}
+// Moved to utils/escape-html.js; re-exported so the existing imports keep working.
+export { escapeHtml } from './escape-html.js';
 
 /**
  * Whether the current user may delete/rename/overwrite this listed set.
