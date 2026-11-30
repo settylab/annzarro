@@ -11,6 +11,7 @@ import { scaleBar, replaceScaleBar, SCALE_BAR } from './plot-options.js';
 import { usableUnsPalette } from '../../utils/uns-palette.js';
 import { proxyMarkerSize } from '../../utils/legend-options.js';
 import { isProviderType, settingTitle } from '../../utils/source-registry.js';
+import { axisOrder } from './grouping-look.js';
 import { GROUP_COLOURS, grouped, frequencyRanks, groupOf, groupLegendName, colourGroupKey } from '../../utils/categories.js';
 
 /**
@@ -209,6 +210,10 @@ export function applyAxisKinds(layout, settings, data, revision) {
     if (!target) continue;
     // no series (large-plot mode builds its layout before it has loaded any): numbers
     target.type = axisKind(data && data[axis]);
+    // a grouping's groups lie in the grouping's order (grouping-look.js axisOrder), not in the order the cells first show them
+    const order = target.type === 'category' ? axisOrder(data[axis]) : null;
+    if (order) { target.categoryorder = 'array'; target.categoryarray = order; }
+    else if (target.categoryorder === 'array') { delete target.categoryorder; delete target.categoryarray; }
     target.uirevision = axisRevision(settings, axis, target.type, revision);
   }
 }
@@ -234,6 +239,12 @@ export function axisChangeRelayout(settings, data, axes, revision) {
     const prefix = settings.z ? `scene.${axis}axis` : `${axis}axis`;
     const kind = axisKind(data[axis]);
     update[`${prefix}.type`] = kind;
+    // a category axis: a grouping's order, or none (the order the cells show the categories in) when it was another field's
+    if (kind === 'category') {
+      const order = axisOrder(data[axis]);
+      update[`${prefix}.categoryorder`] = order ? 'array' : 'trace';
+      update[`${prefix}.categoryarray`] = order || null;
+    }
     update[`${prefix}.uirevision`] = axisRevision(settings, axis, kind, revision);
     update[`${prefix}.autorange`] = settings.z ? true : autorangeValue(settings, axis);
   }

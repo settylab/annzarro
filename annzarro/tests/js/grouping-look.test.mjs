@@ -68,3 +68,29 @@ test('off, a new title, other groups and past 64 groups: drawn again', () => {
     assert.equal(applyGroupingLook({ data: [] }, many('a'), many('b'), P), false);
     assert.deepEqual(P.calls, []);
 });
+
+// ---------------------------------------------------------------------------------------------- a grouping as an axis (T6)
+
+const { axisOrder, applyAxisLook } = await import('../../../static/js/panels/plot-utilities/grouping-look.js');
+
+test('axisOrder: the groups in the grouping order, the ones with a cell drawn only; none for a series that is no grouping', () => {
+    const series = { categories: ['A', 'B', 'C'], legendRank: [2, 0, 1], values: ['A', 'C', null, 'A'] };
+    assert.deepEqual(axisOrder(series), ['C', 'A'], 'B has no cell; C is above A');
+    assert.deepEqual(axisOrder({ ...series, hide: [1, 0, 0, 1] }), ['C'], 'the cells of an off group are not drawn');
+    assert.equal(axisOrder({ categories: ['A'], values: ['A'] }), null);
+});
+
+test('an axis: a reorder is one relayout of categoryarray, a rename also renames the coordinates; nothing else', () => {
+    const calls = [];
+    const P = { restyle: (gd, u, at) => calls.push(['restyle', u, at]), relayout: (gd, u) => calls.push(['relayout', u]) };
+    const gd = () => ({ layout: { xaxis: { categoryarray: ['A', 'B', 'C'] } }, data: [{ x: ['A', 'B', 'B', 'C'] }, { x: [1, 2] }] });
+    assert.equal(applyAxisLook(gd(), 'x', look(), look({ rank: [2, 1, 0] }), P), true);
+    assert.deepEqual(calls, [['relayout', { 'xaxis.categoryarray': ['C', 'B', 'A'] }]]);
+    calls.length = 0;
+    assert.equal(applyAxisLook(gd(), 'x', look(), look({ names: ['A', 'Bee', 'C'] }), P), true);
+    assert.deepEqual(calls, [['restyle', { x: [['A', 'Bee', 'Bee', 'C']] }, [0]], ['relayout', { 'xaxis.categoryarray': ['A', 'Bee', 'C'] }]]);
+    calls.length = 0;
+    const odd = gd(); odd.layout.xaxis.categoryarray = ['A', 'Z'];
+    assert.equal(applyAxisLook(odd, 'x', look(), look({ rank: [2, 1, 0] }), P), false, 'not what was drawn: draw again');
+    assert.deepEqual(calls, []);
+});

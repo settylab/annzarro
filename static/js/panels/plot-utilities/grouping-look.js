@@ -131,3 +131,48 @@ export function applyGroupingLook(gd, before, after, Plotly) {
     if (diff.rank) moveToDrawOrder(gd, byId, before.ids, after.rank, Plotly);
     return true;
 }
+
+/**
+ * The category axis of a grouping (grouping-top-level-082.md 5.2): its groups in the grouping's order, the ones with a cell drawn
+ * only, as a column's categories that have no cell are not on its axis.
+ * @param {{categories: string[], legendRank?: ?number[], values: Array, hide?: ?ArrayLike<number>}} series - a grouping as an axis
+ * @returns {?string[]} the names in axis order; null when the series is no grouping's (no order to give)
+ */
+export function axisOrder(series) {
+    if (!series || !Array.isArray(series.categories) || !Array.isArray(series.legendRank) || series.legendRank.length !== series.categories.length) return null;
+    const present = new Set();
+    const { values, hide } = series;
+    if (Array.isArray(values)) for (let i = 0; i < values.length; i++) if (values[i] !== null && values[i] !== undefined && !(hide && hide[i])) present.add(values[i]);
+    return series.categories.map((name, i) => [name, series.legendRank[i]]).filter(([name]) => present.has(name))
+        .sort((a, b) => a[1] - b[1]).map(([name]) => name);
+}
+
+/**
+ * Bring a grouping's axis to `after`: a reorder is one relayout of `categoryarray`, a rename is the renamed groups' names in the
+ * `x`/`y`/`z` of the traces that hold them and the same relayout. Nothing is requested and no trace is made again.
+ * @param {Object} gd
+ * @param {'x'|'y'|'z'} role
+ * @returns {boolean} false (nothing changed): the figure is not what was drawn from `before`, draw it again
+ */
+export function applyAxisLook(gd, role, before, after, Plotly) {
+    const diff = lookDiff(before, after);
+    if (!diff || diff.off || diff.title || !gd || !Array.isArray(gd.data) || !gd.layout) return false;
+    if (!diff.names.length && !diff.rank) return true;
+    const holder = gd.layout.scene && gd.layout.scene[`${role}axis`] ? gd.layout.scene[`${role}axis`] : gd.layout[`${role}axis`];
+    const was = holder && holder.categoryarray;
+    if (!Array.isArray(was) || was.some((n) => !before.names.includes(n))) return false;
+    const renamed = new Map(diff.names.map((i) => [before.names[i], after.names[i]]));
+    const traces = []; const arrays = [];
+    gd.data.forEach((t, i) => {
+        const values = t && t[role];
+        if (!Array.isArray(values) || !renamed.size || !values.some((v) => renamed.has(v))) return;
+        traces.push(i);
+        arrays.push(values.map((v) => (renamed.has(v) ? renamed.get(v) : v)));
+    });
+    const present = new Set(was.map((n) => (renamed.has(n) ? renamed.get(n) : n)));
+    const order = after.names.map((name, i) => [name, after.rank ? after.rank[i] : i]).filter(([name]) => present.has(name))
+        .sort((a, b) => a[1] - b[1]).map(([name]) => name);
+    if (traces.length) Plotly.restyle(gd, { [role]: arrays }, traces);
+    Plotly.relayout(gd, { [`${gd.layout.scene ? `scene.${role}axis` : `${role}axis`}.categoryarray`]: order });
+    return true;
+}
