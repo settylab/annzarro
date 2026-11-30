@@ -48,7 +48,9 @@ def _follows(page):
     want = _list(page)
     until(page, """([s, want]) => { const d = [...document.querySelector(s + ' .ccnt-plot').data];
         const names = (f) => d.filter(f).map((t) => t.name).join();
-        return names((t) => t.type === 'contour' || t.type === 'heatmap') === want.join() && names((t) => t.type === 'scatter' && t.name) === want.join(); }""", [S, want])
+        // the layers are drawn last group first (the first group lies on top); the legend lists them in the group list's order
+        const layers = d.filter((t) => t.type === 'contour' || t.type === 'heatmap').map((t) => t.name).reverse().join();
+        return layers === want.join() && names((t) => t.type === 'scatter' && t.name) === want.join(); }""", [S, want])
     return want
 
 

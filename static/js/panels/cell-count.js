@@ -930,7 +930,9 @@ actions.register({
             // a density's sentences (UX 4.4): the bandwidth and the floor in Plot Options, the range in the strip
             _notes = fig.notes || null;
             _colourData = fig.colourData || colourValues(fig.data);
+            // in the order the legend reads: an upside-down stack has its traces in reverse of its legend
             _levelColours = legendColours(fig.data);
+            if (fig.layout && fig.layout.legend && fig.layout.legend.traceorder === 'reversed') _levelColours.reverse();
             const serial = ++_drawSerial;
             delete _dom.root.dataset.drawn;
             const root = _dom.root;

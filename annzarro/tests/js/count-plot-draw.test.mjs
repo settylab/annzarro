@@ -27,6 +27,9 @@ const PALETTE = ['#111111', '#222222', '#333333', '#444444'];
 // the colors of a factor's levels with nothing set (utils/grouping-colours.js): the app's group colors in level order; PALETTE is the
 // color of a plot with no split
 const LEVELS = groupColours(4);
+/** The level a trace of a split stands for. A vertical stack is drawn upside down (the first group on top): its traces are in reverse and the legend says so. */
+const levelOf = (fig, i) => (fig.layout.legend && fig.layout.legend.traceorder === 'reversed' ? fig.data.length - 1 - i : i);
+const traceOf = (fig, s) => fig.data[levelOf(fig, s)];
 const inputNames = { x: 'cell_type', y: 'condition', split: 'condition', factor: 'sample' };
 const opts = (options = {}, extra = {}) => ({ options, words, inputNames, palette: PALETTE, theme: PLOT_PALETTES.light, measureSource: 'score', ...extra });
 
@@ -84,7 +87,8 @@ test('a split makes one trace per level, colored by level, with the arrangement 
         for (const [k, v] of Object.entries(layout)) assert.equal(f.layout[k], v, `${arrangement} ${k}`);
         assert.equal(f.layout.showlegend, true);
         assert.equal(f.layout.legend.title.text, 'condition');
-        f.data.forEach((t, s) => {
+        f.data.forEach((t, i) => {
+            const s = levelOf(f, i);
             assert.equal(t.marker.color, LEVELS[s % LEVELS.length]);
             for (let l = 0; l < cts; l++) assert.equal(t.y[l], table.count[l * table.stride[0] + s * table.stride[1]]);
         });
@@ -96,8 +100,8 @@ test('a level\'s own color from the reply wins over the palette', () => {
     const { config, table } = fixture({ value: undefined, measure: undefined });
     table.axes[1].info = { ...table.axes[1].info, colors: { [table.axes[1].levels[0]]: '#abcdef' } };
     const f = D.countFigure(config, table, opts());
-    assert.equal(f.data[0].marker.color, '#abcdef');
-    assert.equal(f.data[1].marker.color, LEVELS[1]);
+    assert.equal(traceOf(f, 0).marker.color, '#abcdef');
+    assert.equal(traceOf(f, 1).marker.color, LEVELS[1]);
 });
 
 test('a share is drawn as the model computes it, as a fraction axis (ticks to two decimals, no % sign); stacked means are never added', () => {
@@ -106,7 +110,7 @@ test('a share is drawn as the model computes it, as a fraction axis (ticks to tw
     const f = D.countFigure(config, table, opts());
     assert.equal(f.layout.yaxis.title.text, 'Share of x');
     assert.equal(f.layout.yaxis.tickformat, '.2~f');
-    f.data.forEach((t, s) => t.y.forEach((y, l) => assert.equal(y, share[l * table.stride[0] + s * table.stride[1]])));
+    f.data.forEach((t, i) => t.y.forEach((y, l) => assert.equal(y, share[l * table.stride[0] + levelOf(f, i) * table.stride[1]])));
     const m = fixture({ value: { kind: 'measure' } });
     const g = D.countFigure(m.config, m.table, opts());
     assert.equal(g.layout.barmode, 'group');
@@ -168,7 +172,8 @@ test('printed labels show the count, the share or the measure, and none shows no
     assert.deepEqual(D.countFigure(config, table, opts({ labels: 'share' })).data[0].text, ['0.3', '0.1', '0.6']);
     const m = fixture({ value: { kind: 'count' } });
     const means = M.measureValues(m.table, 'mean');
-    const texts = D.countFigure(m.config, m.table, opts({ labels: 'measure' })).data[0].text;
+    const measureFigure = D.countFigure(m.config, m.table, opts({ labels: 'measure' }));
+    const texts = traceOf(measureFigure, 0).text;
     assert.equal(texts[0], Number.isFinite(means[0]) ? String(Number(means[0].toPrecision(4))) : '');
     assert.equal(D.countFigure(config, table, opts({ labels: 'count' })).layout.uniformtext.mode, 'hide');
     assert.throws(() => D.countFigure(config, table, opts({ labels: 'weird' })), /Unknown label kind/);
@@ -176,7 +181,8 @@ test('printed labels show the count, the share or the measure, and none shows no
 
 test('hover names the levels, the count, the share and the measure with its statistic and source', () => {
     const { config, table } = fixture({ value: { kind: 'count' } });
-    const t = D.countFigure(config, table, opts()).data[0];
+    const hoverFigure = D.countFigure(config, table, opts());
+    const t = traceOf(hoverFigure, 0);
     const labels = M.levelLabelsOf(config, table);
     const first = t.hovertext[0];
     assert.ok(first.startsWith(`${labels[0].get(table.axes[0].levels[0])} × ${labels[1].get(table.axes[1].levels[0])}<br>`), first);
@@ -577,8 +583,9 @@ test('a 2D histogram with a Color by is one transparent-to-color layer per level
     const f = D.countFigure(config, table, opts());
     const layers = f.data.filter((t) => t.type === 'heatmap');
     assert.equal(layers.length, 2);
-    assert.deepEqual(layers[0].z, [[1, 3, 5], [2, 4, 6]]);
-    assert.deepEqual(layers[1].z, [[10, 0, 0], [0, 0, 0]], 'a level with no cell in a rectangle has a real 0 there (its transparent end)');
+    // the layers are drawn last group first, so the first group lies on top
+    assert.deepEqual(layers[1].z, [[1, 3, 5], [2, 4, 6]]);
+    assert.deepEqual(layers[0].z, [[10, 0, 0], [0, 0, 0]], 'a level with no cell in a rectangle has a real 0 there (its transparent end)');
     for (const t of layers) {
         assert.equal(t.zmin, 0);
         assert.equal(t.zmax, 10, 'one scale for every level: the highest count of any');

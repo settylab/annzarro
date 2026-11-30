@@ -250,7 +250,8 @@ test('the legend cap on a count plot: N proxies, the bars they stand for kept, a
     const bars = figure.data.filter((t) => t.type === 'bar');
     assert.equal(bars.length, 4, 'every level is still drawn');
     assert.ok(bars.every((t) => t.showlegend === false), 'the bars are listed by their proxies');
-    assert.equal(p[0].legendgroup, bars[0].legendgroup, 'a click on an entry hides its bars');
+    // the stack is drawn upside down (the first group on top): its bars are in reverse of the legend
+    assert.equal(p[0].legendgroup, bars[bars.length - 1].legendgroup, 'a click on an entry hides its bars');
     assert.deepEqual(figure.legendShown, { entries: 4, shown: 2, more: 2, proxies: true });
     // under the cap, one column, no space set: Plotly's own legend, untouched
     const plain = count({}, { split: 4 }).figure;
