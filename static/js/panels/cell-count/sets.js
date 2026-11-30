@@ -810,6 +810,7 @@ function mount(host, ctx) {
 
     function destroy() {
         alive = false;
+        addMenu.destroy();
         for (const h of watches.values()) h.release();
         watches.clear();
         instances.delete(id);
