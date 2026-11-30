@@ -19,6 +19,7 @@
  * reason), its loads (the regular plot's and the large plot's), titles and placeholder. A score is not a Hover picker
  * entry (decision 32): a link that stored one drops it on load (panels/plot-utilities/hover-columns.js).
  */
+import { announcePanelsChanged } from './panels-changed.js';
 import { Config } from '../config.js';
 import { DataManager } from '../data-manager.js';
 import { Policy } from '../policy.js';
@@ -450,7 +451,7 @@ export function scoreCommand(id, command) {
 
 /** A source was renamed, or a field its menus grade by changed: the menus that list it are rebuilt and the titles of the plots that show it follow. */
 export function sourceRenamed(id) {
-    if (typeof document !== 'undefined') document.dispatchEvent(new CustomEvent('annzarro:panels-changed'));
+    announcePanelsChanged();
     if (!_sources) return;
     for (const host of binding().hosts()) {
         for (const rec of binding().recordsOf(host).values()) {
@@ -827,7 +828,7 @@ export function layerFacts(layers) {
                 if (!reply || !reply.kind) return;
                 _layerFacts.set(key, { kind: reply.kind, stats: reply.stats || null, layout: reply.layout || null });
                 // the menus grade by it now
-                if (DataManager.getCurrentDataset() === dataset) document.dispatchEvent(new CustomEvent('annzarro:panels-changed'));
+                if (DataManager.getCurrentDataset() === dataset) announcePanelsChanged();
             }, () => {});
         }
         const known = _layerFacts.get(key);
