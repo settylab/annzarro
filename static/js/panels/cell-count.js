@@ -37,6 +37,7 @@ import { makeDom } from './gene-set-utilities/dom.js';
 import { noDatasetScreenHtml } from '../utils/no-dataset-screen.js';
 import { setControlsVisible, syncControlsWithDataset } from '../utils/controls-visibility.js';
 import { UndoStack } from '../utils/gene-signature.js';
+import { createTransactions } from '../utils/config-transaction.js';
 import { normalizeCountPlot, gridShape, planGrid, readGrid, countTable, levelLabelsOf, waysOut, inputSizes } from '../utils/count-plot-model.js';
 import { countFigure, countCsv, DRAWN_MODES } from './cell-count/draw.js';
 import { figure3d, view3dGate } from './cell-count/draw-3d.js';
@@ -233,6 +234,19 @@ actions.register({
         const _zoom = createPlaneZoom({ onChange: () => { if (window.sessionManager && typeof window.sessionManager.notifyPanelUpdate === 'function') window.sessionManager.notifyPanelUpdate(); } });
         let _config = configFrom(options);
         const _undo = new UndoStack();
+        /**
+         * A gesture of many changes that is one step (a slider being dragged; utils/config-transaction.js): `preview` draws each
+         * without a step, a notice or a source change, `commit` makes the one step, `cancel` goes back. Opened by a Values or Plot
+         * Options control, and cancelled by anything else that changes the config.
+         */
+        const _tx = createTransactions({
+            get: () => _config, set: (config) => { _config = config; },
+            normalize: (next, before) => settle(next, before),
+            push: (label, before) => _undo.push(label, [JSON.stringify(before)]),
+            draw: () => { _drawDone = null; paint(); return _drawDone; },
+            finish: () => changed()
+        });
+        const transaction = (label) => _tx.begin(label);
 
         // derived, never saved
         let _initialized = false;
@@ -264,9 +278,10 @@ actions.register({
         let _notes = null;
         /** A switch of view by the X axis type, said once (controls-model.js viewForX, histogramFallback); cleared by the next edit */
         let _viewNote = '';
-        /** The numbers the colour scale is drawn over (the Color pop-over's range sliders) */
+        /** The numbers the colour scale is drawn over (the Values pop-over's range sliders) */
         let _colourData = null;
         let _drawSerial = 0;
+        let _drawDone = null;                   // the promise of the draw last started (a transaction's preview times it)
         /** The kind of figure last drawn (mode and how each axis ticks): a change of it is drawn on a clean plot */
         let _drawnKind = null;
         /** Choose levels of an input no reply shows yet (a refused plan): its levels, asked for alone (axisSource) */
@@ -565,26 +580,34 @@ actions.register({
             return cfg;
         }
 
-        /** One undoable step: the config becomes `next`. */
-        function commit(next, label) {
-            const before = _config;
-            // the view follows the X axis type: a number as X makes a Bar a Histogram, categories make a Histogram a Bar
+        /** The config `next` makes, from `before`: the view follows the X axis type (a number as X makes a Bar a Histogram, categories make a Histogram a Bar). */
+        function settle(next, before) {
             const view = structureRead() ? viewForX(before, normalizeCountPlot(next).config, page.isNumeric) : { config: next, note: '' };
             _viewNote = view.note;
-            const now = normalizeCountPlot(view.config).config;
+            return normalizeCountPlot(view.config).config;
+        }
+
+        /** One undoable step: the config becomes `next`. */
+        function commit(next, label) {
+            _tx.cancel();
+            const before = _config;
+            const now = settle(next, before);
             if (JSON.stringify(now) === JSON.stringify(before)) { paint(); return; }
             _undo.push(label, [JSON.stringify(before)]);
             _config = now;
             changed();
         }
 
+
         /** The config follows the focus (CNT-17): no step of its own, as a cell plot's axis. */
         function silent(next) {
+            _tx.cancel();
             _config = normalizeCountPlot(next).config;
             changed();
         }
 
         function undo() {
+            _tx.cancel();
             const step = _undo.pop();
             if (!step) return false;
             _config = normalizeCountPlot(JSON.parse(step.before[0])).config;
@@ -605,6 +628,7 @@ actions.register({
 
         function updateConfig(config) {
             if (!config) return;
+            _tx.cancel();
             if (config.title && config.title !== _title) { _title = config.title; groupSources().sources.sourceChanged(_id); _drawnFrom = null; paint(); }
             if (config.controlsVisible !== undefined) {
                 _controlsVisible = config.controlsVisible;
@@ -656,7 +680,7 @@ actions.register({
             const root = el('div', { class: 'ccnt-panel', data: { panelId: _id } });
             root.insertAdjacentHTML('afterbegin', noDatasetScreenHtml(_id));
             _controls = createControls({ D, id: _id, model: controlsModel, on: {
-                commit, undo: () => undo(), csv: downloadCsv, saveAsGrouping, wayOut: takeWayOut,
+                commit, transaction, undo: () => undo(), csv: downloadCsv, saveAsGrouping, wayOut: takeWayOut,
                 // a row picks a gene signature, a gene table or a cell grouping in its item list under layer, as a Cell Plot's axis does
                 // (utils/axis-aggregate.js); `numeric` is a row that takes a number per cell (the measure): no grouping there
                 setupAxis: (rowEl, axis, setting, roles, extra = {}) => {
@@ -685,7 +709,7 @@ actions.register({
             // Plot Options: the shared pop-over (WP-5a) on the toolbar's last button, with Download CSV in its Export
             _options = mountPlotOptions({
                 anchor: _controls.optionsButton, kind: TYPE, panelId: _id, config: () => _config,
-                commit, replace: (next) => { _config = normalizeCountPlot(next).config; changed(); },
+                commit, transaction, replace: (next) => { _tx.cancel(); _config = normalizeCountPlot(next).config; changed(); },
                 exportImage: (format, settings) => { if (_dom && _drawing) exportPlot(_dom.plot, format, settings, 'full'); },
                 copyImage: (settings) => { if (_dom && _drawing) copyPlotToClipboard(_dom.plot, settings); },
                 plotSize: () => (_dom ? { width: _dom.plot.clientWidth, height: _dom.plot.clientHeight } : {}),
@@ -871,7 +895,7 @@ actions.register({
             }
             // the zoom the user made on this plane stays through every redraw (utils/plane-zoom.js)
             const layout = _zoom.forLayout({ ...fig.layout, autosize: true, modebar: modebarOf(PLOT_PALETTES[theme].textColor) });
-            drawPlot(plot, fig.data, layout, plotConfig, coverageOf(table, names), 'cells').then(() => {
+            _drawDone = drawPlot(plot, fig.data, layout, plotConfig, coverageOf(table, names), 'cells').then(() => {
                 _zoom.attach(plot);
                 watchCamera(in3d ? fig.labels3d : null);
                 // a click on a bar, slice or rectangle offers Save as grouping (CNT-21); a purge drops the listener
@@ -1180,6 +1204,7 @@ actions.register({
             getConfig,
             updateConfig,
             setConfig: updateConfig,
+            transaction,
             groupSource,
             axisSource,
             snapshotChanged,

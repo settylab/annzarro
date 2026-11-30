@@ -13,7 +13,7 @@ Run (the server starts, shoots and stops inside this one command):
 Data: bm_aging_annzarro.zarr in ANNZARRO_DOCS_DATA (default ~/annzarro-data), served through a temporary directory of symlinks.
 The long-computations shots use a scratch server configuration that lowers the cost limits so the notices appear on a small
 store; the page says so. The Cell Count Plot figures (count-*.png) are made by the `count` step: a 3 by 3 grid of the nine modes cut from nine shots, the
-bins line with its pop-over, Display ▾, a Venn and a 3D bar plot.
+bins line with its pop-over, Values ▾, a Venn and a 3D bar plot.
 """
 from __future__ import annotations
 
@@ -294,7 +294,7 @@ def shoot_count(sh, data_dir):
                   marks=[(1, f"{T(CC)} .ccnt-bins"), (2, pop(page, "binning"))])
     page.keyboard.press("Escape")
     page.context.close()
-    # Display ▾ of a 2D histogram: the colour map, its range and Reset
+    # Values ▾ of a 2D histogram: the colour map, its range and Reset
     page = sh.open(count_view({"mode": "hist2d", "x": {"source": OBS("total_counts")}, "y": {"source": OBS("n_genes_by_counts")}},
                               controls=True, name="count-display"), dataset=ds(D, data_dir), viewport={"width": 1100, "height": 720})
     page.wait_for_selector(f"{T(CC)} .ccnt-panel[data-state='ready']", timeout=90000)

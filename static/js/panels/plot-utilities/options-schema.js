@@ -59,7 +59,7 @@ const COMMON_SECTIONS = Object.freeze(['presets', 'text', 'background', 'axes', 
 /** Each kind's sections in order: the common ones and its own (`panel:<id>`). */
 const ORDER = Object.freeze({
     'cell-gene': Object.freeze(['presets', 'text', 'background', 'axes', 'panel:dots', 'panel:sections', 'legend', 'panel:annotations', 'margins', 'export', 'apply']),
-    'cell-count': Object.freeze(['presets', 'text', 'background', 'axes', 'panel:view3d', 'legend', 'margins', 'export', 'apply'])
+    'cell-count': Object.freeze(['presets', 'text', 'background', 'axes', 'panel:points', 'panel:view3d', 'legend', 'margins', 'export', 'apply'])
 });
 
 /** The fonts offered: one list on every plot (utils/fonts.js); the default is Open Sans. */

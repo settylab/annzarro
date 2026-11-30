@@ -288,7 +288,7 @@ function dotOpacityOf(model) {
 }
 
 /**
- * A bar's height under the height range (Color ▾ in 3D, `height.min`, `height.max`): the statistic limited to the range,
+ * A bar's height under the height range (Values ▾ in 3D, `height.min`, `height.max`): the statistic limited to the range,
  * as a color is limited to its Min and Max. A bar of 0 is not drawn, so a Min above 0 does not raise it.
  */
 function limited(h, range) {

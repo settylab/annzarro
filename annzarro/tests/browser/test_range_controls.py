@@ -1,4 +1,4 @@
-"""The range boxes in the Cell-Gene and Count Plots' Color pop-overs, in a real browser: Min and Max (and Center) of each
+"""The range boxes in the Cell-Gene and Count Plots' Values pop-overs, in a real browser: Min and Max (and Center) of each
 scale in one box style. An unset box reads the value drawn, never empty; a set box shows its number; the scale's
 reset (the arrow) returns it to auto in one undo step.
 

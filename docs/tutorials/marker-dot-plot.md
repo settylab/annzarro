@@ -231,7 +231,7 @@ On a signed layer the statistics that count cells above zero are greyed, each wi
 
 5. In **Mode** **Dots**, the default, colour is the mean fold change and dot size the fraction of cells with a count
    above zero (the **Size** layer stays `raw_counts`). For 190 genes the dots are small; set **Mode** to
-   **Heatmap**. In **Color ▾** choose the colour scale **RdBu** and type `0` into **Center**, so that zero is the pale
+   **Heatmap**. In **Values ▾** choose the colour scale **RdBu** and type `0` into **Center**, so that zero is the pale
    middle and gains are red.
 
 The fold change is a difference of log10 expression: 0.3 is a factor of two, 1 a factor of ten.

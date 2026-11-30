@@ -520,7 +520,7 @@ export function parseAdjust(text) {
 }
 
 /**
- * What the Color pop-over offers (WP-6a): a colour map (with Reverse, min, max, centre) where the plot draws a continuous
+ * What the Values pop-over offers (WP-6a): a colour map (with Reverse, min, max, centre) where the plot draws a continuous
  * colour scale, and a level palette where it colours levels. A 2D histogram's rectangles, a 2D density without a Color by,
  * a heatmap's number and an UpSet coloured by a share or a statistic have a scale; a Color by, a pie's slices and a
  * heatmap's most frequent level have levels.
@@ -549,7 +549,7 @@ export function colorUse(config, isNumeric) {
 }
 
 /**
- * What the Display pop-over offers for a pie's slice colours: the choice between a continuous scale and the level palette, with
+ * What the Values pop-over offers for a pie's slice colours: the choice between a continuous scale and the level palette, with
  * the reason the scale is refused for slices that are categories.
  * @param {Object} config
  * @param {(source: Object) => boolean} [isNumeric]
@@ -562,17 +562,25 @@ export function sliceColourUse(config, isNumeric) {
 }
 
 /**
- * What the Display pop-over holds for a config: what `colorUse` says (a colour map, a level palette), and for a 2D density
- * the range of its density, with the point size and opacity once Cell points is a layer (and, with a Color by, whether
- * the points may take the density as their opacity).
+ * What the Values pop-over holds for a config: what `colorUse` says (a colour map, a level palette), and for a 2D density
+ * the range of its density; `points` and `fade` (Plot Options' Points section, `pointsUse`) are kept in the answer.
  * @returns {{map: boolean, palette: boolean, range: boolean, points: boolean, fade: boolean}}
  */
 export function popoverUse(config, isNumeric) {
     const use = colorUse(config, isNumeric);
+    const density = shownConfig(config).mode === 'density2d';
+    return { ...use, range: density, ...pointsUse(config) };
+}
+
+/**
+ * What Plot Options' Points section offers for a config (A5 M7a): the Cell points layer of a 2D density has a size and an opacity,
+ * and, split by level, may take the density as its opacity.
+ * @returns {{points: boolean, fade: boolean}}
+ */
+export function pointsUse(config) {
     const c = shownConfig(config);
-    const density = c.mode === 'density2d';
-    const layers = density ? densityLayers(c.layers, c.style, !!c.split) : null;
-    return { ...use, range: density, points: !!(layers && layers.points), fade: !!(layers && layers.points && c.split) };
+    const layers = c.mode === 'density2d' ? densityLayers(c.layers, c.style, !!c.split) : null;
+    return { points: !!(layers && layers.points), fade: !!(layers && layers.points && c.split) };
 }
 
 /** A typed colour limit: a number, or empty for automatic; else the sentence that says so. */

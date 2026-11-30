@@ -84,6 +84,12 @@ const phrase = Object.freeze({
  * The words of the Cell-Gene Plot's values (UX 3.2 to 3.3): statistic names, the scale select and the titles it gives
  * a colour bar, the two lists of a gene-set row's aggregations, and the words of the CSV export.
  */
+/**
+ * The name of the pop-over that sets how the plotted value is shown (color map and range, printed numbers, dot sizes), one key for
+ * the Cell-Gene Plot's and the Cell Count Plot's button and title (A5 M7a, operator 2026-11-29). Nothing else spells it.
+ */
+const valuesMenu = Object.freeze({ name: 'Values', button: 'Values ▾' });
+
 const cellGene = Object.freeze({
     statistic: Object.freeze({
         zscore_mean: 'Z-score mean',
@@ -241,7 +247,7 @@ const cellGene = Object.freeze({
         notClusteredTag: 'Partly clustered',
         tooMany: (title, n, limit) => `Not clustered: ${title} has ${fmt(n)} rows; clustering stops at ${fmt(limit)}.`,
         heading: Object.freeze({
-            dots: 'Dots', colors: 'Colors', sections: 'Sections', labels: 'Labels', clustering: 'Clustering', legend: 'Legend', totals: 'Totals'
+            dots: 'Dots', colors: 'Colors', colorMap: 'Color map', colorRange: 'Color range', printValues: 'Print values', dotSizeRange: 'Dots size range', sections: 'Sections', labels: 'Labels', clustering: 'Clustering', legend: 'Legend', totals: 'Totals'
         }),
         /** Plot Options ▸ Dots: the largest dot as a share of its cell, the smallest in px. */
         largestDotOfCell: 'Largest dot (% of cell)',
@@ -256,7 +262,7 @@ const cellGene = Object.freeze({
         outlineColor: 'Dot outline color',
         outlineWidth: 'Dot outline width (px)',
         dotOpacity: 'Dot opacity',
-        colorScale: 'Color scale',
+        colorScale: 'Map',
         min: 'Min',
         max: 'Max',
         center: 'Center',
@@ -289,8 +295,8 @@ const cellGene = Object.freeze({
         /** The strips' legend, past the levels it has room for. */
         more: (n) => `+ ${fmt(n)} more`,
         // 0.8.0 WP-2: Cluster ▾, Color ▾ and Plot Options as pop-overs (design note options-ux-080, decisions c to g)
-        colorMenu: 'Color ▾',
-        popoverTitle: Object.freeze({ cluster: 'Cluster', color: 'Color', plotOptions: 'Plot Options' }),
+        colorMenu: valuesMenu.button,
+        popoverTitle: Object.freeze({ cluster: 'Cluster', color: valuesMenu.name, plotOptions: 'Plot Options' }),
         reverse: 'Reverse',
         dendrogramGenes: 'Genes',
         dendrogramGroups: 'Groups',
@@ -526,12 +532,12 @@ const countPlot = Object.freeze({
     }),
     adjustProblem: 'Enter a number from 0.1 to 10.',
     /**
-     * The Display pop-over (WP-6a, renamed: it holds how the data is drawn, not only its color): the colour map, Reverse, the
-     * range (of the colour scale, or of a density), the palette of a Color by's levels, and the Cell points' size and opacity.
+     * The Values pop-over, named as the Cell-Gene Plot's, `valuesMenu` (A5 M7a): the colour map, Reverse, the range (of the colour scale, or of a
+     * density) and the palette of a Color by's levels. The Cell points' size and opacity are Plot Options' Points section.
      */
     colour: Object.freeze({
-        button: 'Display', title: 'Display', map: 'Map', reverse: 'Reverse', min: 'Min', max: 'Max', center: 'Center', auto: 'auto',
-        densityRange: 'Density range', points: 'Cell points', pointSize: 'Size', pointOpacity: 'Opacity', pointFade: 'Density as opacity',
+        button: valuesMenu.name, title: valuesMenu.name, pointsSection: 'Points', sectionMap: 'Color map', sectionRange: 'Color range', map: 'Map', reverse: 'Reverse', min: 'Min', max: 'Max', center: 'Center', auto: 'auto',
+        densityRange: 'Density range', points: 'Cell points', pointSize: 'Point size (px)', pointOpacity: 'Point opacity', pointFade: 'Density as opacity',
         palette: 'Level palette', paletteDefault: 'Default', reset: 'Reset',
         problem: 'Enter a number, or leave it empty for automatic.',
         centerNote: 'Center has no effect while both Min and Max are set.'
@@ -1065,4 +1071,4 @@ const mapPicker = Object.freeze({
     buttonName: (map, reversed) => (reversed ? `Color map: ${map}, reversed` : `Color map: ${map}`)
 });
 
-export const VOCABULARY = Object.freeze({ values, rangeSlider, mapPicker, aggregation, definitions, plotPanel, range, view3d, word, plural, never, phrase, count, cellGene, countPlot, countSets, cellExport, progress, reasons, reference, gateRefusal, table, sourceType });
+export const VOCABULARY = Object.freeze({ values, rangeSlider, mapPicker, aggregation, definitions, plotPanel, range, view3d, word, plural, never, phrase, count, cellGene, countPlot, countSets, cellExport, progress, reasons, reference, gateRefusal, table, sourceType, valuesMenu });

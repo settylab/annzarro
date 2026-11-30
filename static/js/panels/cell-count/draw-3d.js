@@ -218,7 +218,7 @@ export function figure3d(config, table, opts) {
             aspectmode: 'manual', aspectratio: aspect, camera, annotations: sceneLabels(labels3d, camera), bgcolor: th.bgColor
         }
     };
-    // the numbers the colour scale is drawn over, one per bar (the Display pop-over's range reads them)
+    // the numbers the colour scale is drawn over, one per bar (the Values pop-over's range reads them)
     let colourData = null;
     if (parts.numeric) {
         colourData = new Float64Array(built.drawn);

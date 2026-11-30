@@ -14,7 +14,7 @@ scaling, the order or the style asks the server for nothing.
 :class: screenshot
 :alt: A Cell-Gene Plot of two gene signatures over 19 cell types, with numbered parts: Groups (1), Mode (2), Color (3), Size (4), Scale (5), Add genes (6), the section list (7), and the toolbar row with 3D (8), Swap axes (9), Cluster (10), Color (11), Undo (12) and Plot Options (13). The dots are coloured by the mean and sized by the fraction of cells.
 
-A Cell-Gene Plot. The control row: **Groups** (1), **Mode** (2), **Color** (3), **Size** (4), **Scale** (5) and **Add genes ▾** (6), then the sections (7). The toolbar row: **3D** (8), **Swap axes** (9), **Cluster ▾** (10), **Color ▾** (11), **Undo** (12) and **Plot Options** (13).
+A Cell-Gene Plot. The control row: **Groups** (1), **Mode** (2), **Color** (3), **Size** (4), **Scale** (5) and **Add genes ▾** (6), then the sections (7). The toolbar row: **3D** (8), **Swap axes** (9), **Cluster ▾** (10), **Values ▾** (11), **Undo** (12) and **Plot Options** (13).
 ```
 
 ## Draw a dot plot
@@ -34,7 +34,7 @@ alone, and a gene shown in two sections, or by colour and size on one layer, is 
 
 The controls are one row above the plot, in this order: **Groups** · **Mode** · **Color** · **Size** (dots only) · **Scale** ·
 **Height** (3D only) · **Add genes ▾**. Under them is the list of sections ({ref}`cell-gene-sections`). The toolbar row
-below the plot holds **3D**, **Swap axes**, **Cluster ▾** and **Color ▾**, then at its right end **Undo** and **Plot
+below the plot holds **3D**, **Swap axes**, **Cluster ▾** and **Values ▾**, then at its right end **Undo** and **Plot
 Options**, in the same places as in every plot panel ({ref}`interface-toolbar`).
 
 - **Groups** is a source: **obs** with a categorical column, or **Cell Grouping** with one of your groupings.
@@ -116,7 +116,7 @@ Plot, **Use a different level here…** makes a level of the plot's own; the men
 
 Groups with no value are skipped in every minimum, maximum, mean and SD, and a constant gene gives 0, as in scanpy.
 "All grouped cells" means the cells that are in a group: cells left out of every group do not count. A one-row section
-has no cells of its own to pool, so under the last scaling it is z-scored across its own groups; **Color ▾** says so.
+has no cells of its own to pool, so under the last scaling it is z-scored across its own groups; **Values ▾** says so.
 
 ```{figure} ../_static/screens/user-guide/cellgene-color-list.png
 :class: screenshot
@@ -133,7 +133,7 @@ draw the same picture again.").
 The colour bar names the statistic, the layer and the scaling ("Mean · X", "scaled 0 to 1 per gene"); the size legend
 names its statistic, threshold and layer ("Fraction of cells (> 0) · logged_counts").
 
-**Cluster ▾**, **Color ▾** and **Plot Options** each open a pop-over over the plot. Opening one leaves the panel's
+**Cluster ▾**, **Values ▾** and **Plot Options** each open a pop-over over the plot. Opening one leaves the panel's
 layout as it is. A change applies at once and is one step of **Undo**. A pop-over closes with its button, its **×**,
 Escape (from anywhere on the page) or a click outside it; Escape and **×** return the focus to the button. One
 pop-over is open at a time.
@@ -279,12 +279,14 @@ are, and pressing **3D** again returns to the 2D plot. Turning it on or off is o
 
 ## Color and Plot Options
 
-**Color ▾** holds what sets how the values read:
+**Values ▾** holds what sets how the values read:
 
 | Section | Controls |
 |---|---|
-| Colors | **Color scale**, **Reverse**, **Min**, **Max** and **Center** (see below) (for a diverging scale); **Print values in cells** (heatmap); the scaling's help line |
-| Dots | **Size min** and **Size max** (scanpy's `dot_min`, `dot_max`; see below). Size's threshold is in the list of Size's symbol button |
+| Color map | **Map**, **Reverse** |
+| Color range | **Min**, **Max** and **Center** (see below) (for a diverging scale); the scaling's help line |
+| Print values | **Print values in cells** (heatmap) |
+| Dots size range | **Size min** and **Size max** (scanpy's `dot_min`, `dot_max`; see below). Size's threshold is in the list of Size's symbol button |
 | Height (3D) | **Min** and **Max** of the bars' height |
 
 By default the largest dot fills its cell: the spacing of the genes or of the groups, whichever is smaller, less a
@@ -427,7 +429,7 @@ How scanpy's options map onto the plot:
 | `groupby`, one key or several | **Groups**: an obs column, or a grouping whose factors are the keys |
 | `categories_order` | The level order in the grouping (tick and drag levels) |
 | `num_categories` | Equal-width bins of a grouping's factor (see below) |
-| `cmap`, `vmin`, `vmax`, `vcenter` | **Color scale**, **Min**, **Max**, **Center** |
+| `cmap`, `vmin`, `vmax`, `vcenter` | **Map**, **Min**, **Max**, **Center** |
 | `dot_min`, `dot_max`, `smallest_dot`, `largest_dot` | **Size min**, **Size max**, **Smallest dot**; the largest dot is a share of its cell (**Largest dot**) rather than a size in px |
 | `swap_axes` | **Swap axes** |
 | `add_totals` | **Cells per group** and **Sort groups by size** |

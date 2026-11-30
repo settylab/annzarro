@@ -412,7 +412,7 @@ test('the points, the isolines and the legend take each level\'s color from the 
     assert.notDeepEqual(plain.data.filter((t) => t.type === 'scatter' && t.name).map((t) => t.marker.color), legend, 'the plot\'s palette is honored');
 });
 
-// --- the density controls of the Display pop-over: color bar, range, point opacity --------------------------------------
+// --- the density controls of the Values pop-over: color bar, range, point opacity --------------------------------------
 
 test('one group with isolines only: the color bar is the full color scale, from a transparent heatmap that carries it', () => {
     const { figure } = twoD('umap__a1', { adjust: 1, layers: { lines: true }, colorscale: 'Cividis', colour: { reverse: true, min: 0.001, max: 0.05 } }, false);

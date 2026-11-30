@@ -37,6 +37,10 @@ const ONLY = Object.freeze({
     legendPosition: { has: CC, row: '10', why: 'level legend' },
     legendTitle: { has: CC, row: '10', why: 'level legend' },
     legendColumnGap: { has: CC, row: '10', why: 'level legend' },
+    // the Count Plot's density Cell points (Q3, A5 M7a): the Cell-Gene Plot draws dots, with their own size and opacity (row 1)
+    pointSize: { has: CC, row: '14, Q3', why: 'Cell points of a 2D density; the Cell-Gene Plot has dots' },
+    pointOpacity: { has: CC, row: '14, Q3', why: 'Cell points' },
+    pointFade: { has: CC, row: '14, Q3', why: 'Cell points take the density as their opacity' },
     // ---- the same thing under another name or key, or two views of one (rows 18, 12)
     geneLabels: { has: CG, row: '18', why: 'Q2: one Tick labels switch, Gene labels and Group labels stay in the Cell-Gene Plot' },
     groupLabels: { has: CG, row: '18', why: 'Q2' },

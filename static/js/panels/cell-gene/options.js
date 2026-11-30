@@ -1,5 +1,5 @@
 /**
- * The Cell-Gene Plot's Cluster ▾, Color ▾ and Plot Options (0.8.0 step X5, pop-overs since WP-2; UX 3.1, 3.3, 3.4
+ * The Cell-Gene Plot's Cluster ▾, Values ▾ and Plot Options (0.8.0 step X5, pop-overs since WP-2; UX 3.1, 3.3, 3.4
  * and 7; CXG-6, CXG-10, CXG-12 to CXG-14, CXG-20 to CXG-26; requirements 5.3, the scanpy extras).
  *
  * TWO HALVES.
@@ -10,7 +10,7 @@
  *   is the clustering's settings with scanpy's defaults (OD 16).
  * - The menus (`OPTIONS_PART`), three buttons mounted by panels/cell-gene.js in the control grid's Layout group, each
  *   opening a pop-over (ui/popover.js; design note options-ux-080 section 5): Cluster ▾ (scopes, Sort groups, Linkage,
- *   Distance, the Ward note, the two Dendrograms), Color ▾ (map, Reverse, Min, Max, Center, Print values; in dots the
+ *   Distance, the Ward note, the two Dendrograms), Values ▾ (map, Reverse, Min, Max, Center, Print values; in dots the
  *   largest dot as a share of its cell, the smallest dot in px, and Size min and max) and Plot Options (dots' outline and opacity, sections, labels, legends,
  *   totals, Export with Download CSV from the CSV's rows, utils/cell-gene-model.js `longRows`; UX 7, CXG-20). A
  *   pop-over never changes the size of the panel. Every change applies live as one undoable step of the panel
@@ -421,7 +421,7 @@ function clusterNotes(drawn) {
 /** A file name from the plot's title. */
 const fileName = (title) => `${String(title || 'cell-gene').replace(/[^\w.-]+/g, '_') || 'cell-gene'}.csv`;
 
-/** The fields Color ▾'s Reset clears: the map, its direction and range, and the dots' sizes. */
+/** The fields Values ▾'s Reset clears: the map, its direction and range, and the dots' sizes. */
 const COLOR_FIELDS = Object.freeze(['colorScale', 'reverse', 'limits', 'center', 'printValues', 'dotMin', 'dotMax', 'heightLimits']);
 
 /**
@@ -527,7 +527,7 @@ function mount(slot, ctx) {
         setCluster({ linkage: v }, `linkage ${WO.linkageName[v]}`);
     }
 
-    // ---------------------------------------------------------------- Color ▾ (WP-2, decision g: how the values are shown)
+    // ---------------------------------------------------------------- Values ▾ (WP-2, decision g: how the values are shown)
     const colorBtn = button('cgene-color-btn', WO.colorMenu);
     const scalingNote = el('p', { class: 'cgene-scaling-note az-pop-help' });
     const limit = (k) => (v) => {
@@ -564,18 +564,19 @@ function mount(slot, ctx) {
         onReset: () => ctx.set({ dotMin: undefined, dotMax: undefined }, 'size range to auto') });
     controls.dotMin = sizeRange.fields[0];
     controls.dotMax = sizeRange.fields[1];
-    // Largest dot and Smallest dot are Plot Options ▸ Dots fields (PLOT_OPTION_FIELDS); Color ▾ keeps the size's range
-    const dotSizes = section(WO.heading.dots, sizeRange.element);
+    // Largest dot and Smallest dot are Plot Options ▸ Dots fields (PLOT_OPTION_FIELDS); Values ▾ keeps the size's range
+    const dotSizes = section(WO.heading.dotSizeRange, sizeRange.element);
+    const printSection = section(WO.heading.printValues, check('printValues', WO.printValues, (on) => flat('printValues', on, false, onOff(on, WO.printValues))));
     const resetColor = el('button', { type: 'button', class: 'btn btn-sm btn-link az-pop-reset cgene-color-reset', title: WO.resetColorHelp,
         on: { click: () => ctx.set(Object.fromEntries(COLOR_FIELDS.map((k) => [k, undefined])), 'reset colors') } }, WO.resetColor);
     const colorBody = el('div', { class: 'az-pop-options cgene-color-menu' },
-        section(WO.heading.colors,
+        // the Count Plot's Values pop-over has the same two leading sections (A5 M7a): the panel's own follow
+        section(WO.heading.colorMap,
             select('colorScale', WO.colorScale, SCALES.map((s) => [s, scaleOptionLabel(s)]),
                 (v) => flat('colorScale', v, isSignedColour(config()) ? null : DEFAULT_SCALE, `color scale ${v}`)),
-            check('reverse', WO.reverse, (on) => flat('reverse', on, false, onOff(on, `${WO.reverse} colors`))),
-            colorRange.element,
-            check('printValues', WO.printValues, (on) => flat('printValues', on, false, onOff(on, WO.printValues))),
-            scalingNote),
+            check('reverse', WO.reverse, (on) => flat('reverse', on, false, onOff(on, `${WO.reverse} colors`)))),
+        section(WO.heading.colorRange, colorRange.element, scalingNote),
+        printSection,
         dotSizes,
         heightSection,
         el('div', { class: 'az-pop-section__foot' }, resetColor));
@@ -647,7 +648,7 @@ function mount(slot, ctx) {
         controls.dendroGenes.checked = cl.dendrograms.genes;
         controls.dendroGroups.checked = cl.dendrograms.groups;
 
-        // Color ▾
+        // Values ▾
         controls.colorScale.value = s.colorScale;
         controls.reverse.checked = s.reverse;
         const limits = Array.isArray(c.limits) ? c.limits : [];
@@ -664,7 +665,7 @@ function mount(slot, ctx) {
         heightSection.hidden = !(c.view === '3d');
         controls.center.disabled = !DIVERGING_SCALES.has(s.colorScale);
         controls.printValues.checked = s.printValues;
-        controls.printValues.closest('.az-pop-field').hidden = dotsMode;
+        printSection.hidden = dotsMode;
         scalingNote.textContent = scalingNotes(c).join(' ');
         scalingNote.hidden = !scalingNote.textContent;
         dotSizes.hidden = !dotsMode;

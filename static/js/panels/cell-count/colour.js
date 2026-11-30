@@ -37,7 +37,7 @@ export function scaleKeys(options, family, fallback = {}) {
 
 /**
  * The numbers a figure's colour scale is drawn over: the `z` of its heatmap or contour, else the marker colours of a
- * trace that shows a colour bar. The Color pop-over's range sliders move over them. Null when the figure has no
+ * trace that shows a colour bar. The Values pop-over's range sliders move over them. Null when the figure has no
  * numeric colour scale (a level palette, a most-frequent-level heatmap).
  * @param {Object[]} data - the Plotly traces
  * @returns {Float64Array|null}

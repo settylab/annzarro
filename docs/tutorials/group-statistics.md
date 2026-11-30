@@ -229,7 +229,7 @@ A filtered gene table is a gene list that the other panels can use.
 
 1. Add a **Cell-Gene Plot**. **Groups**: **Cell Grouping**, **Stage**. **Add genes ▾**: "Moves in monocytes".
 2. Set **Mode** to **Heatmap** and the **Color** layer to `kompot_de_Young_to_Old_fold_change`; its button shows
-   **x̄**. In **Color ▾**, choose the colour scale `RdBu` and set **Center** to 0.
+   **x̄**. In **Values ▾**, choose the colour scale `RdBu` and set **Center** to 0.
 
 ```{figure} ../_static/screens/tutorials/gstat-stage-heatmap.png
 :class: screenshot

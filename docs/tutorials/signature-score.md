@@ -214,7 +214,7 @@ The monocyte lineage runs LMPP, GMP, Mono P, cMoP and Monocyte. A Cell Grouping 
    and "6,298 in no group".
 2. Add a **Cell-Gene Plot**: **Groups** **Cell Grouping**, **Stage**; **Color** the layer
    `kompot_de_Young_to_Old_fold_change`, **Mean**. **Add genes ▾**: **Up with age in monocytes** and **Down with age in
-   monocytes**. In **Color ▾** choose **RdBu** and type `0` into **Center**.
+   monocytes**. In **Values ▾** choose **RdBu** and type `0` into **Center**.
 
 ```{figure} ../_static/screens/tutorials/sig-lineage-dots.png
 :class: screenshot
