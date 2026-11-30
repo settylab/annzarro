@@ -532,6 +532,9 @@ function placeGroup(recipe, ord, key, beforeKey, opts = {}) {
         for (const t of candidates) {
             const i = next.findIndex((a) => keyText(a.key) === t);
             if (i < 0 || next[i].pin === true) continue;
+            // the group the user moved is custom, even when the anchors of the groups that sat after it carry the move: its own anchor
+            // goes only when it had one (moving back to its natural place) or when no anchor is left at all
+            if (t === text && !mine && next.length > 1) continue;
             const without = next.filter((_, k) => k !== i);
             if (gives(ord, without, moved)) { next = without; again = true; }
         }

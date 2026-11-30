@@ -136,6 +136,20 @@ def test_a_reset_group_goes_back_to_its_natural_place_and_the_keyboard_and_a_dra
     _no_request(page, asked)
 
 
+def test_a_group_moved_past_a_custom_group_that_sat_after_it_is_custom_too(page):
+    """The operator, after a Reset: moving the group moved the other one, and the group stayed automatic. Mono was put right after NK;
+    NK is automatic. Moving NK down one place used to be carried by Mono's anchor alone; NK is the group the user moved: it is custom."""
+    _start(page, order={"mode": "manual", "anchors": [{"key": ["c:Monocyte"], "after": ["c:NK cell"]}]})
+    assert _names(page)[:4] == ["B cell", "T cell", "NK cell", "Monocyte"]
+    assert _custom_marks(page) == ["Monocyte"]
+    _focus_row(page, "NK cell")
+    page.keyboard.press("Alt+ArrowDown")
+    until(page, "(s) => [...document.querySelectorAll(s + ' .cgg-name')][3].textContent === 'NK cell'", A)
+    assert _names(page)[:4] == ["B cell", "T cell", "Monocyte", "NK cell"]
+    assert _custom_marks(page) == ["NK cell"], "the moved group is custom; Monocyte is where the order puts it again"
+    assert _order_button(page) == "Order: manual · 1 moved ▾"
+
+
 def test_a_move_under_a_rule_says_what_the_order_was_and_undo_restores_the_rule(page):
     _start(page, order={"by": "size"})
     _focus_row(page, "T cell")
