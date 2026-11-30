@@ -5,10 +5,12 @@
  * panels/cell-gene/draw.js, where the Count Plot's 3D imported it from.
  */
 import { axisTicks } from './bars-3d.js';
+import { plotlyText } from './escape-html.js';
 
 /** A character's width in em, on average (as draw-annotations.js measures labels). */
 export const CHAR_EM = 0.58;
-export const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+/** A name as Plotly's text: tags, entities and %{...} are literal (utils/escape-html.js). */
+export const esc = plotlyText;
 export const fmt = (v) => String(Number(v.toPrecision(4)));
 
 

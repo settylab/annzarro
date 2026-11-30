@@ -19,6 +19,7 @@ import { formatFraction } from '../../utils/cell-gene-model.js';
 import { parseLevelId, RESERVED } from '../../utils/level-id.js';
 import { asHex, factorColours, tableLevelColour, plotPaletteOf } from '../../utils/grouping-colours.js';
 import { scaleKeys, scaleColours } from './colour.js';
+import { plotlyText } from '../../utils/escape-html.js';
 
 /** The modes this module draws; the others (density, Venn, UpSet) have their own drawing. */
 // export-unused-ok: C2a offers the count modes that draw here
@@ -28,7 +29,8 @@ export const DRAWN_MODES = Object.freeze(['bar', 'histogram', 'hist2d', 'heatmap
 const FADE_STEPS = 4;
 const FADE_FROM = 0.3;
 
-const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+// a name as Plotly's text: tags, entities and %{...} are literal (utils/escape-html.js); this plot also writes `>` as an entity
+const esc = (s) => plotlyText(s).replace(/>/g, '&gt;');
 const num = (v) => (Number.isInteger(v) ? v.toLocaleString('en-US') : String(Number(v.toPrecision(4))));
 /** The measure statistics that are fractions (0 to 1). */
 const FRACTION_STATS = Object.freeze(['fraction_of_cells']);

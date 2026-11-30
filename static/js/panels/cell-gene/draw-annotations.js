@@ -32,6 +32,7 @@
  */
 import { VOCABULARY } from '../../utils/vocabulary.js';
 import { PLOT_PALETTES } from '../../utils/plot-theme.js';
+import { plotlyText } from '../../utils/escape-html.js';
 
 /** The strings of the bands. "small" is UX 3.2's own word for a small group's label. */
 const WORDS = Object.freeze({
@@ -59,7 +60,8 @@ const LABEL_ROOM_MAX = 0.3;
 const LINE_EM = 1.25;
 const FIRST_BAND_ID = 90;
 
-const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+// a name as Plotly's text: tags, entities and %{...} are literal (utils/escape-html.js)
+const esc = plotlyText;
 const cut = (text, chars) => (text.length <= chars ? text : `${text.slice(0, Math.max(chars - 1, 1))}${WORDS.ellipsis}`);
 const opposite = { left: 'right', right: 'left', top: 'bottom', bottom: 'top' };
 const verticalSide = (side) => side === 'left' || side === 'right';
