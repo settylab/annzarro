@@ -370,7 +370,7 @@ def test_labels_switch_sides_while_the_scene_is_dragged(page, served, mode):
 def test_3d_label_options_side_and_justify_are_undoable_and_hidden_in_2d(page, served):
     st = _open3d(page, served, mode="heatmap")
     _plot_options(page)
-    section = "[data-popover='plot-options'] [data-section='axes']"
+    section = "[data-popover='plot-options'] [data-section='view3d']"      # the 3D section, which the label options moved to from Axes (M4)
     assert page.locator(f"{section} [data-option='labels3dSide']").count() == 0 or page.locator(f"{section} [data-option='labels3dSide']").is_hidden(), "only in 3D"
     page.click("[data-popover='plot-options'] .az-popover-close")
     page.click(f"{TP} .cgene-3d-btn")
