@@ -575,3 +575,26 @@ test('a range whose largest dot is under the minimum has one entry, the end of t
     assert.equal(legend.text.length, 1);
     assert.equal(legend.text[0], '1');
 });
+
+test('a legend scaled down to fit its slot starts at the first dot it DRAWS at the minimum: entry count and labels', () => {
+    // a 300 px plot with a 60 px largest dot: the slot holds two reference dots, drawn at 1:3 (the plot's 3 px smallest dot is 1 px there)
+    const at = (legendMin) => {
+        const m = legendModel({ smallest: 3, largest: 60, legendMin });
+        m.pixels = { width: 900, height: 300 };
+        const fig = D.buildFigure(m, LIGHT);
+        const legend = sizeLegend(fig);
+        assert.ok(fig.layout.annotations.some((a) => a.name === 'size legend scale'), 'the legend says it is drawn scaled');
+        return legend;
+    };
+    // drawn: 1 px at 0 and 20 px at 1, so 2 px is at 1/19 of the range, 4 px at 3/19
+    const two = at(2);
+    assert.deepEqual(two.text, ['0.05', '1']);
+    assert.deepEqual(two.marker.size.map((d) => Math.round(d * 1e6) / 1e6), [2, 20]);
+    const four = at(4);
+    assert.deepEqual(four.text, ['0.16', '1']);
+    assert.deepEqual(four.marker.size.map((d) => Math.round(d * 1e6) / 1e6), [4, 20]);
+    // a minimum at or under the drawn smallest dot keeps the range's start
+    const off = at(1);
+    assert.deepEqual(off.text, ['0', '1']);
+    assert.ok(Number(two.text[0]) < Number(four.text[0]), 'the larger the minimum, the higher the first entry');
+});
