@@ -143,6 +143,10 @@ def test_use_this_order_in_the_grouping_reorders_a_second_plot_that_colours_by_i
     page.click(f"{S} [data-input='x'] .ccnt-choose")
     page.wait_for_selector("[data-popover='levels'] .az-pop-order__push")
     page.click("[data-popover='levels'] .az-pop-order__push")
-    until(page, "(id) => Array.isArray((window.PanelManager.getPanel(id).getRecipe().order || {}).keys)", GA)
+    # the grouping now holds the order the first plot showed (stored as the fewest anchors, mode manual); the second plot, which colours by it,
+    # shows that order, and the grouping's Order button says so
+    until(page, "(id) => (window.PanelManager.getPanel(id).getRecipe().order || {}).mode === 'manual'", GA)
     until(page, "([s, want]) => { const names = document.querySelector(s + ' .ccnt-plot').data.filter((t) => t.meta !== 'az-legend' && t.type === 'bar').map((t) => t.name); return names.join() === want.join(); }",
           [s2, LEVELS[::-1]])
+    assert _list(page) == LEVELS[::-1], "the group list shows it too"
+    assert page.inner_text(f"{G} .cgg__order").strip().startswith("Order: manual")
