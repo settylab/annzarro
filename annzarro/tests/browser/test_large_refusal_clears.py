@@ -1,10 +1,11 @@
-"""A refusal of large-plot mode is not sticky, and the plot under it is not repainted by a change the refusal does not allow.
+"""A refusal of large-plot mode is not sticky, and a stored 3D view can be turned to 2D there.
 
 Large-plot mode is on above 100 points here (the fixture has 200 cells; a 50-cell subset is a regular plot). A 3D view is what the
-mode still refuses (an obsp row is drawn, as a color or an axis), and its toggle is off there, so a user leaves the refusal with a
-subset. The operator's case, with the obsp color the mode then refused: a plot on a subset, the subset turned off (the panel says
-"Not drawn: see why" over the plot that was there), and a setting changed: the message stayed and the stale plot was updated
-under it. A change must decide again (still refused: the old plot is as it was) and a subset must draw it with every choice made.
+mode refuses (an obsp row is drawn, as a color or an axis). A link or stored view can open a large plot with 3D set: the panel
+says why instead of a plot, and the 3D toggle, which cannot turn 3D on in this mode, turns it off and draws the 2D plot. Also
+the operator's case: a plot on a subset, the subset turned off ("Not drawn: see why" over the plot that was there), a color
+picked meanwhile (the old plot is not repainted under the refusal), then the toggle: the large plot is drawn with that color
+and the refusal tag is gone.
 
 Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWSER=1.
 """
@@ -77,10 +78,34 @@ def _settled(page, condition):
     return page.evaluate(SEEN)
 
 
-def test_a_color_chosen_while_refused_does_not_touch_the_old_plot_and_a_subset_draws_it(server):
-    """3D is what large-plot mode still refuses, and its toggle is off there, so a user leaves the refusal with a subset. A color
-    picked meanwhile must not repaint the old plot under the refusal (it used to: the update ran on the stale plot), and is
-    drawn when the subset turns on."""
+TOGGLE = TILE + 'button[id^="z-axis-toggle-"]'
+
+
+def _toggle_off(page):
+    """Click the 3D toggle as a user does: it is enabled while 3D is set, so a stored 3D view can be turned to 2D."""
+    page.wait_for_function("(sel) => { const b = document.querySelector(sel); return !!b && !b.disabled; }", arg=TOGGLE, timeout=30000)
+    page.click(TOGGLE)
+
+
+def test_a_link_with_3d_is_refused_and_the_toggle_turns_it_to_a_large_2d_plot(server):
+    with playwright.sync_playwright() as pw:
+        browser = pw.chromium.launch()
+        try:
+            page = browser.new_page(viewport={"width": 1300, "height": 900})
+            page.goto(_link(server, OBSP, None))
+            _wait(page, lambda s: s["placeholder"] and "not available" in s["placeholder"])
+            _toggle_off(page)
+            seen = _settled(page, "!seen.refusal && seen.large && seen.names.length >= 2")
+            assert seen["large"] and not seen["refusal"] and "refused" not in seen["tags"], seen
+            # and 3D cannot be turned on again in this mode
+            assert page.evaluate("(sel) => document.querySelector(sel).disabled", TOGGLE) is True
+        finally:
+            browser.close()
+
+
+def test_a_color_chosen_while_refused_waits_and_turning_3d_off_draws_with_it(server):
+    """Refused over the plot that was there: a color picked meanwhile does not repaint the old plot, and the toggle draws the
+    large plot with it and clears the refusal tag."""
     with playwright.sync_playwright() as pw:
         browser = pw.chromium.launch()
         try:
@@ -91,25 +116,9 @@ def test_a_color_chosen_while_refused_does_not_touch_the_old_plot_and_a_subset_d
             assert _settled(page, "seen.refusal && !seen.large")["refusal"]
             expect_stays(lambda: page.evaluate(SEEN)["names"] == before and page.evaluate(SEEN)["refusal"],
                          "the old plot stays as it was, with the refusal over it", page=page, seconds=1.5)
-            _set_subset(page, True)
-            _wait(page, lambda s: s["points"] == 50 and not s["busy"])
-            seen = _settled(page, "!seen.refusal && !seen.large")
-            assert not seen["refusal"] and seen["names"] != before, ("drawn regular, colored by leiden", seen, before)
-        finally:
-            browser.close()
-
-
-def test_choosing_none_while_refused_is_drawn_when_the_subset_turns_on(server):
-    with playwright.sync_playwright() as pw:
-        browser = pw.chromium.launch()
-        try:
-            page = browser.new_page(viewport={"width": 1300, "height": 900})
-            _open_refused(page, server)
-            _pick(page, "color", "none")
-            assert _settled(page, "seen.refusal && !seen.large")["refusal"]
-            _set_subset(page, True)
-            _wait(page, lambda s: s["points"] == 50 and not s["busy"])
-            assert not _settled(page, "!seen.refusal && !seen.large")["refusal"]
+            _toggle_off(page)
+            seen = _settled(page, "!seen.refusal && seen.large && seen.names.length >= 2")
+            assert "refused" not in seen["tags"] and seen["names"] != before, ("drawn large, colored by leiden", seen, before)
         finally:
             browser.close()
 

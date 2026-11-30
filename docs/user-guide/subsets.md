@@ -328,7 +328,7 @@ In large-plot mode:
 - **Settings it cannot draw are refused, not attempted.** A view that asks for one, such as a
   share link with a 3D view, shows a message instead of the plot: "3D is not available for
   95.6M points: turn on a subset, or turn 3D off".
-  A plot already on screen stays, with the message above it.
+  A plot already on screen stays, with the message above it. A view stored with 3D on is the case you can leave without a subset: the **3D** button stays on, and clicking it turns 3D off and draws the plot in 2D (it cannot turn 3D on in this mode).
 
 Turning a subset on (or one small enough) brings the regular plot back with every control.
 Removing it again returns to large-plot mode.

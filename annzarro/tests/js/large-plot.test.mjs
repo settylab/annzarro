@@ -121,6 +121,15 @@ test("above the threshold: unsupported types, 3D, Hover and table filter off wit
   }
   assert.equal(p.items.find(e => e.axis === "z").disabled, true);
   assert.equal(p.items.find(e => e.id === "z-axis-toggle-7").disabled, true);
+  // 3D can be turned off (a stored view may open a large plot with 3D set), never on
+  const toggle = p.items.find(e => e.id === "z-axis-toggle-7");
+  toggle.classList.add("active");
+  updateLargePlotControls(p, true, 1000000);
+  assert.equal(toggle.disabled, false, "3D is set: the toggle turns it off");
+  toggle.classList.remove("active");
+  updateLargePlotControls(p, true, 1000000);
+  assert.equal(toggle.disabled, true, "3D is off: the toggle cannot turn it on");
+  assert.equal(toggle.getAttribute("title"), tip);
   const hl = p.items.find(e => e.id === "highlight-focused-cell-7");
   assert.equal(hl.disabled, false, "the focus highlight is drawn in this mode");
   assert.equal(hl.dataset.largeOff, undefined);
