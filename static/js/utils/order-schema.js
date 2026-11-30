@@ -3,14 +3,19 @@
  * `partitioning.order` may hold, and the group-override fields `key` and `keep`. Split from utils/grouping-order.js so
  * the recipe's normaliser (utils/cell-grouping.js) can use it without a cycle; grouping-order.js re-exports it.
  *
- *   recipe.order         {keys: [[levelId, ...], ...]}   a manual list of group keys, each once, `["@small"]` never
- *                        {by: 'size'|'name', reverse?}    a rule that follows the data
- *                        {reverse: true}                  the default order, reversed
+ *   recipe.order         {by?: 'size'|'name', reverse?: true,   the rule (none: the default order)
+ *                         mode?: 'manual',                       the anchors apply (absent: the rule alone, anchors inactive)
+ *                         anchors?: [{key, after: key|null, pin?}   right after that group, or first (`after: null`)
+ *                                   |{key, last: true, pin?}]}      last
+ *                        group-order-anchors-082.md 1.1. Only a moved or frozen group has an anchor; every other group follows the rule.
+ *                        {keys: [[levelId, ...], ...]}   LEGACY (test builds): a full list, read and converted in memory, never written
  *   partitioning.order   {by: 'size'|'name', reverse?} or {reverse: true}: rules only; none on a binned factor
  *
- * One active order: with `keys` a `by` or `reverse` beside it is dropped. A `by` this build does not know is kept as
- * stored and read as the default order, so a later rule does not break an older build. Unknown fields are kept. The
- * order is a display field: it is no part of the hash and never goes to the server.
+ * An anchor is stored once per group key (a second for the same key replaces the first and takes the last place). `mode`
+ * without an anchor is dropped. With `keys` a `by`, `reverse`, `mode` or `anchors` beside it is dropped (a legacy list is
+ * the whole order). A `by` this build does not know is kept as stored and read as the default order, so a later rule does
+ * not break an older build. Unknown fields are kept. The order is a display field: it is no part of the hash and never
+ * goes to the server.
  *
  * Pure, so Node tests cover it.
  */
@@ -19,7 +24,7 @@ import { limit } from './limits.js';
 
 const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const KNOWN_RULES = Object.freeze(['size', 'name']);
-const ORDER_FIELDS = ['keys', 'by', 'reverse'];
+const ORDER_FIELDS = ['keys', 'by', 'reverse', 'mode', 'anchors'];
 
 /** The canonical text of a group key, what two keys are compared by. */
 export const keyText = (key) => canonKey(key);
@@ -35,6 +40,65 @@ const unknownFields = (raw, into) => {
 /** A group key as stored: a non-empty list of non-empty strings; null otherwise. */
 export function validKey(raw) {
     return Array.isArray(raw) && raw.length > 0 && raw.every((id) => typeof id === 'string' && id !== '') ? [...raw] : null;
+}
+
+/** One anchor as stored: `{key, after: key|null, pin?}` or `{key, last: true, pin?}`; null when it is not one. */
+function normalizeAnchor(raw) {
+    if (!isObject(raw)) return null;
+    const key = validKey(raw.key);
+    if (!key || isSmallKey(key)) return null;
+    const out = { key };
+    if (raw.last !== undefined) {
+        if (raw.last !== true || raw.after !== undefined) return null;
+        out.last = true;
+    } else if (raw.after === null) {
+        out.after = null;
+    } else {
+        const after = validKey(raw.after);
+        if (!after || isSmallKey(after) || keyText(after) === keyText(key)) return null;
+        out.after = after;
+    }
+    if (raw.pin !== undefined) {
+        if (raw.pin === true) out.pin = true;
+        else if (raw.pin !== false) return null;
+    }
+    return out;
+}
+
+/** The anchors of an order: a bad one is dropped and reported; one per key, the last wins and takes the last place; capped at the group limit. */
+function normalizeAnchors(raw, bad, field) {
+    if (!Array.isArray(raw)) {
+        bad(field, 'bad_order');
+        return [];
+    }
+    const byKey = new Map();
+    for (const item of raw) {
+        const anchor = normalizeAnchor(item);
+        if (!anchor) {
+            bad(field, 'bad_order');
+            continue;
+        }
+        const text = keyText(anchor.key);
+        byKey.delete(text);
+        byKey.set(text, anchor);
+    }
+    const list = [...byKey.values()];
+    const cap = limit('groups');
+    if (list.length > cap) {
+        bad(field, 'bad_order');
+        list.length = cap;
+    }
+    return list;
+}
+
+/** The anchors an order holds (applying or not); `[]` for none. */
+export function anchorsOf(order) {
+    return isObject(order) && !Array.isArray(order.keys) && Array.isArray(order.anchors) ? order.anchors : [];
+}
+
+/** Whether the order applies its anchors (Manual): `mode: 'manual'` over at least one anchor. */
+export function isManual(order) {
+    return isObject(order) && order.mode === 'manual' && anchorsOf(order).length > 0;
 }
 
 /**
@@ -79,7 +143,7 @@ export function normalizeOrder(raw, bad, opts = {}) {
         }
     }
     if (out.keys) {
-        if (raw.by !== undefined || raw.reverse !== undefined) bad(field, 'bad_order');
+        if (raw.by !== undefined || raw.reverse !== undefined || raw.mode !== undefined || raw.anchors !== undefined) bad(field, 'bad_order');
     } else {
         if (raw.by !== undefined) {
             if (typeof raw.by === 'string' && raw.by !== '') out.by = raw.by;
@@ -88,6 +152,16 @@ export function normalizeOrder(raw, bad, opts = {}) {
         if (raw.reverse !== undefined) {
             if (raw.reverse === true) out.reverse = true;
             else if (raw.reverse !== false) bad(`${field}.reverse`, 'bad_order');
+        }
+        if (raw.anchors !== undefined || raw.mode !== undefined) {
+            if (opts.factor) {
+                bad(`${field}.${raw.anchors !== undefined ? 'anchors' : 'mode'}`, 'bad_order');
+            } else {
+                const anchors = raw.anchors !== undefined ? normalizeAnchors(raw.anchors, bad, `${field}.anchors`) : [];
+                if (anchors.length) out.anchors = anchors;
+                if (raw.mode !== undefined && raw.mode !== 'manual') bad(`${field}.mode`, 'bad_order');
+                else if (raw.mode === 'manual' && anchors.length) out.mode = 'manual';
+            }
         }
     }
     unknownFields(raw, out);
