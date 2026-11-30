@@ -515,3 +515,63 @@ test('the legend column starts below the modebar, at any figure height', () => {
         assert.ok((1 - title.y) * (height - 20) >= 36 - 1e-6);
     }
 });
+
+// --- the size legend's smallest dot is clearly visible (operator, 2026-11-30) --------------------------------------------
+
+/** A model with a size range 0 to 1 and the given smallest and largest dot in px, and the legend's minimum when given. */
+function legendModel({ smallest, largest = 24, legendMin, dotMin = 0, dotMax = 1 } = {}) {
+    const m = model();
+    m.size.dotMin = dotMin;
+    m.size.dotMax = dotMax;
+    m.size.smallest = smallest;
+    m.size.largest = largest;
+    if (legendMin !== undefined) m.size.legendMin = legendMin;
+    return m;
+}
+
+test('the legend starts at the value whose dot first reaches 4 px, labelled with it; the dots in the plot keep their sizes', () => {
+    const fig = D.buildFigure(legendModel({ smallest: 3, largest: 24 }), LIGHT);
+    const legend = sizeLegend(fig);
+    // 3 px at 0 and 24 px at 1: 4 px at (4 - 3) / 21 of the range
+    const first = 1 / 21;
+    assert.ok(Math.abs(legend.marker.size[0] - 4) < 1e-9, `the first reference dot is 4 px, was ${legend.marker.size[0]}`);
+    assert.ok(legend.marker.size.every((d) => d >= 4 - 1e-9));
+    assert.equal(legend.marker.size[legend.marker.size.length - 1], 24);
+    assert.equal(legend.text[0], first.toFixed(2).replace(/0+$/, ''), 'the label is the inverted value, formatted like the others');
+    assert.equal(legend.text[legend.text.length - 1], '1');
+    // the dots of the plot are drawn on the same scale as before: the model's smallest value (0.1) is 3 + 21 * 0.1 px
+    const dots = fig.data.find((t) => t.mode === 'markers' && t.name !== 'size legend');
+    assert.ok(Math.abs(dots.marker.size.reduce((a, b) => (b < a ? b : a), Infinity) - (3 + 21 * 0.1)) < 1e-9, 'the plot draws its dots as before');
+});
+
+test('raising the legend\'s smallest dot moves its first entry up; 1 px puts it back at the range\'s start', () => {
+    const firstOf = (legendMin) => {
+        const legend = sizeLegend(D.buildFigure(legendModel({ smallest: 3, largest: 24, legendMin }), LIGHT));
+        return { value: Number(legend.text[0]), size: legend.marker.size[0] };
+    };
+    const [four, eight, one] = [firstOf(4), firstOf(8), firstOf(1)];
+    assert.ok(eight.value > four.value && four.value > 0);
+    assert.ok(Math.abs(eight.size - 8) < 1e-9);
+    assert.equal(one.value, 0, 'a minimum under the smallest dot changes nothing');
+});
+
+test('with a smallest dot of 4 px or more the legend is what it was: five entries from the range\'s start', () => {
+    const legend = sizeLegend(D.buildFigure(legendModel({ smallest: 4, largest: 24 }), LIGHT));
+    assert.deepEqual(legend.marker.size, [4, 9, 14, 19, 24]);
+    assert.deepEqual(legend.text, ['0', '0.25', '0.5', '0.75', '1']);
+    const same = sizeLegend(D.buildFigure(legendModel({ smallest: 6, largest: 24, legendMin: 4 }), LIGHT));
+    assert.equal(same.text[0], '0');
+});
+
+test('a link with no legend key looks the same as the 4 px default', () => {
+    const absent = sizeLegend(D.buildFigure(legendModel({ smallest: 3, largest: 24 }), LIGHT));
+    const four = sizeLegend(D.buildFigure(legendModel({ smallest: 3, largest: 24, legendMin: 4 }), LIGHT));
+    assert.deepEqual(absent.marker.size, four.marker.size);
+    assert.deepEqual(absent.text, four.text);
+});
+
+test('a range whose largest dot is under the minimum has one entry, the end of the range', () => {
+    const legend = sizeLegend(D.buildFigure(legendModel({ smallest: 2, largest: 3 }), LIGHT));
+    assert.equal(legend.text.length, 1);
+    assert.equal(legend.text[0], '1');
+});

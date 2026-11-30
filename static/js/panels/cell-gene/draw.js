@@ -63,6 +63,8 @@ const MIN_LARGEST_DOT = 4;
 const MAX_DOT_SCALE = 10;
 const ONE_SIZE = 9;
 const REFERENCE_DOTS = 5;
+/** The smallest reference dot of the size legend in px when the setting is absent: clearly visible, which the plot's smallest dot (3 px) is not. */
+const LEGEND_DOT_MIN = 4;
 /** A reference dot of the size legend takes at least this many px, so its label never meets the next dot's. */
 const REFERENCE_LINE_PX = 16;
 /** The figure's margins, px. */
@@ -298,6 +300,17 @@ function limited(h, range) {
     if (range.min !== undefined && h < range.min) return range.min;
     if (range.max !== undefined && h > range.max) return range.max;
     return h;
+}
+
+/**
+ * The value the size legend starts at: the least value whose dot, as the legend draws it, is `minPx` wide. The dots keep their sizes;
+ * only the legend skips the values whose dots are too small to see. When the whole range is at or above `minPx` it is the range's
+ * own start. Found by inverting the same scale `diameterOf` draws, and never above the end of the range.
+ */
+function legendStart(lo, hi, smallest, largest, minPx) {
+    if (!(hi > lo) || smallest >= minPx) return lo;
+    if (largest <= minPx) return hi;
+    return lo + ((minPx - smallest) / (largest - smallest)) * (hi - lo);
 }
 
 /** A dot's diameter in px for a value on a size legend's range (dot_min to dot_max). */
@@ -569,8 +582,12 @@ function sizeLegendParts(model, k, entry, n, th) {
     const titleRoom = sized ? (slotPx - roomOf(lines)) / plotPx : titleRoomOf(model, entry, fitted);
     const drawn = { smallest: smallest / scale, largest: largest / scale };
     const linePx = Math.max(REFERENCE_LINE_PX, drawn.largest);
-    const count = sized ? Math.max(2, Math.min(REFERENCE_DOTS, Math.floor(roomOf(lines) / linePx))) : REFERENCE_DOTS;
-    const refs = Array.from({ length: count }, (_, j) => k.lo + ((k.hi - k.lo) * j) / (count - 1));
+    // the minimum is the dot as the legend DRAWS it (a legend scaled down to fit its slot, 1:N, has smaller dots than the plot's): that is the
+    // one the eye reads, so that is the one that must be visible
+    const start = legendStart(k.lo, k.hi, drawn.smallest, drawn.largest, (model.size.legendMin > 0 ? model.size.legendMin : LEGEND_DOT_MIN));
+    const collapsed = !(k.hi > start);                      // the range's dots are all too small for the legend's smallest: its one entry is the end
+    const count = collapsed ? 1 : sized ? Math.max(2, Math.min(REFERENCE_DOTS, Math.floor(roomOf(lines) / linePx))) : REFERENCE_DOTS;
+    const refs = collapsed ? [k.hi] : Array.from({ length: count }, (_, j) => start + ((k.hi - start) * j) / (count - 1));
     const trace = {
         type: 'scatter', mode: 'markers+text', name: 'size legend', hoverinfo: 'skip', showlegend: false,
         xaxis: `x${axisId}`, yaxis: `y${axisId}`,

@@ -36,6 +36,7 @@ with the release after it. Older releases are listed on
 
 ### Upgrade notes
 - A Cell Grouping's groups are either **automatic** (nothing saved for them) or **custom** (something saved: a name, a colour, a place, or the group itself by Add group or Freeze). The "kept" state and its pin are gone: a custom group is kept by that. A link made by an earlier 0.8.2 build opens the same, and the group list marks it custom. Opened in 0.8.1 or earlier, a link made now still gives every group its name and colour by name, shows a group that was turned off, and does not list a group that was added with no name or colour.
+- **The Cell-Gene Plot's size legend starts at a dot you can see.** Its first entry was the smallest value, whose dot can be as small as 3 px; it is now the value whose dot first reaches 4 px, labelled with that value, and the dots in the plot keep their sizes. **Plot Options ▸ Legend ▸ Smallest legend dot (px)** sets the minimum (4 by default); a link saved before opens as the 4 px default, and a plot whose smallest dot is already that large is unchanged.
 
 ## 0.8.1 (2026-11-28)
 
