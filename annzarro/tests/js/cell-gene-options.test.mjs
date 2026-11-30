@@ -212,7 +212,8 @@ test('5.3 cmap, vmin, vmax, vcenter: Color scale, Min, Max and a Center for a di
 test('5.3 dot_min, dot_max: the % at the smallest and largest dot set the size legend\'s range', () => {
     // a figure tall enough for all five reference dots (the legend column holds four entries here); the largest dot
     // fills its cell by default, so here it takes a fifth of it, and each reference dot gets its 16 px line
-    const { model } = compose({ dotMin: 10, dotMax: 60, dotScale: 20 });
+    // the legend's smallest dot at 1 px: the legend starts at its range's own start, as before it skipped the dots too small to see
+    const { model } = compose({ dotMin: 10, dotMax: 60, dotScale: 20, legendDotMin: 1 });
     model.pixels = { width: 900, height: 1200 };
     assert.deepEqual(one(D.buildFigure(model, LIGHT), 'size legend').text, ['10', '22.5', '35', '47.5', '60']);
 });
@@ -220,6 +221,7 @@ test('5.3 dot_min, dot_max: the % at the smallest and largest dot set the size l
 test('the size legend\'s reference dots never crowd their labels: fewer of them, still from dot_min to dot_max, in a short slot', () => {
     for (const height of [600, 420, 300]) {
         const { model } = compose({ dotMin: 10, dotMax: 60 });
+        model.size.legendMin = 0.001;       // no minimum: this is about the reference dots' number and lines, from dot_min to dot_max
         model.pixels = { width: 900, height };
         const fig = D.buildFigure(model, LIGHT);
         const legend = one(fig, 'size legend');
