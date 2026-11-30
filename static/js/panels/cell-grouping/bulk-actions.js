@@ -134,5 +134,13 @@ export function createBulkMenu({ el, anchor, ask, model, set, kb }) {
         go();
     }
 
-    return { popover, cancel: () => close(false), isAsking: () => !ask.hidden };
+    /** Drop all empty groups, from a button next to "Not in these groups": the menu's own item, with its question. */
+    function dropAll() {
+        const m = model();
+        if (!m) return;
+        const item = bulkItems(m.recipe, m.ord, { question, run, freezeNow }).find((d) => d.id === 'empty');
+        if (item && item.enabled) item.run();
+    }
+
+    return { popover, cancel: () => close(false), isAsking: () => !ask.hidden, dropAll };
 }

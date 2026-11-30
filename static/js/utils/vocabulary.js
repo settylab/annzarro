@@ -1263,6 +1263,8 @@ const orderInList = Object.freeze({
         place: Object.freeze({ first: 'first', last: 'last', after: (name) => `after '${name}'`, missing: (name) => `after '${name}', which is not in this data` }),
         saved: Object.freeze({ name: 'name', colour: 'color', off: 'off', added: 'added', position: 'position', 'level-name': 'level name', 'level-colour': 'level color' }),
         markCustom: 'custom',
+        dropAll: 'Drop all', dropAllTitle: 'Same as All groups, Drop all empty groups',
+        dropAllLabel: (n) => `Drop all ${fmt(n)} ${n === 1 ? 'group' : 'groups'} not in these groups`,
         dropLabel: 'Drop', resetLabel: 'Reset', dropTitle: 'Remove this group and what is saved for it',
         resetTitle: 'Back to the generated name and the default color',
         footCustom: (n) => `${fmt(n)} custom`, footEmpty: (n) => `${fmt(n)} with 0 cells`,

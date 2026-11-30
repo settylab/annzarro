@@ -123,6 +123,7 @@ export function resolveAnchors(base, anchors) {
     while (left > 0) {
         if (ready.size) {
             const rec = ready.pop();
+            if (placed.has(rec.t)) continue;       // a group made dormant by a cycle was queued under its target too: it is placed once
             const k = at.get(rec.t);
             const t = rec.target;
             if (t.first) insertAfter(HEAD, k);
