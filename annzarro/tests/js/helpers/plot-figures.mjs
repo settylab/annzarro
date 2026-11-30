@@ -186,7 +186,7 @@ function geneModel(config, { strips }) {
         color: { id: 'mean|X', stat: 'mean', layer: 'X', scaling: 'none', ...CGO.barSettings(config), ...extras.color, values: color, raw: color },
         size: mode === 'dots' ? { id: 'pct|X', stat: 'fraction_of_cells', layer: 'X', detectAbove: 0, ...extras.size, values: size } : { none: '' },
         legend: extras.legend, plotTitle: extras.plotTitle, labels3d: extras.labels3d, annotations: { ...extras.annotations }, outline: extras.outline,
-        dotOpacity: extras.dotOpacity, legendLayout: cellGeneLegend(look), pendingText: ''
+        dotOpacity: extras.dotOpacity, legendLayout: cellGeneLegend(look), zTickCount: look.tickCount || undefined, pendingText: ''
     };
     // the strips as options.js groupStrips makes them: one per factor, the Group band alone, or none (Color strips)
     const shown = config.colorStrips || 'factors';
@@ -274,8 +274,8 @@ export function figureOf(c, patch = {}) {
 
 /** What a field's non-default value is, for a "does it act" probe. `special` maps a field id to a value (a cap of 1 entry shows). */
 const SPECIAL = Object.freeze({ legendMax: 1, tickCount: 3, legendSpace: 30, titleSize: 30, legendColumns: 2, legendColumnGap: 60 });
-export function altValue(field, kind) {
-    const d = defaultOf(field, kind);
+export function altValue(field, kind, config) {
+    const d = defaultOf(field, kind, config);
     if (field.id in SPECIAL) return SPECIAL[field.id];
     if (field.type === 'check') return !d;
     if (field.type === 'color') return '#123456';
@@ -292,15 +292,15 @@ export const NEEDS = Object.freeze({
     labels3dAngle: { labels3dRotation: 'angle' }
 });
 /** The configuration fragment of a set of field values by id. */
-export function patchOf(kind, values) {
-    let cfg = {};
+export function patchOf(kind, values, base = {}) {
+    let cfg = base;
     for (const [id, v] of Object.entries(values)) cfg = writeField(cfg, fieldOf(kind, id), v, kind);
     return cfg;
 }
 
-const shows = (c, f) => {
-    const cfg = overlay(c.base, patchOf(c.kind, NEEDS[f.id] || {}));
-    return (typeof f.when !== 'function' || f.when(cfg)) && disabledOf(f, cfg) === '';
+export const shows = (c, f) => {
+    const cfg = patchOf(c.kind, NEEDS[f.id] || {}, c.base);
+    return (typeof f.when !== 'function' || f.when(cfg, c.kind)) && disabledOf(f, cfg, { kind: c.kind }) === '';
 };
 
 /** The fields the pop-over would show for `c`: its `when` is true or absent and `disabledOf` is empty. Export is not counted (it acts on the export). */

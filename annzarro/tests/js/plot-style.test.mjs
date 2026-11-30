@@ -301,13 +301,20 @@ test('the session default of the new kinds keeps their look by path, and a plot 
 
 // ================================================================================================ 5. every option that applies
 
-test('a field that does not apply to a kind is not offered: the count plot has axis titles, tick labels and zero lines, the Cell-Gene Plot not', () => {
+test('a field that does not apply to a kind is not offered: the Cell-Gene Plot has axis titles, zero lines and ticks per axis in 3D only, no legend position', () => {
     const cg = new Set(S.fieldsOf(CG).map((f) => f.id));
     const cc = new Set(S.fieldsOf(CC).map((f) => f.id));
-    for (const id of ['axisLines', 'axisColor', 'axisWidth', 'tickMarks', 'grid', 'legendColumns', 'legendMax', 'legendSpace']) {
+    for (const id of ['axisLines', 'axisColor', 'axisWidth', 'tickMarks', 'grid', 'legendColumns', 'legendMax', 'legendSpace', 'tickLabels', 'axisTitles', 'zeroLines', 'tickCount']) {
         assert.ok(cg.has(id) && cc.has(id), id);
     }
-    for (const id of ['axisTitles', 'tickLabels', 'zeroLines', 'tickCount', 'legendTitle', 'legendColumnGap', 'legendPosition', 'showLegend']) {
+    // the Cell-Gene Plot's 2D axes carry no title, no zero line and no tick count: those are shown in 3D only (the Count Plot's always)
+    for (const id of ['axisTitles', 'zeroLines', 'tickCount']) {
+        const field = S.fieldOf(CG, id);
+        assert.equal(field.when({ view: '3d' }, CG), true, id);
+        assert.equal(field.when({}, CG), false, id);
+        assert.equal(S.fieldOf(CC, id).when({}, CC), true, id);
+    }
+    for (const id of ['legendTitle', 'legendColumnGap', 'legendPosition', 'showLegend']) {
         assert.ok(cc.has(id) && !cg.has(id), id);
     }
     for (const id of ['geneLabels', 'groupLabels', 'outlineWidth', 'totals']) assert.ok(cg.has(id) && !cc.has(id), id);

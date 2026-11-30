@@ -41,7 +41,7 @@ import { longCsv } from '../../utils/cell-gene-model.js';
 import { groupingColours } from '../../utils/grouping-colours.js';
 import { createPopover } from '../../ui/popover.js';
 import { createMapStrip, reverseText } from '../../ui/map-preview.js';
-import { registerPanelFields } from '../plot-utilities/options-schema.js';
+import { registerPanelFields, registerDisabled } from '../plot-utilities/options-schema.js';
 import { mountPlotOptions } from '../plot-utilities/options-popover.js';
 import { createRangeBoxes, drawnRange } from '../../ui/range-boxes.js';
 import { createRangeSlider } from '../../ui/range-slider.js';
@@ -240,6 +240,14 @@ const PLOT_OPTION_FIELDS = Object.freeze([
         choices: COLOR_STRIPS.map((v) => [v, WO.colorStripsChoice[v]]) }
 ]);
 registerPanelFields('cell-gene', PLOT_OPTION_FIELDS);
+
+// ---------------------------------------------------------------- the controls a plot cannot act on say why (VOCABULARY.plotOptionsWhy)
+
+/** What the 3D bars do not draw (the strip says so): the legend column's layout, the sections' titles, strips, totals; in dots, the dots. */
+const NOT_IN_3D = new Set(['legendSpace', 'legendColumns', 'legendMax', 'sectionTitles', 'strips', 'totals', 'colorStrips',
+    'outlineColor', 'outlineWidth', 'dotOpacity', 'dotScale', 'dotSmallest', 'sizeLegend', 'sizeTitle', 'legendDotMin']);
+
+registerDisabled('cell-gene', (field, c) => (c.view === '3d' && NOT_IN_3D.has(field.id) ? VOCABULARY.plotOptionsWhy.notIn3d : ''));
 
 // ================================================================================================ strips and trees
 

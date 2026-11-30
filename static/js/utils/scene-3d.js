@@ -293,8 +293,9 @@ export function labelOptions3d(model) {
  * - the height's labels and title on the vertical edge at the left of the screen, ending at the edge; the tick at the
  *   floor is not labelled, since the floor corner is where the category labels start (operator: the 0 collided).
  * An axis whose labels are hidden (Plot Options ▸ Labels) has neither labels nor title.
- * @param {{x: {labels, positions, extent, title, show?}, y: {...}, aspect, z: number, zTicks?: number[], zRange?: number[],
- *   zTitle?: string, font: Object, options?: Object}} spec - `options` is labelOptions3d's
+ * @param {{x: {labels, positions, extent, title, show?, showLabels?, showTitle?}, y: {...}, aspect, z: number, zTicks?: number[],
+ *   zRange?: number[], zTitle?: string, showZLabels?: boolean, showZTitle?: boolean, font: Object, options?: Object}} spec - `show`
+ *   false leaves an axis out; `showLabels`, `showTitle`, `showZLabels` and `showZTitle` (Plot Options' Tick labels and Axis titles) false leave out that part - `options` is labelOptions3d's
  * @param {{eye, center?, up?}} camera
  * @returns {Object[]}
  */
@@ -310,15 +311,17 @@ export function sceneLabels(spec, camera) {
     for (const dim of ['x', 'y']) {
         const axis = spec[dim];
         if (axis.show === false) continue;
+        const labelsOn = axis.showLabels !== false;
+        const titleOn = axis.showTitle !== false;
         const other = spec[dim === 'x' ? 'y' : 'x'];
         const across = edgeAt(sides[dim].edge, other.extent);
-        const shown = axis.labels.length <= LABELS_3D_MAX;
+        const shown = labelsOn && axis.labels.length <= LABELS_3D_MAX;
         const edgeShape = edgeOnScreen(dim, sides[dim].edge, spec.aspect, camera);
         const angle = opts.rotation === 'across' ? acrossAxis(dim, sides[dim].edge, spec.aspect, camera)
             : opts.rotation === 'along' ? edgeShape.angle
             : opts.rotation === 'xvertical' ? (dim === 'x' ? 90 : 0) : typeof opts.rotation === 'number' ? opts.rotation : 0;
         const xanchor = anchorFor({ angle, outward: edgeShape.outward, side: sides[dim].xanchor, justify: opts.justify });
-        if (axis.title) {
+        if (axis.title && titleOn) {
             // square to the edge as drawn (in perspective; x right, y down), on the side out of the box: the label band is
             // a strip along the edge, so this is the shortest way past it
             const e = edgeShape.angle * Math.PI / 180;
@@ -371,13 +374,13 @@ function zLabels(spec, camera, pad, fontPx, lineH) {
     const out = [];
     const labelled = spec.zTicks.filter((v) => v - lo > Z_FLOOR_SKIP * (hi - lo));
     let widest = 0;
-    for (const v of labelled) {
+    for (const v of spec.showZLabels === false ? [] : labelled) {
         const text = fmt(v);
         widest = Math.max(widest, text.length);
         out.push({ name: 'z label', x: cx, y: cy, z: v, text, showarrow: false, font: spec.font, xanchor: anchorFor({ angle: 0, outward: { x: -1, y: 0 }, side: 'right' }), yanchor: 'middle',
             xshift: -pad, yshift: 0, textangle: 0 });
     }
-    if (spec.zTitle) {
+    if (spec.zTitle && spec.showZTitle !== false) {
         out.push({ name: 'z title', x: cx, y: cy, z: (lo + hi) / 2, text: spec.zTitle, showarrow: false, font: { ...spec.font, size: fontPx + 1 },
             xanchor: 'center', yanchor: 'middle', textangle: -90,
             xshift: -Math.round(pad + widest * CHAR_EM * fontPx + pad + lineH / 2), yshift: 0 });

@@ -63,7 +63,7 @@ import { actions } from '../utils/source-actions.js';
 import { isPlanState, describePlan, wayOut, wayAction, gridNotice, levelsNote } from './cell-count/states.js';
 import { saveOffered, savePlan, openSaveDialog } from './cell-count/save-grouping.js';
 import { setupAxisSelector, typeChoices } from './plot-utilities/panel-ui-update.js';
-import { PLOT_PALETTES, modebarOf, MODEBAR_REMOVE } from '../utils/plot-theme.js';
+import { PLOT_PALETTES, MODEBAR_REMOVE } from '../utils/plot-theme.js';
 import { resolveStyle } from './plot-utilities/options-schema.js';
 import { applyPlotStyle, styleTheme } from './plot-utilities/plot-style.js';
 import { mountPlotOptions } from './plot-utilities/options-popover.js';
@@ -945,7 +945,7 @@ actions.register({
             const plotConfig = { displaylogo: false, responsive: true, modeBarButtonsToRemove: [...MODEBAR_REMOVE] };
             if (in3d) _scene.modebar(plotConfig);
             // the zoom the user made on this plane stays through every redraw (utils/plane-zoom.js)
-            const layout = _zoom.forLayout({ ...fig.layout, autosize: true, modebar: modebarOf(PLOT_PALETTES[theme].textColor) });
+            const layout = _zoom.forLayout({ ...fig.layout, autosize: true });
             _drawDone = drawPlot(plot, fig.data, layout, plotConfig, coverageOf(table, names), 'cells').then(() => {
                 _zoom.attach(plot);
                 // an automatic limit is what the plot resolved: the Values pop-over's boxes and thumbs say it (not the data's own range)

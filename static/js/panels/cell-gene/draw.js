@@ -977,7 +977,7 @@ function figure3d(model, th) {
     const zLo = Math.min(0, built.zRange[0]);
     const zTop = Math.max(0, built.zRange[1]);
     const zHi = zTop > zLo ? zTop + 0.02 * (zTop - zLo) : zLo + 1;
-    const zTicks = niceTicks(zLo, zHi, Z_TICKS);
+    const zTicks = niceTicks(zLo, zHi, model.zTickCount || Z_TICKS);
     const zTitle = model.zTitle || (height.same ? main.lines.join(' · ') : statisticTitle(height));
     const labels3d = { x: swap ? groupSpec : geneSpec, y: swap ? geneSpec : groupSpec, aspect, z: zLo, zTicks, zRange: [zLo, zHi], zTitle: esc(zTitle),
         options: labelOpts,

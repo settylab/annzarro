@@ -68,6 +68,11 @@ const FONT_FAMILIES = FONT_CHOICES;
 /** The legend's columns, at most (as Cell Plot's, utils/legend-options.js COLUMNS_MAX). */
 const LEGEND_COLUMNS_MAX = 8;
 
+/** `when` of a field the Cell-Gene Plot offers only in 3D (its 2D axes are categories without a title, a zero line or a tick count); the Count Plot always. */
+function scene3dOnForCellGene(config, kind) {
+    return kind !== 'cell-gene' || !!config && config.view === '3d';
+}
+
 /** The common fields. Labels are interface text in US spelling; the panel's own are its vocabulary's. */
 const COMMON_FIELDS = Object.freeze(([
     // ---------------------------------------------------------------- Text
@@ -80,18 +85,19 @@ const COMMON_FIELDS = Object.freeze(([
     // ---------------------------------------------------------------- Background
     { id: 'bgColor', section: 'background', type: 'color', path: 'look.bgColor', label: 'Background', dflt: null },
     // ---------------------------------------------------------------- Axes
-    { id: 'grid', section: 'axes', type: 'check', path: 'look.grid', label: 'Grid lines', dflt: { 'cell-gene': false, 'cell-count': true } },
+    { id: 'grid', section: 'axes', type: 'check', path: 'look.grid', label: 'Grid lines', dflt: { 'cell-gene': (c) => c.view === '3d', 'cell-count': true } },
     { id: 'gridColor', section: 'axes', type: 'color', path: 'look.gridColor', label: 'Grid color', dflt: null },
     { id: 'gridWidth', section: 'axes', type: 'number', path: 'look.gridWidth', label: 'Grid width (px)', dflt: 1, min: 0.25, max: 4, step: 0.25 },
     { id: 'axisLines', section: 'axes', type: 'check', path: 'look.axisLines', label: 'Axis lines', dflt: false },
     { id: 'axisColor', section: 'axes', type: 'color', path: 'look.axisColor', label: 'Axis color', dflt: null },
     { id: 'axisWidth', section: 'axes', type: 'number', path: 'look.axisWidth', label: 'Axis line width (px)', dflt: 1, min: 0.25, max: 6, step: 0.25 },
     { id: 'tickMarks', section: 'axes', type: 'check', path: 'look.tickMarks', label: 'Tick marks', dflt: false },
-    { id: 'axisTitles', section: 'axes', type: 'check', path: 'look.axisTitles', label: 'Axis titles', dflt: true, applies: ['cell-count'] },
-    { id: 'tickLabels', section: 'axes', type: 'check', path: 'look.tickLabels', label: 'Tick labels', dflt: true, applies: ['cell-count'] },
-    { id: 'zeroLines', section: 'axes', type: 'check', path: 'look.zeroLines', label: 'Zero lines', dflt: true, applies: ['cell-count'] },
+    // the Cell-Gene Plot's 2D axes carry no title, no zero line and no tick count: those three are shown in 3D only
+    { id: 'axisTitles', section: 'axes', type: 'check', path: 'look.axisTitles', label: 'Axis titles', dflt: true, when: scene3dOnForCellGene },
+    { id: 'tickLabels', section: 'axes', type: 'check', path: 'look.tickLabels', label: 'Tick labels', dflt: true },
+    { id: 'zeroLines', section: 'axes', type: 'check', path: 'look.zeroLines', label: 'Zero lines', dflt: true, when: scene3dOnForCellGene },
     { id: 'tickCount', section: 'axes', type: 'number', path: 'look.tickCount', label: 'Ticks, about', dflt: null, min: 2, max: 30, step: 1,
-        applies: ['cell-count'], help: 'Empty: automatic. Category axes keep one tick per level.' },
+        when: scene3dOnForCellGene, help: 'Empty: automatic. Category axes keep one tick per level.' },
     // ---------------------------------------------------------------- Legend
     { id: 'showLegend', section: 'legend', type: 'check', path: 'look.showLegend', label: 'Show legend', dflt: true, applies: ['cell-count'] },
     { id: 'legendPosition', section: 'legend', type: 'select', path: 'look.legendPosition', label: 'Position', dflt: 'right', applies: ['cell-count'],
@@ -152,12 +158,16 @@ export function fieldOf(kind, id) {
     return fieldsOf(kind).find((f) => f.id === id) || null;
 }
 
-/** The field's default for `kind`. */
-export function defaultOf(field, kind) {
+/**
+ * The field's default for `kind`. A default may be a function of the configuration (`(config) => value`: the Cell-Gene Plot's
+ * Grid lines are off in 2D and on in 3D), alone or as a kind's entry of the per-kind object.
+ */
+export function defaultOf(field, kind, config) {
     const own = _kinds.get(kind);
     if (own && own.defaults && field.id in own.defaults) return own.defaults[field.id];
     const d = field.dflt;
-    return isObject(d) && !Array.isArray(d) && Object.keys(d).some((k) => PLOT_KINDS.includes(k)) ? (kind in d ? d[kind] : null) : (d === undefined ? null : d);
+    const picked = isObject(d) && !Array.isArray(d) && Object.keys(d).some((k) => PLOT_KINDS.includes(k)) ? (kind in d ? d[kind] : null) : (d === undefined ? null : d);
+    return typeof picked === 'function' ? picked(isObject(config) ? config : {}) : picked;
 }
 
 /** A field's help line for `kind`, or ''. */
@@ -222,14 +232,14 @@ function clean(field, v) {
 /** The value of `field` in `config`: stored and usable, else the kind's default. */
 export function readField(config, field, kind) {
     const v = clean(field, getPath(isObject(config) ? config : {}, field.path));
-    return v === undefined ? defaultOf(field, kind) : v;
+    return v === undefined ? defaultOf(field, kind, config) : v;
 }
 
 /** Whether `config` stores a value of its own for `field` (not the default). */
 export function isSet(config, field, kind) {
     if (field.unlinkedPath && getPath(isObject(config) ? config : {}, field.unlinkedPath) === true) return true;
     const v = clean(field, getPath(isObject(config) ? config : {}, field.path));
-    return v !== undefined && !same(v, defaultOf(field, kind));
+    return v !== undefined && !same(v, defaultOf(field, kind, config));
 }
 
 const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
@@ -240,7 +250,7 @@ const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
  */
 export function writeField(config, field, value, kind) {
     const v = clean(field, value);
-    const stored = v === undefined || same(v, defaultOf(field, kind)) ? undefined : v;
+    const stored = v === undefined || same(v, defaultOf(field, kind, config)) ? undefined : v;
     return setPath(isObject(config) ? config : {}, field.path, stored);
 }
 
@@ -269,10 +279,27 @@ export function shownOf(field, config, env) {
     return hint(field, 'shown', config, env);
 }
 
-/** Why `field` is off now ('' when it is on). */
-export function disabledOf(field, config, env) {
+const _disabledRules = new Map();
+
+/**
+ * A kind's rule for the controls that cannot act in the plot as it is (plot unification M3; a control that cannot act says why):
+ * `rule(field, config) -> string` is the sentence ('' when the control acts). A disabled field keeps its stored value.
+ * @param {string} kind
+ * @param {(field: Object, config: Object) => string} rule
+ */
+export function registerDisabled(kind, rule) {
+    _disabledRules.set(kind, rule);
+}
+
+/** Whether `kind` has a rule that disables controls (the pop-over then has a line for the reason). */
+export const hasDisabledRule = (kind) => _disabledRules.has(kind);
+
+/** Why `field` is off now ('' when it is on): its own `disabled`, else its kind's rule (`kind`: the plot's, or `env.kind`). */
+export function disabledOf(field, config, env, kind = env && env.kind) {
     const v = hint(field, 'disabled', config, env);
-    return typeof v === 'string' ? v : (v ? 'Not available now.' : '');
+    if (v) return typeof v === 'string' ? v : 'Not available now.';
+    const rule = kind && _disabledRules.get(kind);
+    return rule ? rule(field, isObject(config) ? config : {}) || '' : '';
 }
 
 /** A field's stored fraction as the percent a `percent` range shows, and back. */
@@ -290,7 +317,7 @@ export function resettable(fields) {
  * @returns {{sides: Object, unlinked: boolean}}
  */
 export function readMargins(config, field, kind) {
-    const dflt = defaultOf(field, kind);
+    const dflt = defaultOf(field, kind, config);
     const sides = readField(config, field, kind);
     const un = getPath(isObject(config) ? config : {}, field.unlinkedPath);
     return { sides: { ...dflt, ...sides }, unlinked: un === true };

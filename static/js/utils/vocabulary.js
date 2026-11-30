@@ -823,6 +823,17 @@ const view3d = Object.freeze({
     tooMany: (max, count, hint = 'bins') => `${view3d.tooManyBase(max, count)} ${view3d.hint[hint] || view3d.hint.bins}`
 });
 
+/**
+ * Why a Plot Options control is off (plot unification M3): the controls a plot cannot act on are shown disabled, with one of these
+ * sentences, instead of doing nothing. A disabled control keeps its stored value.
+ */
+const plotOptionsWhy = Object.freeze({
+    noAxes: 'This plot has no axes.',
+    noLegend: 'This plot has no legend.',
+    notIn3d: 'Not drawn in 3D.',
+    categoryTicks: 'Both axes are categories: one tick per level.'
+});
+
 /** The range boxes' words (ui/range-boxes.js): Min and Max boxes of one scale, auto with the value drawn, a reset. */
 const range = Object.freeze({
     auto: 'auto',
@@ -1322,4 +1333,4 @@ const orderInPlots = Object.freeze({
 
 const order = Object.freeze({ ...orderInList, ...orderInPlots });
 
-export const VOCABULARY = Object.freeze({ values, rangeSlider, mapPicker, aggregation, definitions, plotPanel, range, view3d, word, plural, never, phrase, count, cellGene, countPlot, countSets, cellExport, progress, reasons, reference, gateRefusal, table, sourceType, valuesMenu, order, factorOrder });
+export const VOCABULARY = Object.freeze({ plotOptionsWhy, values, rangeSlider, mapPicker, aggregation, definitions, plotPanel, range, view3d, word, plural, never, phrase, count, cellGene, countPlot, countSets, cellExport, progress, reasons, reference, gateRefusal, table, sourceType, valuesMenu, order, factorOrder });
