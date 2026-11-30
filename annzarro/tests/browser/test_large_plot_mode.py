@@ -249,7 +249,7 @@ def test_unsupported_colour_is_refused_not_drawn(server):
             page.goto(_link(server, colour, None))
             s = _wait(page, lambda s: s["placeholder"] and "not available" in s["placeholder"])
             assert s["points"] == 0
-            assert ("Colour by an obsp column is not available for 200 points: turn on a subset, "
+            assert ("Color by an obsp column is not available for 200 points: turn on a subset, "
                     "or choose an obs column or a gene") in s["placeholder"]
         finally:
             browser.close()

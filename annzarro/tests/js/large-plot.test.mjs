@@ -165,7 +165,7 @@ test("a control that was already disabled stays disabled when the mode ends", ()
 test("unsupported settings above the threshold are refused with the ways out, not drawn", async () => {
   const { largePlotRefusal } = await import(js("panels/plot-utilities/large-plot.js"));
   assert.equal(largePlotRefusal(settings({ color: { type: "obsp", key: "d", column: "c1" } }), 95624334),
-    "Colour by an obsp column is not available for 95.6M points: turn on a subset, or choose an obs column or a gene");
+    "Color by an obsp column is not available for 95.6M points: turn on a subset, or choose an obs column or a gene");
   // a table filter is ignored in this mode, not refused
   assert.equal(largePlotRefusal(settings({ tableFilter: "cell-table-1" }), 95624334), null);
   assert.equal(largePlotRefusal(settings({ z: { type: "obsm", key: "X_umap", column: "2" } }), 6e6),

@@ -87,7 +87,7 @@ export function largePlotRefusal(settings, n) {
     const t = settings[axis] && settings[axis].type;
     if (largeAccepts(t, axis)) continue;
     return axis === 'color'
-      ? `Colour by ${_an(t)} ${t} column ${at}, or choose an obs column or a gene`
+      ? `Color by ${_an(t)} ${t} column ${at}, or choose an obs column or a gene`
       : `${axis === 'x' ? 'An x' : 'A y'} axis from ${t} ${at}, or choose an embedding (obsm), an obs column or a gene`;
   }
   return null;

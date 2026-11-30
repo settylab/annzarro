@@ -117,7 +117,7 @@ export function createPanelStructure(container, id, settings, { plotType, consum
 
           <!-- How the colour is drawn; hidden for a constant colour -->
           <div class="ctl-group ctl-colour color-range-controls" id="color-range-container-${id}" style="display:none;"
-               role="group" aria-label="Colour scale">
+               role="group" aria-label="Color scale">
             <div class="ctl-row">
               <label id="numerical-color-label-${id}" class="numerical-color-label ctl-label" for="color-scale-${id}">Map</label>
               <label id="categorical-color-label-${id}" class="categorical-color-label ctl-label" for="category-palette-${id}" style="display:none;">Palette</label>
@@ -152,7 +152,7 @@ export function createPanelStructure(container, id, settings, { plotType, consum
 
             <div class="color-log-hint small" id="color-log-hint-${id}" role="status" hidden></div>
 
-            <div class="btn-toolbar ctl-toggles" role="toolbar" aria-label="Colour scale options">
+            <div class="btn-toolbar ctl-toggles" role="toolbar" aria-label="Color scale options">
               <div class="ctl-toggle-set" role="group">
                 <button type="button" class="btn btn-sm btn-outline-secondary" id="center-colormap-${id}" aria-pressed="false">Center at 0</button>
                 <button type="button" class="btn btn-sm btn-outline-secondary" id="reverse-colormap-${id}" aria-pressed="false">Reverse</button>
