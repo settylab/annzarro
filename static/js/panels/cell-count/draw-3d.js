@@ -23,7 +23,7 @@
  */
 import { DEFAULT_FONT } from '../../utils/fonts.js';
 import { VOCABULARY } from '../../utils/vocabulary.js';
-import { axisOrder, heightChoiceValues, splitUsed } from '../../utils/count-plot-model.js';
+import { axisOrder, baseOrder, heightChoiceValues, splitUsed } from '../../utils/count-plot-model.js';
 import { bars3d, checkBarCap, bars3dMax, BAR_FILL, VERTICES_PER_BAR } from '../../utils/bars-3d.js';
 import { countFigure, axisOf, valueSpec, hoverOf, labelMapsOf, labelFn, evenBins } from './draw.js';
 import { scaleKeys } from './colour.js';
@@ -143,7 +143,8 @@ function barBars(config, table, opts) {
     const maps = labelMapsOf(config, table, opts);
     const labelAt = labelFn(maps);
     const own = ownHeight(config, table, opts);
-    const splits = table.dims[sa];
+    const splitOrder = baseOrder(table.axes[sa], table.dims[sa]);
+    const splits = splitOrder.length;
     const n = order.length * splits;
     const xs = new Float64Array(n);
     const ys = new Float64Array(n);
@@ -151,11 +152,12 @@ function barBars(config, table, opts) {
     const values = new Float64Array(n);
     const hover = new Array(n);
     let i = 0;
-    for (let s = 0; s < splits; s++) {
+    for (let p = 0; p < splits; p++) {
+        const s = splitOrder[p];
         for (let k = 0; k < order.length; k++, i++) {
             const r = order[k] * table.stride[xa] + s * table.stride[sa];
             xs[i] = k;
-            ys[i] = s;
+            ys[i] = p;
             values[i] = Number.isFinite(spec.values[r]) ? spec.values[r] : NaN;
             heights[i] = own ? own.values[r] : values[i];
             hover[i] = hoverLine(hoverOf(config, table, opts, r, labelAt), own, r);
@@ -167,7 +169,6 @@ function barBars(config, table, opts) {
     delete keys.reversescale;
     keys.colorbar = { title: { text: esc(spec.title) }, tickformat: spec.fraction ? '.2~f' : undefined };
     const levels = (a, order2) => axisSpec(order2.map((l) => labelAt(table.axes[a].levels[l], a)), order2.map((_, k) => k), order2.length);
-    const splitOrder = Array.from({ length: splits }, (_, s) => s);
     return {
         xs, ys, heights, values, hover, keys, reversescale, legend: [], legendTitle: null,
         x: { ...levels(xa, order), title: opts.inputNames.x }, y: { ...levels(sa, splitOrder), title: opts.inputNames.split },
