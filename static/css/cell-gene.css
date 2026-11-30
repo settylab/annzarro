@@ -119,3 +119,5 @@
 /* each measure on one line, `Color [logged ▾] [x̄]` (the threshold is in the button's pop-over) */
 .cgene-measure__parts { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; }
 .cgene-measure__parts > .cgene-agg { align-self: stretch; min-width: 2rem; padding: 0 0.5rem; font-size: 0.8125rem; line-height: 1; color: var(--az-text); border-color: var(--az-control-border); opacity: 1; }
+.cgene-alloff { display: flex; align-items: center; gap: 6px; padding: 8px; font-size: 0.85rem; }
+.cgene-alloff[hidden] { display: none; }

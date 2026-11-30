@@ -193,6 +193,9 @@ const cellGene = Object.freeze({
                 + 'the plot turns. Padding is the gap between a name and its tick.'
         })
     }),
+    /** The Cell-Gene Plot when every group of its grouping is turned off (group-off-rev3-082.md 3). */
+    allOff: (title) => `Every group of '${title}' is turned off: there is nothing to draw.`,
+    openGrouping: 'Open grouping',
     /** What a narrow plot gave up so the matrix keeps its columns readable (panels/cell-gene/draw.js fitMatrix): the strip. */
     narrow: Object.freeze({
         tag: 'Narrow',
