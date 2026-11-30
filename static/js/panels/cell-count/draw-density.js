@@ -199,7 +199,7 @@ export function densityFigure(config, table, opts) {
         }
     } else {
         // one group: the density takes a color map the user chooses (map, direction, range) and a color bar
-        const scale = scaleKeys(options, 'z');
+        const scale = scaleKeys(options, 'z', {}, [0, peak]);
         // isolines alone draw only their few levels in a color bar: a transparent heatmap carries the full scale instead
         const linesOnly = layers.lines && !layers.fill && !layers.image;
         const last = linesOnly ? 'heatmap' : contoured ? 'contour' : 'heatmap';
@@ -229,7 +229,7 @@ export function densityFigure(config, table, opts) {
         const size = Number.isFinite(options.pointSize) ? Math.min(POINT_SIZE.max, Math.max(POINT_SIZE.min, options.pointSize)) : POINT_SIZE.default;
         const opacity = Number.isFinite(options.pointOpacity) ? options.pointOpacity : 1;
         const drawn = pointTraces(pts, { gx, gy, smooth, peak: hi, floor: lo, colors, size, opacity, fade: !!options.pointFade && !one,
-            scale: one ? scaleKeys(options, 'marker') : {},
+            scale: one ? scaleKeys(options, 'marker', {}, [0, peak]) : {},
             bar: one && !layers.image && !contoured ? { title: esc(title) } : null });
         data.push(...drawn);
         notes.points = pointsNote(drawn.reduce((n, t) => n + t.x.length, 0), pts.x.length, pts.total);

@@ -57,19 +57,46 @@ export function resolvedScale(options, fallback = {}) {
  * @param {'z'|'marker'} family - `z` for a heatmap or contour (`zmin`), `marker` for a marker's (`cmin`)
  * @param {{map?: string, reverse?: boolean, center?: number}} [fallback] - what the plot draws when the config stores
  *   no map: a diverging z-score's RdBu, reversed, around 0
+ * @param {[number, number]|null} [range] - the smallest and largest value the scale is drawn over (`finiteRange`). Plotly takes a limit
+ *   only when both are given (`zauto`), so with one set the other is given the data's end; a limit past the data's end takes the other
+ *   with it. Without a range, or with none finite, a lone limit is written alone, as it always was.
  * @returns {Object} `colorscale`, `reversescale` and the limits that are set
  */
-export function scaleKeys(options, family, fallback = {}) {
+export function scaleKeys(options, family, fallback = {}, range = null) {
     const o = options || {};
     const colour = o.colour || {};
     const { map, reverse, center } = resolvedScale(o, fallback);
     const [lo, hi, mid] = family === 'marker' ? ['cmin', 'cmax', 'cmid'] : ['zmin', 'zmax', 'zmid'];
     const keys = { colorscale: plotlyColorscale(map) };
     if (reverse) keys.reversescale = true;
-    if (Number.isFinite(colour.min)) keys[lo] = colour.min;
-    if (Number.isFinite(colour.max)) keys[hi] = colour.max;
+    const hasMin = Number.isFinite(colour.min);
+    const hasMax = Number.isFinite(colour.max);
+    if (hasMin) keys[lo] = colour.min;
+    if (hasMax) keys[hi] = colour.max;
+    if (hasMin !== hasMax && range && Number.isFinite(range[0]) && Number.isFinite(range[1])) {
+        if (hasMax) keys[lo] = Math.min(range[0], colour.max);
+        else keys[hi] = Math.max(range[1], colour.min);
+    }
     if (center !== null) keys[mid] = center;
     return keys;
+}
+
+/**
+ * The smallest and largest finite value of a list (flat or one level nested: a heatmap's rows), or null when there is none.
+ * @param {ArrayLike<any>|null} values
+ * @returns {[number, number]|null}
+ */
+export function finiteRange(values) {
+    let lo = Infinity;
+    let hi = -Infinity;
+    const visit = (list) => {
+        for (const v of list) {
+            if (v !== null && typeof v === 'object' && v.length !== undefined) visit(v);
+            else if (typeof v === 'number' && Number.isFinite(v)) { if (v < lo) lo = v; if (v > hi) hi = v; }
+        }
+    };
+    if (values) visit(values);
+    return hi >= lo ? [lo, hi] : null;
 }
 
 /**

@@ -80,3 +80,38 @@ test('Reverse says the direction a sequential map is drawn in, and nothing for a
     assert.equal(P.reverseText('Reverse', 'RdBu', true), 'Reverse');
     assert.equal(P.stripSentence('RdBu', true), 'RdBu, reversed: low values left, high right.');
 });
+
+// ---- one limit alone (A5 V2): Plotly takes a color limit only when both are given (`zauto`), so the other is filled with the data's end
+
+test('Max alone gives Min the data\'s smallest value, Min alone gives Max the data\'s largest, in both families', () => {
+    const range = [2, 30];
+    for (const [family, lo, hi] of [['z', 'zmin', 'zmax'], ['marker', 'cmin', 'cmax']]) {
+        assert.deepEqual(pick(C.scaleKeys({ colour: { max: 10 } }, family, {}, range), [lo, hi]), { [lo]: 2, [hi]: 10 }, family);
+        assert.deepEqual(pick(C.scaleKeys({ colour: { min: 5 } }, family, {}, range), [lo, hi]), { [lo]: 5, [hi]: 30 }, family);
+        assert.deepEqual(pick(C.scaleKeys({ colour: { min: 5, max: 10 } }, family, {}, range), [lo, hi]), { [lo]: 5, [hi]: 10 }, 'both set: as set');
+        assert.deepEqual(pick(C.scaleKeys({}, family, {}, range), [lo, hi]), {}, 'neither set: nothing is written, Plotly\'s own range');
+    }
+});
+
+test('a limit that crosses the data\'s end takes the other with it, so the range is never inverted', () => {
+    assert.deepEqual(pick(C.scaleKeys({ colour: { max: 1 } }, 'z', {}, [2, 30]), ['zmin', 'zmax']), { zmin: 1, zmax: 1 });
+    assert.deepEqual(pick(C.scaleKeys({ colour: { min: 50 } }, 'z', {}, [2, 30]), ['zmin', 'zmax']), { zmin: 50, zmax: 50 });
+});
+
+test('with no range given (or none finite) the keys are what they always were', () => {
+    assert.deepEqual(pick(C.scaleKeys({ colour: { max: 10 } }, 'z', {}), ['zmin', 'zmax']), { zmax: 10 });
+    assert.deepEqual(pick(C.scaleKeys({ colour: { max: 10 } }, 'z', {}, null), ['zmin', 'zmax']), { zmax: 10 });
+    assert.deepEqual(pick(C.scaleKeys({ colour: { max: 10 } }, 'z', {}, [NaN, NaN]), ['zmin', 'zmax']), { zmax: 10 });
+});
+
+test('finiteRange: the smallest and largest finite value of a flat or nested list, null when there is none', () => {
+    assert.deepEqual(C.finiteRange([3, null, NaN, 1, 9, Infinity]), [1, 9]);
+    assert.deepEqual(C.finiteRange([[4, 2], [null, 8]]), [2, 8]);
+    assert.deepEqual(C.finiteRange(Float64Array.of(5, 7)), [5, 7]);
+    assert.equal(C.finiteRange([null, NaN]), null);
+    assert.equal(C.finiteRange(null), null);
+});
+
+function pick(keys, names) {
+    return Object.fromEntries(names.filter((k) => keys[k] !== undefined).map((k) => [k, keys[k]]));
+}
