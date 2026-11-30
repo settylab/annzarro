@@ -667,3 +667,23 @@ test('property: seeded random runs of moves, Reset, Drop, Freeze, Reverse, rules
     const seeds = Array.from({ length: 60 }, (_, i) => 1000 + i);
     for (const seed of seeds) run(seed, 40);
 });
+
+test('a group the user moves is custom, also when a custom group that sat after it carries the move (reset, then move)', () => {
+    // Mono was put right after NK; NK is automatic (it was reset). Moving NK below Mono is done by Mono's anchor alone, but the moved group is NK.
+    const { recipe } = four({ mode: 'manual', anchors: [{ key: k('Mono'), after: k('NK') }] });
+    const ord = readBack(recipe);
+    assert.deepEqual(names(ord), ['B', 'T', 'NK', 'Mono']);
+    const out = O.moveInOrder(recipe, ord, k('NK'), null);
+    const next = apply(recipe, out);
+    const read = readBack(next);
+    assert.deepEqual(names(read), ['B', 'T', 'Mono', 'NK']);
+    assert.ok(read.all.find((g) => g.key[0] === 'c:NK').saved.includes('position'), 'the group that was moved is custom');
+    assert.ok(O.ANCHOR_DEBUG.fallbacks === 0);
+});
+
+test('a move that leaves no anchor at all is still the way back to the natural order', () => {
+    const { recipe, ord } = four(null);
+    const one = apply(recipe, O.moveInOrder(recipe, ord, k('B'), k('NK')));
+    const back = apply(one, O.moveInOrder(one, readBack(one), k('T'), k('NK')));
+    assert.equal(back.order, undefined);
+});
