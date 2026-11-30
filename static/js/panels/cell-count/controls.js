@@ -31,6 +31,10 @@ import { scaleOptionLabel } from '../../utils/color-scales.js';
 import { listAvailableColormaps } from '../plot-utilities/colors.js';
 import { DEFAULT_COLORSCALE, resolvedScale, scaleFallbackOf } from './colour.js';
 import { createMapStrip, createChips, reverseText } from '../../ui/map-preview.js';
+import { createRangeSlider } from '../../ui/range-slider.js';
+import { bindGesture, linearTrack, memoByValues } from '../plot-utilities/slider-gesture.js';
+import { colorTrackScales } from '../../utils/slider-scales.js';
+import { scaleStops, trackGradient } from '../../utils/color-scales.js';
 import { createRangeBoxes, drawnRange } from '../../ui/range-boxes.js';
 import {
     popoverUse, sliceColourUse, parseColourLimit, rowsOf, modeRefusal, arrangementChoices, inputText, measureSourceName, keptLine, binningLine, forControl, fromControl, valueChoices, valueChoiceOf, applyValueChoice,
@@ -858,7 +862,11 @@ export function createControls({ D, id, model, on }) {
             colorState.ctl = ctl;
             colorState.values = buildValues(body);
             paintValues();
-            return () => { colorState.body = colorState.ctl = colorState.values = null; };
+            return () => {
+                // a drag or a burst of keys still going when the pop-over closes ends with the value last drawn
+                if (colorState.values && colorState.values.range) colorState.values.range.slider.finish();
+                colorState.body = colorState.ctl = colorState.values = null;
+            };
         }
     });
     const colorState = { body: null, ctl: null, values: null };
@@ -956,6 +964,15 @@ export function createControls({ D, id, model, on }) {
         return v;
     }
 
+    /** The track scales of a color range: percentiles of the values the scale is drawn over (a density's own range is linear). */
+    const colourTrackOf = memoByValues((values, key) => {
+        if (key === 'density') {                       // [lowest, peak]: a plain line between them
+            const line = linearTrack(values[0], values[values.length - 1]);
+            return { min: line, max: line };
+        }
+        return colorTrackScales(values, key === 'map' ? null : Number(key));
+    });
+
     /** The range boxes of `kind` ('map': Min, Max, Center; 'density': Min, Max), made once and put in the section. */
     function rangeBoxesOf(v, kind) {
         if (v.rangeKind === kind) return v.range;
@@ -972,9 +989,25 @@ export function createControls({ D, id, model, on }) {
             onCommit: (k, value) => setLimit(ENDS[k].key, ENDS[k].label, value),
             onReset: () => withColor((o) => { delete o.min; delete o.max; delete o.center; }, `${map ? 'color' : 'density'} range to auto`) });
         range.keys = ENDS.map((e) => e.key);
+        // the slider over the boxes (A5 V2): Min and Max; the Center stays a box, marked on the track
+        const RS = VOCABULARY.rangeSlider;
+        const gesture = bindGesture({
+            transaction: (label, opts) => on.transaction(label, opts), label: (key) => `${map ? 'color' : 'density'} ${key === 'min' ? 'minimum' : 'maximum'}`,
+            next: (key, value, cfg) => {
+                const color = { ...(cfg.color || {}) };
+                if (value === null) delete color[key]; else color[key] = value;
+                const out = { ...cfg };
+                if (Object.keys(color).length) out.color = color; else delete out.color;
+                return out;
+            },
+            ctl: () => colorState.ctl, plot: () => document.getElementById(`ccnt-plot-${id}`), settle: () => model().config.view === '3d' });
+        range.slider = createRangeSlider({ el, thumbs: [{ key: 'min', label: map ? RS.colorMin : `${CL.densityRange} ${CL.min.toLowerCase()}`, side: 'low' },
+            { key: 'max', label: map ? RS.colorMax : `${CL.densityRange} ${CL.max.toLowerCase()}`, side: 'high' }], ...gesture.handlers,
+            onPreview: (key, value) => { gesture.handlers.onPreview(key, value); range.preview(key === 'min' ? 0 : 1, value); } });
+        gesture.attach(range.slider);
         v.range = range;
         v.rangeKind = kind;
-        v.rangeSection.bodyEl.replaceChildren(range.element, v.problem, v.centerNote);
+        v.rangeSection.bodyEl.replaceChildren(range.slider.element, range.element, v.problem, v.centerNote);
         return range;
     }
 
@@ -1009,7 +1042,14 @@ export function createControls({ D, id, model, on }) {
         if (showRange) {
             const range = rangeBoxesOf(v, use.map ? 'map' : 'density');
             v.rangeSection.titleEl.textContent = use.map ? CL.sectionRange : CL.densityRange;
-            range.set({ limits: range.keys.map((k) => c[k]), drawn: drawnRange(m.colourData) });
+            // an automatic limit is the limit the plot resolved (Plotly's), not the data's own smallest and largest value
+            const drawn = m.drawnLimits || drawnRange(m.colourData);
+            range.set({ limits: range.keys.map((k) => c[k]), drawn });
+            const shownScale = use.map ? resolvedScale(drawOptions(m.config), scaleFallbackOf(m.config)) : null;
+            const scale = colourTrackOf(m.colourData, !use.map ? 'density' : shownScale.center === null ? 'map' : String(shownScale.center));
+            const stops = shownScale ? scaleStops(shownScale.map) : null;
+            range.slider.set({ scales: scale ? [scale.min, scale.max] : [], values: [c.min, c.max], auto: drawn || [], tick: shownScale ? shownScale.center : null,
+                gradient: scale && stops ? trackGradient({ scale: scale.max, stops, reversed: shownScale.reverse, min: c.min ?? null, max: c.max ?? null, center: shownScale.center }) : '' });
             v.centerNote.hidden = !(use.map && Number.isFinite(c.center) && Number.isFinite(c.min) && Number.isFinite(c.max));
         }
         v.paletteSection.details.hidden = !use.palette;

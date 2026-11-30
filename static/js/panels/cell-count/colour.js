@@ -109,6 +109,22 @@ export function legendColours(data) {
     return out;
 }
 
+/**
+ * The limits the figure's color scale is drawn over, `[lo, hi]`, as Plotly resolved them (an automatic limit is filled in): the first trace
+ * with a scale, read from the plot's full data. null when the figure has none. What the Values pop-over's boxes and thumbs show while a
+ * limit is automatic, so they say what is drawn, not the data's smallest and largest value (with a Center the two differ).
+ * @param {{_fullData?: Object[]}} gd - the Plotly plot
+ * @returns {[number, number]|null}
+ */
+export function drawnLimits(gd) {
+    for (const t of (gd && gd._fullData) || []) {
+        const pairs = [[t.zmin, t.zmax], [t.marker && t.marker.cmin, t.marker && t.marker.cmax], [t.cmin, t.cmax]];
+        const found = pairs.find(([lo, hi]) => Number.isFinite(lo) && Number.isFinite(hi));
+        if (found) return [found[0], found[1]];
+    }
+    return null;
+}
+
 const rgbOf = (css) => { const h = asHex(css); return [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)); };
 
 /** The colour of a map at `t` in 0..1 (stops interpolated in RGB, as Plotly draws a colour scale), as `#rrggbb`. */

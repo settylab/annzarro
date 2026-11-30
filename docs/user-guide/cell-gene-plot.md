@@ -284,7 +284,7 @@ are, and pressing **3D** again returns to the 2D plot. Turning it on or off is o
 | Section | Controls |
 |---|---|
 | Color map | **Map** with a strip of the map as drawn (low values left), **Reverse** with the direction it gives |
-| Color range | **Min**, **Max** and **Center** (see below) (for a diverging scale); the scaling's help line |
+| Color range | A slider over **Min**, **Max** and **Center** (see below) (for a diverging scale); the scaling's help line. Drag a thumb and the pop-over hides but the slider, so you can see the plot change; release restores it, one undo step, **Escape** cancels |
 | Print values | **Print values in cells** (heatmap) |
 | Dots size range | **Size min** and **Size max** (scanpy's `dot_min`, `dot_max`; see below). Size's threshold is in the list of Size's symbol button |
 | Height (3D) | **Min** and **Max** of the bars' height |

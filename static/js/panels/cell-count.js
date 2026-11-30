@@ -48,7 +48,7 @@ import { pointsRefusal } from './cell-count/density-points.js';
 import { groupLevelId } from '../utils/level-id.js';
 import { pointsRefused, pointsKey, loadCellPoints, pointsForFigure } from './cell-count/density-points-load.js';
 import { createControls } from './cell-count/controls.js';
-import { colourValues, legendColours } from './cell-count/colour.js';
+import { colourValues, legendColours, drawnLimits } from './cell-count/colour.js';
 import {
     countReferences, shownConfig, drawOptions, inputNames, shownLabels, followFocus, measureSourceName, levelTotals,
     isNumericSource, levelCountOf, valueDefaults, rowsOf, viewForX, histogramFallback
@@ -246,7 +246,7 @@ actions.register({
             draw: () => { _drawDone = null; paint(); return _drawDone; },
             finish: () => changed()
         });
-        const transaction = (label) => _tx.begin(label);
+        const transaction = (label, opts) => _tx.begin(label, opts);
 
         // derived, never saved
         let _initialized = false;
@@ -280,6 +280,7 @@ actions.register({
         let _viewNote = '';
         /** The numbers the colour scale is drawn over (the Values pop-over's range sliders) */
         let _colourData = null;
+        let _drawnLimits = null;         // the color limits the last drawing resolved (Plotly's, an automatic one filled in)
         let _levelColours = [];          // the colors the last drawing gave its levels (its legend's entries)
         let _drawSerial = 0;
         let _drawDone = null;                   // the promise of the draw last started (a transaction's preview times it)
@@ -753,7 +754,7 @@ actions.register({
                 config: _config, structure: structureRead(), structureVersion: _structureVersion, titleOf: sourceTitleOf,
                 focusedGene: DataManager.getFocusedGene() || null, focusedCell: focusedCellName(),
                 infos: _infos, labelsOf: (field) => _labelMaps[field] || new Map(),
-                isNumeric: page.isNumeric, groupingThreshold: page.groupingThreshold, levelCountOf: (source) => levelCountOf({ source }, structureRead()), levelCap: levelCapOf, drawable, viewNote: _viewNote, undo: step ? step.label : null, canExport: !!_drawing, canSave: saveOffered(_config), notes: _notes, colourData: _colourData, levelColours: _levelColours, densityNote: densityNote(), levelsOf, levelsSaid,
+                isNumeric: page.isNumeric, groupingThreshold: page.groupingThreshold, levelCountOf: (source) => levelCountOf({ source }, structureRead()), levelCap: levelCapOf, drawable, viewNote: _viewNote, undo: step ? step.label : null, canExport: !!_drawing, canSave: saveOffered(_config), notes: _notes, colourData: _colourData, levelColours: _levelColours, drawnLimits: _drawnLimits, densityNote: densityNote(), levelsOf, levelsSaid,
                 valueDefaults: () => valueDefaults(_config, structureRead(), DataManager.getFocusedGene() || null),
                 view3d: view3dState()
             };
@@ -836,6 +837,7 @@ actions.register({
                 _notes = null;
                 _colourData = null;
                 _levelColours = [];
+                _drawnLimits = null;
                 _infos = {};
                 _labelMaps = {};
                 delete _dom.root.dataset.drawn;
@@ -900,6 +902,11 @@ actions.register({
             const layout = _zoom.forLayout({ ...fig.layout, autosize: true, modebar: modebarOf(PLOT_PALETTES[theme].textColor) });
             _drawDone = drawPlot(plot, fig.data, layout, plotConfig, coverageOf(table, names), 'cells').then(() => {
                 _zoom.attach(plot);
+                // an automatic limit is what the plot resolved: the Values pop-over's boxes and thumbs say it (not the data's own range)
+                if (serial === _drawSerial) {
+                    const limits = drawnLimits(plot);
+                    if (JSON.stringify(limits) !== JSON.stringify(_drawnLimits)) { _drawnLimits = limits; if (_controls) _controls.paint(); }
+                }
                 watchCamera(in3d ? fig.labels3d : null);
                 // a click on a bar, slice or rectangle offers Save as grouping (CNT-21); a purge drops the listener
                 if (typeof plot.removeAllListeners === 'function') plot.removeAllListeners('plotly_click');

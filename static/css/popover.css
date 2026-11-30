@@ -119,3 +119,10 @@
 .az-popover .az-pop-chips { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 3px; margin: 4px 0 0; }
 .az-popover .az-pop-chip { width: 12px; height: 12px; border: 1px solid var(--az-border-strong); border-radius: 2px; }
 .az-popover .az-pop-chips__more { font-size: 0.6875rem; color: var(--az-muted); }
+
+/* One control shown alone while it is dragged (popover.js `peek`, A5 V2): the surface and everything in it are not painted, the line stays
+   where it is, with its own background, radius and shadow, so the plot under the pop-over can be seen. Visibility is inherited and a child may
+   turn it back on, which keeps the native range input's pointer capture; opacity: 0 would hide the line too and display: none end the drag. */
+.az-popover--peek { visibility: hidden; }
+.az-popover--peek .az-peek-line { visibility: visible; background: var(--az-surface); border-radius: 6px; box-shadow: var(--az-popover-shadow); }
+.az-popover--peek .az-peek-line * { visibility: inherit; }

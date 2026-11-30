@@ -42,6 +42,11 @@ import { createMapStrip, reverseText } from '../../ui/map-preview.js';
 import { registerPanelFields } from '../plot-utilities/options-schema.js';
 import { mountPlotOptions } from '../plot-utilities/options-popover.js';
 import { createRangeBoxes, drawnRange } from '../../ui/range-boxes.js';
+import { createRangeSlider } from '../../ui/range-slider.js';
+import { bindGesture, linearTrack, memoByValues } from '../plot-utilities/slider-gesture.js';
+import { colorTrackScales, quantileScale } from '../../utils/slider-scales.js';
+import { scaleStops, trackGradient } from '../../utils/color-scales.js';
+import { drawnColourRange } from './draw.js';
 import { dendrogramBlocks } from './draw-annotations.js';
 import { bars3dMax, checkBarCap } from '../../utils/bars-3d.js';
 
@@ -539,6 +544,28 @@ function mount(slot, ctx) {
             k === 0 ? 'color minimum' : 'color maximum');
     };
     const pairOf = (v) => [isNumber(v && v[0]) ? v[0] : null, isNumber(v && v[1]) ? v[1] : null];
+    // ---- the slider lines of the ranges (A5 V2): a drag is one transaction of the panel, drawn live or on a pause, the surface hidden but the line
+    let valuesCtl = null;                                   // the ctl of the Values pop-over while it is open
+    const sliders = [];
+    const patchOf = (cfg, patch) => {
+        const out = { ...cfg, ...patch };
+        for (const k of Object.keys(patch)) if (out[k] === undefined) delete out[k];
+        return out;
+    };
+    /** A slider over `boxes`: thumbs `[{key, label, side}]`, `label(key)` the undo step, `next(key, value, config)` the configuration. */
+    function rangeSlider({ thumbs, label, next, boxes }) {
+        const gesture = bindGesture({ transaction: (l, o) => ctx.transaction(l, o), label, next, ctl: () => valuesCtl,
+            plot: () => (ctx.plot ? ctx.plot() : null), settle: () => config().view === '3d' });
+        const slider = createRangeSlider({ el, thumbs, ...gesture.handlers,
+            onPreview: (key, value) => { gesture.handlers.onPreview(key, value); boxes.preview(thumbs.findIndex((t) => t.key === key), value); } });
+        gesture.attach(slider);
+        sliders.push(slider);
+        return slider;
+    }
+    const RS = VOCABULARY.rangeSlider;
+    const colorScalesOf = memoByValues((values, center) => colorTrackScales(values, center));
+    const sizeScaleOf = memoByValues((values) => quantileScale(values));
+    const heightScaleOf = memoByValues((values) => quantileScale(values));
     // Color: Min, Max (`limits`) and Center (`center`), auto with the drawn value, ↺ back to auto in one step
     const colorRange = createRangeBoxes({ el, what: WO.rangeWhat.color, group: 'colorRange',
         ends: [{ label: WO.min, option: 'min' }, { label: WO.max, option: 'max' }, { label: WO.center, option: 'center', hint: false }],
@@ -548,6 +575,13 @@ function mount(slot, ctx) {
     controls.max = colorRange.fields[1];
     controls.center = colorRange.fields[2];
     controls.center.title = WO.centerDiverging;
+    const colorSlider = rangeSlider({ boxes: colorRange, thumbs: [{ key: 'min', label: RS.colorMin, side: 'low' }, { key: 'max', label: RS.colorMax, side: 'high' }],
+        label: (key) => (key === 'min' ? 'color minimum' : 'color maximum'),
+        next: (key, value, cfg) => {
+            const now = pairOf(cfg.limits);
+            now[key === 'min' ? 0 : 1] = value;
+            return patchOf(cfg, { limits: now[0] !== null || now[1] !== null ? now : undefined });
+        } });
     // the 3D bars' height range: heights are drawn between Min and Max (stored as `heightLimits`)
     const heightRange = createRangeBoxes({ el, what: WO.rangeWhat.height, group: 'heightRange',
         ends: [{ label: `${W3.height} ${WO.min.toLowerCase()}`, option: 'heightMin' }, { label: `${W3.height} ${WO.max.toLowerCase()}`, option: 'heightMax' }],
@@ -557,7 +591,14 @@ function mount(slot, ctx) {
             ctx.set({ heightLimits: now[0] !== null || now[1] !== null ? now : undefined }, k === 0 ? 'height minimum' : 'height maximum');
         },
         onReset: () => ctx.set({ heightLimits: undefined }, 'height range to auto') });
-    const heightSection = section(W3.height, heightRange.element);
+    const heightSlider = rangeSlider({ boxes: heightRange, thumbs: [{ key: 'min', label: RS.heightMin, side: 'low' }, { key: 'max', label: RS.heightMax, side: 'high' }],
+        label: (key) => (key === 'min' ? 'height minimum' : 'height maximum'),
+        next: (key, value, cfg) => {
+            const now = pairOf(cfg.heightLimits);
+            now[key === 'min' ? 0 : 1] = value;
+            return patchOf(cfg, { heightLimits: now[0] !== null || now[1] !== null ? now : undefined });
+        } });
+    const heightSection = section(W3.height, heightSlider.element, heightRange.element);
     // the size statistic's own range: the values at the smallest and the largest dot (stored as `dotMin`, `dotMax`);
     // named by the statistic, which need not be a percentage
     const sizeRange = createRangeBoxes({ el, what: WO.rangeWhat.size, group: 'sizeRange',
@@ -566,8 +607,11 @@ function mount(slot, ctx) {
         onReset: () => ctx.set({ dotMin: undefined, dotMax: undefined }, 'size range to auto') });
     controls.dotMin = sizeRange.fields[0];
     controls.dotMax = sizeRange.fields[1];
+    const sizeSlider = rangeSlider({ boxes: sizeRange, thumbs: [{ key: 'min', label: RS.sizeMin, side: 'low' }, { key: 'max', label: RS.sizeMax, side: 'high' }],
+        label: (key) => (key === 'min' ? 'size minimum' : 'size maximum'),
+        next: (key, value, cfg) => patchOf(cfg, { [key === 'min' ? 'dotMin' : 'dotMax']: value === null ? undefined : value }) });
     // Largest dot and Smallest dot are Plot Options ▸ Dots fields (PLOT_OPTION_FIELDS); Values ▾ keeps the size's range
-    const dotSizes = section(WO.heading.dotSizeRange, sizeRange.element);
+    const dotSizes = section(WO.heading.dotSizeRange, sizeSlider.element, sizeRange.element);
     const printSection = section(WO.heading.printValues, check('printValues', WO.printValues, (on) => flat('printValues', on, false, onOff(on, WO.printValues))));
     const resetColor = el('button', { type: 'button', class: 'btn btn-sm btn-link az-pop-reset cgene-color-reset', title: WO.resetColorHelp,
         on: { click: () => ctx.set(Object.fromEntries(COLOR_FIELDS.map((k) => [k, undefined])), 'reset colors') } }, WO.resetColor);
@@ -580,7 +624,7 @@ function mount(slot, ctx) {
                 (v) => flat('colorScale', v, isSignedColour(config()) ? null : DEFAULT_SCALE, `color scale ${v}`)),
             mapStrip.element, mapStrip.sentence,
             check('reverse', WO.reverse, (on) => flat('reverse', on, false, onOff(on, `${WO.reverse} colors`)))),
-        section(WO.heading.colorRange, colorRange.element, scalingNote),
+        section(WO.heading.colorRange, colorSlider.element, colorRange.element, scalingNote),
         printSection,
         dotSizes,
         heightSection,
@@ -595,13 +639,21 @@ function mount(slot, ctx) {
     else slot.append(view3dBtn, clusterBtn, colorBtn, optionsBtn);
 
     // ---------------------------------------------------------------- the pop-overs (ui/popover.js)
-    const popover = (anchor, name, title, body) => createPopover({
+    const popover = (anchor, name, title, body, { onOpen = null, onClose = null } = {}) => createPopover({
         anchor, name, title,
-        render: (host) => { host.appendChild(body); paint(); }
+        render: (host, ctl) => {
+            host.appendChild(body);
+            if (onOpen) onOpen(ctl);
+            paint();
+            return onClose;
+        }
     });
     const pops = [
         popover(clusterBtn, 'cluster', WO.popoverTitle.cluster, clusterBody),
-        popover(colorBtn, 'color', WO.popoverTitle.color, colorBody)
+        popover(colorBtn, 'color', WO.popoverTitle.color, colorBody, {
+            onOpen: (ctl) => { valuesCtl = ctl; },
+            onClose: () => { for (const s of sliders) s.finish(); valuesCtl = null; }
+        })
     ];
     // the 3D drawing has no vector image: SVG would be a raster picture inside SVG (UX 6b)
     const drawn3d = () => { const d = ctx.drawn(); return !!(d && d.model && d.model.view === '3d'); };
@@ -663,12 +715,24 @@ function mount(slot, ctx) {
         // the boxes say "auto" with the value drawn now; only while the pop-over is open
         const shownModel = ctx.drawn() ? ctx.drawn().model : null;
         if (colorBody.isConnected) {
-            colorRange.set({ limits: [...pairOf(limits), s.center], drawn: drawnRange(shownModel && shownModel.color.values) });
+            // the boxes and the thumbs of an automatic limit stand at the limit the plot is drawn with (a Center makes it symmetric)
+            const drawnColour = drawnColourRange(shownModel);
+            colorRange.set({ limits: [...pairOf(limits), s.center], drawn: drawnColour });
+            const colourScales = shownModel ? colorScalesOf(shownModel.color.values, s.center) : null;
+            const stops = scaleStops(s.colorScale);
+            colorSlider.set({ scales: colourScales ? [colourScales.min, colourScales.max] : [], values: pairOf(limits), auto: drawnColour || [],
+                gradient: colourScales && stops ? trackGradient({ scale: colourScales.max, stops, reversed: s.reverse, min: pairOf(limits)[0], max: pairOf(limits)[1], center: s.center }) : '',
+                tick: s.center });
             const sized = shownModel && shownModel.size && shownModel.size.values ? shownModel.size : null;
             const unit = sized && W.statistic[sized.stat] ? ` (${W.statistic[sized.stat]})` : '';
             sizeRange.set({ limits: [s.dotMin, s.dotMax], drawn: drawnRange(sized && sized.values), labels: [`${WO.sizeMin}${unit}`, `${WO.sizeMax}${unit}`] });
+            // a fraction's own domain is 0 to 1; any other statistic's track is the percentiles of the sizes drawn
+            const sizeScale = !sized ? null : sized.stat === 'fraction_of_cells' ? linearTrack(0, 1) : sizeScaleOf(sized.values);
+            sizeSlider.set({ scales: sizeScale ? [sizeScale] : [], values: [s.dotMin, s.dotMax], auto: drawnRange(sized && sized.values) || [] });
             const h = shownModel && shownModel.view === '3d' ? shownModel.height : null;
             heightRange.set({ limits: pairOf(c.heightLimits), drawn: drawnRange(h && h.values) });
+            const heightScale = h ? heightScaleOf(h.values) : null;
+            heightSlider.set({ scales: heightScale ? [heightScale] : [], values: pairOf(c.heightLimits), auto: drawnRange(h && h.values) || [] });
         }
         heightSection.hidden = !(c.view === '3d');
         controls.center.disabled = !DIVERGING_SCALES.has(s.colorScale);
