@@ -24,6 +24,8 @@ that puts that group's options back to the built-in look and leaves the others.
 Plot Options with its ten groups. Every group starts folded except Export.
 ```
 
+**Dragging a slider.** Press a slider in Plot Options and drag: the pop-over hides except that row, so you can see the plot change underneath; release and it comes back. The plot follows the thumb, one drag is one undo step, and **Escape** during a drag puts the value back. Keys and a click on the track hide nothing.
+
 ## Recipes
 
 **A figure for a paper**

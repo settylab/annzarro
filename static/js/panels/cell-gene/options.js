@@ -678,7 +678,7 @@ function mount(slot, ctx) {
     ];
     const options = mountPlotOptions({
         anchor: optionsBtn, kind: 'cell-gene', panelId: id, config,
-        commit: ctx.commit || ((next, label) => ctx.set(next, label)), replace: ctx.replace || ((next) => ctx.set(next, '')),
+        commit: ctx.commit || ((next, label) => ctx.set(next, label)), transaction: ctx.transaction, replace: ctx.replace || ((next) => ctx.set(next, '')),
         sections: { 'panel:dots': { title: WO.heading.dots, when: dotsMode }, 'panel:sections': { title: WO.heading.sections },
             'panel:annotations': { title: WO.heading.totals } },
         exportImage: ctx.exportImage, copyImage: ctx.copyImage, plotSize: ctx.plotSize, plot: ctx.plot, csv: downloadCsv, canExport: () => !!ctx.drawn(),
