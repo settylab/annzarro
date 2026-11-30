@@ -232,6 +232,15 @@ test('the strip says the cells counted, then each reason a cell was left out', (
         '4 cells counted · 1 without a value for a · 2 without a value for b · 3 outside the range');
 });
 
+test('the strip says how many groups of which grouping are turned off and their cells, and the cells it accounts for close', () => {
+    const off = { cells: 212, groups: 2, by: [{ input: 'x', title: 'Cell types', levels: [{ id: 'g:A', n: 100 }, { id: 'g:B', n: 112 }] }] };
+    assert.equal(S.stripSentence({ shown: 1200, total: 988, noValue: { x: 0 }, outside: 0, off }, { x: 'Cell types' }),
+        "988 cells counted · 2 groups of 'Cell types' are turned off: 212 cells not counted");
+    const one = { cells: 200, groups: 1, by: [{ input: 'x', title: 'Cell types', levels: [{ id: 'g:NK', n: 200 }] }] };
+    assert.equal(S.stripSentence({ shown: 1200, total: 1000, noValue: { x: 0 }, outside: 0, off: one }, { x: 'Cell types' }),
+        "1,000 cells counted · 1 group of 'Cell types' is turned off: 200 cells not counted", 'shown minus counted is closed: no "left out" line');
+});
+
 // --- the words come from the vocabulary ------------------------------------------------------------------------------
 
 test('the density sentences live in the vocabulary with the other count words (UX 4.4)', async () => {

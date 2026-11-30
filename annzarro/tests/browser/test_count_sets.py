@@ -339,3 +339,21 @@ def test_the_set_definition_pop_over_uses_the_az_pop_body(page, served):
     page.select_option(f"{draft} select[data-field='column']", "cell_type")
     page.wait_for_selector(f"{draft} .ccnt-set__levels input[value='c:T cell']")
     assert_body_standard(page, draft, fields=False, shot="count-set-definition")
+
+
+def test_a_venn_with_a_group_that_is_off_says_group_off_and_draws_the_other_sets_with_the_summed_regions(page, served):
+    group_set = {"source": {"type": GROUP_TYPE, "key": GA}, "member": {"group": ["bin:1"], "groupWas": ["pseudotime ≥ 0.5"]}}
+    sets = [LEVELS_SET, COND_SET, group_set]
+    grouping = {**_grouping([0.5]), "groupOverrides": [{"name": "bin one", "key": ["bin:1"], "off": True}]}
+    _open(page, served, {CC: _count(mode="upset", sets=sets, top=65535), GA: grouping}, open_ids=(CC, GA))
+    _drawn(page, "upset")
+    until(page, "(s) => document.querySelector(s + ' .ccnt-set[data-set-index=\"2\"]').dataset.state === 'off'", S)
+    row = _rows(page)[2]
+    assert row["tag"] == "Group off" and row["note"] and "is turned off in 'Grouping 1'" in row["note"], row
+    assert [r["state"] for r in _rows(page)][:2] == ["ok", "ok"]
+    # the plot is drawn from the two sets left: its regions are those of the two sets alone (the third's cells summed away)
+    want = _regions([LEVELS_SET, COND_SET])
+    want.pop(0, None)
+    got = _plot_regions(page)
+    assert sorted(got["y"]) == sorted(want.values()), (got, want)
+    assert page.evaluate("(s) => document.querySelector(s + ' .ccnt-set[data-set-index=\"2\"] .ccnt-set__count').textContent", S) == "", "no size for a set that is not drawn"

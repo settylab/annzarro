@@ -564,6 +564,8 @@ const countPlot = Object.freeze({
         noValue: (n, name) => `${fmt(n)} without a value for ${name}`,
         outside: (n) => `${fmt(n)} outside the range`,
         leftOut: (n) => `${fmt(n)} in ${plural.level} left out`,
+        off: (groups, title, cells) => `${groups === 1 ? '1 group' : `${fmt(groups)} groups`} of '${title}' ${groups === 1 ? 'is' : 'are'} turned off: ${fmt(cells)} cells not counted`,
+        offGap: (groups, title) => `${groups === 1 ? '1 group' : `${fmt(groups)} groups`} of '${title}' turned off`,
         join: ' · '
     }),
     /** Save as grouping (CNT-7, UX 4.7). */
@@ -874,6 +876,7 @@ const orderInList = Object.freeze({
         turnOnTitle: 'Show this group in plots and lists again.',
         collectedTitle: 'The collected small group is controlled in Settings, Small groups.',
         offIn: (by) => `Off in ${by.map((t) => `'${t}'`).join(', ')}. Turn it on there.`,
+        levelsHeading: (title) => `Turned off in '${title}'`, openGrouping: 'Open grouping',
         shownHeader: 'Shown', shownYes: 'yes', shownNo: 'no',
         hoverOff: (name) => `${name} (turned off)`,
         tag: 'Group off', groupOffText: (name, grouping) => `'${name}' is turned off in '${grouping}'.`,

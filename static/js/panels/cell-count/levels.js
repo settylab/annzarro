@@ -19,8 +19,14 @@ const isCategory = (id) => { const l = parseLevelId(id); return !!l && l.kind ==
 /** Whether an input's axis (the reply's) is a grouping's: it carries the grouping's display order. */
 export const isGroupingAxis = (info) => !!info && Array.isArray(info.order);
 
-/** The ids that can be ticked on a grouping's axis: its groups in the grouping's order, but not the reserved levels. */
-const groupIds = (info) => info.order.filter((id) => id !== RESERVED.other && id !== RESERVED.na && id !== RESERVED.small);
+/** The ids of the groups of a grouping's axis that are turned off in it: no choice here, listed apart (group-off-rev3-082.md 4). */
+const offIdsOf = (info) => new Set(Array.isArray(info.off) ? info.off : []);
+
+/** The ids that can be ticked on a grouping's axis: its groups in the grouping's order, but not the reserved levels and not the groups that are off. */
+const groupIds = (info) => {
+    const off = offIdsOf(info);
+    return info.order.filter((id) => id !== RESERVED.other && id !== RESERVED.na && id !== RESERVED.small && !off.has(id));
+};
 
 const withLevels = (p, levels) => {
     const out = { ...p };
@@ -52,7 +58,14 @@ export function countLevelRows(p, info, defaults) {
             ticked: tickable ? on : null, n, tickable, empty: tickable && n === 0 });
     };
     for (const id of groupIds(info)) row(id, ticked.has(id), true);
-    for (const id of info.levels || []) if (!listed.has(id)) row(id, null, false);
+    const off = offIdsOf(info);
+    for (const id of info.levels || []) if (!listed.has(id) && !off.has(id)) row(id, null, false);
+    // the groups that are off, apart and under their own heading: not tickable, with the cells they have (which are not counted)
+    for (const id of info.order.filter((x) => off.has(x))) {
+        row(id, null, false);
+        rows[rows.length - 1].off = true;
+        rows[rows.length - 1].offIn = typeof info.offIn === 'string' ? info.offIn : '';
+    }
     return rows;
 }
 
@@ -63,7 +76,11 @@ export function countTick(p, info, id, on) {
         if (on) ticked.add(id); else ticked.delete(id);
         const all = groupIds(info);
         const kept = all.filter((x) => ticked.has(x));
-        return withLevels(p, kept.length === all.length ? undefined : kept);
+        // a stored list that holds a group that is off keeps it (it applies again when the group is turned on); ticking never writes one
+        const stored = Array.isArray(p.levels) ? p.levels.filter((x) => offIdsOf(info).has(x)) : [];
+        if (!stored.length && kept.length === all.length) return withLevels(p, undefined);
+        const order = new Map(info.order.map((x, i) => [x, i]));
+        return withLevels(p, [...kept, ...stored].sort((a, b) => order.get(a) - order.get(b)));
     }
     const cats = Array.isArray(info.categories) ? info.categories : (info.levels || []).filter(isCategory);
     const now = Array.isArray(p.levels) ? p.levels : cats;

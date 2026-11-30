@@ -139,3 +139,13 @@ def test_a_3d_cell_plot_does_not_draw_the_cells_of_a_group_that_is_off(page, ser
     assert page.evaluate("(t) => document.querySelector(t + ' .js-plotly-plot').data.some((d) => d.type === 'scatter3d')", C)
     assert _points(page) == 1000
     del UMAP_X
+
+
+def test_a_grouping_used_only_as_a_hover_line_keeps_the_cells_of_a_group_that_is_off_and_names_the_group(page, served):
+    cfg = _plot(hoverInfo=[by(GA)])
+    _open(page, served, {P: cfg, GA: _grouping(groupOverrides=[OFF])}, open_ids=(P, GA))
+    until(page, "(t) => { const g = document.querySelector(t + ' .js-plotly-plot'); return !!(g && g.data && g.data.some(d => (d.hovertext || []).some(h => String(h).includes('Grouping 1:')))); }", C)
+    assert _points(page) == 1200, "the plot's colour is something else: no cell is dropped (rev 3, Q2)"
+    lines = page.evaluate("""(t) => document.querySelector(t + ' .js-plotly-plot').data.flatMap(d => Array.from(d.hovertext || []))
+        .map(h => String(h).split('<br>').find(l => l.startsWith('Grouping 1:'))).filter(Boolean)""", C)
+    assert lines.count("Grouping 1: NK cell (turned off)") == 200 and "Grouping 1: B cell" in lines, set(lines)

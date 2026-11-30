@@ -537,8 +537,18 @@ export function createControls({ D, id, model, on }) {
         // only a grouping's list is cut (UX 4.2); a column lists every category as before
         const isGroup = isGroupingAxis(info);
         const shown = isGroup ? visibleLevelRows(rowsOfLevels, levelSearch.get(field) || '') : { rows: rowsOfLevels, total: rowsOfLevels.length, limited: false };
-        const list = el('ul', { class: `ccnt-levels__list`, role: 'list', aria: { label: VOCABULARY.plural.level } }, shown.rows.map((r) => {
-            const li = el('li', { class: `ccnt-level${r.empty ? ' ccnt-level--empty' : ''}`, data: { id: r.id } });
+        let offHeading = false;
+        const list = el('ul', { class: `ccnt-levels__list`, role: 'list', aria: { label: VOCABULARY.plural.level } }, shown.rows.flatMap((r) => {
+            const head = [];
+            // the groups turned off in the grouping come last, under a heading with the way to its list
+            if (r.off && !offHeading) {
+                offHeading = true;
+                head.push(el('li', { class: 'ccnt-levels__off-head', role: 'presentation' },
+                    el('span', { text: O.off.levelsHeading(r.offIn) }),
+                    el('button', { type: 'button', class: 'btn btn-sm btn-link ccnt-levels__open', data: { action: 'open-grouping' },
+                        on: { click: () => { const entry = editors.get(field); if (entry) entry.pop.close('button'); on.openGrouping(p.source.key); } } }, O.off.openGrouping)));
+            }
+            const li = el('li', { class: `ccnt-level${r.empty ? ' ccnt-level--empty' : ''}${r.off ? ' ccnt-level--off' : ''}`, data: { id: r.id } });
             const label = el('span', { class: 'ccnt-level__label', text: r.label });
             const n = el('span', { class: 'ccnt-level__n', text: r.n === null ? '' : Number(r.n).toLocaleString('en-US') });
             if (r.tickable) {
@@ -548,7 +558,7 @@ export function createControls({ D, id, model, on }) {
             } else {
                 li.append(label, n);
             }
-            return li;
+            return [...head, li];
         }));
         const restName = `ccnt-rest-${id}-${field}`;
         const rest = (value, text) => el('label', { class: 'ccnt-rest-opt az-pop-check' },
