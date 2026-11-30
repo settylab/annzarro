@@ -455,3 +455,53 @@ test("clustering all reads the groups in base order and answers in the reply's i
   assert.deepEqual(new Set(Array.from(o.groups.slice(2))), new Set([0, 2]));
   assert.equal(calls.length, 2);
 });
+
+// --- clustering decides the order of a clustered axis; the grouping's order does not reach the dendrogram (0.8.2) --------------------
+
+test("clustered groups come out the same whatever order the grouping gives them (equal distances break by input order)", async () => {
+  // four groups with identical columns: every distance ties, so the leaves follow the order the groups were handed in
+  const G = 4, R = 3;
+  const values = new Float64Array(R * G).fill(1);
+  const groups = flatGroups(G);
+  const run = (base) => createCellGeneOrder({ cluster: recorder().cluster }).order(input({ values, groups, base, cluster: { genes: "off", groups: "all", ...SETTINGS } }));
+  const plain = await run(undefined);
+  for (const base of [[3, 2, 1, 0], [1, 0, 3, 2], [2, 0, 3, 1]]) {
+    const o = await run(base);
+    assert.deepEqual(Array.from(o.groups), Array.from(plain.groups), `base ${base}`);
+  }
+});
+
+test("a reorder in the grouping asks nothing of the clustering again while the groups are clustered", async () => {
+  const rand = rng(41);
+  const values = matrix(3, 4, rand);
+  const { calls, cluster } = recorder();
+  const orderer = createCellGeneOrder({ cluster });
+  const groups = flatGroups(4);
+  const bars = [{ rows: [0, 1, 2], lo: 0, hi: 1 }];        // the drawing's own bars: the same array while the drawing is
+  const sections = [geneSection("A", "B", "C")];
+  const make = (base) => input({ values, groups, bars, sections, base, cluster: { genes: "off", groups: "all", ...SETTINGS } });
+  const first = await orderer.order(make(undefined));
+  const sent = calls.length;
+  const again = await orderer.order(make([3, 1, 0, 2]));
+  assert.equal(again, first, "the same answer, not a new one");
+  assert.equal(calls.length, sent);
+});
+
+test("within a first-factor scope the blocks follow the grouping's order and each block's groups are clustered from the reply's order", async () => {
+  const groups = [{ key: ["c:x", "c:1"], n: 4 }, { key: ["c:x", "c:2"], n: 4 }, { key: ["c:y", "c:1"], n: 4 }, { key: ["c:y", "c:2"], n: 4 }];
+  const values = new Float64Array(3 * 4).fill(1);
+  const run = (base) => createCellGeneOrder({ cluster: recorder().cluster }).order(input({ values, groups, partitionings: 2, base, cluster: { genes: "off", groups: "first", ...SETTINGS } }));
+  const plain = await run(undefined);
+  const flipped = await run([2, 3, 0, 1]);                // the y block first
+  assert.deepEqual(Array.from(flipped.groups.slice(0, 2)).sort(), [2, 3]);
+  assert.deepEqual(Array.from(flipped.groups.slice(2)).sort(), [0, 1]);
+  // a move of two groups inside a block does not change how the block is clustered
+  const inner = await run([1, 0, 2, 3]);
+  assert.deepEqual(Array.from(inner.groups), Array.from(plain.groups));
+});
+
+test("with clustering off the grouping's order still applies", async () => {
+  const values = new Float64Array(3 * 4).fill(1);
+  const o = await createCellGeneOrder().order(input({ values, groups: flatGroups(4), base: [3, 1, 0, 2], cluster: { genes: "off", groups: "off", ...SETTINGS } }));
+  assert.deepEqual(Array.from(o.groups), [3, 1, 0, 2]);
+});

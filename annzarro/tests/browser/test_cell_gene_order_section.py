@@ -213,3 +213,52 @@ def test_edit_names_and_order_on_a_column_makes_a_grouping_and_the_plot_looks_th
     # one undo step: the column comes back
     page.evaluate("(id) => window.PanelManager.getPanel(id).undo()", P)
     until(page, "(id) => (window.PanelManager.getPanel(id).getConfig().cellAxis || {}).type === 'obs'", P)
+
+
+# ------------------------------------------------------------------ clustering decides a clustered axis (operator, 2026-11-30)
+
+CLUSTER_NAMES = """(s) => { const p = document.querySelector(s + ' .cgene-plot');
+    for (const a of ['xaxis', 'yaxis']) { const t = p.layout[a] && p.layout[a].ticktext;
+        if (t && t.some((x) => /B cell|Monocyte|Dendritic/.test(x))) return Array.from(t).map((x) => x.replace(/ <i>small<\\/i>/, '')); }
+    return null; }"""
+# leaf positions of the groups' dendrogram: every leaf of the tree sits on a place of the group axis
+LEAVES = """(s) => { const p = document.querySelector(s + ' .cgene-plot');
+    const t = p.data.filter((d) => d.name === 'dendrogram groups'); const at = new Set();
+    for (const d of t) for (const v of [...(d.x || []), ...(d.y || [])]) if (Number.isInteger(v)) at.add(v);
+    return { traces: t.length, places: [...at].sort((a, b) => a - b) }; }"""
+
+
+def _names(page):
+    return page.evaluate(CLUSTER_NAMES, TP)
+
+
+@pytest.mark.parametrize("mode", ["dots", "heatmap"])
+def test_clustered_groups_follow_the_dendrogram_not_the_groupings_order_and_a_reorder_does_not_move_them(page, served, mode):
+    manual = {**ONE, "order": {"keys": [["c:Platelet"], ["c:Dendritic"]]}}
+    _open_plot(page, served, manual, mode=mode, cluster={"groups": "all"})
+    until(page, "(s) => !!document.querySelector(s + ' .cgene-plot').data", TP)
+    clustered = _names(page)
+    assert len(clustered) == 6
+    # the dendrogram is drawn over the same columns: its leaves are the group axis' places 0 to 5
+    leaves = page.evaluate(LEAVES, TP)
+    assert leaves["traces"] >= 1 and leaves["places"] == list(range(6)), leaves
+    n = _calls(page)
+    # the grouping is reordered every way the panel offers: the columns stay where the clustering put them, and nothing is asked
+    for keys in ([["c:Monocyte"], ["c:NK cell"]], [["c:T cell"], ["c:B cell"], ["c:Platelet"]]):
+        _set_order(page, keys)
+        until(page, "([g, first]) => [...document.querySelectorAll(g + ' .cgg-row .cgg-name')][0].textContent === first", [f".tile[data-tile-id='{GA}']", keys[0][0][2:]])
+        waits.expect_stays(lambda: _names(page) == clustered, "the clustered columns do not follow the grouping's order", page=page, seconds=1.0)
+    assert _calls(page) == n, "a reorder asks the server for nothing"
+    # clustering off: back to the grouping's order
+    _open_cluster(page)
+    page.check(f"{POP} .cgene-cluster-scope[data-scope='groups'] input[value='off']")
+    until(page, "([s, want]) => { const p = document.querySelector(s + ' .cgene-plot'); for (const a of ['xaxis','yaxis']) { const t = p.layout[a] && p.layout[a].ticktext; if (t && t.some((x) => /B cell|Monocyte/.test(x))) return Array.from(t).slice(0, 3).map((x) => x.replace(/ <i>small<\\/i>/, '')).join() === want; } return false; }",
+          [TP, "T cell,B cell,Platelet"])
+
+
+def test_the_order_section_says_the_order_comes_from_clustering_while_it_is_on(page, served):
+    _open_plot(page, served, {**ONE, "order": {"keys": [["c:Platelet"]]}}, cluster={"groups": "all"})
+    until(page, "(s) => [...document.querySelectorAll(s + ' .ps-tag')].some((t) => t.textContent.trim() === 'Order: clustered')", TP)
+    _open_cluster(page)
+    assert _lines(page)[0] == ["This plot", "clustered", True]
+    assert page.text_content(f"{POP} .az-pop-order__sentence") == "This plot's clustering wins here. Other panels show the grouping's order."
