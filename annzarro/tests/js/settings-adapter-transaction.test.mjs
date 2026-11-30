@@ -13,8 +13,9 @@ await import('../../../static/js/panels/plot-utilities/aesthetics-kinds.js');
 
 function make() {
     const settings = { fontSize: 12 };
+    const filled = (s) => { if (s.filledDefault === undefined) s.filledDefault = null; };
     const log = { hooks: 0, told: [] };
-    const adapter = createSettingsAdapter({ kind: 'cell-plot', settings, hooks: { fontSize: () => { log.hooks++; } }, initialize: () => {},
+    const adapter = createSettingsAdapter({ kind: 'cell-plot', settings, hooks: { fontSize: () => { log.hooks++; } }, initialize: filled,
         relook: () => {}, notify: (setting, value) => log.told.push([setting, value]) });
     return { settings, log, adapter };
 }
@@ -48,4 +49,16 @@ test('without a transaction open a commit tells at once, as it always did', () =
     adapter.commit(withSize(settings, 15), 'font size');
     assert.deepEqual(log.told, [['fontSize', 15]]);
     assert.ok(S.fieldsOf('cell-plot').length > 0);
+});
+
+test('a cancel leaves the settings deep-equal to the start: a key `initialize` filled meanwhile and that was absent is absent again', () => {
+    const { settings, adapter } = make();
+    const start = JSON.parse(JSON.stringify(settings));
+    assert.ok(!('filledDefault' in start));
+    const tx = adapter.transaction('font size');
+    tx.preview(withSize(settings, 18));
+    assert.ok('filledDefault' in settings, 'a commit fills the defaults the plot stores');
+    tx.cancel();
+    assert.deepEqual(settings, start);
+    assert.ok(!('filledDefault' in settings), 'absent, not null');
 });

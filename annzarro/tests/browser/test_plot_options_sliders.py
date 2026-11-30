@@ -87,8 +87,7 @@ def test_escape_during_a_cell_plot_margins_drag_puts_it_back_with_no_step(page, 
     until(page, "([id, was]) => document.querySelector(`.tile[data-tile-id=\"${id}\"] .js-plotly-plot`)._fullLayout.margin.l === was", [A, before])
     assert (mid, esc) == ("Nothing to undo", "Nothing to undo"), (mid, esc)
     b, a = json.loads(config_before), page.evaluate("(id) => window.PanelManager.getPanel(id).getConfig()", A)
-    # a key that is null and a key that is absent are the same setting
-    assert {k: v for k, v in a.items() if v is not None} == {k: v for k, v in b.items() if v is not None}
+    assert a == b, {k: (b.get(k, '<absent>'), a.get(k, '<absent>')) for k in set(a) | set(b) if a.get(k, '<absent>') != b.get(k, '<absent>')}
     assert page.is_disabled(f"#plot-undo-{A}"), page.get_attribute(f"#plot-undo-{A}", "title")
 
 

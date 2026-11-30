@@ -62,6 +62,10 @@ export function createSettingsAdapter({ kind, settings, hooks, initialize, reloo
                     open = false;
                     held = null;
                     this.commit(before, label);
+                    // exactly what it was: `initialize` fills the defaults a plot stores, and a key that was absent stays absent (a saved link
+                    // or session stores the settings as they are)
+                    for (const k of Object.keys(settings)) if (!(k in before)) delete settings[k];
+                    for (const k of Object.keys(before)) if (!same(settings[k], before[k])) settings[k] = clone(before[k]);
                     return true;
                 }
             };
