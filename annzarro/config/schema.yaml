@@ -993,6 +993,13 @@ limits:
       description: >-
         Most cells a dataset may have for one of its obsp rows to be used as a per-cell source.
       default: 1000000
+    obsp_row_scan_max_entries:
+      type: integer
+      minimum: 1
+      maximum: 2000000000
+      description: >-
+        Most stored entries of a column-compressed (csc) obsp matrix that are looked at to read one cell's row for a large plot's colour; a matrix with more is refused (a row-compressed one reads the row alone and is not limited by this).
+      default: 200000000
     moments_cache_mb:
       type: integer
       minimum: 1

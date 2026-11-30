@@ -26,7 +26,9 @@ from ...core import subset as cell_subset
 from .. import access, atomic_store, confinement, panel_sets, permissions, session_quota, session_store
 from .. import http_cache
 from . import compute_stream, dataset_folders, dataset_lookup
-from ...core.array_response import wants_binary, wants_codes
+from ...core.array_response import wants_binary, wants_codes, numeric_json_text
+from ...core import obsp_row
+from ...core.gene_score import ScoreError
 from ...core import categories as category_rules
 from ...core import remote
 from ...core.remote import is_remote_path, is_timeout, timeout_message
@@ -1170,6 +1172,9 @@ def register_data_routes(app, api_version):
         row_indices, by_dataset_row = _row_indices()
         col_indices = _parse_indices(cols)
 
+        if (request.args.get("format") or "").lower() == "sparse":
+            return _obsp_row_sparse(dataset_path_str, obsp_key, row_indices, by_dataset_row, col_indices)
+
         if max_cells is not None and row_indices and col_indices and len(row_indices) * len(col_indices) > max_cells:
             return _cap_error_response(
                 len(row_indices) * len(col_indices), max_cells, "cells",
@@ -1188,6 +1193,40 @@ def register_data_routes(app, api_version):
         except Exception as exc:
             return _reader_error_response(exc, dataset_path_str)
     
+    def _obsp_row_sparse(dataset_path_str, obsp_key, row_indices, by_dataset_row, col_indices):
+        """``format=sparse``: one row of obsp as the cells that have a value, ``{"n", "columns", "data"}``.
+
+        ``columns`` are positions among the cells shown (the subset's), ``n`` how many are shown; a cell that is
+        not in ``columns`` has no stored value. Refused when the matrix's layout makes the row costly to read
+        (core/obsp_row.py), and for ``cols`` (a row is asked for whole).
+        """
+        if col_indices is not None:
+            return jsonify({"error": "format=sparse returns the whole row; cols cannot be combined with it.",
+                            "reason": "cols_not_allowed"}), 400
+        try:
+            read_guard.require_rows(row_indices, "obsp")
+            if len(row_indices) != 1:
+                return jsonify({"error": "format=sparse reads one row: send one row or dataset_rows.",
+                                "reason": "one_row_required"}), 400
+            reader = _reader_for(dataset_path_str, dataset_rows=by_dataset_row)
+            subset = getattr(reader, "subset", None)
+            base = getattr(reader, "base", reader) if subset is not None else reader
+            row = int(row_indices[0]) if (subset is None or by_dataset_row) else int(subset.to_rows(row_indices)[0])
+            columns, values, width = obsp_row.read_row(base, dataset_path_str, obsp_key, row)
+            if subset is not None:
+                places = np.asarray(subset.to_positions(columns), dtype=np.int64)
+                keep = places >= 0
+                columns, values, width = places[keep], values[keep], len(subset)
+            body = ('{"format":"sparse","n":%d,"columns":%s,"data":%s,"obsp_key":%s,"dataset_path":%s}'
+                    % (width, numeric_json_text(np.asarray(columns, dtype=np.int64)),
+                       numeric_json_text(np.asarray(values, dtype=np.float64)),
+                       json.dumps(obsp_key), json.dumps(dataset_path_str)))
+            return app.response_class(body, mimetype="application/json")
+        except ScoreError as exc:
+            return jsonify({"error": exc.message, "reason": exc.reason, **exc.extra}), exc.status
+        except Exception as exc:
+            return _reader_error_response(exc, dataset_path_str)
+
     @app.route(f"/api/{api_version}/data/varp/<path:varp_key>", methods=["GET"])
     @access.gate("dataset")
     @http_cache.conditional
