@@ -36,7 +36,7 @@ def register_static_routes(app, api_version):
             csrf_token=token,
         )
         user = permissions.current_user()[0]
-        return csp.apply(app.make_response(page), app.extensions.get("annzarro_policy"), user)
+        return csp.apply(app.make_response(page), app.extensions.get("annzarro_policy"), user, app_page=True)
 
     @app.route("/", defaults={"path": ""})
     @app.route("/<path:path>")

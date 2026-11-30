@@ -133,15 +133,21 @@ def browser():
 UMAP = lambda c: {"type": "obsm", "key": "X_umap", "column": str(c)}   # noqa: E731
 
 
-def _open(browser, root, panels):
+def _link_for(root, panels):
+    """The URL of a view with these panels, side by side, on the test dataset."""
     ids = list(panels)
     view = {"v": 1, "layout": {"v": 1, "controlState": {i: True for i in ids}, "panelConfigs": panels,
                                "hierarchy": [{"type": "tile", "id": i, "controlsVisible": True} for i in ids]}}
     payload = base64.urlsafe_b64encode(json.dumps(view).encode()).decode().rstrip("=")
+    return f"{root}/?dataset_path={urllib.parse.quote(DATA['store'], safe='/')}#view={payload}"
+
+
+def _open(browser, root, panels):
+    ids = list(panels)
     page = browser.new_page(viewport={"width": 1400, "height": 1000})
     errors = []
     page.on("pageerror", lambda e: errors.append(str(e)))
-    page.goto(f"{root}/?dataset_path={urllib.parse.quote(DATA['store'], safe='/')}#view={payload}")
+    page.goto(_link_for(root, panels))
     for i in ids:
         page.wait_for_selector(f".tile[data-tile-id='{i}'] .js-plotly-plot .main-svg", timeout=30000)
     page.wait_for_load_state("networkidle")
