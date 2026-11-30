@@ -7,6 +7,7 @@ import { VOCABULARY } from '../../utils/vocabulary.js';
 import { pointsUse } from './controls-model.js';
 import { BAR_FILL } from '../../utils/bars-3d.js';
 import { registerPanelFields } from '../plot-utilities/options-schema.js';
+import { labels3dFields } from '../plot-utilities/option-groups.js';
 
 const WO = VOCABULARY.countPlot.view3d.options;
 const CL = VOCABULARY.countPlot.colour;
@@ -27,7 +28,9 @@ const FIELDS = Object.freeze([
     { id: 'footprint3d', section: 'panel:view3d', type: 'range', path: 'view3d.footprint', label: WO.footprint, dflt: BAR_FILL, min: 0.5, max: 1, step: 0.05, when: in3d },
     { id: 'lighting3d', section: 'panel:view3d', type: 'check', path: 'view3d.lighting', label: WO.lighting, dflt: true, when: in3d },
     { id: 'axisBox3d', section: 'panel:view3d', type: 'check', path: 'view3d.box', label: WO.box, dflt: true, when: in3d },
-    { id: 'zTitle3d', section: 'panel:view3d', type: 'text', path: 'view3d.zTitle', label: WO.zTitle, dflt: '', copy: false, when: in3d }
+    { id: 'zTitle3d', section: 'panel:view3d', type: 'text', path: 'view3d.zTitle', label: WO.zTitle, dflt: '', copy: false, when: in3d },
+    // the labels' side, justification, rotation, angle and padding: the Cell-Gene Plot's fields (plot-utilities/option-groups.js)
+    ...labels3dFields('panel:view3d')
 ]);
 registerPanelFields('cell-count', FIELDS);
 

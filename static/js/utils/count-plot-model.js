@@ -26,6 +26,7 @@ import { isColourString } from './uns-palette.js';
 import { limit } from './limits.js';
 import { STATISTIC_INFO } from './group-statistics.js';
 import { cellGroupType } from './cell-group-source.js';
+import { cleanLabels3d } from './scene-3d.js';
 
 const VERSION = 1;
 
@@ -124,7 +125,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
 
 // --- the stored config -----------------------------------------------------------------------------------------------
 
-const KNOWN = ['version', 'mode', 'x', 'y', 'split', 'arrangement', 'sets', 'value', 'measure', 'binSpacing', 'color', 'view', 'height', 'camera'];
+const KNOWN = ['version', 'mode', 'x', 'y', 'split', 'arrangement', 'sets', 'value', 'measure', 'binSpacing', 'color', 'view', 'height', 'camera', 'labels3d'];
 const INPUTS = ['x', 'y', 'split'];
 
 /** An input as a partitioning. Its bin count goes to 2,000 and is kept as typed, since the default differs by mode. */
@@ -268,6 +269,13 @@ export function normalizeCountPlot(raw) {
     if (raw.camera !== undefined) {
         const camera = normalizeCamera(raw.camera);
         if (camera) out.camera = camera; else bad('camera', 'bad_camera');
+    }
+    // the 3D labels' side, justification, rotation, angle and padding (the Cell-Gene Plot's too; utils/scene-3d.js cleanLabels3d)
+    if (raw.labels3d !== undefined) {
+        const said = [];
+        const labels = cleanLabels3d(raw.labels3d, said);
+        if (said.length) bad('labels3d', 'bad_labels3d');
+        if (labels) out.labels3d = labels;
     }
     for (const key of Object.keys(raw)) if (!KNOWN.includes(key)) out[key] = raw[key];
     return { config: out, problems };

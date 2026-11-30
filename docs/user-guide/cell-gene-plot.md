@@ -253,15 +253,15 @@ are, and pressing **3D** again returns to the 2D plot. Turning it on or off is o
   floor's value is left out there, since the gene and group names start at that corner. **Plot Options ▸ Axes**
   applies in 3D too: unticking **Gene labels** or **Group labels** hides that axis's names and its title.
   **Plot Options ▸ Axes** has the rest in 3D, each change one step of **Undo**:
-  - **Side**: **Auto** follows the camera; **Fixed** keeps the names on the edges they are on now.
-  - **Justify**: **Auto** runs each name outward; **Left**, **Right** or **Center** sets every name's alignment.
-  - **Rotation**: **Horizontal** (level on screen); **Along the axis** tilts the names with their edge as the scene
+  - **Label side**: **Auto** follows the camera; **Fixed** keeps the names on the edges they are on now.
+  - **Label justification**: **Auto** runs each name outward; **Left**, **Right** or **Center** sets every name's alignment.
+  - **Label rotation**: **Horizontal** (level on screen); **Along the axis** tilts the names with their edge as the scene
     turns (names lie end to end, so it suits a few short ones); **Across the axis** stands each name square to its
     edge, running out of the box, which keeps many names apart; **X vertical, Y horizontal** stands the names along the
     x axis upright (turned 90 degrees) and keeps those along the y axis level, whichever edges they are on and
-    whatever the camera does (**Swap axes** swaps the data, not the axes, so the groups are then the upright names); **Angle** tilts them by a fixed angle, from -90 to 90
+    whatever the camera does (**Swap axes** swaps the data, not the axes, so the groups are then the upright names); **Angle** (**Label angle**) tilts them by a fixed angle, from -90 to 90
     degrees, clockwise.
-  - **Padding**: the gap in px between a name and its tick (4 by default).
+  - **Label padding**: the gap in px between a name and its tick (4 by default).
 - **The camera.** Turn, zoom and pan with the mouse. The view is kept with the plot (in links and panel sets) without a
   step of **Undo**; **Reset camera** in the plot's modebar (the strip of buttons at the top right of the plot) goes back to the default view.
 - **Limit.** 3D draws at most 40,000 bars (genes × groups). Above that **3D** is greyed out and says why ("Use fewer
@@ -317,7 +317,7 @@ defaults and sections:
 | Presets | **Default** (the session default, or the built-in look), **Publication** (white, black text and lines, Arial 16), **Bare** (no grid, axis lines or legends) |
 | Text | **Font**, **Font size**, **Text color** (**Auto** follows the app theme), **Plot title**, **Title size** |
 | Background | **Background** (**Auto** follows the app theme) |
-| Axes | **Grid lines** (off by default; on the matrix only), **Grid color**, **Grid line width**, **Axis lines**, **Axis color**, **Axis line width**, **Tick marks**; **Gene labels**, **Group labels**; in 3D, **Side**, **Justify**, **Rotation** (with **Angle**) and **Padding** of the gene and group names |
+| Axes | **Grid lines** (off by default; on the matrix only), **Grid color**, **Grid line width**, **Axis lines**, **Axis color**, **Axis line width**, **Tick marks**; **Gene labels**, **Group labels**; in 3D, **Label side**, **Label justification**, **Label rotation** (with **Label angle**) and **Label padding** of the gene and group names |
 | Dots | **Dot outline color** and **Dot outline width** (a black 0.5 px ring by default; 0 draws none; heatmap cells have none); **Dot opacity**, a slider and a box from 0.1 to 1 (opaque by default), for the dots and the size legend's dots; **Largest dot (% of cell)**, a slider from 10 to 200 and a box that takes up to 1000 (a larger number is set to 1000; unset, the slider stands at 100 and the empty box says what is drawn: the dot fills its cell). Over 100, dots are larger than their cell and overlap their neighbours, and the matrix gets room at its edges so the outer dots are not cut; **Smallest dot (px)**, a slider and a box from 1 to 40 |
 | Sections | **Gap between sections** (0 to 3 cells in steps of 0.25, any fraction is accepted; 0 by default, so sections sit side by side in dots and in a heatmap; in columns, or rows when the axes are swapped); **Show section titles** |
 | Legend | **Space** (the legend column's share of the width; empty lets the figure decide), **Columns** and **Entries, at most** (20) of the strip legends; **Color bar**, **Size legend**, **Strip legend**; **Smallest legend dot (px)** (4 by default: the size legend starts at the value whose dot first reaches this width, so its first entry is clearly visible; the dots in the plot keep their sizes); **Color bar title**, **Size legend title** |

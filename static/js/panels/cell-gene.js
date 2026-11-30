@@ -66,9 +66,7 @@ import { geneReads, scalingGrade, matrixWaysOut, oneRowReadsNoGenes } from '../u
 import { createCellGeneOrder } from '../utils/cell-gene-order.js';
 import { isSmallKey } from '../utils/grouping-order.js';
 import { buildFigure, colourBars } from './cell-gene/draw.js';
-import { sceneLabels, labelEdges, DEFAULT_CAMERA } from '../utils/scene-3d.js';
-import { roundCamera } from '../utils/view-rounding.js';
-import { watchSceneCamera, sameCamera } from '../utils/scene-camera.js';
+import { mountSceneHost } from './plot-utilities/scene-host.js';
 import { createPlaneZoom, planeKey } from '../utils/plane-zoom.js';
 import { exportPlot, copyPlotToClipboard } from './plot-utilities/plot-aesthetics-menu.js';
 import { createPlotToolbar } from '../ui/plot-toolbar.js';
@@ -241,6 +239,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
         let _initialized = false;
         let D = null;
         let _dom = null;
+        let _scene = null;                   // the 3D scene's host (plot-utilities/scene-host.js): camera, labels, Reset camera, tag
         let _controls = null;
         /** The shared plot toolbar of the grid (ui/plot-toolbar.js). */
         let _toolbar = null;
@@ -349,6 +348,8 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
             clearTimeout(_refit);
             for (const part of _parts.splice(0)) if (part && part.destroy) part.destroy();
             if (_sections) _sections.destroy();
+            if (_scene) _scene.destroy();
+            _scene = null;
             if (_dom && window.Plotly) window.Plotly.purge(_dom.plot);
             _initialized = false;
             _dom = null;
@@ -674,19 +675,11 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
             return out;
         }
 
-        /** The edges the 3D labels stand on now, from the camera on screen (Side Fixed keeps them). */
-        function currentLabelEdges() {
-            const fl = _dom && _dom.plot && _dom.plot._fullLayout;
-            const scene = fl && fl.scene && fl.scene._scene;
-            const camera = scene && typeof scene.getCamera === 'function' ? scene.getCamera() : _config.camera || DEFAULT_CAMERA;
-            return labelEdges(camera, fl && fl.scene ? fl.scene.aspectratio : { x: 1, y: 1, z: 0.6 });
-        }
-
         /** `next` as a commit makes it, from the configuration `base`. */
         function prepare(next, base) {
             // Side Fixed (Plot Options ▸ Axes, in 3D) keeps the edges the labels are on now: read from the camera on screen
             const l3 = next && next.labels3d;
-            if (l3 && l3.side === 'fixed' && !l3.edges) next = { ...next, labels3d: { ...l3, edges: currentLabelEdges() } };
+            if (l3 && l3.side === 'fixed' && !l3.edges) next = { ...next, labels3d: { ...l3, edges: (_scene ? _scene.currentEdges() : { x: 'min', y: 'max' }) } };
             // a link from before keeps its px dot range (`dotSizes`) until Largest dot (Plot Options) is moved: then the
             // largest dot is a share of its cell, as the slider says (its smallest is already Smallest dot, sections.js)
             if (base.dotSizes !== undefined && next.dotScale !== base.dotScale) next = withoutKey(next, 'dotSizes');
@@ -868,6 +861,19 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
             plot.__azChooser = root.querySelector('.cgene-axis-key');
             _dom = { root, controls: _controls.element, undoBtn, message, checklist, hint, alloff, alloffText, plot, area,
                 noData: root.querySelector(`#loading-screen-${_id}`) };
+            _scene = mountSceneHost(plot, {
+                cameraOf: () => _config.camera, tagKey: 'cgene-3d', words: { ...VOCABULARY.view3d, leftOut: W3.leftOut },
+                labelSpec: () => (_shown && _shown.model && _shown.model.view === '3d' ? {} : null),
+                // the camera into the configuration: a view, like Cell Plot's zoom, so no undo step and no redraw
+                storeView: ({ camera }) => {
+                    if (_config.view !== '3d') return;
+                    const next = { ..._config };
+                    if (camera === undefined) delete next.camera; else next.camera = camera;
+                    if (JSON.stringify(next) === JSON.stringify(_config)) return;
+                    _config = normalizeCellGene(next).config;
+                    if (window.sessionManager && typeof window.sessionManager.notifyPanelUpdate === 'function') window.sessionManager.notifyPanelUpdate();
+                }
+            });
             if (typeof ResizeObserver !== 'undefined') {
                 _resize = new ResizeObserver(() => {
                     if (!_dom || !_dom.plot._fullLayout) return;
@@ -1008,6 +1014,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
                 title: () => _title,
                 // the matrix drawn, for the 3D cap; the image export of Plot Options
                 shape: () => (_shown ? { rows: _shown.rows, groups: _shown.groups } : null),
+                exportOff: (format) => (_scene ? _scene.exportOff(format) : ''),
                 exportImage: (format, settings = {}) => { if (_dom && _shown) exportPlot(_dom.plot, format, settings, 'full'); },
                 copyImage: (settings) => { if (_dom && _shown) copyPlotToClipboard(_dom.plot, settings); },
                 // the shared Plot Options (WP-5a): a whole configuration as one undoable step, or (the session default
@@ -1372,9 +1379,8 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
             setStatusTag(_dom.plot, 'cgene-narrow', gaveUp ? { text: VOCABULARY.cellGene.narrow.tag, title: gaveUp } : null);
             // 3D: what it leaves out; over the cap, why the plot is in 2D (UX 6b)
             const want3d = _config.view === '3d';
-            setStatusTag(_dom.plot, 'cgene-3d', model.view === '3d' ? { text: W3.tag, title: W3.leftOut, pop: { text: W3.leftOut } }
-                : want3d && figure.refused3d ? { text: W3.offTag, title: figure.refused3d, severity: 'warning', pop: { text: figure.refused3d } } : null);
-            watchCamera(model.view === '3d' ? figure.labels3d : null);
+            _scene.statusTag(model.view === '3d', want3d ? figure.refused3d : '');
+            _scene.afterDraw(model.view === '3d' ? figure : null);
             const oneCell = oneCellPerGroup({ mode: _config.mode, size: _config.size, sized: sizeDrawn(), groups: drawn });
             _shown = { key, inputs, order, model, rows: figure.rows, groups: figure.groups, oneCell, colours };
             rec.drawnKey = key;
@@ -1406,45 +1412,10 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
 
         function clearPlot() {
             if (_shown && _dom && window.Plotly) window.Plotly.purge(_dom.plot);
-            if (_dom) { setStatusTag(_dom.plot, 'cgene-matrix', null); setStatusTag(_dom.plot, 'cgene-narrow', null); setStatusTag(_dom.plot, 'cgene-3d', null); }
+            if (_dom) { setStatusTag(_dom.plot, 'cgene-matrix', null); setStatusTag(_dom.plot, 'cgene-narrow', null); _scene.clearTag(); }
             // the strip counts what the plot DRAWS: with the drawing gone it says no count (its tags speak), not the old drawing's cells
             if (_shown && _dom) clearCoverageNotice(_dom.plot);
             _shown = null;
-        }
-
-        /**
-         * Keep the 3D camera in the configuration as the user turns it (UX 6b, Q17): stored once it rests, rounded, with no
-         * undo step and no redraw; the default camera is stored as none. Off in 2D. The listener is set again on each draw
-         * (a purge drops it). The category labels follow at once: turned to the other side, they change edge and anchor
-         * (draw.js sceneLabels; `labels` is the drawing's labels3d, null in 2D). They follow WHILE the scene is dragged:
-         * a mouse drag sends only plotly_relayouting until the button is released, and plotly_relayout once after.
-         */
-        function watchCamera(labels) {
-            // live: the labels change sides while the scene is still being dragged, as Plotly's own did (operator)
-            watchSceneCamera(_dom && _dom.plot, { labelsFor: labels ? (camera) => sceneLabels(labels, camera) : null, store: storeCamera,
-                key: '__azCgCamera', live: true });
-        }
-
-        /** The camera into the configuration: a view, like Cell Plot's zoom, so no undo step and no redraw. */
-        function storeCamera(camera) {
-            if (_config.view !== '3d') return;
-            const rounded = roundCamera(camera);
-            const next = { ..._config };
-            if (sameCamera(rounded, DEFAULT_CAMERA)) delete next.camera; else next.camera = rounded;
-            if (JSON.stringify(next) === JSON.stringify(_config)) return;
-            _config = normalizeCellGene(next).config;
-            if (window.sessionManager && typeof window.sessionManager.notifyPanelUpdate === 'function') window.sessionManager.notifyPanelUpdate();
-        }
-
-        /** Reset camera (the modebar): the default view, and no stored camera. */
-        function resetCamera(gd) {
-            if ('camera' in _config) {
-                const next = { ..._config };
-                delete next.camera;
-                _config = normalizeCellGene(next).config;
-                if (window.sessionManager && typeof window.sessionManager.notifyPanelUpdate === 'function') window.sessionManager.notifyPanelUpdate();
-            }
-            if (window.Plotly) window.Plotly.relayout(gd, { 'scene.camera': JSON.parse(JSON.stringify(DEFAULT_CAMERA)) });
         }
 
         /**
@@ -1554,9 +1525,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
             // what a zoom of the matrix is a zoom of: the groups and the genes in their places, and which way round
             figure.zoomKey = planeKey(model.swap, model.groups.map((g) => g.label), model.rows.map((r) => [r.label, r.section ? r.section.index : 0, r.gapBefore]));
             if (gate3d && !gate3d.ok) figure.refused3d = gate3d.text;
-            if (model.view === '3d' && window.Plotly && window.Plotly.Icons) {
-                figure.config.modeBarButtonsToAdd = [{ name: 'resetCameraCellGene', title: W3.resetCamera, icon: window.Plotly.Icons.home, click: (gd) => resetCamera(gd) }];
-            }
+            if (model.view === '3d') _scene.modebar(figure.config);
             // the cells of the matrix with no value, for the strip (CXG-16): once per drawing; placeholders are not missing
             let missing = 0;
             for (let r = 0; r < R; r++) {
