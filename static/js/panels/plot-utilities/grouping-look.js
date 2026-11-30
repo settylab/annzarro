@@ -30,6 +30,7 @@ const indexesWhere = (a, b) => a.map((v, i) => (v === b[i] ? -1 : i)).filter((i)
  * @returns {?{names: number[], colours: number[], rank: boolean, off: boolean, title: boolean}} null when the groups are not
  *   the same ones (other ids): the plot is drawn again
  */
+// export-unused-ok: unit-tested helper (grouping-look.test.mjs); used in this module
 export function lookDiff(before, after) {
     if (!before || !after || !same(before.ids, after.ids) || before.names.length !== after.names.length) return null;
     return {
