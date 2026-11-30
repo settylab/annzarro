@@ -14,46 +14,12 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { CASES, shownFields, figureOf, serialize, patchOf, altValue, NEEDS } from './helpers/plot-figures.mjs';
+import { CASES, fieldsOf, shows, shownFields, figureOf, serialize, patchOf, altValue, NEEDS } from './helpers/plot-figures.mjs';
 
-const AXES_2D = ['grid', 'gridColor', 'gridWidth', 'axisLines', 'axisColor', 'axisWidth', 'tickMarks', 'axisTitles', 'tickLabels', 'zeroLines', 'tickCount'];
-const LEGEND = ['showLegend', 'legendPosition', 'legendSpace', 'legendTitle', 'legendColumnGap', 'legendColumns', 'legendMax'];
 
-const NO_LEGEND = 'measured: the mode draws no legend, so the legend fields have nothing to act on';
-const GRID_3D = AXES_2D.filter((f) => f !== 'gridColor');
-const SCENE_AXES_CG = ['grid', 'gridWidth', 'axisLines', 'axisColor', 'axisWidth', 'tickMarks'];
-const ONLY_COLOR_BAR = 'measured: 3D draws bars and the color bar only (no dots, brackets, strips, totals; the size legend controls are off with Not drawn in 3D)';
-
-/** [group, field ids, row]: the dead fields of a group, with the row of the design that says so (or 'measured' by M0). */
-const DEAD_ROWS = [
-    // Count Plot 3D: ten Axes fields and six legend fields do nothing (1.3, rows 30-39 and 47); Grid color works (it travels through styleTheme)
-    ['cell-count:heatmap:3d', GRID_3D, '30-39'],
-    ['cell-count:heatmap:3d', LEGEND.filter((f) => f !== 'showLegend'), '47'],
-    ['cell-count:hist2d:3d', GRID_3D, '30-39'],
-    ['cell-count:hist2d:3d', LEGEND, NO_LEGEND],
-    ['cell-count:bar:3d', GRID_3D, '30-39'],
-    ['cell-count:bar:3d', LEGEND, NO_LEGEND],
-    // Cell-Gene Plot 3D: six Axes fields and the legend space (1.3, rows 32-37)
-    ['cell-gene:dots:3d', SCENE_AXES_CG, '32-37'],
-    ['cell-gene:heatmap:3d', SCENE_AXES_CG, '32-37'],
-    ['cell-gene:dots:3d', ['legendSpace'], '1.3'],
-    ['cell-gene:heatmap:3d', ['legendSpace'], '1.3'],
-    // Count pie: every Axes field (a pie has no axes; row 48)
-    ['cell-count:pie:2d', AXES_2D, '48'],
-    // Count heatmap: both axes are categories, one tick per level (1.3)
-    ['cell-count:heatmap:2d', ['tickCount'], '1.3']
-];
-
-// What M0 measured that the design had not (Venn, UpSet and the modes with no legend were read, not probed)
-const MEASURED_ROWS = [
-    ['cell-count:hist2d:2d', LEGEND, NO_LEGEND],
-    ['cell-count:venn:2d', LEGEND, NO_LEGEND],
-    ['cell-count:venn:2d', ['grid', 'axisTitles', 'tickLabels', 'zeroLines'], 'measured: a Venn has hidden axes (draw-sets.js:103)'],
-    ['cell-count:upset:2d', LEGEND, NO_LEGEND],
-    ['cell-gene:dots:3d', ['legendColumns', 'legendMax', 'outlineColor', 'outlineWidth', 'dotOpacity', 'dotScale', 'dotSmallest', 'sectionTitles',
-        'strips', 'totals', 'colorStrips'], ONLY_COLOR_BAR],
-    ['cell-gene:heatmap:3d', ['legendColumns', 'legendMax', 'sectionTitles', 'strips', 'totals', 'colorStrips'], ONLY_COLOR_BAR]
-];
+/** [group, field ids, row]: the dead fields of a group, with the row of the design that says so. Empty since M3: a control that cannot act is disabled with its sentence. */
+const DEAD_ROWS = [];
+const MEASURED_ROWS = [];
 
 const DEAD = [...DEAD_ROWS, ...MEASURED_ROWS].flatMap(([group, fields, row]) => fields.map((field) => ({ group, field, row })));
 
@@ -62,17 +28,22 @@ const groups = [...new Set(CASES.map((c) => c.group))];
 /** Whether storing `field` at a non-default value changes the figure of `c`. The fields it needs are stored on both sides. */
 function acts(c, field) {
     const needs = NEEDS[field.id] || {};
-    const reference = serialize(figureOf(c, patchOf(c.kind, needs)));
-    const probe = serialize(figureOf(c, patchOf(c.kind, { ...needs, [field.id]: altValue(field, c.kind) })));
+    const withNeeds = patchOf(c.kind, needs, c.base);
+    const reference = serialize(figureOf(c, withNeeds));
+    const probe = serialize(figureOf(c, patchOf(c.kind, { [field.id]: altValue(field, c.kind, withNeeds) }, withNeeds)));
     return probe !== reference;
 }
 
-/** The ids of the dead fields of a group, from the figures. */
+/**
+ * The ids of the dead fields of a group: shown (and not disabled) in some case of the group and acting in none of the cases it is
+ * shown in. A field that is off in every case (disabled with its sentence, or hidden) is not dead.
+ */
 function measure(group) {
     const cases = CASES.filter((c) => c.group === group);
     const out = [];
-    for (const field of shownFields(cases[0])) {
-        if (!cases.some((c) => acts(c, field))) out.push(field.id);
+    for (const field of fieldsOf(cases[0].kind).filter((f) => f.section !== 'export')) {
+        const where = cases.filter((c) => shows(c, field));
+        if (where.length && !where.some((c) => acts(c, field))) out.push(field.id);
     }
     return out;
 }
@@ -95,7 +66,7 @@ test('the figures are deterministic: two builds of the default figure are the sa
 test('every DEAD line names a group of the cases and a field the group shows', () => {
     for (const d of DEAD) {
         assert.ok(groups.includes(d.group), `unknown group ${d.group}`);
-        const shown = shownFields(CASES.find((c) => c.group === d.group)).map((f) => f.id);
+        const shown = CASES.filter((c) => c.group === d.group).flatMap((c) => shownFields(c).map((f) => f.id));
         assert.ok(shown.includes(d.field), `${d.group}: ${d.field} is not shown there`);
     }
 });

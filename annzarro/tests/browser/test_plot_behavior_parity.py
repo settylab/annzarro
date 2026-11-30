@@ -181,7 +181,7 @@ def test_3d_resize_keeps_camera_and_labels(page, served, panel, view):
 
 # ------------------------------------------------------------------ S19: the modebar follows the text color
 
-@pytest.mark.parametrize("panel, view", _params(_everywhere("S19: the modebar takes the palette's text color, not the pinned Text color (cell-count.js modebarOf; the Cell-Gene Plot sets none)")))
+@pytest.mark.parametrize("panel, view", _params({}))
 def test_modebar_follows_the_text_color(page, served, panel, view):
     p = _open(page, served, panel, view)
     modebar = "(s) => document.querySelector(s)._fullLayout.modebar.activecolor"
@@ -290,9 +290,7 @@ def _axes_3d(page, p):
     return page.evaluate(AXES_3D, p.plot)
 
 
-@pytest.mark.parametrize("panel, view", _params(
-    _everywhere("rows 30-32: the Count Plot's Axes fields are dead in 3D (applyPlotStyle skips the scene)", "cell-count")
-    | _everywhere("rows 30-32: Cell-Gene has no Tick labels, Axis titles or Grid lines field in 3D", "cell-gene")))
+@pytest.mark.parametrize("panel, view", _params({}))
 def test_axes_fields_act_in_3d(page, served, panel, view):
     p = _open(page, served, panel, view)
     p.labels_rest(page)

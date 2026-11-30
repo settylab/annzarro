@@ -28,7 +28,7 @@
 import { createPopover } from '../../ui/popover.js';
 import {
     sectionsOf, readField, writeField, defaultOf, helpOf, isSet, pickLook, adoptLook, resolveStyle, applyPreset, PRESETS, PRESET_LABELS,
-    placeholderOf, shownOf, disabledOf, toPercent, fromPercent, resettable, readMargins, writeMargins, hasOwnPresets, readAuto, writeAuto
+    placeholderOf, shownOf, disabledOf, hasDisabledRule, toPercent, fromPercent, resettable, readMargins, writeMargins, hasOwnPresets, readAuto, writeAuto
 } from './options-schema.js';
 import { exportSettings } from './plot-style.js';
 import { SLIDER_STEPS, valueAt, trackValue } from '../../utils/slider-scales.js';
@@ -458,7 +458,7 @@ export function mountPlotOptions(ctx) {
     function resetSection(sec) {
         const now = config();
         let next = now;
-        for (const f of resettable(sec.fields)) next = f.type === 'margins' ? writeMargins(next, f, { sides: defaultOf(f, kind), unlinked: false }, kind) : writeField(next, f, null, kind);
+        for (const f of resettable(sec.fields)) next = f.type === 'margins' ? writeMargins(next, f, { sides: defaultOf(f, kind, now), unlinked: false }, kind) : writeField(next, f, null, kind);
         if (sec.fields.some((f) => f.copy !== false && f.look !== false) && now.styleDefault === true) delete next.styleDefault;
         if (JSON.stringify(next) === JSON.stringify(now)) return;
         ctx.commit(next, `reset ${sec.title.toLowerCase()}`);
@@ -469,9 +469,9 @@ export function mountPlotOptions(ctx) {
         const c = config();
         const env = { panelId, kind };
         for (const { field, input, wrap, auto, margins, scaled } of controls.values()) {
-            const hide = typeof field.when === 'function' ? !field.when(c) : false;
+            const hide = typeof field.when === 'function' ? !field.when(c, kind) : false;
             wrap.hidden = hide;
-            const off = disabledOf(field, c, env);
+            const off = disabledOf(field, c, env, kind);
             if (margins) { paintMargins(field, c, margins, off); continue; }
             if (scaled) { paintScaled(field, c, scaled, off); continue; }
             const v = readField(c, field, kind);
@@ -482,6 +482,13 @@ export function mountPlotOptions(ctx) {
             // a disabled control says why in its help line (`quiet`: only in its tooltip, another field of the group has the line)
             if (helpEl && field.disabled && !field.quiet) helpEl.textContent = off || helpOf(field, kind);
             if (field.disabled) { if (off) input.title = off; else input.removeAttribute('title'); }
+            // a control its kind's rule switches off (a pie has no axes) says why, on a line of its own, and in its tooltip
+            if (!field.disabled && hasDisabledRule(kind)) {
+                let why = wrap.querySelector('.az-pop-why');
+                if (off && !why) { why = el('small', { class: 'az-pop-help az-pop-why' }); wrap.append(why); }
+                if (why) { why.textContent = off; why.hidden = !off; }
+                if (off) { input.title = off; input.dataset.why = '1'; } else if (input.dataset.why) { input.removeAttribute('title'); delete input.dataset.why; }
+            }
             if (field.type === 'check') input.checked = v === null && shown !== undefined ? !!shown : !!v;
             else if (field.type === 'range') {
                 // an unset range with a placeholder: the box is empty and shows it; the slider stands at stepFrom, else at
@@ -516,7 +523,7 @@ export function mountPlotOptions(ctx) {
             }
             if (field.type === 'text' && field.placeholder) input.placeholder = String(placeholderOf(field, c, env) ?? '');
             if (field.type === 'number') {
-                const ph = placeholderOf(field, c, env) ?? (defaultOf(field, kind) !== null ? defaultOf(field, kind) : null);
+                const ph = placeholderOf(field, c, env) ?? (defaultOf(field, kind, c) !== null ? defaultOf(field, kind, c) : null);
                 if (ph !== null) input.placeholder = String(ph); else input.removeAttribute('placeholder');
                 const from = typeof field.stepFrom === 'function' ? field.stepFrom(c, env) : typeof field.stepFrom === 'number' ? field.stepFrom : field.stepFrom ? ph : null;
                 if (from !== null) input.dataset.stepFrom = String(from); else delete input.dataset.stepFrom;

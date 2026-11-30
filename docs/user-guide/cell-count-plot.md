@@ -44,7 +44,7 @@ leaves the panel's layout as it is and closes with its button, its **×**, Escap
 | Presets | **Default** (the session default, or the built-in look), **Publication** (white, black text and lines, Arial 16, no grid), **Bare** (no grid, axis lines or legend) |
 | Text | **Font**, **Font size**, **Text color**, **Plot title**, **Title size** |
 | Background | **Background** |
-| Axes | **Grid lines** (on by default), **Grid color**, **Grid line width**, **Axis lines**, **Axis color**, **Axis line width**, **Tick marks**, **Axis titles**, **Tick labels**, **Zero lines**, **Ticks per axis** (the count axis; a category axis keeps one tick per level) |
+| Axes | **Grid lines** (on by default), **Grid color**, **Grid line width**, **Axis lines**, **Axis color**, **Axis line width**, **Tick marks**, **Axis titles**, **Tick labels**, **Zero lines**, **Ticks per axis** (the count axis; a category axis keeps one tick per level). They act in 3D too, on the scene's three axes (the height axis for **Zero lines** and **Ticks per axis**). A control the plot cannot act on is greyed out with its reason: "This plot has no axes." (a pie, a Venn), "This plot has no legend.", "Not drawn in 3D." |
 | Legend | **Show legend**, **Title**, **Position** (right, bottom, top or left), **Space** (at most this share of the width for a legend beside the plot; longer labels are cut short, with the full name in hover), **Column gap**, **Columns**, **Entries, at most** (25) |
 | Margins | Room added on each side, in px |
 | Export | **PNG**, **SVG**, **JPEG**, **WEBP**, **Copy** (the image to the clipboard); **Width** and **Height** (empty: the size on screen), **2x resolution**; **Download CSV**, the plotted table |

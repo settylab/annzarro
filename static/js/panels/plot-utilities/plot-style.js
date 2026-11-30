@@ -27,6 +27,9 @@
 import { LEGEND_POSITIONS as PLACES } from '../../utils/legend-options.js';
 import { isRealName } from '../../utils/legend-entries.js';
 import { resolveStyle } from './options-schema.js';
+import { axisLook, labelFlags } from './axis-style.js';
+import { sceneLabels, DEFAULT_CAMERA } from '../../utils/scene-3d.js';
+import { modebarOf } from '../../utils/plot-theme.js';
 
 const PROXY = 'az-legend';
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
@@ -156,6 +159,28 @@ function countLegend(figure, s) {
     return { entries: n, shown: shown.length, more, proxies: true };
 }
 
+/** The Axes fields on a 3D scene: its three axes, and its labels and titles (annotations, switched through the label spec). */
+function styleScene(figure, s, kind) {
+    const L = figure.layout;
+    const scene = { ...L.scene };
+    for (const dim of ['x', 'y', 'z']) {
+        const key = `${dim}axis`;
+        if (!scene[key]) continue;
+        const look = axisLook(s, { kind, scene: true, dim, axis: scene[key] });
+        if (Object.keys(look).length) scene[key] = { ...scene[key], ...look };
+    }
+    L.scene = scene;
+    // Tick labels and Axis titles: the labels of the category axes and the height's are annotations placed by sceneLabels
+    const spec = figure.labels3d;
+    if (spec && (s.tickLabels === false || s.axisTitles === false)) {
+        const flags = labelFlags(s);
+        spec.x = { ...spec.x, ...flags };
+        spec.y = { ...spec.y, ...flags };
+        if (spec.zTicks) { spec.showZLabels = flags.showLabels; spec.showZTitle = flags.showTitle; }
+        scene.annotations = sceneLabels(spec, scene.camera || DEFAULT_CAMERA);
+    }
+}
+
 /**
  * Put the style on a figure the panel's builder made. Edits `figure` in place and returns it.
  * @param {{data: Object[], layout: Object}} figure
@@ -172,6 +197,8 @@ export function applyPlotStyle(figure, style, kind) {
     // Text
     L.font = { ...(L.font || {}), family: s.fontFamily, size: s.fontSize };
     if (s.textColor) { L.font.color = s.textColor; axisText(L, s.textColor); }
+    // the modebar takes the text color drawn: the user's Text color, else the theme's (the builder's layout font has it)
+    if (L.font.color) L.modebar = modebarOf(L.font.color);
     if (kind === 'cell-count' && s.plotTitle) L.title = { text: esc(s.plotTitle) };
     if (L.title && L.title.text) {
         L.title = { ...L.title, font: { ...(L.title.font || {}), size: titleSizeOf(s), ...(s.textColor ? { color: s.textColor } : {}) } };
@@ -184,32 +211,11 @@ export function applyPlotStyle(figure, style, kind) {
         if (is3d) L.scene = { ...L.scene, bgcolor: s.bgColor };
     }
 
-    // Axes: grid lines
+    // Axes: the same fields on a 2D axis and on the axes of a 3D scene (axis-style.js)
     if (!is3d) {
-        for (const key of axisKeys(L, kind)) {
-            const axis = { ...L[key] };
-            if (!s.grid) axis.showgrid = false;
-            else if (kind === 'cell-gene') axis.showgrid = true;
-            if (s.gridColor) axis.gridcolor = s.gridColor;
-            axis.gridwidth = s.gridWidth;
-            // axis lines and tick marks (both kinds); the count plot's titles, tick labels, zero lines and tick count
-            axis.showline = !!s.axisLines;
-            if (s.axisLines) {
-                axis.linewidth = s.axisWidth;
-                if (s.axisColor) axis.linecolor = s.axisColor;
-            }
-            if (s.tickMarks) {
-                axis.ticks = 'outside';
-                if (s.axisColor) axis.tickcolor = s.axisColor;
-            }
-            if (kind === 'cell-count') {
-                if (s.axisTitles === false && axis.title) axis.title = { ...(typeof axis.title === 'object' ? axis.title : {}), text: '' };
-                if (s.tickLabels === false) axis.showticklabels = false;
-                if (s.zeroLines === false) axis.zeroline = false;
-                if (s.tickCount && !axis.tickvals) axis.nticks = s.tickCount;
-            }
-            L[key] = axis;
-        }
+        for (const key of axisKeys(L, kind)) L[key] = { ...L[key], ...axisLook(s, { kind, axis: L[key] }) };
+    } else {
+        styleScene(figure, s, kind);
     }
 
     // Margins: added to the builder's

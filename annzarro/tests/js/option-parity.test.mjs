@@ -50,10 +50,6 @@ const ONLY = Object.freeze({
     groupLabels: { has: CG, row: '18', why: 'Q2' },
     footprint3d: { has: CC, row: '12, 43', why: 'in dots the footprint is Size (justified); in a heatmap the Cell-Gene Plot lacks it (row 43)' },
     // ---- gaps (rows 25 to 46)
-    tickLabels: { has: CC, row: '30', gap: 'Cell-Gene gains Tick labels (all axes; acts in 3D)' },
-    axisTitles: { has: CC, row: '31', gap: 'Cell-Gene gains Axis titles (3D)' },
-    zeroLines: { has: CC, row: '38', gap: 'Cell-Gene gains Zero lines (3D)' },
-    tickCount: { has: CC, row: '39', gap: 'Cell-Gene gains Ticks per axis (3D)' },
     lighting3d: { has: CC, row: '40', gap: 'Cell-Gene gains Lighting' },
     axisBox3d: { has: CC, row: '41', gap: 'Cell-Gene gains Axis box' },
     zTitle3d: { has: CC, row: '42', gap: 'Cell-Gene gains Height title' },
