@@ -41,7 +41,7 @@ import { longCsv } from '../../utils/cell-gene-model.js';
 import { groupingColours } from '../../utils/grouping-colours.js';
 import { createPopover } from '../../ui/popover.js';
 import { createMapStrip, reverseText } from '../../ui/map-preview.js';
-import { registerPanelFields, registerDisabled } from '../plot-utilities/options-schema.js';
+import { registerPanelFields, registerDisabled, drawnIn3d } from '../plot-utilities/options-schema.js';
 import { mountPlotOptions } from '../plot-utilities/options-popover.js';
 import { createRangeBoxes, drawnRange } from '../../ui/range-boxes.js';
 import { createRangeSlider } from '../../ui/range-slider.js';
@@ -250,10 +250,10 @@ const NOT_IN_3D = new Set(['legendSpace', 'legendColumns', 'legendMax', 'section
 /** The strip legend's own controls: with Color strips none, or the Strip legend off, there is no strip legend to lay out or to switch. */
 const STRIP_LEGEND = new Set(['legendColumns', 'legendMax']);
 
-registerDisabled('cell-gene', (field, c) => {
-    if (c.view === '3d' && NOT_IN_3D.has(field.id)) return VOCABULARY.plotOptionsWhy.notIn3d;
+registerDisabled('cell-gene', (field, c, env) => {
+    if (drawnIn3d(c, env) && NOT_IN_3D.has(field.id)) return VOCABULARY.plotOptionsWhy.notIn3d;
     const noStrips = c.colorStrips === 'none';
-    if ((noStrips && field.id === 'strips') || ((noStrips || (c.legend && c.legend.strips === false)) && STRIP_LEGEND.has(field.id))) return VOCABULARY.plotOptionsWhy.noLegend;
+    if ((noStrips && field.id === 'strips') || ((noStrips || (c.legend && c.legend.strips === false)) && STRIP_LEGEND.has(field.id))) return VOCABULARY.plotOptionsWhy.noStripLegend;
     return '';
 });
 
@@ -683,7 +683,7 @@ function mount(slot, ctx) {
         sections: { 'panel:dots': { title: WO.heading.dots, when: dotsMode }, 'panel:sections': { title: WO.heading.sections },
             'panel:annotations': { title: WO.heading.totals } },
         exportImage: ctx.exportImage, copyImage: ctx.copyImage, plotSize: ctx.plotSize, plot: ctx.plot, csv: downloadCsv, canExport: () => !!ctx.drawn(),
-        exportOff: ctx.exportOff,
+        exportOff: ctx.exportOff, facts: ctx.facts,
         classes: { export: 'cgene-export', exportBtn: 'cgene-export-btn', csv: 'cgene-csv-btn' }
     });
 

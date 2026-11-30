@@ -154,11 +154,11 @@ function setPlot(k, mode, extra = {}) {
 // ------------------------------------------------------------------------------------------------ Count Plot builders
 
 /** The Count Plot's figure as panels/cell-count.js draw() makes it, for a `made` fixture and the config shown. */
-function countFigure(made, config) {
+function countFigure(made, config, how = {}) {
     const look = resolveStyle(config, 'cell-count');
     const opts = { options: CM.drawOptions(config), words, inputNames, palette: PALETTE, theme: styleTheme(look, PLOT_PALETTES.light), measureSource: 'score' };
     const fig = made.sets ? DS.buildFigure(made.sets(config), opts.theme, { width: 900 })
-        : config.view === '3d' ? D3.figure3d(config, made.table, { ...opts, view3d: CO.view3dOptions(look) })
+        : config.view === '3d' && !how.force2d ? D3.figure3d(config, made.table, { ...opts, view3d: CO.view3dOptions(look) })
         : ['density', 'density2d'].includes(config.mode) ? DD.densityFigure(config, made.table, opts)
         : D.countFigure(config, made.table, opts);
     return applyPlotStyle(fig, look, 'cell-count');
@@ -167,7 +167,7 @@ function countFigure(made, config) {
 // ------------------------------------------------------------------------------------------------ Cell-Gene Plot builders
 
 /** A drawing model of the panel: 3 genes by 2 groups, colored (and sized in dots), with the options' extras as the panel adds them. */
-function geneModel(config) {
+function geneModel(config, opts = {}) {
     const rows = 3;
     const groups = 2;
     const color = new Float64Array(rows * groups);
@@ -198,7 +198,7 @@ function geneModel(config) {
         model.annotations.strips = [{ title: 'Group', colours: ['#e41a1c', '#377eb8'], levels: ['group 0', 'group 1'],
             legend: [{ label: 'group 0', colour: '#e41a1c' }, { label: 'group 1', colour: '#377eb8' }] }];
     }
-    if (config.view === '3d') {
+    if (config.view === '3d' && !opts.force2d) {
         model.view = '3d';
         model.height = { same: true, values: color, ...extras.height };
         if (config.camera) model.camera = config.camera;
@@ -206,9 +206,9 @@ function geneModel(config) {
     return model;
 }
 
-function geneFigure(made, config) {
+function geneFigure(made, config, opts = {}) {
     const look = resolveStyle(config, 'cell-gene');
-    const fig = G.buildFigure(geneModel(config), styleTheme(look, PLOT_PALETTES.light));
+    const fig = G.buildFigure(geneModel(config, opts), styleTheme(look, PLOT_PALETTES.light));
     return applyPlotStyle(fig, look, 'cell-gene');
 }
 
@@ -228,13 +228,22 @@ function geneFigure(made, config) {
 function countCase(mode, view, variant, made, legend) {
     const config = made.config || { mode };
     return { id: `cell-count-${mode}${view === '3d' ? '-3d' : ''}${variant ? `-${variant}` : ''}`, group: `cell-count:${mode}:${view}`, kind: 'cell-count',
-        mode, view, legend, base: config, build: (c) => countFigure(made, c) };
+        mode, view, legend, base: config, build: (c, opts) => countFigure(made, c, opts) };
 }
 function geneCase(mode, view, strips) {
     // a case with no strips says so in its configuration (Color strips: none), as a plot with no strips does
     const base = { mode, ...(view === '3d' ? { view: '3d' } : {}), ...(strips ? {} : { colorStrips: 'none' }) };
     return { id: `cell-gene-${mode}${view === '3d' ? '-3d' : ''}${strips ? '-legend' : ''}`, group: `cell-gene:${mode}:${view}`, kind: 'cell-gene',
-        mode, view, legend: strips, base, build: (c) => geneFigure({ strips }, c) };
+        mode, view, legend: strips, base, build: (c, opts) => geneFigure({ strips }, c, opts) };
+}
+
+/**
+ * The case `c` (a 2D one) as a stored 3D that is drawn in 2D because it is over the bar cap: its configuration says `view: '3d'`, the panel
+ * says it drew 2D (`env.drawn3d` false), and the figure is the 2D one. Its controls must follow the drawn view.
+ */
+function overTheCap(c) {
+    return { ...c, id: `${c.id}-over-the-cap`, group: `${c.group}:over-the-cap`, view: '3d-over-cap', base: { ...c.base, view: '3d' }, env: { drawn3d: false },
+        build: (cfg) => c.build(cfg, { force2d: true }) };
 }
 
 /** Every case, in a fixed order. */
@@ -264,7 +273,10 @@ export const CASES = Object.freeze([
     geneCase('dots', '3d', false),
     geneCase('dots', '3d', true),
     geneCase('heatmap', '3d', false),
-    geneCase('heatmap', '3d', true)
+    geneCase('heatmap', '3d', true),
+    // a stored 3D drawn in 2D over the bar cap
+    overTheCap(countCase('heatmap', '2d', '', rect('heatmap'), false)),
+    overTheCap(geneCase('heatmap', '2d', false))
 ]);
 
 /** The figure of `c` with `patch` (a configuration fragment) laid over its base configuration. */
@@ -302,7 +314,8 @@ export function patchOf(kind, values, base = {}) {
 
 export const shows = (c, f) => {
     const cfg = patchOf(c.kind, NEEDS[f.id] || {}, c.base);
-    return (typeof f.when !== 'function' || f.when(cfg, c.kind)) && disabledOf(f, cfg, { kind: c.kind }) === '';
+    const env = { kind: c.kind, ...(c.env || {}) };
+    return (typeof f.when !== 'function' || f.when(cfg, c.kind, env)) && disabledOf(f, cfg, env) === '';
 };
 
 /** The fields the pop-over would show for `c`: its `when` is true or absent and `disabledOf` is empty. Export is not counted (it acts on the export). */

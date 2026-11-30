@@ -1015,6 +1015,8 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
                 // the matrix drawn, for the 3D cap; the image export of Plot Options
                 shape: () => (_shown ? { rows: _shown.rows, groups: _shown.groups } : null),
                 exportOff: (format) => (_scene ? _scene.exportOff(format) : ''),
+                // what is drawn: a stored 3D over the bar cap is drawn in 2D, and the controls follow the view on screen
+                facts: () => (_shown && _shown.model ? { drawn3d: _shown.model.view === '3d' } : {}),
                 exportImage: (format, settings = {}) => { if (_dom && _shown) exportPlot(_dom.plot, format, settings, 'full'); },
                 copyImage: (settings) => { if (_dom && _shown) copyPlotToClipboard(_dom.plot, settings); },
                 // the shared Plot Options (WP-5a): a whole configuration as one undoable step, or (the session default

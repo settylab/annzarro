@@ -69,8 +69,8 @@ const FONT_FAMILIES = FONT_CHOICES;
 const LEGEND_COLUMNS_MAX = 8;
 
 /** `when` of a field the Cell-Gene Plot offers only in 3D (its 2D axes are categories without a title, a zero line or a tick count); the Count Plot always. */
-function scene3dOnForCellGene(config, kind) {
-    return kind !== 'cell-gene' || !!config && config.view === '3d';
+function scene3dOnForCellGene(config, kind, env) {
+    return kind !== 'cell-gene' || drawnIn3d(config, env);
 }
 
 /** The common fields. Labels are interface text in US spelling; the panel's own are its vocabulary's. */
@@ -279,13 +279,22 @@ export function shownOf(field, config, env) {
     return hint(field, 'shown', config, env);
 }
 
+/**
+ * Whether the plot is drawn in 3D now. A panel says what it drew (`env.drawn3d`: its 3D gate may have drawn a stored 3D in 2D,
+ * over the bar cap); before anything is drawn, and in Node, it is the stored view.
+ */
+export function drawnIn3d(config, env) {
+    if (env && typeof env.drawn3d === 'boolean') return env.drawn3d;
+    return !!config && config.view === '3d';
+}
+
 const _disabledRules = new Map();
 
 /**
  * A kind's rule for the controls that cannot act in the plot as it is (plot unification M3; a control that cannot act says why):
- * `rule(field, config) -> string` is the sentence ('' when the control acts). A disabled field keeps its stored value.
+ * `rule(field, config, env) -> string` is the sentence ('' when the control acts). A disabled field keeps its stored value.
  * @param {string} kind
- * @param {(field: Object, config: Object) => string} rule
+ * @param {(field: Object, config: Object, env: Object) => string} rule
  */
 export function registerDisabled(kind, rule) {
     _disabledRules.set(kind, rule);
@@ -299,7 +308,7 @@ export function disabledOf(field, config, env, kind = env && env.kind) {
     const v = hint(field, 'disabled', config, env);
     if (v) return typeof v === 'string' ? v : 'Not available now.';
     const rule = kind && _disabledRules.get(kind);
-    return rule ? rule(field, isObject(config) ? config : {}) || '' : '';
+    return rule ? rule(field, isObject(config) ? config : {}, env || {}) || '' : '';
 }
 
 /** A field's stored fraction as the percent a `percent` range shows, and back. */

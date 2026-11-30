@@ -107,6 +107,7 @@ function stepLabel(field, value) {
  * @param {() => {width?: number, height?: number}} [ctx.plotSize]
  * @param {() => void} [ctx.csv] - Download CSV
  * @param {() => boolean} [ctx.canExport] - whether there is a drawing to export
+ * @param {() => Object} [ctx.facts] - what the panel drew now (`{drawn3d}`), for the controls that follow the view on screen
  * @param {(format: string) => string} [ctx.exportOff] - why a format is off now ('' when it is not)
  * @param {{export?: string, exportBtn?: string, csv?: string}} [ctx.classes] - the panel's own class names (test hooks)
  * @param {() => (HTMLElement|null)} [ctx.plot] - the graph: its modebar camera exports at the size and scale set here
@@ -467,9 +468,10 @@ export function mountPlotOptions(ctx) {
     // ---------------------------------------------------------------- paint
     function paint() {
         const c = config();
-        const env = { panelId, kind };
+        // what the panel drew (its 3D gate may have drawn a stored 3D in 2D): the controls follow the view on screen, not the stored one
+        const env = { panelId, kind, ...(ctx.facts ? ctx.facts() : {}) };
         for (const { field, input, wrap, auto, margins, scaled } of controls.values()) {
-            const hide = typeof field.when === 'function' ? !field.when(c, kind) : false;
+            const hide = typeof field.when === 'function' ? !field.when(c, kind, env) : false;
             wrap.hidden = hide;
             const off = disabledOf(field, c, env, kind);
             if (margins) { paintMargins(field, c, margins, off); continue; }
@@ -535,7 +537,7 @@ export function mountPlotOptions(ctx) {
             const own = sec.panel ? panelSections[id] : null;
             const fields = sec.fields;
             const anyShown = (own && own.element) || fields.some((f) => controls.has(f.id) && !controls.get(f.id).wrap.hidden) || id === 'export' || id === 'apply' || id === 'presets';
-            details.hidden = !anyShown || (own && typeof own.when === 'function' && !own.when(c));
+            details.hidden = !anyShown || (own && typeof own.when === 'function' && !own.when(c, env));
             if (own && typeof own.paint === 'function') own.paint();
             const reset = details.querySelector('.az-pop-reset');
             if (reset) reset.disabled = !resettable(fields).some((f) => isSet(c, f, kind));
