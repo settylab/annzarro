@@ -83,7 +83,7 @@ _SOURCE_FIELDS = {
     "obs": ("type", "key"),
     "obsm": ("type", "key", "column"),
     "layer": ("type", "key", "column"),
-    "obsp": ("type", "key", "column"),
+    "obsp": ("type", "key", "column", "row"),
     "table": ("type", "ref", "key"),
     "gene-score": ("type", "key", "column", "layer", "recipe"),
     "cell-group": ("type", "key", "recipe"),

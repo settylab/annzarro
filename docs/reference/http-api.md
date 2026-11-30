@@ -117,6 +117,10 @@ These are the routes one click uses. All are `GET`, all accept `If-None-Match` a
 | `/data/var` | `var` columns | `columns=<name>[,...]`, optional `cols=` (gene indices); one column: `format=f32`, `categorical=codes` | none |
 | `/data/uns/<key>` | one `uns` entry, decoded: string, number, list or (for a group) a dict | `/data/uns/leiden_colors`, `/data/uns/neighbors/params/n_neighbors` | uns key, `/` for nesting |
 
+A row of an obsp matrix over millions of cells is asked for with `format=sparse`: `GET /data/obsp/<key>?dataset_path=...&rows=<cell>` (or `dataset_rows=<row>`) returns `{"format": "sparse", "n": <cells shown>, "columns": [...], "data": [...]}`, the cells that have a stored value and those values; every other cell has none. One row only, and no `cols=`. A row-compressed (csr) matrix reads the row alone. A column-compressed (csc) one is found by looking at all its stored entries, and is refused with `422 obsp_row_too_costly` above `limits.obsp_row_scan_max_entries`; a dense matrix is refused with `413 read_too_large` when one row is over `server.max_read_mb`. The large Cell Plot uses it to color by an obsp row.
+
+An obsp source of a grouping (`{"type": "obsp", "key": ..., "column": <cell name or row>}`) may name its cell by `row` (a dataset row) instead of `column`; that needs neither the cell names nor the `limits.obsp_source_max_cells` cap.
+
 JSON replies are `{"data": ..., <identifying fields>}`. A 2-D slice keeps its shape (a gene
 column is a list of one-element lists); `obs`/`var` reply `{"data": {"<column>": [...]}}` plus
 `"categories": {"<column>": [...]}` for categoricals.
