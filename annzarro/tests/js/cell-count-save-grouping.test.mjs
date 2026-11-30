@@ -186,11 +186,9 @@ test('an input with no such stand-in gives none: a number, a binned column, a ta
     assert.equal(from({ mode: 'bar', x: obs('cell_type') }, 'split'), null);
 });
 
-test('an input that leaves its unticked levels out is refused, with the reason, until the grouping axis does the same', () => {
-    const W = VOCABULARY.order;
+test('an input that leaves its unticked levels out has its stand-in: kept levels and rest exclude are copied (the grouping axis leaves those cells out as the column does)', () => {
     const p = obs('cell_type', { levels: ['c:T cell', 'c:B cell'], rest: 'exclude' });
-    assert.equal(G.switchRefusal(p, W), W.keepsRestOut);
-    assert.equal(G.switchRefusal(obs('cell_type', { levels: ['c:T cell'] }), W), '');
-    assert.equal(G.switchRefusal(obs('cell_type'), W), '');
-    assert.equal(from({ mode: 'bar', x: p }, 'x'), null);
+    const got = from({ mode: 'bar', x: p }, 'x');
+    assert.ok(got);
+    assert.deepEqual([got.recipe.partitionings[0].levels, got.recipe.partitionings[0].rest], [['c:T cell', 'c:B cell'], 'exclude']);
 });

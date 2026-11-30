@@ -192,7 +192,9 @@ export function groupingOrder(recipe, reading, names, extra = {}) {
     };
     if (oneFactor) {
         const info = infos[0] || {};
-        for (const id of Array.isArray(info.levels) ? info.levels : []) add([id]);
+        // a level that has cells and is no group was hidden as a small group (it has cells): not an empty group
+        const levels = Array.isArray(info.levels) ? info.levels : [];
+        levels.forEach((id, k) => { if (!(Array.isArray(info.counts) && info.counts[k] > 0)) add([id]); });
     }
     for (const key of order && Array.isArray(order.keys) ? order.keys : []) add(key);
     // every entry with a key places its group; one that a group with cells has is that group's, and `add` skips it

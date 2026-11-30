@@ -24,7 +24,6 @@ import { cellGroupType } from '../../utils/cell-group-source.js';
 import { tickAll, tickNone, setRest, BINNING_SLOT, TABLE_SOURCE } from '../cell-grouping/factors.js';
 import { countLevelRows, countTick, untickEmpty, emptyTicked, visibleLevelRows, isGroupingAxis, plotLine } from './levels.js';
 import { orderSection, orderPush } from '../../ui/order-section.js';
-import { switchRefusal } from './save-grouping.js';
 import { getSource } from '../../utils/source-registry.js';
 import { isAggregate, displayTypeIn, isGroupingSetting, groupingEntry, GROUPING_ENTRY, clearSetting, applyAfter, decodeSet, encodeSet, startSet, startItem } from '../../utils/axis-aggregate.js';
 import { createPopover } from '../../ui/popover.js';
@@ -535,8 +534,6 @@ export function createControls({ D, id, model, on }) {
             const row = C.rows[field] || field;
             const edit = el('button', { type: 'button', class: 'btn btn-sm btn-outline-primary az-pop-order__edit ccnt-make-grouping',
                 on: { click: () => { entry.pop.close('button'); on.makeGrouping(field); } } }, O.edit);
-            const refusal = switchRefusal(p, O);
-            if (refusal) { edit.disabled = true; edit.title = refusal; }
             return [el('details', { class: 'az-pop-section az-pop-order', open: true }, el('summary', { class: 'az-pop-section__title', text: O.sectionCount }),
                 el('div', { class: 'az-pop-section__body' }, el('p', { class: 'az-pop-help', text: O.columnHelp }), edit,
                     el('p', { class: 'az-pop-help', text: O.makes(p.source.key, row) })))];
