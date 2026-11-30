@@ -20,7 +20,6 @@ import shutil
 import socket
 import subprocess
 import sys
-import time
 import urllib.parse
 import urllib.request
 
@@ -29,6 +28,7 @@ import pytest
 import scipy.sparse as sp
 
 from annzarro.tests import zarr_compat
+from annzarro.tests.browser.test_axis_title_restore import _start
 from annzarro.tests.browser.waits import expect_stays
 from annzarro.tests.core.cell_sources_store import _sparse
 
@@ -74,24 +74,7 @@ def server(tmp_path_factory):
     _sparse(obsp, "knn_csc", _knn(), "csc")
     zarr_compat.consolidate(str(store))
     home = tmp_path_factory.mktemp("home")
-    cfg = home / "large.yaml"
-    cfg.write_text("ui:\n  defaults:\n    large_plot_points: 100\nlimits:\n  obsp_row_scan_max_entries: 100\n")
-    port = _free_port()
-    env = dict(os.environ, ANNZARRO_HOME=str(home), ANNZARRO_HEADLESS="1",
-               PYTHONPATH=REPO + os.pathsep + os.environ.get("PYTHONPATH", ""))
-    proc = subprocess.Popen([sys.executable, "-m", "annzarro.cli", "start", "--config", str(cfg), "--host", "127.0.0.1",
-                             "--port", str(port), "--data-dir", str(data), "--no-browser", "--auth-disabled"],
-                            env=env, cwd=REPO, stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT)
-    url = f"http://127.0.0.1:{port}"
-    for _ in range(120):
-        try:
-            urllib.request.urlopen(url + "/api/v1/config", timeout=1)
-            break
-        except OSError:
-            time.sleep(min(0.5, 0.1 * (_ + 1)))
-    else:
-        proc.kill()
-        pytest.fail("server did not start")
+    proc, url = _start(home, 100, data_dir=str(data), extra_config="limits:\n  obsp_row_scan_max_entries: 100\n")
     yield url, str(store)
     proc.terminate()
     proc.wait(10)
