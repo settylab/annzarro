@@ -18,6 +18,7 @@ import { pointTraces, pointsNote, POINT_SIZE } from './density-points.js';
 import { normalizeHex } from '../../utils/plot-theme.js';
 import { tableLevelColour } from '../../utils/grouping-colours.js';
 import { VOCABULARY } from '../../utils/vocabulary.js';
+import { plotlyText } from '../../utils/escape-html.js';
 
 /** The modes this module draws. */
 // export-unused-ok: C2a offers the density modes that draw here
@@ -28,7 +29,8 @@ const WORDS = VOCABULARY.countPlot.density;
 
 const CONTOURS = 6;
 
-const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+// a name as Plotly's text: tags, entities and %{...} are literal (utils/escape-html.js); this plot also writes `>` as an entity
+const esc = (s) => plotlyText(s).replace(/>/g, '&gt;');
 const shown = (h) => String(Number(h.toPrecision(2)));
 const adjustShown = (a) => (Number.isInteger(a) ? a.toFixed(1) : String(a));
 

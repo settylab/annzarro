@@ -27,9 +27,11 @@
 import { LEGEND_POSITIONS as PLACES } from '../../utils/legend-options.js';
 import { isRealName } from '../../utils/legend-entries.js';
 import { resolveStyle } from './options-schema.js';
+import { plotlyText } from '../../utils/escape-html.js';
 
 const PROXY = 'az-legend';
-const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+// a name as Plotly's text: tags, entities and %{...} are literal (utils/escape-html.js)
+const esc = plotlyText;
 const fmt = (n) => n.toLocaleString('en-US');
 
 /** The "+ k more" line of a capped legend. */

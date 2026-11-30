@@ -11,6 +11,7 @@
  */
 
 import { isProviderType, settingTitle } from './source-registry.js';
+import { plotlyText } from './escape-html.js';
 
 /**
  * Shorten `text` in the middle with an ellipsis until `fits(candidate)`.
@@ -44,6 +45,14 @@ export function middleEllipsis(text, fits) {
  * @returns {string}
  */
 export function colourTitle(color) {
+    if (!color || !color.key) return '';
+    // for a Plotly title: the names in it are text, and the two lines of a provider's title are Plotly's <br>
+    if (isProviderType(color.type)) return settingTitle(color, '\n').split('\n').map(plotlyText).join('<br>');
+    return plotlyText(colourTitleText(color));
+}
+
+/** The same title as plain text, for the page itself (a tooltip): names as they are, a provider's two lines apart by '<br>'. */
+export function colourTitleText(color) {
     if (!color || !color.key) return '';
     const { type, key, column } = color;
     // a provider's source is named by its entity's title (its load keeps it in the setting); a score's in two

@@ -49,6 +49,7 @@ with the release after it. Older releases are listed on
 - **Unticking and ticking a level of a plain column no longer moves its bar.** A level you tick again returns to its place in the column's order instead of going last; to put levels in another order, use a Cell Grouping.
 - **Cell Count Plot in 3D: label side, justification, rotation and padding, as in the Cell-Gene Plot; labels follow while the plot is turned.** **Plot Options** has **Label side**, **Label justification**, **Label rotation** (with **Label angle**) and **Label padding** in its 3D section, stored in links and panel sets as the Cell-Gene Plot stores them, and the names change edge and angle while you drag the scene, not only when you let go. The Cell-Gene Plot's controls are renamed the same way (they were **Side**, **Justify**, **Rotation**, **Angle** and **Padding**).
 
+- **A panel set name with `<`, `>` or `=` is refused in the Save dialog, with a message.** It used to be cleaned silently (`a<b` was saved as `ab`).
 ### Fixed
 - **Edit names and order… no longer hangs the page.** In a workspace with a Cell Plot or Cell-Gene Plot coloured by a Cell Grouping, pressing it in a Count Plot's Color by (or any step that makes a grouping) could leave the page unresponsive: the plots' menus kept asking each other to rebuild, for ever. A change that reaches the menus is now sent once, and a chain of them ends after a few rounds.
 - **A Count Plot colours by a grouping in the grouping's order.** With a Cell Grouping as **Color by**, the stack and the legend of a bar plot, the layers of a 2D histogram and the y axis of a 3D bar plot came in the engine's order and ignored a move, **Order ▾** or **Reverse** in the grouping (X and Y already followed it). They follow it now, as the group list shows it, with no reload.
@@ -70,6 +71,7 @@ with the release after it. Older releases are listed on
 
 ### Security
 - **Names in links, panel sets and datasets are shown as text.** A panel title, a panel set's name, a panel id, a column name, a category, or a cell or gene name that contained markup could be run as part of the page instead of being shown. Every place that built markup from such a name now shows it as plain text, and a panel id with anything but letters, digits, `-` and `_` is renamed when a view opens.
+- **Names in plots are shown as typed.** A category, column, cell, gene or group name that held a formatting tag, a link or `%{...}` was drawn as formatting, as a clickable link, or replaced by a value in legends, titles, tick labels and hover text. It now shows exactly as written.
 
 ### Upgrade notes
 - If your configuration sets its own `ui.enabled_panel_types`, every type it omits is now off, not just hidden from the chooser. Panels already in saved panel sets or links of an omitted type show the placeholder until you add the type to the list or switch it on under **Settings**. The list that ships with AnnZarro, and a server with no list of its own, change nothing.

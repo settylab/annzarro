@@ -20,6 +20,7 @@
  * offer Save as grouping (CNT-21) without a lookup. Shapes and annotations export to PNG and SVG with the figure.
  */
 import { fmtFraction } from '../../utils/csv-format.js';
+import { plotlyText } from '../../utils/escape-html.js';
 import { VOCABULARY } from '../../utils/vocabulary.js';
 import { scaleKeys, finiteRange } from './colour.js';
 import { defaultSetColour } from '../../utils/set-colours.js';
@@ -88,7 +89,7 @@ function setName(set) {
 /** What pointing at a region says: the sets it is in, the count and the share of the universe. */
 function regionHover(region, sets, universe) {
     const names = [];
-    for (let s = 0; s < sets.length; s++) if (region.key[s]) names.push(sets[s].name);
+    for (let s = 0; s < sets.length; s++) if (region.key[s]) names.push(plotlyText(sets[s].name));
     const who = names.join(' and ') + (names.length < sets.length ? ' only' : '');
     return `${who}<br>${plain(region.count)} cells (${fmtFraction(region.share)} of ${plain(universe)} cells shown)`;
 }
@@ -176,8 +177,8 @@ function vennFigure(plot, theme, opts) {
         const full = setName(set);
         const cut = full.length > LABEL_CHARS ? `${full.slice(0, LABEL_CHARS - 1)}…` : full;
         return {
-            x: lx + side * 0.15, y: ly, xref: 'x', yref: 'y', text: `${set.letter} · ${cut}`, showarrow: false, captureevents: true,
-            xanchor: side < 0 ? 'right' : (side > 0 ? 'left' : 'center'), hovertext: `${set.letter} · ${full}`,
+            x: lx + side * 0.15, y: ly, xref: 'x', yref: 'y', text: `${set.letter} · ${plotlyText(cut)}`, showarrow: false, captureevents: true,
+            xanchor: side < 0 ? 'right' : (side > 0 ? 'left' : 'center'), hovertext: `${set.letter} · ${plotlyText(full)}`,
             font: { size: 14, color: theme.textColor }
         };
     }) : [];
@@ -233,7 +234,7 @@ function upsetFigure(plot, theme, opts) {
         text: barLabels, textposition: 'outside', cliponaxis: false, hovertext: hover, hoverinfo: 'text', customdata: plot.shown,
         marker: colored
             ? { color: colourValues, ...scaleKeys(opts, 'marker', {}, finiteRange(colourValues)), showscale: true,
-                colorbar: { title: { text: plot.color.label, side: 'right' }, ...(plot.color.kind === 'share' ? { tickformat: '.2~f' } : {}) } }
+                colorbar: { title: { text: plotlyText(plot.color.label), side: 'right' }, ...(plot.color.kind === 'share' ? { tickformat: '.2~f' } : {}) } }
             : { color: theme.noneColor }
     };
     const data = [bars];
@@ -260,10 +261,10 @@ function upsetFigure(plot, theme, opts) {
         { type: 'scatter', mode: 'lines', name: 'links', xaxis: 'x', yaxis: 'y2', x: linkX, y: linkY, hoverinfo: 'skip', line: { width: 3, color: theme.textColor } },
         { type: 'scatter', mode: 'markers', name: 'in', xaxis: 'x', yaxis: 'y2', x: inX, y: inY, hoverinfo: 'skip', marker: { size: 9, color: theme.textColor } },
         { type: 'bar', orientation: 'h', name: 'set sizes', xaxis: 'x2', yaxis: rowsAxis, x: plot.sets.map(s => s.size), y: rows,
-            hovertext: plot.sets.map(s => `${s.name}<br>${plain(s.size)} cells`), hoverinfo: 'text', marker: { color: coloursOf(plot), opacity: 0.85 } }
+            hovertext: plot.sets.map(s => `${plotlyText(s.name)}<br>${plain(s.size)} cells`), hoverinfo: 'text', marker: { color: coloursOf(plot), opacity: 0.85 } }
     );
 
-    const tickText = plot.sets.map(setName);
+    const tickText = plot.sets.map(s => plotlyText(setName(s)));
     const rowsPx = k * ROW_PX;
     const total = BARS_PX + GAP_PX + rowsPx + (narrow ? GAP_PX + rowsPx : 0);
     const frac = (px) => px / total;

@@ -1,4 +1,5 @@
 import { DataManager } from '../../data-manager.js';
+import { plotlyText } from '../../utils/escape-html.js';
 import { RemoteNames } from '../../utils/remote-names.js';
 import { trackHover } from '../../utils/hover-copy.js';
 import { generateDiscreteColors, groupColours } from './colors.js';
@@ -98,15 +99,16 @@ export function flipRelayout(settings, fl) {
 
 /**
  * An axis title: the user's own (Plot Options, or a view link's
- * xaxisTitle / yaxisTitle / zaxisTitle), else type.key.column.
+ * xaxisTitle / yaxisTitle / zaxisTitle), else type.key.column. As Plotly's text: the names in it
+ * are text, not Plotly's tags (utils/escape-html.js).
  */
 export function axisTitle(settings, axis) {
   const custom = settings[`${axis}axisTitle`];
-  if (custom) return custom;
+  if (custom) return plotlyText(custom);
   const a = settings[axis];
   // a provider's source (a gene score) is named by its entity's title, not by the panel id it is stored under
-  if (isProviderType(a.type)) return settingTitle(a, ' · ');
-  return `${a.type}.${a.key}` + (a.column ? `.${a.column}` : '');
+  if (isProviderType(a.type)) return plotlyText(settingTitle(a, ' · '));
+  return plotlyText(`${a.type}.${a.key}` + (a.column ? `.${a.column}` : ''));
 }
 
 /**
@@ -560,8 +562,8 @@ export function attachLazyNames(plotContainer) {
         const trace = p.fullData || (plotContainer._fullData && plotContainer._fullData[p.curveNumber]);
         if (known !== undefined) {
           // the label was drawn before the name was here (an earlier hover)
-          if (trace && Array.isArray(trace.text) && trace.text[p.pointNumber] !== known) {
-            trace.text[p.pointNumber] = known;
+          if (trace && Array.isArray(trace.text) && trace.text[p.pointNumber] !== plotlyText(known)) {
+            trace.text[p.pointNumber] = plotlyText(known);
             redrawHover(plotContainer);
           }
           continue;
@@ -569,7 +571,7 @@ export function attachLazyNames(plotContainer) {
         cells.nameAt(i).then((name) => {
           if (typeof name !== 'string') return;
           for (const t of [trace, plotContainer.data && plotContainer.data[p.curveNumber]]) {
-            if (t && Array.isArray(t.text)) t.text[p.pointNumber] = name;
+            if (t && Array.isArray(t.text)) t.text[p.pointNumber] = plotlyText(name);
           }
           // still on that point: show the name
           const now = plotContainer._hoverdata && plotContainer._hoverdata[0];
@@ -1052,11 +1054,11 @@ export function keptViewRanges(settings) {
       const trace = {
         type: settings.z ? 'scatter3d' : 'scattergl',
         mode: 'markers',
-        name,
+        name: plotlyText(name),
         text: DataManager.cellLabels(indices.map(idx => data[entityKey][idx])),
         customdata: indices.map(idx => data[entityKey][idx]), // Store entity names for click handling
         hovertemplate: `%{text}<br>x: %{x}<br>y: %{y}` + (settings.z ? `<br>z: %{z}` : '')
-          + (hoverLabel !== null ? `<br>${hoverLabel}` : '') + `<extra></extra>`,
+          + (hoverLabel !== null ? `<br>${plotlyText(hoverLabel)}` : '') + `<extra></extra>`,
         x: indices.map(idx => data.x.values[idx]),
         y: indices.map(idx => data.y.values[idx]),
         marker: {
@@ -1129,7 +1131,7 @@ export function keptViewRanges(settings) {
           trace.hovertemplate = '';
         } else {
           trace._azLabels = indices.map(idx => String(categories[slotOf[idx]]));
-          trace.hovertext = trace._azLabels.map(label => `<br>${label}`);
+          trace.hovertext = trace._azLabels.map(label => `<br>${plotlyText(label)}`);
           trace.hovertemplate = trace.hovertemplate.replace('<extra></extra>', '%{hovertext}<extra></extra>');
         }
         trace.legendrank = g + 1;
