@@ -33,11 +33,16 @@ import { GROUP_COLOURS, grouped, frequencyRanks, groupOf, groupLegendName, colou
 /**
  * Equal aspect: one unit on x is as long as one on y (settings.equalAspect,
  * kept in panel configs and links), so spatial coordinates are not
- * stretched to the tile's shape. 2D only.
+ * stretched to the tile's shape. In 3D the scene takes the data's own
+ * proportions (`aspectmode: 'data'`: each axis as long as its range, so a
+ * range the user set or a Hide NaN pin is respected); without it Plotly's
+ * default draws a cube once the ranges differ by more than 4 to 1.
  * @returns {Object} relayout keys
  */
 export function aspectUpdate(settings) {
-  const on = !!settings.equalAspect && !settings.z;
+  const on = !!settings.equalAspect;
+  // 'auto' says so, where null would let Plotly keep the ratio it computed and read it back as a manual one
+  if (settings.z) return { 'scene.aspectmode': on ? 'data' : 'auto' };
   return { 'yaxis.scaleanchor': on ? 'x' : null, 'yaxis.scaleratio': on ? 1 : null };
 }
 
@@ -278,6 +283,7 @@ export function createLayout(settings) {
   // If a z-axis is provided, assume a 3D plot and configure a scene.
   if (settings.z) {
     layout.scene = {
+      ...(settings.equalAspect ? { aspectmode: 'data' } : {}),
       xaxis: {
         ...baseAxis,
         title: layout.xaxis.title

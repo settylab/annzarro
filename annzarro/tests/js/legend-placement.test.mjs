@@ -51,7 +51,7 @@ test('legend symbols are drawn at a constant size', () => {
 
 // Equal aspect (settings.equalAspect): spatial coordinates are not stretched.
 // Headless on view A's UMAP: 7.39 px per unit on both axes when on.
-test('equal aspect anchors y to x, in 2D only', async () => {
+test('equal aspect anchors y to x in 2D, and takes the data\'s proportions in a 3D scene', async () => {
     const { aspectUpdate } = await import('../../../static/js/panels/plot-utilities/plot-make-helper.js');
     const axes = { x: { type: 'obsm', key: 'spatial', column: 0 }, y: { type: 'obsm', key: 'spatial', column: 1 }, showGrid: true };
     const on = createLayout({ ...axes, z: null, equalAspect: true });
@@ -60,5 +60,13 @@ test('equal aspect anchors y to x, in 2D only', async () => {
     assert.equal(createLayout({ ...axes, z: null }).yaxis.scaleanchor, undefined);
     assert.deepEqual(aspectUpdate({ equalAspect: true, z: null }), { 'yaxis.scaleanchor': 'x', 'yaxis.scaleratio': 1 });
     assert.deepEqual(aspectUpdate({ equalAspect: false, z: null }), { 'yaxis.scaleanchor': null, 'yaxis.scaleratio': null });
-    assert.equal(aspectUpdate({ equalAspect: true, z: { key: 'z' } })['yaxis.scaleanchor'], null);
+    // 3D: no 2D anchor, the scene's aspect mode instead ('auto' says Plotly's default again)
+    const z = { type: 'obsm', key: 'spatial', column: 2 };
+    assert.deepEqual(aspectUpdate({ equalAspect: true, z }), { 'scene.aspectmode': 'data' });
+    assert.deepEqual(aspectUpdate({ equalAspect: false, z }), { 'scene.aspectmode': 'auto' });
+    assert.equal(createLayout({ ...axes, z, equalAspect: true }).scene.aspectmode, 'data');
+    assert.equal(createLayout({ ...axes, z, equalAspect: true }).yaxis, undefined, 'a scene has no 2D axes');
+    // off, the layout is what it was: no aspect mode of ours
+    assert.equal('aspectmode' in createLayout({ ...axes, z }).scene, false);
+    assert.equal('aspectmode' in createLayout({ ...axes, z, equalAspect: false }).scene, false);
 });

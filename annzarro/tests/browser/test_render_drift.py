@@ -1171,6 +1171,10 @@ def test_cell_plot_random_walk(browser, served, seed):
 CELL_PLOT_RISKY = {
     "colour-by-off-and-on": [("colour none", _axis(CP, "color", NONE)), ("colour obs score", _axis(CP, "color", OBS("score"))),
                              ("colour none", _axis(CP, "color", NONE)), ("colour obs cell_type", _axis(CP, "color", OBS("cell_type")))],
+    # Equal aspect in the scene (0.8.2): the data's proportions, switched in place, then 3D off and on with it set
+    "equal-aspect-in-3d": [("3D (toolbar)", _menu_control(CP, "z-axis-toggle", "toggle")), ("equal aspect", _menu_control(CP, "equal-aspect", "toggle")),
+                           ("equal aspect", _menu_control(CP, "equal-aspect", "toggle")), ("equal aspect", _menu_control(CP, "equal-aspect", "toggle")),
+                           ("3D (toolbar)", _menu_control(CP, "z-axis-toggle", "toggle")), ("3D (toolbar)", _menu_control(CP, "z-axis-toggle", "toggle"))],
     "3d-on-and-off": [("3D (toolbar)", _menu_control(CP, "z-axis-toggle", "toggle")), ("colour obs score", _axis(CP, "color", OBS("score"))),
                       ("3D (toolbar)", _menu_control(CP, "z-axis-toggle", "toggle"))],
     "categorical-to-numeric-and-back": [("colour obs score", _axis(CP, "color", OBS("score"))), ("colour map RdBu", _menu_control(CP, "color-scale", "select", "RdBu")),
@@ -1252,6 +1256,8 @@ def test_gene_plot_random_walk(browser, served, seed):
 GENE_PLOT_RISKY = {
     "colour-by-off-and-on": [("colour none", _axis(GP, "color", NONE)), ("colour layer counts", _axis(GP, "color", ROW("counts"))),
                              ("colour none", _axis(GP, "color", NONE)), ("colour var gene_name", _axis(GP, "color", VAR("gene_name")))],
+    "equal-aspect-in-3d": [("3D (toolbar)", _menu_control(GP, "z-axis-toggle", "toggle")), ("equal aspect", _menu_control(GP, "equal-aspect", "toggle")),
+                           ("equal aspect", _menu_control(GP, "equal-aspect", "toggle")), ("3D (toolbar)", _menu_control(GP, "z-axis-toggle", "toggle"))],
     "3d-on-and-off": [("3D (toolbar)", _menu_control(GP, "z-axis-toggle", "toggle")), ("3D (toolbar)", _menu_control(GP, "z-axis-toggle", "toggle"))],
     "focus-moves-the-axes": [("focus cell", _focus_cell(CELLS[5])), ("colour layer counts", _axis(GP, "color", ROW("counts"))),
                              ("focus cell", _focus_cell(CELLS[7]))],
