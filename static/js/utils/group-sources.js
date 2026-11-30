@@ -490,7 +490,11 @@ export function createGroupSources({ store, host, context, genesStore = null, li
         return out;
     }
 
-    /** @type {WeakMap<Object, Object>} reply -> its reading: {live, upNames, recipe, reading, names?, labels?} */
+    /**
+     * @type {WeakMap<Object, Map<string, Object>>} reply -> source id -> its reading: {live, upNames, recipe, reading, names?, labels?}.
+     * Two groupings of the same column share one reply (one computation answers both), and each names it as its own recipe says: the
+     * reading is kept per grouping, or the two would take the entry from each other at every ask, and every ask would make new names.
+     */
     const readings = new WeakMap();
     /** The reply with the names of its parts that are groupings, and the recipe that names it, as things are now. */
     function readingOf(id, reply) {
@@ -503,7 +507,8 @@ export function createGroupSources({ store, host, context, genesStore = null, li
         const upNames = by.up.map((u) => (u ? namesOf(u.id, u.reply) : null));
         const upColours = by.up.map((u) => (u ? coloursOf(u.id, u.reply) : null));
         const upOrders = by.up.map((u) => (u ? orderOf(u.id, u.reply) : null));
-        const was = readings.get(reply);
+        const mine = readings.get(reply) || readings.set(reply, new Map()).get(reply);
+        const was = mine.get(id);
         if (was && was.live === live && was.upNames.length === upNames.length && was.upNames.every((n, i) => n === upNames[i])
             && was.upColours.every((c, i) => c === upColours[i]) && was.upOrders.every((o, i) => o === upOrders[i])) return was;
         const field = Array.isArray(reply.partitionings) ? 'partitionings' : 'axes';
@@ -520,7 +525,7 @@ export function createGroupSources({ store, host, context, genesStore = null, li
                 off: maps.off, offIn: host.titleOf(by.up[i].id) };
         }) };
         const out = { live, upNames, upColours, upOrders, recipe: namedRecipe(by.resolved.recipe, live), reading };
-        readings.set(reply, out);
+        mine.set(id, out);
         return out;
     }
 
