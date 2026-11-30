@@ -36,13 +36,23 @@
 .az-popover-body { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 10px 12px; }
 
 .az-popover-menu { min-width: 12rem; padding: 4px 0; overflow-y: auto; }
-.az-popover-menu [role="menuitem"] {
+.az-popover-menu [role^="menuitem"] {
     display: block; width: 100%; padding: 6px 12px; border: 0; background: transparent; color: inherit;
     text-align: left; cursor: pointer;
 }
-.az-popover-menu [role="menuitem"]:hover,
-.az-popover-menu [role="menuitem"]:focus { background: var(--az-surface-3); outline: none; }
-.az-popover-menu [role="menuitem"]:focus-visible { outline: 2px solid var(--az-focus-border); outline-offset: -2px; }
+.az-popover-menu [role^="menuitem"]:hover,
+.az-popover-menu [role^="menuitem"]:focus { background: var(--az-surface-3); outline: none; }
+.az-popover-menu [role^="menuitem"]:focus-visible { outline: 2px solid var(--az-focus-border); outline-offset: -2px; }
+.az-popover-menu [role^="menuitem"][aria-disabled="true"] { color: var(--az-muted); cursor: default; }
+.az-popover-menu [role^="menuitem"][aria-disabled="true"]:hover { background: transparent; }
+
+/* Rows of a menu with a check, a muted note, separators and a heading (the Order menu, the Count Plot's source menus).
+   A row that holds a check or a note lines them up; a menu of plain text rows is drawn as it was. */
+.az-popover-menu [role^="menuitem"]:has(> .az-menu-check, > .az-menu-sub) { display: flex; align-items: baseline; gap: 6px; }
+.az-menu-check { flex: 0 0 1rem; text-align: center; color: var(--az-link); }
+.az-menu-sub { color: var(--az-muted); font-size: 0.6875rem; margin-left: auto; padding-left: 12px; }
+.az-menu-sep { height: 1px; margin: 4px 0; background: var(--az-border); }
+.az-menu-title { padding: 4px 12px 2px; font-size: 0.6875rem; font-weight: 600; text-transform: uppercase; color: var(--az-text-2); }
 
 /* The anchor while its pop-over is open: a pressed look that works in both themes. */
 .az-popover-anchor-open { background: var(--az-accent-bg); border-color: var(--az-link); color: var(--az-link); }
@@ -112,3 +122,10 @@
 .az-pop-field--scaled .az-pop-field__control { flex: 1 1 12rem; justify-content: flex-end; min-width: 0; }
 .az-pop-field--scaled .form-range { flex: 1 1 4rem; min-width: 0; width: auto; }
 .az-pop-field--scaled .az-pop-num { flex: 0 0 auto; }
+
+/* The order section of a plot's pop-over (ui/order-section.js): two lines that say which order is shown, then the actions */
+.az-pop-order__lines { margin: 0 0 6px; }
+.az-pop-order__line { display: flex; gap: 6px; font-size: 0.8125rem; }
+.az-pop-order__who { color: var(--az-muted); flex: 0 0 5.5rem; font-weight: 400; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.az-pop-order__what { margin: 0; }
+.az-pop-order__wins { font-weight: 600; }

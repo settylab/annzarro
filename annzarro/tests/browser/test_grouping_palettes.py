@@ -264,13 +264,14 @@ def test_color_groups_by_a_factor_a_group_override_and_its_reset(page, served):
     page.keyboard.press("Escape")
     page.fill(f"{A} .cgg-row:has(.cgg-name:text-is('B cell | treated')) .cgg-swatch input[type=color]", "#fedcba")
     until(page, "([s]) => { const gd = document.querySelector(s + ' .js-plotly-plot'); return !!gd && gd.data.some(d => d.name === 'B cell | treated' && d.marker.color === '#fedcba'); }", [C])
-    assert _config(page)["groupOverrides"] == [{"name": "B cell | treated", "color": "#fedcba"}], "keyed by the generated name (decision 38)"
-    page.click(SETTINGS_BUTTON)
-    page.wait_for_selector(SETTINGS, state="visible")
-    assert page.inner_text(f"{SETTINGS} .cgrp-group-reset") == "Reset group colors (1)"
-    page.click(f"{SETTINGS} .cgrp-group-reset")
+    assert _config(page)["groupOverrides"] == [{"name": "B cell | treated", "color": "#fedcba", "key": ["c:B cell", "c:treated"]}], "keyed by the generated name (decision 38), with the key of its group (0.8.2)"
+    page.click(f"{A} .cgg__all")
+    page.wait_for_selector("[data-popover='all-groups']")
+    assert page.inner_text("[data-popover='all-groups'] [data-bulk='colors']") == "Reset group colors (1)"
+    page.click("[data-popover='all-groups'] [data-bulk='colors']")
     until(page, "([s]) => { const gd = document.querySelector(s + ' .js-plotly-plot'); return !!gd && !gd.data.some(d => d.marker && d.marker.color === '#fedcba'); }", [C])
-    assert "groupOverrides" not in _config(page)
+    # the colour is gone, the entry stays with its key: the group is custom until Reset all or Drop (two origins, 0.8.2)
+    assert _config(page)["groupOverrides"] == [{"name": "B cell | treated", "key": ["c:B cell", "c:treated"]}]
 
 
 def test_a_group_color_is_set_from_the_keyboard_and_the_grid_keeps_one_tab_stop(page, served):
@@ -280,7 +281,7 @@ def test_a_group_color_is_set_from_the_keyboard_and_the_grid_keeps_one_tab_stop(
     page.evaluate("""() => { window.__picked = []; const own = HTMLInputElement.prototype.showPicker;
         HTMLInputElement.prototype.showPicker = function () { window.__picked.push(this.getAttribute('aria-label')); }; window.__own = own; }""")
     row = f"{A} .cgg-row:has(.cgg-name:text-is('B cell | treated'))"
-    assert page.get_attribute(row, "aria-keyshortcuts") == "Enter Space"
+    assert page.get_attribute(row, "aria-keyshortcuts") == "Enter Space F2 Alt+ArrowUp Alt+ArrowDown Alt+Home Alt+End Shift+F10"
     page.focus(row)
     page.keyboard.press("Enter")
     page.keyboard.press(" ")

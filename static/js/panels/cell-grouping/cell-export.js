@@ -13,6 +13,7 @@
 import { csvField } from '../../utils/csv-format.js';
 import { PENDING } from '../../utils/host-binding.js';
 import { limit } from '../../utils/limits.js';
+import { shownCodes } from '../../utils/group-shown-codes.js';
 
 
 /** Rows built before the page is given a turn. */
@@ -104,7 +105,9 @@ export async function exportCells({ id, deps, words, rowsPerChunk, yieldTurn }) 
         if (!values) return { ok: false, reason: words.failed };
         const names = await deps.names();
         if (names.length !== values.codes.length) return { ok: false, reason: words.failed };
-        const parts = await buildCsv({ names, codes: values.codes, groupNames: deps.sources.namesOf(id, values.reply), words, rowsPerChunk, yieldTurn });
+        // a cell of a group that is turned off has no group in the file, as in a table: its row stays
+        const ord = typeof deps.sources.orderOf === 'function' ? deps.sources.orderOf(id, values.reply) : null;
+        const parts = await buildCsv({ names, codes: shownCodes(values.codes, ord, values.codes.BYTES_PER_ELEMENT === 1 ? 0xff : 0xffff), groupNames: deps.sources.namesOf(id, values.reply), words, rowsPerChunk, yieldTurn });
         return { ok: true, parts };
     } finally {
         if (handle) handle.release();

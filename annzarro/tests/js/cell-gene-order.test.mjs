@@ -413,3 +413,45 @@ test("a matrix of the wrong shape is refused", () => {
   const order = createCellGeneOrder(recorder());
   assert.throws(() => order.order(input({ values: new Float64Array(5) })), /3 x 4/);
 });
+
+// --- the grouping's own order is the base (0.8.2, category order 3.3) ------------------------------------------------
+
+test("clustering off draws the base order, and a base that is no permutation is ignored", async () => {
+  const rand = rng(11);
+  const values = matrix(3, 5, rand);
+  const { calls, cluster } = recorder();
+  const make = (base) => createCellGeneOrder({ cluster }).order(input({ values, groups: flatGroups(5), base }));
+  assert.deepEqual(Array.from((await make([3, 0, 4, 1, 2])).groups), [3, 0, 4, 1, 2]);
+  assert.deepEqual(Array.from((await make(undefined)).groups), ident(5));
+  for (const bad of [[0, 1, 2], [0, 0, 1, 2, 3], [0, 1, 2, 3, 9]]) assert.deepEqual(Array.from((await make(bad)).groups), ident(5), String(bad));
+  assert.equal(calls.length, 0, "no clustering was asked");
+});
+
+test("Sort groups by size breaks ties in the base order", async () => {
+  const groups = [{ key: ["c:a"], n: 5 }, { key: ["c:b"], n: 9 }, { key: ["c:c"], n: 5 }, { key: ["c:d"], n: 9 }];
+  const values = matrix(2, 4, rng(3));
+  const o = (base) => createCellGeneOrder({ cluster: recorder().cluster }).order(input({ values, groups, sections: [geneSection("A", "B")], sortBySize: true, base }));
+  assert.deepEqual(Array.from((await o(undefined)).groups), [1, 3, 0, 2], "the reply's order breaks ties");
+  assert.deepEqual(Array.from((await o([3, 2, 1, 0])).groups), [3, 1, 2, 0], "the grouping's order breaks ties");
+});
+
+test("a small group collected last stays last, and a base keeps it there", async () => {
+  const groups = [{ key: ["c:a"], n: 5 }, { key: ["c:b"], n: 9 }, { key: ["@small"], n: 1 }];
+  const values = matrix(1, 3, rng(5));
+  const o = await createCellGeneOrder({ cluster: recorder().cluster }).order(input({ values, groups, sections: [geneSection("A")], sortBySize: true, base: [1, 0, 2] }));
+  assert.deepEqual(Array.from(o.groups), [1, 0, 2]);
+});
+
+test("clustering all reads the groups in base order and answers in the reply's indexes; a first-factor block follows the base", async () => {
+  const rand = rng(21);
+  const values = matrix(3, 4, rand);
+  const groups = [{ key: ["c:x", "c:1"], n: 4 }, { key: ["c:y", "c:1"], n: 4 }, { key: ["c:x", "c:2"], n: 4 }, { key: ["c:y", "c:2"], n: 4 }];
+  const base = [1, 3, 0, 2];
+  const { calls, cluster } = recorder();
+  const o = await createCellGeneOrder({ cluster }).order(input({ values, groups, partitionings: 2, cluster: { genes: "off", groups: "first", ...SETTINGS }, base }));
+  // the blocks are the runs of the first factor in the base order: y, y then x, x
+  assert.deepEqual(o.groupBlocks.map((b) => [b.start, b.count]), [[0, 2], [2, 2]]);
+  assert.deepEqual(new Set(Array.from(o.groups.slice(0, 2))), new Set([1, 3]));
+  assert.deepEqual(new Set(Array.from(o.groups.slice(2))), new Set([0, 2]));
+  assert.equal(calls.length, 2);
+});

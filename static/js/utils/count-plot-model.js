@@ -857,27 +857,57 @@ const isBinnedAxis = (levels) => levels.some((id) => id.startsWith('bin:') || id
 export function countTable(config, grid, inputs) {
     const pie = config.mode === 'pie';
     const wantTop = !!(config.value && config.value.kind === 'top_level');
-    const key = `${pie}|${wantTop}|${inputs.map((i) => `${i.input}${i.set === undefined ? '' : i.set}`).join(',')}`;
+    const pad = PAD_MODES.includes(config.mode);
+    const key = `${pie}|${wantTop}|${pad}|${inputs.map((i) => `${i.input}${i.set === undefined ? '' : i.set}`).join(',')}`;
     let table = grid.tables.get(key);
     if (!table) {
-        table = project(grid, inputs, pie, wantTop);
+        table = project(grid, inputs, pie, wantTop, pad ? (a) => paddingOf(config, grid, inputs, a) : () => null);
         grid.tables.set(key, table);
     }
     return table;
 }
 
-function levelMaps(grid, inputs, pie) {
+/**
+ * The views that draw the groups of a grouping that have no cell shown (0.8.2, category order 2.5.3): a bar of 0, a legend entry,
+ * a row or column of a heatmap at the colour of 0. A pie draws no slice of 0; a density, a Venn and an UpSet have no such group.
+ */
+const PAD_MODES = Object.freeze(['bar', 'heatmap']);
+
+/**
+ * The ids of the groups of a grouping input that the reply has no level for, in the grouping's order: the groups the grouping
+ * knows (its `order`, which the seam attaches to a part that is a grouping) that no cell shown has. An unticked group (the input
+ * keeps a list of levels) is not one of them. Empty for any other input.
+ */
+function paddingOf(config, grid, inputs, a) {
+    const order = grid.axes[a].order;
+    if (!Array.isArray(order) || inputs[a].input === 'factor') return null;
+    const p = inputOf(config, inputs[a]);
+    const kept = p && Array.isArray(p.levels) ? new Set(p.levels) : null;
+    const have = new Set(grid.axes[a].levels);
+    // a group that is turned off is not padded as an empty group either (group-off-rev3-082.md 4)
+    const off = new Set(Array.isArray(grid.axes[a].off) ? grid.axes[a].off : []);
+    return order.filter((id) => !have.has(id) && !off.has(id) && (!kept || kept.has(id)));
+}
+
+function levelMaps(grid, inputs, pie, padding) {
     return inputs.map((input, a) => {
         if (input.input === 'factor') return null;
         const levels = grid.axes[a].levels;
         const dropNa = isBinnedAxis(levels);
         const map = new Int32Array(levels.length);
         const kept = [];
+        // the levels of groups that are turned off in the grouping this input is: not a level of the plot (-2), their cells are
+        // left out of every count (`project`)
+        const off = new Set(Array.isArray(grid.axes[a].off) ? grid.axes[a].off : []);
         levels.forEach((id, i) => {
-            if (dropNa && id === RESERVED.na) map[i] = -1;
+            if (off.has(id)) map[i] = -2;
+            else if (dropNa && id === RESERVED.na) map[i] = -1;
             else { map[i] = kept.length; kept.push(id); }
         });
         if (pie && inputs.length === 1 && kept.length > PIE_LEVELS) collectSmallest(grid, a, map, kept);
+        // the groups no cell shown has: levels with no cell of the reply behind them
+        const extra = padding(a);
+        if (extra) kept.push(...extra);
         return { map, levels: kept };
     });
 }
@@ -898,8 +928,8 @@ function collectSmallest(grid, axis, map, kept) {
     kept.push(...levels);
 }
 
-function project(grid, inputs, pie, wantTop) {
-    const maps = levelMaps(grid, inputs, pie);
+function project(grid, inputs, pie, wantTop, padding) {
+    const maps = levelMaps(grid, inputs, pie, padding);
     const kept = inputs.map((_, a) => a).filter((a) => maps[a]);
     const factor = inputs.findIndex((i) => i.input === 'factor');
     const dims = kept.map((a) => maps[a].levels.length);
@@ -914,10 +944,40 @@ function project(grid, inputs, pie, wantTop) {
     const best = top ? new Float64Array(rows) : null;
     const noValue = Object.fromEntries(kept.map((a) => [inputs[a].input, 0]));
     const at = new Int32Array(inputs.length);
+    // Every input counts here, the summed-away factor included: a cell with a level that is off on ANY input is left out of the table
+    // altogether (counted apart in `off`, once however many inputs it is off on), so drawn and counted are one set of cells.
+    const offAt = inputs.map((_, a) => {
+        const ids = grid.axes[a].off;
+        if (!Array.isArray(ids) || !ids.length) return null;
+        const set = new Set(ids);
+        return Uint8Array.from(grid.axes[a].levels, (id) => (set.has(id) ? 1 : 0));
+    });
+    const anyOff = offAt.some(Boolean);
+    const off = anyOff ? { cells: 0, groups: 0, by: inputs.map((input, a) => (offAt[a] ? { input: input.input, title: grid.axes[a].offIn || '', levels: new Map() } : null)) } : null;
+    const pooled = grid.pooled && anyOff ? { n: 0, sum: 0, sumsq: 0 } : grid.pooled;
     for (let c = 0; c < grid.cells; c++) {
         const n = grid.counts[c];
         let row = 0;
         let dropped = false;
+        if (anyOff) {
+            let isOff = false;
+            for (let a = 0; a < inputs.length; a++) if (offAt[a] && offAt[a][at[a]]) { isOff = true; }
+            if (isOff) {
+                off.cells += n;
+                for (let a = 0; a < inputs.length; a++) {
+                    if (offAt[a] && offAt[a][at[a]]) {
+                        const id = grid.axes[a].levels[at[a]];
+                        off.by[a].levels.set(id, (off.by[a].levels.get(id) || 0) + n);
+                    }
+                }
+                for (let a = inputs.length - 1; a >= 0; a--) {
+                    if (++at[a] < grid.dims[a]) break;
+                    at[a] = 0;
+                }
+                continue;
+            }
+            if (pooled && grid.measure) { pooled.n += grid.measure[c * MOMENTS + N]; pooled.sum += grid.measure[c * MOMENTS + SUM]; pooled.sumsq += grid.measure[c * MOMENTS + SUMSQ]; }
+        }
         for (const a of kept) {
             const to = maps[a].map[at[a]];
             if (to < 0) { noValue[inputs[a].input] += n; dropped = true; } else row += to * stride[kept.indexOf(a)];
@@ -935,8 +995,13 @@ function project(grid, inputs, pie, wantTop) {
     if (top) for (let r = 0; r < rows; r++) if (top.level[r] >= 0) top.share[r] = best[r] / count[r];
     let total = 0;
     for (let r = 0; r < rows; r++) total += count[r];
-    return { rows, axes: kept.map((a) => ({ ...inputs[a], levels: maps[a].levels, info: grid.axes[a] })), dims, stride, count, moments, top, total, counted: grid.counted, shown: grid.shown, outside: grid.outside,
-        noValue, pooled: grid.pooled, shares: new Map(), measures: new Map() };
+    let offOut = null;
+    if (off) {
+        const by = off.by.filter(Boolean).map((b) => ({ input: b.input, title: b.title, levels: [...b.levels].map(([id, n]) => ({ id, n })) })).filter((b) => b.levels.length);
+        offOut = { cells: off.cells, groups: by.reduce((sum, b) => sum + b.levels.length, 0), by };
+    }
+    return { ...(offOut && offOut.cells > 0 ? { off: offOut } : {}), rows, axes: kept.map((a) => ({ ...inputs[a], levels: maps[a].levels, info: grid.axes[a] })), dims, stride, count, moments, top, total, counted: grid.counted - (offOut ? offOut.cells : 0), shown: grid.shown, outside: grid.outside,
+        noValue, pooled, shares: new Map(), measures: new Map() };
 }
 
 /** The partitioning an axis of the table was made from. */
@@ -1077,16 +1142,41 @@ export function heightChoiceValues(config, table) {
  */
 // export-unused-ok: C3 orders the levels of an axis
 export function axisOrder(table, axis, values, { sort, reverse } = {}) {
-    const order = Array.from({ length: table.dims[axis] }, (_, i) => i);
+    const order = baseOrder(table.axes[axis], table.dims[axis]);
     if (sort === 'height' && values) {
         const tallest = new Float64Array(order.length).fill(-Infinity);
         for (let r = 0; r < table.rows; r++) {
             const l = Math.floor(r / table.stride[axis]) % table.dims[axis];
             if (values[r] > tallest[l]) tallest[l] = values[r];
         }
-        order.sort((a, b) => tallest[b] - tallest[a] || a - b);
+        // ties keep the base order: the engine's, or the grouping's
+        const place = new Int32Array(order.length);
+        order.forEach((l, k) => { place[l] = k; });
+        order.sort((a, b) => tallest[b] - tallest[a] || place[a] - place[b]);
     }
     return reverse ? order.reverse() : order;
+}
+
+/**
+ * The order an axis's levels come in before the plot's own sort (category order 3.2, the grouping's order is the base): the
+ * engine's for a column, the grouping's for an input that is a grouping (`axis.info.order`, the ids in the grouping's display order,
+ * the groups with no cell included), whatever order the input's kept levels are in. Levels the grouping does not list (the group
+ * of unticked levels, "no value") follow, in the engine's order.
+ * @param {?{levels: string[], info?: {order?: string[]}}} axis - an axis of the table
+ * @param {number} n - its number of levels
+ * @returns {number[]} level indexes
+ */
+function baseOrder(axis, n) {
+    const listed = axis && axis.info && Array.isArray(axis.info.order) ? axis.info.order : null;
+    if (!listed) return Array.from({ length: n }, (_, i) => i);
+    const at = new Map(axis.levels.map((id, i) => [id, i]));
+    const out = [];
+    const used = new Set();
+    for (const id of listed) {
+        if (at.has(id) && !used.has(at.get(id))) { out.push(at.get(id)); used.add(at.get(id)); }
+    }
+    for (let i = 0; i < n; i++) if (!used.has(i)) out.push(i);
+    return out;
 }
 
 // --- the strip and the export ----------------------------------------------------------------------------------------

@@ -1,8 +1,10 @@
-"""G-SRC2 (aggregation-unify-080.md 17) in a real browser: a Count Plot's rows pick gene signatures, gene tables and cell
-groupings under layer, as a Cell Plot's axes do. The first select lists obs, obsm, obsp and layer only; the item list under
-layer has the sections; a button appears only where something is aggregated (a signature's score method; a measure of a
-signature has two, the statistic and the score method); a grouping has none and its layer select is disabled; a score
-measure keeps the plot's own "Expressed above"; Distribution writes what the row writes; old links open to the same plot.
+"""G-SRC2 (aggregation-unify-080.md 17) in a real browser: a Count Plot's rows pick gene signatures and gene tables under
+layer, as a Cell Plot's axes do, and cell groupings and cell tables under their own entry, "grouping" (0.8.2, category-order
+UX 4.6). The first select lists obs, obsm, obsp, layer and grouping (a measure, a number per cell, has no grouping); the
+item list under layer has the gene-side sections; a button appears only where something is aggregated (a signature's score
+method; a measure of a signature has two, the statistic and the score method); a grouping has none and no layer box;
+a score measure keeps the plot's own "Expressed above"; Distribution writes what the row writes; old links open to the
+same plot.
 
 Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWSER=1.
 """
@@ -29,7 +31,7 @@ GROUPING = {"type": "cell-group", "key": GA}
 GENE = {"type": "layer", "key": "X", "column": gstore.gene(3)}
 SIGNATURE = {"id": SIG, "title": "B score", "genes": [gstore.gene(i) for i in range(12)]}
 GROUPING_PANEL = {"id": GA, "title": "Grouping 1", "version": 1, "partitionings": [cc.CONDITION], "detect_above": 1}
-HEADINGS = ["Genes", "Gene signatures", "Gene tables", "Cell groupings"]
+HEADINGS = ["Genes", "Gene signatures", "Gene tables"]
 
 
 def _row(field):
@@ -77,7 +79,9 @@ def test_no_first_select_offers_gene_score_or_cell_grouping_and_the_obs_list_has
     for field in ("x", "split", "measure"):
         types = _options(page, field, "type")
         assert "Gene score" not in types and "Cell Grouping" not in types, (field, types)
-        assert [t for t in types if t not in ("None (constant)", "—")] == ["obs", "obsm", "obsp", "layer"], (field, types)
+        # 0.8.2: a row that takes groups has the "grouping" entry after layer; the measure is a number per cell and has none
+        wanted = ["obs", "obsm", "obsp", "layer"] + (["grouping"] if field != "measure" else [])
+        assert [t for t in types if t not in ("None (constant)", "—")] == wanted, (field, types)
     cc._open(page, served, {CC: cc._count(mode="heatmap", x=cc.CELL_TYPE, y=cc.CONDITION, value={"kind": "top_level", "factor": cc.CELL_TYPE}),
                             GA: GROUPING_PANEL, SIG: SIGNATURE}, open_ids=(CC, GA))
     cc._drawn(page, "heatmap")
@@ -96,8 +100,8 @@ def test_under_layer_the_sections_are_in_order_and_the_measure_lists_no_grouping
     page.select_option(f"{_row('x')} select.axis-type-select", "layer")
     until(page, "(row) => document.querySelector(row + ' select.axis-column-select').querySelectorAll('optgroup').length > 1", _row("x"))
     assert _headings(page, "x") == [h for h in HEADINGS if h != "Gene tables" or _items(page, "x", "Gene tables")]
-    groupings = _items(page, "x", "Cell groupings")
-    assert groupings[-1] == "New grouping…" and "Grouping 1" in groupings, groupings
+    # 0.8.2: the groupings left layer's list in a Count Plot (they are under the "grouping" entry; a Cell Plot keeps them here)
+    assert _items(page, "x", "Cell groupings") is None
     assert _items(page, "x", "Gene signatures")[-1] == "New signature…"
     # a number per cell: the measure lists the gene-side sets and no grouping
     heads = _headings(page, "measure")
@@ -120,14 +124,13 @@ def test_a_signature_on_x_has_the_score_method_button_and_a_grouping_has_none_an
     assert _stored(page, "x.source.type") == "gene-score" and _stored(page, "x.source.layer") == "X"
     assert "mean" in cc._plot(page)["layout"]["xaxis"]["title"]["text"].lower()
     assert len(cc._requests(page)) >= n
-    # a grouping: one bar per group, no button, the layer select disabled and saying why
+    # a grouping: one bar per group, no button, and (0.8.2) no layer box at all: the row reads [grouping] [name]
     cc._open(page, served, {CC: cc._count(mode="bar", x={"source": GROUPING}, split={"source": GROUPING}), GA: GROUPING_PANEL, SIG: SIGNATURE}, open_ids=(CC, GA))
     cc._drawn(page, "bar")
     for field in ("x", "split"):
         assert _agg_buttons(page, field) == [], field
-        key = f"{_row(field)} select.axis-key-select"
-        assert page.is_disabled(key) and page.get_attribute(key, "title") == "A cell grouping reads no layer.", field
-        assert page.input_value(f"{_row(field)} select.axis-type-select") == "layer"
+        assert page.is_hidden(f"{_row(field)} select.axis-key-select"), field
+        assert page.input_value(f"{_row(field)} select.axis-type-select") == "grouping"
     assert page.inner_text(f"{_row('x')} select.axis-column-select option:checked") == "Grouping 1"
 
 
@@ -212,8 +215,9 @@ def test_a_link_with_a_score_x_a_grouping_colour_and_a_score_measure_opens_the_s
     cc._drawn(page, "bar")
     before = cc._config(page)
     assert before["x"]["source"] == SCORE and before["split"]["source"] == GROUPING and before["measure"]["source"]["column"] == "mean"
-    for field in ("x", "split", "measure"):
-        assert page.input_value(f"{_row(field)} select.axis-type-select") == "layer", field
+    # a score is still under layer; a grouping, once under layer, is read under "grouping" now (0.8.2) with the same source stored
+    for field, shown in (("x", "layer"), ("split", "grouping"), ("measure", "layer")):
+        assert page.input_value(f"{_row(field)} select.axis-type-select") == shown, field
     page.select_option(f"{S} .ccnt-labels", "count")
     cc._drawn(page, "bar", "c.labels === 'count'")
     after = cc._config(page)
@@ -232,7 +236,7 @@ def test_switching_x_from_a_signature_to_obs_leaves_no_method_or_layer_and_the_p
     assert page.locator(f"{_row('x')} .axis-agg-btn").count() == 0
 
 
-def test_split_by_another_column_on_a_layer_row_opens_the_item_list_with_groupings_over_the_cap_greyed_in_their_section(page, served):
+def test_split_by_another_column_on_a_grouping_row_opens_the_item_list_with_groupings_over_the_cap_greyed_in_their_section(page, served):
     # a 2D histogram colours up to 8 levels: Color by Grouping 2 with 12 kept levels is refused before any request
     big = {"id": "cell-grouping-B", "title": "Grouping 2", "version": 1, "partitionings": [{"source": {"type": "obs", "key": "sample"}}]}
     count = cc._count(mode="hist2d", x={"source": {"type": "obs", "key": "depth"}}, y={"source": {"type": "obs", "key": "score"}},
@@ -247,7 +251,162 @@ def test_split_by_another_column_on_a_layer_row_opens_the_item_list_with_groupin
     until(page, """(row) => [...document.querySelector(row + ' select.axis-column-select').options].some(o => o.disabled)""", _row("split"))
     groups = page.evaluate("""(row) => Object.fromEntries([...document.querySelector(row + ' select.axis-column-select').querySelectorAll('optgroup')]
         .map(g => [g.label, [...g.querySelectorAll('option')].map(o => [o.textContent, o.disabled])]))""", _row("split"))
-    assert groups["Cell groupings"] == [["Grouping 2 (closed): 30 levels, at most 8", True], ["Grouping 1", False], ["New grouping…", False]], groups
+    # 0.8.2: the groupings are under the "grouping" entry; "New grouping…" stands after the sections, not inside one
+    assert groups["Cell groupings"] == [["Grouping 2 (closed): 30 levels, at most 8", True], ["Grouping 1", False]], groups
+    assert page.evaluate("(row) => { const s = document.querySelector(row + ' select.axis-column-select'); const o = s.lastElementChild; return [o.tagName, o.textContent, o.disabled]; }",
+                         _row("split")) == ["OPTION", "New grouping…", False]
     # choosing one that fits is the row's ordinary change: one step, and the plot draws
     _pick(page, "split", "Cell groupings", "Grouping 1")
     cc._drawn(page, "hist2d", "c.split && c.split.source.key === '%s'" % GA)
+
+
+# ------------------------------------------------------------------ 0.8.2: the "grouping" entry (category-order UX 4.6)
+
+TABLE = "cell-table-T"
+TABLE_PANEL = {"id": TABLE, "title": "Table 1", "columns": [{"type": "obs", "key": "cell_type", "column": ""}]}
+TABLE_SOURCE = {"type": "table", "key": TABLE}
+# the `#view=` payload of a link made on 0.8.1 (Count Plot: X = Grouping 1 stored as {type: 'cell-group'}, Color by condition),
+# recorded before the picker moved; and the bars and rows that version drew and read for it
+LINK_0_8_1 = ("eyJ2IjogMSwgImxheW91dCI6IHsidiI6IDEsICJoaWVyYXJjaHkiOiBbeyJ0eXBlIjogInNwbGl0IiwgImRpcmVjdGlvbiI6ICJob3Jpem9udGFsIiwgInBhbmVzIjogW3sicGVyY2VudGFnZSI6IDUwfSwgeyJwZXJjZW50YWdlIjogNTB9XSwgImNoaWxkcmVuIjogW3sidHlwZSI6ICJ0aWxlIiwgImlkIjogImNlbGwtY291bnQtQSIsICJjb250cm9sc1Zpc2libGUiOiB0cnVlfSwgeyJ0eXBlIjogInRpbGUiLCAiaWQiOiAiY2VsbC1ncm91cGluZy1HIiwgImNvbnRyb2xzVmlzaWJsZSI6IHRydWV9XX1dLCAiY29udHJvbFN0YXRlIjogeyJjZWxsLWNvdW50LUEiOiB0cnVlLCAiY2VsbC1ncm91cGluZy1HIjogdHJ1ZX0sICJwYW5lbENvbmZpZ3MiOiB7ImNlbGwtY291bnQtQSI6IHsiaWQiOiAiY2VsbC1jb3VudC1BIiwgInRpdGxlIjogIkNvdW50IDEiLCAidmVyc2lvbiI6IDEsICJtb2RlIjogImJhciIsICJ4IjogeyJzb3VyY2UiOiB7InR5cGUiOiAiY2VsbC1ncm91cCIsICJrZXkiOiAiY2VsbC1ncm91cGluZy1HIn19LCAic3BsaXQiOiB7InNvdXJjZSI6IHsidHlwZSI6ICJvYnMiLCAia2V5IjogImNvbmRpdGlvbiJ9fX0sICJjZWxsLWdyb3VwaW5nLUciOiB7ImlkIjogImNlbGwtZ3JvdXBpbmctRyIsICJ0aXRsZSI6ICJHcm91cGluZyAxIiwgInZlcnNpb24iOiAxLCAicGFydGl0aW9uaW5ncyI6IFt7InNvdXJjZSI6IHsidHlwZSI6ICJvYnMiLCAia2V5IjogImNvbmRpdGlvbiJ9fV0sICJkZXRlY3RfYWJvdmUiOiAxfX19fQ")
+BARS_0_8_1 = {("ctrl", "ctrl"): 641, ("ctrl", "treated"): 0, ("treated", "ctrl"): 0, ("treated", "treated"): 559}
+# the second recorded link: Color by the grouping, X the obs column
+BARS_SPLIT_0_8_1 = {("B cell", "ctrl"): 261, ("B cell", "treated"): 239, ("Dendritic", "ctrl"): 26, ("Dendritic", "treated"): 19,
+                    ("Monocyte", "ctrl"): 87, ("Monocyte", "treated"): 63, ("NK cell", "ctrl"): 103, ("NK cell", "treated"): 97,
+                    ("Platelet", "ctrl"): 2, ("Platelet", "treated"): 3, ("T cell", "ctrl"): 162, ("T cell", "treated"): 138}
+TBL = f'.tile[data-tile-id="{TABLE}"]'
+
+
+def _type(page, field):
+    return page.input_value(f"{_row(field)} select.axis-type-select")
+
+
+def _item(page, field):
+    return page.inner_text(f"{_row(field)} select.axis-column-select option:checked")
+
+
+def _item_list(page, field):
+    return page.evaluate("""(row) => { const s = document.querySelector(row + ' select.axis-column-select');
+        return [...s.children].map(c => c.tagName === 'OPTGROUP' ? [c.label, [...c.children].map(o => o.textContent)] : ['', [c.textContent]]); }""", _row(field))
+
+
+def test_a_link_made_on_0_8_1_with_a_grouping_under_layer_opens_to_the_same_bars_and_reads_grouping(page, served):
+    root, store = served
+    import urllib.parse
+    page.goto(f"{root}/?dataset_path={urllib.parse.quote(store, safe='/')}#view={LINK_0_8_1}")
+    page.wait_for_selector(f"{S} .ccnt-panel[data-state]", timeout=30000)
+    cc._drawn(page, "bar")
+    assert cc._bars(page) == BARS_0_8_1
+    # the stored source is what 0.8.1 stored: nothing migrated
+    assert _stored(page, "x") == {"source": {"type": "cell-group", "key": GA}} and _stored(page, "split") == {"source": cc.CONDITION["source"]}
+    assert _type(page, "x") == "grouping" and _item(page, "x") == "Grouping 1"
+    assert page.is_hidden(f"{_row('x')} select.axis-key-select")
+    # an unrelated edit keeps the stored config as it was
+    before = cc._config(page)
+    page.select_option(f"{S} .ccnt-labels", "count")
+    cc._drawn(page, "bar", "c.labels === 'count'")
+    after = cc._config(page)
+    assert json.dumps(after["x"], sort_keys=True) == json.dumps(before["x"], sort_keys=True)
+
+
+def test_color_by_a_grouping_of_an_0_8_1_link_opens_to_the_same_bars(page, served):
+    _open(page, served, cc._count(mode="bar", x=cc.CELL_TYPE, split={"source": GROUPING}))
+    cc._drawn(page, "bar")
+    assert cc._bars(page) == BARS_SPLIT_0_8_1
+    assert _type(page, "split") == "grouping" and _item(page, "split") == "Grouping 1"
+
+
+def test_picking_grouping_lists_groupings_then_tables_then_a_new_grouping_and_stores_the_groupings_source(page, served):
+    _open(page, served, cc._count(mode="bar", x=cc.CELL_TYPE, split=cc.CONDITION), **{TABLE: TABLE_PANEL})
+    cc._drawn(page, "bar")
+    assert _type(page, "x") == "obs"
+    page.select_option(f"{_row('x')} select.axis-type-select", "grouping")
+    cc._drawn(page, "bar", "c.x.source.type === 'cell-group'")
+    # the row reads [grouping] [name]: no key list, no layer box
+    assert _stored(page, "x.source") == GROUPING
+    assert _type(page, "x") == "grouping" and _item(page, "x") == "Grouping 1"
+    assert page.is_hidden(f"{_row('x')} select.axis-key-select")
+    # a table is listed as well (a closed one marked), under its own heading, before "New grouping…"
+    assert _item_list(page, "x") == [["Cell groupings", ["Grouping 1"]], ["Cell tables", ["Table 1 (closed)"]], ["", ["New grouping…"]]], _item_list(page, "x")
+    # with no table panel there is no empty "Cell tables" heading
+    cc._open(page, served, {CC: cc._count(mode="bar", x={"source": GROUPING}, split=cc.CONDITION), GA: GROUPING_PANEL}, open_ids=(CC, GA))
+    cc._drawn(page, "bar")
+    assert _item_list(page, "x") == [["Cell groupings", ["Grouping 1"]], ["", ["New grouping…"]]], _item_list(page, "x")
+    # an open table is listed by its title
+    cc._open(page, served, {CC: cc._count(mode="bar", x={"source": GROUPING}, split=cc.CONDITION), GA: GROUPING_PANEL, TABLE: TABLE_PANEL}, open_ids=(CC, GA, TABLE))
+    cc._drawn(page, "bar")
+    assert _item_list(page, "x") == [["Cell groupings", ["Grouping 1"]], ["Cell tables", ["Table 1"]], ["", ["New grouping…"]]], _item_list(page, "x")
+
+
+def test_the_item_select_of_layer_has_no_cell_groupings_in_a_count_plot(page, served):
+    _open(page, served, cc._count(mode="bar", x=cc.CELL_TYPE, split=cc.CONDITION))
+    cc._drawn(page, "bar")
+    page.select_option(f"{_row('x')} select.axis-type-select", "layer")
+    until(page, "(row) => document.querySelector(row + ' select.axis-column-select').querySelectorAll('optgroup').length > 0", _row("x"))
+    assert "Cell groupings" not in _headings(page, "x")
+    assert "Grouping 1" not in page.evaluate("(row) => [...document.querySelector(row + ' select.axis-column-select').options].map(o => o.textContent)", _row("x"))
+
+
+def test_switching_between_grouping_and_obs_keeps_what_each_held_and_picks_the_one_held_last(page, served):
+    _open(page, served, cc._count(mode="bar", x={"source": GROUPING}, split=cc.CONDITION))
+    cc._drawn(page, "bar")
+    page.select_option(f"{_row('x')} select.axis-type-select", "obs")
+    page.select_option(f"{_row('x')} select.axis-key-select", "cell_type")
+    cc._drawn(page, "bar", "c.x.source.type === 'obs' && c.x.source.key === 'cell_type'")
+    assert not page.is_hidden(f"{_row('x')} select.axis-key-select")
+    assert _stored(page, "x.source") == {"type": "obs", "key": "cell_type"}
+    page.select_option(f"{_row('x')} select.axis-type-select", "grouping")
+    cc._drawn(page, "bar", "c.x.source.type === 'cell-group'")
+    assert _stored(page, "x.source") == GROUPING and _item(page, "x") == "Grouping 1"
+
+
+def test_new_grouping_opens_a_grouping_beside_the_plot_and_the_row_takes_it(page, served):
+    _open(page, served, cc._count(mode="bar", x=cc.CELL_TYPE, split=cc.CONDITION))
+    cc._drawn(page, "bar")
+    before = page.evaluate("() => window.PanelManager.getAllPanels().filter(p => p.getType() === 'cell-grouping').map(p => p.getId())")
+    page.select_option(f"{_row('x')} select.axis-type-select", "grouping")
+    cc._drawn(page, "bar", "c.x.source.type === 'cell-group'")
+    page.select_option(f"{_row('x')} select.axis-column-select", label="New grouping…")
+    until(page, "(n) => window.PanelManager.getAllPanels().filter(p => p.getType() === 'cell-grouping').length > n", len(before))
+    made = page.evaluate("""(known) => window.PanelManager.getAllPanels().filter(p => p.getType() === 'cell-grouping' && !known.includes(p.getId())).map(p => p.getId())""", before)
+    assert len(made) == 1
+    until(page, "([id]) => window.PanelManager.getPanel('%s').getConfig().x.source.key === id" % CC, [made[0]])
+    assert _stored(page, "x.source") == {"type": "cell-group", "key": made[0]}
+    assert _type(page, "x") == "grouping"
+
+
+def test_a_closed_grouping_reads_closed_in_the_row(page, served):
+    closed = {"id": "cell-grouping-B", "title": "Grouping 2", "version": 1, "partitionings": [cc.CONDITION]}
+    cc._open(page, served, {CC: cc._count(mode="bar", x={"source": {"type": "cell-group", "key": "cell-grouping-B"}}, split=cc.CELL_TYPE),
+                            "cell-grouping-B": closed}, open_ids=(CC,))
+    cc._drawn(page, "bar")
+    assert _type(page, "x") == "grouping" and _item(page, "x") == "Grouping 2 (closed)"
+
+
+def test_a_cell_table_is_two_levels_that_follow_the_tables_filter_and_is_named_beside_choose_levels(page, served):
+    cc._open(page, served, {CC: cc._count(mode="bar", x={"source": TABLE_SOURCE}, split=cc.CONDITION), TABLE: TABLE_PANEL}, open_ids=(CC, TABLE))
+    page.wait_for_selector(f"{TBL} .dataTables_scrollBody tbody tr", timeout=30000)
+    cc._drawn(page, "bar")
+    assert _type(page, "x") == "grouping" and _item(page, "x") == "Table 1"
+    assert _stored(page, "x.source") == TABLE_SOURCE, "stored as a table source: {type: 'table', key}"
+    assert {k[0] for k in cc._bars(page)} == {"in Table 1", "not in Table 1"}
+    # the two levels follow the table's own filter
+    page.fill(f'{TBL} input[type="search"]', "Monocyte")
+    cc._drawn(page, "bar", "true")
+    until(page, "(s) => { const p = document.querySelector(s + ' .ccnt-plot'); return p && p.data && p.data.some(t => t.name === 'ctrl' && t.y && Array.from(t.y).includes(87)); }", S)
+    bars = cc._bars(page)
+    assert bars[("in Table 1", "ctrl")] == 87 and bars[("not in Table 1", "ctrl")] == 554, bars
+    assert bars[("in Table 1", "treated")] == 63 and bars[("not in Table 1", "treated")] == 496, bars
+    # the row names the two levels in muted text, then Choose levels, which lists them
+    note = page.inner_text(f"{_row('x')} .ccnt-row__levels")
+    assert note == "in Table 1 · not in Table 1", note
+    page.click(f"{_row('x')} .ccnt-row__extra button")
+    page.wait_for_selector("[data-popover='levels'] .ccnt-level")
+    names = page.evaluate("() => [...document.querySelectorAll(\"[data-popover='levels'] .ccnt-level\")].map(l => l.textContent)")
+    assert len(names) == 2 and "in Table 1" in names[0] and "not in Table 1" in names[1], names
+
+
+def test_a_table_input_without_its_panel_reads_deleted(page, served):
+    _open(page, served, cc._count(mode="bar", x={"source": {"type": "table", "key": "cell-table-gone"}}, split=cc.CONDITION))
+    page.wait_for_selector(f"{_row('x')} select.axis-column-select")
+    until(page, "(row) => document.querySelector(row + ' select.axis-column-select').selectedOptions.length > 0", _row("x"))
+    assert _type(page, "x") == "grouping" and "(deleted)" in _item(page, "x")

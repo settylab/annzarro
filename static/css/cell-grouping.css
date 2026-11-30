@@ -100,3 +100,12 @@
 .cmeth__dot[hidden] { display: none; }
 .cmeth .cmeth__foot { align-items: flex-end; justify-content: space-between; gap: 6px; padding-bottom: 8px; }
 .cmeth .cmeth__used { flex: 1 1 12rem; }
+
+/* A factor's order (UX 3.1) and its switch to a grouping of its own (UX 3.2): theme tokens only. */
+.cgrp-order-field { margin-bottom: 2px; }
+.cgrp-order-field .az-pop-field__control { display: inline-flex; align-items: center; gap: 4px 12px; flex-wrap: wrap; }
+.cgrp-order-help, .cgrp-order-note, .cgrp-order-left { color: var(--az-muted); margin-bottom: 6px; }
+.cgrp-order-reset, .cgrp-tograp { padding: 0 2px; }
+.cgrp-tograp-foot { flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: 0; padding-bottom: 8px; }
+.cgrp-tograp-help { color: var(--az-muted); }
+.az-card__open { flex: 0 0 auto; margin: 0 2px; padding: 0 8px; font-size: 0.75rem; }

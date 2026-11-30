@@ -123,3 +123,39 @@ test('a table is a set of its own with no members, read on a layer with the grou
     assert.equal(next.stat, 'sd');
     assert.equal(next.key, 'cell-table-U');
 });
+
+await import('../../../static/js/utils/cell-group-source.js');
+
+test('a Count Plot row shows a grouping and a cell table as "grouping"; any other row shows them as before', () => {
+    const grouping = { type: 'cell-group', key: 'cell-grouping-A' };
+    const table = { type: 'table', key: 'cell-table-T' };
+    const row = { grouping: true };
+    assert.equal(A.GROUPING_ENTRY, 'grouping');
+    assert.ok(A.isGroupingSetting(grouping) && A.isGroupingSetting(table));
+    for (const other of [{ type: 'obs', key: 'cell_type' }, { type: 'layer', key: 'X', column: 'ACTB' }, { type: 'gene-score', key: 'S' }, { type: 'none' }]) {
+        assert.ok(!A.isGroupingSetting(other));
+        assert.equal(A.displayTypeIn(other, row), A.displayType(other));
+    }
+    assert.ok(!A.isGroupingSetting(null) && !A.isGroupingSetting({}));
+    assert.equal(A.displayTypeIn(grouping, row), 'grouping');
+    assert.equal(A.displayTypeIn(table, row), 'grouping');
+    // a Cell Plot's row has no such entry: a grouping is read under layer, as before
+    assert.equal(A.displayTypeIn(grouping, { grouping: false }), A.displayType(grouping));
+    assert.equal(A.displayTypeIn(grouping, null), A.displayType(grouping));
+    assert.equal(A.displayTypeIn(table, undefined), 'table');
+});
+
+test('a row can leave a provider out of the sections it lists under layer', async () => {
+    const headings = (skip) => A.setSections('cell-plot', ['x'], false, skip).map((s) => s.heading);
+    assert.ok(headings(false).includes('Cell groupings'));
+    assert.ok(!headings(true).includes('Cell groupings'));
+    assert.deepEqual(headings(true), headings(false).filter((h) => h !== 'Cell groupings'));
+    // the entry the `grouping` select works from: its values name a grouping, a table or a new grouping
+    const entry = A.groupingEntry();
+    assert.deepEqual(entry.parse('cell-group:cell-grouping-A'), { type: 'cell-group', key: 'cell-grouping-A' });
+    assert.deepEqual(entry.parse('table:cell-table-T'), { type: 'table', key: 'cell-table-T' });
+    assert.deepEqual(entry.parse(entry.content(null).tail[0].value), { make: true });
+    assert.equal(entry.parse(''), null);
+    assert.deepEqual(entry.first({}), { type: 'cell-group', key: '' }, 'no panel: nothing to take yet');
+    assert.equal(entry.levelCount({ type: 'table', key: 'cell-table-T' }), 2);
+});

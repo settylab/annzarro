@@ -36,6 +36,7 @@ import { noDatasetScreenHtml } from '../utils/no-dataset-screen.js';
 import { syncControlsWithDataset } from '../utils/controls-visibility.js';
 import { UndoStack } from '../utils/gene-signature.js';
 import { normalizeGrouping, defaultLabelMaps, sourceName } from '../utils/cell-grouping.js';
+import { storedOrder } from '../utils/grouping-order.js';
 import { sourceList as scoreSources, noteDatasetLayers, scorePairMenus, scorePairAfter, scoreStartPair } from '../utils/score-source.js';
 import { bindPairSelects } from '../utils/pair-selects.js';
 import { createMethodMenu } from '../ui/method-menu.js';
@@ -46,13 +47,15 @@ import {
 } from '../utils/group-host.js';
 import { registerReferences, usersOf } from '../utils/panel-references.js';
 import { stableStringify } from '../utils/url-history.js';
+import { linkKb, LIST_NOTICE_KEYS } from '../utils/link-size.js';
 import { VOCABULARY } from '../utils/vocabulary.js';
 import { RESERVED } from '../utils/level-id.js';
 import {
     groupingReferences, missingFactors, obsmWidth, obsmKeys, obspKeys, layerList, factorKind, columnFactor, geneFactor,
     scoreFactor, tableFactor, groupingFactor, neighborsFactor, addFactorRefusal, referenceChoices, moveFactor,
-    duplicateFactor, removeFactor, factorTitle, factorSummary, levelPreview, tickLevel, tickAll, tickNone, sortByCells, moveLevel,
-    renameLevel, setRest, levelRows, SCORE_SOURCE, GROUP_SOURCE, TABLE_SOURCE
+    duplicateFactor, removeFactor, factorTitle, factorSummary, levelPreview, tickLevel, tickAll, tickNone,
+    renameLevel, setRest, levelRows, factorRule, orderHelp, withFactorRule, canSwitchToGrouping, groupingOfFactor, useGroupingFor,
+    switchRefusal, orderSummary, SCORE_SOURCE, GROUP_SOURCE, TABLE_SOURCE
 } from './cell-grouping/factors.js';
 import { describeStatus, smallLine, noGroupReasons } from './cell-grouping/status.js';
 import { progressBar, paintProgress, barAfterS } from '../utils/source-notices.js';
@@ -84,9 +87,28 @@ registerReferences(TYPE, groupingReferences);
 export const PARTS = { groups: null };
 PARTS.groups = GROUP_GRID;
 
+/**
+ * Go to a grouping's list: open its panel beside `nextTo` when it is closed (the same id, so everything that names it keeps
+ * meaning it), scroll it into view and focus the first row of its groups. The cards of a factor and both plots use it (UX 5.2:
+ * Edit names and order…, Open grouping).
+ * @param {string} panelId - the grouping's panel id
+ * @param {string|null} [nextTo] - the panel the request came from, for a reopened panel's place
+ * @returns {boolean} false when there is no such grouping
+ */
+// export-unused-ok: the factor editor (C3) and the Count and Cell-Gene plots (D, E) call it
+export function focusGroupList(panelId, nextTo = null) {
+    const found = panelId ? PanelManager.getPanel(panelId) : null;
+    if (!found || found.getType() !== TYPE) return false;
+    const panel = PanelManager.getActivePanels().includes(found) ? found : PanelManager.reopenClosedPanel(panelId, { nextTo });
+    if (!panel || typeof panel.focusGroupList !== 'function') return false;
+    panel.focusGroupList();
+    return true;
+}
+
 // ================================================================================================ the views
 
 const W = VOCABULARY.word;
+const FO = VOCABULARY.factorOrder;
 const fmt = (n) => Number(n).toLocaleString('en-US');
 
 /** The job states of a grouping on its way to a result (utils/source-notices.js ON_ITS_WAY). */
@@ -340,9 +362,17 @@ function createFactors({ D, id, model, on }) {
         if (head) head.focus();
     }
 
+    /** The card button of a factor that is a grouping (UX 3.2): it goes to that grouping's groups. */
+    function openButton(p) {
+        const title = model().titleOf(p.source) || p.source.key;
+        return el('button', { type: 'button', class: 'btn btn-sm btn-outline-secondary az-card__open', title: FO.openGroupingHelp(title),
+            on: { click: () => on.openGrouping(p.source.key) } }, FO.openGrouping);
+    }
+
     /** The items of a factor's ⋯ menu (the entity card draws it). */
-    function cardMenuItems(i, n, kind) {
+    function cardMenuItems(i, n, kind, missing = false) {
         return [
+            ...(kind === 'grouping' && !missing ? [{ op: 'open-grouping', label: FO.openGrouping, disabled: false }] : []),
             { op: 'up', label: 'Move up', disabled: i === 0 }, { op: 'down', label: 'Move down', disabled: i === n - 1 },
             { op: 'duplicate', label: 'Duplicate', disabled: !!addFactorRefusal(model().recipe) },
             ...(kind === 'categorical' || kind === 'table' ? [{ op: 'rename', label: 'Rename levels…', disabled: false }] : []), { op: 'remove', label: 'Remove', disabled: false }
@@ -351,7 +381,8 @@ function createFactors({ D, id, model, on }) {
 
     function runOp(op, i, name) {
         const ps = model().recipe.partitionings;
-        if (op === 'up') moveTo(i, i - 1, name);
+        if (op === 'open-grouping') on.openGrouping(ps[i].source.key);
+        else if (op === 'up') moveTo(i, i - 1, name);
         else if (op === 'down') moveTo(i, i + 1, name);
         else if (op === 'duplicate') { closeEditors(); on.commit(duplicateFactor(ps, i), `duplicate factor ${name}`); }
         else if (op === 'remove') {
@@ -447,12 +478,6 @@ function createFactors({ D, id, model, on }) {
         if (r.tickable) {
             const box = el('input', { type: 'checkbox', checked: r.ticked, aria: { label: r.label } });
             box.addEventListener('change', () => commitFactor(i, tickLevel(p, info, r.id, box.checked), `${box.checked ? 'tick' : 'untick'} ${r.label}`));
-            box.addEventListener('keydown', (e) => {
-                if (!e.altKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') || !r.ticked) return;
-                e.preventDefault();
-                commitFactor(i, moveLevel(p, info, r.id, e.key === 'ArrowUp' ? -1 : 1), `move level ${r.label}`);
-                on.announce(`${r.label} moved`);
-            });
             li.append(el('label', { class: 'cgrp-level__tick' }, box, label));
         } else {
             li.append(label);
@@ -488,6 +513,7 @@ function createFactors({ D, id, model, on }) {
             el('input', { type: 'radio', class: 'cgrp-rest', name: restName, value, checked: (p.rest === 'exclude') === (value === 'exclude'),
                 on: { change: () => commitFactor(i, setRest(p, value), value === 'exclude' ? 'leave unticked levels out' : 'group unticked levels') } }), ` ${text}`);
         return [
+            ...orderField(i, p, factorKind(p)),
             el('div', { class: 'cgrp-levels__head az-pop-help' }, el('span', { text: 'Levels' }), el('span', { class: 'cgrp-levels__cells', text: 'cells' })),
             ...levelList(i, p, info, defaults),
             el('div', { class: 'cgrp-rest-row az-pop-field az-pop-field--block', role: 'radiogroup', aria: { label: 'Unticked levels' } },
@@ -496,9 +522,63 @@ function createFactors({ D, id, model, on }) {
                     rest('other', `Group as '${VOCABULARY.phrase.other(name)}'`), rest('exclude', 'Leave out of all groups'))),
             el('div', { class: 'cgrp-levels__actions az-pop-buttons' },
                 el('button', { type: 'button', class: 'btn btn-sm btn-outline-secondary', on: { click: () => commitFactor(i, tickAll(p), 'tick all levels') } }, 'Tick all'),
-                el('button', { type: 'button', class: 'btn btn-sm btn-outline-secondary', on: { click: () => commitFactor(i, tickNone(p, info), 'tick no level') } }, 'Tick none'),
-                el('button', { type: 'button', class: 'btn btn-sm btn-outline-secondary', on: { click: () => commitFactor(i, sortByCells(p, info), 'sort levels by cells') } }, 'Sort by cells'))
+                el('button', { type: 'button', class: 'btn btn-sm btn-outline-secondary', on: { click: () => commitFactor(i, tickNone(p, info), 'tick no level') } }, 'Tick none'))
         ];
+    }
+
+    // ------------------------------------------------------------------ a factor's order (UX 3.1)
+
+    /** Write a rule of factor i as one undo step; no group is recomputed and nothing is requested. */
+    function writeRule(i, rule, toggled = false) {
+        const made = withFactorRule(model().recipe, i, rule, { toggled });
+        if (made) on.commit(made.partitionings, made.label);
+    }
+
+    /**
+     * The Order field above the level list: a select and Reverse, with the help line that follows them. In a grouping of one
+     * factor there is none (the group list orders the groups); a rule still stored there is told, with Reset.
+     */
+    function orderField(i, p, kind) {
+        const m = model();
+        const rule = factorRule(p);
+        if (m.recipe.partitionings.length < 2) {
+            const nodes = [el('div', { class: 'cgrp-order-note az-pop-help', text: FO.oneFactor })];
+            if (rule.by || rule.reverse) {
+                nodes.push(el('div', { class: 'cgrp-order-left az-pop-help' }, FO.leftover(orderSummary(p)), ' ',
+                    el('button', { type: 'button', class: 'btn btn-sm btn-link cgrp-order-reset', title: FO.leftoverResetHelp,
+                        on: { click: () => writeRule(i, { by: null, reverse: false }) } }, FO.leftoverReset)));
+            }
+            return nodes;
+        }
+        const selectId = `cgrp-order-${id}-${i}`;
+        const helpId = `${selectId}-help`;
+        const groupingTitle = kind === 'grouping' ? (m.titleOf(p.source) || '') : '';
+        const select = el('select', { class: 'form-select form-select-sm cgrp-order', id: selectId, aria: { describedby: helpId },
+            on: { change: () => writeRule(i, { by: select.value || null, reverse: rule.reverse }) } },
+            ...[['', FO.options.default], ['size', FO.options.size], ['name', FO.options.name]].map(([value, text]) =>
+                el('option', { value, selected: (rule.by || '') === value }, text)));
+        select.value = rule.by || '';
+        const reverse = el('input', { type: 'checkbox', class: 'cgrp-order-reverse', checked: rule.reverse,
+            on: { change: () => writeRule(i, { by: rule.by, reverse: reverse.checked }, true) } });
+        return [
+            el('div', { class: 'cgrp-order-field az-pop-field' },
+                el('label', { class: 'az-pop-field__label', for: selectId, text: FO.label }),
+                el('span', { class: 'az-pop-field__control' }, select,
+                    el('label', { class: 'az-pop-check' }, reverse, ` ${FO.reverse}`))),
+            el('div', { class: 'cgrp-order-help az-pop-help', id: helpId, text: orderHelp(p, { groupingTitle }) })
+        ];
+    }
+
+    /** Edit names and order…, with its help, at the foot of the Levels section: offered for a categorical column of 2+ factors. */
+    function switchFoot(i, p) {
+        const m = model();
+        if (!canSwitchToGrouping(m.recipe, i)) return null;
+        const name = factorTitle(p, m.titleOf);
+        const refusal = on.switchRefusal(i);
+        const help = el('div', { class: 'cgrp-tograp-help az-pop-help', id: `cgrp-tograp-${id}-${i}`, text: refusal || FO.linkHelp(name) });
+        const link = el('button', { type: 'button', class: 'btn btn-sm btn-link cgrp-tograp', disabled: !!refusal, title: refusal || FO.linkHelp(name),
+            aria: { describedby: help.id }, on: { click: () => { closeEditors(); on.switchToGrouping(i); } } }, FO.link);
+        return el('div', { class: 'az-pop-section__foot cgrp-tograp-foot' }, link, help);
     }
 
     function tableBody(i, p, info) {
@@ -541,7 +621,8 @@ function createFactors({ D, id, model, on }) {
             : kind === 'table' ? tableBody(i, p, info) : binnedBody(i, p, info, entry);
         const levelsSection = el('details', { class: 'az-pop-section', data: { section: 'levels' }, open: true },
             el('summary', { class: 'az-pop-section__title', text: kind === 'binned' ? 'Bins' : 'Levels' }),
-            el('div', { class: 'az-pop-section__body' }, ...body));
+            el('div', { class: 'az-pop-section__body' }, ...body),
+            ...(kind === 'categorical' && info ? [switchFoot(i, p)].filter(Boolean) : []));
         const sections = [levelsSection];
         // a table's two levels have no colors of their own: they are in the table or not (grey)
         if (info && kind !== 'table') {
@@ -614,14 +695,15 @@ function createFactors({ D, id, model, on }) {
         const kind = factorKind(p);
         const name = factorTitle(p, m.titleOf);
         const edit = editorOf(i, kind, name);
+        const open = kind === 'grouping' && !missing ? openButton(p) : null;
         edit.btn.setAttribute('aria-label', `Edit ${name}`);
         edit.btn.className = 'btn btn-sm btn-outline-secondary az-card__edit';
         const note = m.notes.get(i) || (missing ? 'Replace or remove it: nothing is computed until then.' : '');
         const made = createEntityCard({ el, index: i, kind, missing, note, dragType: 'text/x-cgrp-factor',
             title: factorTitle(p, m.titleOf, missing), summary: factorSummary(p, info), preview: levelPreview(info, mergedLabels(p, i)),
-            controls: [edit.btn], onOpen: () => edit.btn.click(),
+            controls: open ? [open, edit.btn] : [edit.btn], onOpen: () => edit.btn.click(),
             onMove: (from, to) => moveTo(from, to, factorTitle(model().recipe.partitionings[from], model().titleOf)),
-            menu: { label: `More for ${name}`, items: cardMenuItems(i, n, kind), onOp: (op) => runOp(op, i, name) } });
+            menu: { label: `More for ${name}`, items: cardMenuItems(i, n, kind, missing), onOp: (op) => runOp(op, i, name) } });
         cards.push(made);
         return made.element;
     }
@@ -715,9 +797,11 @@ function createStatus({ D, id, on }) {
     const actions = el('span', { class: 'cgrp-status__actions' });
     const usedBy = el('span', { class: 'cgrp-usedby', hidden: true });
     const small = el('div', { class: 'cgrp-small', hidden: true });
+    // a saved order of groups with no reply to place it on (a refused grouping, a factor this dataset lacks): it is said here, and can be dropped
+    const savedOrder = el('div', { class: 'cgrp-small cgrp-savedorder', role: 'status', hidden: true });
     const reasons = el('ul', { class: 'cgrp-reasons', id: `cgrp-reasons-${id}`, hidden: true });
     const element = el('div', { class: 'cgrp-status', role: 'region', aria: { label: 'Groups', live: 'polite' } },
-        el('div', { class: 'cgrp-status__row' }, text, noGroup, actions, usedBy), small, reasons);
+        el('div', { class: 'cgrp-status__row' }, text, noGroup, actions, usedBy), small, savedOrder, reasons);
     let lastReasons = [];
 
     // With the group grid mounted the grid is the one place the reasons show; the list stays filled (and readable) but hidden
@@ -733,11 +817,12 @@ function createStatus({ D, id, on }) {
 
     /**
      * @param {ReturnType<typeof describeStatus>} desc
-     * @param {{small?: ?string, reasons?: string[], usedBy?: string}} extra
+     * @param {{small?: ?string, reasons?: string[], usedBy?: string, off?: ?{groups: number, cells: number, every: boolean}}} extra
      */
     function paint(desc, extra = {}) {
         element.dataset.state = desc.state;
-        text.textContent = desc.text;
+        text.textContent = extra.off && desc.state === 'ready'
+            ? `${desc.text} \u00B7 ${extra.off.every ? VOCABULARY.order.off.allOff : VOCABULARY.order.off.status(extra.off.groups, extra.off.cells)}` : desc.text;
         D.clear(actions);
         for (const a of desc.actions) {
             actions.appendChild(el('button', { type: 'button', class: 'btn btn-sm btn-outline-primary cgrp-action', data: { action: a.id },
@@ -754,6 +839,13 @@ function createStatus({ D, id, on }) {
         small.textContent = extra.small || '';
         usedBy.hidden = !extra.usedBy;
         usedBy.textContent = extra.usedBy || '';
+        D.clear(savedOrder);
+        savedOrder.hidden = !extra.savedOrder;
+        if (extra.savedOrder) {
+            savedOrder.append(VOCABULARY.order.note.noReply(extra.savedOrder.count), ' ',
+                el('button', { type: 'button', class: 'btn btn-sm btn-link cgrp-savedorder__drop', aria: { label: VOCABULARY.order.note.dropName },
+                    on: { click: () => on.dropOrder() } }, VOCABULARY.order.menu.drop));
+        }
     }
 
     return { element, paint, isOpen: () => reasonsOpen };
@@ -1076,10 +1168,10 @@ const factorBody = (p) => stableStringify({ source: p.source, levels: p.levels |
         }
 
         /** Set fields of the recipe (Settings) as one step. */
-        function setFields(patch, label) {
+        function setFields(patch, label, { said = '' } = {}) {
             const next = { ..._recipe };
             for (const [k, v] of Object.entries(patch)) { if (v === undefined) delete next[k]; else next[k] = v; }
-            commit(next, label);
+            commit(next, label, { said });
         }
 
         function undo() {
@@ -1130,13 +1222,16 @@ const factorBody = (p) => stableStringify({ source: p.source, levels: p.levels |
             const { el } = D;
             const root = el('div', { class: 'cgrp-panel', data: { panelId: _id } });
             root.insertAdjacentHTML('afterbegin', noDatasetScreenHtml(_id));
-            _status = createStatus({ D, id: _id, on: { action: onAction, toggled: () => { for (const part of _parts) if (part && part.update) part.update(); } } });
+            _status = createStatus({ D, id: _id, on: { action: onAction, dropOrder: () => setFields({ order: undefined }, VOCABULARY.order.undo.drop, { said: VOCABULARY.order.say.dropped }), toggled: () => { for (const part of _parts) if (part && part.update) part.update(); } } });
             _factors = createFactors({ D, id: _id, model: factorsModel, on: {
                 commit: (list, label, opts) => commit({ ..._recipe, partitionings: list }, label, opts),
                 add: (p, label) => addFactor(p, label),
                 wants: () => syncHistograms(),
                 announce: (text) => say(text),
-                open: openPanel
+                open: openPanel,
+                openGrouping: (pid) => focusGroupList(pid, _id),
+                switchRefusal: (i) => switchRefusalOf(i),
+                switchToGrouping: (i) => switchToGrouping(i)
             } });
             _settings = createSettings({ D, id: _id, recipe: () => _recipe, set: setFields,
                 names: () => _recipe.partitionings.map((p) => factorTitle(p, sourceTitleOf)) });
@@ -1163,9 +1258,18 @@ const factorBody = (p) => stableStringify({ source: p.source, levels: p.levels |
             mountParts();
         }
 
+        /** Asked to focus the list's first row; given to the groups part, which holds it until its rows are drawn. */
+        let _wantListFocus = false;
+        function flushListFocus() {
+            if (!_wantListFocus || !_parts.length) return;
+            _wantListFocus = false;
+            for (const part of _parts) if (part && part.focusFirstRow) part.focusFirstRow();
+        }
+
         function mountParts() {
-            const ctx = { panelId: _id, read: () => _snap, recipe: () => _recipe, set: setFields, shown, noGroup: () => !!_status && _status.isOpen(), busy: () => _busy };
+            const ctx = { panelId: _id, read: () => _snap, recipe: () => _recipe, set: setFields, say, amend, shown, noGroup: () => !!_status && _status.isOpen(), busy: () => _busy };
             if (PARTS.groups) _parts.push(PARTS.groups.mount(_dom.groups, ctx));
+            flushListFocus();
         }
 
         function onKey(e) {
@@ -1278,6 +1382,13 @@ const factorBody = (p) => stableStringify({ source: p.source, levels: p.levels |
             return ms / 1000;
         }
 
+        /** The groups turned off, for the status line: how many have cells, those cells, and whether every group with cells is off. */
+        function offSummary(reply) {
+            const ord = reply ? groupSources().sources.orderOf(_id, reply) : null;
+            if (!ord || !ord.status.offGroups) return null;
+            return { groups: ord.status.offGroups, cells: ord.status.offCells, every: !ord.all.some((g) => g.index >= 0 && !g.off && !g.small) };
+        }
+
         function paint() {
             if (!_dom) return;
             const waited = trackWait();
@@ -1287,7 +1398,9 @@ const factorBody = (p) => stableStringify({ source: p.source, levels: p.levels |
             _status.paint(desc, {
                 small: desc.state === 'ready' && reply ? smallLine(reply) : null,
                 reasons: reply ? noGroupReasons(s.made, reply, (i) => sourceName(s.made.partitionings[i].source, sourceTitle)) : [],
-                usedBy: _usedBy
+                usedBy: _usedBy,
+                off: offSummary(reply),
+                savedOrder: !reply && storedOrder(_recipe) && storedOrder(_recipe).kind === 'list' ? storedOrder(_recipe) : null
             });
             paintProgress(_status.element, progressBar(_snap, waited), desc.text);
             _dom.root.classList.toggle('cgrp-busy', _busy);
@@ -1322,6 +1435,13 @@ const factorBody = (p) => stableStringify({ source: p.source, levels: p.levels |
             paint();
         }
 
+        /** Add a sentence to the message just said, when it is still the one on screen (a size that is measured a moment later). */
+        function amend(was, extra) {
+            if (_message.text !== was) return;
+            _message = { ..._message, text: `${was} ${extra}` };
+            if (_dom) _dom.messageText.textContent = _message.text;
+        }
+
         function say(text) {
             _message = { text, undo: false };
             if (_dom) { _dom.messageText.textContent = text; _dom.messageUndo.hidden = true; }
@@ -1339,6 +1459,47 @@ const factorBody = (p) => stableStringify({ source: p.source, levels: p.levels |
                 if (i >= 0) _factors.expand(i);
             } else if (action.startsWith('levels:')) _factors.expand(Number(action.slice('levels:'.length)));
             else if (action.startsWith('open:')) openPanel(action.slice('open:'.length));
+        }
+
+        /** The groupings that use this one, longest chain: how far above it the switch would put it. */
+        function chainAbove(pid, seen = new Set([pid])) {
+            let best = 0;
+            for (const user of usersOf(pid)) {
+                if (typeOf(panelOf(user.panelId)) !== TYPE || seen.has(user.panelId)) continue;
+                best = Math.max(best, 1 + chainAbove(user.panelId, new Set([...seen, user.panelId])));
+            }
+            return best;
+        }
+
+        /** The groupings in the chain below a grouping, itself included. */
+        function chainBelow(pid, seen = new Set([pid])) {
+            const panel = pid === _id ? { getRecipe } : panelOf(pid);
+            const recipe = panel && panel.getRecipe ? panel.getRecipe() : null;
+            let best = 1;
+            for (const p of (recipe && recipe.partitionings) || []) {
+                if (p.source.type !== GROUP_SOURCE || seen.has(p.source.key)) continue;
+                best = Math.max(best, 1 + chainBelow(p.source.key, new Set([...seen, p.source.key])));
+            }
+            return best;
+        }
+
+        function switchRefusalOf() {
+            return switchRefusal(chainAbove(_id), chainBelow(_id));
+        }
+
+        /**
+         * Edit names and order… (UX 3.2, model 5.2): the factor becomes a Cell Grouping of its own beside this one, as one undo
+         * step of this grouping; names, colors, levels and its rule go with it. Focus goes to the new grouping's first group.
+         */
+        function switchToGrouping(i) {
+            const p = _recipe.partitionings[i];
+            if (!p || !canSwitchToGrouping(_recipe, i) || switchRefusalOf()) return;
+            const name = factorTitle(p, sourceTitle);
+            const panel = PanelManager.createPanelNextTo(TYPE, _id, { title: name, ...groupingOfFactor(p) });
+            if (!panel) return;
+            const made = typeof panel.getTitle === 'function' ? panel.getTitle() : name;
+            commit(useGroupingFor(_recipe, i, panel.getId()), FO.undo.use(made, name), { said: FO.switched(name, made) });
+            focusGroupList(panel.getId(), _id);
         }
 
         /** Show a panel this grouping names: an open one is scrolled to, a closed one reopens beside this one. */
@@ -1405,6 +1566,36 @@ const factorBody = (p) => stableStringify({ source: p.source, levels: p.levels |
             getRecipe,
             addFactor,
             undo,
+            /**
+             * Go to this grouping's list (U0): the panel scrolled into view and the first row of its group grid focused, at
+             * once when the groups are drawn, else as soon as they are. Opening a closed panel is `focusGroupList(id)`.
+             */
+            focusGroupList() {
+                const tile = document.querySelector(`.tile[data-tile-id="${CSS.escape(_id)}"]`);
+                if (tile && tile.scrollIntoView) tile.scrollIntoView({ block: 'nearest' });
+                _wantListFocus = true;           // kept for a panel whose parts are not mounted yet (just reopened)
+                flushListFocus();
+            },
+            /**
+             * "Use this order in the grouping" (step 2): a plot's drawn order of this grouping's groups becomes its manual list, written
+             * once and never followed (PER-2), as one undo step of this panel.
+             * @param {string[][]} keys - the group keys in the plot's order
+             * @param {string} plotTitle
+             * @returns {boolean} whether a list was written
+             */
+            setOrderFromPlot(keys, plotTitle) {
+                if (!Array.isArray(keys) || !keys.length) return false;
+                const V = VOCABULARY.order;
+                const had = _recipe.order && Array.isArray(_recipe.order.keys) ? _recipe.order.keys.length : 0;
+                const said = V.push.grouping(plotTitle);
+                setFields({ order: { keys } }, V.push.undo(_title), { said });
+                if (keys.length > LIST_NOTICE_KEYS && had <= LIST_NOTICE_KEYS) {
+                    linkKb(keys).then((kb) => amend(said, V.say.listSize(keys.length, kb)));
+                }
+                return true;
+            },
+            /** Undo this panel's last step (a plot's message offers it after "Use this order in the grouping"). */
+            undoLast: () => undo(),
             /** Open Methods ▾ (where a plot's "Grouping's setting" leads); false while the panel or its toolbar is not shown. */
             revealMethods() {
                 if (!_methods) return false;

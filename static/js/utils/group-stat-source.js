@@ -29,6 +29,7 @@ import { VOCABULARY } from './vocabulary.js';
 import { createStoreRetry } from './store-retry.js';
 import { gradedOptions } from './definitions.js';
 import { openMethodsOf } from './threshold-line.js';
+import { canonKey } from './level-id.js';
 import { referToGroup, resolveGroup, keepGroup, describeGroupReference } from './group-reference.js';
 import { layerFacts, datasetLayersNow, noteDatasetLayers } from './score-source.js';
 import { layerKeys } from './structure-keys.js';
@@ -169,14 +170,22 @@ function groupMenu(setting) {
     const names = groupSources().sources.namesOf(id, reply);
     // a group is found by the name it is shown with (a label the user gave it) and by its generated name
     const generated = groupSources().sources.coloursOf(id, reply).generated;
-    const options = [choose, ...reply.groups.map((g, i) => ({ value: M.columnOf(g.key), text: names[i], column: M.columnOf(g.key),
-        alt: generated[i] !== names[i] ? generated[i] : '' }))];
+    // a group that is turned off is no group to choose (its cells are left out of every rest); one that is held stays, marked
+    const off = offIndexes(id, reply);
+    const options = [choose, ...reply.groups.map((g, i) => ({ value: M.columnOf(g.key), text: off.has(i) ? VOCABULARY.order.off.hoverOff(names[i]) : names[i], column: M.columnOf(g.key),
+        alt: generated[i] !== names[i] ? generated[i] : '', ...(off.has(i) ? { disabled: true } : {}) })).filter((o, i) => !off.has(i) || o.value === (setting.column || ''))];
     const held = setting.column || '';
     if (held && M.groupKeyOf(setting) && !options.some((o) => o.value === held)) {
         const was = Array.isArray(setting.groupWas) ? setting.groupWas.join(' | ') : held;
         options.push({ value: held, text: `${was} (no longer a group)`, column: held });
     }
     return { options, chosen: held, adopt: null };
+}
+
+/** The reply indexes of the groups of grouping `id` that are turned off (a display fact of its recipe: no group to choose, no statistic to draw). */
+function offIndexes(id, reply) {
+    const ord = groupSources().sources.orderOf(id, reply);
+    return new Set(ord ? ord.all.filter((g) => g.off && g.index >= 0).map((g) => g.index) : []);
 }
 
 /** The layer select (the registry's layerMenu): every layer, graded for the setting's statistic. */
@@ -292,6 +301,9 @@ const VOCAB = Object.freeze({
             const d = describeGroupReference({ state: 'gone', was: snap.was, say: false }, snap.title || 'the grouping');
             return f.out('gone', 'warning', d.tag, d.text, '', [f.choose]);
         },
+        groupOff(snap, f) {
+            return f.out('groupOff', 'warning', VOCABULARY.order.off.tag, VOCABULARY.order.off.groupOffText(snap.groupName || snap.was, snap.title || 'the grouping'), '', [f.choose, f.open]);
+        },
         changed(snap, f) {
             const g = snap.group;
             const d = describeGroupReference(g, snap.title || 'the grouping');
@@ -381,6 +393,10 @@ function openRecord(host, role, setting, onChange, opts = {}) {
         const found = resolveGroup(ref, labelled, rec.seen);
         if (found.state === 'gone') { stop(); return { state: 'gone', title, was: found.was, key: null, group: found }; }
         if (found.update) Object.assign(s, { groupWas: found.update.groupWas });     // follows its key, silently
+        // a group that is turned off is not drawn, and draws again by itself when it is turned on (no request is made meanwhile)
+        const ord = sources.orderOf(id, g.values.reply);
+        const shown = ord ? ord.all.find((x) => x.index >= 0 && canonKey(x.key) === canonKey(ref.group)) : null;
+        if (shown && shown.off) { stop(); return { state: 'groupOff', title, key: null, was: found.was, groupName: shown.name, group: found }; }
         if (!moments) {
             moments = sources.watchGenes(id, { consumer, option: { group: ref.group, layer: M.layerOf(s), ...(rec.z ? { transform: 'zscore' } : {}) }, visible, onChange: () => note() });
         }
@@ -600,7 +616,9 @@ const groupAggregate = {
         if (!id || !groupingPanel(id)) return null;
         if (!reply) return { options: [choose], chosen: '' };
         const names = groupSources().sources.namesOf(id, reply);
-        const options = [choose, ...reply.groups.map((g, i) => ({ value: M.columnOf(g.key), text: names[i] }))];
+        const off = offIndexes(id, reply);
+        const options = [choose, ...reply.groups.map((g, i) => ({ value: M.columnOf(g.key), text: off.has(i) ? VOCABULARY.order.off.hoverOff(names[i]) : names[i], ...(off.has(i) ? { disabled: true } : {}) }))
+            .filter((o, i) => !off.has(i) || o.value === (setting.column || ''))];
         const held = setting.column || '';
         if (held && M.groupKeyOf(setting) && !options.some((o) => o.value === held)) {
             options.push({ value: held, text: `${Array.isArray(setting.groupWas) ? setting.groupWas.join(' | ') : held} (no longer a group)` });

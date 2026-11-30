@@ -214,6 +214,9 @@ const cellGene = Object.freeze({
                 + 'the plot turns. Padding is the gap between a name and its tick.'
         })
     }),
+    /** The Cell-Gene Plot when every group of its grouping is turned off (group-off-rev3-082.md 3). */
+    allOff: (title) => `Every group of '${title}' is turned off: there is nothing to draw.`,
+    openGrouping: 'Open grouping',
     /** What a narrow plot gave up so the matrix keeps its columns readable (panels/cell-gene/draw.js fitMatrix): the strip. */
     narrow: Object.freeze({
         tag: 'Narrow',
@@ -252,6 +255,8 @@ const cellGene = Object.freeze({
         /** Plot Options ▸ Dots: the largest dot as a share of its cell, the smallest in px. */
         largestDotOfCell: 'Largest dot (% of cell)',
         smallestDotPx: 'Smallest dot (px)',
+        legendDotMin: 'Smallest legend dot (px)',
+        legendDotMinHelp: 'The size legend starts at the value whose dot is this wide, so its first entry is clearly visible. The dots in the plot keep their sizes.',
         /** Largest dot's help: past the slider's end a share is typed, up to a ceiling. */
         largestDotHelp: (slider, ceiling) => `Over ${slider}%, type the share; values over ${ceiling}% are set to ${ceiling}%.`,
         /** Largest dot of a link saved before the dots filled their cells: its px, until the slider is moved. */
@@ -591,6 +596,8 @@ const countPlot = Object.freeze({
         noValue: (n, name) => `${fmt(n)} without a value for ${name}`,
         outside: (n) => `${fmt(n)} outside the range`,
         leftOut: (n) => `${fmt(n)} in ${plural.level} left out`,
+        off: (groups, title, cells) => `${groups === 1 ? '1 group' : `${fmt(groups)} groups`} of '${title}' ${groups === 1 ? 'is' : 'are'} turned off: ${fmt(cells)} cells not counted`,
+        offGap: (groups, title) => `${groups === 1 ? '1 group' : `${fmt(groups)} groups`} of '${title}' turned off`,
         join: ' · '
     }),
     /** Save as grouping (CNT-7, UX 4.7). */
@@ -789,7 +796,15 @@ const cellExport = Object.freeze({
 /** What an aggregation is called; its symbols are utils/aggregation-symbols.js's, its names the method tables' labels. */
 const aggregation = Object.freeze({
     label: 'Aggregation',
-    sections: Object.freeze({ genes: 'Genes', cells: 'Cells', signatures: 'Gene signatures', tables: 'Gene tables', groupings: 'Cell groupings', cellTables: 'Cell tables' })
+    sections: Object.freeze({ genes: 'Genes', cells: 'Cells', signatures: 'Gene signatures', tables: 'Gene tables', groupings: 'Cell groupings', cellTables: 'Cell tables' }),
+    /** The `grouping` entry of a Count Plot's first select (0.8.2 UX 4.6): groupings and cell tables, each by title, then a new grouping. */
+    groupingEntry: Object.freeze({
+        entry: 'grouping',
+        choose: 'Choose a grouping',
+        newGrouping: `New ${word.grouping}\u2026`,
+        closed: (title) => `${title} (closed)`,
+        deleted: (title) => `${title} (deleted)`
+    })
 });
 
 const sourceType = Object.freeze({ score: 'Gene score', grouping: 'Cell Grouping', groupStatTab: 'Cell groupings' });
@@ -1076,4 +1091,238 @@ const mapPicker = Object.freeze({
     buttonName: (map, reversed) => (reversed ? `Color map: ${map}, reversed` : `Color map: ${map}`)
 });
 
-export const VOCABULARY = Object.freeze({ values, rangeSlider, mapPicker, aggregation, definitions, plotPanel, range, view3d, word, plural, never, phrase, count, cellGene, countPlot, countSets, cellExport, progress, reasons, reference, gateRefusal, table, sourceType, valuesMenu });
+/**
+ * The words of a group order (0.8.2, category-order-ux-082.md 6.1): the Order button of a Cell Grouping's group list, its
+ * menu, the notes and the messages. US spelling. `state` is the button's `data-state`.
+ */
+const orderInList = Object.freeze({
+    caret: '\u25BE',
+    button: Object.freeze({
+        default: 'Order', reverse: 'Order: reversed', size: 'Order: by cells', sizeReverse: 'Order: by cells, fewest first',
+        name: 'Order: by name', nameReverse: 'Order: by name, Z to A', manual: 'Order: manual', partial: 'Order: manual, in part',
+        unused: 'Order: saved, not used'
+    }),
+    buttonName: Object.freeze({
+        default: 'Order of the groups: default', reverse: 'Order of the groups: default, reversed',
+        size: 'Order of the groups: by cells, most first. Follows the cells shown.',
+        sizeReverse: 'Order of the groups: by cells, fewest first. Follows the cells shown.',
+        name: 'Order of the groups: by name', nameReverse: 'Order of the groups: by name, Z to A',
+        manual: 'Order of the groups: manual', partial: 'Order of the groups: manual, applies in part',
+        unused: 'An order is saved and not used here'
+    }),
+    menuTitle: 'Order of the groups',
+    menu: Object.freeze({
+        default: 'Default', defaultSub: 'by the factors', defaultSubReverse: 'by the factors, reversed',
+        size: 'By cells', sizeSub: 'most first, follows the cells shown', sizeSubReverse: 'fewest first, follows the cells shown',
+        name: 'By name', nameSub: 'A to Z, T2 before T10', nameSubReverse: 'Z to A',
+        manual: 'Manual', manualSub: (have, all) => `${fmt(have)} of ${fmt(all)} ordered groups have cells`,
+        reverse: 'Reverse', reverseTitle: 'Turn the order round',
+        dropUnused: 'Drop unused',
+        dropUnusedSub: (n) => (n === 1 ? '1 ordered group with 0 cells' : `${fmt(n)} ordered groups with 0 cells`),
+        reset: 'Reset order', resetTitle: 'Back to the default order. Names and colors stay.',
+        drop: 'Drop', dropTitle: 'Remove the saved order. Names and colors stay.'
+    }),
+    note: Object.freeze({
+        have: (have, all) => `${fmt(have)} of ${fmt(all)} ordered groups have cells.`,
+        unlisted: (n) => (n === 1 ? '1 group is not in the saved order; it comes last.' : `${fmt(n)} groups are not in the saved order; they come last.`),
+        none: (all) => (all === 1 ? 'An order is saved for 1 group. It has no cells.' : `An order is saved for ${fmt(all)} groups. None of them has cells.`),
+        noReply: (all) => `An order is saved for ${fmt(all)} ${all === 1 ? 'group' : 'groups'}. It is not used here.`,
+        dropUnusedName: 'Drop unused saved groups', resetName: 'Reset the order', dropName: 'Drop the saved order'
+    }),
+    add: Object.freeze({
+        button: 'Add group', buttonTitle: 'Add a group by its levels, also one that has no cells yet', title: 'Add group',
+        levels: 'Levels', nameColor: 'Name and color', choose: 'Choose a level', other: 'Other value\u2026', typePlaceholder: 'Type a value',
+        name: 'Name', color: 'Color', auto: 'Auto', autoTitle: 'The color the grouping would give it',
+        removeSpace: 'Remove the space', showIt: 'Show it', cancel: 'Cancel',
+        readText: (v) => `Read as the text "${v}".`,
+        readSpace: (v, where) => `Read as the text "${v}", with a space at the ${where}.`,
+        spaceWhere: Object.freeze({ start: 'start', end: 'end', both: 'start and at the end' }),
+        readNumber: (n) => `Read as the number ${n}.`,
+        notNumber: (factor) => `${factor} holds numbers. Enter a number.`,
+        isLevel: (v, factor) => `"${v}" is a level of ${factor}.`,
+        keptList: (factor) => `${factor} keeps a chosen list of levels, so a new value would fall into "${factor} other". Tick the level in the factor first.`,
+        statusNone: 'Choose a level for each factor.',
+        statusNew: 'New group, 0 cells. It shows as a zero bar until cells have these levels.',
+        statusExists: (name, n) => `This group exists: ${name}, ${fmt(n)} cells.`,
+        statusLimit: (n) => `A grouping holds up to ${fmt(n)} groups. Drop one first.`,
+        undo: (name) => `add group ${name}`, said: (name) => `Added ${name}.`
+    }),
+    bulk: Object.freeze({
+        button: 'All groups', buttonTitle: 'Actions on all groups',
+        freezeAll: (n) => `Freeze all (${fmt(n)})`, freezeAllTitle: 'Make every automatic group with cells custom: save its name, color and status, so it stays when the data changes',
+        resetNames: (n) => `Reset group names (${fmt(n)})`, resetNamesTitle: 'Back to the generated names of the groups; their colors stay',
+        resetColors: (n) => `Reset group colors (${fmt(n)})`, resetColorsTitle: 'Back to the default colors of the groups; palettes stay',
+        turnOn: (n) => `Turn all groups on (${fmt(n)})`, turnOnTitle: 'Show every group that is off',
+        resetOrder: 'Reset order', resetOrderSub: (f) => (f === 1 ? 'and 1 factor rule' : `and ${fmt(f)} factor rules`),
+        resetOrderTitle: "Back to the data's order: clears the order of the groups and each factor's order rule",
+        resetAll: 'Reset all',
+        resetAllTitle: 'Every group follows the data again: clears saved names, colors, custom groups and order. Factors and their settings stay',
+        dropEmpty: (n) => `Drop all empty groups (${fmt(n)})`, dropEmptyTitle: 'Remove every group with 0 cells that has something saved, and the settings that match no group',
+        off: Object.freeze({ turnOn: 'No group is off', freeze: 'Every group with cells is custom already', names: 'No group has a saved name', colors: 'No group has a saved color',
+            order: 'No order is saved', all: 'Nothing is saved for the groups', empty: 'No empty group has anything saved' }),
+        askDrop: (n, m) => `Drop ${[n ? `${fmt(n)} empty ${n === 1 ? 'group' : 'groups'}` : '', m ? `${fmt(m)} ${m === 1 ? 'setting' : 'settings'} that match no group` : ''].filter(Boolean).join(' and ')}? Their names, colors and places go too.`,
+        askDropStay: (u) => ` ${fmt(u)} ${u === 1 ? 'level' : 'levels'} of the data stay, with 0 cells.`,
+        askReset: (n, e) => `Reset all ${fmt(n)} saved ${n === 1 ? 'group' : 'groups'} and the order? Every group follows the data again; ${fmt(e)} empty ${e === 1 ? 'group goes' : 'groups go'}.`,
+        askFreeze: (n, kb) => `Freeze ${fmt(n)} groups with their names and colors? This adds about ${fmt(kb)} kB to a share link.`,
+        askFreezeLimit: (n, max) => `${fmt(n)} groups can be frozen; a grouping holds up to ${fmt(max)} saved groups.`,
+        goDrop: (n, m) => (n ? `Drop ${fmt(n)} ${n === 1 ? 'group' : 'groups'}` : `Drop ${fmt(m)} ${m === 1 ? 'setting' : 'settings'}`), goReset: 'Reset all', goFreeze: (n) => `Freeze ${fmt(n)} groups`, cancel: 'Cancel',
+        said: Object.freeze({
+            frozen: (n) => (n === 1 ? '1 group frozen.' : `${fmt(n)} groups frozen.`), names: (n) => `Names of ${fmt(n)} ${n === 1 ? 'group' : 'groups'} reset.`,
+            colors: (n) => `Colors of ${fmt(n)} ${n === 1 ? 'group' : 'groups'} reset.`, order: 'Order reset.', all: 'All groups reset.',
+            dropped: (n, m = 0) => (n ? (n === 1 ? '1 empty group dropped.' : `${fmt(n)} empty groups dropped.`) : (m === 1 ? '1 setting dropped.' : `${fmt(m)} settings dropped.`))
+        }),
+        undo: Object.freeze({ freezeAll: 'freeze all groups', names: 'reset group names', colors: 'reset group colors', order: 'reset order and factor rules',
+            all: 'reset all groups', drop: 'drop empty groups' })
+    }),
+    off: Object.freeze({
+        turnOff: 'Turn off', turnOn: 'Turn on',
+        turnOffTitle: 'Leave this group out of every plot that uses the grouping. Its cells are not drawn or counted there and are not in the rest of other groups. Tables keep them, in no group.',
+        turnOnTitle: 'Show this group in plots and lists again.',
+        collectedTitle: 'The collected small group is controlled in Settings, Small groups.',
+        offIn: (by) => `Off in ${by.map((t) => `'${t}'`).join(', ')}. Turn it on there.`,
+        levelsHeading: (title) => `Turned off in '${title}'`, openGrouping: 'Open grouping',
+        shownHeader: 'Shown', shownYes: 'yes', shownNo: 'no',
+        hoverOff: (name) => `${name} (turned off)`,
+        tag: 'Group off', groupOffText: (name, grouping) => `'${name}' is turned off in '${grouping}'.`,
+        mark: 'off', foot: (n) => `${fmt(n)} off`,
+        rowTitle: (name, cells, at, n) => `${name}: off, ${fmt(cells)} ${cells === 1 ? 'cell' : 'cells'} left out of plots, counts and every rest; position ${fmt(at)} of ${fmt(n)}`,
+        status: (n, cells) => `${n === 1 ? '1 group' : `${fmt(n)} groups`} off (${fmt(cells)} cells)`, allOff: 'Every group is off.',
+        said: Object.freeze({
+            off: (name, cells) => `Turned off ${name}. Its ${fmt(cells)} cells are left out of plots, counts and every rest.`, on: (name) => `Turned on ${name}.`,
+            all: (n) => (n === 1 ? '1 group turned on.' : `${fmt(n)} groups turned on.`)
+        }),
+        undo: Object.freeze({ off: (name) => `turn off group ${name}`, on: (name) => `turn on group ${name}`, all: 'turn all groups on' })
+    }),
+    freeze: Object.freeze({
+        item: 'Freeze', itemTitle: 'Make this group custom: save its name, color and status, so it stays when the data changes', reset: 'Reset', drop: 'Drop',
+        said: (name) => `Frozen: ${name}. It keeps its name, color and status.`, undo: (name) => `freeze group ${name}`,
+        resetSaid: (name) => `Reset ${name}.`, dropSaid: (name) => `Dropped ${name}.`
+    }),
+    say: Object.freeze({
+        size: 'Order: by cells, most first.', name: 'Order: by name.', reversed: 'Order reversed.', default: 'Order: default.',
+        moved: (name, at, n) => `${name} moved to position ${fmt(at)} of ${fmt(n)}.`,
+        movedManual: (name, at, n, was) => `${name} moved to position ${fmt(at)} of ${fmt(n)}. The order is now manual (it was ${was}).`,
+        was: Object.freeze({ default: 'the default order', reverse: 'reversed', size: 'by cells', name: 'by name' }),
+        clearSearch: 'Clear the search to move one place.',
+        listSize: (n, kb) => `A manual order of ${fmt(n)} groups adds about ${fmt(kb)} kB to a share link.`,
+        replaced: (by) => `Order: ${by}. The manual order was replaced.`,
+        reset: 'Order reset.', dropped: 'Saved order dropped.',
+        unusedDropped: (n) => (n === 1 ? '1 unused group dropped from the saved order.' : `${fmt(n)} unused groups dropped from the saved order.`)
+    }),
+    row: Object.freeze({
+        grip: 'Drag to move', gripSearch: 'Clear the search to drag', small: 'Small groups are always last',
+        more: (name) => `More for ${name}`,
+        up: 'Move up', down: 'Move down', top: 'Move to top', bottom: 'Move to bottom', position: 'Move to position\u2026',
+        rename: 'Rename', color: 'Set color',
+        keys: Object.freeze({ up: 'Alt+\u2191', down: 'Alt+\u2193', top: 'Alt+Home', bottom: 'Alt+End', rename: 'F2', color: 'Enter' }),
+        positionLabel: (name, n) => `Position of ${name}, 1 to ${fmt(n)}`,
+        positionPrefix: 'Position', positionOf: (n) => `of ${fmt(n)}`, positionSave: 'Save the position', positionHint: 'Enter moves, Escape cancels.',
+        titleCells: (name, cells, share, at, n) => `${name}: ${fmt(cells)} cells, ${share}; position ${fmt(at)} of ${fmt(n)}`,
+        titleEmpty: (name, at, n) => `${name}: 0 cells; position ${fmt(at)} of ${fmt(n)}`,
+        unlisted: '; not in the saved order',
+        custom: (what) => ` Custom: ${what}.`,
+        saved: Object.freeze({ name: 'name', colour: 'color', off: 'off', added: 'added', position: 'position', 'level-name': 'level name', 'level-colour': 'level color' }),
+        markCustom: 'custom',
+        dropLabel: 'Drop', resetLabel: 'Reset', dropTitle: 'Remove this group and what is saved for it',
+        resetTitle: 'Back to the generated name and the default color',
+        footCustom: (n) => `${fmt(n)} custom`, footEmpty: (n) => `${fmt(n)} with 0 cells`,
+        crossFoot: "The cross-table follows each factor's order."
+    }),
+    undo: Object.freeze({
+        move: (name) => `move group ${name}`, size: 'order by cells', name: 'order by name', reverse: 'reverse order', default: 'default order', reset: 'reset order',
+        drop: 'drop saved order', dropUnused: 'drop unused groups'
+    })
+});
+
+
+/**
+ * A factor's order and the switch to a grouping of its own (UX 3, 6.2): the Order field of the factor editor, the card's
+ * summary words, the one-factor and leftover-rule notes, Edit names and order…, Open grouping. US spelling.
+ */
+const factorOrder = Object.freeze({
+    label: 'Order',
+    options: Object.freeze({ default: 'Default', size: 'By cells', name: 'By name' }),
+    reverse: 'Reverse',
+    help: Object.freeze({
+        default: 'The dataset\'s order.',
+        defaultKept: 'The order of the kept levels.',
+        defaultGrouping: (title) => `The order of the grouping ${title}.`,
+        defaultReversed: 'The dataset\'s order, reversed.',
+        size: 'Most cells first. Follows the cells shown.',
+        sizeReversed: 'Fewest cells first. Follows the cells shown.',
+        name: 'A to Z, T2 before T10.',
+        nameReversed: 'Z to A, T10 before T2.'
+    }),
+    summary: Object.freeze({ size: 'by cells', name: 'by name', reverse: 'reversed', sizeReversed: 'by cells, reversed', nameReversed: 'by name, reversed' }),
+    link: 'Edit names and order…',
+    linkHelp: (factor) => `For an order of your own: makes ${factor} a grouping of its own, beside this one. Names and colors carry over.`,
+    linkRefused: 'Groupings nest at most 4 deep, and this one is at the limit.',
+    oneFactor: 'With one factor, the groups are its levels. Order them in the group list (Order ▾, or drag).',
+    leftover: (rule) => `Order: ${rule}.`,
+    leftoverReset: 'Reset',
+    leftoverResetHelp: 'Back to the default order of this factor',
+    openGrouping: 'Open grouping',
+    openGroupingHelp: (title) => `Open ${title} and go to its groups`,
+    switched: (factor, title) => `${factor} is now the grouping "${title}", beside this one. Its names, colors and order are edited there.`,
+    undo: Object.freeze({
+        size: 'order levels by cells',
+        name: 'order levels by name',
+        reverse: 'reverse level order',
+        default: 'default level order',
+        use: (title, factor) => `use grouping ${title} for ${factor}`
+    })
+});
+
+
+/**
+ * The order of the groups as the plots say it (category-order UX 4.2, 4.3, 6.3): the Names and order section of a Count Plot input
+ * and the Order of the groups section of a Cell-Gene Plot, the strip tag, the titles of Sort by height. US spelling.
+ */
+const orderInPlots = Object.freeze({
+    sectionCount: 'Names and order',
+    sectionGene: 'Order of the groups',
+    thisPlot: 'This plot',
+    follows: (title) => `follows ${title}`,
+    plotValue: Object.freeze({ height: 'sorted by height', heightReversed: 'sorted by height, reversed', reversed: 'reversed',
+        clustered: 'clustered', clusteredWithin: (factor) => `clustered within ${factor}`, size: 'sorted by size' }),
+    groupingValue: Object.freeze({ default: 'default order', reversed: 'reversed', size: 'by cells', sizeFewest: 'by cells, fewest first',
+        name: 'by name', nameReversed: 'by name, Z to A', manual: 'manual order', manualPart: 'manual order, in part' }),
+    plotWins: "This plot's sort wins here. Other panels show the grouping's order.",
+    clusterWins: "This plot's clustering wins here. Other panels show the grouping's order.",
+    edit: 'Edit names and order\u2026',
+    openGrouping: (title) => `Opens the grouping "${title}".`,
+    tableInput: 'To rename or reorder these, add the table as a factor of a Cell Grouping.',
+    columnHelp: "A column's levels keep the dataset's names and order. To rename or reorder them, use a Cell Grouping.",
+    makes: (title, row) => `Makes the grouping "${title}" beside this plot and uses it for ${row}. The plot looks the same.`,
+    switched: (row, title) => `${row} now uses the grouping "${title}".`,
+    keepsRestOut: 'This input leaves its unticked levels out. A grouping would count them as "no value", so the plot would change.',
+    switchStep: (title, row) => `use grouping ${title} for ${row}`,
+    untickEmpty: 'Untick empty groups',
+    untickEmptyTitle: 'Untick the groups with 0 cells',
+    untickEmptyStep: 'untick empty groups',
+    searchLevels: 'Search levels',
+    showing: (shown, total) => `Showing ${Number(shown).toLocaleString('en-US')} of ${Number(total).toLocaleString('en-US')}. Search to find a level.`,
+    /** The Cell-Gene Plot's tag (UX 4.3): what orders the groups there. */
+    tagGene: Object.freeze({ clustered: 'Order: clustered', clusteredWithin: (factor) => `Order: clustered within ${factor}`, size: 'Order: by size',
+        grouping: (title) => `Order: ${title}` }),
+    /** "Use this order in the grouping" (step 2, UX 4.3, 6.3): the button, its two helps, and the three messages. */
+    push: Object.freeze({
+        button: 'Use this order in the grouping',
+        help: (title, replaces) => `Saves the order shown now as the manual order of ${title}.${replaces ? ` It replaces "${replaces}" and does not follow later changes of this plot.` : ' It does not follow later changes of this plot.'}`,
+        same: "This plot already shows the grouping's order.",
+        strip: (title) => `${title} now uses this order.`,
+        grouping: (plotTitle) => `Order set from ${plotTitle}.`,
+        undo: (title) => `use the order of ${title}`
+    }),
+    tag: Object.freeze({ height: 'Order: by height', heightReversed: 'Order: by height, reversed', grouping: (title) => `Order: ${title}`,
+        groupingReversed: (title) => `Order: ${title}, reversed` }),
+    sortTitle: Object.freeze({
+        off: (title) => `Sort the bars by height in this plot. Now they follow the order of ${title}.`,
+        on: (title) => `Bars are sorted by height in this plot. The order of ${title} breaks ties.`
+    })
+});
+
+
+const order = Object.freeze({ ...orderInList, ...orderInPlots });
+
+export const VOCABULARY = Object.freeze({ values, rangeSlider, mapPicker, aggregation, definitions, plotPanel, range, view3d, word, plural, never, phrase, count, cellGene, countPlot, countSets, cellExport, progress, reasons, reference, gateRefusal, table, sourceType, valuesMenu, order, factorOrder });

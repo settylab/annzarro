@@ -1211,6 +1211,9 @@ export async function loadDataAndCreatePlot(container, plotContainer, settings, 
           data.colorGroupNames = colorData.groupNames || null;
           // what the legend calls the points without a category: a provider's own words ('Not in any group'), else 'NA'
           data.colorMissingLabel = colorData.missingLabel || null;
+          // the cells of a group that is turned off in the grouping are not drawn: 1 = leave out (createFilterMask)
+          data.colorHide = colorData.hide || null;
+          data.colorHideInfo = colorData.hideInfo || null;
           data.colorCoverage = colorData.coverage || null;
           // Update any color control UI in the container.
           updateColorControlsVisibility(container, data.colorType, id);
@@ -2018,6 +2021,7 @@ export function createFilterMask(data, settings) {
     zNaN: 0,
     colorNaN: 0,
     colorOutliers: 0,
+    offHidden: 0,
     tableFiltered: 0,
     total: data.x?.values?.length || 0,
     filtered: 0,
@@ -2161,8 +2165,21 @@ export function createFilterMask(data, settings) {
     filterStats.colorNaN = colorValidMask.filter(keep => !keep).length;
   }
 
+  // The cells of a group that is turned off in a grouping this plot uses as its colour or an axis are not drawn
+  // (utils/group-shown-codes.js hiddenCells): a mask of its own, counted apart from Hide NaN's
+  const hides = [data.colorHide, data.x && data.x.hide, data.y && data.y.hide, settings.z && data.z && data.z.hide].filter((h) => h && h.length === totalPts);
+  let offMask = null;
+  if (hides.length) {
+    offMask = new Array(totalPts);
+    for (let i = 0; i < totalPts; i++) { let keep = true; for (let h = 0; h < hides.length && keep; h++) keep = !hides[h][i]; offMask[i] = keep; }
+    filterStats.offHidden = offMask.filter((k) => !k).length;
+    filterStats.offInfo = (data.colorHideInfo && data.colorHide ? data.colorHideInfo : null)
+      || [data.x, data.y, data.z].map((a) => a && a.hide && a.hideInfo).find(Boolean) || null;
+  }
+
   // 5. Gather only the masks we need for explicit filtering
   const masks = [xMask, yMask];
+  if (offMask) masks.push(offMask);
   if (zMask) masks.push(zMask);
   
   // Only apply these filters if the corresponding settings are enabled
@@ -2191,7 +2208,7 @@ export function createFilterMask(data, settings) {
 
   // 8. Each hidden point once, under the first reason that applies, so the
   // reasons the panel names add up to `filtered` (classifyFilterStats)
-  const only = { coords: 0, table: 0, nan: 0, outliers: 0 };
+  const only = { coords: 0, table: 0, nan: 0, outliers: 0, off: 0 };
   const table = tableFilterMask && removesOthers ? tableFilterMask : null;
   const nan = colorValidMask && settings.hideNaN ? colorValidMask : null;
   const outliers = colorRangeMask && settings.hideOutliers ? colorRangeMask : null;
@@ -2201,6 +2218,7 @@ export function createFilterMask(data, settings) {
     else if (table && !table[i]) only.table++;
     else if (nan && !nan[i]) only.nan++;
     else if (outliers && !outliers[i]) only.outliers++;
+    else if (offMask && !offMask[i]) only.off++;
   }
   filterStats.exclusive = only;
 
@@ -2944,7 +2962,8 @@ export async function createPlot(container, plotContainer, settings, data, id, i
   
   // Apply the filter mask only if explicit filtering is enabled
   let filteredData = data;
-  if (settings.hideNaN || settings.hideOutliers || data.tableFilterUnresolved) {
+  // (the cells of a group turned off in a grouping the plot uses are dropped the same way: filterStats.offHidden)
+  if (settings.hideNaN || settings.hideOutliers || data.tableFilterUnresolved || filterStats.offHidden > 0) {
     filteredData = applyFilterMask(data, indexMask);
   }
   // what this graph was drawn for: an incremental update would not undo a filter that was not applied

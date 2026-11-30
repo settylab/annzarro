@@ -28,6 +28,7 @@
  * COST. The menus repaint from the configuration and the drawing the panel last made; a repaint walks no gene, cell or
  * group. The CSV is built only when it is downloaded.
  */
+import { orderSection, orderPush } from '../../ui/order-section.js';
 import { VOCABULARY } from '../../utils/vocabulary.js';
 import { Config } from '../../config.js';
 import { scaleOptionLabel, plotlyColorscale, DIVERGING_SCALES } from '../../utils/color-scales.js';
@@ -46,6 +47,7 @@ import { bars3dMax, checkBarCap } from '../../utils/bars-3d.js';
 
 const W = VOCABULARY.cellGene;
 const WO = VOCABULARY.cellGene.options;
+const VO = VOCABULARY.order;
 const W3 = VOCABULARY.cellGene.view3d;
 
 const SCALES = Object.freeze((Config && Config.DEFAULTS && Config.DEFAULTS.COLOR_SCALES) || ['Viridis']);
@@ -136,6 +138,7 @@ function styleOf(config) {
         dotSizes: rangeOf(c.dotSizes, DOT_PX.min, DOT_PX.max),
         dotScale: isNumber(c.dotScale) ? Math.max(DOT_SCALE.min, Math.min(DOT_SCALE.typedMax, c.dotScale)) : null,
         dotSmallest: isNumber(c.dotSmallest) ? Math.max(DOT_PX.min, Math.min(DOT_PX.max, c.dotSmallest)) : null,
+        legendDotMin: isNumber(c.legendDotMin) ? Math.max(DOT_PX.min, Math.min(DOT_PX.max, c.legendDotMin)) : null,
         dotMin: isNumber(c.dotMin) ? c.dotMin : null,
         dotMax: isNumber(c.dotMax) ? c.dotMax : null,
         sectionTitles: c.sectionTitles !== false,
@@ -226,6 +229,7 @@ const PLOT_OPTION_FIELDS = Object.freeze([
     { id: 'sizeLegend', section: 'legend', type: 'check', path: 'legend.sizeLegend', label: WO.sizeLegend, dflt: true, when: dotsMode },
     { id: 'strips', section: 'legend', type: 'check', path: 'legend.strips', label: WO.strips, dflt: true },
     { id: 'colorTitle', section: 'legend', type: 'text', path: 'titles.color', label: WO.colorTitle, dflt: '', copy: false },
+    { id: 'legendDotMin', section: 'legend', type: 'number', path: 'legendDotMin', label: WO.legendDotMin, dflt: 4, min: DOT_PX.min, max: DOT_PX.max, step: 1, when: dotsMode, help: WO.legendDotMinHelp },
     { id: 'sizeTitle', section: 'legend', type: 'text', path: 'titles.size', label: WO.sizeTitle, dflt: '', copy: false, when: dotsMode },
     { id: 'totals', section: 'panel:annotations', type: 'check', path: 'totals', label: WO.totals, dflt: false },
     { id: 'colorStrips', section: 'panel:annotations', type: 'select', path: 'colorStrips', label: WO.colorStrips, dflt: COLOR_STRIPS[0],
@@ -314,6 +318,7 @@ export function figureExtras(config, { reply, recipe, order, titleOf, colors, gr
     if (s.dotSizes) [size.smallest, size.largest] = s.dotSizes;
     if (s.dotScale !== null) { delete size.largest; size.scale = s.dotScale / 100; }
     if (s.dotSmallest !== null) size.smallest = s.dotSmallest;
+    if (s.legendDotMin !== null) size.legendMin = s.legendDotMin;
     if (s.dotMin !== null) size.dotMin = s.dotMin;
     if (s.dotMax !== null) size.dotMax = s.dotMax;
     if (s.titles.size) size.title = s.titles.size;
@@ -488,6 +493,8 @@ function mount(slot, ctx) {
         check('dendroGroups', WO.dendrogramGroups, (on) => setCluster({ dendrograms: { ...clusterOf(config()).dendrograms, groups: on } },
             onOff(on, `${WO.dendrogramGroups} ${WO.dendrograms}`))));
     dendroRow.classList.add('cgene-dendrograms');
+    // the order of the groups (UX 4.4): between Clustering and Dendrograms, when the Groups row holds a grouping
+    const orderHost = el('div', { class: 'cgene-order-host' });
     const clusterBody = el('div', { class: 'az-pop-options cgene-cluster-menu', role: 'group', aria: { label: WO.heading.clustering } },
         section(WO.heading.clustering,
             genesRow, groupsRow, sortGroups,
@@ -495,6 +502,7 @@ function mount(slot, ctx) {
             select('distance', WO.distanceLabel, DISTANCES.map((d) => [d, WO.distance[d]]),
                 (v) => setCluster({ distance: v }, `distance ${WO.distance[v]}`)),
             wardNote, summary),
+        orderHost,
         dendroRow);
 
     /** A scope's radios, made again only when its entries change (a factor more or less), so focus stays put. */
@@ -621,6 +629,68 @@ function mount(slot, ctx) {
         setTimeout(() => URL.revokeObjectURL(url), 0);
     }
 
+    // ---------------------------------------------------------------- the order of the groups (UX 4.3, 4.4)
+    /** What "This plot" says of the groups' order: the clustering wins over Sort groups by size, which wins over the grouping's own. */
+    function plotLine(cl, s, factors, title) {
+        const V = VO.plotValue;
+        if (cl.groups === 'all') return { text: V.clustered, wins: VO.clusterWins };
+        if (cl.groups === 'first' && factors.length >= 2) return { text: V.clusteredWithin(factors[0]), wins: VO.clusterWins };
+        if (s.sortGroups) return { text: V.size, wins: VO.plotWins };
+        return { text: VO.follows(title), wins: null };
+    }
+    let orderSig = null;
+    let pushTimer = 0;
+    let pushNote = null;            // what "Use this order in the grouping" said, with the Undo of the grouping's step
+    /** The push: the grouping keeps the order drawn now; the section says so, with Undo, until the next change. */
+    function runPush() {
+        const done = ctx.pushOrder ? ctx.pushOrder() : null;
+        if (!done) return;
+        pushNote = { text: VO.push.strip(done.title), undo: done.undo };
+        orderSig = null;
+        paint();
+        clearTimeout(pushTimer);
+        pushTimer = setTimeout(() => { pushNote = null; orderSig = null; paint(); }, 6000);
+    }
+    function paintOrder(c, s, cl, factors) {
+        const g = ctx.grouping ? ctx.grouping() : null;
+        if (!g) {
+            // a column on the Groups row: Edit names and order… makes a grouping of it (UX 4.4 step 2)
+            const column = ctx.groupsColumn ? ctx.groupsColumn() : null;
+            const colSig = column ? JSON.stringify(['column', column]) : null;
+            if (colSig !== orderSig) {
+                orderSig = colSig;
+                orderHost.textContent = '';
+                if (column) {
+                    const edit = el('button', { type: 'button', class: 'btn btn-sm btn-outline-primary az-pop-order__edit cgene-make-grouping',
+                        on: { click: () => { pops[0].close('button'); ctx.makeGrouping(); } } }, VO.edit);
+                    orderHost.appendChild(el('details', { class: 'az-pop-section az-pop-order', open: true },
+                        el('summary', { class: 'az-pop-section__title', text: VO.sectionGene }),
+                        el('div', { class: 'az-pop-section__body' }, el('p', { class: 'az-pop-help', text: VO.columnHelp }), edit,
+                            el('p', { class: 'az-pop-help', text: VO.makes(column, WO.groupsRow || 'Groups') }))));
+                }
+            }
+            if (ctx.tag) ctx.tag('cgene-order', null);
+            return;
+        }
+        const plot = plotLine(cl, s, factors, g.title);
+        const pushed = g.shown ? orderPush({ title: g.title, status: g.status, differs: g.shown.differs, run: () => runPush() }) : null;
+        const sig = JSON.stringify([g.id, g.title, g.status, plot, pushed && [pushed.enabled, pushed.help], pushNote && pushNote.text]);
+        if (sig !== orderSig) {
+            orderSig = sig;
+            orderHost.textContent = '';
+            orderHost.appendChild(orderSection(document, { title: VO.sectionGene, grouping: g.title, plot, status: g.status, push: pushed,
+                onEdit: () => { pops[0].close('button'); ctx.openGrouping(g.id); } }));
+            if (pushNote) {
+                const undo = el('button', { type: 'button', class: 'btn btn-sm btn-link cgene-push-undo', on: { click: () => { const f = pushNote.undo; pushNote = null; f(); paint(); } } }, WO.undo);
+                orderHost.appendChild(el('div', { class: 'cgene-push-note az-pop-help', role: 'status' }, el('span', { class: 'cgene-push-note__text', text: pushNote.text }), ' ', undo));
+            }
+        }
+        // the strip: what orders the groups here
+        const T = VO.tagGene;
+        const text = cl.groups === 'all' ? T.clustered : cl.groups === 'first' && factors.length >= 2 ? T.clusteredWithin(factors[0]) : s.sortGroups ? T.size : T.grouping(g.title);
+        if (ctx.tag) ctx.tag('cgene-order', { text, title: plot.wins || VO.follows(g.title) });
+    }
+
     // ---------------------------------------------------------------- paint
     function paint() {
         const c = config();
@@ -670,6 +740,8 @@ function mount(slot, ctx) {
         scalingNote.hidden = !scalingNote.textContent;
         dotSizes.hidden = !dotsMode;
         resetColor.disabled = !COLOR_FIELDS.some((k) => c[k] !== undefined);
+
+        paintOrder(c, s, cl, factors);
 
         const drawn = ctx.drawn();
         // rows or groups the clustering left out: a tag of the plot's status strip, not a line that wraps in the control

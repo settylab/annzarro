@@ -78,12 +78,17 @@ import { roundCamera } from '../utils/view-rounding.js';
 import { colourBar } from './plot-utilities/colour-bar.js';
 import { Coverage, GAP } from '../utils/coverage.js';
 import { installSets } from './cell-count/sets.js';
+import { orderTag } from './cell-count/levels.js';
+import { parseLevelId } from '../utils/level-id.js';
+import { isSmallKey } from '../utils/grouping-order.js';
+import { groupingFromInput } from './cell-count/save-grouping.js';
 import './partition-options/binning-control.js';
 
 const TYPE = 'cell-count';
 /** Keys of a configuration that are the panel's own, not the plot's. */
 const PANEL_KEYS = ['id', 'title', 'controlsVisible', '_closed', 'active'];
 const C = VOCABULARY.countPlot;
+const V_ORDER = VOCABULARY.order;
 const V3 = C.view3d;
 /** The consumer whose providers the selects list (CNT-2): the cell plot's. */
 const MENU_CONSUMER = 'cell-plot';
@@ -118,6 +123,12 @@ function coverageOf(table, names) {
     if (table.outside > 0) {
         gaps.push({ reason: GAP.FILTERED, detail: 'outside the range', source: '', count: table.outside });
         accounted += table.outside;
+    }
+    // the groups of a grouping input that are turned off: their cells are not counted, said as a gap of their own
+    if (table.off && table.off.cells > 0) {
+        const titles = [...new Set(table.off.by.map((b) => b.title).filter(Boolean))].join(', ');
+        gaps.push({ reason: GAP.FILTERED, detail: VOCABULARY.countPlot.strip.offGap(table.off.groups, titles), source: '', count: table.off.cells });
+        accounted += table.off.cells;
     }
     const rest = table.shown - table.total - accounted;
     if (rest > 0) gaps.push({ reason: GAP.FILTERED, detail: `in ${VOCABULARY.plural.level} left out`, source: '', count: rest });
@@ -573,6 +584,58 @@ actions.register({
 
         // ---------------------------------------------------------------- the config
 
+        /**
+         * Edit names and order… of a column input (UX 4.1): a Cell Grouping of that one input is made beside this plot and the
+         * input is switched to it, in one undo step; the new panel's first group takes the focus.
+         */
+        function makeGrouping(field) {
+            const p = _config[field];
+            const title = p && p.source ? p.source.key : '';
+            const plan = groupingFromInput(_config, field, { title, groupType: cellGroupType(), isCategorical: (s) => s.type === 'obs' && !page.isNumeric(s) });
+            if (!plan) return;
+            const panel = PanelManager.createPanelNextTo(GROUPING_TYPE, _id, plan.recipe);
+            if (!panel) return;
+            const row = C.rows[field] || field;
+            commit(plan.next(panel.getId()), V_ORDER.switchStep(title, row));
+            if (_controls) _controls.say(V_ORDER.switched(row, title));
+            if (typeof panel.focusGroupList === 'function') panel.focusGroupList();
+        }
+
+        /**
+         * What "Use this order in the grouping" would write for an input that is a grouping: the keys of the groups as the plot
+         * draws them (its sort and Reverse on top of the grouping's order), and whether that differs from the grouping's own order
+         * of those groups. Null when the input is not a grouping, or the plot shows no order of it (3D, a pie).
+         */
+        function orderPushOf(field) {
+            const info = _infos[field];
+            const shown = _drawing && _drawing.shownOrder ? _drawing.shownOrder[field] : null;
+            if (!info || !Array.isArray(info.order) || !shown) return null;
+            const listed = new Set(info.order);
+            const ids = shown.filter((id) => listed.has(id));
+            const keys = ids.map((id) => parseLevelId(id)).filter((l) => l && l.kind === 'group' && !isSmallKey(l.key)).map((l) => l.key);
+            const own = info.order.filter((id) => ids.includes(id));
+            return { keys, differs: ids.length > 0 && ids.join('\u0001') !== own.join('\u0001') };
+        }
+
+        /** "Use this order in the grouping": the grouping keeps the order the plot shows, as one step of its own; the message undoes that step. */
+        function pushOrder(field) {
+            const p = _config[field];
+            const push = orderPushOf(field);
+            const panel = p && p.source ? PanelManager.getPanel(p.source.key) : null;
+            if (!push || !push.differs || !panel || typeof panel.setOrderFromPlot !== 'function') return;
+            if (!panel.setOrderFromPlot(push.keys, _title)) return;
+            if (_controls) _controls.say(V_ORDER.push.strip(sourceTitleOf(p.source) || p.source.key), () => panel.undoLast());
+        }
+
+        /** Go to a grouping's list (Edit names and order…): its panel opened beside this one, or shown, the first group focused. */
+        function openGrouping(key) {
+            const found = globalThis.PanelManager.getPanel(key);
+            if (!found) return;
+            const open = globalThis.PanelManager.getActivePanels().includes(found);
+            const panel = open ? found : globalThis.PanelManager.reopenClosedPanel(key, { nextTo: _id });
+            if (panel && typeof panel.focusGroupList === 'function') panel.focusGroupList();
+        }
+
         function getConfig() {
             const cfg = { title: _title, ..._config };
             if (_zoom.value) cfg.viewport2D = _zoom.value;
@@ -680,14 +743,15 @@ actions.register({
             const root = el('div', { class: 'ccnt-panel', data: { panelId: _id } });
             root.insertAdjacentHTML('afterbegin', noDatasetScreenHtml(_id));
             _controls = createControls({ D, id: _id, model: controlsModel, on: {
-                commit, transaction, undo: () => undo(), csv: downloadCsv, saveAsGrouping, wayOut: takeWayOut,
-                // a row picks a gene signature, a gene table or a cell grouping in its item list under layer, as a Cell Plot's axis does
-                // (utils/axis-aggregate.js); `numeric` is a row that takes a number per cell (the measure): no grouping there
+                commit, transaction, undo: () => undo(), csv: downloadCsv, saveAsGrouping, wayOut: takeWayOut, openGrouping, makeGrouping, pushOrder,
+                // a row picks a gene signature or a gene table in its item list under layer, as a Cell Plot's axis does
+                // (utils/axis-aggregate.js), and a cell grouping or a cell table under the `grouping` entry of its first select (0.8.2
+                // UX 4.6); `numeric` is a row that takes a number per cell (the measure): no grouping there
                 setupAxis: (rowEl, axis, setting, roles, extra = {}) => {
                     const structure = structureRead();
                     if (structure) setupAxisSelector(rowEl, axis, setting, 'cells', structure, { consumer: MENU_CONSUMER, roles, aggregate: true, ...extra });
                 },
-                typeChoices: (roles) => typeChoices('cells', roles)
+                typeChoices: (roles, grouping) => typeChoices('cells', roles, grouping)
             } });
             const plot = el('div', { class: 'ccnt-plot', id: `ccnt-plot-${_id}` });
             // what the plot area says for a plan that asks nothing: the sentence (the live region) and its way out beside it
@@ -751,7 +815,7 @@ actions.register({
             return {
                 config: _config, structure: structureRead(), structureVersion: _structureVersion, titleOf: sourceTitleOf,
                 focusedGene: DataManager.getFocusedGene() || null, focusedCell: focusedCellName(),
-                infos: _infos, labelsOf: (field) => _labelMaps[field] || new Map(),
+                infos: _infos, pushOf: orderPushOf, labelsOf: (field) => _labelMaps[field] || new Map(),
                 isNumeric: page.isNumeric, groupingThreshold: page.groupingThreshold, levelCountOf: (source) => levelCountOf({ source }, structureRead()), levelCap: levelCapOf, drawable, viewNote: _viewNote, undo: step ? step.label : null, canExport: !!_drawing, canSave: saveOffered(_config), notes: _notes, colourData: _colourData, densityNote: densityNote(), levelsOf, levelsSaid,
                 valueDefaults: () => valueDefaults(_config, structureRead(), DataManager.getFocusedGene() || null),
                 view3d: view3dState()
@@ -885,6 +949,8 @@ actions.register({
             const kind = JSON.stringify([config.mode, in3d, ['xaxis', 'yaxis'].map((a) => (fig.layout[a] && fig.layout[a].tickmode) || '')]);
             if (_drawnKind !== null && kind !== _drawnKind && plot._fullLayout && window.Plotly) window.Plotly.purge(plot);
             _drawnKind = kind;
+            // which order the bars are in, when the ordered input is a grouping (UX 4.3)
+            setStatusTag(plot, 'ccnt-order', orderTag(config, table, sourceTitleOf, VOCABULARY.order));
             // what 3D says in the strip: what it leaves out; over the cap, why the plot is in 2D (a mode with no bars is simply 2D)
             setStatusTag(plot, 'ccnt-3d', in3d ? { text: V3.tag, title: V3.leftOut, pop: { text: V3.leftOut } }
                 : gate3d && gate3d.why === 'cap' ? { text: V3.offTag, title: gate3d.text, severity: 'warning', pop: { text: gate3d.text } } : null);
@@ -904,7 +970,7 @@ actions.register({
                 // what a test or a style reads: the mode drawn, once the drawing is of the config now
                 if (serial === _drawSerial && config === live) root.dataset.drawn = config.mode;
             }, (error) => console.error(`Cell count plot ${_id}:`, error));
-            _drawing = { config, table, labels, names, grid, inputs, is3d: in3d };
+            _drawing = { config, table, labels, names, grid, inputs, is3d: in3d, shownOrder: in3d ? null : fig.shownOrder || null };
             // what Choose levels and the binning control read: each input's axis of the reply, with its cells per level
             const defaults = levelLabelsOf(config, table, sourceTitleOf);
             _infos = {};

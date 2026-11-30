@@ -236,6 +236,15 @@ function barMode(config, spec) {
     return { barmode: 'stack' };
 }
 
+/**
+ * The level ids of each input as the figure draws them, for "Use this order in the grouping". A property that does not list, so a
+ * figure compared as data (a recorded link's) is the same figure.
+ */
+function withShownOrder(fig, order) {
+    Object.defineProperty(fig, 'shownOrder', { value: order, enumerable: false });
+    return fig;
+}
+
 function barFigure(config, table, opts) {
     const histogram = config.mode === 'histogram';
     const xa = axisOf(table, 'x');
@@ -285,7 +294,8 @@ function barFigure(config, table, opts) {
         [horizontal ? 'yaxis' : 'xaxis']: axisStyle(opts.theme, level),
         [horizontal ? 'xaxis' : 'yaxis']: axisStyle(opts.theme, value)
     });
-    return { data, layout };
+    // the level ids of X as drawn, for "Use this order in the grouping"
+    return withShownOrder({ data, layout }, { x: order.map((l) => table.axes[xa].levels[l]) });
 }
 
 // --- 2D histogram and heatmap ----------------------------------------------------------------------------------------
@@ -397,7 +407,7 @@ function rectFigure(config, table, opts) {
         xaxis: axisFor(xa, xb, xo, opts.inputNames.x, {}, xe),
         yaxis: axisFor(ya, yb, yo, opts.inputNames.y, hist2d ? {} : { autorange: 'reversed' }, ye)
     });
-    return { data: [trace, ...extra], layout };
+    return withShownOrder({ data: [trace, ...extra], layout }, { x: xo.map((l) => table.axes[xa].levels[l]), y: yo.map((l) => table.axes[ya].levels[l]) });
 }
 
 /** `colour` ('#rrggbb') as an rgba() of `alpha`; any other color is kept. */

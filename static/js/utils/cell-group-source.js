@@ -42,6 +42,7 @@ import { DataManager } from '../data-manager.js';
 import { datasetLayersNow } from './score-source.js';
 import { GROUP_COLOURS, grouped, groupOf, groupLegendLabel } from './categories.js';
 import { VOCABULARY } from './vocabulary.js';
+import { hiddenCells, offIndexes } from './group-shown-codes.js';
 import { createGroupTable } from '../panels/cell-grouping/table-column.js';
 
 const W = VOCABULARY.word;
@@ -159,12 +160,14 @@ function partsOf(id, reply, names) {
 /** codes -> {names, values}: a hover line's values, one per cell, made once per codes and names. */
 const HOVER = new WeakMap();
 
-function hoverValues(codes, MISSING, names) {
+function hoverValues(codes, MISSING, names, ord) {
     const was = HOVER.get(codes);
-    if (was && was.names === names) return was.values;
+    if (was && was.names === names && was.ord === ord) return was.values;
     const none = W.notInAnyGroup;
-    const values = Array.from(codes, (c) => (c === MISSING ? none : names[c]));
-    HOVER.set(codes, { names, values });
+    // a cell of a group that is turned off still says which group it is in
+    const off = new Set(offIndexes(ord));
+    const values = Array.from(codes, (c) => (c === MISSING ? none : (off.has(c) ? VOCABULARY.order.off.hoverOff(names[c]) : names[c])));
+    HOVER.set(codes, { names, ord, values });
     return values;
 }
 
@@ -176,13 +179,18 @@ function hoverValues(codes, MISSING, names) {
  * @param {string[]} names - the group names (group-sources.js `namesOf`), one per group of the reply
  * @param {{hover?: boolean}} [opts]
  */
-function groupSeries(id, values, names, { hover = false } = {}) {
+function groupSeries(id, values, names, { hover = false, ord = null, title = '' } = {}) {
     const { codes } = values;
     const MISSING = missingOf(codes);
     const parts = partsOf(id, values.reply, names);
     const series = { type: 'categorical', codes, MISSING, categories: names, colours: parts.colours, rankOf: parts.rankOf, ranked: false,
         groupNames: null, missingLabel: NOT_IN_ANY_GROUP, coverage: Coverage.complete(codes.length, 'cells') };
-    if (hover) series.values = hoverValues(codes, MISSING, names);
+    if (hover) series.values = hoverValues(values.codes, MISSING, names, ord);
+    // the cells of a group that is off are not drawn by a plot whose colour or axis this is; a hover line only names them (rev 3, Q2)
+    else {
+        const hide = hiddenCells(codes, ord, MISSING);
+        if (hide) { series.hide = hide; series.hideInfo = hideInfoOf(ord, title); }
+    }
     return series;
 }
 
@@ -193,13 +201,20 @@ function groupSeries(id, values, names, { hover = false } = {}) {
  * @param {{codes: ArrayBufferView, reply: Object}} values
  * @param {string[]} names
  */
-function groupLargeSeries(id, values, names) {
+function groupLargeSeries(id, values, names, ord = null, title = '') {
     const { codes } = values;
     const MISSING = missingOf(codes);
     const parts = partsOf(id, values.reply, names);
     const missingLabel = NOT_IN_ANY_GROUP;
-    if (parts.many) return { type: 'categorical', codes, MISSING, categories: [], ranked: true, groupNames: parts.groupNames, missingLabel };
-    return { type: 'categorical', codes, MISSING, categories: names, colours: parts.colours, missingLabel };
+    const hide = hiddenCells(codes, ord, MISSING);
+    const extra = hide ? { hide, hideInfo: hideInfoOf(ord, title) } : {};
+    if (parts.many) return { type: 'categorical', codes, MISSING, categories: [], ranked: true, groupNames: parts.groupNames, missingLabel, ...extra };
+    return { type: 'categorical', codes, MISSING, categories: names, colours: parts.colours, missingLabel, ...extra };
+}
+
+/** What the plot says of the cells it leaves out: how many groups are off in the grouping, their cells, and its title. */
+function hideInfoOf(ord, title) {
+    return { groups: ord.status.offGroups, cells: ord.status.offCells, title };
 }
 
 // ---------------------------------------------------------------------------------------------- the codes' cost
@@ -388,6 +403,8 @@ function binding() {
                 || (!!rec.drawnKey && !!snap.title && snap.title !== rec.setting.label)
                 // drawn again when a color was changed in the grouping (no request: the colors are read from its recipe)
                 || (!!rec.drawnColours && !!snap.values && !!snap.values.reply && groupSources().sources.coloursOf(rec.setting.key, snap.values.reply) !== rec.drawnColours)
+                // and when a group was turned off or on (a display fact: no request)
+                || (!!rec.drawnOrder && !!snap.values && !!snap.values.reply && groupSources().sources.orderOf(rec.setting.key, snap.values.reply) !== rec.drawnOrder)
                 || (rec.drawnKey === null && rec.drawnKind !== undefined && coverageKindOf(snap) !== rec.drawnKind),
             refresh: refreshPanel,
             visibilityChanged: () => groupSources().sources.visibilityChanged(),
@@ -428,7 +445,10 @@ function loadGroupSeries(setting, { host, role, expected, unit = 'cells', large 
         binding().paint(host);
         const names = groupSources().sources.namesOf(setting.key, snap.values.reply);
         rec.drawnColours = groupSources().sources.coloursOf(setting.key, snap.values.reply);
-        return large ? groupLargeSeries(setting.key, snap.values, names) : groupSeries(setting.key, snap.values, names, { hover: isHover(role) });
+        const ord = groupSources().sources.orderOf(setting.key, snap.values.reply);
+        rec.drawnOrder = ord;
+        const title = setting.label || '';
+        return large ? groupLargeSeries(setting.key, snap.values, names, ord, title) : groupSeries(setting.key, snap.values, names, { hover: isHover(role), ord, title });
     }
     rec.drawnKey = null;
     rec.drawnKind = coverageKindOf(snap);
@@ -610,6 +630,76 @@ const groupAggregate = {
     symbolOf: () => ''
 };
 
+// ---------------------------------------------------------------------------------------------- the Count Plot's entry
+
+/** The panel type whose panels are cell tables, and the type of a source that reads one (utils/cell-grouping.js `wirePartitions`). */
+const TABLE_PANEL = 'cell-table';
+const TABLE_TYPE = 'table';
+const TABLE_PREFIX = `${TABLE_TYPE}:`;
+
+/** Every cell table, open or closed, in the order they were made: [{id, title, open}]. */
+function tableList() {
+    const open = new Set(PanelManager.getActivePanels().map((p) => p.getId()));
+    return PanelManager.getAllPanels().filter((p) => p && typeof p.getType === 'function' && p.getType() === TABLE_PANEL)
+        .map((p) => ({ id: p.getId(), title: p.getTitle(), open: open.has(p.getId()) }));
+}
+
+const G = VOCABULARY.aggregation.groupingEntry;
+const titled = (e) => (e.open ? e.title : G.closed(e.title));
+
+/**
+ * What the `grouping` entry of a Count Plot's first select lists (0.8.2 UX 4.6): the Cell Groupings and the Cell Tables, each
+ * by title, then "New grouping…". The stored source is the provider's own as before, `{type: 'cell-group', key}` for a
+ * grouping and `{type: 'table', key}` for a table (two levels, "in <table>" and "not in <table>"); only the picker moved, so a
+ * link made while groupings sat under layer opens the same plot. The values of the item select are `cell-group:<id>`,
+ * `table:<id>` and the new-grouping value; a Cell Plot's axes do not use any of this (they keep groupings under layer).
+ */
+const countEntry = {
+    /** The item select's content for a row holding `setting` (a grouping or a table, or none yet). */
+    content(setting) {
+        const groupings = groupingList();
+        const tables = tableList();
+        const held = setting && setting.key ? (setting.type === TABLE_TYPE ? `${TABLE_PREFIX}${setting.key}` : groupValue(setting.key)) : '';
+        const sections = [];
+        if (groupings.length) sections.push({ heading: VOCABULARY.aggregation.sections.groupings, entries: groupings.map((g) => ({ value: groupValue(g.id), text: titled(g) })) });
+        if (tables.length) sections.push({ heading: VOCABULARY.aggregation.sections.cellTables, entries: tables.map((t) => ({ value: `${TABLE_PREFIX}${t.id}`, text: titled(t) })) });
+        const loose = [];
+        if (!held) loose.push({ value: '', text: G.choose, disabled: true });
+        else if (!sections.some((g) => g.entries.some((e) => e.value === held))) {
+            // a panel that is gone stays where it was chosen, marked, so the plot keeps its source and says why
+            loose.push({ value: held, text: G.deleted((setting && setting.label) || setting.key) });
+        }
+        return { loose, sections, tail: [{ value: NEW_GROUPING, text: G.newGrouping }], chosen: held };
+    },
+    /** What a value of the item select means: `{type, key}`, `{make: true}` for "New grouping…", or null. */
+    parse(value) {
+        if (value === NEW_GROUPING) return { make: true };
+        if (typeof value !== 'string') return null;
+        if (value.startsWith(GROUP_PREFIX)) return { type: GROUP_TYPE, key: value.slice(GROUP_PREFIX.length) };
+        if (value.startsWith(TABLE_PREFIX)) return { type: TABLE_TYPE, key: value.slice(TABLE_PREFIX.length) };
+        return null;
+    },
+    /** The source of the grouping panel made beside `nextTo` ("New grouping…"), or null. */
+    make(nextTo) {
+        const made = PanelManager.createPanelNextTo(GROUPING_PANEL, nextTo);
+        return made ? { type: GROUP_TYPE, key: made.getId() } : null;
+    },
+    /** The source a row takes on switching to the entry: the one it held last (`history`), else the first grouping, else the first table; with none, a grouping with no key. */
+    first(history = {}) {
+        const groupings = groupingList();
+        const tables = tableList();
+        const was = history[GROUP_TYPE] && history[GROUP_TYPE].key;
+        if (was && groupings.some((g) => g.id === was)) return { type: GROUP_TYPE, key: was };
+        const wasTable = history[TABLE_TYPE] && history[TABLE_TYPE].key;
+        if (wasTable && tables.some((t) => t.id === wasTable)) return { type: TABLE_TYPE, key: wasTable };
+        if (groupings.length) return { type: GROUP_TYPE, key: groupings[0].id };
+        if (tables.length) return { type: TABLE_TYPE, key: tables[0].id };
+        return { type: GROUP_TYPE, key: '' };
+    },
+    /** How many levels a picked source has when it is known before the plot is asked (a table's two; a grouping's once read). */
+    levelCount: (picked) => (picked && picked.type === TABLE_TYPE ? 2 : picked && picked.type === GROUP_TYPE ? groupAggregate.levelCount(picked.key) : null)
+};
+
 // ---------------------------------------------------------------------------------------------- the provider
 
 // a plot's colour, axes and hover entries of a grouping, and a table's columns, follow their panel in a remap (CAT-9)
@@ -625,6 +715,7 @@ registerSource({
     largeAxes: ['color'],
     largeAxesReason: LARGE_AXIS_REASON,
     aggregate: groupAggregate,
+    countEntry,
     defaultSub: '',
     // a grouping's colours are its own (SHR-11): the first palette option says so, not the dataset's uns
     paletteLabel: VOCABULARY.phrase.ownColors(W.grouping),

@@ -165,6 +165,35 @@ name any more (another factor, another dataset, moved bins), they are listed und
 list, muted, with **Drop** (and **Drop all inactive**), and they apply again if a group of that name returns. A level's
 colour is set beside its name in the same way, in the factor's **Edit ▾** pop-over.
 
+**Custom and automatic groups.** A group is *automatic* when nothing is saved for it: its name, colour and place come from the
+data. It is *custom* when something is saved for it (a name, a colour, a place in a manual order, the switch below, or the
+group itself, made by **Add group** or **Freeze**), and a **●** after its name says so. A custom group stays in the list,
+with **0** cells, when the data has no cell for it (another subset, another dataset). **Freeze** (on an automatic group's **⋯**
+menu) makes it custom by saving its name, colour and place as they are, so it stays when the data changes. **Reset**, or
+**Drop** for a group with no cells, removes everything saved for a group; nothing else makes a custom group automatic again,
+not even renaming it back or clearing its colour.
+
+**Turn a group off.** A group's **⋯** menu has **Turn off** (and **Turn on**). A group that is off does not exist for a plot that
+uses the grouping: its cells are not drawn, not counted, in no denominator and in no rest. A Cell Plot coloured by the grouping
+draws no point for them and says how many it left out; a Cell Count Plot has no bar, slice or row for the group and every share
+is over the cells left; a Venn or UpSet leaves a set of that group out; a Gene Plot or Gene Table does not list it, and one that
+already holds it says **Group off**. A grouping used only as a hover line keeps its cells and says "(turned off)". Tables and the
+exports keep every row, with those cells in no group, and the group list's **Export CSV** lists every group with a final **Shown**
+column. The row stays in the list, muted, with an eye mark and its cells; its **Share** is empty and the others' shares are over
+the groups that are on. The foot line counts the groups that are off, the status line says "· 2 groups off (212 cells)", and
+**All groups ▾** has **Turn all groups on**. Turning a group off makes it custom, asks the server for nothing, and is one step you
+can undo. A group that is off because a level of a grouping this one is built on is off says "Off in 'Cell types'" and is turned
+on there.
+
+| | Untick a level (the factor's **Edit ▾**) | Turn a group off (the group list) |
+|---|---|---|
+| Acts on | One level of one factor, so every group that has it | One group: a combination of levels, "Other", a bin (not the collected small group) |
+| Its cells | Move into Other, or leave the grouping | Stay in the grouping, and are left out of every plot that uses it |
+| The rest of another group | Changes | Changes: the group's cells are not in it |
+| Cell counts, shares in plots | Change | Change |
+| Groups computed again | Yes | No |
+| Tables and exports | Follow the regrouped cells | Keep the rows, with the cells in no group |
+
 **Export CSV** downloads the list (key, name, cells and share), or the cross-table.
 **Export cells** downloads every cell shown with its group, up to 1,000,000 cells.
 

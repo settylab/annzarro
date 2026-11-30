@@ -608,3 +608,65 @@ test('a 2D histogram with a Color by asks the grid for x, y and the levels, only
     assert.deepEqual(M.keptForOtherModes(N({ ...base, value: { kind: 'top_level', factor: obs('batch') } })), ['split'], 'unused while the color says something else');
     assert.deepEqual(M.keptForOtherModes(N(base)), []);
 });
+
+// --- the groups of a grouping that no cell shown has, and the grouping's order (0.8.2, category order 2.5.3 and 3.2) ---------
+
+const grouping = (key, extra = {}) => ({ source: { type: 'cell-group', key }, ...extra });
+const withOrder = (axes) => axes.map((a) => (a.order ? a : { ...a }));
+
+test('a grouping input is padded with the groups no cell has, at the right strides, changing no existing count', () => {
+    // axis 0: a grouping that knows A, E (empty), B, in that order; axis 1: a column with two levels
+    const reply = { axes: withOrder([{ levels: ['g:B', 'g:A'], order: ['g:A', 'g:E', 'g:B'] }, { levels: ['c:x', 'c:y'] }]), counts: [1, 2, 3, 4], n_counted: 10 };
+    const grid = M.readGrid(withContract(reply));
+    const config = { version: 1, mode: 'bar', x: grouping('G'), split: obs('c') };
+    const table = M.countTable(config, grid, [{ input: 'x' }, { input: 'split' }]);
+    assert.deepEqual(table.axes[0].levels, ['g:B', 'g:A', 'g:E']);
+    assert.deepEqual(table.dims, [3, 2]);
+    // rows: first input slowest; the engine's four numbers stay on their levels, the empty group's two rows are 0
+    assert.deepEqual(Array.from(table.count), [1, 2, 3, 4, 0, 0]);
+    assert.equal(table.total, 10);
+    // one axis and three axes
+    const one = M.countTable({ version: 1, mode: 'bar', x: grouping('G') }, M.readGrid(withContract({ axes: [{ levels: ['g:B', 'g:A'], order: ['g:E', 'g:A', 'g:B'] }], counts: [5, 6], n_counted: 11 })), [{ input: 'x' }]);
+    assert.deepEqual(Array.from(one.count), [5, 6, 0]);
+    const three = M.countTable({ version: 1, mode: 'heatmap', x: obs('a'), y: grouping('G'), split: obs('c') },
+        M.readGrid(withContract({ axes: [{ levels: ['c:a'] }, { levels: ['g:A'], order: ['g:A', 'g:E'] }, { levels: ['c:p', 'c:q'] }], counts: [7, 8], n_counted: 15 })),
+        [{ input: 'x' }, { input: 'y' }, { input: 'split' }]);
+    assert.deepEqual(three.dims, [1, 2, 2]);
+    assert.deepEqual(Array.from(three.count), [7, 8, 0, 0]);
+});
+
+test('padding follows the mode and the kept levels: no pie, density or Venn slice of 0, and an unticked group stays out', () => {
+    const reply = () => ({ axes: [{ levels: ['g:A'], order: ['g:A', 'g:E', 'g:F'] }], counts: [4], n_counted: 4 });
+    const read = () => M.readGrid(withContract(reply()));
+    for (const mode of ['pie', 'density', 'density2d', 'venn', 'upset']) {
+        const table = M.countTable({ version: 1, mode, x: grouping('G') }, read(), [{ input: 'x' }]);
+        assert.deepEqual(table.axes[0].levels, ['g:A'], mode);
+    }
+    // a kept list that names E and not F: E is a group of the plot with no cell, F was unticked
+    const kept = M.countTable({ version: 1, mode: 'bar', x: grouping('G', { levels: ['g:E', 'g:A'] }) }, read(), [{ input: 'x' }]);
+    assert.deepEqual(kept.axes[0].levels, ['g:A', 'g:E']);
+    // a plain column has no order and no padding
+    const plain = M.countTable({ version: 1, mode: 'bar', x: obs('k') }, M.readGrid(withContract({ axes: [{ levels: ['c:a'] }], counts: [4], n_counted: 4 })), [{ input: 'x' }]);
+    assert.deepEqual(plain.dims, [1]);
+});
+
+test('the bars of a grouping input follow its order whatever the kept levels\' order is, with Sort by height and Reverse on top', () => {
+    // the engine lists levels in the kept list's order (C, B, A); the grouping's order is A, B, C, and E is empty
+    const reply = { axes: [{ levels: ['g:C', 'g:B', 'g:A'], order: ['g:A', 'g:B', 'g:E', 'g:C'] }], counts: [3, 9, 3], n_counted: 15 };
+    const config = { version: 1, mode: 'bar', x: grouping('G', { levels: ['g:C', 'g:B', 'g:A', 'g:E'] }) };
+    const table = M.countTable(config, M.readGrid(withContract(reply)), [{ input: 'x' }]);
+    const names = (order) => order.map((i) => table.axes[0].levels[i]);
+    assert.deepEqual(names(M.axisOrder(table, 0, table.count, {})), ['g:A', 'g:B', 'g:E', 'g:C']);
+    assert.deepEqual(names(M.axisOrder(table, 0, table.count, { reverse: true })), ['g:C', 'g:E', 'g:B', 'g:A']);
+    // by height: B (9) first; the ties (A and C at 3) keep the grouping's order, and the empty group is last
+    assert.deepEqual(names(M.axisOrder(table, 0, table.count, { sort: 'height' })), ['g:B', 'g:A', 'g:C', 'g:E']);
+    // a column keeps the engine's order
+    const col = M.countTable({ version: 1, mode: 'bar', x: obs('k') }, M.readGrid(withContract({ axes: [{ levels: ['c:z', 'c:a'] }], counts: [1, 2], n_counted: 3 })), [{ input: 'x' }]);
+    assert.deepEqual(M.axisOrder(col, 0, col.count, {}), [0, 1]);
+});
+
+test('levels the grouping does not list (the group of unticked levels, no value) follow in the engine order', () => {
+    const reply = { axes: [{ levels: ['g:A', '@other', '@na'], order: ['g:A', 'g:B'] }], counts: [1, 2, 3], n_counted: 6 };
+    const table = M.countTable({ version: 1, mode: 'bar', x: grouping('G') }, M.readGrid(withContract(reply)), [{ input: 'x' }]);
+    assert.deepEqual(M.axisOrder(table, 0, table.count, {}).map((i) => table.axes[0].levels[i]), ['g:A', 'g:B', '@other', '@na']);
+});

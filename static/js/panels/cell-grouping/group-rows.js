@@ -9,6 +9,9 @@
  * A group is identified by its key (the typed ids of its levels), never by its position.
  */
 import { csvField } from '../../utils/csv-format.js';
+import { VOCABULARY } from '../../utils/vocabulary.js';
+
+const RO = VOCABULARY.order;
 
 const keyText = (key) => key.join('\u0001');
 
@@ -21,6 +24,7 @@ const keyText = (key) => key.join('\u0001');
  * @param {{threshold: number, mode: string}} opts.small - the small-groups setting; a group is marked only when kept
  * @returns {{index: number, key: string[], keyText: string, name: string, color: string, n: number, share: number, small: boolean}[]}
  */
+// export-unused-ok: orderedRows builds on it, and the Node test holds the rows of a reply as it gives them
 export function groupRows({ reply, names, colors, small }) {
     const total = Number(reply.n_shown) || 0;
     const marks = small && small.mode === 'keep' ? small.threshold : 0;
@@ -28,6 +32,122 @@ export function groupRows({ reply, names, colors, small }) {
         index, key: g.key, keyText: keyText(g.key), name: names[index], color: colors[index], n: g.n,
         share: total > 0 ? g.n / total : 0, small: g.n < marks
     }));
+}
+
+/**
+ * The rows of the list in the grouping's display order (0.8.2 UX 2.3, 2.4): every group of `ord.all`, the groups with 0 cells
+ * included, each with its presence (`empty`), origin (`derived`, `custom`), what is saved for it, its place in the whole
+ * list (`position`, from 0), and, under a manual list, whether it is in the saved order (`unlisted`, `unlistedFirst`).
+ * @param {Object} opts
+ * @param {Object} opts.reply
+ * @param {string[]} opts.names - the name of each group of the reply
+ * @param {string[]} opts.colors
+ * @param {{threshold: number, mode: string}} opts.small
+ * @param {string[]} opts.generated - the generated name of each group of the reply
+ * @param {Object} opts.ord - `orderOf`'s result
+ * @param {string} opts.grey - the colour of a group with none
+ * @param {string[][]} [opts.orderKeys] - the saved manual list
+ */
+export function orderedRows({ reply, names, colors, small, generated, ord, grey, orderKeys }) {
+    const byIndex = groupRows({ reply, names, colors, small });
+    for (const r of byIndex) r.generated = generated[r.index];
+    const listed = Array.isArray(orderKeys) ? new Set(orderKeys.map(keyText)) : null;
+    const rows = ord.all.map((g, position) => {
+        const base = g.index >= 0 ? byIndex[g.index] : {
+            index: -1, key: g.key, keyText: keyText(g.key), name: g.name, color: g.colour || grey, n: 0, share: null, small: false,
+            generated: g.generated };
+        return { ...base, empty: g.index < 0, collected: !!g.small, origin: g.origin, saved: g.saved, entry: g.entry, position, off: !!g.off, offBy: g.offBy || [] };
+    });
+    // The share is over the cells of the groups that are on, as a plot's is (group-off-rev3-082.md Q3): a group that is off keeps its
+    // count and has no share. With no group off it is the share of the cells shown, as ever.
+    const shown = Number(reply.n_shown) || 0;
+    const offCells = rows.reduce((sum, r) => sum + (r.off && !r.empty ? r.n : 0), 0);
+    if (offCells > 0) {
+        const total = shown - offCells;
+        for (const r of rows) if (!r.empty) r.share = r.off ? null : (total > 0 ? r.n / total : 0);
+    }
+    if (listed) {
+        let seen = false;
+        let marked = false;
+        for (const r of rows) {
+            if (r.collected) continue;
+            if (listed.has(r.keyText)) { seen = true; continue; }
+            r.unlisted = true;
+            if (seen && !marked) { r.unlistedFirst = true; marked = true; }
+        }
+    }
+    return rows;
+}
+
+/** The counts of the foot line: groups that are custom, groups that are off and groups with 0 cells (0.8.2 UX 2.4). */
+// export-unused-ok: footItems builds on it, and the Node test holds the counts
+export function footCounts(rows) {
+    const out = { custom: 0, off: 0, empty: 0 };
+    for (const r of rows) {
+        if (r.collected) continue;
+        if (r.origin === 'custom') out.custom++;
+        if (r.off) out.off++;
+        if (r.empty) out.empty++;
+    }
+    return out;
+}
+
+/**
+ * Where a move puts a group (`moveInOrder`'s `beforeKey`) and the place it ends in.
+ * @param {{key: string[], small: boolean}[]} all - `ord.all`
+ * @param {string[]} key - the group to move
+ * @param {'up'|'down'|'top'|'bottom'|number} how - a step, an end, or a 1-based position (snapped to the list)
+ * @returns {?{before: ?string[], to: number, of: number}} null when the group stays where it is (or is not movable)
+ */
+export function moveTarget(all, key, how) {
+    const list = all.filter((g) => !g.small);
+    const at = list.findIndex((g) => keyText(g.key) === keyText(key));
+    if (at < 0) return null;
+    const n = list.length;
+    let to;
+    if (how === 'up') to = at - 1;
+    else if (how === 'down') to = at + 1;
+    else if (how === 'top') to = 0;
+    else if (how === 'bottom') to = n - 1;
+    else to = Math.min(n, Math.max(1, Math.trunc(Number(how)))) - 1;
+    if (!(to >= 0 && to < n) || to === at) return null;
+    const rest = list.filter((_, i) => i !== at);
+    return { before: to < rest.length ? rest[to].key : null, to: to + 1, of: n };
+}
+
+/**
+ * Everything a row says about itself, from the row object in one place: its class list (class name to on or off), the mark after
+ * its name, the marks, and its title. A field the row does not know (a later release's) is ignored, so rows may grow. `dragging` and `moved`
+ * are the keyText of the row being dragged or just moved, which the grid knows and the row does not.
+ * @param {Object} r - a row of `orderedRows`
+ * @param {{total: number, shown: (share: number) => string, dragging?: ?string, moved?: ?string}} ctx
+ * @returns {{classes: Object<string, boolean>, mark: ?{kind: 'custom', saved: string}, offMark: ?{by: string[]}, title: string}}
+ */
+export function rowDecor(r, { total, shown, dragging = null, moved = null }) {
+    const saved = (r.saved || []).map((k) => RO.row.saved[k] || k).join(', ');
+    const mark = r.origin === 'custom' ? { kind: 'custom', saved } : null;
+    let title = r.off ? RO.off.rowTitle(r.name, r.n, r.position + 1, total)
+        : (r.empty ? RO.row.titleEmpty(r.name, r.position + 1, total) : RO.row.titleCells(r.name, r.n, shown(r.share), r.position + 1, total));
+    if (r.collected) title = `${RO.row.small}. ${title}`;
+    if (mark) title += RO.row.custom(saved);
+    if (r.off && (r.offBy || []).length) title += ` ${RO.off.offIn(r.offBy)}`;
+    if (r.unlisted) title += RO.row.unlisted;
+    return { mark, offMark: r.off ? { by: r.offBy || [] } : null, title, classes: {
+        'cgg-row--empty': !!r.empty, 'cgg-row--off': !!r.off, 'cgg-row--unlisted-first': !!r.unlistedFirst,
+        'cgg-row--dragging': !!dragging && dragging === r.keyText, 'cgg-row--moved': !!moved && moved === r.keyText } };
+}
+
+/**
+ * The foot line as a list of items: `{id, count, text, mark}` for each kind of group with a count above 0 (a mark is the
+ * origin mark that item is the legend of). A later kind adds an item; the line draws whatever is here.
+ */
+export function footItems(rows) {
+    const n = footCounts(rows);
+    const items = [
+        { id: 'custom', count: n.custom, text: RO.row.footCustom(n.custom), mark: 'custom' },
+        { id: 'off', count: n.off, text: RO.off.foot(n.off), mark: 'off' },
+        { id: 'empty', count: n.empty, text: RO.row.footEmpty(n.empty), mark: null }];
+    return items.filter((x) => x.count > 0);
 }
 
 /** A share of the cells shown as the grid writes it: "7.6%", "100%", "<0.1%", and never a 0 that is not one. */
@@ -75,16 +195,17 @@ export function crossColumnWidth(cols) {
  * @param {Object} opts
  * @param {Object} opts.reply
  * @param {(factor: number, id: string) => string} opts.levelName - a level's label
+ * @param {string[][]} [opts.levelOrder] - each factor's level ids in its order (the grouping's `orderOf(...).levels`); the reply's order without it
  * @returns {?{rows: {id: string, label: string, total: number}[], cols: {id: string, label: string}[],
  *   count: (r: number, c: number) => number, holds: number, combinations: number, text: string}} null unless there are two factors
  */
-export function crossTable({ reply, levelName }) {
+export function crossTable({ reply, levelName, levelOrder }) {
     const parts = reply.partitionings;
     if (!Array.isArray(parts) || parts.length !== 2) return null;
     const pairs = (reply.groups || []).filter((g) => g.key.length === 2);
     const used = [new Set(), new Set()];
     for (const g of pairs) { used[0].add(g.key[0]); used[1].add(g.key[1]); }
-    const levels = parts.map((p, i) => (p.levels || []).filter((id) => used[i].has(id)));
+    const levels = parts.map((p, i) => (Array.isArray(levelOrder && levelOrder[i]) ? levelOrder[i] : (p.levels || [])).filter((id) => used[i].has(id)));
     const at = levels.map((list) => new Map(list.map((id, k) => [id, k])));
     const nc = levels[1].length;
     const counts = new Map();
@@ -114,15 +235,17 @@ export function listColumns() {
 
 /**
  * The list as CSV (GRP-18): the key (the typed ids as JSON, which a name cannot give back), then exactly the grid's
- * columns. Every group, whatever the search shows. The share is a percent with its sign.
+ * columns, then Shown (yes, or no for a group that is turned off: it is in the list with its cells and share, and not shown as a
+ * group elsewhere). Every group with cells, whatever the search shows. The share is a percent with its sign, over the cells
+ * of the groups that are on; a group that is off has no share.
  * @param {{rows: Object[], columns: {id: string, header: string}[]}} opts
  * @returns {string}
  */
 export function listCsv({ rows, columns }) {
-    const lines = [['Key', ...columns.map((c) => c.header)].map((h) => csvField(h, { text: true })).join(',')];
+    const lines = [['Key', ...columns.map((c) => c.header), RO.off.shownHeader].map((h) => csvField(h, { text: true })).join(',')];
     for (const r of rows) {
         lines.push([csvField(JSON.stringify(r.key), { text: true }), csvField(r.name, { text: true }), String(r.n),
-            `${Number((r.share * 100).toFixed(2))}%`].join(','));
+            r.share === null || r.share === undefined ? '' : `${Number((r.share * 100).toFixed(2))}%`, r.off ? RO.off.shownNo : RO.off.shownYes].join(','));
     }
     return `${lines.join('\n')}\n`;
 }

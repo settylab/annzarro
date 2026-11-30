@@ -17,7 +17,7 @@
 import { VOCABULARY } from './vocabulary.js';
 import { heightValues } from './count-plot-model.js';
 import { resolveGroup, summariseChanges, describeGroupReference } from './group-reference.js';
-import { parseLevelId, RESERVED, canonLabel } from './level-id.js';
+import { parseLevelId, RESERVED, canonLabel, canonKey } from './level-id.js';
 import { sourceName } from './cell-grouping.js';
 import { wouldLoop, loopReason } from './panel-references.js';
 import { GROUP_SOURCE, PANEL_SOURCES } from '../panels/cell-grouping/factors.js';
@@ -173,6 +173,12 @@ export function setStates(sets, ctx) {
         const labelled = grouping ? ctx.labelledOf(grouping) : null;
         if (!labelled) return { state: 'ok', note: null };
         const result = resolveGroup(set.member, labelled, ctx.seenOf(grouping));
+        // a group that is turned off in its grouping is no group to show: the set says so and is not drawn as a group
+        const off = result.state !== 'gone' && typeof ctx.offOf === 'function' ? ctx.offOf(grouping) : null;
+        if (off && off.has(canonKey(set.member.group))) {
+            const name = Array.isArray(set.member.groupWas) ? set.member.groupWas.join(labelled.separator) : '';
+            return { state: 'off', note: { tag: VOCABULARY.order.off.tag, text: VOCABULARY.order.off.groupOffText(name, ctx.titleOf(grouping)), actions: [{ id: 'chooseAnother', label: 'Choose another' }] } };
+        }
         results.push(result);
         const row = { state: result.state, note: describeGroupReference(result, ctx.titleOf(grouping)) };
         if (result.update) row.update = result.update;
@@ -182,7 +188,7 @@ export function setStates(sets, ctx) {
 }
 
 /** A SetPlot state of a set's row state: a group that is gone draws as deleted. */
-const drawnState = (state) => (state === 'gone' ? 'deleted' : state);
+const drawnState = (state) => (state === 'gone' ? 'deleted' : state);      // a set that is off is not in the plot at all
 
 /**
  * An UpSet's own options, from the config's style fields (`sort`, `top`, `minSize`; defaults not written). A field of
@@ -272,11 +278,17 @@ function compareBy(sort) {
  * @returns {Object} the SetPlot
  */
 export function setPlotModel(config, table, ctx) {
-    const k = table.axes.length;
+    const kAll = table.axes.length;
     const inLevel = table.axes.map((axis) => axis.levels.indexOf(RESERVED.in));
     if (inLevel.some((i) => i < 0)) throw new Error('A sets grid has the level @in on every axis.');
+    // A set whose group is off in its grouping is left out of the plot (group-off-rev3-082.md 1.1): the regions are summed over it,
+    // so each region left is the cells in exactly its sets among the ones that are drawn. `live` are the sets drawn, in place.
+    const live = [];
+    for (let s = 0; s < kAll; s++) if (!(ctx.states && ctx.states[s] === 'off')) live.push(s);
+    const k = live.length;
+    const leftOut = k < kAll;
     const universe = table.shown;
-    const color = colorOf(config, table, ctx.words || VOCABULARY.countPlot);
+    const color = leftOut && config.mode === 'upset' && config.value && config.value.kind === 'measure' ? null : colorOf(config, table, ctx.words || VOCABULARY.countPlot);
     const colours = setColours(config.sets || []);
     const size = new Float64Array(k);
     const byCode = new Map();
@@ -284,22 +296,32 @@ export function setPlotModel(config, table, ctx) {
     for (let r = 0; r < table.rows; r++) {
         const n = table.count[r];
         let code = 0;
-        for (let s = 0; s < k; s++) if (Math.floor(r / table.stride[s]) % table.dims[s] === inLevel[s]) code |= 1 << s;
+        for (let j = 0; j < k; j++) {
+            const s = live[j];
+            if (Math.floor(r / table.stride[s]) % table.dims[s] === inLevel[s]) code |= 1 << j;
+        }
         if (code === 0) { inNone += n; continue; }
-        for (let s = 0; s < k; s++) if (code & (1 << s)) size[s] += n;
-        if (n > 0 || config.mode === 'venn') byCode.set(code, { code, count: n, row: r });
+        for (let j = 0; j < k; j++) if (code & (1 << j)) size[j] += n;
+        if (leftOut) {
+            // rows that differ only in the sets left out are one region now: their counts are summed (a count or share colour follows)
+            const was = byCode.get(code);
+            if (was) { was.count += n; was.row = -1; } else byCode.set(code, { code, count: n, row: -1 });
+        } else if (n > 0 || config.mode === 'venn') byCode.set(code, { code, count: n, row: r });
     }
     if (config.mode === 'venn') for (let code = 1; code < 1 << k; code++) if (!byCode.has(code)) byCode.set(code, { code, count: 0, row: -1 });
-    const regions = [...byCode.values()].sort((a, b) => a.code - b.code).map(({ code, count, row }) => {
+    const regions = [...byCode.values()].filter((x) => x.count > 0 || config.mode === 'venn' || !leftOut).sort((a, b) => a.code - b.code).map(({ code, count, row }) => {
         const key = new Uint8Array(k);
         let degree = 0;
         for (let s = 0; s < k; s++) if (code & (1 << s)) { key[s] = 1; degree++; }
-        const value = color && row >= 0 ? color.values[row] : NaN;
+        let value = NaN;
+        if (color && row >= 0) value = color.values[row];
+        else if (color && leftOut && color.kind === 'count') value = count;
+        else if (color && leftOut && color.kind === 'share') value = universe > 0 ? count / universe : 0;
         return { key, degree, count, share: universe > 0 ? count / universe : 0, color: color ? (Number.isFinite(value) ? value : null) : null, code };
     });
-    const sets = table.axes.map((axis, s) => ({
-        index: s, letter: LETTERS[s], name: ctx.names[s], size: size[s], colour: colours[s],
-        noValue: Number.isInteger(axis.info && axis.info.n_no_value) ? axis.info.n_no_value : 0,
+    const sets = live.map((s, j) => ({
+        index: s, letter: LETTERS[j], name: ctx.names[s], size: size[j], colour: colours[s],
+        noValue: Number.isInteger(table.axes[s].info && table.axes[s].info.n_no_value) ? table.axes[s].info.n_no_value : 0,
         state: drawnState((ctx.states && ctx.states[s]) || 'ok')
     }));
     const base = { mode: config.mode, universe, inNone, sets, regions: regions.map((r) => ({ key: r.key, degree: r.degree, count: r.count, share: r.share, color: r.color })) };
