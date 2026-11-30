@@ -247,7 +247,15 @@ registerPanelFields('cell-gene', PLOT_OPTION_FIELDS);
 const NOT_IN_3D = new Set(['legendSpace', 'legendColumns', 'legendMax', 'sectionTitles', 'strips', 'totals', 'colorStrips',
     'outlineColor', 'outlineWidth', 'dotOpacity', 'dotScale', 'dotSmallest', 'sizeLegend', 'sizeTitle', 'legendDotMin']);
 
-registerDisabled('cell-gene', (field, c) => (c.view === '3d' && NOT_IN_3D.has(field.id) ? VOCABULARY.plotOptionsWhy.notIn3d : ''));
+/** The strip legend's own controls: with Color strips none, or the Strip legend off, there is no strip legend to lay out or to switch. */
+const STRIP_LEGEND = new Set(['legendColumns', 'legendMax']);
+
+registerDisabled('cell-gene', (field, c) => {
+    if (c.view === '3d' && NOT_IN_3D.has(field.id)) return VOCABULARY.plotOptionsWhy.notIn3d;
+    const noStrips = c.colorStrips === 'none';
+    if ((noStrips && field.id === 'strips') || ((noStrips || (c.legend && c.legend.strips === false)) && STRIP_LEGEND.has(field.id))) return VOCABULARY.plotOptionsWhy.noLegend;
+    return '';
+});
 
 // ================================================================================================ strips and trees
 
