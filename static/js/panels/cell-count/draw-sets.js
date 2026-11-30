@@ -322,7 +322,7 @@ function vennFigure(plot, theme, opts) {
     }
     const fit = proportional && wanted ? {
         outcome: cannot ? 'none' : (fitted ? fitted.layout.outcome : 'exact'), reason: cannot, poor: !!(statement && statement.poor),
-        diagError: fitted ? fitted.layout.diagError : 0, notDrawn: notDrawn.map((r) => codeOf(r.key)), sentence
+        diagError: fitted ? fitted.layout.diagError : 0, notDrawn: notDrawn.map((r) => codeOf(r.key)), sentence: lines.join(' ')
     } : null;
     return {
         data: [{ type: 'scatter', mode: 'text', name: 'regions', x, y, text: texts, hovertext: hover, hoverinfo: 'text',

@@ -227,9 +227,31 @@ actions.register({
         'score-choose': { target: (host) => host.__azChooser || null, run: (select) => { select.focus(); } },
         'count-way-picker': { target: (host) => wayTarget(host, 'picker'), run: (way, host) => { panelOfHost(host).takeWayOut(wayAction(way)); } },
         'count-way-mode': { target: (host) => wayTarget(host, 'mode'), run: (way, host) => { panelOfHost(host).takeWayOut(wayAction(way)); } },
-        'count-way-bins': { target: (host) => wayTarget(host, 'bins'), run: (way, host) => { panelOfHost(host).takeWayOut(wayAction(way)); } }
+        'count-way-bins': { target: (host) => wayTarget(host, 'bins'), run: (way, host) => { panelOfHost(host).takeWayOut(wayAction(way)); } },
+        // a Venn whose areas cannot follow its counts well: the equal circles, one undoable step that turns Area reflects counts off
+        'venn-equal-circles': { target: (host) => { const p = panelOfHost(host); return p && p.showEqualCircles ? p : null; }, run: (panel) => { panel.showEqualCircles(); } }
     }
 });
+
+/**
+ * What the strip says of a Venn whose areas do not follow its counts (venn-area-082.md 3.2, 3.3): circles cannot draw the counts
+ * well (with the button to equal circles), some regions with cells are not drawn, or the equal circles are shown because no layout
+ * exists. Null for a fit the sentence under the plot already says enough of.
+ */
+function vennFitTag(fit) {
+    const F = VOCABULARY.countSets.fit;
+    if (!fit) return null;
+    if (fit.outcome === 'none') {
+        const text = F.cannot(fit.reason);
+        return { text: F.poorTag, title: text, severity: 'warning', pop: { text } };
+    }
+    if (fit.poor) {
+        const text = `${F.poorTitle} ${fit.sentence}`;
+        return { text: F.poorTag, title: F.poorTitle, severity: 'warning', pop: { text, actions: [['venn-equal-circles', F.equalButton]] } };
+    }
+    if (fit.notDrawn && fit.notDrawn.length) return { text: F.notDrawnTag, title: fit.sentence, severity: 'warning', pop: { text: fit.sentence } };
+    return null;
+}
 
 (function () {
     /**
@@ -955,6 +977,7 @@ actions.register({
             _drawnKind = kind;
             // which order the bars are in, when the ordered input is a grouping (UX 4.3)
             setStatusTag(plot, 'ccnt-order', orderTag(config, table, sourceTitleOf, VOCABULARY.order));
+            setStatusTag(plot, 'ccnt-venn-fit', vennFitTag(fig.fit));
             // what 3D says in the strip: what it leaves out; over the cap, why the plot is in 2D (a mode with no bars is simply 2D)
             _scene.statusTag(in3d, gate3d && gate3d.why === 'cap' ? gate3d.text : '');
             const plotConfig = { displaylogo: false, responsive: true, modeBarButtonsToRemove: [...MODEBAR_REMOVE] };
@@ -1283,6 +1306,8 @@ actions.register({
             refusalFacts: () => ({ mode: shown().mode, inputs: (inputsOf(shown()) || []).map((e) => e.input), nameOf: nameOfInput }),
             routeWays,
             takeWayOut,
+            /** The poor-fit notice's button: the Venn with equal circles (Area reflects counts off), one step. */
+            showEqualCircles() { const next = { ..._config }; delete next.vennArea; commit(next, VOCABULARY.countSets.fit.equalStep); },
             // for the steps after this one, and the tests
             undo,
             _debugState

@@ -206,6 +206,8 @@ const MIN_GAP = 0.02;
  * its share when that costs little elsewhere (its weight is what the cases tolerate: more of it costs the largest error).
  */
 const NORM = 8;
+/** The weak spring that keeps two sets without cells in common at the visible gap, in the loss's units (radii of the first set are 1). */
+const SPRING = 1e-3;
 const SMALL_WEIGHT = 0.0005;
 const SMALL_FLOOR = 0.002;
 /** What a violated rule costs, so that any layout without a violation beats any with one: a region without cells that exists, a region with cells that does not. */
@@ -218,7 +220,7 @@ const OFF_POINTS = 0.01;
 const OFF_FRACTION = 1 / 3;
 const OFF_FLOOR = 0.0025;
 /** Nelder-Mead rounds of each start, and its first step as a fraction of the largest radius. */
-const ROUNDS = 900;
+const ROUNDS = 400;
 const STEP = 0.08;
 
 /** The equal-circle Venn's centres of three sets (draw-sets.js `VENN`), the arrangement a near-tie is settled toward. */
@@ -330,8 +332,15 @@ function fitThree(sizes, inter, count) {
             sum += Math.abs(a - n) ** NORM;
             if (n > 0) small += Math.log((a + SMALL_FLOOR) / (n + SMALL_FLOOR)) ** 2;
         }
+        // two sets with no cell in common have no pull toward each other but the wall: a weak spring to the visible gap keeps the picture compact
+        let spring = 0;
+        for (const [i, j, mask] of pairs) {
+            if (inter(mask) > 0) continue;
+            const d = Math.hypot(circles[i].x - circles[j].x, circles[i].y - circles[j].y);
+            spring += (d - (circles[i].r + circles[j].r + GAP * Math.max(circles[i].r, circles[j].r))) ** 2;
+        }
         const v = violations(circles, ar);
-        return sum ** (2 / NORM) + SMALL_WEIGHT * small + ZERO_WALL * v.zero + MISSING_WALL * v.missing;
+        return sum ** (2 / NORM) + SPRING * spring + SMALL_WEIGHT * small + ZERO_WALL * v.zero + MISSING_WALL * v.missing;
     };
     // the starts: the triangle of the three exact pairwise distances, and each set in the middle of a line
     const frame = (centres) => {
@@ -356,7 +365,7 @@ function fitThree(sizes, inter, count) {
     const found = starts.map((p0) => {
         // Nelder-Mead stalls on a flat simplex: restart it from where it stopped, with a smaller step, until it stops moving
         let p = p0, step = STEP * Math.max(1, radii[1], radii[2]);
-        for (let round = 0; round < 4; round++) {
+        for (let round = 0; round < 2; round++) {
             const next = minimise(loss, p, step, ROUNDS);
             const better = loss(next) < loss(p) - 1e-15;
             p = next;
