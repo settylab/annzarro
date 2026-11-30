@@ -593,6 +593,7 @@ const countPlot = Object.freeze({
     /** A 2D density drawn on the cell locations: the strip's notice and why it is refused. */
     points: Object.freeze({
         label: 'Cell points',
+        above: ' The points are drawn above all the densities.',
         all: (drawn, total) => `Cells drawn as points: ${drawn.toLocaleString('en-US')} of ${total.toLocaleString('en-US')}.`,
         sample: (drawn, loaded, total) => `Cells drawn as points: ${drawn.toLocaleString('en-US')} of a random sample of ${loaded.toLocaleString('en-US')} of the ${total.toLocaleString('en-US')} cells.`,
         tooMany: (total, limit) => `Cell points load the position of every cell, and ${total.toLocaleString('en-US')} cells are more than the ${limit.toLocaleString('en-US')} it takes. Turn on a subset to use them.`,
