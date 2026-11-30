@@ -15,8 +15,8 @@ import { codesRefusal } from '../../utils/cell-group-source.js';
 import { VOCABULARY } from '../../utils/vocabulary.js';
 import { inlineRename } from '../../ui/inline-rename.js';
 import { createPopover } from '../../ui/popover.js';
-import { linkKb } from '../../utils/link-size.js';
-import { setOrder, reverseOrder, dropUnused, moveInOrder, dropGroup, freezeGroup, setGroupOff } from '../../utils/grouping-order.js';
+import { linkKb, LIST_NOTICE_KEYS } from '../../utils/link-size.js';
+import { setOrder, setManual, clearAnchors, reverseOrder, moveInOrder, dropGroup, freezeGroup, setGroupOff } from '../../utils/grouping-order.js';
 import { createAddGroup } from './add-group.js';
 import { createBulkMenu } from './bulk-actions.js';
 import { NO_COLOUR } from '../../utils/grouping-colours.js';
@@ -36,7 +36,7 @@ const LIST_COLUMNS = 'minmax(9rem, 1fr) 4.5rem 4rem';
 const SMALL_TITLE = 'Under 10 cells: statistics are unreliable';
 const O = VOCABULARY.order;
 /** The classes a row's decor sets (`rowDecor`); a class not named here is the grid's own. */
-const ROW_CLASSES = ['cgg-row--empty', 'cgg-row--off', 'cgg-row--unlisted-first', 'cgg-row--dragging', 'cgg-row--moved'];
+const ROW_CLASSES = ['cgg-row--empty', 'cgg-row--off', 'cgg-row--dragging', 'cgg-row--moved'];
 
 /**
  * Hand a text to the user as a file.
@@ -91,12 +91,11 @@ function mount(host, ctx) {
     const busyLabel = el('span', { class: 'cgg__busy', role: 'status', hidden: true, text: 'Updating…' });
     // the one indicator of the grouping's order (UX 2.1): its text is the state, its menu holds the sorts
     const orderButton = el('button', { type: 'button', class: 'btn btn-sm btn-outline-secondary cgg__order', data: { state: 'default' } });
-    const orderNote = el('div', { class: 'cgg__ordernote', role: 'status', hidden: true });
     // Add group makes a custom group with 0 cells; All groups ▾ holds every action on all groups, and asks in the line under the bar
     const addButton = el('button', { type: 'button', class: 'btn btn-sm btn-outline-primary cgg__add', title: O.add.buttonTitle, hidden: true }, O.add.button);
     const allButton = el('button', { type: 'button', class: 'btn btn-sm btn-outline-secondary cgg__all', title: O.bulk.buttonTitle, hidden: true }, `${O.bulk.button} ${O.caret}`);
     const confirmLine = el('div', { class: 'cgg__confirm', hidden: true });
-    const bar = el('div', { class: 'cgg__bar' }, title, busyLabel, searchBox, orderButton, addButton, allButton, viewGroup, exportButton, cellsExport.button, cellsExport.note, orderNote, confirmLine);
+    const bar = el('div', { class: 'cgg__bar' }, title, busyLabel, searchBox, orderButton, addButton, allButton, viewGroup, exportButton, cellsExport.button, cellsExport.note, confirmLine);
     const gridHost = el('div', { class: 'cgg__gridhost' });
     const foot = el('div', { class: 'cgg__foot', hidden: true });
     const footnote = el('div', { class: 'cgg__footnote', hidden: true });
@@ -140,8 +139,7 @@ function mount(host, ctx) {
         // the rows are in the grouping's display order, the groups with 0 cells among them; names, colours and codes stay
         // indexed by the reply
         const ord = groupSources().sources.orderOf(ctx.panelId, reply);
-        const rows = orderedRows({ reply, names, colors, small: smallOf(s.made), generated: got.generated, ord, grey: NO_COLOUR,
-            orderKeys: recipe.order && Array.isArray(recipe.order.keys) ? recipe.order.keys : null });
+        const rows = orderedRows({ reply, names, colors, small: smallOf(s.made), generated: got.generated, ord, grey: NO_COLOUR });
         const levelName = (j, id) => {
             const k = s.index.indexOf(j);
             const live = k >= 0 ? recipe.partitionings[k] : null;
@@ -376,8 +374,6 @@ function mount(host, ctx) {
     let dropline = null;
     let lastScroll = 0;
 
-    const openList = () => !!(model && model.recipe.order && Array.isArray(model.recipe.order.keys));
-
     /** What the order was before a first move turned it into a list, in the words of the message. */
     function wasOf(state) {
         if (state === 'reversed') return O.say.was.reverse;
@@ -395,9 +391,10 @@ function mount(host, ctx) {
         const out = t ? moveInOrder(model.recipe, model.ord, r.key, t.before) : null;
         if (!out) return false;
         const state = model.ord.status.state;
-        const list = state === 'manual' || state === 'partial' || state === 'none';
-        const before = openList() ? model.recipe.order.keys.length : 0;
-        const said = list ? O.say.moved(r.name, t.to, t.of) : O.say.movedManual(r.name, t.to, t.of, wasOf(state));
+        const before = (model.ord.order.anchors || []).length;
+        // under a rule the move starts a manual order, and says what the order was and what went (group-order-anchors-082.md 2)
+        const said = out.from === 'manual' ? O.say.moved(r.name, t.to, t.of)
+            : O.say.movedManual(r.name, t.to, t.of, wasOf(state)) + (out.dropped ? ` ${O.say.droppedPlaces(out.dropped)}` : '');
         moved = r.keyText;
         clearTimeout(movedTimer);
         movedTimer = setTimeout(() => { moved = null; if (alive && grid) grid.refresh(); }, 1200);
@@ -405,9 +402,9 @@ function mount(host, ctx) {
         // the list is drawn again: the moved row keeps the focus, wherever it landed
         const at = shownRows.findIndex((x) => x.keyText === r.keyText);
         if (at >= 0 && grid) grid.focusRow(at);
-        const keys = out.patch.order.keys;
-        if (keys.length > 500 && before <= 500 && typeof ctx.amend === 'function') {
-            linkKb(keys).then((kb) => { if (alive) ctx.amend(said, O.say.listSize(keys.length, kb)); });
+        const anchors = out.patch.order && out.patch.order.anchors ? out.patch.order.anchors : [];
+        if (anchors.length > LIST_NOTICE_KEYS && before <= LIST_NOTICE_KEYS && typeof ctx.amend === 'function') {
+            linkKb(anchors).then((kb) => { if (alive) ctx.amend(said, O.say.listSize(anchors.length, kb)); });
         }
         return true;
     }
@@ -475,11 +472,17 @@ function mount(host, ctx) {
         if (out) ctx.set(out.patch, off ? O.off.undo.off(r.name) : O.off.undo.on(r.name), { said: off ? O.off.said.off(r.name, r.n) : O.off.said.on(r.name) });
     }
 
+    /** What a Freeze under a rule adds to its message: the order is manual now, and what of the earlier manual order went. */
+    function manualNote(out) {
+        if (!out || out.from !== 'rule') return '';
+        return ` ${O.say.manualNow(wasOf(model.ord.status.state))}${out.dropped ? ` ${O.say.droppedPlaces(out.dropped)}` : ''}`;
+    }
+
     /** Freeze: an automatic group made custom, with its name, color and place saved, so it stays when the data changes (also with 0 cells). */
     function freezeRow(r) {
         if (!model || !model.ord || typeof ctx.set !== 'function') return;
         const out = freezeGroup(model.recipe, model.ord, r.key);
-        if (out) ctx.set(out.patch, O.freeze.undo(r.name), { said: O.freeze.said(r.name) });
+        if (out) ctx.set(out.patch, O.freeze.undo(r.name), { said: O.freeze.said(r.name) + manualNote(out) });
     }
 
     // "Move to position…": the name cell turns into an editor, "Position [ 2 ] of 1,912 ✓ ✕" (the rename's rules)
@@ -678,7 +681,11 @@ function mount(host, ctx) {
     function resetGroup(r) {
         if (typeof ctx.set !== 'function' || !model || !model.ord) return;
         const out = dropGroup(model.recipe, model.ord, r.key);
-        if (out) ctx.set(out.patch, `${r.empty ? 'drop' : 'reset'} group ${r.name}`, { said: r.empty ? O.freeze.dropSaid(r.name) : O.freeze.resetSaid(r.name) });
+        if (!out) return;
+        ctx.set(out.patch, `${r.empty ? 'drop' : 'reset'} group ${r.name}`, { said: r.empty ? O.freeze.dropSaid(r.name) : O.freeze.resetSaid(r.name) });
+        // the group is back in its natural place: the focus follows it (its Reset button, or the menu that ran this, is gone or is another row's now)
+        const at = shownRows.findIndex((x) => x.keyText === r.keyText);
+        if (at >= 0 && grid) grid.focusRow(at);
     }
 
     // ---------------------------------------------------------------------------------- overrides no group has now
@@ -724,13 +731,21 @@ function mount(host, ctx) {
             case 'size': return { state: 'size', text: reverse ? 'sizeReverse' : 'size' };
             case 'name': return { state: 'name', text: reverse ? 'nameReverse' : 'name' };
             case 'manual': return { state: 'manual', text: 'manual' };
-            case 'partial': return { state: 'partial', text: 'partial' };
-            case 'none': return { state: 'unused', text: 'unused' };
             default: return { state: 'default', text: 'default' };
         }
     }
 
-    const hasList = () => !!(model && model.recipe.order && Array.isArray(model.recipe.order.keys));
+    /** The words of the rule under a manual order, or of the rule alone: what the unmoved groups follow. */
+    const ruleWords = (st) => {
+        const r = st.state === 'manual' ? st.base : st.state;
+        if (r === 'size') return st.reverse ? O.menu.ruleWords.sizeReverse : O.menu.ruleWords.size;
+        if (r === 'name') return st.reverse ? O.menu.ruleWords.nameReverse : O.menu.ruleWords.name;
+        if (r === 'reversed') return O.menu.ruleWords.reverse;
+        return O.menu.ruleWords.default;
+    };
+
+    /** The anchors stored, whether they apply or not: what Put moved groups back removes. */
+    const storedCount = () => (model && model.ord ? (model.ord.order.anchors || []).length : 0);
 
     /** One order action: the patch of an edit of the grouping's order as one undo step, with what it says. */
     function applyOrder(result, label, said) {
@@ -739,37 +754,42 @@ function mount(host, ctx) {
         return true;
     }
 
+    /** A rule chosen in the menu: the anchors stay stored and stop applying (3); the message says so. */
     function chooseRule(rule, key) {
-        const replaced = hasList();
-        const by = key === 'size' ? 'by cells' : 'by name';
-        applyOrder(setOrder(model.recipe, 'groups', rule), O.undo[key], replaced ? O.say.replaced(by) : O.say[key]);
+        const kept = storedCount();
+        applyOrder(setOrder(model.recipe, 'groups', rule), O.undo[key], O.say[key] + (kept ? ` ${O.say.kept(kept)}` : ''));
     }
 
     function chooseDefault() {
-        applyOrder(setOrder(model.recipe, 'groups', null), O.undo.default, O.say.default);
+        const kept = storedCount();
+        applyOrder(setOrder(model.recipe, 'groups', null), O.undo.default, O.say.default + (kept ? ` ${O.say.kept(kept)}` : ''));
+    }
+
+    /** Manual in the menu: the stored anchors apply again over the rule that is active now. */
+    function chooseManual() {
+        const out = setManual(model.recipe);
+        applyOrder(out, O.undo.manual, out ? O.say.manualAgain(out.count) : '');
     }
 
     function doReverse() {
-        applyOrder(reverseOrder(model.recipe, 'groups'), O.undo.reverse, O.say.reversed);
+        applyOrder(reverseOrder(model.recipe, 'groups', model.ord), O.undo.reverse, O.say.reversed);
     }
 
-    function doDropUnused() {
-        const out = dropUnused(model.recipe, model.ord);
-        applyOrder(out, O.undo.dropUnused, out ? O.say.unusedDropped(out.count) : '');
-    }
-
-    function doReset(dropped) {
-        applyOrder(setOrder(model.recipe, 'groups', null), dropped ? O.undo.drop : O.undo.reset, dropped ? O.say.dropped : O.say.reset);
+    /** Put moved groups back: every anchor out, active or not. */
+    function doPutBack() {
+        const out = clearAnchors(model.recipe, model.ord);
+        applyOrder(out, O.undo.putBack, out ? O.say.putBack(out.count) : '');
     }
 
     /** A row of the Order menu: a radio with a muted note, or an action. */
-    function menuRow(role, text, { sub = '', checked = false, title = '', onPick = null, data = {} } = {}) {
-        const item = el('button', { type: 'button', role, class: 'cgg-order-item', data, title: title || undefined, aria: role === 'menuitem' ? {} : { checked: String(checked) } });
+    function menuRow(role, text, { sub = '', checked = false, title = '', onPick = null, data = {}, disabled = false } = {}) {
+        const item = el('button', { type: 'button', role, class: 'cgg-order-item', data, title: title || undefined,
+            aria: role === 'menuitem' ? (disabled ? { disabled: 'true' } : {}) : { checked: String(checked), ...(disabled ? { disabled: 'true' } : {}) } });
         if (role !== 'menuitem') item.append(el('span', { class: 'az-menu-check', aria: { hidden: 'true' } }, checked ? '\u2713' : ''));
         item.append(el('span', { class: 'cgg-order-item__text' }, text));
         if (sub) item.append(el('span', { class: 'az-menu-sub' }, sub));
         if (role !== 'menuitem' && checked) item.setAttribute('tabindex', '0');
-        item.addEventListener('click', () => { if (onPick && !checked) onPick(); });
+        item.addEventListener('click', () => { if (onPick && !checked && !disabled) onPick(); });
         return item;
     }
 
@@ -779,75 +799,51 @@ function mount(host, ctx) {
             if (!model || !model.ord) return;
             const st = model.ord.status;
             const reversed = !!st.reverse;
-            const listed = hasList();
             const kind = orderState(st).state;
+            const stored = storedCount();
+            // Manual's note: what the unmoved groups follow (it is the rule), or that the saved places wait
+            const manualSub = kind === 'manual' ? O.menu.manualSub(st.moved + st.dormant, ruleWords(st)) : (stored ? O.menu.manualKept(stored) : '');
+            // in Manual the rule is the base of the unmoved groups: no rule radio is checked, as the radios are exclusive
             body.append(el('div', { class: 'az-menu-title', role: 'presentation' }, O.menuTitle));
+            const inManual = kind === 'manual';
+            const ruleKind = inManual ? ({ reversed: 'reverse', size: 'size', name: 'name' }[st.base] || 'default') : kind;
             body.append(
-                menuRow('menuitemradio', O.menu.default, { checked: kind === 'default' || kind === 'reverse', data: { order: 'default' },
-                    sub: kind === 'reverse' ? O.menu.defaultSubReverse : O.menu.defaultSub, onPick: chooseDefault }),
-                menuRow('menuitemradio', O.menu.size, { checked: kind === 'size', data: { order: 'size' },
-                    sub: kind === 'size' && reversed ? O.menu.sizeSubReverse : O.menu.sizeSub, onPick: () => chooseRule({ by: 'size' }, 'size') }),
-                menuRow('menuitemradio', O.menu.name, { checked: kind === 'name', data: { order: 'name' },
-                    sub: kind === 'name' && reversed ? O.menu.nameSubReverse : O.menu.nameSub, onPick: () => chooseRule({ by: 'name' }, 'name') }));
-            if (listed) {
-                const part = kind === 'partial' || kind === 'unused';
-                body.append(menuRow('menuitemradio', O.menu.manual, { checked: true, data: { order: 'manual' },
-                    sub: part ? O.menu.manualSub(st.withCells, st.stored) : '' }));
-            }
+                menuRow('menuitemradio', O.menu.default, { checked: !inManual && (ruleKind === 'default' || ruleKind === 'reverse'), data: { order: 'default' },
+                    sub: ruleKind === 'reverse' ? O.menu.defaultSubReverse : O.menu.defaultSub, onPick: chooseDefault }),
+                menuRow('menuitemradio', O.menu.size, { checked: !inManual && ruleKind === 'size', data: { order: 'size' },
+                    sub: ruleKind === 'size' && reversed ? O.menu.sizeSubReverse : O.menu.sizeSub, onPick: () => chooseRule({ by: 'size' }, 'size') }),
+                menuRow('menuitemradio', O.menu.name, { checked: !inManual && ruleKind === 'name', data: { order: 'name' },
+                    sub: ruleKind === 'name' && reversed ? O.menu.nameSubReverse : O.menu.nameSub, onPick: () => chooseRule({ by: 'name' }, 'name') }),
+                menuRow('menuitemradio', O.menu.manual, { checked: inManual, data: { order: 'manual' }, disabled: !stored, sub: stored ? manualSub : O.menu.manualOff,
+                    title: stored ? '' : O.menu.manualOff, onPick: chooseManual }));
             body.append(el('div', { class: 'az-menu-sep', role: 'presentation' }),
                 menuRow('menuitem', O.menu.reverse, { title: O.menu.reverseTitle, data: { order: 'reverse' }, onPick: doReverse }));
-            if (listed) {
-                body.append(el('div', { class: 'az-menu-sep', role: 'presentation' }));
-                const unused = st.stored - st.withCells;
-                if (unused > 0) {
-                    body.append(menuRow('menuitem', O.menu.dropUnused, { sub: O.menu.dropUnusedSub(unused), data: { order: 'drop-unused' }, onPick: doDropUnused }));
-                }
-                const dropped = kind === 'unused';
-                body.append(menuRow('menuitem', dropped ? O.menu.drop : O.menu.reset, { title: dropped ? O.menu.dropTitle : O.menu.resetTitle,
-                    data: { order: 'reset' }, onPick: () => doReset(dropped) }));
-            }
+            body.append(el('div', { class: 'az-menu-sep', role: 'presentation' }),
+                menuRow('menuitem', O.menu.putBack(stored), { title: stored ? (inManual ? O.menu.putBackTitle : O.menu.putBackTitleRule(stored)) : O.menu.putBackOff,
+                    data: { order: 'put-back' }, disabled: !stored, onPick: doPutBack }));
         }
     });
 
-    /** The button's text and name, `data-state`, and the note line under the bar for the two states a user cannot guess. */
+    /** The button's text and name and `data-state`: the rule, or manual with how many groups are moved. */
     function paintOrder() {
         const ord = model && model.ord;
         const show = !!ord && gridView !== 'reasons';
         orderButton.hidden = !show;
         addButton.hidden = allButton.hidden = !show;
-        if (!show) { orderNote.hidden = true; return; }
+        if (!show) return;
         const { state, text } = orderState(ord.status);
+        const st = ord.status;
         orderButton.dataset.state = state;
-        const [head, ...rest] = O.button[text].split(': ');
+        if (state === 'manual') orderButton.dataset.moved = String(st.moved); else delete orderButton.dataset.moved;
+        const label = state === 'manual' ? O.button.manual(st.moved) : O.button[text];
+        const [head, ...rest] = label.split(': ');
         D.clear(orderButton);
         orderButton.append(head);
         if (rest.length) orderButton.append(': ', el('span', { class: 'cgg__order-state' }, rest.join(': ')));
         orderButton.append(` ${O.caret}`);
-        const name = O.buttonName[text];
+        const name = state === 'manual' ? O.buttonName.manual(st.moved, ruleWords(st)) : O.buttonName[text];
         orderButton.setAttribute('aria-label', name);
         orderButton.title = name;
-        const st = ord.status;
-        D.clear(orderNote);
-        const lines = [];
-        const links = [];
-        const link = (label, aria, run) => el('button', { type: 'button', class: 'btn btn-sm btn-link cgg-ordernote__link', aria: { label: aria },
-            on: { click: () => { run(); orderButton.focus(); } } }, label);
-        if (state === 'partial') {
-            if (st.withCells < st.stored) lines.push(O.note.have(st.withCells, st.stored));
-            if (st.unlisted > 0) lines.push(O.note.unlisted(st.unlisted));
-            if (st.withCells < st.stored) links.push(link(O.menu.dropUnused, O.note.dropUnusedName, doDropUnused));
-            links.push(link(O.menu.reset, O.note.resetName, () => doReset(false)));
-        } else if (state === 'unused') {
-            lines.push(O.note.none(st.stored));
-            links.push(link(O.menu.drop, O.note.dropName, () => doReset(true)));
-        }
-        orderNote.hidden = !lines.length;
-        if (lines.length) {
-            orderNote.append(lines.join(' '), ' ', ...links);
-            orderButton.setAttribute('aria-describedby', orderNote.id || (orderNote.id = `cgg-ordernote-${ctx.panelId}`));
-        } else {
-            orderButton.removeAttribute('aria-describedby');
-        }
         paintSortMarks();
     }
 

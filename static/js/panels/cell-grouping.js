@@ -36,7 +36,7 @@ import { noDatasetScreenHtml } from '../utils/no-dataset-screen.js';
 import { syncControlsWithDataset } from '../utils/controls-visibility.js';
 import { UndoStack } from '../utils/gene-signature.js';
 import { normalizeGrouping, defaultLabelMaps, sourceName } from '../utils/cell-grouping.js';
-import { storedOrder } from '../utils/grouping-order.js';
+import { storedOrder, orderFromPlot, convertKeys } from '../utils/grouping-order.js';
 import { sourceList as scoreSources, noteDatasetLayers, scorePairMenus, scorePairAfter, scoreStartPair } from '../utils/score-source.js';
 import { bindPairSelects } from '../utils/pair-selects.js';
 import { createMethodMenu } from '../ui/method-menu.js';
@@ -842,9 +842,10 @@ function createStatus({ D, id, on }) {
         D.clear(savedOrder);
         savedOrder.hidden = !extra.savedOrder;
         if (extra.savedOrder) {
-            savedOrder.append(VOCABULARY.order.note.noReply(extra.savedOrder.count), ' ',
-                el('button', { type: 'button', class: 'btn btn-sm btn-link cgrp-savedorder__drop', aria: { label: VOCABULARY.order.note.dropName },
-                    on: { click: () => on.dropOrder() } }, VOCABULARY.order.menu.drop));
+            const note = VOCABULARY.order.note;
+            savedOrder.append(extra.savedOrder.kind === 'manual' ? note.noReply(extra.savedOrder.count) : note.noReplyList(extra.savedOrder.count), ' ',
+                el('button', { type: 'button', class: 'btn btn-sm btn-link cgrp-savedorder__drop', aria: { label: note.dropName },
+                    on: { click: () => on.dropOrder() } }, note.dropLabel));
         }
     }
 
@@ -1060,10 +1061,28 @@ const factorBody = (p) => stableStringify({ source: p.source, levels: p.levels |
             _handle = groupSources().sources.watch(_id, {
                 consumer: { kind: 'inspect', panelId: _id, role: 'panel' }, option: { histograms: _asked },
                 visible: () => _visible && !!_dom && _dom.root.isConnected,
-                onChange: (snap) => { _snap = snap; noteKey(snap); paint(); syncHistograms(); }
+                onChange: (snap) => { _snap = snap; noteKey(snap); convertLegacyOrder(); paint(); syncHistograms(); }
             });
             _snap = _handle.read();
             noteKey(_snap);
+            convertLegacyOrder();
+        }
+
+        /**
+         * An order of a link or session from a test build holds `order.keys` (a full list of group keys). Once the grouping has a reply
+         * the list becomes anchors, the fewest that give the same order (group-order-anchors-082.md 5): no undo step, no message and
+         * no request, since the order on screen does not change. A grouping with no reply keeps its keys until it has one.
+         */
+        function convertLegacyOrder() {
+            if (!_recipe.order || !Array.isArray(_recipe.order.keys)) return;
+            const s = shown();
+            const ord = s ? groupSources().sources.orderOf(_id, s.reply) : null;
+            const out = ord ? convertKeys(_recipe, ord) : null;
+            if (!out) return;
+            const next = { ..._recipe };
+            for (const [k, v] of Object.entries(out.patch)) { if (v === undefined) delete next[k]; else next[k] = v; }
+            _recipe = normalizeGrouping(next).recipe;
+            changed();
         }
 
         /**
@@ -1400,7 +1419,7 @@ const factorBody = (p) => stableStringify({ source: p.source, levels: p.levels |
                 reasons: reply ? noGroupReasons(s.made, reply, (i) => sourceName(s.made.partitionings[i].source, sourceTitle)) : [],
                 usedBy: _usedBy,
                 off: offSummary(reply),
-                savedOrder: !reply && storedOrder(_recipe) && storedOrder(_recipe).kind === 'list' ? storedOrder(_recipe) : null
+                savedOrder: !reply && storedOrder(_recipe) && ['list', 'manual'].includes(storedOrder(_recipe).kind) ? storedOrder(_recipe) : null
             });
             paintProgress(_status.element, progressBar(_snap, waited), desc.text);
             _dom.root.classList.toggle('cgrp-busy', _busy);
@@ -1577,20 +1596,23 @@ const factorBody = (p) => stableStringify({ source: p.source, levels: p.levels |
                 flushListFocus();
             },
             /**
-             * "Use this order in the grouping" (step 2): a plot's drawn order of this grouping's groups becomes its manual list, written
-             * once and never followed (PER-2), as one undo step of this panel.
+             * "Use this order in the grouping" (step 2): a plot's drawn order of this grouping's groups becomes its manual order, as the
+             * fewest anchors over the default order, written once and never followed (PER-2), as one undo step of this panel.
              * @param {string[][]} keys - the group keys in the plot's order
              * @param {string} plotTitle
-             * @returns {boolean} whether a list was written
+             * @returns {boolean} whether an order was written
              */
             setOrderFromPlot(keys, plotTitle) {
-                if (!Array.isArray(keys) || !keys.length) return false;
+                const s = Array.isArray(keys) && keys.length ? shown() : null;
+                const ord = s ? groupSources().sources.orderOf(_id, s.reply) : null;
+                const out = ord ? orderFromPlot(_recipe, ord, keys) : null;
+                if (!out) return false;
                 const V = VOCABULARY.order;
-                const had = _recipe.order && Array.isArray(_recipe.order.keys) ? _recipe.order.keys.length : 0;
-                const said = V.push.grouping(plotTitle);
-                setFields({ order: { keys } }, V.push.undo(_title), { said });
-                if (keys.length > LIST_NOTICE_KEYS && had <= LIST_NOTICE_KEYS) {
-                    linkKb(keys).then((kb) => amend(said, V.say.listSize(keys.length, kb)));
+                const had = (ord.order.anchors || []).length;
+                const said = V.push.grouping(plotTitle, out.moved);
+                setFields(out.patch, V.push.undo(_title), { said });
+                if (out.anchors.length > LIST_NOTICE_KEYS && had <= LIST_NOTICE_KEYS) {
+                    linkKb(out.anchors).then((kb) => amend(said, V.say.listSize(out.anchors.length, kb)));
                 }
                 return true;
             },

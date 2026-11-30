@@ -97,7 +97,9 @@ def _group_names(page):
 
 
 def _set_order(page, keys):
-    page.evaluate("([id, keys]) => window.PanelManager.getPanel(id).updateConfig({ order: { keys } })", [GA, keys])
+    """A manual order that puts these groups first, in this order: each is right after the one before it."""
+    anchors = [{"key": k, "after": keys[i - 1] if i else None} for i, k in enumerate(keys)]
+    page.evaluate("([id, anchors]) => window.PanelManager.getPanel(id).updateConfig({ order: { mode: 'manual', anchors } })", [GA, anchors])
 
 
 def _calls(page):
@@ -140,6 +142,10 @@ def _recipe_order(page):
     return page.evaluate("(id) => (window.PanelManager.getPanel(id).getRecipe().order || null)", GA)
 
 
+def _grouping_names(page):
+    return page.evaluate("() => [...document.querySelectorAll('.tile[data-tile-id=\"%s\"] .cgg-row .cgg-name')].map((e) => e.textContent)" % GA)
+
+
 def _order_button(page):
     return page.evaluate("() => document.querySelector('.tile[data-tile-id=\"%s\"] .cgg__order').textContent.trim()" % GA)
 
@@ -153,8 +159,8 @@ def test_the_push_writes_the_clustered_order_and_the_plot_shows_it_with_clusteri
     if page.is_disabled(PUSH):
         pytest.skip("the clustering happens to give the grouping's own order on this fixture")
     page.click(PUSH)
-    until(page, "(id) => Array.isArray(((window.PanelManager.getPanel(id).getRecipe().order) || {}).keys)", GA)
-    assert [k[0] for k in _recipe_order(page)["keys"]] == [f"c:{n.replace(' <i>small</i>', '')}" for n in clustered]
+    until(page, "(id) => ((window.PanelManager.getPanel(id).getRecipe().order) || {}).mode === 'manual'", GA)
+    assert _grouping_names(page)[:6] == [n.replace(" <i>small</i>", "") for n in clustered]
     assert _order_button(page).startswith("Order: manual")
     assert page.inner_text(f"{POP} .cgene-push-note__text") == "Cell types now uses this order."
     # the same plot with clustering off shows the same sequence
@@ -162,7 +168,7 @@ def test_the_push_writes_the_clustered_order_and_the_plot_shows_it_with_clusteri
     until(page, "([s, want]) => { const p = document.querySelector(s + ' .cgene-plot'); const names = ['B cell','T cell','NK cell','Monocyte','Dendritic','Platelet <i>small</i>']; for (const a of ['xaxis','yaxis']) { const t = p.layout[a] && p.layout[a].ticktext; if (t) { const g = Array.from(t).filter(x => names.includes(x)); if (g.length === 6) return g.join() === want; } } return false; }", [TP, ",".join(clustered)])
     # Undo in the section undoes the grouping's step
     page.click(f"{POP} .cgene-push-undo")
-    until(page, "(id) => !((window.PanelManager.getPanel(id).getRecipe().order) || {}).keys", GA)
+    until(page, "(id) => !((window.PanelManager.getPanel(id).getRecipe().order) || {}).mode", GA)
     assert _order_button(page) == "Order ▾"
 
 
@@ -172,8 +178,9 @@ def test_sort_groups_by_size_pushes_when_it_differs_and_is_disabled_when_it_does
     _open_cluster(page)
     assert not page.is_disabled(PUSH)
     page.click(PUSH)
-    until(page, "(id) => Array.isArray(((window.PanelManager.getPanel(id).getRecipe().order) || {}).keys)", GA)
-    assert [k[0] for k in _recipe_order(page)["keys"]] == ["c:B cell", "c:T cell", "c:NK cell", "c:Monocyte", "c:Dendritic", "c:Platelet"]
+    # the plot's order is the default order of the groups: nothing is moved, so the rule goes and no place is stored
+    until(page, "(id) => !window.PanelManager.getPanel(id).getRecipe().order", GA)
+    assert _grouping_names(page)[:6] == ["B cell", "T cell", "NK cell", "Monocyte", "Dendritic", "Platelet"]
     until(page, "() => document.querySelector(\"[data-popover='cluster'] .az-pop-order__push\").disabled")
     assert page.inner_text(f"{POP} .az-pop-order__push + .az-pop-help") == "This plot already shows the grouping's order."
 

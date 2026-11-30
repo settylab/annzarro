@@ -173,6 +173,18 @@ menu) makes it custom by saving its name, colour and place as they are, so it st
 **Drop** for a group with no cells, removes everything saved for a group; nothing else makes a custom group automatic again,
 not even renaming it back or clearing its colour.
 
+**The order of the groups.** **Order ▾** above the list names it: the default order, sorted by cells or by name, or *manual* with how
+many groups are moved ("Order: manual · 2 moved"). A rule orders every group and follows the data. In a manual order only the
+groups you moved are saved, each as the place right after the group above it (or first, or last); every other group follows the
+rule, also when the data changes, and a group new to the data lands where the rule puts it. So one move makes one group custom.
+Move a group by dragging its grip, with **Alt+Up**, **Alt+Down**, **Alt+Home** or **Alt+End**, or from its **⋯** menu. Moving it
+back where the rule puts it, or **Reset**, takes its place away: the group returns to its natural place, no other group moves, and
+the keyboard stays on it. Choosing **Default**, **By cells** or **By name** hides your moved places without losing them, and **Manual**
+brings them back over the rule that is active. Moving a group, or freezing one, while a rule is active starts a new manual order
+(the message says what it replaced, and **Undo** brings the old one back). **Reverse** turns the rule round, and under a manual order
+the whole list. **Put moved groups back** removes every saved place. A **Freeze** pins a group's place as well as its name and colour,
+so it keeps its position between the same neighbours when the data changes; **Freeze all** pins every automatic group with cells.
+
 **Turn a group off.** A group's **⋯** menu has **Turn off** (and **Turn on**). A group that is off does not exist for a plot that
 uses the grouping: its cells are not drawn, not counted, in no denominator and in no rest. A Cell Plot coloured by the grouping
 draws no point for them and says how many it left out; a Cell Count Plot has no bar, slice or row for the group and every share

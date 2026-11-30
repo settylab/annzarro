@@ -190,13 +190,13 @@ def test_the_names_and_order_section_states_both_orders_and_edit_opens_the_group
     cc._drawn(page, "bar")
     _open_levels(page)
     lines = lambda: page.evaluate("() => [...document.querySelectorAll(\"[data-popover='levels'] .az-pop-order__line\")].map(l => [l.children[0].textContent, l.children[1].textContent, l.children[1].classList.contains('az-pop-order__wins')])")
-    assert lines() == [["This plot", "follows Cell types", False], ["Cell types", "manual order, in part", True]], lines()
+    assert lines() == [["This plot", "follows Cell types", False], ["Cell types", "manual order · 2 moved", True]], lines()
     assert page.text_content(f"{POP} .az-pop-order .az-pop-section__title") == "Names and order"
     page.keyboard.press("Escape")
     page.click(f"{S} .ccnt-sort")
     cc._drawn(page, "bar", "c.sort === 'height'")
     _open_levels(page)
-    assert lines() == [["This plot", "sorted by height", True], ["Cell types", "manual order, in part", False]], lines()
+    assert lines() == [["This plot", "sorted by height", True], ["Cell types", "manual order · 2 moved", False]], lines()
     assert page.text_content(f"{POP} .az-pop-order__sentence") == "This plot's sort wins here. Other panels show the grouping's order."
     page.click(f"{POP} .az-pop-order__edit")
     until(page, "() => { const e = document.activeElement; const r = e && e.closest && e.closest('.cgg-row'); return !!r && r.dataset.index === '0'; }")

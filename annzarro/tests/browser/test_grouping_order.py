@@ -1,6 +1,7 @@
-"""The order of the groups in a Cell Grouping's group list (0.8.2, category-order-ux-082.md 2.1, 2.2, 2.5): the Order button
-is the indicator, its menu holds the sorts, the note line says the two states a user cannot guess, and a sorted column's header
-carries `aria-sort`. An edit of the order is a display edit: it asks the server for nothing.
+"""The order of the groups in a Cell Grouping's group list (0.8.2, category-order-ux-082.md 2.1, 2.2, 2.5, and
+group-order-anchors-082.md 3, 7): the Order button is the indicator, its menu holds the rules, Manual (the moved groups) and
+Put moved groups back, and a sorted column's header carries `aria-sort`. An edit of the order is a display edit: it asks the
+server for nothing.
 
 Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWSER=1.
 """
@@ -20,7 +21,6 @@ from annzarro.tests.browser.test_memory_guard import until  # noqa: E402
 
 BUTTON = f"{A} .cgg__order"
 MENU = "[data-popover='order']"
-NOTE = f"{A} .cgg__ordernote"
 ALL = ["c:B cell", "c:T cell", "c:NK cell", "c:Monocyte", "c:Dendritic", "c:Platelet"]
 CELLS_ORDER = ["B cell", "T cell", "NK cell", "Monocyte", "Dendritic", "Platelet"]
 
@@ -79,9 +79,11 @@ STATES = [
     ("size-reverse", {"order": {"by": "size", "reverse": True}}, "Order: by cells, fewest first ▾", "size"),
     ("name", {"order": {"by": "name"}}, "Order: by name ▾", "name"),
     ("name-reverse", {"order": {"by": "name", "reverse": True}}, "Order: by name, Z to A ▾", "name"),
-    ("manual", {"order": {"keys": [[k] for k in ALL]}}, "Order: manual ▾", "manual"),
-    ("partial", {"order": {"keys": [["c:B cell"], ["c:T cell"], ["c:Gone"]]}}, "Order: manual, in part ▾", "partial"),
-    ("unused", {"order": {"keys": [["c:Gone"], ["c:Gone2"]]}}, "Order: saved, not used ▾", "unused"),
+    ("manual", {"order": {"mode": "manual", "anchors": [{"key": ["c:T cell"], "after": None}, {"key": ["c:B cell"], "after": ["c:T cell"]}]}},
+     "Order: manual · 2 moved ▾", "manual"),
+    ("manual-over-a-rule", {"order": {"by": "name", "mode": "manual", "anchors": [{"key": ["c:T cell"], "after": None}]}}, "Order: manual · 1 moved ▾", "manual"),
+    ("rule-with-kept-places", {"order": {"by": "name", "anchors": [{"key": ["c:T cell"], "after": None}]}}, "Order: by name ▾", "name"),
+    ("legacy-list", {"order": {"keys": [["c:T cell"], ["c:B cell"]]}}, "Order: manual · 1 moved ▾", "manual"),
 ]
 
 
@@ -91,7 +93,7 @@ def test_the_button_reads_the_state(page, name, order, text, state):
     got = _button(page)
     assert got["text"] == text, got
     assert got["state"] == state, got
-    assert got["name"].startswith("Order of the groups") or got["name"].startswith("An order is saved"), got
+    assert got["name"].startswith("Order of the groups"), got
 
 
 def test_the_group_list_follows_the_order_and_no_request_is_made(page):
@@ -119,7 +121,10 @@ def test_the_menu_ticks_exactly_one_row_and_the_focus_returns_to_the_button(page
     rows = page.evaluate("""(m) => [...document.querySelectorAll(m + ' [role^=menuitem]')].map((e) => [e.dataset.order, e.getAttribute('role'), e.getAttribute('aria-checked'), e.textContent])""", MENU)
     checked = [r[0] for r in rows if r[2] == "true"]
     assert checked == ["size"], rows
-    assert [r[0] for r in rows] == ["default", "size", "name", "reverse"], rows
+    assert [r[0] for r in rows] == ["default", "size", "name", "manual", "reverse", "put-back"], rows
+    off = page.evaluate("(m) => [...document.querySelectorAll(m + ' [aria-disabled=true]')].map((e) => e.dataset.order)", MENU)
+    assert off == ["manual", "put-back"], ("with no moved group Manual and Put back are disabled", off)
+    assert "Move or freeze a group to start a manual order." in [r for r in rows if r[0] == "manual"][0][3]
     assert "fewest first" in [r for r in rows if r[0] == "size"][0][3]
     assert page.evaluate("(m) => document.querySelector(m).getAttribute('aria-label')", MENU) == "Order of the groups"
     page.keyboard.press("Escape")
@@ -138,74 +143,95 @@ def test_choosing_the_checked_row_does_nothing_and_a_new_rule_starts_unreversed(
     assert _recipe(page)["order"] == {"by": "name"}
 
 
-def test_a_rule_over_a_list_says_it_replaced_the_list_and_undo_brings_it_back(page):
-    keys = [["c:T cell"], ["c:B cell"]]
-    _open_order(page, order={"keys": keys})
-    assert _names(page)[:3] == ["T cell", "B cell", "NK cell"]
-    _choose(page, "size")
-    assert _message(page).startswith("Order: by cells. The manual order was replaced.")
-    assert _recipe(page)["order"] == {"by": "size"}
-    page.click(f"{A} .cgrp-message__undo")
-    until(page, "(id) => !!window.PanelManager.getPanel(id).getRecipe().order && !!window.PanelManager.getPanel(id).getRecipe().order.keys", GA)
-    assert _recipe(page)["order"] == {"keys": keys}
-    assert _button(page)["state"] == "partial"
-
-
-def test_reverse_flips_the_flag_and_rewrites_a_list(page):
-    _open_order(page, order={"keys": [["c:T cell"], ["c:B cell"]]})
-    _choose(page, "reverse")
-    assert _recipe(page)["order"] == {"keys": [["c:B cell"], ["c:T cell"]]}
-    assert _message(page).startswith("Order reversed.")
-
-
-def test_the_partial_note_counts_and_drop_unused_and_reset_order_return_the_focus_to_the_button(page):
-    _open_order(page, order={"keys": [["c:B cell"], ["c:T cell"], ["c:Gone"]]})
-    note = page.inner_text(NOTE).replace("\n", " ")
-    assert "2 of 3 ordered groups have cells." in note, note
-    assert "4 groups are not in the saved order; they come last." in note, note
-    links = page.evaluate("(n) => [...document.querySelectorAll(n + ' button')].map((b) => b.getAttribute('aria-label'))", NOTE)
-    assert links == ["Drop unused saved groups", "Reset the order"], links
-    page.click(f"{NOTE} button[aria-label='Drop unused saved groups']")
-    until(page, "(sel) => document.activeElement === document.querySelector(sel)", BUTTON)
-    assert _recipe(page)["order"] == {"keys": [["c:B cell"], ["c:T cell"]]}
-    note = page.inner_text(NOTE)
-    assert "ordered groups have cells" not in note, note
-    assert "4 groups are not in the saved order" in note, note
-    assert _message(page).startswith("1 unused group dropped from the saved order.")
-    page.click(f"{NOTE} button[aria-label='Reset the order']")
-    until(page, "(sel) => document.activeElement === document.querySelector(sel)", BUTTON)
-    assert "order" not in _recipe(page)
-    assert page.evaluate("(sel) => document.querySelector(sel).hidden", NOTE)
-    assert _button(page)["state"] == "default"
-
-
-def test_a_complete_manual_order_has_no_note_and_the_menu_offers_reset_only(page):
-    _open_order(page, order={"keys": [[k] for k in ALL]})
-    assert page.evaluate("(sel) => document.querySelector(sel).hidden", NOTE)
+def test_a_rule_keeps_the_manual_order_inactive_and_manual_brings_it_back(page):
+    _open_order(page, order={"by": "size"})
+    asked = len(page.calls)
+    page.evaluate("(s) => { const r = [...document.querySelectorAll(s + ' .cgg-row')].find((x) => x.querySelector('.cgg-name').textContent === 'Platelet'); r.focus(); }", A)
+    page.keyboard.press("Alt+Home")
+    until(page, "(s) => document.querySelector(s + ' .cgg-row .cgg-name').textContent === 'Platelet'", A)
+    assert _recipe(page)["order"] == {"by": "size", "mode": "manual", "anchors": [{"key": ["c:Platelet"], "after": None}]}
+    assert _button(page)["text"] == "Order: manual · 1 moved ▾" and _button(page)["state"] == "manual"
     _open_menu(page)
-    rows = page.evaluate("(m) => [...document.querySelectorAll(m + ' [role^=menuitem]')].map((e) => e.dataset.order)", MENU)
-    assert rows == ["default", "size", "name", "manual", "reverse", "reset"], rows
+    rows = page.evaluate("(m) => [...document.querySelectorAll(m + ' [role^=menuitem]')].map((e) => [e.dataset.order, e.getAttribute('aria-checked'), e.textContent.replace(/\\s+/g, ' ').trim()])", MENU)
+    assert [r[0] for r in rows if r[1] == "true"] == ["manual"], rows
+    assert "1 moved group, the others by cells" in dict((r[0], r[2]) for r in rows)["manual"], rows
     page.keyboard.press("Escape")
+    assert [n for n in _names(page) if n != "Platelet"] == [n for n in CELLS_ORDER if n != "Platelet"], "the others stay by cells"
+    # a rule: the group is not custom by position, and the manual order is kept
+    _choose(page, "name")
+    assert _recipe(page)["order"] == {"by": "name", "anchors": [{"key": ["c:Platelet"], "after": None}]}
+    assert _names(page)[:6] == sorted(CELLS_ORDER, key=str.lower)
+    msg = _message(page)
+    assert msg.startswith("Order: by name.") and "The manual order of 1 group is kept; choose Manual to use it again." in msg, msg
+    assert _button(page)["text"] == "Order: by name ▾"
+    _open_menu(page)
+    rows = page.evaluate("(m) => [...document.querySelectorAll(m + ' [role^=menuitem]')].map((e) => [e.dataset.order, e.getAttribute('aria-disabled'), e.textContent.replace(/\\s+/g, ' ').trim()])", MENU)
+    by = dict((r[0], r) for r in rows)
+    assert by["manual"][1] is None and "1 moved group, kept" in by["manual"][2], rows
+    assert page.get_attribute(f"{MENU} [data-order='put-back']", "title") == "Remove the 1 saved place of the manual order."
+    page.keyboard.press("Escape")
+    # Manual in the menu: the place applies again over the rule that is active now
+    _choose(page, "manual")
+    assert _message(page).startswith("Order is manual again: 1 moved group.")
+    assert _names(page)[:6] == ["Platelet"] + [n for n in sorted(CELLS_ORDER, key=str.lower) if n != "Platelet"]
+    assert _recipe(page)["order"]["mode"] == "manual"
+    # a second move under a rule starts a new manual order, says what was dropped, and Undo brings the old one back
+    _choose(page, "size")
+    assert _recipe(page)["order"] == {"by": "size", "anchors": [{"key": ["c:Platelet"], "after": None}]}
+    page.evaluate("(s) => { const r = [...document.querySelectorAll(s + ' .cgg-row')].find((x) => x.querySelector('.cgg-name').textContent === 'NK cell'); r.focus(); }", A)
+    page.keyboard.press("Alt+Home")
+    until(page, "(s) => document.querySelector(s + ' .cgg-row .cgg-name').textContent === 'NK cell'", A)
+    msg = _message(page)
+    assert "The order is now manual (it was by cells)." in msg and "1 place of the earlier manual order was dropped." in msg, msg
+    assert _recipe(page)["order"] == {"by": "size", "mode": "manual", "anchors": [{"key": ["c:NK cell"], "after": None}]}
+    page.click(f"{A} .cgrp-message__undo")
+    until(page, "(id) => window.PanelManager.getPanel(id).getRecipe().order.anchors[0].key[0] === 'c:Platelet'", GA)
+    assert _recipe(page)["order"] == {"by": "size", "anchors": [{"key": ["c:Platelet"], "after": None}]}
+    # Put moved groups back: the saved places go, active or not
+    _choose(page, "put-back")
+    assert _recipe(page)["order"] == {"by": "size"}
+    assert _message(page).startswith("1 moved group put back.")
+    waits.expect_stays(lambda: len(page.calls) == asked, "an order edit asks the server for nothing", page=page, seconds=0.8)
 
 
-def test_the_unused_state_has_a_note_and_drop(page):
-    _open_order(page, order={"keys": [["c:Gone"]]})
-    assert page.inner_text(NOTE).startswith("An order is saved for 1 group. It has no cells.")
-    page.click(f"{NOTE} button[aria-label='Drop the saved order']")
-    until(page, "(sel) => document.activeElement === document.querySelector(sel)", BUTTON)
-    assert "order" not in _recipe(page)
-    assert _message(page).startswith("Saved order dropped.")
+def test_reverse_flips_the_flag_and_mirrors_a_manual_order(page):
+    _open_order(page, order={"mode": "manual", "anchors": [{"key": ["c:Platelet"], "after": None}]})
+    assert _names(page)[:6] == ["Platelet", "B cell", "T cell", "NK cell", "Monocyte", "Dendritic"]
+    _choose(page, "reverse")
+    assert _names(page)[:6] == ["Dendritic", "Monocyte", "NK cell", "T cell", "B cell", "Platelet"]
+    assert _recipe(page)["order"] == {"reverse": True, "mode": "manual", "anchors": [{"key": ["c:Platelet"], "last": True}]}
+    assert _button(page)["state"] == "manual"
+    assert _message(page).startswith("Order reversed.")
+    _choose(page, "default")
+    _choose(page, "reverse")
+    assert _recipe(page)["order"]["reverse"] is True
 
 
-def test_the_menu_of_a_partial_order_offers_drop_unused_with_its_count(page):
-    _open_order(page, order={"keys": [["c:B cell"], ["c:Gone"], ["c:Gone2"]]})
+def test_the_menu_of_a_manual_order_offers_put_moved_groups_back_with_its_count(page):
+    _open_order(page, order={"mode": "manual", "anchors": [{"key": ["c:Platelet"], "after": None}, {"key": ["c:Gone"], "after": ["c:Platelet"]}]})
     _open_menu(page)
     rows = page.evaluate("(m) => [...document.querySelectorAll(m + ' [role^=menuitem]')].map((e) => [e.dataset.order, e.textContent.replace(/\\s+/g, ' ').trim()])", MENU)
+    assert [r[0] for r in rows] == ["default", "size", "name", "manual", "reverse", "put-back"], rows
     by = dict(rows)
-    assert "2 ordered groups with 0 cells" in by["drop-unused"], rows
-    assert "1 of 3 ordered groups have cells" in by["manual"], rows
-    page.click(f"{MENU} [data-order='drop-unused']")
-    assert _recipe(page)["order"] == {"keys": [["c:B cell"]]}
+    assert "Put moved groups back (2)" in by["put-back"], rows
+    assert "2 moved groups, the others by the factors" in by["manual"], rows
+    page.click(f"{MENU} [data-order='put-back']")
+    assert "order" not in _recipe(page)
+    assert _button(page)["state"] == "default"
+    until(page, "(sel) => document.activeElement === document.querySelector(sel)", BUTTON)
+
+
+def test_an_order_from_a_test_build_with_a_list_of_keys_converts_on_its_first_reply_with_no_request_and_no_step(page):
+    keys = [["c:T cell"], ["c:B cell"], ["c:NK cell"], ["c:Monocyte"], ["c:Dendritic"], ["c:Platelet"]]
+    _open_order(page, order={"keys": keys})
+    until(page, "(id) => !('keys' in (window.PanelManager.getPanel(id).getRecipe().order || {})) && !!window.PanelManager.getPanel(id).getRecipe().order", GA)
+    # T B NK ... over B T NK ...: of the two runs of five, the one that starts earliest in the list stays, so B is the one that moved
+    assert _recipe(page)["order"] == {"mode": "manual", "anchors": [{"key": ["c:B cell"], "after": ["c:T cell"]}]}
+    assert _names(page)[:6] == ["T cell", "B cell", "NK cell", "Monocyte", "Dendritic", "Platelet"]
+    assert page.evaluate("(id) => window.PanelManager.getPanel(id)._debugState().undo", GA) == 0, "no undo step"
+    assert _button(page)["text"] == "Order: manual · 1 moved ▾"
+    asked = len(page.calls)
+    waits.expect_stays(lambda: len(page.calls) == asked, "the conversion asks the server for nothing", page=page, seconds=0.8)
 
 
 def test_a_sorted_header_carries_aria_sort(page):
@@ -223,11 +249,11 @@ def test_a_sorted_header_carries_aria_sort(page):
     until(page, "(sel) => !document.querySelector(sel + ' .cgg-head [aria-sort]')", A)
 
 
-def test_a_saved_list_with_no_reply_is_said_in_the_status_zone_and_can_be_dropped(page, served):
+def test_a_saved_manual_order_with_no_reply_is_said_in_the_status_zone_and_can_be_dropped(page, served):
     missing = {"source": {"type": "obs", "key": "no_such_column"}}
-    _open(page, served, {GA: _grouping(partitionings=[missing], order={"keys": [["c:a"], ["c:b"]]})})
+    _open(page, served, {GA: _grouping(partitionings=[missing], order={"mode": "manual", "anchors": [{"key": ["c:a"], "after": None}, {"key": ["c:b"], "after": ["c:a"]}]})})
     page.wait_for_selector(f"{A} .cgrp-savedorder:not([hidden])", timeout=30000)
-    assert page.inner_text(f"{A} .cgrp-savedorder").startswith("An order is saved for 2 groups. It is not used here.")
+    assert page.inner_text(f"{A} .cgrp-savedorder").startswith("A manual order of 2 groups is saved. It is not used here.")
     page.click(f"{A} .cgrp-savedorder button")
     until(page, "(id) => !window.PanelManager.getPanel(id).getRecipe().order", GA)
     assert page.evaluate("(sel) => document.querySelector(sel).hidden", f"{A} .cgrp-savedorder")
@@ -268,9 +294,9 @@ def _ratio(a, b):
 
 @pytest.mark.parametrize("theme", ["light", "dark"])
 def test_the_order_button_state_and_the_menus_muted_text_meet_4_5_to_1(page, theme):
-    _open_order(page, order={"keys": [["c:B cell"], ["c:Gone"]]})
+    _open_order(page, order={"mode": "manual", "anchors": [{"key": ["c:B cell"], "after": None}, {"key": ["c:Gone"], "after": ["c:B cell"]}]})
     got = page.evaluate(CONTRAST, [f"{BUTTON} .cgg__order-state", theme])
-    assert _ratio(got["color"], got["bg"]) >= 4.5, (theme, "warn text of the Order button", got)
+    assert _ratio(got["color"], got["bg"]) >= 4.5, (theme, "state text of the Order button", got)
     _open_menu(page)
     got = page.evaluate(CONTRAST, [f"{MENU} .az-menu-sub", theme])
     assert _ratio(got["color"], got["bg"]) >= 4.5, (theme, "muted text of the menu", got)
