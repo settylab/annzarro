@@ -402,7 +402,9 @@ test('the points, the isolines and the legend take each level\'s color from the 
     assert.equal(legend.length, 2);
     for (const [k, hex] of legend.entries()) {
         assert.match(hex, /^#[0-9a-f]{6}$/i);
-        const contour = fig.data.filter((t) => t.type === 'contour')[k];
+        // the contours are drawn last group first, the legend lists them first group first
+        const contours = fig.data.filter((t) => t.type === 'contour');
+        const contour = contours[contours.length - 1 - k];
         assert.equal(contour.line.color, hex, 'the isolines');
     }
     const bases = new Set(fig.data.filter((t) => t.type === 'scattergl').map((t) => t.marker.color.replace(/, [\d.]+\)$/, ')')));

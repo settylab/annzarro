@@ -519,10 +519,10 @@
    ],
    "z": {
     "length": 256,
-    "sha256": "eaf4ecbd6e68c3e4ba83be96dc9dda6520e3e9e539cce1d2803885cc6b7d0ccb"
+    "sha256": "56dc8cb624e839de0ba32396158604428c065d794e200faa85149aefd399a673"
    },
-   "name": "a",
-   "hovertemplate": "a: %{x:.4g}<br>b: %{y:.4g}<br>Density: %{z:.3g}<extra>a</extra>",
+   "name": "b",
+   "hovertemplate": "a: %{x:.4g}<br>b: %{y:.4g}<br>Density: %{z:.3g}<extra>b</extra>",
    "type": "contour",
    "zmin": 0,
    "zmax": 0.0506805036288,
@@ -537,15 +537,15 @@
    "colorscale": [
     [
      0,
-     "rgba(31, 119, 180, 0)"
+     "rgba(255, 127, 14, 0)"
     ],
     [
      1,
-     "rgba(31, 119, 180, 0.9)"
+     "rgba(255, 127, 14, 0.9)"
     ]
    ],
    "line": {
-    "color": "#1f77b4",
+    "color": "#ff7f0e",
     "width": 2
    },
    "showlegend": false
@@ -1069,10 +1069,10 @@
    ],
    "z": {
     "length": 256,
-    "sha256": "56dc8cb624e839de0ba32396158604428c065d794e200faa85149aefd399a673"
+    "sha256": "eaf4ecbd6e68c3e4ba83be96dc9dda6520e3e9e539cce1d2803885cc6b7d0ccb"
    },
-   "name": "b",
-   "hovertemplate": "a: %{x:.4g}<br>b: %{y:.4g}<br>Density: %{z:.3g}<extra>b</extra>",
+   "name": "a",
+   "hovertemplate": "a: %{x:.4g}<br>b: %{y:.4g}<br>Density: %{z:.3g}<extra>a</extra>",
    "type": "contour",
    "zmin": 0,
    "zmax": 0.0506805036288,
@@ -1087,15 +1087,15 @@
    "colorscale": [
     [
      0,
-     "rgba(255, 127, 14, 0)"
+     "rgba(31, 119, 180, 0)"
     ],
     [
      1,
-     "rgba(255, 127, 14, 0.9)"
+     "rgba(31, 119, 180, 0.9)"
     ]
    ],
    "line": {
-    "color": "#ff7f0e",
+    "color": "#1f77b4",
     "width": 2
    },
    "showlegend": false
