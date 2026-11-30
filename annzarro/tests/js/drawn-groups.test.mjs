@@ -55,7 +55,7 @@ const OFF_AT = 2;
 function matrixOf(scale, narrow) {
     const config = S.normalizeCellGene({ mode: 'heatmap', scale, sections: [{ source: 's' }], color: { stat: 'mean', layer: 'X' } }).config;
     const plan = S.planFeatures({ sections: sections(GENES), color: config.color, size: null });
-    const by = new Map(plan.features.map((f, k) => [f.key, momentsOfGene(GENES.indexOf(f.wire.name))]));
+    const by = new Map(plan.features.map((f) => [f.key, momentsOfGene(GENES.indexOf(f.wire.name))]));
     const map = narrow ? drawnGroups(ordOf([OFF_AT], [0, 1, 2, 3, 4]), WITH) : null;
     const groups = narrow ? narrowGroups(WITH, map) : WITH;
     return S.buildMatrix(plan, (key) => narrowMoments(by.get(key), map), groups, config);
