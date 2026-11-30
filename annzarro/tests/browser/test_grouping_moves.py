@@ -150,6 +150,19 @@ def test_a_group_moved_past_a_custom_group_that_sat_after_it_is_custom_too(page)
     assert _order_button(page) == "Order: manual · 1 moved ▾"
 
 
+def test_dragging_a_group_between_sticky_last_groups_puts_it_there(page):
+    """Three groups at the end, each put there with Alt+End (each is `last`): a real drag between the first two lands there, and the group
+    that was last keeps the end. The operator could not drag a group between two others in a list like this."""
+    last3 = {"mode": "manual", "anchors": [{"key": ["c:Monocyte"], "last": True}, {"key": ["c:Dendritic"], "last": True}, {"key": ["c:Platelet"], "last": True}]}
+    _start(page, order=last3)
+    page.drag_and_drop(f"{_row('Platelet')} .cgg-grip", _row("Dendritic"), target_position={"x": 40, "y": 4})
+    until(page, "(s) => [...document.querySelectorAll(s + ' .cgg-name')][4].textContent === 'Platelet'", A)
+    assert _names(page) == ["B cell", "T cell", "NK cell", "Monocyte", "Platelet", "Dendritic"]
+    page.drag_and_drop(f"{_row('B cell')} .cgg-grip", _row("Platelet"), target_position={"x": 40, "y": 4})
+    until(page, "(s) => [...document.querySelectorAll(s + ' .cgg-name')][3].textContent === 'B cell'", A)
+    assert _names(page) == ["T cell", "NK cell", "Monocyte", "B cell", "Platelet", "Dendritic"]
+
+
 def test_a_move_under_a_rule_says_what_the_order_was_and_undo_restores_the_rule(page):
     _start(page, order={"by": "size"})
     _focus_row(page, "T cell")
