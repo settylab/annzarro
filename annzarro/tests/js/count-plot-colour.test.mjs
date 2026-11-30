@@ -95,9 +95,10 @@ test('the layers of a 2D histogram by a Color by take their levels\' colours (gr
     assert.equal(layers.length, 2);
     assert.ok(layers.every((t) => t.zmax === 7), 'Max is the top of every level\'s scale');
     // the split's first level, a column with no colours of its own: the app's first group colour, #1f77b4 (decision 33)
-    assert.ok(layers[0].colorscale[1][1].startsWith('rgba(31, 119, 180'), 'the first level\'s colour');
+    // the first level is drawn last (on top)
+    assert.ok(layers[1].colorscale[1][1].startsWith('rgba(31, 119, 180'), 'the first level\'s colour');
     const dark = D.countFigure({ ...config, color: { ...config.color, palette: 'Dark2' } }, table, opts(config)).data.filter((t) => t.type === 'heatmap');
-    assert.ok(dark[0].colorscale[1][1].startsWith('rgba(27, 158, 119'), 'the plot\'s level palette replaces them');
+    assert.ok(dark[1].colorscale[1][1].startsWith('rgba(27, 158, 119'), 'the plot\'s level palette replaces them');
 });
 
 function twoD(config) {
