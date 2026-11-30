@@ -65,6 +65,7 @@ with the release after it. Older releases are listed on
 
 ### Security
 - **Names in links, panel sets and datasets are shown as text.** A panel title, a panel set's name, a panel id, a column name, a category, or a cell or gene name that contained markup could be run as part of the page instead of being shown. Every place that built markup from such a name now shows it as plain text, and a panel id with anything but letters, digits, `-` and `_` is renamed when a view opens.
+- **Names in plots are shown as typed.** A category, column, cell, gene or group name that held a formatting tag, a link or `%{...}` was drawn as formatting, as a clickable link, or replaced by a value in legends, titles, tick labels and hover text. It now shows exactly as written.
 
 ### Upgrade notes
 - If your configuration sets its own `ui.enabled_panel_types`, every type it omits is now off, not just hidden from the chooser. Panels already in saved panel sets or links of an omitted type show the placeholder until you add the type to the list or switch it on under **Settings**. The list that ships with AnnZarro, and a server with no list of its own, change nothing.
