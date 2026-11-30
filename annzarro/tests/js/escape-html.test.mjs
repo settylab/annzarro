@@ -87,3 +87,27 @@ test("two unsafe ids that clean to the same name stay two panels", () => {
   assert.ok(ids.every(isSafeId));
   assert.deepEqual(Object.keys(out.panelConfigs).sort(), [...ids].sort());
 });
+
+const { plotlyText, plotlyTexts } = await import("../../../static/js/utils/escape-html.js");
+
+test("plotlyText shows Plotly's tags, entities and templates as typed", () => {
+  assert.equal(plotlyText("<b>x</b>"), "&lt;b>x&lt;/b>");
+  assert.equal(plotlyText('<a href="https://example.com">l</a>'), '&lt;a href="https://example.com">l&lt;/a>');
+  assert.equal(plotlyText("a&amp;b"), "a&amp;amp;b");
+  assert.equal(plotlyText("%{x}"), "%​{x}");
+  assert.equal(plotlyText("100%"), "100%");
+  assert.equal(plotlyText("{x}"), "{x}");
+  assert.equal(plotlyText(null), "");
+  assert.equal(plotlyText(12), "12");
+  assert.ok(!/<[a-z/]/i.test(plotlyText("x<b>y</b><br>z")), "no tag survives");
+});
+
+test("plotlyTexts returns the same list when nothing needs it, else a copy", () => {
+  const plain = ["a", "b", ""];
+  assert.equal(plotlyTexts(plain), plain);
+  const marked = ["a", "<i>b</i>", "%{y}"];
+  const out = plotlyTexts(marked);
+  assert.notEqual(out, marked);
+  assert.deepEqual(out, ["a", "&lt;i>b&lt;/i>", "%​{y}"]);
+  assert.deepEqual(marked, ["a", "<i>b</i>", "%{y}"], "the input is not changed");
+});

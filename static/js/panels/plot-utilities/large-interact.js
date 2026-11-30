@@ -25,7 +25,7 @@
 import { isProviderType } from '../../utils/source-registry.js';
 import { DataManager } from '../../data-manager.js';
 import { nearestPoint, pointOfRow } from '../../utils/point-index.js';
-import { colourTitle } from '../../utils/plot-titles.js';
+import { colourTitleText } from '../../utils/plot-titles.js';
 import { CLICK_MAX_MS, CLICK_MAX_MOVE_PX, noteDoublePress, noteClickRelease, isDoubleClick, deferFocus, cancelDeferredFocus } from './plot-make-helper.js';
 import { focusShapeStyle } from '../../utils/focus-style.js';
 import { setStatusTag } from '../../utils/panel-surface.js';
@@ -189,7 +189,7 @@ function showTip(gd, st, hit, clientX, clientY) {
     rows.push(...lines);
     const value = st.colourAt ? held : info && info.colour;
     if (value !== null && value !== undefined && colour && colour.type !== 'none') {
-      rows.push(`${colourTitle(colour).replace('<br>', ' · ')}: ${_fmt(value)}`);
+      rows.push(`${colourTitleText(colour).replace('<br>', ' · ')}: ${_fmt(value)}`);
     }
     tip.replaceChildren(...rows.map((t, i) => {
       const d = document.createElement('div');

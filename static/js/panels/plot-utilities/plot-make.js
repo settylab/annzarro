@@ -29,6 +29,7 @@ import { colourKind, isOutOfMemory, isNetworkFailure, loadFailureText, MEMORY_AD
 import { selectionOnCells, staleText } from '../../utils/closed-table.js';
 import { TableResolver, describeUnresolved } from '../../utils/table-resolver.js';
 import { colourTitle } from '../../utils/plot-titles.js';
+import { plotlyText } from '../../utils/escape-html.js';
 import { sourceKeyMissing } from '../../utils/structure-keys.js';
 import { NO_HOVER } from './hover-columns.js';
 import { getSource, hoverSources, plotSeries } from '../../utils/source-registry.js';
@@ -1785,8 +1786,8 @@ export async function applyHoverInfo(plotContainer, data, settings) {
     const ids = Array.isArray(trace.customdata) ? trace.customdata : trace.text;
     const hovertext = rowOf || labels ? ids.map((name, j) => {
       const r = rowOf ? rowOf.get(name) : undefined;
-      const own = labels ? `<br>${labels[j]}` : '';
-      return own + (r === undefined ? '' : extra.map(e => `<br>${e.label}: ${formatHoverValue(e.values[r])}`).join(''));
+      const own = labels ? `<br>${plotlyText(labels[j])}` : '';
+      return own + (r === undefined ? '' : extra.map(e => `<br>${plotlyText(e.label)}: ${plotlyText(formatHoverValue(e.values[r]))}`).join(''));
     }) : null;
     // A restyle recomputes the whole figure (1.3 s at 1M points with a
     // colour each): only traces whose hover changes are restyled.

@@ -28,9 +28,11 @@ import { bars3d, checkBarCap, bars3dMax, BAR_FILL, VERTICES_PER_BAR } from '../.
 import { countFigure, axisOf, valueSpec, hoverOf, labelMapsOf, labelFn, evenBins } from './draw.js';
 import { scaleKeys, scaleFallback, finiteRange } from './colour.js';
 import { sceneAxis, sceneLabels, sceneAspect, labelOptions3d, DEFAULT_CAMERA } from '../../utils/scene-3d.js';
+import { plotlyText } from '../../utils/escape-html.js';
 
 const W = VOCABULARY.countPlot.view3d;
-const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+// a name as Plotly's text: tags, entities and %{...} are literal (utils/escape-html.js); this plot also writes `>` as an entity
+const esc = (s) => plotlyText(s).replace(/>/g, '&gt;');
 const UIREVISION_3D = 'ccnt-3d';
 
 /**

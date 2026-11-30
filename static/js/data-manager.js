@@ -6,6 +6,7 @@ import { Config } from './config.js';
 import { subsetParam } from './utils/subset.js';
 import { columnsParam } from './utils/column-param.js';
 import { notify } from './utils/notify.js';
+import { plotlyTexts } from './utils/escape-html.js';
 import { csrfFetch } from './utils/csrf.js';
 import { CacheManager } from './cache-manager.js';
 import { BINARY_FORMAT, categoricalValues, decodeVector, isBinaryResponse, toJSONShape } from './utils/wire.js';
@@ -849,13 +850,17 @@ const DataManager = (function() {
     function cellLabels(ids) {
         const cells = _cells;
         const first = ids && ids.length ? ids[0] : undefined;
-        if (!(cells instanceof RemoteNames) || !RemoteNames.isToken(first)) return ids;
-        const out = new Array(ids.length);
-        for (let i = 0; i < out.length; i++) {
-            const name = cells.peek(RemoteNames.tokenIndex(ids[i]));
-            out[i] = name === undefined ? '' : name;
+        // the text of a hover box in a Plotly figure: a name is text, not Plotly's tags (utils/escape-html.js);
+        // customdata keeps the names themselves
+        const plain = !(cells instanceof RemoteNames) || !RemoteNames.isToken(first);
+        const out = plain ? ids : new Array(ids.length);
+        if (!plain) {
+            for (let i = 0; i < out.length; i++) {
+                const name = cells.peek(RemoteNames.tokenIndex(ids[i]));
+                out[i] = name === undefined ? '' : name;
+            }
         }
-        return out;
+        return plotlyTexts(out);
     }
 
     /**

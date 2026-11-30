@@ -27,6 +27,7 @@
 import { colourTitle } from './plot-titles.js';
 import { legendKey } from './legend-entries.js';
 import { arrayMax } from './array-stats.js';
+import { plotlyText } from './escape-html.js';
 
 /** Legend symbols: Plotly draws them at the marker size up to 16 px; 12 px is what the constant legend draws. */
 export const DOT_SIZE_MIN = 2;
@@ -786,7 +787,7 @@ function titleNote(gd, relayout, active, settled) {
     const font = FL.legend && FL.legend.title && FL.legend.title.font || {};
     const span = node.parentElement ? parseFloat(getComputedStyle(node.parentElement).fontSize) : NaN;
     const want = {
-        name: NOTE, text: node.textContent.replace(/\u00a0/g, ' ').trim().replace(/</g, '&lt;'), showarrow: false, xref: 'paper', yref: 'paper',
+        name: NOTE, text: plotlyText(node.textContent.replace(/\u00a0/g, ' ').trim()), showarrow: false, xref: 'paper', yref: 'paper',
         x: round((px - g.left - size.l) / size.w), y: round((size.t + size.h - ((t.top + t.bottom) / 2 - g.top)) / size.h),
         xanchor: align === 'right' ? 'right' : 'center', yanchor: 'middle', align: align === 'right' ? 'right' : 'center',
         borderpad: 0, borderwidth: 0, captureevents: false,
