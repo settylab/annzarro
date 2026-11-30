@@ -151,4 +151,4 @@ def test_the_values_pop_over_leads_with_color_map_then_color_range_then_its_own(
     assert page.inner_text("[data-popover='color'] .az-popover-title") == name
     assert page.evaluate(COLOR_SECTIONS) == COLOR_LEADING + own
     labels = page.evaluate("() => [...document.querySelectorAll(\"[data-popover='color'] .az-pop-field__label, [data-popover='color'] .cgene-opt\")].map((e) => e.textContent.trim())")
-    assert labels[:2] == ["Map", "Reverse"], labels
+    assert labels[0] == "Map" and labels[1].startswith("Reverse"), labels

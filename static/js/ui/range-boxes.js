@@ -11,7 +11,8 @@
  * ```
  * const boxes = createRangeBoxes({ el, what: 'Size', ends: [{ label: 'Size min', option: 'dotMin' }, ...],
  *     onCommit: (index, value) => ..., onReset: () => ... });
- * boxes.set({ limits: [lo|null, hi|null], drawn: [lo, hi] });   // on every paint
+ * boxes.set({ limits: [lo|null, hi|null], drawn: [lo, hi] });   // on every paint; `drawn` is what the plot draws (its limits)
+ * boxes.preview(i, value);                                        // a slider's value while it is dragged
  * ```
  */
 import { formatRangeValue, arrayMinMax } from '../utils/array-stats.js';
@@ -85,6 +86,12 @@ export function createRangeBoxes({ el, ends, onCommit, onReset, parse = defaultP
 
     return {
         element, fields, reset,
+        /** A value the slider is showing while it is dragged: the box follows the thumb (null: automatic) without being a commit. */
+        preview(i, value) {
+            state.limits[i] = Number.isFinite(value) ? value : null;
+            show(i);
+            reset.disabled = state.limits.every((v) => v === null);
+        },
         /** Show the boxes: `limits` as stored (null is auto), `drawn` the [smallest, largest] value drawn now,
          * `labels` the boxes' names when they follow the data (the size statistic's). */
         set({ limits = [], drawn = null, labels = null } = {}) {

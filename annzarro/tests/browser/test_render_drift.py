@@ -937,6 +937,40 @@ def test_cell_gene_plot_risky_sequence(browser, served, name):
     _run(_cell_gene(browser, served), CELL_GENE_RISKY[name], f"cell-gene plot, {name}")
 
 
+# ------------------------------------------------------------------ a transaction (A5 V2)
+
+def _transaction(pid, previews, end="commit"):
+    """A drag of a Values slider as the panel sees it: a transaction, a preview of each patch (the config as it is, with the patch laid
+    over it), then its end: `commit` (one undo step) or `cancel` (the config as it was)."""
+    def act(page):
+        page.evaluate("""([id, previews, end]) => { const p = window.PanelManager.getPanel(id); const tx = p.transaction('drift');
+            for (const patch of previews) {
+                const c = JSON.parse(JSON.stringify(p.getConfig()));
+                for (const [k, v] of Object.entries(patch)) { if (v === null) delete c[k]; else c[k] = v; }
+                tx.preview(c);
+            }
+            if (end === 'commit') tx.commit(); else tx.cancel(); }""", [pid, previews, end])
+    return act
+
+
+def test_count_plot_transactions_draw_what_a_fresh_load_of_their_final_config_draws(browser, served):
+    """Case 16, Count Plot: a drag that ends in a commit, one that is cancelled, one that ends where it began."""
+    h = _count(browser, served, mode="hist2d", x=DEPTH, y=COUNT_SCORE, split=None)
+    _run(h, [("drag max, committed", _transaction(CC, [{"color": {"min": 0, "max": 40}}, {"color": {"min": 0, "max": 25}}, {"color": {"min": 0, "max": 12}}])),
+             ("drag min, cancelled", _transaction(CC, [{"color": {"min": 5, "max": 12}}, {"color": {"min": 8, "max": 12}}], "cancel")),
+             ("drag max and back", _transaction(CC, [{"color": {"min": 0, "max": 30}}, {"color": {"min": 0, "max": 12}}])),
+             ("undo (control)", _click(f"{C_TILE} .ccnt-undo"))], "count plot, transactions")
+
+
+def test_cell_gene_plot_transactions_draw_what_a_fresh_load_of_their_final_config_draws(browser, served):
+    """Case 16, Cell-Gene Plot: the color range, the dot sizes and a cancelled drag."""
+    h = _cell_gene(browser, served)
+    _run(h, [("drag color max, committed", _transaction(CG, [{"limits": [None, 0.9]}, {"limits": [None, 0.5]}])),
+             ("drag size max, committed", _transaction(CG, [{"dotMax": 0.9}, {"dotMax": 0.6}])),
+             ("drag color min, cancelled", _transaction(CG, [{"limits": [0.1, 0.5]}], "cancel")),
+             ("drag size min, committed", _transaction(CG, [{"dotMin": 0.1}]))], "cell-gene plot, transactions")
+
+
 # ================================================================== Cell Plot and Gene Plot (plot-utilities)
 
 def _axis(pid, axis, field):

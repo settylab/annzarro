@@ -21,7 +21,7 @@
  */
 import { fmtFraction } from '../../utils/csv-format.js';
 import { VOCABULARY } from '../../utils/vocabulary.js';
-import { scaleKeys } from './colour.js';
+import { scaleKeys, finiteRange } from './colour.js';
 import { defaultSetColour } from '../../utils/set-colours.js';
 import { eulerLayout, regionPoint } from '../../utils/venn-euler.js';
 
@@ -232,7 +232,7 @@ function upsetFigure(plot, theme, opts) {
         type: 'bar', name: 'intersections', xaxis: 'x', yaxis: 'y', x: cols, y: regions.map(r => r.count),
         text: barLabels, textposition: 'outside', cliponaxis: false, hovertext: hover, hoverinfo: 'text', customdata: plot.shown,
         marker: colored
-            ? { color: colourValues, ...scaleKeys(opts, 'marker', {}), showscale: true,
+            ? { color: colourValues, ...scaleKeys(opts, 'marker', {}, finiteRange(colourValues)), showscale: true,
                 colorbar: { title: { text: plot.color.label, side: 'right' }, ...(plot.color.kind === 'share' ? { tickformat: '.2~f' } : {}) } }
             : { color: theme.noneColor }
     };

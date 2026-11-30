@@ -9,6 +9,11 @@
  *                       // minus the draw when the last preview already drew this configuration. No step when nothing changed.
  *   tx.cancel();        // the configuration of `begin` again, drawn; no step.
  *
+ * REDRAW CADENCE (values-popover-sliders-082 section 2.5). While the median of the last three previews' draw times is at most `budgetMs`
+ * (150) the plot follows the gesture (live). Above it the gesture is in `settle`: previews set the configuration and the plot is drawn
+ * once the gesture has rested `settleMs` (120), and at the commit. A panel that has not drawn a preview yet starts live, or in settle when
+ * `begin(label, { settle: true })` says so (3D); it is live once a draw has come in under the budget.
+ *
  * One transaction is open at a time per panel: beginning another, or any change of the configuration from outside (a link, Back,
  * Undo, another edit: `transactions.cancel()`), cancels the open one first. Each preview's draw is timed (start to the draw settled and
  * painted); `drawMs()` is the median of the last three, which the slider's redraw cadence reads (live while it is at most 150 ms).
@@ -32,8 +37,11 @@ const sameConfig = (a, b) => a === b || JSON.stringify(a) === JSON.stringify(b);
  * @param {(info: {drawn: boolean}) => void} o.finish - what a change does (the panel's `changed()`); `drawn`: the last preview drew it
  * @param {() => number} [o.now]
  * @param {Function} [o.after] - passed to `coalesce` as `afterRun` (a test gives its own)
+ * @param {number} [o.budgetMs] @param {number} [o.settleMs]
+ * @param {(fn: Function, ms: number) => any} [o.setTimer] @param {(handle: any) => void} [o.clearTimer] - for a test's clock
  */
-export function createTransactions({ get, set, normalize = (next) => next, push, draw, finish, now = () => performance.now(), after }) {
+export function createTransactions({ get, set, normalize = (next) => next, push, draw, finish, now = () => performance.now(), after,
+    budgetMs = 150, settleMs = 120, setTimer = (fn, ms) => setTimeout(fn, ms), clearTimer = (h) => clearTimeout(h) }) {
     let open = null;
     let drawnConfig = null;
     const times = [];
@@ -46,23 +54,31 @@ export function createTransactions({ get, set, normalize = (next) => next, push,
         drawnConfig = config;
     };
     const request = coalesce(drawOnce, { delay: 0, ...(after ? { afterRun: after } : {}) });
+    let timer = null;
+    const stopTimer = () => { if (timer !== null) { clearTimer(timer); timer = null; } };
+    const median = () => (times.length ? [...times].sort((a, b) => a - b)[Math.floor(times.length / 2)] : null);
 
-    function begin(label) {
+    function begin(label, { settle = false } = {}) {
         cancel();
         const before = get();
         const tx = {
             label, before,
+            /** 'live': the plot follows each preview; 'settle': it is drawn once the gesture rests. */
+            mode: () => (times.length ? (median() <= budgetMs ? 'live' : 'settle') : settle ? 'settle' : 'live'),
             /** The configuration becomes `next` and is drawn. A preview of a closed transaction is ignored. */
             preview(next) {
                 if (open !== tx) return false;
                 set(normalize(next, before));
-                request();
+                stopTimer();
+                if (tx.mode() === 'live') request();
+                else timer = setTimer(() => { timer = null; request(); }, settleMs);
                 return true;
             },
             /** One undo step, unless the configuration is what it was. @returns {boolean} whether a step was made */
             commit() {
                 if (open !== tx) return false;
                 open = null;
+                stopTimer();
                 const config = get();
                 if (sameConfig(config, before)) {
                     set(before);
@@ -77,6 +93,7 @@ export function createTransactions({ get, set, normalize = (next) => next, push,
             cancel() {
                 if (open !== tx) return false;
                 open = null;
+                stopTimer();
                 const config = get();
                 set(before);
                 if (config !== before) draw();
@@ -98,9 +115,6 @@ export function createTransactions({ get, set, normalize = (next) => next, push,
         /** Resolves when every preview asked for has been drawn. */
         settled: () => request.flush(),
         /** The median of the last three previews' draw times, in ms; null before the first. */
-        drawMs() {
-            if (!times.length) return null;
-            return [...times].sort((a, b) => a - b)[Math.floor(times.length / 2)];
-        }
+        drawMs: median
     };
 }
