@@ -255,6 +255,7 @@ counts still re-sorts the groups you did not move.
 | Choose **Default**, **By cells** or **By name** | That rule alone. The places you moved are kept, not used, and mark no group as custom |
 | Choose **Manual** | The places you moved apply again, over the rule that is active now |
 | Move or **Freeze** a group while a rule is active | A new manual order. The places kept from before are dropped, and the message says how many; **Undo** brings them back |
+| **Reverse** | The list on screen turned round, moved groups included. In a rule it reverses the rule; in Manual it mirrors the whole shown order and stays Manual |
 | **Put moved groups back (n)** | The rule alone, with every saved place removed |
 | **Reset order** (**All groups ▾**) | The default rule, with the factors' own rules |
 
