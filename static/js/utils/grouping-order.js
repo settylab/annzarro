@@ -436,6 +436,7 @@ function storedFrom(recipe, { by, reverse, anchors = [], manual = false }) {
 const ruleFields = (ord) => ({ by: ord.order.by, reverse: ord.order.reverse === true });
 
 /** How many times the check of a move failed and the fallback ran: a property test keeps it at 0. */
+// export-unused-ok: the property test reads the counter
 export const ANCHOR_DEBUG = { fallbacks: 0 };
 
 const sameList = (a, b) => a.length === b.length && a.every((k, i) => keyText(k) === keyText(b[i]));
@@ -491,7 +492,7 @@ function manualPatch(recipe, ord, anchors, list, rule) {
  * @param {{pin?: boolean}} [opts] - `pin`: the anchor is kept even where the group would be in its natural place (Freeze)
  * @returns {?{patch: Object, count: 1, from: 'rule'|'manual', dropped: number}} null when the group stays where it is
  */
-export function placeGroup(recipe, ord, key, beforeKey, opts = {}) {
+function placeGroup(recipe, ord, key, beforeKey, opts = {}) {
     if (isSmallKey(key) || (beforeKey && isSmallKey(beforeKey))) return null;
     const text = keyText(key);
     const before = beforeKey ? keyText(beforeKey) : null;

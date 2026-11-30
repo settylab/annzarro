@@ -21,6 +21,8 @@ from annzarro.tests.browser.test_memory_guard import until  # noqa: E402
 MENU = "[data-popover='group-row']"
 MANY = {"source": {"type": "obs", "key": "many"}}
 TYPES = ["B cell", "T cell", "NK cell", "Monocyte", "Dendritic", "Platelet"]
+# a group the data lacks, put first: the grouping knows it through its anchor, and it is a row with 0 cells
+PLASMA_FIRST = {"mode": "manual", "anchors": [{"key": ["c:Plasmablast"], "after": None}]}
 
 
 @pytest.fixture(autouse=True)
@@ -75,7 +77,7 @@ def test_alt_down_moves_the_group_one_place_and_keeps_the_focus_on_it(page):
     until(page, "(s) => document.querySelector(s + ' .cgg-row .cgg-name').textContent === 'T cell'", A)
     assert _names(page)[:3] == ["T cell", "B cell", "NK cell"]
     assert _focused_name(page) == "B cell"
-    assert _recipe(page)["order"]["keys"][:2] == [["c:T cell"], ["c:B cell"]]
+    assert _recipe(page)["order"] == {"mode": "manual", "anchors": [{"key": ["c:B cell"], "after": ["c:T cell"]}]}
     assert _message(page).startswith("B cell moved to position 2 of 6. The order is now manual (it was the default order).")
     page.keyboard.press("Alt+ArrowDown")
     until(page, "(s) => [...document.querySelectorAll(s + ' .cgg-name')][2].textContent === 'B cell'", A)
@@ -89,13 +91,58 @@ def test_alt_down_moves_the_group_one_place_and_keeps_the_focus_on_it(page):
     _no_request(page, asked)
 
 
+def _order_button(page):
+    return page.evaluate("(s) => document.querySelector(s + ' .cgg__order').textContent.trim()", A)
+
+
+def _custom_marks(page):
+    return page.evaluate("(s) => [...document.querySelectorAll(s + ' .cgg-row')].filter((r) => r.querySelector('.cgg-origin') && !r.querySelector('.cgg-origin').hidden).map((r) => r.querySelector('.cgg-name').textContent)", A)
+
+
+@pytest.mark.parametrize("how", ["hover button", "row menu"])
+def test_a_reset_group_goes_back_to_its_natural_place_and_the_keyboard_and_a_drag_move_it_again(page, how):
+    """The operator's report: a reset group sat at the bottom behind a separator, and moving it up did nothing. One move makes
+    one group custom; Reset puts it where the order puts it, with no separator, and the focus follows it."""
+    _start(page)
+    asked = len(page.calls)
+    _focus_row(page, "NK cell")
+    page.keyboard.press("Alt+Home")
+    until(page, "(s) => document.querySelector(s + ' .cgg-row .cgg-name').textContent === 'NK cell'", A)
+    assert _names(page)[:4] == ["NK cell", "B cell", "T cell", "Monocyte"]
+    assert _custom_marks(page) == ["NK cell"], "one move makes one group custom"
+    assert page.inner_text(f"{A} .cgg__foot").replace("●", "").strip() == "1 custom"
+    assert _order_button(page) == "Order: manual · 1 moved ▾"
+    page.hover(_row("NK cell"))
+    if how == "hover button":
+        page.click(f"{_row('NK cell')} .cgg-reset")
+    else:
+        page.click(f"{_row('NK cell')} .cgg-more")
+        page.click(f"{MENU} [role=menuitem]:has-text('Reset')")
+    until(page, "(s) => [...document.querySelectorAll(s + ' .cgg-name')][2].textContent === 'NK cell'", A)
+    assert _names(page)[:4] == ["B cell", "T cell", "NK cell", "Monocyte"], "its natural place, not the bottom"
+    assert page.query_selector(f"{A} .cgg-row--unlisted-first") is None, "no separator"
+    assert "order" not in _recipe(page)
+    assert _order_button(page) == "Order ▾"
+    assert _custom_marks(page) == []
+    until(page, "(n) => { const r = document.activeElement && document.activeElement.closest && document.activeElement.closest('.cgg-row'); return !!r && r.querySelector('.cgg-name').textContent === n; }", "NK cell")
+    page.keyboard.press("Alt+ArrowUp")
+    until(page, "(s) => [...document.querySelectorAll(s + ' .cgg-name')][1].textContent === 'NK cell'", A)
+    assert _names(page)[:4] == ["B cell", "NK cell", "T cell", "Monocyte"]
+    assert _recipe(page)["order"] == {"mode": "manual", "anchors": [{"key": ["c:NK cell"], "after": ["c:B cell"]}]}
+    # and a drag
+    page.drag_and_drop(f"{_row('NK cell')} .cgg-grip", _row("Dendritic"), target_position={"x": 40, "y": 4})
+    until(page, "(s) => [...document.querySelectorAll(s + ' .cgg-name')][3].textContent === 'NK cell'", A)
+    assert _names(page)[:5] == ["B cell", "T cell", "Monocyte", "NK cell", "Dendritic"]
+    _no_request(page, asked)
+
+
 def test_a_move_under_a_rule_says_what_the_order_was_and_undo_restores_the_rule(page):
     _start(page, order={"by": "size"})
     _focus_row(page, "T cell")
     page.keyboard.press("Alt+ArrowUp")
     until(page, "(s) => document.querySelector(s + ' .cgg-row .cgg-name').textContent === 'T cell'", A)
     assert "(it was by cells)" in _message(page)
-    assert "keys" in _recipe(page)["order"] and "by" not in _recipe(page)["order"]
+    assert _recipe(page)["order"] == {"by": "size", "mode": "manual", "anchors": [{"key": ["c:T cell"], "after": None}]}, "the rule stays under the move"
     page.click(f"{A} .cgrp-message__undo")
     until(page, "(id) => window.PanelManager.getPanel(id).getRecipe().order.by === 'size'", GA)
 
@@ -176,7 +223,7 @@ def test_with_search_text_alt_down_announces_and_does_not_move_but_move_to_top_d
     assert [o[:7] for o in off] == ["Move up", "Move do"], off
     page.click(f"{MENU} [role=menuitem]:has-text('Move to top')")
     until(page, "(id) => !!window.PanelManager.getPanel(id).getRecipe().order", GA)
-    assert _recipe(page)["order"]["keys"][0] == ["c:T cell"]
+    assert _recipe(page)["order"]["anchors"] == [{"key": ["c:T cell"], "after": None}]
 
 
 def test_the_collected_small_group_has_no_grip_and_no_moves(page):
@@ -196,24 +243,26 @@ def test_the_collected_small_group_has_no_grip_and_no_moves(page):
     assert "Small groups are always last" in page.get_attribute(row, "title")
 
 
-def test_alt_end_on_a_long_list_says_once_how_much_the_list_adds_to_a_link(page):
-    _start(page, partitionings=[MANY])
+def test_a_move_that_takes_the_manual_order_past_500_places_says_once_how_much_it_adds_to_a_link(page):
+    # 500 moved groups are saved already: the next one passes the limit of the notice
+    anchors = [{"key": [f"c:m{i:04d}"], "last": True} for i in range(1, 501)]
+    _start(page, partitionings=[MANY], order={"mode": "manual", "anchors": anchors})
     _focus_row(page, "m0000")
     page.keyboard.press("Alt+End")
     until(page, "(s) => document.querySelector(s + ' .cgrp-message').textContent.includes('share link')", A)
     msg = _message(page)
-    assert "A manual order of 1,200 groups adds about" in msg and msg.count("share link") == 1, msg
-    keys = _recipe(page)["order"]["keys"]
-    assert len(keys) == 1200 and keys[-1] == ["c:m0000"]
+    assert "A manual order of 501 groups adds about" in msg and msg.count("share link") == 1, msg
+    saved = _recipe(page)["order"]["anchors"]
+    assert len(saved) == 501 and saved[-1] == {"key": ["c:m0000"], "last": True}
     until(page, "() => document.activeElement && document.activeElement.classList.contains('cgg-row')")
     assert _focused_name(page) == "m0000"
     page.keyboard.press("Alt+ArrowUp")
     until(page, "(s) => document.querySelector(s + ' .cgrp-message').textContent.startsWith('m0000 moved to position 1,199')", A)
-    assert "share link" not in _message(page), "said once, when the list first passed 500 keys"
+    assert "share link" not in _message(page), "said once, when the order first passed 500 places"
 
 
 def test_a_group_with_0_cells_is_a_row_that_renames_recolours_and_moves(page):
-    _start(page, order={"keys": [["c:Plasmablast"]]})
+    _start(page, order=PLASMA_FIRST)
     row = _row("Plasmablast")
     assert "cgg-row--empty" in page.get_attribute(row, "class")
     assert page.inner_text(f"{row} .cgg-cells") == "0"
@@ -245,7 +294,7 @@ def test_a_group_with_0_cells_is_a_row_that_renames_recolours_and_moves(page):
 def test_custom_rows_carry_their_mark_and_the_foot_line_counts_them(page):
     overrides = [{"name": "T cell", "key": ["c:T cell"], "label": "T lymphocytes"},
                  {"name": "NK cell", "key": ["c:NK cell"], "keep": True, "label": "NK cell", "color": "#112233"}]
-    _start(page, order={"keys": [["c:Plasmablast"]]}, groupOverrides=overrides)
+    _start(page, order=PLASMA_FIRST, groupOverrides=overrides)
     marks = page.evaluate("""(s) => Object.fromEntries([...document.querySelectorAll(s + ' .cgg-row')].map((r) => [r.querySelector('.cgg-name').textContent,
         r.querySelector('.cgg-origin') && !r.querySelector('.cgg-origin').hidden ? r.querySelector('.cgg-origin').getAttribute('aria-label') : null]))""", A)
     assert marks["B cell"] is None and marks["Monocyte"] is None, marks
@@ -300,7 +349,7 @@ def _ratio(a, b):
 @pytest.mark.parametrize("theme", ["light", "dark"])
 def test_the_muted_name_of_an_empty_row_and_the_origin_marks_meet_4_5_to_1(page, theme):
     overrides = [{"name": "T cell", "key": ["c:T cell"], "label": "T lymphocytes"}]
-    _start(page, order={"keys": [["c:Plasmablast"]]}, groupOverrides=overrides)
+    _start(page, order=PLASMA_FIRST, groupOverrides=overrides)
     got = page.evaluate(CONTRAST, [A, "Plasmablast", ".cgg-name", theme])
     assert _ratio(got["color"], got["bg"]) >= 4.5, (theme, "name of an empty row", got)
     got = page.evaluate(CONTRAST, [A, "T lymphocytes", ".cgg-origin", theme])

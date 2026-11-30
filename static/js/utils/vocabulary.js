@@ -1329,7 +1329,8 @@ const orderInPlots = Object.freeze({
         help: (title, replaces) => `Saves the order shown now as the manual order of ${title}.${replaces ? ` It replaces "${replaces}" and does not follow later changes of this plot.` : ' It does not follow later changes of this plot.'}`,
         same: "This plot already shows the grouping's order.",
         strip: (title) => `${title} now uses this order.`,
-        grouping: (plotTitle, moved) => `Order of '${plotTitle}' used: ${Number(moved).toLocaleString('en-US')} ${moved === 1 ? 'group' : 'groups'} moved.`,
+        grouping: (plotTitle, moved) => (moved ? `Order of '${plotTitle}' used: ${Number(moved).toLocaleString('en-US')} ${moved === 1 ? 'group' : 'groups'} moved.`
+            : `Order of '${plotTitle}' used: it is the default order of the groups.`),
         undo: (title) => `use the order of ${title}`
     }),
     tag: Object.freeze({ height: 'Order: by height', heightReversed: 'Order: by height, reversed', grouping: (title) => `Order: ${title}`,
