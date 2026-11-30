@@ -1847,6 +1847,23 @@ const DataManager = (function() {
     }
     
     /**
+     * One cell's row of an obsp matrix as the cells that have a value (`format=sparse`): `{n, columns, data}`,
+     * `columns` the positions among the cells shown, for a plot too large to take the row as one number per cell.
+     * @param {Object} options - `{datasetPath, obspKey, cell, signal}`; `cell` from locateCell()
+     */
+    async function loadObspRow(options) {
+        const { datasetPath, obspKey, cell, signal } = options;
+        const params = { dataset_path: datasetPath || _currentDataset, format: 'sparse' };
+        _cellRowQuery(params, cell);
+        const body = await _fetchWithCache(`${Config.API.OBSP}/${obspKey}`, params, signal);
+        if (!body || body.format !== 'sparse' || !Array.isArray(body.columns) || !Array.isArray(body.data)
+            || body.columns.length !== body.data.length) {
+            throw new Error(`The server did not send obsp.${obspKey} as a sparse row: update it, or turn on a subset`);
+        }
+        return body;
+    }
+
+    /**
      * Load varp data (gene-gene relationships)
      * @param {Object} options - Options for loading varp data
      * @param {string} options.datasetPath - Path to the dataset
@@ -2613,6 +2630,7 @@ const DataManager = (function() {
         prefetchSubset,
         loadVarm,
         loadObsp,
+        loadObspRow,
         loadVarp,
         loadLayer,
         loadX,

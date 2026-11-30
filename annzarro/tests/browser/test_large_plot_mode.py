@@ -7,11 +7,11 @@ headless Chromium session then:
 1. opens a Cell Plot on the 50-cell subset: the regular plot, hover and click
    work (a click focuses the cell under the pointer), every control enabled;
 2. turns the subset off in the subset dialog: large-plot mode, the panel's
-   notice, Plotly's own hover off, the obsp axis/colour types, 3D and the Hover
+   notice, Plotly's own hover off, the obsp axis types, 3D and the Hover
    picker and table filter disabled with the tooltip (hover, click and the
    highlight work: test_large_plot_interact.py);
 3. turns the subset on again: back to 1.;
-4. opens a link colouring by an obsp row with every cell: no plot is drawn
+4. opens a link with an x axis from obsp and every cell: no plot is drawn
    (the regular path would run out of memory at real sizes) and the panel says
    what is not available and the ways out.
 
@@ -77,8 +77,8 @@ def server(tmp_path_factory):
     proc.wait(10)
 
 
-def _link(root, colour, subset):
-    x = {"type": "obsm", "key": "X_umap", "column": "0"}
+def _link(root, colour, subset, x=None):
+    x = x or {"type": "obsm", "key": "X_umap", "column": "0"}
     y = {"type": "obsm", "key": "X_umap", "column": "1"}
     cfg = {"cell-plot-L": {"id": "cell-plot-L", "title": "t", "x": x, "y": y, "z": None, "color": colour,
                            "pointSize": 8, "pointOpacity": 1}}
@@ -202,8 +202,10 @@ def _assert_large(s):
     assert s["notice"] == ("This plot shows 200 cells, more than the 100 that table filters, 3D and extra hover columns "
                            "can handle. Make a subset of up to 100 cells to use them.")
     assert s["hovermode"] is False
-    for c in ("colorObsp", "xObsp", "hover", "table", "z"):
+    for c in ("xObsp", "hover", "table", "z"):
         assert s[c] == {"disabled": True, "title": TOOLTIP}, c
+    # an obsp row colors a large plot: the row of the cell clicked
+    assert s["colorObsp"]["disabled"] is False and s["colorObsp"]["title"] != TOOLTIP
     assert s["highlight"]["disabled"] is False and s["highlight"]["title"] != TOOLTIP
     assert s["highlightOn"] is True
     for c in ("colorObs", "colorLayer"):
@@ -240,17 +242,17 @@ def test_subset_switches_large_plot_mode(server):
             browser.close()
 
 
-def test_unsupported_colour_is_refused_not_drawn(server):
+def test_unsupported_axis_is_refused_not_drawn(server):
     with playwright.sync_playwright() as pw:
         browser = pw.chromium.launch()
         try:
             page = browser.new_page(viewport={"width": 1300, "height": 900})
-            colour = {"type": "obsp", "key": "distances", "column": ""}
-            page.goto(_link(server, colour, None))
+            colour = {"type": "obs", "key": "cell_type", "column": ""}
+            page.goto(_link(server, colour, None, x={"type": "obsp", "key": "distances", "column": ""}))
             s = _wait(page, lambda s: s["placeholder"] and "not available" in s["placeholder"])
             assert s["points"] == 0
-            assert ("Color by an obsp column is not available for 200 points: turn on a subset, "
-                    "or choose an obs column or a gene") in s["placeholder"]
+            assert ("An x axis from obsp is not available for 200 points: turn on a subset, "
+                    "or choose an embedding (obsm), an obs column or a gene") in s["placeholder"]
         finally:
             browser.close()
 

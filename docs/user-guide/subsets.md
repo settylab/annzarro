@@ -296,13 +296,19 @@ In large-plot mode:
   clicks; this mode does not). The focused cell is marked by a red dot when **Highlight Focused
   Cell** is on, and a cell the plot does not show is not marked.
 - **Controls that would need the regular plot are off**, with the tooltip "Not available for more
-  than 1M cells. Make a subset of up to 1M cells to use it.": the obsp axis and colour types, 3D and
+  than 1M cells. Make a subset of up to 1M cells to use it.": the obsp axis types, 3D and
   its z axis, the Hover list (extra hover columns) and the table filter. A table filter has
   nothing to filter by here: the cell table cannot list this many cells either.
 - **Still available:** pan and zoom; colour by a category (cell type, cluster, cell line), by a
-  numeric obs column, by a gene, by a gene score or by a Cell Grouping, with the colour palette, scale and range; point size and
+  numeric obs column, by a gene, by a gene score, by a Cell Grouping or by an obsp row (the cells connected to the cell you click), with the colour palette, scale and range; point size and
   opacity. A gene's colour is drawn in 64 steps of the scale, the strongest values on top. Every
   change redraws the panel.
+- **An obsp row colors the cells it has a value for.** Choose `obsp` for the color and click a cell: the plot is
+  drawn again with that cell's row of the matrix (a neighbor graph's connections, say), and the strip says how many cells have a
+  value, such as "12,345 of 95.6M cells have a value". The other cells are drawn grey; **Hide NaN** hides them. Until a cell is
+  clicked the item list says "Click a cell first". A matrix stored by column (csc) is read by looking at all its stored entries and
+  is refused when that is too many (`limits.obsp_row_scan_max_entries`); a dense matrix is refused when one row is more than the
+  server reads (`server.max_read_mb`). Rewrite either as a row-compressed (csr) matrix.
 - **Categories are drawn interleaved.** The regular plot draws each category whole, in the order of
   the legend, so where categories overlap the last ones cover the others. Large-plot mode draws
   them in pieces of under 100,000 points, mixed through the whole draw, so no category sits
@@ -315,8 +321,8 @@ In large-plot mode:
   Meanwhile the picker says "Building the name index (first search of this dataset)…", and it
   answers once the index is ready; it says "No cell matches" only when the search is done.
 - **Settings it cannot draw are refused, not attempted.** A view that asks for one, such as a
-  share link colouring by an obsp row, shows a message instead of the plot: "Color by an obsp
-  column is not available for 95.6M points: turn on a subset, or choose an obs column or a gene".
+  share link with an x axis from an obsp matrix, shows a message instead of the plot: "An x axis from obsp
+  is not available for 95.6M points: turn on a subset, or choose an embedding (obsm), an obs column or a gene".
   A plot already on screen stays, with the message above it.
 
 Turning a subset on (or one small enough) brings the regular plot back with every control.

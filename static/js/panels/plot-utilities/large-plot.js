@@ -112,6 +112,7 @@ export async function loadSeries(s, datasetPath, structure, signal, { axis = nul
       unit: 'cells', signal });
     return got.type === 'categorical' ? providerCategories(got) : { values: got.vector };
   }
+  if (s.type === 'obsp') return loadObspSeries(s, datasetPath, signal);
   if (s.type === 'obsm') {
     const v = await DataManager.loadVector(`${Config.API.OBSM}/${s.key}`,
       { dataset_path: datasetPath, column_name: String(s.column) }, signal);
@@ -143,6 +144,39 @@ export async function loadSeries(s, datasetPath, structure, signal, { axis = nul
   const v = await DataManager.loadVector(Config.API.OBS, { dataset_path: datasetPath, columns: columnsParam(s.key) }, signal);
   if (!v) throw new Error(`obs.${s.key} is neither categorical nor numeric`);
   return { values: v };
+}
+
+/**
+ * The colour of an obsp row: the row of the cell clicked, read as the cells that have a value (the server's
+ * `format=sparse`) and spread over one number per cell, NaN where there is none. `have` says how many there are.
+ * Thrown with a coverage when no cell is clicked yet, or the cell cannot be read.
+ */
+async function loadObspSeries(s, datasetPath, signal) {
+  const total = (DataManager.getCells() || []).length;
+  const source = seriesSource(s);
+  const stop = (reason, detail) => Object.assign(new Error(detail), {
+    coverage: Coverage.missing(reason, detail, { source, unit: 'cells', total }) });
+  if (!s.key) throw stop(GAP.UNAVAILABLE, 'this dataset has no obsp matrices');
+  if (!s.column) throw stop(GAP.UNFOCUSED, 'click a cell: its row of this matrix colors the plot');
+  const cell = await DataManager.locateCell(s.column);
+  if (!DataManager.cellRowParams(cell)) throw stop(GAP.UNAVAILABLE, `the cell "${s.column}" cannot be read`);
+  const row = await DataManager.loadObspRow({ datasetPath, obspKey: s.key, cell, signal });
+  if (row.n !== total) throw new Error(`obsp.${s.key} has ${row.n} cells shown, the plot ${total}`);
+  return { ...expandObspRow(row), cell: s.column };
+}
+
+/**
+ * A sparse obsp row (`{n, columns, data}`, the server's `format=sparse`) as one number per cell, NaN where the matrix
+ * has no entry; `have` is how many cells have one.
+ */
+export function expandObspRow(row) {
+  const values = new Float32Array(row.n).fill(NaN);
+  const { columns, data } = row;
+  for (let i = 0; i < columns.length; i++) {
+    const v = data[i];
+    values[columns[i]] = v === null || v === undefined ? NaN : v;
+  }
+  return { values, have: columns.length };
 }
 
 /**
@@ -676,6 +710,7 @@ async function _drawLargePlot(plotContainer, settings, data, container, id, sign
     }
     let lo = Infinity, hi = -Infinity;
     for (let i = 0; i < n; i++) { const c = v[i]; if (c < lo) lo = c; if (c > hi) hi = c; }
+    if (lo > hi) lo = hi = 0;                       // no value at all (an obsp row of a cell with no entries)
     // Every change redraws here, a colour slider's too, so the range follows
     // the data (unless locked) only when the coloured values changed; on any
     // other redraw it is the range the user set. It used to be reset on every
@@ -747,7 +782,12 @@ async function _drawLargePlot(plotContainer, settings, data, container, id, sign
     hideNaNActive: !!settings.hideNaN, hideOutliersActive: !!settings.hideOutliers, tableFilterActive: false,
     offInfo: cs && cs.hide ? cs.hideInfo || null : null
   }, 'cells');
-  const coverage = withSubsetCoverage(colourGap ? Coverage.merge([drawn, colourGap], 'cells') : drawn);
+  // an obsp row colors the cells it has a value for: how many that is, whatever Hide NaN does with the rest
+  const haveGap = cs && typeof cs.have === 'number' && cs.have < n
+    ? Coverage.partial(cs.have, n, GAP.EMPTY, `${exactCount(cs.have)} of ${compactCount(n)} cells have a value`,
+      { source: seriesSource(settings.color), unit: 'cells' }).asDescribing() : null;
+  const parts = [drawn, colourGap, haveGap].filter(Boolean);
+  const coverage = withSubsetCoverage(parts.length > 1 ? Coverage.merge(parts, 'cells') : drawn);
   // Drawn from nothing, not into the graph shown: a Plotly.react into the
   // drawn large plot kept the old plot's calc and scene beside the new one
   // for good (1.93 -> 3.46 GB of JS heap at 95.6M points after a recolour,

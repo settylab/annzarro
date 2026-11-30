@@ -129,7 +129,7 @@ export function isProviderType(type) {
 const LARGE_BUILT_IN = Object.freeze({
     x: Object.freeze(['obsm', 'obs', 'layer']),
     y: Object.freeze(['obsm', 'obs', 'layer']),
-    color: Object.freeze(['obsm', 'obs', 'layer', 'none'])
+    color: Object.freeze(['obsm', 'obs', 'layer', 'obsp', 'none'])
 });
 
 /**
