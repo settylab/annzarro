@@ -621,6 +621,12 @@ const countSets = Object.freeze({
         table: 'Cell table…', boolean: 'Boolean column…', levels: 'Levels of a column…', condition: 'Condition on a number…',
         group: `${capital(word.group)} of a ${word.grouping}…`
     }),
+    /** Where each kind of set reads from, after its label in the Add set menu (as Add factor's entries have). */
+    kindSources: Object.freeze({ table: 'table', boolean: 'obs', levels: 'obs', condition: 'obs, layer', group: 'grouping' }),
+    /** A row's source line: the type it reads from and its name. */
+    sourceLine: (type, name) => `${type} ${name}`,
+    sourceTitle: 'What this set reads from',
+    sourceTypes: Object.freeze({ obs: 'obs', layer: 'layer', table: 'table', grouping: 'grouping', score: 'score' }),
     /** The Venn with Area reflects counts says how well its areas follow the counts (venn-area-082.md 3.2, 4.3): always, under the plot. */
     fit: Object.freeze({
         match: 'Areas match the counts.',

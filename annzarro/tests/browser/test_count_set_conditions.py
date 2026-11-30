@@ -28,7 +28,8 @@ GROUPING = {"id": GA, "title": "Grouping 1", "version": 1, "partitionings": [cc.
 def _condition(page, served):
     cc._open(page, served, {CC: cc._count(mode="venn"), GA: GROUPING, SIG: SIGNATURE}, open_ids=(CC, GA))
     until(page, "(s) => document.querySelector(s + ' .ccnt-sets') && !document.querySelector(s + ' .ccnt-sets').hidden", S)
-    page.select_option(f"{S} .ccnt-sets__add", "condition")
+    page.click(f"{S} .ccnt-sets__add")
+    page.click(f"{S} .cgrp-add-menu [data-entry='condition']")
     page.wait_for_selector(f"{DRAFT} .axis-type-select option[value='layer']", state="attached")
 
 
