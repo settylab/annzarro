@@ -200,7 +200,7 @@ def test_the_values_pop_over_is_named_by_the_key_and_leads_with_color_map_then_c
     assert page.evaluate(POPOVER_SECTIONS)[:2] == COLOR_LEADING
     assert "Display" not in page.inner_text("[data-popover='color']") and "Display" not in page.inner_text(f"{S} .ccnt-toolbar")
     labels = page.evaluate("() => [...document.querySelectorAll(\"[data-popover='color'] details:not([hidden]) .az-pop-field__label, [data-popover='color'] details:not([hidden]) .ccnt-opt\")].map((e) => e.textContent.trim())")
-    assert labels[:2] == ["Map", "Reverse"], labels
+    assert labels[0] == "Map" and labels[1].startswith("Reverse"), labels
 
 
 def test_a_level_palette_is_the_panels_own_section_after_the_two_leading_ones(page, served):

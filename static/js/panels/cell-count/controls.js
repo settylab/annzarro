@@ -28,7 +28,8 @@ import { createPlotToolbar } from '../../ui/plot-toolbar.js';
 import { Config } from '../../config.js';
 import { scaleOptionLabel } from '../../utils/color-scales.js';
 import { listAvailableColormaps } from '../plot-utilities/colors.js';
-import { DEFAULT_COLORSCALE } from './colour.js';
+import { DEFAULT_COLORSCALE, resolvedScale, scaleFallbackOf } from './colour.js';
+import { createMapStrip, createChips, reverseText } from '../../ui/map-preview.js';
 import { createRangeBoxes, drawnRange } from '../../ui/range-boxes.js';
 import {
     popoverUse, sliceColourUse, parseColourLimit, rowsOf, modeRefusal, arrangementChoices, inputText, measureSourceName, keptLine, binningLine, forControl, fromControl, valueChoices, valueChoiceOf, applyValueChoice,
@@ -917,12 +918,27 @@ export function createControls({ D, id, model, on }) {
         v.slices = section(CL_SLICES.colours, el('div', { class: 'ccnt-slices az-pop-field az-pop-field--check', role: 'radiogroup', aria: { label: CL_SLICES.colours } },
             el('span', { class: 'az-pop-field__control az-pop-field__control--stack' }, v.continuous.label, v.levels.label), v.sliceNote));
         // the colour map and Reverse
-        v.map = el('select', { class: 'form-select form-select-sm ccnt-color-map', id: idOf('map'),
-            on: { change: () => withColor((o) => { if (v.map.value === DEFAULT_COLORSCALE) delete o.map; else o.map = v.map.value; }, `color map ${v.map.value}`) } });
+        // what the plot draws (`resolvedScale`, with the fallback of its mode): the control shows that, at Automatic too
+        const drawnScale = () => resolvedScale(drawOptions(model().config), scaleFallbackOf(model().config));
+        v.strip = createMapStrip({ el, id: idOf('map-says') });
+        v.map = el('select', { class: 'form-select form-select-sm ccnt-color-map', id: idOf('map'), aria: { describedby: idOf('map-says') },
+            on: { change: () => withColor((o) => {
+                // the direction shown stays through the choice; a map that is the default is stored when the plot's own fallback is another
+                const was = drawnScale();
+                if (v.map.value === DEFAULT_COLORSCALE && !scaleFallbackOf(model().config).map) delete o.map; else o.map = v.map.value;
+                if (was.reverse) o.reverse = true; else delete o.reverse;
+            }, `color map ${v.map.value}`) } });
         for (const scale of COLOR_MAPS) v.map.appendChild(option(scale, scaleOptionLabel(scale)));
         v.reverse = el('input', { type: 'checkbox', class: 'ccnt-color-reverse',
-            on: { change: () => withColor((o) => { if (v.reverse.checked) o.reverse = true; else delete o.reverse; }, v.reverse.checked ? 'reverse color map' : 'color map as is') } });
-        v.mapSection = section(CL.sectionMap, line(el('label', { for: idOf('map'), text: CL.map }), v.map), line(el('label', { class: 'ccnt-opt' }, v.reverse, ` ${CL.reverse}`)));
+            on: { change: () => withColor((o) => {
+                // Reverse is the direction drawn: stored relative to the one the plot's fallback starts with
+                const start = !drawnScale().stored && scaleFallbackOf(model().config).reverse === true;
+                if (v.reverse.checked !== start) o.reverse = true; else delete o.reverse;
+            }, v.reverse.checked ? 'reverse color map' : 'color map as is') } });
+        v.reverseText = el('span', { text: ` ${CL.reverse}` });
+        v.autoNote = el('small', { class: 'az-pop-help ccnt-color-auto', text: VOCABULARY.values.autoDiverging });
+        v.mapSection = section(CL.sectionMap, line(el('label', { for: idOf('map'), text: CL.map }), v.map), v.strip.element, v.strip.sentence,
+            line(el('label', { class: 'ccnt-opt' }, v.reverse, v.reverseText)), v.autoNote);
         // the range: Min, Max and Center of a colour scale, or Min and Max of a density
         v.problem = el('small', { class: 'ccnt-color__problem az-pop-error', role: 'alert' });
         v.centerNote = el('small', { class: 'az-pop-help', text: CL.centerNote });
@@ -934,7 +950,9 @@ export function createControls({ D, id, model, on }) {
             on: { change: () => withColor((o) => { if (v.palette.value) o.palette = v.palette.value; else delete o.palette; }, `level palette ${v.palette.value || 'default'}`) } });
         v.palette.appendChild(option('', CL.paletteDefault));
         for (const name of listAvailableColormaps()['Discrete Palettes']) v.palette.appendChild(option(name, name));
-        v.paletteSection = section(CL.palette, line(el('label', { for: idOf('palette'), text: CL.palette }), v.palette));
+        v.chips = createChips({ el, id: idOf('palette-says') });
+        v.palette.setAttribute('aria-describedby', idOf('palette-says'));
+        v.paletteSection = section(CL.palette, line(el('label', { for: idOf('palette'), text: CL.palette }), v.palette), v.chips.element, v.chips.sentence);
         v.reset = el('button', { type: 'button', class: 'btn btn-sm btn-link az-pop-reset ccnt-color-reset',
             on: { click: () => { const next = { ...model().config }; delete next.color; commit(next, 'reset color'); } } }, CL.reset);
         root.append(el('div', { class: 'az-pop-section__foot' }, v.reset));
@@ -983,8 +1001,12 @@ export function createControls({ D, id, model, on }) {
         }
         v.mapSection.details.hidden = !use.map;
         if (use.map) {
-            v.map.value = COLOR_MAPS.includes(c.map) ? c.map : DEFAULT_COLORSCALE;
-            v.reverse.checked = c.reverse === true;
+            const drawn = resolvedScale(drawOptions(m.config), scaleFallbackOf(m.config));
+            v.map.value = COLOR_MAPS.includes(drawn.map) ? drawn.map : DEFAULT_COLORSCALE;
+            v.reverse.checked = drawn.reverse;
+            v.reverseText.textContent = ` ${reverseText(CL.reverse, drawn.map, drawn.reverse)}`;
+            v.strip.set(drawn.map, drawn.reverse);
+            v.autoNote.hidden = !(scaleFallbackOf(m.config).map && !drawn.stored);
         }
         const showRange = use.map || use.range;
         v.rangeSection.details.hidden = !showRange;
@@ -998,6 +1020,7 @@ export function createControls({ D, id, model, on }) {
         if (use.palette) {
             v.palette.value = c.palette || '';
             if (v.palette.value !== (c.palette || '')) v.palette.value = '';
+            v.chips.set(m.levelColours || []);
         }
         v.reset.disabled = !m.config.color;
         colorState.ctl.update();
