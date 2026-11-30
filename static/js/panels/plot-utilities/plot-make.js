@@ -1052,6 +1052,7 @@ export async function loadDataAndCreatePlot(container, plotContainer, settings, 
           // The regular path cannot draw this many points (the tab runs out
           // of memory). Say what is not available and keep any plot drawn.
           if (Array.isArray(plotContainer.data) && plotContainer.data.length) {
+            plotContainer.__azRefused = true;     // a change to any setting draws again (plot-update.js updatePlotElements)
             setStatusTag(plotContainer, 'refused', { text: 'Not drawn: see why', severity: 'warning',
               title: refusal, pop: { text: refusal, actions: [['subset-regular', 'Subset\u2026']] } });
           } else {
@@ -1060,6 +1061,7 @@ export async function loadDataAndCreatePlot(container, plotContainer, settings, 
           }
           return;
         }
+        plotContainer.__azRefused = false;
         setStatusTag(plotContainer, 'refused', null);
         await createLargePlot(plotContainer, settings, data, container, id, signal);
         drawn = true;
@@ -1080,6 +1082,7 @@ export async function loadDataAndCreatePlot(container, plotContainer, settings, 
     if (plotContainer.__isLarge && plotContainer._fullLayout) plotContainer.__releaseBeforeDraw = true;
     plotContainer.__isLarge = false;
     cancelIndexBuild(plotContainer);
+    plotContainer.__azRefused = false;
     setStatusTag(plotContainer, 'refused', null);
     setStatusTag(plotContainer, 'large', null);
     setStatusTag(plotContainer, 'focus', null);

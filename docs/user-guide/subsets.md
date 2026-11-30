@@ -315,7 +315,7 @@ In large-plot mode:
   Meanwhile the picker says "Building the name index (first search of this dataset)…", and it
   answers once the index is ready; it says "No cell matches" only when the search is done.
 - **Settings it cannot draw are refused, not attempted.** A view that asks for one, such as a
-  share link colouring by an obsp row, shows a message instead of the plot: "Colour by an obsp
+  share link colouring by an obsp row, shows a message instead of the plot: "Color by an obsp
   column is not available for 95.6M points: turn on a subset, or choose an obs column or a gene".
   A plot already on screen stays, with the message above it.
 
