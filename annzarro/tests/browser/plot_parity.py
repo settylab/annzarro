@@ -156,6 +156,7 @@ class Panel:
     tile = None
     plot = None
     button3d = None
+    undo_button = None
     options_button = None
     views = ()
 
@@ -261,6 +262,7 @@ class CountPlot(Panel):
     tile = cc.S
     plot = f"{cc.S} .ccnt-plot"
     button3d = f"{cc.S} .ccnt-3d-btn"
+    undo_button = f"{cc.S} .ccnt-undo"
     options_button = ".ccnt-options-btn"
     views = ("heatmap", "hist2d", "bar+color")
     VIEWS = {
@@ -293,6 +295,7 @@ class CellGenePlot(Panel):
     tile = cg.TP
     plot = f"{cg.TP} .cgene-plot"
     button3d = f"{cg.TP} .cgene-3d-btn"
+    undo_button = f"{cg.TP} .cgene-undo"
     options_button = ".cgene-options-btn"
     views = ("dots", "heatmap")
     VIEWS = {"dots": {"mode": "dots"}, "heatmap": {"mode": "heatmap"}}

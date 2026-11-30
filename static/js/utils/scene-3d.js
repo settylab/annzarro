@@ -193,13 +193,17 @@ export function anchorFor({ angle, outward, side, justify }) {
 }
 
 /**
- * The height (px) of a label's box as Plotly draws it, from the font size: 17 px at 12 px text (measured on the rendered
- * annotations for 8 to 24 px: 12, 14, 17, 19, 23, 25, 30; within half a pixel of 1.2 x size + 2.6). The placement of a
- * turned label uses it, since the corner anchor's offset to the near edge's middle is half of it.
+ * The height (px) of a label's box as Plotly draws it, from the font: the text's line (taller in Open Sans than in Arial or
+ * Helvetica) and 3 px of padding. Fitted to the rendered annotations for 8 to 24 px text, within a pixel:
+ * Arial 12, 14, 15, 17, 19, 20, 23, 25, 30 px at 8, 10, 11, 12, 14, 16, 18, 20, 24 (1.2 x size + 2.6); Open Sans
+ * 14, 17, 18, 20, 22, 25, 27, 30, 36 (1.35 x size + 3.5). The placement of a turned label uses it, since the corner anchor's
+ * offset to the near edge's middle is half of it.
+ * @param {number} fontPx
+ * @param {string} [family] - the CSS font family of the labels
  */
 // export-unused-ok: the Node tests model the box with it
-export function boxHeight(fontPx) {
-    return fontPx * 1.2 + 2.6;
+export function boxHeight(fontPx, family = '') {
+    return /^\s*["']?(arial|helvetica)/i.test(family) ? fontPx * 1.2 + 2.6 : fontPx * 1.35 + 3.5;
 }
 
 const rounded = (v) => Math.round(v * 1000) / 1000 + 0;
@@ -296,7 +300,7 @@ export function sceneLabels(spec, camera) {
     const edgeAt = (edge, extent) => (edge === 'min' ? -0.5 : Math.max(extent, 1) - 0.5);
     const fontPx = (spec.font && spec.font.size) || 12;
     const lineH = fontPx * 1.3;
-    const boxH = boxHeight(fontPx);
+    const boxH = boxHeight(fontPx, spec.font && spec.font.family);
     for (const dim of ['x', 'y']) {
         const axis = spec[dim];
         if (axis.show === false) continue;

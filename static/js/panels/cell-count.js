@@ -41,7 +41,6 @@ import { createTransactions } from '../utils/config-transaction.js';
 import { normalizeCountPlot, gridShape, planGrid, readGrid, countTable, levelLabelsOf, waysOut, inputSizes } from '../utils/count-plot-model.js';
 import { countFigure, countCsv, DRAWN_MODES } from './cell-count/draw.js';
 import { figure3d, view3dGate } from './cell-count/draw-3d.js';
-import { sceneLabels, DEFAULT_CAMERA } from '../utils/scene-3d.js';
 import { view3dOptions, COUNT_SECTIONS } from './cell-count/options.js';
 import { densityFigure, DENSITY_MODES } from './cell-count/draw-density.js';
 import { pointsRefusal } from './cell-count/density-points.js';
@@ -71,10 +70,9 @@ import { mountPlotOptions } from './plot-utilities/options-popover.js';
 import { exportPlot, copyPlotToClipboard } from './plot-utilities/plot-aesthetics-menu.js';
 import { currentTheme, THEME_EVENT } from '../utils/theme.js';
 import { groupColours } from './plot-utilities/colors.js';
-import { drawPlot, setStatusTag } from '../utils/panel-surface.js';
+import { drawPlot } from '../utils/panel-surface.js';
 import { createPlaneZoom } from '../utils/plane-zoom.js';
-import { watchSceneCamera, sameCamera } from '../utils/scene-camera.js';
-import { roundCamera } from '../utils/view-rounding.js';
+import { mountSceneHost } from './plot-utilities/scene-host.js';
 import { colourBar } from './plot-utilities/colour-bar.js';
 import { Coverage, GAP } from '../utils/coverage.js';
 import { installSets } from './cell-count/sets.js';
@@ -262,6 +260,7 @@ actions.register({
         // derived, never saved
         let _initialized = false;
         let _dom = null;
+        let _scene = null;                   // the 3D scene's host (plot-utilities/scene-host.js): camera, labels, Reset camera, tag
         let D = null;
         let _controls = null;
         let _sets = null;
@@ -490,6 +489,8 @@ actions.register({
             if (_sets) _sets.destroy();
             _sets = null;
             if (_options) _options.destroy();
+            if (_scene) _scene.destroy();
+            _scene = null;
             _options = null;
             if (_dom && window.Plotly && _dom.plot) window.Plotly.purge(_dom.plot);
             _controls = null;
@@ -770,6 +771,19 @@ actions.register({
             container.appendChild(root);
             _dom = { root, controls: _controls.element, plot, plotArea, state, stateBox, working,
                 noData: root.querySelector(`#loading-screen-${_id}`) };
+            _scene = mountSceneHost(plot, {
+                cameraOf: () => _config.camera, tagKey: 'ccnt-3d', words: { ...VOCABULARY.view3d, leftOut: V3.leftOut },
+                labelSpec: () => (drawn3d() ? {} : null),
+                // the camera into the configuration: a view, so no undo step and no redraw; the default camera is stored as none
+                storeView: ({ camera }) => {
+                    if (_config.view !== '3d') return;
+                    const next = { ..._config };
+                    if (camera === undefined) delete next.camera; else next.camera = camera;
+                    if (JSON.stringify(next) === JSON.stringify(_config)) return;
+                    _config = normalizeCountPlot(next).config;
+                    if (window.sessionManager && typeof window.sessionManager.notifyPanelUpdate === 'function') window.sessionManager.notifyPanelUpdate();
+                }
+            });
             // Plot Options: the shared pop-over (WP-5a) on the toolbar's last button, with Download CSV in its Export
             _options = mountPlotOptions({
                 anchor: _controls.optionsButton, kind: TYPE, panelId: _id, config: () => _config,
@@ -778,7 +792,7 @@ actions.register({
                 copyImage: (settings) => { if (_dom && _drawing) copyPlotToClipboard(_dom.plot, settings); },
                 plotSize: () => (_dom ? { width: _dom.plot.clientWidth, height: _dom.plot.clientHeight } : {}),
                 csv: downloadCsv, canExport: () => !!_drawing, plot: () => plot,
-                sections: COUNT_SECTIONS, exportOff: (format) => (format === 'svg' && drawn3d() ? V3.svgOff : ''),
+                sections: COUNT_SECTIONS, exportOff: (format) => (_scene ? _scene.exportOff(format) : ''),
                 classes: { csv: 'ccnt-csv' }
             });
             if (PARTS.sets && PARTS.sets.mount) {
@@ -837,36 +851,6 @@ actions.register({
 
         /** The drawing is the 3D one: Plot Options greys SVG then (a scene's SVG is a picture inside SVG). */
         const drawn3d = () => !!(_drawing && _drawing.is3d);
-
-        /**
-         * Keep the 3D camera in the configuration as the user turns it (UX 6b): stored once it rests, rounded, with no undo
-         * step and no redraw; the default camera is stored as none. Off in 2D (scene-camera.js watchSceneCamera).
-         */
-        function watchCamera(labels) {
-            if (!_dom) return;
-            watchSceneCamera(_dom.plot, { labelsFor: labels ? (camera) => sceneLabels(labels, camera) : null, store: storeCamera, key: '__azCcCamera' });
-        }
-
-        function storeCamera(camera) {
-            if (_config.view !== '3d') return;
-            const rounded = roundCamera(camera);
-            const next = { ..._config };
-            if (sameCamera(rounded, DEFAULT_CAMERA)) delete next.camera; else next.camera = rounded;
-            if (JSON.stringify(next) === JSON.stringify(_config)) return;
-            _config = normalizeCountPlot(next).config;
-            if (window.sessionManager && typeof window.sessionManager.notifyPanelUpdate === 'function') window.sessionManager.notifyPanelUpdate();
-        }
-
-        /** Reset camera (the modebar): the default view, and no stored camera. */
-        function resetCamera(gd) {
-            if ('camera' in _config) {
-                const next = { ..._config };
-                delete next.camera;
-                _config = normalizeCountPlot(next).config;
-                if (window.sessionManager && typeof window.sessionManager.notifyPanelUpdate === 'function') window.sessionManager.notifyPanelUpdate();
-            }
-            if (window.Plotly) window.Plotly.relayout(gd, { 'scene.camera': JSON.parse(JSON.stringify(DEFAULT_CAMERA)) });
-        }
 
         // ---------------------------------------------------------------- paint
 
@@ -952,18 +936,14 @@ actions.register({
             // which order the bars are in, when the ordered input is a grouping (UX 4.3)
             setStatusTag(plot, 'ccnt-order', orderTag(config, table, sourceTitleOf, VOCABULARY.order));
             // what 3D says in the strip: what it leaves out; over the cap, why the plot is in 2D (a mode with no bars is simply 2D)
-            setStatusTag(plot, 'ccnt-3d', in3d ? { text: V3.tag, title: V3.leftOut, pop: { text: V3.leftOut } }
-                : gate3d && gate3d.why === 'cap' ? { text: V3.offTag, title: gate3d.text, severity: 'warning', pop: { text: gate3d.text } } : null);
+            _scene.statusTag(in3d, gate3d && gate3d.why === 'cap' ? gate3d.text : '');
             const plotConfig = { displaylogo: false, responsive: true, modeBarButtonsToRemove: [...MODEBAR_REMOVE] };
-            if (in3d) {
-                plotConfig.modeBarButtonsToRemove.push('resetCameraDefault3d', 'resetCameraLastSave3d');
-                if (window.Plotly.Icons) plotConfig.modeBarButtonsToAdd = [{ name: 'resetCameraCellCount', title: V3.resetCamera, icon: window.Plotly.Icons.home, click: (gd) => resetCamera(gd) }];
-            }
+            if (in3d) _scene.modebar(plotConfig);
             // the zoom the user made on this plane stays through every redraw (utils/plane-zoom.js)
             const layout = _zoom.forLayout({ ...fig.layout, autosize: true, modebar: modebarOf(PLOT_PALETTES[theme].textColor) });
             _drawDone = drawPlot(plot, fig.data, layout, plotConfig, coverageOf(table, names), 'cells').then(() => {
                 _zoom.attach(plot);
-                watchCamera(in3d ? fig.labels3d : null);
+                _scene.afterDraw(in3d ? fig : null);
                 // a click on a bar, slice or rectangle offers Save as grouping (CNT-21); a purge drops the listener
                 if (typeof plot.removeAllListeners === 'function') plot.removeAllListeners('plotly_click');
                 if (typeof plot.on === 'function') plot.on('plotly_click', saveAsGrouping);

@@ -27,7 +27,7 @@ import { axisOrder, heightChoiceValues, splitUsed } from '../../utils/count-plot
 import { bars3d, checkBarCap, bars3dMax, BAR_FILL, VERTICES_PER_BAR } from '../../utils/bars-3d.js';
 import { countFigure, axisOf, valueSpec, hoverOf, labelMapsOf, labelFn, evenBins } from './draw.js';
 import { scaleKeys } from './colour.js';
-import { sceneAxis, sceneLabels, sceneAspect, DEFAULT_CAMERA } from '../../utils/scene-3d.js';
+import { sceneAxis, sceneLabels, sceneAspect, labelOptions3d, DEFAULT_CAMERA } from '../../utils/scene-3d.js';
 
 const W = VOCABULARY.countPlot.view3d;
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -203,7 +203,9 @@ export function figure3d(config, table, opts) {
     const zTitle = v3.zTitle ? v3.zTitle : parts.zTitle;
     const font = { color: th.textColor, size: th.fontSize || 12, family: th.fontFamily || DEFAULT_FONT };
     const labels3d = { x: { ...parts.x, title: esc(parts.x.title) }, y: { ...parts.y, title: esc(parts.y.title) }, aspect,
-        z: Math.min(0, built.zRange[0]), font };
+        z: Math.min(0, built.zRange[0]), font,
+        // the labels' side, justification, rotation, angle and padding (Plot Options); with none stored the spec is what it always was
+        ...(config.labels3d ? { options: labelOptions3d({ labels3d: config.labels3d }) } : {}) };
     const camera = config.camera ? JSON.parse(JSON.stringify(config.camera)) : JSON.parse(JSON.stringify(DEFAULT_CAMERA));
     const frame = (axis) => (v3.box === false ? boxless(axis) : axis);
     const layout = {

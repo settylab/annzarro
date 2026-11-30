@@ -508,6 +508,17 @@ def _preset(pid, kind, name):
     return act
 
 
+def _turn_scene(plot_selector, eye):
+    """Turn the 3D scene through the page, as Back or a panel set does (a relayout of scene.camera): the panel stores it once it rests.
+    False when the plot is not a scene."""
+    def act(page):
+        done = page.evaluate("""([sel, eye]) => { const gd = document.querySelector(sel);
+            if (!gd || !gd._fullLayout || !gd._fullLayout.scene || !gd._fullLayout.scene._scene) return false;
+            Plotly.relayout(gd, { 'scene.camera': { eye, center: { x: 0, y: 0, z: 0 }, up: { x: 0, y: 0, z: 1 } } }); return true; }""", [plot_selector, eye])
+        return None if done else False
+    return act
+
+
 def _zoom_to_middle(plot_selector):
     """Zoom the plot the way a drag does (a relayout of both ranges, into the middle half). False when the plot has no
     plane to zoom (a pie, a Venn, a 3D scene): the edit is skipped."""
@@ -765,6 +776,13 @@ COUNT_RISKY = {
     "look-in-3d-and-back": [("mode heatmap (control)", _count_mode("heatmap")), ("3D (control)", _click(f"{C_TILE} .ccnt-3d-btn")),
                             ("grid lines off, axis lines on, font size 16", _look(CC, {"grid": False, "axisLines": True, "fontSize": 16})),
                             ("3D (control)", _click(f"{C_TILE} .ccnt-3d-btn")), ("3D (control)", _click(f"{C_TILE} .ccnt-3d-btn"))],
+    # the labels' options and the camera, in 3D, through the page and Undo (0.8.2)
+    "3d-labels-and-camera": [("mode heatmap (control)", _count_mode("heatmap")), ("3D (control)", _click(f"{C_TILE} .ccnt-3d-btn")),
+                             ("label rotation X vertical", _update(CC, {"labels3d": {"rotation": "xvertical"}})),
+                             ("turn the scene", _turn_scene(f"{C_TILE} .ccnt-plot", {"x": 0.3, "y": -2, "z": 0.5})),
+                             ("label padding 20", _update(CC, {"labels3d": {"rotation": "xvertical", "padding": 20}})),
+                             ("undo (control)", _click(f"{C_TILE} .ccnt-undo")),
+                             ("turn the scene", _turn_scene(f"{C_TILE} .ccnt-plot", {"x": 1.6, "y": 1.6, "z": 1.1}))],
     "preset-in-3d": [("mode heatmap (control)", _count_mode("heatmap")), ("3D (control)", _click(f"{C_TILE} .ccnt-3d-btn")),
                      ("preset Publication", _preset(CC, "cell-count", "publication")), ("3D (control)", _click(f"{C_TILE} .ccnt-3d-btn")),
                      ("preset Bare", _preset(CC, "cell-count", "bare")), ("3D (control)", _click(f"{C_TILE} .ccnt-3d-btn"))],
@@ -902,6 +920,12 @@ CELL_GENE_RISKY = {
     "look-in-3d-and-back": [("3D (control)", _click(f"{G_TILE} .cgene-3d-btn")),
                             ("grid lines on, axis lines on, font size 16", _look(CG, {"grid": True, "axisLines": True, "fontSize": 16})),
                             ("3D (control)", _click(f"{G_TILE} .cgene-3d-btn")), ("3D (control)", _click(f"{G_TILE} .cgene-3d-btn"))],
+    "3d-labels-and-camera": [("3D (control)", _click(f"{G_TILE} .cgene-3d-btn")),
+                             ("label rotation X vertical", _update(CG, {"labels3d": {"rotation": "xvertical"}})),
+                             ("turn the scene", _turn_scene(f"{G_TILE} .cgene-plot", {"x": 0.3, "y": -2, "z": 0.5})),
+                             ("label padding 20", _update(CG, {"labels3d": {"rotation": "xvertical", "padding": 20}})),
+                             ("undo (control)", _click(f"{G_TILE} .cgene-undo")),
+                             ("turn the scene", _turn_scene(f"{G_TILE} .cgene-plot", {"x": 1.6, "y": 1.6, "z": 1.1}))],
     "preset-in-3d": [("3D (control)", _click(f"{G_TILE} .cgene-3d-btn")), ("preset Publication", _preset(CG, "cell-gene", "publication")),
                      ("3D (control)", _click(f"{G_TILE} .cgene-3d-btn")), ("preset Bare", _preset(CG, "cell-gene", "bare")),
                      ("3D (control)", _click(f"{G_TILE} .cgene-3d-btn"))],
