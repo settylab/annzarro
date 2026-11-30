@@ -1166,7 +1166,7 @@ export function axisOrder(table, axis, values, { sort, reverse } = {}) {
  * @param {number} n - its number of levels
  * @returns {number[]} level indexes
  */
-function baseOrder(axis, n) {
+export function baseOrder(axis, n) {
     const listed = axis && axis.info && Array.isArray(axis.info.order) ? axis.info.order : null;
     if (!listed) return Array.from({ length: n }, (_, i) => i);
     const at = new Map(axis.levels.map((id, i) => [id, i]));

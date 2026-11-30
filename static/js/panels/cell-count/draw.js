@@ -12,7 +12,7 @@
  * plot theme's colors. A level's label is never made here.
  */
 import {
-    arrangementShown, axisOrder, binSpacingOf, heightValues, shareValues, measureValues, levelLabelsOf, levelsAt, tableRows, tableCsv
+    arrangementShown, axisOrder, baseOrder, binSpacingOf, heightValues, shareValues, measureValues, levelLabelsOf, levelsAt, tableRows, tableCsv
 } from '../../utils/count-plot-model.js';
 import { defaultLabelMaps } from '../../utils/cell-grouping.js';
 import { formatFraction } from '../../utils/cell-gene-model.js';
@@ -260,7 +260,8 @@ function barFigure(config, table, opts) {
     const even = drawn.even;
     const order = bins || even ? inOrder : axisOrder(table, xa, spec.values, { sort, reverse });
     const xLabels = order.map((l) => labelAt(table.axes[xa].levels[l], xa));
-    const splits = sa >= 0 ? Array.from({ length: table.dims[sa] }, (_, i) => i) : [null];
+    // the split's levels in the grouping's order when it is a grouping (a column's are the engine's): the stack and the legend follow it
+    const splits = sa >= 0 ? baseOrder(table.axes[sa], table.dims[sa]) : [null];
     const mode = barMode(config, spec);
     const data = splits.map((s) => {
         const at = (l) => l * table.stride[xa] + (s === null ? 0 : s * table.stride[sa]);
@@ -442,7 +443,7 @@ function layerFigure(config, table, opts) {
     const at = (xl, yl, s) => xl * table.stride[xa] + yl * table.stride[ya] + s * table.stride[sa];
     let peak = 0;
     for (let r = 0; r < table.count.length; r++) if (table.count[r] > peak) peak = table.count[r];
-    const levels = Array.from({ length: table.dims[sa] }, (_, s) => s);
+    const levels = baseOrder(table.axes[sa], table.dims[sa]);
     const colors = levels.map((s) => colorOf(config, table, sa, s, opts));
     const xs = xo.map((l, i) => (xb ? xb.centers[l] : i));
     const ys = yo.map((l, i) => (yb ? yb.centers[l] : i));
