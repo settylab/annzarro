@@ -38,6 +38,7 @@ import { limit } from '../../utils/limits.js';
 import { longCsv } from '../../utils/cell-gene-model.js';
 import { groupingColours } from '../../utils/grouping-colours.js';
 import { createPopover } from '../../ui/popover.js';
+import { createMapStrip, reverseText } from '../../ui/map-preview.js';
 import { registerPanelFields } from '../plot-utilities/options-schema.js';
 import { mountPlotOptions } from '../plot-utilities/options-popover.js';
 import { createRangeBoxes, drawnRange } from '../../ui/range-boxes.js';
@@ -449,7 +450,8 @@ function mount(slot, ctx) {
         el('span', { class: 'az-pop-field__label', text: label }), el('span', { class: 'az-pop-field__control' }, control));
     const check = (name, label, onChange) => {
         controls[name] = el('input', { type: 'checkbox', class: 'form-check-input', data: { option: name }, on: { change: (e) => onChange(e.target.checked) } });
-        return el('div', { class: 'az-pop-field az-pop-field--check' }, el('label', { class: 'cgene-opt az-pop-check' }, controls[name], ` ${label}`));
+        controls[`${name}Text`] = el('span', { text: ` ${label}` });
+        return el('div', { class: 'az-pop-field az-pop-field--check' }, el('label', { class: 'cgene-opt az-pop-check' }, controls[name], controls[`${name}Text`]));
     };
     const select = (name, label, entries, onChange) => {
         const s = el('select', { class: 'form-select form-select-sm', data: { option: name }, aria: { label }, on: { change: () => onChange(s.value) } },
@@ -569,11 +571,14 @@ function mount(slot, ctx) {
     const printSection = section(WO.heading.printValues, check('printValues', WO.printValues, (on) => flat('printValues', on, false, onOff(on, WO.printValues))));
     const resetColor = el('button', { type: 'button', class: 'btn btn-sm btn-link az-pop-reset cgene-color-reset', title: WO.resetColorHelp,
         on: { click: () => ctx.set(Object.fromEntries(COLOR_FIELDS.map((k) => [k, undefined])), 'reset colors') } }, WO.resetColor);
+    // the strip under Map is the map the figure draws (`styleOf`: Reds, or RdBu for a signed color), in the direction it draws it
+    const mapStrip = createMapStrip({ el, id: `cgene-map-says-${ctx.panelId}` });
     const colorBody = el('div', { class: 'az-pop-options cgene-color-menu' },
         // the Count Plot's Values pop-over has the same two leading sections (A5 M7a): the panel's own follow
         section(WO.heading.colorMap,
             select('colorScale', WO.colorScale, SCALES.map((s) => [s, scaleOptionLabel(s)]),
                 (v) => flat('colorScale', v, isSignedColour(config()) ? null : DEFAULT_SCALE, `color scale ${v}`)),
+            mapStrip.element, mapStrip.sentence,
             check('reverse', WO.reverse, (on) => flat('reverse', on, false, onOff(on, `${WO.reverse} colors`)))),
         section(WO.heading.colorRange, colorRange.element, scalingNote),
         printSection,
@@ -650,7 +655,10 @@ function mount(slot, ctx) {
 
         // Values ▾
         controls.colorScale.value = s.colorScale;
+        controls.colorScale.setAttribute('aria-describedby', mapStrip.sentence.id);
         controls.reverse.checked = s.reverse;
+        controls.reverseText.textContent = ` ${reverseText(WO.reverse, s.colorScale, s.reverse)}`;
+        mapStrip.set(s.colorScale, s.reverse);
         const limits = Array.isArray(c.limits) ? c.limits : [];
         // the boxes say "auto" with the value drawn now; only while the pop-over is open
         const shownModel = ctx.drawn() ? ctx.drawn().model : null;

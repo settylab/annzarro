@@ -9,6 +9,47 @@ import { asHex } from '../../utils/grouping-colours.js';
 /** The map drawn when the config stores none. */
 export const DEFAULT_COLORSCALE = 'Viridis';
 
+/** What a diverging measure (a z-score) draws when the config stores no map: RdBu, reversed, around 0. */
+// export-unused-ok: the Node tests state it
+export const DIVERGING_FALLBACK = Object.freeze({ map: 'RdBu', reverse: true, center: 0 });
+
+/**
+ * The fallback the figure of `config` passes to `scaleKeys`: the diverging one for a z-score measure, else none. The builders and the
+ * Values pop-over both ask here, so what the control shows is what the plot draws.
+ * @param {Object} config - from normalizeCountPlot
+ */
+export function scaleFallback(config) {
+    const diverging = !!config && !!config.value && config.value.kind === 'measure' && !!config.measure && config.measure.stat === 'zscore';
+    return diverging ? DIVERGING_FALLBACK : {};
+}
+
+/**
+ * The fallback of the colour scale of the mode `config` is drawn in: the heatmap and the 2D histogram (heatmap traces) and the 3D bars
+ * take `scaleFallback`; a 2D density, an UpSet's bars and a pie's slices draw none.
+ */
+export function scaleFallbackOf(config) {
+    const c = config || {};
+    return c.mode === 'hist2d' || c.mode === 'heatmap' || c.view === '3d' ? scaleFallback(c) : {};
+}
+
+/**
+ * The map, its direction and its center as the figure draws them: the one place `scaleKeys` and the Values pop-over take them from, so
+ * a control at Automatic shows the color the plot has, never a second default.
+ * @param {{colorscale?: string, colour?: {reverse?: boolean, center?: number}}} options - the drawing's options
+ * @param {{map?: string, reverse?: boolean, center?: number}} [fallback] - what the plot draws when the config stores no map
+ * @returns {{map: string, reverse: boolean, stored: boolean, center: (number|null)}} `stored`: the config names the map
+ */
+export function resolvedScale(options, fallback = {}) {
+    const o = options || {};
+    const colour = o.colour || {};
+    const stored = !!o.colorscale;
+    const map = o.colorscale || fallback.map || DEFAULT_COLORSCALE;
+    // a chosen map is drawn as chosen; the plot's own fallback (a z-score's reversed RdBu) is Reverse's starting point
+    const reverse = (!stored && fallback.reverse === true) !== (colour.reverse === true);
+    const centre = Number.isFinite(colour.center) ? colour.center : fallback.center;
+    return { map, reverse, stored, center: Number.isFinite(centre) ? centre : null };
+}
+
 /**
  * The keys of a colour scale for a trace.
  * @param {{colorscale?: string, colour?: {reverse?: boolean, min?: number, max?: number, center?: number}}} options - the
@@ -21,17 +62,13 @@ export const DEFAULT_COLORSCALE = 'Viridis';
 export function scaleKeys(options, family, fallback = {}) {
     const o = options || {};
     const colour = o.colour || {};
-    const map = o.colorscale || fallback.map || DEFAULT_COLORSCALE;
-    // a chosen map is drawn as chosen; the plot's own fallback (a z-score's reversed RdBu) is Reverse's starting point
-    const stored = !!o.colorscale;
-    const reverse = (!stored && fallback.reverse === true) !== (colour.reverse === true);
+    const { map, reverse, center } = resolvedScale(o, fallback);
     const [lo, hi, mid] = family === 'marker' ? ['cmin', 'cmax', 'cmid'] : ['zmin', 'zmax', 'zmid'];
     const keys = { colorscale: plotlyColorscale(map) };
     if (reverse) keys.reversescale = true;
     if (Number.isFinite(colour.min)) keys[lo] = colour.min;
     if (Number.isFinite(colour.max)) keys[hi] = colour.max;
-    const centre = Number.isFinite(colour.center) ? colour.center : fallback.center;
-    if (Number.isFinite(centre)) keys[mid] = centre;
+    if (center !== null) keys[mid] = center;
     return keys;
 }
 
@@ -51,6 +88,25 @@ export function colourValues(data) {
         for (const v of source) if (typeof v === 'number' && Number.isFinite(v)) out.push(v);
     }
     return out.length ? Float64Array.from(out) : null;
+}
+
+/**
+ * The colors of the legend's entries of a figure, in order: one per trace that has a legend entry (a bar, a line or a marker of its
+ * own color), one per slice of a pie. These are the colors the levels were drawn in, a grouping's own among them. A trace whose
+ * color is not a plain string (a color scale) has no entry here.
+ * @param {Object[]} data - the Plotly traces
+ * @returns {string[]}
+ */
+export function legendColours(data) {
+    const out = [];
+    for (const t of data || []) {
+        if (t.showlegend === false) continue;
+        if (t.type === 'pie' && t.marker && Array.isArray(t.marker.colors)) { out.push(...t.marker.colors.filter((c) => typeof c === 'string')); continue; }
+        if (!t.name) continue;
+        const c = [t.marker && t.marker.color, t.line && t.line.color, t.fillcolor].find((x) => typeof x === 'string' && x);
+        if (c) out.push(c);
+    }
+    return out;
 }
 
 const rgbOf = (css) => { const h = asHex(css); return [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)); };

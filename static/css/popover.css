@@ -112,3 +112,10 @@
 .az-pop-field--scaled .az-pop-field__control { flex: 1 1 12rem; justify-content: flex-end; min-width: 0; }
 .az-pop-field--scaled .form-range { flex: 1 1 4rem; min-width: 0; width: auto; }
 .az-pop-field--scaled .az-pop-num { flex: 0 0 auto; }
+
+/* The Values pop-over's previews (A5 V1): the strip of the color map under Map, the chips of the level colors. The colors are the plot's and
+   do not follow the theme; the frame does (--az-border-strong), so a white end shows on a light surface and a black end on a dark one. */
+.az-popover .az-pop-strip { height: 10px; margin: 2px 0 6px; border: 1px solid var(--az-border-strong); border-radius: 2px; }
+.az-popover .az-pop-chips { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 3px; margin: 4px 0 0; }
+.az-popover .az-pop-chip { width: 12px; height: 12px; border: 1px solid var(--az-border-strong); border-radius: 2px; }
+.az-popover .az-pop-chips__more { font-size: 0.6875rem; color: var(--az-muted); }

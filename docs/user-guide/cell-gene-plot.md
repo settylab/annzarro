@@ -283,7 +283,7 @@ are, and pressing **3D** again returns to the 2D plot. Turning it on or off is o
 
 | Section | Controls |
 |---|---|
-| Color map | **Map**, **Reverse** |
+| Color map | **Map** with a strip of the map as drawn (low values left), **Reverse** with the direction it gives |
 | Color range | **Min**, **Max** and **Center** (see below) (for a diverging scale); the scaling's help line |
 | Print values | **Print values in cells** (heatmap) |
 | Dots size range | **Size min** and **Size max** (scanpy's `dot_min`, `dot_max`; see below). Size's threshold is in the list of Size's symbol button |
