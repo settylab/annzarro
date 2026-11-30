@@ -44,10 +44,9 @@ test('a scene axis is written only for what differs from the default figure', ()
         ticks: 'outside', tickcolor: '#ff0000', zerolinecolor: '#ff0000' });
 });
 
-test('the height axis: zero line off, ticks per axis; the Count Plot\'s own labels and title; the Cell-Gene Plot\'s are annotations', () => {
+test('the height axis: zero line off; its labels and title are annotations in both panels', () => {
     const count = style('cell-count', { zeroLines: false, tickCount: 7, tickLabels: false, axisTitles: false });
-    assert.deepEqual(axisLook(count, { kind: 'cell-count', scene: true, dim: 'z', axis: { title: { text: 'Cells' } } }),
-        { zeroline: false, showticklabels: false, title: { text: '' }, nticks: 7 });
+    assert.deepEqual(axisLook(count, { kind: 'cell-count', scene: true, dim: 'z', axis: { title: { text: 'Cells' } } }), { zeroline: false });
     const gene = style('cell-gene', { zeroLines: false, tickCount: 7, tickLabels: false, axisTitles: false }, { view: '3d' });
     assert.deepEqual(axisLook(gene, { kind: 'cell-gene', scene: true, dim: 'z', axis: {} }), { zeroline: false });
     assert.deepEqual(labelFlags(gene), { showLabels: false, showTitle: false });
@@ -69,11 +68,6 @@ test('Tick labels off leaves no category or height label and keeps the titles; A
         assert.equal(names(noTitles, 'x label').length, names(shown, 'x label').length, `${id}: the labels stay`);
         // the camera watcher re-places them for any camera, still hidden
         assert.equal(S3.sceneLabels(noLabels.labels3d, cameraAt(135, 30)).filter((a) => / label$/.test(a.name)).length, 0);
-        // Count Plot: the height axis is Plotly's own
-        if (c.kind === 'cell-count') {
-            assert.equal(noLabels.layout.scene.zaxis.showticklabels, false);
-            assert.equal(noTitles.layout.scene.zaxis.title.text, '');
-        }
     }
 });
 
@@ -109,11 +103,12 @@ test('the Publication preset in 3D sets axis lines (width 1.5), as it does in 2D
 });
 
 test('Ticks per axis: the height axis; Cell-Gene round ticks about that many', () => {
-    const count = caseOf('cell-count-heatmap-3d');
-    assert.equal(figureOf(count, patchOf('cell-count', { tickCount: 9 }, count.base)).layout.scene.zaxis.nticks, 9);
-    const gene = caseOf('cell-gene-dots-3d');
-    const ticks = (fig) => fig.layout.scene.zaxis.tickvals.length;
-    assert.ok(ticks(figureOf(gene, patchOf('cell-gene', { tickCount: 12 }, gene.base))) > ticks(figureOf(gene, patchOf('cell-gene', { tickCount: 2 }, gene.base))));
+    // both panels draw the height axis the same way (M4): round ticks, about that many
+    for (const id of ['cell-count-heatmap-3d', 'cell-gene-dots-3d']) {
+        const c = caseOf(id);
+        const ticks = (n) => figureOf(c, patchOf(c.kind, { tickCount: n }, c.base)).layout.scene.zaxis.tickvals.length;
+        assert.ok(ticks(12) > ticks(2), id);
+    }
 });
 
 test('Zero lines off: the height axis has no zero line', () => {

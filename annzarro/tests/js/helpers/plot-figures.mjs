@@ -22,7 +22,8 @@ const root = (p) => new URL(`../../../../${p}`, import.meta.url).href;
 const imp = (p) => import(root(p));
 
 export const schema = await imp('static/js/panels/plot-utilities/options-schema.js');
-const CO = await imp('static/js/panels/cell-count/options.js');
+await imp('static/js/panels/cell-count/options.js');
+const OG = await imp('static/js/panels/plot-utilities/option-groups.js');
 const CGO = await imp('static/js/panels/cell-gene/options.js');
 const { applyPlotStyle, styleTheme, cellGeneLegend } = await imp('static/js/panels/plot-utilities/plot-style.js');
 const M = await imp('static/js/utils/count-plot-model.js');
@@ -158,7 +159,7 @@ function countFigure(made, config, how = {}) {
     const look = resolveStyle(config, 'cell-count');
     const opts = { options: CM.drawOptions(config), words, inputNames, palette: PALETTE, theme: styleTheme(look, PLOT_PALETTES.light), measureSource: 'score' };
     const fig = made.sets ? DS.buildFigure(made.sets(config), opts.theme, { width: 900 })
-        : config.view === '3d' && !how.force2d ? D3.figure3d(config, made.table, { ...opts, view3d: CO.view3dOptions(look) })
+        : config.view === '3d' && !how.force2d ? D3.figure3d(config, made.table, { ...opts, view3d: OG.view3dOptions(look) })
         : ['density', 'density2d'].includes(config.mode) ? DD.densityFigure(config, made.table, opts)
         : D.countFigure(config, made.table, opts);
     return applyPlotStyle(fig, look, 'cell-count');
@@ -186,7 +187,7 @@ function geneModel(config, opts = {}) {
         color: { id: 'mean|X', stat: 'mean', layer: 'X', scaling: 'none', ...CGO.barSettings(config), ...extras.color, values: color, raw: color },
         size: mode === 'dots' ? { id: 'pct|X', stat: 'fraction_of_cells', layer: 'X', detectAbove: 0, ...extras.size, values: size } : { none: '' },
         legend: extras.legend, plotTitle: extras.plotTitle, labels3d: extras.labels3d, annotations: { ...extras.annotations }, outline: extras.outline,
-        dotOpacity: extras.dotOpacity, legendLayout: cellGeneLegend(look), zTickCount: look.tickCount || undefined, pendingText: ''
+        dotOpacity: extras.dotOpacity, legendLayout: cellGeneLegend(look), view3d: OG.view3dOptions(look), pendingText: ''
     };
     // the strips as options.js groupStrips makes them: one per factor, the Group band alone, or none (Color strips)
     const shown = config.colorStrips || 'factors';
@@ -287,7 +288,7 @@ export function figureOf(c, patch = {}) {
 // ------------------------------------------------------------------------------------------------ field values
 
 /** What a field's non-default value is, for a "does it act" probe. `special` maps a field id to a value (a cap of 1 entry shows). */
-const SPECIAL = Object.freeze({ legendMax: 1, tickCount: 3, legendSpace: 30, titleSize: 30, legendColumns: 2, legendColumnGap: 60 });
+const SPECIAL = Object.freeze({ legendMax: 1, tickCount: 12, legendSpace: 30, titleSize: 30, legendColumns: 2, legendColumnGap: 60 });
 export function altValue(field, kind, config) {
     const d = defaultOf(field, kind, config);
     if (field.id in SPECIAL) return SPECIAL[field.id];

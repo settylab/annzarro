@@ -47,8 +47,8 @@ import { PLOT_PALETTES, GAP_COLOUR, MODEBAR_REMOVE } from '../../utils/plot-them
 import { arrayMin, arrayMax } from '../../utils/array-stats.js';
 import { annotateFigure, matrixPixels, rowCoordinates, MODEBAR_PX } from './draw-annotations.js';
 import { bars3d, footprintFromSize } from '../../utils/bars-3d.js';
-import { CHAR_EM, esc, fmt, DEFAULT_CAMERA, Z_TICKS, niceTicks, sceneAspect, sceneAxis, labelOptions3d, sceneLabels } from '../../utils/scene-3d.js';
-import { colourBar as colourBarOf } from '../plot-utilities/colour-bar.js';
+import { CHAR_EM, esc, fmt, labelOptions3d, sceneFigure } from '../../utils/scene-3d.js';
+import { sceneColourBar } from '../plot-utilities/colour-bar.js';
 
 const W = VOCABULARY.cellGene;
 
@@ -951,59 +951,30 @@ function figure3d(model, th) {
     const geneLabels = rows.map((row) => String(row.label));
     const groupLabels = groups.map((grp) => String(grp.label));
     const legendOn = !model.legend || model.legend.colorBar !== false;
+    const v3 = model.view3d || {};
     // the Cell Plot's colour bar (plot-utilities/colour-bar.js): its title runs along the bar, in the plot's font
-    const colorbar = legendOn ? { ...colourBarOf({ textColor: th.textColor, fontSize: th.fontSize, fontFamily: th.fontFamily, colorbarLength: 0.7 },
-        main.lines.map(esc).join(' · ')), thickness: 12, outlinewidth: 0 } : null;
+    const colorbar = legendOn ? sceneColourBar(th, main.lines.map(esc).join(' · ')) : null;
     const built = bars3d({
         xs, ys, heights, footprint, hover,
+        // in dots the footprint's area is Size; in a heatmap every bar has Plot Options' footprint
+        ...(!footprint && Number.isFinite(v3.footprint) ? { fill: v3.footprint } : {}),
         colour: { kind: 'continuous', values, colorscale: color.colorscale, cmin: main.lo, cmax: main.hi, ...(colorbar ? { colorbar } : {}) }
     });
     const trace = built.trace;
     if (color.reversescale) trace.reversescale = true;
     trace.name = 'bars';
 
-    // x:y by the bar counts (clamped), z a share of the longer side
-    const xCount = swap ? G : P.span;
-    const yCount = swap ? P.span : G;
-    const aspect = sceneAspect(xCount, yCount);
+    // x:y by the bar counts (clamped), z a share of the longer side (sceneFigure)
     const genePositions = rows.map((_, r) => P.pos[r]);
     const groupPositions = groups.map((_, g) => g);
-    const geneAxis = sceneAxis(geneLabels, genePositions, P.span, th);
-    const groupAxis = sceneAxis(groupLabels, groupPositions, G, th);
     const labelOpts = labelOptions3d(model);
     const geneSpec = { labels: geneLabels, positions: genePositions, extent: P.span, title: esc(W.view3d.genes), show: labelOpts.show.genes };
     const groupSpec = { labels: groupLabels, positions: groupPositions, extent: G, title: esc(W.view3d.groups), show: labelOpts.show.groups };
-    // the height's axis: a range over the bars from the floor (0, or below it), round ticks, labelled by sceneLabels
-    const zLo = Math.min(0, built.zRange[0]);
-    const zTop = Math.max(0, built.zRange[1]);
-    const zHi = zTop > zLo ? zTop + 0.02 * (zTop - zLo) : zLo + 1;
-    const zTicks = niceTicks(zLo, zHi, model.zTickCount || Z_TICKS);
-    const zTitle = model.zTitle || (height.same ? main.lines.join(' · ') : statisticTitle(height));
-    const labels3d = { x: swap ? groupSpec : geneSpec, y: swap ? geneSpec : groupSpec, aspect, z: zLo, zTicks, zRange: [zLo, zHi], zTitle: esc(zTitle),
-        options: labelOpts,
-        font: { color: th.textColor, size: th.fontSize || 12, family: th.fontFamily || DEFAULT_FONT } };
-    const camera = model.camera ? JSON.parse(JSON.stringify(model.camera)) : JSON.parse(JSON.stringify(DEFAULT_CAMERA));
-    const layout = {
-        paper_bgcolor: th.bgColor, plot_bgcolor: th.bgColor, showlegend: false, hovermode: 'closest', uirevision: UIREVISION_3D,
-        font: { family: th.fontFamily || DEFAULT_FONT, size: th.fontSize || 12, color: th.textColor },
-        margin: { l: 0, r: 0, t: model.plotTitle ? 40 : 10, b: 0 }, annotations: [],
-        scene: {
-            xaxis: swap ? groupAxis : geneAxis,
-            yaxis: swap ? geneAxis : groupAxis,
-            // Plotly's own z labels and title stand where they collide with the category labels at the floor corner, so
-            // sceneLabels draws them (zLabels); the grid stays at the same ticks
-            zaxis: { title: { text: '' }, showticklabels: false, tickmode: 'array', tickvals: zTicks, range: [zLo, zHi], autorange: false,
-                color: th.textColor, gridcolor: th.gridColor, linecolor: th.axisColor, zerolinecolor: th.axisColor, showspikes: false,
-                backgroundcolor: th.bgColor },
-            aspectmode: 'manual', aspectratio: aspect,
-            camera, annotations: sceneLabels(labels3d, camera),
-            bgcolor: th.bgColor
-        }
-    };
-    if (model.plotTitle) layout.title = { text: esc(model.plotTitle), font: { color: th.textColor } };
-    const config = { responsive: true, displaylogo: false,
-        modeBarButtonsToRemove: [...MODEBAR_REMOVE, 'resetCameraDefault3d', 'resetCameraLastSave3d'] };
-    return { data: [trace], layout, config, hidden: [], bars: built.drawn, labels3d };
+    const zTitle = v3.zTitle || model.zTitle || (height.same ? main.lines.join(' · ') : statisticTitle(height));
+    const fig = sceneFigure({ bars: trace, zRange: built.zRange, x: swap ? groupSpec : geneSpec, y: swap ? geneSpec : groupSpec, zTitle: esc(zTitle), th,
+        camera: model.camera, title: model.plotTitle, labelOptions: labelOpts, uirevision: UIREVISION_3D,
+        view3d: { box: v3.box, lighting: v3.lighting, zTickCount: v3.zTickCount } });
+    return { data: fig.data, layout: fig.layout, config: fig.config, hidden: [], bars: built.drawn, labels3d: fig.labels3d };
 }
 
 // --- the figure -------------------------------------------------------------------------------------------------

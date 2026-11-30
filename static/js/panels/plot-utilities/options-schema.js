@@ -41,6 +41,7 @@
 
 import { withVocabulary } from './options-vocabulary.js';
 import { FONT_CHOICES, DEFAULT_FONT, ARIAL } from '../../utils/fonts.js';
+import { VOCABULARY } from '../../utils/vocabulary.js';
 
 /**
  * KINDS. A kind is declared with `registerKind(kind, { order, defaults, applies, presets })`: its sections in order,
@@ -58,8 +59,8 @@ const COMMON_SECTIONS = Object.freeze(['presets', 'text', 'background', 'axes', 
 
 /** Each kind's sections in order: the common ones and its own (`panel:<id>`). */
 const ORDER = Object.freeze({
-    'cell-gene': Object.freeze(['presets', 'text', 'background', 'axes', 'panel:dots', 'panel:sections', 'legend', 'panel:annotations', 'margins', 'export', 'apply']),
-    'cell-count': Object.freeze(['presets', 'text', 'background', 'axes', 'panel:points', 'panel:view3d', 'legend', 'margins', 'export', 'apply'])
+    'cell-gene': Object.freeze(['presets', 'text', 'background', 'axes', 'panel:dots', 'panel:sections', 'view3d', 'legend', 'panel:annotations', 'margins', 'export', 'apply']),
+    'cell-count': Object.freeze(['presets', 'text', 'background', 'axes', 'panel:points', 'view3d', 'legend', 'margins', 'export', 'apply'])
 });
 
 /** The fonts offered: one list on every plot (utils/fonts.js); the default is Open Sans. */
@@ -123,7 +124,7 @@ const COMMON_FIELDS = Object.freeze(([
 
 /** The words of each common section's heading. */
 const SECTION_TITLES = Object.freeze({
-    presets: 'Presets', text: 'Text', background: 'Background', axes: 'Axes', legend: 'Legend', margins: 'Margins', export: 'Export', apply: 'Apply'
+    presets: 'Presets', text: 'Text', background: 'Background', axes: 'Axes', view3d: VOCABULARY.view3d.options.section, legend: 'Legend', margins: 'Margins', export: 'Export', apply: 'Apply'
 });
 
 const _panelFields = new Map();

@@ -176,7 +176,7 @@ def test_plot_options_has_a_3d_section_and_svg_is_greyed_in_3d(page, served):
     _open(page, served, {CC: _count(**HIST2D)})
     _drawn(page, "hist2d")
     page.click(f"{S} .ccnt-options-btn")
-    section = "[data-popover='plot-options'] .az-pop-section[data-section='panel:view3d']"
+    section = "[data-popover='plot-options'] .az-pop-section[data-section='view3d']"
     svg = "[data-popover='plot-options'] .az-pop-export-btn[data-format='svg']"
     page.wait_for_selector(svg, state="visible")
     assert page.locator(section).is_hidden(), "the 3D section is shown only in 3D"
@@ -192,7 +192,7 @@ def test_plot_options_has_a_3d_section_and_svg_is_greyed_in_3d(page, served):
         assert page.is_enabled(f"[data-popover='plot-options'] .az-pop-export-btn[data-format='{fmt}']"), fmt
     assert page.locator(section).is_visible()
     # the footprint reaches the mesh: the bar's side is 0.5 of its cell
-    page.evaluate("""() => { const s = document.querySelector("[data-popover='plot-options'] .az-pop-section[data-section='panel:view3d']");
+    page.evaluate("""() => { const s = document.querySelector("[data-popover='plot-options'] .az-pop-section[data-section='view3d']");
         s.open = true; }""")
     box = "[data-popover='plot-options'] [data-option='footprint3dNumber']"
     page.fill(box, "0.5")
