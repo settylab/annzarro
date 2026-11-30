@@ -10,6 +10,7 @@ import { notify } from './utils/notify.js';
 import { onDefault } from './utils/session-style.js';
 import { keptInUse, usersOf } from './utils/panel-references.js';
 import { deleteInUseText } from './utils/panel-users.js';
+import { escapeHtml } from './utils/escape-html.js';
 
 export class SelectionTile {
     /**
@@ -452,17 +453,32 @@ export class SelectionTile {
       const panelConfig = Config.PANEL_TYPES.find(pt => pt.type === panelType);
       const typeIcon = panelConfig ? panelConfig.icon : 'fas fa-cube';
       
-      option.innerHTML = `
-        <div class="tile-type-icon">
-          <i class="${typeIcon} fa-3x"></i>
-        </div>
-        <div class="tile-type-label">${panelTitle}</div>
-        <div class="panel-origin-tag" hidden></div>
-        ${!this.activePanels.has(panel) ? `
-          <div class="panel-status panel-closed-btn" data-id="${id}" data-type="${panelType}">Closed</div>
-          <button class="delete-panel-btn" data-id="${id}" title="Delete">×</button>
-        ` : ''}
-      `;
+      // Titles and ids come from links and panel sets: built as DOM, never as markup.
+      const icon = document.createElement('div');
+      icon.className = 'tile-type-icon';
+      const iconEl = document.createElement('i');
+      iconEl.className = `${typeIcon} fa-3x`;
+      icon.appendChild(iconEl);
+      const label = document.createElement('div');
+      label.className = 'tile-type-label';
+      label.textContent = panelTitle;
+      const originTag = document.createElement('div');
+      originTag.className = 'panel-origin-tag';
+      originTag.hidden = true;
+      option.append(icon, label, originTag);
+      if (!this.activePanels.has(panel)) {
+        const closed = document.createElement('div');
+        closed.className = 'panel-status panel-closed-btn';
+        closed.dataset.id = id;
+        closed.dataset.type = panelType;
+        closed.textContent = 'Closed';
+        const del = document.createElement('button');
+        del.className = 'delete-panel-btn';
+        del.dataset.id = id;
+        del.title = 'Delete';
+        del.textContent = '\u00d7';
+        option.append(closed, del);
+      }
       
       // A panel added from a panel set ("Add to closed panels") says which,
       // and that it was saved on another dataset when it was
@@ -863,7 +879,7 @@ export class SelectionTile {
         // If the function isn't available, show a message in the preview containers
         sessions.forEach(session => {
           const previewContainers = document.querySelectorAll(
-            `.session-card-preview[data-session-name="${session.name}"]`
+            `.session-card-preview[data-session-name="${CSS.escape(String(session.name))}"]`
           );
           
           previewContainers.forEach(container => {
@@ -895,7 +911,10 @@ export class SelectionTile {
       }
       
       // Create the panel preview placeholder
-      const panelPreview = `<div class="session-card-preview" data-session-name="${session.name}">
+      // names and dataset labels come from panel-set files other people made: escaped
+      const safeName = escapeHtml(session.name);
+      const safeDataset = escapeHtml(session.datasetName || session.dataset);
+      const panelPreview = `<div class="session-card-preview" data-session-name="${safeName}">
         <div class="panel-preview-loading">
           <i class="fas fa-spinner fa-pulse"></i>
         </div>
@@ -903,14 +922,14 @@ export class SelectionTile {
       
       item.innerHTML = `
         <div class="session-info">
-          <div class="session-name" title="${session.name}">
-            <span class="truncate-text">${session.name}</span>
+          <div class="session-name" title="${safeName}">
+            <span class="truncate-text">${safeName}</span>
             ${session.isAutosave ? 
               `<span class="autosave-indicator" style="margin-left: 8px;">Auto</span>` 
               : ''}
           </div>
           <div class="session-date">${new Date(session.timestamp).toLocaleDateString()}</div>
-          <div class="session-dataset-row"><div class="session-dataset truncate-text" title="${session.datasetName || session.dataset}">${session.datasetName || session.dataset}</div></div>
+          <div class="session-dataset-row"><div class="session-dataset truncate-text" title="${safeDataset}">${safeDataset}</div></div>
         </div>
         ${panelPreview}
       `;

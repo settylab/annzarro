@@ -22,6 +22,7 @@ import { viewOf } from './utils/url-history.js';
 import { dropSkeleton, panelReady } from './utils/load-progress.js';
 import { orientRange, isFlipped, autorangeValue } from './panels/plot-utilities/plot-make-helper.js';
 import { TableResolver } from './utils/table-resolver.js';
+import { isSafeId, layoutWithSafeIds } from './utils/escape-html.js';
 
 const PanelManager = (function() {
     // Private variables
@@ -216,7 +217,9 @@ const PanelManager = (function() {
         let id;
         if (config.id) {
             // Check if this is a reopened panel (has the expected type prefix)
-            if (config.id.startsWith(type)) {
+            // an id becomes part of element ids, attributes and selectors, so one that carries
+            // anything but letters, digits, "_" and "-" is never reused
+            if (config.id.startsWith(type) && isSafeId(config.id)) {
                 id = config.id; // Keep the exact same ID for reopened panels
             } else {
                 id = `${type}-${Date.now()}`;
@@ -789,6 +792,8 @@ const PanelManager = (function() {
      */
     async function restoreLayout(layout, options = {}) {
         if (!layout) return;
+        // ids become part of element ids, attributes and selectors: a hand-written one is renamed
+        layout = layoutWithSafeIds(layout);
         
         console.log('Restoring layout:', layout);
         
