@@ -847,12 +847,14 @@ test('Largest dot: the slider runs 10 to 200, a typed share goes to 1000, and la
     assert.equal(largestAt(5000), largestAt(1000), 'a stored share past the ceiling draws at the ceiling');
 });
 
-test('the legend\'s smallest dot is off in 3D, which draws no size legend, and says why; it is on in 2D dots and absent in a heatmap', async () => {
+test('the size legend\'s controls are off in 3D, which draws no size legend, and say why; they are on in 2D dots and absent in a heatmap', async () => {
     const { fieldsOf, disabledOf } = await import('./helpers/plot-figures.mjs');
-    const field = fieldsOf('cell-gene').find((f) => f.id === 'legendDotMin');
-    assert.ok(field, 'it is a Plot Options field');
-    assert.equal(field.dflt, 4);
-    assert.equal(disabledOf(field, { mode: 'dots' }), '');
-    assert.equal(disabledOf(field, { mode: 'dots', view: '3d' }), 'Not drawn in 3D.');
-    assert.equal(field.when({ mode: 'heatmap' }), false, 'a heatmap has no size legend');
+    for (const id of ['sizeLegend', 'sizeTitle', 'legendDotMin']) {
+        const field = fieldsOf('cell-gene').find((f) => f.id === id);
+        assert.ok(field, `${id} is a Plot Options field`);
+        assert.equal(disabledOf(field, { mode: 'dots' }), '', id);
+        assert.equal(disabledOf(field, { mode: 'dots', view: '3d' }), 'Not drawn in 3D.', id);
+        assert.equal(field.when({ mode: 'heatmap' }), false, `${id}: a heatmap has no size legend`);
+    }
+    assert.equal(fieldsOf('cell-gene').find((f) => f.id === 'legendDotMin').dflt, 4);
 });

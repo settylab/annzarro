@@ -69,3 +69,18 @@ def test_the_count_plot_has_no_size_legend(page, served):
     cc._open(page, served, {cc.CC: cc._count(mode="bar", x=cc.CELL_TYPE, split=cc.CONDITION)})
     cc._drawn(page, "bar")
     assert page.evaluate("(s) => document.querySelector(s + ' .ccnt-plot').data.some(d => d.name === 'size legend')", cc.S) is False
+
+
+def test_in_3d_the_size_legend_rows_of_plot_options_are_greyed_with_the_reason_as_their_title(page, served):
+    _open_plot(page, served, view="3d")
+    _open_options(page)
+    for name in ("sizeLegend", "sizeTitle", "legendDotMin"):
+        box = _option(name)
+        page.wait_for_selector(box, state="attached")
+        assert page.is_disabled(box), name
+        assert page.get_attribute(box, "title") == "Not drawn in 3D.", name
+    # the same rows are live in 2D
+    _open_plot(page, served)
+    _open_options(page)
+    for name in ("sizeLegend", "sizeTitle", "legendDotMin"):
+        assert not page.is_disabled(_option(name)), name
