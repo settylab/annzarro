@@ -12,7 +12,7 @@
  * floor. The panel shows them in Plot Options and the status strip.
  */
 import { bandwidthOf, smooth1, smooth2 } from '../../utils/kde.js';
-import { levelLabelsOf, densityLayers } from '../../utils/count-plot-model.js';
+import { levelLabelsOf, densityLayers, baseOrder } from '../../utils/count-plot-model.js';
 import { scaleKeys } from './colour.js';
 import { pointTraces, pointsNote, POINT_SIZE } from './density-points.js';
 import { normalizeHex } from '../../utils/plot-theme.js';
@@ -131,7 +131,7 @@ export function densityFigure(config, table, opts) {
     notes.bandwidth = WORDS.bandwidth(hs.map((h) => shown(h.h)), adjustShown(adjust), names.length);
     if (floored) notes.floor = WORDS.floor;
 
-    const levels = sa >= 0 ? Array.from({ length: table.dims[sa] }, (_, s) => s) : [-1];
+    const levels = sa >= 0 ? baseOrder(table.axes[sa], table.dims[sa]) : [-1];
     const maps = sa >= 0 ? (opts.labels || levelLabelsOf(config, table, opts.titleOf)) : null;
     const labelOf = (s) => (maps && maps[sa] && maps[sa].get(table.axes[sa].levels[s])) || (s >= 0 ? table.axes[sa].levels[s] : '');
     const counts = levels.map((s) => countsOf(table, along, sa, s));
