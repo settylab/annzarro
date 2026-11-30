@@ -198,9 +198,6 @@ const dotsMode = (config) => !config || config.mode !== 'heatmap';
  * they always had: the dots' outline, the sections' gap and titles, the gene and group labels (in Axes), the legends'
  * switches and titles (in Legend), the totals (Annotations). The plot title is the common Text section's (`titles.plot`).
  */
-/** The plot is drawn in 3D (its stored view): what the size legend's controls are off in. */
-const in3d = (config) => !!config && config.view === '3d';
-
 const PLOT_OPTION_FIELDS = Object.freeze([
     { id: 'outlineColor', section: 'panel:dots', type: 'color', path: 'outline.color', label: WO.outlineColor, dflt: DEFAULT_OUTLINE.color, when: dotsMode },
     { id: 'outlineWidth', section: 'panel:dots', type: 'number', path: 'outline.width', label: WO.outlineWidth, dflt: DEFAULT_OUTLINE.width,
@@ -227,14 +224,14 @@ const PLOT_OPTION_FIELDS = Object.freeze([
     ...labels3dFields('axes'),
     { id: 'colorBar', section: 'legend', type: 'check', path: 'legend.colorBar', label: WO.colorBar, dflt: true },
     { id: 'sizeLegend', section: 'legend', type: 'check', path: 'legend.sizeLegend', label: WO.sizeLegend, dflt: true, when: dotsMode,
-        disabled: (c) => (in3d(c) ? WO.notIn3d : '') },
+        disabled: (c, env) => (drawnIn3d(c, env) ? WO.notIn3d : '') },
     { id: 'strips', section: 'legend', type: 'check', path: 'legend.strips', label: WO.strips, dflt: true },
     { id: 'colorTitle', section: 'legend', type: 'text', path: 'titles.color', label: WO.colorTitle, dflt: '', copy: false },
     { id: 'legendDotMin', section: 'legend', type: 'number', path: 'legendDotMin', label: WO.legendDotMin, dflt: 4, min: DOT_PX.min, max: DOT_PX.max, step: 1, when: dotsMode, help: WO.legendDotMinHelp,
         // the 3D drawing has bars and a colour bar only: no size legend for the setting to act on
-        disabled: (c) => (in3d(c) ? WO.notIn3d : '') },
+        disabled: (c, env) => (drawnIn3d(c, env) ? WO.notIn3d : '') },
     { id: 'sizeTitle', section: 'legend', type: 'text', path: 'titles.size', label: WO.sizeTitle, dflt: '', copy: false, when: dotsMode,
-        disabled: (c) => (in3d(c) ? WO.notIn3d : '') },
+        disabled: (c, env) => (drawnIn3d(c, env) ? WO.notIn3d : '') },
     { id: 'totals', section: 'panel:annotations', type: 'check', path: 'totals', label: WO.totals, dflt: false },
     { id: 'colorStrips', section: 'panel:annotations', type: 'select', path: 'colorStrips', label: WO.colorStrips, dflt: COLOR_STRIPS[0],
         choices: COLOR_STRIPS.map((v) => [v, WO.colorStripsChoice[v]]) }
