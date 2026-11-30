@@ -620,6 +620,26 @@ const countSets = Object.freeze({
         table: 'Cell table…', boolean: 'Boolean column…', levels: 'Levels of a column…', condition: 'Condition on a number…',
         group: `${capital(word.group)} of a ${word.grouping}…`
     }),
+    /** The Venn with Area reflects counts says how well its areas follow the counts (venn-area-082.md 3.2, 4.3): always, under the plot. */
+    fit: Object.freeze({
+        match: 'Areas match the counts.',
+        within: (pct) => `Areas match the counts within ${pct}% of the cells in the sets.`,
+        approximate: (pct) => `Areas are approximate, within ${pct}% of the cells in the sets.`,
+        large: (names) => `Drawn too large: ${names}.`,
+        small: (names) => `Drawn too small: ${names}.`,
+        poor: (pct) => `Areas do not follow the counts well (within ${pct}%).`,
+        notDrawn: (list, cells) => `Not drawn: ${list}, ${cells.toLocaleString('en-US')} cells.`,
+        cannot: (reason) => `Areas cannot follow these counts: ${reason}. Showing equal circles.`,
+        drawnOf: (area) => `drawn ${area} of the area`,
+        drawnOfCells: (area, cells) => `drawn ${area} of the area, ${cells} of the cells`,
+        mark: '\u2020',
+        poorTag: 'Poor fit',
+        poorTitle: 'These counts cannot be drawn to scale with circles.',
+        equalButton: 'Show equal circles',
+        equalStep: 'show equal circles',
+        notDrawnTag: 'Regions not drawn',
+        setSized: (letter, name, size) => `${letter} \u00B7 ${name} (${size.toLocaleString('en-US')})`
+    }),
     tooMany: (max) => `UpSet shows up to ${max} ${plural.set}.`,
     cells: (n) => `${n.toLocaleString('en-US')} cells`,
     noValue: (n) => `${n.toLocaleString('en-US')} without a value, counted as out`,

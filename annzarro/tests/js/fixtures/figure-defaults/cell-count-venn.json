@@ -122,11 +122,11 @@
     "y": 1.47,
     "xref": "x",
     "yref": "y",
-    "text": "A · in Table 1",
+    "text": "A · in Table 1 (1,600)",
     "showarrow": false,
     "captureevents": true,
     "xanchor": "right",
-    "hovertext": "A · in Table 1",
+    "hovertext": "A · in Table 1 (1,600)",
     "font": {
      "size": 14,
      "color": "#000000"
@@ -137,11 +137,11 @@
     "y": 1.47,
     "xref": "x",
     "yref": "y",
-    "text": "B · cell_type is T cell…",
+    "text": "B · cell_type is T cell… (1,800)",
     "showarrow": false,
     "captureevents": true,
     "xanchor": "left",
-    "hovertext": "B · cell_type is T cell, NK",
+    "hovertext": "B · cell_type is T cell, NK (1,800)",
     "font": {
      "size": 14,
      "color": "#000000"
@@ -152,11 +152,11 @@
     "y": -1.77,
     "xref": "x",
     "yref": "y",
-    "text": "C · Cd3e > 0.5 (logged_…",
+    "text": "C · Cd3e > 0.5 (logged_… (2,200)",
     "showarrow": false,
     "captureevents": true,
     "xanchor": "center",
-    "hovertext": "C · Cd3e > 0.5 (logged_counts)",
+    "hovertext": "C · Cd3e > 0.5 (logged_counts) (2,200)",
     "font": {
      "size": 14,
      "color": "#000000"
