@@ -923,3 +923,25 @@ test('a consumer of a grouping is told when the grouping upstream is reordered',
     await w.fire();
     assert.ok(h.states.length > told, 'the outer grouping redraws with the new order, as it does for a colour');
 });
+
+test('two groupings of the same column share one reply and each keeps its own names, the same array at every ask', async () => {
+    const w = world();
+    w.grouping('g1', 'Grouping 1', [obs('cell_type')]);
+    w.grouping('g2', 'Grouping 2', [obs('cell_type', { labels: { 'c:B cell': 'B' } })]);
+    const h1 = w.watch('g1', { codes: true });
+    const h2 = w.watch('g2', { codes: true });
+    await settle();
+    await w.drain();
+    const reply = h1.read().values.reply;
+    assert.ok(reply && h2.read().values.reply === reply, 'one computation answers both: the reply is shared');
+    // asking for one then the other then the first again: each answer is its own and the same object each time (it was made
+    // again at every ask, the two taking the one cache entry from each other, so no answer was ever the one before)
+    const first = w.sources.namesOf('g1', reply);
+    const second = w.sources.namesOf('g2', reply);
+    assert.deepEqual(first, ['B cell', 'T cell']);
+    assert.deepEqual(second, ['B', 'T cell']);
+    assert.equal(w.sources.namesOf('g1', reply), first);
+    assert.equal(w.sources.namesOf('g2', reply), second);
+    assert.equal(w.sources.orderOf('g1', reply), w.sources.orderOf('g1', reply));
+    assert.equal(w.sources.coloursOf('g2', reply), w.sources.coloursOf('g2', reply));
+});
