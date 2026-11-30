@@ -84,6 +84,12 @@ const phrase = Object.freeze({
  * The words of the Cell-Gene Plot's values (UX 3.2 to 3.3): statistic names, the scale select and the titles it gives
  * a colour bar, the two lists of a gene-set row's aggregations, and the words of the CSV export.
  */
+/**
+ * The name of the pop-over that sets how the plotted value is shown (color map and range, printed numbers, dot sizes), one key for
+ * the Cell-Gene Plot's and the Cell Count Plot's button and title (A5 M7a, operator 2026-11-29). Nothing else spells it.
+ */
+const valuesMenu = Object.freeze({ name: 'Values', button: 'Values ▾' });
+
 const cellGene = Object.freeze({
     statistic: Object.freeze({
         zscore_mean: 'Z-score mean',
@@ -290,8 +296,8 @@ const cellGene = Object.freeze({
         /** The strips' legend, past the levels it has room for. */
         more: (n) => `+ ${fmt(n)} more`,
         // 0.8.0 WP-2: Cluster ▾, Color ▾ and Plot Options as pop-overs (design note options-ux-080, decisions c to g)
-        colorMenu: 'Color ▾',
-        popoverTitle: Object.freeze({ cluster: 'Cluster', color: 'Color', plotOptions: 'Plot Options' }),
+        colorMenu: valuesMenu.button,
+        popoverTitle: Object.freeze({ cluster: 'Cluster', color: valuesMenu.name, plotOptions: 'Plot Options' }),
         reverse: 'Reverse',
         dendrogramGenes: 'Genes',
         dendrogramGroups: 'Groups',
@@ -521,11 +527,11 @@ const countPlot = Object.freeze({
     }),
     adjustProblem: 'Enter a number from 0.1 to 10.',
     /**
-     * The Color pop-over, named as the Cell-Gene Plot's (A5 M7a): the colour map, Reverse, the range (of the colour scale, or of a
+     * The Values pop-over, named as the Cell-Gene Plot's, `valuesMenu` (A5 M7a): the colour map, Reverse, the range (of the colour scale, or of a
      * density) and the palette of a Color by's levels. The Cell points' size and opacity are Plot Options' Points section.
      */
     colour: Object.freeze({
-        button: 'Color', title: 'Color', pointsSection: 'Points', sectionMap: 'Color map', sectionRange: 'Color range', map: 'Map', reverse: 'Reverse', min: 'Min', max: 'Max', center: 'Center', auto: 'auto',
+        button: valuesMenu.name, title: valuesMenu.name, pointsSection: 'Points', sectionMap: 'Color map', sectionRange: 'Color range', map: 'Map', reverse: 'Reverse', min: 'Min', max: 'Max', center: 'Center', auto: 'auto',
         densityRange: 'Density range', points: 'Cell points', pointSize: 'Point size (px)', pointOpacity: 'Point opacity', pointFade: 'Density as opacity',
         palette: 'Level palette', paletteDefault: 'Default', reset: 'Reset',
         problem: 'Enter a number, or leave it empty for automatic.',
@@ -823,4 +829,4 @@ const plotPanel = Object.freeze({
     view3dOnHelp: 'The plot is in 3D; click to go back to 2D'
 });
 
-export const VOCABULARY = Object.freeze({ aggregation, plotPanel, range, view3d, word, plural, never, phrase, count, cellGene, countPlot, countSets, cellExport, progress, reasons, reference, gateRefusal, table, sourceType });
+export const VOCABULARY = Object.freeze({ valuesMenu, aggregation, plotPanel, range, view3d, word, plural, never, phrase, count, cellGene, countPlot, countSets, cellExport, progress, reasons, reference, gateRefusal, table, sourceType });

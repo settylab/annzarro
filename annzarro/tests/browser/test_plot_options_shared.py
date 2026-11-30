@@ -23,6 +23,7 @@ if os.environ.get("ANNZARRO_REQUIRE_BROWSER") == "1":
 else:
     playwright = pytest.importorskip("playwright.sync_api")
 
+from annzarro.tests.browser.popover_standard import values_menu  # noqa: E402
 from annzarro.tests.browser.test_cell_gene_panel import (  # noqa: E402,F401 (the fixtures)
     served, page, _url, _plot, _sig, P, TP, S1, GENES)
 from annzarro.tests.browser.test_memory_guard import until  # noqa: E402
@@ -284,7 +285,7 @@ def test_plot_options_is_the_last_toolbar_button_and_undo_sits_just_before_it(pa
     [actions] [menus] ... [Undo] [Plot Options]. WP-5b adds the Cell Plot and the Gene Plot here."""
     if which == "cell-gene":
         _cg(page, served)
-        tile, first = TP, ["3D", "Swap axes", "Cluster ▾", "Color ▾"]  # Swap axes joined the row (operator, 2026-11-24)
+        tile, first = TP, ["3D", "Swap axes", "Cluster ▾", values_menu(page)[1]]  # Swap axes joined the row (operator, 2026-11-24)
     else:
         _cc(page, served)
         tile, first = SC, ["Save as grouping"]

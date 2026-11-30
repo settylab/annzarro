@@ -263,7 +263,7 @@ actions.register({
         let _notes = null;
         /** A switch of view by the X axis type, said once (controls-model.js viewForX, histogramFallback); cleared by the next edit */
         let _viewNote = '';
-        /** The numbers the colour scale is drawn over (the Color pop-over's range sliders) */
+        /** The numbers the colour scale is drawn over (the Values pop-over's range sliders) */
         let _colourData = null;
         let _drawSerial = 0;
         /** The kind of figure last drawn (mode and how each axis ticks): a change of it is drawn on a clean plot */

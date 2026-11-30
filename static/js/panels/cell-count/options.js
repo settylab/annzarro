@@ -19,7 +19,7 @@ const onPoints = (config) => pointsUse(config || {}).points;
 const onFade = (config) => pointsUse(config || {}).fade;
 
 const FIELDS = Object.freeze([
-    // the stored keys are the ones the Color pop-over's Cell points always wrote, at the top of the configuration, so a link made
+    // the stored keys are the ones the Values pop-over's Cell points always wrote, at the top of the configuration, so a link made
     // before opens the same; a view, not a look (`look: false`), and not carried by Apply to other panels
     { id: 'pointSize', section: 'panel:points', type: 'number', path: 'pointSize', label: CL.pointSize, dflt: 3, min: 1, max: 12, step: 1, copy: false, look: false, when: onPoints },
     { id: 'pointOpacity', section: 'panel:points', type: 'number', path: 'pointOpacity', label: CL.pointOpacity, dflt: 1, min: 0.05, max: 1, step: 0.05, copy: false, look: false, when: onPoints },

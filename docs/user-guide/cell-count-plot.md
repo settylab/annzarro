@@ -32,7 +32,7 @@ works at 100 thousand and at 100 million cells, with no large-plot mode of its o
 | **Fade by its fraction** | Under the most frequent level's factor, in a 2D histogram or heatmap |
 | **Save as grouping** | On the toolbar: turns the plot's bars into a {doc}`cell-grouping` |
 | **3D** | On the toolbar, after **Save as grouping**: draws the plot as bars on a grid (below); shown only where the mode has bars to draw (hidden elsewhere), and greyed out with its reason above the bar limit |
-| **Color ▾** | On the toolbar, where the plot has a colour scale, colours levels, or is a 2D density (below) |
+| **Values ▾** | On the toolbar, where the plot has a colour scale, colours levels, or is a 2D density (below) |
 | **Undo** | Undoes the last change |
 | **Plot Options** | On the toolbar, last: the look of the figure, its export and **Download CSV** (below) |
 
@@ -53,11 +53,11 @@ leaves the panel's layout as it is and closes with its button, its **×**, Escap
 A legend with more levels than **Entries, at most** lists the first ones and a last line "+ 3 more"; every level is still
 drawn, and a click on an entry still hides its bars. A pie's slices listed this way are not hidden by a click.
 
-**Pop-overs.** **Choose levels**, the binning line and **Color ▾** open small windows over the plot. They never change the
+**Pop-overs.** **Choose levels**, the binning line and **Values ▾** open small windows over the plot. They never change the
 size of the panel or move the plot, and a change in one applies at once, as one undo step. **Escape**, a click outside or
 the **×** closes them, and **Escape** puts the focus back on the button that opened it. Only one is open at a time.
 
-**Color.** **Color ▾** is named and laid out as the Cell-Gene Plot's: a **Color map** section (**Map**, **Reverse**), a **Color range**
+**Values.** **Values ▾** is named and laid out as the Cell-Gene Plot's: a **Color map** section (**Map**, **Reverse**), a **Color range**
 section (**Min**, **Max**, **Center**), then the plot's own, the **Level palette**. It holds the colour scale and palette and the density range; the Cell points'
 size and opacity are in Plot Options, under **Points**. It shows when a colour scale or a palette applies: a 2D histogram, a 2D density, a heatmap's number, an UpSet
 coloured by Count, a fraction or a statistic, and any plot with a Color by. It holds the **Map** (Viridis by default), **Reverse**,
@@ -70,9 +70,9 @@ is then the cell count that gets the full colour of every level. For a 2D densit
 ```{figure} ../_static/screens/user-guide/count-display.png
 :class: screenshot
 :width: 35%
-:alt: The Color pop-over of a 2D histogram: a Color map section with Map Viridis and Reverse, and a Color range section with Min, Max and Center boxes that read the values drawn, and Reset.
+:alt: The Values pop-over of a 2D histogram: a Color map section with Map Viridis and Reverse, and a Color range section with Min, Max and Center boxes that read the values drawn, and Reset.
 
-**Color ▾** of a 2D histogram: the colour map and its range. An unset box says what the plot draws.
+**Values ▾** of a 2D histogram: the colour map and its range. An unset box says what the plot draws.
 ```
 
 **Colours.** The bars, slices and curves of a **Color by** input are in the colours of its levels: a column's stored
@@ -95,7 +95,7 @@ The nine modes, left to right and top to bottom: **Bar**, **Histogram**, **Pie**
 |---|---|---|---|
 | **Bar** | X (categorical or binned), Color by | Cells per level, and per level of Color by | Bars, vertical or horizontal |
 | **Histogram** | X numeric, Color by | As bar, 50 equal-width bins by default | Bars at their bins' values (or evenly, for log and other bins), without gaps, in the number's order; stacked, overlaid or filled |
-| **Pie** | Slices (categorical or binned) | Cells per level; the 12 largest are slices and the rest one more | A pie, or a ring. Printed numbers sit at one distance from the centre, the middle of a ring's band (three quarters of the radius, in a pie too), so **Ring** moves none of them; a slice under 3% of the cells shows its number in its hover only. **Names** prints each slice's category or bin name on it, above the number when both are shown (with **Labels** set to None, the names alone); a name longer than 18 characters is cut on the slice and whole in the hover. Slices that are categories take their level colours and are listed in the legend, which follows **Plot Options** (**Show legend**, position, columns and the entry cap). Slices that are bins of a number are coloured by the bin's value on the colour map of **Color ▾** (the bin's centre, or its order when the bins are drawn evenly: log, equal-count and manual bins), with a colour bar in place of the legend and **Min**, **Max** and **Center** boxes; **Slice colors** in **Color ▾** changes this to the level palette, which brings the legend back |
+| **Pie** | Slices (categorical or binned) | Cells per level; the 12 largest are slices and the rest one more | A pie, or a ring. Printed numbers sit at one distance from the centre, the middle of a ring's band (three quarters of the radius, in a pie too), so **Ring** moves none of them; a slice under 3% of the cells shows its number in its hover only. **Names** prints each slice's category or bin name on it, above the number when both are shown (with **Labels** set to None, the names alone); a name longer than 18 characters is cut on the slice and whole in the hover. Slices that are categories take their level colours and are listed in the legend, which follows **Plot Options** (**Show legend**, position, columns and the entry cap). Slices that are bins of a number are coloured by the bin's value on the colour map of **Values ▾** (the bin's centre, or its order when the bins are drawn evenly: log, equal-count and manual bins), with a colour bar in place of the legend and **Min**, **Max** and **Center** boxes; **Slice colors** in **Values ▾** changes this to the level palette, which brings the legend back |
 | **2D histogram** | X and Y numeric, Color by up to 8 levels | Cells per pair of bins, 100 × 100 by default, per level of Color by | Rectangles; with Color by, one layer per level |
 | **Heatmap** | X and Y (categorical or binned) | Cells per pair of levels | Rectangles, with values printed if asked |
 | **Density** | X numeric, Color by | 512 bins per level of Color by, smoothed in the browser | Curves |
@@ -162,7 +162,7 @@ Axis titles name the source and layer ("Mean of Mrpl15 · logged_counts", "Fract
 the levels of the Color by. It is a view, not a mode, so the inputs, bins, levels, order and statistics stay as they are,
 and pressing **3D** again returns to the 2D plot. Turning it on or off is one step of **Undo**.
 
-- **Colour.** A bar has the colour its rectangle has in 2D: the same colour map, **Reverse** and range from **Color ▾**,
+- **Colour.** A bar has the colour its rectangle has in 2D: the same colour map, **Reverse** and range from **Values ▾**,
   and the same colour bar. A bar plot's bars are coloured by the value they show, on the scale, as a 2D histogram's are.
   Colouring by the **Most frequent level** draws each bar in that level's colour and lists the levels in the legend.
 - **3D height** appears under **Color** while 3D is on. **Same as Color**, the default, draws the colour's numbers as
@@ -217,7 +217,7 @@ status line says why.
 With a **Color by** the default is *Filled isolines* with *Isolines*: each group in its own color, its bands stepping up
 from transparent, on **one set of density levels shared by all groups**, so a band means the same density in every
 group, and a group with little density stays faint beside a dense one. The layers blend where groups overlap. With one
-group the default is *Filled isolines* in a color map: **Color ▾** sets the map, **Reverse** and the **Min** and **Max**
+group the default is *Filled isolines* in a color map: **Values ▾** sets the map, **Reverse** and the **Min** and **Max**
 of the scale, and a color bar always shows the full scale, even when only isolines are drawn. Over *Density as opacity*, one group's filled isolines are drawn at
 reduced opacity so the image shows through. With **Scale curves by level size** off, each group's density has an area
 of 1; with it on, a group is weighted by its share of the cells. A link made with the earlier *As an image* or *contours*
@@ -297,7 +297,7 @@ Each change is one **Undo** step, a setting is kept in the link only when it is 
 the labels as shown. A link made before these controls draws as it did, with equal circles. **UpSet**
 draws 2 to 16 sets: each bar is an exclusive intersection, so every cell is counted in exactly one bar. The bars are one
 neutral colour; **Color** offers **None** (the default, one colour for every bar) and **Count**, which colours each bar by
-its count on the colour scale and shows a colour bar, besides a fraction or a statistic. **Color ▾** sets the map and range. **Sort** (**By size** or **By degree**), **Show top** (40 by default) and **Minimum size** choose
+its count on the colour scale and shows a colour bar, besides a fraction or a statistic. **Values ▾** sets the map and range. **Sort** (**By size** or **By degree**), **Show top** (40 by default) and **Minimum size** choose
 the bars, and the plot states the fraction of cells in the bars not shown. At 16 sets **Add set** is disabled: "UpSet
 shows up to 16 sets."
 

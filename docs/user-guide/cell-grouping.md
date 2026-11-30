@@ -223,7 +223,7 @@ group's swatch in the group list, or press **Enter** or **Space** on a focused r
 own; it wins over everything else. That colour is kept under the group's generated name (its level labels joined by
 the separator), not its place in the list: when another dataset, another factor or moved bins leave no group of that
 name, the colour applies to no group and is kept, and it applies again as soon as a group of that name is back. A Cell Count
-Plot's level palette (under its **Color ▾** button) and a Cell Plot's own palette select still recolour that plot alone.
+Plot's level palette (under its **Values ▾** button) and a Cell Plot's own palette select still recolour that plot alone.
 
 The settings are stored in the recipe (`colors` for palettes, `groupOverrides` for single groups, only what is not at
 its default), so a link or a panel set carries them and a link made before colours existed opens unchanged. They are no

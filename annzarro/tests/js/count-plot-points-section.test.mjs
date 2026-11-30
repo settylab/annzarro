@@ -1,5 +1,5 @@
 /**
- * The Count Plot's Cell points are Plot Options' Points section, and its Color pop-over is named as the Cell-Gene Plot's
+ * The Count Plot's Cell points are Plot Options' Points section, and its Values pop-over is named as the Cell-Gene Plot's
  * (A5 M7a, plot unification M7, design 3.4 and Q3): one name, one section order, and the stored keys of the points unchanged
  * (`pointSize`, `pointOpacity`, `pointFade`), so a link made before opens and draws the same.
  *
@@ -20,15 +20,18 @@ const KIND = 'cell-count';
 const field = (id) => S.fieldOf(KIND, id);
 const two = { mode: 'density2d', x: obs('a'), y: obs('b') };
 
-test('the Count Plot\'s Color pop-over is named Color, as the Cell-Gene Plot\'s, and no string of it says Display', () => {
+test('both panels name the pop-over from the one key `valuesMenu`, and no string of it says Display', () => {
     const C = VOCABULARY.countPlot.colour;
-    assert.equal(C.button, 'Color');
-    assert.equal(C.title, 'Color');
-    assert.equal(C.title, VOCABULARY.cellGene.options.popoverTitle.color);
-    for (const [key, text] of Object.entries(C)) assert.ok(!/display/i.test(String(text)), `${key}: ${text}`);
+    const K = VOCABULARY.valuesMenu;
+    assert.equal(C.button, K.name);
+    assert.equal(C.title, K.name);
+    assert.equal(VOCABULARY.cellGene.options.popoverTitle.color, K.name);
+    assert.equal(VOCABULARY.cellGene.options.colorMenu, K.button);
+    assert.equal(K.button, `${K.name} ▾`);
+    for (const text of [K.name, K.button, ...Object.values(C).map(String)]) assert.ok(!/display/i.test(text), text);
 });
 
-test('both Color pop-overs start with the same two sections: Color map, then Color range', () => {
+test('both pop-overs start with the same two sections: Color map, then Color range', () => {
     const C = VOCABULARY.countPlot.colour;
     const G = VOCABULARY.cellGene.options.heading;
     assert.deepEqual([C.sectionMap, C.sectionRange], ['Color map', 'Color range']);

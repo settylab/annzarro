@@ -276,8 +276,8 @@ pan and camera buttons at the top right of a plot, which show when the pointer i
 |---|---|
 | Cell Plot | **3D**, **Equal aspect**, **Highlight Focused Cell** · **Undo**, **Plot Options** |
 | Gene Plot | **3D**, **Equal aspect**, **Highlight Focused Gene** · **Undo**, **Plot Options** |
-| Cell-Gene Plot | **3D**, **Swap axes**, **Cluster ▾**, **Color ▾** · **Undo**, **Plot Options** |
-| Cell Count Plot | **Save as grouping**, **3D**, **Color ▾** · **Undo**, **Plot Options**. Save is hidden where it cannot save, 3D outside the modes that have bars, and **Color ▾** when nothing applies |
+| Cell-Gene Plot | **3D**, **Swap axes**, **Cluster ▾**, **Values ▾** · **Undo**, **Plot Options** |
+| Cell Count Plot | **Save as grouping**, **3D**, **Values ▾** · **Undo**, **Plot Options**. Save is hidden where it cannot save, 3D outside the modes that have bars, and **Values ▾** when nothing applies |
 | Cell Grouping | **Add factor ▾**, **Methods ▾**, **Settings**, **Undo** |
 | Gene Signature | The status row has **Methods ▾** and **Distribution**; the search row has **Search genes**, **.\*** (regular expression), **Aa** (match case) and **Tick all**; the add row has **Add as** (**Up** or **Down**, with Up/Down on), **+ GENE (focused)**, **Paste or upload**, **Add from ▾** and **Up/Down**; the list bar has **All genes** and **Selected**, **Undo** and **Clear** |
 | Cell Table | **Methods ▾**, **Undo**, **Export CSV**, **Apply Changes** |

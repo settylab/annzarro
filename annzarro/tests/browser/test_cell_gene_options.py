@@ -8,7 +8,7 @@ The store is the grouping fixture (tests/core/grouping_store.py): 1,200 cells, c
     grouping of two factors or more; the line naming the linkage and distance; clustering reorders the drawing and asks
     for nothing; a row left out is counted in the rows-left-out sentence and drawn last (UX 3.4, CXG-22 to CXG-24).
 2.  Ward while correlation is set switches Distance to Euclidean and says so, with Undo (Q2).
-3.  Color ▾ and Plot Options reach the drawing and ask for nothing: totals, section titles, the strips' legend, the
+3.  Values ▾ and Plot Options reach the drawing and ask for nothing: totals, section titles, the strips' legend, the
     color scale and center, the scaling help line with the pooled note.
 4.  Download CSV, in Plot Options ▸ Export (UX 7, CXG-20; Show as table is gone, WP-2).
 5.  A newly added section shows progress on its own rows while the others stay drawn (CXG-18).

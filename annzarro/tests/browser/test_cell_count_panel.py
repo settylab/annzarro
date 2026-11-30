@@ -656,7 +656,7 @@ def test_one_group_2d_density_layers_take_the_color_menu_settings(page, served, 
 
 # ------------------------------------------------------------------ the Cell points layer of a 2D density
 
-# the points' size, opacity and density fade are Plot Options' Points section (A5 M7a), at the keys the Color pop-over used to write
+# the points' size, opacity and density fade are Plot Options' Points section (A5 M7a), at the keys the Values pop-over used to write
 PLOT_OPTIONS = "[data-popover='plot-options']"
 POINT_SIZE, POINT_OPACITY, POINT_FADE = (f"{PLOT_OPTIONS} [data-option='{k}']" for k in ("pointSize", "pointOpacity", "pointFade"))
 
@@ -826,7 +826,7 @@ def test_cell_points_reload_when_an_edit_makes_new_groups_the_old_codes_do_not_h
         .map(t => String(t.marker.color).replace(/, [\\d.]+\\)$/, ')'))).size === 3""", S, timeout=60)
 
 
-# ------------------------------------------------------------------ the Color pop-over of a 2D density
+# ------------------------------------------------------------------ the Values pop-over of a 2D density
 
 def _layer_state(page):
     return page.evaluate("(id) => (window.PanelManager.getPanel(id).getConfig().layers || null)", CC)
@@ -913,7 +913,7 @@ def test_point_size_and_opacity_are_in_the_points_section_of_plot_options_and_st
     # the density as the points' opacity is an option under a Color by
     page.check(POINT_FADE)
     _drawn(page, "density2d", "c.pointFade === true")
-    # and the Color pop-over no longer holds them
+    # and the Values pop-over no longer holds them
     page.keyboard.press("Escape")
     _pop(page)
     assert not page.locator("[data-popover='color'] .ccnt-point-size, [data-popover='color'] .ccnt-point-opacity, [data-popover='color'] .ccnt-point-fade").count()
@@ -946,7 +946,7 @@ def test_an_old_link_with_point_settings_draws_the_same_traces_and_the_section_s
 
 
 @pytest.mark.parametrize("split", [True, False])
-def test_the_density_range_is_in_the_color_pop_over_with_auto_hints_and_a_reset(page, served, split):
+def test_the_density_range_is_in_the_values_pop_over_with_auto_hints_and_a_reset(page, served, split):
     _open(page, served, {CC: _points_config(split, layers={"fill": True, "image": True})})
     _drawn(page, "density2d")
     _pop(page)
