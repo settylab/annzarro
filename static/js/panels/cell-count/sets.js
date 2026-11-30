@@ -207,7 +207,7 @@ function mount(host, ctx) {
         const reply = snap.values.reply;
         const names = groupSources().sources.namesOf(gid, reply);
         const generated = groupSources().sources.coloursOf(gid, reply).generated;
-        // a group that is turned off is no group to choose (its cells still count in every rest)
+        // a group that is turned off is no group to choose (its cells are left out of every plot that uses the grouping)
         const off = offOf(gid);
         return reply.groups.map((g, i) => ({ key: g.key, name: names[i], alt: generated[i] })).filter((g) => !off.has(canonKey(g.key)));
     }
@@ -290,7 +290,8 @@ function mount(host, ctx) {
     function drawnSetOf(set) {
         if (!drawn.plot) return null;
         const at = drawn.sets.findIndex((s) => wireOf(s) === wireOf(set));
-        return at >= 0 ? drawn.plot.sets[at] : null;
+        // a set that is left out of the plot (its group is off) has no drawn set: sets carry their place in the config
+        return at >= 0 ? drawn.plot.sets.find((s) => s.index === at) || null : null;
     }
 
     // ---------------------------------------------------------------- commits

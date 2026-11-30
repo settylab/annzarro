@@ -1,8 +1,8 @@
 /**
- * The codes of a grouping's reply as the groups that are shown see them (group-states-082.md 2): the cells of a group that is
- * turned off are cells in no group (the codes' missing value), for what is DRAWN or LISTED per cell (a Cell Plot's colour, a
- * cell table's column, the export of cells). What is COUNTED reads the reply and the grouping's own codes, which are never
- * changed: a copy is made only when a group is off, once per codes and order.
+ * What the cells of a group that is turned off are, for what reads the grouping's codes per cell (group-off-rev3-082.md 1):
+ * a plot does not draw them (`hiddenCells`, a mask of the cells to leave out), and a table column or the export of cells keeps
+ * the row with the cell in no group (`shownCodes`, the codes' missing value). The grouping's own codes are never changed: a
+ * copy or a mask is made only when a group is off, once per codes and order.
  *
  * Pure, so Node tests cover it.
  */
@@ -32,4 +32,28 @@ export function shownCodes(codes, ord, MISSING) {
     for (let i = 0; i < codes.length; i++) out[i] = hidden[codes[i]] ? MISSING : codes[i];
     SHOWN.set(codes, { ord, codes: out });
     return out;
+}
+
+/** codes -> {ord, hide}: the last mask made. */
+const HIDDEN = new WeakMap();
+
+/**
+ * The cells a plot leaves out because their group is off: a mask, 1 for a cell of a group that is off, 0 for every other cell,
+ * a cell in no group included (it keeps its gray "Not in any group" trace).
+ * @param {ArrayBufferView} codes
+ * @param {Object} ord - `orderOf`'s result
+ * @param {number} MISSING
+ * @returns {?Uint8Array} null when no group is off
+ */
+export function hiddenCells(codes, ord, MISSING) {
+    const off = offIndexes(ord);
+    if (!off.length) return null;
+    const was = HIDDEN.get(codes);
+    if (was && was.ord === ord) return was.hide;
+    const hidden = new Uint8Array(MISSING + 1);
+    for (const index of off) if (index <= MISSING) hidden[index] = 1;
+    const hide = new Uint8Array(codes.length);
+    for (let i = 0; i < codes.length; i++) hide[i] = hidden[codes[i]];
+    HIDDEN.set(codes, { ord, hide });
+    return hide;
 }

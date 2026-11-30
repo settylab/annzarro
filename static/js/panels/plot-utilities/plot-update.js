@@ -475,7 +475,7 @@ async function updateNow(plotContainer, data, settings, refreshPlot, options = {
                 // Process categories to create traces for each category, from
                 // the same masked points as the full render: with Hide NaN on,
                 // the points it counted as hidden must not be drawn under NA.
-                const shownData = (settings.hideNaN || settings.hideOutliers)
+                const shownData = (settings.hideNaN || settings.hideOutliers || filterStats.offHidden > 0)
                     ? applyFilterMask(data, indexMask) : data;
                 const categoricalTraces = processCategories(settings, shownData, catValues, customColors);
                 
@@ -1022,6 +1022,9 @@ export async function loadColorDataAndUpdatePlot(
             data.colorGroupNames = colorData.groupNames || null;
             // what the legend calls the points without a category: a provider's own words ('Not in any group'), else 'NA'
             data.colorMissingLabel = colorData.missingLabel || null;
+          // the cells of a group that is turned off in the grouping are not drawn: 1 = leave out (createFilterMask)
+          data.colorHide = colorData.hide || null;
+          data.colorHideInfo = colorData.hideInfo || null;
             // Colour DESCRIBES the points (see ROLE). Without this the panel
             // kept announcing the PREVIOUS colour column's coverage -- and, on
             // a refocus, said nothing about a varp/obsp/layer row that came back

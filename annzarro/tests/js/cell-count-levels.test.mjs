@@ -71,3 +71,22 @@ test('more than 200 levels: 200 rows and a search that finds the rest', () => {
     assert.deepEqual(hit.rows.map((r) => r.id), ['g:249']);
     assert.ok(!hit.limited);
 });
+
+const withOff = { levels: ['g:C', 'g:A', 'g:B'], counts: [5, 9, 3], order: ['g:A', 'g:E', 'g:B', 'g:C'], off: ['g:B'], offIn: 'Cell types' };
+
+test('a group that is off is not tickable: it comes last under its own heading with its cells, and the others keep their order', () => {
+    const rows = L.countLevelRows({ source: { type: 'cell-group', key: 'G' } }, withOff, labels);
+    assert.deepEqual(rows.map((r) => [r.id, r.tickable, r.ticked, r.n, !!r.off]),
+        [['g:A', true, true, 9, false], ['g:E', true, true, 0, false], ['g:C', true, true, 5, false], ['g:B', false, null, 3, true]]);
+    assert.equal(rows[3].offIn, 'Cell types');
+    assert.equal(L.emptyTicked(rows), 1, 'only the group that is on and has 0 cells');
+});
+
+test('ticking never writes a group that is off into the kept list, and a stored list that holds one keeps it', () => {
+    const p = { source: { type: 'cell-group', key: 'G' } };
+    assert.deepEqual(L.countTick(p, withOff, 'g:E', false).levels, ['g:A', 'g:C'], 'the off group is not in the list it writes');
+    assert.equal(L.countTick(L.countTick(p, withOff, 'g:E', false), withOff, 'g:E', true).levels, undefined, 'all that can be ticked: no list at all');
+    const stored = { ...p, levels: ['g:A', 'g:B', 'g:C'] };
+    assert.deepEqual(L.countTick(stored, withOff, 'g:C', false).levels, ['g:A', 'g:B'], 'a stored one stays: it applies again when the group is turned on');
+    assert.deepEqual(L.countTick(stored, withOff, 'g:E', true).levels, ['g:A', 'g:E', 'g:B', 'g:C']);
+});

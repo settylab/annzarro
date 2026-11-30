@@ -564,6 +564,8 @@ const countPlot = Object.freeze({
         noValue: (n, name) => `${fmt(n)} without a value for ${name}`,
         outside: (n) => `${fmt(n)} outside the range`,
         leftOut: (n) => `${fmt(n)} in ${plural.level} left out`,
+        off: (groups, title, cells) => `${groups === 1 ? '1 group' : `${fmt(groups)} groups`} of '${title}' ${groups === 1 ? 'is' : 'are'} turned off: ${fmt(cells)} cells not counted`,
+        offGap: (groups, title) => `${groups === 1 ? '1 group' : `${fmt(groups)} groups`} of '${title}' turned off`,
         join: ' · '
     }),
     /** Save as grouping (CNT-7, UX 4.7). */
@@ -870,18 +872,19 @@ const orderInList = Object.freeze({
     }),
     off: Object.freeze({
         turnOff: 'Turn off', turnOn: 'Turn on',
-        turnOffTitle: 'Do not show this group in plots and lists. Its cells still count in the rest of the other groups.',
+        turnOffTitle: 'Leave this group out of every plot that uses the grouping. Its cells are not drawn or counted there and are not in the rest of other groups. Tables keep them, in no group.',
         turnOnTitle: 'Show this group in plots and lists again.',
         collectedTitle: 'The collected small group is controlled in Settings, Small groups.',
         offIn: (by) => `Off in ${by.map((t) => `'${t}'`).join(', ')}. Turn it on there.`,
+        levelsHeading: (title) => `Turned off in '${title}'`, openGrouping: 'Open grouping',
         shownHeader: 'Shown', shownYes: 'yes', shownNo: 'no',
         hoverOff: (name) => `${name} (turned off)`,
         tag: 'Group off', groupOffText: (name, grouping) => `'${name}' is turned off in '${grouping}'.`,
         mark: 'off', foot: (n) => `${fmt(n)} off`,
-        rowTitle: (name, cells, at, n) => `${name}: off, ${fmt(cells)} ${cells === 1 ? 'cell' : 'cells'}; they still count in the rest of other groups; position ${fmt(at)} of ${fmt(n)}`,
+        rowTitle: (name, cells, at, n) => `${name}: off, ${fmt(cells)} ${cells === 1 ? 'cell' : 'cells'} left out of plots, counts and every rest; position ${fmt(at)} of ${fmt(n)}`,
         status: (n, cells) => `${n === 1 ? '1 group' : `${fmt(n)} groups`} off (${fmt(cells)} cells)`, allOff: 'Every group is off.',
         said: Object.freeze({
-            off: (name, cells) => `Turned off ${name}. Its ${fmt(cells)} cells still count in the rest.`, on: (name) => `Turned on ${name}.`,
+            off: (name, cells) => `Turned off ${name}. Its ${fmt(cells)} cells are left out of plots, counts and every rest.`, on: (name) => `Turned on ${name}.`,
             all: (n) => (n === 1 ? '1 group turned on.' : `${fmt(n)} groups turned on.`)
         }),
         undo: Object.freeze({ off: (name) => `turn off group ${name}`, on: (name) => `turn on group ${name}`, all: 'turn all groups on' })

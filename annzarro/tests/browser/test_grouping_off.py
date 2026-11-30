@@ -49,9 +49,9 @@ def test_turn_off_makes_the_group_custom_and_off_asks_the_server_for_nothing_and
     assert "cgg-row--off" in page.get_attribute(row, "class")
     assert page.is_visible(f"{row} .cgg-off") and page.get_attribute(f"{row} .cgg-off", "aria-label") == "off"
     assert page.is_visible(f"{row} .cgg-origin"), "turning a group off makes it custom"
-    assert page.inner_text(f"{row} .cgg-cells") == cells, "its cells still count"
-    assert page.get_attribute(row, "title").startswith("NK cell: off, 200 cells; they still count in the rest of other groups; position ")
-    assert _message(page).startswith("Turned off NK cell. Its 200 cells still count in the rest.")
+    assert page.inner_text(f"{row} .cgg-cells") == cells, "the row keeps its cell count"
+    assert page.get_attribute(row, "title").startswith("NK cell: off, 200 cells left out of plots, counts and every rest; position ")
+    assert _message(page).startswith("Turned off NK cell. Its 200 cells are left out of plots, counts and every rest.")
     assert _undo(page) == undo + 1
     assert page.inner_text(f"{A} .cgg__title") == "Groups 5", "the bar counts the groups that are on and have cells"
     assert _foot(page) == "1 custom · 1 off"
@@ -129,7 +129,7 @@ def test_the_collected_small_group_has_no_switch_and_says_where_it_is_controlled
     assert off == ["true", "The collected small group is controlled in Settings, Small groups."], off
 
 
-def test_export_csv_lists_a_group_that_is_off_with_shown_no_and_the_shares_still_sum_to_the_same(page):
+def test_export_csv_lists_a_group_that_is_off_with_shown_no_its_cells_and_no_share_and_the_others_sum_to_1(page):
     import csv
     import io
     import pathlib
@@ -140,8 +140,8 @@ def test_export_csv_lists_a_group_that_is_off_with_shown_no_and_the_shares_still
             page.click(f"{A} .cgg__export")
         return list(csv.reader(io.StringIO(pathlib.Path(info.value.path()).read_text())))
 
-    def total(table):
-        return sum(float(r[3].rstrip("%")) for r in table[1:])
+    def shares(table):
+        return [float(r[3].rstrip("%")) for r in table[1:] if r[3] != ""]
 
     on = rows([])
     off = rows([NK])
@@ -149,6 +149,7 @@ def test_export_csv_lists_a_group_that_is_off_with_shown_no_and_the_shares_still
     assert len(off) == len(on), "every group is a line, the one that is off too"
     assert [r[4] for r in on[1:]] == ["yes"] * 6
     by_name = {r[1]: r for r in off[1:]}
-    assert by_name["NK cell"][4] == "no" and by_name["NK cell"][2] == "200", "its cells and share are there"
+    assert by_name["NK cell"][4] == "no" and by_name["NK cell"][2] == "200" and by_name["NK cell"][3] == "", "its cells; no share"
     assert [r[4] for r in off[1:]].count("no") == 1
-    assert abs(total(off) - total(on)) < 1e-9, "the shares sum the same"
+    assert abs(sum(shares(off)) - 100) < 0.05, "the groups that are on sum to 100% (each rounded to 2 digits)"
+    assert abs(float(by_name["B cell"][3].rstrip("%")) - 100 * 500 / 1000) < 0.01, "B cell is 500 of the 1,000 cells of the groups that are on"

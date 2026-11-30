@@ -97,7 +97,7 @@ export function factorLevelOrder(recipe, reading, i, label) {
  * @property {?string} colour - its colour, null when it has none
  * @property {'derived'|'custom'} origin - nothing saved for it / something saved for it (a custom group persists, with 0 cells when the data lacks it)
  * @property {string[]} saved - what is saved for it: 'name', 'colour', 'off', 'added' (an entry that sets nothing else), 'position', 'level-name', 'level-colour'
- * @property {boolean} off - the group is turned off: shown nowhere as a group, its cells still counted (its own switch, or an inner grouping's)
+ * @property {boolean} off - the group is turned off: left out of every plot that uses the grouping, tables keep its cells in no group (its own switch, or an inner grouping's)
  * @property {string[]} offBy - the titles of the inner groupings that turned a level of it off (empty when only its own switch, or none, is on)
  * @property {?Object} entry - its `groupOverrides` entry
  * @property {boolean} small - the collected small group

@@ -42,7 +42,7 @@ import { DataManager } from '../data-manager.js';
 import { datasetLayersNow } from './score-source.js';
 import { GROUP_COLOURS, grouped, groupOf, groupLegendLabel } from './categories.js';
 import { VOCABULARY } from './vocabulary.js';
-import { shownCodes, offIndexes } from './group-shown-codes.js';
+import { hiddenCells, offIndexes } from './group-shown-codes.js';
 import { createGroupTable } from '../panels/cell-grouping/table-column.js';
 
 const W = VOCABULARY.word;
@@ -179,13 +179,18 @@ function hoverValues(codes, MISSING, names, ord) {
  * @param {string[]} names - the group names (group-sources.js `namesOf`), one per group of the reply
  * @param {{hover?: boolean}} [opts]
  */
-function groupSeries(id, values, names, { hover = false, ord = null } = {}) {
-    const MISSING = missingOf(values.codes);
-    const codes = shownCodes(values.codes, ord, MISSING);
+function groupSeries(id, values, names, { hover = false, ord = null, title = '' } = {}) {
+    const { codes } = values;
+    const MISSING = missingOf(codes);
     const parts = partsOf(id, values.reply, names);
     const series = { type: 'categorical', codes, MISSING, categories: names, colours: parts.colours, rankOf: parts.rankOf, ranked: false,
         groupNames: null, missingLabel: NOT_IN_ANY_GROUP, coverage: Coverage.complete(codes.length, 'cells') };
     if (hover) series.values = hoverValues(values.codes, MISSING, names, ord);
+    // the cells of a group that is off are not drawn by a plot whose colour or axis this is; a hover line only names them (rev 3, Q2)
+    else {
+        const hide = hiddenCells(codes, ord, MISSING);
+        if (hide) { series.hide = hide; series.hideInfo = hideInfoOf(ord, title); }
+    }
     return series;
 }
 
@@ -196,13 +201,20 @@ function groupSeries(id, values, names, { hover = false, ord = null } = {}) {
  * @param {{codes: ArrayBufferView, reply: Object}} values
  * @param {string[]} names
  */
-function groupLargeSeries(id, values, names, ord = null) {
-    const MISSING = missingOf(values.codes);
-    const codes = shownCodes(values.codes, ord, MISSING);
+function groupLargeSeries(id, values, names, ord = null, title = '') {
+    const { codes } = values;
+    const MISSING = missingOf(codes);
     const parts = partsOf(id, values.reply, names);
     const missingLabel = NOT_IN_ANY_GROUP;
-    if (parts.many) return { type: 'categorical', codes, MISSING, categories: [], ranked: true, groupNames: parts.groupNames, missingLabel };
-    return { type: 'categorical', codes, MISSING, categories: names, colours: parts.colours, missingLabel };
+    const hide = hiddenCells(codes, ord, MISSING);
+    const extra = hide ? { hide, hideInfo: hideInfoOf(ord, title) } : {};
+    if (parts.many) return { type: 'categorical', codes, MISSING, categories: [], ranked: true, groupNames: parts.groupNames, missingLabel, ...extra };
+    return { type: 'categorical', codes, MISSING, categories: names, colours: parts.colours, missingLabel, ...extra };
+}
+
+/** What the plot says of the cells it leaves out: how many groups are off in the grouping, their cells, and its title. */
+function hideInfoOf(ord, title) {
+    return { groups: ord.status.offGroups, cells: ord.status.offCells, title };
 }
 
 // ---------------------------------------------------------------------------------------------- the codes' cost
@@ -432,7 +444,8 @@ function loadGroupSeries(setting, { host, role, expected, unit = 'cells', large 
         rec.drawnColours = groupSources().sources.coloursOf(setting.key, snap.values.reply);
         const ord = groupSources().sources.orderOf(setting.key, snap.values.reply);
         rec.drawnOrder = ord;
-        return large ? groupLargeSeries(setting.key, snap.values, names, ord) : groupSeries(setting.key, snap.values, names, { hover: isHover(role), ord });
+        const title = setting.label || '';
+        return large ? groupLargeSeries(setting.key, snap.values, names, ord, title) : groupSeries(setting.key, snap.values, names, { hover: isHover(role), ord, title });
     }
     rec.drawnKey = null;
     rec.drawnKind = coverageKindOf(snap);

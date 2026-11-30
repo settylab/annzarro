@@ -884,7 +884,9 @@ function paddingOf(config, grid, inputs, a) {
     const p = inputOf(config, inputs[a]);
     const kept = p && Array.isArray(p.levels) ? new Set(p.levels) : null;
     const have = new Set(grid.axes[a].levels);
-    return order.filter((id) => !have.has(id) && (!kept || kept.has(id)));
+    // a group that is turned off is not padded as an empty group either (group-off-rev3-082.md 4)
+    const off = new Set(Array.isArray(grid.axes[a].off) ? grid.axes[a].off : []);
+    return order.filter((id) => !have.has(id) && !off.has(id) && (!kept || kept.has(id)));
 }
 
 function levelMaps(grid, inputs, pie, padding) {
@@ -894,8 +896,12 @@ function levelMaps(grid, inputs, pie, padding) {
         const dropNa = isBinnedAxis(levels);
         const map = new Int32Array(levels.length);
         const kept = [];
+        // the levels of groups that are turned off in the grouping this input is: not a level of the plot (-2), their cells are
+        // left out of every count (`project`)
+        const off = new Set(Array.isArray(grid.axes[a].off) ? grid.axes[a].off : []);
         levels.forEach((id, i) => {
-            if (dropNa && id === RESERVED.na) map[i] = -1;
+            if (off.has(id)) map[i] = -2;
+            else if (dropNa && id === RESERVED.na) map[i] = -1;
             else { map[i] = kept.length; kept.push(id); }
         });
         if (pie && inputs.length === 1 && kept.length > PIE_LEVELS) collectSmallest(grid, a, map, kept);
@@ -938,10 +944,40 @@ function project(grid, inputs, pie, wantTop, padding) {
     const best = top ? new Float64Array(rows) : null;
     const noValue = Object.fromEntries(kept.map((a) => [inputs[a].input, 0]));
     const at = new Int32Array(inputs.length);
+    // Every input counts here, the summed-away factor included: a cell with a level that is off on ANY input is left out of the table
+    // altogether (counted apart in `off`, once however many inputs it is off on), so drawn and counted are one set of cells.
+    const offAt = inputs.map((_, a) => {
+        const ids = grid.axes[a].off;
+        if (!Array.isArray(ids) || !ids.length) return null;
+        const set = new Set(ids);
+        return Uint8Array.from(grid.axes[a].levels, (id) => (set.has(id) ? 1 : 0));
+    });
+    const anyOff = offAt.some(Boolean);
+    const off = anyOff ? { cells: 0, groups: 0, by: inputs.map((input, a) => (offAt[a] ? { input: input.input, title: grid.axes[a].offIn || '', levels: new Map() } : null)) } : null;
+    const pooled = grid.pooled && anyOff ? { n: 0, sum: 0, sumsq: 0 } : grid.pooled;
     for (let c = 0; c < grid.cells; c++) {
         const n = grid.counts[c];
         let row = 0;
         let dropped = false;
+        if (anyOff) {
+            let isOff = false;
+            for (let a = 0; a < inputs.length; a++) if (offAt[a] && offAt[a][at[a]]) { isOff = true; }
+            if (isOff) {
+                off.cells += n;
+                for (let a = 0; a < inputs.length; a++) {
+                    if (offAt[a] && offAt[a][at[a]]) {
+                        const id = grid.axes[a].levels[at[a]];
+                        off.by[a].levels.set(id, (off.by[a].levels.get(id) || 0) + n);
+                    }
+                }
+                for (let a = inputs.length - 1; a >= 0; a--) {
+                    if (++at[a] < grid.dims[a]) break;
+                    at[a] = 0;
+                }
+                continue;
+            }
+            if (pooled && grid.measure) { pooled.n += grid.measure[c * MOMENTS + N]; pooled.sum += grid.measure[c * MOMENTS + SUM]; pooled.sumsq += grid.measure[c * MOMENTS + SUMSQ]; }
+        }
         for (const a of kept) {
             const to = maps[a].map[at[a]];
             if (to < 0) { noValue[inputs[a].input] += n; dropped = true; } else row += to * stride[kept.indexOf(a)];
@@ -959,8 +995,13 @@ function project(grid, inputs, pie, wantTop, padding) {
     if (top) for (let r = 0; r < rows; r++) if (top.level[r] >= 0) top.share[r] = best[r] / count[r];
     let total = 0;
     for (let r = 0; r < rows; r++) total += count[r];
-    return { rows, axes: kept.map((a) => ({ ...inputs[a], levels: maps[a].levels, info: grid.axes[a] })), dims, stride, count, moments, top, total, counted: grid.counted, shown: grid.shown, outside: grid.outside,
-        noValue, pooled: grid.pooled, shares: new Map(), measures: new Map() };
+    let offOut = null;
+    if (off) {
+        const by = off.by.filter(Boolean).map((b) => ({ input: b.input, title: b.title, levels: [...b.levels].map(([id, n]) => ({ id, n })) })).filter((b) => b.levels.length);
+        offOut = { cells: off.cells, groups: by.reduce((sum, b) => sum + b.levels.length, 0), by };
+    }
+    return { ...(offOut && offOut.cells > 0 ? { off: offOut } : {}), rows, axes: kept.map((a) => ({ ...inputs[a], levels: maps[a].levels, info: grid.axes[a] })), dims, stride, count, moments, top, total, counted: grid.counted - (offOut ? offOut.cells : 0), shown: grid.shown, outside: grid.outside,
+        noValue, pooled, shares: new Map(), measures: new Map() };
 }
 
 /** The partitioning an axis of the table was made from. */
