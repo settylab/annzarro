@@ -398,3 +398,19 @@ def test_labels_offer_percent_in_a_venn_and_in_a_bar_plot_and_each_is_one_step(p
     texts = page.evaluate("(s) => Array.from(document.querySelector(s + ' .ccnt-plot')._fullData[0].text || [])", S)
     assert texts and all(t.endswith("%") for t in texts), texts
     assert "Percent" in page.evaluate("(s) => [...document.querySelectorAll(s + ' .ccnt-labels option')].map(o => o.textContent)", S)
+
+
+def test_a_venn_drawn_while_its_panel_is_hidden_shows_every_count_once_it_is_shown(page, served):
+    """A panel restored collapsed or hidden has width 0 when it first draws: the figure is built for that size, and the
+    change to a real size has to draw it again."""
+    brute = _regions(SETS)
+    need = sum(1 for c, v in brute.items() if c > 0 and v > 0)
+    _venn(page, served)
+    page.evaluate("(s) => { document.querySelector(s).style.display = 'none'; }", S)
+    page.evaluate("(id) => window.PanelManager.getPanel(id).updateConfig({ vennArea: true })", CC)
+    until(page, "(s) => { const p = document.querySelector(s + ' .ccnt-plot'); const m = p._fullLayout && p._fullLayout.meta; return !!m && p.clientWidth === 0; }", S)
+    page.evaluate("(s) => { document.querySelector(s).style.display = ''; }", S)
+    until(page, f"""(s) => {{ const p = document.querySelector(s + ' .ccnt-plot'); const m = p._fullLayout.meta;
+        if (!m || p.clientWidth === 0 || Math.abs(m.drawnFor[0] - p.clientWidth) >= 24) return false;
+        const t = p._fullData.find(d => d.name === 'regions');
+        return Array.from(t.text).filter(Boolean).length + p._fullLayout.annotations.filter(a => a.showarrow).length >= {need}; }}""", S)
