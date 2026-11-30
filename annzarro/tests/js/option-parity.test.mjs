@@ -18,8 +18,6 @@ const CC = 'cell-count';
 const CG = 'cell-gene';
 const ATTRIBUTES = ['id', 'path', 'label', 'type', 'min', 'max', 'step', 'section'];
 
-/** Concepts whose section may differ for now: the 3D labels stand in Axes in the Cell-Gene Plot and in the 3D section of the Count Plot until M4 puts the 3D section in both (row 21). */
-const SECTION_UNTIL_M4 = new Set(['labels3dSide', 'labels3dJustify', 'labels3dRotation', 'labels3dAngle', 'labels3dPadding']);
 
 /** concept -> { has: the kind that has it, row: the design's row(s), why: the reason (justified rows) or the gap } */
 const ONLY = Object.freeze({
@@ -45,18 +43,10 @@ const ONLY = Object.freeze({
     pointSize: { has: CC, row: '14, Q3', why: 'Cell points of a 2D density; the Cell-Gene Plot has dots' },
     pointOpacity: { has: CC, row: '14, Q3', why: 'Cell points' },
     pointFade: { has: CC, row: '14, Q3', why: 'Cell points take the density as their opacity' },
-    // ---- the same thing under another name or key, or two views of one (rows 18, 12)
+    // ---- the same thing under another name or key (row 18)
     geneLabels: { has: CG, row: '18', why: 'Q2: one Tick labels switch, Gene labels and Group labels stay in the Cell-Gene Plot' },
     groupLabels: { has: CG, row: '18', why: 'Q2' },
-    footprint3d: { has: CC, row: '12, 43', why: 'in dots the footprint is Size (justified); in a heatmap the Cell-Gene Plot lacks it (row 43)' },
     // ---- gaps (rows 25 to 46)
-    tickLabels: { has: CC, row: '30', gap: 'Cell-Gene gains Tick labels (all axes; acts in 3D)' },
-    axisTitles: { has: CC, row: '31', gap: 'Cell-Gene gains Axis titles (3D)' },
-    zeroLines: { has: CC, row: '38', gap: 'Cell-Gene gains Zero lines (3D)' },
-    tickCount: { has: CC, row: '39', gap: 'Cell-Gene gains Ticks per axis (3D)' },
-    lighting3d: { has: CC, row: '40', gap: 'Cell-Gene gains Lighting' },
-    axisBox3d: { has: CC, row: '41', gap: 'Cell-Gene gains Axis box' },
-    zTitle3d: { has: CC, row: '42', gap: 'Cell-Gene gains Height title' },
     colorBar: { has: CG, row: '45', gap: 'Count Plot gains Color bar on/off' },
     colorTitle: { has: CG, row: '46', gap: 'Count Plot gains Color bar title' }
 });
@@ -70,7 +60,7 @@ test('a concept both plots offer is the same control: id, path, label, type, min
     for (const [concept, a] of cc) {
         const b = cg.get(concept);
         if (!b) continue;
-        for (const attr of ATTRIBUTES) if (!(attr === 'section' && SECTION_UNTIL_M4.has(concept)) && JSON.stringify(a[attr]) !== JSON.stringify(b[attr])) differ.push(`${concept}.${attr}: ${CC} ${JSON.stringify(a[attr])} vs ${CG} ${JSON.stringify(b[attr])}`);
+        for (const attr of ATTRIBUTES) if (JSON.stringify(a[attr]) !== JSON.stringify(b[attr])) differ.push(`${concept}.${attr}: ${CC} ${JSON.stringify(a[attr])} vs ${CG} ${JSON.stringify(b[attr])}`);
     }
     assert.deepEqual(differ, []);
 });
@@ -92,4 +82,10 @@ test('every ONLY line has a row and a reason', () => {
         assert.ok(line.row, `${concept}: a row of design 1.5`);
         assert.ok(line.why || line.gap, `${concept}: why it is justified, or which gap it is`);
     }
+});
+
+test('the 3D section is the same nine fields, in the same order, in both plots (rows 21 and 25 to 43)', () => {
+    const of = (kind) => fieldsOf(kind).filter((f) => f.section === 'view3d').map((f) => ATTRIBUTES.map((a) => JSON.stringify(f[a])).join('|'));
+    assert.equal(of(CC).length, 9);
+    assert.deepEqual(of(CC), of(CG));
 });

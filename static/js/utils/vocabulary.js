@@ -506,9 +506,6 @@ const countPlot = Object.freeze({
             mode: '3D is for the 2D histogram, the heatmap and the bar plot with a Color by.',
             needSplit: '3D needs a Color by: the bars stand over X and Color by.',
             layers: 'A 2D histogram with a Color by is drawn in layers. 3D draws it without the Color by.'
-        }),
-        options: Object.freeze({
-            section: '3D', footprint: 'Bar footprint (fraction of the cell)', lighting: 'Lighting', box: 'Axis box', zTitle: 'Height title'
         })
     }),
     /** The layers of a 2D density, each a box of Plot Options. */
@@ -807,6 +804,11 @@ const view3d = Object.freeze({
     offTag: '2D',
     resetCamera: 'Reset camera',
     svgOff: '3D exports as an image only.',
+    /** Plot Options' 3D section (both panels): its heading and the four fields beside the labels'. */
+    options: Object.freeze({
+        section: '3D', footprint: 'Bar footprint (fraction of the cell)', lighting: 'Lighting', box: 'Axis box', zTitle: 'Height title',
+        footprintInDots: 'In dots the footprint shows Size.'
+    }),
     /** Plot Options ▸ Label side, justification, rotation, angle and padding (both panels; option-groups.js `labels3dFields`). */
     labels: Object.freeze({
         side: 'Label side',
@@ -825,6 +827,18 @@ const view3d = Object.freeze({
     tooManyBase: (max, count) => `3D draws at most ${fmt(max)} bars; this plot has ${fmt(count)}.`,
     hint: Object.freeze({ bins: 'Use fewer bins.', matrix: 'Use fewer genes or groups.' }),
     tooMany: (max, count, hint = 'bins') => `${view3d.tooManyBase(max, count)} ${view3d.hint[hint] || view3d.hint.bins}`
+});
+
+/**
+ * Why a Plot Options control is off (plot unification M3): the controls a plot cannot act on are shown disabled, with one of these
+ * sentences, instead of doing nothing. A disabled control keeps its stored value.
+ */
+const plotOptionsWhy = Object.freeze({
+    noAxes: 'This plot has no axes.',
+    noLegend: 'This plot has no legend.',
+    noStripLegend: 'There is no strip legend.',
+    notIn3d: 'Not drawn in 3D.',
+    categoryTicks: 'Both axes are categories: one tick per level.'
 });
 
 /** The range boxes' words (ui/range-boxes.js): Min and Max boxes of one scale, auto with the value drawn, a reset. */
@@ -1326,4 +1340,4 @@ const orderInPlots = Object.freeze({
 
 const order = Object.freeze({ ...orderInList, ...orderInPlots });
 
-export const VOCABULARY = Object.freeze({ values, rangeSlider, mapPicker, aggregation, definitions, plotPanel, range, view3d, word, plural, never, phrase, count, cellGene, countPlot, countSets, cellExport, progress, reasons, reference, gateRefusal, table, sourceType, valuesMenu, order, factorOrder });
+export const VOCABULARY = Object.freeze({ plotOptionsWhy, values, rangeSlider, mapPicker, aggregation, definitions, plotPanel, range, view3d, word, plural, never, phrase, count, cellGene, countPlot, countSets, cellExport, progress, reasons, reference, gateRefusal, table, sourceType, valuesMenu, order, factorOrder });

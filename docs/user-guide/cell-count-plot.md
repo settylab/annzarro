@@ -44,7 +44,7 @@ leaves the panel's layout as it is and closes with its button, its **×**, Escap
 | Presets | **Default** (the session default, or the built-in look), **Publication** (white, black text and lines, Arial 16, no grid), **Bare** (no grid, axis lines or legend) |
 | Text | **Font**, **Font size**, **Text color**, **Plot title**, **Title size** |
 | Background | **Background** |
-| Axes | **Grid lines** (on by default), **Grid color**, **Grid line width**, **Axis lines**, **Axis color**, **Axis line width**, **Tick marks**, **Axis titles**, **Tick labels**, **Zero lines**, **Ticks per axis** (the count axis; a category axis keeps one tick per level) |
+| Axes | **Grid lines** (on by default), **Grid color**, **Grid line width**, **Axis lines**, **Axis color**, **Axis line width**, **Tick marks**, **Axis titles**, **Tick labels**, **Zero lines**, **Ticks per axis** (the count axis; a category axis keeps one tick per level). They act in 3D too, on the scene's three axes (the height axis for **Zero lines** and **Ticks per axis**). A control the plot cannot act on is greyed out with its reason: "This plot has no axes." (a pie, a Venn), "This plot has no legend.", "Not drawn in 3D." |
 | Legend | **Show legend**, **Title**, **Position** (right, bottom, top or left), **Space** (at most this share of the width for a legend beside the plot; longer labels are cut short, with the full name in hover), **Column gap**, **Columns**, **Entries, at most** (25) |
 | Margins | Room added on each side, in px |
 | Export | **PNG**, **SVG**, **JPEG**, **WEBP**, **Copy** (the image to the clipboard); **Width** and **Height** (empty: the size on screen), **2x resolution**; **Download CSV**, the plotted table |
@@ -179,9 +179,8 @@ and pressing **3D** again returns to the 2D plot. Turning it on or off is one st
   a **Color by**. In other modes **3D** is not shown, as the other mode-specific controls are not.
 - **The camera.** Turn, zoom and pan with the mouse. The view is kept with the plot (in links and panel sets) without a
   step of **Undo**; **Reset camera** in the plot's modebar (the strip of buttons at the top right of the plot) goes back to the default view.
-- **Plot Options** has a **3D** section while 3D is on: the bar footprint (0.5 to 1 of its cell), lighting, the axis box,
-  the height's title, and the labels' **Label side**, **Label justification**, **Label rotation** (with **Label angle**) and
-  **Label padding**, which work as in the Cell-Gene Plot: the names run outward from the plot and follow the camera while you turn it. **Export** greys out SVG in 3D ("3D exports as an image only."); PNG, JPEG and WEBP work.
+- **Plot Options** has a **3D** section while 3D is on, the same nine controls as the Cell-Gene Plot's: the labels' **Label side**, **Label justification**, **Label rotation** (with **Label angle**) and
+  **Label padding** (the names run outward from the plot and follow the camera while you turn it), then **Bar footprint** (0.5 to 1 of its cell), **Lighting**, **Axis box** and **Height title**. The height's values and title stand on the left edge as the Cell-Gene Plot's do. **Export** greys out SVG in 3D ("3D exports as an image only."); PNG, JPEG and WEBP work.
 - **Limit.** 3D draws at most 40,000 bars, by default (the cost limit `limits.bars_3d_max`, shared with the Cell-Gene Plot). Above that **3D** is greyed out and says why ("Use fewer bins."); a plot saved
   in 3D that has grown past it is drawn in 2D, and the strip says **2D** with the reason.
 

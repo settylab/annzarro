@@ -872,28 +872,51 @@
    "colorscale": "Viridis",
    "colorbar": {
     "title": {
-     "text": "Cell count"
-    }
+     "text": "Cell count",
+     "side": "right",
+     "font": {
+      "size": 14,
+      "family": "\"Open Sans\", verdana, arial, sans-serif",
+      "color": "#000000"
+     }
+    },
+    "tickfont": {
+     "size": 12,
+     "family": "\"Open Sans\", verdana, arial, sans-serif",
+     "color": "#000000"
+    },
+    "len": 0.7,
+    "lenmode": "fraction",
+    "x": 1.02,
+    "xanchor": "left",
+    "y": 0.5,
+    "yanchor": "middle",
+    "ypad": 0,
+    "ticklabelposition": "outside",
+    "orientation": "v",
+    "thickness": 12,
+    "outlinewidth": 0
    }
   }
  ],
  "layout": {
-  "paper_bgcolor": "rgba(0,0,0,0)",
+  "paper_bgcolor": "#ffffff",
   "plot_bgcolor": "#ffffff",
-  "font": {
-   "color": "#000000",
-   "family": "\"Open Sans\", verdana, arial, sans-serif",
-   "size": 12
-  },
-  "uirevision": "ccnt-3d",
   "showlegend": false,
   "hovermode": "closest",
+  "uirevision": "ccnt-3d",
+  "font": {
+   "family": "\"Open Sans\", verdana, arial, sans-serif",
+   "size": 12,
+   "color": "#000000"
+  },
   "margin": {
    "l": 0,
    "r": 0,
    "t": 10,
    "b": 0
   },
+  "annotations": [],
   "scene": {
    "xaxis": {
     "title": {
@@ -957,11 +980,20 @@
    },
    "zaxis": {
     "title": {
-     "text": "Cell count",
-     "font": {
-      "color": "#000000"
-     }
+     "text": ""
     },
+    "showticklabels": false,
+    "tickmode": "array",
+    "tickvals": [
+     0,
+     100,
+     200
+    ],
+    "range": [
+     0,
+     266.22
+    ],
+    "autorange": false,
     "color": "#000000",
     "gridcolor": "#e6e6e6",
     "linecolor": "#000000",
@@ -1172,9 +1204,68 @@
      "xanchor": "left",
      "yanchor": "middle",
      "xshift": 4
+    },
+    {
+     "name": "z label",
+     "x": -0.5,
+     "y": -0.5,
+     "z": 100,
+     "text": "100",
+     "showarrow": false,
+     "font": {
+      "color": "#000000",
+      "size": 12,
+      "family": "\"Open Sans\", verdana, arial, sans-serif"
+     },
+     "xanchor": "right",
+     "yanchor": "middle",
+     "xshift": -4,
+     "yshift": 0,
+     "textangle": 0
+    },
+    {
+     "name": "z label",
+     "x": -0.5,
+     "y": -0.5,
+     "z": 200,
+     "text": "200",
+     "showarrow": false,
+     "font": {
+      "color": "#000000",
+      "size": 12,
+      "family": "\"Open Sans\", verdana, arial, sans-serif"
+     },
+     "xanchor": "right",
+     "yanchor": "middle",
+     "xshift": -4,
+     "yshift": 0,
+     "textangle": 0
+    },
+    {
+     "name": "z title",
+     "x": -0.5,
+     "y": -0.5,
+     "z": 133.11,
+     "text": "Cell count",
+     "showarrow": false,
+     "font": {
+      "color": "#000000",
+      "size": 13,
+      "family": "\"Open Sans\", verdana, arial, sans-serif"
+     },
+     "xanchor": "center",
+     "yanchor": "middle",
+     "textangle": -90,
+     "xshift": -37,
+     "yshift": 0
     }
    ],
    "bgcolor": "#ffffff"
+  },
+  "modebar": {
+   "bgcolor": "rgba(0, 0, 0, 0)",
+   "color": "rgba(0, 0, 0, 0.55)",
+   "activecolor": "#000000"
   }
  },
  "bars": 12,
@@ -1217,6 +1308,16 @@
    "z": 0.6
   },
   "z": 0,
+  "zTicks": [
+   0,
+   100,
+   200
+  ],
+  "zRange": [
+   0,
+   266.22
+  ],
+  "zTitle": "Cell count",
   "font": {
    "color": "#000000",
    "size": 12,

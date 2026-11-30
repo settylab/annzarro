@@ -36,3 +36,15 @@ export function colourBar(settings, title) {
     orientation: pos.orientation
   };
 }
+
+/**
+ * The colour bar of a 3D scene (both panels' 3D views): the Cell Plot's, 12 px thick and 0.7 of the plot long, its title along the
+ * bar in the plot's font.
+ * @param {{textColor: string, fontSize?: number, fontFamily?: string}} th - the plot theme
+ * @param {string} title - the bar's title (escaped)
+ * @param {string} [tickformat] - the ticks' format, when the values are fractions
+ */
+export function sceneColourBar(th, title, tickformat) {
+  return { ...colourBar({ textColor: th.textColor, fontSize: th.fontSize, fontFamily: th.fontFamily, colorbarLength: 0.7 }, title),
+    thickness: 12, outlinewidth: 0, ...(tickformat !== undefined ? { tickformat } : {}) };
+}

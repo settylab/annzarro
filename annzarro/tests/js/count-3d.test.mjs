@@ -57,6 +57,7 @@ const bar = (over = {}) => {
     return { config, table: M.countTable(config, M.readGrid(withContract({ ...expected.grid.cell_type_x_condition })), [{ input: 'x' }, { input: 'split' }]) };
 };
 
+const zTitleOf = (fig) => (fig.layout.scene.annotations.find((a) => a.name === 'z title') || {}).text;
 const meshes = (fig) => fig.data.filter((t) => t.type === 'mesh3d');
 /** Each bar of a mesh: its cell (x, y indexes), its top, and its intensity (bars-3d.js corner order). */
 const barsOf = (mesh) => Array.from({ length: mesh.x.length / B.VERTICES_PER_BAR }, (_, b) => {
@@ -106,7 +107,7 @@ test('a bar plot with a Color by in 3D: x by the Color by\'s levels, the plotted
         assert.equal(b.top, count);
     }
     assert.equal(drawn.length, Array.from(table.count).filter((c) => c > 0).length);
-    assert.equal(fig.layout.scene.zaxis.title.text, 'Cell count');
+    assert.equal(zTitleOf(fig), 'Cell count', 'the height\'s title is an annotation, as the Cell-Gene Plot\'s (the scene draws it)');
 });
 
 test('a statistic as the bar plot\'s value is the intensity too', () => {
@@ -182,7 +183,7 @@ test('Plot Options\' 3D section: footprint, lighting, the axis box and the z tit
     const boxless = D3.figure3d(config, table, opts({}, { view3d: { box: false, zTitle: 'My <height>' } }));
     assert.equal(boxless.layout.scene.xaxis.showline, false);
     assert.equal(boxless.layout.scene.xaxis.showgrid, false);
-    assert.equal(boxless.layout.scene.zaxis.title.text, 'My &lt;height&gt;');
+    assert.equal(zTitleOf(boxless), 'My &lt;height&gt;');
 });
 
 test('a most frequent level colours its bars by the 2D heatmap\'s stepped codes, the height is the count, the levels are listed', () => {
