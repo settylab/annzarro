@@ -81,9 +81,9 @@ is in either theme, and its **Auto** button hands it back to the theme.
   legend position and the other look settings to those of a new plot. It does not
   touch the scale bar, the **Points** and **Focused cell** groups or the export size.
 - **Bare** draws only the points, for figures and overlays: no margins (the plot fills the whole panel),
-  legend, colour bar or scale bar, and no axes (lines, ticks, labels, titles), grid or zero lines; in 3D no
-  axes, grid or background planes either. Background colour, point colours, size and opacity, and what
-  the plot shows stay. **Default** undoes it.
+  legend, colour bar or scale bar, and no axis lines, tick marks, tick labels, axis titles, grid or zero lines. It is only
+  a set of Plot Options: each of those is a control you can tick again, and ticking one draws it. Background colour, point
+  colours, size and opacity, and what the plot shows stay. **Default** undoes it.
 - **Default** puts the plot on Default ({ref}`the session default <session-default-style>`): the built-in look, or the
   session default when one is set, with every colour following the app theme again. It resets the whole look
   that **Apply to other plots** copies: grid, axes, tick count, font and text size, line widths, margins,
@@ -170,12 +170,10 @@ In the order of the pop-over:
 
 ## Points
 
-The **Points** group holds the **point size** (a slider, a number box and **auto**, as described
-in {doc}`cell-and-gene-plots`), which was in the panel's controls before, and how the grey points
-of a table filter (**Not in table**) look. They get no legend entry. See {doc}`tables-and-filters`.
-The group's **Reset** puts the grey points back; the point size has its own **auto**.
+The **Points** group holds how the grey points of a table filter (**Not in table**) look. They get no legend entry.
+See {doc}`tables-and-filters`. The group's **Reset** puts the grey points back. The point size and the opacity are in the
+panel's own controls, side by side ({doc}`cell-and-gene-plots`).
 
-- **Point size (px)** is the size of the points: a slider, a number box and **auto**.
 - **Not in table: size (x auto)** is a multiple of the size they get automatically from their own count (0.1 to 20; 1 by default).
 - **Not in table: opacity** (0.05 to 1). Empty is automatic.
 - **Not in table: color**, grey by default, with **Auto**.
