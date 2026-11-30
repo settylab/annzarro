@@ -36,11 +36,21 @@ def _list(page):
     return page.evaluate("(g) => [...document.querySelectorAll(g + ' .cgg-row .cgg-name')].map((e) => e.textContent)", G)
 
 
+# A plot is purged and drawn again when its table changes (a grouping's order moved): between the two its `data` and `layout` are
+# undefined. A wait that reads them must treat that as "not yet", or it raises in a busy run. Both read through these.
+BARS_OF = """(p) => (p && p.data ? p.data.filter((t) => t.meta !== 'az-legend' && t.type === 'bar').map((t) => t.name).filter((n) => n !== undefined) : null)"""
+TICKS_OF = """(p) => (p && p.layout && p.layout.xaxis && p.layout.xaxis.ticktext ? Array.from(p.layout.xaxis.ticktext) : null)"""
+
+
+def _bars_now(page, selector):
+    """The bar traces' names of the plot under `selector`, or None while it has no figure (before its first draw, or between a purge and the next)."""
+    return page.evaluate("(s) => (" + BARS_OF + ")(document.querySelector(s + ' .ccnt-plot'))", selector)
+
+
 def _plot(page):
     """The ticks of X, and the names of the traces (the stack and the legend) of the plot."""
     return page.evaluate("""(s) => { const p = document.querySelector(s + ' .ccnt-plot');
-        return { ticks: p.layout.xaxis.ticktext ? Array.from(p.layout.xaxis.ticktext) : null,
-                 traces: p.data.filter((t) => t.meta !== 'az-legend' && t.type === 'bar').map((t) => t.name).filter((n) => n !== undefined) }; }""", S)
+        return { ticks: (""" + TICKS_OF + """)(p), traces: (""" + BARS_OF + """)(p) || [] }; }""", S)
 
 
 def _open(page, served, field, input_extra=None, **count):
@@ -61,10 +71,10 @@ def _follows(page, field):
     """The plot shows the group list's order, as the user sees it, in the ticks (X) and in the stack and legend (Color by)."""
     want = _list(page)
     if field in ("x", "both"):
-        until(page, "([s, want]) => { const t = document.querySelector(s + ' .ccnt-plot').layout.xaxis.ticktext; return !!t && Array.from(t).join() === want.join(); }", [S, want])
+        until(page, "([s, want]) => { const t = (" + TICKS_OF + ")(document.querySelector(s + ' .ccnt-plot')); return !!t && t.join() === want.join(); }", [S, want])
     if field in ("split", "both"):
         # a vertical stack is drawn upside down (the first group on top): its traces are in reverse of the group list
-        until(page, "([s, want]) => { const names = document.querySelector(s + ' .ccnt-plot').data.filter((t) => t.meta !== 'az-legend' && t.type === 'bar').map((t) => t.name); return names.reverse().join() === want.join(); }", [S, want])
+        until(page, "([s, want]) => { const names = (" + BARS_OF + ")(document.querySelector(s + ' .ccnt-plot')); return !!names && names.slice().reverse().join() === want.join(); }", [S, want])
     return want
 
 
@@ -147,7 +157,20 @@ def test_use_this_order_in_the_grouping_reorders_a_second_plot_that_colours_by_i
     # the grouping now holds the order the first plot showed (stored as the fewest anchors, mode manual); the second plot, which colours by it,
     # shows that order, and the grouping's Order button says so
     until(page, "(id) => (window.PanelManager.getPanel(id).getRecipe().order || {}).mode === 'manual'", GA)
-    until(page, "([s, want]) => { const names = document.querySelector(s + ' .ccnt-plot').data.filter((t) => t.meta !== 'az-legend' && t.type === 'bar').map((t) => t.name); return names.reverse().join() === want.join(); }",
+    until(page, "([s, want]) => { const names = (" + BARS_OF + ")(document.querySelector(s + ' .ccnt-plot')); return !!names && names.slice().reverse().join() === want.join(); }",
           [s2, LEVELS[::-1]])
     assert _list(page) == LEVELS[::-1], "the group list shows it too"
     assert page.inner_text(f"{G} .cgg__order").strip().startswith("Order: manual")
+
+
+def test_a_wait_on_a_plot_between_its_purge_and_its_next_draw_reads_no_figure_instead_of_raising(page, served):
+    """The page error w54 saw in a busy run, "Cannot read properties of undefined (reading 'filter')": the second plot was purged to be
+    drawn again while the wait read its `data`. Forced here by purging the plot, the state the redraw passes through."""
+    cc._open(page, served, {CC: cc._count(mode="bar", x=cc.CELL_TYPE)}, open_ids=(CC,))
+    cc._drawn(page, "bar")
+    assert _bars_now(page, S) is not None, "drawn: there is a figure"
+    page.evaluate("(s) => window.Plotly.purge(document.querySelector(s + ' .ccnt-plot'))", S)
+    with pytest.raises(Exception, match="reading 'filter'"):       # what the wait used to do on a purged plot
+        page.evaluate("(s) => document.querySelector(s + ' .ccnt-plot').data.filter((t) => t.type === 'bar')", S)
+    assert _bars_now(page, S) is None, "purged: no figure yet, which is not an error"
+    assert page.evaluate("(s) => (" + TICKS_OF + ")(document.querySelector(s + ' .ccnt-plot'))", S) is None
