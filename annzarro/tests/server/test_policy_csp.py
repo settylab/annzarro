@@ -254,9 +254,13 @@ def config(tmp_path, **extra):
 
 
 def header_hosts(response):
+    from annzarro.server.policy.csp import APP_PAGE_SOURCES
     csp = response.headers["Content-Security-Policy"]
-    assert csp.startswith("connect-src 'self' data: blob:") and ";" not in csp
-    return {s[len("https://"):] for s in csp.split() if s.startswith("https://")}
+    # the app page: the connect policy, then the fixed part (script-src and the rest, tests/server/test_app_page_csp.py)
+    connect, _, rest = csp.partition("; ")
+    assert connect.startswith("connect-src 'self' data: blob:") and ";" not in connect
+    assert rest == APP_PAGE_SOURCES
+    return {s[len("https://"):] for s in connect.split() if s.startswith("https://")}
 
 
 def test_index_carries_the_csp_of_the_default_policy(tmp_path):
