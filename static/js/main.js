@@ -81,6 +81,7 @@ import { createLoadActions, createDatasetBadge, createStyleBadge, helpContent, c
 import { markDatasetUnavailable, clearDatasetUnavailable, notAvailableText, UNAVAILABLE_TITLE } from './utils/no-dataset-screen.js';
 import { vendorProblem } from './utils/vendor-check.js';
 import * as LayoutMotion from './utils/layout-motion.js';
+import { refusedNameText } from './utils/panel-set-name.js';
 import {
     loadSessionStylesFrom, replaceSessionStyles, saveSessionStylesTo, viewStyleChange, styleSummary, onSessionStyleChange, isStyleOnly
 } from './utils/session-style.js';
@@ -4115,6 +4116,11 @@ const App = (function() {
      */
     async function _handleSessionDownload() {
         const input = document.getElementById('session-name');
+        const refused = refusedNameText(input.value);
+        if (refused) {
+            _invalid(input, refused);
+            return;
+        }
         const name = _sanitizeSessionName(input.value);
         if (!name) {
             _invalid(input, 'Enter a panel set name');
@@ -4146,6 +4152,11 @@ const App = (function() {
             
             if (!sessionName) {
                 _invalid(sessionNameInput, 'Enter a panel set name');
+                return;
+            }
+            const refused = refusedNameText(sessionName);
+            if (refused) {
+                _invalid(sessionNameInput, refused);
                 return;
             }
             
