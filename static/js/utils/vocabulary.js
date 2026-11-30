@@ -788,7 +788,6 @@ const aggregation = Object.freeze({
 /** An obsp row in a large plot (0.8.2): the strip's count of the cells that have a value, and the prompt before a cell is clicked. */
 const obspRow = Object.freeze({
     colors: (have, total) => `${have} of ${total} cells have a value`,
-    drawn: (have, total) => `${have} of ${total} cells have a value; the rest are not drawn`,
     clickFirst: 'Click a cell first',
     clickFirstTitle: 'Large plots use the row of the cell you click',
     needsClick: (role) => `click a cell: its row of this matrix ${role === 'color' ? 'colors' : 'places the cells of'} the plot`

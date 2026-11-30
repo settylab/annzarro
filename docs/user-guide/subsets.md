@@ -304,7 +304,8 @@ In large-plot mode:
   opacity. A gene's colour is drawn in 64 steps of the scale, the strongest values on top. Every
   change redraws the panel.
 - **An obsp row on x or y draws only the cells it has a value for.** Choose `obsp` for an axis and click a cell: the cells in that
-  cell's row are placed, the rest are not drawn, and the strip says so ("30 of 1M cells have a value; the rest are not drawn").
+  cell's row are placed, the rest are not drawn. The status bar counts the cells drawn ("30 of 1M cells shown"), and its details say the others have
+  no value in that obsp row for the cell you clicked.
   With obsp on both axes, or on one axis and a normal column on the other, only the cells with both values are drawn. Each
   click reads one row per obsp axis (one reply when two axes share a matrix and a cell). A locked axis keeps its cell.
 - **An obsp row colors the cells it has a value for.** Choose `obsp` for the color and click a cell: the plot is

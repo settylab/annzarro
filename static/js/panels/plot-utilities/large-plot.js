@@ -777,23 +777,28 @@ async function _drawLargePlot(plotContainer, settings, data, container, id, sign
   const t2 = performance.now();
   stopped();
 
-  // every series here is whole or threw, so the gaps are the points dropped
+  // every series here is whole or threw, so the gaps are the points dropped. A cell with no entry in an obsp row has no
+  // position on that axis: its own coverage says why (the row, the cell), so the filter's coordinate line does not count
+  // those cells again (classifyFilterStats, axisCoverage)
+  const nanOf = (series, axis) => (series && typeof series.have === 'number' ? n - series.have
+    : ([xs, ys].some(a => a && typeof a.have === 'number') ? 0 : only.coords));
+  const axisCoverage = {};
+  for (const [axis, series] of [['x', xs], ['y', ys]]) {
+    if (!series || typeof series.have !== 'number' || series.have >= n) continue;
+    axisCoverage[axis] = Coverage.partial(series.have, n, GAP.EMPTY,
+      `not drawn: no value in obsp.${settings[axis].key} for ${series.cell}`,
+      { source: seriesSource(settings[axis]), unit: 'cells' });
+  }
   const drawn = classifyFilterStats({
-    total: n, filtered, exclusive: only, xNaN: only.coords, yNaN: only.coords, zNaN: 0,
+    total: n, filtered, exclusive: only, xNaN: nanOf(xs, 'x'), yNaN: nanOf(ys, 'y'), zNaN: 0,
     hideNaNActive: !!settings.hideNaN, hideOutliersActive: !!settings.hideOutliers, tableFilterActive: false,
     offInfo: cs && cs.hide ? cs.hideInfo || null : null
-  }, 'cells');
+  }, 'cells', { axisCoverage });
   // an obsp row colors the cells it has a value for: how many that is, whatever Hide NaN does with the rest
   const haveGap = cs && typeof cs.have === 'number' && cs.have < n
     ? Coverage.partial(cs.have, n, GAP.EMPTY, VOCABULARY.obspRow.colors(exactCount(cs.have), compactCount(n)),
       { source: seriesSource(settings.color), unit: 'cells' }).asDescribing() : null;
-  // an obsp row on an axis places only the cells it has a value for (with both axes, those with both): the rest are not drawn
-  const onAxes = [xs, ys].some(a => a && typeof a.have === 'number');
-  const placed = n - only.coords;
-  const axisGap = onAxes && placed < n
-    ? Coverage.partial(placed, n, GAP.EMPTY, VOCABULARY.obspRow.drawn(exactCount(placed), compactCount(n)),
-      { source: seriesSource(xs && typeof xs.have === 'number' ? settings.x : settings.y), unit: 'cells' }) : null;
-  const parts = [drawn, colourGap, haveGap, axisGap].filter(Boolean);
+  const parts = [drawn, ...Object.values(axisCoverage), colourGap, haveGap].filter(Boolean);
   const coverage = withSubsetCoverage(parts.length > 1 ? Coverage.merge(parts, 'cells') : drawn);
   // Drawn from nothing, not into the graph shown: a Plotly.react into the
   // drawn large plot kept the old plot's calc and scene beside the new one

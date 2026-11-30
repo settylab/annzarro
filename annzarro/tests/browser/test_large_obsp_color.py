@@ -242,24 +242,48 @@ def _open_axis(page, server, **kw):
                            timeout=60000)
 
 
-def test_an_obsp_x_draws_only_the_cells_with_a_value_and_states_the_count(page, server):
+def _summary_lines(page):
+    return page.evaluate(SUMMARY).splitlines()
+
+
+def _status_is(page, headline):
+    page.wait_for_function("([js, t]) => eval('(' + js + ')')().split('\\n')[0].startsWith(t)", arg=[SUMMARY, headline], timeout=30000)
+
+
+def test_an_obsp_x_draws_only_the_cells_with_a_value_and_the_status_bar_says_why(page, server):
     _open_axis(page, server, x={"type": "obsp", "key": "knn", "column": ""})
-    _have(page, "3 of 200 cells have a value; the rest are not drawn")
+    _status_is(page, "3 of 200 cells shown")
     assert page.evaluate(DRAWN) == 3
+    lines = _summary_lines(page)[1:]
+    # one reason, counted once: the cells with no entry in the focused cell's row of knn
+    assert len(lines) == 1, lines
+    assert "obsp.knn.cell_0000" in lines[0] and "(197 cells)" in lines[0] and "no value in obsp.knn for cell_0000" in lines[0], lines
     assert len(_sparse_requests(page)) == 1
+
+
+def test_an_obsp_y_draws_only_the_cells_with_a_value_and_the_status_bar_says_why(page, server):
+    _open_axis(page, server, x={"type": "obsm", "key": "X_umap", "column": "0"}, y={"type": "obsp", "key": "knn2", "column": ""})
+    _status_is(page, "2 of 200 cells shown")
+    assert page.evaluate(DRAWN) == 2
+    lines = _summary_lines(page)[1:]
+    assert len(lines) == 1 and "obsp.knn2.cell_0000" in lines[0] and "(198 cells)" in lines[0], lines
 
 
 def test_both_axes_from_obsp_draw_the_cells_with_both_values(page, server):
     _open_axis(page, server, x={"type": "obsp", "key": "knn", "column": ""}, y={"type": "obsp", "key": "knn2", "column": ""})
-    _have(page, "2 of 200 cells have a value; the rest are not drawn")
+    _status_is(page, "2 of 200 cells shown")
     assert page.evaluate(DRAWN) == 2
+    lines = _summary_lines(page)[1:]
+    assert len(lines) == 2, lines                                 # one reason per axis, no extra coordinate line
+    assert "obsp.knn.cell_0000" in lines[0] and "(197 cells)" in lines[0], lines
+    assert "obsp.knn2.cell_0000" in lines[1] and "(198 cells)" in lines[1], lines
     assert len(_sparse_requests(page)) == 2                      # one row of each matrix
 
 
 def test_each_focus_change_sends_one_row_request_per_obsp_axis(page, server):
     _open_axis(page, server, x={"type": "obsp", "key": "knn", "column": ""}, y={"type": "obsp", "key": "knn2", "column": ""},
                color={"type": "obsp", "key": "knn", "column": ""})
-    _have(page, "2 of 200 cells have a value; the rest are not drawn")
+    _status_is(page, "2 of 200 cells shown")
     # the color and the x axis read the same row of the same matrix: one reply
     base = len(_sparse_requests(page))
     assert base == 2, page.rows
@@ -267,7 +291,7 @@ def test_each_focus_change_sends_one_row_request_per_obsp_axis(page, server):
         with page.expect_request(lambda r: "format=sparse" in r.url, timeout=30000):
             page.evaluate("""async (n) => { (await import('/static/js/data-manager.js')).DataManager.setFocusedCell(n, false); }""",
                           f"cell_{10 + 7 * k:04d}")
-        page.wait_for_function("(js) => /2 of 200 cells have a value/.test(eval('(' + js + ')')())", arg=SUMMARY, timeout=30000)
+        _status_is(page, "2 of 200 cells shown")
         page.wait_for_function(READY, timeout=30000)
         assert len(_sparse_requests(page)) == base + 2 * (k + 1), (k, page.rows)
     expect_stays(lambda: len(_sparse_requests(page)) == base + 6,
@@ -276,7 +300,7 @@ def test_each_focus_change_sends_one_row_request_per_obsp_axis(page, server):
 
 def test_a_locked_obsp_axis_does_not_follow_the_focus(page, server):
     _open_axis(page, server, x={"type": "obsp", "key": "knn", "column": "cell_0005", "locked": True})
-    _have(page, "3 of 200 cells have a value; the rest are not drawn")
+    _status_is(page, "3 of 200 cells shown")
     before = len(_sparse_requests(page))
     page.evaluate("""async (n) => { (await import('/static/js/data-manager.js')).DataManager.setFocusedCell(n, false); }""", "cell_0050")
     expect_stays(lambda: len(_sparse_requests(page)) == before,
