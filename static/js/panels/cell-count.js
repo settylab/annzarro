@@ -70,7 +70,7 @@ import { mountPlotOptions } from './plot-utilities/options-popover.js';
 import { exportPlot, copyPlotToClipboard } from './plot-utilities/plot-aesthetics-menu.js';
 import { currentTheme, THEME_EVENT } from '../utils/theme.js';
 import { groupColours } from './plot-utilities/colors.js';
-import { drawPlot } from '../utils/panel-surface.js';
+import { drawPlot, setStatusTag } from '../utils/panel-surface.js';
 import { createPlaneZoom } from '../utils/plane-zoom.js';
 import { mountSceneHost } from './plot-utilities/scene-host.js';
 import { colourBar } from './plot-utilities/colour-bar.js';
