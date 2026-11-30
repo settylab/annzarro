@@ -181,7 +181,7 @@ function permutations(list) {
 const longestIncreasing = (perm) => {
     const best = perm.map(() => 1);
     for (let i = 0; i < perm.length; i++) for (let j = 0; j < i; j++) if (perm[j] < perm[i]) best[i] = Math.max(best[i], best[j] + 1);
-    return Math.max(...best);
+    return best.reduce((a, b) => Math.max(a, b), 0);
 };
 
 test('anchorsOfOrder: the number of anchors is n minus the longest increasing run (brute force to n = 7), and resolving them gives the target', () => {
@@ -292,7 +292,6 @@ test('the gestures write first, last or after the row above', () => {
 
 // ============================================================================================ the two modes
 
-const pDC = ['T', 'B', 'Mono', 'NK'];
 
 test('modes: a rule, a move under it, By name, Manual again, and the list back', () => {
     const counts = [40, 50, 20, 30];                                             // B T NK Mono: by cells T B Mono NK

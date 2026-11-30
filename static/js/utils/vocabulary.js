@@ -1114,35 +1114,36 @@ const orderInList = Object.freeze({
     caret: '\u25BE',
     button: Object.freeze({
         default: 'Order', reverse: 'Order: reversed', size: 'Order: by cells', sizeReverse: 'Order: by cells, fewest first',
-        name: 'Order: by name', nameReverse: 'Order: by name, Z to A', manual: 'Order: manual', partial: 'Order: manual, in part',
-        unused: 'Order: saved, not used'
+        name: 'Order: by name', nameReverse: 'Order: by name, Z to A',
+        manual: (moved) => `Order: manual \u00B7 ${fmt(moved)} moved`
     }),
     buttonName: Object.freeze({
         default: 'Order of the groups: default', reverse: 'Order of the groups: default, reversed',
         size: 'Order of the groups: by cells, most first. Follows the cells shown.',
         sizeReverse: 'Order of the groups: by cells, fewest first. Follows the cells shown.',
         name: 'Order of the groups: by name', nameReverse: 'Order of the groups: by name, Z to A',
-        manual: 'Order of the groups: manual', partial: 'Order of the groups: manual, applies in part',
-        unused: 'An order is saved and not used here'
+        manual: (moved, rule) => `Order of the groups: manual, ${fmt(moved)} ${moved === 1 ? 'group' : 'groups'} moved, the others ${rule}`
     }),
     menuTitle: 'Order of the groups',
     menu: Object.freeze({
         default: 'Default', defaultSub: 'by the factors', defaultSubReverse: 'by the factors, reversed',
         size: 'By cells', sizeSub: 'most first, follows the cells shown', sizeSubReverse: 'fewest first, follows the cells shown',
         name: 'By name', nameSub: 'A to Z, T2 before T10', nameSubReverse: 'Z to A',
-        manual: 'Manual', manualSub: (have, all) => `${fmt(have)} of ${fmt(all)} ordered groups have cells`,
+        manual: 'Manual', manualSub: (moved, rule) => `${fmt(moved)} moved ${moved === 1 ? 'group' : 'groups'}, the others ${rule}`,
+        manualKept: (n) => `${fmt(n)} moved ${n === 1 ? 'group' : 'groups'}, kept`,
+        manualOff: 'Move or freeze a group to start a manual order.',
+        ruleWords: Object.freeze({ default: 'by the factors', reverse: 'by the factors, reversed', size: 'by cells', sizeReverse: 'by cells, fewest first',
+            name: 'by name', nameReverse: 'by name, Z to A' }),
         reverse: 'Reverse', reverseTitle: 'Turn the order round',
-        dropUnused: 'Drop unused',
-        dropUnusedSub: (n) => (n === 1 ? '1 ordered group with 0 cells' : `${fmt(n)} ordered groups with 0 cells`),
-        reset: 'Reset order', resetTitle: 'Back to the default order. Names and colors stay.',
-        drop: 'Drop', dropTitle: 'Remove the saved order. Names and colors stay.'
+        putBack: (n) => (n ? `Put moved groups back (${fmt(n)})` : 'Put moved groups back'),
+        putBackTitle: 'Every moved group returns to its natural place. Names and colors stay.',
+        putBackTitleRule: (n) => (n === 1 ? 'Remove the 1 saved place of the manual order.' : `Remove the ${fmt(n)} saved places of the manual order.`),
+        putBackOff: 'No group is moved'
     }),
     note: Object.freeze({
-        have: (have, all) => `${fmt(have)} of ${fmt(all)} ordered groups have cells.`,
-        unlisted: (n) => (n === 1 ? '1 group is not in the saved order; it comes last.' : `${fmt(n)} groups are not in the saved order; they come last.`),
-        none: (all) => (all === 1 ? 'An order is saved for 1 group. It has no cells.' : `An order is saved for ${fmt(all)} groups. None of them has cells.`),
-        noReply: (all) => `An order is saved for ${fmt(all)} ${all === 1 ? 'group' : 'groups'}. It is not used here.`,
-        dropUnusedName: 'Drop unused saved groups', resetName: 'Reset the order', dropName: 'Drop the saved order'
+        noReply: (all) => `A manual order of ${fmt(all)} ${all === 1 ? 'group' : 'groups'} is saved. It is not used here.`,
+        noReplyList: (all) => `An order is saved for ${fmt(all)} ${all === 1 ? 'group' : 'groups'}. It is not used here.`,
+        dropName: 'Drop the saved order', dropLabel: 'Drop'
     }),
     add: Object.freeze({
         button: 'Add group', buttonTitle: 'Add a group by its levels, also one that has no cells yet', title: 'Add group',
@@ -1220,9 +1221,12 @@ const orderInList = Object.freeze({
         was: Object.freeze({ default: 'the default order', reverse: 'reversed', size: 'by cells', name: 'by name' }),
         clearSearch: 'Clear the search to move one place.',
         listSize: (n, kb) => `A manual order of ${fmt(n)} groups adds about ${fmt(kb)} kB to a share link.`,
-        replaced: (by) => `Order: ${by}. The manual order was replaced.`,
-        reset: 'Order reset.', dropped: 'Saved order dropped.',
-        unusedDropped: (n) => (n === 1 ? '1 unused group dropped from the saved order.' : `${fmt(n)} unused groups dropped from the saved order.`)
+        kept: (n) => `The manual order of ${fmt(n)} ${n === 1 ? 'group is' : 'groups is'} kept; choose Manual to use it again.`,
+        manualAgain: (n) => `Order is manual again: ${fmt(n)} moved ${n === 1 ? 'group' : 'groups'}.`,
+        manualNow: (was) => `The order is manual now (it was ${was}).`,
+        droppedPlaces: (n) => (n === 1 ? '1 place of the earlier manual order was dropped.' : `${fmt(n)} places of the earlier manual order were dropped.`),
+        putBack: (n) => (n === 1 ? '1 moved group put back.' : `${fmt(n)} moved groups put back.`),
+        reset: 'Order reset.', dropped: 'Saved order dropped.'
     }),
     row: Object.freeze({
         grip: 'Drag to move', gripSearch: 'Clear the search to drag', small: 'Small groups are always last',
@@ -1234,8 +1238,8 @@ const orderInList = Object.freeze({
         positionPrefix: 'Position', positionOf: (n) => `of ${fmt(n)}`, positionSave: 'Save the position', positionHint: 'Enter moves, Escape cancels.',
         titleCells: (name, cells, share, at, n) => `${name}: ${fmt(cells)} cells, ${share}; position ${fmt(at)} of ${fmt(n)}`,
         titleEmpty: (name, at, n) => `${name}: 0 cells; position ${fmt(at)} of ${fmt(n)}`,
-        unlisted: '; not in the saved order',
         custom: (what) => ` Custom: ${what}.`,
+        place: Object.freeze({ first: 'first', last: 'last', after: (name) => `after '${name}'`, missing: (name) => `after '${name}', which is not in this data` }),
         saved: Object.freeze({ name: 'name', colour: 'color', off: 'off', added: 'added', position: 'position', 'level-name': 'level name', 'level-colour': 'level color' }),
         markCustom: 'custom',
         dropLabel: 'Drop', resetLabel: 'Reset', dropTitle: 'Remove this group and what is saved for it',
@@ -1245,7 +1249,7 @@ const orderInList = Object.freeze({
     }),
     undo: Object.freeze({
         move: (name) => `move group ${name}`, size: 'order by cells', name: 'order by name', reverse: 'reverse order', default: 'default order', reset: 'reset order',
-        drop: 'drop saved order', dropUnused: 'drop unused groups'
+        drop: 'drop saved order', manual: 'use the manual order', putBack: 'put moved groups back'
     })
 });
 
@@ -1301,7 +1305,7 @@ const orderInPlots = Object.freeze({
     plotValue: Object.freeze({ height: 'sorted by height', heightReversed: 'sorted by height, reversed', reversed: 'reversed',
         clustered: 'clustered', clusteredWithin: (factor) => `clustered within ${factor}`, size: 'sorted by size' }),
     groupingValue: Object.freeze({ default: 'default order', reversed: 'reversed', size: 'by cells', sizeFewest: 'by cells, fewest first',
-        name: 'by name', nameReversed: 'by name, Z to A', manual: 'manual order', manualPart: 'manual order, in part' }),
+        name: 'by name', nameReversed: 'by name, Z to A', manual: (moved) => `manual order \u00B7 ${Number(moved).toLocaleString('en-US')} moved` }),
     plotWins: "This plot's sort wins here. Other panels show the grouping's order.",
     clusterWins: "This plot's clustering wins here. Other panels show the grouping's order.",
     edit: 'Edit names and order\u2026',
@@ -1325,7 +1329,7 @@ const orderInPlots = Object.freeze({
         help: (title, replaces) => `Saves the order shown now as the manual order of ${title}.${replaces ? ` It replaces "${replaces}" and does not follow later changes of this plot.` : ' It does not follow later changes of this plot.'}`,
         same: "This plot already shows the grouping's order.",
         strip: (title) => `${title} now uses this order.`,
-        grouping: (plotTitle) => `Order set from ${plotTitle}.`,
+        grouping: (plotTitle, moved) => `Order of '${plotTitle}' used: ${Number(moved).toLocaleString('en-US')} ${moved === 1 ? 'group' : 'groups'} moved.`,
         undo: (title) => `use the order of ${title}`
     }),
     tag: Object.freeze({ height: 'Order: by height', heightReversed: 'Order: by height, reversed', grouping: (title) => `Order: ${title}`,

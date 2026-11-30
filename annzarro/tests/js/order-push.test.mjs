@@ -25,7 +25,7 @@ test('with no rule to replace the middle sentence is left out; a list is replace
     const none = orderPush({ title: 'T', status: { state: 'default' }, differs: true, run });
     assert.equal(none.help, 'Saves the order shown now as the manual order of T. It does not follow later changes of this plot.');
     assert.equal(orderPush({ title: 'T', status: null, differs: true, run }).help, none.help);
-    assert.match(orderPush({ title: 'T', status: { state: 'manual' }, differs: true, run }).help, /It replaces "manual order"/);
+    assert.match(orderPush({ title: 'T', status: { state: 'manual', moved: 2 }, differs: true, run }).help, /It replaces "manual order \u00B7 2 moved"/);
     assert.match(orderPush({ title: 'T', status: { state: 'name', reverse: true }, differs: true, run }).help, /It replaces "by name, Z to A"/);
 });
 
@@ -33,7 +33,8 @@ test('the grouping line repeats the Order button\'s words', () => {
     const words = (status) => groupingValueOf(status);
     assert.equal(words({ state: 'default' }), 'default order');
     assert.equal(words({ state: 'size', reverse: true }), 'by cells, fewest first');
-    assert.equal(words({ state: 'partial' }), 'manual order, in part');
+    assert.equal(words({ state: 'manual', moved: 1 }), 'manual order \u00B7 1 moved');
+    assert.equal(words({ state: 'partial' }), 'default order', 'a state of an earlier build reads as the default');
     assert.equal(words(null), 'default order');
 });
 

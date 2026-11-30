@@ -16,8 +16,7 @@ export function groupingValueOf(status) {
     const V = W.groupingValue;
     if (!status) return V.default;
     switch (status.state) {
-        case 'manual': return V.manual;
-        case 'partial': case 'none': return V.manualPart;
+        case 'manual': return V.manual(status.moved);
         case 'size': return status.reverse ? V.sizeFewest : V.size;
         case 'name': return status.reverse ? V.nameReversed : V.name;
         case 'reversed': return V.reversed;
@@ -78,6 +77,6 @@ export function orderSection(doc, { title, grouping, plot, status, onEdit, push 
  * @returns {{enabled: boolean, text: string, help: string, run: () => void}}
  */
 export function orderPush({ title, status, differs, run }) {
-    const rule = status && ['size', 'name', 'reversed', 'manual', 'partial', 'none'].includes(status.state) ? groupingValueOf(status) : '';
+    const rule = status && ['size', 'name', 'reversed', 'manual'].includes(status.state) ? groupingValueOf(status) : '';
     return { enabled: differs, text: W.push.button, help: differs ? W.push.help(title, rule) : W.push.same, run };
 }
