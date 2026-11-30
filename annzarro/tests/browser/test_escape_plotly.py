@@ -105,13 +105,16 @@ def server(tmp_path_factory):
                              "--port", str(port), "--data-dir", str(data), "--no-browser", "--auth-disabled"],
                             env=env, cwd=REPO, stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT)
     root = f"http://127.0.0.1:{port}"
-    for i in range(240):
+    # ready when the server answers: a refused connection returns at once, so this asks again, with no pause
+    deadline = time.monotonic() + 120
+    ready = False
+    while not ready and proc.poll() is None and time.monotonic() < deadline:
         try:
             urllib.request.urlopen(root + "/api/v1/config", timeout=1)
-            break
+            ready = True
         except OSError:
-            time.sleep(min(0.5, 0.1 * (i + 1)))
-    else:
+            pass
+    if not ready:
         proc.kill()
         pytest.fail("server did not start")
     yield root
