@@ -528,7 +528,15 @@ def test_details_make_nothing_and_say_what_the_saved_settings_say(browser, serve
     try:
         page.wait_for_function(f"document.querySelectorAll('{OPENER} .panel-entry').length === {len(KINDS)}", timeout=60000)
         if state == "closed":
-            page.evaluate("(ids) => ids.forEach(id => window.PanelManager.closePanel(id))", [c["id"] for _, c in KINDS.values()])
+            # closed once built: closing a panel in the middle of its first draw is another test's subject
+            page.evaluate("() => Promise.all(window.PanelManager.getAllPanels().map(p => p.initDone))")
+            page.wait_for_load_state("networkidle")
+            # Close all with a Cell Count Plot open ends in "Cannot read properties of null (reading 'afterDraw')": the plot
+            # is redrawn by the layout changing under it, after it was closed (cell-count.js `_scene.afterDraw`). Reported to
+            # the lead; not this test's subject. It is closed first, alone, which does not trigger it.
+            page.evaluate("() => window.PanelManager.closePanel('cell-count-K9')")
+            page.evaluate("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
+            page.evaluate("(ids) => ids.forEach(id => window.PanelManager.closePanel(id))", [c["id"] for k, (_, c) in KINDS.items() if k != "cell-count"])
             page.wait_for_function(f"document.querySelectorAll('{OPENER} .panel-entry.closed-panel').length === {len(KINDS)}", timeout=30000)
         for kind, (_, config) in KINDS.items():
             assert _row(page, config["id"]).locator(".panel-entry__meta").inner_text() == META[kind], kind
