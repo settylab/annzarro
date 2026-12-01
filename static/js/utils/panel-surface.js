@@ -82,6 +82,29 @@ function coerce(coverage, unit) {
     return (coverage instanceof Coverage) ? coverage : Coverage.unreported(unit || 'values');
 }
 
+/**
+ * The coverage with the cells the Color row's unticked levels hide (`host.__azLevelsGap`: `{count, detail}`, set by
+ * plot-utilities/levels-button.js): an entry greyed in the legend is not drawn, and the strip says how many cells that is, with a reason
+ * of its own, as an axis row's unticked levels do (utils/coverage.js `levels`). Nothing is read again.
+ */
+function withLevelsGap(host, base) {
+    const gap = host && host.__azLevelsGap;
+    if (!gap || !(gap.count > 0) || typeof base.shown !== 'number' || typeof base.total !== 'number') return base;
+    return new Coverage({ shown: Math.max(0, base.shown - gap.count), total: base.total, unit: base.unit, role: base.role,
+        gaps: [...base.gaps, { reason: GAP.FILTERED, detail: gap.detail, source: 'levels', count: gap.count, kind: 'levels' }] });
+}
+
+/** The strip states the Color row's hidden levels now (their cells are not drawn), with no new draw. Null `gap`: none are hidden. */
+export function restateLevelsGap(host, gap) {
+    if (!host) return;
+    host.__azLevelsGap = gap && gap.count > 0 ? gap : null;
+    if (!stripAnchor(host)) return;
+    const s = stateOf(host);
+    if (!s.baseCoverage) return;
+    s.coverage = withLevelsGap(host, s.baseCoverage);
+    paint(host);
+}
+
 function escapeHtml(s) {
     return String(s)
         .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -318,7 +341,8 @@ export function renderCoverageNotice(host, coverage, unit, { persistent, verb } 
     if (!stripAnchor(host)) return null;
     const s = stateOf(host);
     s.noCount = false;
-    s.coverage = coerce(coverage, unit);
+    s.baseCoverage = coerce(coverage, unit);
+    s.coverage = withLevelsGap(host, s.baseCoverage);
     s.unit = unit || s.coverage.unit;
     if (persistent !== undefined) s.persistent = persistent;
     if (verb) s.verb = verb;

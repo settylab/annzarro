@@ -221,3 +221,21 @@ def test_the_plot_says_how_many_cells_the_unticked_levels_of_an_axis_leave_out(p
     text = page.evaluate("(t) => [...document.querySelectorAll(t + ' .plot-status *')].map((e) => (e.getAttribute('title') || '') + ' ' + (e.dataset.pop || '') + ' ' + e.textContent).join(' ')", C)
     assert "200" in text and "cells of unticked levels of the x axis ('Grouping 1') are not drawn" in text, text
     assert "turned off" not in text, "an unticked level is not a group turned off"
+
+
+STRIP = """(t) => [...document.querySelectorAll(t + ' .plot-status *')].map((e) => (e.getAttribute('title') || '') + ' ' + (e.dataset.pop || '') + ' ' + e.textContent).join(' ')"""
+SAYS = "cells of unticked levels of Color ('Grouping 1') are not drawn"
+
+
+def test_the_plot_says_how_many_cells_the_unticked_color_levels_leave_undrawn(page, served):
+    _open_colour(page, served)
+    assert "unticked levels" not in page.evaluate(STRIP, C)
+    asked = len(_computes(page))
+    _legend_click(page, "NK cell")
+    until(page, "([t, s]) => [...document.querySelectorAll(t + ' .plot-status *')].some((e) => ((e.getAttribute('title') || '') + ' ' + (e.dataset.pop || '') + ' ' + e.textContent).includes(s))", [C, SAYS])
+    assert "200" in page.evaluate(STRIP, C)
+    waits.expect_stays(lambda: len(_computes(page)) == asked, "the count asks the server for nothing", page=page, seconds=0.8)
+    # the list says the same: ticking it again clears the sentence
+    _open_list(page)
+    page.click(f"{POP} .az-plot-levels__row:has-text('NK cell') input")
+    until(page, "([t, s]) => ![...document.querySelectorAll(t + ' .plot-status *')].some((e) => ((e.getAttribute('title') || '') + ' ' + (e.dataset.pop || '') + ' ' + e.textContent).includes(s))", [C, SAYS])

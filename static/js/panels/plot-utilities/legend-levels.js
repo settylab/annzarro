@@ -44,6 +44,7 @@ function setting(panel) {
 function write(gd, panel, list) {
     if (typeof panel.setHiddenLevels !== 'function' || !panel.setHiddenLevels('color', list)) return false;
     showLevels(gd, new Set(list));
+    if (typeof gd.__azLevelsChanged === 'function') gd.__azLevelsChanged();
     return true;
 }
 

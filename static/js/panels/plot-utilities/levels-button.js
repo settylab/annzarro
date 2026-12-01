@@ -13,6 +13,7 @@ import { hiddenOf } from '../../utils/hidden-levels.js';
 import { GROUP_COLOURS } from '../../utils/categories.js';
 import { cellGroupType } from '../../utils/cell-group-source.js';
 import { showLevels } from './legend-levels.js';
+import { restateLevelsGap } from '../../utils/panel-surface.js';
 import { levelRowsOf, mountChooser, tickRows } from './level-chooser.js';
 
 const W = VOCABULARY.plotLevels;
@@ -104,7 +105,18 @@ function ensureRoleButton({ controls, gd, panel, role }) {
         else if (!gd.__isLarge) entries = entriesOfAxis((api.getPlotData() || {})[role]);
     }
     let made = select.__levels || null;
+    if (color && gd) {
+        // the strip says how many cells the unticked Color levels leave undrawn, now and after every legend click or tick
+        const restate = () => {
+            const e = select.__levels && select.__levels.entries;
+            const hidden = new Set(hiddenOf(panel().getConfig().color));
+            const count = e ? e.ids.reduce((n, id, i) => n + (hidden.has(id) ? (e.counts[i] || 0) : 0), 0) : 0;
+            restateLevelsGap(gd, count > 0 ? { count, detail: W.colorNotDrawn(e.title || '') } : null);
+        };
+        gd.__azLevelsChanged = restate;
+    }
     if (!entries) {
+        if (color && gd) restateLevelsGap(gd, null);
         if (made) made.button.hidden = true;
         if (made && made.pop.isOpen()) made.pop.close('api');
         return;
@@ -137,6 +149,7 @@ function ensureRoleButton({ controls, gd, panel, role }) {
                         const list = tickRows(hiddenOf(m.api().getConfig()[role]), ids, on);
                         if (!m.api().setHiddenLevels(role, list)) return;
                         apply(m, list);
+                        if (color && m.gd.__azLevelsChanged) m.gd.__azLevelsChanged();
                         made.redraw();
                         paint();
                     },
@@ -165,4 +178,5 @@ function ensureRoleButton({ controls, gd, panel, role }) {
     const anchor = select.__agg ? select.__agg.button : (select.__member || select);
     if (made.button.previousElementSibling !== anchor) anchor.after(made.button);
     if (made.redraw) made.redraw();
+    if (color && gd.__azLevelsChanged) { made.entries.title = setting.label || ''; gd.__azLevelsChanged(); }
 }

@@ -248,3 +248,13 @@ def test_a_hidden_list_means_the_same_in_a_regular_and_a_large_plot(page, large_
         assert _large(page)["large"] is (second is large_served), label
         until(page, "([t]) => { const gd = document.querySelector(t + ' .js-plotly-plot'); return gd.data.some((d) => d.meta === 'az-legend' && d.visible === 'legendonly'); }", [C])
         assert page.evaluate(hidden, C) == ["NK cell"], label
+
+
+def test_a_large_plot_says_how_many_cells_the_unticked_color_levels_leave_undrawn(page, large_served):
+    from annzarro.tests.browser import test_cell_plot_levels as lv
+    _open(page, large_served, {P: _plot(color=by(GA)), GA: _grouping()}, open_ids=(P, GA))
+    _wait_legend(page, TYPES)
+    assert _large(page)["large"]
+    lv._legend_click(page, "NK cell")
+    until(page, "([t, s]) => [...document.querySelectorAll(t + ' .plot-status *')].some((e) => ((e.getAttribute('title') || '') + ' ' + (e.dataset.pop || '') + ' ' + e.textContent).includes(s))", [C, lv.SAYS])
+    assert "200" in page.evaluate(lv.STRIP, C)
