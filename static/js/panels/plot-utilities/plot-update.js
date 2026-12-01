@@ -1,4 +1,5 @@
 import { DEFAULT_FONT } from '../../utils/fonts.js';
+import { sweepStaleRecords } from '../../utils/host-binding.js';
 import { plotlyColorscale } from '../../utils/color-scales.js';
 import { DataManager } from '../../data-manager.js';
 import { plotColour, constantColour } from '../../utils/plot-theme.js';
@@ -108,6 +109,8 @@ export function positionLookup(entities) {
  * @returns {Promise<void>} A promise that resolves when the update is complete.
  */
 export function updatePlotElements(plotContainer, data, settings, refreshPlot, options = {}) {
+    // an axis set to another source says nothing of the one it left: a refusal never changes, so nothing else would clear it
+    if (plotContainer) sweepStaleRecords(plotContainer);
     // A refusal of large-plot mode is up over the plot that was there (plot-make.js): that plot is not what the settings
     // describe, so no part of it is updated; the full load decides again, with the change, and clears the refusal
     if (plotContainer && plotContainer.__azRefused) return Promise.resolve(refreshPlot());
