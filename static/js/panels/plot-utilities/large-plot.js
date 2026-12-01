@@ -197,6 +197,7 @@ function providerCategories(got) {
   if (!grouped(categories.length)) {
     return { codes, MISSING, categories, ranked: false, rankOfCode: null, groupNames: null, labelOfRank: null, colours: got.colours || null,
       legendRank: Array.isArray(got.legendRank) && got.legendRank.length === categories.length ? got.legendRank : null,
+      ids: Array.isArray(got.ids) && got.ids.length === categories.length ? got.ids : null,
       missingLabel: got.missingLabel || null, hide: got.hide || null, hideInfo: got.hideInfo || null };
   }
   const rankOfCode = new Uint32Array(categories.length);
@@ -684,7 +685,7 @@ async function _drawLargePlot(plotContainer, settings, data, container, id, sign
     const groups = [];
     for (let k = 0; k < nc; k++) {
       const name = many ? groupNames[k] : String(cs.categories[k]);
-      const group = many ? colourGroupKey(k) : name;
+      const group = many ? colourGroupKey(k) : (cs.ids ? cs.ids[k] : name);
       const color = palette[k % palette.length];
       if (start[k + 1] > start[k]) {
         groups.push(chunkTraces(X, Y, start[k], start[k + 1], name, color, settings, group));

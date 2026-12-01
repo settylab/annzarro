@@ -217,7 +217,9 @@ function groupLargeSeries(id, values, names, ord = null, title = '') {
     if (parts.many) return { type: 'categorical', codes, MISSING, categories: [], ranked: true, groupNames: parts.groupNames, missingLabel, ...extra };
     // the legend lists the groups in the grouping's display order, as a regular plot's does
     const legendRank = ord && ord.rank && ord.rank.length === names.length ? { legendRank: Array.from(ord.rank) } : {};
-    return { type: 'categorical', codes, MISSING, categories: names, colours: parts.colours, missingLabel, ...legendRank, ...extra };
+    // each group's id, its key: the legend's entries are known by it, as in a regular plot, so a hidden list means the same in both
+    const ids = Array.isArray(values.reply.groups) && values.reply.groups.length === names.length ? { ids: values.reply.groups.map((g) => keyText(g.key)) } : {};
+    return { type: 'categorical', codes, MISSING, categories: names, colours: parts.colours, missingLabel, ...legendRank, ...ids, ...extra };
 }
 
 /** What the plot says of the cells it leaves out: how many groups are off in the grouping, their cells, and its title. */
