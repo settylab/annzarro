@@ -172,7 +172,7 @@ def test_no_overflow_no_overlap_two_lines_at_page_widths(browser, server, width,
         assert geo["rows"] == 8
         shots = os.environ.get("ANNZARRO_SHOTS")
         if shots:
-            page.locator(OPENER).screenshot(path=os.path.join(shots, f"opener-{theme}-{width}.png"))
+            page.locator(f"{OPENER} .source-selection-grid").screenshot(path=os.path.join(shots, f"opener-{theme}-{width}.png"))
         assert not page.errors, page.errors
     finally:
         context.close()
