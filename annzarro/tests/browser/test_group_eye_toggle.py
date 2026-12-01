@@ -271,3 +271,34 @@ def test_screenshots_light_and_dark(page):
         if shots:
             page.locator(f"{A} .cgg-grid").screenshot(path=os.path.join(shots, f"group-eye-{scheme}.png"))
     assert page.get_attribute(_eye("T cell"), "aria-pressed") == "false"
+
+
+MANY = {"source": {"type": "obs", "key": "many"}}
+SCROLL = "(s) => document.querySelector(s + ' .cgg-grid').scrollTop"
+
+
+def test_in_a_large_grouping_a_toggle_keeps_the_scroll_the_focus_and_is_one_undo_step(page):
+    _start(page, partitionings=[MANY])
+    page.evaluate("(s) => { const g = document.querySelector(s + ' .cgg-grid'); g.scrollTop = 600 * 28; g.dispatchEvent(new Event('scroll')); }", A)
+    until(page, "(s) => { const g = document.querySelector(s + ' .cgg-grid'); return g.scrollTop === 600 * 28 && g.querySelectorAll('.cgg-row').length > 5 && g.querySelectorAll('.cgg-row').length < 80 && [...g.querySelectorAll('.cgg-row')].some((r) => r.dataset.index === '604'); }", A)
+    drawn = page.evaluate("(s) => document.querySelectorAll(s + ' .cgg-row').length", A)
+    top = page.evaluate(SCROLL, A)
+    name = page.evaluate("(s) => [...document.querySelectorAll(s + ' .cgg-row')].find((r) => r.dataset.index === '604').querySelector('.cgg-name').textContent", A)
+    undo = _undo(page)
+    asked = len(page.calls)
+    # the eye
+    page.hover(_row(name))
+    page.click(_eye(name))
+    until(page, "(id) => (window.PanelManager.getPanel(id).getRecipe().groupOverrides || []).some((o) => o.off)", GA)
+    until(page, HAS_FOCUS_EYE, name)
+    assert page.evaluate(SCROLL, A) == top, "the scroll position is kept"
+    assert _undo(page) == undo + 1
+    assert abs(page.evaluate("(s) => document.querySelectorAll(s + ' .cgg-row').length", A) - drawn) <= 2, "about 30 row elements whatever the group count"
+    # E on the row
+    page.evaluate("([s, n]) => [...document.querySelectorAll(s + ' .cgg-row')].find((r) => r.querySelector('.cgg-name').textContent === n).focus()", [A, name])
+    page.keyboard.press("e")
+    until(page, "(id) => !(window.PanelManager.getPanel(id).getRecipe().groupOverrides || []).some((o) => o.off)", GA)
+    until(page, HAS_FOCUS, [A, name])
+    assert page.evaluate(SCROLL, A) == top
+    assert _undo(page) == undo + 2
+    waits.expect_stays(lambda: len(page.calls) == asked, "turning a group off and on asks the server for nothing", page=page, seconds=0.8)
