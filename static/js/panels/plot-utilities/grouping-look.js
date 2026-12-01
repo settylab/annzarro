@@ -145,10 +145,10 @@ export function axisOrder(series) {
     if (!series || !Array.isArray(series.categories) || !series.categories.length || !Array.isArray(series.values)) return null;
     const rank = Array.isArray(series.legendRank) && series.legendRank.length === series.categories.length ? series.legendRank : series.categories.map((_, i) => i);
     const present = new Map();
-    const { values, hide } = series;
+    const { values, hide, hideLevels } = series;
     for (let i = 0; i < values.length; i++) {
         const v = values[i];
-        if (v !== null && v !== undefined && !(hide && hide[i]) && !present.has(String(v))) present.set(String(v), v);
+        if (v !== null && v !== undefined && !(hide && hide[i]) && !(hideLevels && hideLevels[i]) && !present.has(String(v))) present.set(String(v), v);
     }
     const out = series.categories.map((name, i) => [name, rank[i]]).filter(([name]) => present.has(String(name)))
         .sort((a, b) => a[1] - b[1]).map(([name]) => present.get(String(name)));

@@ -63,11 +63,15 @@ export function hideMaskOf(series, list) {
     return any ? out : null;
 }
 
-/** A categorical axis series with the cells of its unticked levels added to its `hide` mask (a new series; the loaded one is not changed). */
+/**
+ * A categorical axis series with the cells of its unticked levels in a mask of their own, `hideLevels` (a new series; the loaded one
+ * is not changed). It is apart from `hide`, the cells of the groups turned off in the grouping, so the plot can say which is which.
+ * `hideLevelsInfo` says how many levels are unticked and in what.
+ */
 export function withHiddenLevels(series, setting) {
-    const mask = hideMaskOf(series, hiddenOf(setting));
+    const list = hiddenOf(setting);
+    const mask = hideMaskOf(series, list);
     if (!mask) return series;
-    const own = series.hide && series.hide.length === mask.length ? series.hide : null;
-    if (own) for (let i = 0; i < mask.length; i++) if (own[i]) mask[i] = 1;
-    return { ...series, hide: mask };
+    const idsNow = new Set(Array.isArray(series.ids) ? series.ids : (series.categories || []).map(String));
+    return { ...series, hideLevels: mask, hideLevelsInfo: { levels: list.filter((id) => idsNow.has(id)).length, title: (setting && (setting.label || setting.key)) || '' } };
 }

@@ -206,3 +206,18 @@ def test_a_group_that_is_off_is_listed_apart_and_cannot_be_ticked(page, served):
     page.click(f"{POP} button:has-text('None')")
     until(page, "(id) => (window.PanelManager.getPanel(id).getConfig().color.hiddenLevels || []).length === 5", P)
     assert "c:NK cell" not in "".join(_stored(page)), "None does not write an off group"
+
+
+def test_the_plot_says_how_many_cells_the_unticked_levels_of_an_axis_leave_out(page, served):
+    _open(page, served, {P: _plot(x=by(GA)), GA: _grouping(order={"by": "name"})}, open_ids=(P, GA))
+    until(page, "(t) => { const gd = document.querySelector(t + ' .js-plotly-plot'); return !!gd && !!gd.layout && !!gd.layout.xaxis && gd.layout.xaxis.type === 'category' && !!gd.data.length && (gd.data[0].x || []).length > 100; }", C)
+    page.wait_for_selector(f"{AXBTN}:not([hidden])")
+    page.click(AXBTN)
+    page.wait_for_selector(f"{POP} .az-plot-levels__row")
+    page.click(f"{POP} .az-plot-levels__row:has-text('NK cell') input")
+    until(page, "(t) => { const gd = document.querySelector(t + ' .js-plotly-plot'); return !!gd && gd.data.length > 0 && !gd.data.some((d) => d.x && d.x.includes && d.x.includes('NK cell')); }", C)
+    page.keyboard.press("Escape")
+    until(page, """(t) => [...document.querySelectorAll(t + ' .plot-status *')].some((e) => ((e.getAttribute('title') || '') + ' ' + (e.dataset.pop || '') + ' ' + e.textContent).includes('unticked levels'))""", C)
+    text = page.evaluate("(t) => [...document.querySelectorAll(t + ' .plot-status *')].map((e) => (e.getAttribute('title') || '') + ' ' + (e.dataset.pop || '') + ' ' + e.textContent).join(' ')", C)
+    assert "200" in text and "cells of unticked levels of the x axis ('Grouping 1') are not drawn" in text, text
+    assert "turned off" not in text, "an unticked level is not a group turned off"

@@ -478,7 +478,7 @@ async function updateNow(plotContainer, data, settings, refreshPlot, options = {
                 // Process categories to create traces for each category, from
                 // the same masked points as the full render: with Hide NaN on,
                 // the points it counted as hidden must not be drawn under NA.
-                const shownData = (settings.hideNaN || settings.hideOutliers || filterStats.offHidden > 0)
+                const shownData = (settings.hideNaN || settings.hideOutliers || filterStats.offHidden > 0 || filterStats.levelsHidden > 0)
                     ? applyFilterMask(data, indexMask) : data;
                 const categoricalTraces = processCategories(settings, shownData, catValues, customColors);
                 

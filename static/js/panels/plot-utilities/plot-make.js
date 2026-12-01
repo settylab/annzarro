@@ -2050,6 +2050,7 @@ export function createFilterMask(data, settings) {
     colorNaN: 0,
     colorOutliers: 0,
     offHidden: 0,
+    levelsHidden: 0,
     tableFiltered: 0,
     total: data.x?.values?.length || 0,
     filtered: 0,
@@ -2205,9 +2206,21 @@ export function createFilterMask(data, settings) {
       || [data.x, data.y, data.z].map((a) => a && a.hide && a.hideInfo).find(Boolean) || null;
   }
 
+  // The cells of the levels unticked in an axis row's Choose groups / Choose levels list: a mask of their own, counted apart from the
+  // groups turned off in the grouping (utils/hidden-levels.js)
+  const levelHides = ['x', 'y', 'z'].map((a) => [a, data[a]]).filter(([a, s]) => (a !== 'z' || settings.z) && s && s.hideLevels && s.hideLevels.length === totalPts);
+  let levelsMask = null;
+  if (levelHides.length) {
+    levelsMask = new Array(totalPts);
+    for (let i = 0; i < totalPts; i++) { let keep = true; for (let h = 0; h < levelHides.length && keep; h++) keep = !levelHides[h][1].hideLevels[i]; levelsMask[i] = keep; }
+    filterStats.levelsHidden = levelsMask.filter((k) => !k).length;
+    filterStats.levelsInfo = { axis: levelHides[0][0], ...levelHides[0][1].hideLevelsInfo };
+  }
+
   // 5. Gather only the masks we need for explicit filtering
   const masks = [xMask, yMask];
   if (offMask) masks.push(offMask);
+  if (levelsMask) masks.push(levelsMask);
   if (zMask) masks.push(zMask);
   
   // Only apply these filters if the corresponding settings are enabled
@@ -2236,7 +2249,7 @@ export function createFilterMask(data, settings) {
 
   // 8. Each hidden point once, under the first reason that applies, so the
   // reasons the panel names add up to `filtered` (classifyFilterStats)
-  const only = { coords: 0, table: 0, nan: 0, outliers: 0, off: 0 };
+  const only = { coords: 0, table: 0, nan: 0, outliers: 0, off: 0, levels: 0 };
   const table = tableFilterMask && removesOthers ? tableFilterMask : null;
   const nan = colorValidMask && settings.hideNaN ? colorValidMask : null;
   const outliers = colorRangeMask && settings.hideOutliers ? colorRangeMask : null;
@@ -2247,6 +2260,7 @@ export function createFilterMask(data, settings) {
     else if (nan && !nan[i]) only.nan++;
     else if (outliers && !outliers[i]) only.outliers++;
     else if (offMask && !offMask[i]) only.off++;
+    else if (levelsMask && !levelsMask[i]) only.levels++;
   }
   filterStats.exclusive = only;
 
@@ -2991,7 +3005,7 @@ export async function createPlot(container, plotContainer, settings, data, id, i
   // Apply the filter mask only if explicit filtering is enabled
   let filteredData = data;
   // (the cells of a group turned off in a grouping the plot uses are dropped the same way: filterStats.offHidden)
-  if (settings.hideNaN || settings.hideOutliers || data.tableFilterUnresolved || filterStats.offHidden > 0) {
+  if (settings.hideNaN || settings.hideOutliers || data.tableFilterUnresolved || filterStats.offHidden > 0 || filterStats.levelsHidden > 0) {
     filteredData = applyFilterMask(data, indexMask);
   }
   // what this graph was drawn for: an incremental update would not undo a filter that was not applied

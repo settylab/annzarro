@@ -1002,6 +1002,8 @@ export function classifyFilterStats(filterStats, unit = 'values', { axisCoverage
         }
         // the cells of groups turned off in the grouping a plot uses: not drawn, and said so
         add(only.off, 'grouping', offDetail(only.off, filterStats.offInfo), 'off');
+        // the cells of the levels unticked in an axis row's list: not drawn, and said so, apart from the groups that are off
+        add(only.levels, 'levels', levelsDetail(filterStats.levelsInfo), 'levels');
     } else {
         addAxis(filterStats.xNaN, 'x-axis', 'points with no x value', axisCoverage && axisCoverage.x);
         addAxis(filterStats.yNaN, 'y-axis', 'points with no y value', axisCoverage && axisCoverage.y);
@@ -1027,6 +1029,13 @@ export function classifyFilterStats(filterStats, unit = 'values', { axisCoverage
     // sentence -- the series-level reason supplies the sentence.
     if (gaps.length === 0 && !suppressed) return Coverage.complete(total, unit);
     return new Coverage({ shown, total, unit, gaps });
+}
+
+/** "250 cells of unticked levels of the x axis ('Cell types') are not drawn". */
+function levelsDetail(info) {
+    const axis = info && info.axis ? ` of the ${info.axis} axis` : '';
+    const where = info && info.title ? ` ('${info.title}')` : '';
+    return `cells of unticked levels${axis}${where} are not drawn`;
 }
 
 /** "212 cells of 2 groups turned off in 'Cell types' are not drawn", from the plot's own count and the grouping's. */
