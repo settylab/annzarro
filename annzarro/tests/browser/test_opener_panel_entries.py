@@ -495,7 +495,7 @@ KINDS = {
     "cell-grouping": ("Cell Grouping", {"id": "cell-grouping-K7", "title": "Grouping K", "version": 1, "partitionings": [{"source": OBS}]}),
     "cell-gene": ("Cell-Gene Plot", {"id": "cell-gene-K8", "title": "Dots K", "mode": "dots", "version": 1, "cellAxis": OBS,
                                      "sections": [{"source": "gene-signature-K5", "rows": "set"}]}),
-    "cell-count": ("Cell Count Plot", {"id": "cell-count-K9", "title": "Counts K", "mode": "bar", "version": 1, "x": OBS}),
+    "cell-count": ("Cell Count Plot", {"id": "cell-count-K9", "title": "Counts K", "mode": "bar", "version": 1, "x": {"source": OBS}}),
 }
 OPEN_KINDS = ("cell-plot", "cell-table", "gene-signature")
 
@@ -545,7 +545,7 @@ def test_the_second_line_is_the_summary(browser, server):
         page.wait_for_function(f"document.querySelectorAll('{OPENER} .panel-entry').length === {len(KINDS)}", timeout=30000)
         meta = lambda pid: _row(page, pid).locator(".panel-entry__meta").inner_text()      # noqa: E731
         assert meta("cell-plot-K1") == "X_umap · color cell_type"
-        assert meta("gene-signature-K5") == "42 genes"
+        assert meta("gene-signature-K5") == "42 genes · used by 1 panel"      # the Cell-Gene Plot reads it
         assert meta("cell-grouping-K7") == "cell_type"
         assert meta("cell-table-K3") == "1 column"
         assert meta("gene-set-K6") == "from Genes K"          # a panel's title, not its id

@@ -8,10 +8,13 @@ import { lastSessionElement } from './utils/last-session-card.js';
 import { createLoadActions, createDatasetBadge, createStyleBadge } from './panelset-load-ui.js';
 import { notify } from './utils/notify.js';
 import { onDefault } from './utils/session-style.js';
-import { keptInUse, usersOf } from './utils/panel-references.js';
+import { keptInUse, usersOf, dependsOn } from './utils/panel-references.js';
 import { deleteInUseText } from './utils/panel-users.js';
 import { escapeHtml } from './utils/escape-html.js';
-import { panelEntry, panelTypeInfo, orderPanels, visibleIds, matchesFilter, FILTER_FROM } from './ui/panel-entry.js';
+import { panelEntry, panelDetails, orderPanels, visibleIds, matchesFilter, FILTER_FROM } from './ui/panel-entry.js';
+import { createPopover } from './ui/popover.js';
+import { summaryOf } from './utils/panel-summary.js';
+import './panels/summaries/index.js';
 
 export class SelectionTile {
     /**
@@ -465,30 +468,46 @@ export class SelectionTile {
     _createSourcePanelOption(panel, id, grid) {
       const open = this.activePanels.has(panel);
       const type = panel.getType();
+      const summary = this._summaryOf(panel, id);
+      const origin = panel._addedFrom;
       const row = panelEntry({
         id,
         type,
         title: panel.getTitle(),
-        // until the panels summarize themselves: what kind of panel it is
-        short: panelTypeInfo(type).label,
+        short: summary.short,
+        usedBy: summary.usedBy.length,
+        otherDataset: !!(origin && origin.otherDataset),
         open,
       }, { onAction: (action) => this._onEntryAction(action, id, grid) });
 
-      // A panel added from a panel set ("Add to closed panels") says which,
-      // and that it was saved on another dataset when it was
-      const origin = panel._addedFrom;
-      if (origin) {
-        const tag = document.createElement('div');
-        tag.className = 'panel-origin-tag';
-        // "other dataset" first: a long set name is cut at the end
-        tag.textContent = (origin.otherDataset ? 'other dataset · ' : '') + `from ${origin.set}`;
-        tag.title = origin.otherDataset
-          ? `Added from the panel set "${origin.set}", saved on ${origin.otherDataset}`
-          : `Added from the panel set "${origin.set}"`;
-        if (origin.otherDataset) tag.classList.add('other-dataset');
-        row.querySelector('.panel-entry__text').appendChild(tag);
+      // Details: read from the saved settings when it opens, so it is never older than the panel. No data is
+      // loaded and no panel is made (utils/panel-summary.js).
+      const info = row.querySelector('.panel-details-btn');
+      if (info) {
+        createPopover({
+          anchor: info,
+          name: 'panel-details',
+          title: panel.getTitle(),
+          render: (body) => { body.replaceChildren(panelDetails(this._summaryOf(panel, id))); },
+        });
       }
       return row;
+    }
+
+    /** What the row and its details say about a panel, from its saved configuration alone. @private */
+    _summaryOf(panel, id) {
+      const titleOf = (pid) => { const p = this.panels.get(pid); return p && p.getTitle ? p.getTitle() : null; };
+      const origin = panel._addedFrom;
+      return summaryOf({
+        id,
+        type: panel.getType(),
+        title: panel.getTitle(),
+        config: panel.getConfig ? panel.getConfig() : {},
+        open: this.activePanels.has(panel),
+        from: origin ? { set: origin.set, otherDataset: origin.otherDataset || null } : null,
+        uses: dependsOn(id).map(titleOf).filter(Boolean),
+        usedBy: usersOf(id).map(u => titleOf(u.panelId)).filter(Boolean),
+      }, { titleOf });
     }
 
     /** What a row's button, or a click on the row, does. @private */
@@ -498,7 +517,7 @@ export class SelectionTile {
       if (action === 'goto') this._goToPanel(panelId, panel);
       else if (action === 'reopen') this._reopenPanel(panelId, panel.getType(), grid);
       else if (action === 'duplicate') this._duplicatePanel(panel, grid);
-      // 'delete' is the button's own handler (_attachDeleteHandlers)
+      // 'delete' is the button's own handler (_attachDeleteHandlers); 'details' is its pop-over's
     }
 
     /**
@@ -637,7 +656,7 @@ export class SelectionTile {
         if (!Policy.panelEnabled(panelTypeFromTileId(id))) return;
         entries.push({
           id, panel, open: this.activePanels.has(panel), type: panel.getType(), title: panel.getTitle(),
-          short: panelTypeInfo(panel.getType()).label, pageIndex: pageOrder.get(id), closedSeq: panel._closedSeq,
+          short: this._summaryOf(panel, id).short, pageIndex: pageOrder.get(id), closedSeq: panel._closedSeq,
         });
       });
       const hasPanels = entries.length > 0;

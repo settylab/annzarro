@@ -65,7 +65,7 @@ test("Tables, Gene Set, Cell-Gene and Cell Count read their fields", () => {
   const cg = sum("cell-gene", { mode: "dots", cellAxis: { type: "obs", key: "cell_type" }, sections: [{ source: "gene-signature-S", rows: "set" }, {}] });
   assert.equal(cg.short, "Dots · 2 sections · by cell_type");
   assert.equal(row(cg.inputs, "Section 1"), "T cell score (set)");
-  assert.equal(sum("cell-count", { mode: "bar", x: { type: "obs", key: "sample" }, split: { type: "obs", key: "cell_type" } }).short, "Bar · sample split by cell_type");
+  assert.equal(sum("cell-count", { mode: "bar", x: { source: { type: "obs", key: "sample" } }, split: { source: { type: "obs", key: "cell_type" } } }).short, "Bar · sample split by cell_type");
 });
 
 test("a configuration a summarizer does not understand is skipped, and one that breaks it does not throw", () => {

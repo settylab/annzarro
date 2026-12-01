@@ -449,8 +449,10 @@ def test_add_to_closed_from_the_welcome_list_and_another_dataset(server, browser
         assert _tile_ids(other) == []
         # not switched: still the dataset that was open
         assert other.evaluate(SHOWN).endswith("other_small.zarr")
-        tags = other.evaluate(TAGS)
-        assert tags[plot] == tags[table] == "other dataset · from elsewhere"
+        for pid in (plot, table):
+            origin = _origin(other, pid)
+            assert origin["From"] == 'the panel set "elsewhere"' and origin["Dataset"].startswith("saved on "), origin
+            assert "other dataset" in other.locator(f".source-panel-option[data-id='{pid}'] .panel-entry__meta").inner_text()
         assert other.evaluate(RAW_CONFIG, plot)["tableFilter"] == table
         assert not errors, errors
     finally:
@@ -638,8 +640,9 @@ def test_add_panels_closed_keeps_dataset_and_open_panels(server, browser):
         assert _tile_ids(page) == [old]
         assert page.evaluate(SHOWN).endswith("other_small.zarr")
         # added from a set on another dataset: marked, and not switched to
-        tags = page.evaluate(TAGS)
-        assert [t for i, t in tags.items() if t][0].startswith("other dataset")
+        closed = page.evaluate("[...document.querySelectorAll('.tile-container > .tile-selector .source-panel-option.closed-panel')].map(e => e.dataset.id)")
+        assert _origin(page, closed[0])["Dataset"].startswith("saved on "), closed
+        assert "other dataset" in page.locator(f".source-panel-option[data-id='{closed[0]}'] .panel-entry__meta").first.inner_text()
         _no_prompts(page, seen)
     finally:
         ctx.close()

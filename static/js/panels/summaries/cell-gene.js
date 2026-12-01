@@ -1,0 +1,23 @@
+/** Cell-Gene Plot: its cell axis and its sections. */
+import { changed, count, isObject, sourceName } from './common.js';
+
+export function summarizeCellGene(config, ctx) {
+    const sections = Array.isArray(config.sections) ? config.sections : [];
+    const axis = sourceName(config.cellAxis, ctx);
+    const mode = typeof config.mode === 'string' ? config.mode[0].toUpperCase() + config.mode.slice(1) : '';
+    const short = [mode, count(sections.length, 'section'), axis && `by ${axis}`].filter(Boolean).join(' · ');
+    const inputs = [];
+    if (axis) inputs.push({ label: 'Groups', value: axis });
+    sections.forEach((s, i) => {
+        const source = isObject(s) ? (ctx.titleOf(s.source && s.source.key ? s.source.key : s.source) || sourceName(s.source, ctx)) : '';
+        inputs.push({ label: `Section ${i + 1}`, value: source ? `${source}${s.rows ? ` (${s.rows})` : ''}` : 'not readable' });
+    });
+    for (const [label, ch] of [['Color', config.color], ['Size', config.size]]) {
+        if (isObject(ch) && ch.stat) inputs.push({ label, value: `${ch.stat}${ch.layer ? ` of ${ch.layer}` : ''}` });
+    }
+    const settings = [];
+    changed(settings, 'Scale', config.scale, undefined);
+    changed(settings, 'View', config.view, '2d');
+    changed(settings, 'Swap axes', config.swap, false, () => 'yes');
+    return { short, inputs, settings, size: [{ label: 'Genes', value: 'Known when the panel is open.' }] };
+}
