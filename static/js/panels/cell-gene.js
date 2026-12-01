@@ -59,7 +59,7 @@ import { TableResolver, findCycle } from '../utils/table-resolver.js';
 import { KIND_CLIENT } from './score-options/score-options.js';
 import { layerKeys } from '../utils/structure-keys.js';
 import {
-    statisticGrade, negativeValuesSentence, defaultMeasures
+    statisticGrade, negativeValuesSentence, defaultMeasures, clipOf
 } from '../utils/group-statistics.js';
 import { withoutLegacy } from '../utils/options-model.js';
 import { parseThresholdText } from '../utils/options-model.js';
@@ -459,6 +459,12 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
             return r && isNumber(r.detect_above) ? r.detect_above : 0;
         }
 
+        /** The grouping's clip of its z-scores (its Methods ▾): a number, or null for none; the signature's default on an obs axis. */
+        function baseClip() {
+            const g = axisGrouping();
+            return clipOf(g ? g.getRecipe() : null);
+        }
+
         // ---------------------------------------------------------------- the sections' genes
 
         /** Watch each section's source for edits (its genes), and stop watching the ones no section names. */
@@ -554,11 +560,11 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
             });
             const threshold = baseThreshold();
             const features = planFeatures({ sections: entries, color: _config.color, size: dots && sizeDrawn() ? _config.size : null,
-                height: heightOf(_config), threshold });
+                height: heightOf(_config), threshold, clip: baseClip() });
             const rowsOf = new Array(entries.length).fill(0);
             for (const row of features.rows) rowsOf[row.section]++;
             const wires = features.features.map((f) => f.wire);
-            _plan = { ...features, threshold, entries, reads: geneReads(wires), featureCount: wires.length, option: { features: features.features.map((f) => f.wire), statistics: features.statistics },
+            _plan = { ...features, threshold, clip: baseClip(), entries, reads: geneReads(wires), featureCount: wires.length, option: { features: features.features.map((f) => f.wire), statistics: features.statistics },
                 optionKey: features.features.map((f) => f.key).join('\u0003') + JSON.stringify(features.statistics),
                 // what the matrix limit and the notices read: each section's rows and genes, the genes read
                 shape: entries.map((e, i) => ({ rows: rowsOf[i], genes: e.through ? 0 : e.genes.length })),
@@ -1214,7 +1220,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
             if (!_dom) return;
             // the grouping's Expressed above was edited (Methods ▾, decision 34): it is outside the grouping's hash, so the
             // groups stay; the measures that follow it are read again at the new threshold
-            if (_plan && _plan.threshold !== baseThreshold()) {
+            if (_plan && (_plan.threshold !== baseThreshold() || _plan.clip !== baseClip())) {
                 _plan = null;
                 sync();
                 paint();

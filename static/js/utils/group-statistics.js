@@ -17,6 +17,7 @@ import { STATISTIC_IDS } from './cell-grouping.js';
 import { statisticAvailability } from './cell-gene-model.js';
 import { VOCABULARY } from './vocabulary.js';
 import { countsAs, emptyUsage } from './consumer-kinds.js';
+import { DEFAULT_CLIP, clipLine } from './signature-options.js';
 
 const NAME = VOCABULARY.cellGene.statistic;
 const Z_CANNOT = VOCABULARY.cellGene.zscoreCannot;
@@ -87,6 +88,30 @@ export function thresholdLine(recipe) {
     return `Used by ${menuNames(THRESHOLD_USERS)}. Now: above ${figure(thresholdOf(recipe))}.`;
 }
 
+// ================================================================================================ the clip of the z-score mean
+
+/**
+ * The clip of a source's z-scores (its `clip` method field), the Gene Signature's: a number above 0, or null for no clipping.
+ * A field that is absent or not valid is the default, so an old link reads as it always did.
+ * @param {{clip?: *}} [fields] - a grouping's recipe or a table's methods
+ * @returns {number|null}
+ */
+export function clipOf(fields) {
+    const c = fields ? fields.clip : undefined;
+    if (c === null) return null;
+    return typeof c === 'number' && Number.isFinite(c) && c > 0 ? c : DEFAULT_CLIP;
+}
+
+/** The clip as it is stored: undefined at the default (a link stays short), null for off, else the number. */
+function storedClip(raw) {
+    if (raw === null) return null;
+    return typeof raw === 'number' && Number.isFinite(raw) && raw > 0 && raw !== DEFAULT_CLIP ? raw : undefined;
+}
+
+/** The clip's row of Methods: used by the z-score mean only; its sentence is the Gene Signature's. */
+export const CLIP_PARAM = Object.freeze({ key: 'clip', label: 'Clip at \u00b1', default: DEFAULT_CLIP, after: 'zscore_mean',
+    name: 'Clip z-scores at plus and minus this value', line: (fields) => `${clipLine(clipOf(fields))} Used by z-score mean.` });
+
 // ================================================================================================ Methods ▾ (decision 34)
 
 /**
@@ -116,20 +141,26 @@ export const METHOD_PARAMS = Object.freeze([
  * The method fields of a Cell Table's configuration (`methods: {detect_above}`), cleaned: a parameter at its default or
  * not valid is left out, so the field is omitted at default and a link stays as short as before.
  * @param {*} raw
- * @returns {{detect_above?: number}}
+ * @returns {{detect_above?: number, clip?: number|null}}
  */
 export function cleanMethods(raw) {
     const out = {};
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
     const t = raw.detect_above;
     if (typeof t === 'number' && Number.isFinite(t) && t > 0) out.detect_above = t;
+    const clip = storedClip(raw.clip);
+    if (clip !== undefined) out.clip = clip;
     return out;
 }
 
 /** The parameters not at their default, in words ("expressed above 2"); empty when all are. Said on the button's title. */
 export function methodsSummary(fields) {
     const t = thresholdOf(fields || {});
-    return t !== 0 ? `expressed above ${figure(t)}` : '';
+    const clip = clipOf(fields);
+    const said = [];
+    if (t !== 0) said.push(`expressed above ${figure(t)}`);
+    if (clip !== DEFAULT_CLIP) said.push(clip === null ? 'not clipped' : `clipped at \u00b1${figure(clip)}`);
+    return said.join('; ');
 }
 
 /**
@@ -162,7 +193,7 @@ export const GROUP_STATISTICS_MODEL = createOptionsModel({
     methods: STATISTIC_INFO, defaultMethod: 'mean', defaultOffered: DEFAULT_STATISTICS, defaultLayer: DEFAULT_LAYER,
     paramDefaults: { fraction_of_cells: { detect_above: 0 }, mean_expressing: { detect_above: 0 } },
     sameParam: (key, have, want) => (have === undefined ? 0 : have) === want,
-    paramValue: (recipe, key) => (key === 'detect_above' ? thresholdOf(recipe) : recipe[key]),
+    paramValue: (recipe, key) => (key === 'detect_above' ? thresholdOf(recipe) : (key === 'clip' ? clipOf(recipe) : recipe[key])),
     grade: (method, layer, kind) => statisticGrade(method, layer, kind),
     extraMethods: [{ value: CELL_COUNT, label: NAME.count, menu: 'cell count' }]
 });

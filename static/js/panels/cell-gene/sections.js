@@ -55,7 +55,7 @@ const THRESHOLD_STATS = Object.freeze(['fraction_of_cells', 'mean_expressing']);
 
 /** The statistic whose gene rows are z-scored by the server, and its clip: the signature's default (gene_score.DEFAULT_CLIP). */
 const ZSCORE = 'zscore_mean';
-const ZSCORE_CLIP = 10;
+const ZSCORE_CLIP = 10;      // the default; the grouping's own clip (Methods ▾) is passed to planFeatures
 /**
  * Which channels cannot hold z-score mean (aggregation-unify-080 2.4, Q3): Size cannot show a sign. One list, so the answer
  * is flipped in one place (utils/group-statistics.js says the same in the Size menu).
@@ -437,7 +437,7 @@ export const needsThreshold = (stat) => THRESHOLD_STATS.includes(stat);
  *   score feature on the channel's layer, `any: true` when it is the share of cells expressing any gene; neither under Cell count); `{kind: 'empty', section, label}`. `height` is there only with a height
  *   of its own: a one-row section's is the mean over its genes.
  */
-export function planFeatures({ sections, color, size, height = null, threshold = 0 }) {
+export function planFeatures({ sections, color, size, height = null, threshold = 0, clip = ZSCORE_CLIP }) {
     const features = new Map();
     const statistics = [];
     const noteStatistic = (stat, layer) => {
@@ -456,7 +456,7 @@ export function planFeatures({ sections, color, size, height = null, threshold =
         const wire = { kind: 'gene', name, layer: spec.layer || DEFAULT_LAYER, detect_above: thresholdFor(stat, spec) };
         // z-score mean: the server z-scores the gene over all cells, a feature of its own beside the raw one (2.5); a
         // threshold is on the z-score, which the statistic does not read
-        if (stat === ZSCORE) Object.assign(wire, { detect_above: 0, transform: 'zscore', clip: ZSCORE_CLIP });
+        if (stat === ZSCORE) Object.assign(wire, { detect_above: 0, transform: 'zscore', clip });
         const key = stableStringify(wire);
         if (!features.has(key)) features.set(key, wire);
         return key;
