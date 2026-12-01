@@ -18,7 +18,7 @@
  * and each provider's `largeAxes`). DOM only otherwise, so it can be tested without a browser.
  */
 import { largeAccepts, getSource } from '../../utils/source-registry.js';
-import { decodeSet } from '../../utils/axis-aggregate.js';
+import { decodeSet, GROUPING_ENTRY } from '../../utils/axis-aggregate.js';
 
 /** Points above which a Cell Plot uses large-plot mode; `defaults` is Config.DEFAULTS. */
 export function largeThreshold(defaults) {
@@ -132,7 +132,13 @@ export function updateLargePlotControls(root, active, threshold, structure = nul
   for (const axis of ['x', 'y', 'color']) {
     for (const select of root.querySelectorAll(`select.axis-type-select[data-axis="${axis}"]`)) {
       for (const option of Array.from(select.options || [])) {
-        if (!largeAccepts(option.value, axis) && option.value !== '') set(option);
+        if (option.value === GROUPING_ENTRY) {
+          // the `grouping` entry is the cell-group source's: a large plot colors by a grouping but cannot draw it as an axis,
+          // and the entry says so (the provider's reason), not the mode's general sentence
+          const provider = getSource('cell-group');
+          if (active && !largeAccepts('cell-group', axis)) _off(option, (provider && provider.largeAxesReason) || tip);
+          else _on(option);
+        } else if (!largeAccepts(option.value, axis) && option.value !== '') set(option);
       }
     }
   }

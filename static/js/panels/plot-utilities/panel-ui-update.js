@@ -323,7 +323,7 @@ function refreshSourceMenus() {
     const row = select.__aggregate ? select.__row : null;
     const grouping = !!row && row.use.grouping && isGroupingSetting(row.settings);
     if (!row || !(row.settings.type === 'layer' || isAggregate(row.settings) || grouping)) continue;
-    if (grouping) populateGroupingItems(row.settings, select);
+    if (grouping) populateGroupingItems(row.settings, select, row.use);
     else populateLayerItems(row.settings, select, row.plotType, row.use);
     const key = select.closest('.axis-selector') && select.closest('.axis-selector').querySelector('.axis-key-select');
     if (key && (isAggregate(row.settings) || grouping)) populateKeySelector(row.settings, key, row.structure, row.use);
@@ -413,7 +413,7 @@ export function populateColumnSelector(settings, columnSelect, axis, plotType, d
   // after it when a set is picked; any other source has neither
   const sets = !!(use && use.aggregate);
   if (use && use.grouping && isGroupingSetting(settings)) {
-    populateGroupingItems(settings, columnSelect);
+    populateGroupingItems(settings, columnSelect, use);
     return;
   }
   if (sets && (settings.type === 'layer' || isAggregate(settings))) {
@@ -646,7 +646,7 @@ function populateLayerItems(settings, columnSelect, plotType, use) {
   const sections = [];
   if (focused) sections.push({ heading: plotType === 'cells' ? VOCABULARY.aggregation.sections.genes : VOCABULARY.aggregation.sections.cells,
     entries: [{ value: focused, text: focusedOptionLabel(entity, focused, locked) }] });
-  // a Count Plot lists its groupings under the `grouping` entry of the first select, not under layer
+  // a row with the `grouping` entry lists its groupings there, not under layer
   sections.push(...setSections(use.consumer, use.roles, !!use.numeric, !!use.grouping));
   const loose = focused ? [] : [{ value: '', text: `Select a focused ${plotType === 'cells' ? 'gene' : 'cell'} first` }];
   // a set that is gone stays where it was chosen, marked, so the plot keeps its setting and says why (the notice over it)
@@ -661,12 +661,12 @@ function populateLayerItems(settings, columnSelect, plotType, use) {
 }
 
 /**
- * The item select of a Count Plot row on the `grouping` entry (0.8.2 UX 4.6): the Cell Groupings and the Cell Tables by title,
- * then "New grouping…". Its provider (utils/cell-group-source.js `countEntry`) says what it holds; the row has no aggregation
+ * The item select of a row on the `grouping` entry (0.8.2 UX 4.6): the Cell Groupings (and, in a row that takes them, the Cell
+ * Tables) by title, then "New grouping…". Its provider (utils/cell-group-source.js `countEntry`) says what it holds; the row has no aggregation
  * button and no layer.
  */
-function populateGroupingItems(settings, columnSelect) {
-  const { loose, sections, tail, chosen } = groupingEntry().content(settings);
+function populateGroupingItems(settings, columnSelect, use) {
+  const { loose, sections, tail, chosen } = groupingEntry().content(settings, { tables: !!(use && use.tables) });
   fillSections(columnSelect, { loose, sections, tail, chosen });
   columnSelect.disabled = false;
   ensureMemberSelect(columnSelect, null);
@@ -760,7 +760,7 @@ export function typeChoices(plotType, roles, grouping = false) {
     ...(roles.includes('color') ? [{ value: 'none', text: 'None (constant)' }] : []),
     // a set (a signature, a gene table, a grouping) is no source of its own on a row: it is picked in the item list of a layer
     ...BUILT_IN_TYPES[plotType === 'genes' ? 'genes' : 'cells'].map(type => ({ value: type, text: type })),
-    // a Count Plot's row (0.8.2 UX 4.6) has one more entry, for the groupings and cell tables: the Cell Plot keeps them under layer
+    // a Cell Plot's or Count Plot's row (0.8.2) has one more entry, last, for the groupings (and in a Count Plot the cell tables)
     ...(grouping ? [{ value: GROUPING_ENTRY, text: VOCABULARY.aggregation.groupingEntry.entry }] : [])
   ];
 }
@@ -783,7 +783,7 @@ function fillTypeSelect(select, choices) {
  * @param {{consumer: string, roles: string[], aggregate?: boolean, numeric?: boolean, aggLabel?: Function}} use - the panel type the
  *   selects belong to and the roles the source fills (['x'], ['color']): the type menu lists what that consumer accepts for them
  */
-export function setupAxisSelector(container, axis, settings, plotType, datasetStructure, { consumer, roles, aggregate = false, numeric = false, aggLabel = null, grouping = false }) {
+export function setupAxisSelector(container, axis, settings, plotType, datasetStructure, { consumer, roles, aggregate = false, numeric = false, aggLabel = null, grouping = false, tables = false }) {
     // A hidden z row (3D off) has no setting: nothing to fill. Turning 3D on makes the setting and fills the row then
     if (!settings) return;
     const $container = jQuery(container);
@@ -798,8 +798,9 @@ export function setupAxisSelector(container, axis, settings, plotType, datasetSt
     // an axis row of a plot picks sets in its item picker (utils/axis-aggregate.js): only where the consumer has some
     const sets = aggregate && aggregateProviders(consumer, roles, numeric).length > 0;
     // `numeric`: a row that takes a number per cell lists no grouping; `aggLabel(setting)`: what the aggregation button of the row's set is called
-    // `grouping`: the row has the `grouping` entry of a Count Plot (UX 4.6), for a row that takes groups, not a number
-    const use = { consumer, roles, aggregate: sets, numeric, aggLabel, grouping: sets && grouping && !numeric };
+    // `grouping`: the row has the `grouping` entry (UX 4.6, a Cell Plot's and a Count Plot's), for a row that takes groups, not a number;
+    // `tables`: that entry also lists the cell tables (a Count Plot's)
+    const use = { consumer, roles, aggregate: sets, numeric, aggLabel, grouping: sets && grouping && !numeric, tables: !!tables };
     $keySelect[0].__aggregate = sets;
     $columnSelect[0].__aggregate = sets;
     $columnSelect[0].__row = { settings, axis, plotType, use, structure: datasetStructure };

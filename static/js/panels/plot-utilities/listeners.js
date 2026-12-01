@@ -1,6 +1,6 @@
 import { getSource } from '../../utils/source-registry.js';
 import { settleQuietly } from './plot-undo.js';
-import { isAggregate, clearSetting, applyAfter, decodeSet, encodeSet, startSet, startItem } from '../../utils/axis-aggregate.js';
+import { isAggregate, isGroupingSetting, groupingEntry, GROUPING_ENTRY, clearSetting, applyAfter, decodeSet, encodeSet, startSet, startItem } from '../../utils/axis-aggregate.js';
 import { updateColorSliderUI, setupAxisSelector, sayPair, takeSubKey, showDropdownLoading, defaultAxisType, focusedOptionLabel,
     colorSliderValue, showColorBound, showPointStyle, showScalePreview, colorBoundText, showCenterButton } from './panel-ui-update.js';
 import { applyAutoPointStyle } from '../../utils/point-style.js';
@@ -237,7 +237,7 @@ export function setupPlotControlListeners(
             // No matrix source: let the selector pick an annotation column.
             : { type: zType, key: '', column: '' };
           // Call the axis selector setup helper from the controls object.
-          setupAxisSelector(controlsContainer, 'z', settings.z, plotType, datasetStructure, { consumer, roles: ['z'], aggregate: true });
+          setupAxisSelector(controlsContainer, 'z', settings.z, plotType, datasetStructure, { consumer, roles: ['z'], aggregate: true, grouping: consumer === 'cell-plot' });
         }
         loadDataAndCreatePlot();
       }
@@ -1089,7 +1089,9 @@ function setupAxisSelectorListeners(
       return;
     }
 
-    if (settings[axis].type === newType) return;
+    // `grouping` is a menu word: the row stores the provider's own type (a Cell Plot's grouping is `cell-group`), never this word
+    const onGrouping = newType === GROUPING_ENTRY;
+    if (onGrouping ? isGroupingSetting(settings[axis]) : settings[axis].type === newType) return;
     
     // Store the current values in history before changing them
     const oldType = settings[axis].type;
@@ -1102,10 +1104,16 @@ function setupAxisSelectorListeners(
 
     // Now change the type
     delete settings[axis].auto;   // a colour the user changed is theirs
-    settings[axis].type = newType;
+    if (onGrouping) {
+      // the row takes the grouping it held last, else the first there is; with none, it waits for a pick
+      const taken = groupingEntry().first(settings[axis].history);
+      Object.assign(settings[axis], { type: taken.type, key: taken.key, column: '' });
+    } else {
+      settings[axis].type = newType;
+    }
     // a provider's keys are its entities: the old type's key is none of them (nor one that is gone), so the axis
     // takes the one it last had of this type, else the provider's first
-    if (getSource(newType)) {
+    if (!onGrouping && getSource(newType)) {
       const was = settings[axis].history && settings[axis].history[newType];
       settings[axis].key = (was && was.key) || '';
     }
@@ -1120,7 +1128,7 @@ function setupAxisSelectorListeners(
       return;
     }
     
-    setupAxisSelector(controlsContainer, axis, settings[axis], plotType, datasetStructure, { consumer, roles: [axis], aggregate: true });
+    setupAxisSelector(controlsContainer, axis, settings[axis], plotType, datasetStructure, { consumer, roles: [axis], aggregate: true, grouping: consumer === 'cell-plot' });
 
     // Initialize history storage if needed
     if (!settings[axis].history) {
@@ -1148,6 +1156,12 @@ function setupAxisSelectorListeners(
         id,
         loadDataAndCreatePlot
       );
+      return;
+    }
+
+    if (onGrouping) {
+      // no grouping exists yet: "Choose a grouping" and nothing is drawn or asked, as a layer with no item
+      if (settings[axis].key) handleAxisUpdate(axis, plotType);
       return;
     }
 
@@ -1237,7 +1251,7 @@ function setupAxisSelectorListeners(
       return;
     }
 
-    setupAxisSelector(controlsContainer, axis, settings[axis], plotType, datasetStructure, { consumer, roles: [axis], aggregate: true });
+    setupAxisSelector(controlsContainer, axis, settings[axis], plotType, datasetStructure, { consumer, roles: [axis], aggregate: true, grouping: consumer === 'cell-plot' });
 
     // Initialize history storage if needed
     if (!settings[axis].history) {
@@ -1262,6 +1276,12 @@ function setupAxisSelectorListeners(
   $container.find('.axis-column-select').on('change', function() {
     const axis = jQuery(this).data('axis');
     delete settings[axis].auto;
+    if (this.__aggregate && this.__row && this.__row.use.grouping && isGroupingSetting(settings[axis])) {
+      // the item select of the `grouping` entry: a grouping, or "New grouping…" (it opens beside this plot and the row takes it)
+      const taken = groupingEntry().pick(settings[axis], jQuery(this).val(), id, { tables: !!this.__row.use.tables });
+      refillRow(axis).then(() => { if (taken) handleAxisUpdate(axis, plotType); });
+      return;
+    }
     if (this.__aggregate) {
       // the item picker of a layer: a set, a single item, or (the button's menu) another aggregation of the set held
       const s = settings[axis];
@@ -1326,7 +1346,7 @@ function setupAxisSelectorListeners(
   /** The row of an axis built again from its setting (the item picker, the layer list, the aggregation button). */
   async function refillRow(axis) {
     const structure = await DataManager.getDatasetStructure();
-    if (structure) setupAxisSelector(controlsContainer, axis, settings[axis], plotType, structure, { consumer, roles: [axis], aggregate: true });
+    if (structure) setupAxisSelector(controlsContainer, axis, settings[axis], plotType, structure, { consumer, roles: [axis], aggregate: true, grouping: consumer === 'cell-plot' });
   }
 
   /**
