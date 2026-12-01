@@ -21,6 +21,8 @@ import csv
 import io
 import pathlib
 
+import pytest
+
 from annzarro.tests.browser.test_cell_group_plots import by
 from annzarro.tests.browser.test_cell_gene_panel import GENES, P as GP, S1, TP as GT, _plot as _gene_plot, _sig  # noqa: E402
 from annzarro.tests.browser.test_grouping_palettes import (  # noqa: E402,F401
@@ -50,8 +52,14 @@ def _open_all(page, served, **grouping):
     until(page, f"() => document.querySelector('{GT} .cgene-panel').dataset.state === 'ready'", timeout=60)
 
 
+# A plot is purged and drawn again when its table or grouping changes; between the two its `data` and `layout` are undefined (and a plot not
+# drawn yet has none). A wait reads them through these, which give null for "no figure yet", so the wait retries instead of raising in a busy run.
+DATA_OF = "(sel) => { const gd = document.querySelector(sel); return gd && gd.data ? gd.data : null; }"
+YTICKS_OF = "(sel) => { const gd = document.querySelector(sel); return gd && gd.layout && gd.layout.yaxis && gd.layout.yaxis.ticktext ? Array.from(gd.layout.yaxis.ticktext) : null; }"
+
+
 def _axis_labels(page):
-    return page.evaluate(f"() => document.querySelector('{GT} .cgene-plot').layout.yaxis.ticktext")
+    return page.evaluate("(f) => (" + YTICKS_OF + ")(f)", f"{GT} .cgene-plot")
 
 
 def _legend_names(page):
@@ -85,14 +93,14 @@ def test_a_group_renamed_in_the_grid_is_renamed_in_every_panel_with_no_request_a
     _wait_plot(page, ["B lymphocytes"])
     assert "B lymphocytes" in _names(page) and B not in _names(page)
     assert "B lymphocytes" in _legend_names(page), "the Cell Plot legend"
-    until(page, "(s) => document.querySelector(s + ' .cgene-plot').layout.yaxis.ticktext.includes('B lymphocytes')", GT)
+    until(page, "(s) => { const t = (" + YTICKS_OF + ")(s + ' .cgene-plot'); return !!t && t.includes('B lymphocytes'); }", GT)
     assert _config(page)["groupOverrides"] == [{"name": B, "label": "B lymphocytes", "key": ["c:B cell"]}], "keyed by the generated name, with the key of its group (0.8.2)"
     assert _undo_size(page) == before + 1
     waits.expect_stays(lambda: len(_computes(page)) == asked, "a name is a label: past the live delay a request would have gone", page=page, seconds=1.0)
     page.click(f"{A} .cgrp-undo")
     _wait_plot(page, [B])
     assert B in _names(page) and "groupOverrides" not in _config(page)
-    until(page, "(s) => document.querySelector(s + ' .cgene-plot').layout.yaxis.ticktext.includes('B cell')", GT)
+    until(page, "(s) => { const t = (" + YTICKS_OF + ")(s + ' .cgene-plot'); return !!t && t.includes('B cell'); }", GT)
 
 
 def test_the_ways_out_of_a_group_name_editor(page, served):
@@ -157,7 +165,7 @@ def test_the_colour_beside_the_field_is_the_groups_colour_everywhere_and_undo_re
     assert page.get_attribute(f"{EDITOR} input.cgg-edit__color", "aria-label") == "Color of this group"
     assert page.get_attribute(f"{EDITOR} input.cgg-edit__color", "tabindex") is None, "keyboard-reachable"
     page.fill(f"{EDITOR} input.cgg-edit__color", "#fedcba")
-    until(page, "([s]) => { const gd = document.querySelector(s + ' .js-plotly-plot'); return !!gd && gd.data.some(d => d.name === 'B cell' && d.marker.color === '#fedcba'); }", [C])
+    until(page, "([s]) => { const data = (" + DATA_OF + ")(s + ' .js-plotly-plot'); return !!data && data.some(d => d.name === 'B cell' && !!d.marker && d.marker.color === '#fedcba'); }", [C])
     assert _rgb(page, [_grid(page)[B]]) == _rgb(page, ["#fedcba"]), "the grid"
     assert _config(page)["groupOverrides"] == [{"name": B, "color": "#fedcba", "key": ["c:B cell"]}]
     assert page.locator(FIELD).count() == 1, "the field stays open while a colour is chosen"
@@ -165,7 +173,7 @@ def test_the_colour_beside_the_field_is_the_groups_colour_everywhere_and_undo_re
     assert _undo_size(page) == before + 1
     page.click(f"{A} .cgrp-undo")
     until(page, "(s) => !(window.PanelManager.getPanel('cell-grouping-A').getConfig().groupOverrides)")
-    until(page, "([s, c]) => { const gd = document.querySelector(s + ' .js-plotly-plot'); return !!gd && !gd.data.some(d => d.marker && d.marker.color === '#fedcba'); }", [C, before_colours])
+    until(page, "([s, c]) => { const data = (" + DATA_OF + ")(s + ' .js-plotly-plot'); return !!data && !data.some(d => d.marker && d.marker.color === '#fedcba'); }", [C, before_colours])
 
 
 def test_an_override_no_group_matches_is_kept_listed_at_the_bottom_reapplies_and_is_dropped(page, served):
@@ -224,7 +232,7 @@ def test_a_level_color_sits_beside_its_name_editor(page, served):
     assert _config(page)["partitionings"][0]["colors"]["overrides"] == {"c:B cell": "#fedcba"}
     assert page.locator(f"{LEVELS} .cgrp-level--editing").count() == 1, "the name editor stays open"
     assert _rgb(page, [_grid(page)[B]]) == _rgb(page, ["#fedcba"]), "the group of that level takes it"
-    until(page, f"() => JSON.stringify(document.querySelector('{GT} .cgene-plot').data.filter(t => t.name === 'group strip').map(t => Array.from(t.marker.color))).includes('#fedcba')")
+    until(page, "(sel) => { const data = (" + DATA_OF + ")(sel); return !!data && JSON.stringify(data.filter(t => t.name === 'group strip').map(t => Array.from(t.marker.color))).includes('#fedcba'); }", f"{GT} .cgene-plot")
 
 
 def test_a_label_another_group_has_is_qualified(page, served):
@@ -274,3 +282,18 @@ def test_a_renamed_group_is_in_the_table_column_and_both_exports(page, served):
     assert "B lymphocytes" in names and B not in names, "Export CSV"
     cells = _download_rows(page, f"{A} .cgg__export-cells")
     assert {row[1] for row in cells[1:]} >= {"B lymphocytes"} and B not in {row[1] for row in cells[1:]}, "Export cells"
+
+
+def test_a_wait_on_a_plot_with_no_figure_retries_instead_of_raising(page, served):
+    """The plot is purged while it is drawn again: its `data` and `layout` are undefined for a moment. The waits above read them through
+    DATA_OF and YTICKS_OF, which say "no figure" (null); the raw reads they replaced raise "Cannot read properties of undefined"."""
+    _open_all(page, served)
+    assert page.evaluate("(s) => (" + DATA_OF + ")(s)", f"{C} .js-plotly-plot"), "drawn: there is a figure"
+    page.evaluate("(s) => window.Plotly.purge(document.querySelector(s))", f"{C} .js-plotly-plot")
+    page.evaluate("(s) => window.Plotly.purge(document.querySelector(s))", f"{GT} .cgene-plot")
+    assert page.evaluate("(s) => (" + DATA_OF + ")(s)", f"{C} .js-plotly-plot") is None
+    assert _axis_labels(page) is None
+    with pytest.raises(Exception, match="undefined"):               # the raw reads the waits used before
+        page.evaluate("(s) => document.querySelector(s).data.some((d) => d.name === 'B cell')", f"{C} .js-plotly-plot")
+    with pytest.raises(Exception, match="undefined"):
+        page.evaluate("(s) => document.querySelector(s).layout.yaxis.ticktext.includes('B cell')", f"{GT} .cgene-plot")

@@ -139,6 +139,11 @@ COST_LIMITS: Dict[str, CostLimit] = {c.name: c for c in (
     _limit("obsp_source_max_cells", 1_000_000, 10_000_000,
            label="Cells for an obsp source",
            help="Most cells a dataset may have for one of its obsp rows to be used as a per-cell source."),
+    _limit("obsp_row_scan_max_entries", 200_000_000, 2_000_000_000,
+           label="Stored entries scanned for one obsp row",
+           help="Most stored entries of a column-compressed (csc) obsp matrix that are looked at to read one cell's "
+                "row for a large plot's colour; a matrix with more is refused (a row-compressed one reads the row "
+                "alone and is not limited by this)."),
     _limit("moments_cache_mb", 64, 640,
            label="Kept gene statistics, one file (MB)",
            help="Most disk one layer's kept gene statistics may take (each gene's mean, SD and range over all cells, kept "

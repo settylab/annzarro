@@ -215,3 +215,23 @@ test('the strip legend controls say "There is no strip legend.", only when it is
     assert.equal(disabled('cell-gene', 'strips', { mode: 'dots', legend: { strips: false } }), '');
     for (const id of ['sizeLegend', 'colorBar', 'legendSpace']) assert.equal(disabled('cell-gene', id, { mode: 'dots', colorStrips: 'none' }), '', id);
 });
+
+test('after Bare, the settings of a part of the legend that is off say so and keep their values', () => {
+    const WHYS = VOCABULARY.plotOptionsWhy;
+    const bare = (kind, base) => schema.applyPreset(base, 'bare', kind);
+    const count = bare('cell-count', { mode: 'bar', split });
+    for (const id of ['legendPosition', 'legendSpace', 'legendTitle', 'legendColumnGap', 'legendColumns', 'legendMax']) {
+        assert.equal(schema.disabledOf(schema.fieldOf('cell-count', id), count, { kind: 'cell-count' }), WHYS.legendOff, id);
+    }
+    assert.equal(schema.disabledOf(schema.fieldOf('cell-count', 'showLegend'), count, { kind: 'cell-count' }), '', 'the switch itself stays on');
+    const gene = bare('cell-gene', { mode: 'dots' });
+    const off = (id) => schema.disabledOf(schema.fieldOf('cell-gene', id), gene, { kind: 'cell-gene' });
+    assert.equal(off('colorTitle'), WHYS.noColorBar);
+    assert.equal(off('sizeTitle'), WHYS.noSizeLegend);
+    assert.equal(off('legendDotMin'), WHYS.noSizeLegend);
+    assert.equal(off('legendSpace'), WHYS.noLegend);
+    // one part on again: its own settings, and the column's space, are on
+    const colorBarOn = { ...gene, legend: { ...gene.legend, colorBar: true } };
+    assert.equal(schema.disabledOf(schema.fieldOf('cell-gene', 'colorTitle'), colorBarOn, { kind: 'cell-gene' }), '');
+    assert.equal(schema.disabledOf(schema.fieldOf('cell-gene', 'legendSpace'), colorBarOn, { kind: 'cell-gene' }), '');
+});

@@ -32,5 +32,8 @@ test('only a Venn has the options, so no other mode\'s options change', () => {
 });
 
 test('a Venn\'s Labels select offers count and share, count, share and none', () => {
-    assert.deepEqual(K.VENN_LABEL_KINDS.map(k => VOCABULARY.countPlot.venn.labels[k]), ['Count and fraction', 'Count', 'Fraction', 'None']);
+    assert.deepEqual(K.VENN_LABEL_KINDS.map(k => VOCABULARY.countPlot.venn.labels[k]), ['Count and fraction', 'Count and %', 'Count', 'Fraction', '%', 'None']);
+    // a stored percent choice is kept; an old link's choices read as before
+    assert.equal(K.drawOptions({ mode: 'venn', sets, vennLabels: 'percent' }).venn.labels, 'percent');
+    assert.equal(K.drawOptions({ mode: 'venn', sets, vennLabels: 'share' }).venn.labels, 'share');
 });

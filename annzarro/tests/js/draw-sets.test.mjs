@@ -91,6 +91,11 @@ test('Venn labels option: none, count or share', () => {
     assert.ok(c.every(t => /^[\d,]+$/.test(t)));
     const s = traceOf(D.buildFigure(plot, LIGHT, { labels: 'share' }), 'regions').text;
     assert.ok(s.every(t => /^[\d.<]+$/.test(t)));
+    // a percent form beside the fraction: one decimal and a % sign, the same shares
+    const p = traceOf(D.buildFigure(plot, LIGHT, { labels: 'percent' }), 'regions').text;
+    assert.ok(p.every(t => /^(\d+(\.\d)?%|<0\.1%)$/.test(t)), p);
+    const both = traceOf(D.buildFigure(plot, LIGHT, { labels: 'countPercent' }), 'regions').text;
+    assert.ok(both.every(t => /^[\d,]+<br>(\d+(\.\d)?%|<0\.1%)$/.test(t)), both);
 });
 
 test('hover names the sets, the count and the share; customdata carries the region for Save as grouping', () => {

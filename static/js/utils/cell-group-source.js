@@ -36,6 +36,8 @@ import { createHostBinding, isHover, isVisible, panelIdOf, PENDING } from './hos
 import { registerSource, SourceUnavailable } from './source-registry.js';
 import { registerPanelSourceType } from './panel-references.js';
 import { groupSources } from './group-host.js';
+import { keyText } from './order-schema.js';
+import { lookOf, applyGroupingLook, applyAxisLook } from '../panels/plot-utilities/grouping-look.js';
 import { codeBytes } from './group-store.js';
 import { codesCheck, shortRefusalText } from './memory-guard-ui.js';
 import { DataManager } from '../data-manager.js';
@@ -187,6 +189,8 @@ function groupSeries(id, values, names, { hover = false, ord = null, title = '' 
         groupNames: null, missingLabel: NOT_IN_ANY_GROUP, coverage: Coverage.complete(codes.length, 'cells') };
     // the grouping's display order: each group's place in its legend, which no reorder of the traces may follow (T4)
     if (ord && ord.rank && ord.rank.length === names.length) series.legendRank = Array.from(ord.rank);
+    // one stable id a group, its key: the legend and the axes know a group by it, a name is only a label (T4)
+    if (Array.isArray(values.reply.groups) && values.reply.groups.length === names.length) series.ids = values.reply.groups.map((g) => keyText(g.key));
     if (hover) series.values = hoverValues(values.codes, MISSING, names, ord);
     // the cells of a group that is off are not drawn by a plot whose colour or axis this is; a hover line only names them (rev 3, Q2)
     else {
@@ -211,7 +215,9 @@ function groupLargeSeries(id, values, names, ord = null, title = '') {
     const hide = hiddenCells(codes, ord, MISSING);
     const extra = hide ? { hide, hideInfo: hideInfoOf(ord, title) } : {};
     if (parts.many) return { type: 'categorical', codes, MISSING, categories: [], ranked: true, groupNames: parts.groupNames, missingLabel, ...extra };
-    return { type: 'categorical', codes, MISSING, categories: names, colours: parts.colours, missingLabel, ...extra };
+    // the legend lists the groups in the grouping's display order, as a regular plot's does
+    const legendRank = ord && ord.rank && ord.rank.length === names.length ? { legendRank: Array.from(ord.rank) } : {};
+    return { type: 'categorical', codes, MISSING, categories: names, colours: parts.colours, missingLabel, ...legendRank, ...extra };
 }
 
 /** What the plot says of the cells it leaves out: how many groups are off in the grouping, their cells, and its title. */
@@ -350,6 +356,59 @@ function stillUsed(rec) {
     return !!(s && s.type === GROUP_TYPE && s.key === rec.groupId);
 }
 
+/** What a plot draws of a grouping's look, from the grouping as the group sources have it now. */
+function lookOfReply(id, reply, ord, names, title) {
+    const colours = groupSources().sources.coloursOf(id, reply).groups;
+    return lookOf({ ids: reply.groups.map((g) => keyText(g.key)), names, colours: colours.length === names.length ? colours : null,
+        rank: ord && ord.rank && ord.rank.length === names.length ? ord.rank : null, off: offIndexes(ord), title });
+}
+
+/**
+ * A change of a grouping's look that needs no data (a group renamed, the order, a group's color): the plot restyles the
+ * traces of the groups it touches and nothing is requested or drawn again (plot-utilities/grouping-look.js). Everything
+ * else, and anything it cannot do, is drawn again by the panel as before.
+ */
+function updateLook(host, rec, snap) {
+    const axis = ['x', 'y', 'z'].includes(rec.role);
+    if ((rec.role !== 'color' && !axis) || !rec.drawnLook || !snap.values || snap.values !== rec.drawnValues || !isVisible(host)) return false;
+    if ((snap.shownKey || snap.key) !== rec.drawnKey || !snap.values.reply || !Array.isArray(snap.values.reply.groups)) return false;
+    const panel = PanelManager.getPanel(panelIdOf(host));
+    const data = panel && typeof panel.getPlotData === 'function' ? panel.getPlotData() : null;
+    const gd = host.classList && host.classList.contains('js-plotly-plot') ? host : host.querySelector('.js-plotly-plot');
+    const id = rec.setting.key;
+    const names = groupSources().sources.namesOf(id, snap.values.reply);
+    const ord = groupSources().sources.orderOf(id, snap.values.reply);
+    const after = lookOfReply(id, snap.values.reply, ord, names, rec.setting.label || '');
+    const before = rec.drawnLook;
+    const Plotly = globalThis.Plotly;
+    if (axis) {
+        // a grouping as x, y or z: its names are the coordinates, its order the axis' (plot-utilities/grouping-look.js)
+        const series = data && data[rec.role];
+        if (!gd || !series || !Array.isArray(series.values) || !Array.isArray(series.categories) || series.categories.length !== before.names.length) return false;
+        if (!Plotly || !applyAxisLook(gd, rec.role, before, after, Plotly)) return false;
+        const renamed = new Map();
+        before.names.forEach((n, i) => { if (n !== after.names[i]) renamed.set(n, after.names[i]); });
+        if (renamed.size) series.values = series.values.map((v) => (renamed.has(v) ? renamed.get(v) : v));
+        series.categories = after.names.slice();
+        series.legendRank = after.rank;
+    } else {
+        // the plot's cached values are what its later redraws are made of: they say the same as the figure
+        if (!gd || !data || !Array.isArray(data.colorCategories) || !Array.isArray(data.color) || data.colorCategories.length !== before.names.length) return false;
+        if (!Plotly || !applyGroupingLook(gd, before, after, Plotly)) return false;
+        const renamed = new Map();
+        before.names.forEach((n, i) => { if (n !== after.names[i]) renamed.set(n, after.names[i]); });
+        if (renamed.size) data.color = data.color.map((v) => (renamed.has(v) ? renamed.get(v) : v));
+        data.colorCategories = after.names.slice();
+        data.colorColours = data.colorColours ? after.colours : data.colorColours;
+        data.colorLegendRank = after.rank;
+    }
+    rec.drawnLook = after;
+    rec.drawnNames = names;
+    rec.drawnOrder = ord;
+    rec.drawnColours = groupSources().sources.coloursOf(id, snap.values.reply);
+    return true;
+}
+
 /** Draw the panel of a host again: the groups it drew changed. */
 function refreshPanel(host) {
     const panel = PanelManager.getPanel(panelIdOf(host));
@@ -406,9 +465,11 @@ function binding() {
                 // drawn again when a color was changed in the grouping (no request: the colors are read from its recipe)
                 || (!!rec.drawnColours && !!snap.values && !!snap.values.reply && groupSources().sources.coloursOf(rec.setting.key, snap.values.reply) !== rec.drawnColours)
                 // and when a group was turned off or on (a display fact: no request)
+                || (!!rec.drawnNames && !!snap.values && !!snap.values.reply && groupSources().sources.namesOf(rec.setting.key, snap.values.reply) !== rec.drawnNames)
                 || (!!rec.drawnOrder && !!snap.values && !!snap.values.reply && groupSources().sources.orderOf(rec.setting.key, snap.values.reply) !== rec.drawnOrder)
                 || (rec.drawnKey === null && rec.drawnKind !== undefined && coverageKindOf(snap) !== rec.drawnKind),
             refresh: refreshPanel,
+            update: updateLook,
             visibilityChanged: () => groupSources().sources.visibilityChanged(),
             placeholder: drawGroupPlaceholder
         });
@@ -449,8 +510,18 @@ function loadGroupSeries(setting, { host, role, expected, unit = 'cells', large 
         rec.drawnColours = groupSources().sources.coloursOf(setting.key, snap.values.reply);
         const ord = groupSources().sources.orderOf(setting.key, snap.values.reply);
         rec.drawnOrder = ord;
+        rec.drawnNames = names;
+        rec.drawnLook = large ? null : lookOfReply(setting.key, snap.values.reply, ord, names, setting.label || '');
         const title = setting.label || '';
-        return large ? groupLargeSeries(setting.key, snap.values, names, ord, title) : groupSeries(setting.key, snap.values, names, { hover: isHover(role), ord, title });
+        if (large) return groupLargeSeries(setting.key, snap.values, names, ord, title);
+        const series = groupSeries(setting.key, snap.values, names, { hover: isHover(role), ord, title });
+        // on an axis the cells in no group are the last category, so the axis accounts for every cell drawn (the off groups' cells are
+        // left out by `series.hide`, not by this): a value for each cell, the group's name or "Not in any group"
+        if (['x', 'y', 'z'].includes(role)) {
+            const { codes, MISSING } = series;
+            series.values = Array.from(codes, (c) => (c === MISSING ? series.missingLabel : names[c]));
+        }
+        return series;
     }
     rec.drawnKey = null;
     rec.drawnKind = coverageKindOf(snap);

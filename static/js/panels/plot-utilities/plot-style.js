@@ -148,6 +148,9 @@ function countLegend(figure, s) {
             t.showlegend = false;
             return { name: t.name, key: t.legendgroup, color: colourOf(t) };
         });
+        // a stack drawn upside down (the first group on top) has its traces in reverse and its legend `reversed`: the entries are listed
+        // here in the order the legend reads, and the proxies' own legend runs normally
+        if (L.legend && L.legend.traceorder === 'reversed') { list.reverse(); L.legend = { ...L.legend, traceorder: 'normal' }; }
     }
     const shown = capped ? list.slice(0, max) : list;
     const more = list.length - shown.length;

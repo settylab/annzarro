@@ -211,7 +211,7 @@ def test_a_factor_palette_reaches_the_strips_the_count_bars_and_densities_and_th
     page.select_option(f"{LEVELS} select.cgrp-palette", "Set1")
     want = _rgb(page, SET1)
     until(page, """([s, want]) => { const gd = document.querySelector(s + ' .js-plotly-plot'); return !!gd && !!gd.data
-        && JSON.stringify(gd.data.filter(d => d.showlegend !== false).map(d => d.marker.color)) === JSON.stringify(want); }""", [C, SET1])
+        && JSON.stringify(gd.data.map((d, i) => [d, i]).filter(([d]) => d.showlegend !== false).sort((a, b) => ((a[0].legendrank ?? 1000) - (b[0].legendrank ?? 1000)) || (a[1] - b[1])).map(([d]) => d.marker.color)) === JSON.stringify(want); }""", [C, SET1])
     assert [_plot_colours(page)[t] for t in TYPES] == SET1, "the Cell Plot"
     until(page, """([s, want]) => { const gd = document.querySelector(s + ' .cgene-plot');
         const l = gd.data.find((t) => t.name === 'strip legend'); return !!l && JSON.stringify(Array.from(l.marker.color)) === JSON.stringify(want); }""",
@@ -220,6 +220,8 @@ def test_a_factor_palette_reaches_the_strips_the_count_bars_and_densities_and_th
     assert strips["legend"][0] == SET1, "the strip legend, in level order"
     assert set(strips["strips"][0]) <= set(SET1) and len(set(strips["strips"][0])) == 6, "the strip: each group in its level's colour"
     until(page, """([s, want]) => { const gd = document.querySelector(s + ' .ccnt-plot'); const c = (gd.data || []).filter(t => t.type === 'bar').map(t => t.marker.color);
+        // a vertical stack is drawn bottom group first, and its legend reversed: the reading order is the group list's (count-plot reading order)
+        if (gd.layout && gd.layout.legend && gd.layout.legend.traceorder === 'reversed') c.reverse();
         return JSON.stringify(c) === JSON.stringify(want); }""", [SC, SET1])
     until(page, """([s, want]) => { const gd = document.querySelector(s + ' .ccnt-plot');
         const c = (gd.data || []).filter(t => want.includes(t.name) === false && t.line && t.name && typeof t.line.color === 'string').map(t => t.line.color);

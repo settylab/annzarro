@@ -546,6 +546,17 @@ export async function loadAxisData(settings, plotType = null, plotContainer = nu
                 rankOf: null, ranked: true, groupNames };
             }
           }
+        } else if (type === 'obs' && (axis === 'x' || axis === 'y' || axis === 'z')) {
+          // a categorical column on an axis lies in the column's own category order (plot-utilities/grouping-look.js axisOrder):
+          // the list comes with the values, asked for only up to the colour-group limit, and the structure it is counted from is held
+          let structure = null;
+          try {
+            structure = await DataManager.getDatasetStructure(datasetPath);
+          } catch {
+            structure = null;
+          }
+          const count = categoryCount(structure, type, key);
+          if (count !== null && !grouped(count)) categoriesWanted = 'all';
         }
         // Colour groups (utils/categories.js): each point's category's rank
         // over the WHOLE column, so a category's colour does not depend on
@@ -1214,6 +1225,7 @@ export async function loadDataAndCreatePlot(container, plotContainer, settings, 
           data.colorRankOf = colorData.rankOf || null;
           // each category's place in the legend, a grouping's display order (null: the order the categories came in)
           data.colorLegendRank = colorData.legendRank || null;
+          data.colorIds = colorData.ids || null;
           data.colorRanked = !!colorData.ranked;
           data.colorGroupNames = colorData.groupNames || null;
           // what the legend calls the points without a category: a provider's own words ('Not in any group'), else 'NA'

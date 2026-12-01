@@ -119,9 +119,12 @@ def test_the_strip_is_read_without_an_off_screen_plot(page, served):
 
 
 CHIPS = f"{POP} .az-pop-chips"
-LEGEND = """(s) => [...document.querySelector(s + ' .ccnt-plot').data].filter((t) => t.name && t.showlegend !== false
-    && ((t.marker && typeof t.marker.color === 'string') || (t.line && typeof t.line.color === 'string')))
-    .map((t) => (t.marker && typeof t.marker.color === 'string') ? t.marker.color : t.line.color)"""
+LEGEND = """(s) => { const gd = document.querySelector(s + ' .ccnt-plot');
+    const out = [...gd.data].filter((t) => t.name && t.showlegend !== false
+        && ((t.marker && typeof t.marker.color === 'string') || (t.line && typeof t.line.color === 'string')))
+        .map((t) => (t.marker && typeof t.marker.color === 'string') ? t.marker.color : t.line.color);
+    // the legend's entries in the order it reads (an upside-down stack has its traces in reverse of its legend)
+    return gd.layout.legend && gd.layout.legend.traceorder === 'reversed' ? out.reverse() : out; }"""
 CHIP_COLOURS = """(sel) => { const probe = document.createElement('span'); document.body.append(probe);
     const out = [...document.querySelectorAll(sel + ' .az-pop-chip')].map((c) => getComputedStyle(c).backgroundColor);
     probe.remove(); return out; }"""

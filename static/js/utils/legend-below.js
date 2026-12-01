@@ -59,17 +59,22 @@ const MAX_PASSES = 10;
  * again once the relayout is done: its own draw ends before it resolves, while the flag below still holds,
  * so that draw's check was skipped and the legend stayed where the axes were before they moved.
  */
-export function syncBelowLegend(gd, pass = 0) {
+export function syncBelowLegend(gd, pass = 0, depth = null) {
     const L = gd && gd._fullLayout;
     if (!L || !L._size || !isBelowLegend(gd.layout) || _setting.has(gd) || typeof Plotly === 'undefined') return;
-    const want = belowLegendY(axisTextDepth(gd, L._size) + GAP, L._size.h);
+    // The depth of the axis text is measured once, when the draw is fresh. A relayout of the legend moves the axes (automargin) but
+    // Plotly leaves the tick labels and the title where they were drawn, so a measure after it (title bottom less axes bottom)
+    // grows by the axes' move each pass and the loop chased it to its cap, ending where a first draw does not (at some plot
+    // heights 27 px lower, in the live path of Plot Options). The text itself does not change size in the loop.
+    const measured = depth === null ? axisTextDepth(gd, L._size) : depth;
+    const want = belowLegendY(measured + GAP, L._size.h);
     // to the fixed point itself (want is rounded to 1e-4): stopping within 0.002 left the legend, and with it the
     // automargin and an Equal aspect range, where the path of edits had brought it, not where a fresh draw puts it
     if (want === null || Math.abs(want - gd.layout.legend.y) < 1e-6) return;
     _setting.add(gd);
     Promise.resolve(Plotly.relayout(gd, { 'legend.y': want })).catch(() => {}).finally(() => {
         _setting.delete(gd);
-        if (pass + 1 < MAX_PASSES) syncBelowLegend(gd, pass + 1);
+        if (pass + 1 < MAX_PASSES) syncBelowLegend(gd, pass + 1, measured);
     });
 }
 

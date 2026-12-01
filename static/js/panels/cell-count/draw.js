@@ -11,6 +11,7 @@
  * `utils/vocabulary.js`), `labels` (the level labels it shows, renames applied), `inputNames`, a `palette` and the
  * plot theme's colors. A level's label is never made here.
  */
+import { shareText } from '../cell-grouping/group-rows.js';
 import {
     arrangementShown, axisOrder, baseOrder, binSpacingOf, heightValues, shareValues, measureValues, levelLabelsOf, levelsAt, tableRows, tableCsv
 } from '../../utils/count-plot-model.js';
@@ -86,6 +87,8 @@ function labelSpec(config, table, opts) {
     if (!kind || kind === 'none') return null;
     if (kind === 'count') return { values: table.count, show: num };
     if (kind === 'share') return { values: shareValues(table, valueOf(config).kind === 'share' ? valueOf(config).base : 'all'), show: frac };
+    // the same share as a percent, written as the group list and the Venn write it ("22.8%")
+    if (kind === 'percent') return { values: shareValues(table, valueOf(config).kind === 'share' ? valueOf(config).base : 'all'), show: shareText };
     if (kind === 'measure') {
         const values = config.measure ? measureValues(table, config.measure.stat) : null;
         return values ? { values, show: measureShow(config.measure.stat) } : null;
@@ -282,6 +285,11 @@ function barFigure(config, table, opts) {
         if (mode.barmode === 'overlay') trace.opacity = OVERLAY_OPACITY;
         return trace;
     });
+    // reading order: the group list's top-to-bottom order is read top to bottom everywhere. A vertical stack grows upwards, so its first
+    // trace is its bottom: the traces go in reverse (the first group on top, "other" and "no value", the last, at the bottom) and the legend
+    // lists them in reverse of that, which is the group list's order. Everywhere else the first trace is the first (left, or top)
+    const upsideDown = sa >= 0 && mode.barmode === 'stack' && !horizontal;
+    if (upsideDown) data.reverse();
     const xTitle = opts.inputNames.x;
     const value = {
         title: { text: esc(mode.barnorm ? opts.words.fill : spec.title) },
@@ -293,7 +301,7 @@ function barFigure(config, table, opts) {
         : categoryAxis(opts.theme, xLabels, xTitle, horizontal ? { autorange: 'reversed' } : {});
     const layout = baseLayout(opts, {
         ...mode, bargap: histogram ? 0.02 : 0.15, showlegend: sa >= 0,
-        ...(sa >= 0 ? { legend: { title: { text: esc(opts.inputNames.split) } } } : {}),
+        ...(sa >= 0 ? { legend: { title: { text: esc(opts.inputNames.split) }, traceorder: upsideDown ? 'reversed' : 'normal' } } : {}),
         [horizontal ? 'yaxis' : 'xaxis']: axisStyle(opts.theme, level),
         [horizontal ? 'xaxis' : 'yaxis']: axisStyle(opts.theme, value)
     });
@@ -449,16 +457,17 @@ function layerFigure(config, table, opts) {
     const colors = levels.map((s) => colorOf(config, table, sa, s, opts));
     const xs = xo.map((l, i) => (xb ? xb.centers[l] : i));
     const ys = yo.map((l, i) => (yb ? yb.centers[l] : i));
-    const layers = levels.map((s) => ({
+    // the first group is drawn last, so it lies on top; the legend (the markers below) lists them in the group list's order
+    const layers = levels.map((s, i) => [s, i]).reverse().map(([s, i]) => ({
         type: 'heatmap', x: xs, y: ys, name: esc(labelAt(table.axes[sa].levels[s], sa)), showscale: false, showlegend: false, hoverongaps: false,
         // an empty tile of a level is a real 0 (the transparent end of its scale), so its hover says "0 cells"
         z: yo.map((yl) => xo.map((xl) => table.count[at(xl, yl, s)])),
         hovertext: yo.map((yl) => xo.map((xl) => hoverOf(config, table, opts, at(xl, yl, s), labelAt))), hoverinfo: 'text',
-        zmin: 0, zmax: layerMax(opts, peak), colorscale: [[0, withAlpha(colors[s], 0)], [1, withAlpha(colors[s], LAYER_ALPHA)]]
+        zmin: 0, zmax: layerMax(opts, peak), colorscale: [[0, withAlpha(colors[i], 0)], [1, withAlpha(colors[i], LAYER_ALPHA)]]
     }));
-    const markers = levels.map((s) => ({
+    const markers = levels.map((s, i) => ({
         type: 'scatter', mode: 'markers', x: [null], y: [null], name: esc(labelAt(table.axes[sa].levels[s], sa)), hoverinfo: 'skip',
-        marker: { symbol: 'square', size: 10, color: colors[s] }
+        marker: { symbol: 'square', size: 10, color: colors[i] }
     }));
     const axisFor = (a, positions, order, title, even) => (even
         ? axisStyle(opts.theme, { title: { text: esc(title) }, tickmode: 'array', tickvals: even.tickvals, ticktext: even.ticktext, zeroline: false })

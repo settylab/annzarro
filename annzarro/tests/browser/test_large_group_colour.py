@@ -178,3 +178,30 @@ def test_a_large_plot_does_not_draw_the_cells_of_a_group_that_is_off(page, large
     drawn = page.evaluate("""(t) => { const gd = document.querySelector(t + ' .js-plotly-plot');
         return gd.data.filter((d) => d.x && d.showlegend === false).reduce((n, d) => n + d.x.filter((v) => v !== null).length, 0); }""", C)
     assert drawn == N - 200, (drawn, N)
+
+
+def test_a_large_plot_legend_follows_the_groupings_order(page, large_served):
+    # the order is the grouping's display order (T4), also after it is changed: the legend is its legendrank, not the reply's order
+    order = "([t]) => { const gd = document.querySelector(t + ' .js-plotly-plot'); return gd.data.map((d, i) => [d, i])" \
+            ".filter(([d]) => d.showlegend !== false).sort((a, b) => ((a[0].legendrank ?? 1000) - (b[0].legendrank ?? 1000)) || (a[1] - b[1])).map(([d]) => d.name); }"
+    _open(page, large_served, {P: _plot(color=by(GA)), GA: _grouping(order={"by": "name"})}, open_ids=(P, GA))
+    _wait_legend(page, TYPES)
+    assert _large(page)["large"]
+    assert page.evaluate(order, [C]) == sorted(TYPES)
+    page.evaluate("([id]) => window.PanelManager.getPanel(id).updateConfig({ order: { by: 'name', reverse: true } })", [GA])
+    until(page, "([t, f]) => { const gd = document.querySelector(t + ' .js-plotly-plot'); const p = gd.data.find((d) => d.name === f && d.showlegend !== false); return !!p && p.legendrank === 1; }",
+          [C, sorted(TYPES)[-1]])
+    assert page.evaluate(order, [C]) == sorted(TYPES, reverse=True)
+
+
+def test_a_large_plot_draws_the_groupings_top_group_last(page, large_served):
+    # operator (0.8.2), asked "the cell plot traces also follow this plotting order (as the legend)": "yes". The top group of the
+    # grouping's list is drawn on top: its points are the last point traces, after a load and after a reorder
+    last = "([t]) => { const gd = document.querySelector(t + ' .js-plotly-plot'); const p = gd.data.filter((d) => d.showlegend === false && d.legendgroup && d.legendgroup !== 'Not in any group');" \
+           " return p.length ? p[p.length - 1].name : null; }"
+    _open(page, large_served, {P: _plot(color=by(GA)), GA: _grouping(order={"by": "name"})}, open_ids=(P, GA))
+    _wait_legend(page, TYPES)
+    assert page.evaluate(last, [C]) == sorted(TYPES)[0]
+    page.evaluate("([id]) => window.PanelManager.getPanel(id).updateConfig({ order: { by: 'name', reverse: true } })", [GA])
+    until(page, "([t, f]) => { const gd = document.querySelector(t + ' .js-plotly-plot'); const p = gd.data.filter((d) => d.showlegend === false && d.legendgroup);"
+                " return p.length > 0 && p[p.length - 1].name === f; }", [C, sorted(TYPES)[-1]])

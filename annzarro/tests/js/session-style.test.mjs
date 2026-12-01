@@ -88,12 +88,12 @@ test('only plots have one, and only plots made from the chooser are put on Defau
     assert.equal(onDefault('cell-table', table), table);
 });
 
-test('the Bare preset as a default: plots on Default are bare', () => {
+test('the Bare preset as a default: plots on Default are bare (only what its controls set)', () => {
     const bare = look();
     Object.assign(bare, presetChanges('bare'));
     setSessionStyle('cell-plot', bare, BASE);
     const eff = effectiveStyle('cell-plot', BASE);
-    assert.equal(eff.bare, true);
+    assert.equal(eff.showGrid, false);
     assert.equal(eff.showLegend, false);
     assert.deepEqual(eff.margins, { l: 0, r: 0, t: 0, b: 0, pad: 0 });
 });

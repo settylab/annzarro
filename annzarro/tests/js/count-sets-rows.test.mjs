@@ -87,7 +87,7 @@ test('the Venn circles are filled with the set colours and each label names its 
     assert.ok(labels[2].text.includes('gamma cells'));
     const long = D.buildFigure(plotOf(config, ['a very long set name that does not fit beside a circle', 'b', 'c']), LIGHT);
     const first = long.layout.annotations.find((a) => a.text.startsWith('A'));
-    assert.ok(first.text.length < 40 && first.text.endsWith('…'), first.text);
+    assert.ok(first.text.length < 45 && /…\s\(\d+\)$/.test(first.text), first.text);   // the name is cut, the set's size stays
     assert.ok(first.hovertext.includes('a very long set name that does not fit beside a circle'), 'the full name on hover');
 });
 
