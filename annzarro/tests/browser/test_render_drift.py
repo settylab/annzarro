@@ -1075,6 +1075,9 @@ def _menu_control(pid, prefix, how, value=None):
                 return [...e.options].some((o) => o.value === v && !o.disabled) && e.value !== v; }""", [sel, value])
             if not ok:
                 return False
+            if page.query_selector(".az-popover"):
+                page.keyboard.press("Escape")            # a user closes Plot Options before reaching for the strip
+                page.wait_for_selector(".az-popover", state="detached")
             pick_map(page, pid, value)
             return None
         if not page.query_selector(sel) or not _usable(page, sel):
