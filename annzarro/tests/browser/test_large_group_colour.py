@@ -24,7 +24,7 @@ else:
 from annzarro.tests.browser import test_focus_outside_subset as _focus  # noqa: E402
 from annzarro.tests.browser.test_cell_group_plots import (  # noqa: E402
     C, CELL_TYPE, CONDITION, GA, GB, N, NONE, P, TYPES, _grouping, _legend, _menus, _notice, _open, _plot, _traces,
-    _pick, _wait_legend, _wait_notice, by)
+    _pick, _wait_legend, _wait_notice, by, served)
 from annzarro.tests.browser.test_cell_grouping_panel import _make_store  # noqa: E402
 from annzarro.tests.browser.test_memory_guard import until  # noqa: E402
 from annzarro.tests.browser.test_names_dataset_scope import _serve  # noqa: E402
@@ -229,3 +229,22 @@ def test_a_large_plot_hides_a_group_by_its_stored_key_with_a_restyle(page, large
     ticks = page.evaluate("""() => Object.fromEntries([...document.querySelectorAll("[data-popover='plot-levels'] .az-plot-levels__row")]
         .map((r) => [r.querySelector('.az-plot-levels__name').textContent, r.querySelector('input').checked]))""")
     assert list(ticks) == sorted(TYPES) and ticks["NK cell"] is False and ticks["B cell"] is True, ticks
+
+
+def test_a_hidden_list_means_the_same_in_a_regular_and_a_large_plot(page, large_served, served):
+    # one stored state in both modes (the lead's rule): hide a group in one, open the plot's stored config in the other, same group hidden
+    from annzarro.tests.browser import test_cell_plot_levels as lv
+    hidden = "(t) => { const gd = document.querySelector(t + ' .js-plotly-plot'); return gd.data.filter((d) => d.meta === 'az-legend' && d.visible === 'legendonly').map((d) => d.name).sort(); }"
+    config = "(id) => JSON.parse(JSON.stringify(window.PanelManager.getPanel(id).getConfig()))"
+    for first, second, label in ((served, large_served, "regular to large"), (large_served, served, "large to regular")):
+        _open(page, first, {P: _plot(color=by(GA)), GA: _grouping()}, open_ids=(P, GA))
+        _wait_legend(page, TYPES)
+        assert _large(page)["large"] is (first is large_served), label
+        lv._legend_click(page, "NK cell")
+        until(page, "(id) => (window.PanelManager.getPanel(id).getConfig().color.hiddenLevels || []).length === 1", P)
+        plot, grouping = page.evaluate(config, P), page.evaluate(config, GA)
+        _open(page, second, {P: plot, GA: grouping}, open_ids=(P, GA))
+        _wait_legend(page, TYPES)
+        assert _large(page)["large"] is (second is large_served), label
+        until(page, "([t]) => { const gd = document.querySelector(t + ' .js-plotly-plot'); return gd.data.some((d) => d.meta === 'az-legend' && d.visible === 'legendonly'); }", [C])
+        assert page.evaluate(hidden, C) == ["NK cell"], label
