@@ -57,7 +57,8 @@ def _stat(**extra):
 
 
 def _open(page, served, configs, open_ids=(G, GA)):
-    page.goto(_url(served, list(open_ids), configs))
+    # not the load event: on a busy machine it waits on every script and font, and the explicit wait below is what the test needs
+    page.goto(_url(served, list(open_ids), configs), wait_until="commit")
     page.wait_for_selector(f"{C} .js-plotly-plot", timeout=30000)
 
 

@@ -158,34 +158,39 @@ def test_plot_options_look_the_same_in_all_four_plot_kinds(page, served):
 
 # ------------------------------------------------------------------ the point size row is the renderer's, like every other row
 
-ROW = """() => {
-    const pop = document.querySelector("[data-popover='plot-options']");
-    const pick = (sel) => { const e = pop.querySelector(sel); const c = getComputedStyle(e);
+# Operator, 2026-11-30: the point size is the panel's own row, above the Opacity row, and not in Plot Options. The parity that
+# matters now: the Size row is drawn like the Opacity row beside it (label, slider, number box, Auto), and Plot Options holds
+# no size field and none of the panel's old rows.
+ROW = """(pid) => {
+    const grid = document.querySelector(`.tile[data-tile-id='${pid}'] .ctl-points`);
+    const pick = (sel) => { const e = grid.querySelector(sel); const c = getComputedStyle(e);
         return ['fontFamily', 'fontSize', 'fontWeight', 'fontStyle', 'color', 'backgroundColor', 'borderTopWidth', 'borderTopColor', 'borderTopLeftRadius',
                 'paddingTop', 'paddingLeft', 'marginTop', 'marginBottom', 'height', 'width'].map((p) => [p, c[p]]); };
-    return { label: [pick('.az-pop-field--scaled .az-pop-field__label'), pick('.az-pop-field--number .az-pop-field__label')],
-             number: [pick('.az-pop-field--scaled input[type=number]'), pick('.az-pop-field--number input[type=number]')],
-             range: [pick('.az-pop-field--scaled input[type=range]'), pick('.az-pop-field--range input[type=range]:not(:disabled)')],
-             auto: [pick('.az-pop-field--scaled .az-pop-auto'), pick('.az-pop-field--color .az-pop-auto')],
-             row: [pick('.az-pop-field--scaled'), pick('.az-pop-field--number')],
-             old: pop.querySelectorAll('.point-size-control, .ctl-row, .ctl-label').length }; }"""
+    const both = (inner) => [pick(`.point-size-control ${inner}`), pick(`.point-opacity-control ${inner}`)];
+    const rows = ['.point-size-control', '.point-opacity-control'].map((q) => grid.querySelector(q).getBoundingClientRect());
+    const pop = document.querySelector("[data-popover='plot-options']");
+    return { label: both('.ctl-label'), number: both('input[type=number]'), range: both('input[type=range]'), auto: both('.point-auto-btn'),
+             row: [pick('.point-size-control'), pick('.point-opacity-control')],
+             above: rows[0].bottom <= rows[1].top + 1,
+             inOptions: pop.querySelectorAll(`#point-size-input-${pid}, [data-option^='pointSize'], .point-size-control`).length }; }"""
 
 
 @pytest.mark.parametrize("kind", ["cell-plot", "gene-plot"])
-def test_the_point_size_row_is_drawn_by_the_renderer_like_the_other_rows(page, served, kind):
-    """No panel-made row is left in Plot Options, and the size row's label, number box, slider and Auto are styled as the rows beside
-    it, with no named exception."""
+def test_the_point_size_row_is_the_panels_drawn_like_the_opacity_row_and_not_in_plot_options(page, served, kind):
+    """The size row sits above Opacity on the panel and is styled as the row beside it, with no named exception; Plot Options has none."""
     page.set_viewport_size({"width": 1700, "height": 1100})
     page.goto(_url(served, [CP, GP, P, CC], _config()))
     _ready(page)
+    pid = KINDS[kind][0]
     page.click(KINDS[kind][1])
     page.wait_for_selector(POP)
     page.evaluate("() => document.querySelectorAll(\"[data-popover='plot-options'] details\").forEach((d) => { d.open = true; })")
-    got = page.evaluate(ROW)
-    assert got.pop("old") == 0, "a row the panel made is still in Plot Options"
+    got = page.evaluate(ROW, pid)
+    assert got.pop("inOptions") == 0, "the size row is not in Plot Options"
+    assert got.pop("above"), "Size is the row above Opacity"
     bad = [f"{what} {a[i][0]}: {a[i][1]} vs {b[i][1]}" for what, (a, b) in got.items() for i in range(len(a))
            if a[i][1] != b[i][1] and not (what in ("row", "label") and a[i][0] == "width")   # a row or a label is as wide as its room and its text
-            and not (what == "range" and a[i][0] in ("width", "height"))]
+           and not (what == "range" and a[i][0] in ("width", "height"))]
     assert not bad, "\n".join(bad)
 
 
