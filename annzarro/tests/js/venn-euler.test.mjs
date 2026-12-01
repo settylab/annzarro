@@ -101,7 +101,7 @@ test('three sets that cannot be drawn with circles report a large error and are 
     assert.equal(said(bad).yanchor, 'top', 'under the plot');
     assert.deepEqual(bad.layout.xaxis.range, [-2.4, 2.4], 'equal circles');
     for (const counts of Object.values(FIXTURES)) {
-        assert.match(said(D.buildFigure(plotOf(counts), LIGHT, { proportional: true })).text, /^Areas (match|are approximate)/, 'a drawing always says how close it is');
+        assert.match(said(D.buildFigure(plotOf(counts), LIGHT, { proportional: true })).text, /^(† marks a region drawn off scale\. )?Areas (match|are approximate)/, 'a drawing always says how close it is');
     }
     assert.equal(said(D.buildFigure(plotOf(IMPOSSIBLE), LIGHT)), undefined, 'the fixed layout has no sentence');
     assert.equal(said(D.buildFigure(plotOf([700, 300, 200], 2), LIGHT, { proportional: true })).text, 'Areas match the counts.', 'two sets are exact');

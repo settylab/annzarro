@@ -166,7 +166,7 @@ def test_area_reflects_counts_draws_circles_in_proportion_to_their_sets_and_is_o
     for r, n in zip(fig["radii"], sizes):
         assert abs(r ** 2 - n / big) < 0.25 * (n / big) + 0.05, (fig["radii"], sizes)
     assert not _fixed(fig)
-    assert fig["sentence"] and fig["sentence"].startswith("Areas "), fig["sentence"]
+    assert fig["sentence"] and fig["sentence"].removeprefix("\u2020 marks a region drawn off scale. ").startswith("Areas "), fig["sentence"]
     # every region that has cells shows its count, inside it or on a leader line: they are the brute-force counts
     drawn = [(c, t) for c, t in zip(range(1, 8), fig["text"]) if t]
     for code, text in drawn:
@@ -300,7 +300,7 @@ def test_area_on_off_on_brings_every_count_each_time_and_leaves_each_set_on_its_
         by = {n[0]: n for n in got["named"]}
         assert by["A"][1] < by["B"][1], "A is left of B, as in the equal circles"
         assert by["C"][2] < min(by["A"][2], by["B"][2]) + 1e-9 or by["C"][2] < by["A"][2] + 0.5, "C is below"
-        assert got["sentence"] and got["sentence"].startswith("Areas "), got["sentence"]
+        assert got["sentence"] and got["sentence"].removeprefix("\u2020 marks a region drawn off scale. ").startswith("Areas "), got["sentence"]
         page.uncheck(f"{S} .ccnt-venn-area")
         _drawn(page, "venn", "c.vennArea === undefined")
         _wait_text(page, "f.radii.every(r => r === 1)")
@@ -444,3 +444,34 @@ def test_labels_none_then_a_kind_draws_the_regions_text_again(page, served, kind
     page.select_option(f"{S} .ccnt-labels", kind)
     back = _text_drawn(page, kind)
     assert back["figure"] == first["figure"] and ["".join(t.split()) for t in back["drawn"]] == expected, (kind, back)
+
+
+NOTE = "\u2020 marks a region drawn off scale."
+
+
+def _daggers(fig):
+    return [t for t in [*fig["text"], *fig["leaders"]] if "\u2020" in t]
+
+
+def test_the_sentence_explains_the_dagger_when_one_is_shown_and_only_then(page, served):
+    """The operator (0.8.2): keep the dagger, and say in the sentence under the plot what it is."""
+    _venn(page, served, vennArea=True)
+    _wait_text(page, "f.sentence !== null")
+    fig = _figure(page)
+    assert _daggers(fig), "the fixture's three sets have regions drawn off scale"
+    assert fig["sentence"].startswith(f"{NOTE} Areas are approximate, within "), fig["sentence"]
+    assert fig["sentence"].count("\u2020") == 1, "the note says it once"
+    # no label, no dagger, and then no explanation of it
+    page.select_option(f"{S} .ccnt-labels", "none")
+    _wait_text(page, "f.text.every(t => t === '') && f.sentence !== null")
+    fig = _figure(page)
+    assert not _daggers(fig) and "\u2020" not in fig["sentence"], fig["sentence"]
+    assert fig["sentence"].startswith("Areas are approximate")
+
+
+def test_a_venn_drawn_to_scale_exactly_has_no_dagger_and_no_note(page, served):
+    _open(page, served, {CC: _count(mode="venn", sets=SETS[:2], vennArea=True)})
+    _drawn(page, "venn")
+    until(page, "(s) => !!document.querySelector(s + ' .ccnt-plot')._fullData", S)
+    fig = _figure(page)
+    assert fig["sentence"] == "Areas match the counts." and not _daggers(fig)
