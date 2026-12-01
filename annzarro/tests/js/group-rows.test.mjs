@@ -250,9 +250,8 @@ test('an off row: its class, its mark, its title and the foot count; an inner gr
     const ctx = { total: rows.length, shown: M.shareText };
     const by = Object.fromEntries(rows.map((r) => [r.name, M.rowDecor(r, ctx)]));
     assert.equal(by.T.classes['cgg-row--off'], true);
-    assert.deepEqual(by.T.offMark, { by: [] });
+    assert.equal('offMark' in by.T, false, 'the off mark is the eye now (eyeState)');
     assert.equal(by.T.title, 'T: off, 12 cells left out of plots, counts and every rest; position 2 of 3 Custom: off.');
-    assert.equal(by.B.offMark, null);
     assert.equal(by.B.classes['cgg-row--off'], false);
     assert.deepEqual(M.footCounts(rows), { custom: 2, off: 1, empty: 0 });
     assert.deepEqual(M.footItems(rows).map((i) => [i.id, i.count, i.text]), [['custom', 2, '2 custom'], ['off', 1, '1 off']]);
@@ -313,4 +312,36 @@ test('missingRows: the list is cut at 20 rows and says how many more', () => {
     const cut = M.missingRows({ missing }, {}, { limit: 20 });
     assert.equal(cut.length, 20);
     assert.equal(M.missingRows({ missing }, {}).length, 25, 'all of them when no limit is asked');
+});
+
+// ---- the eye (group-eye-toggle-082.md 3) ----
+
+const EYE = (r) => M.eyeState(r);
+
+test('eyeState: on, off by its own switch, off by another grouping only, both, the collected group, a row that is not a group', () => {
+    const on = { key: ['c:A'], name: 'A', n: 5 };
+    assert.deepEqual(EYE(on), { kind: 'on', icon: 'eye', pressed: true, enabled: true, always: false, next: true, by: [] });
+    const own = { ...on, off: true, entry: { off: true } };
+    assert.deepEqual(EYE(own), { kind: 'off', icon: 'eye-slash', pressed: false, enabled: true, always: true, next: false, by: [] });
+    const inherited = { ...on, off: true, offBy: ['Cell types'] };
+    assert.deepEqual(EYE(inherited), { kind: 'inherited', icon: 'eye-slash', pressed: false, enabled: false, always: true, next: null, by: ['Cell types'] });
+    const both = { ...own, offBy: ['Cell types'] };
+    assert.deepEqual(EYE(both), { kind: 'off', icon: 'eye-slash', pressed: false, enabled: true, always: true, next: false, by: ['Cell types'] });
+    assert.deepEqual(EYE({ key: ['small'], collected: true, name: 'Small groups' }), { kind: 'collected', icon: 'eye', pressed: true, enabled: false, always: false, next: null, by: [] });
+    assert.deepEqual(EYE({ collected: true, off: true, entry: { off: true }, key: ['x'] }).kind, 'collected', 'the collected test comes first');
+    for (const r of [{ name: 'reason' }, { key: [] }, null, undefined]) assert.equal(EYE(r), null);
+    // a 0-cell row follows its switch
+    assert.equal(EYE({ ...on, n: 0, empty: true }).kind, 'on');
+    assert.equal(EYE({ ...on, n: 0, empty: true, off: true, entry: { off: true } }).kind, 'off');
+});
+
+test('the eye\'s strings, exactly', async () => {
+    const { VOCABULARY: V } = await import('../../../static/js/utils/vocabulary.js');
+    assert.equal(V.order.off.eye.label('NK cell'), 'Show NK cell in plots');
+    assert.equal(V.order.off.eye.titleOn('NK cell'), 'Turn off NK cell: leave it out of every plot that uses the grouping (E)');
+    assert.equal(V.order.off.eye.titleOff('NK cell'), 'Turn on NK cell (E)');
+    assert.equal(V.order.off.said.offEmpty('Plasmablast'), 'Turned off Plasmablast. It has no cells now and stays off when it has cells again.');
+    assert.equal(V.order.off.said.onStill('NK cell', ['Cell types']), "Turned on NK cell here. It is still off in 'Cell types'. Turn it on there.");
+    assert.equal(V.order.off.said.onStill('NK cell', ['A', 'B']), "Turned on NK cell here. It is still off in 'A', 'B'. Turn it on there.");
+    assert.equal(V.order.row.keys.off, 'E');
 });

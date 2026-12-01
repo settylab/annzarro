@@ -209,7 +209,7 @@ def test_freeze_makes_a_group_custom_and_reset_takes_it_back(page):
     _start(page)
     asked = len(page.calls)
     items = _row_menu(page, "NK cell")
-    assert items == ["Move upAlt+↑", "Move downAlt+↓", "Move to topAlt+Home", "Move to bottomAlt+End", "Move to position…", "RenameF2", "Set colorEnter", "Turn off", "Freeze"], items
+    assert items == ["Move upAlt+↑", "Move downAlt+↓", "Move to topAlt+Home", "Move to bottomAlt+End", "Move to position…", "RenameF2", "Set colorEnter", "Turn offE", "Freeze"], items
     page.click(f"{ROWMENU} [role=menuitem]:has-text('Freeze')")
     until(page, "(id) => (window.PanelManager.getPanel(id).getRecipe().groupOverrides || []).length === 1", GA)
     entry = _recipe(page)["groupOverrides"][0]

@@ -1245,10 +1245,17 @@ const orderInList = Object.freeze({
         hoverOff: (name) => `${name} (turned off)`,
         tag: 'Group off', groupOffText: (name, grouping) => `'${name}' is turned off in '${grouping}'.`,
         mark: 'off', foot: (n) => `${fmt(n)} off`,
+        eye: Object.freeze({
+            label: (name) => `Show ${name} in plots`,
+            titleOn: (name) => `Turn off ${name}: leave it out of every plot that uses the grouping (E)`,
+            titleOff: (name) => `Turn on ${name} (E)`
+        }),
         rowTitle: (name, cells, at, n) => `${name}: off, ${fmt(cells)} ${cells === 1 ? 'cell' : 'cells'} left out of plots, counts and every rest; position ${fmt(at)} of ${fmt(n)}`,
         status: (n, cells) => `${n === 1 ? '1 group' : `${fmt(n)} groups`} off (${fmt(cells)} cells)`, allOff: 'Every group is off.',
         said: Object.freeze({
             off: (name, cells) => `Turned off ${name}. Its ${fmt(cells)} cells are left out of plots, counts and every rest.`, on: (name) => `Turned on ${name}.`,
+            offEmpty: (name) => `Turned off ${name}. It has no cells now and stays off when it has cells again.`,
+            onStill: (name, by) => `Turned on ${name} here. It is still off in ${by.map((t) => `'${t}'`).join(', ')}. Turn it on there.`,
             all: (n) => (n === 1 ? '1 group turned on.' : `${fmt(n)} groups turned on.`)
         }),
         undo: Object.freeze({ off: (name) => `turn off group ${name}`, on: (name) => `turn on group ${name}`, all: 'turn all groups on' })
@@ -1277,7 +1284,7 @@ const orderInList = Object.freeze({
         more: (name) => `More for ${name}`,
         up: 'Move up', down: 'Move down', top: 'Move to top', bottom: 'Move to bottom', position: 'Move to position\u2026',
         rename: 'Rename', color: 'Set color',
-        keys: Object.freeze({ up: 'Alt+\u2191', down: 'Alt+\u2193', top: 'Alt+Home', bottom: 'Alt+End', rename: 'F2', color: 'Enter' }),
+        keys: Object.freeze({ up: 'Alt+\u2191', down: 'Alt+\u2193', top: 'Alt+Home', bottom: 'Alt+End', rename: 'F2', color: 'Enter', off: 'E' }),
         positionLabel: (name, n) => `Position of ${name}, 1 to ${fmt(n)}`,
         positionPrefix: 'Position', positionOf: (n) => `of ${fmt(n)}`, positionSave: 'Save the position', positionHint: 'Enter moves, Escape cancels.',
         titleCells: (name, cells, share, at, n) => `${name}: ${fmt(cells)} cells, ${share}; position ${fmt(at)} of ${fmt(n)}`,

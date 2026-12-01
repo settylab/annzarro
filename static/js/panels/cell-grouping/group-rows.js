@@ -139,7 +139,7 @@ export function moveTarget(all, key, how) {
  * are the keyText of the row being dragged or just moved, which the grid knows and the row does not.
  * @param {Object} r - a row of `orderedRows`
  * @param {{total: number, shown: (share: number) => string, dragging?: ?string, moved?: ?string}} ctx
- * @returns {{classes: Object<string, boolean>, mark: ?{kind: 'custom', saved: string}, offMark: ?{by: string[]}, title: string}}
+ * @returns {{classes: Object<string, boolean>, mark: ?{kind: 'custom', saved: string}, title: string}}
  */
 export function rowDecor(r, { total, shown, dragging = null, moved = null }) {
     // a custom group lists every saved part; its place is told too when it is pinned, so a partly custom row shows which part is missing
@@ -155,7 +155,7 @@ export function rowDecor(r, { total, shown, dragging = null, moved = null }) {
     if (r.collected) title = `${RO.row.small}. ${title}`;
     if (mark) title += RO.row.custom(saved);
     if (r.off && (r.offBy || []).length) title += ` ${RO.off.offIn(r.offBy)}`;
-    return { mark, offMark: r.off ? { by: r.offBy || [] } : null, title, classes: {
+    return { mark, title, classes: {
         'cgg-row--empty': !!r.empty, 'cgg-row--off': !!r.off,
         'cgg-row--dragging': !!dragging && dragging === r.keyText, 'cgg-row--moved': !!moved && moved === r.keyText } };
 }
@@ -180,6 +180,24 @@ export function missingRows(ord, { nameOfKey = (key) => key.map((id) => id.repla
         return { id: r.id, key: r.key, name: r.name, label: r.entry && typeof r.entry.label === 'string' && r.entry.label !== '' ? r.entry.label : null,
             color: r.entry && r.entry.color ? r.entry.color : null, saved: words.join(', ') };
     });
+}
+
+/**
+ * What a row's eye (the on/off button) is and does, from the row alone: the one mapping the eye, the menu item and the H key read
+ * (group-eye-toggle-082.md 3). `next` is the `off` argument of `setGroupOff` when the eye is enabled; `by` names the groupings that
+ * hold the group off. null for a row that is not a group (no key: the reason rows).
+ * @param {Object} r - a row of `orderedRows`
+ * @returns {?{kind: 'on'|'off'|'inherited'|'collected', icon: 'eye'|'eye-slash', pressed: boolean, enabled: boolean, always: boolean, next: ?boolean, by: string[]}}
+ */
+export function eyeState(r) {
+    if (!r) return null;
+    if (r.collected) return { kind: 'collected', icon: 'eye', pressed: true, enabled: false, always: false, next: null, by: [] };
+    if (!r.key || !r.key.length) return null;
+    const by = r.offBy || [];
+    if (!r.off) return { kind: 'on', icon: 'eye', pressed: true, enabled: true, always: false, next: true, by: [] };
+    const own = !!(r.entry && r.entry.off === true);
+    if (own) return { kind: 'off', icon: 'eye-slash', pressed: false, enabled: true, always: true, next: false, by };
+    return { kind: 'inherited', icon: 'eye-slash', pressed: false, enabled: false, always: true, next: null, by };
 }
 
 /**

@@ -183,7 +183,7 @@ def test_the_row_menu_moves_a_group_and_the_position_editor_takes_a_number(page)
     page.click(f"{_row('Monocyte')} .cgg-more")
     page.wait_for_selector(MENU)
     items = page.evaluate("(m) => [...document.querySelectorAll(m + ' [role=menuitem]')].map((e) => [e.textContent.replace(/\\s+/g, ' ').trim(), e.getAttribute('aria-disabled')])", MENU)
-    assert [i[0] for i in items] == ["Move upAlt+↑", "Move downAlt+↓", "Move to topAlt+Home", "Move to bottomAlt+End", "Move to position…", "RenameF2", "Set colorEnter", "Turn off", "Freeze"], items
+    assert [i[0] for i in items] == ["Move upAlt+↑", "Move downAlt+↓", "Move to topAlt+Home", "Move to bottomAlt+End", "Move to position…", "RenameF2", "Set colorEnter", "Turn offE", "Freeze"], items
     page.click(f"{MENU} [role=menuitem]:has-text('Move to top')")
     until(page, "(s) => document.querySelector(s + ' .cgg-row .cgg-name').textContent === 'Monocyte'", A)
     page.hover(_row("Monocyte"))
