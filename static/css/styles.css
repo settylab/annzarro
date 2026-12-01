@@ -2005,13 +2005,6 @@ button.dtsb-button.dtsb-clear:hover {
     flex: 1 1 100%;
 }
 
-/* Download sits on its own line under the Load buttons, text and icon */
-.session-card-footer .session-export {
-    order: 2;
-    flex: 0 0 auto;
-    white-space: nowrap;
-}
-
 .load-actions {
     display: flex;
     align-items: stretch;
@@ -2079,6 +2072,12 @@ button.dtsb-button.dtsb-clear:hover {
 
 .session-card-dataset .session-card-subtitle {
     margin-top: 0;
+    /* a long dataset name is cut with an ellipsis inside this row, never run under the delete icon at its right */
+    min-width: 0;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 .session-dataset-badge,
@@ -3183,6 +3182,11 @@ button.dtsb-button.dtsb-clear:hover {
     justify-content: flex-end;
     gap: 6px;
     margin-top: 10px;
+}
+
+/* the same Load buttons as a saved set: Load takes the row, the icons and the delete icon sit at its right */
+.last-session__actions .load-actions {
+    flex: 1 1 auto;
 }
 
 .last-session__note:empty {

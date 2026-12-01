@@ -2,11 +2,13 @@
  * A last session (utils/last-sessions.js) as an entry of the panel set
  * lists: the welcome screen's "Load Saved Panel Set" and the Load Panel Set
  * dialog. It says when it was autosaved, its dataset and panel count, and
- * whether it did not finish loading; Restore opens it, and one that did not
- * finish also offers "Restore with the default subset". Nothing is drawn
- * until one of them is pressed. Download writes it as a panel set file, which restores nothing.
+ * whether it did not finish loading. It has the buttons of a saved set
+ * (panelset-load-ui.js: Load, on the current dataset, add closed, Download);
+ * one that did not finish also offers "Restore with the default subset".
+ * Nothing is drawn until one of them is pressed. Download writes it as a panel set file, which restores nothing.
  */
 import { sessionLabel, sessionSummary, unfinishedText } from './last-sessions.js';
+import { createLoadActions } from '../panelset-load-ui.js';
 
 function el(tag, attrs = {}, text = '') {
     const node = document.createElement(tag);
@@ -23,14 +25,18 @@ function el(tag, attrs = {}, text = '') {
  * @param {number} index - its place among the last sessions (0: the newest)
  * @param {Object} opts
  * @param {string} opts.className - 'session-item' (welcome) or 'session-card' (dialog)
- * @param {Function} opts.restore - ({defaultSubset}) => Promise<{status, message}>
+ * @param {Function} opts.restore - ({mode, defaultSubset}) => Promise<{status, message}>; mode is the Load button used
+ * @param {Promise<Object>} [opts.status] - the panel set status of its document (SessionManager.getPanelSetStatus), for the buttons
+ * @param {Function} [opts.getCurrent] - what is open now (SessionManager.getCurrentDatasetInfo)
+ * @param {Function} [opts.pageReady] - a promise while the page starts, else null
  * @param {Function} [opts.forget] - () => void; the entry is removed
  * @param {Function} [opts.download] - () => {status, message}; writes the session as a panel set file (restores nothing)
  * @param {Function} [opts.downloadFailure] - (result) => string; the line said when the download failed (default: its message)
  * @param {Function} [opts.done] - called after a restore that opened (the dialog closes)
  * @returns {HTMLElement}
  */
-export function lastSessionElement(session, index, { className, restore, forget = null, download = null, downloadFailure = null, done = null }) {
+export function lastSessionElement(session, index, { className, restore, forget = null, download = null, downloadFailure = null, done = null,
+    status = null, getCurrent = () => ({}), pageReady = () => null }) {
     const entry = session.entry;
     const root = el('div', { class: `${className} last-session${entry.unfinished ? ' last-session--unfinished' : ''}`,
         'data-session-name': session.name, 'data-last-session': entry.key });
@@ -54,49 +60,51 @@ export function lastSessionElement(session, index, { className, restore, forget 
 
     const note = el('div', { class: 'last-session__note', role: 'status' });
     const actions = el('div', { class: 'last-session__actions' });
-    const buttons = [];
-    const run = async (defaultSubset) => {
+    let fewer = null;
+    const run = async (options) => {
         note.textContent = '';
-        buttons.forEach(b => { b.disabled = true; });
+        loadActions.setBusy(true);
+        if (fewer) fewer.disabled = true;
         try {
-            const result = await restore({ defaultSubset });
+            const result = await restore(options);
             if (result && result.status && result.status !== 'success' && result.status !== 'no-data') {
                 note.textContent = result.message || 'The session was not restored.';
             } else if (done) {
                 done();
             }
         } finally {
-            if (root.isConnected) buttons.forEach(b => { b.disabled = false; });
+            if (root.isConnected) {
+                loadActions.setBusy(false);
+                if (fewer) fewer.disabled = false;
+            }
         }
     };
-    const main = el('button', { type: 'button', class: `btn btn-sm ${entry.unfinished ? 'btn-outline-primary' : 'btn-primary'} last-session-restore`,
-        title: 'Open this session as it was autosaved' }, 'Restore');
-    main.addEventListener('click', (e) => { e.stopPropagation(); run(false); });
-    buttons.push(main);
-    if (entry.unfinished) {
-        const fewer = el('button', { type: 'button', class: 'btn btn-sm btn-primary last-session-restore-default',
-            title: "Open this session on the dataset's default subset (fewer cells) instead of the cells it was saved with" },
-        'Restore with the default subset');
-        fewer.addEventListener('click', (e) => { e.stopPropagation(); run(true); });
-        buttons.push(fewer);
-        actions.appendChild(fewer);
-    }
-    actions.appendChild(main);
-    if (download) {
-        const get = el('button', { type: 'button', class: 'btn btn-sm btn-outline-secondary last-session-download',
-            title: 'Download this session as a panel set file', 'aria-label': 'Download' });
-        get.appendChild(el('i', { class: 'fas fa-download me-1', 'aria-hidden': 'true' }));
-        get.appendChild(document.createTextNode('Download'));
-        get.addEventListener('click', (e) => {
-            e.stopPropagation();
+    // the buttons of a saved set (panelset-load-ui.js): Load, on the current dataset, add closed, Download
+    const loadActions = createLoadActions({
+        compact: className === 'session-item',
+        getCurrent,
+        pageReady,
+        onLoad: (mode) => run({ mode, defaultSubset: false }),
+        download: download ? () => {
             note.textContent = '';
             const result = download();
             if (result && result.status && result.status !== 'success') {
                 note.textContent = downloadFailure ? downloadFailure(result) : (result.message || 'The download failed.');
             }
-        });
-        actions.appendChild(get);
+        } : null
+    });
+    if (status) {
+        Promise.resolve(status).then((st) => { if (st && root.isConnected) loadActions.update(st); }).catch(() => {});
+        loadActions.setReady(status);
     }
+    if (entry.unfinished) {
+        fewer = el('button', { type: 'button', class: 'btn btn-sm btn-primary last-session-restore-default',
+            title: "Open this session on the dataset's default subset (fewer cells) instead of the cells it was saved with" },
+        'Restore with the default subset');
+        fewer.addEventListener('click', (e) => { e.stopPropagation(); run({ mode: 'full', defaultSubset: true }); });
+        actions.appendChild(fewer);
+    }
+    actions.appendChild(loadActions.el);
     if (forget) {
         const x = el('button', { type: 'button', class: 'btn btn-sm btn-outline-secondary last-session-forget',
             title: 'Forget this session (removed from this browser)', 'aria-label': 'Forget this session' });

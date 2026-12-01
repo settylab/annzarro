@@ -432,7 +432,7 @@ def test_a_set_with_no_panel_can_be_only_a_style(page, served):
     card.locator(".load-actions[data-status='ready']").wait_for(timeout=30000)
     assert card.locator(".session-dataset-badge:visible").all_inner_texts() == ["Style only"]
     assert card.locator(".session-load").inner_text() == "Apply style"
-    assert card.locator(".load-icon-btn:visible").count() == 0
+    assert card.locator(".load-icon-btn:not(.session-export):visible").count() == 0, "no ablation icon; Download stays, as on every card"
     assert "not found" not in card.inner_text()
     other.click("#session-help-btn")
     assert "Style only" in other.inner_text("#session-help-pop") and "panels open" in other.inner_text("#session-help-pop")
@@ -497,10 +497,10 @@ def test_badges_never_overlap_the_card_icons(page, served, width):
         os.makedirs(shot, exist_ok=True)
         card.screenshot(path=os.path.join(shot, f"card-{width}.png"))
     boxes = card.evaluate(BOXES)
-    # the header holds the delete icon; Download is a text button in the card's footer (0.8.2), checked as well
+    # the header holds the delete icon; Download is the last icon of the Load row in the footer, checked as well
     assert len(boxes["icons"]) == 1 and len(boxes["badges"]) >= 3, boxes["names"]    # name, dataset badge, Style badge
     download = card.locator(".session-export")
-    assert download.is_visible() and download.inner_text().strip() == "Download"
+    assert download.is_visible() and download.locator("i.fa-download").count() == 1
     icons = boxes["icons"] + [card.locator(".session-export").evaluate(
         "(e) => { const b = e.getBoundingClientRect(); return [b.left, b.top, b.right, b.bottom]; }")]
     for badge in boxes["badges"]:

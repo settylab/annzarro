@@ -82,8 +82,7 @@ def test_each_saved_set_has_a_download_that_returns_the_stored_document(server, 
         _open_dialog(page)
         card = _card(page, "kept-set")
         button = card.get_by_role("button", name="Download")
-        assert button.inner_text().strip() == "Download"
-        assert button.get_attribute("title") == "Download this panel set as a file"
+        assert button.get_attribute("data-tip") == "Download this panel set as a file"     # an icon: its tooltip and name say it
         assert button.evaluate("e => e.tagName") == "BUTTON"      # reachable by keyboard
         with page.expect_download() as info:
             button.click()
@@ -98,7 +97,7 @@ def test_each_saved_set_has_a_download_that_returns_the_stored_document(server, 
 
 
 @pytest.mark.parametrize("width", [1400, 420])
-def test_the_download_button_is_visible_text_and_fits_the_card(server, browser, width):
+def test_the_download_icon_is_visible_and_fits_the_card(server, browser, width):
     ctx = browser.new_context(viewport={"width": width, "height": 900})
     page = ctx.new_page()
     try:
@@ -112,7 +111,7 @@ def test_the_download_button_is_visible_text_and_fits_the_card(server, browser, 
         _open_dialog(page)
         card = _card(page, f"fit-{width}")
         button = card.get_by_role("button", name="Download")
-        assert button.is_visible() and button.inner_text().strip() == "Download"
+        assert button.is_visible() and button.locator("i.fa-download").count() == 1
         box, outer = button.bounding_box(), card.bounding_box()
         assert box["x"] >= outer["x"] and box["x"] + box["width"] <= outer["x"] + outer["width"]
         assert box["y"] + box["height"] <= outer["y"] + outer["height"]

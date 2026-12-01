@@ -254,7 +254,7 @@ def _restore_four(page, server):
     item = page.locator(".sessions-list .last-session").first
     item.wait_for(timeout=30000)
     page.evaluate(ROOM_FOR_TWO)
-    item.locator(".last-session-restore").click()
+    item.locator(".session-load").click()
     _settled(page)
 
 
@@ -323,7 +323,7 @@ def test_a_clean_link_lists_the_last_session_and_draws_nothing_until_restore(ser
     title = item.locator(".last-session__title").inner_text()
     assert title.startswith("Last session (autosaved ") and title.endswith(")"), title
     assert item.locator(".last-session__summary").inner_text() == "fixture_small.zarr, 2 panels"
-    assert item.locator(".last-session-restore-default").count() == 0, "it finished loading: only Restore"
+    assert item.locator(".last-session-restore-default").count() == 0, "it finished loading: only Load"
     assert item.locator(".last-session__unfinished").count() == 0
     page.wait_for_timeout(1500)
     assert page.locator('.tile[data-tile-id^="cell-plot"]').count() == 0, "a clean link draws nothing by itself"
@@ -332,7 +332,7 @@ def test_a_clean_link_lists_the_last_session_and_draws_nothing_until_restore(ser
     _shot(page, "welcome-last-session.png", ".selection-section:has(.sessions-list)")
 
     assert "dataset_path" not in page.url, "nothing is open: the address names no dataset"
-    item.locator(".last-session-restore").click()
+    item.locator(".session-load").click()
     _drawn(page, "cell-plot-a")
     _drawn(page, "cell-plot-b")
     # restored, the address names its dataset and view: a reload is the same
@@ -361,7 +361,7 @@ def test_the_load_dialog_lists_the_last_sessions_first(server, page):
     assert cards.nth(1).locator(".last-session__title").inner_text().startswith("Earlier session (autosaved ")
     assert cards.nth(1).locator(".last-session__summary").inner_text() == "fixture_small.zarr, 1 panel"
     assert page.evaluate("() => document.querySelector('#session-grid').firstElementChild.classList.contains('last-session')")
-    cards.nth(1).locator(".last-session-restore").click()
+    cards.nth(1).locator(".session-load").click()
     _drawn(page, "cell-plot-a")
     assert page.locator('.tile[data-tile-id^="cell-plot"]').count() == 1
     # the dialog closes (after its fade)
@@ -428,7 +428,7 @@ def test_a_tab_that_ended_mid_restore_is_not_restored_again(server, page):
     page.wait_for_timeout(1000)
     assert page.locator('.tile[data-tile-id^="cell-plot"]').count() == 0
     # Restore as saved draws it
-    page.locator(LAST).first.locator(".last-session-restore").click()
+    page.locator(LAST).first.locator(".session-load").click()
     _drawn(page, "cell-plot-a")
 
 
@@ -444,7 +444,7 @@ def subset_server(tmp_path_factory):
 CELLS = "() => (document.getElementById('cell-count') || {}).textContent || ''"
 
 
-@pytest.mark.parametrize("button,cells", [(".last-session-restore-default", "50 of 200"), (".last-session-restore", "200")])
+@pytest.mark.parametrize("button,cells", [(".last-session-restore-default", "50 of 200"), (".session-load", "200")])
 def test_restore_with_the_default_subset_drops_the_saved_subset(subset_server, page, button, cells):
     """Saved on "All cells" (subset null): Restore opens every cell, the other button the default subset."""
     _seed(page, subset_server, {"annzarro_autosave": {**_autosave("crashed-page", ids=("cell-plot-a",)),
@@ -452,7 +452,7 @@ def test_restore_with_the_default_subset_drops_the_saved_subset(subset_server, p
     page.goto(subset_server + "/")
     item, text = _unfinished_item(page)
     assert item.locator(".last-session-restore-default").inner_text() == "Restore with the default subset"
-    assert item.locator(".last-session-restore").inner_text() == "Restore"
+    assert item.locator(".session-load").inner_text() == "Load"
     item.locator(button).click()
     _drawn(page, "cell-plot-a")
     page.wait_for_function(f"() => ({CELLS})() === {json.dumps(cells)}", timeout=15000)

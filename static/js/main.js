@@ -3529,6 +3529,9 @@ const App = (function() {
                         sessionGrid.appendChild(lastSessionElement(session, session.lastIndex || 0, {
                             className: 'session-card',
                             restore: (opts) => SessionManager.restoreLastSession(session.entry.key, opts),
+                            status: SessionManager.getPanelSetStatus(session.entry.session),
+                            getCurrent: SessionManager.getCurrentDatasetInfo,
+                            pageReady: () => (SessionManager.isReady() ? null : SessionManager.whenReady()),
                             forget: () => SessionManager.deleteLastSession(session.entry.key),
                             download: () => SessionManager.downloadLastSession(session.entry.key, session.lastIndex || 0),
                             downloadFailure: (result) => failureLine(result, 'Downloading this session'),
@@ -3579,9 +3582,7 @@ const App = (function() {
                     const footerButtons = isAutosave ?
                         `<button class="btn btn-sm btn-info session-restore" title="Restore this autosaved session">
                             <i class="fas fa-history me-1"></i> Restore
-                        </button>` : `<button class="btn btn-sm btn-outline-secondary session-export" title="Download this panel set as a file" aria-label="Download">
-                            <i class="fas fa-download me-1"></i> Download
-                        </button>`;
+                        </button>` : '';
                     
                     // Create panel preview icons based on session data
                     // Panel configurations might not be included in the session list API
@@ -3673,20 +3674,6 @@ const App = (function() {
                     });
                 });
                 
-                // Add export button handlers
-                document.querySelectorAll('.session-export').forEach(btn => {
-                    btn.addEventListener('click', (e) => {
-                        e.stopPropagation();
-                        const card = e.target.closest('.session-card');
-                        const sessionName = card.dataset.sessionName;
-                        SessionManager.exportSession(sessionName).then((result) => {
-                            if (result && result.status !== 'success') {
-                                _dialogNote(card, failureLine(result, 'Downloading this panel set'));
-                            }
-                        });
-                    });
-                });
-                
                 // Add restore button handlers for autosave sessions
                 document.querySelectorAll('.session-restore').forEach(btn => {
                     btn.addEventListener('click', async (e) => {
@@ -3755,6 +3742,11 @@ const App = (function() {
                 } finally {
                     actions.setBusy(false);
                 }
+            },
+            // Download, the last icon of the row: the stored document as a file
+            download: async () => {
+                const result = await SessionManager.exportSession(name);
+                if (result && result.status !== 'success') _dialogNote(card, failureLine(result, 'Downloading this panel set'));
             }
         });
         card.querySelector('.session-card-footer').appendChild(actions.el);

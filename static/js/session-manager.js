@@ -501,6 +501,30 @@ const SessionManager = (function() {
     }
     
     /**
+     * Apply a panel set document the way a Load button's `mode` says (utils/panelset-load.js modeOptions): what loading a
+     * saved set, an uploaded file and an autosave all share.
+     * @param {Object} sessionData
+     * @param {string} mode - full, current, add or choose
+     * @param {string} name - what a refusal calls it
+     * @private
+     */
+    async function _applyInMode(sessionData, mode, name) {
+        const options = modeOptions(mode);
+        let onDataset = null;
+        if (options.choose) {
+            const plan = panelSetToView(sessionData);
+            if (!plan) throw new Error('Not a panel set');
+            onDataset = _datasetChooser ? await _datasetChooser(plan, sessionData) : null;
+            if (!onDataset) return { status: 'cancelled', message: `No dataset chosen; "${name}" was not loaded.` };
+        }
+        return await _applyPanelSet(sessionData, {
+            add: options.add,
+            onDataset: onDataset || (options.keepDataset ? DataManager.getCurrentDataset() || null : null),
+            keepDataset: options.keepDataset
+        });
+    }
+
+    /**
      * Load a panel set by name
      * @param {string} name - Panel set name
      * @param {{mode?: string}} [options] - mode is the button used (see
@@ -517,7 +541,6 @@ const SessionManager = (function() {
             console.error('Panel set name is required');
             return { status: 'error', message: 'Panel set name is required' };
         }
-        const options = modeOptions(mode);
         // a load asked while the page starts waits until it can be applied (its dataset helpers too)
         await whenReady();
         if (String(name).startsWith(LAST_PREFIX)) return restoreLastSession(String(name).slice(LAST_PREFIX.length));
@@ -547,18 +570,7 @@ const SessionManager = (function() {
             }
             
             const sessionData = await response.json();
-            let onDataset = null;
-            if (options.choose) {
-                const plan = panelSetToView(sessionData);
-                if (!plan) throw new Error('Not a panel set');
-                onDataset = _datasetChooser ? await _datasetChooser(plan, sessionData) : null;
-                if (!onDataset) return { status: 'cancelled', message: `No dataset chosen; "${name}" was not loaded.` };
-            }
-            const applied = await _applyPanelSet(sessionData, {
-                add: options.add,
-                onDataset: onDataset || (options.keepDataset ? DataManager.getCurrentDataset() || null : null),
-                keepDataset: options.keepDataset
-            });
+            const applied = await _applyInMode(sessionData, mode, name);
             if (applied && applied.status && applied.status !== 'success') return applied;
             
             return { status: 'success', message: `Loaded "${name}"` };
@@ -1100,17 +1112,18 @@ const SessionManager = (function() {
     /**
      * Restore the last session `key` as it was saved, or with the dataset's
      * default subset (`defaultSubset`: a session that did not finish
-     * loading, opened on fewer cells). Its own dataset opens.
+     * loading, opened on fewer cells). It loads as any panel set does, by the
+     * Load button's `mode` (loadSession): by default on its own dataset.
      * @returns {Promise<{status: string, message: string}>}
      */
-    async function restoreLastSession(key, { defaultSubset = false } = {}) {
+    async function restoreLastSession(key, { defaultSubset = false, mode = 'full' } = {}) {
         await whenReady();
         const entry = lastSessions().find(e => e.key === key);
         if (!entry) return { status: 'error', message: 'That session is no longer kept in this browser.' };
         const session = defaultSubset ? withDefaultSubset(entry.session) : entry.session;
         beginRestore('last-session', { session: key });
         try {
-            const applied = await _applyPanelSet(session, {});
+            const applied = await _applyInMode(session, mode, 'The last session');
             return applied && applied.status ? applied : { status: 'success', message: 'Session restored' };
         } catch (error) {
             console.error('Restoring the last session failed:', error);

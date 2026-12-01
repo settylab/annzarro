@@ -34,6 +34,7 @@ const ALLOW = {
   "panelset-load-ui.js :: MODE_ICONS.current": "a constant",
   "panelset-load-ui.js :: MODE_ICONS.add": "a constant",
   "panelset-load-ui.js :: MODE_ICONS.choose": "a constant",
+  "panelset-load-ui.js :: MODE_ICONS.download": "a constant",
   "selection-tile.js :: this._getTileSelectorHtml()": "the chooser's own markup; its ids are numbers made here",
   "selection-tile.js :: panel.label": "a label from Config.PANEL_TYPES, constants",
   "selection-tile.js :: panel.icon": "a class from Config.PANEL_TYPES, constants",

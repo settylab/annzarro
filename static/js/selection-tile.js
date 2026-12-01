@@ -897,6 +897,9 @@ export class SelectionTile {
           className: 'session-item',
           restore: (opts) => sm.restoreLastSession(session.entry.key, opts),
           forget: () => sm.deleteLastSession(session.entry.key),
+          status: sm.getPanelSetStatus(session.entry.session),
+          getCurrent: () => (sm.getCurrentDatasetInfo ? sm.getCurrentDatasetInfo() : {}),
+          pageReady: () => (sm.isReady && !sm.isReady() ? sm.whenReady() : null),
           download: () => sm.downloadLastSession(session.entry.key, session.lastIndex || 0),
           done: () => { if (this.variant != "welcome") this.remove(); }
         });
@@ -960,6 +963,10 @@ export class SelectionTile {
             } finally {
               if (item.isConnected) actions.setBusy(false);
             }
+          },
+          download: async () => {
+            const result = sessionManager && sessionManager.exportSession ? await sessionManager.exportSession(session.name) : null;
+            if (result && result.status !== 'success') notify('Panel set not downloaded', result.message, 'error');
           }
         });
         item.appendChild(actions.el);
