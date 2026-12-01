@@ -783,6 +783,16 @@ COUNT_RISKY = {
                              ("label padding 20", _update(CC, {"labels3d": {"rotation": "xvertical", "padding": 20}})),
                              ("undo (control)", _click(f"{C_TILE} .ccnt-undo")),
                              ("turn the scene", _turn_scene(f"{C_TILE} .ccnt-plot", {"x": 1.6, "y": 1.6, "z": 1.1}))],
+    # the 3D section's fields, then Undo (0.8.2); Undo is as many steps as were made through the page
+    "3d-section-fields": [("mode heatmap (control)", _count_mode("heatmap")), ("3D (control)", _click(f"{C_TILE} .ccnt-3d-btn")),
+                          ("footprint 0.6", _update(CC, {"view3d": {"footprint": 0.6}})), ("lighting off", _update(CC, {"view3d": {"footprint": 0.6, "lighting": False}})),
+                          ("box off", _update(CC, {"view3d": {"footprint": 0.6, "lighting": False, "box": False}})),
+                          ("height title", _update(CC, {"view3d": {"footprint": 0.6, "lighting": False, "box": False, "zTitle": "Cells"}})),
+                          ("undo (control)", _click(f"{C_TILE} .ccnt-undo")), ("undo (control)", _click(f"{C_TILE} .ccnt-undo"))],
+    "tick-labels-off-then-turn": [("mode heatmap (control)", _count_mode("heatmap")), ("3D (control)", _click(f"{C_TILE} .ccnt-3d-btn")),
+                                  ("tick labels off", _look(CC, {"tickLabels": False})),
+                                  ("turn the scene", _turn_scene(f"{C_TILE} .ccnt-plot", {"x": 0.3, "y": -2, "z": 0.5})),
+                                  ("tick labels on", _look(CC, {"tickLabels": None}))],
     "preset-in-3d": [("mode heatmap (control)", _count_mode("heatmap")), ("3D (control)", _click(f"{C_TILE} .ccnt-3d-btn")),
                      ("preset Publication", _preset(CC, "cell-count", "publication")), ("3D (control)", _click(f"{C_TILE} .ccnt-3d-btn")),
                      ("preset Bare", _preset(CC, "cell-count", "bare")), ("3D (control)", _click(f"{C_TILE} .ccnt-3d-btn"))],
@@ -926,6 +936,14 @@ CELL_GENE_RISKY = {
                              ("label padding 20", _update(CG, {"labels3d": {"rotation": "xvertical", "padding": 20}})),
                              ("undo (control)", _click(f"{G_TILE} .cgene-undo")),
                              ("turn the scene", _turn_scene(f"{G_TILE} .cgene-plot", {"x": 1.6, "y": 1.6, "z": 1.1}))],
+    "3d-section-fields": [("mode heatmap (control)", _cg_mode("heatmap")), ("3D (control)", _click(f"{G_TILE} .cgene-3d-btn")),
+                          ("footprint 0.6", _update(CG, {"view3d": {"footprint": 0.6}})), ("lighting off", _update(CG, {"view3d": {"footprint": 0.6, "lighting": False}})),
+                          ("box off", _update(CG, {"view3d": {"footprint": 0.6, "lighting": False, "box": False}})),
+                          ("height title", _update(CG, {"view3d": {"footprint": 0.6, "lighting": False, "box": False, "zTitle": "Mean"}})),
+                          ("undo (control)", _click(f"{G_TILE} .cgene-undo")), ("undo (control)", _click(f"{G_TILE} .cgene-undo"))],
+    "tick-labels-off-then-turn": [("3D (control)", _click(f"{G_TILE} .cgene-3d-btn")), ("tick labels off", _look(CG, {"tickLabels": False})),
+                                  ("turn the scene", _turn_scene(f"{G_TILE} .cgene-plot", {"x": 0.3, "y": -2, "z": 0.5})),
+                                  ("tick labels on", _look(CG, {"tickLabels": None}))],
     "preset-in-3d": [("3D (control)", _click(f"{G_TILE} .cgene-3d-btn")), ("preset Publication", _preset(CG, "cell-gene", "publication")),
                      ("3D (control)", _click(f"{G_TILE} .cgene-3d-btn")), ("preset Bare", _preset(CG, "cell-gene", "bare")),
                      ("3D (control)", _click(f"{G_TILE} .cgene-3d-btn"))],
@@ -1153,6 +1171,10 @@ def test_cell_plot_random_walk(browser, served, seed):
 CELL_PLOT_RISKY = {
     "colour-by-off-and-on": [("colour none", _axis(CP, "color", NONE)), ("colour obs score", _axis(CP, "color", OBS("score"))),
                              ("colour none", _axis(CP, "color", NONE)), ("colour obs cell_type", _axis(CP, "color", OBS("cell_type")))],
+    # Equal aspect in the scene (0.8.2): the data's proportions, switched in place, then 3D off and on with it set
+    "equal-aspect-in-3d": [("3D (toolbar)", _menu_control(CP, "z-axis-toggle", "toggle")), ("equal aspect", _menu_control(CP, "equal-aspect", "toggle")),
+                           ("equal aspect", _menu_control(CP, "equal-aspect", "toggle")), ("equal aspect", _menu_control(CP, "equal-aspect", "toggle")),
+                           ("3D (toolbar)", _menu_control(CP, "z-axis-toggle", "toggle")), ("3D (toolbar)", _menu_control(CP, "z-axis-toggle", "toggle"))],
     "3d-on-and-off": [("3D (toolbar)", _menu_control(CP, "z-axis-toggle", "toggle")), ("colour obs score", _axis(CP, "color", OBS("score"))),
                       ("3D (toolbar)", _menu_control(CP, "z-axis-toggle", "toggle"))],
     "categorical-to-numeric-and-back": [("colour obs score", _axis(CP, "color", OBS("score"))), ("colour map RdBu", _menu_control(CP, "color-scale", "select", "RdBu")),
@@ -1201,6 +1223,34 @@ def test_cell_plot_large_mode_risky_sequence(browser, served_large, name):
     _run(_cell_plot(browser, served_large), CELL_PLOT_RISKY[name], f"large cell plot, {name}")
 
 
+# a grouping's look changed in place (0.8.2, T4): a rename, a reorder and a color change restyle the legend with no
+# request and no new traces (utils/cell-group-source.js updateLook); the figure must be the one a fresh load draws
+GA_D = "cell-grouping-D"
+CG_COLOUR = {"type": "cell-group", "key": GA_D, "column": ""}
+NK_KEY = ["c:NK cell"]
+
+
+def _grouped_cell_plot(browser, served, **extra):
+    grouping = {"id": GA_D, "title": "Cell types", "version": 1, "partitionings": [{"source": {"type": "obs", "key": "cell_type"}}], "order": {"by": "name"}}
+    configs = {CP: _cell_plot_config(color=CG_COLOUR, **extra), GA_D: grouping}
+    return Harness(browser, served, CP, "plot", configs, [CP, GA_D])
+
+
+GROUPING_LOOK = {
+    "rename": [("rename NK cell", _update(GA_D, {"groupOverrides": [{"name": "NK cell", "key": NK_KEY, "label": "Natural killer"}]}))],
+    "color": [("color NK cell", _update(GA_D, {"groupOverrides": [{"name": "NK cell", "key": NK_KEY, "color": "#123456"}]}))],
+    "reorder": [("order by name, reversed", _update(GA_D, {"order": {"by": "name", "reverse": True}}))],
+    "all-three-and-back": [("rename", _update(GA_D, {"groupOverrides": [{"name": "NK cell", "key": NK_KEY, "label": "Natural killer", "color": "#123456"}]})),
+                           ("order by size", _update(GA_D, {"order": {"by": "size"}})),
+                           ("reset", _update(GA_D, {"groupOverrides": None, "order": {"by": "name"}}))],
+}
+
+
+@pytest.mark.parametrize("name", sorted(GROUPING_LOOK))
+def test_cell_plot_grouping_look_in_place(browser, served, name):
+    _run(_grouped_cell_plot(browser, served), GROUPING_LOOK[name], f"cell plot on a grouping, {name}")
+
+
 # ------------------------------------------------------------------ Gene Plot
 
 ROW = lambda layer: {"type": "layer", "key": layer, "column": ""}  # noqa: E731
@@ -1234,6 +1284,8 @@ def test_gene_plot_random_walk(browser, served, seed):
 GENE_PLOT_RISKY = {
     "colour-by-off-and-on": [("colour none", _axis(GP, "color", NONE)), ("colour layer counts", _axis(GP, "color", ROW("counts"))),
                              ("colour none", _axis(GP, "color", NONE)), ("colour var gene_name", _axis(GP, "color", VAR("gene_name")))],
+    "equal-aspect-in-3d": [("3D (toolbar)", _menu_control(GP, "z-axis-toggle", "toggle")), ("equal aspect", _menu_control(GP, "equal-aspect", "toggle")),
+                           ("equal aspect", _menu_control(GP, "equal-aspect", "toggle")), ("3D (toolbar)", _menu_control(GP, "z-axis-toggle", "toggle"))],
     "3d-on-and-off": [("3D (toolbar)", _menu_control(GP, "z-axis-toggle", "toggle")), ("3D (toolbar)", _menu_control(GP, "z-axis-toggle", "toggle"))],
     "focus-moves-the-axes": [("focus cell", _focus_cell(CELLS[5])), ("colour layer counts", _axis(GP, "color", ROW("counts"))),
                              ("focus cell", _focus_cell(CELLS[7]))],

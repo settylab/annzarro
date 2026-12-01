@@ -32,7 +32,7 @@ import { orderSection, orderPush } from '../../ui/order-section.js';
 import { SIGNED_SCALE, isSignedStatistic } from '../../utils/signed-colour.js';
 import { VOCABULARY } from '../../utils/vocabulary.js';
 import { Config } from '../../config.js';
-import { labels3dFields } from '../plot-utilities/option-groups.js';
+import { view3dFields } from '../plot-utilities/option-groups.js';
 import { scaleOptionLabel, plotlyColorscale, DIVERGING_SCALES } from '../../utils/color-scales.js';
 import { defaultLabelMaps, sourceName } from '../../utils/cell-grouping.js';
 import { RESERVED } from '../../utils/level-id.js';
@@ -42,7 +42,7 @@ import { longCsv } from '../../utils/cell-gene-model.js';
 import { groupingColours } from '../../utils/grouping-colours.js';
 import { createPopover } from '../../ui/popover.js';
 import { createMapStrip, reverseText } from '../../ui/map-preview.js';
-import { registerPanelFields } from '../plot-utilities/options-schema.js';
+import { registerPanelFields, registerDisabled, drawnIn3d } from '../plot-utilities/options-schema.js';
 import { mountPlotOptions } from '../plot-utilities/options-popover.js';
 import { createRangeBoxes, drawnRange } from '../../ui/range-boxes.js';
 import { createRangeSlider } from '../../ui/range-slider.js';
@@ -198,9 +198,6 @@ const dotsMode = (config) => !config || config.mode !== 'heatmap';
  * they always had: the dots' outline, the sections' gap and titles, the gene and group labels (in Axes), the legends'
  * switches and titles (in Legend), the totals (Annotations). The plot title is the common Text section's (`titles.plot`).
  */
-/** The plot is drawn in 3D (its stored view): what the size legend's controls are off in. */
-const in3d = (config) => !!config && config.view === '3d';
-
 const PLOT_OPTION_FIELDS = Object.freeze([
     { id: 'outlineColor', section: 'panel:dots', type: 'color', path: 'outline.color', label: WO.outlineColor, dflt: DEFAULT_OUTLINE.color, when: dotsMode },
     { id: 'outlineWidth', section: 'panel:dots', type: 'number', path: 'outline.width', label: WO.outlineWidth, dflt: DEFAULT_OUTLINE.width,
@@ -222,24 +219,50 @@ const PLOT_OPTION_FIELDS = Object.freeze([
     { id: 'sectionTitles', section: 'panel:sections', type: 'check', path: 'sectionTitles', label: WO.sectionTitles, dflt: true },
     { id: 'geneLabels', section: 'axes', type: 'check', path: 'labels.genes', label: WO.geneLabels, dflt: true },
     { id: 'groupLabels', section: 'axes', type: 'check', path: 'labels.groups', label: WO.groupLabels, dflt: true },
-    // the 3D labels: the same five fields in the Count Plot (plot-utilities/option-groups.js); utils/scene-3d.js reads them, sections.js cleans them,
-    // the panel stores Side Fixed's edges from the camera
-    ...labels3dFields('axes'),
+    // the 3D section: the same nine fields in the Count Plot (plot-utilities/option-groups.js); utils/scene-3d.js reads the labels' options,
+    // sections.js cleans them, the panel stores Side Fixed's edges from the camera
+    ...view3dFields(),
     { id: 'colorBar', section: 'legend', type: 'check', path: 'legend.colorBar', label: WO.colorBar, dflt: true },
     { id: 'sizeLegend', section: 'legend', type: 'check', path: 'legend.sizeLegend', label: WO.sizeLegend, dflt: true, when: dotsMode,
-        disabled: (c) => (in3d(c) ? WO.notIn3d : '') },
+        disabled: (c, env) => (drawnIn3d(c, env) ? WO.notIn3d : '') },
     { id: 'strips', section: 'legend', type: 'check', path: 'legend.strips', label: WO.strips, dflt: true },
     { id: 'colorTitle', section: 'legend', type: 'text', path: 'titles.color', label: WO.colorTitle, dflt: '', copy: false },
     { id: 'legendDotMin', section: 'legend', type: 'number', path: 'legendDotMin', label: WO.legendDotMin, dflt: 4, min: DOT_PX.min, max: DOT_PX.max, step: 1, when: dotsMode, help: WO.legendDotMinHelp,
         // the 3D drawing has bars and a colour bar only: no size legend for the setting to act on
-        disabled: (c) => (in3d(c) ? WO.notIn3d : '') },
+        disabled: (c, env) => (drawnIn3d(c, env) ? WO.notIn3d : '') },
     { id: 'sizeTitle', section: 'legend', type: 'text', path: 'titles.size', label: WO.sizeTitle, dflt: '', copy: false, when: dotsMode,
-        disabled: (c) => (in3d(c) ? WO.notIn3d : '') },
+        disabled: (c, env) => (drawnIn3d(c, env) ? WO.notIn3d : '') },
     { id: 'totals', section: 'panel:annotations', type: 'check', path: 'totals', label: WO.totals, dflt: false },
     { id: 'colorStrips', section: 'panel:annotations', type: 'select', path: 'colorStrips', label: WO.colorStrips, dflt: COLOR_STRIPS[0],
         choices: COLOR_STRIPS.map((v) => [v, WO.colorStripsChoice[v]]) }
 ]);
 registerPanelFields('cell-gene', PLOT_OPTION_FIELDS);
+
+// ---------------------------------------------------------------- the controls a plot cannot act on say why (VOCABULARY.plotOptionsWhy)
+
+/** What the 3D bars do not draw (the strip says so): the legend column's layout, the sections' titles, strips, totals; in dots, the dots. */
+const NOT_IN_3D = new Set(['legendSpace', 'legendColumns', 'legendMax', 'sectionTitles', 'strips', 'totals', 'colorStrips',
+    'outlineColor', 'outlineWidth', 'dotOpacity', 'dotScale', 'dotSmallest', 'sizeLegend', 'sizeTitle', 'legendDotMin']);
+
+/** The strip legend's own controls: with Color strips none, or the Strip legend off, there is no strip legend to lay out or to switch. */
+const STRIP_LEGEND = new Set(['legendColumns', 'legendMax']);
+
+registerDisabled('cell-gene', (field, c, env) => {
+    if (drawnIn3d(c, env) && NOT_IN_3D.has(field.id)) return VOCABULARY.plotOptionsWhy.notIn3d;
+    // in dots the footprint's area is Size
+    if (field.id === 'footprint3d' && c.mode !== 'heatmap') return VOCABULARY.view3d.options.footprintInDots;
+    const noStrips = c.colorStrips === 'none';
+    if ((noStrips && field.id === 'strips') || ((noStrips || (c.legend && c.legend.strips === false)) && STRIP_LEGEND.has(field.id))) return VOCABULARY.plotOptionsWhy.noStripLegend;
+    // a part of the legend column switched off leaves its own settings nothing to act on (Bare switches the whole column off)
+    const L = (c.legend && typeof c.legend === 'object') ? c.legend : {};
+    const barOff = L.colorBar === false;
+    const sizeOff = L.sizeLegend === false || c.mode === 'heatmap';
+    const stripsOff = L.strips === false || c.colorStrips === 'none';
+    if (field.id === 'colorTitle' && barOff) return VOCABULARY.plotOptionsWhy.noColorBar;
+    if ((field.id === 'sizeTitle' || field.id === 'legendDotMin') && L.sizeLegend === false) return VOCABULARY.plotOptionsWhy.noSizeLegend;
+    if (field.id === 'legendSpace' && barOff && sizeOff && stripsOff) return VOCABULARY.plotOptionsWhy.noLegend;
+    return '';
+});
 
 // ================================================================================================ strips and trees
 
@@ -663,11 +686,11 @@ function mount(slot, ctx) {
     ];
     const options = mountPlotOptions({
         anchor: optionsBtn, kind: 'cell-gene', panelId: id, config,
-        commit: ctx.commit || ((next, label) => ctx.set(next, label)), replace: ctx.replace || ((next) => ctx.set(next, '')),
+        commit: ctx.commit || ((next, label) => ctx.set(next, label)), transaction: ctx.transaction, replace: ctx.replace || ((next) => ctx.set(next, '')),
         sections: { 'panel:dots': { title: WO.heading.dots, when: dotsMode }, 'panel:sections': { title: WO.heading.sections },
             'panel:annotations': { title: WO.heading.totals } },
         exportImage: ctx.exportImage, copyImage: ctx.copyImage, plotSize: ctx.plotSize, plot: ctx.plot, csv: downloadCsv, canExport: () => !!ctx.drawn(),
-        exportOff: ctx.exportOff,
+        exportOff: ctx.exportOff, facts: ctx.facts,
         classes: { export: 'cgene-export', exportBtn: 'cgene-export-btn', csv: 'cgene-csv-btn' }
     });
 

@@ -12,7 +12,7 @@ import { syncControlsWithDataset } from '../../utils/controls-visibility.js';
 import { populateHoverSelect } from './hover-columns.js';
 import { noDatasetScreenHtml } from '../../utils/no-dataset-screen.js';
 import { escapeHtml } from '../../utils/safe-markdown.js';
-import { SLIDER_STEPS, opacityScale, trackValue } from '../../utils/slider-scales.js';
+import { SLIDER_STEPS, opacityScale, pointSizeScale, trackValue } from '../../utils/slider-scales.js';
 
 // Create array of discrete color scales
 const COLOR_SCALES = (Config && Config.DEFAULTS && Config.DEFAULTS.COLOR_SCALES) || ['Portland'];
@@ -117,7 +117,7 @@ export function createPanelStructure(container, id, settings, { plotType, consum
 
           <!-- How the colour is drawn; hidden for a constant colour -->
           <div class="ctl-group ctl-colour color-range-controls" id="color-range-container-${id}" style="display:none;"
-               role="group" aria-label="Colour scale">
+               role="group" aria-label="Color scale">
             <div class="ctl-row">
               <label id="numerical-color-label-${id}" class="numerical-color-label ctl-label" for="color-scale-${id}">Map</label>
               <label id="categorical-color-label-${id}" class="categorical-color-label ctl-label" for="category-palette-${id}" style="display:none;">Palette</label>
@@ -152,7 +152,7 @@ export function createPanelStructure(container, id, settings, { plotType, consum
 
             <div class="color-log-hint small" id="color-log-hint-${id}" role="status" hidden></div>
 
-            <div class="btn-toolbar ctl-toggles" role="toolbar" aria-label="Colour scale options">
+            <div class="btn-toolbar ctl-toggles" role="toolbar" aria-label="Color scale options">
               <div class="ctl-toggle-set" role="group">
                 <button type="button" class="btn btn-sm btn-outline-secondary" id="center-colormap-${id}" aria-pressed="false">Center at 0</button>
                 <button type="button" class="btn btn-sm btn-outline-secondary" id="reverse-colormap-${id}" aria-pressed="false">Reverse</button>
@@ -171,6 +171,14 @@ export function createPanelStructure(container, id, settings, { plotType, consum
           <!-- How the points are drawn and labelled -->
           <div class="ctl-group ctl-points" role="group" aria-label="Points">
             <div class="point-controls">
+              <div class="point-size-control ctl-row ctl-slider">
+                <label class="ctl-label" for="point-size-input-${id}">Size</label>
+                <input type="range" class="form-range" min="0" max="${SLIDER_STEPS}" step="1" value="${escapeHtml(trackValue(pointSizeScale, settings.pointSize))}" id="point-size-${id}"
+                       title="Marker size in px (log scale)" aria-label="Point size (log scale)">
+                <input type="number" class="form-control form-control-sm" min="0" step="any" value="${escapeHtml(settings.pointSize)}" id="point-size-input-${id}" title="Marker size in px">
+                <span class="point-auto"><button type="button" class="btn btn-sm btn-outline-secondary point-auto-btn" id="point-size-auto-${id}"
+                      title="Automatic size: follows the number of points drawn (in view when zoomed)">auto</button></span>
+              </div>
               <div class="point-opacity-control ctl-row ctl-slider">
                 <label class="ctl-label" for="point-opacity-input-${id}">Opacity</label>
                 <input type="range" class="form-range" min="0" max="${SLIDER_STEPS}" step="1" value="${escapeHtml(trackValue(opacityScale, settings.pointOpacity))}" id="point-opacity-${id}"
@@ -243,7 +251,6 @@ export function createPanelStructure(container, id, settings, { plotType, consum
     });
     actionsRow.replaceWith(toolbar.element);
   }
-  // The point size is Plot Options' (Points group, options-popover.js): it is not in this grid; its opacity stays here.
 
   const controlsContainer = $container.find('.plot-controls')[0];
   // The axis selects' change handlers are bound only after the panel's first draw (the panel's init awaits the dataset, then

@@ -1,10 +1,10 @@
 /**
- * The size a manual order of groups adds to a share link: its keys' JSON deflated, in kB, at least 1 (category-order UX 2.3).
+ * The size a manual order of groups adds to a share link: its anchors' (or keys') JSON deflated, in kB, at least 1 (category-order UX 2.3).
  * Shared by the grouping's own moves and the "Use this order in the grouping" of a plot.
  */
 
 /**
- * @param {string[][]} keys - the group keys of the list
+ * @param {Object[]|string[][]} keys - the anchors of the manual order (or group keys)
  * @returns {Promise<number>}
  */
 export async function linkKb(keys) {
@@ -19,5 +19,5 @@ export async function linkKb(keys) {
     return Math.max(1, Math.round(bytes / 1000));
 }
 
-/** More keys than this and the message says what the list adds to a link. */
+/** More anchors than this and the message says what the order adds to a link. */
 export const LIST_NOTICE_KEYS = 500;

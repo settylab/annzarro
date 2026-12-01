@@ -87,3 +87,36 @@ export function layoutWithSafeIds(layout) {
     };
     return swap(layout);
 }
+
+/**
+ * A name as text in a Plotly figure. Plotly draws `<b>`, `<i>`, `<br>` and `<a href>` in the text of a trace
+ * name, a tick, a title, an annotation and a hover box, reads `&...;` entities, and fills `%{...}` in a legend
+ * entry and a hover template. A name from a dataset, a link or a panel set must show as typed: `&` and `<`
+ * are written as entities (a lone `>` is plain text to Plotly), and a `%{` gets a zero-width space between its characters so it is not a template.
+ * The app's own markup (its `<br>` and `<b>`) is added around escaped names, never passed through this.
+ * @param {*} value
+ * @returns {string}
+ */
+export function plotlyText(value) {
+    return String(value ?? '')
+        .replace(/&/g, '&amp;').replace(/</g, '&lt;')
+        .replace(/%\{/g, '%\u200b{');
+}
+
+/**
+ * A list of names as Plotly text (plotlyText of each). The list itself comes back when no name needs it,
+ * so the usual case costs one pass and no copy.
+ * @param {ArrayLike<*>} list
+ * @returns {ArrayLike<string>}
+ */
+export function plotlyTexts(list) {
+    const needs = /[&<]|%\{/;
+    let first = -1;
+    for (let i = 0; i < list.length; i++) {
+        if (typeof list[i] === 'string' && needs.test(list[i])) { first = i; break; }
+    }
+    if (first < 0) return list;
+    const out = Array.from(list);
+    for (let i = first; i < out.length; i++) if (typeof out[i] === 'string') out[i] = plotlyText(out[i]);
+    return out;
+}

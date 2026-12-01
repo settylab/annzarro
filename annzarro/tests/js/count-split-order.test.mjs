@@ -39,7 +39,9 @@ test('a bar plot colours by a grouping in its order: the stack and the legend', 
     const config = norm({ mode: 'bar', x: obs('k'), split: grouping });
     const table = tableOf(config, { axes: [{ levels: ['c:p', 'c:q'] }, GROUPS], counts: [1, 2, 3, 4, 5, 6], n_counted: 21 }, ['x', 'split']);
     const fig = D.countFigure(config, table, opts());
-    assert.deepEqual(fig.data.map((t) => t.name), IN_ORDER);
+    // a vertical stack is drawn upside down so the first group is on top: the traces are in reverse and the legend reads them in reverse
+    assert.deepEqual(fig.data.map((t) => t.name), [...IN_ORDER].reverse());
+    assert.equal(fig.layout.legend.traceorder, 'reversed');
     // each trace still carries its own group's counts: the order moves the traces, not the numbers
     const heights = Object.fromEntries(fig.data.map((t) => [t.name, t.y]));
     assert.deepEqual(heights, { Alpha: [1, 4], Beta: [2, 5], Gamma: [3, 6] });
@@ -48,7 +50,8 @@ test('a bar plot colours by a grouping in its order: the stack and the legend', 
 test('a column used for Color by keeps the engine\'s order', () => {
     const config = norm({ mode: 'bar', x: obs('k'), split: obs('c') });
     const table = tableOf(config, { axes: [{ levels: ['c:p', 'c:q'] }, { levels: ['c:A', 'c:B', 'c:C'] }], counts: [1, 2, 3, 4, 5, 6], n_counted: 21 }, ['x', 'split']);
-    assert.deepEqual(D.countFigure(config, table, opts()).data.map((t) => t.name), ['A', 'B', 'C']);
+    // the engine's order is the group list's order: the first (A) on top of the stack, so its trace is the last
+    assert.deepEqual(D.countFigure(config, table, opts()).data.map((t) => t.name), ['C', 'B', 'A']);
 });
 
 test('a 2D histogram with a Color by draws its layers and legend markers in the grouping\'s order', () => {
@@ -58,8 +61,8 @@ test('a 2D histogram with a Color by draws its layers and legend markers in the 
     const table = tableOf(config, { axes: [{ levels: ['bin:0', 'bin:1'] }, { levels: ['bin:0', 'bin:1'] }, GROUPS], counts, n_counted: 78 }, ['x', 'y', 'split']);
     const fig = D.countFigure(config, table, opts());
     const names = (type) => fig.data.filter((t) => t.type === type).map((t) => t.name);
-    assert.deepEqual(names('heatmap'), IN_ORDER);
-    assert.deepEqual(names('scatter'), IN_ORDER);
+    assert.deepEqual(names('heatmap'), [...IN_ORDER].reverse(), 'drawn last group first: the first group lies on top');
+    assert.deepEqual(names('scatter'), IN_ORDER, 'the legend lists them in the group list\'s order');
 });
 
 test('a bar plot with a Color by in 3D puts the grouping\'s groups on the scene\'s y axis in its order, and each bar on its own group', () => {
@@ -83,4 +86,11 @@ test('a density with a Color by draws its curves in the grouping\'s order, each 
     assert.deepEqual(curves.map((t) => t.name), IN_ORDER);
     const peakBin = (t) => t.y.reduce((best, v, i) => (v > t.y[best] ? i : best), 0);
     assert.deepEqual(Object.fromEntries(curves.map((t) => [t.name, peakBin(t)])), { Alpha: 1, Beta: 4, Gamma: 7 }, 'each curve is its own group\'s, whatever its place');
+});
+
+test('a heatmap\'s Most frequent level of a grouping lists its legend in the grouping\'s order', () => {
+    const config = norm({ mode: 'heatmap', x: obs('a'), y: obs('b'), value: { kind: 'top_level', factor: grouping } });
+    const table = tableOf(config, { axes: [{ levels: ['c:p', 'c:q'] }, { levels: ['c:u', 'c:v'] }, GROUPS], counts: Array.from({ length: 12 }, (_, i) => i + 1), n_counted: 78 }, ['x', 'y', 'factor']);
+    const fig = D.countFigure(config, table, opts());
+    assert.deepEqual(fig.data.filter((t) => t.type === 'scatter' && t.name).map((t) => t.name), IN_ORDER);
 });

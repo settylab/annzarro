@@ -8,7 +8,8 @@ import { VOCABULARY } from '../../utils/vocabulary.js';
 import { bulkActions, freezeAll } from '../../utils/grouping-order.js';
 import { GROUPING_LIMITS } from '../../utils/cell-grouping.js';
 
-const B = VOCABULARY.order.bulk;
+const O = VOCABULARY.order;
+const B = O.bulk;
 /** Freeze all asks above this many groups, for the size it adds to a link. */
 const ASK_FREEZE_ABOVE = 300;
 
@@ -120,15 +121,26 @@ export function createBulkMenu({ el, anchor, ask, model, set, kb }) {
     async function freezeNow(recipe, ord, room, preview) {
         const out = freezeAll(recipe, ord, room);
         if (!out) return;
-        const go = () => run(out, B.undo.freezeAll, B.said.frozen(out.count));
+        // under a rule Freeze all starts a manual order, and says so like a move does
+        const was = ord.status.state === 'reversed' ? O.say.was.reverse : (O.say.was[ord.status.state] || O.say.was.default);
+        const manual = out.from === 'rule' ? ` ${O.say.manualNow(was)}${out.dropped ? ` ${O.say.droppedPlaces(out.dropped)}` : ''}` : '';
+        const go = () => run(out, B.undo.freezeAll, B.said.frozen(out.count) + manual);
         if (preview && out.count < preview.count) { question(B.askFreezeLimit(out.count, GROUPING_LIMITS.groups), B.goFreeze(out.count), go, { danger: false }); return; }
         if (out.count > ASK_FREEZE_ABOVE) {
-            const size = await kb(out.patch.groupOverrides);
+            const size = await kb({ overrides: out.patch.groupOverrides, anchors: out.patch.order && out.patch.order.anchors });
             question(B.askFreeze(out.count, size), B.goFreeze(out.count), go, { danger: false });
             return;
         }
         go();
     }
 
-    return { popover, cancel: () => close(false), isAsking: () => !ask.hidden };
+    /** Drop all empty groups, from a button next to "Not in these groups": the menu's own item, with its question. */
+    function dropAll() {
+        const m = model();
+        if (!m) return;
+        const item = bulkItems(m.recipe, m.ord, { question, run, freezeNow }).find((d) => d.id === 'empty');
+        if (item && item.enabled) item.run();
+    }
+
+    return { popover, cancel: () => close(false), isAsking: () => !ask.hidden, dropAll };
 }

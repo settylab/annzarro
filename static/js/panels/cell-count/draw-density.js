@@ -18,6 +18,7 @@ import { pointTraces, pointsNote, POINT_SIZE } from './density-points.js';
 import { normalizeHex } from '../../utils/plot-theme.js';
 import { tableLevelColour } from '../../utils/grouping-colours.js';
 import { VOCABULARY } from '../../utils/vocabulary.js';
+import { plotlyText } from '../../utils/escape-html.js';
 
 /** The modes this module draws. */
 // export-unused-ok: C2a offers the density modes that draw here
@@ -28,7 +29,8 @@ const WORDS = VOCABULARY.countPlot.density;
 
 const CONTOURS = 6;
 
-const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+// a name as Plotly's text: tags, entities and %{...} are literal (utils/escape-html.js); this plot also writes `>` as an entity
+const esc = (s) => plotlyText(s).replace(/>/g, '&gt;');
 const shown = (h) => String(Number(h.toPrecision(2)));
 const adjustShown = (a) => (Number.isInteger(a) ? a.toFixed(1) : String(a));
 
@@ -188,12 +190,14 @@ export function densityFigure(config, table, opts) {
         const step = (hi - lo) / (CONTOURS + 1);
         const bands = { start: lo + step, end: lo + step * CONTOURS, size: step };
         const scaled = { zmin: lo, zmax: hi, showscale: false };
+        // the first group is drawn last, so it lies on top; the legend (the markers below) lists the groups in the group list's order
+        const onTop = levels.map((s, i) => [s, i]).reverse();
         if (layers.image) {
-            levels.forEach((s, i) => data.push({ ...base(i, s), type: 'heatmap', ...scaled,
+            onTop.forEach(([s, i]) => data.push({ ...base(i, s), type: 'heatmap', ...scaled,
                 colorscale: [[0, withAlpha(colors[i], 0)], [1, withAlpha(colors[i], IMAGE_ALPHA)]] }));
         }
         if (contoured) {
-            levels.forEach((s, i) => data.push({ ...base(i, s), type: 'contour', ...scaled, contours: { coloring: layers.fill ? 'fill' : 'lines', showlines: layers.lines, ...bands },
+            onTop.forEach(([s, i]) => data.push({ ...base(i, s), type: 'contour', ...scaled, contours: { coloring: layers.fill ? 'fill' : 'lines', showlines: layers.lines, ...bands },
                 colorscale: layers.fill ? [[0, withAlpha(colors[i], 0)], [1, withAlpha(colors[i], IMAGE_ALPHA)]] : [[0, colors[i]], [1, colors[i]]],
                 line: { color: colors[i], width: 2 } }));
         }
@@ -220,10 +224,14 @@ export function densityFigure(config, table, opts) {
     }
     if (layers.points && opts.points) {
         // each cell a point at its place, drawn over the other layers; the points' own hover is off, the grid's is the hover
-        const pts = opts.points;
+        // the points carry each cell's level as the table lists it; the layers, colours and densities here are in the grouping's order
+        // (`levels`), so a cell's level is its place in that order: the points of a level are drawn in that level's colour and place
+        const place = sa >= 0 ? Int16Array.from({ length: table.dims[sa] }, () => -1) : null;
+        if (place) levels.forEach((s, i) => { place[s] = i; });
+        const pts = place && opts.points.level ? { ...opts.points, level: Int16Array.from(opts.points.level, (l) => (l >= 0 && l < place.length ? place[l] : -1)) } : opts.points;
         const one = sa < 0;
         if (!layers.image && !contoured) {
-            levels.forEach((s, i) => data.push({ ...base(i, s), type: 'heatmap', showscale: false, zmin: lo, zmax: hi,
+            [...levels.entries()].reverse().forEach(([i, s]) => data.push({ ...base(i, s), type: 'heatmap', showscale: false, zmin: lo, zmax: hi,
                 colorscale: [[0, 'rgba(0, 0, 0, 0)'], [1, 'rgba(0, 0, 0, 0)']] }));
         }
         const size = Number.isFinite(options.pointSize) ? Math.min(POINT_SIZE.max, Math.max(POINT_SIZE.min, options.pointSize)) : POINT_SIZE.default;

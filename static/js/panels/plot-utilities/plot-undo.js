@@ -41,6 +41,23 @@ function stepLabel(before, after) {
 }
 
 const _undos = new Map();
+/** Panels whose steps are held: a gesture (a slider being dragged) is going and will be one step at its end. */
+const _held = new Set();
+
+/**
+ * Hold or release the steps of panel `id` (A5 V3): while held, nothing is observed. On a release that `keep`s the change the config as it is
+ * then is looked at once (the drag is one step); a cancelled one is taken as known, so it leaves no step.
+ * @param {string} id
+ * @param {boolean} on
+ * @param {boolean} [keep]
+ */
+export function holdUndo(id, on, keep = true) {
+    if (on) { _held.add(id); return; }
+    _held.delete(id);
+    if (!_undos.has(id)) return;
+    if (keep) _undos.get(id).observe();
+    else _undos.get(id).absorb();       // the config is what it was: whatever was unseen before the drag is not the drag's step
+}
 
 function panelOf(id) {
     const pm = typeof window !== 'undefined' ? window.PanelManager : null;
@@ -109,9 +126,10 @@ export function attachPlotUndo(id, root) {
     // a change shows in the config at once or after its handler's first await: look now and once more a moment later
     let timer = null;
     const look = () => {
+        if (_held.has(id)) return;
         undo.observe();
         clearTimeout(timer);
-        timer = setTimeout(() => undo.observe(), 600);
+        timer = setTimeout(() => { if (!_held.has(id)) undo.observe(); }, 600);
     };
     const later = () => setTimeout(look, 0);
     const inOwnPopover = (t) => {

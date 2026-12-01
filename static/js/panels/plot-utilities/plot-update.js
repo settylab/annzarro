@@ -108,6 +108,9 @@ export function positionLookup(entities) {
  * @returns {Promise<void>} A promise that resolves when the update is complete.
  */
 export function updatePlotElements(plotContainer, data, settings, refreshPlot, options = {}) {
+    // A refusal of large-plot mode is up over the plot that was there (plot-make.js): that plot is not what the settings
+    // describe, so no part of it is updated; the full load decides again, with the change, and clears the refusal
+    if (plotContainer && plotContainer.__azRefused) return Promise.resolve(refreshPlot());
     // One update at a time per graph. Each one unsorts the traces, edits them and sorts them again by colour
     // (sortTracesByColor), with awaits between: two at once (a colour slider dragged) unsorted each other's order and
     // left the points drawn in another order than a fresh draw (render drift, decision 39). An update asked for
@@ -964,6 +967,10 @@ export async function loadColorDataAndUpdatePlot(
     id,
     refreshPlot
 ) {
+    if (plotContainer && plotContainer.__azRefused) {
+        refreshPlot();
+        return;
+    }
     if (data && data.large) {
         refreshPlot();
         return;
@@ -979,7 +986,7 @@ export async function loadColorDataAndUpdatePlot(
     const memory = recolourCheck(plotContainer);
     if (memory.verdict === 'block') {
         const why = refusalText(memory, MEMORY_ADVICE);
-        setStatusTag(plotContainer, 'memory', { text: `Colour not changed: ${bindingLabel(memory.binding)}`, severity: 'warning',
+        setStatusTag(plotContainer, 'memory', { text: `Color not changed: ${bindingLabel(memory.binding)}`, severity: 'warning',
             title: why, pop: { text: why, actions: [['subset', 'Subset\u2026']] } });
         return;
     }
@@ -1018,6 +1025,9 @@ export async function loadColorDataAndUpdatePlot(
             // a provider's own colours, one per category (a grouping's); the dataset's are read from uns at the draw
             data.colorColours = colorData.colours || null;
             data.colorRankOf = colorData.rankOf || null;
+            // each category's place in the legend, a grouping's display order (null: the order the categories came in)
+            data.colorLegendRank = colorData.legendRank || null;
+            data.colorIds = colorData.ids || null;
             data.colorRanked = !!colorData.ranked;
             data.colorGroupNames = colorData.groupNames || null;
             // what the legend calls the points without a category: a provider's own words ('Not in any group'), else 'NA'
@@ -1654,7 +1664,7 @@ export async function refocusAxisOnEntity(
     } else if (settings[axis].column !== focusedEntity) {
       settings[axis].column = focusedEntity;
       updateMenueLabelsForFocus(focusedEntity, entityType, axis);
-      if (data && data.generation === null) {
+      if (data && (data.generation === null || data.large)) {
         refreshPlot();
         return;
       }

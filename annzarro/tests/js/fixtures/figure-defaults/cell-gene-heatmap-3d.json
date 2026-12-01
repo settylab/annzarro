@@ -803,6 +803,11 @@
     }
    ],
    "bgcolor": "#ffffff"
+  },
+  "modebar": {
+   "bgcolor": "rgba(0, 0, 0, 0)",
+   "color": "rgba(0, 0, 0, 0.55)",
+   "activecolor": "#000000"
   }
  },
  "config": {

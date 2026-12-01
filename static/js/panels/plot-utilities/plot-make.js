@@ -29,6 +29,7 @@ import { colourKind, isOutOfMemory, isNetworkFailure, loadFailureText, MEMORY_AD
 import { selectionOnCells, staleText } from '../../utils/closed-table.js';
 import { TableResolver, describeUnresolved } from '../../utils/table-resolver.js';
 import { colourTitle } from '../../utils/plot-titles.js';
+import { plotlyText } from '../../utils/escape-html.js';
 import { sourceKeyMissing } from '../../utils/structure-keys.js';
 import { NO_HOVER } from './hover-columns.js';
 import { getSource, hoverSources, plotSeries } from '../../utils/source-registry.js';
@@ -545,6 +546,17 @@ export async function loadAxisData(settings, plotType = null, plotContainer = nu
                 rankOf: null, ranked: true, groupNames };
             }
           }
+        } else if (type === 'obs' && (axis === 'x' || axis === 'y' || axis === 'z')) {
+          // a categorical column on an axis lies in the column's own category order (plot-utilities/grouping-look.js axisOrder):
+          // the list comes with the values, asked for only up to the colour-group limit, and the structure it is counted from is held
+          let structure = null;
+          try {
+            structure = await DataManager.getDatasetStructure(datasetPath);
+          } catch {
+            structure = null;
+          }
+          const count = categoryCount(structure, type, key);
+          if (count !== null && !grouped(count)) categoriesWanted = 'all';
         }
         // Colour groups (utils/categories.js): each point's category's rank
         // over the WHOLE column, so a category's colour does not depend on
@@ -1051,6 +1063,7 @@ export async function loadDataAndCreatePlot(container, plotContainer, settings, 
           // The regular path cannot draw this many points (the tab runs out
           // of memory). Say what is not available and keep any plot drawn.
           if (Array.isArray(plotContainer.data) && plotContainer.data.length) {
+            plotContainer.__azRefused = true;     // a change to any setting draws again (plot-update.js updatePlotElements)
             setStatusTag(plotContainer, 'refused', { text: 'Not drawn: see why', severity: 'warning',
               title: refusal, pop: { text: refusal, actions: [['subset-regular', 'Subset\u2026']] } });
           } else {
@@ -1059,6 +1072,7 @@ export async function loadDataAndCreatePlot(container, plotContainer, settings, 
           }
           return;
         }
+        plotContainer.__azRefused = false;
         setStatusTag(plotContainer, 'refused', null);
         await createLargePlot(plotContainer, settings, data, container, id, signal);
         drawn = true;
@@ -1079,6 +1093,7 @@ export async function loadDataAndCreatePlot(container, plotContainer, settings, 
     if (plotContainer.__isLarge && plotContainer._fullLayout) plotContainer.__releaseBeforeDraw = true;
     plotContainer.__isLarge = false;
     cancelIndexBuild(plotContainer);
+    plotContainer.__azRefused = false;
     setStatusTag(plotContainer, 'refused', null);
     setStatusTag(plotContainer, 'large', null);
     setStatusTag(plotContainer, 'focus', null);
@@ -1208,6 +1223,9 @@ export async function loadDataAndCreatePlot(container, plotContainer, settings, 
           // a provider's own colours, one per category (a grouping's); the dataset's are read from uns at the draw
           data.colorColours = colorData.colours || null;
           data.colorRankOf = colorData.rankOf || null;
+          // each category's place in the legend, a grouping's display order (null: the order the categories came in)
+          data.colorLegendRank = colorData.legendRank || null;
+          data.colorIds = colorData.ids || null;
           data.colorRanked = !!colorData.ranked;
           data.colorGroupNames = colorData.groupNames || null;
           // what the legend calls the points without a category: a provider's own words ('Not in any group'), else 'NA'
@@ -1785,8 +1803,8 @@ export async function applyHoverInfo(plotContainer, data, settings) {
     const ids = Array.isArray(trace.customdata) ? trace.customdata : trace.text;
     const hovertext = rowOf || labels ? ids.map((name, j) => {
       const r = rowOf ? rowOf.get(name) : undefined;
-      const own = labels ? `<br>${labels[j]}` : '';
-      return own + (r === undefined ? '' : extra.map(e => `<br>${e.label}: ${formatHoverValue(e.values[r])}`).join(''));
+      const own = labels ? `<br>${plotlyText(labels[j])}` : '';
+      return own + (r === undefined ? '' : extra.map(e => `<br>${plotlyText(e.label)}: ${plotlyText(formatHoverValue(e.values[r]))}`).join(''));
     }) : null;
     // A restyle recomputes the whole figure (1.3 s at 1M points with a
     // colour each): only traces whose hover changes are restyled.

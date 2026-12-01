@@ -48,7 +48,7 @@ The **toolbar row** under the controls holds the plot's actions at the left, and
    draws. To read values written to the store since, use **Refresh dataset** ({doc}`interface`),
    which keeps each plot's zoom and 3D camera.
 
-**Point size and opacity.** The point size (in px) is **Point size (px)** in **Plot Options** ▸ **Points**; the opacity is **Opacity** in the controls. Each has a slider and a number box.
+**Point size and opacity.** The point size (in px) is **Size** in the controls, next to **Opacity**. Each has a slider, a number box and **auto**.
 The sliders move on a log scale, so their left half is the small sizes and faint opacities a
 plot of millions of cells needs: size 0.39 to 2.8 and opacity 0.002 to 0.045. WebGL draws 2D
 markers in steps of 100/255 = 0.39 px, so sizes snap to those steps (5 is shown as 5.1, the

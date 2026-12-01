@@ -67,6 +67,7 @@ import { createCellGeneOrder } from '../utils/cell-gene-order.js';
 import { isSmallKey } from '../utils/grouping-order.js';
 import { buildFigure, colourBars } from './cell-gene/draw.js';
 import { mountSceneHost } from './plot-utilities/scene-host.js';
+import { view3dOptions } from './plot-utilities/option-groups.js';
 import { createPlaneZoom, planeKey } from '../utils/plane-zoom.js';
 import { exportPlot, copyPlotToClipboard } from './plot-utilities/plot-aesthetics-menu.js';
 import { createPlotToolbar } from '../ui/plot-toolbar.js';
@@ -1015,6 +1016,8 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
                 // the matrix drawn, for the 3D cap; the image export of Plot Options
                 shape: () => (_shown ? { rows: _shown.rows, groups: _shown.groups } : null),
                 exportOff: (format) => (_scene ? _scene.exportOff(format) : ''),
+                // what is drawn: a stored 3D over the bar cap is drawn in 2D, and the controls follow the view on screen
+                facts: () => (_shown && _shown.model ? { drawn3d: _shown.model.view === '3d' } : {}),
                 exportImage: (format, settings = {}) => { if (_dom && _shown) exportPlot(_dom.plot, format, settings, 'full'); },
                 copyImage: (settings) => { if (_dom && _shown) copyPlotToClipboard(_dom.plot, settings); },
                 // the shared Plot Options (WP-5a): a whole configuration as one undoable step, or (the session default
@@ -1368,8 +1371,12 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
             // Mean difference vs. rest: the counts of each side, said as the strip's tags (A5 P1)
             const vsRecipe = shownRecipe() || {};
             const vsGroup = axisGrouping();
-            _vsRest = vsRestNotes({ stats: [_config.color.stat, _config.height ? _config.height.stat : null], groups: values.reply.groups || [],
-                names: groupSources().sources.namesOf(axisId(), values.reply),
+            // the groups that are on (the plot's own width, utils/drawn-groups.js): a group that is off is in no rest
+            const vsOrd = groupSources().sources.orderOf(axisId(), values.reply);
+            const vsMap = drawnGroups(vsOrd, values.reply.groups);
+            _vsRest = vsRestNotes({ stats: [_config.color.stat, _config.height ? _config.height.stat : null], groups: drawn,
+                names: narrowGroups(groupSources().sources.namesOf(axisId(), values.reply), vsMap),
+                off: vsMap && vsOrd ? { groups: vsOrd.status.offGroups, cells: vsOrd.status.offCells } : null,
                 threshold: effectiveSmall(vsRecipe).threshold, factors: (vsRecipe.partitionings || []).length,
                 title: vsGroup ? vsGroup.getTitle() : ((vsRecipe.partitionings || [])[0] || { source: {} }).source.key || '' });
             setStatusTag(_dom.plot, 'cgene-fewcells', _vsRest.few);
@@ -1511,6 +1518,8 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
                 dotOpacity: extras.dotOpacity,
                 // the shared Plot Options' legend column: space, columns, cap (WP-5a)
                 legendLayout: cellGeneLegend(look),
+                // Plot Options' 3D section and Ticks per axis (draw.js figure3d)
+                view3d: view3dOptions(look),
                 pendingText: pending ? pendingText(plan, pending) : ''
             };
             // 3D (UX 6b): within the bar cap; above it the plot is drawn in 2D and the strip says why

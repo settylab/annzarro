@@ -492,9 +492,9 @@ export function countReferences(config) {
     return out;
 }
 
-const LABEL_KINDS = Object.freeze(['none', 'count', 'share', 'measure']);
-/** What a Venn prints in each region: the count and the share (the default, and what a link without the field drew), either, or nothing. */
-export const VENN_LABEL_KINDS = Object.freeze(['both', 'count', 'share', 'none']);
+const LABEL_KINDS = Object.freeze(['none', 'count', 'share', 'percent', 'measure']);
+/** What a Venn prints in each region: the count and the share (the default, and what a link without the field drew), either, either as a percent ("22.8%") or nothing. */
+export const VENN_LABEL_KINDS = Object.freeze(['both', 'countPercent', 'count', 'share', 'percent', 'none']);
 
 /**
  * A Venn's own options, from the config: what its regions print (`vennLabels`, stored only when not both), whether its

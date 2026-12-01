@@ -125,17 +125,6 @@ export function openSaveDialog(D, host, plan, on) {
 }
 
 /**
- * Why an input cannot be switched to a grouping of its own now, or ''. A kept list with its unticked levels left out (`rest:
- * 'exclude'`) would draw a "no value" bar after the switch (the grouping's cells in no group), so the plot would not look the same:
- * refused until the grouping's axis leaves those cells out as the column does.
- * @param {Object} p - the input
- * @param {{keepsRestOut: string}} W
- */
-export function switchRefusal(p, W) {
-    return p && p.rest === 'exclude' ? W.keepsRestOut : '';
-}
-
-/**
  * A Cell Grouping of one input, as the stand-in the user can edit names and order in (category-order 5, UX 4.1): the input's
  * source, kept levels (the ones this dataset lacks included), `rest`, renames and colours, as the plot has them, and the plot's
  * config with that input turned into the grouping. A binned input has none (Save as grouping serves it); nor a number, a table
@@ -151,7 +140,7 @@ export function switchRefusal(p, W) {
  */
 export function groupingFromInput(config, field, { title, isCategorical, groupType }) {
     const p = config && config[field];
-    if (!p || !p.source || p.binning || !isCategorical(p.source) || p.rest === 'exclude') return null;
+    if (!p || !p.source || p.binning || !isCategorical(p.source)) return null;
     const palette = config.color && typeof config.color.palette === 'string' && config.color.palette ? config.color.palette : '';
     const part = { source: p.source };
     for (const f of ['levels', 'rest', 'labels']) if (p[f] !== undefined) part[f] = p[f];

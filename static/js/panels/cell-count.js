@@ -41,7 +41,8 @@ import { createTransactions } from '../utils/config-transaction.js';
 import { normalizeCountPlot, gridShape, planGrid, readGrid, countTable, levelLabelsOf, waysOut, inputSizes } from '../utils/count-plot-model.js';
 import { countFigure, countCsv, DRAWN_MODES } from './cell-count/draw.js';
 import { figure3d, view3dGate } from './cell-count/draw-3d.js';
-import { view3dOptions, COUNT_SECTIONS } from './cell-count/options.js';
+import { COUNT_SECTIONS } from './cell-count/options.js';
+import { view3dOptions } from './plot-utilities/option-groups.js';
 import { densityFigure, DENSITY_MODES } from './cell-count/draw-density.js';
 import { pointsRefusal } from './cell-count/density-points.js';
 import { groupLevelId } from '../utils/level-id.js';
@@ -63,7 +64,7 @@ import { actions } from '../utils/source-actions.js';
 import { isPlanState, describePlan, wayOut, wayAction, gridNotice, levelsNote } from './cell-count/states.js';
 import { saveOffered, savePlan, openSaveDialog } from './cell-count/save-grouping.js';
 import { setupAxisSelector, typeChoices } from './plot-utilities/panel-ui-update.js';
-import { PLOT_PALETTES, modebarOf, MODEBAR_REMOVE } from '../utils/plot-theme.js';
+import { PLOT_PALETTES, MODEBAR_REMOVE } from '../utils/plot-theme.js';
 import { resolveStyle } from './plot-utilities/options-schema.js';
 import { applyPlotStyle, styleTheme } from './plot-utilities/plot-style.js';
 import { mountPlotOptions } from './plot-utilities/options-popover.js';
@@ -226,9 +227,31 @@ actions.register({
         'score-choose': { target: (host) => host.__azChooser || null, run: (select) => { select.focus(); } },
         'count-way-picker': { target: (host) => wayTarget(host, 'picker'), run: (way, host) => { panelOfHost(host).takeWayOut(wayAction(way)); } },
         'count-way-mode': { target: (host) => wayTarget(host, 'mode'), run: (way, host) => { panelOfHost(host).takeWayOut(wayAction(way)); } },
-        'count-way-bins': { target: (host) => wayTarget(host, 'bins'), run: (way, host) => { panelOfHost(host).takeWayOut(wayAction(way)); } }
+        'count-way-bins': { target: (host) => wayTarget(host, 'bins'), run: (way, host) => { panelOfHost(host).takeWayOut(wayAction(way)); } },
+        // a Venn whose areas cannot follow its counts well: the equal circles, one undoable step that turns Area reflects counts off
+        'venn-equal-circles': { target: (host) => { const p = panelOfHost(host); return p && p.showEqualCircles ? p : null; }, run: (panel) => { panel.showEqualCircles(); } }
     }
 });
+
+/**
+ * What the strip says of a Venn whose areas do not follow its counts (venn-area-082.md 3.2, 3.3): circles cannot draw the counts
+ * well (with the button to equal circles), some regions with cells are not drawn, or the equal circles are shown because no layout
+ * exists. Null for a fit the sentence under the plot already says enough of.
+ */
+function vennFitTag(fit) {
+    const F = VOCABULARY.countSets.fit;
+    if (!fit) return null;
+    if (fit.outcome === 'none') {
+        const text = F.cannot(fit.reason);
+        return { text: F.poorTag, title: text, severity: 'warning', pop: { text } };
+    }
+    if (fit.poor) {
+        const text = `${F.poorTitle} ${fit.sentence}`;
+        return { text: F.poorTag, title: F.poorTitle, severity: 'warning', pop: { text, actions: [['venn-equal-circles', F.equalButton]] } };
+    }
+    if (fit.notDrawn && fit.notDrawn.length) return { text: F.notDrawnTag, title: fit.sentence, severity: 'warning', pop: { text: fit.sentence } };
+    return null;
+}
 
 (function () {
     /**
@@ -271,6 +294,9 @@ actions.register({
         let _visible = true;
         let _observer = null;
         let _resize = null;
+        /** the plot's size when a Venn was last drawn, and the pending redraw for a new one */
+        let _vennSize = null;
+        let _vennTimer = 0;
         let _structureVersion = 0;
         /** store key -> the config that made its grid */
         const _made = new Map();
@@ -446,7 +472,15 @@ actions.register({
                 let frame = 0;
                 _resize = new ResizeObserver(() => {
                     cancelAnimationFrame(frame);
-                    frame = requestAnimationFrame(() => { if (_dom && _dom.plot._fullLayout && window.Plotly) window.Plotly.Plots.resize(_dom.plot); });
+                    frame = requestAnimationFrame(() => {
+                        if (_dom && _dom.plot._fullLayout && window.Plotly) window.Plotly.Plots.resize(_dom.plot);
+                        // an area-proportional Venn decides inside or beside the diagram by the plot's size: drawn again when it moved
+                        if (_dom && _config.mode === 'venn' && _config.vennArea === true && _vennSize
+                            && (Math.abs(_dom.plot.clientWidth - _vennSize[0]) >= 24 || Math.abs(_dom.plot.clientHeight - _vennSize[1]) >= 24)) {
+                            clearTimeout(_vennTimer);
+                            _vennTimer = setTimeout(() => { if (_dom) { _drawnFrom = null; draw(); } }, 150);
+                        }
+                    });
                 });
                 _resize.observe(_dom.plotArea);
             }
@@ -481,6 +515,7 @@ actions.register({
             for (const [target, type, fn] of _listeners.splice(0)) target.removeEventListener(type, fn);
             release();
             if (_observer) _observer.disconnect();
+            clearTimeout(_vennTimer);
             if (_resize) _resize.disconnect();
             _observer = _resize = null;
             releaseLevels();
@@ -794,7 +829,7 @@ actions.register({
                 copyImage: (settings) => { if (_dom && _drawing) copyPlotToClipboard(_dom.plot, settings); },
                 plotSize: () => (_dom ? { width: _dom.plot.clientWidth, height: _dom.plot.clientHeight } : {}),
                 csv: downloadCsv, canExport: () => !!_drawing, plot: () => plot,
-                sections: COUNT_SECTIONS, exportOff: (format) => (_scene ? _scene.exportOff(format) : ''),
+                sections: COUNT_SECTIONS, facts: () => (_drawing ? { drawn3d: !!_drawing.is3d } : {}), exportOff: (format) => (_scene ? _scene.exportOff(format) : ''),
                 classes: { csv: 'ccnt-csv' }
             });
             if (PARTS.sets && PARTS.sets.mount) {
@@ -916,19 +951,23 @@ actions.register({
                 _points = { key: null, state: 'none' };
             }
             const part = PARTS.draw[config.mode];
+            _vennSize = config.mode === 'venn' ? [_dom.plot.clientWidth, _dom.plot.clientHeight] : null;
             // 3D (UX 6b): within the bar cap and for a mode with bars; else the plot is 2D, and over the cap the strip says why
             const gate3d = config.view === '3d' && !part ? view3dGate(config, table.rows) : null;
             const in3d = !!(gate3d && gate3d.ok);
             const fig = in3d ? figure3d(config, table, { ...opts, view3d: view3dOptions(look) })
                 : part ? part.figure(config, table, opts)
                 : DENSITY_MODES.includes(config.mode) ? densityFigure(config, table, opts) : countFigure(config, table, opts);
-            withSharedColourBars(fig, look);
+            // a scene's colour bar is built with the scene (sceneColourBar: the Cell Plot's, 12 px thick and 0.7 long)
+            if (!in3d) withSharedColourBars(fig, look);
             // the shared Plot Options (WP-5a) after the shared colour bars: it sets no colour bar of its own
             applyPlotStyle(fig, look, TYPE);
             // a density's sentences (UX 4.4): the bandwidth and the floor in Plot Options, the range in the strip
             _notes = fig.notes || null;
             _colourData = fig.colourData || colourValues(fig.data);
+            // in the order the legend reads: an upside-down stack has its traces in reverse of its legend
             _levelColours = legendColours(fig.data);
+            if (fig.layout && fig.layout.legend && fig.layout.legend.traceorder === 'reversed') _levelColours.reverse();
             const serial = ++_drawSerial;
             delete _dom.root.dataset.drawn;
             const root = _dom.root;
@@ -940,12 +979,13 @@ actions.register({
             _drawnKind = kind;
             // which order the bars are in, when the ordered input is a grouping (UX 4.3)
             setStatusTag(plot, 'ccnt-order', orderTag(config, table, sourceTitleOf, VOCABULARY.order));
+            setStatusTag(plot, 'ccnt-venn-fit', vennFitTag(fig.fit));
             // what 3D says in the strip: what it leaves out; over the cap, why the plot is in 2D (a mode with no bars is simply 2D)
             _scene.statusTag(in3d, gate3d && gate3d.why === 'cap' ? gate3d.text : '');
             const plotConfig = { displaylogo: false, responsive: true, modeBarButtonsToRemove: [...MODEBAR_REMOVE] };
             if (in3d) _scene.modebar(plotConfig);
             // the zoom the user made on this plane stays through every redraw (utils/plane-zoom.js)
-            const layout = _zoom.forLayout({ ...fig.layout, autosize: true, modebar: modebarOf(PLOT_PALETTES[theme].textColor) });
+            const layout = _zoom.forLayout({ ...fig.layout, autosize: true });
             _drawDone = drawPlot(plot, fig.data, layout, plotConfig, coverageOf(table, names), 'cells').then(() => {
                 _zoom.attach(plot);
                 // an automatic limit is what the plot resolved: the Values pop-over's boxes and thumbs say it (not the data's own range)
@@ -1268,6 +1308,8 @@ actions.register({
             refusalFacts: () => ({ mode: shown().mode, inputs: (inputsOf(shown()) || []).map((e) => e.input), nameOf: nameOfInput }),
             routeWays,
             takeWayOut,
+            /** The poor-fit notice's button: the Venn with equal circles (Area reflects counts off), one step. */
+            showEqualCircles() { const next = { ..._config }; delete next.vennArea; commit(next, VOCABULARY.countSets.fit.equalStep); },
             // for the steps after this one, and the tests
             undo,
             _debugState

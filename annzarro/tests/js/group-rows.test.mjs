@@ -133,8 +133,7 @@ function ordered(raw, parts, groups) {
     const names = CG.groupNames(recipe, reply);
     const colours = GC.groupingColours(recipe, reply, generated);
     const ord = ORDER.groupingOrder(recipe, reply, names, { generated, colours });
-    const rows = M.orderedRows({ reply, names, colors: colours.groups, small: { threshold: 10, mode: 'keep' }, generated, ord, grey: '#969696',
-        orderKeys: recipe.order && recipe.order.keys });
+    const rows = M.orderedRows({ reply, names, colors: colours.groups, small: { threshold: 10, mode: 'keep' }, generated, ord, grey: '#969696' });
     return { recipe, reply, ord, rows };
 }
 const obs = (key) => ({ source: { type: 'obs', key } });
@@ -157,7 +156,7 @@ test('the CSV lists a group that is off with Shown no, its cells and no share; t
 });
 
 test('orderedRows: display order, the groups with 0 cells among them, presence and origin, each row\'s place', () => {
-    const { rows } = ordered({ partitionings: [obs('x')], order: { keys: [['c:Gone'], ['c:B']] },
+    const { rows } = ordered({ partitionings: [obs('x')], order: { mode: 'manual', anchors: [{ key: ['c:Gone'], after: null }, { key: ['c:B'], after: ['c:Gone'] }] },
         groupOverrides: [{ name: 'T', key: ['c:T'], label: 'Tee' }, { name: 'Kept', key: ['c:Kept'], label: 'Kept one', color: '#112233' }] },
     [{ levels: ['c:B', 'c:T'] }], [[['c:B'], 40], [['c:T'], 12]]);
     assert.deepEqual(rows.map((r) => r.name), ['Gone', 'B', 'Tee', 'Kept one']);
@@ -174,22 +173,18 @@ test('orderedRows: display order, the groups with 0 cells among them, presence a
     assert.equal(rows[1].collected, false);
 });
 
-test('orderedRows: under a manual list the first group that is not in it is marked, and each one is unlisted; the collected group never is', () => {
-    const { rows } = ordered({ partitionings: [obs('x')], order: { keys: [['c:C']] } }, [{ levels: ['c:A', 'c:B', 'c:C'] }],
-        [[['c:A'], 30], [['c:B'], 20], [['c:C'], 20], [['@small'], 3]]);
-    assert.deepEqual(rows.map((r) => r.keyText), ['c:C', 'c:A', 'c:B', '@small']);
-    assert.deepEqual(rows.map((r) => !!r.unlisted), [false, true, true, false]);
-    assert.deepEqual(rows.map((r) => !!r.unlistedFirst), [false, true, false, false]);
-    assert.equal(rows[3].collected, true);
+test('orderedRows: a moved group says where it was put, a frozen one says nothing of it, and no row is unlisted or separated', () => {
+    const { rows } = ordered({ partitionings: [obs('x')], order: { mode: 'manual', anchors: [{ key: ['c:C'], after: null }, { key: ['c:B'], after: ['c:Gone'] },
+        { key: ['c:A'], after: ['c:C'], pin: true }, { key: ['c:Z'], last: true }] } },
+    [{ levels: ['c:A', 'c:B', 'c:C'] }], [[['c:A'], 30], [['c:B'], 20], [['c:C'], 20], [['@small'], 3]]);
+    assert.deepEqual(rows.map((r) => r.keyText), ['c:C', 'c:A', 'c:B', 'c:Z', '@small']);
+    assert.deepEqual(rows.map((r) => (r.place ? r.place.kind : null)), ['first', 'after', 'missing', 'last', null]);
+    assert.deepEqual(rows[1].place, { kind: 'after', name: 'C', pin: true });
+    assert.deepEqual(rows[2].place, { kind: 'missing', name: 'Gone' });
+    assert.ok(rows.every((r) => !('unlisted' in r) && !('unlistedFirst' in r)));
+    assert.equal(rows[4].collected, true);
     const none = ordered({ partitionings: [obs('x')] }, [{ levels: ['c:A'] }], [[['c:A'], 30]]).rows;
-    assert.ok(none.every((r) => !r.unlisted && !r.unlistedFirst), 'no list, nothing is unlisted');
-    // a listed group with no cells still comes first, so the first group with cells that is not listed is marked
-    const empty = ordered({ partitionings: [obs('x')], order: { keys: [['c:Z']] } }, [{ levels: ['c:A'] }], [[['c:A'], 30]]).rows;
-    assert.deepEqual(empty.map((r) => r.keyText), ['c:Z', 'c:A']);
-    assert.deepEqual(empty.map((r) => !!r.unlistedFirst), [false, true]);
-    // with no listed group before it nothing is separated
-    const lone = ordered({ partitionings: [obs('x')], order: { keys: [['c:B']] } }, [{ levels: ['c:A', 'c:B'] }], [[['c:A'], 30]]).rows;
-    assert.ok(lone.every((r) => !r.unlistedFirst || r.keyText !== 'c:B'));
+    assert.ok(none.every((r) => !r.place), 'no anchor, no place');
 });
 
 test('footCounts: custom and groups with 0 cells; the collected group is not counted; a keep: true entry of an old link counts as custom', () => {
@@ -231,19 +226,19 @@ test('the cross-table follows each factor\'s order when it is given', () => {
 // --- extension points: a row's decor, the foot line and the menus are lists built in one place each ---
 
 test('rowDecor: classes, the mark and the title come from the row; an unknown field is ignored', () => {
-    const { rows } = ordered({ partitionings: [obs('x')], order: { keys: [['c:Gone'], ['c:B']] },
+    const { rows } = ordered({ partitionings: [obs('x')], order: { mode: 'manual', anchors: [{ key: ['c:Gone'], after: null }, { key: ['c:B'], after: ['c:Gone'] }, { key: ['c:U'], after: ['c:B'], pin: true }] },
         groupOverrides: [{ name: 'T', key: ['c:T'], label: 'Tee' }, { name: 'Kept', key: ['c:Kept'], label: 'Kept one' }] },
     [{ levels: ['c:B', 'c:T', 'c:U'] }], [[['c:B'], 40], [['c:T'], 12], [['c:U'], 8]]);
     const ctx = { total: rows.length, shown: M.shareText };
     const by = Object.fromEntries(rows.map((r) => [r.name, M.rowDecor({ ...r, laterField: true, laterCount: 3 }, ctx)]));
-    assert.deepEqual(by.Gone.classes, { 'cgg-row--empty': true, 'cgg-row--off': false, 'cgg-row--unlisted-first': false, 'cgg-row--dragging': false, 'cgg-row--moved': false });
-    assert.equal(by.Gone.title, 'Gone: 0 cells; position 1 of 5 Custom: position.');
-    assert.deepEqual(by.Gone.mark, { kind: 'custom', saved: 'position' });
+    assert.deepEqual(by.Gone.classes, { 'cgg-row--empty': true, 'cgg-row--off': false, 'cgg-row--dragging': false, 'cgg-row--moved': false });
+    assert.equal(by.Gone.title, 'Gone: 0 cells; position 1 of 5 Custom: position (first).');
+    assert.deepEqual(by.Gone.mark, { kind: 'custom', saved: 'position (first)' });
+    assert.ok(by.B.title.endsWith("Custom: position (after 'Gone')."), by.B.title);
+    assert.ok(by.U.title.endsWith('Custom: position.'), 'a pinned anchor says no place: Freeze lists the name and color');
     assert.deepEqual(by['Kept one'].mark, { kind: 'custom', saved: 'name' }, 'one mark for every custom group');
     assert.deepEqual(by.Tee.mark, { kind: 'custom', saved: 'name' });
     assert.ok(by.Tee.title.endsWith('Custom: name.') || by.Tee.title.includes('Custom: name.'));
-    assert.deepEqual([by.Tee.classes['cgg-row--unlisted-first'], by.U.classes['cgg-row--unlisted-first']], [true, false]);
-    assert.ok(by.U.title.endsWith('; not in the saved order'));
     const T = rows.find((r) => r.name === 'Tee');
     assert.equal(M.rowDecor(T, { ...ctx, moved: T.keyText }).classes['cgg-row--moved'], true);
     assert.equal(M.rowDecor(T, { ...ctx, dragging: T.keyText }).classes['cgg-row--dragging'], true);

@@ -1,11 +1,13 @@
 /**
- * Group order (category-order-082.md): the one place the order of a grouping's final groups is decided, as
- * utils/grouping-colours.js is for colours. Every consumer reads it through `groupSources().orderOf(id, reply)`
+ * Group order (category-order-082.md, group-order-anchors-082.md): the one place the order of a grouping's final groups is
+ * decided, as utils/grouping-colours.js is for colours. Every consumer reads it through `groupSources().orderOf(id, reply)`
  * (utils/group-sources.js); nothing else sorts a grouping's groups.
  *
- * The order is a DISPLAY field. It lives in `recipe.order` (a manual list of group keys, a rule `by: 'size'|'name'`, or
- * `reverse` alone) and in a factor's `partitioning.order` (a rule, never a list). It is no part of the hash and the
- * server never sees it: an edit of it asks for nothing, recomputes nothing, and reaches every consumer at once.
+ * The order is a DISPLAY field. It lives in `recipe.order` (a rule `by: 'size'|'name'` and `reverse`, and over it the
+ * anchors of the groups that were moved or frozen, applied in Manual mode: utils/order-anchors.js) and in a factor's
+ * `partitioning.order` (a rule only). A full list of group keys (`order.keys`, test builds) is read as anchors and never
+ * written. It is no part of the hash and the server never sees it: an edit of it asks for nothing, recomputes nothing, and
+ * reaches every consumer at once.
  *
  * `groupingOrder` is the model: from a recipe, the reply as named by `readingOf`, and the names, it gives the groups in
  * display order, with the EMPTY groups the grouping knows (no cell shown has them) in their places, one state, "0 cells".
@@ -18,7 +20,8 @@ import { RESERVED, parseLevelId, groupLevelId, canonLabel } from './level-id.js'
 import { GROUPING_LIMITS, generatedGroupNames, groupNames, keyNamer, levelLabeller } from './cell-grouping.js';
 import { groupOverridesOf } from './group-overrides.js';
 import { VOCABULARY } from './vocabulary.js';
-import { keyText, isSmallKey, normalizeOrder, normalizeFactorOrder, ruleOf, validKey } from './order-schema.js';
+import { keyText, isSmallKey, normalizeOrder, normalizeFactorOrder, ruleOf, validKey, anchorsOf, isManual } from './order-schema.js';
+import { resolveAnchors, anchorsOfOrder } from './order-anchors.js';
 import { isColourString } from './uns-palette.js';
 
 // export-unused-ok: the seam and the tests read the stored form through this module
@@ -140,14 +143,17 @@ export function groupingOrder(recipe, reading, names, extra = {}) {
     const matched = groupOverridesOf(recipe, groups, generated);
     const entryByKey = new Map();
     for (const o of overrides) if (Array.isArray(o.key)) entryByKey.set(keyText(o.key), o);
-    const listed = new Set(order && Array.isArray(order.keys) ? order.keys.map(keyText) : []);
+    const legacy = !!order && Array.isArray(order.keys);
+    const manualIn = isManual(order);
+    // the groups that have an anchor (applying or dormant) are custom by position; known once the anchors are laid
+    const anchoredTexts = new Set();
     const savedOf = (key, entry) => {
         const out = [];
         if (entry && typeof entry.label === 'string' && entry.label !== '') out.push('name');
         if (entry && isColour(entry.color)) out.push('colour');
         if (entry && entry.off === true) out.push('off');
         if (entry && !out.length) out.push('added');
-        if (listed.has(keyText(key))) out.push('position');
+        if (anchoredTexts.has(keyText(key))) out.push('position');
         if (oneFactor) {
             const p = parts[0];
             if (p.labels && typeof p.labels[key[0]] === 'string') out.push('level-name');
@@ -192,9 +198,26 @@ export function groupingOrder(recipe, reading, names, extra = {}) {
     };
     if (oneFactor) {
         const info = infos[0] || {};
-        for (const id of Array.isArray(info.levels) ? info.levels : []) add([id]);
+        // a level that has cells and is no group was hidden as a small group (it has cells): not an empty group
+        const levels = Array.isArray(info.levels) ? info.levels : [];
+        levels.forEach((id, k) => { if (!(Array.isArray(info.counts) && info.counts[k] > 0)) add([id]); });
     }
-    for (const key of order && Array.isArray(order.keys) ? order.keys : []) add(key);
+    // a legacy list names groups, and an applying anchor makes its group known: either puts a group the data lacks in the list
+    const listOnly = [];
+    const onlyAnchor = new Set();     // empty groups the data lacks that are known only through their anchor: without it they are gone
+    if (legacy) {
+        for (const key of order.keys) {
+            const before = found.size;
+            add(key);
+            if (found.size > before) listOnly.push(key);
+        }
+    } else if (manualIn) {
+        for (const a of order.anchors) {
+            const before = found.size;
+            add(a.key);
+            if (found.size > before) onlyAnchor.add(keyText(a.key));
+        }
+    }
     // every entry with a key places its group; one that a group with cells has is that group's, and `add` skips it
     for (const o of overrides) if (Array.isArray(o.key)) add(o.key);
     if (oneFactor) {
@@ -269,36 +292,55 @@ export function groupingOrder(recipe, reading, names, extra = {}) {
     const spot = new Map(merged.map((g, k) => [keyText(g.key), k]));
     const inDefault = (a, b) => spot.get(keyText(a.key)) - spot.get(keyText(b.key));
 
-    // --- the stored order over it (2.1)
+    // --- the rule's order (the base), then the anchors over it (group-order-anchors-082.md 1.2)
+    const ruleSequence = (rule) => {
+        if (rule.rule === 'size') {
+            const cells = merged.filter((g) => g.index >= 0).sort((a, b) => (rule.reverse ? a.n - b.n : b.n - a.n) || inDefault(a, b));
+            return { sequence: [...cells, ...merged.filter((g) => g.index < 0)], state: 'size' };
+        }
+        if (rule.rule === 'name') {
+            return { sequence: [...merged].sort((a, b) => (rule.reverse ? -1 : 1) * COLLATOR.compare(a.name, b.name) || inDefault(a, b)), state: 'name' };
+        }
+        if (rule.reverse) return { sequence: [...merged].reverse(), state: 'reversed' };
+        return { sequence: merged, state: !rule.known ? 'unknown' : 'default' };
+    };
     const rule = ruleOf(order);
-    let sequence = merged;
-    let status;
-    if (order && Array.isArray(order.keys)) {
-        const by = new Map(merged.map((g) => [keyText(g.key), g]));
-        const listedGroups = [];
+    const base = ruleSequence(rule);
+    const baseKeys = base.sequence.map((g) => g.key);
+    const byText = new Map(merged.map((g) => [keyText(g.key), g]));
+    // the order as it applies: a legacy list is read as anchors over the default order (5)
+    let effective = {};
+    if (order) for (const f of ['by', 'reverse']) if (order[f] !== undefined) effective[f] = order[f];
+    let anchors = anchorsOf(order);
+    if (legacy) {
         const used = new Set();
+        const target = [];
         for (const key of order.keys) {
             const text = keyText(key);
-            if (by.has(text) && !used.has(text)) { listedGroups.push(by.get(text)); used.add(text); }
+            if (byText.has(text) && !used.has(text)) { target.push(byText.get(text)); used.add(text); }
         }
-        sequence = [...listedGroups, ...merged.filter((g) => !used.has(keyText(g.key)))];
-        const haveCells = order.keys.filter((k) => realKeys.has(keyText(k)) && !isSmallKey(k)).length;
-        const unlisted = bodies.filter((g) => !listed.has(keyText(g.key))).length;
-        const state = haveCells === 0 ? 'none' : (haveCells < order.keys.length || unlisted > 0 ? 'partial' : 'manual');
-        status = { state, stored: order.keys.length, withCells: haveCells, unlisted,
-            unfit: order.keys.filter((k) => k.length !== parts.length).length };
-    } else if (rule.rule === 'size') {
-        const cells = merged.filter((g) => g.index >= 0).sort((a, b) => (rule.reverse ? a.n - b.n : b.n - a.n) || inDefault(a, b));
-        sequence = [...cells, ...merged.filter((g) => g.index < 0)];
-        status = { state: 'size', reverse: rule.reverse };
-    } else if (rule.rule === 'name') {
-        sequence = [...merged].sort((a, b) => (rule.reverse ? -1 : 1) * COLLATOR.compare(a.name, b.name) || inDefault(a, b));
-        status = { state: 'name', reverse: rule.reverse };
-    } else if (rule.reverse) {
-        sequence = [...merged].reverse();
-        status = { state: 'reversed', reverse: true };
+        const full = [...target, ...merged.filter((g) => !used.has(keyText(g.key)))];
+        anchors = anchorsOfOrder(baseKeys, full.map((g) => g.key), { forced: listOnly });
+        effective = { mode: 'manual', anchors };
+    } else if (anchors.length) {
+        effective.anchors = anchors;
+        if (manualIn) effective.mode = 'manual';
+    }
+    const manual = legacy || manualIn;
+    const laid = manual ? resolveAnchors(baseKeys, anchors) : null;
+    const sequence = manual ? laid.sequence.map((k) => byText.get(keyText(k))) : base.sequence;
+    if (laid) for (const t of [...laid.applying, ...laid.dormant]) anchoredTexts.add(t);
+    // what is saved for a group is known now: its place counts when it has an anchor
+    for (const g of [...real, ...empties]) {
+        g.saved = savedOf(g.key, g.entry);
+        g.origin = originOf(g.entry, g.saved);
+    }
+    let status;
+    if (manual) {
+        status = { state: 'manual', base: base.state, reverse: rule.reverse, moved: laid.applying.size, dormant: laid.dormant.size, inactive: 0, legacy };
     } else {
-        status = { state: order && !rule.known ? 'unknown' : 'default' };
+        status = { state: base.state, moved: 0, dormant: 0, inactive: anchors.length, legacy: false };
+        if (['size', 'name', 'reversed'].includes(base.state)) status.reverse = rule.reverse;
     }
     const all = [...sequence, ...small];
     const ordered = all.filter((g) => g.index >= 0);
@@ -306,23 +348,28 @@ export function groupingOrder(recipe, reading, names, extra = {}) {
     const rank = new Int32Array(groups.length);
     groupsIndex.forEach((index, position) => { rank[index] = position; });
     const offOnes = all.filter((g) => g.off);
-    status = { ...status, stored: status.stored || (order ? 1 : 0), groups: bodies.length, empty: empties.length, small: small.length > 0,
+    status = { ...status, stored: manual ? anchors.length : (order ? 1 : 0), groups: bodies.length, empty: empties.length, small: small.length > 0,
         offGroups: offOnes.filter((g) => g.index >= 0).length, offCells: offOnes.reduce((sum, g) => sum + g.n, 0) };
-    return { groups: groupsIndex, rank, all, drawn: all.filter((g) => !g.off), off: new Set(offOnes.map((g) => keyText(g.key))), levels, status };
+    for (const t of [...onlyAnchor]) if (entryByKey.has(t)) onlyAnchor.delete(t);
+    const baseUnder = (r) => ruleSequence({ rule: r.rule || null, reverse: r.reverse === true, known: true }).sequence;
+    return { groups: groupsIndex, rank, all, drawn: all.filter((g) => !g.off), off: new Set(offOnes.map((g) => keyText(g.key))), levels, status,
+        base: base.sequence, baseUnder, onlyAnchor, order: effective, resolution: laid };
 }
 
 /**
  * What a saved order says when there is no reply to place it on (a refused grouping, a factor this dataset lacks, a
  * closed panel): that one is saved, and of what kind.
- * @returns {?{kind: 'list'|'size'|'name'|'reverse'|'unknown', count: number, reverse: boolean}} null for the default order
+ * @returns {?{kind: 'manual'|'list'|'size'|'name'|'reverse'|'unknown', count: number, reverse: boolean}} null for the default order
  */
 // export-unused-ok: WP-C's indicator reads it
 export function storedOrder(recipe) {
     const order = recipe && isObject(recipe.order) ? recipe.order : null;
     if (!order) return null;
     if (Array.isArray(order.keys)) return { kind: 'list', count: order.keys.length, reverse: false };
+    if (isManual(order)) return { kind: 'manual', count: order.anchors.length, reverse: ruleOf(order).reverse };
     const { rule, reverse, known } = ruleOf(order);
     if (!known) return { kind: 'unknown', count: 0, reverse: false };
+    if (!rule && !reverse) return null;
     return { kind: rule || 'reverse', count: 0, reverse };
 }
 
@@ -342,7 +389,7 @@ const result = (patch, count, more = {}) => (count > 0 ? { patch, count, ...more
 const listOrUndefined = (list) => (list.length ? list : undefined);
 // an entry with a key stays (a custom group); one with neither a key nor a label nor a colour goes
 const hasSetting = (o) => (typeof o.label === 'string' && o.label !== '') || isColour(o.color) || Array.isArray(o.key);
-const keysOf = (recipe) => (recipe.order && Array.isArray(recipe.order.keys) ? recipe.order.keys : null);
+const keysOf = (recipe) => (recipe.order && Array.isArray(recipe.order.keys) ? recipe.order.keys : null);   // a legacy list
 
 function withFactor(recipe, i, change) {
     return recipe.partitionings.map((p, k) => (k === i ? change(p) : p));
@@ -369,63 +416,166 @@ function withoutLevelSettings(p, ids, { names = true, colours = true } = {}) {
     return out;
 }
 
-/** The recipe's list of group keys with `keys` taken out, as a patch field. */
-function orderWithout(recipe, texts) {
-    const keys = keysOf(recipe);
-    if (!keys) return {};
-    const kept = keys.filter((k) => !texts.has(keyText(k)));
-    if (kept.length === keys.length) return {};
-    return { order: kept.length ? { ...recipe.order, keys: kept } : undefined };
-}
+// ---------------------------------------------------------------------------------------------- anchors: the edits (group-order-anchors-082.md 2, 3, 6)
+
+/** Fields of an order that this module writes; any other field of a stored order is carried along. */
+const ORDER_OWN = ['keys', 'by', 'reverse', 'mode', 'anchors'];
 
 /**
- * A manual list that holds every group shown, in the order shown: what a move, a freeze or a rule's end starts from.
- * Keys the data lacks keep their place between their neighbours.
+ * The order to store: the rule (`by`, `reverse`) and the anchors, in Manual or not, over the unknown fields of what is stored.
+ * `undefined` when nothing is left (the default order, no anchor), which removes the field. `keys` is never written.
  */
-function completedKeys(recipe, ord) {
-    const keys = keysOf(recipe);
-    const shown = ord.all.filter((g) => !g.small).map((g) => g.key);
-    if (!keys) return shown;
-    const have = new Set(keys.map(keyText));
-    return [...keys, ...shown.filter((k) => !have.has(keyText(k)))];
+function storedFrom(recipe, { by, reverse, anchors = [], manual = false }) {
+    const out = {};
+    const had = isObject(recipe.order) ? recipe.order : {};
+    for (const k of Object.keys(had)) if (!ORDER_OWN.includes(k)) out[k] = had[k];
+    if (by !== undefined) out.by = by;
+    if (reverse === true) out.reverse = true;
+    if (anchors.length) {
+        out.anchors = anchors;
+        if (manual) out.mode = 'manual';
+    }
+    return Object.keys(out).length ? out : undefined;
+}
+
+/** The rule of an order as the model resolved it: `{by?, reverse?}`. */
+const ruleFields = (ord) => ({ by: ord.order.by, reverse: ord.order.reverse === true });
+
+/** How many times the check of a move failed and the fallback ran: a property test keeps it at 0. */
+// export-unused-ok: the property test reads the counter
+export const ANCHOR_DEBUG = { fallbacks: 0 };
+
+const sameList = (a, b) => a.length === b.length && a.every((k, i) => keyText(k) === keyText(b[i]));
+
+/** The anchor that puts `list[i]` where it is: first, last (when `sticky`) or right after the group above it; `pin` is carried. */
+function anchorAt(list, i, { sticky = false, pin = false } = {}) {
+    const out = { key: list[i] };
+    if (i === list.length - 1 && sticky) out.last = true; else out.after = i === 0 ? null : list[i - 1];
+    if (pin) out.pin = true;
+    return out;
+}
+
+/** The groups of the order as shown, the collected small group left out. */
+const shownKeys = (ord) => ord.all.filter((g) => !g.small).map((g) => g.key);
+
+/**
+ * Every applying anchor rewritten to sit right after its predecessor in `list`, which reproduces `list` whatever the rest: the fallback
+ * of a move that failed its check (2, step 4). Anchors that do not apply (dormant, absent) stay as they are.
+ */
+function anchorsFollowing(anchors, laid, list) {
+    const at = new Map(list.map((k, i) => [keyText(k), i]));
+    return anchors.map((a) => {
+        const t = keyText(a.key);
+        if (!laid.applying.has(t) || !at.has(t)) return a;
+        return anchorAt(list, at.get(t), { pin: a.pin === true });
+    });
+}
+
+/** Whether `anchors` over the base give `list`. */
+const gives = (ord, anchors, list) => sameList(resolveAnchors(listBase(ord), anchors).sequence, list);
+const listBase = (ord) => ord.base.map((g) => g.key);
+
+/**
+ * The patch that makes `list` the order: `anchors` as stored (Manual when there is one), checked, and rewritten by the fallback
+ * when the check fails.
+ */
+function manualPatch(recipe, ord, anchors, list, rule) {
+    let use = anchors;
+    if (!gives(ord, use, list)) {
+        ANCHOR_DEBUG.fallbacks++;
+        use = anchorsFollowing(anchors, resolveAnchors(listBase(ord), anchors), list);
+    }
+    return { order: storedFrom(recipe, { ...rule, anchors: use, manual: use.length > 0 }) };
 }
 
 /**
- * Move a group in the stored order (2.1): the list is completed from what is shown first (under a rule or `reverse` it
- * is made from what is shown and the rule ends), then the key is put before `beforeKey`, or last.
+ * Move a group (2): one function for every edit of the place of a group. Under Manual only the group, and the anchors that were
+ * glued to it, are rewritten; under a rule the order becomes manual with this one anchor, and the earlier (inactive) anchors go.
  * @param {Object} recipe
  * @param {ReturnType<typeof groupingOrder>} ord
  * @param {string[]} key
  * @param {?string[]} beforeKey - null: to the end
+ * @param {{pin?: boolean}} [opts] - `pin`: the anchor is kept even where the group would be in its natural place (Freeze)
+ * @returns {?{patch: Object, count: 1, from: 'rule'|'manual', dropped: number}} null when the group stays where it is
  */
-// export-unused-ok: WP-C's drag and Alt+Up/Down
-export function moveInOrder(recipe, ord, key, beforeKey) {
+function placeGroup(recipe, ord, key, beforeKey, opts = {}) {
     if (isSmallKey(key) || (beforeKey && isSmallKey(beforeKey))) return null;
     const text = keyText(key);
     const before = beforeKey ? keyText(beforeKey) : null;
     if (before === text) return null;
-    const list = completedKeys(recipe, ord);
+    const list = shownKeys(ord);
     if (!list.some((k) => keyText(k) === text)) return null;
     const rest = list.filter((k) => keyText(k) !== text);
-    const at = before === null ? -1 : rest.findIndex((k) => keyText(k) === before);
-    const next = at < 0 ? [...rest, key] : [...rest.slice(0, at), key, ...rest.slice(at)];
-    // a move to the place it is in changes nothing: it does not write a list, and does not end a rule
-    if (next.every((k, i) => keyText(k) === keyText(list[i]))) return null;
-    return result({ order: { ...(isObject(recipe.order) ? withoutField(withoutField(recipe.order, 'by'), 'reverse') : {}), keys: next } }, 1);
+    const found = before === null ? -1 : rest.findIndex((k) => keyText(k) === before);
+    const moved = found < 0 ? [...rest, key] : [...rest.slice(0, found), key, ...rest.slice(found)];
+    // a move to the place it is in changes nothing: it does not write an anchor, and does not end a rule
+    if (sameList(moved, list)) return null;
+    const rule = ruleFields(ord);
+    const at = moved.findIndex((k) => keyText(k) === text);
+    const cur = ord.order;
+    const manual = cur.mode === 'manual';
+    const mine = (cur.anchors || []).find((a) => keyText(a.key) === text);
+    const own = anchorAt(moved, at, { sticky: true, pin: opts.pin === true || (mine && mine.pin === true) });
+    if (!manual) {
+        const dropped = (cur.anchors || []).length;
+        return { patch: { order: storedFrom(recipe, { ...rule, anchors: [own], manual: true }) }, count: 1, from: 'rule', dropped };
+    }
+    const laid = ord.resolution;
+    // 1. the anchors glued to the group stay where they are; 2. its own anchor goes last; 3. prune; 4. check
+    let next = cur.anchors.filter((a) => keyText(a.key) !== text);
+    const glued = new Set();
+    next = next.map((a) => {
+        const t = keyText(a.key);
+        const target = laid.target.get(t);
+        if (!target || target.after !== text) return a;
+        glued.add(t);
+        return anchorAt(moved, moved.findIndex((k) => keyText(k) === t), { pin: a.pin === true });
+    });
+    next.push(own);
+    const candidates = [text, ...glued];
+    for (let again = true; again;) {
+        again = false;
+        for (const t of candidates) {
+            const i = next.findIndex((a) => keyText(a.key) === t);
+            if (i < 0 || next[i].pin === true) continue;
+            // the group the user moved is custom, even when the anchors of the groups that sat after it carry the move: its own anchor
+            // goes only when it had one (moving back to its natural place) or when no anchor is left at all
+            if (t === text && !mine && next.length > 1) continue;
+            // a group with no cell and nothing else saved is known by its anchor alone: without it the group is gone, not "natural"
+            if (ord.onlyAnchor.has(t)) continue;
+            const without = next.filter((_, k) => k !== i);
+            if (gives(ord, without, moved)) { next = without; again = true; }
+        }
+    }
+    return { ...result(manualPatch(recipe, ord, next, moved, rule), 1), from: 'manual', dropped: 0 };
 }
+
+/** The same as `placeGroup`, under the name the drag, the keys and the row menu know it by (`beforeKey`: null is the end). */
+// export-unused-ok: WP-C's drag and Alt+Up/Down
+export function moveInOrder(recipe, ord, key, beforeKey) {
+    return placeGroup(recipe, ord, key, beforeKey);
+}
+
+const jsonEqual = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 /**
  * Set the order of `scope` ('groups' or a factor's index) to `rule`: `{by: 'size'}`, `{by: 'name'}`, `{reverse: true}`
- * (add `reverse: true` to a by-rule), or null for the default order. One order is active, so a rule replaces a list.
- * A binned factor takes none.
+ * (add `reverse: true` to a by-rule), or null for the default order. For the grouping this is Rule mode: the anchors stay
+ * stored and stop applying (3). A binned factor takes no rule.
  */
 // export-unused-ok: WP-C's sort actions
 export function setOrder(recipe, scope, rule) {
     const bad = () => {};
     if (scope === 'groups') {
-        const order = rule ? normalizeOrder(rule, bad) : null;
+        const anchors = anchorsOf(recipe.order);
+        const base = rule ? normalizeOrder(rule, bad) : null;
+        const order = anchors.length ? { ...(base || {}), anchors } : base;
         if (!order && !recipe.order) return null;
-        return result({ order: order || undefined }, 1);
+        if (jsonEqual(order || undefined, recipe.order)) return null;
+        const had = isObject(recipe.order) ? recipe.order : {};
+        const carried = {};
+        for (const k of Object.keys(had)) if (!ORDER_OWN.includes(k)) carried[k] = had[k];
+        return result({ order: order ? { ...carried, ...order } : (Object.keys(carried).length ? carried : undefined) }, 1, { kept: anchors.length });
     }
     const p = recipe.partitionings[scope];
     if (!p || (rule && p.binning)) return null;
@@ -434,28 +584,108 @@ export function setOrder(recipe, scope, rule) {
     return result({ partitionings: withFactor(recipe, scope, (q) => (order ? { ...q, order } : withoutField(q, 'order'))) }, 1);
 }
 
+/** Choose Manual in the menu: the stored anchors apply again over the rule that is active now. Null with no anchor, or when it applies already. */
+// export-unused-ok: the Order menu's Manual
+export function setManual(recipe) {
+    const o = recipe.order;
+    if (!isObject(o) || Array.isArray(o.keys) || o.mode === 'manual') return null;
+    const anchors = anchorsOf(o);
+    if (!anchors.length) return null;
+    return result({ order: { ...o, mode: 'manual' } }, anchors.length);
+}
+
+/** Put moved groups back: every anchor out, active or not; the rule stays. */
+// export-unused-ok: the Order menu's Put moved groups back
+export function clearAnchors(recipe, ord) {
+    const count = ord ? (ord.order.anchors || []).length : anchorsOf(recipe.order).length;
+    if (!count) return null;
+    return result({ order: storedFrom(recipe, ord ? ruleFields(ord) : { by: (recipe.order || {}).by, reverse: (recipe.order || {}).reverse }) }, count);
+}
+
 /**
- * Reverse the order of `scope`: the flag of a rule or of the default order; the list itself when it is a list.
+ * Reverse the order of `scope`: the flag of a rule or of the default order. Under Manual (Q4) the whole shown order is
+ * mirrored and stays Manual: the flag flips and the moved groups are written again from the reversed list, `first` turning
+ * to `last`.
  */
 // export-unused-ok: WP-C's Reverse
-export function reverseOrder(recipe, scope) {
-    const current = scope === 'groups' ? recipe.order : (recipe.partitionings[scope] || {}).order;
-    if (isObject(current) && Array.isArray(current.keys)) {
-        return result({ order: { ...current, keys: [...current.keys].reverse() } }, 1);
+export function reverseOrder(recipe, scope, ord) {
+    if (scope === 'groups' && ord && ord.order.mode === 'manual') {
+        const list = shownKeys(ord).reverse();
+        const at = new Map(list.map((k, i) => [keyText(k), i]));
+        const laid = ord.resolution;
+        // the moved groups are written again from the mirrored list; the others follow the reversed rule. The list on screen is the
+        // mirror of the one before, but for what the rule's own ties are (equal counts, and empty groups under By cells, are not mirrored)
+        const anchors = ord.order.anchors.map((a) => {
+            const t = keyText(a.key);
+            if (!laid.applying.has(t)) return a;
+            return anchorAt(list, at.get(t), { sticky: a.last === true || a.after === null, pin: a.pin === true });
+        });
+        return result({ order: storedFrom(recipe, { ...ruleFields(ord), reverse: ord.order.reverse !== true, anchors, manual: true }) }, 1, { mirrored: true });
     }
-    const next = isObject(current) ? { ...current } : {};
-    if (next.reverse) delete next.reverse; else next.reverse = true;
+    const current = scope === 'groups' ? recipe.order : (recipe.partitionings[scope] || {}).order;
+    const next = {};
+    if (isObject(current) && typeof current.by === 'string') next.by = current.by;
+    if (!(isObject(current) && current.reverse === true)) next.reverse = true;
     return setOrder(recipe, scope, Object.keys(next).length ? next : null);
 }
 
-/** Remove the saved keys that no group with cells has (Drop unused). */
-// export-unused-ok: WP-C's indicator
-export function dropUnused(recipe, ord) {
-    const keys = keysOf(recipe);
-    if (!keys) return null;
-    const present = new Set(ord.all.filter((g) => g.index >= 0).map((g) => keyText(g.key)));
-    const gone = new Set(keys.filter((k) => !present.has(keyText(k))).map(keyText));
-    return result(orderWithout(recipe, gone), gone.size);
+/**
+ * "Use this order in the grouping" (4): a plot's drawn order of this grouping's groups, written once and never followed (PER-2), as
+ * the fewest anchors over the default order. The plot's groups (with cells, on) take, in the plot's order, the places they hold now;
+ * the rows it does not draw keep theirs. Anchors stored before are replaced, a pinned one keeps its pin.
+ * @param {Object} recipe
+ * @param {ReturnType<typeof groupingOrder>} ord
+ * @param {string[][]} keys - the group keys in the plot's order
+ * @returns {?{patch: Object, count: number, moved: number, anchors: Object[]}} null when nothing would change
+ */
+// export-unused-ok: the Cell Count and Cell-Gene plots push their order through the panel
+export function orderFromPlot(recipe, ord, keys) {
+    if (!Array.isArray(keys) || !keys.length) return null;
+    const list = ord.all.filter((g) => !g.small);
+    const byText = new Map(list.map((g) => [keyText(g.key), g]));
+    const seen = new Set();
+    const plot = [];
+    for (const k of keys) {
+        const t = keyText(k);
+        const g = byText.get(t);
+        if (!g || g.index < 0 || g.off || seen.has(t)) continue;
+        seen.add(t);
+        plot.push(g);
+    }
+    if (!plot.length) return null;
+    const target = list.map((g) => g.key);
+    let n = 0;
+    list.forEach((g, i) => { if (seen.has(keyText(g.key))) target[i] = plot[n++].key; });
+    const base = ord.baseUnder({ rule: null, reverse: false }).map((g) => g.key);
+    const old = ord.order.anchors || [];
+    const forced = list.filter((g) => g.index < 0 && g.saved.includes('position')).map((g) => g.key);
+    const at = new Map(target.map((k, i) => [keyText(k), i]));
+    let anchors = anchorsOfOrder(base, target, { forced, anchored: old.map((a) => a.key) });
+    for (const a of old.filter((x) => x.pin === true && at.has(keyText(x.key)))) {
+        const t = keyText(a.key);
+        const j = anchors.findIndex((m) => keyText(m.key) === t);
+        if (j >= 0) anchors[j] = { ...anchors[j], pin: true };
+        else anchors.push(anchorAt(target, at.get(t), { sticky: a.last === true || a.after === null, pin: true }));
+    }
+    anchors.sort((x, y) => at.get(keyText(x.key)) - at.get(keyText(y.key)));
+    if (!sameList(resolveAnchors(base, anchors).sequence, target)) {
+        ANCHOR_DEBUG.fallbacks++;
+        anchors = anchorsFollowing(anchors, resolveAnchors(base, anchors), target);
+    }
+    const order = storedFrom(recipe, { anchors, manual: anchors.length > 0 });
+    if (jsonEqual(order, recipe.order)) return null;
+    return { patch: { order }, count: 1, moved: anchors.length, anchors };
+}
+
+/**
+ * Old links with `order.keys` (5): the order read as anchors, in the recipe's own form. Null when the order is not a list. Run on a
+ * grouping's first reply; no undo step, no message, no request.
+ */
+// export-unused-ok: the panel converts on its first reply
+export function convertKeys(recipe, ord) {
+    if (!ord.status.legacy) return null;
+    const anchors = ord.order.anchors;
+    return { patch: { order: storedFrom(recipe, { anchors, manual: anchors.length > 0 }) }, count: anchors.length };
 }
 
 /**
@@ -468,6 +698,9 @@ export function rekeyOrder(recipe, i) {
     const patch = {};
     const keys = keysOf(recipe);
     if (keys) patch.order = { ...recipe.order, keys: keys.map(rekey) };
+    else if (anchorsOf(recipe.order).length) {
+        patch.order = { ...recipe.order, anchors: recipe.order.anchors.map((a) => ({ ...a, key: rekey(a.key), ...(Array.isArray(a.after) ? { after: rekey(a.after) } : {}) })) };
+    }
     if (Array.isArray(recipe.groupOverrides) && recipe.groupOverrides.some((o) => Array.isArray(o.key))) {
         patch.groupOverrides = recipe.groupOverrides.map((o) => (Array.isArray(o.key) ? { ...o, key: rekey(o.key) } : o));
     }
@@ -563,30 +796,44 @@ export function addGroup(recipe, ord, key, settings = {}, generatedOf) {
     return { patch: { groupOverrides: [...list, entry] }, count: 1 };
 }
 
-/** The order's patch that holds the freshly frozen keys: a manual list is completed first, a rule stores nothing. */
-function frozenPlace(recipe, ord) {
-    return keysOf(recipe) ? { order: { ...recipe.order, keys: completedKeys(recipe, ord) } } : {};
+/**
+ * The order's patch for freshly frozen groups (6): each gets a pinned anchor at the place it has now, so its place is explicit and
+ * survives a change of the data. Under Manual the anchors are added to the stored ones; under a rule the order becomes manual
+ * with only these (the earlier, inactive anchors are replaced).
+ * @returns {{order: ?Object, from: 'rule'|'manual', dropped: number}}
+ */
+function frozenPlaces(recipe, ord, groups) {
+    const list = shownKeys(ord);
+    const at = new Map(list.map((k, i) => [keyText(k), i]));
+    const frozen = new Set(groups.map((g) => keyText(g.key)));
+    const pins = groups.map((g) => anchorAt(list, at.get(keyText(g.key)), { sticky: true, pin: true }));
+    const manual = ord.order.mode === 'manual';
+    const kept = manual ? ord.order.anchors.filter((a) => !frozen.has(keyText(a.key))) : [];
+    const patch = manualPatch(recipe, ord, [...kept, ...pins], list, ruleFields(ord));
+    return { order: patch.order, from: manual ? 'manual' : 'rule', dropped: manual ? 0 : (ord.order.anchors || []).length };
 }
 
 /**
  * Freeze (2.7.2): make an automatic group custom by saving what it shows now (its key, name and colour) as explicit values,
- * so it is kept, found by its levels, when the data changes. Offered for an automatic group only; a custom one is left
- * as it is.
+ * so it is kept, found by its levels, when the data changes; and its place, as a pinned anchor, whatever the rule (group-order-anchors-082.md 6).
+ * Offered for an automatic group only; a custom one is left as it is.
  */
 // export-unused-ok: WP-C's Freeze
 export function freezeGroup(recipe, ord, key) {
     const text = keyText(key);
     const group = ord.all.find((g) => keyText(g.key) === text);
     if (!group || group.small || group.origin !== 'derived') return null;
-    return result({ groupOverrides: mergeEntries(recipe, [group], [frozenEntry(group)]), ...frozenPlace(recipe, ord) }, 1);
+    const places = frozenPlaces(recipe, ord, [group]);
+    return result({ groupOverrides: mergeEntries(recipe, [group], [frozenEntry(group)]), order: places.order }, 1, { from: places.from, dropped: places.dropped });
 }
 
-/** Freeze all (2.7.2): every automatic group with cells, one patch; at most `max` of them (the room the group limit leaves). */
+/** Freeze all (2.7.2): every automatic group with cells, one patch; at most `max` of them (the room the group limit leaves). Each is pinned after its predecessor. */
 // export-unused-ok: WP-C's bulk menu
 export function freezeAll(recipe, ord, max = Infinity) {
     const groups = ord.all.filter((g) => g.index >= 0 && !g.small && g.origin === 'derived').slice(0, Math.max(0, max));
     if (!groups.length) return null;
-    return result({ groupOverrides: mergeEntries(recipe, groups, groups.map(frozenEntry)), ...frozenPlace(recipe, ord) }, groups.length);
+    const places = frozenPlaces(recipe, ord, groups);
+    return result({ groupOverrides: mergeEntries(recipe, groups, groups.map(frozenEntry)), order: places.order }, groups.length, { from: places.from, dropped: places.dropped });
 }
 
 /**
@@ -636,8 +883,32 @@ function withoutEntries(recipe, gone) {
 }
 
 /**
+ * The order patch for groups going back to their natural place (2, Reset and Drop): their anchors out, and every applying anchor
+ * glued to one of them rewritten to sit after its predecessor in the list without them, so no other row moves. `{}` when
+ * none of them has an anchor. Under a rule only their (inactive) anchors go.
+ */
+function orderWithout(recipe, ord, gone) {
+    const anchors = ord.order.anchors || [];
+    const mine = anchors.filter((a) => gone.has(keyText(a.key)));
+    if (!mine.length) return {};
+    const laid = ord.resolution;
+    const list = shownKeys(ord).filter((k) => !gone.has(keyText(k)));
+    const at = new Map(list.map((k, i) => [keyText(k), i]));
+    const appliedGone = new Set(mine.map((a) => keyText(a.key)).filter((t) => laid && laid.applying.has(t)));
+    const next = [];
+    for (const a of anchors) {
+        const t = keyText(a.key);
+        if (gone.has(t)) continue;
+        const target = laid && laid.applying.has(t) ? laid.target.get(t) : null;
+        next.push(target && target.after !== undefined && appliedGone.has(target.after) && at.has(t) ? anchorAt(list, at.get(t), { pin: a.pin === true }) : a);
+    }
+    const manual = ord.order.mode === 'manual' && next.length > 0;
+    return { order: storedFrom(recipe, { ...ruleFields(ord), anchors: next, manual }) };
+}
+
+/**
  * Drop (an empty group) or Reset (a group with cells), one operation (2.6, 2.7.2): remove what is saved for the group,
- * its entry, its place in the manual list and, for one factor, its level's rename and colour. Back to derived.
+ * its entry, its anchor and, for one factor, its level's rename and colour. Back to derived, at its natural place.
  */
 // export-unused-ok: WP-C's row actions
 export function dropGroup(recipe, ord, key) {
@@ -645,7 +916,7 @@ export function dropGroup(recipe, ord, key) {
     const group = ord.all.find((g) => keyText(g.key) === text);
     if (!group || !group.saved.length && !(group.entry)) return null;
     const entries = new Set((recipe.groupOverrides || []).filter((o) => (group.entry && entryId(o) === entryId(group.entry)) || (Array.isArray(o.key) && keyText(o.key) === text)).map(entryId));
-    const patch = { ...orderWithout(recipe, new Set([text])) };
+    const patch = { ...orderWithout(recipe, ord, new Set([text])) };
     if (entries.size) patch.groupOverrides = withoutEntries(recipe, entries);
     if (recipe.partitionings.length === 1 && (group.saved.includes('level-name') || group.saved.includes('level-colour'))) {
         patch.partitionings = withFactor(recipe, 0, (p) => withoutLevelSettings(p, new Set([key[0]])));
@@ -668,7 +939,7 @@ export function dropEmptyGroups(recipe, ord) {
     const placed = new Set(empty.map((g) => g.entry).filter(Boolean).map(entryId));
     const settings = [...gone].filter((name) => !placed.has(name)).length;
     const texts = new Set(empty.map((g) => keyText(g.key)));
-    const patch = { ...orderWithout(recipe, texts) };
+    const patch = { ...orderWithout(recipe, ord, texts) };
     if (gone.size) patch.groupOverrides = withoutEntries(recipe, gone);
     if (recipe.partitionings.length === 1) {
         const ids = new Set(empty.map((g) => g.key[0]));

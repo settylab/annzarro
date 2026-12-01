@@ -473,10 +473,10 @@ const countPlot = Object.freeze({
         zscore: "The bar's mean, as a z-score against all counted cells.",
         topLevel: `Colors each rectangle by its commonest ${word.level}.`
     }),
-    labels: Object.freeze({ none: 'None', count: 'Count', share: 'Fraction', measure: capital(word.statistic) }),
+    labels: Object.freeze({ none: 'None', count: 'Count', share: 'Fraction', percent: 'Percent', measure: capital(word.statistic) }),
     /** A Venn's own controls (next to a pie's Labels and Names): what its regions print, the set names, and area by count. */
     venn: Object.freeze({
-        labels: Object.freeze({ both: 'Count and fraction', count: 'Count', share: 'Fraction', none: 'None' }),
+        labels: Object.freeze({ both: 'Count and fraction', countPercent: 'Count and %', count: 'Count', share: 'Fraction', percent: '%', none: 'None' }),
         names: 'Names', namesTitle: 'Print each set\'s letter and name beside its circle (the whole name is in its hover)',
         area: 'Area reflects counts',
         areaTitle: 'Draw each circle\'s area in proportion to its set and each overlap\'s in proportion to the cells in both (exact for two sets, approximate for three; a region with no cells may vanish)'
@@ -512,9 +512,6 @@ const countPlot = Object.freeze({
             mode: '3D is for the 2D histogram, the heatmap and the bar plot with a Color by.',
             needSplit: '3D needs a Color by: the bars stand over X and Color by.',
             layers: 'A 2D histogram with a Color by is drawn in layers. 3D draws it without the Color by.'
-        }),
-        options: Object.freeze({
-            section: '3D', footprint: 'Bar footprint (fraction of the cell)', lighting: 'Lighting', box: 'Axis box', zTitle: 'Height title'
         })
     }),
     /** The layers of a 2D density, each a box of Plot Options. */
@@ -602,6 +599,7 @@ const countPlot = Object.freeze({
     /** A 2D density drawn on the cell locations: the strip's notice and why it is refused. */
     points: Object.freeze({
         label: 'Cell points',
+        above: ' The points are drawn above all the densities.',
         all: (drawn, total) => `Cells drawn as points: ${drawn.toLocaleString('en-US')} of ${total.toLocaleString('en-US')}.`,
         sample: (drawn, loaded, total) => `Cells drawn as points: ${drawn.toLocaleString('en-US')} of a random sample of ${loaded.toLocaleString('en-US')} of the ${total.toLocaleString('en-US')} cells.`,
         tooMany: (total, limit) => `Cell points load the position of every cell, and ${total.toLocaleString('en-US')} cells are more than the ${limit.toLocaleString('en-US')} it takes. Turn on a subset to use them.`,
@@ -628,6 +626,32 @@ const countSets = Object.freeze({
     kinds: Object.freeze({
         table: 'Cell table…', boolean: 'Boolean column…', levels: 'Levels of a column…', condition: 'Condition on a number…',
         group: `${capital(word.group)} of a ${word.grouping}…`
+    }),
+    /** Where each kind of set reads from, after its label in the Add set menu (as Add factor's entries have). */
+    kindSources: Object.freeze({ table: 'table', boolean: 'obs', levels: 'obs', condition: 'obs, layer', group: 'grouping' }),
+    /** A row's source line: the type it reads from and its name. */
+    sourceLine: (type, name) => `${type} ${name}`,
+    sourceTitle: 'What this set reads from',
+    sourceTypes: Object.freeze({ obs: 'obs', layer: 'layer', table: 'table', grouping: 'grouping', score: 'score' }),
+    /** The Venn with Area reflects counts says how well its areas follow the counts (venn-area-082.md 3.2, 4.3): always, under the plot. */
+    fit: Object.freeze({
+        match: 'Areas match the counts.',
+        within: (pct) => `Areas match the counts within ${pct}% of the cells in the sets.`,
+        approximate: (pct) => `Areas are approximate, within ${pct}% of the cells in the sets.`,
+        large: (names) => `Drawn too large: ${names}.`,
+        small: (names) => `Drawn too small: ${names}.`,
+        poor: (pct) => `Areas do not follow the counts well (within ${pct}%).`,
+        notDrawn: (list, cells) => `Not drawn: ${list}, ${cells.toLocaleString('en-US')} cells.`,
+        cannot: (reason) => `Areas cannot follow these counts: ${reason}. Showing equal circles.`,
+        drawnOf: (area) => `drawn ${area} of the area`,
+        drawnOfCells: (area, cells) => `drawn ${area} of the area, ${cells} of the cells`,
+        mark: '\u2020',
+        poorTag: 'Poor fit',
+        poorTitle: 'These counts cannot be drawn to scale with circles.',
+        equalButton: 'Show equal circles',
+        equalStep: 'show equal circles',
+        notDrawnTag: 'Regions not drawn',
+        setSized: (letter, name, size) => `${letter} \u00B7 ${name} (${size.toLocaleString('en-US')})`
     }),
     tooMany: (max) => `UpSet shows up to ${max} ${plural.set}.`,
     cells: (n) => `${n.toLocaleString('en-US')} cells`,
@@ -796,6 +820,14 @@ const aggregation = Object.freeze({
     })
 });
 
+/** An obsp row in a large plot (0.8.2): the strip's count of the cells that have a value, and the prompt before a cell is clicked. */
+const obspRow = Object.freeze({
+    colors: (have, total) => `${have} of ${total} cells have a value`,
+    clickFirst: 'Click a cell first',
+    clickFirstTitle: 'Large plots use the row of the cell you click',
+    needsClick: (role) => `click a cell: its row of this matrix ${role === 'color' ? 'colors' : 'places the cells of'} the plot`
+});
+
 const sourceType = Object.freeze({ score: 'Gene score', grouping: 'Cell Grouping', groupStatTab: 'Cell groupings' });
 
 /** Show as table (UX 7): a plot's CSV rows as an HTML table, in every plot that offers it (count plot, Cell-Gene Plot). */
@@ -815,6 +847,11 @@ const view3d = Object.freeze({
     offTag: '2D',
     resetCamera: 'Reset camera',
     svgOff: '3D exports as an image only.',
+    /** Plot Options' 3D section (both panels): its heading and the four fields beside the labels'. */
+    options: Object.freeze({
+        section: '3D', footprint: 'Bar footprint (fraction of the cell)', lighting: 'Lighting', box: 'Axis box', zTitle: 'Height title',
+        footprintInDots: 'In dots the footprint shows Size.'
+    }),
     /** Plot Options ▸ Label side, justification, rotation, angle and padding (both panels; option-groups.js `labels3dFields`). */
     labels: Object.freeze({
         side: 'Label side',
@@ -833,6 +870,21 @@ const view3d = Object.freeze({
     tooManyBase: (max, count) => `3D draws at most ${fmt(max)} bars; this plot has ${fmt(count)}.`,
     hint: Object.freeze({ bins: 'Use fewer bins.', matrix: 'Use fewer genes or groups.' }),
     tooMany: (max, count, hint = 'bins') => `${view3d.tooManyBase(max, count)} ${view3d.hint[hint] || view3d.hint.bins}`
+});
+
+/**
+ * Why a Plot Options control is off (plot unification M3): the controls a plot cannot act on are shown disabled, with one of these
+ * sentences, instead of doing nothing. A disabled control keeps its stored value.
+ */
+const plotOptionsWhy = Object.freeze({
+    noAxes: 'This plot has no axes.',
+    noLegend: 'This plot has no legend.',
+    noStripLegend: 'There is no strip legend.',
+    legendOff: 'Show legend is off.',
+    noColorBar: 'The color bar is off.',
+    noSizeLegend: 'The size legend is off.',
+    notIn3d: 'Not drawn in 3D.',
+    categoryTicks: 'Both axes are categories: one tick per level.'
 });
 
 /** The range boxes' words (ui/range-boxes.js): Min and Max boxes of one scale, auto with the value drawn, a reset. */
@@ -1108,35 +1160,36 @@ const orderInList = Object.freeze({
     caret: '\u25BE',
     button: Object.freeze({
         default: 'Order', reverse: 'Order: reversed', size: 'Order: by cells', sizeReverse: 'Order: by cells, fewest first',
-        name: 'Order: by name', nameReverse: 'Order: by name, Z to A', manual: 'Order: manual', partial: 'Order: manual, in part',
-        unused: 'Order: saved, not used'
+        name: 'Order: by name', nameReverse: 'Order: by name, Z to A',
+        manual: (moved) => `Order: manual \u00B7 ${fmt(moved)} moved`
     }),
     buttonName: Object.freeze({
         default: 'Order of the groups: default', reverse: 'Order of the groups: default, reversed',
         size: 'Order of the groups: by cells, most first. Follows the cells shown.',
         sizeReverse: 'Order of the groups: by cells, fewest first. Follows the cells shown.',
         name: 'Order of the groups: by name', nameReverse: 'Order of the groups: by name, Z to A',
-        manual: 'Order of the groups: manual', partial: 'Order of the groups: manual, applies in part',
-        unused: 'An order is saved and not used here'
+        manual: (moved, rule) => `Order of the groups: manual, ${fmt(moved)} ${moved === 1 ? 'group' : 'groups'} moved, the others ${rule}`
     }),
     menuTitle: 'Order of the groups',
     menu: Object.freeze({
         default: 'Default', defaultSub: 'by the factors', defaultSubReverse: 'by the factors, reversed',
         size: 'By cells', sizeSub: 'most first, follows the cells shown', sizeSubReverse: 'fewest first, follows the cells shown',
         name: 'By name', nameSub: 'A to Z, T2 before T10', nameSubReverse: 'Z to A',
-        manual: 'Manual', manualSub: (have, all) => `${fmt(have)} of ${fmt(all)} ordered groups have cells`,
+        manual: 'Manual', manualSub: (moved, rule) => `${fmt(moved)} moved ${moved === 1 ? 'group' : 'groups'}, the others ${rule}`,
+        manualKept: (n) => `${fmt(n)} moved ${n === 1 ? 'group' : 'groups'}, kept`,
+        manualOff: 'Move or freeze a group to start a manual order.',
+        ruleWords: Object.freeze({ default: 'by the factors', reverse: 'by the factors, reversed', size: 'by cells', sizeReverse: 'by cells, fewest first',
+            name: 'by name', nameReverse: 'by name, Z to A' }),
         reverse: 'Reverse', reverseTitle: 'Turn the order round',
-        dropUnused: 'Drop unused',
-        dropUnusedSub: (n) => (n === 1 ? '1 ordered group with 0 cells' : `${fmt(n)} ordered groups with 0 cells`),
-        reset: 'Reset order', resetTitle: 'Back to the default order. Names and colors stay.',
-        drop: 'Drop', dropTitle: 'Remove the saved order. Names and colors stay.'
+        putBack: (n) => (n ? `Put moved groups back (${fmt(n)})` : 'Put moved groups back'),
+        putBackTitle: 'Every moved group returns to its natural place. Names and colors stay.',
+        putBackTitleRule: (n) => (n === 1 ? 'Remove the 1 saved place of the manual order.' : `Remove the ${fmt(n)} saved places of the manual order.`),
+        putBackOff: 'No group is moved'
     }),
     note: Object.freeze({
-        have: (have, all) => `${fmt(have)} of ${fmt(all)} ordered groups have cells.`,
-        unlisted: (n) => (n === 1 ? '1 group is not in the saved order; it comes last.' : `${fmt(n)} groups are not in the saved order; they come last.`),
-        none: (all) => (all === 1 ? 'An order is saved for 1 group. It has no cells.' : `An order is saved for ${fmt(all)} groups. None of them has cells.`),
-        noReply: (all) => `An order is saved for ${fmt(all)} ${all === 1 ? 'group' : 'groups'}. It is not used here.`,
-        dropUnusedName: 'Drop unused saved groups', resetName: 'Reset the order', dropName: 'Drop the saved order'
+        noReply: (all) => `A manual order of ${fmt(all)} ${all === 1 ? 'group' : 'groups'} is saved. It is not used here.`,
+        noReplyList: (all) => `An order is saved for ${fmt(all)} ${all === 1 ? 'group' : 'groups'}. It is not used here.`,
+        dropName: 'Drop the saved order', dropLabel: 'Drop'
     }),
     add: Object.freeze({
         button: 'Add group', buttonTitle: 'Add a group by its levels, also one that has no cells yet', title: 'Add group',
@@ -1214,9 +1267,12 @@ const orderInList = Object.freeze({
         was: Object.freeze({ default: 'the default order', reverse: 'reversed', size: 'by cells', name: 'by name' }),
         clearSearch: 'Clear the search to move one place.',
         listSize: (n, kb) => `A manual order of ${fmt(n)} groups adds about ${fmt(kb)} kB to a share link.`,
-        replaced: (by) => `Order: ${by}. The manual order was replaced.`,
-        reset: 'Order reset.', dropped: 'Saved order dropped.',
-        unusedDropped: (n) => (n === 1 ? '1 unused group dropped from the saved order.' : `${fmt(n)} unused groups dropped from the saved order.`)
+        kept: (n) => `The manual order of ${fmt(n)} ${n === 1 ? 'group is' : 'groups is'} kept; choose Manual to use it again.`,
+        manualAgain: (n) => `Order is manual again: ${fmt(n)} moved ${n === 1 ? 'group' : 'groups'}.`,
+        manualNow: (was) => `The order is manual now (it was ${was}).`,
+        droppedPlaces: (n) => (n === 1 ? '1 place of the earlier manual order was dropped.' : `${fmt(n)} places of the earlier manual order were dropped.`),
+        putBack: (n) => (n === 1 ? '1 moved group put back.' : `${fmt(n)} moved groups put back.`),
+        reset: 'Order reset.', dropped: 'Saved order dropped.'
     }),
     row: Object.freeze({
         grip: 'Drag to move', gripSearch: 'Clear the search to drag', small: 'Small groups are always last',
@@ -1228,10 +1284,12 @@ const orderInList = Object.freeze({
         positionPrefix: 'Position', positionOf: (n) => `of ${fmt(n)}`, positionSave: 'Save the position', positionHint: 'Enter moves, Escape cancels.',
         titleCells: (name, cells, share, at, n) => `${name}: ${fmt(cells)} cells, ${share}; position ${fmt(at)} of ${fmt(n)}`,
         titleEmpty: (name, at, n) => `${name}: 0 cells; position ${fmt(at)} of ${fmt(n)}`,
-        unlisted: '; not in the saved order',
         custom: (what) => ` Custom: ${what}.`,
+        place: Object.freeze({ first: 'first', last: 'last', after: (name) => `after '${name}'`, missing: (name) => `after '${name}', which is not in this data` }),
         saved: Object.freeze({ name: 'name', colour: 'color', off: 'off', added: 'added', position: 'position', 'level-name': 'level name', 'level-colour': 'level color' }),
         markCustom: 'custom',
+        dropAll: 'Drop all', dropAllTitle: 'Same as All groups, Drop all empty groups',
+        dropAllLabel: (n) => `Drop all ${fmt(n)} ${n === 1 ? 'group' : 'groups'} not in these groups`,
         dropLabel: 'Drop', resetLabel: 'Reset', dropTitle: 'Remove this group and what is saved for it',
         resetTitle: 'Back to the generated name and the default color',
         footCustom: (n) => `${fmt(n)} custom`, footEmpty: (n) => `${fmt(n)} with 0 cells`,
@@ -1239,7 +1297,7 @@ const orderInList = Object.freeze({
     }),
     undo: Object.freeze({
         move: (name) => `move group ${name}`, size: 'order by cells', name: 'order by name', reverse: 'reverse order', default: 'default order', reset: 'reset order',
-        drop: 'drop saved order', dropUnused: 'drop unused groups'
+        drop: 'drop saved order', manual: 'use the manual order', putBack: 'put moved groups back'
     })
 });
 
@@ -1295,7 +1353,7 @@ const orderInPlots = Object.freeze({
     plotValue: Object.freeze({ height: 'sorted by height', heightReversed: 'sorted by height, reversed', reversed: 'reversed',
         clustered: 'clustered', clusteredWithin: (factor) => `clustered within ${factor}`, size: 'sorted by size' }),
     groupingValue: Object.freeze({ default: 'default order', reversed: 'reversed', size: 'by cells', sizeFewest: 'by cells, fewest first',
-        name: 'by name', nameReversed: 'by name, Z to A', manual: 'manual order', manualPart: 'manual order, in part' }),
+        name: 'by name', nameReversed: 'by name, Z to A', manual: (moved) => `manual order \u00B7 ${Number(moved).toLocaleString('en-US')} moved` }),
     plotWins: "This plot's sort wins here. Other panels show the grouping's order.",
     clusterWins: "This plot's clustering wins here. Other panels show the grouping's order.",
     edit: 'Edit names and order\u2026',
@@ -1304,7 +1362,6 @@ const orderInPlots = Object.freeze({
     columnHelp: "A column's levels keep the dataset's names and order. To rename or reorder them, use a Cell Grouping.",
     makes: (title, row) => `Makes the grouping "${title}" beside this plot and uses it for ${row}. The plot looks the same.`,
     switched: (row, title) => `${row} now uses the grouping "${title}".`,
-    keepsRestOut: 'This input leaves its unticked levels out. A grouping would count them as "no value", so the plot would change.',
     switchStep: (title, row) => `use grouping ${title} for ${row}`,
     untickEmpty: 'Untick empty groups',
     untickEmptyTitle: 'Untick the groups with 0 cells',
@@ -1320,7 +1377,8 @@ const orderInPlots = Object.freeze({
         help: (title, replaces) => `Saves the order shown now as the manual order of ${title}.${replaces ? ` It replaces "${replaces}" and does not follow later changes of this plot.` : ' It does not follow later changes of this plot.'}`,
         same: "This plot already shows the grouping's order.",
         strip: (title) => `${title} now uses this order.`,
-        grouping: (plotTitle) => `Order set from ${plotTitle}.`,
+        grouping: (plotTitle, moved) => (moved ? `Order of '${plotTitle}' used: ${Number(moved).toLocaleString('en-US')} ${moved === 1 ? 'group' : 'groups'} moved.`
+            : `Order of '${plotTitle}' used: it is the default order of the groups.`),
         undo: (title) => `use the order of ${title}`
     }),
     tag: Object.freeze({ height: 'Order: by height', heightReversed: 'Order: by height, reversed', grouping: (title) => `Order: ${title}`,
@@ -1334,4 +1392,4 @@ const orderInPlots = Object.freeze({
 
 const order = Object.freeze({ ...orderInList, ...orderInPlots });
 
-export const VOCABULARY = Object.freeze({ values, rangeSlider, mapPicker, aggregation, definitions, plotPanel, range, view3d, word, plural, never, phrase, count, cellGene, countPlot, countSets, cellExport, progress, reasons, reference, gateRefusal, table, sourceType, valuesMenu, order, factorOrder });
+export const VOCABULARY = Object.freeze({ plotOptionsWhy, values, rangeSlider, mapPicker, aggregation, definitions, plotPanel, range, view3d, word, plural, never, phrase, count, cellGene, countPlot, countSets, cellExport, progress, reasons, reference, gateRefusal, table, sourceType, valuesMenu, order, factorOrder, obspRow });

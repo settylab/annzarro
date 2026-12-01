@@ -26,7 +26,9 @@ test('the fields are the keys the plots store: every look key Apply to other pan
         const paths = new Set(S.fieldsOf(kind).flatMap((f) => [f.path, f.unlinkedPath].filter(Boolean)));
         for (const key of PO.STYLE_KEYS) assert.ok(paths.has(key), `${kind}: ${key}`);
         assert.ok(![...paths].some((p) => p.startsWith('look.')), 'no field of the new panels\' `look`: links keep their keys');
-        assert.ok(paths.has('pointSize'), 'the point size is in Plot Options (Points)');
+        // Operator, 2026-11-30: "I see that the point size controll moved to the plot options pop-over which is unexceptable": it is the
+        // panel's own row beside the opacity again, in one place only
+        assert.ok(!paths.has('pointSize') && !S.fieldsOf(kind).some((f) => f.id === 'pointSize'), 'the point size is not a Plot Options field');
     }
 });
 

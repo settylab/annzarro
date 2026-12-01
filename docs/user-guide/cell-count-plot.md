@@ -44,7 +44,7 @@ leaves the panel's layout as it is and closes with its button, its **×**, Escap
 | Presets | **Default** (the session default, or the built-in look), **Publication** (white, black text and lines, Arial 16, no grid), **Bare** (no grid, axis lines or legend) |
 | Text | **Font**, **Font size**, **Text color**, **Plot title**, **Title size** |
 | Background | **Background** |
-| Axes | **Grid lines** (on by default), **Grid color**, **Grid line width**, **Axis lines**, **Axis color**, **Axis line width**, **Tick marks**, **Axis titles**, **Tick labels**, **Zero lines**, **Ticks per axis** (the count axis; a category axis keeps one tick per level) |
+| Axes | **Grid lines** (on by default), **Grid color**, **Grid line width**, **Axis lines**, **Axis color**, **Axis line width**, **Tick marks**, **Axis titles**, **Tick labels**, **Zero lines**, **Ticks per axis** (the count axis; a category axis keeps one tick per level). They act in 3D too, on the scene's three axes (the height axis for **Zero lines** and **Ticks per axis**). A control the plot cannot act on is greyed out with its reason: "This plot has no axes." (a pie, a Venn), "This plot has no legend.", "Not drawn in 3D." |
 | Legend | **Show legend**, **Title**, **Position** (right, bottom, top or left), **Space** (at most this share of the width for a legend beside the plot; longer labels are cut short, with the full name in hover), **Column gap**, **Columns**, **Entries, at most** (25) |
 | Margins | Room added on each side, in px |
 | Export | **PNG**, **SVG**, **JPEG**, **WEBP**, **Copy** (the image to the clipboard); **Width** and **Height** (empty: the size on screen), **2x resolution**; **Download CSV**, the plotted table |
@@ -143,6 +143,8 @@ the same either way. Pressing **Escape** in the binning control closes it. A den
 **Choose levels** on a categorical input keeps the levels you tick, in your order, and either counts the others as one
 level or leaves them out.
 
+When the input is a {doc}`cell-grouping`, a group that is turned off is not a level here: it has no bar, slice or row, every share is over the cells left, and **Choose levels** lists it apart, under "Turned off in 'Grouping 1'", with **Open grouping** ({ref}`grouping-off`). The input's **Names and order** section holds **Edit names and order…** and **Use this order in the grouping** ({ref}`grouping-order-plots`).
+
 ## Height and colour
 
 | Entry | Shows |
@@ -179,9 +181,8 @@ and pressing **3D** again returns to the 2D plot. Turning it on or off is one st
   a **Color by**. In other modes **3D** is not shown, as the other mode-specific controls are not.
 - **The camera.** Turn, zoom and pan with the mouse. The view is kept with the plot (in links and panel sets) without a
   step of **Undo**; **Reset camera** in the plot's modebar (the strip of buttons at the top right of the plot) goes back to the default view.
-- **Plot Options** has a **3D** section while 3D is on: the bar footprint (0.5 to 1 of its cell), lighting, the axis box,
-  the height's title, and the labels' **Label side**, **Label justification**, **Label rotation** (with **Label angle**) and
-  **Label padding**, which work as in the Cell-Gene Plot: the names run outward from the plot and follow the camera while you turn it. **Export** greys out SVG in 3D ("3D exports as an image only."); PNG, JPEG and WEBP work.
+- **Plot Options** has a **3D** section while 3D is on, the same nine controls as the Cell-Gene Plot's: the labels' **Label side**, **Label justification**, **Label rotation** (with **Label angle**) and
+  **Label padding** (the names run outward from the plot and follow the camera while you turn it), then **Bar footprint** (0.5 to 1 of its cell), **Lighting**, **Axis box** and **Height title**. The height's values and title stand on the left edge as the Cell-Gene Plot's do. **Export** greys out SVG in 3D ("3D exports as an image only."); PNG, JPEG and WEBP work.
 - **Limit.** 3D draws at most 40,000 bars, by default (the cost limit `limits.bars_3d_max`, shared with the Cell-Gene Plot). Above that **3D** is greyed out and says why ("Use fewer bins."); a plot saved
   in 3D that has grown past it is drawn in 2D, and the strip says **2D** with the reason.
 
@@ -248,7 +249,7 @@ levels: with more, the plot is refused with **Remove Color by**.
 
 ## Sets: Venn and UpSet
 
-In the *Sets* modes, **Sets** replaces X and Y. **Add set ▾** offers:
+In the *Sets* modes, **Sets** replaces X and Y. **Add set ▾** is a button with a menu, as a Cell Grouping's **Add factor ▾** is, and each entry says after its name what it reads from:
 
 | Kind | A cell is in the set when |
 |---|---|
@@ -260,7 +261,8 @@ In the *Sets* modes, **Sets** replaces X and Y. **Add set ▾** offers:
 
 Each set is one compact line, laid out like a level of a Cell Grouping: a **color swatch**, its **letter**, its name,
 its cells, its share of the cells shown (the splitting ratio, written as in the group list: "7.6%") and one **Remove**
-button. Click the swatch to pick a colour for the set; the Venn, the UpSet's set-size bars and the list all use it, and a
+button. A muted line under it says what the set reads from, by source type and name ("obs cell_type", "table Cell Table 1",
+"grouping Grouping 1"). Click the swatch to pick a colour for the set; the Venn, the UpSet's set-size bars and the list all use it, and a
 pick is one undo step that asks nothing of the server. Without a pick the sets take the colours of the Okabe and Ito
 palette in order, which tell apart under the common colour-vision differences, and then the Cell Grouping colours. Click
 the **letter** to open the set's definition (the column, the levels, the number or the group it is made from) in a
@@ -278,21 +280,26 @@ list: "Universe: the 8,090 cells shown. 3,402 are in no set."
 A Venn of three sets, with the set list above it and each region's count and fraction.
 ```
 
-**Venn** draws 2 or 3 sets as circles in the sets' colours, each labelled with its letter and name (cut short, in full when
-you point at it), with each region's count and fraction of the cells shown. Three controls sit in the row under the set list, where a
+**Venn** draws 2 or 3 sets as circles in the sets' colours, each labelled with its letter, its name (cut short, in full when
+you point at it) and its size ("A · in Old (6,671)"), with each region's count and fraction of the cells shown. Three controls sit in the row under the set list, where a
 pie's **Labels** and **Names** are:
 
-- **Labels** chooses what each region prints: **Count and fraction** (the default), **Count**, **Fraction** or **None**.
-- **Names** (on by default) prints each set's letter and name beside its circle; with it off, and **Labels** on None, the plot
+- **Labels** chooses what each region prints: **Count and fraction** (the default), **Count and %**, **Count**, **Fraction**, **%** or **None**. A percent has one decimal ("22.8%"), as in the group list.
+- **Names** (on by default) prints each set's letter, name and size beside its circle; with it off, and **Labels** on None, the plot
   shows the circles alone, and every region still names its sets, count and fraction when you point at it.
-- **Area reflects counts** (off by default) draws the plot to scale, an Euler diagram: each circle's area is in proportion to
-  its set's cells, and each overlap's area follows the cells in both. Two sets are exact. Three sets cannot always be drawn
-  exactly with circles, so the layout is an approximation, found by moving the circles until the drawn overlaps are as close
-  to the counted ones as they can be. When the largest difference between a region's share of the drawing and its share of
-  the cells in the sets is more than 0.05, a note under the plot says so ("Areas are approximate: largest
-  error 0.25 of the cells in the sets"). A region with no cells may vanish, which is correct. A region too small to hold
-  its label has none (the rule: the widest circle that fits inside the region is smaller than the label's height, or half its
-  width, at the size the plot is drawn); the hover still gives its count and fraction, and a larger panel shows more labels.
+- **Area reflects counts** (off by default) draws the plot to scale, an Euler diagram: the areas follow the counts of the
+  regions. One or two sets are exact. Three sets are fitted by moving and resizing the circles until the drawn regions are as close
+  to the counted ones as circles can be; the fit is the same for the same counts, and the picture is always laid out the same way,
+  A on the left, B on the right and C below, so switching the option off and on leaves each set on its side. A region with no cells is never drawn
+  with any area. A sentence under the plot always says how well the areas follow the counts: "Areas match the counts within 1% of the
+  cells in the sets.", or, when some regions are off, "Areas are approximate, within 4% of the cells in the sets. Drawn too large:
+  A only. Drawn too small: A and B only." A region drawn too large or too small carries a **†**, and its hover gives the share of
+  the area it is drawn with. A region that is too small to hold its count inside it shows the count on a line beside the diagram, so no
+  count is dropped. When circles can be laid out but cannot follow the counts well (more than 5% of the cells in the sets), the
+  strip says **Poor fit**, and **Show equal circles** turns the option off in one step you can undo. When some regions with cells
+  cannot be drawn at all, the strip says **Regions not drawn** and the sentence lists them with their cells. When no layout of circles
+  can draw the counts (for example a set that lies across two sets that do not overlap), the plot shows equal circles with the reason, and the
+  option stays on, so the picture to scale returns when the data allows. The labels follow the size of the plot when you resize it.
 
 Each change is one **Undo** step, a setting is kept in the link only when it is not the default, and SVG and PNG export draw
 the labels as shown. A link made before these controls draws as it did, with equal circles. **UpSet**

@@ -6,6 +6,7 @@ import { Config } from './config.js';
 import { subsetParam } from './utils/subset.js';
 import { columnsParam } from './utils/column-param.js';
 import { notify } from './utils/notify.js';
+import { plotlyTexts } from './utils/escape-html.js';
 import { csrfFetch } from './utils/csrf.js';
 import { CacheManager } from './cache-manager.js';
 import { BINARY_FORMAT, categoricalValues, decodeVector, isBinaryResponse, toJSONShape } from './utils/wire.js';
@@ -849,13 +850,17 @@ const DataManager = (function() {
     function cellLabels(ids) {
         const cells = _cells;
         const first = ids && ids.length ? ids[0] : undefined;
-        if (!(cells instanceof RemoteNames) || !RemoteNames.isToken(first)) return ids;
-        const out = new Array(ids.length);
-        for (let i = 0; i < out.length; i++) {
-            const name = cells.peek(RemoteNames.tokenIndex(ids[i]));
-            out[i] = name === undefined ? '' : name;
+        // the text of a hover box in a Plotly figure: a name is text, not Plotly's tags (utils/escape-html.js);
+        // customdata keeps the names themselves
+        const plain = !(cells instanceof RemoteNames) || !RemoteNames.isToken(first);
+        const out = plain ? ids : new Array(ids.length);
+        if (!plain) {
+            for (let i = 0; i < out.length; i++) {
+                const name = cells.peek(RemoteNames.tokenIndex(ids[i]));
+                out[i] = name === undefined ? '' : name;
+            }
         }
-        return out;
+        return plotlyTexts(out);
     }
 
     /**
@@ -1842,6 +1847,23 @@ const DataManager = (function() {
     }
     
     /**
+     * One cell's row of an obsp matrix as the cells that have a value (`format=sparse`): `{n, columns, data}`,
+     * `columns` the positions among the cells shown, for a plot too large to take the row as one number per cell.
+     * @param {Object} options - `{datasetPath, obspKey, cell, signal}`; `cell` from locateCell()
+     */
+    async function loadObspRow(options) {
+        const { datasetPath, obspKey, cell, signal } = options;
+        const params = { dataset_path: datasetPath || _currentDataset, format: 'sparse' };
+        _cellRowQuery(params, cell);
+        const body = await _fetchWithCache(`${Config.API.OBSP}/${obspKey}`, params, signal);
+        if (!body || body.format !== 'sparse' || !Array.isArray(body.columns) || !Array.isArray(body.data)
+            || body.columns.length !== body.data.length) {
+            throw new Error(`The server did not send obsp.${obspKey} as a sparse row: update it, or turn on a subset`);
+        }
+        return body;
+    }
+
+    /**
      * Load varp data (gene-gene relationships)
      * @param {Object} options - Options for loading varp data
      * @param {string} options.datasetPath - Path to the dataset
@@ -2608,6 +2630,7 @@ const DataManager = (function() {
         prefetchSubset,
         loadVarm,
         loadObsp,
+        loadObspRow,
         loadVarp,
         loadLayer,
         loadX,

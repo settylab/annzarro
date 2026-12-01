@@ -835,3 +835,12 @@ def test_a_card_has_edit_as_its_own_named_control_that_opens_its_popover(page, s
     assert page.get_attribute(t, "aria-expanded") == "true" and page.get_attribute(t, "aria-label") == "Edit cell_type"
     assert page.locator(f"{LEVELS} .cgrp-levels").count() == 1
     assert page.locator(f"{A} .az-card[data-index='0'] .az-card__body").count() == 0, "nothing expands in the card"
+
+
+def test_add_factor_menu_closes_on_a_click_outside_it(page, served):
+    _open(page, served, {GA: _grouping(partitionings=[CELL_TYPE])})
+    page.click(f"{A} .cgrp-add")
+    assert page.locator(f"{A} .cgrp-add-menu").is_visible()
+    page.mouse.click(3, 3)
+    until(page, "(s) => document.querySelector(s + ' .cgrp-add-menu').hidden", A)
+    assert page.get_attribute(f"{A} .cgrp-add", "aria-expanded") == "false"

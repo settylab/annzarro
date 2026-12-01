@@ -24,6 +24,10 @@ DIALOG = "[data-popover='add-group']"
 ROWMENU = "[data-popover='group-row']"
 ALL = "[data-popover='all-groups']"
 MANY = {"source": {"type": "obs", "key": "many"}}
+# a group the data lacks, put first: the grouping knows it through its anchor, and it is a row with 0 cells
+PLASMA_FIRST = {"mode": "manual", "anchors": [{"key": ["c:Plasmablast"], "after": None}]}
+GONE_FIRST = {"mode": "manual", "anchors": [{"key": ["c:Gone"], "after": None}]}
+GONE_PAIR = {"mode": "manual", "anchors": [{"key": ["c:Gone"], "after": None}, {"key": ["c:Gone2"], "after": ["c:Gone"]}]}
 
 
 @pytest.fixture(autouse=True)
@@ -55,6 +59,21 @@ def _message(page):
 
 def _undo(page):
     return page.evaluate("(id) => window.PanelManager.getPanel(id)._debugState().undo", GA)
+
+
+ORDER_BUTTON = f"{A} .cgg__order"
+ORDER_MENU = "[data-popover='order']"
+
+
+def _choose_order(page, key):
+    page.click(ORDER_BUTTON)
+    page.wait_for_selector(ORDER_MENU)
+    page.click(f"{ORDER_MENU} [data-order='{key}']")
+    page.wait_for_selector(ORDER_MENU, state="detached")
+
+
+def _order_button(page):
+    return page.inner_text(ORDER_BUTTON).strip()
 
 
 def _open_dialog(page):
@@ -133,7 +152,7 @@ def test_a_typed_space_is_pointed_out_and_can_be_removed_and_a_typed_level_of_th
 
 
 def test_a_group_that_exists_disables_add_with_the_reason_and_show_it_goes_to_its_row(page):
-    _start(page, order={"keys": [["c:Plasmablast"]]})
+    _start(page, order=PLASMA_FIRST)
     _open_dialog(page)
     page.select_option(f"{DIALOG} .cgg-add__level", "c:B cell")
     assert _status(page).startswith("This group exists: B cell, 500 cells.")
@@ -209,7 +228,7 @@ def test_freeze_makes_a_group_custom_and_reset_takes_it_back(page):
 
 
 def test_a_derived_row_has_neither_reset_nor_drop_and_an_empty_saved_row_has_drop(page):
-    _start(page, order={"keys": [["c:Plasmablast"]]})
+    _start(page, order=PLASMA_FIRST)
     derived = _row_menu(page, "B cell")
     assert "Reset" not in derived and "Drop" not in derived and derived[-1] == "Freeze", derived
     page.keyboard.press("Escape")
@@ -280,8 +299,22 @@ def test_freeze_keeps_a_group_when_the_data_changes_and_an_automatic_group_disap
     assert "Undo" in page.inner_text(f"{A} .cgrp-message")
     waits.expect_stays(lambda: len(page.calls) == asked, "Freeze asks the server for nothing", page=page, seconds=0.8)
     recipe = _recipe(page)
-    extra = {"groupOverrides": recipe["groupOverrides"]}
+    extra = {"groupOverrides": recipe["groupOverrides"], "order": recipe["order"]}
     assert "keep" not in recipe["groupOverrides"][0] and recipe["groupOverrides"][0]["key"], recipe["groupOverrides"]
+    # Freeze pins the group's place: one pinned anchor, and the order is manual now
+    assert recipe["order"]["mode"] == "manual" and len(recipe["order"]["anchors"]) == 1 and recipe["order"]["anchors"][0]["pin"] is True, recipe["order"]
+    assert _order_button(page) == "Order: manual · 1 moved ▾"
+    assert _names(page) == full_names, "nothing moves"
+    # the frozen row keeps its place when a rule is chosen and Manual brings the place back
+    at = full_names.index(frozen)
+    pinned = recipe["order"]["anchors"][0]
+    _choose_order(page, "name")
+    _choose_order(page, "manual")
+    now = _names(page)
+    if pinned.get("last"):
+        assert now[-1] == frozen, now
+    else:
+        assert now[now.index(frozen) - 1] == full_names[at - 1], (now, full_names[at - 1])
     # a subset in which no cell has the group: the frozen row stays, "0", with its swatch, and no automatic group has a row
     subset = _subset_without_platelets(page)
     _open_view(page, extra, subset)
@@ -302,6 +335,71 @@ def test_freeze_keeps_a_group_when_the_data_changes_and_an_automatic_group_disap
     assert page.query_selector(f"{_row(frozen)} .cgg-origin:not([hidden])") is None
     _open_view(page, {}, subset)
     assert frozen not in _names(page)
+
+
+def test_freeze_under_a_rule_starts_a_manual_order_and_says_what_the_order_was(page):
+    _start(page, order={"by": "size"})
+    names = _names(page)
+    _row_menu(page, "NK cell")
+    page.click(f"{ROWMENU} [role=menuitem]:has-text('Freeze')")
+    until(page, "(id) => !!(window.PanelManager.getPanel(id).getRecipe().order || {}).mode", GA)
+    order = _recipe(page)["order"]
+    assert order["by"] == "size" and order["mode"] == "manual" and order["anchors"][0]["key"] == ["c:NK cell"] and order["anchors"][0]["pin"] is True, order
+    assert _order_button(page) == "Order: manual · 1 moved ▾"
+    assert _names(page) == names
+    assert "The order is manual now (it was by cells)." in _message(page), _message(page)
+
+
+def test_a_moved_group_the_data_lacks_stays_listed_with_0_cells_and_drop_puts_it_back_in_its_natural_place(page):
+    """A group whose only saved thing is its place is kept like any custom group: a row with 0 cells, Drop to let it go."""
+    _start(page, partitionings=TWO)
+    full = _names(page)
+    moved = "Platelet | " + str(DATA.obs.loc[DATA.obs["cell_type"].astype(str) == "Platelet", "condition"].astype(str).iloc[0])
+    assert moved in full and full[0] != moved
+    page.evaluate("([s, n]) => { const r = [...document.querySelectorAll(s + ' .cgg-row')].find((x) => x.querySelector('.cgg-name').textContent === n); r.focus(); }", [A, moved])
+    page.keyboard.press("Alt+Home")
+    until(page, "(s) => document.querySelector(s + ' .cgg-row .cgg-name').textContent !== ''", A)
+    order = _recipe(page)["order"]
+    assert len(order["anchors"]) == 1 and order["anchors"][0].get("after", 0) is None
+    subset = _subset_without_platelets(page)
+    _open_view(page, {"order": order}, subset)
+    names = _names(page)
+    assert moved in names and _cells(page, moved) == "0", names
+    assert names[0] == moved, "it keeps its place"
+    assert page.query_selector(f"{_row(moved)} .cgg-origin:not([hidden])") is not None, "custom: a place is saved for it"
+    _row_menu(page, moved)
+    assert page.inner_text(f"{ROWMENU} [data-item='reset'], {ROWMENU} [data-item='drop']").startswith("Drop")
+    page.click(f"{ROWMENU} [data-item='drop']")
+    page.wait_for_selector(_row(moved), state="detached")
+    assert "order" not in _recipe(page)
+    _open_view(page, {})
+    assert _names(page) == full, "the data is back and the group is at its natural place"
+
+
+def test_drop_all_next_to_not_in_these_groups_drops_them_in_one_step_and_undo_restores_them(page):
+    loose = [{"name": f"Loose {i}", "label": f"Gone {i}"} for i in range(3)]
+    _start(page, groupOverrides=loose)
+    box = f"{A} .cgg__inactive"
+    page.wait_for_selector(f"{box}:not([hidden])")
+    button = f"{box} .cgg-dropall"
+    assert page.get_attribute(button, "aria-label") == "Drop all 3 groups not in these groups"
+    assert page.inner_text(button) == "Drop all"
+    assert page.locator(f"{box} .cgg-drop").count() == 3, "the per-row Drop buttons are the only .cgg-drop: Drop all is its own control"
+    undo = _undo(page)
+    page.click(button)
+    page.wait_for_selector(f"{A} .cgg__confirm:not([hidden])")
+    assert "Drop 3 settings" in page.inner_text(f"{A} .cgg__confirm-text") or "3 setting" in page.inner_text(f"{A} .cgg__confirm-text")
+    page.click(f"{A} .cgg-confirm__go")
+    until(page, "(id) => !window.PanelManager.getPanel(id).getRecipe().groupOverrides", GA)
+    assert _undo(page) == undo + 1, "one undo step"
+    assert page.evaluate("(s) => document.querySelector(s).hidden", box), "nothing is left to drop: the button goes"
+    assert _message(page).startswith("3 settings dropped.")
+    page.click(f"{A} .cgrp-message__undo")
+    until(page, "(id) => (window.PanelManager.getPanel(id).getRecipe().groupOverrides || []).length === 3", GA)
+    # the menu item stays
+    _bulk_menu(page)
+    assert page.inner_text(f"{ALL} [data-bulk='empty']").startswith("Drop all empty groups (3)")
+    page.keyboard.press("Escape")
 
 
 def test_freeze_all_makes_every_automatic_group_custom_and_they_stay_through_a_subset(page):
@@ -372,7 +470,7 @@ def test_reset_order_clears_a_factors_rule_too_and_says_so_beforehand(page):
 
 
 def test_drop_all_empty_groups_asks_with_its_counts_escape_cancels_and_undo_restores_it(page):
-    _start(page, order={"keys": [["c:Gone"], ["c:Gone2"]]},
+    _start(page, order=GONE_PAIR,
            groupOverrides=[{"name": "Gone", "key": ["c:Gone"], "label": "Gone cells"}, {"name": "Loose", "label": "x"}])
     undo = _undo(page)
     items = _bulk_menu(page)
@@ -399,7 +497,7 @@ def test_drop_all_empty_groups_asks_with_its_counts_escape_cancels_and_undo_rest
 
 def test_reset_all_asks_and_leaves_the_factors_and_their_palettes(page):
     kept = {**CELL_TYPE, "levels": ["c:B cell", "c:T cell"], "rest": "other", "colors": {"palette": "Set1"}, "order": {"by": "size"}}
-    _start(page, partitionings=[kept], order={"keys": [["c:Gone"]]}, groupOverrides=[{"name": "B cell", "key": ["c:B cell"], "label": "Bs"}])
+    _start(page, partitionings=[kept], order=GONE_FIRST, groupOverrides=[{"name": "B cell", "key": ["c:B cell"], "label": "Bs"}])
     _bulk_menu(page)
     page.click(f"{ALL} [data-bulk='all']")
     page.wait_for_selector(f"{A} .cgg__confirm:not([hidden])")
@@ -473,7 +571,7 @@ def _ratio(a, b):
 
 @pytest.mark.parametrize("theme", ["light", "dark"])
 def test_the_duplicate_warning_and_the_in_place_question_meet_4_5_to_1(page, theme):
-    _start(page, order={"keys": [["c:Gone"]]})
+    _start(page, order=GONE_FIRST)
     _open_dialog(page)
     page.select_option(f"{DIALOG} .cgg-add__level", "c:B cell")
     got = page.evaluate(CONTRAST, [f"{DIALOG} .cgg-add__status.is-warn", theme])

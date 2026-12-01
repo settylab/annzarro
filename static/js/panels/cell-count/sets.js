@@ -39,11 +39,12 @@ import { getSource } from '../../utils/source-registry.js';
 import { isAggregate, displayType, clearSetting, applyAfter, decodeSet, encodeSet, startSet, startItem } from '../../utils/axis-aggregate.js';
 import { setupAxisSelector } from '../plot-utilities/panel-ui-update.js';
 import { groupSources, panelOf, typeOf, structureRead, sourceTitleOf, titleOfPanel } from '../../utils/group-host.js';
-import { TABLE_SOURCE, GROUP_SOURCE } from '../cell-grouping/factors.js';
+import { TABLE_SOURCE, GROUP_SOURCE, SCORE_SOURCE } from '../cell-grouping/factors.js';
 import { shareText } from '../cell-grouping/group-rows.js';
 import { toHex } from '../cell-grouping/colours.js';
 import { createPopover } from '../../ui/popover.js';
 import { inlineRename } from '../../ui/inline-rename.js';
+import { createAddMenu } from '../../ui/add-menu.js';
 
 const W = VOCABULARY.countSets;
 const C = VOCABULARY.countPlot;
@@ -107,6 +108,18 @@ function categoriesOf(structure, column, onLoaded) {
     return null;
 }
 
+/** What a set reads from, as its row says it: the source's type and its name ("obs cell_type", "table Cell Table 1", "grouping Grouping 1"). */
+function sourceLineOf(set) {
+    const T = W.sourceTypes;
+    const s = set.source || {};
+    if (s.type === TABLE_SOURCE) return W.sourceLine(T.table, sourceTitleOf(s) || s.key);
+    if (s.type === GROUP_SOURCE) return W.sourceLine(T.grouping, sourceTitleOf(s) || s.key);
+    if (s.type === SCORE_SOURCE) return W.sourceLine(T.score, sourceTitleOf(s) || s.key);
+    if (s.type === 'obs') return W.sourceLine(T.obs, s.key);
+    if (s.type === 'layer') return W.sourceLine(T.layer, s.column ? `${s.key} (${s.column})` : s.key);
+    return W.sourceLine(s.type || '', s.key || '');
+}
+
 /** Two sets are the same request: the same source and the same member on the wire (a stored name or Keep aside). */
 const wireOf = (set) => JSON.stringify([set.source, memberOnWire(set) || null]);
 
@@ -122,10 +135,10 @@ function figure(config, table, opts) {
     if (inst) inst.drew(sets, plot, states);
     const venn = (opts.options && opts.options.venn) || {};
     const fig = buildFigure(plot, opts.theme, {
-        width: inst ? inst.width() : undefined, colorscale: opts.options && opts.options.colorscale, colour: opts.options && opts.options.colour,
+        width: inst ? inst.width() : undefined, height: inst ? inst.height() : undefined, colorscale: opts.options && opts.options.colorscale, colour: opts.options && opts.options.colour,
         ...(config.mode === 'venn' ? { labels: venn.labels, names: venn.names, proportional: venn.proportional } : {})
     });
-    return { data: fig.data, layout: fig.layout };
+    return { data: fig.data, layout: fig.layout, ...(fig.fit ? { fit: fig.fit } : {}) };
 }
 
 /**
@@ -178,9 +191,11 @@ function mount(host, ctx) {
     let pendingSilent = false;
     let alive = true;
 
-    const addSelect = el('select', { class: 'form-select form-select-sm ccnt-sets__add', aria: { label: W.add },
-        on: { change: () => { const kind = addSelect.value; addSelect.value = ''; if (kind) { draft = { kind, history: {} }; popAt = 'draft'; paint(true); } } } });
-    const head = el('div', { class: 'ctl-row ccnt-sets__head' }, el('span', { class: 'ctl-label', text: C.rows.sets }), addSelect);
+    // Add set is the grouping's Add factor: one button, one menu, each kind with where it reads from (ui/add-menu.js)
+    const addMenu = createAddMenu({ D, id: `${id}-sets`, label: `${W.add} ▾`, className: 'ccnt-sets__add',
+        entries: () => SET_KINDS.map((k) => ({ value: k, label: W.kinds[k], source: W.kindSources[k] })),
+        onPick: (kind) => { draft = { kind, history: {} }; popAt = 'draft'; paint(true); } });
+    const head = el('div', { class: 'ctl-row ccnt-sets__head' }, el('span', { class: 'ctl-label', text: C.rows.sets }), addMenu.element);
     const summary = el('div', { class: 'ccnt-sets__summary', role: 'status', hidden: true }, el('p', { class: 'ccnt-sets__summary-text' }),
         el('span', { class: 'ccnt-sets__summary-actions' }));
     const list = el('ol', { class: 'ccnt-sets__list' });
@@ -681,6 +696,9 @@ function mount(host, ctx) {
         // what the row has to say beyond its line: a tag, the cells without a value, and for a deleted set Choose another
         const sub = el('div', { class: 'ccnt-set__sub', hidden: !(tag || counts.noValue) },
             el('span', { class: 'ccnt-set__tag', text: tag }), el('span', { class: 'ccnt-set__novalue', text: counts.noValue }));
+        // what the set comes from: the source's type and name, under the set's own name (which may say something else)
+        const from = sourceLineOf(set);
+        li.append(el('div', { class: 'ccnt-set__source', title: W.sourceTitle, text: from }));
         if (row.state === 'deleted' || row.state === 'off') sub.append(actionButton({ id: 'chooseAnother', label: W.buttons.chooseAnother }, i));
         li.append(sub);
         const show = !!row.note && !!row.note.text && (showNotes || row.state === 'gone' || row.state === 'off');
@@ -729,11 +747,8 @@ function mount(host, ctx) {
         paintedFrom = from;
 
         // Add set
-        if (!addSelect.options.length) {
-            addSelect.append(option('', W.add), ...SET_KINDS.map((k) => option(k, W.kinds[k])));
-        }
-        addSelect.disabled = !add.ok;
-        addSelect.title = add.ok ? '' : add.reason;
+        addMenu.setDisabled(!add.ok, add.reason);
+        if (!add.ok) addMenu.close();
 
         // one line for several changes
         const many = states.summary;
@@ -784,12 +799,18 @@ function mount(host, ctx) {
             width() {
                 const plot = host.closest('.ccnt-panel') && host.closest('.ccnt-panel').querySelector('.ccnt-plot');
                 return plot && plot.clientWidth ? plot.clientWidth : undefined;
+            },
+            /** The plot's height in pixels: a Venn's labels fit its region at the plot's size, both ways. */
+            height() {
+                const plot = host.closest('.ccnt-panel') && host.closest('.ccnt-panel').querySelector('.ccnt-plot');
+                return plot && plot.clientHeight ? plot.clientHeight : undefined;
             }
         };
     }
 
     function destroy() {
         alive = false;
+        addMenu.destroy();
         for (const h of watches.values()) h.release();
         watches.clear();
         instances.delete(id);

@@ -150,8 +150,13 @@ export function updateLargePlotControls(root, active, threshold, structure = nul
     }
   }
   for (const el of root.querySelectorAll(
-    'select.axis-type-select[data-axis="z"], select.hover-columns-select, select.table-filter-select, '
-    + 'button[id^="z-axis-toggle-"]')) {
+    'select.axis-type-select[data-axis="z"], select.hover-columns-select, select.table-filter-select')) {
     set(el);
+  }
+  // 3D cannot be turned on in this mode, but it can be turned off: a link or a stored view may open a large plot with
+  // 3D set, which is refused, and the toggle is the way to 2D (Subset is the other)
+  for (const el of root.querySelectorAll('button[id^="z-axis-toggle-"]')) {
+    if (active && el.classList && el.classList.contains('active')) _on(el);
+    else set(el);
   }
 }

@@ -349,6 +349,36 @@ function refreshSourceMenus() {
  * @param {string} plotType - Either 'cells' or 'genes'
  * @param {Object} datasetStructure - Structure of the loaded dataset
  */
+/** Whether an obsp row works a large plot (color, x, y): its cell is the one clicked, and until one is there is nothing to choose. */
+function needsClick(plotType, axis) {
+  return plotType === 'cells' && ['x', 'y', 'color'].includes(axis) && (DataManager.getCells() || []).length > largeThreshold(Config.DEFAULTS);
+}
+
+/** The first entry of an obsp item list as the prompt of a large plot: a disabled "Click a cell first". */
+function clickPrompt(select) {
+  const prompt = select && select.options[0];
+  if (!prompt) return;
+  prompt.value = '';
+  prompt.text = VOCABULARY.obspRow.clickFirst;
+  prompt.disabled = true;
+  prompt.title = VOCABULARY.obspRow.clickFirstTitle;
+}
+
+/**
+ * The item list of an obsp axis after the focus moved: the focused cell's label, or on a large plot's color with no
+ * cell, the "Click a cell first" prompt. Returns whether the prompt is shown.
+ */
+export function relabelObspItem(select, focused, plotType, axis, locked) {
+  const first = select && select.options[0];
+  if (!first) return false;
+  if (!focused && needsClick(plotType, axis)) { clickPrompt(select); return true; }
+  first.disabled = false;
+  first.removeAttribute('title');
+  first.value = focused || first.value;
+  first.text = focusedOptionLabel('cells', focused, locked);
+  return false;
+}
+
 export function populateColumnSelector(settings, columnSelect, axis, plotType, datasetStructure, use = null) {
   noteDatasetLayers(layerKeys(datasetStructure));
   // a layer belongs to a provider that has them (a gene score) only: another source has none
@@ -375,6 +405,7 @@ export function populateColumnSelector(settings, columnSelect, axis, plotType, d
   }
   
   let columnOptions = [];
+  let clickFirst = false;
   const $columnSelect = jQuery(columnSelect);
   $columnSelect.prop('disabled', false);
 
@@ -507,9 +538,10 @@ export function populateColumnSelector(settings, columnSelect, axis, plotType, d
         focused = DataManager.getFocusedCell();
         settings.column = focused;
       }
+      clickFirst = !focused && needsClick(plotType, axis);
       columnOptions = focused ? 
         [{ value: focused, text: focusedOptionLabel('cells', focused, !!(settings.locked || settings.history[type]?.locked)) }] : 
-        [{ value: '', text: 'Select a focused cell first' }];
+        [{ value: '', text: clickFirst ? 'Click a cell first' : 'Select a focused cell first' }];
       break;
     }
     case 'varp': {
@@ -563,6 +595,7 @@ export function populateColumnSelector(settings, columnSelect, axis, plotType, d
 
   // Use jQuery to populate the select element
   $.createSelect(columnOptions, $columnSelect);
+  if (clickFirst) clickPrompt($columnSelect[0]);
 
   const colValues = $columnSelect.find('option').map(function() {
     return jQuery(this).val();

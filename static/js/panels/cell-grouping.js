@@ -36,10 +36,11 @@ import { noDatasetScreenHtml } from '../utils/no-dataset-screen.js';
 import { syncControlsWithDataset } from '../utils/controls-visibility.js';
 import { UndoStack } from '../utils/gene-signature.js';
 import { normalizeGrouping, defaultLabelMaps, sourceName } from '../utils/cell-grouping.js';
-import { storedOrder } from '../utils/grouping-order.js';
+import { storedOrder, orderFromPlot, convertKeys } from '../utils/grouping-order.js';
 import { sourceList as scoreSources, noteDatasetLayers, scorePairMenus, scorePairAfter, scoreStartPair } from '../utils/score-source.js';
 import { bindPairSelects } from '../utils/pair-selects.js';
 import { createMethodMenu } from '../ui/method-menu.js';
+import { createAddMenu } from '../ui/add-menu.js';
 import { gradedOptions } from '../utils/definitions.js';
 import {
     groupSources, panelOf, typeOf, isOpen, titleOfPanel, cycleIds, hasGene, loadStructure, structureNow, structureRead, resetStructure,
@@ -145,47 +146,16 @@ function createFactors({ D, id, model, on }) {
     let pendingLeave = null;            // leaves the field being edited, saving it: run when its pop-over closes
     let staleNow = new Set();           // the factors whose editor shows counts of an earlier reply (set when an editor is drawn)
     let focusRow = null;                // {index, id}: the level row whose rename button takes the focus after the next redraw
-    let menuOpen = false;
     const menus = [];                   // the method menus of the inline add row, destroyed when it is drawn again
 
-    const addBtn = el('button', { type: 'button', class: 'btn btn-sm btn-outline-primary cgrp-add',
-        aria: { haspopup: 'menu', expanded: 'false', controls: `cgrp-add-menu-${id}` }, on: { click: toggleMenu } }, 'Add factor ▾');
-    const menu = el('div', { class: 'cgrp-add-menu', id: `cgrp-add-menu-${id}`, role: 'menu', hidden: true, on: { keydown: onMenuKey } });
-    const addWrap = el('div', { class: 'cgrp-add-wrap' }, addBtn, menu);
+    const addMenu = createAddMenu({ D, id, label: 'Add factor ▾', entries: () => ADD_ENTRIES.map(({ entry, label, source }) => ({ value: entry, label, source })),
+        onPick: (entry) => openRow(entry) });
+    const addBtn = addMenu.button;
+    const addWrap = addMenu.element;
     const addRow = el('div', { class: 'cgrp-addrow', hidden: true });
     const list = el('ul', { class: 'az-cards', role: 'list', aria: { label: VOCABULARY.plural.factor } });
     const addElement = el('div', { class: 'cgrp-addzone' }, addWrap, addRow);
-
-    function toggleMenu() {
-        menuOpen = !menuOpen;
-        paintMenu();
-        if (menuOpen) { const first = menu.querySelector('button:not(:disabled)'); if (first) first.focus(); }
-    }
-
-    function closeMenu() {
-        if (!menuOpen) return;
-        menuOpen = false;
-        paintMenu();
-    }
-
-    function onMenuKey(e) {
-        const items = [...menu.querySelectorAll('button:not(:disabled)')];
-        const i = items.indexOf(document.activeElement);
-        if (e.key === 'Escape') { closeMenu(); addBtn.focus(); e.preventDefault(); e.stopPropagation(); }
-        else if (e.key === 'ArrowDown') { (items[(i + 1) % items.length] || addBtn).focus(); e.preventDefault(); }
-        else if (e.key === 'ArrowUp') { (items[(i - 1 + items.length) % items.length] || addBtn).focus(); e.preventDefault(); }
-        else if (e.key === 'Tab') closeMenu();
-    }
-
-    function paintMenu() {
-        D.clear(menu);
-        for (const { entry, label, source } of ADD_ENTRIES) {
-            menu.appendChild(el('button', { type: 'button', role: 'menuitem', class: 'cgrp-add-item', data: { entry },
-                on: { click: () => openRow(entry) } }, label, el('span', { class: 'cgrp-add-item__src', text: source })));
-        }
-        menu.hidden = !menuOpen;
-        addBtn.setAttribute('aria-expanded', menuOpen ? 'true' : 'false');
-    }
+    const closeMenu = () => addMenu.close();
 
     // ------------------------------------------------------------------ the inline row of an entry
 
@@ -739,7 +709,7 @@ function createFactors({ D, id, model, on }) {
             const again = list.querySelector(`.az-card[data-index="${hadIndex}"] .${hadAt.cls}`);
             if (again) again.focus({ preventScroll: true });
         }
-        if (menuOpen) paintMenu();
+        if (addMenu.isOpen()) addMenu.paint();
         // an open pop-over shows the recipe now; a factor just added opens its own
         for (const [i, entry] of editors) if (entry.pop.isOpen()) fillEditor(i);
         for (const i of [...openNew]) {
@@ -776,6 +746,7 @@ function createFactors({ D, id, model, on }) {
             closeMenu();
         },
         destroy() {
+            addMenu.destroy();
             for (const old of cards.splice(0)) old.destroy();
             for (const entry of editors.values()) {
                 entry.pop.destroy();
@@ -842,9 +813,10 @@ function createStatus({ D, id, on }) {
         D.clear(savedOrder);
         savedOrder.hidden = !extra.savedOrder;
         if (extra.savedOrder) {
-            savedOrder.append(VOCABULARY.order.note.noReply(extra.savedOrder.count), ' ',
-                el('button', { type: 'button', class: 'btn btn-sm btn-link cgrp-savedorder__drop', aria: { label: VOCABULARY.order.note.dropName },
-                    on: { click: () => on.dropOrder() } }, VOCABULARY.order.menu.drop));
+            const note = VOCABULARY.order.note;
+            savedOrder.append(extra.savedOrder.kind === 'manual' ? note.noReply(extra.savedOrder.count) : note.noReplyList(extra.savedOrder.count), ' ',
+                el('button', { type: 'button', class: 'btn btn-sm btn-link cgrp-savedorder__drop', aria: { label: note.dropName },
+                    on: { click: () => on.dropOrder() } }, note.dropLabel));
         }
     }
 
@@ -1060,10 +1032,28 @@ const factorBody = (p) => stableStringify({ source: p.source, levels: p.levels |
             _handle = groupSources().sources.watch(_id, {
                 consumer: { kind: 'inspect', panelId: _id, role: 'panel' }, option: { histograms: _asked },
                 visible: () => _visible && !!_dom && _dom.root.isConnected,
-                onChange: (snap) => { _snap = snap; noteKey(snap); paint(); syncHistograms(); }
+                onChange: (snap) => { _snap = snap; noteKey(snap); convertLegacyOrder(); paint(); syncHistograms(); }
             });
             _snap = _handle.read();
             noteKey(_snap);
+            convertLegacyOrder();
+        }
+
+        /**
+         * An order of a link or session from a test build holds `order.keys` (a full list of group keys). Once the grouping has a reply
+         * the list becomes anchors, the fewest that give the same order (group-order-anchors-082.md 5): no undo step, no message and
+         * no request, since the order on screen does not change. A grouping with no reply keeps its keys until it has one.
+         */
+        function convertLegacyOrder() {
+            if (!_recipe.order || !Array.isArray(_recipe.order.keys)) return;
+            const s = shown();
+            const ord = s ? groupSources().sources.orderOf(_id, s.reply) : null;
+            const out = ord ? convertKeys(_recipe, ord) : null;
+            if (!out) return;
+            const next = { ..._recipe };
+            for (const [k, v] of Object.entries(out.patch)) { if (v === undefined) delete next[k]; else next[k] = v; }
+            _recipe = normalizeGrouping(next).recipe;
+            changed();
         }
 
         /**
@@ -1400,7 +1390,7 @@ const factorBody = (p) => stableStringify({ source: p.source, levels: p.levels |
                 reasons: reply ? noGroupReasons(s.made, reply, (i) => sourceName(s.made.partitionings[i].source, sourceTitle)) : [],
                 usedBy: _usedBy,
                 off: offSummary(reply),
-                savedOrder: !reply && storedOrder(_recipe) && storedOrder(_recipe).kind === 'list' ? storedOrder(_recipe) : null
+                savedOrder: !reply && storedOrder(_recipe) && ['list', 'manual'].includes(storedOrder(_recipe).kind) ? storedOrder(_recipe) : null
             });
             paintProgress(_status.element, progressBar(_snap, waited), desc.text);
             _dom.root.classList.toggle('cgrp-busy', _busy);
@@ -1577,20 +1567,23 @@ const factorBody = (p) => stableStringify({ source: p.source, levels: p.levels |
                 flushListFocus();
             },
             /**
-             * "Use this order in the grouping" (step 2): a plot's drawn order of this grouping's groups becomes its manual list, written
-             * once and never followed (PER-2), as one undo step of this panel.
+             * "Use this order in the grouping" (step 2): a plot's drawn order of this grouping's groups becomes its manual order, as the
+             * fewest anchors over the default order, written once and never followed (PER-2), as one undo step of this panel.
              * @param {string[][]} keys - the group keys in the plot's order
              * @param {string} plotTitle
-             * @returns {boolean} whether a list was written
+             * @returns {boolean} whether an order was written
              */
             setOrderFromPlot(keys, plotTitle) {
-                if (!Array.isArray(keys) || !keys.length) return false;
+                const s = Array.isArray(keys) && keys.length ? shown() : null;
+                const ord = s ? groupSources().sources.orderOf(_id, s.reply) : null;
+                const out = ord ? orderFromPlot(_recipe, ord, keys) : null;
+                if (!out) return false;
                 const V = VOCABULARY.order;
-                const had = _recipe.order && Array.isArray(_recipe.order.keys) ? _recipe.order.keys.length : 0;
-                const said = V.push.grouping(plotTitle);
-                setFields({ order: { keys } }, V.push.undo(_title), { said });
-                if (keys.length > LIST_NOTICE_KEYS && had <= LIST_NOTICE_KEYS) {
-                    linkKb(keys).then((kb) => amend(said, V.say.listSize(keys.length, kb)));
+                const had = (ord.order.anchors || []).length;
+                const said = V.push.grouping(plotTitle, out.moved);
+                setFields(out.patch, V.push.undo(_title), { said });
+                if (out.anchors.length > LIST_NOTICE_KEYS && had <= LIST_NOTICE_KEYS) {
+                    linkKb(out.anchors).then((kb) => amend(said, V.say.listSize(out.anchors.length, kb)));
                 }
                 return true;
             },

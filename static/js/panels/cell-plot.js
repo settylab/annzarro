@@ -13,7 +13,7 @@ import { PanelManager } from '../panel-manager.js';
 import { Config } from '../config.js';
 import { DataManager } from '../data-manager.js';
 import { setupPlotEventListeners } from './plot-utilities/listeners.js';
-import { setupAxisSelector, focusedOptionLabel } from './plot-utilities/panel-ui-update.js';
+import { setupAxisSelector, focusedOptionLabel, relabelObspItem } from './plot-utilities/panel-ui-update.js';
 import { Coverage, GAP } from '../utils/coverage.js';
 import { drawPlaceholder, showCancelled } from '../utils/panel-surface.js';
 import { beginLoad, endLoad, cancelLoads, wasCancelled } from '../utils/load-scope.js';
@@ -305,7 +305,7 @@ const CellPlotPanel = (function() {
             if (_settings[axis] && _settings[axis].type === 'layer' && endityType === 'genes') {
                 columnSelect.options[0].text = focusedOptionLabel('genes', focusedEntity, locked);
             } else if (_settings[axis] && _settings[axis].type === 'obsp' && endityType === 'cells') {
-                columnSelect.options[0].text = focusedOptionLabel('cells', focusedEntity, locked);
+                relabelObspItem(columnSelect, focusedEntity, _plotType, axis, locked);
             }
         }
 
@@ -685,6 +685,8 @@ const CellPlotPanel = (function() {
         return {
             init,
             refreshPlot,
+            // the values the plot was drawn from, for a look that is changed in place (utils/cell-group-source.js)
+            getPlotData: () => _data,
             cleanup,
             destroy,
             getId,

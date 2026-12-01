@@ -37,7 +37,7 @@ export function groupRows({ reply, names, colors, small }) {
 /**
  * The rows of the list in the grouping's display order (0.8.2 UX 2.3, 2.4): every group of `ord.all`, the groups with 0 cells
  * included, each with its presence (`empty`), origin (`derived`, `custom`), what is saved for it, its place in the whole
- * list (`position`, from 0), and, under a manual list, whether it is in the saved order (`unlisted`, `unlistedFirst`).
+ * list (`position`, from 0), and, for a group that has an anchor, where it was put (`place`).
  * @param {Object} opts
  * @param {Object} opts.reply
  * @param {string[]} opts.names - the name of each group of the reply
@@ -46,17 +46,20 @@ export function groupRows({ reply, names, colors, small }) {
  * @param {string[]} opts.generated - the generated name of each group of the reply
  * @param {Object} opts.ord - `orderOf`'s result
  * @param {string} opts.grey - the colour of a group with none
- * @param {string[][]} [opts.orderKeys] - the saved manual list
  */
-export function orderedRows({ reply, names, colors, small, generated, ord, grey, orderKeys }) {
+export function orderedRows({ reply, names, colors, small, generated, ord, grey }) {
     const byIndex = groupRows({ reply, names, colors, small });
     for (const r of byIndex) r.generated = generated[r.index];
-    const listed = Array.isArray(orderKeys) ? new Set(orderKeys.map(keyText)) : null;
+    const anchors = new Map((ord.order && ord.order.anchors ? ord.order.anchors : []).map((a) => [keyText(a.key), a]));
+    const nameOfKey = new Map(ord.all.map((g) => [keyText(g.key), g.name]));
     const rows = ord.all.map((g, position) => {
         const base = g.index >= 0 ? byIndex[g.index] : {
             index: -1, key: g.key, keyText: keyText(g.key), name: g.name, color: g.colour || grey, n: 0, share: null, small: false,
             generated: g.generated };
-        return { ...base, empty: g.index < 0, collected: !!g.small, origin: g.origin, saved: g.saved, entry: g.entry, position, off: !!g.off, offBy: g.offBy || [] };
+        const row = { ...base, empty: g.index < 0, collected: !!g.small, origin: g.origin, saved: g.saved, entry: g.entry, position, off: !!g.off, offBy: g.offBy || [] };
+        const anchor = g.saved.includes('position') ? anchors.get(keyText(g.key)) : null;
+        if (anchor) row.place = { ...placeOf(anchor, nameOfKey), ...(anchor.pin === true ? { pin: true } : {}) };
+        return row;
     });
     // The share is over the cells of the groups that are on, as a plot's is (group-off-rev3-082.md Q3): a group that is off keeps its
     // count and has no share. With no group off it is the share of the cells shown, as ever.
@@ -66,17 +69,16 @@ export function orderedRows({ reply, names, colors, small, generated, ord, grey,
         const total = shown - offCells;
         for (const r of rows) if (!r.empty) r.share = r.off ? null : (total > 0 ? r.n / total : 0);
     }
-    if (listed) {
-        let seen = false;
-        let marked = false;
-        for (const r of rows) {
-            if (r.collected) continue;
-            if (listed.has(r.keyText)) { seen = true; continue; }
-            r.unlisted = true;
-            if (seen && !marked) { r.unlistedFirst = true; marked = true; }
-        }
-    }
     return rows;
+}
+
+/** Where an anchor put its group, for the row's title: first, last, after a group, or after a group this data lacks. */
+function placeOf(anchor, nameOfKey) {
+    if (anchor.last === true) return { kind: 'last' };
+    if (anchor.after === null || anchor.after === undefined) return { kind: 'first' };
+    const t = keyText(anchor.after);
+    const name = nameOfKey.get(t) || anchor.after.map((id) => id.replace(/^[a-z]+:/, '')).join(' | ');
+    return { kind: nameOfKey.has(t) ? 'after' : 'missing', name };
 }
 
 /** The counts of the foot line: groups that are custom, groups that are off and groups with 0 cells (0.8.2 UX 2.4). */
@@ -124,16 +126,22 @@ export function moveTarget(all, key, how) {
  * @returns {{classes: Object<string, boolean>, mark: ?{kind: 'custom', saved: string}, offMark: ?{by: string[]}, title: string}}
  */
 export function rowDecor(r, { total, shown, dragging = null, moved = null }) {
-    const saved = (r.saved || []).map((k) => RO.row.saved[k] || k).join(', ');
+    // a moved group says where it was put; a frozen one (a pinned anchor) says nothing of it, Freeze lists name and color already
+    const said = (k) => {
+        if (k !== 'position' || !r.place) return RO.row.saved[k] || k;
+        if (r.place.pin) return null;
+        const p = RO.row.place;
+        return `${RO.row.saved.position} (${r.place.kind === 'after' ? p.after(r.place.name) : r.place.kind === 'missing' ? p.missing(r.place.name) : p[r.place.kind]})`;
+    };
+    const saved = (r.saved || []).map(said).filter(Boolean).join(', ') || (r.saved || []).map((k) => RO.row.saved[k] || k).join(', ');
     const mark = r.origin === 'custom' ? { kind: 'custom', saved } : null;
     let title = r.off ? RO.off.rowTitle(r.name, r.n, r.position + 1, total)
         : (r.empty ? RO.row.titleEmpty(r.name, r.position + 1, total) : RO.row.titleCells(r.name, r.n, shown(r.share), r.position + 1, total));
     if (r.collected) title = `${RO.row.small}. ${title}`;
     if (mark) title += RO.row.custom(saved);
     if (r.off && (r.offBy || []).length) title += ` ${RO.off.offIn(r.offBy)}`;
-    if (r.unlisted) title += RO.row.unlisted;
     return { mark, offMark: r.off ? { by: r.offBy || [] } : null, title, classes: {
-        'cgg-row--empty': !!r.empty, 'cgg-row--off': !!r.off, 'cgg-row--unlisted-first': !!r.unlistedFirst,
+        'cgg-row--empty': !!r.empty, 'cgg-row--off': !!r.off,
         'cgg-row--dragging': !!dragging && dragging === r.keyText, 'cgg-row--moved': !!moved && moved === r.keyText } };
 }
 

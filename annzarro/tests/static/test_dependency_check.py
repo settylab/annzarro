@@ -27,7 +27,11 @@ def _template():
 
 
 def test_extension_checks_look_where_extensions_register():
+    # the checks moved out of index.html (which may carry no inline script) into files it names
     html = _template()
+    for name in ("boot-datatables-check.js", "boot-dependency-check.js"):
+        with open(os.path.join(os.path.dirname(TEMPLATE), "..", "static", "js", name), encoding="utf-8") as fh:
+            html += fh.read()
     # no extension lookup on the capitalised API object
     assert not re.search(r"\$\.fn\.DataTable\.(Buttons|SearchBuilder|select|FixedHeader|buttons|searchBuilder)", html)
     assert not re.search(r"\$\.fn\.DataTable\[", html)

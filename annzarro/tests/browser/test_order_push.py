@@ -50,8 +50,12 @@ def _open_levels(page, selector=S):
     page.wait_for_selector(f"{POP} .az-pop-order__push")
 
 
-def _recipe_keys(page):
-    return page.evaluate("(id) => { const o = window.PanelManager.getPanel(id).getRecipe().order; return o && o.keys ? o.keys.map(k => k[0]) : null; }", GA)
+def _anchors(page):
+    return page.evaluate("(id) => { const o = window.PanelManager.getPanel(id).getRecipe().order; return o && o.mode === 'manual' ? o.anchors : null; }", GA)
+
+
+def _grouping_names(page):
+    return page.evaluate("(s) => [...document.querySelectorAll(s + ' .cgg-row .cgg-name')].map((e) => e.textContent)", G)
 
 
 def _plot(**extra):
@@ -79,10 +83,12 @@ def test_the_push_writes_the_shown_order_as_a_list_and_the_plot_keeps_it_when_it
     assert page.inner_text(f"{POP} .az-pop-order__push + .az-pop-help") == \
         'Saves the order shown now as the manual order of Cell types. It replaces "by cells" and does not follow later changes of this plot.'
     page.click(f"{POP} .az-pop-order__push")
-    until(page, "(id) => { const o = window.PanelManager.getPanel(id).getRecipe().order; return !!o && Array.isArray(o.keys); }", GA)
-    assert _recipe_keys(page) == [f"c:{t}" for t in shown]
-    assert _button(page).startswith("Order: manual")
-    assert page.inner_text(f"{G} .cgrp-message__text").startswith("Order set from Count 1.")
+    until(page, "(id) => { const o = window.PanelManager.getPanel(id).getRecipe().order; return !!o && o.mode === 'manual'; }", GA)
+    anchors = _anchors(page)
+    assert anchors and all(set(a) <= {"key", "after", "last"} for a in anchors) and "by" not in page.evaluate("(id) => window.PanelManager.getPanel(id).getRecipe().order", GA)
+    assert _grouping_names(page)[:len(shown)] == shown, "the grouping lists the plot's order"
+    assert _button(page) == f"Order: manual · {len(anchors)} moved ▾", "only the groups out of their natural place are stored"
+    assert page.inner_text(f"{G} .cgrp-message__text").startswith(f"Order of 'Count 1' used: {len(anchors)} groups moved.")
     assert page.inner_text(f"{S} .ccnt-switch-note__text") == "Cell types now uses this order."
     # the plot's own sort goes: it shows the same sequence, since the grouping now has it
     page.click(f"{S} .ccnt-reverse")
@@ -97,7 +103,7 @@ def test_undo_in_the_grouping_restores_the_rule_and_the_plots_message_undoes_the
     cc._drawn(page, "bar")
     _open_levels(page)
     page.click(f"{POP} .az-pop-order__push")
-    until(page, "(id) => Array.isArray((window.PanelManager.getPanel(id).getRecipe().order || {}).keys)", GA)
+    until(page, "(id) => (window.PanelManager.getPanel(id).getRecipe().order || {}).mode === 'manual'", GA)
     page.click(f"{S} .ccnt-switch-note__undo")
     until(page, "(id) => (window.PanelManager.getPanel(id).getRecipe().order || {}).by === 'size'", GA)
     assert _button(page) == "Order: by cells ▾"
@@ -107,7 +113,7 @@ def test_undo_in_the_grouping_restores_the_rule_and_the_plots_message_undoes_the
     cc._drawn(page, "bar", "c.reverse === true")
     _open_levels(page)
     page.click(f"{POP} .az-pop-order__push")
-    until(page, "(id) => Array.isArray((window.PanelManager.getPanel(id).getRecipe().order || {}).keys)", GA)
+    until(page, "(id) => (window.PanelManager.getPanel(id).getRecipe().order || {}).mode === 'manual'", GA)
     page.click(f"{G} .cgrp-message__undo")
     until(page, "(id) => (window.PanelManager.getPanel(id).getRecipe().order || {}).by === 'size'", GA)
 
@@ -120,5 +126,8 @@ def test_sort_by_height_pushes_the_plots_own_statistic(page, served):
     assert _button(page) == "Order: by name ▾"
     _open_levels(page)
     page.click(f"{POP} .az-pop-order__push")
-    until(page, "(id) => Array.isArray((window.PanelManager.getPanel(id).getRecipe().order || {}).keys)", GA)
-    assert _recipe_keys(page) == [f"c:{t}" for t in BY_CELLS]
+    # the plot's order is the default order of the groups: nothing is moved, so the rule goes and no place is stored
+    until(page, "(id) => !window.PanelManager.getPanel(id).getRecipe().order", GA)
+    assert _grouping_names(page)[:len(BY_CELLS)] == BY_CELLS
+    assert _button(page) == "Order ▾"
+    assert page.inner_text(f"{G} .cgrp-message__text").startswith("Order of 'Count 1' used: it is the default order of the groups.")

@@ -6,7 +6,7 @@ value per cell of the dataset (or per cell of ``rows``, the cells shown)::
     obs      key: the obs column                       categorical, numeric, boolean, nullable or text
     obsm     key: the obsm key, column: the dimension  one column of a (cells x d) array, dense or sparse
     layer    key: "X" or a layer, column: the gene     one gene of the matrix (csc, csr or dense)
-    obsp     key: the obsp key, column: the cell       the cell's row, over the cells shown
+    obsp     key: the obsp key, column: the cell, or row: its dataset row    the cell's row, over the cells shown
     table    ref: a name in ``sets``                   membership of a table's bitset over the cells shown
 
 ``gene-score`` and ``cell-group`` are not stored columns (a score is computed, a grouping is what this feeds) and are
@@ -207,6 +207,20 @@ def _cell_row(reader, dataset_path: str, column, n: int) -> int:
     if text.isdigit() and int(text) < n:
         return int(text)
     raise _key_not_found(f"cell '{text}'")
+
+
+def _source_cell(reader, dataset_path: str, source, n: int) -> int:
+    """The dataset row of the cell an obsp source is about. A source that names ``row`` (the dataset row, as the
+    browser has it from a click) needs no cell names and no cell cap; one that names the cell by ``column`` finds
+    it among the names, which only a dataset of up to ``obsp_source_max_cells`` cells lists."""
+    row = source.get("row")
+    if row is None:
+        _check_obsp(n)
+        return _cell_row(reader, dataset_path, source.get("column"), n)
+    if isinstance(row, bool) or not isinstance(row, (int, np.integer)) or not 0 <= int(row) < n:
+        raise CellSourceError(400, "row_invalid", f"An obsp source's row must be a dataset row from 0 to {n - 1:,}.",
+                              n_cells=int(n))
+    return int(row)
 
 
 def _describe(node):
@@ -449,8 +463,7 @@ def _obsp_slabs(reader, dataset_path, source, rows, total, should_stop) -> Itera
         if "obsp" not in store or key not in store["obsp"]:
             raise _key_not_found(f"obsp '{key}'")
         n = n_cells(store)
-    _check_obsp(n)
-    cell = _cell_row(reader, dataset_path, source.get("column"), n)
+    cell = _source_cell(reader, dataset_path, source, n)
     member = None
     if USE_SLICES and _is_zarr(reader):
         with root(reader, dataset_path) as store:
@@ -562,7 +575,7 @@ def cost(reader, dataset_path: str, source: Dict[str, Any], *, axis: str = "obs"
         if kind == "table":
             return Cost(0, "column", n)
         if kind in ("obsm", "obsp"):
-            if kind == "obsp":
+            if kind == "obsp" and source.get("row") is None:
                 _check_obsp(n)
             group = store[kind] if kind in store else None
             key = source.get("key")

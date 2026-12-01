@@ -6,10 +6,14 @@
  */
 import { axisTicks } from './bars-3d.js';
 import { measuredLineHeight } from './text-box.js';
+import { plotlyText } from './escape-html.js';
+import { MODEBAR_REMOVE } from './plot-theme.js';
+import { DEFAULT_FONT } from './fonts.js';
 
 /** A character's width in em, on average (as draw-annotations.js measures labels). */
 export const CHAR_EM = 0.58;
-export const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+/** A name as Plotly's text: tags, entities and %{...} are literal (utils/escape-html.js). */
+export const esc = plotlyText;
 export const fmt = (v) => String(Number(v.toPrecision(4)));
 
 
@@ -24,7 +28,7 @@ const ASPECT_CLAMP = 4;
 const ASPECT_Z = 0.6;
 
 /** The scene's aspect ratio for `xCount` bars along x and `yCount` along y (the Count Plot's 3D shares it). */
-export function sceneAspect(xCount, yCount) {
+function sceneAspect(xCount, yCount) {
     const ratio = Math.min(ASPECT_CLAMP, Math.max(1 / ASPECT_CLAMP, Math.max(xCount, 1) / Math.max(yCount, 1)));
     return ratio >= 1 ? { x: 1, y: 1 / ratio, z: ASPECT_Z } : { x: ratio, y: 1, z: ASPECT_Z };
 }
@@ -37,7 +41,7 @@ const LABEL_GAP_PX = 4;
 const PADDING_MAX = 40;
 /** A z tick this close to the floor (a share of the z span) is not labelled: the floor corner is where the labels start. */
 const Z_FLOOR_SKIP = 0.08;
-export const Z_TICKS = 5;
+const Z_TICKS = 5;
 /** A capital letter's width in em (Arial's widest are about 0.72): the label band's width for the title's place. */
 // export-unused-ok: the Node tests hold it (scene-3d.test.mjs); sceneLabels is its caller
 export const LABEL_EM_MAX = 0.7;
@@ -47,7 +51,7 @@ export const LABEL_EM_MAX = 0.7;
  * centres a 3D tick label on its tick and has no anchor for it, and sets the axis title where its own labels end, so
  * both are hidden here and sceneLabels draws them.
  */
-export function sceneAxis(labels, positions, extent, th) {
+function sceneAxis(labels, positions, extent, th) {
     const base = {
         title: { text: '' }, color: th.textColor, gridcolor: th.gridColor, linecolor: th.axisColor, showticklabels: false,
         zeroline: false, showspikes: false, backgroundcolor: th.bgColor, range: [-0.5, Math.max(extent, 1) - 0.5], autorange: false
@@ -58,7 +62,7 @@ export function sceneAxis(labels, positions, extent, th) {
 }
 
 /** About `count` round values from lo to hi (1, 2 or 5 times a power of ten apart), as an axis would tick them. */
-export function niceTicks(lo, hi, count) {
+function niceTicks(lo, hi, count) {
     if (!(hi > lo)) return [lo];
     const raw = (hi - lo) / Math.max(count, 1);
     const p = 10 ** Math.floor(Math.log10(raw));
@@ -291,8 +295,9 @@ export function labelOptions3d(model) {
  * - the height's labels and title on the vertical edge at the left of the screen, ending at the edge; the tick at the
  *   floor is not labelled, since the floor corner is where the category labels start (operator: the 0 collided).
  * An axis whose labels are hidden (Plot Options ▸ Labels) has neither labels nor title.
- * @param {{x: {labels, positions, extent, title, show?}, y: {...}, aspect, z: number, zTicks?: number[], zRange?: number[],
- *   zTitle?: string, font: Object, options?: Object}} spec - `options` is labelOptions3d's
+ * @param {{x: {labels, positions, extent, title, show?, showLabels?, showTitle?}, y: {...}, aspect, z: number, zTicks?: number[],
+ *   zRange?: number[], zTitle?: string, showZLabels?: boolean, showZTitle?: boolean, font: Object, options?: Object}} spec - `show`
+ *   false leaves an axis out; `showLabels`, `showTitle`, `showZLabels` and `showZTitle` (Plot Options' Tick labels and Axis titles) false leave out that part - `options` is labelOptions3d's
  * @param {{eye, center?, up?}} camera
  * @returns {Object[]}
  */
@@ -308,15 +313,17 @@ export function sceneLabels(spec, camera) {
     for (const dim of ['x', 'y']) {
         const axis = spec[dim];
         if (axis.show === false) continue;
+        const labelsOn = axis.showLabels !== false;
+        const titleOn = axis.showTitle !== false;
         const other = spec[dim === 'x' ? 'y' : 'x'];
         const across = edgeAt(sides[dim].edge, other.extent);
-        const shown = axis.labels.length <= LABELS_3D_MAX;
+        const shown = labelsOn && axis.labels.length <= LABELS_3D_MAX;
         const edgeShape = edgeOnScreen(dim, sides[dim].edge, spec.aspect, camera);
         const angle = opts.rotation === 'across' ? acrossAxis(dim, sides[dim].edge, spec.aspect, camera)
             : opts.rotation === 'along' ? edgeShape.angle
             : opts.rotation === 'xvertical' ? (dim === 'x' ? 90 : 0) : typeof opts.rotation === 'number' ? opts.rotation : 0;
         const xanchor = anchorFor({ angle, outward: edgeShape.outward, side: sides[dim].xanchor, justify: opts.justify });
-        if (axis.title) {
+        if (axis.title && titleOn) {
             // square to the edge as drawn (in perspective; x right, y down), on the side out of the box: the label band is
             // a strip along the edge, so this is the shortest way past it
             const e = edgeShape.angle * Math.PI / 180;
@@ -369,18 +376,80 @@ function zLabels(spec, camera, pad, fontPx, lineH) {
     const out = [];
     const labelled = spec.zTicks.filter((v) => v - lo > Z_FLOOR_SKIP * (hi - lo));
     let widest = 0;
-    for (const v of labelled) {
+    for (const v of spec.showZLabels === false ? [] : labelled) {
         const text = fmt(v);
         widest = Math.max(widest, text.length);
         out.push({ name: 'z label', x: cx, y: cy, z: v, text, showarrow: false, font: spec.font, xanchor: anchorFor({ angle: 0, outward: { x: -1, y: 0 }, side: 'right' }), yanchor: 'middle',
             xshift: -pad, yshift: 0, textangle: 0 });
     }
-    if (spec.zTitle) {
+    if (spec.zTitle && spec.showZTitle !== false) {
         out.push({ name: 'z title', x: cx, y: cy, z: (lo + hi) / 2, text: spec.zTitle, showarrow: false, font: { ...spec.font, size: fontPx + 1 },
             xanchor: 'center', yanchor: 'middle', textangle: -90,
             xshift: -Math.round(pad + widest * CHAR_EM * fontPx + pad + lineH / 2), yshift: 0 });
     }
     return out;
+}
+
+// --- the scene's figure
+
+/** The scene axis made plain: no grid, line or panes (Plot Options' Axis box off). */
+const boxless = (axis) => ({ ...axis, showgrid: false, showline: false, zeroline: false, showbackground: false });
+
+/**
+ * The 3D figure of bars, laid out once for both panels (design 8.2): the layout (backgrounds, font, margins, the two category axes
+ * by `sceneAxis`, the height axis with an explicit range from the bars, `niceTicks`, its labels and title hidden because
+ * `sceneLabels` draws them, the manual aspect, the camera, the annotations), the config that takes Plotly's own camera buttons
+ * away, and the label spec the camera watcher re-places the labels from. The panel makes the bars (`bars`, a mesh3d of
+ * utils/bars-3d.js: its heights, colors, hover and colour bar) and what is its own (`legendTraces`).
+ * @param {Object} given
+ * @param {Object} given.bars - the mesh3d trace; `lighting` is flattened here when `view3d.lighting` is false
+ * @param {[number, number]} given.zRange - the bars' extent in height (bars3d's `zRange`)
+ * @param {{labels: string[], positions: number[], extent: number, title: string, show?: boolean}} given.x - the category axis along x; `title` is escaped
+ * @param {Object} given.y - the same along y
+ * @param {string} given.zTitle - the height's title, escaped
+ * @param {Object} given.th - the plot theme (styleTheme): colors, font
+ * @param {Object} [given.camera] - the stored camera; the default one when absent
+ * @param {Object[]} [given.legendTraces] - the panel's extra traces (the Count Plot's level markers)
+ * @param {Object} [given.legendTitle] - the legend's title, when the panel has a level legend
+ * @param {string} [given.title] - the plot's title (unescaped); the Cell-Gene Plot draws its own, the Count Plot's is drawn by applyPlotStyle
+ * @param {Object} [given.labelOptions] - labelOptions3d's: the labels' side, justification, rotation, padding
+ * @param {string} given.uirevision - the panel's own, so a redraw in place keeps the camera on screen
+ * @param {{box?: boolean, lighting?: boolean, zTickCount?: number}} [given.view3d] - Plot Options' 3D section and Ticks per axis
+ * @returns {{data: Object[], layout: Object, config: Object, labels3d: Object}}
+ */
+export function sceneFigure({ bars, zRange, x, y, zTitle, th, camera, legendTraces = [], legendTitle = null, title = '', labelOptions = null, uirevision, view3d = {} }) {
+    if (view3d.lighting === false) bars.lighting = { ambient: 1, diffuse: 0, specular: 0, roughness: 1, fresnel: 0 };
+    const aspect = sceneAspect(x.extent, y.extent);
+    const frame = (axis) => (view3d.box === false ? boxless(axis) : axis);
+    // the height's axis: a range over the bars from the floor (0, or below it), round ticks, labelled by sceneLabels
+    const zLo = Math.min(0, zRange[0]);
+    const zTop = Math.max(0, zRange[1]);
+    const zHi = zTop > zLo ? zTop + 0.02 * (zTop - zLo) : zLo + 1;
+    const zTicks = niceTicks(zLo, zHi, view3d.zTickCount || Z_TICKS);
+    const font = { color: th.textColor, size: th.fontSize || 12, family: th.fontFamily || DEFAULT_FONT };
+    const labels3d = { x, y, aspect, z: zLo, zTicks, zRange: [zLo, zHi], zTitle, ...(labelOptions ? { options: labelOptions } : {}), font };
+    const shownCamera = camera ? JSON.parse(JSON.stringify(camera)) : JSON.parse(JSON.stringify(DEFAULT_CAMERA));
+    const layout = {
+        paper_bgcolor: th.bgColor, plot_bgcolor: th.bgColor, showlegend: legendTraces.length > 0, hovermode: 'closest', uirevision,
+        font: { family: font.family, size: font.size, color: th.textColor },
+        margin: { l: 0, r: 0, t: title ? 40 : 10, b: 0 }, annotations: [],
+        ...(legendTitle ? { legend: { title: legendTitle } } : {}),
+        scene: {
+            xaxis: frame(sceneAxis(x.labels, x.positions, x.extent, th)),
+            yaxis: frame(sceneAxis(y.labels, y.positions, y.extent, th)),
+            // Plotly's own z labels and title stand where they collide with the category labels at the floor corner, so
+            // sceneLabels draws them (zLabels); the grid stays at the same ticks
+            zaxis: frame({ title: { text: '' }, showticklabels: false, tickmode: 'array', tickvals: zTicks, range: [zLo, zHi], autorange: false,
+                color: th.textColor, gridcolor: th.gridColor, linecolor: th.axisColor, zerolinecolor: th.axisColor, showspikes: false,
+                backgroundcolor: th.bgColor }),
+            aspectmode: 'manual', aspectratio: aspect,
+            camera: shownCamera, annotations: sceneLabels(labels3d, shownCamera),
+            bgcolor: th.bgColor
+        }
+    };
+    if (title) layout.title = { text: esc(title), font: { color: th.textColor } };
+    const config = { responsive: true, displaylogo: false, modeBarButtonsToRemove: [...MODEBAR_REMOVE, 'resetCameraDefault3d', 'resetCameraLastSave3d'] };
+    return { data: [bars, ...legendTraces], layout, config, labels3d };
 }
 
 // --- the stored options of the labels

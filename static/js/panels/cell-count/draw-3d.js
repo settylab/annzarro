@@ -16,21 +16,23 @@
  *  - Bins are always spaced evenly in 3D (WP-9): each at its index with the grid lines at the borders, labelled by the
  *    edges, so a log or equal-count axis reads the same as in 2D's even drawing.
  *  - The scene, its category labels (anchored on their ticks, turned with the camera) and the camera come from the
- *    Cell-Gene Plot's 3D (utils/scene-3d.js `sceneAxis`, `sceneLabels`, `sceneAspect`).
+ *    Cell-Gene Plot's 3D (utils/scene-3d.js `sceneFigure`).
  *  - Plot Options' 3D section (`opts.view3d`): the footprint, the lighting, the axis box and the height's title.
  *
  * Left out in 3D (the strip says so): printed values, the log count axis, horizontal bars, arrangements and the fade.
  */
-import { DEFAULT_FONT } from '../../utils/fonts.js';
 import { VOCABULARY } from '../../utils/vocabulary.js';
 import { axisOrder, baseOrder, heightChoiceValues, splitUsed } from '../../utils/count-plot-model.js';
 import { bars3d, checkBarCap, bars3dMax, BAR_FILL, VERTICES_PER_BAR } from '../../utils/bars-3d.js';
 import { countFigure, axisOf, valueSpec, hoverOf, labelMapsOf, labelFn, evenBins } from './draw.js';
 import { scaleKeys, scaleFallback, finiteRange } from './colour.js';
-import { sceneAxis, sceneLabels, sceneAspect, labelOptions3d, DEFAULT_CAMERA } from '../../utils/scene-3d.js';
+import { sceneFigure, labelOptions3d } from '../../utils/scene-3d.js';
+import { sceneColourBar } from '../plot-utilities/colour-bar.js';
+import { plotlyText } from '../../utils/escape-html.js';
 
 const W = VOCABULARY.countPlot.view3d;
-const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+// a name as Plotly's text: tags, entities and %{...} are literal (utils/escape-html.js); this plot also writes `>` as an entity
+const esc = (s) => plotlyText(s).replace(/>/g, '&gt;');
 const UIREVISION_3D = 'ccnt-3d';
 
 /**
@@ -120,13 +122,14 @@ function rectBars(config, table, opts) {
     };
     const keys = { colorscale: trace.colorscale };
     for (const [from, to] of [['zmin', 'cmin'], ['zmax', 'cmax'], ['zmid', 'cmid']]) if (trace[from] !== undefined) keys[to] = trace[from];
-    if (trace.colorbar && trace.showscale !== false) keys.colorbar = { title: trace.colorbar.title, tickformat: trace.colorbar.tickformat };
+    const bar = trace.colorbar && trace.showscale !== false
+        ? { title: typeof trace.colorbar.title === 'string' ? trace.colorbar.title : trace.colorbar.title && trace.colorbar.title.text, tickformat: trace.colorbar.tickformat } : null;
     const legend = flat.data.slice(1).map((t) => ({
         type: 'scatter3d', mode: 'markers', x: [null], y: [null], z: [null], name: t.name, hoverinfo: 'skip',
         marker: { symbol: 'square', size: 6, color: t.marker.color }
     }));
     return {
-        xs, ys, heights, values, hover, keys, reversescale: trace.reversescale === true, legend,
+        xs, ys, heights, values, hover, keys, bar, reversescale: trace.reversescale === true, legend,
         legendTitle: flat.layout.legend ? flat.layout.legend.title : null,
         x: axis(xa, xo, opts.inputNames.x), y: axis(ya, yo, opts.inputNames.y),
         zTitle: own ? own.spec.title : top ? opts.words.count : spec.title, numeric: !top
@@ -166,17 +169,14 @@ function barBars(config, table, opts) {
     const keys = { ...scaleKeys(opts.options, 'marker', scaleFallback(config), finiteRange(values)) };
     const reversescale = keys.reversescale === true;
     delete keys.reversescale;
-    keys.colorbar = { title: { text: esc(spec.title) }, tickformat: spec.fraction ? '.2~f' : undefined };
+    const bar = { title: esc(spec.title), tickformat: spec.fraction ? '.2~f' : undefined };
     const levels = (a, order2) => axisSpec(order2.map((l) => labelAt(table.axes[a].levels[l], a)), order2.map((_, k) => k), order2.length);
     return {
-        xs, ys, heights, values, hover, keys, reversescale, legend: [], legendTitle: null,
+        xs, ys, heights, values, hover, keys, bar, reversescale, legend: [], legendTitle: null,
         x: { ...levels(xa, order), title: opts.inputNames.x }, y: { ...levels(sa, splitOrder), title: opts.inputNames.split },
         zTitle: own ? own.spec.title : spec.title, numeric: true
     };
 }
-
-/** The scene axis made plain: no grid, line or panes (Plot Options' axis box off). */
-const boxless = (axis) => ({ ...axis, showgrid: false, showline: false, zeroline: false, showbackground: false });
 
 /**
  * The 3D figure of a count table.
@@ -193,38 +193,23 @@ export function figure3d(config, table, opts) {
     const built = bars3d({
         xs: parts.xs, ys: parts.ys, heights: parts.heights, hover: parts.hover,
         fill: Number.isFinite(v3.footprint) ? v3.footprint : BAR_FILL,
-        colour: { kind: 'continuous', values: parts.values, ...parts.keys }
+        // the Cell Plot's colour bar, as the Cell-Gene Plot's 3D has it
+        colour: { kind: 'continuous', values: parts.values, ...parts.keys, ...(parts.bar ? { colorbar: sceneColourBar(th, parts.bar.title, parts.bar.tickformat) } : {}) }
     });
     const mesh = built.trace;
     if (parts.reversescale) mesh.reversescale = true;
-    if (v3.lighting === false) mesh.lighting = { ambient: 1, diffuse: 0, specular: 0, roughness: 1, fresnel: 0 };
-
-    const aspect = sceneAspect(parts.x.extent, parts.y.extent);
-    const zTitle = v3.zTitle ? v3.zTitle : parts.zTitle;
-    const font = { color: th.textColor, size: th.fontSize || 12, family: th.fontFamily || DEFAULT_FONT };
-    const labels3d = { x: { ...parts.x, title: esc(parts.x.title) }, y: { ...parts.y, title: esc(parts.y.title) }, aspect,
-        z: Math.min(0, built.zRange[0]), font,
-        // the labels' side, justification, rotation, angle and padding (Plot Options); with none stored the spec is what it always was
-        ...(config.labels3d ? { options: labelOptions3d({ labels3d: config.labels3d }) } : {}) };
-    const camera = config.camera ? JSON.parse(JSON.stringify(config.camera)) : JSON.parse(JSON.stringify(DEFAULT_CAMERA));
-    const frame = (axis) => (v3.box === false ? boxless(axis) : axis);
-    const layout = {
-        paper_bgcolor: 'rgba(0,0,0,0)', plot_bgcolor: th.bgColor, font: { color: th.textColor }, uirevision: UIREVISION_3D,
-        showlegend: parts.legend.length > 0, hovermode: 'closest', margin: { l: 0, r: 0, t: 10, b: 0 },
-        ...(parts.legendTitle ? { legend: { title: parts.legendTitle } } : {}),
-        scene: {
-            xaxis: frame(sceneAxis(parts.x.labels, parts.x.positions, parts.x.extent, th)),
-            yaxis: frame(sceneAxis(parts.y.labels, parts.y.positions, parts.y.extent, th)),
-            zaxis: frame({ title: { text: esc(zTitle), font: { color: th.textColor } }, color: th.textColor, gridcolor: th.gridColor,
-                linecolor: th.axisColor, zerolinecolor: th.axisColor, showspikes: false, backgroundcolor: th.bgColor }),
-            aspectmode: 'manual', aspectratio: aspect, camera, annotations: sceneLabels(labels3d, camera), bgcolor: th.bgColor
-        }
-    };
+    const fig = sceneFigure({
+        bars: mesh, zRange: built.zRange, x: { ...parts.x, title: esc(parts.x.title) }, y: { ...parts.y, title: esc(parts.y.title) },
+        zTitle: esc(v3.zTitle ? v3.zTitle : parts.zTitle), th, camera: config.camera, legendTraces: parts.legend, legendTitle: parts.legendTitle,
+        // the labels' side, justification, rotation, angle and padding (Plot Options); with none stored the spec has no options
+        labelOptions: config.labels3d ? labelOptions3d({ labels3d: config.labels3d }) : null, uirevision: UIREVISION_3D,
+        view3d: { box: v3.box, lighting: v3.lighting, zTickCount: v3.zTickCount }
+    });
     // the numbers the colour scale is drawn over, one per bar (the Values pop-over's range reads them)
     let colourData = null;
     if (parts.numeric) {
         colourData = new Float64Array(built.drawn);
         for (let b = 0; b < built.drawn; b++) colourData[b] = mesh.intensity[b * VERTICES_PER_BAR];
     }
-    return { data: [mesh, ...parts.legend], layout, bars: built.drawn, labels3d, colourData };
+    return { data: fig.data, layout: fig.layout, bars: built.drawn, labels3d: fig.labels3d, colourData };
 }
