@@ -16,16 +16,16 @@ import { VOCABULARY } from '../../utils/vocabulary.js';
 import { inlineRename } from '../../ui/inline-rename.js';
 import { createPopover } from '../../ui/popover.js';
 import { linkKb, LIST_NOTICE_KEYS } from '../../utils/link-size.js';
-import { setOrder, setManual, clearAnchors, reverseOrder, moveInOrder, dropGroup, freezeGroup, setGroupOff } from '../../utils/grouping-order.js';
+import { setOrder, setManual, clearAnchors, reverseOrder, moveInOrder, dropGroup, dropMissing, unsavedParts, freezeGroup, setGroupOff } from '../../utils/grouping-order.js';
 import { createAddGroup } from './add-group.js';
 import { createBulkMenu } from './bulk-actions.js';
 import { NO_COLOUR } from '../../utils/grouping-colours.js';
 import { cellExportEntry } from './cell-export.js';
 import { sourceName } from '../../utils/cell-grouping.js';
-import { toHex, withGroupColor, withGroupLabel, withoutGroupOverride } from './colours.js';
+import { toHex, withGroupColor, withGroupLabel } from './colours.js';
 import { noGroupReasons } from './status.js';
 import { smallOf } from './settings.js';
-import { orderedRows, footItems, rowDecor, eyeState, moveTarget, dropSlot, shareText, filterRows, reasonRows, crossTable, crossColumnWidth, listColumns, listCsv, crossCsv } from './group-rows.js';
+import { orderedRows, missingRows, footItems, rowDecor, eyeState, moveTarget, dropSlot, shareText, filterRows, reasonRows, crossTable, crossColumnWidth, listColumns, listCsv, crossCsv } from './group-rows.js';
 
 const fmt = (n) => Number(n).toLocaleString('en-US');
 const ROW_HEIGHT = 28;
@@ -140,6 +140,8 @@ function mount(host, ctx) {
         // indexed by the reply
         const ord = groupSources().sources.orderOf(ctx.panelId, reply);
         const rows = orderedRows({ reply, names, colors, small: smallOf(s.made), generated: got.generated, ord, grey: NO_COLOUR });
+        // the parts of each group still automatic (name, color, position): what Freeze would save
+        for (const r of rows) r.unsaved = r.collected ? [] : unsavedParts(ord.all[r.position], ord);
         const levelName = (j, id) => {
             const k = s.index.indexOf(j);
             const live = k >= 0 ? recipe.partitionings[k] : null;
@@ -456,14 +458,16 @@ function mount(host, ctx) {
         add('color', O.row.color, O.row.keys.color, { enabled: !!r.color, run: () => { if (rowEl.isConnected) openPicker(rowEl); } });
         // turn the group off or on: a display fact in its entry, no request; Freeze makes an automatic group custom; Reset (cells) and Drop (0 cells) take what is saved away
         const saved = r.origin !== 'derived';
-        const canFreeze = !r.collected && r.origin === 'derived';
+        // every row but the collected small group is offered Freeze; it is enabled while a part (name, color, position) is still automatic
+        const canFreeze = !r.collected;
+        const freezeOff = !(r.unsaved && r.unsaved.length);
         sep();
         const eyeS = eyeState(r);
         add('off', r.off ? O.off.turnOn : O.off.turnOff, O.row.keys.off, {
             enabled: !!eyeS && eyeS.enabled,
             title: eyeS && eyeS.kind === 'collected' ? O.off.collectedTitle : (eyeS && eyeS.kind === 'inherited' ? O.off.offIn(eyeS.by) : (r.off ? O.off.turnOnTitle : O.off.turnOffTitle)),
             run: () => useEye(r, 'menu') });
-        if (canFreeze) add('freeze', O.freeze.item, '', { title: O.freeze.itemTitle, run: () => freezeRow(r) });
+        if (canFreeze) add('freeze', O.freeze.item, '', { enabled: !freezeOff, title: freezeOff ? O.freeze.done : O.freeze.itemTitle, run: () => freezeRow(r) });
         if (saved) add(r.empty ? 'drop' : 'reset', r.empty ? O.freeze.drop : O.freeze.reset, '', { title: r.empty ? O.row.dropTitle : O.row.resetTitle, run: () => resetGroup(r) });
         return out;
     }
@@ -763,37 +767,49 @@ function mount(host, ctx) {
 
     // ---------------------------------------------------------------------------------- overrides no group has now
 
-    const inactiveBox = el('div', { class: 'cgg__inactive', hidden: true, role: 'region', aria: { label: 'Names and colors no group has now' } });
+    const inactiveBox = el('div', { class: 'cgg__inactive', hidden: true, role: 'region', aria: { label: O.row.missingRegion } });
     root.appendChild(inactiveBox);
 
     /**
-     * The overrides no current group's generated name matches (a factor changed, a dataset switched, edges moved): kept, listed
-     * here muted with what they set, and removed only by Drop. They apply again when a group of that name is back.
+     * What is saved for a group no row has (order-only-custom-082.md): an entry (a name, a color, off), a place, or both, one row per
+     * saved group: a factor changed, a level was unticked, a dataset switched. Kept, listed here muted with what it holds, and
+     * removed only by Drop, as a whole. It applies again when its group is back.
      */
     let inactiveKey = null;
+    /** The most rows drawn; the rest is one line, and Drop all covers every one. */
+    const MISSING_SHOWN = 20;
 
     function paintInactive() {
-        // only what no group can take now: an entry no row has (it has no key, or its key is another group's now)
-        const idOf = (o) => (Array.isArray(o.key) ? JSON.stringify(o.key) : `name:${o.name}`);
-        const placed = new Set(model.rows.map((r) => (r.entry ? idOf(r.entry) : null)));
-        const inactive = (Array.isArray(model.recipe.groupOverrides) ? model.recipe.groupOverrides : []).filter((o) => !placed.has(idOf(o)));
-        const key = JSON.stringify(inactive);
+        const ord = model.ord;
+        const nameOfKey = (key) => {
+            const text = JSON.stringify(key);
+            const row = ord && ord.all.find((g) => JSON.stringify(g.key) === text);
+            return row ? row.name : key.map((id) => id.replace(/^[a-z]+:/, '')).join(ctx.recipe().separator === undefined ? ' | ' : ctx.recipe().separator);
+        };
+        const total = ord && ord.missing ? ord.missing.length : 0;
+        const rows = ord ? missingRows(ord, { nameOfKey }, { limit: MISSING_SHOWN }) : [];
+        const key = JSON.stringify([rows, total]);
         if (key === inactiveKey) return;           // drawn again only when it changed, so a Drop button keeps its focus
         inactiveKey = key;
         D.clear(inactiveBox);
-        inactiveBox.hidden = !inactive.length;
-        if (!inactive.length) return;
+        inactiveBox.hidden = !total;
+        if (!total) return;
         inactiveBox.append(el('div', { class: 'cgg__inactive-head' },
-            el('span', { class: 'cgg__inactive-title', text: 'Not in these groups', title: 'Names and colors set for groups that no group has now. They apply again if a group of that name returns.' }),
-            el('button', { type: 'button', class: 'btn btn-sm btn-link cgg-dropall', aria: { label: O.row.dropAllLabel(inactive.length) }, title: O.row.dropAllTitle,
+            el('span', { class: 'cgg__inactive-title', text: O.row.missingTitle, title: O.row.missingTip }),
+            el('button', { type: 'button', class: 'btn btn-sm btn-link cgg-dropall', aria: { label: O.row.dropAllLabel(total) }, title: O.row.dropAllTitle,
                 on: { click: () => bulk.dropAll() } }, O.row.dropAll)));
-        for (const o of inactive) {
-            inactiveBox.append(el('div', { class: 'cgg-inactive-row', data: { name: o.name } },
+        for (const o of rows) {
+            inactiveBox.append(el('div', { class: 'cgg-inactive-row', data: { name: o.name, saved: o.saved } },
                 el('span', { class: 'cgg-swatch', style: o.color ? `background-color:${o.color}` : '', hidden: !o.color, aria: { hidden: 'true' } }),
                 el('span', { class: 'cgg-inactive-name', text: o.label ? `${o.name} → ${o.label}` : o.name }),
-                el('button', { type: 'button', class: 'btn btn-sm btn-link cgg-drop', aria: { label: `Drop the settings of ${o.name}` },
-                    on: { click: () => ctx.set({ groupOverrides: withoutGroupOverride(ctx.recipe(), o.name, o.key) }, `drop settings of ${o.name}`) } }, 'Drop')));
+                el('span', { class: 'cgg-inactive-saved', text: o.saved }),
+                el('button', { type: 'button', class: 'btn btn-sm btn-link cgg-drop', aria: { label: O.row.dropSavedLabel(o.name) },
+                    on: { click: () => {
+                        const out = dropMissing(ctx.recipe(), model.ord, new Set([o.id]));
+                        if (out) ctx.set(out.patch, `drop settings of ${o.name}`, { said: O.freeze.dropSaid(o.name) });
+                    } } }, 'Drop')));
         }
+        if (total > rows.length) inactiveBox.append(el('div', { class: 'cgg-inactive-more', text: O.row.moreMissing(total - rows.length) }));
     }
 
     // ---------------------------------------------------------------------------------- the order of the groups (UX 2.1, 2.2)
@@ -889,8 +905,9 @@ function mount(host, ctx) {
                     sub: ruleKind === 'size' && reversed ? O.menu.sizeSubReverse : O.menu.sizeSub, onPick: () => chooseRule({ by: 'size' }, 'size') }),
                 menuRow('menuitemradio', O.menu.name, { checked: !inManual && ruleKind === 'name', data: { order: 'name' },
                     sub: ruleKind === 'name' && reversed ? O.menu.nameSubReverse : O.menu.nameSub, onPick: () => chooseRule({ by: 'name' }, 'name') }),
-                menuRow('menuitemradio', O.menu.manual, { checked: inManual, data: { order: 'manual' }, disabled: !stored, sub: stored ? manualSub : O.menu.manualOff,
-                    title: stored ? '' : O.menu.manualOff, onPick: chooseManual }));
+                menuRow('menuitemradio', O.menu.manual, { checked: inManual, data: { order: 'manual' }, disabled: !stored || !!st.held,
+                    sub: st.held ? O.menu.manualHeld(st.held) : (stored ? manualSub : O.menu.manualOff),
+                    title: st.held ? O.menu.manualHeld(st.held) : (stored ? '' : O.menu.manualOff), onPick: chooseManual }));
             body.append(el('div', { class: 'az-menu-sep', role: 'presentation' }),
                 menuRow('menuitem', O.menu.reverse, { title: O.menu.reverseTitle, data: { order: 'reverse' }, onPick: doReverse }));
             body.append(el('div', { class: 'az-menu-sep', role: 'presentation' }),

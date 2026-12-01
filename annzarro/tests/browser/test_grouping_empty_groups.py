@@ -216,10 +216,14 @@ def test_freeze_makes_a_group_custom_and_reset_takes_it_back(page):
     assert "keep" not in entry and entry["key"] == ["c:NK cell"] and entry["label"] == "NK cell" and entry["color"].startswith("#"), entry
     assert page.query_selector(f"{_row('NK cell')} .cgg-origin .fa-thumbtack") is None, "no pin"
     assert page.is_visible(f"{_row('NK cell')} .cgg-origin") and page.get_attribute(f"{_row('NK cell')} .cgg-origin", "aria-label") == "custom"
-    assert "Custom: name, color." in page.get_attribute(_row("NK cell"), "title")
-    assert _message(page).startswith("Frozen: NK cell. It keeps its name, color and status.")
+    # 0.8.2: Freeze saves every part, the place too, and the row lists them all
+    assert "Custom: name, color, position (after 'T cell')." in page.get_attribute(_row("NK cell"), "title")
+    assert _message(page).startswith("Frozen: NK cell. It keeps its name, color, position and status.")
     items = _row_menu(page, "NK cell")
-    assert "Freeze" not in items and items[-1] == "Reset", items
+    assert "Freeze" in items and items[-1] == "Reset", items
+    freeze = page.query_selector(f"{ROWMENU} [role=menuitem]:has-text('Freeze')")
+    assert freeze.get_attribute("aria-disabled") == "true" or freeze.is_disabled(), "nothing is left to freeze"
+    assert freeze.get_attribute("title") == "Its name, color and position are saved already."
     page.click(f"{ROWMENU} [role=menuitem]:has-text('Reset')")
     until(page, "(id) => !window.PanelManager.getPanel(id).getRecipe().groupOverrides", GA)
     assert page.query_selector(f"{_row('NK cell')} .cgg-origin:not([hidden])") is None
@@ -233,7 +237,7 @@ def test_a_derived_row_has_neither_reset_nor_drop_and_an_empty_saved_row_has_dro
     assert "Reset" not in derived and "Drop" not in derived and derived[-1] == "Freeze", derived
     page.keyboard.press("Escape")
     empty = _row_menu(page, "Plasmablast")
-    assert empty[-1] == "Drop" and "Freeze" not in empty, empty      # a saved place makes it custom: Freeze is for automatic rows
+    assert empty[-1] == "Drop" and "Freeze" in empty, empty      # 0.8.2: a place alone is a part saved, the name and color are not: Freeze fills them
     page.click(f"{ROWMENU} [role=menuitem]:has-text('Drop')")
     page.wait_for_selector(_row("Plasmablast"), state="detached")
     assert "order" not in _recipe(page)
@@ -426,7 +430,7 @@ def test_every_item_shows_its_count_and_is_disabled_at_zero_with_its_title(page)
     _start(page)
     items = _bulk_menu(page)
     assert items["freeze"][0] == "Freeze all (6)" and items["freeze"][1] is False
-    assert "Make every automatic group with cells custom" in items["freeze"][2], items["freeze"]
+    assert "Save the name, color and position of every group" in items["freeze"][2], items["freeze"]
     assert items["names"][0] == "Reset group names (0)" and items["names"][1] and items["names"][2] == "No group has a saved name"
     assert items["colors"][0] == "Reset group colors (0)" and items["colors"][1] and items["colors"][2] == "No group has a saved color"
     assert items["order"][1] and items["order"][2] == "No order is saved"
@@ -582,3 +586,74 @@ def test_the_duplicate_warning_and_the_in_place_question_meet_4_5_to_1(page, the
     page.wait_for_selector(f"{A} .cgg__confirm:not([hidden])")
     got = page.evaluate(CONTRAST, [f"{A} .cgg__confirm-text", theme])
     assert _ratio(got["color"], got["bg"]) >= 4.5, (theme, "the question", got)
+
+
+# ------------------------------------------------------------------ Freeze saves every part (0.8.2, order-only-custom-082.md 9)
+
+def test_freeze_all_also_freezes_groups_that_are_custom_by_their_place(page):
+    _start(page)
+    for name, key in (("B cell", "Alt+End"), ("NK cell", "Alt+Home")):
+        page.evaluate("([s, n]) => [...document.querySelectorAll(s + ' .cgg-row')].find((r) => r.querySelector('.cgg-name').textContent === n).focus()", [A, name])
+        page.keyboard.press(key)
+        until(page, "([s, n, at]) => [...document.querySelectorAll(s + ' .cgg-row .cgg-name')].map((e) => e.textContent).at(at) === n", [A, name, 0 if key.endswith("Home") else -1])
+    before = _names(page)
+    rows = len(before)
+    asked = len(page.calls)
+    items = _bulk_menu(page)
+    assert items["freeze"][0] == f"Freeze all ({rows})" and items["freeze"][1] is False, items["freeze"]
+    page.click(f"{ALL} [data-bulk='freeze']")
+    until(page, "(id) => (window.PanelManager.getPanel(id).getRecipe().groupOverrides || []).length >= %d" % rows, GA)
+    recipe = _recipe(page)
+    assert len(recipe["groupOverrides"]) == rows and all(o.get("label") and o.get("color") and o.get("key") for o in recipe["groupOverrides"])
+    assert len(recipe["order"]["anchors"]) == rows and all(a.get("pin") for a in recipe["order"]["anchors"])
+    assert _names(page) == before, "the list is unchanged"
+    titles = page.evaluate("(s) => [...document.querySelectorAll(s + ' .cgg-row')].map((r) => r.getAttribute('title'))", A)
+    assert all("Custom: name, color, position" in t for t in titles), titles
+    waits.expect_stays(lambda: len(page.calls) == asked, "Freeze all asks the server for nothing", page=page, seconds=0.8)
+    again = _bulk_menu(page)
+    assert again["freeze"][1] is True and again["freeze"][2] == "Every group is frozen already", again["freeze"]
+
+
+def test_freeze_is_offered_on_a_partly_custom_row_and_fills_it(page):
+    _start(page, groupOverrides=[{"name": "NK cell", "key": ["c:NK cell"], "color": "#123456"}])
+    items = _row_menu(page, "NK cell")
+    assert "Freeze" in items
+    page.click(f"{ROWMENU} [role=menuitem]:has-text('Freeze')")
+    until(page, "(id) => { const o = (window.PanelManager.getPanel(id).getRecipe().groupOverrides || []).find((e) => e.name === 'NK cell'); return !!o && !!o.label; }", GA)
+    entry = _recipe(page)["groupOverrides"][0]
+    assert entry["color"] == "#123456", "the color that was saved is kept"
+    assert "Custom: name, color, position" in page.get_attribute(_row("NK cell"), "title")
+    items = _row_menu(page, "NK cell")
+    freeze = page.query_selector(f"{ROWMENU} [role=menuitem]:has-text('Freeze')")
+    assert freeze.get_attribute("aria-disabled") == "true" or freeze.is_disabled()
+
+
+def test_a_frozen_order_holds_and_new_groups_land_below_it(page):
+    # T cell is unticked, Freeze all freezes the others, then T cell is ticked: a group new to the frozen order, below the frozen block
+    _start(page)
+    page.click(f"{A} .az-card[data-index='0'] .az-card__edit")
+    page.uncheck("[data-popover='levels'] .cgrp-level[data-id='c:T cell'] input[type=checkbox]")
+    page.check("[data-popover='levels'] input.cgrp-rest[value='exclude']")
+    _ready(page)
+    page.keyboard.press("Escape")
+    until(page, "(s) => ![...document.querySelectorAll(s + ' .cgg-row .cgg-name')].some((e) => e.textContent === 'T cell')", A)
+    page.click(f"{A} .cgg__all")
+    page.wait_for_selector(ALL)
+    page.click(f"{ALL} [data-bulk='freeze']")
+    until(page, "(id) => (window.PanelManager.getPanel(id).getRecipe().groupOverrides || []).length > 0", GA)
+    frozen = _names(page)
+    assert "T cell" not in frozen
+    page.click(f"{A} .az-card[data-index='0'] .az-card__edit")
+    page.check("[data-popover='levels'] .cgrp-level[data-id='c:T cell'] input[type=checkbox]")
+    _ready(page)
+    page.keyboard.press("Escape")
+    until(page, "(s) => [...document.querySelectorAll(s + ' .cgg-row .cgg-name')].some((e) => e.textContent === 'T cell')", A)
+    now = _names(page)
+    body = frozen
+    assert now[:len(body)] == body, "the frozen rows are first, in the frozen order"
+    assert now[len(body)] == "T cell", "the group new to the order lands below them"
+    assert not page.is_visible(f"{_row('T cell')} .cgg-origin"), "and it is automatic: no mark"
+    # a rule makes the frozen places inactive; Manual brings the frozen list back
+    _choose_order(page, "size")
+    _choose_order(page, "manual")
+    assert _names(page)[:len(body)] == body

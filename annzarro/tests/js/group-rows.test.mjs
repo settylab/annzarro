@@ -235,7 +235,7 @@ test('rowDecor: classes, the mark and the title come from the row; an unknown fi
     assert.equal(by.Gone.title, 'Gone: 0 cells; position 1 of 5 Custom: position (first).');
     assert.deepEqual(by.Gone.mark, { kind: 'custom', saved: 'position (first)' });
     assert.ok(by.B.title.endsWith("Custom: position (after 'Gone')."), by.B.title);
-    assert.ok(by.U.title.endsWith('Custom: position.'), 'a pinned anchor says no place: Freeze lists the name and color');
+    assert.ok(by.U.title.endsWith("Custom: position (after 'B')."), 'a pinned place is listed with its place (0.8.2: a partly custom row shows which part is missing)');
     assert.deepEqual(by['Kept one'].mark, { kind: 'custom', saved: 'name' }, 'one mark for every custom group');
     assert.deepEqual(by.Tee.mark, { kind: 'custom', saved: 'name' });
     assert.ok(by.Tee.title.endsWith('Custom: name.') || by.Tee.title.includes('Custom: name.'));
@@ -288,6 +288,30 @@ test('a drop takes the position of the row under the pointer, at every y of the 
 
 test('a drop on a row of a bad index does nothing', () => {
     for (const from of [-1, 3, 4, NaN, undefined]) assert.equal(M.dropSlot({ y: 10, rowHeight: 28, count: 3, from }), null);
+});
+
+// ---------------------------------------------------------------------------------------------- records no row has (0.8.2)
+
+test('missingRows: one row per saved record no row has, with the words of what is saved and the place, word for word', () => {
+    const ord = { missing: [
+        { id: 'k["c:up"]', key: ['c:up'], name: 'up', entry: { name: 'up', key: ['c:up'], label: 'Up-regulated', color: '#d62728' }, anchor: { key: ['c:up'], after: null, pin: true }, saved: ['name', 'colour', 'position'] },
+        { id: 'k["c:neutral"]', key: ['c:neutral'], name: 'neutral', entry: null, anchor: { key: ['c:neutral'], last: true }, saved: ['position'] },
+        { id: 'k["c:x"]', key: ['c:x'], name: 'x', entry: null, anchor: { key: ['c:x'], after: ['c:down'] }, saved: ['position'] }] };
+    const rows = M.missingRows(ord, { nameOfKey: (key) => key.map((id) => id.slice(2)).join(' | ') });
+    assert.deepEqual(rows.map((r) => [r.name, r.label, r.color, r.saved]), [
+        ['up', 'Up-regulated', '#d62728', 'name, color, position (first)'],
+        ['neutral', null, null, 'position (last)'],
+        ['x', null, null, "position (after 'down')"]]);
+    assert.equal(rows[0].id, 'k["c:up"]');
+    assert.deepEqual(M.missingRows({ missing: [] }, {}), []);
+    assert.deepEqual(M.missingRows({}, {}), []);
+});
+
+test('missingRows: the list is cut at 20 rows and says how many more', () => {
+    const missing = Array.from({ length: 25 }, (_, i) => ({ id: `k${i}`, key: [`c:g${i}`], name: `g${i}`, entry: null, anchor: { key: [`c:g${i}`], last: true }, saved: ['position'] }));
+    const cut = M.missingRows({ missing }, {}, { limit: 20 });
+    assert.equal(cut.length, 20);
+    assert.equal(M.missingRows({ missing }, {}).length, 25, 'all of them when no limit is asked');
 });
 
 // ---- the eye (group-eye-toggle-082.md 3) ----

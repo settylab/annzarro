@@ -1183,6 +1183,7 @@ const orderInList = Object.freeze({
         manual: 'Manual', manualSub: (moved, rule) => `${fmt(moved)} moved ${moved === 1 ? 'group' : 'groups'}, the others ${rule}`,
         manualKept: (n) => `${fmt(n)} moved ${n === 1 ? 'group' : 'groups'}, kept`,
         manualOff: 'Move or freeze a group to start a manual order.',
+        manualHeld: (n) => (n === 1 ? '1 moved group is not in these groups' : `${fmt(n)} moved groups are not in these groups`),
         ruleWords: Object.freeze({ default: 'by the factors', reverse: 'by the factors, reversed', size: 'by cells', sizeReverse: 'by cells, fewest first',
             name: 'by name', nameReverse: 'by name, Z to A' }),
         reverse: 'Reverse', reverseTitle: 'Turn the order round',
@@ -1216,7 +1217,7 @@ const orderInList = Object.freeze({
     }),
     bulk: Object.freeze({
         button: 'All groups', buttonTitle: 'Actions on all groups',
-        freezeAll: (n) => `Freeze all (${fmt(n)})`, freezeAllTitle: 'Make every automatic group with cells custom: save its name, color and status, so it stays when the data changes',
+        freezeAll: (n) => `Freeze all (${fmt(n)})`, freezeAllTitle: 'Save the name, color and position of every group, so the list stays as it is when the data changes',
         resetNames: (n) => `Reset group names (${fmt(n)})`, resetNamesTitle: 'Back to the generated names of the groups; their colors stay',
         resetColors: (n) => `Reset group colors (${fmt(n)})`, resetColorsTitle: 'Back to the default colors of the groups; palettes stay',
         turnOn: (n) => `Turn all groups on (${fmt(n)})`, turnOnTitle: 'Show every group that is off',
@@ -1225,7 +1226,7 @@ const orderInList = Object.freeze({
         resetAll: 'Reset all',
         resetAllTitle: 'Every group follows the data again: clears saved names, colors, custom groups and order. Factors and their settings stay',
         dropEmpty: (n) => `Drop all empty groups (${fmt(n)})`, dropEmptyTitle: 'Remove every group with 0 cells that has something saved, and the settings that match no group',
-        off: Object.freeze({ turnOn: 'No group is off', freeze: 'Every group with cells is custom already', names: 'No group has a saved name', colors: 'No group has a saved color',
+        off: Object.freeze({ turnOn: 'No group is off', freeze: 'Every group is frozen already', freezeCap: (need, cap) => `Freeze all would save ${fmt(need)} places, and a grouping keeps ${fmt(cap)}. Drop the groups under Not in these groups first.`, names: 'No group has a saved name', colors: 'No group has a saved color',
             order: 'No order is saved', all: 'Nothing is saved for the groups', empty: 'No empty group has anything saved' }),
         askDrop: (n, m) => `Drop ${[n ? `${fmt(n)} empty ${n === 1 ? 'group' : 'groups'}` : '', m ? `${fmt(m)} ${m === 1 ? 'setting' : 'settings'} that match no group` : ''].filter(Boolean).join(' and ')}? Their names, colors and places go too.`,
         askDropStay: (u) => ` ${fmt(u)} ${u === 1 ? 'level' : 'levels'} of the data stay, with 0 cells.`,
@@ -1268,8 +1269,8 @@ const orderInList = Object.freeze({
         undo: Object.freeze({ off: (name) => `turn off group ${name}`, on: (name) => `turn on group ${name}`, all: 'turn all groups on' })
     }),
     freeze: Object.freeze({
-        item: 'Freeze', itemTitle: 'Make this group custom: save its name, color and status, so it stays when the data changes', reset: 'Reset', drop: 'Drop',
-        said: (name) => `Frozen: ${name}. It keeps its name, color and status.`, undo: (name) => `freeze group ${name}`,
+        item: 'Freeze', itemTitle: "Save this group's name, color and position, so it stays when the data changes", done: 'Its name, color and position are saved already.', reset: 'Reset', drop: 'Drop',
+        said: (name) => `Frozen: ${name}. It keeps its name, color, position and status.`, undo: (name) => `freeze group ${name}`,
         resetSaid: (name) => `Reset ${name}.`, dropSaid: (name) => `Dropped ${name}.`
     }),
     say: Object.freeze({
@@ -1300,6 +1301,11 @@ const orderInList = Object.freeze({
         place: Object.freeze({ first: 'first', last: 'last', after: (name) => `after '${name}'`, missing: (name) => `after '${name}', which is not in this data` }),
         saved: Object.freeze({ name: 'name', colour: 'color', off: 'off', added: 'added', position: 'position', 'level-name': 'level name', 'level-colour': 'level color' }),
         markCustom: 'custom',
+        missingTitle: 'Not in these groups',
+        missingTip: 'Names, colors and places saved for groups that are not in this list now. They apply again when the group is back.',
+        missingRegion: 'Saved for groups not in this list',
+        dropSavedLabel: (name) => `Drop what is saved for ${name}`,
+        moreMissing: (n) => `and ${fmt(n)} more`,
         dropAll: 'Drop all', dropAllTitle: 'Same as All groups, Drop all empty groups',
         dropAllLabel: (n) => `Drop all ${fmt(n)} ${n === 1 ? 'group' : 'groups'} not in these groups`,
         dropLabel: 'Drop', resetLabel: 'Reset', dropTitle: 'Remove this group and what is saved for it',

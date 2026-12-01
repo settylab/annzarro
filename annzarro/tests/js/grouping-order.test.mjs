@@ -515,7 +515,7 @@ test('level renames make a group custom only in a grouping of one factor', () =>
 
 // ============================================================================================ freeze
 
-test('freezeGroup: the key, the shown name and colour written out and no keep, one pinned anchor holds its place, under every rule; a custom group is refused', () => {
+test('freezeGroup: the key, the shown name and colour written out and no keep, one pinned anchor holds its place, under every rule; a frozen group is refused', () => {
     const { recipe, ord } = oneFactor(null);
     const one = O.freezeGroup(recipe, ord, ['c:T']);
     assert.equal(one.count, 1);
@@ -544,9 +544,12 @@ test('freezeGroup: the key, the shown name and colour written out and no keep, o
     assert.deepEqual(sized.patch.order, { by: 'size', mode: 'manual', anchors: [{ key: ['c:B'], after: null, pin: true }] });
     assert.equal(sized.from, 'rule');
 
-    // a group with a name of its own is custom: Freeze is not offered for it
+    // 0.8.2 (order-only custom, 9): a group with a name of its own is partly custom: Freeze fills the rest and keeps the name; a group with nothing
+    // left to save (frozen) is refused
     const renamed = orderOf({ partitionings: [obs('cell_type')], groupOverrides: [{ name: 'B', label: 'Bee' }] }, [{ levels: TYPES.map(c) }], TYPES.map((t, i) => [[c(t)], 10 - i]));
-    assert.equal(O.freezeGroup(renamed.recipe, renamed.ord, ['c:B']), null);
+    const fill = O.freezeGroup(renamed.recipe, renamed.ord, ['c:B']);
+    assert.equal(fill.patch.groupOverrides.find((o) => o.name === 'B').label, 'Bee', 'the saved name is kept');
+    assert.equal(O.freezeGroup(patched(renamed.recipe, fill), readBack(patched(renamed.recipe, fill)), ['c:B']), null, 'frozen: nothing left');
 });
 
 /** The order of a recipe over the standard one-factor reading (for edits that must be read back). */
@@ -580,14 +583,14 @@ test('a frozen group stays attached after a level rename and a new separator, an
     assert.ok(readBack(patched(frozen, back)).all.every((g) => g.origin === 'derived'));
 });
 
-test('freezeAll: every automatic group with cells, one patch of pinned anchors in a chain; custom groups are left as they are', () => {
+test('freezeAll: every group of the list, one patch of pinned anchors in a chain; a group that has a place only is frozen too', () => {
     const { recipe, ord } = oneFactor({ keys: [['c:Mono']] });
     const all = O.freezeAll(recipe, ord);
-    assert.equal(all.count, 3, 'Mono has a place saved: it is custom already');
-    assert.equal(all.patch.groupOverrides.length, 3);
+    assert.equal(all.count, 4, 'Mono has a place saved, nothing else: it is partly custom and Freeze fills it (0.8.2)');
+    assert.equal(all.patch.groupOverrides.length, 4);
     assert.ok(all.patch.groupOverrides.every((o) => o.label && o.key && !('keep' in o)));
-    assert.deepEqual(all.patch.order.anchors, [{ key: ['c:Mono'], after: null }, { key: ['c:B'], after: ['c:Mono'], pin: true },
-        { key: ['c:T'], after: ['c:B'], pin: true }, { key: ['c:NK'], last: true, pin: true }]);
+    assert.deepEqual(all.patch.order.anchors, [{ key: ['c:Mono'], after: null, pin: true }, { key: ['c:B'], after: ['c:Mono'], pin: true },
+        { key: ['c:T'], after: ['c:B'], pin: true }, { key: ['c:NK'], after: ['c:T'], pin: true }]);
     const next = patched(recipe, all);
     assert.equal(O.freezeAll(next, readBack(next)), null, 'nothing left to freeze');
     // under a subset: the same bars and legend, with the groups frozen
@@ -881,11 +884,12 @@ test('each cell of the 2.7.5 table: what each action does to each kind of group'
     assert.equal(dropEmpty['c:A'].origin, 'custom');
     assert.equal(dropEmpty['c:B'].origin, 'custom');
     const freeze = run((r) => O.freezeAll(r, readBackWith(r, levels)));
-    assert.ok(['c:A', 'c:B', 'c:C'].every((k) => freeze[k].origin === (k === 'c:C' ? 'custom' : 'custom')));
+    assert.ok(['c:A', 'c:B', 'c:C'].every((k) => freeze[k].origin === 'custom'));
     assert.equal(freeze['c:C'].saved.includes('colour'), true, 'the group that was automatic is frozen: its colour is written out');
-    assert.deepEqual(freeze['c:A'].saved, ['name', 'colour'], 'a custom group keeps its name and colour; only a moved or a frozen group has a place');
+    // 0.8.2: Freeze all leaves no part of any group automatic: a custom group with cells has its place pinned too
+    assert.deepEqual(freeze['c:A'].saved, ['name', 'colour', 'position'], 'a custom group keeps its name and colour and has its place saved');
     assert.ok(freeze['c:C'].saved.includes('position'), 'a group that is frozen has its place');
-    assert.equal(freeze['c:E1'].origin, 'custom', 'an empty group is not frozen by Freeze all');
+    assert.ok(freeze['c:E1'].saved.includes('position'), 'an empty custom group is frozen too: its place is saved');
 });
 
 function readBackWith(recipe, levels) {

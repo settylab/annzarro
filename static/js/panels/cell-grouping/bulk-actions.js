@@ -5,7 +5,7 @@
  */
 import { createPopover } from '../../ui/popover.js';
 import { VOCABULARY } from '../../utils/vocabulary.js';
-import { bulkActions, freezeAll } from '../../utils/grouping-order.js';
+import { bulkActions, freezeAll, freezeCap, savedGroupCount } from '../../utils/grouping-order.js';
 import { GROUPING_LIMITS } from '../../utils/cell-grouping.js';
 
 const O = VOCABULARY.order;
@@ -17,7 +17,8 @@ const ASK_FREEZE_ABOVE = 300;
 // export-unused-ok: the Node test holds what the dialog and its questions say
 export function savedCounts(ord) {
     const saved = ord.all.filter((g) => !g.small && g.origin !== 'derived');
-    return { saved: saved.length, empty: saved.filter((g) => g.index < 0).length };
+    // the records no row has are saved groups too (an entry, a place, or both)
+    return { saved: saved.length + (ord.missing || []).length, empty: saved.filter((g) => g.index < 0).length };
 }
 
 /** The groups with 0 cells that are the data's own (a one-factor grouping's unused categories): Drop all empty groups leaves them. */
@@ -28,7 +29,7 @@ export function dataLevelsLeft(recipe, ord) {
 
 /** The room the group limit leaves for custom groups. */
 // export-unused-ok: the Node test holds what the dialog and its questions say
-export const freezeRoom = (recipe) => Math.max(0, GROUPING_LIMITS.groups - (Array.isArray(recipe.groupOverrides) ? recipe.groupOverrides.length : 0));
+export const freezeRoom = (recipe) => Math.max(0, GROUPING_LIMITS.groups - savedGroupCount(recipe));
 
 /**
  * The items of the All groups menu as descriptors, in order: `{id, label, sub, enabled, title, off, run}` or `{sep: true}`; `off`
@@ -42,7 +43,9 @@ export function bulkItems(recipe, ord, how) {
     const out = [];
     const add = (id, label, { sub = '', title = '', off = null, run }) => out.push({ id, label, sub, title, off, enabled: !off, run });
     const frozen = acts.freezeAll;
-    add('freeze', B.freezeAll(frozen ? frozen.count : 0), { title: B.freezeAllTitle, off: frozen ? null : B.off.freeze, run: () => how.freezeNow(recipe, ord, room, frozen) });
+    // Freeze all stores one place per row: more than a grouping may hold is refused, and the menu says why
+    const capped = frozen ? freezeCap(recipe, ord) : null;
+    add('freeze', B.freezeAll(frozen ? frozen.count : 0), { title: B.freezeAllTitle, off: capped ? B.off.freezeCap(capped.need, capped.cap) : (frozen ? null : B.off.freeze), run: () => how.freezeNow(recipe, ord, room, frozen) });
     add('turn-on', B.turnOn(acts.turnAllOn ? acts.turnAllOn.count : 0), { title: B.turnOnTitle, off: acts.turnAllOn ? null : B.off.turnOn,
         run: () => how.run(acts.turnAllOn, VOCABULARY.order.off.undo.all, VOCABULARY.order.off.said.all(acts.turnAllOn.count)) });
     out.push({ sep: true });

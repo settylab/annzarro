@@ -89,11 +89,13 @@ test('the status box: no level yet, a refused value, new, existing with cells, e
 test('freezeAll stops at the room it is given, and the room is what the group limit leaves', () => {
     const w = world({ partitionings: [obs('x')], groupOverrides: [{ name: 'K', key: ['c:K'], label: 'k' }] }, [{ levels: ['c:A', 'c:B', 'c:C'] }],
         [[['c:A'], 5], [['c:B'], 4], [['c:C'], 3]]);
-    assert.equal(ORDER.freezeAll(w.recipe, w.ord).count, 3);
+    // 0.8.2: the entry K (a name only, 0 cells) is a record with a part still automatic: it is frozen whatever the room, and the room
+    // is for the rows that have no record at all
+    assert.equal(ORDER.freezeAll(w.recipe, w.ord).count, 4);
     const two = ORDER.freezeAll(w.recipe, w.ord, 2);
-    assert.equal(two.count, 2);
+    assert.equal(two.count, 3);
     assert.deepEqual(two.patch.groupOverrides.filter((o) => o.name !== 'K').map((o) => o.name), ['A', 'B']);
-    assert.equal(ORDER.freezeAll(w.recipe, w.ord, 0), null);
+    assert.equal(ORDER.freezeAll(w.recipe, w.ord, 0).count, 1, 'K alone');
     assert.equal(BA.freezeRoom(w.recipe), CG.GROUPING_LIMITS.groups - 1);
     assert.equal(BA.freezeRoom({}), CG.GROUPING_LIMITS.groups);
 });
