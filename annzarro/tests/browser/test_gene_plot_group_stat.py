@@ -241,6 +241,77 @@ def test_expressed_above_edited_in_the_groupings_methods_sends_one_request(page,
     assert len(new) == 1 and new[0]["thresholds"] == [0.5], new
 
 
+# ------------------------------------------------------------------ 3b: the clip of the z-score mean
+
+def _open_methods(page):
+    page.wait_for_selector(f"{TG} .cgrp-controls .cmeth__toggle", timeout=30000)
+    if not page.locator(POP).is_visible():
+        page.click(f"{TG} .cmeth__toggle")
+        page.locator(POP).wait_for(state="visible")
+
+
+def test_the_clip_edited_in_the_groupings_methods_asks_the_z_score_again_at_the_new_clip_and_reset_restores_ten(page, served):
+    _open(page, served, {G: _plot(color=_stat(stat="zscore_mean")), GA: _grouping()})
+    _wait_colours(page, 40)
+    first = _genes(page)[-1]
+    assert first["transform"] == "zscore" and first["clip"] == 10, first
+    first_colours = [c for c in _colours(page) if c == c]
+    n = len(_genes(page))
+    _open_methods(page)
+    row = f"{POP} [data-param-row='clip']"
+    assert page.locator(row).is_visible()
+    assert "Used by z-score mean." in page.inner_text(row) and "cut at \u00b110" in page.inner_text(row)
+    assert page.is_checked(f"{POP} .cmeth__clipbox") and page.input_value(f"{POP} [data-param='clip']") == "10"
+    assert page.locator(f"{TG} .cmeth__toggle .cmeth__dot").is_hidden() and page.locator(f"{POP} .cmeth__reset").is_disabled()
+    # a number: asked again at it, one undo step, the button says so
+    page.fill(f"{POP} [data-param='clip']", "5")
+    with page.expect_request(_computes_genes):
+        page.press(f"{POP} [data-param='clip']", "Enter")
+    until(page, "(id) => window.PanelManager.getPanel(id).getConfig().clip === 5", GA)
+    new = _genes(page)[n:]
+    assert len(new) == 1 and new[0]["transform"] == "zscore" and new[0]["clip"] == 5, new
+    assert "clipped at \u00b15" in page.get_attribute(f"{TG} .cmeth__toggle", "title")
+    assert page.locator(f"{TG} .cmeth__toggle .cmeth__dot").is_visible()
+    assert page.get_attribute(f"{TG} .cgrp-undo", "title") == "Undo: clip at \u00b15"
+    # a link keeps it: the recipe saved is the recipe opened
+    saved = page.evaluate("() => window.sessionManager.captureView().layout.panelConfigs")
+    assert saved[GA]["clip"] == 5 and "detect_above" not in saved[GA]
+    # off: asked again with no clip; the box keeps its number for when it is switched on again
+    n = len(_genes(page))
+    with page.expect_request(_computes_genes):
+        page.uncheck(f"{POP} .cmeth__clipbox")
+    until(page, "(id) => window.PanelManager.getPanel(id).getConfig().clip === null", GA)
+    new = _genes(page)[n:]
+    assert len(new) == 1 and new[0]["transform"] == "zscore" and "clip" in new[0] and new[0]["clip"] is None, new
+    assert page.input_value(f"{POP} [data-param='clip']") == "5" and page.is_disabled(f"{POP} [data-param='clip']")
+    assert "Not clipped" in page.inner_text(row) and "not clipped" in page.get_attribute(f"{TG} .cmeth__toggle", "title")
+    # on again: the number it had (what was asked at it is kept, so nothing is asked twice)
+    page.check(f"{POP} .cmeth__clipbox")
+    until(page, "(id) => window.PanelManager.getPanel(id).getConfig().clip === 5", GA)
+    # Reset restores 10 and removes the field; the plot is drawn at 10 again (the first reading's colours)
+    page.click(f"{POP} .cmeth__reset")
+    until(page, "(id) => !('clip' in window.PanelManager.getPanel(id).getConfig())", GA)
+    _until_colours(page, first_colours)
+    assert page.locator(f"{POP} .cmeth__reset").is_disabled()
+    assert page.input_value(f"{POP} [data-param='clip']") == "10" and page.locator(f"{TG} .cmeth__toggle .cmeth__dot").is_hidden()
+    # a number that is not one keeps the last valid value and says what is expected
+    page.fill(f"{POP} [data-param='clip']", "zero")
+    page.press(f"{POP} [data-param='clip']", "Enter")
+    assert page.input_value(f"{POP} [data-param='clip']") == "10"
+    assert page.inner_text(f"{row} .cmeth__error") == "Enter a number above 0."
+
+
+@pytest.mark.parametrize("clip", [5, None])
+def test_a_link_with_a_clip_opens_the_z_score_at_it(page, served, clip):
+    _open(page, served, {G: _plot(color=_stat(stat="zscore_mean")), GA: _grouping(clip=clip)})
+    _wait_colours(page, 40)
+    assert [c for c in _genes(page) if c.get("transform") == "zscore"][-1]["clip"] == clip
+    _open_methods(page)
+    assert page.is_checked(f"{POP} .cmeth__clipbox") == (clip is not None)
+    assert page.input_value(f"{POP} [data-param='clip']") == ("5" if clip else "10")
+    assert page.evaluate("(id) => window.PanelManager.getPanel(id).getConfig().clip", GA) == clip
+
+
 # ------------------------------------------------------------------ 4 and 5: a renamed group, a group that is gone
 
 def test_a_renamed_level_keeps_the_colour_and_the_group_is_listed_by_its_new_name(page, served):

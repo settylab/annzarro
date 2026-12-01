@@ -12,6 +12,7 @@ with the release after it. Older releases are listed on
 
 
 ### Changed
+- **The clip of the z-score mean is set in the Methods ▾ of a Cell Grouping and of a Cell Table.** A **Clip at ±** row under **Z-score mean** (10 by default, any number above 0, or off with its box) is the Gene Signature's control. The Cell-Gene Plot's z-score rows and a Gene Plot coloured by a group's z-score mean (or by a Cell Table's cells) are read again at the clip you set, in one undo step, and the button's tooltip says "clipped at ±5" or "not clipped" while it is not 10. Links stay as short as before: the clip is stored only when it is not the default, and an older link reads as 10.
 
 
 ### Fixed

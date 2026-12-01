@@ -294,8 +294,14 @@ places.
 **Methods ▾** (a button in the toolbar) sets how the statistics over a group's cells are computed, for every plot
 that reads the grouping and on every layer. Plots still choose the statistic and the layer themselves; nothing here
 limits what they can pick. The pop-over lists each statistic with its definition: **Z-score mean**, **Mean**, **Fraction of
-cells**, **Mean of expressing cells**, **Sum** and **SD**. Under the two that count expressing cells sits their one parameter:
+cells**, **Mean of expressing cells**, **Sum** and **SD**. Two statistics have parameters of their own, listed under them:
 
+- **Clip at ±** (under **Z-score mean**; 10 by default, any number above 0, or off): each gene's z-score is cut at plus and
+  minus this value before the average, so one rare gene cannot dominate it. It is the Gene Signature's control, with
+  the same words ({doc}`gene-signature`). Untick the box to leave the z-scores unclipped; the number is kept for when you
+  tick it again. Only the z-score mean reads it: the Cell-Gene Plot's z-score rows and a Gene Plot coloured by a group's
+  z-score mean are asked again at the new clip. A Cell Table's **Methods ▾** has the same row for the z-score mean of
+  its cells.
 - **Expressed above** (0 by default, any number from 0 up): a cell counts as expressing when its value is above it.
   Type a number and press **Enter**, or leave the box; a value that is not a number from 0 up is refused with the
   reason and the box goes back to the value in force.
@@ -305,7 +311,7 @@ them), and every Cell-Gene Plot on the grouping reads its genes again at the new
 plot sets its own ({doc}`cell-gene-plot`). The foot of the pop-over says which plots read the grouping and with what
 ("Used by: Cell-Gene Plot 1 (mean · logged, fraction of cells · counts)"), and **Reset to defaults** puts every parameter
 back. While a parameter is not at its default the button carries a dot and its tooltip names the setting
-("expressed above 2"). **Escape**, the **×** or a click outside closes the pop-over; opening it moves nothing in the
+("expressed above 2", "clipped at ±5", "not clipped"). **Escape**, the **×** or a click outside closes the pop-over; opening it moves nothing in the
 panel.
 
 Names are made in the browser from the levels and their renames; two groups that end up with the same name get
