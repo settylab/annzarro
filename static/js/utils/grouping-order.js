@@ -20,6 +20,7 @@ import { RESERVED, parseLevelId, groupLevelId, canonLabel } from './level-id.js'
 import { GROUPING_LIMITS, generatedGroupNames, groupNames, keyNamer, levelLabeller } from './cell-grouping.js';
 import { groupOverridesOf } from './group-overrides.js';
 import { VOCABULARY } from './vocabulary.js';
+import { limit } from './limits.js';
 import { keyText, isSmallKey, normalizeOrder, normalizeFactorOrder, ruleOf, validKey, anchorsOf, isManual } from './order-schema.js';
 import { resolveAnchors, anchorsOfOrder } from './order-anchors.js';
 import { isColourString } from './uns-palette.js';
@@ -914,12 +915,28 @@ function frozenOrder(recipe, ord) {
 }
 
 /**
+ * Whether Freeze all would store more places than the groups limit lets a grouping keep: one anchor per row of the list, and the
+ * anchors of the saved records no row has stay in front. The limit is the one in force (`limit('groups')`, the administrator's).
+ * @returns {?{need: number, cap: number}} null when it fits
+ */
+export function freezeCap(recipe, ord) {
+    const rows = new Set(ord.all.filter((g) => !g.small).map((g) => keyText(g.key)));
+    const held = (ord.order.anchors || []).filter((a) => !rows.has(keyText(a.key))).length;
+    const need = rows.size + held;
+    const cap = limit('groups');
+    return need > cap ? { need, cap } : null;
+}
+
+/**
  * Freeze all (2.7.2, order-only-custom-082.md 9): every row but the collected small group that has a part still automatic, empty
  * rows included, and the whole order as a pinned chain. The group limit counts saved groups: every row that has a record is frozen
  * and, of those that have none, the first `max` in list order. Missing records are left as they are.
  */
 // export-unused-ok: WP-C's bulk menu
-export function freezeAll(recipe, ord, max = Infinity) {
+export function freezeAll(recipe, ord, max = Infinity, { check = true } = {}) {
+    // never write more places than a grouping may hold: the normalizer cuts the stored list at the groups limit, and a cut chain would
+    // put the groups after the cut under the rule on the next load (the menu says why Freeze all is off instead, `freezeCap`)
+    if (check && freezeCap(recipe, ord)) return null;
     const todo = ord.all.filter((g) => !g.small && unsavedParts(g, ord).length);
     let room = Math.max(0, max);
     const groups = todo.filter((g) => {
@@ -1168,5 +1185,5 @@ export function resetAll(recipe) {
 // export-unused-ok: WP-C's bulk menu
 export function bulkActions(recipe, ord) {
     return { resetNames: resetGroupNames(recipe), resetColors: resetGroupColors(recipe), resetOrder: resetOrder(recipe),
-        resetAll: resetAll(recipe), dropEmpty: dropEmptyGroups(recipe, ord), freezeAll: freezeAll(recipe, ord), turnAllOn: turnAllOn(recipe) };
+        resetAll: resetAll(recipe), dropEmpty: dropEmptyGroups(recipe, ord), freezeAll: freezeAll(recipe, ord, Infinity, { check: false }), turnAllOn: turnAllOn(recipe) };
 }

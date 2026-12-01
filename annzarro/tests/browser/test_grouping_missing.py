@@ -170,3 +170,17 @@ def test_an_unticked_level_lists_its_moved_group_as_not_in_these_groups(page):
     _ready(page)
     until(page, "(s) => !document.querySelector(s + ' .cgg__inactive') || document.querySelector(s + ' .cgg__inactive').hidden", A)
     assert _custom_marks(page) == ["T cell"]
+
+
+def test_a_saved_view_with_more_places_than_the_limit_loads_and_lists_the_first_ones(page):
+    # 2,500 stored places of a key no row has (two ids on a one-factor grouping): the normalizer keeps 2,000; the view loads, the list is cut at 20
+    anchors = [{"key": [f"c:ghost{i}", "c:x"], "last": True} for i in range(2500)]
+    _start(page, order={"mode": "manual", "anchors": anchors})
+    until(page, "(s) => !!document.querySelector(s + ' .cgg__inactive') && !document.querySelector(s + ' .cgg__inactive').hidden", A)
+    assert len(_missing(page)) == 20
+    assert page.inner_text(f"{BOX} .cgg-inactive-more") == "and 1,980 more"
+    assert len(_recipe(page)["order"]["anchors"]) == 2000
+    names = page.evaluate("(s) => [...document.querySelectorAll(s + ' .cgg-row .cgg-name')].map((e) => e.textContent)", A)
+    assert names[:3] == ["B cell", "T cell", "NK cell"], "every group is listed, in its place"
+    _drop_all(page)
+    assert _recipe(page).get("order") is None

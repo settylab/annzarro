@@ -5,7 +5,7 @@
  */
 import { createPopover } from '../../ui/popover.js';
 import { VOCABULARY } from '../../utils/vocabulary.js';
-import { bulkActions, freezeAll, savedGroupCount } from '../../utils/grouping-order.js';
+import { bulkActions, freezeAll, freezeCap, savedGroupCount } from '../../utils/grouping-order.js';
 import { GROUPING_LIMITS } from '../../utils/cell-grouping.js';
 
 const O = VOCABULARY.order;
@@ -43,7 +43,9 @@ export function bulkItems(recipe, ord, how) {
     const out = [];
     const add = (id, label, { sub = '', title = '', off = null, run }) => out.push({ id, label, sub, title, off, enabled: !off, run });
     const frozen = acts.freezeAll;
-    add('freeze', B.freezeAll(frozen ? frozen.count : 0), { title: B.freezeAllTitle, off: frozen ? null : B.off.freeze, run: () => how.freezeNow(recipe, ord, room, frozen) });
+    // Freeze all stores one place per row: more than a grouping may hold is refused, and the menu says why
+    const capped = frozen ? freezeCap(recipe, ord) : null;
+    add('freeze', B.freezeAll(frozen ? frozen.count : 0), { title: B.freezeAllTitle, off: capped ? B.off.freezeCap(capped.need, capped.cap) : (frozen ? null : B.off.freeze), run: () => how.freezeNow(recipe, ord, room, frozen) });
     add('turn-on', B.turnOn(acts.turnAllOn ? acts.turnAllOn.count : 0), { title: B.turnOnTitle, off: acts.turnAllOn ? null : B.off.turnOn,
         run: () => how.run(acts.turnAllOn, VOCABULARY.order.off.undo.all, VOCABULARY.order.off.said.all(acts.turnAllOn.count)) });
     out.push({ sep: true });

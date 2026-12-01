@@ -1218,7 +1218,7 @@ const orderInList = Object.freeze({
         resetAll: 'Reset all',
         resetAllTitle: 'Every group follows the data again: clears saved names, colors, custom groups and order. Factors and their settings stay',
         dropEmpty: (n) => `Drop all empty groups (${fmt(n)})`, dropEmptyTitle: 'Remove every group with 0 cells that has something saved, and the settings that match no group',
-        off: Object.freeze({ turnOn: 'No group is off', freeze: 'Every group is frozen already', names: 'No group has a saved name', colors: 'No group has a saved color',
+        off: Object.freeze({ turnOn: 'No group is off', freeze: 'Every group is frozen already', freezeCap: (need, cap) => `Freeze all would save ${fmt(need)} places, and a grouping keeps ${fmt(cap)}. Drop the groups under Not in these groups first.`, names: 'No group has a saved name', colors: 'No group has a saved color',
             order: 'No order is saved', all: 'Nothing is saved for the groups', empty: 'No empty group has anything saved' }),
         askDrop: (n, m) => `Drop ${[n ? `${fmt(n)} empty ${n === 1 ? 'group' : 'groups'}` : '', m ? `${fmt(m)} ${m === 1 ? 'setting' : 'settings'} that match no group` : ''].filter(Boolean).join(' and ')}? Their names, colors and places go too.`,
         askDropStay: (u) => ` ${fmt(u)} ${u === 1 ? 'level' : 'levels'} of the data stay, with 0 cells.`,
