@@ -131,7 +131,8 @@ def test_add_set_builds_levels_and_a_condition_in_place_each_one_step(page, serv
     page.click(f"{S} .ccnt-sets__add")
     kinds = page.evaluate("""(s) => [...document.querySelectorAll(s + ' .cgrp-add-menu .cgrp-add-item')].map(b => [b.dataset.entry, b.firstChild.textContent, b.querySelector('.cgrp-add-item__src').textContent])""", S)
     assert kinds == [["table", "Cell table…", "table"], ["boolean", "Boolean column…", "obs"], ["levels", "Levels of a column…", "obs"],
-                     ["condition", "Condition on a number…", "obs, layer"], ["group", "Group of a grouping…", "grouping"]]
+                     ["condition", "Condition on a number…", "obs, layer"], ["group", "Group of a grouping…", "grouping"],
+                     ["neighbors", "Neighbors of a cell…", "obsp"]]
     page.keyboard.press("Escape")
     assert page.locator(f"{S} .cgrp-add-menu").is_hidden() and page.evaluate("(s) => document.activeElement === document.querySelector(s + ' .ccnt-sets__add')", S)
 
@@ -398,8 +399,8 @@ def test_the_add_menus_close_on_an_outside_click_keep_the_focus_there_and_leave_
     assert page.evaluate("() => window.__pd") == base, "none after it closes"
     # a press on another control closes it and the focus goes to that control, not back to the button
     page.click(f"{S} .ccnt-sets__add")
-    page.focus(f"{S} .ccnt-labels")
-    page.click(f"{S} .ccnt-labels")
+    page.focus(f"{S} .ccnt-mode")
+    page.click(f"{S} .ccnt-mode")       # above the list: the menu, now of six kinds, lies over the controls below it
     page.keyboard.press("Escape")
     until(page, "(s) => document.querySelector(s + ' .cgrp-add-menu').hidden", S)
     assert page.evaluate("(s) => document.activeElement !== document.querySelector(s + ' .ccnt-sets__add')", S)

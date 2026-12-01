@@ -258,6 +258,12 @@ In the *Sets* modes, **Sets** replaces X and Y. **Add set ▾** is a button with
 | **Levels of a column…** | Its category is one of those chosen |
 | **Condition on a number…** | Its value of a source is `>`, `≥`, `<` or `≤` a number |
 | **Group of a grouping…** | It is in that group of a {doc}`cell-grouping` |
+| **Neighbors of a cell…** | Its value in a cell's row of an obsp matrix is above zero: it is one of that cell's neighbors |
+
+**Neighbors of a cell…** takes what a Cell Grouping's factor of the same name takes: an obsp matrix and a cell name, with **Use focused cell**
+to fill the box. The set is the cells that have a value in that cell's row, which for a neighbor graph's connectivities or distances is the
+cell's neighbors; it is named "Neighbors of CELL0005 (connectivities)" until you rename it. It is refused on a dataset over
+`limits.obsp_source_max_cells` cells, in the same words as a Cell Grouping's Neighbors factor.
 
 Each set is one compact line, laid out like a level of a Cell Grouping: a **color swatch**, its **letter**, its name,
 its cells, its share of the cells shown (the splitting ratio, written as in the group list: "7.6%") and one **Remove**
@@ -293,8 +299,8 @@ pie's **Labels** and **Names** are:
   A on the left, B on the right and C below, so switching the option off and on leaves each set on its side. A region with no cells is never drawn
   with any area. A sentence under the plot always says how well the areas follow the counts: "Areas match the counts within 1% of the
   cells in the sets.", or, when some regions are off, "Areas are approximate, within 4% of the cells in the sets. Drawn too large:
-  A only. Drawn too small: A and B only." A region drawn too large or too small carries a **†**, and its hover gives the share of
-  the area it is drawn with. A region that is too small to hold its count inside it shows the count on a line beside the diagram, so no
+  A only. Drawn too small: A and B only." A region drawn too large or too small carries a **†**, and the sentence begins "† marks a region drawn off scale." (only
+  when a † is shown); its hover gives the share of the area it is drawn with. A region that is too small to hold its count inside it shows the count on a line beside the diagram, so no
   count is dropped. When circles can be laid out but cannot follow the counts well (more than 5% of the cells in the sets), the
   strip says **Poor fit**, and **Show equal circles** turns the option off in one step you can undo. When some regions with cells
   cannot be drawn at all, the strip says **Regions not drawn** and the sentence lists them with their cells. When no layout of circles
