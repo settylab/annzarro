@@ -222,13 +222,6 @@ def test_a_large_plot_hides_a_group_by_its_stored_key_with_a_restyle(page, large
     assert lv._stored(page) == ['["c:NK cell"]']
     assert page.evaluate("""(t) => { const gd = document.querySelector(t + ' .js-plotly-plot'); return gd.data.find((d) => d.meta === 'az-points').x === window.__x; }""", C), "no new points"
     assert len(page.calls) == asked, "no request"
-    # the list is there too, and the same state
-    page.wait_for_selector(f"{C} .az-levels-btn:not([hidden])")
-    page.click(f"{C} .az-levels-btn")
-    page.wait_for_selector("[data-popover='plot-levels'] .az-plot-levels__row")
-    ticks = page.evaluate("""() => Object.fromEntries([...document.querySelectorAll("[data-popover='plot-levels'] .az-plot-levels__row")]
-        .map((r) => [r.querySelector('.az-plot-levels__name').textContent, r.querySelector('input').checked]))""")
-    assert list(ticks) == sorted(TYPES) and ticks["NK cell"] is False and ticks["B cell"] is True, ticks
 
 
 def test_a_hidden_list_means_the_same_in_a_regular_and_a_large_plot(page, large_served, served):
@@ -250,7 +243,7 @@ def test_a_hidden_list_means_the_same_in_a_regular_and_a_large_plot(page, large_
         assert page.evaluate(hidden, C) == ["NK cell"], label
 
 
-def test_a_large_plot_says_how_many_cells_the_unticked_color_levels_leave_undrawn(page, large_served):
+def test_a_large_plot_says_how_many_cells_the_hidden_legend_entries_leave_undrawn(page, large_served):
     from annzarro.tests.browser import test_cell_plot_levels as lv
     _open(page, large_served, {P: _plot(color=by(GA)), GA: _grouping()}, open_ids=(P, GA))
     _wait_legend(page, TYPES)

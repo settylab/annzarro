@@ -143,14 +143,3 @@
 .az-popover--peek { visibility: hidden; }
 .az-popover--peek .az-peek-line { visibility: visible; background: var(--az-surface); border-radius: 6px; box-shadow: var(--az-popover-shadow); }
 .az-popover--peek .az-peek-line * { visibility: inherit; }
-
-/* A Cell Plot's Choose groups / Choose levels list (plot-utilities/level-chooser.js) */
-.az-plot-levels__bar { display: flex; gap: 6px; margin: 6px 0; }
-.az-plot-levels__list { max-height: 260px; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; }
-.az-plot-levels__row { display: flex; align-items: center; gap: 6px; margin: 0; padding: 2px 4px; border-radius: 3px; cursor: pointer; }
-.az-plot-levels__row:hover { background: var(--az-hover-bg, rgba(127, 127, 127, 0.12)); }
-.az-plot-levels__row--empty { opacity: 0.6; }
-.az-plot-levels__swatch { width: 12px; height: 12px; border-radius: 2px; flex: none; border: 1px solid rgba(127, 127, 127, 0.5); }
-.az-plot-levels__name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.az-plot-levels__n { flex: none; font-size: 0.85em; opacity: 0.7; }
-.az-plot-levels__open { margin-top: 6px; }

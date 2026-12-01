@@ -10,6 +10,8 @@
  */
 import { legendKey } from '../../utils/legend-entries.js';
 import { hiddenOf, toggledLevel, isolatedLevel } from '../../utils/hidden-levels.js';
+import { VOCABULARY } from '../../utils/vocabulary.js';
+import { restateLevelsGap } from '../../utils/panel-surface.js';
 
 const PROXY = 'az-legend';
 const POINTS = 'az-points';
@@ -24,7 +26,7 @@ function levelEntries(gd) {
 }
 
 /** Restyle `visible` of every level trace of `gd` to what `hidden` says. */
-export function showLevels(gd, hidden) {
+function showLevels(gd, hidden) {
     const at = []; const visible = [];
     gd.data.forEach((t, i) => {
         if (!t || (t.meta !== PROXY && t.meta !== POINTS) || t.visible === false) return;
@@ -41,10 +43,53 @@ function setting(panel) {
     return color && color.type && color.type !== 'none' ? color : null;
 }
 
+/** The tally of a plot's cells per category, kept for the cells array it was made from. */
+const _tally = new WeakMap();
+function tallyOf(data) {
+    let t = _tally.get(data.color);
+    if (!t) {
+        t = new Map();
+        for (const v of data.color) t.set(v, (t.get(v) || 0) + 1);
+        _tally.set(data.color, t);
+    }
+    return t;
+}
+
+/** How many cells the hidden entries hold: a regular plot from the cells it holds, a large plot from the points of the entries' traces. */
+function hiddenCells(gd, panel, hidden) {
+    if (gd.__isLarge) {
+        let n = 0;
+        for (const t of gd.data || []) if (t && t.meta === POINTS && hidden.has(legendKey(t))) n += (t.x && t.x.length) || 0;
+        return n;
+    }
+    const data = typeof panel.getPlotData === 'function' ? panel.getPlotData() : null;
+    if (!data || data.colorType !== 'categorical' || !Array.isArray(data.colorCategories) || !Array.isArray(data.color)) return 0;
+    const ids = Array.isArray(data.colorIds) && data.colorIds.length === data.colorCategories.length ? data.colorIds : data.colorCategories;
+    const tally = tallyOf(data);
+    let n = 0;
+    data.colorCategories.forEach((name, i) => { if (hidden.has(ids[i])) n += tally.get(name) || 0; });
+    return n;
+}
+
+/**
+ * The status bar says how many cells the hidden legend entries leave undrawn (reason `levels`): the list is stored, so a plot
+ * opened from a link draws fewer points and the count says so. Asked at every paint of the strip (utils/panel-surface.js), so it
+ * follows a change of the Color row too.
+ */
+function levelsGapOf(gd, panelId) {
+    return () => {
+        const panel = panelOf(panelId);
+        const color = panel && setting(panel);
+        const hidden = new Set(color ? hiddenOf(color) : []);
+        const count = hidden.size ? hiddenCells(gd, panel, hidden) : 0;
+        return count > 0 ? { count, detail: VOCABULARY.legendHide.notDrawn(color.label || '') } : null;
+    };
+}
+
 function write(gd, panel, list) {
     if (typeof panel.setHiddenLevels !== 'function' || !panel.setHiddenLevels('color', list)) return false;
     showLevels(gd, new Set(list));
-    if (typeof gd.__azLevelsChanged === 'function') gd.__azLevelsChanged();
+    restateLevelsGap(gd);
     return true;
 }
 
@@ -94,6 +139,7 @@ export function watchLegendLevels(gd, panelId) {
         }
     };
     _listeners.set(gd, fns);
+    restateLevelsGap(gd, levelsGapOf(gd, panelId));
     gd.on('plotly_legendclick', fns.click);
     gd.on('plotly_legenddoubleclick', fns.dbl);
 }

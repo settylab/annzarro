@@ -83,21 +83,22 @@ function coerce(coverage, unit) {
 }
 
 /**
- * The coverage with the cells the Color row's unticked levels hide (`host.__azLevelsGap`: `{count, detail}`, set by
- * plot-utilities/levels-button.js): an entry greyed in the legend is not drawn, and the strip says how many cells that is, with a reason
- * of its own, as an axis row's unticked levels do (utils/coverage.js `levels`). Nothing is read again.
+ * The coverage with the cells the Color row's hidden legend entries leave undrawn. `host.__azLevelsGap` is a function returning
+ * `{count, detail}` or null (plot-utilities/legend-levels.js): asked at every paint, so it is never older than the list it reads. The gap
+ * is a reason of its own (`levels`); nothing is read again.
  */
 function withLevelsGap(host, base) {
-    const gap = host && host.__azLevelsGap;
+    const ask = host && host.__azLevelsGap;
+    const gap = typeof ask === 'function' ? ask() : null;
     if (!gap || !(gap.count > 0) || typeof base.shown !== 'number' || typeof base.total !== 'number') return base;
     return new Coverage({ shown: Math.max(0, base.shown - gap.count), total: base.total, unit: base.unit, role: base.role,
         gaps: [...base.gaps, { reason: GAP.FILTERED, detail: gap.detail, source: 'levels', count: gap.count, kind: 'levels' }] });
 }
 
-/** The strip states the Color row's hidden levels now (their cells are not drawn), with no new draw. Null `gap`: none are hidden. */
-export function restateLevelsGap(host, gap) {
+/** Paint the strip again from the coverage it holds, with the Color row's hidden legend entries counted now. */
+export function restateLevelsGap(host, ask) {
     if (!host) return;
-    host.__azLevelsGap = gap && gap.count > 0 ? gap : null;
+    if (ask !== undefined) host.__azLevelsGap = ask;
     if (!stripAnchor(host)) return;
     const s = stateOf(host);
     if (!s.baseCoverage) return;
