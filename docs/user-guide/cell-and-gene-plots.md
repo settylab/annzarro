@@ -168,7 +168,7 @@ grouping's levels change what the group is made of, the plot keeps colouring by 
 with **Keep** (follow the new labels) and **Choose another**; when the key is no longer a group the plot says "No longer
 a group", asks for nothing, and offers **Choose another**. A group of a large dataset that is stored in scattered
 places can cost a read of the whole matrix: the plot then asks first, or says it was refused with the reason (the server's
-limits, {ref}`http-cell-groups-genes`). Two axes on the same group, layer and threshold share one request. A Cell Plot does not offer Cell groupings as a layer's items: it takes a grouping as a colour, axis or hover source ({doc}`cell-grouping`).
+limits, {ref}`http-cell-groups-genes`). Two axes on the same group, layer and threshold share one request. A Cell Plot does not offer Cell groupings as a layer's items: it takes a grouping as a colour, axis or hover source, chosen as **grouping** at the top level of the source menu, last, beside obs ({doc}`cell-grouping`).
 
 If a panel names a source the open dataset does not have (a view made for another dataset, or a
 column that was removed), the drop-down keeps the name and marks it "(not in this dataset)", and

@@ -230,7 +230,7 @@ the probability matters only for the 3,296 cells that change less.
 
 4. Back in **List**, name the two called groups: double-click a name (or the ✎ beside it) and type "gained with age"
    and "lost with age". Click a group's colour swatch to set its colour: red and blue, and two greys for the others.
-5. Colour a UMAP by the grouping: **Color**, under **Cell groupings**, "Age call".
+5. Colour a UMAP by the grouping: **Color**, choose **grouping**, then "Age call".
 
 ```{figure} ../_static/screens/tutorials/comp-call.png
 :class: screenshot

@@ -96,20 +96,17 @@ def test_cells_in_no_group_read_not_in_any_group_in_large_plot_mode(page, large_
 def test_a_grouping_is_not_an_axis_of_a_large_plot(page, large_served):
     _open(page, large_served, {P: _plot(color=by(GA)), GA: _grouping()})
     _wait_legend(page, TYPES)
+    entry = """([t, a]) => { const o = [...document.querySelector(`${t} select.axis-type-select[data-axis="${a}"]`).options].find(o => o.value === 'grouping');
+        return o ? [o.disabled, o.getAttribute('title')] : null; }"""
+    # the `grouping` entry of the first select is greyed on x and y with the reason, and enabled on color
     for axis in ("x", "y"):
         _menus(page, axis)
-        page.select_option(f'{C} select.axis-type-select[data-axis="{axis}"]', "layer")
-        sel = f'{C} select.axis-column-select[data-axis="{axis}"]'
-        until(page, "([s]) => !!document.querySelector(s) && [...document.querySelector(s).options].some(o => o.value.includes('cell-group'))", [sel])
-        state = page.evaluate("""(s) => [...document.querySelector(s).options].filter(o => o.value.includes('cell-group'))
-            .map(o => [o.disabled, o.getAttribute('title')])""", sel)
-        assert state and all(d and t == "A grouping can color a large plot, not be one of its axes." for d, t in state), (axis, state)
-    # colour is the one axis a grouping has in large-plot mode
+        until(page, f"([t, a]) => {{ const f = {entry}; return !!f([t, a]) && f([t, a])[0] === true; }}", [C, axis])
+        state = page.evaluate(entry, [C, axis])
+        assert state == [True, "A grouping can color a large plot, not be one of its axes."], (axis, state)
     _menus(page, "color")
-    page.select_option(f'{C} select.axis-type-select[data-axis="color"]', "layer")
-    sel = f'{C} select.axis-column-select[data-axis="color"]'
-    until(page, "([s]) => !!document.querySelector(s) && [...document.querySelector(s).options].some(o => o.value.includes('cell-group'))", [sel])
-    assert page.evaluate("""(s) => [...document.querySelector(s).options].filter(o => o.value.includes('cell-group')).every(o => !o.disabled)""", sel)
+    assert page.evaluate(entry, [C, "color"])[0] is False, "colour is the one axis a grouping has in large-plot mode"
+    assert page.input_value(f'{C} select.axis-type-select[data-axis="color"]') == "grouping"
 
 
 # ------------------------------------------------------------------ 2. the memory guard

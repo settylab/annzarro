@@ -190,7 +190,7 @@ export function createControls({ D, id, model, on }) {
     function wireSelects(row, stored, apply) {
         // a row that takes groups (not a number) has the `grouping` entry: a cell grouping or a cell table (UX 4.6)
         const use = () => ({ grouping: !row.numeric });
-        const setup = () => on.setupAxis(row.element, row.axis, row.setting, row.roles, { numeric: !!row.numeric, aggLabel: row.aggLabel || null, grouping: !row.numeric });
+        const setup = () => on.setupAxis(row.element, row.axis, row.setting, row.roles, { numeric: !!row.numeric, aggLabel: row.aggLabel || null, grouping: !row.numeric, tables: true });
         const remember = (type, key, column) => {
             const h = row.setting.history;
             h[type] = { ...(h[type] || {}), key, columns: { ...((h[type] && h[type].columns) || {}), [key]: column } };
@@ -205,9 +205,7 @@ export function createControls({ D, id, model, on }) {
             remember(was.type, was.key, was.column);
             if (now === GROUPING_ENTRY) {
                 // the row takes the grouping or table it held last, else the first there is; with none, it waits for a pick
-                const taken = groupingEntry().first(s.history);
-                clearSetting(s);
-                Object.assign(s, { type: taken.type, key: taken.key, column: '' });
+                const taken = groupingEntry().enter(s, { tables: true });
                 setup();
                 if (taken.key) apply(sourceFromSetting(s));
                 return;
@@ -239,16 +237,8 @@ export function createControls({ D, id, model, on }) {
             const s = row.setting;
             if (row.column.__aggregate && !row.numeric && isGroupingSetting(s)) {
                 // the item select of the `grouping` entry: a grouping, a cell table, or "New grouping…" (it opens beside this plot and the row takes it)
-                const picked = groupingEntry().parse(row.column.value);
-                if (!picked) { setup(); return; }
-                let next = picked;
-                if (picked.make) {
-                    next = groupingEntry().make(id);
-                    if (!next) { setup(); return; }
-                }
-                remember(s.type, s.key, s.column);
-                clearSetting(s);
-                Object.assign(s, { type: next.type, key: next.key, column: '' });
+                const next = groupingEntry().pick(s, row.column.value, id, { tables: true });
+                if (!next) { setup(); return; }
                 setup();
                 apply(sourceFromSetting(s));
                 return;
