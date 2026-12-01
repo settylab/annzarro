@@ -10,7 +10,7 @@ import {
     normalizePlotOptions, OPTION_DEFAULTS, DEFAULT_MARGINS, tickMarksOn, tickKeys, axisPaths,
     colorbarPosition, colorbarExtras, linkedMargins, niceLength, formatLength, scaleBar, scaleBarActive,
     replaceScaleBar, SCALE_BAR, presetChanges, applyPreset, pickStyle, adoptStyle, STYLE_KEYS,
-    PUBLICATION_FONT, exportOptions, EXPORT_DEFAULTS
+    PUBLICATION_FONT, exportOptions, EXPORT_DEFAULTS, defaultLook
 } from '../../../static/js/panels/plot-utilities/plot-options.js';
 
 const roundTrip = (o) => JSON.parse(JSON.stringify(o));
@@ -76,7 +76,7 @@ test('tick keys: marks, labels and count per axis; 2D and 3D axes', () => {
     const off = tickKeys({ showSpikes: false }, axisPaths({ z: {} }));
     assert.deepEqual(['x', 'y', 'z'].map((a) => off[`scene.${a}axis.showspikes`]), [false, false, false]);
     assert.equal('xaxis.showspikes' in tickKeys({ showSpikes: false }, axisPaths({})), false);
-    for (const n of ['default', 'publication', 'bare']) assert.equal('showSpikes' in presetChanges(n), false, n);
+    for (const n of ['default', 'publication', 'bare']) assert.equal(presetChanges(n).showSpikes, true, n);
     assert.equal(keys['scene.xaxis.showticklabels'], false);
 });
 
@@ -213,11 +213,12 @@ test('presets: default restores the look, publication is white, gridless, sparse
     assert.equal(s.showScaleBar, false);          // the scale bar is not part of the preset
 });
 
-test('publication does not touch the scale bar', () => {
-    assert.equal('showScaleBar' in presetChanges('publication'), false);
+test('publication sets the scale bar too (its default: off), like every other option of the look', () => {
+    // operator, 2026-11-30: "The presets should set all values, right? Even if they match the defaults"
+    assert.equal(presetChanges('publication').showScaleBar, false);
     const s = normalizePlotOptions({ showScaleBar: true, equalAspect: true });
     applyPreset(s, 'publication');
-    assert.equal(s.showScaleBar, true);
+    assert.equal(s.showScaleBar, false);
     assert.deepEqual(presetChanges('nope'), {});
 });
 
@@ -282,10 +283,14 @@ test('Bare: only the points, through the options Plot Options has; Default undoe
     assert.equal(bare.showScaleBar, false);
     assert.equal('bare' in bare, false, 'no state of its own that hides the axes');
     for (const k of ['showGrid', 'showZeroLines', 'showAxisTitles', 'showAxisLabels', 'showAxisLines', 'showTickMarks']) assert.equal(bare[k], false, k);
-    for (const k of ['bgColor', 'textColor', 'pointSize', 'pointOpacity', 'color', 'x', 'y', 'fontSize']) assert.equal(k in bare, false, k);   // kept
+    // every option of the look is set, the default where Bare says nothing (the data, the point size and opacity are not of the look)
+    for (const k of ['pointSize', 'pointOpacity', 'color', 'x', 'y']) assert.equal(k in bare, false, k);
+    for (const k of Object.keys(defaultLook())) assert.ok(k in bare, `Bare sets ${k}`);
+    assert.equal(bare.fontSize, 12);
+    assert.equal(bare.showSpikes, true, 'the hover spikes stay on');
     const s = { bgColor: '#123456', pointSize: 3, margins: { l: 80, r: 80, t: 80, b: 60, pad: 4 }, showLegend: true };
     applyPreset(s, 'bare');
-    assert.equal(s.bgColor, '#123456');
+    assert.equal('bgColor' in s, false, 'the background follows the theme again: the default');
     assert.equal(s.pointSize, 3);
     const keys = tickKeys(s, ['xaxis', 'scene.zaxis']);
     assert.equal('xaxis.visible' in keys, false, 'the axes are never hidden as a whole');

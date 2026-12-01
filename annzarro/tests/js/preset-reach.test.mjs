@@ -64,3 +64,57 @@ test('Default sets nothing but defaults: every control reads its default', () =>
 test('no preset leaves a state that hides a whole axis (an axis `visible`)', () => {
     for (const name of ['default', 'publication', 'bare']) assert.equal('bare' in PO.presetChanges(name), false, name);
 });
+
+// ---- every preset is complete ----
+// Operator, 2026-11-30: "The presets should set all values, right? Even if they match the defaults, since we do not know what the user might
+// have changed." A preset sets every option of the look (the Export section's size and scale excepted, and a view such as Flip, which is
+// not a look): its value, or else the default. So the result is the same whatever was set before.
+
+import { altValue, writeField } from './helpers/plot-figures.mjs';
+
+const look = (f) => f.section !== 'export' && f.look !== false && f.copy !== false;
+const FRESH = { 'cell-count': { version: 1, mode: 'bar', x: { source: { type: 'obs', key: 'a' } } }, 'cell-gene': { mode: 'dots' } };
+
+test('Cell-Gene and Count: a preset on a plot with every option changed equals the preset on a fresh plot', () => {
+    for (const kind of ['cell-count', 'cell-gene']) {
+        for (const name of PRESETS) {
+            let dirty = JSON.parse(JSON.stringify(FRESH[kind]));
+            for (const f of fieldsOf(kind).filter(look)) dirty = writeField(dirty, f, altValue(f, kind, dirty), kind);
+            const a = applyPreset(dirty, name, kind);
+            const b = applyPreset(FRESH[kind], name, kind);
+            for (const f of fieldsOf(kind).filter(look)) {
+                assert.deepEqual(readField(a, f, kind), readField(b, f, kind), `${kind} / ${name}: ${f.id} keeps what was set before`);
+            }
+        }
+    }
+});
+
+test('Cell Plot and Gene Plot: every option of the look is in the set a preset puts on the default, and the preset equals one on a fresh plot', () => {
+    const BASE = PO.pickStyle({});                          // the built-in look: nothing set but the defaults
+    const style = new Set(PO.STYLE_KEYS);
+    for (const kind of ['cell-plot', 'gene-plot']) {
+        const fields = fieldsOf(kind).filter(look);
+        for (const f of fields) {
+            for (const p of [f.path, f.unlinkedPath].filter(Boolean)) assert.ok(style.has(p), `${kind}: ${f.id} (${p}) is no style key, so no preset can put it back`);
+        }
+        for (const name of PO.PRESETS) {
+            const dirty = { id: 'p', z: undefined };
+            for (const f of fields) {
+                if (f.type === 'margins') { dirty.margins = { l: 1, r: 2, t: 3, b: 4, pad: 1 }; dirty.marginsUnlinked = true; continue; }
+                dirty[f.path] = altValue(f, kind, {});
+            }
+            for (const k of ['exportWidth', 'exportHeight', 'scaleExport']) dirty[k] = 7;
+            const a = { ...dirty }; PO.applyPreset(a, name, BASE);
+            const b = { id: 'p' }; PO.applyPreset(b, name, BASE);
+            for (const k of PO.STYLE_KEYS) {
+                if (['exportWidth', 'exportHeight', 'scaleExport'].includes(k)) { assert.equal(a[k], 7, `${name}: the export's ${k} is left alone`); continue; }
+                assert.deepEqual(a[k], b[k], `${kind} / ${name}: ${k} keeps what was set before`);
+            }
+        }
+    }
+});
+
+test('every preset puts the hover spikes on', () => {
+    for (const name of PO.PRESETS) assert.equal(PO.presetChanges(name).showSpikes ?? true, true, name);
+    for (const name of ['publication', 'bare']) assert.equal(PO.presetChanges(name).showSpikes, true, name);
+});

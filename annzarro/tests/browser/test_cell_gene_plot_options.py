@@ -494,3 +494,33 @@ def test_bare_leaves_the_hover_spikes_on_and_there_is_no_spike_control_in_2d(pag
     _open_options(page, flat)
     _section(page, flat, "axes")
     assert not page.locator(f"#show-spikes-{flat}").is_visible()
+
+
+# ------------------------------------------------------------------ 9. a preset is complete
+
+LOOK_KEYS = ["fontFamily", "fontSize", "bgColor", "textColor", "gridColor", "axisColor", "legendPosition", "showLegend", "margins", "marginsUnlinked",
+             "showGrid", "showAxisLines", "showAxisTitles", "showAxisLabels", "showTickMarks", "tickCount", "showScaleBar", "colorbarLength",
+             "colorbarTicks", "axisLineWidth", "showSpikes", "showBackdrop", "legendDotSize"]
+LOOK_OF = "([id, keys]) => { const c = window.PanelManager.getPanel(id).getConfig(); return Object.fromEntries(keys.map((k) => [k, c[k] === undefined ? null : c[k]])); }"
+
+
+@pytest.mark.parametrize("which", WHICH)
+def test_bare_after_other_changes_equals_bare_on_a_fresh_panel(page, served, which):
+    """Operator, 2026-11-30: "The presets should set all values, right? Even if they match the defaults, since we do not know what the user
+    might have changed." A font, a background and a legend position changed before Bare leave nothing of themselves after it."""
+    z = {"type": "obs", "key": "depth", "column": ""}
+    fresh = _open(page, served, which, z=z)
+    _open_options(page, fresh)
+    _section(page, fresh, "presets")
+    page.click(f"#preset-bare-{fresh}")
+    until(page, "(id) => window.PanelManager.getPanel(id).getConfig().showGrid === false", fresh)
+    want = page.evaluate(LOOK_OF, [fresh, LOOK_KEYS])
+    page.goto("about:blank")
+    dirty = _open(page, served, which, z=z, fontFamily="Courier New, monospace", fontSize=20, bgColor="#223344", legendPosition="bottom", showScaleBar=False,
+                  colorbarLength=0.5, axisLineWidth=4, showBackdrop=True)
+    assert page.evaluate(LOOK_OF, [dirty, LOOK_KEYS])["fontSize"] == 20
+    _open_options(page, dirty)
+    _section(page, dirty, "presets")
+    page.click(f"#preset-bare-{dirty}")
+    until(page, "(id) => window.PanelManager.getPanel(id).getConfig().showGrid === false", dirty)
+    assert page.evaluate(LOOK_OF, [dirty, LOOK_KEYS]) == want

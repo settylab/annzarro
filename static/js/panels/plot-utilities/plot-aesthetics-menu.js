@@ -39,7 +39,7 @@ registerPresets((config, name, kind) => {
   const next = JSON.parse(JSON.stringify(config));
   if (name === 'default') return followSessionDefault(next, kind);
   const before = JSON.stringify(pickStyle(next));
-  applyPreset(next, name);
+  applyPreset(next, name, builtinStyle());       // complete: every option of the look, whatever was set before
   if (next.styleDefault === true && JSON.stringify(pickStyle(next)) !== before) next.styleDefault = false;
   return next;
 });

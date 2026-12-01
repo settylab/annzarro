@@ -226,7 +226,7 @@ export function defaultLook() {
     legendPosition: 'right', showLegend: true, legendDotSize: null, legendColumns: null, showLegendTitle: true,
     legendTitleSize: null, legendTitleGap: null, legendColumnGap: null, legendTitleAlign: null,
     colorbarPosition: 'legend', colorbarLength: 1, colorbarTicks: null,
-    showScaleBar: false, scaleBarCorner: 'bottom-right'
+    showScaleBar: false, scaleBarCorner: 'bottom-right', showSpikes: true
   };
 }
 
@@ -246,15 +246,14 @@ export const PRESETS = Object.freeze(['default', 'publication', 'bare']);
  */
 export function presetChanges(name) {
   const look = defaultLook();
+  // every preset sets every option of the look, the preset's value or else the default (operator, 2026-11-30: "The presets should set
+  // all values, right? Even if they match the defaults, since we do not know what the user might have changed")
   if (name === 'default') return { ...look, showTickMarks: undefined };
   if (name === 'publication') {
-    const rest = { ...look };
-    delete rest.showScaleBar;                       // the scale bar stays as it is
-    delete rest.scaleBarCorner;
     const light = {};
     pinPalette(light, 'light');
     return {
-      ...rest,
+      ...look,
       bgColor: light.bgColor, textColor: light.textColor, gridColor: light.gridColor,
       axisColor: light.axisColor, zeroLineColor: light.zeroLineColor, backdropColor: light.backdropColor,
       showGrid: false, showZeroLines: false, showTickMarks: true, tickCount: 5,
@@ -266,9 +265,10 @@ export function presetChanges(name) {
   if (name === 'bare') {
     // only the points: no margins, legend, scale bar, axes (titles, labels, lines, ticks), grid or zero lines. Only what Plot Options'
     // own controls set (operator: "The presets should just be a set of options that are all reachable through the plot options"): the
-    // axes are not hidden by a state of the preset's own, so ticking Grid or Axis lines again draws them. The data, colours, point size
-    // and opacity, and the background colour stay.
+    // axes are not hidden by a state of the preset's own, so ticking Grid or Axis lines again draws them. The data, point size
+    // and opacity stay; everything else of the look is the default's.
     return {
+      ...look,
       showGrid: false, showZeroLines: false, showAxisTitles: false, showAxisLabels: false, showAxisLines: false,
       showTickMarks: false, tickCount: null, margins: { l: 0, r: 0, t: 0, b: 0, pad: 0 }, marginsUnlinked: false,
       showLegend: false, showScaleBar: false
@@ -277,8 +277,19 @@ export function presetChanges(name) {
   return {};
 }
 
-/** Apply a preset to the settings; returns the keys it set. */
-export function applyPreset(settings, name) {
+/** The options of the export (size, scale): a preset leaves them alone. */
+const EXPORT_KEYS = Object.freeze(['exportWidth', 'exportHeight', 'scaleExport']);
+
+/**
+ * Apply a preset to the settings; returns the keys it set. With `base` (the built-in look, as pickStyle gives it) every option of
+ * the look is put on its default first, so the result does not depend on what was set before; the export's own stay.
+ */
+export function applyPreset(settings, name, base = null) {
+  if (base) {
+    const kept = EXPORT_KEYS.map((k) => [k, settings[k]]);
+    adoptStyle(settings, base);
+    for (const [k, v] of kept) { if (v === undefined) delete settings[k]; else settings[k] = v; }
+  }
   const changes = presetChanges(name);
   for (const [k, v] of Object.entries(changes)) {
     if (v === undefined) delete settings[k]; else settings[k] = v;
