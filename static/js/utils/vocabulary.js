@@ -808,7 +808,12 @@ const aggregation = Object.freeze({
         choose: 'Choose a grouping',
         newGrouping: `New ${word.grouping}\u2026`,
         closed: (title) => `${title} (closed)`,
-        deleted: (title) => `${title} (deleted)`
+        deleted: (title) => `${title} (deleted)`,
+        /** What a plot says once, in its status line, after "New grouping…" made an empty Cell Grouping beside it (grouping-top-level T2). */
+        made: `Made an empty Cell Grouping. Add a factor to it to see groups here.`,
+        /** After an Undo that took the row back: the grouping was edited, so it is not closed. */
+        stays: (title) => `The Cell Grouping '${title}' stays open.`,
+        undo: 'Undo'
     })
 });
 
@@ -820,7 +825,7 @@ const obspRow = Object.freeze({
     needsClick: (role) => `click a cell: its row of this matrix ${role === 'color' ? 'colors' : 'places the cells of'} the plot`
 });
 
-const sourceType = Object.freeze({ score: 'Gene score', grouping: 'Cell Grouping', groupStatTab: 'Cell groupings' });
+const sourceType = Object.freeze({ score: 'Gene score', groupStatTab: 'Cell groupings' });
 
 /** Show as table (UX 7): a plot's CSV rows as an HTML table, in every plot that offers it (count plot, Cell-Gene Plot). */
 const table = Object.freeze({
@@ -1384,4 +1389,8 @@ const orderInPlots = Object.freeze({
 
 const order = Object.freeze({ ...orderInList, ...orderInPlots });
 
-export const VOCABULARY = Object.freeze({ plotOptionsWhy, values, rangeSlider, mapPicker, aggregation, definitions, plotPanel, range, view3d, word, plural, never, phrase, count, cellGene, countPlot, countSets, cellExport, progress, reasons, reference, gateRefusal, table, sourceType, valuesMenu, order, factorOrder, obspRow });
+/** What the status bar says of the legend entries a Cell Plot hides (utils/hidden-levels.js, plot-utilities/legend-levels.js). */
+const legendHide = Object.freeze({
+    notDrawn: (title) => `cells of hidden legend entries of Color${title ? ` ('${title}')` : ''} are not drawn`
+});
+export const VOCABULARY = Object.freeze({ legendHide, plotOptionsWhy, values, rangeSlider, mapPicker, aggregation, definitions, plotPanel, range, view3d, word, plural, never, phrase, count, cellGene, countPlot, countSets, cellExport, progress, reasons, reference, gateRefusal, table, sourceType, valuesMenu, order, factorOrder, obspRow });

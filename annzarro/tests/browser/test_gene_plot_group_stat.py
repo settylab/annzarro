@@ -57,7 +57,8 @@ def _stat(**extra):
 
 
 def _open(page, served, configs, open_ids=(G, GA)):
-    page.goto(_url(served, list(open_ids), configs))
+    # not the load event: on a busy machine it waits on every script and font, and the explicit wait below is what the test needs
+    page.goto(_url(served, list(open_ids), configs), wait_until="commit")
     page.wait_for_selector(f"{C} .js-plotly-plot", timeout=30000)
 
 
@@ -167,7 +168,7 @@ def test_the_path_through_the_row_sends_one_request_and_a_switch_of_statistic_se
     until(page, "(s) => [...document.querySelector(s).options].some(o => o.textContent === 'Grouping 1')", axis_sets.sel(C, "color", "column"))
     items = _items(page)
     groupings = [(t, g) for _, t, g, _ in items if g == "Cell groupings"]
-    assert groupings == [("Grouping 1", "Cell groupings")], "one entry per grouping, by its name: the groups are the next select"
+    assert groupings == [("Grouping 1", "Cell groupings"), ("New grouping…", "Cell groupings")], "one entry per grouping, by its name (the groups are the next select), then New grouping…"
     assert not [g for _, _, g, _ in items if g == "Gene signatures"], "a Gene Plot lists cell sets only"
     assert not page.is_visible(_member()) if page.locator(_member()).count() else True
     assert not _genes(page), "nothing is asked before a grouping is chosen"
@@ -328,6 +329,21 @@ def test_a_grouping_of_many_groups_lists_every_group_in_a_native_select_and_has_
     assert len(_members(page)) == 1201
 
 
+def test_new_grouping_in_the_gene_plots_list_opens_an_empty_grouping_beside_it_with_the_focus_and_a_strip(page, served):
+    _open(page, served, {G: _plot(), GA: _grouping()})
+    until(page, "(t) => !!document.querySelector(t + ' select.axis-type-select[data-axis=\"color\"] option[value=\"layer\"]')", C)
+    page.select_option(axis_sets.sel(C, "color", "type"), "layer")
+    sel = axis_sets.sel(C, "color", "column")
+    until(page, "(s) => [...document.querySelector(s).options].some(o => o.textContent === 'New grouping…')", sel)
+    known = page.evaluate("() => window.PanelManager.getAllPanels().filter(p => p.getType() === 'cell-grouping').map(p => p.getId())")
+    page.select_option(sel, label="New grouping…")
+    until(page, "(n) => window.PanelManager.getAllPanels().filter(p => p.getType() === 'cell-grouping').length > n", len(known))
+    made = page.evaluate("""(known) => window.PanelManager.getAllPanels().filter(p => p.getType() === 'cell-grouping' && !known.includes(p.getId())).map(p => p.getId())[0]""", known)
+    until(page, "([id]) => { const a = document.activeElement; const t = a && a.closest ? a.closest('.tile') : null; return !!t && t.dataset.tileId === id && /Add factor/.test(a.textContent); }", [made])
+    until(page, "(t) => !!document.querySelector(t + ' .az-made-strip')", C)
+    assert page.inner_text(f"{C} .az-made-strip").startswith("Made an empty Cell Grouping. Add a factor to it to see groups here.")
+
+
 def test_a_group_with_a_custom_name_is_listed_by_it_and_a_renamed_grouping_by_its_new_name(page, served):
     _many(page, served, groupOverrides=[{"name": "m0100", "label": "Zeta cluster"}])
     names = [t for _, t, _ in _members(page)]
@@ -335,7 +351,7 @@ def test_a_group_with_a_custom_name_is_listed_by_it_and_a_renamed_grouping_by_it
     page.evaluate("(id) => window.PanelManager.getPanel(id).setTitle('Many')", GA)
     until(page, "(s) => [...document.querySelector(s).options].some(o => o.textContent === 'Many')", axis_sets.sel(C, "color", "column"))
     items = [t for _, t, g, _ in _items(page) if g == "Cell groupings"]
-    assert items == ["Many"], items
+    assert items == ["Many", "New grouping…"], items
 
 
 def test_switching_the_grouping_keeps_the_group_of_the_same_name_or_takes_the_first_with_one_request(page, served):

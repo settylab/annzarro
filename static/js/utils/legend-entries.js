@@ -156,6 +156,16 @@ export function applyHidden(traces, hidden) {
     return traces;
 }
 
+/** Hide the level entries of `traces` whose key is in `hidden`, and show the others. Traces that are no level are left as they are. */
+export function applyLevels(traces, hidden) {
+    for (const t of Array.isArray(traces) ? traces : []) {
+        if (!t || t.visible === false || (t.meta !== 'az-legend' && t.meta !== 'az-points')) continue;
+        if (hidden.has(legendKey(t))) t.visible = 'legendonly';
+        else if (t.visible === 'legendonly') delete t.visible;
+    }
+    return traces;
+}
+
 /** Read what the legend of `gd` hides into its record (before a redraw or a release). */
 export function rememberLegendHidden(gd) {
     if (!gd || !Array.isArray(gd.data)) return;
@@ -209,6 +219,10 @@ export function withLegendState(gd, traces, layout) {
     const record = shown && shown.revision === revision ? shown : { revision, hidden: new Set() };
     gd[HIDDEN] = record;
     applyHidden(traces, record.hidden);
+    // the plot's own list of hidden levels (a Cell Plot's Color row, utils/hidden-levels.js) decides its level entries: it is the stored
+    // state, and the legend and the Choose groups list are views of it
+    const levels = typeof gd.__azLevelsHidden === 'function' ? gd.__azLevelsHidden() : null;
+    if (levels) applyLevels(traces, levels);
     return assignTraceUids(traces);
 }
 

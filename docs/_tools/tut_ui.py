@@ -169,6 +169,14 @@ def agg_button(tile: str, axis: str) -> str:
 
 def pick_set(page, tile: str, axis: str, entry: str, provider: str = "gene-score", layer: str | None = None) -> None:
     """Axis row: type `layer`, the layer, then the set in the item picker (the entry is the signature's or grouping's panel id)."""
+    if provider == "cell-group":
+        # a Cell Plot's cell grouping is at the top level of the first select, last (0.8.2); its list values carry no mark
+        if page.input_value(axis_sel(tile, axis, "type")) != "grouping":
+            page.select_option(axis_sel(tile, axis, "type"), "grouping")
+        value = f"cell-group:{entry}"
+        until(page, "([s, v]) => [...document.querySelector(s).options].some(o => o.value === v)", "the grouping in the list", [axis_sel(tile, axis, "column"), value])
+        page.select_option(axis_sel(tile, axis, "column"), value)
+        return
     if page.input_value(axis_sel(tile, axis, "type")) != "layer":
         page.select_option(axis_sel(tile, axis, "type"), "layer")
     value = f"{MARK}{provider}{MARK}{entry}"

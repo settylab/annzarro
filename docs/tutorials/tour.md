@@ -408,7 +408,7 @@ server can load it, so a lab can keep a shared library of views ({doc}`../user-g
     downloads the set as a JSON file. **Load** switches to the set's dataset and opens the panels
     that were open when it was saved, in their layout, as a share link would; the small icon
     buttons beside it load on the current dataset, or only add the panels to the closed list ({doc}`../user-guide/panel-sets`). Panels it replaces stay in the
-    closed list under "Duplicate or Reopen Panel".
+    closed list under "Current panels".
 
     ```{figure} ../_static/screens/paper/fig2-load-panel-set.png
     :class: screenshot
@@ -436,8 +436,7 @@ The tutorials and paper-figure pages offer their views as panel set files. To lo
 2. The panel set names its dataset by file name (`bm_aging_annzarro.zarr`), and the server finds it in
    its data directory ("available here"). That is the dataset already open. Click **Load**. A
    notice reads "Panel set was imported and loaded successfully", the panel set replaces the open
-   panels, and the panels that were open before are in the closed list under "Duplicate or
-   Reopen Panel". Same dataset, same focused cell and gene, and the panels of the set open in
+   panels, and the panels that were open before are in the closed list under "Current panels". Same dataset, same focused cell and gene, and the panels of the set open in
    their saved layout, with their settings, exactly as the share link of this view opens them
    ({ref}`tut-tour-share`). Panels that were closed when the set was saved are listed closed.
 

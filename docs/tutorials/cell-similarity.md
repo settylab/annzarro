@@ -153,8 +153,8 @@ scale and the path as a line ({ref}`differences <cell-by-cell-differences>`).
 :::
 
 8. (Optional) Compare neighbourhood definitions for the same cell. Click **Split side by side**
-   in the walk panel's header and, in the new pane under **Duplicate or Reopen Panel**, click the
-   card "5-step diffusion walk from the focused cell". A copy opens beside it. In the copy's
+   in the walk panel's header and, in the new pane under **Current panels**, click **Duplicate** on the row
+   "5-step diffusion walk from the focused cell". A copy opens beside it. In the copy's
    controls set **Color** to `obsp` · `DM_Kernel` (the diffusion kernel the walk is built from;
    `distances`, the kNN distance graph, works the same way). The row selector reads "Focused
    cell"; both panels follow the focus.

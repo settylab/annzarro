@@ -216,7 +216,7 @@ def cell_gene(page, groups, layer="logged_counts", by_grouping=None):
     pid = add_panel(page, "cell-gene")
     t = T(pid)
     if by_grouping is not None:
-        page.locator(f"{t} select.cgene-axis-type").select_option(label="Cell Grouping")
+        page.locator(f"{t} select.cgene-axis-type").select_option(label="grouping")
         page.wait_for_timeout(500)
         page.locator(f"{t} select.cgene-axis-key").select_option(label=by_grouping)
     else:

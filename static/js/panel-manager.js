@@ -296,7 +296,7 @@ const PanelManager = (function() {
         
         // Scroll the new panel into view
         setTimeout(() => {
-            tileElement.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            scrollTileIntoView(tileElement, 'start');
         }, 100);
         
         updateSourcePanelSelection();
@@ -558,6 +558,40 @@ const PanelManager = (function() {
     
     // _setupResizableHandle has been removed and moved to LayoutManager.setupResizableHandle
     
+    let _closeSeq = 0;
+
+    /**
+     * Scroll a tile into view: smooth, unless the user asked for reduced motion.
+     * @param {HTMLElement} tile
+     * @param {'start'|'nearest'} block
+     */
+    function scrollTileIntoView(tile, block) {
+        const calm = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        tile.scrollIntoView({ behavior: calm ? 'auto' : 'smooth', block });
+    }
+
+    let _revealTimer = null;
+
+    /**
+     * Take the user to an open panel (the opener's "Go to"): scroll its tile into view, pulse the tile's outline
+     * once (a steady outline for two seconds with reduced motion) and move focus to its title. Creates nothing.
+     * @param {string} id - panel id
+     * @returns {boolean} whether the panel is open and was shown
+     */
+    function revealPanel(id) {
+        const tile = document.querySelector(`.tile[data-tile-id="${CSS.escape(String(id))}"]`);
+        if (!tile) return false;
+        const calm = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        document.querySelectorAll('.tile.tile-revealed').forEach(t => t.classList.remove('tile-revealed'));
+        clearTimeout(_revealTimer);
+        scrollTileIntoView(tile, 'nearest');
+        tile.classList.add('tile-revealed');
+        _revealTimer = setTimeout(() => tile.classList.remove('tile-revealed'), calm ? 2000 : 1200);
+        const title = tile.querySelector('.tile-title');
+        if (title) title.focus({ preventScroll: true });
+        return true;
+    }
+
     /**
      * Close a panel
      * @param {string} id - Panel ID
@@ -576,6 +610,8 @@ const PanelManager = (function() {
         
         // Remove from active panels
         _activePanels.delete(panel);
+        // when it was closed: the opener lists the latest first
+        panel._closedSeq = ++_closeSeq;
         
         // Store the panel configuration before cleanup
         const config = panel.getConfig();
@@ -1536,6 +1572,7 @@ const PanelManager = (function() {
         panelStates,
         removePanel,
         replacePanel,
+        revealPanel,
         showControls,
         updateSourcePanelSelection
     };
