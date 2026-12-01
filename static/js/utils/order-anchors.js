@@ -192,3 +192,32 @@ export function anchorsOfOrder(base, target, { forced = [], anchored = [] } = {}
     for (let i = 0; i < n; i++) if (!keep.has(i)) out.push({ key: target[i], after: i === 0 ? null : target[i - 1] });
     return out;
 }
+
+/**
+ * The one rewrite every writer of anchors runs last (the operator's rule for first and last): over the list that is wanted, every
+ * anchor that applies is written as the place it has in it. The group at the top is `after: null` (first), the group at the end is
+ * `last` when it was last (or is in `last`: the mover to the bottom, the custom group that takes the end over), and every other group
+ * is `after` the group right above it. So at most one group is first and one last (a group moved past them takes the status and the
+ * old holder is `after` its neighbour), and no two anchors name the same `after` group. The list does not change: an anchor in this
+ * form puts its group exactly where `list` has it. Anchors that do not apply, or name a group the list lacks, stay as they are.
+ * @param {{key: string[], after?: ?string[], last?: true, pin?: true}[]} anchors - in stored order
+ * @param {string[][]} list - the groups in the wanted order, the collected small group left out
+ * @param {{applies?: (text: string) => boolean, last?: ?Set<string>}} [opts] - `applies`: whether an anchor (by key text) is rewritten;
+ *   `last`: key texts that take `last` when they are at the end, besides the ones that are `last` already
+ * @returns {{key: string[], after?: ?string[], last?: true, pin?: true}[]}
+ */
+export function settleAnchors(anchors, list, { applies = () => true, last = null } = {}) {
+    const at = new Map(list.map((k, i) => [keyText(k), i]));
+    const n = list.length;
+    return anchors.map((a) => {
+        const t = keyText(a.key);
+        if (!at.has(t) || !applies(t)) return a;
+        const i = at.get(t);
+        const out = { key: a.key };
+        if (i === 0) out.after = null;
+        else if (i === n - 1 && (a.last === true || (last && last.has(t)))) out.last = true;
+        else out.after = list[i - 1];
+        if (a.pin === true) out.pin = true;
+        return out;
+    });
+}

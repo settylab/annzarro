@@ -71,7 +71,7 @@ test('Freeze all leaves no part of any group automatic', () => {
     assert.equal(freezeItem(next, after).enabled, false, 'nothing is left to freeze');
 });
 
-test('Freeze all stores the whole order as a pinned chain: no last, "Other" and "no value" at the end are last', () => {
+test('Freeze all stores the whole order as a pinned chain: no last, but the end of the list when it is "Other" or "no value"', () => {
     const recipe = operatorState();
     const ord = ordOf(recipe);
     const next = apply(recipe, O.freezeAll(recipe, ord));
@@ -80,12 +80,12 @@ test('Freeze all stores the whole order as a pinned chain: no last, "Other" and 
         { key: k('down'), after: k('up'), pin: true },
         { key: k('neutral'), after: k('down'), pin: true }]);
     assert.equal(next.order.mode, 'manual');
-    // a list that ends in other and no value: those two are last, in list order
+    // a list that ends in other and no value: only the end is last (the operator's rule, one last at most); the group above is after its neighbor
     const reply = replyOf(['up', 'down', RESERVED.other, RESERVED.na]);
     const plain = recipeOf({});
     const tail = apply(plain, O.freezeAll(plain, ordOf(plain, reply)));
     assert.deepEqual(tail.order.anchors.map((a) => [a.key[0], a.last === true, a.after === null ? 'first' : (a.after ? a.after[0] : '-')]), [
-        ['c:up', false, 'first'], ['c:down', false, 'c:up'], [RESERVED.other, true, '-'], [RESERVED.na, true, '-']]);
+        ['c:up', false, 'first'], ['c:down', false, 'c:up'], [RESERVED.other, false, 'c:down'], [RESERVED.na, true, '-']]);
     assert.ok(tail.order.anchors.every((a) => a.pin === true));
 });
 

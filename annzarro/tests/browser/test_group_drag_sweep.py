@@ -166,3 +166,43 @@ def test_a_drop_takes_the_place_the_row_under_the_line_has_when_the_drop_comes(p
         el.dispatchEvent(new DragEvent('drop', at(el, 14))); }""" % repr(names[1]), A)
     # T cell is first now; the dragged row takes its place
     _settled(page, [names[4], names[1], names[0]] + names[2:4] + names[5:])
+
+
+MESSY = {"mode": "manual", "anchors": [{"key": [f"c:{n}"], "last": True} for n in ("B cell", "NK cell", "Dendritic")]}
+
+
+RECIPE_ORDER = "(id) => window.PanelManager.getPanel(id).getRecipe().order"
+
+
+def _anchors_are_settled(page, where, width=1):
+    """The anchors of the groups on screen (keys `width` levels long): the held ones of groups the data lacks are not a row's place."""
+    anchors = [a for a in ((page.evaluate(RECIPE_ORDER, GA) or {}).get("anchors") or []) if len(a["key"]) == width]
+    assert len([a for a in anchors if a.get("last")]) <= 1, (where, anchors)
+    assert len([a for a in anchors if "after" in a and a["after"] is None]) <= 1, (where, anchors)
+    afters = [tuple(a["after"]) for a in anchors if a.get("after")]
+    assert len(afters) == len(set(afters)), (where, anchors)
+
+
+def test_a_stored_order_with_several_last_anchors_is_settled_on_load_and_looks_the_same(page):
+    _start(page, order=MESSY)
+    assert _names(page) == ["T cell", "Monocyte", "Platelet", "B cell", "NK cell", "Dendritic"]
+    _anchors_are_settled(page, "load")
+
+
+def test_after_adding_a_factor_the_anchors_stay_settled_and_a_drag_lands_where_the_line_shows(page):
+    _start(page, order=MESSY)
+    page.evaluate("(id) => window.PanelManager.getPanel(id).addFactor({source: {type: 'obs', key: 'condition'}})", GA)
+    page.wait_for_function("(s) => document.querySelectorAll(s + ' .cgg-row').length === 12", arg=A)
+    _anchors_are_settled(page, "after adding a factor", 2)
+    bad = []
+    for src, dst in [(0, 11), (11, 0), (5, 2), (2, 5), (7, 7 + 3), (9, 1), (4, 10), (10, 4), (3, 0), (0, 1)]:
+        names = _names(page)
+        shown = {"hidden": False, "y": (dst if dst < src else dst + 1) * ROW}
+        line = _drag(page, names[src], names[dst], 14, want=shown)
+        try:
+            _settled(page, _expect(names, src, dst, len(names)))
+        except AssertionError:
+            bad.append((src, dst, line, names, _names(page)))
+            break
+        _anchors_are_settled(page, f"drag {src} -> {dst}", 2)
+    assert not bad, bad

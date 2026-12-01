@@ -22,7 +22,7 @@ import { groupOverridesOf } from './group-overrides.js';
 import { VOCABULARY } from './vocabulary.js';
 import { limit } from './limits.js';
 import { keyText, isSmallKey, normalizeOrder, normalizeFactorOrder, ruleOf, validKey, anchorsOf, isManual } from './order-schema.js';
-import { resolveAnchors, anchorsOfOrder } from './order-anchors.js';
+import { resolveAnchors, anchorsOfOrder, settleAnchors } from './order-anchors.js';
 import { isColourString } from './uns-palette.js';
 
 // export-unused-ok: the seam and the tests read the stored form through this module
@@ -524,11 +524,24 @@ const gives = (ord, anchors, list) => sameList(resolveAnchors(listBase(ord), anc
 const listBase = (ord) => ord.base.map((g) => g.key);
 
 /**
- * The patch that makes `list` the order: `anchors` as stored (Manual when there is one), checked, and rewritten by the fallback
- * when the check fails.
+ * `anchors` in the settled form (one first, one last, no two after the same group; `settleAnchors`) over `list`, when the form gives
+ * the same list; the anchors as they are otherwise. The anchors of a group the resolution left dormant (a neighbour the data lacks)
+ * are not touched, and the ones this edit makes new (no mark in the resolution) are.
  */
-function manualPatch(recipe, ord, anchors, list, rule) {
-    let use = anchors;
+function settled(ord, anchors, list, last = null) {
+    const laid = ord.resolution;
+    const applies = (t) => !laid || laid.target.has(t) || !(laid.dormant.has(t) || laid.absent.has(t));
+    const out = settleAnchors(anchors, list, { applies, last });
+    return gives(ord, out, list) ? out : anchors;
+}
+
+/**
+ * The patch that makes `list` the order: `anchors` as stored (Manual when there is one), settled, checked, and rewritten by the
+ * fallback when the check fails.
+ * @param {Set<string>} [last] - key texts that take `last` when they end the list (`settleAnchors`)
+ */
+function manualPatch(recipe, ord, anchors, list, rule, last = null) {
+    let use = settled(ord, anchors, list, last);
     if (!gives(ord, use, list)) {
         ANCHOR_DEBUG.fallbacks++;
         use = anchorsFollowing(anchors, resolveAnchors(listBase(ord), anchors), list);
@@ -595,7 +608,11 @@ function placeGroup(recipe, ord, key, beforeKey, opts = {}) {
             if (gives(ord, without, moved)) { next = without; again = true; }
         }
     }
-    return { ...result(manualPatch(recipe, ord, next, moved, rule), 1), from: 'manual', dropped: 0 };
+    // the group that ends the list takes `last` over when the one moved was last (the custom group above its old place), and the one
+    // moved to the end is last already (its own anchor)
+    const takes = new Set();
+    if (mine && mine.last === true && keyText(list[list.length - 1]) === text) takes.add(keyText(moved[moved.length - 1]));
+    return { ...result(manualPatch(recipe, ord, next, moved, rule, takes), 1), from: 'manual', dropped: 0 };
 }
 
 /** The same as `placeGroup`, under the name the drag, the keys and the row menu know it by (`beforeKey`: null is the end). */
@@ -734,6 +751,22 @@ export function convertKeys(recipe, ord) {
     if (!ord.status.legacy) return null;
     const anchors = ord.order.anchors;
     return { patch: { order: storedFrom(recipe, { anchors, manual: anchors.length > 0 }) }, count: anchors.length };
+}
+
+/**
+ * A stored manual order read once on load (the operator's rule: one first, one last, no two anchors after the same group): several
+ * `last` or first anchors, or two after one group, are written in the settled form over the order they resolve to, so the list on
+ * screen does not change (the one that ends the list keeps `last`, the others are `after` the group above them). Null when the order
+ * is settled already, is not Manual, or the form would not give the same list.
+ */
+// export-unused-ok: the panel settles a stored order on its first reply
+export function settleStoredOrder(recipe, ord) {
+    if (!ord || ord.status.legacy || ord.order.mode !== 'manual' || !(ord.order.anchors || []).length) return null;
+    const list = shownKeys(ord);
+    const laid = ord.resolution;
+    const out = settleAnchors(ord.order.anchors, list, { applies: (t) => laid.target.has(t) });
+    if (jsonEqual(out, ord.order.anchors) || !gives(ord, out, list)) return null;
+    return { patch: { order: storedFrom(recipe, { ...ruleFields(ord), anchors: out, manual: true }) }, count: 1 };
 }
 
 /**
@@ -898,14 +931,15 @@ export function freezeGroup(recipe, ord, key) {
 
 /**
  * The order of Freeze all (order-only-custom-082.md 9.3): one pinned anchor per row of the list, a chain in list order (the first
- * `after: null`, every other `after` the row above it); no `last`, except the trailing run of "Other" and "no value", each `last`.
+ * `after: null`, every other `after` the row above it); no `last`, except the end of the list when it is "Other" or "no value".
  * The anchors of saved records no row has stay, in front.
  */
 function frozenOrder(recipe, ord) {
     const list = shownKeys(ord);
     let tail = list.length;
     while (tail > 0 && isTailKey(list[tail - 1])) tail--;
-    const chain = list.map((key, i) => (i >= tail ? { key, last: true, pin: true } : { key, after: i === 0 ? null : list[i - 1], pin: true }));
+    // only the end of the list is `last`: the rest of the trailing run is `after` the group above it
+    const chain = list.map((key, i) => (i >= tail && i === list.length - 1 ? { key, last: true, pin: true } : { key, after: i === 0 ? null : list[i - 1], pin: true }));
     const rows = new Set(ord.all.map((g) => keyText(g.key)));
     const held = (ord.order.anchors || []).filter((a) => !rows.has(keyText(a.key)));
     const manual = ord.order.mode === 'manual';
