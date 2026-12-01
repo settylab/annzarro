@@ -94,7 +94,7 @@ def test_every_strip_is_the_gradient_the_plot_drew(opened):
         for name in names:
             pick_map(page, pid, name)
             page.wait_for_function(
-                """async ([pid, name]) => { const gd = document.querySelector(`.tile[data-tile-id="${pid}"] .js-plotly-plot`);
+                """([pid, name]) => { const gd = document.querySelector(`.tile[data-tile-id="${pid}"] .js-plotly-plot`);
                     return document.querySelector('#color-scale-' + pid).value === name
                         && gd._fullData.some(t => t.marker && Array.isArray(t.marker.color) && t.marker.colorscale !== undefined); }""",
                 arg=[pid, name])
@@ -244,10 +244,12 @@ def test_strip_ends_and_direction_are_what_the_plot_draws(opened, name, reverse)
     if reverse != (page.get_attribute(f"#reverse-colormap-{pid}", "aria-pressed") == "true"):
         page.click(f"#reverse-colormap-{pid}")
     pick_map(page, pid, name)
-    # the plot has drawn this map in this direction: its trace's stops are the map's own
+    # the plot has drawn this map in this direction: its trace's stops are the map's own (a sync predicate: an async one
+    # returns a promise, which is truthy at once)
+    page.evaluate("async () => { window.__scaleStops = (await import('/static/js/utils/color-scales.js')).scaleStops; }")
     page.wait_for_function(
-        """async ([pid, name, rev]) => {
-            const { scaleStops } = await import('/static/js/utils/color-scales.js');
+        """([pid, name, rev]) => {
+            const scaleStops = window.__scaleStops;
             const rgb = (css) => { const d = document.createElement('div'); d.style.color = css; document.body.appendChild(d);
                                    const v = getComputedStyle(d).color; d.remove(); return v; };
             const gd = document.querySelector(`.tile[data-tile-id="${pid}"] .js-plotly-plot`);

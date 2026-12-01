@@ -33,6 +33,7 @@ const TYPE_AHEAD_MS = 700;
  * @param {string[]} maps
  * @returns {Array<{id: 'sequential'|'diverging'|'other', label: string, maps: string[]}>}
  */
+// export-unused-ok: the Node test (map-picker.test.mjs) holds it
 export function groupMaps(maps) {
     const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
     const groups = [
@@ -50,6 +51,7 @@ export function groupMaps(maps) {
  * @param {number} current
  * @param {string} typed
  */
+// export-unused-ok: the Node test (map-picker.test.mjs) holds it
 export function typeAheadIndex(names, current, typed) {
     const t = typed.toLowerCase();
     if (!t) return -1;
@@ -65,6 +67,7 @@ export function typeAheadIndex(names, current, typed) {
 }
 
 /** The accessible and tooltip texts of a map, Reverse included. */
+// export-unused-ok: the Node test (map-picker.test.mjs) holds it
 export function mapTexts(name, reversed) {
     return { name: WORDS.buttonName(name, reversed), title: VALUES.stripLabel(name, reversed) };
 }
