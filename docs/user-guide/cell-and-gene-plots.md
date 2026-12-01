@@ -104,13 +104,15 @@ Every change redraws the panel straight away.
 | `obsp` | any obsp matrix | "Focused cell *name*" | the focused cell's row: its value to every cell |
 | `layer` | `X` or any layer | "Focused gene *name*" | the focused gene's column of `X` or the layer |
 
-A set is picked under **layer**, in the item list that follows the layer: **Genes** (the focused gene), **Gene signatures**, **Gene tables**, then
-**Cell groupings**, each by its name, open or closed ("(closed)"). A signature or a gene table is read on the layer and
-shows an aggregation button; a **Cell Grouping** is the group each cell is in, so it has no button, and the layer select
-stays on the layer it had, disabled ("A cell grouping reads no layer."), until you pick a gene or a signature again.
-**New signature…** and **New grouping…** end their sections and open the panel beside the plot. Above the large-plot threshold the groupings
-are listed greyed on x, y and z ("A grouping can color a large plot, not be one of its axes."); the colour works.
-An older link that stores a grouping reads the same: the row shows **layer** and the grouping.
+A gene set is picked under **layer**, in the item list that follows the layer: **Genes** (the focused gene), **Gene signatures** and
+**Gene tables**. A signature or a gene table is read on the layer and shows an aggregation button. A **Cell Grouping** is the group each
+cell is in, so a Cell Plot picks it at the top level, as **grouping**, last in the first select after obs, obsm, obsp and layer, with
+the groupings in the order they were made, each by its name, open or closed ("(closed)"); the row has no layer box and no button.
+**New signature…** ends the signatures' section and **New grouping…** ends the groupings' list: each opens the panel beside the plot, and a new
+grouping takes the focus on its **Add factor**. The plot says once that it made an empty Cell Grouping, with **Undo**; Undo, the strip's or the
+plot's own, puts the row back and closes that grouping if nothing was changed in it (an edited grouping stays open, and the plot says so).
+Above the large-plot threshold **grouping** is greyed on x, y and z ("A grouping can color a large plot, not be one of its axes."); the colour
+works. An older link that stores a grouping under layer reads the same: the row shows **grouping** and the grouping.
 
 ## Sources for a gene plot
 
@@ -135,7 +137,7 @@ CSR) can be an axis or a colour too; its columns are offered by position (0, 1, 
 
 Choose **layer** as the type of the colour, x, y or z axis (each has its own), then the layer, and pick a grouping in the item
 list that follows. The list has the focused cell first and then **Cell groupings**, one entry per grouping by its name, open or
-closed. A select of that grouping's groups follows it, by their names (a label you gave a group shows), in the grouping's order, all
+closed, then **New grouping…**, which opens an empty Cell Grouping beside the plot. A select of that grouping's groups follows it, by their names (a label you gave a group shows), in the grouping's order, all
 of them; the first group is chosen. Changing the grouping keeps the group if the new one has a group of the same name, else takes
 its first. Each gene's value is then one statistic of that gene over the cells of that group of a Cell Grouping
 ({doc}`cell-grouping`). After the selects a button holds the **aggregation**: its symbol (z̄ Z-score mean, x̄ mean, c⁺ fraction of cells, x̄⁺ mean of

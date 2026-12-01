@@ -1556,6 +1556,13 @@ const factorBody = (p) => stableStringify({ source: p.source, levels: p.levels |
             getRecipe,
             addFactor,
             undo,
+            /** Focus Add factor: where "New grouping…" from a plot leaves the user, as an empty grouping groups nothing. */
+            focusAddFactor() {
+                // "New grouping…" from a plot: an empty grouping groups nothing, and the next step is to add a factor
+                const button = _factors && _factors.addElement ? _factors.addElement.querySelector('button') : null;
+                if (button) button.focus();
+                return !!button;
+            },
             /**
              * Go to this grouping's list (U0): the panel scrolled into view and the first row of its group grid focused, at
              * once when the groups are drawn, else as soon as they are. Opening a closed panel is `focusGroupList(id)`.

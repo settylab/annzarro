@@ -331,10 +331,10 @@ test('a series is made once per reply: a repaint does no work that grows with th
 
 test('the Hover picker: its own group, one entry per grouping, a deleted one kept, valueOf and parse agree', () => {
     const h = provider().hover;
-    assert.equal(h.group, 'Groupings');
+    assert.equal(h.group, 'Cell groupings');
     const options = h.options([]);
     assert.deepEqual(options.slice(0, 2), [{ value: 'cell-group:cell-grouping-1', label: 'Cell type' },
-        { value: 'cell-group:cell-grouping-2', label: 'Closed one' }]);
+        { value: 'cell-group:cell-grouping-2', label: 'Closed one (closed)' }]);   // the shared list: a closed one is marked
     assert.equal(options.length, all.length);
     assert.deepEqual(h.options(['cell-group:cell-grouping-70']).slice(-1), [{ value: 'cell-group:cell-grouping-70', label: 'cell-grouping-70 (deleted)' }]);
     const s = setting('cell-grouping-1');

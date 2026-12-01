@@ -16,6 +16,7 @@
  * and the menu's `plotSettingsChanged` events, and records a step after each (one per kind within 1.5 s).
  */
 import { createPanelUndo, labelByKeys } from '../../ui/panel-undo.js';
+import { settleMade } from '../../utils/new-grouping.js';
 
 /** Keys of a plot's config that are a view, not a change of what it draws. */
 const TRANSIENT = Object.freeze(['controlsVisible', 'viewport2D', 'viewport3D', '_closed', 'active']);
@@ -87,11 +88,17 @@ function undoOf(id) {
                 const next = { ...config };
                 for (const k of TRANSIENT) if (k in now) next[k] = now[k];      // the zoom and the controls stay
                 await pm.replacePanel(id, next);
+                settleMade(id, next);       // a grouping this plot made ("New grouping…") that the config no longer names closes while untouched
             },
             label: stepLabel
         }));
     }
     return _undos.get(id);
+}
+
+/** Undo the plot's last step (the line "Made an empty Cell Grouping…" offers it). */
+export function undoPlot(id) {
+  return undoOf(id).undo();
 }
 
 /**
