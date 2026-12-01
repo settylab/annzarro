@@ -91,7 +91,7 @@ function withLevelsGap(host, base) {
     const ask = host && host.__azLevelsGap;
     const gap = typeof ask === 'function' ? ask() : null;
     if (!gap || !(gap.count > 0) || typeof base.shown !== 'number' || typeof base.total !== 'number') return base;
-    return new Coverage({ shown: Math.max(0, base.shown - gap.count), total: base.total, unit: base.unit, role: base.role,
+    return new Coverage({ shown: base.shown - gap.count, total: base.total, unit: base.unit, role: base.role,
         gaps: [...base.gaps, { reason: GAP.FILTERED, detail: gap.detail, source: 'levels', count: gap.count, kind: 'levels' }] });
 }
 

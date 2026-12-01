@@ -43,31 +43,14 @@ function setting(panel) {
     return color && color.type && color.type !== 'none' ? color : null;
 }
 
-/** The tally of a plot's cells per category, kept for the cells array it was made from. */
-const _tally = new WeakMap();
-function tallyOf(data) {
-    let t = _tally.get(data.color);
-    if (!t) {
-        t = new Map();
-        for (const v of data.color) t.set(v, (t.get(v) || 0) + 1);
-        _tally.set(data.color, t);
-    }
-    return t;
-}
-
-/** How many cells the hidden entries hold: a regular plot from the cells it holds, a large plot from the points of the entries' traces. */
-function hiddenCells(gd, panel, hidden) {
-    if (gd.__isLarge) {
-        let n = 0;
-        for (const t of gd.data || []) if (t && t.meta === POINTS && hidden.has(legendKey(t))) n += (t.x && t.x.length) || 0;
-        return n;
-    }
-    const data = typeof panel.getPlotData === 'function' ? panel.getPlotData() : null;
-    if (!data || data.colorType !== 'categorical' || !Array.isArray(data.colorCategories) || !Array.isArray(data.color)) return 0;
-    const ids = Array.isArray(data.colorIds) && data.colorIds.length === data.colorCategories.length ? data.colorIds : data.colorCategories;
-    const tally = tallyOf(data);
+/**
+ * How many cells the hidden legend entries leave undrawn: the points of their traces, regular plot and large plot alike. A cell that
+ * another filter already took out of the figure (Hide NaN, a table filter that removes cells, a group turned off) is in no trace, so it
+ * is not counted again, and the reasons add up exactly to total minus drawn. A cell a table filter greys is in the grey trace, not the entry's.
+ */
+function hiddenCells(gd, hidden) {
     let n = 0;
-    data.colorCategories.forEach((name, i) => { if (hidden.has(ids[i])) n += tally.get(name) || 0; });
+    for (const t of gd.data || []) if (t && t.meta === POINTS && hidden.has(legendKey(t))) n += (t.x && t.x.length) || 0;
     return n;
 }
 
@@ -81,7 +64,7 @@ function levelsGapOf(gd, panelId) {
         const panel = panelOf(panelId);
         const color = panel && setting(panel);
         const hidden = new Set(color ? hiddenOf(color) : []);
-        const count = hidden.size ? hiddenCells(gd, panel, hidden) : 0;
+        const count = hidden.size ? hiddenCells(gd, hidden) : 0;
         return count > 0 ? { count, detail: VOCABULARY.legendHide.notDrawn(color.label || '') } : null;
     };
 }

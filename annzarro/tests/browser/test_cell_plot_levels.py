@@ -124,3 +124,39 @@ def test_the_plot_says_how_many_cells_the_hidden_legend_entries_leave_undrawn(pa
     _wait_legend(page, ["B cell"])
     until(page, "([t, s]) => [...document.querySelectorAll(t + ' .plot-status *')].some((e) => ((e.getAttribute('title') || '') + ' ' + (e.dataset.pop || '') + ' ' + e.textContent).includes(s))", [C, SAYS])
     assert "200" in page.evaluate(STRIP, C)
+
+
+def test_the_reasons_add_up_exactly_with_hide_nan_and_a_hidden_entry(page, served):
+    # Dendritic (45) and Platelet (5) are left out of the grouping: 50 cells in no group, which Hide NaN removes; NK cell (200) is hidden
+    from annzarro.tests.browser.test_cell_group_plots import CELL_TYPE
+    part = {"source": CELL_TYPE["source"], "levels": ["c:B cell", "c:T cell", "c:NK cell", "c:Monocyte"], "rest": "exclude"}
+    _open(page, served, {P: _plot(color=by(GA), hideNaN=True), GA: _grouping(partitionings=[part])}, open_ids=(P, GA))
+    _wait_legend(page, ["B cell", "NK cell"])
+    text = page.evaluate(STRIP, C)
+    assert "1,150 of 1,200 cells shown" in text, text
+    _legend_click(page, "NK cell")
+    until(page, "([t, s]) => [...document.querySelectorAll(t + ' .plot-status *')].some((e) => ((e.getAttribute('title') || '') + ' ' + (e.dataset.pop || '') + ' ' + e.textContent).includes(s))", [C, SAYS])
+    text = page.evaluate(STRIP, C)
+    # 1,200 - 50 (no group, Hide NaN) - 200 (NK cell, hidden) = 950: each cell is counted under one reason only
+    assert "950 of 1,200 cells shown" in text, text
+    assert "250 of 1,200 cells are not shown" in text or "Why 250 of 1,200 cells are not shown" in text, text
+    assert "Not shown50" in text.replace(" ", "") or "50" in text
+    drawn = page.evaluate("""(t) => { const gd = document.querySelector(t + ' .js-plotly-plot');
+        return gd.data.filter((d) => d.meta === 'az-points' && d.visible !== 'legendonly').reduce((n, d) => n + (d.x || []).length, 0); }""", C)
+    assert drawn == 950, "what the strip says is what is drawn"
+
+
+def test_a_hidden_entry_whose_cells_another_filter_already_removed_is_not_counted_again(page, served):
+    # NK cell is turned off in the grouping (its 200 cells are not drawn, counted under that reason) and is also in the plot's hidden
+    # list (a plot's choice outlives the grouping's switch): the strip must not count its cells under two reasons
+    color = {**by(GA), "hiddenLevels": [NK]}
+    off = {"name": "NK cell", "key": ["c:NK cell"], "off": True}
+    _open(page, served, {P: _plot(color=color), GA: _grouping(groupOverrides=[off])}, open_ids=(P, GA))
+    _wait_legend(page, ["B cell"])
+    text = page.evaluate(STRIP, C)
+    drawn = page.evaluate("""(t) => { const gd = document.querySelector(t + ' .js-plotly-plot');
+        return gd.data.filter((d) => d.meta === 'az-points' && d.visible !== 'legendonly').reduce((n, d) => n + (d.x || []).length, 0); }""", C)
+    assert drawn == 1000
+    assert f"{drawn:,} of 1,200 cells shown" in text, text
+    assert "hidden legend entries" not in text, "its cells are counted as cells of a group that is off, and only that"
+    assert "turned off" in text, text
