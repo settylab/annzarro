@@ -123,3 +123,38 @@ def test_a_categorical_grouping_with_a_factor_added_lists_names_once_when_asked_
     names = _names_after(page, 12)
     _clean(names, 12)
     assert any("B cell" in n for n in names), names
+
+
+def _off_block(page):
+    """Open Choose levels of X; the names under its Turned off heading, and the grouping panel's own rows for them."""
+    page.click(f"{S} [data-row='x'] .ccnt-choose")
+    page.wait_for_selector(f"{POP} .ccnt-levels__off-head", timeout=10000)
+    names = page.evaluate("() => [...document.querySelectorAll(\"[data-popover='levels'] .ccnt-level--off .ccnt-level__label\")].map((e) => e.textContent)")
+    page.keyboard.press("Escape")
+    page.wait_for_selector(POP, state="detached")
+    return names
+
+
+def test_groups_turned_off_are_listed_by_name_whether_or_not_the_levels_hold_them(page, served):
+    off = {"name": "NK cell", "key": ["c:NK cell"], "off": True}
+    _open(page, served, cc.CELL_TYPE, groupOverrides=[off])
+    names = _off_block(page)
+    assert names == ["NK cell"], names
+    # the grouping now reads a column that has no such group: the record is held, the group is off still
+    _update(page, partitionings=[BINNED])
+    cc._drawn(page, "bar")
+    names = _off_block(page)
+    assert names and not any("g:[" in n for n in names), names
+    assert names == ["NK cell"], names
+
+
+def test_groups_turned_off_are_listed_by_name_when_the_levels_are_asked_for_alone(page, served):
+    state = _hold_grid_back(page)
+    off = {"name": "NK cell", "key": ["c:NK cell"], "off": True}
+    _open(page, served, cc.CELL_TYPE, groupOverrides=[off])
+    assert _off_block(page) == ["NK cell"]
+    state["on"] = True
+    _update(page, partitionings=[BINNED])
+    until(page, "(s) => { const r = document.querySelector(s + ' .ccnt-panel'); return r && r.dataset.state === 'refused'; }", S)
+    names = _off_block(page)
+    assert names == ["NK cell"], names
