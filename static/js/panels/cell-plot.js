@@ -20,6 +20,7 @@ import { beginLoad, endLoad, cancelLoads, wasCancelled } from '../utils/load-sco
 import { releasePlot } from '../utils/release-plot.js';
 import { watchLegendLevels } from './plot-utilities/legend-levels.js';
 import { hiddenOf } from '../utils/hidden-levels.js';
+import { ensureLevelsButton } from './plot-utilities/levels-button.js';
 import { forget } from '../utils/memory-guard-ui.js';
 import { restoreColorRange, storedColorRange } from '../utils/array-stats.js';
 
@@ -387,6 +388,7 @@ const CellPlotPanel = (function() {
             try {
                 await loadDataAndCreatePlot(_container, _plotContainer, _settings, _data, _id, _isFirstLoad, signal);
                 watchLegendLevels(_plotContainer, _id);
+                ensureLevelsButton({ controls: _controlsContainer, gd: _plotContainer, panel: () => api });
             } catch (error) {
                 // Only log non-abort errors
                 if (!error || error.name !== 'AbortError') {
@@ -687,7 +689,7 @@ const CellPlotPanel = (function() {
         }
         
         // Public API
-        return {
+        const api = {
             init,
             refreshPlot,
             /**
@@ -716,6 +718,7 @@ const CellPlotPanel = (function() {
             pinScoreLayers: () => pinLayers(_settings, () => ''),
             onDataUpdate
         };
+        return api;
     }
     
     // Register this panel type with the PanelManager

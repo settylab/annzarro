@@ -35,18 +35,7 @@ export function isolatedLevel(list, entries, id) {
     return alone ? inert : [...inert, ...others];
 }
 
-/** The list after Show all / Hide all on `entries`: inert ids stay. */
-export function allLevels(list, entries, shown) {
-    const inert = list.filter((h) => !entries.includes(h));
-    return shown ? inert : [...inert, ...entries];
-}
-
 /** The list after `ids` are ticked (shown) or unticked (hidden). */
 export function setLevels(list, ids, shown) {
     return shown ? list.filter((h) => !ids.includes(h)) : [...list, ...ids.filter((id) => !list.includes(id))];
-}
-
-/** Whether two lists hide the same levels. */
-export function sameLevels(a, b) {
-    return a.length === b.length && a.every((id) => b.includes(id));
 }

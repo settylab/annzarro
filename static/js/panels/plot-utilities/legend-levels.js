@@ -17,7 +17,7 @@ const POINTS = 'az-points';
 const panelOf = (id) => (window.PanelManager && typeof window.PanelManager.getPanel === 'function' ? window.PanelManager.getPanel(id) : null);
 
 /** The ids of the entries of the legend of `gd`, in the order drawn. */
-export function levelEntries(gd) {
+function levelEntries(gd) {
     const seen = new Set();
     for (const t of (gd && gd.data) || []) if (t && t.meta === PROXY && t.showlegend !== false) seen.add(legendKey(t));
     return [...seen];

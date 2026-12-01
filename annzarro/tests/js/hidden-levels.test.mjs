@@ -6,7 +6,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-const { hiddenOf, toggledLevel, isolatedLevel, allLevels, setLevels, sameLevels } = await import('../../../static/js/utils/hidden-levels.js');
+const { hiddenOf, toggledLevel, isolatedLevel, setLevels } = await import('../../../static/js/utils/hidden-levels.js');
 
 const ENTRIES = ['a', 'b', 'c'];
 
@@ -29,14 +29,7 @@ test('a double click shows only that entry, or all again when it is the only one
     assert.deepEqual(isolatedLevel(['gone', 'a'], ENTRIES, 'b').sort(), ['a', 'c', 'gone'], 'an id that is no entry now stays');
 });
 
-test('Show all and Hide all keep an id that is no entry; ticking and unticking many at once', () => {
-    assert.deepEqual(allLevels(['gone', 'a'], ENTRIES, true), ['gone']);
-    assert.deepEqual(allLevels(['gone'], ENTRIES, false).sort(), ['a', 'b', 'c', 'gone']);
+test('ticking and unticking many at once keeps an id that is no entry', () => {
     assert.deepEqual(setLevels(['a', 'b'], ['a'], true), ['b']);
     assert.deepEqual(setLevels(['a'], ['a', 'c'], false), ['a', 'c']);
-});
-
-test('the same list in another order is the same list', () => {
-    assert.equal(sameLevels(['a', 'b'], ['b', 'a']), true);
-    assert.equal(sameLevels(['a'], ['a', 'b']), false);
 });

@@ -1373,4 +1373,15 @@ const orderInPlots = Object.freeze({
 
 const order = Object.freeze({ ...orderInList, ...orderInPlots });
 
-export const VOCABULARY = Object.freeze({ plotOptionsWhy, values, rangeSlider, mapPicker, aggregation, definitions, plotPanel, range, view3d, word, plural, never, phrase, count, cellGene, countPlot, countSets, cellExport, progress, reasons, reference, gateRefusal, table, sourceType, valuesMenu, order, factorOrder });
+/** The Cell Plot's Choose groups / Choose levels (grouping-top-level-082.md 3.2): what this plot leaves out of its Color. */
+const plotLevels = Object.freeze({
+    chooseGroups: 'Choose groups', chooseLevels: 'Choose levels',
+    titleGroups: (title) => `Groups of ${title}`, titleLevels: (title) => `Levels of ${title}`,
+    all: 'All', none: 'None', search: 'Search', searchLabel: 'Search the list',
+    cells: (n) => `${fmt(n)} ${n === 1 ? 'cell' : 'cells'}`, empty: '0 cells',
+    more: (shown, total) => `${fmt(shown)} of ${fmt(total)} shown: search to find the others`,
+    help: 'An unticked entry is not drawn in this plot. Names, order and colors are edited in the grouping.',
+    openGrouping: 'Open grouping', hiddenCount: (n) => `${fmt(n)} hidden`
+});
+
+export const VOCABULARY = Object.freeze({ plotLevels, plotOptionsWhy, values, rangeSlider, mapPicker, aggregation, definitions, plotPanel, range, view3d, word, plural, never, phrase, count, cellGene, countPlot, countSets, cellExport, progress, reasons, reference, gateRefusal, table, sourceType, valuesMenu, order, factorOrder });

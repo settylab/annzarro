@@ -94,3 +94,66 @@ def test_hiding_is_one_step_of_undo(page, served):
     page.click(f"{C} #plot-undo-{P}")
     until(page, "(t) => { const gd = document.querySelector(t + ' .js-plotly-plot'); return !!gd && gd.data.some((d) => d.name === 'NK cell') && !gd.data.some((d) => d.visible === 'legendonly'); }", C)
     assert _stored(page) == []
+
+
+# ------------------------------------------------------------------ Choose groups / Choose levels
+
+BTN = f"{C} .az-levels-btn"
+POP = "[data-popover='plot-levels']"
+
+
+def _open_list(page):
+    page.wait_for_selector(f"{BTN}:not([hidden])")
+    page.click(BTN)
+    page.wait_for_selector(f"{POP} .az-plot-levels__row")
+
+
+def _ticks(page):
+    return page.evaluate("""() => Object.fromEntries([...document.querySelectorAll("[data-popover='plot-levels'] .az-plot-levels__row")]
+        .map((r) => [r.querySelector('.az-plot-levels__name').textContent, r.querySelector('input').checked]))""")
+
+
+def test_choose_groups_lists_the_groups_in_the_groupings_order_and_ticks_are_the_stored_list(page, served):
+    _open_colour(page, served, order={"by": "name"})
+    assert page.inner_text(BTN).startswith("Choose groups")
+    _open_list(page)
+    assert list(_ticks(page)) == sorted(TYPES), "the grouping's order"
+    assert all(_ticks(page).values())
+    asked = len(_computes(page))
+    page.click(f"{POP} .az-plot-levels__row:has-text('NK cell') input")
+    until(page, "(t) => { const gd = document.querySelector(t + ' .js-plotly-plot'); return gd.data.some((d) => d.name === 'NK cell' && d.meta === 'az-legend' && d.visible === 'legendonly'); }", C)
+    assert _stored(page) == [NK]
+    assert _ticks(page)["NK cell"] is False
+    assert "1 hidden" in page.inner_text(BTN)
+    waits.expect_stays(lambda: len(_computes(page)) == asked, "a tick asks the server for nothing", page=page, seconds=0.8)
+
+
+def test_the_list_and_the_legend_are_one_state(page, served):
+    _open_colour(page, served)
+    _open_list(page)
+    _legend_click(page, "B cell")
+    until(page, "(id) => (window.PanelManager.getPanel(id).getConfig().color.hiddenLevels || []).length === 1", P)
+    page.click(f"{POP} button:has-text('All')")
+    until(page, "(id) => !(window.PanelManager.getPanel(id).getConfig().color.hiddenLevels || []).length", P)
+    assert all(_ticks(page).values())
+    page.click(f"{POP} button:has-text('None')")
+    until(page, "(id) => (window.PanelManager.getPanel(id).getConfig().color.hiddenLevels || []).length === 6", P)
+    assert not any(_ticks(page).values())
+
+
+def test_a_column_gets_choose_levels(page, served):
+    _open(page, served, {P: _plot(color={"type": "obs", "key": "cell_type", "column": ""})}, open_ids=(P,))
+    _wait_legend(page, TYPES)
+    page.wait_for_selector(f"{BTN}:not([hidden])")
+    assert page.inner_text(BTN).startswith("Choose levels")
+    page.click(BTN)
+    page.wait_for_selector(f"{POP} .az-plot-levels__row")
+    page.click(f"{POP} .az-plot-levels__row:has-text('NK cell') input")
+    until(page, "(id) => (window.PanelManager.getPanel(id).getConfig().color.hiddenLevels || []).length === 1", P)
+    assert _stored(page) == ["NK cell"], "a column level's id is its name"
+
+
+def test_no_button_without_a_categorical_color(page, served):
+    _open(page, served, {P: _plot()}, open_ids=(P,))
+    page.wait_for_selector(f"{C} .js-plotly-plot")
+    assert page.query_selector(f"{BTN}:not([hidden])") is None
