@@ -17,6 +17,7 @@ else:
     playwright = pytest.importorskip("playwright.sync_api")
 
 from annzarro.tests.browser import test_cell_count_panel as cc  # noqa: E402
+from annzarro.tests.browser.figure_reads import BARS_OF, TICKS_OF  # noqa: E402
 from annzarro.tests.browser.test_memory_guard import until  # noqa: E402
 
 served = cc.served
@@ -34,12 +35,6 @@ def _grouping(**extra):
 
 def _list(page):
     return page.evaluate("(g) => [...document.querySelectorAll(g + ' .cgg-row .cgg-name')].map((e) => e.textContent)", G)
-
-
-# A plot is purged and drawn again when its table changes (a grouping's order moved): between the two its `data` and `layout` are
-# undefined. A wait that reads them must treat that as "not yet", or it raises in a busy run. Both read through these.
-BARS_OF = """(p) => (p && p.data ? p.data.filter((t) => t.meta !== 'az-legend' && t.type === 'bar').map((t) => t.name).filter((n) => n !== undefined) : null)"""
-TICKS_OF = """(p) => (p && p.layout && p.layout.xaxis && p.layout.xaxis.ticktext ? Array.from(p.layout.xaxis.ticktext) : null)"""
 
 
 def _bars_now(page, selector):

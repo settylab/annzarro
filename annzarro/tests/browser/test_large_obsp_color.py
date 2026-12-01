@@ -25,6 +25,7 @@ import urllib.request
 
 import numpy as np
 import pytest
+from annzarro.tests.browser.test_memory_guard import until  # noqa: E402
 import scipy.sparse as sp
 
 from annzarro.tests import zarr_compat
@@ -172,7 +173,7 @@ def test_a_click_colors_the_cells_the_row_has_a_value_for_and_says_how_many(page
         row = _click(page, k=1)
     _clicked(page, row)
     page.wait_for_function("(n) => document.querySelector('%s .plot-status').dataset.summary.length > 0 && true" % TILE, arg=0, timeout=30000)
-    page.wait_for_function("(c) => { const g = document.querySelector('%s .js-plotly-plot'); return g.__isLarge && g.data.some(t => /^bin /.test(t.name || '')) && c; }" % TILE, arg=True, timeout=30000)
+    until(page, "(c) => { const g = document.querySelector('%s .js-plotly-plot'); return g.__isLarge && g.data.some(t => /^bin /.test(t.name || '')) && c; }" % TILE, True, timeout=30)
     _have(page, "3 of 200 cells have a value")
     page.wait_for_function(READY, timeout=30000)
     state = page.evaluate(COLORED)

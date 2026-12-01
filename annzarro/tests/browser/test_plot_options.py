@@ -14,6 +14,7 @@ import os
 import urllib.parse
 
 import pytest
+from annzarro.tests.browser.test_memory_guard import until  # noqa: E402
 
 if os.environ.get("ANNZARRO_REQUIRE_BROWSER") == "1":
     import playwright.sync_api as playwright  # noqa: E402
@@ -185,21 +186,21 @@ def test_colour_bar_position_length_and_ticks(page, server):
     bar = """(id) => { const t = (%s)(id).data.find(t => t.marker && t.marker.colorbar); return t.marker.colorbar; }""" % GD
     assert page.evaluate(bar, B)["orientation"] == "v"
     page.select_option(f"#colorbar-position-{B}", "bottom")
-    page.wait_for_function("(a) => (%s)(a[0]).data.find(t => t.marker && t.marker.colorbar).marker.colorbar.orientation === 'h'" % GD, arg=[B])
+    until(page, "(a) => (%s)(a[0]).data.find(t => t.marker && t.marker.colorbar).marker.colorbar.orientation === 'h'" % GD, [B])
     page.eval_on_selector(f"#colorbar-length-{B}", "e => { e.value = 50; e.dispatchEvent(new Event('input', {bubbles: true})); }")
-    page.wait_for_function("(id) => (%s)(id).data.find(t => t.marker && t.marker.colorbar).marker.colorbar.len === 0.5" % GD, arg=B)
+    until(page, "(id) => (%s)(id).data.find(t => t.marker && t.marker.colorbar).marker.colorbar.len === 0.5" % GD, B)
     cbar_h = page.evaluate("(id) => (%s)(id).querySelector('.colorbar .cbfills').getBoundingClientRect().width" % GD, B)
     full_w = page.evaluate("(id) => (%s)(id)._fullLayout._size.w" % GD, B)
     assert cbar_h < 0.6 * full_w, (cbar_h, full_w)
     ticks = "(id) => (%s)(id).querySelectorAll('.colorbar .cbaxis text').length" % GD
     auto = page.evaluate(ticks, B)
     _change(page, f"#colorbar-ticks-{B}", 2)
-    page.wait_for_function("(id) => (%s)(id).data.find(t => t.marker && t.marker.colorbar).marker.colorbar.nticks === 2" % GD, arg=B)
+    until(page, "(id) => (%s)(id).data.find(t => t.marker && t.marker.colorbar).marker.colorbar.nticks === 2" % GD, B)
     page.wait_for_timeout(500)
     assert 0 < page.evaluate(ticks, B) < auto, (page.evaluate(ticks, B), auto)
     # with the legend again
     page.select_option(f"#colorbar-position-{B}", "legend")
-    page.wait_for_function("(id) => (%s)(id).data.find(t => t.marker && t.marker.colorbar).marker.colorbar.orientation === 'v'" % GD, arg=B)
+    until(page, "(id) => (%s)(id).data.find(t => t.marker && t.marker.colorbar).marker.colorbar.orientation === 'v'" % GD, B)
     # the colour bar settings are the panel's own
     assert _settings(page, A)["colorbarLength"] == 1
 
@@ -222,7 +223,7 @@ def test_scale_bar_round_length_size_unit_corner_and_zoom(page, server):
     assert page.evaluate(SB, A)["shapes"] == 0
     assert not page.is_checked(f"#show-scale-bar-{A}")                  # off by default
     page.check(f"#show-scale-bar-{A}")
-    page.wait_for_function("(id) => (%s)(id).layout.shapes && (%s)(id).layout.shapes.some(s => s.name === 'az-scalebar')" % (GD, GD), arg=A)
+    until(page, "(id) => (%s)(id).layout.shapes && (%s)(id).layout.shapes.some(s => s.name === 'az-scalebar')" % (GD, GD), A)
     first = page.evaluate(SB, A)
     assert first["shapes"] == 1 and first["annotations"] == 1
     n = first["text"]                                                   # coordinate units, no suffix yet
@@ -276,7 +277,7 @@ def test_scale_bar_round_length_size_unit_corner_and_zoom(page, server):
     assert corner[0] == 0.95 and abs(corner[1] - 0.04) < 1e-9 and corner[2] < 0.5, corner     # the top left of the plot area
     # off again
     page.uncheck(f"#show-scale-bar-{A}")
-    page.wait_for_function("(id) => !(%s)(id).layout.shapes || !(%s)(id).layout.shapes.some(s => s.name === 'az-scalebar')" % (GD, GD), arg=A)
+    until(page, "(id) => !(%s)(id).layout.shapes || !(%s)(id).layout.shapes.some(s => s.name === 'az-scalebar')" % (GD, GD), A)
     assert page.evaluate(SB, A)["annotations"] == 0
 
 
@@ -292,9 +293,9 @@ def test_scale_bar_is_greyed_with_its_reason_without_equal_aspect(page, server):
 
 def test_turning_equal_aspect_off_switches_the_scale_bar_off_for_good(page, server):
     _open(page, server, _cfgs(extra_a={"showScaleBar": True}))
-    page.wait_for_function("(id) => (%s)(id).layout.shapes && (%s)(id).layout.shapes.some(s => s.name === 'az-scalebar')" % (GD, GD), arg=A)
+    until(page, "(id) => (%s)(id).layout.shapes && (%s)(id).layout.shapes.some(s => s.name === 'az-scalebar')" % (GD, GD), A)
     page.click(f"#equal-aspect-{A}")                                    # Equal aspect off
-    page.wait_for_function("(id) => !(%s)(id).layout.shapes || !(%s)(id).layout.shapes.some(s => s.name === 'az-scalebar')" % (GD, GD), arg=A)
+    until(page, "(id) => !(%s)(id).layout.shapes || !(%s)(id).layout.shapes.some(s => s.name === 'az-scalebar')" % (GD, GD), A)
     assert _settings(page, A)["showScaleBar"] is False                  # the setting itself is off
     page.click(f"#equal-aspect-{A}")                                    # back on: the bar stays off
     page.wait_for_timeout(800)
@@ -306,7 +307,7 @@ def test_turning_equal_aspect_off_switches_the_scale_bar_off_for_good(page, serv
 
 def test_publication_and_default_presets(page, server):
     _open(page, server, _cfgs(extra_a={"showScaleBar": True}))
-    page.wait_for_function("(id) => (%s)(id).layout.shapes && (%s)(id).layout.shapes.some(s => s.name === 'az-scalebar')" % (GD, GD), arg=A)
+    until(page, "(id) => (%s)(id).layout.shapes && (%s)(id).layout.shapes.some(s => s.name === 'az-scalebar')" % (GD, GD), A)
     base_font = _full(page, A, "font.size")
     assert _full(page, A, "xaxis.showgrid") is True
     _menu(page, A, "presets")
@@ -325,7 +326,7 @@ def test_publication_and_default_presets(page, server):
     page.wait_for_function("(id) => (%s)(id)._fullLayout.xaxis.showgrid === true" % GD, arg=A)
     assert _full(page, A, "font.size") == base_font
     assert _full(page, A, "xaxis.nticks") == 0
-    page.wait_for_function("(id) => !(%s)(id).layout.shapes || !(%s)(id).layout.shapes.some(s => s.name === 'az-scalebar')" % (GD, GD), arg=A)
+    until(page, "(id) => !(%s)(id).layout.shapes || !(%s)(id).layout.shapes.some(s => s.name === 'az-scalebar')" % (GD, GD), A)
     cfg = _settings(page, A)
     assert cfg["showGrid"] is True and cfg["tickCount"] is None and cfg["showScaleBar"] is False
 
@@ -393,7 +394,7 @@ def test_options_travel_with_the_panel_and_old_configs_get_defaults(page, server
     page.wait_for_timeout(1500)
     assert _full(page, A, "xaxis.nticks") == 4 and _full(page, A, "xaxis.ticks") == ""
     assert _full(page, A, "margin.l") == 33
-    page.wait_for_function("(id) => (%s)(id).layout.shapes && (%s)(id).layout.shapes.some(s => s.name === 'az-scalebar')" % (GD, GD), arg=A)
+    until(page, "(id) => (%s)(id).layout.shapes && (%s)(id).layout.shapes.some(s => s.name === 'az-scalebar')" % (GD, GD), A)
     assert page.evaluate(SB, A)["text"].endswith(" nm") and cfg["scaleBarSize"] == 2
     assert _settings(page, B)["tickCount"] is None
 
@@ -442,7 +443,7 @@ def test_scale_bar_does_not_widen_the_axis_through_resizes(page, server):
     range by about 2.5% per fit with the bar on ([-5.3, 5.3] to [-7.0, 7.8] over six fits). The label is always the bar's
     length. The wait is for the plot to settle (x range and bar unchanged over 10 animation frames), never for a time."""
     _open(page, server, _cfgs(extra_a={"showScaleBar": True}))
-    page.wait_for_function("(id) => (%s)(id).layout.shapes && (%s)(id).layout.shapes.some(s => s.name === 'az-scalebar')" % (GD, GD), arg=A)
+    until(page, "(id) => (%s)(id).layout.shapes && (%s)(id).layout.shapes.some(s => s.name === 'az-scalebar')" % (GD, GD), A)
     fit = """async (id) => { const gd = (%s)(id);
         await Plotly.relayout(gd, {'xaxis.autorange': true, 'yaxis.autorange': true});
         const view = () => JSON.stringify([gd._fullLayout.xaxis.range, (gd.layout.shapes || []).map(s => [s.x0, s.x1])]);
@@ -468,7 +469,7 @@ def test_scale_bar_does_not_widen_the_axis_through_resizes(page, server):
     with_bar = run(True)
     _menu(page, A, "axes")
     page.uncheck(f"#show-scale-bar-{A}")
-    page.wait_for_function("(id) => !(%s)(id).layout.shapes || !(%s)(id).layout.shapes.some(s => s.name === 'az-scalebar')" % (GD, GD), arg=A)
+    until(page, "(id) => !(%s)(id).layout.shapes || !(%s)(id).layout.shapes.some(s => s.name === 'az-scalebar')" % (GD, GD), A)
     without = run(False)
     assert len(with_bar) == len(without) == 24
     for n, (a, b) in enumerate(zip(with_bar, without)):
@@ -492,14 +493,14 @@ def test_hidden_z_row_is_left_alone_and_filled_when_3d_turns_on(page, server):
     page.wait_for_function("(id) => { const z = document.querySelector(`#z-axis-container-${id}`);"
                            " const c = z && z.querySelector('.axis-column-select');"
                            " return z && z.offsetParent !== null && c && c.options.length > 1 && !!z.querySelector('.axis-key-select').value; }", arg=A)
-    page.wait_for_function("(id) => { const gd = (%s)(id); return gd.data.some(t => t.type === 'scatter3d'); }" % GD, arg=A)
+    until(page, "(id) => { const gd = (%s)(id); return gd.data.some(t => t.type === 'scatter3d'); }" % GD, A)
 
 
 def test_scale_bar_is_true_in_an_export_at_another_size(page, server):
     """A full export draws the plot again at the export's size, and with Equal aspect its x range is not the one on
     screen. The bar is a share of the plot area, so it is worked out again for the export: its length in units is its label."""
     _open(page, server, _cfgs(extra_a={"showScaleBar": True}))
-    page.wait_for_function("(id) => (%s)(id).layout.shapes && (%s)(id).layout.shapes.some(s => s.name === 'az-scalebar')" % (GD, GD), arg=A)
+    until(page, "(id) => (%s)(id).layout.shapes && (%s)(id).layout.shapes.some(s => s.name === 'az-scalebar')" % (GD, GD), A)
     got = page.evaluate("""async (id) => {
         const { fullImage } = await import('/static/js/utils/plot-export.js');
         const gd = (%s)(id);

@@ -23,6 +23,7 @@ import urllib.request
 
 import numpy as np
 import pytest
+from annzarro.tests.browser.test_memory_guard import until  # noqa: E402
 import zarr
 
 from annzarro.tests.browser.test_many_categories import DATA_DIR, N, _categorical, _free_port
@@ -239,14 +240,14 @@ def test_hide_and_isolate_work_from_any_column(page, server):
     assert set(state.values()) == {"shown"} and len(state) >= LINEAGES, state
     # a click hides the category's entry and its points, in the column it is in
     page.mouse.click(last["x"], last["y"])
-    page.wait_for_function("([sel, n]) => document.querySelector(sel).data.filter(t => t.visible === 'legendonly' && t.meta === 'az-points').length === n", arg=[TILE, 1], timeout=10000)
+    until(page, "([sel, n]) => document.querySelector(sel).data.filter(t => t.visible === 'legendonly' && t.meta === 'az-points').length === n", [TILE, 1], timeout=10)
     state = page.evaluate(STATE, TILE)
     assert list(state.values()).count("hidden") == 1 and "mixed" not in state.values(), state
     page.mouse.click(last["x"], last["y"])
     page.wait_for_function("([sel]) => !document.querySelector(sel).data.some(t => t.visible === 'legendonly')", arg=[TILE], timeout=10000)
     # a double click isolates it among the categories of every column; another shows all again
     page.mouse.dblclick(last["x"], last["y"])
-    page.wait_for_function("([sel, n]) => document.querySelector(sel).data.filter(t => t.visible === 'legendonly' && t.meta === 'az-points').length === n", arg=[TILE, LINEAGES - 1], timeout=10000)
+    until(page, "([sel, n]) => document.querySelector(sel).data.filter(t => t.visible === 'legendonly' && t.meta === 'az-points').length === n", [TILE, LINEAGES - 1], timeout=10)
     state = page.evaluate(STATE, TILE)
     assert list(state.values()).count("shown") == 1 and list(state.values()).count("hidden") == LINEAGES - 1, state
     page.mouse.dblclick(first["x"], first["y"])        # from another column: that one alone now

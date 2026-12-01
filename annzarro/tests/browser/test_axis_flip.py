@@ -10,6 +10,7 @@ import json
 import os
 
 import pytest
+from annzarro.tests.browser.test_memory_guard import until  # noqa: E402
 
 from annzarro.tests.browser.test_axis_title_restore import _start
 from annzarro.tests.browser.test_plot_options import (  # noqa: F401  (fixtures and helpers)
@@ -86,8 +87,7 @@ def test_flip_with_equal_aspect_and_the_scale_bar(page, server):
     assert _reversed(_range(page, A)) and _reversed(_range(page, A, "xaxis"))
     ax = page.evaluate("(id) => { const fl = (%s)(id)._fullLayout; return {anchor: fl.yaxis.scaleanchor, ratio: fl.yaxis.scaleratio}; }" % GD, A)
     assert ax["anchor"] == "x" and ax["ratio"] == 1, ax            # Equal aspect is on in this fixture
-    page.wait_for_function("(id) => (%s)(id).layout.shapes && (%s)(id).layout.shapes.some(s => s.name === 'az-scalebar')" % (GD, GD),
-                           arg=A, timeout=15000)
+    until(page, "(id) => (%s)(id).layout.shapes && (%s)(id).layout.shapes.some(s => s.name === 'az-scalebar')" % (GD, GD), A, timeout=15)
     bar = page.evaluate("(id) => { const gd = (%s)(id); const s = gd.layout.shapes.find(s => s.name === 'az-scalebar'); const r = gd._fullLayout.xaxis.range;"
                         " const a = gd.layout.annotations.find(a => a.name === 'az-scalebar');"
                         " return {x0: s.x0, x1: s.x1, xref: s.xref, units: Math.abs(s.x1 - s.x0) * Math.abs(r[1] - r[0]), label: parseFloat(a.text)}; }" % GD, A)

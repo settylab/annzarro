@@ -8,6 +8,7 @@ one it always was.
 Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWSER=1 (set in CI).
 """
 import pytest
+from annzarro.tests.browser.test_memory_guard import until  # noqa: E402
 
 from annzarro.tests.browser.test_axis_title_restore import _start
 from annzarro.tests.browser.test_plot_options import (  # noqa: F401  (fixtures and helpers)
@@ -59,8 +60,7 @@ def _open(page, root, extra=None):
     page.goto(_link(root, _cfgs(extra_a=extra)))
     page.wait_for_function(DRAWN, arg=B, timeout=60000)
     if extra and extra.get("z"):
-        page.wait_for_function("(id) => { const gd = (%s)(id); return !!(gd && gd._fullLayout && gd._fullLayout.scene && gd.data.length > 1); }" % GD,
-                               arg=A, timeout=60000)
+        until(page, "(id) => { const gd = (%s)(id); return !!(gd && gd._fullLayout && gd._fullLayout.scene && gd.data.length > 1); }" % GD, A, timeout=60)
     else:
         page.wait_for_function(DRAWN, arg=A, timeout=60000)
     page.wait_for_timeout(1500)
@@ -106,20 +106,20 @@ def _exercise(page, root, extra=None, large=False):
     assert len(cats) >= 3 and not any(c.startswith("azcol") for c in cats), cats
     r = page.evaluate(ENTRIES, A)[0]
     page.mouse.click(r["x"] + r["width"] / 2, r["y"] + r["height"] / 2)
-    page.wait_for_function("([id, n]) => (%s)(id).data.filter(t => t.meta === 'az-points' && t.visible !== 'legendonly').length === n" % GD, arg=[A, len(cats) - 1], timeout=15000)
+    until(page, "([id, n]) => (%s)(id).data.filter(t => t.meta === 'az-points' && t.visible !== 'legendonly').length === n" % GD, [A, len(cats) - 1], timeout=15)
     page.mouse.click(r["x"] + r["width"] / 2, r["y"] + r["height"] / 2)
-    page.wait_for_function("([id, n]) => (%s)(id).data.filter(t => t.meta === 'az-points' && t.visible !== 'legendonly').length === n" % GD, arg=[A, len(cats)], timeout=15000)
+    until(page, "([id, n]) => (%s)(id).data.filter(t => t.meta === 'az-points' && t.visible !== 'legendonly').length === n" % GD, [A, len(cats)], timeout=15)
     page.mouse.dblclick(r["x"] + r["width"] / 2, r["y"] + r["height"] / 2)
-    page.wait_for_function("([id]) => (%s)(id).data.filter(t => t.meta === 'az-points' && t.visible !== 'legendonly').length === 1" % GD, arg=[A], timeout=15000)
+    until(page, "([id]) => (%s)(id).data.filter(t => t.meta === 'az-points' && t.visible !== 'legendonly').length === 1" % GD, [A], timeout=15)
     page.mouse.dblclick(r["x"] + r["width"] / 2, r["y"] + r["height"] / 2)
-    page.wait_for_function("([id, n]) => (%s)(id).data.filter(t => t.meta === 'az-points' && t.visible !== 'legendonly').length === n" % GD, arg=[A, len(cats)], timeout=15000)
+    until(page, "([id, n]) => (%s)(id).data.filter(t => t.meta === 'az-points' && t.visible !== 'legendonly').length === n" % GD, [A, len(cats)], timeout=15)
     # 2 -> 1 with the spinner: the single vertical column again (a click on the plot closed the menu)
     _menu(page, A, "legend")
     _change(page, f"#legend-columns-{A}", 2)
     page.wait_for_function("(id) => new Set([...(%s)(id).querySelectorAll(':is(.legend, .legend2, .legend3, .legend4, .legend5, .legend6, .legend7, .legend8) g.traces')].map(g => Math.round(g.getBoundingClientRect().x))).size === 2" % GD, arg=A, timeout=15000)
     page.focus(f"#legend-columns-{A}")
     page.keyboard.press("ArrowDown")
-    page.wait_for_function("(id) => (%s)(id)._fullLayout.legend.orientation === 'v' && !(%s)(id).layout.legend.entrywidth" % (GD, GD), arg=A, timeout=15000)
+    until(page, "(id) => (%s)(id)._fullLayout.legend.orientation === 'v' && !(%s)(id).layout.legend.entrywidth" % (GD, GD), A, timeout=15)
     one = _legend(page)
     assert one["columns"] == 1 and one["rows"] == n and _settings(page, A)["legendColumns"] is None, one
     assert page.input_value(f"#legend-columns-{A}") == "1"
@@ -138,7 +138,7 @@ def _exercise(page, root, extra=None, large=False):
     s = _settings(page, A)
     assert (s["legendDotSize"], s["legendColumns"]) == (None, None), s
     page.check(f"#show-legend-title-{A}")
-    page.wait_for_function("(id) => (%s)(id)._fullLayout.legend.itemsizing === 'constant' && !(%s)(id).layout.legend.entrywidth" % (GD, GD), arg=A, timeout=15000)
+    until(page, "(id) => (%s)(id)._fullLayout.legend.itemsizing === 'constant' && !(%s)(id).layout.legend.entrywidth" % (GD, GD), A, timeout=15)
     page.wait_for_timeout(800)
     back = _legend(page)
     assert back["columns"] == 1 and back["title"] == base["title"] and {i["dot"] for i in back["items"]} == {12}, back
