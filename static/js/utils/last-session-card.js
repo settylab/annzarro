@@ -106,11 +106,11 @@ export function lastSessionElement(session, index, { className, restore, forget 
     }
     actions.appendChild(loadActions.el);
     if (forget) {
-        const x = el('button', { type: 'button', class: 'btn btn-sm btn-outline-secondary last-session-forget',
+        const x = el('button', { type: 'button', class: 'btn btn-sm btn-outline-secondary load-icon-btn last-session-forget',
             title: 'Forget this session (removed from this browser)', 'aria-label': 'Forget this session' });
         x.appendChild(el('i', { class: 'fas fa-trash-alt', 'aria-hidden': 'true' }));
         x.addEventListener('click', (e) => { e.stopPropagation(); forget(); root.remove(); });
-        actions.appendChild(x);
+        loadActions.el.appendChild(x);      // the end of the Load row, where a saved card's delete icon is
     }
     root.appendChild(actions);
     root.appendChild(note);

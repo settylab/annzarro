@@ -7,6 +7,7 @@ import { newPanelCheck, refusalText, freshProbes, bindingLabel, MEMORY_EVENT } f
 import { lastSessionElement } from './utils/last-session-card.js';
 import { createLoadActions, createDatasetBadge, createStyleBadge } from './panelset-load-ui.js';
 import { notify } from './utils/notify.js';
+import { panelSetDayText } from './utils/panelset-date.js';
 import { onDefault } from './utils/session-style.js';
 import { keptInUse, usersOf } from './utils/panel-references.js';
 import { deleteInUseText } from './utils/panel-users.js';
@@ -932,7 +933,7 @@ export class SelectionTile {
               `<span class="autosave-indicator" style="margin-left: 8px;">Auto</span>` 
               : ''}
           </div>
-          <div class="session-date">${new Date(session.timestamp).toLocaleDateString()}</div>
+          <div class="session-date">${escapeHtml(panelSetDayText(session.timestamp))}</div>
           <div class="session-dataset-row"><div class="session-dataset truncate-text" title="${safeDataset}">${safeDataset}</div></div>
         </div>
         ${panelPreview}

@@ -1951,7 +1951,6 @@ button.dtsb-button.dtsb-clear:hover {
 }
 
 .session-card-title {
-    padding-right: 64px;
     font-size: 1rem;
     font-weight: 500;
     margin: 0;
@@ -1964,14 +1963,6 @@ button.dtsb-button.dtsb-clear:hover {
     color: var(--az-muted);
     font-size: 0.8rem;
     margin-top: 2px;
-}
-
-.session-card-actions {
-    position: absolute;
-    top: 0;
-    right: 0;
-    display: flex;
-    gap: 2px;
 }
 
 .session-card-body {
@@ -2067,7 +2058,6 @@ button.dtsb-button.dtsb-clear:hover {
     align-items: center;
     gap: 4px 8px;
     margin-top: 2px;
-    padding-right: 64px;     /* the card's icons sit at the top right, over this row's right end */
 }
 
 .session-card-dataset .session-card-subtitle {

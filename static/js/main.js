@@ -77,6 +77,7 @@ import { mountThemeToggle } from './utils/theme-toggle.js';
 import { MODEBAR_REMOVE } from './utils/plot-theme.js';
 import { startDesktopFrame } from './utils/desktop-frame.js';
 import { keepLast } from './utils/site-footer.js';
+import { panelSetDateText } from './utils/panelset-date.js';
 import { createLoadActions, createDatasetBadge, createStyleBadge, helpContent, clearTips } from './panelset-load-ui.js';
 import { markDatasetUnavailable, clearDatasetUnavailable, notAvailableText, UNAVAILABLE_TITLE } from './utils/no-dataset-screen.js';
 import { vendorProblem } from './utils/vendor-check.js';
@@ -3553,10 +3554,11 @@ const App = (function() {
                     const locked = !isAutosave && !canModify(session);
                     const lockText = locked ? lockReason(session) : '';
                     
-                    // Format date nicely
-                    let dateObj = new Date(session.timestamp);
-                    const dateStr = dateObj.toLocaleDateString();
-                    const timeStr = dateObj.toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'});
+                    // Format date nicely (a missing or unreadable one says so)
+                    const dateObj = new Date(session.timestamp);
+                    const dateText = panelSetDateText(session.timestamp);
+                    const timeStr = Number.isNaN(dateObj.getTime()) ? '' : dateObj.toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'});
+                    const dateStr = Number.isNaN(dateObj.getTime()) ? '' : dateObj.toLocaleDateString();
                     
                     // Determine dataset display
                     const datasetDisplay = escapeHtml(session.datasetName || 
@@ -3598,22 +3600,13 @@ const App = (function() {
                         <div class="session-card-header">
                             <h5 class="session-card-title">${titleHTML}</h5>
                             <div class="session-card-dataset"><span class="session-card-subtitle">${datasetDisplay}</span></div>
-                            <div class="session-card-actions">
-                                ${locked ? `
-                                <span class="session-lock session-action-button" title="${escapeHtml(lockText)}" aria-label="${escapeHtml(lockText)}">
-                                    <i class="fas fa-lock"></i>
-                                </span>` : `
-                                <button class="btn btn-sm btn-outline-danger session-delete session-action-button" title="Delete">
-                                    <i class="fas fa-trash-alt"></i>
-                                </button>`}
-                            </div>
                         </div>
                         ${panelPreview}
                         ${storageInfo}
                         ${autosaveTimeInfo}
                         ${!isAutosave ? `
                         <div class="session-card-date">
-                            <i class="far fa-calendar-alt"></i> ${dateStr} ${timeStr}
+                            <i class="far fa-calendar-alt"></i> ${escapeHtml(dateText)}
                             ${session.owner ? `<span class="session-card-owner"><i class="far fa-user"></i> ${escapeHtml(session.owner)}</span>` : ''}
                         </div>
                         ` : ''}
@@ -3623,7 +3616,20 @@ const App = (function() {
                     `;
                     
                     sessionGrid.appendChild(card);
-                    if (!isAutosave) _addLoadButtons(card, session.name);
+                    // Delete (or the lock that says why not) ends the action row of every card, as it does an autosave's
+                    const end = document.createElement(locked ? 'span' : 'button');
+                    end.className = `btn btn-sm btn-outline-secondary load-icon-btn ${locked ? 'session-lock' : 'session-delete'}`;
+                    end.innerHTML = `<i class="fas fa-${locked ? 'lock' : 'trash-alt'}" aria-hidden="true"></i>`;
+                    if (locked) {
+                        end.title = lockText;
+                        end.setAttribute('aria-label', lockText);
+                    } else {
+                        end.type = 'button';
+                        end.title = 'Delete';
+                        end.setAttribute('aria-label', 'Delete');
+                    }
+                    if (isAutosave) card.querySelector('.session-card-footer').appendChild(end);
+                    else _addLoadButtons(card, session.name, end);
                 });
                 
                 // Asynchronously load panel previews for all sessions
@@ -3728,7 +3734,7 @@ const App = (function() {
      * fill them in once the set is fetched and its dataset located.
      * @private
      */
-    function _addLoadButtons(card, name) {
+    function _addLoadButtons(card, name, endButton = null) {
         const badge = createDatasetBadge();
         const styleBadge = createStyleBadge();
         card.querySelector('.session-card-dataset').append(badge.el, styleBadge.el);
@@ -3749,6 +3755,7 @@ const App = (function() {
                 if (result && result.status !== 'success') _dialogNote(card, failureLine(result, 'Downloading this panel set'));
             }
         });
+        if (endButton) actions.el.appendChild(endButton);
         card.querySelector('.session-card-footer').appendChild(actions.el);
         const status = SessionManager.getPanelSetStatus(name).then(st => {
             if (!card.isConnected) return;

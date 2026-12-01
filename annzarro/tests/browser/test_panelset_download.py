@@ -20,6 +20,27 @@ VIEW = """() => { const v = window.sessionManager.captureView();
     if (v.store) delete v.store.fp; return v; }"""
 
 
+# The view is only worth comparing once it has stopped moving: a plot's automatic point size follows the points per plot
+# area, so it changes with every layout change (the table's rows arriving, a split settling). Settled = the plots' point
+# sizes, the tiles' boxes and the plots' drawn sizes are the same for STABLE_FRAMES animation frames in a row.
+STABLE_FRAMES = 12
+SETTLED = """(n) => new Promise((resolve) => {
+    const read = () => JSON.stringify([
+        [...document.querySelectorAll('.tile[data-tile-id]')].map((t) => { const r = t.getBoundingClientRect();
+            return [t.dataset.tileId, Math.round(r.x), Math.round(r.y), Math.round(r.width), Math.round(r.height)]; }),
+        window.PanelManager.getActivePanels().map((p) => { const c = p.getConfig(); return [p.getId(), c && c.pointSize, c && c.pointOpacity]; }),
+        [...document.querySelectorAll('.tile .js-plotly-plot')].map((g) => g._fullLayout ? [g._fullLayout.width, g._fullLayout.height] : null)]);
+    let last = read(); let same = 0;
+    const step = () => { const now = read(); same = now === last ? same + 1 : 0; last = now; same >= n ? resolve(true) : requestAnimationFrame(step); };
+    requestAnimationFrame(step);
+})"""
+
+
+def _settled(page):
+    """Wait, with no fixed delay, until the view has stopped changing (see SETTLED)."""
+    page.evaluate(SETTLED, STABLE_FRAMES)
+
+
 def _tiles_open(page, ids):
     page.wait_for_function(
         "ids => ids.every(i => document.querySelector(`.tile-container .tile[data-tile-id='${i}']`))",
@@ -33,6 +54,7 @@ def test_download_in_the_save_dialog_writes_a_file_that_uploads_to_the_same_view
     ctx, page, seen = _page(browser, server)
     try:
         ids = _build(page)
+        _settled(page)
         before = page.evaluate(VIEW)
         saves = []
         page.on("request", lambda r: saves.append(r.url) if "/sessions/save" in r.url and r.method == "POST" else None)
@@ -62,6 +84,7 @@ def test_download_in_the_save_dialog_writes_a_file_that_uploads_to_the_same_view
             card.locator(BTN["full"]).click()
             _tiles_open(page2, ids)
             _wait_dialog_closed(page2)
+            _settled(page2)
             assert page2.evaluate(VIEW) == before
             assert seen2["errors"] == []
         finally:

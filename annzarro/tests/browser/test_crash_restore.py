@@ -452,6 +452,7 @@ def test_restore_with_the_default_subset_drops_the_saved_subset(subset_server, p
     page.goto(subset_server + "/")
     item, text = _unfinished_item(page)
     assert item.locator(".last-session-restore-default").inner_text() == "Restore with the default subset"
+    item.locator(".load-actions[data-status='ready']").wait_for(timeout=30000)      # the label follows the set's dataset status
     assert item.locator(".session-load").inner_text() == "Load"
     item.locator(button).click()
     _drawn(page, "cell-plot-a")

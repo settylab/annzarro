@@ -18,7 +18,7 @@ from annzarro.tests.browser.test_panel_set_loads_closed import (  # noqa: F401  
     _build, _choose, _choose_file, _page, _wait_dialog_closed, _tile_ids, _save_set, _write_set, _autosave_doc, _no_prompts,
     _wait_tiles, _wait_dataset, _card, _open_dialog, CLOSED_ALL, SHOWN, BTN, DATA, FIVE, browser, server, playwright,
 )
-from annzarro.tests.browser.test_panelset_download import VIEW, _tiles_open  # noqa: E402
+from annzarro.tests.browser.test_panelset_download import VIEW, _tiles_open, _settled  # noqa: E402
 
 AUTOSAVE_KEY = "annzarro_autosave"
 CARD = "#session-grid .session-card.last-session"
@@ -56,6 +56,7 @@ def _autosaved_in_another_page(browser, server, saved_set=None):
     """Build a view, autosave it, and open a second page on the same browser storage: the autosave is its last session."""
     ctx, page, seen = _page(browser, server)
     ids = _build(page)
+    _settled(page)
     if saved_set:
         _save_set(page, saved_set)
     saved = page.evaluate("() => window.sessionManager.saveToLocalStorage()")
@@ -85,7 +86,7 @@ def test_an_autosave_card_has_the_buttons_of_a_saved_card_and_download_is_in_the
     try:
         saved = _card(page, "beside-it")
         auto = page.locator(CARD).first
-        assert _buttons(auto) == _buttons(saved) and len(_buttons(saved)) == 4, (_buttons(auto), _buttons(saved))
+        assert _buttons(auto) == _buttons(saved) and len(_buttons(saved)) == 5, (_buttons(auto), _buttons(saved))
         assert auto.locator(".session-restore, .last-session-restore").count() == 0, "no separate Restore"
         for card in (saved, auto):
             load, pin, folder = card.locator(".session-load").first, card.locator(".session-load-current"), card.locator(".session-add-closed")
@@ -192,8 +193,8 @@ def test_download_writes_the_autosave_without_opening_or_fetching_and_the_file_u
             held = doc["view"]
             if held.get("store"):
                 held["store"].pop("fp", None)
-            # (the automatic point size settles after the first draw, so it may differ by a little between two draws of one view)
-            assert [d for d in _diff(held, page2.evaluate(VIEW)) if not d.split(":")[0].endswith(".pointSize")] == []
+            _settled(page2)
+            assert _diff(held, page2.evaluate(VIEW)) == []
             assert seen2["errors"] == [] and seen2["dialogs"] == []
         finally:
             ctx2.close()
@@ -253,19 +254,57 @@ def test_the_delete_icon_never_covers_the_title_or_the_dataset_name_on_either_ki
         saved.locator(".load-actions[data-status='ready']").wait_for(timeout=30000)
         auto = page.locator(CARD).first
         trash = saved.locator(".session-delete").bounding_box()
+        # one place on both kinds: the end of the Load row, an outline icon like the others, after Download
+        forget_box = page.locator(CARD).first.locator(".last-session-forget").bounding_box()
+        for card, delete in ((saved, ".session-delete"), (page.locator(CARD).first, ".last-session-forget")):
+            boxes = card.evaluate("""(c, d) => ['.session-load', '.session-export', d].map((s) => { const r = c.querySelector(s).getBoundingClientRect();
+                return { x: r.x, y: r.y, width: r.width, height: r.height }; })""", delete)
+            assert max(_centre(b) for b in boxes) - min(_centre(b) for b in boxes) < 4, (delete, boxes)
+            assert boxes[2]["x"] > boxes[1]["x"] + boxes[1]["width"] - 1, (delete, "after Download", boxes)
+            assert abs(boxes[2]["width"] - boxes[1]["width"]) < 1 and abs(boxes[2]["height"] - boxes[1]["height"]) < 1, (delete, boxes)
+            cls = card.locator(delete).get_attribute("class")
+            assert "btn-outline-secondary" in cls and "btn-outline-danger" not in cls and "btn-danger" not in cls, cls
+        assert abs(trash["width"] - forget_box["width"]) < 1
         for part in (".session-card-title", ".session-card-dataset .session-card-subtitle", ".session-card-dataset"):
             box = _content(page, saved.locator(part).first)
             assert not _meets(trash, box), (part, trash, box)
-        # the name is cut inside its row, not run under the icon
+        # the name is cut inside the card, not run past its edge (nothing sits at the top right any more)
         sub = saved.locator(".session-card-dataset .session-card-subtitle")
-        assert sub.evaluate("e => e.getBoundingClientRect().right") <= trash["x"] + 0.5
+        assert sub.evaluate("e => e.getBoundingClientRect().right") <= saved.bounding_box()["x"] + saved.bounding_box()["width"]
         forget = auto.locator(".last-session-forget").bounding_box()
         for part in (".last-session__title", ".last-session__summary"):
             box = _content(page, auto.locator(part))
             assert not _meets(forget, box), (part, forget, box)
         if SHOTS:
+            # the dialog's sticky search bar would cover a card's top in an element screenshot: set it aside for the picture
+            page.evaluate("() => { const b = document.getElementById('session-search'); const h = b && b.closest('.sticky-top, [class*=search]'); if (h) h.style.visibility = 'hidden'; }")
             saved.screenshot(path=os.path.join(SHOTS, f"saved-card-420-{theme}.png"))
             auto.screenshot(path=os.path.join(SHOTS, f"autosave-card-long-420-{theme}.png"))
+        assert seen["errors"] == []
+    finally:
+        ctx.close()
+
+
+@pytest.mark.parametrize("stamp", ["missing", "bad", "empty"])
+def test_a_set_with_no_readable_date_says_date_unknown_never_invalid_date(server, browser, stamp):
+    name = f"dateless-{stamp}"
+    _write_set(name, ["cell-plot-P1", "cell-table-T1"])
+    path = DATA["sets"] / f"{name}.json"
+    doc = json.loads(path.read_text())
+    doc.pop("timestamp", None)
+    if stamp == "bad":
+        doc["timestamp"] = "not a date"
+    elif stamp == "empty":
+        doc["timestamp"] = ""
+    path.write_text(json.dumps(doc))
+    ctx, page, seen = _page(browser, server)
+    try:
+        page.click("#btn-load-session")
+        card = page.locator(f".session-card[data-session-name='{name}']")
+        card.wait_for(timeout=30000)
+        card.locator(".load-actions[data-status='ready']").wait_for(timeout=30000)
+        assert "Invalid" not in card.inner_text()
+        assert card.locator(".session-card-date").inner_text().strip() == "Date unknown"
         assert seen["errors"] == []
     finally:
         ctx.close()

@@ -201,3 +201,13 @@ test('the words: label by time (and date on another day), dataset and panels, wh
     assert.match(unfinishedText({ reason: 'memory' }), /ran out of browser memory/);
     assert.equal(unfinishedText(null), '');
 });
+
+test('a panel set card says "Date unknown" for a time that is missing or unreadable, never "Invalid Date"', async () => {
+    const { panelSetDateText, panelSetDayText } = await import('../../../static/js/utils/panelset-date.js');
+    for (const bad of [undefined, null, '', 'not a date', NaN]) {
+        assert.equal(panelSetDateText(bad, 'en-GB'), 'Date unknown', String(bad));
+        assert.equal(panelSetDayText(bad, 'en-GB'), 'Date unknown', String(bad));
+    }
+    assert.match(panelSetDateText('2026-10-17T14:32:00', 'en-GB'), /^17\/10\/2026 14:32$/);
+    assert.equal(panelSetDayText('2026-10-17T14:32:00', 'en-GB'), '17/10/2026');
+});
