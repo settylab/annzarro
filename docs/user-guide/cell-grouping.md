@@ -162,7 +162,9 @@ legend, a Cell-Gene Plot's axis, a Cell Count Plot, a Cell Table column, the exp
 it is qualified as `name (2)`. **Reset** (shown on a group you have named or coloured) puts back the generated name and
 the default colour. The name and colour of a group are kept under the group's generated name; when no group has that
 name any more (another factor, another dataset, moved bins), they are listed under **Not in these groups** below the
-list, muted, with **Drop** (and **Drop all inactive**), and they apply again if a group of that name returns. A level's
+list, muted, with **Drop** (and **Drop all**), and they apply again if a group of that name returns. The list holds
+everything saved for such a group, its name, colour and place, each group once; **Drop**, **Drop all** and **Reset all**
+remove the whole of it, and nothing is removed behind your back. A level's
 colour is set beside its name in the same way, in the factor's **Edit ▾** pop-over.
 
 (grouping-states)=
@@ -179,8 +181,8 @@ list, so a bin that moves keeps its name and colour.
 
 | Action | Where | What it does |
 |---|---|---|
-| **Freeze** | A group's **⋯** menu, on an automatic group | Makes the group custom by saving what it shows now: its name, colour, whether it is on, and its place in the order. It then stays as it is when the data changes |
-| **Freeze all (n)** | **All groups ▾** | Does the same for every automatic group that has cells. Above 300 groups it asks first, because the settings travel in a share link |
+| **Freeze** | A group's **⋯** menu, on any group that has a part still automatic | Saves what the group shows now: its name, colour, whether it is on, and its place in the order. What is saved already is kept, so a group custom only by its place, or only by a rename, becomes fully custom. It then stays as it is when the data changes |
+| **Freeze all (n)** | **All groups ▾** | Does the same for every group of the list, groups with no cells included, and stores the whole order as one chain of pinned places. A group that appears later is placed below the frozen ones. Above 300 groups it asks first, because the settings travel in a share link |
 | **Reset** | A group with cells | Removes everything saved for the group. It is automatic and on again, and returns to its natural place in the order |
 | **Drop** | A group with 0 cells | Removes everything saved for it, and the group leaves the list |
 | **Reset all** | **All groups ▾** | Resets every saved group and the order, after asking |
