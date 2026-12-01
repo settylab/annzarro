@@ -33,3 +33,23 @@ test('ticking and unticking many at once keeps an id that is no entry', () => {
     assert.deepEqual(setLevels(['a', 'b'], ['a'], true), ['b']);
     assert.deepEqual(setLevels(['a'], ['a', 'c'], false), ['a', 'c']);
 });
+
+const { hideMaskOf, withHiddenLevels } = await import('../../../static/js/utils/hidden-levels.js');
+
+test('an axis series: the cells of unticked levels are masked, a grouping by its ids and a column by its names', () => {
+    const grouping = { type: 'categorical', values: ['A', 'B', null, 'A', 'C'], categories: ['A', 'B', 'C'], ids: ['ka', 'kb', 'kc'] };
+    assert.deepEqual(Array.from(hideMaskOf(grouping, ['kb', 'kc'])), [0, 1, 0, 0, 1]);
+    const column = { type: 'categorical', values: ['A', 'B', 'A'], categories: ['A', 'B'] };
+    assert.deepEqual(Array.from(hideMaskOf(column, ['A'])), [1, 0, 1]);
+    assert.equal(hideMaskOf(column, []), null);
+    assert.equal(hideMaskOf(column, ['gone']), null, 'an id that is no entry hides nothing');
+    assert.equal(hideMaskOf({ type: 'numerical', values: [1] }, ['A']), null);
+});
+
+test('withHiddenLevels adds to the series own mask (an off group) and leaves the loaded series as it was', () => {
+    const series = { type: 'categorical', values: ['A', 'B', 'C'], categories: ['A', 'B', 'C'], hide: Uint8Array.from([0, 0, 1]) };
+    const next = withHiddenLevels(series, { hiddenLevels: ['A'] });
+    assert.deepEqual(Array.from(next.hide), [1, 0, 1]);
+    assert.deepEqual(Array.from(series.hide), [0, 0, 1]);
+    assert.equal(withHiddenLevels(series, {}), series);
+});

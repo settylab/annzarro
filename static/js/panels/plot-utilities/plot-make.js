@@ -33,6 +33,7 @@ import { plotlyText } from '../../utils/escape-html.js';
 import { sourceKeyMissing } from '../../utils/structure-keys.js';
 import { NO_HOVER } from './hover-columns.js';
 import { getSource, hoverSources, plotSeries } from '../../utils/source-registry.js';
+import { withHiddenLevels } from '../../utils/hidden-levels.js';
 import { categoryCount, grouped, GROUP_COLOURS, LEGEND_NAMES, groupLegendLabel, hoverOffFor, hoverIsOff } from '../../utils/categories.js';
 import { releasePlot } from '../../utils/release-plot.js';
 import { legendUirevision } from '../../utils/legend-entries.js';
@@ -359,7 +360,14 @@ export function showHoverChoice(plotContainer, panel) {
  *    - type: Data type ('numerical', 'categorical', 'constant', or 'string'),
  *    - categories: (optional) Category definitions.
  */
-export async function loadAxisData(settings, plotType = null, plotContainer = null, { role = null, panel = null, signal = null, axis = null } = {}) {
+export async function loadAxisData(settings, plotType = null, plotContainer = null, opts = {}) {
+  const series = await loadAxisSeries(settings, plotType, plotContainer, opts);
+  // an axis row's unticked levels (Choose groups / Choose levels) leave the axis: their cells are not drawn. The Color row keeps them,
+  // greyed in the legend (legend-levels.js)
+  return opts.axis && opts.axis !== 'color' && opts.role !== 'colour' ? withHiddenLevels(series, settings) : series;
+}
+
+async function loadAxisSeries(settings, plotType = null, plotContainer = null, { role = null, panel = null, signal = null, axis = null } = {}) {
   if (!settings) {
     throw new Error(`loadAxisData: settings is undefined`);
   }

@@ -205,3 +205,27 @@ def test_a_large_plot_draws_the_groupings_top_group_last(page, large_served):
     page.evaluate("([id]) => window.PanelManager.getPanel(id).updateConfig({ order: { by: 'name', reverse: true } })", [GA])
     until(page, "([t, f]) => { const gd = document.querySelector(t + ' .js-plotly-plot'); const p = gd.data.filter((d) => d.showlegend === false && d.legendgroup);"
                 " return p.length > 0 && p[p.length - 1].name === f; }", [C, sorted(TYPES)[-1]])
+
+
+def test_a_large_plot_hides_a_group_by_its_stored_key_with_a_restyle(page, large_served):
+    # the legend of a large plot is the Color row's stored hiddenLevels too, applied with a restyle: no request, no new points
+    from annzarro.tests.browser import test_cell_plot_levels as lv
+    _open(page, large_served, {P: _plot(color=by(GA)), GA: _grouping(order={"by": "name"})}, open_ids=(P, GA))
+    _wait_legend(page, TYPES)
+    assert _large(page)["large"]
+    keys = page.evaluate("""(t) => { const gd = document.querySelector(t + ' .js-plotly-plot'); return gd.data.filter((d) => d.meta === 'az-legend').map((d) => d.legendgroup); }""", C)
+    assert all(k.startswith('["c:') for k in keys), f"a group is known by its key: {keys}"
+    page.evaluate("""(t) => { const gd = document.querySelector(t + ' .js-plotly-plot'); window.__x = gd.data.find((d) => d.meta === 'az-points').x; }""", C)
+    asked = len(page.calls)
+    lv._legend_click(page, "NK cell")
+    until(page, "(t) => { const gd = document.querySelector(t + ' .js-plotly-plot'); return gd.data.some((d) => d.name === 'NK cell' && d.visible === 'legendonly'); }", C)
+    assert lv._stored(page) == ['["c:NK cell"]']
+    assert page.evaluate("""(t) => { const gd = document.querySelector(t + ' .js-plotly-plot'); return gd.data.find((d) => d.meta === 'az-points').x === window.__x; }""", C), "no new points"
+    assert len(page.calls) == asked, "no request"
+    # the list is there too, and the same state
+    page.wait_for_selector(f"{C} .az-levels-btn:not([hidden])")
+    page.click(f"{C} .az-levels-btn")
+    page.wait_for_selector("[data-popover='plot-levels'] .az-plot-levels__row")
+    ticks = page.evaluate("""() => Object.fromEntries([...document.querySelectorAll("[data-popover='plot-levels'] .az-plot-levels__row")]
+        .map((r) => [r.querySelector('.az-plot-levels__name').textContent, r.querySelector('input').checked]))""")
+    assert list(ticks) == sorted(TYPES) and ticks["NK cell"] is False and ticks["B cell"] is True, ticks

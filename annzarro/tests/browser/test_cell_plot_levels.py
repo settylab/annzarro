@@ -157,3 +157,33 @@ def test_no_button_without_a_categorical_color(page, served):
     _open(page, served, {P: _plot()}, open_ids=(P,))
     page.wait_for_selector(f"{C} .js-plotly-plot")
     assert page.query_selector(f"{BTN}:not([hidden])") is None
+
+
+# ------------------------------------------------------------------ an axis row
+
+AXBTN = f"{C} .az-levels-btn[data-axis='x']"
+
+
+def _x_points(page):
+    return page.evaluate("""(t) => { const gd = document.querySelector(t + ' .js-plotly-plot'); const n = {};
+        for (const d of gd.data.filter((e) => e.name !== 'Focused Cell')) for (const v of (d.x || [])) if (typeof v === 'string') n[v] = (n[v] || 0) + 1; return n; }""", C)
+
+
+def test_an_unticked_level_leaves_the_axis(page, served):
+    _open(page, served, {P: _plot(x=by(GA)), GA: _grouping(order={"by": "name"})}, open_ids=(P, GA))
+    until(page, "(t) => { const gd = document.querySelector(t + ' .js-plotly-plot'); return !!gd && !!gd.layout && !!gd.layout.xaxis && gd.layout.xaxis.type === 'category' && !!gd.data.length && (gd.data[0].x || []).length > 100; }", C)
+    page.wait_for_selector(f"{AXBTN}:not([hidden])")
+    assert page.inner_text(AXBTN).startswith("Choose groups")
+    assert "NK cell" in _x_points(page)
+    page.click(AXBTN)
+    page.wait_for_selector(f"{POP} .az-plot-levels__row")
+    assert list(_ticks(page)) == sorted(TYPES)
+    page.click(f"{POP} .az-plot-levels__row:has-text('NK cell') input")
+    until(page, "(t) => { const gd = document.querySelector(t + ' .js-plotly-plot'); return !!gd && gd.data.length > 0 && !gd.data.some((d) => (d.x || []).includes && d.x.includes('NK cell')); }", C)
+    assert "NK cell" not in _x_points(page), "its cells are not drawn"
+    assert sum(_x_points(page).values()) == 1200 - 200
+    assert "NK cell" not in page.evaluate("(t) => document.querySelector(t + ' .js-plotly-plot').layout.xaxis.categoryarray", C), "and its category is off the axis"
+    assert _ticks(page)["NK cell"] is False
+    page.click(f"{POP} .az-plot-levels__row:has-text('NK cell') input")
+    until(page, "(t) => { const gd = document.querySelector(t + ' .js-plotly-plot'); return gd.data.some((d) => (d.x || []).includes && d.x.includes('NK cell')); }", C)
+    assert _x_points(page)["NK cell"] == 200

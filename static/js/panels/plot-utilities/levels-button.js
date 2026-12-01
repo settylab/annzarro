@@ -34,6 +34,22 @@ function entriesOf(data, gd) {
     return { ids, names, counts, colours: colours.some(Boolean) ? colours : null, order: Array.isArray(data.colorLegendRank) && data.colorLegendRank.length === names.length ? data.colorLegendRank : null };
 }
 
+/**
+ * The entries of a large plot, read off its figure: the legend's entries (ids, names, colors, place) and the points of their
+ * chunk traces. A large plot holds no per-cell labels, so the cells are counted from what is drawn.
+ */
+function entriesOfLarge(gd) {
+    const proxies = (gd.data || []).filter((t) => t && t.meta === 'az-legend' && t.showlegend !== false && t.name !== 'Focused Cell');
+    if (proxies.length < 2 || proxies.length > GROUP_COLOURS) return null;
+    const ids = proxies.map(legendKey);
+    if (new Set(ids).size !== ids.length) return null;
+    const count = new Map(ids.map((id) => [id, 0]));
+    for (const t of gd.data) if (t && t.meta === 'az-points' && count.has(legendKey(t))) count.set(legendKey(t), count.get(legendKey(t)) + ((t.x && t.x.length) || 0));
+    return { ids, names: proxies.map((t) => t.name), counts: ids.map((id) => count.get(id)),
+        colours: proxies.map((t) => (t.marker && typeof t.marker.color === 'string' ? t.marker.color : null)),
+        order: proxies.map((t, i) => (Number.isFinite(t.legendrank) ? t.legendrank : i)) };
+}
+
 /** Open the grouping `id` beside the plot: its panel reopened when closed, else brought forward. */
 function openGrouping(id) {
     const pm = window.PanelManager;
@@ -45,19 +61,40 @@ function openGrouping(id) {
     } else if (typeof pm.reopenClosedPanel === 'function') pm.reopenClosedPanel(id, {});
 }
 
+/** The entries of an axis row: its series' categories, in the grouping's order, with the cells each has (all of them: the row's hidden ones are listed ticked off). */
+function entriesOfAxis(series) {
+    if (!series || series.type !== 'categorical' || !Array.isArray(series.categories) || !Array.isArray(series.values)) return null;
+    const names = series.categories;
+    if (names.length < 2 || names.length > GROUP_COLOURS) return null;
+    const ids = Array.isArray(series.ids) && series.ids.length === names.length ? series.ids : names.map(String);
+    const counts = names.map(() => 0);
+    const at = new Map(names.map((n, i) => [String(n), i]));
+    for (const v of series.values) { const i = v === null || v === undefined ? undefined : at.get(String(v)); if (i !== undefined) counts[i]++; }
+    return { ids, names: names.map(String), counts, colours: null, order: Array.isArray(series.legendRank) && series.legendRank.length === names.length ? series.legendRank : null };
+}
+
 /**
  * @param {Object} o
  * @param {HTMLElement} o.controls - the panel's controls
  * @param {HTMLElement} o.gd - the graph div
- * @param {() => Object} o.panel - the panel's public API (getConfig, getPlotData, setHiddenLevels)
+ * @param {() => Object} o.panel - the panel's public API (getConfig, getPlotData, setHiddenLevels, refreshPlot)
  */
 export function ensureLevelsButton({ controls, gd, panel }) {
-    const select = controls && controls.querySelector('select.axis-column-select[data-axis="color"]');
+    for (const role of ['color', 'x', 'y', 'z']) ensureRoleButton({ controls, gd, panel, role });
+}
+
+function ensureRoleButton({ controls, gd, panel, role }) {
+    const select = controls && controls.querySelector(`select.axis-column-select[data-axis="${role}"]`);
     if (!select) return;
     const api = panel();
     const config = api.getConfig();
-    const setting = config.color;
-    const entries = gd && !gd.__isLarge && setting ? entriesOf(api.getPlotData(), gd) : null;
+    const setting = config[role];
+    const color = role === 'color';
+    let entries = null;
+    if (gd && setting && setting.type && setting.type !== 'none') {
+        if (color) entries = gd.__isLarge ? entriesOfLarge(gd) : entriesOf(api.getPlotData(), gd);
+        else if (!gd.__isLarge) entries = entriesOfAxis((api.getPlotData() || {})[role]);
+    }
     let made = select.__levels || null;
     if (!entries) {
         if (made) made.button.hidden = true;
@@ -65,28 +102,33 @@ export function ensureLevelsButton({ controls, gd, panel }) {
         return;
     }
     const grouping = setting.type === cellGroupType();
+    // what a tick does: the Color row restyles its entries (greyed in the legend), an axis row draws again without the level's cells
+    const apply = (m, list) => {
+        if (color) showLevels(m.gd, new Set(list));
+        else Promise.resolve(m.api().refreshPlot()).catch(() => {});
+    };
     if (!made) {
         const button = document.createElement('button');
         button.type = 'button';
         button.className = 'btn btn-sm btn-link az-levels-btn';
-        button.dataset.axis = 'color';
+        button.dataset.axis = role;
         const state = { search: '' };
         made = { button, state, pop: null, redraw: null };
         made.pop = createPopover({
             anchor: button, name: 'plot-levels', wide: false, title: '',
             render: (body) => {
-                const title = body.parentElement && body.parentElement.querySelector('.az-popover-title');
                 const now = () => select.__levels;
+                const title = body.parentElement && body.parentElement.querySelector('.az-popover-title');
                 if (title) title.textContent = now().title;
                 state.search = '';
                 made.redraw = mountChooser(body, {
                     state,
-                    rows: () => levelRowsOf(now().entries, hiddenOf(select.__levels.api().getConfig().color)),
+                    rows: () => levelRowsOf(now().entries, hiddenOf(now().api().getConfig()[role])),
                     tick: (ids, on) => {
-                        const api2 = now().api();
-                        const list = tickRows(hiddenOf(api2.getConfig().color), ids, on);
-                        if (!api2.setHiddenLevels('color', list)) return;
-                        showLevels(now().gd, new Set(list));
+                        const m = now();
+                        const list = tickRows(hiddenOf(m.api().getConfig()[role]), ids, on);
+                        if (!m.api().setHiddenLevels(role, list)) return;
+                        apply(m, list);
                         made.redraw();
                         paint();
                     },
@@ -99,7 +141,7 @@ export function ensureLevelsButton({ controls, gd, panel }) {
     }
     const paint = () => {
         const m = select.__levels;
-        const hidden = m.entries.ids.filter((id) => hiddenOf(m.api().getConfig().color).includes(id)).length;
+        const hidden = m.entries.ids.filter((id) => hiddenOf(m.api().getConfig()[role]).includes(id)).length;
         m.button.textContent = (m.grouping ? W.chooseGroups : W.chooseLevels) + (hidden ? ` (${W.hiddenCount(hidden)})` : '') + ' ▾';
     };
     made.api = panel;

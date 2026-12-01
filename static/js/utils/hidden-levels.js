@@ -39,3 +39,35 @@ export function isolatedLevel(list, entries, id) {
 export function setLevels(list, ids, shown) {
     return shown ? list.filter((h) => !ids.includes(h)) : [...list, ...ids.filter((id) => !list.includes(id))];
 }
+
+/**
+ * The cells an axis row leaves out because their level is unticked (Choose groups / Choose levels): a mask of the series' cells,
+ * 1 = not drawn, null when none (the series' own `hide` mask, a grouping's off groups, is not this one).
+ * @param {{type: string, values: Array, categories: ?string[], ids?: ?string[]}} series - a categorical series as a plot holds it
+ * @param {string[]} list - the hidden ids
+ * @returns {?Uint8Array}
+ */
+// export-unused-ok: the Node test reads the mask
+export function hideMaskOf(series, list) {
+    if (!list.length || !series || series.type !== 'categorical' || !Array.isArray(series.values) || !Array.isArray(series.categories)) return null;
+    const idOf = new Map(series.categories.map((name, i) => [String(name), Array.isArray(series.ids) && series.ids.length === series.categories.length ? series.ids[i] : String(name)]));
+    const hidden = new Set(list);
+    const out = new Uint8Array(series.values.length);
+    let any = false;
+    for (let i = 0; i < series.values.length; i++) {
+        const v = series.values[i];
+        if (v === null || v === undefined) continue;
+        const id = idOf.get(String(v));
+        if (id !== undefined && hidden.has(id)) { out[i] = 1; any = true; }
+    }
+    return any ? out : null;
+}
+
+/** A categorical axis series with the cells of its unticked levels added to its `hide` mask (a new series; the loaded one is not changed). */
+export function withHiddenLevels(series, setting) {
+    const mask = hideMaskOf(series, hiddenOf(setting));
+    if (!mask) return series;
+    const own = series.hide && series.hide.length === mask.length ? series.hide : null;
+    if (own) for (let i = 0; i < mask.length; i++) if (own[i]) mask[i] = 1;
+    return { ...series, hide: mask };
+}
