@@ -247,7 +247,7 @@ counts still re-sorts the groups you did not move.
 
 | You do | The order becomes |
 |---|---|
-| Drag a group, press **Alt+Up**, **Alt+Down**, **Alt+Home** or **Alt+End** on a focused row, or use **Move to top**, **Move to bottom** or **Move to position…** | Manual: the group takes its new place and the rule orders the others. Moving a group back to its natural place removes its place, and it is automatic again |
+| Drag a group by its grip (it takes the place of the row you drop it on, wherever in that row; a line marks the edge it ends against, and no line means a release does nothing), press **Alt+Up**, **Alt+Down**, **Alt+Home** or **Alt+End** on a focused row, or use **Move to top**, **Move to bottom** or **Move to position…** | Manual: the group takes its new place and the rule orders the others. Moving a group back to its natural place removes its place, and it is automatic again |
 | Choose **Default**, **By cells** or **By name** | That rule alone. The places you moved are kept, not used, and mark no group as custom |
 | Choose **Manual** | The places you moved apply again, over the rule that is active now |
 | Move or **Freeze** a group while a rule is active | A new manual order. The places kept from before are dropped, and the message says how many; **Undo** brings them back |

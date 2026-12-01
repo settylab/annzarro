@@ -25,7 +25,7 @@ import { sourceName } from '../../utils/cell-grouping.js';
 import { toHex, withGroupColor, withGroupLabel, withoutGroupOverride } from './colours.js';
 import { noGroupReasons } from './status.js';
 import { smallOf } from './settings.js';
-import { orderedRows, footItems, rowDecor, moveTarget, shareText, filterRows, reasonRows, crossTable, crossColumnWidth, listColumns, listCsv, crossCsv } from './group-rows.js';
+import { orderedRows, footItems, rowDecor, moveTarget, dropSlot, shareText, filterRows, reasonRows, crossTable, crossColumnWidth, listColumns, listCsv, crossCsv } from './group-rows.js';
 
 const fmt = (n) => Number(n).toLocaleString('en-US');
 const ROW_HEIGHT = 28;
@@ -247,7 +247,11 @@ function mount(host, ctx) {
             dragging = { keyText: r.keyText, key: r.key, name: r.name };
             e.dataTransfer.effectAllowed = 'move';
             e.dataTransfer.setData('text/plain', r.name);
-            e.dataTransfer.setDragImage(row, 8, 8);
+            // the ghost starts exactly over its row and the pointer keeps its place in it
+            const rr = row.getBoundingClientRect();
+            e.dataTransfer.setDragImage(row, e.clientX - rr.left, e.clientY - rr.top);
+            document.addEventListener('dragover', onDragOver, true);
+            document.addEventListener('drop', onDrop, true);
             row.classList.add('cgg-row--dragging');
         });
         grip.addEventListener('dragend', () => endDrag());
@@ -546,48 +550,55 @@ function mount(host, ctx) {
         }, 0);
     }
 
-    // dragging a grip: a drop line marks the gap under the pointer; the grid scrolls near its edges; Escape and a drop elsewhere cancel
-    function gapAt(e) {
-        const g = grid.element;
-        const rect = g.getBoundingClientRect();
-        const y = e.clientY - rect.top + g.scrollTop - (head ? head.offsetHeight : 0);
-        const movable = shownRows.filter((x) => !x.collected).length;
-        return Math.min(movable, Math.max(0, Math.round(y / ROW_HEIGHT)));
-    }
-
+    // dragging a grip: a drop line marks the edge of the row under the pointer that the dragged row will take (a drop puts it at that
+    // row's position); the grid scrolls near its edges; Escape and a drop out of reach cancel. The line and the drop share one
+    // computation: the drop uses the target the last dragover worked out and drew. Heard on the document (capture), so the margin of
+    // two rows above and below the grid works and the line is hidden once the pointer is out of reach.
+    let dropTarget = null;              // {to, line} the last dragover drew, or null: a release does nothing
     function onDragOver(e) {
-        if (!dragging || gridView !== 'list') return;
+        if (!dragging || gridView !== 'list' || !grid) return;
+        const g = grid.element;
+        const gr = g.getBoundingClientRect();
+        const reach = e.clientX >= gr.left && e.clientX <= gr.right && e.clientY >= gr.top - 2 * ROW_HEIGHT && e.clientY <= gr.bottom + 2 * ROW_HEIGHT;
+        if (!reach) {
+            dropTarget = null;
+            if (dropline) dropline.hidden = true;
+            return;
+        }
+        const now = Date.now();
+        const top = gr.top + g.clientTop + (head ? head.offsetHeight : 0);           // the first px of the rows' viewport
+        const bottom = gr.top + g.clientTop + g.clientHeight;                         // one past its last px
+        if (now - lastScroll > 50) {
+            if (e.clientY < top + ROW_HEIGHT) { g.scrollTop -= ROW_HEIGHT; lastScroll = now; }
+            else if (e.clientY > bottom - ROW_HEIGHT) { g.scrollTop += ROW_HEIGHT; lastScroll = now; }
+        }
+        const sizer = g.querySelector('.cgg-grid__sizer');
+        const y = Math.min(bottom - 1, Math.max(top, e.clientY)) - sizer.getBoundingClientRect().top;
+        const movable = shownRows.filter((x) => !x.collected).length;
+        const from = shownRows.findIndex((x) => x.keyText === dragging.keyText);
+        dropTarget = dropSlot({ y, rowHeight: ROW_HEIGHT, count: movable, from });
         e.preventDefault();
         e.dataTransfer.dropEffect = 'move';
-        const g = grid.element;
-        const rect = g.getBoundingClientRect();
-        const now = Date.now();
-        if (now - lastScroll > 50) {
-            const top = rect.top + (head ? head.offsetHeight : 0);
-            if (e.clientY < top + ROW_HEIGHT) { g.scrollTop -= ROW_HEIGHT; lastScroll = now; }
-            else if (e.clientY > rect.bottom - ROW_HEIGHT) { g.scrollTop += ROW_HEIGHT; lastScroll = now; }
-        }
-        const gap = gapAt(e);
-        const from = shownRows.findIndex((x) => x.keyText === dragging.keyText);
-        const idle = gap === from || gap === from + 1;
         if (dropline) {
-            dropline.hidden = idle;
-            dropline.style.transform = `translateY(${gap * ROW_HEIGHT}px)`;
+            dropline.hidden = !dropTarget;
+            if (dropTarget) dropline.style.transform = `translateY(${dropTarget.line * ROW_HEIGHT}px)`;
         }
     }
 
     function onDrop(e) {
         if (!dragging) return;
-        e.preventDefault();
-        const gap = gapAt(e);
+        const t = dropTarget;
         const r = model.rows.find((x) => x.keyText === dragging.keyText);
-        const from = shownRows.findIndex((x) => x.keyText === dragging.keyText);
+        if (t) e.preventDefault();
         endDrag();
-        if (r && from >= 0 && gap !== from && gap !== from + 1) moveGroup(r, gap > from ? gap : gap + 1);
+        if (r && t) moveGroup(r, t.to + 1);
     }
 
     function endDrag() {
         dragging = null;
+        dropTarget = null;
+        document.removeEventListener('dragover', onDragOver, true);
+        document.removeEventListener('drop', onDrop, true);
         if (dropline) dropline.hidden = true;
         if (grid) grid.refresh();
     }
@@ -947,8 +958,6 @@ function mount(host, ctx) {
         if (!cross && kind === 'list') {
             dropline = el('div', { class: 'cgg-dropline', hidden: true, aria: { hidden: 'true' } });
             grid.element.querySelector('.cgg-grid__sizer').append(dropline);
-            grid.element.addEventListener('dragover', onDragOver);
-            grid.element.addEventListener('drop', onDrop);
         } else {
             dropline = null;
         }
@@ -1106,6 +1115,8 @@ function mount(host, ctx) {
             addGroupPop.destroy();
             bulk.popover.destroy();
             clearTimeout(movedTimer);
+            document.removeEventListener('dragover', onDragOver, true);
+            document.removeEventListener('drop', onDrop, true);
             for (const pop of rowPops.splice(0)) pop.destroy();
             if (grid) grid.destroy();
             root.remove();

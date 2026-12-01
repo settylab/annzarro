@@ -130,7 +130,9 @@ def test_a_reset_group_goes_back_to_its_natural_place_and_the_keyboard_and_a_dra
     assert _names(page)[:4] == ["B cell", "NK cell", "T cell", "Monocyte"]
     assert _recipe(page)["order"] == {"mode": "manual", "anchors": [{"key": ["c:NK cell"], "after": ["c:B cell"]}]}
     # and a drag
-    page.drag_and_drop(f"{_row('NK cell')} .cgg-grip", _row("Dendritic"), target_position={"x": 40, "y": 4})
+    # a drop takes the position of the row it is on (operator, 2026-11-30: "i still struggle moving the middle group of Direction to the top
+    # position ... by drag and drop"): NK cell ends at index 3, the place of Monocyte, where "before Dendritic" was the gap above Dendritic
+    page.drag_and_drop(f"{_row('NK cell')} .cgg-grip", _row("Monocyte"), target_position={"x": 40, "y": 4})
     until(page, "(s) => [...document.querySelectorAll(s + ' .cgg-name')][3].textContent === 'NK cell'", A)
     assert _names(page)[:5] == ["B cell", "T cell", "Monocyte", "NK cell", "Dendritic"]
     _no_request(page, asked)
@@ -158,7 +160,8 @@ def test_dragging_a_group_between_sticky_last_groups_puts_it_there(page):
     page.drag_and_drop(f"{_row('Platelet')} .cgg-grip", _row("Dendritic"), target_position={"x": 40, "y": 4})
     until(page, "(s) => [...document.querySelectorAll(s + ' .cgg-name')][4].textContent === 'Platelet'", A)
     assert _names(page) == ["B cell", "T cell", "NK cell", "Monocyte", "Platelet", "Dendritic"]
-    page.drag_and_drop(f"{_row('B cell')} .cgg-grip", _row("Platelet"), target_position={"x": 40, "y": 4})
+    # B cell ends at index 3, the position of Monocyte (a drop takes the position of the row it is on)
+    page.drag_and_drop(f"{_row('B cell')} .cgg-grip", _row("Monocyte"), target_position={"x": 40, "y": 4})
     until(page, "(s) => [...document.querySelectorAll(s + ' .cgg-name')][3].textContent === 'B cell'", A)
     assert _names(page) == ["T cell", "NK cell", "Monocyte", "B cell", "Platelet", "Dendritic"]
 
@@ -381,3 +384,194 @@ def test_the_muted_name_of_an_empty_row_and_the_origin_marks_meet_4_5_to_1(page,
     assert _ratio(got["color"], got["bg"]) >= 4.5, (theme, "name of an empty row", got)
     got = page.evaluate(CONTRAST, [A, "T lymphocytes", ".cgg-origin", theme])
     assert _ratio(got["color"], got["bg"]) >= 4.5, (theme, "origin mark", got)
+
+
+# ------------------------------------------------------------------ where a drag puts a row (drag-placement-fix-082.md 5.2)
+# Operator, 2026-11-30: "i still struggle moving the middle group of "Direction" to the top position (no matter the current order) by drag
+# and drop, and moving the top group to the middle sometimes does not work, and somtimes even places it in the last of the 3 positions."
+# A drop puts the dragged row at the position of the row under the pointer, at any y of that row; the line shows the result.
+
+ROW = 28
+OPERATOR_ORDER = {"mode": "manual", "anchors": [{"key": ["c:B cell"], "after": None, "pin": True}, {"key": ["c:Platelet"], "last": True}]}
+LINE = "(s) => { const l = document.querySelector(s + ' .cgg-dropline'); return l ? { hidden: l.hidden, y: l.hidden ? null : parseFloat(/translateY\\(([-\\d.]+)px\\)/.exec(l.style.transform)[1]) } : null; }"
+
+
+def _settle_over(page, x, y):
+    """Headless Chromium sends a dragover only for a move that stays on the element the last one was on (a move onto another is a
+    dragenter), where a browser sends one for every move and every few hundred ms: nudge the pointer on the spot so the last one comes."""
+    for dx in (1, 2, 1):
+        page.mouse.move(x + dx, y)
+
+
+def _line_is(page, want):
+    """Wait until the drop line shows `want` (dragover events reach the page a little after the mouse move); returns what it shows then,
+    or, when it never does, what it shows last."""
+    try:
+        page.wait_for_function("([s, want, f]) => { const l = (" + LINE + ")(s); return l.hidden === want.hidden && (want.hidden || l.y === want.y); }", arg=[A, want, None], timeout=3000)
+    except playwright.TimeoutError:
+        pass
+    return page.evaluate(LINE, A)
+
+
+def _drag(page, name, target, dy, dx=40, release=True, steps=8, want=None):
+    """A real mouse drag of the grip of `name` onto `target` (a row name, or an (x, y) page point), `dy` px below the top of the target
+    row. The drop line is read before the release (once it shows `want`, when given); returns it."""
+    g = page.locator(f"{_row(name)} .cgg-grip").bounding_box()
+    page.mouse.move(g["x"] + g["width"] / 2, g["y"] + g["height"] / 2)
+    page.mouse.down()
+    if isinstance(target, tuple):
+        x, y = target
+    else:
+        t = page.locator(_row(target)).bounding_box()
+        x, y = t["x"] + dx, t["y"] + dy
+    page.mouse.move(x, y, steps=steps)
+    _settle_over(page, x, y)
+    line = _line_is(page, want) if want else page.evaluate(LINE, A)
+    if release:
+        page.mouse.up()
+    return line
+
+
+def _settled(page, want):
+    until(page, "([s, want]) => JSON.stringify([...document.querySelectorAll(s + ' .cgg-row .cgg-name')].map((e) => e.textContent)) === JSON.stringify(want)", [A, want])
+
+
+PAIRS = [(1, 0), (0, 1), (0, 2), (2, 0), (1, 2), (2, 1)]
+
+
+@pytest.mark.parametrize("dy", [2, 9, 14, 19, 26])
+@pytest.mark.parametrize("src,dst", PAIRS, ids=lambda v: str(v))
+def test_a_drop_on_a_row_takes_its_position_wherever_in_the_row(page, src, dst, dy):
+    """The operator's state (the first row pinned first, the last row last, the rest free): every from/to pair of the first three rows,
+    a drop at 2, 9, 14, 19 and 26 px into the target row. The line is at the edge the row ends against, and the list is the result."""
+    _start(page, order=OPERATOR_ORDER)
+    names = _names(page)
+    assert names == ["B cell", "T cell", "NK cell", "Monocyte", "Dendritic", "Platelet"]
+    asked = len(page.calls)
+    shown = {"hidden": False, "y": (dst if dst < src else dst + 1) * ROW}
+    line = _drag(page, names[src], names[dst], dy, want=shown)
+    want = [n for i, n in enumerate(names) if i != src]
+    want.insert(dst, names[src])
+    assert line == shown, line
+    _settled(page, want)
+    assert page.evaluate("(s) => document.querySelector(s + ' .cgg-dropline').hidden", A)
+    _no_request(page, asked)
+
+
+@pytest.mark.parametrize("order", [None, {"by": "size"}, {"mode": "manual", "anchors": [{"key": [f"c:{n}"], "after": None if i == 0 else [f"c:{p}"], "pin": True}
+                                                                                   for i, (n, p) in enumerate(zip(TYPES, [None] + TYPES))]}],
+                         ids=["no anchors", "by cells", "all frozen"])
+@pytest.mark.parametrize("src,dst", [(1, 0), (0, 2), (2, 1), (2, 0)], ids=lambda v: str(v))
+def test_a_drop_takes_the_position_under_every_order_state(page, order, src, dst):
+    _start(page, **({"order": order} if order else {}))
+    names = _names(page)
+    shown = {"hidden": False, "y": (dst if dst < src else dst + 1) * ROW}
+    line = _drag(page, names[src], names[dst], 14, want=shown)
+    want = [n for i, n in enumerate(names) if i != src]
+    want.insert(dst, names[src])
+    assert line == shown, line
+    _settled(page, want)
+
+
+@pytest.mark.parametrize("dy", [2, 14, 26])
+def test_the_dragged_rows_own_height_does_nothing(page, dy):
+    _start(page, order=OPERATOR_ORDER)
+    names = _names(page)
+    asked = len(page.calls)
+    line = _drag(page, names[1], names[1], dy)
+    assert line["hidden"] is True, line
+    waits.expect_stays(lambda: _names(page) == names, "a release on the dragged row's own height moves nothing, so there is no event to wait for", page=page)
+    assert "order" in _recipe(page) and _recipe(page)["order"] == OPERATOR_ORDER
+    _no_request(page, asked)
+
+
+def test_the_header_and_the_space_above_count_as_the_first_row_and_the_blank_below_as_the_last(page):
+    _start(page)
+    names = _names(page)
+    grid = page.locator(f"{A} .cgg-grid").bounding_box()
+    line = _drag(page, names[3], (grid["x"] + 40, grid["y"] - 20), 0, want={"hidden": False, "y": 0})
+    assert line == {"hidden": False, "y": 0}, line
+    _settled(page, [names[3]] + names[:3] + names[4:])
+    names = _names(page)
+    grid = page.locator(f"{A} .cgg-grid").bounding_box()
+    last = page.locator(_row(names[-1])).bounding_box()
+    line = _drag(page, names[1], (grid["x"] + 40, min(last["y"] + last["height"] + 6, grid["y"] + grid["height"] - 2)), 0, want={"hidden": False, "y": len(names) * ROW})
+    assert line == {"hidden": False, "y": len(names) * ROW}, line
+    _settled(page, [names[0]] + names[2:] + [names[1]])
+
+
+def test_out_of_reach_hides_the_line_and_a_release_does_nothing_and_back_in_reach_it_lands(page):
+    _start(page)
+    names = _names(page)
+    grid = page.locator(f"{A} .cgg-grid").bounding_box()
+    target = page.locator(_row(names[1])).bounding_box()
+    g = page.locator(f"{_row(names[4])} .cgg-grip").bounding_box()
+    page.mouse.move(g["x"] + g["width"] / 2, g["y"] + g["height"] / 2)
+    page.mouse.down()
+    page.mouse.move(target["x"] + 40, target["y"] + 14, steps=8)
+    _settle_over(page, target["x"] + 40, target["y"] + 14)
+    assert _line_is(page, {"hidden": False, "y": ROW})["hidden"] is False
+    for y in (grid["y"] - 100, grid["y"] - 3 * ROW):                 # above the two rows of margin
+        page.mouse.move(grid["x"] + 40, y, steps=6)
+        _settle_over(page, grid["x"] + 40, y)
+        assert _line_is(page, {"hidden": True})["hidden"] is True, y
+    page.mouse.move(target["x"] + 40, target["y"] + 14, steps=6)
+    _settle_over(page, target["x"] + 40, target["y"] + 14)
+    assert _line_is(page, {"hidden": False, "y": ROW})["hidden"] is False, "back in reach, the line returns"
+    page.mouse.up()
+    _settled(page, [names[0], names[4]] + names[1:4] + names[5:])
+    # and a release out of reach does nothing
+    names = _names(page)
+    g = page.locator(f"{_row(names[2])} .cgg-grip").bounding_box()
+    page.mouse.move(g["x"] + g["width"] / 2, g["y"] + g["height"] / 2)
+    page.mouse.down()
+    page.mouse.move(grid["x"] + 40, grid["y"] - 100, steps=8)
+    _settle_over(page, grid["x"] + 40, grid["y"] - 100)
+    assert _line_is(page, {"hidden": True})["hidden"] is True
+    page.mouse.up()
+    waits.expect_stays(lambda: _names(page) == names, "a release out of reach moves nothing, so there is no event to wait for", page=page)
+
+
+def test_the_drop_uses_the_target_the_last_dragover_drew(page):
+    """Synthetic events with one DataTransfer: dragover over row A, then a drop with the coordinates of row B lands at A: the drop never
+    works out a target of its own."""
+    _start(page)
+    names = _names(page)
+    done = page.evaluate("""([s, from, a, b]) => {
+        const row = (n) => [...document.querySelectorAll(s + ' .cgg-row')].find((r) => r.querySelector('.cgg-name').textContent === n);
+        const dt = new DataTransfer();
+        const at = (el, dy) => { const r = el.getBoundingClientRect(); return { clientX: r.left + 40, clientY: r.top + dy, bubbles: true, cancelable: true, dataTransfer: dt }; };
+        const grip = row(from).querySelector('.cgg-grip');
+        const g = grip.getBoundingClientRect();
+        grip.dispatchEvent(new DragEvent('dragstart', { clientX: g.left + 5, clientY: g.top + 5, bubbles: true, cancelable: true, dataTransfer: dt }));
+        row(a).dispatchEvent(new DragEvent('dragover', at(row(a), 14)));
+        const drop = new DragEvent('drop', at(row(b), 14));
+        row(b).dispatchEvent(drop);
+        return true; }""", [A, names[4], names[1], names[3]])
+    assert done
+    _settled(page, [names[0], names[4]] + names[1:4] + names[5:])
+
+
+def test_the_ghost_starts_on_its_row_and_the_pointer_keeps_its_place_in_it(page):
+    _start(page)
+    names = _names(page)
+    page.evaluate("""() => { window.__ghost = []; window.__start = [];
+        document.addEventListener('dragstart', (e) => window.__start.push([e.clientX, e.clientY]), true);
+        const o = DataTransfer.prototype.setDragImage; DataTransfer.prototype.setDragImage = function (el, x, y) { window.__ghost.push([x, y]); return o.call(this, el, x, y); }; }""")
+    rows = []
+    for k in (2, 8):                                    # the top and the bottom of the grip
+        row = page.locator(_row(names[2])).bounding_box()
+        grip = page.locator(f"{_row(names[2])} .cgg-grip").bounding_box()
+        rows.append(row)
+        gy = grip["y"] + k if k < 5 else grip["y"] + grip["height"] - 2
+        page.mouse.move(grip["x"] + 4, gy)
+        page.mouse.down()
+        page.mouse.move(grip["x"] + 40, gy + 5, steps=4)      # a drag that ends where it started: nothing moves
+        page.mouse.move(grip["x"] + 4, gy, steps=4)
+        page.mouse.up()
+        waits.expect_stays(lambda: _names(page) == names, "a drag that ends where it started moves nothing, so there is no event to wait for", page=page, seconds=0.3)
+    got, start = page.evaluate("() => [window.__ghost, window.__start]")
+    assert len(got) == 2 and len(start) == 2, (got, start)
+    for (x, y), (cx, cy), row in zip(got, start, rows):
+        assert abs(x - (cx - row["x"])) <= 1.5 and abs(y - (cy - row["y"])) <= 1.5, (got, start, row)
+    assert got[0][1] < got[1][1], "the grab point moves with the pointer, not a fixed (8, 8)"

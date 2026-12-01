@@ -95,6 +95,22 @@ export function footCounts(rows) {
 }
 
 /**
+ * Where a drag would put a row: the position of the row under the pointer (operator, 2026-11-30: "i still struggle moving the middle
+ * group of Direction to the top position by drag and drop"). Every row but the dragged one is a full-height target with one outcome; the
+ * space above the first row counts as the first, the space below the last as the last; only the dragged row's own height does nothing.
+ * @param {{y: number, rowHeight: number, count: number, from: number}} o - `y`: px below the top of row 0; `count`: the movable rows
+ *   (the collected small group left out); `from`: the index of the dragged row
+ * @returns {?{to: number, line: number}} `to`: the 0-based index the row ends at; `line`: the gap the drop line is drawn in (0 above
+ *   row 0, `count` below the last row), the edge of the target row the dragged row ends against; null when the drop does nothing
+ */
+export function dropSlot({ y, rowHeight, count, from }) {
+    if (!(Number.isInteger(from) && from >= 0 && from < count)) return null;
+    const row = Math.min(count - 1, Math.max(0, Math.floor(y / rowHeight)));
+    if (row === from) return null;
+    return { to: row, line: row < from ? row : row + 1 };
+}
+
+/**
  * Where a move puts a group (`moveInOrder`'s `beforeKey`) and the place it ends in.
  * @param {{key: string[], small: boolean}[]} all - `ord.all`
  * @param {string[]} key - the group to move

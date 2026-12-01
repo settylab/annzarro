@@ -269,3 +269,24 @@ test('footItems: one item per kind of group with a count, none at zero (custom a
     assert.equal(M.footItems(rows)[0].text, '3 custom');
     assert.deepEqual(M.footItems(ordered({ partitionings: [obs('x')] }, [{ levels: ['c:A'] }], [[['c:A'], 3]]).rows), []);
 });
+
+// ---- where a drag puts a row (drag-placement-fix-082.md 4.1) ----
+// Operator, 2026-11-30: "i still struggle moving the middle group of "Direction" to the top position (no matter the current order) by drag
+// and drop, and moving the top group to the middle sometimes does not work, and somtimes even places it in the last of the 3 positions."
+
+test('a drop takes the position of the row under the pointer, at every y of the row', () => {
+    for (let count = 1; count <= 6; count++) {
+        for (let from = 0; from < count; from++) {
+            for (let y = -2 * 28; y <= count * 28 + 56; y++) {
+                const got = M.dropSlot({ y, rowHeight: 28, count, from });
+                const row = Math.min(count - 1, Math.max(0, Math.floor(y / 28)));
+                if (row === from) { assert.equal(got, null, `count ${count} from ${from} y ${y}: the dragged row's own height does nothing`); continue; }
+                assert.deepEqual(got, { to: row, line: row < from ? row : row + 1 }, `count ${count} from ${from} y ${y}`);
+            }
+        }
+    }
+});
+
+test('a drop on a row of a bad index does nothing', () => {
+    for (const from of [-1, 3, 4, NaN, undefined]) assert.equal(M.dropSlot({ y: 10, rowHeight: 28, count: 3, from }), null);
+});
