@@ -1,6 +1,7 @@
 import { listAvailableColormaps } from './colors.js';
 import { setupAxisSelector, typeChoices, updateTableFilterSelect, chooseDefaultAxes, showPointStyle, showScalePreview, UNS_PALETTE_LABEL } from './panel-ui-update.js';
 import { scaleOptionLabel } from '../../utils/color-scales.js';
+import { createMapPicker } from '../../ui/map-picker.js';
 import { colorBoundToData } from '../../utils/array-stats.js';
 import { Config } from '../../config.js';
 import { DataManager } from '../../data-manager.js';
@@ -120,7 +121,7 @@ export function createPanelStructure(container, id, settings, { plotType, consum
           <div class="ctl-group ctl-colour color-range-controls" id="color-range-container-${id}" style="display:none;"
                role="group" aria-label="Color scale">
             <div class="ctl-row">
-              <label id="numerical-color-label-${id}" class="numerical-color-label ctl-label" for="color-scale-${id}">Map</label>
+              <label id="numerical-color-label-${id}" class="numerical-color-label ctl-label" for="color-scale-button-${id}">Map</label>
               <label id="categorical-color-label-${id}" class="categorical-color-label ctl-label" for="category-palette-${id}" style="display:none;">Palette</label>
               <div class="ctl-field">
                 <select class="form-select form-select-sm color-palette-selector" id="color-scale-${id}">
@@ -128,7 +129,7 @@ export function createPanelStructure(container, id, settings, { plotType, consum
                     <option value="${scale}" ${scale === settings.colorScale ? 'selected' : ''}>${scaleOptionLabel(scale)}</option>
                   `).join('')}
                 </select>
-                <span class="color-scale-preview" id="color-scale-preview-${id}" aria-hidden="true"></span>
+                <span class="az-map-picker-host" id="color-scale-picker-${id}"></span>
                 <select class="form-select form-select-sm category-palette-selector" id="category-palette-${id}" style="display:none;">
                   <option value="">Loading palettes...</option>
                   <!-- Options populated by external logic -->
@@ -251,6 +252,16 @@ export function createPanelStructure(container, id, settings, { plotType, consum
       options: q(`#aesthetics-menu-btn-${id}`)
     });
     actionsRow.replaceWith(toolbar.element);
+  }
+
+  // The Map menu (ui/map-picker.js): a strip per map. The select above stays as its value holder, so the listeners that hear
+  // its change are unchanged; the picker's button takes its place on screen.
+  const pickerHost = $container.find(`#color-scale-picker-${id}`)[0];
+  if (pickerHost) {
+    pickerHost._mapPicker = createMapPicker({
+      el: pickerHost, maps: COLOR_SCALES, value: settings.colorScale || COLOR_SCALES[0], reversed: !!settings.colorReversed,
+      mode: 'popover', select: $container.find(`#color-scale-${id}`)[0], id: `color-scale-button-${id}`, name: `color-map-${id}`
+    });
   }
 
   const controlsContainer = $container.find('.plot-controls')[0];
@@ -578,22 +589,9 @@ export async function initializeUIState(id, settings, datasetStructure, plotType
   if ($reverseColormapButton.length) {
     $.updateButtonState($reverseColormapButton, settings.colorReversed);
   }
-  // The swatch draws an off-screen plot to resolve the map: only once the
-  // swatch is on screen (controls open, colour numerical), and then when
-  // the browser is idle, not on the way to the panel's first plot.
-  const preview = () => showScalePreview(jQuery(`#color-range-container-${id}`), id, settings);
-  const whenIdle = () => (typeof requestIdleCallback === 'function'
-    ? requestIdleCallback(preview, { timeout: 5000 }) : setTimeout(preview, 1000));
-  const swatch = document.getElementById(`color-scale-preview-${id}`);
-  if (swatch && typeof IntersectionObserver === 'function') {
-    const seen = new IntersectionObserver((entries) => {
-      if (entries.some(e => e.isIntersecting)) { seen.disconnect(); whenIdle(); }
-    });
-    seen.observe(swatch);
-  } else {
-    whenIdle();
-  }
-  
+  // The Map menu's button shows the map as drawn (its strip is built from the stops by name, no off-screen plot)
+  showScalePreview(jQuery(`#color-range-container-${id}`), id, settings);
+
   // We can't update color sliders here because the data isn't loaded yet
   // Color sliders will be updated after data is loaded during plot creation
 

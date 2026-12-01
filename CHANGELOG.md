@@ -9,6 +9,7 @@ with the release after it. Older releases are listed on
 ## Unreleased
 
 ### Added
+- **A color map menu with a strip per map.** In the Cell Plot's and Gene Plot's controls, **Map** is now a list that shows every color map as a strip, grouped Sequential, Diverging and Other, with the direction of each sequential map beside it. The button shows the map as drawn, Reverse included. Arrow keys, Home, End and typing a name move through the list; Enter chooses and Escape closes it without a change. Saved views and links open as before.
 
 
 ### Changed

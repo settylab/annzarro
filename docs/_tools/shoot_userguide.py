@@ -519,7 +519,7 @@ def shoot_colour(sh, data_dir):
     toggle_controls(sh, page, "cell-plot-D")
     d = T("cell-plot-D")
     capture(sh, page, "colour-controls", d + " .color-range-controls", marks=[
-        (1, f"{d} [id^=color-scale-]"), (2, f"{d} .color-min-slider-container"),
+        (1, f"{d} [id^=color-scale-button-]"), (2, f"{d} .color-min-slider-container"),
         (3, f"{d} .color-max-slider-container"), (4, f"{d} [id^=center-colormap]"),
         (5, f"{d} [id^=reverse-colormap]"), (6, f"{d} [id^=lock-range]"),
         (7, f"{d} [id^=hide-outliers]"), (8, f"{d} [id^=hide-nan]"),

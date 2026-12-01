@@ -164,7 +164,8 @@ def fade(sh, data):
     G = next(k for k in v["layout"]["panelConfigs"] if k.startswith("gene-plot"))
     g = T(G)
     toggle_controls(sh, page, G)
-    page.select_option(f"{g} [id^=color-scale-]", "Blues")
+    page.locator(f"{g} [id^=color-scale-button-]").click()          # the map menu: a strip per map
+    page.locator('.az-popover [role=option][data-map="Blues"]').click()
     sh.ready(page)
     page.locator(f"{g} [id^=reverse-colormap]").first.click()
     sh.ready(page)
@@ -179,7 +180,7 @@ def fade(sh, data):
                 lock: q('[id^=lock-range]').getAttribute('aria-pressed'),
                 reverse: q('[id^=reverse-colormap]').getAttribute('aria-pressed'),
                 strong: q('[id^=sort-by-color]').getAttribute('aria-pressed'),
-                scale: q('[id^=color-scale-]').value}}; }}""")
+                scale: q('select[id^=color-scale-]').value}}; }}""")
     sh.log.append("WE2 step 21: controls = " + json.dumps(state()))
     crop(page, "we2-fade-controls", [f"{g} .color-range-controls"], pad=6)
     toggle_controls(sh, page, G)

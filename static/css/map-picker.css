@@ -1,0 +1,46 @@
+/*
+ * The color map menu (static/js/ui/map-picker.js): a button showing the map as drawn, and a listbox with one strip
+ * per map. Tokens only; the strips are the maps' own colors in both themes (a strip is the plot's legend), and a
+ * 1 px border in --az-border-strong keeps a white or black end visible on either surface.
+ */
+.az-map-picker { position: relative; min-width: 0; flex: 1 1 auto; }
+/* The value holder is a <select> the panel's listeners hear; it is never shown */
+.az-map-picker__value { display: none !important; }
+
+.az-map-picker__button {
+    display: flex; align-items: center; gap: 8px; width: 100%; text-align: left; cursor: pointer;
+    padding-right: 2rem;
+    /* the dark theme resets the select's chevron without its position: one chevron, at the right */
+    background-repeat: no-repeat; background-position: right 0.75rem center; background-size: 16px 12px;
+}
+.az-map-picker__name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.az-map-picker__strip {
+    flex: 1 1 2.5rem; min-width: 2rem; height: 10px; border: 1px solid var(--az-border-strong); border-radius: 2px;
+}
+
+.az-map-picker__list {
+    box-sizing: border-box; max-height: 240px; overflow-y: auto; margin-top: 4px; padding: 4px 0;
+    background: var(--az-surface); color: var(--az-text);
+    border: 1px solid var(--az-control-border); border-radius: 4px;
+}
+.az-map-picker__group {
+    padding: 4px 10px 2px; color: var(--az-muted); font-size: 0.75rem; font-weight: 600; text-transform: none;
+}
+.az-map-picker__option {
+    display: flex; align-items: center; gap: 8px; padding: 3px 10px; cursor: pointer; font-size: 0.8125rem;
+}
+.az-map-picker__option:hover { background: var(--az-surface-3); }
+.az-map-picker__option:focus { outline: none; background: var(--az-surface-3); }
+.az-map-picker__option:focus-visible { outline: 2px solid var(--az-focus-border); outline-offset: -2px; }
+.az-map-picker__option[aria-selected="true"] { font-weight: 600; }
+.az-map-picker__option-strip {
+    flex: 0 0 64px; width: 64px; height: 10px; border: 1px solid var(--az-border-strong); border-radius: 2px;
+}
+.az-map-picker__option-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.az-map-picker__direction { flex: 0 0 auto; color: var(--az-muted); font-size: 0.75rem; }
+
+/* In popover mode the list is the pop-over's body: no frame of its own */
+.az-popover-body > .az-map-picker__list { max-height: none; margin: 0; padding: 0; border: 0; }
+
+/* The Cell Plot's and Gene Plot's control strip: the picker takes the select's place in the row */
+.az-map-picker-host { display: flex; flex: 1 1 auto; min-width: 0; }
