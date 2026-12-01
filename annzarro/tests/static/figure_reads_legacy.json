@@ -1,0 +1,4 @@
+{
+ "comment": "Browser test files with a wait_for_function that reads a plot's .data or .layout raw (it rejects on the first raise; until retries), with the count as a ceiling that can only fall (tests/static/test_figure_reads.py).",
+ "ceilings": {}
+}

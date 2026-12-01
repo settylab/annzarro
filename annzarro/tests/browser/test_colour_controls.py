@@ -32,6 +32,7 @@ import urllib.parse
 import urllib.request
 
 import pytest
+from annzarro.tests.browser.test_memory_guard import until  # noqa: E402
 
 if os.environ.get("ANNZARRO_REQUIRE_BROWSER") == "1":
     import playwright.sync_api as playwright  # noqa: E402  (required: fail, do not skip)
@@ -333,11 +334,11 @@ def test_slow_recolour_shows_busy(server, slow):
             assert during["title"] == "cell_type" and during["names"] == before["names"], \
                 ("the legend changed before the colours arrived", during)
 
-            page.wait_for_function(f"""() => {{
+            until(page, f"""() => {{
                 const gd = document.querySelector('.tile[data-tile-id="{PID}"] .js-plotly-plot');
                 return gd.layout.legend && gd.layout.legend.title && gd.layout.legend.title.text.replace(/^\\u00a0+|<br>\\u00a0$/g, '') === 'leiden'
                     && !gd.querySelector('.loading-overlay');
-            }}""", timeout=15000)
+            }}""", timeout=15)
             after = page.evaluate(LEGEND)
             assert after["names"] != before["names"] and not after["busy"], after
             assert not errors, errors

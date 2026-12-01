@@ -30,6 +30,7 @@ import urllib.parse
 import urllib.request
 
 import pytest
+from annzarro.tests.browser.test_memory_guard import until  # noqa: E402
 
 if os.environ.get("ANNZARRO_REQUIRE_BROWSER") == "1":
     import playwright.sync_api as playwright  # noqa: E402
@@ -216,8 +217,8 @@ def test_a_click_before_the_point_index_is_ready_is_applied_once_it_is(page, ser
     page.wait_for_timeout(300)
     assert page.input_value("#focused-cell") == before
     page.evaluate("window.__releaseIndex()")
-    page.wait_for_function("""([gd, x]) => { const s = (document.querySelector(gd).layout.shapes || [])[0];
-        return s && Math.abs(s.xanchor - x) < 1e-4; }""", arg=[GD, p["ux"]], timeout=10000)
+    until(page, """([gd, x]) => { const s = (document.querySelector(gd).layout.shapes || [])[0];
+        return s && Math.abs(s.xanchor - x) < 1e-4; }""", [GD, p["ux"]], timeout=10)
     assert page.input_value("#focused-cell") != before
     page.wait_for_function("""(tile) => !/Preparing click selection/.test(document.querySelector(tile).innerText)""",
                            arg=TILE, timeout=5000)

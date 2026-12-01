@@ -12,6 +12,7 @@ Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWS
 import json
 
 import pytest
+from annzarro.tests.browser.test_memory_guard import until  # noqa: E402
 
 from annzarro.tests.browser.test_axis_title_restore import _start
 from annzarro.tests.browser.test_plot_options import (  # noqa: F401  (fixtures and helpers)
@@ -43,8 +44,7 @@ def _open(page, root, a=None, b=None, three=False):
     page.goto(_link(root, _cfgs(extra_a=a, extra_b=b)))
     page.wait_for_function(DRAWN, arg=B, timeout=60000)
     if three:
-        page.wait_for_function("(id) => { const gd = (%s)(id); return !!(gd && gd._fullLayout && gd._fullLayout.scene && gd.data.length > 1); }" % GD,
-                               arg=A, timeout=60000)
+        until(page, "(id) => { const gd = (%s)(id); return !!(gd && gd._fullLayout && gd._fullLayout.scene && gd.data.length > 1); }" % GD, A, timeout=60)
     else:
         page.wait_for_function(DRAWN, arg=A, timeout=60000)
     page.wait_for_timeout(1500)

@@ -1,5 +1,6 @@
 """Legend off with several columns: every column legend goes, with its title note and the room it took; on again brings them back."""
 import pytest
+from annzarro.tests.browser.test_memory_guard import until  # noqa: E402
 
 from annzarro.tests.browser.test_legend_columns import (  # noqa: F401
     TILE, LINEAGES, server, page, _open, _read, _settled, _link,
@@ -58,7 +59,7 @@ def _open_off(page, server, columns, **extra):
     """A link with the legend off and `columns` columns saved."""
     root, store = server
     page.goto(_link(root, store, legendColumns=columns, showLegend=False, **extra))
-    page.wait_for_function("(sel) => { const g = document.querySelector(sel); return !!g && !!g._fullLayout && g.data.length > 5; }", arg=TILE, timeout=60000)
+    until(page, "(sel) => { const g = document.querySelector(sel); return !!g && !!g._fullLayout && g.data.length > 5; }", TILE, timeout=60)
     page.wait_for_timeout(3000)
 
 

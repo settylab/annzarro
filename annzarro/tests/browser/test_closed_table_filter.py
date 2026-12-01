@@ -241,8 +241,7 @@ def test_closed_on_a_part_then_other_part_and_larger_when_held(held_page, server
     assert page.locator(f'{B} [data-ps-action="build-filter"]').count() == 1
     page.click(f'{B} [data-ps-action="table-filter-off"]')
     page.wait_for_function(f"() => !document.querySelector('{B} .ps-tag[data-tag=\"table-stale\"]')", timeout=20000)
-    page.wait_for_function(f"() => document.querySelector('{B} .js-plotly-plot').data.reduce((s, t) => s + (t.customdata ? t.customdata.length : 0), 0) === 200",
-                           timeout=20000)
+    until(page, f"() => document.querySelector('{B} .js-plotly-plot').data.reduce((s, t) => s + (t.customdata ? t.customdata.length : 0), 0) === 200", timeout=20)
 
 
 def test_open_table_still_filters_by_its_own_rows(page, server):

@@ -21,6 +21,7 @@ import os
 import urllib.parse
 
 import pytest
+from annzarro.tests.browser.test_memory_guard import until  # noqa: E402
 
 if os.environ.get("ANNZARRO_REQUIRE_BROWSER") == "1":
     import playwright.sync_api as playwright  # noqa: E402
@@ -128,15 +129,13 @@ def test_the_marker_moves_without_a_calc_and_is_drawn_there_after_a_zoom_and_in_
     a, b = pts[0], pts[-1]
     page.mouse.click(a["x"], a["y"])
     page.wait_for_function(FOCUSED, arg=a["name"], timeout=10000)
-    page.wait_for_function("([gd, x]) => { const g = document.querySelector(gd);"
-                           " const t = g.data.find(t => t.name === 'Focused Cell'); return t && t.x[0] === x; }",
-                           arg=[GD, a["ux"]], timeout=10000)
+    until(page, "([gd, x]) => { const g = document.querySelector(gd);"
+                           " const t = g.data.find(t => t.name === 'Focused Cell'); return t && t.x[0] === x; }", [GD, a["ux"]], timeout=10)
     page.evaluate("gd => { document.querySelector(gd).calcdata.__mark = 'same calc'; }", GD)
 
     page.mouse.click(b["x"], b["y"])
     page.wait_for_function(FOCUSED, arg=b["name"], timeout=10000)
-    page.wait_for_function("([gd, x]) => document.querySelector(gd).data.find(t => t.name === 'Focused Cell').x[0] === x",
-                           arg=[GD, b["ux"]], timeout=10000)
+    until(page, "([gd, x]) => document.querySelector(gd).data.find(t => t.name === 'Focused Cell').x[0] === x", [GD, b["ux"]], timeout=10)
     m = page.evaluate(MARKER, GD)
     assert m["calc"] == "same calc", "the marker move ran Plotly's calc"
     assert m["n"] == 1 and (m["x"], m["y"]) == (b["ux"], b["uy"]), m
@@ -174,8 +173,8 @@ def test_a_ring_for_a_cell_outside_the_subset_moves_to_the_next_one(page, ring_s
     first = page.evaluate(MARKER, GD)
     page.evaluate("gd => { document.querySelector(gd).calcdata.__mark = 'same calc'; }", GD)
     page.evaluate("async (n) => (await import('/static/js/data-manager.js')).DataManager.setFocusedCell(n, false)", outside[1])
-    page.wait_for_function("([gd, x]) => { const t = document.querySelector(gd).data.find(t => t.name === 'Focused Cell');"
-                           " return t && t.x[0] !== x; }", arg=[GD, first["x"]], timeout=15000)
+    until(page, "([gd, x]) => { const t = document.querySelector(gd).data.find(t => t.name === 'Focused Cell');"
+                           " return t && t.x[0] !== x; }", [GD, first["x"]], timeout=15)
     m = page.evaluate(MARKER, GD)
     assert m["ring"] and m["n"] == 1 and m["calc"] == "same calc", m
     page.mouse.move(5, 5)
