@@ -329,9 +329,18 @@ def test_load_opens_the_layout_exactly_as_the_share_link_does(server, browser):
 
 
 ALL_IDS = "() => PanelManager.getAllPanels().map(p => p.getId())"
-TAGS = """() => Object.fromEntries([...document.querySelectorAll(
-    '.tile-container > .tile-selector .source-panel-option.closed-panel')]
-    .map(e => [e.dataset.id, (e.querySelector('.panel-origin-tag:not([hidden])') || {}).textContent || null]))"""
+
+
+def _origin(page, pid):
+    """What a closed panel's Details say (the rows' tag "from <set>" moved there): {label: value}."""
+    page.locator(f".tile-container > .tile-selector .source-panel-option[data-id='{pid}'] .panel-details-btn").click()
+    body = page.locator("[data-popover=panel-details] .pe-info")
+    body.wait_for()
+    rows = body.evaluate("e => Object.fromEntries([...e.querySelectorAll('dt')].map(t => [t.textContent, t.nextElementSibling.textContent]))")
+    page.keyboard.press("Escape")
+    return rows
+
+
 RAW_CONFIG = """id => { const { _closed, ...c } = PanelManager.saveLayout().panelConfigs[id];
     return Object.fromEntries(Object.entries(c).filter(([, v]) => v !== null && v !== undefined)); }"""
 
@@ -391,11 +400,9 @@ def test_add_to_closed_from_the_dialog_keeps_the_open_view(server, browser):
         page.click("#btn-load-session")
         page.locator(".session-card[data-session-name='add-me'] .session-add-closed").click()
         new_plot, new_table = _assert_added_copy(page, view_before, ids_before, plot, table, saved, "add-me")
-        tags = page.evaluate(TAGS)
-        assert tags[new_plot] == "from add-me" and tags[new_table] == "from add-me"
-        # the full name on hover, as the tag may be cut
-        assert page.locator(f".source-panel-option[data-id='{new_plot}'] .panel-origin-tag").get_attribute("title") \
-            == 'Added from the panel set "add-me"'
+        for pid in (new_plot, new_table):
+            origin = _origin(page, pid)
+            assert origin["From"] == 'the panel set "add-me"' and origin["Dataset"] == "the dataset open now", origin
         assert page.input_value("#focused-cell") == focus_before
         assert page.locator(".notification", has_text="2 panels added to the closed panels").count() == 1
         # nothing was replaced: no saved layout to offer
@@ -442,8 +449,10 @@ def test_add_to_closed_from_the_welcome_list_and_another_dataset(server, browser
         assert _tile_ids(other) == []
         # not switched: still the dataset that was open
         assert other.evaluate(SHOWN).endswith("other_small.zarr")
-        tags = other.evaluate(TAGS)
-        assert tags[plot] == tags[table] == "other dataset · from elsewhere"
+        for pid in (plot, table):
+            origin = _origin(other, pid)
+            assert origin["From"] == 'the panel set "elsewhere"' and origin["Dataset"].startswith("saved on "), origin
+            assert "other dataset" in other.locator(f".source-panel-option[data-id='{pid}'] .panel-entry__meta").inner_text()
         assert other.evaluate(RAW_CONFIG, plot)["tableFilter"] == table
         assert not errors, errors
     finally:
@@ -631,8 +640,9 @@ def test_add_panels_closed_keeps_dataset_and_open_panels(server, browser):
         assert _tile_ids(page) == [old]
         assert page.evaluate(SHOWN).endswith("other_small.zarr")
         # added from a set on another dataset: marked, and not switched to
-        tags = page.evaluate(TAGS)
-        assert [t for i, t in tags.items() if t][0].startswith("other dataset")
+        closed = page.evaluate("[...document.querySelectorAll('.tile-container > .tile-selector .source-panel-option.closed-panel')].map(e => e.dataset.id)")
+        assert _origin(page, closed[0])["Dataset"].startswith("saved on "), closed
+        assert "other dataset" in page.locator(f".source-panel-option[data-id='{closed[0]}'] .panel-entry__meta").first.inner_text()
         _no_prompts(page, seen)
     finally:
         ctx.close()

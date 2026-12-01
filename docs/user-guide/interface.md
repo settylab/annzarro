@@ -472,7 +472,7 @@ plot.
    :class: screenshot
    :alt: The "Current panels" section of a new pane, listing "Cell Plot 1" under Open and "Gene Plot 1" under Closed, with a "Clear closed panels" button.
 
-   Gene Plot 1 was closed; Cell Plot 1 is open.
+   Gene Plot 1 was closed; Cell Plot 1 is open. Each row says what the panel shows.
    ```
 
 3. A click on a row takes you to that panel. On a closed panel (a dashed row, with a **Reopen**
@@ -483,6 +483,10 @@ plot.
    and for a closed panel. Clicking a row never makes a copy. Long names wrap to two lines and
    are cut after that; hover the name to read all of it. Above twelve panels a group shows its
    first twelve (**Show all**), and a filter field finds a panel by its name or type.
+   The second line of a row says what the panel is ("X_umap · color cell_type", "42 genes").
+   The **i** button (**Details**) lists a panel's inputs and the settings that differ from the
+   defaults, which panels it uses and which use it, and where it came from. It is read from the
+   saved settings, so it works for a closed panel too and loads no data and makes no panel.
 5. The trash button on a closed row forgets that panel. A closed panel that other panels use (a signature a plot colours
    by, a grouping a plot or table reads) asks first: the button turns into **Delete?** with the question under the row
    ("Delete 'T cell score'? 2 plots and 1 table use it."), and a second press deletes it. Escape, moving the focus or a few
