@@ -29,6 +29,7 @@
  * group. The CSV is built only when it is downloaded.
  */
 import { orderSection, orderPush } from '../../ui/order-section.js';
+import { SIGNED_SCALE, isSignedStatistic } from '../../utils/signed-colour.js';
 import { VOCABULARY } from '../../utils/vocabulary.js';
 import { Config } from '../../config.js';
 import { view3dFields } from '../plot-utilities/option-groups.js';
@@ -59,11 +60,10 @@ const W3 = VOCABULARY.cellGene.view3d;
 
 const SCALES = Object.freeze((Config && Config.DEFAULTS && Config.DEFAULTS.COLOR_SCALES) || ['Viridis']);
 const DEFAULT_SCALE = 'Reds';
-const Z_DEFAULT_SCALE = 'RdBu';
+const Z_DEFAULT_SCALE = SIGNED_SCALE;
 const Z_SCALINGS = Object.freeze(['z_groups', 'z_pooled']);
-const SIGNED_STATISTICS = Object.freeze(['zscore_mean', 'mean_vs_rest']);
 /** A signed colour: a z Scale, or a statistic that is signed (z-score mean, mean difference vs. rest): RdBu around 0 unless a map is picked. */
-const isSignedColour = (c) => Z_SCALINGS.includes(c.scale) || (!!c.color && SIGNED_STATISTICS.includes(c.color.stat));
+const isSignedColour = (c) => Z_SCALINGS.includes(c.scale) || (!!c.color && isSignedStatistic(c.color.stat));
 const DEFAULT_OUTLINE = Object.freeze({ color: '#000', width: 0.5 });
 const OUTLINE_MAX = 3;
 /** Color strips in Plot Options: one per factor (the default), the Group band of each group's own colour, or none. */

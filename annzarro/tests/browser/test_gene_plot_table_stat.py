@@ -152,8 +152,8 @@ def test_a_table_is_one_request_of_its_bitset_and_a_switch_of_statistic_sends_no
     assert [r["v"] for r in rows] == ["zscore_mean", "mean", "mean_vs_rest", "fraction_of_cells", "mean_expressing", "sum", "sd"], "the group statistics, in their order"
     axis_sets.until_methods(page, G, "color", "(o) => o.some((e) => e.value === 'zscore_mean' && !e.disabled)")
     assert axis_sets.aggregations(page, C, "color")[0]["off"] is False, "z-score mean is offered for a table's cells (A5 P3), as for a group"
-    # A5 P1: a table's cells have no rest read with them yet: listed, disabled, with the reason
-    assert rows[2]["off"] is True and rows[2]["title"] == "Mean difference vs. rest is offered here once the rest can be read with the group.", rows[2]
+    # A5 P2b: a table's cells read their rest (every other cell shown) with them: offered like the other statistics
+    assert rows[2]["off"] is False and rows[2]["title"] == "", rows[2]
     for stat in ("fraction_of_cells", "sum", "mean"):
         axis_sets.choose_aggregation(page, C, "color", stat)
         until(page, "([s]) => window.PanelManager.getPanel('gene-plot-G').getConfig().color.stat === s", [stat])
@@ -166,6 +166,25 @@ def test_two_axes_on_one_table_share_one_request(page, served):
     _wait_colours(page, _numbers("mean", ALL), axis="x")
     _wait_colours(page, _numbers("sum", ALL), axis="y")
     assert len(_genes(page)) == 1, _genes(page)
+
+
+# ------------------------------------------------------------------ A5 P2b: mean difference vs. rest of a table's cells
+
+def test_vs_rest_of_a_tables_cells_is_their_mean_minus_every_other_cell_shown(page, served):
+    """The table's passing cells (the Monocytes) against every other cell shown: one request that asks the universe, the value by NumPy."""
+    _open(page, served, {G: _plot(color=_stat(stat="mean_vs_rest")), TA: _table()})
+    page.wait_for_selector(f"{T} .dataTables_scrollBody tbody tr", timeout=30000)
+    with page.expect_request(_computes_genes) as asked:
+        page.fill(f'{T} input[type="search"]', "Monocyte")
+    body = json.loads(asked.value.post_data)
+    assert body["member"] in body["sets"] and body["universe"] is True and "transform" not in body, body
+    x = DATA.layer("logged").astype(np.float64)
+    _wait_colours(page, x[MONOCYTE].mean(axis=0) - x[~MONOCYTE].mean(axis=0))
+    assert not _notice(page), "the strip says the counts, not a notice over the plot"
+    # every cell passes: there is nothing to compare it with
+    page.fill(f'{T} input[type="search"]', "")
+    until(page, """(t) => { const el = document.querySelector(t + ' .score-notice'); return !!el && el.dataset.state === 'norest'; }""", C, timeout=60)
+    assert "holds every cell shown, so there is nothing to compare it with" in _notice(page)["text"]
 
 
 # ------------------------------------------------------------------ 3: the table's rows change

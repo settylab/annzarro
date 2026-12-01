@@ -181,6 +181,31 @@ def test_add_column_values_equal_gene_plot_color(page, served):
     assert len(_genes(page)) == 1 and _genes(page)[0]["group"] == ["c:B cell"] and _genes(page)[0]["layer"] == "logged"
 
 
+def _vs_rest(off=()):
+    """NumPy: B cell's mean minus the mean of every other cell in a group that is not in `off`, per gene (every cell is grouped here)."""
+    x = DATA.layer("logged").astype(np.float64)
+    cell_type = DATA.obs["cell_type"].astype(str).to_numpy()
+    rest = ~B & ~np.isin(cell_type, list(off))
+    return x[B].mean(axis=0) - x[rest].mean(axis=0)
+
+
+@pytest.mark.parametrize("off", [(), ("T cell",)])
+def test_a_vs_rest_column_equals_numpy_with_and_without_a_group_off(page, served, off):
+    """A5 P2b: the column of "Mean difference vs. rest": every gene's value against NumPy; a group that is off is out of the rest."""
+    overrides = [{"name": n, "key": [f"c:{n}"], "off": True} for n in off]
+    grouping = {**_grouping(), **({"groupOverrides": overrides} if overrides else {})}
+    _open(page, served, columns=[_column(stat="mean_vs_rest")], groupings={GA: grouping})
+    _wait_column(page, "B cell: mean difference vs. rest")
+    got = _column_values(page, "B cell: mean difference vs. rest")
+    want = dict(zip(GENES, _vs_rest(off)))
+    assert len(got) == len(GENES)
+    for gene, v in want.items():
+        assert float(got[gene]) == pytest.approx(v, rel=1e-3, abs=1e-4), gene
+    asked = _genes(page)
+    assert sum(1 for c in asked if c.get("universe")) == 1 and all(c["layer"] == "logged" for c in asked), asked
+    assert len([c for c in asked if not c.get("universe")]) == len(off), "one plain request for each group that is off"
+
+
 def test_second_statistic_sends_no_request(page, served):
     """A second statistic of the same group and layer reads the moments already held; z-score mean is a request of its
     own (the server z-scores each gene over all cells), by design."""

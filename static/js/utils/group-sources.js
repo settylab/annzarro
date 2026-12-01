@@ -370,9 +370,9 @@ export function createGroupSources({ store, host, context, genesStore = null, li
             const clip = clipOf(resolved.recipe);
             const grouping = serverRequest(resolved.recipe, ctxOf(resolved), { codes: false, histograms: [] });
             // a table's cells go as the route's `sets` and `member`: nothing is resolved there
-            return { recipe: option.member === true && grouping.sets ? memberRequest(grouping, option.layer, threshold, option.transform, clip)
-                : genesRequest(grouping, option.group, option.layer, threshold, option.transform, clip),
-                hash: momentsHash(keyOf(resolved), option.group, option.layer, threshold, option.transform, clip) };
+            return { recipe: option.member === true && grouping.sets ? memberRequest(grouping, option.layer, threshold, option.transform, clip, option.universe === true)
+                : genesRequest(grouping, option.group, option.layer, threshold, option.transform, clip, option.universe === true),
+                hash: momentsHash(keyOf(resolved), option.group, option.layer, threshold, option.transform, clip, option.universe === true) };
         },
         editHashOf: (resolved) => `${keyOf(resolved)}\u0001${thresholdOf(resolved.recipe)}\u0001${clipOf(resolved.recipe)}`,
         keyOf: ({ hash, dataset, subset }) => `${hash}\u0001${dataset || ''}\u0001${subset || ''}`,

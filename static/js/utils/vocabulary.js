@@ -128,8 +128,7 @@ const cellGene = Object.freeze({
     /** Why Mean difference vs. rest is disabled where it is not offered (A5 P1), and what the strip says of the rest. */
     vsRestCannot: Object.freeze({
         size: 'Mean difference vs. rest is signed; dot size cannot show a sign. Use it for Color.',
-        countPlot: 'Not offered for a Count Plot statistic: the plot\'s bars stand beside each other already.',
-        genes: 'Mean difference vs. rest is offered here once the rest can be read with the group.'
+        countPlot: 'Not offered for a Count Plot statistic: the plot\'s bars stand beside each other already.'
     }),
     vsRest: Object.freeze({
         fewTag: 'Few cells',
@@ -139,10 +138,17 @@ const cellGene = Object.freeze({
         noRestTag: 'No rest',
         noRest: (name) => `'${name}' holds every grouped cell, so there is nothing to compare it with.`,
         whatRest: (others, title) => `The rest is all ${others} other groups of '${title}', not only the other levels of one factor.`,
-        /** With groups turned off: the rest is of the groups that are on. */
+        /** With groups turned off: the rest is of the groups that are on. The same words as the Cell-Gene Plot's button. */
         whatRestOn: (others, title) => `The rest is all ${others} other groups of '${title}' that are on, not only the other levels of one factor.`,
         restOff: (groups, cells) => (groups === 1 ? `The rest leaves out the group that is turned off (${cells.toLocaleString('en-US')} cells).`
-            : `The rest leaves out the ${groups} groups that are turned off (${cells.toLocaleString('en-US')} cells).`)
+            : `The rest leaves out the ${groups} groups that are turned off (${cells.toLocaleString('en-US')} cells).`),
+        /** The Gene Plot's and Gene Table's "vs. rest" (A5 P2b): what the group and its rest hold, and what was left out of the rest. */
+        counts: (group, n, rest) => `${group}: ${Number(n).toLocaleString('en-US')} cells \u00b7 rest: ${Number(rest).toLocaleString('en-US')} cells`,
+        tableRest: 'The rest is all other cells shown.',
+        tableNoRest: (name) => `'${name}' holds every cell shown, so there is nothing to compare it with.`,
+        /** While the moments of the groups that are off are read, to leave them out of the rest. */
+        reading: (done, total) => `Reading ${total === 1 ? '1 group' : `${total} groups`} that ${total === 1 ? 'is' : 'are'} turned off, to leave ${total === 1 ? 'it' : 'them'} out of the rest (${done} of ${total}).`,
+        readingMerge: (done, total) => `Reading ${total === 1 ? '1 other group' : `${total} other groups`} for the rest (${done} of ${total}).`
     }),
     /** What a colour bar or a CSV header says of the scaling. */
     scaled: Object.freeze({
@@ -764,6 +770,8 @@ const reference = Object.freeze({
     build: (layer, when) => `Z-score mean scales each gene by its mean and SD over all cells. Computing them for '${layer}' takes ${when}, once; they are kept for later plots.`,
     /** A layer that changed on disk since its statistics were kept: asked before they are updated. */
     update: (layer, when) => `'${layer}' has changed on disk. Each gene's mean and SD over all cells are updated first (${when}).`,
+    /** The question before a "vs. rest" computes the kept gene statistics it takes the rest from (A5 P2b). */
+    buildVsRest: (layer, when) => `Mean difference vs. rest compares the group with all other cells. Computing each gene's mean and SD over all cells of '${layer}' takes ${when}, once; they are kept for later plots.`,
     /** After a request that found the layer changed and brought its kept statistics up to date. */
     updated: (layer) => `'${layer}' has changed on disk. Each gene's mean and SD over all cells were updated.`,
     /** The tooltip of the "Data changed" tag: how much of the layer was read again. */

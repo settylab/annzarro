@@ -14,7 +14,7 @@ const BANNED = /\b(part|parts|store|stores|Reference|reference|block|blocks|sett
 function sentences() {
     const R = VOCABULARY.reference;
     const out = [];
-    const sample = { build: ['X', 'about 6 minutes'], update: ['X', 'about 2 minutes'], updated: ['X'], updatedDetail: [1, 5008, 'X'],
+    const sample = { build: ['X', 'about 6 minutes'], update: ['X', 'about 2 minutes'], updated: ['X'], updatedDetail: [1, 5008, 'X'], buildVsRest: ['X', 'about 6 minutes'],
         summing: ['X', '42%'], waiting: ['X', '42%'], changing: ['X', 'Z-score mean'], stillChanging: ['X'], refreshFound: ['X'] };
     for (const [key, args] of Object.entries(sample)) out.push([`reference.${key}`, R[key](...args)]);
     out.push(['reference.updatedDetail (many)', R.updatedDetail(3, 5008, 'X')]);

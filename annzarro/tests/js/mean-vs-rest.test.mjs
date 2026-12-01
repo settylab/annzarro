@@ -141,21 +141,19 @@ test('the menus list it after Mean, graded as Mean is, with its definition and u
     assert.match(definitionOf('group', 'mean_vs_rest', { cells: CELLS.table }).short, /mean over the table's cells minus the mean over all other cells shown \(the rest\)/);
 });
 
-test('Color and Height list it enabled; Size, the Count Plot, the Gene Plot and a table\'s cells list it disabled with their sentences', () => {
+test('Color, Height, the Gene Plot and a table\'s cells list it enabled; Size and the Count Plot list it disabled with their sentences', () => {
     const W = VOCABULARY.cellGene.vsRestCannot;
     const kinds = { logged: 'log' };
     const entry = (consumer) => GS.statisticChoices({ layer: 'logged', kinds, consumer }).find((e) => e.value === 'mean_vs_rest');
-    for (const consumer of ['color', 'height', undefined]) assert.equal(entry(consumer).disabled, false, String(consumer));
+    for (const consumer of ['color', 'height', 'genes', undefined]) assert.equal(entry(consumer).disabled, false, String(consumer));
     assert.deepEqual([entry('size').disabled, entry('size').title], [true, W.size]);
     assert.deepEqual([entry('count-plot').disabled, entry('count-plot').title], [true, W.countPlot]);
-    assert.deepEqual([entry('genes').disabled, entry('genes').title], [true, W.genes]);
-    // z-score mean keeps its own reason where both apply (the Gene Plot on a layout it cannot read)
+    // the Gene Plot reads the rest with the group: Mean difference vs. rest is not graded by the layout (z-score mean is)
     const genes = GS.statisticChoices({ layer: 'logged', kinds, consumer: 'genes', layout: 'coo' });
-    assert.notEqual(genes.find((e) => e.value === 'zscore_mean').title, W.genes);
-    assert.equal(genes.find((e) => e.value === 'mean_vs_rest').title, W.genes);
-    // a Gene Plot setting that holds it is marked, as an unavailable statistic is
-    const menu = GM.statMenu({ stat: 'mean_vs_rest', layer: 'logged' }, kinds, { logged: 'csc' });
-    assert.ok(menu.options.find((o) => o.value === 'mean_vs_rest').text.includes('not available'));
+    assert.equal(genes.find((e) => e.value === 'zscore_mean').disabled, true);
+    assert.equal(genes.find((e) => e.value === 'mean_vs_rest').disabled, false);
+    const menu = GM.statMenu({ stat: 'mean_vs_rest', layer: 'logged' }, kinds, { logged: 'coo' });
+    assert.ok(!menu.options.find((o) => o.value === 'mean_vs_rest').text.includes('not available'));
     assert.throws(() => GM.statValues('mean_vs_rest', new Float64Array(10), 2), /rest of the group/);
     assert.ok(!CP.MEASURE_STATS.includes('mean_vs_rest'), 'the Count Plot\'s own measure list leaves it out');
 });

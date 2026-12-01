@@ -153,7 +153,8 @@ function stillUsed(rec) {
     const panel = rec.panelId ? PanelManager.getPanel(rec.panelId) : null;
     if (!panel || typeof panel.getConfig !== 'function') return true;
     const s = panel.getConfig()[rec.role];
-    return !!(s && s.type === TYPE && s.key === rec.tableId && M.layerOf(s) === rec.layer && (M.statOf(s) === M.ZSCORE) === rec.z);
+    return !!(s && s.type === TYPE && s.key === rec.tableId && M.layerOf(s) === rec.layer && (M.statOf(s) === M.ZSCORE) === rec.z
+        && (M.statOf(s) === M.VS_REST) === rec.vsRest);
 }
 
 function refreshPanel(host) {
@@ -188,16 +189,26 @@ function openRecord(host, role, setting, onChange, opts = {}) {
     const id = setting.key;
     const consumer = { kind: 'plot', role, panelId: panelIdOf(host), host };
     const z = M.statOf(setting) === M.ZSCORE;
-    const rec = { tableId: id, layer: M.layerOf(setting), z, consumer, handle: null };
+    const vsRest = M.statOf(setting) === M.VS_REST;
+    const rec = { tableId: id, layer: M.layerOf(setting), z, vsRest, consumer, handle: null };
     // a layer being written to is asked again by itself, then offered Retry (A5 P0), as for a cell group
     let note = () => {};
     const series = createStoreRetry({ retry: () => moments.retry(), visible: () => isVisible(host), timers: opts.timers });
-    const withTitle = (snap) => ({ ...snap, title: snap.title || tableTitle({ key: id }), layer: rec.layer, keepAsking: !series.exhausted() });
+    const withTitle = (snap) => ({ ...snap, title: snap.title || tableTitle({ key: id }), layer: rec.layer, keepAsking: !series.exhausted(), vsRest });
+    // "vs. rest" asks the universe too: a table's cells have no groups to take out of it, so the rest is every other cell shown (A5 P2b)
     const moments = sources.watchGenes(M.tableCellsId(id), {
-        consumer, option: { group: M.IN_GROUP, layer: M.layerOf(setting), member: true, ...(z ? { transform: 'zscore' } : {}) },
+        consumer, option: { group: M.IN_GROUP, layer: M.layerOf(setting), member: true, ...(z ? { transform: 'zscore' } : {}), ...(vsRest ? { universe: true } : {}) },
         visible: () => isVisible(host), onChange: () => note()
     });
-    const read = () => withTitle(moments.read());
+    const read = () => {
+        const out = withTitle(moments.read());
+        if (!vsRest || !(out.values && out.values.moments)) return out;
+        if (!out.values.universe) return { ...out, state: 'updating', values: null };
+        const n = Number(out.values.reply.n_group);
+        const rest = { form: 'subtract', universe: out.values.universe, others: [], n, rest: Number(out.values.reply.universe && out.values.reply.universe.cells) - n,
+            threshold: 10, offCells: 0, offGroups: 0, otherGroups: 0, factors: 1, table: true };
+        return { ...out, rest };
+    };
     note = () => { series.observe(read()); onChange(read()); };
     rec.handle = {
         read,
@@ -215,7 +226,8 @@ function binding() {
         _binding = createHostBinding({
             id: PROVIDER,
             open: openRecord,
-            matches: (rec, setting) => rec.tableId === setting.key && rec.layer === M.layerOf(setting) && rec.z === (M.statOf(setting) === M.ZSCORE),
+            matches: (rec, setting) => rec.tableId === setting.key && rec.layer === M.layerOf(setting) && rec.z === (M.statOf(setting) === M.ZSCORE)
+                && rec.vsRest === (M.statOf(setting) === M.VS_REST),
             describe,
             stillUsed,
             stale: (rec, snap) => (!!rec.drawnKey && !!rec.drawnValues && !!snap.values && snap.values !== rec.drawnValues)
@@ -234,9 +246,17 @@ function binding() {
 /** moments -> {stat -> values}: a statistic is made once from the moments it is read of. */
 const DERIVED = new WeakMap();
 
-function valuesOf(moments, stat, genes) {
+function valuesOf(moments, stat, genes, rest = null) {
     let byStat = DERIVED.get(moments);
     if (!byStat) DERIVED.set(moments, byStat = new Map());
+    if (rest) {
+        // "vs. rest" is of the moments AND the universe read with them
+        const held = byStat.get(`${stat}:rest`);
+        if (held && held.universe === rest.universe) return held.values;
+        const values = Array.from(M.statValues(stat, moments, genes, rest));
+        byStat.set(`${stat}:rest`, { universe: rest.universe, values });
+        return values;
+    }
     let values = byStat.get(stat);
     if (!values) byStat.set(stat, values = Array.from(M.statValues(stat, moments, genes)));
     return values;
@@ -258,11 +278,18 @@ function loadSeries(setting, { host, role, expected, unit = 'genes', quiet = fal
             binding().paint(host);
             throw unavailable(notice, missingCoverage(notice, setting, unit, expected, 'stopped'), 'empty');
         }
+        if (snap.rest && snap.rest.rest < 1 && snap.rest.n >= 1) {
+            const notice = describe(snap, { role: roleWord(role) });
+            rec.drawnKey = null;
+            rec.drawnKind = 'stopped';
+            binding().paint(host);
+            throw unavailable(notice, missingCoverage(notice, setting, unit, expected, 'stopped'), 'norest');
+        }
         rec.drawnKey = snap.shownKey || snap.key;
         rec.drawnKind = undefined;
         rec.drawnValues = snap.values;
         binding().paint(host);
-        const values = valuesOf(snap.values.moments, M.statOf(setting), Number(snap.values.reply.n_var));
+        const values = valuesOf(snap.values.moments, M.statOf(setting), Number(snap.values.reply.n_var), snap.rest || null);
         return { type: 'numerical', values, coverage: Coverage.complete(values.length, 'genes') };
     }
     rec.drawnKey = null;
