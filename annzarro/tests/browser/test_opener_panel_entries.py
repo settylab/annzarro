@@ -63,17 +63,23 @@ def _plot(pid, title):
     return {"id": pid, "title": title, "x": X, "y": Y, "z": None, "color": CT}
 
 
-def _link(root, open_ids, configs, direction="vertical", selector=False, pct=None):
+def _link(root, open_ids, configs, direction="vertical", selector=False):
     """A link with `open_ids` on the page (stacked, so the first can be off screen) and the rest closed."""
     tiles = [{"type": "tile", "id": i, "controlsVisible": True} for i in open_ids]
-    if selector:
-        tiles.append({"type": "selector"})
-    if len(tiles) == 1:
-        hierarchy = tiles
+
+    def nest(nodes):
+        """A split holds two children: the first node, then a split of the rest."""
+        if len(nodes) == 1:
+            return nodes[0]
+        first = 100 // len(nodes)
+        return {"type": "split", "direction": direction, "panes": [{"percentage": first}, {"percentage": 100 - first}],
+                "children": [nodes[0], nest(nodes[1:])]}
+
+    if selector:       # the pane's opener: a narrow second pane (about 240 px of 1200)
+        hierarchy = [{"type": "split", "direction": "horizontal", "panes": [{"percentage": 80}, {"percentage": 20}],
+                      "children": [nest(tiles), {"type": "selector"}]}]
     else:
-        pct = pct or [100 // len(tiles)] * len(tiles)
-        hierarchy = [{"type": "split", "direction": direction, "panes": [{"percentage": p} for p in pct],
-                      "children": tiles}]
+        hierarchy = [nest(tiles)]
     view = {"v": 1, "layout": {"v": 1, "hierarchy": hierarchy, "controlState": {i: True for i in open_ids},
                                "panelConfigs": configs}}
     payload = base64.urlsafe_b64encode(json.dumps(view).encode()).decode().rstrip("=")
@@ -141,6 +147,8 @@ GEOMETRY = """() => {
 
 
 def _check_geometry(page, root=OPENER):
+    # the panels of the link open one after the other: the list is whole when all eight rows stand
+    page.wait_for_function(f"document.querySelectorAll('{root} .panel-entry').length >= 8", timeout=30000)
     geo = page.evaluate(GEOMETRY.replace(OPENER, root))
     assert geo["rows"] >= 8, geo
     assert not geo["outside"], geo["outside"]
@@ -174,7 +182,7 @@ def test_no_overflow_no_overlap_two_lines_at_page_widths(browser, server, width,
 def test_a_240_px_pane_opener_fits(browser, server, theme):
     configs = {f"cell-plot-{k}": _plot(f"cell-plot-{k}", t) for k, t in TITLES.items()}
     url = _link(server, ["cell-plot-O1", "cell-plot-O2", "cell-plot-O3", "cell-plot-O4"], configs,
-                direction="horizontal", selector=True, pct=[20, 20, 20, 20, 20])
+                direction="horizontal", selector=True)
     page, context = _open_page(browser, url, width=1200, color_scheme=theme)
     try:
         pane = ".split-pane > .tile-selector"
@@ -229,9 +237,17 @@ def test_a_title_is_text(browser, server):
 # ---------------------------------------------------------------- 6 to 8: the click rule
 
 
+IN_VIEW = """(id) => { const r = document.querySelector(`.tile[data-tile-id="${id}"]`).getBoundingClientRect();
+    return r.bottom > 0 && r.top < window.innerHeight; }"""
+
+
 def _in_view(page, pid):
-    return page.evaluate("""(id) => { const r = document.querySelector(`.tile[data-tile-id="${id}"]`).getBoundingClientRect();
-        return r.bottom > 0 && r.top < window.innerHeight; }""", pid)
+    return page.evaluate(IN_VIEW, pid)
+
+
+def _wait_in_view(page, pid):
+    """The scroll is smooth: it takes a moment to arrive."""
+    page.wait_for_function(IN_VIEW, arg=pid, timeout=10000)
 
 
 def _off_screen_first(page):
@@ -246,14 +262,16 @@ def _revealed(page, pid):
 
 def test_a_click_on_an_open_row_goes_to_the_panel_and_makes_nothing(page):
     _off_screen_first(page)
+    page.wait_for_load_state("networkidle")       # the page's own start-up requests are done: count only Go to's
     before = page.evaluate(PANELS)
     requests = []
-    page.on("request", lambda r: requests.append(r.url))
+    # the header's dataset info (main.js mountDatasetInfo) loads on its own schedule after the dataset opens
+    page.on("request", lambda r: requests.append(r.url) if "/api/v1/datasets/info" not in r.url else None)
     _row(page, "cell-plot-O1").locator(".panel-entry__title").click()
     page.wait_for_function("(id) => document.activeElement === document.querySelector(`.tile[data-tile-id=\"${id}\"] .tile-title`)",
                            arg="cell-plot-O1")
     assert page.evaluate(PANELS) == before
-    assert _in_view(page, "cell-plot-O1")
+    _wait_in_view(page, "cell-plot-O1")
     assert _revealed(page, "cell-plot-O1") == {"outline": "solid", "focus": True}
     assert requests == [], requests
     assert page.locator(OPENER).is_visible()                    # the opener stays
@@ -268,7 +286,7 @@ def test_enter_on_go_to_does_the_same(page):
     page.wait_for_function("(id) => document.activeElement === document.querySelector(`.tile[data-tile-id=\"${id}\"] .tile-title`)",
                            arg="cell-plot-O2")
     assert page.evaluate(PANELS) == before
-    assert _in_view(page, "cell-plot-O2")
+    _wait_in_view(page, "cell-plot-O2")
     assert _revealed(page, "cell-plot-O2")["outline"] == "solid"
 
 
@@ -303,10 +321,9 @@ def test_duplicate_is_a_button_and_a_click_elsewhere_never_makes_a_panel(page):
     _row(page, "cell-plot-O4").locator(".panel-duplicate-btn").click()
     page.wait_for_function("(n) => window.PanelManager.getAllPanels().length === n + 1", arg=n)
     panels = page.evaluate(PANELS)
-    titles = [p["title"] for p in panels]
-    assert len(titles) == len(set(titles)), titles                 # a unique title
     newest = [p for p in panels if p["id"] not in {f"cell-plot-{k}" for k in TITLES}]
     assert len(newest) == 1 and newest[0]["open"]
+    assert newest[0]["title"] not in [p["title"] for p in panels if p is not newest[0]]   # a unique title
 
 
 def test_duplicate_of_a_closed_panel_leaves_the_original_closed(page):
@@ -320,17 +337,17 @@ def test_duplicate_of_a_closed_panel_leaves_the_original_closed(page):
 
 
 def test_tab_reaches_every_button_in_order_with_a_visible_ring(page):
-    first = page.locator(f"{OPENER} {ROW} button").first
+    first = page.locator(f"{OPENER} .source-selection-grid button").first
     first.focus()
-    expected = page.evaluate(f"[...document.querySelectorAll('{OPENER} .panel-entry button')]"
-                             ".filter(b => b.getClientRects().length).map(b => b.getAttribute('aria-label'))")
+    expected = page.evaluate(f"[...document.querySelectorAll('{OPENER} .source-selection-grid button')]"
+                             ".filter(b => b.getClientRects().length).map(b => b.getAttribute('aria-label') || b.textContent.trim())")
     seen = []
     for _ in expected:
         seen.append(page.evaluate("""() => { const e = document.activeElement;
-            return [e.getAttribute('aria-label'), getComputedStyle(e).outlineStyle]; }"""))
+            return [e.getAttribute('aria-label') || e.textContent.trim(), getComputedStyle(e).outlineStyle]; }"""))
         page.keyboard.press("Tab")
     assert [s[0] for s in seen] == expected
-    assert all(s[1] != "none" for s in seen), seen
+    assert all(s[1] != "none" for s in seen), [x for x in seen if x[1] == "none"]
     # one tab stop for the row's action: the row itself is not focusable
     assert page.evaluate(f"[...document.querySelectorAll('{OPENER} .panel-entry')].every(r => r.tabIndex < 0)")
 
@@ -353,7 +370,7 @@ def test_with_no_hover_reopen_is_visible_and_a_tap_reopens(browser, server):
 
 
 def test_groups_and_order(page):
-    heads = page.locator(f"{OPENER} .panel-group-head > h4").all_inner_texts()
+    heads = page.locator(f"{OPENER} .panel-group-head > h4").all_text_contents()
     assert [re.sub(r"\s+", " ", h).strip() for h in heads] == ["Open (4)", "Closed (4)"]
     open_ids = page.evaluate(f"[...document.querySelectorAll('{OPENER} .panel-group[data-group=open] .panel-entry')].map(r => r.dataset.id)")
     page_order = page.evaluate("[...document.querySelectorAll('.tile[data-tile-id]')].map(t => t.dataset.tileId)")

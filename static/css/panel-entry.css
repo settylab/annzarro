@@ -107,3 +107,5 @@
 @media (prefers-reduced-motion: reduce) {
     .tile.tile-revealed { animation: none; }
 }
+
+.panel-group-head .btn:focus-visible, .panel-group-more:focus-visible { outline: 2px solid var(--az-focus-border); outline-offset: 1px; }
