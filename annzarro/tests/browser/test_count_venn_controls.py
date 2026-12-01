@@ -414,3 +414,33 @@ def test_a_venn_drawn_while_its_panel_is_hidden_shows_every_count_once_it_is_sho
         if (!m || p.clientWidth === 0 || Math.abs(m.drawnFor[0] - p.clientWidth) >= 24) return false;
         const t = p._fullData.find(d => d.name === 'regions');
         return Array.from(t.text).filter(Boolean).length + p._fullLayout.annotations.filter(a => a.showarrow).length >= {need}; }}""", S)
+
+
+DRAWN_TEXT = """(s) => { const p = document.querySelector(s + ' .ccnt-plot');
+    return { figure: Array.from(p._fullData.find(d => d.name === 'regions').text),
+             drawn: [...p.querySelectorAll('.scatterlayer .textpoint')].map(n => n.textContent) }; }"""
+
+
+def _text_drawn(page, kind):
+    """What the regions say in the figure and what Plotly drew on the page (the page, not the figure, is what is seen)."""
+    until(page, """(a) => { const p = document.querySelector(a.s + ' .ccnt-plot'); const t = p && p._fullData && p._fullData.find(d => d.name === 'regions');
+        return !!t && (a.none === Array.from(t.text).every(x => x === '')); }""", {"s": S, "none": kind == "none"})
+    return page.evaluate(DRAWN_TEXT, S)
+
+
+@pytest.mark.parametrize("kind", ["both", "countPercent", "count", "share", "percent"])
+def test_labels_none_then_a_kind_draws_the_regions_text_again(page, served, kind):
+    """The operator (0.8.2): Labels None, then Count, left the Venn without any label. Every kind, from None, draws its text on
+    the page, and kind, None, kind does too."""
+    _venn(page, served, vennLabels="none")
+    assert not any(_text_drawn(page, "none")["drawn"])
+    page.select_option(f"{S} .ccnt-labels", kind)
+    first = _text_drawn(page, kind)
+    assert first["drawn"] and all(first["drawn"]) and len(first["drawn"]) == 7, (kind, first)
+    expected = ["".join(t.replace("<br>", "").split()) for t in first["figure"]]
+    assert ["".join(t.split()) for t in first["drawn"]] == expected, (kind, first)
+    page.select_option(f"{S} .ccnt-labels", "none")
+    assert not any(_text_drawn(page, "none")["drawn"])
+    page.select_option(f"{S} .ccnt-labels", kind)
+    back = _text_drawn(page, kind)
+    assert back["figure"] == first["figure"] and ["".join(t.split()) for t in back["drawn"]] == expected, (kind, back)

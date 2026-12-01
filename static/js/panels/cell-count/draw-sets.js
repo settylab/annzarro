@@ -329,7 +329,9 @@ function vennFigure(plot, theme, opts) {
         diagError: fitted ? fitted.layout.diagError : 0, notDrawn: notDrawn.map((r) => codeOf(r.key)), sentence: lines.join(' ')
     } : null;
     return {
-        data: [{ type: 'scatter', mode: 'text', name: 'regions', x, y, text: texts, hovertext: hover, hoverinfo: 'text',
+        // Plotly makes no text node for a trace drawn with no text and, redrawn in place with text, still makes none (labels None,
+        // then Count, drew nothing): the trace of a figure with no text has a uid of its own, so the next figure is a new trace
+        data: [{ type: 'scatter', mode: 'text', name: 'regions', uid: texts.every((t) => t === '') ? 'venn-regions-bare' : 'venn-regions', x, y, text: texts, hovertext: hover, hoverinfo: 'text',
             customdata: region, textfont: { color: theme.textColor, size: 13 } }],
         layout: {
             ...themeLayout(theme), shapes, annotations, margin: { l: 16, r: 16, t: 16, b: bottom },
