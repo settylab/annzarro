@@ -69,13 +69,16 @@
     <link rel="stylesheet" href="{{ static_url('css/theme.css') }}">
     <link rel="stylesheet" href="{{ static_url('css/styles.css') }}">
     <link rel="stylesheet" href="{{ static_url('css/cards.css') }}">
+    <link rel="stylesheet" href="{{ static_url('css/panel-entry.css') }}">
     <link rel="stylesheet" href="{{ static_url('css/cell-grouping.css') }}">
     <link rel="stylesheet" href="{{ static_url('css/partition-options.css') }}">
     <link rel="stylesheet" href="{{ static_url('css/group-grid.css') }}">
     <link rel="stylesheet" href="{{ static_url('css/cell-gene.css') }}">
     <link rel="stylesheet" href="{{ static_url('css/cell-count.css') }}">
     <link rel="stylesheet" href="{{ static_url('css/popover.css') }}">
+    <link rel="stylesheet" href="{{ static_url('css/range-slider.css') }}">
     <link rel="stylesheet" href="{{ static_url('css/plot-options.css') }}">
+    <link rel="stylesheet" href="{{ static_url('css/map-picker.css') }}">
     <!-- The desktop app has no native title bar on macOS and Windows; applies only with <html data-desktop-frame> (set by its preload) -->
     <link rel="stylesheet" href="{{ static_url('css/desktop-frame.css') }}">
 </head>
@@ -381,6 +384,10 @@
                             <i class="fas fa-file-upload me-1"></i> Upload file
                         </button>
                     </div>
+                    <button type="button" id="btn-download-session" class="btn btn-outline-secondary" style="display: none;"
+                            title="Download this panel set as a file, without saving it on the server">
+                        <i class="fas fa-download me-1"></i> Download
+                    </button>
                     <button type="button" id="session-cancel-btn" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
                     <button type="button" id="btn-confirm-session" class="btn btn-primary">Load</button>
                 </div>
@@ -410,44 +417,13 @@
     <script src="{{ static_url('vendor/js/dataTables.fixedHeader.min.js') }}"></script>
     
     <!-- DataTables initialization verification -->
-    <script>
-        // Verify that DataTables is available
-        $(document).ready(function() {
-            if (typeof $.fn.DataTable === 'undefined') {
-                console.error("ERROR: DataTables not available! Check installation.");
-            } else {
-                console.log("DataTables successfully loaded and available");
-            }
-            
-            // Check if DataTables extensions are loaded
-            // Extensions register on $.fn.dataTable (lower-case d) under their class
-            // names; the capitalised DataTable object has neither, so the old
-            // check logged a false error on every load.
-            const extensions = ['Buttons', 'SearchBuilder'];
-            let allExtensionsLoaded = true;
-            
-            for (const ext of extensions) {
-                if (!$.fn.dataTable[ext]) {
-                    console.error(`ERROR: DataTables ${ext} extension not available!`);
-                    allExtensionsLoaded = false;
-                }
-            }
-            
-            if (allExtensionsLoaded) {
-                console.log("All DataTables extensions successfully loaded");
-            }
-        });
-    </script>
+    <script src="{{ static_url('js/boot-datatables-check.js') }}"></script>
     
     <!-- Other libraries -->
     <script src="{{ static_url('vendor/js/chroma.min.js') }}"></script>
     
     <!-- Make bootstrap globally available for script modules -->
-    <script>
-        // Ensure bootstrap is globally available for module scripts
-        // (absent when the server did not send it: utils/vendor-check.js says so)
-        if (typeof bootstrap !== 'undefined') window.bootstrap = bootstrap;
-    </script>
+    <script src="{{ static_url('js/boot-bootstrap-global.js') }}"></script>
     
     <!-- Application JavaScript -->
     <script type="module" src="{{ url_for('static', filename='js/config.js') }}"></script>
@@ -466,35 +442,7 @@
     <script type="module" src="{{ url_for('static', filename='js/main.js') }}"></script>
     
     <!-- Check dependencies are properly loaded -->
-    <script>
-        document.addEventListener('DOMContentLoaded', function() {
-            // Verify critical libraries are loaded
-            const requiredLibs = [
-                { name: 'jQuery', test: function() { return typeof $ !== 'undefined'; } },
-                { name: 'Bootstrap', test: function() { return typeof bootstrap !== 'undefined'; } },
-                { name: 'Plotly', test: function() { return typeof Plotly !== 'undefined'; } },
-                { name: 'DataTables', test: function() { return typeof $.fn.DataTable !== 'undefined'; } },
-                { name: 'DataTables.Buttons', test: function() { return typeof $.fn.dataTable.Buttons !== 'undefined'; } },
-                { name: 'DataTables.SearchBuilder', test: function() { return typeof $.fn.dataTable.SearchBuilder !== 'undefined'; } },
-                { name: 'DataTables.Select', test: function() { return typeof $.fn.dataTable.select !== 'undefined'; } },
-                { name: 'DataTables.FixedHeader', test: function() { return typeof $.fn.dataTable.FixedHeader !== 'undefined'; } }
-            ];
-            
-            let allLoaded = true;
-            requiredLibs.forEach(function(lib) {
-                if (!lib.test()) {
-                    console.error(`ERROR: ${lib.name} not loaded properly!`);
-                    allLoaded = false;
-                }
-            });
-            
-            if (allLoaded) {
-                console.log('All dependencies loaded successfully');
-            } else {
-                console.error('Some dependencies failed to load - application may not function correctly');
-            }
-        });
-    </script>
+    <script src="{{ static_url('js/boot-dependency-check.js') }}"></script>
     
 </body>
 </html>

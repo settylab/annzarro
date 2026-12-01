@@ -374,8 +374,8 @@ test('Groups: an obs column is a categorical one; groupings follow, a loop unava
         loops: (a, b) => b === 'g2' });
     assert.deepEqual(choices.obs, ['cell_type', 'condition', 'is_doublet', 'label']);
     assert.deepEqual(choices.groupings, [
-        { id: 'g1', title: 'Grouping 1', disabled: false, reason: null },
-        { id: 'g2', title: 'Grouping 2', disabled: true, reason: 'Uses Grouping 2, which depends on this plot' }]);
+        { id: 'g1', title: 'Grouping 1', open: true, disabled: false, reason: null },
+        { id: 'g2', title: 'Grouping 2', open: true, disabled: true, reason: 'Uses Grouping 2, which depends on this plot' }]);
 });
 
 test('the cell axis as the page\'s group sources read it: a grouping by its id, an obs column as the plot\'s own axis', () => {
@@ -394,7 +394,7 @@ test('Color and Size list every statistic and every layer, graded, then Cell cou
     const kinds = { X: 'signed', logged: 'log' };
     const datasetLayers = ['X', 'logged', 'counts'];
     const stats = statisticList({ kinds, held: { stat: 'mean', layer: 'X' } });
-    assert.deepEqual(stats.map((e) => e.value), ['zscore_mean', 'mean', 'fraction_of_cells', 'mean_expressing', 'sum', 'sd', 'count']);
+    assert.deepEqual(stats.map((e) => e.value), ['zscore_mean', 'mean', 'mean_vs_rest', 'fraction_of_cells', 'mean_expressing', 'sum', 'sd', 'count']);
     assert.equal(stats.find((e) => e.value === 'fraction_of_cells').disabled, true, 'Fraction of cells cannot be read on a signed X (OD 8)');
     assert.equal(stats.find((e) => e.value === 'mean').label, 'Mean');
     assert.equal(stats.find((e) => e.value === 'count').label, 'Cell count');

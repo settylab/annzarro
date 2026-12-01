@@ -211,7 +211,7 @@ def test_a_factor_palette_reaches_the_strips_the_count_bars_and_densities_and_th
     page.select_option(f"{LEVELS} select.cgrp-palette", "Set1")
     want = _rgb(page, SET1)
     until(page, """([s, want]) => { const gd = document.querySelector(s + ' .js-plotly-plot'); return !!gd && !!gd.data
-        && JSON.stringify(gd.data.filter(d => d.showlegend !== false).map(d => d.marker.color)) === JSON.stringify(want); }""", [C, SET1])
+        && JSON.stringify(gd.data.map((d, i) => [d, i]).filter(([d]) => d.showlegend !== false).sort((a, b) => ((a[0].legendrank ?? 1000) - (b[0].legendrank ?? 1000)) || (a[1] - b[1])).map(([d]) => d.marker.color)) === JSON.stringify(want); }""", [C, SET1])
     assert [_plot_colours(page)[t] for t in TYPES] == SET1, "the Cell Plot"
     until(page, """([s, want]) => { const gd = document.querySelector(s + ' .cgene-plot');
         const l = gd.data.find((t) => t.name === 'strip legend'); return !!l && JSON.stringify(Array.from(l.marker.color)) === JSON.stringify(want); }""",
@@ -220,6 +220,8 @@ def test_a_factor_palette_reaches_the_strips_the_count_bars_and_densities_and_th
     assert strips["legend"][0] == SET1, "the strip legend, in level order"
     assert set(strips["strips"][0]) <= set(SET1) and len(set(strips["strips"][0])) == 6, "the strip: each group in its level's colour"
     until(page, """([s, want]) => { const gd = document.querySelector(s + ' .ccnt-plot'); const c = (gd.data || []).filter(t => t.type === 'bar').map(t => t.marker.color);
+        // a vertical stack is drawn bottom group first, and its legend reversed: the reading order is the group list's (count-plot reading order)
+        if (gd.layout && gd.layout.legend && gd.layout.legend.traceorder === 'reversed') c.reverse();
         return JSON.stringify(c) === JSON.stringify(want); }""", [SC, SET1])
     until(page, """([s, want]) => { const gd = document.querySelector(s + ' .ccnt-plot');
         const c = (gd.data || []).filter(t => want.includes(t.name) === false && t.line && t.name && typeof t.line.color === 'string').map(t => t.line.color);
@@ -264,13 +266,14 @@ def test_color_groups_by_a_factor_a_group_override_and_its_reset(page, served):
     page.keyboard.press("Escape")
     page.fill(f"{A} .cgg-row:has(.cgg-name:text-is('B cell | treated')) .cgg-swatch input[type=color]", "#fedcba")
     until(page, "([s]) => { const gd = document.querySelector(s + ' .js-plotly-plot'); return !!gd && gd.data.some(d => d.name === 'B cell | treated' && d.marker.color === '#fedcba'); }", [C])
-    assert _config(page)["groupOverrides"] == [{"name": "B cell | treated", "color": "#fedcba"}], "keyed by the generated name (decision 38)"
-    page.click(SETTINGS_BUTTON)
-    page.wait_for_selector(SETTINGS, state="visible")
-    assert page.inner_text(f"{SETTINGS} .cgrp-group-reset") == "Reset group colors (1)"
-    page.click(f"{SETTINGS} .cgrp-group-reset")
+    assert _config(page)["groupOverrides"] == [{"name": "B cell | treated", "color": "#fedcba", "key": ["c:B cell", "c:treated"]}], "keyed by the generated name (decision 38), with the key of its group (0.8.2)"
+    page.click(f"{A} .cgg__all")
+    page.wait_for_selector("[data-popover='all-groups']")
+    assert page.inner_text("[data-popover='all-groups'] [data-bulk='colors']") == "Reset group colors (1)"
+    page.click("[data-popover='all-groups'] [data-bulk='colors']")
     until(page, "([s]) => { const gd = document.querySelector(s + ' .js-plotly-plot'); return !!gd && !gd.data.some(d => d.marker && d.marker.color === '#fedcba'); }", [C])
-    assert "groupOverrides" not in _config(page)
+    # the colour is gone, the entry stays with its key: the group is custom until Reset all or Drop (two origins, 0.8.2)
+    assert _config(page)["groupOverrides"] == [{"name": "B cell | treated", "key": ["c:B cell", "c:treated"]}]
 
 
 def test_a_group_color_is_set_from_the_keyboard_and_the_grid_keeps_one_tab_stop(page, served):
@@ -280,7 +283,8 @@ def test_a_group_color_is_set_from_the_keyboard_and_the_grid_keeps_one_tab_stop(
     page.evaluate("""() => { window.__picked = []; const own = HTMLInputElement.prototype.showPicker;
         HTMLInputElement.prototype.showPicker = function () { window.__picked.push(this.getAttribute('aria-label')); }; window.__own = own; }""")
     row = f"{A} .cgg-row:has(.cgg-name:text-is('B cell | treated'))"
-    assert page.get_attribute(row, "aria-keyshortcuts") == "Enter Space"
+    # the row also says E, the key of the eye (group-eye-toggle-082.md 5.3)
+    assert page.get_attribute(row, "aria-keyshortcuts") == "Enter Space F2 E Alt+ArrowUp Alt+ArrowDown Alt+Home Alt+End Shift+F10"
     page.focus(row)
     page.keyboard.press("Enter")
     page.keyboard.press(" ")

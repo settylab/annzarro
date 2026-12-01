@@ -11,6 +11,7 @@ Needs Playwright with Chromium; skipped otherwise, unless
 ANNZARRO_REQUIRE_BROWSER=1 (set in CI).
 """
 import pytest
+from annzarro.tests.browser.map_picker import pick_map
 from annzarro.tests.browser.test_cell_gene_plot_options import open_point_size  # noqa: E402  (the point size is in Plot Options since WP-5b)
 
 from annzarro.tests.browser.test_large_plot_subset_roundtrip import server, GD, playwright  # noqa: F401
@@ -65,7 +66,7 @@ def test_zoom_survives_settings_changes_and_resets_on_double_click(page, server,
     page2.close()
 
     # a colour map, then reversed
-    page.select_option(f"#color-scale-{PID}", "Blues")
+    pick_map(page, PID, "Blues")
     assert _close(_drawn_again(page), view), "the colour map reset the zoom"
     page.click(f"#reverse-colormap-{PID}")
     assert _close(_drawn_again(page), view), "Reverse reset the zoom"

@@ -24,6 +24,7 @@
  * `D` (the DOM builder) and the callbacks are injected, so the pop-over touches no page state of its own.
  */
 import { createPopover } from '../../ui/popover.js';
+import { definitionOf } from '../../utils/definitions.js';
 import {
     BINS_RANGE, CONTROLS_RANGE, DEFAULT_BINS, DEFAULT_CLIP, DEFAULT_CONTROLS, DEFAULT_DOWN_WEIGHT, DEFAULT_SEED,
     cleanDownWeight, directionFormula, downDefinition, parseClipText, parseSeedText, parseThresholdText, parseWholeText
@@ -153,7 +154,10 @@ export function createMethodsPopover({ D, id, label = 'Methods', getRecipe, appl
 
     const formula = el('small', { class: 'gsig-scoring__help az-pop-help', data: { directionFormula: '' }, hidden: true });
     const rows = model.methods.map((info) => {
-        const definition = el('small', { class: 'gsig-scoring__definition az-pop-help', text: info.definition });
+        const meaning = definitionOf('score', info.value);
+        const definition = el('small', { class: 'gsig-scoring__definition az-pop-help', text: meaning.short });
+        const formulaLine = el('code', { class: 'gsig-scoring__definition-formula az-pop-help', text: meaning.formula });
+        const notesLine = el('small', { class: 'gsig-scoring__definition-notes az-pop-help', text: meaning.notes });
         const reset = el('button', { type: 'button', class: 'btn btn-link btn-sm az-pop-reset gsig-link gsig-scoring__resetmethod', hidden: true,
             data: { resetMethod: info.value }, on: { click: () => resetMethod(info.value) } }, 'Reset');
         const why = info.value === 'control_adjusted' && directions
@@ -162,7 +166,7 @@ export function createMethodsPopover({ D, id, label = 'Methods', getRecipe, appl
         const use = el('span', { class: 'gsig-scoring__use', data: { inUse: info.value } });
         const node = el('details', { class: 'az-pop-section gsig-scoring__option gsig-methods__method', data: { method: info.value }, open: true },
             el('summary', { class: 'az-pop-section__title gsig-scoring__optionhead' }, el('span', { class: 'gsig-scoring__optionname', text: info.label }), use),
-            el('div', { class: 'az-pop-section__body' }, definition, why, params[info.value] || null, weight ? weight.node : null,
+            el('div', { class: 'az-pop-section__body' }, definition, formulaLine, notesLine, why, params[info.value] || null, weight ? weight.node : null,
                 el('div', { class: 'az-pop-section__foot' }, reset)));
         return { info, node, definition, reset, why, weight, use };
     });
@@ -263,7 +267,7 @@ export function createMethodsPopover({ D, id, label = 'Methods', getRecipe, appl
         const used = getInUse();
         for (const row of rows) {
             const signed = on ? downDefinition(recipe, row.info.value) : '';
-            row.definition.textContent = signed || row.info.definition;
+            row.definition.textContent = signed || definitionOf('score', row.info.value).short;
             if (signed) row.definition.dataset.signed = ''; else delete row.definition.dataset.signed;
             row.reset.hidden = model.isMethodDefault(recipe, row.info.value);
             if (row.why) row.why.hidden = !on;
@@ -322,6 +326,12 @@ export function createMethodsPopover({ D, id, label = 'Methods', getRecipe, appl
             paint();
         },
         open: () => { if (!destroyed && !pop.isOpen()) pop.open(); },
+        /** Open it at Expressed above, ready to type: where a plot's line "set in Pathway's Methods" leads. */
+        reveal() {
+            if (destroyed) return;
+            if (!pop.isOpen()) pop.open();
+            if (boxes.detect && boxes.detect.input) boxes.detect.input.focus();
+        },
         close: () => { if (pop.isOpen()) pop.close(); },
         isOpen: () => pop.isOpen(),
         destroy() {

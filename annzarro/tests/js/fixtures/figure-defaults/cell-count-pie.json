@@ -1,0 +1,77 @@
+{
+ "data": [
+  {
+   "type": "pie",
+   "name": "a",
+   "sort": false,
+   "direction": "clockwise",
+   "rotation": 0,
+   "hole": 0,
+   "labels": [
+    "p",
+    "q",
+    "r"
+   ],
+   "values": [
+    1,
+    2,
+    4
+   ],
+   "marker": {
+    "colors": [
+     "#1f77b4",
+     "#ff7f0e",
+     "#2ca02c"
+    ]
+   },
+   "hovertext": [
+    "p<br>Cells: 1<br>Share: 0.143",
+    "q<br>Cells: 2<br>Share: 0.286",
+    "r<br>Cells: 4<br>Share: 0.571"
+   ],
+   "hoverinfo": "text",
+   "textinfo": "none"
+  }
+ ],
+ "layout": {
+  "paper_bgcolor": "rgba(0,0,0,0)",
+  "plot_bgcolor": "#ffffff",
+  "font": {
+   "color": "#000000",
+   "family": "\"Open Sans\", verdana, arial, sans-serif",
+   "size": 12
+  },
+  "uniformtext": {
+   "mode": "hide",
+   "minsize": 8
+  },
+  "margin": {
+   "l": 60,
+   "r": 20,
+   "t": 20,
+   "b": 50
+  },
+  "showlegend": true,
+  "legend": {
+   "title": {
+    "text": "a"
+   }
+  },
+  "modebar": {
+   "bgcolor": "rgba(0, 0, 0, 0)",
+   "color": "rgba(0, 0, 0, 0.55)",
+   "activecolor": "#000000"
+  },
+  "meta": {
+   "azLegendPosition": "right",
+   "azLegendColumns": 1,
+   "azLegendGap": 24
+  }
+ },
+ "legendShown": {
+  "entries": 3,
+  "shown": 3,
+  "more": 0,
+  "proxies": false
+ }
+}

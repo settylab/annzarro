@@ -45,6 +45,35 @@ export const isAggregate = (setting) => !!aggregateOf(setting);
 /** The source an axis row shows for a setting: a set is read on a layer. */
 export const displayType = (setting) => (isAggregate(setting) ? 'layer' : setting.type);
 
+/** What a Count Plot row's first select calls a cell grouping or a cell table (UX 4.6); its stored source type is unchanged. */
+export const GROUPING_ENTRY = 'grouping';
+
+/** The source type of a cell table as a Count Plot input: its two levels, "in <table>" and "not in <table>" (a panel's, not a provider's). */
+const TABLE_INPUT = 'table';
+
+/**
+ * What the `grouping` entry of a Count Plot's first select lists and does: the `countEntry` of the provider that has one (the Cell
+ * Grouping's, utils/cell-group-source.js), or null before it is registered.
+ */
+export function groupingEntry() {
+    const provider = sourcesFor('cell-plot', ['x']).find((p) => p.countEntry);
+    return provider ? provider.countEntry : null;
+}
+
+/** Whether a setting is a Cell Grouping's groups or a cell table's two levels: what the `grouping` entry holds. */
+export function isGroupingSetting(setting) {
+    if (!setting || !setting.type) return false;
+    if (setting.type === TABLE_INPUT) return true;
+    const provider = getSource(setting.type);
+    return !!(provider && provider.countEntry);
+}
+
+/**
+ * The type a row's first select shows for a setting. A row that has the `grouping` entry (a Count Plot's: `use.grouping`) shows a
+ * grouping or a cell table as `grouping`; any other row shows a set as `layer`, as before.
+ */
+export const displayTypeIn = (setting, use) => (use && use.grouping && isGroupingSetting(setting) ? GROUPING_ENTRY : displayType(setting));
+
 /**
  * The providers whose sets a consumer's axes list, in registration order. `numeric` is a row that takes a number per
  * cell (a Count Plot's measure): a set whose value is a group label (a grouping) is not listed there.
@@ -53,11 +82,22 @@ export function aggregateProviders(consumer, roles, numeric = false) {
     return sourcesFor(consumer, roles).filter((p) => p.aggregate && (!numeric || p.valueType === 'numerical'));
 }
 
-/** The sets a consumer lists, in sections: [{heading, entries: [{value, text, alt?}]}], empty sections left out. */
-export function setSections(consumer, roles, numeric = false) {
+/**
+ * The sets a consumer lists, in sections: [{heading, entries: [{value, text, alt?}]}], empty sections left out. `skipGroupings` leaves
+ * out the providers that have a `countEntry` (a Count Plot lists its groupings under the `grouping` entry, not under layer).
+ */
+export function setSections(consumer, roles, numeric = false, skipGroupings = false) {
     const out = [];
     for (const provider of aggregateProviders(consumer, roles, numeric)) {
+        if (skipGroupings && provider.countEntry) continue;
         for (const section of provider.aggregate.sections()) {
+            // an entry that makes one ("New grouping…", `make`) is no member: a section of only that still says it has none
+            const members = section.entries.filter((e) => !e.make);
+            if (!members.length && section.empty && section.entries.length) {
+                out.push({ heading: section.heading, entries: [{ value: '\u0001none', text: section.empty, alt: '', disabled: true },
+                    ...section.entries.map((e) => ({ value: encodeSet(provider.type, e.entry), text: e.text, alt: e.alt || '' }))] });
+                continue;
+            }
             if (!section.entries.length) {
                 // a section that can be empty says so, in a line that is no choice, as the signatures' "New signature…" is one
                 if (section.empty) out.push({ heading: section.heading, entries: [{ value: '\u0001none', text: section.empty, alt: '', disabled: true }] });

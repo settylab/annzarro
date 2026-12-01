@@ -38,6 +38,7 @@ from annzarro.tests.browser import waits  # noqa: E402
 from annzarro.tests.browser.test_names_dataset_scope import _serve  # noqa: E402
 from annzarro.tests.browser.test_memory_guard import until  # noqa: E402
 from annzarro.tests.core import grouping_store as gstore  # noqa: E402
+from annzarro.tests.browser.method_menu import method_entries, method_value, pick_method  # noqa: E402,F401
 
 CC = "cell-count-A"
 GA = "cell-grouping-G"
@@ -177,14 +178,20 @@ def test_job1_cells_per_cluster_split_by_condition_as_shares(page, served):
     assert sent and sent[-1]["shape"] == "grid" and [p["source"]["key"] for p in sent[-1]["partitionings"]] == ["cell_type", "condition"]
     asked = len(sent)
 
-    page.select_option(f"{S} .ccnt-value", "share:x")
+    pick_method(page.locator(f"{S} .ccnt-value"), "share:x")
     _drawn(page, "bar", "c.value && c.value.of === 'x'")
     shares = _bars(page)
     per_type = want.groupby(level=0, observed=True).sum()
     for (ct, cond), n in want.items():
         assert abs(shares[(ct, cond)] - n / per_type[ct]) < 1e-12
     assert _plot(page)["layout"]["yaxis"]["title"]["text"] == "Fraction within each cell_type"
-    assert page.inner_text(f"{S} .ccnt-value__help") == "As a fraction, 0 to 1."
+    # the help line beside the select went: what the entry means is its flyout (aggregation-hover-082.md 3.4)
+    page.locator(f"{S} .ccnt-value").click()
+    page.hover(f"[data-popover='aggregation'] [data-agg='share:x']")
+    until(page, "() => !!document.querySelector('.az-method-tip')")
+    assert "n_at_this_X" in page.inner_text(".az-method-tip") or "fraction of the cells at its X" in page.inner_text(".az-method-tip")
+    page.keyboard.press("Escape")
+    page.keyboard.press("Escape")
 
     page.click(f"{S} .ccnt-arrangement__opt:has-text('Filled')")
     _drawn(page, "bar", "c.arrangement === 'fill'")
@@ -252,7 +259,7 @@ def test_job5_mean_of_the_focused_gene_per_cluster_follows_the_focus_until_locke
     _open(page, served, {CC: _count(mode="bar", x=CELL_TYPE)})
     _drawn(page, "bar")
     _focus_gene(page, gstore.gene(3))
-    page.select_option(f"{S} .ccnt-value", "stat")
+    pick_method(page.locator(f"{S} .ccnt-value"), "stat")
     _drawn(page, "bar", f"c.measure && c.measure.source.column === '{gstore.gene(3)}' && c.value && c.value.kind === 'measure'")
     assert _config(page)["measure"] == {"stat": "mean", "source": {"type": "layer", "key": "X", "column": gstore.gene(3)}}
     assert page.is_visible(f"{S} [data-row='measure']")
@@ -323,10 +330,10 @@ def test_a_2d_histogram_its_default_bins_and_the_most_frequent_level(page, serve
     z = _plot(page)["data"][0]["z"]
     assert len(z) == 100 and len(z[0]) == 100
     assert sum(v for r in z for v in r if v is not None) == N
-    entries = page.evaluate("(s) => [...document.querySelectorAll(s + ' .ccnt-value option')].map(o => o.textContent)", S)
+    entries = [e["text"] for e in method_entries(page.locator(f"{S} .ccnt-value"))]
     assert entries == ["Count", "Fraction of the row", "Fraction of the column", "Fraction of the total", "Statistic of…",
                        "Most frequent level of…"]
-    page.select_option(f"{S} .ccnt-value", "top_level")
+    pick_method(page.locator(f"{S} .ccnt-value"), "top_level")
     _drawn(page, "hist2d", "c.value && c.value.kind === 'top_level'")
     assert _config(page)["value"] == {"kind": "top_level", "factor": CELL_TYPE}
     assert page.is_visible(f"{S} [data-row='factor']")
@@ -570,7 +577,7 @@ def test_a_2d_histogram_colored_by_a_level_draws_opacity_layers(page, served):
     assert [p["source"]["key"] for p in sent["partitionings"]] == ["depth", "score", "condition"]
     _shot(page, "hist2d-color-by")
     # a color that says something else takes the rectangles back: the Color by row goes and is kept
-    page.select_option(f"{S} .ccnt-value", "top_level")
+    pick_method(page.locator(f"{S} .ccnt-value"), "top_level")
     _drawn(page, "hist2d", "c.value && c.value.kind === 'top_level'")
     assert "Color by" not in _rows(page)
     assert _config(page)["split"] == CONDITION
@@ -656,6 +663,15 @@ def test_one_group_2d_density_layers_take_the_color_menu_settings(page, served, 
 
 # ------------------------------------------------------------------ the Cell points layer of a 2D density
 
+# the points' size, opacity and density fade are Plot Options' Points section (A5 M7a), at the keys the Values pop-over used to write
+PLOT_OPTIONS = "[data-popover='plot-options']"
+POINT_SIZE, POINT_OPACITY, POINT_FADE = (f"{PLOT_OPTIONS} [data-option='{k}']" for k in ("pointSize", "pointOpacity", "pointFade"))
+
+
+def _points_options(page):
+    page.click(f"{S} .ccnt-options-btn")
+    page.wait_for_selector(POINT_SIZE)
+
 def _caps(page, draw=None, load=None):
     page.evaluate("""async ([draw, load]) => { const { Config } = await import('/static/js/config.js');
         if (draw !== null) Config.DEFAULTS.DENSITY_POINTS_DRAW = draw;
@@ -703,9 +719,9 @@ def test_the_cell_points_layer_combines_with_filled_isolines_and_takes_a_point_s
     assert got["n"] > 0 and got["types"].index("contour") < got["types"].index("scattergl") and "heatmap" not in got["types"], got
     assert got["size"] == 3
     assert not page.locator(f"{S} .ccnt-row--density .ccnt-point-size").count(), "the size is not a control outside a pop-over"
-    page.click(f"{S} .ccnt-color-btn")
-    page.fill("[data-popover='color'] .ccnt-point-size", "6")
-    page.press("[data-popover='color'] .ccnt-point-size", "Enter")
+    _points_options(page)
+    page.fill(POINT_SIZE, "6")
+    page.press(POINT_SIZE, "Enter")
     _drawn(page, "density2d", "c.pointSize === 6")
     assert _points(page)["size"] == 6
     shot = os.environ.get("ANNZARRO_FB1E_SHOTS")
@@ -817,7 +833,7 @@ def test_cell_points_reload_when_an_edit_makes_new_groups_the_old_codes_do_not_h
         .map(t => String(t.marker.color).replace(/, [\\d.]+\\)$/, ')'))).size === 3""", S, timeout=60)
 
 
-# ------------------------------------------------------------------ the Display pop-over of a 2D density
+# ------------------------------------------------------------------ the Values pop-over of a 2D density
 
 def _layer_state(page):
     return page.evaluate("(id) => (window.PanelManager.getPanel(id).getConfig().layers || null)", CC)
@@ -875,37 +891,42 @@ def test_isolines_alone_have_the_full_color_bar(page, served):
         page.locator(f"{S} .ccnt-plot").screenshot(path=os.path.join(shot, "isolines-only-colorbar.png"))
 
 
-def test_point_size_and_opacity_are_in_the_display_pop_over_and_store_only_when_not_the_default(page, served):
+def test_point_size_and_opacity_are_in_the_points_section_of_plot_options_and_store_only_when_not_the_default(page, served):
     _open(page, served, {CC: _points_config(True, layers={"points": True})})
     _drawn(page, "density2d")
     until(page, "(s) => /Cells drawn as points/.test(document.querySelector(s + ' .ccnt-density-notes').textContent)", S)
     assert not page.locator(f"{S} .ccnt-row--density input[type=number]").count(), "no point control outside the pop-over"
     before = page.evaluate("(s) => document.querySelector(s).getBoundingClientRect().height", S)
-    _pop(page)
+    _points_options(page)
     assert page.evaluate("(s) => document.querySelector(s).getBoundingClientRect().height", S) == before, "the panel does not move"
-    assert page.get_attribute("[data-popover='color'] .ccnt-point-opacity", "placeholder") == "1"
+    assert page.text_content(f"{PLOT_OPTIONS} .az-pop-section[data-section='panel:points'] summary").strip() == "Points"
+    assert page.get_attribute(POINT_OPACITY, "placeholder") == "1"
     alphas = page.evaluate("""(s) => [...document.querySelector(s + ' .ccnt-plot').data].filter(t => t.type === 'scattergl')
         .map(t => Number(/, ([\\d.]+)\\)$/.exec(t.marker.color)[1]))""", S)
     assert alphas and set(alphas) == {1}, "opaque by default under a Color by"
-    page.fill("[data-popover='color'] .ccnt-point-opacity", "0.4")
-    page.press("[data-popover='color'] .ccnt-point-opacity", "Enter")
+    page.fill(POINT_OPACITY, "0.4")
+    page.press(POINT_OPACITY, "Enter")
     _drawn(page, "density2d", "c.pointOpacity === 0.4")
-    assert _undo_label(page) == "Undo: point opacity 0.4", "one undo step"
-    page.fill("[data-popover='color'] .ccnt-point-opacity", "1")
-    page.press("[data-popover='color'] .ccnt-point-opacity", "Enter")
+    assert _undo_label(page) == "Undo: point opacity", "one undo step"
+    page.fill(POINT_OPACITY, "1")
+    page.press(POINT_OPACITY, "Enter")
     _drawn(page, "density2d", "c.pointOpacity === undefined")
-    page.fill("[data-popover='color'] .ccnt-point-size", "5")
-    page.press("[data-popover='color'] .ccnt-point-size", "Enter")
+    page.fill(POINT_SIZE, "5")
+    page.press(POINT_SIZE, "Enter")
     _drawn(page, "density2d", "c.pointSize === 5")
-    page.fill("[data-popover='color'] .ccnt-point-size", "3")
-    page.press("[data-popover='color'] .ccnt-point-size", "Enter")
+    page.fill(POINT_SIZE, "3")
+    page.press(POINT_SIZE, "Enter")
     _drawn(page, "density2d", "c.pointSize === undefined")
     # the density as the points' opacity is an option under a Color by
-    page.check("[data-popover='color'] .ccnt-point-fade")
+    page.check(POINT_FADE)
     _drawn(page, "density2d", "c.pointFade === true")
+    # and the Values pop-over no longer holds them
+    page.keyboard.press("Escape")
+    _pop(page)
+    assert not page.locator("[data-popover='color'] .ccnt-point-size, [data-popover='color'] .ccnt-point-opacity, [data-popover='color'] .ccnt-point-fade").count()
     shot = os.environ.get("ANNZARRO_CDP_SHOTS")
     if shot:
-        page.locator("[data-popover='color']").screenshot(path=os.path.join(shot, "display-popover-points.png"))
+        page.locator("[data-popover='color']").screenshot(path=os.path.join(shot, "color-popover-density.png"))
 
 
 def test_an_old_link_keeps_its_point_size(page, served):
@@ -913,12 +934,26 @@ def test_an_old_link_keeps_its_point_size(page, served):
     _drawn(page, "density2d")
     until(page, "(s) => /Cells drawn as points/.test(document.querySelector(s + ' .ccnt-density-notes').textContent)", S)
     assert _points(page)["size"] == 7
-    _pop(page)
-    assert page.input_value("[data-popover='color'] .ccnt-point-size") == "7"
+    _points_options(page)
+    assert page.input_value(POINT_SIZE) == "7"
+
+
+def test_an_old_link_with_point_settings_draws_the_same_traces_and_the_section_shows_them(page, served):
+    """A link made when the points' size and opacity were in the Display pop-over: the stored keys are the same, so the points
+    are drawn at the same size and opacity (this assertion held before the section moved), and Plot Options shows the values."""
+    _open(page, served, {CC: _points_config(True, layers={"points": True}, pointSize=7, pointOpacity=0.4)})
+    _drawn(page, "density2d")
+    until(page, "(s) => /Cells drawn as points/.test(document.querySelector(s + ' .ccnt-density-notes').textContent)", S)
+    drawn = page.evaluate("""(s) => [...document.querySelector(s + ' .ccnt-plot').data].filter(t => t.type === 'scattergl')
+        .map(t => ({ size: t.marker.size, alpha: Number(/, ([\\d.]+)\\)$/.exec(t.marker.color)[1]), n: t.x.length }))""", S)
+    assert drawn and {d["size"] for d in drawn} == {7} and {d["alpha"] for d in drawn} == {0.4}, drawn
+    assert _config(page).get("pointSize") == 7 and _config(page).get("pointOpacity") == 0.4 and "pointFade" not in _config(page)
+    _points_options(page)
+    assert page.input_value(POINT_SIZE) == "7" and page.input_value(POINT_OPACITY) == "0.4"
 
 
 @pytest.mark.parametrize("split", [True, False])
-def test_the_density_range_is_in_the_display_pop_over_with_auto_hints_and_a_reset(page, served, split):
+def test_the_density_range_is_in_the_values_pop_over_with_auto_hints_and_a_reset(page, served, split):
     _open(page, served, {CC: _points_config(split, layers={"fill": True, "image": True})})
     _drawn(page, "density2d")
     _pop(page)

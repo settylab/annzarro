@@ -15,7 +15,7 @@ Build it from the repository root:
 
 ```bash
 docker build -f packaging/container/Dockerfile \
-  --build-arg VERSION=0.8.1 --build-arg REVISION=$(git rev-parse --short HEAD) \
+  --build-arg VERSION=0.8.2 --build-arg REVISION=$(git rev-parse --short HEAD) \
   -t annzarro:local .
 ```
 

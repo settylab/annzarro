@@ -212,7 +212,8 @@ test('5.3 cmap, vmin, vmax, vcenter: Color scale, Min, Max and a Center for a di
 test('5.3 dot_min, dot_max: the % at the smallest and largest dot set the size legend\'s range', () => {
     // a figure tall enough for all five reference dots (the legend column holds four entries here); the largest dot
     // fills its cell by default, so here it takes a fifth of it, and each reference dot gets its 16 px line
-    const { model } = compose({ dotMin: 10, dotMax: 60, dotScale: 20 });
+    // the legend's smallest dot at 1 px: the legend starts at its range's own start, as before it skipped the dots too small to see
+    const { model } = compose({ dotMin: 10, dotMax: 60, dotScale: 20, legendDotMin: 1 });
     model.pixels = { width: 900, height: 1200 };
     assert.deepEqual(one(D.buildFigure(model, LIGHT), 'size legend').text, ['10', '22.5', '35', '47.5', '60']);
 });
@@ -220,6 +221,7 @@ test('5.3 dot_min, dot_max: the % at the smallest and largest dot set the size l
 test('the size legend\'s reference dots never crowd their labels: fewer of them, still from dot_min to dot_max, in a short slot', () => {
     for (const height of [600, 420, 300]) {
         const { model } = compose({ dotMin: 10, dotMax: 60 });
+        model.size.legendMin = 0.001;       // no minimum: this is about the reference dots' number and lines, from dot_min to dot_max
         model.pixels = { width: 900, height };
         const fig = D.buildFigure(model, LIGHT);
         const legend = one(fig, 'size legend');
@@ -520,6 +522,17 @@ test('WP-3 under a z-score the default is RdBu centred at 0; a stored map or cen
     assert.equal(O.barSettings(picked.config).center, undefined, 'no centre on a sequential map');
     assert.equal(O.barSettings(compose({ scale: 'z_groups', center: 1 }).config).center, 1);
     assert.equal(compose({ scale: 'group' }).extras.color.colorscale, 'Reds', '0-to-1 scalings stay sequential');
+});
+
+test('A5 P1 mean difference vs. rest is signed: the default is RdBu centred at 0, symmetric about 0; a stored map or center wins', () => {
+    const color = { stat: 'mean_vs_rest', layer: 'logged' };
+    const m = matrixTraces(compose({ color }).figure)[0].marker;
+    assert.equal(m.colorscale, 'RdBu');
+    assert.equal(m.cmin, -m.cmax, 'symmetric about 0');
+    assert.equal(O.barSettings(normalizeCellGene({ color }).config).center, 0);
+    assert.equal(matrixTraces(compose({ color, colorScale: 'Viridis' }).figure)[0].marker.colorscale, 'Viridis');
+    assert.equal(O.barSettings(compose({ color, center: 1 }).config).center, 1);
+    assert.equal(compose({ color: { stat: 'mean', layer: 'logged' } }).extras.color.colorscale, 'Reds', 'the mean stays sequential');
 });
 
 test('WP-3 dots carry a black 0.5 px outline; width 0 draws none; a heatmap has none', () => {
@@ -832,4 +845,16 @@ test('Largest dot: the slider runs 10 to 200, a typed share goes to 1000, and la
     }
     assert.ok(largestAt(350) > largestAt(200) && largestAt(200) > largestAt(null));
     assert.equal(largestAt(5000), largestAt(1000), 'a stored share past the ceiling draws at the ceiling');
+});
+
+test('the size legend\'s controls are off in 3D, which draws no size legend, and say why; they are on in 2D dots and absent in a heatmap', async () => {
+    const { fieldsOf, disabledOf } = await import('./helpers/plot-figures.mjs');
+    for (const id of ['sizeLegend', 'sizeTitle', 'legendDotMin']) {
+        const field = fieldsOf('cell-gene').find((f) => f.id === id);
+        assert.ok(field, `${id} is a Plot Options field`);
+        assert.equal(disabledOf(field, { mode: 'dots' }), '', id);
+        assert.equal(disabledOf(field, { mode: 'dots', view: '3d' }), 'Not drawn in 3D.', id);
+        assert.equal(field.when({ mode: 'heatmap' }), false, `${id}: a heatmap has no size legend`);
+    }
+    assert.equal(fieldsOf('cell-gene').find((f) => f.id === 'legendDotMin').dflt, 4);
 });

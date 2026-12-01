@@ -40,7 +40,7 @@ test('the table lists z-score mean first, and every id is known', () => {
     assert.equal(STATISTIC_INFO[0].value, 'zscore_mean');
     assert.equal(STATISTIC_INFO[0].unit, 'SD');
     assert.deepEqual(STATISTIC_INFO[0].needs, []);
-    assert.deepEqual([...STATISTIC_IDS], ['zscore_mean', 'mean', 'fraction_of_cells', 'mean_expressing', 'sum', 'sd', 'count']);
+    assert.deepEqual([...STATISTIC_IDS], ['zscore_mean', 'mean', 'mean_vs_rest', 'fraction_of_cells', 'mean_expressing', 'sum', 'sd', 'count']);
     assert.equal(statInfo('nonsense').value, 'mean', 'an unknown statistic still reads as the mean, not as the first row');
 });
 
@@ -76,26 +76,25 @@ test('(2) a one-row section under Color z-score mean is one score feature, the s
     assert.deepEqual(under.rows[0].color.step, { genes: 'zscore_mean' });
 });
 
-test('(4) Size cannot be z-score mean, and a Gene Plot cell group cannot yet; Color and Height can', () => {
+test('(4) Size cannot be z-score mean; a Gene Plot cell group has it on every stored layout; Color and Height can', () => {
     const kinds = { logged: 'log' };
     const z = (consumer) => statisticChoices({ layer: 'logged', kinds, consumer }).find((e) => e.value === 'zscore_mean');
     assert.equal(z('size').disabled, true);
     assert.match(z('size').title, /signed; dot size cannot show a sign/);
     for (const consumer of ['color', 'height', undefined]) assert.equal(z(consumer).disabled, false);
-    // a Gene Plot's cell group: offered on a CSC layer, listed disabled with the reason on any other, and until known
+    // a Gene Plot's cell group: offered on a CSC layer (the reference is in its pass) and on CSR and dense (the server's moments
+    // file holds it), listed disabled with the reason on a layout it does not know, and until the layout is known
     const g = (layout) => statisticChoices({ layer: 'logged', kinds, consumer: 'genes', layout }).find((e) => e.value === 'zscore_mean');
-    assert.equal(g('csc').disabled, false);
-    for (const layout of ['csr', 'dense']) {
-        assert.equal(g(layout).disabled, true);
-        assert.match(g(layout).title, /needs this layer stored by gene \(CSC\)/);
-    }
+    for (const layout of ['csc', 'csr', 'dense']) assert.equal(g(layout).disabled, false, layout);
+    assert.equal(g('coo').disabled, true);
+    assert.match(g('coo').title, /cannot read this layer's storage format/);
     assert.equal(g(undefined).disabled, true);
     // the Gene Plot lists it first, in the same place
-    const menu = statMenu({ stat: 'mean', layer: 'logged' }, kinds, { logged: 'csr' });
+    const menu = statMenu({ stat: 'mean', layer: 'logged' }, kinds, { logged: 'coo' });
     assert.equal(menu.options[0].value, 'zscore_mean');
     assert.equal(menu.options[0].disabled, true);
-    assert.match(menu.options[0].title, /stored by gene \(CSC\)/);
-    assert.equal(statMenu({ stat: 'mean', layer: 'logged' }, kinds, { logged: 'csc' }).options[0].disabled, false);
+    assert.match(menu.options[0].title, /cannot read this layer's storage format/);
+    for (const layout of ['csc', 'csr', 'dense']) assert.equal(statMenu({ stat: 'mean', layer: 'logged' }, kinds, { logged: layout }).options[0].disabled, false, layout);
     // a stored Size of z-score mean reads as the default Size
     const read = normalizeCellGene({ color: { stat: 'mean', layer: 'X' }, size: { stat: 'zscore_mean', layer: 'X' } });
     assert.equal(read.config.size.stat, 'fraction_of_cells');
@@ -145,7 +144,7 @@ test('a constant gene draws no value and says why; its Z-score mean CSV header n
 });
 
 test('the one-row tooltip under z-score mean names the rule', () => {
-    assert.equal(rowReading({ color: { stat: 'zscore_mean', layer: 'logged' }, size: null }), 'Color: the z-score mean score of the set.');
+    assert.equal(rowReading({ color: { stat: 'zscore_mean', layer: 'logged' }, size: null }), "Color: the z-score mean score of the set: mean over the group of the set's z-score mean.");
 });
 
 test('the Gene Plot asks for the z-score of each gene as a request of its own', () => {

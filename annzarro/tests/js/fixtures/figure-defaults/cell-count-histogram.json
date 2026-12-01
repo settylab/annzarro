@@ -1,0 +1,96 @@
+{
+ "data": [
+  {
+   "type": "bar",
+   "orientation": "v",
+   "x": [
+    0,
+    1,
+    2
+   ],
+   "y": [
+    1,
+    2,
+    4
+   ],
+   "marker": {
+    "color": "#111111"
+   },
+   "hovertext": [
+    "p<br>Cells: 1<br>Share: 0.143",
+    "q<br>Cells: 2<br>Share: 0.286",
+    "r<br>Cells: 4<br>Share: 0.571"
+   ],
+   "hoverinfo": "text",
+   "showlegend": false,
+   "cliponaxis": false
+  }
+ ],
+ "layout": {
+  "paper_bgcolor": "rgba(0,0,0,0)",
+  "plot_bgcolor": "#ffffff",
+  "font": {
+   "color": "#000000",
+   "family": "\"Open Sans\", verdana, arial, sans-serif",
+   "size": 12
+  },
+  "uniformtext": {
+   "mode": "hide",
+   "minsize": 8
+  },
+  "margin": {
+   "l": 60,
+   "r": 20,
+   "t": 20,
+   "b": 50
+  },
+  "barmode": "stack",
+  "bargap": 0.02,
+  "showlegend": false,
+  "xaxis": {
+   "color": "#000000",
+   "gridcolor": "#e6e6e6",
+   "zerolinecolor": "#cccccc",
+   "automargin": true,
+   "title": {
+    "text": "a"
+   },
+   "tickmode": "array",
+   "tickvals": [
+    0,
+    1,
+    2
+   ],
+   "ticktext": [
+    "p",
+    "q",
+    "r"
+   ],
+   "gridwidth": 1,
+   "showline": false
+  },
+  "yaxis": {
+   "color": "#000000",
+   "gridcolor": "#e6e6e6",
+   "zerolinecolor": "#cccccc",
+   "automargin": true,
+   "title": {
+    "text": "Cell count"
+   },
+   "rangemode": "tozero",
+   "gridwidth": 1,
+   "showline": false
+  },
+  "modebar": {
+   "bgcolor": "rgba(0, 0, 0, 0)",
+   "color": "rgba(0, 0, 0, 0.55)",
+   "activecolor": "#000000"
+  }
+ },
+ "legendShown": {
+  "entries": 0,
+  "shown": 0,
+  "more": 0,
+  "proxies": false
+ }
+}

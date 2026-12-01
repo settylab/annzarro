@@ -181,8 +181,8 @@ test('down genes: x\u0304\u207a, \u03a3, \u03c3 and % use the up genes only', ()
 
 test('the tooltip states the rule of each channel', () => {
     const cfg = oneRow();
-    assert.equal(rowReading({ color: cfg.color, size: cfg.size }), "Color: the mean of the genes' means. Size: the fraction of cells expressing at least one gene.");
-    assert.equal(rowReading({ color: { stat: 'zscore_mean' }, size: { stat: 'sum' } }), "Color: the z-score mean score of the set. Size: the sum of the genes' sums.");
+    assert.equal(rowReading({ color: cfg.color, size: cfg.size }), "Color: the mean of the genes' means: mean over genes of (sum(x) / n). Size: the fraction of cells expressing at least one gene: count(any gene x > t) / n.");
+    assert.equal(rowReading({ color: { stat: 'zscore_mean' }, size: { stat: 'sum' } }), "Color: the z-score mean score of the set: mean over the group of the set's z-score mean. Size: the sum of the genes' sums: sum over genes of sum(x).");
     assert.match(rowReading({ color: cfg.color, size: null }, 2), /signature's mean score \(up minus down\)/);
 });
 

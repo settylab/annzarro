@@ -14,6 +14,7 @@ Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWS
 """
 import json
 import os
+import re
 import urllib.parse
 
 import numpy as np
@@ -56,7 +57,8 @@ def _stat(**extra):
 
 
 def _open(page, served, configs, open_ids=(G, GA)):
-    page.goto(_url(served, list(open_ids), configs))
+    # not the load event: on a busy machine it waits on every script and font, and the explicit wait below is what the test needs
+    page.goto(_url(served, list(open_ids), configs), wait_until="commit")
     page.wait_for_selector(f"{C} .js-plotly-plot", timeout=30000)
 
 
@@ -166,7 +168,7 @@ def test_the_path_through_the_row_sends_one_request_and_a_switch_of_statistic_se
     until(page, "(s) => [...document.querySelector(s).options].some(o => o.textContent === 'Grouping 1')", axis_sets.sel(C, "color", "column"))
     items = _items(page)
     groupings = [(t, g) for _, t, g, _ in items if g == "Cell groupings"]
-    assert groupings == [("Grouping 1", "Cell groupings")], "one entry per grouping, by its name: the groups are the next select"
+    assert groupings == [("Grouping 1", "Cell groupings"), ("New grouping…", "Cell groupings")], "one entry per grouping, by its name (the groups are the next select), then New grouping…"
     assert not [g for _, _, g, _ in items if g == "Gene signatures"], "a Gene Plot lists cell sets only"
     assert not page.is_visible(_member()) if page.locator(_member()).count() else True
     assert not _genes(page), "nothing is asked before a grouping is chosen"
@@ -192,8 +194,11 @@ def test_the_path_through_the_row_sends_one_request_and_a_switch_of_statistic_se
         ("group-stat", GA, B_KEY, "mean", "logged", ["B cell"])
     assert page.get_attribute(axis_sets.button(C, "color"), "aria-label") == "Aggregation: Mean"
     stats = axis_sets.aggregations(page, C, "color")
-    assert [r["v"] for r in stats] == ["zscore_mean", "mean", "fraction_of_cells", "mean_expressing", "sum", "sd"], "every statistic but Cell count"
-    assert [r["text"].split(" ", 1)[1] for r in stats] == ["Z-score mean", "Mean", "Fraction of cells", "Mean of expressing cells", "Sum", "SD"]
+    assert [r["v"] for r in stats] == ["zscore_mean", "mean", "mean_vs_rest", "fraction_of_cells", "mean_expressing", "sum", "sd"], "every statistic but Cell count"
+    assert [r["text"].split(" ", 1)[1] for r in stats] == ["Z-score mean", "Mean", "Mean difference vs. rest", "Fraction of cells", "Mean of expressing cells", "Sum", "SD"]
+    # A5 P2b: the rest is read with the group (the universe the route sends with it): offered like the other statistics
+    vs = next(r for r in stats if r["v"] == "mean_vs_rest")
+    assert vs["off"] is False and vs["title"] == "", vs
     # the other statistics are the same moments: no request; Fraction of cells is 0 to 1
     for stat in ("fraction_of_cells", "sd", "mean_expressing", "sum", "mean"):
         axis_sets.choose_aggregation(page, C, "color", stat)
@@ -234,6 +239,77 @@ def test_expressed_above_edited_in_the_groupings_methods_sends_one_request(page,
         return v.length === want.length && v.every((x, i) => Math.abs(x - want[i]) < 1e-6); }""", [C, _numbers("fraction_of_cells", threshold=0.5).tolist()], timeout=60)
     new = _genes(page)[n:]
     assert len(new) == 1 and new[0]["thresholds"] == [0.5], new
+
+
+# ------------------------------------------------------------------ 3b: the clip of the z-score mean
+
+def _open_methods(page):
+    page.wait_for_selector(f"{TG} .cgrp-controls .cmeth__toggle", timeout=30000)
+    if not page.locator(POP).is_visible():
+        page.click(f"{TG} .cmeth__toggle")
+        page.locator(POP).wait_for(state="visible")
+
+
+def test_the_clip_edited_in_the_groupings_methods_asks_the_z_score_again_at_the_new_clip_and_reset_restores_ten(page, served):
+    _open(page, served, {G: _plot(color=_stat(stat="zscore_mean")), GA: _grouping()})
+    _wait_colours(page, 40)
+    first = _genes(page)[-1]
+    assert first["transform"] == "zscore" and first["clip"] == 10, first
+    first_colours = [c for c in _colours(page) if c == c]
+    n = len(_genes(page))
+    _open_methods(page)
+    row = f"{POP} [data-param-row='clip']"
+    assert page.locator(row).is_visible()
+    assert "Used by z-score mean." in page.inner_text(row) and "cut at \u00b110" in page.inner_text(row)
+    assert page.is_checked(f"{POP} .cmeth__clipbox") and page.input_value(f"{POP} [data-param='clip']") == "10"
+    assert page.locator(f"{TG} .cmeth__toggle .cmeth__dot").is_hidden() and page.locator(f"{POP} .cmeth__reset").is_disabled()
+    # a number: asked again at it, one undo step, the button says so
+    page.fill(f"{POP} [data-param='clip']", "5")
+    with page.expect_request(_computes_genes):
+        page.press(f"{POP} [data-param='clip']", "Enter")
+    until(page, "(id) => window.PanelManager.getPanel(id).getConfig().clip === 5", GA)
+    new = _genes(page)[n:]
+    assert len(new) == 1 and new[0]["transform"] == "zscore" and new[0]["clip"] == 5, new
+    assert "clipped at \u00b15" in page.get_attribute(f"{TG} .cmeth__toggle", "title")
+    assert page.locator(f"{TG} .cmeth__toggle .cmeth__dot").is_visible()
+    assert page.get_attribute(f"{TG} .cgrp-undo", "title") == "Undo: clip at \u00b15"
+    # a link keeps it: the recipe saved is the recipe opened
+    saved = page.evaluate("() => window.sessionManager.captureView().layout.panelConfigs")
+    assert saved[GA]["clip"] == 5 and "detect_above" not in saved[GA]
+    # off: asked again with no clip; the box keeps its number for when it is switched on again
+    n = len(_genes(page))
+    with page.expect_request(_computes_genes):
+        page.uncheck(f"{POP} .cmeth__clipbox")
+    until(page, "(id) => window.PanelManager.getPanel(id).getConfig().clip === null", GA)
+    new = _genes(page)[n:]
+    assert len(new) == 1 and new[0]["transform"] == "zscore" and "clip" in new[0] and new[0]["clip"] is None, new
+    assert page.input_value(f"{POP} [data-param='clip']") == "5" and page.is_disabled(f"{POP} [data-param='clip']")
+    assert "Not clipped" in page.inner_text(row) and "not clipped" in page.get_attribute(f"{TG} .cmeth__toggle", "title")
+    # on again: the number it had (what was asked at it is kept, so nothing is asked twice)
+    page.check(f"{POP} .cmeth__clipbox")
+    until(page, "(id) => window.PanelManager.getPanel(id).getConfig().clip === 5", GA)
+    # Reset restores 10 and removes the field; the plot is drawn at 10 again (the first reading's colours)
+    page.click(f"{POP} .cmeth__reset")
+    until(page, "(id) => !('clip' in window.PanelManager.getPanel(id).getConfig())", GA)
+    _until_colours(page, first_colours)
+    assert page.locator(f"{POP} .cmeth__reset").is_disabled()
+    assert page.input_value(f"{POP} [data-param='clip']") == "10" and page.locator(f"{TG} .cmeth__toggle .cmeth__dot").is_hidden()
+    # a number that is not one keeps the last valid value and says what is expected
+    page.fill(f"{POP} [data-param='clip']", "zero")
+    page.press(f"{POP} [data-param='clip']", "Enter")
+    assert page.input_value(f"{POP} [data-param='clip']") == "10"
+    assert page.inner_text(f"{row} .cmeth__error") == "Enter a number above 0."
+
+
+@pytest.mark.parametrize("clip", [5, None])
+def test_a_link_with_a_clip_opens_the_z_score_at_it(page, served, clip):
+    _open(page, served, {G: _plot(color=_stat(stat="zscore_mean")), GA: _grouping(clip=clip)})
+    _wait_colours(page, 40)
+    assert [c for c in _genes(page) if c.get("transform") == "zscore"][-1]["clip"] == clip
+    _open_methods(page)
+    assert page.is_checked(f"{POP} .cmeth__clipbox") == (clip is not None)
+    assert page.input_value(f"{POP} [data-param='clip']") == ("5" if clip else "10")
+    assert page.evaluate("(id) => window.PanelManager.getPanel(id).getConfig().clip", GA) == clip
 
 
 # ------------------------------------------------------------------ 4 and 5: a renamed group, a group that is gone
@@ -324,6 +400,21 @@ def test_a_grouping_of_many_groups_lists_every_group_in_a_native_select_and_has_
     assert len(_members(page)) == 1201
 
 
+def test_new_grouping_in_the_gene_plots_list_opens_an_empty_grouping_beside_it_with_the_focus_and_a_strip(page, served):
+    _open(page, served, {G: _plot(), GA: _grouping()})
+    until(page, "(t) => !!document.querySelector(t + ' select.axis-type-select[data-axis=\"color\"] option[value=\"layer\"]')", C)
+    page.select_option(axis_sets.sel(C, "color", "type"), "layer")
+    sel = axis_sets.sel(C, "color", "column")
+    until(page, "(s) => [...document.querySelector(s).options].some(o => o.textContent === 'New grouping…')", sel)
+    known = page.evaluate("() => window.PanelManager.getAllPanels().filter(p => p.getType() === 'cell-grouping').map(p => p.getId())")
+    page.select_option(sel, label="New grouping…")
+    until(page, "(n) => window.PanelManager.getAllPanels().filter(p => p.getType() === 'cell-grouping').length > n", len(known))
+    made = page.evaluate("""(known) => window.PanelManager.getAllPanels().filter(p => p.getType() === 'cell-grouping' && !known.includes(p.getId())).map(p => p.getId())[0]""", known)
+    until(page, "([id]) => { const a = document.activeElement; const t = a && a.closest ? a.closest('.tile') : null; return !!t && t.dataset.tileId === id && /Add factor/.test(a.textContent); }", [made])
+    until(page, "(t) => !!document.querySelector(t + ' .az-made-strip')", C)
+    assert page.inner_text(f"{C} .az-made-strip").startswith("Made an empty Cell Grouping. Add a factor to it to see groups here.")
+
+
 def test_a_group_with_a_custom_name_is_listed_by_it_and_a_renamed_grouping_by_its_new_name(page, served):
     _many(page, served, groupOverrides=[{"name": "m0100", "label": "Zeta cluster"}])
     names = [t for _, t, _ in _members(page)]
@@ -331,7 +422,7 @@ def test_a_group_with_a_custom_name_is_listed_by_it_and_a_renamed_grouping_by_it
     page.evaluate("(id) => window.PanelManager.getPanel(id).setTitle('Many')", GA)
     until(page, "(s) => [...document.querySelector(s).options].some(o => o.textContent === 'Many')", axis_sets.sel(C, "color", "column"))
     items = [t for _, t, g, _ in _items(page) if g == "Cell groupings"]
-    assert items == ["Many"], items
+    assert items == ["Many", "New grouping…"], items
 
 
 def test_switching_the_grouping_keeps_the_group_of_the_same_name_or_takes_the_first_with_one_request(page, served):
@@ -546,12 +637,224 @@ def served_csr(tmp_path_factory):
     proc.wait(10)
 
 
-def test_zscore_mean_on_csr_disabled_with_reason(page, served_csr):
+def test_zscore_mean_on_csr_equals_cell_gene_row(page, served_csr):
+    """On a CSR store the same z-score mean is offered (G1b): the server sums the layer once into its moments file (the
+    first request is asked first when it is long; this layer is tiny, so it runs), and every gene's colour is the number
+    the Cell-Gene Plot's gene row shows."""
+    from annzarro.tests.core.moments_helpers import settle
+    settle(served_csr[1])                                                  # written long ago: its chunks are summed at once
     _open(page, served_csr, {G: _plot(color=_stat()), GA: _grouping()})
-    axis_sets.until_methods(page, G, "color", "(o) => o.some((e) => e.value === 'zscore_mean' && e.disabled && e.title.includes('stored by gene (CSC)'))")
-    rows = {r["v"]: r for r in axis_sets.aggregations(page, C, "color")}
-    assert rows["zscore_mean"]["off"] is True
-    assert rows["zscore_mean"]["title"] == "Z-score mean of a cell group needs this layer stored by gene (CSC)."
+    _wait_colours(page, 40)
+    axis_sets.until_methods(page, G, "color", "(o) => o.some((e) => e.value === 'zscore_mean' && !e.disabled)")
+    with page.expect_request(_computes_genes):
+        axis_sets.choose_aggregation(page, C, "color", "zscore_mean")
+    want = _zmeans()
+    until(page, """([t, want]) => { const gd = document.querySelector(t + ' .js-plotly-plot');
+        const v = ((gd && gd.data) || []).flatMap(d => Array.from((d.marker && d.marker.color) || [])).filter(x => typeof x === 'number' && x === x).sort((a, b) => a - b);
+        return v.length === want.length && v.every((x, i) => Math.abs(x - want[i]) < 1e-6 * Math.max(1, Math.abs(want[i])) + 1e-7); }""",
+          [C, want.tolist()], timeout=30)
+    assert _genes(page)[-1]["transform"] == "zscore"
+
+
+# ------------------------------------------------------------------ G1d: the words of the reference of a z-score mean
+
+@pytest.fixture
+def served_csr_ask(tmp_path_factory):
+    """A CSR store on a server that asks before every computation (``ask_first_s`` 0), so the question of the reference pass
+    is on screen; one server for each test, for the reference file it makes is the test's own."""
+    from annzarro.tests.browser import test_focus_outside_subset as focus
+    from annzarro.tests.browser.test_names_dataset_scope import _serve
+    from annzarro.tests.core import grouping_store as gstore
+    from annzarro.tests.core.moments_helpers import settle
+    original = focus._make_store
+    focus._make_store = lambda path: (gstore.make_store(str(path), "csr", "zarr", data=DATA), str(path))[1]
+    try:
+        proc, root, store = _serve(tmp_path_factory, config="limits:\n  ask_first_s: 0\n  live_update_s: 0\n")
+    finally:
+        focus._make_store = original
+    settle(store)
+    yield root, store
+    proc.terminate()
+    proc.wait(10)
+
+
+def _act(page, action):
+    page.click(f"{C} .score-notice [data-ps-action='{action}']")
+
+
+def _until_notice(page, state):
+    until(page, """([t, state]) => { const el = document.querySelector(t + ' .score-notice'); return !!el && el.dataset.state === state; }""", [C, state], timeout=60)
+    return _notice(page)
+
+
+def _strip_tag(page, kind="score"):
+    return page.evaluate("""([t, kind]) => { const el = document.querySelector(t + ' .ps-tag[data-tag="' + kind + '"]'); return el ? el.textContent.replace(/\\s+/g, ' ').trim() : null; }""", [C, kind])
+
+
+def _open_z(page, served):
+    _open(page, served, {G: _plot(color=_stat(stat="zscore_mean")), GA: _grouping()})
+
+
+def _question_of_the_reference(page):
+    """The grouping asks first too on this server (every computation does): answer it, and return the question of the z-score."""
+    until(page, """(t) => { const el = document.querySelector(t + ' .score-notice'); return !!el && el.dataset.state === 'awaiting'; }""", C, timeout=60)
+    if "Grouping 1" in _notice(page)["text"]:
+        _act(page, "score-compute")
+        until(page, """(t) => { const el = document.querySelector(t + ' .score-notice'); return !!el && el.dataset.state === 'awaiting' && !el.textContent.includes("'Grouping 1' will take"); }""", C, timeout=60)
+    return _notice(page)
+
+
+def test_the_first_z_score_asks_first_with_the_pass_over_the_layer_in_words_and_then_draws(page, served_csr_ask):
+    _open_z(page, served_csr_ask)
+    said = _question_of_the_reference(page)
+    assert re.search(r"Z-score mean scales each gene by its mean and SD over all cells\. Computing them for 'logged' takes about \d+ seconds?, once; they are kept for later plots\.", said["text"]), said
+    assert not _genes(page), "nothing was computed before the question was answered"
+    _act(page, "score-compute")
+    _wait_colours(page, 40)
+    assert _genes(page)[-1]["transform"] == "zscore"
+    assert _notice(page) is None, "the plot is not covered once it is drawn"
+    assert _strip_tag(page) is None, "a first build says nothing more: it is what was asked"
+    assert _close([c for c in _colours(page) if c == c], _zmeans().tolist()), "the colours are the z-score mean (a gene with no spread has none)"
+
+
+def _another_group(page):
+    """Choose the group after the one the plot has (one request)."""
+    members = [m for m in _members(page) if not m[2]]
+    other = next(v for v, _, _ in members if v != _config(page).get("column"))
+    page.select_option(_member(), other)
+    return other
+
+
+def test_a_chunk_rewritten_in_place_is_asked_first_then_said_in_the_strip_and_the_plot_stays_drawn(page, served_csr_ask):
+    from annzarro.tests.core.moments_helpers import age_recent, overwrite_a_chunk
+    _open_z(page, served_csr_ask)
+    _question_of_the_reference(page)
+    _act(page, "score-compute")
+    _wait_colours(page, 40)
+    k, _, _ = overwrite_a_chunk(served_csr_ask[1], "csr", 1, layer="logged")
+    age_recent(served_csr_ask[1], 400)
+    _another_group(page)
+    said = _until_notice(page, "awaiting")
+    assert re.search(r"'logged' has changed on disk\. Each gene's mean and SD over all cells are updated first \(about \d+ seconds?\)\.", said["text"]), said
+    assert "chunk" not in said["text"] and "parts" not in said["text"], "the awaiting notice carries no count"
+    _act(page, "score-compute")
+    until(page, """(t) => { const el = document.querySelector(t + ' .ps-tag[data-tag="score"]'); return !!el && el.textContent.includes('Data changed'); }""", C, timeout=60)
+    assert _notice(page) is None, "a status line, not a card over the plot"
+    _wait_colours(page, 40)
+    tag = page.evaluate("(t) => document.querySelector(t + ' .ps-tag[data-tag=\"score\"]').title", C)
+    assert re.search(r"1 of \d+ chunk groups of 'logged' was read again\.", tag), tag
+
+
+def test_a_layer_being_written_says_so_and_the_plot_draws_by_itself_when_writing_has_stopped(page, served_csr_ask):
+    """A5 P0: the sentence promises a redraw, so the page asks again by itself: no Retry button, and no click after the write."""
+    from annzarro.tests.core.moments_helpers import age_recent, overwrite_a_chunk
+    _open_z(page, served_csr_ask)
+    _question_of_the_reference(page)
+    _act(page, "score-compute")
+    _wait_colours(page, 40)
+    overwrite_a_chunk(served_csr_ask[1], "csr", 1, layer="logged")               # written just now: not settled
+    _another_group(page)
+    _until_notice(page, "awaiting")
+    _act(page, "score-compute")
+    said = _until_notice(page, "changing")
+    assert said["text"].startswith("'logged' is being written to. Z-score mean is drawn when writing has stopped.")
+    assert page.locator(f"{C} .score-notice [data-ps-action]").count() == 0, "no button while the page asks again by itself"
+    age_recent(served_csr_ask[1], 400)                                            # writing has stopped
+    until(page, """(t) => { const el = document.querySelector(t + ' .score-notice'); return !el || el.dataset.state === 'awaiting'; }""", C, timeout=60)
+    if _notice(page):
+        _act(page, "score-compute")                                               # the update of the changed layer is asked first
+    _wait_colours(page, 40)
+    assert _notice(page) is None
+
+
+# ------------------------------------------------------------------ F0: the header Refresh asks for the statistics again
+
+@pytest.fixture
+def served_csr_own(tmp_path_factory):
+    """A CSR store on a server of its own: a test rewrites its chunks."""
+    from annzarro.tests.browser import test_focus_outside_subset as focus
+    from annzarro.tests.browser.test_names_dataset_scope import _serve
+    from annzarro.tests.core import grouping_store as gstore
+    from annzarro.tests.core.moments_helpers import settle
+    original = focus._make_store
+    focus._make_store = lambda path: (gstore.make_store(str(path), "csr", "zarr", data=DATA), str(path))[1]
+    try:
+        proc, root, store = _serve(tmp_path_factory)
+    finally:
+        focus._make_store = original
+    settle(store)
+    yield root, store
+    proc.terminate()
+    proc.wait(10)
+
+
+def _logged_on_disk(store):
+    import scipy.sparse as sp
+    import zarr
+    folder = os.path.join(store, "layers", "logged")
+    part = {n: np.asarray(zarr.open_array(os.path.join(folder, n), mode="r")[:]) for n in ("data", "indices", "indptr")}
+    return sp.csr_matrix((part["data"], part["indices"], part["indptr"]), shape=DATA.logged.shape).toarray().astype(np.float64)
+
+
+def _zmeans_from(x):
+    sd = x.std(axis=0)
+    ok = sd > 0
+    return np.sort(np.clip((x[:, ok] - x[:, ok].mean(axis=0)) / sd[ok], -10, 10)[B].mean(axis=0))
+
+
+def _colours_of(page, tile):
+    return page.evaluate("""(t) => { const gd = document.querySelector(t + ' .js-plotly-plot');
+        return ((gd && gd.data) || []).flatMap(d => Array.from((d.marker && d.marker.color) || []))
+            .filter(x => typeof x === 'number' && x === x).sort((a, b) => a - b); }""", tile)
+
+
+def _until_colours(page, want, tile=C, timeout=60):
+    until(page, """([t, want]) => { const gd = document.querySelector(t + ' .js-plotly-plot');
+        const v = ((gd && gd.data) || []).flatMap(d => Array.from((d.marker && d.marker.color) || [])).filter(x => typeof x === 'number' && x === x).sort((a, b) => a - b);
+        return v.length === want.length && v.every((x, i) => Math.abs(x - want[i]) < 1e-6 * Math.max(1, Math.abs(want[i])) + 1e-7); }""",
+          [tile, [float(w) for w in want]], timeout=timeout)
+
+
+def _rewrite_logged(store):
+    from annzarro.tests.core.moments_helpers import age_recent, overwrite_a_chunk
+    overwrite_a_chunk(store, "csr", 1, layer="logged")
+    age_recent(store, 400)
+
+
+def _mean_of(x):
+    return np.sort(x[B].mean(axis=0))
+
+
+@pytest.mark.parametrize("stat", ["zscore_mean", "mean"])
+def test_the_header_refresh_asks_for_the_group_statistic_again_and_draws_the_new_values(page, served_csr_own, stat):
+    """A chunk is rewritten while the plot is open; Refresh dataset reads the disk again, the open plot asks for its group
+    statistic again (it used to keep the old moments for ever) and draws what is on disk now."""
+    store = served_csr_own[1]
+    _open(page, served_csr_own, {G: _plot(color=_stat(stat=stat)), GA: _grouping()})
+    reader = _zmeans_from if stat == "zscore_mean" else _mean_of
+    _until_colours(page, reader(_logged_on_disk(store)))
+    before = _logged_on_disk(store)
+    _rewrite_logged(store)
+    after = _logged_on_disk(store)
+    assert not np.allclose(reader(before), reader(after)), "the rewrite changes the statistic"
+    asked = len(_genes(page))
+    page.click("#refresh-dataset")
+    _until_colours(page, reader(after))
+    assert len(_genes(page)) > asked, "the statistic was asked for again"
+
+
+def test_a_plot_opened_after_a_refresh_draws_the_new_values_too(page, served_csr_own):
+    store = served_csr_own[1]
+    _open(page, served_csr_own, {G: _plot(color=_stat(stat="mean")), GA: _grouping()})
+    _until_colours(page, _mean_of(_logged_on_disk(store)))
+    _rewrite_logged(store)
+    page.click("#refresh-dataset")
+    _until_colours(page, _mean_of(_logged_on_disk(store)))
+    other = "gene-plot-H"
+    page.evaluate("([id, cfg]) => window.PanelManager.createPanel('gene-plot', cfg)", [other, _plot(id=other, title="Gene Plot 2", color=_stat(stat="mean"))])
+    tile = f'.tile[data-tile-id="{other}"]'
+    page.wait_for_selector(f"{tile} .js-plotly-plot", timeout=60000)
+    _until_colours(page, _mean_of(_logged_on_disk(store)), tile=tile)
 
 
 # ------------------------------------------------------------------ a grouping picked before its groups are known

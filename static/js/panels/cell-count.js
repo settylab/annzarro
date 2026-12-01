@@ -30,6 +30,7 @@
  * It touches no DOM until init(): a closed count plot restored from a link or a panel set is constructed and never
  * initialised, and asks for nothing.
  */
+import { settleMade } from '../utils/new-grouping.js';
 import { cellGroupType } from '../utils/cell-group-source.js';
 import { PanelManager } from '../panel-manager.js';
 import { DataManager } from '../data-manager.js';
@@ -37,16 +38,19 @@ import { makeDom } from './gene-set-utilities/dom.js';
 import { noDatasetScreenHtml } from '../utils/no-dataset-screen.js';
 import { setControlsVisible, syncControlsWithDataset } from '../utils/controls-visibility.js';
 import { UndoStack } from '../utils/gene-signature.js';
+import { createTransactions } from '../utils/config-transaction.js';
 import { normalizeCountPlot, gridShape, planGrid, readGrid, countTable, levelLabelsOf, waysOut, inputSizes } from '../utils/count-plot-model.js';
 import { countFigure, countCsv, DRAWN_MODES } from './cell-count/draw.js';
-import { figure3d, view3dGate, sceneLabels, DEFAULT_CAMERA } from './cell-count/draw-3d.js';
-import { view3dOptions, COUNT_SECTIONS } from './cell-count/options.js';
+import { figure3d, view3dGate } from './cell-count/draw-3d.js';
+import { COUNT_SECTIONS } from './cell-count/options.js';
+import { view3dOptions } from './plot-utilities/option-groups.js';
 import { densityFigure, DENSITY_MODES } from './cell-count/draw-density.js';
 import { pointsRefusal } from './cell-count/density-points.js';
 import { groupLevelId } from '../utils/level-id.js';
+import { defaultLabelMaps } from '../utils/cell-grouping.js';
 import { pointsRefused, pointsKey, loadCellPoints, pointsForFigure } from './cell-count/density-points-load.js';
 import { createControls } from './cell-count/controls.js';
-import { colourValues } from './cell-count/colour.js';
+import { colourValues, legendColours, drawnLimits } from './cell-count/colour.js';
 import {
     countReferences, shownConfig, drawOptions, inputNames, shownLabels, followFocus, measureSourceName, levelTotals,
     isNumericSource, levelCountOf, valueDefaults, rowsOf, viewForX, histogramFallback
@@ -62,7 +66,7 @@ import { actions } from '../utils/source-actions.js';
 import { isPlanState, describePlan, wayOut, wayAction, gridNotice, levelsNote } from './cell-count/states.js';
 import { saveOffered, savePlan, openSaveDialog } from './cell-count/save-grouping.js';
 import { setupAxisSelector, typeChoices } from './plot-utilities/panel-ui-update.js';
-import { PLOT_PALETTES, modebarOf, MODEBAR_REMOVE } from '../utils/plot-theme.js';
+import { PLOT_PALETTES, MODEBAR_REMOVE } from '../utils/plot-theme.js';
 import { resolveStyle } from './plot-utilities/options-schema.js';
 import { applyPlotStyle, styleTheme } from './plot-utilities/plot-style.js';
 import { mountPlotOptions } from './plot-utilities/options-popover.js';
@@ -70,17 +74,22 @@ import { exportPlot, copyPlotToClipboard } from './plot-utilities/plot-aesthetic
 import { currentTheme, THEME_EVENT } from '../utils/theme.js';
 import { groupColours } from './plot-utilities/colors.js';
 import { drawPlot, setStatusTag } from '../utils/panel-surface.js';
-import { watchSceneCamera, sameCamera } from '../utils/scene-camera.js';
-import { roundCamera } from '../utils/view-rounding.js';
+import { createPlaneZoom } from '../utils/plane-zoom.js';
+import { mountSceneHost } from './plot-utilities/scene-host.js';
 import { colourBar } from './plot-utilities/colour-bar.js';
 import { Coverage, GAP } from '../utils/coverage.js';
 import { installSets } from './cell-count/sets.js';
+import { orderTag } from './cell-count/levels.js';
+import { parseLevelId } from '../utils/level-id.js';
+import { isSmallKey } from '../utils/grouping-order.js';
+import { groupingFromInput } from './cell-count/save-grouping.js';
 import './partition-options/binning-control.js';
 
 const TYPE = 'cell-count';
 /** Keys of a configuration that are the panel's own, not the plot's. */
 const PANEL_KEYS = ['id', 'title', 'controlsVisible', '_closed', 'active'];
 const C = VOCABULARY.countPlot;
+const V_ORDER = VOCABULARY.order;
 const V3 = C.view3d;
 /** The consumer whose providers the selects list (CNT-2): the cell plot's. */
 const MENU_CONSUMER = 'cell-plot';
@@ -116,6 +125,12 @@ function coverageOf(table, names) {
         gaps.push({ reason: GAP.FILTERED, detail: 'outside the range', source: '', count: table.outside });
         accounted += table.outside;
     }
+    // the groups of a grouping input that are turned off: their cells are not counted, said as a gap of their own
+    if (table.off && table.off.cells > 0) {
+        const titles = [...new Set(table.off.by.map((b) => b.title).filter(Boolean))].join(', ');
+        gaps.push({ reason: GAP.FILTERED, detail: VOCABULARY.countPlot.strip.offGap(table.off.groups, titles), source: '', count: table.off.cells });
+        accounted += table.off.cells;
+    }
     const rest = table.shown - table.total - accounted;
     if (rest > 0) gaps.push({ reason: GAP.FILTERED, detail: `in ${VOCABULARY.plural.level} left out`, source: '', count: rest });
     return new Coverage({ shown: table.total, total: table.shown, unit: 'cells', gaps });
@@ -127,13 +142,13 @@ function coverageOf(table, names) {
  * settings: the title along the bar on its right, the same font, thickness, length and position. What the figure sets for
  * itself (the title text, a percent tick format) is kept. Changes the traces in place.
  */
-function withSharedColourBars(fig) {
+function withSharedColourBars(fig, look) {
     const share = (holder, key) => {
         const bar = holder && holder[key];
         if (!bar) return;
         const own = {};
         for (const k of ['tickformat', 'tickvals', 'ticktext']) if (bar[k] !== undefined) own[k] = bar[k];
-        holder[key] = { ...colourBar({}, bar.title && bar.title.text), ...own };
+        holder[key] = { ...colourBar({ textColor: look && look.textColor }, bar.title && bar.title.text), ...own };
     };
     for (const trace of fig.data) {
         share(trace, 'colorbar');
@@ -214,9 +229,31 @@ actions.register({
         'score-choose': { target: (host) => host.__azChooser || null, run: (select) => { select.focus(); } },
         'count-way-picker': { target: (host) => wayTarget(host, 'picker'), run: (way, host) => { panelOfHost(host).takeWayOut(wayAction(way)); } },
         'count-way-mode': { target: (host) => wayTarget(host, 'mode'), run: (way, host) => { panelOfHost(host).takeWayOut(wayAction(way)); } },
-        'count-way-bins': { target: (host) => wayTarget(host, 'bins'), run: (way, host) => { panelOfHost(host).takeWayOut(wayAction(way)); } }
+        'count-way-bins': { target: (host) => wayTarget(host, 'bins'), run: (way, host) => { panelOfHost(host).takeWayOut(wayAction(way)); } },
+        // a Venn whose areas cannot follow its counts well: the equal circles, one undoable step that turns Area reflects counts off
+        'venn-equal-circles': { target: (host) => { const p = panelOfHost(host); return p && p.showEqualCircles ? p : null; }, run: (panel) => { panel.showEqualCircles(); } }
     }
 });
+
+/**
+ * What the strip says of a Venn whose areas do not follow its counts (venn-area-082.md 3.2, 3.3): circles cannot draw the counts
+ * well (with the button to equal circles), some regions with cells are not drawn, or the equal circles are shown because no layout
+ * exists. Null for a fit the sentence under the plot already says enough of.
+ */
+function vennFitTag(fit) {
+    const F = VOCABULARY.countSets.fit;
+    if (!fit) return null;
+    if (fit.outcome === 'none') {
+        const text = F.cannot(fit.reason);
+        return { text: F.poorTag, title: text, severity: 'warning', pop: { text } };
+    }
+    if (fit.poor) {
+        const text = `${F.poorTitle} ${fit.sentence}`;
+        return { text: F.poorTag, title: F.poorTitle, severity: 'warning', pop: { text, actions: [['venn-equal-circles', F.equalButton]] } };
+    }
+    if (fit.notDrawn && fit.notDrawn.length) return { text: F.notDrawnTag, title: fit.sentence, severity: 'warning', pop: { text: fit.sentence } };
+    return null;
+}
 
 (function () {
     /**
@@ -227,12 +264,28 @@ actions.register({
         const _id = options.id || `${TYPE}-${Date.now()}`;
         let _title = options.title || 'Cell Count Plot 1';
         let _controlsVisible = options.controlsVisible;
+        /** The zoom of the plot (`viewport2D` in the saved config): a view, not a setting, so no undo step and no redraw */
+        const _zoom = createPlaneZoom({ onChange: () => { if (window.sessionManager && typeof window.sessionManager.notifyPanelUpdate === 'function') window.sessionManager.notifyPanelUpdate(); } });
         let _config = configFrom(options);
         const _undo = new UndoStack();
+        /**
+         * A gesture of many changes that is one step (a slider being dragged; utils/config-transaction.js): `preview` draws each
+         * without a step, a notice or a source change, `commit` makes the one step, `cancel` goes back. Opened by a Values or Plot
+         * Options control, and cancelled by anything else that changes the config.
+         */
+        const _tx = createTransactions({
+            get: () => _config, set: (config) => { _config = config; },
+            normalize: (next, before) => settle(next, before),
+            push: (label, before) => _undo.push(label, [JSON.stringify(before)]),
+            draw: () => { _drawDone = null; paint(); return _drawDone; },
+            finish: () => changed()
+        });
+        const transaction = (label, opts) => _tx.begin(label, opts);
 
         // derived, never saved
         let _initialized = false;
         let _dom = null;
+        let _scene = null;                   // the 3D scene's host (plot-utilities/scene-host.js): camera, labels, Reset camera, tag
         let D = null;
         let _controls = null;
         let _sets = null;
@@ -243,6 +296,9 @@ actions.register({
         let _visible = true;
         let _observer = null;
         let _resize = null;
+        /** the plot's size when a Venn was last drawn, and the pending redraw for a new one */
+        let _vennSize = null;
+        let _vennTimer = 0;
         let _structureVersion = 0;
         /** store key -> the config that made its grid */
         const _made = new Map();
@@ -260,9 +316,12 @@ actions.register({
         let _notes = null;
         /** A switch of view by the X axis type, said once (controls-model.js viewForX, histogramFallback); cleared by the next edit */
         let _viewNote = '';
-        /** The numbers the colour scale is drawn over (the Color pop-over's range sliders) */
+        /** The numbers the colour scale is drawn over (the Values pop-over's range sliders) */
         let _colourData = null;
+        let _drawnLimits = null;         // the color limits the last drawing resolved (Plotly's, an automatic one filled in)
+        let _levelColours = [];          // the colors the last drawing gave its levels (its legend's entries)
         let _drawSerial = 0;
+        let _drawDone = null;                   // the promise of the draw last started (a transaction's preview times it)
         /** The kind of figure last drawn (mode and how each axis ticks): a change of it is drawn on a clean plot */
         let _drawnKind = null;
         /** Choose levels of an input no reply shows yet (a refused plan): its levels, asked for alone (axisSource) */
@@ -279,6 +338,9 @@ actions.register({
         function configFrom(raw) {
             const fields = {};
             for (const [k, v] of Object.entries(raw || {})) if (!PANEL_KEYS.includes(k)) fields[k] = v;
+            // the zoom is the panel's view, not a field of the config
+            if ('viewport2D' in fields) _zoom.load(fields.viewport2D);
+            delete fields.viewport2D;
             return normalizeCountPlot(fields).config;
         }
 
@@ -368,9 +430,12 @@ actions.register({
                 return true;
             }
             const reply = snap.state === 'ready' && snap.values && snap.values.reply;
-            const info = reply && reply.partitionings && reply.partitionings[0];
+            // read with the names, colors and order of a part that is a grouping (as the drawn reply is): the raw reply holds its keys alone
+            const read = reply ? groupSources().sources.replyOf(AXIS_PREFIX + _id, reply) : null;
+            const info = read && read.partitionings && read.partitionings[0];
             if (!info || (_levelInfo && _levelInfo.info === info)) return false;
-            _levelInfo = { key: _levelSource.key, info };
+            const [labels] = defaultLabelMaps({ partitionings: [{ source: _levelSource.partitionings[0].source }] }, { partitionings: [info] }, sourceTitleOf);
+            _levelInfo = { key: _levelSource.key, info, labels };
             return true;
         }
 
@@ -412,7 +477,15 @@ actions.register({
                 let frame = 0;
                 _resize = new ResizeObserver(() => {
                     cancelAnimationFrame(frame);
-                    frame = requestAnimationFrame(() => { if (_dom && _dom.plot._fullLayout && window.Plotly) window.Plotly.Plots.resize(_dom.plot); });
+                    frame = requestAnimationFrame(() => {
+                        if (_dom && _dom.plot._fullLayout && window.Plotly) window.Plotly.Plots.resize(_dom.plot);
+                        // an area-proportional Venn decides inside or beside the diagram by the plot's size: drawn again when it moved
+                        if (_dom && _config.mode === 'venn' && _config.vennArea === true && _vennSize
+                            && (Math.abs(_dom.plot.clientWidth - _vennSize[0]) >= 24 || Math.abs(_dom.plot.clientHeight - _vennSize[1]) >= 24)) {
+                            clearTimeout(_vennTimer);
+                            _vennTimer = setTimeout(() => { if (_dom) { _drawnFrom = null; draw(); } }, 150);
+                        }
+                    });
                 });
                 _resize.observe(_dom.plotArea);
             }
@@ -447,6 +520,7 @@ actions.register({
             for (const [target, type, fn] of _listeners.splice(0)) target.removeEventListener(type, fn);
             release();
             if (_observer) _observer.disconnect();
+            clearTimeout(_vennTimer);
             if (_resize) _resize.disconnect();
             _observer = _resize = null;
             releaseLevels();
@@ -457,6 +531,8 @@ actions.register({
             if (_sets) _sets.destroy();
             _sets = null;
             if (_options) _options.destroy();
+            if (_scene) _scene.destroy();
+            _scene = null;
             _options = null;
             if (_dom && window.Plotly && _dom.plot) window.Plotly.purge(_dom.plot);
             _controls = null;
@@ -551,37 +627,99 @@ actions.register({
 
         // ---------------------------------------------------------------- the config
 
+        /**
+         * Edit names and order… of a column input (UX 4.1): a Cell Grouping of that one input is made beside this plot and the
+         * input is switched to it, in one undo step; the new panel's first group takes the focus.
+         */
+        function makeGrouping(field) {
+            const p = _config[field];
+            const title = p && p.source ? p.source.key : '';
+            const plan = groupingFromInput(_config, field, { title, groupType: cellGroupType(), isCategorical: (s) => s.type === 'obs' && !page.isNumeric(s) });
+            if (!plan) return;
+            const panel = PanelManager.createPanelNextTo(GROUPING_TYPE, _id, plan.recipe);
+            if (!panel) return;
+            const row = C.rows[field] || field;
+            commit(plan.next(panel.getId()), V_ORDER.switchStep(title, row));
+            if (_controls) _controls.say(V_ORDER.switched(row, title));
+            if (typeof panel.focusGroupList === 'function') panel.focusGroupList();
+        }
+
+        /**
+         * What "Use this order in the grouping" would write for an input that is a grouping: the keys of the groups as the plot
+         * draws them (its sort and Reverse on top of the grouping's order), and whether that differs from the grouping's own order
+         * of those groups. Null when the input is not a grouping, or the plot shows no order of it (3D, a pie).
+         */
+        function orderPushOf(field) {
+            const info = _infos[field];
+            const shown = _drawing && _drawing.shownOrder ? _drawing.shownOrder[field] : null;
+            if (!info || !Array.isArray(info.order) || !shown) return null;
+            const listed = new Set(info.order);
+            const ids = shown.filter((id) => listed.has(id));
+            const keys = ids.map((id) => parseLevelId(id)).filter((l) => l && l.kind === 'group' && !isSmallKey(l.key)).map((l) => l.key);
+            const own = info.order.filter((id) => ids.includes(id));
+            return { keys, differs: ids.length > 0 && ids.join('\u0001') !== own.join('\u0001') };
+        }
+
+        /** "Use this order in the grouping": the grouping keeps the order the plot shows, as one step of its own; the message undoes that step. */
+        function pushOrder(field) {
+            const p = _config[field];
+            const push = orderPushOf(field);
+            const panel = p && p.source ? PanelManager.getPanel(p.source.key) : null;
+            if (!push || !push.differs || !panel || typeof panel.setOrderFromPlot !== 'function') return;
+            if (!panel.setOrderFromPlot(push.keys, _title)) return;
+            if (_controls) _controls.say(V_ORDER.push.strip(sourceTitleOf(p.source) || p.source.key), () => panel.undoLast());
+        }
+
+        /** Go to a grouping's list (Edit names and order…): its panel opened beside this one, or shown, the first group focused. */
+        function openGrouping(key) {
+            const found = globalThis.PanelManager.getPanel(key);
+            if (!found) return;
+            const open = globalThis.PanelManager.getActivePanels().includes(found);
+            const panel = open ? found : globalThis.PanelManager.reopenClosedPanel(key, { nextTo: _id });
+            if (panel && typeof panel.focusGroupList === 'function') panel.focusGroupList();
+        }
+
         function getConfig() {
             const cfg = { title: _title, ..._config };
+            if (_zoom.value) cfg.viewport2D = _zoom.value;
             if (_controlsVisible !== undefined) cfg.controlsVisible = _controlsVisible;
             return cfg;
         }
 
-        /** One undoable step: the config becomes `next`. */
-        function commit(next, label) {
-            const before = _config;
-            // the view follows the X axis type: a number as X makes a Bar a Histogram, categories make a Histogram a Bar
+        /** The config `next` makes, from `before`: the view follows the X axis type (a number as X makes a Bar a Histogram, categories make a Histogram a Bar). */
+        function settle(next, before) {
             const view = structureRead() ? viewForX(before, normalizeCountPlot(next).config, page.isNumeric) : { config: next, note: '' };
             _viewNote = view.note;
-            const now = normalizeCountPlot(view.config).config;
+            return normalizeCountPlot(view.config).config;
+        }
+
+        /** One undoable step: the config becomes `next`. */
+        function commit(next, label) {
+            _tx.cancel();
+            const before = _config;
+            const now = settle(next, before);
             if (JSON.stringify(now) === JSON.stringify(before)) { paint(); return; }
             _undo.push(label, [JSON.stringify(before)]);
             _config = now;
             changed();
         }
 
+
         /** The config follows the focus (CNT-17): no step of its own, as a cell plot's axis. */
         function silent(next) {
+            _tx.cancel();
             _config = normalizeCountPlot(next).config;
             changed();
         }
 
         function undo() {
+            _tx.cancel();
             const step = _undo.pop();
             if (!step) return false;
             _config = normalizeCountPlot(JSON.parse(step.before[0])).config;
             _viewNote = '';
             changed();
+            settleMade(_id, _config);        // a grouping this plot made, that the config no longer names, closes while it is untouched
             return true;
         }
 
@@ -597,6 +735,7 @@ actions.register({
 
         function updateConfig(config) {
             if (!config) return;
+            _tx.cancel();
             if (config.title && config.title !== _title) { _title = config.title; groupSources().sources.sourceChanged(_id); _drawnFrom = null; paint(); }
             if (config.controlsVisible !== undefined) {
                 _controlsVisible = config.controlsVisible;
@@ -605,9 +744,12 @@ actions.register({
             const keys = Object.keys(config).filter((k) => !PANEL_KEYS.includes(k));
             if (!keys.length) return;
             // Back and Forward give a whole configuration (it has the version); a remap gives the fields it rewrote
+            // a whole configuration without a zoom is a fitted plot
+            const zoomMoved = 'version' in config && _zoom.load(config.viewport2D);
             _config = configFrom('version' in config ? config : { ..._config, ...config });
             fallBack();
             if (_initialized) changed();
+            if (zoomMoved && _dom && _dom.plot) _zoom.apply(_dom.plot, _zoom.value).catch(() => {});
         }
 
         /**
@@ -645,14 +787,15 @@ actions.register({
             const root = el('div', { class: 'ccnt-panel', data: { panelId: _id } });
             root.insertAdjacentHTML('afterbegin', noDatasetScreenHtml(_id));
             _controls = createControls({ D, id: _id, model: controlsModel, on: {
-                commit, undo: () => undo(), csv: downloadCsv, saveAsGrouping, wayOut: takeWayOut,
-                // a row picks a gene signature, a gene table or a cell grouping in its item list under layer, as a Cell Plot's axis does
-                // (utils/axis-aggregate.js); `numeric` is a row that takes a number per cell (the measure): no grouping there
+                commit, transaction, undo: () => undo(), csv: downloadCsv, saveAsGrouping, wayOut: takeWayOut, openGrouping, makeGrouping, pushOrder,
+                // a row picks a gene signature or a gene table in its item list under layer, as a Cell Plot's axis does
+                // (utils/axis-aggregate.js), and a cell grouping or a cell table under the `grouping` entry of its first select (0.8.2
+                // UX 4.6); `numeric` is a row that takes a number per cell (the measure): no grouping there
                 setupAxis: (rowEl, axis, setting, roles, extra = {}) => {
                     const structure = structureRead();
                     if (structure) setupAxisSelector(rowEl, axis, setting, 'cells', structure, { consumer: MENU_CONSUMER, roles, aggregate: true, ...extra });
                 },
-                typeChoices: (roles) => typeChoices('cells', roles)
+                typeChoices: (roles, grouping) => typeChoices('cells', roles, grouping)
             } });
             const plot = el('div', { class: 'ccnt-plot', id: `ccnt-plot-${_id}` });
             // what the plot area says for a plan that asks nothing: the sentence (the live region) and its way out beside it
@@ -671,15 +814,28 @@ actions.register({
             container.appendChild(root);
             _dom = { root, controls: _controls.element, plot, plotArea, state, stateBox, working,
                 noData: root.querySelector(`#loading-screen-${_id}`) };
+            _scene = mountSceneHost(plot, {
+                cameraOf: () => _config.camera, tagKey: 'ccnt-3d', words: { ...VOCABULARY.view3d, leftOut: V3.leftOut },
+                labelSpec: () => (drawn3d() ? {} : null),
+                // the camera into the configuration: a view, so no undo step and no redraw; the default camera is stored as none
+                storeView: ({ camera }) => {
+                    if (_config.view !== '3d') return;
+                    const next = { ..._config };
+                    if (camera === undefined) delete next.camera; else next.camera = camera;
+                    if (JSON.stringify(next) === JSON.stringify(_config)) return;
+                    _config = normalizeCountPlot(next).config;
+                    if (window.sessionManager && typeof window.sessionManager.notifyPanelUpdate === 'function') window.sessionManager.notifyPanelUpdate();
+                }
+            });
             // Plot Options: the shared pop-over (WP-5a) on the toolbar's last button, with Download CSV in its Export
             _options = mountPlotOptions({
                 anchor: _controls.optionsButton, kind: TYPE, panelId: _id, config: () => _config,
-                commit, replace: (next) => { _config = normalizeCountPlot(next).config; changed(); },
+                commit, transaction, replace: (next) => { _tx.cancel(); _config = normalizeCountPlot(next).config; changed(); },
                 exportImage: (format, settings) => { if (_dom && _drawing) exportPlot(_dom.plot, format, settings, 'full'); },
                 copyImage: (settings) => { if (_dom && _drawing) copyPlotToClipboard(_dom.plot, settings); },
                 plotSize: () => (_dom ? { width: _dom.plot.clientWidth, height: _dom.plot.clientHeight } : {}),
                 csv: downloadCsv, canExport: () => !!_drawing, plot: () => plot,
-                sections: COUNT_SECTIONS, exportOff: (format) => (format === 'svg' && drawn3d() ? V3.svgOff : ''),
+                sections: COUNT_SECTIONS, facts: () => (_drawing ? { drawn3d: !!_drawing.is3d } : {}), exportOff: (format) => (_scene ? _scene.exportOff(format) : ''),
                 classes: { csv: 'ccnt-csv' }
             });
             if (PARTS.sets && PARTS.sets.mount) {
@@ -716,8 +872,8 @@ actions.register({
             return {
                 config: _config, structure: structureRead(), structureVersion: _structureVersion, titleOf: sourceTitleOf,
                 focusedGene: DataManager.getFocusedGene() || null, focusedCell: focusedCellName(),
-                infos: _infos, labelsOf: (field) => _labelMaps[field] || new Map(),
-                isNumeric: page.isNumeric, groupingThreshold: page.groupingThreshold, levelCountOf: (source) => levelCountOf({ source }, structureRead()), levelCap: levelCapOf, drawable, viewNote: _viewNote, undo: step ? step.label : null, canExport: !!_drawing, canSave: saveOffered(_config), notes: _notes, colourData: _colourData, densityNote: densityNote(), levelsOf, levelsSaid,
+                infos: _infos, pushOf: orderPushOf, labelsOf: (field) => _labelMaps[field] || (_levelInfo && _levelInfo.labels && _levelSource && _levelSource.field === field ? _levelInfo.labels : new Map()),
+                isNumeric: page.isNumeric, groupingThreshold: page.groupingThreshold, levelCountOf: (source) => levelCountOf({ source }, structureRead()), levelCap: levelCapOf, drawable, viewNote: _viewNote, undo: step ? step.label : null, canExport: !!_drawing, canSave: saveOffered(_config), notes: _notes, colourData: _colourData, levelColours: _levelColours, drawnLimits: _drawnLimits, densityNote: densityNote(), levelsOf, levelsSaid,
                 valueDefaults: () => valueDefaults(_config, structureRead(), DataManager.getFocusedGene() || null),
                 view3d: view3dState()
             };
@@ -739,43 +895,13 @@ actions.register({
         /** The drawing is the 3D one: Plot Options greys SVG then (a scene's SVG is a picture inside SVG). */
         const drawn3d = () => !!(_drawing && _drawing.is3d);
 
-        /**
-         * Keep the 3D camera in the configuration as the user turns it (UX 6b): stored once it rests, rounded, with no undo
-         * step and no redraw; the default camera is stored as none. Off in 2D (scene-camera.js watchSceneCamera).
-         */
-        function watchCamera(labels) {
-            if (!_dom) return;
-            watchSceneCamera(_dom.plot, { labelsFor: labels ? (camera) => sceneLabels(labels, camera) : null, store: storeCamera, key: '__azCcCamera' });
-        }
-
-        function storeCamera(camera) {
-            if (_config.view !== '3d') return;
-            const rounded = roundCamera(camera);
-            const next = { ..._config };
-            if (sameCamera(rounded, DEFAULT_CAMERA)) delete next.camera; else next.camera = rounded;
-            if (JSON.stringify(next) === JSON.stringify(_config)) return;
-            _config = normalizeCountPlot(next).config;
-            if (window.sessionManager && typeof window.sessionManager.notifyPanelUpdate === 'function') window.sessionManager.notifyPanelUpdate();
-        }
-
-        /** Reset camera (the modebar): the default view, and no stored camera. */
-        function resetCamera(gd) {
-            if ('camera' in _config) {
-                const next = { ..._config };
-                delete next.camera;
-                _config = normalizeCountPlot(next).config;
-                if (window.sessionManager && typeof window.sessionManager.notifyPanelUpdate === 'function') window.sessionManager.notifyPanelUpdate();
-            }
-            if (window.Plotly) window.Plotly.relayout(gd, { 'scene.camera': JSON.parse(JSON.stringify(DEFAULT_CAMERA)) });
-        }
-
         // ---------------------------------------------------------------- paint
 
         function paint() {
             if (!_dom) return;
             draw();
             paintState();
-            const from = [_config, structureRead(), _structureVersion, _undo.peek(), _infos, !!_drawing, _notes, _levelInfo, _points, _colourData, _viewNote, _drawing ? _drawing.table.rows : -1];
+            const from = [_config, structureRead(), _structureVersion, _undo.peek(), _infos, !!_drawing, _notes, _levelInfo, _points, _colourData, _levelColours, _viewNote, _drawing ? _drawing.table.rows : -1];
             if (!_controlsFrom || from.some((x, i) => x !== _controlsFrom[i])) {
                 _controlsFrom = from;
                 _controls.paint();
@@ -799,6 +925,8 @@ actions.register({
                 _drawSerial++;
                 _notes = null;
                 _colourData = null;
+                _levelColours = [];
+                _drawnLimits = null;
                 _infos = {};
                 _labelMaps = {};
                 delete _dom.root.dataset.drawn;
@@ -829,18 +957,23 @@ actions.register({
                 _points = { key: null, state: 'none' };
             }
             const part = PARTS.draw[config.mode];
+            _vennSize = config.mode === 'venn' ? [_dom.plot.clientWidth, _dom.plot.clientHeight] : null;
             // 3D (UX 6b): within the bar cap and for a mode with bars; else the plot is 2D, and over the cap the strip says why
             const gate3d = config.view === '3d' && !part ? view3dGate(config, table.rows) : null;
             const in3d = !!(gate3d && gate3d.ok);
             const fig = in3d ? figure3d(config, table, { ...opts, view3d: view3dOptions(look) })
                 : part ? part.figure(config, table, opts)
                 : DENSITY_MODES.includes(config.mode) ? densityFigure(config, table, opts) : countFigure(config, table, opts);
-            withSharedColourBars(fig);
+            // a scene's colour bar is built with the scene (sceneColourBar: the Cell Plot's, 12 px thick and 0.7 long)
+            if (!in3d) withSharedColourBars(fig, look);
             // the shared Plot Options (WP-5a) after the shared colour bars: it sets no colour bar of its own
             applyPlotStyle(fig, look, TYPE);
             // a density's sentences (UX 4.4): the bandwidth and the floor in Plot Options, the range in the strip
             _notes = fig.notes || null;
             _colourData = fig.colourData || colourValues(fig.data);
+            // in the order the legend reads: an upside-down stack has its traces in reverse of its legend
+            _levelColours = legendColours(fig.data);
+            if (fig.layout && fig.layout.legend && fig.layout.legend.traceorder === 'reversed') _levelColours.reverse();
             const serial = ++_drawSerial;
             delete _dom.root.dataset.drawn;
             const root = _dom.root;
@@ -850,24 +983,32 @@ actions.register({
             const kind = JSON.stringify([config.mode, in3d, ['xaxis', 'yaxis'].map((a) => (fig.layout[a] && fig.layout[a].tickmode) || '')]);
             if (_drawnKind !== null && kind !== _drawnKind && plot._fullLayout && window.Plotly) window.Plotly.purge(plot);
             _drawnKind = kind;
+            // which order the bars are in, when the ordered input is a grouping (UX 4.3)
+            setStatusTag(plot, 'ccnt-order', orderTag(config, table, sourceTitleOf, VOCABULARY.order));
+            setStatusTag(plot, 'ccnt-venn-fit', vennFitTag(fig.fit));
             // what 3D says in the strip: what it leaves out; over the cap, why the plot is in 2D (a mode with no bars is simply 2D)
-            setStatusTag(plot, 'ccnt-3d', in3d ? { text: V3.tag, title: V3.leftOut, pop: { text: V3.leftOut } }
-                : gate3d && gate3d.why === 'cap' ? { text: V3.offTag, title: gate3d.text, severity: 'warning', pop: { text: gate3d.text } } : null);
+            _scene.statusTag(in3d, gate3d && gate3d.why === 'cap' ? gate3d.text : '');
             const plotConfig = { displaylogo: false, responsive: true, modeBarButtonsToRemove: [...MODEBAR_REMOVE] };
-            if (in3d) {
-                plotConfig.modeBarButtonsToRemove.push('resetCameraDefault3d', 'resetCameraLastSave3d');
-                if (window.Plotly.Icons) plotConfig.modeBarButtonsToAdd = [{ name: 'resetCameraCellCount', title: V3.resetCamera, icon: window.Plotly.Icons.home, click: (gd) => resetCamera(gd) }];
-            }
-            drawPlot(plot, fig.data, { ...fig.layout, autosize: true, modebar: modebarOf(PLOT_PALETTES[theme].textColor) },
-                plotConfig, coverageOf(table, names), 'cells').then(() => {
-                watchCamera(in3d ? fig.labels3d : null);
+            if (in3d) _scene.modebar(plotConfig);
+            // the zoom the user made on this plane stays through every redraw (utils/plane-zoom.js)
+            const layout = _zoom.forLayout({ ...fig.layout, autosize: true });
+            _drawDone = drawPlot(plot, fig.data, layout, plotConfig, coverageOf(table, names), 'cells').then(() => {
+                // the panel was closed while the draw was settling: cleanup() released the scene and purged the plot
+                if (!_scene) return;
+                _zoom.attach(plot);
+                // an automatic limit is what the plot resolved: the Values pop-over's boxes and thumbs say it (not the data's own range)
+                if (serial === _drawSerial) {
+                    const limits = drawnLimits(plot);
+                    if (JSON.stringify(limits) !== JSON.stringify(_drawnLimits)) { _drawnLimits = limits; if (_controls) _controls.paint(); }
+                }
+                _scene.afterDraw(in3d ? fig : null);
                 // a click on a bar, slice or rectangle offers Save as grouping (CNT-21); a purge drops the listener
                 if (typeof plot.removeAllListeners === 'function') plot.removeAllListeners('plotly_click');
                 if (typeof plot.on === 'function') plot.on('plotly_click', saveAsGrouping);
                 // what a test or a style reads: the mode drawn, once the drawing is of the config now
                 if (serial === _drawSerial && config === live) root.dataset.drawn = config.mode;
             }, (error) => console.error(`Cell count plot ${_id}:`, error));
-            _drawing = { config, table, labels, names, grid, inputs, is3d: in3d };
+            _drawing = { config, table, labels, names, grid, inputs, is3d: in3d, shownOrder: in3d ? null : fig.shownOrder || null };
             // what Choose levels and the binning control read: each input's axis of the reply, with its cells per level
             const defaults = levelLabelsOf(config, table, sourceTitleOf);
             _infos = {};
@@ -1118,9 +1259,11 @@ actions.register({
 
         // ---------------------------------------------------------------- events from the page
 
-        function onDataUpdate(updateType) {
+        function onDataUpdate(updateType, updateData) {
             if (!_initialized) return undefined;
             if (updateType === 'datasetChanged') {
+                // another dataset's categories are not these: the zoom does not apply; a Refresh of the same dataset keeps it
+                if (!(updateData && updateData.refresh)) _zoom.load(null);
                 _dom.noData.style.display = 'none';
                 syncControlsWithDataset(_dom.controls, true);
                 resetStructure();
@@ -1165,6 +1308,7 @@ actions.register({
             getConfig,
             updateConfig,
             setConfig: updateConfig,
+            transaction,
             groupSource,
             axisSource,
             snapshotChanged,
@@ -1172,6 +1316,8 @@ actions.register({
             refusalFacts: () => ({ mode: shown().mode, inputs: (inputsOf(shown()) || []).map((e) => e.input), nameOf: nameOfInput }),
             routeWays,
             takeWayOut,
+            /** The poor-fit notice's button: the Venn with equal circles (Area reflects counts off), one step. */
+            showEqualCircles() { const next = { ..._config }; delete next.vennArea; commit(next, VOCABULARY.countSets.fit.equalStep); },
             // for the steps after this one, and the tests
             undo,
             _debugState

@@ -1,4 +1,5 @@
 import { DEFAULT_FONT } from '../../utils/fonts.js';
+import { sweepStaleRecords } from '../../utils/host-binding.js';
 import { plotlyColorscale } from '../../utils/color-scales.js';
 import { DataManager } from '../../data-manager.js';
 import { plotColour, constantColour } from '../../utils/plot-theme.js';
@@ -108,6 +109,11 @@ export function positionLookup(entities) {
  * @returns {Promise<void>} A promise that resolves when the update is complete.
  */
 export function updatePlotElements(plotContainer, data, settings, refreshPlot, options = {}) {
+    // an axis set to another source says nothing of the one it left: a refusal never changes, so nothing else would clear it
+    if (plotContainer) sweepStaleRecords(plotContainer);
+    // A refusal of large-plot mode is up over the plot that was there (plot-make.js): that plot is not what the settings
+    // describe, so no part of it is updated; the full load decides again, with the change, and clears the refusal
+    if (plotContainer && plotContainer.__azRefused) return Promise.resolve(refreshPlot());
     // One update at a time per graph. Each one unsorts the traces, edits them and sorts them again by colour
     // (sortTracesByColor), with awaits between: two at once (a colour slider dragged) unsorted each other's order and
     // left the points drawn in another order than a fresh draw (render drift, decision 39). An update asked for
@@ -475,7 +481,7 @@ async function updateNow(plotContainer, data, settings, refreshPlot, options = {
                 // Process categories to create traces for each category, from
                 // the same masked points as the full render: with Hide NaN on,
                 // the points it counted as hidden must not be drawn under NA.
-                const shownData = (settings.hideNaN || settings.hideOutliers)
+                const shownData = (settings.hideNaN || settings.hideOutliers || filterStats.offHidden > 0)
                     ? applyFilterMask(data, indexMask) : data;
                 const categoricalTraces = processCategories(settings, shownData, catValues, customColors);
                 
@@ -964,6 +970,10 @@ export async function loadColorDataAndUpdatePlot(
     id,
     refreshPlot
 ) {
+    if (plotContainer && plotContainer.__azRefused) {
+        refreshPlot();
+        return;
+    }
     if (data && data.large) {
         refreshPlot();
         return;
@@ -979,7 +989,7 @@ export async function loadColorDataAndUpdatePlot(
     const memory = recolourCheck(plotContainer);
     if (memory.verdict === 'block') {
         const why = refusalText(memory, MEMORY_ADVICE);
-        setStatusTag(plotContainer, 'memory', { text: `Colour not changed: ${bindingLabel(memory.binding)}`, severity: 'warning',
+        setStatusTag(plotContainer, 'memory', { text: `Color not changed: ${bindingLabel(memory.binding)}`, severity: 'warning',
             title: why, pop: { text: why, actions: [['subset', 'Subset\u2026']] } });
         return;
     }
@@ -1018,10 +1028,16 @@ export async function loadColorDataAndUpdatePlot(
             // a provider's own colours, one per category (a grouping's); the dataset's are read from uns at the draw
             data.colorColours = colorData.colours || null;
             data.colorRankOf = colorData.rankOf || null;
+            // each category's place in the legend, a grouping's display order (null: the order the categories came in)
+            data.colorLegendRank = colorData.legendRank || null;
+            data.colorIds = colorData.ids || null;
             data.colorRanked = !!colorData.ranked;
             data.colorGroupNames = colorData.groupNames || null;
             // what the legend calls the points without a category: a provider's own words ('Not in any group'), else 'NA'
             data.colorMissingLabel = colorData.missingLabel || null;
+          // the cells of a group that is turned off in the grouping are not drawn: 1 = leave out (createFilterMask)
+          data.colorHide = colorData.hide || null;
+          data.colorHideInfo = colorData.hideInfo || null;
             // Colour DESCRIBES the points (see ROLE). Without this the panel
             // kept announcing the PREVIOUS colour column's coverage -- and, on
             // a refocus, said nothing about a varp/obsp/layer row that came back
@@ -1651,7 +1667,7 @@ export async function refocusAxisOnEntity(
     } else if (settings[axis].column !== focusedEntity) {
       settings[axis].column = focusedEntity;
       updateMenueLabelsForFocus(focusedEntity, entityType, axis);
-      if (data && data.generation === null) {
+      if (data && (data.generation === null || data.large)) {
         refreshPlot();
         return;
       }
@@ -1769,6 +1785,9 @@ const REFIT_EDGE = 0.15;
 export function refitAfterResize(gd) {
   if (!gd) return;
   clearTimeout(gd.__azRefitTimer);
+  // a resize's own style follows its fit at once, and so does the fit it needs (listeners.js setupResizeObserver)
+  const delay = gd.__azRefitNow ? 0 : REFIT_SETTLE_MS;
+  gd.__azRefitNow = false;
   gd.__azRefitTimer = setTimeout(() => {
     // under a pixel of padding the fit is the same to the pixel: no relayout (and no second draw of the scene)
     const moved = gd.__azPadMoved || 0;
@@ -1776,8 +1795,22 @@ export function refitAfterResize(gd) {
     if (moved < REFIT_MIN_PX) return;
     const fl = gd._fullLayout;
     if (!fl || !fl.xaxis || !fl.yaxis || fl.xaxis.autorange === false || fl.yaxis.autorange === false || typeof Plotly === 'undefined') return;
-    Promise.resolve(Plotly.relayout(gd, { 'xaxis.autorange': fl.xaxis.autorange, 'yaxis.autorange': fl.yaxis.autorange })).catch(() => {});
-  }, REFIT_SETTLE_MS);
+    refitAxes(gd);
+  }, delay);
+}
+/**
+ * Fit the autoranged axes again for the padding now stored, as a fresh draw does. Plotly 2.20 ignores `autorange: true` on an
+ * axis that is autoranged already, so the axes kept the fit made for the old padding: a plot resized from a larger size settled
+ * on another range than the same plot resized from a smaller one (C16). The layout's own `autorange` is put to false first, in
+ * the graph's layout and not by a relayout, so the one relayout that follows is a change to autorange and fits.
+ * @param {HTMLElement} gd
+ * @returns {Promise<*>}
+ */
+function refitAxes(gd) {
+  const fl = gd._fullLayout;
+  const want = { 'xaxis.autorange': fl.xaxis.autorange, 'yaxis.autorange': fl.yaxis.autorange };
+  if (gd.layout && gd.layout.xaxis && gd.layout.yaxis) { gd.layout.xaxis.autorange = false; gd.layout.yaxis.autorange = false; }
+  return Promise.resolve(Plotly.relayout(gd, want)).catch(() => {});
 }
 /** How long sizes must stay before the axes are fitted again (ms). */
 const REFIT_SETTLE_MS = 150;

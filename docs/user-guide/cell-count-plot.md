@@ -32,7 +32,7 @@ works at 100 thousand and at 100 million cells, with no large-plot mode of its o
 | **Fade by its fraction** | Under the most frequent level's factor, in a 2D histogram or heatmap |
 | **Save as grouping** | On the toolbar: turns the plot's bars into a {doc}`cell-grouping` |
 | **3D** | On the toolbar, after **Save as grouping**: draws the plot as bars on a grid (below); shown only where the mode has bars to draw (hidden elsewhere), and greyed out with its reason above the bar limit |
-| **Display ▾** | On the toolbar, where the plot has a colour scale, colours levels, or is a 2D density (below) |
+| **Values ▾** | On the toolbar, where the plot has a colour scale, colours levels, or is a 2D density (below) |
 | **Undo** | Undoes the last change |
 | **Plot Options** | On the toolbar, last: the look of the figure, its export and **Download CSV** (below) |
 
@@ -44,7 +44,7 @@ leaves the panel's layout as it is and closes with its button, its **×**, Escap
 | Presets | **Default** (the session default, or the built-in look), **Publication** (white, black text and lines, Arial 16, no grid), **Bare** (no grid, axis lines or legend) |
 | Text | **Font**, **Font size**, **Text color**, **Plot title**, **Title size** |
 | Background | **Background** |
-| Axes | **Grid lines** (on by default), **Grid color**, **Grid line width**, **Axis lines**, **Axis color**, **Axis line width**, **Tick marks**, **Axis titles**, **Tick labels**, **Zero lines**, **Ticks per axis** (the count axis; a category axis keeps one tick per level) |
+| Axes | **Grid lines** (on by default), **Grid color**, **Grid line width**, **Axis lines**, **Axis color**, **Axis line width**, **Tick marks**, **Axis titles**, **Tick labels**, **Zero lines**, **Ticks per axis** (the count axis; a category axis keeps one tick per level). They act in 3D too, on the scene's three axes (the height axis for **Zero lines** and **Ticks per axis**). A control the plot cannot act on is greyed out with its reason: "This plot has no axes." (a pie, a Venn), "This plot has no legend.", "Not drawn in 3D." |
 | Legend | **Show legend**, **Title**, **Position** (right, bottom, top or left), **Space** (at most this share of the width for a legend beside the plot; longer labels are cut short, with the full name in hover), **Column gap**, **Columns**, **Entries, at most** (25) |
 | Margins | Room added on each side, in px |
 | Export | **PNG**, **SVG**, **JPEG**, **WEBP**, **Copy** (the image to the clipboard); **Width** and **Height** (empty: the size on screen), **2x resolution**; **Download CSV**, the plotted table |
@@ -53,12 +53,13 @@ leaves the panel's layout as it is and closes with its button, its **×**, Escap
 A legend with more levels than **Entries, at most** lists the first ones and a last line "+ 3 more"; every level is still
 drawn, and a click on an entry still hides its bars. A pie's slices listed this way are not hidden by a click.
 
-**Pop-overs.** **Choose levels**, the binning line and **Display ▾** open small windows over the plot. They never change the
+**Pop-overs.** **Choose levels**, the binning line and **Values ▾** open small windows over the plot. They never change the
 size of the panel or move the plot, and a change in one applies at once, as one undo step. **Escape**, a click outside or
 the **×** closes them, and **Escape** puts the focus back on the button that opened it. Only one is open at a time.
 
-**Display.** **Display ▾** holds how the data is drawn: the colour scale and palette, the density range, and the Cell points'
-size and opacity. It shows when a colour scale or a palette applies: a 2D histogram, a 2D density, a heatmap's number, an UpSet
+**Values.** **Values ▾** is named and laid out as the Cell-Gene Plot's (each range has a slider over its **Min** and **Max** boxes (drag it and the pop-over steps aside so you can see the plot; **Escape** puts it back), under **Map** a strip shows the map as drawn, low values left, and **Reverse** says which way it runs; beside the **Level palette** are chips of the colors the levels are drawn in; a z-score shows RdBu, reversed, as the plot draws it before you choose a map): a **Color map** section (**Map**, **Reverse**), a **Color range**
+section (**Min**, **Max**, **Center**), then the plot's own, the **Level palette**. It holds the colour scale and palette and the density range; the Cell points'
+size and opacity are in Plot Options, under **Points**. It shows when a colour scale or a palette applies: a 2D histogram, a 2D density, a heatmap's number, an UpSet
 coloured by Count, a fraction or a statistic, and any plot with a Color by. It holds the **Map** (Viridis by default), **Reverse**,
 **Min**, **Max** and **Center** of the scale (Center has no effect while both Min and Max are set), and the **Level palette**
 of a Color by's levels. **Reset** returns them all to the defaults. A box that is not set says "auto" with the value the plot
@@ -69,9 +70,9 @@ is then the cell count that gets the full colour of every level. For a 2D densit
 ```{figure} ../_static/screens/user-guide/count-display.png
 :class: screenshot
 :width: 35%
-:alt: The Display pop-over of a 2D histogram: a Color map section with Map Viridis and Reverse, and a Color range section with Min, Max and Center boxes that read the values drawn, and Reset.
+:alt: The Values pop-over of a 2D histogram: a Color map section with Map Viridis and Reverse, and a Color range section with Min, Max and Center boxes that read the values drawn, and Reset.
 
-**Display ▾** of a 2D histogram: the colour map and its range. An unset box says what the plot draws.
+**Values ▾** of a 2D histogram: the colour map and its range. An unset box says what the plot draws.
 ```
 
 **Colours.** The bars, slices and curves of a **Color by** input are in the colours of its levels: a column's stored
@@ -94,7 +95,7 @@ The nine modes, left to right and top to bottom: **Bar**, **Histogram**, **Pie**
 |---|---|---|---|
 | **Bar** | X (categorical or binned), Color by | Cells per level, and per level of Color by | Bars, vertical or horizontal |
 | **Histogram** | X numeric, Color by | As bar, 50 equal-width bins by default | Bars at their bins' values (or evenly, for log and other bins), without gaps, in the number's order; stacked, overlaid or filled |
-| **Pie** | Slices (categorical or binned) | Cells per level; the 12 largest are slices and the rest one more | A pie, or a ring. Printed numbers sit at one distance from the centre, the middle of a ring's band (three quarters of the radius, in a pie too), so **Ring** moves none of them; a slice under 3% of the cells shows its number in its hover only. **Names** prints each slice's category or bin name on it, above the number when both are shown (with **Labels** set to None, the names alone); a name longer than 18 characters is cut on the slice and whole in the hover. Slices that are categories take their level colours and are listed in the legend, which follows **Plot Options** (**Show legend**, position, columns and the entry cap). Slices that are bins of a number are coloured by the bin's value on the colour map of **Display ▾** (the bin's centre, or its order when the bins are drawn evenly: log, equal-count and manual bins), with a colour bar in place of the legend and **Min**, **Max** and **Center** boxes; **Slice colors** in **Display ▾** changes this to the level palette, which brings the legend back |
+| **Pie** | Slices (categorical or binned) | Cells per level; the 12 largest are slices and the rest one more | A pie, or a ring. Printed numbers sit at one distance from the centre, the middle of a ring's band (three quarters of the radius, in a pie too), so **Ring** moves none of them; a slice under 3% of the cells shows its number in its hover only. **Names** prints each slice's category or bin name on it, above the number when both are shown (with **Labels** set to None, the names alone); a name longer than 18 characters is cut on the slice and whole in the hover. Slices that are categories take their level colours and are listed in the legend, which follows **Plot Options** (**Show legend**, position, columns and the entry cap). Slices that are bins of a number are coloured by the bin's value on the colour map of **Values ▾** (the bin's centre, or its order when the bins are drawn evenly: log, equal-count and manual bins), with a colour bar in place of the legend and **Min**, **Max** and **Center** boxes; **Slice colors** in **Values ▾** changes this to the level palette, which brings the legend back |
 | **2D histogram** | X and Y numeric, Color by up to 8 levels | Cells per pair of bins, 100 × 100 by default, per level of Color by | Rectangles; with Color by, one layer per level |
 | **Heatmap** | X and Y (categorical or binned) | Cells per pair of levels | Rectangles, with values printed if asked |
 | **Density** | X numeric, Color by | 512 bins per level of Color by, smoothed in the browser | Curves |
@@ -142,6 +143,8 @@ the same either way. Pressing **Escape** in the binning control closes it. A den
 **Choose levels** on a categorical input keeps the levels you tick, in your order, and either counts the others as one
 level or leaves them out.
 
+When the input is a {doc}`cell-grouping`, a group that is turned off is not a level here: it has no bar, slice or row, every share is over the cells left, and **Choose levels** lists it apart, under "Turned off in 'Grouping 1'", with **Open grouping** ({ref}`grouping-off`). The input's **Names and order** section holds **Edit names and order…** and **Use this order in the grouping** ({ref}`grouping-order-plots`).
+
 ## Height and colour
 
 | Entry | Shows |
@@ -153,7 +156,7 @@ level or leaves them out.
 
 Axis titles name the source and layer ("Mean of Mrpl15 · logged_counts", "Fraction of cells shown").
 
-**Expressed above.** **Fraction of cells** and **Mean of expressing cells** count a cell when its value is above a threshold. When the bars are the groups of a Cell Grouping and the source is a gene of a layer, the threshold is the grouping's **Expressed above** (its **Methods ▾**): the box in the statistic's menu is empty and reads "auto (grouping: 1)", an edit of the grouping reaches the plot, and a value typed in the box overrides it for this plot only. For any other source (a column of numbers, a gene score) or any other axis, no grouping owns a threshold, so the box is the plot's own and empty means 0.
+**Expressed above.** **Fraction of cells** and **Mean of expressing cells** count a cell when its value is above a threshold. When the bars are the groups of a Cell Grouping and the source is a gene of a layer, the threshold is the grouping's **Expressed above** (its **Methods ▾**): the statistic's menu has no box and says "Expressed above 1, set in Grouping 1's Methods." (the name opens the grouping's Methods), an edit of the grouping reaches the plot, and **Use a different level here…** makes a value of the plot's own, shown as "Expressed above 2 here (Grouping 1 uses 1)." with **Change** and **Remove**. For any other source (a column of numbers, a gene score) or any other axis, no grouping owns a threshold, so the box is the plot's own and empty means 0.
 
 ## 3D
 
@@ -161,7 +164,7 @@ Axis titles name the source and layer ("Mean of Mrpl15 · logged_counts", "Fract
 the levels of the Color by. It is a view, not a mode, so the inputs, bins, levels, order and statistics stay as they are,
 and pressing **3D** again returns to the 2D plot. Turning it on or off is one step of **Undo**.
 
-- **Colour.** A bar has the colour its rectangle has in 2D: the same colour map, **Reverse** and range from **Display ▾**,
+- **Colour.** A bar has the colour its rectangle has in 2D: the same colour map, **Reverse** and range from **Values ▾**,
   and the same colour bar. A bar plot's bars are coloured by the value they show, on the scale, as a 2D histogram's are.
   Colouring by the **Most frequent level** draws each bar in that level's colour and lists the levels in the legend.
 - **3D height** appears under **Color** while 3D is on. **Same as Color**, the default, draws the colour's numbers as
@@ -178,8 +181,8 @@ and pressing **3D** again returns to the 2D plot. Turning it on or off is one st
   a **Color by**. In other modes **3D** is not shown, as the other mode-specific controls are not.
 - **The camera.** Turn, zoom and pan with the mouse. The view is kept with the plot (in links and panel sets) without a
   step of **Undo**; **Reset camera** in the plot's modebar (the strip of buttons at the top right of the plot) goes back to the default view.
-- **Plot Options** has a **3D** section while 3D is on: the bar footprint (0.5 to 1 of its cell), lighting, the axis box
-  and the height's title. **Export** greys out SVG in 3D ("3D exports as an image only."); PNG, JPEG and WEBP work.
+- **Plot Options** has a **3D** section while 3D is on, the same nine controls as the Cell-Gene Plot's: the labels' **Label side**, **Label justification**, **Label rotation** (with **Label angle**) and
+  **Label padding** (the names run outward from the plot and follow the camera while you turn it), then **Bar footprint** (0.5 to 1 of its cell), **Lighting**, **Axis box** and **Height title**. The height's values and title stand on the left edge as the Cell-Gene Plot's do. **Export** greys out SVG in 3D ("3D exports as an image only."); PNG, JPEG and WEBP work.
 - **Limit.** 3D draws at most 40,000 bars, by default (the cost limit `limits.bars_3d_max`, shared with the Cell-Gene Plot). Above that **3D** is greyed out and says why ("Use fewer bins."); a plot saved
   in 3D that has grown past it is drawn in 2D, and the strip says **2D** with the reason.
 
@@ -216,7 +219,7 @@ status line says why.
 With a **Color by** the default is *Filled isolines* with *Isolines*: each group in its own color, its bands stepping up
 from transparent, on **one set of density levels shared by all groups**, so a band means the same density in every
 group, and a group with little density stays faint beside a dense one. The layers blend where groups overlap. With one
-group the default is *Filled isolines* in a color map: **Display ▾** sets the map, **Reverse** and the **Min** and **Max**
+group the default is *Filled isolines* in a color map: **Values ▾** sets the map, **Reverse** and the **Min** and **Max**
 of the scale, and a color bar always shows the full scale, even when only isolines are drawn. Over *Density as opacity*, one group's filled isolines are drawn at
 reduced opacity so the image shows through. With **Scale curves by level size** off, each group's density has an area
 of 1; with it on, a group is weighted by its share of the cells. A link made with the earlier *As an image* or *contours*
@@ -227,8 +230,8 @@ density at a cell is read from the same smoothed grid the isolines come from, so
 positions of the cells are loaded as a Cell Plot loads them, so **X** and **Y** must be an obs column, an embedding, a
 gene or a gene score. The Color by can be an obs column of categories, a {doc}`cell-grouping` (each cell in its
 group's color), or a number, which each cell is binned into by the plot's own bin edges; for anything else the strip says
-what to change. The **Display ▾** pop-over holds the points' **Size** (1 to
-12 pixels, 3 by default) and **Opacity** (0.05 to 1, 1 by default, with or without a Color by); with a Color by, **Density as
+what to change. The **Points** section of Plot Options (after **Axes**) holds the points' **Point size (px)** (1 to
+12 pixels, 3 by default) and **Point opacity** (0.05 to 1, 1 by default, with or without a Color by); with a Color by, **Density as
 opacity** lets the points take the density as their opacity, up to that opacity. The **Density range** (**Min** and **Max**
 of the density) maps the opacity, spaces the isoline levels and steps the points alike, in every layer and every group. The plot draws at most 1,000,000 points: above that it draws a seeded
 random sample (the same cells each time) and the strip says "Cells drawn as points: 998,812 of a random sample of 1,000,000 of the 12,345,678 cells." The first number is the points on the plot: cells outside the density's range are not drawn
@@ -246,7 +249,7 @@ levels: with more, the plot is refused with **Remove Color by**.
 
 ## Sets: Venn and UpSet
 
-In the *Sets* modes, **Sets** replaces X and Y. **Add set ▾** offers:
+In the *Sets* modes, **Sets** replaces X and Y. **Add set ▾** is a button with a menu, as a Cell Grouping's **Add factor ▾** is, and each entry says after its name what it reads from:
 
 | Kind | A cell is in the set when |
 |---|---|
@@ -255,10 +258,17 @@ In the *Sets* modes, **Sets** replaces X and Y. **Add set ▾** offers:
 | **Levels of a column…** | Its category is one of those chosen |
 | **Condition on a number…** | Its value of a source is `>`, `≥`, `<` or `≤` a number |
 | **Group of a grouping…** | It is in that group of a {doc}`cell-grouping` |
+| **Neighbors of a cell…** | Its value in a cell's row of an obsp matrix is above zero: it is one of that cell's neighbors |
+
+**Neighbors of a cell…** takes what a Cell Grouping's factor of the same name takes: an obsp matrix and a cell name, with **Use focused cell**
+to fill the box. The set is the cells that have a value in that cell's row, which for a neighbor graph's connectivities or distances is the
+cell's neighbors; it is named "Neighbors of CELL0005 (connectivities)" until you rename it. It is refused on a dataset over
+`limits.obsp_source_max_cells` cells, in the same words as a Cell Grouping's Neighbors factor.
 
 Each set is one compact line, laid out like a level of a Cell Grouping: a **color swatch**, its **letter**, its name,
 its cells, its share of the cells shown (the splitting ratio, written as in the group list: "7.6%") and one **Remove**
-button. Click the swatch to pick a colour for the set; the Venn, the UpSet's set-size bars and the list all use it, and a
+button. A muted line under it says what the set reads from, by source type and name ("obs cell_type", "table Cell Table 1",
+"grouping Grouping 1"). Click the swatch to pick a colour for the set; the Venn, the UpSet's set-size bars and the list all use it, and a
 pick is one undo step that asks nothing of the server. Without a pick the sets take the colours of the Okabe and Ito
 palette in order, which tell apart under the common colour-vision differences, and then the Cell Grouping colours. Click
 the **letter** to open the set's definition (the column, the levels, the number or the group it is made from) in a
@@ -276,27 +286,32 @@ list: "Universe: the 8,090 cells shown. 3,402 are in no set."
 A Venn of three sets, with the set list above it and each region's count and fraction.
 ```
 
-**Venn** draws 2 or 3 sets as circles in the sets' colours, each labelled with its letter and name (cut short, in full when
-you point at it), with each region's count and fraction of the cells shown. Three controls sit in the row under the set list, where a
+**Venn** draws 2 or 3 sets as circles in the sets' colours, each labelled with its letter, its name (cut short, in full when
+you point at it) and its size ("A · in Old (6,671)"), with each region's count and fraction of the cells shown. Three controls sit in the row under the set list, where a
 pie's **Labels** and **Names** are:
 
-- **Labels** chooses what each region prints: **Count and fraction** (the default), **Count**, **Fraction** or **None**.
-- **Names** (on by default) prints each set's letter and name beside its circle; with it off, and **Labels** on None, the plot
+- **Labels** chooses what each region prints: **Count and fraction** (the default), **Count and %**, **Count**, **Fraction**, **%** or **None**. A percent has one decimal ("22.8%"), as in the group list.
+- **Names** (on by default) prints each set's letter, name and size beside its circle; with it off, and **Labels** on None, the plot
   shows the circles alone, and every region still names its sets, count and fraction when you point at it.
-- **Area reflects counts** (off by default) draws the plot to scale, an Euler diagram: each circle's area is in proportion to
-  its set's cells, and each overlap's area follows the cells in both. Two sets are exact. Three sets cannot always be drawn
-  exactly with circles, so the layout is an approximation, found by moving the circles until the drawn overlaps are as close
-  to the counted ones as they can be. When the largest difference between a region's share of the drawing and its share of
-  the cells in the sets is more than 0.05, a note under the plot says so ("Areas are approximate: largest
-  error 0.25 of the cells in the sets"). A region with no cells may vanish, which is correct. A region too small to hold
-  its label has none (the rule: the widest circle that fits inside the region is smaller than the label's height, or half its
-  width, at the size the plot is drawn); the hover still gives its count and fraction, and a larger panel shows more labels.
+- **Area reflects counts** (off by default) draws the plot to scale, an Euler diagram: the areas follow the counts of the
+  regions. One or two sets are exact. Three sets are fitted by moving and resizing the circles until the drawn regions are as close
+  to the counted ones as circles can be; the fit is the same for the same counts, and the picture is always laid out the same way,
+  A on the left, B on the right and C below, so switching the option off and on leaves each set on its side. A region with no cells is never drawn
+  with any area. A sentence under the plot always says how well the areas follow the counts: "Areas match the counts within 1% of the
+  cells in the sets.", or, when some regions are off, "Areas are approximate, within 4% of the cells in the sets. Drawn too large:
+  A only. Drawn too small: A and B only." A region drawn too large or too small carries a **†**, and the sentence begins "† marks a region drawn off scale." (only
+  when a † is shown); its hover gives the share of the area it is drawn with. A region that is too small to hold its count inside it shows the count on a line beside the diagram, so no
+  count is dropped. When circles can be laid out but cannot follow the counts well (more than 5% of the cells in the sets), the
+  strip says **Poor fit**, and **Show equal circles** turns the option off in one step you can undo. When some regions with cells
+  cannot be drawn at all, the strip says **Regions not drawn** and the sentence lists them with their cells. When no layout of circles
+  can draw the counts (for example a set that lies across two sets that do not overlap), the plot shows equal circles with the reason, and the
+  option stays on, so the picture to scale returns when the data allows. The labels follow the size of the plot when you resize it.
 
 Each change is one **Undo** step, a setting is kept in the link only when it is not the default, and SVG and PNG export draw
 the labels as shown. A link made before these controls draws as it did, with equal circles. **UpSet**
 draws 2 to 16 sets: each bar is an exclusive intersection, so every cell is counted in exactly one bar. The bars are one
 neutral colour; **Color** offers **None** (the default, one colour for every bar) and **Count**, which colours each bar by
-its count on the colour scale and shows a colour bar, besides a fraction or a statistic. **Display ▾** sets the map and range. **Sort** (**By size** or **By degree**), **Show top** (40 by default) and **Minimum size** choose
+its count on the colour scale and shows a colour bar, besides a fraction or a statistic. **Values ▾** sets the map and range. **Sort** (**By size** or **By degree**), **Show top** (40 by default) and **Minimum size** choose
 the bars, and the plot states the fraction of cells in the bars not shown. At 16 sets **Add set** is disabled: "UpSet
 shows up to 16 sets."
 

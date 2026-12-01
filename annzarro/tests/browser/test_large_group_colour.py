@@ -24,7 +24,7 @@ else:
 from annzarro.tests.browser import test_focus_outside_subset as _focus  # noqa: E402
 from annzarro.tests.browser.test_cell_group_plots import (  # noqa: E402
     C, CELL_TYPE, CONDITION, GA, GB, N, NONE, P, TYPES, _grouping, _legend, _menus, _notice, _open, _plot, _traces,
-    _pick, _wait_legend, _wait_notice, by)
+    _pick, _wait_legend, _wait_notice, by, served)
 from annzarro.tests.browser.test_cell_grouping_panel import _make_store  # noqa: E402
 from annzarro.tests.browser.test_memory_guard import until  # noqa: E402
 from annzarro.tests.browser.test_names_dataset_scope import _serve  # noqa: E402
@@ -96,20 +96,17 @@ def test_cells_in_no_group_read_not_in_any_group_in_large_plot_mode(page, large_
 def test_a_grouping_is_not_an_axis_of_a_large_plot(page, large_served):
     _open(page, large_served, {P: _plot(color=by(GA)), GA: _grouping()})
     _wait_legend(page, TYPES)
+    entry = """([t, a]) => { const o = [...document.querySelector(`${t} select.axis-type-select[data-axis="${a}"]`).options].find(o => o.value === 'grouping');
+        return o ? [o.disabled, o.getAttribute('title')] : null; }"""
+    # the `grouping` entry of the first select is greyed on x and y with the reason, and enabled on color
     for axis in ("x", "y"):
         _menus(page, axis)
-        page.select_option(f'{C} select.axis-type-select[data-axis="{axis}"]', "layer")
-        sel = f'{C} select.axis-column-select[data-axis="{axis}"]'
-        until(page, "([s]) => !!document.querySelector(s) && [...document.querySelector(s).options].some(o => o.value.includes('cell-group'))", [sel])
-        state = page.evaluate("""(s) => [...document.querySelector(s).options].filter(o => o.value.includes('cell-group'))
-            .map(o => [o.disabled, o.getAttribute('title')])""", sel)
-        assert state and all(d and t == "A grouping can color a large plot, not be one of its axes." for d, t in state), (axis, state)
-    # colour is the one axis a grouping has in large-plot mode
+        until(page, f"([t, a]) => {{ const f = {entry}; return !!f([t, a]) && f([t, a])[0] === true; }}", [C, axis])
+        state = page.evaluate(entry, [C, axis])
+        assert state == [True, "A grouping can color a large plot, not be one of its axes."], (axis, state)
     _menus(page, "color")
-    page.select_option(f'{C} select.axis-type-select[data-axis="color"]', "layer")
-    sel = f'{C} select.axis-column-select[data-axis="color"]'
-    until(page, "([s]) => !!document.querySelector(s) && [...document.querySelector(s).options].some(o => o.value.includes('cell-group'))", [sel])
-    assert page.evaluate("""(s) => [...document.querySelector(s).options].filter(o => o.value.includes('cell-group')).every(o => !o.disabled)""", sel)
+    assert page.evaluate(entry, [C, "color"])[0] is False, "colour is the one axis a grouping has in large-plot mode"
+    assert page.input_value(f'{C} select.axis-type-select[data-axis="color"]') == "grouping"
 
 
 # ------------------------------------------------------------------ 2. the memory guard
@@ -167,3 +164,87 @@ def test_codes_that_do_not_fit_are_refused_before_the_request_and_another_that_f
     assert page.evaluate(HELD) == before["held"] + N, "one byte a cell on the ledger"
     assert not [c for c in page.calls if c.get("partitionings") and c["partitionings"][0]["source"]["key"] == "cell_type"
                 and c["want"]["codes"]], "the refused grouping's codes were never asked for"
+
+
+def test_a_large_plot_does_not_draw_the_cells_of_a_group_that_is_off(page, large_served):
+    off = {"name": "NK cell", "key": ["c:NK cell"], "off": True}
+    _open(page, large_served, {P: _plot(color=by(GA)), GA: _grouping(groupOverrides=[off])}, open_ids=(P, GA))
+    _wait_legend(page, ["B cell"])
+    names = [t[0] for t in _traces(page)]
+    assert "NK cell" not in names and "Not in any group" not in names, names
+    drawn = page.evaluate("""(t) => { const gd = document.querySelector(t + ' .js-plotly-plot');
+        return gd.data.filter((d) => d.x && d.showlegend === false).reduce((n, d) => n + d.x.filter((v) => v !== null).length, 0); }""", C)
+    assert drawn == N - 200, (drawn, N)
+
+
+def test_a_large_plot_legend_follows_the_groupings_order(page, large_served):
+    # the order is the grouping's display order (T4), also after it is changed: the legend is its legendrank, not the reply's order
+    order = "([t]) => { const gd = document.querySelector(t + ' .js-plotly-plot'); return gd.data.map((d, i) => [d, i])" \
+            ".filter(([d]) => d.showlegend !== false).sort((a, b) => ((a[0].legendrank ?? 1000) - (b[0].legendrank ?? 1000)) || (a[1] - b[1])).map(([d]) => d.name); }"
+    _open(page, large_served, {P: _plot(color=by(GA)), GA: _grouping(order={"by": "name"})}, open_ids=(P, GA))
+    _wait_legend(page, TYPES)
+    assert _large(page)["large"]
+    assert page.evaluate(order, [C]) == sorted(TYPES)
+    page.evaluate("([id]) => window.PanelManager.getPanel(id).updateConfig({ order: { by: 'name', reverse: true } })", [GA])
+    until(page, "([t, f]) => { const gd = document.querySelector(t + ' .js-plotly-plot'); const p = gd.data.find((d) => d.name === f && d.showlegend !== false); return !!p && p.legendrank === 1; }",
+          [C, sorted(TYPES)[-1]])
+    assert page.evaluate(order, [C]) == sorted(TYPES, reverse=True)
+
+
+def test_a_large_plot_draws_the_groupings_top_group_last(page, large_served):
+    # operator (0.8.2), asked "the cell plot traces also follow this plotting order (as the legend)": "yes". The top group of the
+    # grouping's list is drawn on top: its points are the last point traces, after a load and after a reorder
+    last = "([t]) => { const gd = document.querySelector(t + ' .js-plotly-plot'); const p = gd.data.filter((d) => d.showlegend === false && d.legendgroup && d.legendgroup !== 'Not in any group');" \
+           " return p.length ? p[p.length - 1].name : null; }"
+    _open(page, large_served, {P: _plot(color=by(GA)), GA: _grouping(order={"by": "name"})}, open_ids=(P, GA))
+    _wait_legend(page, TYPES)
+    assert page.evaluate(last, [C]) == sorted(TYPES)[0]
+    page.evaluate("([id]) => window.PanelManager.getPanel(id).updateConfig({ order: { by: 'name', reverse: true } })", [GA])
+    until(page, "([t, f]) => { const gd = document.querySelector(t + ' .js-plotly-plot'); const p = gd.data.filter((d) => d.showlegend === false && d.legendgroup);"
+                " return p.length > 0 && p[p.length - 1].name === f; }", [C, sorted(TYPES)[-1]])
+
+
+def test_a_large_plot_hides_a_group_by_its_stored_key_with_a_restyle(page, large_served):
+    # the legend of a large plot is the Color row's stored hiddenLevels too, applied with a restyle: no request, no new points
+    from annzarro.tests.browser import test_cell_plot_levels as lv
+    _open(page, large_served, {P: _plot(color=by(GA)), GA: _grouping(order={"by": "name"})}, open_ids=(P, GA))
+    _wait_legend(page, TYPES)
+    assert _large(page)["large"]
+    keys = page.evaluate("""(t) => { const gd = document.querySelector(t + ' .js-plotly-plot'); return gd.data.filter((d) => d.meta === 'az-legend').map((d) => d.legendgroup); }""", C)
+    assert all(k.startswith('["c:') for k in keys), f"a group is known by its key: {keys}"
+    page.evaluate("""(t) => { const gd = document.querySelector(t + ' .js-plotly-plot'); window.__x = gd.data.find((d) => d.meta === 'az-points').x; }""", C)
+    asked = len(page.calls)
+    lv._legend_click(page, "NK cell")
+    until(page, "(t) => { const gd = document.querySelector(t + ' .js-plotly-plot'); return gd.data.some((d) => d.name === 'NK cell' && d.visible === 'legendonly'); }", C)
+    assert lv._stored(page) == ['["c:NK cell"]']
+    assert page.evaluate("""(t) => { const gd = document.querySelector(t + ' .js-plotly-plot'); return gd.data.find((d) => d.meta === 'az-points').x === window.__x; }""", C), "no new points"
+    assert len(page.calls) == asked, "no request"
+
+
+def test_a_hidden_list_means_the_same_in_a_regular_and_a_large_plot(page, large_served, served):
+    # one stored state in both modes (the lead's rule): hide a group in one, open the plot's stored config in the other, same group hidden
+    from annzarro.tests.browser import test_cell_plot_levels as lv
+    hidden = "(t) => { const gd = document.querySelector(t + ' .js-plotly-plot'); return gd.data.filter((d) => d.meta === 'az-legend' && d.visible === 'legendonly').map((d) => d.name).sort(); }"
+    config = "(id) => JSON.parse(JSON.stringify(window.PanelManager.getPanel(id).getConfig()))"
+    for first, second, label in ((served, large_served, "regular to large"), (large_served, served, "large to regular")):
+        _open(page, first, {P: _plot(color=by(GA)), GA: _grouping()}, open_ids=(P, GA))
+        _wait_legend(page, TYPES)
+        assert _large(page)["large"] is (first is large_served), label
+        lv._legend_click(page, "NK cell")
+        until(page, "(id) => (window.PanelManager.getPanel(id).getConfig().color.hiddenLevels || []).length === 1", P)
+        plot, grouping = page.evaluate(config, P), page.evaluate(config, GA)
+        _open(page, second, {P: plot, GA: grouping}, open_ids=(P, GA))
+        _wait_legend(page, TYPES)
+        assert _large(page)["large"] is (second is large_served), label
+        until(page, "([t]) => { const gd = document.querySelector(t + ' .js-plotly-plot'); return gd.data.some((d) => d.meta === 'az-legend' && d.visible === 'legendonly'); }", [C])
+        assert page.evaluate(hidden, C) == ["NK cell"], label
+
+
+def test_a_large_plot_says_how_many_cells_the_hidden_legend_entries_leave_undrawn(page, large_served):
+    from annzarro.tests.browser import test_cell_plot_levels as lv
+    _open(page, large_served, {P: _plot(color=by(GA)), GA: _grouping()}, open_ids=(P, GA))
+    _wait_legend(page, TYPES)
+    assert _large(page)["large"]
+    lv._legend_click(page, "NK cell")
+    until(page, "([t, s]) => [...document.querySelectorAll(t + ' .plot-status *')].some((e) => ((e.getAttribute('title') || '') + ' ' + (e.dataset.pop || '') + ' ' + e.textContent).includes(s))", [C, lv.SAYS])
+    assert "200" in page.evaluate(lv.STRIP, C)

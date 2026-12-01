@@ -12,7 +12,7 @@ import assert from 'node:assert/strict';
 
 const {
     autoRestoreMode, shouldAutoRestore, navigationType, cameFromOwnPage, sessionFingerprint, pushHistory, trimHistory, lastSessionList,
-    unfinishedReason, deadMarker, linkDidNotFinish, withDefaultSubset, sessionLabel, sessionSummary, unfinishedText,
+    unfinishedReason, deadMarker, linkDidNotFinish, withDefaultSubset, sessionLabel, lastSessionFileName, sessionSummary, unfinishedText,
     panelCount, hashString, MAX_SESSIONS, MAX_ENTRY_CHARS, MARKER_LIVE_MS
 } = await import('../../../static/js/utils/last-sessions.js');
 
@@ -179,6 +179,13 @@ test('with the default subset: the saved subset is dropped, nothing else, and th
     assert.equal(d.dataset, s.dataset);
 });
 
+test('a downloaded last session is named by its label, safe as a file name', () => {
+    const today = new Date(2026, 9, 17, 18, 0);
+    const e = { savedAt: new Date(2026, 9, 17, 14, 32).getTime() };
+    assert.equal(lastSessionFileName(e, 0, today), 'Last_session_autosaved_14-32');
+    assert.equal(lastSessionFileName({ savedAt: new Date(2026, 9, 12, 9, 5).getTime() }, 1, today), 'Earlier_session_autosaved_12_Oct_09-05');
+});
+
 test('the words: label by time (and date on another day), dataset and panels, why it did not finish', () => {
     const today = new Date(2026, 9, 17, 18, 0);
     const e = { savedAt: new Date(2026, 9, 17, 14, 32).getTime(), dataset: 'tahoe_95.6M.zarr', panels: 4 };
@@ -193,4 +200,14 @@ test('the words: label by time (and date on another day), dataset and panels, wh
     assert.match(unfinishedText({ reason: 'ended' }), /^Did not finish loading: the tab ended .*default subset/);
     assert.match(unfinishedText({ reason: 'memory' }), /ran out of browser memory/);
     assert.equal(unfinishedText(null), '');
+});
+
+test('a panel set card says "Date unknown" for a time that is missing or unreadable, never "Invalid Date"', async () => {
+    const { panelSetDateText, panelSetDayText } = await import('../../../static/js/utils/panelset-date.js');
+    for (const bad of [undefined, null, '', 'not a date', NaN]) {
+        assert.equal(panelSetDateText(bad, 'en-GB'), 'Date unknown', String(bad));
+        assert.equal(panelSetDayText(bad, 'en-GB'), 'Date unknown', String(bad));
+    }
+    assert.match(panelSetDateText('2026-10-17T14:32:00', 'en-GB'), /^17\/10\/2026 14:32$/);
+    assert.equal(panelSetDayText('2026-10-17T14:32:00', 'en-GB'), '17/10/2026');
 });

@@ -81,32 +81,30 @@ test('the exact intersection area agrees with a count of grid points, for two an
     }
 });
 
-test('three sets: the largest error of a region stays within 3.5 percentage points on the fixtures, and every circle is its set\'s size', () => {
+test('three sets: the largest error of a region stays within 3.5 percentage points on the fixtures, the same counts give the same drawing', () => {
     for (const [name, counts] of Object.entries(FIXTURES)) {
         const layout = E.eulerLayout(3, (code) => counts[code - 1]);
         assert.ok(layout.error <= 0.035, `${name}: largest error ${(layout.error * 100).toFixed(2)} points`);
         assert.equal(layout.exact, false);
-        const sizes = [0, 1, 2].map(s => counts.reduce((a, n, i) => a + ((i + 1) & (1 << s) ? n : 0), 0));
-        const biggest = maxOf(sizes);
-        layout.circles.forEach((c, s) => assert.ok(Math.abs(c.r - Math.sqrt(sizes[s] / biggest)) < 1e-12, `${name} circle ${s}`));
         // the same counts give the same drawing
         assert.deepEqual(E.eulerLayout(3, (code) => counts[code - 1]).circles, layout.circles);
     }
 });
 
-test('three sets that cannot be drawn with circles report a large error, and the drawing says so under the plot', () => {
+test('three sets that cannot be drawn with circles report a large error and are drawn as equal circles with the reason; a close drawing says how close', () => {
     const layout = E.eulerLayout(3, (code) => IMPOSSIBLE[code - 1]);
-    assert.ok(layout.error > 0.1, `error ${layout.error}`);
-    const note = (fig) => fig.layout.annotations.find(a => a.text.startsWith('Areas are approximate'));
+    assert.ok(layout.diagError > 0.1, `error ${layout.diagError}`);
+    assert.equal(layout.outcome, 'none');
+    const said = (fig) => fig.layout.annotations.find(a => a.yref === 'paper' && a.yanchor === 'top');
     const bad = D.buildFigure(plotOf(IMPOSSIBLE), LIGHT, { proportional: true });
-    assert.match(note(bad).text, /^Areas are approximate: largest error [\d.]+ of the cells in the sets$/);
-    assert.equal(note(bad).yref, 'paper');
-    assert.equal(note(bad).yanchor, 'top', 'under the plot');
+    assert.match(said(bad).text.replace(/<br>/g, ' '), /^Areas cannot follow these counts: .+\. Showing equal circles\.$/);
+    assert.equal(said(bad).yanchor, 'top', 'under the plot');
+    assert.deepEqual(bad.layout.xaxis.range, [-2.4, 2.4], 'equal circles');
     for (const counts of Object.values(FIXTURES)) {
-        assert.equal(note(D.buildFigure(plotOf(counts), LIGHT, { proportional: true })), undefined, 'a close drawing has no note');
+        assert.match(said(D.buildFigure(plotOf(counts), LIGHT, { proportional: true })).text, /^(† marks a region drawn off scale\. )?Areas (match|are approximate)/, 'a drawing always says how close it is');
     }
-    assert.equal(note(D.buildFigure(plotOf(IMPOSSIBLE), LIGHT)), undefined, 'the fixed layout has no note');
-    assert.equal(note(D.buildFigure(plotOf([700, 300, 200], 2), LIGHT, { proportional: true })), undefined, 'two sets are exact');
+    assert.equal(said(D.buildFigure(plotOf(IMPOSSIBLE), LIGHT)), undefined, 'the fixed layout has no sentence');
+    assert.equal(said(D.buildFigure(plotOf([700, 300, 200], 2), LIGHT, { proportional: true })).text, 'Areas match the counts.', 'two sets are exact');
 });
 
 test('proportional circles have areas in proportion to the sets, and a region without cells has no label', () => {
@@ -135,14 +133,15 @@ test('proportional labels sit inside exactly the circles of their region', () =>
     }
 });
 
-test('a region too small to hold its label loses the label and keeps its hover, by the plot\'s size', () => {
+test('a region too small to hold its label inside goes on a leader line and keeps its hover, by the plot\'s size', () => {
     const plot = plotOf([10000, 10000, 5000, 10000, 5000, 5000, 1]);
-    const wide = D.buildFigure(plot, LIGHT, { proportional: true, width: 1600, height: 1200 }).data[0];
-    const narrow = D.buildFigure(plot, LIGHT, { proportional: true, width: 300, height: 220 }).data[0];
-    assert.ok(wide.text.filter(Boolean).length > narrow.text.filter(Boolean).length, 'a larger plot holds more labels');
-    assert.equal(narrow.text[6], '', 'the one-cell triple overlap has no room at 300 px');
-    assert.equal(narrow.hovertext.length, 7, 'every region keeps its hover');
-    assert.ok(narrow.hovertext[6].includes('1 cells'));
+    const wide = D.buildFigure(plot, LIGHT, { proportional: true, width: 1600, height: 1200 });
+    const narrow = D.buildFigure(plot, LIGHT, { proportional: true, width: 150, height: 130 });
+    const inside = (fig) => fig.data[0].text.filter(Boolean).length;
+    assert.ok(inside(wide) > inside(narrow), 'a larger plot holds more labels inside');
+    assert.ok(narrow.layout.annotations.filter(a => a.showarrow).length > wide.layout.annotations.filter(a => a.showarrow).length, 'a small one puts them on leaders');
+    assert.equal(narrow.data[0].hovertext.length, 7, 'every region keeps its hover');
+    assert.ok(narrow.data[0].hovertext[6].includes('1 cells'));
 });
 
 test('label modes: names off, and count, share, both or none in each region', () => {
@@ -154,9 +153,9 @@ test('label modes: names off, and count, share, both or none in each region', ()
     for (const proportional of [false, true]) {
         const texts = (labels) => D.buildFigure(plot, LIGHT, { labels, proportional }).data[0].text;
         assert.ok(texts('none').every(t => t === ''));
-        assert.ok(texts('count').filter(Boolean).every(t => /^[\d,]+$/.test(t)));
-        assert.ok(texts('share').filter(Boolean).every(t => /^[\d.<]+$/.test(t)));
-        assert.ok(texts('both').filter(Boolean).every(t => /^[\d,]+<br>[\d.<]+$/.test(t)));
+        assert.ok(texts('count').filter(Boolean).every(t => /^[\d,]+\u2020?$/.test(t)));
+        assert.ok(texts('share').filter(Boolean).every(t => /^[\d.<]+\u2020?$/.test(t)));
+        assert.ok(texts('both').filter(Boolean).every(t => /^[\d,]+(\u2020?<br>[\d.<]+|)\u2020?$/.test(t)));
         assert.ok(texts('count').filter(Boolean).length >= 5);
     }
     // the cells in no set are still stated, whatever the labels

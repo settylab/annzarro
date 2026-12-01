@@ -11,6 +11,7 @@ import json
 import urllib.parse
 
 import pytest
+from annzarro.tests.browser.test_memory_guard import until  # noqa: E402
 
 from annzarro.tests.browser.test_large_plot_subset_roundtrip import STORE, server, GD, playwright  # noqa: F401
 
@@ -88,8 +89,8 @@ def test_hidden_category_is_not_hoverable_or_clickable(page, server):
         const item = Array.from(g.querySelectorAll('.legend .traces')).find(n => n.textContent.trim() === group);
         item.querySelector('.legendtoggle').dispatchEvent(new MouseEvent('mouseup', {bubbles: true}));
     }""" % GD, spot["group"])
-    page.wait_for_function("""(group) => { const g = document.querySelector('%s');
-        return g.data.some(t => t.legendgroup === group && t.visible === 'legendonly'); }""" % GD, arg=spot["group"], timeout=10000)
+    until(page, """(group) => { const g = document.querySelector('%s');
+        return g.data.some(t => t.legendgroup === group && t.visible === 'legendonly'); }""" % GD, spot["group"], timeout=10)
 
     # where only its hidden points are: nothing to hover, nothing to focus
     page.mouse.move(spot["x"] + 300, spot["y"] + 200)

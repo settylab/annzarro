@@ -20,7 +20,7 @@
  */
 import { VOCABULARY } from '../../utils/vocabulary.js';
 import { describeSource, durationText, timeLeftText, queueOf, isCostRefusal, startLimitText } from '../../utils/source-notices.js';
-import { matrixLimits } from '../../utils/cell-gene-model.js';
+import { matrixLimits, restCounts, fewCells, MOMENT_STRIDE } from '../../utils/cell-gene-model.js';
 import { GROUPING_LIMITS } from '../../utils/cell-grouping.js';
 import { compactCount, exactCount } from '../../utils/coverage.js';
 
@@ -272,4 +272,39 @@ export function createChecklist({ D, on }) {
             genes.dataset.done = done.genes ? 'true' : 'false';
         }
     };
+}
+
+// ================================================================================================ Mean difference vs. rest
+
+/**
+ * What the strip says while Color or Height is Mean difference vs. rest (A5 P1): the counts of each side are the reply's, so
+ * the sentences are the same for every gene. The rest of a group is every other group the plot draws: a group that is turned off is in no rest.
+ * @param {{stats: Array<?string>, groups: Array<{n: number}>, names: string[], threshold: number, factors: number, title: string}} opts
+ *   `stats`: the Color and Height statistics; `threshold`: the grouping's small-group threshold; `factors`: how many factors
+ *   the grouping has; `title`: the grouping's title; `off`: the groups turned off, `{groups, cells}` or null (the groups given are the ones that are on) rest)
+ * @returns {{few: ?Object, noRest: ?Object, rest: ?string}} tags for `setStatusTag` (`few` and `noRest`) and the sentence for the statistic button
+ */
+export function vsRestNotes({ stats, groups, names, threshold, factors, title, off = null }) {
+    const none = { few: null, noRest: null, rest: null };
+    if (!stats.includes('mean_vs_rest') || !groups.length) return none;
+    const V = VOCABULARY.cellGene.vsRest;
+    const moments = new Float64Array(groups.length * MOMENT_STRIDE);
+    groups.forEach((g, i) => { moments[i * MOMENT_STRIDE] = g.n; });
+    const counts = restCounts(moments, groups.length);
+    const few = fewCells(moments, groups.length, threshold);
+    let fewTag = null;
+    if (few.length) {
+        const g = few[0];
+        const text = few.length > 1 ? V.fewMany(few.length, threshold)
+            : (counts.n[g] < threshold ? V.few(names[g] || '', exactCount(counts.n[g])) : V.fewRest(names[g] || '', exactCount(counts.rest[g])));
+        fewTag = { text: V.fewTag, title: text, severity: 'warning', pop: { text } };
+    }
+    const withCells = groups.map((g, i) => (g.n > 0 ? i : -1)).filter((i) => i >= 0);
+    const noRest = withCells.length === 1
+        ? { text: V.noRestTag, title: V.noRest(names[withCells[0]] || ''), pop: { text: V.noRest(names[withCells[0]] || '') } } : null;
+    const anyOff = !!(off && off.groups > 0);
+    let rest = null;
+    if (factors >= 2 && withCells.length > 1) rest = anyOff ? V.whatRestOn(withCells.length - 1, title) : V.whatRest(withCells.length - 1, title);
+    else if (factors < 2 && anyOff) rest = V.restOff(off.groups, off.cells);
+    return { few: fewTag, noRest, rest };
 }

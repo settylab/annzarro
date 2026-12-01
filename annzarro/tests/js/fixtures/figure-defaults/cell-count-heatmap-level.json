@@ -1,0 +1,174 @@
+{
+ "data": [
+  {
+   "type": "heatmap",
+   "x": [
+    0,
+    1
+   ],
+   "y": [
+    0,
+    1
+   ],
+   "z": [
+    [
+     0,
+     1
+    ],
+    [
+     0,
+     null
+    ]
+   ],
+   "hovertext": [
+    [
+     "p × u<br>Cells: 4<br>Share: 0.4<br>A: 0.75",
+     "q × u<br>Cells: 4<br>Share: 0.4<br>B: 1"
+    ],
+    [
+     "p × v<br>Cells: 2<br>Share: 0.2<br>A: 0.5",
+     "q × v<br>Cells: 0<br>Share: 0"
+    ]
+   ],
+   "hoverinfo": "text",
+   "hoverongaps": false,
+   "colorscale": [
+    [
+     0,
+     "#1f77b4"
+    ],
+    [
+     0.5,
+     "#1f77b4"
+    ],
+    [
+     0.5,
+     "#ff7f0e"
+    ],
+    [
+     1,
+     "#ff7f0e"
+    ]
+   ],
+   "zmin": -0.5,
+   "zmax": 1.5,
+   "showscale": false
+  },
+  {
+   "type": "scatter",
+   "mode": "markers",
+   "x": [
+    null
+   ],
+   "y": [
+    null
+   ],
+   "name": "A",
+   "hoverinfo": "skip",
+   "marker": {
+    "symbol": "square",
+    "size": 10,
+    "color": "#1f77b4"
+   }
+  },
+  {
+   "type": "scatter",
+   "mode": "markers",
+   "x": [
+    null
+   ],
+   "y": [
+    null
+   ],
+   "name": "B",
+   "hoverinfo": "skip",
+   "marker": {
+    "symbol": "square",
+    "size": 10,
+    "color": "#ff7f0e"
+   }
+  }
+ ],
+ "layout": {
+  "paper_bgcolor": "rgba(0,0,0,0)",
+  "plot_bgcolor": "#ffffff",
+  "font": {
+   "color": "#000000",
+   "family": "\"Open Sans\", verdana, arial, sans-serif",
+   "size": 12
+  },
+  "uniformtext": {
+   "mode": "hide",
+   "minsize": 8
+  },
+  "margin": {
+   "l": 60,
+   "r": 20,
+   "t": 20,
+   "b": 50
+  },
+  "showlegend": true,
+  "legend": {
+   "title": {
+    "text": "s"
+   }
+  },
+  "xaxis": {
+   "color": "#000000",
+   "gridcolor": "#e6e6e6",
+   "zerolinecolor": "#cccccc",
+   "automargin": true,
+   "title": {
+    "text": "a"
+   },
+   "tickmode": "array",
+   "tickvals": [
+    0,
+    1
+   ],
+   "ticktext": [
+    "p",
+    "q"
+   ],
+   "gridwidth": 1,
+   "showline": false
+  },
+  "yaxis": {
+   "color": "#000000",
+   "gridcolor": "#e6e6e6",
+   "zerolinecolor": "#cccccc",
+   "automargin": true,
+   "title": {
+    "text": "b"
+   },
+   "tickmode": "array",
+   "tickvals": [
+    0,
+    1
+   ],
+   "ticktext": [
+    "u",
+    "v"
+   ],
+   "autorange": "reversed",
+   "gridwidth": 1,
+   "showline": false
+  },
+  "modebar": {
+   "bgcolor": "rgba(0, 0, 0, 0)",
+   "color": "rgba(0, 0, 0, 0.55)",
+   "activecolor": "#000000"
+  },
+  "meta": {
+   "azLegendPosition": "right",
+   "azLegendColumns": 1,
+   "azLegendGap": 24
+  }
+ },
+ "legendShown": {
+  "entries": 2,
+  "shown": 2,
+  "more": 0,
+  "proxies": false
+ }
+}

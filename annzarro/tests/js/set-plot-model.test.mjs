@@ -243,12 +243,25 @@ test('a set\'s kind and its row text (UX 4.6)', () => {
     assert.equal(S.setText(table, {}), 'in t1', 'a table not known any more is named by its id');
 });
 
+test('Neighbors of a cell is a set of the cells with a value in the cell\'s obsp row (0.8.2)', () => {
+    const set = S.neighborsSet('connectivities', 'CELL0005');
+    assert.deepEqual(set, { source: { type: 'obsp', key: 'connectivities', column: 'CELL0005' }, member: { op: '>', value: 0 } });
+    assert.equal(S.setKind(set, STRUCTURE), 'neighbors');
+    assert.equal(S.setText(set, {}), 'Neighbors of CELL0005 (connectivities)');
+    assert.equal(S.setText({ ...set, name: 'my cells' }, {}), 'my cells');
+    assert.deepEqual(S.memberOnWire(set), { op: '>', value: 0 }, 'the request carries the member as it is');
+    assert.equal(S.setKind({ source: set.source, member: { op: '>', value: 0.5 } }, STRUCTURE), 'condition', 'a threshold above zero is a condition on the row');
+    assert.equal(S.setKind({ source: { type: 'obs', key: 'pseudotime' }, member: { op: '>', value: 0 } }, STRUCTURE), 'condition', 'only an obsp row is Neighbors');
+    assert.ok(S.SET_KINDS.includes('neighbors'));
+    assert.deepEqual(W.kindSources.neighbors, 'obsp');
+});
+
 test('Add set stops at 16, with the reason', () => {
     assert.deepEqual(S.canAddSet({ sets: setsOf(15) }), { ok: true });
     assert.deepEqual(S.canAddSet({ sets: setsOf(16) }), { ok: false, reason: 'UpSet shows up to 16 sets.' });
     assert.deepEqual(S.canAddSet({}), { ok: true });
     assert.deepEqual([...S.SET_KINDS].map((k) => W.kinds[k]),
-        ['Cell table…', 'Boolean column…', 'Levels of a column…', 'Condition on a number…', 'Group of a grouping…']);
+        ['Cell table…', 'Boolean column…', 'Levels of a column…', 'Condition on a number…', 'Group of a grouping…', 'Neighbors of a cell…']);
 });
 
 test('a menu that picks the panel behind a set marks a choice that would close a loop, with the reason', async () => {
@@ -305,6 +318,37 @@ test('levels of a column: the ids the route sends are used as they are, so a 2**
     assert.deepEqual(S.categoryChoices([3, 'x']).ids, ['c:3', 'c:x']);
 });
 
+test('a set that is off is left out of the plot: each region left is the sum of the regions that differed only in it', () => {
+    const k = 3;
+    const cells = randomCells(2000, k, 91);
+    const config = { version: 1, mode: 'venn', sets: setsOf(k) };
+    const table = tableOf(config, setsGrid(cells, k));
+    const full = S.setPlotModel(config, table, { names: ['a', 'b', 'c'] });
+    const left = S.setPlotModel(config, table, { names: ['a', 'b', 'c'], states: ['ok', 'off', 'ok'] });
+    assert.deepEqual(left.sets.map((x) => [x.index, x.letter, x.name]), [[0, 'A', 'a'], [2, 'B', 'c']], 'the sets drawn keep their place in the config; letters follow what is drawn');
+    assert.equal(left.regions.length, 3, '2^2 - 1 regions of a Venn of two sets');
+    const fullBy = new Map(full.regions.map((r) => [Array.from(r.key).join(''), r.count]));
+    // region (a, c) = (1,0,1) + (1,1,1): the cells of both a and c, whatever b says
+    const want = (a, c) => [0, 1].reduce((sum, b) => sum + (fullBy.get(`${a}${b}${c}`) || 0), 0);
+    const got = new Map(left.regions.map((r) => [Array.from(r.key).join(''), r.count]));
+    assert.equal(got.get('10'), want(1, 0));
+    assert.equal(got.get('01'), want(0, 1));
+    assert.equal(got.get('11'), want(1, 1));
+    assert.equal(left.sets[0].size, cells.filter((c) => c[0]).length);
+    assert.equal(left.sets[1].size, cells.filter((c) => c[2]).length);
+    assert.equal(left.inNone, cells.filter((c) => !c[0] && !c[2]).length, 'cells only in the set that is off are in no set drawn');
+    assert.equal(left.universe, full.universe, 'the universe is the cells shown');
+    // one set left, and none left
+    assert.equal(S.setPlotModel(config, table, { names: ['a', 'b', 'c'], states: ['off', 'ok', 'off'] }).sets.length, 1);
+    const none = S.setPlotModel(config, table, { names: ['a', 'b', 'c'], states: ['off', 'off', 'off'] });
+    assert.deepEqual([none.sets.length, none.regions.length], [0, 0]);
+    // an UpSet lists the merged regions with their counts, and a count colour follows
+    const up = { ...config, mode: 'upset', top: 65535, value: { kind: 'count' } };
+    const upLeft = S.setPlotModel(up, tableOf(up, setsGrid(cells, k)), { names: ['a', 'b', 'c'], states: ['ok', 'off', 'ok'] });
+    assert.deepEqual(upLeft.regions.map((r) => r.count).sort(), [want(1, 0), want(0, 1), want(1, 1)].filter((n) => n > 0).sort());
+    assert.ok(upLeft.regions.every((r) => r.color === r.count), 'the colour is the merged count');
+});
+
 // --- where a group set stands (SHR-38, UX 2.8) -----------------------------------------------------------------------
 
 /** A grouping's groups by key with their default labels, as group-sources.js `labelsOf` gives them. */
@@ -354,6 +398,17 @@ test('several group sets changed at once are one line, Keep all and Review; a ke
         { count: 2, text: '2 groups have changed after the subset changed.', actions: ['Keep all', 'Review'] });
     assert.equal(out.rows[2].note.text, "'x ≥ 1' is no longer a group of 'Grouping 1'.");
     assert.deepEqual(out.rows[2].note.actions.map((a) => a.label), ['Choose another']);
+});
+
+test('a group set whose group is turned off says Group off with Choose another and is not drawn; the others stay ok', () => {
+    const sets = [groupSet(['bin:0'], ['x < 0.5']), groupSet(['bin:1'], ['x 0.5 to 1'])];
+    const ctx = { ...statesCtx({ g1: labelled([[['bin:0'], ['x < 0.5']], [['bin:1'], ['x 0.5 to 1']]]) }), offOf: () => new Set([JSON.stringify(['bin:1'])]) };
+    const out = S.setStates(sets, ctx);
+    assert.deepEqual(out.rows.map((r) => r.state), ['ok', 'off']);
+    assert.equal(out.rows[1].note.tag, 'Group off');
+    assert.equal(out.rows[1].note.text, "'x 0.5 to 1' is turned off in 'Grouping 1'.");
+    assert.deepEqual(out.rows[1].note.actions.map((a) => a.label), ['Choose another']);
+    assert.equal(S.setStates(sets, { ...ctx, offOf: () => new Set() }).rows[1].state, 'ok', 'turned on again: ok, with no step in between');
 });
 
 test('a group whose grouping has no groups here yet is ok until it has; toggling back clears the change silently', () => {

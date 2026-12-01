@@ -1,0 +1,113 @@
+/* The opener's "Current panels": one row per panel (static/js/ui/panel-entry.js, selection-tile.js).
+   Tokens only (theme.css): no color literal here. No fixed height anywhere: a name of any length fits. */
+
+.source-selection-grid { display: flex; flex-direction: column; gap: 0.5rem; }
+
+.panel-entry-tools { display: flex; margin-bottom: 0.5rem; }
+.panel-filter {
+    flex: 1 1 auto; min-width: 0; height: 2rem; padding: 0 0.625rem;
+    border: 1px solid var(--az-control-border); border-radius: 0.25rem;
+    background: var(--az-surface); color: var(--az-text); font-size: 0.8125rem;
+}
+.panel-filter:focus-visible { outline: 2px solid var(--az-focus-border); outline-offset: 1px; }
+.panel-filter[hidden] { display: none; }
+
+.panel-group-head {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+    gap: 0.25rem 0.5rem; margin: 0.25rem 0 0.4rem;
+}
+.panel-group-head h4 {
+    margin: 0; font-size: 0.75rem; font-weight: 600; letter-spacing: 0.04em;
+    text-transform: uppercase; color: var(--az-text-2);
+}
+.panel-group-head .clear-closed-panels-btn { margin: 0; }
+.panel-clear-park { display: none; }
+.panel-group-more { align-self: flex-start; margin-top: 0.5rem; }
+.panel-entry-empty { color: var(--az-text-2); font-size: 0.8125rem; padding: 0.25rem 0; }
+.panel-entry-status {
+    position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden;
+    clip-path: inset(50%); white-space: nowrap; border: 0;
+}
+
+.panel-entry-list {
+    list-style: none; margin: 0; padding: 0; display: grid; gap: 0.5rem;
+    grid-template-columns: repeat(auto-fill, minmax(min(17rem, 100%), 1fr));
+}
+
+.panel-entry {
+    container-type: inline-size;
+    display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 0.625rem; align-items: start;
+    position: relative; box-sizing: border-box; min-height: 44px; height: auto; min-width: 0;
+    padding: 0.5rem 0.5rem 0.5rem 0.625rem;
+    border: 1px solid var(--az-border); border-radius: 0.375rem;
+    background: var(--az-surface); color: var(--az-text); cursor: pointer;
+    box-shadow: none; transform: none; transition: border-color 0.15s;
+}
+.panel-entry[hidden] { display: none; }
+.panel-entry:hover, .panel-entry:focus-within { border-color: var(--az-link-alt); box-shadow: none; transform: none; }
+.panel-entry--closed, .panel-entry.closed-panel { background: var(--az-surface-2); border-style: dashed; border-color: var(--az-border); }
+.panel-entry--closed:hover, .panel-entry.closed-panel:hover,
+.panel-entry--closed:focus-within, .panel-entry.closed-panel:focus-within { background: var(--az-surface-2); border-color: var(--az-link-alt); }
+
+.panel-entry__icon {
+    width: 2rem; height: 2rem; display: flex; align-items: center; justify-content: center;
+    font-size: 1.15rem; color: var(--az-text-2); background: var(--az-surface-3); border-radius: 0.375rem;
+}
+.panel-entry--closed .panel-entry__icon { color: var(--az-muted); background: transparent; border: 1px dashed var(--az-border-strong); }
+.panel-entry__text { min-width: 0; }
+.panel-entry__title {
+    font-weight: 500; line-height: 1.25; text-align: left;
+    display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2;
+    overflow: hidden; overflow-wrap: anywhere; word-break: normal; line-break: auto; hyphens: none;
+}
+.panel-entry__meta {
+    font-size: 0.75rem; line-height: 1.3; color: var(--az-text-2); margin-top: 0.125rem;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.panel-entry__meta:empty { display: none; }
+.panel-entry__actions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 0.25rem; align-items: center; margin-top: 0.375rem; }
+.pe-btn {
+    box-sizing: border-box; height: 28px; min-width: 28px; padding: 0 0.5rem;
+    border: 1px solid var(--az-control-border); border-radius: 0.25rem;
+    background: var(--az-surface); color: var(--az-text); font-size: 0.8rem; line-height: 1;
+    display: inline-flex; align-items: center; justify-content: center; gap: 0.3rem; white-space: nowrap; cursor: pointer;
+}
+.pe-btn:hover:not(:disabled) { border-color: var(--az-link-alt); }
+.pe-btn:disabled { opacity: 0.55; cursor: not-allowed; }
+.pe-btn--icon { padding: 0; width: 28px; color: var(--az-text-2); }
+.pe-btn--primary { background: var(--az-ok-bg); color: var(--az-ok-text); border-color: var(--az-ok-border); }
+.pe-btn--danger { color: var(--az-danger-text); }
+.pe-btn:focus-visible { outline: 2px solid var(--az-focus-border); outline-offset: 1px; }
+/* the delete button asks "Delete?" on a first press when the panel is in use (selection-tile.js _armDelete) */
+.pe-btn.tile-delete-armed { width: auto; padding: 0 0.5rem; background: var(--az-danger-bg); color: var(--az-danger-text); border-color: var(--az-danger-border); }
+.panel-entry.is-delete-armed .panel-closed-btn { visibility: hidden; }
+.delete-panel-question, .panel-entry .memory-note { grid-column: 1 / -1; margin-top: 0.25rem; font-size: 0.75rem; color: var(--az-danger-text); }
+
+/* a row too narrow for four buttons shows the first as its icon (its name stays in aria-label and title) */
+@container (max-width: 14rem) {
+    .pe-btn--primary .pe-btn__label { display: none; }
+    .pe-btn--primary { width: 28px; padding: 0; }
+}
+
+.panel-entry.memory-blocked { opacity: 1; cursor: default; }
+
+/* Go to: the panel's tile pulses once; with reduced motion the outline stands still for a moment */
+.tile.tile-revealed { outline: 2px solid var(--az-link-alt); outline-offset: 2px; animation: tile-reveal 1.2s ease-out 1; }
+@keyframes tile-reveal {
+    0%, 60% { outline-color: var(--az-link-alt); }
+    100% { outline-color: transparent; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .tile.tile-revealed { animation: none; }
+}
+
+.panel-group-head .btn:focus-visible, .panel-group-more:focus-visible { outline: 2px solid var(--az-focus-border); outline-offset: 1px; }
+
+/* the Details pop-over's body (panelDetails) */
+.pe-info { font-size: 0.8125rem; color: var(--az-text); }
+.pe-info h5 { font-size: 0.6875rem; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--az-text-2); margin: 0.6rem 0 0.2rem; }
+.pe-info dl { display: grid; grid-template-columns: 6.5rem minmax(0, 1fr); gap: 0.15rem 0.5rem; margin: 0; }
+.pe-info dt { color: var(--az-text-2); font-weight: 400; }
+.pe-info dd { margin: 0; overflow-wrap: anywhere; }
+.pe-info__missing { color: var(--az-warn-text); }
+.pe-info__note { color: var(--az-text-2); margin: 0.5rem 0 0; }

@@ -362,3 +362,189 @@ def test_a_group_the_grouping_does_not_have_is_a_422_when_known_and_an_error_fra
     assert frames[-1]["type"] == "error" and frames[-1]["reason"] == "group_missing" and blocks == {}
     resp = post(client, layout, genes(group=["c:Nobody"]))                 # now a hit: refused before the stream
     assert resp.status_code == 422 and resp.get_json()["reason"] == "group_missing"
+
+
+# --- the universe of a group (A5 P2a) -------------------------------------------------------------------------------
+
+def settled(layout, name):
+    """The store at ``name`` as a store written long ago (the moments file sums only chunks older than its racy window)."""
+    from annzarro.tests.core.moments_helpers import settle
+    path = str(layout / "data" / name)
+    settle(path)
+    return name
+
+
+def universe_oracle(values, mask):
+    v = values.astype(np.float64)
+    use = np.isfinite(v) & mask[:, None]
+    n = use.sum(axis=0).astype(np.float64)
+    mean = np.where(n > 0, np.where(use, v, 0.0).sum(axis=0) / np.maximum(n, 1), 0.0)
+    return n, mean, (np.where(use, v - mean, 0.0) ** 2).sum(axis=0)
+
+
+def check_universe(blocks, values, mask):
+    n, mean, m2 = universe_oracle(values, mask)
+    block = blocks["universe"]
+    assert block.shape == (gstore.N_VAR, 3)
+    np.testing.assert_array_equal(block[:, 0], n)
+    np.testing.assert_allclose(block[:, 1], mean, rtol=1e-9, atol=1e-12)
+    np.testing.assert_allclose(block[:, 2], m2, rtol=1e-9, atol=1e-10)
+
+
+def mean_difference(blocks, values, group, mask):
+    """From the reply's two blocks, and from NumPy: the value of design 1.1 per gene."""
+    m = blocks["moments"].reshape(gstore.N_VAR, 5)
+    u = blocks["universe"]
+    n_r = u[:, 0] - m[:, 0]
+    with np.errstate(invalid="ignore", divide="ignore"):
+        got = m[:, 1] / m[:, 0] - (u[:, 0] * u[:, 1] - m[:, 1]) / n_r
+    v = values.astype(np.float64)
+    want = np.array([v[group, g].mean() - v[mask & ~group, g].mean() for g in range(gstore.N_VAR)])
+    return got, want
+
+
+@pytest.mark.parametrize("name", NAMES)
+def test_every_cell_grouped_gives_the_universe_of_the_whole_dataset(client, layout, data, name):
+    settled(layout, name)
+    frames, blocks = run(client, layout, genes(layer="logged", universe=True), name=name)
+    result = frames[-1]
+    assert result["blocks"] == [{"name": "moments", "dtype": "float64", "shape": [gstore.N_VAR, 5]},
+                                {"name": "universe", "dtype": "float64", "shape": [gstore.N_VAR, 3]}]
+    assert result["universe"]["cells"] == N and result["universe"]["kind"] == "dataset"
+    assert result["universe"]["source"] == ("pass" if name.startswith("csc") else "file")
+    assert ("signature" in result["universe"]) == (not name.startswith("csc")) and result["universe"]["n_obs"] == N
+    everyone = np.ones(N, dtype=bool)
+    check_universe(blocks, data.logged, everyone)
+    got, want = mean_difference(blocks, data.logged, cells(data), everyone)
+    np.testing.assert_allclose(got, want, rtol=1e-9, atol=1e-9)
+    np.testing.assert_allclose(blocks["moments"].reshape(gstore.N_VAR, 1, 5),
+                               reference(data.logged, cells(data), [0]), rtol=1e-9, atol=1e-9)
+
+
+@pytest.mark.parametrize("name", NAMES)
+@pytest.mark.parametrize("shape", ["exclude", "hide_small", "subset"])
+def test_the_universe_is_the_cells_the_grouping_puts_in_a_group(client, layout, data, name, shape):
+    settled(layout, name)
+    types = data.obs["cell_type"].to_numpy()
+    if shape == "exclude":                        # a level left out with rest: exclude
+        body = genes(layer="logged", universe=True, partitionings=[{"source": CELL_TYPE, "rest": "exclude",
+                                                                    "levels": ["c:B cell", "c:T cell", "c:NK cell"]}])
+        mask = np.isin(types, ["B cell", "T cell", "NK cell"])
+    elif shape == "hide_small":                   # the 5 platelets are a group under the threshold, hidden
+        body = genes(layer="logged", universe=True, small={"threshold": 10, "mode": "hide"})
+        mask = types != "Platelet"
+    else:
+        rows, _ = cell_subset.select_indices(N, cell_subset.parse_spec(SUBSET), None)
+        body = genes(layer="logged", universe=True, subset=SUBSET)
+        mask = np.zeros(N, dtype=bool)
+        mask[rows] = True
+    group = cells(data) & mask
+    frames, blocks = run(client, layout, body, name=name)
+    result = frames[-1]
+    assert result["universe"]["cells"] == int(mask.sum()) and result["universe"]["kind"] == "grouped"
+    assert result["universe"]["source"] == "pass"
+    check_universe(blocks, data.logged, mask)
+    got, want = mean_difference(blocks, data.logged, group, mask)
+    np.testing.assert_allclose(got, want, rtol=1e-9, atol=1e-9)
+    # the same request once the grouping is in the code cache takes the cached path to the same blocks
+    again, blocks_again = run(client, layout, body, name=name)
+    assert again[0]["codes"] == "hit" and np.array_equal(blocks_again["universe"], blocks["universe"])
+
+
+@pytest.mark.parametrize("name", ["csc.zarr", "csr.zarr", "dense.h5ad"])
+def test_a_tables_cells_are_the_universe_of_their_own_comparison(client, layout, data, name):
+    settled(layout, name)
+    mask = cells(data, "T cell")
+    frames, blocks = run(client, layout, table(mask, layer="logged", universe=True), name=name)
+    assert frames[-1]["universe"]["cells"] == N and frames[-1]["universe"]["kind"] == "dataset"
+    check_universe(blocks, data.logged, np.ones(N, dtype=bool))
+    rows, _ = cell_subset.select_indices(N, cell_subset.parse_spec(SUBSET), None)
+    shown = np.isin(np.arange(N), rows)[rows] & cells(data, "T cell")[rows]
+    frames, blocks = run(client, layout, table(shown, layer="logged", universe=True, subset=SUBSET), name=name)
+    assert frames[-1]["universe"]["cells"] == 600 and frames[-1]["universe"]["kind"] == "shown"
+    on_rows = np.zeros(N, dtype=bool)
+    on_rows[rows] = True
+    check_universe(blocks, data.logged, on_rows)
+
+
+@pytest.mark.parametrize("name", ["csc.zarr", "csr.zarr"])
+def test_a_request_that_does_not_ask_has_no_universe_in_its_reply(client, layout, name):
+    frames, blocks = run(client, layout, genes(), name=name)
+    assert "universe" not in frames[-1] and list(blocks) == ["moments"]
+    assert [b["name"] for b in frames[-1]["blocks"]] == ["moments"]
+
+
+@pytest.mark.parametrize("body,reason", [
+    (genes(universe=True, transform="zscore"), "bad_feature"),
+    (genes(universe=1), "bad_feature"),
+    (genes(universe="true"), "bad_feature"),
+    (genes(universe=False), "bad_feature"),
+])
+def test_a_malformed_universe_is_refused_before_the_stream(client, layout, body, reason):
+    resp = post(client, layout, body)
+    assert resp.status_code == 400 and resp.get_json()["reason"] == reason
+
+
+def test_the_estimate_of_a_universe_on_csr_carries_the_reference_when_every_cell_is_in_it(client, layout, data):
+    name = settled(layout, "csr.zarr")
+    est = estimate(client, layout, table(cells(data), universe=True), name=name)
+    assert est["reference"]["state"] in ("build", "valid") and est["coverage"]["universe"] == {"cells": N, "whole": True}
+    assert est["entries"] == est["coverage"]["entries"] + est["reference"]["entries"]
+    rows_spec = {"subset": SUBSET}
+    rows, _ = cell_subset.select_indices(N, cell_subset.parse_spec(SUBSET), None)
+    shown = np.isin(np.arange(N), rows)[rows]
+    part = estimate(client, layout, table(shown, universe=True, **rows_spec), name=name)
+    assert "reference" not in part and part["coverage"]["universe"]["whole"] is False
+    assert estimate(client, layout, table(cells(data), universe=True), name="csc.zarr").get("reference") is None
+    assert "reference" not in estimate(client, layout, table(cells(data)), name=name)
+
+
+def test_a_universe_that_is_costly_is_asked_first_and_then_computes(client, layout, data, monkeypatch):
+    name = settled(layout, "csr.zarr")
+    body = table(cells(data), universe=True)
+    cover = estimate(client, layout, body, name=name)["coverage"]["entries"]          # what the group's read decodes
+    monkeypatch.setitem(gsc.RATES, "csr", cover / 100.0)
+    est = estimate(client, layout, body, name=name)
+    assert est["tier"] == "confirm"
+    resp = post(client, layout, body, name=name)
+    assert resp.status_code == 409 and resp.get_json()["reason"] == "confirmation_required"
+    frames, blocks = run(client, layout, {**body, "confirm": True}, name=name)
+    assert frames[-1]["type"] == "result" and set(blocks) == {"moments", "universe"}
+
+
+def test_the_reservation_holds_the_universe_only_when_it_is_asked(layout):
+    from annzarro.core import get_reader
+    path = str(layout / "data" / "csr.zarr")
+    plain = gm.plan(get_reader(path), path, gm.parse_request(genes()))
+    asked = gm.plan(get_reader(path), path, gm.parse_request(genes(universe=True)))
+    a, a_keep = route.genes_reservation(plain, N, cover_entries=1000, codes_held=True)
+    b, b_keep = route.genes_reservation(asked, N, cover_entries=1000, codes_held=True)
+    assert b_keep > a_keep and b > a
+
+
+# --- z-score mean of a table's cells (A5 P3) -------------------------------------------------------------------------
+
+@pytest.mark.parametrize("name", ["csc.zarr", "csr.zarr", "dense.zarr", "csr.h5ad"])
+@pytest.mark.parametrize("shown", ["all", "subset"])
+def test_a_tables_cells_z_score_against_every_cell_of_the_dataset_also_under_a_subset(client, layout, data, name, shown):
+    """Per gene ``clip((x - mu) / sd, -10, 10)`` of the table's cells, ``mu`` and ``sd`` over ALL dataset cells (population SD):
+    a subset changes which cells are the table's, never the reference."""
+    from annzarro.tests.core.moments_helpers import settle
+    from annzarro.tests.core.test_gene_moments_zscore import reference as z_reference
+    settle(str(layout / "data" / name))
+    wanted = cells(data, "T cell")
+    extra = {}
+    if shown == "subset":
+        rows, _ = cell_subset.select_indices(N, cell_subset.parse_spec(SUBSET), None)
+        on_shown, wanted = wanted[rows], np.zeros(N, dtype=bool)
+        wanted[rows] = on_shown
+        body = table(on_shown, layer="X", transform="zscore", clip=10, subset=SUBSET)
+    else:
+        body = table(wanted, layer="X", transform="zscore", clip=10)
+    frames, blocks = run(client, layout, body, name=name)
+    assert frames[-1]["n_group"] == int(wanted.sum()) > 0
+    got = blocks["moments"].reshape(gstore.N_VAR, 5)
+    want = z_reference(data.x, wanted, 10.0)
+    np.testing.assert_allclose(got[:, :3], want[:, :3], rtol=1e-9, atol=1e-9)
+    assert (got[3] == 0).all(), "gene 3 is zero in every cell: constant, no z-score"
+    assert got[0, 0] > 0

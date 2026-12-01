@@ -1195,6 +1195,12 @@ const GeneSignaturePanel = (function() {
             selectionIsLive: true,
             // for the steps after this one
             getRecipe,
+            /** Open Methods ▾ at Expressed above (where a plot's "set in <this signature>'s Methods" leads); false while it has no toolbar. */
+            revealMethods() {
+                if (!_scoreOptions || !_scoreOptions.methods) return false;
+                _scoreOptions.methods.reveal();
+                return true;
+            },
             getGrading,
             /** What the default score depends on, as text: equal recipes give equal text (the tests compare it across a link). */
             getRecipeHash: () => recipeHash(_recipe),

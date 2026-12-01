@@ -34,6 +34,8 @@
 .ccnt-row .form-select, .ccnt-row .form-control { width: auto; max-width: 13rem; }
 .ccnt-row .form-select:disabled { opacity: 0.6; }
 .ccnt-row__extra { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+/* the two levels of a cell table as an input, named beside Choose levels (0.8.2 UX 4.6) */
+.ccnt-row__levels { color: var(--az-muted); font-size: 0.75rem; }
 .ccnt-bins, .ccnt-choose { padding: 0 2px; font-size: 0.75rem; text-decoration: none; }
 .ccnt-help { color: var(--az-muted); font-size: 0.75rem; }
 
@@ -158,3 +160,9 @@
     .ccnt-density-notes { margin-left: 0; }
     .ccnt-arrangement { margin-left: 0; }
 }
+
+/* a group with 0 cells in Choose levels: its name is muted, its count reads 0 (0.8.2 order UX 4.5) */
+.ccnt-level--empty .ccnt-level__label { color: var(--az-muted); }
+.ccnt-levels__search { margin-bottom: 4px; }
+/* what a set reads from: its source type and name, under its line */
+.ccnt-set__source { margin: 0 0 1px 3.1rem; font-size: 0.6875rem; color: var(--az-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

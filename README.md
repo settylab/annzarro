@@ -45,7 +45,10 @@ macOS: [Apple silicon](https://github.com/settylab/annzarro/releases/latest/down
 - Works offline
 - Your data stay on your computer
 - No login, no set-up
-- Opens local `.zarr` stores
+- Opens local `.zarr` stores and never loads a whole one: it reads the chunks behind what is on screen,
+  so a dataset larger than your computer's memory opens, and memory follows the view, not the dataset size
+- Remote stores (S3, GCS, HTTP) need the Python package on your own computer:
+  `pip install 'annzarro[remote]'`, then `annzarro start`; it reads them chunk by chunk in the same way
 
 **Server** (one server, many users in the browser; [install](https://annzarro.readthedocs.io/en/latest/deployment/lab-server.html)):
 
@@ -55,7 +58,7 @@ macOS: [Apple silicon](https://github.com/settylab/annzarro/releases/latest/down
 - Panel sets shared and exchanged between users
 - Large datasets stay on the server; only the slices a view needs travel to the browser
 - Per-user dataset access control and an admin page
-- Less memory on each user's computer
+- Each user needs only a browser: nothing to install, and no dataset reads on their computer
 
 ## What it does
 

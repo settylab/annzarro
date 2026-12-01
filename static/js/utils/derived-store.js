@@ -198,7 +198,7 @@ function isAbort(error) {
 }
 
 /** What a progress frame says besides its count (SHR-47, SHR-48), kept as the frame carries it. */
-const PROGRESS_FIELDS = Object.freeze(['stage', 'entries_done', 'entries_total', 'running_s', 'queue', 'items', 'forced', 'deadline_s']);
+const PROGRESS_FIELDS = Object.freeze(['stage', 'waiting', 'entries_done', 'entries_total', 'running_s', 'queue', 'items', 'forced', 'deadline_s']);
 
 /** A job's progress: done and in all, and whichever of the frame's other fields it carries. */
 function progressOf(done, total, frame) {
@@ -281,7 +281,7 @@ export function createDerivedStore({
         const entry = job.state === 'ready' ? cache.peek(job.key) : undefined;
         return {
             key: job.key, state: job.state, progress: job.progress, estimate: job.estimate,
-            message: job.message, reason: job.reason, owners: job.owners.size,
+            message: job.message, reason: job.reason, retryAfterS: job.retryAfterS || null, owners: job.owners.size,
             header: entry ? entry.header : job.header || null, values: entry ? entry.values : null,
             confirmed: job.confirmed, forced: !!job.forced, unasked: !!job.unasked, limitS: job.limitS || null
         };
@@ -435,7 +435,7 @@ export function createDerivedStore({
                 setState(job, 'refused', { header: { refused: { reason: error.reason, ...error.figures, message: error.message } },
                     message: error.message, reason: error.reason });
             } else {
-                setState(job, 'failed', { message: errorText(error), reason: (error && error.reason) || 'failed' });
+                setState(job, 'failed', { message: errorText(error), reason: (error && error.reason) || 'failed', retryAfterS: (error && error.retry_after_s) || null });
             }
         } finally {
             if (job.abort === controller) job.abort = null;

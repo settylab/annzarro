@@ -3,7 +3,7 @@
 Each one starts from a tutorial's view and then does the step as a user would:
 
 - Worked example 1, Steps 16-17 (cell-similarity.md): step the focus back with the history
-  arrows; duplicate the walk panel from "Duplicate or Reopen Panel" and colour the copy by
+  arrows; duplicate the walk panel from "Current panels" and colour the copy by
   DM_Kernel.
 - Worked example 2, Step 21 (gene-similarity.md): fade weak correlations with Blues, Reverse,
   Min 0.3 and the locked range, then move the focus.
@@ -132,10 +132,11 @@ def walk(sh, data):
     # Step 17: duplicate the walk panel and colour the copy by DM_Kernel
     page.locator(f"{T(W)} .tile-split-h").first.click()
     time.sleep(2)
-    sec = page.locator(".split-pane .selection-section", has_text="Duplicate or Reopen Panel").last
+    sec = page.locator(".split-pane .selection-section", has_text="Current panels").last
     cards = sec.locator(".source-panel-option")
     sh.log.append("WE1 step 17: cards = " + json.dumps(cards.all_inner_texts()))
-    sec.locator(".source-panel-option", has_text="5-step diffusion walk").first.click()
+    # a click on a row only goes to the panel; Duplicate is its own button
+    sec.locator(".source-panel-option", has_text="5-step diffusion walk").first.locator(".panel-duplicate-btn").click()
     time.sleep(2)
     sh.ready(page)
     tids = page.evaluate("[...document.querySelectorAll('.tile[data-tile-id^=\"cell-plot\"]')].map(t => t.dataset.tileId)")
@@ -163,7 +164,8 @@ def fade(sh, data):
     G = next(k for k in v["layout"]["panelConfigs"] if k.startswith("gene-plot"))
     g = T(G)
     toggle_controls(sh, page, G)
-    page.select_option(f"{g} [id^=color-scale-]", "Blues")
+    page.locator(f"{g} [id^=color-scale-button-]").click()          # the map menu: a strip per map
+    page.locator('.az-popover [role=option][data-map="Blues"]').click()
     sh.ready(page)
     page.locator(f"{g} [id^=reverse-colormap]").first.click()
     sh.ready(page)
@@ -178,7 +180,7 @@ def fade(sh, data):
                 lock: q('[id^=lock-range]').getAttribute('aria-pressed'),
                 reverse: q('[id^=reverse-colormap]').getAttribute('aria-pressed'),
                 strong: q('[id^=sort-by-color]').getAttribute('aria-pressed'),
-                scale: q('[id^=color-scale-]').value}}; }}""")
+                scale: q('select[id^=color-scale-]').value}}; }}""")
     sh.log.append("WE2 step 21: controls = " + json.dumps(state()))
     crop(page, "we2-fade-controls", [f"{g} .color-range-controls"], pad=6)
     toggle_controls(sh, page, G)

@@ -19,6 +19,12 @@ group with a finite value, for every gene: one float64 block ``moments`` of shap
 threshold-major (column ``5 * t + m`` is moment ``m`` at ``thresholds[t]``; the first three do not depend on ``t``).
 Statistics come from the moments in the browser, as for the Cell-Gene plot, so a change of statistic costs no request.
 
+**The universe** (A5 P2a). ``"universe": true`` adds a second block ``universe``, float64 ``[n_var, 3]``: per gene ``n``, ``mean`` and
+``M2`` (centred) over the cells the grouping puts in a group (:func:`universe_of`; a table's cells: every cell shown), so
+a browser derives "mean difference vs. rest" from the group's moments and this block. A CSC layer keeps a second accumulator
+in the pass that reads every entry anyway; a CSR or dense layer takes it from the moments file when the universe is every
+cell (the group read guarded as a z-score's is, :func:`_through_file`), else from one two-bin pass over the universe's rows.
+
 **Reads.** ``gene_score._Source.row_moments``: a CSR matrix reads only the stored ranges of the group's rows, a CSC
 matrix every gene, a dense array the row chunks that hold a cell of the group. Memory is the mask (a byte a cell), the
 read-ahead and ``n_var * (4 + 2 * thresholds)`` float64.
@@ -31,6 +37,7 @@ layer (``coverage.known`` false), and the tier of the exact figure is applied th
 from __future__ import annotations
 
 import json
+import logging
 import math
 from dataclasses import dataclass
 from typing import Any, Callable, Dict, Iterator, List, Optional, Tuple
@@ -41,14 +48,17 @@ from . import cell_groups as cg
 from . import cost_limits
 from . import gene_score as gs
 from . import group_features as gf
+from . import moments_cache as mc
 from .remote import is_remote_path
+
+logger = logging.getLogger(__name__)
 
 ALGORITHM_VERSION = 1
 SHAPE = "genes"
 
 #: Every field the shape takes (the route's body reader refuses any other).
 BODY_FIELDS = ("shape", "partitionings", "small", "group", "sets", "member", "layer", "thresholds", "subset",
-               "estimate_only", "confirm", "force", "transform", "clip")
+               "estimate_only", "confirm", "force", "transform", "clip", "universe")
 
 #: The moments, as a grouping's features have them.
 MOMENTS = gf.MOMENTS
@@ -82,6 +92,7 @@ class Request:
     confirm: bool = False
     transform: Optional[str] = None             # None, or "zscore": the moments of each gene's z-score (G1a)
     clip: Optional[float] = None
+    universe: bool = False                      # also the moments of the universe of the group (A5 P2a)
 
 
 def _group_key(raw: Any) -> Tuple[str, ...]:
@@ -137,6 +148,13 @@ def parse_request(body: Any) -> Request:
         clip = gs.parse_clip(body["clip"]) if "clip" in body else gs.DEFAULT_CLIP
     elif "clip" in body:
         raise _bad("clip belongs to a transform.", "bad_feature")
+    universe = False
+    if "universe" in body:
+        if body["universe"] is not True:
+            raise _bad("universe is true, or left out.", "bad_feature")
+        if transform:
+            raise _bad("universe does not go with a transform.", "bad_feature")
+        universe = True
     if member is not None:
         if body.get("partitionings") is not None or body.get("small") is not None:
             raise _bad("A member names a set; partitionings and small belong with a group.")
@@ -144,12 +162,12 @@ def parse_request(body: Any) -> Request:
             raise _bad(f"The request has no set '{member}'.", "set_missing")
         sets = {str(ref): cg.decode_set(str(ref), raw) for ref, raw in raw_sets.items()}
         return Request(None, None, sets, member, layer, thresholds, body.get("subset"),
-                       cg._flag(body, "estimate_only"), cg._flag(body, "confirm"), transform, clip)
+                       cg._flag(body, "estimate_only"), cg._flag(body, "confirm"), transform, clip, universe)
     key = _group_key(group)
     grouping = cg.parse_request({"shape": "grouping", "partitionings": body.get("partitionings"),
                                  "small": body.get("small"), "sets": raw_sets, "subset": body.get("subset")})
     return Request(grouping, key, grouping.sets, None, layer, thresholds, body.get("subset"),
-                   cg._flag(body, "estimate_only"), cg._flag(body, "confirm"), transform, clip)
+                   cg._flag(body, "estimate_only"), cg._flag(body, "confirm"), transform, clip, universe)
 
 
 # --------------------------------------------------------------------------------------------------------------
@@ -169,6 +187,7 @@ class Plan:
     layout: str
     layer_entries: int                          # stored entries (elements of a dense array) of the whole matrix
     remote: bool
+    reference: Optional[mc.Assessment] = None   # a z-score on CSR or dense: what the moments file holds (G1b)
 
     @property
     def cache_key(self) -> Optional[str]:
@@ -182,10 +201,12 @@ def plan(reader, dataset_path: str, request: Request) -> Plan:
     with gs.open_source(reader, dataset_path, request.layer) as source:
         n_obs, n_var, layout = source.n_obs, source.n_var, source.layout
         entries = int(source.nnz) if layout == "csr" else int(source.indptr[-1]) if layout == "csc" else n_obs * n_var
-    if request.transform and layout != "csc":
-        raise gs.ZscoreNeedsPass(layout)
+    reference = None
+    if (request.transform or request.universe) and layout != "csc":   # every gene's statistics are in the moments file, or are made
+        with mc.open_layer(reader, dataset_path, request.layer) as layer:
+            reference = mc.assess(layer)
     groups = None if request.grouping is None else cg.plan(reader, dataset_path, request.grouping)
-    return Plan(reader, dataset_path, request, groups, n_obs, n_var, layout, entries, remote)
+    return Plan(reader, dataset_path, request, groups, n_obs, n_var, layout, entries, remote, reference)
 
 
 # --------------------------------------------------------------------------------------------------------------
@@ -215,16 +236,45 @@ def mask_of(plan_: Plan, rows: Optional[np.ndarray], grouping: Optional[cg.Group
     return mask
 
 
-def coverage(plan_: Plan, mask: Optional[np.ndarray]) -> Dict[str, Any]:
+def universe_of(plan_: Plan, rows: Optional[np.ndarray], grouping: Optional[cg.GroupingResult]) -> np.ndarray:
+    """The universe of the group (design 1.1) as a bool per cell of the dataset: the cells shown that the grouping puts
+    in a group (any code but "no group"), or, for a table's cells, every cell shown. A group turned off in the browser
+    is taken out there, from that group's own moments; this route never sees off."""
+    request = plan_.request
+    if request.member is not None:
+        shown = np.ones(request.sets[request.member].size, dtype=bool)
+    else:
+        codes = grouping.codes
+        shown = codes != cg._none_of(codes)
+    if rows is None:
+        if shown.size != plan_.n_cells:
+            raise cg.GroupError(400, "set_length_mismatch", f"The set has {shown.size} cells; the dataset has "
+                                f"{plan_.n_cells}.", count=int(shown.size), shown=plan_.n_cells)
+        return np.ascontiguousarray(shown, dtype=bool)
+    out = np.zeros(plan_.n_cells, dtype=bool)
+    out[np.asarray(rows, dtype=np.int64)[shown]] = True
+    return out
+
+
+def coverage(plan_: Plan, mask: Optional[np.ndarray], universe: Optional[np.ndarray] = None) -> Dict[str, Any]:
     """``{"entries", "layer_entries", "fraction", "known", "n_group"}``: the stored entries of the data chunks the
-    group's rows touch. Without a mask (a grouping not yet resolved) the whole layer, ``known`` false."""
+    group's rows touch. Without a mask (a grouping not yet resolved) the whole layer, ``known`` false.
+
+    With the group's ``universe`` (a request for ``universe``) the figure is what the pass reads: on a CSR or dense layer
+    the chunks of the universe's rows unless the universe is every cell (the group's chunks, the rest being in the moments
+    file), on a CSC layer the layer; ``universe: {cells, whole}`` is added."""
     if mask is None:
         return {"entries": plan_.layer_entries, "layer_entries": plan_.layer_entries, "fraction": 1.0,
                 "known": False, "n_group": None}
+    whole = universe is not None and bool(universe.all())
     with gs.open_source(plan_.reader, plan_.dataset_path, plan_.request.layer) as source:
-        entries = int(source.row_coverage(mask))
-    return {"entries": entries, "layer_entries": plan_.layer_entries,
-            "fraction": entries / max(plan_.layer_entries, 1), "known": True, "n_group": int(np.count_nonzero(mask))}
+        read = universe if (universe is not None and not whole and source.layout != "csc") else mask
+        entries = int(source.row_coverage(read))
+    out = {"entries": entries, "layer_entries": plan_.layer_entries,
+           "fraction": entries / max(plan_.layer_entries, 1), "known": True, "n_group": int(np.count_nonzero(mask))}
+    if universe is not None:
+        out["universe"] = {"cells": int(np.count_nonzero(universe)), "whole": whole}
+    return out
 
 
 def estimate(plan_: Plan, cover: Dict[str, Any], *, resolve: bool = False) -> Dict[str, Any]:
@@ -232,14 +282,26 @@ def estimate(plan_: Plan, cover: Dict[str, Any], *, resolve: bool = False) -> Di
     ``n_cells``, ``lane``) with ``coverage`` added. ``resolve``: the grouping is still to be resolved, which is
     added to the seconds and keeps the lane heavy unless it is live."""
     seconds = gs.estimate_seconds(plan_.layout, cover["entries"], plan_.remote)
+    ref = plan_.reference
+    if ref is not None and plan_.request.universe and not (cover.get("universe") or {}).get("whole"):
+        ref = None               # the file serves a universe only when it is every cell; before that is known, a full pass
+    if ref is not None:
+        seconds += ref.seconds
     if resolve and plan_.groups is not None:
         seconds += max(plan_.groups.seconds - gs.BASE_SECONDS, 0.0)
     whole = cover["entries"] >= plan_.layer_entries and plan_.layer_entries > 0
     live = seconds <= gs.live_max_s() and not whole
     light = live and (plan_.groups is None or not resolve or plan_.groups.lane == "light")
-    return {"seconds": round(seconds, 2), "tier": gs.tier_of(seconds), **gs.tier_limits(), "try": gs.try_info(seconds), "entries": cover["entries"], "layout": plan_.layout,
-            "n_cells": plan_.n_cells, "lane": "light" if light else "heavy", "coverage": cover,
-            "n_var": plan_.n_var}
+    out = {"seconds": round(seconds, 2), "tier": gs.tier_of(seconds), **gs.tier_limits(), "try": gs.try_info(seconds), "entries": cover["entries"], "layout": plan_.layout,
+           "n_cells": plan_.n_cells, "lane": "light" if light else "heavy", "coverage": cover,
+           "n_var": plan_.n_var}
+    if ref is not None:
+        # the reference pass (nothing when the file is current) is part of the job: ask first, progress and lane follow it
+        out["entries"] += ref.entries
+        out["lane"] = "heavy" if ref.entries else out["lane"]
+        out["reference"] = {"state": ref.state, "blocks": ref.blocks, "stale": ref.stale, "entries": ref.entries,
+                            "seconds": round(ref.seconds, 2), "signature": ref.signature, "waiting": ref.waiting}
+    return out
 
 
 # --------------------------------------------------------------------------------------------------------------
@@ -255,44 +317,200 @@ class Result:
     thresholds: Tuple[float, ...]
     moments: np.ndarray                         # float64 [n_var, thresholds, 5]
     group: Optional[Tuple[str, ...]] = None
+    reference: Optional[Dict[str, Any]] = None  # a z-score through the moments file: what it was taken against (G1c)
+    universe: Optional[Dict[str, Any]] = None   # asked for: what the universe block is of, or its ``store_changing`` status
+    universe_block: Optional[np.ndarray] = None  # float64 [n_var, 3]: n, mean, M2 of the universe per gene
 
     def to_reply(self) -> Tuple[Dict[str, Any], List[Tuple[str, np.ndarray]]]:
-        """The ``result`` frame and its one block: ``moments``, float64 ``[n_var, 5 * thresholds]``."""
+        """The ``result`` frame and its blocks: ``moments``, float64 ``[n_var, 5 * thresholds]``, and, when the universe was
+        asked for and is valid, ``universe``, float64 ``[n_var, 3]``."""
         flat = np.ascontiguousarray(self.moments.reshape(self.moments.shape[0], -1))
         head = {"type": "result", "version": ALGORITHM_VERSION, "shape": SHAPE, "n_shown": self.n_cells,
                 "n_group": self.n_group, "n_var": int(flat.shape[0]), "moments": list(MOMENTS),
                 "thresholds": list(self.thresholds), "group": None if self.group is None else list(self.group),
                 "blocks": [{"name": "moments", "dtype": "float64", "shape": [int(n) for n in flat.shape]}]}
-        return head, [("moments", flat)]
+        blocks = [("moments", flat)]
+        if self.reference is not None:
+            head["reference"] = self.reference
+        if self.universe is not None:
+            head["universe"] = self.universe
+        if self.universe_block is not None:
+            block = np.ascontiguousarray(self.universe_block, dtype=np.float64)
+            head["blocks"].append({"name": "universe", "dtype": "float64", "shape": [int(n) for n in block.shape]})
+            blocks.append(("universe", block))
+        return head, blocks
 
 
-def compute(plan_: Plan, mask: np.ndarray, *, should_stop: Optional[Callable[[], bool]] = None, pause=None,
-            n_shown: Optional[int] = None, entries_total: Optional[int] = None) -> Iterator[Tuple[str, Any]]:
-    """The moments of every gene over the cells of ``mask`` (a bool per cell of the dataset).
-
-    Yields ``("progress", {"stage": "genes", "done": entries read, "total": entries_total})`` after each read, and a
-    final ``("result", Result)``. Stops (``ScoreCancelled``) when ``should_stop`` is true between reads; ``pause`` is
-    honoured between reads. A read never holds more than ``READ_AHEAD_ENTRIES`` entries ahead. ``n_shown``: the cells
-    shown (default every cell of the dataset), reported in the result.
-    """
+def _plain(plan_: Plan, mask: np.ndarray, universe: Optional[np.ndarray], should_stop, pause, total: int, done: int = 0):
+    """The group's moments by a pass over the layer (and, with ``universe``, the universe's ``(n, mean, M2)`` in the same
+    pass). Yields progress events; returns ``(moments, universe triple or None)``."""
     request = plan_.request
-    total = int(entries_total if entries_total is not None else coverage(plan_, mask)["entries"])
-    done = 0
-    yield "progress", {"stage": "genes", "done": 0, "total": total}
+    yield "progress", {"stage": "genes", "done": done, "total": total}
     with gs.open_source(plan_.reader, plan_.dataset_path, request.layer) as source:
         if request.transform:
             steps = source.row_zscore_moments(mask, request.clip, should_stop, pause, budget=READ_AHEAD_ENTRIES)
+        elif universe is not None:
+            steps = source.row_moments(mask, request.thresholds, should_stop, pause, budget=READ_AHEAD_ENTRIES,
+                                       universe=universe)
         else:
             steps = source.row_moments(mask, request.thresholds, should_stop, pause, budget=READ_AHEAD_ENTRIES)
         while True:
             try:
                 done += next(steps)
             except StopIteration as stop:
-                moments = stop.value
+                found = stop.value
                 break
             yield "progress", {"stage": "genes", "done": done, "total": total}
+    return found if universe is not None else (found, None)
+
+
+def _universe_kind(plan_: Plan, universe: np.ndarray) -> str:
+    if universe.all():
+        return "dataset"
+    return "shown" if plan_.request.member is not None else "grouped"
+
+
+def compute(plan_: Plan, mask: np.ndarray, *, should_stop: Optional[Callable[[], bool]] = None, pause=None,
+            n_shown: Optional[int] = None, entries_total: Optional[int] = None,
+            universe: Optional[np.ndarray] = None) -> Iterator[Tuple[str, Any]]:
+    """The moments of every gene over the cells of ``mask`` (a bool per cell of the dataset).
+
+    Yields ``("progress", {"stage": "genes", "done": entries read, "total": entries_total})`` after each read, and a
+    final ``("result", Result)``. Stops (``ScoreCancelled``) when ``should_stop`` is true between reads; ``pause`` is
+    honoured between reads. A read never holds more than ``READ_AHEAD_ENTRIES`` entries ahead. ``n_shown``: the cells
+    shown (default every cell of the dataset), reported in the result.
+
+    ``universe`` (a bool per cell, from :func:`universe_of`; required when the request asks for it) adds the universe's
+    per-gene ``(n, mean, M2)``: from the moments file when the layer is CSR or dense and the universe is every cell
+    (guarded as a z-score's reference is), else from the pass that reads the group.
+    """
+    request = plan_.request
+    if request.universe and universe is None:
+        raise ValueError("A request for the universe needs its cells.")
+    total = int(entries_total if entries_total is not None else coverage(plan_, mask, universe)["entries"])
+    shown = plan_.n_cells if n_shown is None else int(n_shown)
+    n_group = int(np.count_nonzero(mask))
+    if request.transform and plan_.reference is not None:
+        yield from _compute_through_file(plan_, mask, should_stop, pause, n_shown, total)
+        return
+    if request.universe and plan_.reference is not None and universe.all():
+        yield from _universe_through_file(plan_, mask, universe, should_stop, pause, shown, total)
+        return
+    moments, found = yield from _plain(plan_, mask, universe if request.universe else None, should_stop, pause, total)
     if request.transform:                       # [n_var, 5] -> [n_var, thresholds, 5]: a z-score has no threshold here
         moments = np.repeat(moments[:, None, :], len(request.thresholds), axis=1)
-    yield "result", Result(n_cells=plan_.n_cells if n_shown is None else int(n_shown), n_group=int(np.count_nonzero(mask)),
-                           thresholds=request.thresholds, moments=moments, group=request.group)
+    info = block = None
+    if request.universe:
+        info = _universe_info(plan_, universe, "pass")
+        block = np.column_stack(found)
+    yield "result", Result(n_cells=shown, n_group=n_group, thresholds=request.thresholds, moments=moments,
+                           group=request.group, universe=info, universe_block=block)
 
+
+def _universe_info(plan_: Plan, universe: np.ndarray, source: str, signature: Optional[str] = None) -> Dict[str, Any]:
+    info = {"cells": int(np.count_nonzero(universe)), "kind": _universe_kind(plan_, universe), "source": source}
+    if signature is not None:
+        info["signature"] = signature
+    info["n_obs"] = int(plan_.n_cells)
+    return info
+
+
+def _reference_note(ref: "mc.Reference") -> Dict[str, Any]:
+    """What the reply tells about the reference a z-score was taken against: the file's signature (the browser keeps the
+    two together), and whether this request made or updated it."""
+    state = "kept" if not ref.built else ("updated" if ref.changed else "built")
+    return {"signature": ref.signature, "n_obs": int(ref.n_obs), "state": state, "blocks": int(ref.blocks),
+            "built": int(ref.built), "changed": int(ref.changed)}
+
+
+def _through_file(plan_: Plan, group_total: int, read, should_stop, pause):
+    """A group read guarded by the moments file (design 9.3): the file is made or brought up to date, ``read(layer, ref)``
+    (a generator of entries read, returning the group's moments) reads the group, and the layer is listed again.
+
+    The guarantee: nothing is taken from a file that disagrees with the entries of the same request. The layer is listed
+    before and after the group read; a chunk that moved under the read throws the sums away, the file is brought up to date
+    and the group is read once more. If it moves again, or a chunk is still being written or does not decode, the answer
+    is a ``store_changing`` note. Yields progress events; returns ``(reference, what read returned, None)`` or
+    ``(None, None, note)``."""
+    request = plan_.request
+    ref_entries = 0
+    yield "progress", {"stage": "reference", "done": 0, "total": group_total + plan_.reference.entries, "waiting": False}
+    with mc.open_layer(plan_.reader, plan_.dataset_path, request.layer) as layer:
+        for attempt in (1, 2):
+            steps = mc.ensure(layer, should_stop=should_stop, pause=pause)
+            try:
+                while True:
+                    try:
+                        event = next(steps)
+                    except StopIteration as stop:
+                        ref = stop.value
+                        break
+                    ref_entries = max(ref_entries, int(event["total"]))
+                    yield "progress", {"stage": "reference", "done": int(event["done"]),
+                                       "total": group_total + max(ref_entries, int(event["total"])),
+                                       "waiting": bool(event.get("waiting"))}
+            except mc.StoreChanging as exc:
+                return None, None, {"status": "store_changing", "message": exc.message,
+                                    "retry_after_s": mc.RETRY_AFTER_S}
+            total = group_total + ref_entries
+            done = ref_entries
+            yield "progress", {"stage": "genes", "done": done, "total": total, "waiting": False}
+            steps = read(layer, ref)
+            while True:
+                try:
+                    done += next(steps)
+                except StopIteration as stop:
+                    value = stop.value
+                    break
+                yield "progress", {"stage": "genes", "done": done, "total": total, "waiting": False}
+            if layer.signature(ref.cpb) == ref.signature:
+                return ref, value, None
+            logger.info("%s: a chunk of layer %s moved during the group read (attempt %d)", plan_.dataset_path,
+                        request.layer, attempt)
+    return None, None, {"status": "store_changing", "retry_after_s": mc.RETRY_AFTER_S,
+                        "message": f"'{request.layer}' changed while it was read."}
+
+
+def _compute_through_file(plan_: Plan, mask: np.ndarray, should_stop, pause, n_shown, group_total: int):
+    """A z-score of a group on a CSR or dense layer: the moments file (made or brought up to date first) gives each gene's
+    mean, SD and range over all cells; the group's entries are then read and turned into clipped z-scores as they are read,
+    under :func:`_through_file`'s guard (a changed layer answers ``reference.status`` ``store_changing`` and no z-scores)."""
+    request = plan_.request
+    n_group = int(np.count_nonzero(mask))
+    shown = plan_.n_cells if n_shown is None else int(n_shown)
+
+    def finish(moments, reference):
+        moments = np.repeat(moments[:, None, :], len(request.thresholds), axis=1)
+        return "result", Result(n_cells=shown, n_group=n_group, thresholds=request.thresholds, moments=moments,
+                                group=request.group, reference=reference)
+
+    def read(layer, ref):
+        return layer.source.row_zscore_reference(mask, ref, request.clip, should_stop, pause, budget=READ_AHEAD_ENTRIES)
+    ref, moments, changing = yield from _through_file(plan_, group_total, read, should_stop, pause)
+    if changing is not None:
+        yield finish(np.zeros((plan_.n_var, 5)), changing)
+    else:
+        yield finish(moments, _reference_note(ref))
+
+
+def _universe_through_file(plan_: Plan, mask: np.ndarray, universe: np.ndarray, should_stop, pause, shown: int,
+                           group_total: int):
+    """The universe of a group on a CSR or dense layer when the universe is every cell: the moments file gives every
+    gene's ``(n, mean, M2)`` (``M2 = sd ** 2 * n``, exact to rounding), and only the group's chunks are read, under
+    :func:`_through_file`'s guard. When the layer moves twice the group's plain moments are read as an ordinary request
+    reads them, and the universe is ``{status: "store_changing", ...}`` with no block."""
+    request = plan_.request
+    n_group = int(np.count_nonzero(mask))
+
+    def read(layer, ref):
+        return layer.source.row_moments(mask, request.thresholds, should_stop, pause, budget=READ_AHEAD_ENTRIES)
+    ref, moments, changing = yield from _through_file(plan_, group_total, read, should_stop, pause)
+    if changing is not None:
+        moments, _ = yield from _plain(plan_, mask, None, should_stop, pause, group_total)
+        yield "result", Result(n_cells=shown, n_group=n_group, thresholds=request.thresholds, moments=moments,
+                               group=request.group, universe=changing)
+        return
+    block = np.column_stack((ref.n, ref.mean, ref.sd * ref.sd * ref.n))
+    yield "result", Result(n_cells=shown, n_group=n_group, thresholds=request.thresholds, moments=moments,
+                           group=request.group, universe=_universe_info(plan_, universe, "file", ref.signature),
+                           universe_block=block)

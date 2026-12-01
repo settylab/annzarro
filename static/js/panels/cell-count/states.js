@@ -295,6 +295,12 @@ export function stripSentence(table, names) {
         parts.push(C.strip.outside(table.outside));
         accounted += table.outside;
     }
+    // the groups of a grouping input that are turned off: their cells are not counted (group-off-rev3-082.md 4)
+    if (table.off && table.off.cells > 0) {
+        const titles = [...new Set(table.off.by.map((b) => b.title).filter(Boolean))].join(', ');
+        parts.push(C.strip.off(table.off.groups, titles, table.off.cells));
+        accounted += table.off.cells;
+    }
     const rest = table.shown - table.total - accounted;
     if (rest > 0) parts.push(C.strip.leftOut(rest));
     return parts.join(C.strip.join);

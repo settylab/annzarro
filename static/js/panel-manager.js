@@ -22,6 +22,7 @@ import { viewOf } from './utils/url-history.js';
 import { dropSkeleton, panelReady } from './utils/load-progress.js';
 import { orientRange, isFlipped, autorangeValue } from './panels/plot-utilities/plot-make-helper.js';
 import { TableResolver } from './utils/table-resolver.js';
+import { isSafeId, layoutWithSafeIds } from './utils/escape-html.js';
 
 const PanelManager = (function() {
     // Private variables
@@ -216,7 +217,9 @@ const PanelManager = (function() {
         let id;
         if (config.id) {
             // Check if this is a reopened panel (has the expected type prefix)
-            if (config.id.startsWith(type)) {
+            // an id becomes part of element ids, attributes and selectors, so one that carries
+            // anything but letters, digits, "_" and "-" is never reused
+            if (config.id.startsWith(type) && isSafeId(config.id)) {
                 id = config.id; // Keep the exact same ID for reopened panels
             } else {
                 id = `${type}-${Date.now()}`;
@@ -293,7 +296,7 @@ const PanelManager = (function() {
         
         // Scroll the new panel into view
         setTimeout(() => {
-            tileElement.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            scrollTileIntoView(tileElement, 'start');
         }, 100);
         
         updateSourcePanelSelection();
@@ -555,6 +558,40 @@ const PanelManager = (function() {
     
     // _setupResizableHandle has been removed and moved to LayoutManager.setupResizableHandle
     
+    let _closeSeq = 0;
+
+    /**
+     * Scroll a tile into view: smooth, unless the user asked for reduced motion.
+     * @param {HTMLElement} tile
+     * @param {'start'|'nearest'} block
+     */
+    function scrollTileIntoView(tile, block) {
+        const calm = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        tile.scrollIntoView({ behavior: calm ? 'auto' : 'smooth', block });
+    }
+
+    let _revealTimer = null;
+
+    /**
+     * Take the user to an open panel (the opener's "Go to"): scroll its tile into view, pulse the tile's outline
+     * once (a steady outline for two seconds with reduced motion) and move focus to its title. Creates nothing.
+     * @param {string} id - panel id
+     * @returns {boolean} whether the panel is open and was shown
+     */
+    function revealPanel(id) {
+        const tile = document.querySelector(`.tile[data-tile-id="${CSS.escape(String(id))}"]`);
+        if (!tile) return false;
+        const calm = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        document.querySelectorAll('.tile.tile-revealed').forEach(t => t.classList.remove('tile-revealed'));
+        clearTimeout(_revealTimer);
+        scrollTileIntoView(tile, 'nearest');
+        tile.classList.add('tile-revealed');
+        _revealTimer = setTimeout(() => tile.classList.remove('tile-revealed'), calm ? 2000 : 1200);
+        const title = tile.querySelector('.tile-title');
+        if (title) title.focus({ preventScroll: true });
+        return true;
+    }
+
     /**
      * Close a panel
      * @param {string} id - Panel ID
@@ -573,6 +610,8 @@ const PanelManager = (function() {
         
         // Remove from active panels
         _activePanels.delete(panel);
+        // when it was closed: the opener lists the latest first
+        panel._closedSeq = ++_closeSeq;
         
         // Store the panel configuration before cleanup
         const config = panel.getConfig();
@@ -789,6 +828,8 @@ const PanelManager = (function() {
      */
     async function restoreLayout(layout, options = {}) {
         if (!layout) return;
+        // ids become part of element ids, attributes and selectors: a hand-written one is renamed
+        layout = layoutWithSafeIds(layout);
         
         console.log('Restoring layout:', layout);
         
@@ -1260,6 +1301,8 @@ const PanelManager = (function() {
         const gd = tile && tile.querySelector('.js-plotly-plot');
         const settings = gd && gd.__azSettings;
         const panel = _panels.get(id);
+        // a plot that keeps its zoom itself (the Cell-Gene and Cell Count Plots, utils/plane-zoom.js) moves it
+        if (gd && gd.__azPlaneZoom && panel && _activePanels.has(panel) && window.Plotly) return gd.__azPlaneZoom.apply(config.viewport2D);
         if (!gd || !settings || !panel || !_activePanels.has(panel) || !window.Plotly) return false;
         const view = viewOf(config);
         let update;
@@ -1529,6 +1572,7 @@ const PanelManager = (function() {
         panelStates,
         removePanel,
         replacePanel,
+        revealPanel,
         showControls,
         updateSourcePanelSelection
     };

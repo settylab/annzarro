@@ -1,5 +1,5 @@
 /**
- * The Cell-Gene Plot's Cluster ▾, Color ▾ and Plot Options (0.8.0 step X5, pop-overs since WP-2; UX 3.1, 3.3, 3.4
+ * The Cell-Gene Plot's Cluster ▾, Values ▾ and Plot Options (0.8.0 step X5, pop-overs since WP-2; UX 3.1, 3.3, 3.4
  * and 7; CXG-6, CXG-10, CXG-12 to CXG-14, CXG-20 to CXG-26; requirements 5.3, the scanpy extras).
  *
  * TWO HALVES.
@@ -10,7 +10,7 @@
  *   is the clustering's settings with scanpy's defaults (OD 16).
  * - The menus (`OPTIONS_PART`), three buttons mounted by panels/cell-gene.js in the control grid's Layout group, each
  *   opening a pop-over (ui/popover.js; design note options-ux-080 section 5): Cluster ▾ (scopes, Sort groups, Linkage,
- *   Distance, the Ward note, the two Dendrograms), Color ▾ (map, Reverse, Min, Max, Center, Print values; in dots the
+ *   Distance, the Ward note, the two Dendrograms), Values ▾ (map, Reverse, Min, Max, Center, Print values; in dots the
  *   largest dot as a share of its cell, the smallest dot in px, and Size min and max) and Plot Options (dots' outline and opacity, sections, labels, legends,
  *   totals, Export with Download CSV from the CSV's rows, utils/cell-gene-model.js `longRows`; UX 7, CXG-20). A
  *   pop-over never changes the size of the panel. Every change applies live as one undoable step of the panel
@@ -28,8 +28,11 @@
  * COST. The menus repaint from the configuration and the drawing the panel last made; a repaint walks no gene, cell or
  * group. The CSV is built only when it is downloaded.
  */
+import { orderSection, orderPush } from '../../ui/order-section.js';
+import { SIGNED_SCALE, isSignedStatistic } from '../../utils/signed-colour.js';
 import { VOCABULARY } from '../../utils/vocabulary.js';
 import { Config } from '../../config.js';
+import { view3dFields } from '../plot-utilities/option-groups.js';
 import { scaleOptionLabel, plotlyColorscale, DIVERGING_SCALES } from '../../utils/color-scales.js';
 import { defaultLabelMaps, sourceName } from '../../utils/cell-grouping.js';
 import { RESERVED } from '../../utils/level-id.js';
@@ -38,22 +41,29 @@ import { limit } from '../../utils/limits.js';
 import { longCsv } from '../../utils/cell-gene-model.js';
 import { groupingColours } from '../../utils/grouping-colours.js';
 import { createPopover } from '../../ui/popover.js';
-import { registerPanelFields } from '../plot-utilities/options-schema.js';
+import { createMapStrip, reverseText } from '../../ui/map-preview.js';
+import { registerPanelFields, registerDisabled, drawnIn3d } from '../plot-utilities/options-schema.js';
 import { mountPlotOptions } from '../plot-utilities/options-popover.js';
 import { createRangeBoxes, drawnRange } from '../../ui/range-boxes.js';
+import { createRangeSlider } from '../../ui/range-slider.js';
+import { bindGesture, linearTrack, memoByValues } from '../plot-utilities/slider-gesture.js';
+import { colorTrackScales, quantileScale } from '../../utils/slider-scales.js';
+import { scaleStops, trackGradient } from '../../utils/color-scales.js';
+import { drawnColourRange } from './draw.js';
 import { dendrogramBlocks } from './draw-annotations.js';
 import { bars3dMax, checkBarCap } from '../../utils/bars-3d.js';
 
 const W = VOCABULARY.cellGene;
 const WO = VOCABULARY.cellGene.options;
+const VO = VOCABULARY.order;
 const W3 = VOCABULARY.cellGene.view3d;
 
 const SCALES = Object.freeze((Config && Config.DEFAULTS && Config.DEFAULTS.COLOR_SCALES) || ['Viridis']);
 const DEFAULT_SCALE = 'Reds';
-const Z_DEFAULT_SCALE = 'RdBu';
+const Z_DEFAULT_SCALE = SIGNED_SCALE;
 const Z_SCALINGS = Object.freeze(['z_groups', 'z_pooled']);
-/** A colour that is a z-score: a z Scale, or the z-score mean statistic (RdBu around 0 unless a map is picked). */
-const isZColour = (c) => Z_SCALINGS.includes(c.scale) || (!!c.color && c.color.stat === 'zscore_mean');
+/** A signed colour: a z Scale, or a statistic that is signed (z-score mean, mean difference vs. rest): RdBu around 0 unless a map is picked. */
+const isSignedColour = (c) => Z_SCALINGS.includes(c.scale) || (!!c.color && isSignedStatistic(c.color.stat));
 const DEFAULT_OUTLINE = Object.freeze({ color: '#000', width: 0.5 });
 const OUTLINE_MAX = 3;
 /** Color strips in Plot Options: one per factor (the default), the Group band of each group's own colour, or none. */
@@ -119,7 +129,7 @@ function styleOf(config) {
     const gap = isNumber(c.gap) ? Math.round(Math.max(0, Math.min(GAP_MAX, c.gap)) * 100) / 100 : DEFAULT_GAP;
     // A stored map is the user's pick and is kept; with none stored the default follows the scaling (Reds, RdBu under a z-score)
     const picked = SCALES.includes(c.colorScale);
-    const zScored = isZColour(c);
+    const zScored = isSignedColour(c);
     const colorScale = picked ? c.colorScale : zScored ? Z_DEFAULT_SCALE : DEFAULT_SCALE;
     const center = isNumber(c.center) && DIVERGING_SCALES.has(colorScale) ? c.center : !picked && !isNumber(c.center) && zScored ? 0 : null;
     const o = isObject(c.outline) ? c.outline : {};
@@ -135,6 +145,7 @@ function styleOf(config) {
         dotSizes: rangeOf(c.dotSizes, DOT_PX.min, DOT_PX.max),
         dotScale: isNumber(c.dotScale) ? Math.max(DOT_SCALE.min, Math.min(DOT_SCALE.typedMax, c.dotScale)) : null,
         dotSmallest: isNumber(c.dotSmallest) ? Math.max(DOT_PX.min, Math.min(DOT_PX.max, c.dotSmallest)) : null,
+        legendDotMin: isNumber(c.legendDotMin) ? Math.max(DOT_PX.min, Math.min(DOT_PX.max, c.legendDotMin)) : null,
         dotMin: isNumber(c.dotMin) ? c.dotMin : null,
         dotMax: isNumber(c.dotMax) ? c.dotMax : null,
         sectionTitles: c.sectionTitles !== false,
@@ -181,7 +192,6 @@ function scalingNotes(config) {
 // ================================================================================================ Plot Options' fields
 
 const dotsMode = (config) => !config || config.mode !== 'heatmap';
-const in3d = (config) => !!config && config.view === '3d';
 
 /**
  * The Cell-Gene Plot's own fields of the shared Plot Options (WP-5a, plot-utilities/options-schema.js), at the keys
@@ -209,28 +219,50 @@ const PLOT_OPTION_FIELDS = Object.freeze([
     { id: 'sectionTitles', section: 'panel:sections', type: 'check', path: 'sectionTitles', label: WO.sectionTitles, dflt: true },
     { id: 'geneLabels', section: 'axes', type: 'check', path: 'labels.genes', label: WO.geneLabels, dflt: true },
     { id: 'groupLabels', section: 'axes', type: 'check', path: 'labels.groups', label: WO.groupLabels, dflt: true },
-    // the 3D labels (operator: side, justification, rotation, padding), beside the label switches, shown in 3D only;
-    // draw.js labelOptions3d reads them, sections.js cleans them, the panel stores Side Fixed's edges from the camera
-    { id: 'labels3dSide', section: 'axes', type: 'select', path: 'labels3d.side', label: W3.labels.side, dflt: 'auto', when: in3d,
-        choices: [['auto', W3.labels.sides.auto], ['fixed', W3.labels.sides.fixed]], help: W3.labels.sideHelp },
-    { id: 'labels3dJustify', section: 'axes', type: 'select', path: 'labels3d.justify', label: W3.labels.justify, dflt: 'auto', when: in3d,
-        choices: ['auto', 'left', 'right', 'center'].map((v) => [v, W3.labels.justifies[v]]) },
-    { id: 'labels3dRotation', section: 'axes', type: 'select', path: 'labels3d.rotation', label: W3.labels.rotation, dflt: 'horizontal', when: in3d,
-        choices: ['horizontal', 'along', 'across', 'xvertical', 'angle'].map((v) => [v, W3.labels.rotations[v]]) },
-    { id: 'labels3dAngle', section: 'axes', type: 'number', path: 'labels3d.angle', label: W3.labels.angle, dflt: 0, min: -90, max: 90, step: 5,
-        when: (c) => in3d(c) && !!c.labels3d && c.labels3d.rotation === 'angle' },
-    { id: 'labels3dPadding', section: 'axes', type: 'number', path: 'labels3d.padding', label: W3.labels.padding, dflt: 4, min: 0, max: 40, step: 1,
-        when: in3d },
+    // the 3D section: the same nine fields in the Count Plot (plot-utilities/option-groups.js); utils/scene-3d.js reads the labels' options,
+    // sections.js cleans them, the panel stores Side Fixed's edges from the camera
+    ...view3dFields(),
     { id: 'colorBar', section: 'legend', type: 'check', path: 'legend.colorBar', label: WO.colorBar, dflt: true },
-    { id: 'sizeLegend', section: 'legend', type: 'check', path: 'legend.sizeLegend', label: WO.sizeLegend, dflt: true, when: dotsMode },
+    { id: 'sizeLegend', section: 'legend', type: 'check', path: 'legend.sizeLegend', label: WO.sizeLegend, dflt: true, when: dotsMode,
+        disabled: (c, env) => (drawnIn3d(c, env) ? WO.notIn3d : '') },
     { id: 'strips', section: 'legend', type: 'check', path: 'legend.strips', label: WO.strips, dflt: true },
     { id: 'colorTitle', section: 'legend', type: 'text', path: 'titles.color', label: WO.colorTitle, dflt: '', copy: false },
-    { id: 'sizeTitle', section: 'legend', type: 'text', path: 'titles.size', label: WO.sizeTitle, dflt: '', copy: false, when: dotsMode },
+    { id: 'legendDotMin', section: 'legend', type: 'number', path: 'legendDotMin', label: WO.legendDotMin, dflt: 4, min: DOT_PX.min, max: DOT_PX.max, step: 1, when: dotsMode, help: WO.legendDotMinHelp,
+        // the 3D drawing has bars and a colour bar only: no size legend for the setting to act on
+        disabled: (c, env) => (drawnIn3d(c, env) ? WO.notIn3d : '') },
+    { id: 'sizeTitle', section: 'legend', type: 'text', path: 'titles.size', label: WO.sizeTitle, dflt: '', copy: false, when: dotsMode,
+        disabled: (c, env) => (drawnIn3d(c, env) ? WO.notIn3d : '') },
     { id: 'totals', section: 'panel:annotations', type: 'check', path: 'totals', label: WO.totals, dflt: false },
     { id: 'colorStrips', section: 'panel:annotations', type: 'select', path: 'colorStrips', label: WO.colorStrips, dflt: COLOR_STRIPS[0],
         choices: COLOR_STRIPS.map((v) => [v, WO.colorStripsChoice[v]]) }
 ]);
 registerPanelFields('cell-gene', PLOT_OPTION_FIELDS);
+
+// ---------------------------------------------------------------- the controls a plot cannot act on say why (VOCABULARY.plotOptionsWhy)
+
+/** What the 3D bars do not draw (the strip says so): the legend column's layout, the sections' titles, strips, totals; in dots, the dots. */
+const NOT_IN_3D = new Set(['legendSpace', 'legendColumns', 'legendMax', 'sectionTitles', 'strips', 'totals', 'colorStrips',
+    'outlineColor', 'outlineWidth', 'dotOpacity', 'dotScale', 'dotSmallest', 'sizeLegend', 'sizeTitle', 'legendDotMin']);
+
+/** The strip legend's own controls: with Color strips none, or the Strip legend off, there is no strip legend to lay out or to switch. */
+const STRIP_LEGEND = new Set(['legendColumns', 'legendMax']);
+
+registerDisabled('cell-gene', (field, c, env) => {
+    if (drawnIn3d(c, env) && NOT_IN_3D.has(field.id)) return VOCABULARY.plotOptionsWhy.notIn3d;
+    // in dots the footprint's area is Size
+    if (field.id === 'footprint3d' && c.mode !== 'heatmap') return VOCABULARY.view3d.options.footprintInDots;
+    const noStrips = c.colorStrips === 'none';
+    if ((noStrips && field.id === 'strips') || ((noStrips || (c.legend && c.legend.strips === false)) && STRIP_LEGEND.has(field.id))) return VOCABULARY.plotOptionsWhy.noStripLegend;
+    // a part of the legend column switched off leaves its own settings nothing to act on (Bare switches the whole column off)
+    const L = (c.legend && typeof c.legend === 'object') ? c.legend : {};
+    const barOff = L.colorBar === false;
+    const sizeOff = L.sizeLegend === false || c.mode === 'heatmap';
+    const stripsOff = L.strips === false || c.colorStrips === 'none';
+    if (field.id === 'colorTitle' && barOff) return VOCABULARY.plotOptionsWhy.noColorBar;
+    if ((field.id === 'sizeTitle' || field.id === 'legendDotMin') && L.sizeLegend === false) return VOCABULARY.plotOptionsWhy.noSizeLegend;
+    if (field.id === 'legendSpace' && barOff && sizeOff && stripsOff) return VOCABULARY.plotOptionsWhy.noLegend;
+    return '';
+});
 
 // ================================================================================================ strips and trees
 
@@ -313,6 +345,7 @@ export function figureExtras(config, { reply, recipe, order, titleOf, colors, gr
     if (s.dotSizes) [size.smallest, size.largest] = s.dotSizes;
     if (s.dotScale !== null) { delete size.largest; size.scale = s.dotScale / 100; }
     if (s.dotSmallest !== null) size.smallest = s.dotSmallest;
+    if (s.legendDotMin !== null) size.legendMin = s.legendDotMin;
     if (s.dotMin !== null) size.dotMin = s.dotMin;
     if (s.dotMax !== null) size.dotMax = s.dotMax;
     if (s.titles.size) size.title = s.titles.size;
@@ -420,7 +453,7 @@ function clusterNotes(drawn) {
 /** A file name from the plot's title. */
 const fileName = (title) => `${String(title || 'cell-gene').replace(/[^\w.-]+/g, '_') || 'cell-gene'}.csv`;
 
-/** The fields Color ▾'s Reset clears: the map, its direction and range, and the dots' sizes. */
+/** The fields Values ▾'s Reset clears: the map, its direction and range, and the dots' sizes. */
 const COLOR_FIELDS = Object.freeze(['colorScale', 'reverse', 'limits', 'center', 'printValues', 'dotMin', 'dotMax', 'heightLimits']);
 
 /**
@@ -448,7 +481,8 @@ function mount(slot, ctx) {
         el('span', { class: 'az-pop-field__label', text: label }), el('span', { class: 'az-pop-field__control' }, control));
     const check = (name, label, onChange) => {
         controls[name] = el('input', { type: 'checkbox', class: 'form-check-input', data: { option: name }, on: { change: (e) => onChange(e.target.checked) } });
-        return el('div', { class: 'az-pop-field az-pop-field--check' }, el('label', { class: 'cgene-opt az-pop-check' }, controls[name], ` ${label}`));
+        controls[`${name}Text`] = el('span', { text: ` ${label}` });
+        return el('div', { class: 'az-pop-field az-pop-field--check' }, el('label', { class: 'cgene-opt az-pop-check' }, controls[name], controls[`${name}Text`]));
     };
     const select = (name, label, entries, onChange) => {
         const s = el('select', { class: 'form-select form-select-sm', data: { option: name }, aria: { label }, on: { change: () => onChange(s.value) } },
@@ -487,6 +521,8 @@ function mount(slot, ctx) {
         check('dendroGroups', WO.dendrogramGroups, (on) => setCluster({ dendrograms: { ...clusterOf(config()).dendrograms, groups: on } },
             onOff(on, `${WO.dendrogramGroups} ${WO.dendrograms}`))));
     dendroRow.classList.add('cgene-dendrograms');
+    // the order of the groups (UX 4.4): between Clustering and Dendrograms, when the Groups row holds a grouping
+    const orderHost = el('div', { class: 'cgene-order-host' });
     const clusterBody = el('div', { class: 'az-pop-options cgene-cluster-menu', role: 'group', aria: { label: WO.heading.clustering } },
         section(WO.heading.clustering,
             genesRow, groupsRow, sortGroups,
@@ -494,6 +530,7 @@ function mount(slot, ctx) {
             select('distance', WO.distanceLabel, DISTANCES.map((d) => [d, WO.distance[d]]),
                 (v) => setCluster({ distance: v }, `distance ${WO.distance[v]}`)),
             wardNote, summary),
+        orderHost,
         dendroRow);
 
     /** A scope's radios, made again only when its entries change (a factor more or less), so focus stays put. */
@@ -526,7 +563,7 @@ function mount(slot, ctx) {
         setCluster({ linkage: v }, `linkage ${WO.linkageName[v]}`);
     }
 
-    // ---------------------------------------------------------------- Color ▾ (WP-2, decision g: how the values are shown)
+    // ---------------------------------------------------------------- Values ▾ (WP-2, decision g: how the values are shown)
     const colorBtn = button('cgene-color-btn', WO.colorMenu);
     const scalingNote = el('p', { class: 'cgene-scaling-note az-pop-help' });
     const limit = (k) => (v) => {
@@ -536,6 +573,28 @@ function mount(slot, ctx) {
             k === 0 ? 'color minimum' : 'color maximum');
     };
     const pairOf = (v) => [isNumber(v && v[0]) ? v[0] : null, isNumber(v && v[1]) ? v[1] : null];
+    // ---- the slider lines of the ranges (A5 V2): a drag is one transaction of the panel, drawn live or on a pause, the surface hidden but the line
+    let valuesCtl = null;                                   // the ctl of the Values pop-over while it is open
+    const sliders = [];
+    const patchOf = (cfg, patch) => {
+        const out = { ...cfg, ...patch };
+        for (const k of Object.keys(patch)) if (out[k] === undefined) delete out[k];
+        return out;
+    };
+    /** A slider over `boxes`: thumbs `[{key, label, side}]`, `label(key)` the undo step, `next(key, value, config)` the configuration. */
+    function rangeSlider({ thumbs, label, next, boxes }) {
+        const gesture = bindGesture({ transaction: (l, o) => ctx.transaction(l, o), label, next, ctl: () => valuesCtl,
+            plot: () => (ctx.plot ? ctx.plot() : null), settle: () => config().view === '3d' });
+        const slider = createRangeSlider({ el, thumbs, ...gesture.handlers,
+            onPreview: (key, value) => { gesture.handlers.onPreview(key, value); boxes.preview(thumbs.findIndex((t) => t.key === key), value); } });
+        gesture.attach(slider);
+        sliders.push(slider);
+        return slider;
+    }
+    const RS = VOCABULARY.rangeSlider;
+    const colorScalesOf = memoByValues((values, center) => colorTrackScales(values, center));
+    const sizeScaleOf = memoByValues((values) => quantileScale(values));
+    const heightScaleOf = memoByValues((values) => quantileScale(values));
     // Color: Min, Max (`limits`) and Center (`center`), auto with the drawn value, ↺ back to auto in one step
     const colorRange = createRangeBoxes({ el, what: WO.rangeWhat.color, group: 'colorRange',
         ends: [{ label: WO.min, option: 'min' }, { label: WO.max, option: 'max' }, { label: WO.center, option: 'center', hint: false }],
@@ -545,6 +604,13 @@ function mount(slot, ctx) {
     controls.max = colorRange.fields[1];
     controls.center = colorRange.fields[2];
     controls.center.title = WO.centerDiverging;
+    const colorSlider = rangeSlider({ boxes: colorRange, thumbs: [{ key: 'min', label: RS.colorMin, side: 'low' }, { key: 'max', label: RS.colorMax, side: 'high' }],
+        label: (key) => (key === 'min' ? 'color minimum' : 'color maximum'),
+        next: (key, value, cfg) => {
+            const now = pairOf(cfg.limits);
+            now[key === 'min' ? 0 : 1] = value;
+            return patchOf(cfg, { limits: now[0] !== null || now[1] !== null ? now : undefined });
+        } });
     // the 3D bars' height range: heights are drawn between Min and Max (stored as `heightLimits`)
     const heightRange = createRangeBoxes({ el, what: WO.rangeWhat.height, group: 'heightRange',
         ends: [{ label: `${W3.height} ${WO.min.toLowerCase()}`, option: 'heightMin' }, { label: `${W3.height} ${WO.max.toLowerCase()}`, option: 'heightMax' }],
@@ -554,7 +620,14 @@ function mount(slot, ctx) {
             ctx.set({ heightLimits: now[0] !== null || now[1] !== null ? now : undefined }, k === 0 ? 'height minimum' : 'height maximum');
         },
         onReset: () => ctx.set({ heightLimits: undefined }, 'height range to auto') });
-    const heightSection = section(W3.height, heightRange.element);
+    const heightSlider = rangeSlider({ boxes: heightRange, thumbs: [{ key: 'min', label: RS.heightMin, side: 'low' }, { key: 'max', label: RS.heightMax, side: 'high' }],
+        label: (key) => (key === 'min' ? 'height minimum' : 'height maximum'),
+        next: (key, value, cfg) => {
+            const now = pairOf(cfg.heightLimits);
+            now[key === 'min' ? 0 : 1] = value;
+            return patchOf(cfg, { heightLimits: now[0] !== null || now[1] !== null ? now : undefined });
+        } });
+    const heightSection = section(W3.height, heightSlider.element, heightRange.element);
     // the size statistic's own range: the values at the smallest and the largest dot (stored as `dotMin`, `dotMax`);
     // named by the statistic, which need not be a percentage
     const sizeRange = createRangeBoxes({ el, what: WO.rangeWhat.size, group: 'sizeRange',
@@ -563,18 +636,25 @@ function mount(slot, ctx) {
         onReset: () => ctx.set({ dotMin: undefined, dotMax: undefined }, 'size range to auto') });
     controls.dotMin = sizeRange.fields[0];
     controls.dotMax = sizeRange.fields[1];
-    // Largest dot and Smallest dot are Plot Options ▸ Dots fields (PLOT_OPTION_FIELDS); Color ▾ keeps the size's range
-    const dotSizes = section(WO.heading.dots, sizeRange.element);
+    const sizeSlider = rangeSlider({ boxes: sizeRange, thumbs: [{ key: 'min', label: RS.sizeMin, side: 'low' }, { key: 'max', label: RS.sizeMax, side: 'high' }],
+        label: (key) => (key === 'min' ? 'size minimum' : 'size maximum'),
+        next: (key, value, cfg) => patchOf(cfg, { [key === 'min' ? 'dotMin' : 'dotMax']: value === null ? undefined : value }) });
+    // Largest dot and Smallest dot are Plot Options ▸ Dots fields (PLOT_OPTION_FIELDS); Values ▾ keeps the size's range
+    const dotSizes = section(WO.heading.dotSizeRange, sizeSlider.element, sizeRange.element);
+    const printSection = section(WO.heading.printValues, check('printValues', WO.printValues, (on) => flat('printValues', on, false, onOff(on, WO.printValues))));
     const resetColor = el('button', { type: 'button', class: 'btn btn-sm btn-link az-pop-reset cgene-color-reset', title: WO.resetColorHelp,
         on: { click: () => ctx.set(Object.fromEntries(COLOR_FIELDS.map((k) => [k, undefined])), 'reset colors') } }, WO.resetColor);
+    // the strip under Map is the map the figure draws (`styleOf`: Reds, or RdBu for a signed color), in the direction it draws it
+    const mapStrip = createMapStrip({ el, id: `cgene-map-says-${ctx.panelId}` });
     const colorBody = el('div', { class: 'az-pop-options cgene-color-menu' },
-        section(WO.heading.colors,
+        // the Count Plot's Values pop-over has the same two leading sections (A5 M7a): the panel's own follow
+        section(WO.heading.colorMap,
             select('colorScale', WO.colorScale, SCALES.map((s) => [s, scaleOptionLabel(s)]),
-                (v) => flat('colorScale', v, isZColour(config()) ? null : DEFAULT_SCALE, `color scale ${v}`)),
-            check('reverse', WO.reverse, (on) => flat('reverse', on, false, onOff(on, `${WO.reverse} colors`))),
-            colorRange.element,
-            check('printValues', WO.printValues, (on) => flat('printValues', on, false, onOff(on, WO.printValues))),
-            scalingNote),
+                (v) => flat('colorScale', v, isSignedColour(config()) ? null : DEFAULT_SCALE, `color scale ${v}`)),
+            mapStrip.element, mapStrip.sentence,
+            check('reverse', WO.reverse, (on) => flat('reverse', on, false, onOff(on, `${WO.reverse} colors`)))),
+        section(WO.heading.colorRange, colorSlider.element, colorRange.element, scalingNote),
+        printSection,
         dotSizes,
         heightSection,
         el('div', { class: 'az-pop-section__foot' }, resetColor));
@@ -588,23 +668,29 @@ function mount(slot, ctx) {
     else slot.append(view3dBtn, clusterBtn, colorBtn, optionsBtn);
 
     // ---------------------------------------------------------------- the pop-overs (ui/popover.js)
-    const popover = (anchor, name, title, body) => createPopover({
+    const popover = (anchor, name, title, body, { onOpen = null, onClose = null } = {}) => createPopover({
         anchor, name, title,
-        render: (host) => { host.appendChild(body); paint(); }
+        render: (host, ctl) => {
+            host.appendChild(body);
+            if (onOpen) onOpen(ctl);
+            paint();
+            return onClose;
+        }
     });
     const pops = [
         popover(clusterBtn, 'cluster', WO.popoverTitle.cluster, clusterBody),
-        popover(colorBtn, 'color', WO.popoverTitle.color, colorBody)
+        popover(colorBtn, 'color', WO.popoverTitle.color, colorBody, {
+            onOpen: (ctl) => { valuesCtl = ctl; },
+            onClose: () => { for (const s of sliders) s.finish(); valuesCtl = null; }
+        })
     ];
-    // the 3D drawing has no vector image: SVG would be a raster picture inside SVG (UX 6b)
-    const drawn3d = () => { const d = ctx.drawn(); return !!(d && d.model && d.model.view === '3d'); };
     const options = mountPlotOptions({
         anchor: optionsBtn, kind: 'cell-gene', panelId: id, config,
-        commit: ctx.commit || ((next, label) => ctx.set(next, label)), replace: ctx.replace || ((next) => ctx.set(next, '')),
+        commit: ctx.commit || ((next, label) => ctx.set(next, label)), transaction: ctx.transaction, replace: ctx.replace || ((next) => ctx.set(next, '')),
         sections: { 'panel:dots': { title: WO.heading.dots, when: dotsMode }, 'panel:sections': { title: WO.heading.sections },
             'panel:annotations': { title: WO.heading.totals } },
         exportImage: ctx.exportImage, copyImage: ctx.copyImage, plotSize: ctx.plotSize, plot: ctx.plot, csv: downloadCsv, canExport: () => !!ctx.drawn(),
-        exportOff: (format) => (format === 'svg' && drawn3d() ? W3.svgOff : ''),
+        exportOff: ctx.exportOff, facts: ctx.facts,
         classes: { export: 'cgene-export', exportBtn: 'cgene-export-btn', csv: 'cgene-csv-btn' }
     });
 
@@ -617,6 +703,68 @@ function mount(slot, ctx) {
         a.click();
         a.remove();
         setTimeout(() => URL.revokeObjectURL(url), 0);
+    }
+
+    // ---------------------------------------------------------------- the order of the groups (UX 4.3, 4.4)
+    /** What "This plot" says of the groups' order: the clustering wins over Sort groups by size, which wins over the grouping's own. */
+    function plotLine(cl, s, factors, title) {
+        const V = VO.plotValue;
+        if (cl.groups === 'all') return { text: V.clustered, wins: VO.clusterWins };
+        if (cl.groups === 'first' && factors.length >= 2) return { text: V.clusteredWithin(factors[0]), wins: VO.clusterWins };
+        if (s.sortGroups) return { text: V.size, wins: VO.plotWins };
+        return { text: VO.follows(title), wins: null };
+    }
+    let orderSig = null;
+    let pushTimer = 0;
+    let pushNote = null;            // what "Use this order in the grouping" said, with the Undo of the grouping's step
+    /** The push: the grouping keeps the order drawn now; the section says so, with Undo, until the next change. */
+    function runPush() {
+        const done = ctx.pushOrder ? ctx.pushOrder() : null;
+        if (!done) return;
+        pushNote = { text: VO.push.strip(done.title), undo: done.undo };
+        orderSig = null;
+        paint();
+        clearTimeout(pushTimer);
+        pushTimer = setTimeout(() => { pushNote = null; orderSig = null; paint(); }, 6000);
+    }
+    function paintOrder(c, s, cl, factors) {
+        const g = ctx.grouping ? ctx.grouping() : null;
+        if (!g) {
+            // a column on the Groups row: Edit names and order… makes a grouping of it (UX 4.4 step 2)
+            const column = ctx.groupsColumn ? ctx.groupsColumn() : null;
+            const colSig = column ? JSON.stringify(['column', column]) : null;
+            if (colSig !== orderSig) {
+                orderSig = colSig;
+                orderHost.textContent = '';
+                if (column) {
+                    const edit = el('button', { type: 'button', class: 'btn btn-sm btn-outline-primary az-pop-order__edit cgene-make-grouping',
+                        on: { click: () => { pops[0].close('button'); ctx.makeGrouping(); } } }, VO.edit);
+                    orderHost.appendChild(el('details', { class: 'az-pop-section az-pop-order', open: true },
+                        el('summary', { class: 'az-pop-section__title', text: VO.sectionGene }),
+                        el('div', { class: 'az-pop-section__body' }, el('p', { class: 'az-pop-help', text: VO.columnHelp }), edit,
+                            el('p', { class: 'az-pop-help', text: VO.makes(column, WO.groupsRow || 'Groups') }))));
+                }
+            }
+            if (ctx.tag) ctx.tag('cgene-order', null);
+            return;
+        }
+        const plot = plotLine(cl, s, factors, g.title);
+        const pushed = g.shown ? orderPush({ title: g.title, status: g.status, differs: g.shown.differs, run: () => runPush() }) : null;
+        const sig = JSON.stringify([g.id, g.title, g.status, plot, pushed && [pushed.enabled, pushed.help], pushNote && pushNote.text]);
+        if (sig !== orderSig) {
+            orderSig = sig;
+            orderHost.textContent = '';
+            orderHost.appendChild(orderSection(document, { title: VO.sectionGene, grouping: g.title, plot, status: g.status, push: pushed,
+                onEdit: () => { pops[0].close('button'); ctx.openGrouping(g.id); } }));
+            if (pushNote) {
+                const undo = el('button', { type: 'button', class: 'btn btn-sm btn-link cgene-push-undo', on: { click: () => { const f = pushNote.undo; pushNote = null; f(); paint(); } } }, WO.undo);
+                orderHost.appendChild(el('div', { class: 'cgene-push-note az-pop-help', role: 'status' }, el('span', { class: 'cgene-push-note__text', text: pushNote.text }), ' ', undo));
+            }
+        }
+        // the strip: what orders the groups here
+        const T = VO.tagGene;
+        const text = cl.groups === 'all' ? T.clustered : cl.groups === 'first' && factors.length >= 2 ? T.clusteredWithin(factors[0]) : s.sortGroups ? T.size : T.grouping(g.title);
+        if (ctx.tag) ctx.tag('cgene-order', { text, title: plot.wins || VO.follows(g.title) });
     }
 
     // ---------------------------------------------------------------- paint
@@ -646,28 +794,45 @@ function mount(slot, ctx) {
         controls.dendroGenes.checked = cl.dendrograms.genes;
         controls.dendroGroups.checked = cl.dendrograms.groups;
 
-        // Color ▾
+        // Values ▾
         controls.colorScale.value = s.colorScale;
+        controls.colorScale.setAttribute('aria-describedby', mapStrip.sentence.id);
         controls.reverse.checked = s.reverse;
+        controls.reverseText.textContent = ` ${reverseText(WO.reverse, s.colorScale, s.reverse)}`;
+        mapStrip.set(s.colorScale, s.reverse);
         const limits = Array.isArray(c.limits) ? c.limits : [];
         // the boxes say "auto" with the value drawn now; only while the pop-over is open
         const shownModel = ctx.drawn() ? ctx.drawn().model : null;
         if (colorBody.isConnected) {
-            colorRange.set({ limits: [...pairOf(limits), s.center], drawn: drawnRange(shownModel && shownModel.color.values) });
+            // the boxes and the thumbs of an automatic limit stand at the limit the plot is drawn with (a Center makes it symmetric)
+            const drawnColour = drawnColourRange(shownModel);
+            colorRange.set({ limits: [...pairOf(limits), s.center], drawn: drawnColour });
+            const colourScales = shownModel ? colorScalesOf(shownModel.color.values, s.center) : null;
+            const stops = scaleStops(s.colorScale);
+            colorSlider.set({ scales: colourScales ? [colourScales.min, colourScales.max] : [], values: pairOf(limits), auto: drawnColour || [],
+                gradient: colourScales && stops ? trackGradient({ scale: colourScales.max, stops, reversed: s.reverse, min: pairOf(limits)[0], max: pairOf(limits)[1], center: s.center }) : '',
+                tick: s.center });
             const sized = shownModel && shownModel.size && shownModel.size.values ? shownModel.size : null;
             const unit = sized && W.statistic[sized.stat] ? ` (${W.statistic[sized.stat]})` : '';
             sizeRange.set({ limits: [s.dotMin, s.dotMax], drawn: drawnRange(sized && sized.values), labels: [`${WO.sizeMin}${unit}`, `${WO.sizeMax}${unit}`] });
+            // a fraction's own domain is 0 to 1; any other statistic's track is the percentiles of the sizes drawn
+            const sizeScale = !sized ? null : sized.stat === 'fraction_of_cells' ? linearTrack(0, 1) : sizeScaleOf(sized.values);
+            sizeSlider.set({ scales: sizeScale ? [sizeScale] : [], values: [s.dotMin, s.dotMax], auto: drawnRange(sized && sized.values) || [] });
             const h = shownModel && shownModel.view === '3d' ? shownModel.height : null;
             heightRange.set({ limits: pairOf(c.heightLimits), drawn: drawnRange(h && h.values) });
+            const heightScale = h ? heightScaleOf(h.values) : null;
+            heightSlider.set({ scales: heightScale ? [heightScale] : [], values: pairOf(c.heightLimits), auto: drawnRange(h && h.values) || [] });
         }
         heightSection.hidden = !(c.view === '3d');
         controls.center.disabled = !DIVERGING_SCALES.has(s.colorScale);
         controls.printValues.checked = s.printValues;
-        controls.printValues.closest('.az-pop-field').hidden = dotsMode;
+        printSection.hidden = dotsMode;
         scalingNote.textContent = scalingNotes(c).join(' ');
         scalingNote.hidden = !scalingNote.textContent;
         dotSizes.hidden = !dotsMode;
         resetColor.disabled = !COLOR_FIELDS.some((k) => c[k] !== undefined);
+
+        paintOrder(c, s, cl, factors);
 
         const drawn = ctx.drawn();
         // rows or groups the clustering left out: a tag of the plot's status strip, not a line that wraps in the control

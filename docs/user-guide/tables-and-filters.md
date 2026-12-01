@@ -270,7 +270,7 @@ statistic and the layer; nothing here limits what they can pick. The setting is 
 share links (only when it is not the default), **Reset to defaults** puts it back, and a dot on the button shows that
 it is changed. A Gene Plot reads a table's cells this way: it can colour or place genes by a statistic of the cells a Cell Table passes, with the
 table's **Expressed above** as the threshold ({doc}`cell-and-gene-plots`, "Colour or place a gene plot by a Cell Table's cells").
-Z-score mean is not offered for a table's cells.
+Z-score mean works for a table's cells as it does for a cell group: each gene's mean and SD are taken over all cells of the dataset, also when a cell subset is shown, and on a CSR or dense layer the first one asks before the one pass that makes them.
 
 ## Export a table
 

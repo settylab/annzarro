@@ -136,26 +136,48 @@ def test_plot_options_is_the_shared_pop_over(page, served, which):
 
 # ------------------------------------------------------------------ 3. the point size
 
+# Operator, 2026-11-30: "I see that the point size controll moved to the plot options pop-over which is unexceptable". The point size is
+# the panel's own row beside the opacity again, and only there.
+
+MARKER = "(id) => { const t = document.getElementById('plot-container-' + id).data.find((x) => x.marker && x.marker.size !== undefined); return t && (Array.isArray(t.marker.size) ? t.marker.size[0] : t.marker.size); }"
+
+
 @pytest.mark.parametrize("which", WHICH)
-def test_the_point_size_is_in_plot_options_and_redraws_the_points(page, served, which):
+def test_the_point_size_is_on_the_panel_beside_the_opacity_and_not_in_plot_options(page, served, which):
     pid = _open(page, served, which)
-    assert page.locator(f"{_tile(pid)} .ctl-grid #point-size-input-{pid}").count() == 0, "not in the control grid"
-    assert not page.is_visible(f"#point-size-input-{pid}"), "nor shown anywhere while Plot Options is closed"
+    grid = f"{_tile(pid)} .ctl-points"
+    size, opacity = f"{grid} #point-size-input-{pid}", f"{grid} #point-opacity-input-{pid}"
+    assert page.is_visible(size) and page.is_visible(opacity), "Size and Opacity are rows of the panel's Points group"
+    assert page.locator(f"{grid} .point-size-control + .point-opacity-control").count() == 1, "Size is the row just above Opacity, as before"
+    assert page.is_visible(f"{grid} #point-size-{pid}") and page.is_visible(f"{grid} #point-size-auto-{pid}"), "the log slider and Auto"
     _open_options(page, pid)
     _section(page, pid, "points")
-    box = f"{POP} details[data-section='points'] #point-size-input-{pid}"
-    page.wait_for_selector(box)
+    assert page.locator(f"{POP} #point-size-input-{pid}").count() == 0 and page.locator(f"{POP} [data-option^='pointSize']").count() == 0, "not in Plot Options"
+    assert page.locator(f"{POP} details[data-section='points']").count() == 1, "the group's other controls stay"
+
+
+@pytest.mark.parametrize("which", WHICH)
+def test_the_point_size_acts_goes_auto_again_and_is_undone(page, served, which):
+    pid = _open(page, served, which)
+    box = f"#point-size-input-{pid}"
+    before = page.evaluate(MARKER, pid)
+    assert _settings(page, pid)["autoPointSize"] is True
     page.fill(box, "7")
     page.press(box, "Tab")
     # a 2D size snaps to the steps WebGL draws (100/255 px; 7 is drawn as 7.06)
     until(page, "(id) => { const s = window.PanelManager.getPanel(id).getConfig(); return s.autoPointSize === false && Math.abs(s.pointSize - 7) < 0.4; }", pid)
-    drawn = page.evaluate("(id) => window.PanelManager.getPanel(id).getConfig().pointSize", pid)
-    # closed and opened again, the box says what is set
-    page.keyboard.press("Escape")
-    page.wait_for_selector(POP, state="detached")
-    _open_options(page, pid)
-    _section(page, pid, "points")
-    assert float(page.input_value(box)) == drawn
+    until(page, "(id) => { const g = document.getElementById('plot-container-' + id); return g.data.some((t) => t.marker && Math.abs((Array.isArray(t.marker.size) ? t.marker.size[0] : t.marker.size) - 7) < 0.4); }", pid)
+    assert page.evaluate(MARKER, pid) != before
+    # the slider moves it too, and ends Auto
+    page.click(f"#point-size-auto-{pid}")
+    until(page, "(id) => window.PanelManager.getPanel(id).getConfig().autoPointSize === true", pid)
+    until(page, "([id, v]) => { const g = document.getElementById('plot-container-' + id); return g.data.some((t) => t.marker && Math.abs((Array.isArray(t.marker.size) ? t.marker.size[0] : t.marker.size) - v) < 0.2); }", [pid, before])
+    # Undo takes the change back as one step: Auto again, the size the plot works out
+    page.fill(box, "7")
+    page.press(box, "Tab")
+    until(page, "(id) => { const s = window.PanelManager.getPanel(id).getConfig(); return s.autoPointSize === false && Math.abs(s.pointSize - 7) < 0.4; }", pid)
+    page.click(f"#plot-undo-{pid}")
+    until(page, "(id) => window.PanelManager.getPanel(id).getConfig().autoPointSize === true", pid)
 
 
 # ------------------------------------------------------------------ 4. Reset of one group
@@ -295,7 +317,6 @@ def test_a_link_keeps_every_option_set_in_plot_options(page, served, which):
     page.uncheck(f"#grid-toggle-{pid}")
     _section(page, pid, "legend")
     page.select_option(f"#legend-position-{pid}", "bottom")
-    _section(page, pid, "points")
     page.fill(f"#point-size-input-{pid}", "6")
     page.press(f"#point-size-input-{pid}", "Tab")
     until(page, "(id) => { const s = window.PanelManager.getPanel(id).getConfig(); return s.fontSize === 16 && s.showGrid === false"
@@ -374,14 +395,132 @@ def test_a_long_plot_options_scrolls_and_keeps_its_place(page, served):
 # ------------------------------------------------------------------ for other tests
 
 def open_point_size(page, pid):
-    """Show the point size's controls, in Plot Options ▸ Points since WP-5b, ready to use (other tests call this)."""
-    if not page.query_selector(f"[data-popover='plot-options'] details[data-panel='{pid}']"):
-        if page.query_selector(POP):
-            page.keyboard.press("Escape")                 # another plot's pop-over
-            page.wait_for_selector(POP, state="detached")
-        page.click(f"#aesthetics-menu-btn-{pid}")
-        page.wait_for_selector(f"{POP} details[data-panel='{pid}']")
-    page.evaluate("(id) => { const d = document.querySelector(`[data-popover='plot-options'] details[data-panel='${id}'][data-section='points']`);"
-                  " if (!d.open) d.querySelector('summary').click(); }", pid)
+    """The point size's controls, ready to use: the panel's own row beside the opacity (operator, 2026-11-30: \"I see that the point size
+    controll moved to the plot options pop-over which is unexceptable\"), so nothing is opened; other tests call this."""
     page.locator(f"#point-size-input-{pid}").scroll_into_view_if_needed()
     page.wait_for_selector(f"#point-size-input-{pid}", state="visible")
+
+
+# ------------------------------------------------------------------ 7. a preset is only options Plot Options reaches
+
+# Operator, 2026-11-30: "ticking and unticking axis options such as Grid does not seem to do anything after the 'Bare' preset was used" and
+# "The presets should just be a set of options that are all reachable through the plot options." Bare once set a state of its own that hid
+# every axis, which no control could bring back.
+
+AXES_VISIBLE = "(id) => { const l = document.getElementById('plot-container-' + id)._fullLayout; const a = l.scene ? l.scene.xaxis : l.xaxis; return { visible: a.visible !== false, grid: !!a.showgrid }; }"
+
+
+@pytest.mark.parametrize("z", [False, True], ids=["2d", "3d"])
+@pytest.mark.parametrize("which", WHICH)
+def test_ticking_grid_after_bare_draws_the_grid(page, served, which, z):
+    Z = {"type": "obs", "key": "depth", "column": ""}
+    pid = _open(page, served, which, **({"z": Z} if z else {}))
+    _open_options(page, pid)
+    _section(page, pid, "presets")
+    page.click(f"#preset-bare-{pid}")
+    until(page, "(id) => window.PanelManager.getPanel(id).getConfig().showGrid === false", pid)
+    assert page.evaluate(AXES_VISIBLE, pid)["visible"], "Bare does not hide the axes as a whole: Plot Options' own switches are off"
+    assert not page.evaluate(AXES_VISIBLE, pid)["grid"]
+    _section(page, pid, "axes")
+    page.check(f"#grid-toggle-{pid}")
+    until(page, "(id) => window.PanelManager.getPanel(id).getConfig().showGrid === true", pid)
+    until(page, "(id) => { const l = document.getElementById('plot-container-' + id)._fullLayout; const a = l.scene ? l.scene.xaxis : l.xaxis; return a.visible !== false && !!a.showgrid; }", pid)
+    # and the axis switches bring their parts back one by one
+    page.check(f"#axis-lines-toggle-{pid}") if page.locator(f"#axis-lines-toggle-{pid}").count() else None
+    page.uncheck(f"#grid-toggle-{pid}")
+    until(page, "(id) => { const l = document.getElementById('plot-container-' + id)._fullLayout; const a = l.scene ? l.scene.xaxis : l.xaxis; return !a.showgrid; }", pid)
+
+
+NOTHING_DRAWABLE = """(id) => { const l = document.getElementById('plot-container-' + id)._fullLayout;
+  const axes = l.scene ? [l.scene.xaxis, l.scene.yaxis, l.scene.zaxis] : [l.xaxis, l.yaxis];
+  return { axes: axes.map((a) => ({ grid: !!a.showgrid, line: !!a.showline, zero: !!a.zeroline, labels: a.showticklabels !== false, ticks: !!a.ticks,
+      title: !!(a.title && a.title.text), bg: !!a.showbackground })),
+    margin: l.margin, legend: !!l.showlegend, ann: (l.annotations || []).length, bars: document.querySelectorAll('#plot-container-' + id + ' .colorbar').length }; }"""
+
+
+@pytest.mark.parametrize("z", [False, True], ids=["2d", "3d"])
+@pytest.mark.parametrize("which", WHICH)
+def test_bare_draws_no_axis_text_line_grid_or_background(page, served, which, z):
+    """Operator, 2026-11-30: "The new bare preset should still look bare too. It is very reachable using existing options." Bare is
+    the same picture as before, made only of Plot Options' own switches: nothing is drawable, and each switch is there to bring it back."""
+    Z = {"type": "obs", "key": "depth", "column": ""}
+    pid = _open(page, served, which, **({"z": Z} if z else {}))
+    _open_options(page, pid)
+    _section(page, pid, "presets")
+    page.click(f"#preset-bare-{pid}")
+    until(page, "(id) => window.PanelManager.getPanel(id).getConfig().showGrid === false", pid)
+    until(page, "(id) => { const l = document.getElementById('plot-container-' + id)._fullLayout; return l.margin.l === 0 && l.margin.b === 0; }", pid)
+    got = page.evaluate(NOTHING_DRAWABLE, pid)
+    for a in got["axes"]:
+        assert a == {"grid": False, "line": False, "zero": False, "labels": False, "ticks": False, "title": False, "bg": False}, got
+    assert got["margin"]["l"] == got["margin"]["r"] == got["margin"]["t"] == got["margin"]["b"] == 0, got
+    assert not got["legend"] and got["ann"] == 0 and got["bars"] == 0, got
+
+
+# ------------------------------------------------------------------ 8. Hover spikes (3D)
+
+SPIKES = "(id) => { const s = document.getElementById('plot-container-' + id)._fullLayout.scene; return [s.xaxis.showspikes, s.yaxis.showspikes, s.zaxis.showspikes]; }"
+
+
+@pytest.mark.parametrize("which", WHICH)
+def test_hover_spikes_are_a_check_that_hides_the_spikes_on_all_three_axes_and_is_undone(page, served, which):
+    """Operator, 2026-11-30: "add the hover spike option but leave them on in the bare preset". On by default; a 2D plot has no such control."""
+    pid = _open(page, served, which, z={"type": "obs", "key": "depth", "column": ""})
+    assert page.evaluate(SPIKES, pid) == [True, True, True]
+    _open_options(page, pid)
+    _section(page, pid, "axes")
+    assert page.is_checked(f"#show-spikes-{pid}")
+    page.uncheck(f"#show-spikes-{pid}")
+    until(page, "(id) => window.PanelManager.getPanel(id).getConfig().showSpikes === false", pid)
+    until(page, "(id) => { const s = document.getElementById('plot-container-' + id)._fullLayout.scene; return !s.xaxis.showspikes && !s.yaxis.showspikes && !s.zaxis.showspikes; }", pid)
+    page.check(f"#show-spikes-{pid}")
+    until(page, "(id) => { const s = document.getElementById('plot-container-' + id)._fullLayout.scene; return s.xaxis.showspikes && s.yaxis.showspikes && s.zaxis.showspikes; }", pid)
+    page.uncheck(f"#show-spikes-{pid}")
+    until(page, "(id) => !document.getElementById('plot-container-' + id)._fullLayout.scene.xaxis.showspikes", pid)
+    page.click(f"#plot-undo-{pid}")          # one step takes the whole change back, on every axis
+    until(page, "(id) => { const s = document.getElementById('plot-container-' + id)._fullLayout.scene; return s.xaxis.showspikes && s.yaxis.showspikes && s.zaxis.showspikes; }", pid)
+    assert page.evaluate("(id) => window.PanelManager.getPanel(id).getConfig().showSpikes !== false", pid)
+
+
+@pytest.mark.parametrize("which", WHICH)
+def test_bare_leaves_the_hover_spikes_on_and_there_is_no_spike_control_in_2d(page, served, which):
+    pid = _open(page, served, which, z={"type": "obs", "key": "depth", "column": ""})
+    _open_options(page, pid)
+    _section(page, pid, "presets")
+    page.click(f"#preset-bare-{pid}")
+    until(page, "(id) => window.PanelManager.getPanel(id).getConfig().showGrid === false", pid)
+    assert page.evaluate(SPIKES, pid) == [True, True, True]
+    flat = _open(page, served, which)
+    _open_options(page, flat)
+    _section(page, flat, "axes")
+    assert not page.locator(f"#show-spikes-{flat}").is_visible()
+
+
+# ------------------------------------------------------------------ 9. a preset is complete
+
+LOOK_KEYS = ["fontFamily", "fontSize", "bgColor", "textColor", "gridColor", "axisColor", "legendPosition", "showLegend", "margins", "marginsUnlinked",
+             "showGrid", "showAxisLines", "showAxisTitles", "showAxisLabels", "showTickMarks", "tickCount", "showScaleBar", "colorbarLength",
+             "colorbarTicks", "axisLineWidth", "showSpikes", "showBackdrop", "legendDotSize"]
+LOOK_OF = "([id, keys]) => { const c = window.PanelManager.getPanel(id).getConfig(); return Object.fromEntries(keys.map((k) => [k, c[k] === undefined ? null : c[k]])); }"
+
+
+@pytest.mark.parametrize("which", WHICH)
+def test_bare_after_other_changes_equals_bare_on_a_fresh_panel(page, served, which):
+    """Operator, 2026-11-30: "The presets should set all values, right? Even if they match the defaults, since we do not know what the user
+    might have changed." A font, a background and a legend position changed before Bare leave nothing of themselves after it."""
+    z = {"type": "obs", "key": "depth", "column": ""}
+    fresh = _open(page, served, which, z=z)
+    _open_options(page, fresh)
+    _section(page, fresh, "presets")
+    page.click(f"#preset-bare-{fresh}")
+    until(page, "(id) => window.PanelManager.getPanel(id).getConfig().showGrid === false", fresh)
+    want = page.evaluate(LOOK_OF, [fresh, LOOK_KEYS])
+    page.goto("about:blank")
+    dirty = _open(page, served, which, z=z, fontFamily="Courier New, monospace", fontSize=20, bgColor="#223344", legendPosition="bottom", showScaleBar=False,
+                  colorbarLength=0.5, axisLineWidth=4, showBackdrop=True)
+    assert page.evaluate(LOOK_OF, [dirty, LOOK_KEYS])["fontSize"] == 20
+    _open_options(page, dirty)
+    _section(page, dirty, "presets")
+    page.click(f"#preset-bare-{dirty}")
+    until(page, "(id) => window.PanelManager.getPanel(id).getConfig().showGrid === false", dirty)
+    assert page.evaluate(LOOK_OF, [dirty, LOOK_KEYS]) == want

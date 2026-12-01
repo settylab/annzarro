@@ -17,7 +17,7 @@ if os.environ.get("ANNZARRO_REQUIRE_BROWSER") == "1":
 else:
     playwright = pytest.importorskip("playwright.sync_api")
 
-from annzarro.tests.browser.popover_standard import assert_body_standard, assert_placeholders_fit  # noqa: E402
+from annzarro.tests.browser.popover_standard import assert_body_standard, assert_placeholders_fit, values_menu  # noqa: E402
 from annzarro.tests.browser.test_cell_gene_options import (  # noqa: E402,F401
     GENES, P, S1, TP, _drawn, _open, _plot, _sig, page, served)
 
@@ -129,3 +129,26 @@ def test_cluster_and_color_look_like_plot_options(page, served, theme):
 
 def _shown_reference(reference, piece):
     return reference.get(piece)
+
+
+# ------------------------------------------------------------------ the Values pop-over is named and ordered as the Count Plot's (A5 M7a)
+
+# the same list test_cell_count_popovers.py asserts for the Count Plot, then the panel's own: Print values (a heatmap), Dots size range (dots)
+COLOR_LEADING = ["Color map", "Color range"]
+COLOR_SECTIONS = """() => [...document.querySelectorAll("[data-popover='color'] details.az-pop-section")].filter((d) => !d.hidden)
+    .map((d) => d.querySelector('summary').textContent.trim())"""
+
+
+@pytest.mark.parametrize("mode, own", [("dots", ["Dots size range"]), ("heatmap", ["Print values"])])
+def test_the_values_pop_over_leads_with_color_map_then_color_range_then_its_own(page, served, mode, own):
+    _open(page, served, {P: _plot(cellAxis={"type": "obs", "key": "cell_type"}, sections=[{"source": S1, "rows": "genes"}], mode=mode),
+                         S1: _sig(S1, "Markers", GENES[:4])}, open_ids=(P, S1))
+    _drawn(page)
+    name, button = values_menu(page)
+    assert page.inner_text(f"{TP} {BUTTONS['color']}") == button
+    page.click(f"{TP} {BUTTONS['color']}")
+    page.wait_for_selector("[data-popover='color']")
+    assert page.inner_text("[data-popover='color'] .az-popover-title") == name
+    assert page.evaluate(COLOR_SECTIONS) == COLOR_LEADING + own
+    labels = page.evaluate("() => [...document.querySelectorAll(\"[data-popover='color'] .az-pop-field__label, [data-popover='color'] .cgene-opt\")].map((e) => e.textContent.trim())")
+    assert labels[0] == "Map" and labels[1].startswith("Reverse"), labels

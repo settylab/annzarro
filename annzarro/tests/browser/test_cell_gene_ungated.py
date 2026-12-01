@@ -62,7 +62,7 @@ def test_a_default_grouping_axis_plot_says_no_longer_offered_nowhere_and_lists_e
         labels = _labels(page, f"{TP} .cgene-{which}-layer option")
         assert labels == ["X", "counts", "logged"], labels  # the dataset's order, X first
         stats = CC.stat_names(page, TP, which)
-        assert stats == ["Z-score mean", "Mean", "Fraction of cells", "Mean of expressing cells", "Sum", "SD", "Cell count"], stats
+        assert stats == ["Z-score mean", "Mean", "Mean difference vs. rest", "Fraction of cells", "Mean of expressing cells", "Sum", "SD", "Cell count"], stats
         assert not any("offer" in t.lower() or "(no longer" in t for t in labels + stats)
     assert page.input_value(f"{TP} .cgene-color-layer") == "logged"
 
@@ -98,9 +98,8 @@ def test_the_groupings_threshold_is_read_by_the_plot_and_survives_the_groupings_
     hover = page.evaluate("(s) => JSON.stringify(document.querySelector(s + ' .cgene-plot').data[0].hovertext"
                           " || document.querySelector(s + ' .cgene-plot').data[0].text)", TP)
     assert "Fraction of cells (> 1) · logged" in hover, hover[:300]
-    box = CC.above(page, TP, "size")
-    assert box["value"] == "", "the override box is empty: the measure follows the grouping"
-    assert box["placeholder"] == "auto (grouping: 1)", "it shows the grouping's value"
+    assert CC.above(page, TP, "size") is None, "no box: the measure follows the grouping"
+    assert CC.threshold_line(page, TP, "size").startswith("Expressed above 1, set in Grouping 1's Methods."), "the line shows the grouping's value"
     # the grouping's next edit drops the retired offered and layers and keeps its threshold; the plot still reads above 1
     n = len(page.calls)
     page.evaluate("(id) => window.PanelManager.getPanel(id).addFactor({source: {type: 'obs', key: 'condition'}})", GA)

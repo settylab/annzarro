@@ -106,6 +106,8 @@ export const combinesRows = (step) => ROW_STEPS.includes(step);
  */
 export const ROW_RULE = Object.freeze({
     mean: Object.freeze({ plan: 'rows', how: 'rows_mean', downScore: 'mean', ownScale: false }),
+    // the mean of the genes' differences is the difference of the means; with down genes it is the difference of the score's group means
+    mean_vs_rest: Object.freeze({ plan: 'rows', how: 'rows_mean', downScore: 'mean', ownScale: false }),
     zscore_mean: Object.freeze({ plan: 'score', method: 'zscore_mean', ownScale: false }),
     fraction_of_cells: Object.freeze({ plan: 'any', ownScale: false }),
     mean_expressing: Object.freeze({ plan: 'rows', how: 'rows_mean', ownScale: false }),
@@ -187,6 +189,62 @@ function valueOf(stat, m, o) {
 }
 
 /**
+ * The cells of each group and of its rest, from the moments' counts. The rest of a group is every OTHER group of the reply
+ * (every grouped cell shown, the groups the plot does not draw included).
+ * @param {Float64Array} moments - groups x 5
+ * @param {number} groups
+ * @returns {{n: Float64Array, rest: Float64Array}}
+ */
+// export-unused-ok: the strip's Few cells and No rest tags (cell-gene.js) read the counts of each side
+export function restCounts(moments, groups) {
+    const n = new Float64Array(groups);
+    let total = 0;
+    for (let g = 0; g < groups; g++) { n[g] = moments[g * MOMENT_STRIDE + N]; total += n[g]; }
+    return { n, rest: Float64Array.from(n, (v) => total - v) };
+}
+
+/**
+ * Mean difference vs. rest (A5 P1): a group's mean minus the mean of every other group's cells. The universe is summed over
+ * the groups of `moments` it is given; the Cell-Gene Plot gives it the groups that are on (utils/drawn-groups.js), so a group that
+ * is turned off is in no rest. NaN
+ * where the group or its rest has no cell with a value. No clip, no pseudocount; the layer's own units.
+ * @param {Float64Array} moments - groups x 5, one feature
+ * @param {number} groups
+ * @returns {Float64Array}
+ */
+export function meanVsRest(moments, groups) {
+    let nAll = 0;
+    let sumAll = 0;
+    for (let g = 0; g < groups; g++) { nAll += moments[g * MOMENT_STRIDE + N]; sumAll += moments[g * MOMENT_STRIDE + SUM]; }
+    const out = new Float64Array(groups);
+    for (let g = 0; g < groups; g++) {
+        const n = moments[g * MOMENT_STRIDE + N];
+        const sum = moments[g * MOMENT_STRIDE + SUM];
+        const rest = nAll - n;
+        out[g] = n >= 1 && rest >= 1 ? sum / n - (sumAll - sum) / rest : NaN;
+    }
+    return out;
+}
+
+/**
+ * The groups a difference against so few cells mostly shows those cells: a group, or its rest, with fewer than `threshold`
+ * cells (and more than none), over the groups of `moments`.
+ * @param {Float64Array} moments - groups x 5 (the counts are read)
+ * @param {number} groups
+ * @param {number} threshold - the grouping's small-group threshold
+ * @returns {number[]} group indices
+ */
+// export-unused-ok: the strip's Few cells tag (cell-gene.js)
+export function fewCells(moments, groups, threshold) {
+    const { n, rest } = restCounts(moments, groups);
+    const out = [];
+    for (let g = 0; g < groups; g++) {
+        if ((n[g] > 0 && n[g] < threshold) || (rest[g] > 0 && rest[g] < threshold)) out.push(g);
+    }
+    return out;
+}
+
+/**
  * One statistic of one feature in every group.
  * @param {string} stat - zscore_mean, mean, fraction_of_cells, mean_expressing, sum, sd or count
  * @param {Float64Array|null} moments - groups x 5; null for `count`, which needs no feature
@@ -203,6 +261,7 @@ export function statisticColumn(stat, moments, groups, sizes) {
         out.set(sizes);
         return out;
     }
+    if (stat === 'mean_vs_rest') return meanVsRest(moments, groups);
     for (let g = 0; g < groups; g++) out[g] = valueOf(stat, moments, g * MOMENT_STRIDE);
     return out;
 }
@@ -367,7 +426,8 @@ export function combineRows(step, stat, input, groups) {
     const seen = new Uint32Array(groups);
     const column = new Float64Array(groups);
     for (const moments of input) {
-        for (let g = 0; g < groups; g++) column[g] = valueOf(stat, moments, g * MOMENT_STRIDE);
+        if (stat === 'mean_vs_rest') column.set(meanVsRest(moments, groups));
+        else for (let g = 0; g < groups; g++) column[g] = valueOf(stat, moments, g * MOMENT_STRIDE);
         if (step === 'rows_z') zAcrossGroups(column, column, 0, groups);
         for (let g = 0; g < groups; g++) {
             const v = column[g];

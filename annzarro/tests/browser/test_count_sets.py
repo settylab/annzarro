@@ -126,10 +126,18 @@ def test_add_set_builds_levels_and_a_condition_in_place_each_one_step(page, serv
     _open(page, served, {CC: _count(mode="venn")})
     until(page, "(s) => document.querySelector(s + ' .ccnt-sets') && !document.querySelector(s + ' .ccnt-sets').hidden", S)
     assert page.inner_text(f"{S} .ccnt-state__text") == "Add two or more sets."
-    kinds = page.evaluate("(s) => [...document.querySelectorAll(s + ' .ccnt-sets__add option')].slice(1).map(o => o.textContent)", S)
-    assert kinds == ["Cell table…", "Boolean column…", "Levels of a column…", "Condition on a number…", "Group of a grouping…"]
+    # Add set is the grouping's Add factor: a button with a menu, each kind with where it reads from
+    assert page.inner_text(f"{S} .ccnt-sets__add") == "Add set ▾"
+    page.click(f"{S} .ccnt-sets__add")
+    kinds = page.evaluate("""(s) => [...document.querySelectorAll(s + ' .cgrp-add-menu .cgrp-add-item')].map(b => [b.dataset.entry, b.firstChild.textContent, b.querySelector('.cgrp-add-item__src').textContent])""", S)
+    assert kinds == [["table", "Cell table…", "table"], ["boolean", "Boolean column…", "obs"], ["levels", "Levels of a column…", "obs"],
+                     ["condition", "Condition on a number…", "obs, layer"], ["group", "Group of a grouping…", "grouping"],
+                     ["neighbors", "Neighbors of a cell…", "obsp"]]
+    page.keyboard.press("Escape")
+    assert page.locator(f"{S} .cgrp-add-menu").is_hidden() and page.evaluate("(s) => document.activeElement === document.querySelector(s + ' .ccnt-sets__add')", S)
 
-    page.select_option(f"{S} .ccnt-sets__add", "levels")
+    page.click(f"{S} .ccnt-sets__add")
+    page.click(f"{S} .cgrp-add-menu [data-entry='levels']")
     draft = "[data-popover='set-definition']"     # the draft's definition is in a pop-over, open on the draft's letter
     page.select_option(f"{draft} select[data-field='column']", "cell_type")
     page.wait_for_selector(f"{draft} .ccnt-set__levels input[value='c:T cell']")
@@ -142,7 +150,8 @@ def test_add_set_builds_levels_and_a_condition_in_place_each_one_step(page, serv
     until(page, f"() => window.PanelManager.getPanel('{CC}').getConfig().sets[0].member.levels.length === 2")
     assert _undo_steps(page) == steps + 1
 
-    page.select_option(f"{S} .ccnt-sets__add", "condition")
+    page.click(f"{S} .ccnt-sets__add")
+    page.click(f"{S} .cgrp-add-menu [data-entry='condition']")
     page.select_option(f"{draft} .axis-type-select", "obs")
     page.select_option(f"{draft} .axis-key-select", "pseudotime")
     page.select_option(f"{draft} select[data-field='op']", ">=")
@@ -154,7 +163,8 @@ def test_add_set_builds_levels_and_a_condition_in_place_each_one_step(page, serv
     assert [r["name"] for r in _rows(page)] == ["cell_type is T cell, NK cell", "pseudotime ≥ 0.25"]
 
     # a categorical source under a condition is not committed, and says why
-    page.select_option(f"{S} .ccnt-sets__add", "condition")
+    page.click(f"{S} .ccnt-sets__add")
+    page.click(f"{S} .cgrp-add-menu [data-entry='condition']")
     page.select_option(f"{draft} .axis-type-select", "obs")
     page.select_option(f"{draft} .axis-key-select", "cell_type")
     page.fill(f"{draft} input[data-field='value']", "1")
@@ -334,8 +344,70 @@ def test_the_set_definition_pop_over_uses_the_az_pop_body(page, served):
     from annzarro.tests.browser.popover_standard import assert_body_standard
     _open(page, served, {CC: _count(mode="venn")})
     until(page, "(s) => document.querySelector(s + ' .ccnt-sets') && !document.querySelector(s + ' .ccnt-sets').hidden", S)
-    page.select_option(f"{S} .ccnt-sets__add", "levels")
+    page.click(f"{S} .ccnt-sets__add")
+    page.click(f"{S} .cgrp-add-menu [data-entry='levels']")
     draft = "[data-popover='set-definition']"
     page.select_option(f"{draft} select[data-field='column']", "cell_type")
     page.wait_for_selector(f"{draft} .ccnt-set__levels input[value='c:T cell']")
     assert_body_standard(page, draft, fields=False, shot="count-set-definition")
+
+
+def test_a_venn_with_a_group_that_is_off_says_group_off_and_draws_the_other_sets_with_the_summed_regions(page, served):
+    group_set = {"source": {"type": GROUP_TYPE, "key": GA}, "member": {"group": ["bin:1"], "groupWas": ["pseudotime ≥ 0.5"]}}
+    sets = [LEVELS_SET, COND_SET, group_set]
+    grouping = {**_grouping([0.5]), "groupOverrides": [{"name": "bin one", "key": ["bin:1"], "off": True}]}
+    _open(page, served, {CC: _count(mode="upset", sets=sets, top=65535), GA: grouping}, open_ids=(CC, GA))
+    _drawn(page, "upset")
+    until(page, "(s) => document.querySelector(s + ' .ccnt-set[data-set-index=\"2\"]').dataset.state === 'off'", S)
+    row = _rows(page)[2]
+    assert row["tag"] == "Group off" and row["note"] and "is turned off in 'Grouping 1'" in row["note"], row
+    assert [r["state"] for r in _rows(page)][:2] == ["ok", "ok"]
+    # the plot is drawn from the two sets left: its regions are those of the two sets alone (the third's cells summed away)
+    want = _regions([LEVELS_SET, COND_SET])
+    want.pop(0, None)
+    got = _plot_regions(page)
+    assert sorted(got["y"]) == sorted(want.values()), (got, want)
+    assert page.evaluate("(s) => document.querySelector(s + ' .ccnt-set[data-set-index=\"2\"] .ccnt-set__count').textContent", S) == "", "no size for a set that is not drawn"
+
+
+def test_each_set_row_says_what_it_reads_from_by_source_type_and_name(page, served):
+    sets = [LEVELS_SET, COND_SET, BOOL_SET]
+    _open(page, served, {CC: _count(mode="venn", sets=sets)})
+    _drawn(page, "venn")
+    got = page.evaluate("(s) => [...document.querySelectorAll(s + ' .ccnt-set:not(.ccnt-set--draft) .ccnt-set__source')].map(e => e.textContent)", S)
+    assert got == ["obs cell_type", "obs pseudotime", "obs is_doublet"], got
+
+
+COUNT_LISTENERS = """() => { if (!window.__pd) { window.__pd = 0; const add = document.addEventListener.bind(document), rm = document.removeEventListener.bind(document);
+    const live = new Set();
+    document.addEventListener = (t, f, c) => { if (t === 'pointerdown' && c === true && !live.has(f)) { live.add(f); window.__pd = live.size; } return add(t, f, c); };
+    document.removeEventListener = (t, f, c) => { if (t === 'pointerdown' && c === true) { live.delete(f); window.__pd = live.size; } return rm(t, f, c); }; }
+    return window.__pd; }"""
+
+
+def test_the_add_menus_close_on_an_outside_click_keep_the_focus_there_and_leave_no_listener(page, served):
+    _open(page, served, {CC: _count(mode="venn", sets=[LEVELS_SET, COND_SET])})
+    _drawn(page, "venn")
+    page.evaluate(COUNT_LISTENERS)
+    base = page.evaluate("() => window.__pd")
+    page.click(f"{S} .ccnt-sets__add")
+    assert page.locator(f"{S} .cgrp-add-menu").is_visible()
+    assert page.evaluate("() => window.__pd") == base + 1, "one listener while open"
+    # a press on the plot closes it
+    page.mouse.click(5, 5)
+    until(page, "(s) => document.querySelector(s + ' .cgrp-add-menu').hidden", S)
+    assert page.evaluate("() => window.__pd") == base, "none after it closes"
+    # a press on another control closes it and the focus goes to that control, not back to the button
+    page.click(f"{S} .ccnt-sets__add")
+    page.focus(f"{S} .ccnt-mode")
+    page.click(f"{S} .ccnt-mode")       # above the list: the menu, now of six kinds, lies over the controls below it
+    page.keyboard.press("Escape")
+    until(page, "(s) => document.querySelector(s + ' .cgrp-add-menu').hidden", S)
+    assert page.evaluate("(s) => document.activeElement !== document.querySelector(s + ' .ccnt-sets__add')", S)
+    # the button toggles, and a menu left open does not leave its listener when the panel goes
+    page.click(f"{S} .ccnt-sets__add")
+    page.click(f"{S} .ccnt-sets__add")
+    until(page, "(s) => document.querySelector(s + ' .cgrp-add-menu').hidden", S)
+    page.click(f"{S} .ccnt-sets__add")
+    page.evaluate("(id) => window.PanelManager.getPanel(id).destroy()", CC)
+    assert page.evaluate("() => window.__pd") == base, "the panel's destroy took the listener off an open menu"

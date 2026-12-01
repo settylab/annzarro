@@ -26,9 +26,10 @@
  *   po.destroy();
  */
 import { createPopover } from '../../ui/popover.js';
+import { bindNativeDrag } from './slider-gesture.js';
 import {
     sectionsOf, readField, writeField, defaultOf, helpOf, isSet, pickLook, adoptLook, resolveStyle, applyPreset, PRESETS, PRESET_LABELS,
-    placeholderOf, shownOf, disabledOf, toPercent, fromPercent, resettable, readMargins, writeMargins, hasOwnPresets, readAuto, writeAuto
+    placeholderOf, shownOf, disabledOf, hasDisabledRule, toPercent, fromPercent, resettable, readMargins, writeMargins, hasOwnPresets, readAuto, writeAuto
 } from './options-schema.js';
 import { exportSettings } from './plot-style.js';
 import { SLIDER_STEPS, valueAt, trackValue } from '../../utils/slider-scales.js';
@@ -107,6 +108,7 @@ function stepLabel(field, value) {
  * @param {() => {width?: number, height?: number}} [ctx.plotSize]
  * @param {() => void} [ctx.csv] - Download CSV
  * @param {() => boolean} [ctx.canExport] - whether there is a drawing to export
+ * @param {() => Object} [ctx.facts] - what the panel drew now (`{drawn3d}`), for the controls that follow the view on screen
  * @param {(format: string) => string} [ctx.exportOff] - why a format is off now ('' when it is not)
  * @param {{export?: string, exportBtn?: string, csv?: string}} [ctx.classes] - the panel's own class names (test hooks)
  * @param {() => (HTMLElement|null)} [ctx.plot] - the graph: its modebar camera exports at the size and scale set here
@@ -119,11 +121,22 @@ export function mountPlotOptions(ctx) {
     const controls = new Map();          // field id -> { field, input, wrap, auto? }
     const sectionEls = new Map();        // section id -> details
     const config = () => ctx.config() || {};
+    let popCtl = null;                   // the pop-over's ctl while it is open (`peek`, for a slider being dragged)
+    /** A slider row's drag as one transaction of the panel: previews without a step, the pop-over hidden but the row (slider-gesture.js). */
+    const dragOf = (input, row, label, next) => bindNativeDrag({ input, row, transaction: ctx.transaction ? (l, o) => ctx.transaction(l, o) : null,
+        label, next, ctl: () => popCtl, plot: () => (ctx.plot ? ctx.plot() : null) });
 
-    function set(field, value) {
+    /** The configuration `value` makes for `field`, as `set` commits it (a look of its own takes the plot off Default). */
+    function fieldNext(field, value) {
         const now = config();
         const next = writeField(now, field, value, kind);
         if (field.copy !== false && field.look !== false && now.styleDefault === true) delete next.styleDefault;
+        return next;
+    }
+
+    function set(field, value) {
+        const now = config();
+        const next = fieldNext(field, value);
         if (JSON.stringify(next) === JSON.stringify(now)) { paint(); return; }
         ctx.commit(next, stepLabel(field, value));
     }
@@ -156,8 +169,19 @@ export function mountPlotOptions(ctx) {
             const n = Math.max(field.min ?? 0, Math.min(field.max ?? 200, Math.round(v)));
             write({ ...readMargins(config(), field, kind).sides, t: n, r: n, b: n, l: n }, false);
         };
-        all.addEventListener('change', () => linked(Number(all.value)));
-        all.addEventListener('input', () => { allBox.value = all.value; if (field.live) linked(Number(all.value)); });
+        const marginsNext = (v) => {
+            const n = Math.max(field.min ?? 0, Math.min(field.max ?? 200, Math.round(v)));
+            const next = writeMargins(config(), field, { sides: { ...readMargins(config(), field, kind).sides, t: n, r: n, b: n, l: n }, unlinked: false }, kind);
+            if (field.look !== false && config().styleDefault === true) delete next.styleDefault;
+            return next;
+        };
+        const marginsDrag = dragOf(all, null, () => 'margins', (v) => marginsNext(Number(v)));
+        all.addEventListener('change', () => { if (!marginsDrag.swallow()) linked(Number(all.value)); });
+        all.addEventListener('input', () => {
+            allBox.value = all.value;
+            if (marginsDrag.take(Number(all.value))) return;
+            if (field.live) linked(Number(all.value));
+        });
         allBox.addEventListener('change', () => linked(Number(allBox.value)));
         if (field.live) allBox.addEventListener('input', () => { if (allBox.value.trim() !== '') linked(Number(allBox.value)); });
         allBox.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); linked(Number(allBox.value)); } });
@@ -181,6 +205,7 @@ export function mountPlotOptions(ctx) {
                 el('span', { class: 'az-pop-field__control' }, all, allBox)),
             el('div', { class: 'az-pop-field az-pop-field--check' }, el('label', { class: 'az-pop-check', for: link.id }, link, ' Set each side separately')),
             sidesRow);
+        marginsDrag.row(wrap);
         controls.set(field.id, { field, input: all, wrap, auto: null, margins: { all, allBox, side, link, sidesRow } });
         return wrap;
     }
@@ -203,7 +228,11 @@ export function mountPlotOptions(ctx) {
         };
         const slider = el('input', { type: 'range', id, class: 'form-range az-pop-range', min: 0, max: SLIDER_STEPS, step: 1, data: { option: field.id },
             aria: { label: `${field.label} (log scale)` },
-            on: { input: () => write(field.snap(valueAt(scale, slider.value), config(), true), false) } });
+            on: { input: () => {
+                const value = field.snap(valueAt(scale, slider.value), config(), true);
+                if (drag.take(value)) { box.value = String(value); return; }
+                write(value, false);
+            } } });
         const box = el('input', { type: 'number', id: idOf('input'), class: 'form-control form-control-sm az-pop-num', min: 0, step: 'any', data: { option: `${field.id}Number` },
             on: { change: () => {
                 const v = Number(box.value);
@@ -212,9 +241,11 @@ export function mountPlotOptions(ctx) {
             } } });
         const autoBtn = el('button', { type: 'button', id: idOf('auto'), class: 'btn btn-sm btn-outline-secondary az-pop-auto point-auto-btn', data: { auto: field.id },
             aria: { pressed: 'false' }, on: { click: () => write(undefined, true) } }, 'Auto');
+        const drag = dragOf(slider, null, () => stepLabel(field, 0), (value) => writeAuto(fieldNext(field, value), field, false));
         const wrap = el('div', { class: 'az-pop-field az-pop-field--scaled', data: { concept: field.concept } },
             el('label', { class: 'az-pop-field__label', for: box.id, text: field.label }),
             el('span', { class: 'az-pop-field__control' }, slider, box, autoBtn));
+        drag.row(wrap);
         controls.set(field.id, { field, input: slider, wrap, auto: null, scaled: { slider, box, autoBtn } });
         return wrap;
     }
@@ -228,6 +259,7 @@ export function mountPlotOptions(ctx) {
         let input;
         let wrap;
         let auto = null;
+        let rangeDrag = null;
         if (field.type === 'check') {
             input = el('input', { type: 'checkbox', id, class: 'form-check-input', data: { option: field.id }, on: { change: () => set(field, input.checked) } });
             wrap = el('div', { class: 'az-pop-field az-pop-field--check' }, el('label', { class: 'az-pop-check', for: id }, input, ` ${field.label}`), helpEl);
@@ -257,7 +289,13 @@ export function mountPlotOptions(ctx) {
                     step: scale(field.step) ?? 'any', aria: { label: field.label } });
                 input = el('input', { type: 'range', id: field.domId ? id : null, class: 'form-range az-pop-range', data: { option: field.id }, min: scale(field.min), max: scale(field.max),
                     step: scale(field.step) ?? 'any', aria: { label: field.label },
-                    on: { input: () => { box.value = input.value; if (field.live) set(field, unscale(Number(input.value))); }, change: () => set(field, unscale(Number(input.value))) } });
+                    on: { input: () => {
+                        box.value = input.value;
+                        // a pointer drag is one transaction of the panel, drawn as it moves whether or not the field is `live`
+                        if (rangeDrag.take(unscale(Number(input.value)))) return;
+                        if (field.live) set(field, unscale(Number(input.value)));
+                    }, change: () => { if (!rangeDrag.swallow()) set(field, unscale(Number(input.value))); } } });
+                rangeDrag = dragOf(input, null, () => stepLabel(field, 0), (value) => fieldNext(field, value));
                 const commitBox = () => {
                     const raw = box.value.trim();
                     const v = raw === '' ? null : Number(raw);
@@ -289,6 +327,7 @@ export function mountPlotOptions(ctx) {
             wrap = el('div', { class: `az-pop-field az-pop-field--${field.type}` },
                 el('label', { class: 'az-pop-field__label', for: id, text: field.label }),
                 el('span', { class: 'az-pop-field__control' }, input, auto), helpEl);
+            if (field.type === 'range') rangeDrag.row(wrap);
         }
         if (field.concept) wrap.dataset.concept = field.concept;      // one name per concept on every plot (options-vocabulary.js)
         controls.set(field.id, { field, input, wrap, auto });
@@ -458,7 +497,7 @@ export function mountPlotOptions(ctx) {
     function resetSection(sec) {
         const now = config();
         let next = now;
-        for (const f of resettable(sec.fields)) next = f.type === 'margins' ? writeMargins(next, f, { sides: defaultOf(f, kind), unlinked: false }, kind) : writeField(next, f, null, kind);
+        for (const f of resettable(sec.fields)) next = f.type === 'margins' ? writeMargins(next, f, { sides: defaultOf(f, kind, now), unlinked: false }, kind) : writeField(next, f, null, kind);
         if (sec.fields.some((f) => f.copy !== false && f.look !== false) && now.styleDefault === true) delete next.styleDefault;
         if (JSON.stringify(next) === JSON.stringify(now)) return;
         ctx.commit(next, `reset ${sec.title.toLowerCase()}`);
@@ -467,11 +506,12 @@ export function mountPlotOptions(ctx) {
     // ---------------------------------------------------------------- paint
     function paint() {
         const c = config();
-        const env = { panelId, kind };
+        // what the panel drew (its 3D gate may have drawn a stored 3D in 2D): the controls follow the view on screen, not the stored one
+        const env = { panelId, kind, ...(ctx.facts ? ctx.facts() : {}) };
         for (const { field, input, wrap, auto, margins, scaled } of controls.values()) {
-            const hide = typeof field.when === 'function' ? !field.when(c) : false;
+            const hide = typeof field.when === 'function' ? !field.when(c, kind, env) : false;
             wrap.hidden = hide;
-            const off = disabledOf(field, c, env);
+            const off = disabledOf(field, c, env, kind);
             if (margins) { paintMargins(field, c, margins, off); continue; }
             if (scaled) { paintScaled(field, c, scaled, off); continue; }
             const v = readField(c, field, kind);
@@ -482,6 +522,13 @@ export function mountPlotOptions(ctx) {
             // a disabled control says why in its help line (`quiet`: only in its tooltip, another field of the group has the line)
             if (helpEl && field.disabled && !field.quiet) helpEl.textContent = off || helpOf(field, kind);
             if (field.disabled) { if (off) input.title = off; else input.removeAttribute('title'); }
+            // a control its kind's rule switches off (a pie has no axes) says why, on a line of its own, and in its tooltip
+            if (!field.disabled && hasDisabledRule(kind)) {
+                let why = wrap.querySelector('.az-pop-why');
+                if (off && !why) { why = el('small', { class: 'az-pop-help az-pop-why' }); wrap.append(why); }
+                if (why) { why.textContent = off; why.hidden = !off; }
+                if (off) { input.title = off; input.dataset.why = '1'; } else if (input.dataset.why) { input.removeAttribute('title'); delete input.dataset.why; }
+            }
             if (field.type === 'check') input.checked = v === null && shown !== undefined ? !!shown : !!v;
             else if (field.type === 'range') {
                 // an unset range with a placeholder: the box is empty and shows it; the slider stands at stepFrom, else at
@@ -516,7 +563,7 @@ export function mountPlotOptions(ctx) {
             }
             if (field.type === 'text' && field.placeholder) input.placeholder = String(placeholderOf(field, c, env) ?? '');
             if (field.type === 'number') {
-                const ph = placeholderOf(field, c, env) ?? (defaultOf(field, kind) !== null ? defaultOf(field, kind) : null);
+                const ph = placeholderOf(field, c, env) ?? (defaultOf(field, kind, c) !== null ? defaultOf(field, kind, c) : null);
                 if (ph !== null) input.placeholder = String(ph); else input.removeAttribute('placeholder');
                 const from = typeof field.stepFrom === 'function' ? field.stepFrom(c, env) : typeof field.stepFrom === 'number' ? field.stepFrom : field.stepFrom ? ph : null;
                 if (from !== null) input.dataset.stepFrom = String(from); else delete input.dataset.stepFrom;
@@ -528,7 +575,7 @@ export function mountPlotOptions(ctx) {
             const own = sec.panel ? panelSections[id] : null;
             const fields = sec.fields;
             const anyShown = (own && own.element) || fields.some((f) => controls.has(f.id) && !controls.get(f.id).wrap.hidden) || id === 'export' || id === 'apply' || id === 'presets';
-            details.hidden = !anyShown || (own && typeof own.when === 'function' && !own.when(c));
+            details.hidden = !anyShown || (own && typeof own.when === 'function' && !own.when(c, env));
             if (own && typeof own.paint === 'function') own.paint();
             const reset = details.querySelector('.az-pop-reset');
             if (reset) reset.disabled = !resettable(fields).some((f) => isSet(c, f, kind));
@@ -593,8 +640,10 @@ export function mountPlotOptions(ctx) {
         onClose: ctx.onClose,
         render: (host, ctl) => {
             host.appendChild(root);
+            popCtl = ctl;
             paint();
-            return ctx.onOpen ? ctx.onOpen(host, ctl) : undefined;
+            const own = ctx.onOpen ? ctx.onOpen(host, ctl) : undefined;
+            return () => { popCtl = null; if (typeof own === 'function') own(); };
         }
     });
 

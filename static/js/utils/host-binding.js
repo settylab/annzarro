@@ -150,7 +150,7 @@ export function createPainter({ now = () => Date.now(), setTimer = (fn, ms) => s
         st.shown = shownEntry ? { provider: shownEntry.provider, role: shownEntry.role, rec: shownEntry.rec || null } : null;
         const notice = withBar(st, shownEntry, t);
         // an axis that cannot be drawn: nothing truthful can be shown, so the plot area says it, as a placeholder
-        paint(host, notice, { overlay: !axisEntry });
+        paint(host, notice, { overlay: !axisEntry && !(notice && notice.tagOnly) });
         // the panel's tick, in its strip, whatever the host says now
         seen.add(host);
         unasked(host, policy.get(panelIdOf(host)));
@@ -244,6 +244,18 @@ function unwatchVisibility(host, listener) {
 
 // ---------------------------------------------------------------------------------------------- one provider's records
 
+/** Every binding made on this page: a plot that draws again asks each to let go of what it no longer reads. */
+const BINDINGS = new Set();
+
+/**
+ * A plot is about to draw: every provider's record the plot no longer reads goes, and with it the notice it said. A
+ * record that ended in a refusal never changes again, so nothing else would tell it that the axis moved on.
+ * @param {HTMLElement} host
+ */
+export function sweepStaleRecords(host) {
+    for (const binding of BINDINGS) binding.sweep(host);
+}
+
 /**
  * One provider's records on the page's hosts, registered with the painter.
  * @param {Object} spec
@@ -259,13 +271,15 @@ function unwatchVisibility(host, listener) {
  * @param {(rec: Object, snap: Object) => boolean} [spec.stale] - whether what the plot drew for a record that has no
  *   value says something the new state does not (its coverage in the strip): the plot is drawn again
  * @param {(host: HTMLElement) => void} [spec.refresh] - draw the panel again (its values changed)
+ * @param {(host: HTMLElement, rec: Object, snap: Object) => boolean} [spec.update] - what changed is a look the figure can take
+ *   in place (a rename, an order, a color): it does that and says true, and the panel is not drawn again; false: `refresh`
  * @param {() => void} [spec.visibilityChanged] - a host of this provider came on screen or left it
  * @param {(host: HTMLElement, notice: Object) => void} [spec.placeholder] - draws an axis that cannot be drawn
  * @param {ReturnType<typeof createPainter>} [spec.painter] - the page's by default
  * @param {number} [spec.paintMs] - a burst of changes is painted once, this long after the first
  * @param {Function} [spec.setTimer]
  */
-export function createHostBinding({ id, open, matches, describe, stillUsed = () => true, stale = () => false, refresh = () => {},
+export function createHostBinding({ id, open, matches, describe, stillUsed = () => true, stale = () => false, refresh = () => {}, update = () => false,
     visibilityChanged = () => {},
     placeholder = null, painter: own = painter, paintMs = 120, setTimer = (fn, ms) => setTimeout(fn, ms) }) {
     /** host -> Map(role -> record) */
@@ -336,7 +350,11 @@ export function createHostBinding({ id, open, matches, describe, stillUsed = () 
         if (rec.waiters.length) for (const wake of rec.waiters.splice(0)) wake();
         const showing = snap.values ? (snap.shownKey || snap.key) : null;
         const moved = (rec.drawnKey !== undefined && showing !== rec.drawnKey) || stale(rec, snap);
-        if (!rec.quiet && snap.state !== 'updating' && moved) refreshSoon(host);
+        if (!rec.quiet && snap.state !== 'updating' && moved) {
+            let inPlace = false;
+            try { inPlace = !!update(host, rec, snap); } catch (error) { console.error('A look could not be applied in place:', error); }
+            if (!inPlace) refreshSoon(host);
+        }
         schedulePaint(host);
     }
 
@@ -414,11 +432,17 @@ export function createHostBinding({ id, open, matches, describe, stillUsed = () 
         placeholder: placeholder || undefined
     });
 
-    return {
+    const api = {
         id,
         recordsOf,
         recordFor,
         release,
+        /** Let go of the records the host no longer reads (its axis was set to another source). */
+        sweep(host) {
+            const map = HOSTS.get(host);
+            if (!map) return;
+            for (const [role, rec] of [...map]) if (!stillUsed(rec)) release(host, role);
+        },
         /** A host closes: its records go, and a value nothing else needs stops computing. */
         releaseHost(host) {
             const map = HOSTS.get(host);
@@ -441,4 +465,6 @@ export function createHostBinding({ id, open, matches, describe, stillUsed = () 
         /** The notice a record would say now, for a host's own use (an axis placeholder of a load that failed). */
         describe: (snap, role, sharers = 1) => withTry(snap, describe(snap, { role: roleWord(role), sharers }))
     };
+    BINDINGS.add(api);
+    return api;
 }

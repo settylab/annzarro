@@ -28,6 +28,7 @@ from annzarro.tests.browser import cgene_controls as CC  # noqa: E402
 from annzarro.tests.browser.test_cell_gene_panel import (  # noqa: E402,F401
     GENES, P, S1, TP, _config, _drawn, _features, _open, _plot, _sig, _state, _url, page, served)
 from annzarro.tests.browser.test_memory_guard import until  # noqa: E402
+from annzarro.tests.browser.method_menu import method_entries, method_value, pick_method  # noqa: E402,F401
 
 OBS = {"type": "obs", "key": "cell_type"}
 PLOT = f"{TP} .cgene-plot"
@@ -132,10 +133,10 @@ def test_the_camera_is_stored_without_an_undo_step_survives_a_redraw_and_reset_c
     until(page, "(id) => { const c = window.PanelManager.getPanel(id).getConfig().camera; return !!c && Math.abs(c.eye.x - 0.3) < 1e-6; }", P)
     assert _state(page)["undo"] == undo, "a turn is no undo step"
     # a redraw (another scaling) keeps the camera
-    page.select_option(f"{TP} .cgene-scale", "var")
+    pick_method(page.locator(f"{TP} .cgene-scale"), "var")
     until(page, "(id) => window.PanelManager.getPanel(id).getConfig().scale === 'var'", P)
     _mesh_drawn(page)
-    page.wait_for_function("(s) => { const g = document.querySelector(s); return g.data[0].hovertext[0].includes('scaled 0 to 1'); }", arg=PLOT)
+    until(page, "(s) => { const g = document.querySelector(s); return g.data[0].hovertext[0].includes('scaled 0 to 1'); }", PLOT)
     eye = _eye(page)
     assert abs(eye["x"] - 0.3) < 1e-3 and abs(eye["y"] + 2) < 1e-3, eye
     # the link reopens the same view
@@ -369,7 +370,7 @@ def test_labels_switch_sides_while_the_scene_is_dragged(page, served, mode):
 def test_3d_label_options_side_and_justify_are_undoable_and_hidden_in_2d(page, served):
     st = _open3d(page, served, mode="heatmap")
     _plot_options(page)
-    section = "[data-popover='plot-options'] [data-section='axes']"
+    section = "[data-popover='plot-options'] [data-section='view3d']"      # the 3D section, which the label options moved to from Axes (M4)
     assert page.locator(f"{section} [data-option='labels3dSide']").count() == 0 or page.locator(f"{section} [data-option='labels3dSide']").is_hidden(), "only in 3D"
     page.click("[data-popover='plot-options'] .az-popover-close")
     page.click(f"{TP} .cgene-3d-btn")
@@ -609,3 +610,20 @@ def test_padding_sets_the_gap_between_a_label_and_its_tick(page, served):
             break
         if time.time() > end:
             raise AssertionError(("padding 14 not drawn", gaps))
+
+
+def test_a_stored_3d_drawn_in_2d_over_the_cap_has_the_controls_that_act_in_2d(page, served):
+    """The pop-over follows the view that is drawn: over the bar cap a stored 3D is drawn in 2D, so the controls 3D leaves out are on and act,
+    and the 3D-only ones (the 3D section, Axis titles) are not shown."""
+    _serve_bar_cap(page)
+    _open3d(page, served, view="3d", mode="dots")
+    until(page, "(s) => { const t = document.querySelector(s + ' .ps-tag[data-tag=\"cgene-3d\"]'); return !!t && t.textContent === '2D'; }", TP)
+    assert "mesh3d" not in _types(page), "drawn in 2D"
+    _plot_options(page)
+    assert page.is_enabled("[data-popover='plot-options'] [data-option='totals']"), "Cells per group is on: 2D draws it"
+    assert page.locator("[data-popover='plot-options'] [data-option='labels3dSide']").is_hidden(), "the 3D section is for a scene"
+    assert page.locator("[data-popover='plot-options'] [data-option='axisTitles']").is_hidden(), "Axis titles are 3D only"
+    before = page.evaluate("(s) => document.querySelector(s).data.length", PLOT)
+    page.set_checked("[data-popover='plot-options'] [data-option='totals']", True)
+    until(page, "(id) => window.PanelManager.getPanel(id).getConfig().totals === true", P)
+    until(page, "([s, n]) => document.querySelector(s).data.length > n", [PLOT, before])

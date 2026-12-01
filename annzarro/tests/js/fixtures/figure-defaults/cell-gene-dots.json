@@ -1,0 +1,380 @@
+{
+ "data": [
+  {
+   "type": "scatter",
+   "mode": "markers",
+   "x": [
+    0,
+    0,
+    1,
+    1,
+    2,
+    2
+   ],
+   "y": [
+    0,
+    1,
+    0,
+    1,
+    0,
+    1
+   ],
+   "text": [
+    "group 0 · Cells: 100<br>Gene0<br>Mean · X: 1<br>Fraction of cells (> 0) · X: 10",
+    "group 1 · Cells: 200<br>Gene0<br>Mean · X: 1.1<br>Fraction of cells (> 0) · X: 20",
+    "group 0 · Cells: 100<br>Gene1<br>Mean · X: 2<br>Fraction of cells (> 0) · X: 10",
+    "group 1 · Cells: 200<br>Gene1<br>Mean · X: 2.1<br>Fraction of cells (> 0) · X: 20",
+    "group 0 · Cells: 100<br>Gene2<br>Mean · X: 3<br>Fraction of cells (> 0) · X: 10",
+    "group 1 · Cells: 200<br>Gene2<br>Mean · X: 3.1<br>Fraction of cells (> 0) · X: 20"
+   ],
+   "hoverinfo": "text",
+   "showlegend": false,
+   "marker": {
+    "size": [
+     3,
+     138,
+     3,
+     138,
+     3,
+     138
+    ],
+    "color": [
+     1,
+     1.1,
+     2,
+     2.1,
+     3,
+     3.1
+    ],
+    "colorscale": "Reds",
+    "cmin": 1,
+    "cmax": 3.1,
+    "showscale": true,
+    "opacity": 1,
+    "line": {
+     "color": "#000",
+     "width": 0.5
+    },
+    "colorbar": {
+     "title": {
+      "text": "Mean · X",
+      "side": "top",
+      "font": {
+       "color": "#000000"
+      }
+     },
+     "nticks": 5,
+     "tickfont": {
+      "color": "#000000"
+     },
+     "x": 0.592045454545,
+     "xanchor": "left",
+     "y": 0.937931034483,
+     "yanchor": "top",
+     "len": 0.246,
+     "lenmode": "fraction",
+     "thickness": 12,
+     "ypad": 4,
+     "outlinewidth": 0
+    }
+   }
+  },
+  {
+   "type": "scatter",
+   "mode": "markers+text",
+   "name": "size legend",
+   "hoverinfo": "skip",
+   "showlegend": false,
+   "xaxis": "x2",
+   "yaxis": "y2",
+   "x": [
+    0,
+    0
+   ],
+   "y": [
+    0,
+    1
+   ],
+   "text": [
+    "10.96",
+    "20"
+   ],
+   "textposition": "middle right",
+   "cliponaxis": false,
+   "marker": {
+    "size": [
+     4,
+     34.5
+    ],
+    "color": "#000000",
+    "opacity": 0.55,
+    "line": {
+     "color": "#000",
+     "width": 0.5
+    }
+   }
+  },
+  {
+   "type": "scatter",
+   "mode": "lines",
+   "name": "section brackets",
+   "hoverinfo": "skip",
+   "showlegend": false,
+   "x": [
+    -0.4,
+    -0.4,
+    1.4,
+    1.4,
+    null,
+    1.6,
+    1.6,
+    2.4,
+    2.4,
+    null
+   ],
+   "y": [
+    0.05,
+    0.3,
+    0.3,
+    0.05,
+    null,
+    0.05,
+    0.3,
+    0.3,
+    0.05,
+    null
+   ],
+   "line": {
+    "color": "#000000",
+    "width": 1
+   },
+   "xaxis": "x90",
+   "yaxis": "y90"
+  },
+  {
+   "type": "scatter",
+   "mode": "markers",
+   "name": "section hover",
+   "hoverinfo": "text",
+   "showlegend": false,
+   "hovertext": [
+    "s",
+    "t"
+   ],
+   "x": [
+    0.5,
+    2
+   ],
+   "y": [
+    0.3,
+    0.3
+   ],
+   "marker": {
+    "size": 12,
+    "opacity": 0.01,
+    "color": "#000000"
+   },
+   "xaxis": "x90",
+   "yaxis": "y90"
+  }
+ ],
+ "layout": {
+  "paper_bgcolor": "#ffffff",
+  "plot_bgcolor": "#ffffff",
+  "showlegend": false,
+  "hovermode": "closest",
+  "font": {
+   "family": "\"Open Sans\", verdana, arial, sans-serif",
+   "size": 12,
+   "color": "#000000"
+  },
+  "margin": {
+   "l": 10,
+   "r": 10,
+   "t": 10,
+   "b": 10
+  },
+  "annotations": [
+   {
+    "xref": "paper",
+    "yref": "paper",
+    "x": 0.592045454545,
+    "y": 0.637931034483,
+    "xanchor": "left",
+    "yanchor": "top",
+    "showarrow": false,
+    "align": "left",
+    "text": "Fraction of cells<br>(> 0) · X",
+    "font": {
+     "color": "#000000"
+    }
+   },
+   {
+    "name": "size legend scale",
+    "xref": "paper",
+    "yref": "paper",
+    "x": 0.592045454545,
+    "y": 0.579310344828,
+    "xanchor": "left",
+    "yanchor": "top",
+    "showarrow": false,
+    "align": "left",
+    "text": "(legend scaled 1:4)",
+    "font": {
+     "color": "#000000"
+    }
+   },
+   {
+    "name": "section title",
+    "text": "s",
+    "showarrow": false,
+    "font": {
+     "color": "#000000"
+    },
+    "xref": "x90",
+    "yref": "y90",
+    "x": 0.5,
+    "y": 0.4,
+    "xanchor": "center",
+    "yanchor": "bottom"
+   },
+   {
+    "name": "section title",
+    "text": "t",
+    "showarrow": false,
+    "font": {
+     "color": "#000000"
+    },
+    "xref": "x90",
+    "yref": "y90",
+    "x": 2,
+    "y": 0.4,
+    "xanchor": "center",
+    "yanchor": "bottom"
+   }
+  ],
+  "xaxis": {
+   "tickvals": [
+    0,
+    1,
+    2
+   ],
+   "ticktext": [
+    "Gene0",
+    "Gene1",
+    "Gene2"
+   ],
+   "range": [
+    -0.5,
+    2.5
+   ],
+   "zeroline": false,
+   "automargin": false,
+   "gridcolor": "#e6e6e6",
+   "linecolor": "#000000",
+   "tickcolor": "#000000",
+   "showgrid": false,
+   "domain": [
+    0.0647727272727,
+    0.542045454545
+   ],
+   "side": "top",
+   "tickangle": -90,
+   "gridwidth": 1,
+   "showline": false
+  },
+  "yaxis": {
+   "tickvals": [
+    0,
+    1
+   ],
+   "ticktext": [
+    "group 0",
+    "group 1"
+   ],
+   "range": [
+    1.5,
+    -0.5
+   ],
+   "zeroline": false,
+   "automargin": false,
+   "gridcolor": "#e6e6e6",
+   "linecolor": "#000000",
+   "tickcolor": "#000000",
+   "showgrid": false,
+   "domain": [
+    0,
+    0.874137931034
+   ],
+   "gridwidth": 1,
+   "showline": false
+  },
+  "xaxis2": {
+   "domain": [
+    0.602045454545,
+    1
+   ],
+   "range": [
+    -0.6,
+    3
+   ],
+   "visible": false,
+   "fixedrange": true
+  },
+  "yaxis2": {
+   "domain": [
+    0.391931034483,
+    0.543103448276
+   ],
+   "range": [
+    1.5,
+    -0.5
+   ],
+   "visible": false,
+   "fixedrange": true
+  },
+  "barmode": "stack",
+  "bargap": 0,
+  "xaxis90": {
+   "matches": "x",
+   "domain": [
+    0.0647727272727,
+    0.542045454545
+   ],
+   "range": [
+    -0.5,
+    2.5
+   ],
+   "visible": false,
+   "anchor": "y90"
+  },
+  "yaxis90": {
+   "domain": [
+    0.948275862069,
+    1
+   ],
+   "range": [
+    0,
+    1
+   ],
+   "visible": false,
+   "fixedrange": true,
+   "anchor": "x90"
+  },
+  "modebar": {
+   "bgcolor": "rgba(0, 0, 0, 0)",
+   "color": "rgba(0, 0, 0, 0.55)",
+   "activecolor": "#000000"
+  }
+ },
+ "config": {
+  "responsive": true,
+  "displaylogo": false,
+  "modeBarButtonsToRemove": [
+   "lasso2d",
+   "select2d",
+   "autoScale2d"
+  ]
+ },
+ "hidden": []
+}

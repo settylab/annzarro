@@ -3,7 +3,8 @@ legend, colour bar, annotation or scale bar element is left. Default undoes it.
 
 Checked on what is drawn: the drawn plot area against the graph's own size (to 1 px), and a list of every kind
 of element a graph can carry around its points, which must be absent or empty. In 3D (drawn by WebGL, no SVG
-to list) the scene's axes are hidden, which takes their lines, ticks, labels, grid and background planes.
+to list) every part of the scene's axes is off: lines, ticks, labels, titles, grid and background planes, each by the Plot Options
+switch that sets it (Bare is only a set of Plot Options, so ticking one draws it).
 The preset travels with the panel (saved layout, link, Apply to other panels) like the others.
 
 Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWSER=1 (set in CI).
@@ -11,6 +12,7 @@ Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWS
 import json
 
 import pytest
+from annzarro.tests.browser.test_memory_guard import until  # noqa: E402
 
 from annzarro.tests.browser.test_axis_title_restore import _start
 from annzarro.tests.browser.test_plot_options import (  # noqa: F401  (fixtures and helpers)
@@ -31,7 +33,9 @@ DRAWN_THINGS = """(id) => { const gd = (%s)(id); const L = gd._fullLayout, box =
         legend: not('.legend').length, colourBar: not('.colorbar, .cbaxis').length, annotations: not('.annotation, .annotation-text-g').length,
         // the focused cell's ring is data, not decoration
         shapes: (gd.layout.shapes || []).filter(s => s.name !== 'Focused Cell').length, infoText: text('.infolayer').length,
-        scene: L.scene ? ['xaxis', 'yaxis', 'zaxis'].map(a => L.scene[a].visible) : null,
+        // a 3D axis draws something when any of its parts is on: Bare switches each part off (no axis is hidden as a whole)
+        scene: L.scene ? ['xaxis', 'yaxis', 'zaxis'].map(a => { const x = L.scene[a];
+            return !!(x.showgrid || x.showline || x.zeroline || x.showticklabels !== false || x.ticks || (x.title && x.title.text) || x.showbackground); }) : null,
         showlegend: L.showlegend, mirror: L.xaxis ? [L.xaxis.mirror, L.yaxis.mirror, L.xaxis.showspikes, L.yaxis.showspikes] : null,
         points: gd.data.filter(t => t.x && t.x.length > 1).length }; }""" % GD
 
@@ -40,8 +44,7 @@ def _open(page, root, a=None, b=None, three=False):
     page.goto(_link(root, _cfgs(extra_a=a, extra_b=b)))
     page.wait_for_function(DRAWN, arg=B, timeout=60000)
     if three:
-        page.wait_for_function("(id) => { const gd = (%s)(id); return !!(gd && gd._fullLayout && gd._fullLayout.scene && gd.data.length > 1); }" % GD,
-                               arg=A, timeout=60000)
+        until(page, "(id) => { const gd = (%s)(id); return !!(gd && gd._fullLayout && gd._fullLayout.scene && gd.data.length > 1); }" % GD, A, timeout=60)
     else:
         page.wait_for_function(DRAWN, arg=A, timeout=60000)
     page.wait_for_timeout(1500)
@@ -73,11 +76,11 @@ def test_bare_leaves_only_the_points_in_2d_and_default_restores_it(page, server,
     _preset(page, panel, "bare")
     _assert_bare(page.evaluate(DRAWN_THINGS, panel))
     s = _settings(page, panel)
-    assert s["bare"] is True and s["margins"]["l"] == 0 and s["showLegend"] is False, s
+    assert s["showGrid"] is False and s["margins"]["l"] == 0 and s["showLegend"] is False and "bare" not in s, s
     _preset(page, panel, "default")
     after = page.evaluate(DRAWN_THINGS, panel)
     assert after["ticks"] > 0 and abs(after["size"]["l"] - before["size"]["l"]) <= 1 and (after["legend"] or after["colourBar"]), after
-    assert _settings(page, panel)["bare"] is False
+    assert _settings(page, panel)["showGrid"] is True
 
 
 def test_bare_in_3d(page, server):
@@ -85,7 +88,7 @@ def test_bare_in_3d(page, server):
     _preset(page, A, "bare")
     _assert_bare(page.evaluate(DRAWN_THINGS, A), three=True)
     _preset(page, A, "default")
-    assert page.evaluate(DRAWN_THINGS, A)["scene"] == [True, True, True]
+    assert page.evaluate(DRAWN_THINGS, A)["scene"] == [True, True, True]      # every axis draws its parts again
 
 
 @pytest.fixture(scope="module")
@@ -108,7 +111,7 @@ def test_bare_travels_with_the_panel_and_to_other_plots(page, server):
     _preset(page, A, "bare")
     saved = _settings(page, A)
     # opened from the saved settings: the first draw is the bare plot
-    page.goto(_link(server, _cfgs(extra_a={k: saved[k] for k in ("bare", "margins", "showLegend", "showGrid", "showAxisLabels", "showAxisTitles", "showAxisLines", "showTickMarks", "showZeroLines")})))
+    page.goto(_link(server, _cfgs(extra_a={k: saved[k] for k in ("margins", "showLegend", "showGrid", "showAxisLabels", "showAxisTitles", "showAxisLines", "showTickMarks", "showZeroLines")})))
     page.wait_for_function(DRAWN, arg=A, timeout=60000)
     page.wait_for_timeout(1500)
     _assert_bare(page.evaluate(DRAWN_THINGS, A))
@@ -116,6 +119,6 @@ def test_bare_travels_with_the_panel_and_to_other_plots(page, server):
     _menu(page, A, "apply")
     page.click(f"#apply-others-{A}")
     page.click(f"#apply-others-yes-{A}")
-    page.wait_for_function("(id) => (%s)(id)._fullLayout.xaxis.visible === false" % GD, arg=B, timeout=15000)
+    page.wait_for_function("(id) => (%s)(id)._fullLayout._size.l === 0" % GD, arg=B, timeout=15000)
     page.wait_for_timeout(1000)
     _assert_bare(page.evaluate(DRAWN_THINGS, B))

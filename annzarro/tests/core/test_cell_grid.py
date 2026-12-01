@@ -734,3 +734,30 @@ def test_the_grid_time_grows_no_faster_than_the_cells(tmp_path):
         return min(t)
 
     assert best(2_000_000) <= 15 * best(200_000)
+
+
+def _bars(res):
+    """{level id: cells} of a one-axis grid, in order."""
+    head, blocks = res.to_reply()
+    levels = head["axes"][0]["levels"]
+    return dict(zip(levels, np.asarray(dict(blocks)["counts"]).tolist()))
+
+
+def test_a_grouping_axis_leaves_out_the_cells_its_grouping_leaves_out_as_a_column_does(store):
+    """A Count Plot input that is a grouping draws the bars the same column draws: the cells the grouping excludes (a factor's
+    rest 'exclude') or hides (small groups, mode hide) are in no bar. Only a cell whose value is missing in a factor that keeps
+    it has a "no value" bar, and that is a group of the grouping."""
+    kept = {"source": {"type": "obs", "key": "cell_type"}, "levels": ["c:B cell", "c:T cell"], "rest": "exclude"}
+    column = _bars(run(store, "1d", [kept]))
+    assert column == {"c:B cell": 500, "c:T cell": 300}, column
+    inner = {"partitionings": [kept]}
+    res = _bars(run(store, "1d", [{"source": {"type": "cell-group", "key": "g1", "recipe": inner}}]))
+    assert res == {'g:["c:B cell"]': 500, 'g:["c:T cell"]': 300}, res
+    # the small groups, hidden: cells of cell types under the threshold are in no group and in no bar
+    hide = {"partitionings": [{"source": {"type": "obs", "key": "cell_type"}}], "small": {"threshold": 100, "mode": "hide"}}
+    res = _bars(run(store, "1d", [{"source": {"type": "cell-group", "key": "g2", "recipe": hide}}]))
+    assert sorted(res.values()) == [150, 200, 300, 500] and "@na" not in res, res
+    # a factor that keeps its missing values: they are a group of the grouping, and a bar
+    keeps = {"partitionings": [{"source": {"type": "obs", "key": "pseudotime"}, "binning": {"method": "equal_width", "bins": 3}}]}
+    res = _bars(run(store, "1d", [{"source": {"type": "cell-group", "key": "g3", "recipe": keeps}}]))
+    assert res.get('g:["@na"]') == 20, res

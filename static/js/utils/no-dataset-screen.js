@@ -63,7 +63,7 @@ export function noDatasetScreenHtml(id) {
     const title = unavailable ? UNAVAILABLE_TITLE : NO_DATASET_TITLE;
     const text = unavailable ? notAvailableText(unavailable) : NO_DATASET_TEXT;
     return `
-        <div class="loading-screen" id="loading-screen-${id}" style="display: none;"
+        <div class="loading-screen" id="loading-screen-${escapeText(id)}" style="display: none;"
              data-no-dataset-screen data-unavailable="${unavailable ? 'true' : 'false'}">
             <div class="loading-content">
                 <i class="fas fa-database fa-2x text-secondary" aria-hidden="true"></i>

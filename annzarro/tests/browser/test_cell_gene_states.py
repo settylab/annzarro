@@ -96,7 +96,7 @@ def test_the_checklist_ticks_each_step_and_its_buttons_go_to_the_controls(page, 
     steps.nth(0).locator(".cgene-checklist__go").click()
     until(page, "(s) => document.activeElement === document.querySelector(s + ' .cgene-axis-type')", TP)
     steps.nth(1).locator(".cgene-checklist__go").click()
-    until(page, "(s) => !document.querySelector(s + ' .cgene-add-menu').hidden", TP)
+    until(page, "() => !!document.querySelector('[data-popover=add-genes]')")
     page.keyboard.press("Escape")
     page.select_option(f"{TP} .cgene-axis-type", "obs")
     page.select_option(f"{TP} .cgene-axis-key", "cell_type")

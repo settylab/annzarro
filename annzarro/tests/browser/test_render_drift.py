@@ -40,6 +40,7 @@ else:
     playwright = pytest.importorskip("playwright.sync_api")
 
 from annzarro.tests.browser import test_focus_outside_subset as _focus  # noqa: E402
+from annzarro.tests.browser.map_picker import pick_map  # noqa: E402
 from annzarro.tests.browser.test_names_dataset_scope import _serve  # noqa: E402
 from annzarro.tests.core import grouping_store as gstore  # noqa: E402
 
@@ -155,6 +156,10 @@ SNAP = """(sel) => {
     // automatic ticks: dtick and tick0 are what the last tick pass computed, kept or not by the path that drew;
     // the ticks drawn are compared from the page (ticks, below)
     if (v.tickmode === 'auto') { delete out.dtick; delete out.tick0; }
+    // explicit ticks (an axis whose labels are given) and an axis that is not shown (the bands beside the Cell-Gene matrix): the
+    // ticks drawn are compared, in the ticks of the page and in tickvals; the step Plotly last computed is a leftover that
+    // depends on the ranges the axis passed through, as a zoom made after the draw has it
+    if (v.tickmode === 'array' || v.visible === false) { delete out.dtick; delete out.tick0; }
     // a 3D scene's autoranged axis: gl3d writes the range it computed back only on some paths (a relayout); the
     // scene drawn is the same (checked on screenshots), and an explicit range is still compared
     // (a 3D axis is told by spikesides, or by showbackground when its spikes are off and spikesides is not resolved: the
@@ -444,6 +449,93 @@ def _update(pid, patch):
     return act
 
 
+# Plot Options as a walk step (0.8.2, plot unification M0): the schema's own fields, so a field added to a kind is walked
+# without anyone remembering it. The step picks a field of the kind from the page (`fieldsOf`, once the panels have
+# registered theirs) and either stores a valid non-default value or takes the value away, through the panel's public
+# updateConfig (the path Back and Forward take). The random numbers are drawn when the step is made, so a seed always
+# makes the same walk; the field chosen is printed (pytest shows it with a failure).
+PLOT_OPTION = """async ([id, kind, pick, val]) => {
+  const S = await import('/static/js/panels/plot-utilities/options-schema.js');
+  const p = window.PanelManager.getPanel(id);
+  const fields = S.fieldsOf(kind).filter((f) => f.section !== 'export');
+  const f = fields[Math.min(fields.length - 1, Math.floor(pick * fields.length))];
+  const dflt = S.defaultOf(f, kind);
+  const frac = Math.max(0, Math.min(1, (val - 0.2) / 0.8));
+  let v = null;                       // val under 0.2: the value is taken away (absent)
+  if (val >= 0.2) {
+    if (f.type === 'check') v = !dflt;
+    else if (f.type === 'number' || f.type === 'range') {
+      const step = f.step || 1;
+      v = Math.round((f.min + frac * (f.max - f.min)) / step) * step;
+      v = Number(Math.max(f.min, Math.min(f.max, v)).toFixed(4));
+      if (v === dflt) v = f.max === dflt ? f.min : f.max;
+    } else if (f.type === 'select') {
+      const values = f.choices.map((c) => (Array.isArray(c) ? c[0] : c)).filter((c) => c !== dflt);
+      v = values[Math.min(values.length - 1, Math.floor(frac * values.length))];
+    } else if (f.type === 'color') v = '#' + Math.floor(frac * 0xffffff).toString(16).padStart(6, '0');
+    else if (f.type === 'text') v = 'T' + Math.floor(frac * 99);
+    else return null;
+  }
+  const config = JSON.parse(JSON.stringify(p.getConfig()));
+  p.updateConfig(S.writeField(config, f, v, kind));
+  return f.path + ' = ' + JSON.stringify(v);
+}"""
+
+
+def _plot_option(pid, kind, pick, val):
+    """One generated Plot Options edit of `kind` (the walk's `pick` and `val`, both in [0, 1))."""
+    def act(page):
+        chosen = page.evaluate(PLOT_OPTION, [pid, kind, pick, val])
+        if chosen is None:
+            return False
+        print(f"generated plot option ({pid}): {chosen}")
+    return act
+
+
+def _look(pid, look):
+    """The panel's `look` set whole (a page edit, as _update does), merged into the one it has."""
+    def act(page):
+        page.evaluate("""([id, look]) => { const p = window.PanelManager.getPanel(id); const c = JSON.parse(JSON.stringify(p.getConfig()));
+            c.look = { ...(c.look || {}), ...look }; p.updateConfig(c); }""", [pid, look])
+    return act
+
+
+def _preset(pid, kind, name):
+    """A preset of Plot Options (Default, Publication, Bare) applied to the panel, as the pop-over does it."""
+    def act(page):
+        page.evaluate("""async ([id, kind, name]) => { const S = await import('/static/js/panels/plot-utilities/options-schema.js');
+            const p = window.PanelManager.getPanel(id); p.updateConfig(S.applyPreset(JSON.parse(JSON.stringify(p.getConfig())), name, kind)); }""",
+                      [pid, kind, name])
+    return act
+
+
+def _turn_scene(plot_selector, eye):
+    """Turn the 3D scene through the page, as Back or a panel set does (a relayout of scene.camera): the panel stores it once it rests.
+    False when the plot is not a scene."""
+    def act(page):
+        done = page.evaluate("""([sel, eye]) => { const gd = document.querySelector(sel);
+            if (!gd || !gd._fullLayout || !gd._fullLayout.scene || !gd._fullLayout.scene._scene) return false;
+            Plotly.relayout(gd, { 'scene.camera': { eye, center: { x: 0, y: 0, z: 0 }, up: { x: 0, y: 0, z: 1 } } }); return true; }""", [plot_selector, eye])
+        return None if done else False
+    return act
+
+
+def _zoom_to_middle(plot_selector):
+    """Zoom the plot the way a drag does (a relayout of both ranges, into the middle half). False when the plot has no
+    plane to zoom (a pie, a Venn, a 3D scene): the edit is skipped."""
+    def act(page):
+        done = page.evaluate("""async (sel) => {
+            const gd = document.querySelector(sel);
+            const l = gd && gd._fullLayout;
+            if (!l || !l.xaxis || !l.yaxis || l.scene || l.xaxis.fixedrange || l.yaxis.fixedrange || l.xaxis.visible === false) return false;
+            const mid = (r) => [r[0] + (r[1] - r[0]) / 4, r[1] - (r[1] - r[0]) / 4];
+            const [x, y] = [mid(l.xaxis.range), mid(l.yaxis.range)];
+            await Plotly.relayout(gd, { 'xaxis.range[0]': x[0], 'xaxis.range[1]': x[1], 'yaxis.range[0]': y[0], 'yaxis.range[1]': y[1] });
+            return true; }""", plot_selector)
+        return None if done else False
+    return act
+
+
 def _focus_cell(name):
     def act(page):
         page.evaluate("async (n) => (await import('/static/js/data-manager.js')).DataManager.setFocusedCell(n)", name)
@@ -482,6 +574,25 @@ def _cg_stat(which, value):
         if not _usable(page, btn):
             return False
         page.click(btn)
+        page.locator(menu).wait_for(state="visible")
+        ok = page.evaluate("""(v) => { const o = document.querySelector(`[data-popover='aggregation'] [data-agg='${v}']`);
+            return !!o && !o.disabled && o.getAttribute('aria-checked') !== 'true'; }""", value)
+        if not ok:
+            page.keyboard.press("Escape")
+            page.locator(menu).wait_for(state="hidden")
+            return False
+        page.click(f"{menu} [data-agg='{value}']")
+    return act
+
+
+def _method(sel, value):
+    """Choose a method in the menu of a converted select (H2: Scale, binning Method, Count Plot values): False when it cannot be chosen."""
+    menu = "[data-popover='aggregation']"
+
+    def act(page):
+        if not _usable(page, sel):
+            return False
+        page.click(sel)
         page.locator(menu).wait_for(state="visible")
         ok = page.evaluate("""(v) => { const o = document.querySelector(`[data-popover='aggregation'] [data-agg='${v}']`);
             return !!o && !o.disabled && o.getAttribute('aria-checked') !== 'true'; }""", value)
@@ -597,14 +708,21 @@ COUNT_VOCABULARY = [
     lambda r: (lambda v: (f"vennArea {v}", _update(CC, {"vennArea": v})))(r.choice([True, None])),
     lambda r: (lambda v: (f"sort {v}", _update(CC, {"sort": v})))(r.choice(["height", None])),
     lambda r: ("3D (control)", _click(f"{C_TILE} .ccnt-3d-btn")),
+    # the user's zoom (0.8.2): kept through every redraw, and in the link the edited page makes
+    lambda r: ("zoom", _zoom_to_middle(f"{C_TILE} .ccnt-plot")),
+    lambda r: ("zoom", _zoom_to_middle(f"{C_TILE} .ccnt-plot")),
     lambda r: (lambda v: (f"adjust {v}", _update(CC, {"adjust": v})))(r.choice([0.5, 1, 2])),
     lambda r: (lambda v: (f"scale {v}", _update(CC, {"scale": v})))(r.choice(["level", "size"])),
     lambda r: (lambda v: (f"layers {v}", _update(CC, {"layers": v})))(
         r.choice([{"image": True}, {"lines": True}, {"fill": True}, {"fill": True, "lines": True}, {"image": True, "points": True},
                   {"lines": True, "points": True}])),
     lambda r: (lambda v: (f"pointSize {v}", _update(CC, {"pointSize": v})))(r.choice([2, 6])),
+    # the Plot Options text colour (0.8.2): every text of the plot follows it, set or cleared
+    lambda r: (lambda v: (f"text colour {v}", _update(CC, {"look": v})))(r.choice([None, {"textColor": "#cc3300"}, {"textColor": "#0033cc"}])),
     lambda r: (lambda v: (f"color {v}", _update(CC, {"color": v})))(
         r.choice([None, {"map": "Reds"}, {"map": "RdBu", "reverse": True}, {"min": 0, "max": 50}, {"palette": "tab10"}, {"slices": "levels"}])),
+    # a Plot Options field of the schema, generated (0.8.2): two of the walk's random numbers pick the field and its value
+    lambda r: (lambda a, b: (f"plot option {a:.3f}/{b:.3f} (generated)", _plot_option(CC, "cell-count", a, b)))(r.random(), r.random()),
 ]
 
 
@@ -641,9 +759,44 @@ COUNT_RISKY = {
                                    ("colour levels", _update(CC, {"color": {"slices": "levels"}})), ("labels none", _update(CC, {"labels": None})),
                                    ("undo (control)", _click(f"{C_TILE} .ccnt-undo")), ("undo (control)", _click(f"{C_TILE} .ccnt-undo")),
                                    ("colour continuous", _update(CC, {"color": None})), ("x cell_type", _update(CC, {"x": CT}))],
+    # the zoom stays through the redraws a setting causes, a mode there and back, and Undo (0.8.2)
+    "zoom-then-settings-and-undo": [("zoom", _zoom_to_middle(f"{C_TILE} .ccnt-plot")), ("arrangement dodge", _update(CC, {"arrangement": "dodge"})),
+                                    ("labels count", _update(CC, {"labels": "count"})), ("mode histogram (control)", _count_mode("histogram")),
+                                    ("mode bar (control)", _count_mode("bar")), ("undo (control)", _click(f"{C_TILE} .ccnt-undo")),
+                                    ("subset 300", _subset(300)), ("subset all", _subset(None))],
+    "zoom-then-other-categories": [("zoom", _zoom_to_middle(f"{C_TILE} .ccnt-plot")), ("x condition", _update(CC, {"x": COND})),
+                                   ("x cell_type", _update(CC, {"x": CT}))],
+    "zoom-hist2d-and-density2d": [("x score", _update(CC, {"x": COUNT_SCORE})), ("y depth", _update(CC, {"y": DEPTH})),
+                                  ("mode hist2d (control)", _count_mode("hist2d")), ("zoom", _zoom_to_middle(f"{C_TILE} .ccnt-plot")),
+                                  ("split none", _update(CC, {"split": None})), ("mode density2d (control)", _count_mode("density2d")),
+                                  ("zoom", _zoom_to_middle(f"{C_TILE} .ccnt-plot")), ("layers image", _update(CC, {"layers": {"image": True}}))],
     "mode-and-undo": [("x score", _update(CC, {"x": COUNT_SCORE})), ("y depth", _update(CC, {"y": DEPTH})),
                       ("mode hist2d (control)", _count_mode("hist2d")), ("mode density (control)", _count_mode("density")),
                       ("undo (control)", _click(f"{C_TILE} .ccnt-undo")), ("undo (control)", _click(f"{C_TILE} .ccnt-undo"))],
+    # Plot Options set in 3D, where the Axes block did not reach the scene, then 2D, then 3D again (0.8.2)
+    "look-in-3d-and-back": [("mode heatmap (control)", _count_mode("heatmap")), ("3D (control)", _click(f"{C_TILE} .ccnt-3d-btn")),
+                            ("grid lines off, axis lines on, font size 16", _look(CC, {"grid": False, "axisLines": True, "fontSize": 16})),
+                            ("3D (control)", _click(f"{C_TILE} .ccnt-3d-btn")), ("3D (control)", _click(f"{C_TILE} .ccnt-3d-btn"))],
+    # the labels' options and the camera, in 3D, through the page and Undo (0.8.2)
+    "3d-labels-and-camera": [("mode heatmap (control)", _count_mode("heatmap")), ("3D (control)", _click(f"{C_TILE} .ccnt-3d-btn")),
+                             ("label rotation X vertical", _update(CC, {"labels3d": {"rotation": "xvertical"}})),
+                             ("turn the scene", _turn_scene(f"{C_TILE} .ccnt-plot", {"x": 0.3, "y": -2, "z": 0.5})),
+                             ("label padding 20", _update(CC, {"labels3d": {"rotation": "xvertical", "padding": 20}})),
+                             ("undo (control)", _click(f"{C_TILE} .ccnt-undo")),
+                             ("turn the scene", _turn_scene(f"{C_TILE} .ccnt-plot", {"x": 1.6, "y": 1.6, "z": 1.1}))],
+    # the 3D section's fields, then Undo (0.8.2); Undo is as many steps as were made through the page
+    "3d-section-fields": [("mode heatmap (control)", _count_mode("heatmap")), ("3D (control)", _click(f"{C_TILE} .ccnt-3d-btn")),
+                          ("footprint 0.6", _update(CC, {"view3d": {"footprint": 0.6}})), ("lighting off", _update(CC, {"view3d": {"footprint": 0.6, "lighting": False}})),
+                          ("box off", _update(CC, {"view3d": {"footprint": 0.6, "lighting": False, "box": False}})),
+                          ("height title", _update(CC, {"view3d": {"footprint": 0.6, "lighting": False, "box": False, "zTitle": "Cells"}})),
+                          ("undo (control)", _click(f"{C_TILE} .ccnt-undo")), ("undo (control)", _click(f"{C_TILE} .ccnt-undo"))],
+    "tick-labels-off-then-turn": [("mode heatmap (control)", _count_mode("heatmap")), ("3D (control)", _click(f"{C_TILE} .ccnt-3d-btn")),
+                                  ("tick labels off", _look(CC, {"tickLabels": False})),
+                                  ("turn the scene", _turn_scene(f"{C_TILE} .ccnt-plot", {"x": 0.3, "y": -2, "z": 0.5})),
+                                  ("tick labels on", _look(CC, {"tickLabels": None}))],
+    "preset-in-3d": [("mode heatmap (control)", _count_mode("heatmap")), ("3D (control)", _click(f"{C_TILE} .ccnt-3d-btn")),
+                     ("preset Publication", _preset(CC, "cell-count", "publication")), ("3D (control)", _click(f"{C_TILE} .ccnt-3d-btn")),
+                     ("preset Bare", _preset(CC, "cell-count", "bare")), ("3D (control)", _click(f"{C_TILE} .ccnt-3d-btn"))],
 }
 
 
@@ -719,9 +872,12 @@ def _cg_add_section(rows):
 CELL_GENE_VOCABULARY = [
     lambda r: (lambda m: (f"mode {m} (control)", _cg_mode(m)))(r.choice(["dots", "heatmap"])),
     lambda r: (lambda m: (f"mode {m} (control)", _cg_mode(m)))(r.choice(["dots", "heatmap"])),
-    lambda r: (lambda s: (f"scale {s} (control)", _select(f"{G_TILE} .cgene-scale", s)))(r.choice(["none", "var", "group", "z_groups", "z_pooled"])),
+    lambda r: (lambda s: (f"scale {s} (control)", _method(f"{G_TILE} .cgene-scale", s)))(r.choice(["none", "var", "group", "z_groups", "z_pooled"])),
     lambda r: (lambda s: (f"color {s} (control)", _cg_stat("color", s)))(r.choice(["mean", "fraction_of_cells", "sum", "sd"])),
     lambda r: ("3D (control)", _click(f"{G_TILE} .cgene-3d-btn")),
+    # the user's zoom (0.8.2): kept through every redraw, and in the link the edited page makes
+    lambda r: ("zoom", _zoom_to_middle(f"{G_TILE} .cgene-plot")),
+    lambda r: ("zoom", _zoom_to_middle(f"{G_TILE} .cgene-plot")),
     lambda r: ("undo (control)", _click(f"{G_TILE} .cgene-undo")),
     lambda r: ("remove section 2 (control)", _cg_remove(1)),
     lambda r: (lambda rows: (f"add section ({rows})", _cg_add_section(rows)))(r.choice(["genes", "set"])),
@@ -733,9 +889,12 @@ CELL_GENE_VOCABULARY = [
     lambda r: (lambda v: (f"printValues {v}", _update(CG, {"printValues": v})))(r.choice([True, None])),
     lambda r: (lambda v: (f"dotSizes {v}", _update(CG, {"dotSizes": v})))(r.choice([None, [5, 30]])),
     lambda r: (lambda v: (f"gap {v}", _update(CG, {"gap": v})))(r.choice([None, 0, 3])),
+    lambda r: (lambda v: (f"text colour {v}", _update(CG, {"look": v})))(r.choice([None, {"textColor": "#cc3300"}, {"textColor": "#0033cc"}])),
     lambda r: (lambda v: (f"totals {v}", _update(CG, {"totals": v})))(r.choice([True, None])),
     lambda r: (lambda v: (f"legend {v}", _update(CG, {"legend": v})))(r.choice([None, {"colorBar": False}, {"sizeLegend": False, "strips": False}])),
     lambda r: (lambda v: (f"cluster {v}", _update(CG, {"cluster": v})))(r.choice([None, {"genes": "sections"}, {"groups": "all"}, {"genes": "sections", "groups": "all"}])),
+    # a Plot Options field of the schema, generated (0.8.2): two of the walk's random numbers pick the field and its value
+    lambda r: (lambda a, b: (f"plot option {a:.3f}/{b:.3f} (generated)", _plot_option(CG, "cell-gene", a, b)))(r.random(), r.random()),
 ]
 
 
@@ -748,6 +907,14 @@ CELL_GENE_RISKY = {
     "subset-in-and-out": [("subset 300", _subset(300)), ("mode heatmap (control)", _cg_mode("heatmap")), ("subset all", _subset(None))],
     "dots-heatmap-dots": [("mode heatmap (control)", _cg_mode("heatmap")), ("mode dots (control)", _cg_mode("dots")),
                           ("mode heatmap (control)", _cg_mode("heatmap")), ("mode dots (control)", _cg_mode("dots"))],
+    # the zoom stays through the redraws a setting causes and Undo; other groups or genes draw fitted (0.8.2)
+    "zoom-then-settings-and-undo": [("zoom", _zoom_to_middle(f"{G_TILE} .cgene-plot")), ("mode heatmap (control)", _cg_mode("heatmap")),
+                                    ("scale var (control)", _method(f"{G_TILE} .cgene-scale", "var")), ("color sum (control)", _cg_stat("color", "sum")),
+                                    ("undo (control)", _click(f"{G_TILE} .cgene-undo")), ("mode dots (control)", _cg_mode("dots")),
+                                    ("gap 3", _update(CG, {"gap": 3})), ("totals", _update(CG, {"totals": True}))],
+    "zoom-then-other-groups-and-genes": [("zoom", _zoom_to_middle(f"{G_TILE} .cgene-plot")), ("groups condition (control)", _select(f"{G_TILE} .cgene-axis-key", "condition")),
+                                         ("groups cell_type (control)", _select(f"{G_TILE} .cgene-axis-key", "cell_type")),
+                                         ("add section (genes)", _cg_add_section("genes")), ("swap", _update(CG, {"swap": True}))],
     "remove-section-and-undo": [("add section (set)", _cg_add_section("set")), ("remove section 2 (control)", _cg_remove(1)),
                                 ("undo (control)", _click(f"{G_TILE} .cgene-undo"))],
     "3d-on-and-off": [("3D (control)", _click(f"{G_TILE} .cgene-3d-btn")), ("mode heatmap (control)", _cg_mode("heatmap")),
@@ -759,12 +926,68 @@ CELL_GENE_RISKY = {
     "clustered-heatmap-back-to-dots": [("cluster genes and groups", _update(CG, {"cluster": {"genes": "sections", "groups": "all"}})),
                                        ("mode heatmap (control)", _cg_mode("heatmap")), ("cluster none", _update(CG, {"cluster": None})),
                                        ("mode dots (control)", _cg_mode("dots"))],
+    # Plot Options set in 3D, where the Axes block did not reach the scene, then 2D, then 3D again (0.8.2). The panel's grid
+    # is off by default, so the step turns it on
+    "look-in-3d-and-back": [("3D (control)", _click(f"{G_TILE} .cgene-3d-btn")),
+                            ("grid lines on, axis lines on, font size 16", _look(CG, {"grid": True, "axisLines": True, "fontSize": 16})),
+                            ("3D (control)", _click(f"{G_TILE} .cgene-3d-btn")), ("3D (control)", _click(f"{G_TILE} .cgene-3d-btn"))],
+    "3d-labels-and-camera": [("3D (control)", _click(f"{G_TILE} .cgene-3d-btn")),
+                             ("label rotation X vertical", _update(CG, {"labels3d": {"rotation": "xvertical"}})),
+                             ("turn the scene", _turn_scene(f"{G_TILE} .cgene-plot", {"x": 0.3, "y": -2, "z": 0.5})),
+                             ("label padding 20", _update(CG, {"labels3d": {"rotation": "xvertical", "padding": 20}})),
+                             ("undo (control)", _click(f"{G_TILE} .cgene-undo")),
+                             ("turn the scene", _turn_scene(f"{G_TILE} .cgene-plot", {"x": 1.6, "y": 1.6, "z": 1.1}))],
+    "3d-section-fields": [("mode heatmap (control)", _cg_mode("heatmap")), ("3D (control)", _click(f"{G_TILE} .cgene-3d-btn")),
+                          ("footprint 0.6", _update(CG, {"view3d": {"footprint": 0.6}})), ("lighting off", _update(CG, {"view3d": {"footprint": 0.6, "lighting": False}})),
+                          ("box off", _update(CG, {"view3d": {"footprint": 0.6, "lighting": False, "box": False}})),
+                          ("height title", _update(CG, {"view3d": {"footprint": 0.6, "lighting": False, "box": False, "zTitle": "Mean"}})),
+                          ("undo (control)", _click(f"{G_TILE} .cgene-undo")), ("undo (control)", _click(f"{G_TILE} .cgene-undo"))],
+    "tick-labels-off-then-turn": [("3D (control)", _click(f"{G_TILE} .cgene-3d-btn")), ("tick labels off", _look(CG, {"tickLabels": False})),
+                                  ("turn the scene", _turn_scene(f"{G_TILE} .cgene-plot", {"x": 0.3, "y": -2, "z": 0.5})),
+                                  ("tick labels on", _look(CG, {"tickLabels": None}))],
+    "preset-in-3d": [("3D (control)", _click(f"{G_TILE} .cgene-3d-btn")), ("preset Publication", _preset(CG, "cell-gene", "publication")),
+                     ("3D (control)", _click(f"{G_TILE} .cgene-3d-btn")), ("preset Bare", _preset(CG, "cell-gene", "bare")),
+                     ("3D (control)", _click(f"{G_TILE} .cgene-3d-btn"))],
 }
 
 
 @pytest.mark.parametrize("name", sorted(CELL_GENE_RISKY))
 def test_cell_gene_plot_risky_sequence(browser, served, name):
     _run(_cell_gene(browser, served), CELL_GENE_RISKY[name], f"cell-gene plot, {name}")
+
+
+# ------------------------------------------------------------------ a transaction (A5 V2)
+
+def _transaction(pid, previews, end="commit"):
+    """A drag of a Values slider as the panel sees it: a transaction, a preview of each patch (the config as it is, with the patch laid
+    over it), then its end: `commit` (one undo step) or `cancel` (the config as it was)."""
+    def act(page):
+        page.evaluate("""([id, previews, end]) => { const p = window.PanelManager.getPanel(id); const tx = p.transaction('drift');
+            for (const patch of previews) {
+                const c = JSON.parse(JSON.stringify(p.getConfig()));
+                for (const [k, v] of Object.entries(patch)) { if (v === null) delete c[k]; else c[k] = v; }
+                tx.preview(c);
+            }
+            if (end === 'commit') tx.commit(); else tx.cancel(); }""", [pid, previews, end])
+    return act
+
+
+def test_count_plot_transactions_draw_what_a_fresh_load_of_their_final_config_draws(browser, served):
+    """Case 16, Count Plot: a drag that ends in a commit, one that is cancelled, one that ends where it began."""
+    h = _count(browser, served, mode="hist2d", x=DEPTH, y=COUNT_SCORE, split=None)
+    _run(h, [("drag max, committed", _transaction(CC, [{"color": {"min": 0, "max": 40}}, {"color": {"min": 0, "max": 25}}, {"color": {"min": 0, "max": 12}}])),
+             ("drag min, cancelled", _transaction(CC, [{"color": {"min": 5, "max": 12}}, {"color": {"min": 8, "max": 12}}], "cancel")),
+             ("drag max and back", _transaction(CC, [{"color": {"min": 0, "max": 30}}, {"color": {"min": 0, "max": 12}}])),
+             ("undo (control)", _click(f"{C_TILE} .ccnt-undo"))], "count plot, transactions")
+
+
+def test_cell_gene_plot_transactions_draw_what_a_fresh_load_of_their_final_config_draws(browser, served):
+    """Case 16, Cell-Gene Plot: the color range, the dot sizes and a cancelled drag."""
+    h = _cell_gene(browser, served)
+    _run(h, [("drag color max, committed", _transaction(CG, [{"limits": [None, 0.9]}, {"limits": [None, 0.5]}])),
+             ("drag size max, committed", _transaction(CG, [{"dotMax": 0.9}, {"dotMax": 0.6}])),
+             ("drag color min, cancelled", _transaction(CG, [{"limits": [0.1, 0.5]}], "cancel")),
+             ("drag size min, committed", _transaction(CG, [{"dotMin": 0.1}]))], "cell-gene plot, transactions")
 
 
 # ================================================================== Cell Plot and Gene Plot (plot-utilities)
@@ -841,8 +1064,22 @@ def _aggregate_layer(pid, axis, layer):
 def _menu_control(pid, prefix, how, value=None):
     """A control of the plot's toolbar or of its Plot Options menu (opened, every group unfolded, when needed)."""
     sel = f"#{prefix}-{pid}"
+    # the color map is chosen in the map menu (ui/map-picker.js); its select is the hidden value holder
+    picker = f"#{prefix}-button-{pid}" if prefix == "color-scale" and how == "select" else None
 
     def act(page):
+        if picker:
+            if not _usable(page, picker):
+                return False
+            ok = page.evaluate("""([s, v]) => { const e = document.querySelector(s);
+                return [...e.options].some((o) => o.value === v && !o.disabled) && e.value !== v; }""", [sel, value])
+            if not ok:
+                return False
+            if page.query_selector(".az-popover"):
+                page.keyboard.press("Escape")            # a user closes Plot Options before reaching for the strip
+                page.wait_for_selector(".az-popover", state="detached")
+            pick_map(page, pid, value)
+            return None
         if not page.query_selector(sel) or not _usable(page, sel):
             if page.query_selector(f"#aesthetics-menu-btn-{pid}") and not page.query_selector(f"details[data-panel='{pid}']"):
                 page.click(f"#aesthetics-menu-btn-{pid}")
@@ -949,6 +1186,10 @@ def test_cell_plot_random_walk(browser, served, seed):
 CELL_PLOT_RISKY = {
     "colour-by-off-and-on": [("colour none", _axis(CP, "color", NONE)), ("colour obs score", _axis(CP, "color", OBS("score"))),
                              ("colour none", _axis(CP, "color", NONE)), ("colour obs cell_type", _axis(CP, "color", OBS("cell_type")))],
+    # Equal aspect in the scene (0.8.2): the data's proportions, switched in place, then 3D off and on with it set
+    "equal-aspect-in-3d": [("3D (toolbar)", _menu_control(CP, "z-axis-toggle", "toggle")), ("equal aspect", _menu_control(CP, "equal-aspect", "toggle")),
+                           ("equal aspect", _menu_control(CP, "equal-aspect", "toggle")), ("equal aspect", _menu_control(CP, "equal-aspect", "toggle")),
+                           ("3D (toolbar)", _menu_control(CP, "z-axis-toggle", "toggle")), ("3D (toolbar)", _menu_control(CP, "z-axis-toggle", "toggle"))],
     "3d-on-and-off": [("3D (toolbar)", _menu_control(CP, "z-axis-toggle", "toggle")), ("colour obs score", _axis(CP, "color", OBS("score"))),
                       ("3D (toolbar)", _menu_control(CP, "z-axis-toggle", "toggle"))],
     "categorical-to-numeric-and-back": [("colour obs score", _axis(CP, "color", OBS("score"))), ("colour map RdBu", _menu_control(CP, "color-scale", "select", "RdBu")),
@@ -997,6 +1238,34 @@ def test_cell_plot_large_mode_risky_sequence(browser, served_large, name):
     _run(_cell_plot(browser, served_large), CELL_PLOT_RISKY[name], f"large cell plot, {name}")
 
 
+# a grouping's look changed in place (0.8.2, T4): a rename, a reorder and a color change restyle the legend with no
+# request and no new traces (utils/cell-group-source.js updateLook); the figure must be the one a fresh load draws
+GA_D = "cell-grouping-D"
+CG_COLOUR = {"type": "cell-group", "key": GA_D, "column": ""}
+NK_KEY = ["c:NK cell"]
+
+
+def _grouped_cell_plot(browser, served, **extra):
+    grouping = {"id": GA_D, "title": "Cell types", "version": 1, "partitionings": [{"source": {"type": "obs", "key": "cell_type"}}], "order": {"by": "name"}}
+    configs = {CP: _cell_plot_config(color=CG_COLOUR, **extra), GA_D: grouping}
+    return Harness(browser, served, CP, "plot", configs, [CP, GA_D])
+
+
+GROUPING_LOOK = {
+    "rename": [("rename NK cell", _update(GA_D, {"groupOverrides": [{"name": "NK cell", "key": NK_KEY, "label": "Natural killer"}]}))],
+    "color": [("color NK cell", _update(GA_D, {"groupOverrides": [{"name": "NK cell", "key": NK_KEY, "color": "#123456"}]}))],
+    "reorder": [("order by name, reversed", _update(GA_D, {"order": {"by": "name", "reverse": True}}))],
+    "all-three-and-back": [("rename", _update(GA_D, {"groupOverrides": [{"name": "NK cell", "key": NK_KEY, "label": "Natural killer", "color": "#123456"}]})),
+                           ("order by size", _update(GA_D, {"order": {"by": "size"}})),
+                           ("reset", _update(GA_D, {"groupOverrides": None, "order": {"by": "name"}}))],
+}
+
+
+@pytest.mark.parametrize("name", sorted(GROUPING_LOOK))
+def test_cell_plot_grouping_look_in_place(browser, served, name):
+    _run(_grouped_cell_plot(browser, served), GROUPING_LOOK[name], f"cell plot on a grouping, {name}")
+
+
 # ------------------------------------------------------------------ Gene Plot
 
 ROW = lambda layer: {"type": "layer", "key": layer, "column": ""}  # noqa: E731
@@ -1030,6 +1299,8 @@ def test_gene_plot_random_walk(browser, served, seed):
 GENE_PLOT_RISKY = {
     "colour-by-off-and-on": [("colour none", _axis(GP, "color", NONE)), ("colour layer counts", _axis(GP, "color", ROW("counts"))),
                              ("colour none", _axis(GP, "color", NONE)), ("colour var gene_name", _axis(GP, "color", VAR("gene_name")))],
+    "equal-aspect-in-3d": [("3D (toolbar)", _menu_control(GP, "z-axis-toggle", "toggle")), ("equal aspect", _menu_control(GP, "equal-aspect", "toggle")),
+                           ("equal aspect", _menu_control(GP, "equal-aspect", "toggle")), ("3D (toolbar)", _menu_control(GP, "z-axis-toggle", "toggle"))],
     "3d-on-and-off": [("3D (toolbar)", _menu_control(GP, "z-axis-toggle", "toggle")), ("3D (toolbar)", _menu_control(GP, "z-axis-toggle", "toggle"))],
     "focus-moves-the-axes": [("focus cell", _focus_cell(CELLS[5])), ("colour layer counts", _axis(GP, "color", ROW("counts"))),
                              ("focus cell", _focus_cell(CELLS[7]))],

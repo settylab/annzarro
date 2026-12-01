@@ -39,7 +39,9 @@ FIGURE = """(s) => { const p = document.querySelector(s + ' .ccnt-plot');
     const t = p._fullData.find(d => d.name === 'regions');
     const circles = p._fullLayout.shapes.filter(h => h.type === 'circle');
     return { text: Array.from(t.text), names: p._fullLayout.annotations.map(a => a.text).filter(x => /^[ABC] · /.test(x)),
-        radii: circles.map(h => (h.x1 - h.x0) / 2), notes: p._fullLayout.annotations.map(a => a.text).filter(x => x.startsWith('Areas are approximate')),
+        radii: circles.map(h => (h.x1 - h.x0) / 2),
+        sentence: (p._fullLayout.annotations.find(a => a.xref === 'paper' && a.yanchor === 'top') || {}).text || null,
+        leaders: p._fullLayout.annotations.filter(a => a.showarrow).map(a => a.text),
         centres: circles.map(h => [(h.x0 + h.x1) / 2, (h.y0 + h.y1) / 2]) }; }"""
 
 
@@ -85,7 +87,7 @@ def test_venn_controls_sit_in_the_labels_row_and_default_to_what_old_links_drew(
                  value: r.querySelector('.ccnt-labels').value, names: r.querySelector('.ccnt-names').checked,
                  area: r.querySelector('.ccnt-venn-area').checked, areaShown: r.querySelector('.ccnt-venn-area').offsetParent !== null,
                  areaLabel: r.querySelector('.ccnt-venn-area').parentElement.textContent.trim() }; }""", S)
-    assert row == {"shown": True, "select": ["Count and fraction", "Count", "Fraction", "None"], "value": "both", "names": True,
+    assert row == {"shown": True, "select": ["Count and fraction", "Count and %", "Count", "Fraction", "%", "None"], "value": "both", "names": True,
                    "area": False, "areaShown": True, "areaLabel": "Area reflects counts"}, row
     brute = _regions(SETS)
     fig = _figure(page)
@@ -160,19 +162,23 @@ def test_area_reflects_counts_draws_circles_in_proportion_to_their_sets_and_is_o
     fig = _figure(page)
     assert _undo_steps(page) == steps + 1
     big = max(sizes)
+    # the circles are fitted to the regions, not to the sets alone: a set's circle is near its size, and the plot says how near
     for r, n in zip(fig["radii"], sizes):
-        assert abs(r ** 2 - n / big) < 1e-3, (fig["radii"], sizes)
+        assert abs(r ** 2 - n / big) < 0.25 * (n / big) + 0.05, (fig["radii"], sizes)
     assert not _fixed(fig)
-    # the labels that are drawn are still the brute-force counts (a region too small for its label has none)
+    assert fig["sentence"] and fig["sentence"].removeprefix("\u2020 marks a region drawn off scale. ").startswith("Areas "), fig["sentence"]
+    # every region that has cells shows its count, inside it or on a leader line: they are the brute-force counts
     drawn = [(c, t) for c, t in zip(range(1, 8), fig["text"]) if t]
-    assert len(drawn) >= 3
     for code, text in drawn:
-        assert text.split("<br>")[0] == f"{brute.get(code, 0):,}", (code, text)
+        assert text.split("<br>")[0].rstrip("\u2020") == f"{brute.get(code, 0):,}", (code, text)
+    leaders = [t.split("<br>")[0].rstrip("\u2020") for t in fig["leaders"]]
+    shown = sorted([t.split("<br>")[0].rstrip("\u2020") for _, t in drawn] + leaders)
+    assert shown == sorted(f"{n:,}" for c, n in brute.items() if c > 0 and n > 0) or fig["sentence"].find("Not drawn") >= 0, (shown, brute)
     _shot(page, "venn-proportional-both.png")
     for value in ("count", "share", "none"):
         page.select_option(f"{S} .ccnt-labels", value)
         _drawn(page, "venn", f"c.vennLabels === '{value}' && c.vennArea === true")
-        _wait_text(page, "f.text.every(t => " + {"count": "!t.includes('%') && !t.includes('<br>')", "share": "t === '' || /^[\\d.<]+$/.test(t)", "none": "t === ''"}[value] + ")")
+        _wait_text(page, "f.text.every(t => " + {"count": "!t.includes('%') && !t.includes('<br>')", "share": "t === '' || /^[\\d.<]+\\u2020?$/.test(t)", "none": "t === ''"}[value] + ")")
         _shot(page, f"venn-proportional-{value}.png")
     page.select_option(f"{S} .ccnt-labels", "both")
     _drawn(page, "venn", "c.vennLabels === undefined && c.vennArea === true")
@@ -206,7 +212,8 @@ def test_two_sets_draw_the_overlap_in_proportion_and_an_impossible_three_says_so
     per = math.pi / max(a, b)
     assert abs(lens - ab * per) / (ab * per) < 1e-4, (lens, ab * per)
     _shot(page, "venn-proportional-two-sets.png")
-    assert _figure(page)["notes"] == []
+    assert _figure(page)["sentence"] == "Areas match the counts."
+
 
 
 def test_an_old_link_with_none_of_the_fields_draws_the_equal_circles_and_nothing_is_stored(page, served):
@@ -250,7 +257,7 @@ def test_circles_of_an_edited_plot_are_where_a_fresh_plot_puts_them(page, served
         step()
         _drawn(page, "venn")
     _drawn(page, "venn", "c.vennArea === true && c.vennNames === false && c.vennLabels === 'share'")
-    _wait_text(page, "f.names.length === 0 && f.text.every(t => t === '' || /^[\\d.<]+$/.test(t))")
+    _wait_text(page, "f.names.length === 0 && f.text.every(t => t === '' || /^[\\d.<]+\\u2020?$/.test(t))")
     config = _config(page)
     edited = page.evaluate(PIXELS, S)
     # the same page, loaded again from a link of the final config: a fresh drawing
@@ -261,3 +268,210 @@ def test_circles_of_an_edited_plot_are_where_a_fresh_plot_puts_them(page, served
     assert len(edited) == len(fresh) >= 3, (edited, fresh)
     for a, b in zip(edited, fresh):
         assert all(abs(x - y) <= 1.5 for x, y in zip(a, b)), (edited, fresh)
+
+
+# ------------------------------------------------------------------ the area-proportional Venn says how it fits and shows every count (venn-area-082.md)
+
+NAMES = """(s) => { const p = document.querySelector(s + ' .ccnt-plot');
+    const named = p._fullLayout.annotations.filter(a => /^[ABC] · /.test(a.text)).map(a => [a.text[0], a.x, a.y]);
+    const t = p._fullData.find(d => d.name === 'regions');
+    const leaders = p._fullLayout.annotations.filter(a => a.showarrow).length;
+    return { named, text: Array.from(t.text), leaders,
+        sentence: (p._fullLayout.annotations.find(a => a.xref === 'paper' && a.yanchor === 'top') || {}).text || null }; }"""
+
+
+def _regions_labelled(page, brute):
+    """Whether every region that has cells has its count in the plot: as the text at its place or on a leader."""
+    got = page.evaluate(NAMES, S)
+    return got, sum(1 for t in got["text"] if t) + got["leaders"] >= sum(1 for c, n in brute.items() if c > 0 and n > 0) or "Not drawn" in (got["sentence"] or "")
+
+
+def test_area_on_off_on_brings_every_count_each_time_and_leaves_each_set_on_its_side(page, served):
+    brute = _regions(SETS)
+    _venn(page, served)
+    fixed = page.evaluate(NAMES, S)
+    assert [n[0] for n in sorted(fixed["named"], key=lambda n: n[1])][:2] == ["A", "B"] or fixed["named"][0][1] < fixed["named"][1][1]
+    for turn in range(3):
+        page.check(f"{S} .ccnt-venn-area")
+        _drawn(page, "venn", "c.vennArea === true")
+        _wait_text(page, "!f.centres.every(([x, y], i) => Math.abs(x - [-0.55, 0.55, 0][i]) < 1e-9 && Math.abs(y - [0.32, 0.32, -0.62][i]) < 1e-9)")
+        got, ok = _regions_labelled(page, brute)
+        assert ok, (turn, got)
+        by = {n[0]: n for n in got["named"]}
+        assert by["A"][1] < by["B"][1], "A is left of B, as in the equal circles"
+        assert by["C"][2] < min(by["A"][2], by["B"][2]) + 1e-9 or by["C"][2] < by["A"][2] + 0.5, "C is below"
+        assert got["sentence"] and got["sentence"].removeprefix("\u2020 marks a region drawn off scale. ").startswith("Areas "), got["sentence"]
+        page.uncheck(f"{S} .ccnt-venn-area")
+        _drawn(page, "venn", "c.vennArea === undefined")
+        _wait_text(page, "f.radii.every(r => r === 1)")
+        again = page.evaluate(NAMES, S)
+        assert all(t for t, n in zip(again["text"], [brute.get(c, 0) for c in range(1, 8)]) if n > 0), "the equal circles show every count"
+        assert again["sentence"] is None
+
+
+def test_the_sentence_and_the_set_sizes_are_in_the_exported_figure(page, served):
+    _venn(page, served, vennArea=True)
+    _wait_text(page, "f.sentence !== null")
+    svg = _svg(page)
+    assert "Areas " in svg and ("match the counts" in svg or "approximate" in svg or "do not follow" in svg or "cannot follow" in svg)
+    inside = _membership(SETS)
+    assert f"({int(inside[:, 0].sum()):,})" in svg, "the set's size is in its name"
+
+
+def test_a_resized_plot_keeps_every_count_the_labels_follow_its_size(page, served):
+    """The first draw used a size read before the panel settled and a resize drew nothing again, so counts that did not fit the
+    size of the first draw stayed missing until a toggle: now the plot is drawn again for its new size."""
+    brute = _regions(SETS)
+    _venn(page, served, vennArea=True)
+    for width, height in ((1400, 900), (760, 520), (520, 420)):
+        page.set_viewport_size({"width": width, "height": height})
+        # the figure says the size it was fitted for: it is the plot's size now (a draw for the old size would not)
+        until(page, """(s) => { const p = document.querySelector(s + ' .ccnt-plot'); const m = p._fullLayout && p._fullLayout.meta;
+            return !!m && Math.abs(m.drawnFor[0] - p.clientWidth) < 24 && Math.abs(m.drawnFor[1] - p.clientHeight) < 24; }""", S)
+        # the drawing follows the size: every region with cells is shown (inside, or on a leader) or listed, at each size
+        until(page, f"""(s) => {{ const p = document.querySelector(s + ' .ccnt-plot');
+            const t = p._fullData.find(d => d.name === 'regions');
+            const n = Array.from(t.text).filter(Boolean).length + p._fullLayout.annotations.filter(a => a.showarrow).length;
+            return n >= {sum(1 for c, v in brute.items() if c > 0 and v > 0)}; }}""", S)
+
+
+# ------------------------------------------------------------------ V1b: a poor fit is said and offered, and no layout falls back
+
+TAG = """(s) => { const t = document.querySelector(s + ' .ps-tag[data-tag="ccnt-venn-fit"]'); return t ? { text: t.textContent.trim(), title: t.getAttribute('title') || '' } : null; }"""
+CT = {"type": "obs", "key": "cell_type"}
+
+
+def _levels(*names):
+    return {"source": CT, "member": {"levels": [f"c:{n}" for n in names]}}
+
+
+# circles can be laid out for these counts (every region that has cells exists, none that has not) but cannot follow them: 7% off
+POOR = [_levels("B cell", "T cell"), _levels("NK cell", "Monocyte"), _levels("T cell", "NK cell", "Platelet")]
+# three sets that pairwise overlap and never all three together, with nothing of one set alone: no circles draw it at all
+NONE = [_levels("B cell", "T cell"), _levels("T cell", "NK cell"), _levels("B cell", "NK cell")]
+
+
+def test_a_poor_fit_is_said_in_the_strip_and_one_step_shows_equal_circles(page, served):
+    _open(page, served, {CC: _count(mode="venn", sets=POOR, vennArea=True)})
+    _drawn(page, "venn")
+    until(page, "(s) => !!document.querySelector(s + ' .ccnt-plot')._fullData", S)
+    until(page, f"(s) => !!({TAG})(s)", S)
+    assert page.evaluate(TAG, S)["text"] == "Poor fit"
+    fig = _figure(page)
+    assert fig["sentence"] and ("do not follow the counts well" in fig["sentence"] or "approximate" in fig["sentence"]), fig["sentence"]
+    steps = _undo_steps(page)
+    page.click(f"{S} .ps-tag[data-tag='ccnt-venn-fit']")
+    page.click("text=Show equal circles")
+    _drawn(page, "venn", "c.vennArea === undefined")
+    assert _undo_steps(page) == steps + 1
+    _wait_text(page, "f.radii.every(r => r === 1)")
+    assert page.evaluate(TAG, S) is None
+    page.click(f"{S} .ccnt-undo")
+    _drawn(page, "venn", "c.vennArea === true")
+
+
+def test_counts_that_no_circles_can_draw_fall_back_to_equal_circles_with_the_reason_and_the_option_stays_on(page, served):
+    _open(page, served, {CC: _count(mode="venn", sets=NONE, vennArea=True)})
+    _drawn(page, "venn")
+    until(page, "(s) => !!document.querySelector(s + ' .ccnt-plot')._fullData", S)
+    _wait_text(page, "f.sentence !== null")
+    fig = _figure(page)
+    assert fig["sentence"].startswith("Areas cannot follow these counts: ") and fig["sentence"].endswith("Showing equal circles."), fig["sentence"]
+    assert _fixed(fig) and fig["radii"] == [1, 1, 1]
+    assert _config(page)["vennArea"] is True, "the stored option stays on: the proportional picture returns when the data allows"
+    until(page, f"(s) => !!({TAG})(s)", S)
+
+
+def test_labels_offer_percent_in_a_venn_and_in_a_bar_plot_and_each_is_one_step(page, served):
+    _venn(page, served)
+    page.select_option(f"{S} .ccnt-labels", "percent")
+    _drawn(page, "venn", "c.vennLabels === 'percent'")
+    _wait_text(page, "f.text.some(t => t) && f.text.every(t => t === '' || /^(\\d+(\\.\\d)?%|<0\\.1%)$/.test(t))")
+    page.select_option(f"{S} .ccnt-labels", "countPercent")
+    _drawn(page, "venn", "c.vennLabels === 'countPercent'")
+    _wait_text(page, "f.text.some(t => t) && f.text.every(t => t === '' || /^[\\d,]+<br>(\\d+(\\.\\d)?%|<0\\.1%)$/.test(t))")
+    page.click(f"{S} .ccnt-undo")
+    _drawn(page, "venn", "c.vennLabels === 'percent'")
+    # the Count Plot's other modes share the control: a bar prints the same shares as percents
+    _open(page, served, {CC: _count(mode="bar", x={"source": {"type": "obs", "key": "cell_type"}}, labels="percent")})
+    _drawn(page, "bar")
+    texts = page.evaluate("(s) => Array.from(document.querySelector(s + ' .ccnt-plot')._fullData[0].text || [])", S)
+    assert texts and all(t.endswith("%") for t in texts), texts
+    assert "Percent" in page.evaluate("(s) => [...document.querySelectorAll(s + ' .ccnt-labels option')].map(o => o.textContent)", S)
+
+
+def test_a_venn_drawn_while_its_panel_is_hidden_shows_every_count_once_it_is_shown(page, served):
+    """A panel restored collapsed or hidden has width 0 when it first draws: the figure is built for that size, and the
+    change to a real size has to draw it again."""
+    brute = _regions(SETS)
+    need = sum(1 for c, v in brute.items() if c > 0 and v > 0)
+    _venn(page, served)
+    page.evaluate("(s) => { document.querySelector(s).style.display = 'none'; }", S)
+    page.evaluate("(id) => window.PanelManager.getPanel(id).updateConfig({ vennArea: true })", CC)
+    until(page, "(s) => { const p = document.querySelector(s + ' .ccnt-plot'); const m = p._fullLayout && p._fullLayout.meta; return !!m && p.clientWidth === 0; }", S)
+    page.evaluate("(s) => { document.querySelector(s).style.display = ''; }", S)
+    until(page, f"""(s) => {{ const p = document.querySelector(s + ' .ccnt-plot'); const m = p._fullLayout.meta;
+        if (!m || p.clientWidth === 0 || Math.abs(m.drawnFor[0] - p.clientWidth) >= 24) return false;
+        const t = p._fullData.find(d => d.name === 'regions');
+        return Array.from(t.text).filter(Boolean).length + p._fullLayout.annotations.filter(a => a.showarrow).length >= {need}; }}""", S)
+
+
+DRAWN_TEXT = """(s) => { const p = document.querySelector(s + ' .ccnt-plot');
+    return { figure: Array.from(p._fullData.find(d => d.name === 'regions').text),
+             drawn: [...p.querySelectorAll('.scatterlayer .textpoint')].map(n => n.textContent) }; }"""
+
+
+def _text_drawn(page, kind):
+    """What the regions say in the figure and what Plotly drew on the page (the page, not the figure, is what is seen)."""
+    until(page, """(a) => { const p = document.querySelector(a.s + ' .ccnt-plot'); const t = p && p._fullData && p._fullData.find(d => d.name === 'regions');
+        return !!t && (a.none === Array.from(t.text).every(x => x === '')); }""", {"s": S, "none": kind == "none"})
+    return page.evaluate(DRAWN_TEXT, S)
+
+
+@pytest.mark.parametrize("kind", ["both", "countPercent", "count", "share", "percent"])
+def test_labels_none_then_a_kind_draws_the_regions_text_again(page, served, kind):
+    """The operator (0.8.2): Labels None, then Count, left the Venn without any label. Every kind, from None, draws its text on
+    the page, and kind, None, kind does too."""
+    _venn(page, served, vennLabels="none")
+    assert not any(_text_drawn(page, "none")["drawn"])
+    page.select_option(f"{S} .ccnt-labels", kind)
+    first = _text_drawn(page, kind)
+    assert first["drawn"] and all(first["drawn"]) and len(first["drawn"]) == 7, (kind, first)
+    expected = ["".join(t.replace("<br>", "").split()) for t in first["figure"]]
+    assert ["".join(t.split()) for t in first["drawn"]] == expected, (kind, first)
+    page.select_option(f"{S} .ccnt-labels", "none")
+    assert not any(_text_drawn(page, "none")["drawn"])
+    page.select_option(f"{S} .ccnt-labels", kind)
+    back = _text_drawn(page, kind)
+    assert back["figure"] == first["figure"] and ["".join(t.split()) for t in back["drawn"]] == expected, (kind, back)
+
+
+NOTE = "\u2020 marks a region drawn off scale."
+
+
+def _daggers(fig):
+    return [t for t in [*fig["text"], *fig["leaders"]] if "\u2020" in t]
+
+
+def test_the_sentence_explains_the_dagger_when_one_is_shown_and_only_then(page, served):
+    """The operator (0.8.2): keep the dagger, and say in the sentence under the plot what it is."""
+    _venn(page, served, vennArea=True)
+    _wait_text(page, "f.sentence !== null")
+    fig = _figure(page)
+    assert _daggers(fig), "the fixture's three sets have regions drawn off scale"
+    assert fig["sentence"].startswith(f"{NOTE} Areas are approximate, within "), fig["sentence"]
+    assert fig["sentence"].count("\u2020") == 1, "the note says it once"
+    # no label, no dagger, and then no explanation of it
+    page.select_option(f"{S} .ccnt-labels", "none")
+    _wait_text(page, "f.text.every(t => t === '') && f.sentence !== null")
+    fig = _figure(page)
+    assert not _daggers(fig) and "\u2020" not in fig["sentence"], fig["sentence"]
+    assert fig["sentence"].startswith("Areas are approximate")
+
+
+def test_a_venn_drawn_to_scale_exactly_has_no_dagger_and_no_note(page, served):
+    _open(page, served, {CC: _count(mode="venn", sets=SETS[:2], vennArea=True)})
+    _drawn(page, "venn")
+    until(page, "(s) => !!document.querySelector(s + ' .ccnt-plot')._fullData", S)
+    fig = _figure(page)
+    assert fig["sentence"] == "Areas match the counts." and not _daggers(fig)

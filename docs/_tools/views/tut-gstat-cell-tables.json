@@ -1,7 +1,7 @@
 {
  "v": 1,
  "constants": {
-  "focusedGene": "Cd74",
+  "focusedGene": "Chil3",
   "taxonomyId": "10090"
  },
  "layout": {
@@ -41,13 +41,55 @@
       ],
       "children": [
        {
-        "type": "tile",
-        "id": "cell-table-mid",
-        "controlsVisible": false
+        "type": "split",
+        "direction": "horizontal",
+        "panes": [
+         {
+          "percentage": 50,
+          "controlsVisible": false
+         },
+         {
+          "percentage": 50,
+          "controlsVisible": false
+         }
+        ],
+        "children": [
+         {
+          "type": "split",
+          "direction": "horizontal",
+          "panes": [
+           {
+            "percentage": 50,
+            "controlsVisible": false
+           },
+           {
+            "percentage": 50,
+            "controlsVisible": false
+           }
+          ],
+          "children": [
+           {
+            "type": "tile",
+            "id": "cell-table-young",
+            "controlsVisible": false
+           },
+           {
+            "type": "tile",
+            "id": "cell-table-old",
+            "controlsVisible": false
+           }
+          ]
+         },
+         {
+          "type": "tile",
+          "id": "gene-table-gs",
+          "controlsVisible": false
+         }
+        ]
        },
        {
         "type": "tile",
-        "id": "cell-table-old",
+        "id": "cell-grouping-ct",
         "controlsVisible": false
        }
       ]
@@ -57,16 +99,18 @@
   ],
   "controlState": {
    "gene-plot-gs": true,
-   "cell-table-mid": false,
-   "cell-table-old": false
+   "cell-table-young": false,
+   "cell-table-old": false,
+   "gene-table-gs": false,
+   "cell-grouping-ct": false
   },
   "panelConfigs": {
    "gene-plot-gs": {
     "id": "gene-plot-gs",
-    "title": "Mean of logged_counts: Mid HSCs (x) against Old HSCs (y)",
+    "title": "Mean of logged_counts: young (x) against old monocytes (y)",
     "x": {
      "type": "table-stat",
-     "key": "cell-table-mid",
+     "key": "cell-table-young",
      "stat": "mean",
      "layer": "logged_counts"
     },
@@ -92,11 +136,11 @@
       "key": "_index"
      }
     ],
-    "tableFilter": "none"
+    "tableFilter": "gene-table-gs"
    },
-   "cell-table-mid": {
-    "id": "cell-table-mid",
-    "title": "Mid HSCs",
+   "cell-table-young": {
+    "id": "cell-table-young",
+    "title": "Young monocytes",
     "pageLength": 5,
     "columns": [
      {
@@ -119,7 +163,7 @@
        "origData": "obs_midres_celltype_main",
        "type": "string",
        "value": [
-        "HSC"
+        "Monocyte"
        ]
       },
       {
@@ -128,7 +172,7 @@
        "origData": "obs_Age_main",
        "type": "string",
        "value": [
-        "Mid"
+        "Young"
        ]
       }
      ],
@@ -137,7 +181,7 @@
    },
    "cell-table-old": {
     "id": "cell-table-old",
-    "title": "Old HSCs",
+    "title": "Old monocytes",
     "pageLength": 5,
     "columns": [
      {
@@ -160,7 +204,7 @@
        "origData": "obs_midres_celltype_main",
        "type": "string",
        "value": [
-        "HSC"
+        "Monocyte"
        ]
       },
       {
@@ -175,6 +219,91 @@
      ],
      "logic": "AND"
     }
+   },
+   "gene-table-gs": {
+    "id": "gene-table-gs",
+    "title": "Moves in monocytes",
+    "columns": [
+     {
+      "type": "var",
+      "key": "kompot_de_Young_to_Old_is_de",
+      "column": ""
+     },
+     {
+      "type": "group-stat",
+      "key": "cell-grouping-ct",
+      "column": "[\"c:Monocyte\"]",
+      "stat": "mean",
+      "layer": "kompot_de_Young_to_Old_fold_change",
+      "groupWas": [
+       "Monocyte"
+      ],
+      "label": "Cell types"
+     },
+     {
+      "type": "group-stat",
+      "key": "cell-grouping-ct",
+      "column": "[\"c:Neutrophil\"]",
+      "stat": "mean",
+      "layer": "kompot_de_Young_to_Old_fold_change",
+      "groupWas": [
+       "Neutrophil"
+      ],
+      "label": "Cell types"
+     }
+    ],
+    "pageLength": 25,
+    "searchBuilderEnabled": true,
+    "searchBuilderConfig": {
+     "criteria": [
+      {
+       "condition": "=",
+       "data": "kompot_de_Young_to_Old_is_de",
+       "origData": "var_kompot_de_Young_to_Old_is_de_main",
+       "type": "string",
+       "value": [
+        "true"
+       ]
+      },
+      {
+       "criteria": [
+        {
+         "condition": ">",
+         "data": "Monocyte: mean \u00b7 kompot_de_Young_to_Old_fold_change",
+         "origData": "group-stat_cell-grouping-ct_\u241e5b\u241e\"c:Monocyte\"\u241e5d\u241e__of_kompot_de_Young_to_Old_fold_change__as_mean",
+         "type": "num",
+         "value": [
+          "0.25"
+         ]
+        },
+        {
+         "condition": "<",
+         "data": "Monocyte: mean \u00b7 kompot_de_Young_to_Old_fold_change",
+         "origData": "group-stat_cell-grouping-ct_\u241e5b\u241e\"c:Monocyte\"\u241e5d\u241e__of_kompot_de_Young_to_Old_fold_change__as_mean",
+         "type": "num",
+         "value": [
+          "-0.25"
+         ]
+        }
+       ],
+       "logic": "OR"
+      }
+     ],
+     "logic": "AND"
+    }
+   },
+   "cell-grouping-ct": {
+    "id": "cell-grouping-ct",
+    "title": "Cell types",
+    "version": 1,
+    "partitionings": [
+     {
+      "source": {
+       "type": "obs",
+       "key": "midres_celltype"
+      }
+     }
+    ]
    }
   }
  }

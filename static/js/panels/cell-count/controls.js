@@ -14,19 +14,30 @@
  * plot-utilities `setupAxisSelector`, with the same focus following and lock for `layer` and `obsp` (CNT-17), and the
  * providers a cell plot lists (a gene score, a grouping).
  */
+import { announceMade } from '../../utils/new-grouping.js';
 import { VOCABULARY } from '../../utils/vocabulary.js';
 import { sourceName } from '../../utils/cell-grouping.js';
 import { arrangementShown, binsRange, binSpacingOf, splitUsed, measureThreshold } from '../../utils/count-plot-model.js';
 import { createAggregationButton } from '../../ui/aggregation-button.js';
-import { levelRows, tickLevel, tickAll, tickNone, setRest, BINNING_SLOT } from '../cell-grouping/factors.js';
+import { thresholdFields, openMethodsOf } from '../../utils/threshold-line.js';
+import { entryOptions } from '../../utils/definitions.js';
+import { cellGroupType } from '../../utils/cell-group-source.js';
+import { tickAll, tickNone, setRest, BINNING_SLOT, TABLE_SOURCE } from '../cell-grouping/factors.js';
+import { countLevelRows, countTick, untickEmpty, emptyTicked, visibleLevelRows, isGroupingAxis, plotLine } from './levels.js';
+import { orderSection, orderPush } from '../../ui/order-section.js';
 import { getSource } from '../../utils/source-registry.js';
-import { isAggregate, displayType, clearSetting, applyAfter, decodeSet, encodeSet, startSet, startItem } from '../../utils/axis-aggregate.js';
+import { isAggregate, displayTypeIn, isGroupingSetting, groupingEntry, GROUPING_ENTRY, clearSetting, applyAfter, decodeSet, encodeSet, startSet, startItem } from '../../utils/axis-aggregate.js';
 import { createPopover } from '../../ui/popover.js';
 import { createPlotToolbar } from '../../ui/plot-toolbar.js';
 import { Config } from '../../config.js';
 import { scaleOptionLabel } from '../../utils/color-scales.js';
 import { listAvailableColormaps } from '../plot-utilities/colors.js';
-import { DEFAULT_COLORSCALE } from './colour.js';
+import { DEFAULT_COLORSCALE, resolvedScale, scaleFallbackOf } from './colour.js';
+import { createMapStrip, createChips, reverseText } from '../../ui/map-preview.js';
+import { createRangeSlider } from '../../ui/range-slider.js';
+import { bindGesture, linearTrack, memoByValues } from '../plot-utilities/slider-gesture.js';
+import { colorTrackScales } from '../../utils/slider-scales.js';
+import { scaleStops, trackGradient } from '../../utils/color-scales.js';
 import { createRangeBoxes, drawnRange } from '../../ui/range-boxes.js';
 import {
     popoverUse, sliceColourUse, parseColourLimit, rowsOf, modeRefusal, arrangementChoices, inputText, measureSourceName, keptLine, binningLine, forControl, fromControl, valueChoices, valueChoiceOf, applyValueChoice,
@@ -35,6 +46,9 @@ import {
 } from './controls-model.js';
 
 const C = VOCABULARY.countPlot;
+const O = VOCABULARY.order;
+/** More levels than this and the list has a search field (the rows drawn are LEVEL_ROWS_MAX of levels.js). */
+const LEVEL_ROWS_LONG = 200;
 const V3 = C.view3d;
 const P = VOCABULARY.phrase;
 const CL = C.colour;
@@ -108,6 +122,13 @@ export function createControls({ D, id, model, on }) {
     // a switch of view by the X axis type, said once under the Mode select (viewForX, histogramFallback)
     const viewNote = el('div', { class: 'ccnt-help ccnt-view-note', role: 'status', hidden: true });
     modeRow.appendChild(viewNote);
+    // what a switch to a grouping says, for a few seconds, with its Undo (UX 4.1)
+    const switchText = el('span', { class: 'ccnt-switch-note__text' });
+    let switchUndoFn = null;
+    const switchUndo = el('button', { type: 'button', class: 'btn btn-sm btn-link ccnt-switch-note__undo', on: { click: () => { switchNote.hidden = true; (switchUndoFn || on.undo)(); } } }, C.buttons.undo);
+    const switchNote = el('div', { class: 'ccnt-help ccnt-switch-note', role: 'status', hidden: true }, switchText, switchUndo);
+    modeRow.appendChild(switchNote);
+    let switchTimer = 0;
 
     // ---------------------------------------------------------------- an input row (the cell plot's selects)
     function selectsRow(field, axis, label) {
@@ -168,7 +189,9 @@ export function createControls({ D, id, model, on }) {
      * "New …" entry makes one beside this panel; leaving it clears its method and layer completely.
      */
     function wireSelects(row, stored, apply) {
-        const setup = () => on.setupAxis(row.element, row.axis, row.setting, row.roles, { numeric: !!row.numeric, aggLabel: row.aggLabel || null });
+        // a row that takes groups (not a number) has the `grouping` entry: a cell grouping or a cell table (UX 4.6)
+        const use = () => ({ grouping: !row.numeric });
+        const setup = () => on.setupAxis(row.element, row.axis, row.setting, row.roles, { numeric: !!row.numeric, aggLabel: row.aggLabel || null, grouping: !row.numeric, tables: true });
         const remember = (type, key, column) => {
             const h = row.setting.history;
             h[type] = { ...(h[type] || {}), key, columns: { ...((h[type] && h[type].columns) || {}), [key]: column } };
@@ -176,11 +199,18 @@ export function createControls({ D, id, model, on }) {
         row.type.addEventListener('change', () => {
             const s = row.setting;
             const now = row.type.value;
-            if (displayType(s) === now) return;
+            if (displayTypeIn(s, use()) === now) return;
             // a set is a way to read a layer: leaving the layer source clears it entirely, so no method or layer outlives it
             const was = { type: s.type, key: s.key, column: s.column };
             if (isAggregate(s)) clearSetting(s);
             remember(was.type, was.key, was.column);
+            if (now === GROUPING_ENTRY) {
+                // the row takes the grouping or table it held last, else the first there is; with none, it waits for a pick
+                const taken = groupingEntry().enter(s, { tables: true });
+                setup();
+                if (taken.key) apply(sourceFromSetting(s));
+                return;
+            }
             s.type = now;
             s.key = getSource(now) ? ((s.history[now] && s.history[now].key) || '') : s.key;
             if (now === 'none') { apply(null); return; }
@@ -206,6 +236,15 @@ export function createControls({ D, id, model, on }) {
         });
         row.column.addEventListener('change', () => {
             const s = row.setting;
+            if (row.column.__aggregate && !row.numeric && isGroupingSetting(s)) {
+                // the item select of the `grouping` entry: a grouping, a cell table, or "New grouping…" (it opens beside this plot and the row takes it)
+                const next = groupingEntry().pick(s, row.column.value, id, { tables: true });
+                if (!next) { setup(); return; }
+                setup();
+                apply(sourceFromSetting(s));
+                if (next.made) announceMade(id, () => on.undo());       // "New grouping…": said once, with Undo
+                return;
+            }
             if (row.column.__aggregate) {
                 // the item list of a layer: a set, a single item, or (the button's menu) another aggregation of the set held
                 const touched = row.column.__touched;
@@ -264,7 +303,7 @@ export function createControls({ D, id, model, on }) {
                 row.setting.type = '';
                 D.clear(row.type);
                 row.type.appendChild(option('', '—'));
-                for (const c of on.typeChoices(row.roles)) row.type.appendChild(option(c.value, c.text));
+                for (const c of on.typeChoices(row.roles, !row.numeric)) row.type.appendChild(option(c.value, c.text));
                 row.type.value = '';
                 row.type.disabled = false;
                 for (const select of [row.key, row.column]) { D.clear(select); select.disabled = true; }
@@ -379,7 +418,8 @@ export function createControls({ D, id, model, on }) {
                 }));
             }
         } else {
-            body.appendChild(el('div', { class: 'az-pop-options' }, sectionOf('Levels', el('div', { class: 'ccnt-levels' }, ...levelChooser(row.field, p, m.infos[row.field] || (m.levelsOf ? m.levelsOf(row.field) : null), m)))));
+            body.appendChild(el('div', { class: 'az-pop-options' }, sectionOf('Levels', el('div', { class: 'ccnt-levels' }, ...levelChooser(row.field, p, m.infos[row.field] || (m.levelsOf ? m.levelsOf(row.field) : null), m))),
+                ...orderSections(row.field, p, m, entry)));
         }
         if (at >= 0) { const again = focusables()[at]; if (again) again.focus({ preventScroll: true }); }
         entry.ctl.update();
@@ -397,7 +437,16 @@ export function createControls({ D, id, model, on }) {
         const entry = editorOf(row, kind, sourceName(p.source, m.titleOf));
         const text = kind === 'binning' ? binningLine(p, m.config.mode) : C.buttons.chooseLevels;
         entry.btn.textContent = `${text} ▾`;
-        if (row.extra.firstChild !== entry.btn) row.extra.replaceChildren(entry.btn);
+        // a cell table is two levels: the row names them in muted text, then Choose levels (UX 4.6)
+        const isTable = p.source.type === TABLE_SOURCE;
+        let note = row.extra.querySelector('.ccnt-row__levels');
+        if (isTable) {
+            const title = m.titleOf(p.source) || p.source.key;
+            if (!note) note = el('span', { class: 'ccnt-row__levels' });
+            note.textContent = `${P.inTable(title)} \u00b7 ${P.notInTable(title)}`;
+        }
+        const wanted = isTable ? [note, entry.btn] : [entry.btn];
+        if (row.extra.children.length !== wanted.length || wanted.some((e, i) => row.extra.children[i] !== e)) row.extra.replaceChildren(...wanted);
         if (entry.pop.isOpen()) fillEditor(entry);
         flushReveal();
     }
@@ -425,14 +474,19 @@ export function createControls({ D, id, model, on }) {
         if (!row) return;
         const cap = m.levelCap ? m.levelCap(field) : null;
         // a row on a layer picks in its item list (a grouping under Cell groupings); any other row, in its key list or its columns
-        const onList = !!(row.setting && row.column.__aggregate && (row.setting.type === 'layer' || isAggregate(row.setting)));
+        const onGrouping = !!(row.setting && row.column.__aggregate && !row.numeric && isGroupingSetting(row.setting));
+        const onList = onGrouping || !!(row.setting && row.column.__aggregate && (row.setting.type === 'layer' || isAggregate(row.setting)));
         const select = onList ? row.column : (row.setting && row.setting.type === 'obs' ? row.key : row.column);
         if (cap !== null && m.levelCountOf && row.setting) {
             for (const opt of select.options) {
                 if (opt.dataset.plain === undefined) opt.dataset.plain = opt.textContent;
                 if (!opt.value) continue;
                 let n = null;
-                if (onList) {
+                if (onGrouping) {
+                    // the groups of a grouping once it has been read, a table's two
+                    const picked = groupingEntry().parse(opt.value);
+                    n = picked && !picked.make ? groupingEntry().levelCount(picked) : null;
+                } else if (onList) {
                     // a grouping's groups are known once it has been read (its provider says); a gene or a signature has none to count
                     const set = decodeSet(opt.value);
                     const levelCount = set && getSource(set.type).aggregate.levelCount;
@@ -453,6 +507,41 @@ export function createControls({ D, id, model, on }) {
         }, 0);
     }
 
+    /** The search text of each input's long list of levels, kept while the pop-over is open. */
+    const levelSearch = new Map();
+
+    /**
+     * The Names and order section of an input's pop-over (UX 4.3): for a grouping, the two orders and Edit names and order…, which
+     * opens the grouping; for a cell table, why its two levels cannot be renamed here. A column has none yet (WP-E).
+     */
+    function orderSections(field, p, m, entry) {
+        const info = m.infos[field];
+        if (p.source.type === TABLE_SOURCE) {
+            return [el('details', { class: 'az-pop-section', open: true }, el('summary', { class: 'az-pop-section__title', text: O.sectionCount }),
+                el('div', { class: 'az-pop-section__body' }, el('p', { class: 'az-pop-help ccnt-order-table', text: O.tableInput })))];
+        }
+        if (!isGroupingAxis(info)) {
+            // a column of categories (not a number, not binned): Edit names and order… makes a grouping of it and uses that (UX 4.1)
+            if (p.source.type !== 'obs' || p.binning || m.isNumeric(p.source)) return [];
+            const row = C.rows[field] || field;
+            const edit = el('button', { type: 'button', class: 'btn btn-sm btn-outline-primary az-pop-order__edit ccnt-make-grouping',
+                on: { click: () => { entry.pop.close('button'); on.makeGrouping(field); } } }, O.edit);
+            return [el('details', { class: 'az-pop-section az-pop-order', open: true }, el('summary', { class: 'az-pop-section__title', text: O.sectionCount }),
+                el('div', { class: 'az-pop-section__body' }, el('p', { class: 'az-pop-help', text: O.columnHelp }), edit,
+                    el('p', { class: 'az-pop-help', text: O.makes(p.source.key, row) })))];
+        }
+        const title = m.titleOf(p.source) || p.source.key;
+        return [orderSection(document, {
+            title: O.sectionCount, grouping: title, plot: plotLine(m.config, field, title, O), status: info.orderStatus,
+            onEdit: () => { entry.pop.close('button'); on.openGrouping(p.source.key); },
+            // step 2: the order shown becomes the grouping's own (enabled only while the two differ)
+            push: m.pushOf ? (() => {
+                const pushed = m.pushOf(field);
+                return pushed ? orderPush({ title, status: info.orderStatus, differs: pushed.differs, run: () => { entry.pop.close('button'); on.pushOrder(field); } }) : null;
+            })() : null
+        })];
+    }
+
     function levelChooser(field, p, info, m) {
         // the levels did not come (refused for their number, or failed): why, and the way out when there is one
         const said = !info && m.levelsSaid ? m.levelsSaid(field) : null;
@@ -464,33 +553,57 @@ export function createControls({ D, id, model, on }) {
         }
         if (!info) return [el('small', { class: 'ccnt-levels__wait az-pop-help', text: `${VOCABULARY.plural.level[0].toUpperCase()}${VOCABULARY.plural.level.slice(1)} follow once the cells are counted.` })];
         const set = (next, label) => commit({ ...model().config, [field]: next }, label);
-        const rowsOfLevels = levelRows(p, info, m.labelsOf(field));
+        const rowsOfLevels = countLevelRows(p, info, m.labelsOf(field));
         const name = sourceName(p.source, m.titleOf);
-        const list = el('ul', { class: 'ccnt-levels__list', role: 'list', aria: { label: VOCABULARY.plural.level } }, rowsOfLevels.map((r) => {
-            const li = el('li', { class: 'ccnt-level', data: { id: r.id } });
+        // only a grouping's list is cut (UX 4.2); a column lists every category as before
+        const isGroup = isGroupingAxis(info);
+        const shown = isGroup ? visibleLevelRows(rowsOfLevels, levelSearch.get(field) || '') : { rows: rowsOfLevels, total: rowsOfLevels.length, limited: false };
+        let offHeading = false;
+        const list = el('ul', { class: `ccnt-levels__list`, role: 'list', aria: { label: VOCABULARY.plural.level } }, shown.rows.flatMap((r) => {
+            const head = [];
+            // the groups turned off in the grouping come last, under a heading with the way to its list
+            if (r.off && !offHeading) {
+                offHeading = true;
+                head.push(el('li', { class: 'ccnt-levels__off-head', role: 'presentation' },
+                    el('span', { text: O.off.levelsHeading(r.offIn) }),
+                    el('button', { type: 'button', class: 'btn btn-sm btn-link ccnt-levels__open', data: { action: 'open-grouping' },
+                        on: { click: () => { const entry = editors.get(field); if (entry) entry.pop.close('button'); on.openGrouping(p.source.key); } } }, O.off.openGrouping)));
+            }
+            const li = el('li', { class: `ccnt-level${r.empty ? ' ccnt-level--empty' : ''}${r.off ? ' ccnt-level--off' : ''}`, data: { id: r.id } });
             const label = el('span', { class: 'ccnt-level__label', text: r.label });
             const n = el('span', { class: 'ccnt-level__n', text: r.n === null ? '' : Number(r.n).toLocaleString('en-US') });
             if (r.tickable) {
                 const box = el('input', { type: 'checkbox', checked: r.ticked, aria: { label: r.label } });
-                box.addEventListener('change', () => set(tickLevel(p, info, r.id, box.checked), `${box.checked ? 'tick' : 'untick'} ${r.label}`));
+                box.addEventListener('change', () => set(countTick(p, info, r.id, box.checked), `${box.checked ? 'tick' : 'untick'} ${r.label}`));
                 li.append(el('label', { class: 'ccnt-level__tick' }, box, label), n);
             } else {
                 li.append(label, n);
             }
-            return li;
+            return [...head, li];
         }));
         const restName = `ccnt-rest-${id}-${field}`;
         const rest = (value, text) => el('label', { class: 'ccnt-rest-opt az-pop-check' },
             el('input', { type: 'radio', class: 'ccnt-rest', name: restName, value, checked: (p.rest === 'exclude') === (value === 'exclude'),
                 on: { change: () => set(setRest(p, value), value === 'exclude' ? 'leave unticked levels out' : 'group unticked levels') } }), ` ${text}`);
+        // a long list: a search field and the first 200 rows (UX 4.2); the tick buttons still act on all
+        const long = isGroup && rowsOfLevels.length > LEVEL_ROWS_LONG;
+        const search = long ? el('input', { type: 'search', class: 'form-control form-control-sm ccnt-levels__search', value: levelSearch.get(field) || '',
+            placeholder: O.searchLevels, aria: { label: O.searchLevels },
+            on: { input: (e) => { levelSearch.set(field, e.target.value); const entry = editors.get(field); if (entry) { fillEditor(entry); const again = entry.body && entry.body.querySelector('.ccnt-levels__search'); if (again) { again.focus(); again.setSelectionRange(again.value.length, again.value.length); } } } } }) : null;
+        const more = shown.limited ? el('small', { class: 'ccnt-levels__more az-pop-help', role: 'status', text: O.showing(shown.rows.length, shown.total) }) : null;
+        const empties = isGroupingAxis(info) ? emptyTicked(rowsOfLevels) : 0;
         return [
+            ...(search ? [search] : []),
             list,
+            ...(more ? [more] : []),
             el('div', { class: 'ccnt-rest-row az-pop-field az-pop-field--block', role: 'radiogroup', aria: { label: 'Unticked levels' } },
                 el('span', { class: 'az-pop-field__label', text: 'Unticked levels' }),
                 el('span', { class: 'az-pop-field__control az-pop-field__control--stack' }, rest('other', `Count as '${P.other(name)}'`), rest('exclude', 'Leave out'))),
             el('div', { class: 'ccnt-levels__actions az-pop-buttons' },
                 el('button', { type: 'button', class: 'btn btn-sm btn-outline-secondary', on: { click: () => set(tickAll(p), 'tick all levels') } }, 'Tick all'),
-                el('button', { type: 'button', class: 'btn btn-sm btn-outline-secondary', on: { click: () => set(tickNone(p), 'tick no level') } }, 'Tick none'))
+                el('button', { type: 'button', class: 'btn btn-sm btn-outline-secondary', on: { click: () => set(tickNone(p), 'tick no level') } }, 'Tick none'),
+                ...(empties ? [el('button', { type: 'button', class: 'btn btn-sm btn-outline-secondary ccnt-untick-empty', title: O.untickEmptyTitle,
+                    on: { click: () => set(untickEmpty(p, info), O.untickEmptyStep) } }, O.untickEmpty)] : []))
         ];
     }
 
@@ -520,11 +633,19 @@ export function createControls({ D, id, model, on }) {
     }
 
     // ---------------------------------------------------------------- Height / Color, with its source or its factor
-    const valueSelect = el('select', { class: 'form-select form-select-sm ccnt-value', id: `ccnt-value-${id}`,
-        on: { change: () => chooseValue(valueSelect.value) } });
+    // Height and Color are the method menu of the count family (ui/method-menu.js): its entries are the plot's own choices, each
+    // defined by what it stands for, in the groups Fraction and Statistic; what the entry means is its flyout
     const valueLabel = el('label', { class: 'ctl-label', for: `ccnt-value-${id}` });
-    const valueHelp = el('span', { class: 'ccnt-help ccnt-value__help' });
-    const valueRow = el('div', { class: 'ctl-row ccnt-row ccnt-row--value' }, valueLabel, valueSelect, valueHelp);
+    let valueHeld = { choices: [], chosen: '' };
+    const valueMenu = createAggregationButton({
+        label: () => valueLabel.textContent || C.rows.height, axis: 'value', look: 'named',
+        methods: () => countMenu(valueHeld.choices, valueHeld.chosen, model().config),
+        onPick: (choice) => chooseValue(choice)
+    });
+    const valueSelect = valueMenu.button;
+    valueSelect.id = `ccnt-value-${id}`;
+    valueSelect.classList.add('ccnt-value');
+    const valueRow = el('div', { class: 'ctl-row ccnt-row ccnt-row--value' }, valueLabel, valueSelect);
     const measureRow = selectsRow('measure', 'measure', C.rows.source);
     measureRow.roles = ['x'];
     // a number per cell: no grouping under layer; a signature or gene table as the source has its own button (the score method) after it
@@ -536,7 +657,7 @@ export function createControls({ D, id, model, on }) {
     };
     // the statistic of the measure is the shared aggregation button (the Cell-Gene Plot's): the shared table's names and symbols;
     // its threshold box is Expressed above, empty while it follows the grouping's (aggregation-unify-080.md 15.2)
-    const CGS = VOCABULARY.cellGene.sources;
+    let asking = false;               // the threshold box is open inside the menu
     const thresholdOf = () => { const c = model().config; return measureThreshold(c, { groupingThreshold: model().groupingThreshold }); };
     const agg = createAggregationButton({
         label: C.measureStat.label, axis: 'measure',
@@ -547,15 +668,24 @@ export function createControls({ D, id, model, on }) {
             if (next) commit(next, `statistic ${measureStatChoices(stat).options.find((o) => o.value === stat).name.toLowerCase()}`);
         },
         suffix: () => { const c = model().config; return c.measure && usesThreshold(c.measure.stat) && c.measure.above !== undefined ? `>${c.measure.above}` : ''; },
+        // Expressed above: a box where the plot owns it; with a grouping on an axis, the grouping's level as a line with its link,
+        // and a level this plot holds of its own as a second line (aggregation-hover-082.md 7.2). Which one is in force is
+        // measureThreshold's, unchanged.
         fields: () => {
             const c = model().config;
             if (!c.measure || !usesThreshold(c.measure.stat)) return [];
             const t = thresholdOf();
-            return [{ key: 'above', label: C.rows.above, value: c.measure.above === undefined ? '' : String(c.measure.above),
-                placeholder: t.grouping ? CGS.thresholdAuto(t.grouping.value) : '0',
-                title: t.grouping && !t.own ? CGS.thresholdFollows(t.grouping.key, t.grouping.value) : CGS.thresholdHelp }];
+            // the grouping's level even while an own one wins (measureThreshold names no grouping then)
+            const base = t.grouping || measureThreshold({ ...c, measure: { ...c.measure, above: undefined } }, { groupingThreshold: model().groupingThreshold }).grouping;
+            const own = c.measure.above === undefined ? null : c.measure.above;
+            return thresholdFields({
+                label: C.rows.above, canOverride: true, own, asking, plainValue: own === null ? '' : String(own), plainPlaceholder: '0',
+                owner: base ? { title: model().titleOf({ type: cellGroupType(), key: base.key }) || base.key, value: base.value, open: () => openMethodsOf(base.key) } : null,
+                on: { ask: () => { asking = true; agg.repaintFields(); }, cancel: () => { asking = false; agg.repaintFields(); },
+                    remove: () => { asking = false; commitAbove(''); } }
+            });
         },
-        onField: (key, text) => commitAbove(text)
+        onField: (key, text) => { asking = false; commitAbove(text); agg.repaintFields(); }
     });
     agg.button.classList.add('ccnt-measure-stat');
     // the statistic (cells to bar) is the first step of the line, before the source it reads; the score method, where the source has one, is after it
@@ -573,17 +703,30 @@ export function createControls({ D, id, model, on }) {
     rows.set('factor', factorRow);
 
     // the 3D height (UX 6b): its own source, Same as Color first; shown only in 3D
-    const heightSelect = el('select', { class: 'form-select form-select-sm ccnt-height3d', id: `ccnt-height3d-${id}`,
-        on: { change: () => chooseHeight(heightSelect.value) } });
-    const heightHelp = el('span', { class: 'ccnt-help ccnt-height3d__help' });
+    let heightHeld = { choices: [], chosen: '' };
+    const heightMenu = createAggregationButton({
+        label: V3.heightRow, axis: 'height3d', look: 'named',
+        methods: () => countMenu(heightHeld.choices, heightHeld.chosen, model().config),
+        onPick: (choice) => chooseHeight(choice)
+    });
+    const heightSelect = heightMenu.button;
+    heightSelect.id = `ccnt-height3d-${id}`;
+    heightSelect.classList.add('ccnt-height3d');
     const heightRow = el('div', { class: 'ctl-row ccnt-row ccnt-row--height3d', hidden: true },
-        el('label', { class: 'ctl-label', for: `ccnt-height3d-${id}`, text: V3.heightRow }), heightSelect, heightHelp);
+        el('label', { class: 'ctl-label', for: `ccnt-height3d-${id}`, text: V3.heightRow }), heightSelect);
+
+    /** The entries of a Height or Color menu: the plot's own choices, defined by the count family. */
+    function countMenu(choices, chosen, config) {
+        const cells = config.mode === 'heatmap' || config.mode === 'hist2d' ? 'the rectangle\'s cells' : undefined;
+        return entryOptions('count', choices.map((c) => ({ value: c.value, name: c.label, heading: c.group ? C.value.groups[c.group] : undefined,
+            ...(c.value === SAME_HEIGHT ? { definition: { short: c.help, formula: '', notes: '' } } : {}) })), chosen, cells ? { cells } : {});
+    }
 
     function chooseHeight(choice) {
         const m = model();
         const next = applyHeightChoice(m.config, choice, m.valueDefaults());
         const entry = heightChoices(m.config).find((c) => c.value === choice);
-        if (!next) { heightSelect.value = heightChoiceOf(m.config); return; }
+        if (!next) { heightHeld = { ...heightHeld, chosen: heightChoiceOf(m.config) }; heightMenu.update(); return; }
         commit(next, `${V3.heightRow} ${entry ? entry.label.replace('…', '') : choice}`);
     }
 
@@ -591,22 +734,9 @@ export function createControls({ D, id, model, on }) {
         const shownNow = !!m.view3d && m.view3d.shown;
         heightRow.hidden = !shownNow;
         if (!shownNow) return;
-        D.clear(heightSelect);
-        const groups = new Map();
-        for (const c of heightChoices(m.config)) {
-            const o = option(c.value, c.label);
-            o.title = c.help;
-            if (!c.group) { heightSelect.appendChild(o); continue; }
-            if (!groups.has(c.group)) {
-                groups.set(c.group, el('optgroup', { label: C.value.groups[c.group] }));
-                heightSelect.appendChild(groups.get(c.group));
-            }
-            groups.get(c.group).appendChild(o);
-        }
         const choice = heightChoiceOf(m.config);
-        heightSelect.value = choice;
-        const entry = heightChoices(m.config).find((c) => c.value === choice);
-        heightHelp.textContent = choice === SAME_HEIGHT ? V3.heightHelp : (entry ? entry.help : '');
+        heightHeld = { choices: heightChoices(m.config), chosen: choice };
+        heightMenu.update();
         // a statistic as the height reads the measure beside the Color's: its source and threshold are the row above's
         if (choice.startsWith('stat:') && measureRow.element.hidden && m.config.measure) {
             measureRow.element.hidden = false;
@@ -632,7 +762,7 @@ export function createControls({ D, id, model, on }) {
         const m = model();
         const next = applyValueChoice(m.config, choice, m.valueDefaults());
         const entry = valueChoices(m.config).find((c) => c.value === choice);
-        if (!next) { valueSelect.value = valueChoiceOf(m.config); return; }
+        if (!next) { valueHeld = { ...valueHeld, chosen: valueChoiceOf(m.config) }; valueMenu.update(); return; }
         commit(next, `${rowsOf(m.config.mode).value === 'color' ? C.rows.color : C.rows.height} ${entry ? entry.label.replace('…', '') : choice}`);
     }
 
@@ -643,22 +773,9 @@ export function createControls({ D, id, model, on }) {
         factorRow.element.hidden = true;
         if (!kind) return;
         valueLabel.textContent = kind === 'color' ? C.rows.color : C.rows.height;
-        D.clear(valueSelect);
-        const groups = new Map();
-        for (const c of valueChoices(m.config)) {
-            const o = option(c.value, c.label);
-            o.title = c.help;
-            if (!c.group) { valueSelect.appendChild(o); continue; }
-            if (!groups.has(c.group)) {
-                groups.set(c.group, el('optgroup', { label: C.value.groups[c.group] }));
-                valueSelect.appendChild(groups.get(c.group));
-            }
-            groups.get(c.group).appendChild(o);
-        }
         const choice = valueChoiceOf(m.config);
-        valueSelect.value = choice;
-        const entry = valueChoices(m.config).find((c) => c.value === choice);
-        valueHelp.textContent = entry ? entry.help : '';
+        valueHeld = { choices: valueChoices(m.config), chosen: choice };
+        valueMenu.update();
         if (choice === 'stat') {
             measureRow.element.hidden = false;
             measureRow.sync();
@@ -794,6 +911,9 @@ export function createControls({ D, id, model, on }) {
         labelsRow.querySelector('label.ctl-label').hidden = !(shownRows.labels || venn);
         const show = (btn, visible, isOn) => { btn.hidden = !visible; btn.setAttribute('aria-pressed', String(!!isOn)); btn.classList.toggle('active', !!isOn); };
         show(sortBtn, shownRows.sort, o.sort === 'height');
+        // beside a grouping on X the button says how it relates to the grouping's order (UX 4.3)
+        const gx = m.config.x && m.infos.x && isGroupingAxis(m.infos.x) ? (m.titleOf(m.config.x.source) || m.config.x.source.key) : null;
+        sortBtn.title = gx ? (o.sort === 'height' ? O.sortTitle.on(gx) : O.sortTitle.off(gx)) : '';
         show(reverseBtn, shownRows.reverse, o.reverse);
         show(horizontalBtn, shownRows.horizontal, o.horizontal);
         logWrap.hidden = !shownRows.log;
@@ -840,17 +960,24 @@ export function createControls({ D, id, model, on }) {
     // the shared plot toolbar (ui/plot-toolbar.js): the same order, styles and places in every plot panel
     const toolbar = createPlotToolbar({ className: 'ccnt-toolbar', actions: [saveBtn, view3dBtn], menus: [colorBtn], undo: undoBtn, options: optionsBtn }).element;
 
-    // Color: the colour map, Reverse, the range, the level palette. Every edit applies live as one undoable step.
+    // Values: the colour map, Reverse, the range, the level palette (the Cell points are Plot Options' Points section). Every edit applies
+    // live as one undoable step. The body is built once per open and painted in place (A5 V0), so the node a user holds (a slider
+    // being dragged, a box being typed in) is never replaced by a draw.
     const colorPop = createPopover({
         anchor: colorBtn, name: 'color', title: CL.title,
         render: (body, ctl) => {
             colorState.body = body;
             colorState.ctl = ctl;
-            fillColor();
-            return () => { colorState.body = colorState.ctl = null; };
+            colorState.values = buildValues(body);
+            paintValues();
+            return () => {
+                // a drag or a burst of keys still going when the pop-over closes ends with the value last drawn
+                if (colorState.values && colorState.values.range) colorState.values.range.slider.finish();
+                colorState.body = colorState.ctl = colorState.values = null;
+            };
         }
     });
-    const colorState = { body: null, ctl: null };
+    const colorState = { body: null, ctl: null, values: null };
 
     const withColor = (change, label) => {
         const c = model().config;
@@ -861,22 +988,23 @@ export function createControls({ D, id, model, on }) {
         commit(next, label);
     };
 
-    function fillColor() {
-        if (!colorState.body) return;
-        const m = model();
-        const use = popoverUse(m.config, m.isNumeric);
-        const c = m.config.color || {};
-        const body = colorState.body;
-        const focusables = () => [...body.querySelectorAll('input, button, select')].filter((e) => !e.disabled);
-        const at = focusables().indexOf(document.activeElement);
+    /**
+     * The Values body, made once: one titled section per group of controls (the body standard, popover.css), each kept and shown or
+     * hidden by `paintValues`. The range boxes are the one control whose shape depends on the plot (a colour scale has a Center, a
+     * density's range has none): they are made again only when that changes, never by a draw.
+     * @returns {Object} the sections and controls `paintValues` sets
+     */
+    function buildValues(body) {
         D.clear(body);
         const root = el('div', { class: 'az-pop-options ccnt-color-body' });
         body.append(root);
-        // one titled section per group of controls (the body standard, popover.css); `cur` is the body of the open one
-        let cur = null;
-        const section = (title) => {
-            cur = el('div', { class: 'az-pop-section__body' });
-            root.append(el('details', { class: 'az-pop-section', open: true }, el('summary', { class: 'az-pop-section__title', text: title }), cur));
+        const idOf = (k) => `ccnt-color-${k}-${id}`;
+        const section = (title, ...children) => {
+            const titleEl = el('summary', { class: 'az-pop-section__title', text: title });
+            const bodyEl = el('div', { class: 'az-pop-section__body' }, ...children);
+            const details = el('details', { class: 'az-pop-section', open: true }, titleEl, bodyEl);
+            root.append(details);
+            return { details, titleEl, bodyEl };
         };
         // a row: its label left, its control right; a lone checkbox label is a check row
         const line = (label, ...controls) => {
@@ -887,103 +1015,166 @@ export function createControls({ D, id, model, on }) {
             label.classList.add('az-pop-field__label');
             return el('div', { class: 'az-pop-field' }, label, el('span', { class: 'az-pop-field__control' }, ...controls));
         };
-        const idOf = (k) => `ccnt-color-${k}-${id}`;
+        const v = {};
+        // a pie's slices: a continuous scale for bins of a number (the default), the level palette for categories
+        const group = `ccnt-slices-${id}`;
+        const radio = (value, text) => {
+            const input = el('input', { type: 'radio', name: group, value, class: `ccnt-slices-${value}`,
+                on: { change: () => withColor((o) => { if (value === 'levels') o.slices = 'levels'; else delete o.slices; }, `slice colors ${text.toLowerCase()}`) } });
+            const label = el('label', { class: 'ccnt-opt az-pop-check' }, input, ` ${text}`);
+            return { input, label };
+        };
+        v.continuous = radio('continuous', CL_SLICES.continuous);
+        v.levels = radio('levels', CL_SLICES.levels);
+        v.sliceNote = el('small', { class: 'ccnt-slices__note az-pop-help' });
+        v.slices = section(CL_SLICES.colours, el('div', { class: 'ccnt-slices az-pop-field az-pop-field--check', role: 'radiogroup', aria: { label: CL_SLICES.colours } },
+            el('span', { class: 'az-pop-field__control az-pop-field__control--stack' }, v.continuous.label, v.levels.label), v.sliceNote));
+        // the colour map and Reverse
+        // what the plot draws (`resolvedScale`, with the fallback of its mode): the control shows that, at Automatic too
+        const drawnScale = () => resolvedScale(drawOptions(model().config), scaleFallbackOf(model().config));
+        v.strip = createMapStrip({ el, id: idOf('map-says') });
+        v.map = el('select', { class: 'form-select form-select-sm ccnt-color-map', id: idOf('map'), aria: { describedby: idOf('map-says') },
+            on: { change: () => withColor((o) => {
+                // the direction shown stays through the choice; a map that is the default is stored when the plot's own fallback is another
+                const was = drawnScale();
+                if (v.map.value === DEFAULT_COLORSCALE && !scaleFallbackOf(model().config).map) delete o.map; else o.map = v.map.value;
+                if (was.reverse) o.reverse = true; else delete o.reverse;
+            }, `color map ${v.map.value}`) } });
+        for (const scale of COLOR_MAPS) v.map.appendChild(option(scale, scaleOptionLabel(scale)));
+        v.reverse = el('input', { type: 'checkbox', class: 'ccnt-color-reverse',
+            on: { change: () => withColor((o) => {
+                // Reverse is the direction drawn: stored relative to the one the plot's fallback starts with
+                const start = !drawnScale().stored && scaleFallbackOf(model().config).reverse === true;
+                if (v.reverse.checked !== start) o.reverse = true; else delete o.reverse;
+            }, v.reverse.checked ? 'reverse color map' : 'color map as is') } });
+        v.reverseText = el('span', { text: ` ${CL.reverse}` });
+        v.autoNote = el('small', { class: 'az-pop-help ccnt-color-auto', text: VOCABULARY.values.autoDiverging });
+        v.mapSection = section(CL.sectionMap, line(el('label', { for: idOf('map'), text: CL.map }), v.map), v.strip.element, v.strip.sentence,
+            line(el('label', { class: 'ccnt-opt' }, v.reverse, v.reverseText)), v.autoNote);
+        // the range: Min, Max and Center of a colour scale, or Min and Max of a density
+        v.problem = el('small', { class: 'ccnt-color__problem az-pop-error', role: 'alert' });
+        v.centerNote = el('small', { class: 'az-pop-help', text: CL.centerNote });
+        v.rangeKind = null;
+        v.range = null;
+        v.rangeSection = section(CL.sectionRange);
+        // the level palette
+        v.palette = el('select', { class: 'form-select form-select-sm ccnt-color-palette', id: idOf('palette'),
+            on: { change: () => withColor((o) => { if (v.palette.value) o.palette = v.palette.value; else delete o.palette; }, `level palette ${v.palette.value || 'default'}`) } });
+        v.palette.appendChild(option('', CL.paletteDefault));
+        for (const name of listAvailableColormaps()['Discrete Palettes']) v.palette.appendChild(option(name, name));
+        v.chips = createChips({ el, id: idOf('palette-says') });
+        v.palette.setAttribute('aria-describedby', idOf('palette-says'));
+        v.paletteSection = section(CL.palette, line(el('label', { for: idOf('palette'), text: CL.palette }), v.palette), v.chips.element, v.chips.sentence);
+        v.reset = el('button', { type: 'button', class: 'btn btn-sm btn-link az-pop-reset ccnt-color-reset',
+            on: { click: () => { const next = { ...model().config }; delete next.color; commit(next, 'reset color'); } } }, CL.reset);
+        root.append(el('div', { class: 'az-pop-section__foot' }, v.reset));
+        v.idOf = idOf;
+        return v;
+    }
+
+    /** The track scales of a color range: percentiles of the values the scale is drawn over (a density's own range is linear). */
+    const colourTrackOf = memoByValues((values, key) => {
+        if (key === 'density') {                       // [lowest, peak]: a plain line between them
+            const line = linearTrack(values[0], values[values.length - 1]);
+            return { min: line, max: line };
+        }
+        return colorTrackScales(values, key === 'map' ? null : Number(key));
+    });
+
+    /** The range boxes of `kind` ('map': Min, Max, Center; 'density': Min, Max), made once and put in the section. */
+    function rangeBoxesOf(v, kind) {
+        if (v.rangeKind === kind) return v.range;
+        const map = kind === 'map';
+        // Min, Max and Center: boxes saying "auto" with the drawn value, and ↺ back to auto (ui/range-boxes.js). With a map
+        // they are the colour scale's; for a density they are the density's, mapping its opacity and isoline levels alike
+        const setLimit = (key, text, value) => withColor((o) => { if (value === null) delete o[key]; else o[key] = value; },
+            `${map ? 'color' : 'density'} ${text.toLowerCase()} ${value === null ? 'auto' : value}`);
+        const ENDS = [{ label: CL.min, key: 'min', className: 'ccnt-color-min' }, { label: CL.max, key: 'max', className: 'ccnt-color-max' }];
+        if (map) ENDS.push({ label: CL.center, key: 'center', className: 'ccnt-color-center', hint: false });
+        const range = createRangeBoxes({ el, what: map ? VOCABULARY.cellGene.options.rangeWhat.color : CL.densityRange, group: 'colorRange', inputType: 'text', onProblem: (msg) => { v.problem.textContent = msg; },
+            parse: parseColourLimit,
+            ends: ENDS.map((e) => ({ label: e.label, option: e.key, className: e.className, id: v.idOf(e.key), ...(e.hint === false ? { hint: false } : {}) })),
+            onCommit: (k, value) => setLimit(ENDS[k].key, ENDS[k].label, value),
+            onReset: () => withColor((o) => { delete o.min; delete o.max; delete o.center; }, `${map ? 'color' : 'density'} range to auto`) });
+        range.keys = ENDS.map((e) => e.key);
+        // the slider over the boxes (A5 V2): Min and Max; the Center stays a box, marked on the track
+        const RS = VOCABULARY.rangeSlider;
+        const gesture = bindGesture({
+            transaction: (label, opts) => on.transaction(label, opts), label: (key) => `${map ? 'color' : 'density'} ${key === 'min' ? 'minimum' : 'maximum'}`,
+            next: (key, value, cfg) => {
+                const color = { ...(cfg.color || {}) };
+                if (value === null) delete color[key]; else color[key] = value;
+                const out = { ...cfg };
+                if (Object.keys(color).length) out.color = color; else delete out.color;
+                return out;
+            },
+            ctl: () => colorState.ctl, plot: () => document.getElementById(`ccnt-plot-${id}`), settle: () => model().config.view === '3d' });
+        range.slider = createRangeSlider({ el, thumbs: [{ key: 'min', label: map ? RS.colorMin : `${CL.densityRange} ${CL.min.toLowerCase()}`, side: 'low' },
+            { key: 'max', label: map ? RS.colorMax : `${CL.densityRange} ${CL.max.toLowerCase()}`, side: 'high' }], ...gesture.handlers,
+            onPreview: (key, value) => { gesture.handlers.onPreview(key, value); range.preview(key === 'min' ? 0 : 1, value); } });
+        gesture.attach(range.slider);
+        v.range = range;
+        v.rangeKind = kind;
+        v.rangeSection.bodyEl.replaceChildren(range.slider.element, range.element, v.problem, v.centerNote);
+        return range;
+    }
+
+    /** Set what the Values body shows from the configuration and the drawing: values, `hidden` and `disabled` only. */
+    function paintValues() {
+        const v = colorState.values;
+        if (!v) return;
+        const m = model();
+        const use = popoverUse(m.config, m.isNumeric);
+        const c = m.config.color || {};
         const slices = sliceColourUse(m.config, m.isNumeric);
+        v.slices.details.hidden = !slices.offered;
         if (slices.offered) {
-            // a pie's slices: a continuous scale for bins of a number (the default), the level palette for categories
-            const group = `ccnt-slices-${id}`;
-            const radio = (value, text, disabled, title) => {
-                const input = el('input', { type: 'radio', name: group, value, class: `ccnt-slices-${value}`, disabled,
-                    checked: value === (use.map ? 'continuous' : 'levels'),
-                    on: { change: () => withColor((o) => { if (value === 'levels') o.slices = 'levels'; else delete o.slices; }, `slice colors ${text.toLowerCase()}`) } });
-                return el('label', { class: 'ccnt-opt az-pop-check', ...(title ? { title } : {}) }, input, ` ${text}`);
-            };
             const bins = binSpacingOf(m.config, 'x') === 'even';
-            section(CL_SLICES.colours);
-            cur.append(el('div', { class: 'ccnt-slices az-pop-field az-pop-field--check', role: 'radiogroup', aria: { label: CL_SLICES.colours } },
-                el('span', { class: 'az-pop-field__control az-pop-field__control--stack' },
-                    radio('continuous', CL_SLICES.continuous, !slices.continuous, slices.refusal),
-                    radio('levels', CL_SLICES.levels, false, '')),
-                el('small', { class: 'ccnt-slices__note az-pop-help', text: slices.refusal || (use.map ? (bins ? CL_SLICES.byOrder : CL_SLICES.byCentre) : '') })));
+            v.continuous.input.checked = use.map;
+            v.levels.input.checked = !use.map;
+            v.continuous.input.disabled = !slices.continuous;
+            if (slices.refusal) v.continuous.label.title = slices.refusal; else v.continuous.label.removeAttribute('title');
+            v.sliceNote.textContent = slices.refusal || (use.map ? (bins ? CL_SLICES.byOrder : CL_SLICES.byCentre) : '');
         }
+        v.mapSection.details.hidden = !use.map;
         if (use.map) {
-            const map = el('select', { class: 'form-select form-select-sm ccnt-color-map', id: idOf('map'),
-                on: { change: () => withColor((o) => { if (map.value === DEFAULT_COLORSCALE) delete o.map; else o.map = map.value; }, `color map ${map.value}`) } });
-            for (const scale of COLOR_MAPS) map.appendChild(option(scale, scaleOptionLabel(scale)));
-            map.value = COLOR_MAPS.includes(c.map) ? c.map : DEFAULT_COLORSCALE;
-            const reverse = el('input', { type: 'checkbox', class: 'ccnt-color-reverse', checked: c.reverse === true,
-                on: { change: () => withColor((o) => { if (reverse.checked) o.reverse = true; else delete o.reverse; }, reverse.checked ? 'reverse color map' : 'color map as is') } });
-            section('Color map');
-            cur.append(line(el('label', { for: idOf('map'), text: CL.map }), map),
-                line(el('label', { class: 'ccnt-opt' }, reverse, ` ${CL.reverse}`)));
+            const drawn = resolvedScale(drawOptions(m.config), scaleFallbackOf(m.config));
+            v.map.value = COLOR_MAPS.includes(drawn.map) ? drawn.map : DEFAULT_COLORSCALE;
+            v.reverse.checked = drawn.reverse;
+            v.reverseText.textContent = ` ${reverseText(CL.reverse, drawn.map, drawn.reverse)}`;
+            v.strip.set(drawn.map, drawn.reverse);
+            v.autoNote.hidden = !(scaleFallbackOf(m.config).map && !drawn.stored);
         }
-        if (use.map || use.range) {
-            section(use.map ? 'Color range' : CL.densityRange);
-            const problem = el('small', { class: 'ccnt-color__problem az-pop-error', role: 'alert' });
-            // Min, Max and Center: boxes saying "auto" with the drawn value, and ↺ back to auto (ui/range-boxes.js). With a map
-            // they are the colour scale's; for a density they are the density's, mapping its opacity and isoline levels alike
-            const setLimit = (key, text, value) => withColor((o) => { if (value === null) delete o[key]; else o[key] = value; },
-                `${use.map ? 'color' : 'density'} ${text.toLowerCase()} ${value === null ? 'auto' : value}`);
-            const ENDS = [{ label: CL.min, key: 'min', className: 'ccnt-color-min' }, { label: CL.max, key: 'max', className: 'ccnt-color-max' }];
-            if (use.map) ENDS.push({ label: CL.center, key: 'center', className: 'ccnt-color-center', hint: false });
-            const range = createRangeBoxes({ el, what: use.map ? CL.button : CL.densityRange, group: 'colorRange', inputType: 'text', onProblem: (msg) => { problem.textContent = msg; },
-                parse: parseColourLimit,
-                ends: ENDS.map((e) => ({ label: e.label, option: e.key, className: e.className, id: idOf(e.key), ...(e.hint === false ? { hint: false } : {}) })),
-                onCommit: (k, v) => setLimit(ENDS[k].key, ENDS[k].label, v),
-                onReset: () => withColor((o) => { delete o.min; delete o.max; delete o.center; }, `${use.map ? 'color' : 'density'} range to auto`) });
-            range.set({ limits: ENDS.map((e) => c[e.key]), drawn: drawnRange(m.colourData) });
-            cur.append(range.element, problem);
-            if (use.map && Number.isFinite(c.center) && Number.isFinite(c.min) && Number.isFinite(c.max)) cur.append(el('small', { class: 'az-pop-help', text: CL.centerNote }));
+        const showRange = use.map || use.range;
+        v.rangeSection.details.hidden = !showRange;
+        if (showRange) {
+            const range = rangeBoxesOf(v, use.map ? 'map' : 'density');
+            v.rangeSection.titleEl.textContent = use.map ? CL.sectionRange : CL.densityRange;
+            // an automatic limit is the limit the plot resolved (Plotly's), not the data's own smallest and largest value
+            const drawn = m.drawnLimits || drawnRange(m.colourData);
+            range.set({ limits: range.keys.map((k) => c[k]), drawn });
+            const shownScale = use.map ? resolvedScale(drawOptions(m.config), scaleFallbackOf(m.config)) : null;
+            const scale = colourTrackOf(m.colourData, !use.map ? 'density' : shownScale.center === null ? 'map' : String(shownScale.center));
+            const stops = shownScale ? scaleStops(shownScale.map) : null;
+            range.slider.set({ scales: scale ? [scale.min, scale.max] : [], values: [c.min, c.max], auto: drawn || [], tick: shownScale ? shownScale.center : null,
+                gradient: scale && stops ? trackGradient({ scale: scale.max, stops, reversed: shownScale.reverse, min: c.min ?? null, max: c.max ?? null, center: shownScale.center }) : '' });
+            v.centerNote.hidden = !(use.map && Number.isFinite(c.center) && Number.isFinite(c.min) && Number.isFinite(c.max));
         }
+        v.paletteSection.details.hidden = !use.palette;
         if (use.palette) {
-            const palette = el('select', { class: 'form-select form-select-sm ccnt-color-palette', id: idOf('palette'),
-                on: { change: () => withColor((o) => { if (palette.value) o.palette = palette.value; else delete o.palette; }, `level palette ${palette.value || 'default'}`) } });
-            palette.appendChild(option('', CL.paletteDefault));
-            for (const name of listAvailableColormaps()['Discrete Palettes']) palette.appendChild(option(name, name));
-            palette.value = c.palette || '';
-            if (palette.value !== (c.palette || '')) palette.value = '';
-            section(CL.palette);
-            cur.append(line(el('label', { for: idOf('palette'), text: CL.palette }), palette));
+            v.palette.value = c.palette || '';
+            if (v.palette.value !== (c.palette || '')) v.palette.value = '';
+            v.chips.set(m.levelColours || []);
         }
-        if (use.points) {
-            // the Cell points layer: its size and opacity live here, so no control outside a pop-over moves the panel
-            const o = drawOptions(m.config);
-            section(CL.points);
-            const stored = (key, value, dflt, label, make) => {
-                const next = { ...model().config };
-                if (value === undefined || value === dflt) delete next[key]; else next[key] = value;
-                if (JSON.stringify(next) !== JSON.stringify(model().config)) commit(next, make(value === undefined ? dflt : value));
-            };
-            const size = el('input', { type: 'number', class: 'form-control form-control-sm az-pop-num ccnt-point-size', id: idOf('size'), min: '1', max: '12', step: '1',
-                placeholder: '3', autocomplete: 'off', value: m.config.pointSize === undefined ? '' : String(m.config.pointSize) });
-            size.addEventListener('change', () => {
-                const v = Number(size.value);
-                stored('pointSize', size.value === '' || !Number.isFinite(v) ? undefined : Math.min(12, Math.max(1, Math.round(v))), 3, CL.pointSize, (x) => `point size ${x}`);
-            });
-            const opacity = el('input', { type: 'number', class: 'form-control form-control-sm az-pop-num ccnt-point-opacity', id: idOf('opacity'), min: '0.05', max: '1', step: '0.05',
-                placeholder: '1', autocomplete: 'off', value: m.config.pointOpacity === undefined ? '' : String(m.config.pointOpacity) });
-            opacity.addEventListener('change', () => {
-                const v = Number(opacity.value);
-                stored('pointOpacity', opacity.value === '' || !Number.isFinite(v) ? undefined : Math.min(1, Math.max(0.05, v)), 1, CL.pointOpacity, (x) => `point opacity ${x}`);
-            });
-            cur.append(line(el('label', { for: idOf('size'), text: CL.pointSize }), size), line(el('label', { for: idOf('opacity'), text: CL.pointOpacity }), opacity));
-            if (use.fade) {
-                const fade = el('input', { type: 'checkbox', class: 'ccnt-point-fade', checked: o.pointFade,
-                    on: { change: () => stored('pointFade', fade.checked ? true : undefined, undefined, CL.pointFade, () => `${fade.checked ? '' : 'no '}${CL.pointFade.toLowerCase()}`) } });
-                cur.append(line(el('label', { class: 'ccnt-opt' }, fade, ` ${CL.pointFade}`)));
-            }
-        }
-        root.append(el('div', { class: 'az-pop-section__foot' }, el('button', { type: 'button', class: 'btn btn-sm btn-link az-pop-reset ccnt-color-reset', disabled: !(m.config.color || m.config.pointSize !== undefined || m.config.pointOpacity !== undefined || m.config.pointFade),
-            on: { click: () => { const next = { ...model().config }; for (const k of ['color', 'pointSize', 'pointOpacity', 'pointFade']) delete next[k]; commit(next, 'reset display'); } } }, CL.reset)));
-        if (at >= 0) { const again = focusables()[at]; if (again) again.focus({ preventScroll: true }); }
+        v.reset.disabled = !m.config.color;
         colorState.ctl.update();
     }
 
     function paintToolbar(m) {
         const use = popoverUse(m.config, m.isNumeric);
-        colorBtn.hidden = !(use.map || use.palette || use.range || use.points);
+        colorBtn.hidden = !(use.map || use.palette || use.range);
         if (colorBtn.hidden && colorPop.isOpen()) colorPop.close('api');
-        else if (colorPop.isOpen()) fillColor();
+        else if (colorPop.isOpen()) paintValues();
         saveBtn.hidden = !m.canSave;
         saveBtn.disabled = !m.canExport;
         // 3D: pressed while it is drawn or stored over the cap; refused with its reason elsewhere (a stored 3D over the cap can always be turned off)
@@ -1048,6 +1239,14 @@ export function createControls({ D, id, model, on }) {
 
     return {
         element,
+        /** Say what the last step did, with its Undo, for 6 seconds. */
+        say(text, undoFn = null) {
+            switchUndoFn = undoFn;
+            switchText.textContent = text;
+            switchNote.hidden = false;
+            clearTimeout(switchTimer);
+            switchTimer = setTimeout(() => { switchNote.hidden = true; }, 6000);
+        },
         /** Where the sets of Venn and UpSet are drawn (V1). */
         setsElement: setsSlot,
         /** The Plot Options button: the panel mounts the shared pop-over on it (WP-5a). */

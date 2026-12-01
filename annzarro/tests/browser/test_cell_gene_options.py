@@ -8,7 +8,7 @@ The store is the grouping fixture (tests/core/grouping_store.py): 1,200 cells, c
     grouping of two factors or more; the line naming the linkage and distance; clustering reorders the drawing and asks
     for nothing; a row left out is counted in the rows-left-out sentence and drawn last (UX 3.4, CXG-22 to CXG-24).
 2.  Ward while correlation is set switches Distance to Euclidean and says so, with Undo (Q2).
-3.  Color ▾ and Plot Options reach the drawing and ask for nothing: totals, section titles, the strips' legend, the
+3.  Values ▾ and Plot Options reach the drawing and ask for nothing: totals, section titles, the strips' legend, the
     color scale and center, the scaling help line with the pooled note.
 4.  Download CSV, in Plot Options ▸ Export (UX 7, CXG-20; Show as table is gone, WP-2).
 5.  A newly added section shows progress on its own rows while the others stay drawn (CXG-18).
@@ -165,7 +165,7 @@ def test_a_fresh_panel_names_its_groups_source_in_words_and_offers_its_own_defau
     _open(page, served, {P: plot, S1: _sig(S1, "Markers", GENES[:4]), GA: grouping}, open_ids=(P, S1, GA))
     until(page, "(s) => { const e = document.querySelector(s + ' .cgene-panel'); return !!e && !['empty', 'nodata'].includes(e.dataset.state); }", TP)
     shown = page.evaluate("(s) => [...document.querySelectorAll(s + ' .cgene-axis-type option')].map(o => [o.value, o.textContent])", TP)
-    assert shown == [["obs", "obs"], ["cell-group", "Cell Grouping"]], shown
+    assert shown == [["obs", "obs"], ["cell-group", "grouping"]], shown     # the option reads `grouping`, like the Cell Plot's and the Count Plot's (grouping-top-level T2)
     config = _config(page)
     assert config["color"] == {"stat": "mean", "layer": "X"} and config["size"] == {"stat": "fraction_of_cells", "layer": "X"}
     _no_lapsed(page)
@@ -620,3 +620,22 @@ def test_screenshots_of_the_options_and_the_strip_legend(page, served, dark):
     page.screenshot(path=os.path.join(SHOTS, f"x5-cluster-{theme}.png"))
     _open_color(page)
     page.screenshot(path=os.path.join(SHOTS, f"wp2-color-{theme}.png"))
+
+
+# ------------------------------------------------------------------ a transaction of the configuration (A5 V0)
+
+def test_a_transaction_previews_without_a_step_and_commits_one(page, served):
+    _open(page, served, {P: _plot(cellAxis={"type": "obs", "key": "cell_type"}, sections=[{"source": S1, "rows": "genes"}]),
+                         S1: _sig(S1, "Markers", GENES[:4])}, open_ids=(P, S1))
+    _drawn(page)
+    steps = page.evaluate(f"() => window.PanelManager.getPanel('{P}')._debugState().undo")
+    page.evaluate(f"""() => {{ const p = window.PanelManager.getPanel('{P}'); window.__tx = p.transaction('color maximum');
+        window.__tx.preview({{ ...p.getConfig(), limits: [0, 3] }}); window.__tx.preview({{ ...p.getConfig(), limits: [0, 4] }}); }}""")
+    until(page, f"() => JSON.stringify(window.PanelManager.getPanel('{P}').getConfig().limits) === '[0,4]'")
+    assert page.evaluate(f"() => window.PanelManager.getPanel('{P}')._debugState().undo") == steps, "a preview is no step"
+    assert page.evaluate("() => window.__tx.commit()") is True
+    assert page.evaluate(f"() => window.PanelManager.getPanel('{P}')._debugState().undo") == steps + 1
+    page.evaluate(f"""() => {{ const p = window.PanelManager.getPanel('{P}'); window.__tx = p.transaction('x');
+        window.__tx.preview({{ ...p.getConfig(), limits: [0, 8] }}); window.__tx.cancel(); }}""")
+    until(page, f"() => JSON.stringify(window.PanelManager.getPanel('{P}').getConfig().limits) === '[0,4]'")
+    assert page.evaluate(f"() => window.PanelManager.getPanel('{P}')._debugState().undo") == steps + 1

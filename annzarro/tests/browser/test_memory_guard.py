@@ -150,18 +150,29 @@ def _link(root, ids=("cell-plot-a",), extra=None):
     return f"{root}/?dataset_path={urllib.parse.quote(STORE, safe='/')}#view={payload}"
 
 
+# "Cannot read properties of undefined (reading 'filter')": a wait read a figure or a model that is briefly absent
+_NOT_THERE = re.compile(r"Cannot read propert(y|ies) of (undefined|null)")
+
+
 def until(page, js, arg=None, timeout=30.0):
     """Poll an async page function until it returns something truthy.
 
     Not page.wait_for_function: it does not await a predicate's promise, so
     an async predicate (a Promise, always truthy) passes at once."""
     end = time.time() + timeout
+    last = None
     while True:
-        value = page.evaluate(js, arg)
+        try:
+            value = page.evaluate(js, arg)
+        except Exception as error:      # noqa: BLE001  playwright's Error
+            # a read of something that is not there yet (a plot between its purge and its next draw): not an answer, wait on
+            if not _NOT_THERE.search(str(error)):
+                raise
+            value, last = None, error
         if value:
             return value
         if time.time() > end:
-            raise AssertionError(f"timed out waiting for: {js[:120]}")
+            raise AssertionError(f"timed out waiting for: {js[:120]}" + (f" (it last raised: {str(last).splitlines()[0]})" if last else ""))
         time.sleep(0.1)
 
 
@@ -259,9 +270,12 @@ def test_tiles_follow_the_headroom_and_close_frees(server, page):
     assert create.locator(".memory-note").inner_text() == "Not enough JS memory"
     # the gene plot tile is not a Cell Plot of 200 cells: its own check
     # the duplicate tile of the open plot is refused the same way
+    # (a row refuses only what makes a tile: its Duplicate button, with the reason; Go to still works)
     dup = page.locator('.source-panel-option').first
     assert "memory-blocked" in dup.get_attribute("class")
-    assert "duplicate it" in dup.get_attribute("title")
+    assert dup.locator(".panel-duplicate-btn").is_disabled()
+    assert "duplicate it" in dup.locator(".panel-duplicate-btn").get_attribute("title")
+    assert dup.locator(".panel-goto-btn").is_enabled()
     # a click on a refused tile opens nothing
     before = page.locator(".tile[data-tile-id^='cell-plot']").count()
     create.click(force=True)

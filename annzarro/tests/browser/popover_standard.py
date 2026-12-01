@@ -102,3 +102,10 @@ def assert_placeholders_fit(page, selector):
     its width), so a box that follows the data never reads cut off."""
     clipped = page.evaluate(FIT, selector)
     assert not clipped, f"{selector}: placeholders that do not fit their box: {clipped}"
+
+
+def values_menu(page):
+    """``(name, button)`` of the Values pop-over as the page's vocabulary spells it (``VOCABULARY.valuesMenu``): the one key both
+    plot panels' button and title read, so a test never spells it."""
+    got = page.evaluate("async () => { const { VOCABULARY } = await import('/static/js/utils/vocabulary.js'); return VOCABULARY.valuesMenu; }")
+    return got["name"], got["button"]

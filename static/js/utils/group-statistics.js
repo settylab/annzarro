@@ -17,25 +17,22 @@ import { STATISTIC_IDS } from './cell-grouping.js';
 import { statisticAvailability } from './cell-gene-model.js';
 import { VOCABULARY } from './vocabulary.js';
 import { countsAs, emptyUsage } from './consumer-kinds.js';
+import { DEFAULT_CLIP, clipLine } from './signature-options.js';
 
 const NAME = VOCABULARY.cellGene.statistic;
 const Z_CANNOT = VOCABULARY.cellGene.zscoreCannot;
+const VS_CANNOT = VOCABULARY.cellGene.vsRestCannot;
 
 /** The statistics a consumer picks from, in the order menus list them. `menu` is the name in running text. */
 // export-unused-ok: consumed by X3a and C2a (statistic menus read the same table)
 export const STATISTIC_INFO = Object.freeze([
-    { value: 'zscore_mean', label: NAME.zscore_mean, menu: 'z-score mean', needs: [], unit: 'SD',
-        definition: 'Each gene scaled to mean 0 and SD 1 over all cells of the dataset (clipped at ±10), then averaged over the group\'s cells. The same number as a one-gene signature\'s z-score mean.' },
-    { value: 'mean', label: NAME.mean, menu: 'mean', needs: [], unit: 'layer units',
-        definition: 'Average over the group\'s cells, zeros included.' },
-    { value: 'fraction_of_cells', label: NAME.fraction_of_cells, menu: 'fraction of cells', needs: ['detect_above'], unit: '0 to 1',
-        definition: 'Share of the group\'s cells in which the gene is above Expressed above, from 0 to 1.' },
-    { value: 'mean_expressing', label: NAME.mean_expressing, menu: 'mean of expressing cells', needs: ['detect_above'], unit: 'layer units',
-        definition: 'Average over the cells above the threshold.' },
-    { value: 'sum', label: NAME.sum, menu: 'sum', needs: [], unit: 'layer units',
-        definition: 'Total over the group\'s cells (pseudobulk).' },
-    { value: 'sd', label: NAME.sd, menu: 'SD', needs: [], unit: 'layer units',
-        definition: 'Spread over the group\'s cells.' }
+    { value: 'zscore_mean', label: NAME.zscore_mean, menu: 'z-score mean', needs: [], unit: 'SD' },
+    { value: 'mean', label: NAME.mean, menu: 'mean', needs: [], unit: 'layer units' },
+    { value: 'mean_vs_rest', label: NAME.mean_vs_rest, menu: 'mean difference vs. rest', needs: [], unit: 'layer units' },
+    { value: 'fraction_of_cells', label: NAME.fraction_of_cells, menu: 'fraction of cells', needs: ['detect_above'], unit: '0 to 1' },
+    { value: 'mean_expressing', label: NAME.mean_expressing, menu: 'mean of expressing cells', needs: ['detect_above'], unit: 'layer units' },
+    { value: 'sum', label: NAME.sum, menu: 'sum', needs: [], unit: 'layer units' },
+    { value: 'sd', label: NAME.sd, menu: 'SD', needs: [], unit: 'layer units' }
 ]);
 
 /** The statistics a new plot starts on, and what an old link's empty `offered` meant (SHR-26). */
@@ -49,7 +46,7 @@ const THRESHOLD_USERS = STATISTIC_INFO.filter((m) => m.needs.includes('detect_ab
 /** The statistic a dot plot's size starts on (SHR-27). */
 const SIZE_STATISTIC = 'fraction_of_cells';
 /** The statistics that follow how deeply a cell was sequenced, on raw counts. */
-const DEPTH_STATISTICS = Object.freeze(['zscore_mean', 'mean', 'sum', 'sd']);
+const DEPTH_STATISTICS = Object.freeze(['zscore_mean', 'mean', 'mean_vs_rest', 'sum', 'sd']);
 
 /** "fraction of cells cannot be computed on 'X': it has negative values. Choose a layer." (SHR-27) */
 // export-unused-ok: consumed by X3a (the control says it where a size would have been)
@@ -91,6 +88,30 @@ export function thresholdLine(recipe) {
     return `Used by ${menuNames(THRESHOLD_USERS)}. Now: above ${figure(thresholdOf(recipe))}.`;
 }
 
+// ================================================================================================ the clip of the z-score mean
+
+/**
+ * The clip of a source's z-scores (its `clip` method field), the Gene Signature's: a number above 0, or null for no clipping.
+ * A field that is absent or not valid is the default, so an old link reads as it always did.
+ * @param {{clip?: *}} [fields] - a grouping's recipe or a table's methods
+ * @returns {number|null}
+ */
+export function clipOf(fields) {
+    const c = fields ? fields.clip : undefined;
+    if (c === null) return null;
+    return typeof c === 'number' && Number.isFinite(c) && c > 0 ? c : DEFAULT_CLIP;
+}
+
+/** The clip as it is stored: undefined at the default (a link stays short), null for off, else the number. */
+function storedClip(raw) {
+    if (raw === null) return null;
+    return typeof raw === 'number' && Number.isFinite(raw) && raw > 0 && raw !== DEFAULT_CLIP ? raw : undefined;
+}
+
+/** The clip's row of Methods: used by the z-score mean only; its sentence is the Gene Signature's. */
+export const CLIP_PARAM = Object.freeze({ key: 'clip', label: 'Clip at \u00b1', default: DEFAULT_CLIP, after: 'zscore_mean',
+    name: 'Clip z-scores at plus and minus this value', line: (fields) => `${clipLine(clipOf(fields))} Used by z-score mean.` });
+
 // ================================================================================================ Methods ▾ (decision 34)
 
 /**
@@ -107,11 +128,6 @@ export const METHODS_TEXT = Object.freeze({
     reset: 'Reset to defaults'
 });
 
-/** A statistic's definition over a Cell Table's cells rather than a group's (the table's Methods ▾). */
-export function tableDefinition(m) {
-    return m.definition.replace(/the group's cells/g, 'the table\'s cells');
-}
-
 /**
  * The parameters of the statistics, listed under the last statistic that uses each. Only Expressed above today (mean,
  * sum and SD take none; scaling is a plot option).
@@ -125,20 +141,26 @@ export const METHOD_PARAMS = Object.freeze([
  * The method fields of a Cell Table's configuration (`methods: {detect_above}`), cleaned: a parameter at its default or
  * not valid is left out, so the field is omitted at default and a link stays as short as before.
  * @param {*} raw
- * @returns {{detect_above?: number}}
+ * @returns {{detect_above?: number, clip?: number|null}}
  */
 export function cleanMethods(raw) {
     const out = {};
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
     const t = raw.detect_above;
     if (typeof t === 'number' && Number.isFinite(t) && t > 0) out.detect_above = t;
+    const clip = storedClip(raw.clip);
+    if (clip !== undefined) out.clip = clip;
     return out;
 }
 
 /** The parameters not at their default, in words ("expressed above 2"); empty when all are. Said on the button's title. */
 export function methodsSummary(fields) {
     const t = thresholdOf(fields || {});
-    return t !== 0 ? `expressed above ${figure(t)}` : '';
+    const clip = clipOf(fields);
+    const said = [];
+    if (t !== 0) said.push(`expressed above ${figure(t)}`);
+    if (clip !== DEFAULT_CLIP) said.push(clip === null ? 'not clipped' : `clipped at \u00b1${figure(clip)}`);
+    return said.join('; ');
 }
 
 /**
@@ -171,9 +193,9 @@ export const GROUP_STATISTICS_MODEL = createOptionsModel({
     methods: STATISTIC_INFO, defaultMethod: 'mean', defaultOffered: DEFAULT_STATISTICS, defaultLayer: DEFAULT_LAYER,
     paramDefaults: { fraction_of_cells: { detect_above: 0 }, mean_expressing: { detect_above: 0 } },
     sameParam: (key, have, want) => (have === undefined ? 0 : have) === want,
-    paramValue: (recipe, key) => (key === 'detect_above' ? thresholdOf(recipe) : recipe[key]),
+    paramValue: (recipe, key) => (key === 'detect_above' ? thresholdOf(recipe) : (key === 'clip' ? clipOf(recipe) : recipe[key])),
     grade: (method, layer, kind) => statisticGrade(method, layer, kind),
-    extraMethods: [{ value: CELL_COUNT, label: NAME.count, menu: 'cell count', definition: 'Number of cells in the group. Reads no layer.' }]
+    extraMethods: [{ value: CELL_COUNT, label: NAME.count, menu: 'cell count' }]
 });
 
 /** Decision 31: all five statistics and Cell count on `layer`, impossible ones disabled with their reason. See options-model.js. */
@@ -181,21 +203,23 @@ export const { layerChoices: statisticLayerChoices, pairAfter: statisticPairAfte
 
 /**
  * The consumers that cannot show a statistic, and why (aggregation-unify-080 2.4): Size cannot show a sign, and a Gene
- * Plot's cell group has no z-score mean until every gene's mean and SD over all cells is read (Q1). Each is one entry here, so
+ * Plot's cell group has a z-score mean on a layer stored as CSC, CSR or dense, once each gene's mean and SD over all cells
+ * are kept (Q1; the layout is `genesZscoreReason`'s). Each is one entry here, so
  * the answer is flipped in one place. Color and Height can, so can a caller that names no consumer.
  */
 const CANNOT_FOR = Object.freeze({
-    size: Object.freeze({ zscore_mean: Z_CANNOT.size }),
+    size: Object.freeze({ zscore_mean: Z_CANNOT.size, mean_vs_rest: VS_CANNOT.size }),
     // a Count Plot's measure has the bar's mean against all counted cells (its own entry), not this statistic
-    'count-plot': Object.freeze({ zscore_mean: Z_CANNOT.countPlot })
+    'count-plot': Object.freeze({ zscore_mean: Z_CANNOT.countPlot, mean_vs_rest: VS_CANNOT.countPlot })
 });
 
 /**
- * The matrix layouts a Gene Plot's z-score mean of a cell group is offered on (G1a, decision 44): a compressed-sparse-column
+ * The matrix layouts a Gene Plot's z-score mean of a cell group is offered on (G1a, G1b, decision 44). A compressed-sparse-column
  * matrix reads every stored entry for any group, so each gene's mean and SD over all cells come from the pass already paid
- * for. CSR and dense stay listed, disabled, until the moments cache (0.8.1). Empty: not offered at all (Q1's first answer).
+ * for; a CSR or dense layer has them in the server's moments file (one pass over the layer, then kept; `core/moments_cache.py`).
+ * Empty: not offered at all (Q1's first answer).
  */
-const GENE_PLOT_ZSCORE_LAYOUTS = Object.freeze(['csc']);
+const GENE_PLOT_ZSCORE_LAYOUTS = Object.freeze(['csc', 'csr', 'dense']);
 
 /** Why z-score mean is disabled in a Gene Plot's cell group on `layout` (undefined: not yet known); '' when it is offered. */
 function genesZscoreReason(layout) {
@@ -212,6 +236,7 @@ function genesZscoreReason(layout) {
  */
 export function statisticChoices({ consumer, layout, ...rest } = {}) {
     const list = GROUP_STATISTICS_MODEL.methodChoices(rest);
+    // a Gene Plot's cell group and a table's cells take the rest of the group from the universe read with it (P2b)
     const cannot = consumer === 'genes' ? (genesZscoreReason(layout) ? { zscore_mean: genesZscoreReason(layout) } : null) : CANNOT_FOR[consumer];
     if (!cannot) return list;
     return list.map((e) => {
@@ -275,7 +300,9 @@ export function statisticUsage(handles) {
 
 /**
  * The first layer that looks log-normalised and the first that holds raw counts, by what the numbers look like
- * (`kind` of core/matrix_kind.py), never by a layer's name; null for one not found.
+ * (`kind` of core/matrix_kind.py), never by a layer's name; null for one not found. When several layers share a
+ * kind the tie is broken by position, never by reading values (operator decision 2026-11-27): the first in `layers`,
+ * which is X, then the store's listing order (structure-keys.js layerKeys).
  * @param {string[]} layers - the dataset's matrices, X first
  * @param {Object<string, string>} kinds - layer -> kind; a layer not listed is not known yet
  * @returns {{log: (string|null), counts: (string|null)}}

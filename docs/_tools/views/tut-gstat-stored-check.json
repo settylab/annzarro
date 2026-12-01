@@ -1,7 +1,7 @@
 {
  "v": 1,
  "constants": {
-  "focusedGene": "Apoe",
+  "focusedGene": "Chil3",
   "taxonomyId": "10090"
  },
  "layout": {
@@ -19,20 +19,20 @@
   "panelConfigs": {
    "gene-plot-gs": {
     "id": "gene-plot-gs",
-    "title": "Stored HSC mean (x) against the live HSC mean (y)",
+    "title": "Stored monocyte mean (x) against the live monocyte mean (y)",
     "x": {
      "type": "varm",
      "key": "mean_by_celltype",
-     "column": "HSC"
+     "column": "Monocyte"
     },
     "y": {
      "type": "group-stat",
-     "key": "cell-grouping-ct",
-     "column": "[\"c:HSC\"]",
+     "key": "cell-grouping-stage",
+     "column": "[\"c:Monocyte\"]",
      "stat": "mean",
      "layer": "logged_counts",
      "groupWas": [
-      "HSC"
+      "Monocyte"
      ]
     },
     "z": null,
@@ -53,16 +53,24 @@
     ],
     "tableFilter": "none"
    },
-   "cell-grouping-ct": {
-    "id": "cell-grouping-ct",
-    "title": "Cell types",
+   "cell-grouping-stage": {
+    "id": "cell-grouping-stage",
+    "title": "Stage",
     "version": 1,
     "partitionings": [
      {
       "source": {
        "type": "obs",
-       "key": "midres_celltype"
-      }
+       "key": "highres_celltype"
+      },
+      "levels": [
+       "c:LMPP",
+       "c:GMP",
+       "c:Mono P",
+       "c:cMoP",
+       "c:Monocyte"
+      ],
+      "rest": "exclude"
      }
     ]
    }

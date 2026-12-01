@@ -35,6 +35,15 @@ type another name. On a server with login, if the existing panel set belongs to 
 name box says so and the dialog stays open. A save, load, import or delete that the server refuses
 is reported in the dialog, on the card it concerns.
 
+### Download instead of saving
+
+**Download**, beside **Save**, writes the panel set to a file in your browser's downloads folder
+(`<name>.json`) without storing anything on the server. Use it to keep a set of your own, to send it
+to a colleague, or to move it to another server. It asks for a name like Save does, but never meets
+a name that is taken or a set that belongs to someone else. **Upload file** in the Load dialog
+brings the file back, and it opens the same view. In the AnnZarro desktop app the download opens the
+system's save dialog.
+
 ## Load a panel set
 
 Click **Load Panel Set**. The dialog lists every panel set on the server, newest first.
@@ -60,13 +69,16 @@ The Load Panel Set dialog.
 - **Load** (4), the one blue button, does the whole job: it switches to the set's dataset and
   opens the panels that were open when the set was saved, in their saved layout, exactly as the
   set's share link would. The panels that were open before are closed, but stay in the list under
-  **Duplicate or Reopen Panel**, so nothing is lost and nothing asks first.
+  **Current panels**, so nothing is lost and nothing asks first.
 - The two icon buttons (5) each do less than Load. Hover one for its tooltip:
   - **Load on the current dataset** (pin) keeps the dataset that is open and opens the set's panels
     in their layout there. It is disabled, with the reason in its tooltip, when no dataset is open.
   - **Add panels closed** (folder with a plus) keeps the dataset and the open panels and only adds
     the set's panels to the closed list ({ref}`below <panelsets-add>`).
 - The **?** in the header (6) lists the three ways to load with their icons, on hover or click.
+- The **Download** button on each card saves that stored panel set as a `.json` file, exactly as the
+  server holds it. You can download every set you can see, including those that belong to someone
+  else and are locked against changes.
 - **Upload file** (7) adds a panel set from a JSON file (also the panel-set files offered for
   download in these docs). The chosen file gets a card with the same Load button, icons and badge;
   using one of them imports the file as a saved panel set on the server and loads it.
@@ -154,7 +166,7 @@ saved with, and a plot saved on Default stays on Default.
 
 **Add panels closed** (folder with a plus; on every card, in the dialog and the welcome list) keeps
 everything as it is (the open panels, the dataset, the cell subset, the focused cell and gene) and
-only adds the set's panels to **Duplicate or Reopen Panel**, each with its settings and a small
+only adds the set's panels to **Current panels**, each with its settings and a small
 "from *set name*" tag; a notice says how many were added. A panel whose title is in use already
 gets the set's name after it, for example "Cell Plot 1 (walk_three_panels)". A panel whose id is in
 use already gets a new one, and a plot filtered by a table of the same set stays filtered by that
@@ -198,7 +210,7 @@ case ({doc}`../deployment/hosting-checklist`).
 | Panels and settings | yes | yes | yes |
 | Split layout and sizes | yes, opened by **Load** | yes | yes |
 | Focused cell and gene, cell subset | yes | yes | yes |
-| Reopens as | the full layout, panels open (**Load**) | the full layout, panels open | the full layout, panels open, by a reload of the tab or **Restore** |
+| Reopens as | the full layout, panels open (**Load**) | the full layout, panels open | the full layout, panels open, by a reload of the tab or **Load** |
 
 The autosave opens the dataset it was saved on when a reload restores it. When a dataset is open
 already it never switches it: its panels open on the dataset that is open.
@@ -216,7 +228,9 @@ Panel Set** dialog list the last sessions first, before the saved panel sets:
   earlier visits and other tabs, newest first, each view once. The date is added when it was not
   today.
 - Under the label: the dataset and the number of panels, and the panels' icons.
-- **Restore** opens it as it was saved, on its own dataset. The trash icon forgets it.
+- The buttons are those of a saved set: **Load** opens it as it was saved, on its own dataset; the pin loads it on the
+  dataset that is open; the folder adds its panels closed; the download icon writes it as a panel set file without
+  opening it or reading any data, to load later as any other. The trash icon forgets it.
 - A session that **did not finish loading** says so: the tab ended while it was drawn (most likely
   out of memory), or a plot ran out of browser memory. It offers **Restore with the default
   subset**, which opens it on the dataset's default subset instead of the cells it was saved with
@@ -230,7 +244,7 @@ When a page restores the autosave by itself is set by `ui.autosave.auto_restore`
 
 | `auto_restore` | A reload of the tab, Back or Forward | A new visit (address typed, bookmark, new tab, the desktop app's start) |
 |---|---|---|
-| `reload` (the default) | restores the autosave | lists it first, waits for **Restore** |
+| `reload` (the default) | restores the autosave | lists it first, waits for **Load** |
 | `always` | restores it | restores it |
 | `never` | lists it | lists it |
 
@@ -258,7 +272,7 @@ Because the browser autosaves the layout, a reload brings it back and the next v
 **Close all** in the
 header (next to Share Link; icon only on narrower windows, tooltip "Close all panels") starts over.
 It asks "Close all panels?" and offers **Close all** or **Cancel**. Close all closes every open
-panel; each goes to the closed list under Duplicate or Reopen Panel, exactly as with the panel's
+panel; each goes to the closed list under **Current panels**, exactly as with the panel's
 own X, so nothing is lost until you clear that list.
 
 The dialog has one tick box, off by default: **Also clear everything this site stored in this

@@ -1,0 +1,426 @@
+{
+ "name": "Tutorial: cells and genes, shared-scale",
+ "timestamp": "2026-11-29T01:00:55+00:00",
+ "dataset": "bm_aging_annzarro.zarr",
+ "datasetName": "bm_aging_annzarro",
+ "constants": {
+  "focusedGene": "Chil3",
+  "focusedCell": "Mature_Young_2#TCAATTCAGTGAGGCT-1",
+  "taxonomyId": "10090"
+ },
+ "panelConfigs": {
+  "cell-table-cg": {
+   "id": "cell-table-cg",
+   "type": "cell-table",
+   "title": "Both ages sampled",
+   "config": {
+    "id": "cell-table-cg",
+    "title": "Both ages sampled",
+    "pageLength": 10,
+    "columns": [
+     {
+      "type": "obs",
+      "key": "midres_celltype",
+      "column": ""
+     },
+     {
+      "type": "obs",
+      "key": "kompot_da_Young_to_Old_lfc_direction",
+      "column": ""
+     }
+    ],
+    "searchBuilderEnabled": true,
+    "searchBuilderConfig": {
+     "logic": "AND",
+     "criteria": [
+      {
+       "condition": "=",
+       "data": "kompot_da_Young_to_Old_lfc_direction",
+       "origData": "obs_kompot_da_Young_to_Old_lfc_direction_main",
+       "type": "string",
+       "value": [
+        "neutral"
+       ]
+      }
+     ]
+    }
+   },
+   "isSelectionTile": false
+  },
+  "cell-plot-cgfc": {
+   "id": "cell-plot-cgfc",
+   "type": "cell-plot",
+   "title": "Chil3 fold change, Old - Young",
+   "config": {
+    "id": "cell-plot-cgfc",
+    "title": "Chil3 fold change, Old - Young",
+    "x": {
+     "type": "obsm",
+     "key": "X_umap",
+     "column": "0"
+    },
+    "y": {
+     "type": "obsm",
+     "key": "X_umap",
+     "column": "1"
+    },
+    "z": null,
+    "color": {
+     "type": "layer",
+     "key": "kompot_de_Young_to_Old_fold_change",
+     "column": "Chil3",
+     "locked": false
+    },
+    "pointSize": 3,
+    "pointOpacity": 0.85,
+    "highlightFocusedCell": true,
+    "hoverInfo": [
+     {
+      "type": "obs",
+      "key": "_index"
+     },
+     {
+      "type": "obs",
+      "key": "midres_celltype"
+     }
+    ],
+    "tableFilter": "cell-table-cg",
+    "removeNonTableEntries": false,
+    "colorScale": "RdBu",
+    "centeringActive": true
+   },
+   "isSelectionTile": false
+  },
+  "cell-plot-cgyoung": {
+   "id": "cell-plot-cgyoung",
+   "type": "cell-plot",
+   "title": "Chil3 smoothed, Young",
+   "config": {
+    "id": "cell-plot-cgyoung",
+    "title": "Chil3 smoothed, Young",
+    "x": {
+     "type": "obsm",
+     "key": "X_umap",
+     "column": "0"
+    },
+    "y": {
+     "type": "obsm",
+     "key": "X_umap",
+     "column": "1"
+    },
+    "z": null,
+    "color": {
+     "type": "layer",
+     "key": "kompot_de_Young_smoothed",
+     "column": "Chil3",
+     "locked": false
+    },
+    "pointSize": 3,
+    "pointOpacity": 0.85,
+    "highlightFocusedCell": true,
+    "hoverInfo": [
+     {
+      "type": "obs",
+      "key": "_index"
+     },
+     {
+      "type": "obs",
+      "key": "midres_celltype"
+     }
+    ],
+    "tableFilter": "cell-table-cg",
+    "removeNonTableEntries": false,
+    "colorScale": "Viridis",
+    "colorMin": 0,
+    "colorMax": 2.58,
+    "lockColorRange": true
+   },
+   "isSelectionTile": false
+  },
+  "cell-plot-cgold": {
+   "id": "cell-plot-cgold",
+   "type": "cell-plot",
+   "title": "Chil3 smoothed, Old",
+   "config": {
+    "id": "cell-plot-cgold",
+    "title": "Chil3 smoothed, Old",
+    "x": {
+     "type": "obsm",
+     "key": "X_umap",
+     "column": "0"
+    },
+    "y": {
+     "type": "obsm",
+     "key": "X_umap",
+     "column": "1"
+    },
+    "z": null,
+    "color": {
+     "type": "layer",
+     "key": "kompot_de_Old_smoothed",
+     "column": "Chil3",
+     "locked": false
+    },
+    "pointSize": 3,
+    "pointOpacity": 0.85,
+    "highlightFocusedCell": true,
+    "hoverInfo": [
+     {
+      "type": "obs",
+      "key": "_index"
+     },
+     {
+      "type": "obs",
+      "key": "midres_celltype"
+     }
+    ],
+    "tableFilter": "cell-table-cg",
+    "removeNonTableEntries": false,
+    "colorScale": "Viridis",
+    "colorMin": 0,
+    "colorMax": 2.58,
+    "lockColorRange": true
+   },
+   "isSelectionTile": false
+  }
+ },
+ "view": {
+  "v": 1,
+  "constants": {
+   "focusedGene": "Chil3",
+   "focusedCell": "Mature_Young_2#TCAATTCAGTGAGGCT-1",
+   "taxonomyId": "10090"
+  },
+  "layout": {
+   "v": 1,
+   "hierarchy": [
+    {
+     "type": "split",
+     "direction": "horizontal",
+     "panes": [
+      {
+       "percentage": 12,
+       "controlsVisible": false
+      },
+      {
+       "percentage": 88,
+       "controlsVisible": false
+      }
+     ],
+     "children": [
+      {
+       "type": "tile",
+       "id": "cell-table-cg",
+       "controlsVisible": false
+      },
+      {
+       "type": "split",
+       "direction": "horizontal",
+       "panes": [
+        {
+         "percentage": 34,
+         "controlsVisible": false
+        },
+        {
+         "percentage": 66,
+         "controlsVisible": false
+        }
+       ],
+       "children": [
+        {
+         "type": "tile",
+         "id": "cell-plot-cgfc",
+         "controlsVisible": false
+        },
+        {
+         "type": "split",
+         "direction": "horizontal",
+         "panes": [
+          {
+           "percentage": 50,
+           "controlsVisible": false
+          },
+          {
+           "percentage": 50,
+           "controlsVisible": false
+          }
+         ],
+         "children": [
+          {
+           "type": "tile",
+           "id": "cell-plot-cgyoung",
+           "controlsVisible": false
+          },
+          {
+           "type": "tile",
+           "id": "cell-plot-cgold",
+           "controlsVisible": false
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "controlState": {
+    "cell-table-cg": false,
+    "cell-plot-cgfc": false,
+    "cell-plot-cgyoung": false,
+    "cell-plot-cgold": false
+   },
+   "panelConfigs": {
+    "cell-table-cg": {
+     "id": "cell-table-cg",
+     "title": "Both ages sampled",
+     "pageLength": 10,
+     "columns": [
+      {
+       "type": "obs",
+       "key": "midres_celltype",
+       "column": ""
+      },
+      {
+       "type": "obs",
+       "key": "kompot_da_Young_to_Old_lfc_direction",
+       "column": ""
+      }
+     ],
+     "searchBuilderEnabled": true,
+     "searchBuilderConfig": {
+      "logic": "AND",
+      "criteria": [
+       {
+        "condition": "=",
+        "data": "kompot_da_Young_to_Old_lfc_direction",
+        "origData": "obs_kompot_da_Young_to_Old_lfc_direction_main",
+        "type": "string",
+        "value": [
+         "neutral"
+        ]
+       }
+      ]
+     }
+    },
+    "cell-plot-cgfc": {
+     "id": "cell-plot-cgfc",
+     "title": "Chil3 fold change, Old - Young",
+     "x": {
+      "type": "obsm",
+      "key": "X_umap",
+      "column": "0"
+     },
+     "y": {
+      "type": "obsm",
+      "key": "X_umap",
+      "column": "1"
+     },
+     "z": null,
+     "color": {
+      "type": "layer",
+      "key": "kompot_de_Young_to_Old_fold_change",
+      "column": "Chil3",
+      "locked": false
+     },
+     "pointSize": 3,
+     "pointOpacity": 0.85,
+     "highlightFocusedCell": true,
+     "hoverInfo": [
+      {
+       "type": "obs",
+       "key": "_index"
+      },
+      {
+       "type": "obs",
+       "key": "midres_celltype"
+      }
+     ],
+     "tableFilter": "cell-table-cg",
+     "removeNonTableEntries": false,
+     "colorScale": "RdBu",
+     "centeringActive": true
+    },
+    "cell-plot-cgyoung": {
+     "id": "cell-plot-cgyoung",
+     "title": "Chil3 smoothed, Young",
+     "x": {
+      "type": "obsm",
+      "key": "X_umap",
+      "column": "0"
+     },
+     "y": {
+      "type": "obsm",
+      "key": "X_umap",
+      "column": "1"
+     },
+     "z": null,
+     "color": {
+      "type": "layer",
+      "key": "kompot_de_Young_smoothed",
+      "column": "Chil3",
+      "locked": false
+     },
+     "pointSize": 3,
+     "pointOpacity": 0.85,
+     "highlightFocusedCell": true,
+     "hoverInfo": [
+      {
+       "type": "obs",
+       "key": "_index"
+      },
+      {
+       "type": "obs",
+       "key": "midres_celltype"
+      }
+     ],
+     "tableFilter": "cell-table-cg",
+     "removeNonTableEntries": false,
+     "colorScale": "Viridis",
+     "colorMin": 0,
+     "colorMax": 2.58,
+     "lockColorRange": true
+    },
+    "cell-plot-cgold": {
+     "id": "cell-plot-cgold",
+     "title": "Chil3 smoothed, Old",
+     "x": {
+      "type": "obsm",
+      "key": "X_umap",
+      "column": "0"
+     },
+     "y": {
+      "type": "obsm",
+      "key": "X_umap",
+      "column": "1"
+     },
+     "z": null,
+     "color": {
+      "type": "layer",
+      "key": "kompot_de_Old_smoothed",
+      "column": "Chil3",
+      "locked": false
+     },
+     "pointSize": 3,
+     "pointOpacity": 0.85,
+     "highlightFocusedCell": true,
+     "hoverInfo": [
+      {
+       "type": "obs",
+       "key": "_index"
+      },
+      {
+       "type": "obs",
+       "key": "midres_celltype"
+      }
+     ],
+     "tableFilter": "cell-table-cg",
+     "removeNonTableEntries": false,
+     "colorScale": "Viridis",
+     "colorMin": 0,
+     "colorMax": 2.58,
+     "lockColorRange": true
+    }
+   }
+  }
+ }
+}

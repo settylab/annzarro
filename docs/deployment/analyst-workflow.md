@@ -101,7 +101,10 @@ the store keeps the column.
   ({ref}`revalidation`). Writing an element with `write_elem` changes the store's directory
   times, which changes those tags; overwriting chunk files in place
   (`g["obs/x"][:] = values`) does not, and both the browser and the server keep serving the old
-  values until a **Refresh dataset**. Use **Refresh dataset** after every write.
+  values until a **Refresh dataset**. Use **Refresh dataset** after every write. One thing does not wait for it: the
+  z-score mean of a cell group on a CSR or dense layer is made against the kept gene statistics the server holds, and every request for it
+  compares the layer's chunk files (name, size, modification time) with what the file was made from, so a chunk you rewrote is
+  read again at once and the panel says so ({ref}`long-computations-reference`).
 - **Every refresh reads the dataset again, for every user.** **Refresh dataset** starts a new
   generation whatever its walk of the files finds: nothing a file walk can see tells an in-place
   chunk write on a large store or on a network file system, so the server does not wait for a

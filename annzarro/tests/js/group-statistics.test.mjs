@@ -12,16 +12,17 @@ import assert from 'node:assert/strict';
 const S = await import('../../../static/js/utils/group-statistics.js');
 const { VOCABULARY } = await import('../../../static/js/utils/vocabulary.js');
 const { STATISTIC_IDS } = await import('../../../static/js/utils/cell-grouping.js');
+const { definitionOf } = await import('../../../static/js/utils/definitions.js');
 
 const SENTENCE = (stat, layer) => `${stat} cannot be computed on '${layer}': it has negative values. Choose a layer.`;
 const model = S.GROUP_STATISTICS_MODEL;
 
 test('the table is the grouping\'s statistics, named by the vocabulary, with cell count outside it', () => {
-    assert.deepEqual(S.STATISTIC_INFO.map(m => m.value), ['zscore_mean', 'mean', 'fraction_of_cells', 'mean_expressing', 'sum', 'sd']);
+    assert.deepEqual(S.STATISTIC_INFO.map(m => m.value), ['zscore_mean', 'mean', 'mean_vs_rest', 'fraction_of_cells', 'mean_expressing', 'sum', 'sd']);
     for (const info of S.STATISTIC_INFO) {
         assert.equal(info.label, VOCABULARY.cellGene.statistic[info.value], `${info.value} has the vocabulary's name`);
         assert.ok(STATISTIC_IDS.includes(info.value), `${info.value} is a statistic id of the recipe`);
-        assert.ok(info.definition.length > 20 && info.unit);
+        assert.ok(definitionOf('group', info.value).short.length > 20 && info.unit);
     }
     assert.deepEqual(S.DEFAULT_STATISTICS, ['mean', 'fraction_of_cells']);
     assert.equal(S.CELL_COUNT, 'count');

@@ -17,6 +17,9 @@
  *  - Tab and Shift+Tab cycle inside the surface. Menus also take the arrow keys, Home and End.
  *  - Opening focuses the control used last in that pop-over, else the first.
  *  - It closes when its anchor is removed, hidden or scrolled out of the viewport.
+ *  - `ctl.peek(line, { onEscape })` hides everything but one control while the user drags it, so the plot under the surface can be seen
+ *    (A5 V2): the surface is `visibility: hidden` and `line` stays visible where it is; the surface is not placed again, Tab is ignored,
+ *    and Escape calls `onEscape` and ends the peek without closing the pop-over. It returns `end()`.
  *
  * Usage:
  *   import { createPopover } from '../ui/popover.js';
@@ -31,11 +34,21 @@
  *   pop.toggle();                        // also bound to the anchor's click
  *   pop.destroy();                       // on panel teardown
  *
- * `menu: true` gives the menu variant: `role="menu"`, no header, children marked `role="menuitem"` are
- * reached with the arrow keys, and activating one closes the menu (reason 'select').
+ * `menu: true` gives the menu variant: `role="menu"`, no header, children marked `role="menuitem"`, `"menuitemradio"` or
+ * `"menuitemcheckbox"` (MENU_ITEM) are reached with the arrow keys, and activating one closes the menu (reason 'select').
+ * A row that is no item (a heading `.az-menu-title`, a separator `.az-menu-sep`, a muted note) carries none of those roles,
+ * so the arrow keys step over it; a checked row has `aria-checked="true"` and a `.az-menu-check` mark (popover.css).
  *
  * Styles: static/css/popover.css. Test hooks: `[data-popover=<name>]`, `.az-popover-close`, `.az-popover-body`.
  */
+
+/** The rows of a menu the arrow keys reach and a click on which closes it: `menuitem`, `menuitemradio`, `menuitemcheckbox`. */
+// export-unused-ok: the Node test holds it; the order menus (C1, C4) and the Count Plot's source menu (S) read the role
+export const MENU_ITEM = '[role^="menuitem"]';
+
+/** Whether a role is a menu item's (the same test as MENU_ITEM, for a value read off an element). */
+// export-unused-ok: see MENU_ITEM
+export const isMenuItemRole = (role) => typeof role === 'string' && role.startsWith('menuitem');
 
 /** Why a pop-over closed, as passed to `onClose`. */
 // export-unused-ok: the pop-over API for the panel work packages (WP-2, 5a, 5b, 6, 7, 8)
@@ -122,16 +135,35 @@ export function nextMenuIndex(index, count, key) {
 // export-unused-ok: the pop-over API for the panel work packages (WP-2, 5a, 5b, 6, 7, 8)
 export function createRegistry() {
     let current = null;
+    const children = new Map();             // the open one's token -> [{token, closeFn}]: pop-overs opened from inside it
+    const forget = (token) => { for (const [parent, list] of children) { const kept = list.filter((c) => c.token !== token); if (kept.length) children.set(parent, kept); else children.delete(parent); } };
     return {
         open(token, closeFn) {
             const prev = current;
             current = { token, closeFn };
+            // an unrelated pop-over closes the whole chain: the open one, which closes what it holds
             if (prev && prev.token !== token) prev.closeFn();
             return prev ? prev.token : null;
         },
+        /**
+         * A pop-over opened from inside the open one `parent` (a menu in a pop-over): the parent stays open and the child is
+         * closed with it. When `parent` is not the open one it is an ordinary open.
+         */
+        openChild(parent, token, closeFn) {
+            if (!current || current.token !== parent) return this.open(token, closeFn);
+            children.set(parent, [...(children.get(parent) || []), { token, closeFn }]);
+            return null;
+        },
         closed(token) {
             if (current && current.token === token) current = null;
+            forget(token);
         },
+        /** Close what `parent` holds open (called as it closes), the last opened first. */
+        closeChildren(parent) {
+            for (const child of [...(children.get(parent) || [])].reverse()) child.closeFn();
+            children.delete(parent);
+        },
+        hasChildren: (parent) => (children.get(parent) || []).length > 0,
         current() {
             return current ? current.token : null;
         }
@@ -176,8 +208,9 @@ function focusables(root) {
  *            readonly surface:(HTMLElement|null)}}
  */
 export function createPopover(cfg) {
-    const { anchor, name, title = '', wide = false, menu = false, render, onClose } = cfg;
+    const { anchor, name, title = '', wide = false, menu = false, render, onClose, parent = null } = cfg;
     const token = ++serial;
+    let parentToken = null;          // the pop-over this one was opened from inside, while it is open
     const surfaceId = `az-popover-${token}`;
     let surface = null;
     let body = null;
@@ -187,11 +220,13 @@ export function createPopover(cfg) {
     let pressedInside = null;
     let last = null;                 // {id, index} of the control used last, to focus it again
     let isOpen = false;
+    let peeking = null;              // {line, onEscape} while one control is shown alone over the plot
 
     anchor.setAttribute('aria-haspopup', menu ? 'menu' : 'dialog');
     anchor.setAttribute('aria-expanded', 'false');
 
-    const inside = (t) => !!(t && t.closest && ((surface && surface.contains(t)) || anchor.contains(t)));
+    // what is inside: the surface, the anchor, and a pop-over opened from this one (its menu)
+    const inside = (t) => !!(t && t.closest && ((surface && surface.contains(t)) || anchor.contains(t) || t.closest(`[data-az-parent="${token}"]`)));
 
     function position() {
         if (!surface) return;
@@ -202,6 +237,7 @@ export function createPopover(cfg) {
             close('anchor-gone');
             return;
         }
+        if (peeking) return;         // the line under the pointer must not move
         // measured at its natural height: the body's scroll is kept across (a surface without a cap has no scroll)
         const scrolled = body && body !== surface ? body.scrollTop : surface.scrollTop;
         surface.style.maxHeight = 'none';
@@ -233,6 +269,15 @@ export function createPopover(cfg) {
 
     function onDocKey(e) {
         if (e.key !== 'Escape' || !isOpen) return;
+        if (peeking) {               // the drag is cancelled; the pop-over stays
+            const { onEscape } = peeking;
+            e.stopPropagation();
+            e.preventDefault();
+            endPeek();
+            if (onEscape) onEscape();
+            return;
+        }
+        if (registry.hasChildren(token)) return;           // the pop-over opened from this one answers first, then this
         // A control inside the surface that has an Escape of its own (a field being edited: Escape cancels the edit) marks
         // itself `data-az-own-escape` and handles the key; the next Escape, from elsewhere, closes the pop-over.
         if (e.target && e.target.closest && e.target.closest('[data-az-own-escape]') && surface && surface.contains(e.target)) return;
@@ -242,6 +287,7 @@ export function createPopover(cfg) {
     }
 
     function onSurfaceKey(e) {
+        if (e.key === 'Tab' && peeking) { e.preventDefault(); return; }   // every other control is hidden and takes no focus
         if (e.key === 'Tab') {
             const list = focusables(surface);
             const next = nextTabIndex(list.indexOf(document.activeElement), list.length, e.shiftKey);
@@ -253,7 +299,7 @@ export function createPopover(cfg) {
                 list[next].focus();
             }
         } else if (menu && ['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) {
-            const items = Array.from(surface.querySelectorAll('[role=menuitem]')).filter(visible);
+            const items = Array.from(surface.querySelectorAll(MENU_ITEM)).filter(visible);
             const at = items.indexOf(document.activeElement);
             const next = nextMenuIndex(at, items.length, e.key);
             if (next >= 0) { e.preventDefault(); items[next].focus(); }
@@ -261,7 +307,7 @@ export function createPopover(cfg) {
     }
 
     function onSurfaceClick(e) {
-        if (menu && e.target.closest && e.target.closest('[role=menuitem]')) {
+        if (menu && e.target.closest && e.target.closest(MENU_ITEM)) {
             // Let the item's own handler run first, then close.
             setTimeout(() => { if (isOpen) close('select'); }, 0);
         }
@@ -279,14 +325,39 @@ export function createPopover(cfg) {
         if (!was) close('outside');
     };
 
+    function endPeek() {
+        if (!peeking) return;
+        const { line } = peeking;
+        peeking = null;
+        line.classList.remove('az-peek-line');
+        if (surface) { surface.classList.remove('az-popover--peek'); position(); }
+    }
+
+    /** Show `line` alone, over the plot, until the returned `end()` is called. Refused (null) while closed or while another peek runs. */
+    function peek(line, { onEscape = null } = {}) {
+        if (!isOpen || peeking || !surface || !line) return null;
+        const entry = { line, onEscape };
+        peeking = entry;
+        surface.classList.add('az-popover--peek');
+        line.classList.add('az-peek-line');
+        return () => { if (peeking === entry) endPeek(); };
+    }
+
     function open() {
         if (isOpen) return;
-        registry.open(token, () => close('other'));
+        // `parent` (an element, or a function giving one) inside another open pop-over: this one opens beside it and does not close it
+        const parentEl = typeof parent === 'function' ? parent() : parent;
+        const parentSurface = parentEl && parentEl.closest ? parentEl.closest('[data-az-token]') : null;
+        parentToken = parentSurface ? Number(parentSurface.dataset.azToken) : null;
+        if (parentToken !== null) registry.openChild(parentToken, token, () => close('other'));
+        else registry.open(token, () => close('other'));
         isOpen = true;
         surface = document.createElement('div');
         surface.id = surfaceId;
         surface.className = `az-popover${menu ? ' az-popover-menu' : ''}${wide ? ' az-popover-wide' : ''}`;
         surface.dataset.popover = name;
+        surface.dataset.azToken = String(token);
+        if (parentToken !== null) surface.dataset.azParent = String(parentToken);
         surface.tabIndex = -1;
         surface.setAttribute('role', menu ? 'menu' : 'dialog');
         if (menu) {
@@ -315,7 +386,7 @@ export function createPopover(cfg) {
         anchor.setAttribute('aria-expanded', 'true');
         anchor.setAttribute('aria-controls', surfaceId);
         anchor.classList.add('az-popover-anchor-open');
-        const ret = render(body, { close: () => close('api'), update: position, surface });
+        const ret = render(body, { close: () => close('api'), update: position, surface, peek });
         cleanup = typeof ret === 'function' ? ret : null;
         position();
         if (!isOpen) return;
@@ -339,7 +410,10 @@ export function createPopover(cfg) {
     function close(reason = 'api') {
         if (!isOpen) return;
         isOpen = false;
+        peeking = null;
+        registry.closeChildren(token);
         registry.closed(token);
+        parentToken = null;
         document.removeEventListener('keydown', onDocKey, true);
         document.removeEventListener('pointerdown', onPress, true);
         document.removeEventListener('click', onClickAway);
@@ -377,6 +451,7 @@ export function createPopover(cfg) {
         open, close, toggle,
         isOpen: () => isOpen,
         update: position,
+        peek,
         get surface() { return surface; },
         destroy() {
             if (isOpen) close('api');

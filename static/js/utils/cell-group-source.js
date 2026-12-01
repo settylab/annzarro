@@ -36,13 +36,18 @@ import { createHostBinding, isHover, isVisible, panelIdOf, PENDING } from './hos
 import { registerSource, SourceUnavailable } from './source-registry.js';
 import { registerPanelSourceType } from './panel-references.js';
 import { groupSources } from './group-host.js';
+import { keyText } from './order-schema.js';
+import { lookOf, applyGroupingLook, applyAxisLook } from '../panels/plot-utilities/grouping-look.js';
 import { codeBytes } from './group-store.js';
 import { codesCheck, shortRefusalText } from './memory-guard-ui.js';
 import { DataManager } from '../data-manager.js';
 import { datasetLayersNow } from './score-source.js';
 import { GROUP_COLOURS, grouped, groupOf, groupLegendLabel } from './categories.js';
 import { VOCABULARY } from './vocabulary.js';
+import { hiddenCells, offIndexes } from './group-shown-codes.js';
 import { createGroupTable } from '../panels/cell-grouping/table-column.js';
+import { makeEmptyGrouping } from './new-grouping.js';
+import { NEW_GROUPING, GROUP_PREFIX, TABLE_TYPE, groupValue, groupingContent, parseEntry, firstFor, enter as enterEntry, pick as pickEntry } from './grouping-entry.js';
 
 const W = VOCABULARY.word;
 const PL = VOCABULARY.plural;
@@ -60,7 +65,6 @@ const GROUP_TYPE = cellGroupType();
 const GROUPING_PANEL = 'cell-grouping';
 
 /** The value that is not a grouping: "New grouping…" in the key list. */
-const NEW_GROUPING = '__new_grouping__';
 
 /** The heading of the groupings in the Hover picker and under obs in a key list (UX 5). */
 const GROUPINGS = capital(PL.grouping);
@@ -159,12 +163,14 @@ function partsOf(id, reply, names) {
 /** codes -> {names, values}: a hover line's values, one per cell, made once per codes and names. */
 const HOVER = new WeakMap();
 
-function hoverValues(codes, MISSING, names) {
+function hoverValues(codes, MISSING, names, ord) {
     const was = HOVER.get(codes);
-    if (was && was.names === names) return was.values;
+    if (was && was.names === names && was.ord === ord) return was.values;
     const none = W.notInAnyGroup;
-    const values = Array.from(codes, (c) => (c === MISSING ? none : names[c]));
-    HOVER.set(codes, { names, values });
+    // a cell of a group that is turned off still says which group it is in
+    const off = new Set(offIndexes(ord));
+    const values = Array.from(codes, (c) => (c === MISSING ? none : (off.has(c) ? VOCABULARY.order.off.hoverOff(names[c]) : names[c])));
+    HOVER.set(codes, { names, ord, values });
     return values;
 }
 
@@ -176,13 +182,22 @@ function hoverValues(codes, MISSING, names) {
  * @param {string[]} names - the group names (group-sources.js `namesOf`), one per group of the reply
  * @param {{hover?: boolean}} [opts]
  */
-function groupSeries(id, values, names, { hover = false } = {}) {
+function groupSeries(id, values, names, { hover = false, ord = null, title = '' } = {}) {
     const { codes } = values;
     const MISSING = missingOf(codes);
     const parts = partsOf(id, values.reply, names);
     const series = { type: 'categorical', codes, MISSING, categories: names, colours: parts.colours, rankOf: parts.rankOf, ranked: false,
         groupNames: null, missingLabel: NOT_IN_ANY_GROUP, coverage: Coverage.complete(codes.length, 'cells') };
-    if (hover) series.values = hoverValues(codes, MISSING, names);
+    // the grouping's display order: each group's place in its legend, which no reorder of the traces may follow (T4)
+    if (ord && ord.rank && ord.rank.length === names.length) series.legendRank = Array.from(ord.rank);
+    // one stable id a group, its key: the legend and the axes know a group by it, a name is only a label (T4)
+    if (Array.isArray(values.reply.groups) && values.reply.groups.length === names.length) series.ids = values.reply.groups.map((g) => keyText(g.key));
+    if (hover) series.values = hoverValues(values.codes, MISSING, names, ord);
+    // the cells of a group that is off are not drawn by a plot whose colour or axis this is; a hover line only names them (rev 3, Q2)
+    else {
+        const hide = hiddenCells(codes, ord, MISSING);
+        if (hide) { series.hide = hide; series.hideInfo = hideInfoOf(ord, title); }
+    }
     return series;
 }
 
@@ -193,13 +208,24 @@ function groupSeries(id, values, names, { hover = false } = {}) {
  * @param {{codes: ArrayBufferView, reply: Object}} values
  * @param {string[]} names
  */
-function groupLargeSeries(id, values, names) {
+function groupLargeSeries(id, values, names, ord = null, title = '') {
     const { codes } = values;
     const MISSING = missingOf(codes);
     const parts = partsOf(id, values.reply, names);
     const missingLabel = NOT_IN_ANY_GROUP;
-    if (parts.many) return { type: 'categorical', codes, MISSING, categories: [], ranked: true, groupNames: parts.groupNames, missingLabel };
-    return { type: 'categorical', codes, MISSING, categories: names, colours: parts.colours, missingLabel };
+    const hide = hiddenCells(codes, ord, MISSING);
+    const extra = hide ? { hide, hideInfo: hideInfoOf(ord, title) } : {};
+    if (parts.many) return { type: 'categorical', codes, MISSING, categories: [], ranked: true, groupNames: parts.groupNames, missingLabel, ...extra };
+    // the legend lists the groups in the grouping's display order, as a regular plot's does
+    const legendRank = ord && ord.rank && ord.rank.length === names.length ? { legendRank: Array.from(ord.rank) } : {};
+    // each group's id, its key: the legend's entries are known by it, as in a regular plot, so a hidden list means the same in both
+    const ids = Array.isArray(values.reply.groups) && values.reply.groups.length === names.length ? { ids: values.reply.groups.map((g) => keyText(g.key)) } : {};
+    return { type: 'categorical', codes, MISSING, categories: names, colours: parts.colours, missingLabel, ...legendRank, ...ids, ...extra };
+}
+
+/** What the plot says of the cells it leaves out: how many groups are off in the grouping, their cells, and its title. */
+function hideInfoOf(ord, title) {
+    return { groups: ord.status.offGroups, cells: ord.status.offCells, title };
 }
 
 // ---------------------------------------------------------------------------------------------- the codes' cost
@@ -333,6 +359,59 @@ function stillUsed(rec) {
     return !!(s && s.type === GROUP_TYPE && s.key === rec.groupId);
 }
 
+/** What a plot draws of a grouping's look, from the grouping as the group sources have it now. */
+function lookOfReply(id, reply, ord, names, title) {
+    const colours = groupSources().sources.coloursOf(id, reply).groups;
+    return lookOf({ ids: reply.groups.map((g) => keyText(g.key)), names, colours: colours.length === names.length ? colours : null,
+        rank: ord && ord.rank && ord.rank.length === names.length ? ord.rank : null, off: offIndexes(ord), title });
+}
+
+/**
+ * A change of a grouping's look that needs no data (a group renamed, the order, a group's color): the plot restyles the
+ * traces of the groups it touches and nothing is requested or drawn again (plot-utilities/grouping-look.js). Everything
+ * else, and anything it cannot do, is drawn again by the panel as before.
+ */
+function updateLook(host, rec, snap) {
+    const axis = ['x', 'y', 'z'].includes(rec.role);
+    if ((rec.role !== 'color' && !axis) || !rec.drawnLook || !snap.values || snap.values !== rec.drawnValues || !isVisible(host)) return false;
+    if ((snap.shownKey || snap.key) !== rec.drawnKey || !snap.values.reply || !Array.isArray(snap.values.reply.groups)) return false;
+    const panel = PanelManager.getPanel(panelIdOf(host));
+    const data = panel && typeof panel.getPlotData === 'function' ? panel.getPlotData() : null;
+    const gd = host.classList && host.classList.contains('js-plotly-plot') ? host : host.querySelector('.js-plotly-plot');
+    const id = rec.setting.key;
+    const names = groupSources().sources.namesOf(id, snap.values.reply);
+    const ord = groupSources().sources.orderOf(id, snap.values.reply);
+    const after = lookOfReply(id, snap.values.reply, ord, names, rec.setting.label || '');
+    const before = rec.drawnLook;
+    const Plotly = globalThis.Plotly;
+    if (axis) {
+        // a grouping as x, y or z: its names are the coordinates, its order the axis' (plot-utilities/grouping-look.js)
+        const series = data && data[rec.role];
+        if (!gd || !series || !Array.isArray(series.values) || !Array.isArray(series.categories) || series.categories.length !== before.names.length) return false;
+        if (!Plotly || !applyAxisLook(gd, rec.role, before, after, Plotly)) return false;
+        const renamed = new Map();
+        before.names.forEach((n, i) => { if (n !== after.names[i]) renamed.set(n, after.names[i]); });
+        if (renamed.size) series.values = series.values.map((v) => (renamed.has(v) ? renamed.get(v) : v));
+        series.categories = after.names.slice();
+        series.legendRank = after.rank;
+    } else {
+        // the plot's cached values are what its later redraws are made of: they say the same as the figure
+        if (!gd || !data || !Array.isArray(data.colorCategories) || !Array.isArray(data.color) || data.colorCategories.length !== before.names.length) return false;
+        if (!Plotly || !applyGroupingLook(gd, before, after, Plotly)) return false;
+        const renamed = new Map();
+        before.names.forEach((n, i) => { if (n !== after.names[i]) renamed.set(n, after.names[i]); });
+        if (renamed.size) data.color = data.color.map((v) => (renamed.has(v) ? renamed.get(v) : v));
+        data.colorCategories = after.names.slice();
+        data.colorColours = data.colorColours ? after.colours : data.colorColours;
+        data.colorLegendRank = after.rank;
+    }
+    rec.drawnLook = after;
+    rec.drawnNames = names;
+    rec.drawnOrder = ord;
+    rec.drawnColours = groupSources().sources.coloursOf(id, snap.values.reply);
+    return true;
+}
+
 /** Draw the panel of a host again: the groups it drew changed. */
 function refreshPanel(host) {
     const panel = PanelManager.getPanel(panelIdOf(host));
@@ -383,11 +462,17 @@ function binding() {
             stillUsed,
             // drawn again when the grouping was renamed (its legend and axis titles name it), or when what the strip
             // said of a grouping with no value changed (a factor added to an empty grouping: computing now)
-            stale: (rec, snap) => (!!rec.drawnKey && !!snap.title && snap.title !== rec.setting.label)
+            // the same key with other codes: a Refresh re-read the disk and the grouping was asked for again
+            stale: (rec, snap) => (!!rec.drawnKey && !!rec.drawnValues && !!snap.values && snap.values !== rec.drawnValues)
+                || (!!rec.drawnKey && !!snap.title && snap.title !== rec.setting.label)
                 // drawn again when a color was changed in the grouping (no request: the colors are read from its recipe)
                 || (!!rec.drawnColours && !!snap.values && !!snap.values.reply && groupSources().sources.coloursOf(rec.setting.key, snap.values.reply) !== rec.drawnColours)
+                // and when a group was turned off or on (a display fact: no request)
+                || (!!rec.drawnNames && !!snap.values && !!snap.values.reply && groupSources().sources.namesOf(rec.setting.key, snap.values.reply) !== rec.drawnNames)
+                || (!!rec.drawnOrder && !!snap.values && !!snap.values.reply && groupSources().sources.orderOf(rec.setting.key, snap.values.reply) !== rec.drawnOrder)
                 || (rec.drawnKey === null && rec.drawnKind !== undefined && coverageKindOf(snap) !== rec.drawnKind),
             refresh: refreshPanel,
+            update: updateLook,
             visibilityChanged: () => groupSources().sources.visibilityChanged(),
             placeholder: drawGroupPlaceholder
         });
@@ -422,10 +507,24 @@ function loadGroupSeries(setting, { host, role, expected, unit = 'cells', large 
         if (Array.isArray(snap.values.reply.groups)) KNOWN_GROUPS.set(setting.key, snap.values.reply.groups.length);
         rec.drawnKey = snap.shownKey || snap.key;
         rec.drawnKind = undefined;
+        rec.drawnValues = snap.values;
         binding().paint(host);
         const names = groupSources().sources.namesOf(setting.key, snap.values.reply);
         rec.drawnColours = groupSources().sources.coloursOf(setting.key, snap.values.reply);
-        return large ? groupLargeSeries(setting.key, snap.values, names) : groupSeries(setting.key, snap.values, names, { hover: isHover(role) });
+        const ord = groupSources().sources.orderOf(setting.key, snap.values.reply);
+        rec.drawnOrder = ord;
+        rec.drawnNames = names;
+        rec.drawnLook = large ? null : lookOfReply(setting.key, snap.values.reply, ord, names, setting.label || '');
+        const title = setting.label || '';
+        if (large) return groupLargeSeries(setting.key, snap.values, names, ord, title);
+        const series = groupSeries(setting.key, snap.values, names, { hover: isHover(role), ord, title });
+        // on an axis the cells in no group are the last category, so the axis accounts for every cell drawn (the off groups' cells are
+        // left out by `series.hide`, not by this): a value for each cell, the group's name or "Not in any group"
+        if (['x', 'y', 'z'].includes(role)) {
+            const { codes, MISSING } = series;
+            series.values = Array.from(codes, (c) => (c === MISSING ? series.missingLabel : names[c]));
+        }
+        return series;
     }
     rec.drawnKey = null;
     rec.drawnKind = coverageKindOf(snap);
@@ -550,20 +649,16 @@ if (typeof document !== 'undefined' && typeof document.addEventListener === 'fun
 
 // ---------------------------------------------------------------------------------------------- the Hover picker
 
-const GROUP_PREFIX = `${GROUP_TYPE}:`;
-
-/** The picker's value of a grouping: `cell-group:<grouping id>`. */
-const groupValue = (id) => `${GROUP_PREFIX}${id}`;
 
 /**
  * The picker's entries for groupings: one per grouping, then any value in `kept` whose grouping is gone (kept and
  * marked, so the plot still has it).
  */
 function groupHoverOptions(kept) {
-    const out = groupingList().map((g) => ({ value: groupValue(g.id), label: g.title }));
+    const out = groupingList().map((g) => ({ value: groupValue(g.id), label: g.open ? g.title : VOCABULARY.aggregation.groupingEntry.closed(g.title) }));
     for (const value of kept) {
         if (typeof value === 'string' && value.startsWith(GROUP_PREFIX) && !out.some((o) => o.value === value)) {
-            out.push({ value, label: `${value.slice(GROUP_PREFIX.length)} (deleted)` });
+            out.push({ value, label: VOCABULARY.aggregation.groupingEntry.deleted(value.slice(GROUP_PREFIX.length)) });
         }
     }
     return out;
@@ -607,6 +702,46 @@ const groupAggregate = {
     symbolOf: () => ''
 };
 
+// ---------------------------------------------------------------------------------------------- the Count Plot's entry
+
+/** The panel type whose panels are cell tables (utils/cell-grouping.js `wirePartitions`). */
+const TABLE_PANEL = 'cell-table';
+
+/** Every cell table, open or closed, in the order they were made: [{id, title, open}]. */
+function tableList() {
+    const open = new Set(PanelManager.getActivePanels().map((p) => p.getId()));
+    return PanelManager.getAllPanels().filter((p) => p && typeof p.getType === 'function' && p.getType() === TABLE_PANEL)
+        .map((p) => ({ id: p.getId(), title: p.getTitle(), open: open.has(p.getId()) }));
+}
+
+/**
+ * What the `grouping` entry of a row's first select lists and does (0.8.2): the pure rules are utils/grouping-entry.js's, this
+ * hands them the page's groupings and tables. The stored source is the provider's own as before, `{type: 'cell-group', key}`
+ * for a grouping and `{type: 'table', key}` for a table (two levels, "in <table>" and "not in <table>"); only the picker moved,
+ * so a link made while groupings sat under layer opens the same plot. `opts.tables` says whether the row takes cell tables (a
+ * Count Plot's does).
+ */
+const lists = (opts = {}) => ({ groupings: groupingList(), tables: tableList(), tablesOn: !!opts.tables });
+const countEntry = {
+    /** The item select's content for a row holding `setting` (a grouping or a table, or none yet). */
+    content: (setting, opts) => groupingContent(setting, lists(opts)),
+    /** What a value of the item select means: `{type, key}`, `{make: true}` for "New grouping…", or null. */
+    parse: parseEntry,
+    /** The source of the grouping panel made beside `nextTo` ("New grouping…"), or null. */
+    make(nextTo) {
+        const made = makeEmptyGrouping(nextTo);
+        return made ? { type: GROUP_TYPE, key: made.getId() } : null;
+    },
+    /** The source a row takes on switching to the entry: the one it held last (`history`), else the first grouping, else the first table; with none, a grouping with no key. */
+    first: (history = {}, opts) => firstFor(history, lists(opts)),
+    /** The row switches to the entry: it takes `first` and clears what it was. */
+    enter: (setting, opts) => enterEntry(setting, lists(opts)),
+    /** The row's item select chose `value`: the row takes it ("New grouping…" opens one beside `nextTo`). Null when nothing changed. */
+    pick: (setting, value, nextTo, opts) => pickEntry(setting, value, { make: () => countEntry.make(nextTo), tablesOn: !!(opts && opts.tables) }),
+    /** How many levels a picked source has when it is known before the plot is asked (a table's two; a grouping's once read). */
+    levelCount: (picked) => (picked && picked.type === TABLE_TYPE ? 2 : picked && picked.type === GROUP_TYPE ? groupAggregate.levelCount(picked.key) : null)
+};
+
 // ---------------------------------------------------------------------------------------------- the provider
 
 // a plot's colour, axes and hover entries of a grouping, and a table's columns, follow their panel in a remap (CAT-9)
@@ -622,18 +757,19 @@ registerSource({
     largeAxes: ['color'],
     largeAxesReason: LARGE_AXIS_REASON,
     aggregate: groupAggregate,
+    countEntry,
     defaultSub: '',
     // a grouping's colours are its own (SHR-11): the first palette option says so, not the dataset's uns
     paletteLabel: VOCABULARY.phrase.ownColors(W.grouping),
     entities: groupingList,
     keyEntries: groupKeyEntries,
-    newEntity: { value: NEW_GROUPING, run: (nextTo) => PanelManager.createPanelNextTo(GROUPING_PANEL, nextTo) || null },
+    newEntity: { value: NEW_GROUPING, run: (nextTo) => makeEmptyGrouping(nextTo) },
     subKeys: () => [],
     load: loadForPlot,
     loadLarge: loadLargeForPlot,
     cost,
     hover: {
-        group: GROUPINGS,
+        group: VOCABULARY.aggregation.sections.groupings,
         options: groupHoverOptions,
         valueOf: (setting) => groupValue(setting.key),
         parse: (value) => ({ key: value.slice(GROUP_PREFIX.length) }),

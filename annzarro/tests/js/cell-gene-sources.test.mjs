@@ -45,7 +45,7 @@ test('with no kinds known every layer is listed and none is disabled: nothing is
 
 test('the statistic select grades each statistic on the held layer: a warn pair carries its note, Cell count is last', () => {
     const list = C.statisticList({ kinds: KINDS, held: { stat: 'fraction_of_cells', layer: 'counts' } });
-    assert.deepEqual(list.map((o) => o.value), ['zscore_mean', 'mean', 'fraction_of_cells', 'mean_expressing', 'sum', 'sd', 'count']);
+    assert.deepEqual(list.map((o) => o.value), ['zscore_mean', 'mean', 'mean_vs_rest', 'fraction_of_cells', 'mean_expressing', 'sum', 'sd', 'count']);
     assert.match(list.find((o) => o.value === 'mean').title, /sequencing depth/);
     const onX = C.statisticList({ kinds: KINDS, held: { stat: 'mean', layer: 'X' } });
     const pct = onX.find((o) => o.value === 'fraction_of_cells');
@@ -79,6 +79,17 @@ test('a new plot: Color mean on the log-normalised layer, Size Fraction of cells
         { color: { stat: 'mean', layer: 'X' }, size: { stat: 'fraction_of_cells', layer: 'X' } }, 'no counts layer: X for both');
     assert.deepEqual(G.defaultMeasures(['X', 'n1', 'n2'], { X: 'log', n1: 'counts', n2: 'log' }),
         { color: { stat: 'mean', layer: 'X' }, size: { stat: 'fraction_of_cells', layer: 'n1' } });
+});
+
+test('two log-kind layers: the first in the dataset layer order wins, whatever their names (bm_aging)', () => {
+    const kinds = { X: 'signed', cc_counts: 'log', logged_counts: 'log', raw: 'counts' };
+    const first = G.defaultMeasures(['X', 'cc_counts', 'logged_counts', 'raw'], kinds);
+    assert.deepEqual(first.color, { stat: 'mean', layer: 'cc_counts' });
+    assert.deepEqual(first.size, { stat: 'fraction_of_cells', layer: 'raw' });
+    // the same layers in the other listing order: the other one is first
+    assert.deepEqual(G.defaultMeasures(['X', 'logged_counts', 'cc_counts', 'raw'], kinds).color, { stat: 'mean', layer: 'logged_counts' });
+    // two counts-kind layers tie the same way
+    assert.equal(G.defaultMeasures(['X', 'a', 'b', 'lg'], { X: 'signed', a: 'counts', b: 'counts', lg: 'log' }).size.layer, 'a');
 });
 
 // ------------------------------------------------------------------ the request and the limit (finding 9)

@@ -5,6 +5,7 @@ tick count, margins, the scale bar and the colour bar options (position, length,
 graph as in the regular mode, and the plot stays drawn.
 """
 import pytest
+from annzarro.tests.browser.test_memory_guard import until  # noqa: E402
 
 from annzarro.tests.browser.test_axis_title_restore import _start
 from annzarro.tests.browser.test_plot_options import (  # noqa: F401  (fixtures and helpers)
@@ -31,7 +32,7 @@ def test_options_on_a_large_plot(page, server):
     _change(page, f"#tick-count-{A}", 3)
     assert _full(page, A, "xaxis.nticks") == 3
     page.check(f"#show-scale-bar-{A}")
-    page.wait_for_function("(id) => (%s)(id).layout.shapes && (%s)(id).layout.shapes.some(s => s.name === 'az-scalebar')" % (GD, GD), arg=A)
+    until(page, "(id) => (%s)(id).layout.shapes && (%s)(id).layout.shapes.some(s => s.name === 'az-scalebar')" % (GD, GD), A)
     _slide(page, f"#scale-bar-size-{A}", 200)
     assert page.evaluate(SB, A)["shapes"] == 1
     _menu(page, A, "margins")

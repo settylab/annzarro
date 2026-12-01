@@ -11,7 +11,8 @@
  *      `uns.<key>_colors`, which the server sends when there are at least as many as categories) when they are all
  *      valid; a binned factor takes viridis sampled over its bins in order; any other the app's group colours in level
  *      order (the ten largest in ten clearly different colours, then golden-angle hues, repeating past 64).
- * A reserved level (other, small, missing, zero, in, out) has no colour: the consumer draws its theme's grey.
+ * A reserved level (other, small, missing, zero) has no colour: the consumer draws its theme's grey. A table factor's `in`
+ * and `out` are ordinary levels: palette colours in level order (in first), overridable like any level's.
  *
  * A grouping (`groupingColours`), by priority for each group:
  *   1. the `color` of the `recipe.groupOverrides` entry named as the group's generated name (cell-grouping.js
@@ -25,6 +26,7 @@
  * Pure, so Node tests cover it.
  */
 import { parseLevelId, RESERVED } from './level-id.js';
+import { groupOverridesOf } from './group-overrides.js';
 import { isColourString } from './uns-palette.js';
 import { GROUP_COLOURS, groupOf } from './categories.js';
 import { generateDiscreteColors, groupColours } from '../panels/plot-utilities/colors.js';
@@ -34,7 +36,8 @@ export const NO_COLOUR = '#969696';
 
 const SEQUENTIAL = 'viridis';
 const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
-const isReserved = (id) => { const level = parseLevelId(id); return !!level && level.kind === 'reserved'; };
+const COLOURED = new Set([RESERVED.in, RESERVED.out]);
+const isReserved = (id) => { const level = parseLevelId(id); return !!level && level.kind === 'reserved' && !COLOURED.has(id); };
 const valid = (colour) => isColourString(colour);
 
 /** `n` colours of a named palette, or null when the name is not one this build knows. */
@@ -96,12 +99,16 @@ export function factorColours(partitioning, info, levels) {
  * A grouping's own settings of single groups (`groupOverrides`, decision 38), split by whether a group has its name now.
  * @param {Object} recipe
  * @param {string[]} generated - the generated name of each group of the reply (cell-grouping.js `generatedGroupNames`)
+ * @param {string[][]} [keys] - the key of each group; with them an entry that has a key is active when a group has that key
  * @returns {{active: Object[], inactive: Object[]}} the entries, in stored order
  */
-export function groupOverrideState(recipe, generated) {
+// export-unused-ok: unit-tested helper; the list "Not in these groups" is drawn from the rows now
+export function groupOverrideState(recipe, generated, keys) {
     const list = recipe && Array.isArray(recipe.groupOverrides) ? recipe.groupOverrides : [];
     const names = new Set(Array.isArray(generated) ? generated : []);
-    return { active: list.filter((o) => names.has(o.name)), inactive: list.filter((o) => !names.has(o.name)) };
+    const held = new Set(Array.isArray(keys) ? keys.map((k) => JSON.stringify(k)) : []);
+    const on = (o) => (Array.isArray(o.key) && Array.isArray(keys) ? held.has(JSON.stringify(o.key)) : names.has(o.name));
+    return { active: list.filter(on), inactive: list.filter((o) => !on(o)) };
 }
 
 const isCollected = (key) => Array.isArray(key) && key.length === 1 && key[0] === RESERVED.small;
@@ -121,15 +128,14 @@ export function groupingColours(recipe, reply, generated) {
     const groups = reply && Array.isArray(reply.groups) ? reply.groups : [];
     const factors = parts.map((p, i) => factorColours(p, infos[i] || {}, infos[i] && infos[i].levels));
     const spec = recipe && isObject(recipe.colors) ? recipe.colors : {};
-    const overrides = new Map((recipe && Array.isArray(recipe.groupOverrides) ? recipe.groupOverrides : [])
-        .filter((o) => isObject(o) && valid(o.color)).map((o) => [o.name, o.color]));
+    const entries = Array.isArray(generated) ? groupOverridesOf(recipe, groups, generated) : [];
     const by = Number.isInteger(spec.by) && spec.by >= 0 && spec.by < parts.length ? spec.by : null;
     const own = named(GROUP_COLOURS, spec.palette) || groupColours(GROUP_COLOURS);
     const of = (factor, key) => (factors[factor] && factors[factor].get(key[factor])) || null;
     return {
         factors,
         groups: groups.map((g, i) => {
-            const mine = Array.isArray(generated) ? overrides.get(generated[i]) : undefined;
+            const mine = entries[i] ? entries[i].color : undefined;
             if (valid(mine)) return mine;
             if (isCollected(g.key)) return null;
             if (parts.length === 1) return of(0, g.key);
@@ -137,6 +143,12 @@ export function groupingColours(recipe, reply, generated) {
             return own[groupOf(i)];
         })
     };
+}
+
+/** Whether a level id is a group of a grouping whose key holds only reserved ids: the group of unticked levels, or of no value. */
+function isReservedGroupLevel(id) {
+    const l = typeof id === 'string' && id.startsWith('g:') ? parseLevelId(id) : null;
+    return !!l && l.kind === 'group' && l.key.length > 0 && l.key.every((x) => isReserved(x));
 }
 
 /**
@@ -197,11 +209,13 @@ const AXES = new WeakMap();
  */
 export function tableLevelColour(config, table, a, i, grey) {
     const axis = table.axes[a];
+    // other and no value of a grouping's axis are `g:["@other"]`, `g:["@na"]`: reserved, the theme's grey, never a palette step
+    if (isReservedGroupLevel(axis.levels[i])) return grey;
     const part = (axis.input === 'factor' ? config.value && config.value.factor : config[axis.input]) || null;
     const palette = config && isObject(config.color) && typeof config.color.palette === 'string' ? config.color.palette : '';
     let found = AXES.get(axis);
     if (!found || found.part !== part || found.palette !== palette) {
-        found = { part, palette, map: factorColours(plotPaletteOf(config, part), axis.info, axis.levels) };
+        found = { part, palette, map: factorColours(plotPaletteOf(config, part), axis.info, axis.levels.filter((id) => !isReservedGroupLevel(id))) };
         AXES.set(axis, found);
     }
     const colour = found.map.get(axis.levels[i]);

@@ -48,7 +48,7 @@ test("settings the mode cannot draw keep the regular path", () => {
   const n = 9e7;
   assert.match(largePlotReason(settings({ z: { type: "obsm", key: "X_umap", column: "2" } }), n), /^3D/);
   assert.equal(largePlotReason(settings({ tableFilter: "cell-table-1" }), n), null, "a table filter does not stop the mode drawing");
-  assert.match(largePlotReason(settings({ x: { type: "obsp", key: "c", column: "a" } }), n), /x axis from obsp/);
+  assert.match(largePlotReason(settings({ x: { type: "varp", key: "c", column: "a" } }), n), /x axis from varp/);
 });
 
 test("the strip tag says a table filter set for the plot is not applied there", () => {
@@ -106,9 +106,12 @@ test("above the threshold: unsupported types, 3D, Hover and table filter off wit
   updateLargePlotControls(p, true, 1000000);
   const tip = largePlotTooltip(1000000);
   assert.equal(tip, "Not available for more than 1M cells. Make a subset of up to 1M cells to use it.");
+  // an obsp row is an axis or the color of a large plot: the row of the cell clicked
   for (const axis of ["x", "y", "color"]) {
-    assert.equal(opt(p, axis, "obsp").disabled, true, axis);
-    assert.equal(opt(p, axis, "obsp").getAttribute("title"), tip);
+    assert.equal(opt(p, axis, "obsp").disabled, false, axis);
+    assert.equal(opt(p, axis, "obsp").getAttribute("title"), null);
+  }
+  for (const axis of ["x", "y", "color"]) {
     for (const v of ["obs", "obsm", "layer"]) assert.equal(opt(p, axis, v).disabled, false, `${axis} ${v}`);
   }
   assert.equal(opt(p, "color", "none").disabled, false);
@@ -118,6 +121,15 @@ test("above the threshold: unsupported types, 3D, Hover and table filter off wit
   }
   assert.equal(p.items.find(e => e.axis === "z").disabled, true);
   assert.equal(p.items.find(e => e.id === "z-axis-toggle-7").disabled, true);
+  // 3D can be turned off (a stored view may open a large plot with 3D set), never on
+  const toggle = p.items.find(e => e.id === "z-axis-toggle-7");
+  toggle.classList.add("active");
+  updateLargePlotControls(p, true, 1000000);
+  assert.equal(toggle.disabled, false, "3D is set: the toggle turns it off");
+  toggle.classList.remove("active");
+  updateLargePlotControls(p, true, 1000000);
+  assert.equal(toggle.disabled, true, "3D is off: the toggle cannot turn it on");
+  assert.equal(toggle.getAttribute("title"), tip);
   const hl = p.items.find(e => e.id === "highlight-focused-cell-7");
   assert.equal(hl.disabled, false, "the focus highlight is drawn in this mode");
   assert.equal(hl.dataset.largeOff, undefined);
@@ -164,14 +176,17 @@ test("a control that was already disabled stays disabled when the mode ends", ()
 
 test("unsupported settings above the threshold are refused with the ways out, not drawn", async () => {
   const { largePlotRefusal } = await import(js("panels/plot-utilities/large-plot.js"));
-  assert.equal(largePlotRefusal(settings({ color: { type: "obsp", key: "d", column: "c1" } }), 95624334),
-    "Colour by an obsp column is not available for 95.6M points: turn on a subset, or choose an obs column or a gene");
+  // an obsp row is a color of a large plot, not an axis
+  assert.equal(largePlotRefusal(settings({ color: { type: "obsp", key: "d", column: "c1" } }), 95624334), null);
+  assert.equal(largePlotRefusal(settings({ y: { type: "obsp", key: "d", column: "c1" } }), 95624334), null);
+  assert.equal(largePlotRefusal(settings({ y: { type: "varp", key: "d", column: "c1" } }), 95624334),
+    "A y axis from varp is not available for 95.6M points: turn on a subset, or choose an embedding (obsm), an obs column or a gene");
   // a table filter is ignored in this mode, not refused
   assert.equal(largePlotRefusal(settings({ tableFilter: "cell-table-1" }), 95624334), null);
   assert.equal(largePlotRefusal(settings({ z: { type: "obsm", key: "X_umap", column: "2" } }), 6e6),
     "3D is not available for 6M points: turn on a subset, or turn 3D off");
-  assert.equal(largePlotRefusal(settings({ x: { type: "obsp", key: "d", column: "c" } }), 6e6),
-    "An x axis from obsp is not available for 6M points: turn on a subset, or choose an embedding (obsm), an obs column or a gene");
+  assert.equal(largePlotRefusal(settings({ x: { type: "varp", key: "d", column: "c" } }), 6e6),
+    "An x axis from varp is not available for 6M points: turn on a subset, or choose an embedding (obsm), an obs column or a gene");
   assert.equal(largePlotRefusal(settings(), 6e6), null);
 });
 
@@ -182,4 +197,14 @@ test("a closing panel stops an unfinished point-index build and drops the index"
   assert.equal(job.cancelled, true);
   assert.equal(gd.__largeState, null);   // the interaction goes with it: nothing holds the index
   cancelIndexBuild({});   // a panel that never drew a large plot
+});
+
+test("an obsp row is spread over the cells: NaN where the matrix has no entry, the count of those that have one", async () => {
+  const { expandObspRow } = await import(js("panels/plot-utilities/large-plot.js"));
+  const got = expandObspRow({ n: 6, columns: [1, 4, 5], data: [0.5, null, 2] });
+  assert.ok(got.values instanceof Float32Array);
+  assert.equal(got.values.length, 6);
+  assert.deepEqual([...got.values].map(v => (v !== v ? "nan" : v)), ["nan", 0.5, "nan", "nan", "nan", 2]);
+  assert.equal(got.have, 3);
+  assert.equal(expandObspRow({ n: 3, columns: [], data: [] }).have, 0);
 });

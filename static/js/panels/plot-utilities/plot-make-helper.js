@@ -1,4 +1,5 @@
 import { DataManager } from '../../data-manager.js';
+import { plotlyText } from '../../utils/escape-html.js';
 import { RemoteNames } from '../../utils/remote-names.js';
 import { trackHover } from '../../utils/hover-copy.js';
 import { generateDiscreteColors, groupColours } from './colors.js';
@@ -10,6 +11,7 @@ import { scaleBar, replaceScaleBar, SCALE_BAR } from './plot-options.js';
 import { usableUnsPalette } from '../../utils/uns-palette.js';
 import { proxyMarkerSize } from '../../utils/legend-options.js';
 import { isProviderType, settingTitle } from '../../utils/source-registry.js';
+import { axisOrder } from './grouping-look.js';
 import { GROUP_COLOURS, grouped, frequencyRanks, groupOf, groupLegendName, colourGroupKey } from '../../utils/categories.js';
 
 /**
@@ -32,11 +34,16 @@ import { GROUP_COLOURS, grouped, frequencyRanks, groupOf, groupLegendName, colou
 /**
  * Equal aspect: one unit on x is as long as one on y (settings.equalAspect,
  * kept in panel configs and links), so spatial coordinates are not
- * stretched to the tile's shape. 2D only.
+ * stretched to the tile's shape. In 3D the scene takes the data's own
+ * proportions (`aspectmode: 'data'`: each axis as long as its range, so a
+ * range the user set or a Hide NaN pin is respected); without it Plotly's
+ * default draws a cube once the ranges differ by more than 4 to 1.
  * @returns {Object} relayout keys
  */
 export function aspectUpdate(settings) {
-  const on = !!settings.equalAspect && !settings.z;
+  const on = !!settings.equalAspect;
+  // 'auto' says so, where null would let Plotly keep the ratio it computed and read it back as a manual one
+  if (settings.z) return { 'scene.aspectmode': on ? 'data' : 'auto' };
   return { 'yaxis.scaleanchor': on ? 'x' : null, 'yaxis.scaleratio': on ? 1 : null };
 }
 
@@ -98,15 +105,16 @@ export function flipRelayout(settings, fl) {
 
 /**
  * An axis title: the user's own (Plot Options, or a view link's
- * xaxisTitle / yaxisTitle / zaxisTitle), else type.key.column.
+ * xaxisTitle / yaxisTitle / zaxisTitle), else type.key.column. As Plotly's text: the names in it
+ * are text, not Plotly's tags (utils/escape-html.js).
  */
 export function axisTitle(settings, axis) {
   const custom = settings[`${axis}axisTitle`];
-  if (custom) return custom;
+  if (custom) return plotlyText(custom);
   const a = settings[axis];
   // a provider's source (a gene score) is named by its entity's title, not by the panel id it is stored under
-  if (isProviderType(a.type)) return settingTitle(a, ' · ');
-  return `${a.type}.${a.key}` + (a.column ? `.${a.column}` : '');
+  if (isProviderType(a.type)) return plotlyText(settingTitle(a, ' · '));
+  return plotlyText(`${a.type}.${a.key}` + (a.column ? `.${a.column}` : ''));
 }
 
 /**
@@ -202,6 +210,10 @@ export function applyAxisKinds(layout, settings, data, revision) {
     if (!target) continue;
     // no series (large-plot mode builds its layout before it has loaded any): numbers
     target.type = axisKind(data && data[axis]);
+    // a grouping's groups lie in the grouping's order (grouping-look.js axisOrder), not in the order the cells first show them
+    const order = target.type === 'category' ? axisOrder(data[axis]) : null;
+    if (order) { target.categoryorder = 'array'; target.categoryarray = order; }
+    else if (target.categoryorder === 'array') { delete target.categoryorder; delete target.categoryarray; }
     target.uirevision = axisRevision(settings, axis, target.type, revision);
   }
 }
@@ -227,6 +239,12 @@ export function axisChangeRelayout(settings, data, axes, revision) {
     const prefix = settings.z ? `scene.${axis}axis` : `${axis}axis`;
     const kind = axisKind(data[axis]);
     update[`${prefix}.type`] = kind;
+    // a category axis: a grouping's order, or none (the order the cells show the categories in) when it was another field's
+    if (kind === 'category') {
+      const order = axisOrder(data[axis]);
+      update[`${prefix}.categoryorder`] = order ? 'array' : 'trace';
+      update[`${prefix}.categoryarray`] = order || null;
+    }
     update[`${prefix}.uirevision`] = axisRevision(settings, axis, kind, revision);
     update[`${prefix}.autorange`] = settings.z ? true : autorangeValue(settings, axis);
   }
@@ -276,6 +294,7 @@ export function createLayout(settings) {
   // If a z-axis is provided, assume a 3D plot and configure a scene.
   if (settings.z) {
     layout.scene = {
+      ...(settings.equalAspect ? { aspectmode: 'data' } : {}),
       xaxis: {
         ...baseAxis,
         title: layout.xaxis.title
@@ -560,8 +579,8 @@ export function attachLazyNames(plotContainer) {
         const trace = p.fullData || (plotContainer._fullData && plotContainer._fullData[p.curveNumber]);
         if (known !== undefined) {
           // the label was drawn before the name was here (an earlier hover)
-          if (trace && Array.isArray(trace.text) && trace.text[p.pointNumber] !== known) {
-            trace.text[p.pointNumber] = known;
+          if (trace && Array.isArray(trace.text) && trace.text[p.pointNumber] !== plotlyText(known)) {
+            trace.text[p.pointNumber] = plotlyText(known);
             redrawHover(plotContainer);
           }
           continue;
@@ -569,7 +588,7 @@ export function attachLazyNames(plotContainer) {
         cells.nameAt(i).then((name) => {
           if (typeof name !== 'string') return;
           for (const t of [trace, plotContainer.data && plotContainer.data[p.curveNumber]]) {
-            if (t && Array.isArray(t.text)) t.text[p.pointNumber] = name;
+            if (t && Array.isArray(t.text)) t.text[p.pointNumber] = plotlyText(name);
           }
           // still on that point: show the name
           const now = plotContainer._hoverdata && plotContainer._hoverdata[0];
@@ -724,27 +743,15 @@ export function refreshScaleBar(gd, settings) {
   const ours = (items) => (items || []).filter(it => it && it.name === SCALE_BAR);
   const have = ours(gd.layout.shapes);
   const xaxis = gd._fullLayout.xaxis;
-  if (!scaleBar(settings, xaxis && xaxis.range) && !have.length && !ours(gd.layout.annotations).length) return undefined;
-  const draw = () => {
-    const ax = gd._fullLayout && gd._fullLayout.xaxis;
-    const bar = settings.z ? null : scaleBar(settings, ax && ax.range);
-    const drawn = JSON.stringify([ours(gd.layout.shapes), ours(gd.layout.annotations)]);
-    const want = JSON.stringify(bar ? [bar.shapes, bar.annotations] : [[], []]);
-    if (drawn === want) return undefined;
-    return Plotly.relayout(gd, {
-      shapes: replaceScaleBar(gd.layout.shapes, bar ? bar.shapes : []),
-      annotations: replaceScaleBar(gd.layout.annotations, bar ? bar.annotations : [])
-    }).catch(() => {});
-  };
-  // The bar is in coordinate units, and Plotly fits an autoranged axis around shapes and annotations too. The bar sits
-  // 4% in from the edge, in the padding, so it widened the axis; the wider range moved the bar out again, and each
-  // fit after a resize widened it more (the plot zoomed out as it was resized, and the bar no longer matched the view).
-  // So the bar is placed on the range without it: removed, the axis fitted, the bar drawn for that range.
-  if (have.length && !settings.z && isAutorange(xaxis && xaxis.autorange)) {
-    return Plotly.relayout(gd, { shapes: replaceScaleBar(gd.layout.shapes, []), annotations: replaceScaleBar(gd.layout.annotations, []) })
-      .then(draw).catch(() => {});
-  }
-  return draw();
+  const bar = settings.z ? null : scaleBar(settings, xaxis && xaxis.range);
+  if (!bar && !have.length && !ours(gd.layout.annotations).length) return undefined;
+  const drawn = JSON.stringify([have, ours(gd.layout.annotations)]);
+  const want = JSON.stringify(bar ? [bar.shapes, bar.annotations] : [[], []]);
+  if (drawn === want) return undefined;
+  return Plotly.relayout(gd, {
+    shapes: replaceScaleBar(gd.layout.shapes, bar ? bar.shapes : []),
+    annotations: replaceScaleBar(gd.layout.annotations, bar ? bar.annotations : [])
+  }).catch(() => {});
 }
 
 /**
@@ -767,6 +774,8 @@ export function attachViewportTracking(plotContainer, settings) {
   if (typeof plotContainer.on !== 'function') return;
   // what C copies and a paste applies: which coordinates are on the axes (utils/view-copy.js)
   plotContainer.__azSettings = settings;
+  // an image export at another size draws the plot again: its x range is not the one on screen, so the scale bar's length is worked out again for it (utils/plot-export.js)
+  plotContainer.__azExportScaleBar = (copy) => refreshScaleBar(copy, settings);
   // a 3D turn released outside the plot is recorded too (scene-camera.js)
   recordCameraOnRelease();
   forgetInitialRanges(plotContainer);
@@ -790,7 +799,7 @@ export function attachViewportTracking(plotContainer, settings) {
   const onRelayout = (eventData) => {
     if (!eventData || isPin(eventData)) return;
     // the scale bar follows the x range on screen and the plot's size
-    if (Object.keys(eventData).some(k => /^xaxis\.(range|autorange)/.test(k) || k === 'autosize' || k === 'width')) {
+    if (Object.keys(eventData).some(k => /^xaxis\.(range|autorange)/.test(k) || /^margin(\.|$)/.test(k) || k === 'autosize' || k === 'width' || k === 'height')) {
       refreshScaleBar(plotContainer, settings);
     }
     // The plot was resized (its pane opened, closed or moved): Plotly widens one
@@ -1062,11 +1071,11 @@ export function keptViewRanges(settings) {
       const trace = {
         type: settings.z ? 'scatter3d' : 'scattergl',
         mode: 'markers',
-        name,
+        name: plotlyText(name),
         text: DataManager.cellLabels(indices.map(idx => data[entityKey][idx])),
         customdata: indices.map(idx => data[entityKey][idx]), // Store entity names for click handling
         hovertemplate: `%{text}<br>x: %{x}<br>y: %{y}` + (settings.z ? `<br>z: %{z}` : '')
-          + (hoverLabel !== null ? `<br>${hoverLabel}` : '') + `<extra></extra>`,
+          + (hoverLabel !== null ? `<br>${plotlyText(hoverLabel)}` : '') + `<extra></extra>`,
         x: indices.map(idx => data.x.values[idx]),
         y: indices.map(idx => data.y.values[idx]),
         marker: {
@@ -1083,6 +1092,8 @@ export function keptViewRanges(settings) {
       return trace;
     };
 
+    const ids = Array.isArray(data.colorIds) && data.colorIds.length === categories.length ? data.colorIds : null;
+    const legendRank = Array.isArray(data.colorLegendRank) && data.colorLegendRank.length === categories.length ? data.colorLegendRank : null;
     const traces = [];
 
     // One trace for all non-table entities, drawn first so it sits at the bottom.
@@ -1139,7 +1150,7 @@ export function keptViewRanges(settings) {
           trace.hovertemplate = '';
         } else {
           trace._azLabels = indices.map(idx => String(categories[slotOf[idx]]));
-          trace.hovertext = trace._azLabels.map(label => `<br>${label}`);
+          trace.hovertext = trace._azLabels.map(label => `<br>${plotlyText(label)}`);
           trace.hovertemplate = trace.hovertemplate.replace('<extra></extra>', '%{hovertext}<extra></extra>');
         }
         trace.legendrank = g + 1;
@@ -1150,9 +1161,20 @@ export function keptViewRanges(settings) {
       return withLegendProxies(traces, settings);
     }
 
-    categories.forEach((category, i) => {
+    // Drawing order follows the grouping's order (operator, 0.8.2: "yes", to "the cell plot traces also follow this plotting
+    // order (as the legend)"): the group at the top of its list is drawn on top, so its trace is drawn last. Without a
+    // grouping's order the categories come in the order of the codes
+    const drawOrder = categories.map((_, i) => i);
+    if (legendRank) drawOrder.sort((p, q) => (legendRank[q] - legendRank[p]) || (q - p));
+    drawOrder.forEach((i) => {
+      const category = categories[i];
       if (bySlot[i].length === 0) return; // Skip this category if there are no points
-      traces.push(makeTrace(bySlot[i], category, selectedPalette[i % selectedPalette.length], category));
+      const trace = makeTrace(bySlot[i], category, selectedPalette[i % selectedPalette.length], category);
+      // the legend lists the categories in the grouping's display order (legendrank), the points are drawn in it, last first
+      if (legendRank && legendRank[i] !== undefined) trace.legendrank = legendRank[i] + 1;
+      // a group is known by its id, a name is a label that may change (grouping-look.js)
+      if (ids) { trace.azKey = ids[i]; trace.legendgroup = ids[i]; }
+      traces.push(trace);
     });
 
     const out = withLegendProxies(traces, settings);
@@ -1204,6 +1226,7 @@ export function keptViewRanges(settings) {
         marker: { size: proxyMarkerSize(settings), opacity: 1, color: t.marker && t.marker.color } };
       if (t.type === 'scatter3d') p.z = [null];
       if (t.legendrank !== undefined) p.legendrank = t.legendrank;
+      if (t.azKey !== undefined) p.azKey = t.azKey;
       proxies.push(p);
     }
     return traces.concat(proxies);

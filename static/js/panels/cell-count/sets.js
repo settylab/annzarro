@@ -26,7 +26,7 @@ import { VOCABULARY } from '../../utils/vocabulary.js';
 import { DataManager } from '../../data-manager.js';
 import { makeDom } from '../gene-set-utilities/dom.js';
 import {
-    SET_KINDS, setKind, setText, memberOnWire, setStates, setPlotModel, upsetOptions, parseUpsetOption, withUpsetOption,
+    SET_KINDS, setKind, setText, neighborsSet, memberOnWire, setStates, setPlotModel, upsetOptions, parseUpsetOption, withUpsetOption,
     canAddSet, panelChoices, categoryChoices, groupingOfSet, isBooleanColumn, universeLine, setCounts, setColours
 } from '../../utils/set-plot-model.js';
 import { keepGroup, referToGroup } from '../../utils/group-reference.js';
@@ -39,11 +39,12 @@ import { getSource } from '../../utils/source-registry.js';
 import { isAggregate, displayType, clearSetting, applyAfter, decodeSet, encodeSet, startSet, startItem } from '../../utils/axis-aggregate.js';
 import { setupAxisSelector } from '../plot-utilities/panel-ui-update.js';
 import { groupSources, panelOf, typeOf, structureRead, sourceTitleOf, titleOfPanel } from '../../utils/group-host.js';
-import { TABLE_SOURCE, GROUP_SOURCE } from '../cell-grouping/factors.js';
+import { TABLE_SOURCE, GROUP_SOURCE, SCORE_SOURCE, obspKeys } from '../cell-grouping/factors.js';
 import { shareText } from '../cell-grouping/group-rows.js';
 import { toHex } from '../cell-grouping/colours.js';
 import { createPopover } from '../../ui/popover.js';
 import { inlineRename } from '../../ui/inline-rename.js';
+import { createAddMenu } from '../../ui/add-menu.js';
 
 const W = VOCABULARY.countSets;
 const C = VOCABULARY.countPlot;
@@ -107,6 +108,19 @@ function categoriesOf(structure, column, onLoaded) {
     return null;
 }
 
+/** What a set reads from, as its row says it: the source's type and its name ("obs cell_type", "table Cell Table 1", "grouping Grouping 1"). */
+function sourceLineOf(set) {
+    const T = W.sourceTypes;
+    const s = set.source || {};
+    if (s.type === TABLE_SOURCE) return W.sourceLine(T.table, sourceTitleOf(s) || s.key);
+    if (s.type === GROUP_SOURCE) return W.sourceLine(T.grouping, sourceTitleOf(s) || s.key);
+    if (s.type === SCORE_SOURCE) return W.sourceLine(T.score, sourceTitleOf(s) || s.key);
+    if (s.type === 'obs') return W.sourceLine(T.obs, s.key);
+    if (s.type === 'obsp') return W.sourceLine(T.obsp, s.column ? `${s.key} (${s.column})` : s.key);
+    if (s.type === 'layer') return W.sourceLine(T.layer, s.column ? `${s.key} (${s.column})` : s.key);
+    return W.sourceLine(s.type || '', s.key || '');
+}
+
 /** Two sets are the same request: the same source and the same member on the wire (a stored name or Keep aside). */
 const wireOf = (set) => JSON.stringify([set.source, memberOnWire(set) || null]);
 
@@ -122,10 +136,10 @@ function figure(config, table, opts) {
     if (inst) inst.drew(sets, plot, states);
     const venn = (opts.options && opts.options.venn) || {};
     const fig = buildFigure(plot, opts.theme, {
-        width: inst ? inst.width() : undefined, colorscale: opts.options && opts.options.colorscale, colour: opts.options && opts.options.colour,
+        width: inst ? inst.width() : undefined, height: inst ? inst.height() : undefined, colorscale: opts.options && opts.options.colorscale, colour: opts.options && opts.options.colour,
         ...(config.mode === 'venn' ? { labels: venn.labels, names: venn.names, proportional: venn.proportional } : {})
     });
-    return { data: fig.data, layout: fig.layout };
+    return { data: fig.data, layout: fig.layout, ...(fig.fit ? { fit: fig.fit } : {}) };
 }
 
 /**
@@ -178,9 +192,11 @@ function mount(host, ctx) {
     let pendingSilent = false;
     let alive = true;
 
-    const addSelect = el('select', { class: 'form-select form-select-sm ccnt-sets__add', aria: { label: W.add },
-        on: { change: () => { const kind = addSelect.value; addSelect.value = ''; if (kind) { draft = { kind, history: {} }; popAt = 'draft'; paint(true); } } } });
-    const head = el('div', { class: 'ctl-row ccnt-sets__head' }, el('span', { class: 'ctl-label', text: C.rows.sets }), addSelect);
+    // Add set is the grouping's Add factor: one button, one menu, each kind with where it reads from (ui/add-menu.js)
+    const addMenu = createAddMenu({ D, id: `${id}-sets`, label: `${W.add} ▾`, className: 'ccnt-sets__add',
+        entries: () => SET_KINDS.map((k) => ({ value: k, label: W.kinds[k], source: W.kindSources[k] })),
+        onPick: (kind) => { draft = { kind, history: {} }; popAt = 'draft'; paint(true); } });
+    const head = el('div', { class: 'ctl-row ccnt-sets__head' }, el('span', { class: 'ctl-label', text: C.rows.sets }), addMenu.element);
     const summary = el('div', { class: 'ccnt-sets__summary', role: 'status', hidden: true }, el('p', { class: 'ccnt-sets__summary-text' }),
         el('span', { class: 'ccnt-sets__summary-actions' }));
     const list = el('ol', { class: 'ccnt-sets__list' });
@@ -207,7 +223,18 @@ function mount(host, ctx) {
         const reply = snap.values.reply;
         const names = groupSources().sources.namesOf(gid, reply);
         const generated = groupSources().sources.coloursOf(gid, reply).generated;
-        return reply.groups.map((g, i) => ({ key: g.key, name: names[i], alt: generated[i] }));
+        // a group that is turned off is no group to choose (its cells are left out of every plot that uses the grouping)
+        const off = offOf(gid);
+        return reply.groups.map((g, i) => ({ key: g.key, name: names[i], alt: generated[i] })).filter((g) => !off.has(canonKey(g.key)));
+    }
+
+    /** The keys of the groups of grouping `gid` that are turned off, as `canonKey` text. */
+    function offOf(gid) {
+        const h = watches.get(gid);
+        const snap = h ? h.read() : null;
+        const reply = snap && snap.state === 'ready' && snap.values && snap.values.reply ? snap.values.reply : null;
+        const ord = reply ? groupSources().sources.orderOf(gid, reply) : null;
+        return new Set(ord ? ord.all.filter((g) => g.off).map((g) => canonKey(g.key)) : []);
     }
 
     function seenOf(gid) {
@@ -218,6 +245,7 @@ function mount(host, ctx) {
     const statesCtx = {
         exists: (pid) => !!panelOf(pid),
         labelledOf,
+        offOf,
         seenOf,
         titleOf: (gid) => titleOfPanel(gid)
     };
@@ -278,7 +306,8 @@ function mount(host, ctx) {
     function drawnSetOf(set) {
         if (!drawn.plot) return null;
         const at = drawn.sets.findIndex((s) => wireOf(s) === wireOf(set));
-        return at >= 0 ? drawn.plot.sets[at] : null;
+        // a set that is left out of the plot (its group is off) has no drawn set: sets carry their place in the config
+        return at >= 0 ? drawn.plot.sets.find((s) => s.index === at) || null : null;
     }
 
     // ---------------------------------------------------------------- commits
@@ -432,6 +461,7 @@ function mount(host, ctx) {
             }
             case 'levels': row.append(...levelsEditor(at, holder, structure)); break;
             case 'condition': row.append(...conditionEditor(at, holder, structure)); break;
+            case 'neighbors': row.append(...neighborsEditor(at, holder, structure)); break;
             default: row.append(...groupEditor(at, holder));
         }
         return [row, problemEl];
@@ -524,6 +554,33 @@ function mount(host, ctx) {
         value.addEventListener('change', take);
         queueMicrotask(setup);
         return [selector, op, value];
+    }
+
+    /** Neighbors of a cell: the grouping's Add factor picker (an obsp matrix and a cell), Enter or leaving the cell takes it. */
+    function neighborsEditor(at, holder, structure) {
+        const N = W.neighbors;
+        const keys = [...obspKeys(structure)];
+        const chosen = holder.source && holder.source.type === 'obsp' ? holder.source.key : keys[0] || '';
+        const key = el('select', { class: 'form-select form-select-sm', data: { field: 'matrix' }, aria: { label: N.matrix } },
+            ...keys.map((k) => option(k, k, { selected: k === chosen })));
+        const cell = el('input', { type: 'text', class: 'form-control form-control-sm ccnt-sets__cell', data: { field: 'cell' }, placeholder: N.cell,
+            autocomplete: 'off', spellcheck: 'false', aria: { label: N.cell }, value: (holder.source && holder.source.column) || '' });
+        const take = () => {
+            const name = cell.value.trim();
+            const why = !key.value ? N.needsMatrix : !name ? N.needsCell : '';
+            holder.problem = why;
+            const p = cell.closest('.ccnt-set__pop') && cell.closest('.ccnt-set__pop').querySelector('.ccnt-set__problem');
+            if (p) { p.textContent = why; p.hidden = !why; }
+            if (!why) apply(at, neighborsSet(key.value, name));
+        };
+        key.addEventListener('change', () => { if (cell.value.trim()) take(); });
+        cell.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); take(); } });
+        cell.addEventListener('change', take);
+        const focused = DataManager.getFocusedCell && DataManager.getFocusedCell();
+        const focusedName = typeof focused === 'string' ? focused : (focused && focused.name) || '';
+        const use = focusedName ? [el('button', { type: 'button', class: 'btn btn-sm btn-outline-secondary ccnt-sets__focused',
+            on: { click: () => { cell.value = focusedName; take(); } } }, N.useFocused)] : [];
+        return [key, cell, ...use];
     }
 
     function groupEditor(at, holder) {
@@ -668,9 +725,12 @@ function mount(host, ctx) {
         // what the row has to say beyond its line: a tag, the cells without a value, and for a deleted set Choose another
         const sub = el('div', { class: 'ccnt-set__sub', hidden: !(tag || counts.noValue) },
             el('span', { class: 'ccnt-set__tag', text: tag }), el('span', { class: 'ccnt-set__novalue', text: counts.noValue }));
-        if (row.state === 'deleted') sub.append(actionButton({ id: 'chooseAnother', label: W.buttons.chooseAnother }, i));
+        // what the set comes from: the source's type and name, under the set's own name (which may say something else)
+        const from = sourceLineOf(set);
+        li.append(el('div', { class: 'ccnt-set__source', title: W.sourceTitle, text: from }));
+        if (row.state === 'deleted' || row.state === 'off') sub.append(actionButton({ id: 'chooseAnother', label: W.buttons.chooseAnother }, i));
         li.append(sub);
-        const show = !!row.note && !!row.note.text && (showNotes || row.state === 'gone');
+        const show = !!row.note && !!row.note.text && (showNotes || row.state === 'gone' || row.state === 'off');
         li.append(noteBox(row.note || { text: '', actions: [] }, show, i));
         return li;
     }
@@ -716,11 +776,8 @@ function mount(host, ctx) {
         paintedFrom = from;
 
         // Add set
-        if (!addSelect.options.length) {
-            addSelect.append(option('', W.add), ...SET_KINDS.map((k) => option(k, W.kinds[k])));
-        }
-        addSelect.disabled = !add.ok;
-        addSelect.title = add.ok ? '' : add.reason;
+        addMenu.setDisabled(!add.ok, add.reason);
+        if (!add.ok) addMenu.close();
 
         // one line for several changes
         const many = states.summary;
@@ -771,12 +828,18 @@ function mount(host, ctx) {
             width() {
                 const plot = host.closest('.ccnt-panel') && host.closest('.ccnt-panel').querySelector('.ccnt-plot');
                 return plot && plot.clientWidth ? plot.clientWidth : undefined;
+            },
+            /** The plot's height in pixels: a Venn's labels fit its region at the plot's size, both ways. */
+            height() {
+                const plot = host.closest('.ccnt-panel') && host.closest('.ccnt-panel').querySelector('.ccnt-plot');
+                return plot && plot.clientHeight ? plot.clientHeight : undefined;
             }
         };
     }
 
     function destroy() {
         alive = false;
+        addMenu.destroy();
         for (const h of watches.values()) h.release();
         watches.clear();
         instances.delete(id);

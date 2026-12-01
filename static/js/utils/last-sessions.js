@@ -274,6 +274,11 @@ export function sessionLabel(entry, index = 0, now = new Date()) {
     return `${index === 0 ? 'Last session' : 'Earlier session'} (autosaved ${when})`;
 }
 
+/** The name a downloaded last session carries, as its file name and its `name`: "Last_session_autosaved_14-32". */
+export function lastSessionFileName(entry, index = 0, now = new Date()) {
+    return sessionLabel(entry, index, now).replace(/[():]/g, (c) => (c === ':' ? '-' : '')).replace(/,/g, '').replace(/\s+/g, '_');
+}
+
 /** "tahoe_95.6M.zarr, 4 panels". */
 export function sessionSummary(entry) {
     const panels = `${entry.panels} panel${entry.panels === 1 ? '' : 's'}`;

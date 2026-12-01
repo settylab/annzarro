@@ -139,6 +139,21 @@ COST_LIMITS: Dict[str, CostLimit] = {c.name: c for c in (
     _limit("obsp_source_max_cells", 1_000_000, 10_000_000,
            label="Cells for an obsp source",
            help="Most cells a dataset may have for one of its obsp rows to be used as a per-cell source."),
+    _limit("obsp_row_scan_max_entries", 200_000_000, 2_000_000_000,
+           label="Stored entries scanned for one obsp row",
+           help="Most stored entries of a column-compressed (csc) obsp matrix that are looked at to read one cell's "
+                "row for a large plot's colour; a matrix with more is refused (a row-compressed one reads the row "
+                "alone and is not limited by this)."),
+    _limit("moments_cache_mb", 64, 640,
+           label="Kept gene statistics, one file (MB)",
+           help="Most disk one layer's kept gene statistics may take (each gene's mean, SD and range over all cells, kept "
+                "so a z-score mean of a cell group does not read the whole layer again). A layer with more genes is "
+                "summed in fewer, larger chunk groups, so a changed chunk costs more to read again; a layer whose "
+                "genes alone need more cannot be kept and is refused."),
+    _limit("moments_cache_total_mb", 1024, 10240,
+           label="Kept gene statistics, all files (MB)",
+           help="Most disk the kept gene statistics of all layers and datasets may take together; the least recently "
+                "used file is removed first. A file limit above this is lowered to it."),
     _limit("cell_export_max", 1_000_000, 10_000_000, enforced="browser", group="browser",
            label="Cells per grouping export",
            help="Most cells a grouping's cell export (CSV) writes; it is built in the browser tab."),
@@ -175,6 +190,8 @@ def ordered(values: Mapping[str, Any]) -> Dict[str, Any]:
     out["ask_first_s"] = min(out["ask_first_s"], refuse)
     out["live_update_s"] = min(out["live_update_s"], out["ask_first_s"])
     out["partitionings"] = min(out["partitionings"], out["request_partitionings"])
+    if "moments_cache_mb" in out and "moments_cache_total_mb" in out:
+        out["moments_cache_mb"] = min(out["moments_cache_mb"], out["moments_cache_total_mb"])
     return out
 
 
@@ -233,6 +250,9 @@ def check(values: Mapping[str, Any], where: str = "limits") -> List[str]:
         if merged[low] > merged[high]:
             errors.append(f"Invalid {where}.{low}: {merged[low]:g} is above {where}.{high} ({merged[high]:g}); "
                           f"live_update_s <= ask_first_s <= refuse_s")
+    if merged["moments_cache_mb"] > merged["moments_cache_total_mb"]:
+        errors.append(f"Invalid {where}.moments_cache_mb: {merged['moments_cache_mb']} is above "
+                      f"{where}.moments_cache_total_mb ({merged['moments_cache_total_mb']})")
     if merged["partitionings"] > merged["request_partitionings"]:
         errors.append(f"Invalid {where}.partitionings: {merged['partitionings']} is above "
                       f"{where}.request_partitionings ({merged['request_partitionings']})")

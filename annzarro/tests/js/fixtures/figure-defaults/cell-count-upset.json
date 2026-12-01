@@ -1,0 +1,316 @@
+{
+ "data": [
+  {
+   "type": "bar",
+   "name": "intersections",
+   "xaxis": "x",
+   "yaxis": "y",
+   "x": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6
+   ],
+   "y": [
+    100,
+    200,
+    300,
+    400,
+    500,
+    600,
+    700
+   ],
+   "text": [
+    "100",
+    "200",
+    "300",
+    "400",
+    "500",
+    "600",
+    "700"
+   ],
+   "textposition": "outside",
+   "cliponaxis": false,
+   "hovertext": [
+    "in Table 1 only<br>100 cells (0.016 of 6,202 cells shown)",
+    "cell_type is T cell, NK only<br>200 cells (0.032 of 6,202 cells shown)",
+    "in Table 1 and cell_type is T cell, NK only<br>300 cells (0.048 of 6,202 cells shown)",
+    "Cd3e > 0.5 (logged_counts) only<br>400 cells (0.064 of 6,202 cells shown)",
+    "in Table 1 and Cd3e > 0.5 (logged_counts) only<br>500 cells (0.081 of 6,202 cells shown)",
+    "cell_type is T cell, NK and Cd3e > 0.5 (logged_counts) only<br>600 cells (0.097 of 6,202 cells shown)",
+    "in Table 1 and cell_type is T cell, NK and Cd3e > 0.5 (logged_counts)<br>700 cells (0.113 of 6,202 cells shown)"
+   ],
+   "hoverinfo": "text",
+   "customdata": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6
+   ],
+   "marker": {
+    "color": "#1f77b4"
+   }
+  },
+  {
+   "type": "scatter",
+   "mode": "markers",
+   "name": "out",
+   "xaxis": "x",
+   "yaxis": "y2",
+   "x": [
+    0,
+    0,
+    1,
+    1,
+    2,
+    3,
+    3,
+    4,
+    5
+   ],
+   "y": [
+    1,
+    2,
+    0,
+    2,
+    2,
+    0,
+    1,
+    1,
+    0
+   ],
+   "hoverinfo": "skip",
+   "marker": {
+    "size": 9,
+    "color": "#e6e6e6"
+   }
+  },
+  {
+   "type": "scatter",
+   "mode": "lines",
+   "name": "links",
+   "xaxis": "x",
+   "yaxis": "y2",
+   "x": [
+    2,
+    2,
+    null,
+    4,
+    4,
+    null,
+    5,
+    5,
+    null,
+    6,
+    6,
+    null
+   ],
+   "y": [
+    0,
+    1,
+    null,
+    0,
+    2,
+    null,
+    1,
+    2,
+    null,
+    0,
+    2,
+    null
+   ],
+   "hoverinfo": "skip",
+   "line": {
+    "width": 3,
+    "color": "#000000"
+   }
+  },
+  {
+   "type": "scatter",
+   "mode": "markers",
+   "name": "in",
+   "xaxis": "x",
+   "yaxis": "y2",
+   "x": [
+    0,
+    1,
+    2,
+    2,
+    3,
+    4,
+    4,
+    5,
+    5,
+    6,
+    6,
+    6
+   ],
+   "y": [
+    0,
+    1,
+    0,
+    1,
+    2,
+    0,
+    2,
+    1,
+    2,
+    0,
+    1,
+    2
+   ],
+   "hoverinfo": "skip",
+   "marker": {
+    "size": 9,
+    "color": "#000000"
+   }
+  },
+  {
+   "type": "bar",
+   "orientation": "h",
+   "name": "set sizes",
+   "xaxis": "x2",
+   "yaxis": "y2",
+   "x": [
+    1600,
+    1800,
+    2200
+   ],
+   "y": [
+    0,
+    1,
+    2
+   ],
+   "hovertext": [
+    "in Table 1<br>1,600 cells",
+    "cell_type is T cell, NK<br>1,800 cells",
+    "Cd3e > 0.5 (logged_counts)<br>2,200 cells"
+   ],
+   "hoverinfo": "text",
+   "marker": {
+    "color": [
+     "#0072B2",
+     "#E69F00",
+     "#009E73"
+    ],
+    "opacity": 0.85
+   }
+  }
+ ],
+ "layout": {
+  "paper_bgcolor": "#ffffff",
+  "plot_bgcolor": "#ffffff",
+  "font": {
+   "color": "#000000",
+   "size": 12,
+   "family": "\"Open Sans\", verdana, arial, sans-serif"
+  },
+  "showlegend": false,
+  "hovermode": "closest",
+  "height": 414,
+  "margin": {
+   "l": 16,
+   "r": 24,
+   "t": 24,
+   "b": 56
+  },
+  "bargap": 0.25,
+  "barmode": "overlay",
+  "xaxis": {
+   "domain": [
+    0.38,
+    1
+   ],
+   "anchor": "y2",
+   "visible": false,
+   "range": [
+    -0.5,
+    6.5
+   ],
+   "fixedrange": true,
+   "gridwidth": 1,
+   "showline": false
+  },
+  "yaxis": {
+   "title": {
+    "text": "Cells in region"
+   },
+   "type": "linear",
+   "rangemode": "tozero",
+   "gridcolor": "#e6e6e6",
+   "linecolor": "#000000",
+   "zerolinecolor": "#cccccc",
+   "domain": [
+    0.281437125749,
+    1
+   ],
+   "anchor": "x",
+   "gridwidth": 1,
+   "showline": false
+  },
+  "yaxis2": {
+   "domain": [
+    0,
+    0.197604790419
+   ],
+   "tickvals": [
+    0,
+    1,
+    2
+   ],
+   "ticktext": [
+    "in Table 1",
+    "cell_type is T cell, NK",
+    "Cd3e > 0.5 (logged_counts)"
+   ],
+   "autorange": "reversed",
+   "zeroline": false,
+   "showgrid": false,
+   "automargin": true,
+   "fixedrange": true,
+   "anchor": "x2",
+   "gridwidth": 1,
+   "showline": false
+  },
+  "xaxis2": {
+   "title": {
+    "text": "Cells in set"
+   },
+   "type": "linear",
+   "rangemode": "tozero",
+   "gridcolor": "#e6e6e6",
+   "linecolor": "#000000",
+   "zerolinecolor": "#cccccc",
+   "domain": [
+    0,
+    0.3
+   ],
+   "anchor": "y2",
+   "autorange": "reversed",
+   "gridwidth": 1,
+   "showline": false
+  },
+  "annotations": [],
+  "modebar": {
+   "bgcolor": "rgba(0, 0, 0, 0)",
+   "color": "rgba(0, 0, 0, 0.55)",
+   "activecolor": "#000000"
+  }
+ },
+ "config": {
+  "responsive": true,
+  "displaylogo": false
+ },
+ "legendShown": {
+  "entries": 0,
+  "shown": 0,
+  "more": 0,
+  "proxies": false
+ }
+}

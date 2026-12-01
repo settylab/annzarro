@@ -2,7 +2,7 @@
  "v": 1,
  "constants": {
   "focusedGene": "H2-Q7",
-  "focusedCell": "HSPC_Old_1#GAAGCCCGTGGCTCTG-1",
+  "focusedCell": "Mature_Young_2#TCAATTCAGTGAGGCT-1",
   "taxonomyId": "10090"
  },
  "layout": {
@@ -65,7 +65,7 @@
   "panelConfigs": {
    "gene-table-g": {
     "id": "gene-table-g",
-    "title": "Genes like H2-Q7 that rise in this HSC",
+    "title": "Genes like H2-Q7 that rise in this monocyte",
     "columns": [
      {
       "type": "var",

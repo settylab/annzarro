@@ -2,15 +2,18 @@
  * The recipe of a cell grouping and what is made of it: the versioned normaliser, the hash a result is cached under,
  * the names of the groups, and the request body (plan 1.6, PER-3, SHR-8 to SHR-12).
  *
- * A grouping's recipe is `{version, partitionings, separator?, small?, detect_above?, colors?, groupOverrides?}` (with
+ * A grouping's recipe is `{version, partitionings, separator?, small?, detect_above?, clip?, colors?, groupOverrides?}` (with
  * the retired `offered?, layers?` of decision 31 read as stored, never flagged) and a
  * partitioning (a factor; the count plot's inputs are the same shape) is `{source, levels?, rest?, labels?, binning?,
  * colors?}`. `colors` is how it is coloured (utils/grouping-colours.js): a factor's is `{palette?: string,
  * overrides?: {levelId: css}}`, a grouping's `{by?: factor index, palette?: string}` (`by` absent: the grouping's own
- * palette). `groupOverrides` is what the user set for single groups (operator decision 38): `[{name, label?, color?}]`,
+ * palette). `order` is the order of the final groups and a factor's `order` a rule (utils/order-schema.js,
+ * utils/grouping-order.js): display fields like the names and colours, no part of the hash. `groupOverrides` is what the user set for single groups (operator decision 38): `[{name, label?, color?, key?, off?}]`,
  * each keyed by the group's generated name (`generatedGroupNames`: its level labels joined by the separator), so it
  * applies only while a group of that name exists and stays stored, inactive, while none does (another dataset, another
- * factor, moved bins). Colours are drawn from the reply and the recipe now, never computed, so
+ * factor, moved bins); from 0.8.2 it also records the group's `key`: an entry that has one belongs to the group of that key,
+ * whatever the group is called, and places a group the data lacks (a custom group stays listed with 0 cells). `keep`, written by
+ * the builds before the two origins, is read and ignored. Colours are drawn from the reply and the recipe now, never computed, so
  * they are no part of the hash. It is stored without its defaults, with every unknown field kept, so an older build
  * opening a newer link loses nothing, and a recipe from before colours loads unchanged. After release 0.8.0 a change to
  * this schema needs a new version and a migration.
@@ -25,6 +28,8 @@
 import { VOCABULARY } from './vocabulary.js';
 import { normalizeBinning, effectiveBinning, levelLabels } from './binning.js';
 import { RESERVED, parseLevelId } from './level-id.js';
+import { groupOverridesOf } from './group-overrides.js';
+import { normalizeOrder, normalizeFactorOrder, overrideKeyFields, keyText } from './order-schema.js';
 import { isColourString } from './uns-palette.js';
 import { stableStringify } from './url-history.js';
 import { limit } from './limits.js';
@@ -45,7 +50,7 @@ export const GROUPING_LIMITS = Object.freeze({
 });
 
 /** The statistic ids a grouping can offer to its consumers (plan 1.6). */
-export const STATISTIC_IDS = Object.freeze(['zscore_mean', 'mean', 'fraction_of_cells', 'mean_expressing', 'sum', 'sd', 'count']);
+export const STATISTIC_IDS = Object.freeze(['zscore_mean', 'mean', 'mean_vs_rest', 'fraction_of_cells', 'mean_expressing', 'sum', 'sd', 'count']);
 /** Ids an old link, session or panel set may hold for a statistic: read as the current id, never written (aggregation-unify-080.md 13.3). */
 const STATISTIC_ALIASES = Object.freeze({ pct_expressing: 'fraction_of_cells' });
 /** `stat` under its current id. */
@@ -57,8 +62,8 @@ const DEFAULT_SMALL = Object.freeze({ threshold: 10, mode: 'keep' });
 const DEFAULT_SEPARATOR = ' | ';
 const SOURCE_FIELDS = ['type', 'key', 'column', 'layer'];
 const PARTITIONING_FIELDS = ['source', 'levels', 'rest', 'labels', 'binning', 'colors'];
-const GROUPING_FIELDS = ['version', 'partitionings', 'separator', 'small', 'offered', 'layers', 'detect_above', 'colors', 'groupOverrides'];
-const GROUP_OVERRIDE_FIELDS = ['name', 'label', 'color'];
+const GROUPING_FIELDS = ['version', 'partitionings', 'separator', 'small', 'offered', 'layers', 'detect_above', 'clip', 'colors', 'groupOverrides', 'order'];
+const GROUP_OVERRIDE_FIELDS = ['name', 'label', 'color', 'key', 'off', 'keep'];     // `keep` is known so it is never copied on: read, never written
 
 const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const unknownFields = (raw, known, into) => {
@@ -79,16 +84,19 @@ function colourMap(raw, bad, field) {
 }
 
 /**
- * `groupOverrides` in its stored form (decision 38): entries `{name, label?, color?}` with a non-empty name, a string
- * label and a valid colour, one per name (the last one given wins), unknown fields kept; an entry with nothing set beyond
- * its name is dropped. Null when none is left.
+ * `groupOverrides` in its stored form (decision 38, 0.8.2): entries `{name, label?, color?, key?, off?}` with a non-empty name, a
+ * string label, a valid colour, the `key` of the group the entry was set on and `off: true` (the group is turned off: a display
+ * fact, never in the hash; `false` is the same as absent); unknown fields kept. An entry with a key is
+ * valid whatever else it holds (a custom group); one with neither key, label nor colour is dropped. One entry per key (the
+ * last one given wins) and, for entries with no key, one per name. `keep`, written by an earlier 0.8.2 build, is accepted
+ * without a report and not returned. Null when none is left.
  */
 function normalizeGroupOverrides(raw, bad) {
     if (!Array.isArray(raw)) {
         bad('groupOverrides', 'bad_group_overrides');
         return null;
     }
-    const byName = new Map();
+    const entries = new Map();
     for (const entry of raw) {
         if (!isObject(entry) || typeof entry.name !== 'string' || !entry.name) {
             bad('groupOverrides', 'bad_group_overrides');
@@ -103,11 +111,17 @@ function normalizeGroupOverrides(raw, bad) {
             if (isColourString(entry.color)) out.color = entry.color;
             else bad('groupOverrides.color', 'bad_group_overrides');
         }
+        const fields = overrideKeyFields(entry, bad);
+        if (fields.key) out.key = fields.key;
+        if (fields.off && fields.key) out.off = true;
+        else if (fields.off) bad('groupOverrides.off', 'bad_group_overrides');      // a switch is found by its key
         unknownFields(entry, GROUP_OVERRIDE_FIELDS, out);
-        byName.delete(out.name);
-        if (Object.keys(out).length > 1) byName.set(out.name, out);
+        const id = out.key ? `k${keyText(out.key)}` : `n${out.name}`;
+        entries.delete(id);
+        if (out.key || out.label !== undefined || out.color !== undefined) entries.set(id, out);
     }
-    return byName.size ? [...byName.values()] : null;
+    const list = [...entries.values()];
+    return list.length ? list : null;
 }
 
 /**
@@ -257,6 +271,12 @@ export function normalizeGrouping(raw) {
         if (partitioning) out.partitionings.push(partitioning);
     }
     for (const p of out.partitionings) {
+        // a factor's order rule (never a list, none on a binned factor): validated here, not for a count plot's input,
+        // where `order` is an unknown field, kept and ignored
+        if (p.order !== undefined) {
+            const rule = normalizeFactorOrder(p.order, bad, !!p.binning);
+            if (rule) p.order = rule; else delete p.order;
+        }
         if (p.binning && p.binning.outside === 'exclude') {
             bad('binning.outside', 'exclude_in_grouping');
             delete p.binning.outside;
@@ -288,6 +308,11 @@ export function normalizeGrouping(raw) {
         if (typeof raw.detect_above !== 'number' || !Number.isFinite(raw.detect_above)) bad('detect_above', 'bad_detect_above');
         else if (raw.detect_above !== 0) out.detect_above = raw.detect_above;
     }
+    // the clip of the z-score mean (Methods ▾): a number above 0, or null for none; the default (10) is not stored
+    if (raw.clip !== undefined) {
+        if (raw.clip !== null && !(typeof raw.clip === 'number' && Number.isFinite(raw.clip) && raw.clip > 0)) bad('clip', 'bad_clip');
+        else if (raw.clip !== 10) out.clip = raw.clip;
+    }
     if (raw.colors !== undefined) {
         const colors = normalizeColors(raw.colors, bad, 'colors', true);
         if (colors) out.colors = colors;
@@ -295,6 +320,10 @@ export function normalizeGrouping(raw) {
     if (raw.groupOverrides !== undefined) {
         const overrides = normalizeGroupOverrides(raw.groupOverrides, bad);
         if (overrides) out.groupOverrides = overrides;
+    }
+    if (raw.order !== undefined) {
+        const order = normalizeOrder(raw.order, bad);
+        if (order) out.order = order;
     }
     return { recipe: unknownFields(raw, GROUPING_FIELDS, out), problems };
 }
@@ -393,7 +422,8 @@ export function defaultLabelMaps(recipe, reply, titleOf, generated = false) {
         const map = new Map();
         if (p.binning) for (const { id, label } of levelLabels(p.binning, info, name)) map.set(id, label);
         // a category the plot does not show (unticked) still has its name, which the checklist reads
-        for (const id of [...(info.levels || []), ...(info.categories || [])]) if (!map.has(id)) map.set(id, plainLabel(id, name, info));
+        // and a group of a grouping that no cell has, or that is off (only its order lists it), has its name too
+        for (const id of [...(info.levels || []), ...(info.categories || []), ...(Array.isArray(info.order) ? info.order : [])]) if (!map.has(id)) map.set(id, plainLabel(id, name, info));
         return { map, name, info };
     });
     const seen = new Map();
@@ -415,6 +445,23 @@ export function defaultLabelMaps(recipe, reply, titleOf, generated = false) {
 }
 
 const isCollected = (key) => key.length === 1 && key[0] === RESERVED.small;
+
+/**
+ * The default label of any level id of factor `i`, also one the reply does not list (a group the grouping knows and
+ * the data lacks): the label the reply's levels have, else the text its id carries (`plainLabel`).
+ * @returns {(i: number, id: string) => string}
+ */
+export function levelLabeller(recipe, reply, titleOf, generated = false) {
+    const maps = defaultLabelMaps(recipe, reply, titleOf, generated);
+    return (i, id) => {
+        const known = maps[i] && maps[i].get(id);
+        if (known !== undefined) return known;
+        const read = (reply.partitionings && reply.partitionings[i]) || { levels: [] };
+        const info = generated && read.generatedNames ? { ...read, names: read.generatedNames } : read;
+        const p = recipe.partitionings[i];
+        return plainLabel(id, p ? sourceName(p.source, titleOf) : '', info);
+    };
+}
 
 /**
  * Each group's key with its default level labels, the ones a user's rename and the separator leave alone. A consumer
@@ -446,18 +493,34 @@ export function groupNames(recipe, reply, titleOf) {
     const generated = generatedGroupNames(recipe, reply, titleOf);
     // what an inner grouping's groups are CALLED shows; what overrides are keyed by does not move with it
     const shown = joinedNames(recipe, reply, titleOf, false);
-    const labels = new Map((Array.isArray(recipe.groupOverrides) ? recipe.groupOverrides : [])
-        .filter((o) => typeof o.label === 'string' && o.label !== '').map((o) => [o.name, o.label]));
-    if (!labels.size) return shown;
-    const taken = new Set(shown.filter((_, i) => !labels.has(generated[i])));
+    const entries = groupOverridesOf(recipe, reply.groups, generated);
+    const labelOf = (i) => (entries[i] && typeof entries[i].label === 'string' && entries[i].label !== '' ? entries[i].label : null);
+    if (!entries.some((e, i) => labelOf(i) !== null)) return shown;
+    const taken = new Set(shown.filter((_, i) => labelOf(i) === null));
     return shown.map((name, i) => {
-        if (!labels.has(generated[i])) return name;
-        const label = labels.get(generated[i]);
+        const label = labelOf(i);
+        if (label === null) return name;
         let out = label;
         for (let n = 2; taken.has(out); n++) out = P.suffixed(label, n);
         taken.add(out);
         return out;
     });
+}
+
+/**
+ * The name of a group by its key, as `groupNames` names the real ones, for a group the reply does not have (an empty
+ * group the grouping knows): each level's label (a rename of it first, then its default label, then the text its id
+ * carries), joined by the separator. With `generated`, a level that is a group of another grouping is called by its
+ * generated name (what a group's own settings are keyed by).
+ * @returns {(key: string[]) => string}
+ */
+export function keyNamer(recipe, reply, titleOf, generated = false) {
+    const label = levelLabeller(recipe, reply, titleOf, generated);
+    const separator = recipe.separator === undefined ? DEFAULT_SEPARATOR : recipe.separator;
+    return (key) => key.map((id, i) => {
+        const renamed = recipe.partitionings[i] && recipe.partitionings[i].labels;
+        return (renamed && renamed[id]) || label(i, id);
+    }).join(separator);
 }
 
 /**

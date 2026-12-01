@@ -18,7 +18,7 @@ def test_every_panel_type_has_its_switch():
     assert {"cell-plot", "gene-plot", "cell-table", "gene-table", "gene-set"} <= set(types)
     for t in types:
         key = REGISTRY.get(f"panel.{t}.enabled")
-        assert key is not None and key.default is True and key.scope == "user" and key.combine == "restrict"
+        assert key is not None and key.default_value({}) is True and key.scope == "user" and key.combine == "restrict"
     assert {k.name for k in REGISTRY if k.name.startswith("panel.") and k.name.endswith(".enabled")} == \
         {f"panel.{t}.enabled" for t in types}
 

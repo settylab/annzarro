@@ -19,9 +19,12 @@
 import { VOCABULARY } from '../../utils/vocabulary.js';
 import { normalizeGrouping } from '../../utils/cell-grouping.js';
 import { CELL_COUNT, STATISTIC_INFO, statisticChoices, statisticLayerChoices, statisticPairAfter } from '../../utils/group-statistics.js';
-import { SCALINGS, MODE_INFO, modeShowsChannel, scalingGrade } from '../../utils/cell-gene-model.js';
+import { MODE_INFO, modeShowsChannel, scalingGrade } from '../../utils/cell-gene-model.js';
 import { loopReason } from '../../utils/panel-references.js';
 import { createAggregationButton } from '../../ui/aggregation-button.js';
+import { menuOptions, SAME_AS_COLOR_TEXT } from '../../utils/definitions.js';
+import { thresholdFields, openMethodsOf } from '../../utils/threshold-line.js';
+import { createPopover } from '../../ui/popover.js';
 import { createEntityCard } from '../../ui/entity-card.js';
 import { MEASURE_SYMBOLS } from '../../utils/aggregation-symbols.js';
 import { GROUP_AXIS, SAME_AS_COLOR, needsThreshold } from './sections.js';
@@ -53,7 +56,7 @@ export function axisChoices({ structure, self, groupings, loops }) {
         obs: categoricalColumns(structure),
         groupings: groupings.map((g) => {
             const disabled = !!loops(self, g.id);
-            return { id: g.id, title: g.title, disabled, reason: disabled ? loopReason(g.title, 'plot') : null };
+            return { id: g.id, title: g.title, open: g.open !== false, disabled, reason: disabled ? loopReason(g.title, 'plot') : null };
         })
     };
 }
@@ -147,26 +150,42 @@ function options(D, select, list) {
 function measureRow(D, which, label, on) {
     const { el } = D;
     let held = null;                // the model last painted: the button's entries and the threshold read it
+    let asking = false;             // the threshold box is open inside the menu (the action "Use a different level here…" or Change)
     const layer = el('select', { class: `form-select form-select-sm cgene-${which}-layer`, aria: { label: `${label}: layer` },
         on: { change: () => on.layer(which, layer.value) } });
-    const symbolOf = (value) => (value === SAME_AS_COLOR ? MEASURE_SYMBOLS.same : MEASURE_SYMBOLS[value]) || MEASURE_SYMBOLS.same;
+    const byValue = () => new Map(held.stats.map((e) => [e.value, e]));
     const button = createAggregationButton({
         label: `${label}: aggregation`, axis: which,
-        methods: () => (held ? { options: held.stats.map((e) => ({ value: e.value, name: e.label, symbol: symbolOf(e.value),
-            disabled: !!e.disabled, title: e.title || '' })), chosen: held.stat } : null),
+        // the list comes from the group family; this row supplies the grading of the layer it reads, and Height's "Same as Color"
+        methods: () => {
+            if (!held) return null;
+            const graded = byValue();
+            const same = graded.get(SAME_AS_COLOR);
+            return menuOptions('group', {
+                ids: held.stats.map((e) => e.value).filter((v) => v !== SAME_AS_COLOR), chosen: held.stat,
+                extras: same ? [{ value: SAME_AS_COLOR, name: same.label, symbol: MEASURE_SYMBOLS.same, definition: { short: SAME_AS_COLOR_TEXT, formula: '', notes: '' } }] : [],
+                grade: (id) => { const e = graded.get(id); return { disabled: !!e.disabled, reason: e.title || '', lapsed: !!e.lapsed }; },
+                nameOf: (id) => graded.get(id).label
+            });
+        },
         onPick: (value) => on.stat(which, value),
         // a threshold of the measure's own shows on the button: no setting hides behind a closed pop-over
         suffix: () => (held && held.threshold !== null && held.own !== null ? `>${held.own}` : ''),
+        note: () => (held && held.note) || '',
+        // Expressed above: a box where the plot owns it; over a grouping, the grouping's level as a line with its link, and an
+        // override of this measure's own (decision 35) as a second line (aggregation-hover-082.md 7.2)
         fields: () => {
             const m = held;
             if (!m || m.threshold === null) return [];
             const g = m.grouping;
-            // on a grouping axis the box overrides the grouping's Expressed above (decision 35): empty while it follows it
-            return [{ key: 'above', label: CG.sources.above, value: g && m.own === null ? '' : String(m.threshold),
-                placeholder: g ? CG.sources.thresholdAuto(g.value) : '',
-                title: !g ? CG.sources.thresholdHelp : m.own === null ? CG.sources.thresholdFollows(g.title, g.value) : CG.sources.thresholdOverrides(g.title, g.value) }];
+            return thresholdFields({
+                label: CG.sources.above, canOverride: true, own: m.own, asking, plainValue: String(m.threshold),
+                owner: g ? { title: g.title, value: g.value, open: g.id ? () => openMethodsOf(g.id) : null } : null,
+                on: { ask: () => { asking = true; button.repaintFields(); }, cancel: () => { asking = false; button.repaintFields(); },
+                    remove: () => { asking = false; on.above(which, ''); } }
+            });
         },
-        onField: (key, text) => on.above(which, text)
+        onField: (key, text) => { asking = false; on.above(which, text); button.repaintFields(); }
     });
     button.button.classList.add(`cgene-${which}`, 'cgene-agg');
     const element = el('label', { class: `cgene-field cgene-field--${which} cgene-measure` }, el('span', { class: 'cgene-field__label', text: label }),
@@ -177,6 +196,7 @@ function measureRow(D, which, label, on) {
         layer.hidden = !m.layers.length;
         if (m.layers.length) layer.value = m.layer;
         button.update();
+        button.repaintFields();
     }
     return { element, paint };
 }
@@ -186,14 +206,14 @@ function measureRow(D, which, label, on) {
  * `own` the measure's stored threshold or null; `grouping` `{title, value}` of the axis grouping, whose Expressed above a
  * measure with no threshold of its own follows (decision 35), or null on an obs axis.
  */
-export function measureModel({ spec, datasetLayers, kinds, threshold, grouping = null, consumer }) {
+export function measureModel({ spec, datasetLayers, kinds, threshold, grouping = null, consumer, note = '' }) {
     const own = typeof spec.detect_above === 'number' && Number.isFinite(spec.detect_above) ? spec.detect_above : null;
     return {
         stat: spec.stat, layer: spec.layer,
         stats: statisticList({ kinds, held: spec, consumer }),
         layers: layerList({ datasetLayers, kinds, stat: spec.stat, held: spec }),
         threshold: spec.stat !== CELL_COUNT && needsThreshold(spec.stat) ? threshold : null,
-        own, grouping
+        own, grouping, note
     };
 }
 
@@ -215,7 +235,7 @@ export function createControls({ D, model, on, sections, addGenes }) {
 
     const axisType = el('select', { class: 'form-select form-select-sm cgene-axis-type', aria: { label: 'Groups: source type' },
         on: { change: () => { typeShown = axisType.value; paintKeys(); } } });
-    options(D, axisType, [{ value: 'obs', label: 'obs' }, { value: GROUP_AXIS, label: VOCABULARY.sourceType.grouping }]);
+    options(D, axisType, [{ value: 'obs', label: 'obs' }, { value: GROUP_AXIS, label: VOCABULARY.aggregation.groupingEntry.entry }]);
     const axisKey = el('select', { class: 'form-select form-select-sm cgene-axis-key', aria: { label: `Groups: column or ${VOCABULARY.word.grouping}` },
         on: { change: onKey } });
 
@@ -223,17 +243,21 @@ export function createControls({ D, model, on, sections, addGenes }) {
     options(D, mode, MODE_INFO.map((m) => ({ value: m.value, label: m.label })));
 
     const color = measureRow(D, 'color', 'Color', on);
-    const scaleSel = el('select', { class: 'form-select form-select-sm cgene-scale', aria: { label: 'Scale' }, on: { change: () => on.scale(scaleSel.value) } });
-    let scaleFor = null;           // the Color statistic the options were graded for
-    const paintScale = (colorStat) => {
-        if (scaleFor === colorStat) return;
+    // Scale is the method menu of the scale family (ui/method-menu.js); this supplies the grading: the two z-scores are disabled
+    // under a z-score mean Color, with the reason
+    let scaleFor = 'mean';         // the Color statistic the entries are graded for
+    let scaleHeld = 'none';        // the scaling in force
+    const scaleMenu = createAggregationButton({
+        label: 'Scale', axis: 'scale', look: 'named',
+        methods: () => menuOptions('scale', { chosen: scaleHeld, grade: (id) => { const g = scalingGrade(id, scaleFor); return { disabled: !g.ok, reason: g.ok ? '' : g.reason }; } }),
+        onPick: (value) => on.scale(value)
+    });
+    scaleMenu.button.classList.add('cgene-scale');
+    const paintScale = (colorStat, scaling) => {
         scaleFor = colorStat;
-        options(D, scaleSel, SCALINGS.map((s) => {
-            const g = scalingGrade(s, colorStat);
-            return { value: s, label: CG.scaling[s], disabled: !g.ok, title: g.ok ? '' : g.reason };
-        }));
+        scaleHeld = scaling;
+        scaleMenu.update();
     };
-    paintScale('mean');
     const size = measureRow(D, 'size', 'Size', on);
     // the 3D bars' height (UX 6b, WP-12): its statistic select starts with Same as Color; shown while 3D is on
     const height = measureRow(D, 'height', CG.view3d.height, on);
@@ -246,7 +270,7 @@ export function createControls({ D, model, on, sections, addGenes }) {
     // together, then the section list, one line to a section
     const head = el('div', { class: 'cgene-group cgene-group--head', role: 'group', aria: { label: 'Plot setup' } },
         el('div', { class: 'cgene-row' }, field('Groups', el('span', { class: 'cgene-axis' }, axisType, axisKey)), field('Mode', mode),
-            color.element, size.element, field('Scale', scaleSel), height.element, addGenes));
+            color.element, size.element, field('Scale', scaleMenu.button), height.element, addGenes));
     const genes = el('div', { class: 'cgene-genes' }, sections);
     // Swap axes is a panel action of the shared plot toolbar (panels/cell-gene.js puts it there, after 3D; operator,
     // 2026-11-23: in a group of its own it was often pushed onto a line by itself); the slot is options.js's fallback
@@ -271,14 +295,16 @@ export function createControls({ D, model, on, sections, addGenes }) {
             for (const c of m.choices.obs) axisKey.appendChild(el('option', { value: c, text: c }));
         } else {
             for (const g of m.choices.groupings) {
-                const o = el('option', { value: g.id, text: g.title, title: g.reason || undefined });
+                const o = el('option', { value: g.id, text: g.open === false ? VOCABULARY.aggregation.groupingEntry.closed(g.title) : g.title, title: g.reason || undefined });
                 if (g.disabled) o.disabled = true;
                 axisKey.appendChild(o);
             }
-            axisKey.appendChild(el('option', { value: NEW_GROUPING, text: 'New grouping…' }));
+            axisKey.appendChild(el('option', { value: NEW_GROUPING, text: VOCABULARY.aggregation.groupingEntry.newGrouping }));
         }
         if (chosen && ![...axisKey.options].some((o) => o.value === chosen)) {
-            axisKey.insertBefore(el('option', { value: chosen, text: `${chosen} (not in this dataset)` }), axisKey.firstChild);
+            // a grouping that is gone is named by the title it had; a column the dataset lacks keeps its own words
+            const held = type === 'obs' ? `${chosen} (not in this dataset)` : VOCABULARY.aggregation.groupingEntry.deleted((m.axis && m.axis.label) || chosen);
+            axisKey.insertBefore(el('option', { value: chosen, text: held }), axisKey.firstChild);
         }
         axisKey.value = chosen;
     }
@@ -292,8 +318,7 @@ export function createControls({ D, model, on, sections, addGenes }) {
         size.element.hidden = !modeShowsChannel(m.mode, 'size');
         if (m.height) height.paint(m.height);
         height.element.hidden = !m.height || !m.view3d;
-        paintScale(m.color.stat);      // the two z-scores are disabled under a z-score mean Color, with the reason
-        scaleSel.value = m.scale;
+        paintScale(m.color.stat, m.scale);      // the two z-scores are disabled under a z-score mean Color, with the reason
         swap.setAttribute('aria-pressed', m.swap ? 'true' : 'false');
         swap.classList.toggle('active', !!m.swap);
     }
@@ -305,56 +330,28 @@ export function createControls({ D, model, on, sections, addGenes }) {
 
 /**
  * Add genes ▾ (UX 3.2): the signatures and gene tables under their headings, then New signature….
- * @param {{D: Object, id: string, sources: () => Array<{heading: string, items: Array<{id: string, title: string}>}>,
+ * @param {{D: Object, sources: () => Array<{heading: string, items: Array<{id: string, title: string}>}>,
  *   on: {add: (id: string) => void, newSignature: () => void}}} opts
  */
-export function createAddGenes({ D, id, sources, on }) {
+export function createAddGenes({ D, sources, on }) {
     const { el } = D;
-    let open = false;
-    const button = el('button', { type: 'button', class: 'btn btn-sm btn-outline-primary cgene-add',
-        aria: { haspopup: 'menu', expanded: 'false', controls: `cgene-add-menu-${id}` }, on: { click: () => toggle() } }, 'Add genes ▾');
-    const menu = el('div', { class: 'cgene-add-menu', id: `cgene-add-menu-${id}`, role: 'menu', hidden: true, on: { keydown: onMenuKey } });
-    const element = el('div', { class: 'cgene-add-wrap' }, button, menu);
+    const button = el('button', { type: 'button', class: 'btn btn-sm btn-outline-primary cgene-add' }, 'Add genes ▾');
+    const element = el('div', { class: 'cgene-add-wrap' }, button);
 
-    function item(text, run) {
-        return el('button', { type: 'button', role: 'menuitem', class: 'cgene-add-item', on: { click: () => { close(); run(); } } }, text);
-    }
+    // a body-level pop-over (ui/popover.js), as the other menus are: the panel's scrolling controls cannot clip it
+    const pop = createPopover({ anchor: button, name: 'add-genes', title: 'Add genes', menu: true,
+        render: (body) => {
+            const item = (text, run) => el('button', { type: 'button', role: 'menuitem', class: 'cgene-add-item', on: { click: () => run() } }, text);
+            for (const group of sources()) {
+                if (!group.items.length) continue;
+                body.appendChild(el('div', { role: 'group', class: 'cgene-add-group', aria: { label: group.heading } },
+                    el('div', { class: 'az-menu-title', aria: { hidden: 'true' }, text: group.heading }),
+                    group.items.map((s) => item(s.title, () => on.add(s.id)))));
+            }
+            body.appendChild(item('New signature…', () => on.newSignature()));
+        } });
 
-    function paint() {
-        D.clear(menu);
-        for (const group of sources()) {
-            if (!group.items.length) continue;
-            menu.appendChild(el('div', { role: 'group', class: 'cgene-add-group', aria: { label: group.heading } },
-                el('div', { class: 'cgene-add-heading', aria: { hidden: 'true' }, text: group.heading }),
-                group.items.map((s) => item(s.title, () => on.add(s.id)))));
-        }
-        menu.appendChild(item('New signature…', () => on.newSignature()));
-        menu.hidden = !open;
-        button.setAttribute('aria-expanded', open ? 'true' : 'false');
-    }
-
-    function toggle() {
-        open = !open;
-        paint();
-        if (open) { const first = menu.querySelector('[role="menuitem"]'); if (first) first.focus(); }
-    }
-
-    function close() {
-        if (!open) return;
-        open = false;
-        paint();
-    }
-
-    function onMenuKey(e) {
-        const items = [...menu.querySelectorAll('[role="menuitem"]')];
-        const i = items.indexOf(document.activeElement);
-        if (e.key === 'Escape') { close(); button.focus(); e.preventDefault(); e.stopPropagation(); }
-        else if (e.key === 'ArrowDown') { (items[(i + 1) % items.length] || button).focus(); e.preventDefault(); }
-        else if (e.key === 'ArrowUp') { (items[(i - 1 + items.length) % items.length] || button).focus(); e.preventDefault(); }
-        else if (e.key === 'Tab') close();
-    }
-
-    return { element, close, paint };
+    return { element, open: () => pop.open(), destroy: () => pop.destroy() };
 }
 
 const SECTION_OPS = Object.freeze([

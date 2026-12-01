@@ -34,10 +34,7 @@
  *                     cannot be chosen, its reason the title. `adopt` ({column, layer}) is set when the setting holds
  *                     none, so it starts there. A provider without one has no third menu
  *   layered           optional: a setting keeps a `layer` of its own (another source drops it)
- *   statMenu          optional, for a provider whose third select is a choice of cells (a group): (setting) => {options,
- *                     chosen}, a select between the third and the layer, for the setting's `stat`. With it the provider
- *                     has `settingAfter`
- *   settingAfter      optional, with statMenu: (setting, touched: 'column'|'stat'|'layer', value) => the fields to write
+ *   settingAfter      optional, with `aggregate` (a provider of statistics of a group): (setting, touched: 'column'|'stat'|'layer', value) => the fields to write
  *                     into the setting (`undefined` removes one) and `say`, the move of the other select said once
  *   readsCellSubset   optional: a setting of it is made over the cells shown, so a change of the cell subset changes it
  *                     (a Gene Plot's colour is otherwise read along the genes)
@@ -56,6 +53,8 @@
  *                     those ranks themselves, with no labels: then `groupNames` names each colour's legend entry.
  *                     `missingLabel`, optional: what the legend calls the points without a category ('Not in any
  *                     group'); 'NA' when not given
+ *                     `hide`, optional: a Uint8Array, 1 for a point the plot leaves out (a grouping's cells of a group that is
+ *                     turned off), and `hideInfo` `{groups, cells, title}` for what the strip says of them
  *                     It names what it read in the setting: `label` (the entity's title, kept for when it is
  *                     gone) and, when the title has two lines, `labelFull` (joined by '\n'); titles read them, as
  *                     they cannot reach the page. A series that cannot be drawn yet throws SourceUnavailable
@@ -128,9 +127,9 @@ export function isProviderType(type) {
 
 /** What a large plot draws of the built-in sources, per axis (large-plot.js); a provider says it in `largeAxes`. */
 const LARGE_BUILT_IN = Object.freeze({
-    x: Object.freeze(['obsm', 'obs', 'layer']),
-    y: Object.freeze(['obsm', 'obs', 'layer']),
-    color: Object.freeze(['obsm', 'obs', 'layer', 'none'])
+    x: Object.freeze(['obsm', 'obs', 'layer', 'obsp']),
+    y: Object.freeze(['obsm', 'obs', 'layer', 'obsp']),
+    color: Object.freeze(['obsm', 'obs', 'layer', 'obsp', 'none'])
 });
 
 /**
@@ -206,7 +205,7 @@ export class SourceUnavailable extends Error {
 export function plotSeries(series) {
     if (series.type !== 'categorical') {
         return { values: series.values, type: series.type, categories: null, coverage: series.coverage, rankOf: null, ranked: false,
-            groupNames: null, colours: null, missingLabel: null };
+            groupNames: null, colours: null, missingLabel: null, hide: null, hideInfo: null, legendRank: null, ids: null };
     }
     const { codes, MISSING } = series;
     // ranked codes have no labels: each point's value is its rank, as the plot's own ranked categories are
@@ -214,5 +213,6 @@ export function plotSeries(series) {
     const categories = ranked ? null : series.categories;
     const values = series.values || Array.from(codes, c => (c === MISSING ? null : ranked ? c : categories[c]));
     return { values, type: 'categorical', categories, coverage: series.coverage, rankOf: series.rankOf || null,
-        ranked, groupNames: series.groupNames || null, colours: series.colours || null, missingLabel: series.missingLabel || null };
+        ranked, groupNames: series.groupNames || null, colours: series.colours || null, missingLabel: series.missingLabel || null,
+        hide: series.hide || null, hideInfo: series.hideInfo || null, legendRank: series.legendRank || null, ids: series.ids || null };
 }

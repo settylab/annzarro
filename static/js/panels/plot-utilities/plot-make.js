@@ -1,4 +1,6 @@
 import { DEFAULT_FONT } from '../../utils/fonts.js';
+import { sweepStaleRecords } from '../../utils/host-binding.js';
+import { escapeHtml } from '../../utils/escape-html.js';
 import { strongOnTopKey, plotlyColorscale } from '../../utils/color-scales.js';
 import { DataManager } from '../../data-manager.js';
 import { outsideDetail } from '../../utils/subset.js';
@@ -28,6 +30,7 @@ import { colourKind, isOutOfMemory, isNetworkFailure, loadFailureText, MEMORY_AD
 import { selectionOnCells, staleText } from '../../utils/closed-table.js';
 import { TableResolver, describeUnresolved } from '../../utils/table-resolver.js';
 import { colourTitle } from '../../utils/plot-titles.js';
+import { plotlyText } from '../../utils/escape-html.js';
 import { sourceKeyMissing } from '../../utils/structure-keys.js';
 import { NO_HOVER } from './hover-columns.js';
 import { getSource, hoverSources, plotSeries } from '../../utils/source-registry.js';
@@ -544,6 +547,17 @@ export async function loadAxisData(settings, plotType = null, plotContainer = nu
                 rankOf: null, ranked: true, groupNames };
             }
           }
+        } else if (type === 'obs' && (axis === 'x' || axis === 'y' || axis === 'z')) {
+          // a categorical column on an axis lies in the column's own category order (plot-utilities/grouping-look.js axisOrder):
+          // the list comes with the values, asked for only up to the colour-group limit, and the structure it is counted from is held
+          let structure = null;
+          try {
+            structure = await DataManager.getDatasetStructure(datasetPath);
+          } catch {
+            structure = null;
+          }
+          const count = categoryCount(structure, type, key);
+          if (count !== null && !grouped(count)) categoriesWanted = 'all';
         }
         // Colour groups (utils/categories.js): each point's category's rank
         // over the WHOLE column, so a category's colour does not depend on
@@ -876,6 +890,8 @@ export async function loadDataAndCreatePlot(container, plotContainer, settings, 
     }
     // a load that was cancelled before has its tag until a new one starts
     setStatusTag(plotContainer, 'cancelled', null);
+    // a source this plot no longer reads says nothing over it (a refusal never changes, so it would stay)
+    sweepStaleRecords(plotContainer);
     
     // Determine if this is a gene or cell plot based on settings
     const isGenePlot = data.entities == 'genes'
@@ -1050,6 +1066,7 @@ export async function loadDataAndCreatePlot(container, plotContainer, settings, 
           // The regular path cannot draw this many points (the tab runs out
           // of memory). Say what is not available and keep any plot drawn.
           if (Array.isArray(plotContainer.data) && plotContainer.data.length) {
+            plotContainer.__azRefused = true;     // a change to any setting draws again (plot-update.js updatePlotElements)
             setStatusTag(plotContainer, 'refused', { text: 'Not drawn: see why', severity: 'warning',
               title: refusal, pop: { text: refusal, actions: [['subset-regular', 'Subset\u2026']] } });
           } else {
@@ -1058,6 +1075,7 @@ export async function loadDataAndCreatePlot(container, plotContainer, settings, 
           }
           return;
         }
+        plotContainer.__azRefused = false;
         setStatusTag(plotContainer, 'refused', null);
         await createLargePlot(plotContainer, settings, data, container, id, signal);
         drawn = true;
@@ -1078,6 +1096,7 @@ export async function loadDataAndCreatePlot(container, plotContainer, settings, 
     if (plotContainer.__isLarge && plotContainer._fullLayout) plotContainer.__releaseBeforeDraw = true;
     plotContainer.__isLarge = false;
     cancelIndexBuild(plotContainer);
+    plotContainer.__azRefused = false;
     setStatusTag(plotContainer, 'refused', null);
     setStatusTag(plotContainer, 'large', null);
     setStatusTag(plotContainer, 'focus', null);
@@ -1207,10 +1226,16 @@ export async function loadDataAndCreatePlot(container, plotContainer, settings, 
           // a provider's own colours, one per category (a grouping's); the dataset's are read from uns at the draw
           data.colorColours = colorData.colours || null;
           data.colorRankOf = colorData.rankOf || null;
+          // each category's place in the legend, a grouping's display order (null: the order the categories came in)
+          data.colorLegendRank = colorData.legendRank || null;
+          data.colorIds = colorData.ids || null;
           data.colorRanked = !!colorData.ranked;
           data.colorGroupNames = colorData.groupNames || null;
           // what the legend calls the points without a category: a provider's own words ('Not in any group'), else 'NA'
           data.colorMissingLabel = colorData.missingLabel || null;
+          // the cells of a group that is turned off in the grouping are not drawn: 1 = leave out (createFilterMask)
+          data.colorHide = colorData.hide || null;
+          data.colorHideInfo = colorData.hideInfo || null;
           data.colorCoverage = colorData.coverage || null;
           // Update any color control UI in the container.
           updateColorControlsVisibility(container, data.colorType, id);
@@ -1275,7 +1300,13 @@ export async function loadDataAndCreatePlot(container, plotContainer, settings, 
     // Validate that x and y axes have data.
     if (data.x && data.x.values && data.x.values.length > 0 &&
         data.y && data.y.values && data.y.values.length > 0) {
-      console.log(`Creating plot with ${data.x.values.length} data points`);
+      // Taken now: `data` is the panel's one object, and a newer load of the panel wipes and refills it
+      // (above) while this one is in the awaits below.
+      const nDrawn = data.x.values.length;
+      console.log(`Creating plot with ${nDrawn} data points`);
+      // True once a newer load (it aborted this one's signal), or a closing panel, has taken `data` over: its
+      // series are no longer this load's, and the newer load draws and finishes the plot (steps below included).
+      const superseded = () => (signal && signal.aborted) || data.generation !== generation;
       data.hoverExtra = await loadHoverColumns(settings, isGenePlot ? 'genes' : 'cells', plotContainer, signal);
       if (signal && signal.aborted) {
         throw new DOMException('Plot creation aborted', 'AbortError');
@@ -1283,11 +1314,15 @@ export async function loadDataAndCreatePlot(container, plotContainer, settings, 
       await createPlot(container, plotContainer, settings, data, id, isFirstLoad);
       drawn = true;
       plotContainer.__azDrawnDataset = DataManager.getCurrentDataset();
+      if (superseded()) return;
       await applyHoverInfo(plotContainer, data, settings);
+      if (superseded()) return;
       await applyLogColorbar(plotContainer, data, settings);
+      if (superseded()) return;
       await sortTracesByColor(plotContainer, settings);
+      if (superseded()) return;
       updateColorControlsVisibility(container, data.colorType, id);
-      if (!isGenePlot) recordLoad({ n: data.x.values.length, seconds: (performance.now() - started) / 1000 });
+      if (!isGenePlot) recordLoad({ n: nDrawn, seconds: (performance.now() - started) / 1000 });
     } else {
       console.error('Insufficient data for plotting');
       const nx = data.x && data.x.values ? data.x.values.length : 0;
@@ -1334,9 +1369,9 @@ export async function loadDataAndCreatePlot(container, plotContainer, settings, 
           
           // Create a more user-friendly error message
           if (type && key) {
-            errorDetails = `<br><br><strong>Failed data:</strong> ${type} "${key}"`;
+            errorDetails = `<br><br><strong>Failed data:</strong> ${escapeHtml(type)} "${escapeHtml(key)}"`;
             if (column) {
-              errorDetails += `, column "${column}"`;
+              errorDetails += `, column "${escapeHtml(column)}"`;
             }
             
             // Add potential solutions based on the error type
@@ -1771,8 +1806,8 @@ export async function applyHoverInfo(plotContainer, data, settings) {
     const ids = Array.isArray(trace.customdata) ? trace.customdata : trace.text;
     const hovertext = rowOf || labels ? ids.map((name, j) => {
       const r = rowOf ? rowOf.get(name) : undefined;
-      const own = labels ? `<br>${labels[j]}` : '';
-      return own + (r === undefined ? '' : extra.map(e => `<br>${e.label}: ${formatHoverValue(e.values[r])}`).join(''));
+      const own = labels ? `<br>${plotlyText(labels[j])}` : '';
+      return own + (r === undefined ? '' : extra.map(e => `<br>${plotlyText(e.label)}: ${plotlyText(formatHoverValue(e.values[r]))}`).join(''));
     }) : null;
     // A restyle recomputes the whole figure (1.3 s at 1M points with a
     // colour each): only traces whose hover changes are restyled.
@@ -2008,6 +2043,7 @@ export function createFilterMask(data, settings) {
     zNaN: 0,
     colorNaN: 0,
     colorOutliers: 0,
+    offHidden: 0,
     tableFiltered: 0,
     total: data.x?.values?.length || 0,
     filtered: 0,
@@ -2151,8 +2187,21 @@ export function createFilterMask(data, settings) {
     filterStats.colorNaN = colorValidMask.filter(keep => !keep).length;
   }
 
+  // The cells of a group that is turned off in a grouping this plot uses as its colour or an axis are not drawn
+  // (utils/group-shown-codes.js hiddenCells): a mask of its own, counted apart from Hide NaN's
+  const hides = [data.colorHide, data.x && data.x.hide, data.y && data.y.hide, settings.z && data.z && data.z.hide].filter((h) => h && h.length === totalPts);
+  let offMask = null;
+  if (hides.length) {
+    offMask = new Array(totalPts);
+    for (let i = 0; i < totalPts; i++) { let keep = true; for (let h = 0; h < hides.length && keep; h++) keep = !hides[h][i]; offMask[i] = keep; }
+    filterStats.offHidden = offMask.filter((k) => !k).length;
+    filterStats.offInfo = (data.colorHideInfo && data.colorHide ? data.colorHideInfo : null)
+      || [data.x, data.y, data.z].map((a) => a && a.hide && a.hideInfo).find(Boolean) || null;
+  }
+
   // 5. Gather only the masks we need for explicit filtering
   const masks = [xMask, yMask];
+  if (offMask) masks.push(offMask);
   if (zMask) masks.push(zMask);
   
   // Only apply these filters if the corresponding settings are enabled
@@ -2181,7 +2230,7 @@ export function createFilterMask(data, settings) {
 
   // 8. Each hidden point once, under the first reason that applies, so the
   // reasons the panel names add up to `filtered` (classifyFilterStats)
-  const only = { coords: 0, table: 0, nan: 0, outliers: 0 };
+  const only = { coords: 0, table: 0, nan: 0, outliers: 0, off: 0 };
   const table = tableFilterMask && removesOthers ? tableFilterMask : null;
   const nan = colorValidMask && settings.hideNaN ? colorValidMask : null;
   const outliers = colorRangeMask && settings.hideOutliers ? colorRangeMask : null;
@@ -2191,6 +2240,7 @@ export function createFilterMask(data, settings) {
     else if (table && !table[i]) only.table++;
     else if (nan && !nan[i]) only.nan++;
     else if (outliers && !outliers[i]) only.outliers++;
+    else if (offMask && !offMask[i]) only.off++;
   }
   filterStats.exclusive = only;
 
@@ -2934,7 +2984,8 @@ export async function createPlot(container, plotContainer, settings, data, id, i
   
   // Apply the filter mask only if explicit filtering is enabled
   let filteredData = data;
-  if (settings.hideNaN || settings.hideOutliers || data.tableFilterUnresolved) {
+  // (the cells of a group turned off in a grouping the plot uses are dropped the same way: filterStats.offHidden)
+  if (settings.hideNaN || settings.hideOutliers || data.tableFilterUnresolved || filterStats.offHidden > 0) {
     filteredData = applyFilterMask(data, indexMask);
   }
   // what this graph was drawn for: an incremental update would not undo a filter that was not applied

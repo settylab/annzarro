@@ -96,8 +96,10 @@ test('the override box\'s model: empty while it follows the grouping, which it n
     const obs = C.measureModel({ ...base, spec: { stat: 'fraction_of_cells', layer: 'counts' }, threshold: 0 });
     assert.equal(obs.grouping, null, 'an obs axis has no grouping to follow');
     const W = VOCABULARY.cellGene.sources;
-    assert.equal(W.thresholdAuto(1), 'auto (grouping: 1)');
-    assert.equal(W.thresholdOverrides('Grouping 1', 0), 'Overrides Grouping 1 (above 0). Clear to follow it.');
+    assert.equal(W.thresholdAuto(1, 'Grouping 1'), '1 (Grouping 1)');
+    assert.equal(W.thresholdSetIn('Grouping 1', 0.5), "Expressed above 0.5, set in Grouping 1's Methods.");
+    assert.equal(W.thresholdHere(1, 'Grouping 1', 0.5), 'Expressed above 1 here (Grouping 1 uses 0.5).');
+    assert.deepEqual([W.thresholdOther, W.thresholdChange, W.thresholdRemove], ['Use a different level here\u2026', 'Change', 'Remove']);
 });
 
 test('a new plot\'s Size stores no threshold: it follows the grouping (decision 35)', () => {

@@ -1,6 +1,7 @@
 import { listAvailableColormaps } from './colors.js';
 import { setupAxisSelector, typeChoices, updateTableFilterSelect, chooseDefaultAxes, showPointStyle, showScalePreview, UNS_PALETTE_LABEL } from './panel-ui-update.js';
 import { scaleOptionLabel } from '../../utils/color-scales.js';
+import { createMapPicker } from '../../ui/map-picker.js';
 import { colorBoundToData } from '../../utils/array-stats.js';
 import { Config } from '../../config.js';
 import { DataManager } from '../../data-manager.js';
@@ -12,7 +13,7 @@ import { syncControlsWithDataset } from '../../utils/controls-visibility.js';
 import { populateHoverSelect } from './hover-columns.js';
 import { noDatasetScreenHtml } from '../../utils/no-dataset-screen.js';
 import { escapeHtml } from '../../utils/safe-markdown.js';
-import { SLIDER_STEPS, opacityScale, trackValue } from '../../utils/slider-scales.js';
+import { SLIDER_STEPS, opacityScale, pointSizeScale, trackValue } from '../../utils/slider-scales.js';
 
 // Create array of discrete color scales
 const COLOR_SCALES = (Config && Config.DEFAULTS && Config.DEFAULTS.COLOR_SCALES) || ['Portland'];
@@ -60,9 +61,10 @@ export function populateColormapSelectorGrouped(selectElement, colormapGroups, s
  *   the panel type, and the roles the row's source fills (['x'], ['color'])
  * @param {string} [attrs]
  */
-function axisRow(axis, label, id, { plotType, roles }, attrs = 'class="axis-selector-container ctl-row"') {
+function axisRow(axis, label, id, { plotType, consumer, roles }, attrs = 'class="axis-selector-container ctl-row"') {
   const rowAttrs = attrs.startsWith('class=') ? attrs : `class="axis-selector-container ctl-row" ${attrs}`;
-  const types = typeChoices(plotType, roles)
+  // a Cell Plot's rows end with the `grouping` entry, as setupAxisSelector fills them (a hidden z row is not set up until 3D is on)
+  const types = typeChoices(plotType, roles, consumer === 'cell-plot')
     .map(c => `<option value="${escapeHtml(c.value)}">${escapeHtml(c.text)}</option>`).join('');
   return `
             <div ${rowAttrs}>
@@ -117,9 +119,9 @@ export function createPanelStructure(container, id, settings, { plotType, consum
 
           <!-- How the colour is drawn; hidden for a constant colour -->
           <div class="ctl-group ctl-colour color-range-controls" id="color-range-container-${id}" style="display:none;"
-               role="group" aria-label="Colour scale">
+               role="group" aria-label="Color scale">
             <div class="ctl-row">
-              <label id="numerical-color-label-${id}" class="numerical-color-label ctl-label" for="color-scale-${id}">Map</label>
+              <label id="numerical-color-label-${id}" class="numerical-color-label ctl-label" for="color-scale-button-${id}">Map</label>
               <label id="categorical-color-label-${id}" class="categorical-color-label ctl-label" for="category-palette-${id}" style="display:none;">Palette</label>
               <div class="ctl-field">
                 <select class="form-select form-select-sm color-palette-selector" id="color-scale-${id}">
@@ -127,7 +129,7 @@ export function createPanelStructure(container, id, settings, { plotType, consum
                     <option value="${scale}" ${scale === settings.colorScale ? 'selected' : ''}>${scaleOptionLabel(scale)}</option>
                   `).join('')}
                 </select>
-                <span class="color-scale-preview" id="color-scale-preview-${id}" aria-hidden="true"></span>
+                <span class="az-map-picker-host" id="color-scale-picker-${id}"></span>
                 <select class="form-select form-select-sm category-palette-selector" id="category-palette-${id}" style="display:none;">
                   <option value="">Loading palettes...</option>
                   <!-- Options populated by external logic -->
@@ -140,19 +142,19 @@ export function createPanelStructure(container, id, settings, { plotType, consum
                 <div class="color-min-slider-container ctl-row ctl-slider">
                   <label class="ctl-label" for="color-min-${id}">Min</label>
                   <input type="range" class="form-range" id="color-min-slider-${id}" min="0" max="${SLIDER_STEPS}" step="1" value="0" title="Percentile of the coloured values" aria-label="Colour minimum (percentile)">
-                  <input type="number" class="form-control form-control-sm" id="color-min-${id}" value="${colorBoundToData(settings.colorMin, !!settings.color?.log) ?? 0}">
+                  <input type="number" class="form-control form-control-sm" id="color-min-${id}" value="${escapeHtml(colorBoundToData(settings.colorMin, !!settings.color?.log) ?? 0)}">
                 </div>
                 <div class="color-max-slider-container ctl-row ctl-slider">
                   <label class="ctl-label" for="color-max-${id}">Max</label>
                   <input type="range" class="form-range" id="color-max-slider-${id}" min="0" max="${SLIDER_STEPS}" step="1" value="${SLIDER_STEPS}" title="Percentile of the coloured values" aria-label="Colour maximum (percentile)">
-                  <input type="number" class="form-control form-control-sm" id="color-max-${id}" value="${colorBoundToData(settings.colorMax, !!settings.color?.log) ?? 100}">
+                  <input type="number" class="form-control form-control-sm" id="color-max-${id}" value="${escapeHtml(colorBoundToData(settings.colorMax, !!settings.color?.log) ?? 100)}">
                 </div>
               </div>
             </div>
 
             <div class="color-log-hint small" id="color-log-hint-${id}" role="status" hidden></div>
 
-            <div class="btn-toolbar ctl-toggles" role="toolbar" aria-label="Colour scale options">
+            <div class="btn-toolbar ctl-toggles" role="toolbar" aria-label="Color scale options">
               <div class="ctl-toggle-set" role="group">
                 <button type="button" class="btn btn-sm btn-outline-secondary" id="center-colormap-${id}" aria-pressed="false">Center at 0</button>
                 <button type="button" class="btn btn-sm btn-outline-secondary" id="reverse-colormap-${id}" aria-pressed="false">Reverse</button>
@@ -171,11 +173,19 @@ export function createPanelStructure(container, id, settings, { plotType, consum
           <!-- How the points are drawn and labelled -->
           <div class="ctl-group ctl-points" role="group" aria-label="Points">
             <div class="point-controls">
+              <div class="point-size-control ctl-row ctl-slider">
+                <label class="ctl-label" for="point-size-input-${id}">Size</label>
+                <input type="range" class="form-range" min="0" max="${SLIDER_STEPS}" step="1" value="${escapeHtml(trackValue(pointSizeScale, settings.pointSize))}" id="point-size-${id}"
+                       title="Marker size in px (log scale)" aria-label="Point size (log scale)">
+                <input type="number" class="form-control form-control-sm" min="0" step="any" value="${escapeHtml(settings.pointSize)}" id="point-size-input-${id}" title="Marker size in px">
+                <span class="point-auto"><button type="button" class="btn btn-sm btn-outline-secondary point-auto-btn" id="point-size-auto-${id}"
+                      title="Automatic size: follows the number of points drawn (in view when zoomed)">auto</button></span>
+              </div>
               <div class="point-opacity-control ctl-row ctl-slider">
                 <label class="ctl-label" for="point-opacity-input-${id}">Opacity</label>
-                <input type="range" class="form-range" min="0" max="${SLIDER_STEPS}" step="1" value="${trackValue(opacityScale, settings.pointOpacity)}" id="point-opacity-${id}"
+                <input type="range" class="form-range" min="0" max="${SLIDER_STEPS}" step="1" value="${escapeHtml(trackValue(opacityScale, settings.pointOpacity))}" id="point-opacity-${id}"
                        title="Marker opacity (log scale)" aria-label="Point opacity (log scale)">
-                <input type="number" class="form-control form-control-sm" min="0" max="1" step="any" value="${settings.pointOpacity}" id="point-opacity-input-${id}" title="Marker opacity, 0 to 1">
+                <input type="number" class="form-control form-control-sm" min="0" max="1" step="any" value="${escapeHtml(settings.pointOpacity)}" id="point-opacity-input-${id}" title="Marker opacity, 0 to 1">
                 <span class="point-auto"><button type="button" class="btn btn-sm btn-outline-secondary point-auto-btn" id="point-opacity-auto-${id}"
                       title="Automatic opacity: follows the number of points drawn (in view when zoomed)">auto</button></span>
               </div>
@@ -243,7 +253,16 @@ export function createPanelStructure(container, id, settings, { plotType, consum
     });
     actionsRow.replaceWith(toolbar.element);
   }
-  // The point size is Plot Options' (Points group, options-popover.js): it is not in this grid; its opacity stays here.
+
+  // The Map menu (ui/map-picker.js): a strip per map. The select above stays as its value holder, so the listeners that hear
+  // its change are unchanged; the picker's button takes its place on screen.
+  const pickerHost = $container.find(`#color-scale-picker-${id}`)[0];
+  if (pickerHost) {
+    pickerHost._mapPicker = createMapPicker({
+      el: pickerHost, maps: COLOR_SCALES, value: settings.colorScale || COLOR_SCALES[0], reversed: !!settings.colorReversed,
+      mode: 'popover', select: $container.find(`#color-scale-${id}`)[0], id: `color-scale-button-${id}`, name: `color-map-${id}`
+    });
+  }
 
   const controlsContainer = $container.find('.plot-controls')[0];
   // The axis selects' change handlers are bound only after the panel's first draw (the panel's init awaits the dataset, then
@@ -489,8 +508,8 @@ export async function initializeUIState(id, settings, datasetStructure, plotType
   initializeAestheticsSettings(settings);
 
   // Axis selectors
-  setupAxisSelector(controlsContainer, 'x', settings.x, plotType, datasetStructure, { consumer, roles: ['x'], aggregate: true });
-  setupAxisSelector(controlsContainer, 'y', settings.y, plotType, datasetStructure, { consumer, roles: ['y'], aggregate: true });
+  setupAxisSelector(controlsContainer, 'x', settings.x, plotType, datasetStructure, { consumer, roles: ['x'], aggregate: true, grouping: consumer === 'cell-plot' });
+  setupAxisSelector(controlsContainer, 'y', settings.y, plotType, datasetStructure, { consumer, roles: ['y'], aggregate: true, grouping: consumer === 'cell-plot' });
 
   if (settings.z) {
     const $toggle = jQuery(`#z-axis-toggle-${id}`);
@@ -499,12 +518,12 @@ export async function initializeUIState(id, settings, datasetStructure, plotType
 
     const $zContainer = jQuery(`#z-axis-container-${id}`);
     $zContainer.show();
-    setupAxisSelector(controlsContainer, 'z', settings.z, plotType, datasetStructure, { consumer, roles: ['z'], aggregate: true });
+    setupAxisSelector(controlsContainer, 'z', settings.z, plotType, datasetStructure, { consumer, roles: ['z'], aggregate: true, grouping: consumer === 'cell-plot' });
   } else if (settings.z === undefined) {
     settings.z = null; // ensure no legacy 3D state
   }
 
-  setupAxisSelector(controlsContainer, 'color', settings.color, plotType, datasetStructure, { consumer, roles: ['color'], aggregate: true });
+  setupAxisSelector(controlsContainer, 'color', settings.color, plotType, datasetStructure, { consumer, roles: ['color'], aggregate: true, grouping: consumer === 'cell-plot' });
 
   // Point controls - ensure sliders reflect the panel's settings
   showPointStyle(id, settings);
@@ -570,22 +589,9 @@ export async function initializeUIState(id, settings, datasetStructure, plotType
   if ($reverseColormapButton.length) {
     $.updateButtonState($reverseColormapButton, settings.colorReversed);
   }
-  // The swatch draws an off-screen plot to resolve the map: only once the
-  // swatch is on screen (controls open, colour numerical), and then when
-  // the browser is idle, not on the way to the panel's first plot.
-  const preview = () => showScalePreview(jQuery(`#color-range-container-${id}`), id, settings);
-  const whenIdle = () => (typeof requestIdleCallback === 'function'
-    ? requestIdleCallback(preview, { timeout: 5000 }) : setTimeout(preview, 1000));
-  const swatch = document.getElementById(`color-scale-preview-${id}`);
-  if (swatch && typeof IntersectionObserver === 'function') {
-    const seen = new IntersectionObserver((entries) => {
-      if (entries.some(e => e.isIntersecting)) { seen.disconnect(); whenIdle(); }
-    });
-    seen.observe(swatch);
-  } else {
-    whenIdle();
-  }
-  
+  // The Map menu's button shows the map as drawn (its strip is built from the stops by name, no off-screen plot)
+  showScalePreview(jQuery(`#color-range-container-${id}`), id, settings);
+
   // We can't update color sliders here because the data isn't loaded yet
   // Color sliders will be updated after data is loaded during plot creation
 

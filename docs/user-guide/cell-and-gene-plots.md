@@ -48,7 +48,7 @@ The **toolbar row** under the controls holds the plot's actions at the left, and
    draws. To read values written to the store since, use **Refresh dataset** ({doc}`interface`),
    which keeps each plot's zoom and 3D camera.
 
-**Point size and opacity.** The point size (in px) is **Point size (px)** in **Plot Options** ▸ **Points**; the opacity is **Opacity** in the controls. Each has a slider and a number box.
+**Point size and opacity.** The point size (in px) is **Size** in the controls, next to **Opacity**. Each has a slider, a number box and **auto**.
 The sliders move on a log scale, so their left half is the small sizes and faint opacities a
 plot of millions of cells needs: size 0.39 to 2.8 and opacity 0.002 to 0.045. WebGL draws 2D
 markers in steps of 100/255 = 0.39 px, so sizes snap to those steps (5 is shown as 5.1, the
@@ -104,13 +104,15 @@ Every change redraws the panel straight away.
 | `obsp` | any obsp matrix | "Focused cell *name*" | the focused cell's row: its value to every cell |
 | `layer` | `X` or any layer | "Focused gene *name*" | the focused gene's column of `X` or the layer |
 
-A set is picked under **layer**, in the item list that follows the layer: **Genes** (the focused gene), **Gene signatures**, **Gene tables**, then
-**Cell groupings**, each by its name, open or closed ("(closed)"). A signature or a gene table is read on the layer and
-shows an aggregation button; a **Cell Grouping** is the group each cell is in, so it has no button, and the layer select
-stays on the layer it had, disabled ("A cell grouping reads no layer."), until you pick a gene or a signature again.
-**New signature…** and **New grouping…** end their sections and open the panel beside the plot. Above the large-plot threshold the groupings
-are listed greyed on x, y and z ("A grouping can color a large plot, not be one of its axes."); the colour works.
-An older link that stores a grouping reads the same: the row shows **layer** and the grouping.
+A gene set is picked under **layer**, in the item list that follows the layer: **Genes** (the focused gene), **Gene signatures** and
+**Gene tables**. A signature or a gene table is read on the layer and shows an aggregation button. A **Cell Grouping** is the group each
+cell is in, so a Cell Plot picks it at the top level, as **grouping**, last in the first select after obs, obsm, obsp and layer, with
+the groupings in the order they were made, each by its name, open or closed ("(closed)"); the row has no layer box and no button.
+**New signature…** ends the signatures' section and **New grouping…** ends the groupings' list: each opens the panel beside the plot, and a new
+grouping takes the focus on its **Add factor**. The plot says once that it made an empty Cell Grouping, with **Undo**; Undo, the strip's or the
+plot's own, puts the row back and closes that grouping if nothing was changed in it (an edited grouping stays open, and the plot says so).
+Above the large-plot threshold **grouping** is greyed on x, y and z ("A grouping can color a large plot, not be one of its axes."); the colour
+works. An older link that stores a grouping under layer reads the same: the row shows **grouping** and the grouping.
 
 ## Sources for a gene plot
 
@@ -135,15 +137,15 @@ CSR) can be an axis or a colour too; its columns are offered by position (0, 1, 
 
 Choose **layer** as the type of the colour, x, y or z axis (each has its own), then the layer, and pick a grouping in the item
 list that follows. The list has the focused cell first and then **Cell groupings**, one entry per grouping by its name, open or
-closed. A select of that grouping's groups follows it, by their names (a label you gave a group shows), in the grouping's order, all
+closed, then **New grouping…**, which opens an empty Cell Grouping beside the plot. A select of that grouping's groups follows it, by their names (a label you gave a group shows), in the grouping's order, all
 of them; the first group is chosen. Changing the grouping keeps the group if the new one has a group of the same name, else takes
 its first. Each gene's value is then one statistic of that gene over the cells of that group of a Cell Grouping
 ({doc}`cell-grouping`). After the selects a button holds the **aggregation**: its symbol (z̄ Z-score mean, x̄ mean, c⁺ fraction of cells, x̄⁺ mean of
 expressing cells, Σ sum, σ SD), opening the statistics, each as a symbol and a name, with one the layer cannot give disabled and
 its reason as the hint ("Fraction of cells cannot be computed on 'X': it has negative values"). The symbols are explained under
-{ref}`interface-symbols`. **Z-score mean** is offered only on a layer stored by gene (CSC), where each gene's mean and SD over
-all cells come from the pass that reads the group; on another layout it is greyed out with the reason ("Z-score mean of a cell
-group needs this layer stored by gene (CSC)."). It is always greyed out for a Cell Table's cells ("Z-score mean is not offered for a table's cells. Use it for cell groups (Color of a Cell-Gene Plot)."). The row is one line: source, layer, grouping, group,
+{ref}`interface-symbols`. **Z-score mean** needs each gene's mean and SD over all cells: on a layer stored by gene (CSC) they come from the pass
+that reads the group; on a CSR or dense layer the server sums the layer once and keeps them
+({ref}`long-computations-reference`), so the first request on such a layer can be long and is asked first. For a Cell Table's cells it is the same: each gene's mean and SD are still taken over all cells of the dataset, also when a cell subset is shown, and the value is the mean of the clipped z-score over the cells the table passes. The row is one line: source, layer, grouping, group,
 aggregation; the grouping and the group share the width the item has on every other row. Nothing is asked of the server until a
 group is chosen; then one request returns the five moments of every gene over the group, and the plot is coloured from them.
 Choosing another layer asks again. Switching   to another statistic of the same layer, or back, asks for nothing. Another group or layer asks once, and
@@ -168,7 +170,7 @@ grouping's levels change what the group is made of, the plot keeps colouring by 
 with **Keep** (follow the new labels) and **Choose another**; when the key is no longer a group the plot says "No longer
 a group", asks for nothing, and offers **Choose another**. A group of a large dataset that is stored in scattered
 places can cost a read of the whole matrix: the plot then asks first, or says it was refused with the reason (the server's
-limits, {ref}`http-cell-groups-genes`). Two axes on the same group, layer and threshold share one request. A Cell Plot does not offer Cell groupings as a layer's items: it takes a grouping as a colour, axis or hover source ({doc}`cell-grouping`).
+limits, {ref}`http-cell-groups-genes`). Two axes on the same group, layer and threshold share one request. A Cell Plot does not offer Cell groupings as a layer's items: it takes a grouping as a colour, axis or hover source, chosen as **grouping** at the top level of the source menu, last, beside obs ({doc}`cell-grouping`).
 
 If a panel names a source the open dataset does not have (a view made for another dataset, or a
 column that was removed), the drop-down keeps the name and marks it "(not in this dataset)", and

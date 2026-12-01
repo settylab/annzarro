@@ -1,6 +1,6 @@
 """Swap axes is a button of the Cell-Gene toolbar (operator, 2026-11-23: "it is often pushed on its own").
 
-The toolbar is ui/plot-toolbar.js's row, [3D] [Swap axes] [Cluster ▾] [Color ▾] … [Undo] [⚙ Plot Options] (decision 39).
+The toolbar is ui/plot-toolbar.js's row, [3D] [Swap axes] [Cluster ▾] [Values ▾] … [Undo] [⚙ Plot Options] (decision 39).
 At a wide and a narrow tile, Swap axes is in that row and never alone on a line of it; it swaps, and Undo swaps back.
 
 Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWSER=1.
@@ -14,6 +14,7 @@ if os.environ.get("ANNZARRO_REQUIRE_BROWSER") == "1":
 else:
     playwright = pytest.importorskip("playwright.sync_api")
 
+from annzarro.tests.browser.popover_standard import values_menu  # noqa: E402
 from annzarro.tests.browser.test_cell_gene_panel import (  # noqa: E402,F401 (the fixtures)
     served, page, _open, _plot, _sig, _drawn, _config, P, TP, S1, GENES)
 from annzarro.tests.browser.test_memory_guard import until  # noqa: E402
@@ -35,7 +36,7 @@ def test_swap_axes_is_in_the_toolbar_row_and_never_alone(page, served, width):
     _drawn(page)
     where = page.evaluate(WHERE, TP)
     assert where["inBar"], where
-    assert where["order"][:4] == ["3D", "Swap axes", "Cluster ▾", "Color ▾"], where
+    assert where["order"][:4] == ["3D", "Swap axes", "Cluster ▾", values_menu(page)[1]], where
     assert where["sameLine"] >= 1, f"Swap axes alone on its line at {width} px: {where}"
     page.click(f"{TP} .cgene-swap")
     until(page, "(id) => window.PanelManager.getPanel(id).getConfig().swap === true", P)

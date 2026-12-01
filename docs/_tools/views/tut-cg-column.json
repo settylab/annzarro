@@ -1,0 +1,129 @@
+{
+ "v": 1,
+ "constants": {
+  "focusedGene": "Chil3",
+  "focusedCell": "Mature_Young_2#TCAATTCAGTGAGGCT-1",
+  "taxonomyId": "10090"
+ },
+ "layout": {
+  "v": 1,
+  "hierarchy": [
+   {
+    "type": "split",
+    "direction": "horizontal",
+    "panes": [
+     {
+      "percentage": 45,
+      "controlsVisible": false
+     },
+     {
+      "percentage": 55,
+      "controlsVisible": false
+     }
+    ],
+    "children": [
+     {
+      "type": "tile",
+      "id": "cell-table-cg",
+      "controlsVisible": false
+     },
+     {
+      "type": "tile",
+      "id": "cell-plot-cgfc",
+      "controlsVisible": false
+     }
+    ]
+   }
+  ],
+  "controlState": {
+   "cell-table-cg": true,
+   "cell-plot-cgfc": false
+  },
+  "panelConfigs": {
+   "cell-table-cg": {
+    "id": "cell-table-cg",
+    "title": "Both ages sampled",
+    "pageLength": 10,
+    "columns": [
+     {
+      "type": "obs",
+      "key": "midres_celltype",
+      "column": ""
+     },
+     {
+      "type": "obs",
+      "key": "kompot_da_Young_to_Old_lfc_direction",
+      "column": ""
+     },
+     {
+      "type": "layer",
+      "key": "kompot_de_Young_to_Old_fold_change",
+      "column": "focused_gene"
+     }
+    ],
+    "searchBuilderEnabled": true,
+    "searchBuilderConfig": {
+     "logic": "AND",
+     "criteria": [
+      {
+       "condition": "=",
+       "data": "kompot_da_Young_to_Old_lfc_direction",
+       "origData": "obs_kompot_da_Young_to_Old_lfc_direction_main",
+       "type": "string",
+       "value": [
+        "neutral"
+       ]
+      },
+      {
+       "condition": "<",
+       "data": "kompot_de_Young_to_Old_fold_change: Chil3",
+       "origData": "layer_kompot_de_Young_to_Old_fold_change_focused_gene",
+       "type": "num",
+       "value": [
+        "-0.25"
+       ]
+      }
+     ]
+    }
+   },
+   "cell-plot-cgfc": {
+    "id": "cell-plot-cgfc",
+    "title": "Chil3 fold change, Old - Young",
+    "x": {
+     "type": "obsm",
+     "key": "X_umap",
+     "column": "0"
+    },
+    "y": {
+     "type": "obsm",
+     "key": "X_umap",
+     "column": "1"
+    },
+    "z": null,
+    "color": {
+     "type": "layer",
+     "key": "kompot_de_Young_to_Old_fold_change",
+     "column": "Chil3",
+     "locked": false
+    },
+    "pointSize": 3,
+    "pointOpacity": 0.85,
+    "highlightFocusedCell": true,
+    "hoverInfo": [
+     {
+      "type": "obs",
+      "key": "_index"
+     },
+     {
+      "type": "obs",
+      "key": "midres_celltype"
+     }
+    ],
+    "tableFilter": "cell-table-cg",
+    "removeNonTableEntries": false,
+    "colorScale": "RdBu",
+    "centeringActive": true
+   }
+  }
+ }
+}

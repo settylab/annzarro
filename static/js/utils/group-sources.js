@@ -35,9 +35,11 @@ import { VOCABULARY } from './vocabulary.js';
 import { normalizeGrouping, groupingHasher, groupNames, generatedGroupNames, serverRequest, MAX_NESTING } from './cell-grouping.js';
 import { groupNeed } from './group-store.js';
 import { genesRequest, memberRequest, momentsHash, thresholdOf, tableOfCells } from './group-stat-model.js';
+import { clipOf } from './group-statistics.js';
 import { labelledGroups } from './group-reference.js';
 import { groupLevelId } from './level-id.js';
 import { groupingColours, NO_COLOUR } from './grouping-colours.js';
+import { groupingOrder } from './grouping-order.js';
 import { TABLE_LIMITS } from './table-resolver.js';
 import { compactCount } from './coverage.js';
 import { stableStringify } from './url-history.js';
@@ -219,6 +221,7 @@ export function createGroupSources({ store, host, context, genesStore = null, li
             hold.lastApplied = null;
             hold.lastReply = null;
             hold.lastColours = null;
+            hold.lastOrder = null;
             mine.set(upId, hold);
             watched.add(upId);
         }
@@ -234,10 +237,13 @@ export function createGroupSources({ store, host, context, genesStore = null, li
         // the colors the upstream has now: a color changed there is no new recipe and no new reply, and the sources that use it
         // draw again (a count plot split by the grouping)
         const colours = reply ? coloursOf(upId, reply) : null;
-        if (applied === hold.lastApplied && reply === hold.lastReply && colours === hold.lastColours) return;
+        // and its order of groups, which reorders what is drawn by it as a colour recolours it
+        const order = reply ? orderOf(upId, reply) : null;
+        if (applied === hold.lastApplied && reply === hold.lastReply && colours === hold.lastColours && order === hold.lastOrder) return;
         hold.lastApplied = applied;
         hold.lastReply = reply;
         hold.lastColours = colours;
+        hold.lastOrder = order;
         changed(id);
     }
 
@@ -361,13 +367,14 @@ export function createGroupSources({ store, host, context, genesStore = null, li
         context, liveDelayMs, setTimer, clearTimer,
         variantOf(resolved, option) {
             const threshold = thresholdOf(resolved.recipe);
+            const clip = clipOf(resolved.recipe);
             const grouping = serverRequest(resolved.recipe, ctxOf(resolved), { codes: false, histograms: [] });
             // a table's cells go as the route's `sets` and `member`: nothing is resolved there
-            return { recipe: option.member === true && grouping.sets ? memberRequest(grouping, option.layer, threshold, option.transform)
-                : genesRequest(grouping, option.group, option.layer, threshold, option.transform),
-                hash: momentsHash(keyOf(resolved), option.group, option.layer, threshold, option.transform) };
+            return { recipe: option.member === true && grouping.sets ? memberRequest(grouping, option.layer, threshold, option.transform, clip, option.universe === true)
+                : genesRequest(grouping, option.group, option.layer, threshold, option.transform, clip, option.universe === true),
+                hash: momentsHash(keyOf(resolved), option.group, option.layer, threshold, option.transform, clip, option.universe === true) };
         },
-        editHashOf: (resolved) => `${keyOf(resolved)}\u0001${thresholdOf(resolved.recipe)}`,
+        editHashOf: (resolved) => `${keyOf(resolved)}\u0001${thresholdOf(resolved.recipe)}\u0001${clipOf(resolved.recipe)}`,
         keyOf: ({ hash, dataset, subset }) => `${hash}\u0001${dataset || ''}\u0001${subset || ''}`,
         countOf: (values) => values.reply.n_shown,
         kind: 'genes', thing: 'statistic'
@@ -435,14 +442,25 @@ export function createGroupSources({ store, host, context, genesStore = null, li
         return h;
     }
 
-    /** @type {WeakMap<string[], Object>} an upstream grouping's names -> its groups' names as the levels of a factor */
-    const levelNames = new WeakMap();
-    function asLevels(names, reply) {
-        let out = levelNames.get(names);
+    /**
+     * @type {WeakMap<Object, {names: Object, generatedNames: Object, colors: Object, order: string[], off: string[]}>} an upstream grouping's
+     * order -> its groups as the levels of a factor: `g:<key>` to the name, the generated name and the colour, and the ids in
+     * the upstream's display order. The empty groups are in them (no cell shown has them), the collected one too.
+     */
+    const levelMaps = new WeakMap();
+    function asLevels(ord) {
+        let out = levelMaps.get(ord);
         if (!out) {
-            out = {};
-            reply.groups.forEach((g, i) => { out[groupLevelId(g.key)] = names[i]; });
-            levelNames.set(names, out);
+            out = { names: {}, generatedNames: {}, colors: {}, order: [], off: [] };
+            for (const g of ord.all) {
+                const id = groupLevelId(g.key);
+                if (g.off) out.off.push(id);
+                out.names[id] = g.name;
+                out.generatedNames[id] = g.generated;
+                out.colors[id] = g.colour || NO_COLOUR;
+                out.order.push(id);
+            }
+            levelMaps.set(ord, out);
         }
         return out;
     }
@@ -450,7 +468,7 @@ export function createGroupSources({ store, host, context, genesStore = null, li
     const factorBody = (p) => stableStringify({ source: p.source, levels: p.levels || null, rest: p.rest || 'other', binning: p.binning || null });
 
     /** The fields of a factor that name and colour a reply and never compute it: a change of one is no request. */
-    const SHOWN = ['labels', 'colors'];
+    const SHOWN = ['labels', 'colors', 'order'];
 
     /** The recipe that made a reply, with the renames, the colours and the separator of the recipe as it is now. */
     function namedRecipe(structure, live) {
@@ -469,22 +487,16 @@ export function createGroupSources({ store, host, context, genesStore = null, li
         if (live.colors === undefined) delete out.colors; else out.colors = live.colors;
         // a group's own colour and name (decision 38) are the recipe's now too: an edit of one asks for nothing
         if (live.groupOverrides === undefined) delete out.groupOverrides; else out.groupOverrides = live.groupOverrides;
+        // the order of the groups is a display field too (0.8.2): an edit of it is no request
+        if (live.order === undefined) delete out.order; else out.order = live.order;
         return out;
     }
 
-    /** @type {WeakMap<Object, Object>} an upstream grouping's colours -> its groups' colours as the levels of a factor */
-    const levelColours = new WeakMap();
-    function asLevelColours(colours, reply) {
-        let out = levelColours.get(colours);
-        if (!out) {
-            out = {};
-            reply.groups.forEach((g, i) => { out[groupLevelId(g.key)] = colours.groups[i]; });
-            levelColours.set(colours, out);
-        }
-        return out;
-    }
-
-    /** @type {WeakMap<Object, Object>} reply -> its reading: {live, upNames, recipe, reading, names?, labels?} */
+    /**
+     * @type {WeakMap<Object, Map<string, Object>>} reply -> source id -> its reading: {live, upNames, recipe, reading, names?, labels?}.
+     * Two groupings of the same column share one reply (one computation answers both), and each names it as its own recipe says: the
+     * reading is kept per grouping, or the two would take the entry from each other at every ask, and every ask would make new names.
+     */
     const readings = new WeakMap();
     /** The reply with the names of its parts that are groupings, and the recipe that names it, as things are now. */
     function readingOf(id, reply) {
@@ -496,18 +508,26 @@ export function createGroupSources({ store, host, context, genesStore = null, li
         const live = src && src.shape === by.resolved.shape ? recipeOf(src) : null;
         const upNames = by.up.map((u) => (u ? namesOf(u.id, u.reply) : null));
         const upColours = by.up.map((u) => (u ? coloursOf(u.id, u.reply) : null));
-        const was = readings.get(reply);
+        const upOrders = by.up.map((u) => (u ? orderOf(u.id, u.reply) : null));
+        const mine = readings.get(reply) || readings.set(reply, new Map()).get(reply);
+        const was = mine.get(id);
         if (was && was.live === live && was.upNames.length === upNames.length && was.upNames.every((n, i) => n === upNames[i])
-            && was.upColours.every((c, i) => c === upColours[i])) return was;
+            && was.upColours.every((c, i) => c === upColours[i]) && was.upOrders.every((o, i) => o === upOrders[i])) return was;
         const field = Array.isArray(reply.partitionings) ? 'partitionings' : 'axes';
-        // a part that is a grouping carries that grouping's names and colours for its groups, as a column carries its own
+        // a part that is a grouping carries that grouping's names, colours and order for its groups, as a column carries its own
         // `names` are what its groups are CALLED (a label the user gave shows); `generatedNames` what they are keyed by, which a
-        // rename never moves: an outer grouping's overrides and references are keyed by the second
-        const reading = { ...reply, [field]: (reply[field] || []).map((p, i) => (upNames[i]
-            ? { ...p, names: asLevels(upNames[i], by.up[i].reply), generatedNames: asLevels(upColours[i].generated, by.up[i].reply),
-                colors: asLevelColours(upColours[i], by.up[i].reply) } : p)) };
-        const out = { live, upNames, upColours, recipe: namedRecipe(by.resolved.recipe, live), reading };
-        readings.set(reply, out);
+        // rename never moves: an outer grouping's overrides and references are keyed by the second. `order` is the upstream's
+        // display order of its groups (`g:<key>`, the empty ones included): the part's default order; all three cover the
+        // empty groups, which only a count plot draws
+        const reading = { ...reply, [field]: (reply[field] || []).map((p, i) => {
+            if (!upOrders[i]) return p;
+            const maps = asLevels(upOrders[i]);
+            // `off`: the levels the upstream grouping turned off (a group that has one is off here, which only it can undo), `offIn` its title
+            return { ...p, names: maps.names, generatedNames: maps.generatedNames, colors: maps.colors, order: maps.order, orderStatus: upOrders[i].status,
+                off: maps.off, offIn: host.titleOf(by.up[i].id) };
+        }) };
+        const out = { live, upNames, upColours, upOrders, recipe: namedRecipe(by.resolved.recipe, live), reading };
+        mine.set(id, out);
         return out;
     }
 
@@ -530,6 +550,27 @@ export function createGroupSources({ store, host, context, genesStore = null, li
             r.colours = { factors: got.factors, groups: got.groups.map((c) => c || NO_COLOUR), generated };
         }
         return r.colours;
+    }
+
+    /**
+     * The order of a reply's groups (utils/grouping-order.js), as the recipe has it now: `groups` the reply's index at each
+     * display position, `rank` its inverse, `all` every group with the empty ones, `levels` each factor's ids in its order,
+     * `status`. Made once per reply and recipe, as `coloursOf` is, so a consumer redraws when the object changes. Null for
+     * a source that has no groups (a count plot's grid).
+     */
+    function orderOf(id, reply) {
+        const r = readingOf(id, reply);
+        if (r.order === undefined) {
+            if (!Array.isArray(reply.groups) || !Array.isArray(r.recipe.partitionings)) {
+                r.order = null;
+            } else {
+                const colours = coloursOf(id, reply);
+                r.order = groupingOrder(r.recipe, r.reading, namesOf(id, reply),
+                    { generated: colours.generated, colours: { ...colours, groups: colours.groups.map((c) => (c === NO_COLOUR ? null : c)) },
+                        titleOf: host.sourceTitle });
+            }
+        }
+        return r.order;
     }
 
     function labelsOf(id, reply) {
@@ -623,6 +664,15 @@ export function createGroupSources({ store, host, context, genesStore = null, li
          * @returns {{groups: string[], factors: Map<string, string>[], generated: string[]}}
          */
         coloursOf,
+
+        /**
+         * The order of the groups of a reply, and the empty groups the grouping knows (utils/grouping-order.js): the only way
+         * a consumer learns the order. An edit of it is no request. Made once per reply and recipe.
+         * @param {string} id
+         * @param {Object} reply - a snapshot's `values.reply`
+         * @returns {?ReturnType<typeof groupingOrder>}
+         */
+        orderOf,
 
         /**
          * The groups of a reply by key with their default labels, for a consumer that names one group

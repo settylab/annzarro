@@ -8,14 +8,14 @@ import { noteDatasetLayers } from '../../utils/score-source.js';
 import { refreshHoverGroups } from './hover-columns.js';
 import { fillChoiceSelect } from '../../utils/pair-selects.js';
 import { fillSections } from '../../utils/group-picker.js';
-import { aggregateProviders, setSections, isAggregate, displayType, heldSet, aggregateOf, membersOf } from '../../utils/axis-aggregate.js';
+import { aggregateProviders, setSections, isAggregate, displayTypeIn, isGroupingSetting, groupingEntry, GROUPING_ENTRY, heldSet, aggregateOf, membersOf } from '../../utils/axis-aggregate.js';
 import { VOCABULARY } from '../../utils/vocabulary.js';
 import { createAggregationButton } from '../../ui/aggregation-button.js';
+import { thresholdFields } from '../../utils/threshold-line.js';
 import { getSource, paletteLabelOf } from '../../utils/source-registry.js';
 import { Config } from '../../config.js';
 import { largeThreshold, textObsColumns, limitTextAxisOptions, limitSetOptions } from './large-plot-controls.js';
-import { resolveColorscale } from '../../utils/panel-surface.js';
-import { scaleDirection, scaleGradient } from '../../utils/color-scales.js';
+import { scaleDirection } from '../../utils/color-scales.js';
 
 // Annotation columns that are numeric in a typical scanpy/anndata object, in
 // the order we would rather plot them. Used only when the matrix source is
@@ -136,6 +136,13 @@ export function populateKeySelector(settings, keySelect, datasetStructure, use =
     const $keySelect = jQuery(keySelect);
     $keySelect.prop('disabled', false);
     delete keySelect.dataset.reason;
+    // a Count Plot's `grouping` entry has no key list: the row reads [grouping] [name], and no layer box stands there greyed
+    if (use && use.grouping) keySelect.hidden = false;
+    if (use && use.grouping && isGroupingSetting(settings)) {
+      keySelect.hidden = true;
+      $keySelect.prop('disabled', true);
+      return;
+    }
 
     // a set (a signature, a group) is read on a layer: its row lists the layers, the one it is read on chosen
     if (use && use.aggregate && isAggregate(settings)) {
@@ -313,16 +320,17 @@ function refreshSourceMenus() {
   // graded for the aggregation its set holds
   for (const select of document.querySelectorAll('select.axis-column-select')) {
     const row = select.__aggregate ? select.__row : null;
-    if (!row || !(row.settings.type === 'layer' || isAggregate(row.settings))) continue;
-    populateLayerItems(row.settings, select, row.plotType, row.use);
+    const grouping = !!row && row.use.grouping && isGroupingSetting(row.settings);
+    if (!row || !(row.settings.type === 'layer' || isAggregate(row.settings) || grouping)) continue;
+    if (grouping) populateGroupingItems(row.settings, select, row.use);
+    else populateLayerItems(row.settings, select, row.plotType, row.use);
     const key = select.closest('.axis-selector') && select.closest('.axis-selector').querySelector('.axis-key-select');
-    if (key && isAggregate(row.settings)) populateKeySelector(row.settings, key, row.structure, row.use);
+    if (key && (isAggregate(row.settings) || grouping)) populateKeySelector(row.settings, key, row.structure, row.use);
   }
   // the method and layer selects of every provider axis follow its source's grading (an impossible pair held stays, labelled)
   for (const select of document.querySelectorAll('select.axis-column-select')) {
     const axis = axisOf(select);
     if (axis && axis.setting && axis.provider.subKeyMenu) fillSubKeySelect(select, axis.provider.subKeyMenu(axis.setting));
-    if (axis && axis.setting && select.__statSelect) fillStatSelect(select.__statSelect, axis.provider, axis.setting);
     if (axis && axis.setting && select.__layerSelect) fillLayerSelect(select.__layerSelect, axis.provider, axis.setting);
   }
   // the Hover pickers list what each provider offers, after the columns
@@ -340,13 +348,43 @@ function refreshSourceMenus() {
  * @param {string} plotType - Either 'cells' or 'genes'
  * @param {Object} datasetStructure - Structure of the loaded dataset
  */
+/** Whether an obsp row works a large plot (color, x, y): its cell is the one clicked, and until one is there is nothing to choose. */
+function needsClick(plotType, axis) {
+  return plotType === 'cells' && ['x', 'y', 'color'].includes(axis) && (DataManager.getCells() || []).length > largeThreshold(Config.DEFAULTS);
+}
+
+/** The first entry of an obsp item list as the prompt of a large plot: a disabled "Click a cell first". */
+function clickPrompt(select) {
+  const prompt = select && select.options[0];
+  if (!prompt) return;
+  prompt.value = '';
+  prompt.text = VOCABULARY.obspRow.clickFirst;
+  prompt.disabled = true;
+  prompt.title = VOCABULARY.obspRow.clickFirstTitle;
+}
+
+/**
+ * The item list of an obsp axis after the focus moved: the focused cell's label, or on a large plot's color with no
+ * cell, the "Click a cell first" prompt. Returns whether the prompt is shown.
+ */
+export function relabelObspItem(select, focused, plotType, axis, locked) {
+  const first = select && select.options[0];
+  if (!first) return false;
+  if (!focused && needsClick(plotType, axis)) { clickPrompt(select); return true; }
+  first.disabled = false;
+  first.removeAttribute('title');
+  first.value = focused || first.value;
+  first.text = focusedOptionLabel('cells', focused, locked);
+  return false;
+}
+
 export function populateColumnSelector(settings, columnSelect, axis, plotType, datasetStructure, use = null) {
   noteDatasetLayers(layerKeys(datasetStructure));
   // a layer belongs to a provider that has them (a gene score) only: another source has none
   const provider = getSource(settings.type);
   if (!(provider && provider.layered) && settings.layer) delete settings.layer;
   // the choice of a statistic of a group belongs to the provider that has one: another source holds none of it
-  if (!(provider && (provider.statMenu || provider.aggregate))) for (const field of ['stat', 'groupWas', 'follow']) delete settings[field];
+  if (!(provider && provider.aggregate)) for (const field of ['stat', 'groupWas', 'follow']) delete settings[field];
   // Initialize the settings history if it doesn't exist
   if (!settings.history) {
     settings.history = {};
@@ -366,12 +404,17 @@ export function populateColumnSelector(settings, columnSelect, axis, plotType, d
   }
   
   let columnOptions = [];
+  let clickFirst = false;
   const $columnSelect = jQuery(columnSelect);
   $columnSelect.prop('disabled', false);
 
   // the item picker of a layer lists the focused gene or cell and then the sets, in sections, with the aggregation button
   // after it when a set is picked; any other source has neither
   const sets = !!(use && use.aggregate);
+  if (use && use.grouping && isGroupingSetting(settings)) {
+    populateGroupingItems(settings, columnSelect, use);
+    return;
+  }
   if (sets && (settings.type === 'layer' || isAggregate(settings))) {
     populateLayerItems(settings, columnSelect, plotType, use);
     return;
@@ -379,8 +422,6 @@ export function populateColumnSelector(settings, columnSelect, axis, plotType, d
   ensureAggregationButton(columnSelect, null);
 
   // a provider with layers (a gene score) has a fourth select, the layer, after the method; any other source has none
-  // a provider whose third select is a choice of cells (a group) has a statistic select too, between the column and the layer
-  const statSelect = statSelectFor(columnSelect, provider && provider.statMenu ? provider : null);
   const layerSelect = layerSelectFor(columnSelect, provider && provider.layerMenu ? provider : null);
   if (provider) {
     // level 3 is the provider's own menu (a score's methods: the method in `column`), or none
@@ -396,7 +437,6 @@ export function populateColumnSelector(settings, columnSelect, axis, plotType, d
       if (built.adopt.layer) settings.layer = built.adopt.layer; else delete settings.layer;
     }
     fillSubKeySelect($columnSelect[0], built);
-    if (statSelect) fillStatSelect(statSelect, provider, settings);
     if (layerSelect) fillLayerSelect(layerSelect, provider, settings);
     return;
   }
@@ -497,9 +537,10 @@ export function populateColumnSelector(settings, columnSelect, axis, plotType, d
         focused = DataManager.getFocusedCell();
         settings.column = focused;
       }
+      clickFirst = !focused && needsClick(plotType, axis);
       columnOptions = focused ? 
         [{ value: focused, text: focusedOptionLabel('cells', focused, !!(settings.locked || settings.history[type]?.locked)) }] : 
-        [{ value: '', text: 'Select a focused cell first' }];
+        [{ value: '', text: clickFirst ? 'Click a cell first' : 'Select a focused cell first' }];
       break;
     }
     case 'varp': {
@@ -553,6 +594,7 @@ export function populateColumnSelector(settings, columnSelect, axis, plotType, d
 
   // Use jQuery to populate the select element
   $.createSelect(columnOptions, $columnSelect);
+  if (clickFirst) clickPrompt($columnSelect[0]);
 
   const colValues = $columnSelect.find('option').map(function() {
     return jQuery(this).val();
@@ -603,7 +645,8 @@ function populateLayerItems(settings, columnSelect, plotType, use) {
   const sections = [];
   if (focused) sections.push({ heading: plotType === 'cells' ? VOCABULARY.aggregation.sections.genes : VOCABULARY.aggregation.sections.cells,
     entries: [{ value: focused, text: focusedOptionLabel(entity, focused, locked) }] });
-  sections.push(...setSections(use.consumer, use.roles, !!use.numeric));
+  // a row with the `grouping` entry lists its groupings there, not under layer
+  sections.push(...setSections(use.consumer, use.roles, !!use.numeric, !!use.grouping));
   const loose = focused ? [] : [{ value: '', text: `Select a focused ${plotType === 'cells' ? 'gene' : 'cell'} first` }];
   // a set that is gone stays where it was chosen, marked, so the plot keeps its setting and says why (the notice over it)
   const held = asSet ? heldSet(settings) : '';
@@ -614,6 +657,19 @@ function populateLayerItems(settings, columnSelect, plotType, use) {
   columnSelect.disabled = false;
   ensureMemberSelect(columnSelect, asSet ? settings : null);
   ensureAggregationButton(columnSelect, asSet ? settings : null);
+}
+
+/**
+ * The item select of a row on the `grouping` entry (0.8.2 UX 4.6): the Cell Groupings (and, in a row that takes them, the Cell
+ * Tables) by title, then "New grouping…". Its provider (utils/cell-group-source.js `countEntry`) says what it holds; the row has no aggregation
+ * button and no layer.
+ */
+function populateGroupingItems(settings, columnSelect, use) {
+  const { loose, sections, tail, chosen } = groupingEntry().content(settings, { tables: !!(use && use.tables) });
+  fillSections(columnSelect, { loose, sections, tail, chosen });
+  columnSelect.disabled = false;
+  ensureMemberSelect(columnSelect, null);
+  ensureAggregationButton(columnSelect, null);
 }
 
 /**
@@ -666,6 +722,13 @@ function ensureAggregationButton(columnSelect, settings) {
         const provider = row && aggregateOf(row.settings);
         return provider ? provider.aggregate.methods(row.settings) : null;
       },
+      // Expressed above is set where the set is made: the menu names its level and links there, with no box (aggregation-hover-082.md 7.2)
+      fields: () => {
+        const row = columnSelect.__row;
+        const owner = row && aggregateOf(row.settings);
+        const t = owner && owner.aggregate.threshold ? owner.aggregate.threshold(row.settings) : null;
+        return t ? thresholdFields({ label: VOCABULARY.cellGene.sources.above, owner: t }) : [];
+      },
       onPick: (value) => {
         columnSelect.__touched = 'agg';
         columnSelect.__aggValue = value;
@@ -688,13 +751,16 @@ const BUILT_IN_TYPES = Object.freeze({ cells: ['obs', 'obsm', 'obsp', 'layer'], 
  * @param {'cells'|'genes'} plotType - the entity a value belongs to
  * @param {string} consumer - the panel type, e.g. 'cell-plot'
  * @param {string[]} roles - e.g. ['x'], ['color']
+ * @param {boolean} [grouping] - the row has the `grouping` entry (a Count Plot's)
  * @returns {Array<{value: string, text: string}>}
  */
-export function typeChoices(plotType, roles) {
+export function typeChoices(plotType, roles, grouping = false) {
   return [
     ...(roles.includes('color') ? [{ value: 'none', text: 'None (constant)' }] : []),
     // a set (a signature, a gene table, a grouping) is no source of its own on a row: it is picked in the item list of a layer
-    ...BUILT_IN_TYPES[plotType === 'genes' ? 'genes' : 'cells'].map(type => ({ value: type, text: type }))
+    ...BUILT_IN_TYPES[plotType === 'genes' ? 'genes' : 'cells'].map(type => ({ value: type, text: type })),
+    // a Cell Plot's or Count Plot's row (0.8.2) has one more entry, last, for the groupings (and in a Count Plot the cell tables)
+    ...(grouping ? [{ value: GROUPING_ENTRY, text: VOCABULARY.aggregation.groupingEntry.entry }] : [])
   ];
 }
 
@@ -716,7 +782,7 @@ function fillTypeSelect(select, choices) {
  * @param {{consumer: string, roles: string[], aggregate?: boolean, numeric?: boolean, aggLabel?: Function}} use - the panel type the
  *   selects belong to and the roles the source fills (['x'], ['color']): the type menu lists what that consumer accepts for them
  */
-export function setupAxisSelector(container, axis, settings, plotType, datasetStructure, { consumer, roles, aggregate = false, numeric = false, aggLabel = null }) {
+export function setupAxisSelector(container, axis, settings, plotType, datasetStructure, { consumer, roles, aggregate = false, numeric = false, aggLabel = null, grouping = false, tables = false }) {
     // A hidden z row (3D off) has no setting: nothing to fill. Turning 3D on makes the setting and fills the row then
     if (!settings) return;
     const $container = jQuery(container);
@@ -731,11 +797,13 @@ export function setupAxisSelector(container, axis, settings, plotType, datasetSt
     // an axis row of a plot picks sets in its item picker (utils/axis-aggregate.js): only where the consumer has some
     const sets = aggregate && aggregateProviders(consumer, roles, numeric).length > 0;
     // `numeric`: a row that takes a number per cell lists no grouping; `aggLabel(setting)`: what the aggregation button of the row's set is called
-    const use = { consumer, roles, aggregate: sets, numeric, aggLabel };
+    // `grouping`: the row has the `grouping` entry (UX 4.6, a Cell Plot's and a Count Plot's), for a row that takes groups, not a number;
+    // `tables`: that entry also lists the cell tables (a Count Plot's)
+    const use = { consumer, roles, aggregate: sets, numeric, aggLabel, grouping: sets && grouping && !numeric, tables: !!tables };
     $keySelect[0].__aggregate = sets;
     $columnSelect[0].__aggregate = sets;
     $columnSelect[0].__row = { settings, axis, plotType, use, structure: datasetStructure };
-    fillTypeSelect($typeSelect[0], typeChoices(plotType, roles));
+    fillTypeSelect($typeSelect[0], typeChoices(plotType, roles, use.grouping));
     
     // Show loading indicators while initializing
     showDropdownLoading($keySelect);
@@ -752,7 +820,7 @@ export function setupAxisSelector(container, axis, settings, plotType, datasetSt
     settings.column = settings.column || '';
     
     // Set the UI value
-    $.setSelectValue($typeSelect, sets ? displayType(settings) : settings.type, false);
+    $.setSelectValue($typeSelect, sets ? displayTypeIn(settings, use) : settings.type, false);
   
     // Populate dropdowns which will replace loading indicators
     // A Cell Plot above the large-plot threshold draws axes from numbers only: label columns
@@ -932,7 +1000,7 @@ export function updateColorControlsVisibility(container, colorType, id) {
     // Show numerical color controls
     $colorRangeContainer.css('display', '');
     $.showHide($colorScaleSelect, true, '');
-    $.showHide($container.find(`#color-scale-preview-${id}`), true, '');
+    $.showHide($container.find(`#color-scale-picker-${id}`), true, '');
     $.showHide($categoryPaletteSelect, false);
     $.showHide($numericalLabel, true, '');
     $.showHide($categoricalLabel, false);
@@ -956,7 +1024,7 @@ export function updateColorControlsVisibility(container, colorType, id) {
     // Show categorical color controls
     $colorRangeContainer.css('display', '');
     $.showHide($colorScaleSelect, false);
-    $.showHide($container.find(`#color-scale-preview-${id}`), false);
+    $.showHide($container.find(`#color-scale-picker-${id}`), false);
     
     $.showHide($categoryPaletteSelect, true, '');
     // the first option says where its colours come from: a source's own (a grouping's), else the dataset's uns
@@ -1030,28 +1098,16 @@ export function showColorSortControl(id, settings) {
   $.updateButtonState($button, settings.sortByColor !== false);
 }
 
-// Plotly's stops per map name, resolved once per page (resolveColorscale draws an off-screen plot)
-const _scaleStops = new Map();
-
 /**
- * The swatch beside the Map picker: the map as drawn, low on the left,
- * Reverse included (utils/color-scales.js). The Reverse button's tooltip
- * says which way a sequential map now runs.
+ * The Map menu's button: the map as drawn, low on the left, Reverse included (ui/map-picker.js, stops by name from
+ * utils/color-scales.js). The Reverse button's tooltip says which way a sequential map now runs.
  */
 export function showScalePreview($container, id, settings) {
   const direction = scaleDirection(settings.colorScale, settings.colorReversed);
   $container.find(`#reverse-colormap-${id}`).attr('title', direction
     ? `Flip the map end for end (now ${direction}, low to high)` : 'Flip the map end for end');
-  const $swatch = $container.find(`#color-scale-preview-${id}`);
-  if (!$swatch.length || typeof Plotly === 'undefined') return;
-  const scale = settings.colorScale, reversed = !!settings.colorReversed;
-  $swatch.attr('title', `${scale}${reversed ? ', reversed' : ''}: low values left, high right`);
-  if (!_scaleStops.has(scale)) _scaleStops.set(scale, resolveColorscale(scale).catch(() => null));
-  _scaleStops.get(scale).then(stops => {
-    // a later choice may have drawn already
-    if (!stops || settings.colorScale !== scale || !!settings.colorReversed !== reversed) return;
-    $swatch.css('background-image', scaleGradient(stops, reversed));
-  });
+  const host = ($container.find(`#color-scale-picker-${id}`)[0]) || document.getElementById(`color-scale-picker-${id}`);
+  if (host && host._mapPicker) host._mapPicker.set({ value: settings.colorScale, reversed: !!settings.colorReversed });
 }
 
 /**
@@ -1382,43 +1438,6 @@ function fillLayerSelect(select, provider, settings) {
   if (built) fillChoiceSelect(select, built.options, built.chosen);
 }
 
-/** Fill a provider's statistic select (statMenu) for what the setting holds. */
-function fillStatSelect(select, provider, settings) {
-  const built = provider.statMenu(settings);
-  select.hidden = !built;
-  select.disabled = !built;
-  if (built) fillChoiceSelect(select, built.options, built.chosen);
-}
-
-/**
- * The statistic select after a column select, made when a provider has one (`statMenu`) and removed when not. As the
- * layer select, a change of it is a change of the setting, handed to the column select's own listeners.
- * @param {HTMLSelectElement} columnSelect
- * @param {Object|null} provider
- * @returns {HTMLSelectElement|null}
- */
-function statSelectFor(columnSelect, provider) {
-  let select = columnSelect.__statSelect || null;
-  if (!provider) {
-    if (select) { select.remove(); columnSelect.__statSelect = null; }
-    return null;
-  }
-  if (!select) {
-    select = document.createElement('select');
-    select.className = 'form-select form-select-sm axis-stat-select';
-    select.dataset.axis = columnSelect.dataset.axis || '';
-    const named = columnSelect.getAttribute('aria-label');
-    select.setAttribute('aria-label', named ? named.replace(/column$/, 'statistic') : 'Statistic');
-    select.addEventListener('change', () => {
-      columnSelect.__touched = 'stat';
-      columnSelect.dispatchEvent(new Event('change', { bubbles: true }));
-    });
-    columnSelect.__statSelect = select;
-  }
-  if (select.previousElementSibling !== columnSelect) columnSelect.after(select);
-  return select;
-}
-
 /**
  * The layer select after a column select, made when a provider has layers (`layerMenu`) and removed when not. A
  * change of it is a change of the pair: it is handed to the column select's own listeners (the plot's, the count
@@ -1445,9 +1464,7 @@ function layerSelectFor(columnSelect, provider) {
     });
     columnSelect.__layerSelect = select;
   }
-  // after the statistic select when there is one (a group's statistic: group, statistic, layer)
-  const anchor = columnSelect.__statSelect || columnSelect;
-  if (select.previousElementSibling !== anchor) anchor.after(select);
+  if (select.previousElementSibling !== columnSelect) columnSelect.after(select);
   return select;
 }
 
@@ -1476,13 +1493,13 @@ export function sayPair(columnSelect, text) {
  */
 export function takeSubKey(settings, select) {
   const provider = getSource(settings.type);
-  const touched = select.__touched === 'layer' || select.__touched === 'stat' ? select.__touched : 'method';
+  const touched = select.__touched === 'layer' ? 'layer' : 'method';
   select.__touched = null;
   if (!provider || !provider.subKeyMenu) return false;
   const layerSelect = select.__layerSelect || null;
   if (provider.settingAfter) {
-    // a provider whose selects are a cell choice, a statistic and a layer (a group's statistic): it says what each touch writes
-    const value = touched === 'layer' ? layerSelect.value : touched === 'stat' ? select.__statSelect.value : select.value;
+    // a provider whose selects are a cell choice and a layer, with the statistic in the aggregation button (a group's statistic): it says what each touch writes
+    const value = touched === 'layer' ? layerSelect.value : select.value;
     const next = provider.settingAfter(settings, touched === 'method' ? 'column' : touched, value);
     if (!next) return false;
     const { say, ...fields } = next;
@@ -1493,7 +1510,6 @@ export function takeSubKey(settings, select) {
       if (to === undefined) delete settings[field]; else settings[field] = to;
     }
     fillSubKeySelect(select, provider.subKeyMenu(settings));
-    if (select.__statSelect) fillStatSelect(select.__statSelect, provider, settings);
     if (layerSelect) fillLayerSelect(layerSelect, provider, settings);
     sayPair(select, say || '');
     return changed;

@@ -254,7 +254,7 @@ The Welcome tile.
    `obsm/X_umap` columns 0 and 1, coloured by `obs/leiden` (the defaults are explained in
    {doc}`cell-and-gene-plots`).
 2. Below the new tile, the same set of cards appears again, so the next panel is always one click
-   away. It also lists every open and closed panel under **Duplicate or Reopen Panel**. Once
+   away. It also lists every open and closed panel under **Current panels**. Once
    tiles fill the window, this area has no room left; new panels then go into a split
    (below).
 
@@ -276,8 +276,8 @@ pan and camera buttons at the top right of a plot, which show when the pointer i
 |---|---|
 | Cell Plot | **3D**, **Equal aspect**, **Highlight Focused Cell** · **Undo**, **Plot Options** |
 | Gene Plot | **3D**, **Equal aspect**, **Highlight Focused Gene** · **Undo**, **Plot Options** |
-| Cell-Gene Plot | **3D**, **Swap axes**, **Cluster ▾**, **Color ▾** · **Undo**, **Plot Options** |
-| Cell Count Plot | **Save as grouping**, **3D**, **Display ▾** · **Undo**, **Plot Options**. Save is hidden where it cannot save, 3D outside the modes that have bars, and **Display ▾** when nothing applies |
+| Cell-Gene Plot | **3D**, **Swap axes**, **Cluster ▾**, **Values ▾** · **Undo**, **Plot Options** |
+| Cell Count Plot | **Save as grouping**, **3D**, **Values ▾** · **Undo**, **Plot Options**. Save is hidden where it cannot save, 3D outside the modes that have bars, and **Values ▾** when nothing applies |
 | Cell Grouping | **Add factor ▾**, **Methods ▾**, **Settings**, **Undo** |
 | Gene Signature | The status row has **Methods ▾** and **Distribution**; the search row has **Search genes**, **.\*** (regular expression), **Aa** (match case) and **Tick all**; the add row has **Add as** (**Up** or **Down**, with Up/Down on), **+ GENE (focused)**, **Paste or upload**, **Add from ▾** and **Up/Down**; the list bar has **All genes** and **Selected**, **Undo** and **Clear** |
 | Cell Table | **Methods ▾**, **Undo**, **Export CSV**, **Apply Changes** |
@@ -381,7 +381,7 @@ A tile header.
    chevron: it is an editor, all controls, and is always shown whole.
 3. **Split side by side** puts a new, empty pane to the right of this tile.
 4. **Split top and bottom** puts a new, empty pane below this tile.
-5. **Close** removes the tile. Its settings are kept under **Duplicate or Reopen Panel**.
+5. **Close** removes the tile. Its settings are kept under **Current panels**.
 
 The keys for these buttons are in {ref}`keyboard-shortcuts`.
 
@@ -393,7 +393,7 @@ The keys for these buttons are in {ref}`keyboard-shortcuts`.
 
    ```{figure} ../_static/screens/user-guide/ui-split-selector.png
    :class: screenshot
-   :alt: The cell plot on the left half; the right half shows "Add New Panel" with the cards of the nine panel types, and a Duplicate or Reopen Panel section.
+   :alt: The cell plot on the left half; the right half shows "Add New Panel" with the cards of the nine panel types, and a Current panels section.
 
    After Split side by side: the new pane waits for a panel type.
    ```
@@ -464,23 +464,31 @@ plot.
 
 1. Click **Close** on a tile. The neighbouring tile takes over its space.
 2. To bring it back, split any tile (**Split side by side** or **Split top and bottom**). The new
-   pane lists the closed panel under **Duplicate or Reopen Panel** with a **Closed** badge; open
-   panels are listed there too, without a badge. (When the last tile is closed, the Welcome tile
+   pane lists the closed panel under **Current panels**, in the **Closed** group; open
+   panels are listed there too, in the **Open** group. (When the last tile is closed, the Welcome tile
    shows the same list.)
 
    ```{figure} ../_static/screens/user-guide/ui-reopen.png
    :class: screenshot
-   :alt: The "Duplicate or Reopen Panel" section of a new pane, listing "Cell Plot 1" and "Gene Plot 1", the latter marked Closed, with a "Clear closed panels" button.
+   :alt: The "Current panels" section of a new pane, listing "Cell Plot 1" under Open and "Gene Plot 1" under Closed, with a "Clear closed panels" button.
 
-   Gene Plot 1 was closed; Cell Plot 1 is open.
+   Gene Plot 1 was closed; Cell Plot 1 is open. Each row says what the panel shows.
    ```
 
-3. Hover over the **Closed** badge; it changes to **Reopen**. Click it to bring the panel back
-   with all its settings, in that pane.
-4. Click anywhere else on a card to open a **copy** of that panel (a duplicate with a new
-   title). This works for open and closed panels.
-5. The small **×** on a closed card forgets that panel. A closed panel that other panels use (a signature a plot colours
-   by, a grouping a plot or table reads) asks first: the **×** turns into **Delete?** with the question under the card
+3. A click on a row takes you to that panel. On a closed panel (a dashed row, with a **Reopen**
+   button) it brings the panel back with all its settings, in that pane. On an open panel
+   (**Go to**) it scrolls to the panel's tile, outlines it for a moment and puts the keyboard
+   focus in its title; nothing is created, and the list stays open.
+4. **Duplicate** (the two squares) opens a **copy** of that panel with a new title, for an open
+   and for a closed panel. Clicking a row never makes a copy. Long names wrap to two lines and
+   are cut after that; hover the name to read all of it. Above twelve panels a group shows its
+   first twelve (**Show all**), and a filter field finds a panel by its name or type.
+   The second line of a row says what the panel is ("X_umap · color cell_type", "42 genes").
+   The **i** button (**Details**) lists a panel's inputs and the settings that differ from the
+   defaults, which panels it uses and which use it, and where it came from. It is read from the
+   saved settings, so it works for a closed panel too and loads no data and makes no panel.
+5. The trash button on a closed row forgets that panel. A closed panel that other panels use (a signature a plot colours
+   by, a grouping a plot or table reads) asks first: the button turns into **Delete?** with the question under the row
    ("Delete 'T cell score'? 2 plots and 1 table use it."), and a second press deletes it. Escape, moving the focus or a few
    seconds put it back. A closed panel nothing uses is deleted at once. **Clear closed panels** forgets all
    closed panels: the first press turns the button into "Delete all N closed panels?", the second

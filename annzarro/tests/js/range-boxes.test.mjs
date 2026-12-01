@@ -1,6 +1,6 @@
 /**
  * The range boxes (static/js/ui/range-boxes.js): the Min, Max and Center boxes of a scale in the Cell-Gene and Count
- * Plots' Color pop-overs. An unset box says "auto" with the value drawn, a set box its number, a reset (the arrow) returns the
+ * Plots' Values pop-overs. An unset box says "auto" with the value drawn, a set box its number, a reset (the arrow) returns the
  * group to auto in one step; the 3D height range limits the bars; the size boxes are named by the size statistic.
  *
  * Run:  node --test annzarro/tests/js/range-boxes.test.mjs

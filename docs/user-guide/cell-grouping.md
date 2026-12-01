@@ -162,8 +162,127 @@ legend, a Cell-Gene Plot's axis, a Cell Count Plot, a Cell Table column, the exp
 it is qualified as `name (2)`. **Reset** (shown on a group you have named or coloured) puts back the generated name and
 the default colour. The name and colour of a group are kept under the group's generated name; when no group has that
 name any more (another factor, another dataset, moved bins), they are listed under **Not in these groups** below the
-list, muted, with **Drop** (and **Drop all inactive**), and they apply again if a group of that name returns. A level's
+list, muted, with **Drop** (and **Drop all**), and they apply again if a group of that name returns. The list holds
+everything saved for such a group, its name, colour and place, each group once; **Drop**, **Drop all** and **Reset all**
+remove the whole of it, and nothing is removed behind your back. A level's
 colour is set beside its name in the same way, in the factor's **Edit ▾** pop-over.
+
+(grouping-states)=
+## Automatic and custom groups
+
+A group is **automatic** when nothing is saved for it: its name, colour and place come from the data. It is **custom**
+when something is saved for it: a name, a colour, a place of its own in the order, the switch below, or the group itself,
+made by **Add group** or **Freeze**. A **●** after a group's name marks a custom group, and the foot of the list counts them.
+
+A custom group stays in the list when the data changes. With no cell in the cells shown (another subset, another dataset) it
+is listed with **0** cells, muted, and comes back to life when a cell of that group returns. An automatic group simply
+disappears when its cells do. Saved settings follow the group's key (the levels or bin it is made of), not its position in the
+list, so a bin that moves keeps its name and colour.
+
+| Action | Where | What it does |
+|---|---|---|
+| **Freeze** | A group's **⋯** menu, on any group that has a part still automatic | Saves what the group shows now: its name, colour, whether it is on, and its place in the order. What is saved already is kept, so a group custom only by its place, or only by a rename, becomes fully custom. It then stays as it is when the data changes |
+| **Freeze all (n)** | **All groups ▾** | Does the same for every group of the list, groups with no cells included, and stores the whole order as one chain of pinned places. A group that appears later is placed below the frozen ones. Above 300 groups it asks first, because the settings travel in a share link |
+| **Reset** | A group with cells | Removes everything saved for the group. It is automatic and on again, and returns to its natural place in the order |
+| **Drop** | A group with 0 cells | Removes everything saved for it, and the group leaves the list |
+| **Reset all** | **All groups ▾** | Resets every saved group and the order, after asking |
+| **Drop all empty groups (n)** | **All groups ▾** | Drops every custom group with 0 cells |
+
+Nothing else turns a custom group back into an automatic one: renaming it to its generated name, clearing its colour or
+turning it on again all leave it custom. Use **Reset**. Add or Freeze never changes which cells are in a group, and none of
+these asks the server for anything.
+
+(grouping-off)=
+## Turn a group off
+
+Each group row has an **eye** button after its name (shown when you point at the row, and always when the group is off), the **⋯** menu has **Turn off** and **Turn on**, and **E** on a focused row does the same. A group that is off in another grouping shows a slashed eye that is greyed out: turn it on there. A group that is off **does not exist for a plot that uses the grouping**:
+its cells are not drawn, not counted, in no denominator and in no rest. The cells themselves stay in the grouping, and the
+group stays in the list, muted, with an eye mark, its cells and an empty **Share**. Turning a group off makes it custom, asks
+the server for nothing, and is one step that **Undo** takes back.
+
+What each place does with a group that is off:
+
+| Where | What happens |
+|---|---|
+| **Cell Plot** | A plot coloured by the grouping, or with it on an axis, draws no point for the group's cells and says how many it left out ("212 cells of 2 groups turned off in 'Grouping 1' are not drawn"). The same holds in large-plot mode and in 3D. Cells that are in no group at all keep their grey "Not in any group" colour |
+| **Cell Count Plot** | No bar, slice, heatmap row or legend entry for the group, and every share is over the cells left. The strip says "1 group of 'Grouping 1' is turned off: 200 cells not counted". **Choose levels** lists the group apart, under "Turned off in 'Grouping 1'", with **Open grouping** |
+| **Venn and UpSet** | A set that is a group that is off is left out, says **Group off**, and the other sets are drawn with their regions summed over the cells left |
+| **Cell-Gene Plot** | No column for the group. The scale, the clustering and the order are worked out over the groups that are on, so the numbers equal those of a grouping that never had the group. With every group off the plot says so and offers **Open grouping** |
+| **Gene Plot and Gene Table** | The group is not listed. A plot that already holds it says **Group off** and draws again when the group is turned on |
+| **Hover** | A grouping used only as a hover line keeps the cells and writes "(turned off)" after the group |
+| **Tables and exports** | Every row stays. The cells of a group that is off are in no group. The group list's **Export CSV** has a row for every group and a final **Shown** column |
+
+The list's shares are over the cells of the groups that are on, so they add up to 100%. The status line says "· 2 groups off
+(212 cells)", the foot of the list counts them, and **All groups ▾** has **Turn all groups on**. A group is also off when a
+level of a grouping it is built on is off; its row says "Off in 'Cell types'", and it is turned on there.
+
+**Mean difference vs. rest** is over the groups that are on. With groups off, the rest of a group leaves their cells out, and
+the Cell-Gene Plot says so beside the statistic: "The rest leaves out the 2 groups that are turned off (212 cells)." For a
+grouping of several factors it says "The rest is all 59 other groups of 'Grouping 1' that are on, not only the other levels of
+one factor." A group with fewer than the small-group threshold of cells in the group or in its rest still gets **Few cells**, counted without
+the cells that are off. With one group left on there is no rest, and the plot says **No rest**.
+
+Turning a group off differs from unticking a level in a factor's **Edit ▾**:
+
+| | Untick a level (the factor's **Edit ▾**) | Turn a group off (the group list) |
+|---|---|---|
+| Acts on | One level of one factor, so every group that has it | One group: a combination of levels, "Other", a bin (not the collected small group) |
+| Its cells | Move into Other, or leave the grouping | Stay in the grouping, and are left out of every plot that uses it |
+| The rest of another group | Changes | Changes: the group's cells are not in it |
+| Cell counts, shares in plots | Change | Change |
+| Groups worked out again | Yes | No |
+| Tables and exports | Follow the regrouped cells | Keep the rows, with the cells in no group |
+
+(grouping-order)=
+## The order of the groups
+
+The **Order ▾** button above the list orders the groups, for the list and for every plot that follows the grouping's order. It
+has two kinds of order, and exactly one is in force:
+
+- A **rule**: **Default** (by the factors, the first varying slowest), **By cells** (most first; it follows the cells shown), or
+  **By name** (A to Z, with T2 before T10). **Reverse** turns the rule round.
+- **Manual**: the rule, plus the places of the groups you moved.
+
+Only a group you move (or freeze) is stored, as a place next to a neighbour: "right after *T cell*", "first" or "last". Every
+other group follows the rule and stays automatic, so moving one group makes one group custom, and a subset with other cell
+counts still re-sorts the groups you did not move.
+
+| You do | The order becomes |
+|---|---|
+| Drag a group by its grip (it takes the place of the row you drop it on, wherever in that row; a line marks the edge it ends against, and no line means a release does nothing), press **Alt+Up**, **Alt+Down**, **Alt+Home** or **Alt+End** on a focused row, or use **Move to top**, **Move to bottom** or **Move to position…** | Manual: the group takes its new place and the rule orders the others. Moving a group back to its natural place removes its place, and it is automatic again |
+| Choose **Default**, **By cells** or **By name** | That rule alone. The places you moved are kept, not used, and mark no group as custom |
+| Choose **Manual** | The places you moved apply again, over the rule that is active now |
+| Move or **Freeze** a group while a rule is active | A new manual order. The places kept from before are dropped, and the message says how many; **Undo** brings them back |
+| **Reverse** | The list on screen turned round, moved groups included. In a rule it reverses the rule; in Manual it mirrors the whole shown order and stays Manual |
+| **Put moved groups back (n)** | The rule alone, with every saved place removed |
+| **Reset order** (**All groups ▾**) | The default rule, with every saved place and the factors' own rules removed |
+
+**Freeze** on a group saves its place as it is shown, in every rule, so it stays between the same neighbours when the data
+changes. A place whose neighbour is missing from the data passes to that neighbour's own place, and when there is none the group
+goes to its natural place and the saved place applies again when the neighbour is back. **Reset** or **Drop** removes the
+group's place, and the other groups do not move.
+
+The order is a display fact: it is no part of what is computed, and changing it asks the server for nothing.
+
+(grouping-order-plots)=
+### Order and names from a plot
+
+A plot that lists the groups of a grouping shows them in the grouping's order unless the plot sorts or clusters them
+itself (the strip then says so: "This plot's sort wins here"). Its input has a **Names and order** section (**Order of the
+groups** in a Cell-Gene Plot) with two buttons.
+
+**Edit names and order…** is for an input that is a column of categories rather than a grouping. It makes a grouping of that
+one column beside the plot, uses it for the input and opens its list, so the plot looks the same, and the names, colours and
+order you set there reach every panel. From a factor of a grouping of two or more factors, the same button turns that factor
+into a grouping of its own. Groupings nest up to 4 deep; at the limit the button says so. The input must keep every level:
+an input that leaves unticked levels out is offered no grouping, because a grouping would count them as "no value" and the
+plot would change.
+
+**Use this order in the grouping** is for an input that is a grouping, when the plot shows a different order from the
+grouping's (a Count Plot's **Sort by height**, a Cell-Gene Plot's clustering). It writes the order the plot draws into the
+grouping as one step that its **Undo** takes back, and the plot says "Order of 'Count Plot 1' used: 3 groups moved." Only the
+groups that were out of place are saved, and the others stay automatic. Groups the plot does not draw (0 cells, or off) keep their
+places.
 
 **Export CSV** downloads the list (key, name, cells and share), or the cross-table.
 **Export cells** downloads every cell shown with its group, up to 1,000,000 cells.
@@ -177,8 +296,14 @@ colour is set beside its name in the same way, in the factor's **Edit ▾** pop-
 **Methods ▾** (a button in the toolbar) sets how the statistics over a group's cells are computed, for every plot
 that reads the grouping and on every layer. Plots still choose the statistic and the layer themselves; nothing here
 limits what they can pick. The pop-over lists each statistic with its definition: **Z-score mean**, **Mean**, **Fraction of
-cells**, **Mean of expressing cells**, **Sum** and **SD**. Under the two that count expressing cells sits their one parameter:
+cells**, **Mean of expressing cells**, **Sum** and **SD**. Two statistics have parameters of their own, listed under them:
 
+- **Clip at ±** (under **Z-score mean**; 10 by default, any number above 0, or off): each gene's z-score is cut at plus and
+  minus this value before the average, so one rare gene cannot dominate it. It is the Gene Signature's control, with
+  the same words ({doc}`gene-signature`). Untick the box to leave the z-scores unclipped; the number is kept for when you
+  tick it again. Only the z-score mean reads it: the Cell-Gene Plot's z-score rows and a Gene Plot coloured by a group's
+  z-score mean are asked again at the new clip. A Cell Table's **Methods ▾** has the same row for the z-score mean of
+  its cells.
 - **Expressed above** (0 by default, any number from 0 up): a cell counts as expressing when its value is above it.
   Type a number and press **Enter**, or leave the box; a value that is not a number from 0 up is refused with the
   reason and the box goes back to the value in force.
@@ -188,7 +313,7 @@ them), and every Cell-Gene Plot on the grouping reads its genes again at the new
 plot sets its own ({doc}`cell-gene-plot`). The foot of the pop-over says which plots read the grouping and with what
 ("Used by: Cell-Gene Plot 1 (mean · logged, fraction of cells · counts)"), and **Reset to defaults** puts every parameter
 back. While a parameter is not at its default the button carries a dot and its tooltip names the setting
-("expressed above 2"). **Escape**, the **×** or a click outside closes the pop-over; opening it moves nothing in the
+("expressed above 2", "clipped at ±5", "not clipped"). **Escape**, the **×** or a click outside closes the pop-over; opening it moves nothing in the
 panel.
 
 Names are made in the browser from the levels and their renames; two groups that end up with the same name get
@@ -223,7 +348,7 @@ group's swatch in the group list, or press **Enter** or **Space** on a focused r
 own; it wins over everything else. That colour is kept under the group's generated name (its level labels joined by
 the separator), not its place in the list: when another dataset, another factor or moved bins leave no group of that
 name, the colour applies to no group and is kept, and it applies again as soon as a group of that name is back. A Cell Count
-Plot's level palette (under its **Display ▾** button) and a Cell Plot's own palette select still recolour that plot alone.
+Plot's level palette (under its **Values ▾** button) and a Cell Plot's own palette select still recolour that plot alone.
 
 The settings are stored in the recipe (`colors` for palettes, `groupOverrides` for single groups, only what is not at
 its default), so a link or a panel set carries them and a link made before colours existed opens unchanged. They are no
@@ -249,17 +374,15 @@ a plot, and enter no statistic.
 
 | Where | How |
 |---|---|
-| **Cell Plot** colour, x, y, z and hover | Choose **layer**, then pick the grouping in the item list under **Cell groupings**; **New grouping…** ends that section. (Hover has its own **Groupings** list.) Colour draws one legend entry per group, in group order, with the grouping's colours, and every categorical legend option applies. The hover reads `Grouping 1: B cell \| Old` |
+| **Cell Plot** colour, x, y, z and hover | Choose **grouping**, last in the first select after obs, obsm, obsp and layer, then the grouping in the list that follows; **New grouping…** ends it. There is no layer box. (Hover has its own **Groupings** list.) Colour draws one legend entry per group, in group order, with the grouping's colours, and every categorical legend option applies. The hover reads `Grouping 1: B cell \| Old` |
 | **Cell Table** | The column chooser has a **Cell groupings** tab. The column shows each cell's group, sorts in group order and filters with **Equals** like a categorical column |
 | **Cell-Gene Plot** | As **Groups** ({doc}`cell-gene-plot`) |
-| **Cell Count Plot** | As X, Y or **Color by**: choose **layer**, then the grouping in the item list under **Cell groupings**; there is no aggregation button and the layer select is disabled. One group of it is also a set ({doc}`cell-count-plot`) |
+| **Cell Count Plot** | As X, Y or **Color by**: choose **grouping**, then the grouping or a cell table; there is no aggregation button and no layer box. One group of it is also a set ({doc}`cell-count-plot`) |
 | **Another grouping** | As a factor: its groups become the levels |
 
 A grouping chooses no statistics for the plots built on it: each plot lists every statistic and every layer itself
 ({doc}`cell-gene-plot`). The grouping sets how they are computed, in **Methods ▾**: a Cell-Gene Plot built on it reads
-its **Expressed above** unless a measure sets its own. A link saved by an earlier 0.8.0 build may still carry a
-grouping's own list of statistics and layers: it loads without a message, changes nothing, and the grouping's next
-edit drops it.
+its **Expressed above** unless a measure sets its own.
 
 From any of them, **Open grouping** opens the grouping's panel beside it.
 

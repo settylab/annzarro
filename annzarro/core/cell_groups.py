@@ -83,7 +83,7 @@ _SOURCE_FIELDS = {
     "obs": ("type", "key"),
     "obsm": ("type", "key", "column"),
     "layer": ("type", "key", "column"),
-    "obsp": ("type", "key", "column"),
+    "obsp": ("type", "key", "column", "row"),
     "table": ("type", "ref", "key"),
     "gene-score": ("type", "key", "column", "layer", "recipe"),
     "cell-group": ("type", "key", "recipe"),
@@ -1034,7 +1034,14 @@ class _Levels:
                 c = sub.codes[a:b].astype(np.int32)
                 c[c == none] = -1
                 yield a, c
-        self._from_codes(ids, codes())
+        lut = self._set_categories(ids)
+        if self.allow_exclude and self.slots and self.slots[-1] == "@na":
+            # A count plot's axis: a cell the grouping itself leaves out (a factor's rest 'exclude', small groups hidden) is in no
+            # bar, as with a column of the same rest. A missing value in a factor that keeps it is a group of the grouping, so
+            # it still has its bar
+            self.slots = self.slots[:-1]
+            lut[-1] = NONE16
+        self._from_codes(ids, codes(), lut=lut)
 
     def _prepare_value_categories(self) -> None:
         """A numeric column split by its values (the ``categories`` method)."""

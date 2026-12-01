@@ -1,0 +1,643 @@
+{
+ "about": "The order of six legacy order.keys cases as 0.8.2 d090ef98 showed them; the anchors build must show the same list",
+ "cases": [
+  {
+   "name": "complete list",
+   "raw": {
+    "partitionings": [
+     {
+      "source": {
+       "type": "obs",
+       "key": "cell_type"
+      }
+     }
+    ],
+    "order": {
+     "keys": [
+      [
+       "c:NK"
+      ],
+      [
+       "c:B"
+      ],
+      [
+       "c:T"
+      ],
+      [
+       "c:Mono"
+      ]
+     ]
+    }
+   },
+   "parts": [
+    {
+     "levels": [
+      "c:B",
+      "c:T",
+      "c:NK",
+      "c:Mono"
+     ],
+     "counts": [
+      50,
+      40,
+      30,
+      20
+     ]
+    }
+   ],
+   "groups": [
+    [
+     [
+      "c:B"
+     ],
+     50
+    ],
+    [
+     [
+      "c:T"
+     ],
+     40
+    ],
+    [
+     [
+      "c:NK"
+     ],
+     30
+    ],
+    [
+     [
+      "c:Mono"
+     ],
+     20
+    ]
+   ],
+   "shown": [
+    {
+     "key": [
+      "c:NK"
+     ],
+     "name": "NK",
+     "n": 30,
+     "index": 2
+    },
+    {
+     "key": [
+      "c:B"
+     ],
+     "name": "B",
+     "n": 50,
+     "index": 0
+    },
+    {
+     "key": [
+      "c:T"
+     ],
+     "name": "T",
+     "n": 40,
+     "index": 1
+    },
+    {
+     "key": [
+      "c:Mono"
+     ],
+     "name": "Mono",
+     "n": 20,
+     "index": 3
+    }
+   ]
+  },
+  {
+   "name": "partial list",
+   "raw": {
+    "partitionings": [
+     {
+      "source": {
+       "type": "obs",
+       "key": "cell_type"
+      }
+     }
+    ],
+    "order": {
+     "keys": [
+      [
+       "c:NK"
+      ],
+      [
+       "c:B"
+      ]
+     ]
+    }
+   },
+   "parts": [
+    {
+     "levels": [
+      "c:B",
+      "c:T",
+      "c:NK",
+      "c:Mono"
+     ],
+     "counts": [
+      50,
+      40,
+      30,
+      20
+     ]
+    }
+   ],
+   "groups": [
+    [
+     [
+      "c:B"
+     ],
+     50
+    ],
+    [
+     [
+      "c:T"
+     ],
+     40
+    ],
+    [
+     [
+      "c:NK"
+     ],
+     30
+    ],
+    [
+     [
+      "c:Mono"
+     ],
+     20
+    ]
+   ],
+   "shown": [
+    {
+     "key": [
+      "c:NK"
+     ],
+     "name": "NK",
+     "n": 30,
+     "index": 2
+    },
+    {
+     "key": [
+      "c:B"
+     ],
+     "name": "B",
+     "n": 50,
+     "index": 0
+    },
+    {
+     "key": [
+      "c:T"
+     ],
+     "name": "T",
+     "n": 40,
+     "index": 1
+    },
+    {
+     "key": [
+      "c:Mono"
+     ],
+     "name": "Mono",
+     "n": 20,
+     "index": 3
+    }
+   ]
+  },
+  {
+   "name": "stale keys that do not fit the factors",
+   "raw": {
+    "partitionings": [
+     {
+      "source": {
+       "type": "obs",
+       "key": "cell_type"
+      }
+     }
+    ],
+    "order": {
+     "keys": [
+      [
+       "c:T"
+      ],
+      [
+       "c:Gone",
+       "c:Other"
+      ],
+      [
+       "c:NK"
+      ]
+     ]
+    }
+   },
+   "parts": [
+    {
+     "levels": [
+      "c:B",
+      "c:T",
+      "c:NK",
+      "c:Mono"
+     ],
+     "counts": [
+      50,
+      40,
+      30,
+      20
+     ]
+    }
+   ],
+   "groups": [
+    [
+     [
+      "c:B"
+     ],
+     50
+    ],
+    [
+     [
+      "c:T"
+     ],
+     40
+    ],
+    [
+     [
+      "c:NK"
+     ],
+     30
+    ],
+    [
+     [
+      "c:Mono"
+     ],
+     20
+    ]
+   ],
+   "shown": [
+    {
+     "key": [
+      "c:T"
+     ],
+     "name": "T",
+     "n": 40,
+     "index": 1
+    },
+    {
+     "key": [
+      "c:NK"
+     ],
+     "name": "NK",
+     "n": 30,
+     "index": 2
+    },
+    {
+     "key": [
+      "c:B"
+     ],
+     "name": "B",
+     "n": 50,
+     "index": 0
+    },
+    {
+     "key": [
+      "c:Mono"
+     ],
+     "name": "Mono",
+     "n": 20,
+     "index": 3
+    }
+   ]
+  },
+  {
+   "name": "an empty group known only by the list",
+   "raw": {
+    "partitionings": [
+     {
+      "source": {
+       "type": "obs",
+       "key": "cell_type"
+      }
+     }
+    ],
+    "order": {
+     "keys": [
+      [
+       "c:Mono"
+      ],
+      [
+       "c:Gone"
+      ],
+      [
+       "c:B"
+      ]
+     ]
+    }
+   },
+   "parts": [
+    {
+     "levels": [
+      "c:B",
+      "c:T",
+      "c:NK",
+      "c:Mono"
+     ],
+     "counts": [
+      50,
+      40,
+      30,
+      20
+     ]
+    }
+   ],
+   "groups": [
+    [
+     [
+      "c:B"
+     ],
+     50
+    ],
+    [
+     [
+      "c:T"
+     ],
+     40
+    ],
+    [
+     [
+      "c:NK"
+     ],
+     30
+    ],
+    [
+     [
+      "c:Mono"
+     ],
+     20
+    ]
+   ],
+   "shown": [
+    {
+     "key": [
+      "c:Mono"
+     ],
+     "name": "Mono",
+     "n": 20,
+     "index": 3
+    },
+    {
+     "key": [
+      "c:Gone"
+     ],
+     "name": "Gone",
+     "n": 0,
+     "index": -1
+    },
+    {
+     "key": [
+      "c:B"
+     ],
+     "name": "B",
+     "n": 50,
+     "index": 0
+    },
+    {
+     "key": [
+      "c:T"
+     ],
+     "name": "T",
+     "n": 40,
+     "index": 1
+    },
+    {
+     "key": [
+      "c:NK"
+     ],
+     "name": "NK",
+     "n": 30,
+     "index": 2
+    }
+   ]
+  },
+  {
+   "name": "two factors",
+   "raw": {
+    "partitionings": [
+     {
+      "source": {
+       "type": "obs",
+       "key": "a"
+      }
+     },
+     {
+      "source": {
+       "type": "obs",
+       "key": "b"
+      }
+     }
+    ],
+    "order": {
+     "keys": [
+      [
+       "c:x",
+       "c:q"
+      ],
+      [
+       "c:y",
+       "c:p"
+      ]
+     ]
+    }
+   },
+   "parts": [
+    {
+     "levels": [
+      "c:x",
+      "c:y"
+     ],
+     "counts": [
+      30,
+      20
+     ]
+    },
+    {
+     "levels": [
+      "c:p",
+      "c:q"
+     ],
+     "counts": [
+      25,
+      25
+     ]
+    }
+   ],
+   "groups": [
+    [
+     [
+      "c:x",
+      "c:p"
+     ],
+     10
+    ],
+    [
+     [
+      "c:x",
+      "c:q"
+     ],
+     20
+    ],
+    [
+     [
+      "c:y",
+      "c:p"
+     ],
+     15
+    ],
+    [
+     [
+      "c:y",
+      "c:q"
+     ],
+     5
+    ]
+   ],
+   "shown": [
+    {
+     "key": [
+      "c:x",
+      "c:q"
+     ],
+     "name": "x | q",
+     "n": 20,
+     "index": 1
+    },
+    {
+     "key": [
+      "c:y",
+      "c:p"
+     ],
+     "name": "y | p",
+     "n": 15,
+     "index": 2
+    },
+    {
+     "key": [
+      "c:x",
+      "c:p"
+     ],
+     "name": "x | p",
+     "n": 10,
+     "index": 0
+    },
+    {
+     "key": [
+      "c:y",
+      "c:q"
+     ],
+     "name": "y | q",
+     "n": 5,
+     "index": 3
+    }
+   ]
+  },
+  {
+   "name": "a factor rule under a partial list",
+   "raw": {
+    "partitionings": [
+     {
+      "source": {
+       "type": "obs",
+       "key": "cell_type"
+      },
+      "order": {
+       "by": "name",
+       "reverse": true
+      }
+     }
+    ],
+    "order": {
+     "keys": [
+      [
+       "c:Mono"
+      ]
+     ]
+    }
+   },
+   "parts": [
+    {
+     "levels": [
+      "c:B",
+      "c:T",
+      "c:NK",
+      "c:Mono"
+     ],
+     "counts": [
+      50,
+      40,
+      30,
+      20
+     ]
+    }
+   ],
+   "groups": [
+    [
+     [
+      "c:B"
+     ],
+     50
+    ],
+    [
+     [
+      "c:T"
+     ],
+     40
+    ],
+    [
+     [
+      "c:NK"
+     ],
+     30
+    ],
+    [
+     [
+      "c:Mono"
+     ],
+     20
+    ]
+   ],
+   "shown": [
+    {
+     "key": [
+      "c:Mono"
+     ],
+     "name": "Mono",
+     "n": 20,
+     "index": 3
+    },
+    {
+     "key": [
+      "c:T"
+     ],
+     "name": "T",
+     "n": 40,
+     "index": 1
+    },
+    {
+     "key": [
+      "c:NK"
+     ],
+     "name": "NK",
+     "n": 30,
+     "index": 2
+    },
+    {
+     "key": [
+      "c:B"
+     ],
+     "name": "B",
+     "n": 50,
+     "index": 0
+    }
+   ]
+  }
+ ]
+}

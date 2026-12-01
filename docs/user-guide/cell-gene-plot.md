@@ -12,17 +12,17 @@ scaling, the order or the style asks the server for nothing.
 
 ```{figure} ../_static/screens/user-guide/cellgene-overview.png
 :class: screenshot
-:alt: A Cell-Gene Plot of two gene signatures over 19 cell types, with numbered parts: Groups (1), Mode (2), Color (3), Size (4), Scale (5), Add genes (6), the section list (7), and the toolbar row with 3D (8), Swap axes (9), Cluster (10), Color (11), Undo (12) and Plot Options (13). The dots are coloured by the mean and sized by the fraction of cells.
+:alt: A Cell-Gene Plot of two gene signatures over 19 cell types, with numbered parts: Groups (1), Mode (2), Color (3), Size (4), Scale (5), Add genes (6), the section list (7), and the toolbar row with 3D (8), Swap axes (9), Cluster (10), Values (11), Undo (12) and Plot Options (13). The dots are coloured by the mean and sized by the fraction of cells.
 
-A Cell-Gene Plot. The control row: **Groups** (1), **Mode** (2), **Color** (3), **Size** (4), **Scale** (5) and **Add genes ▾** (6), then the sections (7). The toolbar row: **3D** (8), **Swap axes** (9), **Cluster ▾** (10), **Color ▾** (11), **Undo** (12) and **Plot Options** (13).
+A Cell-Gene Plot. The control row: **Groups** (1), **Mode** (2), **Color** (3), **Size** (4), **Scale** (5) and **Add genes ▾** (6), then the sections (7). The toolbar row: **3D** (8), **Swap axes** (9), **Cluster ▾** (10), **Values ▾** (11), **Undo** (12) and **Plot Options** (13).
 ```
 
 ## Draw a dot plot
 
 1. Add a **Cell-Gene Plot** panel. It shows what it still needs as a checklist, **Choose groups** and **Add genes**,
    each ticked when done.
-2. **Groups**: choose **obs** and a categorical column, such as `cell_type`, or **Cell Grouping** and a grouping. The grouping list ends with
-   **New grouping…**, which opens a Cell Grouping beside the plot.
+2. **Groups**: choose **obs** and a categorical column, such as `cell_type`, or **grouping** and one of your groupings. The list is the same as a Cell Plot's, a closed grouping marked "(closed)", and ends with
+   **New grouping…**, which opens an empty Cell Grouping beside the plot and says so once, with **Undo**.
 3. **Add genes ▾**: choose a gene signature or a gene table (they are listed under their own headings, then **New
    signature…**). It becomes a section showing its genes.
 4. Add more sections the same way. The plot draws once the groups and the genes are known.
@@ -34,10 +34,10 @@ alone, and a gene shown in two sections, or by colour and size on one layer, is 
 
 The controls are one row above the plot, in this order: **Groups** · **Mode** · **Color** · **Size** (dots only) · **Scale** ·
 **Height** (3D only) · **Add genes ▾**. Under them is the list of sections ({ref}`cell-gene-sections`). The toolbar row
-below the plot holds **3D**, **Swap axes**, **Cluster ▾** and **Color ▾**, then at its right end **Undo** and **Plot
+below the plot holds **3D**, **Swap axes**, **Cluster ▾** and **Values ▾**, then at its right end **Undo** and **Plot
 Options**, in the same places as in every plot panel ({ref}`interface-toolbar`).
 
-- **Groups** is a source: **obs** with a categorical column, or **Cell Grouping** with one of your groupings.
+- **Groups** is a source: **obs** with a categorical column, or **grouping** with one of your groupings. A group of the grouping that is turned off has no column ({ref}`grouping-off`), and the order of the columns is the grouping's ({ref}`grouping-order`) unless **Cluster** or **Sort groups by size** orders them.
 - **Mode** is a drop-down with **Dots** and **Heatmap**. A heatmap has no **Size**.
 - **Color** and **Size** each read their own statistic from their own layer, and each is a layer select followed by one
   button that carries the statistic's symbol: `Color [logged ▾] [x̄]` and `Size [counts ▾] [c⁺]`. A common dot plot is
@@ -45,7 +45,7 @@ Options**, in the same places as in every plot panel ({ref}`interface-toolbar`).
   raw counts.
 
 The **symbol button** opens the list of statistics, each as its symbol and its name: **Z-score mean** (z̄), **Mean** (x̄),
-**Fraction of cells** (c⁺), **Mean of expressing cells** (x̄⁺), **Sum** (Σ) and **SD** (σ), then **Cell count** (n), which
+**Mean difference vs. rest** (Δx̄), **Fraction of cells** (c⁺), **Mean of expressing cells** (x̄⁺), **Sum** (Σ) and **SD** (σ), then **Cell count** (n), which
 reads no layer, so the layer select hides. In **Height** the list starts with **Same as Color** (≡). The symbols are
 explained under {ref}`interface-symbols`.
 
@@ -54,13 +54,13 @@ explained under {ref}`interface-symbols`.
   reason as its tooltip; one that can be computed but misleads (a mean of raw counts follows sequencing depth) carries the
   warning as its tooltip. Choosing a statistic the current layer cannot give moves the layer to the first one that can,
   and the status line says so once ("Layer changed to logged: fraction of cells cannot be computed on 'X'.").
-- **The threshold** is in the button's list too, in a box labelled **above**, shown for a statistic that counts expressing
-  cells (fraction of cells, mean of expressing cells). A cell counts as expressing above it. When the groups are a
-  grouping, the box is empty and reads `auto (grouping: 0)`: the measure follows the grouping's **Expressed above**, set in
-  the grouping's **Methods ▾** ({doc}`cell-grouping`), and changes with it. A value typed here overrides the grouping for that
-  measure only (Color, Size and Height each have their own), and its tooltip says so ("Overrides Grouping 1 (above 0). Clear
-  to follow it."); empty the box and press **Enter** to follow the grouping again. An own threshold shows on the button as a
-  suffix, for example `>1`. When the groups are an obs column, the box holds the measure's own threshold, 0 by default. The
+- **The threshold** is in the button's list too, for a statistic that counts expressing cells (fraction of cells, mean of
+  expressing cells). A cell counts as expressing above it. When the groups are a grouping, the menu has no box: it says
+  "Expressed above 0, set in Grouping 1's Methods." and the name opens the grouping's **Methods ▾** ({doc}`cell-grouping`),
+  where the level is set and changes with it. **Use a different level here…** makes a level for that measure only (Color,
+  Size and Height each have their own); the menu then says "Expressed above 1 here (Grouping 1 uses 0).", with **Change**
+  and **Remove**, and **Remove** follows the grouping again. An own threshold shows on the button as a suffix, for example
+  `>1`. When the groups are an obs column, the box holds the measure's own threshold, 0 by default. The
   legends and the hover name the threshold in force either way.
 
 The lists are the same whether the groups are a grouping or an obs column: nothing has to be set up first. A choice
@@ -74,8 +74,9 @@ group that have a value (the symbol is on the button):
 
 | Statistic | Is |
 |---|---|
-| **Z-score mean** | Each gene is scaled to mean 0 and SD 1 over all cells of the dataset (clipped at ±10), then averaged over the group's cells, so a gene row is the same number as a one-gene signature on z-score mean. Colour and Height only: it is signed, so **Size** cannot show it ("Z-score mean is signed; dot size cannot show a sign. Use it for Color."). A gene with no spread over the dataset has no value, and its hover says "constant over all cells: no z-score". A Gene Plot offers it only on a layer stored by gene (CSC) |
+| **Z-score mean** | Each gene is scaled to mean 0 and SD 1 over all cells of the dataset (clipped at ±10), then averaged over the group's cells, so a gene row is the same number as a one-gene signature on z-score mean. Colour and Height only: it is signed, so **Size** cannot show it ("Z-score mean is signed; dot size cannot show a sign. Use it for Color."). A gene with no spread over the dataset has no value, and its hover says "constant over all cells: no z-score". On a layer stored by cell (CSR) or a dense layer the server sums the layer once for each gene's mean and SD, asks first when that is long, and keeps them ({ref}`long-computations-reference`) |
 | **Mean** | The average, zeros included |
+| **Mean difference vs. rest** | The group's mean minus the mean of all other grouped cells (the rest), zeros included, in the layer's own units. The rest is every other cell the plot's groups hold: cells in no group (a level left out of the grouping, a small group hidden, a cell with no value) are not in it. Colour and Height only: it is signed, so **Size** cannot show it. On a log-transformed layer it is a log fold change in that layer's own log base (log10 in the demo dataset). It answers "what marks this group", not a contrast between two named groups; with a grouping of several factors the rest is all other groups, not only the other levels of one factor. A group or a rest with fewer cells than the grouping's small-group threshold (10 by default) gets the **Few cells** tag in the strip, since a difference against so few cells mostly shows those cells; a grouping with one group that holds every grouped cell has no rest (**No rest**). Without a colour map of your own the bar is RdBu, centred on 0. In the Gene Plot and the Gene Table the same statistic is offered for a cell group and for a Cell Table's cells: the group's numbers and the universe of every grouped cell shown are read together, and a group that is turned off is taken out of the rest from its own numbers (one extra request the first time) |
 | **Fraction of cells** | The share of the group's cells above the threshold (0 by default), from 0 to 1 |
 | **Mean of expressing cells** | The average over the cells above the threshold. A group with no expressing cell gets 0, as scanpy writes it; the hover then says "no expressing cells" |
 | **Sum** | The total over the group's cells |
@@ -90,6 +91,19 @@ dots are then drawn at one size, the size legend says "Fraction of cells cannot 
 Choose a layer.", the strip says **No size**, and the Size layer select marks X "(not available)" and lists the
 layers that work.
 
+### What a method means
+
+Hover over a method in any aggregation menu (Color, Size and Height here, the same menu on an axis of a Cell Plot or a
+Gene Plot, in a Cell Count Plot's measure, and in the add-column rows of the tables), or move to it with the arrow
+keys, and a card opens beside it: what it is, its formula, and what it does with zeros, missing values and units.
+On a touch screen, press and hold. Escape closes the card first and then the menu. The same text is in the Methods
+pop-overs of a Gene Signature, a Cell Grouping and a Cell Table.
+
+Where a grouping, a table or a signature sets **Expressed above**, the menu has no number box: it says "Expressed above 0.5,
+set in Grouping 1's Methods." and the name of the grouping opens its Methods. In the Cell-Gene Plot and the Cell Count
+Plot, **Use a different level here…** makes a level of the plot's own; the menu then says "Expressed above 1 here
+(Grouping 1 uses 0.5).", with **Change** and **Remove**. Over a plain column the box stays.
+
 ### Scale
 
 | Scale | Each colour value becomes |
@@ -102,7 +116,7 @@ layers that work.
 
 Groups with no value are skipped in every minimum, maximum, mean and SD, and a constant gene gives 0, as in scanpy.
 "All grouped cells" means the cells that are in a group: cells left out of every group do not count. A one-row section
-has no cells of its own to pool, so under the last scaling it is z-scored across its own groups; **Color ▾** says so.
+has no cells of its own to pool, so under the last scaling it is z-scored across its own groups; **Values ▾** says so.
 
 ```{figure} ../_static/screens/user-guide/cellgene-color-list.png
 :class: screenshot
@@ -119,7 +133,7 @@ draw the same picture again.").
 The colour bar names the statistic, the layer and the scaling ("Mean · X", "scaled 0 to 1 per gene"); the size legend
 names its statistic, threshold and layer ("Fraction of cells (> 0) · logged_counts").
 
-**Cluster ▾**, **Color ▾** and **Plot Options** each open a pop-over over the plot. Opening one leaves the panel's
+**Cluster ▾**, **Values ▾** and **Plot Options** each open a pop-over over the plot. Opening one leaves the panel's
 layout as it is. A change applies at once and is one step of **Undo**. A pop-over closes with its button, its **×**,
 Escape (from anywhere on the page) or a click outside it; Escape and **×** return the focus to the button. One
 pop-over is open at a time.
@@ -159,7 +173,7 @@ compares with its genes' rows. Hover over the section to read the rule in force.
 | Cell count | The group's size. | The gene rows' |
 
 A row on the gene rows' scale is drawn under their colour bar or size legend. The **Sum** row has its own, titled with
-the section and both steps ("cells: Sum; genes: sum"). The plot's **Scale** select z-scores every row, one-row sections
+the section and both steps ("cells: Sum; genes: sum"). The plot's **Scale** menu z-scores every row, one-row sections
 included. The other score methods of a signature (control-adjusted, fraction of genes, % of total) are not drawn as
 Cell-Gene rows; they stay available on a Cell Plot's axes, in a Cell Count Plot, in a Cell Table's columns and as a Cell Grouping's
 score factor.
@@ -238,16 +252,16 @@ are, and pressing **3D** again returns to the 2D plot. Turning it on or off is o
   while it turns, with each axis's title beyond them. The height's values stand on the left-most vertical edge; the
   floor's value is left out there, since the gene and group names start at that corner. **Plot Options ▸ Axes**
   applies in 3D too: unticking **Gene labels** or **Group labels** hides that axis's names and its title.
-  **Plot Options ▸ Axes** has the rest in 3D, each change one step of **Undo**:
-  - **Side**: **Auto** follows the camera; **Fixed** keeps the names on the edges they are on now.
-  - **Justify**: **Auto** runs each name outward; **Left**, **Right** or **Center** sets every name's alignment.
-  - **Rotation**: **Horizontal** (level on screen); **Along the axis** tilts the names with their edge as the scene
+  **Plot Options ▸ Axes** acts in 3D as in 2D: **Grid lines**, **Axis lines**, **Tick marks**, **Tick labels** (the gene, group and height values), **Axis titles**, **Zero lines** and **Ticks per axis** reach the three axes of the scene. A control the 3D bars cannot act on (strips, totals, section titles, the legend's layout, the dots' look) is greyed out with "Not drawn in 3D.". **Plot Options ▸ 3D** has the rest, nine controls, each change one step of **Undo**. **Bar footprint** (0.5 to 1 of its cell) acts on the heatmap and is greyed out in dots, where the footprint shows Size; **Lighting** off draws flat bars; **Axis box** off leaves no grid, line or pane; **Height title** sets the height's title. The label controls:
+  - **Label side**: **Auto** follows the camera; **Fixed** keeps the names on the edges they are on now.
+  - **Label justification**: **Auto** runs each name outward; **Left**, **Right** or **Center** sets every name's alignment.
+  - **Label rotation**: **Horizontal** (level on screen); **Along the axis** tilts the names with their edge as the scene
     turns (names lie end to end, so it suits a few short ones); **Across the axis** stands each name square to its
     edge, running out of the box, which keeps many names apart; **X vertical, Y horizontal** stands the names along the
     x axis upright (turned 90 degrees) and keeps those along the y axis level, whichever edges they are on and
-    whatever the camera does (**Swap axes** swaps the data, not the axes, so the groups are then the upright names); **Angle** tilts them by a fixed angle, from -90 to 90
+    whatever the camera does (**Swap axes** swaps the data, not the axes, so the groups are then the upright names); **Angle** (**Label angle**) tilts them by a fixed angle, from -90 to 90
     degrees, clockwise.
-  - **Padding**: the gap in px between a name and its tick (4 by default).
+  - **Label padding**: the gap in px between a name and its tick (4 by default).
 - **The camera.** Turn, zoom and pan with the mouse. The view is kept with the plot (in links and panel sets) without a
   step of **Undo**; **Reset camera** in the plot's modebar (the strip of buttons at the top right of the plot) goes back to the default view.
 - **Limit.** 3D draws at most 40,000 bars (genes × groups). Above that **3D** is greyed out and says why ("Use fewer
@@ -265,12 +279,14 @@ are, and pressing **3D** again returns to the 2D plot. Turning it on or off is o
 
 ## Color and Plot Options
 
-**Color ▾** holds what sets how the values read:
+**Values ▾** holds what sets how the values read:
 
 | Section | Controls |
 |---|---|
-| Colors | **Color scale**, **Reverse**, **Min**, **Max** and **Center** (see below) (for a diverging scale); **Print values in cells** (heatmap); the scaling's help line |
-| Dots | **Size min** and **Size max** (scanpy's `dot_min`, `dot_max`; see below). Size's threshold is in the list of Size's symbol button |
+| Color map | **Map** with a strip of the map as drawn (low values left), **Reverse** with the direction it gives |
+| Color range | A slider over **Min**, **Max** and **Center** (see below) (for a diverging scale); the scaling's help line. Drag a thumb and the pop-over hides but the slider, so you can see the plot change; release restores it, one undo step, **Escape** cancels |
+| Print values | **Print values in cells** (heatmap) |
+| Dots size range | **Size min** and **Size max** (scanpy's `dot_min`, `dot_max`; see below). Size's threshold is in the list of Size's symbol button |
 | Height (3D) | **Min** and **Max** of the bars' height |
 
 By default the largest dot fills its cell: the spacing of the genes or of the groups, whichever is smaller, less a
@@ -301,10 +317,11 @@ defaults and sections:
 | Presets | **Default** (the session default, or the built-in look), **Publication** (white, black text and lines, Arial 16), **Bare** (no grid, axis lines or legends) |
 | Text | **Font**, **Font size**, **Text color** (**Auto** follows the app theme), **Plot title**, **Title size** |
 | Background | **Background** (**Auto** follows the app theme) |
-| Axes | **Grid lines** (off by default; on the matrix only), **Grid color**, **Grid line width**, **Axis lines**, **Axis color**, **Axis line width**, **Tick marks**; **Gene labels**, **Group labels**; in 3D, **Side**, **Justify**, **Rotation** (with **Angle**) and **Padding** of the gene and group names |
+| Axes | **Grid lines** (off by default in 2D, on in 3D; on the matrix only), **Grid color**, **Grid line width**, **Axis lines**, **Axis color**, **Axis line width**, **Tick marks**, **Tick labels**; in 3D also **Axis titles**, **Zero lines** and **Ticks per axis** (the height axis); **Gene labels**, **Group labels** |
+| 3D (in 3D only) | **Label side**, **Label justification**, **Label rotation** (with **Label angle**) and **Label padding** of the gene and group names; **Bar footprint** (heatmap), **Lighting**, **Axis box**, **Height title** |
 | Dots | **Dot outline color** and **Dot outline width** (a black 0.5 px ring by default; 0 draws none; heatmap cells have none); **Dot opacity**, a slider and a box from 0.1 to 1 (opaque by default), for the dots and the size legend's dots; **Largest dot (% of cell)**, a slider from 10 to 200 and a box that takes up to 1000 (a larger number is set to 1000; unset, the slider stands at 100 and the empty box says what is drawn: the dot fills its cell). Over 100, dots are larger than their cell and overlap their neighbours, and the matrix gets room at its edges so the outer dots are not cut; **Smallest dot (px)**, a slider and a box from 1 to 40 |
 | Sections | **Gap between sections** (0 to 3 cells in steps of 0.25, any fraction is accepted; 0 by default, so sections sit side by side in dots and in a heatmap; in columns, or rows when the axes are swapped); **Show section titles** |
-| Legend | **Space** (the legend column's share of the width; empty lets the figure decide), **Columns** and **Entries, at most** (20) of the strip legends; **Color bar**, **Size legend**, **Strip legend**; **Color bar title**, **Size legend title** |
+| Legend | **Space** (the legend column's share of the width; empty lets the figure decide), **Columns** and **Entries, at most** (20) of the strip legends; **Color bar**, **Size legend**, **Strip legend**; **Smallest legend dot (px)** (4 by default: the size legend starts at the value whose dot first reaches this width, so its first entry is clearly visible; the dots in the plot keep their sizes); **Color bar title**, **Size legend title** |
 | Totals | **Cells per group** (a bar along the group axis); **Color strips**: **Factors** (the default), **Group** or **None** |
 | Margins | Room added on each side, in px, to the room the labels take |
 | Export | **PNG**, **SVG** (not in 3D), **JPEG**, **WEBP**, **Copy** (the image to the clipboard); **Width** and **Height** (empty: the size on screen), **2x resolution**; **Download CSV** |
@@ -413,7 +430,7 @@ How scanpy's options map onto the plot:
 | `groupby`, one key or several | **Groups**: an obs column, or a grouping whose factors are the keys |
 | `categories_order` | The level order in the grouping (tick and drag levels) |
 | `num_categories` | Equal-width bins of a grouping's factor (see below) |
-| `cmap`, `vmin`, `vmax`, `vcenter` | **Color scale**, **Min**, **Max**, **Center** |
+| `cmap`, `vmin`, `vmax`, `vcenter` | **Map**, **Min**, **Max**, **Center** |
 | `dot_min`, `dot_max`, `smallest_dot`, `largest_dot` | **Size min**, **Size max**, **Smallest dot**; the largest dot is a share of its cell (**Largest dot**) rather than a size in px |
 | `swap_axes` | **Swap axes** |
 | `add_totals` | **Cells per group** and **Sort groups by size** |

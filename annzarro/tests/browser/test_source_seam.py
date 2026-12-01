@@ -19,6 +19,7 @@ import re
 import urllib.parse
 
 import pytest
+from annzarro.tests.browser.test_memory_guard import until  # noqa: E402
 
 if os.environ.get("ANNZARRO_REQUIRE_BROWSER") == "1":
     import playwright.sync_api as playwright  # noqa: E402
@@ -314,5 +315,5 @@ def test_an_axis_cannot_be_changed_during_the_first_draw_and_the_choice_made_aft
     page.unroute("**/api/v1/data/obsm/**")
     _wait_menus(page, C)
     page.select_option(type_select, "layer")
-    page.wait_for_function("""() => { const v = (window.SessionManager || window.sessionManager).captureView();
-        const c = v.layout.panelConfigs['cell-plot-C']; return !!c && c.color.type === 'layer'; }""", timeout=30000)
+    until(page, """() => { const v = (window.SessionManager || window.sessionManager).captureView();
+        const c = v.layout.panelConfigs['cell-plot-C']; return !!c && c.color.type === 'layer'; }""", timeout=30)

@@ -160,7 +160,7 @@ def test_add_row_is_group_layer_aggregation_then_add(page, served):
     groups = page.eval_on_selector_all(f"{g} .az-score-add-group option", "os => os.map(o => [o.value, o.textContent, o.disabled])")
     assert groups[1] == [B_KEY, "B cell", False] and len(groups) == 7, groups
     names = [e["name"] for e in _agg_entries(page)]
-    assert names == ["Z-score mean", "Mean", "Fraction of cells", "Mean of expressing cells", "Sum", "SD"]
+    assert names == ["Z-score mean", "Mean", "Mean difference vs. rest", "Fraction of cells", "Mean of expressing cells", "Sum", "SD"]
 
 
 # ------------------------------------------------------------------ the values
@@ -179,6 +179,31 @@ def test_add_column_values_equal_gene_plot_color(page, served):
     for gene, v in want.items():
         assert float(got[gene]) == pytest.approx(v, rel=1e-3, abs=1e-4), gene
     assert len(_genes(page)) == 1 and _genes(page)[0]["group"] == ["c:B cell"] and _genes(page)[0]["layer"] == "logged"
+
+
+def _vs_rest(off=()):
+    """NumPy: B cell's mean minus the mean of every other cell in a group that is not in `off`, per gene (every cell is grouped here)."""
+    x = DATA.layer("logged").astype(np.float64)
+    cell_type = DATA.obs["cell_type"].astype(str).to_numpy()
+    rest = ~B & ~np.isin(cell_type, list(off))
+    return x[B].mean(axis=0) - x[rest].mean(axis=0)
+
+
+@pytest.mark.parametrize("off", [(), ("T cell",)])
+def test_a_vs_rest_column_equals_numpy_with_and_without_a_group_off(page, served, off):
+    """A5 P2b: the column of "Mean difference vs. rest": every gene's value against NumPy; a group that is off is out of the rest."""
+    overrides = [{"name": n, "key": [f"c:{n}"], "off": True} for n in off]
+    grouping = {**_grouping(), **({"groupOverrides": overrides} if overrides else {})}
+    _open(page, served, columns=[_column(stat="mean_vs_rest")], groupings={GA: grouping})
+    _wait_column(page, "B cell: mean difference vs. rest")
+    got = _column_values(page, "B cell: mean difference vs. rest")
+    want = dict(zip(GENES, _vs_rest(off)))
+    assert len(got) == len(GENES)
+    for gene, v in want.items():
+        assert float(got[gene]) == pytest.approx(v, rel=1e-3, abs=1e-4), gene
+    asked = _genes(page)
+    assert sum(1 for c in asked if c.get("universe")) == 1 and all(c["layer"] == "logged" for c in asked), asked
+    assert len([c for c in asked if not c.get("universe")]) == len(off), "one plain request for each group that is off"
 
 
 def test_second_statistic_sends_no_request(page, served):
@@ -283,17 +308,18 @@ def served_csr(tmp_path_factory):
     proc.wait(10)
 
 
-def test_zscore_mean_greyed_on_csr(page, served_csr):
+def test_zscore_mean_offered_on_csr(page, served_csr):
+    """A CSR layer has each gene's mean and SD in the server's moments file (G1b), so the table offers z-score mean on it."""
     _open(page, served_csr)
     _open_tab(page)
     until(page, """async () => {
         const R = await import('/static/js/utils/source-registry.js');
         const m = R.getSource('group-stat').table.chooser.add.menus({ id: 'cell-grouping-A', title: 'Cell types' }, { method: 'mean', layer: 'logged' });
         const z = m.methods.find(o => o.value === 'zscore_mean');
-        return z.disabled && z.title.includes('stored by gene (CSC)');
+        return !!z && !z.disabled;
     }""", timeout=60)
     z = {e["v"]: e for e in _agg_entries(page)}["zscore_mean"]
-    assert z["off"] is True and "stored by gene (CSC)" in z["title"]
+    assert z["off"] is False
 
 
 # ------------------------------------------------------------------ states of a column

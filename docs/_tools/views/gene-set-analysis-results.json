@@ -2,7 +2,7 @@
  "v": 1,
  "constants": {
   "focusedGene": "H2-Q7",
-  "focusedCell": "HSPC_Old_1#GAAGCCCGTGGCTCTG-1"
+  "focusedCell": "Mature_Young_2#TCAATTCAGTGAGGCT-1"
  },
  "layout": {
   "v": 1,
@@ -36,7 +36,7 @@
    },
    {
     "type": "tile",
-    "id": "gene-set-1795665608215",
+    "id": "gene-set-1795912080786",
     "controlsVisible": true,
     "height": 890
    },
@@ -47,12 +47,12 @@
   "controlState": {
    "gene-table-s": false,
    "gene-plot-s": false,
-   "gene-set-1795665608215": true
+   "gene-set-1795912080786": true
   },
   "panelConfigs": {
    "gene-table-s": {
     "id": "gene-table-s",
-    "title": "Up in old, DE, rising in the HSC",
+    "title": "Up in old, DE, rising in the monocyte",
     "columns": [
      {
       "type": "var",
@@ -72,7 +72,7 @@
      {
       "type": "layer",
       "key": "kompot_de_Young_to_Old_fold_change",
-      "column": "HSPC_Old_1#GAAGCCCGTGGCTCTG-1"
+      "column": "Mature_Young_2#TCAATTCAGTGAGGCT-1"
      }
     ],
     "searchBuilderEnabled": true,
@@ -109,8 +109,8 @@
       },
       {
        "condition": ">",
-       "data": "kompot_de_Young_to_Old_fold_change: HSPC_Old_1#GAAGCCCGTGGCTCTG-1",
-       "origData": "layer_kompot_de_Young_to_Old_fold_change_HSPC_Old_1#GAAGCCCGTGGCTCTG-1",
+       "data": "kompot_de_Young_to_Old_fold_change: Mature_Young_2#TCAATTCAGTGAGGCT-1",
+       "origData": "layer_kompot_de_Young_to_Old_fold_change_Mature_Young_2#TCAATTCAGTGAGGCT-1",
        "type": "az-num",
        "value": [
         "0"
@@ -155,7 +155,7 @@
     "color": {
      "type": "layer",
      "key": "kompot_de_Young_to_Old_fold_change",
-     "column": "HSPC_Old_1#GAAGCCCGTGGCTCTG-1",
+     "column": "Mature_Young_2#TCAATTCAGTGAGGCT-1",
      "locked": true,
      "history": {
       "layer": {
@@ -170,8 +170,8 @@
     "autoPointOpacity": false,
     "colorScale": "RdBu",
     "categoryPalette": "uns",
-    "colorMin": -1.3499020338058472,
-    "colorMax": 1.3499020338058472,
+    "colorMin": -0.3921232521533966,
+    "colorMax": 0.3921232521533966,
     "colorReversed": false,
     "hoverInfo": [
      {
@@ -236,8 +236,8 @@
     "viewport2D": null,
     "colorRangeUnits": "data"
    },
-   "gene-set-1795665608215": {
-    "id": "gene-set-1795665608215",
+   "gene-set-1795912080786": {
+    "id": "gene-set-1795912080786",
     "title": "Gene Set Analysis 1",
     "tableFilter": "gene-table-s",
     "idColumn": "auto",
@@ -302,7 +302,7 @@
      "listOpen": true
     },
     "consent": {
-     "selection": "1g-bbdc58c59221ac05766b6d56",
+     "selection": "1k-88844c565149ab6688e40ef2",
      "hosts": [
       "biit.cs.ut.ee",
       "mygene.info",

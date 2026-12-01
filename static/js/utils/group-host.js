@@ -21,6 +21,7 @@
 import { DataManager } from '../data-manager.js';
 import { Config } from '../config.js';
 import { Policy } from '../policy.js';
+import { clearAllStoreRetries } from './store-retry.js';
 import { serverRecipe, recipeHash } from './gene-signature.js';
 import { sourceName } from './cell-grouping.js';
 import { createGroupStore } from './group-store.js';
@@ -217,7 +218,8 @@ function pageHost() {
                 const methods = typeof t.getMethods === 'function' ? t.getMethods() : {};
                 return { title: t.getTitle(), kind: 'table', shape: GROUPING, recipe: () => ({
                     version: 1, partitionings: [{ source: { type: TABLE_SOURCE, key: table } }],
-                    ...(typeof methods.detect_above === 'number' && methods.detect_above > 0 ? { detect_above: methods.detect_above } : {}) }) };
+                    ...(typeof methods.detect_above === 'number' && methods.detect_above > 0 ? { detect_above: methods.detect_above } : {}),
+                    ...(methods.clip === null || (typeof methods.clip === 'number' && methods.clip > 0) ? { clip: methods.clip } : {}) }) };
             }
             // a panel's own cell axis (a Cell-Gene Plot on an obs column): the panel says what it is
             if (typeof id === 'string' && id.startsWith(AXIS_PREFIX)) {
@@ -288,6 +290,17 @@ function createGroupBinding({ api, limiter = null, ledger: codes, host, context,
 }
 
 let _binding = null;
+
+/**
+ * Forget every grouping's result and every group's statistics the page holds (the header Refresh: the disk was read again).
+ * Nothing is made if the page has used neither. The panels that show them are notified after this and ask again.
+ */
+export function forgetGroupResults() {
+    clearAllStoreRetries();                     // a pending 'asking again' of an old answer must not fire into the new ones
+    if (!_binding) return;
+    _binding.store.clear();
+    _binding.genesStore.clear();
+}
 
 /**
  * The page's group store and group sources, made when first needed.

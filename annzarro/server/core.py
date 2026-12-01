@@ -500,6 +500,13 @@ def create_app(config: Dict[str, Any] = None) -> Flask:
     from annzarro.server import telemetry
     telemetry.install(app)
 
+    # a file is read as the type it was sent as: a name or text in a dataset or link that looks like a script
+    # cannot be taken for one
+    @app.after_request
+    def _no_sniff(response):
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        return response
+
     # The desktop app names its server with a per-launch token and only
     # trusts the answer that carries it: two launches that pick the same free
     # port at once must not take each other's server for their own.

@@ -38,15 +38,15 @@ def _free_port():
         return s.getsockname()[1]
 
 
-def _start(home, threshold):
+def _start(home, threshold, data_dir=None, extra_config=""):
     port = _free_port()
     cfg = home / "config.yaml"
-    cfg.write_text(f"ui:\n  defaults:\n    large_plot_points: {threshold}\n")
+    cfg.write_text(f"ui:\n  defaults:\n    large_plot_points: {threshold}\n{extra_config}")
     env = dict(os.environ, ANNZARRO_HOME=str(home), ANNZARRO_HEADLESS="1",
                PYTHONPATH=REPO + os.pathsep + os.environ.get("PYTHONPATH", ""))
     # this checkout's package, not whatever "annzarro" is installed
     proc = subprocess.Popen([sys.executable, "-m", "annzarro.cli", "start", "--config", str(cfg),
-                             "--host", "127.0.0.1", "--port", str(port), "--data-dir", DATA_DIR,
+                             "--host", "127.0.0.1", "--port", str(port), "--data-dir", data_dir or DATA_DIR,
                              "--no-browser", "--auth-disabled"],
                             env=env, cwd=REPO, stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT)
     root = f"http://127.0.0.1:{port}"

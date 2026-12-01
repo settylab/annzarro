@@ -17,7 +17,6 @@ import { legendTitleSize, defaultTitleGap, DOT_SIZE_MIN, DOT_SIZE_MAX, DOT_SIZE_
 import { FOCUS_DEFAULTS, FOCUS_SCALE_MAX, FOCUS_EDGE_MAX } from '../../utils/focus-style.js';
 import { plotColour } from '../../utils/plot-theme.js';
 import { FONT_CHOICES, DEFAULT_FONT } from '../../utils/fonts.js';
-import { pointSizeScale, roundSig, snapPointSize } from '../../utils/slider-scales.js';
 
 /** The kinds, as their panel types. */
 // export-unused-ok: the Node tests walk both kinds
@@ -55,8 +54,6 @@ function drawnGreyOpacity(id) {
 
 /** The fields of both kinds, at the settings keys the plots store. */
 const FIELDS = Object.freeze([
-    // Presets: Bare is a state of its own (no axis at all), set by its button and cleared by Default
-    f('bare', 'presets', 'check', 'Bare', false, { hidden: true }),
     // Text
     f('fontFamily', 'text', 'select', 'Font', DEFAULT_FONT, { choices: FONT_CHOICES, domId: 'font-family' }),
     f('fontSize', 'text', 'number', 'Size (px)', 12, { min: 8, max: 24, step: 1, domId: 'font-size' }),
@@ -80,6 +77,8 @@ const FIELDS = Object.freeze([
     f('showTickMarks', 'axes', 'check', 'Tick marks', null, { domId: 'show-tick-marks', shown: (c) => tickMarksOn(c) }),
     f('tickCount', 'axes', 'number', 'Ticks per axis', null, { min: 2, max: 30, step: 1, domId: 'tick-count', placeholder: 'auto', stepFrom: 6,
         help: 'About this many on each axis. Empty: automatic.' }),
+    f('showSpikes', 'axes', 'check', 'Hover spikes', true, { domId: 'show-spikes', when: in3D,
+        help: 'The lines a 3D plot draws to the three axes from the point under the pointer.' }),
     f('flipY', 'axes', 'check', 'Flip y', false, { domId: 'flip-y', copy: false, look: false, disabled: flipOff,
         help: 'y grows downwards, as spatial coordinates are often read.' }),
     f('flipX', 'axes', 'check', 'Flip x', false, { domId: 'flip-x', copy: false, look: false, disabled: flipOff, help: 'x grows to the left.' }),
@@ -89,10 +88,7 @@ const FIELDS = Object.freeze([
     f('scaleBarUnit', 'axes', 'text', 'Scale bar unit', '', { domId: 'scale-bar-unit', maxlength: 20, placeholder: 'optional, e.g. \u00b5m', disabled: scaleBarOff, quiet: true }),
     f('scaleBarCorner', 'axes', 'select', 'Scale bar corner', 'bottom-right', { domId: 'scale-bar-corner', disabled: scaleBarOff, quiet: true,
         choices: SCALE_BAR_CORNERS.map((c) => [c, c.replace('-', ' ')]) }),
-    // Points: the size of the points (the grid's slider before WP-5b, the panel's own row) and the grey points of a table filter
-    f('pointSize', 'panel:points', 'scaled', 'Point size (px)', null, { copy: false, look: false, domId: 'point-size', scale: pointSizeScale, autoPath: 'autoPointSize',
-        // sizes snap to the steps scattergl draws (2D); in 3D any size: one read off the track to two significant digits, one typed as it is
-        snap: (v, c, fromTrack) => (c.z ? (fromTrack ? roundSig(v) : v) : snapPointSize(v)) }),
+    // Points: the grey points of a table filter (the size and opacity of the points are the panel's own rows)
     f('notInTableScale', 'panel:points', 'number', 'Not in table: size (x auto)', 1, { min: 0.1, max: 20, step: 0.1, domId: 'not-in-table-scale',
         help: 'The grey points a table filter leaves in the plot, relative to the size their count gets automatically.' }),
     f('notInTableOpacity', 'panel:points', 'number', 'Not in table: opacity', null, { min: 0.05, max: 1, step: 0.05, domId: 'not-in-table-opacity',
@@ -164,6 +160,6 @@ for (const kind of AESTHETICS_KINDS) {
 export function sectionKeys(kind, section) {
     if (section === 'presets') return [];          // the presets are buttons; Default undoes Bare
     const id = section === 'points' || section === 'focused' ? `panel:${section}` : section;
-    return fieldsOf(kind).filter((x) => x.section === id && x.id !== 'pointSize' && x.look !== false).map((x) => x.path);
+    return fieldsOf(kind).filter((x) => x.section === id && x.look !== false).map((x) => x.path);
 }
 

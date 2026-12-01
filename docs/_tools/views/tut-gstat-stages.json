@@ -1,0 +1,84 @@
+{
+ "v": 1,
+ "constants": {
+  "focusedGene": "Chil3",
+  "taxonomyId": "10090"
+ },
+ "layout": {
+  "v": 1,
+  "hierarchy": [
+   {
+    "type": "tile",
+    "id": "gene-plot-gs",
+    "controlsVisible": false
+   }
+  ],
+  "controlState": {
+   "gene-plot-gs": true
+  },
+  "panelConfigs": {
+   "gene-plot-gs": {
+    "id": "gene-plot-gs",
+    "title": "Mean fold change: cMoP (x) against Monocyte (y)",
+    "x": {
+     "type": "group-stat",
+     "key": "cell-grouping-stage",
+     "column": "[\"c:cMoP\"]",
+     "stat": "mean",
+     "layer": "kompot_de_Young_to_Old_fold_change",
+     "groupWas": [
+      "cMoP"
+     ]
+    },
+    "y": {
+     "type": "group-stat",
+     "key": "cell-grouping-stage",
+     "column": "[\"c:Monocyte\"]",
+     "stat": "mean",
+     "layer": "kompot_de_Young_to_Old_fold_change",
+     "groupWas": [
+      "Monocyte"
+     ]
+    },
+    "z": null,
+    "color": {
+     "type": "var",
+     "key": "kompot_de_Young_to_Old_is_de",
+     "column": ""
+    },
+    "pointSize": 6,
+    "pointOpacity": 0.9,
+    "showZeroLines": true,
+    "highlightFocusedGene": true,
+    "hoverInfo": [
+     {
+      "type": "var",
+      "key": "_index"
+     }
+    ],
+    "tableFilter": "none"
+   },
+   "cell-grouping-stage": {
+    "id": "cell-grouping-stage",
+    "title": "Stage",
+    "version": 1,
+    "partitionings": [
+     {
+      "source": {
+       "type": "obs",
+       "key": "highres_celltype"
+      },
+      "levels": [
+       "c:LMPP",
+       "c:GMP",
+       "c:Mono P",
+       "c:cMoP",
+       "c:Monocyte"
+      ],
+      "rest": "exclude"
+     }
+    ]
+   }
+  }
+ }
+}

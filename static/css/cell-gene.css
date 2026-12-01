@@ -31,7 +31,7 @@
 .cgene-field__label { color: var(--az-muted); font-size: 0.75rem; white-space: nowrap; }
 .cgene-field .form-select { width: auto; max-width: 16rem; }
 .cgene-axis { display: inline-flex; gap: 4px; }
-.cgene-field .form-select.cgene-scale { width: 7.5rem; }
+.cgene-field .form-select.cgene-scale, .cgene-field .axis-agg-btn--named.cgene-scale { width: 7.5rem; }
 .cgene-radio { display: inline-flex; align-items: center; gap: 2px; margin: 0; white-space: nowrap; }
 .cgene-swap.active { background-color: var(--az-accent-bg); }
 .cgene-layout-slot { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
@@ -119,3 +119,5 @@
 /* each measure on one line, `Color [logged ▾] [x̄]` (the threshold is in the button's pop-over) */
 .cgene-measure__parts { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; }
 .cgene-measure__parts > .cgene-agg { align-self: stretch; min-width: 2rem; padding: 0 0.5rem; font-size: 0.8125rem; line-height: 1; color: var(--az-text); border-color: var(--az-control-border); opacity: 1; }
+.cgene-alloff { display: flex; align-items: center; gap: 6px; padding: 8px; font-size: 0.85rem; }
+.cgene-alloff[hidden] { display: none; }

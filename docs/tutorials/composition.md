@@ -135,6 +135,8 @@ The fine cell types: the naive states are blue, the memory states red.
 | Memory B cell | 117 | 0.86 | 0 |
 | Plasma cell | 12 | 0.75 | 0 |
 
+Bars of fewer than about 40 cells are read with their counts: the grouping of section 8 lists them.
+
 Inside the mature lineages the change is a loss of naive and a gain of memory states. No neutrophil is called either
 way; how their expression changes is the subject of {doc}`group-statistics`. The other cell types are in the table of
 section 8.
@@ -228,7 +230,7 @@ the probability matters only for the 3,296 cells that change less.
 
 4. Back in **List**, name the two called groups: double-click a name (or the ✎ beside it) and type "gained with age"
    and "lost with age". Click a group's colour swatch to set its colour: red and blue, and two greys for the others.
-5. Colour a UMAP by the grouping: **Color**, under **Cell groupings**, "Age call".
+5. Colour a UMAP by the grouping: **Color**, choose **grouping**, then "Age call".
 
 ```{figure} ../_static/screens/tutorials/comp-call.png
 :class: screenshot
@@ -304,14 +306,14 @@ Panel set file: {download}`tut-composition-samples.json <../_static/panelsets/tu
 Left: every sample is one sorted fraction, with similar cell numbers. Right: the cell types within each fraction and age.
 ```
 
-For HSCs, young against old, the raw count and the stored abundance change agree. A share of sorted cells is not a
+For HSCs, young against old, the raw count and the stored abundance change agree in direction; the stored change is the smaller of the two, because a density is smoothed over neighbouring states. A share of sorted cells is not a
 density over the cell-state space, though: the density needs no cell types to be defined first, and every cell
 carries its own uncertainty.
 
 (tut-comp-limit)=
 ## 10. A limit, on purpose
 
-::::{dropdown} Start here: the 2D histogram of the two densities, coloured by 31 fine cell types
+::::{dropdown} Start here: the 2D histogram of the two densities, coloured by the stored direction
 ```{literalinclude} ../_static/panelsets/tutorials/tut-composition-ways-out.url.txt
 :language: text
 ```
@@ -319,7 +321,8 @@ Panel set file: {download}`tut-composition-ways-out.json <../_static/panelsets/t
 ::::
 
 **Mode** **2D histogram**, **X** `kompot_da_Young_log_density`, **Y** `kompot_da_Old_log_density`, **Color by**
-`highres_celltype`. The plot is not drawn, and says why:
+`kompot_da_Young_to_Old_lfc_direction` (3 levels), 40 bins on X and Y in their **Bins** pop-overs. Set **Color by**
+to `highres_celltype` instead and the plot is not drawn, and says why:
 
 ```{figure} ../_static/screens/tutorials/comp-ways-out.png
 :class: screenshot
@@ -328,8 +331,8 @@ Panel set file: {download}`tut-composition-ways-out.json <../_static/panelsets/t
 Too many colours for a 2D histogram: the limit, and the ways out.
 ```
 
-Take **Split by another column ▾** and choose `kompot_da_Young_to_Old_lfc_direction` (3 levels). For the X and Y
-bins to hold enough cells to see, set 40 bins on each in their **Bins** pop-overs.
+Take **Split by another column ▾** and choose `kompot_da_Young_to_Old_lfc_direction` (3 levels): the plot is drawn
+again, with 40 bins on each of X and Y.
 
 ```{figure} ../_static/screens/tutorials/comp-ways-out-split.png
 :class: screenshot

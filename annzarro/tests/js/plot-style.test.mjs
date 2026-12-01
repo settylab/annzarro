@@ -86,9 +86,9 @@ const proxies = (fig) => fig.data.filter((t) => t.meta === 'az-legend');
 
 test('each kind has the common sections in order, with its own sections between them', () => {
     assert.deepEqual(S.sectionsOf(CG).map((s) => s.id),
-        ['presets', 'text', 'background', 'axes', 'panel:dots', 'panel:sections', 'legend', 'panel:annotations', 'margins', 'export', 'apply']);
-    // the count plot's own section is its 3D one (WP-11, cell-count/options.js)
-    assert.deepEqual(S.sectionsOf(CC).map((s) => s.id), ['presets', 'text', 'background', 'axes', 'panel:view3d', 'legend', 'margins', 'export', 'apply']);
+        ['presets', 'text', 'background', 'axes', 'panel:dots', 'panel:sections', 'view3d', 'legend', 'panel:annotations', 'margins', 'export', 'apply']);
+    // the count plot's own sections are its Points (A5 M7a) and the 3D one both panels share (option-groups.js)
+    assert.deepEqual(S.sectionsOf(CC).map((s) => s.id), ['presets', 'text', 'background', 'axes', 'panel:points', 'view3d', 'legend', 'margins', 'export', 'apply']);
     // the Cell-Gene Plot's fields of before are in the schema, at the keys they always had
     const cg = Object.fromEntries(S.fieldsOf(CG).map((f) => [f.id, f.path]));
     assert.equal(cg.outlineWidth, 'outline.width');
@@ -250,7 +250,8 @@ test('the legend cap on a count plot: N proxies, the bars they stand for kept, a
     const bars = figure.data.filter((t) => t.type === 'bar');
     assert.equal(bars.length, 4, 'every level is still drawn');
     assert.ok(bars.every((t) => t.showlegend === false), 'the bars are listed by their proxies');
-    assert.equal(p[0].legendgroup, bars[0].legendgroup, 'a click on an entry hides its bars');
+    // the stack is drawn upside down (the first group on top): its bars are in reverse of the legend
+    assert.equal(p[0].legendgroup, bars[bars.length - 1].legendgroup, 'a click on an entry hides its bars');
     assert.deepEqual(figure.legendShown, { entries: 4, shown: 2, more: 2, proxies: true });
     // under the cap, one column, no space set: Plotly's own legend, untouched
     const plain = count({}, { split: 4 }).figure;
@@ -301,13 +302,20 @@ test('the session default of the new kinds keeps their look by path, and a plot 
 
 // ================================================================================================ 5. every option that applies
 
-test('a field that does not apply to a kind is not offered: the count plot has axis titles, tick labels and zero lines, the Cell-Gene Plot not', () => {
+test('a field that does not apply to a kind is not offered: the Cell-Gene Plot has axis titles, zero lines and ticks per axis in 3D only, no legend position', () => {
     const cg = new Set(S.fieldsOf(CG).map((f) => f.id));
     const cc = new Set(S.fieldsOf(CC).map((f) => f.id));
-    for (const id of ['axisLines', 'axisColor', 'axisWidth', 'tickMarks', 'grid', 'legendColumns', 'legendMax', 'legendSpace']) {
+    for (const id of ['axisLines', 'axisColor', 'axisWidth', 'tickMarks', 'grid', 'legendColumns', 'legendMax', 'legendSpace', 'tickLabels', 'axisTitles', 'zeroLines', 'tickCount']) {
         assert.ok(cg.has(id) && cc.has(id), id);
     }
-    for (const id of ['axisTitles', 'tickLabels', 'zeroLines', 'tickCount', 'legendTitle', 'legendColumnGap', 'legendPosition', 'showLegend']) {
+    // the Cell-Gene Plot's 2D axes carry no title, no zero line and no tick count: those are shown in 3D only (the Count Plot's always)
+    for (const id of ['axisTitles', 'zeroLines', 'tickCount']) {
+        const field = S.fieldOf(CG, id);
+        assert.equal(field.when({ view: '3d' }, CG), true, id);
+        assert.equal(field.when({}, CG), false, id);
+        assert.equal(S.fieldOf(CC, id).when({}, CC), true, id);
+    }
+    for (const id of ['legendTitle', 'legendColumnGap', 'legendPosition', 'showLegend']) {
         assert.ok(cc.has(id) && !cg.has(id), id);
     }
     for (const id of ['geneLabels', 'groupLabels', 'outlineWidth', 'totals']) assert.ok(cg.has(id) && !cc.has(id), id);

@@ -141,3 +141,54 @@ test('the CSV holds the plotted rows, headers first, from one column specificati
     assert.equal(rows.length, 5);
     assert.deepEqual(rows[1].slice(0, 3), ['B', 'ctrl', 10]);
 });
+
+// --- Edit names and order…: a grouping of one input (category-order 5, 5.1; UX 4.1) --------------------------------------
+
+const categorical = (source) => source.type === 'obs' && !NUMERIC.has(source.key);
+const from = (config, field, extra = {}) => G.groupingFromInput(norm(config), field, { title: 'cell_type', isCategorical: categorical, groupType: 'cell-group', ...extra });
+
+test('a column input becomes a one-factor grouping with its kept levels and renames, absent ids included', () => {
+    const config = { mode: 'bar', x: obs('cell_type', { levels: ['c:T cell', 'c:Gone', 'c:B cell'], labels: { 'c:T cell': 'T' } }), split: obs('condition') };
+    const made = from(config, 'x');
+    assert.deepEqual(made.recipe.partitionings[0].levels, ['c:T cell', 'c:Gone', 'c:B cell']);
+    assert.equal(made.recipe.partitionings[0].rest, undefined, 'the unticked levels are counted as other, as in the plot');
+    assert.deepEqual(made.recipe.partitionings[0].labels, { 'c:T cell': 'T' });
+    assert.equal(made.recipe.title, 'cell_type');
+    assert.equal(made.recipe.colors, undefined);
+    assert.deepEqual(normalizeGrouping(made.recipe).problems, []);
+    const next = made.next('cell-grouping-9');
+    assert.deepEqual(next.x, { source: { type: 'cell-group', key: 'cell-grouping-9' } });
+    assert.deepEqual(next.split, config.split ? norm(config).split : undefined, 'the other inputs are untouched');
+});
+
+test('colours: the plot palette moves to the factor and out of the plot when its input is the one coloured by level (5.1)', () => {
+    const base = { mode: 'bar', x: obs('cell_type', { colors: { overrides: { 'c:T cell': '#ff0000' } } }), color: { palette: 'tab10' } };
+    // X alone: the palette colours X by level; it moves, and the input's overrides stay out (hidden under a palette today)
+    const alone = from(base, 'x');
+    assert.deepEqual(alone.recipe.partitionings[0].colors, { palette: 'tab10' });
+    assert.equal(alone.next('g').color, undefined);
+    // X with a Color by: the palette still colours the Color by input, so the plot keeps it; the factor has it too
+    const withSplit = from({ ...base, split: obs('condition') }, 'x');
+    assert.deepEqual(withSplit.recipe.partitionings[0].colors, { palette: 'tab10' });
+    assert.deepEqual(withSplit.next('g').color, { palette: 'tab10' });
+    // Color by converted: the palette goes
+    assert.equal(from({ ...base, split: obs('condition') }, 'split').next('g').color, undefined);
+    // no plot palette: the input's own colours are copied
+    const own = from({ mode: 'bar', x: obs('cell_type', { colors: { overrides: { 'c:T cell': '#ff0000' } } }) }, 'x');
+    assert.deepEqual(own.recipe.partitionings[0].colors, { overrides: { 'c:T cell': '#ff0000' } });
+});
+
+test('an input with no such stand-in gives none: a number, a binned column, a table, a grouping, a missing input', () => {
+    assert.equal(from({ mode: 'bar', x: obs('depth') }, 'x'), null);
+    assert.equal(from({ mode: 'histogram', x: obs('cell_type', { binning: { method: 'equal_width', bins: 4 } }) }, 'x'), null);
+    assert.equal(from({ mode: 'bar', x: { source: { type: 'table', key: 't' } } }, 'x'), null);
+    assert.equal(from({ mode: 'bar', x: { source: { type: 'cell-group', key: 'g' } } }, 'x'), null);
+    assert.equal(from({ mode: 'bar', x: obs('cell_type') }, 'split'), null);
+});
+
+test('an input that leaves its unticked levels out has its stand-in: kept levels and rest exclude are copied (the grouping axis leaves those cells out as the column does)', () => {
+    const p = obs('cell_type', { levels: ['c:T cell', 'c:B cell'], rest: 'exclude' });
+    const got = from({ mode: 'bar', x: p }, 'x');
+    assert.ok(got);
+    assert.deepEqual([got.recipe.partitionings[0].levels, got.recipe.partitionings[0].rest], [['c:T cell', 'c:B cell'], 'exclude']);
+});

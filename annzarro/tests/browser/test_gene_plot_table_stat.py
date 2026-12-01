@@ -26,6 +26,7 @@ else:
 
 from annzarro.tests.browser import axis_sets  # noqa: E402
 from annzarro.tests.browser.test_cell_gene_panel import DATA, _url, page, served  # noqa: E402,F401
+from annzarro.tests.browser.test_gene_plot_group_stat import served_csr_ask  # noqa: E402,F401  (a fixture)
 from annzarro.tests.browser.test_memory_guard import until  # noqa: E402
 
 G, TA = "gene-plot-G", "cell-table-T"
@@ -148,8 +149,11 @@ def test_a_table_is_one_request_of_its_bitset_and_a_switch_of_statistic_sends_no
     assert cfg.get("column", "") == "", "the table has no group: nothing is stored in column"
     assert page.get_attribute(axis_sets.button(C, "color"), "aria-label") == "Aggregation: Mean"
     rows = axis_sets.aggregations(page, C, "color")
-    assert [r["v"] for r in rows] == ["zscore_mean", "mean", "fraction_of_cells", "mean_expressing", "sum", "sd"], "the group statistics, in their order"
-    assert rows[0]["off"] is True and "cell groups" in rows[0]["title"], "z-score mean is not offered for a table, and says why"
+    assert [r["v"] for r in rows] == ["zscore_mean", "mean", "mean_vs_rest", "fraction_of_cells", "mean_expressing", "sum", "sd"], "the group statistics, in their order"
+    axis_sets.until_methods(page, G, "color", "(o) => o.some((e) => e.value === 'zscore_mean' && !e.disabled)")
+    assert axis_sets.aggregations(page, C, "color")[0]["off"] is False, "z-score mean is offered for a table's cells (A5 P3), as for a group"
+    # A5 P2b: a table's cells read their rest (every other cell shown) with them: offered like the other statistics
+    assert rows[2]["off"] is False and rows[2]["title"] == "", rows[2]
     for stat in ("fraction_of_cells", "sum", "mean"):
         axis_sets.choose_aggregation(page, C, "color", stat)
         until(page, "([s]) => window.PanelManager.getPanel('gene-plot-G').getConfig().color.stat === s", [stat])
@@ -162,6 +166,25 @@ def test_two_axes_on_one_table_share_one_request(page, served):
     _wait_colours(page, _numbers("mean", ALL), axis="x")
     _wait_colours(page, _numbers("sum", ALL), axis="y")
     assert len(_genes(page)) == 1, _genes(page)
+
+
+# ------------------------------------------------------------------ A5 P2b: mean difference vs. rest of a table's cells
+
+def test_vs_rest_of_a_tables_cells_is_their_mean_minus_every_other_cell_shown(page, served):
+    """The table's passing cells (the Monocytes) against every other cell shown: one request that asks the universe, the value by NumPy."""
+    _open(page, served, {G: _plot(color=_stat(stat="mean_vs_rest")), TA: _table()})
+    page.wait_for_selector(f"{T} .dataTables_scrollBody tbody tr", timeout=30000)
+    with page.expect_request(_computes_genes) as asked:
+        page.fill(f'{T} input[type="search"]', "Monocyte")
+    body = json.loads(asked.value.post_data)
+    assert body["member"] in body["sets"] and body["universe"] is True and "transform" not in body, body
+    x = DATA.layer("logged").astype(np.float64)
+    _wait_colours(page, x[MONOCYTE].mean(axis=0) - x[~MONOCYTE].mean(axis=0))
+    assert not _notice(page), "the strip says the counts, not a notice over the plot"
+    # every cell passes: there is nothing to compare it with
+    page.fill(f'{T} input[type="search"]', "")
+    until(page, """(t) => { const el = document.querySelector(t + ' .score-notice'); return !!el && el.dataset.state === 'norest'; }""", C, timeout=60)
+    assert "holds every cell shown, so there is nothing to compare it with" in _notice(page)["text"]
 
 
 # ------------------------------------------------------------------ 3: the table's rows change
@@ -262,3 +285,79 @@ def test_the_header_refresh_keeps_the_axis_and_its_values(page, served):
     until(page, "(id) => window.PanelManager.getPanel(id).getConfig().color.type === 'table-stat'", G)
     _wait_colours(page, _numbers("mean", ALL))
     assert _config(page)["key"] == TA and _config(page)["stat"] == "mean"
+
+
+# ------------------------------------------------------------------ 7: z-score mean of a table's cells (A5 P3)
+
+def _zmeans(mask):
+    """The mean of each gene's clipped z-score over the cells of ``mask``, mean and SD over ALL cells (NumPy); genes with no spread have none."""
+    x = DATA.logged.astype(np.float64)
+    sd = x.std(axis=0)
+    ok = sd > 0
+    z = np.clip((x[:, ok] - x[:, ok].mean(axis=0)) / sd[ok], -10, 10)
+    return np.sort(z[mask].mean(axis=0))
+
+
+def _wait_z(page, mask, timeout=60):
+    until(page, """([t, want]) => { const gd = document.querySelector(t + ' .js-plotly-plot');
+        const v = ((gd && gd.data) || []).flatMap(d => Array.from((d.marker && d.marker.color) || [])).filter(x => typeof x === 'number' && x === x).sort((a, b) => a - b);
+        return v.length === want.length && v.every((x, i) => Math.abs(x - want[i]) < 1e-6 * Math.max(1, Math.abs(want[i])) + 1e-7); }""",
+          [C, _zmeans(mask).tolist()], timeout=timeout)
+
+
+def test_zscore_mean_of_a_tables_cells_on_csc_draws_numpys_values_asks_nothing_and_follows_the_filter(page, served):
+    _open(page, served, {G: _plot(color=_stat()), TA: _table()})
+    page.wait_for_selector(f"{T} .dataTables_scrollBody tbody tr", timeout=30000)
+    _wait_colours(page, _numbers("mean", ALL))
+    axis_sets.until_methods(page, G, "color", "(o) => o.some((e) => e.value === 'zscore_mean' && !e.disabled)")
+    with page.expect_request(_computes_genes) as asked:
+        axis_sets.choose_aggregation(page, C, "color", "zscore_mean")
+    body = json.loads(asked.value.post_data)
+    assert body["member"] in body["sets"] and body["transform"] == "zscore" and body["clip"] == 10 and body["layer"] == "logged", body
+    _wait_z(page, ALL)
+    assert _notice(page) is None, "a CSC layer asks nothing"
+    # a filter edit: the cells are the Monocytes', the reference is still every cell of the dataset
+    with page.expect_request(_computes_genes) as asked:
+        page.fill(f'{T} input[type="search"]', "Monocyte")
+    assert json.loads(asked.value.post_data)["transform"] == "zscore"
+    _wait_z(page, MONOCYTE)
+    # back to the mean: the same moments are not the z-score's, so it is asked for again, and the mean is the plain one
+    with page.expect_request(_computes_genes) as asked:
+        axis_sets.choose_aggregation(page, C, "color", "mean")
+    assert "transform" not in json.loads(asked.value.post_data)
+    _wait_colours(page, _numbers("mean", MONOCYTE))
+
+
+def test_a_tables_cells_are_z_scored_at_the_tables_clip_and_its_methods_change_it(page, served):
+    """The Cell Table's Methods holds the clip of the z-score mean of its cells, as a Cell Grouping's does of its groups'."""
+    _open(page, served, {G: _plot(color=_stat(stat="zscore_mean")), TA: _table(methods={"clip": 4})})
+    page.wait_for_selector(f"{T} .dataTables_scrollBody tbody tr", timeout=30000)
+    until(page, """(t) => { const gd = document.querySelector(t + ' .js-plotly-plot');
+        return ((gd && gd.data) || []).some(d => d.marker && d.marker.color && typeof d.marker.color !== 'string' && d.marker.color.length > 1); }""", C, timeout=60)
+    z = [c for c in _genes(page) if c.get("transform") == "zscore"]
+    assert z and z[-1]["clip"] == 4 and z[-1]["member"] in z[-1]["sets"], z
+    page.click(f"{T} .cmeth__toggle")
+    page.locator(POP).wait_for(state="visible")
+    page.fill(f"{POP} [data-param='clip']", "7")
+    with page.expect_request(_computes_genes) as asked:
+        page.press(f"{POP} [data-param='clip']", "Enter")
+    body = json.loads(asked.value.post_data)
+    assert body["transform"] == "zscore" and body["clip"] == 7, body
+    with page.expect_request(_computes_genes) as asked:
+        page.uncheck(f"{POP} .cmeth__clipbox")
+    body = json.loads(asked.value.post_data)
+    assert "clip" in body and body["clip"] is None, body
+
+
+def test_zscore_mean_of_a_tables_cells_on_csr_asks_first_with_the_groups_sentence_then_draws(page, served_csr_ask):
+    import re
+    _open(page, served_csr_ask, {G: _plot(color=_stat(stat="zscore_mean")), TA: _table()})
+    until(page, """(t) => { const el = document.querySelector(t + ' .score-notice'); return !!el && el.dataset.state === 'awaiting'; }""", C, timeout=60)
+    said = _notice(page)
+    assert re.search(r"Z-score mean scales each gene by its mean and SD over all cells\. Computing them for 'logged' takes about \d+ seconds?, once; they are kept for later plots\.", said["text"]), said
+    assert not _genes(page), "nothing was computed before the question was answered"
+    page.click(f"{C} .score-notice [data-ps-action='score-compute']")
+    _wait_z(page, ALL)
+    body = _genes(page)[-1]
+    assert body["transform"] == "zscore" and body["member"] in body["sets"]
+    assert _notice(page) is None

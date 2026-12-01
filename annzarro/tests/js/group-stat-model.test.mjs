@@ -47,7 +47,9 @@ test('a setting survives a link: the group key, the statistic, the layer and the
 });
 
 test('every statistic from the moments equals the Cell-Gene Plot\'s, in its units (Fraction of cells is 0 to 1)', () => {
-    for (const stat of M.STAT_IDS) {
+    // mean difference vs. rest compares groups; with genes in their place it would compare genes: it is made against the group's own rest
+    assert.throws(() => M.statValues('mean_vs_rest', MOMENTS, 4), /needs the rest of the group/);
+    for (const stat of M.STAT_IDS.filter((s) => s !== 'mean_vs_rest')) {
         const want = statisticColumn(stat, MOMENTS, 4);
         const got = M.statValues(stat, MOMENTS, 4);
         for (let i = 0; i < 4; i++) {
@@ -96,12 +98,13 @@ test('a group is ok, changed (its default labels differ) or gone, as the group r
 
 test('the statistic select lists every statistic but Cell count, graded on the layer; the layer select every layer', () => {
     const stat = M.statMenu(setting({ layer: 'X' }), { X: 'signed', logged: 'log' });
-    assert.deepEqual(stat.options.map((o) => o.value), ['zscore_mean', 'mean', 'fraction_of_cells', 'mean_expressing', 'sum', 'sd']);
+    assert.deepEqual(stat.options.map((o) => o.value), ['zscore_mean', 'mean', 'mean_vs_rest', 'fraction_of_cells', 'mean_expressing', 'sum', 'sd']);
     assert.equal(stat.chosen, 'mean');
     const byValue = Object.fromEntries(stat.options.map((o) => [o.value, o]));
     assert.equal(byValue.fraction_of_cells.disabled, true, 'Fraction of cells cannot be computed on a signed layer');
     assert.ok(byValue.fraction_of_cells.title.includes('negative values'));
     assert.equal(byValue.mean.disabled, false);
+    assert.equal(byValue.mean_vs_rest.disabled, false, 'the rest is read with the group (A5 P2b): offered like Mean');
     const layers = M.layerMenu(setting({ stat: 'fraction_of_cells', layer: 'logged' }), { X: 'signed', logged: 'log' }, ['X', 'logged']);
     assert.deepEqual(layers.options.map((o) => [o.value, o.disabled]), [['X', true], ['logged', false]]);
     assert.equal(layers.chosen, 'logged');

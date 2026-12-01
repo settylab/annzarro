@@ -1,5 +1,6 @@
 """Apply to other panels carries a legend that is off, with its columns, to the other plot."""
 from annzarro.tests.browser import test_plot_options as O
+from annzarro.tests.browser.test_memory_guard import until  # noqa: E402
 from annzarro.tests.browser.test_plot_options import server, page  # noqa: F401
 
 SET = """([id, on]) => { const box = document.getElementById('show-legend-' + id);
@@ -19,7 +20,7 @@ def test_apply_to_other_panels_carries_legend_off_with_columns(page, server):
     O._menu(page, A, "apply")
     page.click(f"#apply-others-{A}")
     page.click(f"#apply-others-yes-{A}")
-    page.wait_for_function("(id) => (%s)(id).layout.showlegend === false" % O.GD, arg=B, timeout=15000)
+    until(page, "(id) => (%s)(id).layout.showlegend === false" % O.GD, B, timeout=15)
     page.wait_for_timeout(2000)
     assert page.evaluate(count, B) == 0
     assert page.evaluate("(id) => (%s)(id).querySelectorAll('g.legend, g.legend2').length" % O.GD, B) == 0

@@ -27,7 +27,7 @@ import urllib.parse
 
 from PIL import Image
 
-from annzarro.tests.browser.test_memory_guard import STORE
+from annzarro.tests.browser.test_memory_guard import STORE, until
 from annzarro.tests.browser.test_plot_options import _close_menu, _menu, page, server  # noqa: F401  (fixtures)
 
 A, B, G = "cell-plot-A", "cell-plot-B", "gene-plot-G"
@@ -381,9 +381,9 @@ def test_no_fill_draws_an_open_circle_in_2d_and_gene_plots(page, server):
         # it follows the cell: the regl scene moves the marker, the pixels follow
         before = page.evaluate(AT, pid)["ux"]
         page.evaluate("async () => (await import('/static/js/data-manager.js')).DataManager.setFocusedCell('cell_0042', false)")
-        page.wait_for_function("([id, x]) => { const f = (%s); const gd = f(id);"
-                               " const t = gd.data.find(t => /^Focused (Cell|Gene)$/.test(t.name || '')); return t && t.x[0] !== x; }" % GD,
-                               arg=[pid, before], timeout=10000)
+        until(page, "([id, x]) => { const f = (%s); const gd = f(id);"
+                    " const t = gd.data.find(t => /^Focused (Cell|Gene)$/.test(t.name || '')); return t && t.x[0] !== x; }" % GD,
+              [pid, before], timeout=10)
         page.wait_for_timeout(500)
         _state(_focus(page, pid))
         _open_circle_at(page, pid)

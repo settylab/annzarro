@@ -27,9 +27,14 @@
 import { LEGEND_POSITIONS as PLACES } from '../../utils/legend-options.js';
 import { isRealName } from '../../utils/legend-entries.js';
 import { resolveStyle } from './options-schema.js';
+import { plotlyText } from '../../utils/escape-html.js';
+import { axisLook, labelFlags } from './axis-style.js';
+import { sceneLabels, DEFAULT_CAMERA } from '../../utils/scene-3d.js';
+import { modebarOf } from '../../utils/plot-theme.js';
 
 const PROXY = 'az-legend';
-const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+// a name as Plotly's text: tags, entities and %{...} are literal (utils/escape-html.js)
+const esc = plotlyText;
 const fmt = (n) => n.toLocaleString('en-US');
 
 /** The "+ k more" line of a capped legend. */
@@ -74,6 +79,25 @@ export function exportSettings(style, shown = {}) {
 function axisKeys(layout, kind) {
     if (kind === 'cell-gene') return ['xaxis', 'yaxis'].filter((k) => layout[k]);
     return Object.keys(layout).filter((k) => /^[xy]axis\d*$/.test(k) && layout[k]);
+}
+
+/**
+ * The text colour on every axis of the layout (in place). A builder colours an axis with `color`, the axis colour, which
+ * Plotly takes for the line and also for the tick labels and the title, so the layout's font colour never reached them.
+ * Every 2D axis, the small ones of the Cell-Gene Plot's legend column and bands too, gets the colour on its title and its
+ * tick labels; a 3D scene's axes the same.
+ */
+function axisText(L, colour) {
+    const paint = (axis) => {
+        const title = typeof axis.title === 'string' ? { text: axis.title } : (axis.title || {});
+        return { ...axis, tickfont: { ...(axis.tickfont || {}), color: colour }, title: { ...title, font: { ...(title.font || {}), color: colour } } };
+    };
+    for (const key of Object.keys(L)) {
+        if (/^[xy]axis\d*$/.test(key) && L[key]) L[key] = paint(L[key]);
+    }
+    if (L.scene) {
+        for (const key of ['xaxis', 'yaxis', 'zaxis']) if (L.scene[key]) L.scene = { ...L.scene, [key]: paint(L.scene[key]) };
+    }
 }
 
 /** A trace's colour for its legend proxy. */
@@ -124,6 +148,9 @@ function countLegend(figure, s) {
             t.showlegend = false;
             return { name: t.name, key: t.legendgroup, color: colourOf(t) };
         });
+        // a stack drawn upside down (the first group on top) has its traces in reverse and its legend `reversed`: the entries are listed
+        // here in the order the legend reads, and the proxies' own legend runs normally
+        if (L.legend && L.legend.traceorder === 'reversed') { list.reverse(); L.legend = { ...L.legend, traceorder: 'normal' }; }
     }
     const shown = capped ? list.slice(0, max) : list;
     const more = list.length - shown.length;
@@ -135,6 +162,28 @@ function countLegend(figure, s) {
         L.yaxis = { visible: false, fixedrange: true };
     }
     return { entries: n, shown: shown.length, more, proxies: true };
+}
+
+/** The Axes fields on a 3D scene: its three axes, and its labels and titles (annotations, switched through the label spec). */
+function styleScene(figure, s, kind) {
+    const L = figure.layout;
+    const scene = { ...L.scene };
+    for (const dim of ['x', 'y', 'z']) {
+        const key = `${dim}axis`;
+        if (!scene[key]) continue;
+        const look = axisLook(s, { kind, scene: true, dim, axis: scene[key] });
+        if (Object.keys(look).length) scene[key] = { ...scene[key], ...look };
+    }
+    L.scene = scene;
+    // Tick labels and Axis titles: the labels of the category axes and the height's are annotations placed by sceneLabels
+    const spec = figure.labels3d;
+    if (spec && (s.tickLabels === false || s.axisTitles === false)) {
+        const flags = labelFlags(s);
+        spec.x = { ...spec.x, ...flags };
+        spec.y = { ...spec.y, ...flags };
+        if (spec.zTicks) { spec.showZLabels = flags.showLabels; spec.showZTitle = flags.showTitle; }
+        scene.annotations = sceneLabels(spec, scene.camera || DEFAULT_CAMERA);
+    }
 }
 
 /**
@@ -152,7 +201,9 @@ export function applyPlotStyle(figure, style, kind) {
 
     // Text
     L.font = { ...(L.font || {}), family: s.fontFamily, size: s.fontSize };
-    if (s.textColor) L.font.color = s.textColor;
+    if (s.textColor) { L.font.color = s.textColor; axisText(L, s.textColor); }
+    // the modebar takes the text color drawn: the user's Text color, else the theme's (the builder's layout font has it)
+    if (L.font.color) L.modebar = modebarOf(L.font.color);
     if (kind === 'cell-count' && s.plotTitle) L.title = { text: esc(s.plotTitle) };
     if (L.title && L.title.text) {
         L.title = { ...L.title, font: { ...(L.title.font || {}), size: titleSizeOf(s), ...(s.textColor ? { color: s.textColor } : {}) } };
@@ -165,32 +216,11 @@ export function applyPlotStyle(figure, style, kind) {
         if (is3d) L.scene = { ...L.scene, bgcolor: s.bgColor };
     }
 
-    // Axes: grid lines
+    // Axes: the same fields on a 2D axis and on the axes of a 3D scene (axis-style.js)
     if (!is3d) {
-        for (const key of axisKeys(L, kind)) {
-            const axis = { ...L[key] };
-            if (!s.grid) axis.showgrid = false;
-            else if (kind === 'cell-gene') axis.showgrid = true;
-            if (s.gridColor) axis.gridcolor = s.gridColor;
-            axis.gridwidth = s.gridWidth;
-            // axis lines and tick marks (both kinds); the count plot's titles, tick labels, zero lines and tick count
-            axis.showline = !!s.axisLines;
-            if (s.axisLines) {
-                axis.linewidth = s.axisWidth;
-                if (s.axisColor) axis.linecolor = s.axisColor;
-            }
-            if (s.tickMarks) {
-                axis.ticks = 'outside';
-                if (s.axisColor) axis.tickcolor = s.axisColor;
-            }
-            if (kind === 'cell-count') {
-                if (s.axisTitles === false && axis.title) axis.title = { ...(typeof axis.title === 'object' ? axis.title : {}), text: '' };
-                if (s.tickLabels === false) axis.showticklabels = false;
-                if (s.zeroLines === false) axis.zeroline = false;
-                if (s.tickCount && !axis.tickvals) axis.nticks = s.tickCount;
-            }
-            L[key] = axis;
-        }
+        for (const key of axisKeys(L, kind)) L[key] = { ...L[key], ...axisLook(s, { kind, axis: L[key] }) };
+    } else {
+        styleScene(figure, s, kind);
     }
 
     // Margins: added to the builder's

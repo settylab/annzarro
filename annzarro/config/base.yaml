@@ -370,7 +370,8 @@ ui:
         dataset_match: prefix
         enabled: true
 
-  # Panel type settings
+  # Panel type settings: a list of your own switches off every type it leaves out
+  # (the default of panel.<type>.enabled; the admin Settings page overrides it)
   enabled_panel_types:
     - cell-plot
     - gene-plot
@@ -510,6 +511,9 @@ limits:
   grid_categorical_levels: 200
   grid_sets: 16
   obsp_source_max_cells: 1000000
+  obsp_row_scan_max_entries: 200000000
+  moments_cache_mb: 64
+  moments_cache_total_mb: 1024
   cell_export_max: 1000000
   bars_3d_max: 40000
   density_points_draw: 1000000

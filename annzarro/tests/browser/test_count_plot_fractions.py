@@ -89,8 +89,11 @@ def test_the_measure_statistic_is_the_shared_aggregation_button_with_the_tables_
 
 def _threshold_box(page):
     page.click(f"{S} [data-row='measure'] .axis-agg-btn")
-    page.wait_for_selector(f"{POP} input[data-field='above']")
-    return page.evaluate("""() => { const i = document.querySelector("[data-popover='aggregation'] input[data-field='above']"); return { value: i.value, placeholder: i.placeholder }; }""")
+    page.wait_for_selector(f"{POP} .axis-agg-line, {POP} input[data-field='above']")
+    if page.locator(f"{POP} input[data-field='above']").count():
+        return page.evaluate("""() => { const i = document.querySelector("[data-popover='aggregation'] input[data-field='above']"); return { value: i.value, placeholder: i.placeholder }; }""")
+    # over a grouping the menu has no box: the grouping's level is a line, and the box opens from "Use a different level here…"
+    return {"line": page.locator(f"{POP} .axis-agg-line").first.inner_text().replace("\n", " ")}
 
 
 def test_on_a_grouping_axis_a_gene_measure_follows_the_groupings_expressed_above(page, served):
@@ -102,14 +105,18 @@ def test_on_a_grouping_axis_a_gene_measure_follows_the_groupings_expressed_above
     sent = [r for r in cc._requests(page) if r.get("measures")]
     assert sent and all(m["above"] == 1 for r in sent for m in r["measures"]), sent
     box = _threshold_box(page)
-    assert box == {"value": "", "placeholder": "auto (grouping: 1)"}, box
+    assert box["line"].startswith("Expressed above 1, set in Grouping 1's Methods."), box
     # a value of the plot's own overrides it, and the request carries it
     n = len(page.calls)
+    page.locator(f"{POP} [data-action='other']").click()
     page.fill(f"{POP} input[data-field='above']", "2")
     page.press(f"{POP} input[data-field='above']", "Enter")
     until(page, "() => window.PanelManager.getPanel('%s').getConfig().measure.above === 2" % CC)
     cc._drawn(page, "bar", "c.measure.above === 2")
     assert any(m.get("above") == 2 for r in page.calls[n:] for m in r.get("measures", [])), [r.get("measures") for r in page.calls[n:]]
+    # the menu says what the plot holds and what the grouping uses, with Change and Remove
+    until(page, "() => (document.querySelector(\"[data-popover='aggregation'] .axis-agg-line\") || {innerText: ''}).innerText.startsWith('Expressed above 2 here (Grouping 1 uses 1).')")
+    assert page.locator(f"{POP} [data-action='change']").count() == 1 and page.locator(f"{POP} [data-action='remove']").count() == 1
 
 
 def test_on_an_obs_axis_the_threshold_box_is_the_plots_own(page, served):

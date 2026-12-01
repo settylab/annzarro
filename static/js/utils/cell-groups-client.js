@@ -17,6 +17,7 @@
 import { csrfFetch } from './csrf.js';
 import { readFrameStream } from './frame-stream-client.js';
 import { errorOf } from './gene-score-client.js';
+import { VOCABULARY } from './vocabulary.js';
 
 const ITEM_BYTES = { uint8: 1, int8: 1, uint16: 2, int16: 2, uint32: 4, int32: 4, float32: 4, float64: 8 };
 
@@ -108,7 +109,21 @@ export function createGenesApi(groupsApi) {
                     reason: refused.reason, estimate: refused.estimate });
             }
             if (refused) return { header, values: {} };
-            return { header, values: { moments: values.moments, reply: header } };
+            const ref = header.reference;
+            if (ref && ref.status === 'store_changing') {
+                // a chunk was being written, or moved while the group was read: no z-score was made (the server's reference
+                // file never holds a block it could not trust). Asking again after `retry_after_s` is the store's Retry.
+                throw Object.assign(new Error(VOCABULARY.reasons.store_changing.text),
+                    { status: 503, reason: 'store_changing', retry_after_s: ref.retry_after_s });
+            }
+            // the universe the group's rest is taken from (A5 P2a), when it was asked for: the layer being written to is the same
+            // failure, asked again by itself; the plain statistics of other records are not affected (they asked no universe)
+            const universe = header.universe;
+            if (universe && universe.status === 'store_changing') {
+                throw Object.assign(new Error(VOCABULARY.reasons.store_changing.text),
+                    { status: 503, reason: 'store_changing', retry_after_s: universe.retry_after_s });
+            }
+            return { header, values: { moments: values.moments, ...(values.universe ? { universe: values.universe } : {}), reply: header } };
         }
     };
 }

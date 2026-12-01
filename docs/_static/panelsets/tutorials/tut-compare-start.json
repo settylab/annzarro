@@ -1,11 +1,11 @@
 {
  "name": "Tutorial: compare cell states, start",
- "timestamp": "2026-11-26T09:13:46+00:00",
+ "timestamp": "2026-11-29T00:58:49+00:00",
  "dataset": "bm_aging_annzarro.zarr",
  "datasetName": "bm_aging_annzarro",
  "constants": {
-  "focusedGene": "S100a9",
-  "focusedCell": "Mature_Young_2#TCAATTCAGTGAGGCT-1",
+  "focusedGene": "H2-Q7",
+  "focusedCell": "HSPC_Old_2#ACTCTCGCAAACCGGA-1",
   "taxonomyId": "10090"
  },
  "panelConfigs": {
@@ -69,7 +69,7 @@
     "color": {
      "type": "layer",
      "key": "kompot_de_Young_to_Old_fold_change",
-     "column": "S100a9",
+     "column": "H2-Q7",
      "locked": false
     },
     "pointSize": 3,
@@ -86,27 +86,67 @@
      }
     ],
     "colorScale": "RdBu",
-    "centeringActive": true
+    "centeringActive": true,
+    "tableFilter": "cell-table-mask",
+    "removeNonTableEntries": false
+   },
+   "isSelectionTile": false
+  },
+  "cell-table-mask": {
+   "id": "cell-table-mask",
+   "type": "cell-table",
+   "title": "Both ages sampled",
+   "config": {
+    "id": "cell-table-mask",
+    "title": "Both ages sampled",
+    "pageLength": 10,
+    "searchBuilderEnabled": true,
+    "columns": [
+     {
+      "type": "obs",
+      "key": "midres_celltype",
+      "column": ""
+     },
+     {
+      "type": "obs",
+      "key": "kompot_da_Young_to_Old_lfc_direction",
+      "column": ""
+     }
+    ],
+    "searchBuilderConfig": {
+     "logic": "AND",
+     "criteria": [
+      {
+       "condition": "=",
+       "data": "kompot_da_Young_to_Old_lfc_direction",
+       "origData": "obs_kompot_da_Young_to_Old_lfc_direction_main",
+       "type": "string",
+       "value": [
+        "neutral"
+       ]
+      }
+     ]
+    }
    },
    "isSelectionTile": false
   },
   "gene-plot-cmp": {
    "id": "gene-plot-cmp",
    "type": "gene-plot",
-   "title": "Fold change: locked HSC (x) against the focused cell (y)",
+   "title": "Fold change: locked monocyte (x) against the focused cell (y)",
    "config": {
     "id": "gene-plot-cmp",
-    "title": "Fold change: locked HSC (x) against the focused cell (y)",
+    "title": "Fold change: locked monocyte (x) against the focused cell (y)",
     "x": {
      "type": "layer",
      "key": "kompot_de_Young_to_Old_fold_change",
-     "column": "HSPC_Old_1#GAAGCCCGTGGCTCTG-1",
+     "column": "Mature_Young_2#TCAATTCAGTGAGGCT-1",
      "locked": true
     },
     "y": {
      "type": "layer",
      "key": "kompot_de_Young_to_Old_fold_change",
-     "column": "Mature_Young_2#TCAATTCAGTGAGGCT-1",
+     "column": "HSPC_Old_2#ACTCTCGCAAACCGGA-1",
      "locked": false
     },
     "z": null,
@@ -123,7 +163,7 @@
     "color": {
      "type": "varp",
      "key": "spearman_fold_change",
-     "column": "S100a9",
+     "column": "H2-Q7",
      "locked": false
     },
     "colorScale": "Blues",
@@ -138,8 +178,8 @@
  "view": {
   "v": 1,
   "constants": {
-   "focusedGene": "S100a9",
-   "focusedCell": "Mature_Young_2#TCAATTCAGTGAGGCT-1",
+   "focusedGene": "H2-Q7",
+   "focusedCell": "HSPC_Old_2#ACTCTCGCAAACCGGA-1",
    "taxonomyId": "10090"
   },
   "layout": {
@@ -150,11 +190,11 @@
      "direction": "horizontal",
      "panes": [
       {
-       "percentage": 38,
+       "percentage": 36,
        "controlsVisible": false
       },
       {
-       "percentage": 62,
+       "percentage": 64,
        "controlsVisible": false
       }
      ],
@@ -186,9 +226,30 @@
        ]
       },
       {
-       "type": "tile",
-       "id": "gene-plot-cmp",
-       "controlsVisible": false
+       "type": "split",
+       "direction": "vertical",
+       "panes": [
+        {
+         "percentage": 42,
+         "controlsVisible": false
+        },
+        {
+         "percentage": 58,
+         "controlsVisible": false
+        }
+       ],
+       "children": [
+        {
+         "type": "tile",
+         "id": "cell-table-mask",
+         "controlsVisible": false
+        },
+        {
+         "type": "tile",
+         "id": "gene-plot-cmp",
+         "controlsVisible": false
+        }
+       ]
       }
      ]
     }
@@ -196,7 +257,8 @@
    "controlState": {
     "cell-plot-types": false,
     "cell-plot-where": false,
-    "gene-plot-cmp": true
+    "cell-table-mask": false,
+    "gene-plot-cmp": false
    },
    "panelConfigs": {
     "cell-plot-types": {
@@ -249,7 +311,7 @@
      "color": {
       "type": "layer",
       "key": "kompot_de_Young_to_Old_fold_change",
-      "column": "S100a9",
+      "column": "H2-Q7",
       "locked": false
      },
      "pointSize": 3,
@@ -266,21 +328,55 @@
       }
      ],
      "colorScale": "RdBu",
-     "centeringActive": true
+     "centeringActive": true,
+     "tableFilter": "cell-table-mask",
+     "removeNonTableEntries": false
+    },
+    "cell-table-mask": {
+     "id": "cell-table-mask",
+     "title": "Both ages sampled",
+     "pageLength": 10,
+     "searchBuilderEnabled": true,
+     "columns": [
+      {
+       "type": "obs",
+       "key": "midres_celltype",
+       "column": ""
+      },
+      {
+       "type": "obs",
+       "key": "kompot_da_Young_to_Old_lfc_direction",
+       "column": ""
+      }
+     ],
+     "searchBuilderConfig": {
+      "logic": "AND",
+      "criteria": [
+       {
+        "condition": "=",
+        "data": "kompot_da_Young_to_Old_lfc_direction",
+        "origData": "obs_kompot_da_Young_to_Old_lfc_direction_main",
+        "type": "string",
+        "value": [
+         "neutral"
+        ]
+       }
+      ]
+     }
     },
     "gene-plot-cmp": {
      "id": "gene-plot-cmp",
-     "title": "Fold change: locked HSC (x) against the focused cell (y)",
+     "title": "Fold change: locked monocyte (x) against the focused cell (y)",
      "x": {
       "type": "layer",
       "key": "kompot_de_Young_to_Old_fold_change",
-      "column": "HSPC_Old_1#GAAGCCCGTGGCTCTG-1",
+      "column": "Mature_Young_2#TCAATTCAGTGAGGCT-1",
       "locked": true
      },
      "y": {
       "type": "layer",
       "key": "kompot_de_Young_to_Old_fold_change",
-      "column": "Mature_Young_2#TCAATTCAGTGAGGCT-1",
+      "column": "HSPC_Old_2#ACTCTCGCAAACCGGA-1",
       "locked": false
      },
      "z": null,
@@ -297,7 +393,7 @@
      "color": {
       "type": "varp",
       "key": "spearman_fold_change",
-      "column": "S100a9",
+      "column": "H2-Q7",
       "locked": false
      },
      "colorScale": "Blues",
