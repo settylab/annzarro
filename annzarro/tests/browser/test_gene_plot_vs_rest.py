@@ -142,16 +142,16 @@ def test_the_strip_says_the_counts_and_what_was_left_out(page, served):
 def _settle(page, n=40):
     """Answer every ask-first notice (this server asks before every computation) until the colours are drawn.
 
-    The answer is one in-page step: it looks for the Compute button and presses it in the same task, so the notice cannot be redrawn
-    between the look and the press (a click from outside could land on a node that was just replaced). Nothing is retried blind:
-    each round waits for the stated condition (a notice asking, or the n colours drawn), and a notice that asks again is answered again."""
-    for _ in range(6):
-        until(page, """([t, n]) => { const el = document.querySelector(t + ' .score-notice'); if (el) return el.dataset.state === 'awaiting';
-            const gd = document.querySelector(t + ' .js-plotly-plot');
-            return !!gd && ((gd && gd.data) || []).flatMap(d => Array.from((d.marker && d.marker.color) || [])).filter(x => typeof x === 'number').length === n; }""", [C, n], timeout=60)
-        if not _notice(page):
+    Each round waits for a stated condition: a Compute button that is there, enabled and not the one already pressed, or the n
+    colours drawn. The press is one in-page step, so the notice cannot be redrawn between the look and the press, and a notice
+    that asks again brings a new button, which is pressed in turn. Nothing is retried blind."""
+    drawn = """([t, n]) => { const gd = document.querySelector(t + ' .js-plotly-plot');
+        return !!gd && ((gd.data) || []).flatMap(d => Array.from((d.marker && d.marker.color) || [])).filter(x => typeof x === 'number').length === n; }"""
+    ask = "(t) => { const b = document.querySelector(t + \" .score-notice [data-ps-action='score-compute']\"); return b && !b.disabled && b !== window.__pressed ? b : null; }"
+    for _ in range(12):
+        until(page, f"([t, n]) => !!({ask})(t) || !document.querySelector(t + ' .score-notice') && ({drawn})([t, n])", [C, n], timeout=60)
+        if not page.evaluate(f"(t) => {{ const b = ({ask})(t); if (!b) return false; window.__pressed = b; b.click(); return true; }}", C):
             return
-        page.evaluate("(t) => { const b = document.querySelector(t + \" .score-notice [data-ps-action='score-compute']\"); if (b && !b.disabled) b.click(); }", C)
     raise AssertionError("the plot never drew")
 
 
