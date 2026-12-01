@@ -52,6 +52,10 @@ const STARTS = {
     'two after one': { mode: 'manual', anchors: [{ key: k('e'), after: k('b') }, { key: k('f'), after: k('b') }] },
     'chain': { mode: 'manual', anchors: [{ key: k('f'), after: null }, { key: k('a'), after: k('f') }, { key: k('b'), after: k('a') }] },
     'by size': { by: 'size', reverse: true },
+    // a group with 0 cells is a row like any other: it takes part in the moves, the settling and the invariants
+    'empty row first': { mode: 'manual', anchors: [{ key: k('z'), after: null }, { key: k('c'), after: null }] },
+    'empty row last': { mode: 'manual', anchors: [{ key: k('z'), last: true }, { key: k('b'), last: true }] },
+    'empty row in the middle': { mode: 'manual', anchors: [{ key: k('z'), after: k('c') }, { key: k('e'), after: k('c') }] },
 };
 
 for (const [name, start] of Object.entries(STARTS)) {
@@ -170,4 +174,12 @@ test('the operator repro: three groups dragged to first, one after the other, le
     const after = (g) => anchors.find((a) => keyText(a.key) === keyText(k(g)));
     assert.deepEqual(after('b').after, k('e'));
     assert.deepEqual(after('d').after, k('b'));
+});
+
+test('an empty row is a row: it is in the list, moves, and is settled like the others', () => {
+    for (const name of ['empty row first', 'empty row last', 'empty row in the middle']) {
+        const { ord } = ordOf(STARTS[name]);
+        assert.ok(names(ord).includes('z'), `${name}: z is a row`);
+        assert.ok(ord.all.find((g) => g.key[0] === 'c:z').index < 0, `${name}: z has no cells`);
+    }
 });

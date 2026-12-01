@@ -223,3 +223,20 @@ def test_three_groups_dragged_to_first_leave_one_first_and_each_lands_where_the_
     page.evaluate("(id) => window.PanelManager.getPanel(id).addFactor({source: {type: 'obs', key: 'condition'}})", GA)
     page.wait_for_function("(s) => document.querySelectorAll(s + ' .cgg-row').length === 12", arg=A)
     _anchors_are_settled(page, "after the factor", 1)
+
+
+def test_an_empty_row_is_a_row_in_drags_to_first_and_last_and_in_the_settling(page):
+    """A group with 0 cells (Plasmablast, held by its anchor alone) is a row: it is dragged to the end and back to the top, and the other
+    rows are dragged to first and last across it; each drop is the line and the anchors of the rows stay one first, one last."""
+    _start(page, order={"mode": "manual", "anchors": [{"key": ["c:Plasmablast"], "after": None}, {"key": ["c:NK cell"], "after": None}]})
+    assert "Plasmablast" in _names(page)
+    _anchors_are_settled(page, "load")
+    steps = [("Plasmablast", -1), ("Plasmablast", 0), ("Platelet", 0), ("T cell", -1), ("Plasmablast", -1), ("B cell", 0)]
+    for name, to in steps:
+        names = _names(page)
+        src = names.index(name)
+        dst = len(names) - 1 if to < 0 else to
+        line = _drag(page, name, names[dst], 14, want={"hidden": False, "y": (dst if dst < src else dst + 1) * ROW})
+        assert line["hidden"] is False
+        _settled(page, _expect(names, src, dst, len(names)))
+        _anchors_are_settled(page, f"{name} -> {dst}")
