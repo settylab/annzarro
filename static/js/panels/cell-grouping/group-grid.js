@@ -260,6 +260,7 @@ function mount(host, ctx) {
             // the ghost starts exactly over its row and the pointer keeps its place in it
             const rr = row.getBoundingClientRect();
             e.dataTransfer.setDragImage(row, e.clientX - rr.left, e.clientY - rr.top);
+            document.addEventListener('dragenter', onDragOver, true);
             document.addEventListener('dragover', onDragOver, true);
             document.addEventListener('drop', onDrop, true);
             row.classList.add('cgg-row--dragging');
@@ -403,6 +404,9 @@ function mount(host, ctx) {
      * @param {'up'|'down'|'top'|'bottom'|number} how
      */
     function moveGroup(r, how) {
+        // a move made before the list heard the last one is made on top of it: the model is brought to the recipe as it is now
+        if (model && model.recipe !== ctx.recipe()) update();
+        if (r && model) r = model.rows.find((x) => x.keyText === r.keyText) || r;
         if (!model || !model.ord || typeof ctx.set !== 'function') return false;
         const t = moveTarget(model.ord.all, r.key, how);
         const out = t ? moveInOrder(model.recipe, model.ord, r.key, t.before) : null;
@@ -642,7 +646,11 @@ function mount(host, ctx) {
         const y = Math.min(bottom - 1, Math.max(top, e.clientY)) - sizer.getBoundingClientRect().top;
         const movable = shownRows.filter((x) => !x.collected).length;
         const from = shownRows.findIndex((x) => x.keyText === dragging.keyText);
-        dropTarget = dropSlot({ y, rowHeight: ROW_HEIGHT, count: movable, from });
+        const slot = dropSlot({ y, rowHeight: ROW_HEIGHT, count: movable, from });
+        // the row the dragged one takes the place of is named by its key too: the drop finds that row's place in the list as it is
+        // then, so a redraw or an edit between the last dragover and the release cannot turn the index into another row
+        const over = slot ? shownRows.filter((x) => !x.collected)[slot.to] : null;
+        dropTarget = slot && over ? { ...slot, over: over.keyText } : null;
         e.preventDefault();
         e.dataTransfer.dropEffect = 'move';
         if (dropline) {
@@ -657,12 +665,15 @@ function mount(host, ctx) {
         const r = model.rows.find((x) => x.keyText === dragging.keyText);
         if (t) e.preventDefault();
         endDrag();
-        if (r && t) moveGroup(r, t.to + 1);
+        if (!r || !t) return;
+        const to = shownRows.filter((x) => !x.collected).findIndex((x) => x.keyText === t.over);
+        if (to >= 0) moveGroup(r, to + 1);
     }
 
     function endDrag() {
         dragging = null;
         dropTarget = null;
+        document.removeEventListener('dragenter', onDragOver, true);
         document.removeEventListener('dragover', onDragOver, true);
         document.removeEventListener('drop', onDrop, true);
         if (dropline) dropline.hidden = true;
@@ -1196,6 +1207,7 @@ function mount(host, ctx) {
             addGroupPop.destroy();
             bulk.popover.destroy();
             clearTimeout(movedTimer);
+            document.removeEventListener('dragenter', onDragOver, true);
             document.removeEventListener('dragover', onDragOver, true);
             document.removeEventListener('drop', onDrop, true);
             for (const pop of rowPops.splice(0)) pop.destroy();
