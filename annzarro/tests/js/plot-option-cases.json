@@ -86,6 +86,12 @@
    "render": true
   },
   {
+   "key": "showSpikes",
+   "value": false,
+   "panel": "a3d",
+   "render": true
+  },
+  {
    "key": "showTickMarks",
    "value": false,
    "panel": "a",

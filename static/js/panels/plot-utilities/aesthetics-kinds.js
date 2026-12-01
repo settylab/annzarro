@@ -54,8 +54,6 @@ function drawnGreyOpacity(id) {
 
 /** The fields of both kinds, at the settings keys the plots store. */
 const FIELDS = Object.freeze([
-    // Presets: Bare is a state of its own (no axis at all), set by its button and cleared by Default
-    f('bare', 'presets', 'check', 'Bare', false, { hidden: true }),
     // Text
     f('fontFamily', 'text', 'select', 'Font', DEFAULT_FONT, { choices: FONT_CHOICES, domId: 'font-family' }),
     f('fontSize', 'text', 'number', 'Size (px)', 12, { min: 8, max: 24, step: 1, domId: 'font-size' }),
@@ -79,6 +77,8 @@ const FIELDS = Object.freeze([
     f('showTickMarks', 'axes', 'check', 'Tick marks', null, { domId: 'show-tick-marks', shown: (c) => tickMarksOn(c) }),
     f('tickCount', 'axes', 'number', 'Ticks per axis', null, { min: 2, max: 30, step: 1, domId: 'tick-count', placeholder: 'auto', stepFrom: 6,
         help: 'About this many on each axis. Empty: automatic.' }),
+    f('showSpikes', 'axes', 'check', 'Hover spikes', true, { domId: 'show-spikes', when: in3D,
+        help: 'The lines a 3D plot draws to the three axes from the point under the pointer.' }),
     f('flipY', 'axes', 'check', 'Flip y', false, { domId: 'flip-y', copy: false, look: false, disabled: flipOff,
         help: 'y grows downwards, as spatial coordinates are often read.' }),
     f('flipX', 'axes', 'check', 'Flip x', false, { domId: 'flip-x', copy: false, look: false, disabled: flipOff, help: 'x grows to the left.' }),

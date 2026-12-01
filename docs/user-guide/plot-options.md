@@ -146,6 +146,7 @@ In the order of the pop-over:
 - **Axis titles**, **Tick labels** and **Tick marks**. **Tick marks** is independent of **Tick labels**: until you set it, the marks follow
   the labels. Each colour has **Auto**.
 - **Ticks per axis** asks for about that many ticks on each axis (2 to 30). Empty is automatic.
+- **Hover spikes** (3D plots only) draws the lines to the three axes from the point under the pointer. On by default. **Bare** leaves it on; untick it to hide them.
   Plotly treats it as a hint and picks round values near it.
 - **Flip y** (y grows downwards) and **Flip x** (x grows to the left) run an axis the other way.
   Spatial coordinates are often read with y growing downwards, as in the image the cells were

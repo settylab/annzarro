@@ -100,6 +100,7 @@ export function tickKeys(settings, axes) {
     keys[`${axis}.ticks`] = tickMarksOn(settings) ? 'outside' : '';
     keys[`${axis}.showticklabels`] = settings.showAxisLabels !== false;
     keys[`${axis}.nticks`] = settings.tickCount || 0;
+    if (axis.startsWith('scene.')) keys[`${axis}.showspikes`] = settings.showSpikes !== false;   // 3D only: the hover lines to the axes
   }
   return keys;
 }
@@ -287,7 +288,7 @@ export function applyPreset(settings, name) {
 
 /** The options "Apply to other panels" copies: how a plot looks, not what it shows. */
 export const STYLE_KEYS = Object.freeze([
-  'showGrid', 'showAxisTitles', 'showAxisLabels', 'showAxisLines', 'showZeroLines', 'showTickMarks', 'tickCount',
+  'showGrid', 'showAxisTitles', 'showAxisLabels', 'showAxisLines', 'showZeroLines', 'showTickMarks', 'tickCount', 'showSpikes',
   'bgColor', 'gridColor', 'axisColor', 'textColor', 'zeroLineColor', 'backdropColor', 'showBackdrop',
   'axisLineWidth', 'gridLineWidth', 'zeroLineWidth', 'fontSize', 'fontFamily',
   'margins', 'marginsUnlinked', 'legendPosition', 'showLegend', 'legendDotSize', 'legendColumns', 'showLegendTitle', 'legendTitleSize', 'legendTitleGap', 'legendColumnGap', 'legendTitleAlign',

@@ -100,7 +100,7 @@ export function createAestheticsMenu(id, menuButton, container, plotContainer, s
     axisColor: (s) => updateAxisColor(plotContainer, s), zeroLineColor: (s) => updateZeroLineColor(plotContainer, s),
     showAxisTitles: axisVisibility, showAxisLabels: axisVisibility, showAxisLines: axisVisibility, showZeroLines: axisVisibility,
     gridLineWidth: lineWidths, axisLineWidth: lineWidths, zeroLineWidth: lineWidths,
-    showTickMarks: ticks, tickCount: ticks, flipX: flip, flipY: flip,
+    showTickMarks: ticks, tickCount: ticks, showSpikes: ticks, flipX: flip, flipY: flip,
     showScaleBar: scaleBar, scaleBarSize: scaleBar, scaleBarUnit: scaleBar, scaleBarCorner: scaleBar,
     notInTableScale: greyPoints, notInTableOpacity: greyPoints, notInTableColor: greyPoints,
     focusedScale: focused, focusedOpacity: focused, focusedEdgeWidth: focused, focusedColor: focused, focusedNoFill: focused, focusedEdgeColor: focused

@@ -69,8 +69,14 @@ test('tick keys: marks, labels and count per axis; 2D and 3D axes', () => {
         'xaxis.ticks': '', 'xaxis.showticklabels': true, 'xaxis.nticks': 6,
         'yaxis.ticks': '', 'yaxis.showticklabels': true, 'yaxis.nticks': 6 });
     const keys = tickKeys({ showAxisLabels: false, tickCount: null }, axisPaths({ z: { type: 'obsm' } }));
-    assert.equal(Object.keys(keys).length, 9);
+    assert.equal(Object.keys(keys).length, 12);
     assert.equal(keys['scene.zaxis.nticks'], 0);
+    // the hover spikes: on unless Plot Options' Hover spikes is off (a link without the key keeps them), 3D only, never set by a preset
+    assert.deepEqual(['x', 'y', 'z'].map((a) => keys[`scene.${a}axis.showspikes`]), [true, true, true]);
+    const off = tickKeys({ showSpikes: false }, axisPaths({ z: {} }));
+    assert.deepEqual(['x', 'y', 'z'].map((a) => off[`scene.${a}axis.showspikes`]), [false, false, false]);
+    assert.equal('xaxis.showspikes' in tickKeys({ showSpikes: false }, axisPaths({})), false);
+    for (const n of ['default', 'publication', 'bare']) assert.equal('showSpikes' in presetChanges(n), false, n);
     assert.equal(keys['scene.xaxis.showticklabels'], false);
 });
 
