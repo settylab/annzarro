@@ -320,7 +320,7 @@ def test_hover_lists_groupings_in_their_own_group_and_the_line_names_the_group(p
     _open(page, served, {P: cfg, GA: _grouping(partitionings=[CELL_TYPE, CONDITION]), GB: _grouping(GB, "Grouping 2", [CONDITION])})
     options = page.evaluate("""(t) => [...document.querySelectorAll(t + ' select.hover-columns-select optgroup[label="Cell groupings"] option')]
         .map(o => [o.value, o.textContent, o.selected])""", C)
-    assert options == [[f"cell-group:{GA}", "Grouping 1", True], [f"cell-group:{GB}", "Grouping 2", False]]
+    assert options == [[f"cell-group:{GA}", "Grouping 1 (closed)", True], [f"cell-group:{GB}", "Grouping 2 (closed)", False]], "a closed grouping is marked, as in every list (T2)"
     until(page, "(t) => { const g = document.querySelector(t + ' .js-plotly-plot'); return !!(g && g.data && g.data.some(d => (d.hovertext || []).some(h => String(h).includes('Grouping 1:')))); }", C)
     lines = page.evaluate("""(t) => document.querySelector(t + ' .js-plotly-plot').data.flatMap(d => Array.from(d.hovertext || []))
         .map(h => String(h).split('<br>').find(l => l.startsWith('Grouping 1:'))).filter(Boolean)""", C)
