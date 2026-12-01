@@ -253,6 +253,14 @@ registerDisabled('cell-gene', (field, c, env) => {
     if (field.id === 'footprint3d' && c.mode !== 'heatmap') return VOCABULARY.view3d.options.footprintInDots;
     const noStrips = c.colorStrips === 'none';
     if ((noStrips && field.id === 'strips') || ((noStrips || (c.legend && c.legend.strips === false)) && STRIP_LEGEND.has(field.id))) return VOCABULARY.plotOptionsWhy.noStripLegend;
+    // a part of the legend column switched off leaves its own settings nothing to act on (Bare switches the whole column off)
+    const L = (c.legend && typeof c.legend === 'object') ? c.legend : {};
+    const barOff = L.colorBar === false;
+    const sizeOff = L.sizeLegend === false || c.mode === 'heatmap';
+    const stripsOff = L.strips === false || c.colorStrips === 'none';
+    if (field.id === 'colorTitle' && barOff) return VOCABULARY.plotOptionsWhy.noColorBar;
+    if ((field.id === 'sizeTitle' || field.id === 'legendDotMin') && L.sizeLegend === false) return VOCABULARY.plotOptionsWhy.noSizeLegend;
+    if (field.id === 'legendSpace' && barOff && sizeOff && stripsOff) return VOCABULARY.plotOptionsWhy.noLegend;
     return '';
 });
 

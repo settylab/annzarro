@@ -247,6 +247,14 @@ function overTheCap(c) {
         build: (cfg) => c.build(cfg, { force2d: true }) };
 }
 
+/**
+ * A case after a preset (Publication, Bare) is applied to its configuration: the plot as the preset leaves it. Its controls must still all act
+ * (or say why they cannot): a preset leaves no state that makes a shown control inert.
+ */
+export function afterPreset(c, name) {
+    return { ...c, id: `${c.id}-after-${name}`, group: `${c.group}:after-${name}`, base: schema.applyPreset(c.base, name, c.kind), preset: name };
+}
+
 /** Every case, in a fixed order. */
 export const CASES = Object.freeze([
     countCase('bar', '2d', '', one('bar'), false),
@@ -280,6 +288,10 @@ export const CASES = Object.freeze([
     overTheCap(geneCase('heatmap', '2d', false))
 ]);
 
+/** The cases a preset is applied to: one of each kind and view that has axes or a legend to switch. */
+const PRESET_BASES = ['cell-count-bar-color', 'cell-count-heatmap-3d', 'cell-count-hist2d', 'cell-gene-dots-legend', 'cell-gene-heatmap-3d-legend'];
+export const PRESET_CASES = Object.freeze(['publication', 'bare'].flatMap((name) => PRESET_BASES.map((id) => afterPreset(CASES.find((c) => c.id === id), name))));
+
 /** The figure of `c` with `patch` (a configuration fragment) laid over its base configuration. */
 export function figureOf(c, patch = {}) {
     return c.build(overlay(c.base, patch));
@@ -290,13 +302,14 @@ export function figureOf(c, patch = {}) {
 /** What a field's non-default value is, for a "does it act" probe. `special` maps a field id to a value (a cap of 1 entry shows). */
 const SPECIAL = Object.freeze({ legendMax: 1, tickCount: 12, legendSpace: 30, titleSize: 30, legendColumns: 2, legendColumnGap: 60 });
 export function altValue(field, kind, config) {
-    const d = defaultOf(field, kind, config);
-    if (field.id in SPECIAL) return SPECIAL[field.id];
+    // a value other than the one the configuration holds now (its default, or what a preset set)
+    const d = config && typeof config === 'object' ? readField(config, field, kind) : defaultOf(field, kind, config);
+    if (field.id in SPECIAL) return SPECIAL[field.id] === d ? field.max : SPECIAL[field.id];
     if (field.type === 'check') return !d;
-    if (field.type === 'color') return '#123456';
+    if (field.type === 'color') return d === '#123456' ? '#654321' : '#123456';
     if (field.type === 'select') { const c = field.choices.map((x) => (Array.isArray(x) ? x[0] : x)).find((v) => v !== d); return c; }
     if (field.type === 'number' || field.type === 'range') return [field.max, field.min, (field.min + field.max) / 2].find((v) => v !== d);
-    return 'T';
+    return d === 'T' ? 'U' : 'T';
 }
 
 /** Fields that only show with another one set: stored together with it, on both sides of the comparison. */

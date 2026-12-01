@@ -40,7 +40,7 @@ registerPresets((config, name, kind) => {
   const next = JSON.parse(JSON.stringify(config));
   if (name === 'default') return followSessionDefault(next, kind);
   const before = JSON.stringify(pickStyle(next));
-  applyPreset(next, name);
+  applyPreset(next, name, builtinStyle());       // complete: every option of the look, whatever was set before
   if (next.styleDefault === true && JSON.stringify(pickStyle(next)) !== before) next.styleDefault = false;
   return next;
 });
@@ -94,8 +94,6 @@ export function createAestheticsMenu(id, menuButton, container, plotContainer, s
   const legendPlace = (s) => updateLegendPosition(plotContainer, s);
   Object.assign(hooks, {
     margins: (s) => updateMargins(plotContainer, s),
-    // the point size: the panel's own redraw (listeners.js), which also works the automatic size out when Auto is on
-    pointSize: (s) => plotContainer.__pointSizeChanged && plotContainer.__pointSizeChanged(s),
     showLegend: (s) => updateLegendVisibility(plotContainer, s), legendPosition: legendPlace,
     showLegendTitle: legend, legendTitleSize: legend, legendTitleAlign: legend, legendTitleGap: legend, legendDotSize: legend, legendColumns: legend, legendColumnGap: legend,
     colorbarPosition: legendPlace, colorbarLength: legendPlace, colorbarTicks: legendPlace,
@@ -103,7 +101,7 @@ export function createAestheticsMenu(id, menuButton, container, plotContainer, s
     axisColor: (s) => updateAxisColor(plotContainer, s), zeroLineColor: (s) => updateZeroLineColor(plotContainer, s),
     showAxisTitles: axisVisibility, showAxisLabels: axisVisibility, showAxisLines: axisVisibility, showZeroLines: axisVisibility,
     gridLineWidth: lineWidths, axisLineWidth: lineWidths, zeroLineWidth: lineWidths,
-    showTickMarks: ticks, tickCount: ticks, flipX: flip, flipY: flip,
+    showTickMarks: ticks, tickCount: ticks, showSpikes: ticks, flipX: flip, flipY: flip,
     showScaleBar: scaleBar, scaleBarSize: scaleBar, scaleBarUnit: scaleBar, scaleBarCorner: scaleBar,
     notInTableScale: greyPoints, notInTableOpacity: greyPoints, notInTableColor: greyPoints,
     focusedScale: focused, focusedOpacity: focused, focusedEdgeWidth: focused, focusedColor: focused, focusedNoFill: focused, focusedEdgeColor: focused
@@ -132,7 +130,7 @@ export function createAestheticsMenu(id, menuButton, container, plotContainer, s
     },
     replace: (next) => { Object.assign(settings, next); },
     sectionKey: (sec) => sec.replace(/^panel:/, ''),
-    // the kinds' own groups; the point size is the panel's row (listeners.js), moved in while the pop-over is open
+    // the kinds' own groups (the point size is the panel's own row, beside the opacity)
     sections: { 'panel:points': { title: 'Points', reset: true }, 'panel:focused': { title: `Focused ${plotKindOf(settings)}`, reset: true } },
     openFirst: new Set(['export']),      // as the menu has always opened: only Export, the rest as it was left
     ids: true, guide: 'https://annzarro.readthedocs.io/en/latest/user-guide/plot-options.html#session-default-style',
@@ -160,7 +158,6 @@ export function createAestheticsMenu(id, menuButton, container, plotContainer, s
     onOpen: (body, ctl) => {
       ctl.surface.classList.add('aesthetics-popover');
       menuButton.classList.add('btn-aesthetics-active');
-      showPointStyle(id, settings);         // the point size's titles and Auto state, as the panel words them
       syncColourControls(id, settings);     // a colour that follows the theme has nothing to reset
       return () => {
         sizeWatch?.disconnect();

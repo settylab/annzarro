@@ -77,15 +77,20 @@ is in either theme, and its **Auto** button hands it back to the theme.
 
 ## Presets
 
+**Publication** and **Bare** set every option of the look, so the result is the same whatever you changed before:
+the values below, and for every other option its default (the scale bar, **Not in table**, **Focused cell**, the legend and
+the colour bar settings, the hover spikes and so on). They leave the export size and scale, the point size and opacity,
+the axis direction and what the plot shows alone.
+
 - **Publication** sets a white background and black text and axes (kept in either app theme), no grid and no zero lines, tick marks with about five
   ticks per axis, Arial at 16 px, axis lines of 1.5 px, margins of 70 px left and right, 40 px
   top and 60 px bottom, and a colour bar 40 % long with three ticks. It also resets the
-  legend position and the other look settings to those of a new plot. It does not
-  touch the scale bar, the **Points** and **Focused cell** groups or the export size.
+  legend position and the other look settings to those of a new plot, the scale bar off included.
 - **Bare** draws only the points, for figures and overlays: no margins (the plot fills the whole panel),
-  legend, colour bar or scale bar, and no axes (lines, ticks, labels, titles), grid or zero lines; in 3D no
-  axes, grid or background planes either. Background colour, point colours, size and opacity, and what
-  the plot shows stay. **Default** undoes it.
+  legend, colour bar or scale bar, and no axis lines, tick marks, tick labels, axis titles, grid or zero lines. It is only
+  a set of Plot Options: each of those is a control you can tick again, and ticking one draws it. Everything else is the
+  default (background colour, font, line widths and so on), and the hover spikes of a 3D plot stay on. The point colours, size
+  and opacity, and what the plot shows stay. **Default** undoes it.
 - **Default** puts the plot on Default ({ref}`the session default <session-default-style>`): the built-in look, or the
   session default when one is set, with every colour following the app theme again. It resets the whole look
   that **Apply to other plots** copies: grid, axes, tick count, font and text size, line widths, margins,
@@ -148,6 +153,7 @@ In the order of the pop-over:
 - **Axis titles**, **Tick labels** and **Tick marks**. **Tick marks** is independent of **Tick labels**: until you set it, the marks follow
   the labels. Each colour has **Auto**.
 - **Ticks per axis** asks for about that many ticks on each axis (2 to 30). Empty is automatic.
+- **Hover spikes** (3D plots only) draws the lines to the three axes from the point under the pointer. On by default. **Bare** leaves it on; untick it to hide them.
   Plotly treats it as a hint and picks round values near it.
 - **Flip y** (y grows downwards) and **Flip x** (x grows to the left) run an axis the other way.
   Spatial coordinates are often read with y growing downwards, as in the image the cells were
@@ -172,12 +178,10 @@ In the order of the pop-over:
 
 ## Points
 
-The **Points** group holds the **point size** (a slider, a number box and **auto**, as described
-in {doc}`cell-and-gene-plots`), which was in the panel's controls before, and how the grey points
-of a table filter (**Not in table**) look. They get no legend entry. See {doc}`tables-and-filters`.
-The group's **Reset** puts the grey points back; the point size has its own **auto**.
+The **Points** group holds how the grey points of a table filter (**Not in table**) look. They get no legend entry.
+See {doc}`tables-and-filters`. The group's **Reset** puts the grey points back. The point size and the opacity are in the
+panel's own controls, side by side ({doc}`cell-and-gene-plots`).
 
-- **Point size (px)** is the size of the points: a slider, a number box and **auto**.
 - **Not in table: size (x auto)** is a multiple of the size they get automatically from their own count (0.1 to 20; 1 by default).
 - **Not in table: opacity** (0.05 to 1). Empty is automatic.
 - **Not in table: color**, grey by default, with **Auto**.

@@ -872,6 +872,9 @@ const plotOptionsWhy = Object.freeze({
     noAxes: 'This plot has no axes.',
     noLegend: 'This plot has no legend.',
     noStripLegend: 'There is no strip legend.',
+    legendOff: 'Show legend is off.',
+    noColorBar: 'The color bar is off.',
+    noSizeLegend: 'The size legend is off.',
     notIn3d: 'Not drawn in 3D.',
     categoryTicks: 'Both axes are categories: one tick per level.'
 });

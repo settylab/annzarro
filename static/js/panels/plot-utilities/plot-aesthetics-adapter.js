@@ -71,7 +71,11 @@ export function createSettingsAdapter({ kind, settings, hooks, initialize, reloo
             };
         },
         commit(next, label = '') {
-            const differs = (f) => !same(readField(next, f, kind), readField(settings, f, kind))
+            const whole = /^reset|preset$/.test(label);
+            // a preset or a reset also takes a stored value the control cannot show (a font that is not in the menu reads as the default):
+            // no hidden state is left behind
+            const raw = (f) => JSON.stringify(next[f.path]) !== JSON.stringify(settings[f.path]);
+            const differs = (f) => !same(readField(next, f, kind), readField(settings, f, kind)) || (whole && raw(f))
                 || (f.unlinkedPath && readMargins(next, f, kind).unlinked !== readMargins(settings, f, kind).unlinked)
                 || (f.autoPath && readAuto(next, f) !== readAuto(settings, f));
             const was = settings.styleDefault === true;
@@ -91,7 +95,6 @@ export function createSettingsAdapter({ kind, settings, hooks, initialize, reloo
             if ('styleDefault' in next) settings.styleDefault = next.styleDefault;
             else if (was) settings.styleDefault = false;
             if (!changed.length) return [];
-            const whole = /^reset|preset$/.test(label);
             if (whole) relook(settings);
             else {
                 const ran = new Set();

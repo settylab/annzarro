@@ -14,7 +14,7 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { CASES, shownFields, figureOf, serialize, patchOf, altValue, NEEDS } from './helpers/plot-figures.mjs';
+import { CASES, PRESET_CASES, shownFields, figureOf, serialize, patchOf, altValue, NEEDS } from './helpers/plot-figures.mjs';
 
 
 /** [case id, field ids, row]: the dead fields of a case, with the row of the design that says so. Empty since M3: a control that cannot act is disabled with its sentence. */
@@ -27,8 +27,8 @@ const DEAD = [...DEAD_ROWS, ...MEASURED_ROWS].flatMap(([id, fields, row]) => fie
 function acts(c, field) {
     const needs = NEEDS[field.id] || {};
     const withNeeds = patchOf(c.kind, needs, c.base);
-    const reference = serialize(figureOf(c, withNeeds));
-    const probe = serialize(figureOf(c, patchOf(c.kind, { [field.id]: altValue(field, c.kind, withNeeds) }, withNeeds)));
+    const reference = serialize(c.build(withNeeds));
+    const probe = serialize(c.build(patchOf(c.kind, { [field.id]: altValue(field, c.kind, withNeeds) }, withNeeds)));
     return probe !== reference;
 }
 
@@ -41,7 +41,8 @@ function measure(c) {
     return shownFields(c).filter((f) => !acts(c, f)).map((f) => f.id);
 }
 
-for (const c of CASES) {
+// the cases after a preset (Publication, Bare) too: a preset leaves no state that makes a shown control inert (a Bare plot's Grid, its legend's settings)
+for (const c of [...CASES, ...PRESET_CASES]) {
     test(`${c.id}: every control shown and enabled changes the figure, but the ones listed as dead`, () => {
         const listed = DEAD.filter((d) => d.group === c.id).map((d) => d.field).sort();
         const dead = measure(c).sort();

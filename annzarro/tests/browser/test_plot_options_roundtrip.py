@@ -173,7 +173,7 @@ CONTROLS = {
     "notInTableColor": ("color", "not-in-table-color"), "focusedColor": ("color", "focused-color"),
     "focusedEdgeColor": ("color", "focused-edge-color"),
     "showGrid": ("check", "grid-toggle"), "showAxisTitles": ("check", "show-axis-titles"), "showAxisLabels": ("check", "show-axis-labels"),
-    "showAxisLines": ("check", "show-axis-lines"), "showZeroLines": ("check", "zero-lines"), "showBackdrop": ("check", "show-backdrop"),
+    "showAxisLines": ("check", "show-axis-lines"), "showZeroLines": ("check", "zero-lines"), "showBackdrop": ("check", "show-backdrop"), "showSpikes": ("check", "show-spikes"),
     "showTickMarks": ("check", "show-tick-marks"), "showLegend": ("check", "show-legend"), "showLegendTitle": ("check", "show-legend-title"), "showScaleBar": ("check", "show-scale-bar"),
     "marginsUnlinked": ("check", "margins-unlink"), "focusedNoFill": ("check", "focused-no-fill"),
     "tickCount": ("fill", "tick-count"), "axisLineWidth": ("fill", "axis-line-width"), "gridLineWidth": ("fill", "grid-line-width"),
