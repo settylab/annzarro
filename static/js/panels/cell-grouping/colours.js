@@ -111,6 +111,7 @@ export function withGroupLabel(recipe, name, label, key) {
 }
 
 /** A recipe's `groupOverrides` without the entry of `name` (Reset, Drop), that of `key` when it is given; undefined when none is left. */
+// export-unused-ok: unit-tested helper; "Not in these groups" drops a whole record now (utils/grouping-order.js dropMissing)
 export function withoutGroupOverride(recipe, name, key) {
     const text = Array.isArray(key) ? JSON.stringify(key) : null;
     const next = (Array.isArray(recipe.groupOverrides) ? recipe.groupOverrides : [])

@@ -336,7 +336,13 @@ export function groupingOrder(recipe, reading, names, extra = {}) {
         g.origin = originOf(g.entry, g.saved);
     }
     let status;
-    if (manual) {
+    // every anchor is a missing record's: no stored place applies or waits in this list, so it is the rule's (4.7). The stored order stays
+    // Manual, so a move still adds its anchor and keeps the missing ones
+    const held = manual && !legacy && anchors.length > 0 && laid.applying.size + laid.dormant.size === 0;
+    if (held) {
+        status = { state: base.state, moved: 0, dormant: 0, inactive: 0, held: anchors.length, legacy: false };
+        if (['size', 'name', 'reversed'].includes(base.state)) status.reverse = rule.reverse;
+    } else if (manual) {
         status = { state: 'manual', base: base.state, reverse: rule.reverse, moved: laid.applying.size, dormant: laid.dormant.size, inactive: 0, legacy };
     } else {
         status = { state: base.state, moved: 0, dormant: 0, inactive: anchors.length, legacy: false };
@@ -351,9 +357,49 @@ export function groupingOrder(recipe, reading, names, extra = {}) {
     status = { ...status, stored: manual ? anchors.length : (order ? 1 : 0), groups: bodies.length, empty: empties.length, small: small.length > 0,
         offGroups: offOnes.filter((g) => g.index >= 0).length, offCells: offOnes.reduce((sum, g) => sum + g.n, 0) };
     for (const t of [...onlyAnchor]) if (entryByKey.has(t)) onlyAnchor.delete(t);
+    // --- what is saved for a group that is no row: its entry, its anchor, or both, one record per key (order-only-custom-082.md 3)
+    // (a legacy list has no stored anchors of its own: its keys are read as anchors only to lay it out)
+    const missing = missingRecords({ overrides, anchors: legacy ? [] : anchors, all, parts, generatedOf, separator: recipe.separator === undefined ? ' | ' : recipe.separator });
+    status.missing = missing.length;
     const baseUnder = (r) => ruleSequence({ rule: r.rule || null, reverse: r.reverse === true, known: true }).sequence;
     return { groups: groupsIndex, rank, all, drawn: all.filter((g) => !g.off), off: new Set(offOnes.map((g) => keyText(g.key))), levels, status,
-        base: base.sequence, baseUnder, onlyAnchor, order: effective, resolution: laid };
+        base: base.sequence, baseUnder, onlyAnchor, order: effective, resolution: laid, missing };
+}
+
+/** What an entry saves, in the words of a row's `saved` (an entry that sets nothing else is an added group). */
+function entrySaved(entry) {
+    const out = [];
+    if (typeof entry.label === 'string' && entry.label !== '') out.push('name');
+    if (isColour(entry.color)) out.push('colour');
+    if (entry.off === true) out.push('off');
+    if (!out.length) out.push('added');
+    return out;
+}
+
+/**
+ * The saved records whose group is no row of the list: one per key, an entry, an anchor, or both (a keyless entry is by name). An
+ * entry is missing when no row has it; an anchor, when its key is no row, in either mode.
+ * @returns {Array<{id: string, key: ?string[], name: string, entry: ?Object, anchor: ?Object, saved: string[]}>}
+ */
+function missingRecords({ overrides, anchors, all, parts, generatedOf, separator }) {
+    const rows = new Set(all.map((g) => keyText(g.key)));
+    const placed = new Set(all.map((g) => g.entry).filter(Boolean));
+    const out = new Map();
+    for (const o of overrides) {
+        if (placed.has(o)) continue;
+        const id = Array.isArray(o.key) ? `k${keyText(o.key)}` : `n${o.name}`;
+        if (!out.has(id)) out.set(id, { id, key: o.key || null, name: o.name, entry: o, anchor: null });
+    }
+    for (const a of anchors) {
+        const text = keyText(a.key);
+        if (rows.has(text)) continue;
+        const id = `k${text}`;
+        if (out.has(id)) { out.get(id).anchor = a; continue; }
+        // the name of a key the grouping has the factors for is its generated name; any other is its level ids as text
+        const name = a.key.length === parts.length ? generatedOf(a.key) : a.key.map((x) => x.replace(/^[a-z]+:/, '')).join(separator);
+        out.set(id, { id, key: a.key, name, entry: null, anchor: a });
+    }
+    return [...out.values()].map((r) => ({ ...r, saved: [...(r.entry ? entrySaved(r.entry) : []), ...(r.anchor ? ['position'] : [])] }));
 }
 
 /**
@@ -815,25 +861,74 @@ function frozenPlaces(recipe, ord, groups) {
 }
 
 /**
- * Freeze (2.7.2): make an automatic group custom by saving what it shows now (its key, name and colour) as explicit values,
- * so it is kept, found by its levels, when the data changes; and its place, as a pinned anchor, whatever the rule (group-order-anchors-082.md 6).
- * Offered for an automatic group only; a custom one is left as it is.
+ * The parts of a group still automatic (order-only-custom-082.md 9): `name`, `colour` (when it shows one) and `position`, in that
+ * order. A group is frozen when none is left: its entry holds its key, a name and a color, and it has a pinned anchor that applies
+ * or is dormant.
+ * @param {Object} group - a row of `ord.all`
+ * @param {ReturnType<typeof groupingOrder>} ord
+ * @returns {Array<'name'|'colour'|'position'>}
+ */
+export function unsavedParts(group, ord) {
+    const e = group.entry;
+    const out = [];
+    if (!(e && Array.isArray(e.key) && typeof e.label === 'string' && e.label !== '')) out.push('name');
+    if (!(e && isColour(e.color)) && group.colour) out.push('colour');
+    const text = keyText(group.key);
+    const anchor = (ord.order.anchors || []).find((x) => keyText(x.key) === text);
+    // an anchor that applies or waits (is dormant) is a saved place; one under a rule is inactive and saves none
+    if (!(anchor && anchor.pin === true && ord.order.mode === 'manual' && group.saved.includes('position'))) out.push('position');
+    return out;
+}
+
+/**
+ * Freeze (2.7.2): save every part of a group that is still automatic: its key, name and colour as explicit values, so it is kept,
+ * found by its levels, when the data changes; and its place, as a pinned anchor at the place it has now, whatever the rule
+ * (group-order-anchors-082.md 6). What is saved already is kept. Offered for every group but the collected small one, while a part
+ * is left.
  */
 // export-unused-ok: WP-C's Freeze
 export function freezeGroup(recipe, ord, key) {
     const text = keyText(key);
     const group = ord.all.find((g) => keyText(g.key) === text);
-    if (!group || group.small || group.origin !== 'derived') return null;
+    if (!group || group.small || !unsavedParts(group, ord).length) return null;
     const places = frozenPlaces(recipe, ord, [group]);
     return result({ groupOverrides: mergeEntries(recipe, [group], [frozenEntry(group)]), order: places.order }, 1, { from: places.from, dropped: places.dropped });
 }
 
-/** Freeze all (2.7.2): every automatic group with cells, one patch; at most `max` of them (the room the group limit leaves). Each is pinned after its predecessor. */
+/**
+ * The order of Freeze all (order-only-custom-082.md 9.3): one pinned anchor per row of the list, a chain in list order (the first
+ * `after: null`, every other `after` the row above it); no `last`, except the trailing run of "Other" and "no value", each `last`.
+ * The anchors of saved records no row has stay, in front.
+ */
+function frozenOrder(recipe, ord) {
+    const list = shownKeys(ord);
+    let tail = list.length;
+    while (tail > 0 && isTailKey(list[tail - 1])) tail--;
+    const chain = list.map((key, i) => (i >= tail ? { key, last: true, pin: true } : { key, after: i === 0 ? null : list[i - 1], pin: true }));
+    const rows = new Set(ord.all.map((g) => keyText(g.key)));
+    const held = (ord.order.anchors || []).filter((a) => !rows.has(keyText(a.key)));
+    const manual = ord.order.mode === 'manual';
+    const inactive = manual ? 0 : (ord.order.anchors || []).length - held.length;
+    const patch = manualPatch(recipe, ord, [...held, ...chain], list, ruleFields(ord));
+    return { order: patch.order, from: manual ? 'manual' : 'rule', dropped: inactive };
+}
+
+/**
+ * Freeze all (2.7.2, order-only-custom-082.md 9): every row but the collected small group that has a part still automatic, empty
+ * rows included, and the whole order as a pinned chain. The group limit counts saved groups: every row that has a record is frozen
+ * and, of those that have none, the first `max` in list order. Missing records are left as they are.
+ */
 // export-unused-ok: WP-C's bulk menu
 export function freezeAll(recipe, ord, max = Infinity) {
-    const groups = ord.all.filter((g) => g.index >= 0 && !g.small && g.origin === 'derived').slice(0, Math.max(0, max));
+    const todo = ord.all.filter((g) => !g.small && unsavedParts(g, ord).length);
+    let room = Math.max(0, max);
+    const groups = todo.filter((g) => {
+        if (g.entry || g.saved.includes('position')) return true;
+        if (room > 0) { room--; return true; }
+        return false;
+    });
     if (!groups.length) return null;
-    const places = frozenPlaces(recipe, ord, groups);
+    const places = frozenOrder(recipe, ord);
     return result({ groupOverrides: mergeEntries(recipe, groups, groups.map(frozenEntry)), order: places.order }, groups.length, { from: places.from, dropped: places.dropped });
 }
 
@@ -888,20 +983,40 @@ function withoutEntries(recipe, gone) {
  * glued to one of them rewritten to sit after its predecessor in the list without them, so no other row moves. `{}` when
  * none of them has an anchor. Under a rule only their (inactive) anchors go.
  */
-function orderWithout(recipe, ord, gone) {
+function orderWithout(recipe, ord, gone, missing = new Set()) {
     const anchors = ord.order.anchors || [];
-    const mine = anchors.filter((a) => gone.has(keyText(a.key)));
+    const mine = anchors.filter((a) => gone.has(keyText(a.key)) || missing.has(keyText(a.key)));
     if (!mine.length) return {};
     const laid = ord.resolution;
     const list = shownKeys(ord).filter((k) => !gone.has(keyText(k)));
     const at = new Map(list.map((k, i) => [keyText(k), i]));
-    const appliedGone = new Set(mine.map((a) => keyText(a.key)).filter((t) => laid && laid.applying.has(t)));
+    const rows = new Map(shownKeys(ord).map((k) => [keyText(k), k]));
+    const appliedGone = new Set(mine.map((a) => keyText(a.key)).filter((t) => laid && laid.applying.has(t) && gone.has(t)));
     const next = [];
     for (const a of anchors) {
         const t = keyText(a.key);
-        if (gone.has(t)) continue;
+        if (gone.has(t) || missing.has(t)) continue;
         const target = laid && laid.applying.has(t) ? laid.target.get(t) : null;
-        next.push(target && target.after !== undefined && appliedGone.has(target.after) && at.has(t) ? anchorAt(list, at.get(t), { pin: a.pin === true }) : a);
+        // placed through the anchor of a missing record (the chain of group-order-anchors 1.2 step 1): it is rewritten to the target
+        // it resolved to, keeping its pin, so its row stays where it is
+        const through = target && Array.isArray(a.after) && missing.has(keyText(a.after));
+        if (through && !(target.after !== undefined && gone.has(target.after))) {
+            const out = { key: a.key };
+            if (target.last) out.last = true; else out.after = target.first ? null : (rows.get(target.after) || null);
+            if (a.pin === true) out.pin = true;
+            next.push(out);
+            continue;
+        }
+        next.push((target && target.after !== undefined && appliedGone.has(target.after) || through) && at.has(t) ? anchorAt(list, at.get(t), { pin: a.pin === true }) : a);
+    }
+    // the check every order edit has: the list must not change (the rows that stay keep their sequence)
+    if (laid && missing.size && next.length) {
+        const want = list.map(keyText).join('\n');
+        if (resolveAnchors(listBase(ord), next).sequence.map(keyText).filter((t) => at.has(t)).join('\n') !== want) {
+            ANCHOR_DEBUG.fallbacks++;
+            const fixed = next.map((a) => (at.has(keyText(a.key)) && laid.target.has(keyText(a.key)) ? anchorAt(list, at.get(keyText(a.key)), { pin: a.pin === true }) : a));
+            next.splice(0, next.length, ...fixed);
+        }
     }
     const manual = ord.order.mode === 'manual' && next.length > 0;
     return { order: storedFrom(recipe, { ...ruleFields(ord), anchors: next, manual }) };
@@ -926,6 +1041,37 @@ export function dropGroup(recipe, ord, key) {
 }
 
 /**
+ * Drop what is saved for groups that are no row of the list (order-only-custom-082.md 4.3): for each record its entry and its anchor
+ * go together, one patch. An applying anchor placed through a dropped anchor is rewritten to the target it resolved to, so no row moves.
+ * @param {Object} recipe
+ * @param {ReturnType<typeof groupingOrder>} ord
+ * @param {?Set<string>} [ids] - the record ids to drop (`ord.missing[].id`); null: all of them
+ * @returns {?{patch: Object, count: number}} null when there is none
+ */
+// export-unused-ok: the "Not in these groups" list's Drop
+export function dropMissing(recipe, ord, ids = null) {
+    const records = (ord.missing || []).filter((r) => !ids || ids.has(r.id));
+    if (!records.length) return null;
+    const entries = new Set(records.map((r) => r.entry).filter(Boolean).map(entryId));
+    const patch = { ...orderWithout(recipe, ord, new Set(), new Set(records.filter((r) => r.anchor).map((r) => keyText(r.key)))) };
+    if (entries.size) patch.groupOverrides = withoutEntries(recipe, entries);
+    return { patch, count: records.length };
+}
+
+/**
+ * How many groups something is saved for, by key: an entry and an anchor of one key are one, an order-only key is one, a keyless entry
+ * is one (the group limit counts these, not the entries).
+ */
+// export-unused-ok: the bulk menu's freeze room
+export function savedGroupCount(recipe) {
+    const keys = new Set();
+    for (const o of Array.isArray(recipe.groupOverrides) ? recipe.groupOverrides : []) keys.add(entryId(o));
+    const order = recipe.order;
+    if (isObject(order) && Array.isArray(order.anchors) && !Array.isArray(order.keys)) for (const a of order.anchors) keys.add(`k${keyText(a.key)}`);
+    return keys.size;
+}
+
+/**
  * Drop all empty groups (2.7.4): for every group with no cells its entry, its place in the list and, for one factor, its
  * level's rename and colour; and every setting that matches no group with cells and cannot be placed. Groups with cells
  * and everything that is not an entry of a group stay.
@@ -937,10 +1083,11 @@ export function dropEmptyGroups(recipe, ord) {
     const list = Array.isArray(recipe.groupOverrides) ? recipe.groupOverrides : [];
     const onGroups = new Set(ord.all.filter((g) => g.index >= 0 && g.entry).map((g) => entryId(g.entry)));
     const gone = new Set(list.filter((o) => !onGroups.has(entryId(o))).map(entryId));
-    const placed = new Set(empty.map((g) => g.entry).filter(Boolean).map(entryId));
-    const settings = [...gone].filter((name) => !placed.has(name)).length;
+    // the records no row has (an entry, an anchor, or both) go with the empty groups: one count of saved records, not of entries
+    const missingRecs = ord.missing || [];
+    const settings = missingRecs.length;
     const texts = new Set(empty.map((g) => keyText(g.key)));
-    const patch = { ...orderWithout(recipe, ord, texts) };
+    const patch = { ...orderWithout(recipe, ord, texts, new Set(missingRecs.filter((r) => r.anchor).map((r) => keyText(r.key)))) };
     if (gone.size) patch.groupOverrides = withoutEntries(recipe, gone);
     if (recipe.partitionings.length === 1) {
         const ids = new Set(empty.map((g) => g.key[0]));

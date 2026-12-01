@@ -142,10 +142,9 @@ export function moveTarget(all, key, how) {
  * @returns {{classes: Object<string, boolean>, mark: ?{kind: 'custom', saved: string}, offMark: ?{by: string[]}, title: string}}
  */
 export function rowDecor(r, { total, shown, dragging = null, moved = null }) {
-    // a moved group says where it was put; a frozen one (a pinned anchor) says nothing of it, Freeze lists name and color already
+    // a custom group lists every saved part; its place is told too when it is pinned, so a partly custom row shows which part is missing
     const said = (k) => {
         if (k !== 'position' || !r.place) return RO.row.saved[k] || k;
-        if (r.place.pin) return null;
         const p = RO.row.place;
         return `${RO.row.saved.position} (${r.place.kind === 'after' ? p.after(r.place.name) : r.place.kind === 'missing' ? p.missing(r.place.name) : p[r.place.kind]})`;
     };
@@ -159,6 +158,28 @@ export function rowDecor(r, { total, shown, dragging = null, moved = null }) {
     return { mark, offMark: r.off ? { by: r.offBy || [] } : null, title, classes: {
         'cgg-row--empty': !!r.empty, 'cgg-row--off': !!r.off,
         'cgg-row--dragging': !!dragging && dragging === r.keyText, 'cgg-row--moved': !!moved && moved === r.keyText } };
+}
+
+/**
+ * The rows of "Not in these groups" (order-only-custom-082.md 4.2): one per saved record no row has, in stored order, with what is
+ * saved for it in the words a custom row's title uses and the place it holds ("position (first)"). Pure.
+ * @param {{missing?: Array}} ord - `groupingOrder`'s result
+ * @param {{nameOfKey?: (key: string[]) => string}} [opts] - how a key is named (a place "after" a key says its name)
+ * @param {{limit?: number}} [more] - cut the list at this many rows
+ * @returns {Array<{id: string, key: ?string[], name: string, label: ?string, color: ?string, saved: string}>}
+ */
+export function missingRows(ord, { nameOfKey = (key) => key.map((id) => id.replace(/^[a-z]+:/, '')).join(' | ') } = {}, { limit = Infinity } = {}) {
+    const P = RO.row.place;
+    const placeOf = (a) => {
+        if (a.last === true) return P.last;
+        if (a.after === null || a.after === undefined) return P.first;
+        return P.after(nameOfKey(a.after));
+    };
+    return (ord.missing || []).slice(0, limit).map((r) => {
+        const words = r.saved.map((k) => (k === 'position' && r.anchor ? `${RO.row.saved.position} (${placeOf(r.anchor)})` : (RO.row.saved[k] || k)));
+        return { id: r.id, key: r.key, name: r.name, label: r.entry && typeof r.entry.label === 'string' && r.entry.label !== '' ? r.entry.label : null,
+            color: r.entry && r.entry.color ? r.entry.color : null, saved: words.join(', ') };
+    });
 }
 
 /**

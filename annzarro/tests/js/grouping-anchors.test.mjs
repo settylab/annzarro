@@ -376,7 +376,7 @@ test('Reverse: a rule flips its flag; under Manual the whole shown list is mirro
 
 // ============================================================================================ Freeze
 
-test('Freeze pins a group where it is, under every rule; Freeze all pins every automatic group, none for custom ones', () => {
+test('Freeze pins a group where it is, under every rule; Freeze all pins every group in one chain, a moved one too', () => {
     const counts = [40, 50, 20, 30];
     for (const [order, expected] of [[null, ['B', 'T', 'NK', 'Mono']], [{ by: 'size' }, ['T', 'B', 'Mono', 'NK']], [{ by: 'name', reverse: true }, ['T', 'NK', 'Mono', 'B']]]) {
         const { recipe, ord } = four(order, counts);
@@ -406,7 +406,8 @@ test('Freeze pins a group where it is, under every rule; Freeze all pins every a
     }
     const moved = four({ mode: 'manual', anchors: [{ key: k('NK'), after: null }] });
     const some = apply(moved.recipe, O.freezeAll(moved.recipe, moved.ord));
-    assert.deepEqual(some.order.anchors.map((a) => [a.key[0], !!a.pin]), [['c:NK', false], ['c:B', true], ['c:T', true], ['c:Mono', true]]);
+    // 0.8.2: Freeze all takes the moved group too and stores the whole order as one pinned chain
+    assert.deepEqual(some.order.anchors.map((a) => [a.key[0], !!a.pin]), [['c:NK', true], ['c:B', true], ['c:T', true], ['c:Mono', true]]);
 });
 
 test('a frozen group keeps its place through a change of the data, a missing neighbour included (the chain)', () => {
@@ -598,16 +599,18 @@ function run(seed, steps) {
             assert.deepEqual(shown(next).filter((l) => l !== x[0]), others, `${label}: no other row moves when ${x[0]} is reset`);
             check(next, `${label} reset`);
         } else if (kind === 'freeze') {
-            const free = ord.all.filter((g) => g.origin === 'derived' && !g.small);
+            // 0.8.2 (order-only custom, 9): any row with a part still automatic, a custom one included
+            const free = ord.all.filter((g) => !g.small && O.unsavedParts(g, ord).length);
             if (!free.length) continue;
             const x = pick(free);
             touched.add(x.key[0]);
             doIt(O.freezeGroup(recipe, ord, x.key));
             check(read(), `${label} freeze`, list);
         } else if (kind === 'freezeAll') {
-            const free = ord.all.filter((g) => g.origin === 'derived' && g.index >= 0 && !g.small);
+            // every row of the list gets a pinned anchor in the chain (0.8.2): the empty and the custom ones too
+            const free = ord.all.filter((g) => !g.small && O.unsavedParts(g, ord).length);
             if (!free.length) continue;
-            for (const g of free) touched.add(g.key[0]);
+            for (const g of ord.all.filter((x) => !x.small)) touched.add(g.key[0]);
             doIt(O.freezeAll(recipe, ord));
             check(read(), `${label} freeze all`, list);
         } else if (kind === 'reverse') {
