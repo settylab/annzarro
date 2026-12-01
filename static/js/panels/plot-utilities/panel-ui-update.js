@@ -349,9 +349,9 @@ function refreshSourceMenus() {
  * @param {string} plotType - Either 'cells' or 'genes'
  * @param {Object} datasetStructure - Structure of the loaded dataset
  */
-/** Whether an obsp row colors a large plot: its cell is the one clicked, and until one is there is nothing to choose. */
+/** Whether an obsp row works a large plot (color, x, y): its cell is the one clicked, and until one is there is nothing to choose. */
 function needsClick(plotType, axis) {
-  return plotType === 'cells' && axis === 'color' && (DataManager.getCells() || []).length > largeThreshold(Config.DEFAULTS);
+  return plotType === 'cells' && ['x', 'y', 'color'].includes(axis) && (DataManager.getCells() || []).length > largeThreshold(Config.DEFAULTS);
 }
 
 /** The first entry of an obsp item list as the prompt of a large plot: a disabled "Click a cell first". */
@@ -359,9 +359,9 @@ function clickPrompt(select) {
   const prompt = select && select.options[0];
   if (!prompt) return;
   prompt.value = '';
-  prompt.text = 'Click a cell first';
+  prompt.text = VOCABULARY.obspRow.clickFirst;
   prompt.disabled = true;
-  prompt.title = 'Large plots color by the row of the cell you click';
+  prompt.title = VOCABULARY.obspRow.clickFirstTitle;
 }
 
 /**

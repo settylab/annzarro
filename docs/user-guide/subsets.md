@@ -296,13 +296,18 @@ In large-plot mode:
   clicks; this mode does not). The focused cell is marked by a red dot when **Highlight Focused
   Cell** is on, and a cell the plot does not show is not marked.
 - **Controls that would need the regular plot are off**, with the tooltip "Not available for more
-  than 1M cells. Make a subset of up to 1M cells to use it.": the obsp axis types, 3D and
+  than 1M cells. Make a subset of up to 1M cells to use it.": 3D and
   its z axis, the Hover list (extra hover columns) and the table filter. A table filter has
   nothing to filter by here: the cell table cannot list this many cells either.
 - **Still available:** pan and zoom; colour by a category (cell type, cluster, cell line), by a
-  numeric obs column, by a gene, by a gene score, by a Cell Grouping or by an obsp row (the cells connected to the cell you click), with the colour palette, scale and range; point size and
+  numeric obs column, by a gene, by a gene score, by a Cell Grouping or by an obsp row (the cells connected to the cell you click), or place the cells by one on x or y, with the colour palette, scale and range; point size and
   opacity. A gene's colour is drawn in 64 steps of the scale, the strongest values on top. Every
   change redraws the panel.
+- **An obsp row on x or y draws only the cells it has a value for.** Choose `obsp` for an axis and click a cell: the cells in that
+  cell's row are placed, the rest are not drawn. The status bar counts the cells drawn ("30 of 1M cells shown"), and its details say the others have
+  no value in that obsp row for the cell you clicked.
+  With obsp on both axes, or on one axis and a normal column on the other, only the cells with both values are drawn. Each
+  click reads one row per obsp axis (one reply when two axes share a matrix and a cell). A locked axis keeps its cell.
 - **An obsp row colors the cells it has a value for.** Choose `obsp` for the color and click a cell: the plot is
   drawn again with that cell's row of the matrix (a neighbor graph's connections, say), and the strip says how many cells have a
   value, such as "12,345 of 95.6M cells have a value". The other cells are drawn grey; **Hide NaN** hides them. Until a cell is
@@ -321,9 +326,9 @@ In large-plot mode:
   Meanwhile the picker says "Building the name index (first search of this dataset)…", and it
   answers once the index is ready; it says "No cell matches" only when the search is done.
 - **Settings it cannot draw are refused, not attempted.** A view that asks for one, such as a
-  share link with an x axis from an obsp matrix, shows a message instead of the plot: "An x axis from obsp
-  is not available for 95.6M points: turn on a subset, or choose an embedding (obsm), an obs column or a gene".
-  A plot already on screen stays, with the message above it.
+  share link with a 3D view, shows a message instead of the plot: "3D is not available for
+  95.6M points: turn on a subset, or turn 3D off".
+  A plot already on screen stays, with the message above it. A view stored with 3D on is the case you can leave without a subset: the **3D** button stays on, and clicking it turns 3D off and draws the plot in 2D (it cannot turn 3D on in this mode).
 
 Turning a subset on (or one small enough) brings the regular plot back with every control.
 Removing it again returns to large-plot mode.

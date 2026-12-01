@@ -20,7 +20,7 @@ import {
 import * as $ from '../../utils/jquery-helpers.js';
 import { aspectUpdate, autorangeValue, keepsOwnMarker, refreshScaleBar } from './plot-make-helper.js';
 import { colorBoundFromData, colorBoundToData } from '../../utils/array-stats.js';
-import { SLIDER_STEPS, opacityScale, valueAt, roundSig } from '../../utils/slider-scales.js';
+import { SLIDER_STEPS, opacityScale, pointSizeScale, snapPointSize, valueAt, roundSig } from '../../utils/slider-scales.js';
 import { coalesce } from '../../utils/render-queue.js';
 import { VOCABULARY } from '../../utils/vocabulary.js';
 
@@ -286,14 +286,9 @@ export function setupPlotControlListeners(
         redrawStyling();
       });
     };
-    // The point size is Plot Options' (Points; options-popover.js, aesthetics-kinds.js): it writes the settings and calls this, which
-    // works the automatic size out when Auto is on, then redraws as the sliders always did.
-    plotContainer.__pointSizeChanged = (s) => {
-      if (s.autoPointSize === true) {
-        applyAutoPointStyle(s, autoPointCount(plotContainer, s, keepsOwnMarker), pointStyleBase(), plotArea(plotContainer, s));
-      }
-      redrawStyling();
-    };
+    // Size snaps to the steps scattergl draws in 2D (snapPointSize); in 3D any size, a value read off the track to two significant digits
+    pointStyle('point-size', 'pointSize', 'autoPointSize', pointSizeScale, (v) => v > 0,
+      (v, other) => (settings.z ? other(v) : snapPointSize(v)));
     pointStyle('point-opacity', 'pointOpacity', 'autoPointOpacity', opacityScale, (v) => v > 0 && v <= 1,
       (v, other) => other(v));
     

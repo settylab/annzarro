@@ -411,7 +411,8 @@ export const PRESETS = Object.freeze(['default', 'publication', 'bare']);
 export const PRESET_LABELS = Object.freeze({ default: 'Default', publication: 'Publication', bare: 'Bare' });
 
 /**
- * A preset's values by field id. Default puts every copied field back to the kind's default (the titles stay).
+ * A preset's values by field id, every copied field but the export's: Default puts each back to the kind's default (the titles stay),
+ * and so do Publication and Bare, bar what they set.
  * Publication, as Cell Plot's: white background, black text and lines, Arial 16, no grid, axis lines and tick marks
  * on. Bare: only the data (no grid, no axis lines, no tick marks, no legends, no extra margins). A kind's own presets
  * (`registerKind`) are laid over these.
@@ -419,9 +420,10 @@ export const PRESET_LABELS = Object.freeze({ default: 'Default', publication: 'P
  */
 function presetValues(name, kind) {
     const out = {};
-    if (name === 'default') {
-        for (const f of copiedFields(kind)) if (f.section !== 'export') out[f.id] = null;
-    } else if (name === 'publication') {
+    // every preset is complete (operator, 2026-11-30: "The presets should set all values, right? Even if they match the defaults, since
+    // we do not know what the user might have changed"): every copied field but the export's gets the preset's value, or else its default
+    for (const f of copiedFields(kind)) if (f.section !== 'export') out[f.id] = null;
+    if (name === 'publication') {
         Object.assign(out, { bgColor: '#ffffff', textColor: '#000000', axisColor: '#000000', fontFamily: ARIAL,
             fontSize: 16, grid: false, axisLines: true, axisWidth: 1.5, tickMarks: true, zeroLines: false });
     } else if (name === 'bare') {

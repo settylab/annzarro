@@ -86,6 +86,12 @@
    "render": true
   },
   {
+   "key": "showSpikes",
+   "value": false,
+   "panel": "a3d",
+   "render": true
+  },
+  {
    "key": "showTickMarks",
    "value": false,
    "panel": "a",
@@ -213,12 +219,6 @@
   {
    "key": "showLegendTitle",
    "value": false,
-   "panel": "a",
-   "render": true
-  },
-  {
-   "key": "bare",
-   "value": true,
    "panel": "a",
    "render": true
   },
