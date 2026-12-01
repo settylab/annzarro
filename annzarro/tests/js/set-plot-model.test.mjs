@@ -243,12 +243,25 @@ test('a set\'s kind and its row text (UX 4.6)', () => {
     assert.equal(S.setText(table, {}), 'in t1', 'a table not known any more is named by its id');
 });
 
+test('Neighbors of a cell is a set of the cells with a value in the cell\'s obsp row (0.8.2)', () => {
+    const set = S.neighborsSet('connectivities', 'CELL0005');
+    assert.deepEqual(set, { source: { type: 'obsp', key: 'connectivities', column: 'CELL0005' }, member: { op: '>', value: 0 } });
+    assert.equal(S.setKind(set, STRUCTURE), 'neighbors');
+    assert.equal(S.setText(set, {}), 'Neighbors of CELL0005 (connectivities)');
+    assert.equal(S.setText({ ...set, name: 'my cells' }, {}), 'my cells');
+    assert.deepEqual(S.memberOnWire(set), { op: '>', value: 0 }, 'the request carries the member as it is');
+    assert.equal(S.setKind({ source: set.source, member: { op: '>', value: 0.5 } }, STRUCTURE), 'condition', 'a threshold above zero is a condition on the row');
+    assert.equal(S.setKind({ source: { type: 'obs', key: 'pseudotime' }, member: { op: '>', value: 0 } }, STRUCTURE), 'condition', 'only an obsp row is Neighbors');
+    assert.ok(S.SET_KINDS.includes('neighbors'));
+    assert.deepEqual(W.kindSources.neighbors, 'obsp');
+});
+
 test('Add set stops at 16, with the reason', () => {
     assert.deepEqual(S.canAddSet({ sets: setsOf(15) }), { ok: true });
     assert.deepEqual(S.canAddSet({ sets: setsOf(16) }), { ok: false, reason: 'UpSet shows up to 16 sets.' });
     assert.deepEqual(S.canAddSet({}), { ok: true });
     assert.deepEqual([...S.SET_KINDS].map((k) => W.kinds[k]),
-        ['Cell table…', 'Boolean column…', 'Levels of a column…', 'Condition on a number…', 'Group of a grouping…']);
+        ['Cell table…', 'Boolean column…', 'Levels of a column…', 'Condition on a number…', 'Group of a grouping…', 'Neighbors of a cell…']);
 });
 
 test('a menu that picks the panel behind a set marks a choice that would close a loop, with the reason', async () => {

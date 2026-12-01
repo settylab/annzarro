@@ -236,7 +236,9 @@ function vennFigure(plot, theme, opts) {
     const sentence = proportional && wanted ? (cannot ? F.cannot(cannot) : statement.text) : '';
     const lines = [];
     if (proportional && wanted) {
-        const parts = [sentence];
+        // a † stands on every region drawn off scale that has a label; the sentence says what it is only when one is there
+        const marked = !cannot && labels !== 'none' && statement.off.length > 0;
+        const parts = [...(marked ? [F.markNote(F.mark)] : []), sentence];
         if (notDrawn.length) parts.push(F.notDrawn(notDrawn.map((r) => regionName(codeOf(r.key), plot.sets)).join('; '), notDrawn.reduce((a, r) => a + r.count, 0)));
         const room = Math.max(30, Math.floor((width - 32) / 6.4));
         let line = '';
@@ -329,7 +331,10 @@ function vennFigure(plot, theme, opts) {
         diagError: fitted ? fitted.layout.diagError : 0, notDrawn: notDrawn.map((r) => codeOf(r.key)), sentence: lines.join(' ')
     } : null;
     return {
-        data: [{ type: 'scatter', mode: 'text', name: 'regions', x, y, text: texts, hovertext: hover, hoverinfo: 'text',
+        // Plotly makes no text node for a trace drawn with no text and, redrawn in place with text, still makes none (labels None,
+        // then Count, drew nothing): the trace of a figure with no text has a uid of its own, so the next figure is a new trace
+        // (a figure with text keeps the uid the page gives every trace)
+        data: [{ type: 'scatter', mode: 'text', name: 'regions', ...(texts.every((t) => t === '') ? { uid: 'venn-regions-bare' } : {}), x, y, text: texts, hovertext: hover, hoverinfo: 'text',
             customdata: region, textfont: { color: theme.textColor, size: 13 } }],
         layout: {
             ...themeLayout(theme), shapes, annotations, margin: { l: 16, r: 16, t: 16, b: bottom },

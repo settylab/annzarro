@@ -26,7 +26,7 @@ import { VOCABULARY } from '../../utils/vocabulary.js';
 import { DataManager } from '../../data-manager.js';
 import { makeDom } from '../gene-set-utilities/dom.js';
 import {
-    SET_KINDS, setKind, setText, memberOnWire, setStates, setPlotModel, upsetOptions, parseUpsetOption, withUpsetOption,
+    SET_KINDS, setKind, setText, neighborsSet, memberOnWire, setStates, setPlotModel, upsetOptions, parseUpsetOption, withUpsetOption,
     canAddSet, panelChoices, categoryChoices, groupingOfSet, isBooleanColumn, universeLine, setCounts, setColours
 } from '../../utils/set-plot-model.js';
 import { keepGroup, referToGroup } from '../../utils/group-reference.js';
@@ -39,7 +39,7 @@ import { getSource } from '../../utils/source-registry.js';
 import { isAggregate, displayType, clearSetting, applyAfter, decodeSet, encodeSet, startSet, startItem } from '../../utils/axis-aggregate.js';
 import { setupAxisSelector } from '../plot-utilities/panel-ui-update.js';
 import { groupSources, panelOf, typeOf, structureRead, sourceTitleOf, titleOfPanel } from '../../utils/group-host.js';
-import { TABLE_SOURCE, GROUP_SOURCE, SCORE_SOURCE } from '../cell-grouping/factors.js';
+import { TABLE_SOURCE, GROUP_SOURCE, SCORE_SOURCE, obspKeys } from '../cell-grouping/factors.js';
 import { shareText } from '../cell-grouping/group-rows.js';
 import { toHex } from '../cell-grouping/colours.js';
 import { createPopover } from '../../ui/popover.js';
@@ -116,6 +116,7 @@ function sourceLineOf(set) {
     if (s.type === GROUP_SOURCE) return W.sourceLine(T.grouping, sourceTitleOf(s) || s.key);
     if (s.type === SCORE_SOURCE) return W.sourceLine(T.score, sourceTitleOf(s) || s.key);
     if (s.type === 'obs') return W.sourceLine(T.obs, s.key);
+    if (s.type === 'obsp') return W.sourceLine(T.obsp, s.column ? `${s.key} (${s.column})` : s.key);
     if (s.type === 'layer') return W.sourceLine(T.layer, s.column ? `${s.key} (${s.column})` : s.key);
     return W.sourceLine(s.type || '', s.key || '');
 }
@@ -460,6 +461,7 @@ function mount(host, ctx) {
             }
             case 'levels': row.append(...levelsEditor(at, holder, structure)); break;
             case 'condition': row.append(...conditionEditor(at, holder, structure)); break;
+            case 'neighbors': row.append(...neighborsEditor(at, holder, structure)); break;
             default: row.append(...groupEditor(at, holder));
         }
         return [row, problemEl];
@@ -552,6 +554,33 @@ function mount(host, ctx) {
         value.addEventListener('change', take);
         queueMicrotask(setup);
         return [selector, op, value];
+    }
+
+    /** Neighbors of a cell: the grouping's Add factor picker (an obsp matrix and a cell), Enter or leaving the cell takes it. */
+    function neighborsEditor(at, holder, structure) {
+        const N = W.neighbors;
+        const keys = [...obspKeys(structure)];
+        const chosen = holder.source && holder.source.type === 'obsp' ? holder.source.key : keys[0] || '';
+        const key = el('select', { class: 'form-select form-select-sm', data: { field: 'matrix' }, aria: { label: N.matrix } },
+            ...keys.map((k) => option(k, k, { selected: k === chosen })));
+        const cell = el('input', { type: 'text', class: 'form-control form-control-sm ccnt-sets__cell', data: { field: 'cell' }, placeholder: N.cell,
+            autocomplete: 'off', spellcheck: 'false', aria: { label: N.cell }, value: (holder.source && holder.source.column) || '' });
+        const take = () => {
+            const name = cell.value.trim();
+            const why = !key.value ? N.needsMatrix : !name ? N.needsCell : '';
+            holder.problem = why;
+            const p = cell.closest('.ccnt-set__pop') && cell.closest('.ccnt-set__pop').querySelector('.ccnt-set__problem');
+            if (p) { p.textContent = why; p.hidden = !why; }
+            if (!why) apply(at, neighborsSet(key.value, name));
+        };
+        key.addEventListener('change', () => { if (cell.value.trim()) take(); });
+        cell.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); take(); } });
+        cell.addEventListener('change', take);
+        const focused = DataManager.getFocusedCell && DataManager.getFocusedCell();
+        const focusedName = typeof focused === 'string' ? focused : (focused && focused.name) || '';
+        const use = focusedName ? [el('button', { type: 'button', class: 'btn btn-sm btn-outline-secondary ccnt-sets__focused',
+            on: { click: () => { cell.value = focusedName; take(); } } }, N.useFocused)] : [];
+        return [key, cell, ...use];
     }
 
     function groupEditor(at, holder) {

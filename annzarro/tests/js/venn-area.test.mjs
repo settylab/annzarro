@@ -204,8 +204,13 @@ test('11. the sentence is always there with the option on, and is the right one 
     const say = (counts, k = 3) => sentenceOf(D.buildFigure(plotOf(counts, k), LIGHT, { proportional: true }));
     assert.equal(say([700, 300, 200], 2), 'Areas match the counts.');
     assert.match(say(CASES.screenshots), /^Areas match the counts within 1% of the cells in the sets\.$/);
-    assert.match(say(CASES.lopsided), /^Areas are approximate, within 2% of the cells in the sets\.( Drawn too (large|small): [^.]+\.)+$/);
-    assert.match(say(CASES.allPairsNoTriple), /^Areas do not follow the counts well \(within 13%\)\. Not drawn: A and B only, 300 cells\.$/);
+    assert.match(say(CASES.lopsided), /^† marks a region drawn off scale\. Areas are approximate, within 2% of the cells in the sets\.( Drawn too (large|small): [^.]+\.)+$/);
+    // the note is there when a † is, and only then: no label, no †, no note
+    const quiet = sentenceOf(D.buildFigure(plotOf(CASES.lopsided), LIGHT, { proportional: true, labels: 'none' }));
+    assert.match(quiet, /^Areas are approximate, within 2%/);
+    assert.ok(!quiet.includes('†'));
+    assert.ok(!say(CASES.screenshots).includes('†'));
+    assert.match(say(CASES.allPairsNoTriple), /^† marks a region drawn off scale\. Areas do not follow the counts well \(within 13%\)\. Not drawn: A and B only, 300 cells\.$/);
     assert.equal(sentenceOf(D.buildFigure(plotOf(CASES.lopsided), LIGHT)), undefined, 'the fixed layout says nothing');
     const fig = D.buildFigure(plotOf(CASES.lopsided), LIGHT, { proportional: true });
     const off = layoutOf(CASES.lopsided).regions.filter((r) => r.off);

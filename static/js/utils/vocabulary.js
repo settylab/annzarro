@@ -619,14 +619,21 @@ const countSets = Object.freeze({
     /** The kinds Add set offers, in its order. */
     kinds: Object.freeze({
         table: 'Cell table…', boolean: 'Boolean column…', levels: 'Levels of a column…', condition: 'Condition on a number…',
-        group: `${capital(word.group)} of a ${word.grouping}…`
+        group: `${capital(word.group)} of a ${word.grouping}…`,
+        neighbors: 'Neighbors of a cell…'
     }),
     /** Where each kind of set reads from, after its label in the Add set menu (as Add factor's entries have). */
-    kindSources: Object.freeze({ table: 'table', boolean: 'obs', levels: 'obs', condition: 'obs, layer', group: 'grouping' }),
+    kindSources: Object.freeze({ table: 'table', boolean: 'obs', levels: 'obs', condition: 'obs, layer', group: 'grouping', neighbors: 'obsp' }),
     /** A row's source line: the type it reads from and its name. */
     sourceLine: (type, name) => `${type} ${name}`,
     sourceTitle: 'What this set reads from',
-    sourceTypes: Object.freeze({ obs: 'obs', layer: 'layer', table: 'table', grouping: 'grouping', score: 'score' }),
+    sourceTypes: Object.freeze({ obs: 'obs', layer: 'layer', table: 'table', grouping: 'grouping', score: 'score', obsp: 'obsp' }),
+    /** A neighbors set: the cells that have a value in a cell's row of an obsp matrix (the grouping's Add factor, Neighbors of a cell). */
+    neighbors: Object.freeze({
+        text: (cell, key) => `Neighbors of ${cell} (${key})`,
+        matrix: 'Matrix', cell: 'Cell', useFocused: 'Use focused cell',
+        needsMatrix: 'This dataset has no obsp matrix.', needsCell: 'Type a cell.'
+    }),
     /** The Venn with Area reflects counts says how well its areas follow the counts (venn-area-082.md 3.2, 4.3): always, under the plot. */
     fit: Object.freeze({
         match: 'Areas match the counts.',
@@ -640,6 +647,7 @@ const countSets = Object.freeze({
         drawnOf: (area) => `drawn ${area} of the area`,
         drawnOfCells: (area, cells) => `drawn ${area} of the area, ${cells} of the cells`,
         mark: '\u2020',
+        markNote: (mark) => `${mark} marks a region drawn off scale.`,
         poorTag: 'Poor fit',
         poorTitle: 'These counts cannot be drawn to scale with circles.',
         equalButton: 'Show equal circles',

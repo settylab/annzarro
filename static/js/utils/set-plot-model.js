@@ -31,7 +31,7 @@ const P = VOCABULARY.phrase;
  *  limits.grid_sets, 16 by default and at most. */
 const setsMax = () => limit('grid_sets');
 /** The kinds Add set offers (UX 4.6), in its order. */
-export const SET_KINDS = Object.freeze(['table', 'boolean', 'levels', 'condition', 'group']);
+export const SET_KINDS = Object.freeze(['table', 'boolean', 'levels', 'condition', 'group', 'neighbors']);
 /** An UpSet's own options when the config stores none (CNT-12). */
 const UPSET = Object.freeze({ sort: 'size', top: 40, minSize: 0 });
 const TOP_MAX = 65535;
@@ -51,18 +51,30 @@ export function isBooleanColumn(structure, key) {
 
 /**
  * A set's kind, as Add set names it: a table; a boolean column (its `true`); levels of a column; a condition on a
- * number; a group of a grouping.
+ * number; a group of a grouping; the neighbors of a cell (the cells with a value in its obsp row).
  * @param {Object} set - a stored set
  * @param {?Object} structure - the dataset structure
- * @returns {'table'|'boolean'|'levels'|'condition'|'group'}
+ * @returns {'table'|'boolean'|'levels'|'condition'|'group'|'neighbors'}
  */
 export function setKind(set, structure) {
     const m = set.member;
     if (!m) return 'table';
     if (Array.isArray(m.group)) return 'group';
+    if (m.op === '>' && m.value === 0 && set.source && set.source.type === 'obsp') return 'neighbors';
     if (m.op !== undefined) return 'condition';
     const one = Array.isArray(m.levels) && m.levels.length === 1 && m.levels[0] === 'c:true';
     return one && set.source.type === 'obs' && isBooleanColumn(structure, set.source.key) ? 'boolean' : 'levels';
+}
+
+/**
+ * The set of the neighbors of a cell: the cells with a value above zero in the cell's row of an obsp matrix (a graph's entries
+ * are weights, distances or connectivities: none is negative, so these are the cells that have an entry), as the
+ * grouping's Add factor Neighbors of a cell names the row (the cell by its name).
+ * @param {string} key - the obsp key
+ * @param {string} cell - the cell's name
+ */
+export function neighborsSet(key, cell) {
+    return { source: { type: 'obsp', key, column: cell }, member: { op: '>', value: 0 } };
 }
 
 /**
@@ -134,6 +146,7 @@ export function setText(set, ctx = {}) {
             if (source.type === 'layer') return W.condition(source.column || '', op, figure(set.member.value), source.key);
             return W.condition(sourceName(source, ctx.titleOf), op, figure(set.member.value));
         }
+        case 'neighbors': return W.neighbors.text(source.column || '', source.key);
         default: {
             const separator = ctx.separatorOf ? ctx.separatorOf(source.key) : ' | ';
             return W.group(title || source.key, set.member.groupWas.join(separator));
