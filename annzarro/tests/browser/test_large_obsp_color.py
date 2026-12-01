@@ -51,12 +51,12 @@ def _free_port():
         return s.getsockname()[1]
 
 
-def _knn():
+def _knn(ks=(1, 2, 3)):
     rows, cols, vals = [], [], []
     for i in range(N):
         if i == EMPTY_ROW:
             continue
-        for k in (1, 2, 3):
+        for k in ks:
             rows.append(i)
             cols.append((i + k) % N)
             vals.append(float(i % 5 + k))
@@ -72,6 +72,7 @@ def server(tmp_path_factory):
     obsp = root["obsp"] if "obsp" in root else root.create_group("obsp")
     _sparse(obsp, "knn", _knn(), "csr")
     _sparse(obsp, "knn_csc", _knn(), "csc")
+    _sparse(obsp, "knn2", _knn((1, 2)), "csr")             # shares two of the three cells of each row of knn
     zarr_compat.consolidate(str(store))
     home = tmp_path_factory.mktemp("home")
     proc, url = _start(home, 100, data_dir=str(data), extra_config="limits:\n  obsp_row_scan_max_entries: 100\n")
@@ -221,3 +222,142 @@ def test_a_csc_matrix_over_the_scan_limit_is_refused_and_the_plot_stays_drawn(pa
     page.wait_for_function("(js) => /stored by column/i.test(eval('(' + js + ')')())", arg=SUMMARY, timeout=30000)
     state = page.evaluate(COLORED)
     assert state["withValue"] == 0, state
+
+
+# ---- an obsp row on an axis (0.8.2): only the cells it has a value for are drawn --------------------------------------------
+
+DRAWN = """() => { const g = document.querySelector('%s .js-plotly-plot');
+  return g.data.filter(t => t.meta !== 'az-colorbar' && !/Focused/.test(t.name || '') && !(t.x && t.x.length === 1 && t.x[0] === null))
+              .reduce((s, t) => s + (t.x ? t.x.length : 0), 0); }""" % TILE
+UMAP_Y = {"type": "obsm", "key": "X_umap", "column": "1"}
+
+
+def _axis_link(server, x, y=UMAP_Y, color=None):
+    return _link(server, x=x, y=y, color=color or {"type": "none"})
+
+
+def _open_axis(page, server, **kw):
+    page.goto(_axis_link(server, **kw))
+    page.wait_for_function("() => { const g = document.querySelector('%s .js-plotly-plot'); return !!(g && g.__isLarge && g._fullLayout); }" % TILE,
+                           timeout=60000)
+
+
+def _summary_lines(page):
+    return page.evaluate(SUMMARY).splitlines()
+
+
+def _status_is(page, headline):
+    page.wait_for_function("([js, t]) => eval('(' + js + ')')().split('\\n')[0].startsWith(t)", arg=[SUMMARY, headline], timeout=30000)
+
+
+def test_an_obsp_x_draws_only_the_cells_with_a_value_and_the_status_bar_says_why(page, server):
+    _open_axis(page, server, x={"type": "obsp", "key": "knn", "column": ""})
+    _status_is(page, "3 of 200 cells shown")
+    assert page.evaluate(DRAWN) == 3
+    lines = _summary_lines(page)[1:]
+    # one reason, counted once: the cells with no entry in the focused cell's row of knn
+    assert len(lines) == 1, lines
+    assert "obsp.knn.cell_0000" in lines[0] and "(197 cells)" in lines[0] and "no value in obsp.knn for cell_0000" in lines[0], lines
+    assert len(_sparse_requests(page)) == 1
+
+
+def test_an_obsp_y_draws_only_the_cells_with_a_value_and_the_status_bar_says_why(page, server):
+    _open_axis(page, server, x={"type": "obsm", "key": "X_umap", "column": "0"}, y={"type": "obsp", "key": "knn2", "column": ""})
+    _status_is(page, "2 of 200 cells shown")
+    assert page.evaluate(DRAWN) == 2
+    lines = _summary_lines(page)[1:]
+    assert len(lines) == 1 and "obsp.knn2.cell_0000" in lines[0] and "(198 cells)" in lines[0], lines
+
+
+def test_both_axes_from_obsp_draw_the_cells_with_both_values(page, server):
+    _open_axis(page, server, x={"type": "obsp", "key": "knn", "column": ""}, y={"type": "obsp", "key": "knn2", "column": ""})
+    _status_is(page, "2 of 200 cells shown")
+    assert page.evaluate(DRAWN) == 2
+    lines = _summary_lines(page)[1:]
+    assert len(lines) == 2, lines                                 # one reason per axis, no extra coordinate line
+    assert "obsp.knn.cell_0000" in lines[0] and "(197 cells)" in lines[0], lines
+    assert "obsp.knn2.cell_0000" in lines[1] and "(198 cells)" in lines[1], lines
+    assert len(_sparse_requests(page)) == 2                      # one row of each matrix
+
+
+def test_each_focus_change_sends_one_row_request_per_obsp_axis(page, server):
+    _open_axis(page, server, x={"type": "obsp", "key": "knn", "column": ""}, y={"type": "obsp", "key": "knn2", "column": ""},
+               color={"type": "obsp", "key": "knn", "column": ""})
+    _status_is(page, "2 of 200 cells shown")
+    # the color and the x axis read the same row of the same matrix: one reply
+    base = len(_sparse_requests(page))
+    assert base == 2, page.rows
+    for k in range(3):
+        with page.expect_request(lambda r: "format=sparse" in r.url, timeout=30000):
+            page.evaluate("""async (n) => { (await import('/static/js/data-manager.js')).DataManager.setFocusedCell(n, false); }""",
+                          f"cell_{10 + 7 * k:04d}")
+        _status_is(page, "2 of 200 cells shown")
+        page.wait_for_function(READY, timeout=30000)
+        assert len(_sparse_requests(page)) == base + 2 * (k + 1), (k, page.rows)
+    expect_stays(lambda: len(_sparse_requests(page)) == base + 6,
+                 "a redraw after the last rows arrived would ask for a row again", page=page, seconds=1.5)
+
+
+XS = """() => { const g = document.querySelector('%s .js-plotly-plot');
+  return g.data.filter(t => t.meta !== 'az-colorbar' && !/Focused/.test(t.name || '') && t.x).flatMap(t => Array.from(t.x)).filter(v => v !== null && v === v).sort((a, b) => a - b); }""" % TILE
+FOCUS = """async (n) => { (await import('/static/js/data-manager.js')).DataManager.setFocusedCell(n, false); }"""
+
+
+def test_a_locked_obsp_axis_keeps_its_cell_and_an_unlocked_one_follows_the_focus(page, server):
+    _open_axis(page, server, x={"type": "obsp", "key": "knn", "column": ""})
+    page.evaluate(FOCUS, "cell_0010")
+    page.wait_for_function("(n) => document.querySelector('%s select.axis-column-select[data-axis=\"x\"]').value === n" % TILE, arg="cell_0010", timeout=30000)
+    _status_is(page, "3 of 200 cells shown")
+    page.wait_for_function(READY, timeout=30000)
+    at_10 = page.evaluate(XS)
+    assert len(at_10) == 3
+    # unlocked: another focus moves the cells (and reads one row)
+    seen = len(_sparse_requests(page))
+    with page.expect_request(lambda r: "format=sparse" in r.url, timeout=30000):
+        page.evaluate(FOCUS, "cell_0050")
+    page.wait_for_function("(js) => { const g = document.querySelector('%s .js-plotly-plot'); return !!g && g.__isLarge; }" % TILE, timeout=30000)
+    page.wait_for_function("([js, a]) => JSON.stringify(eval('(' + js + ')')()) !== a", arg=[XS, json.dumps(at_10)], timeout=30000)
+    assert len(_sparse_requests(page)) == seen + 1
+    at_50 = page.evaluate(XS)
+    # lock the axis to cell_0050 (the lock button, as a user presses it), focus another cell: no row is read, nothing moves
+    page.click(TILE + ' .axis-lock-btn[data-axis="x"]')
+    page.wait_for_function("() => !!document.querySelector('%s .axis-lock-btn[data-axis=\"x\"].active, %s .axis-lock-btn[data-axis=\"x\"].btn-primary')" % (TILE, TILE), timeout=15000)
+    locked = len(_sparse_requests(page))
+    page.evaluate(FOCUS, "cell_0120")
+    page.wait_for_function("(n) => document.getElementById('focused-cell').value === n", arg="cell_0120", timeout=15000)
+    expect_stays(lambda: len(_sparse_requests(page)) == locked and page.evaluate(XS) == at_50,
+                 "a locked axis keeps its cell: no row is read and the cells stay where they are", page=page, seconds=2.0)
+
+
+def test_a_focus_change_reads_only_the_obsp_row(page, server):
+    """The columns of x, y and color are served from the page's cache: of every request a focus change makes, the obsp row is the only one."""
+    _open_axis(page, server, x={"type": "obsp", "key": "knn", "column": ""}, y={"type": "obsm", "key": "X_umap", "column": "1"},
+               color={"type": "obs", "key": "cell_type", "column": ""})
+    _status_is(page, "3 of 200 cells shown")
+    page.wait_for_function(READY, timeout=30000)
+    api = []
+    page.on("request", lambda r: api.append(r.url) if "/api/v1/data/" in r.url else None)
+    for n in ("cell_0030", "cell_0070"):
+        with page.expect_request(lambda r: "format=sparse" in r.url, timeout=30000):
+            page.evaluate(FOCUS, n)
+        page.wait_for_function("(n) => document.getElementById('focused-cell').value === n", arg=n, timeout=15000)
+        page.wait_for_function(READY, timeout=30000)
+    waited = len(api)
+    expect_stays(lambda: len(api) == waited, "the redraw after a focus change asks for no more once the row is in", page=page, seconds=1.5)
+    kinds = sorted({u.split("/api/v1/data/")[1].split("?")[0].split("/")[0] for u in api})
+    # the cell's name is looked up (a typed name has no row yet), and its one row is read: no obsm, obs or layer column again
+    assert kinds == ["names", "obsp"], api
+    assert sum("/data/obsp/knn" in u and "format=sparse" in u for u in api) == 2, api
+
+
+def test_an_obsp_axis_says_click_a_cell_first_without_a_focus(page, server):
+    _open_axis(page, server, x={"type": "obsp", "key": "knn", "column": ""})
+    page.evaluate("""async () => { (await import('/static/js/data-manager.js')).DataManager.setFocusedCell('', false); }""")
+    page.wait_for_function("""() => { const s = document.querySelector('%s select.axis-column-select[data-axis="x"]');
+                               return s && s.options[0] && s.options[0].text === 'Click a cell first' && s.options[0].disabled; }""" % TILE, timeout=30000)
+
+
+def test_a_csc_matrix_over_the_scan_limit_is_refused_on_an_axis_too(page, server):
+    page.goto(_axis_link(server, x={"type": "obsp", "key": "knn_csc", "column": ""}))
+    page.wait_for_function("() => /stored by column/i.test((document.querySelector('%s') || {innerText: ''}).innerText)" % TILE, timeout=60000)
+    assert page.evaluate("() => !document.querySelector('%s .js-plotly-plot') || !document.querySelector('%s .js-plotly-plot').__isLarge" % (TILE, TILE))

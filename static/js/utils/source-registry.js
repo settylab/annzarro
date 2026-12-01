@@ -127,8 +127,8 @@ export function isProviderType(type) {
 
 /** What a large plot draws of the built-in sources, per axis (large-plot.js); a provider says it in `largeAxes`. */
 const LARGE_BUILT_IN = Object.freeze({
-    x: Object.freeze(['obsm', 'obs', 'layer']),
-    y: Object.freeze(['obsm', 'obs', 'layer']),
+    x: Object.freeze(['obsm', 'obs', 'layer', 'obsp']),
+    y: Object.freeze(['obsm', 'obs', 'layer', 'obsp']),
     color: Object.freeze(['obsm', 'obs', 'layer', 'obsp', 'none'])
 });
 

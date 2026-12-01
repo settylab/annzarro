@@ -81,11 +81,11 @@ test('large-plot mode accepts a provider on the axes it declares, and refuses th
     assert.equal(R.largeAccepts('fake-group', 'color'), true);
     assert.equal(R.largeAccepts('fake-group', 'x'), false);
     assert.equal(R.largeAccepts('not-loaded', 'color'), false);
-    for (const [axis, types] of [['x', ['obsm', 'obs', 'layer']], ['color', ['obsm', 'obs', 'layer', 'obsp', 'none']]]) {
+    for (const [axis, types] of [['x', ['obsm', 'obs', 'layer', 'obsp']], ['color', ['obsm', 'obs', 'layer', 'obsp', 'none']]]) {
         for (const t of types) assert.equal(R.largeAccepts(t, axis), true, `${axis} ${t}`);
     }
-    assert.equal(R.largeAccepts('obsp', 'x'), false);       // an obsp row is a color of a large plot, not an axis
-    assert.equal(R.largeAccepts('obsp', 'y'), false);
+    assert.equal(R.largeAccepts('obsp', 'y'), true);        // an obsp row is an axis or the color of a large plot
+    assert.equal(R.largeAccepts('varp', 'x'), false);
     const base = { x: { type: 'obsm', key: 'X_umap', column: '0' }, y: { type: 'obsm', key: 'X_umap', column: '1' }, z: null, tableFilter: 'none' };
     assert.equal(largePlotRefusal({ ...base, color: { type: 'fake-group', key: 'grp-1' } }, 6e6), null, 'a grouping colours a large plot');
     assert.equal(largePlotRefusal({ ...base, x: { type: 'fake-group', key: 'grp-1' }, color: { type: 'none' } }, 6e6),

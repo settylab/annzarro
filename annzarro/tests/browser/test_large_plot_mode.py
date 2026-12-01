@@ -202,10 +202,12 @@ def _assert_large(s):
     assert s["notice"] == ("This plot shows 200 cells, more than the 100 that table filters, 3D and extra hover columns "
                            "can handle. Make a subset of up to 100 cells to use them.")
     assert s["hovermode"] is False
-    for c in ("xObsp", "hover", "table", "z"):
+    for c in ("hover", "table", "z"):
         assert s[c] == {"disabled": True, "title": TOOLTIP}, c
-    # an obsp row colors a large plot: the row of the cell clicked
-    assert s["colorObsp"]["disabled"] is False and s["colorObsp"]["title"] != TOOLTIP
+    # an obsp row colors a large plot, and (operator, 0.8.2: "Yes, please", to obsp rows on a large plot's axes) places
+    # its cells: the row of the cell clicked
+    for c in ("colorObsp", "xObsp"):
+        assert s[c]["disabled"] is False and s[c]["title"] != TOOLTIP, c
     assert s["highlight"]["disabled"] is False and s["highlight"]["title"] != TOOLTIP
     assert s["highlightOn"] is True
     for c in ("colorObs", "colorLayer"):
@@ -242,17 +244,20 @@ def test_subset_switches_large_plot_mode(server):
             browser.close()
 
 
-def test_unsupported_axis_is_refused_not_drawn(server):
+def test_unsupported_setting_is_refused_not_drawn(server):
     with playwright.sync_playwright() as pw:
         browser = pw.chromium.launch()
         try:
             page = browser.new_page(viewport={"width": 1300, "height": 900})
             colour = {"type": "obs", "key": "cell_type", "column": ""}
-            page.goto(_link(server, colour, None, x={"type": "obsp", "key": "distances", "column": ""}))
+            link = _link(server, colour, None)
+            view = json.loads(base64.urlsafe_b64decode(link.split("#view=")[1] + "=="))
+            view["layout"]["panelConfigs"]["cell-plot-L"]["z"] = {"type": "obsm", "key": "X_umap", "column": "2"}
+            enc = base64.urlsafe_b64encode(json.dumps(view).encode()).decode().rstrip("=")
+            page.goto(link.split("#view=")[0] + "#view=" + enc)
             s = _wait(page, lambda s: s["placeholder"] and "not available" in s["placeholder"])
             assert s["points"] == 0
-            assert ("An x axis from obsp is not available for 200 points: turn on a subset, "
-                    "or choose an embedding (obsm), an obs column or a gene") in s["placeholder"]
+            assert "3D is not available for 200 points: turn on a subset, or turn 3D off" in s["placeholder"]
         finally:
             browser.close()
 
