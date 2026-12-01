@@ -322,7 +322,7 @@ def test_publication_and_default_presets(page, server):
     # every preset sets every option of the look, the scale bar included (operator, 2026-11-30: "The presets should set all values, right? Even
     # if they match the defaults, since we do not know what the user might have changed"): it goes to its default, off
     assert cfg["showScaleBar"] is False
-    page.wait_for_function("(id) => !(%s)(id).layout.shapes || !(%s)(id).layout.shapes.some(s => s.name === 'az-scalebar')" % (GD, GD), arg=A)
+    until(page, "(id) => !(%s)(id).layout.shapes || !(%s)(id).layout.shapes.some(s => s.name === 'az-scalebar')" % (GD, GD), A)
     # the menu shows what it did
     assert not page.is_checked(f"#grid-toggle-{A}") if page.query_selector(f"#grid-toggle-{A}") else True
     page.click(f"#preset-default-{A}")
