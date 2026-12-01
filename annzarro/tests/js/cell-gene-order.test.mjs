@@ -455,3 +455,108 @@ test("clustering all reads the groups in base order and answers in the reply's i
   assert.deepEqual(new Set(Array.from(o.groups.slice(2))), new Set([0, 2]));
   assert.equal(calls.length, 2);
 });
+
+// --- clustering decides the order of a clustered axis; the grouping's order does not reach the dendrogram (0.8.2) --------------------
+
+test("clustered groups come out the same whatever order the grouping gives them (equal distances break by input order)", async () => {
+  // four groups with identical columns: every distance ties, so the leaves follow the order the groups were handed in
+  const G = 4, R = 3;
+  const values = new Float64Array(R * G).fill(1);
+  const groups = flatGroups(G);
+  const run = (base) => createCellGeneOrder({ cluster: recorder().cluster }).order(input({ values, groups, base, cluster: { genes: "off", groups: "all", ...SETTINGS } }));
+  const plain = await run(undefined);
+  for (const base of [[3, 2, 1, 0], [1, 0, 3, 2], [2, 0, 3, 1]]) {
+    const o = await run(base);
+    assert.deepEqual(Array.from(o.groups), Array.from(plain.groups), `base ${base}`);
+  }
+});
+
+test("a reorder in the grouping asks nothing of the clustering again while the groups are clustered", async () => {
+  const rand = rng(41);
+  const values = matrix(3, 4, rand);
+  const { calls, cluster } = recorder();
+  const orderer = createCellGeneOrder({ cluster });
+  const groups = flatGroups(4);
+  const bars = [{ rows: [0, 1, 2], lo: 0, hi: 1 }];        // the drawing's own bars: the same array while the drawing is
+  const sections = [geneSection("A", "B", "C")];
+  const make = (base) => input({ values, groups, bars, sections, base, cluster: { genes: "off", groups: "all", ...SETTINGS } });
+  const first = await orderer.order(make(undefined));
+  const sent = calls.length;
+  const again = await orderer.order(make([3, 1, 0, 2]));
+  assert.equal(again, first, "the same answer, not a new one");
+  assert.equal(calls.length, sent);
+});
+
+test("within a first-factor scope the blocks follow the grouping's order and each block's groups are clustered from the reply's order", async () => {
+  const groups = [{ key: ["c:x", "c:1"], n: 4 }, { key: ["c:x", "c:2"], n: 4 }, { key: ["c:y", "c:1"], n: 4 }, { key: ["c:y", "c:2"], n: 4 }];
+  const values = new Float64Array(3 * 4).fill(1);
+  const run = (base) => createCellGeneOrder({ cluster: recorder().cluster }).order(input({ values, groups, partitionings: 2, base, cluster: { genes: "off", groups: "first", ...SETTINGS } }));
+  const plain = await run(undefined);
+  const flipped = await run([2, 3, 0, 1]);                // the y block first
+  assert.deepEqual(Array.from(flipped.groups.slice(0, 2)).sort(), [2, 3]);
+  assert.deepEqual(Array.from(flipped.groups.slice(2)).sort(), [0, 1]);
+  // a move of two groups inside a block does not change how the block is clustered
+  const inner = await run([1, 0, 2, 3]);
+  assert.deepEqual(Array.from(inner.groups), Array.from(plain.groups));
+});
+
+test("with clustering off the grouping's order still applies", async () => {
+  const values = new Float64Array(3 * 4).fill(1);
+  const o = await createCellGeneOrder().order(input({ values, groups: flatGroups(4), base: [3, 1, 0, 2], cluster: { genes: "off", groups: "off", ...SETTINGS } }));
+  assert.deepEqual(Array.from(o.groups), [3, 1, 0, 2]);
+});
+
+// --- the groups, the blocks and the dendrogram's leaves speak one set of indexes (operator: "not following either") -----------------
+
+import { dendrogramBlocks } from '../../../static/js/panels/cell-gene/draw-annotations.js';
+
+/** Six groups in two families as a reply lists them (the first factor's levels together): 0, 1, 2 look alike (a ramp), 3, 4, 5 look alike (its mirror). */
+function familyMatrix() {
+  const R = 5, G = 6, values = new Float64Array(R * G);
+  const up = [0, 0.1, 0.2, 0.3, 0.4], down = [0.4, 0.3, 0.2, 0.1, 0];
+  // the closest pairs are (0, 1) and (3, 4): their leaves must come out as exactly those groups
+  const noise = [0, 0.001, 0.05, 0, 0.01, 0.08];
+  for (let g = 0; g < G; g++) for (let r = 0; r < R; r++) values[r * G + g] = (g < 3 ? up[r] : down[r]) + noise[g];
+  return { values, R, G };
+}
+
+/** Every leaf pair that merges first must be the pair of groups that are alike, and be drawn next to each other. */
+async function leavesAgree(base, scope) {
+  const { values, G } = familyMatrix();
+  const groups = Array.from({ length: G }, (_, i) => ({ key: [i < 3 ? "c:even" : "c:odd", `c:g${i}`], n: 10 + i }));
+  const o = await createCellGeneOrder({ cluster: recorder().cluster }).order(input({ values, groups, partitionings: 2, base, sections: [geneSection("A", "B", "C", "D", "E")],
+    cluster: { genes: "off", groups: scope, ...SETTINGS } }));
+  const trees = dendrogramBlocks(o.groupBlocks, o.groups);
+  const drawn = Array.from(o.groups);                       // the group at each drawn place
+  assert.ok(trees.length >= 1, "a tree is drawn");
+  const blocks = o.groupBlocks.filter((b) => b.state === "clustered" && b.merges && b.merges.length > 0);
+  assert.equal(blocks.length, trees.length);
+  for (const [k, t] of trees.entries()) {
+    const n = t.positions.length;
+    // a block's tree stands over the block's own columns: its leaves are drawn inside the block's places, not over another block
+    for (const pos of t.positions) assert.ok(pos >= blocks[k].start && pos < blocks[k].start + blocks[k].count, `a leaf of block ${k} is drawn over another block (base ${base}, ${scope})`);
+    const leafGroup = Array.from(t.positions, (pos) => drawn[pos]);              // the group each leaf of the tree is
+    // merges rows are [a, b, distance, size]: the first merge joins two leaves, and they are drawn side by side
+    const [a, b] = [t.merges[0], t.merges[1]];
+    assert.ok(a < n && b < n, "the first merge joins two leaves");
+    assert.equal(Math.abs(t.positions[a] - t.positions[b]), 1, `the first merge's leaves are drawn side by side (base ${base}, ${scope})`);
+    // and the groups of a pair merged first are alike: the same family
+    assert.equal(leafGroup[a] < 3, leafGroup[b] < 3, `the first merge joins alike groups (base ${base}, ${scope})`);
+    const pair = [leafGroup[a], leafGroup[b]].sort().join();
+    assert.ok(pair === "0,1" || pair === "3,4", `the first merge joins the closest pair, not another group (${pair}; base ${base}, ${scope})`);
+  }
+  // the columns are a permutation: every group once
+  assert.deepEqual([...drawn].sort(), Array.from({ length: G }, (_, i) => i));
+  return drawn;
+}
+
+test("the dendrogram's leaves are the groups the columns show, with any grouping order and either scope", async () => {
+  for (const scope of ["all", "first"]) {
+    for (const base of [undefined, [5, 4, 3, 2, 1, 0], [2, 5, 0, 3, 1, 4], [1, 0, 3, 2, 5, 4], [4, 0, 2, 5, 3, 1]]) await leavesAgree(base, scope);
+  }
+});
+
+test("clustered `all`: the same columns whatever the grouping's order, a non-trivial order among them", async () => {
+  const none = await leavesAgree(undefined, "all");
+  for (const base of [[2, 5, 0, 3, 1, 4], [4, 0, 2, 5, 3, 1], [1, 3, 5, 0, 2, 4]]) assert.deepEqual(await leavesAgree(base, "all"), none);
+});
