@@ -666,6 +666,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
 
         /** The saved configuration: the title, the plot's fields and the panel's own page state. */
         function getConfig() {
+            syncAxisLabel();          // the kept title of the axis grouping is the one it has now, wherever the config is read from
             const cfg = { title: _title, ..._config };
             if (_zoom.value) cfg.viewport2D = _zoom.value;
             if (_controlsVisible !== undefined) cfg.controlsVisible = _controlsVisible;

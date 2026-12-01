@@ -432,7 +432,7 @@ def _save_set(page, name):
 
 def test_a_panel_set_beside_open_panels_remaps_the_axis_and_the_sections(page, served):
     grouping = {"id": GA, "title": "Grouping 1", "version": 1, "partitionings": [{"source": {"type": "obs", "key": "cell_type"}}]}
-    cfg = _plot(cellAxis={"type": "cell-group", "key": GA}, sections=[{"source": S1, "rows": "genes"}, {"source": S1, "rows": "set"}])
+    cfg = _plot(cellAxis={"type": "cell-group", "key": GA, "label": "Grouping 1"}, sections=[{"source": S1, "rows": "genes"}, {"source": S1, "rows": "set"}])
     _open(page, served, {P: cfg, S1: _sig(S1, "Markers", GENES[0:3]), GA: grouping}, open_ids=(P, S1, GA))
     _drawn(page)
     name = f"cell-gene-set-{int(time.time() * 1000)}"
@@ -445,8 +445,13 @@ def test_a_panel_set_beside_open_panels_remaps_the_axis_and_the_sections(page, s
         p.getType() === 'cell-gene' ? p.getConfig() : null])""")
     groupings = [g[1] for g in got if g[0] == "cell-grouping" and g[1] != GA]
     sigs = [g[1] for g in got if g[0] == "gene-signature" and g[1] != S1]
-    added = [g[2] for g in got if g[0] == "cell-gene" and g[1] != P][0]
+    added_id = [g[1] for g in got if g[0] == "cell-gene" and g[1] != P][0]
+    title = page.evaluate("(id) => window.PanelManager.getPanel(id).getTitle()", groupings[0])
+    # the kept title follows the grouping the plot now points to (set when the plot paints)
+    until(page, "([id, t]) => (window.PanelManager.getPanel(id).getConfig().cellAxis || {}).label === t", [added_id, title])
+    added = page.evaluate("(id) => window.PanelManager.getPanel(id).getConfig()", added_id)
     assert len(groupings) == 1 and len(sigs) == 1
-    assert {k: added["cellAxis"][k] for k in ("type", "key")} == {"type": "cell-group", "key": groupings[0]}
+    title = page.evaluate("(id) => window.PanelManager.getPanel(id).getTitle()", groupings[0])
+    assert added["cellAxis"] == {"type": "cell-group", "key": groupings[0], "label": title}, "the label is the title of the grouping it now points to"
     assert [s["source"] for s in added["sections"]] == [sigs[0], sigs[0]]
     assert _config(page)["cellAxis"]["key"] == GA, "the open plot keeps its own"
