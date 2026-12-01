@@ -897,6 +897,7 @@ export class SelectionTile {
           className: 'session-item',
           restore: (opts) => sm.restoreLastSession(session.entry.key, opts),
           forget: () => sm.deleteLastSession(session.entry.key),
+          download: () => sm.downloadLastSession(session.entry.key, session.lastIndex || 0),
           done: () => { if (this.variant != "welcome") this.remove(); }
         });
       }

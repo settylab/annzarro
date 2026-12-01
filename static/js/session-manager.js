@@ -24,7 +24,7 @@ import { knownStore, settleStore, appVersion } from './utils/store-identity.js';
 import { convenienceStorage, dropPersistentConvenience } from './utils/convenience-storage.js';
 import {
     HISTORY_KEY, RESTORING_KEY, pushHistory, lastSessionList, deadMarker, linkDidNotFinish,
-    hashString, sessionKey, withDefaultSubset, unfinishedReason, openPanelIds
+    hashString, sessionKey, withDefaultSubset, unfinishedReason, openPanelIds, lastSessionFileName
 } from './utils/last-sessions.js';
 import { PAGE_ID } from './utils/page-id.js';
 import { ledger, drawsInFlight, outOfMemoryPanels, crashedLastTime } from './utils/memory-guard-ui.js';
@@ -422,13 +422,43 @@ const SessionManager = (function() {
         try {
             const built = await _buildPanelSet(name);
             if (built.status === 'error') return built;
-            const fileName = `${name}.json`;
-            _saveBlob(new Blob([JSON.stringify(built.sessionData, null, 2)], { type: 'application/json' }), fileName);
-            const result = { status: 'success', message: `Downloaded "${name}"`, fileName };
+            const result = _writePanelSetFile(name, built.sessionData);
             if (!built.settled.complete) result.fingerprintPending = true;
             return result;
         } catch (error) {
             console.error('Error downloading panel set:', error);
+            return { status: 'error', message: error.message };
+        }
+    }
+
+    /**
+     * Write a panel set document as the file the Save dialog's Download makes: what both downloads share.
+     * @private
+     */
+    function _writePanelSetFile(name, sessionData) {
+        const fileName = `${name}.json`;
+        _saveBlob(new Blob([JSON.stringify(sessionData, null, 2)], { type: 'application/json' }), fileName);
+        return { status: 'success', message: `Downloaded "${name}"`, fileName };
+    }
+
+    /**
+     * Download the last session `key` (an autosave kept in this browser) as a panel set file, the document it was saved
+     * as. Nothing is restored, opened or fetched.
+     * @param {string} key
+     * @param {number} [index] - its place among the last sessions (the file name says which)
+     * @returns {{status: string, message: string, fileName?: string}}
+     */
+    function downloadLastSession(key, index = 0) {
+        try {
+            const entry = lastSessions().find(e => e.key === key);
+            if (!entry) return { status: 'error', message: 'That session is no longer kept in this browser.' };
+            const name = lastSessionFileName(entry, index);
+            const doc = { ...entry.session, name };
+            delete doc.isAutosave;      // a file is a panel set, not this browser's autosave
+            delete doc.page;
+            return _writePanelSetFile(name, doc);
+        } catch (error) {
+            console.error('Error downloading the last session:', error);
             return { status: 'error', message: error.message };
         }
     }
@@ -1246,6 +1276,7 @@ const SessionManager = (function() {
         lastSessions,
         restoreLastSession,
         deleteLastSession,
+        downloadLastSession,
         didNotFinish,
         linkDidNotFinishHere,
         beginRestore,

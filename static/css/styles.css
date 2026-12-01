@@ -3155,6 +3155,12 @@ button.dtsb-button.dtsb-clear:hover {
     margin-bottom: 0.25rem;
 }
 
+.last-session__label {
+    min-width: 0;
+    overflow-wrap: anywhere;
+    white-space: normal;
+}
+
 .last-session__summary {
     font-size: 0.85rem;
     color: var(--az-muted);

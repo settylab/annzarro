@@ -3530,6 +3530,8 @@ const App = (function() {
                             className: 'session-card',
                             restore: (opts) => SessionManager.restoreLastSession(session.entry.key, opts),
                             forget: () => SessionManager.deleteLastSession(session.entry.key),
+                            download: () => SessionManager.downloadLastSession(session.entry.key, session.lastIndex || 0),
+                            downloadFailure: (result) => failureLine(result, 'Downloading this session'),
                             done: _hideSessionModal
                         }));
                         return;

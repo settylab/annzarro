@@ -12,7 +12,7 @@ import assert from 'node:assert/strict';
 
 const {
     autoRestoreMode, shouldAutoRestore, navigationType, cameFromOwnPage, sessionFingerprint, pushHistory, trimHistory, lastSessionList,
-    unfinishedReason, deadMarker, linkDidNotFinish, withDefaultSubset, sessionLabel, sessionSummary, unfinishedText,
+    unfinishedReason, deadMarker, linkDidNotFinish, withDefaultSubset, sessionLabel, lastSessionFileName, sessionSummary, unfinishedText,
     panelCount, hashString, MAX_SESSIONS, MAX_ENTRY_CHARS, MARKER_LIVE_MS
 } = await import('../../../static/js/utils/last-sessions.js');
 
@@ -177,6 +177,13 @@ test('with the default subset: the saved subset is dropped, nothing else, and th
     assert.equal('subset' in s.view, true);
     assert.deepEqual(d.view.layout, s.view.layout);
     assert.equal(d.dataset, s.dataset);
+});
+
+test('a downloaded last session is named by its label, safe as a file name', () => {
+    const today = new Date(2026, 9, 17, 18, 0);
+    const e = { savedAt: new Date(2026, 9, 17, 14, 32).getTime() };
+    assert.equal(lastSessionFileName(e, 0, today), 'Last_session_autosaved_14-32');
+    assert.equal(lastSessionFileName({ savedAt: new Date(2026, 9, 12, 9, 5).getTime() }, 1, today), 'Earlier_session_autosaved_12_Oct_09-05');
 });
 
 test('the words: label by time (and date on another day), dataset and panels, why it did not finish', () => {

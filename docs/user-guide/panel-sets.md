@@ -228,7 +228,8 @@ Panel Set** dialog list the last sessions first, before the saved panel sets:
   earlier visits and other tabs, newest first, each view once. The date is added when it was not
   today.
 - Under the label: the dataset and the number of panels, and the panels' icons.
-- **Restore** opens it as it was saved, on its own dataset. The trash icon forgets it.
+- **Restore** opens it as it was saved, on its own dataset. **Download** writes it as a panel set file
+  without opening it or reading any data; load the file later as any other. The trash icon forgets it.
 - A session that **did not finish loading** says so: the tab ended while it was drawn (most likely
   out of memory), or a plot ran out of browser memory. It offers **Restore with the default
   subset**, which opens it on the dataset's default subset instead of the cells it was saved with

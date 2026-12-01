@@ -4,7 +4,7 @@
  * dialog. It says when it was autosaved, its dataset and panel count, and
  * whether it did not finish loading; Restore opens it, and one that did not
  * finish also offers "Restore with the default subset". Nothing is drawn
- * until one of them is pressed.
+ * until one of them is pressed. Download writes it as a panel set file, which restores nothing.
  */
 import { sessionLabel, sessionSummary, unfinishedText } from './last-sessions.js';
 
@@ -25,17 +25,20 @@ function el(tag, attrs = {}, text = '') {
  * @param {string} opts.className - 'session-item' (welcome) or 'session-card' (dialog)
  * @param {Function} opts.restore - ({defaultSubset}) => Promise<{status, message}>
  * @param {Function} [opts.forget] - () => void; the entry is removed
+ * @param {Function} [opts.download] - () => {status, message}; writes the session as a panel set file (restores nothing)
+ * @param {Function} [opts.downloadFailure] - (result) => string; the line said when the download failed (default: its message)
  * @param {Function} [opts.done] - called after a restore that opened (the dialog closes)
  * @returns {HTMLElement}
  */
-export function lastSessionElement(session, index, { className, restore, forget = null, done = null }) {
+export function lastSessionElement(session, index, { className, restore, forget = null, download = null, downloadFailure = null, done = null }) {
     const entry = session.entry;
     const root = el('div', { class: `${className} last-session${entry.unfinished ? ' last-session--unfinished' : ''}`,
         'data-session-name': session.name, 'data-last-session': entry.key });
     const label = sessionLabel(entry, index);
     const info = el('div', { class: 'last-session__info' });
     const title = el('div', { class: 'last-session__title' });
-    title.appendChild(el('span', { class: 'truncate-text', title: label }, label));
+    // the whole label, wrapped rather than cut: the time in it is what tells one session from another
+    title.appendChild(el('span', { class: 'last-session__label', title: label }, label));
     info.appendChild(title);
     info.appendChild(el('div', { class: 'last-session__summary truncate-text', title: sessionSummary(entry) }, sessionSummary(entry)));
     if (entry.unfinished) {
@@ -79,6 +82,21 @@ export function lastSessionElement(session, index, { className, restore, forget 
         actions.appendChild(fewer);
     }
     actions.appendChild(main);
+    if (download) {
+        const get = el('button', { type: 'button', class: 'btn btn-sm btn-outline-secondary last-session-download',
+            title: 'Download this session as a panel set file', 'aria-label': 'Download' });
+        get.appendChild(el('i', { class: 'fas fa-download me-1', 'aria-hidden': 'true' }));
+        get.appendChild(document.createTextNode('Download'));
+        get.addEventListener('click', (e) => {
+            e.stopPropagation();
+            note.textContent = '';
+            const result = download();
+            if (result && result.status && result.status !== 'success') {
+                note.textContent = downloadFailure ? downloadFailure(result) : (result.message || 'The download failed.');
+            }
+        });
+        actions.appendChild(get);
+    }
     if (forget) {
         const x = el('button', { type: 'button', class: 'btn btn-sm btn-outline-secondary last-session-forget',
             title: 'Forget this session (removed from this browser)', 'aria-label': 'Forget this session' });
