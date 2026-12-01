@@ -10,6 +10,8 @@
 .az-map-picker__button {
     display: flex; align-items: center; gap: 8px; width: 100%; text-align: left; cursor: pointer;
     padding-right: 2rem;
+    /* the dark theme resets the select's chevron without its position: one chevron, at the right */
+    background-repeat: no-repeat; background-position: right 0.75rem center; background-size: 16px 12px;
 }
 .az-map-picker__name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .az-map-picker__strip {
