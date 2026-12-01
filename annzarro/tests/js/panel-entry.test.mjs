@@ -12,16 +12,17 @@ test("panelTypeInfo: the type's own label and icon, a cube for a type it does no
 
 test("entryActions: Go to and Duplicate for an open panel, Reopen, Duplicate and Delete for a closed one", () => {
   const open = entryActions({ open: true });
-  assert.deepEqual(open.map(a => a.id), ["goto", "duplicate"]);
+  assert.deepEqual(open.map(a => a.id), ["goto", "duplicate", "details"]);
   assert.equal(open[0].primary, true);
   assert.equal(open[0].icon, "fas fa-arrow-right");
   assert.equal(open[1].icon, "fas fa-clone");
   assert.equal(open[1].iconOnly, true);
   const closed = entryActions({ open: false });
-  assert.deepEqual(closed.map(a => a.id), ["reopen", "duplicate", "delete"]);
+  assert.deepEqual(closed.map(a => a.id), ["reopen", "duplicate", "details", "delete"]);
   assert.equal(closed[0].icon, "fas fa-window-restore");
-  assert.equal(closed[2].icon, "fas fa-trash-alt");
-  assert.equal(closed[2].danger, true);
+  assert.equal(closed[2].icon, "fas fa-circle-info");
+  assert.equal(closed[3].icon, "fas fa-trash-alt");
+  assert.equal(closed[3].danger, true);
 });
 
 test("entryActions: a refusal disables Duplicate and Reopen with its reason, never Go to", () => {
@@ -33,6 +34,7 @@ test("entryActions: a refusal disables Duplicate and Reopen with its reason, nev
   assert.equal(closed[0].disabled, true);
   assert.equal(closed[1].disabled, true);
   assert.equal(closed[2].disabled, undefined);
+  assert.equal(closed[3].disabled, undefined);
 });
 
 test("metaText: what the panel is, then use and dataset, only when they apply", () => {
