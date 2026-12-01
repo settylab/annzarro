@@ -2,7 +2,7 @@
  * The `grouping` entry of a plot row's first select (0.8.2, grouping-top-level-082 T1): a Cell Grouping, and in a Count Plot a
  * cell table, picked at the top level, last in the list, like a column of obs.
  *
- * `grouping` is a menu word and is NEVER stored. The stored setting stays the provider's own, `{type: 'cell-group', key}` for a
+ * `grouping` is a menu word and is NEVER stored. The stored setting stays the provider's own, `{type: <the grouping source's type>, key}` for a
  * grouping and `{type: 'table', key}` for a table, so a link made before this entry opens the same plot.
  *
  * This module is pure: it is given the lists of groupings and tables (the provider reads them from the page's panels) and
@@ -11,15 +11,17 @@
  */
 import { VOCABULARY } from './vocabulary.js';
 import { clearSetting } from './axis-aggregate.js';
+import { cellGroupType } from './cell-group-source.js';
 
 const G = VOCABULARY.aggregation.groupingEntry;
 const S = VOCABULARY.aggregation.sections;
 
 /** The stored source types, and the prefixes of the item select's values. */
-export const GROUP_TYPE = 'cell-group';
+// the grouping source's type is the provider's to name (cell-group-source.js declares it as a function, so it is readable on the import cycle)
+const GROUP_TYPE = cellGroupType();
 export const TABLE_TYPE = 'table';
 export const GROUP_PREFIX = `${GROUP_TYPE}:`;
-export const TABLE_PREFIX = `${TABLE_TYPE}:`;
+const TABLE_PREFIX = `${TABLE_TYPE}:`;
 
 /** The value of the item select that is no grouping: "New grouping…". */
 export const NEW_GROUPING = '__new_grouping__';
@@ -79,12 +81,13 @@ export function firstFor(history = {}, { groupings, tables = [], tablesOn = fals
  * The setting a picked source is: the provider's own form, never the menu word `grouping`.
  * @param {{type: string, key: string}} picked
  */
+// export-unused-ok: Node tests hold it; the handlers take it through `enter` and `pick`
 export function settingFromEntry(picked) {
     return { type: picked.type, key: picked.key, column: '' };
 }
 
 /** The row remembers the source it leaves, so choosing the entry again (or the type) takes it back. */
-export function remember(setting, { type, key, column }) {
+function remember(setting, { type, key, column }) {
     if (!type) return;
     if (!setting.history) setting.history = {};
     const h = setting.history;
