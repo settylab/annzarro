@@ -69,7 +69,7 @@ The Load Panel Set dialog.
 - **Load** (4), the one blue button, does the whole job: it switches to the set's dataset and
   opens the panels that were open when the set was saved, in their saved layout, exactly as the
   set's share link would. The panels that were open before are closed, but stay in the list under
-  **Duplicate or Reopen Panel**, so nothing is lost and nothing asks first.
+  **Current panels**, so nothing is lost and nothing asks first.
 - The two icon buttons (5) each do less than Load. Hover one for its tooltip:
   - **Load on the current dataset** (pin) keeps the dataset that is open and opens the set's panels
     in their layout there. It is disabled, with the reason in its tooltip, when no dataset is open.
@@ -166,7 +166,7 @@ saved with, and a plot saved on Default stays on Default.
 
 **Add panels closed** (folder with a plus; on every card, in the dialog and the welcome list) keeps
 everything as it is (the open panels, the dataset, the cell subset, the focused cell and gene) and
-only adds the set's panels to **Duplicate or Reopen Panel**, each with its settings and a small
+only adds the set's panels to **Current panels**, each with its settings and a small
 "from *set name*" tag; a notice says how many were added. A panel whose title is in use already
 gets the set's name after it, for example "Cell Plot 1 (walk_three_panels)". A panel whose id is in
 use already gets a new one, and a plot filtered by a table of the same set stays filtered by that
@@ -270,7 +270,7 @@ Because the browser autosaves the layout, a reload brings it back and the next v
 **Close all** in the
 header (next to Share Link; icon only on narrower windows, tooltip "Close all panels") starts over.
 It asks "Close all panels?" and offers **Close all** or **Cancel**. Close all closes every open
-panel; each goes to the closed list under Duplicate or Reopen Panel, exactly as with the panel's
+panel; each goes to the closed list under **Current panels**, exactly as with the panel's
 own X, so nothing is lost until you clear that list.
 
 The dialog has one tick box, off by default: **Also clear everything this site stored in this

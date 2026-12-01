@@ -29,7 +29,6 @@ const ALLOW = {
   "main.js :: panelPreview": "built above from escapeHtml(session.name)",
   "main.js :: footerButtons": "constant markup",
   "main.js :: generateShortcutTableRows()": "the app's own shortcut table",
-  "main.js :: previewHTML": "built above; every title and icon goes through escapeHtml",
   "panelset-load-ui.js :: icon": "a Font Awesome class from this file's constants",
   "panelset-load-ui.js :: MODE_ICONS.current": "a constant",
   "panelset-load-ui.js :: MODE_ICONS.add": "a constant",

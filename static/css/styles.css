@@ -2928,36 +2928,10 @@ button.dtsb-button.dtsb-clear:hover {
     text-align: center;
 }
 
-/* "from <set>" on a panel added from a panel set: top left, opposite the
-   Closed badge (the card has a fixed height, so it cannot go below) */
-.panel-origin-tag {
-    position: absolute;
-    top: 8px;
-    left: 8px;
-    font-size: 0.7rem;
-    color: var(--az-text-2);
-    background-color: var(--az-surface-3);
-    border-radius: 10px;
-    padding: 1px 8px;
-    max-width: calc(100% - 120px);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-.panel-origin-tag.other-dataset {
-    color: var(--az-warn-text);
-    background-color: var(--az-warn-bg);
-}
-
-.source-selection-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-    gap: 1.5rem;
-}
-
-.selection-panel-option {
-    height: 180px;
+/* The create-a-panel cards (the current panels are rows: panel-entry.css). A long label wraps inside the card. */
+.panel-type-option {
+    min-height: 180px;
+    min-width: 0;
     display: flex;
     flex-direction: column;
     justify-content: center;
@@ -2971,71 +2945,16 @@ button.dtsb-button.dtsb-clear:hover {
     position: relative;
 }
 
-.selection-panel-option:hover {
+.panel-type-option:hover {
     border-color: var(--az-link-alt);
     box-shadow: 0 5px 15px rgba(0, 123, 255, 0.2);
     transform: translateY(-2px);
 }
 
-.selection-panel-option.closed-panel {
-    border-color: var(--az-muted);
-    background-color: var(--az-surface-2);
+.panel-type-option .tile-type-label {
+    min-width: 0;
+    overflow-wrap: anywhere;
 }
-
-.selection-panel-option.closed-panel:hover {
-    border-color: #28a745;
-    background-color: var(--az-ok-bg);
-}
-
-.panel-status {
-    position: absolute;
-    top: 8px;
-    right: 30px; /* Make room for delete button */
-    font-size: 0.7rem;
-    font-weight: 600;
-    padding: 0.15rem 0.4rem;
-    background-color: #6c757d;
-    color: white;
-    border-radius: 10px;
-    letter-spacing: 0.5px;
-    transition: all 0.2s ease;
-    cursor: pointer;
-}
-
-.panel-reopen-btn {
-    background-color: #28a745;
-    padding: 0.15rem 0.6rem;
-}
-
-.delete-panel-btn {
-    position: absolute;
-    top: 6px;
-    right: 6px;
-    width: 20px;
-    height: 20px;
-    border: none;
-    background: rgba(220, 53, 69, 0.1);
-    color: var(--az-danger-text);
-    border-radius: 50%;
-    font-size: 1rem;
-    line-height: 1;
-    padding: 0;
-    cursor: pointer;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-}
-
-.delete-panel-btn:hover {
-    background: rgba(220, 53, 69, 0.2);
-}
-/* a closed panel in use: the × asks "Delete?" before it deletes (selection-tile.js _armDelete) */
-.delete-panel-btn.tile-delete-armed {
-    width: auto; border-radius: 10px; padding: 0 6px; font-size: 0.75rem; z-index: 2;
-    background: var(--az-danger-bg); color: var(--az-danger-text); border: 1px solid var(--az-danger-border);
-}
-.delete-panel-question { margin-top: 4px; font-size: 0.75rem; color: var(--az-danger-text); }
-.selection-panel-option.is-delete-armed .panel-closed-btn { visibility: hidden; }
 
 .tile-type-icon {
     margin-bottom: 1rem;
@@ -3043,8 +2962,8 @@ button.dtsb-button.dtsb-clear:hover {
     color: var(--az-text-2);
 }
 
-.selection-panel-option:hover .tile-type-icon,
-.selection-panel-option.selected .tile-type-icon {
+.panel-type-option:hover .tile-type-icon,
+.panel-type-option.selected .tile-type-icon {
     color: var(--az-link-alt);
 }
 
@@ -3987,8 +3906,8 @@ button.dtsb-button.dtsb-clear:hover {
 }
 
 /* panel tiles that would not fit in the browser's memory (selection-tile.js) */
-.selection-panel-option.memory-blocked { opacity: 0.55; cursor: not-allowed; }
-.selection-panel-option .memory-note { font-size: 0.72rem; color: var(--az-danger-text); margin-top: 0.25rem; }
+.panel-type-option.memory-blocked { opacity: 0.55; cursor: not-allowed; }
+.panel-type-option .memory-note { font-size: 0.72rem; color: var(--az-danger-text); margin-top: 0.25rem; }
 /* export: why full resolution is off, and the plot as shown beside it */
 .export-memory-note { line-height: 1.25; }
 

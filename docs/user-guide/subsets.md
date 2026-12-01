@@ -367,7 +367,7 @@ number of points, AnnZarro estimates what it will need and compares it with what
 the panels already open:
 
 - **opening, duplicating or reopening a Cell Plot** (its tile in **Create New Panel** or
-  **Duplicate or Reopen** is greyed out, with the reason when you hover it);
+  **Duplicate** or **Reopen** under **Current panels** is greyed out, with the reason when you hover it);
 - **a larger subset, All, or every cell** (the dialog's sizes, above);
 - **a full-resolution image export** ({doc}`export`);
 - **a recolour or a redraw** of a plot.

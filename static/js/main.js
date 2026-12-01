@@ -82,6 +82,7 @@ import { markDatasetUnavailable, clearDatasetUnavailable, notAvailableText, UNAV
 import { vendorProblem } from './utils/vendor-check.js';
 import * as LayoutMotion from './utils/layout-motion.js';
 import { refusedNameText } from './utils/panel-set-name.js';
+import { panelIconStrip } from './ui/panel-entry.js';
 import {
     loadSessionStylesFrom, replaceSessionStyles, saveSessionStylesTo, viewStyleChange, styleSummary, onSessionStyleChange, isStyleOnly
 } from './utils/session-style.js';
@@ -3974,41 +3975,14 @@ const App = (function() {
         
         if (!previewContainers.length) return;
         
-        // Get icons for panel types
-        const typeIcons = {};
-        Config.PANEL_TYPES.forEach(pt => {
-            typeIcons[pt.type] = pt.icon;
-        });
-        
         if (session.panelConfigs) {
             const panelConfigs = Object.values(session.panelConfigs)
                 .filter(panel => !panel.isSelectionTile);
             
             if (panelConfigs.length > 0) {
-                // Calculate how many icons to show
-                const maxIcons = 7; // Reasonable number that should fit in the card 
-                const visibleIcons = Math.min(panelConfigs.length, maxIcons);
-                const hasMore = panelConfigs.length > maxIcons;
-                
-                // Create the panel preview HTML
-                let previewHTML = '';
-                
-                // Add the visible icons
-                for (let i = 0; i < visibleIcons; i++) {
-                    const panel = panelConfigs[i];
-                    const icon = typeIcons[panel.type] || 'fas fa-window-maximize';
-                    previewHTML += `<i class="${escapeHtml(icon)}" title="${escapeHtml(panel.title || panel.type)}"></i>`;
-                }
-                
-                // Add the +N indicator if there are more panels
-                if (hasMore) {
-                    const moreCount = panelConfigs.length - maxIcons;
-                    previewHTML += `<span class="panel-preview-more">+${moreCount}</span>`;
-                }
-                
-                // Update all preview containers
+                // Up to seven icons then "+N": built as elements, each named for assistive technology
                 previewContainers.forEach(container => {
-                    container.innerHTML = previewHTML;
+                    container.replaceChildren(panelIconStrip(panelConfigs, { max: 7 }));
                 });
             } else {
                 // No panels in config
