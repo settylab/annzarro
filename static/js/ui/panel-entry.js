@@ -11,6 +11,7 @@
 import panelTypes from '../panels/panel-types.json' with { type: 'json' };
 
 /** Rows a group shows before "Show all". */
+// export-unused-ok: pure helper held by panel-entry.test.mjs
 export const GROUP_LIMIT = 12;
 /** The filter field appears above this many panels in all. */
 export const FILTER_FROM = 12;
@@ -37,6 +38,7 @@ export function panelTypeInfo(type) {
  * @returns {Array<{id: string, label: string, icon: string, primary?: boolean, iconOnly?: boolean,
  *   danger?: boolean, disabled?: boolean, reason?: string}>}
  */
+// export-unused-ok: pure helper held by panel-entry.test.mjs
 export function entryActions({ open, blocked = '' }) {
     const refuse = (action) => (blocked ? { ...action, disabled: true, reason: blocked } : action);
     const duplicate = refuse({ id: 'duplicate', label: 'Duplicate', icon: 'fas fa-clone', iconOnly: true });
@@ -55,6 +57,7 @@ export function entryActions({ open, blocked = '' }) {
  * @param {{short?: string, usedBy?: number, otherDataset?: boolean}} summary
  * @returns {string}
  */
+// export-unused-ok: pure helper held by panel-entry.test.mjs
 export function metaText({ short = '', usedBy = 0, otherDataset = false }) {
     const parts = [short];
     if (usedBy > 0) parts.push(`used by ${usedBy} ${usedBy === 1 ? 'panel' : 'panels'}`);
