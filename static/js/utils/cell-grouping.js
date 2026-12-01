@@ -2,7 +2,7 @@
  * The recipe of a cell grouping and what is made of it: the versioned normaliser, the hash a result is cached under,
  * the names of the groups, and the request body (plan 1.6, PER-3, SHR-8 to SHR-12).
  *
- * A grouping's recipe is `{version, partitionings, separator?, small?, detect_above?, colors?, groupOverrides?}` (with
+ * A grouping's recipe is `{version, partitionings, separator?, small?, detect_above?, clip?, colors?, groupOverrides?}` (with
  * the retired `offered?, layers?` of decision 31 read as stored, never flagged) and a
  * partitioning (a factor; the count plot's inputs are the same shape) is `{source, levels?, rest?, labels?, binning?,
  * colors?}`. `colors` is how it is coloured (utils/grouping-colours.js): a factor's is `{palette?: string,
@@ -62,7 +62,7 @@ const DEFAULT_SMALL = Object.freeze({ threshold: 10, mode: 'keep' });
 const DEFAULT_SEPARATOR = ' | ';
 const SOURCE_FIELDS = ['type', 'key', 'column', 'layer'];
 const PARTITIONING_FIELDS = ['source', 'levels', 'rest', 'labels', 'binning', 'colors'];
-const GROUPING_FIELDS = ['version', 'partitionings', 'separator', 'small', 'offered', 'layers', 'detect_above', 'colors', 'groupOverrides', 'order'];
+const GROUPING_FIELDS = ['version', 'partitionings', 'separator', 'small', 'offered', 'layers', 'detect_above', 'clip', 'colors', 'groupOverrides', 'order'];
 const GROUP_OVERRIDE_FIELDS = ['name', 'label', 'color', 'key', 'off', 'keep'];     // `keep` is known so it is never copied on: read, never written
 
 const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -307,6 +307,11 @@ export function normalizeGrouping(raw) {
     if (raw.detect_above !== undefined) {
         if (typeof raw.detect_above !== 'number' || !Number.isFinite(raw.detect_above)) bad('detect_above', 'bad_detect_above');
         else if (raw.detect_above !== 0) out.detect_above = raw.detect_above;
+    }
+    // the clip of the z-score mean (Methods ▾): a number above 0, or null for none; the default (10) is not stored
+    if (raw.clip !== undefined) {
+        if (raw.clip !== null && !(typeof raw.clip === 'number' && Number.isFinite(raw.clip) && raw.clip > 0)) bad('clip', 'bad_clip');
+        else if (raw.clip !== 10) out.clip = raw.clip;
     }
     if (raw.colors !== undefined) {
         const colors = normalizeColors(raw.colors, bad, 'colors', true);

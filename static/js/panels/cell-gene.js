@@ -37,6 +37,7 @@
  * It touches no DOM until init(): a closed plot restored from a link or a panel set is constructed and never
  * initialised, and computes nothing (PER-5).
  */
+import { makeEmptyGrouping, announceMade, settleMade } from '../utils/new-grouping.js';
 import { legacyFont } from '../utils/fonts.js';
 import { PanelManager } from '../panel-manager.js';
 import { DataManager } from '../data-manager.js';
@@ -58,7 +59,7 @@ import { TableResolver, findCycle } from '../utils/table-resolver.js';
 import { KIND_CLIENT } from './score-options/score-options.js';
 import { layerKeys } from '../utils/structure-keys.js';
 import {
-    statisticGrade, negativeValuesSentence, defaultMeasures
+    statisticGrade, negativeValuesSentence, defaultMeasures, clipOf
 } from '../utils/group-statistics.js';
 import { withoutLegacy } from '../utils/options-model.js';
 import { parseThresholdText } from '../utils/options-model.js';
@@ -319,6 +320,8 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
             listen(window, THEME_EVENT, () => { _shown = null; redraw(); });
             // a gene table's filter changed: the genes of its sections may have
             listen(document, 'annzarro:table-filtered', (e) => { if (e.detail && _config.sections.some((s) => s.source === e.detail.id)) sourceEdited(e.detail.id); });
+            // a grouping was made, renamed, closed or deleted: the Groups list says so (a gone one by the title it had)
+            listen(document, 'annzarro:panels-changed', () => { if (_dom && _controls) _controls.paint(); });
             const loaded = DataManager.isDatasetLoaded();
             _dom.noData.style.display = loaded ? 'none' : 'flex';
             syncControlsWithDataset(_dom.controls, loaded);
@@ -456,6 +459,12 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
             return r && isNumber(r.detect_above) ? r.detect_above : 0;
         }
 
+        /** The grouping's clip of its z-scores (its Methods ▾): a number, or null for none; the signature's default on an obs axis. */
+        function baseClip() {
+            const g = axisGrouping();
+            return clipOf(g ? g.getRecipe() : null);
+        }
+
         // ---------------------------------------------------------------- the sections' genes
 
         /** Watch each section's source for edits (its genes), and stop watching the ones no section names. */
@@ -551,11 +560,11 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
             });
             const threshold = baseThreshold();
             const features = planFeatures({ sections: entries, color: _config.color, size: dots && sizeDrawn() ? _config.size : null,
-                height: heightOf(_config), threshold });
+                height: heightOf(_config), threshold, clip: baseClip() });
             const rowsOf = new Array(entries.length).fill(0);
             for (const row of features.rows) rowsOf[row.section]++;
             const wires = features.features.map((f) => f.wire);
-            _plan = { ...features, threshold, entries, reads: geneReads(wires), featureCount: wires.length, option: { features: features.features.map((f) => f.wire), statistics: features.statistics },
+            _plan = { ...features, threshold, clip: baseClip(), entries, reads: geneReads(wires), featureCount: wires.length, option: { features: features.features.map((f) => f.wire), statistics: features.statistics },
                 optionKey: features.features.map((f) => f.key).join('\u0003') + JSON.stringify(features.statistics),
                 // what the matrix limit and the notices read: each section's rows and genes, the genes read
                 shape: entries.map((e, i) => ({ rows: rowsOf[i], genes: e.through ? 0 : e.genes.length })),
@@ -663,6 +672,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
 
         /** The saved configuration: the title, the plot's fields and the panel's own page state. */
         function getConfig() {
+            syncAxisLabel();          // the kept title of the axis grouping is the one it has now, wherever the config is read from
             const cfg = { title: _title, ..._config };
             if (_zoom.value) cfg.viewport2D = _zoom.value;
             if (_controlsVisible !== undefined) cfg.controlsVisible = _controlsVisible;
@@ -705,6 +715,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
             _config = normalizeCellGene(JSON.parse(step.before[0])).config;
             _message = `Undone: ${step.label}.`;
             changed();
+            settleMade(_id, _config);          // a grouping this plot made, that the config no longer names, closes while it is untouched
             return true;
         }
 
@@ -763,6 +774,8 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
 
         function setAxis(axis) {
             // a fresh plot's Color and Size follow the layers' kinds (decision 24), in the same step
+            // a grouping is kept with the title it had, so a deleted one is still named (as a Cell Plot's cell-group setting keeps `label`)
+            if (axis.type !== 'obs' && panelOf(axis.key)) axis = { ...axis, label: titleOfPanel(axis.key) };
             commit(withFreshMeasures({ ..._config, cellAxis: axis }), `groups ${axis.type === 'obs' ? axis.key : titleOfPanel(axis.key)}`);
         }
 
@@ -782,8 +795,10 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
         }
 
         function newGrouping() {
-            const panel = PanelManager.createPanelNextTo(GROUPING_TYPE, _id);
-            if (panel) setAxis({ type: GROUP_AXIS, key: panel.getId() });
+            const panel = makeEmptyGrouping(_id);
+            if (!panel) return;
+            setAxis({ type: GROUP_AXIS, key: panel.getId() });
+            announceMade(_id, () => undo());
         }
 
         function addGenesFrom(id) {
@@ -1085,8 +1100,18 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
             return own ? { ...m, stats } : { ...m, stat: SAME_AS_COLOR, layer: undefined, stats, layers: [], threshold: null };
         }
 
+        /** The axis grouping's title as last seen is kept in the config (`label`), without a step: a rename follows, a deleted grouping is still named. */
+        function syncAxisLabel() {
+            const axis = _config.cellAxis;
+            const panel = axis && axis.type !== 'obs' ? panelOf(axis.key) : null;
+            // only a title already kept follows: a link made before has none, and opens unchanged
+            if (panel && axis.label && axis.label !== panel.getTitle()) axis.label = panel.getTitle();
+        }
+
         function controlsModel() {
-            const all = PanelManager.getAllPanels().filter((p) => typeOf(p) === GROUPING_TYPE).map((p) => ({ id: p.getId(), title: p.getTitle() }));
+            syncAxisLabel();
+            const open = new Set(PanelManager.getActivePanels().map((p) => p.getId()));
+            const all = PanelManager.getAllPanels().filter((p) => typeOf(p) === GROUPING_TYPE).map((p) => ({ id: p.getId(), title: p.getTitle(), open: open.has(p.getId()) }));
             return {
                 axis: _config.cellAxis || null,
                 choices: axisChoices({ structure: structureRead(), self: _id, groupings: all, loops: wouldLoop }),
@@ -1195,7 +1220,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
             if (!_dom) return;
             // the grouping's Expressed above was edited (Methods ▾, decision 34): it is outside the grouping's hash, so the
             // groups stay; the measures that follow it are read again at the new threshold
-            if (_plan && _plan.threshold !== baseThreshold()) {
+            if (_plan && (_plan.threshold !== baseThreshold() || _plan.clip !== baseClip())) {
                 _plan = null;
                 sync();
                 paint();

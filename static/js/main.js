@@ -77,11 +77,13 @@ import { mountThemeToggle } from './utils/theme-toggle.js';
 import { MODEBAR_REMOVE } from './utils/plot-theme.js';
 import { startDesktopFrame } from './utils/desktop-frame.js';
 import { keepLast } from './utils/site-footer.js';
+import { panelSetDateText } from './utils/panelset-date.js';
 import { createLoadActions, createDatasetBadge, createStyleBadge, helpContent, clearTips } from './panelset-load-ui.js';
 import { markDatasetUnavailable, clearDatasetUnavailable, notAvailableText, UNAVAILABLE_TITLE } from './utils/no-dataset-screen.js';
 import { vendorProblem } from './utils/vendor-check.js';
 import * as LayoutMotion from './utils/layout-motion.js';
 import { refusedNameText } from './utils/panel-set-name.js';
+import { panelIconStrip } from './ui/panel-entry.js';
 import {
     loadSessionStylesFrom, replaceSessionStyles, saveSessionStylesTo, viewStyleChange, styleSummary, onSessionStyleChange, isStyleOnly
 } from './utils/session-style.js';
@@ -3529,7 +3531,12 @@ const App = (function() {
                         sessionGrid.appendChild(lastSessionElement(session, session.lastIndex || 0, {
                             className: 'session-card',
                             restore: (opts) => SessionManager.restoreLastSession(session.entry.key, opts),
+                            status: SessionManager.getPanelSetStatus(session.entry.session),
+                            getCurrent: SessionManager.getCurrentDatasetInfo,
+                            pageReady: () => (SessionManager.isReady() ? null : SessionManager.whenReady()),
                             forget: () => SessionManager.deleteLastSession(session.entry.key),
+                            download: () => SessionManager.downloadLastSession(session.entry.key, session.lastIndex || 0),
+                            downloadFailure: (result) => failureLine(result, 'Downloading this session'),
                             done: _hideSessionModal
                         }));
                         return;
@@ -3548,10 +3555,11 @@ const App = (function() {
                     const locked = !isAutosave && !canModify(session);
                     const lockText = locked ? lockReason(session) : '';
                     
-                    // Format date nicely
-                    let dateObj = new Date(session.timestamp);
-                    const dateStr = dateObj.toLocaleDateString();
-                    const timeStr = dateObj.toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'});
+                    // Format date nicely (a missing or unreadable one says so)
+                    const dateObj = new Date(session.timestamp);
+                    const dateText = panelSetDateText(session.timestamp);
+                    const timeStr = Number.isNaN(dateObj.getTime()) ? '' : dateObj.toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'});
+                    const dateStr = Number.isNaN(dateObj.getTime()) ? '' : dateObj.toLocaleDateString();
                     
                     // Determine dataset display
                     const datasetDisplay = escapeHtml(session.datasetName || 
@@ -3577,9 +3585,7 @@ const App = (function() {
                     const footerButtons = isAutosave ?
                         `<button class="btn btn-sm btn-info session-restore" title="Restore this autosaved session">
                             <i class="fas fa-history me-1"></i> Restore
-                        </button>` : `<button class="btn btn-sm btn-outline-secondary session-export" title="Download this panel set as a file" aria-label="Download">
-                            <i class="fas fa-download me-1"></i> Download
-                        </button>`;
+                        </button>` : '';
                     
                     // Create panel preview icons based on session data
                     // Panel configurations might not be included in the session list API
@@ -3595,22 +3601,13 @@ const App = (function() {
                         <div class="session-card-header">
                             <h5 class="session-card-title">${titleHTML}</h5>
                             <div class="session-card-dataset"><span class="session-card-subtitle">${datasetDisplay}</span></div>
-                            <div class="session-card-actions">
-                                ${locked ? `
-                                <span class="session-lock session-action-button" title="${escapeHtml(lockText)}" aria-label="${escapeHtml(lockText)}">
-                                    <i class="fas fa-lock"></i>
-                                </span>` : `
-                                <button class="btn btn-sm btn-outline-danger session-delete session-action-button" title="Delete">
-                                    <i class="fas fa-trash-alt"></i>
-                                </button>`}
-                            </div>
                         </div>
                         ${panelPreview}
                         ${storageInfo}
                         ${autosaveTimeInfo}
                         ${!isAutosave ? `
                         <div class="session-card-date">
-                            <i class="far fa-calendar-alt"></i> ${dateStr} ${timeStr}
+                            <i class="far fa-calendar-alt"></i> ${escapeHtml(dateText)}
                             ${session.owner ? `<span class="session-card-owner"><i class="far fa-user"></i> ${escapeHtml(session.owner)}</span>` : ''}
                         </div>
                         ` : ''}
@@ -3620,7 +3617,20 @@ const App = (function() {
                     `;
                     
                     sessionGrid.appendChild(card);
-                    if (!isAutosave) _addLoadButtons(card, session.name);
+                    // Delete (or the lock that says why not) ends the action row of every card, as it does an autosave's
+                    const end = document.createElement(locked ? 'span' : 'button');
+                    end.className = `btn btn-sm btn-outline-secondary load-icon-btn ${locked ? 'session-lock' : 'session-delete'}`;
+                    end.innerHTML = `<i class="fas fa-${locked ? 'lock' : 'trash-alt'}" aria-hidden="true"></i>`;
+                    if (locked) {
+                        end.title = lockText;
+                        end.setAttribute('aria-label', lockText);
+                    } else {
+                        end.type = 'button';
+                        end.title = 'Delete';
+                        end.setAttribute('aria-label', 'Delete');
+                    }
+                    if (isAutosave) card.querySelector('.session-card-footer').appendChild(end);
+                    else _addLoadButtons(card, session.name, end);
                 });
                 
                 // Asynchronously load panel previews for all sessions
@@ -3668,20 +3678,6 @@ const App = (function() {
                                 }
                             }
                         }
-                    });
-                });
-                
-                // Add export button handlers
-                document.querySelectorAll('.session-export').forEach(btn => {
-                    btn.addEventListener('click', (e) => {
-                        e.stopPropagation();
-                        const card = e.target.closest('.session-card');
-                        const sessionName = card.dataset.sessionName;
-                        SessionManager.exportSession(sessionName).then((result) => {
-                            if (result && result.status !== 'success') {
-                                _dialogNote(card, failureLine(result, 'Downloading this panel set'));
-                            }
-                        });
                     });
                 });
                 
@@ -3739,7 +3735,7 @@ const App = (function() {
      * fill them in once the set is fetched and its dataset located.
      * @private
      */
-    function _addLoadButtons(card, name) {
+    function _addLoadButtons(card, name, endButton = null) {
         const badge = createDatasetBadge();
         const styleBadge = createStyleBadge();
         card.querySelector('.session-card-dataset').append(badge.el, styleBadge.el);
@@ -3753,8 +3749,14 @@ const App = (function() {
                 } finally {
                     actions.setBusy(false);
                 }
+            },
+            // Download, the last icon of the row: the stored document as a file
+            download: async () => {
+                const result = await SessionManager.exportSession(name);
+                if (result && result.status !== 'success') _dialogNote(card, failureLine(result, 'Downloading this panel set'));
             }
         });
+        if (endButton) actions.el.appendChild(endButton);
         card.querySelector('.session-card-footer').appendChild(actions.el);
         const status = SessionManager.getPanelSetStatus(name).then(st => {
             if (!card.isConnected) return;
@@ -3974,41 +3976,14 @@ const App = (function() {
         
         if (!previewContainers.length) return;
         
-        // Get icons for panel types
-        const typeIcons = {};
-        Config.PANEL_TYPES.forEach(pt => {
-            typeIcons[pt.type] = pt.icon;
-        });
-        
         if (session.panelConfigs) {
             const panelConfigs = Object.values(session.panelConfigs)
                 .filter(panel => !panel.isSelectionTile);
             
             if (panelConfigs.length > 0) {
-                // Calculate how many icons to show
-                const maxIcons = 7; // Reasonable number that should fit in the card 
-                const visibleIcons = Math.min(panelConfigs.length, maxIcons);
-                const hasMore = panelConfigs.length > maxIcons;
-                
-                // Create the panel preview HTML
-                let previewHTML = '';
-                
-                // Add the visible icons
-                for (let i = 0; i < visibleIcons; i++) {
-                    const panel = panelConfigs[i];
-                    const icon = typeIcons[panel.type] || 'fas fa-window-maximize';
-                    previewHTML += `<i class="${escapeHtml(icon)}" title="${escapeHtml(panel.title || panel.type)}"></i>`;
-                }
-                
-                // Add the +N indicator if there are more panels
-                if (hasMore) {
-                    const moreCount = panelConfigs.length - maxIcons;
-                    previewHTML += `<span class="panel-preview-more">+${moreCount}</span>`;
-                }
-                
-                // Update all preview containers
+                // Up to seven icons then "+N": built as elements, each named for assistive technology
                 previewContainers.forEach(container => {
-                    container.innerHTML = previewHTML;
+                    container.replaceChildren(panelIconStrip(panelConfigs, { max: 7 }));
                 });
             } else {
                 // No panels in config

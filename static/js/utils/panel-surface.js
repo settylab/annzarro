@@ -82,6 +82,30 @@ function coerce(coverage, unit) {
     return (coverage instanceof Coverage) ? coverage : Coverage.unreported(unit || 'values');
 }
 
+/**
+ * The coverage with the cells the Color row's hidden legend entries leave undrawn. `host.__azLevelsGap` is a function returning
+ * `{count, detail}` or null (plot-utilities/legend-levels.js): asked at every paint, so it is never older than the list it reads. The gap
+ * is a reason of its own (`levels`); nothing is read again.
+ */
+function withLevelsGap(host, base) {
+    const ask = host && host.__azLevelsGap;
+    const gap = typeof ask === 'function' ? ask() : null;
+    if (!gap || !(gap.count > 0) || typeof base.shown !== 'number' || typeof base.total !== 'number') return base;
+    return new Coverage({ shown: base.shown - gap.count, total: base.total, unit: base.unit, role: base.role,
+        gaps: [...base.gaps, { reason: GAP.FILTERED, detail: gap.detail, source: 'levels', count: gap.count, kind: 'levels' }] });
+}
+
+/** Paint the strip again from the coverage it holds, with the Color row's hidden legend entries counted now. */
+export function restateLevelsGap(host, ask) {
+    if (!host) return;
+    if (ask !== undefined) host.__azLevelsGap = ask;
+    if (!stripAnchor(host)) return;
+    const s = stateOf(host);
+    if (!s.baseCoverage) return;
+    s.coverage = withLevelsGap(host, s.baseCoverage);
+    paint(host);
+}
+
 function escapeHtml(s) {
     return String(s)
         .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -318,7 +342,8 @@ export function renderCoverageNotice(host, coverage, unit, { persistent, verb } 
     if (!stripAnchor(host)) return null;
     const s = stateOf(host);
     s.noCount = false;
-    s.coverage = coerce(coverage, unit);
+    s.baseCoverage = coerce(coverage, unit);
+    s.coverage = withLevelsGap(host, s.baseCoverage);
     s.unit = unit || s.coverage.unit;
     if (persistent !== undefined) s.persistent = persistent;
     if (verb) s.verb = verb;

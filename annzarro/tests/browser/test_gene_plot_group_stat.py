@@ -57,7 +57,8 @@ def _stat(**extra):
 
 
 def _open(page, served, configs, open_ids=(G, GA)):
-    page.goto(_url(served, list(open_ids), configs))
+    # not the load event: on a busy machine it waits on every script and font, and the explicit wait below is what the test needs
+    page.goto(_url(served, list(open_ids), configs), wait_until="commit")
     page.wait_for_selector(f"{C} .js-plotly-plot", timeout=30000)
 
 
@@ -167,7 +168,7 @@ def test_the_path_through_the_row_sends_one_request_and_a_switch_of_statistic_se
     until(page, "(s) => [...document.querySelector(s).options].some(o => o.textContent === 'Grouping 1')", axis_sets.sel(C, "color", "column"))
     items = _items(page)
     groupings = [(t, g) for _, t, g, _ in items if g == "Cell groupings"]
-    assert groupings == [("Grouping 1", "Cell groupings")], "one entry per grouping, by its name: the groups are the next select"
+    assert groupings == [("Grouping 1", "Cell groupings"), ("New grouping…", "Cell groupings")], "one entry per grouping, by its name (the groups are the next select), then New grouping…"
     assert not [g for _, _, g, _ in items if g == "Gene signatures"], "a Gene Plot lists cell sets only"
     assert not page.is_visible(_member()) if page.locator(_member()).count() else True
     assert not _genes(page), "nothing is asked before a grouping is chosen"
@@ -238,6 +239,77 @@ def test_expressed_above_edited_in_the_groupings_methods_sends_one_request(page,
         return v.length === want.length && v.every((x, i) => Math.abs(x - want[i]) < 1e-6); }""", [C, _numbers("fraction_of_cells", threshold=0.5).tolist()], timeout=60)
     new = _genes(page)[n:]
     assert len(new) == 1 and new[0]["thresholds"] == [0.5], new
+
+
+# ------------------------------------------------------------------ 3b: the clip of the z-score mean
+
+def _open_methods(page):
+    page.wait_for_selector(f"{TG} .cgrp-controls .cmeth__toggle", timeout=30000)
+    if not page.locator(POP).is_visible():
+        page.click(f"{TG} .cmeth__toggle")
+        page.locator(POP).wait_for(state="visible")
+
+
+def test_the_clip_edited_in_the_groupings_methods_asks_the_z_score_again_at_the_new_clip_and_reset_restores_ten(page, served):
+    _open(page, served, {G: _plot(color=_stat(stat="zscore_mean")), GA: _grouping()})
+    _wait_colours(page, 40)
+    first = _genes(page)[-1]
+    assert first["transform"] == "zscore" and first["clip"] == 10, first
+    first_colours = [c for c in _colours(page) if c == c]
+    n = len(_genes(page))
+    _open_methods(page)
+    row = f"{POP} [data-param-row='clip']"
+    assert page.locator(row).is_visible()
+    assert "Used by z-score mean." in page.inner_text(row) and "cut at \u00b110" in page.inner_text(row)
+    assert page.is_checked(f"{POP} .cmeth__clipbox") and page.input_value(f"{POP} [data-param='clip']") == "10"
+    assert page.locator(f"{TG} .cmeth__toggle .cmeth__dot").is_hidden() and page.locator(f"{POP} .cmeth__reset").is_disabled()
+    # a number: asked again at it, one undo step, the button says so
+    page.fill(f"{POP} [data-param='clip']", "5")
+    with page.expect_request(_computes_genes):
+        page.press(f"{POP} [data-param='clip']", "Enter")
+    until(page, "(id) => window.PanelManager.getPanel(id).getConfig().clip === 5", GA)
+    new = _genes(page)[n:]
+    assert len(new) == 1 and new[0]["transform"] == "zscore" and new[0]["clip"] == 5, new
+    assert "clipped at \u00b15" in page.get_attribute(f"{TG} .cmeth__toggle", "title")
+    assert page.locator(f"{TG} .cmeth__toggle .cmeth__dot").is_visible()
+    assert page.get_attribute(f"{TG} .cgrp-undo", "title") == "Undo: clip at \u00b15"
+    # a link keeps it: the recipe saved is the recipe opened
+    saved = page.evaluate("() => window.sessionManager.captureView().layout.panelConfigs")
+    assert saved[GA]["clip"] == 5 and "detect_above" not in saved[GA]
+    # off: asked again with no clip; the box keeps its number for when it is switched on again
+    n = len(_genes(page))
+    with page.expect_request(_computes_genes):
+        page.uncheck(f"{POP} .cmeth__clipbox")
+    until(page, "(id) => window.PanelManager.getPanel(id).getConfig().clip === null", GA)
+    new = _genes(page)[n:]
+    assert len(new) == 1 and new[0]["transform"] == "zscore" and "clip" in new[0] and new[0]["clip"] is None, new
+    assert page.input_value(f"{POP} [data-param='clip']") == "5" and page.is_disabled(f"{POP} [data-param='clip']")
+    assert "Not clipped" in page.inner_text(row) and "not clipped" in page.get_attribute(f"{TG} .cmeth__toggle", "title")
+    # on again: the number it had (what was asked at it is kept, so nothing is asked twice)
+    page.check(f"{POP} .cmeth__clipbox")
+    until(page, "(id) => window.PanelManager.getPanel(id).getConfig().clip === 5", GA)
+    # Reset restores 10 and removes the field; the plot is drawn at 10 again (the first reading's colours)
+    page.click(f"{POP} .cmeth__reset")
+    until(page, "(id) => !('clip' in window.PanelManager.getPanel(id).getConfig())", GA)
+    _until_colours(page, first_colours)
+    assert page.locator(f"{POP} .cmeth__reset").is_disabled()
+    assert page.input_value(f"{POP} [data-param='clip']") == "10" and page.locator(f"{TG} .cmeth__toggle .cmeth__dot").is_hidden()
+    # a number that is not one keeps the last valid value and says what is expected
+    page.fill(f"{POP} [data-param='clip']", "zero")
+    page.press(f"{POP} [data-param='clip']", "Enter")
+    assert page.input_value(f"{POP} [data-param='clip']") == "10"
+    assert page.inner_text(f"{row} .cmeth__error") == "Enter a number above 0."
+
+
+@pytest.mark.parametrize("clip", [5, None])
+def test_a_link_with_a_clip_opens_the_z_score_at_it(page, served, clip):
+    _open(page, served, {G: _plot(color=_stat(stat="zscore_mean")), GA: _grouping(clip=clip)})
+    _wait_colours(page, 40)
+    assert [c for c in _genes(page) if c.get("transform") == "zscore"][-1]["clip"] == clip
+    _open_methods(page)
+    assert page.is_checked(f"{POP} .cmeth__clipbox") == (clip is not None)
+    assert page.input_value(f"{POP} [data-param='clip']") == ("5" if clip else "10")
+    assert page.evaluate("(id) => window.PanelManager.getPanel(id).getConfig().clip", GA) == clip
 
 
 # ------------------------------------------------------------------ 4 and 5: a renamed group, a group that is gone
@@ -328,6 +400,21 @@ def test_a_grouping_of_many_groups_lists_every_group_in_a_native_select_and_has_
     assert len(_members(page)) == 1201
 
 
+def test_new_grouping_in_the_gene_plots_list_opens_an_empty_grouping_beside_it_with_the_focus_and_a_strip(page, served):
+    _open(page, served, {G: _plot(), GA: _grouping()})
+    until(page, "(t) => !!document.querySelector(t + ' select.axis-type-select[data-axis=\"color\"] option[value=\"layer\"]')", C)
+    page.select_option(axis_sets.sel(C, "color", "type"), "layer")
+    sel = axis_sets.sel(C, "color", "column")
+    until(page, "(s) => [...document.querySelector(s).options].some(o => o.textContent === 'New grouping…')", sel)
+    known = page.evaluate("() => window.PanelManager.getAllPanels().filter(p => p.getType() === 'cell-grouping').map(p => p.getId())")
+    page.select_option(sel, label="New grouping…")
+    until(page, "(n) => window.PanelManager.getAllPanels().filter(p => p.getType() === 'cell-grouping').length > n", len(known))
+    made = page.evaluate("""(known) => window.PanelManager.getAllPanels().filter(p => p.getType() === 'cell-grouping' && !known.includes(p.getId())).map(p => p.getId())[0]""", known)
+    until(page, "([id]) => { const a = document.activeElement; const t = a && a.closest ? a.closest('.tile') : null; return !!t && t.dataset.tileId === id && /Add factor/.test(a.textContent); }", [made])
+    until(page, "(t) => !!document.querySelector(t + ' .az-made-strip')", C)
+    assert page.inner_text(f"{C} .az-made-strip").startswith("Made an empty Cell Grouping. Add a factor to it to see groups here.")
+
+
 def test_a_group_with_a_custom_name_is_listed_by_it_and_a_renamed_grouping_by_its_new_name(page, served):
     _many(page, served, groupOverrides=[{"name": "m0100", "label": "Zeta cluster"}])
     names = [t for _, t, _ in _members(page)]
@@ -335,7 +422,7 @@ def test_a_group_with_a_custom_name_is_listed_by_it_and_a_renamed_grouping_by_it
     page.evaluate("(id) => window.PanelManager.getPanel(id).setTitle('Many')", GA)
     until(page, "(s) => [...document.querySelector(s).options].some(o => o.textContent === 'Many')", axis_sets.sel(C, "color", "column"))
     items = [t for _, t, g, _ in _items(page) if g == "Cell groupings"]
-    assert items == ["Many"], items
+    assert items == ["Many", "New grouping…"], items
 
 
 def test_switching_the_grouping_keeps_the_group_of_the_same_name_or_takes_the_first_with_one_request(page, served):
