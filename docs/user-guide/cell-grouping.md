@@ -193,7 +193,7 @@ these asks the server for anything.
 (grouping-off)=
 ## Turn a group off
 
-A group's **⋯** menu has **Turn off** and **Turn on**. A group that is off **does not exist for a plot that uses the grouping**:
+Each group row has an **eye** button after its name (shown when you point at the row, and always when the group is off), the **⋯** menu has **Turn off** and **Turn on**, and **E** on a focused row does the same. A group that is off in another grouping shows a slashed eye that is greyed out: turn it on there. A group that is off **does not exist for a plot that uses the grouping**:
 its cells are not drawn, not counted, in no denominator and in no rest. The cells themselves stay in the grouping, and the
 group stays in the list, muted, with an eye mark, its cells and an empty **Share**. Turning a group off makes it custom, asks
 the server for nothing, and is one step that **Undo** takes back.
