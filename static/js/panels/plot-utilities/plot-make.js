@@ -1,4 +1,5 @@
 import { DEFAULT_FONT } from '../../utils/fonts.js';
+import { sweepStaleRecords } from '../../utils/host-binding.js';
 import { escapeHtml } from '../../utils/escape-html.js';
 import { strongOnTopKey, plotlyColorscale } from '../../utils/color-scales.js';
 import { DataManager } from '../../data-manager.js';
@@ -889,6 +890,8 @@ export async function loadDataAndCreatePlot(container, plotContainer, settings, 
     }
     // a load that was cancelled before has its tag until a new one starts
     setStatusTag(plotContainer, 'cancelled', null);
+    // a source this plot no longer reads says nothing over it (a refusal never changes, so it would stay)
+    sweepStaleRecords(plotContainer);
     
     // Determine if this is a gene or cell plot based on settings
     const isGenePlot = data.entities == 'genes'

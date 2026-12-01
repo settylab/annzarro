@@ -244,6 +244,18 @@ function unwatchVisibility(host, listener) {
 
 // ---------------------------------------------------------------------------------------------- one provider's records
 
+/** Every binding made on this page: a plot that draws again asks each to let go of what it no longer reads. */
+const BINDINGS = new Set();
+
+/**
+ * A plot is about to draw: every provider's record the plot no longer reads goes, and with it the notice it said. A
+ * record that ended in a refusal never changes again, so nothing else would tell it that the axis moved on.
+ * @param {HTMLElement} host
+ */
+export function sweepStaleRecords(host) {
+    for (const binding of BINDINGS) binding.sweep(host);
+}
+
 /**
  * One provider's records on the page's hosts, registered with the painter.
  * @param {Object} spec
@@ -420,11 +432,17 @@ export function createHostBinding({ id, open, matches, describe, stillUsed = () 
         placeholder: placeholder || undefined
     });
 
-    return {
+    const api = {
         id,
         recordsOf,
         recordFor,
         release,
+        /** Let go of the records the host no longer reads (its axis was set to another source). */
+        sweep(host) {
+            const map = HOSTS.get(host);
+            if (!map) return;
+            for (const [role, rec] of [...map]) if (!stillUsed(rec)) release(host, role);
+        },
         /** A host closes: its records go, and a value nothing else needs stops computing. */
         releaseHost(host) {
             const map = HOSTS.get(host);
@@ -447,4 +465,6 @@ export function createHostBinding({ id, open, matches, describe, stillUsed = () 
         /** The notice a record would say now, for a host's own use (an axis placeholder of a load that failed). */
         describe: (snap, role, sharers = 1) => withTry(snap, describe(snap, { role: roleWord(role), sharers }))
     };
+    BINDINGS.add(api);
+    return api;
 }

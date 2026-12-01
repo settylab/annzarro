@@ -31,6 +31,7 @@
  * are refused with a message (largePlotRefusal): far above the threshold the
  * regular path would close the tab.
  */
+import { sweepStaleRecords } from '../../utils/host-binding.js';
 import { DEFAULT_FONT } from '../../utils/fonts.js';
 import { strongOnTopKey, plotlyColorscale } from '../../utils/color-scales.js';
 import { DataManager } from '../../data-manager.js';
@@ -534,6 +535,7 @@ async function _drawLargePlot(plotContainer, settings, data, container, id, sign
     if (signal.aborted) throw new DOMException('Plot creation aborted', 'AbortError');
   };
   const t0 = performance.now();
+  sweepStaleRecords(plotContainer);
   const datasetPath = DataManager.getCurrentDataset();
   const structure = await DataManager.getDatasetStructure();
   const generation = DataManager.getDatasetGeneration();
