@@ -594,8 +594,7 @@ function createFactors({ D, id, model, on }) {
             el('div', { class: 'az-pop-section__body' }, ...body),
             ...(kind === 'categorical' && info ? [switchFoot(i, p)].filter(Boolean) : []));
         const sections = [levelsSection];
-        // a table's two levels have no colors of their own: they are in the table or not (grey)
-        if (info && kind !== 'table') {
+        if (info) {
             sections.push(factorColorsSection({ D, p, info, kind, name: factorTitle(p, m.titleOf), commit: (next, label) => commitFactor(i, next, label) }));
         }
         return [el('div', { class: 'az-pop-options cgrp-editor' }, ...sections)];

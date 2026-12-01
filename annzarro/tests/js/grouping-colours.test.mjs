@@ -58,6 +58,32 @@ test('reserved levels (other, small, missing, zero) have no colour and take no p
     assert.deepEqual([got.get('c:a'), got.get('c:b')], groupColours(2));
 });
 
+test('a table factor\'s in and out are ordinary levels: two distinct palette colours, in first', async () => {
+    const { factorColours } = await resolver();
+    const levels = ['@in', '@out'];
+    const got = factorColours({ source: { type: 'table', key: 'cell-table-1' } }, { levels }, levels);
+    assert.deepEqual([got.get('@in'), got.get('@out')], groupColours(2));
+    assert.notEqual(got.get('@in'), got.get('@out'));
+});
+
+test('an override on in or out sticks; other, small, missing and zero stay colourless beside them', async () => {
+    const { factorColours } = await resolver();
+    const levels = ['@in', '@out', '@other', '@small', '@na', '@zero'];
+    const part = { source: { type: 'table', key: 'cell-table-1' }, colors: { overrides: { '@in': '#123456', '@out': '#abcdef', '@other': '#ff0000' } } };
+    const got = factorColours(part, { levels }, levels);
+    assert.equal(got.get('@in'), '#123456');
+    assert.equal(got.get('@out'), '#abcdef');
+    for (const id of ['@other', '@small', '@na', '@zero']) assert.equal(got.has(id), false, id);
+});
+
+test('a grouping of one table factor colours its in and out groups differently (an old link, with no colors, too)', async () => {
+    const { groupingColours } = await resolver();
+    const recipe = { version: 1, partitionings: [{ source: { type: 'table', key: 'cell-table-1' } }] };
+    const reply = { partitionings: [{ levels: ['@in', '@out'] }], groups: [g('@in'), g('@out')] };
+    const got = groupingColours(recipe, reply).groups;
+    assert.deepEqual(got, groupColours(2));
+});
+
 test('a named palette replaces the dataset colours; "default" is the app palette whatever the dataset says', async () => {
     const { factorColours } = await resolver();
     const info = { levels: ['c:a', 'c:b'], colors: { 'c:a': '#111111', 'c:b': '#222222' } };
