@@ -47,6 +47,7 @@ import { view3dOptions } from './plot-utilities/option-groups.js';
 import { densityFigure, DENSITY_MODES } from './cell-count/draw-density.js';
 import { pointsRefusal } from './cell-count/density-points.js';
 import { groupLevelId } from '../utils/level-id.js';
+import { defaultLabelMaps } from '../utils/cell-grouping.js';
 import { pointsRefused, pointsKey, loadCellPoints, pointsForFigure } from './cell-count/density-points-load.js';
 import { createControls } from './cell-count/controls.js';
 import { colourValues, legendColours, drawnLimits } from './cell-count/colour.js';
@@ -429,9 +430,12 @@ function vennFitTag(fit) {
                 return true;
             }
             const reply = snap.state === 'ready' && snap.values && snap.values.reply;
-            const info = reply && reply.partitionings && reply.partitionings[0];
+            // read with the names, colors and order of a part that is a grouping (as the drawn reply is): the raw reply holds its keys alone
+            const read = reply ? groupSources().sources.replyOf(AXIS_PREFIX + _id, reply) : null;
+            const info = read && read.partitionings && read.partitionings[0];
             if (!info || (_levelInfo && _levelInfo.info === info)) return false;
-            _levelInfo = { key: _levelSource.key, info };
+            const [labels] = defaultLabelMaps({ partitionings: [{ source: _levelSource.partitionings[0].source }] }, { partitionings: [info] }, sourceTitleOf);
+            _levelInfo = { key: _levelSource.key, info, labels };
             return true;
         }
 
@@ -868,7 +872,7 @@ function vennFitTag(fit) {
             return {
                 config: _config, structure: structureRead(), structureVersion: _structureVersion, titleOf: sourceTitleOf,
                 focusedGene: DataManager.getFocusedGene() || null, focusedCell: focusedCellName(),
-                infos: _infos, pushOf: orderPushOf, labelsOf: (field) => _labelMaps[field] || new Map(),
+                infos: _infos, pushOf: orderPushOf, labelsOf: (field) => _labelMaps[field] || (_levelInfo && _levelInfo.labels && _levelSource && _levelSource.field === field ? _levelInfo.labels : new Map()),
                 isNumeric: page.isNumeric, groupingThreshold: page.groupingThreshold, levelCountOf: (source) => levelCountOf({ source }, structureRead()), levelCap: levelCapOf, drawable, viewNote: _viewNote, undo: step ? step.label : null, canExport: !!_drawing, canSave: saveOffered(_config), notes: _notes, colourData: _colourData, levelColours: _levelColours, drawnLimits: _drawnLimits, densityNote: densityNote(), levelsOf, levelsSaid,
                 valueDefaults: () => valueDefaults(_config, structureRead(), DataManager.getFocusedGene() || null),
                 view3d: view3dState()
