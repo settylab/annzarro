@@ -35,6 +35,7 @@ import { VOCABULARY } from './vocabulary.js';
 import { normalizeGrouping, groupingHasher, groupNames, generatedGroupNames, serverRequest, MAX_NESTING } from './cell-grouping.js';
 import { groupNeed } from './group-store.js';
 import { genesRequest, memberRequest, momentsHash, thresholdOf, tableOfCells } from './group-stat-model.js';
+import { clipOf } from './group-statistics.js';
 import { labelledGroups } from './group-reference.js';
 import { groupLevelId } from './level-id.js';
 import { groupingColours, NO_COLOUR } from './grouping-colours.js';
@@ -366,13 +367,14 @@ export function createGroupSources({ store, host, context, genesStore = null, li
         context, liveDelayMs, setTimer, clearTimer,
         variantOf(resolved, option) {
             const threshold = thresholdOf(resolved.recipe);
+            const clip = clipOf(resolved.recipe);
             const grouping = serverRequest(resolved.recipe, ctxOf(resolved), { codes: false, histograms: [] });
             // a table's cells go as the route's `sets` and `member`: nothing is resolved there
-            return { recipe: option.member === true && grouping.sets ? memberRequest(grouping, option.layer, threshold, option.transform, option.universe === true)
-                : genesRequest(grouping, option.group, option.layer, threshold, option.transform, option.universe === true),
-                hash: momentsHash(keyOf(resolved), option.group, option.layer, threshold, option.transform, option.universe === true) };
+            return { recipe: option.member === true && grouping.sets ? memberRequest(grouping, option.layer, threshold, option.transform, clip, option.universe === true)
+                : genesRequest(grouping, option.group, option.layer, threshold, option.transform, clip, option.universe === true),
+                hash: momentsHash(keyOf(resolved), option.group, option.layer, threshold, option.transform, clip, option.universe === true) };
         },
-        editHashOf: (resolved) => `${keyOf(resolved)}\u0001${thresholdOf(resolved.recipe)}`,
+        editHashOf: (resolved) => `${keyOf(resolved)}\u0001${thresholdOf(resolved.recipe)}\u0001${clipOf(resolved.recipe)}`,
         keyOf: ({ hash, dataset, subset }) => `${hash}\u0001${dataset || ''}\u0001${subset || ''}`,
         countOf: (values) => values.reply.n_shown,
         kind: 'genes', thing: 'statistic'

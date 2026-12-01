@@ -283,7 +283,8 @@ def test_a_group_color_is_set_from_the_keyboard_and_the_grid_keeps_one_tab_stop(
     page.evaluate("""() => { window.__picked = []; const own = HTMLInputElement.prototype.showPicker;
         HTMLInputElement.prototype.showPicker = function () { window.__picked.push(this.getAttribute('aria-label')); }; window.__own = own; }""")
     row = f"{A} .cgg-row:has(.cgg-name:text-is('B cell | treated'))"
-    assert page.get_attribute(row, "aria-keyshortcuts") == "Enter Space F2 Alt+ArrowUp Alt+ArrowDown Alt+Home Alt+End Shift+F10"
+    # the row also says E, the key of the eye (group-eye-toggle-082.md 5.3)
+    assert page.get_attribute(row, "aria-keyshortcuts") == "Enter Space F2 E Alt+ArrowUp Alt+ArrowDown Alt+Home Alt+End Shift+F10"
     page.focus(row)
     page.keyboard.press("Enter")
     page.keyboard.press(" ")

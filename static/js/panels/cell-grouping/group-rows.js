@@ -95,6 +95,22 @@ export function footCounts(rows) {
 }
 
 /**
+ * Where a drag would put a row: the position of the row under the pointer (operator, 2026-11-30: "i still struggle moving the middle
+ * group of Direction to the top position by drag and drop"). Every row but the dragged one is a full-height target with one outcome; the
+ * space above the first row counts as the first, the space below the last as the last; only the dragged row's own height does nothing.
+ * @param {{y: number, rowHeight: number, count: number, from: number}} o - `y`: px below the top of row 0; `count`: the movable rows
+ *   (the collected small group left out); `from`: the index of the dragged row
+ * @returns {?{to: number, line: number}} `to`: the 0-based index the row ends at; `line`: the gap the drop line is drawn in (0 above
+ *   row 0, `count` below the last row), the edge of the target row the dragged row ends against; null when the drop does nothing
+ */
+export function dropSlot({ y, rowHeight, count, from }) {
+    if (!(Number.isInteger(from) && from >= 0 && from < count)) return null;
+    const row = Math.min(count - 1, Math.max(0, Math.floor(y / rowHeight)));
+    if (row === from) return null;
+    return { to: row, line: row < from ? row : row + 1 };
+}
+
+/**
  * Where a move puts a group (`moveInOrder`'s `beforeKey`) and the place it ends in.
  * @param {{key: string[], small: boolean}[]} all - `ord.all`
  * @param {string[]} key - the group to move
@@ -123,7 +139,7 @@ export function moveTarget(all, key, how) {
  * are the keyText of the row being dragged or just moved, which the grid knows and the row does not.
  * @param {Object} r - a row of `orderedRows`
  * @param {{total: number, shown: (share: number) => string, dragging?: ?string, moved?: ?string}} ctx
- * @returns {{classes: Object<string, boolean>, mark: ?{kind: 'custom', saved: string}, offMark: ?{by: string[]}, title: string}}
+ * @returns {{classes: Object<string, boolean>, mark: ?{kind: 'custom', saved: string}, title: string}}
  */
 export function rowDecor(r, { total, shown, dragging = null, moved = null }) {
     // a moved group says where it was put; a frozen one (a pinned anchor) says nothing of it, Freeze lists name and color already
@@ -140,9 +156,27 @@ export function rowDecor(r, { total, shown, dragging = null, moved = null }) {
     if (r.collected) title = `${RO.row.small}. ${title}`;
     if (mark) title += RO.row.custom(saved);
     if (r.off && (r.offBy || []).length) title += ` ${RO.off.offIn(r.offBy)}`;
-    return { mark, offMark: r.off ? { by: r.offBy || [] } : null, title, classes: {
+    return { mark, title, classes: {
         'cgg-row--empty': !!r.empty, 'cgg-row--off': !!r.off,
         'cgg-row--dragging': !!dragging && dragging === r.keyText, 'cgg-row--moved': !!moved && moved === r.keyText } };
+}
+
+/**
+ * What a row's eye (the on/off button) is and does, from the row alone: the one mapping the eye, the menu item and the H key read
+ * (group-eye-toggle-082.md 3). `next` is the `off` argument of `setGroupOff` when the eye is enabled; `by` names the groupings that
+ * hold the group off. null for a row that is not a group (no key: the reason rows).
+ * @param {Object} r - a row of `orderedRows`
+ * @returns {?{kind: 'on'|'off'|'inherited'|'collected', icon: 'eye'|'eye-slash', pressed: boolean, enabled: boolean, always: boolean, next: ?boolean, by: string[]}}
+ */
+export function eyeState(r) {
+    if (!r) return null;
+    if (r.collected) return { kind: 'collected', icon: 'eye', pressed: true, enabled: false, always: false, next: null, by: [] };
+    if (!r.key || !r.key.length) return null;
+    const by = r.offBy || [];
+    if (!r.off) return { kind: 'on', icon: 'eye', pressed: true, enabled: true, always: false, next: true, by: [] };
+    const own = !!(r.entry && r.entry.off === true);
+    if (own) return { kind: 'off', icon: 'eye-slash', pressed: false, enabled: true, always: true, next: false, by };
+    return { kind: 'inherited', icon: 'eye-slash', pressed: false, enabled: false, always: true, next: null, by };
 }
 
 /**

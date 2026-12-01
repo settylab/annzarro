@@ -45,6 +45,9 @@ def _open_panels_then_admin(browser, server, settled):
         until(page, "() => !localStorage.getItem('annzarro_restoring')", timeout=60)
         page.wait_for_timeout(1500)
     else:
+        # A restore in flight: hold it, as a running restore does, so the marker stands however fast this page settled (it
+        # otherwise goes 1 s after the last draw, which a slow or a fast run beats by chance)
+        page.evaluate("() => window.sessionManager.beginRestore('test')")
         assert page.evaluate("() => !!localStorage.getItem('annzarro_restoring')"), "the marker should stand"
     page.wait_for_selector('#account-links a[data-link="admin"]', timeout=30000)
     page.click('#account-links a[data-link="admin"]')

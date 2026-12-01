@@ -107,17 +107,17 @@ MARK = "\x01"
 
 
 def _menus(page, axis="color"):
-    """The axis row is built and the grouping provider is registered (a grouping is picked under layer, G-SRC)."""
+    """The axis row is built and the grouping provider is registered (a grouping is picked at the top level, last in the first select)."""
     until(page, """async ([t, a]) => { const s = document.querySelector(`${t} select.axis-type-select[data-axis="${a}"]`);
         const R = await import('/static/js/utils/source-registry.js');
-        return !!s && [...s.options].some(o => o.value === 'layer') && !!R.getSource('cell-group'); }""", [C, axis])
+        return !!s && [...s.options].some(o => o.value === 'grouping') && !!R.getSource('cell-group'); }""", [C, axis])
 
 
 def _pick(page, axis, entry, tile=C):
-    """Choose a grouping the way a user does: type layer, then the grouping in the item list under Cell groupings."""
-    if page.input_value(f'{tile} select.axis-type-select[data-axis="{axis}"]') != "layer":
-        page.select_option(f'{tile} select.axis-type-select[data-axis="{axis}"]', "layer")
-    value = f"{MARK}cell-group{MARK}{entry}"
+    """Choose a grouping the way a user does: the first select's top-level `grouping` entry, then the grouping in its item list."""
+    if page.input_value(f'{tile} select.axis-type-select[data-axis="{axis}"]') != "grouping":
+        page.select_option(f'{tile} select.axis-type-select[data-axis="{axis}"]', "grouping")
+    value = "__new_grouping__" if entry == "__new_grouping__" else f"cell-group:{entry}"
     sel = f'{tile} select.axis-column-select[data-axis="{axis}"]'
     until(page, "([s, v]) => [...document.querySelector(s).options].some(o => o.value === v)", [sel, value])
     page.select_option(sel, value)
@@ -212,18 +212,21 @@ def test_colour_by_a_grouping_from_the_menus_in_group_order_with_its_colours(pag
     _menus(page)
     for axis in ("color", "x", "y", "z"):
         _menus(page, axis)
-        shown = _options(page, "type", axis)
-        assert "cell-group" not in [v for v, _ in shown] and "Cell Grouping" not in [t for _, t in shown], (axis, shown)
-        assert "gene-score" not in [v for v, _ in shown], "a signature is picked in the item picker of a layer, not as a source"
-    # under layer, the item list ends with Cell groupings, and New grouping… ends that section
+        shown = [v for v, _ in _options(page, "type", axis)]
+        assert "cell-group" not in shown and "Cell Grouping" not in [t for _, t in _options(page, "type", axis)], (axis, shown)
+        assert "gene-score" not in shown, "a signature is picked in the item picker of a layer, not as a source"
+        assert shown == (["none"] if axis == "color" else []) + ["obs", "obsm", "obsp", "layer", "grouping"], (axis, shown)
+    # layer no longer lists the groupings; the `grouping` entry does, last, with New grouping…
     page.select_option(f'{C} select.axis-type-select[data-axis="color"]', "layer")
-    until(page, "(t) => [...document.querySelectorAll(t + ' select.axis-column-select[data-axis=\"color\"] optgroup')].some(g => g.label === 'Cell groupings')", C)
+    until(page, "(t) => !!document.querySelector(t + ' select.axis-column-select[data-axis=\"color\"] optgroup')", C)
+    headings = [h for h, _ in _items(page, "color") if h]
+    assert "Cell groupings" not in headings, headings
+    page.select_option(f'{C} select.axis-type-select[data-axis="color"]', "grouping")
+    until(page, "(t) => !!document.querySelector(t + ' select.axis-column-select[data-axis=\"color\"] optgroup')", C)
     sections = _items(page, "color")
-    headings = [h for h, _ in sections if h]
-    assert headings == ["Genes", "Gene signatures", "Cell groupings"], headings   # Gene tables is listed between the last two once there is one
     own = dict(sections)["Cell groupings"]
-    assert sorted(own[:-1]) == [[f"{MARK}cell-group{MARK}{GA}", "Grouping 1"], [f"{MARK}cell-group{MARK}{GB}", "Grouping 2 (closed)"]] \
-        and own[-1] == [f"{MARK}cell-group{MARK}__new_grouping__", "New grouping…"], "every grouping, open or closed, then New grouping…"
+    assert sorted(own) == [["cell-group:" + GA, "Grouping 1"], ["cell-group:" + GB, "Grouping 2 (closed)"]], "every grouping, open or closed"
+    assert page.evaluate("""(t) => [...document.querySelectorAll(t + ' select.axis-column-select[data-axis="color"] option')].pop().value""", C) == "__new_grouping__"
     _pick(page, "color", GA)
     _wait_legend(page, TYPES)
     assert _legend(page) == "Grouping 1", "the legend is titled by the grouping (CAT-8)"
@@ -234,11 +237,11 @@ def test_colour_by_a_grouping_from_the_menus_in_group_order_with_its_colours(pag
     assert _colour_cfg(page)["key"] == GA and _colour_cfg(page)["label"] == "Grouping 1"
     request = _computes(page)[-1]
     assert request["want"]["codes"] is True
-    # a grouping is no aggregate: no button; the layer select keeps its layer, disabled, and says why
+    # a grouping is no aggregate: no button, and no layer box (the row reads [grouping] [name])
     assert page.locator(f'{C} button.axis-agg-btn[data-axis="color"]').count() == 0
-    layer = _layer_select(page, "color")
-    assert layer["disabled"] is True and layer["title"] == "A cell grouping reads no layer." and layer["value"] == "X", layer
-    assert page.input_value(f'{C} select.axis-type-select[data-axis="color"]') == "layer"
+    assert _layer_select(page, "color")["disabled"] is True and page.is_hidden(f'{C} select.axis-key-select[data-axis="color"]')
+    assert page.input_value(f'{C} select.axis-type-select[data-axis="color"]') == "grouping"
+    assert _colour_cfg(page)["type"] == "cell-group", "the menu word is never stored"
 
 
 def test_a_grouping_on_x_is_a_categorical_axis_in_group_order_with_no_button_and_a_disabled_layer(page, served):
@@ -251,9 +254,8 @@ def test_a_grouping_on_x_is_a_categorical_axis_in_group_order_with_no_button_and
         return gd._fullLayout.xaxis._categories.map(String); }""", C)
     assert [n for n in order if n != "Not in any group"] == TYPES, order
     assert page.locator(f'{C} button.axis-agg-btn[data-axis="x"]').count() == 0
-    layer = _layer_select(page, "x")
-    assert layer["disabled"] is True and layer["title"] == "A cell grouping reads no layer.", layer
-    assert page.input_value(f'{C} select.axis-type-select[data-axis="x"]') == "layer"
+    assert page.is_hidden(f'{C} select.axis-key-select[data-axis="x"]')
+    assert page.input_value(f'{C} select.axis-type-select[data-axis="x"]') == "grouping"
 
 
 def test_picking_a_gene_after_a_grouping_enables_the_layer_again_on_the_same_layer_and_leaves_no_grouping_field(page, served):
@@ -267,11 +269,12 @@ def test_picking_a_gene_after_a_grouping_enables_the_layer_again_on_the_same_lay
     page.select_option(f'{C} select.axis-key-select[data-axis="color"]', layer)
     _pick(page, "color", GA)
     _wait_legend(page, TYPES)
-    held = _layer_select(page, "color")
-    assert held["disabled"] is True and held["value"] == layer, held
+    page.select_option(f'{C} select.axis-type-select[data-axis="color"]', "layer")
+    until(page, "(id) => window.PanelManager.getPanel(id).getConfig().color.type === 'layer'", P)
+    until(page, "(t) => { const s = document.querySelector(t + ' select.axis-column-select[data-axis=\"color\"]'); return !!s && [...s.querySelectorAll('optgroup')].some(g => g.label === 'Genes'); }", C)
     gene = [v for v, _ in dict(_items(page, "color")).get("Genes", [])][0]
     page.select_option(f'{C} select.axis-column-select[data-axis="color"]', gene)
-    until(page, "(id) => window.PanelManager.getPanel(id).getConfig().color.type === 'layer'", P)
+    until(page, "([id, g]) => window.PanelManager.getPanel(id).getConfig().color.column === g", [P, gene])
     after = _layer_select(page, "color")
     assert after["disabled"] is False and after["value"] == layer, after
     cfg = _colour_cfg(page)
@@ -283,7 +286,7 @@ def test_a_link_made_before_opens_to_the_same_plot_and_an_unrelated_edit_leaves_
     _open(page, served, {P: _plot(color=dict(old)), GA: _grouping()}, open_ids=(P, GA))
     _wait_legend(page, TYPES)
     assert [t[0] for t in _traces(page)] == TYPES
-    assert page.input_value(f'{C} select.axis-type-select[data-axis="color"]') == "layer", "the row shows layer"
+    assert page.input_value(f'{C} select.axis-type-select[data-axis="color"]') == "grouping", "the row shows grouping"
     before = _colour_cfg(page)
     assert before["type"] == "cell-group" and before["key"] == GA and before["column"] == ""
     # an edit of another axis changes nothing of the colour setting
@@ -315,9 +318,9 @@ def test_a_grouping_as_an_axis_is_a_category_axis_titled_by_it(page, served):
 def test_hover_lists_groupings_in_their_own_group_and_the_line_names_the_group(page, served):
     cfg = _plot(hoverInfo=[{"type": "obs", "key": "_index"}, by(GA)])
     _open(page, served, {P: cfg, GA: _grouping(partitionings=[CELL_TYPE, CONDITION]), GB: _grouping(GB, "Grouping 2", [CONDITION])})
-    options = page.evaluate("""(t) => [...document.querySelectorAll(t + ' select.hover-columns-select optgroup[label="Groupings"] option')]
+    options = page.evaluate("""(t) => [...document.querySelectorAll(t + ' select.hover-columns-select optgroup[label="Cell groupings"] option')]
         .map(o => [o.value, o.textContent, o.selected])""", C)
-    assert options == [[f"cell-group:{GA}", "Grouping 1", True], [f"cell-group:{GB}", "Grouping 2", False]]
+    assert options == [[f"cell-group:{GA}", "Grouping 1 (closed)", True], [f"cell-group:{GB}", "Grouping 2 (closed)", False]], "a closed grouping is marked, as in every list (T2)"
     until(page, "(t) => { const g = document.querySelector(t + ' .js-plotly-plot'); return !!(g && g.data && g.data.some(d => (d.hovertext || []).some(h => String(h).includes('Grouping 1:')))); }", C)
     lines = page.evaluate("""(t) => document.querySelector(t + ' .js-plotly-plot').data.flatMap(d => Array.from(d.hovertext || []))
         .map(h => String(h).split('<br>').find(l => l.startsWith('Grouping 1:'))).filter(Boolean)""", C)
@@ -432,8 +435,7 @@ def test_a_deleted_grouping_says_so_and_the_plot_keeps_its_setting(page, served)
     assert _tag(page) == "Grouping deleted"
     assert _colour_cfg(page)["key"] == GA, "nothing is silently reset (SHR-38)"
     until(page, """(t) => [...document.querySelectorAll(`${t} select.axis-column-select[data-axis="color"] option`)].some(o => o.textContent === 'Grouping 1 (deleted)')""", C)
-    assert _items(page, "color")[0] == ["", [[f"{MARK}cell-group{MARK}{GA}", "Grouping 1 (deleted)"]]] or \
-        [f"{MARK}cell-group{MARK}{GA}", "Grouping 1 (deleted)"] in dict(_items(page, "color")).get("", [])
+    assert ["cell-group:" + GA, "Grouping 1 (deleted)"] in dict(_items(page, "color")).get("", [])
 
 
 def test_a_loop_from_a_link_computes_nothing_and_names_the_panels(page, served):

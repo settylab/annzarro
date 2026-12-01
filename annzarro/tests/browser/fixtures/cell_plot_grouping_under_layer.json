@@ -1,0 +1,25 @@
+{
+ "note": "Cell Plot color setting as the base build (before the top-level grouping entry, 42157ed6) stores it after picking a grouping under layer; recorded by driving that build",
+ "color": {
+  "history": {
+   "none": {
+    "key": "",
+    "columns": {
+     "": ""
+    }
+   },
+   "layer": {
+    "key": "X",
+    "columns": {}
+   },
+   "cell-group": {
+    "key": "",
+    "columns": {}
+   }
+  },
+  "type": "cell-group",
+  "key": "cell-grouping-A",
+  "column": "",
+  "label": "Grouping 1"
+ }
+}

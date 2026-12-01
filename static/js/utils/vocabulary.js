@@ -816,7 +816,12 @@ const aggregation = Object.freeze({
         choose: 'Choose a grouping',
         newGrouping: `New ${word.grouping}\u2026`,
         closed: (title) => `${title} (closed)`,
-        deleted: (title) => `${title} (deleted)`
+        deleted: (title) => `${title} (deleted)`,
+        /** What a plot says once, in its status line, after "New grouping…" made an empty Cell Grouping beside it (grouping-top-level T2). */
+        made: `Made an empty Cell Grouping. Add a factor to it to see groups here.`,
+        /** After an Undo that took the row back: the grouping was edited, so it is not closed. */
+        stays: (title) => `The Cell Grouping '${title}' stays open.`,
+        undo: 'Undo'
     })
 });
 
@@ -828,7 +833,7 @@ const obspRow = Object.freeze({
     needsClick: (role) => `click a cell: its row of this matrix ${role === 'color' ? 'colors' : 'places the cells of'} the plot`
 });
 
-const sourceType = Object.freeze({ score: 'Gene score', grouping: 'Cell Grouping', groupStatTab: 'Cell groupings' });
+const sourceType = Object.freeze({ score: 'Gene score', groupStatTab: 'Cell groupings' });
 
 /** Show as table (UX 7): a plot's CSV rows as an HTML table, in every plot that offers it (count plot, Cell-Gene Plot). */
 const table = Object.freeze({
@@ -1247,10 +1252,17 @@ const orderInList = Object.freeze({
         hoverOff: (name) => `${name} (turned off)`,
         tag: 'Group off', groupOffText: (name, grouping) => `'${name}' is turned off in '${grouping}'.`,
         mark: 'off', foot: (n) => `${fmt(n)} off`,
+        eye: Object.freeze({
+            label: (name) => `Show ${name} in plots`,
+            titleOn: (name) => `Turn off ${name}: leave it out of every plot that uses the grouping (E)`,
+            titleOff: (name) => `Turn on ${name} (E)`
+        }),
         rowTitle: (name, cells, at, n) => `${name}: off, ${fmt(cells)} ${cells === 1 ? 'cell' : 'cells'} left out of plots, counts and every rest; position ${fmt(at)} of ${fmt(n)}`,
         status: (n, cells) => `${n === 1 ? '1 group' : `${fmt(n)} groups`} off (${fmt(cells)} cells)`, allOff: 'Every group is off.',
         said: Object.freeze({
             off: (name, cells) => `Turned off ${name}. Its ${fmt(cells)} cells are left out of plots, counts and every rest.`, on: (name) => `Turned on ${name}.`,
+            offEmpty: (name) => `Turned off ${name}. It has no cells now and stays off when it has cells again.`,
+            onStill: (name, by) => `Turned on ${name} here. It is still off in ${by.map((t) => `'${t}'`).join(', ')}. Turn it on there.`,
             all: (n) => (n === 1 ? '1 group turned on.' : `${fmt(n)} groups turned on.`)
         }),
         undo: Object.freeze({ off: (name) => `turn off group ${name}`, on: (name) => `turn on group ${name}`, all: 'turn all groups on' })
@@ -1279,7 +1291,7 @@ const orderInList = Object.freeze({
         more: (name) => `More for ${name}`,
         up: 'Move up', down: 'Move down', top: 'Move to top', bottom: 'Move to bottom', position: 'Move to position\u2026',
         rename: 'Rename', color: 'Set color',
-        keys: Object.freeze({ up: 'Alt+\u2191', down: 'Alt+\u2193', top: 'Alt+Home', bottom: 'Alt+End', rename: 'F2', color: 'Enter' }),
+        keys: Object.freeze({ up: 'Alt+\u2191', down: 'Alt+\u2193', top: 'Alt+Home', bottom: 'Alt+End', rename: 'F2', color: 'Enter', off: 'E' }),
         positionLabel: (name, n) => `Position of ${name}, 1 to ${fmt(n)}`,
         positionPrefix: 'Position', positionOf: (n) => `of ${fmt(n)}`, positionSave: 'Save the position', positionHint: 'Enter moves, Escape cancels.',
         titleCells: (name, cells, share, at, n) => `${name}: ${fmt(cells)} cells, ${share}; position ${fmt(at)} of ${fmt(n)}`,
@@ -1392,4 +1404,8 @@ const orderInPlots = Object.freeze({
 
 const order = Object.freeze({ ...orderInList, ...orderInPlots });
 
-export const VOCABULARY = Object.freeze({ plotOptionsWhy, values, rangeSlider, mapPicker, aggregation, definitions, plotPanel, range, view3d, word, plural, never, phrase, count, cellGene, countPlot, countSets, cellExport, progress, reasons, reference, gateRefusal, table, sourceType, valuesMenu, order, factorOrder, obspRow });
+/** What the status bar says of the legend entries a Cell Plot hides (utils/hidden-levels.js, plot-utilities/legend-levels.js). */
+const legendHide = Object.freeze({
+    notDrawn: (title) => `cells of hidden legend entries of Color${title ? ` ('${title}')` : ''} are not drawn`
+});
+export const VOCABULARY = Object.freeze({ legendHide, plotOptionsWhy, values, rangeSlider, mapPicker, aggregation, definitions, plotPanel, range, view3d, word, plural, never, phrase, count, cellGene, countPlot, countSets, cellExport, progress, reasons, reference, gateRefusal, table, sourceType, valuesMenu, order, factorOrder, obspRow });

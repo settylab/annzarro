@@ -21,8 +21,8 @@ A Cell-Gene Plot. The control row: **Groups** (1), **Mode** (2), **Color** (3), 
 
 1. Add a **Cell-Gene Plot** panel. It shows what it still needs as a checklist, **Choose groups** and **Add genes**,
    each ticked when done.
-2. **Groups**: choose **obs** and a categorical column, such as `cell_type`, or **Cell Grouping** and a grouping. The grouping list ends with
-   **New grouping…**, which opens a Cell Grouping beside the plot.
+2. **Groups**: choose **obs** and a categorical column, such as `cell_type`, or **grouping** and one of your groupings. The list is the same as a Cell Plot's, a closed grouping marked "(closed)", and ends with
+   **New grouping…**, which opens an empty Cell Grouping beside the plot and says so once, with **Undo**.
 3. **Add genes ▾**: choose a gene signature or a gene table (they are listed under their own headings, then **New
    signature…**). It becomes a section showing its genes.
 4. Add more sections the same way. The plot draws once the groups and the genes are known.
@@ -37,7 +37,7 @@ The controls are one row above the plot, in this order: **Groups** · **Mode** �
 below the plot holds **3D**, **Swap axes**, **Cluster ▾** and **Values ▾**, then at its right end **Undo** and **Plot
 Options**, in the same places as in every plot panel ({ref}`interface-toolbar`).
 
-- **Groups** is a source: **obs** with a categorical column, or **Cell Grouping** with one of your groupings. A group of the grouping that is turned off has no column ({ref}`grouping-off`), and the order of the columns is the grouping's ({ref}`grouping-order`) unless **Cluster** or **Sort groups by size** orders them.
+- **Groups** is a source: **obs** with a categorical column, or **grouping** with one of your groupings. A group of the grouping that is turned off has no column ({ref}`grouping-off`), and the order of the columns is the grouping's ({ref}`grouping-order`) unless **Cluster** or **Sort groups by size** orders them.
 - **Mode** is a drop-down with **Dots** and **Heatmap**. A heatmap has no **Size**.
 - **Color** and **Size** each read their own statistic from their own layer, and each is a layer select followed by one
   button that carries the statistic's symbol: `Color [logged ▾] [x̄]` and `Size [counts ▾] [c⁺]`. A common dot plot is

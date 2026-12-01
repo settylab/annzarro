@@ -26,6 +26,7 @@ import { createHostBinding, isVisible, panelIdOf } from './host-binding.js';
 import { registerSource, SourceUnavailable } from './source-registry.js';
 import { registerPanelSourceType, wouldLoop } from './panel-references.js';
 import { groupSources } from './group-host.js';
+import { makeEmptyGrouping } from './new-grouping.js';
 import { VOCABULARY } from './vocabulary.js';
 import { createStoreRetry } from './store-retry.js';
 import { gradedOptions } from './definitions.js';
@@ -685,10 +686,10 @@ if (typeof document !== 'undefined' && typeof document.addEventListener === 'fun
 const A = VOCABULARY.aggregation;
 const groupAggregate = {
     // the item column lists the groupings by their names; the group is the row's next select (`members`)
-    sections: () => [{ heading: A.sections.groupings, empty: 'No cell groupings yet', entries: groupingList().map((g) => {
+    sections: () => [{ heading: A.sections.groupings, empty: 'No cell groupings yet', entries: [...groupingList().map((g) => {
         menuReply(g.id);                       // its groups are asked for now, so they are there when it is picked
         return { entry: g.id, text: g.title };
-    }) }],
+    }), { entry: NEW_GROUPING, text: VOCABULARY.aggregation.groupingEntry.newGrouping, make: true }] }],
     /**
      * A grouping newly picked on a layer: the group the row had, if the grouping has one of that name, else its first; none
      * (nothing is asked) while its groups are not known yet.
@@ -922,7 +923,7 @@ registerSource({
     readsCellSubset: true,
     entities: groupingList,
     keyEntries,
-    newEntity: { value: NEW_GROUPING, run: (nextTo) => PanelManager.createPanelNextTo(GROUPING_PANEL, nextTo) || null },
+    newEntity: { value: NEW_GROUPING, run: (nextTo) => makeEmptyGrouping(nextTo) },
     subKeys: () => [],
     subKeyMenu: groupMenu,
     layerMenu,

@@ -16,6 +16,7 @@
 import { statisticColumn, MOMENT_STRIDE } from './cell-gene-model.js';
 import { canonicalStatistic } from './cell-grouping.js';
 import { STATISTIC_INFO, CELL_COUNT, statisticChoices, statisticLayerChoices, statisticPairAfter } from './group-statistics.js';
+import { DEFAULT_CLIP } from './signature-options.js';
 import { stableStringify } from './url-history.js';
 
 /** The statistic a new choice starts on, and the layer (OD 8: mean · X). */
@@ -74,12 +75,14 @@ export function thresholdOf(recipe) {
  * @param {string[]} group - the group's key
  * @param {string} layer
  * @param {number} threshold
+ * @param {?string} [transform] - 'zscore': the genes' z-scores, clipped at `clip`
+ * @param {?number} [clip] - the grouping's clip of its z-scores (a number, or null for none); the signature's default
  */
-export function genesRequest(groupingRequest, group, layer, threshold, transform = null, universe = false) {
+export function genesRequest(groupingRequest, group, layer, threshold, transform = null, clip = DEFAULT_CLIP, universe = false) {
     const body = { shape: 'genes', partitionings: groupingRequest.partitionings, small: groupingRequest.small,
         group: [...group], layer, thresholds: [threshold] };
     if (groupingRequest.sets) body.sets = groupingRequest.sets;
-    if (transform) Object.assign(body, { transform, clip: 10 });      // the signature's default clip (Q2: fixed)
+    if (transform) Object.assign(body, { transform, clip });      // the grouping's clip (Methods), the signature's default unless set
     if (universe && !transform) body.universe = true;                  // the cells of every group, for "vs. rest" (A5 P2a)
     return body;
 }
@@ -88,8 +91,10 @@ export function genesRequest(groupingRequest, group, layer, threshold, transform
  * What makes two requests of the moments the same: the grouping's key, the group, the layer and the threshold; a z-score and a
  * request for the universe are entries of their own (a reply with the universe block and one without are two entries).
  */
-export function momentsHash(groupingKey, group, layer, threshold, transform = null, universe = false) {
-    return stableStringify({ g: groupingKey, k: group, l: layer, t: threshold, ...(transform ? { z: transform } : {}), ...(universe && !transform ? { u: true } : {}) });
+export function momentsHash(groupingKey, group, layer, threshold, transform = null, clip = DEFAULT_CLIP, universe = false) {
+    // a z-score read at another clip is another request; the default clip leaves the key as it was
+    return stableStringify({ g: groupingKey, k: group, l: layer, t: threshold, ...(transform ? { z: transform } : {}),
+        ...(transform && clip !== DEFAULT_CLIP ? { c: clip } : {}), ...(universe && !transform ? { u: true } : {}) });
 }
 
 /**
@@ -228,11 +233,11 @@ export const IN_GROUP = Object.freeze(['@in']);
  * resolved on the server), the layer and the table's Expressed above. The cells shown (`subset`) are added by the groups client.
  * @param {Object} tableRequest - `serverRequest` of the one-factor grouping: its `sets` hold the table's bitset
  */
-export function memberRequest(tableRequest, layer, threshold, transform = null, universe = false) {
+export function memberRequest(tableRequest, layer, threshold, transform = null, clip = DEFAULT_CLIP, universe = false) {
     const refs = Object.keys(tableRequest.sets || {});
     if (refs.length !== 1) throw new Error('A table\'s cells are one bitset');
     const body = { shape: 'genes', sets: tableRequest.sets, member: refs[0], layer, thresholds: [threshold] };
-    if (transform) Object.assign(body, { transform, clip: 10 });      // as genesRequest: the signature's default clip
+    if (transform) Object.assign(body, { transform, clip });      // as genesRequest: the table's clip
     if (universe && !transform) body.universe = true;                  // the table's cells' universe: every cell shown (A5 P2a)
     return body;
 }

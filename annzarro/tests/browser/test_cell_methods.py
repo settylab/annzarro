@@ -15,6 +15,7 @@ counts.
 
 Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWSER=1.
 """
+import json
 import os
 
 import pytest
@@ -128,6 +129,44 @@ def test_expressed_above_redraws_the_cell_gene_plot_and_undo_restores_it(page, s
     assert page.locator(f"{TG} .cmeth__toggle .cmeth__dot").is_hidden()
 
 
+def _asks_z_at(clip):
+    """A request of the groups whose z-score features are at `clip`."""
+    def match(request):
+        if "/data/cell_groups" not in request.url or request.method != "POST":
+            return False
+        body = json.loads(request.post_data or "{}")
+        z = [f for f in (body.get("features") or []) if f.get("transform") == "zscore"]
+        return bool(z) and all(f.get("clip") == clip for f in z)
+    return match
+
+
+def test_the_clip_edited_in_the_groupings_methods_reaches_the_cell_gene_z_score_rows_and_undo_restores_ten(page, served):
+    plot = _plot(cellAxis=AXIS, sections=[{"source": S1, "rows": "genes"}], color={"stat": "zscore_mean", "layer": "logged"},
+                 size={"stat": "fraction_of_cells", "layer": "counts"})
+    _open(page, served, {P: plot, GA: _grouping(), S1: _sig(S1, "Markers", GENES[:3])}, open_ids=(P, GA))
+    _drawn(page)
+    page.wait_for_selector(f"{TG} .cgrp-controls .cmeth__toggle", timeout=30000)
+    z = [f for c in page.calls for f in (c.get("features") or []) if f.get("transform") == "zscore"]
+    assert z and all(f["clip"] == 10 for f in z), z
+    page.click(f"{TG} .cmeth__toggle")
+    page.locator(POP).wait_for(state="visible")
+    row = f"{POP} [data-param-row='clip']"
+    assert page.locator(row).is_visible() and "Used by z-score mean." in page.inner_text(row)
+    page.fill(f"{POP} [data-param='clip']", "5")
+    with page.expect_request(_asks_z_at(5)) as asked:
+        page.press(f"{POP} [data-param='clip']", "Enter")
+    until(page, "(id) => window.PanelManager.getPanel(id).getConfig().clip === 5", GA)
+    new = [f for f in (json.loads(asked.value.post_data)["features"]) if f.get("transform") == "zscore"]
+    assert new and all(f["clip"] == 5 for f in new), new
+    assert "clip" not in _config(page).get("color", {}), "nothing is written into the plot"
+    assert page.get_attribute(f"{TG} .cgrp-undo", "title") == "Undo: clip at \u00b15"
+    page.keyboard.press("Escape")
+    page.click(f"{TG} .cgrp-undo")
+    until(page, "(id) => !('clip' in window.PanelManager.getPanel(id).getConfig())", GA)
+    assert page.locator(f"{TG} .cmeth__toggle .cmeth__dot").is_hidden()
+    _drawn(page)
+
+
 def test_a_measure_with_its_own_threshold_is_unaffected(page, served):
     _plot_on_grouping(page, served, size={"stat": "fraction_of_cells", "layer": "counts", "detect_above": 0.5})
     assert "Fraction of cells (> 0.5) · counts" in _hover(page)
@@ -184,6 +223,30 @@ def test_the_cell_tables_methods_round_trip_through_its_configuration(page, serv
     # Reset to defaults takes the field out
     page.click(f"{TT} .cmeth__toggle")
     page.locator(POP).wait_for(state="visible")
+    page.click(f"{POP} .cmeth__reset")
+    until(page, "(id) => !('methods' in window.PanelManager.getPanel(id).getConfig())", T)
+
+
+def test_the_cell_tables_clip_is_in_its_methods_stored_off_its_default_and_carried_by_a_link(page, served):
+    """A Gene Plot coloured by a table's z-score mean reads the table's cells at the table's clip: the table has the same row."""
+    _open_table(page, served, {"id": T, "title": "Table 1"})
+    page.click(f"{TT} .cmeth__toggle")
+    page.locator(POP).wait_for(state="visible")
+    row = f"{POP} [data-param-row='clip']"
+    assert page.locator(row).is_visible() and "Used by z-score mean." in page.inner_text(row)
+    page.fill(f"{POP} [data-param='clip']", "4")
+    page.press(f"{POP} [data-param='clip']", "Enter")
+    until(page, "(id) => { const m = window.PanelManager.getPanel(id).getConfig().methods; return !!m && m.clip === 4; }", T)
+    page.uncheck(f"{POP} .cmeth__clipbox")
+    until(page, "(id) => { const m = window.PanelManager.getPanel(id).getConfig().methods; return !!m && m.clip === null; }", T)
+    assert "not clipped" in page.get_attribute(f"{TT} .cmeth__toggle", "title")
+    cfg = page.evaluate("(id) => JSON.parse(JSON.stringify(window.PanelManager.getPanel(id).getConfig()))", T)
+    assert cfg["methods"] == {"clip": None}
+    _open_table(page, served, {"id": T, "title": "Table 1", "methods": {"clip": None}})
+    assert page.evaluate("(id) => window.PanelManager.getPanel(id).getMethods()", T) == {"clip": None}
+    page.click(f"{TT} .cmeth__toggle")
+    page.locator(POP).wait_for(state="visible")
+    assert not page.is_checked(f"{POP} .cmeth__clipbox")
     page.click(f"{POP} .cmeth__reset")
     until(page, "(id) => !('methods' in window.PanelManager.getPanel(id).getConfig())", T)
 

@@ -594,8 +594,7 @@ function createFactors({ D, id, model, on }) {
             el('div', { class: 'az-pop-section__body' }, ...body),
             ...(kind === 'categorical' && info ? [switchFoot(i, p)].filter(Boolean) : []));
         const sections = [levelsSection];
-        // a table's two levels have no colors of their own: they are in the table or not (grey)
-        if (info && kind !== 'table') {
+        if (info) {
             sections.push(factorColorsSection({ D, p, info, kind, name: factorTitle(p, m.titleOf), commit: (next, label) => commitFactor(i, next, label) }));
         }
         return [el('div', { class: 'az-pop-options cgrp-editor' }, ...sections)];
@@ -1556,6 +1555,13 @@ const factorBody = (p) => stableStringify({ source: p.source, levels: p.levels |
             getRecipe,
             addFactor,
             undo,
+            /** Focus Add factor: where "New grouping…" from a plot leaves the user, as an empty grouping groups nothing. */
+            focusAddFactor() {
+                // "New grouping…" from a plot: an empty grouping groups nothing, and the next step is to add a factor
+                const button = _factors && _factors.addElement ? _factors.addElement.querySelector('button') : null;
+                if (button) button.focus();
+                return !!button;
+            },
             /**
              * Go to this grouping's list (U0): the panel scrolled into view and the first row of its group grid focused, at
              * once when the groups are drawn, else as soon as they are. Opening a closed panel is `focusGroupList(id)`.

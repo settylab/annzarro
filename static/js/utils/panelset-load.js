@@ -21,7 +21,8 @@ export const MODE_ICONS = {
     full: 'fa-arrow-right-to-bracket',
     current: 'fa-thumbtack',
     add: 'fa-folder-plus',
-    choose: 'fa-database'
+    choose: 'fa-database',
+    download: 'fa-download'
 };
 
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;

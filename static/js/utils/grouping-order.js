@@ -459,14 +459,15 @@ function anchorAt(list, i, { sticky = false, pin = false } = {}) {
 const shownKeys = (ord) => ord.all.filter((g) => !g.small).map((g) => g.key);
 
 /**
- * Every applying anchor rewritten to sit right after its predecessor in `list`, which reproduces `list` whatever the rest: the fallback
- * of a move that failed its check (2, step 4). Anchors that do not apply (dormant, absent) stay as they are.
+ * Every anchor with a target in the resolution (applying, or dormant by a cycle) rewritten to sit right after its predecessor in `list`,
+ * which reproduces `list` whatever the rest and cannot form a cycle: the fallback of a move that failed its check (2, step 4). An anchor
+ * dormant because its neighbour is missing from the data has no target and stays as it is.
  */
 function anchorsFollowing(anchors, laid, list) {
     const at = new Map(list.map((k, i) => [keyText(k), i]));
     return anchors.map((a) => {
         const t = keyText(a.key);
-        if (!laid.applying.has(t) || !at.has(t)) return a;
+        if (!laid.target.has(t) || !at.has(t)) return a;
         return anchorAt(list, at.get(t), { pin: a.pin === true });
     });
 }

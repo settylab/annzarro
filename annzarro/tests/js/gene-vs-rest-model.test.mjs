@@ -105,13 +105,13 @@ test('the request and the hash carry the universe only for this statistic', () =
     const grouping = { partitionings: [{ source: { type: 'obs', key: 'a' } }], small: { threshold: 10 } };
     const plain = M.genesRequest(grouping, ['c:x'], 'X', 0);
     assert.equal('universe' in plain, false);
-    const asked = M.genesRequest(grouping, ['c:x'], 'X', 0, null, true);
+    const asked = M.genesRequest(grouping, ['c:x'], 'X', 0, null, undefined, true);
     assert.equal(asked.universe, true);
     assert.deepEqual({ ...asked, universe: undefined }, { ...plain, universe: undefined });
-    assert.equal('universe' in M.genesRequest(grouping, ['c:x'], 'X', 0, 'zscore', true), false, 'a transform has none');
-    assert.notEqual(M.momentsHash('k', ['c:x'], 'X', 0, null, true), M.momentsHash('k', ['c:x'], 'X', 0));
-    assert.equal(M.momentsHash('k', ['c:x'], 'X', 0, null, false), M.momentsHash('k', ['c:x'], 'X', 0), 'a request without it keeps its hash');
-    const member = M.memberRequest({ sets: { s0: {} } }, 'X', 0, null, true);
+    assert.equal('universe' in M.genesRequest(grouping, ['c:x'], 'X', 0, 'zscore', undefined, true), false, 'a transform has none');
+    assert.notEqual(M.momentsHash('k', ['c:x'], 'X', 0, null, undefined, true), M.momentsHash('k', ['c:x'], 'X', 0));
+    assert.equal(M.momentsHash('k', ['c:x'], 'X', 0, null, undefined, false), M.momentsHash('k', ['c:x'], 'X', 0), 'a request without it keeps its hash');
+    const member = M.memberRequest({ sets: { s0: {} } }, 'X', 0, null, undefined, true);
     assert.equal(member.universe, true);
 });
 
