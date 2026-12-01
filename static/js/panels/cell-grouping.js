@@ -36,7 +36,7 @@ import { noDatasetScreenHtml } from '../utils/no-dataset-screen.js';
 import { syncControlsWithDataset } from '../utils/controls-visibility.js';
 import { UndoStack } from '../utils/gene-signature.js';
 import { normalizeGrouping, defaultLabelMaps, sourceName } from '../utils/cell-grouping.js';
-import { storedOrder, orderFromPlot, convertKeys } from '../utils/grouping-order.js';
+import { storedOrder, orderFromPlot, convertKeys, settleStoredOrder } from '../utils/grouping-order.js';
 import { sourceList as scoreSources, noteDatasetLayers, scorePairMenus, scorePairAfter, scoreStartPair } from '../utils/score-source.js';
 import { bindPairSelects } from '../utils/pair-selects.js';
 import { createMethodMenu } from '../ui/method-menu.js';
@@ -1044,10 +1044,11 @@ const factorBody = (p) => stableStringify({ source: p.source, levels: p.levels |
          * no request, since the order on screen does not change. A grouping with no reply keeps its keys until it has one.
          */
         function convertLegacyOrder() {
-            if (!_recipe.order || !Array.isArray(_recipe.order.keys)) return;
+            if (!_recipe.order) return;
             const s = shown();
             const ord = s ? groupSources().sources.orderOf(_id, s.reply) : null;
-            const out = ord ? convertKeys(_recipe, ord) : null;
+            // a list of keys becomes anchors; anchors with several first or last, or two after one group, are settled (same list)
+            const out = !ord ? null : (Array.isArray(_recipe.order.keys) ? convertKeys(_recipe, ord) : settleStoredOrder(_recipe, ord));
             if (!out) return;
             const next = { ..._recipe };
             for (const [k, v] of Object.entries(out.patch)) { if (v === undefined) delete next[k]; else next[k] = v; }
