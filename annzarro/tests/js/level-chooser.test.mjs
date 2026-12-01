@@ -6,7 +6,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-const { levelRowsOf, visibleRows, tickRows, ROWS_MAX } = await import('../../../static/js/panels/plot-utilities/level-chooser.js');
+const { levelRowsOf, visibleRows, tickRows, LEVEL_ROWS_MAX: ROWS_MAX } = await import('../../../static/js/panels/plot-utilities/level-chooser.js');
 
 const ENTRIES = { ids: ['a', 'b', 'c'], names: ['A', 'B', 'C'], colours: ['#111', '#222', null], counts: [5, 0, 2], order: [2, 0, 1] };
 
@@ -38,4 +38,12 @@ test('a search keeps the rows whose name holds it; at most ROWS_MAX are drawn an
 test('ticking and unticking write the hidden list, and an id that is no entry stays', () => {
     assert.deepEqual(tickRows(['gone', 'a'], ['a'], true), ['gone']);
     assert.deepEqual(tickRows(['gone'], ['a', 'b'], false), ['gone', 'a', 'b']);
+});
+
+test('groups that are off come last, apart, not tickable, and a search by id is the Count Plot rule only', () => {
+    const rows = levelRowsOf({ ...ENTRIES, off: [{ id: 'kz', label: 'Omega', n: 9 }] }, []);
+    assert.deepEqual(rows.map((r) => [r.id, r.off === true, r.ticked]), [['b', false, true], ['c', false, true], ['a', false, true], ['kz', true, null]]);
+    assert.equal(rows[3].n, 9);
+    assert.equal(visibleRows(rows, 'kz').rows.length, 0, 'by name only: "kz" is in no name');
+    assert.equal(visibleRows(rows, 'kz', { byId: true }).rows.length, 1);
 });

@@ -191,6 +191,11 @@ function groupSeries(id, values, names, { hover = false, ord = null, title = '' 
     if (ord && ord.rank && ord.rank.length === names.length) series.legendRank = Array.from(ord.rank);
     // one stable id a group, its key: the legend and the axes know a group by it, a name is only a label (T4)
     if (Array.isArray(values.reply.groups) && values.reply.groups.length === names.length) series.ids = values.reply.groups.map((g) => keyText(g.key));
+    // the groups turned off in the grouping, for the plot's Choose groups list (they are not drawn, so they are no entry of the plot)
+    if (ord && Array.isArray(ord.all)) {
+        const off = ord.all.filter((g) => g.off && g.index >= 0 && !g.small).map((g) => ({ id: keyText(g.key), label: g.name, n: g.n }));
+        if (off.length) series.offGroups = off;
+    }
     if (hover) series.values = hoverValues(values.codes, MISSING, names, ord);
     // the cells of a group that is off are not drawn by a plot whose colour or axis this is; a hover line only names them (rev 3, Q2)
     else {

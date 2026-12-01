@@ -24,6 +24,7 @@ import { cellGroupType } from '../../utils/cell-group-source.js';
 import { tickAll, tickNone, setRest, BINNING_SLOT, TABLE_SOURCE } from '../cell-grouping/factors.js';
 import { countLevelRows, countTick, untickEmpty, emptyTicked, visibleLevelRows, isGroupingAxis, plotLine } from './levels.js';
 import { orderSection, orderPush } from '../../ui/order-section.js';
+import { LEVEL_ROWS_MAX } from '../plot-utilities/level-chooser.js';
 import { getSource } from '../../utils/source-registry.js';
 import { isAggregate, displayTypeIn, isGroupingSetting, groupingEntry, GROUPING_ENTRY, clearSetting, applyAfter, decodeSet, encodeSet, startSet, startItem } from '../../utils/axis-aggregate.js';
 import { createPopover } from '../../ui/popover.js';
@@ -46,8 +47,8 @@ import {
 
 const C = VOCABULARY.countPlot;
 const O = VOCABULARY.order;
-/** More levels than this and the list has a search field (the rows drawn are LEVEL_ROWS_MAX of levels.js). */
-const LEVEL_ROWS_LONG = 200;
+/** More levels than this and the list has a search field (the rows drawn are the same number: plot-utilities/level-chooser.js). */
+const LEVEL_ROWS_LONG = LEVEL_ROWS_MAX;
 const V3 = C.view3d;
 const P = VOCABULARY.phrase;
 const CL = C.colour;

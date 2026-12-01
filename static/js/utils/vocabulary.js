@@ -1381,6 +1381,7 @@ const plotLevels = Object.freeze({
     cells: (n) => `${fmt(n)} ${n === 1 ? 'cell' : 'cells'}`, empty: '0 cells',
     more: (shown, total) => `${fmt(shown)} of ${fmt(total)} shown: search to find the others`,
     help: 'An unticked entry is not drawn in this plot. Names, order and colors are edited in the grouping.',
+    offHeading: order.off.levelsHeading, offIn: (title) => order.off.offIn([title]),
     openGrouping: 'Open grouping', hiddenCount: (n) => `${fmt(n)} hidden`
 });
 

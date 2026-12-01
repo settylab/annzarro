@@ -109,7 +109,7 @@ def _open_list(page):
 
 
 def _ticks(page):
-    return page.evaluate("""() => Object.fromEntries([...document.querySelectorAll("[data-popover='plot-levels'] .az-plot-levels__row")]
+    return page.evaluate("""() => Object.fromEntries([...document.querySelectorAll("[data-popover='plot-levels'] .az-plot-levels__row:not(.az-plot-levels__row--off)")]
         .map((r) => [r.querySelector('.az-plot-levels__name').textContent, r.querySelector('input').checked]))""")
 
 
@@ -187,3 +187,22 @@ def test_an_unticked_level_leaves_the_axis(page, served):
     page.click(f"{POP} .az-plot-levels__row:has-text('NK cell') input")
     until(page, "(t) => { const gd = document.querySelector(t + ' .js-plotly-plot'); return gd.data.some((d) => (d.x || []).includes && d.x.includes('NK cell')); }", C)
     assert _x_points(page)["NK cell"] == 200
+
+
+def test_a_group_that_is_off_is_listed_apart_and_cannot_be_ticked(page, served):
+    _open(page, served, {P: _plot(color=by(GA)), GA: _grouping(order={"by": "name"}, groupOverrides=[{"name": "NK cell", "key": ["c:NK cell"], "off": True}])}, open_ids=(P, GA))
+    _wait_legend(page, ["B cell"])
+    assert "NK cell" not in _hidden(page)
+    page.wait_for_selector(f"{BTN}:not([hidden])")
+    page.click(BTN)
+    page.wait_for_selector(f"{POP} .az-plot-levels__row")
+    assert "NK cell" not in _ticks(page), "no tick box for it"
+    head = page.inner_text(f"{POP} .az-plot-levels__off-head")
+    assert head == "Turned off in 'Grouping 1'", head
+    off = page.query_selector(f"{POP} .az-plot-levels__row--off")
+    assert off is not None and "NK cell" in off.inner_text() and "200" in off.inner_text()
+    assert "Off in 'Grouping 1'. Turn it on there." == off.get_attribute("title")
+    assert page.query_selector(f"{POP} .az-plot-levels__row--off input") is None
+    page.click(f"{POP} button:has-text('None')")
+    until(page, "(id) => (window.PanelManager.getPanel(id).getConfig().color.hiddenLevels || []).length === 5", P)
+    assert "c:NK cell" not in "".join(_stored(page)), "None does not write an off group"

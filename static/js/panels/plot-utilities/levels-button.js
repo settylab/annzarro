@@ -22,7 +22,13 @@ function entriesOf(data, gd) {
     if (!data || data.colorType !== 'categorical' || data.colorRanked || !Array.isArray(data.colorCategories) || !Array.isArray(data.color)) return null;
     const names = data.colorCategories;
     if (names.length < 2 || names.length > GROUP_COLOURS) return null;
-    const ids = Array.isArray(data.colorIds) && data.colorIds.length === names.length ? data.colorIds : names.slice();
+    const allIds = Array.isArray(data.colorIds) && data.colorIds.length === names.length ? data.colorIds : names.slice();
+    // a group that is off in the grouping is no entry of this plot: it is listed apart
+    const off = Array.isArray(data.colorOffGroups) ? data.colorOffGroups : [];
+    const offIds = new Set(off.map((g) => g.id));
+    const keep = allIds.map((id, i) => i).filter((i) => !offIds.has(allIds[i]));
+    if (keep.length < 2) return null;
+    const ids = keep.map((i) => allIds[i]);
     const counts = names.map(() => 0);
     const at = new Map(names.map((n, i) => [n, i]));
     for (const v of data.color) { const i = at.get(v); if (i !== undefined) counts[i]++; }
@@ -31,7 +37,9 @@ function entriesOf(data, gd) {
         if (t && t.meta === 'az-legend' && t.showlegend !== false && t.marker && typeof t.marker.color === 'string') swatch.set(legendKey(t), t.marker.color);
     }
     const colours = ids.map((id) => swatch.get(id) || null);
-    return { ids, names, counts, colours: colours.some(Boolean) ? colours : null, order: Array.isArray(data.colorLegendRank) && data.colorLegendRank.length === names.length ? data.colorLegendRank : null };
+    const rank = Array.isArray(data.colorLegendRank) && data.colorLegendRank.length === names.length ? data.colorLegendRank : null;
+    return { ids, names: keep.map((i) => names[i]), counts: keep.map((i) => counts[i]), off, colours: colours.some(Boolean) ? colours : null,
+        order: rank ? keep.map((i) => rank[i]) : null };
 }
 
 /**

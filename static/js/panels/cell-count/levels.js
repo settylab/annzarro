@@ -10,9 +10,7 @@
  */
 import { levelRows } from '../cell-grouping/factors.js';
 import { parseLevelId, RESERVED } from '../../utils/level-id.js';
-
-/** The rows drawn at most before a search is needed (UX 4.2). */
-const LEVEL_ROWS_MAX = 200;
+import { visibleRows } from '../plot-utilities/level-chooser.js';
 
 const isCategory = (id) => { const l = parseLevelId(id); return !!l && l.kind === 'category'; };
 
@@ -106,15 +104,8 @@ export function untickEmpty(p, info) {
     return withLevels(p, kept);
 }
 
-/**
- * The rows drawn: at most LEVEL_ROWS_MAX, or the ones whose label or id holds the search text.
- * @returns {{rows: Array<Object>, total: number, limited: boolean}}
- */
-export function visibleLevelRows(rows, search = '') {
-    const q = String(search || '').trim().toLowerCase();
-    const found = q ? rows.filter((r) => r.label.toLowerCase().includes(q) || r.id.toLowerCase().includes(q)) : rows;
-    return { rows: found.slice(0, LEVEL_ROWS_MAX), total: found.length, limited: found.length > LEVEL_ROWS_MAX };
-}
+/** The rows drawn (UX 4.2): the rule of the Cell Plot's list too, plot-utilities/level-chooser.js; the search holds a label or an id. */
+export const visibleLevelRows = (rows, search = '') => visibleRows(rows, search, { byId: true });
 
 /**
  * What "This plot" says of one input's order (UX 4.3), and the sentence that says it wins: the plot's own sort acts on X, its

@@ -205,7 +205,7 @@ export class SourceUnavailable extends Error {
 export function plotSeries(series) {
     if (series.type !== 'categorical') {
         return { values: series.values, type: series.type, categories: null, coverage: series.coverage, rankOf: null, ranked: false,
-            groupNames: null, colours: null, missingLabel: null, hide: null, hideInfo: null, legendRank: null, ids: null };
+            groupNames: null, colours: null, missingLabel: null, hide: null, hideInfo: null, legendRank: null, ids: null, offGroups: null };
     }
     const { codes, MISSING } = series;
     // ranked codes have no labels: each point's value is its rank, as the plot's own ranked categories are
@@ -214,5 +214,5 @@ export function plotSeries(series) {
     const values = series.values || Array.from(codes, c => (c === MISSING ? null : ranked ? c : categories[c]));
     return { values, type: 'categorical', categories, coverage: series.coverage, rankOf: series.rankOf || null,
         ranked, groupNames: series.groupNames || null, colours: series.colours || null, missingLabel: series.missingLabel || null,
-        hide: series.hide || null, hideInfo: series.hideInfo || null, legendRank: series.legendRank || null, ids: series.ids || null };
+        hide: series.hide || null, hideInfo: series.hideInfo || null, legendRank: series.legendRank || null, ids: series.ids || null, offGroups: series.offGroups || null };
 }
