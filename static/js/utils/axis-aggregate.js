@@ -91,6 +91,13 @@ export function setSections(consumer, roles, numeric = false, skipGroupings = fa
     for (const provider of aggregateProviders(consumer, roles, numeric)) {
         if (skipGroupings && provider.countEntry) continue;
         for (const section of provider.aggregate.sections()) {
+            // an entry that makes one ("New grouping…", `make`) is no member: a section of only that still says it has none
+            const members = section.entries.filter((e) => !e.make);
+            if (!members.length && section.empty && section.entries.length) {
+                out.push({ heading: section.heading, entries: [{ value: '\u0001none', text: section.empty, alt: '', disabled: true },
+                    ...section.entries.map((e) => ({ value: encodeSet(provider.type, e.entry), text: e.text, alt: e.alt || '' }))] });
+                continue;
+            }
             if (!section.entries.length) {
                 // a section that can be empty says so, in a line that is no choice, as the signatures' "New signature…" is one
                 if (section.empty) out.push({ heading: section.heading, entries: [{ value: '\u0001none', text: section.empty, alt: '', disabled: true }] });

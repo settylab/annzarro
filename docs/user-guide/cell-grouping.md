@@ -193,7 +193,7 @@ these asks the server for anything.
 (grouping-off)=
 ## Turn a group off
 
-A group's **⋯** menu has **Turn off** and **Turn on**. A group that is off **does not exist for a plot that uses the grouping**:
+Each group row has an **eye** button after its name (shown when you point at the row, and always when the group is off), the **⋯** menu has **Turn off** and **Turn on**, and **E** on a focused row does the same. A group that is off in another grouping shows a slashed eye that is greyed out: turn it on there. A group that is off **does not exist for a plot that uses the grouping**:
 its cells are not drawn, not counted, in no denominator and in no rest. The cells themselves stay in the grouping, and the
 group stays in the list, muted, with an eye mark, its cells and an empty **Share**. Turning a group off makes it custom, asks
 the server for nothing, and is one step that **Undo** takes back.
@@ -247,7 +247,7 @@ counts still re-sorts the groups you did not move.
 
 | You do | The order becomes |
 |---|---|
-| Drag a group, press **Alt+Up**, **Alt+Down**, **Alt+Home** or **Alt+End** on a focused row, or use **Move to top**, **Move to bottom** or **Move to position…** | Manual: the group takes its new place and the rule orders the others. Moving a group back to its natural place removes its place, and it is automatic again |
+| Drag a group by its grip (it takes the place of the row you drop it on, wherever in that row; a line marks the edge it ends against, and no line means a release does nothing), press **Alt+Up**, **Alt+Down**, **Alt+Home** or **Alt+End** on a focused row, or use **Move to top**, **Move to bottom** or **Move to position…** | Manual: the group takes its new place and the rule orders the others. Moving a group back to its natural place removes its place, and it is automatic again |
 | Choose **Default**, **By cells** or **By name** | That rule alone. The places you moved are kept, not used, and mark no group as custom |
 | Choose **Manual** | The places you moved apply again, over the rule that is active now |
 | Move or **Freeze** a group while a rule is active | A new manual order. The places kept from before are dropped, and the message says how many; **Undo** brings them back |
@@ -294,8 +294,14 @@ places.
 **Methods ▾** (a button in the toolbar) sets how the statistics over a group's cells are computed, for every plot
 that reads the grouping and on every layer. Plots still choose the statistic and the layer themselves; nothing here
 limits what they can pick. The pop-over lists each statistic with its definition: **Z-score mean**, **Mean**, **Fraction of
-cells**, **Mean of expressing cells**, **Sum** and **SD**. Under the two that count expressing cells sits their one parameter:
+cells**, **Mean of expressing cells**, **Sum** and **SD**. Two statistics have parameters of their own, listed under them:
 
+- **Clip at ±** (under **Z-score mean**; 10 by default, any number above 0, or off): each gene's z-score is cut at plus and
+  minus this value before the average, so one rare gene cannot dominate it. It is the Gene Signature's control, with
+  the same words ({doc}`gene-signature`). Untick the box to leave the z-scores unclipped; the number is kept for when you
+  tick it again. Only the z-score mean reads it: the Cell-Gene Plot's z-score rows and a Gene Plot coloured by a group's
+  z-score mean are asked again at the new clip. A Cell Table's **Methods ▾** has the same row for the z-score mean of
+  its cells.
 - **Expressed above** (0 by default, any number from 0 up): a cell counts as expressing when its value is above it.
   Type a number and press **Enter**, or leave the box; a value that is not a number from 0 up is refused with the
   reason and the box goes back to the value in force.
@@ -305,7 +311,7 @@ them), and every Cell-Gene Plot on the grouping reads its genes again at the new
 plot sets its own ({doc}`cell-gene-plot`). The foot of the pop-over says which plots read the grouping and with what
 ("Used by: Cell-Gene Plot 1 (mean · logged, fraction of cells · counts)"), and **Reset to defaults** puts every parameter
 back. While a parameter is not at its default the button carries a dot and its tooltip names the setting
-("expressed above 2"). **Escape**, the **×** or a click outside closes the pop-over; opening it moves nothing in the
+("expressed above 2", "clipped at ±5", "not clipped"). **Escape**, the **×** or a click outside closes the pop-over; opening it moves nothing in the
 panel.
 
 Names are made in the browser from the levels and their renames; two groups that end up with the same name get
@@ -366,10 +372,10 @@ a plot, and enter no statistic.
 
 | Where | How |
 |---|---|
-| **Cell Plot** colour, x, y, z and hover | Choose **layer**, then pick the grouping in the item list under **Cell groupings**; **New grouping…** ends that section. (Hover has its own **Groupings** list.) Colour draws one legend entry per group, in group order, with the grouping's colours, and every categorical legend option applies. The hover reads `Grouping 1: B cell \| Old` |
+| **Cell Plot** colour, x, y, z and hover | Choose **grouping**, last in the first select after obs, obsm, obsp and layer, then the grouping in the list that follows; **New grouping…** ends it. There is no layer box. (Hover has its own **Groupings** list.) Colour draws one legend entry per group, in group order, with the grouping's colours, and every categorical legend option applies. The hover reads `Grouping 1: B cell \| Old` |
 | **Cell Table** | The column chooser has a **Cell groupings** tab. The column shows each cell's group, sorts in group order and filters with **Equals** like a categorical column |
 | **Cell-Gene Plot** | As **Groups** ({doc}`cell-gene-plot`) |
-| **Cell Count Plot** | As X, Y or **Color by**: choose **layer**, then the grouping in the item list under **Cell groupings**; there is no aggregation button and the layer select is disabled. One group of it is also a set ({doc}`cell-count-plot`) |
+| **Cell Count Plot** | As X, Y or **Color by**: choose **grouping**, then the grouping or a cell table; there is no aggregation button and no layer box. One group of it is also a set ({doc}`cell-count-plot`) |
 | **Another grouping** | As a factor: its groups become the levels |
 
 A grouping chooses no statistics for the plots built on it: each plot lists every statistic and every layer itself

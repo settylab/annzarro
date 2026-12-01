@@ -254,7 +254,7 @@ The Welcome tile.
    `obsm/X_umap` columns 0 and 1, coloured by `obs/leiden` (the defaults are explained in
    {doc}`cell-and-gene-plots`).
 2. Below the new tile, the same set of cards appears again, so the next panel is always one click
-   away. It also lists every open and closed panel under **Duplicate or Reopen Panel**. Once
+   away. It also lists every open and closed panel under **Current panels**. Once
    tiles fill the window, this area has no room left; new panels then go into a split
    (below).
 
@@ -381,7 +381,7 @@ A tile header.
    chevron: it is an editor, all controls, and is always shown whole.
 3. **Split side by side** puts a new, empty pane to the right of this tile.
 4. **Split top and bottom** puts a new, empty pane below this tile.
-5. **Close** removes the tile. Its settings are kept under **Duplicate or Reopen Panel**.
+5. **Close** removes the tile. Its settings are kept under **Current panels**.
 
 The keys for these buttons are in {ref}`keyboard-shortcuts`.
 
@@ -393,7 +393,7 @@ The keys for these buttons are in {ref}`keyboard-shortcuts`.
 
    ```{figure} ../_static/screens/user-guide/ui-split-selector.png
    :class: screenshot
-   :alt: The cell plot on the left half; the right half shows "Add New Panel" with the cards of the nine panel types, and a Duplicate or Reopen Panel section.
+   :alt: The cell plot on the left half; the right half shows "Add New Panel" with the cards of the nine panel types, and a Current panels section.
 
    After Split side by side: the new pane waits for a panel type.
    ```
@@ -464,23 +464,27 @@ plot.
 
 1. Click **Close** on a tile. The neighbouring tile takes over its space.
 2. To bring it back, split any tile (**Split side by side** or **Split top and bottom**). The new
-   pane lists the closed panel under **Duplicate or Reopen Panel** with a **Closed** badge; open
-   panels are listed there too, without a badge. (When the last tile is closed, the Welcome tile
+   pane lists the closed panel under **Current panels**, in the **Closed** group; open
+   panels are listed there too, in the **Open** group. (When the last tile is closed, the Welcome tile
    shows the same list.)
 
    ```{figure} ../_static/screens/user-guide/ui-reopen.png
    :class: screenshot
-   :alt: The "Duplicate or Reopen Panel" section of a new pane, listing "Cell Plot 1" and "Gene Plot 1", the latter marked Closed, with a "Clear closed panels" button.
+   :alt: The "Current panels" section of a new pane, listing "Cell Plot 1" under Open and "Gene Plot 1" under Closed, with a "Clear closed panels" button.
 
    Gene Plot 1 was closed; Cell Plot 1 is open.
    ```
 
-3. Hover over the **Closed** badge; it changes to **Reopen**. Click it to bring the panel back
-   with all its settings, in that pane.
-4. Click anywhere else on a card to open a **copy** of that panel (a duplicate with a new
-   title). This works for open and closed panels.
-5. The small **×** on a closed card forgets that panel. A closed panel that other panels use (a signature a plot colours
-   by, a grouping a plot or table reads) asks first: the **×** turns into **Delete?** with the question under the card
+3. A click on a row takes you to that panel. On a closed panel (a dashed row, with a **Reopen**
+   button) it brings the panel back with all its settings, in that pane. On an open panel
+   (**Go to**) it scrolls to the panel's tile, outlines it for a moment and puts the keyboard
+   focus in its title; nothing is created, and the list stays open.
+4. **Duplicate** (the two squares) opens a **copy** of that panel with a new title, for an open
+   and for a closed panel. Clicking a row never makes a copy. Long names wrap to two lines and
+   are cut after that; hover the name to read all of it. Above twelve panels a group shows its
+   first twelve (**Show all**), and a filter field finds a panel by its name or type.
+5. The trash button on a closed row forgets that panel. A closed panel that other panels use (a signature a plot colours
+   by, a grouping a plot or table reads) asks first: the button turns into **Delete?** with the question under the row
    ("Delete 'T cell score'? 2 plots and 1 table use it."), and a second press deletes it. Escape, moving the focus or a few
    seconds put it back. A closed panel nothing uses is deleted at once. **Clear closed panels** forgets all
    closed panels: the first press turns the button into "Delete all N closed panels?", the second

@@ -374,6 +374,26 @@ def test_new_grouping_opens_a_grouping_beside_the_plot_and_the_row_takes_it(page
     assert _type(page, "x") == "grouping"
 
 
+def test_new_grouping_says_so_once_focuses_its_add_factor_and_undo_closes_it_while_untouched(page, served):
+    _open(page, served, cc._count(mode="bar", x=cc.CELL_TYPE, split=cc.CONDITION))
+    cc._drawn(page, "bar")
+    before = page.evaluate("() => window.PanelManager.getAllPanels().filter(p => p.getType() === 'cell-grouping').map(p => p.getId())")
+    page.select_option(f"{_row('x')} select.axis-type-select", "grouping")
+    cc._drawn(page, "bar", "c.x.source.type === 'cell-group'")
+    held = _stored(page, "x.source")
+    page.select_option(f"{_row('x')} select.axis-column-select", label="New grouping…")
+    until(page, "(n) => window.PanelManager.getAllPanels().filter(p => p.getType() === 'cell-grouping').length > n", len(before))
+    made = page.evaluate("""(known) => window.PanelManager.getAllPanels().filter(p => p.getType() === 'cell-grouping' && !known.includes(p.getId())).map(p => p.getId())[0]""", before)
+    until(page, "([id]) => { const a = document.activeElement; const t = a && a.closest ? a.closest('.tile') : null; return !!t && t.dataset.tileId === id && /Add factor/.test(a.textContent); }", [made])
+    until(page, "(s) => !!document.querySelector(s + ' .az-made-strip button')", S)
+    said = page.evaluate("(s) => { const e = document.querySelector(s + ' .az-made-strip'); return [e.getAttribute('role'), e.textContent.replace(/\\s+/g, ' ').trim()]; }", S)
+    assert said == ["status", "Made an empty Cell Grouping. Add a factor to it to see groups here. Undo"], said
+    page.click(f"{S} .az-made-strip button")
+    until(page, "([id]) => window.PanelManager.getPanel('%s').getConfig().x.source.key !== id" % CC, [made])
+    assert _stored(page, "x.source") == held
+    until(page, "(id) => !window.PanelManager.getActivePanels().some(p => p.getId() === id)", made)
+
+
 def test_a_closed_grouping_reads_closed_in_the_row(page, served):
     closed = {"id": "cell-grouping-B", "title": "Grouping 2", "version": 1, "partitionings": [cc.CONDITION]}
     cc._open(page, served, {CC: cc._count(mode="bar", x={"source": {"type": "cell-group", "key": "cell-grouping-B"}}, split=cc.CELL_TYPE),

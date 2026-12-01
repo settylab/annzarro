@@ -100,7 +100,10 @@ export function createStyleBadge() {
 /**
  * Build the buttons.
  * @param {{compact?: boolean, getCurrent?: () => {hasCurrent: boolean, currentName: string},
- *          onLoad: (mode: string) => Promise<void>|void, pageReady?: () => (Promise|null)}} opts
+ *          onLoad: (mode: string) => Promise<void>|void, pageReady?: () => (Promise|null),
+ *          download?: () => Promise<void>|void}} opts
+ *   download: when given, a last icon button writes the set as a file (it loads nothing: it needs no dataset or
+ *   page, and shows its own failure).
  *   onLoad gets the mode of the button clicked (the primary's current one for "Load").
  *   pageReady: a promise while the page is still starting (SessionManager.whenReady), null once it has; a
  *   click meanwhile shows "Loading…" on the buttons and loads when the page is ready.
@@ -109,7 +112,7 @@ export function createStyleBadge() {
  * @returns {{el: HTMLElement, update: (status: Object) => void,
  *            setReady: (promise: Promise) => void, setBusy: (busy: boolean) => void}}
  */
-export function createLoadActions({ compact = false, getCurrent = () => ({}), onLoad, pageReady = () => null }) {
+export function createLoadActions({ compact = false, getCurrent = () => ({}), onLoad, pageReady = () => null, download = null }) {
     const el = document.createElement('div');
     el.className = 'load-actions' + (compact ? ' load-actions-compact' : '');
     const primary = document.createElement('button');
@@ -127,6 +130,19 @@ export function createLoadActions({ compact = false, getCurrent = () => ({}), on
     }
     // the old name of "Add to closed panels", kept for scripts that find it
     buttons.add.classList.add('session-add-closed');
+    // Download: the set as a file, beside the other icons (it is no way to load, so loadChoices knows nothing of it)
+    let saver = null;
+    if (download) {
+        saver = iconButton('download', MODE_ICONS.download);
+        saver.classList.add('session-export');
+        setTip(saver, 'Download this panel set as a file');
+        saver.addEventListener('click', async (e) => {
+            e.stopPropagation();
+            hideTip(saver);
+            await download();
+        });
+        icons.appendChild(saver);
+    }
     el.appendChild(icons);
 
     let ready = Promise.resolve();
@@ -175,7 +191,7 @@ export function createLoadActions({ compact = false, getCurrent = () => ({}), on
     document.addEventListener('datasetChanged', onDataset);
     document.addEventListener('datasetCleared', onDataset);
 
-    const setDisabled = (value) => { [primary, ...Object.values(buttons)].forEach(b => { b.disabled = value; }); };
+    const setDisabled = (value) => { [primary, ...Object.values(buttons), ...(saver ? [saver] : [])].forEach(b => { b.disabled = value; }); };
     const click = async (button, fixedMode) => {
         if (busy) return;
         hideTip(button);
@@ -247,6 +263,8 @@ export function helpContent() {
             <li><span class="btn btn-outline-secondary btn-sm load-icon-btn"><i class="fas ${MODE_ICONS.add}"></i></span>
                 <span><b>Add panels closed</b> only adds the set's panels to the closed list; the dataset
                 and the open panels stay.</span></li>
+            <li><span class="btn btn-outline-secondary btn-sm load-icon-btn"><i class="fas ${MODE_ICONS.download}"></i></span>
+                <span><b>Download</b> writes the set as a file, without opening it.</span></li>
         </ul>
         <p><span class="session-style-badge" data-state="style">Style</span> means the set
         brings a style for plots on Default. It applies only when the set is loaded with its panels open

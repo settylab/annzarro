@@ -309,6 +309,27 @@ def test_zscore_mean_of_a_tables_cells_on_csc_draws_numpys_values_asks_nothing_a
     _wait_colours(page, _numbers("mean", MONOCYTE))
 
 
+def test_a_tables_cells_are_z_scored_at_the_tables_clip_and_its_methods_change_it(page, served):
+    """The Cell Table's Methods holds the clip of the z-score mean of its cells, as a Cell Grouping's does of its groups'."""
+    _open(page, served, {G: _plot(color=_stat(stat="zscore_mean")), TA: _table(methods={"clip": 4})})
+    page.wait_for_selector(f"{T} .dataTables_scrollBody tbody tr", timeout=30000)
+    until(page, """(t) => { const gd = document.querySelector(t + ' .js-plotly-plot');
+        return ((gd && gd.data) || []).some(d => d.marker && d.marker.color && typeof d.marker.color !== 'string' && d.marker.color.length > 1); }""", C, timeout=60)
+    z = [c for c in _genes(page) if c.get("transform") == "zscore"]
+    assert z and z[-1]["clip"] == 4 and z[-1]["member"] in z[-1]["sets"], z
+    page.click(f"{T} .cmeth__toggle")
+    page.locator(POP).wait_for(state="visible")
+    page.fill(f"{POP} [data-param='clip']", "7")
+    with page.expect_request(_computes_genes) as asked:
+        page.press(f"{POP} [data-param='clip']", "Enter")
+    body = json.loads(asked.value.post_data)
+    assert body["transform"] == "zscore" and body["clip"] == 7, body
+    with page.expect_request(_computes_genes) as asked:
+        page.uncheck(f"{POP} .cmeth__clipbox")
+    body = json.loads(asked.value.post_data)
+    assert "clip" in body and body["clip"] is None, body
+
+
 def test_zscore_mean_of_a_tables_cells_on_csr_asks_first_with_the_groups_sentence_then_draws(page, served_csr_ask):
     import re
     _open(page, served_csr_ask, {G: _plot(color=_stat(stat="zscore_mean")), TA: _table()})

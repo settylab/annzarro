@@ -367,7 +367,7 @@ number of points, AnnZarro estimates what it will need and compares it with what
 the panels already open:
 
 - **opening, duplicating or reopening a Cell Plot** (its tile in **Create New Panel** or
-  **Duplicate or Reopen** is greyed out, with the reason when you hover it);
+  **Duplicate** or **Reopen** under **Current panels** is greyed out, with the reason when you hover it);
 - **a larger subset, All, or every cell** (the dialog's sizes, above);
 - **a full-resolution image export** ({doc}`export`);
 - **a recolour or a redraw** of a plot.
@@ -405,7 +405,7 @@ Table or Gene Plot has no subset and says so.
 
 If the tab does close while drawing, nothing is drawn again by itself: the next visit (and a
 reload of that tab) shows the session on the welcome screen as **did not finish loading**, with
-**Restore with the default subset** beside **Restore** ({ref}`last-sessions`). A plot whose draw
+**Restore with the default subset** beside **Load** ({ref}`last-sessions`). A plot whose draw
 the guard had marked as risky also waits for **Draw anyway** when that session is restored. The
 browser then keeps an extra margin for plots of about that size (not for smaller ones), and a
 size whose plots ended the tab is not offered again with as many plots open. A refusal that only

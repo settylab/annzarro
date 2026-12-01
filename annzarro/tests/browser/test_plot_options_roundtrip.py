@@ -419,7 +419,7 @@ def _route(route, page, ctx, browser, root, store, scheme_to):
     before = set(page.evaluate("() => [...document.querySelectorAll('.tile[data-tile-id]')].map(t => t.dataset.tileId)"))
     mapping = {}
     for pid in pids:
-        page.evaluate("(id) => setTimeout(() => document.querySelector(`.source-panel-option[data-id='${id}']`).click(), 0)", pid)
+        page.evaluate("(id) => setTimeout(() => document.querySelector(`.source-panel-option[data-id='${id}'] .panel-duplicate-btn`).click(), 0)", pid)
         page.wait_for_function("([b]) => [...document.querySelectorAll('.tile[data-tile-id]')].some(t => !b.includes(t.dataset.tileId))",
                                arg=[sorted(before)], timeout=30000)
         now = set(page.evaluate("() => [...document.querySelectorAll('.tile[data-tile-id]')].map(t => t.dataset.tileId)"))
@@ -519,7 +519,7 @@ def test_publication_preset_opens_with_its_axes_on_another_machine(own_server, b
         assert _publication_look(page2, A) == original
         _shot(page2, f"publication-{src}-to-{dst}-link.png")
         # Duplicate, in the page the preset was applied in
-        page.evaluate("(id) => setTimeout(() => document.querySelector(`.source-panel-option[data-id='${id}']`).click(), 0)", A)
+        page.evaluate("(id) => setTimeout(() => document.querySelector(`.source-panel-option[data-id='${id}'] .panel-duplicate-btn`).click(), 0)", A)
         page.wait_for_function("(ids) => [...document.querySelectorAll('.tile[data-tile-id]')].some(t => !ids.includes(t.dataset.tileId))", arg=[A, B])
         (copy,) = set(page.evaluate("() => [...document.querySelectorAll('.tile[data-tile-id]')].map(t => t.dataset.tileId)")) - {A, B}
         page.wait_for_function(DRAWN, arg=copy, timeout=60000)

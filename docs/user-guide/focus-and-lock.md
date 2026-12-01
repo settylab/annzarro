@@ -241,8 +241,8 @@ Left: locked to H2-Q7. Right: follows the focused gene (S100a9). Same scale.
 To build it yourself:
 
 1. Make a cell plot coloured by `layer` → `kompot_de_Young_to_Old_fold_change` → "Focused gene".
-2. Click **Split side by side** in its tile header, then click the panel's card under
-   **Duplicate or Reopen Panel** in the new pane to make a copy.
+2. Click **Split side by side** in its tile header, then click **Duplicate** on the panel's row under
+   **Current panels** in the new pane to make a copy.
 3. In the first panel, click the lock in the Color row.
 4. In both panels, type `-1` in **Min** and `1` in **Max** and click **Lock Range**.
 5. Pick another gene in the header: only the unlocked panel changes.

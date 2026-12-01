@@ -1,0 +1,219 @@
+/**
+ * One row for a panel in the opener's "Current panels" (and the icon strip of a saved panel set).
+ *
+ * A row holds the type's icon, the title on two lines at most, one line that says what the panel is, and
+ * buttons. A click on the row takes you to the panel (Go to for an open one, Reopen for a closed one); making
+ * a new panel is always a button (Duplicate). Every string a person or a file chose (a title, a set's name) is
+ * set with textContent or an attribute, never as markup.
+ *
+ * The first half is pure (no document) so `node --test` holds it; the second builds the elements.
+ */
+import panelTypes from '../panels/panel-types.json' with { type: 'json' };
+
+/** Rows a group shows before "Show all". */
+// export-unused-ok: pure helper held by panel-entry.test.mjs
+export const GROUP_LIMIT = 12;
+/** The filter field appears above this many panels in all. */
+export const FILTER_FROM = 12;
+
+const FALLBACK_ICON = 'fas fa-cube';
+const TYPES = panelTypes.filter(entry => !entry.reserved && entry.released !== false);
+
+function formatType(type) {
+    return String(type || '').split('-').filter(Boolean).map(w => w[0].toUpperCase() + w.slice(1)).join(' ');
+}
+
+/**
+ * @param {string} type a panel type ("cell-plot")
+ * @returns {{label: string, icon: string}} the type's own label and icon; a cube for a type not known
+ */
+export function panelTypeInfo(type) {
+    const known = TYPES.find(entry => entry.type === type);
+    return known ? { label: known.label, icon: known.icon } : { label: formatType(type), icon: FALLBACK_ICON };
+}
+
+/**
+ * The buttons of a row, in order. The first is the row's action (the same as a click on the row).
+ * @param {{open: boolean, blocked?: string}} state `blocked` is the reason a new tile is refused (memory)
+ * @returns {Array<{id: string, label: string, icon: string, primary?: boolean, iconOnly?: boolean,
+ *   danger?: boolean, disabled?: boolean, reason?: string}>}
+ */
+// export-unused-ok: pure helper held by panel-entry.test.mjs
+export function entryActions({ open, blocked = '' }) {
+    const refuse = (action) => (blocked ? { ...action, disabled: true, reason: blocked } : action);
+    const duplicate = refuse({ id: 'duplicate', label: 'Duplicate', icon: 'fas fa-clone', iconOnly: true });
+    if (open) {
+        return [{ id: 'goto', label: 'Go to', icon: 'fas fa-arrow-right', primary: true }, duplicate];
+    }
+    return [
+        refuse({ id: 'reopen', label: 'Reopen', icon: 'fas fa-window-restore', primary: true }),
+        duplicate,
+        { id: 'delete', label: 'Delete', icon: 'fas fa-trash-alt', iconOnly: true, danger: true },
+    ];
+}
+
+/**
+ * The row's second line.
+ * @param {{short?: string, usedBy?: number, otherDataset?: boolean}} summary
+ * @returns {string}
+ */
+// export-unused-ok: pure helper held by panel-entry.test.mjs
+export function metaText({ short = '', usedBy = 0, otherDataset = false }) {
+    const parts = [short];
+    if (usedBy > 0) parts.push(`used by ${usedBy} ${usedBy === 1 ? 'panel' : 'panels'}`);
+    if (otherDataset) parts.push('other dataset');
+    return parts.filter(Boolean).join(' · ');
+}
+
+/**
+ * Open panels in the order they stand on the page; closed panels by when they were closed, the latest first,
+ * then those registered closed (from a panel set or a link) in the order they came.
+ * @param {Array<{id: string, open: boolean, pageIndex?: number, closedSeq?: number}>} entries in registration order
+ * @returns {{open: Array, closed: Array}}
+ */
+export function orderPanels(entries) {
+    const stable = (list, rank) => list.map((e, i) => [e, i])
+        .sort((a, b) => (rank(a[0]) === rank(b[0]) ? a[1] - b[1] : rank(a[0]) < rank(b[0]) ? -1 : 1))
+        .map(pair => pair[0]);
+    return {
+        open: stable(entries.filter(e => e.open), e => (Number.isFinite(e.pageIndex) ? e.pageIndex : Infinity)),
+        closed: stable(entries.filter(e => !e.open), e => (Number.isFinite(e.closedSeq) ? -e.closedSeq : Infinity)),
+    };
+}
+
+/** The ids a group shows: its first twelve, or all of them once expanded. */
+export function visibleIds(ids, expanded) {
+    return expanded ? ids.slice() : ids.slice(0, GROUP_LIMIT);
+}
+
+/** Whether a panel matches the filter text: its title, its type's label or its short line. */
+export function matchesFilter({ title = '', type = '', short = '' }, query) {
+    const q = String(query || '').trim().toLowerCase();
+    if (!q) return true;
+    return [title, panelTypeInfo(type).label, short].some(text => String(text).toLowerCase().includes(q));
+}
+
+// ---------------------------------------------------------------- elements
+
+function icon(classes) {
+    const i = document.createElement('i');
+    i.className = classes;
+    i.setAttribute('aria-hidden', 'true');
+    return i;
+}
+
+const BUTTON_CLASS = {
+    goto: 'panel-goto-btn',
+    reopen: 'panel-closed-btn',
+    duplicate: 'panel-duplicate-btn',
+    delete: 'delete-panel-btn',
+};
+
+function actionButton(action, summary) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = `pe-btn ${BUTTON_CLASS[action.id] || ''}`
+        + (action.primary ? ' pe-btn--primary' : '') + (action.iconOnly ? ' pe-btn--icon' : '')
+        + (action.danger ? ' pe-btn--danger' : '');
+    button.dataset.id = summary.id;
+    if (action.id === 'reopen') button.dataset.type = summary.type;
+    button.dataset.action = action.id;
+    // the full name is in every accessible name
+    button.setAttribute('aria-label', `${action.label} ${summary.title}`);
+    button.title = action.label;
+    button.dataset.label = action.label;
+    button.append(icon(action.icon));
+    if (!action.iconOnly) {
+        const label = document.createElement('span');
+        label.className = 'pe-btn__label';
+        label.textContent = action.label;
+        button.append(label);
+    }
+    if (action.disabled) {
+        button.disabled = true;
+        button.title = action.reason || action.label;
+    }
+    return button;
+}
+
+/**
+ * @param {{id: string, type: string, title: string, short?: string, usedBy?: number, otherDataset?: boolean,
+ *   open: boolean, blocked?: string}} summary
+ * @param {{onAction: function(string, HTMLElement): void}} handlers called with the action's id
+ * @returns {HTMLLIElement}
+ */
+export function panelEntry(summary, { onAction }) {
+    const info = panelTypeInfo(summary.type);
+    const actions = entryActions(summary);
+    const row = document.createElement('li');
+    row.className = 'panel-entry selection-panel-option source-panel-option'
+        + (summary.open ? '' : ' panel-entry--closed closed-panel');
+    row.dataset.id = summary.id;
+
+    const glyph = document.createElement('div');
+    glyph.className = 'panel-entry__icon';
+    glyph.setAttribute('role', 'img');
+    glyph.setAttribute('aria-label', info.label);
+    glyph.title = info.label;
+    glyph.append(icon(info.icon));
+
+    const text = document.createElement('div');
+    text.className = 'panel-entry__text';
+    const title = document.createElement('div');
+    title.className = 'panel-entry__title tile-type-label';
+    title.textContent = summary.title;
+    const meta = document.createElement('div');
+    meta.className = 'panel-entry__meta';
+    meta.textContent = metaText(summary);
+    text.append(title, meta);
+
+    const bar = document.createElement('div');
+    bar.className = 'panel-entry__actions';
+    bar.append(...actions.map(a => actionButton(a, summary)));
+    row.append(glyph, text, bar);
+
+    // a click on the row is the first button's action; the buttons act for themselves
+    row.addEventListener('click', (event) => {
+        if (event.target.closest('button, .memory-note, .delete-panel-question')) return;
+        const primary = actions[0];
+        if (primary.disabled) return;
+        onAction(primary.id, row);
+    });
+    bar.addEventListener('click', (event) => {
+        const button = event.target.closest('button');
+        if (!button || button.disabled) return;
+        event.stopPropagation();
+        onAction(button.dataset.action, row);
+    });
+    return row;
+}
+
+/**
+ * The icons of a saved panel set: up to `max`, each named for assistive technology, then "+N".
+ * @param {Array<{type?: string, title?: string}>} panels
+ * @param {{max?: number}} [options]
+ * @returns {DocumentFragment}
+ */
+export function panelIconStrip(panels, { max = 7 } = {}) {
+    const strip = document.createDocumentFragment();
+    const name = (p) => `${panelTypeInfo(p.type).label}: ${p.title || p.type || ''}`;
+    panels.slice(0, max).forEach((p) => {
+        const i = document.createElement('i');
+        i.className = panelTypeInfo(p.type).icon;
+        i.setAttribute('role', 'img');
+        i.setAttribute('aria-label', name(p));
+        i.title = p.title || p.type || '';
+        strip.append(i);
+    });
+    if (panels.length > max) {
+        const rest = panels.slice(max);
+        const more = document.createElement('span');
+        more.className = 'panel-preview-more';
+        more.textContent = `+${rest.length}`;
+        more.setAttribute('role', 'img');
+        more.setAttribute('aria-label', `${rest.length} more: ${rest.map(name).join(', ')}`);
+        more.title = rest.map(p => p.title || p.type || '').join('\n');
+        strip.append(more);
+    }
+    return strip;
+}

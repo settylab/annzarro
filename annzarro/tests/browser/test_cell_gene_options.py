@@ -165,7 +165,7 @@ def test_a_fresh_panel_names_its_groups_source_in_words_and_offers_its_own_defau
     _open(page, served, {P: plot, S1: _sig(S1, "Markers", GENES[:4]), GA: grouping}, open_ids=(P, S1, GA))
     until(page, "(s) => { const e = document.querySelector(s + ' .cgene-panel'); return !!e && !['empty', 'nodata'].includes(e.dataset.state); }", TP)
     shown = page.evaluate("(s) => [...document.querySelectorAll(s + ' .cgene-axis-type option')].map(o => [o.value, o.textContent])", TP)
-    assert shown == [["obs", "obs"], ["cell-group", "Cell Grouping"]], shown
+    assert shown == [["obs", "obs"], ["cell-group", "grouping"]], shown     # the option reads `grouping`, like the Cell Plot's and the Count Plot's (grouping-top-level T2)
     config = _config(page)
     assert config["color"] == {"stat": "mean", "layer": "X"} and config["size"] == {"stat": "fraction_of_cells", "layer": "X"}
     _no_lapsed(page)
