@@ -497,26 +497,48 @@ KINDS = {
                                      "sections": [{"source": "gene-signature-K5", "rows": "set"}]}),
     "cell-count": ("Cell Count Plot", {"id": "cell-count-K9", "title": "Counts K", "mode": "bar", "version": 1, "x": {"source": OBS}}),
 }
-OPEN_KINDS = ("cell-plot", "cell-table", "gene-signature")
+ALL_KINDS = tuple(KINDS)
+# the row's second line for each type, from the saved settings alone (a signature and a table are used by other panels here)
+META = {
+    "cell-plot": "X_umap · color cell_type",
+    "gene-plot": "gene_name × gene_name",
+    "cell-table": "1 column",
+    "gene-table": "1 column · used by 1 panel",
+    "gene-signature": "42 genes · used by 1 panel",
+    "gene-set": "from Genes K",
+    "cell-grouping": "cell_type",
+    "cell-gene": "Dots · 1 section · by cell_type",
+    "cell-count": "Bar · cell_type",
+}
 
 
-def _kinds_link(server):
+def _kinds_link(server, open_kinds):
     configs = {c["id"]: c for _, c in KINDS.values()}
-    return _link(server, [KINDS[k][1]["id"] for k in OPEN_KINDS], configs)
+    return _link(server, [KINDS[k][1]["id"] for k in open_kinds], configs, direction="horizontal")
 
 
-def test_details_make_nothing_and_say_what_the_saved_settings_say(browser, server):
-    page, context = _open_page(browser, _kinds_link(server), width=1400, height=1000)
+def _facts(body):
+    return body.evaluate("e => Object.fromEntries([...e.querySelectorAll('dt')].map(t => [t.textContent, t.nextElementSibling.textContent]))")
+
+
+@pytest.mark.parametrize("state", ["open", "closed"])
+def test_details_make_nothing_and_say_what_the_saved_settings_say(browser, server, state):
+    """Every type, open and then closed: the row's second line, and Details with no request and no panel made."""
+    page, context = _open_page(browser, _kinds_link(server, ALL_KINDS), width=1400, height=1000)
     try:
-        page.wait_for_function(f"document.querySelectorAll('{OPENER} .panel-entry').length === {len(KINDS)}", timeout=30000)
+        page.wait_for_function(f"document.querySelectorAll('{OPENER} .panel-entry').length === {len(KINDS)}", timeout=60000)
+        if state == "closed":
+            page.evaluate("(ids) => ids.forEach(id => window.PanelManager.closePanel(id))", [c["id"] for _, c in KINDS.values()])
+            page.wait_for_function(f"document.querySelectorAll('{OPENER} .panel-entry.closed-panel').length === {len(KINDS)}", timeout=30000)
+        for kind, (_, config) in KINDS.items():
+            assert _row(page, config["id"]).locator(".panel-entry__meta").inner_text() == META[kind], kind
         page.wait_for_load_state("networkidle")
         before = page.evaluate(PANELS)
         requests = []
         # the header's dataset info (main.js mountDatasetInfo) loads on its own schedule after the dataset opens
         page.on("request", lambda r: requests.append(r.url) if "/api/v1/datasets/info" not in r.url else None)
         for kind, (label, config) in KINDS.items():
-            row = _row(page, config["id"])
-            button = row.locator(".panel-details-btn")
+            button = _row(page, config["id"]).locator(".panel-details-btn")
             assert "fa-circle-info" in button.locator("i").get_attribute("class")
             assert config["title"] in button.get_attribute("aria-label")
             button.click()
@@ -524,9 +546,9 @@ def test_details_make_nothing_and_say_what_the_saved_settings_say(browser, serve
             body.wait_for()
             text = body.inner_text()
             assert config["title"] in page.locator("[data-popover=panel-details]").inner_text(), kind
-            facts = body.evaluate("e => Object.fromEntries([...e.querySelectorAll('dt')].map(t => [t.textContent, t.nextElementSibling.textContent]))")
+            facts = _facts(body)
             assert facts["Type"] == label, (kind, facts)
-            assert facts["State"] == ("Open" if kind in OPEN_KINDS else "Closed"), (kind, facts)
+            assert facts["State"] == ("Open" if state == "open" else "Closed"), (kind, facts)
             assert body.locator("h5", has_text="Inputs").count() == 1, (kind, text)
             assert text.rstrip().endswith("No data was loaded."), (kind, text)
             page.keyboard.press("Escape")
@@ -539,22 +561,8 @@ def test_details_make_nothing_and_say_what_the_saved_settings_say(browser, serve
         context.close()
 
 
-def test_the_second_line_is_the_summary(browser, server):
-    page, context = _open_page(browser, _kinds_link(server), width=1400, height=1000)
-    try:
-        page.wait_for_function(f"document.querySelectorAll('{OPENER} .panel-entry').length === {len(KINDS)}", timeout=30000)
-        meta = lambda pid: _row(page, pid).locator(".panel-entry__meta").inner_text()      # noqa: E731
-        assert meta("cell-plot-K1") == "X_umap · color cell_type"
-        assert meta("gene-signature-K5") == "42 genes · used by 1 panel"      # the Cell-Gene Plot reads it
-        assert meta("cell-grouping-K7") == "cell_type"
-        assert meta("cell-table-K3") == "1 column"
-        assert meta("gene-set-K6") == "from Genes K"          # a panel's title, not its id
-    finally:
-        context.close()
-
-
 def test_the_details_of_a_panel_from_a_set_name_the_set_and_its_dataset(browser, server):
-    page, context = _open_page(browser, _kinds_link(server), width=1400, height=1000)
+    page, context = _open_page(browser, _kinds_link(server, ("cell-plot",)), width=1400, height=1000)
     try:
         page.wait_for_function(f"document.querySelectorAll('{OPENER} .panel-entry').length === {len(KINDS)}", timeout=30000)
         page.evaluate("""() => { const p = window.PanelManager.getPanel('cell-table-K3');
