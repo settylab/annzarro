@@ -30,9 +30,46 @@ const clone = (v) => (v === undefined ? v : JSON.parse(JSON.stringify(v)));
  * @param {(setting: string, value: *) => void} o.notify - one `plotSettingsChanged`
  * @returns {{config: () => Object, commit: (next: Object, label: string) => string[]}}
  */
-export function createSettingsAdapter({ kind, settings, hooks, initialize, relook, notify }) {
+export function createSettingsAdapter({ kind, settings, hooks, initialize, relook, notify: tell }) {
+    // while a transaction is open the changes are held: Undo listens to them and would make a step of the drag's first preview
+    let held = null;
+    const notify = (setting, value) => { if (held) held.set(setting, value); else tell(setting, value); };
     return {
         config: () => settings,
+        /**
+         * A gesture of many changes that is one step (a slider being dragged in Plot Options, A5 V3): `preview(next)` is a commit with
+         * no step of its own (plot-undo.js observes the settings once, at the release), `commit()` ends it, `cancel()` puts back what the
+         * settings were at `begin`. The plot is drawn as the hooks draw it, at each preview.
+         */
+        transaction(label = '') {
+            const before = clone(settings);
+            let open = true;
+            held = new Map();
+            return {
+                label, before,
+                mode: () => 'live',
+                preview: (next) => { if (!open) return false; this.commit(next, label); return true; },
+                commit: () => {
+                    if (!open) return false;
+                    open = false;
+                    const sent = held;
+                    held = null;
+                    for (const [setting, value] of sent) tell(setting, value);      // one notice per setting, at the end: Undo makes one step
+                    return true;
+                },
+                cancel: () => {
+                    if (!open) return false;
+                    open = false;
+                    held = null;
+                    this.commit(before, label);
+                    // exactly what it was: `initialize` fills the defaults a plot stores, and a key that was absent stays absent (a saved link
+                    // or session stores the settings as they are)
+                    for (const k of Object.keys(settings)) if (!(k in before)) delete settings[k];
+                    for (const k of Object.keys(before)) if (!same(settings[k], before[k])) settings[k] = clone(before[k]);
+                    return true;
+                }
+            };
+        },
         commit(next, label = '') {
             const differs = (f) => !same(readField(next, f, kind), readField(settings, f, kind))
                 || (f.unlinkedPath && readMargins(next, f, kind).unlinked !== readMargins(settings, f, kind).unlinked)

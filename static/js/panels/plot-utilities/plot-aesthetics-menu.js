@@ -22,6 +22,7 @@ import { showPointStyle } from './panel-ui-update.js';
 import { registerPresets } from './aesthetics-kinds.js';
 import { mountPlotOptions } from './options-popover.js';
 import { createSettingsAdapter } from './plot-aesthetics-adapter.js';
+import { holdUndo } from './plot-undo.js';
 /**
  * Plot Aesthetics Menu
  * 
@@ -121,6 +122,14 @@ export function createAestheticsMenu(id, menuButton, container, plotContainer, s
     anchor: menuButton, kind, panelId: id, noFollow: true,
     config: () => settings,
     commit: (next, label) => { adapter.commit(next, label); options.update(); showPointStyle(id, settings); },
+    // a slider dragged in Plot Options: previews drawn live, one step at the release (plot-undo.js observes the settings then)
+    transaction: (label) => {
+      const tx = adapter.transaction(label);
+      holdUndo(id, true);
+      const release = (ok, keep) => { holdUndo(id, false, keep); options.update(); return ok; };
+      return { ...tx, preview: (next) => { const ok = tx.preview(next); options.update(); return ok; },
+        commit: () => release(tx.commit(), true), cancel: () => release(tx.cancel(), false) };
+    },
     replace: (next) => { Object.assign(settings, next); },
     sectionKey: (sec) => sec.replace(/^panel:/, ''),
     // the kinds' own groups; the point size is the panel's row (listeners.js), moved in while the pop-over is open
