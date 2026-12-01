@@ -37,6 +37,7 @@
  * It touches no DOM until init(): a closed plot restored from a link or a panel set is constructed and never
  * initialised, and computes nothing (PER-5).
  */
+import { makeEmptyGrouping, announceMade, settleMade } from '../utils/new-grouping.js';
 import { legacyFont } from '../utils/fonts.js';
 import { PanelManager } from '../panel-manager.js';
 import { DataManager } from '../data-manager.js';
@@ -705,6 +706,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
             _config = normalizeCellGene(JSON.parse(step.before[0])).config;
             _message = `Undone: ${step.label}.`;
             changed();
+            settleMade(_id, _config);          // a grouping this plot made, that the config no longer names, closes while it is untouched
             return true;
         }
 
@@ -782,8 +784,10 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
         }
 
         function newGrouping() {
-            const panel = PanelManager.createPanelNextTo(GROUPING_TYPE, _id);
-            if (panel) setAxis({ type: GROUP_AXIS, key: panel.getId() });
+            const panel = makeEmptyGrouping(_id);
+            if (!panel) return;
+            setAxis({ type: GROUP_AXIS, key: panel.getId() });
+            announceMade(_id, () => undo());
         }
 
         function addGenesFrom(id) {
@@ -1086,7 +1090,8 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
         }
 
         function controlsModel() {
-            const all = PanelManager.getAllPanels().filter((p) => typeOf(p) === GROUPING_TYPE).map((p) => ({ id: p.getId(), title: p.getTitle() }));
+            const open = new Set(PanelManager.getActivePanels().map((p) => p.getId()));
+            const all = PanelManager.getAllPanels().filter((p) => typeOf(p) === GROUPING_TYPE).map((p) => ({ id: p.getId(), title: p.getTitle(), open: open.has(p.getId()) }));
             return {
                 axis: _config.cellAxis || null,
                 choices: axisChoices({ structure: structureRead(), self: _id, groupings: all, loops: wouldLoop }),

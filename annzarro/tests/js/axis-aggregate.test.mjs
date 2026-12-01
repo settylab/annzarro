@@ -91,9 +91,10 @@ test('a layer after the user moved it: the aggregation moves only when it became
 test('a Gene Plot lists cell groupings and cell tables, each section with a line of its own when it has no entry', () => {
     const sections = A.setSections('gene-plot', ['x']);
     assert.deepEqual(sections.map((g) => g.heading), ['Cell groupings', 'Cell tables']);
-    assert.deepEqual(sections.map((g) => g.entries.map((e) => [e.text, e.disabled === true])), [[['No cell groupings yet', true]], [['No cell tables yet', true]]]);
+    assert.deepEqual(sections.map((g) => g.entries.map((e) => [e.text, e.disabled === true])), [[['No cell groupings yet', true], ['New grouping\u2026', false]], [['No cell tables yet', true]]]);
     // the line is no choice: its value stands for no set
     for (const g of sections) assert.equal(A.decodeSet(g.entries[0].value), null);
+    assert.ok(A.decodeSet(sections[0].entries[1].value), 'New grouping\u2026 is a choice: the provider makes one beside the plot');
     // a Cell Plot lists signatures and gene tables, then its own cell groupings last (G-SRC); never the Gene Plot's cell tables
     const headings = A.setSections('cell-plot', ['x']).map((g) => g.heading);
     assert.equal(headings[headings.length - 1], 'Cell groupings');

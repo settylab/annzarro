@@ -55,7 +55,7 @@ export function axisChoices({ structure, self, groupings, loops }) {
         obs: categoricalColumns(structure),
         groupings: groupings.map((g) => {
             const disabled = !!loops(self, g.id);
-            return { id: g.id, title: g.title, disabled, reason: disabled ? loopReason(g.title, 'plot') : null };
+            return { id: g.id, title: g.title, open: g.open !== false, disabled, reason: disabled ? loopReason(g.title, 'plot') : null };
         })
     };
 }
@@ -234,7 +234,7 @@ export function createControls({ D, model, on, sections, addGenes }) {
 
     const axisType = el('select', { class: 'form-select form-select-sm cgene-axis-type', aria: { label: 'Groups: source type' },
         on: { change: () => { typeShown = axisType.value; paintKeys(); } } });
-    options(D, axisType, [{ value: 'obs', label: 'obs' }, { value: GROUP_AXIS, label: VOCABULARY.sourceType.grouping }]);
+    options(D, axisType, [{ value: 'obs', label: 'obs' }, { value: GROUP_AXIS, label: VOCABULARY.aggregation.groupingEntry.entry }]);
     const axisKey = el('select', { class: 'form-select form-select-sm cgene-axis-key', aria: { label: `Groups: column or ${VOCABULARY.word.grouping}` },
         on: { change: onKey } });
 
@@ -294,11 +294,11 @@ export function createControls({ D, model, on, sections, addGenes }) {
             for (const c of m.choices.obs) axisKey.appendChild(el('option', { value: c, text: c }));
         } else {
             for (const g of m.choices.groupings) {
-                const o = el('option', { value: g.id, text: g.title, title: g.reason || undefined });
+                const o = el('option', { value: g.id, text: g.open === false ? VOCABULARY.aggregation.groupingEntry.closed(g.title) : g.title, title: g.reason || undefined });
                 if (g.disabled) o.disabled = true;
                 axisKey.appendChild(o);
             }
-            axisKey.appendChild(el('option', { value: NEW_GROUPING, text: 'New grouping…' }));
+            axisKey.appendChild(el('option', { value: NEW_GROUPING, text: VOCABULARY.aggregation.groupingEntry.newGrouping }));
         }
         if (chosen && ![...axisKey.options].some((o) => o.value === chosen)) {
             axisKey.insertBefore(el('option', { value: chosen, text: `${chosen} (not in this dataset)` }), axisKey.firstChild);

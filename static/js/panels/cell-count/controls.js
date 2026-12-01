@@ -14,6 +14,7 @@
  * plot-utilities `setupAxisSelector`, with the same focus following and lock for `layer` and `obsp` (CNT-17), and the
  * providers a cell plot lists (a gene score, a grouping).
  */
+import { announceMade } from '../../utils/new-grouping.js';
 import { VOCABULARY } from '../../utils/vocabulary.js';
 import { sourceName } from '../../utils/cell-grouping.js';
 import { arrangementShown, binsRange, binSpacingOf, splitUsed, measureThreshold } from '../../utils/count-plot-model.js';
@@ -241,6 +242,7 @@ export function createControls({ D, id, model, on }) {
                 if (!next) { setup(); return; }
                 setup();
                 apply(sourceFromSetting(s));
+                if (next.made) announceMade(id, () => on.undo());       // "New grouping…": said once, with Undo
                 return;
             }
             if (row.column.__aggregate) {

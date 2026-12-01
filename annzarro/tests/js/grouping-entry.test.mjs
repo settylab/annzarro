@@ -113,3 +113,37 @@ test('7. a Cell Plot lists no grouping under layer; a Gene Plot still does', () 
     assert.ok(!headings('cell-plot', true).includes('Cell groupings'));
     assert.ok(headings('gene-plot', false).includes('Cell groupings'));
 });
+
+// ------------------------------------------------------------------------------------------------ T2: one list, "New grouping…"
+
+test('8. New grouping…: the grouping is made beside the plot, remembered with its first state, and closes on a plot Undo only while untouched', async () => {
+    panels.length = 0;
+    const closed = [];
+    const made = { id: 'cell-grouping-N', title: 'Cell Grouping 3', recipe: { partitionings: [] }, focused: 0 };
+    const fake = { getId: () => made.id, getType: () => 'cell-grouping', getTitle: () => made.title, getRecipe: () => made.recipe, focusAddFactor: () => { made.focused += 1; } };
+    globalThis.PanelManager = { ...globalThis.PanelManager, createPanelNextTo: (type, nextTo) => { assert.equal(type, 'cell-grouping'); assert.equal(nextTo, 'plot-1'); panels.push(fake); return fake; },
+        getPanel: (id) => panels.find((p) => p.getId() === id) || null, closePanel: (id) => { closed.push(id); } };
+    const N = await import('../../../static/js/utils/new-grouping.js');
+    const panel = N.makeEmptyGrouping('plot-1');
+    assert.equal(panel, fake);
+    assert.equal(made.focused, 1, 'focus goes to Add factor');
+    // the plot's config still names it: the step stands, nothing closes
+    assert.deepEqual(N.settleMade('plot-1', { color: { type: 'cell-group', key: made.id } }), { closed: [], stays: [] });
+    assert.deepEqual(closed, []);
+    // undone while untouched: closed
+    assert.deepEqual(N.settleMade('plot-1', { color: { type: 'none' } }), { closed: ['Cell Grouping 3'], stays: [] });
+    assert.deepEqual(closed, ['cell-grouping-N']);
+    // edited: a plot's Undo never closes it
+    made.recipe = { partitionings: [{ source: { type: 'obs', key: 'cell_type' } }] };
+    N.makeEmptyGrouping('plot-1');
+    made.recipe = { partitionings: [{ source: { type: 'obs', key: 'cell_type' } }, { source: { type: 'obs', key: 'x' } }] };
+    assert.deepEqual(N.settleMade('plot-1', { color: { type: 'none' } }), { closed: [], stays: ['Cell Grouping 3'] });
+    assert.deepEqual(closed, ['cell-grouping-N'], 'still only the first one was closed');
+});
+
+test('9. the Gene Plot section ends with New grouping…, which a Cell Plot row does not list under layer', () => {
+    panels.length = 0;
+    const own = A.setSections('gene-plot', ['x']).find((s) => s.heading === 'Cell groupings').entries;
+    assert.equal(own[own.length - 1].text, 'New grouping…');
+    assert.ok(A.decodeSet(own[own.length - 1].value));
+});

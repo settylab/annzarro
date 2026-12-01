@@ -1,5 +1,6 @@
 import { getSource } from '../../utils/source-registry.js';
-import { settleQuietly } from './plot-undo.js';
+import { settleQuietly, undoPlot } from './plot-undo.js';
+import { announceMade } from '../../utils/new-grouping.js';
 import { isAggregate, isGroupingSetting, groupingEntry, GROUPING_ENTRY, clearSetting, applyAfter, decodeSet, encodeSet, startSet, startItem } from '../../utils/axis-aggregate.js';
 import { updateColorSliderUI, setupAxisSelector, sayPair, takeSubKey, showDropdownLoading, defaultAxisType, focusedOptionLabel,
     colorSliderValue, showColorBound, showPointStyle, showScalePreview, colorBoundText, showCenterButton } from './panel-ui-update.js';
@@ -1279,7 +1280,11 @@ function setupAxisSelectorListeners(
     if (this.__aggregate && this.__row && this.__row.use.grouping && isGroupingSetting(settings[axis])) {
       // the item select of the `grouping` entry: a grouping, or "New grouping…" (it opens beside this plot and the row takes it)
       const taken = groupingEntry().pick(settings[axis], jQuery(this).val(), id, { tables: !!this.__row.use.tables });
-      refillRow(axis).then(() => { if (taken) handleAxisUpdate(axis, plotType); });
+      refillRow(axis).then(() => {
+        if (!taken) return;
+        handleAxisUpdate(axis, plotType);
+        if (taken.made) announceMade(id, () => undoPlot(id));        // "New grouping…": said once, with Undo
+      });
       return;
     }
     if (this.__aggregate) {
@@ -1288,6 +1293,7 @@ function setupAxisSelectorListeners(
       const touched = this.__touched;
       this.__touched = null;
       const picked = jQuery(this).val();
+      let madeHere = false;
       if (touched === 'agg' || touched === 'member' || isAggregate(s) || decodeSet(picked)) {
         let said = '';
         const layer = $container.find(`.axis-key-select[data-axis="${axis}"]`).val();
@@ -1303,9 +1309,10 @@ function setupAxisSelectorListeners(
             value = made ? encodeSet(d.type, made.getId()) : '';
           }
           if (value) startSet(s, value, layer);
+          madeHere = !!value && !!maker && d.entry === maker.value;
         }
         else startItem(s, layer, picked);
-        refillRow(axis).then(() => { sayPair(this, said); handleAxisUpdate(axis, plotType); });
+        refillRow(axis).then(() => { sayPair(this, said); handleAxisUpdate(axis, plotType); if (madeHere) announceMade(id, () => undoPlot(id)); });
         return;
       }
     }

@@ -46,6 +46,7 @@ import { GROUP_COLOURS, grouped, groupOf, groupLegendLabel } from './categories.
 import { VOCABULARY } from './vocabulary.js';
 import { hiddenCells, offIndexes } from './group-shown-codes.js';
 import { createGroupTable } from '../panels/cell-grouping/table-column.js';
+import { makeEmptyGrouping } from './new-grouping.js';
 import { NEW_GROUPING, GROUP_PREFIX, TABLE_TYPE, groupValue, groupingContent, parseEntry, firstFor, enter as enterEntry, pick as pickEntry } from './grouping-entry.js';
 
 const W = VOCABULARY.word;
@@ -654,10 +655,10 @@ if (typeof document !== 'undefined' && typeof document.addEventListener === 'fun
  * marked, so the plot still has it).
  */
 function groupHoverOptions(kept) {
-    const out = groupingList().map((g) => ({ value: groupValue(g.id), label: g.title }));
+    const out = groupingList().map((g) => ({ value: groupValue(g.id), label: g.open ? g.title : VOCABULARY.aggregation.groupingEntry.closed(g.title) }));
     for (const value of kept) {
         if (typeof value === 'string' && value.startsWith(GROUP_PREFIX) && !out.some((o) => o.value === value)) {
-            out.push({ value, label: `${value.slice(GROUP_PREFIX.length)} (deleted)` });
+            out.push({ value, label: VOCABULARY.aggregation.groupingEntry.deleted(value.slice(GROUP_PREFIX.length)) });
         }
     }
     return out;
@@ -728,7 +729,7 @@ const countEntry = {
     parse: parseEntry,
     /** The source of the grouping panel made beside `nextTo` ("New grouping…"), or null. */
     make(nextTo) {
-        const made = PanelManager.createPanelNextTo(GROUPING_PANEL, nextTo);
+        const made = makeEmptyGrouping(nextTo);
         return made ? { type: GROUP_TYPE, key: made.getId() } : null;
     },
     /** The source a row takes on switching to the entry: the one it held last (`history`), else the first grouping, else the first table; with none, a grouping with no key. */
@@ -762,13 +763,13 @@ registerSource({
     paletteLabel: VOCABULARY.phrase.ownColors(W.grouping),
     entities: groupingList,
     keyEntries: groupKeyEntries,
-    newEntity: { value: NEW_GROUPING, run: (nextTo) => PanelManager.createPanelNextTo(GROUPING_PANEL, nextTo) || null },
+    newEntity: { value: NEW_GROUPING, run: (nextTo) => makeEmptyGrouping(nextTo) },
     subKeys: () => [],
     load: loadForPlot,
     loadLarge: loadLargeForPlot,
     cost,
     hover: {
-        group: GROUPINGS,
+        group: VOCABULARY.aggregation.sections.groupings,
         options: groupHoverOptions,
         valueOf: (setting) => groupValue(setting.key),
         parse: (value) => ({ key: value.slice(GROUP_PREFIX.length) }),
