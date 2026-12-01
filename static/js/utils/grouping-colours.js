@@ -11,7 +11,8 @@
  *      `uns.<key>_colors`, which the server sends when there are at least as many as categories) when they are all
  *      valid; a binned factor takes viridis sampled over its bins in order; any other the app's group colours in level
  *      order (the ten largest in ten clearly different colours, then golden-angle hues, repeating past 64).
- * A reserved level (other, small, missing, zero, in, out) has no colour: the consumer draws its theme's grey.
+ * A reserved level (other, small, missing, zero) has no colour: the consumer draws its theme's grey. A table factor's `in`
+ * and `out` are ordinary levels: palette colours in level order (in first), overridable like any level's.
  *
  * A grouping (`groupingColours`), by priority for each group:
  *   1. the `color` of the `recipe.groupOverrides` entry named as the group's generated name (cell-grouping.js
@@ -35,7 +36,8 @@ export const NO_COLOUR = '#969696';
 
 const SEQUENTIAL = 'viridis';
 const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
-const isReserved = (id) => { const level = parseLevelId(id); return !!level && level.kind === 'reserved'; };
+const COLOURED = new Set([RESERVED.in, RESERVED.out]);
+const isReserved = (id) => { const level = parseLevelId(id); return !!level && level.kind === 'reserved' && !COLOURED.has(id); };
 const valid = (colour) => isColourString(colour);
 
 /** `n` colours of a named palette, or null when the name is not one this build knows. */

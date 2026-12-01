@@ -97,7 +97,7 @@ export function sampleIndices(n, cap, seed = SAMPLE_SEED) {
  * shown. Cells outside the density's range are loaded and not drawn, so the numbers can differ and each says what it is.
  */
 export function pointsNote(drawn, loaded, total) {
-    return loaded < total ? W.sample(drawn, loaded, total) : W.all(drawn, total);
+    return (loaded < total ? W.sample(drawn, loaded, total) : W.all(drawn, total)) + W.above;
 }
 
 /** Why the layer cannot be drawn: `{kind: 'too_many', total, limit}` or `{kind: 'source', input}`. */

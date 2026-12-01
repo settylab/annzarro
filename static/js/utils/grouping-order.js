@@ -204,6 +204,7 @@ export function groupingOrder(recipe, reading, names, extra = {}) {
     }
     // a legacy list names groups, and an applying anchor makes its group known: either puts a group the data lacks in the list
     const listOnly = [];
+    const onlyAnchor = new Set();     // empty groups the data lacks that are known only through their anchor: without it they are gone
     if (legacy) {
         for (const key of order.keys) {
             const before = found.size;
@@ -211,7 +212,11 @@ export function groupingOrder(recipe, reading, names, extra = {}) {
             if (found.size > before) listOnly.push(key);
         }
     } else if (manualIn) {
-        for (const a of order.anchors) add(a.key);
+        for (const a of order.anchors) {
+            const before = found.size;
+            add(a.key);
+            if (found.size > before) onlyAnchor.add(keyText(a.key));
+        }
     }
     // every entry with a key places its group; one that a group with cells has is that group's, and `add` skips it
     for (const o of overrides) if (Array.isArray(o.key)) add(o.key);
@@ -345,9 +350,10 @@ export function groupingOrder(recipe, reading, names, extra = {}) {
     const offOnes = all.filter((g) => g.off);
     status = { ...status, stored: manual ? anchors.length : (order ? 1 : 0), groups: bodies.length, empty: empties.length, small: small.length > 0,
         offGroups: offOnes.filter((g) => g.index >= 0).length, offCells: offOnes.reduce((sum, g) => sum + g.n, 0) };
+    for (const t of [...onlyAnchor]) if (entryByKey.has(t)) onlyAnchor.delete(t);
     const baseUnder = (r) => ruleSequence({ rule: r.rule || null, reverse: r.reverse === true, known: true }).sequence;
     return { groups: groupsIndex, rank, all, drawn: all.filter((g) => !g.off), off: new Set(offOnes.map((g) => keyText(g.key))), levels, status,
-        base: base.sequence, baseUnder, order: effective, resolution: laid };
+        base: base.sequence, baseUnder, onlyAnchor, order: effective, resolution: laid };
 }
 
 /**
@@ -453,14 +459,15 @@ function anchorAt(list, i, { sticky = false, pin = false } = {}) {
 const shownKeys = (ord) => ord.all.filter((g) => !g.small).map((g) => g.key);
 
 /**
- * Every applying anchor rewritten to sit right after its predecessor in `list`, which reproduces `list` whatever the rest: the fallback
- * of a move that failed its check (2, step 4). Anchors that do not apply (dormant, absent) stay as they are.
+ * Every anchor with a target in the resolution (applying, or dormant by a cycle) rewritten to sit right after its predecessor in `list`,
+ * which reproduces `list` whatever the rest and cannot form a cycle: the fallback of a move that failed its check (2, step 4). An anchor
+ * dormant because its neighbour is missing from the data has no target and stays as it is.
  */
 function anchorsFollowing(anchors, laid, list) {
     const at = new Map(list.map((k, i) => [keyText(k), i]));
     return anchors.map((a) => {
         const t = keyText(a.key);
-        if (!laid.applying.has(t) || !at.has(t)) return a;
+        if (!laid.target.has(t) || !at.has(t)) return a;
         return anchorAt(list, at.get(t), { pin: a.pin === true });
     });
 }
@@ -535,6 +542,8 @@ function placeGroup(recipe, ord, key, beforeKey, opts = {}) {
             // the group the user moved is custom, even when the anchors of the groups that sat after it carry the move: its own anchor
             // goes only when it had one (moving back to its natural place) or when no anchor is left at all
             if (t === text && !mine && next.length > 1) continue;
+            // a group with no cell and nothing else saved is known by its anchor alone: without it the group is gone, not "natural"
+            if (ord.onlyAnchor.has(t)) continue;
             const without = next.filter((_, k) => k !== i);
             if (gives(ord, without, moved)) { next = without; again = true; }
         }

@@ -7,6 +7,7 @@ import { newPanelCheck, refusalText, freshProbes, bindingLabel, MEMORY_EVENT } f
 import { lastSessionElement } from './utils/last-session-card.js';
 import { createLoadActions, createDatasetBadge, createStyleBadge } from './panelset-load-ui.js';
 import { notify } from './utils/notify.js';
+import { panelSetDayText } from './utils/panelset-date.js';
 import { onDefault } from './utils/session-style.js';
 import { keptInUse, usersOf, dependsOn } from './utils/panel-references.js';
 import { deleteInUseText } from './utils/panel-users.js';
@@ -990,6 +991,10 @@ export class SelectionTile {
           className: 'session-item',
           restore: (opts) => sm.restoreLastSession(session.entry.key, opts),
           forget: () => sm.deleteLastSession(session.entry.key),
+          status: sm.getPanelSetStatus(session.entry.session),
+          getCurrent: () => (sm.getCurrentDatasetInfo ? sm.getCurrentDatasetInfo() : {}),
+          pageReady: () => (sm.isReady && !sm.isReady() ? sm.whenReady() : null),
+          download: () => sm.downloadLastSession(session.entry.key, session.lastIndex || 0),
           done: () => { if (this.variant != "welcome") this.remove(); }
         });
       }
@@ -1021,7 +1026,7 @@ export class SelectionTile {
               `<span class="autosave-indicator" style="margin-left: 8px;">Auto</span>` 
               : ''}
           </div>
-          <div class="session-date">${new Date(session.timestamp).toLocaleDateString()}</div>
+          <div class="session-date">${escapeHtml(panelSetDayText(session.timestamp))}</div>
           <div class="session-dataset-row"><div class="session-dataset truncate-text" title="${safeDataset}">${safeDataset}</div></div>
         </div>
         ${panelPreview}
@@ -1052,6 +1057,10 @@ export class SelectionTile {
             } finally {
               if (item.isConnected) actions.setBusy(false);
             }
+          },
+          download: async () => {
+            const result = sessionManager && sessionManager.exportSession ? await sessionManager.exportSession(session.name) : null;
+            if (result && result.status !== 'success') notify('Panel set not downloaded', result.message, 'error');
           }
         });
         item.appendChild(actions.el);

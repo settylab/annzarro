@@ -1039,3 +1039,88 @@ test('a level hidden as a small group has cells and is no empty group; a level w
     assert.deepEqual(keysIn(ord), ['c:A', 'c:C'], 'B (5 cells, hidden) is not a group of any kind; C has no cell');
     assert.deepEqual(ord.all.map((g) => g.index), [0, -1]);
 });
+
+// ---- a drop lands where the line was (drag-placement-fix-082.md 5.1) ----
+
+const DM = await import('./helpers/drag-model.mjs');
+
+test('a drop lands on the row under the pointer in every state', () => {
+    let states = 0, moves = 0;
+    for (const s of DM.states()) {
+        states++;
+        const before = DM.seq(DM.ordOf(s.recipe, s.rd));
+        const count = before.length;
+        for (let from = 0; from < count; from++) {
+            for (let y = 0; y < count * DM.ROW; y += 7) {
+                const slot = DM.dropSlot({ y, rowHeight: DM.ROW, count, from });
+                if (!slot) { assert.equal(Math.floor(y / DM.ROW), from, `y ${y} does nothing only on the dragged row`); continue; }
+                moves++;
+                assert.equal(slot.to, Math.floor(y / DM.ROW), 'the row under the pointer');
+                const r = DM.move(s.recipe, s.rd, from, slot.to);
+                const want = DM.expectMove(before, from, slot.to);
+                assert.deepEqual(DM.seq(DM.ordOf(r.recipe, s.rd)), want,
+                    `rows ${before} anchors ${JSON.stringify(s.anchors)} rule ${JSON.stringify(s.rule)}: row ${from} dropped at y ${y}`);
+            }
+        }
+    }
+    assert.ok(states > 100000 && moves > 1000000, `${states} states, ${moves} moves`);
+});
+
+test('every from/to pair moves exactly one row, in every state (a guard)', () => {
+    for (const s of DM.states()) {
+        const before = DM.seq(DM.ordOf(s.recipe, s.rd));
+        for (let from = 0; from < before.length; from++) for (let to = 0; to < before.length; to++) {
+            if (from === to) continue;
+            const r = DM.move(s.recipe, s.rd, from, to);
+            assert.deepEqual(DM.seq(DM.ordOf(r.recipe, s.rd)), DM.expectMove(before, from, to),
+                `rows ${before} anchors ${JSON.stringify(s.anchors)} rule ${JSON.stringify(s.rule)}: ${from} to ${to}`);
+        }
+    }
+});
+
+test('the operator\'s Direction list: up first and pinned, neutral last, down free; every base order, every grab', () => {
+    for (const base of DM.perms(['up', 'down', 'neutral'])) {
+        const order = { mode: 'manual', anchors: [{ key: ['c:up'], after: null, pin: true }, { key: ['c:neutral'], last: true }] };
+        const { recipe, rd } = DM.make(base, order, { groupOverrides: [{ name: 'up', key: ['c:up'], label: 'Up!', color: '#ff0000' }] });
+        const before = DM.seq(DM.ordOf(recipe, rd));
+        for (let from = 0; from < 3; from++) for (let target = 0; target < 3; target++) {
+            if (from === target) continue;
+            for (const dy of [2, 9, 14, 19, 26]) {
+                const slot = DM.dropSlot({ y: target * DM.ROW + dy, rowHeight: DM.ROW, count: 3, from });
+                assert.equal(slot.to, target, `base ${base} ${from} onto row ${target} at dy ${dy}`);
+                const r = DM.move(recipe, rd, from, slot.to);
+                assert.deepEqual(DM.seq(DM.ordOf(r.recipe, rd)), DM.expectMove(before, from, target), `base ${base} ${from} to ${target} dy ${dy}`);
+            }
+        }
+    }
+});
+
+test('moves from every reachable state (a guard): exact landing, the fallback not taken', () => {
+    const start = (order) => DM.make(['up', 'down', 'neutral'], order);
+    const ANCH = (a) => ({ mode: 'manual', anchors: a });
+    const starts = [
+        start(ANCH([{ key: ['c:up'], after: null, pin: true }, { key: ['c:neutral'], last: true }])),
+        start(null), start({ by: 'size' }),
+        start(ANCH([{ key: ['c:up'], after: null, pin: true }, { key: ['c:down'], after: ['c:up'], pin: true }, { key: ['c:neutral'], after: ['c:down'], pin: true }])),
+        start(ANCH([{ key: ['c:neutral'], last: true, pin: true }]))
+    ];
+    for (const s0 of starts) {
+        const seen = new Set();
+        const queue = [s0.recipe];
+        const f0 = O.ANCHOR_DEBUG.fallbacks;
+        while (queue.length) {
+            const recipe = queue.shift();
+            const id = JSON.stringify(recipe.order || null);
+            if (seen.has(id)) continue;
+            seen.add(id);
+            const before = DM.seq(DM.ordOf(recipe, s0.rd));
+            for (let from = 0; from < 3; from++) for (let to = 0; to < 3; to++) {
+                if (from === to) continue;
+                const r = DM.move(recipe, s0.rd, from, to);
+                assert.deepEqual(DM.seq(DM.ordOf(r.recipe, s0.rd)), DM.expectMove(before, from, to));
+                queue.push(r.recipe);
+            }
+        }
+        assert.equal(O.ANCHOR_DEBUG.fallbacks, f0, 'the fallback is not taken from a reachable state');
+    }
+});

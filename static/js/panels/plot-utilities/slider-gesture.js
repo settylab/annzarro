@@ -95,3 +95,70 @@ export function memoByValues(compute) {
         return last.out;
     };
 }
+
+const HIDE_PX = 4;
+const HIDE_TOUCH_PX = 8;
+
+/**
+ * A pointer drag of a plain native slider (Plot Options' `range`, `scaled` and Margins rows, A5 V3) as one transaction of the panel, with
+ * the pop-over hidden but the row while it lasts. The slider's own `input` handler asks `take(value)`: true while a drag is going (the
+ * drag previews it through the transaction), false for a key press or a script (it commits as before). `swallow()` answers true once
+ * for the `change` event that follows the release, whose value the commit already holds.
+ *
+ * @param {Object} o
+ * @param {HTMLInputElement} o.input - the slider
+ * @param {HTMLElement} o.row - what stays visible while it is dragged
+ * @param {(label: string, opts?: Object) => (Object|null)} o.transaction - the panel's `transaction`, or null for a panel without one
+ * @param {() => string} o.label - the undo step's label
+ * @param {(value: *) => Object} o.next - the configuration the value makes
+ * @param {() => ({peek: Function, surface: HTMLElement}|null)} o.ctl - the pop-over's ctl while it is open
+ * @param {() => (HTMLElement|null)} [o.plot]
+ * @param {() => boolean} [o.settle]
+ */
+export function bindNativeDrag({ input, row, transaction, label, next, ctl, plot = () => null, settle = () => false }) {
+    let pressed = null;
+    let tx = null;
+    let end = null;
+    let cancelled = false;
+    let swallowNext = false;
+    let rowEl = row;
+    const finish = () => {
+        const was = pressed;
+        pressed = null;
+        if (end) { end(); end = null; }
+        if (tx) { const done = tx; tx = null; done.commit(); swallowNext = true; }
+        else if (was) swallowNext = false;
+    };
+    input.addEventListener('pointerdown', (e) => { cancelled = false; swallowNext = false; pressed = { x: e.clientX, y: e.clientY, touch: e.pointerType === 'touch' }; });
+    input.addEventListener('keydown', () => { cancelled = false; swallowNext = false; });
+    window.addEventListener('pointermove', (e) => {
+        if (!pressed || !tx || end) return;
+        if (Math.hypot(e.clientX - pressed.x, e.clientY - pressed.y) < (pressed.touch ? HIDE_TOUCH_PX : HIDE_PX)) return;
+        const c = ctl();
+        if (!c || typeof c.peek !== 'function') return;
+        const p = plot();
+        if (p && c.surface && !overlaps(c.surface.getBoundingClientRect(), p.getBoundingClientRect())) return;
+        end = c.peek(rowEl, { onEscape: () => { end = null; if (tx) { const t = tx; tx = null; t.cancel(); } cancelled = true; } });
+    });
+    window.addEventListener('pointerup', finish);
+    window.addEventListener('pointercancel', finish);
+    input.addEventListener('lostpointercapture', finish);
+    return {
+        /** The row to keep visible, once it is made. */
+        row(el) { rowEl = el; },
+        /** True when a drag takes this value (previewed, not committed). */
+        take(value) {
+            if (cancelled) return !!pressed || swallowNext;
+            if (!pressed || typeof transaction !== 'function') return false;
+            if (!tx) tx = transaction(label(), { settle: settle() });
+            if (!tx) return false;
+            tx.preview(next(value));
+            return true;
+        },
+        /** True once, for the `change` that follows a drag's release (or a cancelled drag's). */
+        swallow() {
+            if (cancelled || swallowNext) { swallowNext = false; return true; }
+            return false;
+        }
+    };
+}

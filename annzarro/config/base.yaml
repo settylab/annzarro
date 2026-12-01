@@ -511,6 +511,7 @@ limits:
   grid_categorical_levels: 200
   grid_sets: 16
   obsp_source_max_cells: 1000000
+  obsp_row_scan_max_entries: 200000000
   moments_cache_mb: 64
   moments_cache_total_mb: 1024
   cell_export_max: 1000000

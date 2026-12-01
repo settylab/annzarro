@@ -12,7 +12,7 @@ import { syncControlsWithDataset } from '../../utils/controls-visibility.js';
 import { populateHoverSelect } from './hover-columns.js';
 import { noDatasetScreenHtml } from '../../utils/no-dataset-screen.js';
 import { escapeHtml } from '../../utils/safe-markdown.js';
-import { SLIDER_STEPS, opacityScale, trackValue } from '../../utils/slider-scales.js';
+import { SLIDER_STEPS, opacityScale, pointSizeScale, trackValue } from '../../utils/slider-scales.js';
 
 // Create array of discrete color scales
 const COLOR_SCALES = (Config && Config.DEFAULTS && Config.DEFAULTS.COLOR_SCALES) || ['Portland'];
@@ -60,9 +60,10 @@ export function populateColormapSelectorGrouped(selectElement, colormapGroups, s
  *   the panel type, and the roles the row's source fills (['x'], ['color'])
  * @param {string} [attrs]
  */
-function axisRow(axis, label, id, { plotType, roles }, attrs = 'class="axis-selector-container ctl-row"') {
+function axisRow(axis, label, id, { plotType, consumer, roles }, attrs = 'class="axis-selector-container ctl-row"') {
   const rowAttrs = attrs.startsWith('class=') ? attrs : `class="axis-selector-container ctl-row" ${attrs}`;
-  const types = typeChoices(plotType, roles)
+  // a Cell Plot's rows end with the `grouping` entry, as setupAxisSelector fills them (a hidden z row is not set up until 3D is on)
+  const types = typeChoices(plotType, roles, consumer === 'cell-plot')
     .map(c => `<option value="${escapeHtml(c.value)}">${escapeHtml(c.text)}</option>`).join('');
   return `
             <div ${rowAttrs}>
@@ -171,6 +172,14 @@ export function createPanelStructure(container, id, settings, { plotType, consum
           <!-- How the points are drawn and labelled -->
           <div class="ctl-group ctl-points" role="group" aria-label="Points">
             <div class="point-controls">
+              <div class="point-size-control ctl-row ctl-slider">
+                <label class="ctl-label" for="point-size-input-${id}">Size</label>
+                <input type="range" class="form-range" min="0" max="${SLIDER_STEPS}" step="1" value="${escapeHtml(trackValue(pointSizeScale, settings.pointSize))}" id="point-size-${id}"
+                       title="Marker size in px (log scale)" aria-label="Point size (log scale)">
+                <input type="number" class="form-control form-control-sm" min="0" step="any" value="${escapeHtml(settings.pointSize)}" id="point-size-input-${id}" title="Marker size in px">
+                <span class="point-auto"><button type="button" class="btn btn-sm btn-outline-secondary point-auto-btn" id="point-size-auto-${id}"
+                      title="Automatic size: follows the number of points drawn (in view when zoomed)">auto</button></span>
+              </div>
               <div class="point-opacity-control ctl-row ctl-slider">
                 <label class="ctl-label" for="point-opacity-input-${id}">Opacity</label>
                 <input type="range" class="form-range" min="0" max="${SLIDER_STEPS}" step="1" value="${escapeHtml(trackValue(opacityScale, settings.pointOpacity))}" id="point-opacity-${id}"
@@ -243,7 +252,6 @@ export function createPanelStructure(container, id, settings, { plotType, consum
     });
     actionsRow.replaceWith(toolbar.element);
   }
-  // The point size is Plot Options' (Points group, options-popover.js): it is not in this grid; its opacity stays here.
 
   const controlsContainer = $container.find('.plot-controls')[0];
   // The axis selects' change handlers are bound only after the panel's first draw (the panel's init awaits the dataset, then
@@ -489,8 +497,8 @@ export async function initializeUIState(id, settings, datasetStructure, plotType
   initializeAestheticsSettings(settings);
 
   // Axis selectors
-  setupAxisSelector(controlsContainer, 'x', settings.x, plotType, datasetStructure, { consumer, roles: ['x'], aggregate: true });
-  setupAxisSelector(controlsContainer, 'y', settings.y, plotType, datasetStructure, { consumer, roles: ['y'], aggregate: true });
+  setupAxisSelector(controlsContainer, 'x', settings.x, plotType, datasetStructure, { consumer, roles: ['x'], aggregate: true, grouping: consumer === 'cell-plot' });
+  setupAxisSelector(controlsContainer, 'y', settings.y, plotType, datasetStructure, { consumer, roles: ['y'], aggregate: true, grouping: consumer === 'cell-plot' });
 
   if (settings.z) {
     const $toggle = jQuery(`#z-axis-toggle-${id}`);
@@ -499,12 +507,12 @@ export async function initializeUIState(id, settings, datasetStructure, plotType
 
     const $zContainer = jQuery(`#z-axis-container-${id}`);
     $zContainer.show();
-    setupAxisSelector(controlsContainer, 'z', settings.z, plotType, datasetStructure, { consumer, roles: ['z'], aggregate: true });
+    setupAxisSelector(controlsContainer, 'z', settings.z, plotType, datasetStructure, { consumer, roles: ['z'], aggregate: true, grouping: consumer === 'cell-plot' });
   } else if (settings.z === undefined) {
     settings.z = null; // ensure no legacy 3D state
   }
 
-  setupAxisSelector(controlsContainer, 'color', settings.color, plotType, datasetStructure, { consumer, roles: ['color'], aggregate: true });
+  setupAxisSelector(controlsContainer, 'color', settings.color, plotType, datasetStructure, { consumer, roles: ['color'], aggregate: true, grouping: consumer === 'cell-plot' });
 
   // Point controls - ensure sliders reflect the panel's settings
   showPointStyle(id, settings);

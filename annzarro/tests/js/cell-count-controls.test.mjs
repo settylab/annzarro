@@ -319,9 +319,9 @@ test('the drawing\'s options are the style fields the mode has', () => {
     assert.deepEqual(K.drawOptions(pie), { labels: 'count', sort: 'height', reverse: true, horizontal: false, log: false, ring: true, fade: false,
         adjust: 1, scale: 'level', layers: null, pointSize: 3, pointOpacity: 1, pointFade: false, colour: { reverse: false } });
     assert.equal(K.drawOptions({ ...bar, labels: 'measure' }).labels, 'none', 'no statistic to print');
-    assert.deepEqual(K.labelChoices(bar).map((c) => c.label), ['None', 'Count', 'Fraction']);
+    assert.deepEqual(K.labelChoices(bar).map((c) => c.label), ['None', 'Count', 'Fraction', 'Percent']);
     assert.deepEqual(K.labelChoices({ ...bar, measure: { stat: 'mean', source: { type: 'obs', key: 'depth' } } }).map((c) => c.label),
-        ['None', 'Count', 'Fraction', 'Statistic']);
+        ['None', 'Count', 'Fraction', 'Percent', 'Statistic']);
 });
 
 test('the labels shown are the defaults with the input\'s renames, the renames of the config now', () => {

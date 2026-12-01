@@ -85,6 +85,17 @@ def _open_table_link(page, served, table=None, table_open=True, plots=None, **vi
     page.wait_for_selector(f"{C} .js-plotly-plot, {C} .coverage-placeholder", timeout=30000)
 
 
+def _new_grouping_is_at_the_top_level(page):
+    """A Cell Plot's groupings are a top-level entry of the color row, last, whose item list ends with New grouping… (not under layer)."""
+    types = page.eval_on_selector_all(f"{C} select.axis-type-select[data-axis='color'] option", "els => els.map(e => e.value)")
+    assert types[-1] == "grouping", types
+    page.select_option(f"{C} select.axis-type-select[data-axis='color']", "grouping")
+    page.wait_for_function("(sel) => { const s = document.querySelector(sel); return !!s && [...s.options].some(o => o.textContent === 'New grouping…'); }",
+                           arg=f"{C} select.axis-column-select[data-axis='color']", timeout=15000)
+    items = page.eval_on_selector_all(f"{C} select.axis-column-select[data-axis='color'] option", "els => els.map(e => e.textContent)")
+    assert items[-1] == "New grouping…", items
+
+
 def _asked(page):
     """The genes of each compute request so far, sorted."""
     return [sorted(c["genes"]) for c in _calls(page, "compute")]
@@ -225,8 +236,10 @@ def test_renaming_the_table_renames_its_score(page, served):
     page.evaluate("(id) => PanelManager.getPanel(id).setTitle('Marker genes')", TAB)
     page.wait_for_function("() => PanelManager.getPanel('cell-plot-C').getConfig().color.label === 'Marker genes'", timeout=20000)
     labels = page.eval_on_selector_all(f"{C} select.axis-column-select[data-axis='color'] option", "els => els.map(e => e.textContent)")
-    # the item picker of the layer row (w43): the focused gene, the way to make a signature, then the renamed table, then the way to make a grouping
-    assert labels == ["Focused gene ACTB", "New signature…", "Marker genes", "New grouping…"], labels
+    # the item picker of the layer row (w43): the focused gene, the way to make a signature, then the renamed table; groupings are
+    # not under layer in a Cell Plot (grouping-top-level T1): they and New grouping… are at the top level
+    assert labels == ["Focused gene ACTB", "New signature…", "Marker genes"], labels
+    _new_grouping_is_at_the_top_level(page)
 
 
 # ------------------------------------------------------------------ 4. a cycle
@@ -359,7 +372,8 @@ def test_the_source_menu_tells_tables_from_signatures_and_the_label_names_the_ta
                                        "els => els.map(g => [g.label, [...g.querySelectorAll('option')].map(o => o.textContent)])")
     # the item picker's headings: the focused gene; signatures (and the way to make one); tables; cell groupings (G-SRC)
     assert groups == [["Genes", ["Focused gene ACTB"]], ["Gene signatures", ["T cell score", "New signature…"]],
-                      ["Gene tables", ["Gene Table 1"]], ["Cell groupings", ["New grouping…"]]], groups
+                      ["Gene tables", ["Gene Table 1"]]], groups
+    _new_grouping_is_at_the_top_level(page)
 
 
 # ------------------------------------------------------------------ 7. no gene limit

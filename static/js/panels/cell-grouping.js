@@ -40,6 +40,7 @@ import { storedOrder, orderFromPlot, convertKeys } from '../utils/grouping-order
 import { sourceList as scoreSources, noteDatasetLayers, scorePairMenus, scorePairAfter, scoreStartPair } from '../utils/score-source.js';
 import { bindPairSelects } from '../utils/pair-selects.js';
 import { createMethodMenu } from '../ui/method-menu.js';
+import { createAddMenu } from '../ui/add-menu.js';
 import { gradedOptions } from '../utils/definitions.js';
 import {
     groupSources, panelOf, typeOf, isOpen, titleOfPanel, cycleIds, hasGene, loadStructure, structureNow, structureRead, resetStructure,
@@ -145,47 +146,16 @@ function createFactors({ D, id, model, on }) {
     let pendingLeave = null;            // leaves the field being edited, saving it: run when its pop-over closes
     let staleNow = new Set();           // the factors whose editor shows counts of an earlier reply (set when an editor is drawn)
     let focusRow = null;                // {index, id}: the level row whose rename button takes the focus after the next redraw
-    let menuOpen = false;
     const menus = [];                   // the method menus of the inline add row, destroyed when it is drawn again
 
-    const addBtn = el('button', { type: 'button', class: 'btn btn-sm btn-outline-primary cgrp-add',
-        aria: { haspopup: 'menu', expanded: 'false', controls: `cgrp-add-menu-${id}` }, on: { click: toggleMenu } }, 'Add factor ▾');
-    const menu = el('div', { class: 'cgrp-add-menu', id: `cgrp-add-menu-${id}`, role: 'menu', hidden: true, on: { keydown: onMenuKey } });
-    const addWrap = el('div', { class: 'cgrp-add-wrap' }, addBtn, menu);
+    const addMenu = createAddMenu({ D, id, label: 'Add factor ▾', entries: () => ADD_ENTRIES.map(({ entry, label, source }) => ({ value: entry, label, source })),
+        onPick: (entry) => openRow(entry) });
+    const addBtn = addMenu.button;
+    const addWrap = addMenu.element;
     const addRow = el('div', { class: 'cgrp-addrow', hidden: true });
     const list = el('ul', { class: 'az-cards', role: 'list', aria: { label: VOCABULARY.plural.factor } });
     const addElement = el('div', { class: 'cgrp-addzone' }, addWrap, addRow);
-
-    function toggleMenu() {
-        menuOpen = !menuOpen;
-        paintMenu();
-        if (menuOpen) { const first = menu.querySelector('button:not(:disabled)'); if (first) first.focus(); }
-    }
-
-    function closeMenu() {
-        if (!menuOpen) return;
-        menuOpen = false;
-        paintMenu();
-    }
-
-    function onMenuKey(e) {
-        const items = [...menu.querySelectorAll('button:not(:disabled)')];
-        const i = items.indexOf(document.activeElement);
-        if (e.key === 'Escape') { closeMenu(); addBtn.focus(); e.preventDefault(); e.stopPropagation(); }
-        else if (e.key === 'ArrowDown') { (items[(i + 1) % items.length] || addBtn).focus(); e.preventDefault(); }
-        else if (e.key === 'ArrowUp') { (items[(i - 1 + items.length) % items.length] || addBtn).focus(); e.preventDefault(); }
-        else if (e.key === 'Tab') closeMenu();
-    }
-
-    function paintMenu() {
-        D.clear(menu);
-        for (const { entry, label, source } of ADD_ENTRIES) {
-            menu.appendChild(el('button', { type: 'button', role: 'menuitem', class: 'cgrp-add-item', data: { entry },
-                on: { click: () => openRow(entry) } }, label, el('span', { class: 'cgrp-add-item__src', text: source })));
-        }
-        menu.hidden = !menuOpen;
-        addBtn.setAttribute('aria-expanded', menuOpen ? 'true' : 'false');
-    }
+    const closeMenu = () => addMenu.close();
 
     // ------------------------------------------------------------------ the inline row of an entry
 
@@ -624,8 +594,7 @@ function createFactors({ D, id, model, on }) {
             el('div', { class: 'az-pop-section__body' }, ...body),
             ...(kind === 'categorical' && info ? [switchFoot(i, p)].filter(Boolean) : []));
         const sections = [levelsSection];
-        // a table's two levels have no colors of their own: they are in the table or not (grey)
-        if (info && kind !== 'table') {
+        if (info) {
             sections.push(factorColorsSection({ D, p, info, kind, name: factorTitle(p, m.titleOf), commit: (next, label) => commitFactor(i, next, label) }));
         }
         return [el('div', { class: 'az-pop-options cgrp-editor' }, ...sections)];
@@ -739,7 +708,7 @@ function createFactors({ D, id, model, on }) {
             const again = list.querySelector(`.az-card[data-index="${hadIndex}"] .${hadAt.cls}`);
             if (again) again.focus({ preventScroll: true });
         }
-        if (menuOpen) paintMenu();
+        if (addMenu.isOpen()) addMenu.paint();
         // an open pop-over shows the recipe now; a factor just added opens its own
         for (const [i, entry] of editors) if (entry.pop.isOpen()) fillEditor(i);
         for (const i of [...openNew]) {
@@ -776,6 +745,7 @@ function createFactors({ D, id, model, on }) {
             closeMenu();
         },
         destroy() {
+            addMenu.destroy();
             for (const old of cards.splice(0)) old.destroy();
             for (const entry of editors.values()) {
                 entry.pop.destroy();
@@ -1585,6 +1555,13 @@ const factorBody = (p) => stableStringify({ source: p.source, levels: p.levels |
             getRecipe,
             addFactor,
             undo,
+            /** Focus Add factor: where "New grouping…" from a plot leaves the user, as an empty grouping groups nothing. */
+            focusAddFactor() {
+                // "New grouping…" from a plot: an empty grouping groups nothing, and the next step is to add a factor
+                const button = _factors && _factors.addElement ? _factors.addElement.querySelector('button') : null;
+                if (button) button.focus();
+                return !!button;
+            },
             /**
              * Go to this grouping's list (U0): the panel scrolled into view and the first row of its group grid focused, at
              * once when the groups are drawn, else as soon as they are. Opening a closed panel is `focusGroupList(id)`.

@@ -1,16 +1,25 @@
-"""A refusal of large-plot mode is not sticky: when the input it refused changes, the plot is drawn with the new choice.
+"""A refusal of large-plot mode is not sticky, and a stored 3D view can be turned to 2D there.
 
-Large-plot mode is on above 100 points here (the fixture has 200 cells; a 50-cell subset is a regular plot). A colour from an obsp
-row is not drawn in large-plot mode. The operator's case: a plot coloured by an obsp row on a subset, the subset turned off (the
-panel now says "Not drawn: see why" over the plot that was there), and then another colour, or None, chosen: the message stayed and
-nothing was drawn. The new choice must clear the refusal and draw the plot, coloured by it.
+Large-plot mode is on above 100 points here (the fixture has 200 cells; a 50-cell subset is a regular plot). A 3D view is what the
+mode refuses (an obsp row is drawn, as a color or an axis). A link or stored view can open a large plot with 3D set: the panel
+says why instead of a plot, and the 3D toggle, which cannot turn 3D on in this mode, turns it off and draws the 2D plot. Also
+the operator's case: a plot on a subset, the subset turned off ("Not drawn: see why" over the plot that was there), a color
+picked meanwhile (the old plot is not repainted under the refusal), then the toggle: the large plot is drawn with that color
+and the refusal tag is gone.
 
 Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWSER=1.
 """
+import base64
+import json
+import urllib.parse
+
 import pytest
 
-from annzarro.tests.browser.test_large_plot_mode import (  # noqa: F401  (the server fixture and the helpers)
-    STATE, _link, _set_subset, _wait, server)
+from annzarro.tests.browser.waits import expect_stays
+
+from annzarro.tests.browser import test_large_plot_mode as plot_mode
+from annzarro.tests.browser.test_large_plot_mode import _set_subset, _wait  # noqa: F401  (helpers)
+from annzarro.tests.browser.test_large_obsp_color import server  # noqa: F401  (a store with obsp, large above 100)
 
 try:
     import playwright.sync_api as playwright
@@ -18,8 +27,26 @@ except ImportError:  # pragma: no cover
     playwright = pytest.importorskip("playwright.sync_api")
 
 TILE = '.tile[data-tile-id="cell-plot-L"] '
-OBSP = {"type": "obsp", "key": "distances", "column": ""}
-REFUSAL = "Color by an obsp column is not available for 200 points: turn on a subset, or choose an obs column or a gene"
+OBSP = {"type": "obs", "key": "cell_type", "column": ""}
+Z_AXIS = {"type": "obsm", "key": "X_umap", "column": "2"}
+REFUSAL = "3D is not available for 200 points: turn on a subset, or turn 3D off"
+
+
+def _link(server, colour, subset, x=None):
+    """plot_mode._link, for the served store, with a 3D view (z from obsm) that large-plot mode refuses."""
+    root, store = server
+    saved = plot_mode.STORE
+    plot_mode.STORE = urllib.parse.quote(store, safe="/")
+    try:
+        link = plot_mode._link(root, colour, subset, x=x)
+    finally:
+        plot_mode.STORE = saved
+    head, enc = link.split("#view=")
+    view = json.loads(base64.urlsafe_b64decode(enc + "=" * (-len(enc) % 4)))
+    view["layout"]["panelConfigs"]["cell-plot-L"]["z"] = Z_AXIS
+    return head + "#view=" + base64.urlsafe_b64encode(json.dumps(view).encode()).decode().rstrip("=")
+
+
 SEEN = """() => { const tile = document.querySelector('.tile[data-tile-id="cell-plot-L"]'); const g = tile.querySelector('.js-plotly-plot');
   const tags = [...tile.querySelectorAll('.plot-status .ps-tag')].map(t => ({ kind: t.dataset.tag, title: t.getAttribute('title') || '' }));
   return { refusal: tile.innerText.includes('is not available for') || tags.some(t => t.title.includes('is not available for')),
@@ -35,12 +62,14 @@ def _open_refused(page, server):
     page.wait_for_function("(js) => eval('(' + js + ')')().refusal", arg=SEEN, timeout=30000)
 
 
-def _pick(page, kind, key=None):
-    page.select_option(TILE + '.axis-type-select[data-axis="color"]', kind)
-    if key:
-        sel = TILE + '.axis-key-select[data-axis="color"]'
-        page.wait_for_function("([s, v]) => [...document.querySelector(s).options].some(o => o.value === v)", arg=[sel, key], timeout=15000)
-        page.select_option(sel, key)
+def _pick(page, axis, kind, key=None, column=None):
+    page.select_option(TILE + f'.axis-type-select[data-axis="{axis}"]', kind)
+    for part, value in (("key", key), ("column", column)):
+        if value:
+            sel = TILE + f'.axis-{part}-select[data-axis="{axis}"]'
+            page.wait_for_function("([s, v]) => [...document.querySelector(s).options].some(o => o.value === v)",
+                                   arg=[sel, value], timeout=15000)
+            page.select_option(sel, value)
 
 
 def _settled(page, condition):
@@ -49,29 +78,47 @@ def _settled(page, condition):
     return page.evaluate(SEEN)
 
 
-def test_a_refused_colour_is_cleared_by_choosing_an_obs_column_and_the_plot_is_drawn_by_it(server):
+TOGGLE = TILE + 'button[id^="z-axis-toggle-"]'
+
+
+def _toggle_off(page):
+    """Click the 3D toggle as a user does: it is enabled while 3D is set, so a stored 3D view can be turned to 2D."""
+    page.wait_for_function("(sel) => { const b = document.querySelector(sel); return !!b && !b.disabled; }", arg=TOGGLE, timeout=30000)
+    page.click(TOGGLE)
+
+
+def test_a_link_with_3d_is_refused_and_the_toggle_turns_it_to_a_large_2d_plot(server):
     with playwright.sync_playwright() as pw:
         browser = pw.chromium.launch()
         try:
             page = browser.new_page(viewport={"width": 1300, "height": 900})
-            _open_refused(page, server)
-            _pick(page, "obs", "cell_type")
-            seen = _settled(page, "!seen.refusal && seen.large && seen.names.length >= 3")
-            assert not seen["refusal"], seen
-            assert seen["large"] and len(seen["names"]) >= 3, ("drawn large, one trace per cell type", seen)
+            page.goto(_link(server, OBSP, None))
+            _wait(page, lambda s: s["placeholder"] and "not available" in s["placeholder"])
+            _toggle_off(page)
+            seen = _settled(page, "!seen.refusal && seen.large && seen.names.length >= 2")
+            assert seen["large"] and not seen["refusal"] and "refused" not in seen["tags"], seen
+            # and 3D cannot be turned on again in this mode
+            assert page.evaluate("(sel) => document.querySelector(sel).disabled", TOGGLE) is True
         finally:
             browser.close()
 
 
-def test_a_refused_colour_is_cleared_by_choosing_none_and_the_plot_is_drawn(server):
+def test_a_color_chosen_while_refused_waits_and_turning_3d_off_draws_with_it(server):
+    """Refused over the plot that was there: a color picked meanwhile does not repaint the old plot, and the toggle draws the
+    large plot with it and clears the refusal tag."""
     with playwright.sync_playwright() as pw:
         browser = pw.chromium.launch()
         try:
             page = browser.new_page(viewport={"width": 1300, "height": 900})
             _open_refused(page, server)
-            _pick(page, "none")
-            seen = _settled(page, "!seen.refusal && seen.large")
-            assert not seen["refusal"] and seen["large"], seen
+            before = _settled(page, "seen.refusal && !seen.large")["names"]
+            _pick(page, "color", "obs", "leiden")
+            assert _settled(page, "seen.refusal && !seen.large")["refusal"]
+            expect_stays(lambda: page.evaluate(SEEN)["names"] == before and page.evaluate(SEEN)["refusal"],
+                         "the old plot stays as it was, with the refusal over it", page=page, seconds=1.5)
+            _toggle_off(page)
+            seen = _settled(page, "!seen.refusal && seen.large && seen.names.length >= 2")
+            assert "refused" not in seen["tags"] and seen["names"] != before, ("drawn large, colored by leiden", seen, before)
         finally:
             browser.close()
 

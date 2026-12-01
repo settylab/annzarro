@@ -17,8 +17,8 @@
  * What the mode draws on each axis is the source registry's to say (largeAccepts: the built-in sources it reads,
  * and each provider's `largeAxes`). DOM only otherwise, so it can be tested without a browser.
  */
-import { largeAccepts, getSource } from '../../utils/source-registry.js';
-import { decodeSet } from '../../utils/axis-aggregate.js';
+import { largeAccepts, getSource, sourcesFor } from '../../utils/source-registry.js';
+import { decodeSet, GROUPING_ENTRY } from '../../utils/axis-aggregate.js';
 
 /** Points above which a Cell Plot uses large-plot mode; `defaults` is Config.DEFAULTS. */
 export function largeThreshold(defaults) {
@@ -132,7 +132,13 @@ export function updateLargePlotControls(root, active, threshold, structure = nul
   for (const axis of ['x', 'y', 'color']) {
     for (const select of root.querySelectorAll(`select.axis-type-select[data-axis="${axis}"]`)) {
       for (const option of Array.from(select.options || [])) {
-        if (!largeAccepts(option.value, axis) && option.value !== '') set(option);
+        if (option.value === GROUPING_ENTRY) {
+          // the `grouping` entry is the cell-group source's: a large plot colors by a grouping but cannot draw it as an axis,
+          // and the entry says so (the provider's reason), not the mode's general sentence
+          const provider = sourcesFor('cell-plot', ['x']).find((p) => p.countEntry);
+          if (active && !(provider && largeAccepts(provider.type, axis))) _off(option, (provider && provider.largeAxesReason) || tip);
+          else _on(option);
+        } else if (!largeAccepts(option.value, axis) && option.value !== '') set(option);
       }
     }
   }
@@ -150,8 +156,13 @@ export function updateLargePlotControls(root, active, threshold, structure = nul
     }
   }
   for (const el of root.querySelectorAll(
-    'select.axis-type-select[data-axis="z"], select.hover-columns-select, select.table-filter-select, '
-    + 'button[id^="z-axis-toggle-"]')) {
+    'select.axis-type-select[data-axis="z"], select.hover-columns-select, select.table-filter-select')) {
     set(el);
+  }
+  // 3D cannot be turned on in this mode, but it can be turned off: a link or a stored view may open a large plot with
+  // 3D set, which is refused, and the toggle is the way to 2D (Subset is the other)
+  for (const el of root.querySelectorAll('button[id^="z-axis-toggle-"]')) {
+    if (active && el.classList && el.classList.contains('active')) _on(el);
+    else set(el);
   }
 }

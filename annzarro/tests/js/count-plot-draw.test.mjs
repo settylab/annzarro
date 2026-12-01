@@ -170,6 +170,8 @@ test('printed labels show the count, the share or the measure, and none shows no
     assert.equal(D.countFigure(config, table, opts({ labels: 'none' })).data[0].text, undefined);
     assert.deepEqual(D.countFigure(config, table, opts({ labels: 'count' })).data[0].text, ['30', '10', '60']);
     assert.deepEqual(D.countFigure(config, table, opts({ labels: 'share' })).data[0].text, ['0.3', '0.1', '0.6']);
+    // the same shares as percents, one decimal, as the group list writes them
+    assert.deepEqual(D.countFigure(config, table, opts({ labels: 'percent' })).data[0].text, ['30%', '10%', '60%']);
     const m = fixture({ value: { kind: 'count' } });
     const means = M.measureValues(m.table, 'mean');
     const measureFigure = D.countFigure(m.config, m.table, opts({ labels: 'measure' }));

@@ -378,13 +378,32 @@ def test_groups_from_a_grouping_and_new_grouping(page, served):
     page.select_option(f"{TP} .cgene-axis-key", GA)
     st = _drawn(page)
     assert st["groups"] == 2
-    assert _config(page)["cellAxis"] == {"type": "cell-group", "key": GA}
+    assert _config(page)["cellAxis"] == {"type": "cell-group", "key": GA, "label": "Grouping 1"}
     # New grouping… opens a grouping beside the plot and makes it the cell axis
     page.select_option(f"{TP} .cgene-axis-key", "__new_grouping__")
     until(page, """(id) => { const c = window.PanelManager.getPanel(id).getConfig().cellAxis;
         return c && c.key !== 'cell-grouping-A' && c.key.startsWith('cell-grouping'); }""", P)
     new_id = _config(page)["cellAxis"]["key"]
     assert page.locator(f'.tile[data-tile-id="{new_id}"]').count() == 1
+
+
+def test_a_deleted_axis_grouping_is_named_by_the_title_it_had_and_a_rename_is_followed(page, served):
+    grouping = {"id": GA, "title": "Grouping 1", "version": 1, "partitionings": [{"source": {"type": "obs", "key": "condition"}}]}
+    configs = {P: _plot(sections=[{"source": S1, "rows": "genes"}]), S1: _sig(S1, "Markers", GENES[0:3]), GA: grouping}
+    _open(page, served, configs, open_ids=(P, S1, GA))
+    key = f"{TP} .cgene-axis-key"
+    page.select_option(f"{TP} .cgene-axis-type", "cell-group")
+    page.select_option(key, GA)
+    until(page, "(id) => (window.PanelManager.getPanel(id).getConfig().cellAxis || {}).label === 'Grouping 1'", P)
+    # a rename is kept in the config without a step
+    page.evaluate("(id) => window.PanelManager.getPanel(id).setTitle('Renamed')", GA)
+    until(page, "(s) => [...document.querySelector(s).options].some(o => o.textContent === 'Renamed')", key)
+    assert _config(page)["cellAxis"]["label"] == "Renamed"
+    page.evaluate("(id) => window.PanelManager.removePanel(id)", GA)
+    until(page, "(s) => [...document.querySelector(s).options].some(o => o.value === 'cell-grouping-A' && /deleted/.test(o.textContent))", key)
+    held = page.evaluate("(s) => [...document.querySelector(s).options].find(o => o.value === 'cell-grouping-A').textContent", key)
+    assert held == "Renamed (deleted)", held
+    assert _config(page)["cellAxis"] == {"type": "cell-group", "key": GA, "label": "Renamed"}, "the plot keeps its setting"
 
 
 # ------------------------------------------------------------------ 8. links and panel sets
@@ -413,7 +432,7 @@ def _save_set(page, name):
 
 def test_a_panel_set_beside_open_panels_remaps_the_axis_and_the_sections(page, served):
     grouping = {"id": GA, "title": "Grouping 1", "version": 1, "partitionings": [{"source": {"type": "obs", "key": "cell_type"}}]}
-    cfg = _plot(cellAxis={"type": "cell-group", "key": GA}, sections=[{"source": S1, "rows": "genes"}, {"source": S1, "rows": "set"}])
+    cfg = _plot(cellAxis={"type": "cell-group", "key": GA, "label": "Grouping 1"}, sections=[{"source": S1, "rows": "genes"}, {"source": S1, "rows": "set"}])
     _open(page, served, {P: cfg, S1: _sig(S1, "Markers", GENES[0:3]), GA: grouping}, open_ids=(P, S1, GA))
     _drawn(page)
     name = f"cell-gene-set-{int(time.time() * 1000)}"
@@ -426,8 +445,13 @@ def test_a_panel_set_beside_open_panels_remaps_the_axis_and_the_sections(page, s
         p.getType() === 'cell-gene' ? p.getConfig() : null])""")
     groupings = [g[1] for g in got if g[0] == "cell-grouping" and g[1] != GA]
     sigs = [g[1] for g in got if g[0] == "gene-signature" and g[1] != S1]
-    added = [g[2] for g in got if g[0] == "cell-gene" and g[1] != P][0]
+    added_id = [g[1] for g in got if g[0] == "cell-gene" and g[1] != P][0]
+    title = page.evaluate("(id) => window.PanelManager.getPanel(id).getTitle()", groupings[0])
+    # the kept title follows the grouping the plot now points to (set when the plot paints)
+    until(page, "([id, t]) => (window.PanelManager.getPanel(id).getConfig().cellAxis || {}).label === t", [added_id, title])
+    added = page.evaluate("(id) => window.PanelManager.getPanel(id).getConfig()", added_id)
     assert len(groupings) == 1 and len(sigs) == 1
-    assert added["cellAxis"] == {"type": "cell-group", "key": groupings[0]}
+    title = page.evaluate("(id) => window.PanelManager.getPanel(id).getTitle()", groupings[0])
+    assert added["cellAxis"] == {"type": "cell-group", "key": groupings[0], "label": title}, "the label is the title of the grouping it now points to"
     assert [s["source"] for s in added["sections"]] == [sigs[0], sigs[0]]
     assert _config(page)["cellAxis"]["key"] == GA, "the open plot keeps its own"

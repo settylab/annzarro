@@ -209,7 +209,7 @@ def test_freeze_makes_a_group_custom_and_reset_takes_it_back(page):
     _start(page)
     asked = len(page.calls)
     items = _row_menu(page, "NK cell")
-    assert items == ["Move upAlt+↑", "Move downAlt+↓", "Move to topAlt+Home", "Move to bottomAlt+End", "Move to position…", "RenameF2", "Set colorEnter", "Turn off", "Freeze"], items
+    assert items == ["Move upAlt+↑", "Move downAlt+↓", "Move to topAlt+Home", "Move to bottomAlt+End", "Move to position…", "RenameF2", "Set colorEnter", "Turn offE", "Freeze"], items
     page.click(f"{ROWMENU} [role=menuitem]:has-text('Freeze')")
     until(page, "(id) => (window.PanelManager.getPanel(id).getRecipe().groupOverrides || []).length === 1", GA)
     entry = _recipe(page)["groupOverrides"][0]
@@ -348,6 +348,58 @@ def test_freeze_under_a_rule_starts_a_manual_order_and_says_what_the_order_was(p
     assert _order_button(page) == "Order: manual · 1 moved ▾"
     assert _names(page) == names
     assert "The order is manual now (it was by cells)." in _message(page), _message(page)
+
+
+def test_a_moved_group_the_data_lacks_stays_listed_with_0_cells_and_drop_puts_it_back_in_its_natural_place(page):
+    """A group whose only saved thing is its place is kept like any custom group: a row with 0 cells, Drop to let it go."""
+    _start(page, partitionings=TWO)
+    full = _names(page)
+    moved = "Platelet | " + str(DATA.obs.loc[DATA.obs["cell_type"].astype(str) == "Platelet", "condition"].astype(str).iloc[0])
+    assert moved in full and full[0] != moved
+    page.evaluate("([s, n]) => { const r = [...document.querySelectorAll(s + ' .cgg-row')].find((x) => x.querySelector('.cgg-name').textContent === n); r.focus(); }", [A, moved])
+    page.keyboard.press("Alt+Home")
+    until(page, "(s) => document.querySelector(s + ' .cgg-row .cgg-name').textContent !== ''", A)
+    order = _recipe(page)["order"]
+    assert len(order["anchors"]) == 1 and order["anchors"][0].get("after", 0) is None
+    subset = _subset_without_platelets(page)
+    _open_view(page, {"order": order}, subset)
+    names = _names(page)
+    assert moved in names and _cells(page, moved) == "0", names
+    assert names[0] == moved, "it keeps its place"
+    assert page.query_selector(f"{_row(moved)} .cgg-origin:not([hidden])") is not None, "custom: a place is saved for it"
+    _row_menu(page, moved)
+    assert page.inner_text(f"{ROWMENU} [data-item='reset'], {ROWMENU} [data-item='drop']").startswith("Drop")
+    page.click(f"{ROWMENU} [data-item='drop']")
+    page.wait_for_selector(_row(moved), state="detached")
+    assert "order" not in _recipe(page)
+    _open_view(page, {})
+    assert _names(page) == full, "the data is back and the group is at its natural place"
+
+
+def test_drop_all_next_to_not_in_these_groups_drops_them_in_one_step_and_undo_restores_them(page):
+    loose = [{"name": f"Loose {i}", "label": f"Gone {i}"} for i in range(3)]
+    _start(page, groupOverrides=loose)
+    box = f"{A} .cgg__inactive"
+    page.wait_for_selector(f"{box}:not([hidden])")
+    button = f"{box} .cgg-dropall"
+    assert page.get_attribute(button, "aria-label") == "Drop all 3 groups not in these groups"
+    assert page.inner_text(button) == "Drop all"
+    assert page.locator(f"{box} .cgg-drop").count() == 3, "the per-row Drop buttons are the only .cgg-drop: Drop all is its own control"
+    undo = _undo(page)
+    page.click(button)
+    page.wait_for_selector(f"{A} .cgg__confirm:not([hidden])")
+    assert "Drop 3 settings" in page.inner_text(f"{A} .cgg__confirm-text") or "3 setting" in page.inner_text(f"{A} .cgg__confirm-text")
+    page.click(f"{A} .cgg-confirm__go")
+    until(page, "(id) => !window.PanelManager.getPanel(id).getRecipe().groupOverrides", GA)
+    assert _undo(page) == undo + 1, "one undo step"
+    assert page.evaluate("(s) => document.querySelector(s).hidden", box), "nothing is left to drop: the button goes"
+    assert _message(page).startswith("3 settings dropped.")
+    page.click(f"{A} .cgrp-message__undo")
+    until(page, "(id) => (window.PanelManager.getPanel(id).getRecipe().groupOverrides || []).length === 3", GA)
+    # the menu item stays
+    _bulk_menu(page)
+    assert page.inner_text(f"{ALL} [data-bulk='empty']").startswith("Drop all empty groups (3)")
+    page.keyboard.press("Escape")
 
 
 def test_freeze_all_makes_every_automatic_group_custom_and_they_stay_through_a_subset(page):

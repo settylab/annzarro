@@ -467,10 +467,10 @@ const countPlot = Object.freeze({
         zscore: "The bar's mean, as a z-score against all counted cells.",
         topLevel: `Colors each rectangle by its commonest ${word.level}.`
     }),
-    labels: Object.freeze({ none: 'None', count: 'Count', share: 'Fraction', measure: capital(word.statistic) }),
+    labels: Object.freeze({ none: 'None', count: 'Count', share: 'Fraction', percent: 'Percent', measure: capital(word.statistic) }),
     /** A Venn's own controls (next to a pie's Labels and Names): what its regions print, the set names, and area by count. */
     venn: Object.freeze({
-        labels: Object.freeze({ both: 'Count and fraction', count: 'Count', share: 'Fraction', none: 'None' }),
+        labels: Object.freeze({ both: 'Count and fraction', countPercent: 'Count and %', count: 'Count', share: 'Fraction', percent: '%', none: 'None' }),
         names: 'Names', namesTitle: 'Print each set\'s letter and name beside its circle (the whole name is in its hover)',
         area: 'Area reflects counts',
         areaTitle: 'Draw each circle\'s area in proportion to its set and each overlap\'s in proportion to the cells in both (exact for two sets, approximate for three; a region with no cells may vanish)'
@@ -593,6 +593,7 @@ const countPlot = Object.freeze({
     /** A 2D density drawn on the cell locations: the strip's notice and why it is refused. */
     points: Object.freeze({
         label: 'Cell points',
+        above: ' The points are drawn above all the densities.',
         all: (drawn, total) => `Cells drawn as points: ${drawn.toLocaleString('en-US')} of ${total.toLocaleString('en-US')}.`,
         sample: (drawn, loaded, total) => `Cells drawn as points: ${drawn.toLocaleString('en-US')} of a random sample of ${loaded.toLocaleString('en-US')} of the ${total.toLocaleString('en-US')} cells.`,
         tooMany: (total, limit) => `Cell points load the position of every cell, and ${total.toLocaleString('en-US')} cells are more than the ${limit.toLocaleString('en-US')} it takes. Turn on a subset to use them.`,
@@ -619,6 +620,32 @@ const countSets = Object.freeze({
     kinds: Object.freeze({
         table: 'Cell table…', boolean: 'Boolean column…', levels: 'Levels of a column…', condition: 'Condition on a number…',
         group: `${capital(word.group)} of a ${word.grouping}…`
+    }),
+    /** Where each kind of set reads from, after its label in the Add set menu (as Add factor's entries have). */
+    kindSources: Object.freeze({ table: 'table', boolean: 'obs', levels: 'obs', condition: 'obs, layer', group: 'grouping' }),
+    /** A row's source line: the type it reads from and its name. */
+    sourceLine: (type, name) => `${type} ${name}`,
+    sourceTitle: 'What this set reads from',
+    sourceTypes: Object.freeze({ obs: 'obs', layer: 'layer', table: 'table', grouping: 'grouping', score: 'score' }),
+    /** The Venn with Area reflects counts says how well its areas follow the counts (venn-area-082.md 3.2, 4.3): always, under the plot. */
+    fit: Object.freeze({
+        match: 'Areas match the counts.',
+        within: (pct) => `Areas match the counts within ${pct}% of the cells in the sets.`,
+        approximate: (pct) => `Areas are approximate, within ${pct}% of the cells in the sets.`,
+        large: (names) => `Drawn too large: ${names}.`,
+        small: (names) => `Drawn too small: ${names}.`,
+        poor: (pct) => `Areas do not follow the counts well (within ${pct}%).`,
+        notDrawn: (list, cells) => `Not drawn: ${list}, ${cells.toLocaleString('en-US')} cells.`,
+        cannot: (reason) => `Areas cannot follow these counts: ${reason}. Showing equal circles.`,
+        drawnOf: (area) => `drawn ${area} of the area`,
+        drawnOfCells: (area, cells) => `drawn ${area} of the area, ${cells} of the cells`,
+        mark: '\u2020',
+        poorTag: 'Poor fit',
+        poorTitle: 'These counts cannot be drawn to scale with circles.',
+        equalButton: 'Show equal circles',
+        equalStep: 'show equal circles',
+        notDrawnTag: 'Regions not drawn',
+        setSized: (letter, name, size) => `${letter} \u00B7 ${name} (${size.toLocaleString('en-US')})`
     }),
     tooMany: (max) => `UpSet shows up to ${max} ${plural.set}.`,
     cells: (n) => `${n.toLocaleString('en-US')} cells`,
@@ -781,11 +808,24 @@ const aggregation = Object.freeze({
         choose: 'Choose a grouping',
         newGrouping: `New ${word.grouping}\u2026`,
         closed: (title) => `${title} (closed)`,
-        deleted: (title) => `${title} (deleted)`
+        deleted: (title) => `${title} (deleted)`,
+        /** What a plot says once, in its status line, after "New grouping…" made an empty Cell Grouping beside it (grouping-top-level T2). */
+        made: `Made an empty Cell Grouping. Add a factor to it to see groups here.`,
+        /** After an Undo that took the row back: the grouping was edited, so it is not closed. */
+        stays: (title) => `The Cell Grouping '${title}' stays open.`,
+        undo: 'Undo'
     })
 });
 
-const sourceType = Object.freeze({ score: 'Gene score', grouping: 'Cell Grouping', groupStatTab: 'Cell groupings' });
+/** An obsp row in a large plot (0.8.2): the strip's count of the cells that have a value, and the prompt before a cell is clicked. */
+const obspRow = Object.freeze({
+    colors: (have, total) => `${have} of ${total} cells have a value`,
+    clickFirst: 'Click a cell first',
+    clickFirstTitle: 'Large plots use the row of the cell you click',
+    needsClick: (role) => `click a cell: its row of this matrix ${role === 'color' ? 'colors' : 'places the cells of'} the plot`
+});
+
+const sourceType = Object.freeze({ score: 'Gene score', groupStatTab: 'Cell groupings' });
 
 /** Show as table (UX 7): a plot's CSV rows as an HTML table, in every plot that offers it (count plot, Cell-Gene Plot). */
 const table = Object.freeze({
@@ -837,6 +877,9 @@ const plotOptionsWhy = Object.freeze({
     noAxes: 'This plot has no axes.',
     noLegend: 'This plot has no legend.',
     noStripLegend: 'There is no strip legend.',
+    legendOff: 'Show legend is off.',
+    noColorBar: 'The color bar is off.',
+    noSizeLegend: 'The size legend is off.',
     notIn3d: 'Not drawn in 3D.',
     categoryTicks: 'Both axes are categories: one tick per level.'
 });
@@ -1201,10 +1244,17 @@ const orderInList = Object.freeze({
         hoverOff: (name) => `${name} (turned off)`,
         tag: 'Group off', groupOffText: (name, grouping) => `'${name}' is turned off in '${grouping}'.`,
         mark: 'off', foot: (n) => `${fmt(n)} off`,
+        eye: Object.freeze({
+            label: (name) => `Show ${name} in plots`,
+            titleOn: (name) => `Turn off ${name}: leave it out of every plot that uses the grouping (E)`,
+            titleOff: (name) => `Turn on ${name} (E)`
+        }),
         rowTitle: (name, cells, at, n) => `${name}: off, ${fmt(cells)} ${cells === 1 ? 'cell' : 'cells'} left out of plots, counts and every rest; position ${fmt(at)} of ${fmt(n)}`,
         status: (n, cells) => `${n === 1 ? '1 group' : `${fmt(n)} groups`} off (${fmt(cells)} cells)`, allOff: 'Every group is off.',
         said: Object.freeze({
             off: (name, cells) => `Turned off ${name}. Its ${fmt(cells)} cells are left out of plots, counts and every rest.`, on: (name) => `Turned on ${name}.`,
+            offEmpty: (name) => `Turned off ${name}. It has no cells now and stays off when it has cells again.`,
+            onStill: (name, by) => `Turned on ${name} here. It is still off in ${by.map((t) => `'${t}'`).join(', ')}. Turn it on there.`,
             all: (n) => (n === 1 ? '1 group turned on.' : `${fmt(n)} groups turned on.`)
         }),
         undo: Object.freeze({ off: (name) => `turn off group ${name}`, on: (name) => `turn on group ${name}`, all: 'turn all groups on' })
@@ -1233,7 +1283,7 @@ const orderInList = Object.freeze({
         more: (name) => `More for ${name}`,
         up: 'Move up', down: 'Move down', top: 'Move to top', bottom: 'Move to bottom', position: 'Move to position\u2026',
         rename: 'Rename', color: 'Set color',
-        keys: Object.freeze({ up: 'Alt+\u2191', down: 'Alt+\u2193', top: 'Alt+Home', bottom: 'Alt+End', rename: 'F2', color: 'Enter' }),
+        keys: Object.freeze({ up: 'Alt+\u2191', down: 'Alt+\u2193', top: 'Alt+Home', bottom: 'Alt+End', rename: 'F2', color: 'Enter', off: 'E' }),
         positionLabel: (name, n) => `Position of ${name}, 1 to ${fmt(n)}`,
         positionPrefix: 'Position', positionOf: (n) => `of ${fmt(n)}`, positionSave: 'Save the position', positionHint: 'Enter moves, Escape cancels.',
         titleCells: (name, cells, share, at, n) => `${name}: ${fmt(cells)} cells, ${share}; position ${fmt(at)} of ${fmt(n)}`,
@@ -1242,6 +1292,8 @@ const orderInList = Object.freeze({
         place: Object.freeze({ first: 'first', last: 'last', after: (name) => `after '${name}'`, missing: (name) => `after '${name}', which is not in this data` }),
         saved: Object.freeze({ name: 'name', colour: 'color', off: 'off', added: 'added', position: 'position', 'level-name': 'level name', 'level-colour': 'level color' }),
         markCustom: 'custom',
+        dropAll: 'Drop all', dropAllTitle: 'Same as All groups, Drop all empty groups',
+        dropAllLabel: (n) => `Drop all ${fmt(n)} ${n === 1 ? 'group' : 'groups'} not in these groups`,
         dropLabel: 'Drop', resetLabel: 'Reset', dropTitle: 'Remove this group and what is saved for it',
         resetTitle: 'Back to the generated name and the default color',
         footCustom: (n) => `${fmt(n)} custom`, footEmpty: (n) => `${fmt(n)} with 0 cells`,
@@ -1344,4 +1396,8 @@ const orderInPlots = Object.freeze({
 
 const order = Object.freeze({ ...orderInList, ...orderInPlots });
 
-export const VOCABULARY = Object.freeze({ plotOptionsWhy, values, rangeSlider, mapPicker, aggregation, definitions, plotPanel, range, view3d, word, plural, never, phrase, count, cellGene, countPlot, countSets, cellExport, progress, reasons, reference, gateRefusal, table, sourceType, valuesMenu, order, factorOrder });
+/** What the status bar says of the legend entries a Cell Plot hides (utils/hidden-levels.js, plot-utilities/legend-levels.js). */
+const legendHide = Object.freeze({
+    notDrawn: (title) => `cells of hidden legend entries of Color${title ? ` ('${title}')` : ''} are not drawn`
+});
+export const VOCABULARY = Object.freeze({ legendHide, plotOptionsWhy, values, rangeSlider, mapPicker, aggregation, definitions, plotPanel, range, view3d, word, plural, never, phrase, count, cellGene, countPlot, countSets, cellExport, progress, reasons, reference, gateRefusal, table, sourceType, valuesMenu, order, factorOrder, obspRow });

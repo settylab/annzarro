@@ -1951,7 +1951,6 @@ button.dtsb-button.dtsb-clear:hover {
 }
 
 .session-card-title {
-    padding-right: 64px;
     font-size: 1rem;
     font-weight: 500;
     margin: 0;
@@ -1964,14 +1963,6 @@ button.dtsb-button.dtsb-clear:hover {
     color: var(--az-muted);
     font-size: 0.8rem;
     margin-top: 2px;
-}
-
-.session-card-actions {
-    position: absolute;
-    top: 0;
-    right: 0;
-    display: flex;
-    gap: 2px;
 }
 
 .session-card-body {
@@ -2003,13 +1994,6 @@ button.dtsb-button.dtsb-clear:hover {
    icon buttons for its ablations */
 .session-card-footer .load-actions {
     flex: 1 1 100%;
-}
-
-/* Download sits on its own line under the Load buttons, text and icon */
-.session-card-footer .session-export {
-    order: 2;
-    flex: 0 0 auto;
-    white-space: nowrap;
 }
 
 .load-actions {
@@ -2074,11 +2058,16 @@ button.dtsb-button.dtsb-clear:hover {
     align-items: center;
     gap: 4px 8px;
     margin-top: 2px;
-    padding-right: 64px;     /* the card's icons sit at the top right, over this row's right end */
 }
 
 .session-card-dataset .session-card-subtitle {
     margin-top: 0;
+    /* a long dataset name is cut with an ellipsis inside this row, never run under the delete icon at its right */
+    min-width: 0;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 .session-dataset-badge,
@@ -3074,6 +3063,12 @@ button.dtsb-button.dtsb-clear:hover {
     margin-bottom: 0.25rem;
 }
 
+.last-session__label {
+    min-width: 0;
+    overflow-wrap: anywhere;
+    white-space: normal;
+}
+
 .last-session__summary {
     font-size: 0.85rem;
     color: var(--az-muted);
@@ -3096,6 +3091,11 @@ button.dtsb-button.dtsb-clear:hover {
     justify-content: flex-end;
     gap: 6px;
     margin-top: 10px;
+}
+
+/* the same Load buttons as a saved set: Load takes the row, the icons and the delete icon sit at its right */
+.last-session__actions .load-actions {
+    flex: 1 1 auto;
 }
 
 .last-session__note:empty {
@@ -3530,6 +3530,7 @@ button.dtsb-button.dtsb-clear:hover {
 }
 
 /* an automatic value (utils/point-style.js): shown, but not set by the user */
+.point-size-control input.is-auto,
 .point-opacity-control input.is-auto {
     color: var(--az-muted);
     font-style: italic;

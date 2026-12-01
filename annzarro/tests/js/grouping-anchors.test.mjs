@@ -687,3 +687,51 @@ test('a move that leaves no anchor at all is still the way back to the natural o
     const back = apply(one, O.moveInOrder(one, readBack(one), k('T'), k('NK')));
     assert.equal(back.order, undefined);
 });
+
+
+test('a stored cycle puts every group in the list once (the group a cycle made dormant was queued twice and the list lost groups)', () => {
+    const b = base('a', 'b', 'c', 'd', 'e', 'f');
+    const res = A.resolveAnchors(b, [{ key: k('a'), after: k('f') }, { key: k('f'), after: k('a') }, { key: k('c'), after: k('f') }]);
+    assert.equal(res.sequence.length, 6);
+    assert.equal(new Set(res.sequence.map((x) => x[0])).size, 6);
+    assert.equal(res.cyclic, 1);
+});
+
+test('a group with no cell that only its anchor knows is not pruned by a move: without the anchor it would be gone', () => {
+    const { recipe } = four({ mode: 'manual', anchors: [{ key: k('Ghost'), after: k('B') }] });
+    const ord = readBack(recipe);
+    assert.deepEqual(names(ord), ['B', 'Ghost', 'T', 'NK', 'Mono']);
+    // move it to where the order would put an unknown group (the end): it is still a row
+    const out = O.moveInOrder(recipe, ord, k('Ghost'), null);
+    const next = apply(recipe, out);
+    assert.deepEqual(names(readBack(next)), ['B', 'T', 'NK', 'Mono', 'Ghost']);
+    assert.ok(next.order.anchors.some((a) => a.key[0] === 'c:Ghost'));
+});
+
+function rng2(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+test('property: every move from any stored anchor set (cycles, pins, ghosts, first and last mixed) gives the list the user produced', () => {
+  let bad = 0;
+  for (let seed = 1; seed < 600; seed++) {
+    const r = rng2(seed); const pick = (l) => l[Math.floor(r() * l.length)];
+    const n = 3 + Math.floor(r() * 4);
+    const levels = Array.from({ length: n }, (_, i) => `c:g${i}`);
+    const counts = levels.map(() => (r() < 0.2 ? 0 : 10 + Math.floor(r() * 3) * 10));
+    const extra = r() < 0.3 ? ['c:ghost'] : [];
+    const anchors = [];
+    for (let i = 0; i < 1 + Math.floor(r() * (n + 1)); i++) { const key = [pick([...levels, ...extra])]; const t = r(); const a = t < 0.25 ? { key, after: null } : t < 0.5 ? { key, last: true } : { key, after: [pick([...levels, ...extra, 'c:nope'])] }; if (a.after && a.after[0] === key[0]) continue; if (r() < 0.2) a.pin = true; anchors.push(a); }
+    const rule = pick([null, { by: 'size' }, { by: 'name' }, { reverse: true }]);
+    const recipe0 = normalizeGrouping({ version: 1, partitionings: [{ source: { type: 'obs', key: 'x' } }], order: { ...(rule || {}), mode: 'manual', anchors }, groupOverrides: r() < 0.3 ? [{ name: 'g1', key: ['c:g1'], label: 'Gee' }] : undefined }).recipe;
+    const read = (recipe) => { const rd = { partitionings: [{ levels, counts }], groups: levels.map((l, i) => ({ key: [l], n: counts[i] })).filter((g) => g.n > 0) };
+      const g = generatedGroupNames(recipe, rd); const nm = groupNames(recipe, rd); const c = groupingColours(recipe, rd, g); return O.groupingOrder(recipe, rd, nm, { generated: g, colours: c }); };
+    const ord = read(recipe0); const list = ord.all.map((g) => g.key[0]);
+    for (const x of list) for (let to = 0; to <= list.length - 1; to++) {
+      const rest = list.filter((k) => k !== x); const before = to < rest.length ? [rest[to]] : null; const want = [...rest.slice(0, to), x, ...rest.slice(to)];
+      if (want.join() === list.join()) continue;
+      const out = O.moveInOrder(recipe0, ord, [x], before);
+      if (!out) { bad++; if (bad < 6) console.log('NULL', seed, JSON.stringify(recipe0.order), list.join(), x, to); continue; }
+      const next = normalizeGrouping(O.applyPatch(recipe0, out.patch)).recipe; const got = read(next).all.map((g) => g.key[0]).join();
+      if (got !== want.join()) { bad++; if (bad < 6) console.log('MISMATCH', seed, JSON.stringify(recipe0.order), 'list', list.join(), 'x', x, 'to', to, 'want', want.join(), 'got', got); }
+    }
+  }
+  assert.equal(bad, 0);
+});

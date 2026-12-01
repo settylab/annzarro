@@ -250,9 +250,8 @@ test('an off row: its class, its mark, its title and the foot count; an inner gr
     const ctx = { total: rows.length, shown: M.shareText };
     const by = Object.fromEntries(rows.map((r) => [r.name, M.rowDecor(r, ctx)]));
     assert.equal(by.T.classes['cgg-row--off'], true);
-    assert.deepEqual(by.T.offMark, { by: [] });
+    assert.equal('offMark' in by.T, false, 'the off mark is the eye now (eyeState)');
     assert.equal(by.T.title, 'T: off, 12 cells left out of plots, counts and every rest; position 2 of 3 Custom: off.');
-    assert.equal(by.B.offMark, null);
     assert.equal(by.B.classes['cgg-row--off'], false);
     assert.deepEqual(M.footCounts(rows), { custom: 2, off: 1, empty: 0 });
     assert.deepEqual(M.footItems(rows).map((i) => [i.id, i.count, i.text]), [['custom', 2, '2 custom'], ['off', 1, '1 off']]);
@@ -268,4 +267,57 @@ test('footItems: one item per kind of group with a count, none at zero (custom a
     assert.equal(M.footItems(rows)[1].text, '2 with 0 cells');
     assert.equal(M.footItems(rows)[0].text, '3 custom');
     assert.deepEqual(M.footItems(ordered({ partitionings: [obs('x')] }, [{ levels: ['c:A'] }], [[['c:A'], 3]]).rows), []);
+});
+
+// ---- where a drag puts a row (drag-placement-fix-082.md 4.1) ----
+// Operator, 2026-11-30: "i still struggle moving the middle group of "Direction" to the top position (no matter the current order) by drag
+// and drop, and moving the top group to the middle sometimes does not work, and somtimes even places it in the last of the 3 positions."
+
+test('a drop takes the position of the row under the pointer, at every y of the row', () => {
+    for (let count = 1; count <= 6; count++) {
+        for (let from = 0; from < count; from++) {
+            for (let y = -2 * 28; y <= count * 28 + 56; y++) {
+                const got = M.dropSlot({ y, rowHeight: 28, count, from });
+                const row = Math.min(count - 1, Math.max(0, Math.floor(y / 28)));
+                if (row === from) { assert.equal(got, null, `count ${count} from ${from} y ${y}: the dragged row's own height does nothing`); continue; }
+                assert.deepEqual(got, { to: row, line: row < from ? row : row + 1 }, `count ${count} from ${from} y ${y}`);
+            }
+        }
+    }
+});
+
+test('a drop on a row of a bad index does nothing', () => {
+    for (const from of [-1, 3, 4, NaN, undefined]) assert.equal(M.dropSlot({ y: 10, rowHeight: 28, count: 3, from }), null);
+});
+
+// ---- the eye (group-eye-toggle-082.md 3) ----
+
+const EYE = (r) => M.eyeState(r);
+
+test('eyeState: on, off by its own switch, off by another grouping only, both, the collected group, a row that is not a group', () => {
+    const on = { key: ['c:A'], name: 'A', n: 5 };
+    assert.deepEqual(EYE(on), { kind: 'on', icon: 'eye', pressed: true, enabled: true, always: false, next: true, by: [] });
+    const own = { ...on, off: true, entry: { off: true } };
+    assert.deepEqual(EYE(own), { kind: 'off', icon: 'eye-slash', pressed: false, enabled: true, always: true, next: false, by: [] });
+    const inherited = { ...on, off: true, offBy: ['Cell types'] };
+    assert.deepEqual(EYE(inherited), { kind: 'inherited', icon: 'eye-slash', pressed: false, enabled: false, always: true, next: null, by: ['Cell types'] });
+    const both = { ...own, offBy: ['Cell types'] };
+    assert.deepEqual(EYE(both), { kind: 'off', icon: 'eye-slash', pressed: false, enabled: true, always: true, next: false, by: ['Cell types'] });
+    assert.deepEqual(EYE({ key: ['small'], collected: true, name: 'Small groups' }), { kind: 'collected', icon: 'eye', pressed: true, enabled: false, always: false, next: null, by: [] });
+    assert.deepEqual(EYE({ collected: true, off: true, entry: { off: true }, key: ['x'] }).kind, 'collected', 'the collected test comes first');
+    for (const r of [{ name: 'reason' }, { key: [] }, null, undefined]) assert.equal(EYE(r), null);
+    // a 0-cell row follows its switch
+    assert.equal(EYE({ ...on, n: 0, empty: true }).kind, 'on');
+    assert.equal(EYE({ ...on, n: 0, empty: true, off: true, entry: { off: true } }).kind, 'off');
+});
+
+test('the eye\'s strings, exactly', async () => {
+    const { VOCABULARY: V } = await import('../../../static/js/utils/vocabulary.js');
+    assert.equal(V.order.off.eye.label('NK cell'), 'Show NK cell in plots');
+    assert.equal(V.order.off.eye.titleOn('NK cell'), 'Turn off NK cell: leave it out of every plot that uses the grouping (E)');
+    assert.equal(V.order.off.eye.titleOff('NK cell'), 'Turn on NK cell (E)');
+    assert.equal(V.order.off.said.offEmpty('Plasmablast'), 'Turned off Plasmablast. It has no cells now and stays off when it has cells again.');
+    assert.equal(V.order.off.said.onStill('NK cell', ['Cell types']), "Turned on NK cell here. It is still off in 'Cell types'. Turn it on there.");
+    assert.equal(V.order.off.said.onStill('NK cell', ['A', 'B']), "Turned on NK cell here. It is still off in 'A', 'B'. Turn it on there.");
+    assert.equal(V.order.row.keys.off, 'E');
 });

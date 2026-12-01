@@ -920,10 +920,11 @@ def test_help_popover_shows_the_two_by_two(server, browser):
         pop = page.locator(".load-help-popover")
         pop.wait_for(timeout=5000)
         items = pop.locator(".load-help-list li")
-        assert items.count() == 3
+        assert items.count() == 4
         assert items.nth(0).locator(".btn-primary").inner_text().strip() == "Load"
         assert items.nth(1).locator("i.fa-thumbtack").count() == 1
         assert items.nth(2).locator("i.fa-folder-plus").count() == 1
+        assert items.nth(3).locator("i.fa-download").count() == 1
         assert pop.locator("i.fa-eye-slash").count() == 0
         assert "not found here" in pop.inner_text()
         # moving away closes it; a click pins it

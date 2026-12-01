@@ -55,6 +55,7 @@ import { buildPointIndexSliced } from '../../utils/point-index.js';
 import { attachLargeInteraction, detachLargeInteraction, highlightLargeFocus, applyPendingClick } from './large-interact.js';
 import { updateColorControlsVisibility, updateColorSliderUI } from './panel-ui-update.js';
 import { colourTitle } from '../../utils/plot-titles.js';
+import { VOCABULARY } from '../../utils/vocabulary.js';
 import { proxyMarkerSize, legendOptionsIntoLayout, legendTitleFontSize } from '../../utils/legend-options.js';
 import { usableUnsPalette, unsPaletteTag, UNS_PALETTE_TAG } from '../../utils/uns-palette.js';
 import { GROUP_COLOURS, LEGEND_NAMES, grouped, groupOf, groupLegendName, categoryCount, colourGroupKey } from '../../utils/categories.js';
@@ -112,6 +113,7 @@ export async function loadSeries(s, datasetPath, structure, signal, { axis = nul
       unit: 'cells', signal });
     return got.type === 'categorical' ? providerCategories(got) : { values: got.vector };
   }
+  if (s.type === 'obsp') return loadObspSeries(s, datasetPath, signal, role);
   if (s.type === 'obsm') {
     const v = await DataManager.loadVector(`${Config.API.OBSM}/${s.key}`,
       { dataset_path: datasetPath, column_name: String(s.column) }, signal);
@@ -146,6 +148,39 @@ export async function loadSeries(s, datasetPath, structure, signal, { axis = nul
 }
 
 /**
+ * The colour of an obsp row: the row of the cell clicked, read as the cells that have a value (the server's
+ * `format=sparse`) and spread over one number per cell, NaN where there is none. `have` says how many there are.
+ * Thrown with a coverage when no cell is clicked yet, or the cell cannot be read.
+ */
+async function loadObspSeries(s, datasetPath, signal, role) {
+  const total = (DataManager.getCells() || []).length;
+  const source = seriesSource(s);
+  const stop = (reason, detail) => Object.assign(new Error(detail), {
+    coverage: Coverage.missing(reason, detail, { source, unit: 'cells', total }) });
+  if (!s.key) throw stop(GAP.UNAVAILABLE, 'this dataset has no obsp matrices');
+  if (!s.column) throw stop(GAP.UNFOCUSED, VOCABULARY.obspRow.needsClick(role));
+  const cell = await DataManager.locateCell(s.column);
+  if (!DataManager.cellRowParams(cell)) throw stop(GAP.UNAVAILABLE, `the cell "${s.column}" cannot be read`);
+  const row = await DataManager.loadObspRow({ datasetPath, obspKey: s.key, cell, signal });
+  if (row.n !== total) throw new Error(`obsp.${s.key} has ${row.n} cells shown, the plot ${total}`);
+  return { ...expandObspRow(row), cell: s.column };
+}
+
+/**
+ * A sparse obsp row (`{n, columns, data}`, the server's `format=sparse`) as one number per cell, NaN where the matrix
+ * has no entry; `have` is how many cells have one.
+ */
+export function expandObspRow(row) {
+  const values = new Float32Array(row.n).fill(NaN);
+  const { columns, data } = row;
+  for (let i = 0; i < columns.length; i++) {
+    const v = data[i];
+    values[columns[i]] = v === null || v === undefined ? NaN : v;
+  }
+  return { values, have: columns.length };
+}
+
+/**
  * A provider's categorical series in the form the colour below draws, the obs codes' form: past GROUP_COLOURS
  * categories it is drawn in colour groups (`ranked`), each code by its category's rank over every cell (`rankOf`;
  * a category it does not rank comes after every ranked one, as in the regular path), or the codes are ranks already
@@ -161,6 +196,8 @@ function providerCategories(got) {
   const categories = got.categories;
   if (!grouped(categories.length)) {
     return { codes, MISSING, categories, ranked: false, rankOfCode: null, groupNames: null, labelOfRank: null, colours: got.colours || null,
+      legendRank: Array.isArray(got.legendRank) && got.legendRank.length === categories.length ? got.legendRank : null,
+      ids: Array.isArray(got.ids) && got.ids.length === categories.length ? got.ids : null,
       missingLabel: got.missingLabel || null, hide: got.hide || null, hideInfo: got.hideInfo || null };
   }
   const rankOfCode = new Uint32Array(categories.length);
@@ -648,15 +685,21 @@ async function _drawLargePlot(plotContainer, settings, data, container, id, sign
     const groups = [];
     for (let k = 0; k < nc; k++) {
       const name = many ? groupNames[k] : String(cs.categories[k]);
-      const group = many ? colourGroupKey(k) : name;
+      const group = many ? colourGroupKey(k) : (cs.ids ? cs.ids[k] : name);
       const color = palette[k % palette.length];
       if (start[k + 1] > start[k]) {
         groups.push(chunkTraces(X, Y, start[k], start[k + 1], name, color, settings, group));
-        traces.push(legendTrace(name, color, settings, k + 1, group));
+        groups[groups.length - 1].rank = !many && cs.legendRank ? cs.legendRank[k] : null;
+        traces.push(legendTrace(name, color, settings, !many && cs.legendRank ? cs.legendRank[k] + 1 : k + 1, group));
       }
     }
     if (start[NA + 1] > start[NA]) traces.push(legendTrace(missingName, NA_COLOR, settings, 1001));
-    traces.push(...interleave(groups));
+    // a grouping's order is the drawing order (operator, 0.8.2): its top group is drawn on top, so whole groups are drawn from the
+    // bottom one up, not interleaved. Interleaving stays for every other colour, where no group has a claim to be on top
+    if (groups.length && groups.every((g) => g.rank !== null)) {
+      groups.sort((p, q) => q.rank - p.rank);
+      for (const g of groups) traces.push(...g);
+    } else traces.push(...interleave(groups));
     layout.showlegend = settings.showLegend !== false;     // Show Legend off: none
     // legend as the regular path draws it (plot-make.js, categorical branch)
     const pos = getPositioningByLocation(settings.legendPosition || 'right');
@@ -676,6 +719,7 @@ async function _drawLargePlot(plotContainer, settings, data, container, id, sign
     }
     let lo = Infinity, hi = -Infinity;
     for (let i = 0; i < n; i++) { const c = v[i]; if (c < lo) lo = c; if (c > hi) hi = c; }
+    if (lo > hi) lo = hi = 0;                       // no value at all (an obsp row of a cell with no entries)
     // Every change redraws here, a colour slider's too, so the range follows
     // the data (unless locked) only when the coloured values changed; on any
     // other redraw it is the range the user set. It used to be reset on every
@@ -741,13 +785,29 @@ async function _drawLargePlot(plotContainer, settings, data, container, id, sign
   const t2 = performance.now();
   stopped();
 
-  // every series here is whole or threw, so the gaps are the points dropped
+  // every series here is whole or threw, so the gaps are the points dropped. A cell with no entry in an obsp row has no
+  // position on that axis: its own coverage says why (the row, the cell), so the filter's coordinate line does not count
+  // those cells again (classifyFilterStats, axisCoverage)
+  const nanOf = (series, axis) => (series && typeof series.have === 'number' ? n - series.have
+    : ([xs, ys].some(a => a && typeof a.have === 'number') ? 0 : only.coords));
+  const axisCoverage = {};
+  for (const [axis, series] of [['x', xs], ['y', ys]]) {
+    if (!series || typeof series.have !== 'number' || series.have >= n) continue;
+    axisCoverage[axis] = Coverage.partial(series.have, n, GAP.EMPTY,
+      `not drawn: no value in obsp.${settings[axis].key} for ${series.cell}`,
+      { source: seriesSource(settings[axis]), unit: 'cells' });
+  }
   const drawn = classifyFilterStats({
-    total: n, filtered, exclusive: only, xNaN: only.coords, yNaN: only.coords, zNaN: 0,
+    total: n, filtered, exclusive: only, xNaN: nanOf(xs, 'x'), yNaN: nanOf(ys, 'y'), zNaN: 0,
     hideNaNActive: !!settings.hideNaN, hideOutliersActive: !!settings.hideOutliers, tableFilterActive: false,
     offInfo: cs && cs.hide ? cs.hideInfo || null : null
-  }, 'cells');
-  const coverage = withSubsetCoverage(colourGap ? Coverage.merge([drawn, colourGap], 'cells') : drawn);
+  }, 'cells', { axisCoverage });
+  // an obsp row colors the cells it has a value for: how many that is, whatever Hide NaN does with the rest
+  const haveGap = cs && typeof cs.have === 'number' && cs.have < n
+    ? Coverage.partial(cs.have, n, GAP.EMPTY, VOCABULARY.obspRow.colors(exactCount(cs.have), compactCount(n)),
+      { source: seriesSource(settings.color), unit: 'cells' }).asDescribing() : null;
+  const parts = [drawn, ...Object.values(axisCoverage), colourGap, haveGap].filter(Boolean);
+  const coverage = withSubsetCoverage(parts.length > 1 ? Coverage.merge(parts, 'cells') : drawn);
   // Drawn from nothing, not into the graph shown: a Plotly.react into the
   // drawn large plot kept the old plot's calc and scene beside the new one
   // for good (1.93 -> 3.46 GB of JS heap at 95.6M points after a recolour,

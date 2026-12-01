@@ -13,11 +13,13 @@ import { PanelManager } from '../panel-manager.js';
 import { Config } from '../config.js';
 import { DataManager } from '../data-manager.js';
 import { setupPlotEventListeners } from './plot-utilities/listeners.js';
-import { setupAxisSelector, focusedOptionLabel } from './plot-utilities/panel-ui-update.js';
+import { setupAxisSelector, focusedOptionLabel, relabelObspItem } from './plot-utilities/panel-ui-update.js';
 import { Coverage, GAP } from '../utils/coverage.js';
 import { drawPlaceholder, showCancelled } from '../utils/panel-surface.js';
 import { beginLoad, endLoad, cancelLoads, wasCancelled } from '../utils/load-scope.js';
 import { releasePlot } from '../utils/release-plot.js';
+import { watchLegendLevels } from './plot-utilities/legend-levels.js';
+import { hiddenOf } from '../utils/hidden-levels.js';
 import { forget } from '../utils/memory-guard-ui.js';
 import { restoreColorRange, storedColorRange } from '../utils/array-stats.js';
 
@@ -103,6 +105,8 @@ const CellPlotPanel = (function() {
                 // Store references for later use
                 _plotContainer = plotContainer;
                 _controlsContainer = controlsContainer;
+                // the legend's hidden entries are the Color row's own list (utils/hidden-levels.js), read at every draw
+                _plotContainer.__azLevelsHidden = () => (_settings.color && _settings.color.type && _settings.color.type !== 'none' ? new Set(hiddenOf(_settings.color)) : null);
                 // Undo: the same as the new panels', in the toolbar's Undo slot (WP-5b); before the first draw, so the
                 // toolbar's row never changes height after it
                 _undo = attachPlotUndo(_id, _container);
@@ -305,7 +309,7 @@ const CellPlotPanel = (function() {
             if (_settings[axis] && _settings[axis].type === 'layer' && endityType === 'genes') {
                 columnSelect.options[0].text = focusedOptionLabel('genes', focusedEntity, locked);
             } else if (_settings[axis] && _settings[axis].type === 'obsp' && endityType === 'cells') {
-                columnSelect.options[0].text = focusedOptionLabel('cells', focusedEntity, locked);
+                relabelObspItem(columnSelect, focusedEntity, _plotType, axis, locked);
             }
         }
 
@@ -382,6 +386,7 @@ const CellPlotPanel = (function() {
             signal = beginLoad(_plotContainer, 'plot', signal);
             try {
                 await loadDataAndCreatePlot(_container, _plotContainer, _settings, _data, _id, _isFirstLoad, signal);
+                watchLegendLevels(_plotContainer, _id);
             } catch (error) {
                 // Only log non-abort errors
                 if (!error || error.name !== 'AbortError') {
@@ -682,9 +687,22 @@ const CellPlotPanel = (function() {
         }
         
         // Public API
-        return {
+        const api = {
             init,
             refreshPlot,
+            /**
+             * The levels row `role` leaves out (utils/hidden-levels.js): written on the row's setting, one step of Undo.
+             * @returns {boolean} false when the row has no source with levels
+             */
+            setHiddenLevels: (role, list) => {
+                const row = _settings[role];
+                if (!row || !row.type || row.type === 'none') return false;
+                if (list.length) row.hiddenLevels = list; else delete row.hiddenLevels;
+                document.dispatchEvent(new CustomEvent('plotSettingsChanged', { detail: { id: _id, setting: 'hiddenLevels', value: list } }));
+                return true;
+            },
+            // the values the plot was drawn from, for a look that is changed in place (utils/cell-group-source.js)
+            getPlotData: () => _data,
             cleanup,
             destroy,
             getId,
@@ -698,6 +716,7 @@ const CellPlotPanel = (function() {
             pinScoreLayers: () => pinLayers(_settings, () => ''),
             onDataUpdate
         };
+        return api;
     }
     
     // Register this panel type with the PanelManager

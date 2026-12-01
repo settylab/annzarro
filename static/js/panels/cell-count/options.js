@@ -62,6 +62,8 @@ registerDisabled('cell-count', (field, c, env) => {
         if (!drawsLegend(c, env)) return WHY.noLegend;
         // the scene lists its levels with markers of its own: only Show legend reaches them
         if (scene3d(c, env) && field.id !== 'showLegend') return WHY.notIn3d;
+        // Show legend off (the Bare preset does it) leaves the legend's own settings nothing to act on
+        if (field.id !== 'showLegend' && c.look && c.look.showLegend === false) return WHY.legendOff;
     }
     return '';
 });

@@ -25,7 +25,7 @@ import { sourceName } from '../../utils/cell-grouping.js';
 import { toHex, withGroupColor, withGroupLabel, withoutGroupOverride } from './colours.js';
 import { noGroupReasons } from './status.js';
 import { smallOf } from './settings.js';
-import { orderedRows, footItems, rowDecor, moveTarget, shareText, filterRows, reasonRows, crossTable, crossColumnWidth, listColumns, listCsv, crossCsv } from './group-rows.js';
+import { orderedRows, footItems, rowDecor, eyeState, moveTarget, dropSlot, shareText, filterRows, reasonRows, crossTable, crossColumnWidth, listColumns, listCsv, crossCsv } from './group-rows.js';
 
 const fmt = (n) => Number(n).toLocaleString('en-US');
 const ROW_HEIGHT = 28;
@@ -200,13 +200,15 @@ function mount(host, ctx) {
         // the grip is the pointer's way to move a group; the keyboard and the row menu are the others
         const grip = el('span', { class: 'cgg-grip', aria: { hidden: 'true' } });
         const origin = el('span', { class: 'cgg-origin', hidden: true });
-        const offMark = el('span', { class: 'cgg-off', hidden: true }, el('i', { class: 'fas fa-eye-slash', aria: { hidden: 'true' } }));
+        // the eye: turns the group off and on (group-eye-toggle-082.md); a real button but, like its neighbours, not a tab stop
+        const eyeIcon = el('i', { class: 'fas fa-eye', aria: { hidden: 'true' } });
+        const eye = el('button', { type: 'button', class: 'btn btn-sm btn-link cgg-rowbtn cgg-eye', tabindex: '-1', draggable: 'false', hidden: true }, eyeIcon);
         // ✎ and Reset: shown on hover and focus, never tab stops (the row is the grid's one): F2 on a row renames it. Their glyphs are
         // CSS content, so a cell's text stays the group's name
         const renameBtn = el('button', { type: 'button', class: 'btn btn-sm btn-link cgg-rowbtn cgg-rename', tabindex: '-1' });
         const resetBtn = el('button', { type: 'button', class: 'btn btn-sm btn-link cgg-rowbtn cgg-reset', tabindex: '-1', hidden: true });
         const moreBtn = el('button', { type: 'button', class: 'btn btn-sm btn-link cgg-rowbtn cgg-more', tabindex: '-1' });
-        const first = el('div', { class: 'cgg-cell cgg-cell--name', role: 'gridcell' }, grip, swatch, name, origin, offMark, renameBtn, resetBtn, moreBtn);
+        const first = el('div', { class: 'cgg-cell cgg-cell--name', role: 'gridcell' }, grip, swatch, name, origin, eye, renameBtn, resetBtn, moreBtn);
         const cells = el('div', { class: 'cgg-cell cgg-num cgg-cells cgg-narrow-hide', role: 'gridcell' });
         const share = el('div', { class: 'cgg-cell cgg-num cgg-share cgg-narrow-hide', role: 'gridcell' });
         row.append(first, cells, share);
@@ -230,6 +232,11 @@ function mount(host, ctx) {
                 if (gridView === 'list') { e.preventDefault(); pop.open(); }
                 return;
             }
+            if ((e.key === 'e' || e.key === 'E') && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey) {
+                const r = rowOf();
+                if (r && gridView === 'list' && !dragging && eyeState(r)) { e.preventDefault(); e.stopPropagation(); useEye(r, 'row'); }
+                return;
+            }
             if (e.key === 'F2' && !e.ctrlKey && !e.metaKey) {
                 const r = rowOf();
                 if (r && r.generated) { e.preventDefault(); startRename(r); }
@@ -239,6 +246,7 @@ function mount(host, ctx) {
             if (openPicker(row)) e.preventDefault();
         });
         name.addEventListener('dblclick', () => { const r = rowOf(); if (r && r.generated) startRename(r); });
+        eye.addEventListener('click', () => { const r = rowOf(); if (r) useEye(r, 'eye'); });
         renameBtn.addEventListener('click', () => { const r = rowOf(); if (r && r.generated) startRename(r); });
         resetBtn.addEventListener('click', () => { const r = rowOf(); if (r && r.generated) resetGroup(r); });
         grip.addEventListener('dragstart', (e) => {
@@ -247,11 +255,15 @@ function mount(host, ctx) {
             dragging = { keyText: r.keyText, key: r.key, name: r.name };
             e.dataTransfer.effectAllowed = 'move';
             e.dataTransfer.setData('text/plain', r.name);
-            e.dataTransfer.setDragImage(row, 8, 8);
+            // the ghost starts exactly over its row and the pointer keeps its place in it
+            const rr = row.getBoundingClientRect();
+            e.dataTransfer.setDragImage(row, e.clientX - rr.left, e.clientY - rr.top);
+            document.addEventListener('dragover', onDragOver, true);
+            document.addEventListener('drop', onDrop, true);
             row.classList.add('cgg-row--dragging');
         });
         grip.addEventListener('dragend', () => endDrag());
-        return { first, swatch, input, name, cells, share, pill: null, renameBtn, resetBtn, moreBtn, grip, origin, offMark, pop };
+        return { first, swatch, input, name, cells, share, pill: null, renameBtn, resetBtn, moreBtn, grip, origin, eye, eyeIcon, pop };
     }
 
     const parts = new WeakMap();
@@ -333,12 +345,15 @@ function mount(host, ctx) {
             p.origin.setAttribute('aria-label', O.row.markCustom);
             p.origin.dataset.saved = mark.saved;
         }
-        const off = decor ? decor.offMark : null;
-        p.offMark.hidden = !off || open;
-        if (off) {
-            p.offMark.setAttribute('role', 'img');
-            p.offMark.setAttribute('aria-label', O.off.mark);
-            p.offMark.title = off.by.length ? O.off.offIn(off.by) : O.off.mark;
+        // the eye: the state of the group's switch, one function for the button, the menu item and the E key
+        const eyeS = reasons ? null : eyeState(r);
+        p.eye.hidden = !eyeS || open;
+        if (eyeS) {
+            p.eyeIcon.className = `fas fa-${eyeS.icon}`;
+            p.eye.setAttribute('aria-pressed', eyeS.pressed ? 'true' : 'false');
+            p.eye.setAttribute('aria-label', O.off.eye.label(r.name));
+            if (eyeS.enabled) p.eye.removeAttribute('aria-disabled'); else p.eye.setAttribute('aria-disabled', 'true');
+            p.eye.title = eyeTitle(r, eyeS);
         }
         p.swatch.style.backgroundColor = r.color || 'transparent';
         p.swatch.hidden = !r.color || open;
@@ -349,7 +364,7 @@ function mount(host, ctx) {
         input.disabled = reasons || !r.key;
         // the row says its keys: Enter or Space opens its group's color picker; the grouping's order moves it
         if (reasons || input.disabled || !r.color) row.removeAttribute('aria-keyshortcuts');
-        else row.setAttribute('aria-keyshortcuts', fixed ? 'Enter Space F2 Shift+F10' : 'Enter Space F2 Alt+ArrowUp Alt+ArrowDown Alt+Home Alt+End Shift+F10');
+        else row.setAttribute('aria-keyshortcuts', fixed ? 'Enter Space F2 E Shift+F10' : 'Enter Space F2 E Alt+ArrowUp Alt+ArrowDown Alt+Home Alt+End Shift+F10');
         if (p.pill) p.pill.hidden = open;
         if (r.small && !p.pill) {
             p.pill = el('span', { class: 'cgg-small', title: SMALL_TITLE }, 'small');
@@ -443,12 +458,11 @@ function mount(host, ctx) {
         const saved = r.origin !== 'derived';
         const canFreeze = !r.collected && r.origin === 'derived';
         sep();
-        const own = !!(r.entry && r.entry.off === true);
-        const inherited = r.off && !own;
-        add('off', r.off ? O.off.turnOn : O.off.turnOff, '', {
-            enabled: !r.collected && !inherited,
-            title: r.collected ? O.off.collectedTitle : (inherited ? O.off.offIn(r.offBy) : (r.off ? O.off.turnOnTitle : O.off.turnOffTitle)),
-            run: () => toggleOff(r, !own) });
+        const eyeS = eyeState(r);
+        add('off', r.off ? O.off.turnOn : O.off.turnOff, O.row.keys.off, {
+            enabled: !!eyeS && eyeS.enabled,
+            title: eyeS && eyeS.kind === 'collected' ? O.off.collectedTitle : (eyeS && eyeS.kind === 'inherited' ? O.off.offIn(eyeS.by) : (r.off ? O.off.turnOnTitle : O.off.turnOffTitle)),
+            run: () => useEye(r, 'menu') });
         if (canFreeze) add('freeze', O.freeze.item, '', { title: O.freeze.itemTitle, run: () => freezeRow(r) });
         if (saved) add(r.empty ? 'drop' : 'reset', r.empty ? O.freeze.drop : O.freeze.reset, '', { title: r.empty ? O.row.dropTitle : O.row.resetTitle, run: () => resetGroup(r) });
         return out;
@@ -465,11 +479,63 @@ function mount(host, ctx) {
         }
     }
 
+    /** The title of an eye: the action it does, or why it does nothing. */
+    function eyeTitle(r, st) {
+        if (st.kind === 'collected') return O.off.collectedTitle;
+        if (st.kind === 'inherited') return O.off.offIn(st.by);
+        return st.kind === 'on' ? O.off.eye.titleOn(r.name) : O.off.eye.titleOff(r.name);
+    }
+
+    /**
+     * The eye, the E key and the menu item (group-eye-toggle-082.md 5): toggle an enabled one, or say why a disabled one cannot.
+     * `from` is 'eye' (the button), 'row' (E) or 'menu'.
+     */
+    function useEye(r, from) {
+        const st = eyeState(r);
+        if (!st) return;
+        if (!st.enabled) {
+            if (typeof ctx.say === 'function') ctx.say(st.kind === 'collected' ? O.off.collectedTitle : O.off.offIn(st.by));
+            return;
+        }
+        toggleOff(r, st.next, from);
+    }
+
     /** Turn a group off or on: one undo step, a message with its cells, no request (it is a display fact). */
-    function toggleOff(r, off) {
+    function toggleOff(r, off, from = 'menu') {
         if (!model || !model.ord || typeof ctx.set !== 'function') return;
         const out = setGroupOff(model.recipe, model.ord, r.key, off);
-        if (out) ctx.set(out.patch, off ? O.off.undo.off(r.name) : O.off.undo.on(r.name), { said: off ? O.off.said.off(r.name, r.n) : O.off.said.on(r.name) });
+        if (!out) return;
+        const said = off ? (r.n === 0 ? O.off.said.offEmpty(r.name) : O.off.said.off(r.name, r.n))
+            : ((r.offBy || []).length ? O.off.said.onStill(r.name, r.offBy) : O.off.said.on(r.name));
+        ctx.set(out.patch, off ? O.off.undo.off(r.name) : O.off.undo.on(r.name), { said });
+        keepFocus(r, from);
+    }
+
+    // the list is drawn again after a toggle, its row elements made anew: the row keeps the focus, and the eye when it was the eye that was
+    // used. The wish stays until the next repaint (or a moment), since the repaint may come after the call
+    let pendingFocus = null;
+    let pendingTimer = 0;
+    function keepFocus(r, from) {
+        pendingFocus = { keyText: r.keyText, eye: from === 'eye' };
+        clearTimeout(pendingTimer);
+        pendingTimer = setTimeout(() => { pendingFocus = null; }, 500);
+        applyPendingFocus(false);
+    }
+    function applyPendingFocus(done = true) {
+        if (!pendingFocus || !grid || gridView !== 'list' || root.hidden) return;
+        // the focus went to something else (the person moved on): the wish is off. Lost to the page is what it is for
+        const active = document.activeElement;
+        if (active && active !== document.body && !grid.element.contains(active)) { pendingFocus = null; return; }
+        const { keyText, eye } = pendingFocus;
+        if (done) pendingFocus = null;
+        const at = shownRows.findIndex((x) => x.keyText === keyText);
+        if (at < 0) return;
+        grid.focusRow(at);
+        if (eye) {
+            const rowEl = grid.rowElement(at);
+            const p = rowEl && parts.get(rowEl);
+            if (p && !p.eye.hidden) p.eye.focus({ preventScroll: true });
+        }
     }
 
     /** What a Freeze under a rule adds to its message: the order is manual now, and what of the earlier manual order went. */
@@ -546,48 +612,55 @@ function mount(host, ctx) {
         }, 0);
     }
 
-    // dragging a grip: a drop line marks the gap under the pointer; the grid scrolls near its edges; Escape and a drop elsewhere cancel
-    function gapAt(e) {
-        const g = grid.element;
-        const rect = g.getBoundingClientRect();
-        const y = e.clientY - rect.top + g.scrollTop - (head ? head.offsetHeight : 0);
-        const movable = shownRows.filter((x) => !x.collected).length;
-        return Math.min(movable, Math.max(0, Math.round(y / ROW_HEIGHT)));
-    }
-
+    // dragging a grip: a drop line marks the edge of the row under the pointer that the dragged row will take (a drop puts it at that
+    // row's position); the grid scrolls near its edges; Escape and a drop out of reach cancel. The line and the drop share one
+    // computation: the drop uses the target the last dragover worked out and drew. Heard on the document (capture), so the margin of
+    // two rows above and below the grid works and the line is hidden once the pointer is out of reach.
+    let dropTarget = null;              // {to, line} the last dragover drew, or null: a release does nothing
     function onDragOver(e) {
-        if (!dragging || gridView !== 'list') return;
+        if (!dragging || gridView !== 'list' || !grid) return;
+        const g = grid.element;
+        const gr = g.getBoundingClientRect();
+        const reach = e.clientX >= gr.left && e.clientX <= gr.right && e.clientY >= gr.top - 2 * ROW_HEIGHT && e.clientY <= gr.bottom + 2 * ROW_HEIGHT;
+        if (!reach) {
+            dropTarget = null;
+            if (dropline) dropline.hidden = true;
+            return;
+        }
+        const now = Date.now();
+        const top = gr.top + g.clientTop + (head ? head.offsetHeight : 0);           // the first px of the rows' viewport
+        const bottom = gr.top + g.clientTop + g.clientHeight;                         // one past its last px
+        if (now - lastScroll > 50) {
+            if (e.clientY < top + ROW_HEIGHT) { g.scrollTop -= ROW_HEIGHT; lastScroll = now; }
+            else if (e.clientY > bottom - ROW_HEIGHT) { g.scrollTop += ROW_HEIGHT; lastScroll = now; }
+        }
+        const sizer = g.querySelector('.cgg-grid__sizer');
+        const y = Math.min(bottom - 1, Math.max(top, e.clientY)) - sizer.getBoundingClientRect().top;
+        const movable = shownRows.filter((x) => !x.collected).length;
+        const from = shownRows.findIndex((x) => x.keyText === dragging.keyText);
+        dropTarget = dropSlot({ y, rowHeight: ROW_HEIGHT, count: movable, from });
         e.preventDefault();
         e.dataTransfer.dropEffect = 'move';
-        const g = grid.element;
-        const rect = g.getBoundingClientRect();
-        const now = Date.now();
-        if (now - lastScroll > 50) {
-            const top = rect.top + (head ? head.offsetHeight : 0);
-            if (e.clientY < top + ROW_HEIGHT) { g.scrollTop -= ROW_HEIGHT; lastScroll = now; }
-            else if (e.clientY > rect.bottom - ROW_HEIGHT) { g.scrollTop += ROW_HEIGHT; lastScroll = now; }
-        }
-        const gap = gapAt(e);
-        const from = shownRows.findIndex((x) => x.keyText === dragging.keyText);
-        const idle = gap === from || gap === from + 1;
         if (dropline) {
-            dropline.hidden = idle;
-            dropline.style.transform = `translateY(${gap * ROW_HEIGHT}px)`;
+            dropline.hidden = !dropTarget;
+            if (dropTarget) dropline.style.transform = `translateY(${dropTarget.line * ROW_HEIGHT}px)`;
         }
     }
 
     function onDrop(e) {
         if (!dragging) return;
-        e.preventDefault();
-        const gap = gapAt(e);
+        const t = dropTarget;
         const r = model.rows.find((x) => x.keyText === dragging.keyText);
-        const from = shownRows.findIndex((x) => x.keyText === dragging.keyText);
+        if (t) e.preventDefault();
         endDrag();
-        if (r && from >= 0 && gap !== from && gap !== from + 1) moveGroup(r, gap > from ? gap : gap + 1);
+        if (r && t) moveGroup(r, t.to + 1);
     }
 
     function endDrag() {
         dragging = null;
+        dropTarget = null;
+        document.removeEventListener('dragover', onDragOver, true);
+        document.removeEventListener('drop', onDrop, true);
         if (dropline) dropline.hidden = true;
         if (grid) grid.refresh();
     }
@@ -711,7 +784,9 @@ function mount(host, ctx) {
         inactiveBox.hidden = !inactive.length;
         if (!inactive.length) return;
         inactiveBox.append(el('div', { class: 'cgg__inactive-head' },
-            el('span', { class: 'cgg__inactive-title', text: 'Not in these groups', title: 'Names and colors set for groups that no group has now. They apply again if a group of that name returns.' })));
+            el('span', { class: 'cgg__inactive-title', text: 'Not in these groups', title: 'Names and colors set for groups that no group has now. They apply again if a group of that name returns.' }),
+            el('button', { type: 'button', class: 'btn btn-sm btn-link cgg-dropall', aria: { label: O.row.dropAllLabel(inactive.length) }, title: O.row.dropAllTitle,
+                on: { click: () => bulk.dropAll() } }, O.row.dropAll)));
         for (const o of inactive) {
             inactiveBox.append(el('div', { class: 'cgg-inactive-row', data: { name: o.name } },
                 el('span', { class: 'cgg-swatch', style: o.color ? `background-color:${o.color}` : '', hidden: !o.color, aria: { hidden: 'true' } }),
@@ -945,8 +1020,6 @@ function mount(host, ctx) {
         if (!cross && kind === 'list') {
             dropline = el('div', { class: 'cgg-dropline', hidden: true, aria: { hidden: 'true' } });
             grid.element.querySelector('.cgg-grid__sizer').append(dropline);
-            grid.element.addEventListener('dragover', onDragOver);
-            grid.element.addEventListener('drop', onDrop);
         } else {
             dropline = null;
         }
@@ -976,6 +1049,7 @@ function mount(host, ctx) {
             shownRows = filterRows(model.rows, search);
         }
         grid.setCount(shownRows.length, { top });
+        applyPendingFocus();
     }
 
     function paintTitle() {
@@ -1070,6 +1144,7 @@ function mount(host, ctx) {
         paintInactive();
         paintInactive();
         flushFocus();
+        applyPendingFocus(false);
     }
 
     // ---------------------------------------------------------------------------------- go to the list (focusGroupList)
@@ -1104,6 +1179,8 @@ function mount(host, ctx) {
             addGroupPop.destroy();
             bulk.popover.destroy();
             clearTimeout(movedTimer);
+            document.removeEventListener('dragover', onDragOver, true);
+            document.removeEventListener('drop', onDrop, true);
             for (const pop of rowPops.splice(0)) pop.destroy();
             if (grid) grid.destroy();
             root.remove();

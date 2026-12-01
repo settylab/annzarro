@@ -249,7 +249,7 @@ levels: with more, the plot is refused with **Remove Color by**.
 
 ## Sets: Venn and UpSet
 
-In the *Sets* modes, **Sets** replaces X and Y. **Add set ▾** offers:
+In the *Sets* modes, **Sets** replaces X and Y. **Add set ▾** is a button with a menu, as a Cell Grouping's **Add factor ▾** is, and each entry says after its name what it reads from:
 
 | Kind | A cell is in the set when |
 |---|---|
@@ -261,7 +261,8 @@ In the *Sets* modes, **Sets** replaces X and Y. **Add set ▾** offers:
 
 Each set is one compact line, laid out like a level of a Cell Grouping: a **color swatch**, its **letter**, its name,
 its cells, its share of the cells shown (the splitting ratio, written as in the group list: "7.6%") and one **Remove**
-button. Click the swatch to pick a colour for the set; the Venn, the UpSet's set-size bars and the list all use it, and a
+button. A muted line under it says what the set reads from, by source type and name ("obs cell_type", "table Cell Table 1",
+"grouping Grouping 1"). Click the swatch to pick a colour for the set; the Venn, the UpSet's set-size bars and the list all use it, and a
 pick is one undo step that asks nothing of the server. Without a pick the sets take the colours of the Okabe and Ito
 palette in order, which tell apart under the common colour-vision differences, and then the Cell Grouping colours. Click
 the **letter** to open the set's definition (the column, the levels, the number or the group it is made from) in a
@@ -279,21 +280,26 @@ list: "Universe: the 8,090 cells shown. 3,402 are in no set."
 A Venn of three sets, with the set list above it and each region's count and fraction.
 ```
 
-**Venn** draws 2 or 3 sets as circles in the sets' colours, each labelled with its letter and name (cut short, in full when
-you point at it), with each region's count and fraction of the cells shown. Three controls sit in the row under the set list, where a
+**Venn** draws 2 or 3 sets as circles in the sets' colours, each labelled with its letter, its name (cut short, in full when
+you point at it) and its size ("A · in Old (6,671)"), with each region's count and fraction of the cells shown. Three controls sit in the row under the set list, where a
 pie's **Labels** and **Names** are:
 
-- **Labels** chooses what each region prints: **Count and fraction** (the default), **Count**, **Fraction** or **None**.
-- **Names** (on by default) prints each set's letter and name beside its circle; with it off, and **Labels** on None, the plot
+- **Labels** chooses what each region prints: **Count and fraction** (the default), **Count and %**, **Count**, **Fraction**, **%** or **None**. A percent has one decimal ("22.8%"), as in the group list.
+- **Names** (on by default) prints each set's letter, name and size beside its circle; with it off, and **Labels** on None, the plot
   shows the circles alone, and every region still names its sets, count and fraction when you point at it.
-- **Area reflects counts** (off by default) draws the plot to scale, an Euler diagram: each circle's area is in proportion to
-  its set's cells, and each overlap's area follows the cells in both. Two sets are exact. Three sets cannot always be drawn
-  exactly with circles, so the layout is an approximation, found by moving the circles until the drawn overlaps are as close
-  to the counted ones as they can be. When the largest difference between a region's share of the drawing and its share of
-  the cells in the sets is more than 0.05, a note under the plot says so ("Areas are approximate: largest
-  error 0.25 of the cells in the sets"). A region with no cells may vanish, which is correct. A region too small to hold
-  its label has none (the rule: the widest circle that fits inside the region is smaller than the label's height, or half its
-  width, at the size the plot is drawn); the hover still gives its count and fraction, and a larger panel shows more labels.
+- **Area reflects counts** (off by default) draws the plot to scale, an Euler diagram: the areas follow the counts of the
+  regions. One or two sets are exact. Three sets are fitted by moving and resizing the circles until the drawn regions are as close
+  to the counted ones as circles can be; the fit is the same for the same counts, and the picture is always laid out the same way,
+  A on the left, B on the right and C below, so switching the option off and on leaves each set on its side. A region with no cells is never drawn
+  with any area. A sentence under the plot always says how well the areas follow the counts: "Areas match the counts within 1% of the
+  cells in the sets.", or, when some regions are off, "Areas are approximate, within 4% of the cells in the sets. Drawn too large:
+  A only. Drawn too small: A and B only." A region drawn too large or too small carries a **†**, and its hover gives the share of
+  the area it is drawn with. A region that is too small to hold its count inside it shows the count on a line beside the diagram, so no
+  count is dropped. When circles can be laid out but cannot follow the counts well (more than 5% of the cells in the sets), the
+  strip says **Poor fit**, and **Show equal circles** turns the option off in one step you can undo. When some regions with cells
+  cannot be drawn at all, the strip says **Regions not drawn** and the sentence lists them with their cells. When no layout of circles
+  can draw the counts (for example a set that lies across two sets that do not overlap), the plot shows equal circles with the reason, and the
+  option stays on, so the picture to scale returns when the data allows. The labels follow the size of the plot when you resize it.
 
 Each change is one **Undo** step, a setting is kept in the link only when it is not the default, and SVG and PNG export draw
 the labels as shown. A link made before these controls draws as it did, with equal circles. **UpSet**
