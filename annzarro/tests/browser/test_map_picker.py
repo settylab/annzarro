@@ -217,3 +217,51 @@ def test_the_list_changes_no_size(opened):
     page.keyboard.press("Escape")
     page.wait_for_selector(listbox(pid), state="detached")
     assert page.evaluate(sizes, pid) == before
+
+
+ENDS = """([pid]) => {
+    const rgb = (css) => { const d = document.createElement('div'); d.style.color = css; document.body.appendChild(d);
+                           const v = getComputedStyle(d).color; d.remove(); return v; };
+    const gd = document.querySelector(`.tile[data-tile-id="${pid}"] .js-plotly-plot`);
+    const t = gd._fullData.find(t => t.marker && Array.isArray(t.marker.color) && t.marker.colorscale !== undefined);
+    const stops = t.marker.colorscale.map(s => s[1]);
+    const low = rgb(stops[t.marker.reversescale ? stops.length - 1 : 0]);
+    const high = rgb(stops[t.marker.reversescale ? 0 : stops.length - 1]);
+    const bg = getComputedStyle(document.querySelector(`#color-scale-button-${pid} .az-map-picker__strip`)).backgroundImage;
+    const colours = bg.match(/rgb\\(\\d+, \\d+, \\d+\\)/g);
+    const lum = (c) => { const [r, g, b] = c.match(/\\d+/g).map(Number); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+    return { low, high, stripLow: colours[0], stripHigh: colours[colours.length - 1], lumLow: lum(low), lumHigh: lum(high) };
+}"""
+
+
+@panels
+@pytest.mark.parametrize("reverse", [False, True])
+@pytest.mark.parametrize("name", ["Reds", "Greys", "Viridis", "RdBu"])
+def test_strip_ends_and_direction_are_what_the_plot_draws(opened, name, reverse):
+    """The strip's left and right ends are the colors at the bottom and top of the drawn color bar, and the direction
+    text says which of the two ends is the darker one (Plotly's Reds runs the other way round from Greys)."""
+    page, pid = opened
+    if reverse != (page.get_attribute(f"#reverse-colormap-{pid}", "aria-pressed") == "true"):
+        page.click(f"#reverse-colormap-{pid}")
+    pick_map(page, pid, name)
+    # the plot has drawn this map in this direction: its trace's stops are the map's own
+    page.wait_for_function(
+        """async ([pid, name, rev]) => {
+            const { scaleStops } = await import('/static/js/utils/color-scales.js');
+            const rgb = (css) => { const d = document.createElement('div'); d.style.color = css; document.body.appendChild(d);
+                                   const v = getComputedStyle(d).color; d.remove(); return v; };
+            const gd = document.querySelector(`.tile[data-tile-id="${pid}"] .js-plotly-plot`);
+            const t = gd._fullData.find(t => t.marker && Array.isArray(t.marker.color) && t.marker.colorscale !== undefined);
+            const want = scaleStops(name).map(s => rgb(s[1]));
+            const have = t.marker.colorscale.map(s => rgb(s[1]));
+            return !!t.marker.reversescale === rev && have[0] === want[0] && have[have.length - 1] === want[want.length - 1]; }""",
+        arg=[pid, name, reverse])
+    got = page.evaluate(ENDS, [pid])
+    assert got["stripLow"] == got["low"] and got["stripHigh"] == got["high"], got
+    page.click(button(pid))
+    text = page.inner_text(f'{listbox(pid)} [role=option][data-map="{name}"] .az-map-picker__direction')
+    page.keyboard.press("Escape")
+    if name != "RdBu":
+        assert text == ("dark → light" if got["lumLow"] < got["lumHigh"] else "light → dark"), (text, got)
+    else:
+        assert text == ""
