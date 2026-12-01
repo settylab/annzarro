@@ -151,3 +151,23 @@ test('settleAnchors: first only at the top, last only at the end for the group t
     assert.deepEqual(A.settleAnchors([{ key: k('z'), after: null }, { key: k('a'), last: true }], list, { applies: (t) => t !== keyText(k('a')) }),
         [{ key: k('z'), after: null }, { key: k('a'), last: true }], 'a group the list lacks, and one that does not apply, stay');
 });
+
+test('the operator repro: three groups dragged to first, one after the other, leave one first and the others chained after it', () => {
+    let { recipe, ord } = ordOf(null);
+    const moved = ['d', 'b', 'e'];
+    for (const g of moved) {
+        const list = names(ord);
+        const out = O.moveInOrder(recipe, ord, k(g), k(list[0]));
+        assert.ok(out, `${g} to first`);
+        recipe = apply(recipe, out);
+        ord = ordOf(recipe.order).ord;
+        assert.equal(names(ord)[0], g, `${g} is on top`);
+        invariants(recipe, `after ${g} to first`);
+    }
+    const anchors = recipe.order.anchors;
+    assert.deepEqual(anchors.filter((a) => a.after === null).map((a) => a.key[0]), ['c:e'], 'exactly one first');
+    assert.equal(names(ord).slice(0, 3).join(''), 'ebd');
+    const after = (g) => anchors.find((a) => keyText(a.key) === keyText(k(g)));
+    assert.deepEqual(after('b').after, k('e'));
+    assert.deepEqual(after('d').after, k('b'));
+});

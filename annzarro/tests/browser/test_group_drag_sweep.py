@@ -206,3 +206,20 @@ def test_after_adding_a_factor_the_anchors_stay_settled_and_a_drag_lands_where_t
             break
         _anchors_are_settled(page, f"drag {src} -> {dst}", 2)
     assert not bad, bad
+
+
+def test_three_groups_dragged_to_first_leave_one_first_and_each_lands_where_the_line_was(page):
+    """The operator's repro: drag a group to the first place, then a second, then a third. Each drop is the line, and only one anchor is
+    first (the others chained after it), also once a factor is added and the old ones are only records."""
+    _start(page)
+    for name in ("Platelet", "Monocyte", "NK cell"):
+        names = _names(page)
+        line = _drag(page, name, names[0], 3, want={"hidden": False, "y": 0})
+        assert line == {"hidden": False, "y": 0}, line
+        _settled(page, [name] + [n for n in names if n != name])
+        _anchors_are_settled(page, f"{name} to first")
+    firsts = [a for a in page.evaluate(RECIPE_ORDER, GA)["anchors"] if a.get("after", 0) is None]
+    assert len(firsts) == 1
+    page.evaluate("(id) => window.PanelManager.getPanel(id).addFactor({source: {type: 'obs', key: 'condition'}})", GA)
+    page.wait_for_function("(s) => document.querySelectorAll(s + ' .cgg-row').length === 12", arg=A)
+    _anchors_are_settled(page, "after the factor", 1)
