@@ -6,6 +6,7 @@ Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWS
 import os
 
 import pytest
+from annzarro.tests.browser.test_memory_guard import until  # noqa: E402
 
 if os.environ.get("ANNZARRO_REQUIRE_BROWSER") == "1":
     import playwright.sync_api as playwright  # noqa: E402,F401
@@ -48,7 +49,7 @@ def test_a_bar_plot_has_no_bar_for_a_group_that_is_off_and_every_share_is_over_t
     asked = len(cc._requests(page))
     _toggle(page, [OFF])
     cc._drawn(page, "bar", "true")
-    page.wait_for_function("([s]) => !((document.querySelector(s + ' .ccnt-plot').layout.xaxis.ticktext || []).includes('NK cell'))", arg=[S], timeout=30000)
+    until(page, "([s]) => !((document.querySelector(s + ' .ccnt-plot').layout.xaxis.ticktext || []).includes('NK cell'))", [S], timeout=30)
     bars = cc._bars(page)
     assert not any(k[0] == "NK cell" for k in bars), bars
     counts = cc.DATA.obs["cell_type"].value_counts()
@@ -60,7 +61,7 @@ def test_a_bar_plot_has_no_bar_for_a_group_that_is_off_and_every_share_is_over_t
     assert f"{N - NK:,} of {N:,} cells shown" in text and "1 group of 'Grouping 1' turned off" in text, text
     # turned on: every number is back
     _toggle(page, [])
-    page.wait_for_function("([s]) => (document.querySelector(s + ' .ccnt-plot').layout.xaxis.ticktext || []).includes('NK cell')", arg=[S], timeout=30000)
+    until(page, "([s]) => (document.querySelector(s + ' .ccnt-plot').layout.xaxis.ticktext || []).includes('NK cell')", [S], timeout=30)
     back = cc._bars(page)
     assert abs(back[("B cell", None)] - int(counts["B cell"]) / N) < 1e-12 and abs(sum(back.values()) - 1) < 1e-12
     assert "turned off" not in _strip(page)

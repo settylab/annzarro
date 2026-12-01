@@ -23,6 +23,7 @@ import pathlib
 
 import pytest
 
+from annzarro.tests.browser.figure_reads import DATA_OF, YTICKS_OF
 from annzarro.tests.browser.test_cell_group_plots import by
 from annzarro.tests.browser.test_cell_gene_panel import GENES, P as GP, S1, TP as GT, _plot as _gene_plot, _sig  # noqa: E402
 from annzarro.tests.browser.test_grouping_palettes import (  # noqa: E402,F401
@@ -52,14 +53,8 @@ def _open_all(page, served, **grouping):
     until(page, f"() => document.querySelector('{GT} .cgene-panel').dataset.state === 'ready'", timeout=60)
 
 
-# A plot is purged and drawn again when its table or grouping changes; between the two its `data` and `layout` are undefined (and a plot not
-# drawn yet has none). A wait reads them through these, which give null for "no figure yet", so the wait retries instead of raising in a busy run.
-DATA_OF = "(sel) => { const gd = document.querySelector(sel); return gd && gd.data ? gd.data : null; }"
-YTICKS_OF = "(sel) => { const gd = document.querySelector(sel); return gd && gd.layout && gd.layout.yaxis && gd.layout.yaxis.ticktext ? Array.from(gd.layout.yaxis.ticktext) : null; }"
-
-
 def _axis_labels(page):
-    return page.evaluate("(f) => (" + YTICKS_OF + ")(f)", f"{GT} .cgene-plot")
+    return page.evaluate("(f) => (" + YTICKS_OF + ")(document.querySelector(f))", f"{GT} .cgene-plot")
 
 
 def _legend_names(page):
@@ -93,14 +88,14 @@ def test_a_group_renamed_in_the_grid_is_renamed_in_every_panel_with_no_request_a
     _wait_plot(page, ["B lymphocytes"])
     assert "B lymphocytes" in _names(page) and B not in _names(page)
     assert "B lymphocytes" in _legend_names(page), "the Cell Plot legend"
-    until(page, "(s) => { const t = (" + YTICKS_OF + ")(s + ' .cgene-plot'); return !!t && t.includes('B lymphocytes'); }", GT)
+    until(page, "(s) => { const t = (" + YTICKS_OF + ")(document.querySelector(s + ' .cgene-plot')); return !!t && t.includes('B lymphocytes'); }", GT)
     assert _config(page)["groupOverrides"] == [{"name": B, "label": "B lymphocytes", "key": ["c:B cell"]}], "keyed by the generated name, with the key of its group (0.8.2)"
     assert _undo_size(page) == before + 1
     waits.expect_stays(lambda: len(_computes(page)) == asked, "a name is a label: past the live delay a request would have gone", page=page, seconds=1.0)
     page.click(f"{A} .cgrp-undo")
     _wait_plot(page, [B])
     assert B in _names(page) and "groupOverrides" not in _config(page)
-    until(page, "(s) => { const t = (" + YTICKS_OF + ")(s + ' .cgene-plot'); return !!t && t.includes('B cell'); }", GT)
+    until(page, "(s) => { const t = (" + YTICKS_OF + ")(document.querySelector(s + ' .cgene-plot')); return !!t && t.includes('B cell'); }", GT)
 
 
 def test_the_ways_out_of_a_group_name_editor(page, served):
@@ -286,7 +281,7 @@ def test_a_renamed_group_is_in_the_table_column_and_both_exports(page, served):
 
 def test_a_wait_on_a_plot_with_no_figure_retries_instead_of_raising(page, served):
     """The plot is purged while it is drawn again: its `data` and `layout` are undefined for a moment. The waits above read them through
-    DATA_OF and YTICKS_OF, which say "no figure" (null); the raw reads they replaced raise "Cannot read properties of undefined"."""
+    DATA_OF and YTICKS_OF (browser/figure_reads.py), which say "no figure" (null); the raw reads they replaced raise "Cannot read properties of undefined"."""
     _open_all(page, served)
     assert page.evaluate("(s) => (" + DATA_OF + ")(s)", f"{C} .js-plotly-plot"), "drawn: there is a figure"
     page.evaluate("(s) => window.Plotly.purge(document.querySelector(s))", f"{C} .js-plotly-plot")

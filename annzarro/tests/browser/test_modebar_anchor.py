@@ -10,6 +10,7 @@ large_plot_points).
 Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWSER=1 (set in CI).
 """
 import pytest
+from annzarro.tests.browser.test_memory_guard import until  # noqa: E402
 
 from annzarro.tests.browser.test_memory_guard import _serve
 from annzarro.tests.browser.test_plot_options import A, B, DRAWN, GD, _cfgs, _link, _menu, playwright  # noqa: F401
@@ -285,6 +286,6 @@ def test_a_legend_on_top_takes_the_strip_so_the_toolbar_goes_inside_the_corner(p
     _open(page, server, _cfgs({}, {}))
     _open_legend_section(page, A)
     page.select_option(f"#legend-position-{A}", "top")
-    page.wait_for_function("(id) => { const l = (%s)(id).layout.legend; return !!l && l.orientation === 'h' && l.y >= 1; }" % GD, arg=A)
+    until(page, "(id) => { const l = (%s)(id).layout.legend; return !!l && l.orientation === 'h' && l.y >= 1; }" % GD, A)
     got = _boxes(page, A, ".legend")                      # settles: a placement change redraws a moment later
     assert got["other"] and _in_corner(got) and not got["hit"], got

@@ -27,6 +27,7 @@ function formatType(type) {
  * @param {string} type a panel type ("cell-plot")
  * @returns {{label: string, icon: string}} the type's own label and icon; a cube for a type not known
  */
+// export-unused-ok: pure; held by the Node tests
 export function panelTypeInfo(type) {
     const known = TYPES.find(entry => entry.type === type);
     return known ? { label: known.label, icon: known.icon } : { label: formatType(type), icon: FALLBACK_ICON };
@@ -42,12 +43,14 @@ export function panelTypeInfo(type) {
 export function entryActions({ open, blocked = '' }) {
     const refuse = (action) => (blocked ? { ...action, disabled: true, reason: blocked } : action);
     const duplicate = refuse({ id: 'duplicate', label: 'Duplicate', icon: 'fas fa-clone', iconOnly: true });
+    const details = { id: 'details', label: 'Details of', icon: 'fas fa-circle-info', iconOnly: true };
     if (open) {
-        return [{ id: 'goto', label: 'Go to', icon: 'fas fa-arrow-right', primary: true }, duplicate];
+        return [{ id: 'goto', label: 'Go to', icon: 'fas fa-arrow-right', primary: true }, duplicate, details];
     }
     return [
         refuse({ id: 'reopen', label: 'Reopen', icon: 'fas fa-window-restore', primary: true }),
         duplicate,
+        details,
         { id: 'delete', label: 'Delete', icon: 'fas fa-trash-alt', iconOnly: true, danger: true },
     ];
 }
@@ -106,6 +109,7 @@ const BUTTON_CLASS = {
     goto: 'panel-goto-btn',
     reopen: 'panel-closed-btn',
     duplicate: 'panel-duplicate-btn',
+    details: 'panel-details-btn',
     delete: 'delete-panel-btn',
 };
 
@@ -120,8 +124,8 @@ function actionButton(action, summary) {
     button.dataset.action = action.id;
     // the full name is in every accessible name
     button.setAttribute('aria-label', `${action.label} ${summary.title}`);
-    button.title = action.label;
-    button.dataset.label = action.label;
+    button.title = action.id === 'details' ? 'Details' : action.label;
+    button.dataset.label = button.title;
     button.append(icon(action.icon));
     if (!action.iconOnly) {
         const label = document.createElement('span');
@@ -164,7 +168,7 @@ export function panelEntry(summary, { onAction }) {
     title.textContent = summary.title;
     const meta = document.createElement('div');
     meta.className = 'panel-entry__meta';
-    meta.textContent = metaText(summary);
+    meta.textContent = metaText(summary) || info.label;
     text.append(title, meta);
 
     const bar = document.createElement('div');
@@ -216,4 +220,50 @@ export function panelIconStrip(panels, { max = 7 } = {}) {
         strip.append(more);
     }
     return strip;
+}
+
+/**
+ * The body of a panel's Details pop-over: what the saved settings say. Every value is text; a section with nothing to
+ * say is left out; the last line is always there, because it is the promise: no panel was made, nothing was fetched.
+ * @param {{type: string, title: string, open: boolean, from?: ?{set: string, otherDataset?: ?string}, inputs: Array,
+ *   settings: Array, size: Array, uses?: string[], usedBy?: string[], note?: string}} summary from utils/panel-summary.js
+ * @returns {HTMLElement}
+ */
+export function panelDetails(summary) {
+    const root = document.createElement('div');
+    root.className = 'pe-info';
+    const section = (heading, rows) => {
+        if (!rows.length) return;
+        if (heading) {
+            const h = document.createElement('h5');
+            h.textContent = heading;
+            root.append(h);
+        }
+        const dl = document.createElement('dl');
+        for (const row of rows) {
+            const dt = document.createElement('dt');
+            dt.textContent = row.label;
+            const dd = document.createElement('dd');
+            dd.textContent = row.value;
+            if (row.missing) dd.className = 'pe-info__missing';
+            dl.append(dt, dd);
+        }
+        root.append(dl);
+    };
+    const top = [{ label: 'Type', value: panelTypeInfo(summary.type).label }, { label: 'State', value: summary.open ? 'Open' : 'Closed' }];
+    if (summary.from) {
+        top.push({ label: 'From', value: `the panel set "${summary.from.set}"` });
+        top.push({ label: 'Dataset', value: summary.from.otherDataset ? `saved on ${summary.from.otherDataset}` : 'the dataset open now' });
+    }
+    section('', top);
+    const uses = summary.uses && summary.uses.length ? [{ label: 'Uses', value: summary.uses.join(', ') }] : [];
+    section('Inputs', [...summary.inputs, ...uses]);
+    section('Settings changed', summary.settings);
+    section('Size', summary.size);
+    section('Used by', summary.usedBy && summary.usedBy.length ? [{ label: 'Panels', value: summary.usedBy.join(', ') }] : []);
+    const note = document.createElement('p');
+    note.className = 'pe-info__note';
+    note.textContent = [summary.note, 'Read from the saved settings. No data was loaded.'].filter(Boolean).join(' ');
+    root.append(note);
+    return root;
 }

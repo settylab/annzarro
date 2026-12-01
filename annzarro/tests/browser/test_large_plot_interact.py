@@ -27,6 +27,7 @@ import urllib.parse
 import urllib.request
 
 import pytest
+from annzarro.tests.browser.test_memory_guard import until  # noqa: E402
 
 if os.environ.get("ANNZARRO_REQUIRE_BROWSER") == "1":
     import playwright.sync_api as playwright  # noqa: E402
@@ -187,8 +188,8 @@ def test_hover_click_highlight(page, server):
     # the highlight moves with the next click, without drawing the traces again
     page.mouse.click(b["x"], b["y"])
     _wait(page, "n => document.getElementById('focused-cell').value === n", f"cell_{b['row']:04d}")
-    page.wait_for_function("""([t, x]) => { const s = (document.querySelector(t + ' .js-plotly-plot').layout.shapes || [])[0];
-                            return s && Math.abs(s.xanchor - x) < 1e-4; }""", arg=[P1, b["ux"]], timeout=15000)
+    until(page, """([t, x]) => { const s = (document.querySelector(t + ' .js-plotly-plot').layout.shapes || [])[0];
+                            return s && Math.abs(s.xanchor - x) < 1e-4; }""", [P1, b["ux"]], timeout=15)
     same = page.evaluate("t => document.querySelector(t + ' .js-plotly-plot').calcdata.__mark", P1)
     assert same == "same calc", "the traces were calculated again"
     assert len(page.draws) == 2, page.draws          # one large draw per plot, none for the focus
@@ -197,8 +198,8 @@ def test_hover_click_highlight(page, server):
     # a focus from elsewhere (a name typed in the header) moves it too; turning the toggle off removes it
     page.evaluate("""async (n) => { (await import('/static/js/data-manager.js')).DataManager.setFocusedCell(n, false); }""",
                   f"cell_{a['row']:04d}")
-    page.wait_for_function("""([t, x]) => { const s = (document.querySelector(t + ' .js-plotly-plot').layout.shapes || [])[0];
-                            return s && Math.abs(s.xanchor - x) < 1e-4; }""", arg=[P1, a["ux"]], timeout=15000)
+    until(page, """([t, x]) => { const s = (document.querySelector(t + ' .js-plotly-plot').layout.shapes || [])[0];
+                            return s && Math.abs(s.xanchor - x) < 1e-4; }""", [P1, a["ux"]], timeout=15)
     page.click(f'{P1} button[id^="highlight-focused-cell-"]')
     _wait(page, "t => (document.querySelector(t + ' .js-plotly-plot').layout.shapes || []).length === 0", P1)
     assert len(page.draws) == 2, page.draws

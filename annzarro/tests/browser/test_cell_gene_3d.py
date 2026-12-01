@@ -136,7 +136,7 @@ def test_the_camera_is_stored_without_an_undo_step_survives_a_redraw_and_reset_c
     pick_method(page.locator(f"{TP} .cgene-scale"), "var")
     until(page, "(id) => window.PanelManager.getPanel(id).getConfig().scale === 'var'", P)
     _mesh_drawn(page)
-    page.wait_for_function("(s) => { const g = document.querySelector(s); return g.data[0].hovertext[0].includes('scaled 0 to 1'); }", arg=PLOT)
+    until(page, "(s) => { const g = document.querySelector(s); return g.data[0].hovertext[0].includes('scaled 0 to 1'); }", PLOT)
     eye = _eye(page)
     assert abs(eye["x"] - 0.3) < 1e-3 and abs(eye["y"] + 2) < 1e-3, eye
     # the link reopens the same view

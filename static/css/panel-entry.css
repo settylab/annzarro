@@ -65,13 +65,6 @@
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .panel-entry__meta:empty { display: none; }
-/* "from <set>" on a panel added from a panel set (the details take it over) */
-.panel-entry .panel-origin-tag {
-    margin-top: 0.125rem; font-size: 0.7rem; color: var(--az-text-2);
-    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-}
-.panel-entry .panel-origin-tag.other-dataset { color: var(--az-warn-text); }
-
 .panel-entry__actions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 0.25rem; align-items: center; margin-top: 0.375rem; }
 .pe-btn {
     box-sizing: border-box; height: 28px; min-width: 28px; padding: 0 0.5rem;
@@ -109,3 +102,12 @@
 }
 
 .panel-group-head .btn:focus-visible, .panel-group-more:focus-visible { outline: 2px solid var(--az-focus-border); outline-offset: 1px; }
+
+/* the Details pop-over's body (panelDetails) */
+.pe-info { font-size: 0.8125rem; color: var(--az-text); }
+.pe-info h5 { font-size: 0.6875rem; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--az-text-2); margin: 0.6rem 0 0.2rem; }
+.pe-info dl { display: grid; grid-template-columns: 6.5rem minmax(0, 1fr); gap: 0.15rem 0.5rem; margin: 0; }
+.pe-info dt { color: var(--az-text-2); font-weight: 400; }
+.pe-info dd { margin: 0; overflow-wrap: anywhere; }
+.pe-info__missing { color: var(--az-warn-text); }
+.pe-info__note { color: var(--az-text-2); margin: 0.5rem 0 0; }
