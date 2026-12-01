@@ -989,6 +989,8 @@ function vennFitTag(fit) {
             // the zoom the user made on this plane stays through every redraw (utils/plane-zoom.js)
             const layout = _zoom.forLayout({ ...fig.layout, autosize: true });
             _drawDone = drawPlot(plot, fig.data, layout, plotConfig, coverageOf(table, names), 'cells').then(() => {
+                // the panel was closed while the draw was settling: cleanup() released the scene and purged the plot
+                if (!_scene) return;
                 _zoom.attach(plot);
                 // an automatic limit is what the plot resolved: the Values pop-over's boxes and thumbs say it (not the data's own range)
                 if (serial === _drawSerial) {
