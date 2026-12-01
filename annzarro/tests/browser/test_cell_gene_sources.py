@@ -48,7 +48,7 @@ def test_size_on_counts_on_an_obs_axis_is_one_post_with_each_gene_on_both_layers
     assert CC.above(page, TP, "size") is not None
     assert CC.above(page, TP, "color") is None, "a mean uses no threshold"
     page.click(f"{TP} .cgene-add")
-    page.locator(f"{TP} .cgene-add-menu [role='menuitem']", has_text="Markers").click()
+    page.locator("[data-popover='add-genes'] [role='menuitem']", has_text="Markers").click()
     st = _drawn(page)
     assert st["rows"] == len(genes)
     assert len(page.calls) == 1, "one POST for the groups and every gene on both layers"

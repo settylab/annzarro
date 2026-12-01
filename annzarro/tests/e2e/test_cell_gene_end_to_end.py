@@ -49,7 +49,7 @@ def test_the_matrix_is_drawn_from_a_grouping_and_a_signature(user, grouping_serv
     page.select_option(f"{p} .cgene-axis-type", "cell-group")
     page.select_option(f"{p} .cgene-axis-key", gid)
     page.click(f"{p} .cgene-add")
-    page.locator(f"{p} .cgene-add-menu [role='menuitem']").first.click()
+    page.locator("[data-popover='add-genes'] [role='menuitem']").first.click()
     until(page, "(s) => document.querySelector(s + ' .cgene-panel').dataset.state === 'ready'", p, timeout=60)
     # the dots first: one per group and gene, the genes along the axis in the signature's order
     cfg = page.evaluate("(id) => window.PanelManager.getPanel(id).getConfig()", pid)

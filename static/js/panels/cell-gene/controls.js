@@ -24,6 +24,7 @@ import { loopReason } from '../../utils/panel-references.js';
 import { createAggregationButton } from '../../ui/aggregation-button.js';
 import { menuOptions, SAME_AS_COLOR_TEXT } from '../../utils/definitions.js';
 import { thresholdFields, openMethodsOf } from '../../utils/threshold-line.js';
+import { createPopover } from '../../ui/popover.js';
 import { createEntityCard } from '../../ui/entity-card.js';
 import { MEASURE_SYMBOLS } from '../../utils/aggregation-symbols.js';
 import { GROUP_AXIS, SAME_AS_COLOR, needsThreshold } from './sections.js';
@@ -329,56 +330,28 @@ export function createControls({ D, model, on, sections, addGenes }) {
 
 /**
  * Add genes ▾ (UX 3.2): the signatures and gene tables under their headings, then New signature….
- * @param {{D: Object, id: string, sources: () => Array<{heading: string, items: Array<{id: string, title: string}>}>,
+ * @param {{D: Object, sources: () => Array<{heading: string, items: Array<{id: string, title: string}>}>,
  *   on: {add: (id: string) => void, newSignature: () => void}}} opts
  */
-export function createAddGenes({ D, id, sources, on }) {
+export function createAddGenes({ D, sources, on }) {
     const { el } = D;
-    let open = false;
-    const button = el('button', { type: 'button', class: 'btn btn-sm btn-outline-primary cgene-add',
-        aria: { haspopup: 'menu', expanded: 'false', controls: `cgene-add-menu-${id}` }, on: { click: () => toggle() } }, 'Add genes ▾');
-    const menu = el('div', { class: 'cgene-add-menu', id: `cgene-add-menu-${id}`, role: 'menu', hidden: true, on: { keydown: onMenuKey } });
-    const element = el('div', { class: 'cgene-add-wrap' }, button, menu);
+    const button = el('button', { type: 'button', class: 'btn btn-sm btn-outline-primary cgene-add' }, 'Add genes ▾');
+    const element = el('div', { class: 'cgene-add-wrap' }, button);
 
-    function item(text, run) {
-        return el('button', { type: 'button', role: 'menuitem', class: 'cgene-add-item', on: { click: () => { close(); run(); } } }, text);
-    }
+    // a body-level pop-over (ui/popover.js), as the other menus are: the panel's scrolling controls cannot clip it
+    const pop = createPopover({ anchor: button, name: 'add-genes', title: 'Add genes', menu: true,
+        render: (body) => {
+            const item = (text, run) => el('button', { type: 'button', role: 'menuitem', class: 'cgene-add-item', on: { click: () => run() } }, text);
+            for (const group of sources()) {
+                if (!group.items.length) continue;
+                body.appendChild(el('div', { role: 'group', class: 'cgene-add-group', aria: { label: group.heading } },
+                    el('div', { class: 'az-menu-title', aria: { hidden: 'true' }, text: group.heading }),
+                    group.items.map((s) => item(s.title, () => on.add(s.id)))));
+            }
+            body.appendChild(item('New signature…', () => on.newSignature()));
+        } });
 
-    function paint() {
-        D.clear(menu);
-        for (const group of sources()) {
-            if (!group.items.length) continue;
-            menu.appendChild(el('div', { role: 'group', class: 'cgene-add-group', aria: { label: group.heading } },
-                el('div', { class: 'cgene-add-heading', aria: { hidden: 'true' }, text: group.heading }),
-                group.items.map((s) => item(s.title, () => on.add(s.id)))));
-        }
-        menu.appendChild(item('New signature…', () => on.newSignature()));
-        menu.hidden = !open;
-        button.setAttribute('aria-expanded', open ? 'true' : 'false');
-    }
-
-    function toggle() {
-        open = !open;
-        paint();
-        if (open) { const first = menu.querySelector('[role="menuitem"]'); if (first) first.focus(); }
-    }
-
-    function close() {
-        if (!open) return;
-        open = false;
-        paint();
-    }
-
-    function onMenuKey(e) {
-        const items = [...menu.querySelectorAll('[role="menuitem"]')];
-        const i = items.indexOf(document.activeElement);
-        if (e.key === 'Escape') { close(); button.focus(); e.preventDefault(); e.stopPropagation(); }
-        else if (e.key === 'ArrowDown') { (items[(i + 1) % items.length] || button).focus(); e.preventDefault(); }
-        else if (e.key === 'ArrowUp') { (items[(i - 1 + items.length) % items.length] || button).focus(); e.preventDefault(); }
-        else if (e.key === 'Tab') close();
-    }
-
-    return { element, close, paint };
+    return { element, open: () => pop.open(), destroy: () => pop.destroy() };
 }
 
 const SECTION_OPS = Object.freeze([

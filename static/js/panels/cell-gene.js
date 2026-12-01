@@ -313,9 +313,8 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
             buildDom();
             listen(document, 'click', (e) => {
                 const tile = `.tile[data-tile-id="${CSS.escape(_id)}"]`;
-                if (!_dom || e.target.closest(`${tile} .az-card__more, ${tile} .cgene-add-wrap, ${tile} .cgene-checklist__go, [data-popover="card-menu"]`)) return;
+                if (!_dom || e.target.closest(`${tile} .az-card__more, ${tile} .cgene-checklist__go, [data-popover="card-menu"]`)) return;
                 _sections.closeMenus();
-                _addGenes.close();
             });
             listen(window, THEME_EVENT, () => { _shown = null; redraw(); });
             // a gene table's filter changed: the genes of its sections may have
@@ -351,7 +350,8 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
             _resize = null;
             clearTimeout(_refit);
             for (const part of _parts.splice(0)) if (part && part.destroy) part.destroy();
-            if (_sections) _sections.destroy();
+            if (_addGenes) _addGenes.destroy();
+        if (_sections) _sections.destroy();
             if (_scene) _scene.destroy();
             _scene = null;
             if (_dom && window.Plotly) window.Plotly.purge(_dom.plot);
@@ -832,7 +832,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
             const { el } = D;
             const root = el('div', { class: 'cgene-panel', data: { panelId: _id, state: 'empty' } });
             root.insertAdjacentHTML('afterbegin', noDatasetScreenHtml(_id));
-            _addGenes = createAddGenes({ D, id: _id, sources: addSources, on: { add: addGenesFrom, newSignature } });
+            _addGenes = createAddGenes({ D, sources: addSources, on: { add: addGenesFrom, newSignature } });
             _sections = createSectionList({ D, model: sectionsModel, on: {
                 rows: (i, rows) => commit(setSectionRows(_config, i, rows), `${sectionName(i)} as ${rows === 'set' ? 'one row' : 'genes'}`),
                 title: (i, text) => commit(setSectionTitle(_config, i, text), `rename ${sectionName(i)}`),
@@ -849,7 +849,8 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
             const message = el('div', { class: 'cgene-message', role: 'status', aria: { live: 'polite' } });
             _checklist = createChecklist({ D, on: {
                 groups: () => { revealControls(); _dom.controls.querySelector('.cgene-axis-type').focus(); },
-                genes: () => { revealControls(); _dom.controls.querySelector('.cgene-add').click(); }
+                // opened after this click has finished bubbling: the pop-over's click-away would take it for a click outside
+                genes: () => { revealControls(); setTimeout(() => { if (_dom && _addGenes) _addGenes.open(); }, 0); }
             } });
             const checklist = _checklist.element;
             // One cell per group (CXG-27): the size can only be 0 or 100, so a heatmap says more

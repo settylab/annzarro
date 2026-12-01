@@ -287,12 +287,12 @@ def test_the_section_list_edits_are_undoable_steps(page, served):
     _open(page, served, configs, open_ids=(P, S1, S2))
     # Add genes lists signatures under their heading, then New signature…
     page.click(f"{TP} .cgene-add")
-    items = page.locator(f"{TP} .cgene-add-menu [role='menuitem']")
+    items = page.locator("[data-popover='add-genes'] [role='menuitem']")
     assert [items.nth(i).inner_text() for i in range(items.count())] == ["B cell markers", "T cell markers", "New signature…"]
-    assert page.locator(f"{TP} .cgene-add-menu [role='group']").first.get_attribute("aria-label") == "Gene signatures"
+    assert page.locator("[data-popover='add-genes'] [role='group']").first.get_attribute("aria-label") == "Gene signatures"
     items.nth(0).click()
     page.click(f"{TP} .cgene-add")
-    page.locator(f"{TP} .cgene-add-menu [role='menuitem']").nth(1).click()
+    page.locator("[data-popover='add-genes'] [role='menuitem']").nth(1).click()
     until(page, "(id) => window.PanelManager.getPanel(id).getConfig().sections.length === 2", P)
     sec = page.locator(f"{TP} .cgene-section")
     assert sec.nth(0).locator(".az-card__title").inner_text() == "B cell markers"
