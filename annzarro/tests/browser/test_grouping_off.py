@@ -41,13 +41,17 @@ def test_turn_off_makes_the_group_custom_and_off_asks_the_server_for_nothing_and
     undo = _undo(page)
     cells = page.inner_text(f"{_row('NK cell')} .cgg-cells")
     items = _row_menu(page, "NK cell")
-    assert items[-2:] == ["Turn off", "Freeze"], items
+    assert items[-2:] == ["Turn offE", "Freeze"], items
     page.click(f"{ROWMENU} [role=menuitem]:has-text('Turn off')")
     until(page, "(id) => (window.PanelManager.getPanel(id).getRecipe().groupOverrides || []).length === 1", GA)
     assert _entries(page) == [{"name": "NK cell", "key": ["c:NK cell"], "off": True}]
     row = _row("NK cell")
     assert "cgg-row--off" in page.get_attribute(row, "class")
-    assert page.is_visible(f"{row} .cgg-off") and page.get_attribute(f"{row} .cgg-off", "aria-label") == "off"
+    # the static mark is the eye now (group-eye-toggle-082.md): visible at rest on an off row, pressed false, the slashed eye
+    page.mouse.move(2, 2)
+    assert page.is_visible(f"{row} .cgg-eye") and page.get_attribute(f"{row} .cgg-eye", "aria-pressed") == "false"
+    assert page.get_attribute(f"{row} .cgg-eye", "aria-label") == "Show NK cell in plots"
+    assert "fa-eye-slash" in page.get_attribute(f"{row} .cgg-eye i", "class")
     assert page.is_visible(f"{row} .cgg-origin"), "turning a group off makes it custom"
     assert page.inner_text(f"{row} .cgg-cells") == cells, "the row keeps its cell count"
     assert page.get_attribute(row, "title").startswith("NK cell: off, 200 cells left out of plots, counts and every rest; position ")
@@ -59,11 +63,14 @@ def test_turn_off_makes_the_group_custom_and_off_asks_the_server_for_nothing_and
     waits.expect_stays(lambda: len(page.calls) == asked, "turning a group off asks the server for nothing", page=page, seconds=0.8)
     # the menu of an off row says Turn on, and Reset takes everything away
     items = _row_menu(page, "NK cell")
-    assert "Turn on" in items and "Turn off" not in items and items[-1] == "Reset", items
+    assert "Turn onE" in items and "Turn offE" not in items and items[-1] == "Reset", items
     page.keyboard.press("Escape")
     page.click(f"{A} .cgrp-message__undo")
     until(page, "(id) => !window.PanelManager.getPanel(id).getRecipe().groupOverrides", GA)
-    assert "cgg-row--off" not in page.get_attribute(row, "class") and page.query_selector(f"{row} .cgg-off:not([hidden])") is None
+    assert "cgg-row--off" not in page.get_attribute(row, "class") 
+    page.mouse.move(2, 2)
+    assert page.get_attribute(f"{row} .cgg-eye", "aria-pressed") == "true" and "fa-eye-slash" not in page.get_attribute(f"{row} .cgg-eye i", "class")
+    assert page.evaluate("(e) => getComputedStyle(e).opacity", page.query_selector(f"{row} .cgg-eye")) == "0"
 
 
 def test_turn_on_leaves_the_entry_so_the_group_stays_custom_and_reset_takes_it_all_away(page):

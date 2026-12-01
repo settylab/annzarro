@@ -334,7 +334,7 @@ def shoot_interface(sh, data_dir):
     im.crop((cx, int(140 * DSF), cx + int(520 * DSF), int(760 * DSF))).save(OUT / "ui-split-handle.png")
     finish(OUT / "ui-split-handle.png")
 
-    # Close the gene plot: it moves to "Duplicate or Reopen Panel"
+    # Close the gene plot: it moves to "Current panels"
     gid = page.evaluate("document.querySelector('.tile[data-tile-id^=\"gene-plot\"]').dataset.tileId")
     page.locator(f"{T(gid)} .tile-close").first.click()
     time.sleep(2)
@@ -343,10 +343,10 @@ def shoot_interface(sh, data_dir):
     sel = page.locator(".tile-selector").last
     sel.scroll_into_view_if_needed()
     # The canvas is full, so the bottom selector has no room: split the remaining tile and
-    # use the new pane's "Duplicate or Reopen Panel" section.
+    # use the new pane's "Current panels" section.
     page.locator(f"{T(tid)} .tile-split-v").first.click()
     time.sleep(2)
-    sec = page.locator(".split-pane .selection-section", has_text="Duplicate or Reopen Panel").last
+    sec = page.locator(".split-pane .selection-section", has_text="Current panels").last
     sec.scroll_into_view_if_needed()
     time.sleep(0.6)
     clean(page)

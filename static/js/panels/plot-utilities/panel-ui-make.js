@@ -61,9 +61,10 @@ export function populateColormapSelectorGrouped(selectElement, colormapGroups, s
  *   the panel type, and the roles the row's source fills (['x'], ['color'])
  * @param {string} [attrs]
  */
-function axisRow(axis, label, id, { plotType, roles }, attrs = 'class="axis-selector-container ctl-row"') {
+function axisRow(axis, label, id, { plotType, consumer, roles }, attrs = 'class="axis-selector-container ctl-row"') {
   const rowAttrs = attrs.startsWith('class=') ? attrs : `class="axis-selector-container ctl-row" ${attrs}`;
-  const types = typeChoices(plotType, roles)
+  // a Cell Plot's rows end with the `grouping` entry, as setupAxisSelector fills them (a hidden z row is not set up until 3D is on)
+  const types = typeChoices(plotType, roles, consumer === 'cell-plot')
     .map(c => `<option value="${escapeHtml(c.value)}">${escapeHtml(c.text)}</option>`).join('');
   return `
             <div ${rowAttrs}>
@@ -507,8 +508,8 @@ export async function initializeUIState(id, settings, datasetStructure, plotType
   initializeAestheticsSettings(settings);
 
   // Axis selectors
-  setupAxisSelector(controlsContainer, 'x', settings.x, plotType, datasetStructure, { consumer, roles: ['x'], aggregate: true });
-  setupAxisSelector(controlsContainer, 'y', settings.y, plotType, datasetStructure, { consumer, roles: ['y'], aggregate: true });
+  setupAxisSelector(controlsContainer, 'x', settings.x, plotType, datasetStructure, { consumer, roles: ['x'], aggregate: true, grouping: consumer === 'cell-plot' });
+  setupAxisSelector(controlsContainer, 'y', settings.y, plotType, datasetStructure, { consumer, roles: ['y'], aggregate: true, grouping: consumer === 'cell-plot' });
 
   if (settings.z) {
     const $toggle = jQuery(`#z-axis-toggle-${id}`);
@@ -517,12 +518,12 @@ export async function initializeUIState(id, settings, datasetStructure, plotType
 
     const $zContainer = jQuery(`#z-axis-container-${id}`);
     $zContainer.show();
-    setupAxisSelector(controlsContainer, 'z', settings.z, plotType, datasetStructure, { consumer, roles: ['z'], aggregate: true });
+    setupAxisSelector(controlsContainer, 'z', settings.z, plotType, datasetStructure, { consumer, roles: ['z'], aggregate: true, grouping: consumer === 'cell-plot' });
   } else if (settings.z === undefined) {
     settings.z = null; // ensure no legacy 3D state
   }
 
-  setupAxisSelector(controlsContainer, 'color', settings.color, plotType, datasetStructure, { consumer, roles: ['color'], aggregate: true });
+  setupAxisSelector(controlsContainer, 'color', settings.color, plotType, datasetStructure, { consumer, roles: ['color'], aggregate: true, grouping: consumer === 'cell-plot' });
 
   // Point controls - ensure sliders reflect the panel's settings
   showPointStyle(id, settings);

@@ -7,10 +7,12 @@ import { newPanelCheck, refusalText, freshProbes, bindingLabel, MEMORY_EVENT } f
 import { lastSessionElement } from './utils/last-session-card.js';
 import { createLoadActions, createDatasetBadge, createStyleBadge } from './panelset-load-ui.js';
 import { notify } from './utils/notify.js';
+import { panelSetDayText } from './utils/panelset-date.js';
 import { onDefault } from './utils/session-style.js';
 import { keptInUse, usersOf } from './utils/panel-references.js';
 import { deleteInUseText } from './utils/panel-users.js';
 import { escapeHtml } from './utils/escape-html.js';
+import { panelEntry, panelTypeInfo, orderPanels, visibleIds, matchesFilter, FILTER_FROM } from './ui/panel-entry.js';
 
 export class SelectionTile {
     /**
@@ -168,7 +170,10 @@ export class SelectionTile {
       // plot held may have been freed since
       this.tileSelector.addEventListener('click', (e) => {
         const blocked = e.target.closest && e.target.closest('.memory-blocked');
-        if (blocked && !e.target.closest('.delete-panel-btn')) {
+        // on a row only what makes a tile is refused: Duplicate, and a click on a closed row (Reopen)
+        const refused = blocked && (!blocked.classList.contains('panel-entry')
+          || blocked.classList.contains('closed-panel') || e.target.closest('.panel-duplicate-btn'));
+        if (refused && !e.target.closest('.delete-panel-btn')) {
           freshProbes();
           this._applyMemoryState();
           if (!blocked.classList.contains('memory-blocked')) return;
@@ -202,10 +207,19 @@ export class SelectionTile {
       const mark = (option, result, verb) => {
         const blocked = !!result && result.verdict === 'block';
         option.classList.toggle('memory-blocked', blocked);
-        option.setAttribute('aria-disabled', blocked ? 'true' : 'false');
+        const reason = blocked ? refusalText(result, `Close a plot, or show fewer cells (a smaller subset), to ${verb} it.`) : '';
+        if (option.classList.contains('panel-entry')) {
+          // a row refuses only what makes a tile: Duplicate, and Reopen of a closed one. Go to and Delete work.
+          option.querySelectorAll('.panel-duplicate-btn, .panel-closed-btn').forEach((b) => {
+            b.disabled = blocked;
+            b.title = blocked ? reason : b.dataset.label;
+          });
+        } else {
+          option.setAttribute('aria-disabled', blocked ? 'true' : 'false');
+          if (blocked) option.title = reason; else option.removeAttribute('title');
+        }
         let note = option.querySelector('.memory-note');
         if (blocked) {
-          option.title = refusalText(result, `Close a plot, or show fewer cells (a smaller subset), to ${verb} it.`);
           if (!note) {
             note = document.createElement('div');
             note.className = 'memory-note';
@@ -214,9 +228,8 @@ export class SelectionTile {
           // the ceiling that binds, so a report names the check
           note.textContent = (result.binding === 'contexts' ? 'Too many WebGL canvases' : `Not enough ${bindingLabel(result.binding)}`)
             + (result.learned ? ' (extra margin after a crash)' : '');
-        } else {
-          if (note) note.remove();
-          option.removeAttribute('title');
+        } else if (note) {
+          note.remove();
         }
       };
       try {
@@ -236,6 +249,19 @@ export class SelectionTile {
     }
   
     // --- HTML Generation depending on variant ---
+    /** The current panels' tools and list; ids are numbers made here, no text of a person's. */
+    _currentPanelsHtml(clearId) {
+      return `
+                <div class="panel-entry-tools"><input class="panel-filter" type="search" placeholder="Filter panels" aria-label="Filter panels" hidden></div>
+                <div class="panel-entry-status" role="status"></div>
+                <div class="panel-clear-park">
+                  <button class="btn btn-sm btn-outline-danger clear-closed-panels-btn" id="${clearId}">
+                    <i class="fas fa-trash-alt"></i> Clear closed panels
+                  </button>
+                </div>
+                <div class="source-selection-grid" id="source-panel-grid-${this.selectionId}"></div>`;
+    }
+
     _getTileSelectorHtml() {
       if (this.variant === "welcome") {
         return `
@@ -251,13 +277,8 @@ export class SelectionTile {
                 <div class="tile-selection-grid" id="panel-type-grid-${this.selectionId}"></div>
               </div>
               <div class="selection-section" id="clone-panel-section-${this.selectionId}" style="display: none;">
-                <div class="section-header" style="position: relative; text-align: center; margin-bottom: 10px;">
-                  <h3 style="margin: 0; display: inline-block;">Duplicate or Reopen Panel</h3>
-                  <button class="btn btn-sm btn-outline-danger clear-closed-panels-btn" id="clear-closed-panels-${this.selectionId}" style="font-size: 0.8rem; padding: 2px 8px; position: absolute; right: 0; top: 0;">
-                    <i class="fas fa-trash-alt"></i> Clear closed panels
-                  </button>
-                </div>
-                <div class="source-selection-grid" id="source-panel-grid-${this.selectionId}"></div>
+                <h3>Current panels</h3>
+                ${this._currentPanelsHtml(`clear-closed-panels-${this.selectionId}`)}
               </div>
               ${this.showSessions ? `
               <div class="selection-section" id="selection-section-${this.selectionId}">
@@ -282,13 +303,8 @@ export class SelectionTile {
                 <div class="tile-selection-grid" id="panel-type-grid-${this.selectionId}"></div>
               </div>
               <div class="selection-section">
-                <div class="section-header" style="position: relative; text-align: center; margin-bottom: 10px;">
-                  <h3 style="margin: 0; display: inline-block;">Duplicate or Reopen Panel</h3>
-                  <button class="btn btn-sm btn-outline-danger clear-closed-panels-btn" id="clear-closed-panels-pane-${this.selectionId}" style="font-size: 0.8rem; padding: 2px 8px; position: absolute; right: 0; top: 0;">
-                    <i class="fas fa-trash-alt"></i> Clear closed panels
-                  </button>
-                </div>
-                <div class="source-selection-grid" id="source-panel-grid-${this.selectionId}"></div>
+                <h3>Current panels</h3>
+                ${this._currentPanelsHtml(`clear-closed-panels-pane-${this.selectionId}`)}
               </div>
             </div>
           </div>
@@ -436,128 +452,93 @@ export class SelectionTile {
         return;
       }
       this._populateSourcePanelGrid(grid);
+      // a title cut at two lines names itself on hover: asked again when the list changes size
+      if (typeof ResizeObserver === 'function') {
+        new ResizeObserver(() => this._markCutTitles(grid)).observe(grid);
+      }
     }
   
+    /**
+     * A current panel as a row (ui/panel-entry.js). A click on the row, or its first button, takes you to the
+     * panel (Go to for an open one, Reopen for a closed one); Duplicate is a button of its own.
+     * @private
+     */
     _createSourcePanelOption(panel, id, grid) {
-      const option = document.createElement('div');
-      option.className = 'selection-panel-option source-panel-option';
-      option.dataset.id = id;
-      if (!this.activePanels.has(panel)) {
-        option.classList.add('closed-panel');
-      }
-      
-      // Get the icon from centralized panel definitions
-      const panelType = panel.getType();
-      const panelId = panel.getId();
-      const panelTitle = panel.getTitle();
-      const panelConfig = Config.PANEL_TYPES.find(pt => pt.type === panelType);
-      const typeIcon = panelConfig ? panelConfig.icon : 'fas fa-cube';
-      
-      // Titles and ids come from links and panel sets: built as DOM, never as markup.
-      const icon = document.createElement('div');
-      icon.className = 'tile-type-icon';
-      const iconEl = document.createElement('i');
-      iconEl.className = `${typeIcon} fa-3x`;
-      icon.appendChild(iconEl);
-      const label = document.createElement('div');
-      label.className = 'tile-type-label';
-      label.textContent = panelTitle;
-      const originTag = document.createElement('div');
-      originTag.className = 'panel-origin-tag';
-      originTag.hidden = true;
-      option.append(icon, label, originTag);
-      if (!this.activePanels.has(panel)) {
-        const closed = document.createElement('div');
-        closed.className = 'panel-status panel-closed-btn';
-        closed.dataset.id = id;
-        closed.dataset.type = panelType;
-        closed.textContent = 'Closed';
-        const del = document.createElement('button');
-        del.className = 'delete-panel-btn';
-        del.dataset.id = id;
-        del.title = 'Delete';
-        del.textContent = '\u00d7';
-        option.append(closed, del);
-      }
-      
+      const open = this.activePanels.has(panel);
+      const type = panel.getType();
+      const row = panelEntry({
+        id,
+        type,
+        title: panel.getTitle(),
+        // until the panels summarize themselves: what kind of panel it is
+        short: panelTypeInfo(type).label,
+        open,
+      }, { onAction: (action) => this._onEntryAction(action, id, grid) });
+
       // A panel added from a panel set ("Add to closed panels") says which,
       // and that it was saved on another dataset when it was
       const origin = panel._addedFrom;
-      const tag = option.querySelector('.panel-origin-tag');
-      if (origin && tag) {
-        tag.hidden = false;
+      if (origin) {
+        const tag = document.createElement('div');
+        tag.className = 'panel-origin-tag';
         // "other dataset" first: a long set name is cut at the end
         tag.textContent = (origin.otherDataset ? 'other dataset · ' : '') + `from ${origin.set}`;
         tag.title = origin.otherDataset
           ? `Added from the panel set "${origin.set}", saved on ${origin.otherDataset}`
           : `Added from the panel set "${origin.set}"`;
         if (origin.otherDataset) tag.classList.add('other-dataset');
+        row.querySelector('.panel-entry__text').appendChild(tag);
       }
+      return row;
+    }
 
-      // Add hover effect to change "Closed" to "Reopen" for closed panels
-      const statusBtn = option.querySelector('.panel-closed-btn');
-      if (statusBtn) {
-        statusBtn.addEventListener('mouseenter', function() {
-          this.innerText = 'Reopen';
-          this.classList.add('panel-reopen-btn');
-        });
-        
-        statusBtn.addEventListener('mouseleave', function() {
-          this.innerText = 'Closed';
-          this.classList.remove('panel-reopen-btn');
-        });
-        
-        statusBtn.addEventListener('click', (e) => {
-          e.stopPropagation(); // Stop propagation to prevent the container click
-          const panelId = e.target.dataset.id;
-          const panelType = e.target.dataset.type;
-          this._reopenPanel(panelId, panelType, grid);
-        });
+    /** What a row's button, or a click on the row, does. @private */
+    _onEntryAction(action, panelId, grid) {
+      const panel = this.panels.get(panelId);
+      if (!panel) return;
+      if (action === 'goto') this._goToPanel(panelId, panel);
+      else if (action === 'reopen') this._reopenPanel(panelId, panel.getType(), grid);
+      else if (action === 'duplicate') this._duplicatePanel(panel, grid);
+      // 'delete' is the button's own handler (_attachDeleteHandlers)
+    }
+
+    /**
+     * Go to an open panel: the page scrolls to its tile, which pulses once, and focus moves to its title.
+     * Makes nothing; the opener stays where it is (a pane's opener is still empty).
+     * @private
+     */
+    _goToPanel(panelId, panel) {
+      const manager = window.PanelManager;
+      const shown = !!(manager && manager.revealPanel && manager.revealPanel(panelId));
+      const status = this.tileSelector.querySelector('.panel-entry-status');
+      if (status) status.textContent = shown ? `Showing ${panel.getTitle()}.` : `${panel.getTitle()} is not on the page.`;
+    }
+
+    /** A new panel with the settings of this one, under a unique title. The original stays as it is. @private */
+    _duplicatePanel(panel, grid) {
+      const panelType = panel.getType();
+      const config = JSON.parse(JSON.stringify(panel.getConfig()));
+      config.id = `${panelType}-${Date.now()}`;
+      // Always ensure unique titles for duplicated panels
+      config.title = this.generateUniqueName(panel.getTitle());
+      config._closed = false;
+
+      // For cloning, we don't delete the original panel
+      this._populateSourcePanelGrid(grid);
+      if (this.variant === "welcome") {
+        const parentContainer = this.tileSelector.parentElement;
+        this.layoutManager.createPanelWithSelectionTile(
+          parentContainer || this.container,
+          this.tileSelector,
+          this.createPanel,
+          panelType,
+          config
+        );
+      } else if (this.variant === "pane") {
+        const parentPane = this.tileSelector.closest('.split-pane') || this.container;
+        this.createPanel(panelType, config, parentPane);
+        this.remove();
       }
-      option.addEventListener('click', (e) => {
-        if (e.target.classList.contains('delete-panel-btn') ||
-            e.target.closest('.delete-panel-btn') || 
-            e.target.classList.contains('panel-closed-btn') ||
-            e.target.closest('.panel-closed-btn')) {
-          return;
-        }
-        
-        // For regular clicks on the panel, clone/duplicate the panel instead of reopening
-        const config = JSON.parse(JSON.stringify(panel.getConfig()));
-        config.id = `${panelType}-${Date.now()}`;
-        
-        // Always ensure unique titles for duplicated panels
-        config.title = this.generateUniqueName(panelTitle);
-        config._closed = false;
-        
-        // For cloning, we don't delete the original panel
-        this._populateSourcePanelGrid(grid);
-        if (this.variant === "welcome") {
-          const parentContainer = this.tileSelector.parentElement;
-          if (!parentContainer) {
-            this.layoutManager.createPanelWithSelectionTile(
-              this.container,
-              this.tileSelector,
-              this.createPanel,
-              panelType,
-              config
-            );
-          } else {
-            this.layoutManager.createPanelWithSelectionTile(
-              parentContainer,
-              this.tileSelector,
-              this.createPanel,
-              panelType,
-              config
-            );
-          }
-        } else if (this.variant === "pane") {
-          const parentPane = this.tileSelector.closest('.split-pane') || this.container;
-          this.createPanel(panelType, config, parentPane);
-          this.remove();
-        }
-      });
-      return option;
     }
   
     /**
@@ -572,9 +553,9 @@ export class SelectionTile {
       if (!users.length || button.dataset.armed === '1') return false;
       const panel = this.panels.get(panelId);
       const question = deleteInUseText(panel ? panel.getTitle() : panelId, users);
-      const was = { text: button.textContent, title: button.title };
+      const was = { nodes: [...button.childNodes].map(n => n.cloneNode(true)), title: button.title };
       button.dataset.armed = '1';
-      button.textContent = 'Delete?';
+      button.replaceChildren(document.createTextNode('Delete?'));
       button.setAttribute('aria-label', question);
       button.title = question;
       button.classList.add('tile-delete-armed');
@@ -593,7 +574,7 @@ export class SelectionTile {
         if (option) option.classList.remove('is-delete-armed');
         if (button.dataset.armed !== '1') return;
         delete button.dataset.armed;
-        button.textContent = was.text;
+        button.replaceChildren(...was.nodes);
         button.title = was.title;
         button.removeAttribute('aria-label');
         button.classList.remove('tile-delete-armed');
@@ -644,34 +625,128 @@ export class SelectionTile {
         console.error('Source panel grid element not found');
         return false;
       }
-      grid.innerHTML = '';
-      
-      // Populate the panel grid
-      const allPanels = new Map(this.panels);
-      let hasPanels = false;
-      let hasClosedPanels = false;
-      
-      allPanels.forEach((panel, id) => {
+      // the Clear button lives with the Closed heading; park it before the list is emptied
+      const park = this.tileSelector && this.tileSelector.querySelector('.panel-clear-park');
+      const clearButtons = this.tileSelector ? [...this.tileSelector.querySelectorAll('.clear-closed-panels-btn')] : [];
+      if (park) park.append(...clearButtons);
+      grid.replaceChildren();
+
+      const pageOrder = new Map([...document.querySelectorAll('.tile[data-tile-id]')].map((t, i) => [t.dataset.tileId, i]));
+      const entries = [];
+      new Map(this.panels).forEach((panel, id) => {
         // a panel the administrator disabled stands as a placeholder and is not duplicated
         if (!Policy.panelEnabled(panelTypeFromTileId(id))) return;
-        hasPanels = true;
-        if (!this.activePanels.has(panel)) {
-          hasClosedPanels = true;
-        }
-        const option = this._createSourcePanelOption(panel, id, grid);
-        grid.appendChild(option);
+        entries.push({
+          id, panel, open: this.activePanels.has(panel), type: panel.getType(), title: panel.getTitle(),
+          short: panelTypeInfo(panel.getType()).label, pageIndex: pageOrder.get(id), closedSeq: panel._closedSeq,
+        });
       });
-      
+      const hasPanels = entries.length > 0;
+      const hasClosedPanels = entries.some(e => !e.open);
+
+      // the filter field comes above twelve panels, and goes (cleared) when fewer remain
+      const filter = this.tileSelector && this.tileSelector.querySelector('.panel-filter');
+      if (filter) {
+        if (!this._filterWired) this._wireFilter(filter, grid);
+        filter.hidden = entries.length <= FILTER_FROM;
+        if (filter.hidden && this._filter) { this._filter = ''; filter.value = ''; }
+      }
+      const query = this._filter || '';
+      const { open, closed } = orderPanels(entries);
+      const groups = { open, closed };
+      let matches = 0;
+      for (const name of ['open', 'closed']) {
+        const list = groups[name];
+        if (!list.length) continue;
+        const shownIds = new Set((query
+          ? list.filter(e => matchesFilter(e, query)).map(e => e.id)
+          : visibleIds(list.map(e => e.id), !!(this._expanded && this._expanded[name]))));
+        matches += query ? shownIds.size : 0;
+        const section = document.createElement('div');
+        section.className = 'panel-group';
+        section.dataset.group = name;
+        const head = document.createElement('div');
+        head.className = 'panel-group-head';
+        const heading = document.createElement('h4');
+        const label = name === 'open' ? 'Open' : 'Closed';
+        heading.textContent = query ? `${label} (${shownIds.size} of ${list.length})` : `${label} (${list.length})`;
+        head.appendChild(heading);
+        if (name === 'closed') head.append(...clearButtons);
+        section.appendChild(head);
+        const ul = document.createElement('ul');
+        ul.className = 'panel-entry-list';
+        list.forEach((e) => {
+          const row = this._createSourcePanelOption(e.panel, e.id, grid);
+          row.hidden = !shownIds.has(e.id);
+          ul.appendChild(row);
+        });
+        section.appendChild(ul);
+        if (!query && list.length > visibleIds(list.map(e => e.id), false).length) {
+          const expanded = !!(this._expanded && this._expanded[name]);
+          const more = document.createElement('button');
+          more.type = 'button';
+          more.className = 'btn btn-sm btn-outline-secondary panel-group-more';
+          more.textContent = expanded ? 'Show fewer' : `Show all ${list.length} ${name} panels`;
+          more.addEventListener('click', () => {
+            this._expanded = { ...(this._expanded || {}), [name]: !expanded };
+            this._populateSourcePanelGrid(grid);
+            const again = grid.querySelector(`.panel-group[data-group="${name}"] .panel-group-more`);
+            if (again) again.focus();
+          });
+          section.appendChild(more);
+        }
+        grid.appendChild(section);
+      }
+      if (hasPanels && query && !matches) {
+        const none = document.createElement('div');
+        none.className = 'panel-entry-empty';
+        none.textContent = `No panel matches '${query}'.`;
+        grid.appendChild(none);
+      }
+
       this._attachDeleteHandlers(grid);
       if (this.tileSelector) this._applyMemoryState();
       
       // Update the clear button visibility
       this._updateClearButtonVisibility(hasClosedPanels);
+      this._markCutTitles(grid);
       
       if (!hasPanels) {
-        grid.innerHTML = '<div class="no-sessions">No panels available to clone</div>';
+        const empty = document.createElement('div');
+        empty.className = 'no-sessions';
+        empty.textContent = 'No panels yet. Create one above.';
+        grid.replaceChildren(empty);
       }
       return hasPanels;
+    }
+
+    /** The filter field: typing narrows the rows, Escape clears it. @private */
+    _wireFilter(filter, grid) {
+      this._filterWired = true;
+      filter.addEventListener('input', () => {
+        this._filter = filter.value.trim();
+        this._populateSourcePanelGrid(grid);
+      });
+      filter.addEventListener('keydown', (e) => {
+        if (e.key !== 'Escape' || !filter.value) return;
+        e.preventDefault();
+        e.stopPropagation();
+        filter.value = '';
+        this._filter = '';
+        this._populateSourcePanelGrid(grid);
+      });
+    }
+
+    /**
+     * A title cut at the second line carries its full name as a tooltip; one that fits has none. Run on fill
+     * and again whenever the list changes size (a pane resized, a section shown).
+     * @private
+     */
+    _markCutTitles(grid) {
+      grid.querySelectorAll('.panel-entry__title').forEach((title) => {
+        if (title.scrollHeight > title.clientHeight + 1) title.title = title.textContent;
+        else title.removeAttribute('title');
+      });
     }
 
     /**
@@ -897,6 +972,10 @@ export class SelectionTile {
           className: 'session-item',
           restore: (opts) => sm.restoreLastSession(session.entry.key, opts),
           forget: () => sm.deleteLastSession(session.entry.key),
+          status: sm.getPanelSetStatus(session.entry.session),
+          getCurrent: () => (sm.getCurrentDatasetInfo ? sm.getCurrentDatasetInfo() : {}),
+          pageReady: () => (sm.isReady && !sm.isReady() ? sm.whenReady() : null),
+          download: () => sm.downloadLastSession(session.entry.key, session.lastIndex || 0),
           done: () => { if (this.variant != "welcome") this.remove(); }
         });
       }
@@ -928,7 +1007,7 @@ export class SelectionTile {
               `<span class="autosave-indicator" style="margin-left: 8px;">Auto</span>` 
               : ''}
           </div>
-          <div class="session-date">${new Date(session.timestamp).toLocaleDateString()}</div>
+          <div class="session-date">${escapeHtml(panelSetDayText(session.timestamp))}</div>
           <div class="session-dataset-row"><div class="session-dataset truncate-text" title="${safeDataset}">${safeDataset}</div></div>
         </div>
         ${panelPreview}
@@ -959,6 +1038,10 @@ export class SelectionTile {
             } finally {
               if (item.isConnected) actions.setBusy(false);
             }
+          },
+          download: async () => {
+            const result = sessionManager && sessionManager.exportSession ? await sessionManager.exportSession(session.name) : null;
+            if (result && result.status !== 'success') notify('Panel set not downloaded', result.message, 'error');
           }
         });
         item.appendChild(actions.el);

@@ -21,19 +21,17 @@ function walk(dir) {
 // new piece in the same file does not slip in. Each entry says why it is safe.
 const ALLOW = {
   // numbers and constants this code makes
-  "main.js :: timeStr": "a time string from Date",
-  "main.js :: dateStr": "a date string from Date",
   "main.js :: titleHTML": "built above from escapeHtml(session.name) and a constant badge",
   "main.js :: storageInfo": "constant markup",
   "main.js :: autosaveTimeInfo": "constant markup and Date strings",
   "main.js :: panelPreview": "built above from escapeHtml(session.name)",
   "main.js :: footerButtons": "constant markup",
   "main.js :: generateShortcutTableRows()": "the app's own shortcut table",
-  "main.js :: previewHTML": "built above; every title and icon goes through escapeHtml",
   "panelset-load-ui.js :: icon": "a Font Awesome class from this file's constants",
   "panelset-load-ui.js :: MODE_ICONS.current": "a constant",
   "panelset-load-ui.js :: MODE_ICONS.add": "a constant",
   "panelset-load-ui.js :: MODE_ICONS.choose": "a constant",
+  "panelset-load-ui.js :: MODE_ICONS.download": "a constant",
   "selection-tile.js :: this._getTileSelectorHtml()": "the chooser's own markup; its ids are numbers made here",
   "selection-tile.js :: panel.label": "a label from Config.PANEL_TYPES, constants",
   "selection-tile.js :: panel.icon": "a class from Config.PANEL_TYPES, constants",
@@ -66,7 +64,6 @@ const ALLOW = {
   "panels/table-utilities/table-ui-make.js :: id": "a panel id, which is made of letters, digits, _ and - (layoutWithSafeIds, createPanel)",
   "selection-tile.js :: safeName": "escapeHtml(session.name) above",
   "selection-tile.js :: safeDataset": "escapeHtml(...) above",
-  "selection-tile.js :: new Date(session.timestamp).toLocaleDateString()": "a date string",
   "selection-tile.js :: panelPreview": "built above from safeName",
   "subset-dialog.js :: MAX_SEED": "a number constant",
   "subset-dialog.js :: c.nCategories.toLocaleString('en-US')": "a number",

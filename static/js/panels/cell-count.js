@@ -30,6 +30,7 @@
  * It touches no DOM until init(): a closed count plot restored from a link or a panel set is constructed and never
  * initialised, and asks for nothing.
  */
+import { settleMade } from '../utils/new-grouping.js';
 import { cellGroupType } from '../utils/cell-group-source.js';
 import { PanelManager } from '../panel-manager.js';
 import { DataManager } from '../data-manager.js';
@@ -714,6 +715,7 @@ function vennFitTag(fit) {
             _config = normalizeCountPlot(JSON.parse(step.before[0])).config;
             _viewNote = '';
             changed();
+            settleMade(_id, _config);        // a grouping this plot made, that the config no longer names, closes while it is untouched
             return true;
         }
 

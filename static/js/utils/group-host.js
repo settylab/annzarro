@@ -218,7 +218,8 @@ function pageHost() {
                 const methods = typeof t.getMethods === 'function' ? t.getMethods() : {};
                 return { title: t.getTitle(), kind: 'table', shape: GROUPING, recipe: () => ({
                     version: 1, partitionings: [{ source: { type: TABLE_SOURCE, key: table } }],
-                    ...(typeof methods.detect_above === 'number' && methods.detect_above > 0 ? { detect_above: methods.detect_above } : {}) }) };
+                    ...(typeof methods.detect_above === 'number' && methods.detect_above > 0 ? { detect_above: methods.detect_above } : {}),
+                    ...(methods.clip === null || (typeof methods.clip === 'number' && methods.clip > 0) ? { clip: methods.clip } : {}) }) };
             }
             // a panel's own cell axis (a Cell-Gene Plot on an obs column): the panel says what it is
             if (typeof id === 'string' && id.startsWith(AXIS_PREFIX)) {

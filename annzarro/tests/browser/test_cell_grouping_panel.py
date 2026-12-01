@@ -803,14 +803,16 @@ def test_a_panel_in_use_is_deleted_on_a_second_press_that_the_button_asks_for(pa
     # Escape puts the button back; a focus move does too
     page.focus(btn)
     page.keyboard.press("Escape")
-    assert page.inner_text(btn) == "×" and page.locator(".delete-panel-question").count() == 0
+    # the button is its trash icon again (it was the text "×" before the opener's rows)
+    assert page.inner_text(btn) == "" and page.locator(f"{btn} i.fa-trash-alt").count() == page.locator(btn).count() > 0
+    assert page.locator(".delete-panel-question").count() == 0
     assert "tile-delete-armed" not in page.get_attribute(btn, "class")
     until(page, f"() => !({hidden})({json.dumps(badge)})")
     page.focus(btn)
     page.keyboard.press("Enter")
     assert page.inner_text(btn) == "Delete?"
     page.keyboard.press("Tab")
-    assert page.inner_text(btn) == "×"
+    assert page.inner_text(btn) == "" and page.locator(f"{btn} i.fa-trash-alt").count() == page.locator(btn).count() > 0
     # Enter twice deletes
     page.focus(btn)
     page.keyboard.press("Enter")
