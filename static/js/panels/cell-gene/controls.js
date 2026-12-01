@@ -301,7 +301,9 @@ export function createControls({ D, model, on, sections, addGenes }) {
             axisKey.appendChild(el('option', { value: NEW_GROUPING, text: VOCABULARY.aggregation.groupingEntry.newGrouping }));
         }
         if (chosen && ![...axisKey.options].some((o) => o.value === chosen)) {
-            axisKey.insertBefore(el('option', { value: chosen, text: `${chosen} (not in this dataset)` }), axisKey.firstChild);
+            // a grouping that is gone is named by the title it had; a column the dataset lacks keeps its own words
+            const held = type === 'obs' ? `${chosen} (not in this dataset)` : VOCABULARY.aggregation.groupingEntry.deleted((m.axis && m.axis.label) || chosen);
+            axisKey.insertBefore(el('option', { value: chosen, text: held }), axisKey.firstChild);
         }
         axisKey.value = chosen;
     }
