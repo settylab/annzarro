@@ -93,8 +93,12 @@ def select_items(config, items):
     if missing:
         shown = "\n  ".join(missing[:20])
         more = "\n  ... and %d more" % (len(missing) - 20) if len(missing) > 20 else ""
-        raise pytest.UsageError("%s: %d of %d listed tests were not collected (renamed, deleted, or filtered "
-                                "out by other arguments):\n  %s%s" % (OPTION, len(missing), len(wanted), shown, more))
+        message = ("%s: %d of %d listed tests were not collected (renamed, deleted, or filtered "
+                   "out by other arguments):\n  %s%s" % (OPTION, len(missing), len(wanted), shown, more))
+        if hasattr(config, "workerinput"):
+            # an xdist worker: the controller reports the crash as an INTERNALERROR without our text
+            os.write(2, ("\n" + message + "\n").encode("utf-8", "replace"))
+        raise pytest.UsageError(message)
     keep_ids = set(wanted)
     keep = [it for it in items if it.nodeid in keep_ids]
     dropped = [it for it in items if it.nodeid not in keep_ids]

@@ -191,6 +191,7 @@ def test_select_under_xdist_and_unknown_id_fails(proj):
     out = run(proj, "-n", "2", "--select-from", "bad.txt")
     assert out.returncode != 0
     assert "1 passed" not in out.stdout
+    assert "test_sample.py::test_gone" in out.stdout + out.stderr      # the cause is shown, not just a crash
 
 
 def test_layers_config_is_valid():
