@@ -328,3 +328,17 @@ def test_the_committed_l1_manifest_names_no_unstable_id(gate):
     manifest = json.loads((REPO / "annzarro/tests/layers/l1.json").read_text())
     bad = [x for lane in manifest["lanes"].values() for x in gate.unstable_ids(lane, str(REPO))]
     assert not bad, "give these parameters explicit ids (ids=...) and re-pick: %s" % bad[:5]
+
+
+def test_the_flake_ledger_adds_lists_and_reads_the_latest_status(gate, tmp_path, monkeypatch):
+    monkeypatch.setenv("ANNZARRO_FLAKES", str(tmp_path / "f" / "flakes.jsonl"))
+    gate.add_flake("a/test_x.py::t", "c13c60bb", "L1", load=55.2, log="/x/log", note="half-updated ring")
+    gate.add_flake("a/test_y.py::t", "c13c60bb", "L2", status="not reproduced")
+    assert [r["test"] for r in gate.open_flakes(gate.read_flakes())] == ["a/test_x.py::t"]
+    gate.add_flake("a/test_x.py::t", "abcdef1", "L1", status="fixed abcdef1")
+    assert gate.open_flakes(gate.read_flakes()) == []
+    assert gate.evictions(gate.read_flakes(), {"a/test_x.py::t", "a/test_y.py::t"}) == ["a/test_x.py::t"]
+    row = gate.read_flakes()[0]
+    assert {"test", "commit", "level", "load", "log", "status", "ts"} <= set(row) and row["load"] == 55.2
+    with pytest.raises(SystemExit):
+        gate.add_flake("a::b", "c", "L1", status="maybe")
