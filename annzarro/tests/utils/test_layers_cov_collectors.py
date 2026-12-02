@@ -1,0 +1,393 @@
+"""S2: the collectors on tiny fixtures, each run as an inner pytest session so the real plugin hooks are exercised.
+
+Browser: coverage is attributed to the right test across ``goto``, ``reload`` and ``close``. Server: two tests that
+share one module-scoped subprocess get separate contexts. In-process and Node: records from synthetic and tiny real
+runs. Off: with no switch set the plugin changes nothing.
+"""
+import json
+import os
+import subprocess
+import sys
+import textwrap
+
+import pytest
+
+from annzarro.tests.layers import cov_format, cov_python
+
+REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
+
+
+def _write(root, files):
+    for rel, text in files.items():
+        p = root / rel
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(textwrap.dedent(text).lstrip("\n"))
+
+
+def _inner(root, args, env=None, timeout=240):
+    full = dict(os.environ, PYTHONPATH=REPO + os.pathsep + os.environ.get("PYTHONPATH", ""), PYTEST_ADDOPTS="")
+    full.pop("PYTEST_XDIST_WORKER", None)
+    for k in [k for k in full if k.startswith("ANNZARRO_COV_") or k.startswith("COVERAGE_")]:
+        del full[k]
+    full.update(env or {})
+    proc = subprocess.run([sys.executable, "-m", "pytest", "-p", "annzarro.tests.layers.cov_plugin",
+                           "-p", "no:cacheprovider", "-q", "--rootdir", str(root), "-c", os.devnull] + args,
+                          cwd=str(root), env=full, capture_output=True, text=True, timeout=timeout)
+    assert proc.returncode == 0, proc.stdout[-3000:] + proc.stderr[-2000:]
+    return proc
+
+
+def _records(out):
+    return {r["test"].split("::", 1)[1]: r for r in cov_format.load_records(str(out)) if "::" in r["test"]}
+
+
+def _lines(rec, which, path):
+    return cov_format.to_sets(rec, which).get(path, set())
+
+
+# ---------------------------------------------------------------- browser
+
+BROWSER_FILES = {
+    "static/js/one.js": """
+        function a() {
+          return 1;
+        }
+        function unused() {
+          return 2;
+        }
+        window.ranOne = a();
+        """,
+    "static/js/two.js": """
+        function b() {
+          return 1;
+        }
+        function unusedTwo() {
+          return 2;
+        }
+        window.ranTwo = b();
+        """,
+    "static/js/click.js": """
+        document.getElementById('b').addEventListener('click', function () {
+          window.clicked = 1;
+        });
+        """,
+    "p1.html": '<html><body><script src="/static/js/one.js"></script></body></html>',
+    "p2.html": '<html><body><script src="/static/js/two.js"></script></body></html>',
+    "p3.html": '<html><body><button id="b">x</button><script src="/static/js/click.js"></script></body></html>',
+    "test_pages.py": """
+        import functools
+        import http.server
+        import threading
+
+        import pytest
+        from playwright.sync_api import sync_playwright
+
+        ROOT = __import__("os").getcwd()
+
+
+        @pytest.fixture(scope="module")
+        def base():
+            handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=ROOT)
+            handler.log_message = lambda *a, **k: None
+            httpd = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
+            threading.Thread(target=httpd.serve_forever, daemon=True).start()
+            yield "http://127.0.0.1:%d" % httpd.server_address[1]
+            httpd.shutdown()
+
+
+        def test_two_documents(base):
+            with sync_playwright() as p:
+                browser = p.chromium.launch()
+                page = browser.new_page()
+                page.goto(base + "/p1.html")
+                page.wait_for_function("window.ranOne === 1")
+                page.goto(base + "/p2.html")
+                page.wait_for_function("window.ranTwo === 1")
+                browser.close()
+
+
+        def test_second_page_only(base):
+            with sync_playwright() as p:
+                browser = p.chromium.launch()
+                page = browser.new_page()
+                page.goto(base + "/p2.html")
+                page.wait_for_function("window.ranTwo === 1")
+
+
+        def test_click_then_reload(base):
+            with sync_playwright() as p:
+                browser = p.chromium.launch()
+                context = browser.new_context()
+                page = context.new_page()
+                page.goto(base + "/p3.html")
+                page.click("#b")
+                page.wait_for_function("window.clicked === 1")
+                page.reload()
+                page.wait_for_selector("#b")
+                context.close()
+                browser.close()
+
+
+        def test_no_browser_at_all():
+            pass
+        """,
+}
+
+
+@pytest.fixture(scope="module")
+def browser_run(tmp_path_factory):
+    pytest.importorskip("playwright.sync_api")
+    root = tmp_path_factory.mktemp("cov_browser")
+    _write(root, BROWSER_FILES)
+    out = root / "out"
+    _inner(root, ["test_pages.py"], {"ANNZARRO_COV_OUT": str(out), "ANNZARRO_COV_JS": "1",
+                                     "ANNZARRO_COV_REPO": str(root)})
+    return _records(out)
+
+
+def test_browser_coverage_survives_a_goto_to_another_document(browser_run):
+    rec = browser_run["test_two_documents"]
+    assert _lines(rec, "js", "static/js/one.js") == {1, 2, 3, 7}        # the first document, gone after goto
+    assert _lines(rec, "js", "static/js/two.js") == {1, 2, 3, 7}        # unused() and unusedTwo() stay holes
+
+
+def test_a_test_gets_only_its_own_scripts(browser_run):
+    rec = browser_run["test_second_page_only"]
+    assert _lines(rec, "js", "static/js/two.js") == {1, 2, 3, 7}
+    assert "static/js/one.js" not in rec["js"]
+
+
+def test_a_handler_run_before_a_reload_is_not_lost(browser_run):
+    rec = browser_run["test_click_then_reload"]
+    assert _lines(rec, "js", "static/js/click.js") == {1, 2, 3}         # line 2 ran once, in the document reload replaced
+
+
+def test_a_test_that_opens_no_page_has_an_empty_record(browser_run):
+    rec = browser_run["test_no_browser_at_all"]
+    assert rec["js"] == {} and rec["kind"] in ("python", "browser")
+
+
+def test_throttle_is_applied_without_coverage_and_off_by_default(tmp_path):
+    pytest.importorskip("playwright.sync_api")
+    _write(tmp_path, {"test_calls.py": """
+        from playwright.sync_api import CDPSession, sync_playwright
+        calls = []
+        orig = CDPSession.send
+
+
+        def send(self, method, params=None):
+            calls.append((method, params))
+            return orig(self, method, params)
+
+
+        CDPSession.send = send
+
+
+        def test_calls(request):
+            with sync_playwright() as p:
+                browser = p.chromium.launch()
+                browser.new_page().goto("about:blank")
+                browser.close()
+            rate = request.config.getoption("--cpu-throttle")
+            throttled = [c for c in calls if c[0] == "Emulation.setCPUThrottlingRate"]
+            assert not [c for c in calls if c[0].startswith("Profiler")]
+            assert throttled == ([("Emulation.setCPUThrottlingRate", {"rate": rate})] if rate > 1 else [])
+        """})
+    _inner(tmp_path, ["test_calls.py"], {})
+    _inner(tmp_path, ["test_calls.py", "--cpu-throttle", "4"], {})
+
+
+# ---------------------------------------------------------------- server
+
+SERVER_FILES = {
+    "annzarro/served.py": """
+        STARTED = True
+
+
+        def fa():
+            return "a"
+
+
+        def fb():
+            return "b"
+        """,
+    "srv.py": """
+        import importlib.util, os, sys
+        spec = importlib.util.spec_from_file_location("served", os.path.join(os.path.dirname(os.path.abspath(__file__)), "annzarro", "served.py"))
+        served = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(served)
+        print("ready", flush=True)
+        for line in sys.stdin:
+            getattr(served, "f" + line.strip())()
+            print("ok", flush=True)
+        """,
+    "test_srv.py": """
+        import os
+        import subprocess
+        import sys
+
+        import pytest
+
+
+        def start():
+            p = subprocess.Popen([sys.executable, "srv.py"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,
+                                 env=os.environ.copy())
+            assert p.stdout.readline().strip() == "ready"
+            return p
+
+
+        def call(p, what):
+            p.stdin.write(what + "\\n")
+            p.stdin.flush()
+            assert p.stdout.readline().strip() == "ok"
+
+
+        @pytest.fixture(scope="module")
+        def server():
+            p = start()
+            yield p
+            p.terminate()
+            p.wait(30)
+
+
+        def test_a(server):
+            call(server, "a")
+
+
+        def test_b(server):
+            call(server, "b")
+
+
+        def test_own_server(server):
+            p = start()
+            call(p, "b")
+            p.terminate()
+            p.wait(30)
+
+
+        def test_no_server_use(server):
+            pass
+        """,
+}
+
+
+@pytest.fixture(scope="module")
+def server_run(tmp_path_factory):
+    root = tmp_path_factory.mktemp("cov_server")
+    _write(root, SERVER_FILES)
+    out = root / "out"
+    _inner(root, ["test_srv.py"], {"ANNZARRO_COV_OUT": str(out), "ANNZARRO_COV_PY": "1",
+                                   "ANNZARRO_COV_REPO": str(root)})
+    return _records(out)
+
+
+SERVED = "annzarro/served.py"
+STARTUP, FA, FB = {1}, {5}, {9}      # module body, fa's return, fb's return (def lines are start-up)
+
+
+def test_two_tests_of_one_module_server_get_separate_contexts(server_run):
+    a, b = _lines(server_run["test_a"], "py", SERVED), _lines(server_run["test_b"], "py", SERVED)
+    assert FA <= a and not FB & a
+    assert FB <= b and not FA & b
+
+
+def test_the_start_up_lines_belong_to_every_test_that_ran_with_the_server(server_run):
+    for name in ("test_a", "test_b", "test_no_server_use"):
+        assert STARTUP <= _lines(server_run[name], "py", SERVED), name
+    assert not (FA | FB) & _lines(server_run["test_no_server_use"], "py", SERVED)
+
+
+def test_a_server_a_test_starts_itself_is_attributed_to_that_test(server_run):
+    own = _lines(server_run["test_own_server"], "py", SERVED)
+    assert FB <= own and STARTUP <= own and not FA & own
+
+
+# ---------------------------------------------------------------- in-process Python and Node
+
+def test_in_process_contexts_are_merged_by_stripping_the_phase(tmp_path):
+    from coverage import Coverage
+    src = tmp_path / "annzarro"
+    (src / "tests").mkdir(parents=True)
+    mod = src / "m.py"
+    mod.write_text("def f():\n    return 1\n\n\ndef g():\n    return 2\n")
+    (src / "tests" / "helper.py").write_text("x = 1\n")
+    cov = Coverage(data_file=str(tmp_path / ".coverage"), config_file=False, source=[str(src)])
+    cov.start()
+    ns = {}
+    exec(compile(mod.read_text(), str(mod), "exec"), ns)
+    cov.switch_context("t.py::one|setup")
+    cov.switch_context("t.py::one|run")
+    ns["f"]()
+    cov.switch_context("t.py::one|teardown")
+    cov.switch_context("t.py::two|run")
+    ns["g"]()
+    cov.switch_context("t.py::idle|run")
+    cov.stop()
+    cov.save()
+    out = str(tmp_path / "out")
+    assert cov_python.harvest(str(tmp_path / ".coverage"), out, str(tmp_path), known=["t.py::idle"]) == 3
+    got = {r["test"]: cov_format.to_sets(r, "py") for r in cov_format.load_records(out)}
+    assert sorted(got) == ["t.py::idle", "t.py::one", "t.py::two"]
+    assert got["t.py::idle"] == {}
+    assert got["t.py::one"] == {"annzarro/m.py": {1, 2, 5}}         # f's body plus the import-time def lines
+    assert got["t.py::two"] == {"annzarro/m.py": {1, 5, 6}}
+    assert not any("helper" in p for r in got.values() for p in r)
+
+
+def test_node_suites_get_one_record_each_with_the_lines_they_ran(tmp_path):
+    from annzarro.tests.layers import cov_node
+    _write(tmp_path, {
+        "static/js/m.js": """
+            export function used() {
+              return 1;
+            }
+            export function unused() {
+              return 2;
+            }
+            """,
+        "annzarro/tests/js/a.test.mjs": """
+            import { test } from 'node:test';
+            import { used } from '../../../static/js/m.js';
+            test('a', () => { used(); });
+            """,
+        "annzarro/tests/js/b.test.mjs": """
+            import { test } from 'node:test';
+            import { unused } from '../../../static/js/m.js';
+            test('b', () => { unused(); });
+            """,
+    })
+    out = str(tmp_path / "out")
+    codes = cov_node.run_suites([str(tmp_path / "annzarro/tests/js/a.test.mjs"),
+                                 str(tmp_path / "annzarro/tests/js/b.test.mjs")], out, str(tmp_path), concurrency=2)
+    assert set(codes.values()) == {0}
+    recs = {r["test"]: r for r in cov_format.load_records(out)}
+    assert sorted(recs) == ["annzarro/tests/js/a.test.mjs", "annzarro/tests/js/b.test.mjs"]
+    assert recs["annzarro/tests/js/a.test.mjs"]["kind"] == "node-suite"
+    a = cov_format.to_sets(recs["annzarro/tests/js/a.test.mjs"], "js")["static/js/m.js"]
+    b = cov_format.to_sets(recs["annzarro/tests/js/b.test.mjs"], "js")["static/js/m.js"]
+    assert {2, 3} <= a and not {5, 6} & a       # used()'s body, not unused()'s
+    assert {5, 6} <= b and not {2, 3} & b
+
+
+# ---------------------------------------------------------------- off
+
+def test_with_the_switches_off_the_plugin_changes_nothing(tmp_path):
+    pytest.importorskip("playwright.sync_api")
+    out = tmp_path / "out"
+    _write(tmp_path, {"test_off.py": """
+        import os
+        from playwright.sync_api import Browser, BrowserContext, Page, Playwright
+
+
+        def test_nothing_is_patched():
+            assert Page.goto.__qualname__ == "Page.goto"
+            assert Page.reload.__qualname__ == "Page.reload"
+            assert Browser.new_page.__qualname__ == "Browser.new_page"
+            assert BrowserContext.close.__qualname__ == "BrowserContext.close"
+            assert Playwright.stop.__qualname__ == "Playwright.stop"
+            assert not any(k.startswith(("COVERAGE_", "ANNZARRO_COV_DIR")) for k in os.environ)
+        """})
+    _inner(tmp_path, ["test_off.py"], {"ANNZARRO_COV_OUT": str(out)})          # OUT alone switches nothing on
+    assert not out.exists()
+    _inner(tmp_path, ["test_off.py"], {})
+    assert not out.exists()
