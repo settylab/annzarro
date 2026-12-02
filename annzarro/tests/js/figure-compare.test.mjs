@@ -97,3 +97,29 @@ test('the digest is exact on counts and weights by position', () => {
     const d = digestOf([[1, 2], [null, 4]]);
     assert.deepEqual(d, { length: 4, sum: 7, sumSq: 21, wsum: 1 + 4 + 16, min: 1, max: 4, nulls: 1 });
 });
+
+test('a tail value at 1e-18 changing by 3e-18 on a curve peaking at 1e-5 passes; moving by 1e-12 fails', () => {
+    const curve = [1e-5, 4e-6, 4.2e-18, 1e-7];
+    const fixture = { y: curve };
+    assert.equal(firstDifference(fixture, { y: [1e-5, 4e-6, 4.2e-18 - 3e-18, 1e-7] }), null);
+    assert.equal(firstDifference(fixture, { y: [1e-5, 4e-6, 4.2e-18 + 3e-18, 1e-7] }), null);
+    assert.match(firstDifference(fixture, { y: [1e-5, 4e-6, 4.2e-18 + 1e-12, 1e-7] }), /^\.y\.2: fixture /);
+});
+
+test('a lone scalar keeps the plain relative rule', () => {
+    assert.match(firstDifference({ a: 4.2e-18, b: [1] }, { a: 1e-18, b: [1] }), /^\.a: /);
+});
+
+test('the real density tail: 3e-18 absolute noise passes, 1e-12 fails', () => {
+    const fig = JSON.parse(base('cell-count-density-color'));
+    const y = fig.data[0].y;
+    const peakY = y.reduce((m, v) => Math.max(m, v), 0);
+    const i = y.findIndex((v, k) => k > y.length / 2 && v > 0 && v < peakY * 1e-10);
+    assert.ok(i > 0, 'the curve has a tail value far below its peak');
+    const noisy = JSON.parse(JSON.stringify(fig));
+    noisy.data[0].y[i] += 3e-18 * peakY / 1e-5;
+    assert.equal(firstDifference(frozenOf(fig), frozenOf(noisy)), null);
+    const moved = JSON.parse(JSON.stringify(fig));
+    moved.data[0].y[i] += peakY * 1e-7;
+    assert.match(firstDifference(frozenOf(fig), frozenOf(moved)), /^\.data\.0\.y\./);
+});
