@@ -9,6 +9,7 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { MAX_EXPONENT, growthExponent, cpuMs, measureGrowth, say } from './helpers/scaling.mjs';
 
 const S = await import('../../../static/js/utils/set-plot-model.js');
 const M = await import('../../../static/js/utils/count-plot-model.js');
@@ -426,8 +427,8 @@ test('a group whose grouping has no groups here yet is ok until it has; toggling
 
 // --- scaling (CNT-12): no work that grows past one pass over the grid ------------------------------------------------
 
-test('scaling: the model of a 16-set grid is one pass, at most 15x a 10x smaller grid', () => {
-    const time = (k, reps) => {
+test('scaling: the model of a grid of 2^13 to 2^16 cells is one pass: the cost grows with an exponent under 1.5', async () => {
+    const run = (k, reps) => {
         const cells = randomCells(4000, k, 7, 0.15);
         const config = { version: 1, mode: 'upset', sets: setsOf(k) };
         const grid = setsGrid(cells, k);
@@ -435,15 +436,14 @@ test('scaling: the model of a 16-set grid is one pass, at most 15x a 10x smaller
         const table = tableOf(config, grid);
         S.setPlotModel(config, table, { names });
         // CPU time, not the wall clock: under machine load a run is descheduled for most of a wall-clock sample (25.97 ms
-        // against 1.50 ms for the same work), which is not the work the 15x bound is about
-        const t0 = process.cpuUsage();
-        for (let i = 0; i < reps; i++) S.setPlotModel(config, table, { names });
-        const used = process.cpuUsage(t0);
-        return ((used.user + used.system) * 1000) / reps;
+        // against 1.50 ms for the same work), which is not the work the bound is about
+        return cpuMs(() => { for (let i = 0; i < reps; i++) S.setPlotModel(config, table, { names }); }).then((ms) => ms / reps);
     };
-    // 2^16 grid cells against 2^13 (8x) and 2^12.7 ~ 10x: the model is linear in the grid cells
-    const best = (k, reps) => { let low = Infinity; for (let i = 0; i < 5; i++) low = Math.min(low, time(k, reps)); return low; };
-    const small = best(13, 20);
-    const big = best(16, 5);
-    assert.ok(big <= 15 * small, `16 sets ${big} ns vs 13 sets ${small} ns`);
+    // 2^13, 2^15 and 2^16 grid cells: the model is linear in the grid cells (the exponent of the cost on the cells is 1)
+    const reps = { 13: 20, 15: 8, 16: 5 };
+    const growth = await measureGrowth([13, 15, 16], (k) => run(k, reps[k]), 5);
+    growth.points.forEach((p) => { p.n = 2 ** p.n; });
+    growth.exponent = growthExponent(growth.points);
+    console.log(`# set-plot-model timing: ${say(growth)}`);
+    assert.ok(growth.exponent < MAX_EXPONENT, `the model is not one pass over the grid: ${say(growth)}`);
 });
