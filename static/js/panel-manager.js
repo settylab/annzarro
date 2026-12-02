@@ -702,7 +702,11 @@ const PanelManager = (function() {
         }
         try {
             await batch;
-            
+
+            // The opener's rows say what each panel's settings are (utils/panel-summary.js), and a new dataset
+            // changes some of them (a colour the panel picked itself is dropped where the dataset lacks it)
+            if (updateType === 'datasetChanged' && !signal.aborted) updateSourcePanelSelection();
+
             // Clear the controller reference after successful completion
             if (_currentUpdateAbortController && _currentUpdateAbortController.signal === signal) {
                 _currentUpdateAbortController = null;
