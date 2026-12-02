@@ -2,8 +2,8 @@
 
 The bundled Plotly is plotly.js's strict build: regl's shader programs are precompiled, so nothing compiles code from a string.
 Regl falls back to ``Function`` for a command that is not in that precompiled cache, which the policy would refuse and the plot
-would stay blank. So each plot type is opened and then used the ways that reach other regl commands: hover, lasso and box
-selection, legend toggles, zoom and pan, recolouring, and a 3D rotation. Any ``securitypolicyviolation`` event, any
+would stay blank. So each plot type is opened and then used the ways that reach other regl commands: hover, legend
+toggles, zoom and pan, recolouring, and a 3D rotation (no lasso or box selection: the modebar removes both). Any ``securitypolicyviolation`` event, any
 "Refused to ..." console message or page error fails the test, and the WebGL canvas must hold painted pixels.
 
 The panels that draw heatmap, bar, pie, contour (Cell-Gene and Cell Count, Venn and UpSet) are covered by their own browser
@@ -89,12 +89,7 @@ def test_a_2d_plot_is_used_under_the_strict_policy(server, case):
             _rel(page, tile, "await Plotly.relayout(gd, {dragmode: 'pan'});")
             _drag(page, box, (0.5, 0.5), (0.6, 0.55))
             _check(page, tile, problems)
-            # lasso then box selection, and back to a clear
-            for mode in ("lasso", "select"):
-                _rel(page, tile, "await Plotly.relayout(gd, {dragmode: arg});", mode)
-                _drag(page, box, (0.2, 0.2), (0.8, 0.8))
-                _rel(page, tile, "await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));")
-                _check(page, tile, problems)
+            # no lasso or box selection: the modebar removes lasso2d and select2d (MODEBAR_REMOVE), so a user cannot reach them
             # recolour and resize the points, reset the view
             _rel(page, tile, "const n = gd.data[0].x.length; await Plotly.restyle(gd, {'marker.color': [Array.from({length: n}, (_, i) => i % 7)], 'marker.colorscale': 'Viridis', 'marker.showscale': true}, [0]);")
             _rel(page, tile, "await Plotly.restyle(gd, {'marker.size': 4, 'marker.opacity': 0.5});")
