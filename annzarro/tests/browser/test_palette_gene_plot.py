@@ -11,17 +11,14 @@ import base64
 import json
 import os
 import shutil
-import socket
-import subprocess
-import sys
-import time
 import urllib.parse
-import urllib.request
 
 import numpy as np
 import pytest
 import zarr
 
+from annzarro.tests.e2e.dsb_servers import start  # noqa: E402
+from annzarro.tests.browser.test_memory_guard import until  # noqa: E402
 from annzarro.tests.zarr_compat import write_array, write_strings
 
 if os.environ.get("ANNZARRO_REQUIRE_BROWSER") == "1":
@@ -60,32 +57,15 @@ def _add_var_columns(store):
 
 @pytest.fixture(scope="module", params=["regular", "large"])
 def server(request, tmp_path_factory):
-    home = tmp_path_factory.mktemp("home")
-    data = tmp_path_factory.mktemp("data")
+    tmp = tmp_path_factory.mktemp("palette")
+    data = tmp / "data"
+    data.mkdir()
     store = str(data / "palette.zarr")
     shutil.copytree(os.path.join(DATA_DIR, "fixture_small.zarr"), store)
     _add_var_columns(store)
-    cfg = home / "c.yaml"
+    cfg = tmp / "c.yaml"
     cfg.write_text("ui:\n  defaults:\n    large_plot_points: 100\n" if request.param == "large" else "ui: {}\n")
-    exe = shutil.which("annzarro", path=os.path.dirname(sys.executable)) or shutil.which("annzarro")
-    if not exe:
-        (pytest.fail if os.environ.get("ANNZARRO_REQUIRE_BROWSER") == "1" else pytest.skip)("annzarro console script not found")
-    with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
-        port = s.getsockname()[1]
-    env = dict(os.environ, ANNZARRO_HOME=str(home), ANNZARRO_HEADLESS="1")
-    proc = subprocess.Popen([exe, "start", "--config", str(cfg), "--host", "127.0.0.1", "--port", str(port), "--data-dir", str(data),
-                             "--no-browser", "--auth-disabled"], env=env, cwd=home, stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT)
-    root = f"http://127.0.0.1:{port}"
-    for i in range(120):
-        try:
-            urllib.request.urlopen(root + "/api/v1/config", timeout=1)
-            break
-        except OSError:
-            time.sleep(min(0.5, 0.1 * (i + 1)))
-    else:
-        proc.kill()
-        pytest.fail("server did not start")
+    root, proc = start(tmp, data, extra=("--config", str(cfg)))
     yield root, store, request.param
     proc.terminate()
     proc.wait(10)
@@ -111,13 +91,12 @@ STATE = """(pid) => {
 
 
 def _state(page, pid, large, timeout=60):
-    t0, s = time.time(), None
-    while time.time() - t0 < timeout:
-        s = page.evaluate(STATE, pid)
-        if s and not s["busy"] and s["colours"] and s["large"] == large:
-            return s
-        time.sleep(0.2)
-    pytest.fail(f"timed out; last state {s}")
+    until(page, "([pid, large]) => { const tile = document.querySelector(`.tile[data-tile-id=\"${pid}\"]`); const g = tile && tile.querySelector('.js-plotly-plot');"
+                " if (!g || !g.data) return false;"
+                " const busy = [...document.querySelectorAll('.loading-overlay, .spinner-border')].filter(e => e.offsetParent !== null).length;"
+                " return !busy && g.data.some(t => t.meta === 'az-legend' && t.name !== 'NA') && !!tile.querySelector('.plot-status .ps-tag[data-tag=\"large\"]') === large; }",
+          [pid, large], timeout=timeout)
+    return page.evaluate(STATE, pid)
 
 
 def _default(page, n):
