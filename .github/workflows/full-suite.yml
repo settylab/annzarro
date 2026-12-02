@@ -1,0 +1,187 @@
+name: Full suite (L3)
+
+# The whole suite, every cell of the matrix tests.yml had before the layered split:
+# 3.9 (zarr 2) on the whole tree, 3.13 on everything but the browser directory, and
+# four browser shards. See annzarro/tests/shards.py for the sharding.
+#
+# Runs on:
+# - every push to main,
+# - pull requests whose head branch ends in -integration (the release PR) or that
+#   carry the label `full-suite`,
+# - a nightly schedule: main, plus the refs in the repository variable
+#   L3_NIGHTLY_REFS (space separated; default dominik/v083-integration). A ref whose
+#   head already has a green L3 is skipped. Schedules only fire from the default
+#   branch's workflow file, so each extra ref gets its own workflow_dispatch run on
+#   that ref: the run's head commit is then the tested commit, which the tag guard
+#   (.github/scripts/check-l3-green.sh) relies on,
+# - workflow_dispatch on a branch (Run workflow > pick the branch). With `tests`
+#   (pytest arguments) it runs only those on Python 3.13 with a browser, and the run
+#   is titled "[partial]" so it never satisfies the tag guard.
+#
+# L3 must NOT be a required status check: it does not run on ordinary PRs, and a
+# required check that never reports blocks the merge forever.
+
+run-name: Full suite (L3) ${{ inputs.tests && '[partial] ' || '' }}${{ github.head_ref || github.ref_name }}
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    types: [opened, synchronize, reopened, labeled]
+  schedule:
+    - cron: '17 3 * * *'
+  workflow_dispatch:
+    inputs:
+      tests:
+        description: "Optional pytest arguments (e.g. annzarro/tests/browser/test_x.py::test_y). Runs only these, titled [partial]."
+        required: false
+        default: ''
+
+# Never cancel: an unrelated label event or a newer push must not kill the run that
+# has to be green on a tagged commit.
+concurrency:
+  group: full-suite-${{ github.event.pull_request.number || github.ref }}-${{ github.event_name }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    name: Plan
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: write   # dispatching the nightly runs of the extra refs
+    outputs:
+      run: ${{ steps.plan.outputs.run }}
+      partial: ${{ steps.plan.outputs.partial }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      EVENT: ${{ github.event_name }}
+      HEAD_REF: ${{ github.head_ref }}
+      LABELS: ${{ join(github.event.pull_request.labels.*.name, ' ') }}
+      TESTS: ${{ inputs.tests }}
+      SHA: ${{ github.sha }}
+      REPO: ${{ github.repository }}
+      NIGHTLY_EXTRA: ${{ vars.L3_NIGHTLY_REFS || 'dominik/v083-integration' }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/scripts
+      - id: plan
+        run: |
+          run=true; partial=false
+          if [ "$EVENT" = pull_request ]; then
+            case "$HEAD_REF" in *-integration) ;; *)
+              case " $LABELS " in *" full-suite "*) ;; *) run=false ;; esac ;;
+            esac
+          fi
+          if [ -n "$TESTS" ]; then partial=true; fi
+          if [ "$EVENT" = schedule ]; then
+            # main itself: skip if this commit already has a green L3
+            if .github/scripts/check-l3-green.sh "$SHA" "$REPO" >/dev/null 2>&1; then
+              echo "main at $SHA already has a green L3; nothing to run"
+              run=false
+            fi
+            for ref in $NIGHTLY_EXTRA; do
+              [ "$ref" = main ] && continue
+              sha=$(gh api "repos/$REPO/commits/$ref" --jq .sha 2>/dev/null) || { echo "::warning::nightly ref $ref not found"; continue; }
+              if .github/scripts/check-l3-green.sh "$sha" "$REPO" >/dev/null 2>&1; then
+                echo "$ref at $sha already has a green L3; skipping"
+              else
+                gh workflow run full-suite.yml --repo "$REPO" --ref "$ref"
+                echo "dispatched L3 on $ref ($sha)"
+              fi
+            done
+          fi
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+          echo "partial=$partial" >> "$GITHUB_OUTPUT"
+
+  test:
+    name: ${{ matrix.name }}
+    needs: plan
+    if: needs.plan.outputs.run == 'true' && needs.plan.outputs.partial != 'true'
+    # Ubuntu 24.04, not ubuntu-latest: ubuntu-latest became 26.04 on 2026-10-19, which has no
+    # Python 3.9 build, and Playwright's WebKit there misses libicudata.so.74
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: pytest + JS + ESLint (Python 3.9)
+            python: "3.9"
+            extras: test,remote   # zarr 2: the remote store tests run here too
+            lint: true
+            pytest: -n auto annzarro/tests
+          - name: pytest + JS + ESLint (Python 3.13)
+            python: "3.13"
+            extras: test,remote
+            lint: true
+            # Playwright + Chromium: the browser tests outside annzarro/tests/browser
+            # (e2e, export, multi-worker) run here and fail instead of skipping
+            # (ANNZARRO_REQUIRE_BROWSER)
+            browser: true
+            pytest: -n auto annzarro/tests --ignore=annzarro/tests/browser
+          # annzarro/tests/browser, one shard per job; the shard count is SHARDS
+          # in annzarro/tests/utils/test_browser_shards.py, which checks that
+          # the shards together collect every browser test exactly once
+          - {name: browser tests 1/4 (Python 3.13), python: "3.13", extras: "test,remote", browser: true,
+             pytest: annzarro/tests/browser --shard 1/4}
+          - {name: browser tests 2/4 (Python 3.13), python: "3.13", extras: "test,remote", browser: true,
+             pytest: annzarro/tests/browser --shard 2/4}
+          - {name: browser tests 3/4 (Python 3.13), python: "3.13", extras: "test,remote", browser: true,
+             pytest: annzarro/tests/browser --shard 3/4}
+          - {name: browser tests 4/4 (Python 3.13), python: "3.13", extras: "test,remote", browser: true,
+             pytest: annzarro/tests/browser --shard 4/4}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: ./.github/actions/setup-annzarro
+        with:
+          python: ${{ matrix.python }}
+          extras: ${{ matrix.extras }}
+          lint: ${{ matrix.lint && 'true' || 'false' }}
+          browser: ${{ matrix.browser && 'true' || 'false' }}
+
+      - name: pytest
+        env:
+          ANNZARRO_REQUIRE_BROWSER: ${{ matrix.browser && '1' || '' }}
+          ANNZARRO_REQUIRE_LINT: ${{ matrix.lint && '1' || '' }}
+        run: python -m pytest -q -rsx ${{ matrix.pytest }}
+
+  verdict:
+    # The single job the tag guard reads. It exists only when the whole matrix was
+    # meant to run, and passes only if every cell did.
+    name: L3 verdict
+    needs: [plan, test]
+    if: always() && needs.plan.outputs.run == 'true' && needs.plan.outputs.partial != 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          RESULT: ${{ needs.test.result }}
+        run: |
+          echo "matrix result: $RESULT"
+          [ "$RESULT" = success ]
+
+  partial:
+    name: partial run (Python 3.13)
+    needs: plan
+    if: needs.plan.outputs.run == 'true' && needs.plan.outputs.partial == 'true'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: ./.github/actions/setup-annzarro
+        with:
+          python: "3.13"
+          extras: test,remote
+          lint: 'false'
+          browser: 'true'
+
+      - name: pytest (dispatched tests)
+        env:
+          ANNZARRO_REQUIRE_BROWSER: '1'
+          TESTS: ${{ inputs.tests }}
+        # word splitting on purpose: the input is a list of pytest arguments
+        run: python -m pytest -q -rsx $TESTS
