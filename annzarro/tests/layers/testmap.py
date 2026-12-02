@@ -260,6 +260,14 @@ class TestMap:
                 "SELECT f.test_id FROM incomplete_files f JOIN sources o ON o.id = f.source_id WHERE o.path = ?", (path,)))
         return got
 
+    def segments_for(self, path, line_from, line_to):
+        """``[(from, to, [test ids])]``: the segments of ``path`` that intersect the range (clipped to it)."""
+        rows = self.db.execute(
+            "SELECT g.line_from, g.line_to, s.tests FROM segments g JOIN sources o ON o.id = g.source_id "
+            "JOIN sets s ON s.id = g.set_id WHERE o.path = ? AND g.line_from <= ? AND g.line_to >= ? ORDER BY g.line_from",
+            (path, line_to, line_from)).fetchall()
+        return [(max(a, line_from), min(b, line_to), _unpack(blob)) for a, b, blob in rows]
+
     def tests_for(self, path, line_from, line_to=None, widen=True):
         return sorted(self.tests[i][0] for i in self.test_ids_for(path, line_from, line_to, widen))
 
