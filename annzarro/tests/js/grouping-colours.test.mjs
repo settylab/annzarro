@@ -240,3 +240,133 @@ test('a count plot gets its level colours as #rrggbb, which its layers and point
     const table = { axes: [{ input: 'split', levels: info.levels, info }] };
     assert.deepEqual([0, 1].map((i) => tableLevelColour({ split: obs('x') }, table, 0, i, 'grey')), ['#aabbcc', '#112233']);
 });
+
+// --- a colour follows the level, never its rank (palette unification, design 3.2) ------------------------------------------
+
+const CATS = ['c:a', 'c:b', 'c:c', 'c:d', 'c:e'];
+const infoOf = (levels, extra = {}) => ({ levels, categories: CATS, ...extra });
+
+test('a level shown alone, or among a subset, keeps the colour of its place in the column\'s category list', async () => {
+    const { factorColours } = await resolver();
+    const all = factorColours(obs('x'), infoOf(CATS), CATS);
+    assert.deepEqual(CATS.map((id) => all.get(id)), groupColours(5), 'the full column: the default palette in category order');
+    for (const subset of [['c:b', 'c:d'], ['c:e'], ['c:a', 'c:c', 'c:e'], ['c:d', 'c:b']]) {
+        const got = factorColours(obs('x'), infoOf(subset), subset);
+        for (const id of subset) assert.equal(got.get(id), all.get(id), `${id} among ${subset}`);
+    }
+});
+
+test('Choose levels, and levels the server lists as occupied only, give the same colours as the whole column', async () => {
+    const { factorColours } = await resolver();
+    const all = factorColours(obs('x'), infoOf(CATS), CATS);
+    const chosen = factorColours(obs('x', { levels: ['c:c', 'c:e'] }), infoOf(['c:c', 'c:e', '@other', '@na']), ['c:c', 'c:e', '@other', '@na']);
+    assert.equal(chosen.get('c:c'), all.get('c:c'));
+    assert.equal(chosen.get('c:e'), all.get('c:e'));
+});
+
+test('a reserved level between two levels consumes no step when the column carries no category list', async () => {
+    const { factorColours } = await resolver();
+    const levels = ['c:1', '@other', 'c:2', '@na', 'c:3'];
+    const got = factorColours(obs('x'), { levels }, levels);
+    assert.deepEqual(['c:1', 'c:2', 'c:3'].map((id) => got.get(id)), groupColours(3));
+});
+
+test('a table\'s in is colour 0 and out colour 1, whichever of them is shown', async () => {
+    const { factorColours } = await resolver();
+    const table = { source: { type: 'table', key: 'cell-table-1' } };
+    const both = factorColours(table, { levels: ['@in', '@out'] }, ['@in', '@out']);
+    const out = factorColours(table, { levels: ['@out'] }, ['@out']);
+    const flipped = factorColours(table, { levels: ['@out', '@in'] }, ['@out', '@in']);
+    assert.equal(both.get('@in'), groupColours(2)[0]);
+    assert.equal(both.get('@out'), groupColours(2)[1]);
+    assert.equal(out.get('@out'), both.get('@out'), 'out alone is still colour 1');
+    assert.equal(flipped.get('@in'), both.get('@in'), 'the order they arrive in does not matter');
+});
+
+test('a boolean is false 0, true 1, whichever level is shown first', async () => {
+    const { factorColours } = await resolver();
+    const a = factorColours(obs('flag'), { levels: ['c:true', 'c:false'], boolean: true }, ['c:true', 'c:false']);
+    const b = factorColours(obs('flag'), { levels: ['c:true'], boolean: true }, ['c:true']);
+    assert.equal(a.get('c:false'), groupColours(2)[0]);
+    assert.equal(a.get('c:true'), groupColours(2)[1]);
+    assert.equal(b.get('c:true'), groupColours(2)[1]);
+});
+
+test('a sampled palette is sampled over the column\'s whole category count: unticking a level moves no colour', async () => {
+    const { factorColours } = await resolver();
+    const spec = obs('x', { colors: { palette: 'viridis' } });
+    const all = factorColours(spec, infoOf(CATS), CATS);
+    const fewer = factorColours(spec, infoOf(CATS), ['c:a', 'c:c', 'c:d', 'c:e']);
+    for (const id of ['c:a', 'c:c', 'c:d', 'c:e']) assert.equal(fewer.get(id), all.get(id), id);
+});
+
+test('a named discrete palette goes on with generated colours past its own, and repeats none before 64', async () => {
+    const { factorColours } = await resolver();
+    const ids = Array.from({ length: 12 }, (_, i) => `c:${i}`);
+    const got = factorColours(obs('x', { colors: { palette: 'Set2' } }), { levels: ids, categories: ids }, ids);
+    const colours = ids.map((id) => got.get(id));
+    assert.deepEqual(colours.slice(0, 8), generateDiscreteColors(8, 'Set2'));
+    assert.equal(new Set(colours).size, 12);
+});
+
+test('the colour of a level is the same in the grouping\'s factor as in a count plot axis of the same column', async () => {
+    const { factorColours, tableLevelColour } = await resolver();
+    const config = { x: obs('x') };
+    const shown = ['c:b', 'c:d'];
+    const info = infoOf(shown);
+    const direct = factorColours(obs('x'), infoOf(CATS), CATS);
+    const table = { axes: [{ input: 'x', levels: shown, info }] };
+    assert.equal(tableLevelColour(config, table, 0, 0, '#999999'), direct.get('c:b'));
+    assert.equal(tableLevelColour(config, table, 0, 1, '#999999'), direct.get('c:d'));
+});
+
+test('a reordered grouping keeps every group\'s colour: a group\'s place is its place in the reply, which is factor order', async () => {
+    const { groupingColours } = await resolver();
+    const recipe = { version: 1, partitionings: [obs('x'), obs('y')] };
+    const keys = [['c:a', 'c:p'], ['c:a', 'c:q'], ['c:b', 'c:p'], ['c:b', 'c:q']];
+    const reply = { partitionings: [{ levels: ['c:a', 'c:b'] }, { levels: ['c:p', 'c:q'] }], groups: keys.map((key) => ({ key, n: 1 })) };
+    const base = groupingColours(recipe, reply).groups;
+    assert.deepEqual(base, groupColours(4));
+    const ordered = groupingColours({ ...recipe, order: { groups: [3, 1, 2, 0] } }, reply).groups;
+    assert.deepEqual(ordered, base, 'a display order never reaches the colours');
+});
+
+// --- links and saved sets of 0.8.2 (palette unification: unchanged, or changed exactly as the design says) -----------------
+
+test('a 0.8.2 link or saved set keeps every colour it stored, and only the default colours repaint', async () => {
+    const { factorColours, groupingColours } = await resolver();
+    const levels = ['c:a', 'c:b', 'c:c'];
+    // stored by hand: unchanged
+    const byHand = factorColours(obs('x', { colors: { overrides: { 'c:b': '#d62728' } } }), { levels, categories: levels }, levels);
+    assert.equal(byHand.get('c:b'), '#d62728');
+    // a named palette: unchanged
+    const named = factorColours(obs('x', { colors: { palette: 'Set1' } }), { levels, categories: levels }, levels);
+    assert.deepEqual(levels.map((id) => named.get(id)), ['#e41a1c', '#377eb8', '#4daf4a']);
+    const tab = factorColours(obs('x', { colors: { palette: 'tab10' } }), { levels, categories: levels }, levels);
+    assert.deepEqual(levels.map((id) => tab.get(id)), ['#1f77b4', '#ff7f0e', '#2ca02c']);
+    // the dataset's colours: unchanged
+    const stored = factorColours(obs('x'), { levels, categories: levels, colors: { 'c:a': '#010101', 'c:b': '#020202', 'c:c': '#030303' } }, levels);
+    assert.deepEqual(levels.map((id) => stored.get(id)), ['#010101', '#020202', '#030303']);
+    // binned factors: Viridis, unchanged
+    const bins = ['bin:0', 'bin:1', 'bin:2'];
+    const binned = factorColours(obs('x', { binning: { method: 'equal_width', bins: 3 } }), { levels: bins }, bins);
+    assert.deepEqual(bins.map((id) => binned.get(id)), generateDiscreteColors(3, 'viridis'));
+    // a frozen group (a hex value saved by Freeze): unchanged, whatever the default is now
+    const recipe = { version: 1, partitionings: [obs('x'), obs('y')], groupOverrides: [{ name: 'a | p', key: ['c:a', 'c:p'], color: '#d62728' }] };
+    const reply = { partitionings: [{ levels: ['c:a', 'c:b'] }, { levels: ['c:p', 'c:q'] }],
+        groups: [['c:a', 'c:p'], ['c:a', 'c:q'], ['c:b', 'c:p'], ['c:b', 'c:q']].map((key) => ({ key, n: 1 })) };
+    const colours = groupingColours(recipe, reply, ['a | p', 'a | q', 'b | p', 'b | q']).groups;
+    assert.equal(colours[0], '#d62728');
+    // no colours stored: the new default, as the design says (decision Q1), Classic one choice away
+    const plain = factorColours(obs('x'), { levels, categories: levels }, levels);
+    assert.deepEqual(levels.map((id) => plain.get(id)), ['#0072b2', '#e69f00', '#009e73']);
+    const classic = factorColours(obs('x', { colors: { palette: 'classic' } }), { levels, categories: levels }, levels);
+    assert.deepEqual(levels.map((id) => classic.get(id)), ['#1f77b4', '#ff7f0e', '#2ca02c']);
+});
+
+test('a palette id this build does not know is kept and drawn with the default colors', async () => {
+    const { factorColours } = await resolver();
+    const levels = ['c:a', 'c:b'];
+    const got = factorColours(obs('x', { colors: { palette: 'from-the-future' } }), { levels, categories: levels }, levels);
+    assert.deepEqual(levels.map((id) => got.get(id)), groupColours(2));
+});

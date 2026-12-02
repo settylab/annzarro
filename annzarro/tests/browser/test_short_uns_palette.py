@@ -105,6 +105,7 @@ STATE = """() => {
   return {
     colours: legend.map(t => String(t.marker.color).toLowerCase()),
     large: !!tile.querySelector('.plot-status .ps-tag[data-tag="large"]'),
+    first: (document.querySelector('#category-palette-cell-plot-P option[value="uns"]') || {}).textContent || null,
     tag: tag ? (tag.getAttribute('title') || '') : null,
     busy
   };
@@ -138,7 +139,8 @@ def test_a_short_palette_is_not_repeated(server):
             assert len(s["colours"]) == 5
             assert len(set(s["colours"])) == 5, s["colours"]
             assert not set(SHORT) & set(s["colours"])
-            assert s["tag"] and "uns.leiden_colors (2)" in s["tag"] and "categories (5)" in s["tag"], s["tag"]
+            assert s["tag"] and "stores 2 colors for 5 categories" in s["tag"], s["tag"]
+            assert s["first"] == "Default colors", "stored colours that do not fit are not drawn: the first option says so"
         finally:
             browser.close()
 
@@ -151,5 +153,6 @@ def test_a_palette_with_a_colour_per_category_is_used(server):
             s = _state(page, lambda s: s["large"] == (mode == "large"))
             assert s["colours"] == FIT[:3]
             assert s["tag"] is None
+            assert s["first"] == "Dataset colors", "the first option names the colors drawn: the dataset's"
         finally:
             browser.close()

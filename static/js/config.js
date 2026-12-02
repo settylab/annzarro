@@ -185,7 +185,6 @@ const Config = (function() {
             "Hot", "Blackbody", "Earth", "Electric", "Viridis", "Cividis",
             "Inferno", "Magma", "Plasma"
         ],
-        COLOR_SCALES_DISCRETE: "tab10",
         POINT_SHAPES: ['circle', 'square', 'diamond', 'cross', 'x'],
         TAXONOMY_ID: '9606', // Homo sapiens by default
         TAXONOMY_SPECIES: {

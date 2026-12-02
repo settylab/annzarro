@@ -23,6 +23,8 @@ import {
 } from '../plot-utilities/plot-make.js';
 import { updateColorControlsVisibility, updateColorSliderUI } from './panel-ui-update.js';
 import { unsPaletteTag, UNS_PALETTE_TAG } from '../../utils/uns-palette.js';
+import { sortedDistinct } from '../../utils/categorical-colours.js';
+import { notePaletteSource } from '../../ui/palette-select.js';
 import { processCategories, isLegendProxy, keepsOwnMarker, axisTitle, axisChangeRelayout, NOT_IN_TABLE, IN_TABLE, POINTS } from './plot-make-helper.js';
 import { greyMarker } from '../../utils/point-style.js';
 import { applyAllAestheticSettings } from './plot-aesthetics-menu.js';
@@ -455,7 +457,7 @@ async function updateNow(plotContainer, data, settings, refreshPlot, options = {
                     
             } else if (isCategorical) {
                 // Get unique category values and prepare color data
-                const catValues = data.colorCategories || [...new Set(data.color)];
+                const catValues = data.colorCategories || sortedDistinct(data.color);
                 // a provider's colours are its own (a grouping's); a column's are stored in uns
                 let customColors = data.colorColours || null;
                 
@@ -492,9 +494,10 @@ async function updateNow(plotContainer, data, settings, refreshPlot, options = {
                 
                 // Add new categorical traces
                 Plotly.addTraces(plotContainer, categoricalTraces);
+                notePaletteSource(plotContainer, categoricalTraces.paletteSource);
                 if (settings.categoryPalette === "uns" && !data.colorColours) {
                     setStatusTag(plotContainer, UNS_PALETTE_TAG,
-                        unsPaletteTag(settings.color.key, customColors, categoricalTraces.categoryCount));
+                        unsPaletteTag(customColors, categoricalTraces.categoryCount));
                 }
                 
                 // Update the legend title for categorical data; the entries

@@ -1,0 +1,76 @@
+/**
+ * The palette menu of every plot and card (palette unification S4): a <select> whose options and groups come from one
+ * model, `paletteOptions` (utils/palettes.js), so the four menus (Cell and Gene Plot, Count Plot Level palette, a factor's
+ * Palette, a grouping's Palette) say the same things the same way. The first option names what is drawn when nothing is
+ * chosen: Dataset colors, Grouping colors or Default colors.
+ */
+import { paletteOptions } from '../utils/palettes.js';
+
+/**
+ * Fill a select with the entries of `paletteOptions`, loose ones first, then an <optgroup> per group.
+ * @param {HTMLSelectElement} select
+ * @param {{value: string, text: string, title?: string, group: string|null}[]} entries
+ * @param {string} [value] - the value to show; the first option when the select has no such option
+ */
+export function fillPaletteSelect(select, entries, value) {
+    const doc = select.ownerDocument;
+    select.textContent = '';
+    const groups = new Map();
+    for (const e of entries) {
+        const option = doc.createElement('option');
+        option.value = e.value;
+        option.textContent = e.text;
+        if (e.title) option.title = e.title;
+        if (e.group === null) { select.appendChild(option); continue; }
+        if (!groups.has(e.group)) {
+            const g = doc.createElement('optgroup');
+            g.label = e.group;
+            groups.set(e.group, g);
+            select.appendChild(g);
+        }
+        groups.get(e.group).appendChild(option);
+    }
+    const wanted = value === undefined || value === null ? '' : String(value);
+    select.value = entries.some((e) => e.value === wanted) ? wanted : (entries[0] ? entries[0].value : '');
+}
+
+/**
+ * Build a palette menu and remember its model, so that `setPaletteFirst` can rebuild it when the plot says where its colors
+ * come from. The select keeps its element, its id and its listeners.
+ * @param {HTMLSelectElement} select
+ * @param {Object} model - the arguments of `paletteOptions` but `current`
+ * @param {string} [value]
+ */
+export function buildPaletteMenu(select, model, value) {
+    select._paletteModel = model;
+    fillPaletteSelect(select, paletteOptions({ ...model, current: value || '' }), value);
+}
+
+/**
+ * Say what the first option stands for now, keeping the choice. A no-op when it is already so.
+ * @param {HTMLSelectElement} select
+ * @param {'dataset'|'grouping'|'default'} first
+ * @param {{key?: string, title?: string}} [of]
+ */
+export function setPaletteFirst(select, first, of = {}) {
+    const model = select && select._paletteModel;
+    if (!model || (model.first === first && model.of === of)) return;
+    const value = select.value;
+    select._paletteModel = { ...model, first, of };
+    fillPaletteSelect(select, paletteOptions({ ...select._paletteModel, current: value }), value);
+}
+
+/**
+ * A plot drew its categories: from the dataset's stored colors, or from the default (stored colors absent or unfit). The
+ * Cell or Gene Plot's menu says which. `plotContainer` is the plot's `#plot-container-<panel id>`.
+ * @param {HTMLElement} plotContainer
+ * @param {'stored'|'palette'|'default'} source - `categoricalColours`'s `source`
+ */
+export function notePaletteSource(plotContainer, source) {
+    const id = plotContainer && typeof plotContainer.id === 'string' ? plotContainer.id.replace(/^plot-container-/, '') : '';
+    const doc = (plotContainer && plotContainer.ownerDocument) || (typeof document !== 'undefined' ? document : null);
+    const select = id && doc && typeof doc.getElementById === 'function' ? doc.getElementById(`category-palette-${id}`) : null;
+    if (!select || !select.dataset) return;
+    select.dataset.paletteSource = source === 'stored' ? 'dataset' : 'default';
+    if (select.dataset.paletteGrouping !== '1') setPaletteFirst(select, select.dataset.paletteSource);
+}

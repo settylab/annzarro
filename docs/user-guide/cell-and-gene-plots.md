@@ -267,9 +267,11 @@ missing is therefore still numerical.
 
 - **Categorical**: one trace per category with a legend, and every point drawn. Points with a
   missing value are drawn in grey under an **NA** legend entry, and values that are not among the
-  column's categories appear as categories of their own. **Palette** offers "As stored in
-  adata.uns" (uses `uns/<key>_colors`, as scanpy writes them; the default),
-  **hue** (evenly spaced hues), discrete palettes (Accent, Dark2, Paired, Pastel1, Pastel2, Set1,
+  column's categories appear as categories of their own. **Palette** offers **Dataset
+  colors** (uses `uns/<key>_colors`, as scanpy writes them, when the dataset stores enough of them), otherwise
+  **Default colors** (the colour-blind-safe Okabe-Ito colours first, the same in every plot), a **Colorblind-safe**
+  group (Tol bright, vibrant and muted), and under **More palettes** **Classic** (the default colours before
+  0.8.3), **Evenly spaced hues**, discrete palettes (Accent, Dark2, Paired, Pastel1, Pastel2, Set1,
   Set2, Set3, tab10, tab20, tab20b, tab20c, RetroMetro, DutchField, RiverNights, SpringPastels,
   Tableau10, Plotly), continuous palettes sampled into discrete colours (89 maps from Blues to winter,
   among them RdBu and viridis) and the ColorBrewer palettes (prefixed `chroma:`). Click a legend entry to hide that
@@ -308,7 +310,7 @@ structure):
   clicking it hides and shows that colour, and double-clicking shows that colour alone. The
   ten most frequent ranks get ten clearly different colours. The colours are drawn one after
   the other, so where categories mix the last colours drawn cover the earlier ones. Hovering a
-  point names its own category. "As stored in adata.uns" colours are not used here.
+  point names its own category. Dataset colours are not used here.
 
 The ranking is computed once per column on the server, over all cells, and kept, so a category
 keeps its colour across the parts of a subset ({doc}`subsets`), under a table filter and in every

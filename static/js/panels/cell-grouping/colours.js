@@ -5,6 +5,9 @@
  * recipe fields. Every change is one undo step of the panel, made by the caller, and asks nothing of the server.
  */
 import { listAvailableColormaps } from '../plot-utilities/colors.js';
+import { paletteOptions, paletteNote } from '../../utils/palettes.js';
+import { fillPaletteSelect } from '../../ui/palette-select.js';
+import { VOCABULARY } from '../../utils/vocabulary.js';
 
 const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 
@@ -20,29 +23,27 @@ export function toHex(color) {
 }
 
 /**
- * The palettes a factor offers: its default first, then the named ones that suit it (sequential maps for bins,
- * discrete palettes for categories).
+ * The palettes a factor offers (utils/palettes.js `paletteOptions`, the one list of every menu): its default first, then
+ * the palettes that suit it (sequential maps for bins, categorical ones otherwise).
  * @param {{binning?: Object}} p - the factor
  * @param {{colors?: Object}} info - the reply's partitioning of it
  * @param {string} kind - the card's kind: categorical, grouping or binned
- * @returns {{value: string, text: string}[]} `value` '' is the default of the factor, which is not stored
+ * @param {string} [current] - the palette the factor stores
+ * @returns {{value: string, text: string, title?: string, group: string|null}[]} `value` '' is the default of the factor, which is not stored
  */
-function factorPalettes(p, info, kind) {
+function factorPalettes(p, info, kind, current) {
     const lists = listAvailableColormaps();
     if (kind === 'binned') {
-        return [{ value: '', text: 'Viridis (default)' }, ...(lists['Continuous Palettes'] || []).filter((n) => n !== 'viridis').map((n) => ({ value: n, text: n }))];
+        return paletteOptions({ binned: true, firstValue: '', continuous: lists['Continuous Palettes'] || [], current });
     }
     const own = info && isObject(info.colors) && Object.keys(info.colors).length > 0;
-    const head = own
-        ? [{ value: '', text: kind === 'grouping' ? 'Grouping colors' : 'Dataset colors' }, { value: 'default', text: 'Default' }]
-        : [{ value: '', text: 'Default' }];
-    return [...head, ...(lists['Discrete Palettes'] || []).map((n) => ({ value: n, text: n }))];
+    return paletteOptions({ first: own ? (kind === 'grouping' ? 'grouping' : 'dataset') : 'default', firstValue: '',
+        discrete: lists['Discrete Palettes'] || [], current });
 }
 
 /** The palettes a grouping offers for its own colors. */
-function groupPalettes() {
-    const lists = listAvailableColormaps();
-    return [{ value: '', text: 'Default' }, ...(lists['Discrete Palettes'] || []).map((n) => ({ value: n, text: n }))];
+function groupPalettes(current) {
+    return paletteOptions({ first: 'default', firstValue: '', discrete: listAvailableColormaps()['Discrete Palettes'] || [], current });
 }
 
 /** `colors` with `patch` applied (a value of undefined or '' removes the field); the recipe's normaliser drops what is left empty. */
@@ -154,8 +155,7 @@ let paletteSerial = 0;
 
 function selectOf(el, className, label, options, value) {
     const select = el('select', { class: `form-select form-select-sm ${className}`, aria: { label } });
-    for (const o of options) select.appendChild(el('option', { value: o.value, text: o.text }));
-    select.value = options.some((o) => o.value === value) ? value : '';
+    fillPaletteSelect(select, options, value);
     return select;
 }
 
@@ -167,9 +167,13 @@ function selectOf(el, className, label, options, value) {
  */
 export function factorColorsSection({ D, p, info, kind, commit, name }) {
     const { el } = D;
-    const palette = selectOf(el, 'cgrp-palette', `Palette of ${name}`, factorPalettes(p, info, kind), (p.colors && p.colors.palette) || '');
+    const palette = selectOf(el, 'cgrp-palette', `Palette of ${name}`, factorPalettes(p, info, kind, (p.colors && p.colors.palette) || ''), (p.colors && p.colors.palette) || '');
     palette.id = `cgrp-palette-${++paletteSerial}`;
-    palette.addEventListener('change', () => commit(withColors(p, { palette: palette.value }), `palette ${palette.value || 'default'} for ${name}`));
+    palette.addEventListener('change', () => commit(withColors(p, { palette: palette.value }), `palette ${palette.value || 'default colors'} for ${name}`));
+    // colors the palette does not have: more than 64 levels, fewer colors than levels, the default past its checked colors
+    const text = kind === 'binned' ? null : paletteNote((p.colors && p.colors.palette) || '', info && Array.isArray(info.levels) ? info.levels.length : 0, 'Levels');
+    const note = el('small', { class: 'az-pop-help cgrp-palette-note', text: text || '' });
+    note.hidden = !text;
     const reset = el('button', { type: 'button', class: 'btn btn-sm btn-link az-pop-reset cgrp-colors-reset', disabled: !p.colors,
         on: { click: () => commit(withoutOverrides(p, true), `reset colors of ${name}`) } }, 'Reset colors');
     const labelled = p.labels && Object.keys(p.labels).length;
@@ -179,8 +183,9 @@ export function factorColorsSection({ D, p, info, kind, commit, name }) {
     return el('details', { class: 'az-pop-section cgrp-colors', open: true },
         el('summary', { class: 'az-pop-section__title', text: 'Colors' }),
         el('div', { class: 'az-pop-section__body' },
-            el('div', { class: 'az-pop-field' }, el('label', { class: 'az-pop-field__label', for: palette.id, text: 'Palette' }),
+            el('div', { class: 'az-pop-field' }, el('label', { class: 'az-pop-field__label', for: palette.id, text: VOCABULARY.palette.label }),
                 el('span', { class: 'az-pop-field__control' }, palette)),
+            note,
             el('div', { class: 'az-pop-section__foot' }, reset, resetNames)));
 }
 
@@ -206,18 +211,18 @@ export function groupColorsSection({ D, id, recipe, names, set }) {
     const { el } = D;
     const by = el('select', { class: 'form-select form-select-sm cgrp-color-by', id: `cgrp-colorby-${id}`, aria: { label: 'Color groups by' } });
     const palette = el('select', { class: 'form-select form-select-sm cgrp-group-palette', id: `cgrp-grouppal-${id}`, aria: { label: 'Palette of the groups' } });
-    for (const o of groupPalettes()) palette.appendChild(el('option', { value: o.value, text: o.text }));
+    fillPaletteSelect(palette, groupPalettes(), '');
     const fieldOf = (label, control) => el('div', { class: 'az-pop-field' },
         el('label', { class: 'az-pop-field__label', for: control.id, text: label }), el('span', { class: 'az-pop-field__control' }, control));
     const byLine = fieldOf('Color groups by', by);
-    const paletteLine = fieldOf('Palette', palette);
+    const paletteLine = fieldOf(VOCABULARY.palette.label, palette);
     const element = el('details', { class: 'az-pop-section cgrp-settings__colors', open: true },
         el('summary', { class: 'az-pop-section__title', text: 'Colors' }),
         el('div', { class: 'az-pop-section__body' }, byLine, paletteLine));
     const change = (patch, label) => set({ colors: patched(recipe().colors, patch) }, label);
     by.addEventListener('change', () => change({ by: by.value === 'own' ? undefined : Number(by.value) },
         by.value === 'own' ? 'color groups by their own palette' : `color groups by ${by.selectedOptions[0].textContent}`));
-    palette.addEventListener('change', () => change({ palette: palette.value }, `group palette ${palette.value || 'default'}`));
+    palette.addEventListener('change', () => change({ palette: palette.value }, `group palette ${palette.value || 'default colors'}`));
     function paint() {
         const r = recipe();
         const factors = names();
@@ -230,7 +235,9 @@ export function groupColorsSection({ D, id, recipe, names, set }) {
             const k = r.colors && Number.isInteger(r.colors.by) && r.colors.by < factors.length ? String(r.colors.by) : 'own';
             by.value = k;
         }
-        palette.value = (r.colors && r.colors.palette) || '';
+        const stored = (r.colors && r.colors.palette) || '';
+        if (stored && ![...palette.options].some((o) => o.value === stored)) fillPaletteSelect(palette, groupPalettes(stored), stored);
+        palette.value = stored;
         palette.disabled = by.value !== 'own';
     }
 

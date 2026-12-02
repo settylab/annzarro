@@ -20,6 +20,8 @@ import {
   classifyError, classifyFilterStats, missingEntity, unreadableCell, classifyFocusRow
 } from '../../utils/coverage.js';
 import { unsPaletteTag, UNS_PALETTE_TAG } from '../../utils/uns-palette.js';
+import { sortedDistinct } from '../../utils/categorical-colours.js';
+import { notePaletteSource } from '../../ui/palette-select.js';
 import { drawPlot, clearForDraw, drawPlaceholder, setStatusTag, setFilterNotice } from '../../utils/panel-surface.js';
 import { largePlotPoints, largePlotRefusal, createLargePlot, cancelIndexBuild, showProbeFailure } from './large-plot.js';
 import { recordLoad } from '../../utils/subset-presets.js';
@@ -3027,7 +3029,7 @@ export async function createPlot(container, plotContainer, settings, data, id, i
     delete baseTrace.marker.colorscale;
 
     // Derive the unique category values
-    const catValues = filteredData.colorCategories || [...new Set(filteredData.color)];
+    const catValues = filteredData.colorCategories || sortedDistinct(filteredData.color);
     const colorKey = `${settings.color.key}_colors`;
     const datasetPath = DataManager.getCurrentDataset();
     
@@ -3089,9 +3091,10 @@ export async function createPlot(container, plotContainer, settings, data, id, i
         panelCoverage,
         unit
       );
+      notePaletteSource(plotContainer, categoricalTraces.paletteSource);
       if (settings.categoryPalette === 'uns' && !filteredData.colorColours) {
         setStatusTag(plotContainer, UNS_PALETTE_TAG,
-          unsPaletteTag(settings.color.key, customColors, categoricalTraces.categoryCount));
+          unsPaletteTag(customColors, categoricalTraces.categoryCount));
       }
       
       // Attach click handler and highlight focused entity if needed

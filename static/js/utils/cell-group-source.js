@@ -760,7 +760,7 @@ registerSource({
     countEntry,
     defaultSub: '',
     // a grouping's colours are its own (SHR-11): the first palette option says so, not the dataset's uns
-    paletteLabel: VOCABULARY.phrase.ownColors(W.grouping),
+    paletteLabel: VOCABULARY.palette.groupingColours,
     entities: groupingList,
     keyEntries: groupKeyEntries,
     newEntity: { value: NEW_GROUPING, run: (nextTo) => makeEmptyGrouping(nextTo) },

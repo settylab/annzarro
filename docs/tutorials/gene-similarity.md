@@ -205,8 +205,8 @@ paper's result as `var/gene_module_k3` (87, 68 and 35 genes) together with each 
 genes only.
 
 1. Add a gene plot. Set **X** to `var`, `rho_rank_H2-Q7`, **Y** to `var`,
-   `rho_fc_H2-Q7` and **Color** to `var`, `gene_module_k3`. **Palette** stays at "As
-   stored in adata.uns", which gives the paper's purple, green and amber.
+   `rho_fc_H2-Q7` and **Color** to `var`, `gene_module_k3`. **Palette** stays at "Dataset
+   colors", which gives the paper's purple, green and amber.
 2. Only DE genes have a rank, and H2-Q7 has none either: it is the gene the others are ranked
    against. So the 16,095 non-DE genes and H2-Q7 itself, 16,096 genes, have no x value and are
    not drawn, and the tile shows the other 189 of the 190 DE genes in a blue notice ("189 of

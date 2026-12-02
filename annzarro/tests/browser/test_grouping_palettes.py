@@ -311,3 +311,25 @@ def test_a_link_keeps_the_palettes_and_the_overrides(page, served):
     assert got["groupOverrides"] == cfg["groupOverrides"], "an override no group has now stays stored"
     assert _rgb(page, ["#010203"])[0] not in _rgb(page, list(plot.values())), "and applies to none"
     assert N == 1200
+
+
+# ------------------------------------------------------------------ the palette menus say the same things (palette unification S4)
+
+def test_the_factor_and_grouping_palette_menus_name_what_is_drawn_and_offer_classic(page, served):
+    _open(page, served, {P: _plot(color=by(GA)), GA: _grouping(partitionings=[CELL_TYPE])}, (P, GA))
+    _wait_plot(page, TYPES)
+    _open_levels(page)
+    options = page.evaluate("(s) => [...document.querySelectorAll(s + ' select.cgrp-palette option')].map((o) => [o.value, o.textContent])", LEVELS)
+    assert options[:2] == [["", "Dataset colors"], ["default", "Default colors"]], "the dataset stores colours for this column"
+    groups = dict(page.evaluate("(s) => [...document.querySelectorAll(s + ' select.cgrp-palette optgroup')].map((g) => [g.label, [...g.children].map((o) => o.value)])", LEVELS))
+    assert groups["Colorblind-safe"] == ["tol-bright", "tol-vibrant", "tol-muted"] and groups["More palettes"][0] == "classic"
+    page.select_option(f"{LEVELS} select.cgrp-palette", "classic")
+    until(page, "([s]) => { const gd = document.querySelector(s + ' .js-plotly-plot'); return !!gd && gd.data.some(d => d.marker && d.marker.color === '#1f77b4'); }", [C])
+    assert _config(page)["partitionings"][0]["colors"] == {"palette": "classic"}
+    page.select_option(f"{LEVELS} select.cgrp-palette", "default")
+    until(page, "([s]) => { const gd = document.querySelector(s + ' .js-plotly-plot'); return !!gd && gd.data.some(d => d.marker && d.marker.color === '#0072b2'); }", [C])
+    assert _config(page)["partitionings"][0]["colors"] == {"palette": "default"}
+    page.click(SETTINGS_BUTTON)
+    page.wait_for_selector(SETTINGS, state="visible")
+    first = page.evaluate("(s) => [...document.querySelectorAll(s + ' select.cgrp-group-palette option')].slice(0, 1).map((o) => [o.value, o.textContent])", SETTINGS)
+    assert first == [["", "Default colors"]]
