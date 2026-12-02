@@ -780,9 +780,28 @@ const PanelManager = (function() {
      * This function only saves the layout structure and visual state, not panel data configurations
      * @returns {Object} - Layout configuration with hierarchy only
      */
+    /** The element the tiles live in: the page's main container, or the one init() was given. null before the page has started. @private */
+    function _layoutRoot() {
+        return document.getElementById('main-container') || _container;
+    }
+
+    /**
+     * Whether the page has started: the tile container exists, so a layout can be saved or restored.
+     * window.PanelManager is set earlier (main.js waits for the policy and the config before init), so anything that
+     * polls for it should also wait for this.
+     * @returns {boolean}
+     */
+    function isReady() {
+        return !!_layoutRoot();
+    }
+
     function saveLayout() {
         // Use the LayoutManager to build a hierarchical representation of the layout
-        const mainContainer = document.getElementById('main-container') || _container;
+        const mainContainer = _layoutRoot();
+        // Saving "nothing" before the page has started could overwrite a real layout: fail loudly instead
+        if (!mainContainer) {
+            throw new Error('PanelManager is not started: saveLayout() needs the tile container (wait for PanelManager.isReady())');
+        }
         const layoutHierarchy = [];
         
         // Process each root element in the container
@@ -1579,6 +1598,7 @@ const PanelManager = (function() {
         notifyPanels,
         abortUpdates,
         resetPanels,
+        isReady,
         saveLayout,
         restoreLayout,
         applyLayoutStep,

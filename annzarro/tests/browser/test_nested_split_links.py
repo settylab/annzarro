@@ -197,7 +197,7 @@ def _drag_row(page, dy):
 
 # every plot of the page is drawn, and the panels' configs (the automatic point sizes among them) have stopped changing for a few frames
 DRAWN_AND_STEADY = """() => {
-    if (!window.PanelManager) return false;
+    if (!window.PanelManager || !PanelManager.isReady()) return false;     // set on window before the page has started
     const plots = [...document.querySelectorAll('.tile-container .tile[data-tile-id] .js-plotly-plot')];
     if (!plots.every((p) => p._fullLayout && p.data && p.data.length)) return false;
     if (document.querySelector('.tile-container .tile [data-state="loading"], .tile-container .tile [data-state="working"]')) return false;
