@@ -24,7 +24,7 @@ def _write(root, files):
         p.write_text(textwrap.dedent(text).lstrip("\n"))
 
 
-def _inner(root, args, env=None, timeout=240):
+def _inner(root, args, env=None, timeout=240, ok=(0,)):
     full = dict(os.environ, PYTHONPATH=REPO + os.pathsep + os.environ.get("PYTHONPATH", ""), PYTEST_ADDOPTS="")
     full.pop("PYTEST_XDIST_WORKER", None)
     for k in [k for k in full if k.startswith("ANNZARRO_COV_") or k.startswith("COVERAGE_")]:
@@ -33,7 +33,7 @@ def _inner(root, args, env=None, timeout=240):
     proc = subprocess.run([sys.executable, "-m", "pytest", "-p", "annzarro.tests.layers.cov_plugin",
                            "-p", "no:cacheprovider", "-q", "--rootdir", str(root), "-c", os.devnull] + args,
                           cwd=str(root), env=full, capture_output=True, text=True, timeout=timeout)
-    assert proc.returncode == 0, proc.stdout[-3000:] + proc.stderr[-2000:]
+    assert proc.returncode in ok, proc.stdout[-3000:] + proc.stderr[-2000:]
     return proc
 
 
@@ -162,6 +162,10 @@ def test_a_handler_run_before_a_reload_is_not_lost(browser_run):
     assert _lines(rec, "js", "static/js/click.js") == {1, 2, 3}         # line 2 ran once, in the document reload replaced
 
 
+def test_a_browser_test_records_its_outcome(browser_run):
+    assert {r["outcome"] for r in browser_run.values()} == {"passed"}
+
+
 def test_a_test_that_opens_no_page_has_an_empty_record(browser_run):
     rec = browser_run["test_no_browser_at_all"]
     assert rec["js"] == {} and rec["kind"] in ("python", "browser")
@@ -195,6 +199,122 @@ def test_throttle_is_applied_without_coverage_and_off_by_default(tmp_path):
         """})
     _inner(tmp_path, ["test_calls.py"], {})
     _inner(tmp_path, ["test_calls.py", "--cpu-throttle", "4"], {})
+
+
+# ---------------------------------------------------------------- navigations the page makes itself, popups
+
+NAV_FILES = {
+    "static/js/one.js": """
+        function a() {
+          return 1;
+        }
+        window.ranOne = a();
+        document.getElementById('go').addEventListener('click', function () {
+          location.href = '/p2.html';
+        });
+        document.getElementById('pop').addEventListener('click', function () {
+          window.open('/p2.html');
+        });
+        """,
+    "static/js/two.js": BROWSER_FILES["static/js/two.js"],
+    "p1.html": '<html><body><a id="go" href="#">go</a><a id="hash" href="#x">h</a><button id="pop">p</button>'
+               '<script src="/static/js/one.js"></script></body></html>',
+    "p2.html": BROWSER_FILES["p2.html"],
+    "test_nav.py": textwrap.dedent(BROWSER_FILES["test_pages.py"].split("def test_two_documents")[0]) + """
+def open_p1(p, base):
+    browser = p.chromium.launch()
+    page = browser.new_page()
+    page.goto(base + "/p1.html")
+    page.wait_for_function("window.ranOne === 1")
+    return browser, page
+
+
+def test_goto_only(base):
+    with sync_playwright() as p:
+        browser, page = open_p1(p, base)
+        page.goto(base + "/p2.html")
+        page.wait_for_function("window.ranTwo === 1")
+        page.go_back()
+        page.wait_for_function("window.ranOne === 1")
+        page.reload()
+
+
+def test_a_hash_link_is_not_a_document_change(base):
+    with sync_playwright() as p:
+        browser, page = open_p1(p, base)
+        page.click("#hash")
+        page.wait_for_function("location.hash === '#x'")
+
+
+def test_the_app_navigates_itself(base):
+    with sync_playwright() as p:
+        browser, page = open_p1(p, base)
+        page.click("#go")
+        page.wait_for_function("window.ranTwo === 1")
+
+
+def test_the_app_reloads_itself(base):
+    with sync_playwright() as p:
+        browser, page = open_p1(p, base)
+        page.evaluate("window.mark = 1")
+        page.evaluate("setTimeout(() => location.reload(), 0)")
+        page.wait_for_function("window.mark === undefined && window.ranOne === 1")
+
+
+def test_a_second_page_does_not_wipe_the_first_ones_counts(base):
+    with sync_playwright() as p:
+        browser = p.chromium.launch()
+        context = browser.new_context()           # one context, one site: the pages can share a renderer
+        page = context.new_page()
+        page.goto(base + "/p1.html")
+        page.wait_for_function("window.ranOne === 1")
+        other = context.new_page()
+        other.goto(base + "/p2.html")
+        other.wait_for_function("window.ranTwo === 1")
+
+
+def test_a_popup_is_tracked(base):
+    with sync_playwright() as p:
+        browser, page = open_p1(p, base)
+        with page.expect_popup() as pop:
+            page.click("#pop")
+        pop.value.wait_for_function("window.ranTwo === 1")
+""",
+}
+
+
+@pytest.fixture(scope="module")
+def nav_run(tmp_path_factory):
+    pytest.importorskip("playwright.sync_api")
+    root = tmp_path_factory.mktemp("cov_nav")
+    _write(root, NAV_FILES)
+    out = root / "out"
+    _inner(root, ["test_nav.py"], {"ANNZARRO_COV_OUT": str(out), "ANNZARRO_COV_JS": "1", "ANNZARRO_COV_REPO": str(root)})
+    return _records(out)
+
+
+def test_hooked_navigations_and_hash_links_leave_the_test_complete(nav_run):
+    assert "incomplete" not in nav_run["test_goto_only"]
+    assert "incomplete" not in nav_run["test_a_hash_link_is_not_a_document_change"]
+
+
+def test_a_navigation_the_app_makes_itself_marks_the_test_incomplete(nav_run):
+    assert nav_run["test_the_app_navigates_itself"]["incomplete"] == ["navigation"]
+    assert nav_run["test_the_app_reloads_itself"]["incomplete"] == ["navigation"]
+    assert _lines(nav_run["test_the_app_navigates_itself"], "js", "static/js/two.js") == {1, 2, 3, 7}    # the new document is kept
+
+
+def test_a_second_page_keeps_what_the_first_ran_before_it_opened(nav_run):
+    rec = nav_run["test_a_second_page_does_not_wipe_the_first_ones_counts"]
+    assert _lines(rec, "js", "static/js/one.js") >= {1, 2, 3, 4}
+    assert _lines(rec, "js", "static/js/two.js") == {1, 2, 3, 7}
+    assert "incomplete" not in rec
+
+
+def test_a_popup_marks_the_test_incomplete_and_the_opener_is_still_recorded(nav_run):
+    rec = nav_run["test_a_popup_is_tracked"]
+    assert "popup" in rec["incomplete"]
+    assert _lines(rec, "js", "static/js/one.js") >= {1, 2, 3, 4}
 
 
 # ---------------------------------------------------------------- server
@@ -367,6 +487,76 @@ def test_node_suites_get_one_record_each_with_the_lines_they_ran(tmp_path):
     b = cov_format.to_sets(recs["annzarro/tests/js/b.test.mjs"], "js")["static/js/m.js"]
     assert {2, 3} <= a and not {5, 6} & a       # used()'s body, not unused()'s
     assert {5, 6} <= b and not {2, 3} & b
+
+
+# ---------------------------------------------------------------- outcomes
+
+def test_outcome_mode_gives_every_test_a_record_with_its_outcome(tmp_path):
+    _write(tmp_path, {"test_o.py": """
+        import pytest
+
+
+        @pytest.fixture
+        def broken():
+            raise RuntimeError("setup")
+
+
+        @pytest.fixture
+        def bad_teardown():
+            yield
+            raise RuntimeError("teardown")
+
+
+        def test_pass():
+            pass
+
+
+        def test_fail():
+            assert 0
+
+
+        @pytest.mark.skip(reason="r")
+        def test_skip():
+            pass
+
+
+        @pytest.mark.xfail
+        def test_xfail():
+            assert 0
+
+
+        def test_setup_error(broken):
+            pass
+
+
+        def test_teardown_error(bad_teardown):
+            pass
+
+
+        @pytest.mark.parametrize("x", [1, 2])
+        def test_param(x):
+            assert x == 1
+        """})
+    out = tmp_path / "out"
+    _inner(tmp_path, ["test_o.py"], {"ANNZARRO_COV_OUT": str(out), "ANNZARRO_COV_OUTCOMES": "1"}, ok=(1,))
+    got = {k: v["outcome"] for k, v in _records(out).items()}
+    assert got == {"test_pass": "passed", "test_fail": "failed", "test_skip": "skipped", "test_xfail": "skipped",
+                   "test_setup_error": "failed", "test_teardown_error": "failed", "test_param[1]": "passed",
+                   "test_param[2]": "failed"}
+
+
+def test_outcomes_are_not_written_when_nothing_is_switched_on(tmp_path):
+    _write(tmp_path, {"test_p.py": "def test_a():\n    pass\n"})
+    out = tmp_path / "out"
+    _inner(tmp_path, ["test_p.py"], {"ANNZARRO_COV_OUT": str(out)})
+    assert not out.exists()
+
+
+def test_the_in_process_command_carries_the_plugin_coverage_and_the_callers_arguments():
+    cmd = cov_python.command("OUT", ["--", "annzarro/tests/core", "-n", "3"])
+    assert cmd[1:3] == ["-m", "pytest"] and "annzarro.tests.layers.cov_plugin" in cmd
+    assert "--cov=annzarro" in cmd and "--cov-context=test" in cmd and "--cov-report=" in cmd
+    assert cmd[-3:] == ["annzarro/tests/core", "-n", "3"] and "--" not in cmd
 
 
 # ---------------------------------------------------------------- off

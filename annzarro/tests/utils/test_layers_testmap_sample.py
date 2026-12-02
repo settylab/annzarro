@@ -37,10 +37,12 @@ def sample(tmp_path_factory):
     _run(["-p", "annzarro.tests.layers.cov_plugin"] + BROWSER_TESTS,
          {"ANNZARRO_COV_OUT": str(browser), "ANNZARRO_COV_JS": "1", "ANNZARRO_COV_PY": "1", "ANNZARRO_COV_REPO": REPO,
           "ANNZARRO_HOME": str(root / "home")})
-    db = str(root / "py.cov")
-    _run(["--cov=annzarro", "--cov-context=test", "--cov-report=", PYTHON, "-k", "test_every_named_grid_recipe_has_a_mode or test_first_axis_slowest"],
-         {"COVERAGE_FILE": db, "ANNZARRO_HOME": str(root / "home2")})
-    n_py = cov_python.harvest(db, str(python), REPO)
+    mp = pytest.MonkeyPatch()
+    mp.setenv("ANNZARRO_HOME", str(root / "home2"))
+    code = cov_python.run(str(python), REPO, [PYTHON, "-q", "-k", "test_every_named_grid_recipe_has_a_mode or test_first_axis_slowest"])
+    mp.undo()
+    assert code == 0
+    n_py = len(cov_format.load_records(str(python)))
     codes = cov_node.run_suites(NODE, str(node), REPO, concurrency=2)
     assert set(codes.values()) == {0}
     out = str(root / "map.sqlite")
@@ -57,6 +59,7 @@ def test_the_sample_builds_a_map_with_every_kind_of_test(sample):
         assert kinds == {"browser": 2, "python": n_py, "node-suite": 2} and n_py >= 1
         assert [t[0] for t in tm.tests if t[1] == "browser"] == sorted(BROWSER_TESTS)
         assert tm.meta["map_commit"] == testmap.head_commit(REPO)
+        assert tm.outcomes() == {t[0]: "passed" for t in tm.tests if t[1] != "node-suite"}      # Node suites carry none
     assert summary["segments"] > 0 and summary["bytes"] < 5_000_000
 
 

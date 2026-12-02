@@ -7,8 +7,13 @@ taken (and merged by union) *before* anything that ends a document or a page: ``
 ``Page.close``, ``BrowserContext.close``, ``Browser.close``, ``Playwright.stop``, the exit of ``with sync_playwright()``, and at the end of the test.
 Without the flush before ``goto``/``reload`` a reload test lost about 1 % of its lines (y1, measured).
 
-Known gap: a navigation the page makes itself (a link, ``location.reload()`` in the app) is not hooked, so the
-earlier document's coverage is lost. Popup pages are not tracked.
+Page-initiated navigations (a link, ``location.reload()`` or ``location.href`` in the app) cannot be flushed in
+time: the CDP events (``Page.frameRequestedNavigation``, ``frameStartedLoading``, ``Runtime.executionContextDestroyed``)
+arrive after the old document is gone, and a take inside them returns nothing (measured). They are *detected*
+instead: a main-frame ``Page.frameNavigated`` that no hooked ``goto``/``reload``/``go_back``/``go_forward`` announced
+marks the test ``incomplete`` (reason ``navigation``), and the map treats an incomplete test as touching every line of
+every file it touched. A popup is attached through the context's ``page`` event, but its scripts have mostly run by then (measured: none
+recorded), so every popup marks the test ``incomplete`` (reason ``popup``). Iframe navigations are not detected.
 
 Nothing is patched unless ``install`` is called, and the plugin calls it only when coverage or a throttle is on.
 """
@@ -27,7 +32,10 @@ class PageTracker:
         self.repo = repo
         self.coverage = coverage
         self.throttle = throttle
-        self.entries = []               # [{"page", "cdp"}]
+        self.entries = []               # [{"page", "cdp", "pending", "unflushed"}]
+        self.incomplete = set()         # reasons this test's coverage may miss lines: "navigation", "popup"
+        self._contexts = set()
+        self._lost_unflushed = False    # a navigation seen on a page that has since closed
         self.js = None                  # {rel path: set(lines)} for the test being recorded
         self.flush_s = 0.0
         self.installed = False
@@ -53,7 +61,7 @@ class PageTracker:
         if self.js is not None:
             for script in res.get("result", []):
                 hit = self.static_file(script["url"])
-                if hit:
+                if hit and any(r["count"] for f in script["functions"] for r in f["ranges"]):
                     rel, full = hit
                     self.js.setdefault(rel, set()).update(cov_v8.covered_lines(full, script["functions"]))
         self.flush_s += time.perf_counter() - t0
@@ -62,7 +70,13 @@ class PageTracker:
     def flush(self):
         if not self.coverage:
             return
-        self.entries = [e for e in self.entries if self._take(e)]
+        alive = []
+        for e in self.entries:
+            if self._take(e):
+                alive.append(e)
+            elif e["unflushed"]:
+                self._lost_unflushed = True
+        self.entries = alive
 
     def begin_test(self):
         """Start a record. Pages opened by module fixtures live on: their earlier coverage is dropped."""
@@ -72,30 +86,79 @@ class PageTracker:
         self.flush()
         self.js = {}
         self.flush_s = 0.0
+        self.incomplete = set()
+        self._lost_unflushed = False
+        for e in self.entries:
+            e["unflushed"] = 0
 
     def end_test(self):
-        """The record of the test: ``(js, flush_s)``. Taken after the test's own teardown has closed what it opened."""
+        """``(js, flush_s, incomplete)`` of the test. Taken after the test's own teardown has closed what it opened."""
         if not self.coverage:
-            return {}, 0.0
+            return {}, 0.0, []
         self.flush()
         out, self.js = self.js or {}, None
-        return out, self.flush_s
+        if any(e["unflushed"] for e in self.entries) or self._lost_unflushed:
+            self.incomplete.add("navigation")
+        self._lost_unflushed = False
+        return out, self.flush_s, sorted(self.incomplete)
 
     # ---- hooks ---------------------------------------------------------------
-    def track(self, page):
+    def track(self, page, popup=False):
+        """Attach to ``page`` (once). A popup that cannot be attached marks the test incomplete."""
         try:
+            if any(e["page"] is page for e in self.entries):
+                return
             if page.context.browser.browser_type.name != "chromium":
                 return
             cdp = page.context.new_cdp_session(page)
+            entry = {"page": page, "cdp": cdp, "pending": False, "unflushed": 0}
             if self.coverage:
                 cdp.send("Profiler.enable")
                 cdp.send("Profiler.startPreciseCoverage", {"callCount": False, "detailed": True})
+                cdp.send("Page.enable")
+                cdp.on("Page.frameNavigated", lambda e, _e=entry: self._navigated(_e, e))
             if self.throttle and self.throttle > 1:
                 cdp.send("Emulation.setCPUThrottlingRate", {"rate": self.throttle})
             if self.coverage:
-                self.entries.append({"page": page, "cdp": cdp})
+                self.entries.append(entry)
+                ctx = page.context
+                if ctx not in self._contexts:
+                    self._contexts.add(ctx)
+                    ctx.on("page", self._popup)
+        except Exception:
+            if popup:
+                self.incomplete.add("popup")
+
+    def _popup(self, page):
+        """A page the app opened. Its scripts have mostly run before CDP can attach (measured: nothing recorded), so a
+        popup always marks the test incomplete; later activity in it is still recorded."""
+        try:
+            if page.opener() is None:       # opened by a test (``new_page`` tracks it), not by the app
+                return
         except Exception:
             pass
+        self.incomplete.add("popup")
+        self.flush()        # a same-process popup shares the isolate: starting its profiler would drop the opener's counts
+        self.track(page, popup=True)
+
+    def _navigated(self, entry, event):
+        """A main-frame document change. Expected only right after a hooked ``goto``/``reload``/``go_back``/``go_forward``."""
+        if "parentId" in event.get("frame", {}):
+            return
+        if entry["pending"]:
+            entry["pending"] = False
+        else:
+            entry["unflushed"] += 1
+
+    def announce_navigation(self, page):
+        for e in self.entries:
+            if e["page"] is page:
+                e["pending"] = True
+
+    def settle_navigation(self, page):
+        for e in self.entries:
+            if e["page"] is page:
+                e["pending"] = False
 
     def install(self):
         if self.installed:
@@ -120,8 +183,18 @@ class PageTracker:
                 return _o(self, *a, **k)
             self._patch(cls, name, flushing)
 
-        for name in ("goto", "reload", "close"):
-            wrap(Page, name)
+        for name in ("goto", "reload", "go_back", "go_forward"):
+            orig_nav = getattr(Page, name)
+
+            def navigating(self, *a, _o=orig_nav, **k):
+                tracker.flush()
+                tracker.announce_navigation(self)
+                try:
+                    return _o(self, *a, **k)
+                finally:
+                    tracker.settle_navigation(self)
+            self._patch(Page, name, navigating)
+        wrap(Page, "close")
         wrap(BrowserContext, "close")
         wrap(Browser, "close")
         wrap(Playwright, "stop")

@@ -4,6 +4,8 @@ One JSON file per test under ``<out>/tests/``::
 
     {"v": 1, "test": "<pytest node id | node suite file>", "kind": "browser" | "python" | "node-suite",
      "wall_s": 1.2, "flush_s": 0.3,
+     "outcome": "passed" | "failed" | "skipped",           # a failed test keeps its coverage
+     "incomplete": ["navigation"],                        # absent when complete: reasons lines may be missing
      "js": {"static/js/app.js": [[3, 9], [12, 12]]},          # repo-relative path -> inclusive line runs
      "py": {"annzarro/server/app.py": [[10, 40]]}}
 
@@ -29,7 +31,7 @@ def record_path(out, key):
     return os.path.join(out, "tests", slug(key) + ".json")
 
 
-def write_record(out, key, kind, js=None, py=None, wall_s=None, flush_s=None):
+def write_record(out, key, kind, js=None, py=None, wall_s=None, flush_s=None, incomplete=None, outcome=None):
     """Merge ``js``/``py`` (``{path: iterable of line numbers}``) into the record of ``key``."""
     path = record_path(out, key)
     rec = {"v": VERSION, "test": key, "kind": kind, "js": {}, "py": {}}
@@ -40,6 +42,10 @@ def write_record(out, key, kind, js=None, py=None, wall_s=None, flush_s=None):
         for src, lines in (new or {}).items():
             have = unruns(rec[name].get(src, []))
             rec[name][src] = runs(sorted(have | set(lines)))
+    if incomplete:
+        rec["incomplete"] = sorted(set(rec.get("incomplete", [])) | set(incomplete))
+    if outcome and rec.get("outcome") != "failed":              # a failure in any shard or phase stands
+        rec["outcome"] = outcome
     if wall_s is not None:
         rec["wall_s"] = round(wall_s, 2)
     if flush_s is not None:

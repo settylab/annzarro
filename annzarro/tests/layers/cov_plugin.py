@@ -5,6 +5,8 @@ Not loaded by default: a plain ``pytest`` run is untouched. Loaded, it does noth
 ``ANNZARRO_COV_OUT=<dir>``  the output folder (records go to ``<dir>/tests/``, see ``cov_format``)
 ``ANNZARRO_COV_JS=1``       per-test JS coverage of ``static/js`` through CDP, for every Chromium page a test opens
 ``ANNZARRO_COV_PY=1``       per-test Python coverage of the ``annzarro`` server subprocess a test starts
+``ANNZARRO_COV_OUTCOMES=1`` a record (with the outcome, no coverage) for every test, so a test that ran no measured line still
+                            exists in the map; ``cov_cli python-run`` sets it
 ``ANNZARRO_COV_REPO=<dir>`` the checkout (default: the current directory)
 ``--cpu-throttle N``        CDP ``Emulation.setCPUThrottlingRate`` for every Chromium page (N > 1 slows the CPU N times);
                             independent of coverage, used by the L2 repeats to make races reproducible
@@ -49,6 +51,28 @@ def pytest_configure(config):
     except ImportError:                 # no playwright: nothing to track
         return
     _state["tracker"] = tracker
+
+
+_phases = {}
+
+
+def _outcome(reports):
+    """``failed`` if any phase failed, else ``skipped`` if setup or call was skipped (an xfail counts), else ``passed``."""
+    if any(r.failed for r in reports):
+        return "failed"
+    if any(r.skipped for r in reports):
+        return "skipped"
+    return "passed"
+
+
+def pytest_runtest_logreport(report):
+    """Collect the three phases of a test; at the teardown report write its outcome into the record (merging)."""
+    out, js, py, repo = _env()
+    if not (out and (js or py or os.environ.get("ANNZARRO_COV_OUTCOMES") == "1")):
+        return
+    _phases.setdefault(report.nodeid, []).append(report)
+    if report.when == "teardown":
+        cov_format.write_record(out, report.nodeid, _kind(report.nodeid), outcome=_outcome(_phases.pop(report.nodeid)))
 
 
 def pytest_unconfigure(config):
@@ -118,8 +142,8 @@ def _annzarro_cov_test(request, monkeypatch):
     wall = time.perf_counter() - t0
     if not active:
         return
-    js_lines, flush_s = (tracker.end_test() if tracker is not None and tracker.coverage else ({}, 0.0))
-    cov_format.write_record(out, nodeid, _kind(nodeid), js=js_lines, wall_s=wall, flush_s=flush_s)
+    js_lines, flush_s, incomplete = (tracker.end_test() if tracker is not None and tracker.coverage else ({}, 0.0, []))
+    cov_format.write_record(out, nodeid, _kind(nodeid), js=js_lines, wall_s=wall, flush_s=flush_s, incomplete=incomplete)
     if folder:
         monkeypatch.undo()
         _record_python(out, repo, folder, [nodeid])
