@@ -19,6 +19,7 @@ Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWS
 """
 import base64
 import json
+import re
 import urllib.parse
 
 import numpy as np
@@ -83,6 +84,8 @@ def _link(base, store):
 
 BUILDS = ("async () => { const { TableResolver } = await import('/static/js/utils/table-resolver.js');"
           " return TableResolver.buildsStarted; }")
+SUMMARY = f"""() => {{ const b = document.querySelector(`.tile[data-tile-id="{COUNT}"] .plot-status .ps-summary`);
+    return b ? b.textContent.replace(/\\s+/g, ' ').trim() : null; }}"""
 DRAWN = f"""() => {{
     const gd = document.querySelector(`.tile[data-tile-id="{COUNT}"] .js-plotly-plot`);
     return !!(gd && gd.data && gd.data.length) && !document.querySelector(`.tile[data-tile-id="{COUNT}"]`).innerText.includes('could not');
@@ -122,7 +125,8 @@ def test_a_closed_table_on_names_kept_on_the_server_is_built_once(stores):
 
 
 def test_a_filter_column_the_dataset_lacks_is_said_and_not_asked_for(stores):
-    """The column is missing (B): the plot says so, the server is not asked for it, and nothing is built again."""
+    """The column is missing (B): the plot says so, its strip counts no cells (not A's), the server is not asked
+    for the column, and nothing is built again."""
     base, store = stores
     s, asked = _session(base, store)
     page = s.page
@@ -133,8 +137,13 @@ def test_a_filter_column_the_dataset_lacks_is_said_and_not_asked_for(stores):
                                        .includes('obs.Age, which is not in this dataset')""", timeout=30_000)
         except Exception:
             pytest.fail(f"the Count Plot does not say obs.Age is missing; {len(asked)} requests for it so far")
+        # the strip counts what the plot draws: nothing, not the cells of the drawing that was there (A's)
+        def counts_nothing():
+            summary = page.evaluate(SUMMARY) or ""
+            assert not re.search(r"\d[\d,]* cells", summary), f"the strip counts cells it does not draw: {summary!r}"
+            return True
         built = page.evaluate(BUILDS)
-        expect_stays(lambda: not asked and page.evaluate(BUILDS) == built,
+        expect_stays(lambda: counts_nothing() and not asked and page.evaluate(BUILDS) == built,
                      "a request or rebuild loop shows as requests that keep coming; nothing ends it to wait on",
                      page=page, seconds=SETTLE_S, interval=0.25)
         assert asked == [], f"{len(asked)} requests for obs.Age on a dataset without it"

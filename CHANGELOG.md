@@ -8,6 +8,8 @@ with the release after it. Older releases are listed on
 
 ## Unreleased
 
+- **A Cell Count Plot that cannot count no longer shows the cells of its last drawing.** When the count failed or could not be made (a set's filter reading a column the dataset lacks, for one) after a dataset switch, the line under the plot still gave the previous drawing's number of cells, often another dataset's. With no drawing it now gives no count, and its tags say what is going on.
+
 - **Mouse-wheel scrolling no longer drops notches when the page is busy.** While the page was busy (a large plot drawing, a loaded machine), notches that arrived while a table or panel was scrolling to its end could be lost, so the page moved less than the wheel turned. Each notch is now scrolled by AnnZarro, the same way it already handed the rest of a notch over at the end of a table.
 
 - **A Cell Count Plot with a closed Cell Table as a set no longer rebuilds the table over and over on a large dataset.** On a dataset whose cell names stay on the server (more than 5 million cells by default), the plot could not read the filter built for the closed table, asked for it again, and the table was built again, about three times a second, for as long as the page stayed open; a filter column the dataset lacks was asked of the server each time. The table is now built once for the cells shown and the plot uses it. A closed table whose filter reads a column the open dataset does not have now says so at once ("its filter reads obs.Age, which is not in this dataset") and asks the server for nothing. This was so since 0.8.0.
