@@ -263,7 +263,7 @@ def test_a_busy_page_loses_no_ticks_either(server, browser):
     page = _open(browser, server, 25, 700)
     try:
         page.evaluate(RESET)
-        page.wait_for_timeout(150)
+        page.evaluate(GLIDE_SETTLED)
         before = page.evaluate(ROW_SUM)
         ticks, delta = 12, 100
         assert before["roomBody"] + before["roomPage"] >= ticks * delta + 100, before
@@ -271,7 +271,6 @@ def test_a_busy_page_loses_no_ticks_either(server, browser):
         page.mouse.move(*_at(page, f"{TABLE} .dataTables_scrollBody"))
         for _ in range(ticks):
             page.mouse.wheel(0, delta)
-            page.wait_for_timeout(30)
         page.evaluate(GLIDE_SETTLED)
         after = page.evaluate(ROW_SUM)
         moved = after["body"] + after["page"]
