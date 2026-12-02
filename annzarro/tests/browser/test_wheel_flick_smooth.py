@@ -45,6 +45,8 @@ SETTLED = """() => {
 # Momentum-sized wheel deltas (px) of one swipe: a ramp up, a plateau, a decay
 IN_TABLE = [25, 50, 75, 75, 50, 25]
 FLICK = [50, 100, 150, 120, 100, 80, 60, 50]
+SLOW = [4, 8, 12, 16, 20, 24] + [28] * 14 + [20, 16, 12, 8, 4]       # a slow scroll, 400 px
+SLOW_ACROSS = [10, 20, 30, 40, 45] + [45] * 18 + [30, 20, 10]       # a slow scroll through the table's end, about 1000 px
 LONG_FLICK = [50, 100, 150, 140, 130, 120, 100, 80, 60, 50]
 
 
@@ -102,6 +104,12 @@ def _case(server, browser, name):
         if name == "in_table":
             x, y = _at(page, BODY)
             deltas = IN_TABLE
+        elif name == "slow_in_table":
+            x, y = _at(page, BODY)
+            deltas = SLOW
+        elif name == "slow_across":
+            x, y = _at(page, BODY)
+            deltas = SLOW_ACROSS
         elif name == "at_table_end":
             page.evaluate("([sel, m]) => { document.querySelector(sel).scrollTop = m; }", [BODY, maxes["table"]])
             x, y = _at(page, BODY)
@@ -119,6 +127,6 @@ def _case(server, browser, name):
         page.close()
 
 
-@pytest.mark.parametrize("name", ["in_table", "at_table_end", "across_handover", "over_page"])
+@pytest.mark.parametrize("name", ["slow_in_table", "slow_across", "in_table", "at_table_end", "across_handover", "over_page"])
 def test_flick_moves_at_once(server, browser, name):
     check(_case(server, browser, name))
