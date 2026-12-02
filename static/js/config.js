@@ -450,10 +450,16 @@ const Config = (function() {
     // must not be decided before it, or a slow reply makes a page of a huge
     // dataset download every name.
     const READY_MS = 10000;
+    // The timer is dropped as soon as the load settles and, under Node, never
+    // keeps the process alive (a test that only imports this module must exit).
+    let readyTimer = null;
     const ready = Promise.race([
         loadServerConfig(),
-        new Promise(resolve => setTimeout(resolve, READY_MS))
-    ]);
+        new Promise(resolve => {
+            readyTimer = setTimeout(resolve, READY_MS);
+            if (readyTimer && typeof readyTimer.unref === 'function') readyTimer.unref();
+        })
+    ]).then(() => clearTimeout(readyTimer));
     
     return {
         API,
