@@ -783,6 +783,11 @@ const PanelManager = (function() {
     function saveLayout() {
         // Use the LayoutManager to build a hierarchical representation of the layout
         const mainContainer = document.getElementById('main-container') || _container;
+        // window.PanelManager is set before the page has a tile container (main.js waits for the policy and the
+        // config in between): until init() there is no layout, and a poller on a slow machine finds that, not an error.
+        if (!mainContainer) {
+            return { v: VIEW_SCHEMA_VERSION, hierarchy: [], controlState: {}, panelConfigs: {} };
+        }
         const layoutHierarchy = [];
         
         // Process each root element in the container
