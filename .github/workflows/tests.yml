@@ -64,7 +64,7 @@ jobs:
       - uses: actions/setup-node@v7
         if: matrix.lint
         with:
-          node-version: "22"
+          node-version: "25"
           cache: npm
 
       - name: Install ESLint (pinned in package-lock.json)
