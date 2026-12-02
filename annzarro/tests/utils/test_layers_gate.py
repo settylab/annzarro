@@ -259,23 +259,24 @@ def test_rerun_records_the_pass_count_in_the_ledger(gate, tree):
 
 
 def test_the_l1_manifest_is_well_formed_and_within_its_lane_budgets():
-    """The provisional L1 (the real pick, slice S4, keeps this shape): ids unique, files exist, every entry has seconds
-    and a reason, and the planned seconds fit the lane budgets of layers/config.json."""
+    """The committed L1 (gate l1 pick): ids unique and sorted, files exist, every entry has seconds and a reason, planned
+    seconds within each lane's budget (pick.check), the lane budgets fit the 8 minute plan, nothing that has its own stage."""
+    from annzarro.tests.layers import pick
     manifest = json.loads((REPO / "annzarro/tests/layers/l1.json").read_text())
     config = json.loads((REPO / "annzarro/tests/layers/config.json").read_text())
-    budgets = config["l1_budget_seconds"]
-    for lane, workers, limit in (("python", config["lanes"]["python"]["workers"], 300),
-                                 ("browser", config["lanes"]["browser"]["workers"], 450)):
-        entries = manifest["lanes"][lane]
+    assert pick.check(manifest) == []
+    for lane in ("python", "browser"):
+        entries = manifest["lanes"][lane]["tests"]
         ids = [e["id"] for e in entries]
-        assert ids and len(ids) == len(set(ids)), lane
-        assert ids == sorted(ids), "one test per line, sorted, so a re-pick reads as a diff"
-        assert all(e["reason"] and e["seconds"] >= 0 for e in entries), lane
+        assert ids and ids == sorted(ids), "one test per line, sorted, so a re-pick reads as a diff"
+        assert all(e["seconds"] >= 0 for e in entries), lane
         missing = sorted({i.split("::")[0] for i in ids if not (REPO / i.split("::")[0]).is_file()})
         assert not missing, "listed files do not exist: %s" % missing[:5]
-        assert sum(e["seconds"] for e in entries) / workers <= limit, "%s lane is over its budget" % lane
+        workers = config["lanes"][lane]["workers"]
+        assert manifest["lanes"][lane]["budget"] / workers <= config["l1_budget_seconds"]["planned"], lane
+    budgets = config["l1_budget_seconds"]
     assert budgets["planned"] < budgets["hard"]
-    files = {e["id"].split("::")[0] for e in manifest["lanes"]["python"]}
+    files = {e["id"].split("::")[0] for e in manifest["lanes"]["python"]["tests"]}
     assert not [f for f in files if "test_js_suites" in f or f.startswith("annzarro/tests/static/")]
 
 
@@ -326,7 +327,7 @@ def test_a_manifest_with_a_missing_id_is_a_gate_fail_before_any_other_stage(gate
 
 def test_the_committed_l1_manifest_names_no_unstable_id(gate):
     manifest = json.loads((REPO / "annzarro/tests/layers/l1.json").read_text())
-    bad = [x for lane in manifest["lanes"].values() for x in gate.unstable_ids(lane, str(REPO))]
+    bad = [x for lane in manifest["lanes"].values() for x in gate.unstable_ids(lane["tests"], str(REPO))]
     assert not bad, "give these parameters explicit ids (ids=...) and re-pick: %s" % bad[:5]
 
 

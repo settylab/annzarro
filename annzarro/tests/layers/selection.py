@@ -64,6 +64,8 @@ def read_manifest(spec):
             if lane is not None:
                 raise pytest.UsageError("%s: %s has no lanes, so :%s cannot apply" % (OPTION, path, lane))
             entries = data
+        if isinstance(entries, dict) and isinstance(entries.get("tests"), list):
+            entries = entries["tests"]              # the picker's shape: {"budget": ..., "tests": [{"id": ...}]}
         if not isinstance(entries, list):
             raise pytest.UsageError("%s: the lane in %s is not a list" % (OPTION, path))
         ids = [_entry_id(e) for e in entries]

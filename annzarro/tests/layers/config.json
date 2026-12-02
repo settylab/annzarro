@@ -71,5 +71,16 @@
     "annzarro/tests/e2e/test_cell_gene_end_to_end.py",
     "annzarro/tests/e2e/test_cell_grouping_end_to_end.py",
     "annzarro/tests/e2e/test_deeplink_smoke.py"
-  ]
+  ],
+  "l1_pick": {
+    "budget_worker_seconds": {
+      "browser": 900,
+      "python": 1200
+    },
+    "node_factor": 0.25,
+    "churn_cap": 10,
+    "churn_since": "v0.8.1",
+    "default_open_s": 3.0,
+    "pins": {}
+  }
 }
