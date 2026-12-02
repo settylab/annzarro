@@ -1,0 +1,9 @@
+{
+  "lint_warning_cap": 178,
+  "l1_budget_seconds": {"planned": 480, "hard": 600},
+  "node_test_concurrency": 8,
+  "lanes": {
+    "browser": {"workers": 2, "dist": "loadfile"},
+    "python": {"workers": 4, "dist": "load"}
+  }
+}
