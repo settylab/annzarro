@@ -1,8 +1,8 @@
 """The app page says where its code may come from, and is not framed; every reply says what type it is.
 
 ``script-src 'self'`` is what makes a script injected through a name in a link or a dataset do nothing, so the page
-may carry no inline script (they are files under static/js), and the policy may not grow 'unsafe-inline'. Its one
-'unsafe-eval' is for WebGL (regl compiles shaders with Function). The login page keeps its connect-only policy (tests/server/test_page_headers.py).
+may carry no inline script (they are files under static/js), and the policy may not grow 'unsafe-inline' or
+'unsafe-eval' (the bundled Plotly is the strict build, with precompiled regl shaders). The login page keeps its connect-only policy (tests/server/test_page_headers.py).
 """
 import re
 
@@ -25,13 +25,12 @@ def directives(policy):
 def test_the_app_page_allows_scripts_only_from_this_server_and_is_not_framed(app):
     response = signed_in(app).get("/")
     found = directives(response.headers["Content-Security-Policy"])
-    # eval is allowed for WebGL only (regl compiles its shaders with Function); nothing else is
-    assert found["script-src"] == ["'self'", "'unsafe-eval'"]
+    assert found["script-src"] == ["'self'"]
     assert found["object-src"] == ["'none'"]
     assert found["frame-ancestors"] == ["'none'"]
     assert found["base-uri"] == ["'self'"]
     assert "connect-src" in found, "the outbound-host policy is still there"
-    assert [v for values in found.values() for v in values if "unsafe" in v] == ["'unsafe-eval'"], "no unsafe-inline"
+    assert [v for values in found.values() for v in values if "unsafe" in v] == [], "no unsafe-inline, no unsafe-eval"
 
 
 def test_the_app_page_has_no_inline_script_and_no_handler_attribute(app):

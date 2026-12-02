@@ -89,8 +89,8 @@ def _menu_shown(page):
 
 
 def _until_drawn_again(page, check):
-    until(page, "([s, f]) => { const p = document.querySelector(s + ' .cgene-plot'); return !!p && !!p.data && (new Function('p', 'return (' + f + ')(p)'))(p); }",
-          [TP, check], timeout=30)
+    until(page, "(s) => { const p = document.querySelector(s + ' .cgene-plot'); return !!p && !!p.data && (@F@)(p); }".replace("@F@", check),
+          TP, timeout=30)
 
 
 # ------------------------------------------------------------------ 1. a gene

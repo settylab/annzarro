@@ -1,6 +1,6 @@
 // Prints the npm packages webpack puts into the annzarro Plotly bundle, one name@version per line.
 // Run by scripts/build-plotly-bundle.sh from inside the plotly.js checkout (after the bundle
-// build, so lib/index-annzarro.js exists): node modlist.js <plotly.js checkout> <scratch output dir>
+// build, so lib/index-strict-annzarro.js exists): node modlist.js <plotly.js checkout> <scratch output dir>
 // Not part of the bundle; only feeds scripts/plotly_licences.py.
 const path = require('path');
 const webpack = require('webpack');
@@ -9,7 +9,7 @@ const root = path.resolve(process.argv[2]);
 process.chdir(root);
 const config = require(path.join(root, 'webpack.config.js'));
 config.module.rules.push({ test: /\.js$/, use: ['transform-loader?' + path.join(root, 'tasks/compress_attributes.js')] });
-config.entry = path.join(root, 'lib/index-annzarro.js');
+config.entry = path.join(root, 'lib/index-strict-annzarro.js');
 config.output.path = path.resolve(process.argv[3]);
 config.output.filename = 'modlist.js';
 config.optimization = { minimize: false };

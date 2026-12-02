@@ -150,7 +150,7 @@ def test_one_drag_is_one_undo_step_and_the_value_is_the_one_the_bubble_showed(pa
     value = panel.value(page)
     assert value is not None and value == pytest.approx(float(bubble), rel=1e-9), (value, bubble)
     panel.settled(page)
-    until(page, "([s, js, v]) => (new Function('s', 'return (' + js + ')(s)'))(s)[1] === v", [panel.plot, panel.drawn_js, value])
+    until(page, "([s, v]) => (@F@)(s)[1] === v".replace("@F@", panel.drawn_js), [panel.plot, value])
     assert float(page.input_value(panel.box)) == pytest.approx(value, rel=1e-9), "the box shows the committed value"
     # one Undo returns the limit to what it was before the drag
     page.keyboard.press("Escape")
@@ -169,7 +169,7 @@ def test_the_plot_follows_the_thumb_during_the_drag(page, served, panel):
     page.mouse.down()
     for k in range(1, 25):
         page.mouse.move(t["x"] - 5 * k, t["y"])
-    until(page, "([s, js, was]) => (new Function('s', 'return (' + js + ')(s)'))(s)[1] !== was", [panel.plot, panel.drawn_js, first])
+    until(page, "([s, was]) => (@F@)(s)[1] !== was".replace("@F@", panel.drawn_js), [panel.plot, first])
     page.mouse.up()
 
 
@@ -189,7 +189,7 @@ def test_escape_during_a_drag_puts_everything_back_and_keeps_the_pop_over(page, 
     assert page.is_visible(POP) and page.evaluate(SURFACE)["surface"] == "visible"
     assert undo_steps(page, panel) == steps and panel.value(page) is None
     try:
-        until(page, "([s, js, was]) => (new Function('s', 'return (' + js + ')(s)'))(s)[1] === was", [panel.plot, panel.drawn_js, first], timeout=8)
+        until(page, "([s, was]) => (@F@)(s)[1] === was".replace("@F@", panel.drawn_js), [panel.plot, first], timeout=8)
     except AssertionError:
         raise AssertionError(f"first {first}, now {page.evaluate(panel.drawn_js, panel.plot)}, config {page.evaluate('(id) => JSON.stringify(window.PanelManager.getPanel(id).getConfig())', panel.pid)}")
     assert page.inner_text(f"{POP} .az-rs .visually-hidden") == "Change canceled."

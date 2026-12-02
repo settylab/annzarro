@@ -15,6 +15,7 @@ import urllib.parse
 
 import pytest
 
+from annzarro.tests.browser.test_memory_guard import until  # noqa: E402
 from annzarro.tests.browser.waits import expect_stays
 
 from annzarro.tests.browser import test_large_plot_mode as plot_mode
@@ -59,7 +60,7 @@ def _open_refused(page, server):
     _wait(page, lambda s: s["points"] == 50 and not s["busy"])
     _set_subset(page, False)
     # the plot that was there stays, with the refusal over it
-    page.wait_for_function("(js) => eval('(' + js + ')')().refusal", arg=SEEN, timeout=30000)
+    until(page, f"() => ({SEEN})().refusal", timeout=30)
 
 
 def _pick(page, axis, kind, key=None, column=None):
@@ -74,7 +75,7 @@ def _pick(page, axis, kind, key=None, column=None):
 
 def _settled(page, condition):
     """Wait until the JS `condition` (over `seen`, the state of SEEN) holds; the state then."""
-    page.wait_for_function("([js, c]) => { const seen = eval('(' + js + ')')(); return !!eval(c); }", arg=[SEEN, condition], timeout=30000)
+    until(page, f"() => {{ const seen = ({SEEN})(); return !!({condition}); }}", timeout=30)
     return page.evaluate(SEEN)
 
 

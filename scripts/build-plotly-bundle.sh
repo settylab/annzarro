@@ -20,6 +20,10 @@
 # type in static/js; the browser test annzarro/tests/browser/test_plotly_traces.py fails when a trace type
 # AnnZarro creates is missing.
 #
+# The build is plotly.js's strict one (--strict true): regl's shader programs are precompiled
+# (src/generated/regl-codegen), so the bundle never calls Function and the app page's CSP needs no
+# 'unsafe-eval'. Keep the flag in any rebuild or fork build; without it the plots draw nothing under that CSP.
+#
 # The source is patched first by scripts/plotly/patch-source.js (the focus layer's WebGL context is not
 # made: one context per 2D graph). A WORKDIR that already holds a patched checkout is refused by the
 # patch's own match check; use a fresh one.
@@ -55,7 +59,7 @@ cd "$src"
 node "$here/plotly/patch-source.js" "$src"
 npm ci --ignore-scripts --no-audit --no-fund >/dev/null
 npm run --silent preprocess
-node tasks/custom_bundle.js --out annzarro --traces "$TRACES" --transforms none >/dev/null
+node tasks/custom_bundle.js --out annzarro --traces "$TRACES" --transforms none --strict true >/dev/null
 built=$src/dist/plotly-annzarro.min.js
 
 # Ids and the banner year depend on where and when it was built; the code does not.

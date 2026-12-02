@@ -145,7 +145,7 @@ def _sparse_requests(page):
 
 
 def _have(page, text):
-    page.wait_for_function("([js, t]) => eval('(' + js + ')')().includes(t)", arg=[SUMMARY, text], timeout=30000)
+    until(page, f"(t) => ({SUMMARY})().includes(t)", text, timeout=30)
 
 
 def _clicked(page, row):
@@ -220,7 +220,7 @@ def test_a_cell_with_no_entries_colors_nothing_and_says_so(page, server):
 
 def test_a_csc_matrix_over_the_scan_limit_is_refused_and_the_plot_stays_drawn(page, server):
     _ready(page, server, key="knn_csc")
-    page.wait_for_function("(js) => /stored by column/i.test(eval('(' + js + ')')())", arg=SUMMARY, timeout=30000)
+    until(page, f"() => /stored by column/i.test(({SUMMARY})())", timeout=30)
     state = page.evaluate(COLORED)
     assert state["withValue"] == 0, state
 
@@ -248,7 +248,7 @@ def _summary_lines(page):
 
 
 def _status_is(page, headline):
-    page.wait_for_function("([js, t]) => eval('(' + js + ')')().split('\\n')[0].startsWith(t)", arg=[SUMMARY, headline], timeout=30000)
+    until(page, f"(t) => ({SUMMARY})().split('\\n')[0].startsWith(t)", headline, timeout=30)
 
 
 def test_an_obsp_x_draws_only_the_cells_with_a_value_and_the_status_bar_says_why(page, server):
@@ -317,7 +317,7 @@ def test_a_locked_obsp_axis_keeps_its_cell_and_an_unlocked_one_follows_the_focus
     with page.expect_request(lambda r: "format=sparse" in r.url, timeout=30000):
         page.evaluate(FOCUS, "cell_0050")
     page.wait_for_function("(js) => { const g = document.querySelector('%s .js-plotly-plot'); return !!g && g.__isLarge; }" % TILE, timeout=30000)
-    page.wait_for_function("([js, a]) => JSON.stringify(eval('(' + js + ')')()) !== a", arg=[XS, json.dumps(at_10)], timeout=30000)
+    until(page, f"(a) => JSON.stringify(({XS})()) !== a", json.dumps(at_10), timeout=30)
     assert len(_sparse_requests(page)) == seen + 1
     at_50 = page.evaluate(XS)
     # lock the axis to cell_0050 (the lock button, as a user presses it), focus another cell: no row is read, nothing moves
