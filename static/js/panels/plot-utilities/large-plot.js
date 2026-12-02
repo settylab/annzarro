@@ -59,6 +59,7 @@ import { VOCABULARY } from '../../utils/vocabulary.js';
 import { proxyMarkerSize, legendOptionsIntoLayout, legendTitleFontSize } from '../../utils/legend-options.js';
 import { unsPaletteTag, UNS_PALETTE_TAG } from '../../utils/uns-palette.js';
 import { categoricalColours } from '../../utils/categorical-colours.js';
+import { notePaletteSource } from '../../ui/palette-select.js';
 import { GROUP_COLOURS, LEGEND_NAMES, grouped, groupOf, groupLegendName, categoryCount, colourGroupKey } from '../../utils/categories.js';
 
 /** Points above which a Cell Plot uses this mode (Config, server ui.defaults.large_plot_points). */
@@ -673,7 +674,9 @@ async function _drawLargePlot(plotContainer, settings, data, container, id, sign
     } else {
       setStatusTag(plotContainer, UNS_PALETTE_TAG, null);
     }
-    const palette = categoricalColours({ palette: settings.categoryPalette, n: nc, stored, many }).colours;
+    const resolved = categoricalColours({ palette: settings.categoryPalette, n: nc, stored, many });
+    const palette = resolved.colours;
+    notePaletteSource(plotContainer, resolved.source);
     // blank values at the bottom, then the categories interleaved; legend
     // entries in category order with NA last, as the regular path lists them
     // what the legend calls them: a provider's own words ('Not in any group'), else 'NA'

@@ -62,3 +62,31 @@ def test_the_cell_plot_palette_default_is_accepted_and_draws_the_same(page, serv
     categories = [str(c) for c in cc.DATA.obs["cell_type"].cat.categories]
     default = [c.lower() for c in page.evaluate(DEFAULT, len(categories))]
     assert page.evaluate(CELLS, PS) == dict(zip(categories, default))
+
+
+FIRST = "(t) => { const s = document.querySelector('#category-palette-' + t); return s ? [s.querySelector('option').textContent, s.value] : null; }"
+GROUPS = """(id) => { const s = document.querySelector('#category-palette-' + id);
+    return [...s.querySelectorAll('optgroup')].map((g) => [g.label, [...g.children].map((o) => o.value)]); }"""
+
+
+def test_the_palette_menu_says_what_is_drawn_and_lists_classic_under_more_palettes(page, served):
+    _open(page, served)
+    assert page.evaluate(FIRST, P) == ["Default colors", "uns"], "a column with no stored colors: the default colors"
+    groups = dict(page.evaluate(GROUPS, P))
+    assert groups["Colorblind-safe"] == ["tol-bright", "tol-vibrant", "tol-muted"]
+    assert groups["More palettes"][:2] == ["classic", "hue"], groups["More palettes"]
+    assert "tab10" in groups["More palettes"]
+    options = page.evaluate("(id) => [...document.querySelectorAll('#category-palette-' + id + ' option')].map((o) => o.textContent)", P)
+    assert "Okabe-Ito" not in options and not any("adata.uns" in o for o in options)
+
+
+def test_choosing_classic_gives_the_former_default_colors_and_choosing_a_tol_set_its_colors(page, served):
+    _open(page, served)
+    categories = [str(c) for c in cc.DATA.obs["cell_type"].cat.categories]
+    for palette, expected in (("classic", "classic"), ("tol-muted", "tol-muted")):
+        page.select_option(f"#category-palette-{P}", palette)
+        want = [c.lower() for c in page.evaluate("async ([id, n]) => (await import('/static/js/utils/palettes.js')).paletteColours(id, n)", [expected, len(categories)])]
+        until(page, "([t, want]) => { const gd = document.querySelector(t + ' .js-plotly-plot'); if (!gd || !gd.data) return false;"
+                    " const got = gd.data.filter((d) => d.showlegend !== false && d.name && d.name !== 'NA' && d.marker && typeof d.marker.color === 'string').map((d) => d.marker.color.toLowerCase());"
+                    " return want.every((c) => got.includes(c)); }", [PS, want])
+    assert page.evaluate("async () => (await import('/static/js/utils/palettes.js')).paletteColours('classic', 3)") == ["#1f77b4", "#ff7f0e", "#2ca02c"]

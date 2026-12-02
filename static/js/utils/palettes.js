@@ -1,6 +1,7 @@
 /**
  * The categorical palettes: one default for every plot, and the few named ones the menus offer (design-next
- * palette-unify-083). Colours are written in lower case, as the drawing code hands them on (a plot's colours compare equal to these). Pure: no import, so Node tests and the drawing modules can use it.
+ * palette-unify-083). Colours are written in lower case, as the drawing code hands them on (a plot's colours compare equal to
+ * these). Pure (its only import is the vocabulary), so Node tests and the drawing modules can use it.
  *
  *  - 'default' (stored as nothing): the 7 Okabe and Ito colours (black left out, it vanishes on the dark theme), then the
  *    colours of the former default that are not near-duplicates of them. Its first 10 colours are colour-blind-checked.
@@ -13,13 +14,19 @@
  * repaints old ones. 'classic' continues exactly as the former default did, without the skip.
  */
 
+import { VOCABULARY } from './vocabulary.js';
+
+// export-unused-ok: the Node test (palettes.test.mjs) holds it
 export const DEFAULT_PALETTE_ID = 'default';
+// export-unused-ok: the Node test (palettes.test.mjs) holds it
 export const CLASSIC_PALETTE_ID = 'classic';
 
 /** Closest (OKLab distance times 100) a generated colour may sit to one of its palette's own colours. */
+// export-unused-ok: the Node test (palettes.test.mjs) holds it
 export const CONTINUATION_DELTA_E = 8;
 
 /** The bar for "colour-blind-checked": the smallest distance (OKLab times 100) between two colours, under protan and deutan. */
+// export-unused-ok: the Node test (palettes.test.mjs) holds it
 export const CHECKED_MIN_DISTANCE = 5;
 
 const DEFAULT_COLOURS = Object.freeze([
@@ -37,6 +44,7 @@ const CLASSIC_COLOURS = Object.freeze(['#1f77b4', '#ff7f0e', '#2ca02c', '#d62728
  * `safe`: listed under "Colorblind-safe" (every colour checked). `skip`: the generated continuation keeps its distance
  * from the palette's own colours.
  */
+// export-unused-ok: the Node test (palettes.test.mjs) holds it
 export const PALETTES = Object.freeze({
     default: { id: 'default', colours: DEFAULT_COLOURS, checkedCount: 10, safe: false, skip: true },
     classic: { id: 'classic', colours: CLASSIC_COLOURS, checkedCount: 0, safe: false, skip: false },
@@ -45,6 +53,7 @@ export const PALETTES = Object.freeze({
     'tol-muted': { id: 'tol-muted', colours: Object.freeze(['#cc6677', '#332288', '#ddcc77', '#117733', '#88ccee', '#882255', '#44aa99', '#999933', '#aa4499']), checkedCount: 9, safe: true, skip: true },
 });
 
+// export-unused-ok: the Node test (palettes.test.mjs) holds it
 export const DEFAULT_PALETTE = DEFAULT_COLOURS;
 
 /** True for an id of a palette registered here ('default' included). */
@@ -62,6 +71,7 @@ function hexToRgb(hex) {
 const linear = (v) => { const c = v / 255; return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); };
 
 /** OKLab of a linear-light RGB triple. */
+// export-unused-ok: the Node test (palettes.test.mjs) holds it
 export function oklabOfLinear([r, g, b]) {
     const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
     const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
@@ -71,13 +81,15 @@ export function oklabOfLinear([r, g, b]) {
 }
 
 /** OKLab of a #rrggbb colour. */
+// export-unused-ok: the Node test (palettes.test.mjs) holds it
 export const oklab = (hex) => oklabOfLinear(hexToRgb(hex).map(linear));
 
 /** Distance between two OKLab points, times 100. */
+// export-unused-ok: the Node test (palettes.test.mjs) holds it
 export const deltaE = (a, b) => 100 * Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 
 /** hsl() as #rrggbb: the per-point colour path (utils/gl-colors.js) reads hex and rgb() colours only. */
-export function hslHex(h, s, l) {
+function hslHex(h, s, l) {
     const S = s / 100, L = l / 100, a = S * Math.min(L, 1 - L);
     const f = (n) => {
         const k = (n + h / 30) % 12;
@@ -135,4 +147,76 @@ export function paletteColours(id, n) {
     const count = Math.max(0, Math.floor(n) || 0);
     if (count <= palette.colours.length) return palette.colours.slice(0, count);
     return palette.colours.concat(continuation(palette, count - palette.colours.length).slice(0, count - palette.colours.length));
+}
+
+// ------------------------------------------------------------------------------------------------------------- the menus
+
+const PALETTE_WORDS = VOCABULARY.palette;
+
+/** The id of the explicit default in a menu (stored as 'default' where the menu stores a value for it). */
+// export-unused-ok: the Node test (palettes.test.mjs) holds it
+export const EXPLICIT_DEFAULT = 'default';
+
+/**
+ * What every palette menu lists, in order (design 4.3 and 5): the first option names what is drawn when nothing is chosen
+ * (Dataset colors, Grouping colors, or Default colors); the explicit default, only beside the first two; Colorblind-safe
+ * (the Tol sets); More palettes, Classic first, then the stock names. Pure: the menus differ only in the arguments.
+ *
+ * @param {Object} q
+ * @param {'dataset'|'grouping'|'default'} q.first - what the first option stands for
+ * @param {string} q.firstValue - its value in the menu ('uns' in a Cell or Gene Plot, '' in the others)
+ * @param {boolean} [q.binned] - a binned factor: sequential maps only, the first option Default colors (Viridis)
+ * @param {string[]} [q.discrete] - the stock discrete palette names
+ * @param {string[]} [q.continuous] - the continuous maps (a Cell or Gene Plot lists them, and a binned factor offers them)
+ * @param {string[]} [q.chroma] - the Chroma palettes (a Cell or Gene Plot)
+ * @param {boolean} [q.hue] - list "Evenly spaced hues" (a Cell or Gene Plot)
+ * @param {string} [q.current] - the palette in use: shown even when no list has it (a link from a newer version)
+ * @param {{key?: string, title?: string}} [q.of] - the column or grouping the first option's title names
+ * @returns {{value: string, text: string, title?: string, group: string|null}[]} `group` null: listed loose, before the groups
+ */
+export function paletteOptions({ first, firstValue, binned = false, discrete = [], continuous = [], chroma = [], hue = false, current = '', of = {} }) {
+    const out = [];
+    const known = new Set();
+    const add = (group, value, text, title) => { known.add(value); out.push({ value, text, ...(title ? { title } : {}), group }); };
+    if (binned) {
+        add(null, firstValue, PALETTE_WORDS.binned);
+        for (const name of continuous) if (name !== 'viridis') add(null, name, name);
+        return withCurrent(out, known, current);
+    }
+    if (first === 'dataset') add(null, firstValue, PALETTE_WORDS.datasetColours, PALETTE_WORDS.datasetTitle(of.key));
+    else if (first === 'grouping') add(null, firstValue, PALETTE_WORDS.groupingColours, PALETTE_WORDS.groupingTitle(of.title));
+    else add(null, firstValue, PALETTE_WORDS.defaultColours, PALETTE_WORDS.defaultTitle);
+    if (first !== 'default') add(null, EXPLICIT_DEFAULT, PALETTE_WORDS.defaultColours, PALETTE_WORDS.defaultTitle);
+    for (const id of Object.keys(PALETTES)) {
+        if (PALETTES[id].safe) add(PALETTE_WORDS.safeHeading, id, PALETTE_WORDS.names[id], PALETTE_WORDS.titles[id]);
+    }
+    add(PALETTE_WORDS.moreHeading, CLASSIC_PALETTE_ID, PALETTE_WORDS.classic, PALETTE_WORDS.classicTitle);
+    if (hue) add(PALETTE_WORDS.moreHeading, 'hue', PALETTE_WORDS.hue);
+    for (const name of [...discrete, ...continuous, ...chroma]) add(PALETTE_WORDS.moreHeading, name, name);
+    return withCurrent(out, known, current);
+}
+
+/** A stored palette that no list has is still shown, as the current choice. */
+function withCurrent(out, known, current) {
+    if (current && !known.has(current)) out.push({ value: current, text: current, title: PALETTE_WORDS.notes.unknown(current), group: null });
+    return out;
+}
+
+/**
+ * The line under a palette menu about colors the palette does not have, or null: more than 64 levels (colors repeat),
+ * a palette with fewer colors than levels (the rest are generated), or the default past its colorblind-checked colors.
+ * @param {string} id - the palette in use ('' or 'default' for the default)
+ * @param {number} n - the number of groups or levels
+ * @param {'Groups'|'Levels'} things
+ * @returns {string|null}
+ */
+export function paletteNote(id, n, things) {
+    const lower = things.toLowerCase();
+    if (n > 64) return PALETTE_WORDS.notes.past64(lower);
+    const key = isCategoricalPalette(id) ? id : (!id ? 'default' : null);
+    const palette = key ? PALETTES[key] : null;
+    if (!palette) return null;
+    if (key === 'default') return n > palette.checkedCount ? PALETTE_WORDS.notes.checked(things, n) : null;
+    const k = palette.colours.length;
+    return n > k ? PALETTE_WORDS.notes.generated(PALETTE_WORDS.names[key] || PALETTE_WORDS.classic, k, things, n, palette.safe) : null;
 }

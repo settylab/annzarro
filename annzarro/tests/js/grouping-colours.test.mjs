@@ -330,3 +330,43 @@ test('a reordered grouping keeps every group\'s colour: a group\'s place is its 
     const ordered = groupingColours({ ...recipe, order: { groups: [3, 1, 2, 0] } }, reply).groups;
     assert.deepEqual(ordered, base, 'a display order never reaches the colours');
 });
+
+// --- links and saved sets of 0.8.2 (palette unification: unchanged, or changed exactly as the design says) -----------------
+
+test('a 0.8.2 link or saved set keeps every colour it stored, and only the default colours repaint', async () => {
+    const { factorColours, groupingColours } = await resolver();
+    const levels = ['c:a', 'c:b', 'c:c'];
+    // stored by hand: unchanged
+    const byHand = factorColours(obs('x', { colors: { overrides: { 'c:b': '#d62728' } } }), { levels, categories: levels }, levels);
+    assert.equal(byHand.get('c:b'), '#d62728');
+    // a named palette: unchanged
+    const named = factorColours(obs('x', { colors: { palette: 'Set1' } }), { levels, categories: levels }, levels);
+    assert.deepEqual(levels.map((id) => named.get(id)), ['#e41a1c', '#377eb8', '#4daf4a']);
+    const tab = factorColours(obs('x', { colors: { palette: 'tab10' } }), { levels, categories: levels }, levels);
+    assert.deepEqual(levels.map((id) => tab.get(id)), ['#1f77b4', '#ff7f0e', '#2ca02c']);
+    // the dataset's colours: unchanged
+    const stored = factorColours(obs('x'), { levels, categories: levels, colors: { 'c:a': '#010101', 'c:b': '#020202', 'c:c': '#030303' } }, levels);
+    assert.deepEqual(levels.map((id) => stored.get(id)), ['#010101', '#020202', '#030303']);
+    // binned factors: Viridis, unchanged
+    const bins = ['bin:0', 'bin:1', 'bin:2'];
+    const binned = factorColours(obs('x', { binning: { method: 'equal_width', bins: 3 } }), { levels: bins }, bins);
+    assert.deepEqual(bins.map((id) => binned.get(id)), generateDiscreteColors(3, 'viridis'));
+    // a frozen group (a hex value saved by Freeze): unchanged, whatever the default is now
+    const recipe = { version: 1, partitionings: [obs('x'), obs('y')], groupOverrides: [{ name: 'a | p', key: ['c:a', 'c:p'], color: '#d62728' }] };
+    const reply = { partitionings: [{ levels: ['c:a', 'c:b'] }, { levels: ['c:p', 'c:q'] }],
+        groups: [['c:a', 'c:p'], ['c:a', 'c:q'], ['c:b', 'c:p'], ['c:b', 'c:q']].map((key) => ({ key, n: 1 })) };
+    const colours = groupingColours(recipe, reply, ['a | p', 'a | q', 'b | p', 'b | q']).groups;
+    assert.equal(colours[0], '#d62728');
+    // no colours stored: the new default, as the design says (decision Q1), Classic one choice away
+    const plain = factorColours(obs('x'), { levels, categories: levels }, levels);
+    assert.deepEqual(levels.map((id) => plain.get(id)), ['#0072b2', '#e69f00', '#009e73']);
+    const classic = factorColours(obs('x', { colors: { palette: 'classic' } }), { levels, categories: levels }, levels);
+    assert.deepEqual(levels.map((id) => classic.get(id)), ['#1f77b4', '#ff7f0e', '#2ca02c']);
+});
+
+test('a palette id this build does not know is kept and drawn with the default colors', async () => {
+    const { factorColours } = await resolver();
+    const levels = ['c:a', 'c:b'];
+    const got = factorColours(obs('x', { colors: { palette: 'from-the-future' } }), { levels, categories: levels }, levels);
+    assert.deepEqual(levels.map((id) => got.get(id)), groupColours(2));
+});

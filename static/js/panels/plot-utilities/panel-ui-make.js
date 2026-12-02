@@ -1,5 +1,6 @@
 import { listAvailableColormaps } from './colors.js';
-import { setupAxisSelector, typeChoices, updateTableFilterSelect, chooseDefaultAxes, showPointStyle, showScalePreview, UNS_PALETTE_LABEL } from './panel-ui-update.js';
+import { setupAxisSelector, typeChoices, updateTableFilterSelect, chooseDefaultAxes, showPointStyle, showScalePreview } from './panel-ui-update.js';
+import { buildPaletteMenu } from '../../ui/palette-select.js';
 import { scaleOptionLabel } from '../../utils/color-scales.js';
 import { createMapPicker } from '../../ui/map-picker.js';
 import { colorBoundToData } from '../../utils/array-stats.js';
@@ -19,34 +20,20 @@ import { SLIDER_STEPS, opacityScale, pointSizeScale, trackValue } from '../../ut
 const COLOR_SCALES = (Config && Config.DEFAULTS && Config.DEFAULTS.COLOR_SCALES) || ['Portland'];
 
 /**
- * Injects available colormaps into a <select> element with <optgroup> support.
- * The first element is set to "uns" with the text UNS_PALETTE_LABEL ("As stored in adata.uns"; a provider's colour names
- * its own, panel-ui-update.js updateColorControlsVisibility).
+ * Fills the Cell or Gene Plot's palette <select>: its first option, value "uns", says what is drawn when nothing is chosen
+ * (Dataset colors, Grouping colors or Default colors; panel-ui-update.js updateColorControlsVisibility and
+ * ui/palette-select.js notePaletteSource keep it true), then the Colorblind-safe palettes and More palettes.
  * @param {HTMLSelectElement|jQuery} selectElement - The <select> element to populate.
  * @param {Object} colormapGroups - Output of listAvailableColormaps()
  * @param {string} [selected] - Optional selected value.
  */
 export function populateColormapSelectorGrouped(selectElement, colormapGroups, selected = '') {
   const $select = jQuery(selectElement);
-  
-  // clear existing options
-  $select.empty();
-  
-  // Insert the first menu option for "uns" colors
-  $select.append(new Option(UNS_PALETTE_LABEL, 'uns', selected === 'uns', selected === 'uns'));
-
-  // Process the remaining colormaps grouped by category
-  for (const [groupLabel, colormaps] of Object.entries(colormapGroups)) {
-    const $optgroup = jQuery('<optgroup></optgroup>').attr('label', groupLabel);
-    
-    for (const cmap of colormaps) {
-      const isSelected = cmap === selected;
-      $optgroup.append(new Option(cmap, cmap, isSelected, isSelected));
-    }
-    
-    $select.append($optgroup);
-  }
-  
+  buildPaletteMenu($select[0], {
+    first: 'default', firstValue: 'uns', hue: true,
+    discrete: colormapGroups['Discrete Palettes'] || [], continuous: colormapGroups['Continuous Palettes'] || [],
+    chroma: colormapGroups['Chroma Palettes'] || []
+  }, selected);
   $select.prop('disabled', false);
 }
 

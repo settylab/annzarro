@@ -97,7 +97,7 @@ To see where each click lands, put a cell-type map beside the walk.
 
 5. Click **Split side by side** (the first of the two split icons in the tile header). In the
    new "Add New Panel" tile choose **Cell Plot**: UMAP axes as before, **Color** `obs` ·
-   `highres_celltype`, **Palette** "As stored in adata.uns". Close its
+   `highres_celltype`, **Palette** "Dataset colors" (or "Default colors" when the dataset stores none). Close its
    controls.
 6. Hover over cells in the walk panel: the label shows the cell ID and `highres_celltype`.
    Click a GMP in the middle of the central cluster, near UMAP (12, 3). The paper clicked

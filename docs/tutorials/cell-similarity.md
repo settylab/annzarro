@@ -190,11 +190,11 @@ Where the two agree the points fall on a rising band; where they disagree they l
 10. Add a **Cell Plot** (split a tile). Set **X** `obsp` · `umap_distance` and **Y**
    `obsp` · `diffusion_distance`. The third dropdown of each reads "Focused cell
    Mature_Mid_1#…". Set **Color** `obs` · `plasma_groups` and leave **Palette** at
-   "As stored in adata.uns".
+   "Dataset colors".
 
 ```{figure} ../_static/screens/paper/fig3-controls-axes.png
 :class: screenshot
-:alt: Cell plot controls with X obsp umap_distance "Focused cell Mature_Mi..." and Y obsp diffusion_distance "Focused cell Mature_Mi...", each with an open padlock; Color obs plasma_groups with Palette "As stored in adata.uns".
+:alt: Cell plot controls with X obsp umap_distance "Focused cell Mature_Mi..." and Y obsp diffusion_distance "Focused cell Mature_Mi...", each with an open padlock; Color obs plasma_groups with Palette "Dataset colors".
 :width: 70%
 
 Both axes are rows of obsp that follow the focused cell. Each has its own padlock.

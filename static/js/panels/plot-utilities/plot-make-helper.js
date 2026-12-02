@@ -1012,9 +1012,8 @@ export function keptViewRanges(settings) {
 
     // The colours of the categories: one rule for every path (utils/categorical-colours.js). `categories` is the column's
     // own list when the plot has one, so a colour does not depend on which categories are drawn.
-    const selectedPalette = categoricalColours({
-      palette: settings.categoryPalette, n: categories.length, stored: customColors, many
-    }).colours;
+    const resolved = categoricalColours({ palette: settings.categoryPalette, n: categories.length, stored: customColors, many });
+    const selectedPalette = resolved.colours;
 
     // Determine if this is a gene plot or cell plot
     const isGenePlot = data.genes !== undefined;
@@ -1150,6 +1149,7 @@ export function keptViewRanges(settings) {
 
     const out = withLegendProxies(traces, settings);
     out.categoryCount = categories.length;   // for the note when the stored colours were not used
+    out.paletteSource = resolved.source;     // 'stored' says Dataset colors in the palette menu (ui/palette-select.js)
     return out;
   }
 

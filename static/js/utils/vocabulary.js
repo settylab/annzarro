@@ -76,8 +76,6 @@ const phrase = Object.freeze({
     atLeast: (name, x) => `${name} ≥ ${x}`,
     positiveBelow: (name, x) => `0 < ${name} < ${x}`,
     suffixed: (name, n) => `${name} (${n})`,
-    /** The palette that is a source's own colours: "The grouping's colors". */
-    ownColors: (thing) => `The ${thing}'s colors`,
     /** A grouping that cannot be computed yet: "'Grouping 3' has no factors yet." */
     noFactors: (name) => `${name} has no ${plural.factor} yet.`
 });
@@ -529,7 +527,7 @@ const countPlot = Object.freeze({
     colour: Object.freeze({
         button: valuesMenu.name, title: valuesMenu.name, pointsSection: 'Points', sectionMap: 'Color map', sectionRange: 'Color range', map: 'Map', reverse: 'Reverse', min: 'Min', max: 'Max', center: 'Center', auto: 'auto',
         densityRange: 'Density range', points: 'Cell points', pointSize: 'Point size (px)', pointOpacity: 'Point opacity', pointFade: 'Density as opacity',
-        palette: 'Level palette', paletteDefault: 'Default', reset: 'Reset',
+        palette: 'Level palette', reset: 'Reset',
         problem: 'Enter a number, or leave it empty for automatic.',
         centerNote: 'Center has no effect while both Min and Max are set.'
     }),
@@ -1165,10 +1163,40 @@ const rangeSlider = Object.freeze({
  */
 const palette = Object.freeze({
     label: 'Palette',
+    /** The palette picker's button: "Palette: Tol muted". */
+    buttonName: (name) => `Palette: ${name}`,
+    datasetColours: 'Dataset colors',
+    datasetTitle: (key) => (key ? `Colors stored with the dataset (uns.${key}_colors)` : 'Colors stored with the dataset'),
+    groupingColours: 'Grouping colors',
+    groupingTitle: (title) => (title ? `The colors of ${title}` : 'The colors of the grouping'),
+    defaultColours: 'Default colors',
+    defaultTitle: 'Okabe-Ito colors first. The first 10 are colorblind-checked.',
+    /** The former default, under More palettes. */
+    classic: 'Classic',
+    classicTitle: "AnnZarro's default colors before 0.8.3",
+    binned: 'Default colors (Viridis)',
+    safeHeading: 'Colorblind-safe',
+    moreHeading: 'More palettes',
+    hue: 'Evenly spaced hues',
+    names: Object.freeze({ 'tol-bright': 'Tol bright', 'tol-vibrant': 'Tol vibrant', 'tol-muted': 'Tol muted' }),
+    titles: Object.freeze({
+        'tol-bright': 'Told apart under red-green color blindness; less well under blue-yellow',
+        'tol-vibrant': 'Colorblind-safe colors by Paul Tol',
+        'tol-muted': 'Colorblind-safe colors by Paul Tol'
+    }),
     stored: Object.freeze({
         few: (n, categories) => `The dataset stores ${n} colors for ${categories} categories, so the default colors are used.`,
         invalid: 'Some colors stored with the dataset are not valid, so the default colors are used.',
-        tag: 'Default colors: see why'
+        tag: 'Default colors: see why',
+        tooMany: 'Dataset colors are not used for more than 64 categories.'
+    }),
+    notes: Object.freeze({
+        /** A palette with fewer colors than levels: the rest are generated. `things` is 'Groups' or 'Levels'. */
+        generated: (name, k, things, n, safe) => `${name} has ${k} colors. ${things} ${k + 1} to ${n} take generated colors${safe ? ', which are not colorblind-checked' : ''}.`,
+        checked: (things, n) => `The first 10 colors are colorblind-checked. ${things} 11 to ${n} are not.`,
+        past64: (things) => `More than 64 ${things}: colors repeat every 64.`,
+        saved: (n) => `${n} ${n === 1 ? 'group keeps its saved color' : 'groups keep their saved colors'}.`,
+        unknown: (id) => `Palette '${id}' is not in this version. The default colors are used.`
     })
 });
 

@@ -56,3 +56,20 @@ def test_choose_levels_moves_no_colour(page):
     assert set(subset) >= set(keep), (subset, keep)
     for name in keep:
         assert subset[name] == full[name], f"{name} moved from {full[name]} to {subset[name]} when other levels were left out"
+
+
+def test_the_count_plot_level_palette_menu_says_default_colors_and_classic_gives_the_former_ones(page):
+    _bars(page, split=cc.CELL_TYPE)
+    page.click(f"{S} .ccnt-color-btn")
+    sel = "[data-popover='color'] .ccnt-color-palette"
+    page.wait_for_selector(sel)
+    assert page.evaluate("(s) => document.querySelector(s + ' option').textContent", sel) == "Default colors"
+    groups = dict(page.evaluate("(s) => [...document.querySelector(s).querySelectorAll('optgroup')].map((g) => [g.label, [...g.children].map((o) => o.value)])", sel))
+    assert groups["Colorblind-safe"] == ["tol-bright", "tol-vibrant", "tol-muted"] and groups["More palettes"][0] == "classic"
+    assert page.evaluate("(s) => document.querySelector(s).parentElement.parentElement.textContent.includes('Palette')", sel)
+    page.select_option(sel, "classic")
+    cc._drawn(page, "bar", "c.color && c.color.palette === 'classic'")
+    categories = [str(c) for c in cc.DATA.obs["cell_type"].cat.categories]
+    classic = page.evaluate("async (n) => (await import('/static/js/utils/palettes.js')).paletteColours('classic', n)", len(categories))
+    assert page.evaluate(BAR, S) == {name: classic[i].lower() for i, name in enumerate(categories)}
+    assert classic[:3] == ["#1f77b4", "#ff7f0e", "#2ca02c"]

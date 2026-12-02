@@ -585,7 +585,7 @@ def test_the_first_palette_option_names_the_groupings_colors_and_another_palette
     _open(page, served, {P: _plot(color=by(GA)), GA: _grouping()})
     _wait_legend(page, TYPES)
     until(page, "(id) => { const s = document.querySelector(`#category-palette-${id}`); return !!s && s.offsetParent !== null; }", P)
-    assert _palette_option(page) == "The grouping's colors", "a grouping's colours are its own, not the dataset's uns"
+    assert _palette_option(page) == "Grouping colors", "a grouping's colours are its own, not the dataset's uns"
     before = [t[1] for t in _traces(page)]
     page.select_option(f"#category-palette-{P}", "Dark2")
     dark2 = ["#1b9e77", "#d95f02", "#7570b3", "#e7298a", "#66a61e", "#e6ab02"]
@@ -594,11 +594,11 @@ def test_the_first_palette_option_names_the_groupings_colors_and_another_palette
           [C, dark2])
     assert [t[0] for t in _traces(page)] == TYPES, "the groups keep their order"
     assert before != dark2
-    # a column of the dataset: its uns colours, as before
+    # a column of the dataset that stores no colours: the first option says what is drawn, the default colors
     page.select_option(f'{C} select.axis-type-select[data-axis="color"]', "obs")
     page.select_option(f'{C} select.axis-key-select[data-axis="color"]', "condition")
     _wait_legend(page, gstore.CONDITIONS)
-    until(page, "(id) => document.querySelector(`#category-palette-${id} option[value=\"uns\"]`).textContent === 'As stored in adata.uns'", P)
+    until(page, "(id) => document.querySelector(`#category-palette-${id} option[value=\"uns\"]`).textContent === 'Default colors'", P)
 
 
 # ------------------------------------------------------------------ 8. a colour axis switched while its grouping loads

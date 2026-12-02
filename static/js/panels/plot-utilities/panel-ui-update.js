@@ -13,6 +13,7 @@ import { VOCABULARY } from '../../utils/vocabulary.js';
 import { createAggregationButton } from '../../ui/aggregation-button.js';
 import { thresholdFields } from '../../utils/threshold-line.js';
 import { getSource, paletteLabelOf } from '../../utils/source-registry.js';
+import { setPaletteFirst } from '../../ui/palette-select.js';
 import { Config } from '../../config.js';
 import { largeThreshold, textObsColumns, limitTextAxisOptions, limitSetOptions } from './large-plot-controls.js';
 import { scaleDirection } from '../../utils/color-scales.js';
@@ -957,9 +958,6 @@ function applyColorToolbar($container, colorType, id) {
   }
 }
 
-/** The first palette option's words: the colours stored in the dataset's uns (a provider may name its own). */
-export const UNS_PALETTE_LABEL = 'As stored in adata.uns';
-
 /** The source type a plot's colour reads now, or null. */
 function colourTypeOf(id) {
   const plot = typeof window !== 'undefined' && window.PanelManager ? window.PanelManager.getPanel(id) : null;
@@ -1028,9 +1026,12 @@ export function updateColorControlsVisibility(container, colorType, id) {
     
     $.showHide($categoryPaletteSelect, true, '');
     // the first option says where its colours come from: a source's own (a grouping's), else the dataset's uns
-    const unsOption = $categoryPaletteSelect.find('option[value="uns"]')[0];
-    const unsLabel = paletteLabelOf(colourTypeOf(id)) || UNS_PALETTE_LABEL;
-    if (unsOption && unsOption.textContent !== unsLabel) unsOption.textContent = unsLabel;
+    const paletteMenu = $categoryPaletteSelect[0];
+    if (paletteMenu) {
+      const grouping = !!paletteLabelOf(colourTypeOf(id));
+      paletteMenu.dataset.paletteGrouping = grouping ? '1' : '';
+      setPaletteFirst(paletteMenu, grouping ? 'grouping' : (paletteMenu.dataset.paletteSource === 'dataset' ? 'dataset' : 'default'));
+    }
     
     $.showHide($colorMinInput, false);
     $.showHide($colorMaxInput, false);

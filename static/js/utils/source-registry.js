@@ -75,7 +75,7 @@
  *                     draws an axis that cannot be drawn: the placeholder says why, with the way out
  *   vocabulary        {result}: what the source makes, in a sentence ('score')
  *   paletteLabel      optional: what the first palette option ('uns') is called while a plot's colour is this
- *                     source, when its colours are its own ("The grouping's colors"); the dataset's uns otherwise
+ *                     source, when its colours are its own ("Grouping colors"); the dataset's uns otherwise
  *   releaseHost(host) a plot closes: what the provider holds for it goes (its records, and values nothing else needs)
  *
  * The built-in sources (obs, obsm, obsp, layer, var...) are not registered: they keep their
