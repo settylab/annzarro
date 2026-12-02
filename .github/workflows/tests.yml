@@ -1,17 +1,19 @@
 name: Tests
 
-# Every Python test, every JS suite (annzarro/tests/js/*.test.mjs, found by
-# glob through test_js_suites.py) and ESLint, on every PR and push to main.
+# L1, the fast layer, on every PR and push to main. The full suite (L3) lives in
+# full-suite.yml and runs on main, the release PR, nightly and on dispatch.
 #
-# Kept lean for Actions minutes: the full suite runs on the oldest and newest
-# supported Python only. They are the two that differ in kind: 3.9 installs
-# zarr 2 (zarr 3 needs Python >= 3.11), 3.13 installs zarr 3. The versions in
-# between get an install-and-import check.
+# - l1: scripts/gate.py L1 on Python 3.13 (static checks, ESLint, the Node suites, the
+#   Python tests and the browser tests picked in annzarro/tests/layers/l1.json), then the
+#   Linux canary set (annzarro/tests/layers/canary-linux.json): tests that failed only on
+#   CI (fonts, software GL, floats, timing), capped at 3 minutes.
+# - l1-py39: Python 3.9 with zarr 2: compile check, the picked Python tests and the Node
+#   suites. 3.9 is the one place zarr 2 is exercised on a PR.
+# - import: install and import on 3.10 to 3.12 (3.9 and 3.13 are covered above).
 #
-# In parallel, for wall time: on 3.13 the browser tests (annzarro/tests/browser)
-# run in four jobs, each a balanced share of the files (--shard, see
-# annzarro/tests/shards.py), and everything else runs in one job with
-# pytest-xdist (-n auto). 3.9 has no browser and runs the whole tree with -n auto.
+# Required status checks: "L1 (Python 3.13)", "L1 (Python 3.9, zarr 2)" and the three
+# "install + import" jobs. Full suite (L3) must NOT be required: it does not run on
+# ordinary PRs, and a required check that never reports blocks the merge forever.
 
 on:
   push:
@@ -24,57 +26,81 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  test:
-    name: ${{ matrix.name }}
+  l1:
+    name: L1 (Python 3.13)
     # Ubuntu 24.04, not ubuntu-latest: ubuntu-latest became 26.04 on 2026-10-19, which has no
     # Python 3.9 build, and Playwright's WebKit there misses libicudata.so.74
     runs-on: ubuntu-24.04
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - name: pytest + JS + ESLint (Python 3.9)
-            python: "3.9"
-            extras: test,remote   # zarr 2: the remote store tests run here too
-            lint: true
-            pytest: -n auto annzarro/tests
-          - name: pytest + JS + ESLint (Python 3.13)
-            python: "3.13"
-            extras: test,remote
-            lint: true
-            # Playwright + Chromium: the browser tests outside annzarro/tests/browser
-            # (e2e, export, multi-worker) run here and fail instead of skipping
-            # (ANNZARRO_REQUIRE_BROWSER)
-            browser: true
-            pytest: -n auto annzarro/tests --ignore=annzarro/tests/browser
-          # annzarro/tests/browser, one shard per job; the shard count is SHARDS
-          # in annzarro/tests/utils/test_browser_shards.py, which checks that
-          # the shards together collect every browser test exactly once
-          - {name: browser tests 1/4 (Python 3.13), python: "3.13", extras: "test,remote", browser: true,
-             pytest: annzarro/tests/browser --shard 1/4}
-          - {name: browser tests 2/4 (Python 3.13), python: "3.13", extras: "test,remote", browser: true,
-             pytest: annzarro/tests/browser --shard 2/4}
-          - {name: browser tests 3/4 (Python 3.13), python: "3.13", extras: "test,remote", browser: true,
-             pytest: annzarro/tests/browser --shard 3/4}
-          - {name: browser tests 4/4 (Python 3.13), python: "3.13", extras: "test,remote", browser: true,
-             pytest: annzarro/tests/browser --shard 4/4}
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
 
-      # Node + ESLint, Python, package, vendor assets, Playwright: one composite
-      # action shared with full-suite.yml
       - uses: ./.github/actions/setup-annzarro
         with:
-          python: ${{ matrix.python }}
-          extras: ${{ matrix.extras }}
-          lint: ${{ matrix.lint && 'true' || 'false' }}
-          browser: ${{ matrix.browser && 'true' || 'false' }}
+          python: "3.13"
+          extras: test,remote
+          lint: 'true'
+          browser: 'true'
 
-      - name: pytest
+      - name: Gate L1
         env:
-          ANNZARRO_REQUIRE_BROWSER: ${{ matrix.browser && '1' || '' }}
-          ANNZARRO_REQUIRE_LINT: ${{ matrix.lint && '1' || '' }}
-        run: python -m pytest -q -rsx ${{ matrix.pytest }}
+          # browser tests fail instead of skipping; the gate's ledger goes to the runner's temp dir
+          ANNZARRO_REQUIRE_BROWSER: '1'
+          ANNZARRO_GATE_LEDGER: ${{ runner.temp }}/gate-ledger.jsonl
+        run: python scripts/gate.py L1
+
+      - name: Linux canary set
+        # runs even when the gate failed, so one run shows both; at most 3 minutes
+        if: always()
+        timeout-minutes: 5
+        env:
+          ANNZARRO_REQUIRE_BROWSER: '1'
+        run: |
+          set -f   # the ids hold [brackets]: no globbing
+          ids=$(python -c "import json; print(' '.join(t['id'] for t in json.load(open('annzarro/tests/layers/canary-linux.json'))['tests']))")
+          start=$(date +%s)
+          python -m pytest -q -rsx -p no:cacheprovider -n 2 --dist loadfile --durations=10 $ids
+          secs=$(( $(date +%s) - start ))
+          echo "canary set took ${secs} s (budget 180 s)"
+          if [ "$secs" -gt 180 ]; then echo "::warning::the canary set took ${secs} s, over its 180 s budget"; fi
+
+      - name: Gate log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gate-l1
+          path: |
+            ${{ runner.temp }}/gate-ledger.jsonl
+            .gate/
+          if-no-files-found: ignore
+
+  l1-py39:
+    name: L1 (Python 3.9, zarr 2)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: ./.github/actions/setup-annzarro
+        with:
+          python: "3.9"
+          extras: test,remote   # zarr 2: the remote store tests run here too
+          lint: 'true'
+          browser: 'false'
+
+      - name: Compile check (no 3.10+ syntax)
+        run: python -m compileall -q annzarro
+
+      - name: Node suites
+        run: node --max-semi-space-size=64 --test --test-concurrency=8 annzarro/tests/js/*.test.mjs
+
+      - name: Python tests picked for L1
+        env:
+          ANNZARRO_REQUIRE_LINT: '1'
+        run: >
+          python -m pytest -q -rsx -n auto
+          --select-from annzarro/tests/layers/l1.json:python
+          annzarro/tests --ignore=annzarro/tests/browser --ignore=annzarro/tests/e2e
 
   import:
     name: install + import (Python ${{ matrix.python }})

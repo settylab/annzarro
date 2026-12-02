@@ -1,0 +1,138 @@
+name: Test map
+
+# Builds the line-level coverage map (annzarro/tests/layers/testmap.py) on CI and uploads it as the
+# artifact `testmap`, which holds testmap.sqlite.gz. `python -m annzarro.tests.layers.testmap pull <run id>`
+# installs it on a Mac (the map is never committed; design-next/layered-testing-083.md section 2).
+#
+# Instrumented shards run in parallel (every test once: Python in-process, Node suites, Chromium browser
+# and e2e with JS and server coverage), then one job merges the shard records. Coverage inflates the
+# durations, so the map's durations are never used as costs. Not a required check; not on PRs.
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "Branch, tag or commit to build the map for (default: the ref the workflow is run on)"
+        required: false
+        default: ''
+  schedule:
+    - cron: '41 4 * * 0'   # weekly, on main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: testmap-${{ inputs.ref || github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  shard:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {name: python in-process, slug: python, browser: false}
+          - {name: node suites, slug: node, browser: false}
+          - {name: browser 1/4, slug: browser-1, browser: true, args: "annzarro/tests/browser --shard 1/4"}
+          - {name: browser 2/4, slug: browser-2, browser: true, args: "annzarro/tests/browser --shard 2/4"}
+          - {name: browser 3/4, slug: browser-3, browser: true, args: "annzarro/tests/browser --shard 3/4"}
+          - {name: browser 4/4, slug: browser-4, browser: true, args: "annzarro/tests/browser --shard 4/4"}
+          - {name: e2e, slug: e2e, browser: true, args: "annzarro/tests/e2e"}
+    env:
+      COV_OUT: ${{ github.workspace }}/cov-out
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref || github.ref }}
+          fetch-depth: 0    # the map records git blobs and the planner diffs against this commit
+
+      - uses: ./.github/actions/setup-annzarro
+        with:
+          python: "3.13"
+          extras: test,remote
+          lint: ${{ matrix.slug == 'node' && 'true' || 'false' }}
+          browser: ${{ matrix.browser && 'true' || 'false' }}
+
+      - name: Install the coverage tools
+        run: pip install coverage pytest-cov pytest-xdist
+
+      - name: Python tests in process, one coverage context per test
+        if: matrix.slug == 'python'
+        # the Node suites have their own shard
+        run: >
+          python -m annzarro.tests.layers.cov_cli python-run "$COV_OUT" -n auto
+          annzarro/tests --ignore=annzarro/tests/browser --ignore=annzarro/tests/e2e
+          --ignore=annzarro/tests/js/test_js_suites.py
+
+      - name: Node suites under V8 coverage
+        if: matrix.slug == 'node'
+        run: python -m annzarro.tests.layers.cov_cli node "$COV_OUT" --concurrency 4
+
+      - name: Browser tests with JS and server coverage
+        if: matrix.browser
+        env:
+          ANNZARRO_REQUIRE_BROWSER: '1'
+          ANNZARRO_COV_OUT: ${{ github.workspace }}/cov-out
+          ANNZARRO_COV_JS: '1'
+          ANNZARRO_COV_PY: '1'
+          ANNZARRO_COV_OUTCOMES: '1'
+          ANNZARRO_COV_REPO: ${{ github.workspace }}
+        # a failing test still has a record (with its outcome); the map is built from what ran
+        run: >
+          python -m pytest -q -rsx -p annzarro.tests.layers.cov_plugin -p no:cacheprovider
+          -n 2 --dist loadfile ${{ matrix.args }}
+          || echo "::warning::some tests failed in this shard; their records are kept"
+
+      - name: Records found
+        if: always()
+        run: python -m annzarro.tests.layers.cov_cli info "$COV_OUT" || true
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: testmap-shard-${{ matrix.slug }}
+          path: cov-out
+          if-no-files-found: error
+          retention-days: 3
+
+  merge:
+    name: Merge shards into the map
+    needs: shard
+    if: always() && needs.shard.result != 'cancelled'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref || github.ref }}
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+
+      - run: pip install -e ".[test]" numpy
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: testmap-shard-*
+          path: shards
+
+      - name: Build the map
+        run: |
+          ls shards
+          python -m annzarro.tests.layers.testmap build testmap.sqlite shards/* --commit "$(git rev-parse HEAD)"
+          python -m annzarro.tests.layers.testmap info testmap.sqlite --no-collect
+          gzip -9 -k testmap.sqlite
+          ls -l testmap.sqlite.gz
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: testmap
+          path: testmap.sqlite.gz
+          if-no-files-found: error
+          retention-days: 30

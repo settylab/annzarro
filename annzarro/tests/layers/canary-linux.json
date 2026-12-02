@@ -1,0 +1,24 @@
+{
+  "comment": "Linux canary set: tests that have failed only on CI (Linux fonts, software GL, floats, timing), plus siblings that share the hazard. CI runs them in the L1 job, capped at 3 minutes (.github/workflows/tests.yml). Each CI-only failure adds its test at the fix. An entry leaves only with the lead's approval. Design: design-next/layered-testing-083.md section 5.2.",
+  "budget_seconds": 180,
+  "tests": [
+    {"id": "annzarro/tests/browser/test_plot_behavior_parity.py::test_wheel_zoom_every_step[cell-gene-dots]",
+     "reason": "0.8.2 CI only: a wheel step before gl-plot3d's camera clock caught up moved nothing (software GL on a slow runner), fixed in 1470f0df"},
+    {"id": "annzarro/tests/browser/test_plot_behavior_parity.py::test_wheel_zoom_every_step[cell-gene-heatmap]",
+     "reason": "0.8.2 CI only: same camera-clock race as cell-gene-dots (1470f0df)"},
+    {"id": "annzarro/tests/browser/test_cell_gene_3d_scroll.py::test_cell_gene_3d_zooms_at_every_wheel_step",
+     "reason": "0.8.2 CI only: same camera-clock race in the 3D scene (1470f0df)"},
+    {"id": "annzarro/tests/browser/test_plot_behavior_parity.py::test_wheel_zoom_every_step[cell-count-heatmap]",
+     "reason": "sibling of the 0.8.2 wheel-step race: the same shared scroll_zoom helper on a 2D heatmap"},
+    {"id": "annzarro/tests/browser/test_tile_grow.py::test_dragging_the_row_handle_and_a_split_handle_still_resize",
+     "reason": "0.8.2 CI only: fonts, the row is 668 px on macOS and 791 px on CI so the 150 px drag left the viewport (1470f0df)"},
+    {"id": "annzarro/tests/browser/test_tile_grow.py::test_a_row_of_two_plots_is_one_height_when_one_grows",
+     "reason": "sibling of the tile-grow font failure: row heights depend on text metrics"},
+    {"id": "annzarro/tests/browser/test_tile_grow.py::test_a_3d_plot_fills_its_tile_without_growing",
+     "reason": "sibling of the tile-grow font failure, with a software-GL scatter3d draw"},
+    {"id": "annzarro/tests/browser/test_hover_copy.py::test_c_in_3d[regular]",
+     "reason": "0.8.2 CI only: a late software-GL pick set the hover label after the unhover, so the second C copied it (fcdddcfb)"},
+    {"id": "annzarro/tests/browser/test_text_axis_coverage.py::test_missing_colour_default_of_another_dataset_is_not_reported",
+     "reason": "0.8.2 CI only: stale opener rows after a dataset change, a product race only a slow runner exposed (1470f0df)"}
+  ]
+}
