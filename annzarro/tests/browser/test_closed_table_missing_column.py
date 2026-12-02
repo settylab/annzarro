@@ -89,31 +89,50 @@ DRAWN = f"""() => {{
 }}"""
 
 
-def test_a_closed_table_is_built_once_and_a_missing_column_is_said(stores):
-    base, store = stores
+def _session(base, store):
     s = Session(base, width=1400, height=1000)
-    page = s.page
     asked = []
-    page.on("request", lambda r: asked.append(r.url)
-            if "/data/obs" in r.url and "columns=Age" in r.url and "b.zarr" in urllib.parse.unquote(r.url) else None)
-    try:
-        page.goto(_link(base, store["a"]))
-        page.wait_for_function(DRAWN, timeout=60_000)
+    s.page.on("request", lambda r: asked.append(r.url)
+              if "/data/obs" in r.url and "columns=Age" in r.url and "b.zarr" in urllib.parse.unquote(r.url) else None)
+    s.page.goto(_link(base, store["a"]))
+    s.page.wait_for_function(DRAWN, timeout=60_000)
+    return s, asked
 
-        # C: the names stay on the server; the table is built for its cells once, and the plot draws from it
+
+def test_a_closed_table_on_names_kept_on_the_server_is_built_once(stores):
+    """The column is there (C): the table is built for its cells, the plot draws from it, and no build follows."""
+    base, store = stores
+    s, _ = _session(base, store)
+    page = s.page
+    try:
         open_dataset(page, store["c"])
         page.wait_for_function("() => document.getElementById('cell-count').textContent.includes('of 300,000')",
                                timeout=60_000)
-        page.wait_for_function(DRAWN, timeout=60_000)
+        try:
+            page.wait_for_function(DRAWN, timeout=30_000)
+        except Exception:
+            pytest.fail(f"the Count Plot is not drawn on C; table builds started so far: {page.evaluate(BUILDS)}")
         built = page.evaluate(BUILDS)
         expect_stays(lambda: page.evaluate(BUILDS) == built,
                      "a rebuild loop shows as builds that keep starting; nothing ends it to wait on",
                      page=page, seconds=SETTLE_S, interval=0.25)
+        assert s.errors == [], s.errors
+    finally:
+        s.close()
 
-        # B lacks Age: the plot says so, and the server is not asked for the column
+
+def test_a_filter_column_the_dataset_lacks_is_said_and_not_asked_for(stores):
+    """The column is missing (B): the plot says so, the server is not asked for it, and nothing is built again."""
+    base, store = stores
+    s, asked = _session(base, store)
+    page = s.page
+    try:
         open_dataset(page, store["b"])
-        page.wait_for_function(f"""() => document.querySelector(`.tile[data-tile-id="{COUNT}"]`).innerText
-                                   .includes('obs.Age, which is not in this dataset')""", timeout=60_000)
+        try:
+            page.wait_for_function(f"""() => document.querySelector(`.tile[data-tile-id="{COUNT}"]`).innerText
+                                       .includes('obs.Age, which is not in this dataset')""", timeout=30_000)
+        except Exception:
+            pytest.fail(f"the Count Plot does not say obs.Age is missing; {len(asked)} requests for it so far")
         built = page.evaluate(BUILDS)
         expect_stays(lambda: not asked and page.evaluate(BUILDS) == built,
                      "a request or rebuild loop shows as requests that keep coming; nothing ends it to wait on",
