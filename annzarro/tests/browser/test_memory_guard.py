@@ -287,7 +287,7 @@ def test_tiles_follow_the_headroom_and_close_frees(server, page):
         const gd = document.querySelector('.tile[data-tile-id="cell-plot-a"] .js-plotly-plot');
         window.__gls = gd._fullLayout._glcanvas.data().filter(d => d.regl).map(d => d.regl._gl);
     }""")
-    assert page.evaluate("() => window.__gls.length") == 1      # one context per 2D graph (scripts/plotly/patch-source.js)
+    assert page.evaluate("() => window.__gls.length") == 1      # one context per 2D graph (our plotly.js fork, ANNZARRO_CHANGES.md)
     page.evaluate("() => window.PanelManager.closePanel('cell-plot-a')")
     assert page.evaluate("() => window.__gls.every(gl => gl.isContextLost())")
     assert page.evaluate("""async () => {
