@@ -8,6 +8,8 @@ with the release after it. Older releases are listed on
 
 ## Unreleased
 
+- **A lasso or box selection that encloses nothing no longer breaks the next redraw.** Dragging a corner of a selection onto another (or a lasso of two points) left a selection shape with no area, and Plotly then raised an error on the next redraw of the plot, such as a recolour or a change of point size. That shape is now removed when it is made.
+
 - **The Save Panel Set dialog no longer offers autosaved sessions as sets to overwrite.** It lists only the panel sets you saved (and may change); the autosaved sessions stay in the Load dialog. Typing the name of an autosave saves a new set under that name. The server also refuses to save over a stored autosave.
 
 - **Plots no longer need `'unsafe-eval'` in the Content-Security-Policy.** The plotting library is now its strict build, with its WebGL shaders precompiled, so the app page allows scripts from this server only (`script-src 'self'`) and nothing in it compiles code from a string. The plotting file grows by 12 per cent (about 70 kB compressed).

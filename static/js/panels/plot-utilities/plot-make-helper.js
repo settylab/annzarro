@@ -7,6 +7,7 @@ import { recordCameraOnRelease } from '../../utils/scene-camera.js';
 import { roundedRange, roundCamera } from '../../utils/view-rounding.js';
 import { greyMarker, styleArea } from '../../utils/point-style.js';
 import { plotArea } from '../../utils/view-point-style.js';
+import { dropEmptySelections } from '../../utils/plot-selections.js';
 import { scaleBar, replaceScaleBar, SCALE_BAR } from './plot-options.js';
 import { usableUnsPalette } from '../../utils/uns-palette.js';
 import { proxyMarkerSize } from '../../utils/legend-options.js';
@@ -798,6 +799,8 @@ export function attachViewportTracking(plotContainer, settings) {
   };
   const onRelayout = (eventData) => {
     if (!eventData || isPin(eventData)) return;
+    // a selection that encloses nothing would make Plotly's next redraw throw (utils/plot-selections.js)
+    if (Object.keys(eventData).some(k => k.startsWith('selections'))) dropEmptySelections(plotContainer, Plotly).catch(() => {});
     // the scale bar follows the x range on screen and the plot's size
     if (Object.keys(eventData).some(k => /^xaxis\.(range|autorange)/.test(k) || /^margin(\.|$)/.test(k) || k === 'autosize' || k === 'width' || k === 'height')) {
       refreshScaleBar(plotContainer, settings);
