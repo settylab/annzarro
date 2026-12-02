@@ -4,6 +4,10 @@
     Node suites under V8 coverage, one record per suite (default: every ``annzarro/tests/js/*.test.mjs``).
 ``python -m annzarro.tests.layers.cov_cli python DB OUT``
     Records from a coverage data file made by ``pytest --cov=annzarro --cov-context=test``.
+``python -m annzarro.tests.layers.cov_cli python-run OUT [PYTEST ARGS ...]``
+    The whole in-process collection in one command: runs pytest with ``--cov=annzarro --cov-context=test`` and the plugin's
+    outcome mode (so every test has a record with its outcome, also one that ran no measured line), then harvests the
+    coverage into the same records. Wrap it in ``run-test`` like any test run.
 ``python -m annzarro.tests.layers.cov_cli info OUT [OUT ...]``
     Count the records per kind.
 Run from the repo root (or set ``ANNZARRO_COV_REPO``).
@@ -24,6 +28,9 @@ def main(argv=None):
     p = sub.add_parser("python")
     p.add_argument("db")
     p.add_argument("out")
+    r = sub.add_parser("python-run")
+    r.add_argument("out")
+    r.add_argument("pytest_args", nargs=argparse.REMAINDER)
     i = sub.add_parser("info")
     i.add_argument("out", nargs="+")
     a = ap.parse_args(argv)
@@ -40,6 +47,9 @@ def main(argv=None):
         from annzarro.tests.layers import cov_python
         print("%d tests" % cov_python.harvest(a.db, a.out, repo))
         return 0
+    if a.cmd == "python-run":
+        from annzarro.tests.layers import cov_python
+        return cov_python.run(a.out, repo, a.pytest_args)
     from annzarro.tests.layers import cov_format
     recs = cov_format.load_records(a.out)
     kinds = {}

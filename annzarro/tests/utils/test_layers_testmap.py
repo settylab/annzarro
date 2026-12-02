@@ -132,6 +132,19 @@ def test_an_incomplete_test_is_flagged_and_stands_for_every_file_it_touched(tmp_
         assert tm.tests_for("static/js/c.js", 1) == []
 
 
+def test_outcomes_are_kept_and_a_failure_in_any_shard_stands(tmp_path):
+    s1, s2 = tmp_path / "s1", tmp_path / "s2"
+    cov_format.write_record(str(s1), "t.py::a", "python", py={"annzarro/s.py": [1]}, outcome="passed")
+    cov_format.write_record(str(s2), "t.py::a", "python", outcome="failed")
+    cov_format.write_record(str(s1), "t.py::b", "python", outcome="skipped")
+    cov_format.write_record(str(s1), "t.py::c", "python")
+    cov_format.write_record(str(s1), "t.py::d", "python", outcome="failed")
+    cov_format.write_record(str(s1), "t.py::d", "python", outcome="passed")          # a later pass does not hide a failure
+    out, *_ = _build(tmp_path, [str(s1), str(s2)])
+    with testmap.TestMap(out) as tm:
+        assert tm.outcomes() == {"t.py::a": "failed", "t.py::b": "skipped", "t.py::d": "failed"}
+
+
 def test_merging_two_shards_equals_one_run(tmp_path):
     repo = _repo(tmp_path)
     whole = tmp_path / "whole"

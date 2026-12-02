@@ -24,7 +24,7 @@ def _write(root, files):
         p.write_text(textwrap.dedent(text).lstrip("\n"))
 
 
-def _inner(root, args, env=None, timeout=240):
+def _inner(root, args, env=None, timeout=240, ok=(0,)):
     full = dict(os.environ, PYTHONPATH=REPO + os.pathsep + os.environ.get("PYTHONPATH", ""), PYTEST_ADDOPTS="")
     full.pop("PYTEST_XDIST_WORKER", None)
     for k in [k for k in full if k.startswith("ANNZARRO_COV_") or k.startswith("COVERAGE_")]:
@@ -33,7 +33,7 @@ def _inner(root, args, env=None, timeout=240):
     proc = subprocess.run([sys.executable, "-m", "pytest", "-p", "annzarro.tests.layers.cov_plugin",
                            "-p", "no:cacheprovider", "-q", "--rootdir", str(root), "-c", os.devnull] + args,
                           cwd=str(root), env=full, capture_output=True, text=True, timeout=timeout)
-    assert proc.returncode == 0, proc.stdout[-3000:] + proc.stderr[-2000:]
+    assert proc.returncode in ok, proc.stdout[-3000:] + proc.stderr[-2000:]
     return proc
 
 
@@ -160,6 +160,10 @@ def test_a_test_gets_only_its_own_scripts(browser_run):
 def test_a_handler_run_before_a_reload_is_not_lost(browser_run):
     rec = browser_run["test_click_then_reload"]
     assert _lines(rec, "js", "static/js/click.js") == {1, 2, 3}         # line 2 ran once, in the document reload replaced
+
+
+def test_a_browser_test_records_its_outcome(browser_run):
+    assert {r["outcome"] for r in browser_run.values()} == {"passed"}
 
 
 def test_a_test_that_opens_no_page_has_an_empty_record(browser_run):
@@ -483,6 +487,76 @@ def test_node_suites_get_one_record_each_with_the_lines_they_ran(tmp_path):
     b = cov_format.to_sets(recs["annzarro/tests/js/b.test.mjs"], "js")["static/js/m.js"]
     assert {2, 3} <= a and not {5, 6} & a       # used()'s body, not unused()'s
     assert {5, 6} <= b and not {2, 3} & b
+
+
+# ---------------------------------------------------------------- outcomes
+
+def test_outcome_mode_gives_every_test_a_record_with_its_outcome(tmp_path):
+    _write(tmp_path, {"test_o.py": """
+        import pytest
+
+
+        @pytest.fixture
+        def broken():
+            raise RuntimeError("setup")
+
+
+        @pytest.fixture
+        def bad_teardown():
+            yield
+            raise RuntimeError("teardown")
+
+
+        def test_pass():
+            pass
+
+
+        def test_fail():
+            assert 0
+
+
+        @pytest.mark.skip(reason="r")
+        def test_skip():
+            pass
+
+
+        @pytest.mark.xfail
+        def test_xfail():
+            assert 0
+
+
+        def test_setup_error(broken):
+            pass
+
+
+        def test_teardown_error(bad_teardown):
+            pass
+
+
+        @pytest.mark.parametrize("x", [1, 2])
+        def test_param(x):
+            assert x == 1
+        """})
+    out = tmp_path / "out"
+    _inner(tmp_path, ["test_o.py"], {"ANNZARRO_COV_OUT": str(out), "ANNZARRO_COV_OUTCOMES": "1"}, ok=(1,))
+    got = {k: v["outcome"] for k, v in _records(out).items()}
+    assert got == {"test_pass": "passed", "test_fail": "failed", "test_skip": "skipped", "test_xfail": "skipped",
+                   "test_setup_error": "failed", "test_teardown_error": "failed", "test_param[1]": "passed",
+                   "test_param[2]": "failed"}
+
+
+def test_outcomes_are_not_written_when_nothing_is_switched_on(tmp_path):
+    _write(tmp_path, {"test_p.py": "def test_a():\n    pass\n"})
+    out = tmp_path / "out"
+    _inner(tmp_path, ["test_p.py"], {"ANNZARRO_COV_OUT": str(out)})
+    assert not out.exists()
+
+
+def test_the_in_process_command_carries_the_plugin_coverage_and_the_callers_arguments():
+    cmd = cov_python.command("OUT", ["--", "annzarro/tests/core", "-n", "3"])
+    assert cmd[1:3] == ["-m", "pytest"] and "annzarro.tests.layers.cov_plugin" in cmd
+    assert "--cov=annzarro" in cmd and "--cov-context=test" in cmd and "--cov-report=" in cmd
+    assert cmd[-3:] == ["annzarro/tests/core", "-n", "3"] and "--" not in cmd
 
 
 # ---------------------------------------------------------------- off

@@ -12,7 +12,8 @@ Schema (paths repo-relative; JS and Python sources share the ``sources`` table, 
     meta(key, value)                                  map_commit, built_at, platform, tool_version, schema
     tests(id, nodeid, kind, file, file_blob, incomplete)
                                                       kind: browser | python | node-suite; file_blob = git blob of the test file at map_commit;
-                                                      incomplete = NULL, or the reasons ("navigation", "popup") its coverage may miss lines
+                                                      incomplete = NULL, or the reasons ("navigation", "popup") its coverage may miss lines;
+                                                      outcome = passed | failed | skipped in the collection run (NULL: not recorded)
     incomplete_files(test_id, source_id)              every source an incomplete test touched: the planner treats the whole file as covered by it
     sources(id, path, blob, n_lines)                  blob = git blob at map_commit; n_lines = line count there
     sets(id, n, tests)                                tests = zlib(uint32 little-endian test ids, sorted); deduplicated
@@ -44,7 +45,7 @@ DEFAULT_MASTER_DIR = os.path.expanduser("~/.annzarro-bench-master/testmap")
 
 _DDL = """
 CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT);
-CREATE TABLE tests(id INTEGER PRIMARY KEY, nodeid TEXT UNIQUE NOT NULL, kind TEXT NOT NULL, file TEXT NOT NULL, file_blob TEXT, incomplete TEXT);
+CREATE TABLE tests(id INTEGER PRIMARY KEY, nodeid TEXT UNIQUE NOT NULL, kind TEXT NOT NULL, file TEXT NOT NULL, file_blob TEXT, incomplete TEXT, outcome TEXT);
 CREATE TABLE sources(id INTEGER PRIMARY KEY, path TEXT UNIQUE NOT NULL, blob TEXT, n_lines INTEGER NOT NULL);
 CREATE TABLE sets(id INTEGER PRIMARY KEY, n INTEGER NOT NULL, tests BLOB NOT NULL);
 CREATE TABLE segments(source_id INTEGER NOT NULL, line_from INTEGER NOT NULL, line_to INTEGER NOT NULL, set_id INTEGER NOT NULL);
@@ -132,11 +133,13 @@ def _unpack(blob):
 # ------------------------------------------------------------------ build
 
 def merge_records(shards):
-    """``{nodeid: (kind, {path: set(lines)}, set(incomplete reasons))}`` over every record of every shard folder (union per test)."""
+    """``{nodeid: [kind, {path: set(lines)}, set(incomplete reasons), outcome or None]}`` over every record of every shard folder (union per test)."""
     merged = {}
     for rec in cov_format.load_records(shards):
-        kind, lines, inc = merged.setdefault(rec["test"], (rec["kind"], {}, set()))
+        kind, lines, inc, outcome = merged.setdefault(rec["test"], [rec["kind"], {}, set(), None])
         inc.update(rec.get("incomplete", []))
+        if rec.get("outcome") and outcome != "failed":          # a failure in any shard stands
+            merged[rec["test"]][3] = rec["outcome"]
         for which in ("js", "py"):
             for path, runs in rec.get(which, {}).items():
                 lines.setdefault(path, set()).update(unruns(runs))
@@ -152,7 +155,7 @@ def build(shards, out_db, repo, commit=None, built_at=None):
     nodeids = sorted(merged)
     index = {n: i for i, n in enumerate(nodeids)}
     per_source = {}                                   # path -> {test index: set(lines)}
-    for nodeid, (kind, files, _inc) in merged.items():
+    for nodeid, (kind, files, _inc, _out) in merged.items():
         for path, lines in files.items():
             per_source.setdefault(path, {})[index[nodeid]] = lines
     tmp = out_db + ".tmp%d" % os.getpid()
@@ -165,7 +168,8 @@ def build(shards, out_db, repo, commit=None, built_at=None):
     for i, nodeid in enumerate(nodeids):
         f = nodeid.split("::", 1)[0]
         inc = ",".join(sorted(merged[nodeid][2])) or None
-        db.execute("INSERT INTO tests VALUES(?,?,?,?,?,?)", (i, nodeid, merged[nodeid][0], f, tree.blob(f), inc))
+        db.execute("INSERT INTO tests VALUES(?,?,?,?,?,?,?)",
+                   (i, nodeid, merged[nodeid][0], f, tree.blob(f), inc, merged[nodeid][3]))
     set_ids = {}
     n_segments = 0
     n_tests = len(nodeids)
@@ -231,6 +235,10 @@ class TestMap:
 
     def sources(self):
         return {r[0]: (r[1], r[2]) for r in self.db.execute("SELECT path, blob, n_lines FROM sources")}
+
+    def outcomes(self):
+        """``{nodeid: outcome}`` of the collection run, for the tests that have one."""
+        return dict(self.db.execute("SELECT nodeid, outcome FROM tests WHERE outcome IS NOT NULL"))
 
     def incomplete_tests(self):
         """``{nodeid: reasons}`` of the tests whose coverage may miss lines (page-initiated navigation, popup)."""
