@@ -50,7 +50,12 @@ test("Cell Grouping: the factors, at most three then +N, and what is saved for g
   assert.equal(sum("cell-grouping", { partitionings: ["a", "b", "c", "d", "e"].map(f) }).short, "a × b × c +2");
   assert.equal(sum("cell-grouping", { partitionings: [] }).short, "no factors");
   const s = sum("cell-grouping", { partitionings: [f("a")], groupOverrides: [{ name: "x" }, { name: "y", off: true }], small: { threshold: 20, mode: "collected" } });
-  assert.equal(row(s.settings, "Groups"), "2 custom, 1 off");
+  assert.equal(row(s.settings, "Groups"), "2 custom");
+  // which groups are shown: an old set's `off: true` entries and the 0.8.3 `visible` field are both read as saved
+  assert.equal(row(s.settings, "Shown"), "all but 1");
+  const shown = sum("cell-grouping", { partitionings: [f("a")], visible: { mode: "only", keys: [["c:A"], ["c:B"]] } });
+  assert.equal(row(shown.settings, "Shown"), "only 2");
+  assert.equal(row(sum("cell-grouping", { partitionings: [f("a")], visible: { mode: "except", keys: [["c:A"]] }, groupOverrides: [{ name: "A", key: ["c:A"], off: true }] }).settings, "Shown"), "all but 1", "one group named twice is one");
   assert.equal(row(s.settings, "Small groups"), "under 20 cells collected");
   assert.equal(row(s.inputs, "Factor 1"), "a");
 });

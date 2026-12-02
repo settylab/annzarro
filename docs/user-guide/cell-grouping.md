@@ -171,8 +171,8 @@ colour is set beside its name in the same way, in the factor's **Edit ▾** pop-
 ## Automatic and custom groups
 
 A group is **automatic** when nothing is saved for it: its name, colour and place come from the data. It is **custom**
-when something is saved for it: a name, a colour, a place of its own in the order, the switch below, or the group itself,
-made by **Add group** or **Freeze**. A **●** after a group's name marks a custom group, and the foot of the list counts them.
+when something is saved for it: a name, a colour, a place of its own in the order, or the group itself, made by **Add group**
+or **Freeze**. Being turned off (the switch below) never makes a group custom. A **●** after a group's name marks a custom group, and the foot of the list counts them.
 
 A custom group stays in the list when the data changes. With no cell in the cells shown (another subset, another dataset) it
 is listed with **0** cells, muted, and comes back to life when a cell of that group returns. An automatic group simply
@@ -181,15 +181,15 @@ list, so a bin that moves keeps its name and colour.
 
 | Action | Where | What it does |
 |---|---|---|
-| **Freeze** | A group's **⋯** menu, on any group that has a part still automatic | Saves what the group shows now: its name, colour, whether it is on, and its place in the order. What is saved already is kept, so a group custom only by its place, or only by a rename, becomes fully custom. It then stays as it is when the data changes |
+| **Freeze** | A group's **⋯** menu, on any group that has a part still automatic | Saves what the group shows now: its name, colour and place in the order (a group that is off stays off). What is saved already is kept, so a group custom only by its place, or only by a rename, becomes fully custom. It then stays as it is when the data changes |
 | **Freeze all (n)** | **All groups ▾** | Does the same for every group of the list, groups with no cells included, and stores the whole order as one chain of pinned places. A group that appears later is placed below the frozen ones. Above 300 groups it asks first, because the settings travel in a share link |
-| **Reset** | A group with cells | Removes everything saved for the group. It is automatic and on again, and returns to its natural place in the order |
+| **Reset** | A group with cells | Removes everything saved for the group: its name, colour and place. It is automatic and returns to its natural place in the order. It leaves the group on or off, as it was |
 | **Drop** | A group with 0 cells | Removes everything saved for it, and the group leaves the list |
-| **Reset all** | **All groups ▾** | Resets every saved group and the order, after asking |
+| **Reset all** | **All groups ▾** | Resets every saved group and the order, and turns every group on, after asking |
 | **Drop all empty groups (n)** | **All groups ▾** | Drops every custom group with 0 cells |
 
-Nothing else turns a custom group back into an automatic one: renaming it to its generated name, clearing its colour or
-turning it on again all leave it custom. Use **Reset**. Add or Freeze never changes which cells are in a group, and none of
+Nothing else turns a custom group back into an automatic one: renaming it to its generated name or clearing its colour
+leaves it custom. Use **Reset**. Add or Freeze never changes which cells are in a group, and none of
 these asks the server for anything.
 
 (grouping-off)=
@@ -197,8 +197,8 @@ these asks the server for anything.
 
 Each group row has an **eye** button after its name (shown when you point at the row, and always when the group is off), the **⋯** menu has **Turn off** and **Turn on**, and **E** on a focused row does the same. A group that is off in another grouping shows a slashed eye that is greyed out: turn it on there. A group that is off **does not exist for a plot that uses the grouping**:
 its cells are not drawn, not counted, in no denominator and in no rest. The cells themselves stay in the grouping, and the
-group stays in the list, muted, with an eye mark, its cells and an empty **Share**. Turning a group off makes it custom, asks
-the server for nothing, and is one step that **Undo** takes back.
+group stays in the list, muted, with an eye mark, its cells and an empty **Share**. Turning a group off does not make it
+custom (only a name, a colour, a place or Freeze does), asks the server for nothing, and is one step that **Undo** takes back.
 
 What each place does with a group that is off:
 

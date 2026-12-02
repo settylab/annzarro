@@ -8,6 +8,8 @@ with the release after it. Older releases are listed on
 
 ## Unreleased
 
+- **Turning a group off no longer makes it custom, and the list of switches is stored compactly.** In Cell Grouping, only a name, a colour, a place in the order or Freeze makes a group custom (the mark, Reset, Drop and the foot's count); a group that is only turned off has none of them, and Reset on a custom group that is off leaves it off. Reset all turns every group on. The panel keeps the shorter of the list of groups that are off and the list of those that are on, so a grouping of thousands of groups with one shown stays small in a share link. Panel sets and links saved by 0.8.2 open with the same groups off; the entries that only kept a switch are removed with your next edit of the grouping. A link written by 0.8.3 that is opened in 0.8.2 shows every group on.
+
 - **A group move at the limit of saved places is refused, with the way out.** A grouping keeps a limited number of saved places (2,000 unless the administrator changed it). A move, a Freeze or Use this order in the grouping that needed one more place, once all were in use, used to lose another group's place without a word. It now changes nothing and says so: drop the groups under Not in these groups, or reset a group that no longer needs its place, and move again.
 
 - **Mouse-wheel scrolling no longer drops notches when the page is busy.** While the page was busy (a large plot drawing, a loaded machine), notches that arrived while a table or panel was scrolling to its end could be lost, so the page moved less than the wheel turned. Each notch is now scrolled by AnnZarro, the same way it already handed the rest of a notch over at the end of a table.

@@ -56,7 +56,7 @@ export function orderedRows({ reply, names, colors, small, generated, ord, grey 
         const base = g.index >= 0 ? byIndex[g.index] : {
             index: -1, key: g.key, keyText: keyText(g.key), name: g.name, color: g.colour || grey, n: 0, share: null, small: false,
             generated: g.generated };
-        const row = { ...base, empty: g.index < 0, collected: !!g.small, origin: g.origin, saved: g.saved, entry: g.entry, position, off: !!g.off, offBy: g.offBy || [] };
+        const row = { ...base, empty: g.index < 0, collected: !!g.small, origin: g.origin, saved: g.saved, entry: g.entry, position, off: !!g.off, offOwn: !!g.offOwn, offBy: g.offBy || [] };
         const anchor = g.saved.includes('position') ? anchors.get(keyText(g.key)) : null;
         if (anchor) row.place = { ...placeOf(anchor, nameOfKey), ...(anchor.pin === true ? { pin: true } : {}) };
         return row;
@@ -195,7 +195,7 @@ export function eyeState(r) {
     if (!r.key || !r.key.length) return null;
     const by = r.offBy || [];
     if (!r.off) return { kind: 'on', icon: 'eye', pressed: true, enabled: true, always: false, next: true, by: [] };
-    const own = !!(r.entry && r.entry.off === true);
+    const own = !!r.offOwn;
     if (own) return { kind: 'off', icon: 'eye-slash', pressed: false, enabled: true, always: true, next: false, by };
     return { kind: 'inherited', icon: 'eye-slash', pressed: false, enabled: false, always: true, next: null, by };
 }

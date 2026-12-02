@@ -24,6 +24,7 @@ import { limit } from './limits.js';
 import { keyText, isSmallKey, normalizeOrder, normalizeFactorOrder, ruleOf, validKey, anchorsOf, isManual } from './order-schema.js';
 import { resolveAnchors, anchorsOfOrder, settleAnchors } from './order-anchors.js';
 import { isColourString } from './uns-palette.js';
+import { ownOffOf, visibleFor, rekeyVisible } from './group-visible.js';
 
 // export-unused-ok: the seam and the tests read the stored form through this module
 export { normalizeOrder, normalizeFactorOrder, ruleOf, keyText, isSmallKey };
@@ -100,7 +101,7 @@ export function factorLevelOrder(recipe, reading, i, label) {
  * @property {string} generated - its generated name, what its settings are keyed by
  * @property {?string} colour - its colour, null when it has none
  * @property {'derived'|'custom'} origin - nothing saved for it / something saved for it (a custom group persists, with 0 cells when the data lacks it)
- * @property {string[]} saved - what is saved for it: 'name', 'colour', 'off', 'added' (an entry that sets nothing else), 'position', 'level-name', 'level-colour'
+ * @property {string[]} saved - what is saved for it: 'name', 'colour', 'added' (an entry that sets nothing, on a group that exists only through it), 'position', 'level-name', 'level-colour'
  * @property {boolean} off - the group is turned off: left out of every plot that uses the grouping, tables keep its cells in no group (its own switch, or an inner grouping's)
  * @property {string[]} offBy - the titles of the inner groupings that turned a level of it off (empty when only its own switch, or none, is on)
  * @property {?Object} entry - its `groupOverrides` entry
@@ -148,12 +149,15 @@ export function groupingOrder(recipe, reading, names, extra = {}) {
     const manualIn = isManual(order);
     // the groups that have an anchor (applying or dormant) are custom by position; known once the anchors are laid
     const anchoredTexts = new Set();
-    const savedOf = (key, entry) => {
+    // a level the data lists (a group with 0 cells that is a row without any entry)
+    const listedIds = new Set(oneFactor && infos[0] && Array.isArray(infos[0].levels) ? infos[0].levels : []);
+    // an entry that sets nothing makes a group custom ('added') only when the row exists through it: a group with no cell that the data
+    // does not list. On a group that exists anyway it is inert (0.8.3: being off, which 0.8.2 kept in such an entry, is not custom)
+    const savedOf = (key, entry, empty = false) => {
         const out = [];
         if (entry && typeof entry.label === 'string' && entry.label !== '') out.push('name');
         if (entry && isColour(entry.color)) out.push('colour');
-        if (entry && entry.off === true) out.push('off');
-        if (entry && !out.length) out.push('added');
+        if (entry && !out.length && empty && !(oneFactor && listedIds.has(key[0]))) out.push('added');
         if (anchoredTexts.has(keyText(key))) out.push('position');
         if (oneFactor) {
             const p = parts[0];
@@ -162,8 +166,10 @@ export function groupingOrder(recipe, reading, names, extra = {}) {
         }
         return out;
     };
-    const offOf = (entry, offBy) => ({ off: !!(entry && entry.off === true) || offBy.length > 0, offBy });
-    const originOf = (entry, saved) => (entry || saved.length ? 'custom' : 'derived');
+    // which groups are shown: `recipe.visible` only (an old entry's `off` is moved there when the recipe is normalized)
+    const ownOff = ownOffOf(recipe.visible);
+    const offOf = (key, small, offBy) => { const own = !small && ownOff(key); return { off: own || offBy.length > 0, offOwn: own, offBy }; };
+    const originOf = (entry, saved) => (saved.length ? 'custom' : 'derived');
     // a level of an inner grouping that is off puts every group of this one that has it off, which only the inner grouping can undo
     const offByOf = (key) => {
         const by = [];
@@ -181,7 +187,7 @@ export function groupingOrder(recipe, reading, names, extra = {}) {
         return { key: g.key, index, n: g.n || 0, name: shown[index], generated: generated[index],
             colour: colours && colours.groups ? (colours.groups[index] || null) : null,
             origin: originOf(matched[index], saved), saved, entry: matched[index] || null, small,
-            ...offOf(matched[index], small ? [] : offByOf(g.key)) };
+            ...offOf(g.key, small, small ? [] : offByOf(g.key)) };
     });
     const realKeys = new Set(real.map((g) => keyText(g.key)));
 
@@ -250,9 +256,9 @@ export function groupingOrder(recipe, reading, names, extra = {}) {
         let colour = entry && isColour(entry.color) ? entry.color : null;
         if (!colour && oneFactor) colour = factorColour(0, key[0]);
         else if (!colour && by !== null) colour = factorColour(by, key[by]);
-        const saved = savedOf(key, entry);
+        const saved = savedOf(key, entry, true);
         return { key, index: -1, n: 0, name: unique(label, taken), generated: unique(generatedOf(key), takenGenerated), colour,
-            origin: originOf(entry, saved), saved, entry, small: false, ...offOf(entry, offByOf(key)) };
+            origin: originOf(entry, saved), saved, entry, small: false, ...offOf(key, false, offByOf(key)) };
     });
 
     // --- the default order (2.3): by each factor's order; an id the data lacks after the factor's levels, before other and no value
@@ -333,8 +339,10 @@ export function groupingOrder(recipe, reading, names, extra = {}) {
     if (laid) for (const t of [...laid.applying, ...laid.dormant]) anchoredTexts.add(t);
     // what is saved for a group is known now: its place counts when it has an anchor
     for (const g of [...real, ...empties]) {
-        g.saved = savedOf(g.key, g.entry);
+        g.saved = savedOf(g.key, g.entry, g.index < 0);
         g.origin = originOf(g.entry, g.saved);
+        // an entry that sets nothing on a group that exists without it holds nothing: the next write drops it (`inertEntryIds`)
+        g.inert = !!(g.entry && !(typeof g.entry.label === 'string' && g.entry.label !== '') && !isColour(g.entry.color) && !g.saved.includes('added'));
     }
     let status;
     // every anchor is a missing record's: no stored place applies or waits in this list, so it is the rule's (4.7). The stored order stays
@@ -357,6 +365,10 @@ export function groupingOrder(recipe, reading, names, extra = {}) {
     const offOnes = all.filter((g) => g.off);
     status = { ...status, stored: manual ? anchors.length : (order ? 1 : 0), groups: bodies.length, empty: empties.length, small: small.length > 0,
         offGroups: offOnes.filter((g) => g.index >= 0).length, offCells: offOnes.reduce((sum, g) => sum + g.n, 0) };
+    // the stored switch list: its mode, its keys, and the keys no row has now (a group the cells shown do not have)
+    const rowTexts = new Set(all.map((g) => keyText(g.key)));
+    const vis = recipe.visible && Array.isArray(recipe.visible.keys) ? recipe.visible : null;
+    status.visible = vis ? { mode: vis.mode, stored: vis.keys.length, stale: vis.keys.filter((k) => !rowTexts.has(keyText(k))).length } : null;
     for (const t of [...onlyAnchor]) if (entryByKey.has(t)) onlyAnchor.delete(t);
     // --- what is saved for a group that is no row: its entry, its anchor, or both, one record per key (order-only-custom-082.md 3)
     // (a legacy list has no stored anchors of its own: its keys are read as anchors only to lay it out)
@@ -372,7 +384,6 @@ function entrySaved(entry) {
     const out = [];
     if (typeof entry.label === 'string' && entry.label !== '') out.push('name');
     if (isColour(entry.color)) out.push('colour');
-    if (entry.off === true) out.push('off');
     if (!out.length) out.push('added');
     return out;
 }
@@ -812,6 +823,7 @@ export function rekeyOrder(recipe, i) {
     if (Array.isArray(recipe.groupOverrides) && recipe.groupOverrides.some((o) => Array.isArray(o.key))) {
         patch.groupOverrides = recipe.groupOverrides.map((o) => (Array.isArray(o.key) ? { ...o, key: rekey(o.key) } : o));
     }
+    if (recipe.visible) patch.visible = rekeyVisible(recipe.visible, rekey);
     return Object.keys(patch).length ? { patch, count: Object.keys(patch).length } : null;
 }
 
@@ -857,13 +869,24 @@ export function duplicateOf(ord, key) {
     return null;
 }
 
+/**
+ * A frozen group that is off only through an inner grouping gets its own switch (it stays off on its own), as `visible`. `{}` when none
+ * of the groups is such a one.
+ */
+function frozenSwitch(recipe, ord, groups) {
+    const inherited = groups.filter((g) => g.off && !g.offOwn);
+    if (!inherited.length) return {};
+    const wanted = new Set(switchRows(ord).filter((g) => g.offOwn).map((g) => keyText(g.key)));
+    for (const g of inherited) wanted.add(keyText(g.key));
+    return visiblePatch(recipe, ord, wanted).patch;
+}
+
 /** A group's `groupOverrides` entry made explicit (Freeze): its key and the name and colour it shows now. */
 function frozenEntry(group) {
     const base = group.entry ? { ...group.entry } : { name: group.generated };
     const out = { ...base, key: group.key };
     if (!(typeof out.label === 'string' && out.label !== '')) out.label = group.name;
     if (!isColour(out.color) && isColour(group.colour)) out.color = group.colour;
-    if (group.off) out.off = true;                      // an automatic group is off only through an inner grouping: Freeze makes that its own
     return out;
 }
 
@@ -955,7 +978,7 @@ export function freezeGroup(recipe, ord, key) {
     const places = frozenPlaces(recipe, ord, [group]);
     const over = overCap(places.order, ord);
     if (over) return refusedAtCap(over);
-    return result({ groupOverrides: mergeEntries(recipe, [group], [frozenEntry(group)]), order: places.order }, 1, { from: places.from, dropped: places.dropped });
+    return result({ groupOverrides: mergeEntries(recipe, [group], [frozenEntry(group)]), order: places.order, ...frozenSwitch(recipe, ord, [group]) }, 1, { from: places.from, dropped: places.dropped });
 }
 
 /**
@@ -1009,47 +1032,92 @@ export function freezeAll(recipe, ord, max = Infinity, { check = true } = {}) {
     });
     if (!groups.length) return null;
     const places = frozenOrder(recipe, ord);
-    return result({ groupOverrides: mergeEntries(recipe, groups, groups.map(frozenEntry)), order: places.order }, groups.length, { from: places.from, dropped: places.dropped });
+    return result({ groupOverrides: mergeEntries(recipe, groups, groups.map(frozenEntry)), order: places.order, ...frozenSwitch(recipe, ord, groups) }, groups.length, { from: places.from, dropped: places.dropped });
+}
+
+/** The rows that have a switch: every row but the collected small group (rows with 0 cells included). */
+const switchRows = (ord) => ord.all.filter((g) => !g.small);
+
+/** The patch of `visible` for the wanted set of off rows, with what the click should say (`flipped`, `lost`). */
+function visiblePatch(recipe, ord, offTexts) {
+    const { visible, flipped, lost } = visibleFor(recipe.visible || null, switchRows(ord).map((g) => g.key), offTexts);
+    return { patch: { visible: visible || undefined }, flipped, lost };
 }
 
 /**
- * Turn a group off or on (group-states-082.md 2): `off: true` in the group's entry, which is made when it has none; turning it
- * on takes `off` out and leaves the entry, so the group stays custom until Reset or Drop. Nothing is asked of the server and
+ * Turn a group off or on (group-states-082.md 2, panels-groups-083.md 3): the group joins or leaves the shorter of the two lists in
+ * `recipe.visible`, and no entry is made or touched, so being off never makes a group custom. Nothing is asked of the server and
  * nothing is in the hash. The collected small group has no switch (Settings, Small groups is its control), and a group that
  * is off only through an inner grouping is turned on there.
  * @param {Object} recipe
  * @param {ReturnType<typeof groupingOrder>} ord
  * @param {string[]} key
  * @param {boolean} off
- * @returns {?{patch: Object, count: 1}} null when there is nothing to do
+ * @returns {?{patch: Object, count: 1, flipped: ?('only'|'except'), lost: number}} null when there is nothing to do; `flipped`: the list
+ *   that is stored changed its mode (a new group now starts off or on); `lost`: named keys that are no row, dropped to fit the limit
  */
 // export-unused-ok: the group list's row menu
 export function setGroupOff(recipe, ord, key, off) {
     const text = keyText(key);
     const group = ord.all.find((g) => keyText(g.key) === text);
     if (!group || group.small) return null;
-    const own = !!(group.entry && group.entry.off === true);
-    if (off === own) return null;
-    const list = Array.isArray(recipe.groupOverrides) ? [...recipe.groupOverrides] : [];
-    if (off) {
-        const entry = group.entry ? { ...group.entry, key: group.key, off: true } : { name: group.generated, key: group.key, off: true };
-        const at = group.entry ? list.findIndex((o) => entryId(o) === entryId(group.entry)) : -1;
-        if (at >= 0) list[at] = entry; else list.push(entry);
-    } else {
-        const at = list.findIndex((o) => entryId(o) === entryId(group.entry));
-        if (at < 0) return null;
-        list[at] = withoutField(list[at], 'off');
-    }
-    return { patch: { groupOverrides: list }, count: 1 };
+    if (off === !!group.offOwn) return null;
+    const wanted = new Set(switchRows(ord).filter((g) => g.offOwn).map((g) => keyText(g.key)));
+    if (off) wanted.add(text); else wanted.delete(text);
+    const out = visiblePatch(recipe, ord, wanted);
+    return { patch: out.patch, count: 1, flipped: out.flipped, lost: out.lost };
 }
 
-/** Turn all groups on: `off` out of every entry that has it, the entries left (so the groups stay custom). Null when none is off. */
+/**
+ * Show only this group: every row with a switch but `key` is off. Null when that is the state already, for the collected group, or
+ * when `key` is no row.
+ */
+// export-unused-ok: V2's Alt+click, Shift+E and the row menu
+export function showOnly(recipe, ord, key) {
+    const text = keyText(key);
+    const group = ord.all.find((g) => keyText(g.key) === text);
+    if (!group || group.small) return null;
+    const rows = switchRows(ord);
+    const wanted = new Set(rows.filter((g) => keyText(g.key) !== text).map((g) => keyText(g.key)));
+    const same = rows.every((g) => !!g.offOwn === wanted.has(keyText(g.key)));
+    if (same) return null;
+    const out = visiblePatch(recipe, ord, wanted);
+    return { patch: out.patch, count: 1, flipped: out.flipped, lost: out.lost };
+}
+
+/**
+ * Turn all groups on: `visible` out, whatever its mode. `count` is the rows that are off by it plus, under `except`, the named keys that
+ * are no row. Null when none is stored. What an inner grouping turned off stays off.
+ */
 // export-unused-ok: the All groups menu
-export function turnAllOn(recipe) {
+export function turnAllOn(recipe, ord) {
+    const vis = recipe.visible;
+    if (!vis) return null;
+    const own = switchRows(ord).filter((g) => g.offOwn).length;
+    const named = vis.mode === 'except' ? vis.keys.length - switchRows(ord).filter((g) => vis.keys.some((k) => keyText(k) === keyText(g.key))).length : 0;
+    return { patch: { visible: undefined }, count: Math.max(1, own + named) };
+}
+
+/**
+ * The entries that hold nothing: no name, no color, on a group that exists without them (a 0.8.2 entry that only kept a switch). They
+ * are inert: no mark, no Reset. The ids are `entryId`s.
+ */
+// export-unused-ok: the Cell Grouping panel drops them on its next write
+export function inertEntryIds(ord) {
+    return new Set(ord.all.filter((g) => g.inert).map((g) => entryId(g.entry)));
+}
+
+/** The recipe without its inert entries (`inertEntryIds`), the same object when there is none. */
+// export-unused-ok: the Cell Grouping panel drops them on its next write
+export function withoutInertEntries(recipe, ord) {
     const list = Array.isArray(recipe.groupOverrides) ? recipe.groupOverrides : [];
-    const count = list.filter((o) => o.off === true).length;
-    if (!count) return null;
-    return { patch: { groupOverrides: list.map((o) => (o.off === true ? withoutField(o, 'off') : o)) }, count };
+    if (!list.length || !ord) return recipe;
+    const ids = inertEntryIds(ord);
+    const kept = list.filter((o) => !(ids.has(entryId(o)) && !(typeof o.label === 'string' && o.label !== '') && !isColour(o.color)));
+    if (kept.length === list.length) return recipe;
+    const out = { ...recipe };
+    if (kept.length) out.groupOverrides = kept; else delete out.groupOverrides;
+    return out;
 }
 
 /** Entries of `groupOverrides` without the ones whose `entryId` is in `gone`, as a patch field (ids are unique in a normalised list). */
@@ -1231,9 +1299,10 @@ export function resetAll(recipe) {
     const p0 = recipe.partitionings.length === 1 ? recipe.partitionings[0] : null;
     const levelNames = p0 && p0.labels ? Object.keys(p0.labels).length : 0;
     const levelColours = p0 && p0.colors && isObject(p0.colors.overrides) ? Object.keys(p0.colors.overrides).length : 0;
-    const count = entries + (reset ? reset.count : 0) + levelNames + levelColours;
+    const count = entries + (reset ? reset.count : 0) + levelNames + levelColours + (recipe.visible ? 1 : 0);
     if (!count) return null;
-    const patch = { groupOverrides: undefined, ...(reset ? reset.patch : {}) };
+    // every group automatic again: every group on too (which groups are shown is saved with them)
+    const patch = { groupOverrides: undefined, visible: undefined, ...(reset ? reset.patch : {}) };
     if (levelNames || levelColours) {
         const parts = patch.partitionings || recipe.partitionings;
         patch.partitionings = parts.map((p, k) => (k === 0 ? withoutLevelSettings(p, null) : p));
@@ -1248,5 +1317,5 @@ export function resetAll(recipe) {
 // export-unused-ok: WP-C's bulk menu
 export function bulkActions(recipe, ord) {
     return { resetNames: resetGroupNames(recipe), resetColors: resetGroupColors(recipe), resetOrder: resetOrder(recipe),
-        resetAll: resetAll(recipe), dropEmpty: dropEmptyGroups(recipe, ord), freezeAll: freezeAll(recipe, ord, Infinity, { check: false }), turnAllOn: turnAllOn(recipe) };
+        resetAll: resetAll(recipe), dropEmpty: dropEmptyGroups(recipe, ord), freezeAll: freezeAll(recipe, ord, Infinity, { check: false }), turnAllOn: turnAllOn(recipe, ord) };
 }

@@ -251,10 +251,11 @@ test('an off row: its class, its mark, its title and the foot count; an inner gr
     const by = Object.fromEntries(rows.map((r) => [r.name, M.rowDecor(r, ctx)]));
     assert.equal(by.T.classes['cgg-row--off'], true);
     assert.equal('offMark' in by.T, false, 'the off mark is the eye now (eyeState)');
-    assert.equal(by.T.title, 'T: off, 12 cells left out of plots, counts and every rest; position 2 of 3 Custom: off.');
+    // off is not custom (operator, 2026-12-01): T is only off, U is custom by its name
+    assert.equal(by.T.title, 'T: off, 12 cells left out of plots, counts and every rest; position 2 of 3');
     assert.equal(by.B.classes['cgg-row--off'], false);
-    assert.deepEqual(M.footCounts(rows), { custom: 2, off: 1, empty: 0 });
-    assert.deepEqual(M.footItems(rows).map((i) => [i.id, i.count, i.text]), [['custom', 2, '2 custom'], ['off', 1, '1 off']]);
+    assert.deepEqual(M.footCounts(rows), { custom: 1, off: 1, empty: 0 });
+    assert.deepEqual(M.footItems(rows).map((i) => [i.id, i.count, i.text]), [['custom', 1, '1 custom'], ['off', 1, '1 off']]);
     const inner = M.rowDecor({ ...rows[0], off: true, offBy: ['Cell types'] }, ctx);
     assert.ok(inner.title.endsWith("Off in 'Cell types'. Turn it on there."), inner.title);
 });
@@ -321,18 +322,18 @@ const EYE = (r) => M.eyeState(r);
 test('eyeState: on, off by its own switch, off by another grouping only, both, the collected group, a row that is not a group', () => {
     const on = { key: ['c:A'], name: 'A', n: 5 };
     assert.deepEqual(EYE(on), { kind: 'on', icon: 'eye', pressed: true, enabled: true, always: false, next: true, by: [] });
-    const own = { ...on, off: true, entry: { off: true } };
+    const own = { ...on, off: true, offOwn: true };
     assert.deepEqual(EYE(own), { kind: 'off', icon: 'eye-slash', pressed: false, enabled: true, always: true, next: false, by: [] });
     const inherited = { ...on, off: true, offBy: ['Cell types'] };
     assert.deepEqual(EYE(inherited), { kind: 'inherited', icon: 'eye-slash', pressed: false, enabled: false, always: true, next: null, by: ['Cell types'] });
     const both = { ...own, offBy: ['Cell types'] };
     assert.deepEqual(EYE(both), { kind: 'off', icon: 'eye-slash', pressed: false, enabled: true, always: true, next: false, by: ['Cell types'] });
     assert.deepEqual(EYE({ key: ['small'], collected: true, name: 'Small groups' }), { kind: 'collected', icon: 'eye', pressed: true, enabled: false, always: false, next: null, by: [] });
-    assert.deepEqual(EYE({ collected: true, off: true, entry: { off: true }, key: ['x'] }).kind, 'collected', 'the collected test comes first');
+    assert.deepEqual(EYE({ collected: true, off: true, offOwn: true, key: ['x'] }).kind, 'collected', 'the collected test comes first');
     for (const r of [{ name: 'reason' }, { key: [] }, null, undefined]) assert.equal(EYE(r), null);
     // a 0-cell row follows its switch
     assert.equal(EYE({ ...on, n: 0, empty: true }).kind, 'on');
-    assert.equal(EYE({ ...on, n: 0, empty: true, off: true, entry: { off: true } }).kind, 'off');
+    assert.equal(EYE({ ...on, n: 0, empty: true, off: true, offOwn: true }).kind, 'off');
 });
 
 test('the eye\'s strings, exactly', async () => {
