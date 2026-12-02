@@ -342,3 +342,94 @@ def test_the_flake_ledger_adds_lists_and_reads_the_latest_status(gate, tmp_path,
     assert {"test", "commit", "level", "load", "log", "status", "ts"} <= set(row) and row["load"] == 55.2
     with pytest.raises(SystemExit):
         gate.add_flake("a::b", "c", "L1", status="maybe")
+
+
+# ---------------------------------------------------------------------------------------------- --cpu-throttle
+
+def _l2_tree(tree):
+    (tree / ".gate").mkdir()
+    (tree / ".gate" / "L2-plan.txt").write_text("annzarro/tests/browser/test_a.py::test_x\nannzarro/tests/core/test_c.py\n")
+
+
+class Argv(Fake):
+    def __call__(self, stage, cwd, env, log_path, cancel):
+        self.calls.append((stage.name, list(stage.argv), list(stage.pytest_base or [])))
+        os.makedirs(os.path.dirname(log_path), exist_ok=True)
+        Path(log_path).write_text("")
+        return 0
+
+
+def test_l2_throttle_reaches_the_browser_stage_only_and_is_recorded(gate, tree):
+    _l2_tree(tree)
+    fake, out = Argv({}), []
+    code, entry = gate.run_level("L2", str(tree), {"cpu_throttle": 4}, runner=fake, say=out.append)
+    stages = {c[0]: c for c in fake.calls}
+    for token in (["-p", "annzarro.tests.layers.cov_plugin"], ["--cpu-throttle", "4"]):
+        joined = " ".join(stages["browser"][1])
+        assert " ".join(token) in joined
+        assert " ".join(token) in " ".join(stages["browser"][2])        # a failed id is rerun under the same throttle
+    assert "--cpu-throttle" not in " ".join(stages["python"][1])
+    assert entry["cpu_throttle"] == 4 and gate.read_ledger()[-1]["cpu_throttle"] == 4
+    assert any("CPU THROTTLE 4" in line for line in out)
+
+
+def test_a_plain_l2_run_records_no_throttle(gate, tree):
+    _l2_tree(tree)
+    fake = Argv({})
+    _, entry = gate.run_level("L2", str(tree), {}, runner=fake, say=lambda *_: None)
+    assert "cpu_throttle" not in entry and "--cpu-throttle" not in " ".join(" ".join(c[1]) for c in fake.calls)
+
+
+@pytest.mark.parametrize("level", ["L1", "L3"])
+def test_l1_and_l3_refuse_the_throttle(gate, tree, level):
+    fake = Argv({})
+    with pytest.raises(SystemExit, match="L2 and rerun only"):
+        gate.run_level(level, str(tree), {"cpu_throttle": 4}, runner=fake, say=lambda *_: None, ledger=False)
+    assert fake.calls == []
+
+
+@pytest.mark.parametrize("level", ["L1", "L3"])
+def test_the_command_line_refuses_the_throttle_on_l1_and_l3(gate, tree, level, capsys):
+    with pytest.raises(SystemExit) as exc:
+        gate.main([level, str(tree), "--cpu-throttle", "4"])
+    assert exc.value.code == 2 and "L2 and rerun only" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("bad", ["1", "0.5", "-2", "abc", "nan"])
+def test_a_throttle_that_slows_nothing_is_refused(gate, tree, bad, capsys):
+    _l2_tree(tree)
+    with pytest.raises(SystemExit) as exc:
+        gate.main(["L2", str(tree), "--cpu-throttle", bad])
+    assert exc.value.code == 2 and "--cpu-throttle" in capsys.readouterr().err
+
+
+def test_l2_throttle_needs_a_browser_test(gate, tree):
+    (tree / ".gate").mkdir()
+    (tree / ".gate" / "L2-plan.txt").write_text("annzarro/tests/core/test_c.py\n")
+    with pytest.raises(SystemExit, match="no browser test"):
+        gate.run_level("L2", str(tree), {"cpu_throttle": 4}, runner=Argv({}), say=lambda *_: None, ledger=False)
+
+
+def test_rerun_throttle_is_passed_on_and_recorded(gate, tree):
+    fake, out = Argv({}), []
+    ids = ["annzarro/tests/browser/test_a.py::test_x"]
+    assert gate.cmd_rerun(str(tree), ids, 2, "L2", runner=fake, say=out.append, cpu_throttle=4) == 0
+    assert all(" ".join(["-p", "annzarro.tests.layers.cov_plugin", "--cpu-throttle", "4"]) in " ".join(c[1])
+               for c in fake.calls) and len(fake.calls) == 2
+    row = gate.read_ledger()[-1]
+    assert row["level"] == "rerun" and row["cpu_throttle"] == 4
+    assert any("CPU THROTTLE 4" in line for line in out)
+    gate.cmd_status(str(tree), say=out.append)
+    assert any("cpu_throttle=4" in line for line in out)
+
+
+def test_a_plain_rerun_has_no_throttle(gate, tree):
+    fake = Argv({})
+    gate.cmd_rerun(str(tree), ["annzarro/tests/browser/test_a.py::test_x"], 1, None, runner=fake, say=lambda *_: None)
+    assert "cpu_throttle" not in gate.read_ledger()[-1] and "--cpu-throttle" not in " ".join(fake.calls[0][1])
+
+
+def test_rerun_throttle_refuses_ids_with_no_browser_test(gate, tree):
+    with pytest.raises(SystemExit, match="none of the ids is a browser test"):
+        gate.cmd_rerun(str(tree), ["annzarro/tests/core/test_c.py"], 1, None, runner=Argv({}), say=lambda *_: None,
+                       cpu_throttle=4)

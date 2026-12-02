@@ -2,14 +2,20 @@
 """The layered-test gate: ``gate.py L1|L2|L3``, machine-neutral (CI calls it, the local shim wraps it).
 
     gate.py L1 [WORKTREE]            static, compile check, lint, Node suites, the L1 manifest's Python and browser tests
-    gate.py L2 [WORKTREE] [--repeat N] [--py39]   the tests in .gate/L2-plan.txt and .gate/L2-extra.txt
+    gate.py L2 [WORKTREE] [--repeat N] [--py39] [--cpu-throttle N]   the tests in .gate/L2-plan.txt and .gate/L2-extra.txt
     gate.py L3 [WORKTREE]            everything
     gate.py plan [WORKTREE] [--base REF] [--budget S] [--map FILE] [--declare WHY]   the L2 impact tests of this diff
                                      -> .gate/L2-plan.txt and a verdict (L2 SUFFICIENT or WIDE: reasons)
     gate.py map build --out FILE SHARD... build testmap.sqlite from per-test coverage records (layers/testmap.py)
     gate.py map pull SRC             install a map (.sqlite[.gz] or a CI run id) as testmap/<commit>.sqlite, repoint current
     gate.py map info [FILE]          age, tests not in the map, source lines changed since it
-    gate.py rerun IDS... [--repeat N] [--from LEVEL]
+    gate.py rerun IDS... [--repeat N] [--from LEVEL] [--cpu-throttle N]
+
+``--cpu-throttle N`` (N > 1; L2 and rerun only, never L1 or L3) slows every Chromium page N times through the
+pytest plugin ``annzarro.tests.layers.cov_plugin``. It is a targeted tool for diffs that touch layout restore, share
+links, panel-set open or the axis-change load path, not a default. The run header, the log and the ledger line
+(``cpu_throttle``) record N, so a throttled pass is never taken for a plain one.
+
     gate.py status [WORKTREE]        ledger lines for the current tree
     gate.py budget                   the measured L1 time check (median <= 480 s, p90 <= 600 s over the last 20 runs)
     gate.py l1 provisional --durations FILE   write the provisional L1 manifest from a durations recording
@@ -306,6 +312,25 @@ def unstable_ids(entries, root):
 
 # --------------------------------------------------------------------------------------------- stage definitions
 
+THROTTLE_PLUGIN = "annzarro.tests.layers.cov_plugin"
+
+
+def parse_throttle(value):
+    """N of ``--cpu-throttle N`` as a float above 1, or a ValueError naming the problem."""
+    try:
+        n = float(value)
+    except (TypeError, ValueError):
+        raise ValueError("--cpu-throttle needs a number above 1, got %r" % (value,))
+    if not n > 1 or n == float("inf"):
+        raise ValueError("--cpu-throttle needs a number above 1 (1 is off), got %s" % value)
+    return n
+
+
+def throttle_args(n):
+    """The pytest arguments that slow the browser N times (none when n is unset)."""
+    return ["-p", THROTTLE_PLUGIN, "--cpu-throttle", "%g" % n] if n else []
+
+
 def pytest_cmd(py, *extra):
     return [py, "-m", "pytest", "-q", "-rfE", "-p", "no:cacheprovider"] + list(extra)
 
@@ -424,9 +449,13 @@ def level_stages(level, root, config, options, py=None):
             base = pytest_cmd(py_exe)
             stages.append(Stage("python", "B", pytest_cmd(py_exe, "-n", str(py_w)) + python_ids + record,
                                 pytest_base=base))
+        throttle = throttle_args(options.get("cpu_throttle"))
+        if throttle and not browser_ids:
+            raise SystemExit("--cpu-throttle slows browser pages and the L2 list has no browser test")
         if browser_ids:
-            base = pytest_cmd(py_exe)
-            stages.append(Stage("browser", "A", pytest_cmd(py_exe, "-n", str(br_w), "--dist", lanes["browser"]["dist"])
+            base = pytest_cmd(py_exe, *throttle)       # a failed id is rerun alone under the same throttle
+            stages.append(Stage("browser", "A", pytest_cmd(py_exe, *(throttle + ["-n", str(br_w), "--dist",
+                                                                                  lanes["browser"]["dist"]]))
                                 + browser_ids + record, pytest_base=base))
     else:
         raise SystemExit("unknown level %s" % level)
@@ -470,6 +499,14 @@ def gate_env(root):
 def run_level(level, root, options=None, runner=subprocess_runner, say=say_now, ledger=True):
     """Run one level; returns (exit code, ledger entry)."""
     options = dict(options or {})
+    if options.get("cpu_throttle"):
+        if level != "L2":
+            raise SystemExit("--cpu-throttle is for L2 and rerun only: %s runs plain (a throttled L1 or L3 is not the gate)"
+                             % level)
+        try:
+            options["cpu_throttle"] = parse_throttle(options["cpu_throttle"])
+        except ValueError as exc:
+            raise SystemExit(str(exc))
     config = load_config(root)
     run_id = time.strftime("%Y%m%dT%H%M%S")
     logdir = os.path.join(root, ".gate", "runs", "%s-%s" % (run_id, level))
@@ -477,6 +514,9 @@ def run_level(level, root, options=None, runner=subprocess_runner, say=say_now, 
     head, diff = tree_id(root)
     started, load_start = time.time(), loadavg()
     say("gate %s on %s (%s, diff %s)" % (level, root, head[:10], diff))
+    if options.get("cpu_throttle"):
+        say("CPU THROTTLE %g: every browser page runs %gx slower; this is a throttled run, not a plain one"
+            % (options["cpu_throttle"], options["cpu_throttle"]))
     problems = preflight(root)
     results = []
     if problems:
@@ -501,6 +541,8 @@ def run_level(level, root, options=None, runner=subprocess_runner, say=say_now, 
                  skipped=[r.name for r in results if r.status == SKIP])
     if options.get("repeat"):
         entry["repeat"] = options["repeat"]
+    if options.get("cpu_throttle"):
+        entry["cpu_throttle"] = options["cpu_throttle"]
     if ledger:
         append_ledger(entry)
     report(level, results, wall, say)
@@ -529,7 +571,16 @@ def report(level, results, wall, say):
 
 # ------------------------------------------------------------------------------------------ rerun, status, budget
 
-def cmd_rerun(root, ids, repeat, origin, runner=subprocess_runner, say=say_now):
+def cmd_rerun(root, ids, repeat, origin, runner=subprocess_runner, say=say_now, cpu_throttle=None):
+    if cpu_throttle:
+        try:
+            cpu_throttle = parse_throttle(cpu_throttle)
+        except ValueError as exc:
+            raise SystemExit(str(exc))
+        if not any(is_browser(i) for i in ids):
+            raise SystemExit("--cpu-throttle slows browser pages and none of the ids is a browser test")
+        say("CPU THROTTLE %g: every browser page runs %gx slower; this is a throttled run, not a plain one"
+            % (cpu_throttle, cpu_throttle))
     env = gate_env(root)
     logdir = os.path.join(root, ".gate", "runs", "%s-rerun" % time.strftime("%Y%m%dT%H%M%S"))
     os.makedirs(logdir, exist_ok=True)
@@ -539,14 +590,14 @@ def cmd_rerun(root, ids, repeat, origin, runner=subprocess_runner, say=say_now):
     for n in range(repeat):
         browser = any(is_browser(i) for i in ids)
         extra = ["-n", str(config["lanes"]["browser"]["workers"] if browser else 1)] if len(ids) > 1 else []
-        stage = Stage("rerun", "B", pytest_cmd(py) + extra + list(ids))
+        stage = Stage("rerun", "B", pytest_cmd(py, *throttle_args(cpu_throttle)) + extra + list(ids))
         rc = runner(stage, root, env, os.path.join(logdir, "rerun%d.log" % n), threading.Event())
         passed += rc == 0
         say("run %d of %d: %s" % (n + 1, repeat, "pass" if rc == 0 else "FAIL"))
     head, diff = tree_id(root)
     append_ledger(dict(ts=time.strftime("%Y-%m-%dT%H:%M:%S"), level="rerun", origin=origin, worktree=root, head=head,
                        diff=diff, ids=list(ids), repeat=repeat, passed=passed,
-                       result=PASS if passed == repeat else FAIL))
+                       result=PASS if passed == repeat else FAIL, **({"cpu_throttle": cpu_throttle} if cpu_throttle else {})))
     say("%d of %d runs passed%s" % (passed, repeat, "" if passed == repeat else "  (not green: a flake suspect that fails"
                                                     " is a race until shown otherwise)"))
     return 0 if passed == repeat else 1
@@ -560,6 +611,8 @@ def cmd_status(root, say=say_now):
         stages = " ".join("%s=%s" % (s["name"], s["status"]) for s in r.get("stages", []))
         extra = "wall=%ss manifest=%s %s" % (r["wall"], r.get("manifest"), stages) if "wall" in r else \
             "%s x%s passed %s" % (",".join(r.get("ids", [])), r.get("repeat"), r.get("passed"))
+        if r.get("cpu_throttle"):
+            extra += " cpu_throttle=%g" % r["cpu_throttle"]
         say("%s %s %s %s" % (r["ts"], r["level"], r["result"], extra))
     return 0 if rows else 1
 
@@ -809,11 +862,15 @@ def main(argv=None):
         p.add_argument("worktree", nargs="?")
         p.add_argument("--repeat", type=int, default=None)
         p.add_argument("--py39", action="store_true")
+        p.add_argument("--cpu-throttle", type=float, default=None, metavar="N",
+                       help="L2 only: slow every browser page N times (N > 1); recorded in the log and the ledger")
     p = sub.add_parser("rerun")
     p.add_argument("ids", nargs="+")
     p.add_argument("--repeat", type=int, default=1)
     p.add_argument("--from", dest="origin", default=None)
     p.add_argument("--worktree")
+    p.add_argument("--cpu-throttle", type=float, default=None, metavar="N",
+                   help="slow every browser page N times (N > 1); recorded in the log and the ledger")
     for name in ("status", "budget"):
         p = sub.add_parser(name)
         p.add_argument("worktree", nargs="?")
@@ -845,10 +902,23 @@ def main(argv=None):
     p.add_argument("--worktree")
     args = parser.parse_args(argv)
     if args.cmd in ("L1", "L2", "L3"):
-        code, _ = run_level(args.cmd, resolve_root(args.worktree), dict(repeat=args.repeat, py39=args.py39))
+        if args.cpu_throttle is not None and args.cmd != "L2":
+            parser.error("--cpu-throttle is for L2 and rerun only: %s runs plain" % args.cmd)
+        if args.cpu_throttle is not None:
+            try:
+                parse_throttle(args.cpu_throttle)
+            except ValueError as exc:
+                parser.error(str(exc))
+        code, _ = run_level(args.cmd, resolve_root(args.worktree),
+                            dict(repeat=args.repeat, py39=args.py39, cpu_throttle=args.cpu_throttle))
         return code
     if args.cmd == "rerun":
-        return cmd_rerun(resolve_root(args.worktree), args.ids, args.repeat, args.origin)
+        if args.cpu_throttle is not None:
+            try:
+                parse_throttle(args.cpu_throttle)
+            except ValueError as exc:
+                parser.error(str(exc))
+        return cmd_rerun(resolve_root(args.worktree), args.ids, args.repeat, args.origin, cpu_throttle=args.cpu_throttle)
     if args.cmd == "status":
         return cmd_status(resolve_root(args.worktree))
     if args.cmd == "budget":
