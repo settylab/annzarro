@@ -60,8 +60,34 @@ function sequential(n, name) {
     }
 }
 
-/** The colour of the level at `i` among `n`, from `colours` (which has at most GROUP_COLOURS), repeating. */
+/** The colour at colour index `i`, repeating by the 64 colour groups past the palette. */
 const at = (colours, i) => colours[i % colours.length];
+
+/**
+ * The colour index of each plain level (design 3.2): fixed by what the level is, never by its rank among the levels
+ * shown. A table's in is 0 and out 1; a category is its position in the column's stored category list; a boolean is false
+ * 0, true 1; a level with no stored list (a number split by its values, text, a grouping's group) is its place among the
+ * levels the server lists. Reserved levels are not in `plain`, so they never take a step.
+ * @returns {{index: Map<string, number>, total: number}} `total`: the number of colour steps the column has
+ */
+function levelIndexes(info, plain) {
+    const cats = info && Array.isArray(info.categories) ? info.categories : null;
+    const position = cats ? new Map(cats.map((id, i) => [id, i])) : null;
+    const index = new Map();
+    let step = 0;
+    let top = 0;
+    for (const id of plain) {
+        let k;
+        if (id === RESERVED.in) k = 0;
+        else if (id === RESERVED.out) k = 1;
+        else if (position && position.has(id)) k = position.get(id);
+        else if (info && info.boolean && (id === 'c:false' || id === 'c:true')) k = id === 'c:true' ? 1 : 0;
+        else k = (position ? cats.length : 0) + step++;
+        index.set(id, k);
+        top = Math.max(top, k + 1);
+    }
+    return { index, total: Math.max(top, cats ? cats.length : 0) };
+}
 
 /**
  * The colour of each level of a factor.
@@ -77,17 +103,19 @@ export function factorColours(partitioning, info, levels) {
     const plain = ids.filter((id) => !isReserved(id));
     const binned = !!part.binning;
     const out = new Map();
-    const cap = Math.min(plain.length, GROUP_COLOURS);
     let colours = null;
     if (binned) {
         colours = sequential(plain.length, spec.palette && spec.palette !== 'default' ? spec.palette : SEQUENTIAL);
         plain.forEach((id, i) => out.set(id, colours[i]));
     } else {
-        colours = named(cap, spec.palette) || groupColours(cap);
+        const { index, total } = levelIndexes(info, plain);
+        // a sampled palette is sampled over the column's full category count, never over the levels shown
+        const steps = Math.min(Math.max(total, plain.length), GROUP_COLOURS);
+        colours = named(steps, spec.palette) || groupColours(steps);
         const dataset = spec.palette ? null : (info && isObject(info.colors) ? info.colors : null);
         const given = dataset ? plain.filter((id) => dataset[id] !== undefined) : [];
         const usable = !!dataset && given.length > 0 && given.every((id) => valid(dataset[id]));
-        plain.forEach((id, i) => out.set(id, usable && valid(dataset[id]) ? dataset[id] : at(colours, i)));
+        plain.forEach((id) => out.set(id, usable && valid(dataset[id]) ? dataset[id] : at(colours, index.get(id))));
     }
     if (isObject(spec.overrides)) {
         for (const id of plain) if (valid(spec.overrides[id])) out.set(id, spec.overrides[id]);

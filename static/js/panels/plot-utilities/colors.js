@@ -1,4 +1,4 @@
-import { paletteColours, isCategoricalPalette } from '../../utils/palettes.js';
+import { paletteColours, isCategoricalPalette, extendedColours } from '../../utils/palettes.js';
 
 /**
  * Generates an array of `n` colors based on a specified colormap or strategy.
@@ -11,7 +11,7 @@ import { paletteColours, isCategoricalPalette } from '../../utils/palettes.js';
  * - Custom colormap functions that generate colors dynamically.
  * 
  * If the requested number of colors exceeds the available colors in a discrete colormap,
- * the colors will be recycled to fulfill the request.
+ * it continues with generated colors (utils/palettes.js), so no color repeats before 64.
  * 
  * @param {number} n - Number of colors to generate.
  * @param {string|function} colormap - Name of the colormap (required: no caller may fall into another default by omission),
@@ -80,9 +80,8 @@ export function generateDiscreteColors(n, colormap, reverse = false) {
 
     const colormapData = discreteColormaps[colormap];
     if (colormapData) {
-        let colors = n <= colormapData.length
-            ? colormapData.slice(0, n)
-            : Array.from({ length: n }, (_, i) => colormapData[i % colormapData.length]);
+        // past its own colours a palette goes on with generated ones, it never repeats (utils/palettes.js)
+        let colors = extendedColours(colormap, colormapData, n);
         return reverse ? colors.reverse() : colors;
     }
 

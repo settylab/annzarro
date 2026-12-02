@@ -110,6 +110,20 @@ function continuation(palette, count) {
 }
 
 /**
+ * The first `n` colours of a stock discrete palette (Set1, tab10, ...): its own, then the same generated continuation as
+ * the registry's palettes, so a palette with fewer colours than levels never repeats one before 64.
+ * @param {string} name - the palette's name, the key of the continuation
+ * @param {string[]} own - its colours
+ * @param {number} n
+ * @returns {string[]}
+ */
+export function extendedColours(name, own, n) {
+    const count = Math.max(0, Math.floor(n) || 0);
+    if (count <= own.length) return own.slice(0, count);
+    return own.concat(continuation({ id: 'named:' + name, colours: own, skip: true }, count - own.length).slice(0, count - own.length));
+}
+
+/**
  * The first `n` colours of a palette, continued past its own colours by the generated ones (never repeating).
  * An id this build does not know gives the default's colours.
  * @param {string} id
