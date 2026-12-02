@@ -46,7 +46,7 @@ def test_the_button_ctrl_o_and_the_welcome_screen_open_it_and_focus_lands_in_sea
     assert page.inner_text("#dataset-browser-title") == "Open a dataset"
     assert page.get_attribute(BROWSER, "role") == "dialog" and page.get_attribute(BROWSER, "aria-modal") == "true"
     close_browser(page)
-    page.wait_for_function("document.activeElement && document.activeElement.id === 'dataset-button'", timeout=5_000)   # Escape returns focus to the button
+    page.wait_for_function("() => document.activeElement && document.activeElement.id === 'dataset-button'", timeout=5_000)   # Escape returns focus to the button
     open_browser(page, shortcut=True)                       # Cmd/Ctrl+O from anywhere
     close_browser(page)
     page.focus("#focused-gene")
@@ -57,7 +57,7 @@ def test_the_button_ctrl_o_and_the_welcome_screen_open_it_and_focus_lands_in_sea
     # the welcome screen offers the same, and (here) says there is no dataset to open yet
     page.click(".welcome-open-dataset .welcome-browse")
     page.locator(BROWSER).wait_for(state="visible")
-    page.wait_for_function("document.activeElement && document.activeElement.id === 'dsb-search'")
+    page.wait_for_function("() => document.activeElement && document.activeElement.id === 'dsb-search'")
     close_browser(page)
     assert not session.errors, session.errors
 
@@ -68,7 +68,7 @@ def test_ctrl_o_works_from_a_text_field_and_ctrl_shift_l_loads_a_panel_set_inste
     page = s.page
     try:
         open_dataset(page, os.path.join(data, "short.zarr"))
-        page.wait_for_function("!document.getElementById('focused-gene').disabled", timeout=30_000)
+        page.wait_for_function("() => !document.getElementById('focused-gene').disabled", timeout=30_000)
         page.focus("#focused-gene")
         open_browser(page, shortcut=True)
         close_browser(page)
@@ -76,7 +76,7 @@ def test_ctrl_o_works_from_a_text_field_and_ctrl_shift_l_loads_a_panel_set_inste
         page.locator("body").click(position={"x": 5, "y": 600})
         page.keyboard.press("Control+Shift+L")
         page.locator("#session-modal").wait_for(state="visible", timeout=10_000)
-        page.wait_for_function("document.querySelector('#session-modal').contains(document.activeElement)", timeout=10_000)
+        page.wait_for_function("() => document.querySelector('#session-modal').contains(document.activeElement)", timeout=10_000)
         assert page.inner_text("#session-modal-title") == "Load Panel Set"
         page.keyboard.press("Escape")
         page.locator("#session-modal").wait_for(state="hidden")
@@ -138,7 +138,7 @@ def test_regex_toggle_and_invalid_regex(session):
     assert _names(page) == [], "literal text: no match"
     page.click("#dsb-regex")
     assert page.get_attribute("#dsb-regex", "aria-pressed") == "true"
-    page.wait_for_function("document.querySelectorAll('#dsb-table tbody tr[data-kind=store]').length === 1")
+    page.wait_for_function("() => document.querySelectorAll('#dsb-table tbody tr[data-kind=store]').length === 1")
     assert _names(page) == ["short.zarr"]
     page.fill("#dsb-search", "(")
     assert "Invalid regular expression" in page.inner_text("#dsb-search-error")
@@ -204,7 +204,7 @@ def test_enter_in_search_opens_the_first_store_and_cmd_o_type_enter_is_the_old_c
     try:
         page.keyboard.press("Control+o")
         page.locator(BROWSER).wait_for(state="visible")
-        page.wait_for_function("document.activeElement && document.activeElement.id === 'dsb-search'")
+        page.wait_for_function("() => document.activeElement && document.activeElement.id === 'dsb-search'")
         page.keyboard.type("other_small")
         page.keyboard.press("Enter")
         wait_for_open(page, "other_small.zarr")
@@ -305,16 +305,16 @@ def test_sorting_by_a_header_button_sets_aria_sort_and_the_server_sorts_name_and
     requests = []
     page.on("request", lambda r: requests.append(r.url) if "/datasets/folder" in r.url else None)
     page.click(".dsb-sort[data-sort='name']")                  # a column the server sorts: sorted before paging
-    page.wait_for_function("document.querySelector(\"#dsb-table th:has(.dsb-sort[data-sort='name'])\").getAttribute('aria-sort') === 'descending'")
+    page.wait_for_function("() => document.querySelector(\"#dsb-table th:has(.dsb-sort[data-sort='name'])\").getAttribute('aria-sort') === 'descending'")
     assert requests and "sort=name" in requests[-1] and "order=desc" in requests[-1], requests
     names = [n for n in _names(page) if not n.startswith("broken")]
     assert names == sorted(names, key=str.lower, reverse=True)
     page.click(".dsb-sort[data-sort='modified']")
-    page.wait_for_function("document.querySelector(\"#dsb-table th:has(.dsb-sort[data-sort='modified'])\").getAttribute('aria-sort') === 'descending'")
+    page.wait_for_function("() => document.querySelector(\"#dsb-table th:has(.dsb-sort[data-sort='modified'])\").getAttribute('aria-sort') === 'descending'")
     assert "sort=modified" in requests[-1] and "order=desc" in requests[-1], requests
     n = len(requests)
     page.click(".dsb-sort[data-sort='cells']")                  # a column only the rows loaded can sort: no new request
-    page.wait_for_function("document.querySelector(\"#dsb-table th:has(.dsb-sort[data-sort='cells'])\").getAttribute('aria-sort') === 'descending'")
+    page.wait_for_function("() => document.querySelector(\"#dsb-table th:has(.dsb-sort[data-sort='cells'])\").getAttribute('aria-sort') === 'descending'")
     page.wait_for_timeout(300)
     assert len(requests) == n
     assert sort("modified") == "none"
@@ -336,7 +336,7 @@ def test_filters_by_format_cells_modified_and_unreadable(server):
         assert _names(page) == [], "no store is an .h5ad file here"
         assert any(r.endswith("/projects") for r in browser_rows(page)), "a folder has no format: it stays, to go into"
         page.fill("#dsb-search", "short")
-        page.wait_for_function("/No dataset matches the search and filters\\./.test(document.querySelector('#dsb-table-wrap').innerText)", timeout=10_000)
+        page.wait_for_function("() => /No dataset matches the search and filters\\./.test(document.querySelector('#dsb-table-wrap').innerText)", timeout=10_000)
         page.fill("#dsb-search", "")
         page.select_option("#dsb-filter-format", "")
         assert len(browser_rows(page)) == everything
@@ -432,11 +432,11 @@ def test_two_thousand_stores_page_in_sort_among_those_loaded_and_search_stays_qu
         assert page.locator(f"{ROW}").count() == 500, "the 500 of the first page are all shown"
         assert "1500 not shown" in page.inner_text("#dsb-table-wrap .dsb-more")
         page.click("#dsb-table-wrap .dsb-more")
-        page.wait_for_function("document.querySelectorAll('#dsb-table tbody tr').length === 600", timeout=20_000)
+        page.wait_for_function("() => document.querySelectorAll('#dsb-table tbody tr').length === 600", timeout=20_000)
         # a column only the rows loaded can sort says so
         page.click(".dsb-sort[data-sort='cells']")
-        page.wait_for_function("/Sorted among \\d+ loaded/.test(document.querySelector('#dsb-table-wrap').innerText)")
-        page.wait_for_function("/sorted among 1000 loaded/.test(document.querySelector('#dsb-status').innerText)", timeout=10_000)
+        page.wait_for_function("() => /Sorted among \\d+ loaded/.test(document.querySelector('#dsb-table-wrap').innerText)")
+        page.wait_for_function("() => /sorted among 1000 loaded/.test(document.querySelector('#dsb-status').innerText)", timeout=10_000)
         t0 = time.time()
         page.fill("#dsb-search", "store_1999")
         browser_row(page, "store_1999.zarr").wait_for(timeout=10_000)
@@ -551,7 +551,7 @@ def test_a_first_visit_and_a_link_record_no_recent_but_a_choice_does(server):
         choose = lambda suffix: (open_browser(s.page), browser_row(s.page, suffix).first.locator(".dsb-name").click())
         choose("other_small.zarr")
         wait_for_open(s.page, "other_small.zarr")
-        s.page.wait_for_function(f"localStorage.getItem({RECENTS_KEY}) !== null", timeout=30_000)
+        s.page.wait_for_function(f"() => localStorage.getItem({RECENTS_KEY}) !== null", timeout=30_000)
         recent = s.page.evaluate(f"JSON.parse(localStorage.getItem({RECENTS_KEY}))")[0]
         assert recent["path"].endswith("other_small.zarr") and recent["label"] == "other_small.zarr" and recent["openedAt"] > 0
     finally:
@@ -566,7 +566,7 @@ def test_recents_show_a_store_in_a_subfolder_and_grey_one_that_is_gone(server):
     try:
         deep = os.path.join(data, "projects", "liver", "deep_store.zarr")
         open_dataset(page, deep)                                   # a user choice: recorded
-        page.wait_for_function(f"localStorage.getItem({RECENTS_KEY}) !== null", timeout=30_000)
+        page.wait_for_function(f"() => localStorage.getItem({RECENTS_KEY}) !== null", timeout=30_000)
         assert page.evaluate(f"JSON.parse(localStorage.getItem({RECENTS_KEY}))")[0]["label"] == "projects/liver/deep_store.zarr"
         gone = os.path.join(data, "removed_since.zarr")
         page.evaluate(f"""() => {{
@@ -593,7 +593,7 @@ def test_recents_are_kept_per_signed_in_user(hosted_server):
         s = Session(base, login=(user, password))
         try:
             open_dataset(s.page, os.path.join(data, "short.zarr"))
-            s.page.wait_for_function("Object.keys(localStorage).some(k => k.startsWith('annzarro.recents:'))", timeout=30_000)
+            s.page.wait_for_function("() => Object.keys(localStorage).some(k => k.startsWith('annzarro.recents:'))", timeout=30_000)
             keys[user] = s.page.evaluate(RECENT_KEYS)
         finally:
             s.close()
@@ -611,10 +611,10 @@ def test_pins_are_kept_per_user_listed_under_pinned_and_unpinned_again(server):
         page.wait_for_selector("#dsb-details-pin")
         assert page.inner_text("#dsb-details-pin") == "Pin" and page.get_attribute("#dsb-details-pin", "aria-pressed") == "false"
         page.click("#dsb-details-pin")
-        page.wait_for_function(f"localStorage.getItem({PINS_KEY}) !== null")
+        page.wait_for_function(f"() => localStorage.getItem({PINS_KEY}) !== null")
         pins = page.evaluate(f"JSON.parse(localStorage.getItem({PINS_KEY}))")
         assert [p["path"] for p in pins] == [os.path.join(data, "other_small.zarr")] and pins[0]["label"] == "other_small.zarr"
-        page.wait_for_function("document.querySelector('#dsb-details-pin').textContent === 'Unpin'")
+        page.wait_for_function("() => document.querySelector('#dsb-details-pin').textContent === 'Unpin'")
         assert page.locator(f"{ROW}[data-path$='other_small.zarr'] .dsb-pinned").count() == 1
         assert page.inner_text("#dsb-places [data-place='pinned'] .dsb-place-count") == "1"
         page.click("#dsb-places [data-place='pinned']")
@@ -627,7 +627,7 @@ def test_pins_are_kept_per_user_listed_under_pinned_and_unpinned_again(server):
         assert browser_rows(page) == [os.path.join(data, "other_small.zarr")]
         browser_row(page, "other_small.zarr").locator("td").first.click()
         page.click("#dsb-details-pin")
-        page.wait_for_function(f"JSON.parse(localStorage.getItem({PINS_KEY})).length === 0")
+        page.wait_for_function(f"() => JSON.parse(localStorage.getItem({PINS_KEY})).length === 0")
         assert "Nothing pinned" in page.inner_text("#dsb-table-wrap")
         assert not s.errors, s.errors
     finally:
@@ -699,7 +699,7 @@ def test_the_welcome_screen_lists_recents_and_opens_one(server):
         page.wait_for_selector(".welcome-open-dataset[data-recents='ready'] .welcome-recent:not([disabled])", timeout=10_000)
         page.locator(".welcome-open-dataset .welcome-recent").first.click()
         wait_for_open(page, "short.zarr")
-        page.wait_for_function("document.querySelectorAll('.welcome-open-dataset').length === 0", timeout=10_000)
+        page.wait_for_function("() => document.querySelectorAll('.welcome-open-dataset').length === 0", timeout=10_000)
         assert not s.errors, s.errors
     finally:
         s.close()
@@ -751,7 +751,7 @@ def test_the_tab_is_titled_with_the_open_dataset(server):
     s = Session(base)
     try:
         open_dataset(s.page, os.path.join(data, "projects", "lung", "lung_v2.zarr"))
-        s.page.wait_for_function("document.title === 'lung_v2.zarr \\u00b7 AnnZarro'", timeout=10_000)
+        s.page.wait_for_function("() => document.title === 'lung_v2.zarr \\u00b7 AnnZarro'", timeout=10_000)
     finally:
         s.close()
 
@@ -909,7 +909,7 @@ def test_details_show_the_metadata_first_then_the_check_for_a_local_store(server
         details = page.inner_text("#dsb-details")
         assert "short.zarr" in details and "200" in details and "zarr format" in details, details
         assert page.locator("#dsb-details .dsb-key").count() >= 3, "obs and obsm keys as chips"
-        page.wait_for_function("document.querySelector('#dsb-check') && /Checking/.test(document.querySelector('#dsb-check').textContent)", timeout=10_000)
+        page.wait_for_function("() => document.querySelector('#dsb-check') && /Checking/.test(document.querySelector('#dsb-check').textContent)", timeout=10_000)
         page.wait_for_function("() => true")
         deadline = time.time() + 10
         while not held and time.time() < deadline:
@@ -917,7 +917,7 @@ def test_details_show_the_metadata_first_then_the_check_for_a_local_store(server
         assert held, "the check was asked for on its own, after the metadata"
         release.append(True)
         held[0].continue_()
-        page.wait_for_function("document.querySelector('#dsb-check') && /no chunking problems|nothing found|Store check/.test(document.querySelector('#dsb-check').textContent)", timeout=20_000)
+        page.wait_for_function("() => document.querySelector('#dsb-check') && /no chunking problems|nothing found|Store check/.test(document.querySelector('#dsb-check').textContent)", timeout=20_000)
         assert page.locator("#dsb-check-run").count() == 0, "no button for a local store"
         # Pin / Copy path / Open
         assert page.locator("#dsb-details-pin").count() == 1 and page.locator("#dsb-details-copy").count() == 1
@@ -964,7 +964,7 @@ def test_the_details_actions_never_move_while_the_details_and_the_check_arrive(s
         for route in held:
             route.continue_()
         page.wait_for_selector("#dsb-details .dsb-key", timeout=10_000)
-        page.wait_for_function("document.querySelector('#dsb-check') && !/Checking/.test(document.querySelector('#dsb-check').textContent)", timeout=20_000)
+        page.wait_for_function("() => document.querySelector('#dsb-check') && !/Checking/.test(document.querySelector('#dsb-check').textContent)", timeout=20_000)
         assert _boxes(page) == before, "they did not move"
         # an unreadable store: the same row of buttons, Open disabled
         page.unroute("**/api/v1/datasets/details*")
@@ -1097,7 +1097,7 @@ def test_a_remote_store_gets_a_check_button_and_its_check_only_on_a_click(server
         assert all("check=0" in c for c in calls), "a remote store is never checked on its own"
         assert page.locator("#dsb-details .dsb-key").count() == 0, "a remote store lists no keys"
         page.click("#dsb-check-run")
-        page.wait_for_function("document.querySelector('#dsb-check') && /X is chunked by cells only/.test(document.querySelector('#dsb-check').textContent)")
+        page.wait_for_function("() => document.querySelector('#dsb-check') && /X is chunked by cells only/.test(document.querySelector('#dsb-check').textContent)")
         assert any("check=1" in c for c in calls)
         link = page.locator("#dsb-check a")
         assert link.get_attribute("href").endswith("chunking.html") and link.get_attribute("rel") == "noopener"
@@ -1115,7 +1115,7 @@ def test_a_check_that_ran_out_of_its_budget_says_so_and_h5ad_needs_none(server):
     try:
         open_browser(page)
         browser_row(page, "remote.zarr").locator("td").first.click()
-        page.wait_for_function("document.querySelector('#dsb-check') && /Checked part of the store in 1.5 s/.test(document.querySelector('#dsb-check').textContent)", timeout=10_000)
+        page.wait_for_function("() => document.querySelector('#dsb-check') && /Checked part of the store in 1.5 s/.test(document.querySelector('#dsb-check').textContent)", timeout=10_000)
     finally:
         s.close()
     h5 = dict(REMOTE_DETAILS, remote=False, format="h5ad", store_check={"ran": False, "reason": "h5ad", "note": "An .h5ad file is read whole; no chunk check applies."})
@@ -1124,7 +1124,7 @@ def test_a_check_that_ran_out_of_its_budget_says_so_and_h5ad_needs_none(server):
     try:
         open_browser(page)
         browser_row(page, "remote.zarr").locator("td").first.click()
-        page.wait_for_function("document.querySelector('#dsb-check') && /read whole/.test(document.querySelector('#dsb-check').textContent)", timeout=10_000)
+        page.wait_for_function("() => document.querySelector('#dsb-check') && /read whole/.test(document.querySelector('#dsb-check').textContent)", timeout=10_000)
         assert page.locator("#dsb-check-run").count() == 0
     finally:
         s.close()
@@ -1234,20 +1234,20 @@ def test_the_desktop_app_adds_open_file_or_folder_to_the_browser_and_the_welcome
         assert page.locator("[id^='dsb-open-native-']").count() == 0
         # cancelled in the native dialog: nothing opens, the browser stays
         page.click("#dsb-open-native")
-        page.wait_for_function("window.__calls.length === 1")
+        page.wait_for_function("() => window.__calls.length === 1")
         assert page.evaluate("window.__calls") == [None]
         assert page.locator(BROWSER).is_visible() and dataset_path(page) is None
         # a path picked there opens, and the app is told (proxy icon, recent documents)
         page.evaluate("p => { window.__nativePick = p; }", os.path.join(data, "short.zarr"))
         page.click("#dsb-open-native")
         wait_for_open(page, "short.zarr")
-        page.wait_for_function("window.__opened.length > 0")
+        page.wait_for_function("() => window.__opened.length > 0")
         assert page.evaluate("window.__opened.at(-1)") == os.path.join(data, "short.zarr")
         # the page's entry point for the app's menu, drops and the OS
         result = page.evaluate("(p) => window.annzarro.openDataset(p)", os.path.join(data, "other_small.zarr"))
         assert result["ok"] is True
         assert page.title().startswith("other_small.zarr")
-        page.wait_for_function("window.__opened.at(-1).endsWith('other_small.zarr')")
+        page.wait_for_function("() => window.__opened.at(-1).endsWith('other_small.zarr')")
         assert not s.errors, s.errors
     finally:
         s.close()
@@ -1261,7 +1261,7 @@ def test_the_desktop_app_adds_open_file_or_folder_to_the_browser_and_the_welcome
         assert page.inner_text("#dsb-open-native-zarr").strip() == "Open .zarr Folder\u2026"
         page.click("#dsb-open-native-zarr")
         page.click("#dsb-open-native")
-        page.wait_for_function("window.__calls.length === 2")
+        page.wait_for_function("() => window.__calls.length === 2")
         assert page.evaluate("window.__calls") == ["zarr", "h5ad"]
     finally:
         s.close()
@@ -1277,7 +1277,7 @@ def test_the_app_menu_opens_the_browser_on_a_folder_and_can_show_a_message(serve
             document.dispatchEvent(e); return e.defaultPrevented; }""")
         assert handled is False
         page.locator(BROWSER).wait_for(state="visible")
-        page.wait_for_function("document.activeElement && document.activeElement.id === 'dsb-search'")
+        page.wait_for_function("() => document.activeElement && document.activeElement.id === 'dsb-search'")
         close_browser(page)
         folder = os.path.join(data, "projects", "lung")
         handled = page.evaluate("""(p) => { const e = new CustomEvent('annzarro:open-dataset-browser', {cancelable: true, detail: {path: p}});
@@ -1285,7 +1285,7 @@ def test_the_app_menu_opens_the_browser_on_a_folder_and_can_show_a_message(serve
         assert handled is True
         browser_row(page, "lung_v2.zarr").wait_for(timeout=15_000)
         assert "lung" in page.inner_text("#dsb-crumbs")
-        page.wait_for_function("document.activeElement && document.activeElement.id === 'dsb-search'")
+        page.wait_for_function("() => document.activeElement && document.activeElement.id === 'dsb-search'")
         close_browser(page)
         # a message for the app (a refused drop): shown as a toast, true when shown
         assert page.evaluate("window.annzarro.notify('AnnZarro opens .zarr folders and .h5ad files', {level: 'warning'})") is True

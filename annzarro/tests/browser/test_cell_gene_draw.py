@@ -114,7 +114,7 @@ def page(root):
             problems = []
             page.on("pageerror", lambda e: problems.append(f"pageerror: {e}"))
             page.goto(root)
-            page.wait_for_function("typeof Plotly !== 'undefined'")
+            page.wait_for_function("() => typeof Plotly !== 'undefined'")
             page.problems = problems
             yield page
         finally:

@@ -100,7 +100,7 @@ def run(browser, root, direction, reduced):
         step("split", lambda: page.locator(f".tile[data-tile-id] .tile-split-{direction}").first.click())
         step("choose", lambda: page.locator(
             ".split-pane > .tile-selector .panel-type-option[data-type='cell-plot']").first.click(),
-            "document.querySelectorAll('.tile[data-tile-id] .js-plotly-plot').length >= 2")
+            "() => document.querySelectorAll('.tile[data-tile-id] .js-plotly-plot').length >= 2")
         step("close", lambda: page.locator(".tile[data-tile-id] .tile-close").last.click())
         assert not errors, errors
         return steps

@@ -80,7 +80,7 @@ def _draw(browser, root, **args):
     try:
         page.route("**/blank.html", lambda route: route.fulfill(body=PAGE, content_type="text/html"))
         page.goto(root + "/blank.html")
-        page.wait_for_function("typeof Plotly !== 'undefined'")
+        page.wait_for_function("() => typeof Plotly !== 'undefined'")
         return page.evaluate(BUILD, args)
     finally:
         page.close()

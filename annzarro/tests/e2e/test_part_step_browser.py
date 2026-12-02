@@ -176,7 +176,7 @@ class _Page:
 
     def wait_part(self, part, points=None, timeout=60_000):
         """The box says `part` (1-based) and the plot shows that part's points."""
-        self.page.wait_for_function(f"document.querySelector('#subset-part-input').value === '{part}'", timeout=timeout)
+        self.page.wait_for_function(f"() => document.querySelector('#subset-part-input').value === '{part}'", timeout=timeout)
         want = points if points is not None else (N_PART if part < 4 else N_CELLS - 3 * N_PART)
         self.page.wait_for_function(
             f"(id) => ({STATE})(id).n === {want} && !document.querySelector('.subset-loading-pill')"

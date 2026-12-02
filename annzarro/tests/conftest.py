@@ -298,3 +298,31 @@ class _BrowsesLikeAPage(FlaskClient):
 @pytest.fixture(autouse=True)
 def _browser_like_test_client(monkeypatch):
     monkeypatch.setattr(Flask, "test_client_class", _BrowsesLikeAPage)
+
+
+# ---- wait_for_function under the app page's script-src 'self' (no 'unsafe-eval') ----------------------------------------------
+#
+# Playwright checks a wait_for_function predicate once through the protocol, which the page's policy does not govern, and then
+# polls it inside the page. A string that is a plain expression ("document.title === 'x'") is run there with eval(), which the
+# policy refuses: the call passes when the condition already holds at the first look and raises EvalError when it has to wait,
+# so a test can pass for months and then fail on a slow machine. A function ("() => ...") is not eval'd. So every predicate
+# is written as a function; this fixture fails the call otherwise, at once, whatever the timing.
+_FUNCTION_SOURCE = re.compile(r"^\s*(async\b|function\b|\(|[A-Za-z_$][\w$]*\s*=>)")
+
+
+@pytest.fixture(autouse=True)
+def _wait_for_function_takes_a_function(monkeypatch):
+    try:
+        from playwright.sync_api import Frame, Page
+    except ImportError:
+        return
+    for cls in (Page, Frame):
+        original = cls.wait_for_function
+
+        def wait_for_function(self, expression, *args, _original=original, **kwargs):
+            if isinstance(expression, str) and not _FUNCTION_SOURCE.match(expression):
+                raise AssertionError("wait_for_function needs a function, not a plain expression (the page's policy refuses the "
+                                     f"eval Playwright would do while polling): write '() => {expression[:60]}'")
+            return _original(self, expression, *args, **kwargs)
+
+        monkeypatch.setattr(cls, "wait_for_function", wait_for_function)

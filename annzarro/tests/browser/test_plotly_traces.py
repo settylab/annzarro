@@ -226,7 +226,7 @@ def test_new_trace_types_draw_as_themselves(server, kind):
             page.on("console", lambda m: problems.append(f"{m.type}: {m.text}")
                     if m.type in ("warning", "error") else None)
             page.goto(root + "/?dataset_path=" + urllib.parse.quote(store, safe="/"))
-            page.wait_for_function("typeof Plotly !== 'undefined'")
+            page.wait_for_function("() => typeof Plotly !== 'undefined'")
             got = page.evaluate(DRAW, dict(NEW_TRACES[kind], type=kind))
             assert got["type"] == kind and got["module"] and got["visible"], got
             assert got["nodes"] >= 1 and got["png"] and got["svg"], got
@@ -277,7 +277,7 @@ def test_mesh3d_draws_as_itself_in_a_scene(server):
             problems = []
             page.on("console", lambda m: problems.append(f"{m.type}: {m.text}") if m.type in ("warning", "error") else None)
             page.goto(root + "/?dataset_path=" + urllib.parse.quote(store, safe="/"))
-            page.wait_for_function("typeof Plotly !== 'undefined'")
+            page.wait_for_function("() => typeof Plotly !== 'undefined'")
             got = page.evaluate(MESH)
             assert got == {"type": "mesh3d", "module": True, "scene": True, "png": True}, got
             bad = [m for m in problems if "nrecognized" in m]

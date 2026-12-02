@@ -84,7 +84,7 @@ def test_every_count_figure_draws_and_exports(server):
             page.on("pageerror", lambda e: problems.append(f"pageerror: {e}"))
             page.on("console", lambda m: problems.append(f"{m.type}: {m.text}") if m.type in ("warning", "error") else None)
             page.goto(root + "/?dataset_path=" + urllib.parse.quote(store, safe="/"))
-            page.wait_for_function("typeof Plotly !== 'undefined'")
+            page.wait_for_function("() => typeof Plotly !== 'undefined'")
             got = page.evaluate(BUILD)
             want = {"bar": ["bar"], "histogram": ["bar"], "hist2d": ["heatmap"], "heatmap": ["heatmap", "scatter"], "pie": ["pie", "scatter"]}  # a pie's numbers: annotations on the axes of an empty scatter
             for name, types in want.items():

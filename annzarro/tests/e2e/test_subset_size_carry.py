@@ -128,7 +128,7 @@ def test_the_size_chosen_follows_the_user_across_datasets(stores):
         _wait_count(page, "10,000 of 30,000")
         # a part step is not a choice of size
         page.click("#subset-part-next")
-        page.wait_for_function("document.querySelector('#subset-part-input').value === '2'", timeout=60_000)
+        page.wait_for_function("() => document.querySelector('#subset-part-input').value === '2'", timeout=60_000)
         _wait_count(page, "10,000 of 30,000")
         assert _kept(page) == SIZE
 

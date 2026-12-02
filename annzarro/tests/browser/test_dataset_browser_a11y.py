@@ -52,7 +52,7 @@ def test_dialog_semantics_focus_is_kept_inside_and_returns_to_the_button(server)
                 page.keyboard.press(key)
             assert page.evaluate(inside), (i, key, page.evaluate("document.activeElement.outerHTML.slice(0, 160)"))
         close_browser(page)
-        page.wait_for_function("document.activeElement && document.activeElement.id === 'dataset-button'", timeout=5_000)
+        page.wait_for_function("() => document.activeElement && document.activeElement.id === 'dataset-button'", timeout=5_000)
         assert not s.errors, s.errors
     finally:
         s.close()
@@ -167,12 +167,12 @@ def test_live_regions_say_the_count_and_the_opening_and_errors_are_assertive(ser
         assert page.get_attribute("#dataset-alert", "role") == "alert"
         open_browser(page)
         assert page.get_attribute("#dsb-status", "role") == "status" and page.get_attribute("#dsb-status", "aria-live") == "polite"
-        page.wait_for_function("/\\d+ datasets? and 1 folder/.test(document.querySelector('#dsb-status').textContent)", timeout=5_000)
+        page.wait_for_function("() => /\\d+ datasets? and 1 folder/.test(document.querySelector('#dsb-status').textContent)", timeout=5_000)
         page.fill("#dsb-search", "short")
-        page.wait_for_function("/match 'short'/.test(document.querySelector('#dsb-status').textContent)", timeout=5_000)
+        page.wait_for_function("() => /match 'short'/.test(document.querySelector('#dsb-status').textContent)", timeout=5_000)
         close_browser(page)
         open_dataset(page, os.path.join(data, "short.zarr"))
-        page.wait_for_function("document.getElementById('dataset-status').textContent === 'Opened short.zarr'", timeout=10_000)
+        page.wait_for_function("() => document.getElementById('dataset-status').textContent === 'Opened short.zarr'", timeout=10_000)
     finally:
         s.close()
 
@@ -272,7 +272,7 @@ def test_the_focus_ring_and_the_selection_mark_are_visible_in_both_themes(server
         assert _ratio(link, marks["bg"]) >= 3, (link, marks)
         assert marks["bar"].startswith(link), marks
         close_browser(page)
-        page.wait_for_function("document.activeElement && document.activeElement.id === 'dataset-button'", timeout=5_000)
+        page.wait_for_function("() => document.activeElement && document.activeElement.id === 'dataset-button'", timeout=5_000)
         for sel in ("#dataset-button", "#refresh-dataset"):
             page.focus(sel)
             page.keyboard.press("Shift+Tab")
@@ -310,7 +310,7 @@ def test_reduced_motion_stops_the_spinner_and_the_dialog_fade(server):
     try:
         page.route("**/api/v1/data/dataset_structure*", lambda route: (page.wait_for_timeout(1500), route.continue_()))
         page.evaluate("(p) => { window.annzarro.openDataset(p); }", os.path.join(data, "short.zarr"))
-        page.wait_for_function("document.querySelector('#dataset-button').dataset.state === 'opening'", timeout=10_000)
+        page.wait_for_function("() => document.querySelector('#dataset-button').dataset.state === 'opening'", timeout=10_000)
         spin = page.evaluate("""() => { const i = document.querySelector('#dataset-button .dataset-spin');
             return i ? [getComputedStyle(i).animationName, getComputedStyle(i, '::before').content] : null; }""")
         assert spin and spin[0] == "none", spin               # nothing turns ...

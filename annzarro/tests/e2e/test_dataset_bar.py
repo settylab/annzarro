@@ -59,7 +59,7 @@ def test_the_button_has_five_states(server):
         # opening: while the dataset loads, busy, naming it
         page.route("**/api/v1/data/dataset_structure*", lambda route: (page.wait_for_timeout(1500), route.continue_()))
         start_open_dataset(page, os.path.join(data, "short.zarr"))
-        page.wait_for_function("document.querySelector('#dataset-button').dataset.state === 'opening'", timeout=10_000)
+        page.wait_for_function("() => document.querySelector('#dataset-button').dataset.state === 'opening'", timeout=10_000)
         assert button_text(page).startswith("Opening short.zarr")
         assert page.get_attribute(BUTTON, "aria-busy") == "true"
         # open: the name and a caret, the whole path as the tooltip
@@ -185,7 +185,7 @@ def test_a_store_in_a_subfolder_is_named_by_its_relative_path_and_one_outside_st
     page = s.page
     try:
         open_dataset(page, os.path.join(data, SUBSTORE))
-        page.wait_for_function("document.querySelector('#dataset-button').dataset.state === 'open'")
+        page.wait_for_function("() => document.querySelector('#dataset-button').dataset.state === 'open'")
         # relative to the data directory (the path is cut to the button's width, folders first; the label is whole for a reader)
         assert page.get_attribute(BUTTON, "aria-label") == f"Dataset: {SUBSTORE}. Change dataset"
         assert button_text(page).startswith("projects/") and button_text(page).endswith("csc_float32.zarr"), button_text(page)
@@ -238,7 +238,7 @@ def test_a_real_cell_name_is_shown_whole_and_a_too_long_one_ends_visibly(server,
     try:
         open_dataset(page, os.path.join(data, "short.zarr"))
         # the dataset focuses its first cell once loaded: set ours after it, or that one replaces it
-        page.wait_for_function("document.getElementById('focused-cell').value !== ''", timeout=60_000)
+        page.wait_for_function("() => document.getElementById('focused-cell').value !== ''", timeout=60_000)
         page.evaluate("v => { document.getElementById('focused-cell').value = v; }", real)
         page.wait_for_timeout(600)
         assert page.eval_on_selector("#focused-cell", "e => e.value") == real
@@ -270,7 +270,7 @@ def test_the_header_gives_way_in_steps_and_the_focus_inputs_last(server):
     page = s.page
     try:
         open_dataset(page, os.path.join(data, NAMES[2]))
-        page.wait_for_function("document.getElementById('focused-cell').value !== ''", timeout=60_000)
+        page.wait_for_function("() => document.getElementById('focused-cell').value !== ''", timeout=60_000)
         page.evaluate("""([g, c]) => { document.getElementById('focused-gene').value = g;
             document.getElementById('focused-cell').value = c; }""", [ENSG, real])
         seen = set()
@@ -354,7 +354,7 @@ def test_the_focus_inputs_are_off_with_no_dataset_and_say_so(server):
         for sel in ("#focused-gene", "#focused-cell"):
             assert page.is_disabled(sel) and page.get_attribute(sel, "placeholder") == "Open a dataset first"
         open_dataset(page, os.path.join(data, "short.zarr"))
-        page.wait_for_function("!document.getElementById('focused-gene').disabled", timeout=30_000)
+        page.wait_for_function("() => !document.getElementById('focused-gene').disabled", timeout=30_000)
         assert page.get_attribute("#focused-gene", "placeholder") == "Search genes"
         assert page.get_attribute("#focused-cell", "placeholder") == "Search cells"
         assert not s.errors, s.errors

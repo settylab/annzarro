@@ -74,7 +74,7 @@ def test_an_error_survives_the_info_notice_that_follows(page):
     assert page.locator(f"{TOAST}.notification-error").get_attribute("role") == "alert"
     # a warning is below an error as well, and replaces the info below it
     _notify(page, "A warning", "Something partial.", "warning")
-    page.wait_for_function(f"document.querySelectorAll('{TOAST}').length === 2")
+    page.wait_for_function(f"() => document.querySelectorAll('{TOAST}').length === 2")
     assert _titles(page) == ["Shared view not readable", "A warning"]
     shot = os.environ.get("ANNZARRO_SHOT")
     if shot:
@@ -86,10 +86,10 @@ def test_a_more_severe_notice_replaces_a_lower_one(page):
     _notify(page, "Info", "First.", "info")
     page.wait_for_selector(TOAST)
     _notify(page, "Warning", "Second.", "warning")
-    page.wait_for_function(f"document.querySelectorAll('{TOAST}').length === 1")
+    page.wait_for_function(f"() => document.querySelectorAll('{TOAST}').length === 1")
     assert _titles(page) == ["Warning"]
     _notify(page, "Error", "Third.", "error")
-    page.wait_for_function(f"document.querySelectorAll('{TOAST}').length === 1")
+    page.wait_for_function(f"() => document.querySelectorAll('{TOAST}').length === 1")
     assert _titles(page) == ["Error"]
 
 
@@ -161,7 +161,7 @@ def test_a_refused_save_says_so_in_the_dialog(served):  # noqa: F811
             page.wait_for_selector(f'.tile[data-tile-id="{PID}"] .js-plotly-plot', timeout=30000)
             _save_dialog(page, "mine")
             page.click("#btn-confirm-session")
-            page.wait_for_function("document.getElementById('session-save-note').textContent.length > 0")
+            page.wait_for_function("() => document.getElementById('session-save-note').textContent.length > 0")
             note = page.locator("#session-save-note")
             assert note.is_visible()
             assert note.inner_text() == "Not allowed: Owned by ann"
@@ -189,7 +189,7 @@ def test_overwriting_is_asked_on_the_save_button_and_deleting_in_the_card(served
             # the same name again: the button turns into Overwrite, the dialog says why
             _save_dialog(page, "mine")
             page.click("#btn-confirm-session")
-            page.wait_for_function("document.getElementById('btn-confirm-session').textContent === 'Overwrite'")
+            page.wait_for_function("() => document.getElementById('btn-confirm-session').textContent === 'Overwrite'")
             assert "already exists" in page.inner_text("#session-save-note")
             assert page.is_visible("#session-modal") and _no_toasts(page)
             # another name disarms it
@@ -197,7 +197,7 @@ def test_overwriting_is_asked_on_the_save_button_and_deleting_in_the_card(served
             assert page.inner_text("#btn-confirm-session") == "Save"
             page.fill("#session-name", "mine")
             page.click("#btn-confirm-session")
-            page.wait_for_function("document.getElementById('btn-confirm-session').textContent === 'Overwrite'")
+            page.wait_for_function("() => document.getElementById('btn-confirm-session').textContent === 'Overwrite'")
             _saved(page)          # the second press overwrites
             # delete: asked in the card, Cancel keeps the set
             page.click("#btn-load-session")
@@ -256,7 +256,7 @@ def test_the_log_colour_scale_explains_a_limit_under_the_boxes(page):
     # a limit that can be shown clears it
     page.fill(f"#color-max-{PID}", "5000")
     page.dispatch_event(f"#color-max-{PID}", "change")
-    page.wait_for_function(f"document.getElementById('color-log-hint-{PID}').hidden")
+    page.wait_for_function(f"() => document.getElementById('color-log-hint-{PID}').hidden")
 
 
 def test_share_link_is_off_until_a_dataset_is_open(page):

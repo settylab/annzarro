@@ -85,7 +85,7 @@ def open_page(browser, server):
         page.on("pageerror", lambda e: errors.append(str(e)))
         page.goto(server + "/")
         page.wait_for_selector("#app-header .app-title")
-        page.wait_for_function("document.getElementById('theme-toggle').children.length > 0")
+        page.wait_for_function("() => document.getElementById('theme-toggle').children.length > 0")
         page.wait_for_timeout(400)  # the header's fitting (header-fit.js)
         page.errors = errors
         return page
@@ -193,7 +193,7 @@ def test_windows_controls_follow_the_header_colours_through_theme_changes(open_p
     first = page.evaluate("window.__overlay.at(-1)")
     assert first == page.evaluate(header_hex)
     page.click("#theme-toggle button[title*='dark']")
-    page.wait_for_function("document.documentElement.getAttribute('data-theme') === 'dark'")
+    page.wait_for_function("() => document.documentElement.getAttribute('data-theme') === 'dark'")
     page.wait_for_function("(c) => window.__overlay.at(-1).color !== c", arg=first["color"])
     dark = page.evaluate("window.__overlay.at(-1)")
     assert dark == page.evaluate(header_hex) and dark != first

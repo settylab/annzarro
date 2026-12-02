@@ -119,7 +119,7 @@ def test_stepping_parts_loads_disjoint_cells_that_cover_the_dataset(server):
                         .reduce((s, d) => s + (d.x ? d.x.length : 0), 0) : -1; }""")
 
             def wait_for_part(part):
-                page.wait_for_function(f"document.querySelector('#subset-part-input').value === '{part + 1}'",
+                page.wait_for_function(f"() => document.querySelector('#subset-part-input').value === '{part + 1}'",
                                        timeout=60_000)
                 deadline = time.time() + 60
                 want = min(N_PART, N_CELLS - part * N_PART)

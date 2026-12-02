@@ -111,7 +111,7 @@ def test_title_tooltip_has_the_servers_version(plain_server):
         try:
             page = browser.new_page()
             page.goto(base)
-            page.wait_for_function("document.querySelector('.app-title').title !== ''", timeout=60_000)
+            page.wait_for_function("() => document.querySelector('.app-title').title !== ''", timeout=60_000)
             assert page.get_attribute(".app-title", "title") == f"AnnZarro {version}"
         finally:
             browser.close()
@@ -130,7 +130,7 @@ def test_account_badge_shows_the_version_when_login_is_on(auth_server):
             page.wait_for_selector("#auth-indicator:not([hidden])", timeout=60_000)
             version = page.evaluate("fetch('/api/v1/config').then(r => r.json()).then(c => c.annzarro_version)")
             assert version
-            page.wait_for_function("document.querySelector('#auth-indicator').title.includes('AnnZarro')",
+            page.wait_for_function("() => document.querySelector('#auth-indicator').title.includes('AnnZarro')",
                                    timeout=30_000)
             title = page.get_attribute("#auth-indicator", "title")
             assert title.endswith(f"AnnZarro {version}") and "Signed in as ada" in title

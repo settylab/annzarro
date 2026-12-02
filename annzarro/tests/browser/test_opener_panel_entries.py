@@ -148,7 +148,7 @@ GEOMETRY = """() => {
 
 def _check_geometry(page, root=OPENER):
     # the panels of the link open one after the other: the list is whole when all eight rows stand
-    page.wait_for_function(f"document.querySelectorAll('{root} .panel-entry').length >= 8", timeout=30000)
+    page.wait_for_function(f"() => document.querySelectorAll('{root} .panel-entry').length >= 8", timeout=30000)
     geo = page.evaluate(GEOMETRY.replace(OPENER, root))
     assert geo["rows"] >= 8, geo
     assert not geo["outside"], geo["outside"]
@@ -377,9 +377,9 @@ def test_groups_and_order(page):
     assert open_ids == page_order
     # the panel closed last comes first among the closed
     page.evaluate("() => window.PanelManager.closePanel('cell-plot-O2')")
-    page.wait_for_function(f"document.querySelector('{OPENER} .panel-group[data-group=closed] .panel-entry').dataset.id === 'cell-plot-O2'")
+    page.wait_for_function(f"() => document.querySelector('{OPENER} .panel-group[data-group=closed] .panel-entry').dataset.id === 'cell-plot-O2'")
     page.evaluate("() => window.PanelManager.closePanel('cell-plot-O1')")
-    page.wait_for_function(f"document.querySelector('{OPENER} .panel-group[data-group=closed] .panel-entry').dataset.id === 'cell-plot-O1'")
+    page.wait_for_function(f"() => document.querySelector('{OPENER} .panel-group[data-group=closed] .panel-entry').dataset.id === 'cell-plot-O1'")
     closed = page.evaluate(f"[...document.querySelectorAll('{OPENER} .panel-group[data-group=closed] .panel-entry')].map(r => r.dataset.id)")
     assert closed[:2] == ["cell-plot-O1", "cell-plot-O2"]
     assert closed[2:] == [f"cell-plot-C{i}" for i in range(1, 5)]      # then the set's order
@@ -406,7 +406,7 @@ def test_many_closed_panels_show_twelve_then_all_and_a_filter_finds_one(browser,
         assert page.locator(visible).count() == 12
         box = page.locator(f"{OPENER} .panel-filter")
         box.fill("Many panel 17")
-        page.wait_for_function(f"document.querySelectorAll('{OPENER} .panel-entry:not([hidden])').length === 1")
+        page.wait_for_function(f"() => document.querySelectorAll('{OPENER} .panel-entry:not([hidden])').length === 1")
         assert page.locator(f"{OPENER} .panel-entry:visible").get_attribute("data-id") == "cell-plot-M17"
         box.fill("zzz-no-such")
         assert "No panel matches" in page.locator(OPENER).inner_text()
@@ -531,10 +531,10 @@ def test_close_all_with_every_type_open_throws_no_page_error(browser, server):
     """Closing a panel whose draw is still settling used to throw in the Cell Count Plot (`_scene` was already gone)."""
     page, context = _open_page(browser, _kinds_link(server, ALL_KINDS), width=1400, height=1000)
     try:
-        page.wait_for_function(f"document.querySelectorAll('{OPENER} .panel-entry').length === {len(KINDS)}", timeout=60000)
+        page.wait_for_function(f"() => document.querySelectorAll('{OPENER} .panel-entry').length === {len(KINDS)}", timeout=60000)
         page.evaluate("() => Promise.all(window.PanelManager.getAllPanels().map(p => p.initDone))")
         _close_all(page)
-        page.wait_for_function(f"document.querySelectorAll('{OPENER} .panel-entry.closed-panel').length === {len(KINDS)}", timeout=30000)
+        page.wait_for_function(f"() => document.querySelectorAll('{OPENER} .panel-entry.closed-panel').length === {len(KINDS)}", timeout=30000)
         page.wait_for_load_state("networkidle")
         assert not page.errors, page.errors
     finally:
@@ -546,13 +546,13 @@ def test_details_make_nothing_and_say_what_the_saved_settings_say(browser, serve
     """Every type, open and then closed: the row's second line, and Details with no request and no panel made."""
     page, context = _open_page(browser, _kinds_link(server, ALL_KINDS), width=1400, height=1000)
     try:
-        page.wait_for_function(f"document.querySelectorAll('{OPENER} .panel-entry').length === {len(KINDS)}", timeout=60000)
+        page.wait_for_function(f"() => document.querySelectorAll('{OPENER} .panel-entry').length === {len(KINDS)}", timeout=60000)
         if state == "closed":
             # closed once built: closing a panel in the middle of its first draw is another test's subject
             page.evaluate("() => Promise.all(window.PanelManager.getAllPanels().map(p => p.initDone))")
             page.wait_for_load_state("networkidle")
             _close_all(page)
-            page.wait_for_function(f"document.querySelectorAll('{OPENER} .panel-entry.closed-panel').length === {len(KINDS)}", timeout=30000)
+            page.wait_for_function(f"() => document.querySelectorAll('{OPENER} .panel-entry.closed-panel').length === {len(KINDS)}", timeout=30000)
         for kind, (_, config) in KINDS.items():
             assert _row(page, config["id"]).locator(".panel-entry__meta").inner_text() == META[kind], kind
         page.wait_for_load_state("networkidle")
@@ -587,7 +587,7 @@ def test_details_make_nothing_and_say_what_the_saved_settings_say(browser, serve
 def test_the_details_of_a_panel_from_a_set_name_the_set_and_its_dataset(browser, server):
     page, context = _open_page(browser, _kinds_link(server, ("cell-plot",)), width=1400, height=1000)
     try:
-        page.wait_for_function(f"document.querySelectorAll('{OPENER} .panel-entry').length === {len(KINDS)}", timeout=30000)
+        page.wait_for_function(f"() => document.querySelectorAll('{OPENER} .panel-entry').length === {len(KINDS)}", timeout=30000)
         page.evaluate("""() => { const p = window.PanelManager.getPanel('cell-table-K3');
             p._addedFrom = { set: 'House style', otherDataset: 'other.zarr' }; }""")
         page.evaluate("() => window.PanelManager.closePanel('cell-plot-K1')")      # a repopulate: the row is built again
