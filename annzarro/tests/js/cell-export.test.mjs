@@ -11,6 +11,7 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { MAX_EXPONENT, cpuMs, measureGrowth, say } from './helpers/scaling.mjs';
 
 const X = await import('../../../static/js/panels/cell-grouping/cell-export.js');
 
@@ -152,23 +153,18 @@ function synthetic(n, groups) {
 const GROUP_NAMES = Array.from({ length: 12 }, (_, i) => `Cluster ${i}`);
 async function timed(n) {
     const { names, codes } = synthetic(n, GROUP_NAMES.length);
-    let best = Infinity;
-    for (let k = 0; k < 3; k++) {
-        // CPU time of the process, not the wall clock: a machine under load descheduled the run for most of a wall-clock
-        // sample, which says nothing about how much work the build is (the 2 s and 15x bounds are on that work)
-        const t = process.cpuUsage();
-        const parts = await csvOf({ names, codes, groupNames: GROUP_NAMES });
-        const used = process.cpuUsage(t);
-        best = Math.min(best, (used.user + used.system) / 1000);
-        assert.equal(parts.join('').split('\n').length, n + 2);
-    }
-    return best;
+    // CPU time of the process, not the wall clock: a machine under load descheduled the run for most of a wall-clock
+    // sample, which says nothing about how much work the build is (the 2 s and exponent bounds are on that work)
+    let parts;
+    const ms = await cpuMs(async () => { parts = await csvOf({ names, codes, groupNames: GROUP_NAMES }); });
+    assert.equal(parts.join('').split('\n').length, n + 2);      // the check is not part of the time
+    return ms;
 }
 
-test('1M rows build inside 2 s, and 1M costs under 15 times 100k', async () => {
-    const small = await timed(100000);
-    const large = await timed(1000000);
-    console.log(`# cell-export timing: 100k ${small.toFixed(0)} ms, 1M ${large.toFixed(0)} ms`);
+test('1M rows build inside 2 s, and the cost grows with an exponent under 1.5 from 250k to 1M rows', async () => {
+    const growth = await measureGrowth([250000, 500000, 1000000], timed);
+    console.log(`# cell-export timing: ${say(growth)}`);
+    const large = growth.points[2].ms;
     assert.ok(large < 2000, `1M rows took ${large.toFixed(0)} ms (bound 2000)`);
-    assert.ok(large < 15 * Math.max(small, 1), `1M took ${large.toFixed(0)} ms against 100k at ${small.toFixed(0)} ms (bound 15x)`);
+    assert.ok(growth.exponent < MAX_EXPONENT, `cost is not linear: ${say(growth)}`);
 });
