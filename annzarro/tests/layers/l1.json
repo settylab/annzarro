@@ -8483,6 +8483,7 @@
    {"id": "annzarro/tests/utils/test_vendor_provisioning.py::test_manifest_entries_are_pinned_and_licensed", "reason": "fill", "seconds": 0.004},
    {"id": "annzarro/tests/utils/test_vendor_provisioning.py::test_manifest_ships_nothing_the_ui_does_not_load", "reason": "fill", "seconds": 0.008},
    {"id": "annzarro/tests/utils/test_vendor_provisioning.py::test_provisioned_vendor_files_match_their_checksums", "reason": "fill", "seconds": 0.012},
+   {"id": "annzarro/tests/utils/test_vendor_provisioning.py::test_third_party_notice_is_generated_from_the_manifest", "reason": "fill", "seconds": 0.009},
    {"id": "annzarro/tests/utils/test_vendor_provisioning.py::test_vendor_sentinel_present_when_dir_exists", "reason": "fill", "seconds": 0.004},
    {"id": "annzarro/tests/utils/test_view_rounding.py::test_cameras", "reason": "fill", "seconds": 0.009},
    {"id": "annzarro/tests/utils/test_view_rounding.py::test_ranges", "reason": "fill", "seconds": 0.004}

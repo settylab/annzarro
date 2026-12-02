@@ -518,14 +518,14 @@ def cmd_budget(root, say=say_now):
 def provisional_manifest(rows, browser_files, browser_seconds, budgets, browser_ids):
     """The provisional L1: Python by duration cut (cheapest first until the lane budget), a hand list of browser files.
 
-    ``rows`` are durations.jsonl records. Only tests that passed, outside the browser, e2e, js-suite and static
+    ``rows`` are durations.jsonl records. Tests that passed or failed (a red test stays in: dropping it would hide a regression), outside the browser, e2e, js-suite and static
     trees (those run in their own stages), at most ``max_test_s`` each, and not ``integration/`` subprocess tests.
     """
     skip_dirs = ("annzarro/tests/browser/", "annzarro/tests/e2e/", "annzarro/tests/static/", "annzarro/tests/integration/")
     skip_files = ("annzarro/tests/js/test_js_suites.py",)
     best = {}
     for r in rows:
-        if r["outcome"] != "passed" or r["nodeid"].startswith(skip_dirs) or r["nodeid"].split("::")[0] in skip_files:
+        if r["outcome"] not in ("passed", "failed") or r["nodeid"].startswith(skip_dirs) or r["nodeid"].split("::")[0] in skip_files:
             continue
         best.setdefault(r["nodeid"], []).append(r["total"])
     costs = sorted(((statistics.median(v), k) for k, v in best.items()))

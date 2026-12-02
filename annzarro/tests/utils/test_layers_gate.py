@@ -229,13 +229,15 @@ def test_provisional_manifest_cuts_python_by_duration_and_excludes_other_stages(
     rows = [dict(nodeid="annzarro/tests/core/test_a.py::t%d" % i, total=0.1 * i, outcome="passed") for i in range(1, 6)]
     rows += [dict(nodeid="annzarro/tests/core/test_a.py::slow", total=9.0, outcome="passed"),
              dict(nodeid="annzarro/tests/core/test_a.py::red", total=0.01, outcome="failed"),
+             dict(nodeid="annzarro/tests/core/test_a.py::skipped", total=0.01, outcome="skipped"),
              dict(nodeid="annzarro/tests/browser/test_b.py::t", total=0.01, outcome="passed"),
              dict(nodeid="annzarro/tests/js/test_js_suites.py::t", total=0.01, outcome="passed")]
     budgets = dict(python_worker_seconds=0.65, max_test_s=3.0)
     m = gate.provisional_manifest(rows, ["f.py"], {"f.py": 8.0}, budgets, {"f.py": ["f.py::a", "f.py::b"]})
     ids = [e["id"] for e in m["lanes"]["python"]]
-    assert ids == ["annzarro/tests/core/test_a.py::t1", "annzarro/tests/core/test_a.py::t2",
-                   "annzarro/tests/core/test_a.py::t3"]                       # 0.1 + 0.2 + 0.3 fits 0.65, 0.4 does not
+    assert ids == ["annzarro/tests/core/test_a.py::red", "annzarro/tests/core/test_a.py::t1",
+                   "annzarro/tests/core/test_a.py::t2", "annzarro/tests/core/test_a.py::t3"]
+    # a red test stays in (it must fail the gate, not vanish); 0.01 + 0.1 + 0.2 + 0.3 fits 0.65, 0.4 does not
     assert [e["id"] for e in m["lanes"]["browser"]] == ["f.py::a", "f.py::b"]
     assert m["lanes"]["browser"][0]["seconds"] == 4.0 and m["provisional"] is True
     assert all(e["reason"] for lane in m["lanes"].values() for e in lane)
