@@ -2,17 +2,16 @@ import { DataManager } from '../../data-manager.js';
 import { plotlyText } from '../../utils/escape-html.js';
 import { RemoteNames } from '../../utils/remote-names.js';
 import { trackHover } from '../../utils/hover-copy.js';
-import { generateDiscreteColors, groupColours } from './colors.js';
 import { recordCameraOnRelease } from '../../utils/scene-camera.js';
 import { roundedRange, roundCamera } from '../../utils/view-rounding.js';
 import { greyMarker, styleArea } from '../../utils/point-style.js';
 import { plotArea } from '../../utils/view-point-style.js';
 import { scaleBar, replaceScaleBar, SCALE_BAR } from './plot-options.js';
-import { usableUnsPalette } from '../../utils/uns-palette.js';
+import { categoricalColours } from '../../utils/categorical-colours.js';
 import { proxyMarkerSize } from '../../utils/legend-options.js';
 import { isProviderType, settingTitle } from '../../utils/source-registry.js';
 import { axisOrder } from './grouping-look.js';
-import { GROUP_COLOURS, grouped, frequencyRanks, groupOf, groupLegendName, colourGroupKey } from '../../utils/categories.js';
+import { grouped, frequencyRanks, groupOf, groupLegendName, colourGroupKey } from '../../utils/categories.js';
 
 /**
  * Generates a Plotly layout configuration based on the provided settings.
@@ -1011,39 +1010,11 @@ export function keptViewRanges(settings) {
     // always colour groups: the values are the ranks
     const many = !!data.colorRanked || grouped(categories.length);
 
-    // Generate a color palette
-    let selectedPalette;
-    
-    // Check if custom colors are provided in settings.
-    if (many) {
-      // uns colours, one per category, would be a trace each again
-      const name = settings.categoryPalette && settings.categoryPalette !== 'uns' ? settings.categoryPalette : undefined;
-      try {
-        selectedPalette = groupColours(GROUP_COLOURS, name);
-      } catch {
-        selectedPalette = groupColours(GROUP_COLOURS);
-      }
-    } else if (
-      settings?.categoryPalette === "uns" &&
-      (selectedPalette = usableUnsPalette(customColors, categories.length))
-    ) {
-      // the stored colours, one for each category
-    } else {
-        try {
-          if (settings.categoryPalette === "uns") {
-            // If "uns" is selected but no custom colors are provided, fall back to default palette.
-            selectedPalette = generateDiscreteColors(categories.length, 'default');
-          } else {
-            // Generate a color palette based on the provided palette name.
-            selectedPalette = generateDiscreteColors(categories.length, settings.categoryPalette);
-          }
-        }
-        catch (error) {
-          console.error(`Error generating color palette "${settings.categoryPalette}": ${error}`);
-          // Fallback to a default palette if the provided one fails.
-          selectedPalette = generateDiscreteColors(categories.length, 'default');
-        }
-    }
+    // The colours of the categories: one rule for every path (utils/categorical-colours.js). `categories` is the column's
+    // own list when the plot has one, so a colour does not depend on which categories are drawn.
+    const selectedPalette = categoricalColours({
+      palette: settings.categoryPalette, n: categories.length, stored: customColors, many
+    }).colours;
 
     // Determine if this is a gene plot or cell plot
     const isGenePlot = data.genes !== undefined;

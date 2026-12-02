@@ -8,7 +8,7 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { usableUnsPalette, unsPaletteNote, unsPaletteTag, isColourString } from '../../../static/js/utils/uns-palette.js';
+import { usableUnsPalette, unsPaletteWhy, unsPaletteNote, unsPaletteTag, isColourString } from '../../../static/js/utils/uns-palette.js';
 
 const RGB = ['#1f77b4', '#ff7f0e', '#2ca02c'];
 
@@ -51,15 +51,18 @@ test('the colour notations Plotly draws are accepted', () => {
 });
 
 test('the note says what was stored and what was needed', () => {
-    assert.equal(unsPaletteNote('leiden', ['#aaa', '#bbb'], 5),
-        "Colours in uns.leiden_colors (2) don't match the categories (5); using the default palette");
-    assert.match(unsPaletteNote('leiden', ['#aaa', 'x y'], 2), /not all valid/);
+    assert.equal(unsPaletteNote(['#aaa', '#bbb'], 5), 'The dataset stores 2 colors for 5 categories, so the default colors are used.');
+    assert.equal(unsPaletteNote(['#aaa', 'x y'], 2), 'Some colors stored with the dataset are not valid, so the default colors are used.');
+    assert.equal(unsPaletteTag(['#aaa', 'x y'], 2).text, 'Default colors: see why');
+    assert.equal(unsPaletteWhy(['#aaa'], 3), 'few');
+    assert.equal(unsPaletteWhy(['#aaa', 'x y'], 2), 'invalid');
+    assert.equal(unsPaletteWhy(null, 2), null);
 });
 
 test('no note when nothing is stored or the colours fit', () => {
-    assert.equal(unsPaletteNote('leiden', null, 5), null);
-    assert.equal(unsPaletteNote('leiden', [], 5), null);
-    assert.equal(unsPaletteNote('leiden', RGB, 3), null);
-    assert.equal(unsPaletteTag('leiden', RGB, 3), null);
-    assert.equal(unsPaletteTag('leiden', RGB, 4).pop.text, unsPaletteNote('leiden', RGB, 4));
+    assert.equal(unsPaletteNote(null, 5), null);
+    assert.equal(unsPaletteNote([], 5), null);
+    assert.equal(unsPaletteNote(RGB, 3), null);
+    assert.equal(unsPaletteTag(RGB, 3), null);
+    assert.equal(unsPaletteTag(RGB, 4).pop.text, unsPaletteNote(RGB, 4));
 });

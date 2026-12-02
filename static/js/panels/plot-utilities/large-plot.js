@@ -41,7 +41,6 @@ import { buildPlotLayout, knownMissingSource, seriesSource, withSubsetCoverage, 
 import { getPositioningByLocation } from './plot-aesthetics-menu.js';
 import { colourBar } from './colour-bar.js';
 import { logColorbarTicks } from '../../utils/array-stats.js';
-import { generateDiscreteColors, groupColours } from './colors.js';
 import { LEGEND_PROXY, LEGEND_POINTS, COLOUR_BAR, attachViewportTracking } from './plot-make-helper.js';
 import { drawPlot, drawPlaceholder, clearForDraw, fitToContainer, setStatusTag, resolveColorscale, Coverage, GAP } from '../../utils/panel-surface.js';
 import { colourKind, DEFAULT_MODEL } from '../../utils/memory-guard.js';
@@ -58,7 +57,8 @@ import { updateColorControlsVisibility, updateColorSliderUI } from './panel-ui-u
 import { colourTitle } from '../../utils/plot-titles.js';
 import { VOCABULARY } from '../../utils/vocabulary.js';
 import { proxyMarkerSize, legendOptionsIntoLayout, legendTitleFontSize } from '../../utils/legend-options.js';
-import { usableUnsPalette, unsPaletteTag, UNS_PALETTE_TAG } from '../../utils/uns-palette.js';
+import { unsPaletteTag, UNS_PALETTE_TAG } from '../../utils/uns-palette.js';
+import { categoricalColours } from '../../utils/categorical-colours.js';
 import { GROUP_COLOURS, LEGEND_NAMES, grouped, groupOf, groupLegendName, categoryCount, colourGroupKey } from '../../utils/categories.js';
 
 /** Points above which a Cell Plot uses this mode (Config, server ui.defaults.large_plot_points). */
@@ -654,12 +654,12 @@ async function _drawLargePlot(plotContainer, settings, data, container, id, sign
         return groupLegendName(names);
       });
     }
-    // The regular path's palette rule (processCategories): the colours stored
-    // in uns.<key>_colors when the palette is 'uns' and they exist
-    let palette = null, stored = null;
+    // The same rule as the regular path (utils/categorical-colours.js): the colours stored in uns.<key>_colors when the
+    // palette is 'uns' and they fit, else the palette the plot names, else the default
+    let stored = null;
     if (!many && settings.categoryPalette === 'uns' && cs.colours) {
       // a provider's colours are its own (a grouping's): nothing is read from uns, and no note about it
-      palette = usableUnsPalette(cs.colours, nc);
+      stored = cs.colours;
       setStatusTag(plotContainer, UNS_PALETTE_TAG, null);
     } else if (!many && settings.categoryPalette === 'uns' && settings.color.type === 'obs') {
       try {
@@ -669,16 +669,11 @@ async function _drawLargePlot(plotContainer, settings, data, container, id, sign
         stopped();
         stored = null;
       }
-      palette = usableUnsPalette(stored, nc);
-      setStatusTag(plotContainer, UNS_PALETTE_TAG, unsPaletteTag(settings.color.key, stored, nc));
+      setStatusTag(plotContainer, UNS_PALETTE_TAG, unsPaletteTag(stored, nc));
     } else {
       setStatusTag(plotContainer, UNS_PALETTE_TAG, null);
     }
-    if (!palette) {
-      // colour groups use the same 64-colour palette in every path
-      const name = settings.categoryPalette && settings.categoryPalette !== 'uns' ? settings.categoryPalette : undefined;
-      palette = many ? groupColours(GROUP_COLOURS, name) : generateDiscreteColors(nc, name);
-    }
+    const palette = categoricalColours({ palette: settings.categoryPalette, n: nc, stored, many }).colours;
     // blank values at the bottom, then the categories interleaved; legend
     // entries in category order with NA last, as the regular path lists them
     // what the legend calls them: a provider's own words ('Not in any group'), else 'NA'

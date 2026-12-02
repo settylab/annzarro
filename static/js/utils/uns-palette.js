@@ -7,6 +7,8 @@
  * every path (regular, update, large plot) applies the same rule.
  */
 
+import { VOCABULARY } from './vocabulary.js';
+
 const COLOUR = /^(#([0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})|(rgb|hsl)a?\([^)]*\)|[a-z]+)$/i;
 
 /** True for a string Plotly can draw as a colour: hex, rgb()/hsl(), or a CSS name. */
@@ -29,26 +31,34 @@ export function usableUnsPalette(colours, nCategories) {
 }
 
 /**
- * The line that says the stored colours were not used, or null when there
- * are none stored or they fit.
- * @param {string} key - the column, without `_colors`
+ * Why the stored colours were not used, as `'few'` (fewer than categories), `'invalid'` (an entry that would be used is
+ * not a colour), or null: nothing is stored, or they fit.
+ * @param {*} colours
+ * @param {number} nCategories
+ * @returns {'few'|'invalid'|null}
+ */
+export function unsPaletteWhy(colours, nCategories) {
+    if (!Array.isArray(colours) || !colours.length) return null;
+    if (usableUnsPalette(colours, nCategories)) return null;
+    return colours.length < nCategories ? 'few' : 'invalid';
+}
+
+/**
+ * The line that says the stored colours were not used, or null when there are none stored or they fit.
  * @param {*} colours
  * @param {number} nCategories
  * @returns {string|null}
  */
-export function unsPaletteNote(key, colours, nCategories) {
-    if (!Array.isArray(colours) || !colours.length) return null;
-    if (usableUnsPalette(colours, nCategories)) return null;
-    const n = colours.length;
-    return n < nCategories
-        ? `Colours in uns.${key}_colors (${n}) don't match the categories (${nCategories}); using the default palette`
-        : `Colours in uns.${key}_colors are not all valid; using the default palette`;
+export function unsPaletteNote(colours, nCategories) {
+    const why = unsPaletteWhy(colours, nCategories);
+    if (!why) return null;
+    return why === 'few' ? VOCABULARY.palette.stored.few(colours.length, nCategories) : VOCABULARY.palette.stored.invalid;
 }
 
 /** The status tag for that line, or null. */
-export function unsPaletteTag(key, colours, nCategories) {
-    const text = unsPaletteNote(key, colours, nCategories);
-    return text ? { text: 'Default colours: see why', title: text, severity: 'info', pop: { text } } : null;
+export function unsPaletteTag(colours, nCategories) {
+    const text = unsPaletteNote(colours, nCategories);
+    return text ? { text: VOCABULARY.palette.stored.tag, title: text, severity: 'info', pop: { text } } : null;
 }
 
 export const UNS_PALETTE_TAG = 'uns-palette';

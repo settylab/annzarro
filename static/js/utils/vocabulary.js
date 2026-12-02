@@ -1159,6 +1159,19 @@ const rangeSlider = Object.freeze({
 });
 
 /** The map menu's words (ui/map-picker.js, 0.8.2). */
+/**
+ * The words of the categorical palettes (palette unification, design-next palette-unify-083 section 5): one block for every
+ * menu and note. US spelling.
+ */
+const palette = Object.freeze({
+    label: 'Palette',
+    stored: Object.freeze({
+        few: (n, categories) => `The dataset stores ${n} colors for ${categories} categories, so the default colors are used.`,
+        invalid: 'Some colors stored with the dataset are not valid, so the default colors are used.',
+        tag: 'Default colors: see why'
+    })
+});
+
 const mapPicker = Object.freeze({
     label: 'Color map',
     sequential: 'Sequential',
@@ -1428,4 +1441,4 @@ const order = Object.freeze({ ...orderInList, ...orderInPlots });
 const legendHide = Object.freeze({
     notDrawn: (title) => `cells of hidden legend entries of Color${title ? ` ('${title}')` : ''} are not drawn`
 });
-export const VOCABULARY = Object.freeze({ legendHide, plotOptionsWhy, values, rangeSlider, mapPicker, aggregation, definitions, plotPanel, range, view3d, word, plural, never, phrase, count, cellGene, countPlot, countSets, cellExport, progress, reasons, reference, gateRefusal, table, sourceType, valuesMenu, order, factorOrder, obspRow });
+export const VOCABULARY = Object.freeze({ legendHide, plotOptionsWhy, values, rangeSlider, palette, mapPicker, aggregation, definitions, plotPanel, range, view3d, word, plural, never, phrase, count, cellGene, countPlot, countSets, cellExport, progress, reasons, reference, gateRefusal, table, sourceType, valuesMenu, order, factorOrder, obspRow });
