@@ -223,7 +223,7 @@ export function createResolver(host, options = {}) {
         let rec = records.get(id);
         if (!rec) {
             rec = { id, epoch: 0, owner: 'none', opening: false, outcome: null, state: 'idle', reason: '', detail: '',
-                cycle: null, rows: 0, key: null, confirmedKey: null, failedKey: null, heldKey: null, frozen: false, controller: null,
+                cycle: null, rows: 0, key: null, confirmedKey: null, failedKey: null, readyKey: null, heldKey: null, frozen: false, controller: null,
                 queued: false, order: 0, wanted: new Set() };
             records.set(id, rec);
         }
@@ -262,6 +262,16 @@ export function createResolver(host, options = {}) {
      *   'ready' when nothing is wanted of the resolver, else 'waiting', 'building', 'ask', 'refused',
      *   'failed', 'cycle' or 'missing'
      */
+    /** Whether the closed table still holds a selection (a build's, or the one it kept when it closed). */
+    function heldSelection(panel) {
+        try {
+            const config = panel.config;
+            return !!(config && config.closedSelection);
+        } catch {
+            return false;
+        }
+    }
+
     function need(id, dependantId = null) {
         const panel = host.panel(id);
         if (!panel) return { state: 'missing' };
@@ -298,6 +308,10 @@ export function createResolver(host, options = {}) {
         }
         if (rec.state === 'building' || (rec.state === 'waiting' && rec.queued)) return publicStatus(rec);
         if (rec.state === 'failed' && rec.failedKey === key) return publicStatus(rec);
+        // built and published for these cells, and still held by the table: a dependant asking again gets it,
+        // not another build (one that could not read the selection asked again after every build, and the table
+        // was rebuilt over and over, each time asking the server for its columns)
+        if (rec.state === 'ready' && rec.readyKey === key && heldSelection(panel)) return publicStatus(rec);
 
         const rows = host.rowCount(panel.kind);
         const tier = tierOf(rows, limits);
@@ -427,6 +441,7 @@ export function createResolver(host, options = {}) {
                 } else {
                     host.publish(rec.id, selection);
                     rec.owner = 'none';
+                    rec.readyKey = key;
                     set(rec, 'ready');
                 }
             } catch (error) {

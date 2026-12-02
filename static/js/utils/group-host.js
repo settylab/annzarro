@@ -32,7 +32,8 @@ import { pageLimiter } from './score-source.js';
 import { createSourceAdapter } from './score-source-panels.js';
 import { dependsOn } from './panel-references.js';
 import { findCycle, TableResolver } from './table-resolver.js';
-import { selectionOnCells } from './closed-table.js';
+import { cellsKeyOf, selectionRows } from './closed-table.js';
+import { RemoteNames } from './remote-names.js';
 import { ledger } from './memory-guard-ui.js';
 import { tableOfCells } from './group-stat-model.js';
 import { missingFactors, PANEL_SOURCES, SCORE_SOURCE, GROUP_SOURCE, TABLE_SOURCE } from '../panels/cell-grouping/factors.js';
@@ -161,18 +162,14 @@ function tableUpstream(id, dependant) {
         const entries = Array.isArray(cfg.currentEntries) ? cfg.currentEntries : [];
         return { bitset: () => bitsetOf(id, entries, n) };
     }
-    // closed: by name, on the cells shown, from what it kept when it closed
+    // closed: on the cells shown, from what it kept when it closed or what a background build made for them
+    // (by position when it was built for exactly these cells: a dataset whose names stay on the server has no
+    // names to match, and asking the resolver again rebuilt the table over and over)
     const selection = cfg.closedSelection || null;
-    if (selection && Array.isArray(cells)) {
-        const found = selectionOnCells(selection, cells);
-        if (!found.unknown) {
-            return { bitset: () => {
-                const entries = [];
-                cells.forEach((name, i) => { if (found.passing.has(name)) entries.push(i); });
-                return bitsetOf(id, entries, n);
-            } };
-        }
-    }
+    const names = cells instanceof RemoteNames ? null : cells;
+    const key = cellsKeyOf(DataManager.getCurrentDataset(), DataManager.getSubsetParam(), n);
+    const found = selectionRows(selection, names, key, n);
+    if (found && !found.unknown) return { bitset: () => bitsetOf(id, found.entries, n) };
     const status = gated || TableResolver.need(id, dependant);
     if (!status || status.state === 'ready') return { gate: { state: 'building', table: id }, actions };
     if (status.state === 'missing') return gone('the table it uses is gone');
