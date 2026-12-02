@@ -550,6 +550,24 @@ function manualPatch(recipe, ord, anchors, list, rule, last = null) {
 }
 
 /**
+ * Whether a stored order would keep more places than a grouping may hold (`limit('groups')`, the administrator's). The normalizer
+ * cuts the list at that limit, so a writer that stored more would lose its last places without a word (a move at the cap).
+ * @param {?Object} order - the order a patch would store
+ * @param {ReturnType<typeof groupingOrder>} ord
+ * @returns {?{cap: number, held: number}} `held`: the stored places whose group is no row (Not in these groups); null when it fits
+ */
+function overCap(order, ord) {
+    const anchors = order && Array.isArray(order.anchors) ? order.anchors : [];
+    const cap = limit('groups');
+    if (anchors.length <= cap) return null;
+    const rows = new Set(ord.all.map((g) => keyText(g.key)));
+    return { cap, held: anchors.filter((a) => !rows.has(keyText(a.key))).length };
+}
+
+/** The refusal of a writer that would store more places than the limit: no patch, so nothing changes. */
+const refusedAtCap = (cap) => ({ refused: 'cap', cap: cap.cap, held: cap.held });
+
+/**
  * Move a group (2): one function for every edit of the place of a group. Under Manual only the group, and the anchors that were
  * glued to it, are rewritten; under a rule the order becomes manual with this one anchor, and the earlier (inactive) anchors go.
  * @param {Object} recipe
@@ -557,7 +575,8 @@ function manualPatch(recipe, ord, anchors, list, rule, last = null) {
  * @param {string[]} key
  * @param {?string[]} beforeKey - null: to the end
  * @param {{pin?: boolean}} [opts] - `pin`: the anchor is kept even where the group would be in its natural place (Freeze)
- * @returns {?{patch: Object, count: 1, from: 'rule'|'manual', dropped: number}} null when the group stays where it is
+ * @returns {?{patch: Object, count: 1, from: 'rule'|'manual', dropped: number}|{refused: 'cap', cap: number, held: number}} null when the group stays
+ *   where it is; `refused` (no patch) when the move would store more places than the groups limit
  */
 function placeGroup(recipe, ord, key, beforeKey, opts = {}) {
     if (isSmallKey(key) || (beforeKey && isSmallKey(beforeKey))) return null;
@@ -579,7 +598,10 @@ function placeGroup(recipe, ord, key, beforeKey, opts = {}) {
     const own = anchorAt(moved, at, { sticky: true, pin: opts.pin === true || (mine && mine.pin === true) });
     if (!manual) {
         const dropped = (cur.anchors || []).length;
-        return { patch: { order: storedFrom(recipe, { ...rule, anchors: [own], manual: true }) }, count: 1, from: 'rule', dropped };
+        const order = storedFrom(recipe, { ...rule, anchors: [own], manual: true });
+        const over = overCap(order, ord);
+        if (over) return refusedAtCap(over);
+        return { patch: { order }, count: 1, from: 'rule', dropped };
     }
     const laid = ord.resolution;
     // 1. the anchors glued to the group stay where they are; 2. its own anchor goes last; 3. prune; 4. check
@@ -612,7 +634,10 @@ function placeGroup(recipe, ord, key, beforeKey, opts = {}) {
     // moved to the end is last already (its own anchor)
     const takes = new Set();
     if (mine && mine.last === true && keyText(list[list.length - 1]) === text) takes.add(keyText(moved[moved.length - 1]));
-    return { ...result(manualPatch(recipe, ord, next, moved, rule, takes), 1), from: 'manual', dropped: 0 };
+    const made = manualPatch(recipe, ord, next, moved, rule, takes);
+    const over = overCap(made.order, ord);
+    if (over) return refusedAtCap(over);
+    return { ...result(made, 1), from: 'manual', dropped: 0 };
 }
 
 /** The same as `placeGroup`, under the name the drag, the keys and the row menu know it by (`beforeKey`: null is the end). */
@@ -739,6 +764,8 @@ export function orderFromPlot(recipe, ord, keys) {
     }
     const order = storedFrom(recipe, { anchors, manual: anchors.length > 0 });
     if (jsonEqual(order, recipe.order)) return null;
+    const over = overCap(order, ord);
+    if (over) return refusedAtCap(over);
     return { patch: { order }, count: 1, moved: anchors.length, anchors };
 }
 
@@ -926,6 +953,8 @@ export function freezeGroup(recipe, ord, key) {
     const group = ord.all.find((g) => keyText(g.key) === text);
     if (!group || group.small || !unsavedParts(group, ord).length) return null;
     const places = frozenPlaces(recipe, ord, [group]);
+    const over = overCap(places.order, ord);
+    if (over) return refusedAtCap(over);
     return result({ groupOverrides: mergeEntries(recipe, [group], [frozenEntry(group)]), order: places.order }, 1, { from: places.from, dropped: places.dropped });
 }
 

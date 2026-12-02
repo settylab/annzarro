@@ -721,7 +721,7 @@ function mount(slot, ctx) {
     function runPush() {
         const done = ctx.pushOrder ? ctx.pushOrder() : null;
         if (!done) return;
-        pushNote = { text: VO.push.strip(done.title), undo: done.undo };
+        pushNote = done.refused ? { text: done.refused, undo: null } : { text: VO.push.strip(done.title), undo: done.undo };
         orderSig = null;
         paint();
         clearTimeout(pushTimer);
@@ -757,7 +757,7 @@ function mount(slot, ctx) {
             orderHost.appendChild(orderSection(document, { title: VO.sectionGene, grouping: g.title, plot, status: g.status, push: pushed,
                 onEdit: () => { pops[0].close('button'); ctx.openGrouping(g.id); } }));
             if (pushNote) {
-                const undo = el('button', { type: 'button', class: 'btn btn-sm btn-link cgene-push-undo', on: { click: () => { const f = pushNote.undo; pushNote = null; f(); paint(); } } }, WO.undo);
+                const undo = pushNote.undo ? el('button', { type: 'button', class: 'btn btn-sm btn-link cgene-push-undo', on: { click: () => { const f = pushNote.undo; pushNote = null; f(); paint(); } } }, WO.undo) : '';
                 orderHost.appendChild(el('div', { class: 'cgene-push-note az-pop-help', role: 'status' }, el('span', { class: 'cgene-push-note__text', text: pushNote.text }), ' ', undo));
             }
         }

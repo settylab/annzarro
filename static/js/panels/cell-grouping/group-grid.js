@@ -411,6 +411,13 @@ function mount(host, ctx) {
         const t = moveTarget(model.ord.all, r.key, how);
         const out = t ? moveInOrder(model.recipe, model.ord, r.key, t.before) : null;
         if (!out) return false;
+        // every place is in use: nothing changes (no step, no repaint), the message says what frees one, the row keeps the focus
+        if (out.refused) {
+            if (typeof ctx.say === 'function') ctx.say(O.say.moveCap(r.name, out.cap, out.held));
+            const at = shownRows.findIndex((x) => x.keyText === r.keyText);
+            if (at >= 0 && grid) { grid.refresh(); grid.focusRow(at); }
+            return false;
+        }
         const state = model.ord.status.state;
         const before = (model.ord.order.anchors || []).length;
         // under a rule the move starts a manual order, and says what the order was and what went (group-order-anchors-082.md 2)
@@ -556,6 +563,10 @@ function mount(host, ctx) {
     function freezeRow(r) {
         if (!model || !model.ord || typeof ctx.set !== 'function') return;
         const out = freezeGroup(model.recipe, model.ord, r.key);
+        if (out && out.refused) {
+            if (typeof ctx.say === 'function') ctx.say(O.say.freezeOneCap(r.name, out.cap, out.held));
+            return;
+        }
         if (out) ctx.set(out.patch, O.freeze.undo(r.name), { said: O.freeze.said(r.name) + manualNote(out) });
     }
 
