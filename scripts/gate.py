@@ -315,11 +315,13 @@ def level_stages(level, root, config, options, py=None):
         stages += [compile39, lint, node_stage(root, config)]
         manifest = os.path.join(root, MANIFEST)
         py_base = pytest_cmd(py)
+        # a path argument is needed: without one pytest does not load tests/conftest.py before it parses the options
         stages.append(Stage("python", "B", pytest_cmd(py, "-n", str(py_w), "--select-from", manifest + ":python")
-                            + record, pytest_base=py_base))
+                            + record + ["annzarro/tests", "--ignore=annzarro/tests/browser",
+                                        "--ignore=annzarro/tests/e2e"], pytest_base=py_base))
         stages.append(Stage("browser", "A", pytest_cmd(py, "-n", str(br_w), "--dist", lanes["browser"]["dist"],
-                                                       "--select-from", manifest + ":browser") + record,
-                            pytest_base=py_base))
+                                                       "--select-from", manifest + ":browser") + record
+                            + ["annzarro/tests/browser", "annzarro/tests/e2e"], pytest_base=py_base))
     elif level == "L3":
         py_base = pytest_cmd(py)
         stages.append(Stage("python", "B", pytest_cmd(py, "-n", str(py_w), "annzarro/tests",
