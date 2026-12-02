@@ -3,7 +3,7 @@
 Safari allows about 16 live WebGL contexts and keeps a released one in its count until it is
 garbage-collected, so every context a graph does not need is headroom for the other plots.
 plotly.js makes a regl (a context) for its focus layer too, which only selection drawing uses;
-AnnZarro has no selection, and scripts/plotly/patch-source.js leaves that layer without one.
+AnnZarro has no selection, and our plotly.js fork (ANNZARRO_CHANGES.md) leaves that layer without one.
 
 Needs Playwright with Chromium; skipped otherwise, unless
 ANNZARRO_REQUIRE_BROWSER=1 (set in CI), where a missing Playwright is an error.
