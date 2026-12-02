@@ -1,9 +1,75 @@
 {
   "lint_warning_cap": 178,
-  "l1_budget_seconds": {"planned": 480, "hard": 600},
+  "l1_budget_seconds": {
+    "planned": 480,
+    "hard": 600
+  },
   "node_test_concurrency": 8,
   "lanes": {
-    "browser": {"workers": 2, "dist": "loadfile"},
-    "python": {"workers": 4, "dist": "load"}
-  }
+    "browser": {
+      "workers": 2,
+      "dist": "loadfile"
+    },
+    "python": {
+      "workers": 4,
+      "dist": "load"
+    }
+  },
+  "provisional_browser_files": [
+    "annzarro/tests/browser/test_admin_data_roots.py",
+    "annzarro/tests/browser/test_admin_health.py",
+    "annzarro/tests/browser/test_admin_links.py",
+    "annzarro/tests/browser/test_admin_panel_sets.py",
+    "annzarro/tests/browser/test_admin_settings.py",
+    "annzarro/tests/browser/test_admin_user_access.py",
+    "annzarro/tests/browser/test_admin_users_page.py",
+    "annzarro/tests/browser/test_admin_vs_user.py",
+    "annzarro/tests/browser/test_auto_point_size.py",
+    "annzarro/tests/browser/test_axis_title_restore.py",
+    "annzarro/tests/browser/test_bottom_selector_restore.py",
+    "annzarro/tests/browser/test_button_corners.py",
+    "annzarro/tests/browser/test_closed_table_filter.py",
+    "annzarro/tests/browser/test_compat_corpus.py",
+    "annzarro/tests/browser/test_console_keeps_no_data.py",
+    "annzarro/tests/browser/test_controls_layout.py",
+    "annzarro/tests/browser/test_csrf_page.py",
+    "annzarro/tests/browser/test_dataset_path_link.py",
+    "annzarro/tests/browser/test_disabled_panels.py",
+    "annzarro/tests/browser/test_focus_on_load.py",
+    "annzarro/tests/browser/test_focus_outside_subset.py",
+    "annzarro/tests/browser/test_keep_view.py",
+    "annzarro/tests/browser/test_large_plot_interact.py",
+    "annzarro/tests/browser/test_large_plot_legend_hidden.py",
+    "annzarro/tests/browser/test_large_plot_mode.py",
+    "annzarro/tests/browser/test_large_plot_subset_roundtrip.py",
+    "annzarro/tests/browser/test_many_categories.py",
+    "annzarro/tests/browser/test_memory_guard.py",
+    "annzarro/tests/browser/test_names_dataset_scope.py",
+    "annzarro/tests/browser/test_names_stream_large.py",
+    "annzarro/tests/browser/test_outbound_csp.py",
+    "annzarro/tests/browser/test_panel_fit.py",
+    "annzarro/tests/browser/test_panel_height.py",
+    "annzarro/tests/browser/test_partial_refresh_notice.py",
+    "annzarro/tests/browser/test_point_colours.py",
+    "annzarro/tests/browser/test_refresh_reads_disk.py",
+    "annzarro/tests/browser/test_restricted_collaborator.py",
+    "annzarro/tests/browser/test_search_and_badge.py",
+    "annzarro/tests/browser/test_session_expiry.py",
+    "annzarro/tests/browser/test_status_strip.py",
+    "annzarro/tests/browser/test_subset_gene_panels.py",
+    "annzarro/tests/browser/test_subset_presets.py",
+    "annzarro/tests/browser/test_subset_text_filter.py",
+    "annzarro/tests/browser/test_table_fill.py",
+    "annzarro/tests/browser/test_table_numeric_filters.py",
+    "annzarro/tests/browser/test_table_search_kept.py",
+    "annzarro/tests/browser/test_table_search_row.py",
+    "annzarro/tests/browser/test_text_axis_coverage.py",
+    "annzarro/tests/browser/test_typed_positions.py",
+    "annzarro/tests/browser/test_url_follows_view.py",
+    "annzarro/tests/browser/test_view_point_style.py",
+    "annzarro/tests/browser/test_wheel_handover.py",
+    "annzarro/tests/e2e/test_cell_gene_end_to_end.py",
+    "annzarro/tests/e2e/test_cell_grouping_end_to_end.py",
+    "annzarro/tests/e2e/test_deeplink_smoke.py"
+  ]
 }
