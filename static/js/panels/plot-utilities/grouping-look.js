@@ -12,6 +12,7 @@
  */
 import { plotlyText } from '../../utils/escape-html.js';
 import { GROUP_COLOURS } from '../../utils/categories.js';
+import { setGlColors } from '../../utils/gl-scene.js';
 
 /**
  * @param {{ids: string[], names: string[], colours: ?string[], rank: ?ArrayLike<number>, off?: ?ArrayLike<number>}} parts
@@ -127,7 +128,8 @@ export function applyGroupingLook(gd, before, after, Plotly) {
     const restyle = (attribute, list) => { if (list.length) Plotly.restyle(gd, { [attribute]: list.map(([, v]) => v) }, list.map(([at]) => at)); };
     restyle('name', names);
     restyle('hovertemplate', templates);
-    restyle('marker.color', colours);
+    // single colours go to the regl scene where they can (utils/gl-scene.js): a restyle recomputes every trace
+    if (!colours.length || !setGlColors(gd, colours.map(([at]) => at), colours.map(([, v]) => v))) restyle('marker.color', colours);
     restyle('legendrank', ranks);
     if (diff.rank) moveToDrawOrder(gd, byId, before.ids, after.rank, Plotly);
     return true;

@@ -31,12 +31,14 @@
  *    and a Uint32Array, the same numbers in ArrayBuffers, which live outside
  *    that heap.
  *
- * It relies on Plotly's scattergl internals (vendored Plotly 2.20): the
+ * It relies on Plotly's scattergl internals (vendored Plotly 2.35.3): the
  * calc step's stash and scene options. A trace it cannot handle goes
  * through Plotly unchanged.
  */
 
 /** Plotly's colour for a non-numeric value (Color.defaultLine, #444). */
+import { wrapScatterglPlot } from './gl-scene.js';
+
 const DEFAULT_COLOR = Object.freeze([68 / 255, 68 / 255, 68 / 255, 1]);
 const PLACEHOLDER = 'rgba(0, 0, 0, 0)';
 
@@ -293,6 +295,8 @@ function wrapCalc(calc) {
 export function wrapScatterglModule(module) {
   if (!module || module.name !== 'scattergl' || typeof module.calc !== 'function') return false;
   if (!module.calc.__azGlColors) module.calc = wrapCalc(module.calc);
+  // the plot step of the same module: positions uploaded once (gl-scene.js)
+  wrapScatterglPlot(module);
   return true;
 }
 

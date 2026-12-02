@@ -12,6 +12,7 @@ import { legendKey } from '../../utils/legend-entries.js';
 import { hiddenOf, toggledLevel, isolatedLevel } from '../../utils/hidden-levels.js';
 import { VOCABULARY } from '../../utils/vocabulary.js';
 import { restateLevelsGap } from '../../utils/panel-surface.js';
+import { setGlVisible } from '../../utils/gl-scene.js';
 
 const PROXY = 'az-legend';
 const POINTS = 'az-points';
@@ -25,7 +26,7 @@ function levelEntries(gd) {
     return [...seen];
 }
 
-/** Restyle `visible` of every level trace of `gd` to what `hidden` says. */
+/** Restyle `visible` of every level trace of `gd` to what `hidden` says (in the regl scene where it can: utils/gl-scene.js). */
 function showLevels(gd, hidden) {
     const at = []; const visible = [];
     gd.data.forEach((t, i) => {
@@ -33,7 +34,7 @@ function showLevels(gd, hidden) {
         at.push(i);
         visible.push(hidden.has(legendKey(t)) ? 'legendonly' : true);
     });
-    if (at.length) Plotly.restyle(gd, { visible }, at);
+    if (at.length && !setGlVisible(gd, at, visible)) Plotly.restyle(gd, { visible }, at);
 }
 
 /** The levels row `role` of panel `id` hides, or null when it has no list (not a categorical source of levels). */

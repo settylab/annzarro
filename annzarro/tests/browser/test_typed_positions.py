@@ -124,11 +124,14 @@ STASH = """() => { const g = %s;
             values: Array.from(t.positions || []).map(v => (Number.isNaN(v) ? 'NaN' : v)),
             idValues: t.ids ? Array.from(t.ids) : null}; }); }""" % GRAPH
 
-# Redraw from scratch (a new calc), with typed positions on or off.
+# Redraw from scratch (a new calc), with typed positions on or off. The plot step's wrapper (utils/gl-scene.js) is off
+# for it: once drawn, a large plot gives its calc positions up (test_gl_scene.py), and this reads the calc state.
 REDRAW = """async (off) => { const S = await import('/static/js/utils/scattergl-calc.js');
+  const G = await import('/static/js/utils/gl-scene.js');
   S._setTypedPositionsDisabled(off);
+  G._setGlSceneDisabled(true);
   const g = %s;
-  try { await Plotly.newPlot(g, g.data, g.layout, g._context); } finally { S._setTypedPositionsDisabled(false); }
+  try { await Plotly.newPlot(g, g.data, g.layout, g._context); } finally { S._setTypedPositionsDisabled(false); G._setGlSceneDisabled(false); }
 }""" % GRAPH
 
 
