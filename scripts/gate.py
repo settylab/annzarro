@@ -1,0 +1,620 @@
+#!/usr/bin/env python3
+"""The layered-test gate: ``gate.py L1|L2|L3``, machine-neutral (CI calls it, the local shim wraps it).
+
+    gate.py L1 [WORKTREE]            static, compile check, lint, Node suites, the L1 manifest's Python and browser tests
+    gate.py L2 [WORKTREE] [--repeat N] [--py39]   the tests in .gate/L2-plan.txt and .gate/L2-extra.txt
+    gate.py L3 [WORKTREE]            everything
+    gate.py rerun IDS... [--repeat N] [--from LEVEL]
+    gate.py status [WORKTREE]        ledger lines for the current tree
+    gate.py budget                   the measured L1 time check (median <= 480 s, p90 <= 600 s over the last 20 runs)
+    gate.py l1 provisional --durations FILE   write the provisional L1 manifest from a durations recording
+
+Two lanes run at once. Lane B (preflight, static, compile39, lint, node, python) fails fast: if the static stage
+fails the browser lane is stopped. Lane A is the browser tests. Every failed test is rerun alone ONCE, only to label it
+(``reproduced`` or ``passed alone: flake suspect``); the exit code stays non-zero either way, so nothing is retried
+to green. Each run appends one line to the gate ledger (``ANNZARRO_GATE_LEDGER``, default
+``~/.annzarro-rt/gate-ledger.jsonl``): level, worktree, HEAD, a hash of the uncommitted diff, manifest version,
+per-stage seconds and results, load averages, failed ids with labels.
+
+Standard library only; written for Python 3.9.
+"""
+import argparse
+import glob
+import hashlib
+import json
+import os
+import re
+import statistics
+import subprocess
+import sys
+import threading
+import time
+
+LAYERS = os.path.join("annzarro", "tests", "layers")
+MANIFEST = os.path.join(LAYERS, "l1.json")
+CONFIG = os.path.join(LAYERS, "config.json")
+BUDGET_RUNS = 20
+BUDGET_MEDIAN_S = 480
+BUDGET_P90_S = 600
+MAX_CLASSIFY = 30           # more failures than this: label nothing, the run is broken, not flaky
+PASS, FAIL, SKIP, CANCEL = "PASS", "FAIL", "SKIPPED", "CANCELLED"
+# Tests the static stage always includes besides annzarro/tests/static (the pinned hygiene tests).
+STATIC_PINS = ["annzarro/tests/utils/test_changelog.py", "annzarro/tests/utils/test_no_conflict_markers.py",
+               "annzarro/tests/utils/test_repo_hygiene.py", "annzarro/tests/utils/test_layers_plumbing.py",
+               "annzarro/tests/utils/test_layers_gate.py"]
+
+
+# --------------------------------------------------------------------------------------------------------- basics
+
+def script_root():
+    return os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+def resolve_root(worktree=None):
+    if worktree:
+        return os.path.abspath(worktree)
+    try:
+        out = subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True, check=True)
+        return out.stdout.strip()
+    except (OSError, subprocess.CalledProcessError):
+        return script_root()
+
+
+def load_config(root):
+    with open(os.path.join(root, CONFIG), encoding="utf-8") as fh:
+        return json.load(fh)
+
+
+def git(root, *args):
+    out = subprocess.run(["git", "-C", root] + list(args), capture_output=True, text=True)
+    return out.returncode, out.stdout
+
+
+def tree_id(root):
+    """(HEAD sha, hash of the uncommitted state): tracked changes plus the content of untracked files."""
+    _, head = git(root, "rev-parse", "HEAD")
+    _, diff = git(root, "diff", "HEAD", "--binary")
+    digest = hashlib.sha1(diff.encode("utf-8", "replace"))
+    _, untracked = git(root, "ls-files", "--others", "--exclude-standard")
+    for rel in sorted(p for p in untracked.splitlines() if p and not p.startswith(".gate/")):
+        digest.update(rel.encode("utf-8"))
+        try:
+            with open(os.path.join(root, rel), "rb") as fh:
+                digest.update(fh.read())
+        except OSError:
+            pass
+    return head.strip(), digest.hexdigest()[:12]
+
+
+def manifest_version(root):
+    try:
+        with open(os.path.join(root, MANIFEST), "rb") as fh:
+            return hashlib.sha1(fh.read()).hexdigest()[:12]
+    except OSError:
+        return None
+
+
+def ledger_path():
+    return os.environ.get("ANNZARRO_GATE_LEDGER") or os.path.expanduser("~/.annzarro-rt/gate-ledger.jsonl")
+
+
+def append_ledger(entry):
+    path = ledger_path()
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o644)
+    try:
+        os.write(fd, (json.dumps(entry, sort_keys=True) + "\n").encode("utf-8"))
+    finally:
+        os.close(fd)
+
+
+def read_ledger():
+    try:
+        with open(ledger_path(), encoding="utf-8") as fh:
+            return [json.loads(ln) for ln in fh if ln.strip()]
+    except OSError:
+        return []
+
+
+def loadavg():
+    try:
+        return round(os.getloadavg()[0], 2)
+    except (OSError, AttributeError):
+        return None
+
+
+# -------------------------------------------------------------------------------------------------------- stages
+
+class Stage(object):
+    """One command of a level. ``pytest_base`` (the command without the test arguments) lets the gate rerun failed ids."""
+
+    def __init__(self, name, lane, argv, env=None, pytest_base=None, check=None, skip_reason=None):
+        self.name, self.lane, self.argv = name, lane, list(argv)
+        self.env = env or {}
+        self.pytest_base = pytest_base
+        self.check = check              # callable(log_text) -> (ok, note): extra judgment on a finished stage
+        self.skip_reason = skip_reason
+
+
+class Result(object):
+    def __init__(self, name, lane, status, rc=None, seconds=0.0, log=None, note=None, failed=None):
+        self.name, self.lane, self.status, self.rc = name, lane, status, rc
+        self.seconds, self.log, self.note = round(seconds, 1), log, note
+        self.failed = failed or []     # [(node id, label)]
+
+    def as_dict(self):
+        return dict(name=self.name, lane=self.lane, status=self.status, rc=self.rc, seconds=self.seconds,
+                    note=self.note)
+
+
+def subprocess_runner(stage, cwd, env, log_path, cancel):
+    """Run a stage with its output in a file; stop it when ``cancel`` is set. Returns the exit code (None: cancelled)."""
+    with open(log_path, "wb") as log:
+        proc = subprocess.Popen(stage.argv, cwd=cwd, env=env, stdout=log, stderr=subprocess.STDOUT,
+                                stdin=subprocess.DEVNULL)
+        while True:
+            try:
+                return proc.wait(timeout=1.0)
+            except subprocess.TimeoutExpired:
+                if cancel.is_set():
+                    proc.terminate()
+                    try:
+                        proc.wait(timeout=15)
+                    except subprocess.TimeoutExpired:
+                        proc.kill()
+                        proc.wait()
+                    return None
+
+
+FAILED_LINE = re.compile(r"^(FAILED|ERROR) (\S.*?)(?: - .*)?$")
+
+
+def failed_ids(log_text):
+    """Node ids from pytest's ``-rfE`` summary (a collection error names a file, not a test: still returned)."""
+    seen, out = set(), []
+    for line in log_text.splitlines():
+        m = FAILED_LINE.match(line)
+        if m and ("::" in m.group(2) or m.group(2).endswith(".py")):
+            if m.group(2) not in seen:
+                seen.add(m.group(2))
+                out.append(m.group(2))
+    return out
+
+
+def read_log(path):
+    try:
+        with open(path, encoding="utf-8", errors="replace") as fh:
+            return fh.read()
+    except OSError:
+        return ""
+
+
+def classify(stage, ids, cwd, env, logdir, runner, cancel):
+    """Rerun each failed id alone, once, to label it. Never changes the stage's result."""
+    labels = []
+    if not stage.pytest_base or not ids or len(ids) > MAX_CLASSIFY:
+        return [(i, "not classified" if stage.pytest_base else "no rerun for this stage") for i in ids]
+    for n, test_id in enumerate(ids):
+        again = Stage(stage.name + "-rerun", stage.lane, stage.pytest_base + [test_id], pytest_base=None)
+        log = os.path.join(logdir, "%s.rerun%d.log" % (stage.name, n))
+        rc = runner(again, cwd, env, log, cancel)
+        labels.append((test_id, "reproduced" if rc != 0 else "passed alone: flake suspect"))
+    return labels
+
+
+def run_stage(stage, cwd, base_env, logdir, runner, cancel):
+    log = os.path.join(logdir, stage.name + ".log")
+    if stage.skip_reason:
+        return Result(stage.name, stage.lane, SKIP, note=stage.skip_reason, log=log)
+    env = dict(base_env, **stage.env)
+    started = time.time()
+    rc = runner(stage, cwd, env, log, cancel)
+    seconds = time.time() - started
+    if rc is None:
+        return Result(stage.name, stage.lane, CANCEL, seconds=seconds, log=log)
+    text = read_log(log)
+    ok, note = rc == 0, None
+    if stage.check:
+        ok_check, note = stage.check(text)
+        ok = ok and ok_check
+    failed = []
+    if not ok:
+        ids = failed_ids(text) if stage.pytest_base else []
+        failed = classify(stage, ids, cwd, env, logdir, runner, cancel)
+    return Result(stage.name, stage.lane, PASS if ok else FAIL, rc=rc, seconds=seconds, log=log, note=note,
+                  failed=failed)
+
+
+def run_lanes(stages, cwd, env, logdir, runner, say=print):
+    """Lane threads side by side; within a lane, in order. A failed ``static`` stage stops the other lane."""
+    os.makedirs(logdir, exist_ok=True)
+    cancel = threading.Event()
+    lanes, results, lock = {}, [], threading.Lock()
+    for st in stages:
+        lanes.setdefault(st.lane, []).append(st)
+
+    def work(lane_stages):
+        for st in lane_stages:
+            if cancel.is_set():
+                res = Result(st.name, st.lane, CANCEL)
+            else:
+                res = run_stage(st, cwd, env, logdir, runner, cancel)
+            with lock:
+                results.append(res)
+                say("[%s] %-10s %-9s %6.0fs%s" % (res.lane, res.name, res.status, res.seconds,
+                                                   "  " + res.note if res.note else ""))
+            if res.status == FAIL and res.name in ("static", "preflight"):
+                cancel.set()            # the remaining stages are reported as cancelled, not dropped
+
+    threads = [threading.Thread(target=work, args=(s,)) for s in lanes.values()]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    order = {st.name: i for i, st in enumerate(stages)}
+    results.sort(key=lambda r: order.get(r.name, 99))
+    return results
+
+
+# --------------------------------------------------------------------------------------------- stage definitions
+
+def pytest_cmd(py, *extra):
+    return [py, "-m", "pytest", "-q", "-rfE", "-p", "no:cacheprovider"] + list(extra)
+
+
+def lint_check(cap):
+    def check(text):
+        m = re.search(r"\((\d+) errors?, (\d+) warnings?\)", text)
+        errors, warnings = (int(m.group(1)), int(m.group(2))) if m else (0, 0)
+        if errors:
+            return False, "%d lint errors" % errors
+        if warnings > cap:
+            return False, "%d lint warnings, cap %d" % (warnings, cap)
+        return True, "%d warnings (cap %d)" % (warnings, cap)
+    return check
+
+
+def preflight(root):
+    """Problems that make a gate meaningless (returns a list of messages)."""
+    problems = []
+    for rel in ("static/vendor", "node_modules"):
+        if not os.path.exists(os.path.join(root, rel)):
+            problems.append("%s is missing in this worktree" % rel)
+    _, deleted = git(root, "ls-files", "-d")
+    if deleted.strip():
+        problems.append("tracked files are missing from the tree (swept?): " + ", ".join(deleted.split()[:5]))
+    rc, _ = git(root, "rev-parse", "-q", "--verify", "MERGE_HEAD")
+    if rc == 0:
+        problems.append("a merge is in progress")
+    return problems
+
+
+def node_stage(root, config):
+    files = sorted(glob.glob(os.path.join(root, "annzarro", "tests", "js", "*.test.mjs")))
+    return Stage("node", "B", ["node", "--max-semi-space-size=64", "--test",
+                               "--test-concurrency=%d" % config.get("node_test_concurrency", 8)]
+                 + [os.path.relpath(f, root) for f in files])
+
+
+def level_stages(level, root, config, options, py=None):
+    py = py or sys.executable
+    py39 = os.environ.get("ANNZARRO_GATE_PY39")
+    logdir = options["logdir"]
+    record = ["--durations-jsonl", os.path.join(logdir, "durations.jsonl")]
+    lanes = config["lanes"]
+    py_w, br_w = lanes["python"]["workers"], lanes["browser"]["workers"]
+    stages = []
+    compile39 = Stage("compile39", "B", [py39 or "python3.9", "-m", "compileall", "-q", "annzarro"],
+                      skip_reason=None if py39 else "no Python 3.9 (set ANNZARRO_GATE_PY39 to the ci39 python)")
+    lint = Stage("lint", "B", ["npx", "eslint", "static/js", "annzarro/tests/js"],
+                 check=lint_check(config["lint_warning_cap"]))
+    if level == "L1":
+        static_base = pytest_cmd(py, "--ignore=annzarro/tests/static/test_eslint.py")
+        stages.append(Stage("static", "B", static_base + ["annzarro/tests/static"] + STATIC_PINS,
+                            pytest_base=static_base))
+        stages += [compile39, lint, node_stage(root, config)]
+        manifest = os.path.join(root, MANIFEST)
+        py_base = pytest_cmd(py)
+        stages.append(Stage("python", "B", pytest_cmd(py, "-n", str(py_w), "--select-from", manifest + ":python")
+                            + record, pytest_base=py_base))
+        stages.append(Stage("browser", "A", pytest_cmd(py, "-n", str(br_w), "--dist", lanes["browser"]["dist"],
+                                                       "--select-from", manifest + ":browser") + record,
+                            pytest_base=py_base))
+    elif level == "L3":
+        py_base = pytest_cmd(py)
+        stages.append(Stage("python", "B", pytest_cmd(py, "-n", str(py_w), "annzarro/tests",
+                                                      "--ignore=annzarro/tests/browser",
+                                                      "--ignore=annzarro/tests/e2e") + record, pytest_base=py_base))
+        stages += [compile39, lint, node_stage(root, config)]
+        stages.append(Stage("browser", "A", pytest_cmd(py, "-n", str(br_w), "--dist", lanes["browser"]["dist"],
+                                                       "annzarro/tests/browser", "annzarro/tests/e2e") + record,
+                            pytest_base=py_base))
+    elif level == "L2":
+        py_exe = (py39 or py) if options.get("py39") else py
+        if options.get("py39") and not py39:
+            raise SystemExit("--py39 needs ANNZARRO_GATE_PY39 (the ci39 python)")
+        ids = read_l2_ids(root)
+        python_ids = [i for i in ids if not is_browser(i)]
+        browser_ids = [i for i in ids if is_browser(i)]
+        if python_ids:
+            base = pytest_cmd(py_exe)
+            stages.append(Stage("python", "B", pytest_cmd(py_exe, "-n", str(py_w)) + python_ids + record,
+                                pytest_base=base))
+        if browser_ids:
+            base = pytest_cmd(py_exe)
+            stages.append(Stage("browser", "A", pytest_cmd(py_exe, "-n", str(br_w), "--dist", lanes["browser"]["dist"])
+                                + browser_ids + record, pytest_base=base))
+    else:
+        raise SystemExit("unknown level %s" % level)
+    return stages
+
+
+def is_browser(test_id):
+    path = test_id.split("::")[0]
+    return "/browser/" in "/" + path or "/e2e/" in "/" + path
+
+
+def read_l2_ids(root):
+    """Node ids or files from .gate/L2-plan.txt and .gate/L2-extra.txt (one per line, ``# reason`` after)."""
+    ids = []
+    for name in ("L2-plan.txt", "L2-extra.txt"):
+        path = os.path.join(root, ".gate", name)
+        if not os.path.exists(path):
+            continue
+        with open(path, encoding="utf-8") as fh:
+            for line in fh:
+                entry = line.split(" #")[0].strip()
+                if entry and not entry.startswith("#") and entry not in ids:
+                    ids.append(entry)
+    if not ids:
+        raise SystemExit("L2: no tests listed (.gate/L2-plan.txt and .gate/L2-extra.txt are missing or empty)")
+    return ids
+
+
+# -------------------------------------------------------------------------------------------------------- levels
+
+def gate_env(root):
+    env = dict(os.environ)
+    env["PYTHONPATH"] = root + (os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")
+    home = env.get("ANNZARRO_HOME")
+    if not home or os.path.abspath(home) == os.path.expanduser("~/.annzarro"):
+        env["ANNZARRO_HOME"] = os.path.join(root, ".gate", "home")
+    os.makedirs(env["ANNZARRO_HOME"], exist_ok=True)
+    return env
+
+
+def run_level(level, root, options=None, runner=subprocess_runner, say=print, ledger=True):
+    """Run one level; returns (exit code, ledger entry)."""
+    options = dict(options or {})
+    config = load_config(root)
+    run_id = time.strftime("%Y%m%dT%H%M%S")
+    logdir = os.path.join(root, ".gate", "runs", "%s-%s" % (run_id, level))
+    options["logdir"] = logdir
+    head, diff = tree_id(root)
+    started, load_start = time.time(), loadavg()
+    say("gate %s on %s (%s, diff %s)" % (level, root, head[:10], diff))
+    problems = preflight(root)
+    results = []
+    if problems:
+        for p in problems:
+            say("[B] preflight  FAIL  " + p)
+        results.append(Result("preflight", "B", FAIL, note="; ".join(problems)))
+    else:
+        repeat = max(1, int(options.get("repeat") or 1)) if level == "L2" else 1
+        for n in range(repeat):
+            if repeat > 1:
+                say("-- repeat %d of %d" % (n + 1, repeat))
+                options["logdir"] = os.path.join(logdir, "repeat%d" % (n + 1))
+            stages = level_stages(level, root, config, options)
+            results += run_lanes(stages, root, gate_env(root), options["logdir"], runner, say)
+    wall = time.time() - started
+    failed = [r for r in results if r.status == FAIL]
+    result = PASS if not failed else FAIL
+    entry = dict(ts=time.strftime("%Y-%m-%dT%H:%M:%S"), level=level, worktree=root, head=head, diff=diff,
+                 manifest=manifest_version(root), wall=round(wall, 1), result=result,
+                 stages=[r.as_dict() for r in results], load_start=load_start, load_end=loadavg(),
+                 failed=[dict(id=i, label=lab) for r in results for i, lab in r.failed],
+                 skipped=[r.name for r in results if r.status == SKIP])
+    if options.get("repeat"):
+        entry["repeat"] = options["repeat"]
+    if ledger:
+        append_ledger(entry)
+    report(level, results, wall, say)
+    return (0 if result == PASS else 1), entry
+
+
+def report(level, results, wall, say):
+    for r in results:
+        if r.status == FAIL:
+            say("")
+            say("---- %s failed%s" % (r.name, " (" + r.note + ")" if r.note else ""))
+            for i, lab in r.failed:
+                say("  %s  [%s]" % (i, lab))
+            if not r.failed and r.log:
+                say("  last lines of %s:" % r.log)
+                for line in read_log(r.log).splitlines()[-15:]:
+                    say("    " + line)
+    skipped = [r for r in results if r.status == SKIP]
+    for r in skipped:
+        say("WARNING: stage %s skipped: %s" % (r.name, r.note))
+    verdict = "PASS" if not any(r.status == FAIL for r in results) else "FAIL"
+    say("GATE %s: %s in %.0fs" % (level, verdict, wall))
+    if level == "L1" and wall > BUDGET_P90_S:
+        say("WARNING: L1 took %.0fs, over the %ds limit (machine load? run `gate budget`)" % (wall, BUDGET_P90_S))
+
+
+# ------------------------------------------------------------------------------------------ rerun, status, budget
+
+def cmd_rerun(root, ids, repeat, origin, runner=subprocess_runner, say=print):
+    env = gate_env(root)
+    logdir = os.path.join(root, ".gate", "runs", "%s-rerun" % time.strftime("%Y%m%dT%H%M%S"))
+    os.makedirs(logdir, exist_ok=True)
+    config = load_config(root)
+    py = sys.executable
+    passed = 0
+    for n in range(repeat):
+        browser = any(is_browser(i) for i in ids)
+        extra = ["-n", str(config["lanes"]["browser"]["workers"] if browser else 1)] if len(ids) > 1 else []
+        stage = Stage("rerun", "B", pytest_cmd(py) + extra + list(ids))
+        rc = runner(stage, root, env, os.path.join(logdir, "rerun%d.log" % n), threading.Event())
+        passed += rc == 0
+        say("run %d of %d: %s" % (n + 1, repeat, "pass" if rc == 0 else "FAIL"))
+    head, diff = tree_id(root)
+    append_ledger(dict(ts=time.strftime("%Y-%m-%dT%H:%M:%S"), level="rerun", origin=origin, worktree=root, head=head,
+                       diff=diff, ids=list(ids), repeat=repeat, passed=passed,
+                       result=PASS if passed == repeat else FAIL))
+    say("%d of %d runs passed%s" % (passed, repeat, "" if passed == repeat else "  (not green: a flake suspect that fails"
+                                                    " is a race until shown otherwise)"))
+    return 0 if passed == repeat else 1
+
+
+def cmd_status(root, say=print):
+    head, diff = tree_id(root)
+    rows = [r for r in read_ledger() if r.get("worktree") == root and r.get("head") == head and r.get("diff") == diff]
+    say("tree %s diff %s: %d ledger entries" % (head[:10], diff, len(rows)))
+    for r in rows:
+        stages = " ".join("%s=%s" % (s["name"], s["status"]) for s in r.get("stages", []))
+        say("%s %s %s wall=%ss manifest=%s %s" % (r["ts"], r["level"], r["result"], r.get("wall", "-"),
+                                                   r.get("manifest"), stages))
+    return 0 if rows else 1
+
+
+def percentile(values, q):
+    values = sorted(values)
+    k = (len(values) - 1) * q
+    lo, hi = int(k), min(int(k) + 1, len(values) - 1)
+    return values[lo] + (values[hi] - values[lo]) * (k - lo)
+
+
+def budget_verdict(walls):
+    """(ok, median, p90) over the wall seconds given."""
+    med, p90 = statistics.median(walls), percentile(walls, 0.9)
+    return (med <= BUDGET_MEDIAN_S and p90 <= BUDGET_P90_S), med, p90
+
+
+def cmd_budget(root, say=print):
+    version = manifest_version(root)
+    rows = [r for r in read_ledger() if r.get("level") == "L1" and r.get("manifest") == version][-BUDGET_RUNS:]
+    if len(rows) < 5:
+        say("budget: %d L1 runs of manifest %s in the ledger; need at least 5" % (len(rows), version))
+        return 2
+    ok, med, p90 = budget_verdict([r["wall"] for r in rows])
+    say("budget over %d runs: median %.0fs (limit %d), p90 %.0fs (limit %d): %s"
+        % (len(rows), med, BUDGET_MEDIAN_S, p90, BUDGET_P90_S, "OK" if ok else "OVER: re-pick with a smaller budget"))
+    return 0 if ok else 1
+
+
+# --------------------------------------------------------------------------------------- provisional L1 manifest
+
+def provisional_manifest(rows, browser_files, browser_seconds, budgets, browser_ids):
+    """The provisional L1: Python by duration cut (cheapest first until the lane budget), a hand list of browser files.
+
+    ``rows`` are durations.jsonl records. Only tests that passed, outside the browser, e2e, js-suite and static
+    trees (those run in their own stages), at most ``max_test_s`` each, and not ``integration/`` subprocess tests.
+    """
+    skip_dirs = ("annzarro/tests/browser/", "annzarro/tests/e2e/", "annzarro/tests/static/", "annzarro/tests/integration/")
+    skip_files = ("annzarro/tests/js/test_js_suites.py",)
+    best = {}
+    for r in rows:
+        if r["outcome"] != "passed" or r["nodeid"].startswith(skip_dirs) or r["nodeid"].split("::")[0] in skip_files:
+            continue
+        best.setdefault(r["nodeid"], []).append(r["total"])
+    costs = sorted(((statistics.median(v), k) for k, v in best.items()))
+    budget, used, python = budgets["python_worker_seconds"], 0.0, []
+    for cost, nodeid in costs:
+        if cost > budgets["max_test_s"] or used + cost > budget:
+            break
+        used += cost
+        python.append(dict(id=nodeid, seconds=round(cost, 3), reason="fill"))
+    python.sort(key=lambda e: e["id"])
+    browser = []
+    for f in browser_files:
+        ids = browser_ids.get(f, [])
+        each = round(browser_seconds.get(f, 10.0) / max(1, len(ids)), 3)
+        browser += [dict(id=i, seconds=each, reason="hand") for i in ids]
+    browser.sort(key=lambda e: e["id"])
+    return {"version": 1, "provisional": True, "budgets": budgets,
+            "python_planned_seconds": round(used, 1), "lanes": {"python": python, "browser": browser}}
+
+
+def write_manifest(path, manifest):
+    """One test per line (a re-pick reads as a diff); reasons: fill = cheapest first, hand = hand-listed file."""
+    head = {k: v for k, v in manifest.items() if k != "lanes"}
+    lanes = []
+    for name, entries in manifest["lanes"].items():
+        rows = ",\n".join("   " + json.dumps(e, sort_keys=True) for e in entries)
+        lanes.append('  %s: [\n%s\n  ]' % (json.dumps(name), rows))
+    with open(path, "w", encoding="utf-8") as fh:
+        fh.write("{\n" + "".join(" %s: %s,\n" % (json.dumps(k), json.dumps(v)) for k, v in head.items()))
+        fh.write(' "lanes": {\n' + ",\n".join(lanes) + "\n }\n}\n")
+
+
+def cmd_l1_provisional(root, durations, say=print):
+    rows = []
+    with open(durations, encoding="utf-8") as fh:
+        for line in fh:
+            if line.strip():
+                rows.append(json.loads(line))
+    config = load_config(root)
+    hand = config.get("provisional_browser_files", [])
+    with open(os.path.join(root, "annzarro", "tests", "browser", "durations.json"), encoding="utf-8") as fh:
+        file_seconds = json.load(fh)
+    py = sys.executable
+    ids = {}
+    out = subprocess.run([py, "-m", "pytest", "--collect-only", "-q", "-p", "no:cacheprovider"] + hand,
+                         cwd=root, capture_output=True, text=True, env=gate_env(root))
+    for line in out.stdout.splitlines():
+        if "::" in line:
+            ids.setdefault(line.split("::")[0], []).append(line.strip())
+    missing = [f for f in hand if f not in ids]
+    if missing:
+        say("provisional browser files with no tests: %s" % missing)
+        return 1
+    budgets = dict(python_worker_seconds=config["lanes"]["python"]["workers"] * 250, max_test_s=3.0)
+    manifest = provisional_manifest(rows, hand, file_seconds, budgets, ids)
+    path = os.path.join(root, MANIFEST)
+    write_manifest(path, manifest)
+    say("wrote %s: %d python, %d browser tests" % (path, len(manifest["lanes"]["python"]),
+                                                    len(manifest["lanes"]["browser"])))
+    return 0
+
+
+# -------------------------------------------------------------------------------------------------------- main
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(prog="gate.py", description=__doc__.split("\n")[0])
+    sub = parser.add_subparsers(dest="cmd", required=True)
+    for level in ("L1", "L2", "L3"):
+        p = sub.add_parser(level)
+        p.add_argument("worktree", nargs="?")
+        p.add_argument("--repeat", type=int, default=None)
+        p.add_argument("--py39", action="store_true")
+    p = sub.add_parser("rerun")
+    p.add_argument("ids", nargs="+")
+    p.add_argument("--repeat", type=int, default=1)
+    p.add_argument("--from", dest="origin", default=None)
+    p.add_argument("--worktree")
+    for name in ("status", "budget"):
+        p = sub.add_parser(name)
+        p.add_argument("worktree", nargs="?")
+    p = sub.add_parser("l1")
+    p.add_argument("action", choices=["provisional"])
+    p.add_argument("--durations", required=True)
+    p.add_argument("--worktree")
+    args = parser.parse_args(argv)
+    if args.cmd in ("L1", "L2", "L3"):
+        code, _ = run_level(args.cmd, resolve_root(args.worktree), dict(repeat=args.repeat, py39=args.py39))
+        return code
+    if args.cmd == "rerun":
+        return cmd_rerun(resolve_root(args.worktree), args.ids, args.repeat, args.origin)
+    if args.cmd == "status":
+        return cmd_status(resolve_root(args.worktree))
+    if args.cmd == "budget":
+        return cmd_budget(resolve_root(args.worktree))
+    if args.cmd == "l1":
+        return cmd_l1_provisional(resolve_root(args.worktree), args.durations)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())
