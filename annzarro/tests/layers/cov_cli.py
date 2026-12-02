@@ -1,0 +1,53 @@
+"""Command line for the collectors that run outside pytest.
+
+``python -m annzarro.tests.layers.cov_cli node OUT [SUITE ...] [--concurrency 8]``
+    Node suites under V8 coverage, one record per suite (default: every ``annzarro/tests/js/*.test.mjs``).
+``python -m annzarro.tests.layers.cov_cli python DB OUT``
+    Records from a coverage data file made by ``pytest --cov=annzarro --cov-context=test``.
+``python -m annzarro.tests.layers.cov_cli info OUT [OUT ...]``
+    Count the records per kind.
+Run from the repo root (or set ``ANNZARRO_COV_REPO``).
+"""
+import argparse
+import glob
+import os
+import sys
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(prog="cov_cli", description=__doc__.split("\n")[0])
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    n = sub.add_parser("node")
+    n.add_argument("out")
+    n.add_argument("suites", nargs="*")
+    n.add_argument("--concurrency", type=int, default=8)
+    p = sub.add_parser("python")
+    p.add_argument("db")
+    p.add_argument("out")
+    i = sub.add_parser("info")
+    i.add_argument("out", nargs="+")
+    a = ap.parse_args(argv)
+    repo = os.path.realpath(os.environ.get("ANNZARRO_COV_REPO") or os.getcwd())
+    sys.path.insert(0, repo)
+    if a.cmd == "node":
+        from annzarro.tests.layers import cov_node
+        suites = a.suites or sorted(glob.glob(os.path.join(repo, "annzarro/tests/js/*.test.mjs")))
+        codes = cov_node.run_suites(suites, a.out, repo, a.concurrency)
+        bad = [s for s, c in codes.items() if c]
+        print("%d suites, %d failed" % (len(codes), len(bad)))
+        return 1 if bad else 0
+    if a.cmd == "python":
+        from annzarro.tests.layers import cov_python
+        print("%d tests" % cov_python.harvest(a.db, a.out, repo))
+        return 0
+    from annzarro.tests.layers import cov_format
+    recs = cov_format.load_records(a.out)
+    kinds = {}
+    for r in recs:
+        kinds[r["kind"]] = kinds.get(r["kind"], 0) + 1
+    print("%d records: %s" % (len(recs), ", ".join("%s %d" % kv for kv in sorted(kinds.items()))))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
