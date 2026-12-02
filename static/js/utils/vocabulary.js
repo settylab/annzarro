@@ -1192,8 +1192,14 @@ const palette = Object.freeze({
     }),
     notes: Object.freeze({
         /** A palette with fewer colors than levels: the rest are generated. `things` is 'Groups' or 'Levels'. */
-        generated: (name, k, things, n, safe) => `${name} has ${k} colors. ${things} ${k + 1} to ${n} take generated colors${safe ? ', which are not colorblind-checked' : ''}.`,
-        checked: (things, n) => `The first 10 colors are colorblind-checked. ${things} 11 to ${n} are not.`,
+        generated: (name, k, things, n, safe) => {
+            const one = n === k + 1;
+            const who = one ? `${things.replace(/s$/, '')} ${n}` : `${things} ${k + 1} to ${n}`;
+            const what = one ? 'takes a generated color' : 'take generated colors';
+            const why = safe ? `, which ${one ? 'is' : 'are'} not colorblind-checked` : '';
+            return `${name} has ${k} colors. ${who} ${what}${why}.`;
+        },
+        checked: (things, n) => (n === 11 ? `The first 10 colors are colorblind-checked. ${things.replace(/s$/, '')} 11 is not.` : `The first 10 colors are colorblind-checked. ${things} 11 to ${n} are not.`),
         past64: (things) => `More than 64 ${things}: colors repeat every 64.`,
         saved: (n) => `${n} ${n === 1 ? 'group keeps its saved color' : 'groups keep their saved colors'}.`,
         unknown: (id) => `Palette '${id}' is not in this version. The default colors are used.`

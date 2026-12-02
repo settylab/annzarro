@@ -69,7 +69,10 @@ test('the notes: past the palette, past the checked colors, past 64', () => {
     assert.equal(paletteNote('default', 10, 'Groups'), null);
     assert.equal(paletteNote('', 12, 'Levels'), 'The first 10 colors are colorblind-checked. Levels 11 to 12 are not.');
     assert.equal(paletteNote('tol-muted', 9, 'Levels'), null);
-    assert.equal(paletteNote('tol-muted', 10, 'Groups'), 'Tol muted has 9 colors. Groups 10 to 10 take generated colors, which are not colorblind-checked.');
+    assert.equal(paletteNote('tol-muted', 10, 'Groups'), 'Tol muted has 9 colors. Group 10 takes a generated color, which is not colorblind-checked.');
+    assert.equal(paletteNote('tol-muted', 12, 'Groups'), 'Tol muted has 9 colors. Groups 10 to 12 take generated colors, which are not colorblind-checked.');
+    assert.equal(paletteNote('classic', 21, 'Levels'), 'Classic has 20 colors. Level 21 takes a generated color.');
+    assert.equal(paletteNote('', 11, 'Levels'), 'The first 10 colors are colorblind-checked. Level 11 is not.');
     assert.equal(paletteNote('classic', 25, 'Levels'), 'Classic has 20 colors. Levels 21 to 25 take generated colors.');
     assert.equal(paletteNote('', 70, 'Groups'), 'More than 64 groups: colors repeat every 64.');
     assert.equal(paletteNote('Set1', 5, 'Levels'), null, 'a stock palette has no note of its own');
