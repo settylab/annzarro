@@ -29,6 +29,8 @@ const word = Object.freeze({
 
 const capital = (text) => text.charAt(0).toUpperCase() + text.slice(1);
 const fmt = (n) => Number(n).toLocaleString('en-US');
+// the way out of a grouping with every place in use: the places of the saved records no row has, else the places a group no longer needs
+const capWay = (held) => (held > 0 ? ' Drop the groups under Not in these groups first.' : ' Reset a group that no longer needs its place first.');
 
 const plural = Object.freeze({
     factor: 'factors',
@@ -1292,6 +1294,10 @@ const orderInList = Object.freeze({
         manualAgain: (n) => `Order is manual again: ${fmt(n)} moved ${n === 1 ? 'group' : 'groups'}.`,
         manualNow: (was) => `The order is manual now (it was ${was}).`,
         droppedPlaces: (n) => (n === 1 ? '1 place of the earlier manual order was dropped.' : `${fmt(n)} places of the earlier manual order were dropped.`),
+        // a move at the places cap (the grouping keeps `limits.groups` places and all are in use): refused, with the way out
+        moveCap: (name, cap, held) => `${name} was not moved: the grouping keeps ${fmt(cap)} places, and all are in use.${capWay(held)}`,
+        freezeOneCap: (name, cap, held) => `${name} was not frozen: the grouping keeps ${fmt(cap)} places, and all are in use.${capWay(held)}`,
+        pushCap: (cap, held) => `The order was not taken over: it needs more than the ${fmt(cap)} places a grouping keeps.${capWay(held)}`,
         putBack: (n) => (n === 1 ? '1 moved group put back.' : `${fmt(n)} moved groups put back.`),
         reset: 'Order reset.', dropped: 'Saved order dropped.'
     }),

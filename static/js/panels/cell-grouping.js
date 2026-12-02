@@ -1578,7 +1578,7 @@ const factorBody = (p) => stableStringify({ source: p.source, levels: p.levels |
              * fewest anchors over the default order, written once and never followed (PER-2), as one undo step of this panel.
              * @param {string[][]} keys - the group keys in the plot's order
              * @param {string} plotTitle
-             * @returns {boolean} whether an order was written
+             * @returns {boolean|string} whether an order was written; the sentence when every place of the grouping is in use (nothing is written)
              */
             setOrderFromPlot(keys, plotTitle) {
                 const s = Array.isArray(keys) && keys.length ? shown() : null;
@@ -1586,6 +1586,12 @@ const factorBody = (p) => stableStringify({ source: p.source, levels: p.levels |
                 const out = ord ? orderFromPlot(_recipe, ord, keys) : null;
                 if (!out) return false;
                 const V = VOCABULARY.order;
+                // every place is in use: nothing is written; the plot gets the sentence (it is not this panel's message that the user is reading)
+                if (out.refused) {
+                    const text = V.say.pushCap(out.cap, out.held);
+                    say(text);
+                    return text;
+                }
                 const had = (ord.order.anchors || []).length;
                 const said = V.push.grouping(plotTitle, out.moved);
                 setFields(out.patch, V.push.undo(_title), { said });

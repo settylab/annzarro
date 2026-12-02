@@ -666,7 +666,9 @@ function vennFitTag(fit) {
             const push = orderPushOf(field);
             const panel = p && p.source ? PanelManager.getPanel(p.source.key) : null;
             if (!push || !push.differs || !panel || typeof panel.setOrderFromPlot !== 'function') return;
-            if (!panel.setOrderFromPlot(push.keys, _title)) return;
+            const pushed = panel.setOrderFromPlot(push.keys, _title);
+            if (typeof pushed === 'string') { if (_controls) _controls.say(pushed); return; }
+            if (!pushed) return;
             if (_controls) _controls.say(V_ORDER.push.strip(sourceTitleOf(p.source) || p.source.key), () => panel.undoLast());
         }
 

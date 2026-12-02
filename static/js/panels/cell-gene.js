@@ -1023,7 +1023,11 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
                     const g = axisGrouping();
                     const reply = _shown && _shown.inputs && _shown.inputs[0] && _shown.inputs[0].reply;
                     const shown = reply ? shownGroupOrder(reply, groupSources().sources.orderOf(axisId(), reply)) : null;
-                    if (!g || !shown || !shown.differs || typeof g.setOrderFromPlot !== 'function' || !g.setOrderFromPlot(shown.keys, _title)) return null;
+                    if (!g || !shown || !shown.differs || typeof g.setOrderFromPlot !== 'function') return null;
+                    const pushed = g.setOrderFromPlot(shown.keys, _title);
+                    // every place of the grouping is in use: nothing was written, and the sentence says what frees one
+                    if (typeof pushed === 'string') return { refused: pushed };
+                    if (!pushed) return null;
                     return { title: titleOfPanel(g.getId()), undo: () => g.undoLast() };
                 },
                 // Edit names and order…: the grouping's list, opened if closed, its first group focused

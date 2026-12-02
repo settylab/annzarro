@@ -8,6 +8,8 @@ with the release after it. Older releases are listed on
 
 ## Unreleased
 
+- **A group move at the limit of saved places is refused, with the way out.** A grouping keeps a limited number of saved places (2,000 unless the administrator changed it). A move, a Freeze or Use this order in the grouping that needed one more place, once all were in use, used to lose another group's place without a word. It now changes nothing and says so: drop the groups under Not in these groups, or reset a group that no longer needs its place, and move again.
+
 - **Mouse-wheel scrolling no longer drops notches when the page is busy.** While the page was busy (a large plot drawing, a loaded machine), notches that arrived while a table or panel was scrolling to its end could be lost, so the page moved less than the wheel turned. Each notch is now scrolled by AnnZarro, the same way it already handed the rest of a notch over at the end of a table.
 
 - **A Cell Count Plot with a closed Cell Table as a set no longer rebuilds the table over and over on a large dataset.** On a dataset whose cell names stay on the server (more than 5 million cells by default), the plot could not read the filter built for the closed table, asked for it again, and the table was built again, about three times a second, for as long as the page stayed open; a filter column the dataset lacks was asked of the server each time. The table is now built once for the cells shown and the plot uses it. A closed table whose filter reads a column the open dataset does not have now says so at once ("its filter reads obs.Age, which is not in this dataset") and asks the server for nothing.
