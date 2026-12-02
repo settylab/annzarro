@@ -73,7 +73,7 @@ import { mountPlotOptions } from './plot-utilities/options-popover.js';
 import { exportPlot, copyPlotToClipboard } from './plot-utilities/plot-aesthetics-menu.js';
 import { currentTheme, THEME_EVENT } from '../utils/theme.js';
 import { groupColours } from './plot-utilities/colors.js';
-import { drawPlot, setStatusTag } from '../utils/panel-surface.js';
+import { drawPlot, setStatusTag, clearCoverageNotice } from '../utils/panel-surface.js';
 import { createPlaneZoom } from '../utils/plane-zoom.js';
 import { mountSceneHost } from './plot-utilities/scene-host.js';
 import { colourBar } from './plot-utilities/colour-bar.js';
@@ -922,6 +922,9 @@ function vennFitTag(fit) {
             _drawnFrom = from;
             if (!found || !window.Plotly) {
                 if (window.Plotly && _dom.plot._fullLayout) window.Plotly.purge(_dom.plot);
+                // the strip counts what the plot DRAWS: with the drawing gone (a failed count, another dataset) it says
+                // no count and its tags speak, not the cells of the drawing that was there
+                if (_drawing) clearCoverageNotice(_dom.plot);
                 _drawnKind = null;
                 _drawing = null;
                 _drawSerial++;
