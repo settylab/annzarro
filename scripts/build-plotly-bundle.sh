@@ -1,13 +1,14 @@
 #!/bin/sh
 # Rebuild scripts/plotly/plotly-2.35.3-annzarro.min.js, the Plotly.js bundle AnnZarro ships,
-# from plotly.js's own partial-bundle tool at the pinned tag.
+# from plotly.js's own partial-bundle tool, at the pinned commit of our fork.
 #
 #   scripts/build-plotly-bundle.sh [--check] [WORKDIR]
 #
 # Builds in WORKDIR (default: a new temporary directory, removed afterwards) and, without
 # --check, writes the result next to this script. With --check the committed file is left alone
 # and the script fails unless the rebuild is the committed one. Needs git, node and npm; the
-# source comes from github.com/plotly/plotly.js (tag v2.35.3) and the npm registry, with
+# source comes from github.com/settylab/plotly.js (branch annzarro/v2.35.3: upstream tag v2.35.3 plus
+# the commits listed below) and the npm registry, with
 # `npm ci --ignore-scripts`. Also writes scripts/plotly/bundle-packages.txt, the names of the npm
 # packages inside the file (webpack's modules plus the prebuilt stackgl set; input of
 # scripts/plotly_licences.py).
@@ -24,6 +25,10 @@
 # (src/generated/regl-codegen), so the bundle never calls Function and the app page's CSP needs no
 # 'unsafe-eval'. Keep the flag in any rebuild or fork build; without it the plots draw nothing under that CSP.
 #
+# The fork carries one change over the tag: a relayout that alters the range of an axis in a constraint
+# group (Equal aspect, scaleanchor) no longer forces a full recalc when every trace is regl and no axis
+# of the group autoranges, so pan and zoom of a large Equal-aspect plot stay as cheap as without it.
+#
 # The source is patched first by scripts/plotly/patch-source.js (the focus layer's WebGL context is not
 # made: one context per 2D graph). A WORKDIR that already holds a patched checkout is refused by the
 # patch's own match check; use a fresh one.
@@ -38,6 +43,9 @@ set -eu
 
 TAG=v2.35.3
 COMMIT=0c13c691e257045d7903c62d9c234a6cdbc0be53
+FORK=https://github.com/settylab/plotly.js.git
+FORK_BRANCH=annzarro/v2.35.3
+FORK_COMMIT=03f38aa97a5bb9884d8d0b53fc5cae5a75e3605f
 TRACES=scatter,scattergl,scatter3d,mesh3d,heatmap,bar,pie,contour
 OUT_NAME=plotly-2.35.3-annzarro.min.js
 
@@ -50,9 +58,10 @@ if [ -n "${1:-}" ]; then work=$1; keep=1; mkdir -p "$work"; else work=$(mktemp -
 
 src=$work/plotly.js
 if [ ! -d "$src" ]; then
-  git clone --quiet --depth 1 --branch "$TAG" https://github.com/plotly/plotly.js.git "$src"
+  git clone --quiet --depth 2 --branch "$FORK_BRANCH" "$FORK" "$src"
 fi
-[ "$(git -C "$src" rev-parse HEAD)" = "$COMMIT" ] || { echo "error: $TAG is not commit $COMMIT" >&2; exit 1; }
+[ "$(git -C "$src" rev-parse HEAD)" = "$FORK_COMMIT" ] || { echo "error: $FORK_BRANCH is not commit $FORK_COMMIT" >&2; exit 1; }
+[ "$(git -C "$src" rev-parse HEAD~1)" = "$COMMIT" ] || { echo "error: the fork commit is not on top of $TAG ($COMMIT)" >&2; exit 1; }
 
 cd "$src"
 # one WebGL context per 2D graph (see scripts/plotly/patch-source.js); fails if the code moved
