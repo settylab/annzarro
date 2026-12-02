@@ -223,9 +223,13 @@ def test_c_in_3d(page, server):
     page.goto(_link(server, z=True))
     _ready(page)
     # WebGL picking is not reliable in headless Chromium: the plotly_hover a scene emits for a
-    # point is emitted here, as test_keep_3d_camera.py does for its click, with the pointer on the plot
-    box = page.evaluate("g => { const r = document.querySelector(g).getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }", GRAPH)
+    # point is emitted here, as test_keep_3d_camera.py does for its click, with the pointer on the plot.
+    # The pointer is at the plot's top-left corner, where the scene has no point to pick: at the centre the scene's own pick of
+    # the pointer's point lands some frames after the move (late on a slow software-GL runner) and sets the hover label again
+    # after the unhover below, so the second C copies that label and never says "View copied"
+    box = page.evaluate("g => { const r = document.querySelector(g).getBoundingClientRect(); return [r.x + 8, r.y + 8]; }", GRAPH)
     page.mouse.move(*box)
+    assert page.evaluate("([g, x, y]) => document.querySelector(g).contains(document.elementFromPoint(x, y))", [GRAPH, *box]), box
     page.evaluate("""g => { const e = document.querySelector(g);
         const n = e.data.findIndex(t => t.type === 'scatter3d' && t.name !== 'Focused Cell' && t.text);
         e.emit('plotly_hover', {points: [{curveNumber: n, pointNumber: 3, x: e.data[n].x[3], y: e.data[n].y[3], z: e.data[n].z[3]}]}); }""", GRAPH)
