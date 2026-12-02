@@ -14,6 +14,8 @@ import pytest
 from flask import Flask
 from flask.testing import FlaskClient
 
+from annzarro.tests.layers import plugin as _layers
+
 _DATA = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data")
 _FIXTURE = os.path.join(_DATA, "fixture_small.zarr")
 _ASIDE = os.path.join(_DATA, ".fixture_small.zarr.format2")
@@ -95,6 +97,7 @@ def pytest_sessionfinish(session, exitstatus):
 
 
 def pytest_configure(config):
+    _layers.pytest_configure(config)
     _test_this_checkout()
     _servers_end_with_this_run()
     if hasattr(config, "workerinput"):      # an xdist worker: the controller swaps
@@ -129,6 +132,7 @@ def pytest_unconfigure(config):
 
 
 def pytest_addoption(parser):
+    _layers.pytest_addoption(parser)        # --select-from, --durations-jsonl (tests/layers)
     parser.addoption("--shard", metavar="I/N", default=None,
                      help="run only shard I of N of the collected test files (annzarro/tests/shards.py)")
 
@@ -138,6 +142,7 @@ def _shard_file(config, item):
 
 
 def pytest_collection_modifyitems(config, items):
+    _layers.pytest_collection_modifyitems(config, items)    # first: --shard then splits the selected files
     if not config.getoption("--shard"):
         return
     from annzarro.tests.shards import load_durations, parse_shard, split
