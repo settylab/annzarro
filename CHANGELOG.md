@@ -8,6 +8,8 @@ with the release after it. Older releases are listed on
 
 ## Unreleased
 
+- **Mouse-wheel scrolling no longer drops notches when the page is busy.** While the page was busy (a large plot drawing, a loaded machine), notches that arrived while a table or panel was scrolling to its end could be lost, so the page moved less than the wheel turned. Each notch is now scrolled by AnnZarro, the same way it already handed the rest of a notch over at the end of a table.
+
 - **Switching datasets or pressing Refresh redraws every plot when a Gene Signature panel is open.** With a Gene Signature open, opening another dataset left the Cell Plot (and the other panels) showing the previous dataset, and the header's Refresh did not help; only a subset change did. The Gene Signature's notice to its readers cancelled the dataset update of every panel. It now waits for that update to finish. This was so since the Gene Signature panel came in 0.8.0.
 
 - **The Save Panel Set dialog no longer offers autosaved sessions as sets to overwrite.** It lists only the panel sets you saved (and may change); the autosaved sessions stay in the Load dialog. Typing the name of an autosave saves a new set under that name. The server also refuses to save over a stored autosave.
