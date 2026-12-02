@@ -8,6 +8,8 @@ with the release after it. Older releases are listed on
 
 ## Unreleased
 
+- **Switching datasets or pressing Refresh redraws every plot when a Gene Signature panel is open.** With a Gene Signature open, opening another dataset left the Cell Plot (and the other panels) showing the previous dataset, and the header's Refresh did not help; only a subset change did. The Gene Signature's notice to its readers cancelled the dataset update of every panel. It now waits for that update to finish. This was so since the Gene Signature panel came in 0.8.0.
+
 - **The Save Panel Set dialog no longer offers autosaved sessions as sets to overwrite.** It lists only the panel sets you saved (and may change); the autosaved sessions stay in the Load dialog. Typing the name of an autosave saves a new set under that name. The server also refuses to save over a stored autosave.
 
 - **Plots no longer need `'unsafe-eval'` in the Content-Security-Policy.** The plotting library is now its strict build, with its WebGL shaders precompiled, so the app page allows scripts from this server only (`script-src 'self'`) and nothing in it compiles code from a string. The plotting file grows by 12 per cent (about 70 kB compressed).
