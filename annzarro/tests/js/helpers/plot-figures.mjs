@@ -49,8 +49,9 @@ export function overlay(a, b) {
     return out;
 }
 
-/** A stable string of a figure: typed arrays as arrays, numbers to 12 significant digits, functions left out. */
-export function serialize(fig, space) {
+/** A stable string of a figure: typed arrays as arrays, numbers to `digits` (12) significant digits, functions left out. */
+export function serialize(fig, space, digits = 12) {
+    const round = (v) => (Number.isFinite(v) ? Number(v.toPrecision(digits)) : v === undefined ? null : String(v));
     return JSON.stringify(fig, (k, v) => {
         if (ArrayBuffer.isView(v)) return Array.from(v, round);
         if (typeof v === 'number') return round(v);
@@ -58,7 +59,6 @@ export function serialize(fig, space) {
         return v;
     }, space);
 }
-const round = (v) => (Number.isFinite(v) ? Number(v.toPrecision(12)) : v === undefined ? null : String(v));
 
 // ------------------------------------------------------------------------------------------------ Count Plot fixtures
 // (the fixtures of count-3d.test.mjs, draw-density.test.mjs and draw-sets.test.mjs)
