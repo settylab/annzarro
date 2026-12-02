@@ -24,6 +24,7 @@ import hashlib
 import json
 import os
 import re
+import shlex
 import statistics
 import subprocess
 import sys
@@ -249,7 +250,7 @@ def run_lanes(stages, cwd, env, logdir, runner, say=say_now):
                 results.append(res)
                 say("[%s] %-10s %-9s %6.0fs%s" % (res.lane, res.name, res.status, res.seconds,
                                                    "  " + res.note if res.note else ""))
-            if res.status == FAIL and res.name in ("static", "preflight"):
+            if res.status == FAIL and res.name in ("static", "preflight", "manifest"):
                 cancel.set()            # the remaining stages are reported as cancelled, not dropped
 
     threads = [threading.Thread(target=work, args=(s,)) for s in lanes.values()]
@@ -260,6 +261,42 @@ def run_lanes(stages, cwd, env, logdir, runner, say=say_now):
     order = {st.name: i for i, st in enumerate(stages)}
     results.sort(key=lambda r: order.get(r.name, 99))
     return results
+
+
+# ------------------------------------------------------------------------------------------------- stable ids
+
+MACHINE_PATH = re.compile(r"/private/|/var/folders/|/tmp/|/Users/|/home/|0x[0-9a-f]{6,}|object at ")
+
+
+def count_shaped_numbers(root):
+    """Integers a parametrisation computed from a file count would take (browser files + 0..5): an id like
+    ``[325]`` shifts whenever a test file is added, so a manifest must not name it."""
+    n = len(glob.glob(os.path.join(root, "annzarro", "tests", "browser", "test_*.py")))
+    return {str(n + k) for k in range(0, 6)}
+
+
+def unstable_id_reason(test_id, root=None, counts=()):
+    """Why a node id would not survive another checkout or the next added file, else None."""
+    if "[" not in test_id:
+        return None
+    param = test_id[test_id.index("["):]
+    if root and root in test_id:
+        return "contains this checkout's path"
+    if MACHINE_PATH.search(param):
+        return "contains a machine path or an object address"
+    if param[1:-1] in counts:
+        return "a bare number that follows a file count (give the parameter an explicit id)"
+    return None
+
+
+def unstable_ids(entries, root):
+    counts = count_shaped_numbers(root)
+    out = []
+    for e in entries:
+        why = unstable_id_reason(e["id"], root, counts)
+        if why:
+            out.append((e["id"], why))
+    return out
 
 
 # --------------------------------------------------------------------------------------------- stage definitions
@@ -302,6 +339,39 @@ def node_stage(root, config):
                  + [os.path.relpath(f, root) for f in files])
 
 
+def ids_not_collected(text):
+    """The ids ``--select-from`` listed as not collected (its message prints them indented, one per line)."""
+    out, on = [], False
+    for line in text.splitlines():
+        if "were not collected" in line:
+            on = True
+        elif on and line.startswith("  ") and "::" in line:
+            out.append(line.strip())
+        elif on and not line.startswith("  "):
+            on = False
+    return out
+
+
+def manifest_check(text):
+    missing = ids_not_collected(text)
+    if missing:
+        return False, "%d listed tests are not collected (renamed or unstable id; re-pick): %s%s" % (
+            len(missing), "; ".join(missing[:5]), " ..." if len(missing) > 5 else "")
+    return True, None
+
+
+def manifest_stage(py, manifest):
+    """Every id the manifest lists must exist, checked by the controller in a collect-only run BEFORE any worker starts
+    (an xdist worker that finds one missing crashes as an INTERNALERROR that hides the ids)."""
+    def collect(lane, paths):
+        return " ".join(shlex.quote(a) for a in [py, "-m", "pytest", "--collect-only", "-q", "-p", "no:cacheprovider",
+                                                  "--select-from", "%s:%s" % (manifest, lane)] + paths)
+    script = "%s; a=$?; %s; b=$?; [ $a -eq 0 ] && [ $b -eq 0 ]" % (
+        collect("python", ["annzarro/tests", "--ignore=annzarro/tests/browser", "--ignore=annzarro/tests/e2e"]),
+        collect("browser", ["annzarro/tests/browser", "annzarro/tests/e2e"]))
+    return Stage("manifest", "B", ["sh", "-c", script], check=manifest_check)
+
+
 def level_stages(level, root, config, options, py=None):
     py = py or sys.executable
     py39 = os.environ.get("ANNZARRO_GATE_PY39")
@@ -318,6 +388,7 @@ def level_stages(level, root, config, options, py=None):
         static_base = pytest_cmd(py, "--ignore=annzarro/tests/static/test_eslint.py")
         stages.append(Stage("static", "B", static_base + ["annzarro/tests/static"] + STATIC_PINS,
                             pytest_base=static_base))
+        stages.insert(0, manifest_stage(py, os.path.join(root, MANIFEST)))
         stages += [compile39, lint, node_stage(root, config)]
         manifest = os.path.join(root, MANIFEST)
         py_base = pytest_cmd(py)
@@ -565,6 +636,15 @@ def cmd_l1_provisional(root, durations, say=say_now):
             if line.strip():
                 rows.append(json.loads(line))
     config = load_config(root)
+    # only tests the tree collects now: a recording from another checkout or an older tree names ids that are gone
+    out = subprocess.run([sys.executable, "-m", "pytest", "--collect-only", "-q", "-p", "no:cacheprovider",
+                          "annzarro/tests", "--ignore=annzarro/tests/browser", "--ignore=annzarro/tests/e2e"],
+                         cwd=root, capture_output=True, text=True, env=gate_env(root))
+    collected = {ln.strip() for ln in out.stdout.splitlines() if "::" in ln}
+    stale = sum(1 for r in rows if r["nodeid"] not in collected)
+    rows = [r for r in rows if r["nodeid"] in collected]
+    if stale:
+        say("%d recorded tests are no longer collected (renamed, deleted, or another checkout's ids): left out" % stale)
     hand = config.get("provisional_browser_files", [])
     with open(os.path.join(root, "annzarro", "tests", "browser", "durations.json"), encoding="utf-8") as fh:
         file_seconds = json.load(fh)
@@ -581,6 +661,14 @@ def cmd_l1_provisional(root, durations, say=say_now):
         return 1
     budgets = dict(python_worker_seconds=config["lanes"]["python"]["workers"] * 250, max_test_s=3.0)
     manifest = provisional_manifest(rows, hand, file_seconds, budgets, ids)
+    bad = [x for lane in manifest["lanes"].values() for x in unstable_ids(lane, root)]
+    if bad:
+        # a test whose id is not stable cannot be listed: it stays out and is named, to be fixed (explicit ids=)
+        dropped = {i for i, _ in bad}
+        for name in manifest["lanes"]:
+            manifest["lanes"][name] = [e for e in manifest["lanes"][name] if e["id"] not in dropped]
+        for i, why in bad:
+            say("NOT LISTED (unstable id, %s): %s" % (why, i))
     path = os.path.join(root, MANIFEST)
     write_manifest(path, manifest)
     say("wrote %s: %d python, %d browser tests" % (path, len(manifest["lanes"]["python"]),

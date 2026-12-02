@@ -74,7 +74,7 @@ def by_name(entry):
 def test_all_green_exits_zero_and_writes_a_ledger_line(gate, tree, tmp_path):
     code, entry = gate.run_level("L1", str(tree), runner=Fake({}), say=lambda *_: None)
     assert code == 0 and entry["result"] == "PASS"
-    assert [s["name"] for s in entry["stages"]] == ["static", "compile39", "lint", "node", "python", "browser"]
+    assert [s["name"] for s in entry["stages"]] == ["manifest", "static", "compile39", "lint", "node", "python", "browser"]
     lines = (tmp_path / "ledger.jsonl").read_text().splitlines()
     assert len(lines) == 1
     row = json.loads(lines[0])
@@ -277,3 +277,54 @@ def test_the_l1_manifest_is_well_formed_and_within_its_lane_budgets():
     assert budgets["planned"] < budgets["hard"]
     files = {e["id"].split("::")[0] for e in manifest["lanes"]["python"]}
     assert not [f for f in files if "test_js_suites" in f or f.startswith("annzarro/tests/static/")]
+
+
+def test_an_id_with_a_machine_path_or_a_file_count_is_unstable(gate):
+    counts = {"322", "323", "324", "325"}
+    why = gate.unstable_id_reason
+    assert why("a/test_x.py::test_p[/private/tmp/wt/data/f.zarr-2]", None, counts)
+    assert why("a/test_x.py::test_p[/Users/me/x]", None, counts)
+    assert why("a/test_x.py::test_p[<object at 0x7f12ab34cd>]", None, counts)
+    assert why("a/test_x.py::test_p[1]", "/work/tree", counts) is None
+    assert why("a/test_x.py::test_p[/work/tree/f]", "/work/tree", counts)
+    assert why("a/test_x.py::test_p[325]", None, counts)
+    assert why("a/test_x.py::test_p[7]", None, counts) is None                  # a real parameter value
+    assert why("a/test_x.py::test_p[/api/v1/status]", None, counts) is None     # a URL, not a path on this machine
+    assert why("a/test_x.py::test_plain", None, counts) is None
+
+
+def test_the_builder_leaves_out_and_names_an_unstable_id(gate, tree, tmp_path):
+    (tree / "annzarro/tests/browser").mkdir(parents=True)
+    for n in range(3):
+        (tree / ("annzarro/tests/browser/test_f%d.py" % n)).write_text("")
+    entries = [dict(id="a/test_x.py::test_p[3]"), dict(id="a/test_x.py::test_p[5]"), dict(id="a/test_x.py::test_q[2]")]
+    bad = gate.unstable_ids(entries, str(tree))
+    assert [i for i, _ in bad] == ["a/test_x.py::test_p[3]", "a/test_x.py::test_p[5]"]     # 3 files: 3..8 follow the count
+
+
+def test_the_manifest_check_names_ids_that_are_not_collected(gate):
+    text = ("ERROR: --select-from: 2 of 9 listed tests were not collected (renamed, deleted, or filtered out by other "
+            "arguments):\n  a/test_x.py::test_gone\n  b/test_y.py::test_p[3]\n\nno tests ran\n")
+    assert gate.ids_not_collected(text) == ["a/test_x.py::test_gone", "b/test_y.py::test_p[3]"]
+    ok, note = gate.manifest_check(text)
+    assert not ok and "a/test_x.py::test_gone" in note and "2 listed tests" in note
+    assert gate.manifest_check("9 tests collected\n") == (True, None)
+
+
+def test_a_manifest_with_a_missing_id_is_a_gate_fail_before_any_other_stage(gate, tree):
+    log = "ERROR: --select-from: 1 of 3 listed tests were not collected (x):\n  a/test_x.py::test_gone\n"
+    fake = Fake({"manifest": (4, log)}, block_on_cancel=("browser",))
+    out = []
+    code, entry = gate.run_level("L1", str(tree), runner=fake, say=out.append, ledger=False)
+    stages = by_name(entry)
+    assert code == 1 and stages["manifest"]["status"] == "FAIL"
+    assert "a/test_x.py::test_gone" in stages["manifest"]["note"]
+    assert stages["python"]["status"] == "CANCELLED" and stages["browser"]["status"] == "CANCELLED"
+    assert not [c for c in fake.calls if c.startswith(("python", "static"))], "no worker ran"
+    assert any("INTERNALERROR" not in line for line in out)
+
+
+def test_the_committed_l1_manifest_names_no_unstable_id(gate):
+    manifest = json.loads((REPO / "annzarro/tests/layers/l1.json").read_text())
+    bad = [x for lane in manifest["lanes"].values() for x in gate.unstable_ids(lane, str(REPO))]
+    assert not bad, "give these parameters explicit ids (ids=...) and re-pick: %s" % bad[:5]

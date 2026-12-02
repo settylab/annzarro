@@ -14,7 +14,8 @@ BROWSER = sorted(os.path.relpath(p, REPO).replace(os.sep, "/")
 SHARDS = 4      # .github/workflows/tests.yml: matrix shard
 
 
-@pytest.mark.parametrize("n", [1, 2, 3, SHARDS, 7, len(BROWSER) + 3])
+@pytest.mark.parametrize("n", [1, 2, 3, SHARDS, 7, len(BROWSER) + 3],
+                         ids=["1-shard", "2-shards", "3-shards", "ci-shards", "7-shards", "more-shards-than-files"])
 def test_every_browser_file_is_in_exactly_one_shard(n):
     shards = split(BROWSER, n, load_durations())
     flat = [f for s in shards for f in s]

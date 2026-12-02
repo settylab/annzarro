@@ -24,7 +24,7 @@ def kinds(columns):
 @pytest.mark.parametrize("path, fmt", [
     (FIXTURE, 2),
     pytest.param(FIXTURE_V3, 3, marks=pytest.mark.skipif(not ZARR3, reason="format 3 needs zarr >= 3")),
-])
+], ids=["fixture_small.zarr-2", "fixture_small_v3.zarr-3"])     # not the absolute path: an id names a test, not a checkout
 def test_zarr_stores(path, fmt):
     info = store_details.describe_store(path)
     assert info["zarr_format"] == fmt
