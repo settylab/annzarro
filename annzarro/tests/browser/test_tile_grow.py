@@ -317,8 +317,15 @@ def test_dragging_the_row_handle_and_a_split_handle_still_resize(server, mkpage)
     widths = page.evaluate("() => [...document.querySelectorAll('.split-pane')].map(p => p.getBoundingClientRect().width)")
     assert widths[0] > widths[1] + 100, widths
     shot(page, "split-dragged")
-    # row handle: 150 px down
+    # row handle: 150 px down. The row is as tall as its content, which differs with the fonts of the machine (668 px
+    # on macOS, 791 px on the CI runner): the handle must be in the window, with the drag's 150 px below it, or the
+    # mouse is released outside the page and nothing resizes. So the window is made as tall as this row needs.
     hb = page.locator(".tile-container > .split-handle.horizontal").first.bounding_box()
+    need = int(hb["y"] + hb["height"] + 150 + 100)
+    if need > page.viewport_size["height"]:
+        page.set_viewport_size({"width": page.viewport_size["width"], "height": need})
+        page.wait_for_function("h => innerHeight === h", arg=need)
+        hb = page.locator(".tile-container > .split-handle.horizontal").first.bounding_box()
     h0 = page.evaluate(MEASURE)["wrappers"][0]["h"]
     page.mouse.move(hb["x"] + hb["width"] / 2, hb["y"] + 2)
     page.mouse.down()
