@@ -8,6 +8,8 @@ with the release after it. Older releases are listed on
 
 ## Unreleased
 
+- **Categorical colours now come from one default palette in every plot, starting with the colour-blind-safe Okabe-Ito colours.** Plots that used default colours look different once: the Cell Count Plot, Cell Grouping, Cell-Gene strips, table in/out and the Cell and Gene Plot (which used evenly spaced hues for a column the dataset stores no usable colours for). Saved panel sets and share links open with the new default; colours you chose by hand, colours stored with the dataset and named palettes are unchanged. Choose **Classic** under **More palettes** for the former default colours.
+
 - **A Cell Count Plot that cannot count no longer shows the cells of its last drawing.** When the count failed or could not be made (a set's filter reading a column the dataset lacks, for one) after a dataset switch, the line under the plot still gave the previous drawing's number of cells, often another dataset's. With no drawing it now gives no count, and its tags say what is going on.
 
 - **A group move at the limit of saved places is refused, with the way out.** A grouping keeps a limited number of saved places (2,000 unless the administrator changed it). A move, a Freeze or Use this order in the grouping that needed one more place, once all were in use, used to lose another group's place without a word. It now changes nothing and says so: drop the groups under Not in these groups, or reset a group that no longer needs its place, and move again.

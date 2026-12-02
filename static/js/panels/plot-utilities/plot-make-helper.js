@@ -1032,7 +1032,7 @@ export function keptViewRanges(settings) {
         try {
           if (settings.categoryPalette === "uns") {
             // If "uns" is selected but no custom colors are provided, fall back to default palette.
-            selectedPalette = generateDiscreteColors(categories.length);
+            selectedPalette = generateDiscreteColors(categories.length, 'default');
           } else {
             // Generate a color palette based on the provided palette name.
             selectedPalette = generateDiscreteColors(categories.length, settings.categoryPalette);
@@ -1041,7 +1041,7 @@ export function keptViewRanges(settings) {
         catch (error) {
           console.error(`Error generating color palette "${settings.categoryPalette}": ${error}`);
           // Fallback to a default palette if the provided one fails.
-          selectedPalette = generateDiscreteColors(categories.length);
+          selectedPalette = generateDiscreteColors(categories.length, 'default');
         }
     }
 

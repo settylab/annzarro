@@ -14,7 +14,7 @@
     5
    ],
    "marker": {
-    "color": "#ff7f0e"
+    "color": "#e69f00"
    },
    "hovertext": [
     "p × v<br>Cells: 0<br>Share: 0",
@@ -40,7 +40,7 @@
     4
    ],
    "marker": {
-    "color": "#1f77b4"
+    "color": "#0072b2"
    },
    "hovertext": [
     "p × u<br>Cells: 1<br>Share: 0.067",

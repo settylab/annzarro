@@ -1034,11 +1034,11 @@
    "name": "a",
    "showlegend": true,
    "line": {
-    "color": "#1f77b4",
+    "color": "#0072b2",
     "width": 2
    },
    "fill": "tozeroy",
-   "fillcolor": "rgba(31, 119, 180, 0.2)",
+   "fillcolor": "rgba(0, 114, 178, 0.2)",
    "hovertemplate": "a: %{x:.4g}<br>Density: %{y:.3g}<extra>a</extra>"
   },
   {
@@ -2075,11 +2075,11 @@
    "name": "b",
    "showlegend": true,
    "line": {
-    "color": "#ff7f0e",
+    "color": "#e69f00",
     "width": 2
    },
    "fill": "tozeroy",
-   "fillcolor": "rgba(255, 127, 14, 0.2)",
+   "fillcolor": "rgba(230, 159, 0, 0.2)",
    "hovertemplate": "a: %{x:.4g}<br>Density: %{y:.3g}<extra>b</extra>"
   }
  ],

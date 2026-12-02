@@ -35,19 +35,19 @@
    "colorscale": [
     [
      0,
-     "#1f77b4"
+     "#0072b2"
     ],
     [
      0.5,
-     "#1f77b4"
+     "#0072b2"
     ],
     [
      0.5,
-     "#ff7f0e"
+     "#e69f00"
     ],
     [
      1,
-     "#ff7f0e"
+     "#e69f00"
     ]
    ],
    "zmin": -0.5,
@@ -68,7 +68,7 @@
    "marker": {
     "symbol": "square",
     "size": 10,
-    "color": "#1f77b4"
+    "color": "#0072b2"
    }
   },
   {
@@ -85,7 +85,7 @@
    "marker": {
     "symbol": "square",
     "size": 10,
-    "color": "#ff7f0e"
+    "color": "#e69f00"
    }
   }
  ],

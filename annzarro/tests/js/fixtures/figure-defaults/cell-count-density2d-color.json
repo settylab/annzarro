@@ -542,15 +542,15 @@
    "colorscale": [
     [
      0,
-     "rgba(255, 127, 14, 0)"
+     "rgba(230, 159, 0, 0)"
     ],
     [
      1,
-     "rgba(255, 127, 14, 0.9)"
+     "rgba(230, 159, 0, 0.9)"
     ]
    ],
    "line": {
-    "color": "#ff7f0e",
+    "color": "#e69f00",
     "width": 2
    },
    "showlegend": false
@@ -1097,15 +1097,15 @@
    "colorscale": [
     [
      0,
-     "rgba(31, 119, 180, 0)"
+     "rgba(0, 114, 178, 0)"
     ],
     [
      1,
-     "rgba(31, 119, 180, 0.9)"
+     "rgba(0, 114, 178, 0.9)"
     ]
    ],
    "line": {
-    "color": "#1f77b4",
+    "color": "#0072b2",
     "width": 2
    },
    "showlegend": false
@@ -1124,7 +1124,7 @@
    "marker": {
     "symbol": "square",
     "size": 10,
-    "color": "#1f77b4"
+    "color": "#0072b2"
    }
   },
   {
@@ -1141,7 +1141,7 @@
    "marker": {
     "symbol": "square",
     "size": 10,
-    "color": "#ff7f0e"
+    "color": "#e69f00"
    }
   }
  ],

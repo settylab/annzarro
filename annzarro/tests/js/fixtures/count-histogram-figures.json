@@ -165,7 +165,7 @@
      5
     ],
     "marker": {
-     "color": "#1f77b4"
+     "color": "#0072b2"
     },
     "hovertext": [
      "depth 0 to 10 × p<br>Cells: 1<br>Share: 0.048",
@@ -197,7 +197,7 @@
      6
     ],
     "marker": {
-     "color": "#ff7f0e"
+     "color": "#e69f00"
     },
     "hovertext": [
      "depth 0 to 10 × q<br>Cells: 2<br>Share: 0.095",
@@ -278,7 +278,7 @@
      6
     ],
     "marker": {
-     "color": "#ff7f0e"
+     "color": "#e69f00"
     },
     "hovertext": [
      "depth 0 to 10 × q<br>Cells: 2<br>Share: 0.095",
@@ -309,7 +309,7 @@
      5
     ],
     "marker": {
-     "color": "#1f77b4"
+     "color": "#0072b2"
     },
     "hovertext": [
      "depth 0 to 10 × p<br>Cells: 1<br>Share: 0.048",
@@ -389,7 +389,7 @@
      5
     ],
     "marker": {
-     "color": "#1f77b4"
+     "color": "#0072b2"
     },
     "hovertext": [
      "depth 0 to 10 × p<br>Cells: 1<br>Share: 0.048",
@@ -427,7 +427,7 @@
      6
     ],
     "marker": {
-     "color": "#ff7f0e"
+     "color": "#e69f00"
     },
     "hovertext": [
      "depth 0 to 10 × q<br>Cells: 2<br>Share: 0.095",
@@ -674,7 +674,7 @@
      0.5454545454545454
     ],
     "marker": {
-     "color": "#ff7f0e"
+     "color": "#e69f00"
     },
     "hovertext": [
      "depth 0 to 10 × q<br>Cells: 2<br>Share: 0.667",
@@ -705,7 +705,7 @@
      0.45454545454545453
     ],
     "marker": {
-     "color": "#1f77b4"
+     "color": "#0072b2"
     },
     "hovertext": [
      "depth 0 to 10 × p<br>Cells: 1<br>Share: 0.333",
