@@ -14,7 +14,8 @@
 import { DataManager } from '../../data-manager.js';
 import { TableResolver } from '../../utils/table-resolver.js';
 import { referencedKeys } from '../../utils/line-select.js';
-import { freezeSelection } from '../../utils/closed-table.js';
+import { freezeSelection, cellsKeyOf } from '../../utils/closed-table.js';
+import { sourceKeyMissing } from '../../utils/structure-keys.js';
 import { tableCheck, refusalPanel } from '../../utils/memory-guard-ui.js';
 import { loadTableData, initializeDataTable, releaseTable, getColumnKey } from './table-data.js';
 import { TableScores, tileOnScreen } from './table-scores.js';
@@ -47,8 +48,29 @@ export function filters(config) {
  * @param {{kind: string, config: Object, signal: AbortSignal, check: Function}} job
  * @returns {Promise<{passing, seen}>} (utils/closed-table.js)
  */
+/** cellsKeyOf the cells shown now (utils/closed-table.js). */
+function shownCellsKey() {
+    const cells = DataManager.getCells();
+    return cellsKeyOf(DataManager.getCurrentDataset(), DataManager.getSubsetParam(), cells ? cells.length : 0);
+}
+
+/**
+ * The columns a table's filter reads that the open dataset does not have, as `obs.Age`. Such a filter cannot be
+ * built: the build says so at once instead of asking the server for a column it will not find.
+ */
+function missingFilterColumns(config, structure) {
+    return neededColumns(config).filter(c => sourceKeyMissing(structure, c.type, c.key)).map(c => `${c.type}.${c.key}`);
+}
+
 export async function buildSelection({ id, kind, config, signal, check, enter }) {
     const entityType = kind === 'cell-table' ? 'cells' : 'genes';
+    const missing = missingFilterColumns(config, await DataManager.getDatasetStructure());
+    if (missing.length) {
+        throw new Error(`its filter reads ${missing.join(', ')}, which ${missing.length === 1 ? 'is' : 'are'} not in this dataset`);
+    }
+    // the cells this build is for: its passing rows are kept by position for them (a dataset whose names stay on
+    // the server has no names to match them by)
+    const key = kind === 'cell-table' ? shownCellsKey() : null;
     const settings = {
         // the scores the filter reads are the table's own (panels/table-utilities/table-scores.js)
         _tableId: id,
@@ -91,6 +113,10 @@ export async function buildSelection({ id, kind, config, signal, check, enter })
     }
     const selection = freezeSelection(entries, rowNames, rows);
     if (!selection) throw new Error(`the ${entityType} names are not in the browser`);
+    const shown = DataManager.getCells();
+    if (key !== null && key === shownCellsKey() && shown && shown.length === rows) {
+        selection.rows = { key, entries: Uint32Array.from(entries) };
+    }
     return selection;
 }
 
@@ -129,8 +155,7 @@ const host = {
     cellsKey(kind) {
         const dataset = DataManager.getCurrentDataset();
         if (kind !== 'cell-table') return `${dataset}|genes`;
-        const cells = DataManager.getCells();
-        return `${dataset}|${DataManager.getSubsetParam()}|${cells ? cells.length : 0}`;
+        return shownCellsKey();
     },
     rowCount(kind) {
         const rows = kind === 'cell-table' ? DataManager.getCells() : DataManager.getGenes();

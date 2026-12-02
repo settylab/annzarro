@@ -65,6 +65,43 @@ export function selectionOnCells(selection, cells) {
     return { passing, unknown };
 }
 
+/**
+ * The cells shown, as a key: the dataset, its subset (or part) and how many cells it shows. A filter built in the
+ * background is for the cells of one key (utils/table-resolver.js); it keeps its passing rows by position with it.
+ */
+export function cellsKeyOf(dataset, subset, n) {
+    return `${dataset}|${subset}|${n}`;
+}
+
+/**
+ * The rows of `cells` (positions) that pass a closed table's filter, or null when the selection cannot say: built
+ * for other cells, and the names of these are not in the browser (`cells` null: a dataset whose names stay on the
+ * server). By position when the selection was built for exactly these cells (`key`), else by name.
+ * @param {{passing, seen, rows?: {key: string, entries: ArrayLike<number>}}|null} selection
+ * @param {Iterable<string>|null} cells - the names of the cells shown, in order; null when not in the browser
+ * @param {string} key - cellsKeyOf the cells shown
+ * @param {number} n - how many cells are shown
+ * @returns {{entries: number[], unknown: number}|null}
+ */
+export function selectionRows(selection, cells, key, n) {
+    if (!selection) return null;
+    const rows = selection.rows;
+    if (rows && rows.key === key && rows.entries) {
+        const entries = [];
+        for (const i of rows.entries) if (i >= 0 && i < n) entries.push(i);
+        return { entries, unknown: 0 };
+    }
+    if (!cells) return null;
+    const found = selectionOnCells(selection, cells);
+    const entries = [];
+    let i = 0;
+    for (const name of cells) {
+        if (found.passing.has(name)) entries.push(i);
+        i++;
+    }
+    return { entries, unknown: found.unknown };
+}
+
 /** The sentence of the out-of-date tag (`unit` 'cells' or 'genes'). */
 export function staleText(tableName, unknown, unit = 'cells') {
     const n = Number(unknown).toLocaleString('en-US');
