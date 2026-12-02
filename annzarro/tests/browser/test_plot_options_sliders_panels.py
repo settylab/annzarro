@@ -37,7 +37,7 @@ def test_a_cell_gene_largest_dot_drag_follows_the_thumb_and_is_one_undo_step(pag
     until(page, "() => document.querySelector(\"[data-popover='plot-options']\").classList.contains('az-popover--peek')")
     got = page.evaluate(SURFACE)
     assert got["surface"] == "hidden" and got["row"] == "visible", got
-    until(page, "([f, was]) => (new Function('return (' + f + ')()'))() !== was", [sizes, first])
+    until(page, "(was) => (@F@)() !== was".replace("@F@", sizes), first)
     assert page.evaluate(f"() => window.PanelManager.getPanel('{P}')._debugState().undo") == steps, "a preview is no step"
     page.mouse.up()
     until(page, "([id, n]) => window.PanelManager.getPanel(id)._debugState().undo === n", [P, steps + 1])

@@ -74,8 +74,8 @@ def _open_cluster(page):
 
 def _redrawn(page, check, arg=None):
     """Wait until the drawn figure passes `check` (a JS function of the plot element and `arg`)."""
-    until(page, "([s, f, a]) => { const p = document.querySelector(s + ' .cgene-plot'); return !!p && !!p.data && (new Function('p', 'a', 'return (' + f + ')(p, a)'))(p, a); }",
-          [TP, check, arg], timeout=30)
+    until(page, "([s, a]) => { const p = document.querySelector(s + ' .cgene-plot'); return !!p && !!p.data && (@F@)(p, a); }".replace("@F@", check),
+          [TP, arg], timeout=30)
 
 
 # ------------------------------------------------------------------ 1. Cluster ▾

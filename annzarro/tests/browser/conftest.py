@@ -1,6 +1,6 @@
 """Every browser test also checks that the app page's script policy refused nothing.
 
-The app page says ``script-src 'self' 'unsafe-eval'`` (annzarro/server/policy/csp.py). A feature that needed an inline
+The app page says ``script-src 'self'`` (no ``'unsafe-eval'``: the bundled Plotly has precompiled regl) (annzarro/server/policy/csp.py). A feature that needed an inline
 script, an event-handler attribute or another host's script would fail under it, and often silently: a plot that does not
 draw, a button that does nothing. Chromium reports each refusal as a console error ("Refused to ... because it violates the
 following Content Security Policy directive: script-src ..."), so each page a test opens is listened to, and the test fails at

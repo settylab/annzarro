@@ -48,11 +48,11 @@ def connect_src(engine: Optional[PolicyEngine], user: Optional[str] = None) -> s
 
 
 #: what the app page adds to ``connect-src``: its code comes from this server, and it is not framed.
-#: ``'unsafe-eval'`` is for WebGL: regl, inside the bundled Plotly, compiles each shader program of a ``scattergl`` plot
-#: (the Cell and Gene Plots) with ``Function(...)``, and without it those plots draw nothing. Inline scripts, event-handler
-#: attributes, ``javascript:`` URLs and scripts from other hosts stay refused, which is what an injected string needs.
-#: To drop it, use a Plotly build with precompiled regl (planned for 0.8.3).
-APP_PAGE_SOURCES = "script-src 'self' 'unsafe-eval'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'"
+#: No ``'unsafe-eval'``: the bundled Plotly is plotly.js's strict build (scripts/build-plotly-bundle.sh passes ``--strict true``),
+#: whose regl shader programs are precompiled, so nothing compiles code from a string at run time. A rebuild without that flag
+#: draws no WebGL plot under this policy. Inline scripts, event-handler attributes, ``javascript:`` URLs and scripts from other
+#: hosts stay refused, which is what an injected string needs.
+APP_PAGE_SOURCES = "script-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'"
 
 
 def apply(response: Response, engine: Optional[PolicyEngine], user: Optional[str] = None,

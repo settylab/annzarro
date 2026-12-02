@@ -170,8 +170,8 @@ def wait_notice(page, state="unresolved", pid=None, timeout=30000):
 
 def resolver(page, js, arg=None):
     """Run js(TableResolver, arg) in the page."""
-    return page.evaluate("async ([src, arg]) => { const { TableResolver } = await import('/static/js/utils/table-resolver.js');"
-                         " return await (eval(src))(TableResolver, arg); }", [js, arg])
+    return page.evaluate("async (arg) => { const { TableResolver } = await import('/static/js/utils/table-resolver.js');"
+                         " return await (SRC)(TableResolver, arg); }".replace("SRC", js), arg)
 
 
 def instrument(page, delay=0, gate=False):

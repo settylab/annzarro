@@ -379,8 +379,8 @@ IDS = {f"ENSG{100000000 + i:011d}": g for i, g in enumerate(GENES)}
 
 def _lookup(page, body):
     """Install the lookup the preview calls: `body` is JS returning a Map, null or a rejection, after `window.release()`."""
-    page.evaluate("""(body) => { window.lookups = []; window.lookupImpl = (k) => { window.lookups.push(k);
-        return new Promise((res, rej) => { window.release = () => { try { res(eval(body)); } catch (e) { rej(e); } }; }); }; }""", body)
+    page.evaluate("""() => { window.lookups = []; window.lookupImpl = (k) => { window.lookups.push(k);
+        return new Promise((res, rej) => { window.release = () => { try { res(BODY); } catch (e) { rej(e); } }; }); }; }""".replace("BODY", body))
 
 
 def test_ids_are_looked_up_only_for_ids_and_show_matching_state(page):

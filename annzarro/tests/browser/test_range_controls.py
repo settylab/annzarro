@@ -38,8 +38,8 @@ def _gene(page, served, **fields):
 
 
 def _redrawn(page, check):
-    until(page, "([s, f]) => { const p = document.querySelector(s); return !!p && !!p.data && (new Function('p', 'return (' + f + ')(p)'))(p); }",
-          [PLOT, check], timeout=30)
+    until(page, "(s) => { const p = document.querySelector(s); return !!p && !!p.data && (@F@)(p); }".replace("@F@", check),
+          PLOT, timeout=30)
 
 
 def _box(page, option):

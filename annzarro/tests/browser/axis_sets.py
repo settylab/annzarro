@@ -71,10 +71,10 @@ def label_of(page, tile, axis):
 def until_methods(page, panel, axis, predicate, timeout=30):
     """Wait until `predicate` (a JS arrow over the aggregation options [{value, disabled, title}]) holds for the set an axis of
     `panel` reads: the grading follows what the page learns of each layer, with no menu to open."""
-    until(page, """async ([id, a, pred]) => {
+    until(page, """async ([id, a]) => {
         const R = await import('/static/js/utils/source-registry.js');
         const s = window.PanelManager.getPanel(id).getConfig()[a];
         const p = s && R.getSource(s.type);
         if (!p || !p.aggregate) return false;
-        return !!(0, eval)(pred)(p.aggregate.methods(s).options);
-    }""", [panel, axis, predicate], timeout=timeout)
+        return !!(PRED)(p.aggregate.methods(s).options);
+    }""".replace("PRED", predicate), [panel, axis], timeout=timeout)

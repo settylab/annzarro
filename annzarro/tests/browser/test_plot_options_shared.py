@@ -64,8 +64,8 @@ def _cg_layout(page, path, pid=P):
 
 
 def _cg_until(page, check, arg=None, pid=P):
-    until(page, "([id, f, a]) => { const p = document.querySelector(`.tile[data-tile-id='${id}'] .cgene-plot`);"
-                " return !!p && !!p.layout && (new Function('p', 'a', 'return (' + f + ')(p, a)'))(p, a); }", [pid, check, arg], timeout=30)
+    until(page, ("([id, a]) => { const p = document.querySelector(`.tile[data-tile-id='${id}'] .cgene-plot`);"
+                 " return !!p && !!p.layout && (@F@)(p, a); }").replace("@F@", check), [pid, arg], timeout=30)
 
 
 def _config(page, pid):
