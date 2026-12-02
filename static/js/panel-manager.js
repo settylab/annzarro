@@ -693,12 +693,26 @@ const PanelManager = (function() {
             _abortSignal: signal
         };
         
+        // A whole-view batch is running from before its first panel is told:
+        // a panel may announce a smaller notice from inside its own update
+        // (a Gene Signature tells its readers its genes on a dataset change),
+        // and that notice waits for the batch. Marked only once every panel
+        // had been told, it cancelled the batch instead: the plots kept the
+        // previous dataset, through Refresh too.
+        let ended = null;
+        let running = null;
+        if (_WHOLE_VIEW_UPDATES.has(updateType)) {
+            running = new Promise(resolve => { ended = resolve; });
+            _wholeViewUpdate = running;
+        }
         // Wait for all panel updates to complete or be aborted. Every panel
         // updates on its own: one failing cannot hold up the rest.
         const batch = notifyEach(_activePanels, updateType, updateData);
-        if (_WHOLE_VIEW_UPDATES.has(updateType)) {
-            const running = batch.catch(() => {}).then(() => { if (_wholeViewUpdate === running) _wholeViewUpdate = null; });
-            _wholeViewUpdate = running;
+        if (running) {
+            batch.catch(() => {}).then(() => {
+                if (_wholeViewUpdate === running) _wholeViewUpdate = null;
+                ended();
+            });
         }
         try {
             await batch;
