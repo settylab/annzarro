@@ -19,7 +19,7 @@
  * redraw draws the same. The axes are kept as they are (a restyle would
  * re-run autorange for the new marker padding).
  *
- * It relies on Plotly's scene internals (vendored Plotly 2.20). When they
+ * It relies on Plotly's scene internals (vendored Plotly 2.35.3). When they
  * are not as expected, it returns false and the caller restyles.
  */
 
@@ -167,8 +167,9 @@ export function setGlPoint(gd, i, x, y) {
   const opts = scene && scene.markerOptions[i];
   const cd = Array.isArray(gd && gd.calcdata) && gd.calcdata[i] && gd.calcdata[i][0];
   const stash = cd && cd.t;
-  if (!scene || !trace || !full || !opts || !stash || full._length !== 1 || !opts.positions
-      || opts.positions.length !== 2 || !fl.xaxis || !fl.yaxis) return false;
+  // a large plot's scene options no longer hold drawn positions (gl-scene.js): the trace's one point says enough
+  if (!scene || !trace || !full || !opts || !stash || full._length !== 1
+      || (opts.positions && opts.positions.length !== 2) || !fl.xaxis || !fl.yaxis) return false;
   const xa = fl.xaxis, ya = fl.yaxis;
   if (!['linear', 'log'].includes(xa.type) || !['linear', 'log'].includes(ya.type)) return false;
   const cx = xa.d2c(x), cy = ya.d2c(y);

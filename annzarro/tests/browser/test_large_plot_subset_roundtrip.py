@@ -234,10 +234,11 @@ def test_all_cells_again_after_a_subset(page, server):
 
     page.evaluate("""() => { const i = document.querySelector('%s').__largeState.index;
         window.__index = new WeakRef(i); window.__order = new WeakRef(i.order.buffer);
-        // and the large plot's WebGL scene: Plotly keeps each trace's positions in the scene's marker options
+        // and the large plot's WebGL scene: the scene itself and each trace's marker options (they no longer hold the
+        // drawn positions: utils/gl-scene.js gives them up once uploaded)
         const gd = document.querySelector('%s');
         const scene = gd._fullLayout._plots.xy._scene;
-        window.__scene = (scene.markerOptions || []).filter(o => o && o.positions).map(o => new WeakRef(o.positions.buffer));
+        window.__scene = [new WeakRef(scene)].concat((scene.markerOptions || []).filter(Boolean).map(o => new WeakRef(o)));
         window.__sceneCount = window.__scene.length; }""" % (GD, GD))
 
     _choose(page, 50)

@@ -28,6 +28,7 @@ import { colourTitle } from './plot-titles.js';
 import { legendKey } from './legend-entries.js';
 import { arrayMax } from './array-stats.js';
 import { plotlyText } from './escape-html.js';
+import { setGlVisible } from './gl-scene.js';
 
 /** Legend symbols: Plotly draws them at the marker size up to 16 px; 12 px is what the constant legend draws. */
 export const DOT_SIZE_MIN = 2;
@@ -556,7 +557,7 @@ export function legendDoubleClick(gd, event) {
     const others = all.filter(i => !own.includes(i));
     const isolated = others.every(i => hidden(gd.data[i])) && !hidden(clicked);
     const visible = all.map(i => (isolated || own.includes(i) ? true : 'legendonly'));
-    Plotly.restyle(gd, { visible }, all);
+    if (!setGlVisible(gd, all, visible)) Plotly.restyle(gd, { visible }, all);
     return false;
 }
 
