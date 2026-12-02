@@ -584,6 +584,71 @@ def cmd_budget(root, say=say_now):
     return 0 if ok else 1
 
 
+# ------------------------------------------------------------------------------------------------- flake ledger
+
+FLAKE_STATUSES = ("open", "not reproduced")      # or "fixed <sha>"
+
+
+def flakes_path():
+    return os.environ.get("ANNZARRO_FLAKES") or os.path.expanduser("~/.annzarro-bench-master/flakes.jsonl")
+
+
+def read_flakes():
+    try:
+        with open(flakes_path(), encoding="utf-8") as fh:
+            return [json.loads(ln) for ln in fh if ln.strip()]
+    except OSError:
+        return []
+
+
+def valid_flake_status(status):
+    return status in FLAKE_STATUSES or bool(re.fullmatch(r"fixed [0-9a-f]{7,40}", status or ""))
+
+
+def add_flake(test, commit, level, status="open", load=None, log=None, note=None, ts=None):
+    """Append one ledger line: test, commit, level, load average, log path, status (open | fixed <sha> | not reproduced)."""
+    if not valid_flake_status(status):
+        raise SystemExit("flake status must be open, not reproduced, or fixed <sha>, not %r" % status)
+    row = dict(ts=ts or time.strftime("%Y-%m-%dT%H:%M:%S"), test=test, commit=commit, level=level, load=load,
+               log=log, status=status, note=note)
+    path = flakes_path()
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o644)
+    try:
+        os.write(fd, (json.dumps(row, sort_keys=True) + "\n").encode("utf-8"))
+    finally:
+        os.close(fd)
+    return row
+
+
+def open_flakes(rows):
+    """The latest line per test decides its status; the open ones."""
+    latest = {}
+    for r in rows:
+        latest[r["test"]] = r
+    return [r for r in latest.values() if r["status"] == "open"]
+
+
+def evictions(rows, l1_ids):
+    """Tests in L1 with two ledger entries (any status) in the rows given: they leave L1 (design 6.4)."""
+    seen = {}
+    for r in rows:
+        seen[r["test"]] = seen.get(r["test"], 0) + 1
+    return sorted(t for t, n in seen.items() if n >= 2 and t in l1_ids)
+
+
+def cmd_flake(args, say=say_now):
+    if args.action == "add":
+        row = add_flake(args.test, args.commit, args.level, args.status, args.load, args.log, args.note)
+        say("ledger %s: %s %s" % (flakes_path(), row["test"], row["status"]))
+        return 0
+    rows = read_flakes()
+    for r in (rows if args.all else open_flakes(rows)):
+        say("%s  %-14s %s  [%s %s] %s" % (r["ts"], r["status"], r["test"], r["level"], str(r["commit"])[:10],
+                                         r.get("note") or ""))
+    return 0
+
+
 # --------------------------------------------------------------------------------------- provisional L1 manifest
 
 def provisional_manifest(rows, browser_files, browser_seconds, budgets, browser_ids):
@@ -694,6 +759,16 @@ def main(argv=None):
     for name in ("status", "budget"):
         p = sub.add_parser(name)
         p.add_argument("worktree", nargs="?")
+    p = sub.add_parser("flake")
+    p.add_argument("action", choices=["add", "list"])
+    p.add_argument("--test")
+    p.add_argument("--commit", default="")
+    p.add_argument("--level", default="L1")
+    p.add_argument("--status", default="open")
+    p.add_argument("--load", type=float, default=None)
+    p.add_argument("--log", default=None)
+    p.add_argument("--note", default=None)
+    p.add_argument("--all", action="store_true")
     p = sub.add_parser("l1")
     p.add_argument("action", choices=["provisional"])
     p.add_argument("--durations", required=True)
@@ -708,6 +783,10 @@ def main(argv=None):
         return cmd_status(resolve_root(args.worktree))
     if args.cmd == "budget":
         return cmd_budget(resolve_root(args.worktree))
+    if args.cmd == "flake":
+        if args.action == "add" and not args.test:
+            parser.error("flake add needs --test")
+        return cmd_flake(args)
     if args.cmd == "l1":
         return cmd_l1_provisional(resolve_root(args.worktree), args.durations)
     return 2
