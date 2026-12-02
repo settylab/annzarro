@@ -328,3 +328,22 @@ def test_the_command_line_builds_and_looks_up(tmp_path, capsys):
     assert '"tests": 4' in capsys.readouterr().out
     assert testmap.main(["lookup", out, "annzarro/s.py", "4"]) == 0
     assert capsys.readouterr().out.strip() == "annzarro/tests/core/test_c.py::t3"
+
+
+def test_the_pytest_wrappers_of_the_node_suites_are_not_counted_as_unmapped_tests(monkeypatch):
+    """test_js_suites.py reruns each Node suite under pytest; the map knows the suite by its file name, so the
+    wrapper ids ("test_js_suite[x.test.mjs]") must not be part of the current-test set (361 false unmapped, 2026-12-02)."""
+    import subprocess as sp
+    from annzarro.tests.layers import testmap
+
+    def fake_run(cmd, **kw):
+        if "pytest" in cmd:
+            out = ("annzarro/tests/core/test_a.py::test_one\n"
+                   "annzarro/tests/js/test_js_suites.py::test_js_suite[x.test.mjs]\n"
+                   "annzarro/tests/js/test_js_suites.py::test_suites_discovered\n\n3 tests collected\n")
+        else:
+            out = "annzarro/tests/js/x.test.mjs\n"
+        return sp.CompletedProcess(cmd, 0, stdout=out, stderr="")
+
+    monkeypatch.setattr(testmap.subprocess, "run", fake_run)
+    assert testmap.collect_current_tests(".") == {"annzarro/tests/core/test_a.py::test_one", "annzarro/tests/js/x.test.mjs"}
