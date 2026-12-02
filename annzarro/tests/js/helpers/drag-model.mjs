@@ -25,13 +25,26 @@ export function ordOf(recipe, rd) {
     const got = groupingColours(recipe, rd, generated);
     return O.groupingOrder(recipe, rd, names, { generated, colours: { factors: got.factors, groups: got.groups } });
 }
+
+/**
+ * A reader of the order of recipes that differ in their `order` only, for the sweeps that make millions of reads: the generated names,
+ * the names and the colours do not depend on the order (colours and names never change with the order: grouping-order.test.mjs), so
+ * they are made once, from `recipe`, and `read(recipe2)` is the order alone. Every read of a recipe with another setting needs `ordOf`.
+ */
+export function orderReader(recipe, rd) {
+    const generated = generatedGroupNames(recipe, rd);
+    const names = groupNames(recipe, rd);
+    const got = groupingColours(recipe, rd, generated);
+    const colours = { factors: got.factors, groups: got.groups };
+    return (r) => O.groupingOrder(r, rd, names, { generated, colours });
+}
 /** The names of the rows as shown, the collected small group left out. */
 export const seq = (ord) => ord.all.filter((g) => !g.small).map((g) => g.key[0].slice(2));
 export const expectMove = (list, from, to) => { const r = list.filter((_, i) => i !== from); r.splice(to, 0, list[from]); return r; };
 
-/** Move the row at `from` to end at index `to` (0-based), the way the grid's drop does it. */
-export function move(recipe, rd, from, to) {
-    const ord = ordOf(recipe, rd);
+/** Move the row at `from` to end at index `to` (0-based), the way the grid's drop does it. `read`: the order of `recipe` when the caller has it. */
+export function move(recipe, rd, from, to, read = null) {
+    const ord = read || ordOf(recipe, rd);
     const key = ord.all[from].key;
     const t = moveTarget(ord.all, key, to + 1);
     const out = t ? O.moveInOrder(recipe, ord, key, t.before) : null;

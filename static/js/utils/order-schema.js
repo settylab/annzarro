@@ -26,8 +26,17 @@ const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v)
 const KNOWN_RULES = Object.freeze(['size', 'name']);
 const ORDER_FIELDS = ['keys', 'by', 'reverse', 'mode', 'anchors'];
 
+// A key is made once and never changed (every writer spreads or maps a new one), and the order code asks its text millions of
+// times in a sweep and 2,000 times per read at the groups limit: the text is kept with the array.
+const keyTexts = new WeakMap();
+
 /** The canonical text of a group key, what two keys are compared by. */
-export const keyText = (key) => canonKey(key);
+export const keyText = (key) => {
+    if (!Array.isArray(key)) return canonKey(key);
+    let text = keyTexts.get(key);
+    if (text === undefined) { text = canonKey(key); keyTexts.set(key, text); }
+    return text;
+};
 
 /** Whether `key` is the collected small group's, which has no place of its own. */
 export const isSmallKey = (key) => Array.isArray(key) && key.length === 1 && key[0] === RESERVED.small;
