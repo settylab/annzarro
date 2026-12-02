@@ -11,7 +11,7 @@
 const POINT = /[ML]\s*(-?[\d.]+(?:e[-+]?\d+)?)[\s,]+(-?[\d.]+(?:e[-+]?\d+)?)/gi;
 
 /** The number of distinct points of an SVG path of M and L commands. */
-export function pathPointCount(path) {
+function pathPointCount(path) {
   const seen = new Set();
   if (typeof path !== 'string') return 0;
   for (const m of path.matchAll(POINT)) seen.add(`${m[1]},${m[2]}`);
@@ -19,7 +19,7 @@ export function pathPointCount(path) {
 }
 
 /** Whether a selection shape encloses nothing (a path of fewer than three distinct points). */
-export function isEmptySelection(selection) {
+function isEmptySelection(selection) {
   return !!selection && selection.type === 'path' && pathPointCount(selection.path) < 3;
 }
 

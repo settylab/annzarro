@@ -10,6 +10,7 @@ Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWS
 """
 import pytest
 
+from annzarro.tests.browser.test_memory_guard import until  # noqa: E402
 from annzarro.tests.browser.test_plotly_traces import CASES, _link, _settle, playwright, server  # noqa: E402,F401
 
 GD = "document.querySelector(`.tile[data-tile-id=\"${tile}\"] .js-plotly-plot`)"
@@ -45,9 +46,7 @@ def test_a_selection_that_encloses_nothing_is_dropped_and_a_redraw_does_not_thro
                 _rel(page, tile, "await Plotly.relayout(gd, {dragmode: arg});", mode)
                 _drag(page, box, (0.2, 0.2), (0.8, 0.8))
             # the shapes left in the layout all enclose something
-            page.wait_for_function(
-                """(tile) => { const gd = %s; return (gd.layout.selections || []).every(s => s.type !== 'path' || (s.path.match(/[ML]/g) || []).length >= 3); }""" % GD,
-                arg=tile)
+            until(page, """([tile]) => { const gd = %s; return (gd.layout.selections || []).every(s => s.type !== 'path' || (s.path.match(/[ML]/g) || []).length >= 3); }""" % GD, [tile])
             # any redraw that selects again
             _rel(page, tile, "await Plotly.restyle(gd, {'marker.size': 4});")
             _rel(page, tile, "await Plotly.relayout(gd, {'xaxis.autorange': true});")
