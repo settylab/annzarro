@@ -8,8 +8,6 @@ with the release after it. Older releases are listed on
 
 ## Unreleased
 
-- **Mouse-wheel scrolling no longer drops notches when the page is busy.** While the page was busy (a large plot drawing, a loaded machine), notches that arrived while a table or panel was scrolling to its end could be lost, so the page moved less than the wheel turned. Each notch is now scrolled by AnnZarro, the same way it already handed the rest of a notch over at the end of a table.
-
 - **A Cell Count Plot with a closed Cell Table as a set no longer rebuilds the table over and over on a large dataset.** On a dataset whose cell names stay on the server (more than 5 million cells by default), the plot could not read the filter built for the closed table, asked for it again, and the table was built again, about three times a second, for as long as the page stayed open; a filter column the dataset lacks was asked of the server each time. The table is now built once for the cells shown and the plot uses it. A closed table whose filter reads a column the open dataset does not have now says so at once ("its filter reads obs.Age, which is not in this dataset") and asks the server for nothing. This was so since 0.8.0.
 
 - **Switching datasets or pressing Refresh redraws every plot when a Gene Signature panel is open.** With a Gene Signature open, opening another dataset left the Cell Plot (and the other panels) showing the previous dataset, and the header's Refresh did not help; only a subset change did. The Gene Signature's notice to its readers cancelled the dataset update of every panel. It now waits for that update to finish. This was so since the Gene Signature panel came in 0.8.0.

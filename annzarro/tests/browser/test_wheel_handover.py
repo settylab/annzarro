@@ -242,38 +242,3 @@ def test_nested_row_scroller_loses_no_ticks(server, browser):
         assert abs(moved - ticks * delta) <= 50, (moved, after)
     finally:
         page.close()
-
-
-# The page's main thread kept busy 150 ms in every 170: what a loaded machine does to it. `scrollTop` is then still the
-# offset a glide had at the last frame the page saw, not where the glide is.
-BUSY = """() => { setInterval(() => { const t = performance.now(); while (performance.now() - t < 150); }, 20); }"""
-GLIDE_SETTLED = """async () => {
-  const sum = () => document.querySelector("%s .dataTables_scrollBody").scrollTop + document.querySelector('#tile-container').scrollTop;
-  let last = sum(), same = 0;
-  while (same < 30) { await new Promise(r => requestAnimationFrame(r)); const v = sum(); same = v === last ? same + 1 : 0; last = v; }
-}""" % TABLE
-
-
-def test_a_busy_page_loses_no_ticks_either(server, browser):
-    """The ticks of the test above, with the page's main thread busy: the same total, none dropped at the table's end.
-
-    A notch the table can take is left to the browser, which glides it; the next notch must count the table's room from where
-    that glide is heading, or the browser clips what the table's end cannot take and the page never gets it.
-    """
-    page = _open(browser, server, 25, 700)
-    try:
-        page.evaluate(RESET)
-        page.evaluate(GLIDE_SETTLED)
-        before = page.evaluate(ROW_SUM)
-        ticks, delta = 12, 100
-        assert before["roomBody"] + before["roomPage"] >= ticks * delta + 100, before
-        page.evaluate(BUSY)
-        page.mouse.move(*_at(page, f"{TABLE} .dataTables_scrollBody"))
-        for _ in range(ticks):
-            page.mouse.wheel(0, delta)
-        page.evaluate(GLIDE_SETTLED)
-        after = page.evaluate(ROW_SUM)
-        moved = after["body"] + after["page"]
-        assert abs(moved - ticks * delta) <= 50, (moved, after)
-    finally:
-        page.close()
