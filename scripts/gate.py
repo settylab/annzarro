@@ -46,6 +46,12 @@ STATIC_PINS = ["annzarro/tests/utils/test_changelog.py", "annzarro/tests/utils/t
 
 # --------------------------------------------------------------------------------------------------------- basics
 
+def say_now(*args):
+    """print that reaches the log at once (a gate's output is read through rt-wait while it runs)."""
+    print(*args)
+    sys.stdout.flush()
+
+
 def script_root():
     return os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -225,7 +231,7 @@ def run_stage(stage, cwd, base_env, logdir, runner, cancel):
                   failed=failed)
 
 
-def run_lanes(stages, cwd, env, logdir, runner, say=print):
+def run_lanes(stages, cwd, env, logdir, runner, say=say_now):
     """Lane threads side by side; within a lane, in order. A failed ``static`` stage stops the other lane."""
     os.makedirs(logdir, exist_ok=True)
     cancel = threading.Event()
@@ -385,7 +391,7 @@ def gate_env(root):
     return env
 
 
-def run_level(level, root, options=None, runner=subprocess_runner, say=print, ledger=True):
+def run_level(level, root, options=None, runner=subprocess_runner, say=say_now, ledger=True):
     """Run one level; returns (exit code, ledger entry)."""
     options = dict(options or {})
     config = load_config(root)
@@ -447,7 +453,7 @@ def report(level, results, wall, say):
 
 # ------------------------------------------------------------------------------------------ rerun, status, budget
 
-def cmd_rerun(root, ids, repeat, origin, runner=subprocess_runner, say=print):
+def cmd_rerun(root, ids, repeat, origin, runner=subprocess_runner, say=say_now):
     env = gate_env(root)
     logdir = os.path.join(root, ".gate", "runs", "%s-rerun" % time.strftime("%Y%m%dT%H%M%S"))
     os.makedirs(logdir, exist_ok=True)
@@ -470,14 +476,15 @@ def cmd_rerun(root, ids, repeat, origin, runner=subprocess_runner, say=print):
     return 0 if passed == repeat else 1
 
 
-def cmd_status(root, say=print):
+def cmd_status(root, say=say_now):
     head, diff = tree_id(root)
     rows = [r for r in read_ledger() if r.get("worktree") == root and r.get("head") == head and r.get("diff") == diff]
     say("tree %s diff %s: %d ledger entries" % (head[:10], diff, len(rows)))
     for r in rows:
         stages = " ".join("%s=%s" % (s["name"], s["status"]) for s in r.get("stages", []))
-        say("%s %s %s wall=%ss manifest=%s %s" % (r["ts"], r["level"], r["result"], r.get("wall", "-"),
-                                                   r.get("manifest"), stages))
+        extra = "wall=%ss manifest=%s %s" % (r["wall"], r.get("manifest"), stages) if "wall" in r else \
+            "%s x%s passed %s" % (",".join(r.get("ids", [])), r.get("repeat"), r.get("passed"))
+        say("%s %s %s %s" % (r["ts"], r["level"], r["result"], extra))
     return 0 if rows else 1
 
 
@@ -494,7 +501,7 @@ def budget_verdict(walls):
     return (med <= BUDGET_MEDIAN_S and p90 <= BUDGET_P90_S), med, p90
 
 
-def cmd_budget(root, say=print):
+def cmd_budget(root, say=say_now):
     version = manifest_version(root)
     rows = [r for r in read_ledger() if r.get("level") == "L1" and r.get("manifest") == version][-BUDGET_RUNS:]
     if len(rows) < 5:
@@ -551,7 +558,7 @@ def write_manifest(path, manifest):
         fh.write(' "lanes": {\n' + ",\n".join(lanes) + "\n }\n}\n")
 
 
-def cmd_l1_provisional(root, durations, say=print):
+def cmd_l1_provisional(root, durations, say=say_now):
     rows = []
     with open(durations, encoding="utf-8") as fh:
         for line in fh:
