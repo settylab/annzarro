@@ -82,7 +82,7 @@ import { createLoadActions, createDatasetBadge, createStyleBadge, helpContent, c
 import { markDatasetUnavailable, clearDatasetUnavailable, notAvailableText, UNAVAILABLE_TITLE } from './utils/no-dataset-screen.js';
 import { vendorProblem } from './utils/vendor-check.js';
 import * as LayoutMotion from './utils/layout-motion.js';
-import { refusedNameText } from './utils/panel-set-name.js';
+import { refusedNameText, overwriteTargets, savedSetNamed } from './utils/panel-set-name.js';
 import { panelIconStrip } from './ui/panel-entry.js';
 import {
     loadSessionStylesFrom, replaceSessionStyles, saveSessionStylesTo, viewStyleChange, styleSummary, onSessionStyleChange, isStyleOnly
@@ -3210,9 +3210,9 @@ const App = (function() {
         
         // Get existing sessions for suggestions
         const sessions = await SessionManager.listSessions();
-        // Suggest only sets this user may overwrite; offering someone else's
+        // Suggest only saved sets this user may overwrite (no autosave: the Load dialog lists those); offering someone else's
         // name would lead straight to a refusal.
-        const sessionNames = sessions.filter(canModify).map(s => s.name);
+        const sessionNames = overwriteTargets(sessions).map(s => s.name);
         
         // Get DOM elements
         const sessionNameInput = document.getElementById('session-name');
@@ -4140,8 +4140,8 @@ const App = (function() {
             
             // Check for name collision
             const sessions = await SessionManager.listSessions();
-            const existingNames = new Set(sessions.map(s => s.name.toLowerCase()));
-            const existing = sessions.find(s => !s.isAutosave && s.name.toLowerCase() === sanitizedName.toLowerCase());
+            // An autosave is not a name to collide with: the same name saves a new set beside it
+            const existing = savedSetNamed(sessions, sanitizedName);
             
             if (existing && !canModify(existing)) {
                 // The server would refuse the overwrite; say so before asking
@@ -4158,7 +4158,7 @@ const App = (function() {
                 note.hidden = true;
                 note.textContent = '';
             };
-            if (existingNames.has(sanitizedName.toLowerCase())
+            if (existing
                 && sessionNameInput.dataset.overwrite !== sanitizedName.toLowerCase()) {
                 // A name collision: the button becomes Overwrite, in the dialog; another name disarms it
                 sessionNameInput.dataset.overwrite = sanitizedName.toLowerCase();

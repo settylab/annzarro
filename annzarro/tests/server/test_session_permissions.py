@@ -328,3 +328,19 @@ def test_startup_warns_when_exposed_without_login(caplog):
         warn_about_exposure({"host": "127.0.0.1", "auth_enabled": False})
         warn_about_exposure({"host": "0.0.0.0", "auth_enabled": True, "secret_key": "s3cret"})
     assert "SECURITY" not in caplog.text
+
+
+def test_a_save_does_not_overwrite_an_autosave_file(open_app, tmp_path):
+    """A stored set marked isAutosave is not replaced by a save under its name, and a save never stores the mark."""
+    client = open_app.test_client()
+    saved = client.post(f"{API}/save", json={"name": "plain", "isAutosave": True, "panelConfigs": {}})
+    assert saved.status_code == 200, saved.get_json()
+    path = saved.get_json()["file"]
+    assert "isAutosave" not in json.load(open(path))
+    doc = json.load(open(path))
+    doc["isAutosave"] = True
+    with open(path, "w") as f:
+        json.dump(doc, f)
+    refused = client.post(f"{API}/save", json={"name": "plain", "panelConfigs": {}})
+    assert refused.status_code == 409 and refused.get_json()["reason"] == "autosave"
+    assert json.load(open(path))["isAutosave"] is True
