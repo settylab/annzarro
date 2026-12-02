@@ -1,0 +1,26 @@
+{
+ "version": 1,
+ "_comment": "Path rules for changed files the map cannot place (design 2.5). First match wins. Actions: note (no tests), files (add the test files matching 'tests' globs), wide (verdict WIDE, optional 'tests'), grep (add the tests that name a changed JSON key, plus 'tests'). Globs: ** crosses directories, * does not.",
+ "rules": [
+  {"glob": "CHANGELOG.md", "action": "files", "tests": ["annzarro/tests/utils/test_changelog.py"], "note": "changelog format test; sphinx -W for docs"},
+  {"glob": "docs/**", "action": "note", "note": "docs only: run sphinx -W"},
+  {"glob": "*.md", "action": "note", "note": "docs only: run sphinx -W if it is in the docs tree"},
+  {"glob": "static/css/**", "action": "wide", "tests": ["annzarro/tests/static/test_layout_css.py", "annzarro/tests/browser/test_controls_layout.py", "annzarro/tests/browser/test_button_corners.py"], "note": "global CSS reaches every page"},
+  {"glob": "templates/**", "action": "wide", "tests": ["annzarro/tests/browser/test_controls_layout.py"], "note": "templates reach every page"},
+  {"glob": "annzarro/templates/**", "action": "wide", "tests": ["annzarro/tests/browser/test_controls_layout.py"], "note": "templates reach every page"},
+  {"glob": "annzarro/static/css/**", "action": "wide", "tests": ["annzarro/tests/static/test_layout_css.py", "annzarro/tests/browser/test_controls_layout.py"], "note": "global CSS reaches every page"},
+  {"glob": "static/vendor/**", "action": "wide", "note": "vendored bundle: every page depends on it"},
+  {"glob": "scripts/plotly/**", "action": "wide", "note": "Plotly bundle build"},
+  {"glob": "scripts/vendor-assets.json", "action": "wide", "note": "vendored assets"},
+  {"glob": "package-lock.json", "action": "wide", "note": "dependencies"},
+  {"glob": "package.json", "action": "wide", "note": "dependencies"},
+  {"glob": "pyproject.toml", "action": "wide", "tests": ["annzarro/tests/static/test_dependency_check.py"], "note": "dependencies and packaging metadata"},
+  {"glob": "static/js/limits-defaults.json", "action": "grep", "tests": ["annzarro/tests/core/test_cost_limits.py"], "note": "tests that name the changed keys"},
+  {"glob": "annzarro/config/**", "action": "grep", "note": "tests that name the changed keys"},
+  {"glob": ".github/**", "action": "note", "note": "CI change: no local tests; the lead dispatches the workflow on the branch"},
+  {"glob": "packaging/**", "action": "files", "tests": ["annzarro/tests/utils/test_packaging*.py"], "note": "packaging tests; build.yml is the real check"},
+  {"glob": "annzarro/desktop/**", "action": "files", "tests": ["annzarro/tests/utils/test_packaging*.py"], "note": "packaging tests; build.yml is the real check"},
+  {"glob": "annzarro/tests/layers/**", "action": "files", "tests": ["annzarro/tests/utils/test_layers_*.py"], "note": "layer tooling tests"},
+  {"glob": "scripts/gate.py", "action": "files", "tests": ["annzarro/tests/utils/test_layers_*.py"], "note": "layer tooling tests"}
+ ]
+}

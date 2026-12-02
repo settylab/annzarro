@@ -4,6 +4,11 @@
     gate.py L1 [WORKTREE]            static, compile check, lint, Node suites, the L1 manifest's Python and browser tests
     gate.py L2 [WORKTREE] [--repeat N] [--py39]   the tests in .gate/L2-plan.txt and .gate/L2-extra.txt
     gate.py L3 [WORKTREE]            everything
+    gate.py plan [WORKTREE] [--base REF] [--budget S] [--map FILE] [--declare WHY]   the L2 impact tests of this diff
+                                     -> .gate/L2-plan.txt and a verdict (L2 SUFFICIENT or WIDE: reasons)
+    gate.py map build --out FILE SHARD... build testmap.sqlite from per-test coverage records (layers/testmap.py)
+    gate.py map pull SRC             install a map (.sqlite[.gz] or a CI run id) as testmap/<commit>.sqlite, repoint current
+    gate.py map info [FILE]          age, tests not in the map, source lines changed since it
     gate.py rerun IDS... [--repeat N] [--from LEVEL]
     gate.py status [WORKTREE]        ledger lines for the current tree
     gate.py budget                   the measured L1 time check (median <= 480 s, p90 <= 600 s over the last 20 runs)
@@ -743,6 +748,59 @@ def cmd_l1_provisional(root, durations, say=say_now):
 
 # -------------------------------------------------------------------------------------------------------- main
 
+def default_map():
+    return os.environ.get("ANNZARRO_TESTMAP") or os.path.expanduser("~/.annzarro-bench-master/testmap/current.sqlite")
+
+
+def green_l1_ids(root):
+    """Ids of the L1 manifest when an L1 run of this exact tree passed (the ledger line says so): L2 need not repeat them."""
+    head, diff = tree_id(root)
+    if not any(e.get("level") == "L1" and e.get("result") == PASS and e.get("head") == head and e.get("diff") == diff
+               and e.get("worktree") == root for e in read_ledger()):
+        return set()
+    try:
+        with open(os.path.join(root, MANIFEST), encoding="utf-8") as fh:
+            lanes = json.load(fh).get("lanes", {})
+    except (OSError, ValueError):
+        return set()
+    return {(e["id"] if isinstance(e, dict) else e) for entries in lanes.values() for e in entries}
+
+
+def _layers(root):
+    if root not in sys.path:
+        sys.path.insert(0, root)
+
+
+def cmd_plan(root, args, say=say_now):
+    _layers(root)
+    from annzarro.tests.layers import plan as planner
+    map_path = args.map or default_map()
+    if not os.path.exists(map_path):
+        say("gate plan: no test map at %s. Pull one (gate map pull <file or CI run id>) or build one (gate map build)." % map_path)
+        return 2
+    plan = planner.make_plan(root, map_path, base=args.base, budget=args.budget, skip=green_l1_ids(root),
+                             declared=args.declare or [])
+    say(plan.render())
+    out = planner.write_plan(plan, root, "map %s, base %s" % (os.path.basename(os.path.realpath(map_path)), args.base or "map commit"))
+    say("wrote " + out + " (gate L2 runs it plus .gate/L2-extra.txt)")
+    return 0
+
+
+def cmd_map(root, args, say=say_now):
+    _layers(root)
+    from annzarro.tests.layers import testmap
+    if args.action == "build":
+        say(json.dumps(testmap.build(args.args, args.out, root)))
+        return 0
+    if args.action == "pull":
+        say(testmap.pull(args.args[0]))
+        return 0
+    path = args.args[0] if args.args else default_map()
+    info = testmap.staleness(path, root, None if args.no_collect else testmap.collect_current_tests(root))
+    say(testmap.format_info(info))
+    return 0
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(prog="gate.py", description=__doc__.split("\n")[0])
     sub = parser.add_subparsers(dest="cmd", required=True)
@@ -769,6 +827,18 @@ def main(argv=None):
     p.add_argument("--log", default=None)
     p.add_argument("--note", default=None)
     p.add_argument("--all", action="store_true")
+    p = sub.add_parser("plan")
+    p.add_argument("worktree", nargs="?")
+    p.add_argument("--base")
+    p.add_argument("--budget", type=int, default=900)
+    p.add_argument("--map")
+    p.add_argument("--declare", action="append", help="a reason the change is WIDE (LINUX-SENSITIVE: why; schema change)")
+    p = sub.add_parser("map")
+    p.add_argument("action", choices=["build", "pull", "info"])
+    p.add_argument("args", nargs="*")
+    p.add_argument("--out", help="build: the map file to write")
+    p.add_argument("--worktree")
+    p.add_argument("--no-collect", action="store_true", help="info: skip the pytest collection")
     p = sub.add_parser("l1")
     p.add_argument("action", choices=["provisional"])
     p.add_argument("--durations", required=True)
@@ -787,6 +857,14 @@ def main(argv=None):
         if args.action == "add" and not args.test:
             parser.error("flake add needs --test")
         return cmd_flake(args)
+    if args.cmd == "plan":
+        return cmd_plan(resolve_root(args.worktree), args)
+    if args.cmd == "map":
+        if args.action == "build" and (not args.out or not args.args):
+            parser.error("map build needs --out FILE and one or more shard folders")
+        if args.action == "pull" and len(args.args) != 1:
+            parser.error("map pull takes one argument: a .sqlite[.gz] file or a CI run id")
+        return cmd_map(resolve_root(args.worktree), args)
     if args.cmd == "l1":
         return cmd_l1_provisional(resolve_root(args.worktree), args.durations)
     return 2

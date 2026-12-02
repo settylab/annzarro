@@ -28,11 +28,14 @@ def _run(args, env, cwd=REPO):
     assert proc.returncode == 0, proc.stdout[-3000:] + proc.stderr[-1500:]
 
 
-@pytest.fixture(scope="module")
-def sample(tmp_path_factory):
-    pytest.importorskip("playwright.sync_api")
-    pytest.importorskip("pytest_cov")
-    root = tmp_path_factory.mktemp("sample")
+def collect(root):
+    """Run the real collectors on the sample and build the map under ``root``: ``(shard folders, map path, python count)``-style
+    helper for the planner's end-to-end test; returns ``(shards, map path)``."""
+    out, shards, summary, n_py = _collect(root)
+    return shards, out
+
+
+def _collect(root):
     browser, python, node = root / "browser", root / "python", root / "node"
     _run(["-p", "annzarro.tests.layers.cov_plugin"] + BROWSER_TESTS,
          {"ANNZARRO_COV_OUT": str(browser), "ANNZARRO_COV_JS": "1", "ANNZARRO_COV_PY": "1", "ANNZARRO_COV_REPO": REPO,
@@ -48,6 +51,13 @@ def sample(tmp_path_factory):
     out = str(root / "map.sqlite")
     summary = testmap.build([str(browser), str(python), str(node)], out, REPO)
     return out, [str(browser), str(python), str(node)], summary, n_py
+
+
+@pytest.fixture(scope="module")
+def sample(tmp_path_factory):
+    pytest.importorskip("playwright.sync_api")
+    pytest.importorskip("pytest_cov")
+    return _collect(tmp_path_factory.mktemp("sample"))
 
 
 def test_the_sample_builds_a_map_with_every_kind_of_test(sample):
