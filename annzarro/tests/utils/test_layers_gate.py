@@ -1,0 +1,277 @@
+"""scripts/gate.py with the stage commands replaced by fakes: exit codes, fail-fast on static, both lanes reported,
+classification labels, ledger contents, the tree hash, and the budget arithmetic. No test, browser or node runs here."""
+import importlib.util
+import json
+import os
+import subprocess
+import time
+from pathlib import Path
+
+import pytest
+
+REPO = Path(__file__).resolve().parents[3]
+SCRIPT = REPO / "scripts" / "gate.py"
+
+
+@pytest.fixture(scope="module")
+def gate():
+    if not SCRIPT.exists():
+        pytest.skip("scripts/ is not part of this tree")
+    spec = importlib.util.spec_from_file_location("gate_under_test", SCRIPT)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def _git(root, *args):
+    subprocess.run(["git", "-C", str(root)] + list(args), check=True, capture_output=True)
+
+
+@pytest.fixture
+def tree(tmp_path, monkeypatch):
+    """A throwaway git worktree shaped like the repo as far as the gate looks: config, manifest, vendor, modules."""
+    root = tmp_path / "wt"
+    (root / "annzarro/tests/layers").mkdir(parents=True)
+    (root / "annzarro/tests/js").mkdir(parents=True)
+    (root / "static/vendor").mkdir(parents=True)
+    (root / "node_modules").mkdir()
+    (root / "annzarro/tests/js/a.test.mjs").write_text("")
+    (root / "annzarro/tests/layers/config.json").write_text((REPO / "annzarro/tests/layers/config.json").read_text())
+    (root / "annzarro/tests/layers/l1.json").write_text(json.dumps({"lanes": {"python": [], "browser": []}}))
+    (root / "a.txt").write_text("one\n")
+    _git(root, "init", "-q")
+    _git(root, "-c", "user.name=t", "-c", "user.email=t@t", "add", "-A")
+    _git(root, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "init")
+    monkeypatch.setenv("ANNZARRO_GATE_LEDGER", str(tmp_path / "ledger.jsonl"))
+    monkeypatch.setenv("ANNZARRO_GATE_PY39", "python3.9")
+    monkeypatch.setenv("ANNZARRO_HOME", str(tmp_path / "home"))
+    return root
+
+
+class Fake(object):
+    """A runner: ``plan[name]`` is (rc, log text); a callable plan entry gets the call count. Records every call."""
+
+    def __init__(self, plan, block_on_cancel=()):
+        self.plan, self.calls, self.block = plan, [], set(block_on_cancel)
+
+    def __call__(self, stage, cwd, env, log_path, cancel):
+        self.calls.append(stage.name + ":" + (stage.argv[-1] if stage.name.endswith("rerun") else ""))
+        if stage.name in self.block:
+            cancel.wait(5)
+            return None if cancel.is_set() else 0
+        entry = self.plan.get(stage.name, (0, ""))
+        if callable(entry):
+            entry = entry(len([c for c in self.calls if c.startswith(stage.name)]))
+        os.makedirs(os.path.dirname(log_path), exist_ok=True)
+        Path(log_path).write_text(entry[1])
+        return entry[0]
+
+
+def by_name(entry):
+    return {s["name"]: s for s in entry["stages"]}
+
+
+def test_all_green_exits_zero_and_writes_a_ledger_line(gate, tree, tmp_path):
+    code, entry = gate.run_level("L1", str(tree), runner=Fake({}), say=lambda *_: None)
+    assert code == 0 and entry["result"] == "PASS"
+    assert [s["name"] for s in entry["stages"]] == ["static", "compile39", "lint", "node", "python", "browser"]
+    lines = (tmp_path / "ledger.jsonl").read_text().splitlines()
+    assert len(lines) == 1
+    row = json.loads(lines[0])
+    assert row["level"] == "L1" and row["worktree"] == str(tree) and len(row["head"]) == 40
+    assert row["manifest"] == gate.manifest_version(str(tree)) and row["failed"] == []
+    assert {"wall", "load_start", "load_end", "diff", "ts", "stages"} <= set(row)
+
+
+def test_both_lanes_are_reported_when_both_fail(gate, tree):
+    plan = {"lint": (1, "x\n✖ 3 problems (3 errors, 0 warnings)\n"), "browser": (1, "FAILED t/browser/test_b.py::test_x - boom\n")}
+    out = []
+    code, entry = gate.run_level("L1", str(tree), runner=Fake(plan), say=out.append)
+    assert code == 1
+    stages = by_name(entry)
+    assert stages["lint"]["status"] == "FAIL" and stages["browser"]["status"] == "FAIL"
+    assert stages["node"]["status"] == "PASS" and stages["python"]["status"] == "PASS"     # lane B went on past lint
+    assert any("t/browser/test_b.py::test_x" in line for line in out)
+
+
+def test_a_failed_static_stage_stops_the_other_lane_and_the_rest_of_its_own(gate, tree):
+    fake = Fake({"static": (1, "FAILED a/test_s.py::test_one - x\n")}, block_on_cancel=("browser",))
+    code, entry = gate.run_level("L1", str(tree), runner=fake, say=lambda *_: None)
+    stages = by_name(entry)
+    assert code == 1
+    assert stages["static"]["status"] == "FAIL"
+    assert stages["browser"]["status"] == "CANCELLED"
+    assert {stages[n]["status"] for n in ("compile39", "lint", "node", "python")} == {"CANCELLED"}
+
+
+def test_a_failure_is_reran_once_alone_and_labelled_never_retried_to_green(gate, tree):
+    failing = "FAILED p/test_a.py::test_flaky - assert\nFAILED p/test_a.py::test_real[x y] - assert\n"
+
+    fake = Fake({"python": (1, failing)})
+    original = fake.__call__
+
+    def runner(stage, cwd, env, log_path, cancel):
+        if stage.name == "python-rerun":
+            fake.calls.append("rerun:" + stage.argv[-1])
+            return 0 if stage.argv[-1].endswith("test_flaky") else 1
+        return original(stage, cwd, env, log_path, cancel)
+
+    code, entry = gate.run_level("L1", str(tree), runner=runner, say=lambda *_: None)
+    assert code == 1, "a flake suspect still fails the gate"
+    labels = {f["id"]: f["label"] for f in entry["failed"]}
+    assert labels == {"p/test_a.py::test_flaky": "passed alone: flake suspect",
+                      "p/test_a.py::test_real[x y]": "reproduced"}
+    assert [c for c in fake.calls if c.startswith("rerun:")] == ["rerun:p/test_a.py::test_flaky",
+                                                                  "rerun:p/test_a.py::test_real[x y]"]
+
+
+def test_lint_cap_is_enforced_on_warnings(gate, tree):
+    cap = json.loads((tree / "annzarro/tests/layers/config.json").read_text())["lint_warning_cap"]
+    ok = Fake({"lint": (0, "✖ %d problems (0 errors, %d warnings)\n" % (cap, cap))})
+    assert gate.run_level("L1", str(tree), runner=ok, say=lambda *_: None, ledger=False)[0] == 0
+    over = Fake({"lint": (0, "✖ %d problems (0 errors, %d warnings)\n" % (cap + 1, cap + 1))})
+    code, entry = gate.run_level("L1", str(tree), runner=over, say=lambda *_: None, ledger=False)
+    assert code == 1 and "cap" in by_name(entry)["lint"]["note"]
+
+
+def test_a_missing_python39_is_reported_as_skipped_not_passed(gate, tree, monkeypatch):
+    monkeypatch.delenv("ANNZARRO_GATE_PY39")
+    out = []
+    code, entry = gate.run_level("L1", str(tree), runner=Fake({}), say=out.append, ledger=False)
+    assert code == 0 and by_name(entry)["compile39"]["status"] == "SKIPPED"
+    assert entry["skipped"] == ["compile39"] and any("WARNING" in line and "compile39" in line for line in out)
+
+
+def test_preflight_stops_a_tree_that_is_not_ready(gate, tree):
+    os.rmdir(tree / "node_modules")
+    fake = Fake({})
+    code, entry = gate.run_level("L1", str(tree), runner=fake, say=lambda *_: None, ledger=False)
+    assert code == 1 and entry["stages"][0]["name"] == "preflight" and fake.calls == []
+    (tree / "node_modules").mkdir()
+    (tree / "a.txt").unlink()                                   # a tracked file swept from the tree
+    code, entry = gate.run_level("L1", str(tree), runner=fake, say=lambda *_: None, ledger=False)
+    assert code == 1 and "swept" in entry["stages"][0]["note"]
+
+
+def test_the_tree_hash_changes_with_an_uncommitted_edit_and_an_untracked_file(gate, tree):
+    head, clean = gate.tree_id(str(tree))
+    assert gate.tree_id(str(tree)) == (head, clean)
+    (tree / "a.txt").write_text("two\n")
+    _, edited = gate.tree_id(str(tree))
+    assert edited != clean
+    (tree / "new.py").write_text("x = 1\n")
+    _, with_new = gate.tree_id(str(tree))
+    assert with_new != edited
+    (tree / "new.py").write_text("x = 2\n")
+    assert gate.tree_id(str(tree))[1] != with_new
+    (tree / ".gate").mkdir()
+    (tree / ".gate" / "scratch.txt").write_text("the gate's own files do not count")
+    assert gate.tree_id(str(tree))[1] != clean            # the edits still do
+    _git(tree, "checkout", "--", "a.txt")
+    (tree / "new.py").unlink()
+    assert gate.tree_id(str(tree))[1] == clean
+
+
+def test_status_prints_only_entries_of_this_exact_tree(gate, tree):
+    out = []
+    gate.run_level("L1", str(tree), runner=Fake({}), say=lambda *_: None)
+    assert gate.cmd_status(str(tree), say=out.append) == 0 and "1 ledger entries" in out[0]
+    (tree / "a.txt").write_text("changed\n")
+    out.clear()
+    assert gate.cmd_status(str(tree), say=out.append) == 1 and "0 ledger entries" in out[0]
+
+
+def test_budget_arithmetic(gate):
+    ok, med, p90 = gate.budget_verdict([400] * 18 + [550, 590])
+    assert ok and med == 400 and p90 == pytest.approx(415)       # index 17.1 of 20 sorted values
+    ok, med, p90 = gate.budget_verdict([500] * 20)
+    assert not ok and med == 500                      # median over 480
+    ok, _, p90 = gate.budget_verdict([300] * 17 + [700] * 3)
+    assert not ok and p90 > 600                       # p90 over 600
+    assert gate.percentile([1, 2, 3, 4, 5], 0.5) == 3
+
+
+def test_budget_command_uses_the_last_twenty_runs_of_the_current_manifest(gate, tree, tmp_path):
+    out = []
+    assert gate.cmd_budget(str(tree), say=out.append) == 2                   # not enough runs
+    version = gate.manifest_version(str(tree))
+    for wall in [900] * 10 + [300] * 20:
+        gate.append_ledger(dict(level="L1", manifest=version, wall=wall))
+    gate.append_ledger(dict(level="L1", manifest="other", wall=9999))
+    gate.append_ledger(dict(level="L3", manifest=version, wall=9999))
+    assert gate.cmd_budget(str(tree), say=out.append) == 0 and "OK" in out[-1]
+
+
+def test_l2_lists_come_from_plan_and_extra_files_and_split_by_lane(gate, tree):
+    (tree / ".gate").mkdir()
+    (tree / ".gate" / "L2-plan.txt").write_text("annzarro/tests/browser/test_a.py::test_x\nannzarro/tests/core/test_c.py\n")
+    (tree / ".gate" / "L2-extra.txt").write_text("annzarro/tests/core/test_c.py  # same as planned\n"
+                                                 "annzarro/tests/e2e/test_e.py::test_y # consumes the reply\n")
+    assert gate.read_l2_ids(str(tree)) == ["annzarro/tests/browser/test_a.py::test_x", "annzarro/tests/core/test_c.py",
+                                           "annzarro/tests/e2e/test_e.py::test_y"]
+    fake = Fake({})
+    code, entry = gate.run_level("L2", str(tree), {"repeat": 2}, runner=fake, say=lambda *_: None, ledger=False)
+    assert code == 0 and [s["name"] for s in entry["stages"]] == ["python", "browser"] * 2
+
+
+def test_l2_without_a_list_is_an_error(gate, tree):
+    with pytest.raises(SystemExit):
+        gate.run_level("L2", str(tree), runner=Fake({}), say=lambda *_: None, ledger=False)
+
+
+def test_failed_ids_parse_the_pytest_summary(gate):
+    text = ("FAILED a/test_x.py::test_p[one two] - AssertionError: no\nERROR a/test_y.py\n"
+            "ERROR a/test_y.py::test_fix - RuntimeError\nsome other line\nFAILED a/test_x.py::test_p[one two] - again\n")
+    assert gate.failed_ids(text) == ["a/test_x.py::test_p[one two]", "a/test_y.py", "a/test_y.py::test_fix"]
+
+
+def test_provisional_manifest_cuts_python_by_duration_and_excludes_other_stages(gate):
+    rows = [dict(nodeid="annzarro/tests/core/test_a.py::t%d" % i, total=0.1 * i, outcome="passed") for i in range(1, 6)]
+    rows += [dict(nodeid="annzarro/tests/core/test_a.py::slow", total=9.0, outcome="passed"),
+             dict(nodeid="annzarro/tests/core/test_a.py::red", total=0.01, outcome="failed"),
+             dict(nodeid="annzarro/tests/browser/test_b.py::t", total=0.01, outcome="passed"),
+             dict(nodeid="annzarro/tests/js/test_js_suites.py::t", total=0.01, outcome="passed")]
+    budgets = dict(python_worker_seconds=0.65, max_test_s=3.0)
+    m = gate.provisional_manifest(rows, ["f.py"], {"f.py": 8.0}, budgets, {"f.py": ["f.py::a", "f.py::b"]})
+    ids = [e["id"] for e in m["lanes"]["python"]]
+    assert ids == ["annzarro/tests/core/test_a.py::t1", "annzarro/tests/core/test_a.py::t2",
+                   "annzarro/tests/core/test_a.py::t3"]                       # 0.1 + 0.2 + 0.3 fits 0.65, 0.4 does not
+    assert [e["id"] for e in m["lanes"]["browser"]] == ["f.py::a", "f.py::b"]
+    assert m["lanes"]["browser"][0]["seconds"] == 4.0 and m["provisional"] is True
+    assert all(e["reason"] for lane in m["lanes"].values() for e in lane)
+
+
+def test_rerun_records_the_pass_count_in_the_ledger(gate, tree):
+    results = iter([0, 1, 0])
+    calls = []
+
+    def runner(stage, cwd, env, log_path, cancel):
+        calls.append(stage.argv[-1])
+        return next(results)
+
+    out = []
+    assert gate.cmd_rerun(str(tree), ["a/test_x.py::t"], 3, "L3", runner=runner, say=out.append) == 1
+    assert calls == ["a/test_x.py::t"] * 3
+    row = gate.read_ledger()[-1]
+    assert row["level"] == "rerun" and row["passed"] == 2 and row["repeat"] == 3 and row["origin"] == "L3"
+
+
+def test_the_l1_manifest_is_well_formed_and_within_its_lane_budgets():
+    """The provisional L1 (the real pick, slice S4, keeps this shape): ids unique, files exist, every entry has seconds
+    and a reason, and the planned seconds fit the lane budgets of layers/config.json."""
+    manifest = json.loads((REPO / "annzarro/tests/layers/l1.json").read_text())
+    config = json.loads((REPO / "annzarro/tests/layers/config.json").read_text())
+    budgets = config["l1_budget_seconds"]
+    for lane, workers, limit in (("python", config["lanes"]["python"]["workers"], 300),
+                                 ("browser", config["lanes"]["browser"]["workers"], 450)):
+        entries = manifest["lanes"][lane]
+        ids = [e["id"] for e in entries]
+        assert ids and len(ids) == len(set(ids)), lane
+        assert ids == sorted(ids), "one test per line, sorted, so a re-pick reads as a diff"
+        assert all(e["reason"] and e["seconds"] >= 0 for e in entries), lane
+        missing = sorted({i.split("::")[0] for i in ids if not (REPO / i.split("::")[0]).is_file()})
+        assert not missing, "listed files do not exist: %s" % missing[:5]
+        assert sum(e["seconds"] for e in entries) / workers <= limit, "%s lane is over its budget" % lane
+    assert budgets["planned"] < budgets["hard"]
+    files = {e["id"].split("::")[0] for e in manifest["lanes"]["python"]}
+    assert not [f for f in files if "test_js_suites" in f or f.startswith("annzarro/tests/static/")]
