@@ -118,8 +118,8 @@ def _annzarro_cov_test(request, monkeypatch):
     wall = time.perf_counter() - t0
     if not active:
         return
-    js_lines, flush_s = (tracker.end_test() if tracker is not None and tracker.coverage else ({}, 0.0))
-    cov_format.write_record(out, nodeid, _kind(nodeid), js=js_lines, wall_s=wall, flush_s=flush_s)
+    js_lines, flush_s, incomplete = (tracker.end_test() if tracker is not None and tracker.coverage else ({}, 0.0, []))
+    cov_format.write_record(out, nodeid, _kind(nodeid), js=js_lines, wall_s=wall, flush_s=flush_s, incomplete=incomplete)
     if folder:
         monkeypatch.undo()
         _record_python(out, repo, folder, [nodeid])

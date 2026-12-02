@@ -10,7 +10,10 @@ Built from the per-test records the collectors write (``cov_format``), one or se
 Schema (paths repo-relative; JS and Python sources share the ``sources`` table, their paths never collide)::
 
     meta(key, value)                                  map_commit, built_at, platform, tool_version, schema
-    tests(id, nodeid, kind, file, file_blob)          kind: browser | python | node-suite; file_blob = git blob of the test file at map_commit
+    tests(id, nodeid, kind, file, file_blob, incomplete)
+                                                      kind: browser | python | node-suite; file_blob = git blob of the test file at map_commit;
+                                                      incomplete = NULL, or the reasons ("navigation", "popup") its coverage may miss lines
+    incomplete_files(test_id, source_id)              every source an incomplete test touched: the planner treats the whole file as covered by it
     sources(id, path, blob, n_lines)                  blob = git blob at map_commit; n_lines = line count there
     sets(id, n, tests)                                tests = zlib(uint32 little-endian test ids, sorted); deduplicated
     segments(source_id, line_from, line_to, set_id)   maximal runs of lines that share one test set (lines no test executes are absent)
@@ -41,10 +44,12 @@ DEFAULT_MASTER_DIR = os.path.expanduser("~/.annzarro-bench-master/testmap")
 
 _DDL = """
 CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT);
-CREATE TABLE tests(id INTEGER PRIMARY KEY, nodeid TEXT UNIQUE NOT NULL, kind TEXT NOT NULL, file TEXT NOT NULL, file_blob TEXT);
+CREATE TABLE tests(id INTEGER PRIMARY KEY, nodeid TEXT UNIQUE NOT NULL, kind TEXT NOT NULL, file TEXT NOT NULL, file_blob TEXT, incomplete TEXT);
 CREATE TABLE sources(id INTEGER PRIMARY KEY, path TEXT UNIQUE NOT NULL, blob TEXT, n_lines INTEGER NOT NULL);
 CREATE TABLE sets(id INTEGER PRIMARY KEY, n INTEGER NOT NULL, tests BLOB NOT NULL);
 CREATE TABLE segments(source_id INTEGER NOT NULL, line_from INTEGER NOT NULL, line_to INTEGER NOT NULL, set_id INTEGER NOT NULL);
+CREATE TABLE incomplete_files(test_id INTEGER NOT NULL, source_id INTEGER NOT NULL);
+CREATE INDEX incomplete_by_source ON incomplete_files(source_id);
 CREATE INDEX segments_by_source ON segments(source_id, line_from);
 """
 
@@ -127,10 +132,11 @@ def _unpack(blob):
 # ------------------------------------------------------------------ build
 
 def merge_records(shards):
-    """``{nodeid: (kind, {path: set(lines)})}`` over every record of every shard folder (union per test)."""
+    """``{nodeid: (kind, {path: set(lines)}, set(incomplete reasons))}`` over every record of every shard folder (union per test)."""
     merged = {}
     for rec in cov_format.load_records(shards):
-        kind, lines = merged.setdefault(rec["test"], (rec["kind"], {}))
+        kind, lines, inc = merged.setdefault(rec["test"], (rec["kind"], {}, set()))
+        inc.update(rec.get("incomplete", []))
         for which in ("js", "py"):
             for path, runs in rec.get(which, {}).items():
                 lines.setdefault(path, set()).update(unruns(runs))
@@ -146,7 +152,7 @@ def build(shards, out_db, repo, commit=None, built_at=None):
     nodeids = sorted(merged)
     index = {n: i for i, n in enumerate(nodeids)}
     per_source = {}                                   # path -> {test index: set(lines)}
-    for nodeid, (kind, files) in merged.items():
+    for nodeid, (kind, files, _inc) in merged.items():
         for path, lines in files.items():
             per_source.setdefault(path, {})[index[nodeid]] = lines
     tmp = out_db + ".tmp%d" % os.getpid()
@@ -158,7 +164,8 @@ def build(shards, out_db, repo, commit=None, built_at=None):
     tree.prefetch(per_source)
     for i, nodeid in enumerate(nodeids):
         f = nodeid.split("::", 1)[0]
-        db.execute("INSERT INTO tests VALUES(?,?,?,?,?)", (i, nodeid, merged[nodeid][0], f, tree.blob(f)))
+        inc = ",".join(sorted(merged[nodeid][2])) or None
+        db.execute("INSERT INTO tests VALUES(?,?,?,?,?,?)", (i, nodeid, merged[nodeid][0], f, tree.blob(f), inc))
     set_ids = {}
     n_segments = 0
     n_tests = len(nodeids)
@@ -167,6 +174,8 @@ def build(shards, out_db, repo, commit=None, built_at=None):
         tests = per_source[path]
         n_lines = max([n_lines] + [max(l) for l in tests.values() if l])
         db.execute("INSERT INTO sources VALUES(?,?,?,?)", (sid, path, blob, n_lines))
+        db.executemany("INSERT INTO incomplete_files VALUES(?,?)",
+                       [(t, sid) for t in sorted(tests) if merged[nodeids[t]][2]])
         m = np.zeros((n_lines + 2, n_tests), dtype=bool)          # row = line, column = test; row 0 and the last are guards
         for t, lines in tests.items():
             m[np.fromiter(lines, dtype=np.int64, count=len(lines)), t] = True
@@ -223,8 +232,14 @@ class TestMap:
     def sources(self):
         return {r[0]: (r[1], r[2]) for r in self.db.execute("SELECT path, blob, n_lines FROM sources")}
 
-    def test_ids_for(self, path, line_from, line_to=None):
-        """Ids of the tests that executed any line of ``path`` in ``[line_from, line_to]`` (map-commit line numbers)."""
+    def incomplete_tests(self):
+        """``{nodeid: reasons}`` of the tests whose coverage may miss lines (page-initiated navigation, popup)."""
+        return {r[0]: r[1].split(",") for r in self.db.execute("SELECT nodeid, incomplete FROM tests WHERE incomplete IS NOT NULL")}
+
+    def test_ids_for(self, path, line_from, line_to=None, widen=True):
+        """Ids of the tests that executed any line of ``path`` in ``[line_from, line_to]`` (map-commit line numbers).
+
+        ``widen``: also every incomplete test that touched ``path`` at all, because its coverage of the file may be short."""
         line_to = line_from if line_to is None else line_to
         got = set()
         rows = self.db.execute(
@@ -232,10 +247,13 @@ class TestMap:
             "WHERE o.path = ? AND g.line_from <= ? AND g.line_to >= ?", (path, line_to, line_from)).fetchall()
         for (blob,) in rows:
             got.update(_unpack(blob))
+        if widen:
+            got.update(r[0] for r in self.db.execute(
+                "SELECT f.test_id FROM incomplete_files f JOIN sources o ON o.id = f.source_id WHERE o.path = ?", (path,)))
         return got
 
-    def tests_for(self, path, line_from, line_to=None):
-        return sorted(self.tests[i][0] for i in self.test_ids_for(path, line_from, line_to))
+    def tests_for(self, path, line_from, line_to=None, widen=True):
+        return sorted(self.tests[i][0] for i in self.test_ids_for(path, line_from, line_to, widen))
 
     def lines_of_test(self, nodeid):
         """``{path: set(lines)}`` one test executed: the inverse lookup (used to rebuild a record, and by the picker)."""

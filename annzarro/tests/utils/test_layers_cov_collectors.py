@@ -197,6 +197,122 @@ def test_throttle_is_applied_without_coverage_and_off_by_default(tmp_path):
     _inner(tmp_path, ["test_calls.py", "--cpu-throttle", "4"], {})
 
 
+# ---------------------------------------------------------------- navigations the page makes itself, popups
+
+NAV_FILES = {
+    "static/js/one.js": """
+        function a() {
+          return 1;
+        }
+        window.ranOne = a();
+        document.getElementById('go').addEventListener('click', function () {
+          location.href = '/p2.html';
+        });
+        document.getElementById('pop').addEventListener('click', function () {
+          window.open('/p2.html');
+        });
+        """,
+    "static/js/two.js": BROWSER_FILES["static/js/two.js"],
+    "p1.html": '<html><body><a id="go" href="#">go</a><a id="hash" href="#x">h</a><button id="pop">p</button>'
+               '<script src="/static/js/one.js"></script></body></html>',
+    "p2.html": BROWSER_FILES["p2.html"],
+    "test_nav.py": textwrap.dedent(BROWSER_FILES["test_pages.py"].split("def test_two_documents")[0]) + """
+def open_p1(p, base):
+    browser = p.chromium.launch()
+    page = browser.new_page()
+    page.goto(base + "/p1.html")
+    page.wait_for_function("window.ranOne === 1")
+    return browser, page
+
+
+def test_goto_only(base):
+    with sync_playwright() as p:
+        browser, page = open_p1(p, base)
+        page.goto(base + "/p2.html")
+        page.wait_for_function("window.ranTwo === 1")
+        page.go_back()
+        page.wait_for_function("window.ranOne === 1")
+        page.reload()
+
+
+def test_a_hash_link_is_not_a_document_change(base):
+    with sync_playwright() as p:
+        browser, page = open_p1(p, base)
+        page.click("#hash")
+        page.wait_for_function("location.hash === '#x'")
+
+
+def test_the_app_navigates_itself(base):
+    with sync_playwright() as p:
+        browser, page = open_p1(p, base)
+        page.click("#go")
+        page.wait_for_function("window.ranTwo === 1")
+
+
+def test_the_app_reloads_itself(base):
+    with sync_playwright() as p:
+        browser, page = open_p1(p, base)
+        page.evaluate("window.mark = 1")
+        page.evaluate("setTimeout(() => location.reload(), 0)")
+        page.wait_for_function("window.mark === undefined && window.ranOne === 1")
+
+
+def test_a_second_page_does_not_wipe_the_first_ones_counts(base):
+    with sync_playwright() as p:
+        browser = p.chromium.launch()
+        context = browser.new_context()           # one context, one site: the pages can share a renderer
+        page = context.new_page()
+        page.goto(base + "/p1.html")
+        page.wait_for_function("window.ranOne === 1")
+        other = context.new_page()
+        other.goto(base + "/p2.html")
+        other.wait_for_function("window.ranTwo === 1")
+
+
+def test_a_popup_is_tracked(base):
+    with sync_playwright() as p:
+        browser, page = open_p1(p, base)
+        with page.expect_popup() as pop:
+            page.click("#pop")
+        pop.value.wait_for_function("window.ranTwo === 1")
+""",
+}
+
+
+@pytest.fixture(scope="module")
+def nav_run(tmp_path_factory):
+    pytest.importorskip("playwright.sync_api")
+    root = tmp_path_factory.mktemp("cov_nav")
+    _write(root, NAV_FILES)
+    out = root / "out"
+    _inner(root, ["test_nav.py"], {"ANNZARRO_COV_OUT": str(out), "ANNZARRO_COV_JS": "1", "ANNZARRO_COV_REPO": str(root)})
+    return _records(out)
+
+
+def test_hooked_navigations_and_hash_links_leave_the_test_complete(nav_run):
+    assert "incomplete" not in nav_run["test_goto_only"]
+    assert "incomplete" not in nav_run["test_a_hash_link_is_not_a_document_change"]
+
+
+def test_a_navigation_the_app_makes_itself_marks_the_test_incomplete(nav_run):
+    assert nav_run["test_the_app_navigates_itself"]["incomplete"] == ["navigation"]
+    assert nav_run["test_the_app_reloads_itself"]["incomplete"] == ["navigation"]
+    assert _lines(nav_run["test_the_app_navigates_itself"], "js", "static/js/two.js") == {1, 2, 3, 7}    # the new document is kept
+
+
+def test_a_second_page_keeps_what_the_first_ran_before_it_opened(nav_run):
+    rec = nav_run["test_a_second_page_does_not_wipe_the_first_ones_counts"]
+    assert _lines(rec, "js", "static/js/one.js") >= {1, 2, 3, 4}
+    assert _lines(rec, "js", "static/js/two.js") == {1, 2, 3, 7}
+    assert "incomplete" not in rec
+
+
+def test_a_popup_marks_the_test_incomplete_and_the_opener_is_still_recorded(nav_run):
+    rec = nav_run["test_a_popup_is_tracked"]
+    assert "popup" in rec["incomplete"]
+    assert _lines(rec, "js", "static/js/one.js") >= {1, 2, 3, 4}
+
+
 # ---------------------------------------------------------------- server
 
 SERVER_FILES = {
