@@ -8,6 +8,8 @@ with the release after it. Older releases are listed on
 
 ## Unreleased
 
+- **The Save Panel Set dialog no longer offers autosaved sessions as sets to overwrite.** It lists only the panel sets you saved (and may change); the autosaved sessions stay in the Load dialog. Typing the name of an autosave saves a new set under that name. The server also refuses to save over a stored autosave.
+
 - **Plots no longer need `'unsafe-eval'` in the Content-Security-Policy.** The plotting library is now its strict build, with its WebGL shaders precompiled, so the app page allows scripts from this server only (`script-src 'self'`) and nothing in it compiles code from a string. The plotting file grows by 12 per cent (about 70 kB compressed).
 
 - **A large Cell Plot pans and zooms with less work, and legend clicks and group colours are fast.** A plot draws its points on the graphics card once instead of twice, and with Equal aspect off a pan or zoom sends no points again (at 20 million points about 4 ms instead of a quarter of a second); with Equal aspect on, Plotly still recomputes the plot at each pan or zoom, now with half the upload. Hiding or showing a category with the legend and changing a group's colour redraw what is already on the card (at 20 million points about 30 ms instead of 0.7 to 0.9 s) when the plot has a zoom or view of its own; on fitted axes a legend click fits them again as before. A large plot keeps about 20 bytes less per point in the browser. What is drawn is unchanged.

@@ -22,3 +22,33 @@ export function refusedNameText(name) {
     return `A panel set name cannot contain ${REFUSED.map(c => `"${c}"`).join(', ')}. ` +
         `Remove ${found.map(c => `"${c}"`).join(' and ')} and save again.`;
 }
+
+/**
+ * Whether a listed entry is an autosave: a last session kept in this browser, or the autosave itself. Those are
+ * loaded from the Load dialog and never written over by Save (the browser rewrites them on its own).
+ * @param {Object} session - an entry of SessionManager.listSessions
+ * @returns {boolean}
+ */
+function isAutosaved(session) {
+    return !!session && (session.isLastSession === true || session.isAutosave === true);
+}
+
+/**
+ * The listed sets a Save may overwrite: the saved sets, never an autosave, and only those this user may change.
+ * @param {Object[]} sessions - SessionManager.listSessions()
+ * @returns {Object[]}
+ */
+export function overwriteTargets(sessions) {
+    return (sessions || []).filter(s => !isAutosaved(s) && s.can_modify !== false);
+}
+
+/**
+ * The saved set a name would replace, or undefined. An autosave never counts: typing its name saves a new set.
+ * @param {Object[]} sessions - SessionManager.listSessions()
+ * @param {string} name - the cleaned name
+ * @returns {Object|undefined}
+ */
+export function savedSetNamed(sessions, name) {
+    const wanted = String(name ?? '').toLowerCase();
+    return (sessions || []).find(s => !isAutosaved(s) && String(s.name).toLowerCase() === wanted);
+}

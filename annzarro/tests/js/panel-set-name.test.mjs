@@ -18,3 +18,25 @@ test("an ordinary name is not refused", () => {
     assert.equal(refusedNameText(name), "", String(name));
   }
 });
+
+const { overwriteTargets, savedSetNamed } = await import("../../../static/js/utils/panel-set-name.js");
+
+const LISTED = [
+  { name: "last-session:abc", isLastSession: true, isLocalOnly: true },
+  { name: "Autosave", isAutosave: true },
+  { name: "mine" },
+  { name: "theirs", can_modify: false },
+  { name: "Other", can_modify: true },
+];
+
+test("Save offers saved sets this user may change, never an autosave", () => {
+  assert.deepEqual(overwriteTargets(LISTED).map(s => s.name), ["mine", "Other"]);
+  assert.deepEqual(overwriteTargets(null), []);
+});
+
+test("a typed name collides with a saved set only, whatever the case", () => {
+  assert.equal(savedSetNamed(LISTED, "MINE").name, "mine");
+  assert.equal(savedSetNamed(LISTED, "theirs").name, "theirs");
+  assert.equal(savedSetNamed(LISTED, "autosave"), undefined);
+  assert.equal(savedSetNamed(LISTED, "last-session:abc"), undefined);
+});

@@ -2449,6 +2449,9 @@ def register_data_routes(app, api_version):
             original_name = session_data["name"]
             session_data["name"] = _sanitize_session_name(session_data["name"])
             
+            # A saved set is never an autosave (those live in the browser and are not overwritten by a save)
+            session_data.pop("isAutosave", None)
+
             # Add timestamp if not present
             if "timestamp" not in session_data:
                 from datetime import datetime
@@ -2473,6 +2476,9 @@ def register_data_routes(app, api_version):
                 existing = _read_stored_session(session_file)
                 if _hidden_from_requester(existing):
                     return _name_taken()
+                if isinstance(existing, dict) and existing.get("isAutosave") is True:
+                    return jsonify({"error": "That name belongs to an autosave, which a save does not overwrite. "
+                                             "Choose another name.", "reason": "autosave"}), 409
                 if not permissions.can_modify(existing):
                     return permissions.forbidden("overwrite", session_data["name"], existing)
                 permissions.stamp_session(session_data, existing)
