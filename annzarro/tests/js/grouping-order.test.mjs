@@ -1048,39 +1048,8 @@ test('a level hidden as a small group has cells and is no empty group; a level w
 
 const DM = await import('./helpers/drag-model.mjs');
 
-test('a drop lands on the row under the pointer in every state', () => {
-    let states = 0, moves = 0;
-    for (const s of DM.states()) {
-        states++;
-        const before = DM.seq(DM.ordOf(s.recipe, s.rd));
-        const count = before.length;
-        for (let from = 0; from < count; from++) {
-            for (let y = 0; y < count * DM.ROW; y += 7) {
-                const slot = DM.dropSlot({ y, rowHeight: DM.ROW, count, from });
-                if (!slot) { assert.equal(Math.floor(y / DM.ROW), from, `y ${y} does nothing only on the dragged row`); continue; }
-                moves++;
-                assert.equal(slot.to, Math.floor(y / DM.ROW), 'the row under the pointer');
-                const r = DM.move(s.recipe, s.rd, from, slot.to);
-                const want = DM.expectMove(before, from, slot.to);
-                assert.deepEqual(DM.seq(DM.ordOf(r.recipe, s.rd)), want,
-                    `rows ${before} anchors ${JSON.stringify(s.anchors)} rule ${JSON.stringify(s.rule)}: row ${from} dropped at y ${y}`);
-            }
-        }
-    }
-    assert.ok(states > 100000 && moves > 1000000, `${states} states, ${moves} moves`);
-});
-
-test('every from/to pair moves exactly one row, in every state (a guard)', () => {
-    for (const s of DM.states()) {
-        const before = DM.seq(DM.ordOf(s.recipe, s.rd));
-        for (let from = 0; from < before.length; from++) for (let to = 0; to < before.length; to++) {
-            if (from === to) continue;
-            const r = DM.move(s.recipe, s.rd, from, to);
-            assert.deepEqual(DM.seq(DM.ordOf(r.recipe, s.rd)), DM.expectMove(before, from, to),
-                `rows ${before} anchors ${JSON.stringify(s.anchors)} rule ${JSON.stringify(s.rule)}: ${from} to ${to}`);
-        }
-    }
-});
+// The two exhaustive sweeps over DM.states() (every y of the drop slot, every from/to move) are the suites drag-drop-slot.test.mjs and
+// drag-moves.test.mjs: each runs inside its own 120 s budget of test_js_suites.py.
 
 test('the operator\'s Direction list: up first and pinned, neutral last, down free; every base order, every grab', () => {
     for (const base of DM.perms(['up', 'down', 'neutral'])) {
