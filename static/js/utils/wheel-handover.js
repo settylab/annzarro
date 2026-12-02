@@ -133,13 +133,15 @@ export function installWheelHandover(root, win = window) {
         if (!dy) return;
         const target = event.target && event.target.nodeType === 1 ? event.target : event.target?.parentElement;
         const scrollers = findScrollers(target, root, getStyle);
-        // The innermost scroller scrolls natively while it has room and no glide of ours is running on it
+        // The innermost scroller scrolls natively while it has room and no glide of ours is running on it, for a trackpad
+        // (fine-grained steps). A mouse-wheel notch is always ours: while the page's main thread is busy the browser's own
+        // glides start late and run into each other, so notches that arrive meanwhile are lost
         if (!scrollers.length) return;
         const inner = scrollers[0];
         // (a tick bigger than its remaining room is split here: the browser
         // would scroll to the end and drop the rest of the tick)
         const roomLeft = dy > 0 ? inner.scrollHeight - inner.clientHeight - inner.scrollTop : inner.scrollTop;
-        if (!liveRun(inner) && roomLeft >= Math.abs(dy)) return;
+        if (!liveRun(inner) && roomLeft >= Math.abs(dy) && Math.abs(dy) < NOTCH_PX) return;
         const shares = splitDelta(scrollers, dy, posOf);
         if (!shares.length) return;
         // The browser would scroll nothing (or, at a gesture's start, chain on its
