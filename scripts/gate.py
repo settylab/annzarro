@@ -883,7 +883,8 @@ def cmd_l1(root, args, say=say_now):
     for lane, uni in universes.items():
         opens = l1lib.lane_open_costs(uni, measured_open, default_open)
         if args.action == "pick":
-            results[lane] = l1lib.pick_lane(uni, budgets[lane], opens, pins=pins, fill=(lane == "python"))
+            results[lane] = l1lib.pick_lane(uni, budgets[lane], opens, pins=pins, fill=(lane == "python"),
+                                            second_pass=(lane != "python"))
         elif args.action == "curve":
             say("lane %s: budget(worker s) used coverage" % lane)
             for b in (60, 120, 240, 480, 900, 1200, 1800, 3600):
@@ -914,7 +915,7 @@ def cmd_l1(root, args, say=say_now):
             if gone:
                 lanes[lane] = pk.evict(uni.tests, man, lane, gone, weights=uni.weights,
                                        open_cost=l1lib.lane_open_costs(uni, measured_open, default_open),
-                                       fill=(lane == "python"))
+                                       fill=(lane == "python"), second_pass=(lane != "python"))
         if not lanes:
             say("none of those ids is in the manifest")
             return 1

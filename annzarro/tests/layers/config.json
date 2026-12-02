@@ -74,13 +74,14 @@
   ],
   "l1_pick": {
     "budget_worker_seconds": {
-      "browser": 900,
-      "python": 1200
+      "browser": 580,
+      "python": 650
     },
     "node_factor": 0.25,
     "churn_cap": 10,
     "churn_since": "v0.8.1",
     "default_open_s": 3.0,
-    "pins": {}
+    "pins": {},
+    "note": "planned worker seconds (durations), set so a measured L1 stays near 8 minutes at the machine's usual load: measured/planned was 1.5 (browser) and 1.6 (python) on 2 runs at load 40-47, 2026-12-02"
   }
 }
