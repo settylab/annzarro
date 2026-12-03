@@ -2119,7 +2119,8 @@ const App = (function() {
                 break;
             }
             case 'export-shown':
-                exportImage(host, 'shown', { format: 'png', filename: 'plot_' + new Date().toISOString().replace(/[:.]/g, '-') })
+                exportImage(host, 'shown', { format: 'png', transparent: !!(typeof host.__exportOptions === 'function' && host.__exportOptions().transparent),
+                    filename: 'plot_' + new Date().toISOString().replace(/[:.]/g, '-') })
                     .catch(error => console.error('Export as shown failed:', error));
                 break;
             default:
@@ -2198,7 +2199,8 @@ const App = (function() {
             if (!gd) throw new Error(`Panel ${id} has no plot`);
             const panel = PanelManager.getPanel(id);
             const settings = (panel && panel.getConfig && panel.getConfig()) || {};
-            return exportImageData(gd, 'full', { format, ...exportOptions(settings) });
+            const own = typeof gd.__exportOptions === 'function' ? gd.__exportOptions() : null;
+            return exportImageData(gd, 'full', { format, ...exportOptions(settings), transparent: settings.exportTransparent === true || !!(own && own.transparent) });
         };
     }
 

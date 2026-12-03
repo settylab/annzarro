@@ -32,12 +32,18 @@ import {
     placeholderOf, shownOf, disabledOf, hasDisabledRule, toPercent, fromPercent, resettable, readMargins, writeMargins, hasOwnPresets, readAuto, writeAuto
 } from './options-schema.js';
 import { exportSettings } from './plot-style.js';
+import { isLightColour } from '../../utils/export-background.js';
+import { currentTheme } from '../../utils/theme.js';
+import { PLOT_PALETTES } from '../../utils/plot-theme.js';
 import { SLIDER_STEPS, valueAt, trackValue } from '../../utils/slider-scales.js';
 import { exportOptions } from './plot-options.js';
 import { setSessionStyle, clearSessionStyle, hasSessionStyle, onSessionStyleChange, followLook } from '../../utils/session-style.js';
 
 /** The image formats, in the order the Export section offers them. */
 const IMAGE_FORMATS = Object.freeze(['png', 'svg', 'jpeg', 'webp']);
+/** Why the JPEG button is off while the background is transparent, and what the help line says of light text on it (US spelling: interface text). */
+const NO_JPEG_ALPHA = 'JPEG has no transparency. Use PNG, WebP or SVG, or turn off Transparent background.';
+const TRANSPARENT_LIGHT_TEXT = 'Text is light, so this image suits a dark page. For a white page, set Text color or use the Publication preset.';
 
 /** The plot kinds' names, as their panels are called. */
 const KIND_NAMES = Object.freeze({ 'cell-gene': 'Cell-Gene', 'cell-count': 'Cell Count', 'cell-plot': 'Cell', 'gene-plot': 'Gene' });
@@ -339,6 +345,7 @@ export function mountPlotOptions(ctx) {
     const imageBtns = IMAGE_FORMATS.map((format) => el('button', { type: 'button', class: `btn btn-sm btn-outline-secondary az-pop-export-btn ${classes.exportBtn || ''}`,
         id: ctx.ids ? `download-${format}-${panelId}` : null, data: { format, how: 'full' }, on: { click: () => exportAs(format) } }, format.toUpperCase()));
     const guardNote = el('div', { class: 'az-pop-help export-memory-note', role: 'note' });
+    const transparentNote = el('small', { class: 'az-pop-help az-pop-transparent-note', role: 'note', hidden: true });
     const shownBtns = IMAGE_FORMATS.filter((f) => f === 'png' || f === 'svg').map((format) => el('button', { type: 'button',
         class: `btn btn-sm btn-outline-secondary az-pop-export-btn ${classes.exportBtn || ''}`, id: ctx.ids ? `download-shown-${format}-${panelId}` : null, data: { format, how: 'shown' },
         title: 'The plot as it is on screen; needs only its pixels', on: { click: () => exportAs(format, 'shown') } }, format.toUpperCase()));
@@ -587,8 +594,18 @@ export function mountPlotOptions(ctx) {
         }
         const can = ctx.canExport ? ctx.canExport() : true;
         const guard = ctx.exportGuard ? ctx.exportGuard() : null;
+        // Transparent background: JPEG has no alpha (it would be black), so its button is off with the reason; light text on it is said
+        const style = resolveStyle(c, kind);
+        const clear = style.exportTransparent === true;
+        const transparentCtl = controls.get('exportTransparent');
+        if (transparentCtl) {
+            if (!transparentNote.isConnected) transparentCtl.wrap.append(transparentNote);
+            const text = style.textColor || PLOT_PALETTES[currentTheme() === 'dark' ? 'dark' : 'light'].textColor;
+            transparentNote.textContent = clear && isLightColour(text) ? TRANSPARENT_LIGHT_TEXT : '';
+            transparentNote.hidden = !transparentNote.textContent;
+        }
         for (const b of imageBtns) {
-            const off = guard && guard.blocked ? guard.why : (ctx.exportOff ? ctx.exportOff(b.dataset.format) : '');
+            const off = guard && guard.blocked ? guard.why : ((ctx.exportOff ? ctx.exportOff(b.dataset.format) : '') || (clear && b.dataset.format === 'jpeg' ? NO_JPEG_ALPHA : ''));
             b.disabled = !can || !!off;
             b.setAttribute('aria-disabled', String(b.disabled));
             if (off) b.title = off; else b.removeAttribute('title');

@@ -65,3 +65,43 @@ test('isLightColour: light text colours are above the line, dark and unreadable 
 });
 
 // stripBackgroundRects reads and writes SVG with the page's DOMParser: it is tested in the browser (test_export_transparent.py)
+
+// ---- the option's plumbing: the keys, the settings, the schemas
+
+const { exportOptions, STYLE_KEYS, applyPreset, pickStyle } = await import('../../../static/js/panels/plot-utilities/plot-options.js');
+const { exportSettings } = await import('../../../static/js/panels/plot-utilities/plot-style.js');
+const { fieldOf, writeField, readField, resolveStyle } = await import('./helpers/plot-figures.mjs');
+await import('../../../static/js/panels/plot-utilities/aesthetics-kinds.js');
+
+test('exportOptions and exportSettings carry transparent: only an explicit true, absent or false is false', () => {
+    assert.equal(exportOptions({ exportTransparent: true }).transparent, true);
+    for (const off of [{}, { exportTransparent: false }, { exportTransparent: 'yes' }, null, undefined]) assert.equal(exportOptions(off).transparent, false, JSON.stringify(off));
+    assert.equal(exportSettings({ exportTransparent: true }).exportTransparent, true);
+    assert.equal(exportSettings({}).exportTransparent, false);
+    // the other options are as they were
+    assert.deepEqual({ ...exportOptions({}), transparent: undefined }, { width: 1200, height: 800, scale: 2, transparent: undefined });
+});
+
+test('the option travels with the look and a preset leaves it alone', () => {
+    assert.ok(STYLE_KEYS.includes('exportTransparent'));
+    const settings = { exportTransparent: true, showGrid: true };
+    applyPreset(settings, 'publication', pickStyle({}));
+    assert.equal(settings.exportTransparent, true);
+});
+
+for (const kind of ['cell-plot', 'gene-plot', 'cell-gene', 'cell-count']) {
+    test(`${kind}: Transparent background is an Export check box, off by default, stored only when ticked`, () => {
+        const field = fieldOf(kind, 'exportTransparent');
+        assert.ok(field, 'the field exists');
+        assert.equal(field.section, 'export');
+        assert.equal(field.type, 'check');
+        assert.equal(field.label, 'Transparent background');
+        assert.equal(field.help, 'For PNG, WebP and SVG. JPEG has no transparency.');
+        const on = writeField({}, field, true, kind);
+        assert.equal(readField(on, field, kind), true);
+        assert.equal(resolveStyle(on, kind).exportTransparent, true);
+        const off = writeField(on, field, false, kind);
+        assert.equal(JSON.stringify(off), '{}', 'unticked: nothing stored, no key left over');
+        assert.equal(JSON.stringify(writeField({}, field, false, kind)), '{}');
+    });
+}
