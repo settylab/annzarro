@@ -122,6 +122,11 @@ function rangeOf(v, min, max) {
     return lo < hi ? [lo, hi] : null;
 }
 
+/** Size legend dots, spacing and orientation (design cellgene-box-legend-083 B.2); the first of each list is the default. */
+const SIZE_COUNT = Object.freeze({ min: 2, max: 10 });
+const SIZE_SPACINGS = Object.freeze(['value', 'area', 'round']);
+const SIZE_ORIENTATIONS = Object.freeze(['vertical', 'horizontal']);
+
 /** The style fields as the drawing reads them, defaults filled in. */
 function styleOf(config) {
     const c = config || {};
@@ -154,6 +159,12 @@ function styleOf(config) {
         labels: { genes: labels.genes !== false, groups: labels.groups !== false },
         titles: { plot: text(titles.plot), color: text(titles.color), size: text(titles.size), value: text(titles.value) },
         legend: { colorBar: legend.colorBar !== false, sizeLegend: legend.sizeLegend !== false, strips: legend.strips !== false, groups: legend.groups === true },
+        // the size legend's dots (design cellgene-box-legend-083 B.2): a count 2 to 10 (null: automatic), the spacing, the orientation
+        sizeDots: {
+            count: Number.isInteger(legend.sizeCount) && legend.sizeCount >= SIZE_COUNT.min && legend.sizeCount <= SIZE_COUNT.max ? legend.sizeCount : null,
+            spacing: SIZE_SPACINGS.includes(legend.sizeSpacing) ? legend.sizeSpacing : SIZE_SPACINGS[0],
+            orientation: SIZE_ORIENTATIONS.includes(legend.sizeOrientation) ? legend.sizeOrientation : SIZE_ORIENTATIONS[0]
+        },
         totals: c.totals === true,
         // the colour strips (operator, 2026-11-24): one per factor (the default), the Group band alone, or none; an older
         // link's `groupBand: false` was the band off, which the default now is
@@ -383,6 +394,10 @@ export function figureExtras(config, { reply, recipe, order, titleOf, colors, gr
     if (s.dotScale !== null) { delete size.largest; size.scale = s.dotScale / 100; }
     if (s.dotSmallest !== null) size.smallest = s.dotSmallest;
     if (s.legendDotMin !== null) size.legendMin = s.legendDotMin;
+    // only what differs from the default reaches the drawing, so an unset legend draws exactly as before
+    if (s.sizeDots.count !== null) size.legendCount = s.sizeDots.count;
+    if (s.sizeDots.spacing !== SIZE_SPACINGS[0]) size.legendSpacing = s.sizeDots.spacing;
+    if (s.sizeDots.orientation !== SIZE_ORIENTATIONS[0]) size.legendOrientation = s.sizeDots.orientation;
     if (s.dotMin !== null) size.dotMin = s.dotMin;
     if (s.dotMax !== null) size.dotMax = s.dotMax;
     if (s.titles.size) size.title = s.titles.size;
