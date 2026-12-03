@@ -33,6 +33,7 @@ const OVER_CEILING = `<span class="sp-warn" title="Above ${fmt(BROWSER_POINT_CEI
 
 const SubsetControl = (function() {
     let _onApply = null;
+    let _keptIntent = () => ({});     // what the user chose of the subset: {size, where, balance}
     let _keptSize = () => undefined;   // the subset size the user chose last (utils/subset-carry.js)
     let _modal = null;
     let _el = null;            // modal root
@@ -47,11 +48,12 @@ const SubsetControl = (function() {
 
     /**
      * Bind the header badge. `onApply(spec|null)` reloads the view;
-     * `keptSize()` is the subset size the user chose last.
+     * `keptSize()` is the subset size the user chose last, `keptIntent()` all they chose of it (size, filter, balance).
      */
-    function init({ onApply, keptSize = null }) {
+    function init({ onApply, keptSize = null, keptIntent = null }) {
         _onApply = onApply;
         if (keptSize) _keptSize = keptSize;
+        if (keptIntent) _keptIntent = keptIntent;
         const button = document.getElementById('subset-button');
         if (button) button.addEventListener('click', () => open());
         // other modules open the dialog without importing it (OPEN_EVENT)
@@ -125,7 +127,7 @@ const SubsetControl = (function() {
         const button = document.getElementById('subset-button');
         const reply = DataManager.getSubsetReply();
         const text = describeSubset(_requested ? _requested.info : (DataManager.getSubset() || reply),
-            reply ? reply.n_total : (DataManager.getCells() || []).length, _keptSize());
+            reply ? reply.n_total : (DataManager.getCells() || []).length, _keptSize(), _keptIntent());
         if (count) {
             count.textContent = text.count;
             count.title = text.title;

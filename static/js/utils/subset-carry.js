@@ -327,3 +327,30 @@ export function carryNotice(report, ctx) {
     }
     return { type: 'warning', title: 'Filter partly kept', message: [keptAny ? `Kept: ${conds}.` : null, ...losses].filter(Boolean).join(' ') };
 }
+
+/**
+ * What a switch asks the dataset to load, from the pre-flight answer (`GET /data/subset?carry=1`): `{request}` (the pruned subset the server
+ * resolved, null for every cell, or 'auto' when the memory guard refuses that many cells, as the size-only path falls back), or null when the
+ * answer has no carry report (an old server, a failed pre-flight): the size-only path.
+ * @param {Object|null} reply
+ * @param {{maxCells?: number}} [opts] - the most cells the memory guard lets through
+ * @returns {{request: Object|null|'auto'}|null}
+ */
+export function requestFromPreflight(reply, { maxCells = Infinity } = {}) {
+    if (!reply || !reply.carry) return null;
+    const shown = Number.isFinite(reply.n) ? reply.n : reply.n_total;
+    if (shown > maxCells) return { request: 'auto' };
+    return { request: reply.subset || null };
+}
+
+/** The `ctx` of `carryNotice` from the pre-flight answer, the intent and the dataset's name. */
+export function noticeContext(reply, intent, name) {
+    return {
+        name,
+        appliedWhere: reply && reply.subset && Array.isArray(reply.subset.where) ? reply.subset.where : [],
+        intentWhere: intent && intent.where ? intent.where : [],
+        eligible: reply ? reply.n_eligible : undefined,
+        total: reply ? reply.n_total : undefined,
+        after: reply ? reply.n : undefined
+    };
+}
