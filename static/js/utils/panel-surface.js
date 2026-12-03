@@ -38,6 +38,7 @@
  */
 
 import { copyText } from './clipboard.js';
+import { oitTag } from './oit-status.js';
 import { plotlyColorscale } from './color-scales.js';
 import { Coverage, GAP, breakdown, compactCount, exactCount } from './coverage.js';
 import { keepTitlesFitted } from './plot-titles.js';
@@ -722,6 +723,24 @@ function watchContextLoss(gd) {
     gd.on('plotly_webglcontextlost', handler);
 }
 
+const _oitHandlers = new WeakMap();
+
+/**
+ * A 3D plot whose translucent points are blended in draw order, because the browser cannot blend them by depth, says
+ * so in its strip (utils/oit-status.js). Follows the scene's `plotly_oitstatus` events and reads the status now.
+ */
+function watchOIT(gd) {
+    if (!gd || typeof gd.on !== 'function') return;
+    // Plotly.purge drops a graph's listeners: attached again at every draw, once
+    let handler = _oitHandlers.get(gd);
+    if (handler && typeof gd.removeListener === 'function') gd.removeListener('plotly_oitstatus', handler);
+    handler = (status) => setStatusTag(gd, 'oit', oitTag(status));
+    _oitHandlers.set(gd, handler);
+    gd.on('plotly_oitstatus', handler);
+    const scene = gd._fullLayout && gd._fullLayout.scene && gd._fullLayout.scene._scene;
+    handler(scene && typeof scene.getOITStatus === 'function' ? scene.getOITStatus() : null);
+}
+
 /**
  * THE plot chokepoint. Draws traces and then states the coverage, in one call
  * that cannot do the first without the second.
@@ -770,6 +789,7 @@ export async function drawPlot(plotContainer, traces, layout, config, coverage, 
         withCoverageExportButton(config)
     );
     watchContextLoss(plotContainer);
+    watchOIT(plotContainer);
     watchBelowLegend(plotContainer);
     watchLegendColumns(plotContainer);
     watchModebarAnchor(plotContainer);

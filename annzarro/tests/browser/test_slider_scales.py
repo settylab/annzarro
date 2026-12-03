@@ -424,7 +424,7 @@ POINTS = """() => { const gd = document.querySelector('.tile[data-tile-id="%s"] 
 
 
 def test_3d_automatic_opacity_is_one(faint_server):
-    """Plotly draws translucent scatter3d points out of depth order, so automatic opacity is 1 in 3D;
+    """Automatic opacity is 1 in 3D (the policy stays; translucent scatter3d points now blend by depth);
     back in 2D it is the 2D automatic value again. The opacity tooltip says why."""
     with playwright.sync_playwright() as p:
         browser = p.chromium.launch()
@@ -442,7 +442,7 @@ def test_3d_automatic_opacity_is_one(faint_server):
             assert page.input_value(box) == "1"
             assert page.input_value(f"#point-opacity-{PID}") == "1000"        # the slider at its right end
             assert "is-auto" in page.get_attribute(box, "class")
-            assert "depth order" in page.get_attribute(box, "title")
+            assert "blend by depth" in page.get_attribute(box, "title")
 
             page.click(f"#z-axis-toggle-{PID}")
             page.wait_for_function(POINTS.replace("return {", "return t.length && t[0].type === 'scattergl' && {"),
@@ -450,7 +450,7 @@ def test_3d_automatic_opacity_is_one(faint_server):
             page.wait_for_timeout(500)
             assert page.evaluate(POINTS) == {"types": ["scattergl"], "opacity": [0.5]}
             assert page.input_value(box) == "0.5"
-            assert "depth order" not in page.get_attribute(box, "title")
+            assert "blend by depth" not in page.get_attribute(box, "title")
             assert not errors, errors
             page.close()
         finally:
@@ -458,7 +458,7 @@ def test_3d_automatic_opacity_is_one(faint_server):
 
 
 def test_3d_keeps_a_chosen_opacity(faint_server):
-    """An opacity the user chose (here from the link) stays in 3D; only the tooltip warns."""
+    """An opacity the user chose (here from the link) stays in 3D; only the tooltip says how overlaps blend."""
     with playwright.sync_playwright() as p:
         browser = p.chromium.launch()
         try:
@@ -469,7 +469,7 @@ def test_3d_keeps_a_chosen_opacity(faint_server):
             page.wait_for_timeout(500)
             assert page.evaluate(POINTS)["opacity"] == [0.3]
             assert page.input_value(f"#point-opacity-input-{PID}") == "0.3"
-            assert "depth order" in page.get_attribute(f"#point-opacity-input-{PID}", "title")
+            assert "blend by depth" in page.get_attribute(f"#point-opacity-input-{PID}", "title")
             assert not errors, errors
             page.close()
         finally:

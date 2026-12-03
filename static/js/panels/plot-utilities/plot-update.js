@@ -1270,6 +1270,8 @@ export function highlightFocusedEntity(plotContainer, data, settings, entityType
     name: `Focused ${entityType === 'cells' ? 'Cell' : 'Gene'}`,
     showlegend: false  // Prevent the trace from appearing in the legend.
   };
+  // in 3D the dot is drawn last without a depth test (the bundle's scatter3d `alwaysontop`), so translucent points in front never hide it
+  if (is3D) highlightTrace.alwaysontop = true;
   if (is3D && zValue !== undefined) {
     highlightTrace.z = [zValue];
   }
@@ -1399,7 +1401,8 @@ export async function drawOutsideRing(plotContainer, data, settings, name) {
     name: 'Focused Cell',
     showlegend: false
   };
-  if (is3D) ring.z = [coords[2]];
+  // in 3D drawn last without a depth test (scatter3d `alwaysontop`): translucent points in front never hide the ring
+  if (is3D) { ring.z = [coords[2]]; ring.alwaysontop = true; }
   // a ring already drawn moves to the new cell, in 2D straight in the regl scene (as the dot does)
   const drawn = plotContainer.__focusRing && Array.isArray(plotContainer.data)
     ? plotContainer.data.findIndex(t => isFocusTrace(t) && isRingTrace(t)) : -1;

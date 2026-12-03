@@ -1,13 +1,12 @@
-"""Points of a 3D plot with marker opacity below 1 are blended in draw order, not in depth order.
+"""Points of a 3D plot with marker opacity below 1 are blended by depth, whatever their order.
 
-gl-plot3d draws a transparent scatter3d as triangles in index order with "over" blending and no depth sort, so a
-point in front is composited under the points drawn before it, and the viewer sees the wrong layer on top. The
-roadmap item is "Fix 3D point draw order with opacity < 1". The scene is two single points at the same screen
+Stock gl-plot3d draws a transparent scatter3d as triangles in index order with "over" blending and no depth sort, so
+a point in front is composited under the points drawn before it. The plotly.js fork the bundle is built from has
+order-independent transparency (``scene.oit``, on by default), so the nearer point wins. The scene is two single points at the same screen
 position, a red one at z=+0.5 and a blue one at z=-0.5, markers 60 px, opacity 0.5, orthographic, seen from +z
 and from -z, with the traces (and, in one trace, the points) in both orders. Whatever the order, the nearer point
 must be the one that dominates the pixel: from +z red over blue, from -z blue over red.
 
-Marked xfail(strict=True): it flips to an error the day the draw order is fixed, and the mark then goes.
 Needs Playwright with Chromium (like test_plotly_traces.py).
 """
 import os
@@ -57,7 +56,6 @@ CENTRE = """async ([mode, order, eyeZ]) => {
 }"""
 
 
-@pytest.mark.xfail(strict=True, reason="3D opacity order, roadmap")
 @pytest.mark.parametrize("mode,order", [("two", "front-first"), ("two", "back-first"), ("one", "front-first"), ("one", "back-first")],
                          ids=["two-traces-front-first", "two-traces-back-first", "one-trace-front-first", "one-trace-back-first"])
 def test_nearer_point_dominates(root, mode, order):
