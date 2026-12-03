@@ -253,6 +253,8 @@ def load_costs(repo, tm):
     try:
         with open(os.path.join(repo, "annzarro", "tests", "layers", "l1.json"), encoding="utf-8") as fh:
             for entries in json.load(fh).get("lanes", {}).values():
+                if isinstance(entries, dict):           # the picker's shape: {"budget": .., "tests": [..]}
+                    entries = entries.get("tests", [])
                 for e in entries:
                     if isinstance(e, dict) and "seconds" in e:
                         per_test[e["id"]] = float(e["seconds"])

@@ -216,6 +216,17 @@ def _default_cost_limits():
     cost_limits.use(None)
 
 
+@pytest.fixture(autouse=True)
+def _no_read_owner_from_an_earlier_test():
+    """A request names who its reads are for (core/read_guard.requester, a context variable of the thread). The test client
+    serves in the test's own thread, so the name outlives the request and the next test in the process starts as "root"
+    (test_admin_data_roots, then test_admin_health::test_read_guard_snapshot, found by the L1 pick's order 2026-12-02).
+    Every test starts with nobody named."""
+    from annzarro.core import read_guard
+    read_guard.requester(None)
+    yield
+
+
 @pytest.fixture
 def cost_limit():
     """``cost_limit(name=value, ...)``: run the rest of the test, outside a request, with these cost limits."""

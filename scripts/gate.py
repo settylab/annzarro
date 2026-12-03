@@ -53,7 +53,7 @@ PASS, FAIL, SKIP, CANCEL = "PASS", "FAIL", "SKIPPED", "CANCELLED"
 # Tests the static stage always includes besides annzarro/tests/static (the pinned hygiene tests).
 STATIC_PINS = ["annzarro/tests/utils/test_changelog.py", "annzarro/tests/utils/test_no_conflict_markers.py",
                "annzarro/tests/utils/test_repo_hygiene.py", "annzarro/tests/utils/test_layers_plumbing.py",
-               "annzarro/tests/utils/test_layers_gate.py"]
+               "annzarro/tests/utils/test_layers_gate.py", "annzarro/tests/utils/test_layers_l1.py"]
 
 
 # --------------------------------------------------------------------------------------------------------- basics
@@ -146,12 +146,13 @@ def loadavg():
 class Stage(object):
     """One command of a level. ``pytest_base`` (the command without the test arguments) lets the gate rerun failed ids."""
 
-    def __init__(self, name, lane, argv, env=None, pytest_base=None, check=None, skip_reason=None):
+    def __init__(self, name, lane, argv, env=None, pytest_base=None, check=None, skip_reason=None, ids_from=None):
         self.name, self.lane, self.argv = name, lane, list(argv)
         self.env = env or {}
         self.pytest_base = pytest_base
         self.check = check              # callable(log_text) -> (ok, note): extra judgment on a finished stage
         self.skip_reason = skip_reason
+        self.ids_from = ids_from        # callable(log_text) -> ids to rerun alone (default: pytest's -rfE summary)
 
 
 class Result(object):
@@ -237,7 +238,7 @@ def run_stage(stage, cwd, base_env, logdir, runner, cancel):
         ok = ok and ok_check
     failed = []
     if not ok:
-        ids = failed_ids(text) if stage.pytest_base else []
+        ids = (stage.ids_from or failed_ids)(text) if stage.pytest_base else []
         failed = classify(stage, ids, cwd, env, logdir, runner, cancel)
     return Result(stage.name, stage.lane, PASS if ok else FAIL, rc=rc, seconds=seconds, log=log, note=note,
                   failed=failed)
@@ -362,11 +363,24 @@ def preflight(root):
     return problems
 
 
+NODE_FAILED_FILE = re.compile(r"(annzarro/tests/js/[^\s:()]+\.test\.mjs):\d+")
+
+
+def failed_node_suites(log_text):
+    """The suite files named by the stack lines of a failed Node run (a passing suite prints no path), to rerun alone."""
+    seen, out = set(), []
+    for m in NODE_FAILED_FILE.finditer(log_text):
+        if m.group(1) not in seen:
+            seen.add(m.group(1))
+            out.append(m.group(1))
+    return out
+
+
 def node_stage(root, config):
     files = sorted(glob.glob(os.path.join(root, "annzarro", "tests", "js", "*.test.mjs")))
-    return Stage("node", "B", ["node", "--max-semi-space-size=64", "--test",
-                               "--test-concurrency=%d" % config.get("node_test_concurrency", 8)]
-                 + [os.path.relpath(f, root) for f in files])
+    base = ["node", "--max-semi-space-size=64", "--test"]
+    return Stage("node", "B", base + ["--test-concurrency=%d" % config.get("node_test_concurrency", 8)]
+                 + [os.path.relpath(f, root) for f in files], pytest_base=base, ids_from=failed_node_suites)
 
 
 def ids_not_collected(text):
@@ -799,6 +813,138 @@ def cmd_l1_provisional(root, durations, say=say_now):
     return 0
 
 
+# ----------------------------------------------------------------------------------- the real pick (S4)
+
+DEFAULT_MAP = os.path.expanduser("~/.annzarro-bench-master/testmap/current.sqlite")
+
+
+def pick_settings(root):
+    cfg = load_config(root).get("l1_pick", {})
+    return dict(dict(budget_worker_seconds={"browser": 900, "python": 1200}, node_factor=0.25, churn_cap=10,
+                     churn_since=None, default_open_s=3.0, pins={}), **cfg)
+
+
+def churn_of(root, since):
+    if not since:
+        return {}
+    rc, out = git(root, "log", "--name-only", "--format=%x00", "%s..HEAD" % since)
+    from annzarro.tests.layers import l1 as l1lib
+    return l1lib.churn_counts(out) if rc == 0 else {}
+
+
+def lane_universe(root, tm, lane, durations, settings, root_for_ids):
+    from annzarro.tests.layers import l1 as l1lib
+    flaky = {r["test"] for r in open_flakes(read_flakes())}
+    counts = count_shaped_numbers(root_for_ids)
+
+    def skip(nodeid):
+        return unstable_id_reason(nodeid, root_for_ids, counts) is not None
+    return l1lib.universe(tm, lane, durations, node_factor=settings["node_factor"], excluded=flaky,
+                          churn=churn_of(root, settings.get("churn_since")), churn_cap=settings["churn_cap"], skip=skip)
+
+
+def load_durations_file(path):
+    try:
+        with open(path, encoding="utf-8") as fh:
+            return json.load(fh)
+    except OSError:
+        raise SystemExit("no durations file %s (build it: gate l1 durations --cov DIR --jsonl FILE --out FILE)" % path)
+
+
+def cmd_l1(root, args, say=say_now):
+    """gate l1 pick | curve | check | evict | rename | durations."""
+    sys.path.insert(0, root)
+    from annzarro.tests.layers import l1 as l1lib, pick as pk, testmap
+    settings = pick_settings(root)
+    map_path = args.map or DEFAULT_MAP
+    dur_path = args.durations or os.path.join(os.path.dirname(map_path), "durations.json")
+    manifest_path = os.path.join(root, MANIFEST)
+    if args.action == "durations":
+        data = l1lib.build_durations(args.cov, args.jsonl)
+        out = args.out or dur_path
+        with open(out, "w", encoding="utf-8") as fh:
+            json.dump(data, fh, sort_keys=True)
+        by_src = {}
+        for v in data.values():
+            by_src[v["src"]] = by_src.get(v["src"], 0) + 1
+        say("wrote %s: %d tests (%s)" % (out, len(data), ", ".join("%s %d" % kv for kv in sorted(by_src.items()))))
+        return 0
+    budgets = dict(settings["budget_worker_seconds"])
+    for item in args.budget:
+        lane, _, val = item.partition("=")
+        budgets[lane] = float(val)
+    durations = load_durations_file(dur_path)
+    measured_open, default_open = l1lib.open_costs(args.jsonl, settings["default_open_s"]) if args.jsonl else ({}, settings["default_open_s"])
+    pins = settings.get("pins", {})
+    with testmap.TestMap(map_path) as tm:
+        commit = tm.meta.get("map_commit")
+        universes = {lane: lane_universe(root, tm, lane, durations, settings, root) for lane in ("browser", "python")}
+    if args.action == "check":
+        with open(manifest_path, encoding="utf-8") as fh:
+            man = pk.loads(fh.read())
+        every = {}
+        for u in universes.values():
+            every.update(u.tests)
+        problems = pk.check(man, every)
+        for lane, entries in man["lanes"].items():
+            bad = unstable_ids(entries["tests"], root)
+            problems += ["%s: unstable id %s (%s)" % (lane, i, why) for i, why in bad]
+        for p in problems:
+            say("PROBLEM " + p)
+        say("%s: %d problems" % (MANIFEST, len(problems)))
+        return 1 if problems else 0
+    results = {}
+    for lane, uni in universes.items():
+        opens = l1lib.lane_open_costs(uni, measured_open, default_open)
+        if args.action == "pick":
+            results[lane] = l1lib.pick_lane(uni, budgets[lane], opens, pins=pins, fill=(lane == "python"),
+                                            second_pass=(lane != "python"))
+        elif args.action == "curve":
+            say("lane %s: budget(worker s) used coverage" % lane)
+            for b in (60, 120, 240, 480, 900, 1200, 1800, 3600):
+                r = l1lib.pick_lane(uni, b, opens, pins=pins, fill=False)
+                say("  %6d %8.0f %6.1f%%  by language %s" % (b, r.seconds, 100 * r.coverage,
+                                                           {k: round(100 * v, 1) for k, v in r.by_language.items()}))
+        for k in ("dropped", "no_duration", "failed_in_map_run"):
+            say("  %s %s: %s" % (lane, k, uni.info[k] if k != "failed_in_map_run" else len(uni.info[k])))
+    if args.action == "curve":
+        return 0
+    if args.action == "pick":
+        meta = dict(map_commit=commit, durations=os.path.basename(dur_path), budgets_worker_seconds=budgets,
+                    node_factor=settings["node_factor"], churn_since=settings.get("churn_since"))
+        man = pk.manifest(results, meta)
+        with open(manifest_path, "w", encoding="utf-8") as fh:
+            fh.write(pk.dumps(man))
+        for lane, r in results.items():
+            say("%s: %d tests, %.0f of %.0f worker s planned, weighted coverage %.1f%% %s"
+                % (lane, len(r.picks), r.seconds, r.budget, 100 * r.coverage,
+                   {k: round(100 * v, 1) for k, v in r.by_language.items()}))
+        return 0
+    with open(manifest_path, encoding="utf-8") as fh:
+        man = pk.loads(fh.read())
+    if args.action == "evict":
+        lanes = {}
+        for lane, uni in universes.items():
+            gone = [i for i in args.args if any(t["id"] == i for t in man["lanes"][lane]["tests"])]
+            if gone:
+                lanes[lane] = pk.evict(uni.tests, man, lane, gone, weights=uni.weights,
+                                       open_cost=l1lib.lane_open_costs(uni, measured_open, default_open),
+                                       fill=(lane == "python"), second_pass=(lane != "python"))
+        if not lanes:
+            say("none of those ids is in the manifest")
+            return 1
+        for lane, r in lanes.items():
+            man["lanes"][lane] = pk.manifest({lane: r})["lanes"][lane]
+            say("%s: evicted, %d tests, %.0f s planned" % (lane, len(r.picks), r.seconds))
+    elif args.action == "rename":
+        if len(args.args) % 2:
+            raise SystemExit("rename takes OLD NEW pairs")
+        man = pk.rename(man, dict(zip(args.args[::2], args.args[1::2])))
+    with open(manifest_path, "w", encoding="utf-8") as fh:
+        fh.write(pk.dumps(man))
+    return 0
+
+
 # -------------------------------------------------------------------------------------------------------- main
 
 def default_map():
@@ -897,8 +1043,14 @@ def main(argv=None):
     p.add_argument("--worktree")
     p.add_argument("--no-collect", action="store_true", help="info: skip the pytest collection")
     p = sub.add_parser("l1")
-    p.add_argument("action", choices=["provisional"])
-    p.add_argument("--durations", required=True)
+    p.add_argument("action", choices=["provisional", "pick", "curve", "check", "evict", "rename", "durations"])
+    p.add_argument("args", nargs="*", help="evict: test ids; rename: OLD NEW pairs")
+    p.add_argument("--durations", help="provisional: a recorder jsonl; pick: the durations.json (default: next to the map)")
+    p.add_argument("--map", help="the coverage map (default: ~/.annzarro-bench-master/testmap/current.sqlite)")
+    p.add_argument("--budget", action="append", default=[], metavar="LANE=WORKER_SECONDS")
+    p.add_argument("--cov", action="append", default=[], help="durations: a coverage shard folder (wall_s)")
+    p.add_argument("--jsonl", action="append", default=[], help="durations: a recorder durations.jsonl (uninstrumented)")
+    p.add_argument("--out", help="durations: the file to write")
     p.add_argument("--worktree")
     args = parser.parse_args(argv)
     if args.cmd in ("L1", "L2", "L3"):
@@ -936,7 +1088,11 @@ def main(argv=None):
             parser.error("map pull takes one argument: a .sqlite[.gz] file or a CI run id")
         return cmd_map(resolve_root(args.worktree), args)
     if args.cmd == "l1":
-        return cmd_l1_provisional(resolve_root(args.worktree), args.durations)
+        if args.action == "provisional":
+            if not args.durations:
+                parser.error("l1 provisional needs --durations FILE")
+            return cmd_l1_provisional(resolve_root(args.worktree), args.durations)
+        return cmd_l1(resolve_root(args.worktree), args)
     return 2
 
 
