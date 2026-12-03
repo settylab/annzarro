@@ -1,0 +1,15 @@
+# The test toolchain, pinned. CI (tests.yml, full-suite.yml, testmap.yml) installs with `pip install -c constraints/test-toolchain.txt`
+# and the gate warns when the machine running it differs (scripts/gate.py preflight). Local pytest 9.1.1 against CI's 9.2.0
+# changed the ids of 18 picked tests (2026-12-02): anything that is not pinned can drift between the two.
+# Change a pin on purpose: edit this file, run `gate L1` and the CI once, and say so in the changelog of the work.
+#
+# Python 3.10 and later (the CI 3.13 jobs and the local gate venv)
+pytest==9.1.1; python_version >= "3.10"
+pluggy==1.7.0; python_version >= "3.10"
+pytest-xdist==3.8.0
+execnet==2.1.2
+pytest-cov==7.1.0
+playwright==1.64.0
+# Python 3.9 (the zarr 2 job): pytest 9 needs 3.10, 8.4.2 is the last that supports 3.9
+pytest==8.4.2; python_version < "3.10"
+pluggy==1.6.0; python_version < "3.10"
