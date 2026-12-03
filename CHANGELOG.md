@@ -20,8 +20,6 @@ with the release after it. Older releases are listed on
 
 - **A refused "Use this order in the grouping" says so on the plot.** When the order a Cell Count or Cell-Gene Plot shows would need more places than a grouping keeps, nothing is written and the plot shows the reason and the way out (drop the groups under Not in these groups, or reset a group that no longer needs its place), with no Undo.
 
-- **The Cell-Gene Plot can draw boxes and violins.** Mode now lists **Box** and **Violin** beside Dots and Heatmap. **One box per** chooses what a box holds: **Gene, over groups** (the gene's value in every group, the default) or **Group, over genes** (the group's value for every gene of a section, each box in its group's colour); **Gene, over cells** (the gene's value in every cell shown, no sampling) is computed by the server, with no limit on the number of cells; it asks first or refuses by its estimated seconds like every other plot, Scale is applied in the browser, and Groups, the group statistic and Cluster are greyed with their reasons. Color is called **Value**, Size is hidden, and Swap axes turns the boxes on their side. The boxes are made from the matrix the plot already holds, so switching between Dots, Heatmap, Box and Violin asks the server for nothing. Box and Violin are drawn in 2D, and the whiskers and outliers follow Tukey's rule. A link with a box needs 0.8.3: older versions open it as Dots.
-
 
 - **Changing the factors of a grouping clears a Show only selection.** After Show only, adding, removing, replacing or reordering a factor would leave no group of the new list on, so every group is turned on again in the same step, and the message says so; Undo brings the factors and the selection back. A list of groups turned off is kept.
 
