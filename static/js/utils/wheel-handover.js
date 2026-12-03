@@ -22,8 +22,6 @@
  * Pure helpers (findScrollers, nextWithRoom, splitDelta, pixelDelta) run under node --test.
  */
 
-/** A notch of a mouse wheel moves at least this many px; trackpads send less. */
-const NOTCH_PX = 50;
 /** A smooth step that has not been extended for this long has ended. */
 const SMOOTH_IDLE_MS = 250;
 
@@ -111,16 +109,18 @@ export function installWheelHandover(root, win = window) {
     };
     const posOf = (el) => liveRun(el)?.to ?? el.scrollTop;
 
-    // `glide`: the wheel was a mouse notch, so each share glides; else shares apply directly
+    // `glide`: the wheel counts in lines or pages (a notched mouse wheel), so each share glides;
+    // pixel deltas (a trackpad, and its OS momentum) apply at once, in the event that brought them:
+    // a glide behind a stream of pixel events lags it by hundreds of px and then jumps
     const scrollBy = (el, dy, glide) => {
         const max = el.scrollHeight - el.clientHeight;
         const to = Math.max(0, Math.min(max, posOf(el) + dy));
-        if (!glide) {                           // trackpad: already fine-grained
+        if (!glide) {                           // pixel deltas: already fine-grained
             smooth.delete(el);
             el.scrollTop = to;
             return;
         }
-        // Mouse wheel notch: glide like the browser's own wheel scrolling,
+        // Line or page wheel: glide like the browser's own wheel scrolling,
         // heading on from where the previous step was going
         smooth.set(el, { to, at: win.performance.now() });
         el.scrollTo({ top: to, behavior: 'smooth' });
@@ -145,7 +145,7 @@ export function installWheelHandover(root, win = window) {
         // The browser would scroll nothing (or, at a gesture's start, chain on its
         // own): take the wheel so the page moves once, and moves now.
         if (event.cancelable) event.preventDefault();
-        const glide = Math.abs(dy) >= NOTCH_PX;
+        const glide = event.deltaMode !== 0;
         for (const { el, dy: part } of shares) scrollBy(el, part, glide);
     };
 
