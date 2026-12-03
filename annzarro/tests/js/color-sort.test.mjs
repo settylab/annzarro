@@ -158,3 +158,18 @@ test('maps Plotly has no name for go to it as stops; the others by name', async 
     }
     for (const name of ['RdBu', 'Viridis', 'Blues', 'Portland', 'toString']) assert.equal(plotlyColorscale(name), name);
 });
+
+test('typed x and y (a table-filtered trace) are reordered with the colour, in their own kind, and restored', async () => {
+    const g = gd();
+    g.data[1].x = new Float64Array([1, 2, 3, 4]);
+    g.data[1].y = new Float32Array([5, 6, 7, 8]);
+    await sortTracesByColor(g, {});
+    const t = g.data[1];
+    assert.deepEqual(t.text, ['c', 'b', 'd', 'a']);
+    assert.ok(t.x instanceof Float64Array && t.y instanceof Float32Array, 'kept typed');
+    assert.deepEqual(Array.from(t.x), [3, 2, 4, 1], 'x moved with the colour');
+    assert.deepEqual(Array.from(t.y), [7, 6, 8, 5]);
+    await unsortTraces(g);
+    assert.deepEqual(Array.from(g.data[1].x), [1, 2, 3, 4]);
+    assert.deepEqual(Array.from(g.data[1].y), [5, 6, 7, 8]);
+});
