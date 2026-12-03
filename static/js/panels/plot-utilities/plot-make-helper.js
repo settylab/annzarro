@@ -13,7 +13,7 @@ import { isProviderType, settingTitle } from '../../utils/source-registry.js';
 import { axisOrder } from './grouping-look.js';
 import { grouped, frequencyRanks, groupOf, groupLegendName, colourGroupKey } from '../../utils/categories.js';
 
-import { takeAt } from '../../utils/take-at.js';
+import { takeAt, isList } from '../../utils/take-at.js';
 /**
  * Generates a Plotly layout configuration based on the provided settings.
  *
@@ -364,7 +364,7 @@ export function nextOverlappingEntity(gd, point, clicked, current, mouse = null,
   const mx = mouse ? mouse.x : xa.c2p(point.x), my = mouse ? mouse.y : ya.c2p(point.y);
   const found = new Map();
   for (const t of gd.data) {
-    if (!t || !Array.isArray(t.x) || (typeof t.name === 'string' && t.name.includes('Focused'))) continue;
+    if (!t || !isList(t.x) || (typeof t.name === 'string' && t.name.includes('Focused'))) continue;
     const names = Array.isArray(t.customdata) ? t.customdata : t.text;
     if (!Array.isArray(names)) continue;
     for (let i = 0; i < t.x.length; i++) {

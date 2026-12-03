@@ -24,3 +24,8 @@ export function takeAt(source, indices) {
   }
   return numbers ? Float64Array.from(out) : out;
 }
+
+/** Whether `v` is a list of values: a plain array or a typed one (a trace's x and y are either). */
+export function isList(v) {
+  return Array.isArray(v) || (ArrayBuffer.isView(v) && !(v instanceof DataView));
+}

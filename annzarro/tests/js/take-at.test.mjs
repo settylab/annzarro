@@ -44,3 +44,9 @@ test('a source that is not numeric typed storage (BigInt64Array) is read as a pl
     const big = takeAt(BigInt64Array.from([1n, 2n]), [1]);
     assert.ok(Array.isArray(big) && big[0] === 2n);
 });
+
+test('isList: a plain or a typed array is a list, a DataView, a string and null are not', async () => {
+    const { isList } = await import('../../../static/js/utils/take-at.js');
+    assert.ok(isList([]) && isList(new Float32Array(1)) && isList(new Uint32Array(0)));
+    assert.ok(!isList(new DataView(new ArrayBuffer(1))) && !isList('ab') && !isList(null) && !isList(undefined) && !isList({ length: 1 }));
+});
