@@ -84,11 +84,16 @@ function moveToDrawOrder(gd, byId, ids, rank, Plotly) {
  * @param {{restyle: Function}} Plotly
  * @returns {boolean} whether the figure now shows `after`; false: nothing was changed, draw it again
  */
-export function applyGroupingLook(gd, before, after, Plotly) {
+export function applyGroupingLook(gd, before, after, Plotly, { large = false } = {}) {
     const diff = lookDiff(before, after);
     // other groups, a group turned off or on (its cells are left out of the points), the title (the legend's and an axis') and
     // past one trace a group (color groups: a group's own color and name are not drawn): drawn again
     if (!diff || diff.off || diff.title || !gd || !Array.isArray(gd.data) || before.ids.length > GROUP_COLOURS) return false;
+    // a large plot (large-plot.js): each group's points in chunks of under 100,000, a legend entry of its own, no hover text, its
+    // names as given. Its groups are drawn whole in the grouping's order, and moving its traces costs Plotly a calc of every
+    // point (as much as a draw): a reorder is drawn again
+    if (large && diff.rank) return false;
+    const shown = (name) => (large ? String(name) : plotlyText(name));
     const byId = tracesOf(gd.data);
     const names = []; const colours = []; const ranks = []; const templates = [];
     const touched = (i) => byId.get(before.ids[i]);
@@ -97,15 +102,19 @@ export function applyGroupingLook(gd, before, after, Plotly) {
         const own = touched(i);
         if (!own) continue;
         for (const at of own.points.concat(own.proxy)) {
-            if (gd.data[at].name !== plotlyText(before.names[i])) return false;
+            if (gd.data[at].name !== shown(before.names[i])) return false;
         }
         for (const at of own.points) {
+            if (large) {
+                if (gd.data[at].hovertemplate !== undefined) return false;
+                continue;
+            }
             const was = `<br>${plotlyText(before.names[i])}<extra></extra>`;
             const t = gd.data[at].hovertemplate;
             if (typeof t !== 'string' || !t.endsWith(was)) return false;
             templates.push([at, t.slice(0, t.length - was.length) + `<br>${plotlyText(after.names[i])}<extra></extra>`]);
         }
-        for (const at of own.points.concat(own.proxy)) names.push([at, plotlyText(after.names[i])]);
+        for (const at of own.points.concat(own.proxy)) names.push([at, shown(after.names[i])]);
     }
     for (const i of diff.colours) {
         const own = touched(i);

@@ -394,6 +394,12 @@ function updateLook(host, rec, snap) {
         if (renamed.size) series.values = series.values.map((v) => (renamed.has(v) ? renamed.get(v) : v));
         series.categories = after.names.slice();
         series.legendRank = after.rank;
+    } else if (gd && gd.__isLarge) {
+        // a large plot: a draw in flight read the look it draws before this change, so it is dropped and the plot drawn
+        // anew (one draw, of this look); else the look is restyled in place. Its later draws read the grouping again
+        if (typeof host.__dropLargeDraw === 'function' && host.__dropLargeDraw()) return false;
+        if (gd !== host && typeof gd.__dropLargeDraw === 'function' && gd.__dropLargeDraw()) return false;
+        if (!Plotly || !applyGroupingLook(gd, before, after, Plotly, { large: true })) return false;
     } else {
         // the plot's cached values are what its later redraws are made of: they say the same as the figure
         if (!gd || !data || !Array.isArray(data.colorCategories) || !Array.isArray(data.color) || data.colorCategories.length !== before.names.length) return false;
@@ -514,7 +520,8 @@ function loadGroupSeries(setting, { host, role, expected, unit = 'cells', large 
         const ord = groupSources().sources.orderOf(setting.key, snap.values.reply);
         rec.drawnOrder = ord;
         rec.drawnNames = names;
-        rec.drawnLook = large ? null : lookOfReply(setting.key, snap.values.reply, ord, names, setting.label || '');
+        // a large plot's too (its look is changed in place as a regular plot's: plot-utilities/grouping-look.js `large`)
+        rec.drawnLook = lookOfReply(setting.key, snap.values.reply, ord, names, setting.label || '');
         const title = setting.label || '';
         if (large) return groupLargeSeries(setting.key, snap.values, names, ord, title);
         const series = groupSeries(setting.key, snap.values, names, { hover: isHover(role), ord, title });
