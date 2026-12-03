@@ -883,6 +883,11 @@ def cmd_l1(root, args, say=say_now):
     with testmap.TestMap(map_path) as tm:
         commit = tm.meta.get("map_commit")
         universes = {lane: lane_universe(root, tm, lane, durations, settings, root) for lane in ("browser", "python")}
+    if args.action in ("pick", "curve", "evict"):
+        gone = [p for p in pins if not any(p in u.tests for u in universes.values())]
+        if gone:
+            raise SystemExit("pins that are not pickable tests (renamed, removed, skipped, an open flake or an unstable id): %s"
+                             % "; ".join(gone))
     if args.action == "check":
         with open(manifest_path, encoding="utf-8") as fh:
             man = pk.loads(fh.read())

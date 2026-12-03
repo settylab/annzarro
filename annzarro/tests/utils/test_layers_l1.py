@@ -184,3 +184,24 @@ def test_the_durations_command_writes_the_file_the_pick_reads(gate, tree, tmp_pa
     assert gate.cmd_l1(str(repo), _args(action="durations", cov=[str(rec)], out=str(target), map=out), say=lambda *_: None) == 0
     data = json.loads(target.read_text())
     assert data[B + "t_boot"] == {"s": round(2.0 / 1.2, 4), "src": "cov"}
+
+
+def test_pins_come_first_with_their_reason_and_a_pin_that_is_not_a_test_stops_the_pick(gate, tree, tmp_path, monkeypatch):
+    repo, out, rec = tree
+    monkeypatch.setenv("ANNZARRO_FLAKES", str(tmp_path / "no-flakes.jsonl"))
+    dur = tmp_path / "durations.json"
+    dur.write_text(json.dumps(DURATIONS))
+    cfg_path = repo / "annzarro/tests/layers/config.json"
+    cfg = json.loads(cfg_path.read_text())
+    cfg["l1_pick"]["budget_worker_seconds"] = {"browser": 5, "python": 5}
+    cfg["l1_pick"]["pins"] = {B + "t_deep": "operator flow"}                  # 4 s of the 5 s budget
+    cfg_path.write_text(json.dumps(cfg))
+    assert gate.cmd_l1(str(repo), _args(map=out, durations=str(dur)), say=lambda *_: None) == 0
+    man = json.loads((repo / "annzarro/tests/layers/l1.json").read_text())
+    picked = {t["id"]: t["reason"] for t in man["lanes"]["browser"]["tests"]}
+    assert picked[B + "t_deep"] == "pin: operator flow"
+    cfg["l1_pick"]["pins"] = {B + "t_gone": "renamed since"}
+    cfg_path.write_text(json.dumps(cfg))
+    with pytest.raises(SystemExit) as exc:
+        gate.cmd_l1(str(repo), _args(map=out, durations=str(dur)), say=lambda *_: None)
+    assert B + "t_gone" in str(exc.value)
