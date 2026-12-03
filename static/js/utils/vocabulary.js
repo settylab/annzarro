@@ -785,6 +785,9 @@ const countSets = Object.freeze({
  * time left. The page never names whose a job ahead is unless it is its own; these are the fallback sentences.
  */
 const progress = Object.freeze({
+    /** An off-screen plot asks for nothing: the page computes it when it is on screen. */
+    offScreen: 'Computes when this plot is on screen.',
+    offScreenTag: 'Not on screen',
     ahead: (n) => `Waiting for the server: ${n.toLocaleString('en-US')} ${n === 1 ? 'computation' : 'computations'} ahead.`,
     sharing: (n) => `Sharing the server with ${n.toLocaleString('en-US')} other ${n === 1 ? 'computation' : 'computations'}.`,
     left: (duration, sharing) => `${duration} left${sharing ? ' while sharing' : ''}`,
