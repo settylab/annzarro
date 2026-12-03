@@ -323,6 +323,7 @@ const OFF_POINTS = 0.01;
 const OFF_FRACTION = 1 / 3;
 const OFF_FLOOR = 0.0025;
 /** Three ellipses (V2): the longest semi-axis over the shortest stays under this, because a needle fits numbers and reads as nothing. */
+// export-unused-ok: the tests hold that every ellipse keeps within it
 export const ASPECT_MAX = 2.5;
 /** Ellipses are kept only when they cut the circles' largest error to at most this share of it. */
 const ELLIPSE_GAIN = 0.5;
