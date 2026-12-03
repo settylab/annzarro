@@ -8,6 +8,8 @@ with the release after it. Older releases are listed on
 
 ## Unreleased
 
+- **A plot coloured by an .h5ad column with encoded categories works.** Fixed since 0.8.2: for an .h5ad whose categorical column stores its categories as a nullable-string-array group (what newer anndata and pandas write), colouring, grouping and the category list failed with "'Group' object has no attribute 'shape'". The labels are now read from the group's values, a masked category is shown as missing, as for zarr stores, and the counts are right.
+
 - **An .h5ad whose obs or var has a categorical column with encoded categories opens.** Fixed since 0.8.2: `GET /api/v1/data/info` answered 500, "'Group' object has no attribute 'shape'", for a file with a categorical column whose categories are stored as a nullable-string-array group (what newer anndata and pandas write). The category count is now read from the group's values. A sparse CSR or CSC `X` and a dense `X` were already read correctly and are now covered by tests.
 
 - **The question before a large load keeps its buttons inside the notice.** When a dataset switch asks whether to load many more cells, the buttons now wrap inside the yellow notice, and a long dataset path is shown as its file name, cut in the middle, with the whole path as the button's tooltip. Before, a long name pushed **Load all** out of the notice and the **Stay on** button across the page.
