@@ -94,7 +94,8 @@ test('every entry says what its strip shows: kind', () => {
     const entries = paletteOptions({ first: 'dataset', firstValue: 'uns', discrete: ['Set1'], continuous: ['viridis'], chroma: ['chroma-x'], hue: true, current: 'new-id' });
     const kinds = Object.fromEntries(entries.map((e) => [e.value, e.kind]));
     assert.deepEqual(kinds, { uns: 'dataset', default: 'registry', 'tol-bright': 'registry', 'tol-vibrant': 'registry', 'tol-muted': 'registry',
-        classic: 'registry', hue: 'sampled', Set1: 'stock', viridis: 'sampled', 'chroma-x': 'sampled', 'new-id': 'unknown' });
+        classic: 'registry', hue: 'sampled', Set1: 'stock', viridis: 'sampled', 'new-id': 'unknown' });
+    // the Chroma.js duplicates are not listed (LIST_CHROMA_PALETTES is off, operator 2026-12-03): 'chroma-x' is offered and does not appear
     assert.equal(paletteOptions({ first: 'grouping', firstValue: '' })[0].kind, 'grouping');
     assert.equal(paletteOptions({ first: 'default', firstValue: '' })[0].kind, 'registry');
     assert.ok(paletteOptions({ binned: true, firstValue: '', continuous: ['plasma'] }).every((e) => e.kind === 'sampled'));
