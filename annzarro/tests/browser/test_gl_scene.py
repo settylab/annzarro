@@ -146,11 +146,23 @@ def test_a_pan_or_zoom_sends_no_positions_to_the_gpu(page, server):
     # since the large plot has given its positions up
     page.evaluate(SCENE, True)
     page.evaluate("async (sel) => { await Plotly.redraw(document.querySelector(sel)); }", GD)
-    before = _uploads(page)
     _relayout(page, zoom)
     _relayout(page, pan)
-    assert _uploads(page) > before, "Plotly's own plot step re-uploads (the check above can see an upload)"
     assert page.evaluate(PIXELS, GD) == shown
+    # The counter can see an upload. Plotly's own plot step no longer re-uploads unchanged positions (fork
+    # annzarro/typed, 65b4dcc4e), so a data change is the control: one trace's x and y as new arrays (a new identity,
+    # the same numbers) are uploaded again. A pan or zoom after it still uploads nothing.
+    page.evaluate(SCENE, False)
+    before = _uploads(page)
+    page.evaluate("""async (sel) => { const g = document.querySelector(sel);
+        const t = g.data.findIndex(d => d.x && d.x.length > 1);
+        await Plotly.restyle(g, { x: [Float32Array.from(g.data[t].x)], y: [Float32Array.from(g.data[t].y)] }, [t]); }""", GD)
+    assert _uploads(page) > before, "a data change uploads (the check below can see an upload)"
+    _relayout(page, zoom)
+    after_data = _uploads(page)
+    _relayout(page, pan)
+    _relayout(page, zoom)
+    assert _uploads(page) == after_data, "a range change after the data change uploaded GPU buffers"
 
 
 def test_a_large_plot_keeps_no_second_copy_of_its_positions(page, server):

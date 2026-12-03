@@ -39,8 +39,8 @@ set -eu
 TAG=v2.35.3
 COMMIT=0c13c691e257045d7903c62d9c234a6cdbc0be53
 FORK=https://github.com/settylab/plotly.js.git
-FORK_BRANCH=annzarro/oit-disc
-FORK_COMMIT=02ee26646529fd3f67cc06f151193d56625863d8
+FORK_BRANCH=annzarro/typed
+FORK_COMMIT=65b4dcc4e884b83751fd77c5c4f5af8e79d29b35
 TRACES=scatter,scattergl,scatter3d,mesh3d,heatmap,bar,pie,contour
 OUT_NAME=plotly-2.35.3-annzarro.min.js
 
@@ -78,6 +78,8 @@ cp "$built" "$dest"
 mkdir -p "$work/ml"
 {
   NODE_PATH=$src/node_modules node "$here/plotly/modlist.js" "$src" "$work/ml" 2>/dev/null | grep -v '^\[BABEL\]' | sed 's/@[^@]*$//'
+  # packages the fork carries in its own vendor/ folder (regl-scatter2d): inside the bundle, but not a webpack node_modules module
+  ls "$src/vendor" 2>/dev/null
   # stackgl_modules/index.js (scatter3d's WebGL code) is prebuilt from this lock file
   node -e 'const p=require(process.argv[1]).packages;for(const k in p)if(k&&!p[k].dev)console.log(k.split("node_modules/").pop())' "$src/stackgl_modules/package-lock.json"
 } | sort -u > "$here/plotly/bundle-packages.txt"

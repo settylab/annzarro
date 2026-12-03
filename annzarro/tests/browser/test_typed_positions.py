@@ -152,9 +152,20 @@ def test_positions_are_typed_and_draw_the_same(server, page, colour):
     time.sleep(0.5)
     typed = page.evaluate(STASH)
     after = _shot(page)
-    assert all(p["positions"] == "[object Array]" for p in plain), plain
     if large:
-        assert all(t["positions"] == "[object Float64Array]" and t["sceneSame"] for t in typed), typed
+        # The bundle (fork annzarro/typed, 65b4dcc4e, J4) calcs the point traces of a large plot as one Float32Array of
+        # positions and one Uint32Array of ids a trace, with or without this app's wrapper, and the scene options share
+        # that array. The one-point proxy traces (legend entries, colour bar) keep Plotly's plain arrays; the wrapper (typed on) turns those into
+        # a Float64Array and a Uint32Array, as before.
+        def kinds(state):
+            return {(t["meta"], t["positions"], t["ids"], t["sceneSame"]) for t in state}
+        points = ("az-points", "[object Float32Array]", "[object Uint32Array]", True)
+        proxy = "az-legend" if colour is COLOURS[0] else "az-colorbar"     # the category's legend entries, or the colour bar's point
+        assert kinds(plain) == {points, (proxy, "[object Array]", "[object Array]", True)}, plain
+        assert kinds(typed) == {points, (proxy, "[object Float64Array]", "[object Uint32Array]", True)}, typed
+    else:
+        assert all(p["positions"] == "[object Array]" for p in plain), plain
+    if large:
         assert all(t["ids"] in (None, "[object Uint32Array]") for t in typed), typed
     else:
         assert all(t["positions"] == "[object Array]" for t in typed), "a plot with hover keeps Plotly's arrays"

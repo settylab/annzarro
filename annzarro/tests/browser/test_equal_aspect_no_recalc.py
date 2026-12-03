@@ -2,7 +2,7 @@
 
 Equal aspect is Plotly's ``scaleanchor`` constraint. Stock Plotly forces a full calc on every relayout that alters the
 range of an axis of a constraint group, so a pan or zoom of an Equal-aspect scattergl plot rebuilt and re-uploaded every
-point. The plotly.js fork the bundle is built from (settylab/plotly.js, branch annzarro/oit-disc) skips that recalc when
+point. The plotly.js fork the bundle is built from (settylab/plotly.js, branch annzarro/typed) skips that recalc when
 every trace is regl and no axis of the group autoranges.
 
 1. A zoom by box, a pan, a drag of an axis end and a range set from code each leave ``gd.calcdata`` the very same object
