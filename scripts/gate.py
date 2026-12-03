@@ -430,7 +430,9 @@ def level_stages(level, root, config, options, py=None):
                  check=lint_check(config["lint_warning_cap"]))
     if level == "L1":
         static_base = pytest_cmd(py, "--ignore=annzarro/tests/static/test_eslint.py")
-        stages.append(Stage("static", "B", static_base + ["annzarro/tests/static"] + STATIC_PINS,
+        # -n 3: the pinned tooling tests start about twenty pytest processes between them (a third of the stage's time
+        # under load), and the static scans read files; none shares state
+        stages.append(Stage("static", "B", static_base + ["-n", "3", "annzarro/tests/static"] + STATIC_PINS,
                             pytest_base=static_base))
         stages.insert(0, manifest_stage(py, os.path.join(root, MANIFEST)))
         stages += [compile39, lint, node_stage(root, config)]
@@ -820,7 +822,7 @@ DEFAULT_MAP = os.path.expanduser("~/.annzarro-bench-master/testmap/current.sqlit
 
 def pick_settings(root):
     cfg = load_config(root).get("l1_pick", {})
-    return dict(dict(budget_worker_seconds={"browser": 900, "python": 1200}, node_factor=0.25, churn_cap=10,
+    return dict(dict(budget_worker_seconds={"browser": 900, "python": 1200}, load_factor=1.0, node_factor=0.25, churn_cap=10,
                      churn_since=None, default_open_s=3.0, pins={}), **cfg)
 
 
@@ -869,8 +871,10 @@ def cmd_l1(root, args, say=say_now):
             by_src[v["src"]] = by_src.get(v["src"], 0) + 1
         say("wrote %s: %d tests (%s)" % (out, len(data), ", ".join("%s %d" % kv for kv in sorted(by_src.items()))))
         return 0
-    budgets = dict(settings["budget_worker_seconds"])
-    for item in args.budget:
+    factor = float(settings.get("load_factor", 1.0))
+    # the config budgets are measured time at the usual load; the picker spends planned seconds (the durations file's)
+    budgets = {lane: round(v / factor, 1) for lane, v in settings["budget_worker_seconds"].items()}
+    for item in args.budget:                    # --budget lane=planned worker seconds, as given
         lane, _, val = item.partition("=")
         budgets[lane] = float(val)
     durations = load_durations_file(dur_path)
@@ -910,7 +914,7 @@ def cmd_l1(root, args, say=say_now):
     if args.action == "curve":
         return 0
     if args.action == "pick":
-        meta = dict(map_commit=commit, durations=os.path.basename(dur_path), budgets_worker_seconds=budgets,
+        meta = dict(map_commit=commit, durations=os.path.basename(dur_path), budgets_worker_seconds=budgets, load_factor=factor,
                     node_factor=settings["node_factor"], churn_since=settings.get("churn_since"))
         man = pk.manifest(results, meta)
         with open(manifest_path, "w", encoding="utf-8") as fh:
