@@ -111,3 +111,9 @@ def test_an_unknown_gene_layer_or_store_answers_plainly(client, layout):
     resp = client.post("/api/v1/data/cell_groups", query_string={"dataset_path": ds(layout, "none.zarr")},
                        data=json.dumps(boxes()), content_type="application/json")
     assert resp.status_code == 404
+
+
+def test_no_extremes_asked_streams_an_empty_block(client, layout):
+    frames, blocks = parse(post(client, layout, boxes(extremes=0)).get_data())
+    assert frames[-1]["type"] == "result" and blocks["box_extremes"].shape == (1, 2, 0)
+    assert blocks["box_stats"].shape == (1, 14)

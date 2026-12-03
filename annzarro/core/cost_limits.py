@@ -95,6 +95,11 @@ COST_LIMITS: Dict[str, CostLimit] = {c.name: c for c in (
            label="Cell-Gene matrix values",
            help="Most values one Cell-Gene matrix or grouping request may hold: groups x genes and measures on the "
                 "server, groups x drawn rows in the browser."),
+    _limit("genes_all_groups_mb", 64, 640,
+           label="All groups' gene moments (MB)",
+           help="Most memory one request for the moments of every gene over every group of a grouping may hold "
+                "(groups x genes x 40 bytes per threshold); a larger one is refused with all_groups_too_large and "
+                "the group is asked for alone."),
     _limit("genes_per_section", 2_000, 20_000, enforced="browser", group="browser", kind="ux",
            label="Genes per Cell-Gene section",
            help="Most genes one section of a Cell-Gene Plot draws."),

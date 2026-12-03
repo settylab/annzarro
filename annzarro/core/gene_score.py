@@ -416,6 +416,152 @@ class MomentSums:
                 other[...] = m
 
 
+class GroupSpanSums:
+    """``MomentSums`` of every group and gene at once (``bin = group * n_var + gene``), adding each group's values in
+    the same pieces its one-group pass adds them in (``_Source.row_moments_all``, design P4a guarantee 2).
+
+    ``MomentSums.add`` sums a piece with ``bincount`` and adds the piece's totals to the running ones; its branch for a
+    threshold depends on the piece (most values above or not). A pass over every group reads the matrix in other pieces
+    than one group's pass does, so each group's values go into per-bin *partial* sums (``numpy.add.at``: the same
+    additions in the same order as ``bincount`` over the group's whole piece, across any number of reads) and are
+    folded into the running sums when the group's own piece ends (:meth:`close`), with the branch decided over that
+    piece. A group's sums are then the very floats its one-group pass makes."""
+
+    def __init__(self, k: int, n_var: int, thresholds: Sequence[float]):
+        self.k, self.n_var = int(k), int(n_var)
+        self.thresholds = list(thresholds)
+        n = self.k * self.n_var
+        z = lambda: np.zeros(n, dtype=np.float64)                    # noqa: E731
+        self.bad, self.seen, self.sum, self.sumsq = z(), z(), z(), z()
+        self.n_above = [z() for _ in self.thresholds]
+        self.sum_above = [z() for _ in self.thresholds]
+        # the open piece of each group
+        self.p_cnt, self.p_bad, self.p_sum, self.p_sumsq = z(), z(), z(), z()
+        self.p_above_n = [z() for _ in self.thresholds]
+        self.p_above_s = [z() for _ in self.thresholds]
+        self.p_below_s = [z() for _ in self.thresholds]
+        self.touched: Dict[int, List[np.ndarray]] = {}       # group -> the bins its open piece holds values of
+
+    def add(self, groups: np.ndarray, genes: np.ndarray, values: np.ndarray) -> None:
+        """Values of the open pieces of their groups (``groups`` below ``k``, in read order)."""
+        if not values.size:
+            return
+        b = groups.astype(np.int64) * self.n_var + genes.astype(np.int64)
+        v = values.astype(np.float64)
+        finite = np.isfinite(v)
+        if finite.all():
+            finite = None
+        else:
+            np.add.at(self.p_bad, b[~finite], 1.0)
+            v[~finite] = 0.0
+        np.add.at(self.p_cnt, b, 1.0)
+        np.add.at(self.p_sum, b, v)
+        np.add.at(self.p_sumsq, b, v * v)
+        for i, t in enumerate(self.thresholds):
+            above = v > t
+            if finite is not None and t < 0:
+                above &= finite
+            np.add.at(self.p_above_n[i], b[above], 1.0)
+            np.add.at(self.p_above_s[i], b[above], v[above])
+            if t >= 0:
+                below = ~above
+                np.add.at(self.p_below_s[i], b[below], v[below])
+        bins = np.unique(b)
+        owner = bins // self.n_var
+        cuts = np.flatnonzero(np.diff(owner)) + 1
+        for part in np.split(bins, cuts):
+            self.touched.setdefault(int(part[0] // self.n_var), []).append(part)
+
+    def add_piece(self, groups: np.ndarray, genes: np.ndarray, values: np.ndarray) -> None:
+        """A whole piece of every group it holds values of (no group of it may have an open piece): ``bincount`` sums
+        it, as ``MomentSums.add`` sums a group's piece, and it joins the running sums at once (a CSC read: each chunk
+        is one piece of every group)."""
+        if not values.size:
+            return
+        n = self.k * self.n_var
+        g = groups.astype(np.int64)
+        b = g * self.n_var + genes.astype(np.int64)
+        v = values.astype(np.float64)
+        finite = np.isfinite(v)
+        if finite.all():
+            finite = None
+        else:
+            self.bad += np.bincount(b[~finite], minlength=n)
+            v[~finite] = 0.0
+        cnt = np.bincount(b, minlength=n)
+        total = np.bincount(b, weights=v, minlength=n)
+        self.seen += cnt
+        self.sum += total
+        self.sumsq += np.bincount(b, weights=v * v, minlength=n)
+        per_group = np.bincount(g, minlength=self.k)
+        for i, t in enumerate(self.thresholds):
+            above = v > t
+            if finite is not None and t < 0:
+                above &= finite
+            above_n = np.bincount(b[above], minlength=n)
+            if t >= 0:
+                most_g = 2 * np.bincount(g[above], minlength=self.k) > per_group
+                if most_g.any():
+                    most = np.repeat(most_g, self.n_var)
+                    below = ~above
+                    below_s = np.bincount(b[below], weights=v[below], minlength=n)
+                    above_s = np.bincount(b[above], weights=v[above], minlength=n)
+                    self.n_above[i] += np.where(most, cnt - (cnt - above_n), above_n)
+                    self.sum_above[i] += np.where(most, total - below_s, above_s)
+                    continue
+            self.n_above[i] += above_n
+            self.sum_above[i] += np.bincount(b[above], weights=v[above], minlength=n)
+
+    def close(self, groups: Optional[Sequence[int]] = None) -> None:
+        """The pieces of ``groups`` (default every open one) end: their sums join the running ones as
+        ``MomentSums.add`` adds one piece. Only the bins a piece holds values of are touched (a bin with none would
+        add 0 to its sums, which changes nothing)."""
+        which = list(self.touched) if groups is None else [int(g) for g in groups if int(g) in self.touched]
+        if not which:
+            return
+        idx = np.unique(np.concatenate([part for g in which for part in self.touched.pop(g)]))
+        owner = idx // self.n_var
+        cnt = self.p_cnt[idx]
+        self.bad[idx] += self.p_bad[idx]
+        self.seen[idx] += cnt
+        self.sum[idx] += self.p_sum[idx]
+        self.sumsq[idx] += self.p_sumsq[idx]
+        per_group = np.bincount(owner, weights=cnt, minlength=self.k)[owner]   # a group's values in its piece
+        for i, t in enumerate(self.thresholds):
+            above_n = self.p_above_n[i][idx]
+            if t >= 0:
+                most = 2 * np.bincount(owner, weights=above_n, minlength=self.k)[owner] > per_group
+                # MomentSums.add: most values above, the few below are taken away from the piece's totals
+                self.n_above[i][idx] += np.where(most, cnt - (cnt - above_n), above_n)
+                self.sum_above[i][idx] += np.where(most, self.p_sum[idx] - self.p_below_s[i][idx],
+                                                   self.p_above_s[i][idx])
+            else:
+                self.n_above[i][idx] += above_n
+                self.sum_above[i][idx] += self.p_above_s[i][idx]
+        for arr in [self.p_cnt, self.p_bad, self.p_sum, self.p_sumsq, *self.p_above_n, *self.p_above_s,
+                    *self.p_below_s]:
+            arr[idx] = 0.0
+
+    def out(self, sizes: np.ndarray) -> np.ndarray:
+        """float64 ``[k, n_var, thresholds, 5]``: each group's moments as ``MomentSums.write`` gives them for a group
+        of ``sizes[g]`` cells."""
+        self.close()
+        k, n_var = self.k, self.n_var
+        out = np.zeros((k, n_var, len(self.thresholds), 5), dtype=np.float64)
+        size = np.repeat(np.asarray(sizes, dtype=np.float64), n_var).reshape(k, n_var)
+        shape = (k, n_var)
+        for i, t in enumerate(self.thresholds):
+            m = out[:, :, i, :]
+            m[..., 0] = size - self.bad.reshape(shape)
+            m[..., 1] = self.sum.reshape(shape)
+            m[..., 2] = self.sumsq.reshape(shape)
+            m[..., 3] = self.n_above[i].reshape(shape)
+            if 0.0 > t:
+                m[..., 3] += size - self.seen.reshape(shape)
+            m[..., 4] = self.sum_above[i].reshape(shape)
+        return out
+
+
 class CentredSums:
     """Per gene ``(n, mean, M2)`` of the finite values given, merged chunk by chunk with Chan's formula (centred, so a
     gene shifted far from zero keeps its precision; never a raw sum of squares). A sparse source gives its stored
@@ -536,6 +682,17 @@ class _Source:
         CSR matrix or dense array reads the rows of the universe, one pass for both."""
         raise NotImplementedError
 
+    def row_moments_all(self, codes: np.ndarray, k: int, thresholds: Sequence[float],
+                        should_stop: Optional[Callable[[], bool]] = None, pause=None,
+                        budget: int = MOMENT_READ_AHEAD_ENTRIES) -> Iterator[int]:
+        """The moments of every gene over every group in one pass (design P4a): ``codes`` is one code per cell of the
+        matrix, ``k`` or more for a cell in no group. Yields the entries read after each read and returns float64
+        ``[k, n_var, len(thresholds), 5]``; group ``g``'s slice is exactly what ``row_moments(codes == g, thresholds)``
+        returns (the same values added in the same pieces, :class:`GroupSpanSums`). A CSC matrix reads every entry as
+        for one group, a CSR matrix the stored ranges of the grouped rows, a dense array the row chunks that hold a
+        grouped cell."""
+        raise NotImplementedError
+
     def row_zscore_moments(self, mask: np.ndarray, clip: Optional[float],
                            should_stop: Optional[Callable[[], bool]] = None, pause=None,
                            budget: int = MOMENT_READ_AHEAD_ENTRIES) -> Iterator[int]:
@@ -653,6 +810,24 @@ def _check_universe(universe: np.ndarray, mask: np.ndarray, n_obs: int) -> np.nd
     if (mask & ~universe).any():
         raise ValueError("The group has cells outside its universe.")
     return universe
+
+
+def _check_codes(codes: np.ndarray, k: int, n_obs: int) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """``(codes, grouped, sizes)``: the codes as given (one per cell of the matrix), a bool per cell in a group, and the
+    cells of each of the ``k`` groups."""
+    codes = np.asarray(codes)
+    if codes.shape != (n_obs,):
+        raise ValueError(f"The codes have {codes.shape} cells; the matrix has {n_obs}.")
+    grouped = codes < k
+    sizes = np.bincount(codes[grouped].astype(np.int64), minlength=k)[:k] if k else np.zeros(0, dtype=np.int64)
+    return codes, grouped, sizes
+
+
+def _by_group(group_of: np.ndarray) -> Iterator[np.ndarray]:
+    """For each group present, the positions of its items in ``group_of``, ascending (one sort, not one scan a group)."""
+    order = np.argsort(group_of, kind="stable")
+    cuts = np.flatnonzero(np.diff(group_of[order])) + 1
+    yield from np.split(order, cuts)
 
 
 def _read_spans(starts: np.ndarray, ends: np.ndarray, chunk: int, cap: int) -> List[Tuple[int, int]]:
@@ -820,6 +995,28 @@ class _CscSource(_Source):
             yield task.entries
         out = _moments_out(sums, self.n_var, thresholds, int(np.count_nonzero(mask)))
         return out if universe is None else (out, centred.out(int(np.count_nonzero(universe)), True))
+
+    def row_moments_all(self, codes, k, thresholds, should_stop=None, pause=None, budget=MOMENT_READ_AHEAD_ENTRIES):
+        """See ``_Source``. The chunks of every gene's range are a group's own (``row_moments``): each chunk is one
+        piece of every group."""
+        codes, grouped, sizes = _check_codes(codes, k, self.n_obs)
+        sums = GroupSpanSums(k, self.n_var, thresholds)
+        total = int(self.indptr[-1]) if grouped.any() else 0
+
+        def read(lo, hi):
+            genes = np.searchsorted(self.indptr, np.arange(lo, hi, dtype=np.int64), side="right") - 1
+            rows = np.asarray(self.indices[lo:hi], dtype=np.int64)
+            c = codes[rows]
+            keep = c < k
+            return [(c[keep], genes[keep], np.asarray(self.data[lo:hi])[keep])]
+        tasks = [_Task([], min(STAT_CHUNK, total - lo), lambda lo=lo: read(lo, min(lo + STAT_CHUNK, total)))
+                 for lo in range(0, total, STAT_CHUNK)]
+        for task, result, _ in pipeline(tasks, self.threads, budget, pause):
+            _checkpoint(should_stop, None)
+            for c, genes, values in result:
+                sums.add_piece(c, genes, values)
+            yield task.entries
+        return sums.out(sizes)
 
     def row_zscore_moments(self, mask, clip, should_stop=None, pause=None, budget=MOMENT_READ_AHEAD_ENTRIES):
         """See ``_Source``. One pass over every stored entry gives each gene's all-cell reference (Chan's merge of
@@ -1039,6 +1236,58 @@ class _CsrSource(_Source):
         return (_moments_out(sums, self.n_var, thresholds, int(np.count_nonzero(mask))),
                 centred.out(int(np.count_nonzero(universe)), True))
 
+    def row_moments_all(self, codes, k, thresholds, should_stop=None, pause=None, budget=MOMENT_READ_AHEAD_ENTRIES):
+        """See ``_Source``. The stored ranges of the grouped rows are read once, in the reads one group's pass would make
+        of all of them (``_read_spans``); a group's pieces are the reads its own pass makes of its rows, so each group's
+        piece ends where its own read would (:class:`GroupSpanSums`)."""
+        codes, grouped, sizes = _check_codes(codes, k, self.n_obs)
+        sums = GroupSpanSums(k, self.n_var, thresholds)
+        indices, data, chunk = self.group["indices"], self.group["data"], self._chunk()
+        cap = max(MAX_GROUP_ENTRIES, chunk)
+
+        def read(lo, hi):
+            return [(np.asarray(indices[lo:hi], dtype=np.int64), np.asarray(data[lo:hi]))]
+        for r0 in range(0, self.n_obs, ROW_BLOCK):
+            _checkpoint(should_stop, pause)
+            r1 = min(r0 + ROW_BLOCK, self.n_obs)
+            sel = np.flatnonzero(grouped[r0:r1])
+            if not sel.size:
+                continue
+            ptr = np.asarray(self.group["indptr"][r0:r1 + 1], dtype=np.int64)
+            starts, ends = ptr[sel], ptr[sel + 1]
+            has = ends > starts
+            if not has.any():
+                continue
+            starts, ends = starts[has], ends[has]
+            group_of = codes[sel[has] + r0].astype(np.int64)
+            # where each group's own pass ends a read: after these ranges (indices into starts/ends)
+            closes = np.zeros(starts.size, dtype=bool)
+            for own in _by_group(group_of):
+                for _, j in _read_spans(starts[own], ends[own], chunk, cap):
+                    closes[own[j - 1]] = True
+            spans = _read_spans(starts, ends, chunk, cap)
+            tasks = [_Task([], int(ends[j - 1] - starts[i]),
+                           lambda i=i, j=j: read(int(starts[i]), int(ends[j - 1]))) for i, j in spans]
+            for (i, j), (task, result, _) in zip(spans, pipeline(tasks, self.threads, budget, pause)):
+                _checkpoint(should_stop, None)
+                genes_all, values_all = result[0]
+                lo = int(starts[i])
+                lengths = ends[i:j] - starts[i:j]
+                first = np.concatenate(([0], np.cumsum(lengths)))
+                at = np.repeat(starts[i:j] - lo - first[:-1], lengths) + np.arange(int(first[-1]))
+                genes, values = genes_all[at], values_all[at]
+                groups = np.repeat(group_of[i:j], lengths)
+                a = 0
+                for r in np.flatnonzero(closes[i:j]):
+                    b = int(first[r + 1])
+                    sums.add(groups[a:b], genes[a:b], values[a:b])
+                    sums.close(np.array([group_of[i + r]]))
+                    a = b
+                if a < first[-1]:
+                    sums.add(groups[a:], genes[a:], values[a:])
+                yield task.entries
+        return sums.out(sizes)
+
     def row_zscore_reference(self, mask, reference, clip, should_stop=None, pause=None, budget=MOMENT_READ_AHEAD_ENTRIES):
         mask = _check_mask(mask, self.n_obs)
         sums = _ZSums(reference, clip)
@@ -1172,6 +1421,60 @@ class _DenseSource(_Source):
         yield from self._row_pass(universe, add, should_stop, pause, budget, group=mask)
         return (_moments_out(sums, self.n_var, thresholds, int(np.count_nonzero(mask))),
                 centred.out(int(np.count_nonzero(universe)), False))
+
+    def _reads_of(self, blocks: np.ndarray) -> List[Tuple[int, int]]:
+        """``(r0, r1)``: the reads ``_row_pass`` makes of row chunks ``blocks`` (runs of neighbouring chunks, cut at
+        ``per_read`` rows)."""
+        h = self._height()
+        per_read = max(h, max(SEGMENT_ENTRIES // max(self.n_var, 1), 1) // h * h)
+        reads, i = [], 0
+        while i < blocks.size:
+            j = i + 1
+            while j < blocks.size and blocks[j] == blocks[j - 1] + 1 and (blocks[j] - blocks[i] + 1) * h <= per_read:
+                j += 1
+            reads.append((int(blocks[i]) * h, min((int(blocks[j - 1]) + 1) * h, self.n_obs)))
+            i = j
+        return reads
+
+    def row_moments_all(self, codes, k, thresholds, should_stop=None, pause=None, budget=MOMENT_READ_AHEAD_ENTRIES):
+        """See ``_Source``. The row chunks that hold a grouped cell are read once; a group's pieces are those of its own
+        pass (``_row_pass``: its reads, and ``step`` of its rows at a time within each), so each group's piece ends
+        where its own would (:class:`GroupSpanSums`)."""
+        codes, grouped, sizes = _check_codes(codes, k, self.n_obs)
+        sums = GroupSpanSums(k, self.n_var, thresholds)
+        h = self._height()
+        step = max(SEGMENT_ENTRIES // max(self.n_var, 1), 1)
+        # the rows after which a group's own pass ends a piece
+        closes = np.zeros(self.n_obs, dtype=bool)
+        grouped_rows = np.flatnonzero(grouped)
+        for own in _by_group(codes[grouped_rows]):
+            rows = grouped_rows[own]
+            for r0, r1 in self._reads_of(np.unique(rows // h)):
+                inside = rows[(rows >= r0) & (rows < r1)]
+                closes[inside[step - 1::step]] = True
+                closes[inside[-1]] = True
+        reads = self._reads_of(self._blocks(grouped))
+        genes_of = np.arange(self.n_var, dtype=np.int64)
+
+        def read(r0, r1):
+            inside = grouped[r0:r1]
+            return [(np.flatnonzero(inside) + r0, np.asarray(self.array[r0:r1])[inside])]
+        tasks = [_Task([], (r1 - r0) * self.n_var, lambda r0=r0, r1=r1: read(r0, r1)) for r0, r1 in reads]
+        for task, result, _ in pipeline(tasks, self.threads, budget, pause):
+            _checkpoint(should_stop, None)
+            rows, block = result[0]
+            a = 0
+            for r in list(np.flatnonzero(closes[rows])) + [None]:
+                b = rows.size if r is None else int(r) + 1
+                if b > a:
+                    part = block[a:b]
+                    sums.add(np.repeat(codes[rows[a:b]].astype(np.int64), self.n_var),
+                             np.tile(genes_of, part.shape[0]), part.reshape(-1))
+                    if r is not None:
+                        sums.close(np.array([int(codes[rows[r]])]))
+                a = b
+            yield task.entries
+        return sums.out(sizes)
 
     def row_zscore_reference(self, mask, reference, clip, should_stop=None, pause=None, budget=MOMENT_READ_AHEAD_ENTRIES):
         mask = _check_mask(mask, self.n_obs)
