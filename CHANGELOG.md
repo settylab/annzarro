@@ -8,6 +8,8 @@ with the release after it. Older releases are listed on
 
 ## Unreleased
 
+- **A store whose consolidated listing zarr 3.1 to 3.3 mis-reads opens again.** A zarr format 2 store whose `.zmetadata` names the children of one group in two separate runs (a store another tool wrote or someone appended to) was dropped from the dataset list and refused on open, or opened with groups missing members, on the zarr 3.1 that the desktop app and the release environments ship (zarr 3.4, which needs Python 3.12, reads it). AnnZarro now hands zarr the same listing with its entries put in order, so the store opens, lists and reads as it should, still from its consolidated listing, locally and over HTTP or S3. The server log says once for each store that it did. Nothing is written to the dataset, and stores that were fine are read exactly as before.
+
 - **An .h5ad whose obs or var has a categorical column with encoded categories opens.** Fixed since 0.8.2: `GET /api/v1/data/info` answered 500, "'Group' object has no attribute 'shape'", for a file with a categorical column whose categories are stored as a nullable-string-array group (what newer anndata and pandas write). The category count is now read from the group's values. A sparse CSR or CSC `X` and a dense `X` were already read correctly and are now covered by tests.
 
 - **The question before a large load keeps its buttons inside the notice.** When a dataset switch asks whether to load many more cells, the buttons now wrap inside the yellow notice, and a long dataset path is shown as its file name, cut in the middle, with the whole path as the button's tooltip. Before, a long name pushed **Load all** out of the notice and the **Stay on** button across the page.
