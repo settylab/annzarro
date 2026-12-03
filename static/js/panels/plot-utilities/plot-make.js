@@ -1858,6 +1858,8 @@ function _permuted(trace, order) {
   const update = {};
   for (const attr of SORTED_ATTRS) {
     const arr = _get(trace, attr);
+    // x and y of a table-filtered trace are typed (takeAt): permute them too, keeping their kind, or the colour would move alone
+    if (ArrayBuffer.isView(arr) && !(arr instanceof DataView) && arr.length === n) { update[attr] = [takeAt(arr, order)]; continue; }
     if (!Array.isArray(arr) || arr.length !== n) continue;
     const out = [];
     for (let k = 0; k < n; k++) out.push(arr[order[k]]);
