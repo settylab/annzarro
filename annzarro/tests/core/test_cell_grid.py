@@ -493,6 +493,24 @@ def test_a_level_count_known_only_after_reading_is_refused_in_the_result(store):
     assert head["refused"] == res.refused and blocks == [] and "blocks" not in head
 
 
+def test_levels_turned_off_in_the_browser_do_not_count_for_the_axis_limit(store):
+    # batch has 12 levels, over the 2d split limit of 8; turning four of them off leaves the 8 that are drawn
+    parts = [width("score", 4), width("signed", 4), obs("batch", binning={"method": "categories"})]
+    levels = reply(run(store, "categorical", [obs("batch", binning={"method": "categories"})]))[0]["axes"][0]["levels"]
+    assert len(levels) == 12
+    off = lambda n: [[], [], levels[:n]]  # noqa: E731
+    assert run(store, "2d", parts, groups_off=off(3)).refused["count"] == 9, "nine are still over the limit"
+    res = run(store, "2d", parts, groups_off=off(4))
+    assert res.refused is None, res.refused
+    # the cells of a level that is off are still in the grid: the browser leaves them out, as it does for the groups of a grouping
+    assert reply(res)[0]["axes"][2]["levels"] == levels
+    # an id the axis does not have is ignored, and a field that is not one list per partitioning is refused
+    assert run(store, "2d", parts, groups_off=[[], [], ["c:nothing"]]).refused["count"] == 12
+    for bad in ("x", [[1]], [[], [], [], []]):
+        with pytest.raises(cg.GroupError):
+            cgr.parse_request(body("2d", parts, groups_off=bad))
+
+
 def test_cell_names_are_refused_past_the_axis_limit(store):
     res = run(store, "categorical", [obs("_index")], rows=np.arange(201))
     assert res.refused["reason"] == "too_many_levels" and res.refused["count"] == 201

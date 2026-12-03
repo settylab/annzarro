@@ -8,6 +8,8 @@ with the release after it. Older releases are listed on
 
 ## Unreleased
 
+- **Groups you turn off no longer count toward a Count Plot's level limit.** A bar, pie or heatmap by a Cell Grouping with more groups than the plot takes was refused even after you hid enough of them; the plot now counts only the groups that are drawn, so hiding groups lifts the refusal and showing them brings it back. Below the limit hiding a group still asks the server for nothing.
+
 - **The Cell-Gene Plot's size legend: how many dots, how they are spaced, a column or a row.** Plot Options ▸ Legend has **Size legend dots** (2 to 10; empty draws up to 5, as many as fit), **Size legend spacing** (**Even in value**, as before, **Even in area**, or **Round values** such as 0.2, 0.4, 0.6) and **Size legend orientation** (**Vertical** or **Horizontal**, a row with each label under its dot). The dots of the plot do not change, and a plot without these settings draws its legend as before.
 
 - **Box and Violin draw plots that Dots and Heatmap refuse as too large.** Above the matrix limit the server makes the boxes from the groups' moments, so a plot of thousands of genes or groups draws as boxes with the same numbers as a small one; a box per group is no longer bounded by the genes of a section, but by `box_values` (groups × rows), and over it the plot says so and offers to show a section as one row or to remove one. In that tier a change of the statistic, the layer or Scale reads again, and Cluster and Points: All values are greyed with their reason.

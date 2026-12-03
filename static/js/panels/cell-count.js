@@ -356,6 +356,8 @@ function vennFitTag(fit) {
         const page = {
             isNumeric: (source) => isNumericSource(source, structureRead()),
             levelCount: (p) => levelCountOf(p, structureRead()),
+            /** The structure the plans are kept against: another object when it arrives or the dataset changes. */
+            structure: () => structureRead(),
             /** A Cell Grouping's Expressed above (decision 34), for a gene measure over its groups; null when it has none (measureThreshold). */
             groupingThreshold: (source) => {
                 const p = source && source.type === cellGroupType() ? panelOf(source.key) : null;
