@@ -49,9 +49,17 @@ html, body {
 /* A notice that asks (main.js _askNotification): buttons instead of a modal */
 .notification-actions {
     display: flex;
+    flex-wrap: wrap;   /* a long label wraps to the next line, inside the notice */
     gap: 8px;
     justify-content: flex-end;
     margin-top: 10px;
+}
+
+.notification-actions .btn {
+    min-width: 0;
+    max-width: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
 }
 
 .notification-check {

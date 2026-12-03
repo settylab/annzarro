@@ -54,7 +54,7 @@ import {
     savedStoreOf, storeName, hasDataTier
 } from './utils/view-store.js';
 import { probeStore, prewarmStore, appVersion, knownStore } from './utils/store-identity.js';
-import { RECENT_LIMIT } from './utils/dataset-picker.js';
+import { RECENT_LIMIT, basename } from './utils/dataset-picker.js';
 import { DatasetState, documentTitle, isUserSource } from './utils/dataset-state.js';
 import { loadRecents, recordRecent, userKey, lookupPaths, recentEntries } from './utils/dataset-recents.js';
 import { convenienceStorage } from './utils/convenience-storage.js';
@@ -73,7 +73,7 @@ import { TableResolver } from './panels/table-utilities/table-background.js';
 import { createHistoryPolicy, diffViews, layoutStep, viewMismatch, unrecordedChange, viewDiffers } from './utils/url-history.js';
 import { installWheelHandover } from './utils/wheel-handover.js';
 import { installDatasetHeaderFit } from './utils/header-fit.js';
-import { datasetLabel } from './utils/dataset-label.js';
+import { datasetLabel, truncateDatasetLabel } from './utils/dataset-label.js';
 import { pasteSettings, matchRules, resolveDataset, resolveDatasetPath, isTextTarget, storeBase } from './utils/paste-focus.js';
 import { mountThemeToggle } from './utils/theme-toggle.js';
 import { MODEBAR_REMOVE } from './utils/plot-theme.js';
@@ -2805,6 +2805,7 @@ const App = (function() {
         return reply ? reply.n_total : null;
     }
 
+    const GROWTH_NAME_CHARS = 30;  // the longest dataset name the growth question writes (utils/dataset-label.js cuts the middle of a longer one)
     let _growthHandle = null;     // the question open now, to withdraw
     let _growthSkip = false;      // "Don't ask again in this session": the ratio trigger only; gone with a reload
 
@@ -2903,15 +2904,18 @@ const App = (function() {
      * The growth question of a switch: `{pick: 'all'|'subsample', size?, skipRatio}`, or null (Stay, or the question closed). @private
      */
     async function _askGrowth({ name, before, after, large, losses, memory, nObs, subsample }) {
-        const oldName = _labelOf(DataManager.getCurrentDataset() || '') || 'this dataset';
+        const oldPath = _labelOf(DataManager.getCurrentDataset() || '');
+        // a path can be long: the question names a dataset by its file name, cut in the middle, and the button's tooltip has the whole path
+        const shortOf = (label) => truncateDatasetLabel(basename(label), GROWTH_NAME_CHARS, (text) => text.length);
+        const oldName = oldPath ? shortOf(oldPath) : 'this dataset';
         const words = growthWords({ after, subsample, oldName });
         const estimate = estimateLoad(after, { nTotal: nObs || after, threshold: large });
-        const message = growthLines({ name, before, after, largeThreshold: large, losses, estimate, memory }).join(' ');
+        const message = growthLines({ name: shortOf(name), before, after, largeThreshold: large, losses, estimate, memory }).join(' ');
         const lead = primaryChoice({ after, largeThreshold: large, memory, subsample });
         const actions = [
             { key: 'all', label: words.loadAll, primary: lead === 'all', disabled: loadAllDisabled(memory) },
             ...(subsample ? [{ key: 'subsample', label: words.loadSubsample, primary: lead === 'subsample', title: words.subsampleTitle }] : []),
-            { key: 'stay', label: words.stay }
+            { key: 'stay', label: words.stay, title: oldPath || undefined }
         ];
         const handle = { cancel: null, checked: false };
         _growthHandle = handle;
