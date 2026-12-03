@@ -1,8 +1,9 @@
 /**
- * The subset size the user chose, carried from dataset to dataset.
+ * What the user chose of the subset, carried from dataset to dataset: the intent `{size, where?, balance?}`.
  *
- * The size is the user's intent, kept apart from the subset applied to the
- * open dataset: `undefined` (never chosen: the server's default applies),
+ * The intent is the user's choice, kept apart from the subset applied to the
+ * open dataset (which is the intent as far as that dataset allows: a filter on a column the dataset lacks does not apply there, and
+ * applies again on one that has it). Its size is: `undefined` (never chosen: the server's default applies),
  * `'all'` (every cell) or a number of cells. Only the user's own choice in
  * the subset dialog changes it (a part step does not, nor does a share link,
  * a panel set or a restored session, which apply their own subset as saved).
@@ -14,14 +15,19 @@
  * is subsampled to it again. Only the size travels: a filter, a balance
  * column and a part belong to the dataset they were chosen on, and the seed
  * is the server's default, as for a size chosen by hand on a fresh dataset.
+ * (Keep-growth-guard S2: the intent now also holds the filter and balance, `intentAfterChoice` rewrites them only when the user changed
+ * them, `preflightSpec` is what a switch asks the server, and `carryNotice` says what was kept. The part and the seed still do not travel.)
  *
  * Kept in the tab's own storage (main.js passes it) per server and user:
- * key `annzarro.subsetSize:<origin>|<user>`, value `{"size": <n>|"all"}`.
+ * key `annzarro.subsetSize:<origin>|<user>`, value `{"size": <n>|"all", "where": [...], "balance": "<column>"}` (each optional;
+ * an old value is `{"size": ...}` alone).
  * It lasts while the tab does: a reload of the tab keeps it, and a fresh
  * visit to the bare address (a new tab, the address typed, a bookmark)
  * starts on the server's default (dropSubsetSizes). Nothing here throws:
  * storage may be missing, full or blocked.
  */
+
+import { canonicalSubset, describeCondition } from './subset.js';
 
 export const SUBSET_SIZE_KEY_PREFIX = 'annzarro.subsetSize:';
 
@@ -39,24 +45,62 @@ export function subsetSizeKey(origin, user) {
     return `${SUBSET_SIZE_KEY_PREFIX}${origin || ''}|${user || 'local'}`;
 }
 
-/** The size kept for `user` on `origin`, or undefined. */
-export function loadSubsetSize(storage, origin, user) {
+/** A filter as kept: the canonical `where` of a valid spec, or undefined (anything the spec cannot hold is not carried). */
+function cleanWhere(where) {
+    if (!Array.isArray(where) || !where.length) return undefined;
     try {
-        const raw = storage.getItem(subsetSizeKey(origin, user));
-        if (raw === null || raw === undefined) return undefined;
-        return cleanSize(JSON.parse(raw).size);
+        const canonical = canonicalSubset({ n: null, seed: 0, where });
+        return canonical && canonical.where && canonical.where.length ? canonical.where : undefined;
     } catch {
         return undefined;
     }
 }
 
-/** Keep `size` for `user` on `origin` (undefined forgets it). */
-export function saveSubsetSize(storage, origin, user, size) {
-    const clean = cleanSize(size);
+/**
+ * An intent as kept: `{size?, where?, balance?}` with each field valid or absent.
+ * @param {*} raw
+ * @returns {{size?: number|'all', where?: Object[], balance?: string}}
+ */
+export function cleanIntent(raw) {
+    const out = {};
+    if (!raw || typeof raw !== 'object') return out;
+    const size = cleanSize(raw.size);
+    if (size !== undefined) out.size = size;
+    const where = cleanWhere(raw.where);
+    if (where) out.where = where;
+    if (typeof raw.balance === 'string' && raw.balance) out.balance = raw.balance;
+    return out;
+}
+
+/** The intent kept for `user` on `origin`: `{}` when there is none. */
+export function loadSubsetIntent(storage, origin, user) {
     try {
-        if (clean === undefined) storage.removeItem(subsetSizeKey(origin, user));
-        else storage.setItem(subsetSizeKey(origin, user), JSON.stringify({ size: clean }));
+        const raw = storage.getItem(subsetSizeKey(origin, user));
+        if (raw === null || raw === undefined) return {};
+        return cleanIntent(JSON.parse(raw));
+    } catch {
+        return {};
+    }
+}
+
+/** Keep `intent` for `user` on `origin` (an intent with nothing in it forgets the key). */
+export function saveSubsetIntent(storage, origin, user, intent) {
+    const clean = cleanIntent(intent);
+    try {
+        if (!Object.keys(clean).length) storage.removeItem(subsetSizeKey(origin, user));
+        else storage.setItem(subsetSizeKey(origin, user), JSON.stringify(clean));
     } catch { /* storage full or blocked */ }
+}
+
+/** The size kept for `user` on `origin`, or undefined. */
+export function loadSubsetSize(storage, origin, user) {
+    return loadSubsetIntent(storage, origin, user).size;
+}
+
+/** Keep `size` for `user` on `origin` (undefined forgets it); the filter and balance already kept stay. */
+export function saveSubsetSize(storage, origin, user, size) {
+    const { where, balance } = loadSubsetIntent(storage, origin, user);
+    saveSubsetIntent(storage, origin, user, { size: cleanSize(size), where, balance });
 }
 
 /** Forget every size kept in `storage` (any origin, any user). Returns how many were removed. */
@@ -163,4 +207,123 @@ export function carryNote(size, nTotal) {
         title: `This dataset has no more cells than your subset size (${fmt(size)}). `
             + `Larger datasets you open show a subset of ${fmt(size)} cells.`
     };
+}
+
+
+// ------------------------------------------------------------------------------------------ the filter that travels
+
+/** The filter and balance of a spec, canonical, for comparing: `{where?, balance?}` (a null or filterless spec has neither). */
+function filterOf(spec) {
+    if (!spec) return {};
+    try {
+        const canonical = canonicalSubset({ n: spec.balance ? 1 : null, seed: 0, where: spec.where, balance: spec.balance });
+        const out = {};
+        if (canonical && canonical.where) out.where = canonical.where;
+        if (canonical && canonical.balance) out.balance = canonical.balance;
+        return out;
+    } catch {
+        return {};
+    }
+}
+
+/**
+ * The intent after the user applied `spec` (null: every cell) on a dataset of `nTotal` cells. The size follows `sizeAfterChoice`. The filter
+ * and balance are rewritten only when they differ from the ones in effect before the Apply (`effective`, the subset spec shown, or null):
+ * changing the size alone on a dataset that applied a pruned filter must not shrink the intent to it.
+ * @param {{intent: Object, spec: Object|null, nTotal: number, defaults?: Object|null, effective?: Object|null}} o
+ */
+export function intentAfterChoice({ intent, spec, nTotal, defaults = null, effective = null }) {
+    const kept = cleanIntent(intent);
+    const size = sizeAfterChoice(spec, nTotal, kept.size, defaults);
+    const applied = filterOf(spec);
+    const changed = JSON.stringify(applied) !== JSON.stringify(filterOf(effective));
+    const from = changed ? applied : kept;
+    const out = {};
+    if (size !== undefined) out.size = size;
+    if (from.where) out.where = from.where;
+    if (from.balance) out.balance = from.balance;
+    return out;
+}
+
+/**
+ * What a dataset switch asks the server before it loads (`GET /data/subset?carry=1`): the kept size with the kept filter and balance, or null
+ * when the intent has neither (the size-only path, `carriedRequest`). `n` is the kept number, null for every cell (a balance needs a number of
+ * cells, so it is left out then), the server's default size for a size never chosen.
+ * @param {{size?: number|'all', where?: Object[], balance?: string}} intent
+ * @param {{size?: number, seed?: number}|null} defaults - the server's
+ */
+export function preflightSpec(intent, defaults = null) {
+    const kept = cleanIntent(intent);
+    if (!kept.where && !kept.balance) return null;
+    const seed = defaults && Number.isInteger(defaults.seed) ? defaults.seed : 0;
+    let n;
+    if (kept.size === 'all') n = null;
+    else if (kept.size !== undefined) n = kept.size;
+    else n = defaults && Number.isInteger(defaults.size) ? defaults.size : null;
+    const out = { n, seed };
+    if (kept.balance && n !== null) out.balance = kept.balance;
+    if (kept.where) out.where = kept.where;
+    return out;
+}
+
+const list = (values, more = 0) => {
+    const total = values.length + more;
+    if (total <= 4 && !more) return values.join(', ');
+    const shown = values.slice(0, 3);
+    return `${shown.join(', ')} and ${total - shown.length} more`;
+};
+
+const NUMBER_OPS = new Set(['>', '>=', '<', '<=', '==', '!=', 'between']);
+
+/**
+ * One sentence per thing the dataset did not take of the intent, from the server's carry report (`GET /data/subset?carry=1`):
+ * `{dropped: [{col, op, reason, values?}], missing_values: [{col, values, more}], balance: null|{col, reason, categories?, limit?}}`.
+ * `ctx.intentWhere` names the conditions, for "No cell passes ...".
+ * @returns {string[]}
+ */
+export function lossSentences(report, ctx = {}) {
+    const out = [];
+    if (!report) return out;
+    for (const m of report.missing_values || []) out.push(`Not in this dataset: ${list(m.values || [], m.more || 0)} (${m.col}).`);
+    for (const d of report.dropped || []) {
+        if (d.reason === 'no_column') out.push(`No column '${d.col}' here.`);
+        else if (d.reason === 'kind') out.push(NUMBER_OPS.has(d.op) ? `'${d.col}' is not a number column here.` : `'${d.col}' is a number column here.`);
+        else if (d.reason === 'no_values') out.push(Array.isArray(d.values) && d.values.length ? `Not in this dataset: ${list(d.values)} (${d.col}).` : `No value of '${d.col}' is in this dataset.`);
+        else if (d.reason === 'no_cells') {
+            const cond = (ctx.intentWhere || []).find((c) => c.col === d.col && c.op === d.op);
+            out.push(`No cell passes ${cond ? describeCondition(cond) : `the condition on '${d.col}'`}.`);
+        } else if (d.reason === 'group') out.push('A group of conditions does not fit this dataset.');
+    }
+    const b = report.balance;
+    if (b) {
+        out.push(b.reason === 'no_column' ? `Sampling is uniform: no column '${b.col}' here.`
+            : (Number.isFinite(b.categories) && Number.isFinite(b.limit)
+                ? `Sampling is uniform: '${b.col}' has ${fmt(b.categories)} categories (over ${fmt(b.limit)}).`
+                : `Sampling is uniform: '${b.col}' has too many categories.`));
+    }
+    return out;
+}
+
+/**
+ * The toast of a switch whose intent has a filter or balance (design 2.4), or null when there is nothing to say (an old server, no filter to
+ * lose). `ctx`: `name` (the dataset), `appliedWhere` (the conditions kept), `intentWhere` (the conditions the intent holds), `eligible`,
+ * `total`, `after` (the cells shown).
+ * @returns {{type: 'info'|'warning', title: string, message: string}|null}
+ */
+export function carryNotice(report, ctx) {
+    if (!report) return null;
+    const losses = lossSentences(report, ctx);
+    const conds = (ctx.appliedWhere || []).map(describeCondition).join(' and ');
+    const showing = `Showing ${fmt(ctx.after)} of ${fmt(ctx.total)} cells.`;
+    if (report.empty) {
+        const wanted = (ctx.intentWhere || []).map(describeCondition).join(' and ');
+        return { type: 'warning', title: 'Filter not kept', message: `No cell of ${ctx.name} passes ${wanted}. ${showing}` };
+    }
+    const keptAny = (ctx.appliedWhere || []).length > 0;
+    if (!keptAny && (ctx.intentWhere || []).length) return { type: 'warning', title: 'Filter not kept', message: [...losses, showing].join(' ') };
+    if (!losses.length) {
+        if (!keptAny) return null;
+        return { type: 'info', title: 'Filter kept', message: `${conds}: ${fmt(ctx.eligible)} of ${fmt(ctx.total)} cells pass.` };
+    }
+    return { type: 'warning', title: 'Filter partly kept', message: [keptAny ? `Kept: ${conds}.` : null, ...losses].filter(Boolean).join(' ') };
 }

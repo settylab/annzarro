@@ -57,7 +57,7 @@ test("a size the memory guard refuses falls back to the server's default", () =>
   assert.equal(carriedRequest(1e6, 3000, { maxCells: 2e7 }), null);
 });
 
-test("a size chosen by hand is the new size; a filter, a balance and a part are not carried", () => {
+test("a size chosen by hand is the new size; the request a switch makes holds the size only (the filter travels as the intent, below)", () => {
   assert.equal(sizeAfterChoice({ n: 10000, seed: 0 }, 30000, undefined, DEFAULTS), 10000);
   assert.equal(sizeAfterChoice({ n: 5000, seed: 3, balance: "batch",
     where: [{ col: "cluster", op: "in", values: ["3"] }], part: 2 }, 30000, 10000, DEFAULTS), 5000);
@@ -168,4 +168,117 @@ test("the header says the size is still in effect on a dataset it shows in full"
   assert.equal(describeSubset({ subset: null, n: 3000, n_total: 3000 }, null, "all").badge, "All cells");
   // every cell of a dataset larger than the size (a link said so): no claim about the size
   assert.equal(describeSubset({ subset: null, n: 30000, n_total: 30000 }, null, 10000).badge, "All cells");
+});
+
+// ------------------------------------------------------------------ the intent: a size, a filter and a balance (S2)
+
+const {
+  cleanIntent, loadSubsetIntent, saveSubsetIntent, intentAfterChoice, preflightSpec, carryNotice, lossSentences
+} = await load("utils/subset-carry.js");
+
+const IN_TNK = [{ col: "cell_type", op: "in", values: ["NK", "T"] }];
+
+test("the intent round trips with its filter and balance; an old {size} value still reads as before", () => {
+  const st = memory();
+  saveSubsetIntent(st, "http://a", "local", { size: "all", where: IN_TNK, balance: "donor" });
+  assert.deepEqual(loadSubsetIntent(st, "http://a", "local"), { size: "all", where: [{ col: "cell_type", op: "in", values: ["NK", "T"] }], balance: "donor" });
+  assert.equal(loadSubsetSize(st, "http://a", "local"), "all", "the size reader is the same value");
+  st.setItem(subsetSizeKey("http://a", "local"), '{"size": 10000}');
+  assert.deepEqual(loadSubsetIntent(st, "http://a", "local"), { size: 10000 }, "an old value has no filter");
+  // a filter and no size
+  saveSubsetIntent(st, "http://a", "local", { where: IN_TNK });
+  assert.deepEqual(loadSubsetIntent(st, "http://a", "local"), { where: [{ col: "cell_type", op: "in", values: ["NK", "T"] }] });
+  assert.equal(loadSubsetSize(st, "http://a", "local"), undefined);
+  // an empty intent forgets the key
+  saveSubsetIntent(st, "http://a", "local", {});
+  assert.equal(st.m.has(subsetSizeKey("http://a", "local")), false);
+});
+
+test("the size writer keeps the filter and balance already kept; a broken filter reads as none", () => {
+  const st = memory();
+  saveSubsetIntent(st, "http://a", "local", { size: 5000, where: IN_TNK, balance: "donor" });
+  saveSubsetSize(st, "http://a", "local", 8000);
+  assert.deepEqual(loadSubsetIntent(st, "http://a", "local").size, 8000);
+  assert.equal(loadSubsetIntent(st, "http://a", "local").balance, "donor");
+  st.setItem(subsetSizeKey("http://a", "local"), JSON.stringify({ size: 10, where: "nonsense", balance: 7 }));
+  assert.deepEqual(loadSubsetIntent(st, "http://a", "local"), { size: 10 });
+  st.setItem(subsetSizeKey("http://a", "local"), JSON.stringify({ where: [{ col: "a", op: "bogus" }] }));
+  assert.deepEqual(loadSubsetIntent(st, "http://a", "local"), {}, "a condition the spec cannot hold is dropped, not carried");
+  assert.deepEqual(cleanIntent(null), {});
+  const blocked = { getItem() { throw new Error("blocked"); }, setItem() { throw new Error("full"); }, removeItem() { throw new Error("blocked"); } };
+  assert.deepEqual(loadSubsetIntent(blocked, "o", "u"), {});
+  assert.doesNotThrow(() => saveSubsetIntent(blocked, "o", "u", { size: 5, where: IN_TNK }));
+});
+
+test("Apply rewrites the filter and balance only when they differ from the ones in effect before it", () => {
+  const intent = { size: 5000, where: IN_TNK, balance: "donor" };
+  const pruned = { where: [{ col: "cell_type", op: "in", values: ["T"] }], balance: undefined };   // what dataset B applied of it
+  // only the size changed on B: the intent keeps its whole filter, not B's pruned one
+  const sizeOnly = intentAfterChoice({ intent, spec: { n: 800, seed: 0, where: pruned.where }, nTotal: 30000, defaults: DEFAULTS, effective: pruned });
+  assert.deepEqual(sizeOnly, { size: 800, where: IN_TNK, balance: "donor" });
+  // the filter changed: the intent becomes what was applied (the user's choice, by hand)
+  const edited = intentAfterChoice({ intent, spec: { n: 800, seed: 0, where: [{ col: "cell_type", op: "in", values: ["B"] }] }, nTotal: 30000, defaults: DEFAULTS, effective: pruned });
+  assert.deepEqual(edited, { size: 800, where: [{ col: "cell_type", op: "in", values: ["B"] }] });
+  // the balance changed alone
+  const balanced = intentAfterChoice({ intent: { size: 5000, where: IN_TNK }, spec: { n: 800, seed: 0, balance: "batch", where: IN_TNK }, nTotal: 30000, defaults: DEFAULTS, effective: { where: IN_TNK } });
+  assert.deepEqual(balanced, { size: 800, where: IN_TNK, balance: "batch" });
+  // the filter removed by hand (every cell, or a spec with no filter): the intent has none
+  const cleared = intentAfterChoice({ intent, spec: null, nTotal: 300000, defaults: DEFAULTS, effective: pruned });
+  assert.deepEqual(cleared, { size: "all" });
+  // nothing in effect before (a dataset opened on every cell): any filter chosen is new
+  const fresh = intentAfterChoice({ intent: {}, spec: { n: 1000, seed: 0, where: IN_TNK }, nTotal: 30000, defaults: DEFAULTS, effective: null });
+  assert.deepEqual(fresh, { size: 1000, where: IN_TNK });
+  // the size rule is sizeAfterChoice's, unchanged
+  assert.equal(intentAfterChoice({ intent: { size: 10000 }, spec: null, nTotal: 50000, defaults: DEFAULTS, effective: null }).size, undefined);
+});
+
+test("the pre-flight spec: the kept size with the filter and balance, for a number, 'all' and a size never chosen", () => {
+  const where = IN_TNK;
+  assert.deepEqual(preflightSpec({ size: 5000, where, balance: "donor" }, DEFAULTS), { n: 5000, seed: 0, balance: "donor", where });
+  assert.deepEqual(preflightSpec({ size: "all", where, balance: "donor" }, DEFAULTS), { n: null, seed: 0, where }, "balance needs a number of cells: every cell has none");
+  assert.deepEqual(preflightSpec({ where }, { ...DEFAULTS, seed: 4 }), { n: 100000, seed: 4, where }, "never chosen: the server's default size and seed");
+  assert.deepEqual(preflightSpec({ where }, null), { n: null, seed: 0, where });
+  assert.equal(preflightSpec({ size: 5000 }, DEFAULTS), null, "no filter and no balance: the size-only path");
+  assert.equal(preflightSpec({}, DEFAULTS), null);
+  assert.deepEqual(preflightSpec({ size: 5000, balance: "donor" }, DEFAULTS), { n: 5000, seed: 0, balance: "donor" }, "a balance alone is carried");
+});
+
+const REPORT = (o = {}) => ({ dropped: [], missing_values: [], balance: null, empty: false, kept: 1, ...o });
+const CTX = { name: "Dataset B", appliedWhere: [{ col: "cell_type", op: "in", values: ["T"] }], intentWhere: IN_TNK, eligible: 180, total: 400, after: 180 };
+
+test("carryNotice: all kept", () => {
+  assert.deepEqual(carryNotice(REPORT(), { ...CTX, appliedWhere: IN_TNK }), {
+    type: "info", title: "Filter kept", message: "cell_type in {NK, T}: 180 of 400 cells pass."
+  });
+});
+
+test("carryNotice: partly kept names what was kept and each loss", () => {
+  const r = REPORT({ missing_values: [{ col: "cell_type", values: ["NK"], more: 0 }], dropped: [{ col: "batch", op: "in", reason: "no_column" }], kept: 1 });
+  assert.deepEqual(carryNotice(r, CTX), {
+    type: "warning", title: "Filter partly kept",
+    message: "Kept: cell_type in {T}. Not in this dataset: NK (cell_type). No column 'batch' here."
+  });
+});
+
+test("carryNotice: nothing fits, and zero cells", () => {
+  const none = carryNotice(REPORT({ kept: 0, dropped: [{ col: "batch", op: "in", reason: "no_column" }] }), { ...CTX, appliedWhere: [], after: 100000, total: 400000 });
+  assert.deepEqual(none, { type: "warning", title: "Filter not kept", message: "No column 'batch' here. Showing 100,000 of 400,000 cells." });
+  const zero = carryNotice(REPORT({ empty: true, kept: 1 }), { ...CTX, after: 100000, total: 400000 });
+  assert.deepEqual(zero, { type: "warning", title: "Filter not kept", message: "No cell of Dataset B passes cell_type in {NK, T}. Showing 100,000 of 400,000 cells." });
+});
+
+test("carryNotice: nothing to say without a report, or with no filter to lose", () => {
+  assert.equal(carryNotice(null, CTX), null, "an old server answers without a report");
+  assert.equal(carryNotice(REPORT(), { ...CTX, appliedWhere: [], intentWhere: [] }), null, "no filter in the intent, no loss");
+});
+
+test("the loss sentences", () => {
+  assert.deepEqual(lossSentences(REPORT({ dropped: [{ col: "n_genes", op: ">", reason: "kind" }] }), CTX), ["'n_genes' is not a number column here."]);
+  assert.deepEqual(lossSentences(REPORT({ dropped: [{ col: "cell_type", op: "contains", reason: "kind" }] }), CTX), ["'cell_type' is a number column here."]);
+  assert.deepEqual(lossSentences(REPORT({ dropped: [{ col: "cell_type", op: "in", reason: "no_cells" }] }), CTX), ["No cell passes cell_type in {NK, T}."]);
+  assert.deepEqual(lossSentences(REPORT({ balance: { col: "donor", reason: "no_column" } }), CTX), ["Sampling is uniform: no column 'donor' here."]);
+  assert.deepEqual(lossSentences(REPORT({ balance: { col: "donor", reason: "too_many_categories", categories: 80, limit: 64 } }), CTX), ["Sampling is uniform: 'donor' has 80 categories (over 64)."]);
+  assert.deepEqual(lossSentences(REPORT({ missing_values: [{ col: "c", values: ["a", "b", "c", "d", "e"], more: 3 }] }), CTX), ["Not in this dataset: a, b, c and 5 more (c)."]);
+  assert.deepEqual(lossSentences(REPORT({ missing_values: [{ col: "c", values: ["a", "b"], more: 0 }] }), CTX), ["Not in this dataset: a, b (c)."]);
+  assert.deepEqual(lossSentences(REPORT({ dropped: [{ col: "x", op: "any", reason: "group" }] }), CTX), ["A group of conditions does not fit this dataset."]);
 });

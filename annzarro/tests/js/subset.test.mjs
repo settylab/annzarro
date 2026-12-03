@@ -188,3 +188,20 @@ test("a spec too long for a request line is refused before it is sent", () => {
   const values = Array.from({ length: 150 }, (_, i) => `cell_type_${i}`);
   assert.throws(() => canonicalSubset({ n: 5, where: [{ col: "c", op: "in", values }] }), /characters long/);
 });
+
+// ------------------------------------------------------------------ the badge says what the intent holds back (keep-growth-guard S2)
+
+test("the tooltip says when the filter kept is wider than the one applied", () => {
+  const info = { subset: { n: 200, seed: 0, where: [{ col: "cell_type", op: "in", values: ["T"] }] }, n: 200, n_total: 400, n_eligible: 250 };
+  const intent = { size: 200, where: [{ col: "cell_type", op: "in", values: ["NK", "T"] }, { col: "batch", op: "in", values: ["b1"] }], balance: "donor" };
+  const same = describeSubset(info, null, 200, { size: 200, where: info.subset.where });
+  assert.ok(!same.title.includes("Your filter also names"), "what is kept is what is applied: no extra line");
+  const wider = describeSubset(info, null, 200, intent);
+  assert.match(wider.title, /\nYour filter also names batch and donor; it applies again on a dataset that has it\.\n/);
+  assert.equal(describeSubset(info, null, 200).title, same.title, "no intent given: the tooltip is as it was");
+  // every cell shown, an intent with a filter that did not apply at all
+  const all = describeSubset({ subset: null, n: 400, n_total: 400 }, null, 200, { size: 200, where: [{ col: "batch", op: "in", values: ["b1"] }] });
+  assert.match(all.title, /Your filter also names batch; it applies again on a dataset that has it\./);
+  const three = describeSubset(info, null, 200, { where: [{ any: [{ col: "a", op: "empty" }, { col: "b", op: "empty" }] }, { col: "c", op: "empty" }] });
+  assert.match(three.title, /also names a, b and c;/, "columns of a group count; three are joined with a comma and and");
+});
