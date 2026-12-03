@@ -10,7 +10,8 @@ import { notify } from './utils/notify.js';
 import { panelSetDayText } from './utils/panelset-date.js';
 import { onDefault } from './utils/session-style.js';
 import { keptInUse, usersOf, dependsOn } from './utils/panel-references.js';
-import { deleteInUseText } from './utils/panel-users.js';
+import { deleteInUseText, deleteNoticeText, restoredText } from './utils/panel-users.js';
+import { joinNotices } from './utils/notice-rules.js';
 import { escapeHtml } from './utils/escape-html.js';
 import { panelEntry, panelDetails, orderPanels, visibleIds, matchesFilter, FILTER_FROM } from './ui/panel-entry.js';
 import { createPopover } from './ui/popover.js';
@@ -605,6 +606,24 @@ export class SelectionTile {
       return true;
     }
 
+    /**
+     * Say that panels were deleted, with an Undo for 10 seconds (one notice holds the snapshots; when it leaves they are dropped).
+     * @param {Array<Object>} snapshots - from `PanelManager.deletePanel`
+     * @param {'closed'|'opener'|'clear'} kind
+     * @private
+     */
+    _noticeDeleted(snapshots, kind, also = null) {
+      if (!snapshots.length) return;
+      const text = joinNotices([deleteNoticeText(kind, snapshots[0].title, snapshots.length), also]);
+      notify(text.title, text.message, 'info', 10000, { label: 'Undo', run: () => {
+        const back = snapshots.filter(s => window.PanelManager.restorePanel(s));
+        if (!back.length) return;
+        const grid = this.tileSelector && this.tileSelector.querySelector('.source-selection-grid');
+        if (grid) this._populateSourcePanelGrid(grid);
+        notify('Panel restored', restoredText(back.map(s => s.title)), 'info');
+      } });
+    }
+
     _attachDeleteHandlers(grid) {
       grid.querySelectorAll('.delete-panel-btn').forEach(button => {
         button.addEventListener('click', (e) => {
@@ -612,22 +631,12 @@ export class SelectionTile {
           const panelId = button.dataset.id;
           if (panelId && this._armDelete(button, panelId)) return;
           if (panelId) {
-            const panelInstance = this.panels.get(panelId);
-            if (panelInstance) {
-              const type = panelInstance.getType();
-              if (this.panelsByType.has(type)) {
-                this.panelsByType.get(type).delete(panelInstance);
-              }
-              this.panels.delete(panelId);
-            }
-            
+            // one delete for every route (PanelManager.deletePanel), and the notice that takes it back for a few seconds
+            const gone = window.PanelManager.deletePanel(panelId);
+            if (gone) this._noticeDeleted([gone], 'opener');
+
             // Update the current grid
             this._populateSourcePanelGrid(grid);
-            
-            // Update all selection tiles by finding PanelManager's updateSourcePanelSelection function
-            if (window.PanelManager && typeof window.PanelManager.updateSourcePanelSelection === 'function') {
-              window.PanelManager.updateSourcePanelSelection();
-            }
           }
         });
       });
@@ -875,29 +884,22 @@ export class SelectionTile {
         button.innerHTML = '<i class="fas fa-trash-alt"></i> Clear closed panels';
       }
 
-        // Delete the closed panels nothing that stays uses
-        closedPanels.forEach(({ panel, id }) => {
+        // Delete the closed panels nothing that stays uses: one function, one Undo for the whole clear
+        const gone = [];
+        closedPanels.forEach(({ id }) => {
           if (kept.has(id)) return;
-          const type = panel.getType();
-          if (this.panelsByType.has(type)) {
-            this.panelsByType.get(type).delete(panel);
-          }
-          this.panels.delete(id);
+          const snapshot = window.PanelManager.deletePanel(id);
+          if (snapshot) gone.push(snapshot);
         });
-        
+
         // Find the grid and refresh it
         const grid = this.tileSelector.querySelector(`.source-selection-grid`);
         if (grid) {
           this._populateSourcePanelGrid(grid);
         }
-        
-        // Update all selection tiles globally
-        if (window.PanelManager && typeof window.PanelManager.updateSourcePanelSelection === 'function') {
-          window.PanelManager.updateSourcePanelSelection();
-        }
-        if (kept.size) {
-          notify('Closed panels cleared', kept.size === 1 ? 'Kept 1 closed panel in use.' : `Kept ${kept.size} closed panels in use.`, 'info');
-        }
+
+        // one notice for the whole clear, with its Undo; what stays says so in it (a second toast would replace it)
+        this._noticeDeleted(gone, 'clear', kept.size ? { title: 'Closed panels cleared', message: kept.size === 1 ? 'Kept 1 closed panel in use.' : `Kept ${kept.size} closed panels in use.` } : null);
     }
   
     // --- Sessions Section (Only for "welcome") ---

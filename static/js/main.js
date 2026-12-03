@@ -256,8 +256,8 @@ const App = (function() {
 
             // Notices raised by modules that cannot import main.js (utils/notify.js)
             document.addEventListener(NOTIFY_EVENT, (e) => {
-                const { title, message, type, duration } = e.detail || {};
-                _showNotification(title || '', message || '', type || 'warning', duration);
+                const { title, message, type, duration, action } = e.detail || {};
+                _showNotification(title || '', message || '', type || 'warning', duration, action);
             });
 
             // Load available datasets
@@ -4262,7 +4262,7 @@ const App = (function() {
      *   default by type and length (noticeDuration)
      * @private
      */
-    function _showNotification(title, message, type = 'info', duration = undefined) {
+    function _showNotification(title, message, type = 'info', duration = undefined, action = undefined) {
         console.debug(`Notification (${type}): ${title} - ${message}`);
         duration = noticeDuration(type, title, message, duration);
 
@@ -4325,6 +4325,20 @@ const App = (function() {
         notification.appendChild(closeBtn);
         if (title) notification.appendChild(titleEl);
         notification.appendChild(messageEl);
+        // one button (an Undo), which closes the notice once it has run
+        if (action && typeof action.run === 'function') {
+            const actionBtn = document.createElement('button');
+            actionBtn.type = 'button';
+            actionBtn.className = 'btn btn-sm btn-link notification-action';
+            actionBtn.textContent = action.label || 'Undo';
+            actionBtn.onclick = (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                _removeNotification(notificationId);
+                action.run();
+            };
+            notification.appendChild(actionBtn);
+        }
 
         // Reading it takes time the clock must not run out of: hold it while the pointer or focus is on it
         notification.addEventListener('mouseenter', () => _holdNotification(notificationId, true));

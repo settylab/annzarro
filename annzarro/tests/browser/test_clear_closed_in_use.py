@@ -77,9 +77,11 @@ def _open(page, server, closed):  # noqa: F811
 
 
 @pytest.mark.parametrize("closed, kept, question, said", [
-    (CLOSED, {"cell-table-A", "gene-signature-S"}, "Delete 3 closed panels? 2 in use stay.", ["Kept 2 closed panels in use."]),
-    (ONE, {"cell-table-A"}, "Delete 1 closed panel? 1 in use stays.", ["Kept 1 closed panel in use."]),
-    (NONE, set(), "Delete all 2 closed panels?", []),
+    (CLOSED, {"cell-table-A", "gene-signature-S"}, "Delete 3 closed panels? 2 in use stay.",
+     ["3 closed panels were deleted.\n\nClosed panels cleared: Kept 2 closed panels in use."]),
+    (ONE, {"cell-table-A"}, "Delete 1 closed panel? 1 in use stays.",
+     ["'Closed gene plot' was deleted.\n\nClosed panels cleared: Kept 1 closed panel in use."]),
+    (NONE, set(), "Delete all 2 closed panels?", ["2 closed panels were deleted."]),
 ], ids=["two-kept-one-through-a-kept-table", "one-kept", "none-kept"])
 def test_clear_closed_panels_keeps_the_ones_in_use_and_says_how_many(page, server, closed, kept, question, said):  # noqa: F811
     plot = _open(page, server, closed)

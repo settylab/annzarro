@@ -492,7 +492,8 @@ plot.
    ("Delete 'T cell score'? 2 plots and 1 table use it."), and a second press deletes it. Escape, moving the focus or a few
    seconds put it back. A closed panel nothing uses is deleted at once. **Clear closed panels** forgets all
    closed panels: the first press turns the button into "Delete all N closed panels?", the second
-   (within a few seconds) deletes them.
+   (within a few seconds) deletes them. Either way a notice, "Panel deleted", offers **Undo** for 10 seconds: it brings the
+   panel (or every panel of the clear) back under its own name and settings, so what used it finds it again.
 
 ## The browser remembers your last layout
 

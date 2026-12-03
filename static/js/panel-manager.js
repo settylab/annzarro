@@ -1399,6 +1399,45 @@ const PanelManager = (function() {
     }
 
     /**
+     * Delete a panel for good, as one function (the X's Close and delete, the opener's trash button and Clear closed panels all call it):
+     * an open panel is closed first, then it leaves every registry. The snapshot it returns is what `restorePanel` needs to take it back.
+     * @param {string} id
+     * @returns {?{id: string, type: string, title: string, config: Object, wasOpen: boolean}} null when there is no such panel
+     */
+    function deletePanel(id) {
+        const panel = _panels.get(id);
+        if (!panel) return null;
+        const wasOpen = _activePanels.has(panel);
+        const config = JSON.parse(JSON.stringify(panel.getConfig()));
+        delete config._closed;
+        delete config.active;
+        const snapshot = { id, type: panel.getType(), title: panel.getTitle(), config, wasOpen };
+        if (wasOpen) closePanel(id);
+        removePanel(id);
+        updateSourcePanelSelection();
+        return snapshot;
+    }
+
+    /**
+     * Take a deleted panel back under its own id and title, so what names it (a plot's table filter, a score column) finds it again; an
+     * open one is opened again where a reopened panel goes (its old place in the layout is not kept).
+     * @param {{id: string, type: string, title: string, config: Object, wasOpen: boolean}} snapshot - from `deletePanel`
+     * @returns {boolean}
+     */
+    function restorePanel(snapshot) {
+        if (!snapshot || _panels.has(snapshot.id)) return false;
+        const config = JSON.parse(JSON.stringify(snapshot.config));
+        const panel = registerClosedPanel(snapshot.type, { ...config, id: snapshot.id, title: snapshot.title }, { keepTitle: true });
+        if (!panel) return false;
+        if (snapshot.wasOpen) reopenClosedPanel(snapshot.id);
+        // a plot that was waiting for this table (or was told it is gone) reads it again
+        TableResolver.reassess();
+        updateSourcePanelSelection();
+        document.dispatchEvent(new CustomEvent('annzarro:panels-changed'));
+        return true;
+    }
+
+    /**
      * Register a closed panel for potential future cloning
      * @param {string} type - Panel type
      * @param {Object} config - Panel configuration
@@ -1609,6 +1648,8 @@ const PanelManager = (function() {
         reopenClosedPanel,
         panelStates,
         removePanel,
+        deletePanel,
+        restorePanel,
         replacePanel,
         revealPanel,
         showControls,

@@ -47,3 +47,21 @@ export function usedByText(users) {
 export function deleteInUseText(title, users) {
     return `Delete '${title}'? ${listText(userCounts(users))} ${users.length === 1 ? 'uses' : 'use'} it.`;
 }
+
+/**
+ * The notice after a panel is deleted (it can be taken back for a few seconds): `kind` is where it was deleted from, 'closed' for
+ * Close and delete on a panel's X, 'opener' for the trash button of a closed panel, 'clear' for Clear closed panels (`n` panels).
+ * @param {'closed'|'opener'|'clear'} kind
+ * @param {string} title - the panel's title (one panel)
+ * @param {number} [n] - how many panels a clear deleted
+ * @returns {{title: string, message: string}}
+ */
+export function deleteNoticeText(kind, title, n = 1) {
+    if (kind === 'clear' && n !== 1) return { title: 'Panel deleted', message: `${n} closed panels were deleted.` };
+    return { title: 'Panel deleted', message: kind === 'closed' ? `'${title}' was closed and deleted.` : `'${title}' was deleted.` };
+}
+
+/** What Undo says it did: "Restored 'Cell Plot 1'." for one panel, "Restored 3 panels." for more. */
+export function restoredText(titles) {
+    return titles.length === 1 ? `Restored '${titles[0]}'.` : `Restored ${titles.length} panels.`;
+}

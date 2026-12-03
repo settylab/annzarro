@@ -8,6 +8,8 @@ with the release after it. Older releases are listed on
 
 ## Unreleased
 
+- **Deleting a closed panel can be taken back for 10 seconds.** The trash button of a closed panel under Current panels, and Clear closed panels, now say "Panel deleted" with an **Undo** that registers the panel again under its own name and settings, so the plots and tables that use it find it again. Clear closed panels is one notice and one Undo for the whole clear.
+
 - **A refused "Use this order in the grouping" says so on the plot.** When the order a Cell Count or Cell-Gene Plot shows would need more places than a grouping keeps, nothing is written and the plot shows the reason and the way out (drop the groups under Not in these groups, or reset a group that no longer needs its place), with no Undo.
 
 - **The Cell-Gene Plot can draw boxes and violins.** Mode now lists **Box** and **Violin** beside Dots and Heatmap. **One box per** chooses what a box holds: **Gene, over groups** (the gene's value in every group, the default) or **Group, over genes** (the group's value for every gene of a section, each box in its group's colour); **Gene, over cells** is listed and becomes available with the server's single-cell boxes. Color is called **Value**, Size is hidden, and Swap axes turns the boxes on their side. The boxes are made from the matrix the plot already holds, so switching between Dots, Heatmap, Box and Violin asks the server for nothing. Box and Violin are drawn in 2D, and the whiskers and outliers follow Tukey's rule. A link with a box needs 0.8.3: older versions open it as Dots.
