@@ -69,7 +69,9 @@ function replyError(message) {
  */
 export function readBoxes(header, blocks) {
     if (!header || header.shape !== 'boxes') throw replyError('it is not a boxes reply');
-    const features = Array.isArray(header.features) ? header.features : [];
+    // over cells a box is a feature; over groups a box is one of the reply's `boxes` (a row, or a group of a section), whatever the features
+    const features = header.over === 'groups' ? (Array.isArray(header.boxes) ? header.boxes.map(() => ({ status: 'ok' })) : [])
+        : Array.isArray(header.features) ? header.features : [];
     const F = features.length;
     const { box_stats: stats, box_hist: hist, box_extremes: extremes } = blocks || {};
     const bins = Number(header.bins);

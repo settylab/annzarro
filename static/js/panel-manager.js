@@ -22,6 +22,8 @@ import { viewOf } from './utils/url-history.js';
 import { dropSkeleton, panelReady } from './utils/load-progress.js';
 import { orientRange, isFlipped, autorangeValue } from './panels/plot-utilities/plot-make-helper.js';
 import { TableResolver } from './utils/table-resolver.js';
+import { attachCloseMenu } from './ui/close-menu.js';
+import { referencesTo } from './utils/panel-references.js';
 import { isSafeId, layoutWithSafeIds } from './utils/escape-html.js';
 
 const PanelManager = (function() {
@@ -403,7 +405,7 @@ const PanelManager = (function() {
             const plotPanels = document.querySelectorAll('.plot-panel');
             
             // Import the utility to update table filter dropdowns
-            import('./panels/plot-utilities/panel-ui-update.js')
+            _filterRefresh = import('./panels/plot-utilities/panel-ui-update.js')
                 .then(({ updateTableFilterSelect }) => {
                     plotPanels.forEach(plotPanel => {
                         // Extract the id and get the appropriate entity type
@@ -559,6 +561,9 @@ const PanelManager = (function() {
     // _setupResizableHandle has been removed and moved to LayoutManager.setupResizableHandle
     
     let _closeSeq = 0;
+    // the plots' table-filter menus read the panels again in updateSourcePanelSelection, after a module has loaded: this is that work, so
+    // what depends on it (a delete's `after`, an Undo's menus) waits for it and never for a time
+    let _filterRefresh = Promise.resolve();
 
     /**
      * Scroll a tile into view: smooth, unless the user asked for reduced motion.
@@ -1158,6 +1163,8 @@ const PanelManager = (function() {
                 // Hide close button for selection tiles
                 closeBtn.style.display = 'none';
             } else {
+                // the X: a click closes; hold, right-click, Shift+F10 or Shift+W open Close / Close and delete (ui/close-menu.js)
+                attachCloseMenu(closeBtn, id, { close: () => closePanel(id) });
                 closeBtn.addEventListener('click', () => closePanel(id));
             }
         }
@@ -1399,6 +1406,83 @@ const PanelManager = (function() {
     }
 
     /**
+     * Delete a panel for good, as one function (the X's Close and delete, the opener's trash button and Clear closed panels all call it):
+     * an open panel is closed first, then it leaves every registry. The snapshot it returns is what `restorePanel` needs to take it back.
+     * @param {string} id
+     * @returns {?{id: string, type: string, title: string, config: Object, wasOpen: boolean}} null when there is no such panel
+     */
+    function deletePanel(id) {
+        const panel = _panels.get(id);
+        if (!panel) return null;
+        const wasOpen = _activePanels.has(panel);
+        const config = JSON.parse(JSON.stringify(panel.getConfig()));
+        delete config._closed;
+        delete config.active;
+        // what named it, in which fields, as they were and as the delete left them: an Undo puts back only what the delete changed
+        const copyFields = (p, fields) => JSON.parse(JSON.stringify(Object.fromEntries(fields.map(f => [f, p.getConfig()[f] === undefined ? null : p.getConfig()[f]]))));
+        const dependants = [];
+        for (const { panelId, fields } of referencesTo(id)) {
+            const p = _panels.get(panelId);
+            if (p && typeof p.getConfig === 'function') dependants.push({ panelId, fields, before: copyFields(p, fields), after: null });
+        }
+        const snapshot = { id, type: panel.getType(), title: panel.getTitle(), config, wasOpen, dependants };
+        if (wasOpen) closePanel(id);
+        removePanel(id);
+        updateSourcePanelSelection();
+        // what the delete left them as, once the plots have read the panels again (their reset of a filter happens there)
+        Object.defineProperty(snapshot, 'settled', { value: Promise.resolve(_filterRefresh).then(() => {
+            for (const d of dependants) { const p = _panels.get(d.panelId); d.after = p ? copyFields(p, d.fields) : null; }
+        }) });
+        return snapshot;
+    }
+
+    /**
+     * Take a deleted panel back under its own id and title, so what names it (a plot's table filter, a score column) finds it again; an
+     * open one is opened again where a reopened panel goes (its old place in the layout is not kept).
+     * @param {{id: string, type: string, title: string, config: Object, wasOpen: boolean}} snapshot - from `deletePanel`
+     * Panels that named it get their references back (a plot's table filter) when the delete changed them and nothing has since;
+     * one that was changed since keeps its settings and is named in `changed`.
+     * @returns {false|{refs: string[], changed: string[]}} false when it could not be restored
+     */
+    async function restorePanel(snapshot) {
+        if (!snapshot || _panels.has(snapshot.id)) return false;
+        const config = JSON.parse(JSON.stringify(snapshot.config));
+        const panel = registerClosedPanel(snapshot.type, { ...config, id: snapshot.id, title: snapshot.title }, { keepTitle: true });
+        if (!panel) return false;
+        if (snapshot.wasOpen) reopenClosedPanel(snapshot.id);
+        // a plot that was waiting for this table (or was told it is gone) reads it again
+        TableResolver.reassess();
+        updateSourcePanelSelection();
+        document.dispatchEvent(new CustomEvent('annzarro:panels-changed'));
+        // the delete's own reset has finished, and the plots' menus list the table again
+        if (snapshot.settled) await snapshot.settled;
+        await _filterRefresh;
+        const refs = [];
+        const changed = [];
+        const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+        for (const d of snapshot.dependants || []) {
+            const p = _panels.get(d.panelId);
+            if (!p || typeof p.getConfig !== 'function') continue;
+            const now = JSON.parse(JSON.stringify(Object.fromEntries(d.fields.map(f => [f, p.getConfig()[f] === undefined ? null : p.getConfig()[f]]))));
+            if (!d.after) continue;                                  // the panel was gone when the delete settled
+            if (same(now, d.before)) continue;                       // the delete left it as it was
+            if (!same(now, d.after)) { changed.push(p.getTitle()); continue; }
+            const give = p.setConfig || p.updateConfig;
+            if (typeof give === 'function') give.call(p, d.before);
+            // an open plot shows its table filter in a menu: the menu is set as a person would, which draws the plot again
+            if (d.fields.includes('tableFilter')) {
+                const select = document.querySelector(`.tile[data-tile-id="${CSS.escape(d.panelId)}"] select.table-filter-select`);
+                if (select && [...select.options].some(o => o.value === d.before.tableFilter)) {
+                    select.value = d.before.tableFilter;
+                    select.dispatchEvent(new Event('change', { bubbles: true }));
+                }
+            }
+            refs.push(p.getTitle());
+        }
+        return { refs, changed };
+    }
+
+    /**
      * Register a closed panel for potential future cloning
      * @param {string} type - Panel type
      * @param {Object} config - Panel configuration
@@ -1609,6 +1693,8 @@ const PanelManager = (function() {
         reopenClosedPanel,
         panelStates,
         removePanel,
+        deletePanel,
+        restorePanel,
         replacePanel,
         revealPanel,
         showControls,

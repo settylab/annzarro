@@ -559,7 +559,11 @@ def test_details_make_nothing_and_say_what_the_saved_settings_say(browser, serve
         before = page.evaluate(PANELS)
         requests = []
         # the header's dataset info (main.js mountDatasetInfo) loads on its own schedule after the dataset opens
-        page.on("request", lambda r: requests.append(r.url) if "/api/v1/datasets/info" not in r.url else None)
+        # the page's own startup reads are not Details': the header's dataset info, and the store's identity (utils/store-identity.js),
+        # which one open asks for once, however slowly it answers (a throttled page issues it inside this window)
+        identity = []
+        page.on("request", lambda r: (identity if "/api/v1/data/fingerprint" in r.url else requests).append(r.url)
+                if "/api/v1/datasets/info" not in r.url else None)
         for kind, (label, config) in KINDS.items():
             button = _row(page, config["id"]).locator(".panel-details-btn")
             assert "fa-circle-info" in button.locator("i").get_attribute("class")
@@ -579,6 +583,7 @@ def test_details_make_nothing_and_say_what_the_saved_settings_say(browser, serve
             assert page.evaluate("document.activeElement.classList.contains('panel-details-btn')"), kind
         assert page.evaluate(PANELS) == before
         assert requests == [], requests
+        assert len(identity) <= 1, f"the store's identity is asked once, not once per Details: {identity}"
         assert not page.errors, page.errors
     finally:
         context.close()

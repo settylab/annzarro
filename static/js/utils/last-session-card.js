@@ -54,7 +54,7 @@ export function lastSessionElement(session, index, { className, restore, forget 
         info.appendChild(warn);
     }
     root.appendChild(info);
-    const preview = el('div', { class: 'session-card-preview', 'data-session-name': session.name });
+    const preview = el('button', { type: 'button', class: 'session-card-preview', 'data-session-name': session.name, 'data-set-label': label, disabled: '' });
     preview.innerHTML = '<div class="panel-preview-loading"><i class="fas fa-spinner fa-pulse"></i></div>';
     root.appendChild(preview);
 

@@ -15,8 +15,8 @@
  * Used by option-parity, no-dead-control and figure-defaults (annzarro/tests/js).
  */
 import { fileURLToPath } from 'node:url';
-import { readFileSync } from 'node:fs';
 import { expected } from '../fixtures/grouping.mjs';
+import { readOracleJson } from './oracle-json.mjs';
 
 const root = (p) => new URL(`../../../../${p}`, import.meta.url).href;
 const imp = (p) => import(root(p));
@@ -112,7 +112,7 @@ function barMeasure(over = {}) {
     return { config, table: M.countTable(config, M.readGrid(withContract({ ...expected.grid.cell_type_x_condition })), [{ input: 'x' }, { input: 'split' }]) };
 }
 
-const oracle = JSON.parse(readFileSync(fileURLToPath(new URL('../../data/oracle/kde.json', import.meta.url)), 'utf8'));
+const oracle = readOracleJson(fileURLToPath(new URL('../../data/oracle/kde.json.gz', import.meta.url)));
 const dense = (c) => { const a = new Float64Array(c.grid ** c.dims); c.cells.forEach((cell, i) => { a[cell] = c.counts[i]; }); return a; };
 function densityAxis(c, d) {
     const step = (c.step[d] * c.bins) / c.grid;

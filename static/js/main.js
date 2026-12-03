@@ -84,6 +84,7 @@ import { vendorProblem } from './utils/vendor-check.js';
 import * as LayoutMotion from './utils/layout-motion.js';
 import { refusedNameText, overwriteTargets, savedSetNamed } from './utils/panel-set-name.js';
 import { panelIconStrip } from './ui/panel-entry.js';
+import { armSetPanels, disarmSetPanels } from './ui/set-panels.js';
 import {
     loadSessionStylesFrom, replaceSessionStyles, saveSessionStylesTo, viewStyleChange, styleSummary, onSessionStyleChange, isStyleOnly
 } from './utils/session-style.js';
@@ -256,8 +257,8 @@ const App = (function() {
 
             // Notices raised by modules that cannot import main.js (utils/notify.js)
             document.addEventListener(NOTIFY_EVENT, (e) => {
-                const { title, message, type, duration } = e.detail || {};
-                _showNotification(title || '', message || '', type || 'warning', duration);
+                const { title, message, type, duration, action } = e.detail || {};
+                _showNotification(title || '', message || '', type || 'warning', duration, action);
             });
 
             // Load available datasets
@@ -3591,11 +3592,11 @@ const App = (function() {
                     // Panel configurations might not be included in the session list API
                     // We'll add a placeholder that will be populated asynchronously
                     
-                    let panelPreview = `<div class="session-card-preview" data-session-name="${safeName}">
+                    let panelPreview = `<button type="button" class="session-card-preview" data-session-name="${safeName}" disabled>
                         <div class="panel-preview-loading">
                             <i class="fas fa-spinner fa-pulse"></i>
                         </div>
-                    </div>`;
+                    </button>`;
 
                     card.innerHTML = `
                         <div class="session-card-header">
@@ -3984,17 +3985,25 @@ const App = (function() {
                 // Up to seven icons then "+N": built as elements, each named for assistive technology
                 previewContainers.forEach(container => {
                     container.replaceChildren(panelIconStrip(panelConfigs, { max: 7 }));
+                    // the strip of the opener's and the last-session cards is a button: a click lists the panels (ui/set-panels.js)
+                    if (container.tagName === 'BUTTON') {
+                        const label = session.isAutosave ? 'the autosave'
+                            : (container.dataset.setLabel || `"${session.name}"`);
+                        armSetPanels(container, { panels: panelConfigs, label, dataset: session.datasetName || session.dataset || '' });
+                    }
                 });
             } else {
                 // No panels in config
                 previewContainers.forEach(container => {
                     container.innerHTML = `<div class="panel-preview-empty">${session.styleOnly ? 'A style, no panels' : 'No panels'}</div>`;
+                    if (container.tagName === 'BUTTON') disarmSetPanels(container);
                 });
             }
         } else {
             // No panel config available
             previewContainers.forEach(container => {
                 container.innerHTML = `<div class="panel-preview-empty">No panel info</div>`;
+                if (container.tagName === 'BUTTON') disarmSetPanels(container);
             });
         }
     }
@@ -4011,6 +4020,7 @@ const App = (function() {
         
         previewContainers.forEach(container => {
             container.innerHTML = `<div class="panel-preview-error">Error loading preview</div>`;
+            if (container.tagName === 'BUTTON') disarmSetPanels(container);
         });
     }
     
@@ -4262,7 +4272,7 @@ const App = (function() {
      *   default by type and length (noticeDuration)
      * @private
      */
-    function _showNotification(title, message, type = 'info', duration = undefined) {
+    function _showNotification(title, message, type = 'info', duration = undefined, action = undefined) {
         console.debug(`Notification (${type}): ${title} - ${message}`);
         duration = noticeDuration(type, title, message, duration);
 
@@ -4325,6 +4335,20 @@ const App = (function() {
         notification.appendChild(closeBtn);
         if (title) notification.appendChild(titleEl);
         notification.appendChild(messageEl);
+        // one button (an Undo), which closes the notice once it has run
+        if (action && typeof action.run === 'function') {
+            const actionBtn = document.createElement('button');
+            actionBtn.type = 'button';
+            actionBtn.className = 'btn btn-sm btn-link notification-action';
+            actionBtn.textContent = action.label || 'Undo';
+            actionBtn.onclick = (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                _removeNotification(notificationId);
+                action.run();
+            };
+            notification.appendChild(actionBtn);
+        }
 
         // Reading it takes time the clock must not run out of: hold it while the pointer or focus is on it
         notification.addEventListener('mouseenter', () => _holdNotification(notificationId, true));
@@ -4493,6 +4517,7 @@ const App = (function() {
                 'REFRESH_DATASETS': 'Refresh the dataset',
                 'NEW_PANEL': 'New panel (go to the panel selector)',
                 'CLOSE_PANEL': 'Close the panel under the pointer',
+                'CLOSE_PANEL_MENU': 'More ways to close the panel under the pointer (Close and delete)',
                 'SPLIT_HORIZONTAL': 'Split the panel under the pointer side by side',
                 'SPLIT_VERTICAL': 'Split the panel under the pointer top and bottom',
                 'TOGGLE_CONTROLS': 'Toggle controls of the panel under the pointer',
@@ -4908,6 +4933,15 @@ const App = (function() {
                 return;
             }
             
+            // Close Panel, the menu with Close and delete (Shift+W)
+            if (matchesShortcut(e, shortcuts.CLOSE_PANEL_MENU)) {
+                e.preventDefault();
+                const tile = _targetTile({ guess: false });
+                const x = tile && tile.querySelector('.tile-close');
+                if (x) x.dispatchEvent(new CustomEvent('az-open-menu'));
+                return;
+            }
+
             // Close Panel
             if (matchesShortcut(e, shortcuts.CLOSE_PANEL)) {
                 e.preventDefault();

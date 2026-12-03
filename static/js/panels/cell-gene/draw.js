@@ -122,6 +122,13 @@ function statisticTitle({ stat, layer, detectAbove }) {
     return `${W.statistic[stat]}${threshold}${layer ? ` · ${layer}` : ''}`;
 }
 
+/** The lines a colour bar's title, or a box's value axis, says of a quantity: its title, or the statistic with its unit and its scaling. */
+export function colourLines(settings) {
+    if (settings.title) return [settings.title];
+    return [statisticTitle(settings), ...(settings.stat === 'zscore_mean' && W.unit[settings.stat] ? [W.unit[settings.stat]] : []),
+        ...(settings.scaling === 'none' ? [] : [W.scaled[settings.scaling]])];
+}
+
 // --- which rows share which legend ------------------------------------------------------------------------------
 
 function sizeKeyOf(model, row) {
@@ -215,9 +222,7 @@ export function colourBars(matrix, sections, settings) {
     return [...groups.values()].map((g) => {
         const isOwn = g.key !== MAIN;
         const lines = isOwn ? [g.section.title, g.section.own.label]
-            : settings.title ? [settings.title]
-                : [statisticTitle(settings), ...(settings.stat === 'zscore_mean' && W.unit[settings.stat] ? [W.unit[settings.stat]] : []),
-                    ...(settings.scaling === 'none' ? [] : [W.scaled[settings.scaling]])];
+            : colourLines(settings);
         const rows = Int32Array.from(g.rows.sort((a, b) => a - b));
         const [lo, hi] = colourRange(matrix.values, matrix.groups, rows, isOwn ? {} : settings);
         return { key: g.key, rows, lo, hi, title: lines.join('<br>'), lines };

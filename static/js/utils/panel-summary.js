@@ -74,3 +74,34 @@ export function summaryOf(panel, ctx = {}) {
         ...summarizeConfig(panel.type, panel.config, ctx),
     };
 }
+
+/**
+ * `titleOf` for the panels of a saved set: an id the set holds gives its title, any other gives null (the summarizer's fallback).
+ * @param {Array<{id: string, title?: string}>} panels
+ * @returns {function(string): ?string}
+ */
+// export-unused-ok: pure; held by the Node tests
+export function setTitleOf(panels) {
+    const titles = new Map(panels.map(p => [p.id, p.title || p.id]));
+    return (id) => (titles.has(id) ? titles.get(id) : null);
+}
+
+/**
+ * The summaries of the panels of a saved set, read from the saved settings alone. A panel is open in the set unless its
+ * configuration says it was closed (`_closed`, or `active === false`).
+ * @param {Array<{id: string, type: string, title?: string, config?: Object}>} panels
+ * @param {{uses: Map<string, string[]>, usedBy: Map<string, string[]>}} refs - panel-references.js `referencesWithin`
+ * @returns {Array<Object>} what `summaryOf` returns, in the set's order
+ */
+export function savedSummaries(panels, refs) {
+    const titleOf = setTitleOf(panels);
+    const names = (ids) => (ids || []).map(titleOf).filter(Boolean);
+    return panels.map(p => {
+        const config = p.config && typeof p.config === 'object' ? p.config : {};
+        return summaryOf({
+            id: p.id, type: p.type, title: p.title || p.id, config,
+            open: !(config._closed || config.active === false),
+            uses: names(refs && refs.uses.get(p.id)), usedBy: names(refs && refs.usedBy.get(p.id)),
+        }, { titleOf });
+    });
+}
