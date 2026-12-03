@@ -118,7 +118,7 @@ def test_bins_of_a_number_take_continuous_colours_with_a_colour_bar_and_range_bo
     page.click(f"{S} .ccnt-color-btn")
     page.wait_for_selector("[data-popover='color'] .ccnt-slices")
     assert page.is_checked("[data-popover='color'] .ccnt-slices-continuous")
-    assert page.is_visible("[data-popover='color'] .ccnt-color-map") and not page.is_visible("[data-popover='color'] .az-palette-menu:has(.ccnt-color-palette) .az-map-picker__button")
+    assert page.is_visible("[data-popover='color'] .az-map-picker-host:has(select.ccnt-color-map) .az-strip-picker__button") and not page.is_visible("[data-popover='color'] .az-palette-menu:has(.ccnt-color-palette) .az-map-picker__button")
     drawn = page.evaluate("(s) => { const m = document.querySelector(s + ' .ccnt-plot').data.find((t) => t.meta && t.meta.pieAxes).marker; return [m.cmin, m.cmax]; }", S)
     low = drawn[0] + (drawn[1] - drawn[0]) / 2
     page.fill("[data-popover='color'] .ccnt-color-min", str(low))
