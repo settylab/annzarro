@@ -7,7 +7,7 @@ On A the user applies `cell_type in {T, NK}` for every cell (400 cells, kept siz
 `in {T}` (400 cells: no question). Switching to C would show all 2,000 (the filter has no column there, the kept size is "all"): 5 times what is
 shown and a move into large-plot mode, so a question comes BEFORE anything loads, with the filter's loss in its words and three choices:
 
-- Load N cells: a subsample as large as what is shown, kept as the size, no second toast;
+- Load 1,000 cells: a subsample at the round size just above the 400 shown (never fewer than shown, at least 1,000), kept as the size, no second toast;
 - Stay on B: nothing changes, no history entry, nothing of C was read;
 - Load all 2,000 cells: every cell, in large-plot mode.
 
@@ -105,15 +105,15 @@ def test_a_switch_that_grows_the_cells_asks_first_and_each_choice_does_what_it_s
         keys = [k for k, _, _ in q["buttons"]]
         assert keys == ["all", "subsample", "stay"], q
         labels = {k: t for k, t, _ in q["buttons"]}
-        assert labels["all"] == "Load all 2,000 cells" and labels["subsample"] == "Load 400 cells" and labels["stay"].startswith("Stay on "), labels
+        assert labels["all"] == "Load all 2,000 cells" and labels["subsample"] == "Load 1,000 cells" and labels["stay"].startswith("Stay on "), labels
         assert page.locator(f"{ASK} .btn-primary").get_attribute("data-action") == "subsample", "a large plot: the subsample leads"
         # before the answer nothing of C was read, and the dataset open is still B
         assert dataset_state(page)["path"] == b and page.evaluate(COUNT) == "400 of 800"
         assert reads == [], reads
         page.click(f"{ASK} button[data-action='{pick}']")
         if pick == "subsample":
-            page.wait_for_function("() => document.getElementById('cell-count').textContent === '400 of 2,000'", timeout=60_000)
-            assert page.evaluate(INTENT)["size"] == 400, "the kept size is the subsample: later datasets open on it"
+            page.wait_for_function("() => document.getElementById('cell-count').textContent === '1,000 of 2,000'", timeout=60_000)
+            assert page.evaluate(INTENT)["size"] == 1000, "the kept size is the subsample: later datasets open on it"
             waits.expect_stays(lambda: _holds("Filter not kept" not in page.inner_text("#notification-container"), "second toast"),
                                "the question already said what the filter lost", page=page)
         elif pick == "stay":

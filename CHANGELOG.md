@@ -8,6 +8,10 @@ with the release after it. Older releases are listed on
 
 ## Unreleased
 
+- **The question before a large load keeps its buttons inside the notice.** When a dataset switch asks whether to load many more cells, the buttons now wrap inside the yellow notice, and a long dataset path is shown as its file name, cut in the middle, with the whole path as the button's tooltip. Before, a long name pushed **Load all** out of the notice and the **Stay on** button across the page.
+
+- **The growth question always offers a smaller subsample, near what you see now.** Its **Load M cells** is your kept size if you chose a number, else the round size (1, 2 or 5 times a power of ten, at least 1,000) just above the cells you see now (8,090 cells seen: 10,000), else the server's default size, within the usual limits. Before, it could offer none when the server's own size was the one asked about (a switch from 8,090 cells to a 95-million-cell dataset offered only 1,000,000 cells). When the cells to load are a sample of a larger dataset the button reads **Load N cells**, not **Load all N cells**, and the message says "N of TOTAL cells".
+
 - **The focused marker's edge width shows in 3D.** In a 3D Cell or Gene Plot the edge of the focused marker is now drawn at the width set in Plot Options, with a fill and with **No fill**, as in 2D; before, it stayed a hairline whatever the width, and a filled marker showed almost no edge. With **No fill** the 3D marker is now an open circle of the edge width, as in 2D. The hollow ring of a focused cell outside the subset is a little thicker in 3D, as its edge is now drawn at its width too.
 
 - **The Cell points of a 2D density lie in the same group order as the densities.** In a Count Plot density coloured by a grouping, turning on Cell points drew the groups' points in the reverse order of their densities, so the last group lay on top of the points while the first group lay on top of the densities. The points now follow the densities: the first group in the group list is drawn last, on top, and a reorder of the list moves both. This was wrong in 0.8.2 too.
