@@ -39,3 +39,16 @@ export function groupBoxesRequest({ plan, color, threshold, boxes, scaling }) {
     const request = { features, rows, statistic, boxes, scaling, bins: BINS, extremes: EXTREMES, whisker: WHISKER };
     return { ...request, key: stableStringify(['boxes', 'groups', plan.features.map((f) => f.key), rows, statistic, boxes, scaling]) };
 }
+
+/**
+ * The boxes request over groups: the grouping's request (its partitionings, sets, small group and the cells shown) with the plot's rows.
+ * @param {Object} grouping - utils/cell-grouping.js `serverRequest`'s body
+ * @param {Object} boxes - `groupBoxesRequest`'s answer
+ */
+export function boxesOverGroups(grouping, boxes) {
+    const body = { shape: 'boxes', over: 'groups', partitionings: grouping.partitionings, small: grouping.small, subset: grouping.subset,
+        features: boxes.features, rows: boxes.rows, boxes: boxes.boxes, statistic: boxes.statistic, scaling: boxes.scaling,
+        bins: boxes.bins, extremes: boxes.extremes, whisker: boxes.whisker };
+    if (grouping.sets) body.sets = grouping.sets;
+    return body;
+}

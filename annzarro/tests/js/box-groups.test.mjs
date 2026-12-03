@@ -65,3 +65,49 @@ test('the key follows what the request says: the statistic, the arrangement and 
     assert.notEqual(key(), key({ color: { stat: 'sum', layer: 'X' } }));
     assert.notEqual(key(), key({ threshold: 1 }));
 });
+
+// --- through the group store and the group sources -------------------------------------------------------------------------
+
+const GS = await import('../../../static/js/utils/group-sources.js');
+const { createGroupStore } = await import('../../../static/js/utils/group-store.js');
+const { createLimiter } = await import('../../../static/js/utils/derived-store.js');
+const { normalizeGrouping } = await import('../../../static/js/utils/cell-grouping.js');
+const settle = () => new Promise((resolve) => setTimeout(resolve, 5));
+
+test('the grouping asks the server for boxes over its groups when a consumer reads them with an option of boxes', async () => {
+    const waiting = [];
+    const api = {
+        async estimate() { return { estimate: { seconds: 0.1, tier: 'live', live_max_s: 5, auto_max_s: 60, max_s: 600 } }; },
+        compute(req) { return new Promise((resolve) => waiting.push({ req, resolve })); }
+    };
+    const store = createGroupStore({ api, limiter: createLimiter(2) });
+    const recipe = normalizeGrouping({ partitionings: [{ source: { type: 'obs', key: 'cell_type' } }] }).recipe;
+    const timers = [];
+    const sources = GS.createGroupSources({
+        store, context: () => ({ dataset: 'd', subset: null, cells: 6 }), liveDelayMs: 10,
+        setTimer: (fn) => { timers.push(fn); return fn; }, clearTimer: () => {},
+        host: { source: (id) => (id === 'axis:p' ? { title: 'cell_type', kind: 'grouping', recipe: () => recipe, shape: GS.GROUPING } : null),
+            upstream: () => null, cycleOf: () => null, titleOf: (id) => id, kindOf: () => 'plot', sourceTitle: () => undefined }
+    });
+    const { features } = plan({ stat: 'mean', layer: 'X' }, [{ genes: ['G1', 'G2'] }]);
+    const boxes = G.groupBoxesRequest({ plan: features, color: { stat: 'mean', layer: 'X' }, threshold: 0, boxes: 'gene_groups', scaling: 'z_pooled' });
+    const handle = sources.watch('axis:p', { consumer: { kind: 'plot', panelId: 'p' }, option: { boxes }, visible: () => true, onChange: () => {} });
+    handle.read();
+    await settle();
+    assert.equal(waiting.length, 1);
+    const sent = waiting[0].req.recipe;
+    assert.equal(sent.shape, 'boxes');
+    assert.equal(sent.over, 'groups');
+    assert.deepEqual(sent.partitionings.map((p) => p.source), [{ type: 'obs', key: 'cell_type' }]);
+    assert.deepEqual([sent.boxes, sent.scaling, sent.statistic.stat], ['gene_groups', 'z_pooled', 'mean']);
+    assert.equal(sent.want, undefined, 'a boxes request has no codes to want');
+    assert.deepEqual(sent.rows.map((r) => r.feature), ['f0', 'f1']);
+    assert.equal(sent.key, undefined, 'the key is ours, not the server\'s');
+    // another scaling is another request; the same asks nothing again
+    const other = G.groupBoxesRequest({ plan: features, color: { stat: 'mean', layer: 'X' }, threshold: 0, boxes: 'gene_groups', scaling: 'var' });
+    handle.setOption({ boxes: other });
+    for (const fn of timers.splice(0)) await fn();
+    await settle();
+    assert.equal(waiting.length, 2);
+    assert.equal(waiting[1].req.recipe.scaling, 'var');
+});

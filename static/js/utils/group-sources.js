@@ -34,6 +34,7 @@ import { createDerivedSources } from './derived-sources.js';
 import { VOCABULARY } from './vocabulary.js';
 import { normalizeGrouping, groupingHasher, groupNames, generatedGroupNames, serverRequest, MAX_NESTING } from './cell-grouping.js';
 import { groupNeed } from './group-store.js';
+import { boxesOverGroups } from './box-groups.js';
 import { genesRequest, memberRequest, momentsHash, thresholdOf, tableOfCells } from './group-stat-model.js';
 import { clipOf } from './group-statistics.js';
 import { labelledGroups } from './group-reference.js';
@@ -66,6 +67,9 @@ export const GROUPING = Object.freeze({
         const features = (option.features || []).map((wire) => ({ key: stableStringify(wire), wire }));
         // made when it is first sent or estimated, not on every comparison of an edit (a table's cells are packed then)
         const request = () => serverRequest(resolved.recipe, ctx, { codes: false, histograms });
+        // the plot's boxes made by the server (a Box or Violin above the matrix limit, utils/box-groups.js): the grouping's own fields with the
+        // plot's rows, no codes and no moments of ours; its key is the grouping's and the request's
+        if (option.boxes) return { recipe: groupNeed({ request: () => boxesOverGroups(request(), option.boxes), key: `${key}\u0003${option.boxes.key}`, histograms: [] }) };
         return { recipe: groupNeed({ request, key, histograms, codes: !!option.codes, features }) };
     }
 });

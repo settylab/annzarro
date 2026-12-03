@@ -46,7 +46,6 @@ const COST_REFUSAL = 'groups_too_expensive';
  */
 export function gateMatrix({ sections, groups, features = 0, reads = null, box = null }) {
     // Box and Violin (A7b): within the matrix limit the browser makes the boxes from the matrix; above it the server does (`tier`)
-    const tier = box ? 'matrix' : undefined;
     const within = (t) => (box ? { ask: 'all', tooLarge: null, tier: t } : { ask: 'all', tooLarge: null });
     if (matrixLimits({ groups: GROUPING_LIMITS.groups, sections, features }).ok) return within('matrix');
     if (!(typeof groups === 'number' && groups >= 0)) return { ask: 'groups', tooLarge: null };
@@ -56,7 +55,8 @@ export function gateMatrix({ sections, groups, features = 0, reads = null, box =
         const server = boxLimits({ groups, sections, arrangement: box.arrangement, scaling: box.scaling });
         const rowsOf = sections.reduce((a, s) => a + s.rows, 0);
         if (server.ok) return within('server');
-        return { ask: 'none', tooLarge: { groups, rows: rowsOf, count: server.count, limit: server.limit, reason: server.reason, ...(server.section !== undefined ? { section: server.section } : {}) } };
+        // a limit of Dots' own words keeps them (genes in a section, groups); only box_values is a reason of its own
+        return { ask: 'none', tooLarge: { groups, rows: rowsOf, count: server.count, limit: server.limit, ...(server.reason === 'box_values' ? { reason: server.reason } : {}) } };
     }
     const rows = sections.reduce((a, s) => a + s.rows, 0);
     if (said.reason === 'too_many_values') {
@@ -146,6 +146,9 @@ export function describePlot(snap, ctx, plot, words) {
             return say('refused', 'warning', S.tags.tooLarge,
                 SRC.tooManyValues(VOCABULARY.count(t.groups, 'group'), SRC.features(t.features), exactCount(t.count), exactCount(t.limit)),
                 `${why}${SRC.tooManyValuesWayOut}`, []);
+        }
+        if (t.reason === 'box_values') {
+            return say('refused', 'warning', S.tags.tooLarge, S.boxValues(exactCount(t.count), exactCount(t.limit)), S.tooLargeWayOut, wayButtons(plot.ways));
         }
         return say('refused', 'warning', S.tags.tooLarge,
             S.tooLarge(VOCABULARY.count(t.groups, 'group'), S.rows(t.rows), exactCount(t.count), exactCount(t.limit)), S.tooLargeWayOut,

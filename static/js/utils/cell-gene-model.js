@@ -541,6 +541,27 @@ export function matrixWaysOut({ groups, sections, features = 0 }) {
 }
 
 /**
+ * The ways out of a Box or Violin over `box_values` (A7b): as matrixWaysOut, each one ordinary edit after which `boxLimits` is satisfied.
+ * @param {{groups: number, sections: Array<{rows: number, genes: number, oneRow?: boolean}>, arrangement: string, scaling: string}} shape
+ * @returns {Array<{kind: 'one_row'|'remove', section: number}>}
+ */
+export function boxWaysOut({ groups, sections, arrangement, scaling }) {
+    const now = boxLimits({ groups, sections, arrangement, scaling });
+    if (now.ok || now.reason !== 'box_values') return [];
+    const fits = (edited) => boxLimits({ groups, sections: edited, arrangement, scaling }).ok;
+    const ways = [];
+    const folded = sections.map((s, i) => ({ i, freed: s.rows - 1, ok: !s.oneRow && s.rows > 1
+        && fits(sections.map((t, k) => (k === i ? { ...t, rows: 1 } : t))) })).filter((c) => c.ok).sort((a, b) => b.freed - a.freed || a.i - b.i);
+    if (folded.length) ways.push({ kind: 'one_row', section: folded[0].i });
+    if (sections.length > 1) {
+        const removable = sections.map((s, i) => ({ i, rows: s.rows, ok: fits(sections.filter((_, k) => k !== i)) }))
+            .filter((c) => c.ok).sort((a, b) => a.rows - b.rows || a.i - b.i);
+        if (removable.length) ways.push({ kind: 'remove', section: removable[0].i });
+    }
+    return ways;
+}
+
+/**
  * How often the request reads each gene: `reads` gene features over `genes` distinct genes, and why a gene is read more
  * than once: on different `layers`, or at different `thresholds` of one layer (null when each gene is read once).
  * @param {Array<{kind: string, name?: string, layer?: string, detect_above?: number}>} wires - the request's features

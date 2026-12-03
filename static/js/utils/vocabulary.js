@@ -130,7 +130,9 @@ const cellGene = Object.freeze({
             groups: 'Not used: each box holds single cells.',
             stat: 'Each box holds single cells, so there is no statistic of a group.',
             scaleGroup: 'Each box holds single cells, so there are no groups.',
-            cluster: 'Clustering needs the values per group.'
+            cluster: 'Clustering needs the values per group.',
+            /** The Value row when the server makes the boxes (above the matrix limit): a change there is a new request. */
+            serverValue: 'Above the matrix limit the server computes the boxes, so a change here reads again.'
         }),
         cellsScaled: Object.freeze({ none: '', group: '', var: 'scaled 0 to 1 per gene', z_groups: 'z-score per gene', z_pooled: 'z-score per gene' }),
         notIn3d: 'Box and Violin are drawn in 2D.',
@@ -145,6 +147,7 @@ const cellGene = Object.freeze({
                 notDrawn: 'Not drawn in Box and Violin.',
                 violinPoints: 'A violin draws no points.',
                 allValuesCells: 'Single cells are not loaded; outliers are drawn.',
+                valuesNotLoaded: 'The values are not loaded; outliers are drawn.',
                 eachColor: "Each box has its group's color.",
                 oneColor: 'The boxes have one color.',
                 groupLegendOff: 'The Group legend is off.',
@@ -387,6 +390,8 @@ const cellGene = Object.freeze({
         csrWayOut: 'A copy of the layer stored by gene (CSC) makes this fast; see the documentation.',
         tooLarge: (groups, rows, cells, limit) => `${groups} × ${rows} = ${cells} cells of the matrix; the limit is ${limit}.`,
         tooLargeWayOut: 'Remove a section or use fewer groups.',
+        /** A Box or Violin whose boxes the server would hold in memory above `box_values` (A7b). */
+        boxValues: (count, limit) => `Each group's box would hold ${count} values in all; the limit is ${limit}.`,
         oneCell: `One cell per group: ${word.fractionOfCells} is 0 or 1.`,
         failed: (reason) => `Could not be computed: ${reason}.`,
         noAnswer: 'the server stopped responding',
