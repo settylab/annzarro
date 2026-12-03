@@ -2505,7 +2505,7 @@ export function applyFilterMask(data, indexMask) {
     return out;
   };
 
-  // x, y and the colour are cut in the kind of array they are: a column's values are typed, and stay off the JS heap
+  // x and y are cut as typed arrays when they are numbers (Plotly takes them as they are)
   const filteredData = {
     ...data,
     x: { ...data.x, values: takeAt(data.x.values, keep) },
@@ -2516,7 +2516,8 @@ export function applyFilterMask(data, indexMask) {
     filteredData.z = { ...data.z, values: pick(data.z.values) };
   }
 
-  filteredData.color = takeAt(data.color, keep);
+  // the colour stays a plain array: several readers of a trace's marker.color test Array.isArray (the colour bar, the hover, the aesthetics menu)
+  filteredData.color = pick(data.color);
   filteredData[entityType] = pick(entities);
   
   // Generate proper customdata with entity names
@@ -3253,7 +3254,7 @@ export async function createPlot(container, plotContainer, settings, data, id, i
           marker: {
             size: settings.pointSize,
             opacity: settings.pointOpacity,
-            color: takeAt(filteredData.color, tableFilteredIndices),
+            color: tableFilteredIndices.map(idx => filteredData.color[idx]),
             colorscale: plotlyColorscale(settings.colorScale),
             reversescale: settings.colorReversed,
             cmin: cmin,
