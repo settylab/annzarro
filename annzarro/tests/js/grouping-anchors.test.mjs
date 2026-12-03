@@ -455,6 +455,41 @@ test('from a plot: a row with no cells or off keeps its slot, a pinned anchor ke
     assert.ok(pushed.patch.order.anchors.some((a) => a.key[0] === 'c:B' && a.pin === true), 'B keeps its pin');
 });
 
+test('from a plot: the place of a missing record is not changed in what it says: last stays last, first stays first, a pin stays', () => {
+    const plot = [k('Mono'), k('T'), k('B'), k('NK')];
+    const placeOf = (anchors, name) => anchors.find((a) => a.key[0] === c(name));
+    // a record that is not in the data holds the end ({last}): the push keeps it the end, not "after NK"
+    for (const [label, own] of [['last', { key: k('Gone'), last: true }], ['pinned last', { key: k('Gone'), last: true, pin: true }]]) {
+        const { recipe, ord } = four({ mode: 'manual', anchors: [own] });
+        assert.deepEqual(ord.all.filter((g) => g.index < 0).map((g) => g.key[0]), ['c:Gone'], label);
+        const out = O.orderFromPlot(recipe, ord, plot);
+        assert.deepEqual(placeOf(out.patch.order.anchors, 'Gone'), own, `${label}: a missing record's end place is the same place`);
+    }
+    for (const [label, own] of [['first', { key: k('Gone'), after: null }], ['after T', { key: k('Gone'), after: k('T') }], ['pinned', { key: k('Gone'), after: k('T'), pin: true }]]) {
+        const { recipe, ord } = four({ mode: 'manual', anchors: [own] });
+        const out = O.orderFromPlot(recipe, ord, plot);
+        assert.deepEqual(placeOf(out.patch.order.anchors, 'Gone'), own, label);
+    }
+});
+
+test('from a plot: whatever order the plot draws, every missing record is still placed, its end and its pin as they were (seeded)', () => {
+    let seed = 20261203;
+    const rand = () => { seed = (seed * 1664525 + 1013904223) % 4294967296; return seed / 4294967296; };
+    const shapes = [{ last: true }, { last: true, pin: true }, { after: null }, { after: k('T') }, { after: k('NK'), pin: true }];
+    for (let run = 0; run < 60; run++) {
+        const own = { key: k('Gone'), ...shapes[run % shapes.length] };
+        const { recipe, ord } = four({ mode: 'manual', anchors: [own] });
+        const plot = TYPES.map(k).sort(() => rand() - 0.5).slice(0, 2 + Math.floor(rand() * 3));
+        const out = O.orderFromPlot(recipe, ord, plot);
+        if (!out) continue;
+        const gone = out.patch.order.anchors.find((a) => a.key[0] === 'c:Gone');
+        assert.ok(gone, `run ${run}: the missing record is still placed`);
+        assert.equal(gone.pin === true, own.pin === true, `run ${run}: its pin`);
+        if (own.last === true) assert.equal(gone.last, true, `run ${run}: the end it held is still the end`);
+        if (own.after === null) assert.equal(gone.after, null, `run ${run}: first stays first`);
+    }
+});
+
 // ============================================================================================ old links
 
 const golden = JSON.parse(fs.readFileSync(path.join(here, '..', 'data', 'golden', 'order_legacy_keys.json'), 'utf8'));
