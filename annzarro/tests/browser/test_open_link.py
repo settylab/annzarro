@@ -278,3 +278,17 @@ def test_a_link_pasted_outside_a_field_is_offered_never_opened_by_itself(two_ser
         assert s.errors == [], s.errors
     finally:
         s.close()
+
+
+def test_the_desktop_menu_item_shows_the_open_link_dialog_through_the_page(two_servers):
+    b_base, _ = two_servers["B"]
+    s = Session(b_base, width=1300, height=800)
+    page = s.page
+    try:
+        # File > Open Link... runs this in the app's window (annzarro/desktop/electron/dataset-open.js openLinkDialog)
+        assert page.evaluate("() => { if (!(window.annzarro && window.annzarro.openLink)) return false; window.annzarro.openLink(); return true; }")
+        page.wait_for_selector("#open-link-modal.show #open-link-field", timeout=10_000)
+        assert page.inner_text("#open-link-modal .modal-title") == "Open link"
+        assert s.errors == [], s.errors
+    finally:
+        s.close()

@@ -392,6 +392,8 @@ const App = (function() {
             getDataset: () => DatasetState.get(),
             // the dataset browser, for the desktop app's menu and the welcome screen
             openBrowser: (options = {}) => _showChangeDataset({ browse: true, ...options }),
+            // the Open link dialog, for the desktop app's File > Open Link... (Cmd/Ctrl+L)
+            openLink: (text = '') => _showOpenLink(String(text || '')),
             // a message of the page for the desktop app (a refused drop, say); true when shown
             notify: (message, { level = 'info', title = '' } = {}) => {
                 if (!message) return false;
