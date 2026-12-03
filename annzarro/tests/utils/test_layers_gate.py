@@ -506,3 +506,15 @@ def test_the_manifest_note_shortens_a_huge_id(gate):
     log = "ERROR: --select-from: 1 of 9 listed tests were not collected (x):\n  a/test_x.py::test_p[" + "x" * 262145 + "]\n"
     ok, note = gate.manifest_check(log)
     assert not ok and len(note) < 600 and "262" in note and note.count("x") < 300
+
+
+def test_the_console_never_gets_a_line_of_a_quarter_million_characters(gate, tmp_path):
+    huge = "annzarro/tests/x.py::t[" + "x" * 262145 + "]"
+    log = tmp_path / "m.log"
+    log.write_text("fine\n" + huge + "\n")
+    out = []
+    note = "1 listed tests are not collected: " + huge
+    gate.report("L1", [gate.Result("manifest", "B", gate.FAIL, rc=4, log=str(log), note=note),
+                       gate.Result("python", "B", gate.FAIL, rc=1, log=str(log), failed=[(huge, "reproduced")])], 1.0, out.append)
+    assert out and max(len(line) for line in out) < 2000
+    assert gate.clip("a" * 500).endswith("(500 characters)")

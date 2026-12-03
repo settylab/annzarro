@@ -58,6 +58,11 @@ STATIC_PINS = ["annzarro/tests/utils/test_changelog.py", "annzarro/tests/utils/t
 
 # --------------------------------------------------------------------------------------------------------- basics
 
+def clip(line, n=400):
+    """A log line shortened for the console: a CI log took 95 s a line to ship the 262,000-character test ids."""
+    return line if len(line) <= n else line[:n] + "...(%d characters)" % len(line)
+
+
 def say_now(*args):
     """print that reaches the log at once (a gate's output is read through rt-wait while it runs)."""
     print(*args)
@@ -261,7 +266,7 @@ def run_lanes(stages, cwd, env, logdir, runner, say=say_now):
             with lock:
                 results.append(res)
                 say("[%s] %-10s %-9s %6.0fs%s" % (res.lane, res.name, res.status, res.seconds,
-                                                   "  " + res.note if res.note else ""))
+                                                   "  " + clip(res.note, 1500) if res.note else ""))
             if res.status == FAIL and res.name in ("static", "preflight", "manifest"):
                 cancel.set()            # the remaining stages are reported as cancelled, not dropped
 
@@ -583,18 +588,18 @@ def report(level, results, wall, say):
     for r in results:
         if r.status == FAIL:
             say("")
-            say("---- %s failed%s" % (r.name, " (" + r.note + ")" if r.note else ""))
+            say("---- %s failed%s" % (r.name, " (" + clip(r.note, 1500) + ")" if r.note else ""))
             for i, lab in r.failed:
-                say("  %s  [%s]" % (i, lab))
+                say("  %s  [%s]" % (clip(i, 300), lab))
             excerpt = node_failure_section(read_log(r.log), 60) if r.name == "node" and r.log else []
             if excerpt:
                 say("  node's report of the failures (full log: %s):" % r.log)
                 for line in excerpt:
-                    say("    " + line)
+                    say("    " + clip(line))
             if not r.failed and not excerpt and r.log:
                 say("  last lines of %s:" % r.log)
                 for line in read_log(r.log).splitlines()[-15:]:
-                    say("    " + line)
+                    say("    " + clip(line))
     skipped = [r for r in results if r.status == SKIP]
     for r in skipped:
         say("WARNING: stage %s skipped: %s" % (r.name, r.note))
@@ -641,7 +646,7 @@ def cmd_rerun(root, ids, repeat, origin, runner=subprocess_runner, say=say_now, 
                 text = read_log(log)
                 excerpt = node_failure_section(text, 40) if stage.name == "rerun-node" else []
                 for line in (excerpt or text.splitlines()[-25:]):
-                    say("    " + line)
+                    say("    " + clip(line))
                 say("    (full log: %s)" % log)
         passed += ok
         say("run %d of %d: %s" % (n + 1, repeat, "pass" if ok else "FAIL"))
