@@ -1178,14 +1178,26 @@ const factorBody = (p) => stableStringify({ source: p.source, levels: p.levels |
          * nothing saved. `endPreview` puts the recipe back; a choice ends it first, so its step is made from the recipe as it was.
          */
         let _before = null;
+        let _pending = null;        // the latest preview not yet painted; keys that arrive together paint once, the last one
+        let _pendingFrame = 0;
         function previewFields(patch) {
             if (!_before) _before = _recipe;
-            const next = { ..._before };
-            for (const [k, v] of Object.entries(patch)) { if (v === undefined) delete next[k]; else next[k] = v; }
-            _recipe = normalizeGrouping(next).recipe;
-            changed();
+            _pending = patch;
+            if (_pendingFrame) return;                          // one redraw in flight at most: this key only replaces what it will paint
+            _pendingFrame = requestAnimationFrame(() => {
+                _pendingFrame = 0;
+                const latest = _pending;
+                _pending = null;
+                if (!latest || !_before) return;
+                const next = { ..._before };
+                for (const [k, v] of Object.entries(latest)) { if (v === undefined) delete next[k]; else next[k] = v; }
+                _recipe = normalizeGrouping(next).recipe;
+                changed();
+            });
         }
         function endPreview() {
+            _pending = null;                                    // a preview that was not painted yet never will be
+            if (_pendingFrame) { cancelAnimationFrame(_pendingFrame); _pendingFrame = 0; }
             if (!_before) return;
             _recipe = _before;
             _before = null;
