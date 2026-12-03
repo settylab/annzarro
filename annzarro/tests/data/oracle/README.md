@@ -96,3 +96,13 @@ The record of a box (quartiles, whiskers, counts, the 256-bin histogram, the ext
 `boxplot_stats`) and `range`. numpy 2.5.5 and matplotlib 3.11.2, recorded in the file (the script refuses other versions); it needs no
 scanpy and is not in `VERSIONS.json`. `sd` is the population SD (ddof 0, as everywhere in the app), 0 for one value, null for none. The browser's `utils/box-summary.js`
 and the server's boxes (A5, A7a) are both held to it (`--check` says whether the file is stale).
+
+### `group_statistics.json` (Cell-Gene boxes over groups, A7a), from `export_group_statistics_json.mjs`
+
+The browser's Cell-Gene statistics and scalings, computed by its own functions (`utils/cell-gene-model.js`:
+`statisticColumn`, `pooledReference`, `scale`, `combineRows`; `panels/cell-gene/sections.js`: `acrossGroups`) on the
+seeded moments of five genes over six groups (one empty, one of a single cell; a constant gene, one with no expressing
+cell, negative values, a large offset): every statistic, both pooled references, every scaling, every gene step. Node
+only, no pins. `node export_group_statistics_json.mjs --check` says whether the file is stale (the Node test
+`group-statistics-oracle.test.mjs` runs it); the server's `core/group_statistics.py` is held to it within 1e-12
+relative, NaN where the JavaScript gives NaN (`null` in the file).

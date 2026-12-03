@@ -63,7 +63,7 @@ from flask import jsonify, request
 
 from .. import access
 from ...core import cell_grid, cell_groups, gene_moments, gene_score, get_reader, read_guard, remote
-from ...core import cost_limits, group_boxes, group_cache, group_features
+from ...core import cost_limits, group_boxes, group_boxes_groups, group_cache, group_features
 from ...core import subset as cell_subset
 from . import compute_stream, data_routes
 
@@ -84,7 +84,8 @@ MIMETYPE = "application/x-annzarro-groups-stream"
 #: Every field a shape takes; the engine refuses, per shape, those the shape does not (``unknown_field``).
 _BODY_FIELDS = tuple(dict.fromkeys(("shape", "mode", "partitionings", "sets", "small", "subset", "features",
                                     "measures", "want", "density", "estimate_only", "confirm")
-                                   + gene_moments.BODY_FIELDS + group_boxes.BODY_FIELDS))
+                                   + gene_moments.BODY_FIELDS + group_boxes.BODY_FIELDS
+                                   + group_boxes_groups.BODY_FIELDS))
 
 #: Bytes of the reservation: FX-E's measured formula for a resolve (superseding E3's), E5's additions for features.
 _RESOLVE_TEMPORARIES = int(0.35 * 2 ** 30)  # what a resolve works on besides its codes and its source column
@@ -666,7 +667,18 @@ def boxes_reservation(plan, n_shown):
             keep += 4 * n_shown + accumulators
             full += 4 * n_shown + accumulators + read_ahead
     r = plan.request
-    reply = 8 * len(work.features) * (len(group_boxes.STATS) + r.bins + 2 * r.extremes)
+    boxes = len(work.features)
+    if r.over == "groups":
+        # the grouping's resolve, the statistic matrix it may hold (box_values), the one pass's block, the boxes
+        groups = cell_groups.grouping_limits()["groups"]
+        full += _resolve_bytes(plan.groups.top.parts, n_shown, plan.n_cells)
+        held = 8 * min(group_boxes_groups.held_values(r, groups), int(cost_limits.get("box_values")))
+        full += held + 40 * groups * 2                 # the matrix, and one gene's moments and a set row's sums
+        keep += held
+        if plan.route == "one_pass":
+            full += (int(cost_limits.get("genes_all_groups_mb")) << 20) * 4     # the pass's sums and its block
+        boxes = len(r.rows) * (groups if r.boxes == "group_genes" else 1)
+    reply = 8 * boxes * (len(group_boxes.STATS) + r.bins + 2 * r.extremes)
     full += reply + 8 * 65_536 * 2                     # the select's counts (binning.SELECT_BUCKETS) and the reply
     keep += reply
     return full, min(keep, full)
