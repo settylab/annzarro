@@ -79,7 +79,7 @@ The Load Panel Set dialog.
 - The **Download** button on each card saves that stored panel set as a `.json` file, exactly as the
   server holds it. You can download every set you can see, including those that belong to someone
   else and are locked against changes.
-- **Upload file** (7) adds a panel set from a JSON file (also the panel-set files offered for
+- **Upload file** (7) adds a panel set from a JSON file (**Paste link** beside it takes the file's text instead: paste it and it shows the same card, see {ref}`open-link-in-app`) (also the panel-set files offered for
   download in these docs). The chosen file gets a card with the same Load button, icons and badge;
   using one of them imports the file as a saved panel set on the server and loads it.
 
