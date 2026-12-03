@@ -86,6 +86,17 @@ def _sparse_group_shape(group: h5py.Group):
     return None
 
 
+def _length(obj) -> int:
+    """Length of an array-like member: a dataset's first dimension, or for an encoded group (a nullable array that anndata
+    writes as ``values`` + ``mask``, or a categorical's ``codes``) the length of its ``values``."""
+    if isinstance(obj, h5py.Group):
+        for child in ("values", "codes"):
+            if child in obj:
+                return int(obj[child].shape[0])
+        raise ValueError("cannot take the length of the %r group (no values or codes)" % obj.name)
+    return int(obj.shape[0])
+
+
 def _check_range(indices: np.ndarray, size: int, axis_name: str):
     if indices.size and (indices[0] < 0 or indices[-1] >= size):
         bad = indices[0] if indices[0] < 0 else indices[-1]
@@ -288,10 +299,10 @@ def _category_total(f: h5py.File, obj) -> Optional[int]:
     """Number of categories of a categorical column, from its shape; or None."""
     if isinstance(obj, h5py.Group):
         if "codes" in obj and "categories" in obj:
-            return int(obj["categories"].shape[0])
+            return _length(obj["categories"])
         return None
     ref = obj.attrs.get("categories")
-    return int(f[ref].shape[0]) if isinstance(ref, h5py.Reference) else None
+    return _length(f[ref]) if isinstance(ref, h5py.Reference) else None
 
 
 def _column(f: h5py.File, obj, indices=None) -> Tuple[np.ndarray, Optional[list]]:
@@ -471,7 +482,7 @@ class h5adReader(CacheSettings):
                 if enc == "categorical" or "codes" in obj:
                     col_type = "categorical"
                     if "categories" in obj:
-                        n_categories = int(obj["categories"].shape[0])
+                        n_categories = _length(obj["categories"])
                 elif enc:
                     col_type = enc
                 else:
