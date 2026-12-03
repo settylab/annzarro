@@ -207,10 +207,15 @@ test('a stored 3D drawn in 2D over the bar cap: the controls that act in 2D are 
 
 test('the strip legend controls say "There is no strip legend.", only when it is the strip legend that is missing', () => {
     assert.equal(WHY.noStripLegend, 'There is no strip legend.');
-    for (const id of ['strips', 'legendColumns', 'legendMax']) {
+    // Columns lays out the size legend's dots too (operator, 2026-12-02), so in dots it stays on without strips; Entries, at most is the strip legend's alone
+    for (const id of ['strips', 'legendMax']) {
         assert.equal(disabled('cell-gene', id, { mode: 'dots', colorStrips: 'none' }), WHY.noStripLegend, id);
     }
-    for (const id of ['legendColumns', 'legendMax']) assert.equal(disabled('cell-gene', id, { mode: 'dots', legend: { strips: false } }), WHY.noStripLegend, id);
+    assert.equal(disabled('cell-gene', 'legendMax', { mode: 'dots', legend: { strips: false } }), WHY.noStripLegend);
+    assert.equal(disabled('cell-gene', 'legendColumns', { mode: 'dots', colorStrips: 'none' }), '', 'the size legend uses the columns');
+    assert.equal(disabled('cell-gene', 'legendColumns', { mode: 'dots', legend: { strips: false } }), '');
+    assert.equal(disabled('cell-gene', 'legendColumns', { mode: 'dots', colorStrips: 'none', legend: { sizeLegend: false } }), WHY.noStripLegend, 'neither legend is drawn');
+    assert.equal(disabled('cell-gene', 'legendColumns', { mode: 'heatmap', colorStrips: 'none' }), WHY.noStripLegend, 'a heatmap has no size legend');
     // the Strip legend switch itself stays on while the strips are drawn, and the size legend's and color bar's switches stay on without strips
     assert.equal(disabled('cell-gene', 'strips', { mode: 'dots', legend: { strips: false } }), '');
     for (const id of ['sizeLegend', 'colorBar', 'legendSpace']) assert.equal(disabled('cell-gene', id, { mode: 'dots', colorStrips: 'none' }), '', id);

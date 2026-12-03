@@ -27,9 +27,9 @@ N_GENES = 4
 N_GROUPS = 6
 
 
-def _open_box(page, served, mode="box", **extra):
+def _open_box(page, served, mode="box", genes=N_GENES, **extra):
     configs = {P: _plot(cellAxis={"type": "obs", "key": "cell_type"}, sections=[{"source": S1, "rows": "genes"}], **{**extra, "mode": mode}),
-               S1: _sig(S1, "Markers", GENES[0:N_GENES])}
+               S1: _sig(S1, "Markers", GENES[0:genes])}
     _open(page, served, configs, open_ids=(P, S1))
     _drawn(page)
     until(page, "(s) => { const p = document.querySelector(s + ' .cgene-plot'); return !!p && !!p.data && p.data.some((t) => t.name === 'boxes' || t.name === 'violins'); }", TP)
@@ -138,7 +138,7 @@ def test_values_is_min_and_max_of_the_value_axis_only(page, served):
     page.click(f"{TP} .cgene-color-btn")
     page.wait_for_selector("[data-popover='color']")
     headings = page.evaluate("() => [...document.querySelectorAll(\"[data-popover='color'] details\")].filter((d) => !d.hidden).map((d) => d.querySelector('summary').textContent.trim())")
-    assert headings == ["Color range"], headings
+    assert headings == ["Value axis"], headings    # 0.8.3: the range is the value axis's, not a color range
     centre = page.locator("[data-popover='color'] [data-option='center']")
     assert not centre.is_visible()
     page.fill("[data-popover='color'] [data-option='max']", "9")
@@ -173,3 +173,66 @@ def test_download_csv_holds_the_numbers_of_the_hover(page, served):
     for line, text in zip(rows[1:], hover):
         median = float(next(part.split("Median ")[1].split(" ")[0] for part in text.replace("<br>", " · ").split(" · ") if part.startswith("Median ")))
         assert abs(float(line[7]) - median) < 5e-4 * max(1, abs(median)), (line, text)
+
+
+# ------------------------------------------------------------------ Values: the value axis's words, and a log scale for a box (0.8.3)
+
+VALUES = "[data-popover='color']"
+LOG = f"{VALUES} [data-option='valueLog']"
+LOG_WHY = f"{VALUES} .cgene-log-why"
+
+
+def _open_values(page):
+    page.click(f"{TP} .cgene-color-btn")
+    page.wait_for_selector(VALUES)
+
+
+def test_values_in_box_names_the_value_axis_and_not_a_color_range(page, served):
+    _open_box(page, served)
+    _open_values(page)
+    labels = page.evaluate("""(v) => ({ thumbs: [...document.querySelectorAll(v + " input[data-thumb]")].filter((i) => i.offsetParent !== null).map((i) => i.getAttribute('aria-label')),
+        reset: document.querySelector(v + " .az-range__reset").getAttribute('aria-label'), foot: document.querySelector(v + " .cgene-color-reset").textContent.trim() })""", VALUES)
+    assert labels["thumbs"] == ["Value minimum", "Value maximum"], labels
+    assert "value" in labels["reset"].lower() and "color" not in labels["reset"].lower(), labels
+    assert labels["foot"] == "Reset"
+
+
+# the first three genes of the fixture have a mean above 0 in every group; the fourth has a group where it is 0
+POSITIVE = 3
+
+
+def test_a_box_can_be_drawn_on_a_log_axis_and_a_link_carrying_it_restores(page, served):
+    _open_box(page, served, genes=POSITIVE)
+    _open_values(page)
+    assert not page.is_disabled(LOG), page.inner_text(LOG_WHY)
+    page.check(LOG)
+    _redrawn(page, "(p) => p.layout.yaxis.type === 'log'")
+    assert _config(page)["valueScale"] == "log"
+    page.uncheck(LOG)
+    _redrawn(page, "(p) => p.layout.yaxis.type !== 'log'")
+    assert _config(page).get("valueScale") is None
+    # a link that carries it opens on a log axis, with the box checked
+    _open_box(page, served, genes=POSITIVE, valueScale="log")
+    _redrawn(page, "(p) => p.layout.yaxis.type === 'log'")
+    _open_values(page)
+    assert page.is_checked(LOG)
+
+
+def test_a_log_scale_needs_values_above_zero_and_says_the_lowest_when_it_is_off(page, served):
+    # a gene that is 0 in a group, and a z-score (values below 0): the box is disabled with the reason, the plot stays linear, the stored choice stays
+    for extra, lowest in (({}, "0"), ({"scale": "z_groups"}, "-")):
+        _open_box(page, served, valueScale="log", **extra)
+        _redrawn(page, "(p) => p.layout.yaxis.type !== 'log'")
+        _open_values(page)
+        assert page.is_disabled(LOG) and not page.is_checked(LOG), extra
+        reason = page.inner_text(LOG_WHY)
+        assert reason.startswith("Log scale needs values above 0; these go down to " + lowest), reason
+        assert _config(page)["valueScale"] == "log", "kept, for when the data allows"
+
+
+def test_a_violin_has_no_log_scale_and_says_why(page, served):
+    _open_box(page, served, mode="violin", genes=POSITIVE, valueScale="log")
+    _redrawn(page, "(p) => p.layout.yaxis.type !== 'log'")
+    _open_values(page)
+    assert page.is_disabled(LOG)
+    assert "use Box for a log axis" in page.inner_text(LOG_WHY)

@@ -326,7 +326,10 @@ test('axis lines, tick marks and the count plot\'s axis titles, tick labels, zer
     assert.equal(cg.xaxis.showline, true);
     assert.equal(cg.xaxis.linecolor, '#ff0000');
     assert.equal(cg.yaxis.linewidth, 2);
-    assert.equal(cg.yaxis.ticks, 'outside');
+    assert.notEqual(cg.yaxis.ticks, '', "on: the builder's tick colour makes Plotly draw them, so none is asked for");
+    assert.equal(cg.yaxis.tickcolor, '#ff0000', "the axis colour is the ticks'");
+    assert.equal(cellGene({ look: { tickMarks: false } }).figure.layout.yaxis.ticks, '', 'off: none');
+    assert.equal(cellGene({}).figure.layout.yaxis.ticks, undefined, 'unset: what the builder draws');
     const cc = count({ look: { axisTitles: false, tickLabels: false, zeroLines: false, tickCount: 4 } }).figure.layout;
     assert.equal(cc.yaxis.title.text, '');
     assert.equal(cc.yaxis.showticklabels, false);
@@ -342,7 +345,7 @@ test('presets: Publication and Bare set the look of the kind; Default puts every
     assert.equal(pub.titles.plot, 'Kept');
     const bare = S.applyPreset({}, 'bare', CG);
     assert.deepEqual(bare.legend, { colorBar: false, sizeLegend: false, strips: false }, 'the Cell-Gene legends are off');
-    assert.equal(bare.look, undefined, 'no grid is already the Cell-Gene default');
+    assert.deepEqual(bare.look, { tickMarks: false }, 'no grid is already the Cell-Gene default; Bare also switches its tick marks off, which are on by default in 2D');
     assert.deepEqual(S.applyPreset(pub, 'default', CC), { titles: { plot: 'Kept' } });
 });
 

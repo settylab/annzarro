@@ -254,7 +254,7 @@ the box (the rule of matplotlib, seaborn and scanpy); values beyond are drawn as
 numpy's and pandas'. A plot draws at most 20,000 outlier points, the most extreme of each box first; the status strip then says **Outliers capped**,
 and the hover still counts them all. Groups or genes with no value are left out of a box and counted in its hover (`48 of 50 groups`).
 
-**Values ▾** is **Min** and **Max** of the value axis only; a value outside is clipped by the axis, not removed from its box. In **Plot Options**, **Boxes**
+**Values ▾** is the **Value axis** only: its **Min** and **Max** (a value outside is clipped by the axis, not removed from its box) and, for a Box, a **Log scale**. A log axis needs every value drawn to be above 0; when it is not (a z-score, or a gene that is 0 in a group) the box is greyed with the lowest value, the plot stays linear and your choice is kept for when the data allows. A Violin has none: its shape is a density in linear values. The quartiles, whiskers and outliers of a Box are order statistics, so on a log axis they are exactly where they are on a linear one, and a Min at or below 0 is the data's on a log axis. In **Plot Options**, **Boxes**
 (**Violins**) holds **Whiskers** (**1.5 × IQR** or **Min to max**), **Points** (**Outliers**, **All values**, **None**), **Box width**, **Fill opacity**, **Box color**
 (greyed under Group, over genes, where each box has its group's colour) and, in Violin, **Inner box**. **Value axis title** is in Axes, and **Group legend**
 in Legend draws the groups' colours for Group, over genes. Fields that do not apply are greyed with their reason: the colour bar, strips and totals are not drawn,

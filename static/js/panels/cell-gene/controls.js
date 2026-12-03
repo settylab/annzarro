@@ -134,6 +134,10 @@ export function pickLayer({ datasetLayers, kinds, stat, preferred }) {
 // ================================================================================================ the control grid
 
 function options(D, select, list) {
+    // a repaint that changes nothing leaves the select alone: an open or hovered native select is served by the main thread, and a rebuilt one closes
+    const sig = JSON.stringify(list.map((o) => [o.value, o.label, o.title || '', !!o.disabled, !!o.lapsed]));
+    if (_listed.get(select) === sig) return;
+    _listed.set(select, sig);
     D.clear(select);
     for (const o of list) {
         const opt = D.el('option', { value: o.value, text: o.label, title: o.title || undefined, class: o.lapsed ? 'cgene-lapsed' : undefined });
@@ -141,6 +145,7 @@ function options(D, select, list) {
         select.appendChild(opt);
     }
 }
+const _listed = new WeakMap();      // select -> the signature of the list it holds
 
 /**
  * One measure's row (aggregation-unify-080.md 5.1.1): `Color [logged ▾] [x̄]`. The layer it is read on (hidden for Cell
@@ -193,8 +198,8 @@ function measureRow(D, which, label, on) {
     function paint(m) {
         held = m;
         options(D, layer, m.layers);
-        layer.hidden = !m.layers.length;
-        if (m.layers.length) layer.value = m.layer;
+        if (layer.hidden !== !m.layers.length) layer.hidden = !m.layers.length;
+        if (m.layers.length && layer.value !== m.layer) layer.value = m.layer;
         button.update();
         button.repaintFields();
     }
@@ -302,31 +307,30 @@ export function createControls({ D, model, on, sections, addGenes }) {
         const m = model();
         const type = typeShown || (m.axis ? m.axis.type : 'obs');
         axisType.value = type;
-        D.clear(axisKey);
         const chosen = m.axis && m.axis.type === type ? m.axis.key : '';
-        if (!chosen) axisKey.appendChild(el('option', { value: '', text: 'Choose…' }));
+        const list = [];
+        if (!chosen) list.push({ value: '', label: 'Choose…' });
         if (type === 'obs') {
-            for (const c of m.choices.obs) axisKey.appendChild(el('option', { value: c, text: c }));
+            for (const c of m.choices.obs) list.push({ value: c, label: c });
         } else {
             for (const g of m.choices.groupings) {
-                const o = el('option', { value: g.id, text: g.open === false ? VOCABULARY.aggregation.groupingEntry.closed(g.title) : g.title, title: g.reason || undefined });
-                if (g.disabled) o.disabled = true;
-                axisKey.appendChild(o);
+                list.push({ value: g.id, label: g.open === false ? VOCABULARY.aggregation.groupingEntry.closed(g.title) : g.title, title: g.reason || '', disabled: !!g.disabled });
             }
-            axisKey.appendChild(el('option', { value: NEW_GROUPING, text: VOCABULARY.aggregation.groupingEntry.newGrouping }));
+            list.push({ value: NEW_GROUPING, label: VOCABULARY.aggregation.groupingEntry.newGrouping });
         }
-        if (chosen && ![...axisKey.options].some((o) => o.value === chosen)) {
+        if (chosen && !list.some((o) => o.value === chosen)) {
             // a grouping that is gone is named by the title it had; a column the dataset lacks keeps its own words
             const held = type === 'obs' ? `${chosen} (not in this dataset)` : VOCABULARY.aggregation.groupingEntry.deleted((m.axis && m.axis.label) || chosen);
-            axisKey.insertBefore(el('option', { value: chosen, text: held }), axisKey.firstChild);
+            list.unshift({ value: chosen, label: held });
         }
-        axisKey.value = chosen;
+        options(D, axisKey, list);
+        if (axisKey.value !== chosen) axisKey.value = chosen;
     }
 
     function paint() {
         const m = model();
         paintKeys();
-        mode.value = m.mode;
+        if (mode.value !== m.mode) mode.value = m.mode;
         // Box and Violin: what a box holds, and Color is the Value (the same stored `color`)
         const distribution = isDistributionMode(m.mode);
         arrangementField.hidden = !distribution;

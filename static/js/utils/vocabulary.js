@@ -143,6 +143,16 @@ const cellGene = Object.freeze({
             points: 'Points', pointsChoice: Object.freeze({ outliers: 'Outliers', all: 'All values', none: 'None' }),
             width: 'Box width (fraction of the cell)', opacity: 'Fill opacity', color: 'Box color', inner: 'Inner box',
             valueTitle: 'Value axis title', groupLegend: 'Group legend',
+            /** Values ▾ in Box and Violin (0.8.3): the range is the value axis's, and the axis can be logarithmic (a box only). */
+            values: Object.freeze({
+                heading: 'Value axis', what: 'Value', min: 'Value minimum', max: 'Value maximum',
+                undoMin: 'value minimum', undoMax: 'value maximum', undoRange: 'value range to auto', undoLog: (on) => (on ? 'log scale' : 'linear scale'),
+                reset: 'Reset', resetHelp: 'The value axis goes back to its automatic range and a linear scale.',
+                log: 'Log scale',
+                logNeedsPositive: (lowest) => `Log scale needs values above 0; these go down to ${fmt(lowest)}.`,
+                logNotViolin: "A violin's shape is a density in linear values; use Box for a log axis.",
+                logMinIgnored: 'Min is not used on a log axis: it needs values above 0.'
+            }),
             why: Object.freeze({
                 notDrawn: 'Not drawn in Box and Violin.',
                 violinPoints: 'A violin draws no points.',
