@@ -566,8 +566,9 @@ const SubsetControl = (function() {
         if (!verdict.ask) return null;
         const subsample = subsampleSize({ eligible: _eligible || after, after, before: _before, kept: _keptSize(), defaults: reply.defaults,
             largeThreshold: threshold, maxCells: _maxCells(threshold) });
-        const words = growthWords({ after, subsample, oldName: '' });
-        const lines = growthLines({ name: '', before: _before, after, largeThreshold: threshold, estimate: _estimate(after), memory }).slice(1);
+        const total = _eligible || _nTotal;
+        const words = growthWords({ after, total, subsample, oldName: '' });
+        const lines = growthLines({ name: '', before: _before, after, total, largeThreshold: threshold, estimate: _estimate(after), memory }).slice(1);
         return { after, subsample, words, memory,
             lead: primaryChoice({ after, largeThreshold: threshold, memory, subsample }),
             text: [`You see ${fmt(_before)} cells now.`, ...lines].join(' ') };

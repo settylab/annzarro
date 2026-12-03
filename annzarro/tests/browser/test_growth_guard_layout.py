@@ -74,7 +74,7 @@ def test_a_long_dataset_name_stays_inside_the_question(stores, width, scheme):
         q = _question(page)
         assert q["title"] == "Load 2,000 cells?", q
         g = page.evaluate(GEOMETRY)
-        assert [b["text"] for b in g["buttons"]][:2] == ["Load all 2,000 cells", "Load 600 cells"], g
+        assert [b["text"] for b in g["buttons"]][:2] == ["Load all 2,000 cells", "Load 1,000 cells"], g
         for b in g["buttons"]:
             assert b["inside"], f"a button lies outside the notice: {b} in {g['notice']}"
             assert not b["clipped"], f"a button's text is cut: {b}"

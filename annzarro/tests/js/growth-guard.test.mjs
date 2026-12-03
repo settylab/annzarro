@@ -15,7 +15,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const load = (rel) => import(pathToFileURL(path.resolve(__dirname, "../../../static/js", rel)).href);
 
 const {
-  GROWTH_RATIO, ASK_ABOVE_CELLS, MEMORY_ASKS, growthVerdict, subsampleSize, roundDownNice, primaryChoice, loadAllDisabled,
+  GROWTH_RATIO, ASK_ABOVE_CELLS, MEMORY_ASKS, growthVerdict, subsampleSize, nearSize, SUBSAMPLE_FLOOR, primaryChoice, loadAllDisabled,
   growthLines, growthWords
 } = await load("utils/growth-guard.js");
 
@@ -83,24 +83,41 @@ test("the server's threshold is the line when known; the constant when not", () 
   assert.equal(growthVerdict({ before: 100000, after: 190000, largeThreshold: 1e9, defaults: {}, memory: ok }).ask, false);
 });
 
-test("roundDownNice keeps one significant digit", () => {
-  assert.deepEqual([20000, 300000, 123456, 99999, 7, 0, -3, NaN].map(roundDownNice), [20000, 300000, 100000, 90000, 7, 0, 0, 0]);
+test("nearSize: the smallest 1-2-5 number at or above the cells seen now, never below the floor", () => {
+  assert.equal(SUBSAMPLE_FLOOR, 1000);
+  assert.deepEqual([8090, 3000, 20000, 1200, 1000, 50, 0, 999999].map(nearSize), [10000, 5000, 20000, 2000, 1000, 1000, 1000, 1000000]);
 });
 
-test("the subsample: the kept number; else the default size or the cells seen now, whichever is larger; capped", () => {
+test("the subsample: the kept number, else the round size near the cells seen now, else the default size; capped; the first below `after` wins", () => {
   const common = { defaults: DEFAULTS, largeThreshold: LARGE, maxCells: Infinity, eligible: 5000000, after: 5000000 };
-  assert.equal(subsampleSize({ ...common, before: 20000, kept: undefined }), 100000, "20,000 seen: the server's default size");
-  assert.equal(subsampleSize({ ...common, before: 300000, kept: undefined }), 300000, "300,000 seen: as many");
+  assert.equal(subsampleSize({ ...common, before: 20000, kept: undefined }), 20000, "20,000 seen: as many (was the server's default size, 100,000)");
+  assert.equal(subsampleSize({ ...common, before: 300000, kept: undefined }), 500000, "300,000 seen: the round size above it (was 300,000)");
   assert.equal(subsampleSize({ ...common, before: 20000, kept: 50000 }), 50000, "a number kept by hand");
-  assert.equal(subsampleSize({ ...common, before: 20000, kept: "all" }), 100000, "all is not a number to subsample to");
+  assert.equal(subsampleSize({ ...common, before: 20000, kept: "all" }), 20000, "all is not a number to subsample to (was the default size)");
   assert.equal(subsampleSize({ ...common, before: 3000000, kept: undefined }), LARGE, "never past the large-plot threshold");
   assert.equal(subsampleSize({ ...common, before: 20000, kept: 400000, maxCells: 250000 }), 250000, "never past what memory lets through");
   assert.equal(subsampleSize({ ...common, before: 20000, kept: 400000, eligible: 150000 }), 150000, "never more than the cells that pass the filter");
 });
 
+test("the subsample, the reported cases (amendment 1)", () => {
+  const BIG = 95624334;
+  const row = (o) => subsampleSize({ largeThreshold: 1000000, maxCells: Infinity, ...o });
+  assert.equal(row({ before: 8090, after: 1000000, eligible: BIG, kept: undefined, defaults: { size: 1000000 } }), 10000, "the report: the server's size is the question, a smaller one is offered");
+  assert.equal(row({ before: 8090, after: 1000000, eligible: BIG, kept: 1000000, defaults: { size: 100000 } }), 10000, "a kept size that is not below `after` drops out");
+  assert.equal(row({ before: 50, after: 1000000, eligible: BIG, kept: undefined, defaults: { size: 1000000 } }), 1000, "a tiny count offers the floor");
+  assert.equal(row({ before: 100000, after: BIG, eligible: BIG, kept: 50000, defaults: { size: 100000 } }), 50000, "kept first");
+  assert.equal(row({ before: 100000, after: BIG, eligible: BIG, kept: undefined, defaults: { size: 100000 } }), 100000);
+  assert.equal(row({ before: 900000, after: 1200000, eligible: 1200000, kept: "all", defaults: { size: 100000 } }), 1000000, "just under `after`: a regular plot");
+  assert.equal(row({ before: 300000, after: 450000, eligible: 450000, kept: "all", defaults: { size: 100000 } }), 100000, "near (500,000) is not below `after`: the default size");
+  assert.equal(row({ before: 8090, after: 1000000, eligible: BIG, kept: undefined, defaults: { size: 1000000 }, maxCells: 4000 }), 4000, "the memory cap");
+  assert.equal(row({ before: 8090, after: 300000, eligible: 9000, kept: "all", defaults: { size: 100000 } }), 9000, "the cap by eligible");
+  assert.equal(row({ before: 8090, after: 9000, eligible: 9000, kept: "all", defaults: { size: 100000 } }), null, "nothing smaller than loading all");
+  assert.equal(row({ before: 8090, after: 1000000, eligible: BIG, kept: undefined, defaults: { size: 1000000 }, maxCells: 0 }), null, "nothing fits");
+});
+
 test("no subsample is offered when it would not be smaller, or nothing fits", () => {
   const common = { defaults: DEFAULTS, largeThreshold: LARGE, maxCells: Infinity, before: 20000 };
-  assert.equal(subsampleSize({ ...common, eligible: 90000, after: 90000, kept: undefined }), null, "S equals what loads all");
+  assert.equal(subsampleSize({ ...common, eligible: 20000, after: 20000, kept: undefined }), null, "every candidate is capped to what loads all (was: 90,000 cells seen at 20,000, now a smaller round size is offered)");
   assert.equal(subsampleSize({ ...common, eligible: 5e6, after: 5e6, kept: undefined, maxCells: 0 }), null, "maxSubsetCells is 0");
 });
 
@@ -146,4 +163,14 @@ test("the words of the question: switch buttons, dialog buttons, the tick box", 
   assert.equal(w.tick, "Don't ask again in this session");
   assert.match(w.subsampleTitle, /reproducible random subset; change it any time from the subset badge/);
   assert.equal(growthWords({ after: 9, subsample: null, oldName: "x" }).loadSubsample, null, "no subsample, no button");
+});
+
+test("a server's own sample size is not 'all': the buttons and the first line say so (amendment 1)", () => {
+  const w = growthWords({ after: 1000000, total: 95624334, subsample: 10000, oldName: "Marrow" });
+  assert.equal(w.loadAll, "Load 1,000,000 cells");
+  assert.equal(w.loadSubsample, "Load 10,000 cells");
+  assert.equal(growthWords({ after: 2000, total: 2000, subsample: null, oldName: "x" }).loadAll, "Load all 2,000 cells");
+  const lines = growthLines({ name: "B", before: 8090, after: 1000000, total: 95624334, largeThreshold: LARGE, losses: [], estimate: null, memory: ok });
+  assert.equal(lines[0], "B would show 1,000,000 of 95,624,334 cells; you see 8,090 now.");
+  assert.equal(growthLines({ name: "B", before: 8090, after: 2000, total: 2000, largeThreshold: LARGE, losses: [], estimate: null, memory: ok })[0], "B would show 2,000 cells; you see 8,090 now.");
 });

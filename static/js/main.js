@@ -2869,7 +2869,7 @@ const App = (function() {
                 if (verdict.ask) {
                     const subsample = subsampleSize({ eligible: eligible ?? after, after, before, kept: intent.size, defaults, largeThreshold: large,
                         maxCells: maxSubsetCells(eligible ?? after, large) });
-                    const choice = await _askGrowth({ name, before, after, large, losses, memory, nObs, subsample });
+                    const choice = await _askGrowth({ name, before, after, total: eligible ?? nObs, large, losses, memory, nObs, subsample });
                     if (choice === null) return { cancelled: true };
                     if (choice.pick === 'subsample') {
                         const seed = defaults && Number.isInteger(defaults.seed) ? defaults.seed : 0;
@@ -2903,14 +2903,14 @@ const App = (function() {
     /**
      * The growth question of a switch: `{pick: 'all'|'subsample', size?, skipRatio}`, or null (Stay, or the question closed). @private
      */
-    async function _askGrowth({ name, before, after, large, losses, memory, nObs, subsample }) {
+    async function _askGrowth({ name, before, after, total, large, losses, memory, nObs, subsample }) {
         const oldPath = _labelOf(DataManager.getCurrentDataset() || '');
         // a path can be long: the question names a dataset by its file name, cut in the middle, and the button's tooltip has the whole path
         const shortOf = (label) => truncateDatasetLabel(basename(label), GROWTH_NAME_CHARS, (text) => text.length);
         const oldName = oldPath ? shortOf(oldPath) : 'this dataset';
-        const words = growthWords({ after, subsample, oldName });
+        const words = growthWords({ after, total, subsample, oldName });
         const estimate = estimateLoad(after, { nTotal: nObs || after, threshold: large });
-        const message = growthLines({ name: shortOf(name), before, after, largeThreshold: large, losses, estimate, memory }).join(' ');
+        const message = growthLines({ name: shortOf(name), before, after, total, largeThreshold: large, losses, estimate, memory }).join(' ');
         const lead = primaryChoice({ after, largeThreshold: large, memory, subsample });
         const actions = [
             { key: 'all', label: words.loadAll, primary: lead === 'all', disabled: loadAllDisabled(memory) },
