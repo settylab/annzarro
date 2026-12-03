@@ -1,4 +1,5 @@
 import { readsTableSource, isTableSetting } from '../utils/cell-table-source.js';
+import { THEME_EVENT } from '../utils/theme.js';
 import { legacyFont } from '../utils/fonts.js';
 import { pinLayers } from '../utils/score-source.js';
 import { shownHoverInfo } from './plot-utilities/hover-columns.js';
@@ -249,6 +250,10 @@ const CellPlotPanel = (function() {
             };
             document.addEventListener('annzarro:panels-changed', panelsChangedHandler);
             handleFocusedCellChanged.panelsChanged = panelsChangedHandler;
+            // the "not in" grey of a table colour is the theme's: the app theme switching reads it again
+            const themeHandler = () => { if (_plotContainer && _data && readsTableSource(_settings)) refreshPlot().catch(() => {}); };
+            window.addEventListener(THEME_EVENT, themeHandler);
+            handleFocusedCellChanged.themeChanged = themeHandler;
             
             // Store handlers so they can be removed during cleanup
             handleFocusedCellChanged.eventHandler = focusedCellChangedHandler;
@@ -469,6 +474,7 @@ const CellPlotPanel = (function() {
             if (handleFocusedGeneChanged.eventHandler) {
                 document.removeEventListener('focusedGeneChanged', handleFocusedGeneChanged.eventHandler);
             }
+            if (handleFocusedCellChanged.themeChanged) window.removeEventListener(THEME_EVENT, handleFocusedCellChanged.themeChanged);
             if (handleFocusedCellChanged.panelsChanged) {
                 document.removeEventListener('annzarro:panels-changed', handleFocusedCellChanged.panelsChanged);
             }
