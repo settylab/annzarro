@@ -858,3 +858,18 @@ test('the size legend\'s controls are off in 3D, which draws no size legend, and
     }
     assert.equal(fieldsOf('cell-gene').find((f) => f.id === 'legendDotMin').dflt, 4);
 });
+
+test('the size legend\'s dots: count, spacing and orientation reach the drawing; absent or out of range, nothing does', () => {
+    const { model } = compose({ legend: { sizeCount: 3, sizeSpacing: 'round', sizeOrientation: 'horizontal' } });
+    assert.equal(model.size.legendCount, 3);
+    assert.equal(model.size.legendSpacing, 'round');
+    assert.equal(model.size.legendOrientation, 'horizontal');
+    for (const legend of [{}, { sizeCount: 1 }, { sizeCount: 11 }, { sizeCount: 'five' }, { sizeCount: 2.5 },
+        { sizeSpacing: 'value', sizeOrientation: 'vertical' }, { sizeSpacing: 'log', sizeOrientation: 'diagonal' }]) {
+        const m = compose({ legend }).model;
+        for (const key of ['legendCount', 'legendSpacing', 'legendOrientation']) assert.ok(!(key in m.size), `${JSON.stringify(legend)}: ${key}`);
+    }
+    model.pixels = { width: 900, height: 900 };
+    const legend = one(D.buildFigure(model, LIGHT), 'size legend');
+    assert.equal(legend.textposition, 'bottom center');
+});

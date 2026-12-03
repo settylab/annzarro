@@ -325,6 +325,69 @@ function legendStart(lo, hi, smallest, largest, minPx) {
     return lo + ((minPx - smallest) / (largest - smallest)) * (hi - lo);
 }
 
+/** The steps Round values takes, times a power of ten (design cellgene-box-legend-083 B.2). */
+const ROUND_STEPS = [1, 2, 2.5, 5];
+
+/**
+ * The values of a size legend's dots (design cellgene-box-legend-083 B.2), from `start` (legendStart's) to `hi`:
+ *  - `value`: `count` values in equal steps of the value, ends included;
+ *  - `area`: `count` values whose dots' areas are in equal steps (a diameter is a straight line in the value, so the
+ *    squared diameters are), ends included;
+ *  - `round`: the multiples of a step from {1, 2, 2.5, 5} x 10^k inside the range, the step whose number of multiples
+ *    is nearest `count` (a tie: the fewer dots), at least two; the range's ends only when round themselves.
+ * @param {{lo: number, hi: number, start: number, dStart: number, dHi: number, count: number, spacing?: string}} o -
+ *   `dStart`, `dHi`: the drawn diameters at `start` and `hi`
+ * @returns {number[]}
+ */
+// export-unused-ok: draw.js's size legend uses it; exported for the Node test (cell-gene-draw.test.mjs)
+export function sizeLegendValues({ hi, start, dStart, dHi, count, spacing = 'value' }) {
+    if (!(hi > start)) return [hi];
+    const n = Math.max(2, count);
+    if (spacing === 'round') {
+        const rounded = roundValues(start, hi, n);
+        if (rounded) return rounded;
+    }
+    if (spacing === 'area' && dHi > dStart) {
+        const span = dHi * dHi - dStart * dStart;
+        return Array.from({ length: n }, (_, j) => {
+            if (j === 0) return start;
+            if (j === n - 1) return hi;
+            const d = Math.sqrt(dStart * dStart + (span * j) / (n - 1));
+            return start + ((d - dStart) / (dHi - dStart)) * (hi - start);
+        });
+    }
+    return Array.from({ length: n }, (_, j) => start + ((hi - start) * j) / (n - 1));
+}
+
+/** Round values (sizeLegendValues): the multiples of the best step, or null when no step has two inside the range. */
+function roundValues(start, hi, want) {
+    let best = null;
+    const k0 = Math.floor(Math.log10(hi - start));
+    for (let k = k0 - 3; k <= k0 + 1; k++) {
+        for (const m of ROUND_STEPS) {
+            const step = m * 10 ** k;
+            const first = Math.ceil(start / step - 1e-9);
+            const last = Math.floor(hi / step + 1e-9);
+            const n = last - first + 1;
+            if (n < 2) continue;
+            const miss = Math.abs(n - want);
+            // the nearest count; on a tie the fewer dots (the larger step)
+            if (!best || miss < best.miss || (miss === best.miss && step > best.step)) best = { step, first, n, miss, m, k };
+        }
+    }
+    if (!best) return null;
+    // as many decimals as the step has, so 0.1 * 3 is written 0.3 and not 0.30000000000000004
+    const digits = Math.max(0, -best.k + (best.m === 2.5 ? 1 : 0));
+    return Array.from({ length: best.n }, (_, j) => Number(((best.first + j) * best.step).toFixed(digits)) + 0);
+}
+
+/** `count` of `list`, evenly picked, both ends kept (the room holds fewer dots than asked for). */
+function keepEnds(list, count) {
+    if (list.length <= count) return list;
+    if (count < 2) return [list[list.length - 1]];
+    return Array.from({ length: count }, (_, j) => list[Math.round((j * (list.length - 1)) / (count - 1))]);
+}
+
 /** A dot's diameter in px for a value on a size legend's range (dot_min to dot_max). */
 function diameterOf(v, lo, hi, smallest, largest) {
     if (!(hi > lo)) return (smallest + largest) / 2;
@@ -510,6 +573,8 @@ function legendStack(model, P, dots, th, keepMin = true) {
     const slots = items.map(() => base);
     const cap = Math.max(1, (model.legendLayout && model.legendLayout.max) || Infinity);
     const wants = items.map((it) => {
+        // a size legend with a set count asks for its dots' lines and its title (design B.2 "Count and room")
+        if (it.kind === 'size') return sizeWant(model, P.size.find((k) => k.key === it.key), plotPx, total);
         if (it.kind !== 'strip') return 0;
         const lines = Math.min(strips[it.index].legend.length, cap);
         return Math.min(total, (lines * LEGEND_LINE_PX + TITLE_LINES * LEGEND_LINE_PX + 4) / plotPx / LEGEND_SLOT_FILL);
@@ -539,6 +604,17 @@ function legendStack(model, P, dots, th, keepMin = true) {
         it.px = it.height * plotPx;
     });
     return items;
+}
+
+/** The share of the column a size legend with a set count asks for (0: none, the equal share): its dots and title. */
+function sizeWant(model, k, plotPx, total) {
+    const count = model.size.legendCount;
+    if (!(count >= 2) || !k) return 0;
+    const titleLines = Math.min(TITLE_LINES, (k.lines && k.lines.length) || 1);
+    const dotsPx = model.size.legendOrientation === 'horizontal'
+        ? Math.max(REFERENCE_LINE_PX, (model.size.largest || LARGEST_DOT)) + REFERENCE_LINE_PX
+        : count * REFERENCE_LINE_PX;
+    return Math.min(total, (dotsPx + titleLines * TITLE_LINE_PX + 4) / plotPx / LEGEND_SLOT_FILL);
 }
 
 const barOf = (stack, key) => stack.find((it) => it.kind === 'bar' && it.key === key);
@@ -577,6 +653,7 @@ function colourBar(entry, lines, th) {
  * title.
  */
 function sizeLegendParts(model, k, entry, n, th) {
+    if (model.size.legendOrientation === 'horizontal') return sizeLegendRow(model, k, entry, n, th);
     const { smallest = SMALLEST_DOT, largest = LARGEST_DOT } = model.size;
     const axisId = n + 2;
     const plotPx = Math.max(((model.pixels && model.pixels.height) || DEFAULT_HEIGHT) - 20, 1);
@@ -598,8 +675,14 @@ function sizeLegendParts(model, k, entry, n, th) {
     // one the eye reads, so that is the one that must be visible
     const start = legendStart(k.lo, k.hi, drawn.smallest, drawn.largest, (model.size.legendMin > 0 ? model.size.legendMin : LEGEND_DOT_MIN));
     const collapsed = !(k.hi > start);                      // the range's dots are all too small for the legend's smallest: its one entry is the end
-    const count = collapsed ? 1 : sized ? Math.max(2, Math.min(REFERENCE_DOTS, Math.floor(roomOf(lines) / linePx))) : REFERENCE_DOTS;
-    const refs = collapsed ? [k.hi] : Array.from({ length: count }, (_, j) => start + ((k.hi - start) * j) / (count - 1));
+    // Size legend dots (legendCount): asked for, else up to REFERENCE_DOTS; as many as the slot holds, at least two
+    const asked = model.size.legendCount >= 2 ? model.size.legendCount : REFERENCE_DOTS;
+    const fit = sized ? Math.max(2, Math.floor(roomOf(lines) / linePx)) : Infinity;
+    const refs = collapsed ? [k.hi] : keepEnds(sizeLegendValues({
+        lo: k.lo, hi: k.hi, start, count: Math.min(asked, fit), spacing: model.size.legendSpacing,
+        dStart: diameterOf(start, k.lo, k.hi, drawn.smallest, drawn.largest), dHi: drawn.largest
+    }), fit);
+    const count = refs.length;
     const trace = {
         type: 'scatter', mode: 'markers+text', name: 'size legend', hoverinfo: 'skip', showlegend: false,
         xaxis: `x${axisId}`, yaxis: `y${axisId}`,
@@ -616,6 +699,75 @@ function sizeLegendParts(model, k, entry, n, th) {
         align: 'left', text: fitted.text, font: { color: th.textColor }, ...(fitted.full ? { hovertext: esc(fitted.full), captureevents: true } : {})
     };
     // the scale the dots are drawn at, on the title's last line
+    const note = noted ? {
+        name: 'size legend scale', xref: 'paper', yref: 'paper', x: entry.x, y: entry.top - (titleLines * TITLE_LINE_PX) / plotPx,
+        xanchor: 'left', yanchor: 'top', showarrow: false, align: 'left', text: esc(W.legendScaled(scale)), font: { color: th.textColor }
+    } : null;
+    return { trace, axes, title, note };
+}
+
+/**
+ * The size legend of one key in one row (Size legend orientation: Horizontal; design B.2): the dots' centres on one line,
+ * the smallest on the left, each label centred under its dot, the title above. The pitch is the wider of the largest drawn
+ * dot plus 4 px and the widest label plus 6 px; the dots are drawn 1:N until the row fits the column's width and the slot's
+ * height (said under the title), and when the labels alone do not fit, fewer dots are drawn, both ends kept.
+ */
+function sizeLegendRow(model, k, entry, n, th) {
+    const { smallest = SMALLEST_DOT, largest = LARGEST_DOT } = model.size;
+    const axisId = n + 2;
+    const fontPx = th.fontSize || 12;
+    const plotPx = Math.max(((model.pixels && model.pixels.height) || DEFAULT_HEIGHT) - 20, 1);
+    const sized = !!model.pixels;
+    const slotPx = entry.height * plotPx;
+    const columnPx = sized && model.pixels.width > 0 ? Math.max(model.pixels.width - 20, 1) * (1 - entry.x - 0.01) : Infinity;
+    const most = sized ? Math.max(0, Math.min(TITLE_LINES, Math.floor((slotPx - 4 - 2 * REFERENCE_LINE_PX) / TITLE_LINE_PX))) : TITLE_LINES;
+    const fmtV = fmtOf(model.size.stat);
+    const labelPx = (v) => String(k.hi > k.lo ? fmtV(v) : fmtV(k.lo)).length * CHAR_EM * fontPx;
+    const asked = model.size.legendCount >= 2 ? model.size.legendCount : REFERENCE_DOTS;
+    const valuesAt = (drawn) => {
+        const start = legendStart(k.lo, k.hi, drawn.smallest, drawn.largest, (model.size.legendMin > 0 ? model.size.legendMin : LEGEND_DOT_MIN));
+        if (!(k.hi > start)) return [k.hi];
+        return sizeLegendValues({ lo: k.lo, hi: k.hi, start, count: asked, spacing: model.size.legendSpacing,
+            dStart: diameterOf(start, k.lo, k.hi, drawn.smallest, drawn.largest), dHi: drawn.largest });
+    };
+    // the scale: 1 while the largest dot and a label line fit under the title (with one line kept for it) and the row fits the column
+    const heightRoom = Math.max(slotPx - (most ? TITLE_LINE_PX + 4 : 0) - REFERENCE_LINE_PX, 1);
+    let scale = sized && largest > heightRoom ? Math.ceil(largest / heightRoom) : 1;
+    let refs = valuesAt({ smallest: smallest / scale, largest: largest / scale });
+    const widestLabel = () => refs.reduce((a, v) => Math.max(a, labelPx(v)), 0);
+    if (refs.length > 1 && Number.isFinite(columnPx)) {
+        const labelPitch = widestLabel() + 6;
+        while (refs.length * Math.max(largest / scale + 4, labelPitch) > columnPx && largest / scale + 4 > labelPitch) scale += 1;
+        refs = valuesAt({ smallest: smallest / scale, largest: largest / scale });
+        const fits = Math.max(2, Math.floor(columnPx / Math.max(largest / scale + 4, widestLabel() + 6)));
+        refs = keepEnds(refs, fits);
+    }
+    const drawn = { smallest: smallest / scale, largest: largest / scale };
+    const noted = scale > 1 && most > 0;
+    const fitted = fitTitle(k.lines, entry.chars, noted ? most - 1 : most);
+    const titleLines = fitted.text ? fitted.text.split('<br>').length : 0;
+    const lines = titleLines + (noted ? 1 : 0);
+    const titleRoom = sized ? (lines ? lines * TITLE_LINE_PX + 4 : 0) / plotPx : titleRoomOf(model, entry, fitted);
+    const pitch = Math.max(drawn.largest + 4, widestLabel() + 6);
+    const count = refs.length;
+    // x in units of the pitch, y in px: the row's centres on y = 0, the largest dot's top at the top of the dots' domain
+    const units = Number.isFinite(columnPx) ? Math.max(columnPx / pitch, count) : count;
+    const roomPx = Math.max((entry.height - titleRoom) * plotPx, drawn.largest + REFERENCE_LINE_PX);
+    const trace = {
+        type: 'scatter', mode: 'markers+text', name: 'size legend', hoverinfo: 'skip', showlegend: false,
+        xaxis: `x${axisId}`, yaxis: `y${axisId}`,
+        x: refs.map((_, j) => j), y: refs.map(() => 0),
+        text: refs.map((v) => (k.hi > k.lo ? fmtV(v) : fmtV(k.lo))), textposition: 'bottom center', cliponaxis: false,
+        marker: { size: refs.map((v) => diameterOf(v, k.lo, k.hi, drawn.smallest, drawn.largest)), color: th.axisColor, opacity: LEGEND_DOT_OPACITY * dotOpacityOf(model), line: model.outline ? { color: model.outline.color, width: model.outline.width } : { width: 0 } }
+    };
+    const axes = {
+        [`xaxis${axisId}`]: { domain: [entry.x + 0.01, 1], range: [-0.5, units - 0.5], visible: false, fixedrange: true },
+        [`yaxis${axisId}`]: { domain: [entry.top - entry.height, entry.top - titleRoom], range: [drawn.largest / 2 - roomPx, drawn.largest / 2], visible: false, fixedrange: true }
+    };
+    const title = {
+        xref: 'paper', yref: 'paper', x: entry.x, y: entry.top, xanchor: 'left', yanchor: 'top', showarrow: false,
+        align: 'left', text: fitted.text, font: { color: th.textColor }, ...(fitted.full ? { hovertext: esc(fitted.full), captureevents: true } : {})
+    };
     const note = noted ? {
         name: 'size legend scale', xref: 'paper', yref: 'paper', x: entry.x, y: entry.top - (titleLines * TITLE_LINE_PX) / plotPx,
         xanchor: 'left', yanchor: 'top', showarrow: false, align: 'left', text: esc(W.legendScaled(scale)), font: { color: th.textColor }

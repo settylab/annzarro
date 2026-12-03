@@ -12,6 +12,7 @@ import assert from 'node:assert/strict';
 const D = await import('../../../static/js/panels/cell-gene/draw.js');
 const { PLOT_PALETTES, GAP_COLOUR } = await import('../../../static/js/utils/plot-theme.js');
 const { VOCABULARY: V } = await import('../../../static/js/utils/vocabulary.js');
+const { CHAR_EM } = await import('../../../static/js/utils/scene-3d.js');
 
 const W = V.cellGene;
 const LIGHT = PLOT_PALETTES.light;
@@ -587,4 +588,141 @@ test('a legend scaled down to fit its slot starts at the first dot it DRAWS at t
     const off = at(1);
     assert.deepEqual(off.text, ['0', '1']);
     assert.ok(Number(two.text[0]) < Number(four.text[0]), 'the larger the minimum, the higher the first entry');
+});
+
+// --- the size legend's dots: count, spacing, orientation (design cellgene-box-legend-083 B, slice L1) ------------------
+
+const values = (o) => D.sizeLegendValues({ dStart: 4, dHi: 30, count: 5, spacing: 'value', ...o });
+const near = (a, b, tol = 1e-9) => a.length === b.length && a.every((v, i) => Math.abs(v - b[i]) <= tol * Math.max(1, Math.abs(b[i])));
+
+test('Round values: the design table, value for value', () => {
+    const table = [
+        [0.0345, 0.87, { 3: [0.25, 0.5, 0.75], 5: [0.2, 0.4, 0.6, 0.8], 8: [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8] }],
+        [0, 1, { 3: [0, 0.5, 1], 5: [0, 0.25, 0.5, 0.75, 1], 8: [0, 0.2, 0.4, 0.6, 0.8, 1] }],
+        [3, 1840, { 3: [500, 1000, 1500], 5: [500, 1000, 1500], 8: [250, 500, 750, 1000, 1250, 1500, 1750] }],
+        [-2.3, 4.1, { 3: [0, 2.5], 5: [-2, 0, 2, 4], 8: [-2, -1, 0, 1, 2, 3, 4] }],
+        [0.413, 0.418, { 3: [0.414, 0.416, 0.418], 5: [0.413, 0.414, 0.415, 0.416, 0.417, 0.418], 8: [0.413, 0.414, 0.415, 0.416, 0.417, 0.418] }]
+    ];
+    for (const [start, hi, byCount] of table) {
+        for (const [count, want] of Object.entries(byCount)) {
+            assert.deepEqual(values({ lo: start, hi, start, count: Number(count), spacing: 'round' }), want, `${start} to ${hi}, ${count}`);
+        }
+    }
+});
+
+test('Round values are multiples of one step inside the range, at least two', () => {
+    for (const [start, hi] of [[0.0345, 0.87], [3, 1840], [-2.3, 4.1], [0.413, 0.418], [1e-5, 3e-5], [12, 13]]) {
+        for (let count = 2; count <= 10; count++) {
+            const v = values({ lo: start, hi, start, count, spacing: 'round' });
+            assert.ok(v.length >= 2, `${start}..${hi} ${count}`);
+            assert.ok(v.every((x) => x >= start - 1e-12 && x <= hi + 1e-12));
+            const step = v[1] - v[0];
+            assert.ok(v.every((x, i) => Math.abs(x - v[0] - i * step) <= 1e-9 * Math.max(1, Math.abs(hi))), `${v}`);
+            assert.ok(v.every((x) => Math.abs(x / step - Math.round(x / step)) < 1e-6), `multiples of ${step}: ${v}`);
+        }
+    }
+});
+
+test('Even in value is today\'s rule; Even in area takes equal steps of the squared diameter, both ends kept', () => {
+    assert.ok(near(values({ lo: 0, hi: 0.87, start: 0.0345 }), [0.0345, 0.2434, 0.4523, 0.6611, 0.87], 1e-3));
+    const area = values({ lo: 0, hi: 0.87, start: 0.0345, spacing: 'area' });
+    assert.ok(near(area, [0.0345, 0.4007, 0.5937, 0.7433, 0.87], 1e-3), `${area}`);
+    assert.equal(area[0], 0.0345);
+    assert.equal(area[4], 0.87);
+    const d = area.map((v) => 4 + ((v - 0.0345) / (0.87 - 0.0345)) * 26);
+    const steps = d.slice(1).map((x, i) => x * x - d[i] * d[i]);
+    assert.ok(steps.every((s) => Math.abs(s - steps[0]) <= 1e-9 * steps[0]), `${steps}`);
+    for (let count = 2; count <= 10; count++) {
+        const v = values({ lo: 0, hi: 1, start: 0.1, count, spacing: 'area' });
+        assert.equal(v.length, count);
+        assert.equal(v[0], 0.1);
+        assert.equal(v[count - 1], 1);
+    }
+});
+
+/** A legend model of a size range 0 to 1 at a given height, with the settings of the three fields. */
+function countedModel(height, settings = {}) {
+    const m = legendModel({ smallest: 4, largest: 14 });
+    m.pixels = { width: 900, height };
+    Object.assign(m.size, settings);
+    return m;
+}
+
+test('a set count of 8 draws 8 in a tall plot; in a short one fewer, both ends kept', () => {
+    const tall = sizeLegend(D.buildFigure(countedModel(900, { legendCount: 8 }), LIGHT));
+    assert.equal(tall.text.length, 8);
+    assert.equal(tall.text[0], '0');
+    assert.equal(tall.text[7], '1');
+    const short = sizeLegend(D.buildFigure(countedModel(260, { legendCount: 8 }), LIGHT));
+    assert.ok(short.text.length < 8 && short.text.length >= 2, `${short.text}`);
+    assert.equal(short.text[0], '0');
+    assert.equal(short.text[short.text.length - 1], '1');
+    const three = sizeLegend(D.buildFigure(countedModel(900, { legendCount: 3 }), LIGHT));
+    assert.deepEqual(three.text, ['0', '0.5', '1']);
+});
+
+test('a set count asks the legend column for room: the size legend\'s slot grows, the colour bar keeps a readable height', () => {
+    const slot = (fig) => { const ax = Object.entries(fig.layout).find(([k, v]) => /^yaxis\d+$/.test(k) && v.domain && fig.data.some((t) => t.name === 'size legend' && `yaxis${t.yaxis.slice(1)}` === k)); return ax[1].domain[1] - ax[1].domain[0]; };
+    const auto = D.buildFigure(countedModel(500), LIGHT);
+    const ten = D.buildFigure(countedModel(500, { legendCount: 10 }), LIGHT);
+    assert.ok(slot(ten) > slot(auto), `${slot(ten)} > ${slot(auto)}`);
+    const bar = bars(ten)[0].marker.colorbar;
+    assert.ok(bar.len * (500 - 20) >= 64, `the colour bar keeps ${bar.len * 480} px`);
+});
+
+test('horizontal: centres on one line, x strictly increasing, labels below, the pitch at least the widest label', () => {
+    const fig = D.buildFigure(countedModel(600, { legendOrientation: 'horizontal' }), LIGHT);
+    const legend = sizeLegend(fig);
+    assert.equal(legend.text.length, 5);
+    assert.ok(legend.y.every((y) => y === legend.y[0]));
+    assert.ok(legend.x.every((x, i) => i === 0 || x > legend.x[i - 1]));
+    assert.equal(legend.textposition, 'bottom center');
+    const ax = fig.layout[`xaxis${legend.xaxis.slice(1)}`];
+    const pxPerUnit = ((ax.domain[1] - ax.domain[0]) * (900 - 20)) / (ax.range[1] - ax.range[0]);
+    const pitch = (legend.x[1] - legend.x[0]) * pxPerUnit;
+    const fontPx = LIGHT.fontSize || 12;
+    const widest = legend.text.reduce((a, t) => Math.max(a, t.length), 0) * CHAR_EM * fontPx;
+    assert.ok(pitch + 1e-9 >= widest, `pitch ${pitch} px, widest label ${widest} px`);
+    assert.ok(pitch + 1e-9 >= legend.marker.size.reduce((a, d) => Math.max(a, d), 0) + 4);
+    // the whole row fits the legend column
+    assert.ok(legend.x[legend.x.length - 1] <= ax.range[1]);
+});
+
+test('horizontal in a narrow column: dots drawn 1:N, then fewer dots with both ends when the labels do not fit', () => {
+    const m = countedModel(600, { legendOrientation: 'horizontal', legendCount: 10, largest: 40 });
+    m.pixels = { width: 500, height: 600 };
+    const fig = D.buildFigure(m, LIGHT);
+    const legend = sizeLegend(fig);
+    assert.ok(legend.text.length < 10 && legend.text.length >= 2);
+    // the ends kept: the legend's start (above 0 here: drawn 1:N, the 4 px minimum is reached higher up) and the range's end
+    const full = { ...m, pixels: { width: 4000, height: 600 } };
+    const wide = sizeLegend(D.buildFigure(full, LIGHT));
+    assert.equal(legend.text[legend.text.length - 1], '1');
+    assert.ok(Number(legend.text[0]) <= Number(legend.text[1]) && Number(legend.text[0]) < 0.25, `${legend.text}`);
+    assert.ok(wide.text.length > legend.text.length, 'a wide column holds more of them');
+    assert.ok(fig.layout.annotations.some((a) => a.name === 'size legend scale'), 'drawn 1:N, and said so');
+});
+
+test('the three settings absent give today\'s figure, deep-equal', () => {
+    for (const [height, width] of [[600, 900], [300, 900], [600, 400]]) {
+        const plain = countedModel(height);
+        plain.pixels.width = width;
+        const set = countedModel(height, { legendCount: undefined, legendSpacing: 'value', legendOrientation: 'vertical' });
+        set.pixels.width = width;
+        assert.deepEqual(D.buildFigure(set, LIGHT), D.buildFigure(plain, LIGHT));
+    }
+});
+
+test('a one-row section\'s own size legend follows the same settings', () => {
+    const m = withOwnRows();
+    m.pixels = { width: 900, height: 900 };
+    m.size.legendSpacing = 'round';
+    m.size.legendOrientation = 'horizontal';
+    m.size.legendCount = 3;
+    const legends = D.buildFigure(m, LIGHT).data.filter((t) => t.name === 'size legend');
+    assert.equal(legends.length, 2);
+    for (const l of legends) {
+        assert.equal(l.textposition, 'bottom center');
+        assert.ok(l.y.every((y) => y === l.y[0]));
+    }
 });
