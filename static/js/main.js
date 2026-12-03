@@ -2865,7 +2865,7 @@ const App = (function() {
                 if (verdict.ask) {
                     const subsample = subsampleSize({ eligible: eligible ?? after, after, before, kept: intent.size, defaults, largeThreshold: large,
                         maxCells: maxSubsetCells(eligible ?? after, large) });
-                    const choice = await _askGrowth({ name, before, after, large, losses, memory, nObs, subsample, defaults });
+                    const choice = await _askGrowth({ name, before, after, large, losses, memory, nObs, subsample });
                     if (choice === null) return { cancelled: true };
                     if (choice.pick === 'subsample') {
                         const seed = defaults && Number.isInteger(defaults.seed) ? defaults.seed : 0;
@@ -2899,7 +2899,7 @@ const App = (function() {
     /**
      * The growth question of a switch: `{pick: 'all'|'subsample', size?, skipRatio}`, or null (Stay, or the question closed). @private
      */
-    async function _askGrowth({ name, before, after, large, losses, memory, nObs, subsample, defaults }) {
+    async function _askGrowth({ name, before, after, large, losses, memory, nObs, subsample }) {
         const oldName = _labelOf(DataManager.getCurrentDataset() || '') || 'this dataset';
         const words = growthWords({ after, subsample, oldName });
         const estimate = estimateLoad(after, { nTotal: nObs || after, threshold: large });
