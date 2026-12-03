@@ -623,6 +623,15 @@ export function coverageMarginFor(annotation) {
 }
 
 /**
+ * A large plot in a gesture preview draws in full now: a preview frame is never read into an image
+ * (panels/plot-utilities/gesture-lod-host.js). Every reader of a plot's canvases calls this first.
+ * @param {HTMLElement} gd
+ */
+export function settleGesturePreview(gd) {
+    if (gd && gd.__azLod && typeof gd.__azLod.settle === 'function') gd.__azLod.settle();
+}
+
+/**
  * Run an image export with the coverage annotation shown (and room made for
  * it above the plot), then hide it again: an exported PNG must not be
  * cleaner than the panel, but on screen the banner already says it.
@@ -630,6 +639,7 @@ export function coverageMarginFor(annotation) {
  * @param {() => Promise<*>} exportFn - e.g. () => Plotly.downloadImage(gd, opts)
  */
 export async function exportWithCoverage(gd, exportFn) {
+    settleGesturePreview(gd);
     const anns = (gd && gd.layout && gd.layout.annotations) || [];
     const i = anns.findIndex(a => a && a.name === 'coverage-notice');
     if (i < 0 || typeof Plotly === 'undefined') return exportFn();

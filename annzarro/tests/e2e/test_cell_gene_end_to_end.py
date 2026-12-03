@@ -50,6 +50,10 @@ def test_the_matrix_is_drawn_from_a_grouping_and_a_signature(user, grouping_serv
     page.select_option(f"{p} .cgene-axis-key", gid)
     page.click(f"{p} .cgene-add")
     page.locator("[data-popover='add-genes'] [role='menuitem']").first.click()
+    # The page computes a plot that is on screen and waits for one that is not (a job none of whose plots is visible
+    # waits). The new tile sits under the Gene Signature tile, whose rows load while this runs, so where its plot ends up
+    # on the page depends on timing: a user looking at the panel they just made scrolls to its plot, so does this.
+    page.locator(f"{p} .cgene-plot").scroll_into_view_if_needed()
     until(page, "(s) => document.querySelector(s + ' .cgene-panel').dataset.state === 'ready'", p, timeout=60)
     # the dots first: one per group and gene, the genes along the axis in the signature's order
     cfg = page.evaluate("(id) => window.PanelManager.getPanel(id).getConfig()", pid)

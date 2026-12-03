@@ -132,7 +132,8 @@ export function openSaveDialog(D, host, plan, on) {
  *
  * Colours (model 5.1): the grouping's factor takes the plot's level palette when the plot has one, else the input's own `colors`;
  * the dataset's and the app's colours are the factor's defaults and need nothing written. The plot's palette is removed
- * when the converted input is the one it colours by level (Color by when set, else X), so it does not colour by the axis's index.
+ * when the converted input is the one it colours by level (Color by, or the X of a pie), so it does not colour by the axis's index;
+ * a plot with no split keeps it as its one colour.
  * @param {Object} config - the plot's config
  * @param {string} field - 'x', 'y' or 'split'
  * @param {{title: string, isCategorical: (source: Object) => boolean, groupType: string}} ctx - `groupType`: the source type of a grouping's groups
@@ -147,7 +148,9 @@ export function groupingFromInput(config, field, { title, isCategorical, groupTy
     if (palette) part.colors = { palette };
     else if (p.colors) part.colors = p.colors;
     const { recipe } = normalizeGrouping({ partitionings: [part] });
-    const coloursByLevel = field === 'split' || (field === 'x' && !config.split);
+    // The palette colours the levels of Color by, and the slices of a pie (X). On a bar, a histogram or a density with no split it is the
+    // plot's one colour (its first), which the plot keeps: removing it would redraw those bars in the default's first colour.
+    const coloursByLevel = field === 'split' || (field === 'x' && !config.split && config.mode === 'pie');
     return {
         recipe: { ...recipe, title },
         title,

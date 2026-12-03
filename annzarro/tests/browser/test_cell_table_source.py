@@ -182,3 +182,40 @@ def test_a_table_on_y_and_both_axes_at_once_are_category_axes(page, served):
     assert (shown["ticktext"] or shown["array"]) == ["in Table 1", "not in Table 1"], shown
     _open(page, served, {P: _plot(x=BY_TABLE, y=BY_TABLE), TA: TABLE}, open_ids=(P, TA))
     until(page, "(t) => { const gd = document.querySelector(t + ' .js-plotly-plot'); return !!gd && !!gd.layout && gd.layout.xaxis.type === 'category' && gd.layout.yaxis.type === 'category'; }", C)
+
+
+def _hidden(page):
+    return page.evaluate("""(t) => { const gd = document.querySelector(t + ' .js-plotly-plot');
+        return gd.data.filter((d) => d.azKey && d.visible === 'legendonly').map((d) => d.azKey); }""", C)
+
+
+def _legend_click(page, name):
+    """What Plotly does on a click on a legend entry: the event with the entry's trace, through the graph div's own emitter."""
+    page.evaluate("""([t, name]) => { const gd = document.querySelector(t + ' .js-plotly-plot');
+        const i = gd.data.findIndex((d) => d.meta === 'az-legend' && d.name === name);
+        gd.emit('plotly_legendclick', { curveNumber: i, data: gd.data, fullData: gd._fullData }); }""", [C, name])
+
+
+def test_a_hidden_legend_entry_stays_hidden_when_the_table_is_renamed(page, served):
+    _open(page, served, {P: _plot_over_table(), TA: TABLE}, open_ids=(P, TA))
+    _wait_legend(page, ["in Table 1", "not in Table 1"])
+    _legend_click(page, "in Table 1")
+    until(page, "(id) => (window.PanelManager.getPanel(id).getConfig().color.hiddenLevels || []).length === 1", P)
+    assert page.evaluate("(id) => window.PanelManager.getPanel(id).getConfig().color.hiddenLevels", P) == ["in"], "stored by id"
+    until(page, "(t) => { const gd = document.querySelector(t + ' .js-plotly-plot'); return gd.data.some((d) => d.azKey === 'in' && d.visible === 'legendonly'); }", C)
+    page.evaluate("(id) => { const p = window.PanelManager.getPanel(id); p.setTitle('Markers'); window.PanelManager.updateSourcePanelSelection(); }", TA)
+    _wait_legend(page, ["in Markers", "not in Markers"])
+    until(page, "(t) => { const gd = document.querySelector(t + ' .js-plotly-plot'); return gd.data.some((d) => d.azKey === 'in' && d.visible === 'legendonly'); }", C)
+    assert set(_hidden(page)) == {"in"}, "the entry is known by its id, not its name"
+    assert page.evaluate("(id) => window.PanelManager.getPanel(id).getConfig().color.hiddenLevels", P) == ["in"]
+
+
+def test_the_not_in_grey_follows_the_app_theme(page, served):
+    _open(page, served, {P: _plot_over_table(), TA: TABLE}, open_ids=(P, TA))
+    _wait_legend(page, ["in Table 1", "not in Table 1"])
+    colour = lambda: page.evaluate("""(t) => { const gd = document.querySelector(t + ' .js-plotly-plot');
+        const d = gd.data.find((e) => e.name === 'not in Table 1'); return d.marker && d.marker.color; }""", C)
+    light = colour()
+    page.evaluate("() => { document.documentElement.setAttribute('data-theme', 'dark'); window.dispatchEvent(new CustomEvent('annzarro:themechange', { detail: { mode: 'dark', theme: 'dark' } })); }")
+    until(page, "([t, was]) => { const gd = document.querySelector(t + ' .js-plotly-plot'); const d = gd && gd.data.find((e) => e.name === 'not in Table 1'); return !!d && d.marker.color !== was; }", [C, light])
+    assert colour() == "#6b7178" and light == "#b4b4b4", (light, colour())

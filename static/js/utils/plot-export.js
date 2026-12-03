@@ -25,7 +25,7 @@
  * fig.png`), exactly so with the same store and version.
  */
 import { embedFonts, fontsReady } from './fonts.js';
-import { exportWithCoverage } from './panel-surface.js';
+import { exportWithCoverage, settleGesturePreview } from './panel-surface.js';
 import { releasePlot } from './release-plot.js';
 import { syncSceneCamera } from './scene-camera.js';
 import { unclipLegend, legendIsClipped } from './legend-export.js';
@@ -78,6 +78,7 @@ function _plotly() {
  * @returns {Promise<string>}
  */
 export async function fullImage(gd, { format = 'png', width = 1200, height = 800, scale = 1 } = {}) {
+    settleGesturePreview(gd);
     await fontsReady();      // the plot is drawn and measured with the font the image will hold
     const P = _plotly();
     const S = P.Snapshot;
@@ -155,6 +156,7 @@ export function snapshotSize(gd, ratio = ratioOf(gd)) {
  * group), then the top layer (legend, colour bar, annotations).
  */
 export function snapshotSvg(gd) {
+    settleGesturePreview(gd);      // the canvases are read below: never a preview frame
     const fl = gd._fullLayout;
     const width = fl.width, height = fl.height;
     const paper = fl._paper.node().cloneNode(true);
