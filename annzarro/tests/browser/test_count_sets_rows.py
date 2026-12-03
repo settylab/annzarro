@@ -139,6 +139,25 @@ def test_a_set_colour_reaches_the_list_the_circles_and_is_one_undo_step_with_no_
     until(page, f"() => !('color' in window.PanelManager.getPanel('{CC}').getConfig().sets[0])")
 
 
+def test_removing_a_set_keeps_the_colours_of_the_ones_after_it_in_one_undo_step(page, served):
+    """The sets after a removed one slide up a place; each keeps the colour it showed, and a colour a user picked stays."""
+    _open_venn(page, served, [LEVELS_SET, COND_SET, {**BOOL_SET, "name": "doublets"}])
+    page.fill(f"{ROW.format(2)} input[type=color]", "#123456")
+    until(page, f"() => window.PanelManager.getPanel('{CC}').getConfig().sets[2].color === '#123456'")
+    requests = _grid_requests(page)
+    steps = _undo_steps(page)
+    page.click(f"{ROW.format(0)} [data-set-action=remove]")
+    until(page, f"() => window.PanelManager.getPanel('{CC}').getConfig().sets.length === 2")
+    sets = _config(page)["sets"]
+    assert [s.get("color") for s in sets] == ["#E69F00", "#123456"], "the second set kept its colour, the picked one too"
+    assert _undo_steps(page) == steps + 1
+    shown = page.evaluate("(s) => [...document.querySelectorAll(s + ' .ccnt-set input[type=color]')].map(i => i.value)", S)
+    assert shown == ["#e69f00", "#123456"]
+    page.evaluate(f"() => window.PanelManager.getPanel('{CC}').undo()")
+    until(page, f"() => window.PanelManager.getPanel('{CC}').getConfig().sets.length === 3")
+    assert [s.get("color") for s in _config(page)["sets"]] == [None, None, "#123456"], "one undo restores the sets as they were"
+
+
 def test_the_letter_opens_the_definition_in_a_pop_over_that_stays_open_while_levels_are_ticked(page, served):
     _open_venn(page, served)
     page.click(f"{ROW.format(0)} .ccnt-set__letter")

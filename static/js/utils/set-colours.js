@@ -6,15 +6,19 @@
  * drawn in a page with no server (tests/browser/test_draw_sets_export.py), and importing set-plot-model.js there brought
  * in the server configuration's loader.
  */
-import { groupColours } from '../panels/plot-utilities/colors.js';
+import { paletteColours } from './palettes.js';
 import { isColourString } from './uns-palette.js';
 
-/** Okabe and Ito: the first colours of the sets, which tell apart under the common colour-vision differences. */
-const SET_COLOURS = Object.freeze(['#0072B2', '#E69F00', '#009E73', '#CC79A7', '#56B4E9', '#D55E00', '#F0E442', '#000000']);
+/** How many sets are written in capitals (#0072B2), as they always were; the later ones in lower case, as the palette gives them. */
+const CAPITAL_SETS = 8;
 
-/** The default colour of the set at `index`: Okabe and Ito, then the group colours (plot-utilities/colors.js). */
+/**
+ * The default colour of the set at `index`: the default palette's (utils/palettes.js, decision Q5): Okabe and Ito first, the
+ * same seven colours in the same order as before 0.8.3, then navy and the rest of the palette (the eighth set was black).
+ */
 export function defaultSetColour(index) {
-    return index < SET_COLOURS.length ? SET_COLOURS[index] : groupColours(index + 1)[index];
+    const colour = paletteColours('default', index + 1)[index];
+    return index < CAPITAL_SETS ? colour.toUpperCase() : colour;
 }
 
 /**

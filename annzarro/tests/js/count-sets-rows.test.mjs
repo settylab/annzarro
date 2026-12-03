@@ -25,7 +25,8 @@ const { PLOT_PALETTES } = await import('../../../static/js/utils/plot-theme.js')
 const { VOCABULARY } = await import('../../../static/js/utils/vocabulary.js');
 
 const LIGHT = PLOT_PALETTES.light;
-const OKABE = ['#0072B2', '#E69F00', '#009E73', '#CC79A7', '#56B4E9', '#D55E00', '#F0E442', '#000000'];
+// the first seven sets are Okabe and Ito; the eighth is the default palette's navy (it was black before 0.8.3)
+const OKABE = ['#0072B2', '#E69F00', '#009E73', '#CC79A7', '#56B4E9', '#D55E00', '#F0E442', '#393B79'];
 const obsSet = (key, extra = {}) => ({ source: { type: 'obs', key }, member: { op: '>', value: 1 }, ...extra });
 
 /** The counts of a sets grid of k sets, every cell in or out at random but seeded. */
@@ -50,7 +51,7 @@ const norm = (raw) => M.normalizeCountPlot(raw);
 
 // ------------------------------------------------------------------ set colours
 
-test('a set takes the Okabe and Ito colours in order, then the group colours, and a stored colour wins', () => {
+test('a set takes the Okabe and Ito colours in order, then the default palette, and a stored colour wins', () => {
     const sets = Array.from({ length: 10 }, (_, i) => obsSet(`c${i}`));
     const colours = S.setColours(sets);
     assert.deepEqual(colours.slice(0, 8), OKABE);
@@ -158,4 +159,11 @@ test('the other modes offer the same Height and Color choices as before', () => 
     }
     assert.deepEqual(values({ version: 1, mode: 'venn' }), []);
     assert.equal(VOCABULARY.countPlot.value.count, 'Count');
+});
+
+test('the first seven sets keep their colours of before 0.8.3, as literals; the eighth is navy', () => {
+    const colours = S.setColours(Array.from({ length: 9 }, (_, i) => obsSet(`c${i}`)));
+    assert.deepEqual(colours.slice(0, 7), ['#0072B2', '#E69F00', '#009E73', '#CC79A7', '#56B4E9', '#D55E00', '#F0E442']);
+    assert.equal(colours[7], '#393B79');
+    assert.equal(colours[8], '#9edae5');
 });

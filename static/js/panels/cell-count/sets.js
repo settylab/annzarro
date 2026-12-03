@@ -342,7 +342,12 @@ function mount(host, ctx) {
 
     function remove(i) {
         const sets = [...(ctx.config().sets || [])];
+        const shown = setColours(sets);
         const [gone] = sets.splice(i, 1);
+        // a set keeps its colour when one before it goes: those after it that show a default take that colour as their own pick
+        for (let j = i; j < sets.length; j++) {
+            if (!(sets[j] && typeof sets[j].color === 'string' && sets[j].color)) sets[j] = { ...sets[j], color: shown[j + 1] };
+        }
         popAt = -1;
         holders.clear();
         renaming = -1;
