@@ -74,8 +74,8 @@
   ],
   "l1_pick": {
     "budget_worker_seconds": {
-      "browser": 783,
-      "python": 1350
+      "browser": 945,
+      "python": 1418
     },
     "crumb_worker_seconds": {
       "python": 40
