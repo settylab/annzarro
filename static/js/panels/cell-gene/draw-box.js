@@ -137,9 +137,10 @@ export function boxFigure(model, theme) {
     const width = Number.isFinite(options.width) ? options.width : DEFAULT_WIDTH;
     const opacity = Number.isFinite(options.opacity) ? options.opacity : DEFAULT_OPACITY;
     const whiskers = options.whiskers === 'range' ? 'range' : 'tukey';
-    const points = options.points === 'all' || options.points === 'none' ? options.points : 'outliers';
-    const own = options.color || paletteColours('default', 1)[0];
     const items = model.items || [];
+    // All values needs the values; a box of single cells holds only its record, so the outliers it kept are drawn instead (design A.6)
+    const points = options.points === 'none' || (options.points === 'all' && items.every((item) => item.values)) ? options.points : 'outliers';
+    const own = options.color || paletteColours('default', 1)[0];
     const { pos, extent } = positionsOf(items, Number.isFinite(model.gap) ? model.gap : 1);
     const colours = items.map((item) => item.colour || own);
     const records = items.map((item) => item.record);

@@ -197,6 +197,7 @@ const dotsMode = (config) => !config || config.mode === 'dots';
 const boxMode = (config) => !!config && isDistributionMode(config.mode);
 const violinMode = (config) => !!config && config.mode === 'violin';
 const WB = VOCABULARY.cellGene.box.options;
+const WCells = VOCABULARY.cellGene.box.cells;
 /** The box color's default: the first color of the default categorical palette (utils/palettes.js). */
 const DEFAULT_BOX_COLOR = paletteColours('default', 1)[0];
 
@@ -226,7 +227,9 @@ const PLOT_OPTION_FIELDS = Object.freeze([
     { id: 'boxWhiskers', section: 'panel:box', type: 'select', path: 'box.whiskers', label: WB.whiskers, dflt: 'tukey', when: boxMode,
         choices: ['tukey', 'range'].map((v) => [v, WB.whiskersChoice[v]]) },
     { id: 'boxPoints', section: 'panel:box', type: 'select', path: 'box.points', label: WB.points, dflt: 'outliers', when: boxMode,
-        choices: ['outliers', 'all', 'none'].map((v) => [v, WB.pointsChoice[v]]) },
+        choices: ['outliers', 'all', 'none'].map((v) => [v, WB.pointsChoice[v]]),
+        // single cells are not loaded: the outliers the box kept are all there is to draw
+        choiceOff: (config) => (config && config.boxes === 'gene_cells' ? { all: WB.why.allValuesCells } : {}) },
     { id: 'boxWidth', section: 'panel:box', type: 'range', path: 'box.width', label: WB.width, dflt: 0.7, min: 0.1, max: 1, step: 0.05, when: boxMode },
     { id: 'boxOpacity', section: 'panel:box', type: 'range', path: 'box.opacity', label: WB.opacity, dflt: 0.5, min: 0, max: 1, step: 0.05, when: boxMode },
     { id: 'boxColor', section: 'panel:box', type: 'color', path: 'box.color', label: WB.color, dflt: DEFAULT_BOX_COLOR, when: boxMode },
@@ -822,6 +825,12 @@ function mount(slot, ctx) {
         controls.sortGroups.checked = s.sortGroups;
         // sorting by size is the order of groups that are not clustered
         sortGroups.hidden = cl.groups !== 'off';
+        // Gene, over cells: a box holds single cells, so there are no groups to cluster; the settings are kept and apply again with another entry
+        const overCells = isDistributionMode(c.mode) && c.boxes === 'gene_cells';
+        for (const input of clusterBody.querySelectorAll('input, select')) {
+            input.disabled = overCells;
+            if (overCells) { input.title = WCells.cluster; input.dataset.cells = '1'; } else if (input.dataset.cells) { input.removeAttribute('title'); delete input.dataset.cells; }
+        }
         summary.textContent = WO.summary(WO.linkageName[cl.linkage], WO.distance[cl.distance]);
         controls.linkage.value = cl.linkage;
         controls.distance.value = cl.distance;

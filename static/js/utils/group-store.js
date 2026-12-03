@@ -194,7 +194,7 @@ export function createGroupStore({ api, budget = GROUP_BUDGET, limiter = null, c
             parts.get(entry.tableKey);
             for (const key of entry.featureKeys) parts.get(key);
             entry.made = { header: table.header, values: { reply: table.values.reply, codes: codes ? codes.codes : null,
-                features, counts: table.values.counts, measures: table.values.measures } };
+                features, counts: table.values.counts, measures: table.values.measures, boxes: table.values.boxes } };
         }
         entry.stamp = stamp();
         entry.codes = codes;
@@ -226,8 +226,8 @@ export function createGroupStore({ api, budget = GROUP_BUDGET, limiter = null, c
         get evictions() { return parts.evictions; }
     };
 
-    /** A request as sent: a grouping's says what it wants back (the codes); a grid has nothing to want and takes no `want`. */
-    const withWant = (request, codes) => (request.shape === 'grid' ? { ...request } : { ...request, want: { ...request.want, codes } });
+    /** A request as sent: a grouping's says what it wants back (the codes); a grid or a boxes request has nothing to want and takes no `want`. */
+    const withWant = (request, codes) => (request.shape === 'grid' || request.shape === 'boxes' ? { ...request } : { ...request, want: { ...request.want, codes } });
 
     /** What a job misses now, as one request; null when it misses nothing. */
     function ask(job) {
@@ -250,7 +250,8 @@ export function createGroupStore({ api, budget = GROUP_BUDGET, limiter = null, c
         absorbed.add(out);
         const info = asked.parts;
         const reply = readReply(out.header);
-        parts.put(info.tableKey, { values: { reply, counts: out.values.counts || null, measures: out.values.measure_moments || null },
+        parts.put(info.tableKey, { values: { reply, counts: out.values.counts || null, measures: out.values.measure_moments || null,
+            boxes: out.header.shape === 'boxes' ? { box_stats: out.values.box_stats, box_hist: out.values.box_hist, box_extremes: out.values.box_extremes } : null },
             header: out.header });
         const statuses = new Map((out.header.features || []).map((s) => [s.id, s]));
         const moments = out.values.feature_moments || null;

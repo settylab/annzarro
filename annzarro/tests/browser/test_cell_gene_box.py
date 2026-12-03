@@ -67,7 +67,7 @@ def test_the_mode_select_lists_box_and_violin_and_choosing_box_shows_one_box_per
     _shot(page, "box-gene-groups.png")
     entries = page.evaluate("(s) => [...document.querySelectorAll(s + ' select.cgene-boxes option')].map((o) => [o.value, o.textContent, o.disabled, o.title])", TP)
     assert entries == [["gene_groups", "Gene, over groups", False, ""],
-                       ["gene_cells", "Gene, over cells", True, "Needs a server that computes boxes over cells."],
+                       ["gene_cells", "Gene, over cells", False, ""],
                        ["group_genes", "Group, over genes", False, ""]]
     assert page.get_attribute(f"{TP} select.cgene-boxes", "aria-label") == "One box per: what each box holds"
     page.select_option(f"{TP} select.cgene-mode", "violin")

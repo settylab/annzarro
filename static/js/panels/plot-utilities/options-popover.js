@@ -517,6 +517,11 @@ export function mountPlotOptions(ctx) {
             const v = readField(c, field, kind);
             const shown = shownOf(field, c, env);
             input.disabled = !!off;
+            // a select's entries a case cannot take: `field.choiceOff(config, env)` is `{value: reason}`
+            if (field.type === 'select' && typeof field.choiceOff === 'function') {
+                const offBy = field.choiceOff(c, env) || {};
+                for (const o of input.options) { o.disabled = !!offBy[o.value]; if (offBy[o.value]) o.title = offBy[o.value]; else o.removeAttribute('title'); }
+            }
             if (auto && auto !== input && auto.tagName === 'BUTTON') auto.disabled = !!off;
             const helpEl = wrap.querySelector('.az-pop-help');
             // a disabled control says why in its help line (`quiet`: only in its tooltip, another field of the group has the line)
