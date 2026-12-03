@@ -830,7 +830,7 @@ function createStatus({ D, id, on }) {
  *   `set` takes `{separator}`, `{small}` or `{colors}` with the defaults left out (the recipe's normaliser drops them);
  *   `names` the title of each factor, for "Color groups by"
  */
-function createSettings({ D, id, recipe, set, names }) {
+function createSettings({ D, id, recipe, set, names, preview, endPreview, factor, groups }) {
     const { el } = D;
     const summary = el('span', { class: 'cgrp-settings__summary visually-hidden' });
     const head = el('button', { type: 'button', class: 'btn btn-sm btn-outline-secondary cgrp-settings-btn' },
@@ -845,7 +845,7 @@ function createSettings({ D, id, recipe, set, names }) {
     const radio = (value) => (modes[value] = el('input', { type: 'radio', class: 'cgrp-smallmode', name: modeName, value,
         on: { change: () => setSmall({ mode: value }, `small groups ${smallModeWord(value)}`) } }));
     const collectText = el('span');
-    const colors = groupColorsSection({ D, id, recipe, names, set });
+    const colors = groupColorsSection({ D, id, recipe, names, set, preview, endPreview, factor, groups });
     const field = (label, control, ...extra) => el('div', { class: 'az-pop-field' },
         el('label', { class: 'az-pop-field__label', for: control.id, text: label }), el('span', { class: 'az-pop-field__control' }, control), ...extra);
     const mode = (value, text) => el('label', { class: 'az-pop-check cgrp-smallmode-opt' }, radio(value), ` ${text}`);
@@ -1173,6 +1173,25 @@ const factorBody = (p) => stableStringify({ source: p.source, levels: p.levels |
             return out;
         }
 
+        /**
+         * Show a palette on every reader of the grouping while the list is walked (Settings): the recipe with `patch`, no undo step,
+         * nothing saved. `endPreview` puts the recipe back; a choice ends it first, so its step is made from the recipe as it was.
+         */
+        let _before = null;
+        function previewFields(patch) {
+            if (!_before) _before = _recipe;
+            const next = { ..._before };
+            for (const [k, v] of Object.entries(patch)) { if (v === undefined) delete next[k]; else next[k] = v; }
+            _recipe = normalizeGrouping(next).recipe;
+            changed();
+        }
+        function endPreview() {
+            if (!_before) return;
+            _recipe = _before;
+            _before = null;
+            changed();
+        }
+
         /** Set fields of the recipe (Settings) as one step. */
         function setFields(patch, label, { said = '' } = {}) {
             const next = { ..._recipe };
@@ -1239,7 +1258,9 @@ const factorBody = (p) => stableStringify({ source: p.source, levels: p.levels |
                 switchRefusal: (i) => switchRefusalOf(i),
                 switchToGrouping: (i) => switchToGrouping(i)
             } });
-            _settings = createSettings({ D, id: _id, recipe: () => _recipe, set: setFields,
+            _settings = createSettings({ D, id: _id, recipe: () => _recipe, set: setFields, preview: previewFields, endPreview,
+                factor: (i) => ({ info: factorsModel().infos[i] || null, kind: factorKind(_recipe.partitionings[i]) }),
+                groups: () => { const s = shown(); return s ? groupSources().sources.coloursOf(_id, s.reply).groups.length : 0; },
                 names: () => _recipe.partitionings.map((p) => factorTitle(p, sourceTitleOf)) });
             // Methods ▾ (decision 34): each parameter edit is one step through setFields; the readers follow as for any edit
             _methods = createCellMethods({ D, id: _id, getFields: () => _recipe, apply: setFields,
