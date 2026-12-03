@@ -238,3 +238,32 @@ def test_turn_all_groups_on_under_only_clears_the_field_in_one_step(page):
     _wait_visible(page, False)
     assert _said(page).startswith("5 groups turned on.")
     assert _undo(page) == undo + 1
+
+
+def test_a_change_of_the_factors_clears_a_show_only_selection_says_so_and_undo_brings_both_back(page):
+    _start(page)
+    _alt_click(page, "NK cell")
+    _wait_visible(page, True)
+    assert _visible(page)["mode"] == "only"
+    undo = _undo(page)
+    page.evaluate("(id) => window.PanelManager.getPanel(id).addFactor({ source: { type: 'obs', key: 'condition' } })", GA)
+    _wait_visible(page, False)
+    assert _undo(page) == undo + 1, "the factor and the selection are one step"
+    assert _said(page).endswith("The groups were set to show only some. The factors changed, so every group is on again.")
+    until(page, "(s) => [...document.querySelectorAll(s + ' .cgg-name')].some((e) => e.textContent.includes(' | '))", A)
+    assert _off_names(page) == [], "every group of the new list is on"
+    page.click(f"{A} .cgrp-message__undo")
+    _wait_visible(page, True)
+    assert _visible(page) == {"mode": "only", "keys": [_key("NK cell")]}
+    assert len(_recipe(page)["partitionings"]) == 1
+
+
+def test_an_except_list_is_kept_when_the_factors_change(page):
+    _start(page)
+    page.hover(_row("NK cell"))
+    page.click(_eye("NK cell"))
+    _wait_visible(page, True)
+    page.evaluate("(id) => window.PanelManager.getPanel(id).addFactor({ source: { type: 'obs', key: 'condition' } })", GA)
+    until(page, "(id) => window.PanelManager.getPanel(id).getRecipe().partitionings.length === 2", GA)
+    assert _visible(page) == {"mode": "except", "keys": [_key("NK cell")]}
+    assert "The groups were set to show only some" not in _said(page)

@@ -1286,6 +1286,7 @@ const orderInList = Object.freeze({
             onlyCollected: ' The collected small group stays (Settings, Small groups).',
             flipOnly: ' More groups are off than on now, so a new group starts off.',
             flipExcept: ' More groups are on than off now, so a new group starts on.',
+            factorsCleared: 'The groups were set to show only some. The factors changed, so every group is on again.',
             lost: (n) => (n === 1 ? ' 1 group that is not in the list now lost its switch.' : ` ${fmt(n)} groups that are not in the list now lost their switch.`)
         }),
         undo: Object.freeze({ off: (name) => `turn off group ${name}`, on: (name) => `turn on group ${name}`, all: 'turn all groups on', only: (name) => `show only group ${name}` })

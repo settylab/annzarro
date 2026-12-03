@@ -361,3 +361,29 @@ test('Show only on a group that is off by an inner grouping is written and the r
     const row = o3.all.find((g) => g.key[0] === inner);
     assert.deepEqual([row.off, row.offOwn, row.offBy], [true, false, ['Cell types']], 'still off through the inner grouping');
 });
+
+// ============================================================================================ a change of the factors (V3)
+
+test('visibleWithoutFactors: under only, a change of the factors clears the selection; a level tick, an except list and no change do not', () => {
+    const f = (key, extra = {}) => ({ source: { type: 'obs', key }, ...extra });
+    const only = { mode: 'only', keys: [k('a')] };
+    const before = { version: 1, partitionings: [f('x')], visible: only };
+    const clear = (next) => V.visibleWithoutFactors(before, next);
+    assert.deepEqual(clear({ ...before, partitionings: [f('x'), f('y')] }), { recipe: { version: 1, partitionings: [f('x'), f('y')] }, cleared: true }, 'a factor added');
+    assert.equal(clear({ ...before, partitionings: [f('z')] }).cleared, true, 'a factor\'s source changed');
+    assert.equal(clear({ ...before, partitionings: [] }).cleared, true, 'a factor removed');
+    const two = { ...before, partitionings: [f('x'), f('y')] };
+    assert.equal(V.visibleWithoutFactors(two, { ...two, partitionings: [f('y'), f('x')] }).cleared, true, 'the same sources in another order are a change');
+    assert.equal(clear({ ...before, partitionings: [f('x', { levels: ['c:a'], rest: 'other' })] }).cleared, false, 'a tick of a level is no change of the factors');
+    assert.equal(clear({ ...before, partitionings: [f('x', { labels: { 'c:a': 'A' } })] }).cleared, false, 'a rename is none');
+    const except = { ...before, visible: { mode: 'except', keys: [k('a')] } };
+    const kept = V.visibleWithoutFactors(except, { ...except, partitionings: [f('x'), f('y')] });
+    assert.deepEqual([kept.cleared, kept.recipe.visible], [false, except.visible], 'an except list is kept');
+    const none = { version: 1, partitionings: [f('x')] };
+    assert.equal(V.visibleWithoutFactors(none, { ...none, partitionings: [f('x'), f('y')] }).cleared, false);
+});
+
+test('the sentence of a cleared selection, exactly', async () => {
+    const { VOCABULARY } = await import('../../../static/js/utils/vocabulary.js');
+    assert.equal(VOCABULARY.order.off.said.factorsCleared, 'The groups were set to show only some. The factors changed, so every group is on again.');
+});
