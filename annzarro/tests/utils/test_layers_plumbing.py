@@ -227,3 +227,13 @@ def test_the_plugin_also_loads_as_part_of_the_package(proj):
     out = _run_group([sys.executable, "-m", "pytest", "-p", "annzarro.tests.layers.plugin", "-p", "no:cacheprovider", "-q",
                       "--rootdir", str(proj), "--select-from", "m.txt"], str(proj), env)
     assert out.returncode == 0 and "1 passed" in out.stdout
+
+
+def test_select_missing_warn_runs_the_rest_and_says_how_many_are_left_out(proj):
+    (proj / "m.txt").write_text("test_sample.py::test_a\ntest_sample.py::test_gone\ntest_other.py::test_o\n")
+    out = run(proj, "-n", "2", "--select-from", "m.txt", "--select-missing", "warn")
+    assert out.returncode == 0, out.stdout + out.stderr
+    assert "1 of 3 listed tests do not exist in this environment" in out.stdout + out.stderr
+    assert "2 passed" in out.stdout
+    strict = run(proj, "--select-from", "m.txt")                       # the default stays an error
+    assert strict.returncode != 0 and "test_sample.py::test_gone" in strict.stdout + strict.stderr

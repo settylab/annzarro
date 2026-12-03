@@ -296,6 +296,8 @@ def unstable_id_reason(test_id, root=None, counts=()):
         return "contains this checkout's path"
     if MACHINE_PATH.search(param):
         return "contains a machine path or an object address"
+    if any(len(part) > 100 for part in param[1:-1].split("-")):
+        return "a parameter id over 100 characters (pytest 9.2 renames it, 9.1 keeps it)"
     if param[1:-1] in counts:
         return "a bare number that follows a file count (give the parameter an explicit id)"
     return None
@@ -410,8 +412,9 @@ def ids_not_collected(text):
 def manifest_check(text):
     missing = ids_not_collected(text)
     if missing:
+        short = lambda i: i if len(i) <= 200 else i[:160] + "...(%d characters)" % len(i)    # one id was 262,000 characters
         return False, "%d listed tests are not collected (renamed or unstable id; re-pick): %s%s" % (
-            len(missing), "; ".join(missing[:5]), " ..." if len(missing) > 5 else "")
+            len(missing), "; ".join(short(i) for i in missing[:5]), " ..." if len(missing) > 5 else "")
     return True, None
 
 
