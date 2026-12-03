@@ -2370,7 +2370,7 @@ const App = (function() {
 
         // Cell count and subset badge in the stats bar; its dialog reloads
         // the open view on the chosen cells
-        SubsetControl.init({ onApply: _changeSubset, keptSize: _keptSubsetSize, keptIntent: _keptIntent });
+        SubsetControl.init({ onApply: _changeSubset, keptSize: _keptSubsetSize, keptIntent: _keptIntent, growthSkip: () => _growthSkip });
         // the size is kept per user: name the user, then say it in the badge
         _recentsUser().then(() => { if (DataManager.getCurrentDataset()) SubsetControl.update(); }).catch(() => {});
         registerStatusActions({ available: _statusActionAvailable, run: _runStatusAction });

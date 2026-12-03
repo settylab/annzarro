@@ -22,6 +22,7 @@ import { escapeHtml } from './utils/session-permissions.js';
 import { MAX_BALANCE_GROUPS, VALUE_LIST_MAX } from './utils/categories.js';
 import { subsetCheck, subsetProbe, maxSubsetCells, headroomText, refusalText, resetLearned, ledger, formatGB, MEMORY_EVENT } from './utils/memory-guard-ui.js';
 import { roundDownNice } from './utils/memory-guard.js';
+import { growthVerdict, subsampleSize, primaryChoice, loadAllDisabled, growthLines, growthWords } from './utils/growth-guard.js';
 
 /** The ceiling a refused size chip names, short (memory-guard.js bindingLabel). */
 const CHIP_BINDING = { heap: 'JS memory', total: 'memory', buffers: 'buffers' };
@@ -35,6 +36,10 @@ const SubsetControl = (function() {
     let _onApply = null;
     let _keptIntent = () => ({});     // what the user chose of the subset: {size, where, balance}
     let _keptSize = () => undefined;   // the subset size the user chose last (utils/subset-carry.js)
+    let _growthSkip = () => false;     // "Don't ask again in this session", ticked in the switch question (main.js)
+    let _before = null;                // the cells shown when the dialog opened: what the growth guard compares with
+    let _previewAsked = 0;             // previews asked for; _previewPending while the last one is still to answer
+    let _previewPending = false;
     let _modal = null;
     let _el = null;            // modal root
     let _columns = [];         // [{name, type}] obs columns of the open dataset
@@ -50,8 +55,9 @@ const SubsetControl = (function() {
      * Bind the header badge. `onApply(spec|null)` reloads the view;
      * `keptSize()` is the subset size the user chose last, `keptIntent()` all they chose of it (size, filter, balance).
      */
-    function init({ onApply, keptSize = null, keptIntent = null }) {
+    function init({ onApply, keptSize = null, keptIntent = null, growthSkip = null }) {
         _onApply = onApply;
+        if (growthSkip) _growthSkip = growthSkip;
         if (keptSize) _keptSize = keptSize;
         if (keptIntent) _keptIntent = keptIntent;
         const button = document.getElementById('subset-button');
@@ -244,6 +250,7 @@ const SubsetControl = (function() {
                   </div>
                 </div>
                 <div id="subset-preview" class="subset-preview small" role="status" aria-live="polite"></div>
+                <div id="subset-guard" class="subset-guard small text-warning-emphasis" role="status" aria-live="polite" hidden></div>
                 <details class="subset-help small text-muted">
                   <summary>How subsets and load times work</summary>
                   <p>Every panel, table and share link uses the same cells. The same seed always selects
@@ -258,6 +265,8 @@ const SubsetControl = (function() {
                   title="Forget the extra margin this browser keeps since its tab ended, and check again">Reset the margin</button>
                 <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
                 <button type="button" class="btn btn-primary" id="subset-apply">Apply</button>
+                <button type="button" class="btn btn-primary" id="subset-load-all" hidden></button>
+                <button type="button" class="btn btn-outline-primary" id="subset-load-sample" hidden></button>
               </div>
             </div>
           </div>`;
@@ -284,7 +293,9 @@ const SubsetControl = (function() {
             _renderConditions();
         });
         q('subset-import').addEventListener('click', _importTableFilter);
-        q('subset-apply').addEventListener('click', _apply);
+        q('subset-apply').addEventListener('click', () => _apply());
+        q('subset-load-all').addEventListener('click', () => _apply());
+        q('subset-load-sample').addEventListener('click', () => { if (_guard && _guard.subsample) _apply(_guard.subsample); });
         // the dialog follows MEMORY_EVENT, which the reset raises
         q('subset-memory-reset').addEventListener('click', () => resetLearned());
         // a panel closed or drawn while the dialog is open changes what fits
@@ -320,6 +331,7 @@ const SubsetControl = (function() {
                                 ? info[name].n_categories : null }));
 
         _nTotal = nTotal;
+        _before = current && Number.isFinite(current.n) ? current.n : nTotal;
         _eligible = (current && current.n_eligible) || nTotal;
         q('subset-enabled').checked = !!spec;
         const kept = _keptSize();
@@ -537,9 +549,57 @@ const SubsetControl = (function() {
         _syncApply();
     }
 
+    /** The question the dialog's choice raises, or null: the cells would be a lot more than the ones shown (utils/growth-guard.js). A size chosen
+     * as a number (a chip, the Cells box) is explicit and never asks. */
+    function _guardNow() {
+        const q = (id) => _el.querySelector(`#${id}`);
+        if (q('subset-enabled').checked && !q('subset-n-all').checked) return null;
+        const after = _cellsOfSpec();
+        const threshold = _threshold();
+        const reply = DataManager.getSubsetReply() || {};
+        let memory = null;
+        try {
+            const r = after > 0 && ledger.panels().length ? subsetCheck(after, threshold) : null;
+            if (r) memory = { verdict: r.verdict, why: r.why, refusal: r.verdict === 'block' ? refusalText(r, 'Load the subsample instead.') : undefined };
+        } catch { /* the memory line says nothing */ }
+        const verdict = growthVerdict({ before: _before, after, defaults: reply.defaults, largeThreshold: threshold, memory, skip: _growthSkip() });
+        if (!verdict.ask) return null;
+        const subsample = subsampleSize({ eligible: _eligible || after, after, before: _before, kept: _keptSize(), defaults: reply.defaults,
+            largeThreshold: threshold, maxCells: _maxCells(threshold) });
+        const words = growthWords({ after, subsample, oldName: '' });
+        const lines = growthLines({ name: '', before: _before, after, largeThreshold: threshold, estimate: _estimate(after), memory }).slice(1);
+        return { after, subsample, words, memory,
+            lead: primaryChoice({ after, largeThreshold: threshold, memory, subsample }),
+            text: [`You see ${fmt(_before)} cells now.`, ...lines].join(' ') };
+    }
+
+    let _guard = null;   // the question standing now (_guardNow), or null
+
     function _syncApply() {
-        const apply = _el && _el.querySelector('#subset-apply');
-        if (apply) apply.disabled = _previewBlocked || _memoryBlocked;
+        if (!_el) return;
+        const q = (id) => _el.querySelector(`#${id}`);
+        const apply = q('subset-apply');
+        const open = !(q('subset-enabled').checked && !q('subset-n-all').checked);   // the size is not a number the user chose
+        _guard = _previewPending ? null : _guardNow();
+        const box = q('subset-guard');
+        box.hidden = !_guard;
+        box.textContent = _guard ? _guard.text : '';
+        const all = q('subset-load-all');
+        const sample = q('subset-load-sample');
+        // while the preview is in flight the count is not the server's yet: a size that is not a number waits for it
+        apply.hidden = !!_guard;
+        apply.disabled = _previewBlocked || _memoryBlocked || (open && _previewPending);
+        all.hidden = sample.hidden = !_guard;
+        if (_guard) {
+            all.textContent = _guard.words.loadAll;
+            all.disabled = _previewBlocked || loadAllDisabled(_guard.memory);
+            all.className = `btn ${_guard.lead === 'all' ? 'btn-primary' : 'btn-outline-primary'}`;
+            sample.hidden = !_guard.subsample;
+            sample.textContent = _guard.words.dialogSubsample || '';
+            sample.title = _guard.words.subsampleTitle;
+            sample.disabled = _previewBlocked;
+            sample.className = `btn ${_guard.lead === 'subsample' ? 'btn-primary' : 'btn-outline-primary'}`;
+        }
     }
 
     function _renderTables() {
@@ -648,11 +708,11 @@ const SubsetControl = (function() {
     }
 
     /** The spec the dialog describes, or null for every cell. Throws if malformed. */
-    function _spec() {
+    function _spec(forceN) {
         const q = (id) => _el.querySelector(`#${id}`);
-        if (!q('subset-enabled').checked) return null;
-        const all = q('subset-n-all').checked;
-        const n = all ? null : Number(q('subset-n').value);
+        if (forceN === undefined && !q('subset-enabled').checked) return null;
+        const all = forceN === undefined && q('subset-n-all').checked;
+        const n = forceN !== undefined ? forceN : (all ? null : Number(q('subset-n').value));
         const seed = Number(q('subset-seed').value || 0);
         const spec = { n, seed };
         if (q('subset-balance').value) spec.balance = q('subset-balance').value;
@@ -662,11 +722,23 @@ const SubsetControl = (function() {
 
     function _schedulePreview() {
         clearTimeout(_previewTimer);
+        _previewAsked++;
+        _previewPending = true;
+        _syncApply();
         _previewTimer = setTimeout(_preview, 250);
     }
 
     /** Ask the server what the spec selects, without applying it. */
     async function _preview() {
+        const asked = _previewAsked;
+        try {
+            await _previewNow();
+        } finally {
+            if (_previewAsked === asked) { _previewPending = false; _syncApply(); }
+        }
+    }
+
+    async function _previewNow() {
         const box = _el.querySelector('#subset-preview');
         const seq = ++_previewSeq;
         const reply = DataManager.getSubsetReply() || {};
@@ -759,18 +831,29 @@ const SubsetControl = (function() {
         }
     }
 
-    async function _apply() {
+    /** Apply the dialog's spec; `sampleN` (the guard's "Load n instead") applies it with that many cells. */
+    async function _apply(sampleN) {
         let spec;
         try {
-            spec = _spec();
+            spec = _spec(sampleN);
         } catch {
             // _preview already shows why
             return;
         }
-        _renderMemory(_threshold());
-        if (_memoryBlocked) return;   // the footer says why
+        const cells = sampleN === undefined ? _cellsOfSpec() : Math.min(sampleN, _eligible || _nTotal);
+        if (sampleN === undefined) {
+            _renderMemory(_threshold());
+            if (_memoryBlocked) return;   // the footer says why
+        } else {
+            let r = null;
+            try { r = ledger.panels().length ? subsetCheck(cells, _threshold()) : null; } catch { /* the probe below decides */ }
+            if (r && r.verdict === 'block') {
+                const line = _el.querySelector('#subset-memory');
+                if (line) { line.textContent = `${fmt(cells)} cells: ${refusalText(r, 'Close a panel or pick a smaller size.')}`; line.classList.add('subset-memory--short'); }
+                return;
+            }
+        }
         // the RAM budget fits it; does the browser give the buffers? (utils/alloc-probe.js)
-        const cells = _cellsOfSpec();
         const probed = subsetProbe(cells, _threshold());
         if (!probed.ok) {
             const line = _el.querySelector('#subset-memory');
