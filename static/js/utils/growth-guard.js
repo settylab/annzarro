@@ -65,7 +65,9 @@ export function roundDownNice(n) {
 export function subsampleSize({ eligible, after, before, kept, defaults = null, largeThreshold, maxCells = Infinity }) {
     const base = Number.isInteger(kept) && kept >= 1
         ? kept : Math.max(defaults && Number.isFinite(defaults.size) ? defaults.size : 0, roundDownNice(before));
-    const size = Math.floor(Math.min(...[eligible, largeThreshold, maxCells, base].filter(Number.isFinite)));
+    let size = Infinity;
+    for (const cap of [eligible, largeThreshold, maxCells, base]) if (Number.isFinite(cap) && cap < size) size = cap;
+    size = Math.floor(size);
     return size >= 1 && size < after ? size : null;
 }
 
