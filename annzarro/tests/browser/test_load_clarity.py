@@ -14,11 +14,10 @@ shared filesystem):
 Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWSER=1.
 """
 import os
-import time
 
 import pytest
 
-from annzarro.tests.browser.loading_helpers import OPEN_TILES, hold, make_link, slow, start_server
+from annzarro.tests.browser.loading_helpers import OPEN_TILES, SLOW, hold, make_link, slow, start_server
 from annzarro.tests.ui_helpers import BROWSER, wait_for_open
 
 if os.environ.get("ANNZARRO_REQUIRE_BROWSER") == "1":
@@ -58,11 +57,11 @@ def _enabled(page, selector):
 def test_link_names_every_tile_from_the_start(server, page):
     root, data = server
     link = make_link(root, data / "fixture_small.zarr")
-    slow(page, DELAY)
-    t0 = time.time()
+    # every data request is held until the test lets it go, so the named skeleton must be there BEFORE any data: that does
+    # not depend on how fast the machine is (a 2 s wall-clock bound failed on a loaded CI runner at 3.0 s, 2026-12-02)
+    release = hold(page, keys=SLOW)
     page.goto(link, wait_until="commit")
-    page.wait_for_selector(SKEL, timeout=5000)
-    first = time.time() - t0
+    page.wait_for_selector(SKEL, timeout=60000)
     names = page.eval_on_selector_all(f"{SKEL} .az-skel-name", "els => els.map(e => e.textContent)")
     assert names == ["Cell plot · UMAP · coloured by cell_type", "Gene plot", "Cell table"], names
     line = page.inner_text("#load-progress")
@@ -75,7 +74,8 @@ def test_link_names_every_tile_from_the_start(server, page):
     for sel in ("#btn-load-session", "#btn-share-link", "#theme-toggle button", "#dataset-button"):
         if page.locator(sel).count():
             assert _enabled(page, sel) or sel == "#btn-share-link", sel
-    assert first < 2.0, f"first named frame took {first:.2f}s"
+    assert not page.locator(".js-plotly-plot").count(), "a plot is drawn although every data request is still held"
+    release()
     page.wait_for_selector(".js-plotly-plot", timeout=60000)
     # busy while loading, then cleared
     page.wait_for_function("() => document.querySelectorAll('.tile[aria-busy]').length === 0 "

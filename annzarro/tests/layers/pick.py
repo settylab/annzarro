@@ -304,6 +304,57 @@ def pick(tests, budget, weights=None, open_cost=None, pins=None, excluded=(),
     return _result(tests, w, state, budget, excluded)
 
 
+def pick_prefix(tests, budget, weights=None, open_cost=None, pins=None, excluded=(), fill=False, second_pass=True,
+                crumb_seconds=0.0, crumb_max_seconds=0.02):
+    """``pick``, made monotone: the plan for a budget is the longest prefix of ONE budget-independent sequence.
+
+    The sequence is what ``pick`` chooses with an unlimited budget (pins, then the crumbs, then greedy, the second pass and
+    the fill, in that order); a budget keeps the picks whose running cost still fits and stops at the first that does not.
+    So a bigger budget keeps everything a smaller one has and adds to it: never fewer tests, never less coverage (plain
+    ``pick`` skips what does not fit and carries on, so a bigger budget could buy an expensive late test that crowded out
+    hundreds of cheap ones). The price is the last few seconds of a budget going unspent.
+
+    ``crumb_seconds``: tests of at most ``crumb_max_seconds`` each, cheapest first, take up to this many seconds right after
+    the pins, before the coverage-first greedy; they keep the count of the many near-free tests (their assertions are the
+    point of the Python lane) from depending on how the last greedy picks happen to land.
+    """
+    pins = dict(pins or {})
+    excluded = set(excluded)
+    open_cost = open_cost or {}
+    big = 10 ** 9
+    keep = []
+    if crumb_seconds > 0:
+        w = {u: _units(x) for u, x in (weights or {}).items()}
+        cost_ms = {t: _ms(v.cost) for t, v in tests.items()}
+        open_ms = {f: int(round(float(x) * 1000)) for f, x in open_cost.items()}
+        st = _State(tests, w, cost_ms, open_ms, int(crumb_seconds * 1000))
+        for tid in sorted(pins):
+            if tid in tests:
+                st.add(tid, None)
+        st.remaining = int(crumb_seconds * 1000)
+        for tid in sorted((t for t in tests if t not in pins and t not in excluded and cost_ms[t] <= crumb_max_seconds * 1000),
+                          key=lambda t: (cost_ms[t], t)):
+            if st.marginal(tid) > st.remaining:
+                break
+            st.add(tid, None)
+            keep.append((tid, REASON_FILL))
+    full = pick(tests, big, weights=weights, open_cost=open_cost, pins=pins, excluded=excluded, keep=keep, fill=fill,
+                second_pass=second_pass)
+    budget_ms = int(math.floor(float(budget) * 1000 + 1e-6)) if budget > 0 else 0
+    w = {u: _units(x) for u, x in (weights or {}).items()}
+    cost_ms = {t: _ms(v.cost) for t, v in tests.items()}
+    open_ms = {f: int(round(float(x) * 1000)) for f, x in open_cost.items()}
+    state = _State(tests, w, cost_ms, open_ms, budget_ms)
+    for pk_ in full.picks:
+        if state.marginal(pk_.id) > state.remaining:
+            if pk_.reason.startswith(PIN_PREFIX.strip()):
+                raise PinsExceedBudget("pins cost more than the %.1f s budget (at %s)" % (budget, pk_.id))
+            break
+        state.add(pk_.id, None)
+        state.picked[pk_.id][0] = pk_.reason
+    return _result(tests, w, state, budget, excluded)
+
+
 class Result(object):
     """The pick: ordered ``picks``, plus the numbers ``l1.json`` records."""
 

@@ -389,3 +389,46 @@ def test_a_realistic_size_universe_picks_quickly_and_within_budget():
     assert r.seconds <= 1200
     assert r.coverage > 0.5
     assert time.monotonic() - t0 < 30     # generous: it takes about a second
+
+
+def _random_universe(rng, n=120):
+    files = ["f%d.py" % i for i in range(12)]
+    tests = {}
+    for i in range(n):
+        cost = rng.choice([0.002, 0.005, 0.01, 0.5, 1, 3, 8, 20])
+        cover = frozenset("py:m.py:%d" % rng.randrange(80) for _ in range(rng.randrange(0, 9)))
+        tests["t%03d" % i] = T(rng.choice(files), cost, cover)
+    weights = {u: rng.choice([0.25, 1, 4]) for t in tests.values() for u in t.cover}
+    return tests, weights, {f: rng.choice([0, 0.5, 3]) for f in files}
+
+
+@pytest.mark.parametrize("seed", range(12))
+@pytest.mark.parametrize("fill,second_pass,crumbs", [(True, False, 0), (True, False, 5), (False, True, 0), (True, True, 2)])
+def test_more_budget_never_picks_fewer_tests_or_covers_less(seed, fill, second_pass, crumbs):
+    """Found 2026-12-02: on the real Python lane 750 s picked 1,660 tests and 800 s picked 1,637 (a late expensive greedy
+    pick crowded out hundreds of cheap ones), and 800/900/1,000 s gave 3,163/2,546/6,441. The plan for a budget is a prefix
+    of one sequence, so it can only grow."""
+    rng = random.Random(seed)
+    tests, weights, opens = _random_universe(rng)
+    tests["t000"] = tests["t000"]._replace(cost=0.5)
+    opens = dict(opens, **{tests["t000"].file: 0.5})
+    pins = {"t000": "pinned"}
+    prev_ids, prev_cov = set(), 0.0
+    for budget in [x / 2.0 for x in range(0, 400, 7)]:
+        r = P.pick_prefix(tests, budget, weights=weights, open_cost=opens, pins=pins, fill=fill, second_pass=second_pass,
+                          crumb_seconds=crumbs) if budget > 8 else None
+        if r is None:
+            continue
+        ids = set(r.ids)
+        assert prev_ids <= ids, "budget %s dropped %s" % (budget, sorted(prev_ids - ids)[:3])
+        assert r.coverage >= prev_cov - 1e-12
+        assert r.seconds <= budget + 1e-9
+        prev_ids, prev_cov = ids, r.coverage
+
+
+def test_the_prefix_pick_stops_at_the_first_test_that_does_not_fit_and_keeps_the_pins():
+    tests = universe({"a": ("f", 5, ["x"]), "b": ("f", 5, ["y"]), "c": ("f", 1, ["z"])})
+    r = P.pick_prefix(tests, 6, pins={"c": "pinned"})
+    assert r.ids[0] == "c" and len(r.ids) == 2 and r.seconds <= 6
+    with pytest.raises(P.PinsExceedBudget):
+        P.pick_prefix(tests, 0.5, pins={"c": "pinned"})
