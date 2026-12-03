@@ -89,3 +89,10 @@ Each has its own consumer test:
 4. **Constant gene under `standard_scale`**: scanpy gives 0 for the constant row, as does X2a (it did not give
    NaN in this version). `GENE003` is the case.
 5. **Density** is not `scipy.stats.gaussian_kde` (full covariance); `corr` is where they would differ.
+
+### `box_summary.json` (Cell-Gene Box and Violin, A1), from `export_box_summary_json.py`
+
+The record of a box (quartiles, whiskers, counts, the 256-bin histogram, the extremes) for 15 cases (histogram and extremes once per case), under Tukey's whiskers (matplotlib's
+`boxplot_stats`) and `range`. numpy 2.5.5 and matplotlib 3.11.2, recorded in the file (the script refuses other versions); it needs no
+scanpy and is not in `VERSIONS.json`. `sd` is the sample SD (ddof 1), null for fewer than two values. The browser's `utils/box-summary.js`
+and the server's boxes (A5, A7a) are both held to it (`--check` says whether the file is stale).
