@@ -8,6 +8,8 @@ with the release after it. Older releases are listed on
 
 ## Unreleased
 
+- **A Count Plot refused after its column was read offers the ways out.** A bar, pie or heatmap whose X is a whole-number column read by its values, or a text column, can be over its level limit only once the server has read it. The notice then offers **Bin it** for a number and **Choose levels** for any other column, as it does when the page can count the levels beforehand, instead of only Choose another.
+
 - **Groups you turn off no longer count toward a Count Plot's level limit.** A bar, pie or heatmap by a Cell Grouping with more groups than the plot takes was refused even after you hid enough of them; the plot now counts only the groups that are drawn, so hiding groups lifts the refusal and showing them brings it back. Below the limit hiding a group still asks the server for nothing.
 
 - **The Cell-Gene Plot's size legend: how many dots, how they are spaced, a column or a row.** Plot Options ▸ Legend has **Size legend dots** (2 to 10; empty draws up to 5, as many as fit), **Size legend spacing** (**Even in value**, as before, **Even in area**, or **Round values** such as 0.2, 0.4, 0.6) and **Size legend orientation** (**Vertical** or **Horizontal**, a row with each label under its dot). The dots of the plot do not change, and a plot without these settings draws its legend as before.
