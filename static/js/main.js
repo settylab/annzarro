@@ -45,7 +45,7 @@ import { canSnapshot, exportImage, exportImageData, setRecipeProvider } from './
 import { exportOptions } from './panels/plot-utilities/plot-aesthetics-menu.js';
 import { overrideOnce, maxSubsetCells, resetLearned } from './utils/memory-guard-ui.js';
 import { DEFAULT_LARGE_PLOT_POINTS } from './utils/subset-presets.js';
-import { carriedRequest, sizeAfterChoice, loadSubsetSize, saveSubsetSize, dropSubsetSizes, halfSubset, subsetOfSize } from './utils/subset-carry.js';
+import { carriedRequest, intentAfterChoice, loadSubsetIntent, saveSubsetIntent, preflightSpec, requestFromPreflight, noticeContext, carryNotice, dropSubsetSizes, halfSubset, subsetOfSize } from './utils/subset-carry.js';
 import { getFixedCells } from './panels/table-utilities/panel-tracker.js';
 import { NOT_SHOWN } from './panels/plot-utilities/panel-ui-update.js';
 import {
@@ -1787,6 +1787,7 @@ const App = (function() {
         // Say at once that other cells are coming: every tile is marked while
         // the cells are read (that takes long on a very large dataset)
         const request = ++_subsetRequestSeq;
+        const effective = (DataManager.getSubset() || {}).subset || null;       // what applied before this Apply (the intent's filter is rewritten only if this differs)
         const label = step && spec && Number.isInteger(spec.part) ? `Loading part ${spec.part + 1}...` : 'Loading cells...';
         // only those the other cells change: a gene plot is not dimmed, it is not reloaded
         showSubsetLoading(label, () => _cancelSubsetChange(), null, (content) => {
@@ -1811,7 +1812,7 @@ const App = (function() {
             // a size chosen by hand is the one the next datasets open on (a part step is not)
             if (!step) {
                 const reply = DataManager.getSubsetReply();
-                if (reply) _keepSubsetSize(spec, reply.n_total);
+                if (reply) _keepSubsetSize(spec, reply.n_total, effective);
                 SubsetControl.update();
             }
             // No toast: the header and every plot's status strip say what is shown
@@ -2363,7 +2364,7 @@ const App = (function() {
 
         // Cell count and subset badge in the stats bar; its dialog reloads
         // the open view on the chosen cells
-        SubsetControl.init({ onApply: _changeSubset, keptSize: _keptSubsetSize });
+        SubsetControl.init({ onApply: _changeSubset, keptSize: _keptSubsetSize, keptIntent: _keptIntent });
         // the size is kept per user: name the user, then say it in the badge
         _recentsUser().then(() => { if (DataManager.getCurrentDataset()) SubsetControl.update(); }).catch(() => {});
         registerStatusActions({ available: _statusActionAvailable, run: _runStatusAction });
@@ -2760,6 +2761,49 @@ const App = (function() {
      */
     function _openDataset(datasetPath, { source = 'user' } = {}) {
         if (!datasetPath) return Promise.resolve();
+        const seq = ++_switchSeq;
+        // the user's own switch to another dataset, with a filter or balance kept: ask the server what this dataset can apply of it
+        // BEFORE anything is marked or loaded (utils/subset-carry.js), so the load that follows is on the pruned subset
+        const carrying = (isUserSource(source) || source === 'default') && datasetPath !== DataManager.getCurrentDataset()
+            && !(datasetPath === _lastLoadedDatasetPath && !_isLoadingDataset) && !!preflightSpec(_keptIntent(), DataManager.getSubsetDefaults());
+        if (!carrying) return _openDatasetMarked(datasetPath, source, null);
+        return _carryPreflight(datasetPath).then((carried) => {
+            if (seq !== _switchSeq) return undefined;      // a newer switch took over while this asked
+            return _openDatasetMarked(datasetPath, source, carried).then((value) => {
+                if (carried && carried.notice) _showNotification(carried.notice.title, carried.notice.message, carried.notice.type);
+                return value;
+            });
+        });
+    }
+
+    let _switchSeq = 0;
+
+    /**
+     * What the dataset `datasetPath` can apply of the subset the user chose (`GET /data/subset?carry=1`): `{request, notice}`, or null for the
+     * size-only path (a server without the feature, or a pre-flight that failed, which says so). @private
+     */
+    async function _carryPreflight(datasetPath) {
+        const intent = _keptIntent();
+        const spec = preflightSpec(intent, DataManager.getSubsetDefaults());
+        const name = _labelOf(datasetPath);
+        const pill = PanelManager.getActivePanels().length > 0;
+        if (pill) showSubsetLoading(`Switching to ${name}…`, null);
+        try {
+            const reply = await DataManager.previewSubset(datasetPath, spec, { carry: true });
+            const got = requestFromPreflight(reply, { maxCells: maxSubsetCells(reply && reply.n_eligible ? reply.n_eligible : (reply && reply.n_total) || 0, _largePlotPoints()) });
+            if (!got) return null;
+            return { request: got.request, notice: carryNotice(reply.carry, noticeContext(reply, intent, name)) };
+        } catch (error) {
+            if (error && error.name === 'AbortError') return null;
+            _showNotification('Filter not checked', `${error.message || error}. Showing the default for this dataset.`, 'warning');
+            return null;
+        } finally {
+            if (pill) hideSubsetLoading();
+        }
+    }
+
+    /** _openDataset, with the markers and the load (the pre-flight, if any, is `carried`). @private */
+    function _openDatasetMarked(datasetPath, source, carried) {
         const chosen = isUserSource(source);
         if (chosen) { _markUserChoice(datasetPath); _viewEpoch++; }
         // a view open without data opens on the chosen dataset
@@ -2780,20 +2824,21 @@ const App = (function() {
                 if (LoadProgress.isCurrent(progress)) hideSubsetLoading();
                 LoadProgress.end(progress);
             };
-            return _openDatasetNow(datasetPath, chosen, source)
+            return _openDatasetNow(datasetPath, chosen, source, carried)
                 .then(value => { end(); return value; }, (error) => { end(); throw error; });
         }
-        return _openDatasetNow(datasetPath, chosen, source);
+        return _openDatasetNow(datasetPath, chosen, source, carried);
     }
 
     /** _openDataset, past the restore marker. @private */
-    function _openDatasetNow(datasetPath, chosen, source) {
+    function _openDatasetNow(datasetPath, chosen, source, carried = null) {
         // the user's own switch, and the app's own startup open (nothing asked
         // for: no link, no autosave), open on the subset size they chose last
         // (utils/subset-carry.js); a link, a panel set or a restored session
         // asked for its own subset already
         if ((chosen || source === 'default') && !(datasetPath === _lastLoadedDatasetPath && !_isLoadingDataset)) {
-            _requestKeptSize();
+            if (carried) DataManager.setSubsetRequest(carried.request);
+            else _requestKeptSize();
         }
         // a Refresh re-reads the dataset that is open: the panels keep their views (refresh: true)
         return _loadDataset(datasetPath, false, { refresh: source === 'refresh' && datasetPath === DataManager.getCurrentDataset() });
@@ -2810,15 +2855,24 @@ const App = (function() {
         }
     }
 
-    /** The subset size the user chose last in this tab (utils/subset-carry.js), kept per user. @private */
-    function _keptSubsetSize() {
-        try { return loadSubsetSize(window.sessionStorage, window.location.origin, _recentsUserKey || 'local'); } catch { return undefined; }
+    /** What the user chose of the subset last in this tab, `{size, where, balance}` (utils/subset-carry.js), kept per user. @private */
+    function _keptIntent() {
+        try { return loadSubsetIntent(window.sessionStorage, window.location.origin, _recentsUserKey || 'local'); } catch { return {}; }
     }
 
-    /** Keep the size of a subset the user applied by hand on a dataset of `nTotal` cells. @private */
-    function _keepSubsetSize(spec, nTotal) {
-        const size = sizeAfterChoice(spec, nTotal, _keptSubsetSize(), DataManager.getSubsetDefaults());
-        try { saveSubsetSize(window.sessionStorage, window.location.origin, _recentsUserKey || 'local', size); } catch { /* storage blocked */ }
+    /** The subset size the user chose last in this tab. @private */
+    function _keptSubsetSize() {
+        return _keptIntent().size;
+    }
+
+    /**
+     * Keep what the subset the user applied by hand on a dataset of `nTotal` cells chose. The filter and balance are rewritten only when they
+     * differ from `effective`, the subset in effect before the Apply, so a size change on a dataset that applied a pruned filter keeps the
+     * whole filter the user chose. @private
+     */
+    function _keepSubsetSize(spec, nTotal, effective = null) {
+        const intent = intentAfterChoice({ intent: _keptIntent(), spec, nTotal, defaults: DataManager.getSubsetDefaults(), effective });
+        try { saveSubsetIntent(window.sessionStorage, window.location.origin, _recentsUserKey || 'local', intent); } catch { /* storage blocked */ }
     }
 
     /** Points above which a Cell Plot uses large-plot mode (as the subset dialog reads it). @private */

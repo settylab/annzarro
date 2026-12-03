@@ -648,6 +648,19 @@ const DataManager = (function() {
     }
 
     /**
+     * The /data/subset reply for a spec on a dataset, without loading anything. With `carry` the spec is one made on another dataset: the
+     * server prunes it to what this one can apply and the reply gains a `carry` report (a server without the feature ignores the flag).
+     * @param {string} datasetPath
+     * @param {Object|null} spec
+     * @param {{carry?: boolean, signal?: AbortSignal}} [opts]
+     */
+    async function previewSubset(datasetPath, spec, { carry = false, signal = null } = {}) {
+        const params = { dataset_path: datasetPath, subset: subsetParam(spec), client: _clientId };
+        if (carry) params.carry = '1';
+        return _fetchWithCache(Config.API.SUBSET, params, signal);
+    }
+
+    /**
      * Choose the cells the next dataset load shows.
      * @param {'auto'|null|Object|Function} request - 'auto' (the server's
      *   default for the dataset's size), null (every cell), a subset spec, or
@@ -2684,6 +2697,7 @@ const DataManager = (function() {
         isDatasetLoaded,
         // Cell subset
         setSubsetRequest,
+        previewSubset,
         getSubset,
         getSubsetParam,
         getSubsetForView,

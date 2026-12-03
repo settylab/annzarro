@@ -282,3 +282,41 @@ test("the loss sentences", () => {
   assert.deepEqual(lossSentences(REPORT({ missing_values: [{ col: "c", values: ["a", "b"], more: 0 }] }), CTX), ["Not in this dataset: a, b (c)."]);
   assert.deepEqual(lossSentences(REPORT({ dropped: [{ col: "x", op: "any", reason: "group" }] }), CTX), ["A group of conditions does not fit this dataset."]);
 });
+
+// ------------------------------------------------------------------ the switch's pre-flight answer (S3)
+
+const { requestFromPreflight, noticeContext } = await load("utils/subset-carry.js");
+
+const PREFLIGHT = (o = {}) => ({
+  n: 200, n_total: 400, n_eligible: 250, subset: { n: 200, seed: 0, where: [{ col: "cell_type", op: "in", values: ["T"] }] },
+  carry: { dropped: [], missing_values: [{ col: "cell_type", values: ["NK"], more: 0 }], balance: null, empty: false, kept: 1 }, ...o
+});
+
+test("the request a switch makes is the pruned subset the server answered with", () => {
+  assert.deepEqual(requestFromPreflight(PREFLIGHT()), { request: { n: 200, seed: 0, where: [{ col: "cell_type", op: "in", values: ["T"] }] } });
+  assert.deepEqual(requestFromPreflight(PREFLIGHT({ subset: null, n: 400 })), { request: null }, "every cell shown: the request is every cell");
+});
+
+test("a server without the carry report, or no answer, takes the size-only path", () => {
+  assert.equal(requestFromPreflight(null), null);
+  assert.equal(requestFromPreflight({ n: 5, n_total: 5, subset: null }), null, "an old server ignores carry=1 and answers without a report");
+});
+
+test("cells the memory guard refuses fall back to the server's default, as the size-only path does", () => {
+  assert.deepEqual(requestFromPreflight(PREFLIGHT({ n: 3e7, n_eligible: 3e7, subset: null }), { maxCells: 2e7 }), { request: "auto" });
+  assert.deepEqual(requestFromPreflight(PREFLIGHT({ n: 1e6 }), { maxCells: 2e7 }).request.n, 200);
+});
+
+test("the notice context is what the reply says: conditions applied, eligible, total, shown", () => {
+  const ctx = noticeContext(PREFLIGHT(), { size: 200, where: IN_TNK }, "Dataset B");
+  assert.deepEqual(ctx, { name: "Dataset B", appliedWhere: [{ col: "cell_type", op: "in", values: ["T"] }], intentWhere: IN_TNK, eligible: 250, total: 400, after: 200 });
+  const none = noticeContext(PREFLIGHT({ subset: null, n: 400, n_eligible: 400 }), { where: IN_TNK }, "B");
+  assert.deepEqual([none.appliedWhere, none.after], [[], 400]);
+  // and it feeds carryNotice end to end
+  assert.deepEqual(carryNotice(PREFLIGHT().carry, ctx), { type: "warning", title: "Filter partly kept", message: "Kept: cell_type in {T}. Not in this dataset: NK (cell_type)." });
+});
+
+test("the server's own report shapes read right: no_values, too_many_categories without counts", () => {
+  const r = { dropped: [{ col: "cell_type", op: "in", reason: "no_values" }], missing_values: [], balance: { col: "donor", reason: "too_many_categories" }, empty: false, kept: 0 };
+  assert.deepEqual(lossSentences(r, {}), ["No value of 'cell_type' is in this dataset.", "Sampling is uniform: 'donor' has too many categories."]);
+});
