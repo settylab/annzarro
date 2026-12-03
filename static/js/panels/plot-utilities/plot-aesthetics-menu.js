@@ -1244,7 +1244,8 @@ registerCameraExport(async (gd, opts) => {
  */
 export async function copyPlotToClipboard(plotContainer, settings) {
     if (!plotContainer) return;
-    const opts = { ...exportOptions(settings), scale: 1 };
+    // Copy stays opaque: pasted alpha is handled unevenly (some targets flatten it to black), and the user cannot see which they got
+    const opts = { ...exportOptions(settings), scale: 1, transparent: false };
     const copyBtn = document.getElementById(`copy-to-clipboard-${getPanelId(plotContainer)}`);
     const check = exportCheck(plotContainer, opts);
     if (check.verdict === 'block') {

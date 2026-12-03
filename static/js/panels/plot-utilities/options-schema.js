@@ -121,7 +121,9 @@ const COMMON_FIELDS = Object.freeze(([
     // ---------------------------------------------------------------- Export (the image's size; empty is the size on screen)
     { id: 'exportWidth', section: 'export', type: 'number', path: 'look.exportWidth', label: 'Width (px)', dflt: null, min: 100, max: 8000, step: 1 },
     { id: 'exportHeight', section: 'export', type: 'number', path: 'look.exportHeight', label: 'Height (px)', dflt: null, min: 100, max: 8000, step: 1 },
-    { id: 'export2x', section: 'export', type: 'check', path: 'look.export2x', label: '2x resolution', dflt: true }
+    { id: 'export2x', section: 'export', type: 'check', path: 'look.export2x', label: '2x resolution', dflt: true },
+    { id: 'exportTransparent', section: 'export', type: 'check', path: 'look.exportTransparent', label: 'Transparent background', dflt: false,
+        help: 'For PNG, WebP and SVG. JPEG has no transparency.' }
 ]).map(withVocabulary));
 
 /** The words of each common section's heading. */
