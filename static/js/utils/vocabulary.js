@@ -1205,6 +1205,22 @@ const palette = Object.freeze({
     binned: 'Default colors (Viridis)',
     safeHeading: 'Colorblind-safe',
     moreHeading: 'More palettes',
+    /** The strip picker (design 10): the legend at the foot of the list, and the count column of a palette that has no length. */
+    legend: 'Underlined colors are colorblind-checked.',
+    any: 'any',
+    /** The count column: "13 +" (the default goes on with generated colors), "20", "30" (+10 hidden: "+10"). */
+    countText: (strip) => (strip.sampled ? 'any' : `${strip.count}${strip.plus ? ' +' : ''}`),
+    moreText: (n) => `+${n}`,
+    /** An option's accessible name: "Default colors, 13 colors, the first 10 colorblind-checked, then generated". */
+    optionName: (name, strip) => {
+        if (!strip || strip.unknown) return name;
+        if (strip.sampled) return `${name}, any number of colors`;
+        const parts = [name, `${strip.count} ${strip.count === 1 ? 'color' : 'colors'}`];
+        if (strip.checked && strip.checked >= strip.count && !strip.plus) parts.push('colorblind-checked');
+        else if (strip.checked) parts.push(`the first ${strip.checked} colorblind-checked`);
+        if (strip.plus) parts.push('then generated');
+        return parts.join(', ');
+    },
     hue: 'Evenly spaced hues',
     names: Object.freeze({ 'tol-bright': 'Tol bright', 'tol-vibrant': 'Tol vibrant', 'tol-muted': 'Tol muted' }),
     titles: Object.freeze({

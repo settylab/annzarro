@@ -32,6 +32,9 @@ export function fillPaletteSelect(select, entries, value) {
     }
     const wanted = value === undefined || value === null ? '' : String(value);
     select.value = entries.some((e) => e.value === wanted) ? wanted : (entries[0] ? entries[0].value : '');
+    select._paletteEntries = entries;
+    // the strip picker on this select (ui/palette-picker.js) lists the same entries, with the colors its first entry draws
+    if (select._palettePicker) select._palettePicker.sync(entries, select.value, select._paletteColours || (select._paletteModel && select._paletteModel.of && select._paletteModel.of.colours));
 }
 
 /**
@@ -65,12 +68,26 @@ export function setPaletteFirst(select, first, of = {}) {
  * Cell or Gene Plot's menu says which. `plotContainer` is the plot's `#plot-container-<panel id>`.
  * @param {HTMLElement} plotContainer
  * @param {'stored'|'palette'|'default'} source - `categoricalColours`'s `source`
+ * @param {string[]|null} [colours] - the stored colors when `source` is 'stored': what the first entry's strip shows
  */
-export function notePaletteSource(plotContainer, source) {
+export function notePaletteSource(plotContainer, source, colours = null) {
     const id = plotContainer && typeof plotContainer.id === 'string' ? plotContainer.id.replace(/^plot-container-/, '') : '';
     const doc = (plotContainer && plotContainer.ownerDocument) || (typeof document !== 'undefined' ? document : null);
     const select = id && doc && typeof doc.getElementById === 'function' ? doc.getElementById(`category-palette-${id}`) : null;
     if (!select || !select.dataset) return;
+    if (source === 'stored' && Array.isArray(colours) && colours.length && String(select._paletteColours) !== String(colours)) {
+        select._paletteColours = colours.slice();
+        if (select._palettePicker) select._palettePicker.sync(select._paletteEntries || [], select.value, select._paletteColours);
+    }
     select.dataset.paletteSource = source === 'stored' ? 'dataset' : 'default';
     if (select.dataset.paletteGrouping !== '1') setPaletteFirst(select, select.dataset.paletteSource);
+}
+
+/**
+ * The select's value was set the way the strip picker cannot hear (jQuery's `.val()` selects the option and leaves `value`
+ * alone): show it in the picker's button. A no-op without a picker.
+ * @param {HTMLSelectElement|null} select
+ */
+export function syncPaletteMenu(select) {
+    if (select && select._palettePicker) select._palettePicker.picker.set({ value: select.value });
 }

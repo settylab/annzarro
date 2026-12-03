@@ -34,6 +34,7 @@ import pytest
 import zarr
 
 from annzarro.tests.zarr_compat import open_group, write_array, write_strings
+from annzarro.tests.ui_helpers import choose_palette  # noqa: E402
 
 if os.environ.get("ANNZARRO_REQUIRE_BROWSER") == "1":
     import playwright.sync_api as playwright  # noqa: E402  (required: fail, do not skip)
@@ -343,7 +344,7 @@ def test_hidden_categories_survive_large_plot_redraws(page, large_server):
     # another palette redraws the large plot from nothing
     for palette in ("Accent", "Set1"):
         before = page.evaluate("(sel) => document.querySelector(sel).data.find(t => t.meta === 'az-legend').marker.color", GD)
-        page.select_option(f"#category-palette-{P}", palette)
+        choose_palette(page, f"#category-palette-{P}", palette)
         page.wait_for_function("""([sel, c]) => { const g = document.querySelector(sel);
             return g.__isLarge && g.data && g.data.some(t => t.meta === 'az-legend') && g.data.find(t => t.meta === 'az-legend').marker.color !== c; }""",
                                arg=[GD, before], timeout=30000)

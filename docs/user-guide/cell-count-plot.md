@@ -62,7 +62,7 @@ section (**Min**, **Max**, **Center**), then the plot's own, the **Level palette
 size and opacity are in Plot Options, under **Points**. It shows when a colour scale or a palette applies: a 2D histogram, a 2D density, a heatmap's number, an UpSet
 coloured by Count, a fraction or a statistic, and any plot with a Color by. It holds the **Map** (Viridis by default), **Reverse**,
 **Min**, **Max** and **Center** of the scale (Center has no effect while both Min and Max are set), and the **Level palette**
-of a Color by's levels. **Reset** returns them all to the defaults. A box that is not set says "auto" with the value the plot
+of a Color by's levels (the palettes are listed as strips of colours, with the number of colours at the right and the colour-blind-checked colours underlined). **Reset** returns them all to the defaults. A box that is not set says "auto" with the value the plot
 draws, such as "auto (412)"; type a number to fix it, or clear the box. The **↺** button beside the boxes returns **Min**,
 **Max** and **Center** to auto in one undo step. A 2D histogram with a Color by has no scale, only the palette, and **Max**
 is then the cell count that gets the full colour of every level. For a 2D density the boxes are the **Density range** (below).

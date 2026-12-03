@@ -79,3 +79,111 @@ test('the notes: past the palette, past the checked colors, past 64', () => {
     assert.equal(W.notes.saved(1), '1 group keeps its saved color.');
     assert.equal(W.notes.saved(3), '3 groups keep their saved colors.');
 });
+
+// ------------------------------------------------------------------------------------------------ the strips (design 10)
+
+const { paletteStrip, paletteColours, PALETTES, STRIP_MAX_BLOCKS } = await import('../../../static/js/utils/palettes.js');
+const entryOf = (entries, value) => entries.find((e) => e.value === value);
+const STOCK = { Set1: ['#e41a1c', '#377eb8', '#4daf4a'] };
+
+test('every entry says what its strip shows: kind', () => {
+    const entries = paletteOptions({ first: 'dataset', firstValue: 'uns', discrete: ['Set1'], continuous: ['viridis'], chroma: ['chroma-x'], hue: true, current: 'new-id' });
+    const kinds = Object.fromEntries(entries.map((e) => [e.value, e.kind]));
+    assert.deepEqual(kinds, { uns: 'dataset', default: 'registry', 'tol-bright': 'registry', 'tol-vibrant': 'registry', 'tol-muted': 'registry',
+        classic: 'registry', hue: 'sampled', Set1: 'stock', viridis: 'sampled', 'chroma-x': 'sampled', 'new-id': 'unknown' });
+    assert.equal(paletteOptions({ first: 'grouping', firstValue: '' })[0].kind, 'grouping');
+    assert.equal(paletteOptions({ first: 'default', firstValue: '' })[0].kind, 'registry');
+    assert.ok(paletteOptions({ binned: true, firstValue: '', continuous: ['plasma'] }).every((e) => e.kind === 'sampled'));
+});
+
+test('the default: its 13 colors, then the 4 generated ones that follow, the first 10 checked', () => {
+    const entries = paletteOptions({ first: 'default', firstValue: '' });
+    const strip = paletteStrip(entries[0]);
+    assert.deepEqual(strip.blocks, PALETTES.default.colours);
+    assert.equal(strip.blocks.length, 13);
+    assert.deepEqual(strip.tail, paletteColours('default', 17).slice(13));
+    assert.equal(strip.tail.length, 4);
+    assert.equal(strip.checked, 10);
+    assert.equal(strip.count, 13);
+    assert.equal(strip.plus, true);
+    assert.deepEqual(paletteStrip(entryOf(paletteOptions({ first: 'dataset', firstValue: 'uns' }), 'default')), strip);   // the explicit default is the same strip
+});
+
+test('the Tol palettes are checked in every block; Classic has 20 colors and none checked, and no tail', () => {
+    const entries = paletteOptions({ first: 'default', firstValue: '' });
+    for (const [id, n] of [['tol-bright', 6], ['tol-vibrant', 6], ['tol-muted', 9]]) {
+        const s = paletteStrip(entryOf(entries, id));
+        assert.deepEqual([s.blocks.length, s.count, s.checked, s.tail.length, s.plus], [n, n, n, 0, false], id);
+        assert.deepEqual(s.blocks, PALETTES[id].colours);
+    }
+    const classic = paletteStrip(entryOf(entries, 'classic'));
+    assert.deepEqual([classic.blocks.length, classic.count, classic.checked, classic.more, classic.plus], [20, 20, 0, 0, false]);
+});
+
+test('Dataset colors and Grouping colors show the colors the plot draws; past 20 the rest is counted', () => {
+    const thirty = Array.from({ length: 30 }, (_, i) => `#${(i + 16).toString(16).padStart(2, '0')}0000`);
+    const dataset = paletteStrip(paletteOptions({ first: 'dataset', firstValue: 'uns' })[0], { colours: thirty });
+    assert.equal(STRIP_MAX_BLOCKS, 20);
+    assert.deepEqual([dataset.blocks.length, dataset.more, dataset.count, dataset.checked], [20, 10, 30, 0]);
+    assert.deepEqual(dataset.blocks, thirty.slice(0, 20));
+    const eight = thirty.slice(0, 8);
+    const grouping = paletteStrip(paletteOptions({ first: 'grouping', firstValue: '' })[0], { colours: eight });
+    assert.deepEqual([grouping.blocks, grouping.more, grouping.count], [eight, 0, 8]);
+});
+
+test('a stock discrete palette shows its own colors; a map with no length has no blocks; an unknown id has no strip', () => {
+    const entries = paletteOptions({ first: 'default', firstValue: '', discrete: ['Set1'], continuous: ['viridis'], hue: true, current: 'future' });
+    assert.deepEqual(paletteStrip(entryOf(entries, 'Set1'), { stock: (n) => STOCK[n] || null }).blocks, STOCK.Set1);
+    for (const id of ['viridis', 'hue']) {
+        const s = paletteStrip(entryOf(entries, id));
+        assert.deepEqual([s.sampled, s.blocks.length, s.count], [true, 0, 0], id);
+    }
+    assert.equal(paletteStrip(entryOf(entries, 'future')).unknown, true);
+    assert.equal(paletteStrip(entryOf(entries, 'Set1')).sampled, true);     // no colors known for it: drawn as a map, not as nothing
+});
+
+test('the words of a strip: the count column and the accessible name', () => {
+    const entries = paletteOptions({ first: 'default', firstValue: '', discrete: ['Set1'], continuous: ['viridis'], current: 'future' });
+    const count = (id, ctx) => W.countText(paletteStrip(entryOf(entries, id), ctx));
+    const name = (id, text, ctx) => W.optionName(text, paletteStrip(entryOf(entries, id), ctx));
+    assert.equal(count(''), '13 +');
+    assert.equal(count('tol-muted'), '9');
+    assert.equal(count('classic'), '20');
+    assert.equal(count('viridis'), 'any');
+    assert.equal(name('', 'Default colors'), 'Default colors, 13 colors, the first 10 colorblind-checked, then generated');
+    assert.equal(name('tol-muted', 'Tol muted'), 'Tol muted, 9 colors, colorblind-checked');
+    assert.equal(name('classic', 'Classic'), 'Classic, 20 colors');
+    assert.equal(name('viridis', 'viridis'), 'viridis, any number of colors');
+    assert.equal(name('future', 'future'), 'future');
+    assert.equal(W.optionName('Dataset colors', { count: 8, checked: 0, plus: false }), 'Dataset colors, 8 colors');
+    assert.equal(W.optionName('One', { count: 1, checked: 0, plus: false }), 'One, 1 color');
+    assert.equal(W.moreText(10), '+10');
+    assert.equal(W.legend, 'Underlined colors are colorblind-checked.');
+});
+
+// ------------------------------------------------------------------------------- the default, however it is stored
+
+const { isDefaultPalette } = await import('../../../static/js/utils/palettes.js');
+
+test('the default stored as nothing, "" or "default" is the top entry of a menu that starts with Default colors: no entry is added', () => {
+    for (const model of [{ first: 'default', firstValue: '' }, { first: 'default', firstValue: 'uns' }, { binned: true, firstValue: '', continuous: ['plasma'] }]) {
+        const base = paletteOptions(model);
+        for (const stored of [undefined, '', 'default']) {
+            const entries = paletteOptions({ ...model, current: stored });
+            assert.deepEqual(entries.map((e) => e.value), base.map((e) => e.value), `${JSON.stringify(model)} with ${JSON.stringify(stored)}`);
+        }
+    }
+});
+
+test('where the first entry is Dataset or Grouping colors the explicit Default entry is the one "default" selects, and none is added', () => {
+    for (const first of ['dataset', 'grouping']) {
+        const base = paletteOptions({ first, firstValue: '' }).map((e) => e.value);
+        assert.deepEqual(paletteOptions({ first, firstValue: '', current: 'default' }).map((e) => e.value), base);
+        assert.equal(base.filter((v) => v === 'default').length, 1);
+    }
+});
+
+test('a palette no list has is still added as the current choice; isDefaultPalette says which stored values mean the default', () => {
+    assert.equal(paletteOptions({ first: 'default', firstValue: '', current: 'from-the-future' }).at(-1).value, 'from-the-future');
+    assert.deepEqual([undefined, '', 'default', 'classic', 'uns'].map(isDefaultPalette), [true, true, true, false, false]);
+});

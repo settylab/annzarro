@@ -35,6 +35,7 @@ from annzarro.tests.browser import waits  # noqa: E402
 from annzarro.tests.browser.test_cell_grouping_panel import served, _rewrite_estimate, N  # noqa: E402,F401
 from annzarro.tests.browser.test_memory_guard import until  # noqa: E402
 from annzarro.tests.core import grouping_store as gstore  # noqa: E402
+from annzarro.tests.ui_helpers import choose_palette  # noqa: E402
 
 GA, GB, GC = "cell-grouping-A", "cell-grouping-B", "cell-grouping-C"
 P, TA = "cell-plot-P", "cell-table-T"
@@ -584,10 +585,10 @@ def _palette_option(page):
 def test_the_first_palette_option_names_the_groupings_colors_and_another_palette_recolors(page, served):
     _open(page, served, {P: _plot(color=by(GA)), GA: _grouping()})
     _wait_legend(page, TYPES)
-    until(page, "(id) => { const s = document.querySelector(`#category-palette-${id}`); return !!s && s.offsetParent !== null; }", P)
+    until(page, "(id) => { const s = document.querySelector(`#category-palette-button-${id}`); return !!s && s.offsetParent !== null; }", P)
     assert _palette_option(page) == "Grouping colors", "a grouping's colours are its own, not the dataset's uns"
     before = [t[1] for t in _traces(page)]
-    page.select_option(f"#category-palette-{P}", "Dark2")
+    choose_palette(page, f"#category-palette-{P}", "Dark2")
     dark2 = ["#1b9e77", "#d95f02", "#7570b3", "#e7298a", "#66a61e", "#e6ab02"]
     until(page, "([t, want]) => { const gd = document.querySelector(t + ' .js-plotly-plot');"
                 " return !!gd && JSON.stringify(gd.data.map((d, i) => [d, i]).filter(([d]) => d.showlegend !== false).sort((a, b) => ((a[0].legendrank ?? 1000) - (b[0].legendrank ?? 1000)) || (a[1] - b[1])).map(([d]) => d.marker.color)) === JSON.stringify(want); }",

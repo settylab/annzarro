@@ -494,7 +494,7 @@ async function updateNow(plotContainer, data, settings, refreshPlot, options = {
                 
                 // Add new categorical traces
                 Plotly.addTraces(plotContainer, categoricalTraces);
-                notePaletteSource(plotContainer, categoricalTraces.paletteSource);
+                notePaletteSource(plotContainer, categoricalTraces.paletteSource, categoricalTraces.paletteColours);
                 if (settings.categoryPalette === "uns" && !data.colorColours) {
                     setStatusTag(plotContainer, UNS_PALETTE_TAG,
                         unsPaletteTag(customColors, categoricalTraces.categoryCount));

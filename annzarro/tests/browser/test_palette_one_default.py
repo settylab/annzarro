@@ -17,6 +17,7 @@ else:
 
 from annzarro.tests.browser import test_cell_count_panel as cc  # noqa: E402
 from annzarro.tests.browser.test_memory_guard import until  # noqa: E402
+from annzarro.tests.ui_helpers import choose_palette  # noqa: E402
 
 served = cc.served
 page = cc.page
@@ -84,7 +85,7 @@ def test_choosing_classic_gives_the_former_default_colors_and_choosing_a_tol_set
     _open(page, served)
     categories = [str(c) for c in cc.DATA.obs["cell_type"].cat.categories]
     for palette, expected in (("classic", "classic"), ("tol-muted", "tol-muted")):
-        page.select_option(f"#category-palette-{P}", palette)
+        choose_palette(page, f"#category-palette-{P}", palette)
         want = [c.lower() for c in page.evaluate("async ([id, n]) => (await import('/static/js/utils/palettes.js')).paletteColours(id, n)", [expected, len(categories)])]
         until(page, "([t, want]) => { const gd = document.querySelector(t + ' .js-plotly-plot'); if (!gd || !gd.data) return false;"
                     " const got = gd.data.filter((d) => d.showlegend !== false && d.name && d.name !== 'NA' && d.marker && typeof d.marker.color === 'string').map((d) => d.marker.color.toLowerCase());"

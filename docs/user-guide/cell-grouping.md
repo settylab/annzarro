@@ -346,7 +346,9 @@ whichever cells are shown). Otherwise it takes the app's group colours in level 
 sequential map (viridis) over its bins, in order. In a factor's **Edit ▾** pop-over, **Colors** has a **Palette**
 (**Dataset colors** when the column has them, **Default**, or a named palette; a binned factor offers sequential maps), a
 colour swatch on each level that opens the browser's colour picker, and **Reset colors**. A factor's palette does not
-change a Cell Plot coloured by the bare column: that plot has its own palette select.
+change a Cell Plot coloured by the bare column: that plot has its own palette menu. Every palette menu (this one, the
+grouping's, the Count Plot's and the Cell Plot's) lists its palettes as strips of colours, as long as the palette, with the number
+of colours at the right and the colour-blind-checked colours underlined.
 
 **Group colours.** A grouping of one factor shows that factor's colours. A grouping of several factors has its own
 palette in group order, repeating by the 64 colour groups. Under **Settings** ▸ **Colors**, **Color groups by** chooses

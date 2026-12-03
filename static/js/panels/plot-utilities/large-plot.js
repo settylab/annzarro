@@ -676,7 +676,7 @@ async function _drawLargePlot(plotContainer, settings, data, container, id, sign
     }
     const resolved = categoricalColours({ palette: settings.categoryPalette, n: nc, stored, many });
     const palette = resolved.colours;
-    notePaletteSource(plotContainer, resolved.source);
+    notePaletteSource(plotContainer, resolved.source, resolved.colours);
     // blank values at the bottom, then the categories interleaved; legend
     // entries in category order with NA last, as the regular path lists them
     // what the legend calls them: a provider's own words ('Not in any group'), else 'NA'

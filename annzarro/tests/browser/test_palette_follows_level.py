@@ -15,6 +15,7 @@ else:
     playwright = pytest.importorskip("playwright.sync_api")
 
 from annzarro.tests.browser import test_cell_count_panel as cc  # noqa: E402
+from annzarro.tests.ui_helpers import choose_palette  # noqa: E402
 
 served = cc.served
 page = cc.page
@@ -62,12 +63,13 @@ def test_the_count_plot_level_palette_menu_says_default_colors_and_classic_gives
     _bars(page, split=cc.CELL_TYPE)
     page.click(f"{S} .ccnt-color-btn")
     sel = "[data-popover='color'] .ccnt-color-palette"
-    page.wait_for_selector(sel)
+    page.wait_for_selector("[data-popover='color'] .az-palette-menu:has(.ccnt-color-palette) .az-map-picker__button")
     assert page.evaluate("(s) => document.querySelector(s + ' option').textContent", sel) == "Default colors"
     groups = dict(page.evaluate("(s) => [...document.querySelector(s).querySelectorAll('optgroup')].map((g) => [g.label, [...g.children].map((o) => o.value)])", sel))
     assert groups["Colorblind-safe"] == ["tol-bright", "tol-vibrant", "tol-muted"] and groups["More palettes"][0] == "classic"
-    assert page.evaluate("(s) => document.querySelector(s).parentElement.parentElement.textContent.includes('Palette')", sel)
-    page.select_option(sel, "classic")
+    # the menu's span now holds the select: the line that carries the label Palette is one level further out
+    assert page.evaluate("(s) => document.querySelector(s).parentElement.parentElement.parentElement.textContent.includes('Palette')", sel)
+    choose_palette(page, sel, "classic")
     cc._drawn(page, "bar", "c.color && c.color.palette === 'classic'")
     categories = [str(c) for c in cc.DATA.obs["cell_type"].cat.categories]
     classic = page.evaluate("async (n) => (await import('/static/js/utils/palettes.js')).paletteColours('classic', n)", len(categories))

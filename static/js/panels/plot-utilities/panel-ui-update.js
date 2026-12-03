@@ -1000,6 +1000,7 @@ export function updateColorControlsVisibility(container, colorType, id) {
     $.showHide($colorScaleSelect, true, '');
     $.showHide($container.find(`#color-scale-picker-${id}`), true, '');
     $.showHide($categoryPaletteSelect, false);
+    $.showHide($container.find(`#category-palette-picker-${id}`), false);
     $.showHide($numericalLabel, true, '');
     $.showHide($categoricalLabel, false);
     $.showHide($colorMinInput, true, '');
@@ -1025,6 +1026,7 @@ export function updateColorControlsVisibility(container, colorType, id) {
     $.showHide($container.find(`#color-scale-picker-${id}`), false);
     
     $.showHide($categoryPaletteSelect, true, '');
+    $.showHide($container.find(`#category-palette-picker-${id}`), true, '');
     // the first option says where its colours come from: a source's own (a grouping's), else the dataset's uns
     const paletteMenu = $categoryPaletteSelect[0];
     if (paletteMenu) {

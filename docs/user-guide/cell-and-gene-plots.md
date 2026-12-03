@@ -274,7 +274,11 @@ missing is therefore still numerical.
   0.8.3), **Evenly spaced hues**, discrete palettes (Accent, Dark2, Paired, Pastel1, Pastel2, Set1,
   Set2, Set3, tab10, tab20, tab20b, tab20c, RetroMetro, DutchField, RiverNights, SpringPastels,
   Tableau10, Plotly), continuous palettes sampled into discrete colours (89 maps from Blues to winter,
-  among them RdBu and viridis) and the ColorBrewer palettes (prefixed `chroma:`). Click a legend entry to hide that
+  among them RdBu and viridis) and the ColorBrewer palettes (prefixed `chroma:`). The menu draws every palette as a strip
+  of its colours, one block each, as long as the palette is; its number of colours is at the right, and the
+  colour-blind-checked colours are underlined (the first 10 of the default colours, every colour of the Colorblind-safe
+  palettes). Dataset colors and Grouping colors show the colours the plot uses. The keys are those of the colour map menu: arrows,
+  Home, End, type-ahead, Enter to choose and Escape to close. Click a legend entry to hide that
   category; double-click it to show only that category.
 - **Numerical**: a colour bar and the colour-map and range controls of {doc}`colour-scales`.
 

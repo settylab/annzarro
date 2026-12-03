@@ -1,0 +1,411 @@
+/**
+ * A menu of items that each carry a strip: a listbox in place of a native <select> (which cannot paint inside its
+ * options). The color map menu (map-picker.js) and the palette menus use it; they differ in the items, in what a strip
+ * shows and in the words, which they pass in.
+ *
+ * An item is `{ value, name, group, optionLabel, title, ariaName, meta, data }`:
+ * `name` is what the list and type-ahead show, `group` the heading it sits under (items without one are listed first,
+ * loose), `meta` the muted text at the row's right, `title` and `ariaName` the tooltip and the accessible name, `data`
+ * extra data-* attributes of the row.
+ *
+ * A hidden <select> stays in the DOM as the value holder: not displayed, out of the tab order, aria-hidden. The picker
+ * sets its value and dispatches `change` once per choice, so the panel's own listeners (which hear that select) are
+ * unchanged. A change somebody else dispatches on the holder is followed too (the button repaints). Pass the panel's
+ * existing select as `select`, or let the picker make one. Items may change while the picker lives (`setItems`).
+ *
+ * Two modes, because one pop-over is open page-wide and a list opened as a second pop-over would close the Values
+ * pop-over under it:
+ *  - 'popover': the list is the body of a pop-over anchored on the button (the Cell Plot's and Gene Plot's control
+ *    strip, which must not change the panel's flow). Commit on selection only.
+ *  - 'inline': the list opens in the page under the button, at most 240 px high with its own scroll, and `onResize`
+ *    runs so the host pop-over is placed again. Moving through the list calls `onPreview(value)`; Enter commits
+ *    (`onCommit`), Escape (`onCancel`) closes the list and leaves the host pop-over open.
+ *
+ * Keys: Arrow Up and Down, Home, End move; type-ahead by name; Enter or Space commits; Escape closes without a
+ * change; Tab commits nothing and leaves.
+ */
+import { createPopover, nextMenuIndex } from './popover.js';
+
+/** A type-ahead buffer older than this starts again. */
+const TYPE_AHEAD_MS = 700;
+
+/**
+ * The index type-ahead moves to: the next name after `current` that starts with `typed` (case-insensitive), wrapping;
+ * `current` itself when typed is one character repeated or the current name still matches; -1 when none match.
+ * @param {string[]} names
+ * @param {number} current
+ * @param {string} typed
+ */
+// export-unused-ok: the Node test (strip-picker.test.mjs) holds it
+export function typeAheadIndex(names, current, typed) {
+    const t = typed.toLowerCase();
+    if (!t) return -1;
+    const starts = (i) => names[i].toLowerCase().startsWith(t);
+    if (current >= 0 && starts(current) && t.length > 1) return current;
+    const cycle = t.length > 1 && [...t].every((c) => c === t[0]) ? t[0] : t;
+    const from = current >= 0 ? current + 1 : 0;
+    for (let k = 0; k < names.length; k++) {
+        const i = (from + k) % names.length;
+        if (names[i].toLowerCase().startsWith(cycle)) return i;
+    }
+    return -1;
+}
+
+/**
+ * The list's sections in display order: first the loose items (no group, a section with an empty label), then one
+ * section per group in order of first appearance. Items keep their order inside a section. Display order is the
+ * order keys and type-ahead walk.
+ * @param {Array<{group?: string|null}>} items
+ * @param {string[]} [order] - group labels in the order to list them (a label not here goes last)
+ * @returns {Array<{label: string, items: Array}>}
+ */
+// export-unused-ok: the Node test (strip-picker.test.mjs) holds it
+export function sectionItems(items, order = []) {
+    const loose = items.filter((i) => !i.group);
+    const sections = loose.length ? [{ label: '', items: loose }] : [];
+    for (const item of items) {
+        if (!item.group) continue;
+        let s = sections.find((x) => x.label === item.group);
+        if (!s) { s = { label: item.group, items: [] }; sections.push(s); }
+        s.items.push(item);
+    }
+    const rank = (s) => (s.label ? (order.includes(s.label) ? order.indexOf(s.label) : order.length) : -1);
+    return order.length ? sections.slice().sort((a, b) => rank(a) - rank(b)) : sections;
+}
+
+/**
+ * The value to show after the items changed: `value` if some item has it, else the first item in display order ('' when
+ * there are none).
+ * @param {Array<{value: string, group?: string|null}>} items
+ * @param {string} value
+ * @param {string[]} [order] - as for sectionItems
+ */
+// export-unused-ok: the Node test (strip-picker.test.mjs) holds it
+export function settleValue(items, value, order = []) {
+    if (items.some((i) => i.value === value)) return value;
+    const first = sectionItems(items, order)[0];
+    return first ? first.items[0].value : '';
+}
+
+function strip(className) {
+    const s = document.createElement('span');
+    s.className = className;
+    s.setAttribute('aria-hidden', 'true');
+    return s;
+}
+
+/**
+ * @param {Object} o
+ * @param {HTMLElement} o.el - the element the picker is built in
+ * @param {Array} o.items - see the file comment
+ * @param {string} o.value - the current value
+ * @param {(span: HTMLElement, item: object, where: 'button'|'option') => void} o.paint - fills a strip
+ * @param {string[]} [o.groupOrder] - group labels in list order (default: order of first appearance)
+ * @param {string} o.label - the listbox's name and the pop-over's title
+ * @param {(item: object|null) => {text: string, name: string, title: string}} [o.describe] - the button's words
+ * @param {(item: object) => string} [o.meta] - the row's right-hand text (default: item.meta)
+ * @param {'popover'|'inline'} [o.mode]
+ * @param {HTMLSelectElement} [o.select] - an existing select to hold the value; options are added if it has none
+ * @param {string} [o.id] - the button's id
+ * @param {string} [o.name] - data-popover name in popover mode
+ * @param {string|HTMLElement|null} [o.footer] - a line or element at the foot of the list
+ * @param {(value: string) => void} [o.onPreview] - inline mode: the highlight moved to this value
+ * @param {(value: string) => void} [o.onCommit] - a value was chosen (after the select's change event)
+ * @param {() => void} [o.onCancel] - the list closed with no choice after previews (inline mode)
+ * @param {() => void} [o.onResize] - inline mode: the list opened or closed
+ * @returns {{ root: HTMLElement, button: HTMLButtonElement, select: HTMLSelectElement, set: Function, setItems: Function,
+ *             refresh: Function, open: Function, close: Function, isOpen: Function, value: Function, destroy: Function }}
+ */
+export function createStripPicker({ el, items, value, paint, label, groupOrder = [], describe = null, meta = null, mode = 'popover', select = null,
+    id = '', name = 'strip-picker', footer = null, onPreview = null, onCommit = null, onCancel = null, onResize = null }) {
+    let all = items;
+    let current = value;
+    let list = null;                 // the listbox element while open
+    let previewed = false;
+    let typed = '';
+    let typedAt = 0;
+    let pop = null;
+
+    const itemOf = (v) => all.find((i) => i.value === v) || null;
+    const words = describe || ((item) => ({ text: item ? item.name : '', name: item ? (item.ariaName || item.name) : '', title: item && item.title ? item.title : '' }));
+    const metaOf = meta || ((item) => item.meta || '');
+
+    const root = document.createElement('div');
+    root.className = 'az-map-picker';
+
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'az-map-picker__button form-select form-select-sm';
+    if (id) button.id = id;
+    button.setAttribute('aria-haspopup', 'listbox');
+    button.setAttribute('aria-expanded', 'false');
+    const buttonName = document.createElement('span');
+    buttonName.className = 'az-map-picker__name';
+    const buttonStrip = strip('az-map-picker__strip');
+    button.append(buttonName, buttonStrip);
+
+    const holder = select || document.createElement('select');
+    holder.classList.add('az-map-picker__value');
+    holder.tabIndex = -1;
+    holder.setAttribute('aria-hidden', 'true');
+    // The picker fills the holder's options only when it was handed none; a holder filled by its panel keeps them
+    const ownsOptions = !holder.options.length;
+    function fillHolder() {
+        holder.textContent = '';
+        for (const i of all) {
+            const o = document.createElement('option');
+            o.value = i.value;
+            o.textContent = i.optionLabel || i.name;
+            holder.appendChild(o);
+        }
+    }
+    if (ownsOptions) fillHolder();
+    holder.value = current;
+
+    root.append(button);
+    if (!select) root.append(holder);
+    el.appendChild(root);
+
+    function paintButton() {
+        const item = itemOf(current);
+        const t = describe ? describe(item) : words(item);
+        buttonName.textContent = t.text;
+        button.setAttribute('aria-label', t.name);
+        button.title = t.title;
+        if (item) paint(buttonStrip, item, 'button');
+        else buttonStrip.replaceChildren();
+    }
+
+    function optionOf(v) {
+        return list && Array.from(list.querySelectorAll('[role=option]')).find((o) => o.dataset.value === v) || null;
+    }
+
+    function paintList() {
+        if (!list) return;
+        for (const o of list.querySelectorAll('[role=option]')) {
+            const item = itemOf(o.dataset.value);
+            if (!item) continue;
+            paint(o.querySelector('.az-map-picker__option-strip'), item, 'option');
+            o.querySelector('.az-map-picker__direction').textContent = metaOf(item) || '';
+            const selected = item.value === current;
+            o.setAttribute('aria-selected', selected ? 'true' : 'false');
+            o.tabIndex = selected ? 0 : -1;
+        }
+    }
+
+    function buildRow(item) {
+        const o = document.createElement('div');
+        o.className = 'az-map-picker__option';
+        o.setAttribute('role', 'option');
+        o.dataset.value = item.value;
+        for (const [k, v] of Object.entries(item.data || {})) o.dataset[k] = v;
+        if (item.ariaName) o.setAttribute('aria-label', item.ariaName);
+        if (item.title) o.title = item.title;
+        const text = document.createElement('span');
+        text.className = 'az-map-picker__option-name';
+        text.textContent = item.name;
+        const side = document.createElement('span');
+        side.className = 'az-map-picker__direction';
+        o.append(strip('az-map-picker__option-strip'), text, side);
+        return o;
+    }
+
+    function buildList(parent) {
+        typed = '';
+        list = document.createElement('div');
+        list.className = 'az-map-picker__list';
+        list.setAttribute('role', 'listbox');
+        list.setAttribute('aria-label', label);
+        list.setAttribute('data-az-own-escape', '');
+        for (const s of sectionItems(all, groupOrder)) {
+            if (!s.label) {                       // loose items sit in the list itself
+                for (const item of s.items) list.append(buildRow(item));
+                continue;
+            }
+            const group = document.createElement('div');
+            group.setAttribute('role', 'group');
+            group.setAttribute('aria-label', s.label);
+            const head = document.createElement('div');
+            head.className = 'az-map-picker__group';
+            head.setAttribute('aria-hidden', 'true');
+            head.textContent = s.label;
+            group.append(head);
+            for (const item of s.items) group.append(buildRow(item));
+            list.append(group);
+        }
+        if (footer) {
+            const foot = document.createElement('div');
+            foot.className = 'az-map-picker__footer';
+            foot.setAttribute('aria-hidden', 'true');
+            if (typeof footer === 'string') foot.textContent = footer; else foot.append(footer);
+            list.append(foot);
+        }
+        list.addEventListener('keydown', onListKey);
+        list.addEventListener('click', onListClick);
+        parent.append(list);
+        paintList();
+    }
+
+    function options() {
+        return list ? Array.from(list.querySelectorAll('[role=option]')) : [];
+    }
+
+    function focusOption(o, { preview = false } = {}) {
+        if (!o) return;
+        for (const x of options()) x.tabIndex = x === o ? 0 : -1;
+        o.focus({ preventScroll: true });
+        if (typeof o.scrollIntoView === 'function') o.scrollIntoView({ block: 'nearest' });
+        if (preview && mode === 'inline' && onPreview) {
+            previewed = true;
+            onPreview(o.dataset.value);
+        }
+    }
+
+    function moveTo(index) {
+        const rows = options();
+        if (index >= 0 && index < rows.length) focusOption(rows[index], { preview: true });
+    }
+
+    function choose(v) {
+        const changed = v !== current;
+        previewed = false;
+        if (changed) {
+            current = v;
+            holder.value = v;
+            paintButton();
+            paintList();
+            holder.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+        shut();
+        button.focus({ preventScroll: true });
+        if (changed && onCommit) onCommit(v);
+    }
+
+    function cancel() {
+        if (previewed) { previewed = false; if (onCancel) onCancel(); }
+        shut();
+        button.focus({ preventScroll: true });
+    }
+
+    function onListClick(e) {
+        const o = e.target.closest && e.target.closest('[role=option]');
+        if (o) choose(o.dataset.value);
+    }
+
+    function onListKey(e) {
+        const rows = options();
+        const at = rows.indexOf(document.activeElement);
+        if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) {
+            e.preventDefault();
+            e.stopPropagation();
+            moveTo(nextMenuIndex(at, rows.length, e.key));
+        } else if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            e.stopPropagation();
+            if (at >= 0) choose(rows[at].dataset.value);
+        } else if (e.key === 'Escape') {
+            e.preventDefault();
+            e.stopPropagation();
+            if (mode === 'inline') cancel();
+            else if (pop) pop.close('escape');
+        } else if (e.key === 'Tab') {
+            // nothing is committed: the list goes, focus is on the button, and the browser tabs on from there
+            e.stopPropagation();
+            if (previewed) { previewed = false; if (onCancel) onCancel(); }
+            shut();
+            button.focus({ preventScroll: true });
+        } else if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
+            e.preventDefault();
+            e.stopPropagation();
+            const now = Date.now();
+            typed = now - typedAt > TYPE_AHEAD_MS ? e.key : typed + e.key;
+            typedAt = now;
+            const i = typeAheadIndex(rows.map((o) => (itemOf(o.dataset.value) || { name: '' }).name), at, typed);
+            if (i >= 0) moveTo(i);
+        }
+    }
+
+    function openInline() {
+        if (list) return;
+        buildList(root);
+        button.setAttribute('aria-expanded', 'true');
+        if (onResize) onResize();
+        focusOption(optionOf(current) || options()[0]);
+        if (onResize) onResize();
+    }
+
+    function shut() {
+        if (mode === 'inline') {
+            if (!list) return;
+            list.remove();
+            list = null;
+            button.setAttribute('aria-expanded', 'false');
+            if (onResize) onResize();
+        } else if (pop && pop.isOpen()) {
+            pop.close('select');
+        }
+    }
+
+    if (mode === 'popover') {
+        pop = createPopover({
+            anchor: button,
+            name,
+            title: label,
+            render: (body) => {
+                buildList(body);
+                return () => { list = null; previewed = false; };
+            }
+        });
+        button.setAttribute('aria-haspopup', 'listbox');
+    } else {
+        button.addEventListener('click', () => (list ? cancel() : openInline()));
+        button.addEventListener('keydown', (e) => {
+            if (!list && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) { e.preventDefault(); openInline(); }
+        });
+    }
+
+    // Somebody else set the holder and dispatched `change` (a panel restoring its state, a test): show it
+    holder.addEventListener('change', () => {
+        if (holder.value === current || !itemOf(holder.value)) return;
+        current = holder.value;
+        paintButton();
+        paintList();
+    });
+
+    paintButton();
+
+    return {
+        root, button, select: holder,
+        /** Show another value (the panel's own state changed); the select follows. */
+        set({ value: next } = {}) {
+            if (next !== undefined && next !== null) { current = next; holder.value = next; }
+            paintButton();
+            paintList();
+        },
+        /** The items changed: keep the choice when an item still has it, else fall to the first. */
+        setItems(next, nextValue = current) {
+            all = next;
+            current = settleValue(all, nextValue, groupOrder);
+            if (ownsOptions) fillHolder();
+            holder.value = current;
+            paintButton();
+            if (list) {
+                const parent = list.parentElement;
+                list.remove();
+                list = null;
+                buildList(parent);
+            }
+        },
+        /** Paint again from the same items (a strip's colors changed). */
+        refresh() { paintButton(); paintList(); },
+        value: () => current,
+        open: () => (mode === 'inline' ? openInline() : pop.open()),
+        close: () => (mode === 'inline' ? cancel() : pop.close('api')),
+        isOpen: () => (mode === 'inline' ? !!list : pop.isOpen()),
+        destroy() {
+            if (pop) pop.destroy();
+            if (list) shut();
+            root.remove();
+        }
+    };
+}
