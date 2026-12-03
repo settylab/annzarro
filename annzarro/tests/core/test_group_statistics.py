@@ -63,6 +63,17 @@ def test_every_gene_step_of_a_one_row_section(case):
     assert np.array_equal(one.out(), st.combine_rows(case["step"], case["stat"], inputs, G), equal_nan=True)
 
 
+def test_groups_turned_off_leave_the_rest_and_the_reference():
+    off = ORACLE["off"]
+    m = MOMENTS[off["gene"]][off["on"]]                       # narrowMoments
+    k = len(off["on"])
+    column = st.statistic_column("mean_vs_rest", m, k)
+    same(column, off["mean_vs_rest"])
+    ref = st.pooled_reference(m)
+    same(ref, off["reference"])
+    same(st.scale(column, 1, k, "z_pooled", [ref]), off["z_pooled"])
+
+
 def test_the_oracle_covers_the_hard_cases():
     m = MOMENTS
     assert (m["expressed"][:, 0] == 0).any()                        # an empty group

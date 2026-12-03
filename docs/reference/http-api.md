@@ -750,7 +750,7 @@ Dots holds, made from each group's moments on the server.
 
 ```json
 {"shape": "boxes", "over": "groups", "partitionings": [{"source": {"type": "obs", "key": "cell_type"}}],
- "sets": {}, "subset": "<spec>",
+ "sets": {}, "subset": "<spec>", "groups_off": [["c:Platelet"]],
  "features": [{"id": "f0", "kind": "gene", "name": "CD3E", "layer": "X"}, {"id": "f1", "kind": "gene", "name": "CD4", "layer": "X"},
               {"id": "f2", "kind": "score", "recipe": {"genes": ["CD3E", "CD3D"]}, "column": "mean", "layer": "X"}],
  "rows": [{"section": 0, "kind": "gene", "feature": "f0"},
@@ -762,7 +762,10 @@ Dots holds, made from each group's moments on the server.
 ```
 
 `partitionings`, `sets`, `small` and `subset` are the grouping shape's, and `features` its features as the plot plans
-them. `rows` are the plot's rows, each in a `section`: a gene row names its feature (none under the `count` statistic);
+them, with their thresholds and z-score clips (`statistic`'s `layer`, `detect_above` and `clip` describe them and change
+nothing). `groups_off` lists the groups turned off, by their keys as the grouping's reply gives them: they are left
+out of every value, the rest of `mean_vs_rest`, the pooled reference and the scaling, as the plot leaves them out. `rows`
+are the plot's rows, each in a `section`: a gene row names its feature (none under the `count` statistic);
 a set row combines its features' values per group by `step` (`rows_mean`, `rows_sum` or `rows_z`), or is a score or
 any-gene rule (`feature`), or the groups' sizes (`count`); an empty row has no value. `statistic.stat` is one of
 `zscore_mean`, `mean`, `mean_vs_rest`, `fraction_of_cells`, `mean_expressing`, `sum`, `sd` and `count`, and `scaling` one
@@ -770,13 +773,15 @@ of `none`, `var`, `group`, `z_groups` and `z_pooled`, computed as the browser co
 `core/group_statistics.py` and the browser's `cell-gene-model.js` are held to one oracle within 1e-12 relative).
 `boxes: "gene_groups"` makes one box per row over its value in every group; `group_genes` makes, for each section in the
 order the rows first name it, one box per group over that group's value for every row of the section. The result adds
-the grouping's `n_grouped`, `partitionings`, `groups` and `small`, `boxes` (`{section, row}` or `{section, group}` per
-box, in block order) and `route`:
+the grouping's `n_grouped`, `partitionings`, `groups` (every group, off ones too) and `small`, `groups_off` (the
+indexes of the groups left out), `boxes` (`{section, row, count}` or `{section, group, count}` per box, in block order:
+`group` is an index into `groups`, `count` the values the box could hold, the groups on or the section's rows) and
+`route`. With no group on, Group over genes has no box and its blocks have length 0:
 
 ```json
 {"type": "result", "version": 1, "shape": "boxes", "over": "groups", "n_shown": 1200, "n_grouped": 1200,
  "groups": [{"key": ["c:B cell"], "n": 300}, "..."], "features": [{"id": "f0", "status": "ok"}, "..."],
- "boxes": [{"section": 0, "row": 0}, "..."], "route": "genes", "stats": ["n", "..."], "bins": 256, "extremes": 20,
+ "groups_off": [5], "boxes": [{"section": 0, "row": 0, "count": 5}, "..."], "route": "genes", "stats": ["n", "..."], "bins": 256, "extremes": 20,
  "blocks": [{"name": "box_stats", "dtype": "float64", "shape": [5, 14]}, "..."]}
 ```
 
