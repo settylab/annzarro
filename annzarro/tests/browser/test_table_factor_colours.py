@@ -8,7 +8,7 @@ Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWS
 """
 from annzarro.tests.browser.test_grouping_palettes import (  # noqa: E402,F401 (the fixtures)
     served, page, _rgb, _config, _strip_colours, _count_colours, _count_ready, _wait_plot, _plot_colours, CC, SC, GP, GT, S1, GENES,
-    _gene_plot, _sig, LEVELS, P)
+    _gene_plot, _sig, LEVELS, P, C)
 from annzarro.tests.browser.test_cell_group_plots import _plot, _traces, by, _wait_legend  # noqa: E402
 from annzarro.tests.browser.test_cell_grouping_panel import (  # noqa: E402
     A, GA, TA, T, CONDITION, _grouping, _table, _ready, _captured_url, _recipe, _url)
@@ -42,6 +42,8 @@ def _colours_everywhere(page):
     """The colours of the in and out groups in the Cell Plot, the Count Plot and the Cell-Gene strip legend, as rgb()."""
     until(page, f"() => document.querySelector('{GT} .cgene-panel').dataset.state === 'ready'", timeout=60)
     _count_ready(page, SC, "bar")
+    # the Cell Plot draws on its own clock: wait until it shows both groups (in and out), not the one a slow redraw left on screen
+    until(page, f"() => {{ const gd = document.querySelector('{C} .js-plotly-plot'); return !!gd && !!gd.data && gd.data.filter((d) => d.showlegend !== false).length === 2 && !document.querySelector('{C} .loading-overlay'); }}")
     cell = _rgb(page, [c for _, c, _ in _traces(page)])
     count = page.evaluate("""(s) => { const gd = document.querySelector(s + ' .ccnt-plot'); return (gd.data || []).filter(t => t.type === 'bar' && t.name)
         .map(t => [t.name, t.marker.color]); }""", SC)
