@@ -73,7 +73,11 @@ jobs:
 
       - name: Node suites under V8 coverage
         if: matrix.slug == 'node'
-        run: python -m annzarro.tests.layers.cov_cli node "$COV_OUT" --concurrency 4
+        # a suite that fails under coverage keeps its record (the command names it and prints what it said); like the browser
+        # shards, the step does not stop the map for it
+        run: >
+          python -m annzarro.tests.layers.cov_cli node "$COV_OUT" --concurrency 4
+          || echo "::warning::some Node suites failed under coverage; their records are kept"
 
       - name: Browser tests with JS and server coverage
         if: matrix.browser
