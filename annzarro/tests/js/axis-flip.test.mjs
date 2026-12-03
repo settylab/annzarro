@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   autorangeValue, createLayout, flipRelayout, isAutorange, isFlipped, keptViewRanges, orientRange, rangesForSize,
-  equalAspectZoom,
+  equalAspectZoom, isSceneFlipped, sceneAutorange,
 } from "../../../static/js/panels/plot-utilities/plot-make-helper.js";
 import { stableAxisRanges } from "../../../static/js/panels/plot-utilities/plot-make.js";
 import { STYLE_KEYS, pickStyle, adoptStyle, presetChanges } from "../../../static/js/panels/plot-utilities/plot-options.js";
@@ -90,4 +90,19 @@ test("a flip travels with the settings as plain JSON (a link, a session, a panel
   assert.equal(isFlipped(back, "y"), true);
   assert.equal(isFlipped(back, "x"), false);
   assert.equal(isFlipped(JSON.parse(JSON.stringify(settings())), "y"), false);
+});
+
+test("3D: flipX, flipY and flipZ reverse the scene axes (autorange), 2D flips are untouched, and a switch is a relayout of the autorange only", () => {
+  const z = field("obs", "n");
+  const s3 = settings({ z, flipX: true, flipZ: true });
+  assert.deepEqual(["x", "y", "z"].map((a) => isSceneFlipped(s3, a)), [true, false, true]);
+  assert.equal(isSceneFlipped(settings({ flipZ: true }), "z"), false, "no z in a 2D plot");
+  assert.equal(isFlipped(s3, "x"), false, "the 2D rule is unchanged");
+  assert.equal(sceneAutorange(s3, "x"), "reversed");
+  assert.equal(sceneAutorange(s3, "y"), true);
+  const sc = createLayout(s3).scene;
+  assert.deepEqual([sc.xaxis.autorange, sc.yaxis.autorange, sc.zaxis.autorange], ["reversed", undefined, "reversed"]);
+  const fl = { scene: { xaxis: { autorange: true, range: [0, 5] }, yaxis: { autorange: true, range: [0, 5] }, zaxis: { autorange: "reversed", range: [0, 5] } } };
+  assert.deepEqual(flipRelayout(s3, fl), { "scene.xaxis.autorange": "reversed", "scene.yaxis.autorange": true, "scene.zaxis.autorange": "reversed" });
+  assert.deepEqual(flipRelayout(settings({ z }), fl), { "scene.xaxis.autorange": true, "scene.yaxis.autorange": true, "scene.zaxis.autorange": true });
 });

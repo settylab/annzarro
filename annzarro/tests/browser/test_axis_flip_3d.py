@@ -124,3 +124,46 @@ def test_the_points_are_drawn_mirrored_by_a_reversed_scene_axis(page, server, ax
     flipped = page.evaluate(MIRROR, [axis, True])
     i = 0 if axis == "x" else 1          # x runs along the screen's x; y and z along its y
     assert (plain["red"][i] < plain["blue"][i]) != (flipped["red"][i] < flipped["blue"][i]), (plain, flipped)
+
+
+FLIPPED = """async () => {
+  const X = await import('/static/js/utils/plot-export.js');
+  const div = document.createElement('div'); div.id = 'flipped3d';
+  div.style.cssText = 'position:fixed;left:0;top:0;width:400px;height:300px;background:#fff;z-index:99999';
+  document.body.appendChild(div);
+  const axis = { visible: false, range: [-2, 2] };
+  // a red marker at x = +1 and a blue one at x = -1, seen from +z with x to the right: flipped, red is drawn on the left
+  await Plotly.newPlot(div, [{ type: 'scatter3d', mode: 'markers', x: [1, -1], y: [0, 0], z: [0, 0], text: ['p0', 'p1'], hoverinfo: 'text',
+      marker: { size: 40, color: ['rgb(255,0,0)', 'rgb(0,0,255)'] } }],
+    { width: 400, height: 300, margin: { l: 0, r: 0, t: 0, b: 0 },
+      scene: { xaxis: { ...axis, autorange: 'reversed', range: undefined }, yaxis: axis, zaxis: axis, aspectmode: 'cube',
+               camera: { eye: { x: 0, y: 0, z: 2.2 }, up: { x: 0, y: 1, z: 0 }, projection: { type: 'orthographic' } } } }, { displayModeBar: false });
+  window.__ev = { hover: 0, last: null };
+  div.on('plotly_hover', (e) => { window.__ev.hover++; window.__ev.last = e.points[0].pointNumber; });
+  const image = await X.exportImageData(div, 'full', { format: 'png', width: 400, height: 300, scale: 1, transparent: true });
+  const img = new Image(); img.src = image; await img.decode();
+  const c = document.createElement('canvas'); c.width = img.naturalWidth; c.height = img.naturalHeight;
+  const g = c.getContext('2d'); g.drawImage(img, 0, 0);
+  const at = (x, y) => Array.from(g.getImageData(x, y, 1, 1).data);
+  return { w: c.width, h: c.height, left: at(Math.round(c.width * 0.25), Math.round(c.height / 2)), right: at(Math.round(c.width * 0.75), Math.round(c.height / 2)), corner: at(2, 2) };
+}"""
+
+
+def test_a_flipped_3d_axis_hovers_and_exports_where_it_draws(page, server):
+    """Hover (and so the click, which reads the same pick) finds the point where the flipped axis draws it, and a transparent export draws it there too."""
+    _open_3d(page, server)
+    got = page.evaluate(FLIPPED)
+    w, h = got["w"], got["h"]
+    assert got["left"][0] > 200 and got["left"][2] < 80 and got["left"][3] == 255, f"red is on the left once x is flipped: {got}"
+    assert got["right"][2] > 200 and got["right"][0] < 80 and got["right"][3] == 255, f"blue on the right: {got}"
+    assert got["corner"][3] == 0, f"a transparent background elsewhere: {got}"
+    box = page.locator("#flipped3d").bounding_box()
+    x, y = box["x"] + box["width"] * 0.25, box["y"] + box["height"] / 2
+    page.mouse.move(x - 8, y)
+    page.mouse.move(x, y)
+    until(page, "() => window.__ev.hover > 0", timeout=15)
+    # the pick is the point drawn there (the click handler reads the same pick): the red one, number 0, not the blue one
+    assert page.evaluate("() => window.__ev.last") == 0
+    page.mouse.move(box["x"] + box["width"] * 0.75 - 8, y)
+    page.mouse.move(box["x"] + box["width"] * 0.75, y)
+    until(page, "() => window.__ev.last === 1", timeout=15)
