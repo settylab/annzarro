@@ -45,7 +45,7 @@ import { highlightLargeFocus, clearLargeFocus, restyleLargeFocus } from './large
 import { focusMarker, focusRestyle, focusSize, focusParams } from '../../utils/focus-style.js';
 
 import { isList } from '../../utils/take-at.js';
-const FOCUS_RING = 'focused-ring';   // trace.meta of the ring of a cell outside the subset: a 3D no-fill dot is open too
+const FOCUS_RING = 'focused-ring';   // trace.meta of the ring of a cell outside the subset: a no-fill dot is hollow too
 
 
 

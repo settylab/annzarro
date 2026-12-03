@@ -70,15 +70,17 @@ export function focusSize(settings) {
 
 /**
  * The Plotly marker of the highlight trace. `ring`: the hollow ring of a
- * focused cell the subset does not show, stroked in the fill colour (at
- * least 1 px, so an edge width of 0 does not hide it); it is the same with or
- * without a fill. A 3D marker is the same (its restyle also names the symbol, focusRestyle).
+ * focused cell the subset does not show: a transparent fill inside an edge in
+ * the fill colour (at least 1 px, so an edge width of 0 does not hide it); it
+ * is the same with or without a fill. A 3D marker is the same as a 2D one, the
+ * ring too (its restyle also names the symbol, focusRestyle); the ring was the
+ * open-circle symbol before the disc-edge bundle drew a 3D edge at its width.
  */
 export function focusMarker(settings, ring = false) {
   const p = focusParams(settings);
   const fill = plotColour(settings, 'focusedColor');   // the ring is stroked in it, with or without a fill
   if (ring) {
-    return { size: focusSize(settings), symbol: 'circle-open', color: fill, opacity: p.opacity,
+    return { size: focusSize(settings), color: NO_FILL, opacity: p.opacity,
              line: { color: fill, width: Math.max(1, p.edgeWidth) }, showscale: false };
   }
   const edge = plotColour(settings, 'focusedEdgeColor');
@@ -89,7 +91,7 @@ export function focusMarker(settings, ring = false) {
 /**
  * The restyle keys that put `focusMarker` on an existing highlight trace. A 3D
  * trace also gets its symbol: the plain circle, also over the open-circle symbol
- * that No fill in 3D was before the disc-edge build (a saved plot redrawn in place).
+ * that No fill and the ring in 3D were before the disc-edge build (a plot restyled in place).
  */
 export function focusRestyle(settings, ring = false, is3D = false) {
   const m = focusMarker(settings, ring);

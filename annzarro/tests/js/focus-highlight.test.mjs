@@ -176,7 +176,8 @@ test('an outside focus is drawn as a hollow ring at its own coordinates', async 
     assert.equal(adds.length, 1);
     const ring = adds[0][1][1];
     assert.deepEqual([ring.x, ring.y], [[10], [20]]);
-    assert.equal(ring.marker.symbol, 'circle-open', 'hollow, not the filled dot of a shown cell');
+    assert.equal(ring.marker.color, 'rgba(0, 0, 0, 0)', 'hollow: a transparent fill inside its edge, in 2D and 3D alike');
+    assert.equal(ring.meta, 'focused-ring', 'the ring, not the dot of a shown cell');
     assert.equal(ring.name, 'Focused Cell', 'left out of hover, counts and size steps like the highlight');
     assert.equal(ring.hoverinfo, 'skip', 'the points under it keep their hover and clicks');
     assert.equal(ring.marker.colorscale, undefined, 'not coloured by the colour axis');
@@ -234,6 +235,6 @@ test('a shown focus after a ring replaces it with the filled dot', async () => {
     assert.deepEqual(deleted, [[1]], 'the ring is removed, not moved');
     const add = calls.find(c => c[0] === 'addTraces');
     assert.ok(add, 'the dot is added');
-    assert.notEqual(add[1][1].marker.symbol, 'circle-open');
+    assert.notEqual(add[1][1].meta, 'focused-ring');
     assert.equal(gd.__focusRing, false);
 });

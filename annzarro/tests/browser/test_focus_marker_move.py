@@ -86,7 +86,7 @@ def page():
 MARKER = """(gd) => { const g = document.querySelector(gd);
   if (!g || !Array.isArray(g.data) || !g.calcdata) return null;
   const i = g.data.findIndex(t => t && t.name === 'Focused Cell');
-  return i < 0 ? null : {i, x: g.data[i].x[0], y: g.data[i].y[0], ring: g.data[i].marker.symbol === 'circle-open',
+  return i < 0 ? null : {i, x: g.data[i].x[0], y: g.data[i].y[0], ring: g.data[i].meta === 'focused-ring',
     n: g.data.filter(t => t && t.name === 'Focused Cell').length, calc: g.calcdata.__mark || null}; }"""
 
 # the marker's (and any value's) place on screen and in the plot area
@@ -168,7 +168,7 @@ def test_a_ring_for_a_cell_outside_the_subset_moves_to_the_next_one(page, ring_s
     outside = [f"c{r}" for r in range(50) if r not in shown][:2]
     page.goto(_link(root, store, subset={"n": 12, "seed": 4}, focused=outside[0]))
     page.wait_for_function("gd => { const g = document.querySelector(gd);"
-                           " return !!(g && g.data && g.data.some(t => t.name === 'Focused Cell' && t.marker.symbol === 'circle-open')); }",
+                           " return !!(g && g.data && g.data.some(t => t.name === 'Focused Cell' && t.meta === 'focused-ring')); }",
                            arg=GD, timeout=60000)
     first = page.evaluate(MARKER, GD)
     page.evaluate("gd => { document.querySelector(gd).calcdata.__mark = 'same calc'; }", GD)
