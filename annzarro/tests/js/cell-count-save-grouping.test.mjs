@@ -163,10 +163,17 @@ test('a column input becomes a one-factor grouping with its kept levels and rena
 
 test('colours: the plot palette moves to the factor and out of the plot when its input is the one coloured by level (5.1)', () => {
     const base = { mode: 'bar', x: obs('cell_type', { colors: { overrides: { 'c:T cell': '#ff0000' } } }), color: { palette: 'tab10' } };
-    // X alone: the palette colours X by level; it moves, and the input's overrides stay out (hidden under a palette today)
+    // X alone on a bar: the factor takes the palette, and the plot KEEPS it. With no split a bar, a histogram and a density draw
+    // one colour, the first of the plot's palette (cell-count/draw.js); taking the palette out of the plot redrew them in the
+    // default's first colour (#0072b2 for tab10's #1f77b4), so the plot did not look the same after the switch. The input's
+    // overrides stay out (hidden under a palette today).
     const alone = from(base, 'x');
     assert.deepEqual(alone.recipe.partitionings[0].colors, { palette: 'tab10' });
-    assert.equal(alone.next('g').color, undefined);
+    assert.deepEqual(alone.next('g').color, { palette: 'tab10' });
+    // a pie colours the levels of X by the palette: it moves to the factor and out of the plot
+    const pie = from({ ...base, mode: 'pie' }, 'x');
+    assert.deepEqual(pie.recipe.partitionings[0].colors, { palette: 'tab10' });
+    assert.equal(pie.next('g').color, undefined);
     // X with a Color by: the palette still colours the Color by input, so the plot keeps it; the factor has it too
     const withSplit = from({ ...base, split: obs('condition') }, 'x');
     assert.deepEqual(withSplit.recipe.partitionings[0].colors, { palette: 'tab10' });
