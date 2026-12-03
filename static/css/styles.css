@@ -4932,3 +4932,33 @@ body.az-skeleton-on #tile-container > *:not(#load-skeleton) { display: none !imp
 
 /* a plot panel holds its axis rows until its handlers are bound (holdAxisControls) */
 .axis-selector[inert] { opacity: 0.6; }
+
+/* The strip of a saved set's icons is a button that lists its panels (ui/set-panels.js) */
+button.session-card-preview {
+    appearance: none;
+    border: 0;
+    width: 100%;
+    font: inherit;
+    color: inherit;
+    cursor: pointer;
+    text-align: center;
+}
+button.session-card-preview:disabled { cursor: default; }
+button.session-card-preview:not(:disabled):hover { background-color: var(--az-surface-3); }
+button.session-card-preview:focus-visible { outline: 2px solid var(--az-focus-border); outline-offset: 2px; }
+.pe-saved-subtitle { margin: 0 0 6px; font-size: 0.75rem; color: var(--az-text-2); }
+.pe-saved-list { list-style: none; margin: 0; padding: 0; }
+.pe-saved-item { border-top: 1px solid var(--az-border); }
+.pe-saved-item:first-child { border-top: 0; }
+.pe-saved-row {
+    display: flex; align-items: center; gap: 10px; width: 100%; padding: 6px 4px;
+    background: transparent; border: 0; text-align: left; color: inherit; font: inherit; cursor: pointer;
+}
+.pe-saved-row:hover { background: var(--az-surface-3); }
+.pe-saved-row:focus-visible { outline: 2px solid var(--az-focus-border); outline-offset: -2px; }
+.pe-saved-row > i:first-child { flex: 0 0 24px; text-align: center; color: var(--az-text-2); }
+.pe-saved-row__text { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }
+.pe-saved-row__title { font-weight: 600; font-size: 0.8125rem; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
+.pe-saved-row__meta { font-size: 0.6875rem; color: var(--az-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pe-saved-row__chevron { flex: 0 0 auto; color: var(--az-muted); font-size: 0.75rem; }
+.pe-saved-details { padding: 0 4px 8px 38px; }

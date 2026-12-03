@@ -143,3 +143,17 @@
 .az-popover--peek { visibility: hidden; }
 .az-popover--peek .az-peek-line { visibility: visible; background: var(--az-surface); border-radius: 6px; box-shadow: var(--az-popover-shadow); }
 .az-popover--peek .az-peek-line * { visibility: inherit; }
+
+/* the X of a panel: the hold's ring and the Close / Close and delete menu (ui/hold-menu.js, ui/close-menu.js) */
+.tile-close { position: relative; touch-action: manipulation; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
+.tile-close .hold-ring { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; transform: rotate(-90deg); }
+.tile-close .hold-ring circle { fill: none; stroke: var(--az-text-2); stroke-width: 2; stroke-dasharray: 63; stroke-dashoffset: 63; animation: az-hold-fill 450ms linear forwards; }
+.tile-close.hold-held .hold-ring circle { stroke-dashoffset: 0; animation: none; }
+@keyframes az-hold-fill { to { stroke-dashoffset: 0; } }
+@media (prefers-reduced-motion: reduce) {
+    .tile-close .hold-ring circle { animation: none; stroke-dashoffset: 0; opacity: 0.5; }
+    .tile-close.hold-held .hold-ring circle { opacity: 1; }
+}
+.tile-close-menu__danger { color: var(--az-danger-text); }
+.tile-close-menu__question { padding: 8px 12px; font-size: 0.8125rem; max-width: 18rem; }
+.tile-close-menu__buttons { display: flex; gap: 8px; padding: 4px 12px 8px; }

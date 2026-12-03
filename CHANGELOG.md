@@ -8,7 +8,14 @@ with the release after it. Older releases are listed on
 
 ## Unreleased
 
+- **See what is in a saved panel set before loading it.** Click an icon on the card of a panel set (the opener's list, or the last-session card) and a list of the set's panels opens, that panel's details open: its type, its inputs (a plot's colour names the grouping it uses), the settings that differ from the default, and whether it was open or closed in the set. Nothing is loaded and nothing is restored by looking. Enter or Space on the strip opens the same list from the keyboard. The Load Panel Set dialog's cards do the same, and Escape closes the list before it closes the dialog.
+
+- **Close and delete from a panel's X.** Hold the X for about half a second (a ring fills), right-click it, or press Shift+W over the panel: a small menu offers Close (the panel stays under Current panels) and Close and delete. A click still just closes. A panel other panels use asks first, and a deleted panel can be taken back with Undo for 10 seconds.
+
+- **Deleting a closed panel can be taken back for 10 seconds.** The trash button of a closed panel under Current panels, and Clear closed panels, now say "Panel deleted" with an **Undo** that registers the panel again under its own name and settings, so the plots and tables that use it find it again. Clear closed panels is one notice and one Undo for the whole clear. Undo also puts back what the delete took from the panels that used it (a plot's table filter); a panel you changed in the meantime keeps its settings, and the notice says so.
+
 - **The Cell Grouping's Palette in Settings is shown for every grouping and is never disabled.** It changes the palette that colours the groups now: the factor's for one factor or a grouping coloured by a factor, the grouping's own otherwise. Walking its list previews each palette on every panel that draws the grouping (Escape restores, Enter is one undo step), and a note counts the groups that keep a colour saved by hand, with a Reset group colors link.
+
 
 - **The sets of a Venn and an UpSet take the default palette's colours, and keep them when an earlier set is removed.** The first seven sets are as before and the eighth is now navy (it was black). Removing a set no longer moves the colours of the sets after it.
 

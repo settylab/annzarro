@@ -8,12 +8,15 @@
  * @param {'info'|'warning'|'error'|'success'} [type]
  * @param {number} [duration] - ms; omitted: the rules of the toast (an error until
  *   closed, otherwise by the words); 0: until closed
+ * @param {{label: string, run: () => void}} [action] - one button in the toast (an Undo); the toast closes after it runs
  */
 export const NOTIFY_EVENT = 'annzarro:notify';
 
-export function notify(title, message, type = 'warning', duration = undefined) {
+export function notify(title, message, type = 'warning', duration = undefined, action = undefined) {
     if (typeof document === 'undefined' || typeof document.dispatchEvent !== 'function') return;
     const Ctor = typeof CustomEvent === 'function' ? CustomEvent : null;
     if (!Ctor) return;
-    document.dispatchEvent(new Ctor(NOTIFY_EVENT, { detail: duration === undefined ? { title, message, type } : { title, message, type, duration } }));
+    const detail = duration === undefined ? { title, message, type } : { title, message, type, duration };
+    if (action && typeof action.run === 'function') detail.action = action;
+    document.dispatchEvent(new Ctor(NOTIFY_EVENT, { detail }));
 }

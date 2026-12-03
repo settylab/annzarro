@@ -42,14 +42,10 @@ DATA = {}
 
 
 def _port():
-    for port in range(8986, 8990):
-        with socket.socket() as s:
-            try:
-                s.bind(("127.0.0.1", port))
-            except OSError:
-                continue
-            return port
-    pytest.skip("no port free in 8986-8989")
+    """A free port the system chooses: workers that start servers together cannot pick the same one."""
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
 
 
 def _strings(group, name, values):

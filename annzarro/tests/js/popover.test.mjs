@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-const { placePopover, pressInside, nextTabIndex, nextMenuIndex, createRegistry, SHEET_BELOW, MENU_ITEM, isMenuItemRole } =
+const { placePopover, mountParent, pressInside, nextTabIndex, nextMenuIndex, createRegistry, SHEET_BELOW, MENU_ITEM, isMenuItemRole } =
   await import("../../../static/js/ui/popover.js");
 
 const VP = { width: 1200, height: 800 };
@@ -147,4 +147,16 @@ test("the arrow keys step over the rows that are no item and reach a radio row",
   assert.equal(rows.filter(isMenuItemRole)[nextMenuIndex(2, items.length, "ArrowDown")], "menuitem");
   assert.equal(nextMenuIndex(3, items.length, "ArrowDown"), 0);
   assert.equal(nextMenuIndex(0, items.length, "ArrowUp"), 3);
+});
+
+test("mountParent: the shared layer unless a pop-over is mounted within an element (a modal), given or computed", () => {
+  const layer = { id: "layer" }, modal = { id: "modal" };
+  assert.equal(mountParent(null, layer), layer);
+  assert.equal(mountParent(undefined, layer), layer);
+  assert.equal(mountParent(modal, layer), modal);
+  assert.equal(mountParent(() => modal, layer), modal);
+  assert.equal(mountParent(() => null, layer), layer, "an anchor outside any modal: its closest() gives null");
+  // placement does not read where it is mounted
+  const a = { left: 100, top: 100, right: 160, bottom: 130 };
+  assert.deepEqual(placePopover(a, { width: 320, height: 200 }, { width: 1200, height: 800 }), placePopover(a, { width: 320, height: 200 }, { width: 1200, height: 800 }));
 });

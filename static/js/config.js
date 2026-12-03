@@ -309,6 +309,7 @@ const Config = (function() {
         // Single-key shortcuts for when no text field is active
         NEW_PANEL: { key: 'n', modifiers: {} },
         CLOSE_PANEL: { key: 'w', modifiers: {} },
+        CLOSE_PANEL_MENU: { key: 'w', modifiers: { shift: true } },
         SPLIT_HORIZONTAL: { key: 'h', modifiers: {} },
         SPLIT_VERTICAL: { key: 'v', modifiers: {} },
         TOGGLE_CONTROLS: { key: 't', modifiers: {} },
