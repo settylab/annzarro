@@ -49,7 +49,22 @@ def run(proj, *args):
     env.pop("ANNZARRO_DURATIONS_JSONL", None)
     cmd = [sys.executable, "-m", "pytest", "-p", "annzarro.tests.layers.plugin", "-p", "no:cacheprovider",
            "-p", "no:randomly", "-q", "--rootdir", str(proj), *args]
-    return subprocess.run(cmd, cwd=str(proj), env=env, capture_output=True, text=True, timeout=120)
+    return _run_group(cmd, str(proj), env)
+
+
+def _run_group(cmd, cwd, env, timeout=120):
+    """subprocess.run in its own process group: on a timeout the whole group (an xdist run has workers) is killed, and the
+    failure carries what the run had printed, so a hang is diagnosed instead of leaving orphans and an empty timeout."""
+    import signal
+    proc = subprocess.Popen(cmd, cwd=cwd, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                            start_new_session=True)
+    try:
+        out, err = proc.communicate(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        os.killpg(proc.pid, signal.SIGKILL)
+        out, err = proc.communicate()
+        pytest.fail("pytest %s did not finish in %d s\n--- stdout\n%s\n--- stderr\n%s" % (cmd[-4:], timeout, out[-3000:], err[-3000:]))
+    return subprocess.CompletedProcess(cmd, proc.returncode, out, err)
 
 
 def passed_ids(proj, *args):
@@ -163,10 +178,10 @@ def test_recorder_is_off_by_default_and_env_turns_it_on(proj, tmp_path):
     run(proj)
     assert not list(proj.glob("*.jsonl"))
     log = tmp_path / "env.jsonl"
-    env_run = subprocess.run(
+    env_run = _run_group(
         [sys.executable, "-m", "pytest", "-p", "annzarro.tests.layers.plugin", "-p", "no:cacheprovider", "-q",
-         "--rootdir", str(proj), "test_other.py"], cwd=str(proj), capture_output=True, text=True,
-        env=dict(os.environ, PYTHONPATH=REPO, ANNZARRO_DURATIONS_JSONL=str(log)), timeout=120)
+         "--rootdir", str(proj), "test_other.py"], str(proj),
+        dict(os.environ, PYTHONPATH=REPO, ANNZARRO_DURATIONS_JSONL=str(log)))
     assert env_run.returncode == 0
     assert [r["nodeid"] for r in read_rows(log)] == ["test_other.py::test_o"]
 
