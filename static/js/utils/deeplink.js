@@ -137,9 +137,40 @@ function _base64urlToBytes(b64url) {
     return bytes;
 }
 
-async function _pipe(bytes, transform) {
+/** The most an inflated view may be: a link is untrusted text, and a deflate bomb is cut off while it streams (not after it is allocated). */
+export const MAX_VIEW_BYTES = 8 * 1024 * 1024;
+
+/**
+ * A payload that cannot be read, with a `code` the interface words: `too_large` (it inflates past the cap), `newer` (a codec or view format
+ * this version does not know), `cut` (it does not decode: cut short by a mail program, say), `no_decompression` (this browser cannot inflate).
+ */
+export class ViewPayloadError extends Error {
+    constructor(code, message) {
+        super(message);
+        this.name = 'ViewPayloadError';
+        this.code = code;
+    }
+}
+
+async function _pipe(bytes, transform, limit = Infinity) {
     const stream = new Blob([bytes]).stream().pipeThrough(transform);
-    return new Uint8Array(await new Response(stream).arrayBuffer());
+    const reader = stream.getReader();
+    const chunks = [];
+    let total = 0;
+    for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        total += value.length;
+        if (total > limit) {
+            await reader.cancel().catch(() => {});
+            throw new ViewPayloadError('too_large', `The view is larger than ${Math.round(limit / 1048576)} MB once unpacked.`);
+        }
+        chunks.push(value);
+    }
+    const out = new Uint8Array(total);
+    let at = 0;
+    for (const chunk of chunks) { out.set(chunk, at); at += chunk.length; }
+    return out;
 }
 
 /**
@@ -171,19 +202,47 @@ export async function encodeViewPayload(view) {
     return COMPRESSED_PREFIX + _bytesToBase64url(deflated);
 }
 
+/** The wording of a view format this version cannot read (`v` a number, or a codec's name). */
+export function newerFormatMessage(what) {
+    return `This link needs a newer AnnZarro (it uses ${what}; this version reads view format ${VIEW_SCHEMA_VERSION}).`;
+}
+
 /**
- * Decode either payload form: compressed `z1.…` or legacy base64url JSON.
+ * Decode either payload form: compressed `z1.…` or legacy base64url JSON. A codec this version does not know (`z2.…`) is refused with
+ * a ViewPayloadError of code `newer`; an inflated view over `maxBytes` with code `too_large`; one that does not decode with code `cut`.
  * @param {string} payload
+ * @param {{maxBytes?: number}} [options]
  * @returns {Promise<Object>}
  */
-export async function decodeViewPayload(payload) {
-    if (!payload.startsWith(COMPRESSED_PREFIX)) return decodeView(payload);
-    if (typeof DecompressionStream !== 'function') {
-        throw new Error('This browser cannot decompress shared views (no DecompressionStream).');
+export async function decodeViewPayload(payload, { maxBytes = MAX_VIEW_BYTES } = {}) {
+    const text = String(payload);
+    const codec = /^z(\d+)\./.exec(text);
+    if (codec && `z${codec[1]}.` !== COMPRESSED_PREFIX) throw new ViewPayloadError('newer', newerFormatMessage(`link format z${codec[1]}`));
+    if (!text.startsWith(COMPRESSED_PREFIX)) {
+        if (text.length > maxBytes) throw new ViewPayloadError('too_large', 'The view is too large.');
+        try { return decodeView(text); } catch { throw new ViewPayloadError('cut', 'The view cannot be read.'); }
     }
-    const bytes = _base64urlToBytes(payload.slice(COMPRESSED_PREFIX.length));
-    const inflated = await _pipe(bytes, new DecompressionStream('deflate-raw'));
-    return JSON.parse(new TextDecoder().decode(inflated));
+    if (typeof DecompressionStream !== 'function') {
+        throw new ViewPayloadError('no_decompression', 'This browser cannot decompress shared views (no DecompressionStream).');
+    }
+    try {
+        const bytes = _base64urlToBytes(text.slice(COMPRESSED_PREFIX.length));
+        const inflated = await _pipe(bytes, new DecompressionStream('deflate-raw'), maxBytes);
+        return JSON.parse(new TextDecoder().decode(inflated));
+    } catch (error) {
+        if (error instanceof ViewPayloadError) throw error;
+        throw new ViewPayloadError('cut', 'The view cannot be read.');
+    }
+}
+
+/**
+ * The message when a view's own format is newer than this version's (`v` above VIEW_SCHEMA_VERSION), else null. normalizeView keeps `v`
+ * as it is; the callers that open a view ask this first.
+ * @param {Object|null} view
+ * @returns {string|null}
+ */
+export function newerViewMessage(view) {
+    return view && typeof view === 'object' && Number.isFinite(view.v) && view.v > VIEW_SCHEMA_VERSION ? newerFormatMessage(`view format ${view.v}`) : null;
 }
 
 /**

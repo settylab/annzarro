@@ -395,7 +395,9 @@ consumer. The deep link adopts that exact tree as its `layout` key:
 
 `store.path` is the store relative to the data directory when it is inside it (and then also the
 link's `dataset_path`), else its absolute path; `abs` is the absolute path where the view was
-saved, a hint tried last. `fp` is the fingerprint from `GET /api/v1/data/fingerprint`
+saved, a hint tried last. A link copied with Share Link carries neither `abs` nor an absolute path (0.8.3 on): a store outside the
+data directory goes by its file name, found again in the opener's Recent list when its fingerprint matches (the address bar keeps the
+full view, which a refresh needs). `fp` is the fingerprint from `GET /api/v1/data/fingerprint`
 (`annzarro/core/fingerprint.py`): `n_obs`, `n_var`, and `cells`, `genes`, `data` (digests of the
 cell and gene names by content, so independent of chunking, compression and zarr against h5ad)
 say which cells and genes the store has; `meta` (every metadata document), `groups` (one short
@@ -413,6 +415,9 @@ view uses them on opening is in {doc}`../user-guide/reproducing`; the comparison
   `layout` degrades to the Welcome tile rather than hanging the boot; the spinner-suppression
   invariant is guarded by `annzarro/tests/static/test_deeplink_no_spinner_hang.py`.
 - The flat `panels: []` form is permanently supported as the legacy shorthand.
+- A view of a format newer than this version's (`v` above `VIEW_SCHEMA_VERSION`) and a payload with an unknown codec (`z2.`) are
+  not applied: the dataset opens with "This link needs a newer AnnZarro", and Open link… refuses them in its preview.
+  A view saved by a newer *version* of the same format opens, with a notice.
 
 ## Boot invariants (do not regress)
 
@@ -420,6 +425,17 @@ A deep link is parsed *before* `PanelManager.init`, so the autosave-restore spin
 suppressed for the deep-link case, and `ensureWelcomeFallback()` runs after apply, so an empty
 or failed restore drops back to the Welcome tile instead of spinning forever. See
 `annzarro/tests/static/test_deeplink_no_spinner_hang.py`.
+
+## Open link…: what is read, and the limits
+
+Pasted into **Open link…** a link is text: `dataset_path` (query) and the payload (`#view=`, or the legacy `?view=`) are read; the
+scheme, user, host, port and path (a proxy's base path) and every other parameter are ignored, so the link opens on the
+current server. A tail (`?dataset_path=…#view=…`) or a bare payload (`z1.…`) is accepted too, and a text starting with `{` is a panel set.
+
+- The pasted text is at most 1,000,000 characters, a pasted panel set at most 8 MB, and a view inflates to at most 8 MB; the inflation is cut off while it
+  streams, in the address bar as well.
+- A link that opens more than 24 panels lists them closed, as loading a panel set does.
+- Every request goes to the current origin, the same requests as opening a dataset by hand.
 
 ## Limits of a link
 

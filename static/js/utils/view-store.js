@@ -179,7 +179,22 @@ export function describeComparison(cmp, openedPath) {
  */
 export function versionNotice(saved, current) {
     if (!saved || !current || String(saved) === String(current)) return null;
+    if (versionIsNewer(saved, current)) {
+        return `Made with AnnZarro ${saved}, newer than this ${current}. Settings this version does not know are ignored; update to see it as sent.`;
+    }
     return `Saved with AnnZarro ${saved}; this is ${current}. The view may look different.`;
+}
+
+/** Whether version `a` is newer than `b`: their numeric parts compared in order ("0.9.1" over "0.8.3"; a suffix such as "rc1" is ignored). */
+export function versionIsNewer(a, b) {
+    const parts = (v) => String(v).split(/[.+-]/).map(x => parseInt(x, 10)).filter(Number.isFinite);
+    const x = parts(a);
+    const y = parts(b);
+    for (let i = 0; i < Math.max(x.length, y.length); i++) {
+        const d = (x[i] || 0) - (y[i] || 0);
+        if (d) return d > 0;
+    }
+    return false;
 }
 
 /**
