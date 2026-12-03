@@ -198,15 +198,13 @@ and white in the dark one.
   a box beside it for a typed value, like **Edge width**; dragging either slider hides the
   pop-over, so you see the marker change.
 - **Opacity** (0.05 to 1). Empty is opaque.
-- **Edge width (px)** (0 to 20; 2 by default). 0 draws no edge. A 3D plot draws only a hairline edge, whatever the
-  width, because its renderer has no wider one.
+- **Edge width (px)** (0 to 20; 2 by default). 0 draws no edge.
 - **Fill color**, red by default (shown once **No fill** is off), and **Edge color**, black (light theme) or white (dark theme)
   by default, each with **Auto**. A colour you choose stays as chosen in either theme; one you
   leave alone follows the theme.
 - **No fill** is on by default: the marker is an open circle, its edge alone, in the edge colour
   and width, with the plot showing through the middle. Switch it off to fill the marker. Switching it on raises an edge width under 1 px to
-  1 px, and the width cannot go below 1 px while it is on, so the circle always shows. In a 3D
-  plot the open circle is drawn in the edge colour. The fill colour is kept for when No fill is
+  1 px, and the width cannot go below 1 px while it is on, so the circle always shows. The fill colour is kept for when No fill is
   switched off, and **Auto** still only returns the colour to the theme.
 
 The hollow ring of a focused cell the subset does not show ({ref}`focus-outside-subset`) takes the

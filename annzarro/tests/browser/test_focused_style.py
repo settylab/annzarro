@@ -102,9 +102,8 @@ def _focus(page, pid):
 def _today(f):
     """The default highlight: no fill, five times the point size, a 2 px black edge."""
     assert f["size"] == 5 * f["pointSize"], f
-    # a 3D marker draws no edge: its open circle is the symbol, in the edge colour
-    want = "#000000" if f["type"] == "scatter3d" else "rgba(0,0,0,0)"
-    assert (f["color"], f["opacity"], f["lineColor"], f["lineWidth"]) == (want, 1, "#000000", 2), f
+    # 2D and 3D alike: a transparent fill inside the edge (3D draws the edge at its width since the disc-edge build)
+    assert (f["color"], f["opacity"], f["lineColor"], f["lineWidth"]) == ("rgba(0,0,0,0)", 1, "#000000", 2), f
 
 
 def _set(page, selector, value):
@@ -413,8 +412,8 @@ def test_no_fill_draws_an_open_circle_in_3d(page, server):
     assert red > 5, "the filled marker is not drawn red in 3D"
     _menu(page, B, "focused")
     page.set_checked(f"#focused-no-fill-{B}", True)
-    _wait(page, B, "color", "#0000ff")                  # 3D draws no marker edge: the open-circle symbol, in the edge colour
-    assert page.evaluate(SYMBOL, B) == "circle-open"
+    _wait(page, B, "color", NO_FILL)                   # as in 2D: a transparent fill inside the edge (the disc-edge build draws it)
+    assert page.evaluate(SYMBOL, B) == "circle"
     assert (_focus(page, B)["lineColor"], _focus(page, B)["lineWidth"]) == ("#0000ff", 3)
     _close_menu(page, B)
     red, blue = counts()
@@ -475,11 +474,12 @@ def test_a_fill_travels_with_the_panel_and_apply_to_others_copies_it(page, serve
     page.wait_for_timeout(300)
     assert _focus(page, A)["color"] != NO_FILL
     # Apply to other panels: the other cell plot (B, in 3D) gets the fill, a gene plot is not of this kind
-    assert page.evaluate(SYMBOL, B) == "circle-open"
+    assert _focus(page, B)["color"] == NO_FILL
     _menu(page, A, "apply")
     page.click(f"#apply-others-{A}")
     page.click(f"#apply-others-yes-{A}")
-    page.wait_for_function("(id) => (%s)(id)._fullData.find(t => /^Focused (Cell|Gene)$/.test(t.name || '')).marker.symbol === 'circle'"
+    page.wait_for_function("(id) => { const t = (%s)(id)._fullData.find(t => /^Focused (Cell|Gene)$/.test(t.name || ''));"
+                           " return t.marker.symbol === 'circle' && String(t.marker.color).replace(/ /g, '') !== 'rgba(0,0,0,0)'; }"
                            % GD, arg=B, timeout=10000)
     assert page.evaluate(LAYOUT_CFG, B)["focusedNoFill"] is False
     assert "focusedNoFill" not in page.evaluate(LAYOUT_CFG, G)
