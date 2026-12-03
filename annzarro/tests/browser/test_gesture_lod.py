@@ -101,7 +101,76 @@ def test_a_held_pan_is_a_preview_and_nothing_on_the_page_moves(page, server):
     assert after == before
     c1 = page.evaluate(COUNTERS, GD)
     assert c1["previews"] == c0["previews"] + 1 and c1["fullDraws"] == c0["fullDraws"] + 1, (c0, c1)
+    # the badge is fading (still there, class set), then hidden after its 200 ms
+    until(page, "(g) => document.querySelector(g + ' .az-lod-badge').hidden", GD, timeout=30)
     assert page.evaluate(BADGE, GD)["hidden"] is True
+
+
+def _badge_after_settle(page):
+    """Settle a preview and report, per animation frame, the badge's classes and opacity until it is hidden."""
+    return page.evaluate("""async (g) => {
+        const gd = document.querySelector(g);
+        const badge = gd.querySelector('.az-lod-badge');
+        gd.__azLod.settle();
+        const t0 = performance.now();
+        const seen = [];
+        while (!badge.hidden && performance.now() - t0 < 3000) {
+            seen.push({ out: badge.classList.contains('az-lod-badge--out'), opacity: Number(getComputedStyle(badge).opacity) });
+            await new Promise((r) => requestAnimationFrame(r));
+        }
+        return { seen, ms: performance.now() - t0, hidden: badge.hidden, out: badge.classList.contains('az-lod-badge--out') };
+    }""", GD)
+
+
+def test_the_badge_fades_out_in_200_ms(page, server):
+    assert _bind(page, server)
+    x, y = _center(page)
+    page.mouse.move(x, y)
+    page.mouse.down()
+    page.mouse.move(x + 40, y + 10, steps=4)
+    until(page, "(g) => document.querySelector(g).dataset.azLod === 'preview'", GD, timeout=30)
+    until(page, "(g) => Number(getComputedStyle(document.querySelector(g + ' .az-lod-badge')).opacity) > 0.8", GD, timeout=30)
+    got = _badge_after_settle(page)
+    assert got["hidden"] and not got["out"]
+    assert got["seen"] and all(s["out"] for s in got["seen"]), "while it fades the badge carries the out class"
+    assert 150 <= got["ms"] <= 600, got["ms"]
+    assert min(s["opacity"] for s in got["seen"]) < 0.85, "the opacity moved while it faded"
+    page.mouse.up()
+
+
+def test_a_preview_that_starts_again_keeps_the_fading_badge(page, server):
+    assert _bind(page, server)
+    x, y = _center(page)
+    page.mouse.move(x, y)
+    page.mouse.down()
+    page.mouse.move(x + 40, y + 10, steps=4)
+    until(page, "(g) => document.querySelector(g).dataset.azLod === 'preview'", GD, timeout=30)
+    page.evaluate("(g) => document.querySelector(g).__azLod.settle()", GD)
+    page.mouse.move(x + 60, y + 20, steps=4)
+    until(page, "(g) => document.querySelector(g).dataset.azLod === 'preview'", GD, timeout=30)
+    # the pan goes on for longer than the fade: the earlier timer must not hide the badge of the preview that began after it
+    t0 = page.evaluate("() => performance.now()")
+    k = 0
+    while page.evaluate("(t) => performance.now() - t", t0) < 450:
+        k += 1
+        page.mouse.move(x + 60 + (k % 40), y + 20 + (k % 7), steps=2)
+        b = page.evaluate("(g) => { const b = document.querySelector(g + ' .az-lod-badge'); return { hidden: b.hidden, out: b.classList.contains('az-lod-badge--out') }; }", GD)
+        assert b == {"hidden": False, "out": False}, (k, b)
+    assert k > 3
+    page.mouse.up()
+
+
+def test_under_reduced_motion_the_badge_goes_at_once(page, server):
+    page.emulate_media(reduced_motion="reduce")
+    assert _bind(page, server)
+    x, y = _center(page)
+    page.mouse.move(x, y)
+    page.mouse.down()
+    page.mouse.move(x + 40, y + 10, steps=4)
+    until(page, "(g) => document.querySelector(g).dataset.azLod === 'preview'", GD, timeout=30)
+    page.evaluate("(g) => document.querySelector(g).__azLod.settle()", GD)
+    assert page.evaluate(BADGE, GD)["hidden"] is True, "no fade: hidden in the same turn the preview ends"
+    page.mouse.up()
 
 
 def test_a_wheel_tick_previews_only_where_the_wheel_zooms(page, server):

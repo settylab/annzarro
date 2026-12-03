@@ -8,7 +8,8 @@
  * (utils/gl-scene.js `onRange`): a pointer held or a wheel tick arms it, and the range update that follows starts the preview before the
  * first frame is drawn. A box zoom changes no range until it is released, a mode bar zoom or a reset is no drag: none of them preview.
  *
- * Test hooks: `host.dataset.azLod` is `off`, `ready` or `preview`; the badge is `.az-lod-badge`, `hidden` outside a preview;
+ * Test hooks: `host.dataset.azLod` is `off`, `ready` or `preview`; the badge is `.az-lod-badge`, `hidden` outside a preview once it has faded out (200 ms, at once under reduced motion; until then it has
+ * the class `az-lod-badge--out`);
  * `host.__azLod` is `{stride, total, drawn, previews, fullDraws, settle()}` (the counters only go up). Whatever reads the canvas
  * (utils/panel-surface.js exportWithCoverage: the exports, the copy, the mode bar camera) calls `settle()` first.
  */
@@ -34,9 +35,12 @@ function lodTag(host, words) {
     setStatusTag(host, TAG, words ? { text: words.tag, title: words.title, severity: 'notice', pop: { text: words.title } } : null);
 }
 
+/** How long the badge takes to fade out; styles.css `.az-lod-badge--out` carries the same number. */
+const BADGE_FADE_OUT_MS = 200;
+
 /**
  * The badge over the plot: on exactly while a preview frame is on screen. A DOM element, so it is in no exported image; aria-hidden, not
- * focusable and not a target of the pointer. Opacity only softens it (80 ms in, 200 ms out, none under reduced motion: lod.css).
+ * focusable and not a target of the pointer. Opacity only softens it (80 ms in, 200 ms out, none under reduced motion: styles.css).
  */
 function lodBadge(host) {
     const el = document.createElement('div');
@@ -44,10 +48,20 @@ function lodBadge(host) {
     el.setAttribute('aria-hidden', 'true');
     el.hidden = true;
     host.appendChild(el);
+    let timer = null;
+    const still = () => { if (timer !== null) { clearTimeout(timer); timer = null; } };
+    const calm = () => typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     return {
-        show: (text) => { el.textContent = text; el.hidden = false; },
-        hide: () => { el.hidden = true; },
-        destroy: () => el.remove()
+        show: (text) => { still(); el.classList.remove('az-lod-badge--out'); el.textContent = text; el.hidden = false; },
+        // fades for BADGE_FADE_OUT_MS, then is `hidden`; at once under reduced motion; a preview that starts again in between keeps it
+        hide: () => {
+            if (el.hidden) return;
+            still();
+            if (calm()) { el.hidden = true; return; }
+            el.classList.add('az-lod-badge--out');
+            timer = setTimeout(() => { timer = null; el.hidden = true; el.classList.remove('az-lod-badge--out'); }, BADGE_FADE_OUT_MS);
+        },
+        destroy: () => { still(); el.remove(); }
     };
 }
 
