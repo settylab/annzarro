@@ -320,6 +320,11 @@ def _cap_error_response(requested, limit, unit, axis_hint):
 #: Fallback for ``max_response_elements`` when the config does not set it.
 DEFAULT_MAX_RESPONSE_ELEMENTS = 10_000_000
 
+#: Fallback for ``max_pairwise_response_elements``: the cap on a multi-row obsp/varp reply. Lower than the
+#: general one because a pairwise row is as wide as the dataset: on a 1,296,799-cell matrix 7 rows fit under
+#: 10M elements and their JSON reply held ~2 GB in the worker (measured, v0.8.2); 2M holds ~0.4 GB.
+DEFAULT_MAX_PAIRWISE_RESPONSE_ELEMENTS = read_guard.DEFAULT_PAIRWISE_RESPONSE_ELEMENTS
+
 
 def _matrix_shape(reader, dataset_path, kind, key=None):
     """(rows, cols) of the matrix a route would slice, from cached metadata.
@@ -354,7 +359,8 @@ def _matrix_shape(reader, dataset_path, kind, key=None):
 
 
 def _response_too_large(reader, dataset_path, kind, key, rows, cols, single_column=False):
-    """A 413 when the slice would exceed ``max_response_elements``, else None.
+    """A 413 when the slice would exceed ``max_response_elements`` (for obsp/varp also
+    ``max_pairwise_response_elements``, whichever is lower), else None.
 
     One full row or column is always allowed: that is the unit every view in
     the client asks for (a gene column, a cell row, an embedding axis, a kNN
@@ -376,13 +382,18 @@ def _response_too_large(reader, dataset_path, kind, key, rows, cols, single_colu
     if n_cols is None or n_rows <= 1 or n_cols <= 1:
         return None
     limit = int(app.config.get("max_response_elements", DEFAULT_MAX_RESPONSE_ELEMENTS))
+    setting = "max_response_elements"
+    if kind in ("obsp", "varp"):
+        pairwise = int(app.config.get("max_pairwise_response_elements", DEFAULT_MAX_PAIRWISE_RESPONSE_ELEMENTS))
+        if pairwise < limit:
+            limit, setting = pairwise, "max_pairwise_response_elements"
     requested = n_rows * n_cols
     if requested <= limit:
         return None
     return jsonify({
         "error": f"Response too large: {n_rows} x {n_cols} = {requested} elements requested "
                  f"from {kind}{'/' + key if key else ''}; the limit is {limit} "
-                 "(max_response_elements). Request one row or column, or fewer of them.",
+                 f"({setting}). Request one row or column, or fewer of them.",
         "reason": "response_too_large",
         "requested": requested,
         "limit": limit,
@@ -407,7 +418,7 @@ def _path_too_large(dataset_path, data_path, row_indices, col_indices):
         return _response_too_large(
             get_reader(dataset_path), dataset_path, kind,
             parts[1] if len(parts) > 1 else None, row_indices, col_indices,
-            single_column=len(parts) == 3)
+            single_column=len(parts) == 3 and kind in ("obsm", "varm"))
     except Exception as exc:
         return _reader_error_response(exc, dataset_path)
 
@@ -426,6 +437,9 @@ def _read_too_large_response(exc):
     """413 for a read over server.max_read_mb; ``elements`` names what to drop."""
     if isinstance(exc, read_guard.RowsRequiredError):
         return jsonify({"error": str(exc), "reason": exc.reason}), 400
+    if isinstance(exc, read_guard.ResponseTooLargeError):
+        return jsonify({"error": str(exc), "reason": exc.reason, "requested": exc.requested,
+                        "limit": exc.limit, "shape": exc.shape}), 413
     return jsonify({
         "error": str(exc),
         "reason": "read_too_large",
@@ -614,6 +628,8 @@ def register_data_routes(app, api_version):
                          app.config.get("name_search_max_regex_chars"), app.config.get("name_search_timeout_s"))
     read_guard.configure(app.config.get("max_read_mb"), app.config.get("read_budget_mb"),
                          app.config.get("read_wait_s", 5), app.config.get("read_user_share_percent"))
+    read_guard.configure_pairwise(app.config.get("max_pairwise_response_elements"),
+                                  app.config.get("max_response_elements"))
     compute_stream.configure(app.config.get("compute_budget_mb"), app.config.get("group_code_cache_mb"))
     # Sharing and the subset places exist for a server other people use. On a
     # single-user server (the desktop app, `annzarro start` on loopback without
