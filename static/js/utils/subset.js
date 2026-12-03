@@ -173,6 +173,31 @@ export function sameSubset(a, b) {
 
 const fmt = (n) => Number(n).toLocaleString('en-US');
 
+/** The columns a condition (or a group of them) names. */
+function columnsOf(c, out = []) {
+    if (!c) return out;
+    if (c.any || c.all) for (const m of (c.any || c.all)) columnsOf(m, out);
+    else if (c.col !== undefined) out.push(c.col);
+    return out;
+}
+
+/** "a", "a and b", "a, b and c". */
+function andList(names) {
+    return names.length < 3 ? names.join(' and ') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+}
+
+/**
+ * The tooltip line for a filter kept (the intent) that is wider than the one applied: the columns it names that the applied spec does not,
+ * or '' when the applied spec holds all of it. `applied` is the spec in effect (null for every cell).
+ */
+function intentHeldBack(intent, applied) {
+    if (!intent) return '';
+    const have = new Set([...(applied && applied.where ? applied.where : [])].flatMap((c) => columnsOf(c)));
+    const names = [...new Set((intent.where || []).flatMap((c) => columnsOf(c)))].filter((n) => !have.has(n));
+    if (intent.balance && !(applied && applied.balance === intent.balance) && !names.includes(intent.balance)) names.push(intent.balance);
+    return names.length ? `Your filter also names ${andList(names)}; it applies again on a dataset that has it.` : '';
+}
+
 /** "cluster in {3, 5}" etc., for the header and the widget. */
 export function describeCondition(c) {
     if (c.any || c.all) {
@@ -197,19 +222,21 @@ export function describeCondition(c) {
  * What the header says. `info` is the /data/subset reply (or null for every
  * cell of a dataset with `total` cells). `size` is the subset size the user
  * chose (utils/subset-carry.js): every cell of a dataset no larger than it
- * says so, since a larger dataset opens on that size.
+ * says so, since a larger dataset opens on that size. `intent` is the kept intent (`{size, where, balance}`): when it names columns
+ * the applied filter does not, the tooltip says they apply again on a dataset that has them.
  * @returns {{count: string, badge: string, title: string, active: boolean}}
  */
-export function describeSubset(info, total = null, size = undefined) {
+export function describeSubset(info, total = null, size = undefined, intent = null) {
     if (!info || !info.subset) {
         const n = info ? info.n_total : total;
+        const held = intentHeldBack(intent, null);
         const note = n === null || n === undefined ? null : carryNote(size, n);
         return {
             count: n === null || n === undefined ? '-' : fmt(n),
             badge: note ? `All cells (${note.badge})` : 'All cells',
             title: note
-                ? `Every cell is shown. ${note.title}\nClick to show a reproducible subset instead.`
-                : 'Every cell is shown. Click to show a reproducible subset instead.',
+                ? `Every cell is shown. ${note.title}\n${held ? `${held}\n` : ''}Click to show a reproducible subset instead.`
+                : `Every cell is shown. ${held ? `${held}\n` : ''}Click to show a reproducible subset instead.`,
             active: false
         };
     }
@@ -234,6 +261,8 @@ export function describeSubset(info, total = null, size = undefined) {
             }
         }
     }
+    const held = intentHeldBack(intent, spec);
+    if (held) lines.push(held);
     lines.push('Every panel shows these same cells. Click to change the subset.');
     // the badge names what shapes the cells, not just the seed: a balance
     // (it was only in the tooltip) and that a filter applies

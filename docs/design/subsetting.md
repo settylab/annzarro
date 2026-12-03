@@ -123,6 +123,15 @@ request is the request it was before.
 | share links, panel sets, autosave | `view.subset`: the spec, `null` (every cell of a dataset that would otherwise be subset) or absent (the default). See docs/deep-link-schema.md |
 | config | `ui.defaults.subset_threshold`, `subset_size`, `subset_seed` |
 
+**A spec carried to another dataset.** `GET /data/subset?carry=1` takes a spec made on another dataset and applies what this one can
+(`core/subset.py carry_spec`): a condition whose column is not here (`no_column`), is of the other kind (`kind`: a number op on text, a
+text op on numbers), names no value this dataset has (`no_values`, for `in` and `not_in` on a categorical column) or passes no cell
+(`no_cells`) is dropped; the values of an `in` this dataset has no category for are removed and listed; a group of conditions is kept
+whole or dropped whole (`group`), because a member lost from an OR would narrow it; a filter whose kept conditions pass no cell together
+is dropped (`empty`); a balance column that is not here or has more categories than `MAX_BALANCE_GROUPS` is dropped. The pruned spec is
+resolved as any other and cached under its own key, and the reply carries `"carry": {dropped, missing_values, balance, empty, kept}`.
+Without `carry=1` a missing column is still 404 `key_not_found`. The server lists the feature as `"carry"`.
+
 **Spec in the request, not an index list or a server-side id.** An index list
 (100,000 integers) on every request is ~600 kB of query string, and gunicorn
 refuses request lines over 4,094 bytes. A server-side subset id needs state

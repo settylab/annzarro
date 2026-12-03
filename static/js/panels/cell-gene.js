@@ -393,7 +393,8 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
             const settled = () => {
                 if (_kindsOf !== dataset) return;
                 _kindsPending--;
-                if (_kindsPending <= 0) freshDefaults();
+                // the genes were held back while the layers' kinds were asked (waitingForKinds): they go now, with the defaults
+                if (_kindsPending <= 0 && !freshDefaults()) changed({ quiet: true });
             };
             for (const layer of layers) {
                 Promise.resolve(KIND_CLIENT.kind(dataset, layer, { suggest: false })).then((reply) => {
@@ -418,11 +419,21 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
          * edit, so no undo step; never once the user has chosen either.
          */
         function freshDefaults() {
-            if (!_fresh || _kindsPending > 0) return;
+            if (!_fresh || _kindsPending > 0) return false;
             const next = withFreshMeasures(_config);
-            if (next === _config) return;
+            if (next === _config) return false;
             _config = normalizeCellGene(next).config;
             changed();
+            return true;
+        }
+
+        /**
+         * A new plot's Color and Size are not known until every layer's kind is: the genes are not asked for before, or the
+         * plot would draw (and report ready) on the layer it started with, then again on the one the defaults pick, and a
+         * reader of its state in between gets the first.
+         */
+        function waitingForKinds() {
+            return _fresh && (_kindsOf !== DataManager.getCurrentDataset() || _kindsPending > 0);
         }
 
         /**
@@ -689,6 +700,10 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
             // the rows count too: sections that share their genes share their features, so the key alone would let a plot with
             // another number of rows through on the answer given for the one before (Undo of a removed section)
             const box = isDistributionMode(_config.mode) ? { arrangement: _config.boxes || DEFAULT_BOXES, scaling: _config.scale || 'none' } : null;
+            if (waitingForKinds()) {
+                _gate = { ask: 'groups', tooLarge: null, planKey: null, axis: id, groupsOf: null };
+                return _gate;
+            }
             const shapeKey = JSON.stringify([plan.shape, box]);
             if (_gate.planKey === plan.optionKey && _gate.shapeKey === shapeKey && _gate.axis === id && _gate.ask === 'all') return _gate;
             const known = knownGroups(id);

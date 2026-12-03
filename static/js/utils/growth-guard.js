@@ -1,0 +1,133 @@
+/**
+ * The growth guard (design-next/subset-keep-growth-guard.md section 3): when the cells a dataset switch or a subset change would show are
+ * a lot more than the ones on screen, ask before loading, and offer a one-click subsample. Pure: the memory verdict, the load estimate and
+ * the large-plot threshold are values the caller reads (`subsetCheck`, `estimateLoad`, `Config`), so the rule is tested without a browser.
+ *
+ * The thresholds are named constants, pending the operator's answer (open question 2): ask only above what the server shows unasked
+ * (`ASK_ABOVE_CELLS`, or the server's own `defaults.threshold`), and then for one of: growth of `GROWTH_RATIO` times, a move into
+ * large-plot mode, or a memory warning or block (`MEMORY_ASKS`).
+ */
+import { formatSeconds, shortCount } from './subset-presets.js';
+
+/** "A lot" is at least this many times the cells shown now (the ratio trigger). */
+// export-unused-ok: the switch (S3, S4) and the subset dialog (S5) consume it; the Node test (growth-guard.test.mjs) holds it now
+export const GROWTH_RATIO = 2;
+/** The guard asks only above this many cells when the server's threshold is not known: below it the server itself shows every cell unasked. */
+// export-unused-ok: the switch (S3, S4) and the subset dialog (S5) consume it; the Node test (growth-guard.test.mjs) holds it now
+export const ASK_ABOVE_CELLS = 200000;
+/** The memory verdicts (`subsetCheck(...).verdict`) that ask whatever the growth. */
+// export-unused-ok: the switch (S3, S4) and the subset dialog (S5) consume it; the Node test (growth-guard.test.mjs) holds it now
+export const MEMORY_ASKS = Object.freeze(['warn', 'block']);
+
+const fmt = (n) => Number(n).toLocaleString('en-US');
+
+/**
+ * Should the switch or change that would show `after` cells, from `before` now, ask first?
+ * @param {Object} o
+ * @param {number|null} o.before - the cells shown now; null when no dataset is open (a first load never asks)
+ * @param {number} o.after - the cells the change would show
+ * @param {{threshold?: number}|null} [o.defaults] - the server's defaults (`ui.defaults.subset_threshold`)
+ * @param {number} o.largeThreshold - the points above which Cell Plots use large-plot mode
+ * @param {{verdict?: 'ok'|'warn'|'block'}} [o.memory] - `subsetCheck(after, largeThreshold)`
+ * @param {boolean} [o.explicit] - the user just chose this size as a number (a preset chip, the Cells box): never asks
+ * @param {boolean} [o.skip] - "Don't ask again in this session": suppresses the ratio trigger only
+ * @returns {{ask: boolean, triggers: Array<'ratio'|'mode'|'memory'>}}
+ */
+// export-unused-ok: the switch (S3, S4) and the subset dialog (S5) consume it; the Node test (growth-guard.test.mjs) holds it now
+export function growthVerdict({ before, after, defaults = null, largeThreshold, memory = null, explicit = false, skip = false }) {
+    const triggers = [];
+    if (before === null || before === undefined || explicit || !Number.isFinite(after)) return { ask: false, triggers };
+    const line = defaults && Number.isFinite(defaults.threshold) ? defaults.threshold : ASK_ABOVE_CELLS;
+    if (!(after > line)) return { ask: false, triggers };
+    if (!skip && after >= GROWTH_RATIO * before) triggers.push('ratio');
+    if (Number.isFinite(largeThreshold) && before <= largeThreshold && largeThreshold < after) triggers.push('mode');
+    if (memory && MEMORY_ASKS.includes(memory.verdict)) triggers.push('memory');
+    return { ask: triggers.length > 0, triggers };
+}
+
+/** `n` rounded down to one significant digit (300,000 stays, 123,456 becomes 100,000); 0 for anything that is not a positive number. */
+// export-unused-ok: the switch (S3, S4) and the subset dialog (S5) consume it; the Node test (growth-guard.test.mjs) holds it now
+export function roundDownNice(n) {
+    const v = Number(n);
+    if (!(v >= 1)) return 0;
+    const unit = 10 ** Math.floor(Math.log10(v));
+    return Math.floor(v / unit) * unit;
+}
+
+/**
+ * The size of the one-click subsample, or null when it is not offered. `min(eligible, largeThreshold, maxCells, base)`, `base` being the kept
+ * size when it is a number, else the larger of the server's default size and the cells seen now rounded down. Not offered when it would
+ * not be smaller than loading everything, or nothing fits (`maxCells` 0).
+ * @param {Object} o
+ * @param {number} o.eligible - the cells that pass the kept filter on the new dataset
+ * @param {number} o.after - the cells loading all would show
+ * @param {number|null} o.before - the cells shown now
+ * @param {number|'all'|undefined} o.kept - the kept size
+ * @param {{size?: number}|null} o.defaults
+ * @param {number} o.largeThreshold
+ * @param {number} [o.maxCells] - `maxSubsetCells(eligible, largeThreshold)`
+ */
+// export-unused-ok: the switch (S3, S4) and the subset dialog (S5) consume it; the Node test (growth-guard.test.mjs) holds it now
+export function subsampleSize({ eligible, after, before, kept, defaults = null, largeThreshold, maxCells = Infinity }) {
+    const base = Number.isInteger(kept) && kept >= 1
+        ? kept : Math.max(defaults && Number.isFinite(defaults.size) ? defaults.size : 0, roundDownNice(before));
+    let size = Infinity;
+    for (const cap of [eligible, largeThreshold, maxCells, base]) if (Number.isFinite(cap) && cap < size) size = cap;
+    size = Math.floor(size);
+    return size >= 1 && size < after ? size : null;
+}
+
+/** Which button leads: Load all for a regular plot with memory ok, else the subsample (when there is one). */
+// export-unused-ok: the switch (S3, S4) and the subset dialog (S5) consume it; the Node test (growth-guard.test.mjs) holds it now
+export function primaryChoice({ after, largeThreshold, memory = null, subsample = null }) {
+    const regular = !(after > largeThreshold);
+    const memoryOk = !memory || !memory.verdict || memory.verdict === 'ok';
+    if (regular && memoryOk) return 'all';
+    return subsample ? 'subsample' : 'all';
+}
+
+/** A memory block disables Load all (the subsample, or Cancel, remain). */
+// export-unused-ok: the switch (S3, S4) and the subset dialog (S5) consume it; the Node test (growth-guard.test.mjs) holds it now
+export function loadAllDisabled(memory) {
+    return !!memory && memory.verdict === 'block';
+}
+
+/**
+ * The lines of the question's message, in order, each only when true (design 3.3).
+ * @param {Object} o
+ * @param {string} o.name - the dataset the switch goes to
+ * @param {number} o.before
+ * @param {number} o.after
+ * @param {number} o.largeThreshold
+ * @param {string[]} [o.losses] - what the filter lost on this dataset (`lossSentences`)
+ * @param {{seconds: number, extrapolated?: boolean}|null} [o.estimate] - `estimateLoad(after, ...)`
+ * @param {{verdict?: string, why?: string, refusal?: string}|null} [o.memory] - `refusal`: the guard's own sentence for a block
+ * @returns {string[]}
+ */
+// export-unused-ok: the switch (S3, S4) and the subset dialog (S5) consume it; the Node test (growth-guard.test.mjs) holds it now
+export function growthLines({ name, before, after, largeThreshold, losses = [], estimate = null, memory = null }) {
+    const lines = [`${name} would show ${fmt(after)} cells; you see ${fmt(before)} now.`];
+    lines.push(...losses);
+    if (estimate && Number.isFinite(estimate.seconds)) lines.push(`Estimated time to draw: ${formatSeconds(estimate.seconds)}.${estimate.extrapolated ? ' (extrapolated)' : ''}`);
+    if (after > largeThreshold) lines.push(`Above ${shortCount(largeThreshold)} points Cell Plots use large-plot mode: no hover, click or table filters.`);
+    if (memory && memory.verdict === 'warn') lines.push(`${fmt(after)} cells may not fit: ${memory.why}.`);
+    else if (memory && memory.verdict === 'block' && memory.refusal) lines.push(memory.refusal);
+    return lines;
+}
+
+/**
+ * The words of the question: the notice of a switch and the subset dialog's two buttons.
+ * @param {{after: number, subsample: number|null, oldName: string}} o
+ */
+// export-unused-ok: the switch (S3, S4) and the subset dialog (S5) consume it; the Node test (growth-guard.test.mjs) holds it now
+export function growthWords({ after, subsample, oldName }) {
+    return {
+        title: `Load ${fmt(after)} cells?`,
+        loadAll: `Load all ${fmt(after)} cells`,
+        loadSubsample: subsample ? `Load ${fmt(subsample)} cells` : null,
+        dialogSubsample: subsample ? `Load ${fmt(subsample)} instead` : null,
+        subsampleTitle: 'A reproducible random subset; change it any time from the subset badge.',
+        stay: `Stay on ${oldName}`,
+        tick: "Don't ask again in this session"
+    };
+}
