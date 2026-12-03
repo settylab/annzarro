@@ -320,7 +320,7 @@ these from scratch.
 | `scale`, `swap` | **Scale** (`var`, `group`, `z_groups`, `z_pooled`) and **Swap axes**, left out at their defaults |
 | `view`, `camera`, `labels3d` | `"3d"` and the 3D camera and label placement |
 | `cluster` | the clustering settings, with `cluster.dendrograms` `{genes, groups}` |
-| style fields | `colorScale`, `reverse`, `limits`, `center`, `printValues`, `heightLimits`, `dotScale`, `dotSmallest`, `dotOpacity`, `gap`, `sectionTitles`, `labels`, `titles`, `legend`, `totals`, `sortGroups` |
+| style fields | `colorScale`, `reverse`, `limits`, `center`, `printValues`, `heightLimits`, `valueScale` (`log` for a Box's value axis), `dotScale`, `dotSmallest`, `dotOpacity`, `gap`, `sectionTitles`, `labels`, `titles`, `legend`, `totals`, `sortGroups` |
 
 **Cell Count Plot** (`cell-count-…`).
 

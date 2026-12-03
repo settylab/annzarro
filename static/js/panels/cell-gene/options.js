@@ -215,6 +215,7 @@ const dotsMode = (config) => !config || config.mode === 'dots';
 const boxMode = (config) => !!config && isDistributionMode(config.mode);
 const violinMode = (config) => !!config && config.mode === 'violin';
 const WB = VOCABULARY.cellGene.box.options;
+const WV = WB.values;
 const WCells = VOCABULARY.cellGene.box.cells;
 /** The box color's default: the first color of the default categorical palette (utils/palettes.js). */
 const DEFAULT_BOX_COLOR = paletteColours('default', 1)[0];
@@ -532,7 +533,7 @@ function clusterNotes(drawn) {
 const fileName = (title) => `${String(title || 'cell-gene').replace(/[^\w.-]+/g, '_') || 'cell-gene'}.csv`;
 
 /** The fields Values ▾'s Reset clears: the map, its direction and range, and the dots' sizes. */
-const COLOR_FIELDS = Object.freeze(['colorScale', 'reverse', 'limits', 'center', 'printValues', 'dotMin', 'dotMax', 'heightLimits']);
+const COLOR_FIELDS = Object.freeze(['colorScale', 'reverse', 'limits', 'center', 'printValues', 'dotMin', 'dotMax', 'heightLimits', 'valueScale']);
 
 /**
  * Mount the menus: three buttons in `slot`, each opening a pop-over (ui/popover.js) that is filled with the same
@@ -648,7 +649,7 @@ function mount(slot, ctx) {
         const now = Array.isArray(config().limits) ? [...config().limits] : [null, null];
         now[k] = v;
         ctx.set({ limits: isNumber(now[0]) || isNumber(now[1]) ? [isNumber(now[0]) ? now[0] : null, isNumber(now[1]) ? now[1] : null] : undefined },
-            k === 0 ? 'color minimum' : 'color maximum');
+            boxMode(config()) ? (k === 0 ? WV.undoMin : WV.undoMax) : (k === 0 ? 'color minimum' : 'color maximum'));
     };
     const pairOf = (v) => [isNumber(v && v[0]) ? v[0] : null, isNumber(v && v[1]) ? v[1] : null];
     // ---- the slider lines of the ranges (A5 V2): a drag is one transaction of the panel, drawn live or on a pause, the surface hidden but the line
@@ -677,13 +678,13 @@ function mount(slot, ctx) {
     const colorRange = createRangeBoxes({ el, what: WO.rangeWhat.color, group: 'colorRange',
         ends: [{ label: WO.min, option: 'min' }, { label: WO.max, option: 'max' }, { label: WO.center, option: 'center', hint: false }],
         onCommit: (k, v) => (k === 2 ? flat('center', v, null, 'color center') : limit(k)(v)),
-        onReset: () => ctx.set({ limits: undefined, center: undefined }, 'color range to auto') });
+        onReset: () => ctx.set(boxMode(config()) ? { limits: undefined } : { limits: undefined, center: undefined }, boxMode(config()) ? WV.undoRange : 'color range to auto') });
     controls.min = colorRange.fields[0];
     controls.max = colorRange.fields[1];
     controls.center = colorRange.fields[2];
     controls.center.title = WO.centerDiverging;
     const colorSlider = rangeSlider({ boxes: colorRange, thumbs: [{ key: 'min', label: RS.colorMin, side: 'low' }, { key: 'max', label: RS.colorMax, side: 'high' }],
-        label: (key) => (key === 'min' ? 'color minimum' : 'color maximum'),
+        label: (key) => (boxMode(config()) ? (key === 'min' ? WV.undoMin : WV.undoMax) : (key === 'min' ? 'color minimum' : 'color maximum')),
         next: (key, value, cfg) => {
             const now = pairOf(cfg.limits);
             now[key === 'min' ? 0 : 1] = value;
@@ -729,10 +730,14 @@ function mount(slot, ctx) {
             (v) => flat('colorScale', v, isSignedColour(config()) ? null : DEFAULT_SCALE, `color scale ${v}`)),
         mapStrip.element, mapStrip.sentence,
         check('reverse', WO.reverse, (on) => flat('reverse', on, false, onOff(on, `${WO.reverse} colors`))));
+    // Box and Violin: this section is the value axis's (its range, and a log scale for a box); the words follow the mode
+    const logCheck = check('valueLog', WV.log, (on) => ctx.set({ valueScale: on ? 'log' : undefined }, WV.undoLog(on)));
+    const logWhy = el('div', { class: 'az-pop-note cgene-log-why', role: 'note' });
+    const colorRangeSection = section(WO.heading.colorRange, colorSlider.element, colorRange.element, logCheck, logWhy, scalingNote);
     const colorBody = el('div', { class: 'az-pop-options cgene-color-menu' },
         // the Count Plot's Values pop-over has the same two leading sections (A5 M7a): the panel's own follow
         colorMapSection,
-        section(WO.heading.colorRange, colorSlider.element, colorRange.element, scalingNote),
+        colorRangeSection,
         printSection,
         dotSizes,
         heightSection,
@@ -912,7 +917,28 @@ function mount(slot, ctx) {
             const heightScale = h ? heightScaleOf(h.values) : null;
             heightSlider.set({ scales: heightScale ? [heightScale] : [], values: pairOf(c.heightLimits), auto: drawnRange(h && h.values) || [] });
         }
-        // Box and Violin: Values ▾ is Min and Max of the value axis only
+        // Box and Violin: Values ▾ is the value axis only: its Min and Max, and a log scale for a box (above 0 only)
+        const distributionNow = isDistributionMode(c.mode);
+        colorRangeSection.querySelector('summary').textContent = distributionNow ? WV.heading : WO.heading.colorRange;
+        const rangeLabels = distributionNow ? [WV.min, WV.max] : [RS.colorMin, RS.colorMax];
+        colorSlider.element.querySelectorAll('input[data-thumb]').forEach((input, i) => input.setAttribute('aria-label', rangeLabels[i]));
+        const resetWhat = distributionNow ? WV.what : WO.rangeWhat.color;
+        colorRange.reset.title = VOCABULARY.range.resetHelp(resetWhat);
+        colorRange.reset.setAttribute('aria-label', VOCABULARY.range.resetHelp(resetWhat));
+        resetColor.textContent = distributionNow ? WV.reset : WO.resetColor;
+        resetColor.title = distributionNow ? WV.resetHelp : WO.resetColorHelp;
+        logCheck.hidden = !distributionNow;
+        logWhy.hidden = true;
+        if (distributionNow) {
+            const lowest = shownModel && Number.isFinite(shownModel.valueLowest) ? shownModel.valueLowest : null;
+            const why = c.mode === 'violin' ? WV.logNotViolin : (lowest !== null && !(lowest > 0) ? WV.logNeedsPositive(lowest) : '');
+            // a stored log scale that cannot be drawn stays stored (it returns when the data allows) and is shown as off
+            controls.valueLog.checked = c.valueScale === 'log' && !why;
+            controls.valueLog.disabled = !!why;
+            const ignored = !why && c.valueScale === 'log' && isNumber(pairOf(limits)[0]) && pairOf(limits)[0] <= 0;
+            logWhy.textContent = why || (ignored ? WV.logMinIgnored : '');
+            logWhy.hidden = !logWhy.textContent;
+        }
         colorMapSection.hidden = isDistributionMode(c.mode);
         controls.center.parentElement.hidden = isDistributionMode(c.mode);
         heightSection.hidden = !(c.view === '3d') || isDistributionMode(c.mode);

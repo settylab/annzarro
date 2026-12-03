@@ -68,7 +68,7 @@ import { boxesOf } from '../utils/box-summary.js';
 import { planBoxFeatures, boxesRecipe, boxesShape, readBoxes, scaleBox } from '../utils/box-cells.js';
 import { groupBoxesRequest } from '../utils/box-groups.js';
 import { offIndexes } from '../utils/group-shown-codes.js';
-import { boxPositions } from './cell-gene/draw-box.js';
+import { boxPositions, lowestOf } from './cell-gene/draw-box.js';
 import { createCellGeneOrder } from '../utils/cell-gene-order.js';
 import { isSmallKey } from '../utils/grouping-order.js';
 import { buildFigure, colourBars, colourLines } from './cell-gene/draw.js';
@@ -1626,7 +1626,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
             const range = barSettings(_config);
             const view = { mode: _config.mode, boxes: arrangement, swap: !!_config.swap, items, box: look, gap: style.gap,
                 labels, sectionTitles: style.annotations.brackets.titles !== false,
-                valueRange: { min: range.min, max: range.max },
+                valueRange: { min: range.min, max: range.max }, valueScale: _config.mode === 'box' && _config.valueScale === 'log' ? 'log' : undefined,
                 valueTitle: _config.titles && typeof _config.titles.value === 'string' && _config.titles.value.trim() ? _config.titles.value.trim() : valueTitle,
                 plotTitle: style.plotTitle, pixels: { width: _dom.plot.clientWidth || 900, height: _dom.plot.clientHeight || 600 },
                 legendLayout: cellGeneLegend(resolveStyle(_config, TYPE)) };
@@ -1637,7 +1637,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
             figure.zoomKey = `box:${planeKey(!!_config.swap, items.map((i) => i.label), items.map((i) => [i.label, i.section ? i.section.index : 0, 0]))}`;
             // `valueRange` of the view is the axis's own Min and Max; the model's is the range drawn
             const model = { ...view, rows, groups: [], boxView: { arrangement, positions: view.positions, items },
-                color: { values: Float64Array.from(Number.isFinite(lo) ? [lo, hi] : []) }, valueRange: Number.isFinite(lo) ? [lo, hi] : null };
+                color: { values: Float64Array.from(Number.isFinite(lo) ? [lo, hi] : []) }, valueRange: Number.isFinite(lo) ? [lo, hi] : null, valueLowest: Number.isFinite(lo) ? lo : null };
             return { figure, model };
         }
 
@@ -1843,6 +1843,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
             const drawn = isDistributionMode(_config.mode) ? boxModelOf(model, rows, bars, extras, coloured, map, order) : model;
             // what clicks and the CSV read of a box drawing: its arrangement, the position of each box and the boxes
             if (drawn !== model) model.boxView = { arrangement: drawn.boxes, positions: drawn.positions, items: drawn.items };
+            if (drawn !== model) model.valueLowest = drawn.valueLowest;
             // the shared Plot Options (WP-5a): the font and colours the builder measures with, then the rest of the look
             const figure = applyPlotStyle(buildFigure(drawn, styleTheme(look, PLOT_PALETTES[currentTheme() === 'dark' ? 'dark' : 'light'])), look, TYPE);
             // what a zoom of the matrix is a zoom of: the groups and the genes in their places, and which way round
@@ -1882,7 +1883,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
             const view = { mode: _config.mode, boxes: arrangement, swap: !!_config.swap, items, box: look, gap: extras.gap,
                 labels: arrangement === 'group_genes' ? labels.groups !== false : labels.genes !== false,
                 sectionTitles: extras.annotations.brackets.titles !== false,
-                valueRange: { min: range.min, max: range.max },
+                valueRange: { min: range.min, max: range.max }, valueScale: _config.mode === 'box' && _config.valueScale === 'log' ? 'log' : undefined,
                 valueTitle: _config.titles && typeof _config.titles.value === 'string' && _config.titles.value.trim() ? _config.titles.value.trim() : (bars.length ? bars[0].lines.join(' · ') : ''),
                 plotTitle: model.plotTitle, pixels: model.pixels, legendLayout: model.legendLayout };
             // Group legend (Group, over genes only): the groups in the order drawn, in their colours, by the strip legend's drawer
@@ -1893,6 +1894,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
             }
             // what a click finds under it (clicks.js): the item at each position
             view.positions = boxPositions(items, extras.gap).pos;
+            view.valueLowest = lowestOf(items);
             return view;
         }
 
