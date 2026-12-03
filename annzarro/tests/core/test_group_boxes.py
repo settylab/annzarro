@@ -11,6 +11,8 @@ request's refusals, cancel and pause. The moments of the grouping shape, whose r
 (``group_features.drive``), are held by test_group_features.py and the route's tests.
 """
 import itertools
+import json
+import os
 
 import numpy as np
 import pytest
@@ -74,6 +76,7 @@ def ref_box(column, bins=gb.BINS_DEFAULT, extremes=gb.EXTREMES_DEFAULT, whisker=
     stats = np.full(len(gb.STATS), np.nan)
     stats[AT["n"]], stats[AT["n_no_value"]] = x.size, col.size - x.size
     stats[AT["n_zero"]] = np.count_nonzero(x == 0)
+    stats[AT["n_below"]] = stats[AT["n_above"]] = 0
     hist = np.zeros(bins)
     ext = np.full((2, extremes), np.nan)
     if not x.size:
@@ -331,7 +334,8 @@ def test_summarize_over_many_segments(monkeypatch):
 def test_an_empty_box_is_nan_but_its_counts():
     box = gb.summarize([np.array([np.nan, np.inf])], 0.0, 0, bins=16, extremes=3)
     assert box.stats[AT["n"]] == 0 and box.stats[AT["n_no_value"]] == 2 and box.stats[AT["n_zero"]] == 0
-    assert np.isnan(box.stats[[AT[k] for k in ("min", "q1", "median", "mean", "sd", "n_below")]]).all()
+    assert np.isnan(box.stats[[AT[k] for k in ("min", "q1", "median", "mean", "sd", "lower", "upper")]]).all()
+    assert box.stats[AT["n_below"]] == 0 and box.stats[AT["n_above"]] == 0
 
 
 # --------------------------------------------------------------------------------------------------------------
@@ -423,3 +427,35 @@ def test_on_entries_adds_up_to_the_entries_read(stores):
     run(path, [gene("a", gs.gene(1)), gene("b", gs.gene(4), "counts")], on_entries=told.append)
     p = gb.plan(get_reader(path), path, gb.parse_request(body([gene("a", gs.gene(1)), gene("b", gs.gene(4), "counts")])))
     assert sum(told) == p.entries
+
+
+# --------------------------------------------------------------------------------------------------------------
+# The client's oracle (A1): the server's record and the browser's are one record
+# --------------------------------------------------------------------------------------------------------------
+
+ORACLE_PATH = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data", "oracle",
+                           "box_summary.json")
+ORACLE = json.load(open(ORACLE_PATH, encoding="utf-8"))
+
+
+def _num(v):
+    return np.nan if v is None else float(v)
+
+
+@pytest.mark.parametrize("case", ORACLE["cases"], ids=[c["name"] for c in ORACLE["cases"]])
+@pytest.mark.parametrize("zeros", ["written", "implicit"])
+def test_the_record_is_the_client_oracles(case, zeros):
+    """box_summary.json (numpy and matplotlib, made by export_box_summary_json.py) holds the Tukey record the browser's
+    utils/box-summary.js matches to 1e-12; the server's equals it, also with the zeros as a sparse gene's unstored
+    cells (placed by rank, never written out)."""
+    values = np.array([_num(v) for v in case["values"]], dtype=np.float64)
+    if zeros == "implicit":
+        box = gb.summarize([values[values != 0]], 0.0, int(np.count_nonzero(values == 0)), bins=ORACLE["bins"],
+                           extremes=ORACLE["extremes"], whisker=1.5)
+    else:
+        box = gb.summarize([values], bins=ORACLE["bins"], extremes=ORACLE["extremes"], whisker=1.5)
+    want = np.array([_num(case["tukey"][name]) for name in gb.STATS])
+    np.testing.assert_allclose(box.stats, want, rtol=1e-12, atol=0, equal_nan=True)
+    assert np.array_equal(box.hist, np.array(case["hist"], dtype=np.float64))
+    np.testing.assert_allclose(box.extremes[0], [_num(v) for v in case["low"]], rtol=0, atol=0, equal_nan=True)
+    np.testing.assert_allclose(box.extremes[1], [_num(v) for v in case["high"]], rtol=0, atol=0, equal_nan=True)
