@@ -9,6 +9,10 @@ name: Test map
 # durations, so the map's durations are never used as costs. Not a required check; not on PRs.
 
 on:
+  # push to a testmap/* branch: `git push github <commit>:refs/heads/testmap/<name>` builds the map for that commit. A workflow
+  # file that is not on the default branch cannot be dispatched by name (HTTP 404), but a push runs the file of the pushed commit.
+  push:
+    branches: ['testmap/**']
   workflow_dispatch:
     inputs:
       ref:
@@ -121,6 +125,18 @@ jobs:
         with:
           pattern: testmap-shard-*
           path: shards
+
+      - name: Every shard must have arrived
+        # the merge runs after a failed shard (its records are kept), but never on a missing one: a map without the browser
+        # or the Node shard looks fine and is not
+        run: |
+          missing=0
+          for s in python node browser-1 browser-2 browser-3 browser-4 e2e; do
+            n=$(find "shards/testmap-shard-$s" -name '*.json' 2>/dev/null | wc -l)
+            echo "$s: $n records"
+            if [ "$n" -eq 0 ]; then echo "::error::the $s shard has no records"; missing=1; fi
+          done
+          exit $missing
 
       - name: Build the map
         run: |

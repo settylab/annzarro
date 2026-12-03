@@ -86,6 +86,19 @@ def test_testmap_workflow_uploads_the_map_artifact():
     assert "full-suite" not in text
 
 
+def test_the_map_is_built_from_every_shard_and_can_be_started_by_a_push():
+    """A map without the browser or the Node shard looks fine and is not: the merge checks that every matrix shard arrived.
+    The workflow is not on the default branch, so it cannot be dispatched by name; a push to testmap/* runs it."""
+    wf = load("testmap.yml")
+    slugs = [m["slug"] for m in wf["jobs"]["shard"]["strategy"]["matrix"]["include"]]
+    assert sorted(slugs) == ["browser-1", "browser-2", "browser-3", "browser-4", "e2e", "node", "python"]
+    merge = json.dumps(wf["jobs"]["merge"])
+    checked = re.search(r"for s in ([a-z0-9 \\-]+); do", merge.replace("\\n", " "))
+    assert checked and sorted(checked.group(1).split()) == sorted(slugs)
+    triggers = wf.get(True) or wf.get("on")           # PyYAML reads the key `on` as True
+    assert triggers["push"]["branches"] == ["testmap/**"] and "workflow_dispatch" in triggers
+
+
 def canary():
     with open(CANARY, encoding="utf-8") as fh:
         return json.load(fh)
