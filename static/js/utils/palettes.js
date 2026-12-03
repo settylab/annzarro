@@ -257,11 +257,14 @@ const STRIP_TAIL = 4;
  * @param {Object} [ctx]
  * @param {string[]} [ctx.colours] - the colors of a 'dataset' or 'grouping' entry (what the plot draws)
  * @param {(name: string) => string[]|null} [ctx.stock] - the colors of a stock discrete palette by name
- * @returns {{blocks: string[], tail: string[], count: number, more: number, checked: number, plus: boolean, sampled: boolean, unknown: boolean}}
+ * @param {(name: string) => string[]|null} [ctx.sample] - the colors a sampled palette (a map, a Chroma.js palette, hue) is drawn from: what the plot
+ *   draws it with, 17 of them. Given, a sampled entry has `stops`, or is `unknown` when it cannot be sampled (a name that throws); not given, it is
+ *   `sampled` with no stops (this module cannot import the sampler: colors.js imports this one)
+ * @returns {{blocks: string[], stops: string[], tail: string[], count: number, more: number, checked: number, plus: boolean, sampled: boolean, unknown: boolean}}
  */
 // export-unused-ok: the palette picker (P3) consumes it; the Node test (palette-options.test.mjs) holds it now
-export function paletteStrip(entry, { colours = [], stock = null } = {}) {
-    const none = { blocks: [], tail: [], count: 0, more: 0, checked: 0, plus: false, sampled: false, unknown: false };
+export function paletteStrip(entry, { colours = [], stock = null, sample = null } = {}) {
+    const none = { blocks: [], stops: [], tail: [], count: 0, more: 0, checked: 0, plus: false, sampled: false, unknown: false };
     const of = (list, checked = 0) => {
         const blocks = list.slice(0, STRIP_MAX_BLOCKS);
         return { ...none, blocks, count: list.length, more: Math.max(0, list.length - blocks.length), checked: Math.min(checked, blocks.length) };
@@ -281,6 +284,10 @@ export function paletteStrip(entry, { colours = [], stock = null } = {}) {
         const own = stock && stock(entry.value);
         return own ? of(own) : { ...none, sampled: true };
     }
-    if (entry.kind === 'sampled') return { ...none, sampled: true };
+    if (entry.kind === 'sampled') {
+        if (!sample) return { ...none, sampled: true };
+        const stops = sample(entry.value);
+        return stops && stops.length ? { ...none, sampled: true, stops } : { ...none, unknown: true };
+    }
     return { ...none, unknown: true };
 }

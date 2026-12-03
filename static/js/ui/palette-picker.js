@@ -9,8 +9,7 @@
  */
 import { createStripPicker } from './strip-picker.js';
 import { paletteStrip, isDefaultPalette } from '../utils/palettes.js';
-import { scaleStops, scaleGradient } from '../utils/color-scales.js';
-import { discreteColours } from '../panels/plot-utilities/colors.js';
+import { discreteColours, generateDiscreteColors } from '../panels/plot-utilities/colors.js';
 import { VOCABULARY } from '../utils/vocabulary.js';
 
 const WORDS = VOCABULARY.palette;
@@ -24,7 +23,31 @@ export function blocksGradient(colours) {
     return `linear-gradient(to right, ${stops.join(', ')})`;
 }
 
-const HUE_GRADIENT = `linear-gradient(to right, ${[0, 60, 120, 180, 240, 300, 360].map((h) => `hsl(${h}, 70%, 55%)`).join(', ')})`;
+/** How many colours a sampled palette's strip is drawn through. */
+const SAMPLES = 17;
+
+/**
+ * The colours of a palette that has no length of its own (a continuous map or Chroma.js palette sampled into discrete colours, Evenly
+ * spaced hues): the ones the plot draws it with (`generateDiscreteColors`), so the strip is the palette. Null when the name cannot be
+ * sampled (an unknown name, Chroma.js not loaded): the row then has no strip, never an empty box.
+ * @param {string} name
+ * @returns {string[]|null}
+ */
+// export-unused-ok: the Node test (palette-picker.test.mjs) holds it
+export function sampledColours(name) {
+    try {
+        const colours = generateDiscreteColors(SAMPLES, name);
+        return Array.isArray(colours) && colours.length ? colours : null;
+    } catch {
+        return null;
+    }
+}
+
+/** `linear-gradient` through `colours`, smooth. */
+// export-unused-ok: the Node test (palette-picker.test.mjs) holds it
+export function smoothGradient(colours) {
+    return colours.length ? `linear-gradient(to right, ${colours.join(', ')})` : '';
+}
 
 function piece(className) {
     const e = document.createElement('i');
@@ -41,12 +64,13 @@ function paintItem(span, item) {
     const s = item.strip;
     span.replaceChildren();
     span.removeAttribute('data-colours');
+    span.removeAttribute('data-stops');
     span.style.backgroundImage = '';
     for (const name of ['--az-strip-n', '--az-strip-tail', '--az-strip-checked']) span.style.removeProperty(name);
     if (!s || s.unknown) return;
     if (s.sampled) {
-        const stops = scaleStops(item.value);
-        span.style.backgroundImage = stops ? scaleGradient(stops, false) : (item.value === 'hue' ? HUE_GRADIENT : '');
+        span.style.backgroundImage = smoothGradient(s.stops);
+        span.dataset.stops = s.stops.join('|');          // not a comma: a color may be hsl(h, s%, l%)
         return;
     }
     span.dataset.colours = s.blocks.join(',');
@@ -81,7 +105,7 @@ function paintItem(span, item) {
 /** The picker's items from the entries of `paletteOptions`. */
 function itemsOf(entries, colours) {
     return entries.map((e) => {
-        const strip = paletteStrip(e, { colours, stock: discreteColours });
+        const strip = paletteStrip(e, { colours, stock: discreteColours, sample: sampledColours });
         return {
             value: e.value, name: e.text, group: e.group || '', title: e.title, strip,
             meta: strip.unknown ? '' : WORDS.countText(strip),

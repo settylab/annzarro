@@ -187,3 +187,16 @@ test('a palette no list has is still added as the current choice; isDefaultPalet
     assert.equal(paletteOptions({ first: 'default', firstValue: '', current: 'from-the-future' }).at(-1).value, 'from-the-future');
     assert.deepEqual([undefined, '', 'default', 'classic', 'uns'].map(isDefaultPalette), [true, true, true, false, false]);
 });
+
+// ------------------------------------------------------------------------------------- sampled strips (U2, design 11.2)
+
+test('a sampled entry has the stops it is sampled into, or no strip at all when it cannot be sampled', () => {
+    const entries = paletteOptions({ first: 'default', firstValue: '', continuous: ['viridis', 'RdBu'], chroma: ['chroma:Spectral', 'chroma:Gone'], hue: true });
+    const sample = (name) => (name === 'chroma:Gone' ? null : Array.from({ length: 17 }, (_, i) => `#${(i + 16).toString(16).padStart(2, '0')}0000`));
+    for (const e of entries.filter((x) => x.kind === 'sampled')) {
+        const s = paletteStrip(e, { sample });
+        if (e.value === 'chroma:Gone') assert.deepEqual([s.unknown, s.stops.length, s.blocks.length], [true, 0, 0], 'a name that cannot be sampled: no strip, never an empty box');
+        else assert.deepEqual([s.sampled, s.stops.length, s.blocks.length], [true, 17, 0], e.value);
+    }
+    assert.deepEqual(paletteStrip(entries.find((e) => e.value === 'viridis')).stops, [], 'without a sampler the model has no stops (it cannot import one)');
+});

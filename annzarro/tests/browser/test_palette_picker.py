@@ -37,7 +37,8 @@ ROWS = """(root) => Object.fromEntries([...document.querySelectorAll(root + ' [r
     const strip = o.querySelector('.az-map-picker__option-strip');
     const run = strip.querySelector('.az-strip__run'), tail = strip.querySelector('.az-strip__tail');
     return [o.dataset.value, {name: o.querySelector('.az-map-picker__option-name').textContent,
-        colours: strip.dataset.colours ? strip.dataset.colours.split(',') : [], checked: strip.dataset.checked,
+        colours: strip.dataset.colours ? strip.dataset.colours.split(',') : [], stops: strip.dataset.stops ? strip.dataset.stops.split('|') : [],
+        gradient: getComputedStyle(strip).backgroundImage !== 'none', checked: strip.dataset.checked,
         count: o.querySelector('.az-map-picker__direction').textContent, aria: o.getAttribute('aria-label'),
         tail: tail ? tail.dataset.colours.split(',') : [], width: run ? run.getBoundingClientRect().width : 0,
         underline: strip.querySelector('.az-strip__checked') ? strip.querySelector('.az-strip__checked').getBoundingClientRect().width : 0}];
@@ -50,6 +51,10 @@ def _menu(scope, select):
     return f"{root} .az-map-picker__button", f"{root} [role=listbox]"
 
 
+def _rgb_of(page, css):
+    return page.evaluate("(c) => { const e = document.createElement('i'); e.style.color = c; document.body.append(e); const v = getComputedStyle(e).color.match(/\\d+/g).map(Number); e.remove(); return v; }", css)
+
+
 def _default(page, n):
     return [c.lower() for c in page.evaluate(DEFAULT, n)]
 
@@ -57,6 +62,9 @@ def _default(page, n):
 def _check_rows(page, rows, default_key="default"):
     """What every list says about the registered palettes (the same in all four menus)."""
     default = _default(page, 17)
+    bare = [k for k, r in rows.items() if not r["colours"] and not r["stops"]]
+    assert not bare, ("an entry with no strip: neither blocks nor the stops of a gradient", bare[:10], len(bare))
+    assert all(r["gradient"] or r["colours"] for r in rows.values()), "and every sampled entry paints its gradient"
     d = rows[default_key]
     assert d["colours"] == default[:13] and d["tail"] == default[13:17], d
     assert (d["checked"], d["count"]) == ("10", "13 +"), d
@@ -173,6 +181,11 @@ def test_the_cell_plot_menu_strips_grouping_colors_and_choice(page, served):
     rows = page.evaluate(ROWS, listbox)
     _check_rows(page, rows)
     drawn = [c for _, c, _ in _traces(page)]
+    sampled = [k for k, r in rows.items() if r["stops"]]
+    assert any(k.startswith("chroma:") for k in sampled) and "viridis" in sampled and "hue" in sampled, "continuous, Chroma.js and hue entries are drawn from their sampled colors"
+    assert all(len(rows[k]["stops"]) == 17 for k in sampled), [(k, len(rows[k]["stops"])) for k in sampled if len(rows[k]["stops"]) != 17][:8]
+    first, last = (_rgb_of(page, rows["viridis"]["stops"][i]) for i in (0, -1))
+    assert first[0] < 100 and first[2] > 60 and last[0] > 230 and last[1] > 220 and last[2] < 100, ("viridis runs from dark purple to yellow", first, last)
     assert rows["uns"]["name"] == "Grouping colors"
     assert _rgb(page, rows["uns"]["colours"]) == _rgb(page, drawn[:len(TYPES)]), "the strip shows the colors of the groups, as drawn"
     assert rows["uns"]["count"] == str(len(TYPES))
