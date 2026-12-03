@@ -55,18 +55,70 @@ def run(proj, *args):
     return _run_group(cmd, str(proj), env)
 
 
-def _run_group(cmd, cwd, env, timeout=120):
-    """subprocess.run in its own process group: on a timeout the whole group (an xdist run has workers) is killed, and the
-    failure carries what the run had printed, so a hang is diagnosed instead of leaving orphans and an empty timeout."""
+def _group_cpu_seconds(pgid):
+    """CPU seconds used so far by the live processes of one process group (``ps``; macOS and Linux)."""
+    out = subprocess.run(["ps", "-axo", "pgid=,time="], capture_output=True, text=True).stdout
+    total = 0.0
+    for line in out.splitlines():
+        parts = line.split()
+        if len(parts) != 2 or parts[0] != str(pgid):
+            continue
+        days, _, clock = parts[1].rpartition("-")
+        secs = 0.0
+        for piece in clock.split(":"):
+            secs = secs * 60 + float(piece)
+        total += secs + (float(days) * 86400 if days else 0)
+    return total
+
+
+def _run_group(cmd, cwd, env, timeout=60, silent=180, cap=600):
+    """Run ``cmd`` in its own process group and kill the group when it stops making progress (an xdist run has workers).
+
+    Progress is output or CPU. Killed when: nothing new was printed for ``timeout`` s AND the group used no CPU in that window
+    (a stalled machine, a hang); nothing was printed for ``silent`` s whatever the CPU (a child spinning); or the whole run
+    passed ``cap`` s. The failure carries what the run had printed. A fixed 120 s limit failed this test on a machine at load
+    50 whose children simply ran 50 times slower (2026-12-03)."""
     import signal
+    import threading
+    import time
     proc = subprocess.Popen(cmd, cwd=cwd, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
                             start_new_session=True)
-    try:
-        out, err = proc.communicate(timeout=timeout)
-    except subprocess.TimeoutExpired:
-        os.killpg(proc.pid, signal.SIGKILL)
-        out, err = proc.communicate()
-        pytest.fail("pytest %s did not finish in %d s\n--- stdout\n%s\n--- stderr\n%s" % (cmd[-4:], timeout, out[-3000:], err[-3000:]))
+    bufs = {"out": [], "err": []}
+    last = {"t": time.time()}
+
+    def pump(stream, key):
+        for chunk in iter(lambda: stream.read1(4096) if hasattr(stream, "read1") else stream.readline(), ""):
+            bufs[key].append(chunk)
+            last["t"] = time.time()
+    threads = [threading.Thread(target=pump, args=(proc.stdout, "out"), daemon=True),
+               threading.Thread(target=pump, args=(proc.stderr, "err"), daemon=True)]
+    for t in threads:
+        t.start()
+    start = time.time()
+    cpu_at, cpu_seen = time.time(), _group_cpu_seconds(proc.pid)
+    why = None
+    while proc.poll() is None:
+        time.sleep(0.2)
+        now = time.time()
+        quiet = now - last["t"]
+        cpu = _group_cpu_seconds(proc.pid)
+        if cpu > cpu_seen + 0.05:
+            cpu_at, cpu_seen = now, cpu
+        if now - start > cap:
+            why = "ran past the %d s cap" % cap
+        elif quiet > silent:
+            why = "no output for %d s (CPU or not)" % silent
+        elif quiet > timeout and now - cpu_at > timeout:
+            why = "no output and no CPU for %d s" % timeout
+        if why:
+            os.killpg(proc.pid, signal.SIGKILL)
+            proc.wait()
+            break
+    for t in threads:
+        t.join(5)
+    out, err = "".join(bufs["out"]), "".join(bufs["err"])
+    if why:
+        pytest.fail("pytest %s: %s (after %d s)\n--- stdout\n%s\n--- stderr\n%s" % (cmd[-4:], why, time.time() - start, out[-3000:], err[-3000:]))
     return subprocess.CompletedProcess(cmd, proc.returncode, out, err)
 
 
@@ -237,3 +289,38 @@ def test_select_missing_warn_runs_the_rest_and_says_how_many_are_left_out(proj):
     assert "2 passed" in out.stdout
     strict = run(proj, "--select-from", "m.txt")                       # the default stays an error
     assert strict.returncode != 0 and "test_sample.py::test_gone" in strict.stdout + strict.stderr
+
+
+# ---- the helper's hang detector: progress, not a fixed 120 s (2026-12-03: a stalled machine tripped it, no bug in the plugin)
+
+PRINTING = "import time\nfor i in range(12):\n    print(i, flush=True); time.sleep(0.5)\n"
+SILENT_SLEEP = "import time\ntime.sleep(60)\n"
+SILENT_BUSY = "while True:\n    pass\n"
+
+
+def _child(code):
+    return [sys.executable, "-c", code]
+
+
+def test_a_child_that_keeps_printing_is_not_killed_by_a_window_shorter_than_its_run(tmp_path):
+    out = _run_group(_child(PRINTING), str(tmp_path), dict(os.environ), timeout=3)      # runs 6 s, prints every 0.5 s
+    assert out.returncode == 0 and out.stdout.split() == [str(i) for i in range(12)]
+
+
+def test_a_silent_idle_child_is_killed_when_the_window_passes_without_output_or_cpu(tmp_path):
+    with pytest.raises(pytest.fail.Exception) as e:
+        _run_group(_child(SILENT_SLEEP), str(tmp_path), dict(os.environ), timeout=2, silent=30)
+    assert "no output and no CPU" in str(e.value)
+
+
+def test_a_silent_child_burning_cpu_is_killed_at_the_silent_limit(tmp_path):
+    t = __import__("time").time()
+    with pytest.raises(pytest.fail.Exception) as e:
+        _run_group(_child(SILENT_BUSY), str(tmp_path), dict(os.environ), timeout=2, silent=5)
+    assert "no output for" in str(e.value) and __import__("time").time() - t < 30
+
+
+def test_the_whole_run_has_a_ceiling_even_while_it_prints(tmp_path):
+    with pytest.raises(pytest.fail.Exception) as e:
+        _run_group(_child(PRINTING), str(tmp_path), dict(os.environ), timeout=3, cap=2)
+    assert "cap" in str(e.value)
