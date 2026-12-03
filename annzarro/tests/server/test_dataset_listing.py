@@ -42,11 +42,18 @@ def _list(client):
 def test_repeat_listing_opens_no_store(client_and_dir):
     client, _ = client_and_dir
     real = data_routes.zarr_reader.get_basic_counts
+    def opened(probe):
+        return [os.path.basename(c.args[0]) for c in probe.call_args_list]
+
     with patch.object(data_routes.zarr_reader, "get_basic_counts", side_effect=real) as probe:
         first = _list(client)
-        assert probe.call_count == 3            # a, b and the broken one, once each
+        # the readable stores once each; a failed open is never cached (PR 216), so the broken one is tried twice
+        # (a first failure is retried once)
+        assert sorted(opened(probe)) == ["a.zarr", "b.zarr", "broken.zarr", "broken.zarr"]
+        probe.reset_mock()
         second = _list(client)
-        assert probe.call_count == 3, "the second listing re-opened stores"
+        # the readable stores are not opened again; the broken one, a known failure at this signature, once
+        assert opened(probe) == ["broken.zarr"], "the second listing re-opened a readable store"
     assert first == second
     assert [d["name"] for d in first] == ["a.zarr", "b.zarr"]
     assert first[0]["cells"] == 200 and first[0]["genes"] == 20
@@ -57,13 +64,16 @@ def test_rewritten_store_is_probed_again(client_and_dir):
     real = data_routes.zarr_reader.get_basic_counts
     with patch.object(data_routes.zarr_reader, "get_basic_counts", side_effect=real) as probe:
         _list(client)
-        n = probe.call_count
+        probe.reset_mock()
         # A rewrite replaces the obs group; its mtime moves.
         obs = data_dir / "a.zarr" / "obs"
         st = os.stat(obs)
         os.utime(obs, ns=(st.st_atime_ns, st.st_mtime_ns + 10**9))
         _list(client)
-        assert probe.call_count == n + 1, "only the changed store is re-opened"
+        # of the readable stores only the changed one is re-opened; the broken one is opened on every listing, as a
+        # failed open is never cached (PR 216)
+        assert sorted(os.path.basename(c.args[0]) for c in probe.call_args_list) == ["a.zarr", "broken.zarr"], \
+            "only the changed store is re-opened"
 
 
 def test_removed_store_disappears(client_and_dir):
