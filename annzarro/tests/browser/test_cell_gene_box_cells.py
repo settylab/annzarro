@@ -135,6 +135,27 @@ def test_cluster_and_all_values_say_why_they_do_not_apply(page, served):
     assert option.get_attribute("title") == "Single cells are not loaded; outliers are drawn."
 
 
+def _serve_limits(tmp_path_factory, config):
+    from annzarro.tests.browser import test_focus_outside_subset as focus
+    from annzarro.tests.browser.test_cell_gene_panel import _make_store
+    from annzarro.tests.browser.test_names_dataset_scope import _serve
+    original = focus._make_store
+    focus._make_store = _make_store
+    try:
+        return _serve(tmp_path_factory, config=config)
+    finally:
+        focus._make_store = original
+
+
+@pytest.fixture
+def served_refuse(tmp_path_factory):
+    """A server that refuses every computation by its estimate (``refuse_s`` just above 0) and lets Try anyway through."""
+    proc, root, store = _serve_limits(tmp_path_factory, "limits:\n  ask_first_s: 0\n  live_update_s: 0\n  refuse_s: 0.000001\n  try_max_s: 600\n")
+    yield root, store
+    proc.terminate()
+    proc.wait(10)
+
+
 @pytest.fixture
 def served_ask(tmp_path_factory):
     """The store on a server that asks before every computation (``ask_first_s`` 0)."""
@@ -162,3 +183,33 @@ def test_a_plot_over_the_ask_first_limit_asks_first_and_draws_once_answered(page
     _drawn(page)
     until(page, "(s) => { const p = document.querySelector(s + ' .cgene-plot'); return !!p && !!p.data && p.data.some((t) => t.name === 'boxes'); }", TP, timeout=60)
     assert [c.get("shape") for c in page.calls] == ["boxes"]
+
+
+def test_a_plot_over_the_refuse_limit_is_refused_and_try_anyway_draws_it(page, served_refuse):
+    config = _plot(cellAxis={"type": "obs", "key": "cell_type"}, sections=[{"source": S1, "rows": "genes"}], mode="box", boxes="gene_cells")
+    _open(page, served_refuse, {P: config, S1: _sig(S1, "Markers", GENES[:3])}, open_ids=(P, S1))
+    until(page, "(s) => { const e = document.querySelector(s + ' .score-notice'); return !!e && e.dataset.state === 'refused'; }", TP, timeout=60)
+    labels = page.evaluate("(s) => [...document.querySelectorAll(s + ' .score-notice .ps-action')].map((b) => b.textContent.trim())", TP)
+    assert labels == ["Try anyway"], labels
+    assert not page.calls, "a refused request computes nothing"
+    page.click(f"{TP} .score-notice [data-ps-action='score-compute']")
+    until(page, "(s) => { const p = document.querySelector(s + ' .cgene-plot'); return !!p && !!p.data && p.data.some((t) => t.name === 'boxes'); }", TP, timeout=60)
+    assert [(c.get("shape"), c.get("force")) for c in page.calls] == [("boxes", True)]
+
+
+def test_a_gene_nobody_expresses_is_a_flat_box_not_an_empty_one(page, served):
+    zero = GENES[3]
+    assert not _column(zero).any(), "the fixture's gene with no expression"
+    config = _plot(cellAxis={"type": "obs", "key": "cell_type"}, sections=[{"source": S1, "rows": "genes"}], mode="box", boxes="gene_cells")
+    _open(page, served, {P: config, S1: _sig(S1, "Markers", [zero, GENES[0]])}, open_ids=(P, S1))
+    _drawn(page)
+    until(page, "(s) => { const p = document.querySelector(s + ' .cgene-plot'); return !!p && !!p.data && p.data.some((t) => t.name === 'boxes'); }", TP, timeout=60)
+    k = next(i for i in range(2) if _hover(page, i)[0].startswith(zero))
+    lines = _hover(page, k)
+    assert lines[1] == "1,200 cells", lines
+    assert "No value" not in " ".join(lines), lines
+    assert _number(_line(lines, "Median"), "Median") == 0 and "0 in 100% of cells" in lines, lines
+    # under a Scale the flat box stays a flat box (the matrix's rule: a constant gene is 0)
+    page.evaluate("(a) => window.PanelManager.getPanel(a[0]).updateConfig({ scale: 'z_groups' })", [P])
+    until(page, "(s) => { const p = document.querySelector(s + ' .cgene-plot'); return !!p && (p.layout.yaxis.title.text || '').indexOf('z-score') >= 0; }", TP, timeout=30)
+    assert _number(_line(_hover(page, k), "Median"), "Median") == 0
