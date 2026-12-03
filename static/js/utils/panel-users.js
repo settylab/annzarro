@@ -48,6 +48,11 @@ export function deleteInUseText(title, users) {
     return `Delete '${title}'? ${listText(userCounts(users))} ${users.length === 1 ? 'uses' : 'use'} it.`;
 }
 
+/** The second line of Close and delete for a panel in use: "2 plots and 1 table use it" (1 user: "uses it"). */
+export function usedByCountText(users) {
+    return `${listText(userCounts(users))} ${users.length === 1 ? 'uses' : 'use'} it`;
+}
+
 /**
  * The notice after a panel is deleted (it can be taken back for a few seconds): `kind` is where it was deleted from, 'closed' for
  * Close and delete on a panel's X, 'opener' for the trash button of a closed panel, 'clear' for Clear closed panels (`n` panels).

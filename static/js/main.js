@@ -4507,6 +4507,7 @@ const App = (function() {
                 'REFRESH_DATASETS': 'Refresh the dataset',
                 'NEW_PANEL': 'New panel (go to the panel selector)',
                 'CLOSE_PANEL': 'Close the panel under the pointer',
+                'CLOSE_PANEL_MENU': 'More ways to close the panel under the pointer (Close and delete)',
                 'SPLIT_HORIZONTAL': 'Split the panel under the pointer side by side',
                 'SPLIT_VERTICAL': 'Split the panel under the pointer top and bottom',
                 'TOGGLE_CONTROLS': 'Toggle controls of the panel under the pointer',
@@ -4922,6 +4923,15 @@ const App = (function() {
                 return;
             }
             
+            // Close Panel, the menu with Close and delete (Shift+W)
+            if (matchesShortcut(e, shortcuts.CLOSE_PANEL_MENU)) {
+                e.preventDefault();
+                const tile = _targetTile({ guess: false });
+                const x = tile && tile.querySelector('.tile-close');
+                if (x) x.dispatchEvent(new CustomEvent('az-open-menu'));
+                return;
+            }
+
             // Close Panel
             if (matchesShortcut(e, shortcuts.CLOSE_PANEL)) {
                 e.preventDefault();

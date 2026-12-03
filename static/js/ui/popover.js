@@ -201,6 +201,7 @@ function focusables(root) {
  * @param {string} [cfg.title] Header text (dialogs) or aria-label (menus).
  * @param {boolean} [cfg.wide] 440 px wide instead of 320 px.
  * @param {boolean} [cfg.menu] Menu variant.
+ * @param {'click'|'manual'} [cfg.trigger] `manual`: the anchor's click and ArrowDown open nothing (the caller calls `open()`; the anchor keeps its own click).
  * @param {(body:HTMLElement, ctl:{close:Function,update:Function,surface:HTMLElement})=>(void|Function)} cfg.render
  *        Fills the body on every open; a returned function runs on close.
  * @param {(reason:string)=>void} [cfg.onClose] Called after each close with one of CLOSE_REASONS.
@@ -208,7 +209,7 @@ function focusables(root) {
  *            readonly surface:(HTMLElement|null)}}
  */
 export function createPopover(cfg) {
-    const { anchor, name, title = '', wide = false, menu = false, render, onClose, parent = null } = cfg;
+    const { anchor, name, title = '', wide = false, menu = false, render, onClose, parent = null, trigger = 'click' } = cfg;
     const token = ++serial;
     let parentToken = null;          // the pop-over this one was opened from inside, while it is open
     const surfaceId = `az-popover-${token}`;
@@ -444,8 +445,10 @@ export function createPopover(cfg) {
         if (anchor.tagName !== 'BUTTON' && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); toggle(); }
         else if (menu && !isOpen && e.key === 'ArrowDown') { e.preventDefault(); open(); }
     };
-    anchor.addEventListener('click', onAnchorClick);
-    anchor.addEventListener('keydown', onAnchorKey);
+    if (trigger !== 'manual') {
+        anchor.addEventListener('click', onAnchorClick);
+        anchor.addEventListener('keydown', onAnchorKey);
+    }
 
     return {
         open, close, toggle,

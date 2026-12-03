@@ -8,6 +8,7 @@ with the release after it. Older releases are listed on
 
 ## Unreleased
 
+- **Close and delete from a panel's X.** Hold the X for about half a second (a ring fills), right-click it, or press Shift+W over the panel: a small menu offers Close (the panel stays under Current panels) and Close and delete. A click still just closes. A panel other panels use asks first, and a deleted panel can be taken back with Undo for 10 seconds.
 - **Deleting a closed panel can be taken back for 10 seconds.** The trash button of a closed panel under Current panels, and Clear closed panels, now say "Panel deleted" with an **Undo** that registers the panel again under its own name and settings, so the plots and tables that use it find it again. Clear closed panels is one notice and one Undo for the whole clear.
 
 - **A refused "Use this order in the grouping" says so on the plot.** When the order a Cell Count or Cell-Gene Plot shows would need more places than a grouping keeps, nothing is written and the plot shows the reason and the way out (drop the groups under Not in these groups, or reset a group that no longer needs its place), with no Undo.

@@ -22,6 +22,7 @@ import { viewOf } from './utils/url-history.js';
 import { dropSkeleton, panelReady } from './utils/load-progress.js';
 import { orientRange, isFlipped, autorangeValue } from './panels/plot-utilities/plot-make-helper.js';
 import { TableResolver } from './utils/table-resolver.js';
+import { attachCloseMenu } from './ui/close-menu.js';
 import { isSafeId, layoutWithSafeIds } from './utils/escape-html.js';
 
 const PanelManager = (function() {
@@ -1158,6 +1159,8 @@ const PanelManager = (function() {
                 // Hide close button for selection tiles
                 closeBtn.style.display = 'none';
             } else {
+                // the X: a click closes; hold, right-click, Shift+F10 or Shift+W open Close / Close and delete (ui/close-menu.js)
+                attachCloseMenu(closeBtn, id, { close: () => closePanel(id) });
                 closeBtn.addEventListener('click', () => closePanel(id));
             }
         }

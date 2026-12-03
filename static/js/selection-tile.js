@@ -10,8 +10,8 @@ import { notify } from './utils/notify.js';
 import { panelSetDayText } from './utils/panelset-date.js';
 import { onDefault } from './utils/session-style.js';
 import { keptInUse, usersOf, dependsOn } from './utils/panel-references.js';
-import { deleteInUseText, deleteNoticeText, restoredText } from './utils/panel-users.js';
-import { joinNotices } from './utils/notice-rules.js';
+import { deleteInUseText } from './utils/panel-users.js';
+import { noticeDeleted } from './utils/panel-delete-notice.js';
 import { escapeHtml } from './utils/escape-html.js';
 import { panelEntry, panelDetails, orderPanels, visibleIds, matchesFilter, FILTER_FROM } from './ui/panel-entry.js';
 import { createPopover } from './ui/popover.js';
@@ -606,22 +606,12 @@ export class SelectionTile {
       return true;
     }
 
-    /**
-     * Say that panels were deleted, with an Undo for 10 seconds (one notice holds the snapshots; when it leaves they are dropped).
-     * @param {Array<Object>} snapshots - from `PanelManager.deletePanel`
-     * @param {'closed'|'opener'|'clear'} kind
-     * @private
-     */
+    /** Say that panels were deleted, with the Undo (utils/panel-delete-notice.js); the list is drawn again after an Undo. @private */
     _noticeDeleted(snapshots, kind, also = null) {
-      if (!snapshots.length) return;
-      const text = joinNotices([deleteNoticeText(kind, snapshots[0].title, snapshots.length), also]);
-      notify(text.title, text.message, 'info', 10000, { label: 'Undo', run: () => {
-        const back = snapshots.filter(s => window.PanelManager.restorePanel(s));
-        if (!back.length) return;
+      noticeDeleted(snapshots, kind, also, () => {
         const grid = this.tileSelector && this.tileSelector.querySelector('.source-selection-grid');
         if (grid) this._populateSourcePanelGrid(grid);
-        notify('Panel restored', restoredText(back.map(s => s.title)), 'info');
-      } });
+      });
     }
 
     _attachDeleteHandlers(grid) {

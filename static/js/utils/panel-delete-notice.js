@@ -1,0 +1,26 @@
+/**
+ * The notice after panels are deleted, with its Undo for 10 seconds: one function for the opener's trash button, Clear closed panels
+ * and the X's Close and delete (panels-groups-083.md 2). The notice holds the snapshots; when it leaves they are dropped.
+ */
+import { notify } from './notify.js';
+import { joinNotices } from './notice-rules.js';
+import { deleteNoticeText, restoredText } from './panel-users.js';
+
+const UNDO_MS = 10000;
+
+/**
+ * @param {Array<Object>} snapshots - from PanelManager.deletePanel
+ * @param {'closed'|'opener'|'clear'} kind
+ * @param {{title: string, message: string}|null} [also] - another sentence of the same moment (what a clear kept)
+ * @param {() => void} [after] - runs once Undo has restored something (the opener redraws its list)
+ */
+export function noticeDeleted(snapshots, kind, also = null, after = null) {
+    if (!snapshots.length) return;
+    const text = joinNotices([deleteNoticeText(kind, snapshots[0].title, snapshots.length), also]);
+    notify(text.title, text.message, 'info', UNDO_MS, { label: 'Undo', run: () => {
+        const back = snapshots.filter(s => window.PanelManager.restorePanel(s));
+        if (!back.length) return;
+        if (after) after();
+        notify('Panel restored', restoredText(back.map(s => s.title)), 'info');
+    } });
+}

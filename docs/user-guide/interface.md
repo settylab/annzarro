@@ -353,6 +353,7 @@ shortcut says **Ctrl**, use **Cmd** on a Mac.
 | **H** | Split the panel under the mouse side by side: a new pane to its right |
 | **V** | Split the panel under the mouse top and bottom: a new pane below it |
 | **W** | Close the panel under the mouse |
+| **Shift+W** | Open the close menu of the panel under the mouse: **Close** (kept under Current panels) or **Close and delete** |
 | **C** | Copy the hover label and the plot's view over a point, or the view alone elsewhere on a plot ({ref}`more <hover-copy>`); otherwise nothing |
 | **F1** | List the keyboard shortcuts |
 | **Escape** | Close the open dialog |
@@ -494,6 +495,13 @@ plot.
    closed panels: the first press turns the button into "Delete all N closed panels?", the second
    (within a few seconds) deletes them. Either way a notice, "Panel deleted", offers **Undo** for 10 seconds: it brings the
    panel (or every panel of the clear) back under its own name and settings, so what used it finds it again.
+
+### Close and delete
+
+A click on a panel's **X** closes it and keeps it under Current panels, as before. To remove it for good, hold the X for
+about half a second (a ring fills around it), or right-click it, or press **Shift+W** over the panel: a menu offers **Close**
+and **Close and delete**. A hold alone never deletes. A panel that other panels use asks first ("Delete 'Cell types'? 2 plots
+and 1 table use it."). After a delete a notice offers **Undo** for 10 seconds.
 
 ## The browser remembers your last layout
 
