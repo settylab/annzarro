@@ -2154,7 +2154,8 @@ const App = (function() {
             annzarro_recipe: 1,
             annzarro_version: appVersion(),
             panel: tile ? tile.dataset.tileId : null,
-            export: { how: info.how, format: info.format, width: info.width, height: info.height, scale: info.scale },
+            // `transparent` only when it was: a figure with an opaque background has the recipe it always had
+            export: { how: info.how, format: info.format, width: info.width, height: info.height, scale: info.scale, ...(info.transparent ? { transparent: true } : {}) },
             panel_set: panelSet
         };
     }

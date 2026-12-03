@@ -30,7 +30,7 @@ import { releasePlot } from './release-plot.js';
 import { syncSceneCamera } from './scene-camera.js';
 import { unclipLegend, legendIsClipped } from './legend-export.js';
 import { syncLegendColumns, shiftLegendTitles } from './legend-options.js';
-import { opaquePaper } from './export-background.js';
+import { opaquePaper, transparentLayout, stripBackgroundRects, hasScene, TRANSPARENT_3D } from './export-background.js';
 import { currentTheme } from './theme.js';
 import { PLOT_PALETTES } from './plot-theme.js';
 
@@ -74,6 +74,14 @@ function themeBackground() {
     return PLOT_PALETTES[currentTheme() === 'dark' ? 'dark' : 'light'].bgColor;
 }
 
+/**
+ * Whether an export of `gd` in `format` is made with a transparent background: asked for, in a format that has alpha (not JPEG, which
+ * would turn it black), and not a 3D plot while the 3D composite is not trusted with it (TRANSPARENT_3D).
+ */
+export function transparentApplies(gd, format, transparent) {
+    return !!transparent && format !== 'jpeg' && (TRANSPARENT_3D || !hasScene(gd && gd.layout));
+}
+
 function _plotly() {
     if (typeof Plotly === 'undefined' || !Plotly.Snapshot) throw new Error('Plotly is not loaded');
     return Plotly;
@@ -85,8 +93,9 @@ function _plotly() {
  * @param {{format: string, width: number, height: number, scale: number}} opts
  * @returns {Promise<string>}
  */
-export async function fullImage(gd, { format = 'png', width = 1200, height = 800, scale = 1 } = {}) {
+export async function fullImage(gd, { format = 'png', width = 1200, height = 800, scale = 1, transparent = false } = {}) {
     settleGesturePreview(gd);
+    const clear = transparentApplies(gd, format, transparent);
     await fontsReady();      // the plot is drawn and measured with the font the image will hold
     const P = _plotly();
     const S = P.Snapshot;
@@ -101,7 +110,7 @@ export async function fullImage(gd, { format = 'png', width = 1200, height = 800
         syncSceneCamera(gd);
         const data = (gd.data || []).map(copyObjects);
         // an export is opaque: a layout whose paper is transparent (the Count Plot's) gets the theme's background, not a transparent or black margin
-        const layout = { ...opaquePaper(copyLayout(gd.layout), themeBackground()), width, height };
+        const layout = { ...(clear ? transparentLayout(copyLayout(gd.layout)) : opaquePaper(copyLayout(gd.layout), themeBackground())), width, height };
         const config = { ...(gd._context || {}), _exportedPlot: true, staticPlot: true, setBackground: false };
         await P.newPlot(clone, data, layout, config);
         // the scale bar is a share of the plot area: its length is worked out again for the export's own x range
@@ -132,7 +141,7 @@ export async function fullImage(gd, { format = 'png', width = 1200, height = 800
         clone.remove();
     }
     svg = await embedFonts(svg);
-    if (format === 'svg') return svg;
+    if (format === 'svg') return clear ? stripBackgroundRects(svg) : svg;
     return S.svgToImg({ format, width: w, height: h, scale, canvas: document.createElement('canvas'), svg, promise: true });
 }
 
@@ -164,19 +173,21 @@ export function snapshotSize(gd, ratio = ratioOf(gd)) {
  * canvases as images where Plotly's own export puts them (the glimages
  * group), then the top layer (legend, colour bar, annotations).
  */
-export function snapshotSvg(gd) {
+export function snapshotSvg(gd, { transparent = false } = {}) {
     settleGesturePreview(gd);      // the canvases are read below: never a preview frame
     const fl = gd._fullLayout;
     const width = fl.width, height = fl.height;
     const paper = fl._paper.node().cloneNode(true);
     paper.querySelectorAll('.draglayer').forEach(n => n.remove());
-    const bg = document.createElementNS(SVG_NS, 'rect');
-    bg.setAttribute('x', '0');
-    bg.setAttribute('y', '0');
-    bg.setAttribute('width', String(width));
-    bg.setAttribute('height', String(height));
-    bg.setAttribute('fill', opaquePaper({ paper_bgcolor: fl.paper_bgcolor || '#fff' }, themeBackground()).paper_bgcolor);
-    paper.insertBefore(bg, paper.firstChild);
+    if (!transparent) {
+        const bg = document.createElementNS(SVG_NS, 'rect');
+        bg.setAttribute('x', '0');
+        bg.setAttribute('y', '0');
+        bg.setAttribute('width', String(width));
+        bg.setAttribute('height', String(height));
+        bg.setAttribute('fill', opaquePaper({ paper_bgcolor: fl.paper_bgcolor || '#fff' }, themeBackground()).paper_bgcolor);
+        paper.insertBefore(bg, paper.firstChild);
+    }
     paper.style.background = '';
 
     const layer = paper.querySelector('.glimages') || paper;
@@ -209,6 +220,11 @@ export function snapshotSvg(gd) {
     paper.setAttribute('height', String(height));
     paper.setAttribute('viewBox', `0 0 ${width} ${height}`);
     unclipLegend(paper, fl);
+    if (transparent) {
+        // the plot area's and the legend's backgrounds are what the page drew them in: made clear, then taken out of the text
+        paper.querySelectorAll('rect.bg').forEach((el) => el.style.setProperty('fill-opacity', '0'));
+        return stripBackgroundRects(stableSvgIds(new XMLSerializer().serializeToString(paper), uidTokens(gd)));
+    }
     return stableSvgIds(new XMLSerializer().serializeToString(paper), uidTokens(gd));
 }
 
@@ -216,9 +232,9 @@ export function snapshotSvg(gd) {
  * The AS SHOWN export of `gd`: a data URL (png, jpeg, webp) at `ratio`
  * times its size on screen, or SVG text.
  */
-export async function snapshotImage(gd, { format = 'png', ratio = ratioOf(gd) } = {}) {
+export async function snapshotImage(gd, { format = 'png', ratio = ratioOf(gd), transparent = false } = {}) {
     const P = _plotly();
-    const svg = await embedFonts(snapshotSvg(gd));
+    const svg = await embedFonts(snapshotSvg(gd, { transparent: transparentApplies(gd, format, transparent) }));
     if (format === 'svg') return svg;
     const fl = gd._fullLayout;
     const grown = Number((/^<svg\b[^>]*?\sheight="([\d.]+)"/.exec(svg) || [])[1]);     // a long legend made it taller
@@ -448,13 +464,15 @@ export function uidTokens(gd) {
  * (opts.width/height/scale) or 'shown'. The coverage gap is in the image.
  * @returns {Promise<string>} SVG text or a data URL
  */
-export async function exportImageData(gd, how, { format = 'png', width = 1200, height = 800, scale = 1 } = {}) {
+export async function exportImageData(gd, how, { format = 'png', width = 1200, height = 800, scale = 1, transparent = false } = {}) {
+    // ignored where it cannot be made (JPEG has no alpha; a 3D plot while TRANSPARENT_3D is off): the image is opaque and says nothing of it
+    const clear = transparentApplies(gd, format, transparent);
     let image = await exportWithCoverage(gd, () => how === 'shown'
-        ? snapshotImage(gd, { format })
-        : fullImage(gd, { format, width, height, scale }));
+        ? snapshotImage(gd, { format, transparent: clear })
+        : fullImage(gd, { format, width, height, scale, transparent: clear }));
     let recipe = null;
     try {
-        recipe = _recipeProvider ? _recipeProvider(gd, { how, format, width, height, scale }) : null;
+        recipe = _recipeProvider ? _recipeProvider(gd, { how, format, width, height, scale, transparent: clear }) : null;
     } catch (error) {
         console.warn('No recipe for this figure:', error);
     }
@@ -465,7 +483,7 @@ export async function exportImageData(gd, how, { format = 'png', width = 1200, h
  * Export `gd` and save it: `how` 'full' (opts.width/height/scale) or
  * 'shown'. The coverage gap and the recipe are in the image either way.
  */
-export async function exportImage(gd, how, { format = 'png', width = 1200, height = 800, scale = 1, filename = 'plot' } = {}) {
-    const image = await exportImageData(gd, how, { format, width, height, scale });
+export async function exportImage(gd, how, { format = 'png', width = 1200, height = 800, scale = 1, filename = 'plot', transparent = false } = {}) {
+    const image = await exportImageData(gd, how, { format, width, height, scale, transparent });
     saveBlob(await toBlob(image, format), `${filename}.${format === 'jpeg' ? 'jpg' : format}`);
 }
