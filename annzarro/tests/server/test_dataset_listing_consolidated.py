@@ -27,8 +27,9 @@ from annzarro.server.routes import data_routes
 FIXTURE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data", "fixture_small.zarr")
 
 # Whether the listing shows the store while the installed zarr cannot open it. False: a failed open leaves the store out
-# (issue 216). A fallback that opens without the consolidated metadata (issue 220) makes it True.
-LISTED_WHILE_UNOPENABLE = False
+# (issue 216). The fix for issue 220 (annzarro/core/zarr_open.py hands zarr 3.0 to 3.3 the listing in an order it reads) opens
+# the store, so it is listed: True.
+LISTED_WHILE_UNOPENABLE = True
 
 _META_NAMES = (".zgroup", ".zarray", ".zattrs")
 
