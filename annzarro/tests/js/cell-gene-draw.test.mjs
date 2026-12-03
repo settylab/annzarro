@@ -765,7 +765,7 @@ test('Legend layout Columns applies to the size legend too: the dots fill that m
     assert.ok(t.x.every((x) => x >= ax.range[0] && x <= ax.range[1]), 'inside the axis');
     // the widest label of the last column still fits the legend column
     const pxPerUnit = ((ax.domain[1] - ax.domain[0]) * (900 - 20)) / (ax.range[1] - ax.range[0]);
-    const lastX = Math.max(...t.x);
+    const lastX = t.x.reduce((a, x) => (x > a ? x : a), -Infinity);
     const widest = t.text.reduce((a, s) => Math.max(a, s.length), 0) * CHAR_EM * (LIGHT.fontSize || 12);
     assert.ok((lastX - ax.range[0]) * pxPerUnit + 7 + widest <= (ax.range[1] - ax.range[0]) * pxPerUnit + 1, 'the last label fits');
     // unset: one column, as before
@@ -789,7 +789,7 @@ test('horizontal: a set count that one row of the legend column cannot hold wrap
     assert.deepEqual(narrow.labels.x, narrow.t.x);
     assert.ok(narrow.labels.y.every((y, i) => y < narrow.t.y[i]), 'each label under its dot');
     const ay = narrow.fig.layout[`yaxis${narrow.t.yaxis.slice(1)}`];
-    assert.ok(Math.min(...narrow.labels.y) >= Math.min(...ay.range), 'the last row is inside the slot');
+    assert.ok(narrow.labels.y.every((y) => y >= ay.range[0]), 'the last row is inside the slot');
     // a column that holds the row keeps it one row; a slot too short for a second row keeps the old behaviour (fewer dots)
     assert.equal(new Set(wrap(900, 700).t.y).size, 1);
     const short = wrap(500, 400);
