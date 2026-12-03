@@ -320,6 +320,11 @@ def _cap_error_response(requested, limit, unit, axis_hint):
 #: Fallback for ``max_response_elements`` when the config does not set it.
 DEFAULT_MAX_RESPONSE_ELEMENTS = 10_000_000
 
+#: Fallback for ``max_pairwise_response_elements``: the cap on a multi-row obsp/varp reply. Lower than the
+#: general one because a pairwise row is as wide as the dataset: on a 1,296,799-cell matrix 7 rows fit under
+#: 10M elements and their JSON reply held ~2 GB in the worker (measured, v0.8.2); 2M holds ~0.4 GB.
+DEFAULT_MAX_PAIRWISE_RESPONSE_ELEMENTS = 2_000_000
+
 
 def _matrix_shape(reader, dataset_path, kind, key=None):
     """(rows, cols) of the matrix a route would slice, from cached metadata.
@@ -354,7 +359,8 @@ def _matrix_shape(reader, dataset_path, kind, key=None):
 
 
 def _response_too_large(reader, dataset_path, kind, key, rows, cols, single_column=False):
-    """A 413 when the slice would exceed ``max_response_elements``, else None.
+    """A 413 when the slice would exceed ``max_response_elements`` (for obsp/varp also
+    ``max_pairwise_response_elements``, whichever is lower), else None.
 
     One full row or column is always allowed: that is the unit every view in
     the client asks for (a gene column, a cell row, an embedding axis, a kNN
@@ -376,13 +382,18 @@ def _response_too_large(reader, dataset_path, kind, key, rows, cols, single_colu
     if n_cols is None or n_rows <= 1 or n_cols <= 1:
         return None
     limit = int(app.config.get("max_response_elements", DEFAULT_MAX_RESPONSE_ELEMENTS))
+    setting = "max_response_elements"
+    if kind in ("obsp", "varp"):
+        pairwise = int(app.config.get("max_pairwise_response_elements", DEFAULT_MAX_PAIRWISE_RESPONSE_ELEMENTS))
+        if pairwise < limit:
+            limit, setting = pairwise, "max_pairwise_response_elements"
     requested = n_rows * n_cols
     if requested <= limit:
         return None
     return jsonify({
         "error": f"Response too large: {n_rows} x {n_cols} = {requested} elements requested "
                  f"from {kind}{'/' + key if key else ''}; the limit is {limit} "
-                 "(max_response_elements). Request one row or column, or fewer of them.",
+                 f"({setting}). Request one row or column, or fewer of them.",
         "reason": "response_too_large",
         "requested": requested,
         "limit": limit,

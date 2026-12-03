@@ -81,6 +81,8 @@ server:
   
   # Response size protection
   max_response_elements: 10000000
+  # Multi-row obsp/varp replies (a pairwise row is as wide as the dataset); one row is always allowed
+  max_pairwise_response_elements: 2000000
   
   # Caching configuration
   cache_enabled: true
