@@ -21,3 +21,11 @@ def pick_map(page, panel_id, name):
     page.click(button(panel_id))
     page.click(f'{listbox(panel_id)} [role=option][data-map="{name}"]')
     page.wait_for_selector(listbox(panel_id), state="detached")
+
+
+def pick_palette(page, panel_id, value):
+    """Open the palette menu of a Cell Plot or Gene Plot and click the entry with this value; returns once the list is closed."""
+    list_ = f'.az-popover[data-popover="palette-{panel_id}"] [role=listbox]'
+    page.click(f"#category-palette-button-{panel_id}")
+    page.click(f'{list_} [role=option][data-value="{value}"]')
+    page.wait_for_selector(list_, state="detached")

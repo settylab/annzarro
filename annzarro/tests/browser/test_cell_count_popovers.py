@@ -16,6 +16,7 @@ else:
 from annzarro.tests.browser.popover_standard import values_menu  # noqa: E402
 from annzarro.tests.browser import test_cell_count_panel as cc  # noqa: E402
 from annzarro.tests.browser.test_memory_guard import until  # noqa: E402
+from annzarro.tests.ui_helpers import choose_palette  # noqa: E402
 
 served = cc.served
 page = cc.page
@@ -134,9 +135,9 @@ def test_color_shows_when_a_colour_scale_or_a_level_palette_applies_and_the_map_
     page.evaluate(f"""() => window.PanelManager.getPanel('{CC}').updateConfig({{ split: {{ source: {{ type: 'obs', key: 'condition' }} }} }})""")
     _drawn(page, "hist2d")
     page.click(f"{S} .ccnt-color-btn")
-    page.wait_for_selector("[data-popover='color'] .ccnt-color-palette")
+    page.wait_for_selector("[data-popover='color'] .az-palette-menu:has(.ccnt-color-palette) .az-map-picker__button")
     assert not page.is_visible("[data-popover='color'] .ccnt-color-map"), "the map's section is hidden (kept in place), not removed"
-    page.select_option("[data-popover='color'] .ccnt-color-palette", "tab10")
+    choose_palette(page, "[data-popover='color'] .ccnt-color-palette", "tab10")
     _drawn(page, "hist2d", "c.color && c.color.palette === 'tab10'")
     cols = page.evaluate("(s) => [...document.querySelector(s + ' .ccnt-plot').data].filter(t => t.type === 'scatter').map(t => t.marker.color)", S)
     assert cols[0] == "#1f77b4", cols

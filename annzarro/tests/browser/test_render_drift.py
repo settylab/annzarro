@@ -40,7 +40,7 @@ else:
     playwright = pytest.importorskip("playwright.sync_api")
 
 from annzarro.tests.browser import test_focus_outside_subset as _focus  # noqa: E402
-from annzarro.tests.browser.map_picker import pick_map  # noqa: E402
+from annzarro.tests.browser.map_picker import pick_map, pick_palette  # noqa: E402
 from annzarro.tests.browser.test_names_dataset_scope import _serve  # noqa: E402
 from annzarro.tests.core import grouping_store as gstore  # noqa: E402
 
@@ -1064,8 +1064,8 @@ def _aggregate_layer(pid, axis, layer):
 def _menu_control(pid, prefix, how, value=None):
     """A control of the plot's toolbar or of its Plot Options menu (opened, every group unfolded, when needed)."""
     sel = f"#{prefix}-{pid}"
-    # the color map is chosen in the map menu (ui/map-picker.js); its select is the hidden value holder
-    picker = f"#{prefix}-button-{pid}" if prefix == "color-scale" and how == "select" else None
+    # the color map and the palette are chosen in their menus (ui/map-picker.js, ui/palette-picker.js); the select is the hidden value holder
+    picker = f"#{prefix}-button-{pid}" if prefix in ("color-scale", "category-palette") and how == "select" else None
 
     def act(page):
         if picker:
@@ -1078,7 +1078,10 @@ def _menu_control(pid, prefix, how, value=None):
             if page.query_selector(".az-popover"):
                 page.keyboard.press("Escape")            # a user closes Plot Options before reaching for the strip
                 page.wait_for_selector(".az-popover", state="detached")
-            pick_map(page, pid, value)
+            if prefix == "color-scale":
+                pick_map(page, pid, value)
+            else:
+                pick_palette(page, pid, value)
             return None
         if not page.query_selector(sel) or not _usable(page, sel):
             if page.query_selector(f"#aesthetics-menu-btn-{pid}") and not page.query_selector(f"details[data-panel='{pid}']"):

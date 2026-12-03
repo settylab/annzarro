@@ -20,6 +20,7 @@ else:
 
 from annzarro.tests.browser import test_cell_count_panel as cc  # noqa: E402
 from annzarro.tests.browser.test_memory_guard import until  # noqa: E402
+from annzarro.tests.ui_helpers import choose_palette  # noqa: E402
 
 served = cc.served
 page = cc.page
@@ -136,7 +137,7 @@ def test_the_chips_are_the_colors_the_legend_drew_and_the_select_says_how_many(p
     _open(page, served, {CC: _count(mode="bar", x=cc.CELL_TYPE, split=cc.CONDITION)})
     _drawn(page, "bar")
     page.click(f"{S} .ccnt-color-btn")
-    page.wait_for_selector(f"{POP} .ccnt-color-palette")
+    page.wait_for_selector(f"{POP} .az-palette-menu:has(.ccnt-color-palette) .az-map-picker__button")
     want = page.evaluate(NORMALISE, [page.evaluate(LEGEND, S)])
     assert len(want) == 2
     got = page.evaluate(CHIP_COLOURS, POP)
@@ -144,7 +145,7 @@ def test_the_chips_are_the_colors_the_legend_drew_and_the_select_says_how_many(p
     said = page.evaluate("() => { const id = document.querySelector(\"[data-popover='color'] .ccnt-color-palette\").getAttribute('aria-describedby'); return document.getElementById(id).textContent; }")
     assert said == "2 of 2 level colors shown."
     # a new palette is drawn, and the chips follow it
-    page.select_option(f"{POP} .ccnt-color-palette", "tab10")
+    choose_palette(page, f"{POP} .ccnt-color-palette", "tab10")
     _drawn(page, "bar", "c.color && c.color.palette === 'tab10'")
     until(page, "([sel, want]) => JSON.stringify([...document.querySelectorAll(sel + ' .az-pop-chip')].map((c) => getComputedStyle(c).backgroundColor)) === JSON.stringify(want)",
           [POP, page.evaluate(NORMALISE, [page.evaluate(LEGEND, S)])])
@@ -155,7 +156,7 @@ def test_over_twelve_levels_the_chips_stop_at_twelve_and_say_how_many_more(page,
     _open(page, served, {CC: _count(mode="bar", x=cc.CELL_TYPE, split=obs("sample"))})
     _drawn(page, "bar")
     page.click(f"{S} .ccnt-color-btn")
-    page.wait_for_selector(f"{POP} .ccnt-color-palette")
+    page.wait_for_selector(f"{POP} .az-palette-menu:has(.ccnt-color-palette) .az-map-picker__button")
     total = len(page.evaluate(LEGEND, S))
     assert total > 12
     assert page.locator(f"{CHIPS} .az-pop-chip").count() == 12

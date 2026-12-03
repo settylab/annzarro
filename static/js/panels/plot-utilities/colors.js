@@ -137,6 +137,11 @@ export function groupColours(n, colormap) {
     return colors.map((_, r) => colors[(r * stride) % n]);
 }
 
+/** The colours of a stock discrete palette (Set1, tab10, ...) by name, or null. */
+export function discreteColours(name) {
+    return Object.prototype.hasOwnProperty.call(discreteColormaps, name) ? discreteColormaps[name].slice() : null;
+}
+
 function gcd(a, b) {
     return b ? gcd(b, a % b) : a;
 }

@@ -1,6 +1,7 @@
 import { listAvailableColormaps } from './colors.js';
 import { setupAxisSelector, typeChoices, updateTableFilterSelect, chooseDefaultAxes, showPointStyle, showScalePreview } from './panel-ui-update.js';
-import { buildPaletteMenu } from '../../ui/palette-select.js';
+import { buildPaletteMenu, syncPaletteMenu } from '../../ui/palette-select.js';
+import { createPaletteMenu } from '../../ui/palette-picker.js';
 import { scaleOptionLabel } from '../../utils/color-scales.js';
 import { createMapPicker } from '../../ui/map-picker.js';
 import { colorBoundToData } from '../../utils/array-stats.js';
@@ -109,7 +110,7 @@ export function createPanelStructure(container, id, settings, { plotType, consum
                role="group" aria-label="Color scale">
             <div class="ctl-row">
               <label id="numerical-color-label-${id}" class="numerical-color-label ctl-label" for="color-scale-button-${id}">Map</label>
-              <label id="categorical-color-label-${id}" class="categorical-color-label ctl-label" for="category-palette-${id}" style="display:none;">Palette</label>
+              <label id="categorical-color-label-${id}" class="categorical-color-label ctl-label" for="category-palette-button-${id}" style="display:none;">Palette</label>
               <div class="ctl-field">
                 <select class="form-select form-select-sm color-palette-selector" id="color-scale-${id}">
                   ${COLOR_SCALES.map(scale => `
@@ -117,6 +118,7 @@ export function createPanelStructure(container, id, settings, { plotType, consum
                   `).join('')}
                 </select>
                 <span class="az-map-picker-host" id="color-scale-picker-${id}"></span>
+                <span class="az-map-picker-host" id="category-palette-picker-${id}" style="display:none;"></span>
                 <select class="form-select form-select-sm category-palette-selector" id="category-palette-${id}" style="display:none;">
                   <option value="">Loading palettes...</option>
                   <!-- Options populated by external logic -->
@@ -221,6 +223,11 @@ export function createPanelStructure(container, id, settings, { plotType, consum
   const categoryPaletteSelector = $container.find(`#category-palette-${id}`)[0];
   const groupedColormaps = listAvailableColormaps();  // returns { groupLabel: [names] }
   populateColormapSelectorGrouped(categoryPaletteSelector, groupedColormaps, settings.categoryPalette);
+  // The palette menu (ui/palette-picker.js): a strip per palette; the select stays as its value holder, like the Map menu's
+  const paletteHost = $container.find(`#category-palette-picker-${id}`)[0];
+  if (paletteHost && categoryPaletteSelector) {
+    createPaletteMenu(categoryPaletteSelector, { mode: 'popover', name: `palette-${id}`, host: paletteHost, label: 'Palette', buttonId: `category-palette-button-${id}` });
+  }
 
   // Check dataset loading status and show/hide UI elements accordingly
   checkDatasetLoadingStatus(id);
@@ -537,7 +544,10 @@ export async function initializeUIState(id, settings, datasetStructure, plotType
   if ($colorScaleSelect.length && settings.colorScale) $colorScaleSelect.val(settings.colorScale);
   
   const $categoryPaletteSelect = jQuery(`#category-palette-${id}`);
-  if ($categoryPaletteSelect.length && settings.categoryPalette) $categoryPaletteSelect.val(settings.categoryPalette);
+  if ($categoryPaletteSelect.length && settings.categoryPalette) {
+    $categoryPaletteSelect.val(settings.categoryPalette);
+    syncPaletteMenu($categoryPaletteSelect[0]);
+  }
   
   // Lock range button
   const $lockRangeButton = jQuery(`#lock-range-${id}`);

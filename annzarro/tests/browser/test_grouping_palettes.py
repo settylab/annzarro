@@ -31,6 +31,7 @@ from annzarro.tests.browser.test_memory_guard import until  # noqa: E402
 from annzarro.tests.browser.test_names_dataset_scope import _serve  # noqa: E402
 from annzarro.tests.core import grouping_store as gstore  # noqa: E402
 from annzarro.tests.zarr_compat import open_group, write_strings, consolidate  # noqa: E402
+from annzarro.tests.ui_helpers import choose_palette  # noqa: E402
 
 P = "cell-plot-P"
 CC, CD = "cell-count-A", "cell-count-D"
@@ -208,7 +209,7 @@ def test_a_factor_palette_reaches_the_strips_the_count_bars_and_densities_and_th
     before = _undo_size(page)
 
     _open_levels(page)
-    page.select_option(f"{LEVELS} select.cgrp-palette", "Set1")
+    choose_palette(page, f"{LEVELS} select.cgrp-palette", "Set1")
     want = _rgb(page, SET1)
     until(page, """([s, want]) => { const gd = document.querySelector(s + ' .js-plotly-plot'); return !!gd && !!gd.data
         && JSON.stringify(gd.data.map((d, i) => [d, i]).filter(([d]) => d.showlegend !== false).sort((a, b) => ((a[0].legendrank ?? 1000) - (b[0].legendrank ?? 1000)) || (a[1] - b[1])).map(([d]) => d.marker.color)) === JSON.stringify(want); }""", [C, SET1])
@@ -323,10 +324,10 @@ def test_the_factor_and_grouping_palette_menus_name_what_is_drawn_and_offer_clas
     assert options[:2] == [["", "Dataset colors"], ["default", "Default colors"]], "the dataset stores colours for this column"
     groups = dict(page.evaluate("(s) => [...document.querySelectorAll(s + ' select.cgrp-palette optgroup')].map((g) => [g.label, [...g.children].map((o) => o.value)])", LEVELS))
     assert groups["Colorblind-safe"] == ["tol-bright", "tol-vibrant", "tol-muted"] and groups["More palettes"][0] == "classic"
-    page.select_option(f"{LEVELS} select.cgrp-palette", "classic")
+    choose_palette(page, f"{LEVELS} select.cgrp-palette", "classic")
     until(page, "([s]) => { const gd = document.querySelector(s + ' .js-plotly-plot'); return !!gd && gd.data.some(d => d.marker && d.marker.color === '#1f77b4'); }", [C])
     assert _config(page)["partitionings"][0]["colors"] == {"palette": "classic"}
-    page.select_option(f"{LEVELS} select.cgrp-palette", "default")
+    choose_palette(page, f"{LEVELS} select.cgrp-palette", "default")
     until(page, "([s]) => { const gd = document.querySelector(s + ' .js-plotly-plot'); return !!gd && gd.data.some(d => d.marker && d.marker.color === '#0072b2'); }", [C])
     assert _config(page)["partitionings"][0]["colors"] == {"palette": "default"}
     page.click(SETTINGS_BUTTON)

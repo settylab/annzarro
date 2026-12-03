@@ -133,3 +133,35 @@ def close_browser(page):
     """Close the browser with Escape and wait until it is gone."""
     page.keyboard.press("Escape")
     page.locator(BROWSER).wait_for(state="hidden", timeout=10_000)
+
+
+_CHOOSE_PALETTE = """([selector, value]) => {
+  const select = document.querySelector(selector);
+  if (!select) return {error: 'no such select: ' + selector};
+  const option = Array.from(select.options).find((o) => o.value === value);
+  if (!option) return {error: 'no option ' + JSON.stringify(value) + ' in ' + selector};
+  select.value = value;
+  select.dispatchEvent(new Event('change', {bubbles: true}));
+  return {text: option.textContent};
+}"""
+
+_PICKER_SHOWS = """([selector, text]) => {
+  const select = document.querySelector(selector);
+  const key = select.id || select.classList[select.classList.length - 1];
+  const root = Array.from(document.querySelectorAll('[data-palette-picker]')).find((r) => r.dataset.palettePicker === key);
+  return !!root && root.querySelector('.az-map-picker__name').textContent === text;
+}"""
+
+
+def choose_palette(page, selector, value, *, timeout=10_000):
+    """Choose palette `value` in the palette menu whose value holder is the <select> at `selector`.
+
+    The menu (ui/palette-picker.js) keeps its <select> in the page as the value holder, hidden, so Playwright's
+    ``select_option`` (which waits for a visible select) cannot reach it. This sets the select to the option and
+    dispatches ``change`` on it, the event the picker sends on a choice, so the application path under test is the
+    same. It fails, as ``select_option`` did, when the select or the option does not exist, and then waits until the
+    picker's button shows the option's name, which a ``select_option`` on a hidden holder could never check.
+    """
+    got = page.evaluate(_CHOOSE_PALETTE, [selector, value])
+    assert "error" not in got, got["error"]
+    page.wait_for_function(_PICKER_SHOWS, arg=[selector, got["text"]], timeout=timeout)

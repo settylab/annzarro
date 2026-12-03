@@ -44,3 +44,23 @@
 
 /* The Cell Plot's and Gene Plot's control strip: the picker takes the select's place in the row */
 .az-map-picker-host { display: flex; flex: 1 1 auto; min-width: 0; }
+
+/*
+ * The palette menu (static/js/ui/palette-picker.js): the same list, with a strip of blocks per palette. A strip is as long as
+ * its palette (5 px a color) in a 100 px column; the count sits at the right; the colorblind-checked colors are underlined;
+ * the colors after the default's own are drawn at half height. Tokens only.
+ */
+.az-palette-menu { display: block; position: relative; min-width: 0; flex: 1 1 auto; }
+.az-palette-menu .az-map-picker { width: 100%; }
+.az-map-picker__option-strip.az-strip-col { flex: 0 0 100px; width: 100px; border: 0; }
+.az-map-picker__strip.az-strip--blocks, .az-map-picker__option-strip.az-strip--blocks { display: flex; align-items: flex-start; border: 0; }
+.az-map-picker__strip.az-strip--blocks { height: 14px; gap: 0; }
+.az-strip__run { position: relative; height: 10px; min-width: 0; }
+.az-strip__blocks { display: block; height: 10px; box-sizing: border-box; border: 1px solid var(--az-border-strong); border-radius: 2px; width: 100%; }
+.az-strip__checked { position: absolute; left: 0; top: 12px; height: 2px; background: var(--az-text); }
+.az-strip__tail { display: block; height: 5px; margin-top: 2.5px; margin-left: 2px; border: 1px solid var(--az-border-strong); border-radius: 2px; box-sizing: border-box; min-width: 0; }
+.az-strip__more { margin-left: 4px; color: var(--az-muted); font-size: 0.6875rem; line-height: 10px; }
+.az-map-picker__option-strip.az-strip--blocks { height: 14px; }
+.az-map-picker__direction { min-width: 2.5em; text-align: right; }
+.az-map-picker__footer { padding: 4px 10px 2px; color: var(--az-muted); font-size: 0.75rem; border-top: 1px solid var(--az-border); margin-top: 4px; }
+.az-map-picker__button:disabled { opacity: 0.6; cursor: not-allowed; }

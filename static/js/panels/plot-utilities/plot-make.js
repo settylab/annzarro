@@ -3091,7 +3091,7 @@ export async function createPlot(container, plotContainer, settings, data, id, i
         panelCoverage,
         unit
       );
-      notePaletteSource(plotContainer, categoricalTraces.paletteSource);
+      notePaletteSource(plotContainer, categoricalTraces.paletteSource, categoricalTraces.paletteColours);
       if (settings.categoryPalette === 'uns' && !filteredData.colorColours) {
         setStatusTag(plotContainer, UNS_PALETTE_TAG,
           unsPaletteTag(customColors, categoricalTraces.categoryCount));
