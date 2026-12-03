@@ -98,3 +98,63 @@ def browser_for_limits(served):
             assert not errors, errors
         finally:
             browser.close()
+
+
+A = f'.tile[data-tile-id="{TA}"]'
+
+
+def _count(page, name):
+    return page.evaluate("""([t, n]) => { const gd = document.querySelector(t + ' .js-plotly-plot'); if (!gd || !gd.data) return -1;
+        const d = gd.data.find((e) => e.name === n); if (!d) return 0;
+        const proxy = gd.data.filter((e) => e !== d && e.showlegend === false && e.legendgroup === d.legendgroup).reduce((k, e) => k + (e.x || []).length, 0);
+        return proxy || (d.x || []).filter((v) => v !== null).length; }""", [C, name])
+
+
+def _search(page, text):
+    box = page.locator(f"{A} input[type=search]").first
+    box.fill(text)
+    box.press("Enter")
+
+
+def test_the_two_traces_follow_the_tables_filter_with_no_request(page, served):
+    requests = []
+    page.on("request", lambda r: requests.append(r.url) if "/api/v1/data/" in r.url else None)
+    _open(page, served, {P: _plot_over_table(), TA: TABLE}, open_ids=(P, TA))
+    _wait_legend(page, ["in Table 1", "not in Table 1"])
+    n_in = _count(page, "in Table 1")
+    assert 0 < n_in < 1200 and n_in + _count(page, "not in Table 1") == 1200
+    until(page, "(a) => !!document.querySelector(a + ' input[type=search]')", A)
+    asked = len(requests)
+    _search(page, "B cell")
+    until(page, "([t, n]) => { const gd = document.querySelector(t + ' .js-plotly-plot'); const d = gd && gd.data.find((e) => e.name === 'in Table 1'); return !!d && (d.x || []).length !== n; }", [C, n_in])
+    now_in = _count(page, "in Table 1")
+    assert now_in != n_in and now_in + _count(page, "not in Table 1") == 1200
+    assert len(requests) == asked, requests[asked:]
+
+
+def test_the_draw_order_puts_members_on_top_and_the_legend_lists_in_first(page, served):
+    _open(page, served, {P: _plot_over_table(), TA: TABLE}, open_ids=(P, TA))
+    _wait_legend(page, ["in Table 1", "not in Table 1"])
+    drawn = page.evaluate("""(t) => { const gd = document.querySelector(t + ' .js-plotly-plot');
+        return gd.data.filter((d) => d.showlegend !== false || d.legendgroup).map((d) => [d.name, d.legendrank, d.azKey]); }""", C)
+    points = [d for d in drawn if d[0]]
+    assert points[0][0] == "not in Table 1" and points[-1][0] == "in Table 1", points
+    assert list(dict.fromkeys(d[2] for d in points)) == ["out", "in"], "each level is known by its id, 'out' drawn first"
+    legend = [t[0] for t in _traces(page)]
+    assert legend == ["in Table 1", "not in Table 1"], legend
+
+
+def test_a_renamed_table_renames_the_legend_entries_and_the_title(page, served):
+    _open(page, served, {P: _plot_over_table(), TA: TABLE}, open_ids=(P, TA))
+    _wait_legend(page, ["in Table 1", "not in Table 1"])
+    page.evaluate("(id) => { const p = window.PanelManager.getPanel(id); p.setTitle('Markers'); window.PanelManager.updateSourcePanelSelection(); }", TA)
+    _wait_legend(page, ["in Markers", "not in Markers"])
+    assert not any(t[0].endswith("Table 1") for t in _traces(page))
+
+
+def test_the_same_table_as_the_filter_and_as_the_colour_with_remove_on_leaves_only_the_in_entry(page, served):
+    plot = _plot_over_table(tableFilter=TA, removeNonTableEntries=True)
+    _open(page, served, {P: plot, TA: TABLE}, open_ids=(P, TA))
+    _wait_legend(page, ["in Table 1"])
+    names = [t[0] for t in _traces(page)]
+    assert names == ["in Table 1"], names

@@ -236,9 +236,10 @@ const CellPlotPanel = (function() {
             // Listen for focused gene changes
             document.addEventListener('focusedGeneChanged', focusedGeneChangedHandler);
 
-            // a table this plot colours or lays out by that came or went (deleted, brought back by Undo): the plot reads it again
+            // a table this plot colours or lays out by that came or went (deleted, brought back by Undo) or was renamed: the plot reads it
+            // again (its legend names and title are the table's)
             const tableSeen = () => ['color', 'x', 'y', 'z'].map(role => _settings[role]).filter(isTableSetting)
-                .map(s => (window.PanelManager && window.PanelManager.getPanel(s.key) ? '1' : '0')).join('');
+                .map(s => { const t = window.PanelManager && window.PanelManager.getPanel(s.key); return t ? `1${t.getTitle()}` : '0'; }).join('\u0001');
             let seenTables = tableSeen();
             const panelsChangedHandler = () => {
                 const now = tableSeen();
