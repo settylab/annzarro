@@ -537,6 +537,110 @@ class Moments:
     measure_status: List[Dict[str, Any]]
 
 
+def drive(work: Work, reader, dataset_path: str, rows: Optional[np.ndarray], *,
+          take: Callable[[int, Any], None], done: List[set],
+          vector_begin: Optional[Callable[[int], None]] = None,
+          vector_chunk: Optional[Callable[[int, int, np.ndarray], None]] = None,
+          vector_end: Optional[Callable[[int], None]] = None,
+          sets: Optional[Dict[str, np.ndarray]] = None,
+          should_stop: Optional[Callable[[], bool]] = None, pause=None,
+          on_entries: Optional[Callable[[int], None]] = None) -> Iterator[Tuple[str, Any]]:
+    """The reads of ``work``, in the order the moments take them, handing out what is read (slice A5's driver: the
+    moments of :func:`accumulate` are one caller, the boxes of ``core/group_boxes.py`` the other).
+
+    Scores first (the genes of their matrix ride on their reads, ``gene_score.compute``'s ``on_read``), then the genes
+    left of each matrix (``gene_score.pipeline``), then the stored columns. ``take(r, rows_values)`` gets the genes of
+    read ``r`` in one matrix read, ``(column, dataset rows or None, values)`` each, and adds every column it has had to
+    ``done[r]`` (one set per read): a gene a score read is not read again. Each vector (a score's values or a stored
+    column's slabs, one number per cell shown) goes to ``vector_begin(v)``, ``vector_chunk(v, start, values)`` per
+    piece (``start``: its first cell shown) and ``vector_end(v)``; a score with no result gets no end.
+
+    Yields ``("progress", {...})`` as :func:`accumulate` documents, and last ``("driven", statuses)``: each vector's
+    ``{"status": "ok"}`` or ``{"status": "no_score", "reason": ...}``.
+    """
+    vector_status: List[Dict[str, Any]] = [{"status": "ok"} for _ in work.vectors]
+    progress = {"stage": "features", "done": 0, "total": work.items, "entries_done": 0,
+                "entries_total": work.entries}
+
+    def told(n: int) -> None:
+        progress["entries_done"] += int(n)
+        if on_entries is not None:
+            on_entries(n)
+
+    def settle(items: int, entries0: int, planned: int) -> None:
+        """Once a read or a score ends, the totals become what it did: a CSR or dense read counts its batches'
+        entries, not the plan's scans, and a score that stopped early read less. So entries_done ends at
+        entries_total, and done at total."""
+        progress["total"] += items
+        progress["entries_total"] += progress["entries_done"] - entries0 - planned
+
+    def vector(v: int, vec: _Vector) -> Iterator[Tuple[str, Any]]:
+        if vector_begin is not None:
+            vector_begin(v)
+        part = vec.part
+        if part.score is not None:
+            # the features' genes of the score's matrix ride on its reads: each gene is read once (OD 15)
+            riders = [r for r, read in enumerate(work.reads) if read.layer == part.score.recipe.input]
+            done0, entries0 = progress["done"], progress["entries_done"]
+            result = None
+            for event, payload in gs.compute(part.score, rows, should_stop, pause, on_entries=told,
+                                             on_read=(lambda rv: [take(r, rv) for r in riders]) if riders else None):
+                if event == "progress":
+                    progress["done"] = done0 + min(payload[0], len(part.score.columns))
+                    yield "progress", dict(progress)
+                else:
+                    result = payload
+            progress["done"] = done0 + len(part.score.columns)
+            settle(0, entries0, part.entries)
+            if result.values is None:                    # no score: no cell has a value, as a missing gene
+                vector_status[v] = {"status": "no_score", "reason": result.reason}
+                yield "progress", dict(progress)
+                return
+            for a, b in cs._spans(result.values.size):
+                gs._checkpoint(should_stop, pause)
+                if vector_chunk is not None:
+                    vector_chunk(v, a, result.values[a:b])
+        else:
+            for slab in cs.column(reader, dataset_path, part.spec.source, rows, sets=sets, should_stop=should_stop):
+                gs._checkpoint(should_stop, pause)
+                if slab.kind != "number":
+                    raise _bad("This source is not a number per cell.", "not_numeric")
+                if vector_chunk is not None:
+                    vector_chunk(v, slab.start, slab.values)
+            told(part.entries)
+            progress["done"] += 1
+        if vector_end is not None:
+            vector_end(v)
+        yield "progress", dict(progress)
+
+    yield "progress", dict(progress)
+    for v, vec in enumerate(work.vectors):                    # scores first: the genes they share are read there
+        if vec.part.score is not None:
+            yield from vector(v, vec)
+    for r, read in enumerate(work.reads):
+        # what is left: the planned columns, less any a score read though not planned to (a control drawn as it
+        # ran), plus any it was to read and did not (it stopped first)
+        left = [c for c in sorted(read.thresholds) if c not in done[r]]
+        if not left and not read.columns:
+            continue
+        entries0 = progress["entries_done"]
+        if left:
+            with gs.open_source(reader, dataset_path, read.layer) as source:
+                for task, rows_values, _ in gs.pipeline(source.tasks(left), source.threads, READ_AHEAD_ENTRIES,
+                                                        pause):
+                    gs._checkpoint(should_stop, None)
+                    take(r, rows_values)
+                    told(task.entries)
+                    progress["done"] += len(task.cols)
+                    yield "progress", dict(progress)
+        settle(len(left) - len(read.columns), entries0, read.entries)
+        yield "progress", dict(progress)
+    for v, vec in enumerate(work.vectors):
+        if vec.part.score is None:
+            yield from vector(v, vec)
+    yield "driven", vector_status
+
+
 def accumulate(work: Work, reader, dataset_path: str, rows: Optional[np.ndarray], codes: np.ndarray, n_codes: int, *,
                sizes: Optional[np.ndarray] = None, sets: Optional[Dict[str, np.ndarray]] = None,
                should_stop: Optional[Callable[[], bool]] = None, pause=None,
@@ -546,7 +650,8 @@ def accumulate(work: Work, reader, dataset_path: str, rows: Optional[np.ndarray]
 
     Yields ``("progress", {"stage": "features", "done", "total", "entries_done", "entries_total"})`` and a final
     ``("result", Moments)``. ``on_entries(n)`` is told the stored entries as they are read; the calls add up to
-    ``work.entries``. ``should_stop`` and ``pause`` are asked between batches and slabs.
+    ``work.entries``. ``should_stop`` and ``pause`` are asked between batches and slabs. The reads are
+    :func:`drive`'s.
     """
     most = grid_cells()
     if n_codes > most:
@@ -576,14 +681,6 @@ def accumulate(work: Work, reader, dataset_path: str, rows: Optional[np.ndarray]
             gene_rows.setdefault(work.gene_target[f.id], []).append(features[i])
     for i, m in enumerate(work.measures):
         vector_rows.setdefault((work.vector_of[("measure", m.id)], m.threshold), []).append(measures[i])
-    vector_status: List[Dict[str, Any]] = [{"status": "ok"} for _ in work.vectors]
-    progress = {"stage": "features", "done": 0, "total": work.items, "entries_done": 0,
-                "entries_total": work.entries}
-
-    def told(n: int) -> None:
-        progress["entries_done"] += int(n)
-        if on_entries is not None:
-            on_entries(n)
 
     done: List[set] = [set() for _ in work.reads]             # columns whose moments are written, per read
     constant: set = set()                                     # (read, column) of a gene with no spread, for a z-score
@@ -603,73 +700,26 @@ def accumulate(work: Work, reader, dataset_path: str, rows: Optional[np.ndarray]
                         constant.add((r, col))
                 done[r].add(col)
 
-    def settle(items: int, entries0: int, planned: int) -> None:
-        """Once a read or a score ends, the totals become what it did: a CSR or dense read counts its batches'
-        entries, not the plan's scans, and a score that stopped early read less. So entries_done ends at
-        entries_total, and done at total."""
-        progress["total"] += items
-        progress["entries_total"] += progress["entries_done"] - entries0 - planned
+    sums: Dict[int, _Sums] = {}
 
-    def vector(v: int, vec: _Vector) -> Iterator[Tuple[str, Any]]:
-        sums = _Sums(bins.n_bins, vec.thresholds)
-        part = vec.part
-        if part.score is not None:
-            # the features' genes of the score's matrix ride on its reads: each gene is read once (OD 15)
-            riders = [r for r, read in enumerate(work.reads) if read.layer == part.score.recipe.input]
-            done0, entries0 = progress["done"], progress["entries_done"]
-            result = None
-            for event, payload in gs.compute(part.score, rows, should_stop, pause, on_entries=told,
-                                             on_read=(lambda rv: [take(r, rv) for r in riders]) if riders else None):
-                if event == "progress":
-                    progress["done"] = done0 + min(payload[0], len(part.score.columns))
-                    yield "progress", dict(progress)
-                else:
-                    result = payload
-            progress["done"] = done0 + len(part.score.columns)
-            settle(0, entries0, part.entries)
-            if result.values is None:                    # no score: no cell has a value, as a missing gene
-                vector_status[v] = {"status": "no_score", "reason": result.reason}
-                yield "progress", dict(progress)
-                return
-            for a, b in cs._spans(result.values.size):
-                gs._checkpoint(should_stop, pause)
-                sums.add(bins.index(bins.codes[a:b]), result.values[a:b])
+    def begin(v: int) -> None:
+        sums[v] = _Sums(bins.n_bins, work.vectors[v].thresholds)
+
+    def chunk(v: int, start: int, values: np.ndarray) -> None:
+        sums[v].add(bins.index(bins.codes[start:start + values.size]), values)
+
+    def end(v: int) -> None:
+        sums.pop(v).write(sizes, [vector_rows.get((v, t), []) for t in work.vectors[v].thresholds])
+
+    vector_status: List[Dict[str, Any]] = []
+    for event, payload in drive(work, reader, dataset_path, rows, take=take, done=done, vector_begin=begin,
+                                vector_chunk=chunk, vector_end=end, sets=sets, should_stop=should_stop, pause=pause,
+                                on_entries=on_entries):
+        if event == "driven":
+            vector_status = payload
         else:
-            for slab in cs.column(reader, dataset_path, part.spec.source, rows, sets=sets, should_stop=should_stop):
-                gs._checkpoint(should_stop, pause)
-                if slab.kind != "number":
-                    raise _bad("This source is not a number per cell.", "not_numeric")
-                sums.add(bins.index(bins.codes[slab.start:slab.start + slab.values.size]), slab.values)
-            told(part.entries)
-            progress["done"] += 1
-        sums.write(sizes, [vector_rows.get((v, t), []) for t in vec.thresholds])
-        yield "progress", dict(progress)
+            yield event, payload
 
-    yield "progress", dict(progress)
-    for v, vec in enumerate(work.vectors):                    # scores first: the genes they share are read there
-        if vec.part.score is not None:
-            yield from vector(v, vec)
-    for r, read in enumerate(work.reads):
-        # what is left: the planned columns, less any a score read though not planned to (a control drawn as it
-        # ran), plus any it was to read and did not (it stopped first)
-        left = [c for c in sorted(read.thresholds) if c not in done[r]]
-        if not left and not read.columns:
-            continue
-        entries0 = progress["entries_done"]
-        if left:
-            with gs.open_source(reader, dataset_path, read.layer) as source:
-                for task, rows_values, _ in gs.pipeline(source.tasks(left), source.threads, READ_AHEAD_ENTRIES,
-                                                        pause):
-                    gs._checkpoint(should_stop, None)
-                    take(r, rows_values)
-                    told(task.entries)
-                    progress["done"] += len(task.cols)
-                    yield "progress", dict(progress)
-        settle(len(left) - len(read.columns), entries0, read.entries)
-        yield "progress", dict(progress)
-    for v, vec in enumerate(work.vectors):
-        if vec.part.score is None:
-            yield from vector(v, vec)
     def gene_status(f: Feature) -> Dict[str, Any]:
         if f.id not in work.gene_target:
             return {"status": "missing"}

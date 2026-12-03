@@ -1,7 +1,8 @@
 """``POST /api/v1/data/cell_groups``: cells into groups, with features and measures per group (SHR-29).
 
 The dataset is named, as on every data route, by ``?dataset_path=`` (what the access gate and the path confinement
-read). Three shapes share the route: ``genes`` (the moments of every gene over one group of cells or a table's cells, SO-8a;
+read). Four shapes share the route: ``boxes`` (box summaries of genes and scores over the cells shown, Cell-Gene
+"Gene, over cells"; ``core/group_boxes.py``, documented there and in :func:`_boxes_response`), ``genes`` (the moments of every gene over one group of cells or a table's cells, SO-8a;
 ``core/gene_moments.py``, documented there and in :func:`_genes_response`), ``grouping`` (the groups of a list of partitionings, one code per cell, moments of
 genes, scores and columns per group; ``core/cell_groups.py`` and ``core/group_features.py``) and ``grid`` (the dense
 counts of a count plot; ``core/cell_grid.py``). The body is plan 1.2's::
@@ -62,7 +63,7 @@ from flask import jsonify, request
 
 from .. import access
 from ...core import cell_grid, cell_groups, gene_moments, gene_score, get_reader, read_guard, remote
-from ...core import cost_limits, group_cache, group_features
+from ...core import cost_limits, group_boxes, group_cache, group_features
 from ...core import subset as cell_subset
 from . import compute_stream, data_routes
 
@@ -83,7 +84,7 @@ MIMETYPE = "application/x-annzarro-groups-stream"
 #: Every field a shape takes; the engine refuses, per shape, those the shape does not (``unknown_field``).
 _BODY_FIELDS = tuple(dict.fromkeys(("shape", "mode", "partitionings", "sets", "small", "subset", "features",
                                     "measures", "want", "density", "estimate_only", "confirm")
-                                   + gene_moments.BODY_FIELDS))
+                                   + gene_moments.BODY_FIELDS + group_boxes.BODY_FIELDS))
 
 #: Bytes of the reservation: FX-E's measured formula for a resolve (superseding E3's), E5's additions for features.
 _RESOLVE_TEMPORARIES = int(0.35 * 2 ** 30)  # what a resolve works on besides its codes and its source column
@@ -627,6 +628,132 @@ def _genes_refusal(estimate, confirm, forced=False):
         confirm_message=f"This would take about {seconds:.0f} seconds. Send confirm: true to compute it.")
 
 
+#: Bytes of a boxes job beside the read-ahead and the segment temporaries: one gene's values of the cells shown held as
+#: float64 twice (the cells shown, then a z-score's or a segment's copy), a score's values as float64.
+_BOX_VALUE_BYTES = 16
+
+
+def boxes_reservation(plan, n_shown):
+    """``(full, keep)`` bytes a boxes request holds on the ledger while it runs and while it has given way: the
+    read-ahead (12 B an entry) and the segment temporaries, one gene's values of the cells shown twice over, each
+    score's column and its own reservation, the select's bound (``binning``) and the reply's blocks."""
+    work = plan.work
+    entries = sum(read.entries for read in work.reads)
+    keep = 0
+    full = 0
+    if work.reads:
+        full += 12 * max(min(group_features.READ_AHEAD_ENTRIES, entries), min(entries, plan.n_cells))
+        full += _SEGMENT_TEMPORARIES + _BOX_VALUE_BYTES * min(plan.n_cells, max(entries, 1))
+    for vector in work.vectors:
+        held = _COLUMN_ITEM * n_shown
+        keep += held
+        full += held
+        if vector.part.score is not None:
+            accumulators, read_ahead = _score_bytes(vector.part, n_shown)
+            keep += 4 * n_shown + accumulators
+            full += 4 * n_shown + accumulators + read_ahead
+    r = plan.request
+    reply = 8 * len(work.features) * (len(group_boxes.STATS) + r.bins + 2 * r.extremes)
+    full += reply + 8 * 65_536 * 2                     # the select's counts (binning.SELECT_BUCKETS) and the reply
+    keep += reply
+    return full, min(keep, full)
+
+
+class _BoxesJob(_Job):
+    """One ``boxes`` request past its refusals: no grouping, the features' reads and their boxes."""
+
+    def __init__(self, plan, rows):
+        self.shape, self.plan, self.rows, self.want_codes, self.grid = "boxes", plan, rows, False, False
+        self.tried, self.cached, self.pinned = None, None, None
+        self.entries, self.lane, self.tier = plan.entries, plan.lane, plan.tier
+        self.n_cells, self.dataset_path = plan.n_cells, plan.dataset_path
+        self.n_shown = plan.n_cells if rows is None else int(rows.size)
+        self.sets = {}
+
+    def queued_frame(self, job):
+        return {"type": "progress", "stage": "features", "done": 0, "total": len(self.plan.work.features),
+                **compute_stream.progress_fields(job, 0, self.entries)}
+
+    def frames(self, job):
+        events = None
+        entries = [0]
+        tried = self.tried
+        pause = job if tried is None else tried.pause(job)
+        if tried is not None:
+            tried.begin()
+
+        def read(n):
+            entries[0] += n
+        try:
+            with remote.deadline(REMOTE_COMPUTE_S if remote.is_remote_path(self.dataset_path) else None):
+                yield _frame({"type": "start", "lane": self.lane, "entries_total": self.entries, "queue": job.queue(),
+                              **({} if tried is None else tried.fields())})
+                events = group_boxes.compute(self.plan, self.rows, pause=pause, on_entries=read)
+                for kind, payload in events:
+                    if kind == "progress":
+                        yield _frame({"type": "progress", **payload,
+                                      **compute_stream.progress_fields(job, entries[0], self.entries)})
+                        continue
+                    head, blocks = payload.to_reply()
+                    yield _frame(head)
+                    yield from compute_stream.block_bytes([array for _, array in blocks])
+        except GeneratorExit:
+            raise
+        except gene_score.ScoreCancelled:
+            if tried is not None and tried.exceeded:
+                yield _frame(self._stopped(tried))
+            return
+        except Exception as exc:
+            yield _frame(_error_frame(exc))
+        finally:
+            if events is not None:
+                events.close()
+
+
+def _boxes_response(app_, reader, dataset_path, body, force=False):
+    """``shape: "boxes"``: box summaries of genes and scores over the cells shown (``core/group_boxes.py``; Cell-Gene
+    "Gene, over cells", design cellgene-box-legend-083 A.8).
+
+    Everything before the stream is a grouping's: ``400`` a bad request (``bad_request`` for ``bins``, ``extremes``,
+    ``whisker`` or ``over`` out of range), ``estimate_only`` answers ``{"estimate", "missing"}``, the tiers answer
+    ``409 confirmation_required`` and ``413 groups_too_expensive`` (``force`` tries a refused one, as for a
+    grouping). The stream: ``start`` (no ``codes``), ``progress`` (stage ``features``), then ``result`` with the
+    blocks ``box_stats`` ``[features, 14]``, ``box_hist`` ``[features, bins]`` and ``box_extremes``
+    ``[features, 2, extremes]``, or ``error``."""
+    try:
+        parsed = group_boxes.parse_request(body)
+        plan = group_boxes.plan(reader, dataset_path, parsed)
+    except gene_score.ScoreError as exc:
+        return _error(exc.status, exc.reason, exc.message, **exc.extra)
+    except Exception as exc:
+        return data_routes._reader_error_response(exc, dataset_path)
+    estimate = plan.estimate()
+    if parsed.estimate_only:
+        return jsonify({"estimate": estimate, "missing": plan.missing})
+    job = _BoxesJob(plan, None)
+    refusal = _refusal(job, {**body, "force": force}, estimate["layout"])
+    if refusal is not None:
+        return refusal
+    tried = compute_stream.tried_run_of(force, job.tier, estimate)
+    rows, failure = _resolve_rows(app_, reader, dataset_path, body)
+    if failure is not None:
+        return failure
+    job = _BoxesJob(plan, rows)
+    full, keep = boxes_reservation(plan, job.n_shown)
+
+    def admit():
+        if job.lane != "heavy":
+            return lambda: None
+        admitted = read_guard.admit(full)
+        admitted.__enter__()
+        return lambda: admitted.__exit__(None, None, None)
+    if tried is not None:
+        if not tried.claim():
+            return compute_stream.tried_busy()
+        job.tried = tried
+    return _respond(job, full, keep, admit, None, tried)
+
+
 def register_cell_groups_routes(app_, api_version):
     @app_.route(f"/api/{api_version}/data/cell_groups", methods=["POST"])
     @access.gate("dataset")
@@ -649,6 +776,8 @@ def register_cell_groups_routes(app_, api_version):
                           f"included; this one holds {count} or more.", count=count, limit=most)
         if body.get("shape") == "genes":
             return _genes_response(app_, reader, dataset_path, body, force)
+        if body.get("shape") == "boxes":
+            return _boxes_response(app_, reader, dataset_path, body, force)
         try:
             if body.get("shape") == "grid":
                 shape, parsed = "grid", cell_grid.parse_request(body)
