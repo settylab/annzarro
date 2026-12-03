@@ -19,6 +19,7 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { medianCpuMsAsync } from './helpers/cpu-time.mjs';
 
 const CG = await import('../../../static/js/utils/cell-group-source.js');
 const { DataManager } = await import('../../../static/js/data-manager.js');
@@ -315,16 +316,25 @@ test('the large form: the codes as they are; past 64 groups ranked with the name
 
 test('a series is made once per reply: a repaint does no work that grows with the groups', async () => {
     const h = plotHost();
-    const s = setting('cell-grouping-5');
-    const first = await settle(s, h);
-    const t0 = process.hrtime.bigint();
-    for (let i = 0; i < 300; i++) {
-        const again = await loadOf(s, h);
-        assert.equal(again.categories, first.categories);
-        assert.equal(again.colours, first.colours);
-    }
-    const ms = Number(process.hrtime.bigint() - t0) / 1e6;
-    assert.ok(ms < 300, `300 reads of a 300-group series took ${ms.toFixed(1)} ms`);
+    const reads = async (key) => {
+        const s = setting(key);
+        const first = await settle(s, h);
+        return medianCpuMsAsync(async () => {
+            for (let i = 0; i < 300; i++) {
+                const again = await loadOf(s, h);
+                assert.equal(again.categories, first.categories);
+                assert.equal(again.colours, first.colours);
+            }
+        }, 5);
+    };
+    // CPU time, the median of 5 rounds of 300 reads: a wall-clock reading took 364.6 ms against the 300 ms bound under load
+    // 40 for reads that had not slowed down. The 300 ms bound stays; a read that walks the groups (a series of 300 groups
+    // read 300 x 300 times, found by injecting that walk) passed it, so the 300-group series is also held to 3x a series of a
+    // few groups, or a 20 ms floor (a read costs about a millisecond of CPU for a round of 300).
+    const { ms: few } = await reads('cell-grouping-1');
+    const { ms } = await reads('cell-grouping-5');
+    assert.ok(ms < 300, `300 reads of a 300-group series took ${ms.toFixed(1)} ms of CPU (median of 5)`);
+    assert.ok(ms < Math.max(3 * few, 20), `300 reads took ${ms.toFixed(1)} ms of CPU at 300 groups against ${few.toFixed(1)} ms at a few`);
 });
 
 // ------------------------------------------------------------------------------------------------ hover entries

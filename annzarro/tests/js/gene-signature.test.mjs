@@ -15,6 +15,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
+import { medianCpuMs } from './helpers/cpu-time.mjs';
 
 const G = await import('../../../static/js/utils/gene-signature.js');
 const { serializableConfig } = await import('../../../static/js/utils/deeplink.js');
@@ -150,9 +151,8 @@ test('a change that cannot change a number does not change the key', () => {
 
 test('the hash of 2,000 genes is quick and distinguishes one swapped gene', () => {
     const list = names(2000);
-    const t0 = performance.now();
-    const h = G.recipeHash(recipe({ genes: list }));
-    assert.ok(performance.now() - t0 < 200);
+    const { ms, value: h } = medianCpuMs(() => G.recipeHash(recipe({ genes: list })), 3);
+    assert.ok(ms < 200, `${ms.toFixed(1)} ms of CPU (median of 3)`);
     const swapped = [...list.slice(0, 1999), 'OTHER'];
     assert.notEqual(G.recipeHash(recipe({ genes: swapped })), h);
 });
@@ -262,9 +262,8 @@ test('Enter ticks the exact match, else the only match, else nothing', () => {
 
 test('search over a whole genome of names is quick', () => {
     const all = names(60000);
-    const t0 = performance.now();
-    const r = G.searchNames(all, 'G0123', {});
-    assert.ok(performance.now() - t0 < 500);
+    const { ms, value: r } = medianCpuMs(() => G.searchNames(all, 'G0123', {}), 3);
+    assert.ok(ms < 500, `${ms.toFixed(1)} ms of CPU (median of 3)`);
     assert.equal(r.indices.length, 10);
 });
 

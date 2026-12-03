@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import path from "node:path";
+import { cpuMsOnce, medianCpuMs } from "./helpers/cpu-time.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const js = p => pathToFileURL(path.resolve(__dirname, "../../../static/js", p)).href;
@@ -100,10 +101,9 @@ test("memory: 8 B per point plus the cell table; rows map a point to its dataset
 
 test("build and query cost: 2M points build in about a second, a query in microseconds", () => {
   const n = 2000000, { X, Y, rows } = cloud(n, 11, { clusters: 12 });
-  const t0 = performance.now(), idx = buildPointIndex(X, Y, rows), build = performance.now() - t0;
-  const r = lcg(1), q0 = performance.now();
-  for (let q = 0; q < 2000; q++) nearestPoint(idx, (r() - 0.5) * 100, (r() - 0.5) * 40, 0.1, 0.05);
-  const query = (performance.now() - q0) / 2000;
+  const { ms: build, value: idx } = cpuMsOnce(() => buildPointIndex(X, Y, rows));
+  const r = lcg(1);
+  const query = medianCpuMs(() => { for (let q = 0; q < 2000; q++) nearestPoint(idx, (r() - 0.5) * 100, (r() - 0.5) * 40, 0.1, 0.05); }, 5).ms / 2000;
   console.log(`  2M points: build ${build.toFixed(0)} ms (${(build / n * 1e6).toFixed(0)} ns/point), query ${query.toFixed(3)} ms`);
   assert.ok(build < 3000, `${build} ms`);
   assert.ok(query < 5, `${query} ms`);

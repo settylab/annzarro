@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import path from "node:path";
+import { medianCpuMs } from "./helpers/cpu-time.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const M = await import(pathToFileURL(path.resolve(__dirname, "../../../static/js/utils/gene-paste.js")).href);
@@ -248,10 +249,9 @@ test("no limit: every matched gene is offered, none trimmed", () => {
 test("a large paste parses and matches quickly", () => {
   const genes = Array.from({ length: 60000 }, (_, i) => `GENE${i}`);
   const text = genes.slice(0, 50000).join("\n");
-  const t0 = Date.now();
-  const r = matchGenes(parseGeneInput(text).names, { geneNames: genes });
+  const { ms, value: r } = medianCpuMs(() => matchGenes(parseGeneInput(text).names, { geneNames: genes }), 3);
   assert.equal(r.toAdd.length, 50000);
-  assert.ok(Date.now() - t0 < 2000);
+  assert.ok(ms < 2000, `${ms.toFixed(0)} ms of CPU (median of 3)`);
 });
 
 test("table: a named column the dataset knows beats an earlier named column it does not", () => {

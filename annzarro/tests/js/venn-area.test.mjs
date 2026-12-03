@@ -7,6 +7,7 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { cpuMsOnce } from './helpers/cpu-time.mjs';
 
 const E = await import('../../../static/js/utils/venn-euler.js');
 const D = await import('../../../static/js/panels/cell-count/draw-sets.js');
@@ -305,11 +306,8 @@ test('the fit is fast and memoised: the median canonical case under 250 ms the f
     const times = [], firsts = [];
     for (const [name, counts] of Object.entries(CASES)) {
         const fresh = counts.map((v) => v + 7919);   // counts no earlier test used, so the memo is cold
-        const t0 = performance.now();
-        layoutOf(fresh);
-        const first = performance.now() - t0, t1 = performance.now();
-        layoutOf(fresh);
-        const second = performance.now() - t1;
+        const first = cpuMsOnce(() => layoutOf(fresh)).ms;     // the cold one-shot fit: it cannot be repeated
+        const second = cpuMsOnce(() => layoutOf(fresh)).ms;
         times.push(`${name} ${first.toFixed(0)}ms`);
         firsts.push(first);
         assert.ok(first < 1000, `${name}: ${first} ms`);

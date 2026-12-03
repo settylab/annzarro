@@ -385,16 +385,6 @@ test('a model that is not recognised is refused', () => {
 
 // --- scaling (CXG-17: 400,000 cells) ----------------------------------------------------------------------------
 
-const best = (fn, runs = 5) => {
-    let t = Infinity;
-    for (let i = 0; i < runs; i++) {
-        const s = performance.now();
-        fn();
-        t = Math.min(t, performance.now() - s);
-    }
-    return t;
-};
-
 /** The CPU milliseconds (user + system) of `reps` calls of `fn` in this process, the quickest of `runs` samples. */
 const bestCpu = (fn, reps, runs = 7) => {
     let t = Infinity;
@@ -428,8 +418,8 @@ test('scaling: ten times the cells take at most fifteen times as long, heatmap a
 
 test('a 400,000-cell heatmap figure builds in well inside the 2 s drawing budget', () => {
     const m = model({ rows: 2000, groups: 200, mode: 'heatmap' });
-    const t = best(() => D.buildFigure(m, LIGHT), 3);
-    assert.ok(t < 1500, `${t.toFixed(0)} ms`);
+    const t = bestCpu(() => D.buildFigure(m, LIGHT), 1, 3);
+    assert.ok(t < 1500, `${t.toFixed(0)} ms of CPU`);
 });
 
 // --- colourBars: one definition for the drawing and the clustering (X2b) ----------------------------------------

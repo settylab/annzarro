@@ -7,6 +7,7 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { medianCpuMs } from './helpers/cpu-time.mjs';
 
 const S = await import('../../../static/js/utils/group-store.js');
 const { createLimiter } = await import('../../../static/js/utils/derived-store.js');
@@ -380,9 +381,7 @@ test('a read of a ready key does no work that grows with its features', async ()
     const c = w.consume(need({ features }));
     await settle();
     await w.finish(0);
-    const t0 = performance.now();
-    for (let i = 0; i < 10000; i++) c.snap();
-    const perRead = (performance.now() - t0) / 10000;
+    const perRead = medianCpuMs(() => { for (let i = 0; i < 10000; i++) c.snap(); }, 5).ms / 10000;
     assert.ok(perRead < 0.01, `a read took ${perRead.toFixed(4)} ms at 2,000 features`);
 });
 

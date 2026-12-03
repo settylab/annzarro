@@ -10,6 +10,7 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { medianCpuMs } from './helpers/cpu-time.mjs';
 
 const { isBooleanColumn, renderBoolean, searchBuilderPreDefined } =
     await import('../../../static/js/utils/search-builder.js');
@@ -67,9 +68,9 @@ test('a column with more distinct values than the list limit is filtered by typi
     assert.equal(moreDistinctThan(['a', 'b', 'a'], 2), false);
     assert.equal(moreDistinctThan(['a', 'b', 'c'], 2), true);
     const ids = Array.from({ length: 1e6 }, (_, i) => `BC${i}`);
-    const t0 = Date.now();
-    assert.equal(moreDistinctThan(ids, 10000), true);
-    assert.ok(Date.now() - t0 < 200, 'stops counting at the limit');
+    const { ms, value: more } = medianCpuMs(() => moreDistinctThan(ids, 10000), 3);
+    assert.equal(more, true);
+    assert.ok(ms < 200, `stops counting at the limit: ${ms.toFixed(1)} ms of CPU (median of 3)`);
     const select = () => 'select', input = () => 'input';
     const Criteria = {
         initInput: input, inputValueInput: input, isInputValidInput: input,

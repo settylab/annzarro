@@ -8,6 +8,7 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { medianCpuMs } from './helpers/cpu-time.mjs';
 
 const D = await import('../../../static/js/panels/cell-gene/draw.js');
 const A = await import('../../../static/js/panels/cell-gene/draw-annotations.js');
@@ -359,11 +360,9 @@ test('the dark palette colors the bands: totals, trees, bracket lines and titles
 test('the annotations do no work per cell: 2,000 genes by 200 groups cost no more than their rows and groups', () => {
     const big = model({ rows: 2000, groups: 200, split: 1000, mode: 'heatmap', annotations: { brackets: { titles: true }, totals: true } });
     const small = model({ rows: 2000, groups: 2, split: 1000, mode: 'heatmap', annotations: { brackets: { titles: true }, totals: true } });
-    const time = (m) => {
-        const t0 = performance.now();
+    const time = (m) => medianCpuMs(() => {
         for (let i = 0; i < 5; i++) A.annotateFigure({ data: [], layout: { margin: { l: 10, r: 10, t: 10, b: 10 }, xaxis: { domain: [0, 0.78], range: [0, 1] }, yaxis: { domain: [0, 1], range: [0, 1] } }, config: {} }, m, LIGHT);
-        return performance.now() - t0;
-    };
+    }, 5).ms;
     time(small);
     assert.ok(time(big) < 20 * Math.max(time(small), 5), 'annotating reads rows and groups, never the matrix');
 });
