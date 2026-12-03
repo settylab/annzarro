@@ -20,7 +20,7 @@
  */
 import { VOCABULARY } from '../../utils/vocabulary.js';
 import { describeSource, durationText, timeLeftText, queueOf, isCostRefusal, startLimitText } from '../../utils/source-notices.js';
-import { matrixLimits, restCounts, fewCells, MOMENT_STRIDE } from '../../utils/cell-gene-model.js';
+import { matrixLimits, boxLimits, restCounts, fewCells, MOMENT_STRIDE } from '../../utils/cell-gene-model.js';
 import { GROUPING_LIMITS } from '../../utils/cell-grouping.js';
 import { compactCount, exactCount } from '../../utils/coverage.js';
 
@@ -44,11 +44,20 @@ const COST_REFUSAL = 'groups_too_expensive';
  *   'all': the groups and the genes in one request; 'groups': the groups alone first (more groups than are known could
  *   exceed the limit); 'none': above the limit, the genes are not asked for
  */
-export function gateMatrix({ sections, groups, features = 0, reads = null }) {
-    if (matrixLimits({ groups: GROUPING_LIMITS.groups, sections, features }).ok) return { ask: 'all', tooLarge: null };
+export function gateMatrix({ sections, groups, features = 0, reads = null, box = null }) {
+    // Box and Violin (A7b): within the matrix limit the browser makes the boxes from the matrix; above it the server does (`tier`)
+    const tier = box ? 'matrix' : undefined;
+    const within = (t) => (box ? { ask: 'all', tooLarge: null, tier: t } : { ask: 'all', tooLarge: null });
+    if (matrixLimits({ groups: GROUPING_LIMITS.groups, sections, features }).ok) return within('matrix');
     if (!(typeof groups === 'number' && groups >= 0)) return { ask: 'groups', tooLarge: null };
     const said = matrixLimits({ groups, sections, features });
-    if (said.ok) return { ask: 'all', tooLarge: null };
+    if (said.ok) return within('matrix');
+    if (box) {
+        const server = boxLimits({ groups, sections, arrangement: box.arrangement, scaling: box.scaling });
+        const rowsOf = sections.reduce((a, s) => a + s.rows, 0);
+        if (server.ok) return within('server');
+        return { ask: 'none', tooLarge: { groups, rows: rowsOf, count: server.count, limit: server.limit, reason: server.reason, ...(server.section !== undefined ? { section: server.section } : {}) } };
+    }
     const rows = sections.reduce((a, s) => a + s.rows, 0);
     if (said.reason === 'too_many_values') {
         return { ask: 'none', tooLarge: { groups, rows, count: said.count, limit: said.limit, reason: said.reason, features, reads } };
