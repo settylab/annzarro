@@ -94,12 +94,13 @@ const FIELDS = Object.freeze([
     f('notInTableOpacity', 'panel:points', 'number', 'Not in table: opacity', null, { min: 0.05, max: 1, step: 0.05, domId: 'not-in-table-opacity',
         placeholder: 'auto', shown: (c, env) => drawnGreyOpacity(env.panelId), stepFrom: 1 }),
     themed('notInTableColor', 'panel:points', 'Not in table: color', 'not-in-table-color'),
-    // Focused cell / gene: the marker on the focused entity, while Highlight Focused is on
-    f('focusedScale', 'panel:focused', 'number', 'Size (x points)', null, { shown: () => FOCUS_DEFAULTS.scale, min: 0.1, max: FOCUS_SCALE_MAX, step: 0.1, domId: 'focused-scale',
+    // Focused cell / gene: the marker on the focused entity, while Highlight Focused is on; size and edge width are sliders (a
+    // drag hides the pop-over), and their boxes, as the number boxes did, ignore a value under the least
+    f('focusedScale', 'panel:focused', 'range', 'Size (x points)', null, { shown: () => FOCUS_DEFAULTS.scale, min: 0.1, max: FOCUS_SCALE_MAX, step: 0.1, ignoreBelow: true, live: true, domId: 'focused-scale',
         help: { 'cell-plot': 'The marker on the focused cell, while Highlight Focused Cell is on. 5 is five times the point size.',
             'gene-plot': 'The marker on the focused gene, while Highlight Focused Gene is on. 5 is five times the point size.' } }),
     f('focusedOpacity', 'panel:focused', 'number', 'Opacity', FOCUS_DEFAULTS.opacity, { min: 0.05, max: 1, step: 0.05, domId: 'focused-opacity' }),
-    f('focusedEdgeWidth', 'panel:focused', 'number', 'Edge width (px)', null, { shown: () => FOCUS_DEFAULTS.edgeWidth, min: 0, max: FOCUS_EDGE_MAX, step: 0.5, domId: 'focused-edge-width',
+    f('focusedEdgeWidth', 'panel:focused', 'range', 'Edge width (px)', null, { shown: () => FOCUS_DEFAULTS.edgeWidth, min: 0, max: FOCUS_EDGE_MAX, step: 0.5, ignoreBelow: true, live: true, domId: 'focused-edge-width',
         help: '0: no edge. With No fill the edge stays at least 1 px.' }),
     themed('focusedColor', 'panel:focused', 'Fill color', 'focused-color'),
     f('focusedNoFill', 'panel:focused', 'check', 'No fill', true, { domId: 'focused-no-fill' }),

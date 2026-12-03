@@ -63,9 +63,9 @@ def test_the_arrows_step_from_the_default_in_chromium_and_webkit(engine_page):
     page.wait_for_function("(id) => window.PanelManager.getActivePanels().find(p => p.getId() === id).getConfig().focusedOpacity === undefined"
                            " || window.PanelManager.getActivePanels().find(p => p.getId() === id).getConfig().focusedOpacity === 1", arg=A)
     # boxes that show their value step from it
-    assert _arrow(page, f"#focused-scale-{A}", "ArrowDown") == "4.9"
-    assert _arrow(page, f"#focused-edge-width-{A}", "ArrowDown") == "1.5"
-    assert _arrow(page, f"#focused-edge-width-{A}", "ArrowUp") == "2"
+    assert _arrow(page, f"#focused-scale-input-{A}", "ArrowDown") == "4.9"
+    assert _arrow(page, f"#focused-edge-width-input-{A}", "ArrowDown") == "1.5"
+    assert _arrow(page, f"#focused-edge-width-input-{A}", "ArrowUp") == "2"
     # Not in table opacity is automatic when empty (no table here): the arrows start from opaque
     _menu(page, A, "points")
     nt = f"#not-in-table-opacity-{A}"
@@ -80,7 +80,7 @@ def test_a_drag_that_ends_outside_keeps_the_menu_open(page, server):
     page.wait_for_timeout(1000)
     _menu(page, A, "focused")
     popover = ".aesthetics-popover"
-    box = page.locator(f"#focused-scale-{A}").bounding_box()
+    box = page.locator(f"#focused-scale-input-{A}").bounding_box()
     outside = (5, 5)
     assert page.evaluate("([x, y]) => !document.elementFromPoint(x, y).closest('.az-popover')", list(outside))
     # a press in a number box, a drag out of the menu, a release over the page: still open

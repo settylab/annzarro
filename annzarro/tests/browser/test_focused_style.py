@@ -179,7 +179,7 @@ def test_each_control_restyles_only_the_highlight_in_2d_3d_and_gene_plots(page, 
         # an empty opacity is the default (opaque); a value out of range is ignored
         _set(page, f"#focused-opacity-{pid}", "")
         _wait(page, pid, "opacity", 1)
-        _set(page, f"#focused-scale-{pid}", -1)
+        _set(page, f"#focused-scale-input-{pid}", -1)       # typed in the box beside the slider
         page.wait_for_timeout(300)
         assert _focus(page, pid)["size"] == ps * 3.5
     _shot(page, "plots-restyled-light")
@@ -433,9 +433,10 @@ def test_no_fill_with_a_zero_edge_keeps_one_pixel(page, server):
     _wait(page, A, "lineWidth", 1)                     # raised, not invisible
     assert page.input_value(f"#focused-edge-width-{A}") == "1"
     assert page.evaluate(LAYOUT_CFG, A)["focusedEdgeWidth"] == 1
-    _set(page, f"#focused-edge-width-{A}", 0)          # entered below 1 while open: back to 1
+    _set(page, f"#focused-edge-width-input-{A}", 0)    # entered below 1 while open: back to 1
     page.wait_for_timeout(300)
     assert page.input_value(f"#focused-edge-width-{A}") == "1" and _focus(page, A)["lineWidth"] == 1
+    assert page.input_value(f"#focused-edge-width-input-{A}") == "1"
     _set(page, f"#focused-edge-width-{A}", 4)
     _wait(page, A, "lineWidth", 4)
     page.set_checked(f"#focused-no-fill-{A}", False)   # the width stays what it is

@@ -8,6 +8,8 @@ with the release after it. Older releases are listed on
 
 ## Unreleased
 
+- **The focused marker's size and edge width are sliders.** In Plot Options, **Focused cell** (or **Focused gene**), **Size** and **Edge width** are now sliders with a box beside each for a typed value, like the other sliders there: while you drag one, the pop-over hides so you can watch the marker change, and it comes back when you let go. The ranges, steps and saved values are as before.
+
 - **A dataset that could not be opened for a moment comes back in the list.** When a store failed to open while it was being replaced (a link switched to a new copy, say), the server left it out of the dataset list until the store changed again. It now tries once more straight away, never remembers a failure, and lists the store as soon as it opens; a link pointed at another store with the same dates and sizes is noticed too.
 
 - **3D plots blend translucent points by depth, draw round markers, and hold far more points.** Where translucent points overlap in a 3D Cell or Gene Plot, the nearer one now shows on top whatever the order of the points and from whichever side you look; before, a far group could show over a near one after you rotated. 3D markers are true circles drawn from one vertex per point, so a 3D plot loads and turns much faster, and 3D now works to far larger sizes within the existing limit (about 1 million points by default; above roughly 2 million it failed before). The focused cell's marker or ring in 3D is always visible, even behind a dense translucent cloud. A browser that cannot blend by depth (it lacks float render targets) draws in drawing order as before, and the plot's status strip says so. Markers differ from the old ones only at their edge pixels.
