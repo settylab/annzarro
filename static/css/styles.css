@@ -4983,6 +4983,7 @@ button.session-card-preview:focus-visible { outline: 2px solid var(--az-focus-bo
 }
 .az-lod-badge[hidden] { display: none; }
 @media (prefers-reduced-motion: no-preference) {
-    .az-lod-badge { animation: az-lod-in 80ms ease-out; }
+    .az-lod-badge { animation: az-lod-in 80ms ease-out; transition: opacity 200ms ease-in; }
 }
+.az-lod-badge--out { opacity: 0; }
 @keyframes az-lod-in { from { opacity: 0; } to { opacity: 0.85; } }

@@ -101,7 +101,76 @@ def test_a_held_pan_is_a_preview_and_nothing_on_the_page_moves(page, server):
     assert after == before
     c1 = page.evaluate(COUNTERS, GD)
     assert c1["previews"] == c0["previews"] + 1 and c1["fullDraws"] == c0["fullDraws"] + 1, (c0, c1)
+    # the badge is fading (still there, class set), then hidden after its 200 ms
+    until(page, "(g) => document.querySelector(g + ' .az-lod-badge').hidden", GD, timeout=30)
     assert page.evaluate(BADGE, GD)["hidden"] is True
+
+
+def _badge_after_settle(page):
+    """Settle a preview and report, per animation frame, the badge's classes and opacity until it is hidden."""
+    return page.evaluate("""async (g) => {
+        const gd = document.querySelector(g);
+        const badge = gd.querySelector('.az-lod-badge');
+        gd.__azLod.settle();
+        const t0 = performance.now();
+        const seen = [];
+        while (!badge.hidden && performance.now() - t0 < 3000) {
+            seen.push({ out: badge.classList.contains('az-lod-badge--out'), opacity: Number(getComputedStyle(badge).opacity) });
+            await new Promise((r) => requestAnimationFrame(r));
+        }
+        return { seen, ms: performance.now() - t0, hidden: badge.hidden, out: badge.classList.contains('az-lod-badge--out') };
+    }""", GD)
+
+
+def test_the_badge_fades_out_in_200_ms(page, server):
+    assert _bind(page, server)
+    x, y = _center(page)
+    page.mouse.move(x, y)
+    page.mouse.down()
+    page.mouse.move(x + 40, y + 10, steps=4)
+    until(page, "(g) => document.querySelector(g).dataset.azLod === 'preview'", GD, timeout=30)
+    until(page, "(g) => Number(getComputedStyle(document.querySelector(g + ' .az-lod-badge')).opacity) > 0.8", GD, timeout=30)
+    got = _badge_after_settle(page)
+    assert got["hidden"] and not got["out"]
+    assert got["seen"] and all(s["out"] for s in got["seen"]), "while it fades the badge carries the out class"
+    assert 150 <= got["ms"] <= 600, got["ms"]
+    assert min(s["opacity"] for s in got["seen"]) < 0.85, "the opacity moved while it faded"
+    page.mouse.up()
+
+
+def test_a_preview_that_starts_again_keeps_the_fading_badge(page, server):
+    assert _bind(page, server)
+    x, y = _center(page)
+    page.mouse.move(x, y)
+    page.mouse.down()
+    page.mouse.move(x + 40, y + 10, steps=4)
+    until(page, "(g) => document.querySelector(g).dataset.azLod === 'preview'", GD, timeout=30)
+    page.evaluate("(g) => document.querySelector(g).__azLod.settle()", GD)
+    page.mouse.move(x + 60, y + 20, steps=4)
+    until(page, "(g) => document.querySelector(g).dataset.azLod === 'preview'", GD, timeout=30)
+    # the pan goes on for longer than the fade: the earlier timer must not hide the badge of the preview that began after it
+    t0 = page.evaluate("() => performance.now()")
+    k = 0
+    while page.evaluate("(t) => performance.now() - t", t0) < 450:
+        k += 1
+        page.mouse.move(x + 60 + (k % 40), y + 20 + (k % 7), steps=2)
+        b = page.evaluate("(g) => { const b = document.querySelector(g + ' .az-lod-badge'); return { hidden: b.hidden, out: b.classList.contains('az-lod-badge--out') }; }", GD)
+        assert b == {"hidden": False, "out": False}, (k, b)
+    assert k > 3
+    page.mouse.up()
+
+
+def test_under_reduced_motion_the_badge_goes_at_once(page, server):
+    page.emulate_media(reduced_motion="reduce")
+    assert _bind(page, server)
+    x, y = _center(page)
+    page.mouse.move(x, y)
+    page.mouse.down()
+    page.mouse.move(x + 40, y + 10, steps=4)
+    until(page, "(g) => document.querySelector(g).dataset.azLod === 'preview'", GD, timeout=30)
+    page.evaluate("(g) => document.querySelector(g).__azLod.settle()", GD)
+    assert page.evaluate(BADGE, GD)["hidden"] is True, "no fade: hidden in the same turn the preview ends"
+    page.mouse.up()
 
 
 def test_a_wheel_tick_previews_only_where_the_wheel_zooms(page, server):
@@ -189,3 +258,43 @@ def test_without_the_scenes_hooks_the_plot_still_pans_and_has_no_tag(page, serve
     page.mouse.up()
     until(page, "([g, was]) => document.querySelector(g)._fullLayout.xaxis.range[0] !== was[0]", [GD, was], timeout=30)
     assert page.evaluate(STATE, GD) == "off"
+
+
+# every reader of a plot's canvases, as the page runs it: the Export menu and the API (exportImageData, shown and full), the
+# modebar camera, copy to the clipboard, and the SVG of the plot as shown. The page has no thumbnails of plots (a saved panel
+# set and the autosave hold configuration only), so these are all of them. Each is a function of (graph, plot-export, plot menu).
+READERS = ["export_shown", "export_full", "snapshot_svg", "camera", "clipboard"]
+RUN = """{
+    export_shown: (gd, m) => m.exportImageData(gd, 'shown', { format: 'png' }),
+    export_full: (gd, m) => m.exportImageData(gd, 'full', { format: 'svg', width: 400, height: 300 }),
+    snapshot_svg: (gd, m) => m.snapshotSvg(gd),
+    camera: (gd) => { const b = gd.querySelector('.modebar-btn[data-title="Download plot as a png"]'); if (!b) throw new Error('no camera button'); b.click(); },
+    clipboard: (gd, m, a) => a.copyPlotToClipboard(gd, {}),
+}"""
+
+
+@pytest.mark.parametrize("reader", READERS)
+def test_every_reader_of_the_canvases_draws_in_full_first(page, server, reader):
+    assert _bind(page, server)
+    x, y = _center(page)
+    page.mouse.move(x, y)
+    page.mouse.down()
+    page.mouse.move(x + 30, y + 5, steps=3)
+    until(page, "(g) => document.querySelector(g).dataset.azLod === 'preview'", GD, timeout=30)
+    # only microtasks pass between the reader and the look: the clock's own 150 ms settle cannot be what is seen
+    seen = page.evaluate("""async ([g, name]) => {
+        const readers = %s;
+        const m = await import('/static/js/utils/plot-export.js');
+        const a = await import('/static/js/panels/plot-utilities/plot-aesthetics-menu.js');
+        const gd = document.querySelector(g);
+        const l = () => gd.__azLod;
+        if (l().stride < 2 || gd.dataset.azLod !== 'preview') return { drawn: -1, state: gd.dataset.azLod };
+        const before = l().fullDraws;
+        const run = readers[name](gd, m, a);
+        for (let i = 0; i < 30; i++) await Promise.resolve();
+        const during = { drawn: l().fullDraws - before, state: gd.dataset.azLod };
+        try { await run; } catch (e) { /* a download or the clipboard may be refused here; the draw is what is tested */ }
+        return during;
+    }""" % RUN, [GD, reader])
+    assert seen == {"drawn": 1, "state": "ready"}, "%s read the canvases while they held a preview frame (%s)" % (reader, seen)
+    page.mouse.up()
