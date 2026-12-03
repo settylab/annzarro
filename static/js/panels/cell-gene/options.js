@@ -324,7 +324,9 @@ registerDisabled('cell-gene', (field, c, env) => {
     // in dots the footprint's area is Size
     if (field.id === 'footprint3d' && c.mode === 'dots') return VOCABULARY.view3d.options.footprintInDots;
     const noStrips = c.colorStrips === 'none';
-    if ((noStrips && field.id === 'strips') || ((noStrips || (c.legend && c.legend.strips === false)) && STRIP_LEGEND.has(field.id))) return VOCABULARY.plotOptionsWhy.noStripLegend;
+    // Columns lays out the size legend's dots as well (dots mode), so it acts while either legend is drawn
+    const sizeDrawn = c.mode === 'dots' && !(c.legend && c.legend.sizeLegend === false);
+    if ((noStrips && field.id === 'strips') || ((noStrips || (c.legend && c.legend.strips === false)) && STRIP_LEGEND.has(field.id) && !(field.id === 'legendColumns' && sizeDrawn))) return VOCABULARY.plotOptionsWhy.noStripLegend;
     // a part of the legend column switched off leaves its own settings nothing to act on (Bare switches the whole column off)
     const L = (c.legend && typeof c.legend === 'object') ? c.legend : {};
     const barOff = L.colorBar === false;
