@@ -194,7 +194,9 @@ open circle five times the point size, drawn by a 2 px edge that is black in the
 and white in the dark one.
 
 - **Size (x points)** is a multiple of the point size (0.1 to 50; 5 by default), so the marker
-  keeps its proportion when the point size changes, by hand or automatically.
+  keeps its proportion when the point size changes, by hand or automatically. It is a slider with
+  a box beside it for a typed value, like **Edge width**; dragging either slider hides the
+  pop-over, so you see the marker change.
 - **Opacity** (0.05 to 1). Empty is opaque.
 - **Edge width (px)** (0 to 20; 2 by default). 0 draws no edge. A 3D plot draws only a hairline edge, whatever the
   width, because its renderer has no wider one.

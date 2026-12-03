@@ -305,7 +305,8 @@ export function mountPlotOptions(ctx) {
                 const commitBox = () => {
                     const raw = box.value.trim();
                     const v = raw === '' ? null : Number(raw);
-                    if (v !== null && !Number.isFinite(v)) { paint(); return; }
+                    // `ignoreBelow` (as a number box): a value under the least is not taken, the box goes back
+                    if (v !== null && (!Number.isFinite(v) || (field.ignoreBelow && unscale(v) < field.min))) { paint(); return; }
                     set(field, unscale(v));
                 };
                 box.addEventListener('change', commitBox);
@@ -552,7 +553,9 @@ export function mountPlotOptions(ctx) {
                     if (document.activeElement !== auto) auto.value = '';
                     auto.placeholder = String(ph);
                 } else {
-                    const shownV = v === null || v === undefined ? v : field.percent ? toPercent(v) : v;
+                    // an unset range whose field says what it stands for (`shown`, the Focused size and edge width): both show it
+                    const val = (v === null || v === undefined) && shown !== undefined && shown !== null && shown !== '' ? shown : v;
+                    const shownV = val === null || val === undefined ? val : field.percent ? toPercent(val) : val;
                     if (document.activeElement !== input) input.value = String(shownV);
                     if (document.activeElement !== auto) auto.value = String(shownV);
                     auto.removeAttribute('placeholder');
