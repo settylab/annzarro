@@ -75,7 +75,7 @@
   "l1_pick": {
     "budget_worker_seconds": {
       "browser": 783,
-      "python": 1080
+      "python": 1350
     },
     "crumb_worker_seconds": {
       "python": 40
@@ -90,6 +90,7 @@
       "annzarro/tests/browser/test_cell_gene_3d_scroll.py::test_cell_gene_3d_zooms_at_every_wheel_step": "0.8.2 regression memory: the same wheel-step class in 3D",
       "annzarro/tests/e2e/test_cell_count_end_to_end.py::test_counts_per_group_are_drawn_as_the_store_counts_them": "operator flow: Cell-Count drawn end to end from a real store",
       "annzarro/tests/e2e/test_cell_grouping_end_to_end.py::test_a_grouping_built_from_an_obs_column_lists_the_groups_with_their_counts": "operator flow: a grouping built and drawn end to end from a real store",
+      "annzarro/tests/e2e/test_cell_gene_end_to_end.py::test_the_matrix_is_drawn_from_a_grouping_and_a_signature": "operator flow: Cell-Gene matrix drawn end to end from a real store (flake fixed by tB)",
       "annzarro/tests/e2e/test_deeplink_smoke.py::test_dataset_info": "operator flow: a share link opens (tier-1 smoke)",
       "annzarro/tests/e2e/test_deeplink_smoke.py::test_dataset_is_discoverable": "operator flow: a share link opens (tier-1 smoke)",
       "annzarro/tests/e2e/test_deeplink_smoke.py::test_deeplink_color_by_obs_column": "operator flow: a share link opens (tier-1 smoke)",
