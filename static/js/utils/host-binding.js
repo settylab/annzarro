@@ -434,10 +434,12 @@ export function createHostBinding({ id, open, matches, describe, stillUsed = () 
      * the plot's own loading pill shows, and nothing is claimed (no notice, no tag) until the state is known to last.
      * With no drawing yet, or in a lasting state, it throws as `load` does.
      * @param {(quiet: boolean) => Promise<*>} load - one attempt; throws a SourceUnavailable with its `state`
-     * @param {{host: HTMLElement, role: string}} at
+     * @param {{host: HTMLElement, role: string, wait?: boolean}} at - `wait`: wait while pending even with no drawing to keep
+     *   (the notice says what it waits for, as when nothing waits): a large plot, whose draw in the meantime would be the
+     *   whole drawing again, drawn uncoloured
      * @param {AbortSignal|null} [signal]
      */
-    async function loadWhenReady(load, { host, role }, signal = null) {
+    async function loadWhenReady(load, { host, role, wait = false }, signal = null) {
         const keep = hasDrawing(host);
         for (;;) {
             try {
@@ -446,7 +448,7 @@ export function createHostBinding({ id, open, matches, describe, stillUsed = () 
                 if (done) done.quiet = false;
                 return got;
             } catch (error) {
-                if (!keep || !error || error.name !== 'SourceUnavailable' || !PENDING.includes(error.state)) {
+                if (!(keep || wait) || !error || error.name !== 'SourceUnavailable' || !PENDING.includes(error.state)) {
                     // it lasts (or there is nothing to keep): say so
                     const rec = host ? recordsOf(host).get(role) : null;
                     if (rec) { rec.quiet = false; paint(host); }
