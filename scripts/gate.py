@@ -994,7 +994,8 @@ def cmd_l1(root, args, say=say_now):
         opens = l1lib.lane_open_costs(uni, measured_open, default_open)
         if args.action == "pick":
             results[lane] = l1lib.pick_lane(uni, budgets[lane], opens, pins=pins, fill=(lane == "python"),
-                                            second_pass=(lane != "python"))
+                                            second_pass=(lane != "python"),
+                                            crumb_seconds=float(settings.get("crumb_worker_seconds", {}).get(lane, 0)))
         elif args.action == "curve":
             say("lane %s: budget(worker s) used coverage" % lane)
             for b in (60, 120, 240, 480, 900, 1200, 1800, 3600):

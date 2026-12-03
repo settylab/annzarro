@@ -165,13 +165,13 @@ def universe(tm, lane, durations, node_factor=0.25, churn=None, churn_cap=10, sk
 
 # -------------------------------------------------------------------------------------------------- the pick
 
-def pick_lane(uni, budget, open_cost=None, pins=None, excluded=(), fill=False, second_pass=True):
-    """``pick.pick`` over a ``Universe``; ``open_cost`` is the per-file dict. The Python lane runs without the second
-    pass: its seconds buy more as the cheap fill (a second covering test of a line costs about what hundreds of cheap
-    tests cost), which is where most of its tests, and so most of its assertions, come from."""
+def pick_lane(uni, budget, open_cost=None, pins=None, excluded=(), fill=False, second_pass=True, crumb_seconds=0.0):
+    """``pick.pick_prefix`` over a ``Universe`` (monotone in the budget); ``open_cost`` is the per-file dict. The Python
+    lane runs without the second pass: its seconds buy more as the cheap fill (a second covering test of a line costs about
+    what hundreds of cheap tests cost), which is where most of its tests, and so most of its assertions, come from."""
     pins = {p: r for p, r in (pins or {}).items() if p in uni.tests}
-    return pk.pick(uni.tests, budget, weights=uni.weights, open_cost=open_cost or {}, pins=pins,
-                   excluded=excluded, fill=fill, second_pass=second_pass)
+    return pk.pick_prefix(uni.tests, budget, weights=uni.weights, open_cost=open_cost or {}, pins=pins,
+                          excluded=excluded, fill=fill, second_pass=second_pass, crumb_seconds=crumb_seconds)
 
 
 def lane_open_costs(uni, measured, default):
