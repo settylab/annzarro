@@ -305,6 +305,13 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
         }
 
         /** What a link changed in the Scale, in words, once (a z Scale under z-score mean). Empty when nothing did. Clears what it said. */
+        /** How many dots the first size legend on screen has (Plotly's own data of the plot), or null with none drawn. */
+        function drawnSizeDots() {
+            const data = _dom && _dom.plot && Array.isArray(_dom.plot.data) ? _dom.plot.data : [];
+            const legend = data.find((t) => t && t.name === 'size legend');
+            return legend && Array.isArray(legend.text) ? legend.text.length : null;
+        }
+
         function takeLoadNotices() {
             const said = _loadNotices.map((n) => (n.scale ? CGV.scaleMoved(CGV.scaling[n.was] || n.was) : '')).filter(Boolean);
             _loadNotices = [];
@@ -1105,7 +1112,8 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
                 shape: () => (_shown ? { rows: _shown.rows, groups: _shown.groups } : null),
                 exportOff: (format) => (_scene ? _scene.exportOff(format) : ''),
                 // what is drawn: a stored 3D over the bar cap is drawn in 2D, and the controls follow the view on screen
-                facts: () => ({ ...(_shown && _shown.model ? { drawn3d: _shown.model.view === '3d' } : {}), serverBoxes: serverTier() || undefined }),
+                // and the size legend's dots drawn now (Size legend dots' placeholder), read from the plot itself
+                facts: () => ({ ...(_shown && _shown.model ? { drawn3d: _shown.model.view === '3d', sizeDots: drawnSizeDots() } : {}), serverBoxes: serverTier() || undefined }),
                 exportImage: (format, settings = {}) => { if (_dom && _shown) exportPlot(_dom.plot, format, settings, 'full'); },
                 copyImage: (settings) => { if (_dom && _shown) copyPlotToClipboard(_dom.plot, settings); },
                 // the shared Plot Options (WP-5a): a whole configuration as one undoable step, or (the session default

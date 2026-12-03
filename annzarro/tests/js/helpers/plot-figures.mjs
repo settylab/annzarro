@@ -352,7 +352,8 @@ export function figureOf(c, patch = {}) {
 // ------------------------------------------------------------------------------------------------ field values
 
 /** What a field's non-default value is, for a "does it act" probe. `special` maps a field id to a value (a cap of 1 entry shows). */
-const SPECIAL = Object.freeze({ legendMax: 1, tickCount: 12, legendSpace: 30, titleSize: 30, legendColumns: 2, legendColumnGap: 60 });
+// sizeSpacing: Round values, since Even in area equals Even in value when a short slot holds only the two ends (it acts with more dots)
+const SPECIAL = Object.freeze({ legendMax: 1, tickCount: 12, legendSpace: 30, titleSize: 30, legendColumns: 2, legendColumnGap: 60, sizeSpacing: 'round' });
 export function altValue(field, kind, config) {
     // a value other than the one the configuration holds now (its default, or what a preset set)
     const d = config && typeof config === 'object' ? readField(config, field, kind) : defaultOf(field, kind, config);

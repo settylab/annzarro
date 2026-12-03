@@ -332,6 +332,25 @@ until you move the slider or type a share. Applying a look whose Largest dot is 
 share in its own Largest dot. Dots are opaque unless
 you lower **Dot opacity** in Plot Options, and neither the dots nor the heatmap draw grid lines.
 
+(cell-gene-size-legend-dots)=
+**The size legend's dots.** Three fields of Plot Options ▸ Legend, in Dots, set how the size legend shows its reference
+dots; they act on every size legend of the plot (a one-row section with its own size has its own legend) and change no
+dot of the plot.
+
+- **Size legend dots**: how many, 2 to 10. Empty (the default) draws up to 5, as many as fit, and the empty box shows
+  how many are drawn now. A number asks the legend column for room, taken from the other legends down to what they need
+  (a colour bar stays readable); dots too large for that many lines are drawn smaller ("legend scaled 1:N"), and if the
+  column is still too short, fewer are drawn, the smallest and largest kept.
+- **Size legend spacing**: **Even in value** (the default: equal steps of the value), **Even in area** (equal steps of
+  the dots' area, which the eye compares, so the dots look evenly spaced in size) or **Round values** (multiples of a
+  round step such as 0.2, 0.4, 0.6; the number of dots is then near the one asked for, and the range's ends appear only
+  when they are round themselves).
+- **Size legend orientation**: **Vertical** (the default: a column, labels to the right) or **Horizontal** (a row, the
+  smallest on the left, each label centred under its dot). A row takes less height, leaving more for a colour bar or a
+  strip legend; dots too wide for the column are drawn smaller, then fewer, and **Space (% of width)** widens it.
+
+The three are greyed with "Not drawn in 3D." in 3D and with "The size legend is off." when the size legend is off.
+
 **Ranges.** Colour, size and, in 3D, height each have **Min** and **Max** boxes in one style (colour also has **Center**).
 A box that is not set says "auto" with the value the plot draws, such as "auto (0.12)", so it never looks empty; type a
 number to fix it, or clear the box. The **↺** button beside each scale returns its boxes to auto in one undo step, and
@@ -354,7 +373,7 @@ defaults and sections:
 | 3D (in 3D only) | **Label side**, **Label justification**, **Label rotation** (with **Label angle**) and **Label padding** of the gene and group names; **Bar footprint** (heatmap), **Lighting**, **Axis box**, **Height title** |
 | Dots | **Dot outline color** and **Dot outline width** (a black 0.5 px ring by default; 0 draws none; heatmap cells have none); **Dot opacity**, a slider and a box from 0.1 to 1 (opaque by default), for the dots and the size legend's dots; **Largest dot (% of cell)**, a slider from 10 to 200 and a box that takes up to 1000 (a larger number is set to 1000; unset, the slider stands at 100 and the empty box says what is drawn: the dot fills its cell). Over 100, dots are larger than their cell and overlap their neighbours, and the matrix gets room at its edges so the outer dots are not cut; **Smallest dot (px)**, a slider and a box from 1 to 40 |
 | Sections | **Gap between sections** (0 to 3 cells in steps of 0.25, any fraction is accepted; 0 by default, so sections sit side by side in dots and in a heatmap; in columns, or rows when the axes are swapped); **Show section titles** |
-| Legend | **Space** (the legend column's share of the width; empty lets the figure decide), **Columns** and **Entries, at most** (20) of the strip legends; **Color bar**, **Size legend**, **Strip legend**; **Smallest legend dot (px)** (4 by default: the size legend starts at the value whose dot first reaches this width, so its first entry is clearly visible; the dots in the plot keep their sizes); **Color bar title**, **Size legend title** |
+| Legend | **Space** (the legend column's share of the width; empty lets the figure decide), **Columns** and **Entries, at most** (20) of the strip legends; **Color bar**, **Size legend**, **Strip legend**; **Smallest legend dot (px)** (4 by default: the size legend starts at the value whose dot first reaches this width, so its first entry is clearly visible; the dots in the plot keep their sizes); **Size legend dots**, **Size legend spacing** and **Size legend orientation** ({ref}`the size legend's dots <cell-gene-size-legend-dots>`); **Color bar title**, **Size legend title** |
 | Totals | **Cells per group** (a bar along the group axis); **Color strips**: **Factors** (the default), **Group** or **None** |
 | Margins | Room added on each side, in px, to the room the labels take |
 | Export | **PNG**, **SVG** (not in 3D), **JPEG**, **WEBP**, **Copy** (the image to the clipboard); **Width** and **Height** (empty: the size on screen), **2x resolution**; **Download CSV** |

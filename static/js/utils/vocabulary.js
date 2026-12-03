@@ -310,6 +310,14 @@ const cellGene = Object.freeze({
         legendDotMin: 'Smallest legend dot (px)',
         notIn3d: 'Not drawn in 3D.',
         legendDotMinHelp: 'The size legend starts at the value whose dot is this wide, so its first entry is clearly visible. The dots in the plot keep their sizes.',
+        /** Plot Options ▸ Legend: the size legend's dots (design cellgene-box-legend-083 B.2). */
+        sizeCount: 'Size legend dots',
+        sizeCountHelp: 'How many dots the size legend shows. Empty: up to 5, as many as fit. Fewer are drawn when the legend has no room for them.',
+        sizeSpacing: 'Size legend spacing',
+        sizeSpacingChoice: Object.freeze({ value: 'Even in value', area: 'Even in area', round: 'Round values' }),
+        sizeSpacingHelp: 'Even in value: equal steps of the value. Even in area: equal steps of the dots\' area. Round values: values such as 0.2, 0.4, 0.6; the number of dots is then approximate.',
+        sizeOrientation: 'Size legend orientation',
+        sizeOrientationChoice: Object.freeze({ vertical: 'Vertical', horizontal: 'Horizontal' }),
         /** Largest dot's help: past the slider's end a share is typed, up to a ceiling. */
         largestDotHelp: (slider, ceiling) => `Over ${slider}%, type the share; values over ${ceiling}% are set to ${ceiling}%.`,
         /** Largest dot of a link saved before the dots filled their cells: its px, until the slider is moved. */

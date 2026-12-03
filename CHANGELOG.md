@@ -8,6 +8,8 @@ with the release after it. Older releases are listed on
 
 ## Unreleased
 
+- **The Cell-Gene Plot's size legend: how many dots, how they are spaced, a column or a row.** Plot Options ▸ Legend has **Size legend dots** (2 to 10; empty draws up to 5, as many as fit), **Size legend spacing** (**Even in value**, as before, **Even in area**, or **Round values** such as 0.2, 0.4, 0.6) and **Size legend orientation** (**Vertical** or **Horizontal**, a row with each label under its dot). The dots of the plot do not change, and a plot without these settings draws its legend as before.
+
 - **Box and Violin draw plots that Dots and Heatmap refuse as too large.** Above the matrix limit the server makes the boxes from the groups' moments, so a plot of thousands of genes or groups draws as boxes with the same numbers as a small one; a box per group is no longer bounded by the genes of a section, but by `box_values` (groups × rows), and over it the plot says so and offers to show a section as one row or to remove one. In that tier a change of the statistic, the layer or Scale reads again, and Cluster and Points: All values are greyed with their reason.
 
 - **See what is in a saved panel set before loading it.** Click an icon on the card of a panel set (the opener's list, or the last-session card) and a list of the set's panels opens, that panel's details open: its type, its inputs (a plot's colour names the grouping it uses), the settings that differ from the default, and whether it was open or closed in the set. Nothing is loaded and nothing is restored by looking. Enter or Space on the strip opens the same list from the keyboard. The Load Panel Set dialog's cards do the same, and Escape closes the list before it closes the dialog.
