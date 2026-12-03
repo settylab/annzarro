@@ -82,14 +82,6 @@ def _page(server, browser, name):
     page, seen = _open(browser, base, ".panel-type-option[data-type='cell-plot']")
     strip = f"{STRIP.format(name=name)}[data-set-panels]"
     page.wait_for_selector(strip, timeout=30000)
-    # the opener draws its list again while the page settles (a card drawn again closes a pop-over opened on the old one): wait it out
-    for _ in range(8):
-        page.evaluate("(s) => { window.__strip = document.querySelector(s); }", strip)
-        try:
-            waits.expect_stays(lambda: page.evaluate("() => !!window.__strip && window.__strip.isConnected"), "the card is not drawn again", page=page, seconds=1.2)
-            break
-        except AssertionError:
-            page.wait_for_selector(strip, timeout=30000)
     return page, seen
 
 
@@ -101,6 +93,7 @@ def test_a_click_on_an_icon_lists_the_panels_with_that_one_open_and_asks_for_not
     _three("p1-three")
     page, seen = _page(server, browser, "p1-three")
     try:
+        page.wait_for_load_state("networkidle")      # the page's own startup requests are over: what follows is the click's
         calls = []
         # the page's own dataset-info read is not the click's: any other call to the API is
         page.on("request", lambda r: calls.append(r.url) if "/api/v1/" in r.url and "/datasets/info" not in r.url else None)
@@ -122,6 +115,21 @@ def test_a_click_on_an_icon_lists_the_panels_with_that_one_open_and_asks_for_not
         except AssertionError:
             raise AssertionError(f"requests after the click: {calls}")
         _quiet(page, seen)
+    finally:
+        page.close()
+
+
+def test_a_list_opened_at_once_after_load_stays_open_while_the_page_settles(server, browser):
+    """The opener asks for its saved sets again whenever panels change; a card that is not different is not drawn again."""
+    _three("p1-at-once")
+    page, seen = _page(server, browser, "p1-at-once")
+    try:
+        page.click(f"{STRIP.format(name='p1-at-once')} > i[data-panel-index='1']")
+        page.wait_for_selector(POP)
+        # the page goes on settling (the dataset's panels, the chooser): asking again for the sets must not close the list
+        page.evaluate("() => window.PanelManager.updateSourcePanelSelection()")
+        waits.expect_stays(lambda: page.locator(POP).count() == 1 and page.locator(f"{POP} .pe-saved-row").count() == 3,
+                           "the list stays open", page=page, seconds=2.0)
     finally:
         page.close()
 

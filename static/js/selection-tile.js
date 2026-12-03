@@ -912,11 +912,15 @@ export class SelectionTile {
       // Check if preview functions are loaded
       const previewsAvailable = window._loadAllSessionPreviews && window._updatePanelPreview;
       
-      // Show loading state
-      list.innerHTML = '<div class="no-sessions">Loading sessions...</div>';
+      // Show loading state, unless the list is drawn already: it stays as it is until the answer says it changed
+      if (!list.dataset.sessionsSig) list.innerHTML = '<div class="no-sessions">Loading sessions...</div>';
       
       // Get sessions list
       sessionManager.listSessions().then(sessions => {
+        // the same sessions as drawn: leave the cards (and a pop-over opened on one) alone. This runs whenever the panels change.
+        const sig = JSON.stringify(sessions || [], (key, value) => (key === 'panelConfigs' || key === 'view' ? undefined : value));
+        if (sessions && sessions.length > 0 && list.dataset.sessionsSig === sig && list.querySelector('.session-item')) return;
+        list.dataset.sessionsSig = sessions && sessions.length > 0 ? sig : '';
         if (sessions && sessions.length > 0) {
           list.innerHTML = '';
           
@@ -946,6 +950,7 @@ export class SelectionTile {
         }
       }).catch(error => {
         console.error('Error loading panel sets:', error);
+        list.dataset.sessionsSig = '';
         list.innerHTML = '<div class="no-sessions">Error loading panel sets</div>';
       });
     }
