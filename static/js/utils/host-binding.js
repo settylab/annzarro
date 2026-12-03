@@ -23,6 +23,7 @@
  */
 import { worstNotice, paintNotice, paintStripProgress, progressBar, barAfterS, withTry, paintUnasked } from './source-notices.js';
 import { askPolicy } from './ask-policy.js';
+import { VOCABULARY } from './vocabulary.js';
 import { actions } from './source-actions.js';
 
 /** The axes a source can be an x, y or z of; their notice may block the plot (a placeholder instead of a drawing). */
@@ -208,17 +209,22 @@ actions.routeBy((host) => { const shown = painter.shownOf(host); return shown ? 
 /** host -> {visible, observer, listeners: Set<() => void>}: one observer per host, whichever providers ask. */
 const SEEN = new WeakMap();
 
-/** Whether a host is on screen (true until an observer says otherwise, and where there is none). */
+/**
+ * Whether a host is on screen: what its observer last reported, false until it first reports (a plot is not asked for
+ * before the page knows it is seen, or an off-screen plot would be computed at its first pump), and true where there is no
+ * observer.
+ */
 export function isVisible(host) {
     if (!host || !host.isConnected) return false;
     const seen = SEEN.get(host);
     return !seen || seen.visible !== false;
 }
 
-function watchVisibility(host, listener) {
+// export-unused-ok: the visibility test drives it with a fake observer
+export function watchVisibility(host, listener) {
     let seen = SEEN.get(host);
     if (!seen) {
-        seen = { visible: true, observer: null, listeners: new Set() };
+        seen = { visible: typeof IntersectionObserver === 'undefined', observer: null, listeners: new Set() };
         SEEN.set(host, seen);
         if (typeof IntersectionObserver !== 'undefined') {
             seen.observer = new IntersectionObserver((entries) => {
@@ -289,6 +295,17 @@ export function createHostBinding({ id, open, matches, describe, stillUsed = () 
     /** hosts with a paint or a refresh due */
     const due = new WeakMap();
 
+    /** One listener per host: the provider's own, and a repaint (the notice of a plot that waits for the screen changes with it). */
+    const seenListeners = new WeakMap();
+    function onSeen(host) {
+        let fn = seenListeners.get(host);
+        if (!fn) {
+            fn = () => { visibilityChanged(); schedulePaint(host); };
+            seenListeners.set(host, fn);
+        }
+        return fn;
+    }
+
     const roleWord = (role) => (role === 'color' ? 'colour' : (isHover(role) ? 'hover' : role));
 
     function recordsOf(host) {
@@ -300,8 +317,22 @@ export function createHostBinding({ id, open, matches, describe, stillUsed = () 
         return map;
     }
 
-    function noticeOf(rec) {
+    /**
+     * What a plot that waits only for its own place on the page says: the page asks for nothing for a plot that is not on
+     * screen (utils/derived-store.js: a job none of whose dependants is visible waits), so "waiting for the server" would be
+     * untrue and there is nothing to cancel. It proceeds when the plot is scrolled into view.
+     */
+    function offScreenNotice() {
+        const text = VOCABULARY.progress.offScreen;
+        return { state: 'queued', severity: 'notice', tag: { text: VOCABULARY.progress.offScreenTag, title: text }, headline: text,
+            text: '', actions: [], blocksAxis: false };
+    }
+
+    function noticeOf(rec, host) {
         const snap = rec.handle.read();
+        if (host && snap && ['idle', 'estimating', 'queued'].includes(snap.state) && !isVisible(host)) {
+            return { role: rec.role, snap, notice: rec.quiet ? null : offScreenNotice(), rec, ...(rec.quiet ? { quiet: offScreenNotice() } : {}) };
+        }
         // while a load waits for a value that is only pending, nothing is said over the plot: it keeps what it shows and
         // its loading pill speaks, and after 10 s a bar in its strip (the painter's)
         const notice = withTry(snap, describe(snap, { role: roleWord(rec.role), sharers: rec.handle.sharers(), consumer: rec.consumer }));
@@ -336,7 +367,7 @@ export function createHostBinding({ id, open, matches, describe, stillUsed = () 
         for (const wake of rec.waiters.splice(0)) wake(true);
         if (!map.size) {
             live.delete(host);
-            unwatchVisibility(host, visibilityChanged);
+            unwatchVisibility(host, onSeen(host));
         }
         paint(host);
     }
@@ -369,10 +400,16 @@ export function createHostBinding({ id, open, matches, describe, stillUsed = () 
         if (!rec) {
             rec = { role, setting, panelId: panelIdOf(host), drawnKey: undefined, quiet: false, waiters: [], handle: null };
             const mine = rec;
-            Object.assign(rec, open(host, role, setting, (snap) => changed(host, mine, snap)));
+            // watched before the first job is asked for: until the observer reports, the host is not seen
+            watchVisibility(host, onSeen(host));
+            try {
+                Object.assign(rec, open(host, role, setting, (snap) => changed(host, mine, snap)));
+            } catch (error) {
+                if (!map.size) unwatchVisibility(host, onSeen(host));
+                throw error;
+            }
             map.set(role, rec);
             live.add(host);
-            watchVisibility(host, visibilityChanged);
         }
         rec.setting = setting;
         return rec;
@@ -427,7 +464,7 @@ export function createHostBinding({ id, open, matches, describe, stillUsed = () 
         id,
         entries: (host) => {
             const map = HOSTS.get(host);
-            return map ? [...map.values()].filter(r => !isHover(r.role)).map(noticeOf) : [];
+            return map ? [...map.values()].filter(r => !isHover(r.role)).map((r) => noticeOf(r, host)) : [];
         },
         placeholder: placeholder || undefined
     });
