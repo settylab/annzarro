@@ -1136,6 +1136,9 @@ def test_the_source_menus_take_the_signature_on_x_and_y(page, served):
     cfg = page.evaluate("() => window.PanelManager.getPanel('cell-plot-C').getConfig()")
     assert cfg["x"]["key"] == SIG and cfg["y"]["key"] == SIG and cfg["x"]["column"] == "zscore_mean"
     _ready_plot(page)
+    # the plot has points before the score's compute call has been sent (it is drawn from the first axis alone first):
+    # wait for the call, then assert the whole list
+    until(page, "() => window.__scoreCalls.some(c => c.kind === 'compute')")
     assert [c["kind"] for c in _calls(page)] == ["estimate", "compute"]
 
 
