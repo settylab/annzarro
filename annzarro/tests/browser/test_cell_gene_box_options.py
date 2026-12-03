@@ -236,3 +236,89 @@ def test_a_violin_has_no_log_scale_and_says_why(page, served):
     _open_values(page)
     assert page.is_disabled(LOG)
     assert "use Box for a log axis" in page.inner_text(LOG_WHY)
+
+
+# ------------------------------------------------------------------ Box extras (0.8.3): a reference line, print medians, a mean marker
+
+REF = f"{VALUES} [data-option='valueRef']"
+MEDIANS = f"{VALUES} [data-option='printMedians']"
+
+
+def _stored(page, key):
+    return page.evaluate("([id, k]) => window.PanelManager.getPanel(id).getConfig()[k]", [P, key])
+
+
+def test_a_reference_line_is_set_in_values_drawn_and_stored_only_when_set(page, served):
+    _open_box(page, served)
+    _open_values(page)
+    assert page.is_visible(REF) and _stored(page, "valueRef") is None
+    page.fill(REF, "0")
+    page.press(REF, "Enter")
+    _redrawn(page, "(p) => (p.layout.shapes || []).length === 1 && p.layout.shapes[0].y0 === 0 && p.layout.shapes[0].line.dash === 'dash'")
+    assert _stored(page, "valueRef") == 0
+    page.fill(REF, "")
+    page.press(REF, "Enter")
+    _redrawn(page, "(p) => !(p.layout.shapes || []).length")
+    assert _stored(page, "valueRef") is None
+
+
+def test_a_link_with_a_reference_line_draws_it_and_shows_it_in_values(page, served):
+    _open_box(page, served, valueRef=1.5)
+    _redrawn(page, "(p) => (p.layout.shapes || []).length === 1 && p.layout.shapes[0].y0 === 1.5")
+    _open_values(page)
+    assert page.input_value(REF) == "1.5"
+
+
+def test_the_reference_line_is_vertical_with_swap(page, served):
+    _open_box(page, served, valueRef=1, swap=True)
+    _redrawn(page, "(p) => (p.layout.shapes || []).length === 1 && p.layout.shapes[0].x0 === 1 && p.layout.shapes[0].yref === 'paper'")
+
+
+def test_print_medians_is_a_check_in_values_a_link_restores_and_an_off_one_stores_nothing(page, served):
+    _open_box(page, served)
+    _open_values(page)
+    assert not page.is_checked(MEDIANS)
+    page.check(MEDIANS)
+    _redrawn(page, "(p) => p.data.some((t) => t.name === 'median labels')")
+    assert _stored(page, "printMedians") is True
+    page.uncheck(MEDIANS)
+    _redrawn(page, "(p) => !p.data.some((t) => t.name === 'median labels')")
+    assert _stored(page, "printMedians") is None
+    _open_box(page, served, printMedians=True)
+    _redrawn(page, "(p) => p.data.some((t) => t.name === 'median labels' && t.y.length === 4)")
+    _open_values(page)
+    assert page.is_checked(MEDIANS)
+
+
+def test_the_extras_are_not_offered_in_dots(page, served):
+    configs = {P: _plot(cellAxis={"type": "obs", "key": "cell_type"}, sections=[{"source": S1, "rows": "genes"}], mode="dots"), S1: _sig(S1, "Markers", GENES[0:N_GENES])}
+    _open(page, served, configs, open_ids=(P, S1))
+    _drawn(page)
+    _open_values(page)
+    assert not page.is_visible(REF) and not page.is_visible(MEDIANS)
+
+
+def test_the_mean_marker_is_in_the_boxes_section_a_link_restores_it_and_off_stores_nothing(page, served):
+    _open_box(page, served)
+    _open_options(page)
+    _section(page, "panel:box")
+    mean = _option("boxMean")
+    assert page.is_visible(mean) and not page.is_checked(mean)
+    page.check(mean)
+    _redrawn(page, "(p) => p.data.some((t) => t.name === 'means' && t.y.length === 4)")
+    assert _config(page)["box"] == {"mean": True}
+    page.uncheck(mean)
+    _redrawn(page, "(p) => !p.data.some((t) => t.name === 'means')")
+    assert "box" not in _config(page)
+    _open_box(page, served, box={"mean": True})
+    _redrawn(page, "(p) => p.data.some((t) => t.name === 'means')")
+    _open_box(page, served, mode="violin", box={"mean": True})
+    _redrawn(page, "(p) => p.data.some((t) => t.name === 'means')")
+
+
+def test_a_reset_of_the_value_axis_clears_the_reference_line_and_the_medians(page, served):
+    _open_box(page, served, valueRef=2, printMedians=True)
+    _open_values(page)
+    page.click(f"{VALUES} .cgene-color-reset")
+    _redrawn(page, "(p) => !(p.layout.shapes || []).length && !p.data.some((t) => t.name === 'median labels')")
+    assert _stored(page, "valueRef") is None and _stored(page, "printMedians") is None

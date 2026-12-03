@@ -77,6 +77,13 @@ function moveToDrawOrder(gd, byId, ids, rank, Plotly) {
 }
 
 /**
+ * Whether a large plot is drawn again after a reorder, for its drawing order (the grouping's top group drawn on top, operator
+ * 0.8.2). Its legend takes the order in place at once either way. true: the drawing order follows in a full draw (lead,
+ * 2026-12-02, option 1); false: it follows at the plot's next full draw (option 2, asked of the operator).
+ */
+export const LARGE_REORDER_REDRAWS = true;
+
+/**
  * Bring the figure to `after`. Nothing is touched unless every change can be made (checked first).
  * @param {Object} gd - the graph div: `data` is what is drawn
  * @param {Object} before - `lookOf` of what it was drawn from
@@ -84,11 +91,15 @@ function moveToDrawOrder(gd, byId, ids, rank, Plotly) {
  * @param {{restyle: Function}} Plotly
  * @returns {boolean} whether the figure now shows `after`; false: nothing was changed, draw it again
  */
-export function applyGroupingLook(gd, before, after, Plotly) {
+export function applyGroupingLook(gd, before, after, Plotly, { large = false } = {}) {
     const diff = lookDiff(before, after);
     // other groups, a group turned off or on (its cells are left out of the points), the title (the legend's and an axis') and
     // past one trace a group (color groups: a group's own color and name are not drawn): drawn again
     if (!diff || diff.off || diff.title || !gd || !Array.isArray(gd.data) || before.ids.length > GROUP_COLOURS) return false;
+    // a large plot (large-plot.js): each group's points in chunks of under 100,000, a legend entry of its own, no hover text, its
+    // names as given. Its traces are not moved on a reorder: a move costs Plotly a calc of every point (as much as a full draw),
+    // so the legend takes the new order here and the drawing order follows with a draw (LARGE_REORDER_REDRAWS)
+    const shown = (name) => (large ? String(name) : plotlyText(name));
     const byId = tracesOf(gd.data);
     const names = []; const colours = []; const ranks = []; const templates = [];
     const touched = (i) => byId.get(before.ids[i]);
@@ -97,15 +108,19 @@ export function applyGroupingLook(gd, before, after, Plotly) {
         const own = touched(i);
         if (!own) continue;
         for (const at of own.points.concat(own.proxy)) {
-            if (gd.data[at].name !== plotlyText(before.names[i])) return false;
+            if (gd.data[at].name !== shown(before.names[i])) return false;
         }
         for (const at of own.points) {
+            if (large) {
+                if (gd.data[at].hovertemplate !== undefined) return false;
+                continue;
+            }
             const was = `<br>${plotlyText(before.names[i])}<extra></extra>`;
             const t = gd.data[at].hovertemplate;
             if (typeof t !== 'string' || !t.endsWith(was)) return false;
             templates.push([at, t.slice(0, t.length - was.length) + `<br>${plotlyText(after.names[i])}<extra></extra>`]);
         }
-        for (const at of own.points.concat(own.proxy)) names.push([at, plotlyText(after.names[i])]);
+        for (const at of own.points.concat(own.proxy)) names.push([at, shown(after.names[i])]);
     }
     for (const i of diff.colours) {
         const own = touched(i);
@@ -131,7 +146,7 @@ export function applyGroupingLook(gd, before, after, Plotly) {
     // single colours go to the regl scene where they can (utils/gl-scene.js): a restyle recomputes every trace
     if (!colours.length || !setGlColors(gd, colours.map(([at]) => at), colours.map(([, v]) => v))) restyle('marker.color', colours);
     restyle('legendrank', ranks);
-    if (diff.rank) moveToDrawOrder(gd, byId, before.ids, after.rank, Plotly);
+    if (diff.rank && !large) moveToDrawOrder(gd, byId, before.ids, after.rank, Plotly);
     return true;
 }
 

@@ -278,7 +278,7 @@ export function presetChanges(name) {
 }
 
 /** The options of the export (size, scale): a preset leaves them alone. */
-const EXPORT_KEYS = Object.freeze(['exportWidth', 'exportHeight', 'scaleExport']);
+const EXPORT_KEYS = Object.freeze(['exportWidth', 'exportHeight', 'scaleExport', 'exportTransparent']);
 
 /**
  * Apply a preset to the settings; returns the keys it set. With `base` (the built-in look, as pickStyle gives it) every option of
@@ -307,7 +307,7 @@ export const STYLE_KEYS = Object.freeze([
   'showScaleBar', 'scaleBarCorner', 'scaleBarSize', 'scaleBarUnit',
   'notInTableScale', 'notInTableOpacity', 'notInTableColor',
   'focusedScale', 'focusedOpacity', 'focusedColor', 'focusedNoFill', 'focusedEdgeColor', 'focusedEdgeWidth',
-  'exportWidth', 'exportHeight', 'scaleExport'
+  'exportWidth', 'exportHeight', 'scaleExport', 'exportTransparent'
 ]);
 
 /** The styling of `settings` as a copy; an unset option is listed as null so it unsets on the other side. */
@@ -345,6 +345,8 @@ export function exportOptions(settings) {
   return {
     width: s.exportWidth || EXPORT_DEFAULTS.width,
     height: s.exportHeight || EXPORT_DEFAULTS.height,
-    scale: s.scaleExport === false ? 1 : EXPORT_DEFAULTS.scale
+    scale: s.scaleExport === false ? 1 : EXPORT_DEFAULTS.scale,
+    // only when ticked: an untouched panel's options are what they always were
+    ...(s.exportTransparent === true ? { transparent: true } : {})
   };
 }

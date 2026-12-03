@@ -277,7 +277,7 @@ missing is therefore still numerical.
   Set2, Set3, tab10, tab20, tab20b, tab20c, RetroMetro, DutchField, RiverNights, SpringPastels,
   Tableau10, Plotly). The last group, **From a color map**, is closed until you open it (Enter, Space or a click on its
   heading, which shows how many there are): **Evenly spaced hues** and the continuous colour maps sampled into discrete colours (among them
-  RdBu and viridis), each drawn as a gradient of the colours the plot would use; it opens by itself when your current palette is one of them,
+  RdBu and viridis; the 72 Chroma.js copies of ColorBrewer's names are not listed a second time), each drawn as a gradient of the colours the plot would use; it opens by itself when your current palette is one of them,
   and a link that stores one still draws it. Every row is the same as in the colour map menu: a 12 pixel strip in a 100 pixel
   column, then the name, then one fact on the right (the number of colours of a palette, which is the strip's length at 5 pixels a colour, or
   `any` for one sampled from a map). The colour-blind-checked colours are underlined (the first 10 of the default colours, every colour

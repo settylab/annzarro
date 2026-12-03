@@ -15,7 +15,7 @@ export const LABELS = Object.freeze({
     zeroLines: 'Zero lines', zeroColor: 'Zero line color', zeroWidth: 'Zero line width (px)',
     axisTitles: 'Axis titles', tickLabels: 'Tick labels', tickMarks: 'Tick marks', tickCount: 'Ticks per axis',
     showLegend: 'Show legend', legendPosition: 'Position', legendTitle: 'Title', legendColumns: 'Columns', legendColumnGap: 'Column gap (px)',
-    exportWidth: 'Width (px)', exportHeight: 'Height (px)', export2x: '2x resolution'
+    exportWidth: 'Width (px)', exportHeight: 'Height (px)', export2x: '2x resolution', exportTransparent: 'Transparent background'
 });
 
 /** field id -> concept, where the id is not the concept's own name */

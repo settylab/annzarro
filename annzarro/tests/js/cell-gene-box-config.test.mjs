@@ -81,3 +81,16 @@ test('the panel summary names the arrangement', () => {
     assert.match(text({ mode: 'violin', boxes: 'group_genes' }), /^Violin · one per group · 2 sections/);
     assert.match(text({ mode: 'box', boxes: 'gene_cells' }), /^Box · one per gene, over cells/);
 });
+
+test('box.mean is kept when true, and left out when false (the default) or not allowed', () => {
+    assert.deepEqual(norm({ mode: 'box', box: { mean: true } }).config.box, { mean: true });
+    assert.equal('box' in norm({ mode: 'box', box: { mean: false } }).config, false);
+    const r = norm({ mode: 'box', box: { mean: 'yes' } });
+    assert.equal('box' in r.config, false);
+    assert.equal(r.problems.length, 1);
+    // the Box extras of Values travel as they are written: a number and a switch
+    const v = norm({ mode: 'box', valueRef: 0, printMedians: true }).config;
+    assert.equal(v.valueRef, 0);
+    assert.equal(v.printMedians, true);
+    assert.deepEqual(norm(v).config.valueRef, 0);
+});

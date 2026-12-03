@@ -1244,6 +1244,7 @@ registerCameraExport(async (gd, opts) => {
  */
 export async function copyPlotToClipboard(plotContainer, settings) {
     if (!plotContainer) return;
+    // Copy honours Transparent background like the downloads (operator, 2026-12-03); it is a PNG, which has alpha
     const opts = { ...exportOptions(settings), scale: 1 };
     const copyBtn = document.getElementById(`copy-to-clipboard-${getPanelId(plotContainer)}`);
     const check = exportCheck(plotContainer, opts);

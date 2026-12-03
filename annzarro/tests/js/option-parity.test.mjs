@@ -53,6 +53,7 @@ const ONLY = Object.freeze({
     boxOpacity: { has: CG, row: 'A.6', why: 'Box and Violin fill opacity' },
     boxColor: { has: CG, row: 'A.6', why: 'the color of every box (Group, over genes colors each by its group)' },
     boxInner: { has: CG, row: 'A.6', why: "a violin's inner box" },
+    boxMean: { has: CG, row: 'A.6', why: "a marker at each box's mean" },
     valueTitle: { has: CG, row: 'A.6', why: "the boxes' value axis title" },
     groupLegend: { has: CG, row: 'A.6', why: 'the legend of the groups of Group, over genes' },
     // ---- the same thing under another name or key (row 18)

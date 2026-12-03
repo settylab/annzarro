@@ -240,7 +240,9 @@ export function groupColorsSection({ D, id, recipe, names, set, preview = null, 
     const palette = el('select', { class: 'form-select form-select-sm cgrp-group-palette', id: `cgrp-grouppal-${id}`, aria: { label: 'Palette of the groups' } });
     fillPaletteSelect(palette, groupPalettes(), '');
     const paletteMenu = createPaletteMenu(palette, { mode: 'inline', name: `cgrp-grouppal-${id}`, label: 'Palette of the groups',
-        onPreview: (value) => previewPalette(value), onCancel: () => { if (endPreview) endPreview(); } });
+        onPreview: (value) => previewPalette(value), onCancel: () => { if (endPreview) endPreview(); },
+        // the change event is sent while the list is still open and paint() leaves an open list alone: paint once it has shut
+        onCommit: () => paint() });
     const paletteLabel = el('label', { class: 'az-pop-field__label', for: `${palette.id}-button`, text: VOCABULARY.palette.label });
     const byLine = el('div', { class: 'az-pop-field' },
         el('label', { class: 'az-pop-field__label', for: by.id, text: 'Color groups by' }), el('span', { class: 'az-pop-field__control' }, by));
