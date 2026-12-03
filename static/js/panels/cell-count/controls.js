@@ -34,7 +34,7 @@ import { scaleOptionLabel } from '../../utils/color-scales.js';
 import { listAvailableColormaps } from '../plot-utilities/colors.js';
 import { buildPaletteMenu } from '../../ui/palette-select.js';
 import { createPaletteMenu } from '../../ui/palette-picker.js';
-import { paletteNote } from '../../utils/palettes.js';
+import { paletteNote, isDefaultPalette } from '../../utils/palettes.js';
 import { DEFAULT_COLORSCALE, resolvedScale, scaleFallbackOf } from './colour.js';
 import { createMapStrip, createChips, reverseText } from '../../ui/map-preview.js';
 import { createRangeSlider } from '../../ui/range-slider.js';
@@ -1169,7 +1169,7 @@ export function createControls({ D, id, model, on }) {
         v.paletteSection.details.hidden = !use.palette;
         if (use.palette) {
             // a palette no list has (a link from a newer version) is still shown, as the current choice
-            if (c.palette && ![...v.palette.options].some((o) => o.value === c.palette)) buildPaletteMenu(v.palette, v.palette._paletteModel, c.palette);
+            if (c.palette && !isDefaultPalette(c.palette) && ![...v.palette.options].some((o) => o.value === c.palette)) buildPaletteMenu(v.palette, v.palette._paletteModel, c.palette);
             v.palette.value = c.palette || '';
             v.chips.set(m.levelColours || []);
             const said = paletteNote(c.palette || '', (m.levelColours || []).length, 'Levels');

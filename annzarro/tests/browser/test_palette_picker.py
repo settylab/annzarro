@@ -21,11 +21,16 @@ else:
     playwright = pytest.importorskip("playwright.sync_api")
 
 from annzarro.tests.browser.test_cell_group_plots import by, _plot, _traces  # noqa: E402
-from annzarro.tests.browser.test_cell_grouping_panel import CELL_TYPE, CONDITION, GA, _grouping  # noqa: E402
+from annzarro.tests.browser.test_cell_grouping_panel import CELL_TYPE, CONDITION, GA, _grouping, _url  # noqa: E402
 from annzarro.tests.browser.test_grouping_palettes import (  # noqa: E402,F401  (fixtures and helpers of the grouping harness)
     A, CC, GROUP_NAMES, LEVELS, P, SETTINGS, SETTINGS_BUTTON, SC, TWO, TYPES, UNS, _config, _count_ready, _open, _open_levels,
     _plot_colours, _rgb, _wait_plot, page, served)
 from annzarro.tests.browser.test_memory_guard import until  # noqa: E402
+
+
+def _open_count(page, served, configs):
+    page.goto(_url(served, list(configs), configs))
+    _count_ready(page, SC, "bar")
 
 DEFAULT = "async (n) => (await import('/static/js/utils/palettes.js')).paletteColours('default', n)"
 ROWS = """(root) => Object.fromEntries([...document.querySelectorAll(root + ' [role=option]')].map((o) => {
@@ -179,3 +184,86 @@ def test_the_cell_plot_menu_strips_grouping_colors_and_choice(page, served):
     assert page.inner_text(f"{button} .az-map-picker__name") == "Tol bright"
     until(page, "([s, want]) => { const gd = document.querySelector(s + ' .js-plotly-plot'); return !!gd && want.every((c) => gd.data.some((d) => d.marker && typeof d.marker.color === 'string' && d.marker.color.toLowerCase() === c)); }",
           [f'.tile[data-tile-id="{P}"]', want])
+
+
+# ------------------------------------------------------------------ the default, however it is stored (operator bug, 0.8.3)
+#
+# A menu whose first entry is Default colors lists no separate 'default' entry. A palette stored as 'default' (a Cell or Gene
+# Plot's categoryPalette, a Count Plot's level palette, a factor's or a grouping's palette: what 0.8.3 writes when the default
+# is chosen explicitly, and what a link from a menu that had it holds) used to be appended as an extra last entry named
+# "default" and selected there. It selects the top entry and adds none, whichever way the default is stored.
+
+SNAPSHOT = """([select, button]) => {
+  const s = document.querySelector(select);
+  return {options: [...s.options].map((o) => o.value), value: s.value,
+          button: document.querySelector(button + ' .az-map-picker__name').textContent};
+}"""
+ROW_NAMES = """(listbox) => [...document.querySelectorAll(listbox + ' [role=option]')]
+    .map((o) => [o.querySelector('.az-map-picker__option-name').textContent, o.getAttribute('aria-selected')])"""
+OBS_CONDITION = {"type": "obs", "key": "condition", "column": ""}       # the dataset stores no colors for it: the first entry is Default colors
+
+
+def _assert_default_on_top(page, select, button, listbox, baseline):
+    """The menu with the default stored lists what the one with nothing stored lists, and shows the top entry."""
+    now = page.evaluate(SNAPSHOT, [select, button])
+    assert now["options"] == baseline["options"], ("an entry was added", now["options"], baseline["options"])
+    assert now["value"] == baseline["value"] and now["button"] == baseline["button"] == "Default colors", (now, baseline)
+    page.focus(button)
+    page.keyboard.press("Enter" if button.startswith("#category-palette-button") else "ArrowDown")      # a popover opens on Enter, an inline list on Arrow Down
+    page.wait_for_selector(listbox)
+    rows = page.evaluate(ROW_NAMES, listbox)
+    assert rows[0] == ["Default colors", "true"], rows
+    assert all(name != "default" and sel != "true" for name, sel in rows[1:]), rows
+    assert len(rows) == len(baseline["options"]), (len(rows), baseline["options"])
+    page.keyboard.press("Escape")
+
+
+def test_the_cell_plot_menu_with_the_default_stored_shows_the_top_entry_and_adds_none(page, served):
+    button, select, listbox = f"#category-palette-button-{P}", f"#category-palette-{P}", f'.az-popover[data-popover="palette-{P}"] [role=listbox]'
+    seen = []
+    for stored in ("uns", "default"):
+        configs = {P: _plot(color=OBS_CONDITION, categoryPalette=stored)}
+        page.goto(_url(served, [P], configs))
+        page.wait_for_selector(button)
+        seen.append(page.evaluate(SNAPSHOT, [select, button]))
+    assert seen[0]["options"][0] == "uns" and seen[0]["button"] == "Default colors", seen[0]
+    _assert_default_on_top(page, select, button, listbox, seen[0])
+
+
+def test_the_factor_menu_with_the_default_stored_shows_the_top_entry_and_adds_none(page, served):
+    button, select = f"{LEVELS} .az-palette-menu:has(select.cgrp-palette) .az-map-picker__button", f"{LEVELS} select.cgrp-palette"
+    listbox = f"{LEVELS} .az-palette-menu:has(select.cgrp-palette) [role=listbox]"
+    seen = []
+    for colors in ({}, {"colors": {"palette": "default"}}):
+        _open(page, served, {P: _plot(color=by(GA)), GA: _grouping(partitionings=[{**CONDITION, **colors}])}, (P, GA))
+        _open_levels(page)
+        seen.append(page.evaluate(SNAPSHOT, [select, button]))
+    assert seen[0]["button"] == "Default colors", seen[0]
+    _assert_default_on_top(page, select, button, listbox, seen[0])
+
+
+def test_the_grouping_menu_with_the_default_stored_shows_the_top_entry_and_adds_none(page, served):
+    button, select = f"{SETTINGS} .az-palette-menu:has(select.cgrp-group-palette) .az-map-picker__button", f"{SETTINGS} select.cgrp-group-palette"
+    listbox = f"{SETTINGS} .az-palette-menu:has(select.cgrp-group-palette) [role=listbox]"
+    seen = []
+    for colors in ({}, {"colors": {"palette": "default"}}):
+        _open(page, served, {P: _plot(color=by(GA)), GA: _grouping(partitionings=TWO, **colors)}, (P, GA))
+        page.click(SETTINGS_BUTTON)
+        page.wait_for_selector(SETTINGS, state="visible")
+        seen.append(page.evaluate(SNAPSHOT, [select, button]))
+    assert seen[0]["button"] == "Default colors", seen[0]
+    _assert_default_on_top(page, select, button, listbox, seen[0])
+
+
+def test_the_count_plot_menu_with_the_default_stored_shows_the_top_entry_and_adds_none(page, served):
+    button, select = "[data-popover='color'] .az-palette-menu:has(select.ccnt-color-palette) .az-map-picker__button", "[data-popover='color'] select.ccnt-color-palette"
+    listbox = "[data-popover='color'] .az-palette-menu:has(select.ccnt-color-palette) [role=listbox]"
+    seen = []
+    for color in ({}, {"color": {"palette": "default"}}):
+        configs = {CC: {"id": CC, "title": "Count 1", "version": 1, "mode": "bar", "x": CELL_TYPE, "split": CONDITION, **color}}
+        _open_count(page, served, configs)
+        page.click(f"{SC} .ccnt-color-btn")
+        page.wait_for_selector(button)
+        seen.append(page.evaluate(SNAPSHOT, [select, button]))
+    assert seen[0]["button"] == "Default colors", seen[0]
+    _assert_default_on_top(page, select, button, listbox, seen[0])

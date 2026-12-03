@@ -160,3 +160,30 @@ test('the words of a strip: the count column and the accessible name', () => {
     assert.equal(W.moreText(10), '+10');
     assert.equal(W.legend, 'Underlined colors are colorblind-checked.');
 });
+
+// ------------------------------------------------------------------------------- the default, however it is stored
+
+const { isDefaultPalette } = await import('../../../static/js/utils/palettes.js');
+
+test('the default stored as nothing, "" or "default" is the top entry of a menu that starts with Default colors: no entry is added', () => {
+    for (const model of [{ first: 'default', firstValue: '' }, { first: 'default', firstValue: 'uns' }, { binned: true, firstValue: '', continuous: ['plasma'] }]) {
+        const base = paletteOptions(model);
+        for (const stored of [undefined, '', 'default']) {
+            const entries = paletteOptions({ ...model, current: stored });
+            assert.deepEqual(entries.map((e) => e.value), base.map((e) => e.value), `${JSON.stringify(model)} with ${JSON.stringify(stored)}`);
+        }
+    }
+});
+
+test('where the first entry is Dataset or Grouping colors the explicit Default entry is the one "default" selects, and none is added', () => {
+    for (const first of ['dataset', 'grouping']) {
+        const base = paletteOptions({ first, firstValue: '' }).map((e) => e.value);
+        assert.deepEqual(paletteOptions({ first, firstValue: '', current: 'default' }).map((e) => e.value), base);
+        assert.equal(base.filter((v) => v === 'default').length, 1);
+    }
+});
+
+test('a palette no list has is still added as the current choice; isDefaultPalette says which stored values mean the default', () => {
+    assert.equal(paletteOptions({ first: 'default', firstValue: '', current: 'from-the-future' }).at(-1).value, 'from-the-future');
+    assert.deepEqual([undefined, '', 'default', 'classic', 'uns'].map(isDefaultPalette), [true, true, true, false, false]);
+});

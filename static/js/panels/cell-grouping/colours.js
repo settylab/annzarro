@@ -5,7 +5,7 @@
  * recipe fields. Every change is one undo step of the panel, made by the caller, and asks nothing of the server.
  */
 import { listAvailableColormaps } from '../plot-utilities/colors.js';
-import { paletteOptions, paletteNote } from '../../utils/palettes.js';
+import { paletteOptions, paletteNote, isDefaultPalette } from '../../utils/palettes.js';
 import { fillPaletteSelect } from '../../ui/palette-select.js';
 import { createPaletteMenu } from '../../ui/palette-picker.js';
 import { VOCABULARY } from '../../utils/vocabulary.js';
@@ -247,7 +247,7 @@ export function groupColorsSection({ D, id, recipe, names, set }) {
             by.value = k;
         }
         const stored = (r.colors && r.colors.palette) || '';
-        if (stored && ![...palette.options].some((o) => o.value === stored)) fillPaletteSelect(palette, groupPalettes(stored), stored);
+        if (stored && !isDefaultPalette(stored) && ![...palette.options].some((o) => o.value === stored)) fillPaletteSelect(palette, groupPalettes(stored), stored);
         palette.value = stored;
         palette.disabled = by.value !== 'own';
     }

@@ -8,7 +8,7 @@
  * What a strip shows comes from `paletteStrip` (utils/palettes.js); this file paints it and builds the items.
  */
 import { createStripPicker } from './strip-picker.js';
-import { paletteStrip } from '../utils/palettes.js';
+import { paletteStrip, isDefaultPalette } from '../utils/palettes.js';
 import { scaleStops, scaleGradient } from '../utils/color-scales.js';
 import { discreteColours } from '../panels/plot-utilities/colors.js';
 import { VOCABULARY } from '../utils/vocabulary.js';
@@ -147,6 +147,8 @@ export function createPaletteMenu(select, { mode = 'inline', name = 'palette-pic
         get() { return nativeValue.get.call(this); },
         set(v) {
             nativeValue.set.call(this, v);
+            // the default stored as 'default' or '' in a menu whose top entry is Default colors: that entry is the choice
+            if (this.selectedIndex < 0 && isDefaultPalette(v) && this.options.length) this.selectedIndex = 0;
             if (busy) return;
             busy = true;
             try { picker.set({ value: nativeValue.get.call(this) }); } finally { busy = false; }

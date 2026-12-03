@@ -184,7 +184,7 @@ export function paletteOptions({ first, firstValue, binned = false, discrete = [
     if (binned) {
         add(null, firstValue, PALETTE_WORDS.binned, undefined, 'sampled');
         for (const name of continuous) if (name !== 'viridis') add(null, name, name, undefined, 'sampled');
-        return withCurrent(out, known, current);
+        return withCurrent(out, known, current, true);
     }
     if (first === 'dataset') add(null, firstValue, PALETTE_WORDS.datasetColours, PALETTE_WORDS.datasetTitle(of.key), 'dataset');
     else if (first === 'grouping') add(null, firstValue, PALETTE_WORDS.groupingColours, PALETTE_WORDS.groupingTitle(of.title), 'grouping');
@@ -197,11 +197,23 @@ export function paletteOptions({ first, firstValue, binned = false, discrete = [
     if (hue) add(PALETTE_WORDS.moreHeading, 'hue', PALETTE_WORDS.hue, undefined, 'sampled');
     for (const name of discrete) add(PALETTE_WORDS.moreHeading, name, name, undefined, 'stock');
     for (const name of [...continuous, ...chroma]) add(PALETTE_WORDS.moreHeading, name, name, undefined, 'sampled');
-    return withCurrent(out, known, current);
+    return withCurrent(out, known, current, first === 'default');
 }
 
-/** A stored palette that no list has is still shown, as the current choice. */
-function withCurrent(out, known, current) {
+/**
+ * Whether a stored palette means "the default colors": nothing stored, or the id 'default' (what a menu with an explicit
+ * Default entry stores, and what a link may hold for a menu without one).
+ */
+export function isDefaultPalette(id) {
+    return !id || id === EXPLICIT_DEFAULT;
+}
+
+/**
+ * A stored palette that no list has is still shown, as the current choice. The default, however it is stored, is the top
+ * entry of a menu whose first option is Default colors (`firstIsDefault`): no entry is added for it.
+ */
+function withCurrent(out, known, current, firstIsDefault = false) {
+    if (firstIsDefault && isDefaultPalette(current)) return out;
     if (current && !known.has(current)) out.push({ value: current, text: current, title: PALETTE_WORDS.notes.unknown(current), group: null, kind: 'unknown' });
     return out;
 }
