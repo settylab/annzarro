@@ -92,7 +92,9 @@ const COMMON_FIELDS = Object.freeze(([
     { id: 'axisLines', section: 'axes', type: 'check', path: 'look.axisLines', label: 'Axis lines', dflt: false },
     { id: 'axisColor', section: 'axes', type: 'color', path: 'look.axisColor', label: 'Axis color', dflt: null },
     { id: 'axisWidth', section: 'axes', type: 'number', path: 'look.axisWidth', label: 'Axis line width (px)', dflt: 1, min: 0.25, max: 6, step: 0.25 },
-    { id: 'tickMarks', section: 'axes', type: 'check', path: 'look.tickMarks', label: 'Tick marks', dflt: false },
+    // the Cell-Gene Plot's 2D axes have always drawn their tick marks and its 3D scene never did: unset, the box shows what the view on screen draws (`shown`), and a choice of the user wins in both
+    { id: 'tickMarks', section: 'axes', type: 'check', path: 'look.tickMarks', label: 'Tick marks', dflt: { 'cell-gene': null, 'cell-count': false },
+      shown: (c, env) => !drawnIn3d(c, env) },
     // the Cell-Gene Plot's 2D axes carry no title, no zero line and no tick count: those three are shown in 3D only
     { id: 'axisTitles', section: 'axes', type: 'check', path: 'look.axisTitles', label: 'Axis titles', dflt: true, when: scene3dOnForCellGene },
     { id: 'tickLabels', section: 'axes', type: 'check', path: 'look.tickLabels', label: 'Tick labels', dflt: true },

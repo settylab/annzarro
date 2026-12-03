@@ -354,9 +354,11 @@ export function figureOf(c, patch = {}) {
 /** What a field's non-default value is, for a "does it act" probe. `special` maps a field id to a value (a cap of 1 entry shows). */
 // sizeSpacing: Round values, since Even in area equals Even in value when a short slot holds only the two ends (it acts with more dots)
 const SPECIAL = Object.freeze({ legendMax: 1, tickCount: 12, legendSpace: 30, titleSize: 30, legendColumns: 2, legendColumnGap: 60, sizeSpacing: 'round' });
-export function altValue(field, kind, config) {
-    // a value other than the one the configuration holds now (its default, or what a preset set)
-    const d = config && typeof config === 'object' ? readField(config, field, kind) : defaultOf(field, kind, config);
+export function altValue(field, kind, config, env) {
+    // a value other than the one the configuration holds now (its default, or what a preset set); a control whose unset value is what the
+    // view on screen draws (`shown`, Tick marks) is flipped from that
+    let d = config && typeof config === 'object' ? readField(config, field, kind) : defaultOf(field, kind, config);
+    if (d === null && field.type === 'check' && typeof field.shown === 'function') d = !!field.shown(config || {}, env || {});
     if (field.id in SPECIAL) return SPECIAL[field.id] === d ? field.max : SPECIAL[field.id];
     if (field.type === 'check') return !d;
     if (field.type === 'color') return d === '#123456' ? '#654321' : '#123456';

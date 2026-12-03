@@ -35,7 +35,11 @@ export function axisLook(style, { kind, scene = false, dim = 'x', axis = {} }) {
             out.linewidth = s.axisWidth;
             if (s.axisColor) out.linecolor = s.axisColor;
         }
-        if (s.tickMarks) {
+        if (kind === 'cell-gene') {
+            // the builder's axes carry a tick colour, which makes Plotly draw the ticks: on is what it draws, so only off adds anything
+            if (s.tickMarks === false) out.ticks = '';
+            else if (s.axisColor) out.tickcolor = s.axisColor;
+        } else if (s.tickMarks) {
             out.ticks = 'outside';
             if (s.axisColor) out.tickcolor = s.axisColor;
         }

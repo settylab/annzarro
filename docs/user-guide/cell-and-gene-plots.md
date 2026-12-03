@@ -84,8 +84,9 @@ area, so it looks as dense as the screen. In a 2D plot it also follows the zoom:
 pan has settled, the count is the points inside the view, so a close view of a dense
 region gets larger, more opaque points; Reset axes (or a double click) goes back to the
 value for every point drawn. In a 3D plot the automatic size follows the area as in 2D, and the automatic opacity is always 1: below 1,
-Plotly draws 3D points out of depth order (far points over near ones). An opacity you choose is
-kept in 3D as well; its tooltip warns about the drawing order. Moving a slider or typing a value
+overlapping 3D points blend in drawing order, not by depth, so a far group can show over a near one after you rotate
+the plot. Opacity 1 is recommended for dense 3D clouds. This is a limit of the way Plotly.js draws translucent 3D points;
+AnnZarro does not re-sort them. An opacity you choose is kept in 3D as well; its tooltip says the same. Moving a slider or typing a value
 sets it; it then stays
 as set, in saved panel sets and links too. The **auto** button beside each box is highlighted
 while its value is automatic; click it to make that value automatic again.
