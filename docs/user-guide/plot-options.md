@@ -162,7 +162,7 @@ In the order of the pop-over:
   scale bar and in large-plot mode, is part of an export, and is kept in sessions, share links
   and panel sets. A link made before this option opens unflipped. It is a view setting, not a
   look: **Apply to other plots**, the presets and the session default do not copy or reset it.
-  The switches are greyed out in a 3D plot. A line drawn with the table's Line filter
+  A line drawn with the table's Line filter
   ({doc}`tables-and-filters`) filters the side you see, so it works on a flipped plot.
 - **Scale bar** (off by default) draws a bar with a label such as `200` in a corner of the plot.
   The length is the round number (1, 2 or 5 times a power of ten) of coordinate units nearest a
