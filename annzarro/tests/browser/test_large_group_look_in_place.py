@@ -150,3 +150,28 @@ def test_a_look_change_while_a_large_draw_is_in_flight_ends_in_one_draw(page, la
     live = page.evaluate(SIG_JS, C)
     assert _fresh(page, large_served, order={"by": "name", "reverse": True},
                   groupOverrides=[{"name": "NK cell", "key": NK, "label": "Natural killer"}]) == live
+
+
+LEGEND_ORDER = """(t) => { const gd = document.querySelector(t + ' .js-plotly-plot');
+    return gd.data.filter((d) => d.showlegend !== false && d.legendgroup && d.legendrank < 1000).sort((a, b) => a.legendrank - b.legendrank).map((d) => d.name); }"""
+
+
+def test_a_reorder_shows_in_the_legend_at_once_and_the_drawing_order_follows_in_one_draw(page, large_served):
+    """Option 1 (lead, 2026-12-02; grouping-look.js LARGE_REORDER_REDRAWS): moving a large plot's traces costs Plotly as much as a
+    draw, so the legend takes the order in place, and one full draw puts the grouping's top group on top."""
+    _open_large(page, large_served, order={"by": "name"})
+    assert page.evaluate(LEGEND_ORDER, C) == sorted(TYPES)
+    draws = _draws(page)
+    page.evaluate("() => { window.__annzarroLargeDrawsHeld = 0; window.__annzarroHoldLargeDraw = new Promise((r) => { window.__releaseLargeDraw = r; }); }")
+    _update(page, {"order": {"by": "name", "reverse": True}})
+    until(page, "() => window.__annzarroLargeDrawsHeld === 1", None)
+    # the draw is held: the legend already lists the new order, on the figure drawn before
+    assert page.evaluate(LEGEND_ORDER, C) == sorted(TYPES, reverse=True)
+    assert _draws(page) == draws
+    page.evaluate("() => { const r = window.__releaseLargeDraw; window.__annzarroHoldLargeDraw = null; r(); }")
+    until(page, "([n]) => window.__largeDraws === n", [draws + 1])
+    waits.expect_stays(lambda: _draws(page) == draws + 1, "one full draw, for the drawing order", page=page, seconds=1.0)
+    points = page.evaluate("(t) => document.querySelector(t + ' .js-plotly-plot').data.filter((d) => d.showlegend === false && d.legendgroup && d.name !== 'Not in any group').map((d) => d.name)", C)
+    assert points[-1] == sorted(TYPES, reverse=True)[0], "the grouping's top group is drawn last (on top)"
+    live = page.evaluate(SIG_JS, C)
+    assert _fresh(page, large_served, order={"by": "name", "reverse": True}) == live
