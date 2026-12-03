@@ -57,6 +57,18 @@ function plotOf(counts, k = 3) {
     return { mode: 'venn', universe, inNone: 100, sets, regions, shown: regions.map((_, i) => i), hidden: { regions: 0, cells: 0, share: 0 }, options: null, color: null };
 }
 const circlesOf = (fig) => fig.layout.shapes.filter(s => s.type === 'circle');
+/** Whether a point is inside a drawn set shape: a circle, or an ellipse's path (V2), by a ray count. */
+function insideShape(shape, x, y) {
+    if (shape.type === 'circle') return Math.hypot(x - (shape.x0 + shape.x1) / 2, y - (shape.y0 + shape.y1) / 2) < (shape.x1 - shape.x0) / 2;
+    const pts = shape.path.slice(1, -1).split('L').map(p => p.split(',').map(Number));
+    let inside = false;
+    for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+        const [xi, yi] = pts[i], [xj, yj] = pts[j];
+        if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
+    }
+    return inside;
+}
+const setShapes = (fig) => fig.layout.shapes.filter(s => s.type === 'circle' || s.type === 'path');
 const radius = (c) => (c.x1 - c.x0) / 2;
 
 test('the area of two circles that overlap is exact: the lens has the intersection\'s area to 1e-6 relative', () => {
@@ -125,9 +137,9 @@ test('proportional labels sit inside exactly the circles of their region', () =>
     for (const counts of [FIXTURES.lopsided, FIXTURES.gene_sets, FIXTURES.equal_sets]) {
         const plot = plotOf(counts);
         const fig = D.buildFigure(plot, LIGHT, { proportional: true });
-        const cs = circlesOf(fig), t = fig.data[0];
+        const cs = setShapes(fig), t = fig.data[0];
         plot.shown.forEach((ri, n) => {
-            const inside = cs.map(c => (Math.hypot(t.x[n] - (c.x0 + c.x1) / 2, t.y[n] - (c.y0 + c.y1) / 2) < (c.x1 - c.x0) / 2 ? 1 : 0));
+            const inside = cs.map(c => (insideShape(c, t.x[n], t.y[n]) ? 1 : 0));
             assert.deepEqual(inside, [...plot.regions[ri].key], `region ${ri}`);
         });
     }

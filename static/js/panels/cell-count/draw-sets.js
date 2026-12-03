@@ -25,7 +25,7 @@ import { plotlyText } from '../../utils/escape-html.js';
 import { VOCABULARY } from '../../utils/vocabulary.js';
 import { scaleKeys, finiteRange } from './colour.js';
 import { defaultSetColour } from '../../utils/set-colours.js';
-import { eulerLayout, MATCH_AT, APPROX_AT } from '../../utils/venn-euler.js';
+import { eulerLayout, halfExtent, MATCH_AT, APPROX_AT } from '../../utils/venn-euler.js';
 import { shareText } from '../cell-grouping/group-rows.js';
 
 const VENN_MAX_SETS = 3;
@@ -118,6 +118,7 @@ function fitStatement(layout, sets) {
     if (poor) said = F.poor(pct);
     else if (layout.diagError <= MATCH_AT && !off.length) said = F.within(pct);
     else said = [F.approximate(pct), large.length ? F.large(named(large)) : '', small.length ? F.small(named(small)) : ''].filter(Boolean).join(' ');
+    if (layout.shape === 'ellipses') said = poor || (layout.diagError <= MATCH_AT && !off.length) ? `${said.slice(0, -1)}${F.withEllipses}.` : `${said} ${F.ellipsesNote}`;
     return { text: said, poor, notDrawn: layout.missing, off };
 }
 
@@ -166,8 +167,9 @@ function proportionalGeometry(plot) {
     const meanX = circles.reduce((a, c) => a + c.x, 0) / k, meanY = circles.reduce((a, c) => a + c.y, 0) / k;
     const lowest = k === 3 ? circles.reduce((m, c, i) => (c.y < circles[m].y ? i : m), 0) : -1;
     const below = lowest >= 0 && meanY - circles[lowest].y > 0.25;
-    const lo = [circles.reduce((m, c) => Math.min(m, c.x - c.r), Infinity), circles.reduce((m, c) => Math.min(m, c.y - c.r), Infinity)];
-    const hi = [circles.reduce((m, c) => Math.max(m, c.x + c.r), -Infinity), circles.reduce((m, c) => Math.max(m, c.y + c.r), -Infinity)];
+    const half = circles.map(halfExtent);
+    const lo = [circles.reduce((m, c, i) => Math.min(m, c.x - half[i][0]), Infinity), circles.reduce((m, c, i) => Math.min(m, c.y - half[i][1]), Infinity)];
+    const hi = [circles.reduce((m, c, i) => Math.max(m, c.x + half[i][0]), -Infinity), circles.reduce((m, c, i) => Math.max(m, c.y + half[i][1]), -Infinity)];
     return {
         circles, layout, lo, hi,
         labelAt: (code) => {
@@ -176,10 +178,10 @@ function proportionalGeometry(plot) {
         },
         letterAt: (s) => {
             const c = circles[s];
-            if (below && s === lowest) return { x: c.x, y: c.y - c.r - 0.17, side: 0 };
+            if (below && s === lowest) return { x: c.x, y: c.y - half[s][1] - 0.17, side: 0 };
             // two sets on one spot (equal sets) lean apart by their order; else by which side of the middle they are on
             const side = k > 1 ? (c.x < meanX - 1e-9 ? -1 : c.x > meanX + 1e-9 ? 1 : (s === 0 ? -1 : 1)) : 0;
-            return { x: c.x, y: c.y + c.r + 0.17, side };
+            return { x: c.x, y: c.y + half[s][1] + 0.17, side };
         },
         xRange: [lo[0] - 1.0, hi[0] + 1.0], yRange: [lo[1] - 0.5, hi[1] + 0.5]
     };
@@ -216,6 +218,17 @@ export function placeLeaders(items, { lo, hi, px, obstacles = [] }) {
         out.push({ code: item.code, side, x, y, box });
     }
     return out;
+}
+
+/** The outline of an ellipse `{x, y, a, b, phi}` as a closed SVG path of points every 2 degrees. */
+function ellipsePath(c) {
+    const cos = Math.cos(c.phi), sin = Math.sin(c.phi);
+    const pts = [];
+    for (let d = 0; d < 360; d += 2) {
+        const t = (d * Math.PI) / 180, u = c.a * Math.cos(t), v = c.b * Math.sin(t);
+        pts.push(`${(c.x + u * cos - v * sin).toFixed(5)},${(c.y + u * sin + v * cos).toFixed(5)}`);
+    }
+    return `M${pts.join('L')}Z`;
 }
 
 function vennFigure(plot, theme, opts) {
@@ -281,10 +294,12 @@ function vennFigure(plot, theme, opts) {
         region.push(ri);
     }
     const colours = coloursOf(plot);
-    const shapes = g.circles.map(({ x: cx, y: cy, r }, s) => ({
-        type: 'circle', xref: 'x', yref: 'y', x0: cx - r, x1: cx + r, y0: cy - r, y1: cy + r,
-        fillcolor: colours[s], opacity: 0.3, line: { color: colours[s], width: 2 }, layer: 'below'
-    }));
+    const shapes = g.circles.map((c, s) => {
+        const style = { fillcolor: colours[s], opacity: 0.3, line: { color: colours[s], width: 2 }, layer: 'below' };
+        // an ellipse is a path of points every 2 degrees (Plotly's circle has no rotation)
+        if (c.a !== undefined && c.a !== c.b) return { type: 'path', xref: 'x', yref: 'y', path: ellipsePath(c), ...style };
+        return { type: 'circle', xref: 'x', yref: 'y', x0: c.x - c.r, x1: c.x + c.r, y0: c.y - c.r, y1: c.y + c.r, ...style };
+    });
     // the label beside each circle: the letter, the name and the set's size; the two upper ones lean away from each other
     const obstacles = [];
     const annotations = names ? plot.sets.map((set, s) => {

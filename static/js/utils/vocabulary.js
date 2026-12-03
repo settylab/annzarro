@@ -716,6 +716,8 @@ const countSets = Object.freeze({
     fit: Object.freeze({
         match: 'Areas match the counts.',
         within: (pct) => `Areas match the counts within ${pct}% of the cells in the sets.`,
+        withEllipses: ', drawn with ellipses',
+        ellipsesNote: 'Drawn with ellipses.',
         approximate: (pct) => `Areas are approximate, within ${pct}% of the cells in the sets.`,
         large: (names) => `Drawn too large: ${names}.`,
         small: (names) => `Drawn too small: ${names}.`,
@@ -727,7 +729,7 @@ const countSets = Object.freeze({
         mark: '\u2020',
         markNote: (mark) => `${mark} marks a region drawn off scale.`,
         poorTag: 'Poor fit',
-        poorTitle: 'These counts cannot be drawn to scale with circles.',
+        poorTitle: 'These counts cannot be drawn to scale with circles or ellipses.',
         equalButton: 'Show equal circles',
         equalStep: 'show equal circles',
         notDrawnTag: 'Regions not drawn',
