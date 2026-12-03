@@ -52,7 +52,7 @@ import threading
 import time
 from collections import OrderedDict
 from contextlib import contextmanager
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
 logger = logging.getLogger(__name__)
@@ -1422,6 +1422,142 @@ def resolve(reader, dataset_path: str, raw, config=None, client: Optional[str] =
                               "part_out_of_range")
         return None
     return get_subset(reader, dataset_path, spec, client=client, low=low)
+
+
+# ---------------------------------------------------------------------------
+# Carrying a spec to another dataset
+# ---------------------------------------------------------------------------
+
+#: The values an ``in`` loses on a dataset, listed per condition, at most this many (the rest are counted).
+CARRY_MAX_VALUES = 20
+
+
+def empty_carry() -> Dict[str, Any]:
+    """The report of a carry that pruned nothing and kept no condition."""
+    return {"dropped": [], "missing_values": [], "balance": None, "empty": False, "kept": 0}
+
+
+def _number_column(col) -> bool:
+    """Whether a column holds numbers: a number array, categories that are all numbers, or a list of numbers."""
+    if isinstance(col, _Codes):
+        return bool(col.k) and not bool(np.isnan(_numeric(col.categories)).any())
+    if col._array is not None:
+        return True
+    seen = False
+    for v in col.values:
+        if isinstance(v, (str, bytes)):
+            return False
+        if not _is_missing(v):
+            seen = True
+    return seen
+
+
+def _kind_fits(cond: Condition, col) -> bool:
+    """A number op needs a number column, a text op a column that is not one; ``in``, ``not_in``, ``empty`` and ``not_empty`` fit any."""
+    if cond.op in NUMERIC_OPS:
+        return _number_column(col)
+    if cond.op in STRING_OPS:
+        return not _number_column(col)
+    return True
+
+
+def carry_spec(reader, dataset_path: str, spec: SubsetSpec) -> Tuple[SubsetSpec, Dict[str, Any]]:
+    """``spec`` pruned to what the dataset can apply, and a report of what was lost (0.8.3, a subset kept across a dataset switch).
+
+    Per condition of ``where`` (they are ANDed): dropped when its column is not here (``no_column``), or is of the other kind
+    (``kind``: a number op on text, a text op on numbers), or no cell passes it (``no_cells``). On a categorical column the values
+    of ``in`` and ``not_in`` that no category has are removed (an ``in`` lists them in ``missing_values``, at most
+    CARRY_MAX_VALUES a condition); with none left it is dropped (``no_values``). A group is carried whole or dropped whole
+    (``group``): a member lost from an OR would narrow it. When what is kept passes no cell at all the whole filter is dropped
+    (``empty``). ``balance`` is dropped when its column is not here or has too many categories to balance. ``n``, ``seed`` and
+    ``part`` are untouched: the caller decides them.
+
+    Returns the pruned spec (a spec with no filter and no balance when nothing could be kept) and the report
+    ``{dropped: [{col, op, reason}], missing_values: [{col, values, more}], balance: None | {col, reason}, empty, kept}``.
+    A column is read once per condition, the cost the resolve that follows pays anyway, within the same memory budget.
+    """
+    from .read_guard import current_requester
+    weight = _n_obs(reader, dataset_path) * SUBSET_BYTES_PER_CELL if reader is not None else 1
+    with _places.take(current_requester(), weight):
+        return _carry_spec_unbounded(reader, dataset_path, spec)
+
+
+def _carry_spec_unbounded(reader, dataset_path: str, spec: SubsetSpec) -> Tuple[SubsetSpec, Dict[str, Any]]:
+    n_obs = _n_obs(reader, dataset_path)
+    known = _obs_columns(reader, dataset_path)
+    here = (lambda name: True) if known is None else (lambda name: name in known)
+    read_column, read_codes = _readers(reader, dataset_path)
+    column = _column_reader(n_obs, read_column, read_codes)
+    report = empty_carry()
+    kept: List[Any] = []
+    lost_values: List[Dict[str, Any]] = []
+    running = None
+    for item in spec.where:
+        _check_cancelled()
+        # one column read at a time, as the resolve does
+        last: List[Any] = [None, None]
+
+        def one(name, last=last):
+            if last[0] != name:
+                last[0], last[1] = name, column(name)
+            return last[1]
+
+        if isinstance(item, Group):
+            why = None
+            for leaf in leaves([item]):
+                if not here(leaf.col):
+                    why = leaf.col
+                    break
+                if not _kind_fits(leaf, one(leaf.col)):
+                    why = leaf.col
+                    break
+            mask = None if why is not None else _group_mask(item.items, item.logic, one)
+            if why is not None or not bool(mask.any()):
+                report["dropped"].append({"col": why if why is not None else leaves([item])[0].col, "op": item.logic, "reason": "group"})
+                continue
+            kept.append(item)
+            running = mask if running is None else (running & mask)
+            continue
+        if not here(item.col):
+            report["dropped"].append({"col": item.col, "op": item.op, "reason": "no_column"})
+            continue
+        col = one(item.col)
+        if not _kind_fits(item, col):
+            report["dropped"].append({"col": item.col, "op": item.op, "reason": "kind"})
+            continue
+        cond, lost = item, []
+        if item.op in TEXT_OPS and isinstance(col, _Codes):
+            present = {value_text(c) for c, m in zip(col.categories, col.missing) if not m}
+            have = [v for v in item.values if v in present]
+            lost = [v for v in item.values if v not in present]
+            if not have:
+                report["dropped"].append({"col": item.col, "op": item.op, "reason": "no_values"})
+                continue
+            cond = Condition(item.col, item.op, tuple(have))
+        mask = col.mask(cond)
+        if not bool(mask.any()):
+            report["dropped"].append({"col": item.col, "op": item.op, "reason": "no_cells"})
+            continue
+        kept.append(cond)
+        running = mask if running is None else (running & mask)
+        if lost and item.op == "in":
+            lost_values.append({"col": item.col, "values": lost[:CARRY_MAX_VALUES], "more": max(0, len(lost) - CARRY_MAX_VALUES)})
+    if kept and running is not None and not bool(running.any()):
+        # each passes cells, together they pass none: no filter is better than an empty one
+        kept, lost_values, report["empty"] = [], [], True
+    report["kept"] = len(kept)
+    report["missing_values"] = lost_values
+    balance = spec.balance
+    if balance is not None:
+        if not here(balance):
+            report["balance"] = {"col": balance, "reason": "no_column"}
+            balance = None
+        else:
+            count = category_rules.category_count(reader.get_metadata(dataset_path), "cells", balance)
+            if count is not None and count > category_rules.MAX_BALANCE_GROUPS:
+                report["balance"] = {"col": balance, "reason": "too_many_categories"}
+                balance = None
+    return replace(spec, where=tuple(kept), balance=balance), report
 
 
 def clear(dataset_path: Optional[str] = None) -> None:
