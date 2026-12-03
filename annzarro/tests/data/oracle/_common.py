@@ -6,6 +6,7 @@ annzarro package (the throwaway venv has no flask or zarr): it executes only the
 ``fixture_digest()`` hashes the numbers, so a test in the repo venv can tell when the fixture moved under an oracle.
 """
 import ast
+import gzip
 import hashlib
 import importlib.metadata as md
 import os
@@ -79,3 +80,15 @@ def numeric_bins(values, n):
     cut, edges = pd.cut(pd.Series(values), bins=n, retbins=True)
     import numpy as np
     return np.asarray(edges, dtype=np.float64), cut.cat.codes.to_numpy(np.int8)
+
+
+def read_gz_text(path):
+    """The text of a gzip-compressed oracle JSON (the folder's size budget measures the bytes in the repo)."""
+    with gzip.open(path, "rt", encoding="utf-8") as fh:
+        return fh.read()
+
+
+def write_gz_text(path, text):
+    """Write ``text`` gzip-compressed, the same bytes whenever it is the same text (no file name, no time stamp)."""
+    with open(path, "wb") as raw, gzip.GzipFile(filename="", mode="wb", fileobj=raw, mtime=0, compresslevel=9) as gz:
+        gz.write(text.encode("utf-8"))

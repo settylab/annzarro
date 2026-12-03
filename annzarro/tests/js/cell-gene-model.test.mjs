@@ -15,9 +15,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { medianCpuMs } from './helpers/cpu-time.mjs';
+import { readOracleJson } from './helpers/oracle-json.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const oracle = JSON.parse(fs.readFileSync(path.join(here, '..', 'data', 'oracle', 'dotplot_matrixplot.json'), 'utf8'));
+const oracle = readOracleJson(path.join(here, '..', 'data', 'oracle', 'dotplot_matrixplot.json.gz'));
 const M = await import('../../../static/js/utils/cell-gene-model.js');
 const { VOCABULARY: V } = await import('../../../static/js/utils/vocabulary.js');
 

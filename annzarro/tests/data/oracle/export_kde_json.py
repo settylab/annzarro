@@ -1,4 +1,4 @@
-"""Writes ``kde.json`` beside ``kde.npz``: the density oracle as Node tests can read it (V3).
+"""Writes ``kde.json.gz`` (gzip of ``kde.json``) beside ``kde.npz``: the density oracle as Node tests can read it (V3).
 
 Needs numpy and pandas only (the repo venv is fine; scanpy is NOT involved, the KDE values are read from the .npz).
 Run from anywhere:  python export_kde_json.py        (``--check`` compares instead of writing, exit 1 if stale)
@@ -26,7 +26,7 @@ sys.path.insert(0, HERE)
 import _common  # noqa: E402
 
 NPZ = os.path.join(HERE, "kde.npz")
-OUT = os.path.join(HERE, "kde.json")
+OUT = os.path.join(HERE, "kde.json.gz")      # gzip: the oracle folder has a size budget (test_size_budget)
 ONE = ("score", "signed", "depth", "pseudotime")
 TWO = ("umap", "corr", "score_depth")
 ADJUST = (0.5, 1.0, 2.0)
@@ -103,8 +103,6 @@ def render(content):
 if __name__ == "__main__":
     text = render(build())
     if "--check" in sys.argv:
-        with open(OUT, encoding="utf-8") as f:
-            sys.exit(0 if f.read() == text else 1)
-    with open(OUT, "w", encoding="utf-8") as f:
-        f.write(text)
+        sys.exit(0 if _common.read_gz_text(OUT) == text else 1)
+    _common.write_gz_text(OUT, text)
     print(OUT, len(text), "bytes")
