@@ -1083,7 +1083,7 @@ export function showPointStyle(id, settings) {
   show('point-size', pointSizeScale, settings.pointSize, settings.autoPointSize, 'Marker size');
   // 3D: automatic opacity is 1 (utils/point-style.js); a chosen one is kept, with this warning
   show('point-opacity', opacityScale, settings.pointOpacity, settings.autoPointOpacity, 'Marker opacity',
-    settings.z ? '. In 3D, below 1 overlapping points blend in drawing order, not depth order, so a far group can show over a near one after rotating; 1 is recommended for dense clouds (automatic is 1)' : '');
+    settings.z ? '. In 3D, overlapping translucent points blend by depth, whichever is drawn first; only where the browser lacks float render targets do they blend in draw order, and the plot says so (automatic is 1)' : '');
 }
 
 /**

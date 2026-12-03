@@ -39,8 +39,8 @@ set -eu
 TAG=v2.35.3
 COMMIT=0c13c691e257045d7903c62d9c234a6cdbc0be53
 FORK=https://github.com/settylab/plotly.js.git
-FORK_BRANCH=annzarro/v2.35.3
-FORK_COMMIT=cf2da65712e4395c0e33cd757f575cd7b4026270
+FORK_BRANCH=annzarro/oit-disc
+FORK_COMMIT=02ee26646529fd3f67cc06f151193d56625863d8
 TRACES=scatter,scattergl,scatter3d,mesh3d,heatmap,bar,pie,contour
 OUT_NAME=plotly-2.35.3-annzarro.min.js
 
@@ -53,7 +53,7 @@ if [ -n "${1:-}" ]; then work=$1; keep=1; mkdir -p "$work"; else work=$(mktemp -
 
 src=$work/plotly.js
 if [ ! -d "$src" ]; then
-  git clone --quiet --depth 10 --branch "$FORK_BRANCH" "$FORK" "$src"
+  git clone --quiet --depth 100 --branch "$FORK_BRANCH" "$FORK" "$src"
 fi
 [ "$(git -C "$src" rev-parse HEAD)" = "$FORK_COMMIT" ] || { echo "error: $FORK_BRANCH is not commit $FORK_COMMIT" >&2; exit 1; }
 git -C "$src" merge-base --is-ancestor "$COMMIT" HEAD || { echo "error: the fork commit is not on top of $TAG ($COMMIT)" >&2; exit 1; }

@@ -94,8 +94,8 @@ export function areaCount(n, area) {
 /**
  * Automatic size and opacity for `n` points in a plot area of `area` CSS
  * px^2 (default REF_AREA). `is3D`: a scatter3d plot,
- * whose automatic opacity is 1 at any N (below 1 Plotly draws its points
- * out of depth order, far ones over near ones) and whose sizes are not
+ * whose automatic opacity is 1 at any N (a policy: the bundled Plotly now blends
+ * translucent 3D points by depth, so a chosen opacity below 1 is drawn right) and whose sizes are not
  * snapped and are AUTO_3D_SIZE_FACTOR of the curve; 2D sizes are ones scattergl draws (slider-scales.js
  * snapPointSize); both are at least one step (0.392 px).
  */
