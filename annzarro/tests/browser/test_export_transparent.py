@@ -183,3 +183,109 @@ def test_strip_background_rects_keeps_an_opaque_svg_byte_for_byte_and_drops_tran
     }""")
     assert got["same"] and got["junk"] == "not svg"
     assert got["text"].count("<rect") == 1 and 'fill="#fff"' in got["text"]
+
+
+# ------------------------------------------------------------------------------------------------- S3: every kind of plot
+
+#: How many pixels of the image are fully opaque (a mark, text) and the corner alphas, for PNG and WEBP.
+ALPHA = """async (image) => {
+  const img = new Image(); img.src = image; await img.decode();
+  const c = document.createElement('canvas'); c.width = img.naturalWidth; c.height = img.naturalHeight;
+  const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0);
+  const w = c.width, h = c.height, d = g.getImageData(0, 0, w, h).data;
+  let opaque = 0, clear = 0;
+  for (let i = 3; i < d.length; i += 4) { if (d[i] === 255) opaque++; else if (d[i] === 0) clear++; }
+  const at = (x, y) => d[(y * w + x) * 4 + 3];
+  return { w, h, opaque, clear, total: w * h, corners: [at(0, 0), at(w - 1, 0), at(0, h - 1), at(w - 1, h - 1)] };
+}"""
+
+SETS = """async ({ mode, k, themeName }) => {
+  const { buildFigure } = await import('/static/js/panels/cell-count/draw-sets.js');
+  const { PLOT_PALETTES } = await import('/static/js/utils/plot-theme.js');
+  const regions = [];
+  for (let code = 1; code < (1 << k); code++) {
+    const key = new Uint8Array(k); let degree = 0;
+    for (let s = 0; s < k; s++) if (code & (1 << s)) { key[s] = 1; degree++; }
+    regions.push({ key, degree, count: 1000 + 111 * code, share: (1000 + 111 * code) / 20000, color: null });
+  }
+  const sets = Array.from({ length: k }, (_, i) => ({ index: i, letter: 'ABC'[i], name: 'set ' + i,
+    size: regions.filter(r => r.key[i]).reduce((a, r) => a + r.count, 0), noValue: 0, state: 'ok' }));
+  const plot = { mode, universe: 20000, inNone: 4321, sets, regions, shown: regions.map((_, i) => i), hidden: { regions: 0, cells: 0, share: 0 },
+    options: mode === 'upset' ? { sort: 'size', top: 5, minSize: 0 } : null, color: null };
+  return buildFigure(plot, PLOT_PALETTES[themeName], { width: 700 });
+}"""
+
+COUNT_KINDS = """async ({ mode }) => {
+  const M = await import('/static/js/utils/count-plot-model.js');
+  const D = await import('/static/js/panels/cell-count/draw.js');
+  const T = await import('/static/js/utils/plot-theme.js');
+  const norm = (c) => M.normalizeCountPlot({version: 1, ...c}).config;
+  const obs = (key, extra = {}) => ({source: {type: 'obs', key}, ...extra});
+  const contract = ({counts, measure, ...r}) => ({reply: {n_shown: r.n_counted, ...r, axes: r.axes.map((a) => {
+    const bins = a.levels.filter((id) => id.startsWith('bin:')).length;
+    return {n_outside: [0, 0], ...(bins ? {edges: Array.from({length: bins + 1}, (_, k) => k * 10), bins_made: bins, degenerate: false} : {}), ...a};
+  })}, counts, measures: measure || null});
+  const make = (config, reply, inputs) => ({config, table: M.countTable(config, M.readGrid(contract(reply)), inputs.map((input) => ({input})))});
+  const words = {count: 'Cell count', fill: 'Fill', hoverCount: 'Cells', hoverShare: 'Share', share: () => 'Share', measure: () => 'Measure', topLevel: () => 'Top level'};
+  const cases = {
+    bar: () => make(norm({mode: 'bar', x: obs('k'), split: obs('s')}), {axes: [{levels: ['c:a', 'c:b']}, {levels: ['c:p', 'c:q']}], counts: [3, 4, 5, 6], n_counted: 18}, ['x', 'split']),
+    histogram: () => make(norm({mode: 'histogram', x: obs('d', {binning: {method: 'equal_width', bins: 3}})}), {axes: [{levels: ['bin:0', 'bin:1', 'bin:2']}], counts: [3, 9, 4], n_counted: 16}, ['x']),
+    hist2d: () => make(norm({mode: 'hist2d', x: obs('d', {binning: {method: 'equal_width', bins: 3}}), y: obs('e', {binning: {method: 'equal_width', bins: 2}})}),
+      {axes: [{levels: ['bin:0', 'bin:1', 'bin:2']}, {levels: ['bin:0', 'bin:1']}], counts: [1, 0, 2, 3, 4, 5], n_counted: 15}, ['x', 'y']),
+    pie: () => make(norm({mode: 'pie', x: obs('k')}), {axes: [{levels: ['c:a', 'c:b', 'c:c']}], counts: [30, 10, 60], n_counted: 100}, ['x']),
+  };
+  const {config, table} = cases[mode]();
+  return D.countFigure(config, table, {options: {labels: 'count', fade: true}, words, inputNames: {x: 'kind', y: 'row', split: 'row', factor: 'f'},
+    palette: ['#1b9e77', '#d95f02', '#7570b3'], theme: T.PLOT_PALETTES.light});
+}"""
+
+
+def _alpha(page, builder, arg, format, transparent=True):
+    """Draw the figure `builder(arg)` makes, export it as `format`, and read the image's alpha (or give the SVG text)."""
+    script = ("async ([arg, format, transparent]) => {\nconst alpha = (" + ALPHA + ");\nconst build = (" + builder + ");\n"
+              """const X = await import('/static/js/utils/plot-export.js');
+      const fig = await build(arg);
+      const div = document.createElement('div');
+      div.style.width = '600px'; div.style.height = '400px';
+      document.body.appendChild(div);
+      await Plotly.newPlot(div, fig.data, fig.layout, fig.config);
+      const image = await X.exportImageData(div, 'full', { format, width: 600, height: 400, scale: 1, transparent });
+      const out = format === 'svg' ? { svg: String(image) } : await alpha(image);
+      Plotly.purge(div); div.remove();
+      return out;
+    }""")
+    return page.evaluate(script, [arg, format, transparent])
+
+
+KINDS = [
+    ("venn", SETS, {"mode": "venn", "k": 3, "themeName": "light"}),
+    ("venn-dark", SETS, {"mode": "venn", "k": 3, "themeName": "dark"}),
+    ("upset", SETS, {"mode": "upset", "k": 3, "themeName": "light"}),
+    ("count-bar", COUNT_KINDS, {"mode": "bar"}),
+    ("count-histogram", COUNT_KINDS, {"mode": "histogram"}),
+    ("count-hist2d", COUNT_KINDS, {"mode": "hist2d"}),
+    ("count-pie", COUNT_KINDS, {"mode": "pie"}),
+]
+
+
+@pytest.mark.parametrize("format", ["png", "webp"])
+@pytest.mark.parametrize("name, builder, arg", KINDS, ids=[k[0] for k in KINDS])
+def test_every_kind_of_plot_exports_with_clear_corners_and_marks_that_stay(page, name, builder, arg, format):
+    got = _alpha(page, builder, arg, format)
+    assert got["corners"] == [0, 0, 0, 0], got["corners"]
+    assert got["opaque"] > 200, f"the marks and the text stay opaque: {got['opaque']} pixels"
+    assert got["clear"] > got["total"] * 0.2, "a good part of the image is background"
+    # the same figure without the option has no clear pixel at its corners
+    solid = _alpha(page, builder, arg, format, transparent=False)
+    assert solid["corners"] == [255, 255, 255, 255], solid["corners"]
+
+
+@pytest.mark.parametrize("name, builder, arg", KINDS, ids=[k[0] for k in KINDS])
+def test_every_kind_of_plot_exports_an_svg_without_background_rects(page, name, builder, arg):
+    svg = _alpha(page, builder, arg, "svg")["svg"]
+    bad = page.evaluate("""(text) => {
+      const root = new DOMParser().parseFromString(text, 'image/svg+xml').documentElement;
+      return [...root.querySelectorAll('rect')].filter((r) => (r.parentNode === root || r.classList.contains('bg'))
+        ).map((r) => [r.getAttribute('class'), r.getAttribute('fill'), r.getAttribute('fill-opacity')]);
+    }""", svg)
+    assert bad == [], bad
