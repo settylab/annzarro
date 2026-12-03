@@ -9,7 +9,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 const { fieldsOf, fieldOf, disabledOf, writeField, readField } = await import('./helpers/plot-figures.mjs');
-const { boxFigure, boxCsv, boxHover, boxPositions } = await import('../../../static/js/panels/cell-gene/draw-box.js');
+const { boxFigure, boxCsv, boxHover, boxPositions, lowestOf } = await import('../../../static/js/panels/cell-gene/draw-box.js');
 const { CLICKS_PART } = await import('../../../static/js/panels/cell-gene/clicks.js');
 const { summarize, boxesOf } = await import('../../../static/js/utils/box-summary.js');
 const { VOCABULARY } = await import('../../../static/js/utils/vocabulary.js');
@@ -176,4 +176,35 @@ test('under Gene, over cells All values is greyed in the Points select with its 
     assert.deepEqual(f.choiceOff({ mode: 'box', boxes: 'gene_cells' }), { all: 'Single cells are not loaded; outliers are drawn.' });
     assert.deepEqual(f.choiceOff({ mode: 'box' }), {});
     assert.deepEqual(f.choiceOff({ mode: 'box', boxes: 'group_genes' }), {});
+});
+
+test('Values ▾ log scale (a box only): a log axis, its range in log10 units, linear when a value is not above 0, and a violin never', () => {
+    const rec = (min) => summarize(Float64Array.from([min, min * 2, min * 4, min * 8, min * 16]));
+    const items = (min) => [{ label: 'A', section: null, record: rec(min), count: 5 }, { label: 'B', section: null, record: rec(min * 2), count: 5 }];
+    const fig = (extra, mode = 'box', min = 1) => boxFigure({ mode, boxes: 'gene_groups', items: items(min), ...extra });
+    assert.equal(fig({}).layout.yaxis.type, undefined, 'linear by default');
+    assert.equal(fig({ valueScale: 'log' }).layout.yaxis.type, 'log');
+    assert.equal(fig({ valueScale: 'log', swap: true }).layout.xaxis.type, 'log', 'the value axis, whichever it is');
+    assert.equal(fig({ valueScale: 'log', swap: true }).layout.yaxis.type, undefined);
+    const ranged = fig({ valueScale: 'log', valueRange: { min: 1, max: 100 } }).layout.yaxis;
+    assert.deepEqual([ranged.range, ranged.autorange], [[0, 2], false], 'Plotly takes a log axis range in log10 units');
+    // a Min at or below 0 is the data's on a log axis
+    const lowMin = fig({ valueScale: 'log', valueRange: { min: -1, max: 100 } }).layout.yaxis;
+    assert.equal(lowMin.range[0], Math.log10(1));
+    // not above 0: drawn linear, whatever is asked (the panel says why)
+    assert.equal(fig({ valueScale: 'log' }, 'box', 0).layout.yaxis.type, undefined);
+    assert.equal(fig({ valueScale: 'log' }, 'box', -2).layout.yaxis.type, undefined);
+    assert.equal(lowestOf(items(-2)), -64, "the lowest value of any box, outliers included");
+    assert.equal(lowestOf([]), null);
+    // a violin is a density in linear values: no log axis
+    assert.equal(fig({ valueScale: 'log' }, 'violin').layout.yaxis.type, undefined);
+});
+
+test("Values ▾ in Box and Violin is the value axis: its words, and the key a log scale is stored under", () => {
+    const V = WB.values;
+    assert.deepEqual([V.heading, V.what, V.min, V.max, V.log], ['Value axis', 'Value', 'Value minimum', 'Value maximum', 'Log scale']);
+    assert.equal(V.logNeedsPositive(-2.3), 'Log scale needs values above 0; these go down to -2.3.');
+    assert.match(V.logNotViolin, /use Box for a log axis/);
+    assert.equal(V.undoLog(true), 'log scale');
+    assert.equal(V.undoLog(false), 'linear scale');
 });
