@@ -11,6 +11,7 @@ import sys
 import pytest
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+LAYERS = os.path.join(REPO, "annzarro", "tests", "layers")
 
 SAMPLE = '''
 import pytest
@@ -45,9 +46,11 @@ def proj(tmp_path):
 
 
 def run(proj, *args):
-    env = dict(os.environ, PYTHONPATH=REPO + os.pathsep + os.environ.get("PYTHONPATH", ""))
+    # the plugin loads standalone from its own folder: no import of the annzarro package (numpy, zarr) in each child pytest
+    # no entry-point plugins either (playwright, cov, ...): 0.4 s a start under load, and about twenty starts here
+    env = dict(os.environ, PYTHONPATH=LAYERS, PYTEST_DISABLE_PLUGIN_AUTOLOAD="1")
     env.pop("ANNZARRO_DURATIONS_JSONL", None)
-    cmd = [sys.executable, "-m", "pytest", "-p", "annzarro.tests.layers.plugin", "-p", "no:cacheprovider",
+    cmd = [sys.executable, "-m", "pytest", "-p", "xdist.plugin", "-p", "plugin", "-p", "no:cacheprovider",
            "-p", "no:randomly", "-q", "--rootdir", str(proj), *args]
     return _run_group(cmd, str(proj), env)
 
@@ -179,9 +182,9 @@ def test_recorder_is_off_by_default_and_env_turns_it_on(proj, tmp_path):
     assert not list(proj.glob("*.jsonl"))
     log = tmp_path / "env.jsonl"
     env_run = _run_group(
-        [sys.executable, "-m", "pytest", "-p", "annzarro.tests.layers.plugin", "-p", "no:cacheprovider", "-q",
+        [sys.executable, "-m", "pytest", "-p", "xdist.plugin", "-p", "plugin", "-p", "no:cacheprovider", "-q",
          "--rootdir", str(proj), "test_other.py"], str(proj),
-        dict(os.environ, PYTHONPATH=REPO, ANNZARRO_DURATIONS_JSONL=str(log)))
+        dict(os.environ, PYTHONPATH=LAYERS, PYTEST_DISABLE_PLUGIN_AUTOLOAD="1", ANNZARRO_DURATIONS_JSONL=str(log)))
     assert env_run.returncode == 0
     assert [r["nodeid"] for r in read_rows(log)] == ["test_other.py::test_o"]
 
@@ -215,3 +218,12 @@ def test_layers_config_is_valid():
         config = json.load(fh)
     assert config["lint_warning_cap"] == 178
     assert config["l1_budget_seconds"]["planned"] < config["l1_budget_seconds"]["hard"]
+
+
+def test_the_plugin_also_loads_as_part_of_the_package(proj):
+    """The suite's conftest imports it as annzarro.tests.layers.plugin; the other tests here load it standalone for speed."""
+    env = dict(os.environ, PYTHONPATH=REPO)
+    (proj / "m.txt").write_text("test_other.py::test_o\n")
+    out = _run_group([sys.executable, "-m", "pytest", "-p", "annzarro.tests.layers.plugin", "-p", "no:cacheprovider", "-q",
+                      "--rootdir", str(proj), "--select-from", "m.txt"], str(proj), env)
+    assert out.returncode == 0 and "1 passed" in out.stdout
