@@ -48,7 +48,7 @@ import { installGlColors } from './scattergl-calc.js';
 import { withLegendInvariant, withLegendState, traceUid } from './legend-entries.js';
 import { watchModebarAnchor } from './modebar-anchor.js';
 import { watchBelowLegend } from './legend-below.js';
-import { watchLegendColumns, withLegendColumns } from './legend-options.js';
+import { syncLegendColumns, watchLegendColumns, withLegendColumns } from './legend-options.js';
 
 /** Class of the status strip; styled in static/css/styles.css. */
 const STRIP_CLASS = 'plot-status';
@@ -739,7 +739,7 @@ function watchContextLoss(gd) {
  *
  * @returns {Promise<*>} Whatever `Plotly.react` resolves to.
  */
-export async function drawPlot(plotContainer, traces, layout, config, coverage, unit) {
+export async function drawPlot(plotContainer, traces, layout, config, coverage, unit, { legendFirst = false } = {}) {
     const cov = coerce(coverage, unit);
     // The notice and status strip first: it takes height from the graph, and
     // drawn after the graph it made a second, full render once the graph was
@@ -764,11 +764,16 @@ export async function drawPlot(plotContainer, traces, layout, config, coverage, 
     withLegendColumns(traces, layout);
     // a graph redrawn in place keeps the camera the user turned it to; the
     // camera saved in the settings is for a new graph
-    const result = await Plotly.react(
-        plotContainer, traces,
-        withShownCamera(plotContainer, withCoverageAnnotation(layout, cov)),
-        withCoverageExportButton(config)
-    );
+    let drawnLayout = withShownCamera(plotContainer, withCoverageAnnotation(layout, cov));
+    if (legendFirst && drawnLayout.showlegend !== false) {
+        // a large plot: the legend is drawn and placed first, on its own (its column's width and the plot's margin come from
+        // the drawn legend: legend-options.js syncLegendColumns), so the points are drawn once, into the settled layout. Placed
+        // after the points, it drew every point a second time: seconds of GPU work at tens of millions of points
+        await Plotly.react(plotContainer, traces.filter(t => t.showlegend !== false), drawnLayout, withCoverageExportButton(config));
+        await syncLegendColumns(plotContainer);
+        drawnLayout = plotContainer.layout;
+    }
+    const result = await Plotly.react(plotContainer, traces, drawnLayout, withCoverageExportButton(config));
     watchContextLoss(plotContainer);
     watchBelowLegend(plotContainer);
     watchLegendColumns(plotContainer);
