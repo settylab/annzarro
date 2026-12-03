@@ -784,12 +784,22 @@ function sizeLegendRow(model, k, entry, n, th) {
     const rowPx = drawn.largest + REFERENCE_LINE_PX + 2;           // the pitch of the rows: the largest dot and a label line
     const count = refs.length;
     // x in units of the pitch, y in px: the row's centres on y = 0, the largest dot's top at the top of the dots' domain
-    const units = Number.isFinite(columnPx) ? Math.max(columnPx / pitch, rows > 1 ? perRow : count) : count;
-    // the dots spread evenly over the column's width (each in a cell of `spread` natural pitches, at most two), the row centred once the cap is reached
     const inRow = rows > 1 ? perRow : count;
-    const spread = Number.isFinite(columnPx) ? Math.max(1, Math.min(2, units / inRow)) : 1;
-    const offset = Number.isFinite(columnPx) ? (units - inRow * spread) / 2 : 0;
-    const spreadX = (j) => offset + (j + 0.5) * spread - 0.5;
+    let lead = 0.01;                                      // the gap (paper) between the legend column's left edge and the axis
+    let widthPx = columnPx;
+    let units = Number.isFinite(columnPx) ? Math.max(widthPx / pitch, inRow) : count;
+    // the dots spread evenly over the column's width (each in a cell of `spread` natural pitches, at most two) from the title's left edge to the right;
+    // the axis then starts at the title's edge, so the first dot's left edge is the title's (operator, 2026-12-02)
+    let spread = Number.isFinite(columnPx) ? Math.max(1, Math.min(2, units / inRow)) : 1;
+    if (spread > 1) {
+        lead = 0;
+        widthPx = columnPx + 0.01 * Math.max(model.pixels.width - 20, 1);
+        units = Math.max(widthPx / pitch, inRow);
+        spread = Math.max(1, Math.min(2, units / inRow));
+    }
+    const first = diameterOf(refs[0], k.lo, k.hi, drawn.smallest, drawn.largest);
+    const leftX = spread > 1 ? -0.5 + first / 2 / (widthPx / units) : 0;
+    const spreadX = (j) => (spread > 1 ? leftX + j * spread : j);
     const roomPx = Math.max((entry.height - titleRoom) * plotPx, drawn.largest + REFERENCE_LINE_PX + (rows - 1) * rowPx);
     const trace = {
         type: 'scatter', mode: 'markers+text', name: 'size legend', hoverinfo: 'skip', showlegend: false,
@@ -808,7 +818,7 @@ function sizeLegendRow(model, k, entry, n, th) {
         text: trace.text, textposition: 'bottom center', cliponaxis: false
     };
     const axes = {
-        [`xaxis${axisId}`]: { domain: [entry.x + 0.01, 1], range: [-0.5, units - 0.5], visible: false, fixedrange: true },
+        [`xaxis${axisId}`]: { domain: [entry.x + lead, 1], range: [-0.5, units - 0.5], visible: false, fixedrange: true },
         [`yaxis${axisId}`]: { domain: [entry.top - entry.height, entry.top - titleRoom], range: [drawn.largest / 2 - roomPx, drawn.largest / 2], visible: false, fixedrange: true }
     };
     const title = {
