@@ -17,8 +17,9 @@ const UNDO_MS = 10000;
 export function noticeDeleted(snapshots, kind, also = null, after = null) {
     if (!snapshots.length) return;
     const text = joinNotices([deleteNoticeText(kind, snapshots[0].title, snapshots.length), also]);
-    notify(text.title, text.message, 'info', UNDO_MS, { label: 'Undo', run: () => {
-        const results = snapshots.map(s => [s, window.PanelManager.restorePanel(s)]).filter(([, r]) => r);
+    notify(text.title, text.message, 'info', UNDO_MS, { label: 'Undo', run: async () => {
+        const results = [];
+        for (const s of snapshots) { const r = await window.PanelManager.restorePanel(s); if (r) results.push([s, r]); }
         if (!results.length) return;
         if (after) after();
         const users = { refs: results.flatMap(([, r]) => r.refs), changed: results.flatMap(([, r]) => r.changed) };
