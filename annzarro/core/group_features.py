@@ -363,14 +363,27 @@ def plan_work(reader, dataset_path: str, features: Sequence[Feature] = (), measu
             read.columns = sorted(c for c in read.thresholds if c not in shared)
             read.entries = int(source.entries(read.columns)) if read.columns else 0
             read.layout = source.layout
+            # the z-scored genes' share of the read costs more (ZSCORE_READ_FACTOR)
+            z_columns = [c for c in read.columns if any(v[0] is not None for v in read.thresholds[c])]
+            z_entries = int(source.entries(z_columns)) if z_columns else 0
         if read.columns:
-            seconds += cg._rate_seconds(read.layout, read.entries, remote)
+            seconds += read_seconds(read.layout, read.entries, z_entries, remote)
             entries += read.entries
             whole = whole or read.layout in ("csr", "dense")             # as a layer partitioning (cell_groups)
             layouts.add(read.layout)
     return Work(features=tuple(features), measures=tuple(measures), n_cells=n_cells, reads=reads, vectors=vectors,
                 gene_target=gene_target, vector_of=vector_of, missing=missing, entries=entries, seconds=seconds,
                 whole_matrix=whole, layouts=sorted(layouts))
+
+
+#: A z-scored gene feature's read costs this many times a plain one: the Cell-Gene z-bar of 50 genes over 50 cell lines
+#: of the 95.6M-cell store (2.66G entries) took 69.6 s, the same genes read plain 40.3 s (A4, 2026-12-01): 1.73x.
+ZSCORE_READ_FACTOR = 1.8
+
+
+def read_seconds(layout: str, entries: int, z_entries: int, remote: bool) -> float:
+    """Seconds of a feature read of ``entries`` stored entries of which ``z_entries`` are z-scored genes'."""
+    return cg._rate_seconds(layout, entries, remote) + (ZSCORE_READ_FACTOR - 1.0) * cg._rate_seconds(layout, z_entries, remote)
 
 
 @dataclass

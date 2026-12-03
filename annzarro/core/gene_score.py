@@ -167,9 +167,12 @@ def tier_limits() -> Dict[str, float]:
 
 #: Stored entries (or matrix elements) read per second, by layout. Set conservatively below
 #: what ``annzarro/tests/server/test_gene_score_bench.py`` measures, so an estimate is rarely low.
-#: ``csr`` counts every stored entry of the matrix once per scan.
+#: ``csr`` counts every stored entry of the matrix once per scan. ``csc``: plain reads of the 95.6M-cell store ran at 66 to
+#: 71M entries a second (A4, 2026-12-01: a score and every group's moments, 2.66G and 10.5G entries; 30M before, which
+#: made those estimates 2.3 to 2.4x the time); 55M keeps them 1.2 to 1.3x (tests/core/test_estimate_calibration.py).
+#: A z-scored read costs more: ``gene_moments.zscore_seconds``, ``group_features.ZSCORE_READ_FACTOR``.
 RATES = {
-    "csc": 30e6,
+    "csc": 55e6,
     "csr": 60e6,
     "dense": 200e6,
 }

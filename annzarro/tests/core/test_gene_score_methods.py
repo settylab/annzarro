@@ -196,7 +196,9 @@ def test_the_share_at_ten_million_cells_meets_the_tiers_for_a_typical_matrix():
     """10M cells, 1,500 stored genes a cell, held by gene: the pass reads 15 billion entries."""
     seconds = gs.estimate_seconds("csc", 15_000_000_000 + 500_000, False)
     assert gs.tier_of(seconds) == "confirm" and seconds < gs.CONFIRM_MAX_S
-    assert gs.tier_of(gs.estimate_seconds("csc", 30_000_000_000, False)) == "refused", "double the entries is refused"
+    # past the refusal limit at the calibrated rate (55M entries a second since A4: 30 billion take about 9 minutes, under it)
+    over = int(gs.CONFIRM_MAX_S * gs.RATES["csc"]) + 1_000_000_000
+    assert gs.tier_of(gs.estimate_seconds("csc", over, False)) == "refused", "a pass longer than the limit is refused"
 
 
 # --- the control-adjusted score's bins and controls --------------------------------------------------------------
