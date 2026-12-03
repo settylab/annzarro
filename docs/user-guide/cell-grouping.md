@@ -206,7 +206,7 @@ and turn every group on. The collected small group stays on (Settings, Small gro
 shorter, the groups that are off or the groups that are on, so a grouping of thousands of groups with one shown stays small in a share
 link. A group that appears later (another subset, another dataset) starts off while the stored list names the groups that are on, and on
 while it names the groups that are off; the click that changes the list says so, and the status line adds "new groups start off". A
-group that is off in another grouping stays off there.
+group that is off in another grouping stays off there. Changing the factors of the grouping (adding, removing, replacing or reordering one) turns every group on again after Show only, since none of the stored groups is a group of the new list; the message says so, and **Undo** brings the factors and the selection back.
 
 What each place does with a group that is off:
 

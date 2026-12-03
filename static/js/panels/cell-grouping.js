@@ -37,6 +37,7 @@ import { syncControlsWithDataset } from '../utils/controls-visibility.js';
 import { UndoStack } from '../utils/gene-signature.js';
 import { normalizeGrouping, defaultLabelMaps, sourceName } from '../utils/cell-grouping.js';
 import { storedOrder, orderFromPlot, convertKeys, settleStoredOrder, withoutInertEntries } from '../utils/grouping-order.js';
+import { visibleWithoutFactors } from '../utils/group-visible.js';
 import { sourceList as scoreSources, noteDatasetLayers, scorePairMenus, scorePairAfter, scoreStartPair } from '../utils/score-source.js';
 import { bindPairSelects } from '../utils/pair-selects.js';
 import { createMethodMenu } from '../ui/method-menu.js';
@@ -1139,7 +1140,10 @@ const factorBody = (p) => stableStringify({ source: p.source, levels: p.levels |
             const before = _recipe;
             const looped = !!cycleIds(_id);
             _undo.push(label, [JSON.stringify(before)]);
-            _recipe = normalizeGrouping(withoutInert(dropRetired(next))).recipe;
+            // a change of the factors clears a "show only" selection (no key of it matches the new groups), said, and undone with the step
+            const factors = visibleWithoutFactors(before, withoutInert(dropRetired(next)));
+            if (factors.cleared) said = `${said ? `${said} ` : ''}${VOCABULARY.order.off.said.factorsCleared}`;
+            _recipe = normalizeGrouping(factors.recipe).recipe;
             const step = _undo.peek();
             if (step) step.closesLoop = !looped && !!cycleIds(_id);
             _message = { text: said, undo: !!said };

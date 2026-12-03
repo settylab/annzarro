@@ -122,3 +122,24 @@ export function visibleFor(prev, rows, offTexts) {
 export function rekeyVisible(visible, rekey) {
     return visible ? { ...visible, keys: visible.keys.map(rekey) } : null;
 }
+
+const sourcesOf = (recipe) => (Array.isArray(recipe && recipe.partitionings) ? recipe.partitionings : []).map((p) => JSON.stringify(p && p.source));
+
+/**
+ * The recipe of an edit that changes the factors. Under `only`, a change of the factors (their number, a factor's source, or their
+ * order) leaves no key that matches a group of the new list, and every group would be off: the selection is cleared (every group on
+ * again) in the same step. An `except` list is kept: its keys match nothing and are harmless, as stale entries are. A tick of a level
+ * is no change of the factors.
+ * @param {Object} before - the recipe now
+ * @param {Object} next - the recipe the edit makes
+ * @returns {{recipe: Object, cleared: boolean}}
+ */
+export function visibleWithoutFactors(before, next) {
+    if (!next.visible || next.visible.mode !== 'only') return { recipe: next, cleared: false };
+    const a = sourcesOf(before);
+    const b = sourcesOf(next);
+    if (a.length === b.length && a.every((x, i) => x === b[i])) return { recipe: next, cleared: false };
+    const out = { ...next };
+    delete out.visible;
+    return { recipe: out, cleared: true };
+}
