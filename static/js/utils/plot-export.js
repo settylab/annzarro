@@ -30,6 +30,9 @@ import { releasePlot } from './release-plot.js';
 import { syncSceneCamera } from './scene-camera.js';
 import { unclipLegend, legendIsClipped } from './legend-export.js';
 import { syncLegendColumns, shiftLegendTitles } from './legend-options.js';
+import { opaquePaper } from './export-background.js';
+import { currentTheme } from './theme.js';
+import { PLOT_PALETTES } from './plot-theme.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const XLINK_NS = 'http://www.w3.org/1999/xlink';
@@ -66,6 +69,11 @@ function copyLayout(layout) {
     return out;
 }
 
+/** The plot theme's background colour, the paper of an export whose own is transparent. */
+function themeBackground() {
+    return PLOT_PALETTES[currentTheme() === 'dark' ? 'dark' : 'light'].bgColor;
+}
+
 function _plotly() {
     if (typeof Plotly === 'undefined' || !Plotly.Snapshot) throw new Error('Plotly is not loaded');
     return Plotly;
@@ -92,7 +100,8 @@ export async function fullImage(gd, { format = 'png', width = 1200, height = 800
         // in gd.layout yet (scene-camera.js)
         syncSceneCamera(gd);
         const data = (gd.data || []).map(copyObjects);
-        const layout = { ...copyLayout(gd.layout), width, height };
+        // an export is opaque: a layout whose paper is transparent (the Count Plot's) gets the theme's background, not a transparent or black margin
+        const layout = { ...opaquePaper(copyLayout(gd.layout), themeBackground()), width, height };
         const config = { ...(gd._context || {}), _exportedPlot: true, staticPlot: true, setBackground: false };
         await P.newPlot(clone, data, layout, config);
         // the scale bar is a share of the plot area: its length is worked out again for the export's own x range
@@ -166,7 +175,7 @@ export function snapshotSvg(gd) {
     bg.setAttribute('y', '0');
     bg.setAttribute('width', String(width));
     bg.setAttribute('height', String(height));
-    bg.setAttribute('fill', fl.paper_bgcolor || '#fff');
+    bg.setAttribute('fill', opaquePaper({ paper_bgcolor: fl.paper_bgcolor || '#fff' }, themeBackground()).paper_bgcolor);
     paper.insertBefore(bg, paper.firstChild);
     paper.style.background = '';
 
