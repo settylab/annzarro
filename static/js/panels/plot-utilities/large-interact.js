@@ -340,17 +340,28 @@ export function detachLargeInteraction(gd) {
  * the panel's Focused style as the regular path's marker (utils/focus-style.js;
  * a shape's opacity covers fill and edge, as a marker's does).
  */
+/** The highlight's shape name: the one shape of a large plot this module adds and takes off. */
+const FOCUS_SHAPE = 'Focused Cell';
+
 function focusShape(x, y, settings) {
   const { r, opacity, fillcolor, line } = focusShapeStyle(settings);
-  return { name: 'Focused Cell', type: 'circle', xref: 'x', yref: 'y', xsizemode: 'pixel', ysizemode: 'pixel',
+  return { name: FOCUS_SHAPE, type: 'circle', xref: 'x', yref: 'y', xsizemode: 'pixel', ysizemode: 'pixel',
     xanchor: x, yanchor: y, x0: -r, x1: r, y0: -r, y1: r, layer: 'above', opacity, fillcolor, line };
 }
 
 function setShape(gd, shape) {
-  const have = Array.isArray(gd.layout && gd.layout.shapes) && gd.layout.shapes.length > 0;
-  if (!shape && !have) return Promise.resolve();
+  // only the highlight is ours here: the plot's other shapes (the scale bar) stay, and a plot with no highlight to take off is
+  // left alone. The whole array is set (Plotly draws the shapes only); an anchor set attribute by attribute (`shapes[i].xanchor`)
+  // makes Plotly calculate every trace again, and an object at an index it has is inserted, not put in its place
+  const shapesNow = () => (Array.isArray(gd.layout && gd.layout.shapes) ? gd.layout.shapes : []);
+  const mine = (s) => !!s && s.name === FOCUS_SHAPE;
+  if (!shape && !shapesNow().some(mine)) return Promise.resolve();
   return Promise.resolve()
-    .then(() => Plotly.relayout(gd, { shapes: shape ? [shape] : [] }))
+    .then(() => {
+      const others = shapesNow().filter(s => !mine(s));
+      if (!shape && others.length === shapesNow().length) return undefined;
+      return Plotly.relayout(gd, { shapes: shape ? [...others, shape] : others });
+    })
     .catch(error => console.warn('Focused-cell highlight skipped:', error && error.message ? error.message : error));
 }
 
@@ -393,7 +404,7 @@ export async function highlightLargeFocus(gd, settings) {
  */
 export function restyleLargeFocus(gd, settings) {
   const shapes = gd && gd.layout && gd.layout.shapes;
-  const shape = Array.isArray(shapes) ? shapes.find(s => s && s.name === 'Focused Cell') : null;
+  const shape = Array.isArray(shapes) ? shapes.find(s => s && s.name === FOCUS_SHAPE) : null;
   if (!shape) return Promise.resolve();
   const next = focusShape(shape.xanchor, shape.yanchor, settings);
   const line = shape.line || {};

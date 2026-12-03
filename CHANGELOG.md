@@ -8,6 +8,8 @@ with the release after it. Older releases are listed on
 
 ## Unreleased
 
+- **A large Cell Plot is drawn once, and is ready for edits sooner.** At tens of millions of cells the graphics card keeps working for seconds after a draw, and anything that changes the plot meanwhile waits for it. The plot drew all its points up to three times when it opened (for the legend's place, for the colour controls and for the focused cell's highlight); it now draws them once. A focused cell's highlight no longer removes the scale bar from a large plot.
+
 - **A large Cell Plot coloured by a Cell Grouping draws once when it opens.** While the grouping was still being computed, the plot drew every cell in grey and then all of them again in colour; it now waits for the groups (the status strip says what it waits for) and draws once, which saves a whole draw at tens of millions of cells and leaves the first edits after opening as quick as the later ones.
 
 - **Box and Violin: a reference line, print medians and a mean marker.** In Values ▾ (the Value axis), **Reference line** draws a dashed line across the plot at a value you type (0 for z-scores, say; empty: none; vertical with Swap axes), and **Print medians** writes each box's median beside it. In Plot Options ▸ Boxes (Violins), **Mean marker** puts a diamond at each mean. All three are off by default, stored only when set, travel in links and panel sets, and are cleared by the Reset of the Values pop-over (the mean marker by the Boxes section's own reset). A link that uses them needs 0.8.3. On a log axis a reference line at or below 0 is not drawn.

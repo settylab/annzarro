@@ -829,10 +829,15 @@ async function _drawLargePlot(plotContainer, settings, data, container, id, sign
   // a crashed tab at 150M). The view is kept in the settings, not the graph.
   if (plotContainer._fullLayout) releasePlot(plotContainer);
   clearForDraw(plotContainer);
+  // the colour controls for this colour before the draw (the categorical ones are taller than the numeric ones): shown after it,
+  // they shrank the plot, and the resize drew every point again (seconds of GPU work at tens of millions of points)
+  if (container && id !== null) {
+    updateColorControlsVisibility(container, cs && cs.codes ? 'categorical' : cs ? 'numerical' : 'constant', id);
+  }
   await drawPlot(plotContainer, traces, layout,
     { responsive: true, displayModeBar: true, displaylogo: false,
       modeBarButtonsToRemove: [...MODEBAR_REMOVE] },
-    coverage, 'cells');
+    coverage, 'cells', { legendFirst: true });
   setStatusTag(plotContainer, 'large', largePlotTag(n, settings));
   plotContainer.__isLarge = true;
   // a drag or a wheel draws every k-th point while the view moves, and says so (utils/gesture-lod.js)
@@ -843,9 +848,6 @@ async function _drawLargePlot(plotContainer, settings, data, container, id, sign
   attachViewportTracking(plotContainer, settings);
   // the server's cell-name index, for a later focus by name (remote-names.js)
   DataManager.prewarmCellNames();
-  if (container && id !== null) {
-    updateColorControlsVisibility(container, cs && cs.codes ? 'categorical' : cs ? 'numerical' : 'constant', id);
-  }
   const t3 = performance.now();
   // hover, click and the focus highlight: the index over the drawn points, built after the
   // plot is visible and in slices of the main thread, so input stays responsive; until it is
