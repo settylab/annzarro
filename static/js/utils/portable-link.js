@@ -7,7 +7,6 @@
  * proxy's base path, say) are the sender's and are dropped here, as text, with string operations. They never reach `fetch`, `location`
  * or an `href`.
  */
-import { VIEW_SCHEMA_VERSION } from './deeplink.js';
 
 /** The longest text taken for a link (characters). */
 // export-unused-ok: the Open link dialog consumes it (slice B); the Node test holds it now
@@ -17,7 +16,6 @@ export const MAX_LINK_CHARS = 1000000;
 export const MAX_PANEL_SET_CHARS = 8 * 1024 * 1024;
 
 /** The words of a link that cannot be used (US spelling: they are interface strings). */
-// export-unused-ok: the Open link dialog consumes it (slice B); the Node test holds it now
 export const LINK_MESSAGES = Object.freeze({
     empty: 'Paste a link or a panel set.',
     unreadable: 'This is not a link or panel set AnnZarro can read.',
@@ -58,7 +56,6 @@ function _hostOf(url) {
  * @param {string} input
  * @returns {Object}
  */
-// export-unused-ok: the Open link dialog and the share link consume it (slices B and E); the Node test holds it now
 export function parseLinkText(input) {
     const raw = typeof input === 'string' ? input : '';
     if (!raw.trim()) return { kind: 'invalid', reason: 'empty', message: LINK_MESSAGES.empty };
@@ -69,10 +66,10 @@ export function parseLinkText(input) {
     }
     if (raw.length > MAX_LINK_CHARS) return { kind: 'invalid', reason: 'too_long', message: LINK_MESSAGES.tooLong(raw.length) };
     const text = _unwrap(raw).replace(/\s+/g, '');
-    if (!text || /[\u0000-\u001f]/.test(raw.replace(/[\t\r\n]/g, ''))) return { kind: 'invalid', reason: 'unreadable', message: LINK_MESSAGES.unreadable };
+    if (!text || [...raw].some((ch) => ch.charCodeAt(0) < 32 && !'\t\r\n'.includes(ch))) return { kind: 'invalid', reason: 'unreadable', message: LINK_MESSAGES.unreadable };
     let host = null;
-    let query = '';
-    let fragment = '';
+    let query;
+    let fragment;
     if (SCHEME.test(text)) {
         if (!/^https?:\/\//i.test(text)) return { kind: 'invalid', reason: 'unreadable', message: LINK_MESSAGES.unreadable };
         host = _hostOf(text) || null;
@@ -143,14 +140,4 @@ export function portableLink(view, datasetPath) {
 export function recentsNamed(recents, name) {
     if (!name) return [];
     return (recents || []).filter(r => r && r.path && _fileName(r.path) === name).map(r => r.path);
-}
-
-/** A short summary of a view for the preview line: panel count (the layout's tiles) and the version it was saved with. */
-// export-unused-ok: the Open link dialog and the share link consume it (slices B and E); the Node test holds it now
-export function viewSummary(view, tileCount) {
-    return {
-        panels: Number.isFinite(tileCount) ? tileCount : 0,
-        savedWith: view && typeof view.annzarro === 'string' ? view.annzarro : null,
-        format: view && Number.isFinite(view.v) ? view.v : VIEW_SCHEMA_VERSION
-    };
 }

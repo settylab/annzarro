@@ -74,6 +74,8 @@ import { createHistoryPolicy, diffViews, layoutStep, viewMismatch, unrecordedCha
 import { installWheelHandover } from './utils/wheel-handover.js';
 import { installDatasetHeaderFit } from './utils/header-fit.js';
 import { datasetLabel, truncateDatasetLabel } from './utils/dataset-label.js';
+import { parseLinkText, LINK_MESSAGES } from './utils/portable-link.js';
+import { createOpenLinkDialog } from './utils/open-link.js';
 import { pasteSettings, matchRules, resolveDataset, resolveDatasetPath, isTextTarget, storeBase } from './utils/paste-focus.js';
 import { mountThemeToggle } from './utils/theme-toggle.js';
 import { MODEBAR_REMOVE } from './utils/plot-theme.js';
@@ -600,6 +602,109 @@ const App = (function() {
         }
     }
     let _shareLabelTimer = null;
+
+    // ── Open link… (utils/open-link.js; design-next/portable-links.md) ────────
+
+    /** A pasted link opens this many panels as they were; above it they come closed, as a panel set's do. */
+    const OPEN_LINK_MAX_PANELS = 24;
+
+    /**
+     * What a pasted text would open, in one line: its dataset, its panels, the version that saved it, where it came from, and whether
+     * the dataset is here. `handle` is what _openLink takes. Nothing is opened.
+     * @param {string} text
+     * @private
+     */
+    async function _previewLink(text) {
+        const parsed = parseLinkText(text);
+        if (parsed.kind === 'invalid') return { ok: false, message: parsed.message };
+        if (parsed.kind === 'panel-set') {
+            return { ok: true, panelSet: true, line: 'A panel set.', where: 'It opens in the Load Panel Set dialog, as an uploaded file does.' };
+        }
+        let view = null;
+        if (parsed.payload) {
+            try {
+                view = normalizeView(await decodeViewPayload(parsed.payload));
+            } catch (error) {
+                if (error && error.code === 'newer') return { ok: false, message: error.message };
+                if (error && error.code === 'too_large') return { ok: false, message: 'This link holds a view that is too large to open.' };
+                return { ok: false, message: LINK_MESSAGES.cut };
+            }
+            const newer = newerViewMessage(view);
+            if (newer) return { ok: false, message: newer };
+            if (!view) return { ok: false, message: LINK_MESSAGES.cut };
+        }
+        const current = DataManager.getCurrentDataset();
+        const target = parsed.datasetPath || (view && view.store && view.store.path) || current || null;
+        if (!target) return { ok: false, message: LINK_MESSAGES.noDataset };
+        const located = await _locateForCard({ datasetPath: target, view });
+        const tiles = view && view.layout ? collectTileIds(view.layout.hierarchy).length : 0;
+        const saved = view && view.annzarro ? `saved with AnnZarro ${view.annzarro}` : null;
+        const from = parsed.host && parsed.host !== window.location.host ? `from ${parsed.host}` : null;
+        const name = (view && view.store && view.store.name) || storeName(target);
+        const line = [name, `${tiles} panel${tiles === 1 ? '' : 's'}`, saved, from].filter(Boolean).join(' \u00b7 ');
+        const desktop = document.documentElement.hasAttribute('data-desktop');
+        const here = desktop ? 'this computer' : 'this server';
+        return {
+            ok: true,
+            line,
+            where: located.path ? `On ${here}.` : `Not on ${here}: you will choose a dataset.`,
+            handle: { datasetPath: target, view, host: parsed.host, tiles }
+        };
+    }
+
+    /**
+     * Open a link the preview accepted: it replaces the view on screen, in the page, as one history step. The change of the view before
+     * it is written first, so the view on screen is its own entry and Back returns to it; a notice says where the link came from.
+     * @param {{datasetPath: string, view: Object|null, host: string|null}} handle
+     * @private
+     */
+    async function _openLink({ datasetPath, view, host }) {
+        if (_urlSyncTimer) { clearTimeout(_urlSyncTimer); _urlSyncTimer = null; }
+        await _syncUrlNow({ key: _actionKey });
+        let plan = { datasetPath, view: view || { v: VIEW_SCHEMA_VERSION }, closedPanels: [] };
+        const tiles = view && view.layout ? collectTileIds(view.layout.hierarchy).length : 0;
+        const tooMany = tiles > OPEN_LINK_MAX_PANELS;
+        if (tooMany) plan = closePlanPanels(plan);
+        const located = await _locateStore(datasetPath, plan.view);
+        const incoming = new Set([
+            ...(plan.view && plan.view.layout ? collectTileIds(plan.view.layout.hierarchy) : []),
+            ...plan.closedPanels.map(p => p.id).filter(Boolean)
+        ]);
+        PanelManager.getActivePanels().map(p => p.getId()).forEach(id => PanelManager.closePanel(id));
+        incoming.forEach(id => PanelManager.removePanel(id));
+        if (!view) _requestKeptSize();
+        // a new action: the view this makes is a history entry of its own, not a change of the one before
+        _actionKey = `open-link-${++_actionSeq}`;
+        _actionAt = Date.now();
+        const applied = await _applyView({ datasetPath, view: plan.view }, { located, closedPanels: plan.closedPanels });
+        if (applied && applied.status === 'cancelled') return;
+        PanelManager.updateSourcePanelSelection();
+        PanelManager.ensureWelcomeFallback();
+        const where = document.documentElement.hasAttribute('data-desktop') ? 'on this computer' : 'on this server';
+        const from = host && host !== window.location.host ? `Link from ${host} opened ${where}.` : `Link opened ${where}.`;
+        const extra = tooMany ? ` It has ${tiles} panels, so they are listed closed; reopen the ones you want.` : '';
+        _showNotification('Link opened', `${from} Back returns to the view you had.${extra}`, 'info');
+        _syncUrlSoon();
+    }
+
+    /** A pasted panel set: the Load Panel Set dialog in its upload view, with the set's own card (as for an uploaded file). @private */
+    async function _showPastedPanelSet(text) {
+        await _showLoadSessionModal();
+        const section = document.getElementById('file-upload-section');
+        if (section.style.display === 'none') document.getElementById('toggle-upload-btn').click();
+        document.getElementById('session-modal').dataset.uploadMode = 'true';
+        const name = 'Pasted panel set.json';
+        const display = document.getElementById('file-name-display');
+        if (display) { display.textContent = name; display.classList.add('has-file'); }
+        await _showUploadCard(new File([text], name, { type: 'application/json' }));
+    }
+
+    let _openLinkDialog = null;
+    /** Show Open link…, with `text` in its field. @private */
+    function _showOpenLink(text = '') {
+        if (!_openLinkDialog) _openLinkDialog = createOpenLinkDialog({ preview: _previewLink, open: _openLink, loadPanelSet: _showPastedPanelSet });
+        _openLinkDialog.show(text);
+    }
 
     /**
      * Links over this many characters get a note. Chat and email programs commonly cut links between 2,000 and
@@ -2498,6 +2603,10 @@ const App = (function() {
         if (shareLinkBtn) {
             shareLinkBtn.addEventListener('click', _shareCurrentView);
         }
+        const openLinkBtn = document.getElementById('btn-open-link');
+        if (openLinkBtn) openLinkBtn.addEventListener('click', () => _showOpenLink());
+        const pasteLinkBtn = document.getElementById('paste-link-btn');
+        if (pasteLinkBtn) pasteLinkBtn.addEventListener('click', () => { if (_sessionModal) _hideSessionModal(); _showOpenLink(); });
         // The share field selects its whole link on focus, ready to copy, but
         // keeps the START in view (host and dataset_path), not the tail of a
         // 1,300-character #view= payload.
@@ -3390,6 +3499,7 @@ const App = (function() {
         document.getElementById('session-list-container').style.display = 'none';
         document.getElementById('file-upload-section').style.display = 'none';
         document.getElementById('toggle-upload-btn').style.display = 'none';
+        document.getElementById('paste-link-btn').style.display = 'none';
         document.getElementById('btn-confirm-session').textContent = 'Save';
         document.getElementById('btn-confirm-session').style.display = '';
         document.getElementById('btn-download-session').style.display = '';
@@ -3480,6 +3590,7 @@ const App = (function() {
         document.getElementById('session-list-container').style.display = 'block';
         document.getElementById('file-upload-section').style.display = 'none';
         document.getElementById('toggle-upload-btn').style.display = 'block';
+        document.getElementById('paste-link-btn').style.display = 'block';
         // every card has its own buttons: the footer's Load is not needed
         document.getElementById('btn-confirm-session').style.display = 'none';
         document.getElementById('btn-download-session').style.display = 'none';

@@ -5,6 +5,9 @@ Slice A, the address bar: a link whose view cannot be trusted still opens the da
 - a payload of a codec this version does not know (`z2.`), or a view of a newer format (`v: 2`), says "needs a newer AnnZarro";
 - a payload that inflates past the 8 MB cap is cut off while it streams (a deflate bomb of 12 MB opens in seconds, with a notice).
 
+Slice B, Open link…: a link made on server A and pasted into server B opens the same panels there, whatever the sender's host, port and
+data directory (no request leaves B's origin and the address bar keeps B's own address); opening replaces the view and Back restores it; a pasted panel set shows the Load card an uploaded file shows.
+
 Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWSER=1.
 """
 import base64
@@ -14,8 +17,9 @@ import zlib
 
 import pytest
 
-from annzarro.tests.browser.test_subset_filter_carry import _store, _toast
+from annzarro.tests.browser.test_subset_filter_carry import PLOT, _link, _store, _toast
 from annzarro.tests.e2e.dsb_servers import Session, _require, start
+from annzarro.tests.ui_helpers import BROWSER, button_state, open_browser
 
 
 @pytest.fixture(scope="module")
@@ -86,6 +90,136 @@ def test_a_view_that_inflates_past_the_cap_is_cut_off_and_the_dataset_still_open
         assert "too large" in said, said
         page.wait_for_function("() => /300/.test(document.getElementById('cell-count').textContent)", timeout=60_000)
         assert page.evaluate(TILES) == 0
+        assert s.errors == [], s.errors
+    finally:
+        s.close()
+
+
+# ── Open link… across two servers ─────────────────────────────────────────
+
+CLIPBOARD = {"permissions": ["clipboard-read", "clipboard-write"]}
+
+
+@pytest.fixture(scope="module")
+def two_servers(tmp_path_factory):
+    """A (data directory `lab_a`: a.zarr, only_a.zarr) and B (`site_b`: a.zarr, other.zarr): a.zarr is the same store on both."""
+    _require()
+    procs = []
+    out = {}
+    for name, stores in (("A", [("a.zarr", 300), ("only_a.zarr", 350)]), ("B", [("a.zarr", 300), ("other.zarr", 400)])):
+        tmp = tmp_path_factory.mktemp(f"open_link_{name}")
+        data = tmp / ("lab_a" if name == "A" else "site_b")
+        data.mkdir()
+        for store, n in stores:
+            _store(data / store, n, ["B", "T", "NK"])
+        base, proc = start(tmp, data)
+        procs.append(proc)
+        out[name] = (base, data)
+    yield out
+    for proc in procs:
+        proc.terminate()
+        proc.wait(20)
+
+
+def _share(page):
+    """The text Share Link copies."""
+    page.click("#btn-share-link")
+    page.wait_for_function("() => document.querySelector('#btn-share-link .btn-share-label').textContent === 'Copied!'", timeout=30_000)
+    return page.evaluate("() => navigator.clipboard.readText()")
+
+
+def _inflate(link):
+    """The view a link carries, as a dict (the z1 codec is raw deflate)."""
+    payload = link.split("#view=")[1].split("&")[0]
+    assert payload.startswith("z1."), payload[:10]
+    raw = base64.urlsafe_b64decode(payload[3:] + "=" * (-len(payload[3:]) % 4))
+    return json.loads(zlib.decompress(raw, -15))
+
+
+def _link_from(servers, store="a.zarr"):
+    """Open `store` on A with the plot view, and return (the link Share Link copies, A's base URL)."""
+    base, data = servers["A"]
+    s = Session(base, width=1300, height=800, **CLIPBOARD)
+    try:
+        s.page.goto(_link(base, str(data / store)))
+        s.page.wait_for_selector(f".tile[data-tile-id='{PLOT}']", timeout=60_000)
+        s.page.wait_for_function("() => /\\d/.test(document.getElementById('cell-count').textContent)", timeout=60_000)
+        return _share(s.page), base
+    finally:
+        s.close()
+
+
+def _paste_into_open_link(page, text):
+    page.click("#btn-open-link")
+    page.wait_for_selector("#open-link-field", state="visible", timeout=10_000)
+    page.fill("#open-link-field", text)
+    page.wait_for_function("() => !document.getElementById('open-link-open').disabled", timeout=60_000)
+
+
+def test_a_link_from_another_server_opens_the_same_panels_here_and_nothing_leaves_this_origin(two_servers):
+    link, a_base = _link_from(two_servers)
+    assert link.startswith(a_base + "/?dataset_path=") and "#view=z1." in link
+    b_base, b_data = two_servers["B"]
+    s = Session(b_base, width=1300, height=800)
+    page = s.page
+    try:
+        requests = []
+        page.on("request", lambda r: requests.append(r.url))
+        _paste_into_open_link(page, link)
+        said = page.inner_text("#open-link-preview")
+        assert said.startswith("a.zarr \u00b7 1 panel") and "from " + a_base.split("//")[1] in said, said
+        assert page.inner_text("#open-link-where") == "On this server."
+        page.click("#open-link-open")
+        page.wait_for_selector(f".tile[data-tile-id='{PLOT}']", timeout=60_000)
+        toast = _toast(page, "Link opened")
+        assert "Link from " + a_base.split("//")[1] + " opened on this server. Back returns to the view you had." in toast, toast
+        assert all(u.startswith(b_base) or u.startswith("data:") or u.startswith("blob:") for u in requests), \
+            [u for u in requests if not u.startswith(b_base)]
+        page.wait_for_function("(b) => location.href.startsWith(b + '/?dataset_path=')", arg=b_base, timeout=30_000)
+        assert page.evaluate("() => location.origin") == b_base
+        assert s.errors == [], s.errors
+    finally:
+        s.close()
+
+
+def test_opening_replaces_the_view_and_back_restores_it(two_servers):
+    link, _ = _link_from(two_servers, "a.zarr")
+    b_base, b_data = two_servers["B"]
+    s = Session(b_base, width=1300, height=800)
+    page = s.page
+    try:
+        page.goto(_link(b_base, str(b_data / "other.zarr")))
+        page.wait_for_selector(f".tile[data-tile-id='{PLOT}']", timeout=60_000)
+        page.wait_for_function("() => /\\d/.test(document.getElementById('cell-count').textContent) && /other/.test(document.getElementById('dataset-button').textContent)", timeout=60_000)
+        _paste_into_open_link(page, link)
+        page.click("#open-link-open")
+        page.wait_for_function("() => /a\\.zarr/.test(document.getElementById('dataset-button').textContent)", timeout=60_000)
+        page.go_back()
+        page.wait_for_function("() => /other/.test(document.getElementById('dataset-button').textContent)", timeout=60_000)
+        page.wait_for_selector(f".tile[data-tile-id='{PLOT}']", timeout=60_000)
+        page.wait_for_function("() => location.search.includes('dataset_path=other.zarr')", timeout=30_000)
+        assert s.errors == [], s.errors
+    finally:
+        s.close()
+
+
+def test_a_pasted_panel_sets_text_shows_the_load_card_of_an_uploaded_file(two_servers):
+    b_base, b_data = two_servers["B"]
+    plot = {"id": "cell-plot-1", "x": {"type": "obsm", "key": "X_umap", "column": "0"}, "y": {"type": "obsm", "key": "X_umap", "column": "1"}}
+    panel_set = {"name": "pasted", "dataset": "a.zarr", "datasetName": "a.zarr", "timestamp": 1,
+                 "panelConfigs": {"cell-plot-1": {"id": "cell-plot-1", "type": "cell-plot", "title": "P", "config": plot}}}
+    s = Session(b_base, width=1300, height=800)
+    page = s.page
+    try:
+        _paste_into_open_link(page, json.dumps(panel_set))
+        assert page.inner_text("#open-link-preview") == "A panel set."
+        assert page.inner_text("#open-link-open") == "Show panel set"
+        page.click("#open-link-open")
+        page.wait_for_selector("#upload-card .session-load", state="visible", timeout=30_000)
+        card = page.inner_text("#upload-card")
+        assert "Pasted panel set.json" in card and "a.zarr" in card, card
+        assert page.locator("#upload-card .session-load").inner_text() == "Load"
+        assert page.locator("#upload-card button.session-add-closed").count() == 1
         assert s.errors == [], s.errors
     finally:
         s.close()
