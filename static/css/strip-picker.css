@@ -75,3 +75,9 @@
 .az-map-picker-host { display: flex; flex: 1 1 auto; min-width: 0; }
 .az-palette-menu { display: block; position: relative; min-width: 0; flex: 1 1 auto; }
 .az-palette-menu .az-strip-picker { width: 100%; }
+
+/* A folded group's heading is a row you can open: arrow, label, count */
+.az-strip-picker__fold { cursor: pointer; }
+.az-strip-picker__fold:hover { background: var(--az-surface-3); }
+.az-strip-picker__fold:focus { outline: none; background: var(--az-surface-3); }
+.az-strip-picker__fold:focus-visible { outline: 2px solid var(--az-focus-border); outline-offset: -2px; }

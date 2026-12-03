@@ -181,6 +181,16 @@ def test_the_cell_plot_menu_strips_grouping_colors_and_choice(page, served):
     rows = page.evaluate(ROWS, listbox)
     _check_rows(page, rows)
     drawn = [c for _, c, _ in _traces(page)]
+    # the color maps are a folded group: closed, none of its rows is in the list; opened with the keyboard they all have a strip
+    assert not any(k == "viridis" or k.startswith("chroma:") for k in rows), "folded: its rows are not in the list"
+    fold = f"{listbox} [data-az-toggle]"
+    assert page.get_attribute(fold, "aria-expanded") == "false" and page.inner_text(fold).startswith("\u25b8 From a color map (")
+    page.evaluate("(f) => document.querySelector(f).focus()", fold)
+    page.keyboard.press("Enter")
+    until(page, "(f) => document.querySelector(f).getAttribute('aria-expanded') === 'true'", fold)
+    assert page.evaluate("(f) => document.activeElement === document.querySelector(f)", fold), "the heading keeps the focus"
+    rows = page.evaluate(ROWS, listbox)
+    _check_rows(page, rows)
     sampled = [k for k, r in rows.items() if r["stops"]]
     assert any(k.startswith("chroma:") for k in sampled) and "viridis" in sampled and "hue" in sampled, "continuous, Chroma.js and hue entries are drawn from their sampled colors"
     assert all(len(rows[k]["stops"]) == 17 for k in sampled), [(k, len(rows[k]["stops"])) for k in sampled if len(rows[k]["stops"]) != 17][:8]
@@ -189,7 +199,7 @@ def test_the_cell_plot_menu_strips_grouping_colors_and_choice(page, served):
     assert rows["uns"]["name"] == "Grouping colors"
     assert _rgb(page, rows["uns"]["colours"]) == _rgb(page, drawn[:len(TYPES)]), "the strip shows the colors of the groups, as drawn"
     assert rows["uns"]["count"] == str(len(TYPES))
-    _walk_to(page, listbox, "tol-bright")
+    page.evaluate("(l) => document.querySelector(l + ' [role=option][data-value=\"tol-bright\"]').focus()", listbox)
     page.keyboard.press("Enter")
     page.wait_for_selector(listbox, state="detached")
     want = _default_of(page, "tol-bright", 6)
@@ -227,7 +237,10 @@ def _assert_default_on_top(page, select, button, listbox, baseline):
     rows = page.evaluate(ROW_NAMES, listbox)
     assert rows[0] == ["Default colors", "true"], rows
     assert all(name != "default" and sel != "true" for name, sel in rows[1:]), rows
-    assert len(rows) == len(baseline["options"]), (len(rows), baseline["options"])
+    # the rows of a folded group (closed) are in the select and not in the list: its heading says how many
+    folded = page.evaluate("(l) => [...document.querySelectorAll(l + ' [data-az-toggle]')].filter((h) => h.getAttribute('aria-expanded') === 'false')"
+                           ".reduce((n, h) => n + Number(h.textContent.match(/\\((\\d+)\\)/)[1]), 0)", listbox)
+    assert len(rows) == len(baseline["options"]) - folded, (len(rows), folded, baseline["options"])
     page.keyboard.press("Escape")
 
 
@@ -280,3 +293,47 @@ def test_the_count_plot_menu_with_the_default_stored_shows_the_top_entry_and_add
         seen.append(page.evaluate(SNAPSHOT, [select, button]))
     assert seen[0]["button"] == "Default colors", seen[0]
     _assert_default_on_top(page, select, button, listbox, seen[0])
+
+
+# ------------------------------------------------------------------ the short list (U3)
+
+def _cell_plot_with(page, served, palette):
+    page.goto(_url(served, [P, GA], {P: _plot(color=by(GA), categoryPalette=palette), GA: _grouping(partitionings=[CELL_TYPE])}))
+    _wait_plot(page, TYPES)
+    button = f"#category-palette-button-{P}"
+    listbox = f'.az-popover[data-popover="palette-{P}"] [role=listbox]'
+    page.wait_for_selector(button)
+    return button, listbox
+
+
+def test_the_default_list_is_short_and_the_folded_group_opens_from_the_keyboard(page, served):
+    button, listbox = _cell_plot_with(page, served, "uns")
+    page.focus(button)
+    page.keyboard.press("Enter")
+    page.wait_for_selector(listbox)
+    shown = page.evaluate("(l) => document.querySelectorAll(l + ' [role=option], ' + l + ' [data-az-toggle]').length", listbox)
+    assert shown <= 35, shown
+    # arrow keys walk the open rows and stop on the heading; Enter opens the group
+    page.evaluate("(l) => document.querySelector(l + ' [role=option]:last-of-type').focus()", listbox)
+    page.evaluate("(l) => { const rows = [...document.querySelectorAll(l + ' [role=option], ' + l + ' [data-az-toggle]')]; const last = rows.filter((r) => r.dataset.value !== undefined).pop(); last.focus(); }", listbox)
+    page.keyboard.press("ArrowDown")
+    assert page.evaluate("() => document.activeElement.dataset.azToggle") == "From a color map"
+    page.keyboard.press("Space")
+    until(page, "(l) => document.querySelectorAll(l + ' [role=option]').length > 100", listbox)
+    page.keyboard.press("Escape")
+
+
+def test_an_old_link_with_a_map_or_chroma_palette_draws_and_shows_its_choice(page, served):
+    for palette, shows in (("viridis", "viridis"), ("chroma:Spectral", "chroma:Spectral")):
+        button, listbox = _cell_plot_with(page, served, palette)
+        assert page.inner_text(f"{button} .az-map-picker__name") == shows, "the button shows the stored palette, not an unknown id"
+        assert page.evaluate("(b) => document.querySelector(b + ' .az-strip-picker__strip').dataset.stops.split('|').length", button) == 17, "with its strip"
+        page.focus(button)
+        page.keyboard.press("Enter")
+        page.wait_for_selector(listbox)
+        assert page.input_value(f"#category-palette-{P}") == palette
+        # the group that holds the current choice is open from the start (a link to chroma: lists it, or shows it as the current choice)
+        selected = page.evaluate("(l) => document.querySelector(l + ' [role=option][aria-selected=true]').dataset.value", listbox)
+        assert selected == palette
+        page.keyboard.press("Escape")
+        page.wait_for_selector(listbox, state="detached")

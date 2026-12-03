@@ -38,7 +38,11 @@ test('Colorblind-safe lists the Tol sets, then More palettes lists Classic first
     const entries = paletteOptions({ first: 'default', firstValue: '', discrete: DISCRETE, continuous: ['viridis'], hue: true });
     const group = (name) => entries.filter((e) => e.group === name).map((e) => e.value);
     assert.deepEqual(group('Colorblind-safe'), ['tol-bright', 'tol-vibrant', 'tol-muted']);
-    assert.deepEqual(group('More palettes'), ['classic', 'hue', 'Set1', 'tab10', 'Dark2', 'viridis']);
+    // U3: Evenly spaced hues and the maps are a last, folded group, "From a color map"
+    assert.deepEqual(group('More palettes'), ['classic', 'Set1', 'tab10', 'Dark2']);
+    assert.deepEqual(group('From a color map'), ['hue', 'viridis']);
+    assert.ok(entries.filter((e) => e.group === 'From a color map').every((e) => e.collapsed === true && e.kind === 'sampled'));
+    assert.ok(!entries.some((e) => e.group !== 'From a color map' && e.collapsed), 'no other group folds');
     assert.equal(entries.find((e) => e.value === 'classic').text, 'Classic');
     assert.equal(entries.find((e) => e.value === 'classic').title, "AnnZarro's default colors before 0.8.3");
     assert.equal(entries.find((e) => e.value === 'hue').text, 'Evenly spaced hues');
@@ -199,4 +203,24 @@ test('a sampled entry has the stops it is sampled into, or no strip at all when 
         else assert.deepEqual([s.sampled, s.stops.length, s.blocks.length], [true, 17, 0], e.value);
     }
     assert.deepEqual(paletteStrip(entries.find((e) => e.value === 'viridis')).stops, [], 'without a sampler the model has no stops (it cannot import one)');
+});
+
+test('U3: Chroma.js palettes are listed in the folded group while LIST_CHROMA_PALETTES is on; a stored one is the current choice and is drawn when it is not listed', async () => {
+    const { LIST_CHROMA_PALETTES } = await import('../../../static/js/utils/palettes.js');
+    const model = { first: 'default', firstValue: '', discrete: DISCRETE, continuous: ['viridis'], chroma: ['chroma:OrRd', 'chroma:Spectral'], hue: true };
+    const listed = paletteOptions(model).filter((e) => e.value.startsWith('chroma:'));
+    assert.equal(listed.length > 0, LIST_CHROMA_PALETTES, 'the one switch decides');
+    assert.ok(listed.every((e) => e.group === 'From a color map' && e.collapsed));
+    // a link that stores one the list does not have: it is the current choice, as a sampled palette (a strip), not an unknown id
+    const current = paletteOptions({ ...model, chroma: [], current: 'chroma:Spectral' }).at(-1);
+    assert.deepEqual([current.value, current.kind, current.group], ['chroma:Spectral', 'sampled', null]);
+    assert.equal(current.title, undefined, 'it is not the "not in this version" note');
+    // a name nobody knows still is the unknown note
+    assert.equal(paletteOptions({ ...model, current: 'from-the-future' }).at(-1).kind, 'unknown');
+});
+
+test('U3: the default list of a Cell Plot palette menu is short: the folded group counts once as its heading', () => {
+    const entries = paletteOptions({ first: 'dataset', firstValue: 'uns', hue: true, discrete: ['Accent', 'Dark2', 'Paired'], continuous: Array.from({ length: 77 }, (_, i) => `map${i}`), chroma: Array.from({ length: 72 }, (_, i) => `chroma:C${i}`) });
+    const shown = entries.filter((e) => !e.collapsed).length + 1;      // the folded group is one heading row
+    assert.ok(shown <= 35, `${shown} rows`);
 });

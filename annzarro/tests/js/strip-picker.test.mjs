@@ -49,6 +49,12 @@ test('type-ahead walks the display order across loose and grouped items', () => 
     assert.equal(typeAheadIndex(names, 0, 'zz'), -1);
 });
 
+test('a folded group is a section that says so; its heading is one row however many entries it holds', () => {
+    const items = [item('a'), { ...item('m1', 'Maps'), collapsed: true }, { ...item('m2', 'Maps'), collapsed: true }, item('b', 'Other')];
+    const sections = sectionItems(items);
+    assert.deepEqual(sections.map((s) => [s.label, !!s.collapsed, s.items.length]), [['', false, 1], ['Maps', true, 2], ['Other', false, 1]]);
+});
+
 test('the footer is shown only while a row carries the mark it explains', () => {
     assert.equal(footerShown([item('a'), item('b', 'G')]), false, 'the map picker has none: no row is marked');
     assert.equal(footerShown([item('a'), { ...item('b', 'G'), marked: true }]), true);

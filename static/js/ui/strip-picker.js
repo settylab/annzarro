@@ -4,6 +4,8 @@
  * shows and in the words, which they pass in.
  *
  * An item is `{ value, name, group, optionLabel, title, ariaName, meta, data }`:
+ * `collapsed`: its group is folded: its heading is a row with a disclosure arrow and the count, and its rows show only when it is open
+ * (open from the start when the current choice is in it); keys and type-ahead walk the open rows only.
  * `marked`: the row's strip carries the underline (the footer explains it, and only then). `name` is what the list and type-ahead show, `group` the heading it sits under (items without one are listed first,
  * loose), `meta` the muted text at the row's right, `title` and `ariaName` the tooltip and the accessible name, `data`
  * extra data-* attributes of the row.
@@ -63,7 +65,7 @@ export function typeAheadIndex(names, current, typed) {
  * order keys and type-ahead walk.
  * @param {Array<{group?: string|null}>} items
  * @param {string[]} [order] - group labels in the order to list them (a label not here goes last)
- * @returns {Array<{label: string, items: Array}>}
+ * @returns {Array<{label: string, items: Array, collapsed?: boolean}>} `collapsed`: some item says its group folds (closed until opened)
  */
 // export-unused-ok: the Node test (strip-picker.test.mjs) holds it
 export function sectionItems(items, order = []) {
@@ -72,7 +74,8 @@ export function sectionItems(items, order = []) {
     for (const item of items) {
         if (!item.group) continue;
         let s = sections.find((x) => x.label === item.group);
-        if (!s) { s = { label: item.group, items: [] }; sections.push(s); }
+        if (!s) { s = { label: item.group, items: [], collapsed: false }; sections.push(s); }
+        if (item.collapsed) s.collapsed = true;
         s.items.push(item);
     }
     const rank = (s) => (s.label ? (order.includes(s.label) ? order.indexOf(s.label) : order.length) : -1);
@@ -137,6 +140,8 @@ export function createStripPicker({ el, items, value, paint, label, groupOrder =
     let typed = '';
     let typedAt = 0;
     let pop = null;
+    let listParent = null;           // where the list is built: the picker's root (inline) or the pop-over's body
+    let openGroups = null;           // the labels of the folded groups that are open; null until a list is built
 
     const itemOf = (v) => all.find((i) => i.value === v) || null;
     const words = describe || ((item) => ({ text: item ? item.name : '', name: item ? (item.ariaName || item.name) : '', title: item && item.title ? item.title : '' }));
@@ -234,12 +239,16 @@ export function createStripPicker({ el, items, value, paint, label, groupOrder =
 
     function buildList(parent) {
         typed = '';
+        listParent = parent;
+        const sections = sectionItems(all, groupOrder);
+        // a folded group is open from the start when the current choice is in it
+        if (!openGroups) openGroups = new Set(sections.filter((s) => s.collapsed && s.items.some((i) => i.value === current)).map((s) => s.label));
         list = document.createElement('div');
         list.className = part('list');
         list.setAttribute('role', 'listbox');
         list.setAttribute('aria-label', label);
         list.setAttribute('data-az-own-escape', '');
-        for (const s of sectionItems(all, groupOrder)) {
+        for (const s of sections) {
             if (!s.label) {                       // loose items sit in the list itself
                 for (const item of s.items) list.append(buildRow(item));
                 continue;
@@ -249,10 +258,23 @@ export function createStripPicker({ el, items, value, paint, label, groupOrder =
             group.setAttribute('aria-label', s.label);
             const head = document.createElement('div');
             head.className = part('group');
-            head.setAttribute('aria-hidden', 'true');
-            head.textContent = s.label;
-            group.append(head);
-            for (const item of s.items) group.append(buildRow(item));
+            if (s.collapsed) {
+                // a folded group: its heading is a button row (arrow, label, count); Enter, Space or a click opens it in place
+                const open = openGroups.has(s.label);
+                head.className += ' az-strip-picker__fold';
+                head.setAttribute('role', 'button');
+                head.setAttribute('aria-expanded', String(open));
+                head.tabIndex = -1;
+                head.dataset.azToggle = s.label;
+                head.textContent = `${open ? '\u25be' : '\u25b8'} ${s.label} (${s.items.length})`;
+                group.append(head);
+                if (open) for (const item of s.items) group.append(buildRow(item));
+            } else {
+                head.setAttribute('aria-hidden', 'true');
+                head.textContent = s.label;
+                group.append(head);
+                for (const item of s.items) group.append(buildRow(item));
+            }
             list.append(group);
         }
         if (footer && footerShown(all)) {
@@ -268,23 +290,37 @@ export function createStripPicker({ el, items, value, paint, label, groupOrder =
         paintList();
     }
 
-    function options() {
-        return list ? Array.from(list.querySelectorAll('[role=option]')) : [];
+    /** What the keys walk, in display order: the open rows and the headings of the folded groups. */
+    function walkables() {
+        return list ? Array.from(list.querySelectorAll('[role=option], [data-az-toggle]')) : [];
+    }
+
+    /** Open or fold a group in place; the list is built again and the heading keeps the focus. */
+    function toggleGroup(label) {
+        if (!list) return;
+        if (openGroups.has(label)) openGroups.delete(label); else openGroups.add(label);
+        const parent = listParent;
+        list.remove();
+        list = null;
+        buildList(parent);
+        const head = Array.from(list.querySelectorAll('[data-az-toggle]')).find((h) => h.dataset.azToggle === label);
+        if (head) focusOption(head);
+        if (onResize) onResize();
     }
 
     function focusOption(o, { preview = false } = {}) {
         if (!o) return;
-        for (const x of options()) x.tabIndex = x === o ? 0 : -1;
+        for (const x of walkables()) x.tabIndex = x === o ? 0 : -1;
         o.focus({ preventScroll: true });
         if (typeof o.scrollIntoView === 'function') o.scrollIntoView({ block: 'nearest' });
-        if (preview && mode === 'inline' && onPreview) {
+        if (preview && mode === 'inline' && onPreview && o.dataset.value !== undefined) {
             previewed = true;
             onPreview(o.dataset.value);
         }
     }
 
     function moveTo(index) {
-        const rows = options();
+        const rows = walkables();
         if (index >= 0 && index < rows.length) focusOption(rows[index], { preview: true });
     }
 
@@ -310,12 +346,14 @@ export function createStripPicker({ el, items, value, paint, label, groupOrder =
     }
 
     function onListClick(e) {
+        const head = e.target.closest && e.target.closest('[data-az-toggle]');
+        if (head) { toggleGroup(head.dataset.azToggle); return; }
         const o = e.target.closest && e.target.closest('[role=option]');
         if (o) choose(o.dataset.value);
     }
 
     function onListKey(e) {
-        const rows = options();
+        const rows = walkables();
         const at = rows.indexOf(document.activeElement);
         if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) {
             e.preventDefault();
@@ -324,7 +362,8 @@ export function createStripPicker({ el, items, value, paint, label, groupOrder =
         } else if (e.key === 'Enter' || e.key === ' ') {
             e.preventDefault();
             e.stopPropagation();
-            if (at >= 0) choose(rows[at].dataset.value);
+            if (at >= 0 && rows[at].dataset.azToggle !== undefined) toggleGroup(rows[at].dataset.azToggle);
+            else if (at >= 0) choose(rows[at].dataset.value);
         } else if (e.key === 'Escape') {
             e.preventDefault();
             e.stopPropagation();
@@ -352,7 +391,7 @@ export function createStripPicker({ el, items, value, paint, label, groupOrder =
         buildList(root);
         button.setAttribute('aria-expanded', 'true');
         if (onResize) onResize();
-        focusOption(optionOf(current) || options()[0]);
+        focusOption(optionOf(current) || walkables()[0]);
         if (onResize) onResize();
     }
 
@@ -361,6 +400,7 @@ export function createStripPicker({ el, items, value, paint, label, groupOrder =
             if (!list) return;
             list.remove();
             list = null;
+            openGroups = null;
             button.setAttribute('aria-expanded', 'false');
             if (onResize) onResize();
         } else if (pop && pop.isOpen()) {
@@ -375,7 +415,7 @@ export function createStripPicker({ el, items, value, paint, label, groupOrder =
             title: label,
             render: (body) => {
                 buildList(body);
-                return () => { list = null; previewed = false; };
+                return () => { list = null; previewed = false; openGroups = null; };
             }
         });
         button.setAttribute('aria-haspopup', 'listbox');

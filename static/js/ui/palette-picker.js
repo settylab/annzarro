@@ -107,7 +107,7 @@ function itemsOf(entries, colours) {
     return entries.map((e) => {
         const strip = paletteStrip(e, { colours, stock: discreteColours, sample: sampledColours });
         return {
-            value: e.value, name: e.text, group: e.group || '', title: e.title, strip,
+            value: e.value, name: e.text, group: e.group || '', title: e.title, strip, collapsed: !!e.collapsed,
             meta: strip.unknown ? '' : WORDS.countText(strip),
             ariaName: WORDS.optionName(e.text, strip),
             marked: strip.checked > 0,

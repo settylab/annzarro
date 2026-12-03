@@ -48,6 +48,8 @@ def test_a_palette_row_a_sampled_row_and_a_map_row_have_one_anatomy(page, served
     page.click(f"#category-palette-button-{P}")
     page.wait_for_selector(palette_list)
     blocks = page.evaluate(ROW, [palette_list, "tol-muted"])
+    page.click(f"{palette_list} [data-az-toggle]")                # the folded group of color maps: open it for a sampled row
+    page.wait_for_selector(f'{palette_list} [role=option][data-value="Blues"]')
     sampled = page.evaluate(ROW, [palette_list, "Blues"])         # a palette that is a sampled map
     palette_groups = page.evaluate(GROUP, palette_list)
     palette_footer = page.locator(f"{palette_list} .az-strip-picker__footer").count()
