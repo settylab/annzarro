@@ -31,7 +31,6 @@ from annzarro.tests.core import grouping_store as gstore  # noqa: E402
 from annzarro.tests.core.moments_helpers import age_recent, overwrite_a_chunk, settle  # noqa: E402
 
 pytestmark = pytest.mark.skipif(zarr_compat.SHARDED, reason="one shard is one chunk: nothing to rewrite part way")
-PORTS = (8925, 8926)
 INDICES_CHUNKS = 192                       # data is chunked by 64 entries (gene_score_store._write_matrix)
 
 
@@ -46,11 +45,10 @@ def _whole_rows(ptr, chunk):
 
 
 def _port():
-    for p in PORTS:
-        with socket.socket() as s:
-            if s.connect_ex(("127.0.0.1", p)) != 0:
-                return p
-    pytest.skip(f"no port free in {PORTS}")
+    """A free port the system chooses: workers that start servers together cannot pick the same one."""
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
 
 
 def _logged_dir(store):
