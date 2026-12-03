@@ -74,7 +74,7 @@ import { createHistoryPolicy, diffViews, layoutStep, viewMismatch, unrecordedCha
 import { installWheelHandover } from './utils/wheel-handover.js';
 import { installDatasetHeaderFit } from './utils/header-fit.js';
 import { datasetLabel, truncateDatasetLabel } from './utils/dataset-label.js';
-import { parseLinkText, LINK_MESSAGES } from './utils/portable-link.js';
+import { parseLinkText, LINK_MESSAGES, portableLink, recentsNamed } from './utils/portable-link.js';
 import { createOpenLinkDialog } from './utils/open-link.js';
 import { pasteSettings, matchRules, resolveDataset, resolveDatasetPath, isTextTarget, storeBase } from './utils/paste-focus.js';
 import { mountThemeToggle } from './utils/theme-toggle.js';
@@ -556,8 +556,11 @@ const App = (function() {
         // The store as the view records it: relative to the data directory
         // when it is inside it, so the link opens on any server holding it
         const path = (view.store && view.store.path) || datasetPath || _lastLoadedDatasetPath || '';
+        // The copy holds no local path: no `abs`, and a store outside the data directory is named by its file name (utils/portable-link.js).
+        // The address bar keeps the whole view, which a refresh depends on.
+        const copy = portableLink(view, path);
         return buildDeepLinkUrl(window.location.origin + window.location.pathname,
-            path, await encodeViewPayload(view));
+            copy.datasetPath, await encodeViewPayload(copy.view));
     }
 
     /**
@@ -1402,6 +1405,12 @@ const App = (function() {
                     repointed: { from: missing, to: pick.path, match: pick.match } };
             }
         }
+        // A store outside the data directory is named by its file name in a copied link: look for it in the opener's own Recent list,
+        // where a store they opened by hand is. With a fingerprint it must match; without one the name is all there is.
+        if (saved && !exact) {
+            const found = await _recentStoreFor(saved, wait);
+            if (found) return found;
+        }
         // Last, the absolute path the view had where it was saved: a hint,
         // for a server whose data directory moved (confined as any path)
         if (saved && saved.abs && !tries.includes(saved.abs)) {
@@ -1412,6 +1421,27 @@ const App = (function() {
             }
         }
         return { path: null, saved, missing, refused, candidates };
+    }
+
+    /**
+     * A store of the user's Recent list with the saved file name that is the saved store: its fingerprint says the same cells and genes
+     * (or, a view without a fingerprint, the name is accepted, as a store of the data directory is). Null when there is none.
+     * @private
+     */
+    async function _recentStoreFor(saved, wait) {
+        const name = saved.name || storeName(saved.path);
+        await _recentsUser();
+        for (const path of recentsNamed(_storedRecents(), name)) {
+            const probe = await probeStore(path, { wait }).catch(() => null);
+            if (!probe || !probe.ok) continue;
+            if (saved.fp) {
+                const cmp = compareStores(saved.fp, probe.fingerprint);
+                if (!((cmp.level === 'same' || cmp.level === 'fields') && cmp.dataKnown)) continue;
+                return { path: probe.path || path, probe, saved, repointed: { from: saved.path, to: probe.path || path, match: cmp.level } };
+            }
+            return { path: probe.path || path, probe, saved, repointed: { from: saved.path, to: probe.path || path, match: 'name' } };
+        }
+        return null;
     }
 
     /**

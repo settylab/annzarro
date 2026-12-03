@@ -6,7 +6,9 @@ Slice A, the address bar: a link whose view cannot be trusted still opens the da
 - a payload that inflates past the 8 MB cap is cut off while it streams (a deflate bomb of 12 MB opens in seconds, with a notice).
 
 Slice B, Open link…: a link made on server A and pasted into server B opens the same panels there, whatever the sender's host, port and
-data directory (no request leaves B's origin and the address bar keeps B's own address); opening replaces the view and Back restores it; a pasted panel set shows the Load card an uploaded file shows.
+data directory (no request leaves B's origin and the address bar keeps B's own address); a store B lacks opens the layout without data and
+the browser's banner names it; opening replaces the view and Back restores it; Share Link still copies the full URL of its own server and the
+copy holds no local path (a store outside the data directory goes by its file name and is found again in Recent); a pasted panel set shows the Load card an uploaded file shows.
 
 Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWSER=1.
 """
@@ -224,6 +226,81 @@ def test_a_pasted_panel_sets_text_shows_the_load_card_of_an_uploaded_file(two_se
         assert s.errors == [], s.errors
     finally:
         s.close()
+
+
+def test_a_store_this_server_lacks_opens_the_layout_without_data_and_the_browser_names_it(two_servers):
+    link, _ = _link_from(two_servers, "only_a.zarr")
+    b_base, b_data = two_servers["B"]
+    s = Session(b_base, width=1300, height=800)
+    page = s.page
+    try:
+        _paste_into_open_link(page, link)
+        assert page.inner_text("#open-link-where").startswith("Not on this server: you will choose a dataset.")
+        page.click("#open-link-open")
+        page.wait_for_selector(".panel-no-data", timeout=60_000)
+        assert button_state(page) == "nodata"
+        open_browser(page)
+        banner = page.inner_text("#dataset-browser-banner")
+        assert "This view was saved on only_a.zarr" in banner, banner
+        page.locator(f"{BROWSER} tr.dsb-row[data-path$='other.zarr']").locator(".dsb-name").click()
+        # other.zarr has other cells than the saved store: the usual question, and "Open anyway" draws the panels
+        page.click(".notification-ask button[data-action='open']", timeout=30_000)
+        page.wait_for_selector(f".tile[data-tile-id='{PLOT}']", timeout=60_000)
+        page.wait_for_function("() => !document.querySelector('.panel-no-data')", timeout=60_000)
+        assert s.errors == [], s.errors
+    finally:
+        s.close()
+
+
+def test_share_link_copies_its_own_servers_full_url_without_a_local_path(two_servers):
+    link, a_base = _link_from(two_servers)
+    _, a_data = two_servers["A"]
+    assert link.startswith(a_base + "/?dataset_path=a.zarr#view=z1.")
+    view = _inflate(link)
+    assert "abs" not in view["store"], view["store"]
+    assert str(a_data) not in json.dumps(view) and str(a_data) not in link
+    assert view["store"]["path"] == "a.zarr" and view["store"]["name"] == "a.zarr"
+
+
+def test_a_store_outside_the_data_directory_is_named_by_its_file_name_and_found_again_in_recent(tmp_path_factory):
+    _require()
+    tmp = tmp_path_factory.mktemp("open_link_outside")
+    data = tmp / "data"
+    data.mkdir()
+    _store(data / "x.zarr", 280, ["B", "T"])
+    outside = tmp / "elsewhere" / "private_dir" / "out.zarr"
+    outside.parent.mkdir(parents=True)
+    _store(outside, 320, ["B", "T"])
+    base, proc = start(tmp, data)
+    s = Session(base, width=1300, height=800, **CLIPBOARD)
+    page = s.page
+    try:
+        page.goto(_link(base, str(data / "x.zarr")))
+        page.wait_for_selector(f".tile[data-tile-id='{PLOT}']", timeout=60_000)
+        page.wait_for_function("() => /x\\.zarr/.test(document.getElementById('dataset-button').textContent)", timeout=60_000)
+        # the user opens the outside store by hand (File > Open File or Folder): it goes into Recent
+        page.evaluate("(p) => window.annzarro.openDataset(p)", str(outside))
+        page.wait_for_function("() => /out/.test(document.getElementById('dataset-button').textContent)", timeout=60_000)
+        page.wait_for_selector(f".tile[data-tile-id='{PLOT}']", timeout=60_000)
+        link = _share(page)
+        view = _inflate(link)
+        assert "dataset_path=out.zarr" in link and view["store"]["path"] == "out.zarr" and "abs" not in view["store"], (link[:120], view["store"])
+        assert str(tmp) not in link and str(tmp) not in json.dumps(view), "no local directory leaves in a copied link"
+        # the address bar keeps the whole path: a refresh depends on it
+        assert "private_dir" in urllib.parse.unquote(page.evaluate("() => location.search"))
+        # on the same computer, its own link finds the store again by file name and fingerprint, in Recent
+        page.evaluate("(p) => window.annzarro.openDataset(p)", str(data / "x.zarr"))
+        page.wait_for_function("() => /x\\.zarr/.test(document.getElementById('dataset-button').textContent)", timeout=60_000)
+        _paste_into_open_link(page, link)
+        assert page.inner_text("#open-link-where") == "On this server."
+        page.click("#open-link-open")
+        page.wait_for_function("() => /out/.test(document.getElementById('dataset-button').textContent)", timeout=60_000)
+        assert page.evaluate("() => window.annzarro.getDataset().path").endswith("out.zarr")
+        assert s.errors == [], s.errors
+    finally:
+        s.close()
+        proc.terminate()
+        proc.wait(20)
 
 
 # ── Paste outside a field ─────────────────────────────────────────────────
