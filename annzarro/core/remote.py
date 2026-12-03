@@ -29,6 +29,8 @@ from typing import Any, Dict, Mapping, Optional, Tuple
 
 import zarr
 
+from . import zarr_open
+
 logger = logging.getLogger(__name__)
 
 _ZARR_V3 = int(zarr.__version__.split(".")[0]) >= 3
@@ -723,10 +725,14 @@ def _fsspec_store(target: str, options: Dict[str, Any], missing_key: tuple,
         if _LRUFsspecStore is None:
             _LRUFsspecStore = _define_lru_store(FsspecStore)
         cls = _LRUFsspecStore
+    cached = cls is not FsspecStore
+    # zarr 3.0 to 3.3 mis-reads some consolidated listings: the store hands zarr a repaired .zmetadata (zarr_open.py)
+    if zarr_open.listing_bug_possible():
+        cls = zarr_open.repairing(cls)
     store = cls.from_url(target, storage_options=options, read_only=True,
                          allowed_exceptions=missing_key)
     bound_by_deadline(store.fs)
-    if cls is not FsspecStore:
+    if cached:
         store._lru_max = policy.chunk_cache_mb * 1024 * 1024
     return store
 
