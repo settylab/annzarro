@@ -13,6 +13,7 @@ import { isProviderType, settingTitle } from '../../utils/source-registry.js';
 import { axisOrder } from './grouping-look.js';
 import { grouped, frequencyRanks, groupOf, groupLegendName, colourGroupKey } from '../../utils/categories.js';
 
+import { takeAt } from '../../utils/take-at.js';
 /**
  * Generates a Plotly layout configuration based on the provided settings.
  *
@@ -1046,8 +1047,8 @@ export function keptViewRanges(settings) {
         customdata: indices.map(idx => data[entityKey][idx]), // Store entity names for click handling
         hovertemplate: `%{text}<br>x: %{x}<br>y: %{y}` + (settings.z ? `<br>z: %{z}` : '')
           + (hoverLabel !== null ? `<br>${plotlyText(hoverLabel)}` : '') + `<extra></extra>`,
-        x: indices.map(idx => data.x.values[idx]),
-        y: indices.map(idx => data.y.values[idx]),
+        x: takeAt(data.x.values, indices),
+        y: takeAt(data.y.values, indices),
         marker: {
           ...(name === NOT_IN_TABLE ? greyMarker(settings, indices.length)
             : { size: settings.pointSize, opacity: settings.pointOpacity, color: markerColor })

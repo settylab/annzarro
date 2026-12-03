@@ -41,6 +41,7 @@ import { releasePlot } from '../../utils/release-plot.js';
 import { legendUirevision } from '../../utils/legend-entries.js';
 import { legendOptionsIntoLayout, legendTitleFontSize } from '../../utils/legend-options.js';
 import { cancelLoads } from '../../utils/load-scope.js';
+import { takeAt } from '../../utils/take-at.js';
 import {
   drawCheck, reserve, commit, cancel, refusalText, refusalPanel, crashedDrawing, takeOverride, markIfRisky, unmark, hoverLabelsCheck,
   takeTurn, bindTurn, releaseTurn, noteOutOfMemory, bindingLabel, otherPlotCount
@@ -268,6 +269,7 @@ async function rankedGroupNames(datasetPath, key, slot, codes, missing, signal =
 let HOVER_GUARD_MIN = 65536;
 
 /** For tests: check hover labels from `n` labels on (a small fixture's). */
+
 export function _setHoverGuardMin(n) { HOVER_GUARD_MIN = n; }
 
 /**
@@ -2492,25 +2494,29 @@ export function applyFilterMask(data, indexMask) {
   const entityType = data.entities;
   const entities = data[entityType];
 
-  const keep = [];
-  for (let i = 0; i < indexMask.length; i++) if (indexMask[i]) keep.push(i);
+  let kept = 0;
+  for (let i = 0; i < indexMask.length; i++) if (indexMask[i]) kept++;
+  const keep = new Uint32Array(kept);
+  for (let i = 0, k = 0; i < indexMask.length; i++) if (indexMask[i]) keep[k++] = i;
+  // plain, as before: names, and the 3D scene's z
   const pick = (values) => {
-    const out = [];
-    for (let k = 0; k < keep.length; k++) out.push(values[keep[k]]);
+    const out = new Array(keep.length);
+    for (let k = 0; k < keep.length; k++) out[k] = values[keep[k]];
     return out;
   };
 
+  // x, y and the colour are cut in the kind of array they are: a column's values are typed, and stay off the JS heap
   const filteredData = {
     ...data,
-    x: { ...data.x, values: pick(data.x.values) },
-    y: { ...data.y, values: pick(data.y.values) }
+    x: { ...data.x, values: takeAt(data.x.values, keep) },
+    y: { ...data.y, values: takeAt(data.y.values, keep) }
   };
 
   if (data.z) {
     filteredData.z = { ...data.z, values: pick(data.z.values) };
   }
 
-  filteredData.color = pick(data.color);
+  filteredData.color = takeAt(data.color, keep);
   filteredData[entityType] = pick(entities);
   
   // Generate proper customdata with entity names
@@ -3189,8 +3195,8 @@ export async function createPlot(container, plotContainer, settings, data, id, i
           hovertemplate: `%{text}<br>x: %{x}<br>y: %{y}` + 
                         (settings.z ? `<br>z: %{z}` : '') + 
                         `<extra></extra>`,
-          x: nonTableIndices.map(idx => filteredData.x.values[idx]),
-          y: nonTableIndices.map(idx => filteredData.y.values[idx]),
+          x: takeAt(filteredData.x.values, nonTableIndices),
+          y: takeAt(filteredData.y.values, nonTableIndices),
           marker: {
             ...greyMarker(settings, nonTableIndices.length),
           },
@@ -3242,12 +3248,12 @@ export async function createPlot(container, plotContainer, settings, data, id, i
           hovertemplate: `%{text}<br>x: %{x}<br>y: %{y}` + 
                         (settings.z ? `<br>z: %{z}` : '') + 
                         `<br>c: %{marker.color}<extra></extra>`,
-          x: tableFilteredIndices.map(idx => filteredData.x.values[idx]),
-          y: tableFilteredIndices.map(idx => filteredData.y.values[idx]),
+          x: takeAt(filteredData.x.values, tableFilteredIndices),
+          y: takeAt(filteredData.y.values, tableFilteredIndices),
           marker: {
             size: settings.pointSize,
             opacity: settings.pointOpacity,
-            color: tableFilteredIndices.map(idx => filteredData.color[idx]),
+            color: takeAt(filteredData.color, tableFilteredIndices),
             colorscale: plotlyColorscale(settings.colorScale),
             reversescale: settings.colorReversed,
             cmin: cmin,
@@ -3368,8 +3374,8 @@ export async function createPlot(container, plotContainer, settings, data, id, i
           hovertemplate: `%{text}<br>x: %{x}<br>y: %{y}` + 
                         (settings.z ? `<br>z: %{z}` : '') + 
                         `<extra></extra>`,
-          x: nonTableIndices.map(idx => filteredData.x.values[idx]),
-          y: nonTableIndices.map(idx => filteredData.y.values[idx]),
+          x: takeAt(filteredData.x.values, nonTableIndices),
+          y: takeAt(filteredData.y.values, nonTableIndices),
           marker: {
             ...greyMarker(settings, nonTableIndices.length)
           },
@@ -3411,8 +3417,8 @@ export async function createPlot(container, plotContainer, settings, data, id, i
           hovertemplate: `%{text}<br>x: %{x}<br>y: %{y}` + 
                         (settings.z ? `<br>z: %{z}` : '') + 
                         `<extra></extra>`,
-          x: tableFilteredIndices.map(idx => filteredData.x.values[idx]),
-          y: tableFilteredIndices.map(idx => filteredData.y.values[idx]),
+          x: takeAt(filteredData.x.values, tableFilteredIndices),
+          y: takeAt(filteredData.y.values, tableFilteredIndices),
           marker: {
             size: settings.pointSize,
             opacity: settings.pointOpacity,
