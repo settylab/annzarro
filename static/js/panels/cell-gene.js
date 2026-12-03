@@ -1641,7 +1641,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
             const range = barSettings(_config);
             const view = { mode: _config.mode, boxes: arrangement, swap: !!_config.swap, items, box: look, gap: style.gap,
                 labels, sectionTitles: style.annotations.brackets.titles !== false,
-                valueRange: { min: range.min, max: range.max }, valueScale: _config.mode === 'box' && _config.valueScale === 'log' ? 'log' : undefined,
+                valueRange: { min: range.min, max: range.max }, valueScale: _config.mode === 'box' && _config.valueScale === 'log' ? 'log' : undefined, refLine: Number.isFinite(_config.valueRef) ? _config.valueRef : undefined, printMedians: _config.printMedians === true,
                 valueTitle: _config.titles && typeof _config.titles.value === 'string' && _config.titles.value.trim() ? _config.titles.value.trim() : valueTitle,
                 plotTitle: style.plotTitle, pixels: { width: _dom.plot.clientWidth || 900, height: _dom.plot.clientHeight || 600 },
                 legendLayout: cellGeneLegend(resolveStyle(_config, TYPE)) };
@@ -1898,7 +1898,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
             const view = { mode: _config.mode, boxes: arrangement, swap: !!_config.swap, items, box: look, gap: extras.gap,
                 labels: arrangement === 'group_genes' ? labels.groups !== false : labels.genes !== false,
                 sectionTitles: extras.annotations.brackets.titles !== false,
-                valueRange: { min: range.min, max: range.max }, valueScale: _config.mode === 'box' && _config.valueScale === 'log' ? 'log' : undefined,
+                valueRange: { min: range.min, max: range.max }, valueScale: _config.mode === 'box' && _config.valueScale === 'log' ? 'log' : undefined, refLine: Number.isFinite(_config.valueRef) ? _config.valueRef : undefined, printMedians: _config.printMedians === true,
                 valueTitle: _config.titles && typeof _config.titles.value === 'string' && _config.titles.value.trim() ? _config.titles.value.trim() : (bars.length ? bars[0].lines.join(' · ') : ''),
                 plotTitle: model.plotTitle, pixels: model.pixels, legendLayout: model.legendLayout };
             // Group legend (Group, over genes only): the groups in the order drawn, in their colours, by the strip legend's drawer

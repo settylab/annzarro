@@ -254,6 +254,7 @@ const PLOT_OPTION_FIELDS = Object.freeze([
     { id: 'boxWidth', section: 'panel:box', type: 'range', path: 'box.width', label: WB.width, dflt: 0.7, min: 0.1, max: 1, step: 0.05, when: boxMode },
     { id: 'boxOpacity', section: 'panel:box', type: 'range', path: 'box.opacity', label: WB.opacity, dflt: 0.5, min: 0, max: 1, step: 0.05, when: boxMode },
     { id: 'boxColor', section: 'panel:box', type: 'color', path: 'box.color', label: WB.color, dflt: DEFAULT_BOX_COLOR, when: boxMode },
+    { id: 'boxMean', section: 'panel:box', type: 'check', path: 'box.mean', label: WB.mean, dflt: false, when: boxMode },
     { id: 'boxInner', section: 'panel:box', type: 'check', path: 'box.inner', label: WB.inner, dflt: true, when: violinMode },
     { id: 'valueTitle', section: 'axes', type: 'text', path: 'titles.value', label: WB.valueTitle, dflt: '', copy: false, when: boxMode },
     { id: 'groupLegend', section: 'legend', type: 'check', path: 'legend.groups', label: WB.groupLegend, dflt: false, when: boxMode },
@@ -534,7 +535,7 @@ function clusterNotes(drawn) {
 const fileName = (title) => `${String(title || 'cell-gene').replace(/[^\w.-]+/g, '_') || 'cell-gene'}.csv`;
 
 /** The fields Values ▾'s Reset clears: the map, its direction and range, and the dots' sizes. */
-const COLOR_FIELDS = Object.freeze(['colorScale', 'reverse', 'limits', 'center', 'printValues', 'dotMin', 'dotMax', 'heightLimits', 'valueScale']);
+const COLOR_FIELDS = Object.freeze(['colorScale', 'reverse', 'limits', 'center', 'printValues', 'dotMin', 'dotMax', 'heightLimits', 'valueScale', 'valueRef', 'printMedians']);
 
 /**
  * Mount the menus: three buttons in `slot`, each opening a pop-over (ui/popover.js) that is filled with the same
@@ -734,7 +735,15 @@ function mount(slot, ctx) {
     // Box and Violin: this section is the value axis's (its range, and a log scale for a box); the words follow the mode
     const logCheck = check('valueLog', WV.log, (on) => ctx.set({ valueScale: on ? 'log' : undefined }, WV.undoLog(on)));
     const logWhy = el('div', { class: 'az-pop-note cgene-log-why', role: 'note' });
-    const colorRangeSection = section(WO.heading.colorRange, colorSlider.element, colorRange.element, logCheck, logWhy, scalingNote);
+    // a reference line at a value, and the medians as text (Box and Violin)
+    const refBoxes = createRangeBoxes({ el, what: WV.what, group: 'valueRef', ends: [{ label: WV.refLine, option: 'valueRef', hint: false }],
+        onCommit: (k, v) => ctx.set({ valueRef: v === null ? undefined : v }, v === null ? WV.undoRefOff : WV.undoRef),
+        onReset: () => ctx.set({ valueRef: undefined }, WV.undoRefOff) });
+    controls.valueRef = refBoxes.fields[0];
+    const refNote = el('small', { class: 'az-pop-help cgene-ref-note', text: WV.refLineHelp });
+    const medianCheck = check('printMedians', WV.printMedians, (on) => ctx.set({ printMedians: on ? true : undefined }, WV.undoMedians(on)));
+    const distributionOnly = el('div', { class: 'cgene-value-extras' }, refBoxes.element, refNote, medianCheck);
+    const colorRangeSection = section(WO.heading.colorRange, colorSlider.element, colorRange.element, logCheck, logWhy, distributionOnly, scalingNote);
     // the Map menu is the picker (ui/map-picker.js), inline, in the select's place; the select stays as its value holder
     const mapButtonId = `cgene-colour-map-button-${ctx.panelId}`;
     const mapMenu = createMapPicker({ el: controls.colorScale.parentElement, maps: SCALES, value: SCALES[0], select: controls.colorScale, mode: 'inline',
@@ -936,6 +945,9 @@ function mount(slot, ctx) {
         resetColor.textContent = distributionNow ? WV.reset : WO.resetColor;
         resetColor.title = distributionNow ? WV.resetHelp : WO.resetColorHelp;
         logCheck.hidden = !distributionNow;
+        distributionOnly.hidden = !distributionNow;
+        refBoxes.set({ limits: [Number.isFinite(c.valueRef) ? c.valueRef : null] });
+        controls.printMedians.checked = c.printMedians === true;
         logWhy.hidden = true;
         if (distributionNow) {
             const lowest = shownModel && Number.isFinite(shownModel.valueLowest) ? shownModel.valueLowest : null;

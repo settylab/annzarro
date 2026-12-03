@@ -18,6 +18,8 @@
  *   labels?: boolean            the category axis's tick labels (Plot Options' Gene or Group labels), true when absent
  *   sectionTitles?: boolean     the sections' titles over their runs, true when absent
  *   valueRange?: { min?, max? } the value axis's range (Values ▾ Min and Max; absent ends are the data's)
+ *   refLine?: number a dashed line across the plot at this value of the value axis (Values ▾); printMedians?: boolean the median of each box as text
+ *   (Values ▾); box.mean (Plot Options ▸ Boxes): a marker at each box's mean
  *   valueScale?: 'log' a logarithmic value axis (a Box only, and only when every value is above 0: `lowestOf(items)`); anything else is linear
  *   legendLayout?, pixels?: {width, height}, gap?: number }
  * ```
@@ -42,6 +44,8 @@ const PLOT_RIGHT = 0.78;
 /** The violin's inner box is this share of the violin's width, its median dot this many px. */
 const INNER_SHARE = 0.18;
 const MEDIAN_PX = 6;
+/** The mean marker's size in px. */
+const MEAN_PX = 8;
 const DEFAULT_WIDTH = 0.7;
 const DEFAULT_OPACITY = 0.5;
 /** Points of a violin's outline on each side. */
@@ -242,6 +246,22 @@ export function boxFigure(model, theme) {
             hovertext: texts, hoverinfo: 'text', showlegend: false });
     }
 
+    // a marker at each box's mean, and the median as text (both only when asked: the figure of a plot that asks for neither is what it was)
+    {
+        const drawn = items.map((_, i) => i).filter((i) => valid(records[i]));
+        if (options.mean === true && drawn.length) {
+            data.push({ type: 'scatter', mode: 'markers', name: 'means', ...put(drawn.map((i) => pos[i]), drawn.map((i) => records[i].mean)),
+                marker: { size: MEAN_PX, symbol: 'diamond', color: th.bgColor, line: { color: th.textColor, width: 1.5 } }, hoverinfo: 'skip', showlegend: false });
+        }
+        if (model.printMedians === true && drawn.length) {
+            // beside the box (Swap off: to its right; on: above it), clear of the median's own line
+            const side = pos.map((p) => p + (swap ? -1 : 1) * width / 2);
+            data.push({ type: 'scatter', mode: 'text', name: 'median labels', ...put(drawn.map((i) => side[i]), drawn.map((i) => records[i].median)),
+                text: drawn.map((i) => fmt(records[i].median)), textposition: swap ? 'top center' : 'middle right',
+                textfont: { color: th.textColor, size: 11 }, hoverinfo: 'skip', showlegend: false, cliponaxis: false });
+        }
+    }
+
     // the axes
     const legend = model.groupLegend && model.groupLegend.entries && model.groupLegend.entries.length ? model.groupLegend : null;
     const right = legend ? PLOT_RIGHT : 1;
@@ -273,6 +293,12 @@ export function boxFigure(model, theme) {
             ? { xaxis: { ...value, domain: [0, right] }, yaxis: { ...category, range: [extent - 0.5, -0.5], domain: [0, 1] } }
             : { xaxis: { ...category, domain: [0, right] }, yaxis: { ...value, domain: [0, 1] } })
     };
+    // a reference line at a value of the value axis (not at or below 0 on a log axis, which has none)
+    if (Number.isFinite(model.refLine) && (!log || model.refLine > 0)) {
+        const at = model.refLine;
+        layout.shapes = [{ type: 'line', name: 'reference line', layer: 'above', line: { color: th.textColor, width: 1, dash: 'dash' }, opacity: 0.7,
+            ...(swap ? { xref: 'x', yref: 'paper', x0: at, x1: at, y0: 0, y1: 1 } : { xref: 'paper', yref: 'y', x0: 0, x1: 1, y0: at, y1: at }) }];
+    }
     if (model.plotTitle) layout.title = { text: esc(model.plotTitle), font: { color: th.textColor } };
     const runs = model.sectionTitles === false ? [] : runsOf(items, pos);
     // room above the plot for the sections' titles (Swap off)
