@@ -1,5 +1,6 @@
 """The L1 picker (annzarro/tests/layers/pick.py) on synthetic universes."""
 import itertools
+import math
 import os
 import random
 import subprocess
@@ -432,3 +433,29 @@ def test_the_prefix_pick_stops_at_the_first_test_that_does_not_fit_and_keeps_the
     assert r.ids[0] == "c" and len(r.ids) == 2 and r.seconds <= 6
     with pytest.raises(P.PinsExceedBudget):
         P.pick_prefix(tests, 0.5, pins={"c": "pinned"})
+
+
+def _cliff_universe():
+    # one test that covers x for 20 s, many near-free ones: the greedy part needs 20 s (plus the open), the fill starts after
+    spec = {"big": ("f", 20, ["x"])}
+    for i in range(30):
+        spec["small%02d" % i] = ("g", 0.1, ["s%02d" % i])
+    return universe(spec)
+
+
+def test_a_budget_within_five_percent_above_where_the_greedy_completes_is_flagged_with_safe_budgets():
+    tests = _cliff_universe()
+    full = P.pick_prefix(tests, 1000, fill=True, second_pass=False)
+    end = full.greedy_end_seconds
+    assert 20 <= end < 24
+    for budget, flagged in ((end * 0.5, True), (end, True), (end * 1.04, True), (end * 1.06, False), (end * 3, False)):
+        r = P.pick_prefix(tests, budget, fill=True, second_pass=False)
+        msg = P.cliff_problem(r)
+        assert bool(msg) == flagged, (budget, msg)
+        if msg:
+            assert "Safe budgets" in msg and str(int(math.ceil(end * 1.05 / 10.0) * 10)) in msg
+
+
+def test_gate_l1_pick_refuses_a_python_budget_inside_the_cliff_unless_told_to():
+    src = open(os.path.join(os.path.dirname(__file__), "..", "..", "..", "scripts", "gate.py"), encoding="utf-8").read()
+    assert "pk.cliff_problem(r)" in src and "--allow-cliff" in src and "REFUSED" in src

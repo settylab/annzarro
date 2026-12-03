@@ -1007,6 +1007,13 @@ def cmd_l1(root, args, say=say_now):
     if args.action == "curve":
         return 0
     if args.action == "pick":
+        cliffs = {lane: pk.cliff_problem(r) for lane, r in results.items() if lane == "python"}
+        cliffs = {lane: msg for lane, msg in cliffs.items() if msg}
+        for lane, msg in cliffs.items():
+            say("%s: %s" % (lane, msg))
+        if cliffs and not args.allow_cliff:
+            say("REFUSED: %s not written (--allow-cliff writes it anyway)" % os.path.basename(MANIFEST))
+            return 1
         meta = dict(map_commit=commit, durations=os.path.basename(dur_path), budgets_worker_seconds=budgets, load_factor=factor,
                     node_factor=settings["node_factor"], churn_since=settings.get("churn_since"))
         man = pk.manifest(results, meta)
@@ -1145,6 +1152,8 @@ def main(argv=None):
     p.add_argument("--durations", help="provisional: a recorder jsonl; pick: the durations.json (default: next to the map)")
     p.add_argument("--map", help="the coverage map (default: ~/.annzarro-bench-master/testmap/current.sqlite)")
     p.add_argument("--budget", action="append", default=[], metavar="LANE=WORKER_SECONDS")
+    p.add_argument("--allow-cliff", action="store_true",
+                   help="pick even when a lane's budget sits within 5%% above where its greedy part completes")
     p.add_argument("--cov", action="append", default=[], help="durations: a coverage shard folder (wall_s)")
     p.add_argument("--jsonl", action="append", default=[], help="durations: a recorder durations.jsonl (uninstrumented)")
     p.add_argument("--out", help="durations: the file to write")
