@@ -202,48 +202,72 @@ def test_row_of_a_wide_chunked_matrix_is_sized_by_its_chunks(make_client, tmp_pa
     assert ok.status_code == 200
 
 
-def test_budget_never_exceeded_and_waiters_are_served_or_503(make_client, monkeypatch):
-    """Eight threads each need 40 MB of a 100 MB budget: at most two read at once;
-    each is served, or told 503 read_busy when it waited out read_wait_s."""
-    import threading
-    import time
-    client, store, small = make_client(max_read_mb=64, read_budget_mb=100, read_wait_s=0.3)
-    monkeypatch.setattr(read_guard, "estimate_bytes",
-                        lambda *a, **k: (40 * 2 ** 20, (N, N)))
-    seen = {"max": 0}
-    lock = threading.Lock()
-    results = []
-
-    def slow_read():
-        with lock:
-            seen["max"] = max(seen["max"], read_guard.in_flight_bytes())
-        time.sleep(0.15)
-
-    orig_admit = read_guard.admit
-
+def _contend(client, store, monkeypatch, threads, release_when):
+    """Start `threads` reads that each need 40 MB of a 100 MB budget (two fit); the admitted readers hold their bytes until
+    `release_when(state)` is true (state: threads that arrived at the guard, readers admitted, the answers so far), i.e. until the test says so. No sleep: who holds what is decided by events, not by
+    how fast threads start under load. Returns (results, seen) once every thread has an answer."""
     import contextlib
+    import threading
+    monkeypatch.setattr(read_guard, "estimate_bytes", lambda *a, **k: (40 * 2 ** 20, (N, N)))
+    seen = {"max": 0}
+    results = []
+    state = {"arrived": 0, "admitted": 0, "results": results}
+    cond = threading.Condition()
+    release = threading.Event()
+    orig_admit = read_guard.admit
 
     @contextlib.contextmanager
     def watched(need):
+        with cond:
+            state["arrived"] += 1
+            cond.notify_all()
         with orig_admit(need):
-            slow_read()
+            with cond:
+                state["admitted"] += 1
+                seen["max"] = max(seen["max"], read_guard.in_flight_bytes())
+                cond.notify_all()
+            assert release.wait(30), "the test never released the readers"     # a bound for a broken test, not a wait it relies on
             yield
+
     monkeypatch.setattr(read_guard, "admit", watched)
 
     def go(i):
-        c = client.application.test_client()
-        r = _obsp(c, store, "small", rows=str(i))
-        results.append((r.status_code, r.headers.get("Retry-After"), r.get_json()))
+        r = _obsp(client.application.test_client(), store, "small", rows=str(i))
+        with cond:
+            results.append((r.status_code, r.headers.get("Retry-After"), r.get_json()))
+            cond.notify_all()
 
-    ts = [threading.Thread(target=go, args=(i,)) for i in range(8)]
+    ts = [threading.Thread(target=go, args=(i,)) for i in range(threads)]
     [t.start() for t in ts]
-    [t.join() for t in ts]
+    with cond:
+        assert cond.wait_for(lambda: release_when(state), timeout=60), state
+    release.set()
+    [t.join(30) for t in ts]
+    assert not any(t.is_alive() for t in ts)
+    return results, seen
+
+
+def test_budget_never_exceeded_and_waiters_are_served_or_503(make_client, monkeypatch):
+    """Eight threads each need 40 MB of a 100 MB budget: at most two read at once. The two admitted hold their bytes until
+    the six others have waited out read_wait_s and been told 503 read_busy; then the two are served. Decided by events, not by
+    thread start times, so a loaded machine cannot change who is admitted."""
+    client, store, small = make_client(max_read_mb=64, read_budget_mb=100, read_wait_s=0.3)
+    results, seen = _contend(client, store, monkeypatch, 8, lambda st: sum(1 for x in st["results"] if x[0] == 503) == 6)
     assert seen["max"] <= 100 * 2 ** 20
-    assert len(results) == 8
     ok = [r for r in results if r[0] == 200]
     busy = [r for r in results if r[0] == 503]
-    assert len(ok) + len(busy) == 8 and len(ok) >= 2 and busy
+    assert (len(ok), len(busy)) == (2, 6)
+    assert seen["max"] == 80 * 2 ** 20, "two readers were in flight together, and never a third"
     assert all(r[1] == "1" and r[2]["reason"] == "read_busy" for r in busy)
+    assert read_guard.in_flight_bytes() == 0
+
+
+def test_a_waiter_is_served_when_the_budget_frees(make_client, monkeypatch):
+    """Three threads, two fit: the third waits (the wait is long, 30 s) and is served as soon as a reader lets go; none is refused."""
+    client, store, small = make_client(max_read_mb=64, read_budget_mb=100, read_wait_s=30)
+    results, seen = _contend(client, store, monkeypatch, 3, lambda st: st["admitted"] == 2 and st["arrived"] == 3)
+    assert sorted(r[0] for r in results) == [200, 200, 200]
+    assert seen["max"] <= 100 * 2 ** 20
     assert read_guard.in_flight_bytes() == 0
 
 

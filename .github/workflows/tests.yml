@@ -97,10 +97,14 @@ jobs:
       - name: Python tests picked for L1
         env:
           ANNZARRO_REQUIRE_LINT: '1'
+        # --select-missing warn: the list was picked on the full environment; zarr 2 has no format 3 cases and this job
+        # installs no gunicorn, so some listed tests do not exist here. The 3.13 job and the gate's manifest stage are strict.
+        # The test directory comes first: pytest 8.4 on 3.9 does not load tests/conftest.py (which registers the option) when
+        # an unknown option's value precedes it.
         run: >
           python -m pytest -q -rsx -n auto
-          --select-from annzarro/tests/layers/l1.json:python
           annzarro/tests --ignore=annzarro/tests/browser --ignore=annzarro/tests/e2e
+          --select-from annzarro/tests/layers/l1.json:python --select-missing warn
 
   import:
     name: install + import (Python ${{ matrix.python }})

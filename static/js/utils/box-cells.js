@@ -1,0 +1,137 @@
+/**
+ * The browser's side of "Gene, over cells" (cellgene-box-legend-083.md A.6 and A.8, slice A6): a box of each gene or score over the cells
+ * shown, computed by the server's `boxes` shape of `POST /data/cell_groups` (annzarro/core/group_boxes.py). Pure (no DOM, no page state).
+ *
+ * - `planBoxFeatures`: what the plot asks for. One feature per gene on the Value layer (no threshold, no transform: Scale is applied
+ *   here, so a Scale change asks nothing), and a one-row section as its mean score. Equal genes share a feature.
+ * - `boxesRequest`: the request of a plan, ids `f0`, `f1`, ...
+ * - `readBoxes`: the reply's three blocks as the records of utils/box-summary.js.
+ * - `scaleBox`: Scale on a record. 0 to 1 and z-score are straight-line maps of a gene's values, so the record's numbers, edges and
+ *   extremes map exactly (box-summary.js `scaleRecord`); the counts and the histogram do not change.
+ */
+import { stableStringify } from './url-history.js';
+import { scaleRecord, BINS, EXTREMES } from './box-summary.js';
+import { groupNeed } from './group-store.js';
+
+/** The stats' order in the reply's `box_stats` block, as box-summary.js names them. */
+const STATS = Object.freeze(['n', 'nNoValue', 'nZero', 'min', 'lower', 'q1', 'median', 'q3', 'upper', 'max', 'mean', 'sd', 'nBelow', 'nAbove']);
+const WIRE_STATS = Object.freeze(['n', 'n_no_value', 'n_zero', 'min', 'lower', 'q1', 'median', 'q3', 'upper', 'max', 'mean', 'sd', 'n_below', 'n_above']);
+
+const WHISKER = 1.5;
+
+/**
+ * The features of a plot over cells and the row each one belongs to.
+ * @param {{sections: Array<{section: {rows: string}, genes: string[], title: string, empty?: string,
+ *   scoreRecipe: (column: string, layer: string) => (Object|null)}>, layer: string}} input - each section with its usable genes now
+ * @returns {{features: Array<{key: string, wire: Object}>, rows: Array<{kind: 'gene'|'set'|'empty', section: number, label: string, key: (string|null)}>, key: string}}
+ *   `key` names the request (the features and their layer), whatever else the plot changes
+ */
+export function planBoxFeatures({ sections, layer }) {
+    const features = new Map();
+    const feature = (wire) => {
+        const key = stableStringify(wire);
+        if (!features.has(key)) features.set(key, wire);
+        return key;
+    };
+    const rows = [];
+    sections.forEach((entry, section) => {
+        if (!entry.genes.length) {
+            rows.push({ kind: 'empty', section, title: entry.title, label: entry.empty || entry.title, key: null });
+            return;
+        }
+        if (entry.section.rows === 'set') {
+            const recipe = entry.scoreRecipe('mean', layer);
+            rows.push({ kind: 'set', section, title: entry.title, label: entry.title, key: recipe ? feature({ kind: 'score', recipe, column: 'mean', layer }) : null });
+            return;
+        }
+        for (const name of entry.genes) rows.push({ kind: 'gene', section, title: entry.title, label: name, key: feature({ kind: 'gene', name, layer }) });
+    });
+    const list = [...features].map(([key, wire]) => ({ key, wire }));
+    return { features: list, rows, key: stableStringify(['boxes', 'cells', layer, list.map((f) => f.key)]) };
+}
+
+/** The request of a plan (without the cells shown and `estimate_only`, which the store adds). */
+// export-unused-ok: the shape of this file asks with it; the Node test holds it
+export function boxesRequest(plan) {
+    return { shape: 'boxes', over: 'cells', bins: BINS, extremes: EXTREMES, whisker: WHISKER,
+        features: plan.features.map((f, i) => ({ id: `f${i}`, ...f.wire })) };
+}
+
+function replyError(message) {
+    return Object.assign(new Error(`The boxes reply is not what its shape promises: ${message}.`), { reason: 'bad_boxes_reply' });
+}
+
+/**
+ * The reply's blocks as records, in the order of the features asked for.
+ * @param {Object} header - the result frame
+ * @param {{box_stats?: Float64Array, box_hist?: Float64Array, box_extremes?: Float64Array}} blocks
+ * @returns {Array<Object>} box-summary.js records, each with the feature's `status`
+ */
+export function readBoxes(header, blocks) {
+    if (!header || header.shape !== 'boxes') throw replyError('it is not a boxes reply');
+    const features = Array.isArray(header.features) ? header.features : [];
+    const F = features.length;
+    const { box_stats: stats, box_hist: hist, box_extremes: extremes } = blocks || {};
+    const bins = Number(header.bins);
+    const keep = Number(header.extremes);
+    const order = Array.isArray(header.stats) ? header.stats : null;
+    if (!order || order.length !== WIRE_STATS.length || order.some((s, i) => s !== WIRE_STATS[i])) throw replyError('its statistics are not the ones read');
+    if (!stats || !hist || !extremes || stats.length !== F * STATS.length || hist.length !== F * bins || extremes.length !== F * 2 * keep) {
+        throw replyError('its blocks do not fit its features');
+    }
+    return features.map((feature, f) => {
+        const record = { status: feature.status };
+        STATS.forEach((name, i) => { record[name] = stats[f * STATS.length + i]; });
+        record.hist = hist.slice(f * bins, (f + 1) * bins);
+        record.low = extremes.slice(f * 2 * keep, f * 2 * keep + keep);
+        record.high = extremes.slice(f * 2 * keep + keep, (f + 1) * 2 * keep);
+        record.bins = bins;
+        record.extremes = keep;
+        // a feature the server could not give (missing, constant, no_score) is an empty box whatever its numbers say
+        if (feature.status !== 'ok') {
+            for (const name of STATS) if (name !== 'nNoValue') record[name] = ['nZero', 'nBelow', 'nAbove', 'n'].includes(name) ? 0 : NaN;
+            record.hist = new Float64Array(bins);
+            record.low = new Float64Array(keep).fill(NaN);
+            record.high = new Float64Array(keep).fill(NaN);
+        }
+        return record;
+    });
+}
+
+/**
+ * A record under a Scale of the plot. `var` (0 to 1) and the two z-scores are per gene across the cells, and the same for both z entries
+ * (the cells are the groups and the pool); a constant box is 0, as the matrix's scalings make it. `none` and `group` (0 to 1 per group:
+ * single cells have no groups) leave the record as it is.
+ * @param {Object} record
+ * @param {string} scaling - cell-gene-model.js SCALINGS
+ * @returns {Object}
+ */
+export function scaleBox(record, scaling) {
+    if (scaling === 'none' || scaling === 'group' || !(record.n > 0)) return record;
+    const span = scaling === 'var' ? record.max - record.min : record.sd;
+    if (!(span > 0)) {
+        const zero = (xs) => xs.map((v) => (Number.isNaN(v) ? v : 0));
+        return { ...record, min: 0, lower: 0, q1: 0, median: 0, q3: 0, upper: 0, max: 0, mean: 0, sd: 0, low: zero(record.low), high: zero(record.high) };
+    }
+    const a = 1 / span;
+    return scaleRecord(record, a, -(scaling === 'var' ? record.min : record.mean) * a);
+}
+
+// --- the plot as a source of group-store values -------------------------------------------------------------------------
+
+/** The stored recipe of a plot over cells: its plan. The same object while the plan is (the sources memoize by it). */
+export const boxesRecipe = (plan) => ({ plan });
+
+/**
+ * The shape of a plot over cells (utils/group-sources.js): no grouping to read, so no upstream and no gate; its key is the plan's, and
+ * what it asks the group store for is the boxes request.
+ */
+export function boxesShape() {
+    return {
+        normalize: (raw) => raw,
+        sources: () => [],
+        parts: () => [],
+        hash: (resolved) => resolved.recipe.plan.key,
+        need: (resolved, option, ctx, key) => ({ recipe: groupNeed({ request: boxesRequest(resolved.recipe.plan), key }) })
+    };
+}

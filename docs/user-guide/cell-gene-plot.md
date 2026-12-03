@@ -242,7 +242,7 @@ server for nothing. Both are drawn in 2D (the **3D** button is off in them, and 
 
 - **Gene, over groups** (the default): one box per gene, holding the gene's value in every group.
 - **Group, over genes**: one box per group, holding the group's value for every gene of a section; each box is in its group's colour, and a signature shown as one row has one value per group, so its boxes are single lines. With several sections the groups are repeated in a run for each.
-- **Gene, over cells**: listed, and available once the server computes boxes over single cells.
+- **Gene, over cells**: one box per gene holding the gene's value in every cell shown (the cells of the subset), whatever their number: the server computes the quartiles, whiskers, mean, SD and histogram exactly, with no sampling, and the browser draws them. A section shown as one row is the mean score per cell. **Groups** is not used and is greyed (it keeps its value for the other entries), and so are the group statistic of **Value**, **Scale**'s 0 to 1 per group, and **Cluster**, each saying why in its tooltip. **Scale** (None, 0 to 1 per gene, z-score per gene) costs no request. **Points: All values** is greyed, because single cells are not loaded: the outliers the server keeps are drawn. The request asks first, or is refused with **Try anyway**, by its estimated seconds as every other plot does; the hover says what share of cells is exactly 0.
 
 **Color** becomes **Value**: the statistic, layer and **Scale** are the ones Dots uses, and **Size** is hidden. **Swap axes** only turns the
 boxes on their side. **Cluster** orders the genes and groups as in Dots.

@@ -170,3 +170,10 @@ test('the capped-outliers note says how many and why', () => {
     assert.match(note, /20,000/);
     assert.equal(VOCABULARY.cellGene.box.cappedTag, 'Outliers capped');
 });
+
+test('under Gene, over cells All values is greyed in the Points select with its reason, and nothing else is', () => {
+    const f = fieldOf(CG, 'boxPoints');
+    assert.deepEqual(f.choiceOff({ mode: 'box', boxes: 'gene_cells' }), { all: 'Single cells are not loaded; outliers are drawn.' });
+    assert.deepEqual(f.choiceOff({ mode: 'box' }), {});
+    assert.deepEqual(f.choiceOff({ mode: 'box', boxes: 'group_genes' }), {});
+});

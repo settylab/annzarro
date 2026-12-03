@@ -53,10 +53,15 @@ PASS, FAIL, SKIP, CANCEL = "PASS", "FAIL", "SKIPPED", "CANCELLED"
 # Tests the static stage always includes besides annzarro/tests/static (the pinned hygiene tests).
 STATIC_PINS = ["annzarro/tests/utils/test_changelog.py", "annzarro/tests/utils/test_no_conflict_markers.py",
                "annzarro/tests/utils/test_repo_hygiene.py", "annzarro/tests/utils/test_layers_plumbing.py",
-               "annzarro/tests/utils/test_layers_gate.py", "annzarro/tests/utils/test_layers_l1.py"]
+               "annzarro/tests/utils/test_layers_gate.py", "annzarro/tests/utils/test_layers_l1.py", "annzarro/tests/utils/test_toolchain_pins.py"]
 
 
 # --------------------------------------------------------------------------------------------------------- basics
+
+def clip(line, n=400):
+    """A log line shortened for the console: a CI log took 95 s a line to ship the 262,000-character test ids."""
+    return line if len(line) <= n else line[:n] + "...(%d characters)" % len(line)
+
 
 def say_now(*args):
     """print that reaches the log at once (a gate's output is read through rt-wait while it runs)."""
@@ -261,7 +266,7 @@ def run_lanes(stages, cwd, env, logdir, runner, say=say_now):
             with lock:
                 results.append(res)
                 say("[%s] %-10s %-9s %6.0fs%s" % (res.lane, res.name, res.status, res.seconds,
-                                                   "  " + res.note if res.note else ""))
+                                                   "  " + clip(res.note, 1500) if res.note else ""))
             if res.status == FAIL and res.name in ("static", "preflight", "manifest"):
                 cancel.set()            # the remaining stages are reported as cancelled, not dropped
 
@@ -296,6 +301,8 @@ def unstable_id_reason(test_id, root=None, counts=()):
         return "contains this checkout's path"
     if MACHINE_PATH.search(param):
         return "contains a machine path or an object address"
+    if any(len(part) > 100 for part in param[1:-1].split("-")):
+        return "a parameter id over 100 characters (pytest 9.2 renames it, 9.1 keeps it)"
     if param[1:-1] in counts:
         return "a bare number that follows a file count (give the parameter an explicit id)"
     return None
@@ -346,6 +353,49 @@ def lint_check(cap):
             return False, "%d lint warnings, cap %d" % (warnings, cap)
         return True, "%d warnings (cap %d)" % (warnings, cap)
     return check
+
+
+CONSTRAINTS = os.path.join("constraints", "test-toolchain.txt")
+_MARKER = re.compile(r'python_version\s*(<|>=)\s*"(\d+)\.(\d+)"')
+
+
+def read_pins(root, python=None):
+    """``{name: version}`` of the pins in constraints/test-toolchain.txt that apply to ``python`` (a (major, minor) tuple)."""
+    python = python or sys.version_info[:2]
+    pins = {}
+    try:
+        with open(os.path.join(root, CONSTRAINTS), encoding="utf-8") as fh:
+            lines = fh.read().splitlines()
+    except OSError:
+        return pins
+    for line in lines:
+        line = line.split("#")[0].strip()
+        if not line or "==" not in line:
+            continue
+        spec, _, marker = line.partition(";")
+        name, _, version = spec.partition("==")
+        m = _MARKER.search(marker)
+        if m and not ((tuple(python) < (int(m.group(2)), int(m.group(3)))) == (m.group(1) == "<")):
+            continue
+        pins[name.strip().lower()] = version.strip()
+    return pins
+
+
+def toolchain_diffs(root, installed=None, python=None):
+    """``[(name, installed or None, pinned)]``: where the interpreter running the gate differs from the pinned test toolchain."""
+    import importlib.metadata as md
+
+    def have(name):
+        try:
+            return md.version(name)
+        except md.PackageNotFoundError:
+            return None
+    out = []
+    for name, pinned in sorted(read_pins(root, python).items()):
+        got = installed.get(name) if installed is not None else have(name)
+        if got is not None and got != pinned:
+            out.append((name, got, pinned))       # a package that is not installed at all is not a drift (playwright on the 3.9 job)
+    return out
 
 
 def preflight(root):
@@ -410,8 +460,9 @@ def ids_not_collected(text):
 def manifest_check(text):
     missing = ids_not_collected(text)
     if missing:
+        short = lambda i: i if len(i) <= 200 else i[:160] + "...(%d characters)" % len(i)    # one id was 262,000 characters
         return False, "%d listed tests are not collected (renamed or unstable id; re-pick): %s%s" % (
-            len(missing), "; ".join(missing[:5]), " ..." if len(missing) > 5 else "")
+            len(missing), "; ".join(short(i) for i in missing[:5]), " ..." if len(missing) > 5 else "")
     return True, None
 
 
@@ -545,6 +596,9 @@ def run_level(level, root, options=None, runner=subprocess_runner, say=say_now, 
         say("CPU THROTTLE %g: every browser page runs %gx slower; this is a throttled run, not a plain one"
             % (options["cpu_throttle"], options["cpu_throttle"]))
     problems = preflight(root)
+    drift = toolchain_diffs(root)
+    for name, got, pinned in drift:
+        say("WARNING: %s %s here, %s pinned in %s: a result here can differ from CI's" % (name, got, pinned, CONSTRAINTS))
     results = []
     if problems:
         for p in problems:
@@ -565,7 +619,8 @@ def run_level(level, root, options=None, runner=subprocess_runner, say=say_now, 
                  manifest=manifest_version(root), wall=round(wall, 1), result=result,
                  stages=[r.as_dict() for r in results], load_start=load_start, load_end=loadavg(),
                  failed=[dict(id=i, label=lab) for r in results for i, lab in r.failed],
-                 skipped=[r.name for r in results if r.status == SKIP])
+                 skipped=[r.name for r in results if r.status == SKIP],
+                 toolchain_drift=["%s %s (pinned %s)" % d for d in drift])
     if options.get("repeat"):
         entry["repeat"] = options["repeat"]
     if options.get("cpu_throttle"):
@@ -580,18 +635,18 @@ def report(level, results, wall, say):
     for r in results:
         if r.status == FAIL:
             say("")
-            say("---- %s failed%s" % (r.name, " (" + r.note + ")" if r.note else ""))
+            say("---- %s failed%s" % (r.name, " (" + clip(r.note, 1500) + ")" if r.note else ""))
             for i, lab in r.failed:
-                say("  %s  [%s]" % (i, lab))
+                say("  %s  [%s]" % (clip(i, 300), lab))
             excerpt = node_failure_section(read_log(r.log), 60) if r.name == "node" and r.log else []
             if excerpt:
                 say("  node's report of the failures (full log: %s):" % r.log)
                 for line in excerpt:
-                    say("    " + line)
+                    say("    " + clip(line))
             if not r.failed and not excerpt and r.log:
                 say("  last lines of %s:" % r.log)
                 for line in read_log(r.log).splitlines()[-15:]:
-                    say("    " + line)
+                    say("    " + clip(line))
     skipped = [r for r in results if r.status == SKIP]
     for r in skipped:
         say("WARNING: stage %s skipped: %s" % (r.name, r.note))
@@ -638,7 +693,7 @@ def cmd_rerun(root, ids, repeat, origin, runner=subprocess_runner, say=say_now, 
                 text = read_log(log)
                 excerpt = node_failure_section(text, 40) if stage.name == "rerun-node" else []
                 for line in (excerpt or text.splitlines()[-25:]):
-                    say("    " + line)
+                    say("    " + clip(line))
                 say("    (full log: %s)" % log)
         passed += ok
         say("run %d of %d: %s" % (n + 1, repeat, "pass" if ok else "FAIL"))

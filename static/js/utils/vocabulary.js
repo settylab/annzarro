@@ -124,6 +124,15 @@ const cellGene = Object.freeze({
             entries: Object.freeze({ gene_groups: 'Gene, over groups', gene_cells: 'Gene, over cells', group_genes: 'Group, over genes' })
         }),
         value: 'Value',
+        /** What the value axis says of a Scale, over single cells (the two z entries are one). */
+        /** Gene, over cells (A.3): what a box of single cells has no use for, said where it is greyed. */
+        cells: Object.freeze({
+            groups: 'Not used: each box holds single cells.',
+            stat: 'Each box holds single cells, so there is no statistic of a group.',
+            scaleGroup: 'Each box holds single cells, so there are no groups.',
+            cluster: 'Clustering needs the values per group.'
+        }),
+        cellsScaled: Object.freeze({ none: '', group: '', var: 'scaled 0 to 1 per gene', z_groups: 'z-score per gene', z_pooled: 'z-score per gene' }),
         notIn3d: 'Box and Violin are drawn in 2D.',
         /** Plot Options for Box and Violin (A.6): the Boxes section and the two fields added to Axes and Legend. */
         options: Object.freeze({

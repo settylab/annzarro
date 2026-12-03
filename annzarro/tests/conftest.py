@@ -5,6 +5,7 @@ the session the committed ``data/fixture_small.zarr`` is replaced by a converted
 ``zarr_compat`` builds its stores in format 3. Unset, nothing here does anything.
 """
 import atexit
+import hashlib
 import os
 import re
 import shutil
@@ -129,6 +130,22 @@ def pytest_configure(config):
 def pytest_unconfigure(config):
     if _swapped_here:
         _restore_fixture()
+
+
+LONG_ID_CHARS = 100
+
+
+def pytest_make_parametrize_id(config, val, argname):
+    """A string or bytes parameter over 100 characters gets one id on every pytest: ``<argname><length>-<sha1[:8]>``.
+
+    pytest 9.2 shortens such a value to ``<argname><index>`` ("v0"); 9.1 and the 8.x series keep the whole value (some here
+    are 100,000 characters). The L1 manifest names tests by id, so the CI runner (9.2) did not find 18 tests the local run
+    (9.1) listed (2026-12-02). One rule here makes the id the same under both, and short. Other values are left to pytest.
+    """
+    if isinstance(val, (str, bytes)) and len(val) > LONG_ID_CHARS:
+        raw = val.encode("utf-8", "surrogatepass") if isinstance(val, str) else val
+        return "%s%d-%s" % (argname, len(val), hashlib.sha1(raw).hexdigest()[:8])
+    return None
 
 
 def pytest_addoption(parser):

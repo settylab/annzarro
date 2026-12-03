@@ -188,3 +188,11 @@ test('the figure is deterministic and its text is escaped', () => {
     assert.equal(a, JSON.stringify(boxFigure({ mode: 'box', boxes: 'gene_groups', items: it })));
     assert.ok(!boxFigure({ mode: 'box', boxes: 'gene_groups', items: it }).layout.xaxis.ticktext[0].includes('<b>'));
 });
+
+test('All values on boxes that hold only their record (single cells) draws the outliers they kept, as Outliers does', () => {
+    const one = [{ label: 'g', section: null, record: summarize([1, 2, 3, 4, 5, 6, 7, 8, 9, 100]), count: 10, unit: 'cells' }];
+    const all = boxFigure({ mode: 'box', boxes: 'gene_cells', items: one, box: { points: 'all' } });
+    const outliers = boxFigure({ mode: 'box', boxes: 'gene_cells', items: one, box: { points: 'outliers' } });
+    assert.deepEqual(traceOf(all, 'points').y, traceOf(outliers, 'points').y);
+    assert.deepEqual(traceOf(all, 'points').y, [100]);
+});

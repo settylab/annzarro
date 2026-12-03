@@ -230,6 +230,7 @@ export function colourBars(matrix, sections, settings) {
  * @returns {[number, number]|null}
  */
 export function drawnColourRange(model) {
+    if (model && model.valueRange) return model.valueRange;          // Box and Violin over cells: the boxes' own range
     if (!model || !model.color || !model.color.values || !model.rows || !model.groups) return null;
     const bars = colourBars({ values: model.color.values, rows: model.rows.length, groups: model.groups.length }, sectionsOf(model.rows), model.color);
     const main = bars.find((bar) => bar.key === MAIN) || bars[0];

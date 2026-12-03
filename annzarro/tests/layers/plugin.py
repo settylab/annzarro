@@ -15,6 +15,8 @@ def pytest_addoption(parser):
     parser.addoption(selection.OPTION, dest="select_from", metavar="FILE[:lane]", default=None,
                      help="run exactly the tests this manifest names (JSON lanes, JSON list, or one id per line); "
                           "an id that is not collected is an error")
+    parser.addoption("--select-missing", dest="select_missing", choices=("error", "warn"), default="error",
+                     help="a listed id that is not collected: error (default) or warn and run the rest (another environment)")
     parser.addoption(record.OPTION, dest="durations_jsonl", metavar="FILE", default=None,
                      help="append one JSON line per test with its setup/call/teardown seconds and outcome")
 

@@ -488,3 +488,33 @@ def test_rerun_runs_a_node_suite_with_node_and_prints_why_it_failed(gate, tree):
     code = gate.cmd_rerun(str(tree), ["annzarro/tests/js/a.test.mjs"], 1, "L1", runner=runner, say=out.append)
     assert code == 1 and calls == [["node", "--max-semi-space-size=64", "--test", "annzarro/tests/js/a.test.mjs"]]
     assert any("AssertionError: nope" in line for line in out) and any("full log" in line for line in out)
+
+
+def test_a_long_parameter_id_is_unstable_and_the_suite_gives_it_one_id_on_every_pytest(gate):
+    assert gate.unstable_id_reason("a/test_x.py::test_p[v2-fields2-" + "x" * 150 + "-shorten]", None, ()) is not None
+    assert gate.unstable_id_reason("a/test_x.py::test_p[v2-fields2-readme262145-e91a3bca-shorten]", None, ()) is None
+    from annzarro.tests import conftest
+    short = conftest.pytest_make_parametrize_id(None, "x" * 101, "readme")
+    assert short == "readme101-" + __import__("hashlib").sha1(b"x" * 101).hexdigest()[:8]
+    assert conftest.pytest_make_parametrize_id(None, "x" * 100, "readme") is None       # pytest's own id up to 100
+    assert conftest.pytest_make_parametrize_id(None, b"y" * 200, "raw").startswith("raw200-")
+    assert conftest.pytest_make_parametrize_id(None, 12345, "n") is None
+    assert short != conftest.pytest_make_parametrize_id(None, "x" * 100 + "y", "readme")
+
+
+def test_the_manifest_note_shortens_a_huge_id(gate):
+    log = "ERROR: --select-from: 1 of 9 listed tests were not collected (x):\n  a/test_x.py::test_p[" + "x" * 262145 + "]\n"
+    ok, note = gate.manifest_check(log)
+    assert not ok and len(note) < 600 and "262" in note and note.count("x") < 300
+
+
+def test_the_console_never_gets_a_line_of_a_quarter_million_characters(gate, tmp_path):
+    huge = "annzarro/tests/x.py::t[" + "x" * 262145 + "]"
+    log = tmp_path / "m.log"
+    log.write_text("fine\n" + huge + "\n")
+    out = []
+    note = "1 listed tests are not collected: " + huge
+    gate.report("L1", [gate.Result("manifest", "B", gate.FAIL, rc=4, log=str(log), note=note),
+                       gate.Result("python", "B", gate.FAIL, rc=1, log=str(log), failed=[(huge, "reproduced")])], 1.0, out.append)
+    assert out and max(len(line) for line in out) < 2000
+    assert gate.clip("a" * 500).endswith("(500 characters)")
