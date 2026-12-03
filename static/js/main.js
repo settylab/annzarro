@@ -10,7 +10,7 @@ import { Policy } from './policy.js';
 import { DataManager } from './data-manager.js';
 import { SessionManager } from './session-manager.js';
 import {
-    VIEW_SCHEMA_VERSION, encodeViewPayload, decodeViewPayload, normalizeView,
+    VIEW_SCHEMA_VERSION, encodeViewPayload, decodeViewPayload, normalizeView, newerViewMessage,
     parseDeepLinkLocation, buildDeepLinkUrl, syncedLocation, collectTileIds, panelSetToView, closePlanPanels, panelsToAdd,
     sameDatasetPath
 } from './utils/deeplink.js';
@@ -514,12 +514,23 @@ const App = (function() {
         if (parts.payload) {
             try {
                 view = normalizeView(await decodeViewPayload(parts.payload));
+                const newer = newerViewMessage(view);
+                if (newer) {
+                    // a view of a format this version does not know is not applied as if it were today's
+                    view = null;
+                    _showNotification('Shared view needs a newer AnnZarro', `${newer} Opening the dataset only.`, 'warning');
+                }
             } catch (error) {
                 // A mangled view (truncated by a mail client, say) should still
                 // open the dataset the link names rather than nothing at all.
                 console.error('Failed to decode deep-link view:', error);
-                _showNotification('Shared view not readable',
-                    'The shared view could not be decoded; opening the dataset only.', 'warning');
+                if (error && error.code === 'newer') {
+                    _showNotification('Shared view needs a newer AnnZarro', `${error.message} Opening the dataset only.`, 'warning');
+                } else {
+                    _showNotification('Shared view not readable', error && error.code === 'too_large'
+                        ? 'The shared view is too large to open; opening the dataset only.'
+                        : 'The shared view could not be decoded; opening the dataset only.', 'warning');
+                }
             }
         }
         return { datasetPath: parts.datasetPath, view };
