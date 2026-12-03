@@ -17,6 +17,7 @@ import zlib
 
 import pytest
 
+from annzarro.tests.browser import waits
 from annzarro.tests.browser.test_subset_filter_carry import PLOT, _link, _store, _toast
 from annzarro.tests.e2e.dsb_servers import Session, _require, start
 from annzarro.tests.ui_helpers import BROWSER, button_state, open_browser
@@ -220,6 +221,60 @@ def test_a_pasted_panel_sets_text_shows_the_load_card_of_an_uploaded_file(two_se
         assert "Pasted panel set.json" in card and "a.zarr" in card, card
         assert page.locator("#upload-card .session-load").inner_text() == "Load"
         assert page.locator("#upload-card button.session-add-closed").count() == 1
+        assert s.errors == [], s.errors
+    finally:
+        s.close()
+
+
+# ── Paste outside a field ─────────────────────────────────────────────────
+
+PASTE = """(text) => { const d = new DataTransfer(); d.setData('text/plain', text);
+    (document.activeElement && document.activeElement !== document.body ? document.activeElement : document.body)
+        .dispatchEvent(new ClipboardEvent('paste', {clipboardData: d, bubbles: true, cancelable: true})); }"""
+ASK_NOTICE = ".notification-ask"
+
+
+def _holds(condition, message):
+    """For `waits.expect_stays`: raise AssertionError(message) unless the condition holds."""
+    if not condition:
+        raise AssertionError(message)
+    return True
+
+
+def test_a_link_pasted_outside_a_field_is_offered_never_opened_by_itself(two_servers):
+    link, a_base = _link_from(two_servers)
+    b_base, b_data = two_servers["B"]
+    s = Session(b_base, width=1300, height=800)
+    page = s.page
+    try:
+        page.goto(_link(b_base, str(b_data / "other.zarr")))
+        page.wait_for_selector(f".tile[data-tile-id='{PLOT}']", timeout=60_000)
+        page.wait_for_function("() => /other/.test(document.getElementById('dataset-button').textContent)", timeout=60_000)
+        page.evaluate("() => { document.activeElement && document.activeElement.blur(); }")
+        # plain text is not a link: nothing is offered
+        page.evaluate(PASTE, "GENE001")
+        waits.expect_stays(lambda: _holds(page.locator(ASK_NOTICE).count() == 0, "asked for plain text"),
+                           "plain text is left to paste-to-focus", page=page)
+        # inside a text field the paste is the field's
+        page.click("#focused-gene")
+        page.evaluate(PASTE, link)
+        waits.expect_stays(lambda: _holds(page.locator(ASK_NOTICE).count() == 0, "asked inside a field"),
+                           "a field keeps its paste", page=page)
+        page.evaluate("() => { document.activeElement && document.activeElement.blur(); }")
+        # outside any field: a notice, and nothing opens until Open
+        page.evaluate(PASTE, link)
+        page.wait_for_selector(ASK_NOTICE, timeout=30_000)
+        text = page.inner_text(ASK_NOTICE)
+        assert "Link on the clipboard" in text and "a.zarr" in text and "from " + a_base.split("//")[1] in text, text
+        waits.expect_stays(lambda: _holds("other" in page.inner_text("#dataset-button"), "opened by itself"),
+                           "the link is not opened by the paste", page=page)
+        page.click(f"{ASK_NOTICE} button[data-action='dismiss']")
+        waits.expect_stays(lambda: _holds("other" in page.inner_text("#dataset-button"), "opened on Dismiss"),
+                           "Dismiss opens nothing", page=page)
+        page.evaluate(PASTE, link)
+        page.wait_for_selector(ASK_NOTICE, timeout=30_000)
+        page.click(f"{ASK_NOTICE} button[data-action='open']")
+        page.wait_for_function("() => /a\\.zarr/.test(document.getElementById('dataset-button').textContent)", timeout=60_000)
         assert s.errors == [], s.errors
     finally:
         s.close()

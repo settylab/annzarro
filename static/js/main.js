@@ -5067,6 +5067,8 @@ const App = (function() {
     function _onPaste(e) {
         if (isTextTarget(e.target) || isTextTarget(document.activeElement)) return;
         if (document.querySelector('.modal.show')) return;
+        // a link to open (a single http(s) address with a dataset_path): offered, never opened by itself
+        if (_offerPastedLink(e)) return;
         const settings = pasteSettings((key, fallback) => Policy.get(key, fallback));
         // the focus first, as ever; it is on its own switch. A copied view names its entity and
         // dataset itself, so the rules read the text only when there is none
@@ -5090,6 +5092,37 @@ const App = (function() {
         // then the copied view, on the panel under the pointer only (utils/view-copy.js)
         const handled = _pasteView(e, view);
         if (hit || handled) e.preventDefault();
+    }
+
+    let _pastedLinkAsking = false;
+    /**
+     * Text pasted outside a field that is one http(s) address with `dataset_path=` in its query: a notice names what it would open and asks
+     * (Open / Dismiss). Anything else is left to the paste-to-focus rules. True when the paste was taken. @private
+     */
+    function _offerPastedLink(e) {
+        const text = e.clipboardData ? e.clipboardData.getData('text/plain') : '';
+        const token = text.trim();
+        if (!token || token.length > 100000 || /\s/.test(token) || !/^https?:\/\//i.test(token)) return false;
+        const parsed = parseLinkText(token);
+        if (parsed.kind !== 'link' || !parsed.datasetPath) return false;
+        e.preventDefault();
+        if (_pastedLinkAsking) return true;
+        _pastedLinkAsking = true;
+        (async () => {
+            try {
+                const preview = await _previewLink(token);
+                if (!preview.ok) { _showNotification('Link on the clipboard', preview.message, 'warning'); return; }
+                const choice = await _askNotification('Link on the clipboard', `${preview.line}\n${preview.where}`,
+                    [{ key: 'open', label: 'Open', primary: true }, { key: 'dismiss', label: 'Dismiss' }], { type: 'info' });
+                if (choice === 'open') await _openLink(preview.handle);
+            } catch (error) {
+                console.warn('Opening the pasted link failed:', error);
+                _showNotification('Link not opened', error.message || String(error), 'error');
+            } finally {
+                _pastedLinkAsking = false;
+            }
+        })();
+        return true;
     }
 
     /** Apply the view on the clipboard to the panel under the pointer; true if there was one to say something about. @private */
