@@ -198,7 +198,7 @@ function measureRow(D, which, label, on) {
         button.update();
         button.repaintFields();
     }
-    return { element, paint, label: element.querySelector('.cgene-field__label') };
+    return { element, paint, label: element.querySelector('.cgene-field__label'), button: button.button, layer };
 }
 
 /**
@@ -253,14 +253,21 @@ export function createControls({ D, model, on, sections, addGenes }) {
     // under a z-score mean Color, with the reason
     let scaleFor = 'mean';         // the Color statistic the entries are graded for
     let scaleHeld = 'none';        // the scaling in force
+    let scaleCells = false;        // Gene, over cells: "0 to 1 per group" has no groups
     const scaleMenu = createAggregationButton({
         label: 'Scale', axis: 'scale', look: 'named',
-        methods: () => menuOptions('scale', { chosen: scaleHeld, grade: (id) => { const g = scalingGrade(id, scaleFor); return { disabled: !g.ok, reason: g.ok ? '' : g.reason }; } }),
+        methods: () => menuOptions('scale', { chosen: scaleHeld, grade: (id) => {
+            // single cells have no groups to scale across (Gene, over cells)
+            if (scaleCells && id === 'group') return { disabled: true, reason: CG.box.cells.scaleGroup };
+            const g = scalingGrade(id, scaleFor);
+            return { disabled: !g.ok, reason: g.ok ? '' : g.reason };
+        } }),
         onPick: (value) => on.scale(value)
     });
     scaleMenu.button.classList.add('cgene-scale');
-    const paintScale = (colorStat, scaling) => {
+    const paintScale = (colorStat, scaling, cells = false) => {
         scaleFor = colorStat;
+        scaleCells = cells;
         scaleHeld = scaling;
         scaleMenu.update();
     };
@@ -274,8 +281,9 @@ export function createControls({ D, model, on, sections, addGenes }) {
 
     // one packed block (aggregation-unify-080.md 5.2): Groups, Mode, Color, Size, Scale (Height in 3D) and Add genes wrap
     // together, then the section list, one line to a section
+    const groupsField = field('Groups', el('span', { class: 'cgene-axis' }, axisType, axisKey), 'cgene-field--groups');
     const head = el('div', { class: 'cgene-group cgene-group--head', role: 'group', aria: { label: 'Plot setup' } },
-        el('div', { class: 'cgene-row' }, field('Groups', el('span', { class: 'cgene-axis' }, axisType, axisKey)), field('Mode', mode), arrangementField,
+        el('div', { class: 'cgene-row' }, groupsField, field('Mode', mode), arrangementField,
             color.element, size.element, field('Scale', scaleMenu.button), height.element, addGenes));
     const genes = el('div', { class: 'cgene-genes' }, sections);
     // Swap axes is a panel action of the shared plot toolbar (panels/cell-gene.js puts it there, after 3D; operator,
@@ -333,13 +341,18 @@ export function createControls({ D, model, on, sections, addGenes }) {
                 o.title = o.disabled ? CG.box.arrangement.needsServer : '';
             }
         }
+        const over = distribution && (m.boxes || DEFAULT_BOXES) === 'gene_cells';
         color.label.textContent = channelLabelOf(m.mode, 'color', 'Color');
         color.paint(m.color);
         size.paint(m.size);
         size.element.hidden = !modeShowsChannel(m.mode, 'size');
         if (m.height) height.paint(m.height);
         height.element.hidden = !m.height || !m.view3d;
-        paintScale(m.color.stat, m.scale);      // the two z-scores are disabled under a z-score mean Color, with the reason
+        paintScale(m.color.stat, m.scale, over);
+        // Gene, over cells: the groups and the group statistic are not used (kept, and back with another entry), said where they are
+        for (const control of [axisType, axisKey, color.button]) control.disabled = over;
+        groupsField.title = over ? CG.box.cells.groups : '';
+        color.element.title = over ? CG.box.cells.stat : '';      // the two z-scores are disabled under a z-score mean Color, with the reason
         swap.setAttribute('aria-pressed', m.swap ? 'true' : 'false');
         swap.classList.toggle('active', !!m.swap);
     }
