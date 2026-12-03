@@ -43,7 +43,7 @@ default, whatever the size of the tile.
    image has no colour behind the plot, so it sits on a slide or a web page of any colour. Only the background goes. Text,
    axes and grid lines keep the colours you see, so light text on a transparent image suits a dark page; for a white
    page, set **Text color** or press **Publication** first. JPEG has no transparency, so its button is off while the box
-   is ticked. **Copy** stays opaque, and so does the coverage notice, which must stay legible on any page. The setting is
+   is ticked. **Copy** puts the transparent PNG on the clipboard (some programs show the clear parts as black when pasting). The coverage notice stays opaque, as it must stay legible on any page. The setting is
    kept with the panel like **Export at 2x**, and is stored only when ticked.
 
 The rest of **Plot Options** changes how the plot looks on screen and in the export: presets
