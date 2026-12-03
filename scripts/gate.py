@@ -364,12 +364,23 @@ def preflight(root):
 
 
 NODE_FAILED_FILE = re.compile(r"(annzarro/tests/js/[^\s:()]+\.test\.mjs):\d+")
+NODE_SECTION = "failing tests:"
+
+
+def node_failure_section(log_text, limit=80):
+    """The lines of node's end-of-run "failing tests:" report (each failure with its message and stack), else []."""
+    lines = log_text.splitlines()
+    for i, line in enumerate(lines):
+        if NODE_SECTION in line:
+            return lines[i:i + limit]
+    return []
 
 
 def failed_node_suites(log_text):
-    """The suite files named by the stack lines of a failed Node run (a passing suite prints no path), to rerun alone."""
+    """The suite files that FAILED: the paths in node's "failing tests:" section only. A passing suite also prints stack
+    paths (console.error of the code under test), and taking every path made nine passing suites look like failures."""
     seen, out = set(), []
-    for m in NODE_FAILED_FILE.finditer(log_text):
+    for m in NODE_FAILED_FILE.finditer("\n".join(node_failure_section(log_text, limit=100000))):
         if m.group(1) not in seen:
             seen.add(m.group(1))
             out.append(m.group(1))
@@ -572,7 +583,12 @@ def report(level, results, wall, say):
             say("---- %s failed%s" % (r.name, " (" + r.note + ")" if r.note else ""))
             for i, lab in r.failed:
                 say("  %s  [%s]" % (i, lab))
-            if not r.failed and r.log:
+            excerpt = node_failure_section(read_log(r.log), 60) if r.name == "node" and r.log else []
+            if excerpt:
+                say("  node's report of the failures (full log: %s):" % r.log)
+                for line in excerpt:
+                    say("    " + line)
+            if not r.failed and not excerpt and r.log:
                 say("  last lines of %s:" % r.log)
                 for line in read_log(r.log).splitlines()[-15:]:
                     say("    " + line)
@@ -603,13 +619,29 @@ def cmd_rerun(root, ids, repeat, origin, runner=subprocess_runner, say=say_now, 
     config = load_config(root)
     py = sys.executable
     passed = 0
+    node_ids = [i for i in ids if i.endswith(".test.mjs")]
+    py_ids = [i for i in ids if not i.endswith(".test.mjs")]
     for n in range(repeat):
-        browser = any(is_browser(i) for i in ids)
-        extra = ["-n", str(config["lanes"]["browser"]["workers"] if browser else 1)] if len(ids) > 1 else []
-        stage = Stage("rerun", "B", pytest_cmd(py, *throttle_args(cpu_throttle)) + extra + list(ids))
-        rc = runner(stage, root, env, os.path.join(logdir, "rerun%d.log" % n), threading.Event())
-        passed += rc == 0
-        say("run %d of %d: %s" % (n + 1, repeat, "pass" if rc == 0 else "FAIL"))
+        browser = any(is_browser(i) for i in py_ids)
+        extra = ["-n", str(config["lanes"]["browser"]["workers"] if browser else 1)] if len(py_ids) > 1 else []
+        stages = []
+        if py_ids:
+            stages.append(Stage("rerun", "B", pytest_cmd(py, *throttle_args(cpu_throttle)) + extra + list(py_ids)))
+        if node_ids:        # a Node suite file is run by node, not collected by pytest
+            stages.append(Stage("rerun-node", "B", ["node", "--max-semi-space-size=64", "--test"] + node_ids))
+        ok = True
+        for stage in stages:
+            log = os.path.join(logdir, "%s%d.log" % (stage.name, n))
+            rc = runner(stage, root, env, log, threading.Event())
+            if rc != 0:
+                ok = False
+                text = read_log(log)
+                excerpt = node_failure_section(text, 40) if stage.name == "rerun-node" else []
+                for line in (excerpt or text.splitlines()[-25:]):
+                    say("    " + line)
+                say("    (full log: %s)" % log)
+        passed += ok
+        say("run %d of %d: %s" % (n + 1, repeat, "pass" if ok else "FAIL"))
     head, diff = tree_id(root)
     append_ledger(dict(ts=time.strftime("%Y-%m-%dT%H:%M:%S"), level="rerun", origin=origin, worktree=root, head=head,
                        diff=diff, ids=list(ids), repeat=repeat, passed=passed,
