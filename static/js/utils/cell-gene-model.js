@@ -65,8 +65,29 @@ export function scalingGrade(scaling, colorStat) {
  */
 export const MODE_INFO = Object.freeze([
     Object.freeze({ value: 'dots', label: 'Dots', channels: Object.freeze(['color', 'size']) }),
-    Object.freeze({ value: 'heatmap', label: 'Heatmap', channels: Object.freeze(['color']) })
+    Object.freeze({ value: 'heatmap', label: 'Heatmap', channels: Object.freeze(['color']) }),
+    // Box and Violin summarize a line of the matrix (cellgene-box-legend-083 A.2): they draw the Color measure only, which they
+    // call Value; they are drawn in 2D
+    Object.freeze({ value: 'box', label: 'Box', channels: Object.freeze(['color']), channelLabel: Object.freeze({ color: 'Value' }), distribution: true }),
+    Object.freeze({ value: 'violin', label: 'Violin', channels: Object.freeze(['color']), channelLabel: Object.freeze({ color: 'Value' }), distribution: true })
 ]);
+
+/** Whether a mode draws the distribution of a line of the matrix (Box, Violin) and not the matrix itself. */
+export const isDistributionMode = (mode) => mode === 'box' || mode === 'violin';
+
+/** What one box holds (design A.2): the stored `boxes`; absent is the first. `available` is false while the server shape is not there (A6). */
+export const BOX_ARRANGEMENTS = Object.freeze([
+    Object.freeze({ value: 'gene_groups', label: 'Gene, over groups' }),
+    Object.freeze({ value: 'gene_cells', label: 'Gene, over cells' }),
+    Object.freeze({ value: 'group_genes', label: 'Group, over genes' })
+]);
+export const DEFAULT_BOXES = 'gene_groups';
+
+/** The label a mode gives a channel (Box and Violin call Color "Value"), or `fallback`. */
+export function channelLabelOf(mode, channel, fallback, info = MODE_INFO) {
+    const row = info.find((m) => m.value === mode);
+    return (row && row.channelLabel && row.channelLabel[channel]) || fallback;
+}
 
 /**
  * Whether a mode draws a channel, so whether the control grid shows that channel's row. An unknown mode shows nothing.

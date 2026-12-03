@@ -330,15 +330,15 @@ def test_the_section_list_edits_are_undoable_steps(page, served):
 
 
 def test_mode_is_a_select_listing_the_registry(page, served):
-    """Mode is a select fed by MODE_INFO: Dots and Heatmap, nothing else; Heatmap hides Size; one undo step per change."""
+    """Mode is a select fed by MODE_INFO: Dots, Heatmap, Box and Violin, nothing else; Heatmap hides Size; one undo step per change."""
     _open(page, served, {P: _plot(cellAxis={"type": "obs", "key": "cell_type"}, sections=[{"source": S1, "rows": "genes"}]),
                          S1: _sig(S1, "Markers", GENES[0:3])}, open_ids=(P, S1))
     _drawn(page)
     mode = page.locator(f"{TP} select.cgene-mode")
     assert mode.count() == 1 and page.locator(f"{TP} .cgene-mode input").count() == 0
     opts = mode.locator("option")
-    assert [opts.nth(i).inner_text() for i in range(opts.count())] == ["Dots", "Heatmap"]
-    assert [opts.nth(i).get_attribute("value") for i in range(opts.count())] == ["dots", "heatmap"]
+    assert [opts.nth(i).inner_text() for i in range(opts.count())] == ["Dots", "Heatmap", "Box", "Violin"]
+    assert [opts.nth(i).get_attribute("value") for i in range(opts.count())] == ["dots", "heatmap", "box", "violin"]
     # the shared styling of the plot rows: the Groups selects' classes and height
     assert "form-select-sm" in mode.get_attribute("class")
     box = lambda sel: page.locator(f"{TP} {sel}").bounding_box()["height"]

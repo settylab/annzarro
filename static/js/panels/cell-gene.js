@@ -63,7 +63,8 @@ import {
 } from '../utils/group-statistics.js';
 import { withoutLegacy } from '../utils/options-model.js';
 import { parseThresholdText } from '../utils/options-model.js';
-import { geneReads, scalingGrade, matrixWaysOut, oneRowReadsNoGenes } from '../utils/cell-gene-model.js';
+import { geneReads, scalingGrade, matrixWaysOut, oneRowReadsNoGenes, isDistributionMode, DEFAULT_BOXES } from '../utils/cell-gene-model.js';
+import { boxesOf } from '../utils/box-summary.js';
 import { createCellGeneOrder } from '../utils/cell-gene-order.js';
 import { isSmallKey } from '../utils/grouping-order.js';
 import { buildFigure, colourBars } from './cell-gene/draw.js';
@@ -840,7 +841,8 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
             } });
             _controls = createControls({ D, model: controlsModel, sections: _sections.element, addGenes: _addGenes.element, on: {
                 axis: setAxis, newGrouping,
-                mode: (mode) => commit({ ..._config, mode }, mode === 'dots' ? 'show as dots' : 'show as a heatmap'),
+                mode: (mode) => commit({ ..._config, mode }, VOCABULARY.cellGene.box.undo[mode] || 'change the mode'),
+                boxes: (boxes) => commit({ ..._config, boxes }, VOCABULARY.cellGene.box.undo[boxes] || 'change what a box holds'),
                 stat: setStat, layer: setLayer, above: setThreshold,
                 scale: (value) => commit({ ..._config, scale: value }, 'scale'),
                 swap: (on) => commit({ ..._config, swap: on }, 'swap axes')
@@ -1121,6 +1123,9 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
                 axis: _config.cellAxis || null,
                 choices: axisChoices({ structure: structureRead(), self: _id, groupings: all, loops: wouldLoop }),
                 mode: _config.mode,
+                boxes: _config.boxes || DEFAULT_BOXES,
+                // Gene, over cells needs the server's `boxes` shape (slice A6)
+                boxesOverCells: false,
                 // each measure: statistic, layer (all of them, graded: SHR-27, decision 31) and its threshold (WP-4)
                 color: measure(_config.color, 'color'),
                 size: measure(_config.size, 'size'),
@@ -1559,10 +1564,14 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
                 model.height = { ...(matrix.height.same ? { same: true, values: model.color.values } : { ...matrix.height, values: permute(matrix.height.values) }), ...extras.height };
                 if (_config.camera) model.camera = _config.camera;
             }
+            // Box and Violin (A3): the boxes of the matrix just built, in the order its rows and groups are drawn in; the drawing is
+            // draw-box.js's, which has no color bar, size legend, strips, totals or dendrograms (first version)
+            const drawn = isDistributionMode(_config.mode) ? boxModelOf(model, rows, bars, extras, coloured, map, order) : model;
             // the shared Plot Options (WP-5a): the font and colours the builder measures with, then the rest of the look
-            const figure = applyPlotStyle(buildFigure(model, styleTheme(look, PLOT_PALETTES[currentTheme() === 'dark' ? 'dark' : 'light'])), look, TYPE);
+            const figure = applyPlotStyle(buildFigure(drawn, styleTheme(look, PLOT_PALETTES[currentTheme() === 'dark' ? 'dark' : 'light'])), look, TYPE);
             // what a zoom of the matrix is a zoom of: the groups and the genes in their places, and which way round
-            figure.zoomKey = planeKey(model.swap, model.groups.map((g) => g.label), model.rows.map((r) => [r.label, r.section ? r.section.index : 0, r.gapBefore]));
+            figure.zoomKey = isDistributionMode(_config.mode) ? `box:${planeKey(model.swap, drawn.items.map((i) => i.label), drawn.items.map((i) => [i.label, i.section ? i.section.index : 0, 0]))}`
+                : planeKey(model.swap, model.groups.map((g) => g.label), model.rows.map((r) => [r.label, r.section ? r.section.index : 0, r.gapBefore]));
             if (gate3d && !gate3d.ok) figure.refused3d = gate3d.text;
             if (model.view === '3d') _scene.modebar(figure.config);
             // the cells of the matrix with no value, for the strip (CXG-16): once per drawing; placeholders are not missing
@@ -1572,6 +1581,25 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
                 for (let i = r * G, end = i + G; i < end; i++) if (Number.isNaN(matrix.color.values[i])) missing++;
             }
             return { figure: { ...figure, rows: rows.length, groups: model.groups.length, missing }, order, model, colours, drawn: groups };
+        }
+
+        /**
+         * The model of a Box or Violin figure (draw-box.js): one box per row, or per group and section, from the matrix as it is
+         * drawn (scaled and in the order of the rows and groups on screen). `Group, over genes` colours each box by its group.
+         */
+        function boxModelOf(model, rows, bars, extras, coloured, map, order) {
+            const arrangement = _config.boxes === 'group_genes' ? 'group_genes' : 'gene_groups';
+            const look = _config.box || {};
+            const matrix = { values: model.color.values, rows: rows.length, groups: model.groups.length };
+            const items = boxesOf(matrix, rows.map((r) => ({ label: r.label, section: r.section })), model.groups, arrangement,
+                { whisker: look.whiskers === 'range' ? 'range' : 1.5 });
+            const own = narrowGroups(coloured.groups, map);
+            for (const item of items) {
+                item.unit = arrangement === 'group_genes' ? 'genes' : 'groups';
+                if (arrangement === 'group_genes' && item.group !== null) item.colour = own[order.groups[item.group]] || undefined;
+            }
+            return { mode: _config.mode, boxes: arrangement, swap: !!_config.swap, items, box: look, gap: extras.gap,
+                valueTitle: bars.length ? bars[0].lines.join(' · ') : '', plotTitle: model.plotTitle, pixels: model.pixels, legendLayout: model.legendLayout };
         }
 
         /** "Reading 12 genes": what the placeholder rows of a plan say (CXG-18), from the genes of their sections. */

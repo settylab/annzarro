@@ -38,7 +38,7 @@ import { defaultLabelMaps, sourceName } from '../../utils/cell-grouping.js';
 import { RESERVED } from '../../utils/level-id.js';
 import { GAP_COLOUR } from '../../utils/plot-theme.js';
 import { limit } from '../../utils/limits.js';
-import { longCsv } from '../../utils/cell-gene-model.js';
+import { longCsv, isDistributionMode } from '../../utils/cell-gene-model.js';
 import { groupingColours } from '../../utils/grouping-colours.js';
 import { createPopover } from '../../ui/popover.js';
 import { createMapStrip, reverseText } from '../../ui/map-preview.js';
@@ -191,7 +191,7 @@ function scalingNotes(config) {
 
 // ================================================================================================ Plot Options' fields
 
-const dotsMode = (config) => !config || config.mode !== 'heatmap';
+const dotsMode = (config) => !config || config.mode === 'dots';
 
 /**
  * The Cell-Gene Plot's own fields of the shared Plot Options (WP-5a, plot-utilities/options-schema.js), at the keys
@@ -250,13 +250,13 @@ const STRIP_LEGEND = new Set(['legendColumns', 'legendMax']);
 registerDisabled('cell-gene', (field, c, env) => {
     if (drawnIn3d(c, env) && NOT_IN_3D.has(field.id)) return VOCABULARY.plotOptionsWhy.notIn3d;
     // in dots the footprint's area is Size
-    if (field.id === 'footprint3d' && c.mode !== 'heatmap') return VOCABULARY.view3d.options.footprintInDots;
+    if (field.id === 'footprint3d' && c.mode === 'dots') return VOCABULARY.view3d.options.footprintInDots;
     const noStrips = c.colorStrips === 'none';
     if ((noStrips && field.id === 'strips') || ((noStrips || (c.legend && c.legend.strips === false)) && STRIP_LEGEND.has(field.id))) return VOCABULARY.plotOptionsWhy.noStripLegend;
     // a part of the legend column switched off leaves its own settings nothing to act on (Bare switches the whole column off)
     const L = (c.legend && typeof c.legend === 'object') ? c.legend : {};
     const barOff = L.colorBar === false;
-    const sizeOff = L.sizeLegend === false || c.mode === 'heatmap';
+    const sizeOff = L.sizeLegend === false || c.mode !== 'dots';
     const stripsOff = L.strips === false || c.colorStrips === 'none';
     if (field.id === 'colorTitle' && barOff) return VOCABULARY.plotOptionsWhy.noColorBar;
     if ((field.id === 'sizeTitle' || field.id === 'legendDotMin') && L.sizeLegend === false) return VOCABULARY.plotOptionsWhy.noSizeLegend;
@@ -774,7 +774,7 @@ function mount(slot, ctx) {
         const cl = clusterOf(c);
         const recipe = ctx.recipe();
         const factors = recipe && Array.isArray(recipe.partitionings) ? recipe.partitionings.map((p) => sourceName(p.source, ctx.titleOf)) : [];
-        const dotsMode = c.mode !== 'heatmap';
+        const dotsMode = c.mode === 'dots';
 
         // Cluster ▾
         radios(genesRow, 'genes', [['off', WO.off], ['sections', WO.withinSections]], cl.genes);
@@ -823,10 +823,10 @@ function mount(slot, ctx) {
             const heightScale = h ? heightScaleOf(h.values) : null;
             heightSlider.set({ scales: heightScale ? [heightScale] : [], values: pairOf(c.heightLimits), auto: drawnRange(h && h.values) || [] });
         }
-        heightSection.hidden = !(c.view === '3d');
+        heightSection.hidden = !(c.view === '3d') || isDistributionMode(c.mode);
         controls.center.disabled = !DIVERGING_SCALES.has(s.colorScale);
         controls.printValues.checked = s.printValues;
-        printSection.hidden = dotsMode;
+        printSection.hidden = c.mode !== 'heatmap';
         scalingNote.textContent = scalingNotes(c).join(' ');
         scalingNote.hidden = !scalingNote.textContent;
         dotSizes.hidden = !dotsMode;
@@ -846,8 +846,10 @@ function mount(slot, ctx) {
         const gate = shape ? view3dGate(shape) : { ok: true, text: '' };
         view3dBtn.setAttribute('aria-pressed', in3d ? 'true' : 'false');
         view3dBtn.classList.toggle('active', in3d);
-        view3dBtn.disabled = !gate.ok && !in3d;
-        view3dBtn.title = !gate.ok ? gate.text : in3d ? W3.buttonOnHelp : W3.buttonHelp;
+        // Box and Violin are drawn in 2D: a stored 3D is kept and not drawn (A.3)
+        const distribution = isDistributionMode(c.mode);
+        view3dBtn.disabled = distribution || (!gate.ok && !in3d);
+        view3dBtn.title = distribution ? VOCABULARY.cellGene.box.notIn3d : !gate.ok ? gate.text : in3d ? W3.buttonOnHelp : W3.buttonHelp;
         options.update();
     }
 

@@ -24,12 +24,13 @@
  */
 import { VOCABULARY } from '../../utils/vocabulary.js';
 import { cleanLabels3d } from '../../utils/scene-3d.js';
+import { isColourString } from '../../utils/uns-palette.js';
 import {
     rowRule, combineRows, SCALINGS, statisticColumn,
     noExpressingCells, pooledReference, scale, scalingGrade
 } from '../../utils/cell-gene-model.js';
 import { STATISTIC_IDS, canonicalStatistic, isOldStatisticId } from '../../utils/cell-grouping.js';
-import { MODE_INFO } from '../../utils/cell-gene-model.js';
+import { MODE_INFO, BOX_ARRANGEMENTS, DEFAULT_BOXES, isDistributionMode } from '../../utils/cell-gene-model.js';
 import { stableStringify } from '../../utils/url-history.js';
 import { cellGroupType } from '../../utils/cell-group-source.js';
 import { limit } from '../../utils/limits.js';
@@ -130,6 +131,32 @@ function cleanSection(raw, i, problems) {
 }
 
 /**
+ * The look of a box (A.6), only what is off its default: `whiskers` 'range', `points` 'all' or 'none', `width` 0.1 to 1, `opacity` 0 to 1,
+ * `color` a color, `inner` false. Anything else is dropped, with a problem line for a value that is not allowed.
+ * @returns {Object|null}
+ */
+function cleanBox(raw, problems) {
+    if (!isObject(raw)) {
+        if (raw !== undefined) problems.push('box: not a list of settings, left out');
+        return null;
+    }
+    const out = {};
+    const drop = (key, why) => problems.push(`box.${key}: ${why}, the default used`);
+    if ('whiskers' in raw) { if (raw.whiskers === 'range') out.whiskers = 'range'; else if (raw.whiskers !== 'tukey') drop('whiskers', 'not tukey or range'); }
+    if ('points' in raw) { if (raw.points === 'all' || raw.points === 'none') out.points = raw.points; else if (raw.points !== 'outliers') drop('points', 'not outliers, all or none'); }
+    const unit = (key, lo, hi, dflt) => {
+        if (!(key in raw)) return;
+        const v = raw[key];
+        if (typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi) { if (v !== dflt) out[key] = v; } else drop(key, `not a number from ${lo} to ${hi}`);
+    };
+    unit('width', 0.1, 1, 0.7);
+    unit('opacity', 0, 1, 0.5);
+    if ('color' in raw) { if (isText(raw.color) && isColourString(raw.color)) out.color = raw.color.trim(); else if (raw.color !== undefined) drop('color', 'not a color'); }
+    if ('inner' in raw) { if (raw.inner === false) out.inner = false; else if (raw.inner !== true) drop('inner', 'not true or false'); }
+    return Object.keys(out).length ? out : null;
+}
+
+/**
  * The configuration of a Cell-Gene Plot (plan 1.6, `cell-gene` version 1), as a link, a panel set and a history entry
  * carry it. Known fields are cleaned; unknown ones (style fields of later steps, a newer build's) are kept as they are.
  * `version`, `mode`, `sections`, `color` and `size` are always written; `cellAxis` once chosen; `scale` and `swap` only
@@ -153,7 +180,7 @@ export function normalizeCellGene(raw) {
     if (oldOf(src.color)) { delete config.limits; delete config.center; if (!isObject(src.height)) delete config.heightLimits; }
     if (oldOf(src.height)) delete config.heightLimits;
     if (!MODES.includes(src.mode)) {
-        if ('mode' in src) problems.push(`mode ${JSON.stringify(src.mode)} is not dots or heatmap, dots used`);
+        if ('mode' in src) problems.push(`mode ${JSON.stringify(src.mode)} is not dots, heatmap, box or violin, dots used`);
         config.mode = 'dots';
     }
     const axis = src.cellAxis;
@@ -211,6 +238,15 @@ export function normalizeCellGene(raw) {
         if ('scale' in src && src.scale !== 'none') problems.push(`scale ${JSON.stringify(src.scale)} is not known, none used`);
         delete config.scale;
     }
+    // Box and Violin (A.6): `boxes` and `box` are kept while the mode is Dots or Heatmap, so a mode round trip loses nothing; absent is the default
+    if (!BOX_ARRANGEMENTS.some((a) => a.value === src.boxes) || src.boxes === DEFAULT_BOXES) {
+        if ('boxes' in src && src.boxes !== undefined && src.boxes !== DEFAULT_BOXES) problems.push(`boxes ${JSON.stringify(src.boxes)} is not known, ${DEFAULT_BOXES} used`);
+        delete config.boxes;
+    }
+    if ('box' in src) {
+        const box = cleanBox(src.box, problems);
+        if (box) config.box = box; else delete config.box;
+    }
     if (src.swap !== true) {
         if ('swap' in src && src.swap !== false) problems.push('swap: not true or false, left out');
         delete config.swap;
@@ -230,7 +266,7 @@ export function normalizeCellGene(raw) {
  * @returns {{stat: string, layer?: string, detect_above?: number}|null}
  */
 export function heightOf(config) {
-    return config && config.view === '3d' && isObject(config.height) ? config.height : null;
+    return config && config.view === '3d' && !isDistributionMode(config.mode) && isObject(config.height) ? config.height : null;
 }
 
 /**
@@ -577,7 +613,7 @@ export function buildMatrix(plan, momentsOf, groups, config, names = {}) {
     const G = groups.length;
     const R = plan.rows.length;
     const sizes = Float64Array.from(groups, (g) => g.n);
-    const dots = config.mode !== 'heatmap';
+    const dots = config.mode === 'dots';
     const color = config.color;
     const size = dots ? config.size : null;
     const colorId = quantityId(color.stat, color.layer, color.detect_above || 0);
