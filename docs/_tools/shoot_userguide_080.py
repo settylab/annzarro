@@ -121,11 +121,14 @@ def shoot_grouping(sh, data_dir):
     capture(sh, page, "grouping-overview", t, marks=[
         (1, f"{t} button:has-text('Add factor')"), (2, f"{t} .cmeth__toggle"), (3, f"{t} .cgrp-settings-btn"),
         (4, f"{t} .az-cards > li"), (5, f"{t} .az-card__edit"), (6, f"{t} .cgrp-groups")])
+    # a taller window while the pop-over is open: its Colors section (the palette row) shows whole, not cut at the window's edge
+    page.set_viewport_size({"width": 1200, "height": 960})
     page.locator(f"{t} .cgrp-settings-btn").click()
     page.wait_for_selector(pop(page, "settings"))
     time.sleep(0.6)
     capture(sh, page, "grouping-settings", pop(page, "settings"))
     page.keyboard.press("Escape")
+    page.set_viewport_size({"width": 1200, "height": 640})
     time.sleep(0.4)
     page.locator(f"{t} button:has-text('Cross-table')").click()
     time.sleep(1.0)
