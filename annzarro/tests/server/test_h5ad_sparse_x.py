@@ -89,7 +89,7 @@ def _add_group_categories(path):
         c.attrs["encoding-type"] = "nullable-string-array"
         c.attrs["encoding-version"] = "0.1.0"
         c.create_dataset("values", data=np.array(["a", "b", "c"], dtype=object), dtype=s)
-        c.create_dataset("mask", data=np.zeros(3, dtype=bool))
+        c.create_dataset("mask", data=np.array([False, False, False]))
         f["obs"].attrs.create("column-order", data=np.array(["cell_type"], dtype=object), dtype=s)
 
 
@@ -103,3 +103,33 @@ def test_a_categorical_whose_categories_are_a_group_is_counted_not_a_500(served)
     assert r.status_code == 200, r.get_data(as_text=True)
     col = r.get_json()["obs"]["columns_info"]["cell_type"] if "columns_info" in r.get_json().get("obs", {}) else None
     assert col is None or col.get("n_categories") == 3
+
+
+def test_the_labels_and_counts_of_a_column_with_group_categories_are_right(served):
+    """Reading the VALUES of such a column (a plot coloured by it): codes 0,1,0,1,2,2 over categories a,b,c."""
+    client, path = served
+    _add_group_categories(path)
+    r = client.get("/api/v1/data/obs", query_string={"dataset_path": path, "columns": "cell_type"})
+    assert r.status_code == 200, r.get_data(as_text=True)
+    assert r.get_json()["data"]["cell_type"] == ["a", "b", "a", "b", "c", "c"]
+    base = {"dataset_path": path, "columns": "cell_type"}
+    r = client.get("/api/v1/data/obs", query_string=dict(base, format="f32", categorical="codes", categories="ranked"))
+    assert r.status_code == 200, r.get_data(as_text=True)
+    assert r.headers["X-Annzarro-Categories-Total"] == "3"
+    from annzarro.tests.server.test_many_categories import decode
+    ranks, _ = decode(r)
+    r = client.get("/api/v1/data/obs", query_string=dict(base, category_ranks="0,1,2"))
+    assert r.status_code == 200, r.get_data(as_text=True)
+    named = r.get_json()["labels"]
+    assert sorted(named) == ["a", "b", "c"]
+    assert sorted(named[int(k)] for k in ranks.tolist()) == ["a", "a", "b", "b", "c", "c"]
+
+
+def test_a_masked_category_is_a_missing_label_as_on_the_zarr_path(served):
+    client, path = served
+    _add_group_categories(path)
+    with h5py.File(path, "a") as f:
+        f["obs/cell_type/categories/mask"][2] = True            # category "c" is missing
+    r = client.get("/api/v1/data/obs", query_string={"dataset_path": path, "columns": "cell_type"})
+    assert r.status_code == 200, r.get_data(as_text=True)
+    assert r.get_json()["data"]["cell_type"] == ["a", "b", "a", "b", None, None]

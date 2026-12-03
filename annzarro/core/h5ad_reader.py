@@ -267,8 +267,20 @@ def _is_string(ds: h5py.Dataset) -> bool:
     return h5py.check_string_dtype(ds.dtype) is not None or ds.dtype.kind in ("S", "O")
 
 
-def _values(ds: h5py.Dataset, indices=None) -> np.ndarray:
-    """A 1-D dataset (or a selection of it), strings decoded to str."""
+def _values(ds, indices=None) -> np.ndarray:
+    """A 1-D dataset (or a selection of it), strings decoded to str. A nullable group (``values`` + ``mask``, as anndata
+    writes a nullable string, integer or boolean array, and as the zarr reader reads it) is read through its children,
+    the masked entries becoming None."""
+    if isinstance(ds, h5py.Group):
+        if "values" not in ds:
+            raise ValueError("cannot read the %r group as values (no 'values')" % ds.name)
+        data = _values(ds["values"], indices)
+        if "mask" in ds:
+            mask = np.asarray(ds["mask"][()] if indices is None else _take(ds["mask"], indices), dtype=bool)
+            if mask.any():
+                data = np.asarray(data, dtype=object)
+                data[mask] = None
+        return data
     data = ds[()] if indices is None else _take(ds, indices)
     if _is_string(ds):
         data = np.array([v.decode("utf-8") if isinstance(v, bytes) else v
@@ -290,7 +302,7 @@ def _coded(codes_ds, categories_ds, indices=None, used_only=False):
     past READ_ALL_MAX categories, only the categories the codes use, the
     codes renumbered into them (core/categories.py)."""
     codes = np.asarray(_values(codes_ds, None if indices is None else np.asarray(indices, dtype=np.int64)))
-    if used_only or categories_ds.shape[0] > category_rules.READ_ALL_MAX:
+    if used_only or _length(categories_ds) > category_rules.READ_ALL_MAX:
         return category_rules.compact(codes, lambda positions: _values(categories_ds, positions))
     return codes, _values(categories_ds).tolist()
 
@@ -663,7 +675,7 @@ class h5adReader(CacheSettings):
                 codes_ds, categories_ds = obj, f[ref]
             if ranked:
                 ranking = category_rules.column_ranking(dataset_path, entity, column_name,
-                                                        int(categories_ds.shape[0]), lambda: codes_ds[()])
+                                                        int(_length(categories_ds)), lambda: codes_ds[()])
                 codes = np.asarray(_values(codes_ds, None if indices is None else np.asarray(indices, dtype=np.int64)))
                 return ranking.ranks(codes), ranking.used
             codes, categories = _coded(codes_ds, categories_ds, indices, used_only)
@@ -688,7 +700,7 @@ class h5adReader(CacheSettings):
                     return None
                 codes_ds, categories_ds = obj, f[ref]
             ranking = category_rules.column_ranking(dataset_path, entity, column_name,
-                                                    int(categories_ds.shape[0]), lambda: codes_ds[()])
+                                                    int(_length(categories_ds)), lambda: codes_ds[()])
             return category_rules.labels_of_ranks(ranking, ranks, lambda positions: _values(categories_ds, positions),
                                                   with_ids)
 

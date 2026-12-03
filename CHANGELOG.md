@@ -8,6 +8,8 @@ with the release after it. Older releases are listed on
 
 ## Unreleased
 
+- **A plot coloured by an .h5ad column with encoded categories works.** Fixed since 0.8.2: for an .h5ad whose categorical column stores its categories as a nullable-string-array group (what newer anndata and pandas write), colouring, grouping and the category list failed with "'Group' object has no attribute 'shape'". The labels are now read from the group's values, a masked category is shown as missing, as for zarr stores, and the counts are right.
+
 - **A store whose consolidated listing zarr 3.1 to 3.3 mis-reads opens again.** A zarr format 2 store whose `.zmetadata` names the children of one group in two separate runs (a store another tool wrote or someone appended to) was dropped from the dataset list and refused on open, or opened with groups missing members, on the zarr 3.1 that the desktop app and the release environments ship (zarr 3.4, which needs Python 3.12, reads it). AnnZarro now hands zarr the same listing with its entries put in order, so the store opens, lists and reads as it should, still from its consolidated listing, locally and over HTTP or S3. The server log says once for each store that it did. Nothing is written to the dataset, and stores that were fine are read exactly as before.
 
 - **An .h5ad whose obs or var has a categorical column with encoded categories opens.** Fixed since 0.8.2: `GET /api/v1/data/info` answered 500, "'Group' object has no attribute 'shape'", for a file with a categorical column whose categories are stored as a nullable-string-array group (what newer anndata and pandas write). The category count is now read from the group's values. A sparse CSR or CSC `X` and a dense `X` were already read correctly and are now covered by tests.
