@@ -510,6 +510,14 @@ export function createLargePlot(plotContainer, settings, data, container = null,
     entry.promise = _drawLargePlot(plotContainer, settings, data, container, id, controller.signal).finally(() => {
       if (_inflight.get(plotContainer) === mine) _inflight.delete(plotContainer);
     });
+    // a change of what the draw read (a grouping's look: utils/cell-group-source.js) drops it, so the next call draws anew
+    // rather than joining a draw of the old look
+    plotContainer.__dropLargeDraw = () => {
+      if (_inflight.get(plotContainer) !== mine) return false;
+      _inflight.delete(plotContainer);
+      mine.controller.abort(new DOMException('Plot creation aborted', 'AbortError'));
+      return true;
+    };
     entry.promise.catch(() => {});
     _inflight.set(plotContainer, entry);
   }
@@ -574,6 +582,12 @@ async function _drawLargePlot(plotContainer, settings, data, container, id, sign
     loadSeries(settings.y, datasetPath, structure, signal, { axis: 'y', host: plotContainer, role: 'y' }),
     colour()
   ]);
+  stopped();
+  // a test holds the draw here, its series read, to change the look while it is in flight (as __annzarroHoldIndex below)
+  if (typeof window !== 'undefined' && window.__annzarroHoldLargeDraw) {
+    window.__annzarroLargeDrawsHeld = (window.__annzarroLargeDrawsHeld || 0) + 1;
+    await window.__annzarroHoldLargeDraw;
+  }
   stopped();
   if (DataManager.getDatasetGeneration() !== generation) {
     throw new DOMException('Plot data is from a previous dataset', 'AbortError');

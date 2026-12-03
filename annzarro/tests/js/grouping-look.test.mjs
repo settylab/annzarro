@@ -101,3 +101,27 @@ test('an axis: a reorder is one relayout of categoryarray, a rename also renames
     assert.equal(applyAxisLook(odd, 'x', look(), look({ rank: [2, 1, 0] }), P), false, 'not what was drawn: draw again');
     assert.deepEqual(calls, []);
 });
+
+// --- a large plot (large-plot.js): chunked point traces with no hover text, its names as given -------------------------------
+
+const largeFigure = () => ({ data: IDS.flatMap((id, i) => [0, 1].map(() => (
+    { name: ['A', 'B', 'C'][i], showlegend: false, legendgroup: id, hoverinfo: 'skip', marker: { color: ['#111', '#222', '#333'][i] } })))
+    .concat(IDS.map((id, i) => ({ name: ['A', 'B', 'C'][i], showlegend: true, legendgroup: id, legendrank: i + 1, marker: { color: ['#111', '#222', '#333'][i] } }))) });
+
+test('a large plot: a rename restyles every chunk and the legend entry of the group, its names as given, no hover text', () => {
+    const gd = largeFigure(); const P = fake();
+    assert.equal(applyGroupingLook(gd, look(), look({ names: ['A', 'B<b>', 'C'] }), P, { large: true }), true);
+    assert.deepEqual(P.calls, [[{ name: ['B<b>', 'B<b>', 'B<b>'] }, [2, 3, 7]]]);
+});
+
+test('a large plot: an order restyles the legend ranks and moves no trace (a move costs Plotly a calc of every point)', () => {
+    const P = fake();
+    assert.equal(applyGroupingLook(largeFigure(), look(), look({ rank: [2, 0, 1] }), P, { large: true }), true);
+    assert.deepEqual(P.calls, [[{ legendrank: [3, 3, 3, 1, 1, 1, 2, 2, 2] }, [0, 1, 6, 2, 3, 7, 4, 5, 8]]]);
+    assert.ok(!P.calls.some((c) => c[0] === 'move'));
+});
+
+test('whether a large plot draws its groups again after a reorder is one switch (LARGE_REORDER_REDRAWS)', async () => {
+    const L = await import('../../../static/js/panels/plot-utilities/grouping-look.js');
+    assert.equal(L.LARGE_REORDER_REDRAWS, true, 'option 1 (lead, 2026-12-02): the legend at once, the drawing order drawn in full');
+});
