@@ -84,7 +84,7 @@
     "pins": {},
     "note": "planned worker seconds (durations), set so a measured L1 stays near 8 minutes at the machine's usual load: measured/planned was 1.5 (browser) and 1.6 (python) on 2 runs at load 40-47, 2026-12-02",
     "load_factor": 1.35,
-    "load_factor_note": "measured seconds over planned seconds of the picked tests: 1.55 and 1.28 (browser), 1.30 and 1.22 (python) on two L1 runs at load 20 to 60 (2026-12-02); the pick spends budget_worker_seconds / load_factor of planned seconds. Tune it from the gate ledger (gate budget), not the budgets",
+    "load_factor_note": "measured seconds over planned seconds of the picked tests. 2026-12-02, two L1 runs per manifest: browser 1.55 and 1.28, python 1.30 and 1.22 (load 20 to 60); after the static speed-up, with python at 900 planned: 1.05 / 1.03 (quiet, 327 s wall) and 1.66 / 1.79 (busy, 617 s wall). The pick spends budget_worker_seconds / load_factor planned seconds. Tune the factor from the gate ledger (gate budget), not the budgets",
     "budget_note": "worker seconds MEASURED time may use at the usual load: browser 783 (580 planned x 1.35); python 1215 (900 planned x 1.35), raised from 878 when the static stage went from 85 s to about 15 s (2026-12-02), so lane B stays level with the browser lane and the freed seconds go to the cheap fill"
   }
 }
