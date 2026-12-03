@@ -158,3 +158,27 @@ def test_the_same_table_as_the_filter_and_as_the_colour_with_remove_on_leaves_on
     _wait_legend(page, ["in Table 1"])
     names = [t[0] for t in _traces(page)]
     assert names == ["in Table 1"], names
+
+
+def _axis(page, which):
+    return page.evaluate("""([t, w]) => { const gd = document.querySelector(t + ' .js-plotly-plot'); const a = gd.layout[w];
+        return a ? { type: a.type, ticktext: a.ticktext || null, tickvals: a.tickvals || null, title: a.title && (a.title.text || a.title), array: a.categoryarray || null } : null; }""", [C, which])
+
+
+def test_a_table_on_x_is_a_category_axis_of_in_then_not_in(page, served):
+    _open(page, served, {P: _plot(x=BY_TABLE), TA: TABLE}, open_ids=(P, TA))
+    until(page, "(t) => { const gd = document.querySelector(t + ' .js-plotly-plot'); return !!gd && !!gd.layout && !!gd.layout.xaxis && gd.layout.xaxis.type === 'category'; }", C)
+    axis = _axis(page, "xaxis")
+    assert axis["type"] == "category"
+    shown = axis["ticktext"] or axis["array"]
+    assert shown == ["in Table 1", "not in Table 1"], axis
+    assert "Table 1" in str(axis["title"])
+
+
+def test_a_table_on_y_and_both_axes_at_once_are_category_axes(page, served):
+    _open(page, served, {P: _plot(y=BY_TABLE), TA: TABLE}, open_ids=(P, TA))
+    until(page, "(t) => { const gd = document.querySelector(t + ' .js-plotly-plot'); return !!gd && !!gd.layout && !!gd.layout.yaxis && gd.layout.yaxis.type === 'category'; }", C)
+    shown = _axis(page, "yaxis")
+    assert (shown["ticktext"] or shown["array"]) == ["in Table 1", "not in Table 1"], shown
+    _open(page, served, {P: _plot(x=BY_TABLE, y=BY_TABLE), TA: TABLE}, open_ids=(P, TA))
+    until(page, "(t) => { const gd = document.querySelector(t + ' .js-plotly-plot'); return !!gd && !!gd.layout && gd.layout.xaxis.type === 'category' && gd.layout.yaxis.type === 'category'; }", C)
