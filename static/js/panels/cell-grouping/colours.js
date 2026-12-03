@@ -5,10 +5,11 @@
  * recipe fields. Every change is one undo step of the panel, made by the caller, and asks nothing of the server.
  */
 import { listAvailableColormaps } from '../plot-utilities/colors.js';
-import { paletteOptions, paletteNote, isDefaultPalette } from '../../utils/palettes.js';
+import { paletteOptions, paletteNote } from '../../utils/palettes.js';
 import { fillPaletteSelect } from '../../ui/palette-select.js';
 import { createPaletteMenu } from '../../ui/palette-picker.js';
 import { VOCABULARY } from '../../utils/vocabulary.js';
+import { resetGroupColors } from '../../utils/grouping-order.js';
 
 const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 
@@ -211,34 +212,99 @@ export function levelSwatch({ D, id, label, colour, pick }) {
 }
 
 /**
- * The Colors section of Settings: what the groups are colored by (several factors) and their palette. The resets of the
- * names and colors set by hand are in All groups ▾ (the group list). Shown for a grouping of two factors or more; a grouping of one has its factor's colors.
- * @param {{D: Object, id: string, recipe: () => Object, names: () => string[], set: (patch: Object, label: string) => void}} opts
- *   `set` takes `{colors}` or `{groupOverrides}` for the recipe (undefined when nothing is left)
+ * The Colors section of Settings: what the groups are colored by (several factors) and the palette that colors them. The
+ * palette control is shown for every grouping and never disabled: it edits whatever colors the groups now (design 6.2),
+ *  - one factor: that factor's palette, labeled "Palette";
+ *  - several factors, "Color groups by" Own palette: the recipe's palette;
+ *  - several factors, colored by factor k: factor k's palette, labeled "Palette of <factor>".
+ * The factor's own card edits the same field. Under it, each only when it applies: the palette's past-length note, and, when groups
+ * keep colors saved by hand or by Freeze, a note with a link-style button "Reset group colors (n)". Custom colors always win, so a
+ * palette change repaints only groups with no saved color. Moving through the list previews the palette on every reader of the
+ * grouping (`preview`, Escape restores); choosing is one undo step.
+ *
+ * @param {Object} o
+ * @param {Object} o.D - the panel's DOM helpers
+ * @param {string} o.id - the panel's id
+ * @param {() => Object} o.recipe
+ * @param {() => string[]} o.names - the title of each factor
+ * @param {(patch: Object, label: string) => void} o.set - one undo step; takes `{colors}`, `{partitionings}` or `{groupOverrides}`
+ * @param {(patch: Object) => void} [o.preview] - the same patch shown, with no step; undone by `endPreview`
+ * @param {() => void} [o.endPreview]
+ * @param {(i: number) => {info: Object|null, kind: string}} [o.factor] - what the factor at `i` has now, for its entries and note
+ * @param {() => number} [o.groups] - how many groups there are now
  * @returns {{element: HTMLElement, paint: () => void}}
  */
-export function groupColorsSection({ D, id, recipe, names, set }) {
+export function groupColorsSection({ D, id, recipe, names, set, preview = null, endPreview = null, factor = null, groups = null }) {
     const { el } = D;
     const by = el('select', { class: 'form-select form-select-sm cgrp-color-by', id: `cgrp-colorby-${id}`, aria: { label: 'Color groups by' } });
     const palette = el('select', { class: 'form-select form-select-sm cgrp-group-palette', id: `cgrp-grouppal-${id}`, aria: { label: 'Palette of the groups' } });
     fillPaletteSelect(palette, groupPalettes(), '');
-    const paletteMenu = createPaletteMenu(palette, { mode: 'inline', name: `cgrp-grouppal-${id}`, label: 'Palette of the groups' });
-    const fieldOf = (label, control, shown = control, forId = control.id) => el('div', { class: 'az-pop-field' },
-        el('label', { class: 'az-pop-field__label', for: forId, text: label }), el('span', { class: 'az-pop-field__control' }, shown));
-    const byLine = fieldOf('Color groups by', by);
-    const paletteLine = fieldOf(VOCABULARY.palette.label, palette, paletteMenu.element, `${palette.id}-button`);
+    const paletteMenu = createPaletteMenu(palette, { mode: 'inline', name: `cgrp-grouppal-${id}`, label: 'Palette of the groups',
+        onPreview: (value) => previewPalette(value), onCancel: () => { if (endPreview) endPreview(); } });
+    const paletteLabel = el('label', { class: 'az-pop-field__label', for: `${palette.id}-button`, text: VOCABULARY.palette.label });
+    const byLine = el('div', { class: 'az-pop-field' },
+        el('label', { class: 'az-pop-field__label', for: by.id, text: 'Color groups by' }), el('span', { class: 'az-pop-field__control' }, by));
+    const paletteLine = el('div', { class: 'az-pop-field' }, paletteLabel, el('span', { class: 'az-pop-field__control' }, paletteMenu.element));
+    const note = el('small', { class: 'az-pop-help cgrp-palette-note' });
+    const saved = el('small', { class: 'az-pop-help cgrp-saved-note' });
+    const resetSaved = el('button', { type: 'button', class: 'btn btn-sm btn-link az-pop-reset cgrp-group-colors-reset' });
+    const savedLine = el('div', { class: 'cgrp-saved-line' }, saved, resetSaved);
     const element = el('details', { class: 'az-pop-section cgrp-settings__colors', open: true },
         el('summary', { class: 'az-pop-section__title', text: 'Colors' }),
-        el('div', { class: 'az-pop-section__body' }, byLine, paletteLine));
-    const change = (patch, label) => set({ colors: patched(recipe().colors, patch) }, label);
-    by.addEventListener('change', () => change({ by: by.value === 'own' ? undefined : Number(by.value) },
+        el('div', { class: 'az-pop-section__body' }, byLine, paletteLine, note, savedLine));
+
+    /** Where the palette lives now: a factor (`index`), or the recipe, or nowhere (no factor yet). */
+    function target() {
+        const r = recipe();
+        const ps = r.partitionings || [];
+        if (!ps.length) return null;
+        if (ps.length === 1) return { index: 0, label: VOCABULARY.palette.label };
+        const k = r.colors && Number.isInteger(r.colors.by) && r.colors.by < ps.length ? r.colors.by : -1;
+        return k < 0 ? { index: -1, label: VOCABULARY.palette.label } : { index: k, label: `${VOCABULARY.palette.label} of ${names()[k]}` };
+    }
+    const storedOf = (t) => {
+        const r = recipe();
+        const holder = t.index >= 0 ? r.partitionings[t.index] : r;
+        return (holder.colors && holder.colors.palette) || '';
+    };
+    /** The recipe fields that put `value` in the palette of the target. */
+    function patchFor(t, value) {
+        const r = recipe();
+        if (t.index < 0) return { colors: patched(r.colors, { palette: value }) };
+        const list = [...r.partitionings];
+        list[t.index] = withColors(list[t.index], { palette: value });
+        return { partitionings: list };
+    }
+    function previewPalette(value) {
+        const t = target();
+        if (t && preview) preview(patchFor(t, value));
+    }
+    const changeBy = (patch, label) => set({ colors: patched(recipe().colors, patch) }, label);
+    by.addEventListener('change', () => changeBy({ by: by.value === 'own' ? undefined : Number(by.value) },
         by.value === 'own' ? 'color groups by their own palette' : `color groups by ${by.selectedOptions[0].textContent}`));
-    palette.addEventListener('change', () => change({ palette: palette.value }, `group palette ${palette.value || 'default colors'}`));
+    palette.addEventListener('change', () => {
+        const t = target();
+        if (!t) return;
+        if (endPreview) endPreview();                      // the step is made from the recipe as it was before the previews
+        set(patchFor(t, palette.value), `group palette ${palette.value || 'default colors'}`);
+    });
+    resetSaved.addEventListener('click', () => {
+        const reset = resetGroupColors(recipe());
+        if (reset) set(reset.patch, VOCABULARY.order.bulk.undo.colors);
+    });
+
+    function entriesFor(t, current) {
+        if (t.index < 0 || !factor) return { entries: groupPalettes(current), colours: [] };
+        const p = recipe().partitionings[t.index];
+        const f = factor(t.index) || { info: null, kind: 'categorical' };
+        return { entries: factorPalettes(p, f.info, f.kind, current), colours: ownColours(f.info) };
+    }
+
     function paint() {
         const r = recipe();
         const factors = names();
         element.hidden = false;
-        byLine.hidden = paletteLine.hidden = factors.length < 2;
+        byLine.hidden = factors.length < 2;
         if (document.activeElement !== by) {
             by.textContent = '';
             by.appendChild(el('option', { value: 'own', text: 'Own palette' }));
@@ -246,10 +312,31 @@ export function groupColorsSection({ D, id, recipe, names, set }) {
             const k = r.colors && Number.isInteger(r.colors.by) && r.colors.by < factors.length ? String(r.colors.by) : 'own';
             by.value = k;
         }
-        const stored = (r.colors && r.colors.palette) || '';
-        if (stored && !isDefaultPalette(stored) && ![...palette.options].some((o) => o.value === stored)) fillPaletteSelect(palette, groupPalettes(stored), stored);
-        palette.value = stored;
-        palette.disabled = by.value !== 'own';
+        const t = target();
+        paletteLine.hidden = !t;
+        if (!t) { note.hidden = true; savedLine.hidden = true; return; }
+        // the list is open and being walked (each step previews, which paints): leave it as it is, it is rebuilt when it closes
+        if (paletteMenu.picker.isOpen()) return;
+        paletteLabel.textContent = t.label;
+        const stored = storedOf(t);
+        const { entries, colours } = entriesFor(t, stored);
+        palette._paletteColours = colours;
+        fillPaletteSelect(palette, entries, stored);
+        palette.setAttribute('aria-label', t.label);
+        // colors the palette does not have: more than 64, fewer than groups, the default past its checked colors
+        const n = typeof groups === 'function' ? groups() : 0;
+        const f = t.index >= 0 && factor ? factor(t.index) : null;
+        const binned = !!(f && f.kind === 'binned');
+        const text = binned ? null : (r.partitionings.length === 1 || t.index < 0 ? paletteNote(stored, n, 'Groups')
+            : paletteNote(stored, f && f.info && Array.isArray(f.info.levels) ? f.info.levels.length : 0, 'Levels'));
+        note.textContent = text || '';
+        note.hidden = !text;
+        const reset = resetGroupColors(r);
+        const count = reset ? reset.count : 0;
+        savedLine.hidden = !count;
+        saved.textContent = count ? VOCABULARY.palette.notes.saved(count) : '';
+        resetSaved.textContent = VOCABULARY.order.bulk.resetColors(count);
+        resetSaved.title = VOCABULARY.order.bulk.resetColorsTitle;
     }
 
     return { element, paint };

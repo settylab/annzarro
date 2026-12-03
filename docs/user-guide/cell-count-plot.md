@@ -269,8 +269,9 @@ Each set is one compact line, laid out like a level of a Cell Grouping: a **colo
 its cells, its share of the cells shown (the splitting ratio, written as in the group list: "7.6%") and one **Remove**
 button. A muted line under it says what the set reads from, by source type and name ("obs cell_type", "table Cell Table 1",
 "grouping Grouping 1"). Click the swatch to pick a colour for the set; the Venn, the UpSet's set-size bars and the list all use it, and a
-pick is one undo step that asks nothing of the server. Without a pick the sets take the colours of the Okabe and Ito
-palette in order, which tell apart under the common colour-vision differences, and then the Cell Grouping colours. Click
+pick is one undo step that asks nothing of the server. Without a pick the sets take the colours of the default palette
+in order (Okabe and Ito first, which tell apart under the common colour-vision differences, then the same colours as every other
+plot). Removing a set keeps the colours of the sets after it (one undo step). Click
 the **letter** to open the set's definition (the column, the levels, the number or the group it is made from) in a
 pop-over; it stays open while you tick levels, and **Escape** closes it. **Double-click the name**, or click **✎**, to
 rename the set in place: **Enter** or **✓** saves, **Escape** or **✕** cancels, and a click elsewhere saves; the row

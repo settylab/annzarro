@@ -9,21 +9,27 @@ The statistics are ``core/group_statistics.py``, the browser's line by line (hel
 The request::
 
     {"shape": "boxes", "over": "groups", "partitionings": [...], "sets": {...}, "small": {...}, "subset": "<spec>",
-     "features": [the grouping shape's features, as the browser plans them],
+     "groups_off": [["c:B cell"], ...], "features": [the grouping shape's features, as the browser plans them],
      "rows": [{"section": 0, "kind": "gene", "feature": "f0"},
               {"section": 1, "kind": "set", "step": "rows_mean" | "rows_sum" | "rows_z", "features": ["f3", "f4"]},
               {"section": 1, "kind": "set", "feature": "f5"},          (a score or any-gene rule)
               {"section": 2, "kind": "set", "count": true},
               {"section": 3, "kind": "empty"}],
-     "boxes": "gene_groups" | "group_genes", "statistic": {"stat": ..., "layer": ..., "detect_above": ...},
+     "boxes": "gene_groups" | "group_genes", "statistic": {"stat": ..., "layer": ..., "detect_above": ..., "clip": ...},
      "scaling": "none" | "var" | "group" | "z_groups" | "z_pooled", "bins": 256, "extremes": 20, "whisker": 1.5}
 
-``rows`` are the plot's rows for the Color channel (``planFeatures``' rows, by feature id); a gene row of the ``count``
+``groups_off`` lists the groups turned off, by their keys as the grouping's reply gives them: they are left out of every
+statistic, reference and scaling, as the browser narrows its reply's groups before the model (``utils/drawn-groups.js``);
+the reply still lists every group, says which are off (``groups_off``, reply indexes) and numbers a box's ``group`` by
+its reply index. ``statistic`` is informational beside the wires: the thresholds and z-score clips are the features' own
+as the plot planned them, never re-derived here. ``rows`` are the plot's rows for the Color channel (``planFeatures``' rows, by feature id); a gene row of the ``count``
 statistic names no feature. The records:
 
-* ``gene_groups``: one box per row, holding the row's value in every group (an empty row: a box with no value);
+* ``gene_groups``: one box per row, holding the row's value in every group that is on (an empty row: a box with no
+  value); its ``count`` is the number of groups on;
 * ``group_genes``: for each section (in the order rows first name it), one box per group, holding that group's value
-  for every row of the section (a one-row section: one value).
+  for every row of the section (a one-row section: one value); its ``count`` is the section's rows. No group on, under
+  ``group_genes``: no box, and blocks of length 0.
 
 **Memory.** A row's moments are dropped once its value per group is taken (a set row keeps its running sum per group).
 Under ``gene_groups`` with a scaling of the row alone (``none``, ``var``, ``z_groups``, ``z_pooled``) each row's box is made
@@ -55,11 +61,11 @@ from . import moments_cache as mc
 from .remote import is_remote_path
 
 #: Every field the shape takes with ``over: groups`` (the route pops ``force``).
-BODY_FIELDS = ("shape", "over", "features", "partitionings", "sets", "small", "subset", "rows", "boxes", "statistic",
-               "scaling", "bins", "extremes", "whisker", "estimate_only", "confirm")
+BODY_FIELDS = ("shape", "over", "features", "partitionings", "sets", "small", "subset", "groups_off", "rows", "boxes",
+               "statistic", "scaling", "bins", "extremes", "whisker", "estimate_only", "confirm")
 ARRANGEMENTS = ("gene_groups", "group_genes")
 _ROW_FIELDS = ("section", "kind", "feature", "features", "step", "count")
-_STAT_FIELDS = ("stat", "layer", "detect_above")
+_STAT_FIELDS = ("stat", "layer", "detect_above", "clip")
 
 #: Tests force a route: "genes" or "one_pass" (None: by estimate).
 FORCE_ROUTE: Optional[str] = None
@@ -107,6 +113,7 @@ class Request:
     estimate_only: bool = False
     confirm: bool = False
     over: str = "groups"
+    groups_off: Tuple[Tuple[str, ...], ...] = ()
 
 
 def _section(raw: Any) -> int:
@@ -188,12 +195,16 @@ def parse_request(body: Any) -> Request:
     if scaling not in st.SCALINGS:
         raise _bad(f"scaling is one of {', '.join(st.SCALINGS)}.")
     rows = _parse_rows(body.get("rows"), {f.id for f in features}, stat)
+    off = body.get("groups_off", [])
+    if not isinstance(off, list) or not all(isinstance(key, list) and key and all(isinstance(i, str) for i in key)
+                                            for key in off):
+        raise _bad("groups_off is a list of group keys, each as the grouping's reply gives it (a list of ids).")
     whisker = body.get("whisker", gb.WHISKER_DEFAULT)
     if not isinstance(whisker, (int, float)) or isinstance(whisker, bool) or not float(whisker) > 0 \
             or float(whisker) == float("inf"):
         raise _bad("whisker is a positive number (1.5 draws Tukey's whiskers).")
     return Request(grouping=grouping, features=features, rows=rows, boxes=boxes, stat=stat, statistic=dict(statistic),
-                   scaling=scaling, subset=body.get("subset"),
+                   scaling=scaling, subset=body.get("subset"), groups_off=tuple(tuple(key) for key in off),
                    bins=gb._int_in(body, "bins", gb.BINS_DEFAULT, gb.BINS_MIN, gb.BINS_MAX),
                    extremes=gb._int_in(body, "extremes", gb.EXTREMES_DEFAULT, 0, gb.EXTREMES_MAX),
                    whisker=float(whisker), estimate_only=cg._flag(body, "estimate_only"),
@@ -485,7 +496,7 @@ class _Rows:
             self.raw = None
             if request.boxes == "gene_groups":
                 return ([self._box([values[i * k:(i + 1) * k]]) for i in range(self.n_rows)],
-                        [{"section": r.section, "row": i} for i, r in enumerate(request.rows)])
+                        [{"section": r.section, "row": i, "count": k} for i, r in enumerate(request.rows)])
             order: List[int] = []
             members: Dict[int, List[int]] = {}
             for i, r in enumerate(request.rows):
@@ -498,9 +509,9 @@ class _Rows:
                 idx = np.asarray(members[s], dtype=np.int64)
                 for g in range(k):
                     boxes.append(self._box([values[idx * k + g]]))
-                    what.append({"section": s, "group": g})
+                    what.append({"section": s, "group": g, "count": int(idx.size)})
             return boxes, what
-        return list(self.boxes), [{"section": r.section, "row": i} for i, r in enumerate(request.rows)]
+        return list(self.boxes), [{"section": r.section, "row": i, "count": k} for i, r in enumerate(request.rows)]
 
 
 def held_values(request: Request, k: int) -> int:
@@ -523,6 +534,7 @@ class Result:
     extreme_values: Optional[np.ndarray] = None
     route: str = "genes"
     refused: Optional[Dict[str, Any]] = None
+    off: List[int] = field(default_factory=list)
 
     def to_reply(self) -> Tuple[Dict[str, Any], List[Tuple[str, np.ndarray]]]:
         g, _ = self.grouping.to_reply(False)
@@ -533,8 +545,8 @@ class Result:
             head["refused"] = refused
             return head, []
         head.update(n_grouped=g["n_grouped"], partitionings=g["partitionings"], groups=g["groups"], small=g["small"],
-                    features=self.features, boxes=self.boxes, route=self.route, stats=list(gb.STATS), bins=self.bins,
-                    extremes=self.extremes)
+                    groups_off=self.off, features=self.features, boxes=self.boxes, route=self.route,
+                    stats=list(gb.STATS), bins=self.bins, extremes=self.extremes)
         blocks = [("box_stats", self.stats), ("box_hist", self.hist), ("box_extremes", self.extreme_values)]
         head["blocks"] = [{"name": name, "dtype": a.dtype.name, "shape": list(a.shape)} for name, a in blocks]
         return head, blocks
@@ -557,17 +569,24 @@ def compute(plan_: Plan, shown_rows: Optional[np.ndarray] = None, *, should_stop
         yield "result", result
         return
     k = len(grouping.groups)
-    held, limit = held_values(request, k), int(cost_limits.get("box_values"))
+    # the groups turned off are left out of everything (utils/drawn-groups.js: the browser narrows the reply's groups
+    # before the model), so each statistic, reference and scaling is over the groups that are on, as the browser's
+    off = {tuple(key) for key in request.groups_off}
+    on = np.asarray([g for g, group in enumerate(grouping.groups) if tuple(group["key"]) not in off], dtype=np.int64)
+    k_on = int(on.size)
+    result.off = [g for g, group in enumerate(grouping.groups) if tuple(group["key"]) in off]
+    held, limit = held_values(request, k_on), int(cost_limits.get("box_values"))
     if held > limit:
-        result.refused = {"reason": "box_values", "count": held, "limit": limit, "groups": k,
+        result.refused = {"reason": "box_values", "count": held, "limit": limit, "groups": k_on,
                           "rows": len(request.rows),
-                          "message": f"The boxes would hold {held:,} values ({k:,} groups x {len(request.rows):,} rows); "
+                          "message": f"The boxes would hold {held:,} values ({k_on:,} groups x {len(request.rows):,} rows); "
                                      f"the limit is {limit:,}. Show fewer groups, or remove a section."}
         yield "result", result
         return
     sizes = np.asarray([g["n"] for g in grouping.groups], dtype=np.int64)
     rows = None if shown_rows is None else np.asarray(shown_rows, dtype=np.int64)
-    acc = _Rows(request, k, sizes)
+    acc = _Rows(request, k_on, sizes[on])
+    take = acc.take if k_on == k else (lambda fid, m: acc.take(fid, np.ascontiguousarray(m[on])))
     route = plan_.route
     if route == "one_pass":
         with gs.open_source(plan_.reader, plan_.dataset_path, plan_.one_pass_layer) as source:
@@ -584,15 +603,18 @@ def compute(plan_: Plan, shown_rows: Optional[np.ndarray] = None, *, should_stop
             by_row = np.full(work.n_cells, cg._none_of(codes), dtype=codes.dtype)
             by_row[rows] = codes
         statuses = yield from _one_pass(work, plan_.reader, plan_.dataset_path, plan_.one_pass_layer, by_row, k,
-                                        should_stop, pause, on_entries, acc.take)
+                                        should_stop, pause, on_entries, take)
     else:
         statuses = yield from _by_gene(work, plan_.reader, plan_.dataset_path, rows, grouping.codes, k, sizes,
-                                       plan_.groups.request.sets, should_stop, pause, on_entries, acc.take)
+                                       plan_.groups.request.sets, should_stop, pause, on_entries, take)
     for fid, s in statuses.items():
         if s["status"] == "missing":
             acc.missing(fid)
     boxes, what = acc.finish()
     result.features = [{"id": f.id, **statuses[f.id]} for f in work.features]
+    for box in what:                          # a group by its index in the reply's groups (every group is listed)
+        if "group" in box:
+            box["group"] = int(on[box["group"]])
     result.boxes = what
     n = len(boxes)
     result.stats = np.array([b.stats for b in boxes]).reshape(n, len(gb.STATS))

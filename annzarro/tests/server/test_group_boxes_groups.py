@@ -69,9 +69,11 @@ def grouping_moments(path, b, rows=None):
                            "features": b["features"], "subset": b.get("subset")})
     p = gf.plan(get_reader(path), path, gr)
     res = [r for e, r in gf.compute(p, rows) if e == "result"][0]
-    out = {f["id"]: res.feature_moments[i] for i, f in enumerate(b["features"])}
+    off = {tuple(key) for key in b.get("groups_off", [])}
+    on = [g for g, group in enumerate(res.grouping.groups) if tuple(group["key"]) not in off]     # narrowMoments
+    out = {f["id"]: np.asarray(res.feature_moments[i])[on] for i, f in enumerate(b["features"])}
     status = {f["id"]: f["status"] for f in res.features}
-    return out, np.asarray([g["n"] for g in res.grouping.groups], dtype=np.float64), status
+    return out, np.asarray([res.grouping.groups[g]["n"] for g in on], dtype=np.float64), status
 
 
 def reference(path, b, rows=None):
@@ -137,9 +139,10 @@ def test_every_record_is_the_one_made_from_the_grouping_shapes_moments(layout, n
     assert_records(res, reference(path, b))
     assert [f["status"] for f in res.features] == ["ok"] * 7 + ["missing", "ok"]
     if boxes == "gene_groups":
-        assert res.boxes == [{"section": r["section"], "row": i} for i, r in enumerate(rows)]
+        assert res.boxes == [{"section": r["section"], "row": i, "count": 6} for i, r in enumerate(rows)]
     else:
-        assert res.boxes[0] == {"section": 0, "group": 0} and len(res.boxes) == 4 * 6
+        assert res.boxes[0] == {"section": 0, "group": 0, "count": 4} and len(res.boxes) == 4 * 6
+        assert [b["count"] for b in res.boxes[6:24:6]] == [1, 3, 1]
 
 
 @pytest.mark.parametrize("stat", ["fraction_of_cells", "mean_expressing", "sd", "sum", "mean_vs_rest", "count"])
@@ -305,3 +308,57 @@ def test_the_count_statistic_needs_no_feature(layout):
     assert res.stats[0, AT["n"]] == 6 and res.stats[0, AT["max"]] == sizes.max()
     assert np.array_equal(res.stats[0], res.stats[1], equal_nan=True)
     assert EXACT
+
+
+@pytest.mark.parametrize("boxes", gbg.ARRANGEMENTS)
+@pytest.mark.parametrize("stat,scaling", [("mean_vs_rest", "none"), ("mean", "z_pooled"), ("fraction_of_cells", "group"),
+                                          ("sd", "var"), ("mean", "z_groups"), ("count", "none")])
+def test_groups_turned_off_are_left_out_of_every_statistic(layout, monkeypatch, boxes, stat, scaling):
+    """utils/drawn-groups.js: the browser narrows the reply's groups before the model, so an off group is in no box, no
+    rest, no pooled reference and no scaling. Both routes."""
+    path = str(layout / "data" / "csc.zarr")
+    feats, rows = features_and_rows()
+    full = run(path, body(feats, rows, stat=stat, scaling=scaling, boxes=boxes))
+    keys = [g["key"] for g in full.grouping.groups]
+    b = body(feats, rows, stat=stat, scaling=scaling, boxes=boxes, groups_off=[keys[1], keys[4], ["c:no such group"]])
+    for route in ("genes", "one_pass"):
+        monkeypatch.setattr(gbg, "FORCE_ROUTE", route)
+        res = run(path, b)
+        assert_records(res, reference(path, b))
+        head, _ = res.to_reply()
+        assert head["groups_off"] == [1, 4] and len(head["groups"]) == 6
+        if boxes == "gene_groups":
+            assert {x["count"] for x in res.boxes} == {4}
+        else:
+            assert [x["group"] for x in res.boxes[:4]] == [0, 2, 3, 5] and len(res.boxes) == 4 * 4
+    if stat != "count":
+        assert not np.array_equal(full.stats[:, AT["mean"]], res.stats[:, AT["mean"]][:full.stats.shape[0]],
+                                  equal_nan=True)
+
+
+@pytest.mark.parametrize("boxes", gbg.ARRANGEMENTS)
+def test_no_group_on_or_only_empty_rows_replies_without_crashing(client, layout, boxes):
+    path = str(layout / "data" / "csc.zarr")
+    feats, rows = features_and_rows()
+    keys = [g["key"] for g in run(path, body(feats, rows)).grouping.groups]
+    for b in (body(feats, rows, boxes=boxes, groups_off=keys, scaling="group"),
+              body(feats, [{"section": 0, "kind": "empty"}, {"section": 1, "kind": "empty"}], boxes=boxes)):
+        res = run(path, b)
+        head, blocks = res.to_reply()
+        n = len(res.boxes)
+        assert [a.shape[0] for _, a in blocks] == [n] * 3
+        assert (res.stats[:, AT["n"]] == 0).all() and np.isnan(res.stats[:, AT["median"]]).all()
+        resp = post(client, layout, b)
+        assert resp.status_code == 200, resp.get_data(as_text=True)
+        frames, got = parse(resp.get_data())
+        assert frames[-1]["boxes"] == res.boxes and got["box_stats"].shape == (n, 14)
+    assert len(run(path, body(feats, rows, boxes="group_genes", groups_off=keys)).boxes) == 0
+
+
+def test_the_statistic_takes_the_plans_clip_and_threshold_as_given(layout):
+    path = str(layout / "data" / "csc.zarr")
+    feats = [gene("g0", 0, detect_above=0.5), gene("g1", 1, detect_above=0.5, transform="zscore", clip=2)]
+    rows = [{"section": 0, "kind": "gene", "feature": "g0"}, {"section": 0, "kind": "gene", "feature": "g1"}]
+    b = body(feats, rows, stat="fraction_of_cells")
+    b["statistic"].update(detect_above=0.5, clip=2)
+    assert_records(run(path, b), reference(path, b))

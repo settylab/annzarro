@@ -12,6 +12,7 @@ import { dirname, join } from 'node:path';
 import { statisticColumn, pooledReference, scale, combineRows, SCALINGS, ROW_STEPS } from '../../../../static/js/utils/cell-gene-model.js';
 import { acrossGroups } from '../../../../static/js/panels/cell-gene/sections.js';
 import { STATISTIC_IDS } from '../../../../static/js/utils/cell-grouping.js';
+import { narrowMoments } from '../../../../static/js/utils/drawn-groups.js';
 
 const OUT = join(dirname(fileURLToPath(import.meta.url)), 'group_statistics.json');
 
@@ -94,6 +95,15 @@ for (const stat of ['mean', 'sd', 'mean_vs_rest']) {          // the oracle fold
     matrices.push({ stat, rows: rows.length, groups: G, values: nums(values), references: refs.map(pair), scaled,
         across: rowGenes.map((_, r) => pair(acrossGroups(values, r, G))) });
 }
+// groups turned off (utils/drawn-groups.js): the plot narrows the moments to the groups that are on before the model, so
+// the rest of mean_vs_rest, the pooled reference and the scalings are over those; groups 1 and 4 off
+const ON = [0, 2, 3, 5];
+const map = { count: ON.length, index: Int32Array.from(ON) };
+const narrowed = narrowMoments(moments.signed, map);
+const offRef = pooledReference(narrowed, ON.length);
+const offColumn = statisticColumn('mean_vs_rest', narrowed, ON.length);
+const off = { gene: 'signed', on: ON, mean_vs_rest: nums(offColumn), reference: pair(offRef),
+    z_pooled: nums(scale({ values: offColumn, rows: 1, groups: ON.length }, 'z_pooled', [offRef])) };
 const combined = [];
 for (const step of ROW_STEPS) {
     for (const stat of STATISTIC_IDS.filter((s) => s !== 'count')) {
@@ -104,7 +114,7 @@ for (const step of ROW_STEPS) {
 }
 const body = { _comment: 'Written by export_group_statistics_json.mjs from the browser\'s own functions; do not edit.', sizes: SIZES,
     moments: Object.fromEntries(Object.entries(moments).map(([k, m]) => [k, Array.from(m)])),
-    columns, references, matrices, combined };
+    columns, references, matrices, off, combined };
 const text = JSON.stringify(body) + '\n';
 if (process.argv.includes('--check')) {
     const old = readFileSync(OUT, 'utf8');
