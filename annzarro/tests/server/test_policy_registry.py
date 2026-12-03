@@ -132,7 +132,7 @@ CONFIG_ONLY = {"name_search_max_regex_chars"}
 FIXED = [
     ("annzarro.core.cell_groups", "NONE16", 0xFFFF),
     ("annzarro.core.binning", "MAX_CATEGORY_LEVELS", 0xFFFE),
-    ("annzarro.core.gene_score", "RATES", {"csc": 30e6, "csr": 60e6, "dense": 200e6}),
+    ("annzarro.core.gene_score", "RATES", {"csc": 55e6, "csr": 60e6, "dense": 200e6}),
     ("annzarro.core.gene_score", "REMOTE_RATE_FACTOR", 0.1),
     ("annzarro.core.gene_score", "BASE_SECONDS", 0.2),
     ("annzarro.server.routes.cell_groups", "MAX_BODY_BYTES", 16 << 20),
