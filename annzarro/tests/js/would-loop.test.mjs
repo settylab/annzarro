@@ -8,6 +8,7 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { cpuMsOnce } from './helpers/cpu-time.mjs';
 
 const refs = await import('../../../static/js/utils/panel-references.js');
 const { registerReferences, registerPanelSourceType, setReferenceHost, dependsOn, wouldLoop, loopReason } = refs;
@@ -112,9 +113,7 @@ test('under 1 ms at 50 panels', () => {
     assert.equal(wouldLoop('t24', 'g0'), false);
     const times = [];
     for (let run = 0; run < 101; run++) {
-        const t0 = performance.now();
-        wouldLoop('g0', 't24');
-        times.push(performance.now() - t0);
+        times.push(cpuMsOnce(() => wouldLoop('g0', 't24')).ms);
     }
     times.sort((a, b) => a - b);
     assert.ok(times[50] < 1, `median ${times[50].toFixed(3)} ms at 50 panels`);

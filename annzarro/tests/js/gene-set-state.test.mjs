@@ -13,6 +13,7 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { medianCpuMs } from './helpers/cpu-time.mjs';
 
 const S = await import('../../../static/js/panels/gene-set-utilities/state.js');
 
@@ -30,9 +31,8 @@ test('setHash ignores order and repeats, and differs on one gene', () => {
     assert.equal(S.setHash([]), S.setHash([]));
     // 30k genes in one pass (no sort): fast enough for every table redraw
     const many = Array.from({ length: 30000 }, (_, i) => `GENE${i}`);
-    const t = performance.now();
-    const h = S.setHash(many);
-    assert.ok(performance.now() - t < 200, 'setHash of 30k names is cheap');
+    const { ms, value: h } = medianCpuMs(() => S.setHash(many), 3);
+    assert.ok(ms < 200, `setHash of 30k names is cheap: ${ms.toFixed(1)} ms of CPU (median of 3)`);
     assert.equal(S.setHash([...many].reverse()), h);
 });
 

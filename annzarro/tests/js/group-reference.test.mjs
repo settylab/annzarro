@@ -7,6 +7,7 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { medianCpuMs } from './helpers/cpu-time.mjs';
 
 const R = await import('../../../static/js/utils/group-reference.js');
 const G = await import('../../../static/js/utils/cell-grouping.js');
@@ -174,8 +175,6 @@ test('a resolve does no work that grows with the groups: the labelled groups are
     const index = R.labelledGroups(recipe, reply);
     const seen = new Map();
     const ref = { group: ['c:1999'], groupWas: ['1999'] };
-    const t0 = performance.now();
-    for (let i = 0; i < 10000; i++) R.resolveGroup(ref, index, seen);
-    const perCall = (performance.now() - t0) / 10000;
+    const perCall = medianCpuMs(() => { for (let i = 0; i < 10000; i++) R.resolveGroup(ref, index, seen); }, 5).ms / 10000;
     assert.ok(perCall < 0.05, `a resolve took ${perCall.toFixed(4)} ms at ${n} groups`);
 });

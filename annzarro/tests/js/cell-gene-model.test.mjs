@@ -14,6 +14,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { medianCpuMs } from './helpers/cpu-time.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const oracle = JSON.parse(fs.readFileSync(path.join(here, '..', 'data', 'oracle', 'dotplot_matrixplot.json'), 'utf8'));
@@ -355,15 +356,15 @@ test('the CSV says "no expressing cells" on the row of a group whose mean of exp
 test('a section at the limit (2,000 genes in 200 groups): statistics, every scaling and a set row, in linear time', () => {
     const G = 200;
     const genes = Array.from({ length: 2000 }, (_, i) => Float64Array.from({ length: G * 5 }, (_, k) => (k % 5 === 0 ? 10 : (i + k) % 7)));
-    const started = performance.now();
-    for (const stat of ['mean', 'fraction_of_cells', 'mean_expressing', 'sum', 'sd']) genes.forEach((m) => M.statisticColumn(stat, m, G));
-    const matrix = matrixOf(genes.map((m) => M.statisticColumn('mean', m, G)), G);
-    const refs = genes.map((m) => M.pooledReference(m, G));
-    for (const s of M.SCALINGS) assert.equal(M.scale(matrix, s, refs).length, 2000 * G);
-    for (const step of M.ROW_STEPS) assert.equal(M.combineRows(step, 'mean', genes, G).length, G);
-    const took = performance.now() - started;
+    const { ms: took } = medianCpuMs(() => {
+        for (const stat of ['mean', 'fraction_of_cells', 'mean_expressing', 'sum', 'sd']) genes.forEach((m) => M.statisticColumn(stat, m, G));
+        const matrix = matrixOf(genes.map((m) => M.statisticColumn('mean', m, G)), G);
+        const refs = genes.map((m) => M.pooledReference(m, G));
+        for (const s of M.SCALINGS) assert.equal(M.scale(matrix, s, refs).length, 2000 * G);
+        for (const step of M.ROW_STEPS) assert.equal(M.combineRows(step, 'mean', genes, G).length, G);
+    }, 3);
     // about 15 ms here: five statistics, five scalings and four set rows over 400,000 values. A quadratic slip is seconds.
-    assert.ok(took < 1500, `${took.toFixed(0)} ms`);
+    assert.ok(took < 1500, `${took.toFixed(0)} ms of CPU (median of 3)`);
 });
 
 // --- the words (vocabulary.js, UX 3.2 to 3.3) --------------------------------------------------------------------

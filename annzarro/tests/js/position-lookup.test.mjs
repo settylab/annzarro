@@ -6,6 +6,7 @@ import test from "node:test";
 import { positionLookup } from "../../../static/js/panels/plot-utilities/plot-update.js";
 import { PackedNames } from "../../../static/js/utils/packed-names.js";
 import { RemoteNames } from "../../../static/js/utils/remote-names.js";
+import { medianCpuMs } from "./helpers/cpu-time.mjs";
 
 test("answers as indexOf does, for an array and for packed names", () => {
   const names = ["c0", "c1", "c2", "c1"];
@@ -29,10 +30,8 @@ test("100,000 points in one pass, not one search each", () => {
   const n = 100000;
   const names = Array.from({ length: n }, (_, i) => `AAACCCAAGTT-${i}-1`);
   const points = names.slice().reverse();
-  const start = Date.now();
-  const at = positionLookup(names);
-  const found = points.map(at);
+  const { ms, value: found } = medianCpuMs(() => points.map(positionLookup(names)), 3);
   assert.equal(found[0], n - 1);
   assert.equal(found[n - 1], 0);
-  assert.ok(Date.now() - start < 1000, `${Date.now() - start} ms`);
+  assert.ok(ms < 1000, `${ms.toFixed(0)} ms of CPU (median of 3)`);
 });

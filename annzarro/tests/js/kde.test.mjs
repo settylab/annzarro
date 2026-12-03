@@ -10,6 +10,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { medianCpuMs } from './helpers/cpu-time.mjs';
 
 const K = await import('../../../static/js/utils/kde.js');
 const oracle = JSON.parse(readFileSync(new URL('../data/oracle/kde.json', import.meta.url), 'utf8'));
@@ -163,7 +164,7 @@ test('smoothing does no work that grows with the cells: only with the grid', () 
     for (let i = 0; i < grid.length; i++) grid[i] = i % 7;
     const big = new Float64Array(512 * 512);
     for (let i = 0; i < big.length; i++) big[i] = (i % 7) * 1e6;
-    const t = (g) => { const t0 = performance.now(); K.smooth2(g, { nx: 512, ny: 512, stepX: 1, stepY: 1, hx: 3, hy: 3 }); return performance.now() - t0; };
+    const t = (g) => medianCpuMs(() => K.smooth2(g, { nx: 512, ny: 512, stepX: 1, stepY: 1, hx: 3, hy: 3 }), 5).ms;
     t(grid);
     const a = t(grid);
     const b = t(big);

@@ -12,6 +12,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import path from "node:path";
+import { medianCpuMsAsync } from "./helpers/cpu-time.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const { PackedNames, categoryCodesFromJSON } = await import(
@@ -86,13 +87,11 @@ test("categorical codes: escaped labels are matched in one pass, not one search 
   const cats = Array.from({ length: k }, (_, i) => `type "${i}"`);
   const values = Array.from({ length: n }, (_, i) => cats[(i * 7919) % k]);
   const body = JSON.stringify({ categories: { ct: cats }, data: { ct: values } });
-  const start = Date.now();
-  const { codes, categories, MISSING } = await categoryCodesFromJSON(chunked(body, 1 << 16), "ct");
-  const took = Date.now() - start;
+  const { ms: took, value: { codes, categories, MISSING } } = await medianCpuMsAsync(() => categoryCodesFromJSON(chunked(body, 1 << 16), "ct"), 3);
   assert.deepEqual(categories, cats);
   assert.equal(codes.length, n);
   for (const i of [0, 1, 12345, n - 1]) assert.equal(codes[i] === MISSING ? null : categories[codes[i]], values[i]);
-  assert.ok(took < 2000, `${took} ms`);
+  assert.ok(took < 2000, `${took.toFixed(0)} ms of CPU (median of 3)`);
 });
 
 // --- names kept on the server (static/js/utils/remote-names.js) -------------

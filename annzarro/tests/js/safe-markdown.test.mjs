@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { medianCpuMs } from "./helpers/cpu-time.mjs";
 
 const { renderSafeMarkdown, safeUrl, escapeHtml, MAX_CHARS } = await import("../../../static/js/utils/safe-markdown.js");
 const CASES = JSON.parse(readFileSync(new URL("../data/safe_markdown_cases.json", import.meta.url), "utf8"));
@@ -77,9 +78,9 @@ test("hostile input is bounded in time", () => {
     "[a](".repeat(50000), "*a ".repeat(70000), "- ".repeat(60000), "#".repeat(100000), "\\\n".repeat(50000),
     "**" + "a ".repeat(5000) + "*".repeat(50000)];
   for (const text of texts) {
-    const started = Date.now();
-    assertSafe(renderSafeMarkdown(text));
-    assert.ok(Date.now() - started < 3000, "a pattern backtracks without a bound");
+    const { ms, value: html } = medianCpuMs(() => renderSafeMarkdown(text), 3);
+    assertSafe(html);
+    assert.ok(ms < 3000, `a pattern backtracks without a bound: ${ms.toFixed(0)} ms of CPU (median of 3)`);
   }
 });
 
@@ -97,9 +98,7 @@ const ADVERSARIAL = {
 };
 for (const [name, text] of Object.entries(ADVERSARIAL)) {
   test(`worst case at the cap is fast: ${name}`, () => {
-    const started = performance.now();
-    const html = renderSafeMarkdown(text);
-    const ms = performance.now() - started;
+    const { ms, value: html } = medianCpuMs(() => renderSafeMarkdown(text), 3);
     console.log(`safe-markdown ${name}: ${ms.toFixed(0)} ms`);
     assert.ok(ms < 1000, `${ms} ms`);
     assertSafe(html);
@@ -129,9 +128,7 @@ const HOSTILE_BLOCKS = {
 };
 for (const [name, text] of Object.entries(HOSTILE_BLOCKS)) {
   test(`hostile block structure is bounded: ${name}`, () => {
-    const started = performance.now();
-    const html = renderSafeMarkdown(text);
-    const ms = performance.now() - started;
+    const { ms, value: html } = medianCpuMs(() => renderSafeMarkdown(text), 3);
     console.log(`safe-markdown ${name}: ${ms.toFixed(0)} ms, ${html.length} bytes`);
     assert.ok(ms < 1000, `${ms} ms`);
     assert.ok(html.length < 12 * CAP);      // an address becomes a link, about ten times its length
