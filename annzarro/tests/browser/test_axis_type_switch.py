@@ -114,7 +114,7 @@ def _state_js(tile):
   const gd = document.querySelector('.tile[data-tile-id="%s"] .js-plotly-plot');
   const busy = [...document.querySelectorAll('.loading-overlay, .spinner-border')].filter(e => e.offsetParent !== null).length;
   if (!gd || !gd.data || !gd.data.length || !gd._fullLayout) return {busy: busy || 1};
-  const t = gd.data.find(t => t.hoverinfo !== 'skip' && Array.isArray(t.x) && t.x.length) || gd.data[0];
+  const t = gd.data.find(t => t.hoverinfo !== 'skip' && (Array.isArray(t.x) || ArrayBuffer.isView(t.x)) && t.x.length) || gd.data[0];
   const three = t.type === 'scatter3d';
   const fl = three ? gd._fullLayout.scene : gd._fullLayout;
   const ax = {};

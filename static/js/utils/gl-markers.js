@@ -3,7 +3,7 @@
  * without Plotly.restyle. Used in both plot modes; colour and data changes
  * still go through Plotly.
  *
- * Plotly 2.20 gives every scattergl attribute editType 'calc', so a
+ * Plotly (2.35.3 plus the fork, as 2.20 before it) gives every scattergl attribute editType 'calc', so a
  * restyle of marker.size reruns calc and scene.update for every trace:
  * per-trace calcdata and position arrays are rebuilt on the JS heap while
  * the current ones are alive. At 95.6M points in large-plot mode (1037

@@ -156,7 +156,7 @@ GROUPS = """(tile) => {
   const g = document.querySelector(tile + ' .js-plotly-plot');
   if (!g || !g.data || document.querySelector(tile + ' .loading-overlay')) return null;
   const groups = g.data.filter(t => typeof t.legendgroup === 'string' && t.legendgroup.startsWith('az-colour-group-')
-      && Array.isArray(t.x) && t.x.length && t.x[0] !== null);
+      && (Array.isArray(t.x) || ArrayBuffer.isView(t.x)) && t.x.length && t.x[0] !== null);
   if (!groups.length) return null;
   return groups.map(t => ({ group: t.legendgroup, name: t.name, colour: t.marker && t.marker.color,
       labels: Array.isArray(t._azLabels) ? [...new Set(t._azLabels)].sort() : null, points: t.x.length,
@@ -301,7 +301,7 @@ TRACE_COLOURS = """(tile) => {
   const g = document.querySelector(tile + ' .js-plotly-plot');
   if (!g || !g.data || document.querySelector(tile + ' .loading-overlay')) return null;
   const named = g.data.filter(t => t.meta !== 'az-legend' && typeof t.name === 'string' && !/Focused/.test(t.name) && typeof (t.marker && t.marker.color) === 'string'
-      && Array.isArray(t.x) && t.x.length);
+      && (Array.isArray(t.x) || ArrayBuffer.isView(t.x)) && t.x.length);
   return named.length ? Object.fromEntries(named.map(t => [t.name, t.marker.color])) : null;
 }"""
 

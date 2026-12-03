@@ -182,6 +182,24 @@ def test_a_large_plot_keeps_no_second_copy_of_its_positions(page, server):
     assert same
 
 
+def test_a_recalc_builds_new_positions_and_the_large_plot_gives_them_up_again(page, server):
+    """A restyle that makes Plotly calculate again (a trace attribute with editType calc) builds fresh options with positions; the
+    plot step that follows drops them again in a large plot, and a regular plot (hover) keeps its own."""
+    mode = server[0]
+    _open(page, server)
+    held = """(sel) => document.querySelector(sel)._fullLayout._plots.xy._scene.markerOptions.map(o => !!(o && o.positions))"""
+    page.evaluate("""(sel) => { const g = document.querySelector(sel); return window.Plotly.restyle(g, { 'marker.opacity': 0.5 }); }""", GD)
+    until(page, "(sel) => document.querySelector(sel).data.every((t) => t.meta === 'az-legend' || !t.marker || t.marker.opacity === 0.5)", GD)
+    until(page, "(sel) => { const sc = document.querySelector(sel)._fullLayout._plots.xy._scene; return !!sc && !sc.dirty; }", GD)
+    after = page.evaluate(held, GD)
+    if mode == "large":
+        assert not any(after), "a recalc's new positions were not given up again after the draw"
+    else:
+        assert all(after)
+    # and the plot still reads as before: hover and the point index see the same cells
+    assert page.evaluate("""(sel) => document.querySelector(sel).calcdata.every((cd) => { const t = cd[0].t; return !t || !t.x || t.positions.length === 2 * t.x.length; })""", GD)
+
+
 def _toggle(page, name):
     """Click a legend entry, as a user does (legend-levels.js waits Plotly's double-click delay, then hides or shows)."""
     page.evaluate("""([sel, name]) => { const g = document.querySelector(sel);
