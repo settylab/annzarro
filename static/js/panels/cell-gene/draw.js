@@ -661,8 +661,10 @@ function sizeLegendParts(model, k, entry, n, th) {
     const sized = !!model.pixels;
     const most = sized ? Math.max(0, Math.min(TITLE_LINES, Math.floor((slotPx - 4 - 2 * REFERENCE_LINE_PX) / TITLE_LINE_PX))) : TITLE_LINES;
     const roomOf = (lines) => slotPx - (lines ? lines * TITLE_LINE_PX + 4 : 0);
-    // the scale the dots are drawn at: 1 while two of the largest fit under the title, else the least whole 1:N that does
-    const fitLargest = Math.max(roomOf(most) / 2, 1);
+    // the scale the dots are drawn at: 1 while two of the largest fit under the title, else the least whole 1:N that does;
+    // with Size legend dots set, while that many fit (each keeping at least its 16 px line), so a set count is drawn
+    const set = model.size.legendCount >= 2 ? model.size.legendCount : 0;
+    const fitLargest = Math.max(set ? Math.max(roomOf(most) / set, REFERENCE_LINE_PX) : roomOf(most) / 2, 1);
     const scale = sized && largest > fitLargest ? Math.ceil(largest / fitLargest) : 1;
     const noted = scale > 1 && most > 0;
     const fitted = fitTitle(k.lines, entry.chars, noted ? most - 1 : most);
@@ -757,8 +759,17 @@ function sizeLegendRow(model, k, entry, n, th) {
         type: 'scatter', mode: 'markers+text', name: 'size legend', hoverinfo: 'skip', showlegend: false,
         xaxis: `x${axisId}`, yaxis: `y${axisId}`,
         x: refs.map((_, j) => j), y: refs.map(() => 0),
-        text: refs.map((v) => (k.hi > k.lo ? fmtV(v) : fmtV(k.lo))), textposition: 'bottom center', cliponaxis: false,
+        // the labels are the row's own trace below (on one line under the largest dot); here they are the dots' values
+        text: refs.map((v) => (k.hi > k.lo ? fmtV(v) : fmtV(k.lo))), cliponaxis: false,
         marker: { size: refs.map((v) => diameterOf(v, k.lo, k.hi, drawn.smallest, drawn.largest)), color: th.axisColor, opacity: LEGEND_DOT_OPACITY * dotOpacityOf(model), line: model.outline ? { color: model.outline.color, width: model.outline.width } : { width: 0 } }
+    };
+    trace.mode = 'markers';
+    // each label centred under its dot, all on one line just under the largest dot (Plotly offsets a marker's own text by
+    // that marker's size, which would leave the labels of a row of growing dots at as many heights)
+    const labels = {
+        type: 'scatter', mode: 'text', name: 'size legend labels', hoverinfo: 'skip', showlegend: false,
+        xaxis: `x${axisId}`, yaxis: `y${axisId}`, x: trace.x, y: refs.map(() => -drawn.largest / 2 - 2),
+        text: trace.text, textposition: 'bottom center', cliponaxis: false
     };
     const axes = {
         [`xaxis${axisId}`]: { domain: [entry.x + 0.01, 1], range: [-0.5, units - 0.5], visible: false, fixedrange: true },
@@ -772,7 +783,7 @@ function sizeLegendRow(model, k, entry, n, th) {
         name: 'size legend scale', xref: 'paper', yref: 'paper', x: entry.x, y: entry.top - (titleLines * TITLE_LINE_PX) / plotPx,
         xanchor: 'left', yanchor: 'top', showarrow: false, align: 'left', text: esc(W.legendScaled(scale)), font: { color: th.textColor }
     } : null;
-    return { trace, axes, title, note };
+    return { trace, labels, axes, title, note };
 }
 
 /**
@@ -1194,6 +1205,7 @@ export function buildFigure(given, theme) {
         } else if (entry.kind === 'size') {
             const parts = sizeLegendParts(model, P.size.find((k) => k.key === entry.key), entry, sized++, th);
             data.push(parts.trace);
+            if (parts.labels) data.push(parts.labels);
             Object.assign(layout, parts.axes);
             layout.annotations.push(parts.title);
             if (parts.note) layout.annotations.push(parts.note);

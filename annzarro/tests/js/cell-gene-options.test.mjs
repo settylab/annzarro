@@ -859,17 +859,71 @@ test('the size legend\'s controls are off in 3D, which draws no size legend, and
     assert.equal(fieldsOf('cell-gene').find((f) => f.id === 'legendDotMin').dflt, 4);
 });
 
-test('the size legend\'s dots: count, spacing and orientation reach the drawing; absent or out of range, nothing does', () => {
+test('the size legend\'s dots: count, spacing and orientation reach the drawing; absent or unknown, nothing does', () => {
     const { model } = compose({ legend: { sizeCount: 3, sizeSpacing: 'round', sizeOrientation: 'horizontal' } });
     assert.equal(model.size.legendCount, 3);
     assert.equal(model.size.legendSpacing, 'round');
     assert.equal(model.size.legendOrientation, 'horizontal');
-    for (const legend of [{}, { sizeCount: 1 }, { sizeCount: 11 }, { sizeCount: 'five' }, { sizeCount: 2.5 },
+    // a stored count is held to 2 to 10 and rounded, as the Plot Options box reads it
+    assert.deepEqual([1, 11, 2.5, 7].map((n) => compose({ legend: { sizeCount: n } }).model.size.legendCount), [2, 10, 3, 7]);
+    for (const legend of [{}, { sizeCount: 'five' }, { sizeCount: null },
         { sizeSpacing: 'value', sizeOrientation: 'vertical' }, { sizeSpacing: 'log', sizeOrientation: 'diagonal' }]) {
         const m = compose({ legend }).model;
         for (const key of ['legendCount', 'legendSpacing', 'legendOrientation']) assert.ok(!(key in m.size), `${JSON.stringify(legend)}: ${key}`);
     }
     model.pixels = { width: 900, height: 900 };
-    const legend = one(D.buildFigure(model, LIGHT), 'size legend');
+    const legend = one(D.buildFigure(model, LIGHT), 'size legend labels');
     assert.equal(legend.textposition, 'bottom center');
+});
+
+test('Size legend dots, spacing and orientation: Plot Options fields in Dots, absent elsewhere, off in 3D and with the size legend off', async () => {
+    const { fieldsOf, disabledOf } = await import('./helpers/plot-figures.mjs');
+    const fields = fieldsOf('cell-gene');
+    const ids = fields.map((f) => f.id);
+    // after Smallest legend dot (px), in this order
+    const at = ids.indexOf('legendDotMin');
+    assert.deepEqual(ids.slice(at + 1, at + 4), ['sizeCount', 'sizeSpacing', 'sizeOrientation']);
+    const [count, spacing, orientation] = ['sizeCount', 'sizeSpacing', 'sizeOrientation'].map((id) => fields.find((f) => f.id === id));
+    assert.equal(count.label, 'Size legend dots');
+    assert.equal(count.type, 'number');
+    assert.equal(count.path, 'legend.sizeCount');
+    assert.equal(count.dflt, null);
+    assert.deepEqual([count.min, count.max, count.step], [2, 10, 1]);
+    assert.equal(count.help, 'How many dots the size legend shows. Empty: up to 5, as many as fit. Fewer are drawn when the legend has no room for them.');
+    assert.equal(spacing.label, 'Size legend spacing');
+    assert.equal(spacing.path, 'legend.sizeSpacing');
+    assert.equal(spacing.dflt, 'value');
+    assert.deepEqual(spacing.choices, [['value', 'Even in value'], ['area', 'Even in area'], ['round', 'Round values']]);
+    assert.equal(spacing.help, 'Even in value: equal steps of the value. Even in area: equal steps of the dots\' area. Round values: values such as 0.2, 0.4, 0.6; the number of dots is then approximate.');
+    assert.equal(orientation.label, 'Size legend orientation');
+    assert.equal(orientation.path, 'legend.sizeOrientation');
+    assert.equal(orientation.dflt, 'vertical');
+    assert.deepEqual(orientation.choices, [['vertical', 'Vertical'], ['horizontal', 'Horizontal']]);
+    for (const field of [count, spacing, orientation]) {
+        assert.equal(field.section, 'legend');
+        assert.equal(field.when({ mode: 'dots' }), true, field.id);
+        for (const mode of ['heatmap', 'box', 'violin']) assert.equal(field.when({ mode }), false, `${field.id} in ${mode}`);
+        assert.equal(disabledOf(field, { mode: 'dots' }), '', field.id);
+        assert.equal(disabledOf(field, { mode: 'dots', view: '3d' }), 'Not drawn in 3D.', field.id);
+        assert.equal(disabledOf(field, { mode: 'dots', legend: { sizeLegend: false } }), 'The size legend is off.', field.id);
+    }
+    // the placeholder of Size legend dots is the number drawn now; before a draw, the automatic most
+    assert.equal(String(count.placeholder({ mode: 'dots' }, { sizeDots: 3 })), '3');
+    assert.equal(String(count.placeholder({ mode: 'dots' }, {})), '5');
+});
+
+test('the three size legend fields, stored at their defaults, are written as absent and draw today\'s figure', async () => {
+    const { fieldsOf } = await import('./helpers/plot-figures.mjs');
+    const { readField } = await import('../../../static/js/panels/plot-utilities/options-schema.js');
+    const fields = fieldsOf('cell-gene');
+    const field = (id) => fields.find((f) => f.id === id);
+    // a count the box cannot hold is held to its ends; a word is not a count
+    assert.equal(readField({ legend: { sizeCount: 1 } }, field('sizeCount'), 'cell-gene'), 2);
+    assert.equal(readField({ legend: { sizeCount: 11 } }, field('sizeCount'), 'cell-gene'), 10);
+    assert.equal(readField({ legend: { sizeCount: 'five' } }, field('sizeCount'), 'cell-gene'), null);
+    assert.equal(readField({ legend: { sizeSpacing: 'log' } }, field('sizeSpacing'), 'cell-gene'), 'value');
+    const plain = compose({}).model;
+    const set = compose({ legend: { sizeSpacing: 'value', sizeOrientation: 'vertical' } }).model;
+    plain.pixels = set.pixels = { width: 900, height: 700 };
+    assert.deepEqual(D.buildFigure(set, LIGHT), D.buildFigure(plain, LIGHT));
 });

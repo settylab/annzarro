@@ -272,7 +272,8 @@ opacity, Equal aspect and the title are not copied. A plot without Equal aspect 
 The {doc}`cell-gene-plot` and the {doc}`cell-count-plot` have their own **Plot Options**, a pop-over with the groups
 Text, Background, Axes, Legend, Margins, Export and Apply, each with that plot's defaults (the Cell-Gene Plot draws
 no grid, the Cell Count Plot does), and the plot's own groups between them. Its legend groups also set the legend's
-**Space**, its **Columns** and **Entries, at most**, past which the legend ends in "+ 3 more". **Apply to other
+**Space**, its **Columns** and **Entries, at most**, past which the legend ends in "+ 3 more"; the Cell-Gene Plot's Legend
+also sets its size legend's dots (how many, their spacing, a column or a row: {ref}`the size legend's dots <cell-gene-size-legend-dots>`). **Apply to other
 Cell-Gene plots** (or Cell Count plots) and the session default work as described above, within each kind. The Cell Plot and
 the Gene Plot use the same pop-over, with their own groups (**Points** and **Focused cell**).
 

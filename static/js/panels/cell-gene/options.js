@@ -126,6 +126,12 @@ function rangeOf(v, min, max) {
 const SIZE_COUNT = Object.freeze({ min: 2, max: 10 });
 const SIZE_SPACINGS = Object.freeze(['value', 'area', 'round']);
 const SIZE_ORIENTATIONS = Object.freeze(['vertical', 'horizontal']);
+/** Why the size legend's dots cannot be set now: not drawn in 3D, or the size legend is off; '' when they can. */
+const sizeDotsOff = (c, env) => (drawnIn3d(c, env) ? WO.notIn3d
+    : c && c.legend && c.legend.sizeLegend === false ? VOCABULARY.plotOptionsWhy.noSizeLegend : '');
+
+/** The most dots an automatic size legend draws (draw.js REFERENCE_DOTS): Size legend dots' placeholder before a draw. */
+const REFERENCE_DOTS_AUTO = 5;
 
 /** The style fields as the drawing reads them, defaults filled in. */
 function styleOf(config) {
@@ -161,7 +167,8 @@ function styleOf(config) {
         legend: { colorBar: legend.colorBar !== false, sizeLegend: legend.sizeLegend !== false, strips: legend.strips !== false, groups: legend.groups === true },
         // the size legend's dots (design cellgene-box-legend-083 B.2): a count 2 to 10 (null: automatic), the spacing, the orientation
         sizeDots: {
-            count: Number.isInteger(legend.sizeCount) && legend.sizeCount >= SIZE_COUNT.min && legend.sizeCount <= SIZE_COUNT.max ? legend.sizeCount : null,
+            // held to 2 to 10 and rounded, as the Plot Options box reads it (options-schema.js clean); not a number: automatic
+            count: isNumber(legend.sizeCount) ? Math.max(SIZE_COUNT.min, Math.min(SIZE_COUNT.max, Math.round(legend.sizeCount))) : null,
             spacing: SIZE_SPACINGS.includes(legend.sizeSpacing) ? legend.sizeSpacing : SIZE_SPACINGS[0],
             orientation: SIZE_ORIENTATIONS.includes(legend.sizeOrientation) ? legend.sizeOrientation : SIZE_ORIENTATIONS[0]
         },
@@ -262,6 +269,18 @@ const PLOT_OPTION_FIELDS = Object.freeze([
     { id: 'legendDotMin', section: 'legend', type: 'number', path: 'legendDotMin', label: WO.legendDotMin, dflt: 4, min: DOT_PX.min, max: DOT_PX.max, step: 1, when: dotsMode, help: WO.legendDotMinHelp,
         // the 3D drawing has bars and a colour bar only: no size legend for the setting to act on
         disabled: (c, env) => (drawnIn3d(c, env) ? WO.notIn3d : '') },
+    // the size legend's dots (design cellgene-box-legend-083 B.2): how many, how they are spaced, in a column or a row
+    { id: 'sizeCount', section: 'legend', type: 'number', path: 'legend.sizeCount', label: WO.sizeCount, dflt: null,
+        min: SIZE_COUNT.min, max: SIZE_COUNT.max, step: 1, when: dotsMode, help: WO.sizeCountHelp,
+        // empty is automatic: the box shows the number drawn now (the panel's facts), and its arrows step from it
+        placeholder: (c, env) => (env && Number.isInteger(env.sizeDots) ? env.sizeDots : REFERENCE_DOTS_AUTO), stepFrom: true,
+        disabled: sizeDotsOff },
+    { id: 'sizeSpacing', section: 'legend', type: 'select', path: 'legend.sizeSpacing', label: WO.sizeSpacing, dflt: SIZE_SPACINGS[0],
+        choices: SIZE_SPACINGS.map((v) => [v, WO.sizeSpacingChoice[v]]), when: dotsMode, help: WO.sizeSpacingHelp,
+        disabled: sizeDotsOff },
+    { id: 'sizeOrientation', section: 'legend', type: 'select', path: 'legend.sizeOrientation', label: WO.sizeOrientation, dflt: SIZE_ORIENTATIONS[0],
+        choices: SIZE_ORIENTATIONS.map((v) => [v, WO.sizeOrientationChoice[v]]), when: dotsMode,
+        disabled: sizeDotsOff },
     { id: 'sizeTitle', section: 'legend', type: 'text', path: 'titles.size', label: WO.sizeTitle, dflt: '', copy: false, when: dotsMode,
         disabled: (c, env) => (drawnIn3d(c, env) ? WO.notIn3d : '') },
     { id: 'totals', section: 'panel:annotations', type: 'check', path: 'totals', label: WO.totals, dflt: false },
@@ -274,7 +293,11 @@ registerPanelFields('cell-gene', PLOT_OPTION_FIELDS);
 
 /** What the 3D bars do not draw (the strip says so): the legend column's layout, the sections' titles, strips, totals; in dots, the dots. */
 const NOT_IN_3D = new Set(['legendSpace', 'legendColumns', 'legendMax', 'sectionTitles', 'strips', 'totals', 'colorStrips',
-    'outlineColor', 'outlineWidth', 'dotOpacity', 'dotScale', 'dotSmallest', 'sizeLegend', 'sizeTitle', 'legendDotMin']);
+    'outlineColor', 'outlineWidth', 'dotOpacity', 'dotScale', 'dotSmallest', 'sizeLegend', 'sizeTitle', 'legendDotMin',
+    'sizeCount', 'sizeSpacing', 'sizeOrientation']);
+
+/** The size legend's own controls: with the Size legend off there is nothing for them to act on. */
+const SIZE_LEGEND_OWN = new Set(['sizeTitle', 'legendDotMin', 'sizeCount', 'sizeSpacing', 'sizeOrientation']);
 
 /** The strip legend's own controls: with Color strips none, or the Strip legend off, there is no strip legend to lay out or to switch. */
 const STRIP_LEGEND = new Set(['legendColumns', 'legendMax']);
@@ -307,7 +330,7 @@ registerDisabled('cell-gene', (field, c, env) => {
     const sizeOff = L.sizeLegend === false || c.mode !== 'dots';
     const stripsOff = L.strips === false || c.colorStrips === 'none';
     if (field.id === 'colorTitle' && barOff) return VOCABULARY.plotOptionsWhy.noColorBar;
-    if ((field.id === 'sizeTitle' || field.id === 'legendDotMin') && L.sizeLegend === false) return VOCABULARY.plotOptionsWhy.noSizeLegend;
+    if (SIZE_LEGEND_OWN.has(field.id) && L.sizeLegend === false) return VOCABULARY.plotOptionsWhy.noSizeLegend;
     if (field.id === 'legendSpace' && barOff && sizeOff && stripsOff) return VOCABULARY.plotOptionsWhy.noLegend;
     return '';
 });

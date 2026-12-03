@@ -676,7 +676,13 @@ test('horizontal: centres on one line, x strictly increasing, labels below, the 
     assert.equal(legend.text.length, 5);
     assert.ok(legend.y.every((y) => y === legend.y[0]));
     assert.ok(legend.x.every((x, i) => i === 0 || x > legend.x[i - 1]));
-    assert.equal(legend.textposition, 'bottom center');
+    // the labels: their own trace, the same values centred under the dots, all on one line below the largest dot
+    const labels = fig.data.find((t) => t.name === 'size legend labels');
+    assert.equal(labels.textposition, 'bottom center');
+    assert.deepEqual(labels.text, legend.text);
+    assert.deepEqual(labels.x, legend.x);
+    const largest = legend.marker.size.reduce((a, d) => Math.max(a, d), 0);
+    assert.ok(labels.y.every((y) => y === labels.y[0] && y <= legend.y[0] - largest / 2), 'below the largest dot, on one line');
     const ax = fig.layout[`xaxis${legend.xaxis.slice(1)}`];
     const pxPerUnit = ((ax.domain[1] - ax.domain[0]) * (900 - 20)) / (ax.range[1] - ax.range[0]);
     const pitch = (legend.x[1] - legend.x[0]) * pxPerUnit;
@@ -721,8 +727,16 @@ test('a one-row section\'s own size legend follows the same settings', () => {
     m.size.legendCount = 3;
     const legends = D.buildFigure(m, LIGHT).data.filter((t) => t.name === 'size legend');
     assert.equal(legends.length, 2);
-    for (const l of legends) {
-        assert.equal(l.textposition, 'bottom center');
-        assert.ok(l.y.every((y) => y === l.y[0]));
-    }
+    for (const l of legends) assert.ok(l.y.every((y) => y === l.y[0]));
+    assert.equal(D.buildFigure(m, LIGHT).data.filter((t) => t.name === 'size legend labels').length, 2);
+});
+
+test('a set count with dots larger than their lines draws them 1:N so the count fits, and says so', () => {
+    const m = countedModel(800, { legendCount: 5, largest: 60 });
+    const fig = D.buildFigure(m, LIGHT);
+    const legend = sizeLegend(fig);
+    assert.equal(legend.text.length, 5);
+    assert.ok(fig.layout.annotations.some((a) => a.name === 'size legend scale'));
+    const auto = sizeLegend(D.buildFigure(countedModel(800, { largest: 60 }), LIGHT));
+    assert.ok(auto.text.length < 5, 'automatic keeps today\'s rule: two of the largest under the title');
 });
