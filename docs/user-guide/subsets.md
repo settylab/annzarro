@@ -200,9 +200,9 @@ memory guard warns about, still ask. The factor of two is fixed, not a setting.
 ```{figure} ../_static/screens/user-guide/subsets-growth-question.png
 :class: screenshot
 :width: 55%
-:alt: A yellow notice titled "Load 8,090 cells?": the other dataset would show 8,090 cells, you see 3,116 now, no column Age here, the estimated time and the large-plot note. A box "Don't ask again in this session" and three buttons: Load all 8,090 cells, Load 3,000 cells (highlighted) and Stay on bm_aging_annzarro.zarr.
+:alt: A yellow notice titled "Load 8,090 cells?": the other dataset would show 8,090 cells, you see 3,116 now, no column Age here, the estimated time and the large-plot note. A box "Don't ask again in this session" and three buttons: Load all 8,090 cells, Load 4,000 cells (highlighted) and Stay on bm_aging_annzarro.zarr.
 
-The question on a switch. The server here asks above 2,000 cells (`ui.defaults.subset_threshold`), so that a dataset of 8,090 cells shows it; the filter on **Age** could not follow, so every cell would load.
+The question on a switch. The server here asks above 2,000 cells (`ui.defaults.subset_threshold`), so that a dataset of 8,090 cells shows it; the filter on **Age** could not follow, so every cell would load. **Load 4,000 cells** is the round size above the 3,116 cells you see, held to the server's large-plot limit of 4,000 points.
 ```
 
 ```{figure} ../_static/screens/user-guide/subsets-growth-dialog.png
