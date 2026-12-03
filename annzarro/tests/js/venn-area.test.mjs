@@ -7,7 +7,6 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cpuMsOnce } from './helpers/cpu-time.mjs';
 import { readFileSync } from 'node:fs';
 
 const E = await import('../../../static/js/utils/venn-euler.js');
@@ -314,20 +313,25 @@ test('15. the set\'s size is in its name, in both Venn layouts', () => {
     assert.equal(D.buildFigure(big, LIGHT).layout.annotations.find((a) => /^A · /.test(a.text)).text, 'A · in Old (6,671)');
 });
 
-test('the fit is fast and memoised: the median canonical case under 250 ms the first time (about 30 ms measured alone), none over a second under load, and none the second', () => {
-    const times = [], firsts = [];
+test('the fit stays in its budget and is memoised, held as the work it does and not as the time it takes: arrangements and curve evaluations per fit, and the same object the second time', () => {
+    // Before: the median cold fit under 250 ms and none over a second, as CPU time (about 30 ms alone). CPU time still moved with the load of the
+    // machine (a median of 267 ms at load 26 to 36, on a fit whose work had not changed), so the cost is held as what it is made of, which load
+    // cannot move, as V2 h does for the ellipse fit. Measured on these counts: 6,960 to 10,080 arrangements per fit (median about 9,300) and
+    // 1.24 to 1.28 million curve evaluations; each bound is a quarter above the largest.
+    const work = [], summary = [];
     for (const [name, counts] of Object.entries(CASES)) {
         const fresh = counts.map((v) => v + 7919);   // counts no earlier test used, so the memo is cold
-        const first = cpuMsOnce(() => layoutOf(fresh)).ms;     // the cold one-shot fit: it cannot be repeated
-        const second = cpuMsOnce(() => layoutOf(fresh)).ms;
-        times.push(`${name} ${first.toFixed(0)}ms`);
-        firsts.push(first);
-        assert.ok(first < 1000, `${name}: ${first} ms`);
-        assert.ok(second < 5, `${name} again: ${second} ms`);
+        const first = layoutOf(fresh);
+        const second = layoutOf(fresh);
+        summary.push(`${name} ${first.work}/${first.scans}`);
+        work.push(first.work);
+        assert.ok(first.work <= 12600, `${name}: ${first.work} arrangements`);
+        assert.ok(first.scans <= 1600000, `${name}: ${first.scans} curve evaluations`);
+        assert.equal(second, first, `${name} again: the memoised layout is the same object, nothing is fitted`);
     }
-    firsts.sort((a, b) => a - b);
-    assert.ok(firsts[Math.floor(firsts.length / 2)] < 250, `median ${firsts[Math.floor(firsts.length / 2)]} ms`);
-    console.log(`# fit times: ${times.join(', ')}`);
+    work.sort((x, y) => x - y);
+    assert.ok(work[Math.floor(work.length / 2)] <= 11600, `median ${work[Math.floor(work.length / 2)]} arrangements`);
+    console.log(`# fit work (arrangements/curve evaluations): ${summary.join(', ')}`);
 });
 
 // ================================================================================================ V2: ellipses (0.8.3)
