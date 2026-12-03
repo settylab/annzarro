@@ -7,7 +7,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-const { blocksGradient, stripWidth, STRIP_BLOCK_PX, STRIP_FIXED_PX, STRIP_COLUMN_PX } = await import('../../../static/js/ui/palette-picker.js');
+const { blocksGradient, smoothGradient, sampledColours, stripWidth, STRIP_BLOCK_PX, STRIP_FIXED_PX, STRIP_COLUMN_PX } = await import('../../../static/js/ui/palette-picker.js');
 const { paletteStrip, paletteOptions } = await import('../../../static/js/utils/palettes.js');
 
 test('a strip is one gradient with doubled stops: hard edges, equal slices', () => {
@@ -28,4 +28,17 @@ test('a strip is as long as its palette: 5 px a color, the default with its tail
     assert.equal(width('classic'), 100);
     assert.equal(width(''), 13 * 5 + 4 * 5 + 2);       // the default: 13 colors, a 2 px gap, the 4 generated ones
     assert.ok(width('') <= STRIP_COLUMN_PX);
+});
+
+test('a continuous map and Evenly spaced hues are drawn from the 16 colours the plot samples them into', async () => {
+    for (const name of ['viridis', 'BrBG', 'Spectral', 'plasma', 'hue']) {
+        const colours = sampledColours(name);
+        assert.equal(colours.length, 16, name);
+        assert.equal(new Set(colours).size > 8, true, `${name} changes along its length`);
+    }
+    assert.deepEqual(sampledColours('viridis'), (await import('../../../static/js/panels/plot-utilities/colors.js')).generateDiscreteColors(16, 'viridis'));
+    assert.equal(sampledColours('not-a-palette'), null);
+    assert.equal(sampledColours('chroma:OrRd'), null, 'without Chroma.js loaded (Node) a Chroma palette cannot be sampled; the page has it');
+    assert.equal(smoothGradient(['#000000', '#ffffff']), 'linear-gradient(to right, #000000, #ffffff)');
+    assert.equal(smoothGradient([]), '');
 });

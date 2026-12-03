@@ -10,7 +10,7 @@
 import { createStripPicker } from './strip-picker.js';
 import { paletteStrip, isDefaultPalette } from '../utils/palettes.js';
 import { scaleStops, scaleGradient } from '../utils/color-scales.js';
-import { discreteColours } from '../panels/plot-utilities/colors.js';
+import { discreteColours, generateDiscreteColors } from '../panels/plot-utilities/colors.js';
 import { VOCABULARY } from '../utils/vocabulary.js';
 
 const WORDS = VOCABULARY.palette;
@@ -47,7 +47,31 @@ export function stripWidth(strip) {
     return Math.min(STRIP_COLUMN_PX, strip.blocks.length * STRIP_BLOCK_PX + tail);
 }
 
-const HUE_GRADIENT = `linear-gradient(to right, ${[0, 60, 120, 180, 240, 300, 360].map((h) => `hsl(${h}, 70%, 55%)`).join(', ')})`;
+/** How many colours a sampled palette is drawn from: the strip is a gradient through them. */
+const SAMPLES = 16;
+
+/**
+ * The colours of a palette that has no length of its own (a continuous map or Chroma.js palette sampled into discrete colours,
+ * Evenly spaced hues), the ones the plot draws it with (`generateDiscreteColors`), so the strip is the palette. Null when the
+ * name is not one the app can sample.
+ * @param {string} name
+ * @returns {string[]|null}
+ */
+// export-unused-ok: the Node test (palette-picker.test.mjs) holds it
+export function sampledColours(name) {
+    try {
+        const colours = generateDiscreteColors(SAMPLES, name);
+        return Array.isArray(colours) && colours.length ? colours : null;
+    } catch {
+        return null;                       // not a palette the plot can sample (Chroma.js not loaded, an unknown name)
+    }
+}
+
+/** `linear-gradient` through `colours`, smooth. */
+// export-unused-ok: the Node test (palette-picker.test.mjs) holds it
+export function smoothGradient(colours) {
+    return colours.length ? `linear-gradient(to right, ${colours.join(', ')})` : '';
+}
 
 function piece(className) {
     const e = document.createElement('i');
@@ -60,13 +84,17 @@ function paintItem(span, item, where) {
     const s = item.strip;
     span.replaceChildren();
     span.removeAttribute('data-colours');
+    span.removeAttribute('data-stops');
     span.style.backgroundImage = '';
     span.classList.toggle('az-strip-col', where === 'option');
     span.classList.toggle('az-strip--blocks', !!s && s.blocks.length > 0);
     if (!s || s.unknown) return;
     if (s.sampled) {
-        const stops = scaleStops(item.value);
-        span.style.backgroundImage = stops ? scaleGradient(stops, false) : (item.value === 'hue' ? HUE_GRADIENT : '');
+        // the colours the plot draws it with; the map's own stops when it is a map the app has and cannot sample
+        const sampled = sampledColours(item.value);
+        const stops = sampled ? null : scaleStops(item.value);
+        span.style.backgroundImage = sampled ? smoothGradient(sampled) : (stops ? scaleGradient(stops, false) : '');
+        if (sampled) span.dataset.stops = sampled.join('|');     // not a comma: a color may be hsl(h, s%, l%)
         return;
     }
     span.dataset.colours = s.blocks.join(',');
