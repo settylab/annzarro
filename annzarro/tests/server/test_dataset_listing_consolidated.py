@@ -6,10 +6,10 @@ a depth-only sort, lose the first run, and fail on the grandchildren (``KeyError
 ``zarr.open_group``). zarr 3.4 opens the same store, so this test needs an installed zarr that does not: it is skipped where the
 store opens (a newer zarr), and checks the fixture itself everywhere.
 
-The listing (``/api/v1/datasets``) must leave such a store out, log it once however often it is listed, and list it again once it
-is fixed: a ``.zmetadata`` written anew with every parent's children together, or a symlink retargeted at a good store. The one
-decision that may change, whether the store is listed while it cannot be opened (a fallback that opens it without the
-consolidated metadata would list it), sits in LISTED_WHILE_UNOPENABLE.
+The listing (``/api/v1/datasets``) lists such a store with its counts since the fallback of issue 220 (before it, the store was left
+out and logged once however often it was listed; LISTED_WHILE_UNOPENABLE says which), and lists it again after it is fixed: a ``.zmetadata`` written anew with every parent's children together, or a symlink retargeted at a good store. The one
+decision that may change, whether the store is listed while it cannot be opened with its consolidated metadata (the fallback of
+issue 220 lists it), sits in LISTED_WHILE_UNOPENABLE.
 
 The store is built in tmp from the committed small fixture; no binary is committed.
 """
@@ -26,9 +26,10 @@ from annzarro.server.routes import data_routes
 
 FIXTURE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data", "fixture_small.zarr")
 
-# Whether the listing shows the store while the installed zarr cannot open it. False: a failed open leaves the store out
-# (issue 216). A fallback that opens without the consolidated metadata (issue 220) makes it True.
-LISTED_WHILE_UNOPENABLE = False
+# Whether the listing shows the store while the installed zarr cannot open its consolidated metadata. True since the fallback
+# that opens it without them (issue 220, annzarro/core/zarr_open.py); False was the state of issue 216, where the failed open
+# left the store out and logged it once.
+LISTED_WHILE_UNOPENABLE = True
 
 _META_NAMES = (".zgroup", ".zarray", ".zattrs")
 
@@ -142,14 +143,18 @@ def test_the_fixture_is_a_valid_store_that_only_the_consolidated_open_of_old_zar
     assert _opens(bad)
 
 
-def test_a_store_zarr_cannot_open_is_left_out_and_logged_once(listed):
+def test_a_store_zarr_cannot_open_with_its_consolidated_metadata_is_listed_as_the_constant_says(listed):
     client, data_dir = listed
     _needs_failing_zarr(str(data_dir / "bad.zarr"))
     with _Capture(data_routes.logger.name) as log:
         seen = [_names(client) for _ in range(3)]
     expected = ["bad.zarr", "good.zarr"] if LISTED_WHILE_UNOPENABLE else ["good.zarr"]
     assert seen == [expected] * 3
-    if not LISTED_WHILE_UNOPENABLE:
+    if LISTED_WHILE_UNOPENABLE:
+        assert not log.warnings_about("bad.zarr"), [r.getMessage() for r in log.records]
+        cells = {d["name"]: d["cells"] for d in client.get("/api/v1/datasets").get_json()}
+        assert cells["bad.zarr"] == cells["good.zarr"] == 200, cells
+    else:
         assert len(log.warnings_about("bad.zarr")) == 1, [r.getMessage() for r in log.records]
 
 
@@ -179,3 +184,46 @@ def test_a_link_retargeted_at_a_good_store_is_listed(listed):
     swap.symlink_to(data_dir / "targets_good.zarr")
     os.replace(str(swap), str(link))        # the link now points at a good store
     assert "link.zarr" in _names(client)
+
+
+def _rewrite_in_place(store):
+    """A fix written into the existing .zmetadata file: same inode, the directory's own mtime unchanged."""
+    path = os.path.join(store, ".zmetadata")
+    ino, dir_mtime = os.stat(path).st_ino, os.stat(store).st_mtime_ns
+    meta = _entries(store)
+    order = sorted(meta, key=lambda k: (_node(k).count("/"), _node(k).rpartition("/")[0]))
+    with open(path, "r+") as f:
+        f.seek(0)
+        f.write(json.dumps({"metadata": {k: meta[k] for k in order}, "zarr_consolidated_format": 1}))
+        f.truncate()
+    st = os.stat(path)
+    assert st.st_ino == ino and os.stat(store).st_mtime_ns == dir_mtime, "the rewrite must leave the inode and the directory alone"
+
+
+def test_an_in_place_rewrite_of_zmetadata_changes_the_listing_signature(tmp_path):
+    """Whatever zarr is installed: the consolidated metadata is part of what makes a store the one that was probed."""
+    store = str(tmp_path / "s.zarr")
+    shutil.copytree(FIXTURE, store)
+    _make_noncontiguous(store)
+    before = data_routes._listing_signature(store)
+    _rewrite_in_place(store)
+    assert data_routes._listing_signature(store) != before
+
+
+def test_a_listed_store_whose_consolidated_metadata_is_edited_in_place_is_read_again(listed):
+    """A store that was listed keeps its cached counts until its signature moves: an in-place edit of .zmetadata (the file the
+    consolidated open reads the arrays' shapes from) must move it, with no rename and no other file touched."""
+    client, data_dir = listed
+    good = str(data_dir / "good.zarr")
+    path = os.path.join(good, ".zmetadata")
+    before = {d["name"]: d["cells"] for d in client.get("/api/v1/datasets").get_json()}
+    assert before["good.zarr"] == 200
+    with open(path) as f:
+        text = f.read()
+    assert text.count('"shape": [200]') >= 1
+    with open(path, "r+") as f:
+        f.write(text.replace('"shape": [200]', '"shape": [150]'))      # the same length: only the mtime moves
+        f.truncate()
+    after = {d["name"]: d["cells"] for d in client.get("/api/v1/datasets").get_json()}
+    if int(zarr.__version__.split(".")[0]) >= 3:
+        assert after["good.zarr"] == 150, after

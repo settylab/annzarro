@@ -60,8 +60,9 @@ _LISTING_PROBE_FAILURES = {}
 _LISTING_RETRY_DELAY_S = 0.2
 
 # Members whose stat changes when a store is (re)written. anndata recreates
-# groups on write, so their directory mtimes move; zarr.json covers v3 stores.
-_LISTING_SIGNATURE_MEMBERS = (".zgroup", ".zattrs", "zarr.json", "obs", "var", "X")
+# groups on write, so their directory mtimes move; zarr.json covers v3 stores; .zmetadata is the
+# consolidated metadata a v2 store is opened from, and an edit in place leaves every directory alone.
+_LISTING_SIGNATURE_MEMBERS = (".zgroup", ".zattrs", ".zmetadata", "zarr.json", "obs", "var", "X")
 
 
 def _listing_signature(entry_path):
