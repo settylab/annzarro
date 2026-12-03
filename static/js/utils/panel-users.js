@@ -66,7 +66,15 @@ export function deleteNoticeText(kind, title, n = 1) {
     return { title: 'Panel deleted', message: kind === 'closed' ? `'${title}' was closed and deleted.` : `'${title}' was deleted.` };
 }
 
-/** What Undo says it did: "Restored 'Cell Plot 1'." for one panel, "Restored 3 panels." for more. */
-export function restoredText(titles) {
-    return titles.length === 1 ? `Restored '${titles[0]}'.` : `Restored ${titles.length} panels.`;
+/**
+ * What Undo says it did: "Restored 'Cell Plot 1'." for one panel, "Restored 3 panels." for more; then the panels that use it again,
+ * and the panels that were changed since and so keep their settings.
+ * @param {string[]} titles
+ * @param {{refs?: string[], changed?: string[]}} [users]
+ */
+export function restoredText(titles, { refs = [], changed = [] } = {}) {
+    const head = titles.length === 1 ? `Restored '${titles[0]}'.` : `Restored ${titles.length} panels.`;
+    const list = (a) => a.map(t => `'${t}'`).join(', ');
+    return [head, refs.length ? `${list(refs)} ${refs.length === 1 ? 'uses' : 'use'} it again.` : '',
+        changed.length ? `${list(changed)} ${changed.length === 1 ? 'was' : 'were'} changed since and ${changed.length === 1 ? 'keeps' : 'keep'} ${changed.length === 1 ? 'its' : 'their'} settings.` : ''].filter(Boolean).join(' ');
 }

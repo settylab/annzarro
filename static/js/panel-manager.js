@@ -23,6 +23,7 @@ import { dropSkeleton, panelReady } from './utils/load-progress.js';
 import { orientRange, isFlipped, autorangeValue } from './panels/plot-utilities/plot-make-helper.js';
 import { TableResolver } from './utils/table-resolver.js';
 import { attachCloseMenu } from './ui/close-menu.js';
+import { referencesTo } from './utils/panel-references.js';
 import { isSafeId, layoutWithSafeIds } from './utils/escape-html.js';
 
 const PanelManager = (function() {
@@ -1414,10 +1415,26 @@ const PanelManager = (function() {
         const config = JSON.parse(JSON.stringify(panel.getConfig()));
         delete config._closed;
         delete config.active;
-        const snapshot = { id, type: panel.getType(), title: panel.getTitle(), config, wasOpen };
+        // what named it, in which fields, as they were and as the delete left them: an Undo puts back only what the delete changed
+        const copyFields = (p, fields) => JSON.parse(JSON.stringify(Object.fromEntries(fields.map(f => [f, p.getConfig()[f] === undefined ? null : p.getConfig()[f]]))));
+        const dependants = [];
+        for (const { panelId, fields } of referencesTo(id)) {
+            const p = _panels.get(panelId);
+            if (p && typeof p.getConfig === 'function') dependants.push({ panelId, fields, before: copyFields(p, fields), after: null });
+        }
+        const snapshot = { id, type: panel.getType(), title: panel.getTitle(), config, wasOpen, dependants };
         if (wasOpen) closePanel(id);
         removePanel(id);
         updateSourcePanelSelection();
+        // what the delete left them as: a plot resets its filter a moment later (its menus refresh), so look until it differs or 2 s pass
+        const settle = (d, tries) => {
+            const p = _panels.get(d.panelId);
+            if (!p) return;
+            const now = copyFields(p, d.fields);
+            if (JSON.stringify(now) !== JSON.stringify(d.before) || tries <= 0) d.after = now;
+            else setTimeout(() => settle(d, tries - 1), 50);
+        };
+        dependants.forEach(d => settle(d, 40));
         return snapshot;
     }
 
@@ -1425,7 +1442,9 @@ const PanelManager = (function() {
      * Take a deleted panel back under its own id and title, so what names it (a plot's table filter, a score column) finds it again; an
      * open one is opened again where a reopened panel goes (its old place in the layout is not kept).
      * @param {{id: string, type: string, title: string, config: Object, wasOpen: boolean}} snapshot - from `deletePanel`
-     * @returns {boolean}
+     * Panels that named it get their references back (a plot's table filter) when the delete changed them and nothing has since;
+     * one that was changed since keeps its settings and is named in `changed`.
+     * @returns {false|{refs: string[], changed: string[]}} false when it could not be restored
      */
     function restorePanel(snapshot) {
         if (!snapshot || _panels.has(snapshot.id)) return false;
@@ -1437,7 +1456,34 @@ const PanelManager = (function() {
         TableResolver.reassess();
         updateSourcePanelSelection();
         document.dispatchEvent(new CustomEvent('annzarro:panels-changed'));
-        return true;
+        const refs = [];
+        const changed = [];
+        const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+        for (const d of snapshot.dependants || []) {
+            const p = _panels.get(d.panelId);
+            if (!p || typeof p.getConfig !== 'function') continue;
+            const now = JSON.parse(JSON.stringify(Object.fromEntries(d.fields.map(f => [f, p.getConfig()[f] === undefined ? null : p.getConfig()[f]]))));
+            if (!d.after) d.after = now;                             // undone before the delete had settled: what is there is what it left
+            if (same(now, d.before)) continue;                       // the delete left it as it was
+            if (!same(now, d.after)) { changed.push(p.getTitle()); continue; }
+            const give = p.setConfig || p.updateConfig;
+            if (typeof give === 'function') give.call(p, d.before);
+            // an open plot shows its table filter in a menu: the menu is set as a person would, which draws the plot again
+            // (the menu lists the table again a moment after the panels changed: look until it does)
+            if (d.fields.includes('tableFilter')) {
+                const sync = (tries) => {
+                    const select = document.querySelector(`.tile[data-tile-id="${CSS.escape(d.panelId)}"] select.table-filter-select`);
+                    if (!select) return;
+                    if ([...select.options].some(o => o.value === d.before.tableFilter)) {
+                        select.value = d.before.tableFilter;
+                        select.dispatchEvent(new Event('change', { bubbles: true }));
+                    } else if (tries > 0) setTimeout(() => sync(tries - 1), 50);
+                };
+                sync(40);
+            }
+            refs.push(p.getTitle());
+        }
+        return { refs, changed };
     }
 
     /**

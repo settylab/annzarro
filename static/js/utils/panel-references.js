@@ -201,6 +201,28 @@ export function usersOf(id) {  // export-unused-ok: G9a: a grouping deleted from
 }
 
 /**
+ * The panels that name `id`, and in which top-level fields of their configuration (what a delete may rewrite, which an Undo puts
+ * back). Never `id` itself; a remembered setting is no reference.
+ * @param {string} id
+ * @returns {Array<{panelId: string, fields: string[]}>}
+ */
+export function referencesTo(id) {  // export-unused-ok: Undo of a delete puts back the references of the panels that named it (X1)
+    const out = [];
+    for (const other of host.ids()) {
+        if (other === id) continue;
+        const panel = host.panel(other);
+        if (!panel) continue;
+        const fields = [];
+        for (const ref of referencesOf(panel.config, panel.type)) {
+            if (ref.id !== id || ref.remembered) continue;
+            for (const f of [].concat(ref.field || [])) if (!fields.includes(f)) fields.push(f);
+        }
+        if (fields.length) out.push({ panelId: other, fields });
+    }
+    return out;
+}
+
+/**
  * Whether naming `candidateId` as a reference of `panelId` would close a cycle (operator decision 15): true when the
  * candidate is the panel or is computed from it, at any distance, so a menu can show that option as unavailable
  * before the cycle state ever has to. The walk follows the edges the cycle state reads (`dependsOn`): a column a

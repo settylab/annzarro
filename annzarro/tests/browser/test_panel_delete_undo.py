@@ -49,8 +49,10 @@ def test_a_closed_panel_deleted_in_the_opener_comes_back_with_undo_under_its_own
     assert _notice_text(page) == [f"Restored '{title}'."], "the notice that offered Undo has gone, and Undo said what it did"
 
 
-def test_a_table_in_use_is_deleted_on_the_second_press_and_undo_brings_the_table_back_with_its_settings(page, server):  # noqa: F811
-    _open(page, server, {"cell-table-A": CLOSED["cell-table-A"], "gene-signature-S": CLOSED["gene-signature-S"]})
+FILTER = "() => { const s = document.querySelector('%s select.table-filter-select'); return [s ? s.value : null, window.PanelManager.getPanel('cell-plot-B').getConfig().tableFilter]; }" % B
+
+
+def _delete_table_in_use(page):
     button = _delete_button("cell-table-A")
     page.click(button)
     until(page, "(b) => !!document.querySelector(b + '[data-armed=\"1\"]')", button)
@@ -58,11 +60,36 @@ def test_a_table_in_use_is_deleted_on_the_second_press_and_undo_brings_the_table
     page.click(button)
     until(page, "() => !window.PanelManager.getPanel('cell-table-A')")
     page.wait_for_selector(UNDO)
+    until(page, "(f) => window.eval('(' + f + ')')()[1] === 'none'", FILTER)
+
+
+def test_a_plot_filtered_by_a_table_is_filtered_again_after_undo_with_no_reload(page, server):  # noqa: F811
+    _open(page, server, {"cell-table-A": CLOSED["cell-table-A"], "gene-signature-S": CLOSED["gene-signature-S"]})
+    assert page.evaluate(FILTER) == ["cell-table-A", "cell-table-A"]
+    page.evaluate("() => { window.__noReload = 1; }")
+    _delete_table_in_use(page)
+    assert page.evaluate(FILTER) == ["none", "none"], "the delete reset the plot's filter"
     page.click(UNDO)
     until(page, "() => !!window.PanelManager.getPanel('cell-table-A')")
+    until(page, "(f) => window.eval('(' + f + ')')().join() === 'cell-table-A,cell-table-A'", FILTER)
     back = _panels(page)["cell-table-A"]
-    assert back["open"] is False and back["config"]["searchText"] == "cell_01", "its settings are as they were"
-    assert back["config"]["columns"] == CLOSED["cell-table-A"]["columns"]
+    assert back["open"] is False and back["config"]["searchText"] == "cell_01" and back["config"]["columns"] == CLOSED["cell-table-A"]["columns"]
+    assert page.evaluate("() => window.__noReload") == 1, "no reload"
+    page.wait_for_selector(f'{B} .filter-notice[data-state="unresolved"]', timeout=20000)
+    text = _notice_text(page)[0]
+    assert text.startswith("Restored 'Table 1'.") and text.endswith("uses it again."), text
+
+
+def test_a_plot_changed_since_the_delete_keeps_its_settings_and_the_notice_says_so(page, server):  # noqa: F811
+    _open(page, server, {"cell-table-A": CLOSED["cell-table-A"], "cell-table-E": CLOSED["cell-table-E"], "gene-signature-S": CLOSED["gene-signature-S"]})
+    _delete_table_in_use(page)
+    page.evaluate("() => window.PanelManager.getPanel('cell-plot-B').setConfig({ tableFilter: 'cell-table-E' })")
+    page.click(UNDO)
+    until(page, "() => !!window.PanelManager.getPanel('cell-table-A')")
+    until(page, "() => !document.querySelector('.notification .notification-action')")
+    assert page.evaluate("() => window.PanelManager.getPanel('cell-plot-B').getConfig().tableFilter") == "cell-table-E"
+    text = _notice_text(page)[0]
+    assert text.startswith("Restored 'Table 1'.") and "was changed since and keeps its settings." in text, text
 
 
 def test_clear_closed_panels_is_one_notice_and_one_undo_for_the_whole_clear(page, server):  # noqa: F811

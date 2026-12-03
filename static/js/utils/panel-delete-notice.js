@@ -18,9 +18,10 @@ export function noticeDeleted(snapshots, kind, also = null, after = null) {
     if (!snapshots.length) return;
     const text = joinNotices([deleteNoticeText(kind, snapshots[0].title, snapshots.length), also]);
     notify(text.title, text.message, 'info', UNDO_MS, { label: 'Undo', run: () => {
-        const back = snapshots.filter(s => window.PanelManager.restorePanel(s));
-        if (!back.length) return;
+        const results = snapshots.map(s => [s, window.PanelManager.restorePanel(s)]).filter(([, r]) => r);
+        if (!results.length) return;
         if (after) after();
-        notify('Panel restored', restoredText(back.map(s => s.title)), 'info');
+        const users = { refs: results.flatMap(([, r]) => r.refs), changed: results.flatMap(([, r]) => r.changed) };
+        notify('Panel restored', restoredText(results.map(([s]) => s.title), users), 'info');
     } });
 }

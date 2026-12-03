@@ -16,6 +16,9 @@ test('the sentences of a delete and of its Undo, exactly', () => {
     assert.deepEqual(deleteNoticeText('clear', 'x', 3), { title: 'Panel deleted', message: '3 closed panels were deleted.' });
     assert.equal(restoredText(['Cell Plot 1']), "Restored 'Cell Plot 1'.");
     assert.equal(restoredText(['a', 'b', 'c']), 'Restored 3 panels.');
+    assert.equal(restoredText(['Table 1'], { refs: ['Cell Plot 1'] }), "Restored 'Table 1'. 'Cell Plot 1' uses it again.");
+    assert.equal(restoredText(['Table 1'], { changed: ['Cell Plot 1'] }), "Restored 'Table 1'. 'Cell Plot 1' was changed since and keeps its settings.");
+    assert.equal(restoredText(['T'], { refs: ['A', 'B'], changed: ['C', 'D'] }), "Restored 'T'. 'A', 'B' use it again. 'C', 'D' were changed since and keep their settings.");
 });
 
 test('a notice carries its action only when it has a run function', () => {
