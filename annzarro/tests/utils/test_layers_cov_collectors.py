@@ -489,6 +489,37 @@ def test_node_suites_get_one_record_each_with_the_lines_they_ran(tmp_path):
     assert {5, 6} <= b and not {2, 3} & b
 
 
+def test_a_failed_node_suite_is_named_with_what_it_said_and_still_has_its_record(tmp_path, capsys, monkeypatch):
+    """CI printed "368 suites, 1 failed" and nothing else (2026-12-02): the failing suite and its error are now in the output."""
+    from annzarro.tests.layers import cov_cli, cov_node
+    _write(tmp_path, {
+        "static/js/m.js": "export const x = 1;\n",
+        "annzarro/tests/js/good.test.mjs": """
+            import { test } from 'node:test';
+            import { x } from '../../../static/js/m.js';
+            test('good', () => { if (x !== 1) throw new Error('no'); });
+            """,
+        "annzarro/tests/js/bad.test.mjs": """
+            import { test } from 'node:test';
+            import assert from 'node:assert/strict';
+            test('it breaks', () => { assert.equal(1, 2, 'a message that says why'); });
+            """,
+    })
+    out = str(tmp_path / "out")
+    reports = {}
+    suites = [str(tmp_path / "annzarro/tests/js/good.test.mjs"), str(tmp_path / "annzarro/tests/js/bad.test.mjs")]
+    codes = cov_node.run_suites(suites, out, str(tmp_path), concurrency=2, reports=reports)
+    assert codes[suites[0]] == 0 and codes[suites[1]] != 0
+    assert list(reports) == [suites[1]] and "a message that says why" in reports[suites[1]]
+    assert sorted(r["test"] for r in cov_format.load_records(out)) == ["annzarro/tests/js/bad.test.mjs", "annzarro/tests/js/good.test.mjs"]
+    monkeypatch.setenv("ANNZARRO_COV_REPO", str(tmp_path))
+    capsys.readouterr()
+    assert cov_cli.main(["node", str(tmp_path / "out2")] + suites) == 1      # the command line prints the same report
+    text = capsys.readouterr().out
+    assert "FAILED " in text and "bad.test.mjs (exit" in text and "a message that says why" in text
+    assert "2 suites, 1 failed: bad.test.mjs" in text
+
+
 # ---------------------------------------------------------------- outcomes
 
 def test_outcome_mode_gives_every_test_a_record_with_its_outcome(tmp_path):

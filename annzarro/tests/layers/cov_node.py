@@ -34,8 +34,21 @@ def lines_from_v8_dir(folder, repo):
     return out
 
 
-def run_suite(suite, out, repo, node="node"):
-    """Run one ``*.test.mjs`` under V8 coverage and write its record. Returns the process return code."""
+def failure_report(output, limit=60, width=300):
+    """What a failed suite said: node's "failing tests:" section (each failure with its message and stack), else the last
+    lines of the run. Lines are cut at ``width`` characters, so one huge value cannot flood a CI log."""
+    lines = output.splitlines()
+    for i, line in enumerate(lines):
+        if "failing tests:" in line:
+            lines = lines[i:i + limit]
+            break
+    else:
+        lines = lines[-30:]
+    return "\n".join(l if len(l) <= width else l[:width] + "...(%d characters)" % len(l) for l in lines)
+
+
+def run_suite_detailed(suite, out, repo, node="node"):
+    """Run one ``*.test.mjs`` under V8 coverage and write its record. Returns ``(return code, report of the failure or "")``."""
     rel = os.path.relpath(os.path.realpath(suite) if os.path.isabs(suite) else os.path.realpath(os.path.join(repo, suite)),
                           os.path.realpath(repo)).replace(os.sep, "/")
     work = tempfile.mkdtemp(prefix="v8cov-")
@@ -43,12 +56,24 @@ def run_suite(suite, out, repo, node="node"):
         proc = subprocess.run([node, "--max-semi-space-size=64", "--test", os.path.join(repo, rel)], cwd=repo,
                               capture_output=True, env=dict(os.environ, NODE_V8_COVERAGE=work))
         cov_format.write_record(out, rel, "node-suite", js=lines_from_v8_dir(work, repo))
-        return proc.returncode
+        report = ""
+        if proc.returncode:
+            report = failure_report((proc.stdout + b"\n" + proc.stderr).decode("utf-8", "replace"))
+        return proc.returncode, report
     finally:
         shutil.rmtree(work, ignore_errors=True)
 
 
-def run_suites(suites, out, repo, concurrency=8, node="node"):
-    """``{suite: return code}``; ``concurrency`` processes at once (8 is the L1 point)."""
+def run_suite(suite, out, repo, node="node"):
+    """As ``run_suite_detailed``, the return code only."""
+    return run_suite_detailed(suite, out, repo, node)[0]
+
+
+def run_suites(suites, out, repo, concurrency=8, node="node", reports=None):
+    """``{suite: return code}``; ``concurrency`` processes at once (8 is the L1 point). ``reports``, a dict, is filled with
+    ``{suite: what the failed suite said}``."""
     with ThreadPoolExecutor(max_workers=concurrency) as pool:
-        return dict(zip(suites, pool.map(lambda s: run_suite(s, out, repo, node), suites)))
+        results = list(pool.map(lambda s: run_suite_detailed(s, out, repo, node), suites))
+    if reports is not None:
+        reports.update({s: r[1] for s, r in zip(suites, results) if r[0]})
+    return {s: r[0] for s, r in zip(suites, results)}
