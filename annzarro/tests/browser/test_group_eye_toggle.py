@@ -27,7 +27,6 @@ from annzarro.tests.browser.test_group_off_consumers import _points  # noqa: E40
 from annzarro.tests.browser.test_memory_guard import until  # noqa: E402
 
 NK = {"name": "NK cell", "key": ["c:NK cell"], "off": True}
-PLASMA_OFF = {"name": "Plasmablast", "key": ["c:Plasmablast"], "off": True}
 EYE = ".cgg-eye"
 
 
@@ -43,8 +42,11 @@ SEEN = """([s, n]) => { const r = [...document.querySelectorAll(s + ' .cgg-row')
     return !!r && getComputedStyle(r.querySelector('.cgg-eye')).opacity === '1'; }"""
 
 
-def _off_entry(page):
-    return [o for o in (_recipe(page).get("groupOverrides") or []) if o.get("off")]
+def _off_keys(page):
+    """The groups that are off by their own switch: the keys of an `except` list (0.8.3 stores the switch in recipe.visible)."""
+    visible = _recipe(page).get("visible") or {}
+    assert not visible or visible["mode"] == "except", visible
+    return visible.get("keys", [])
 
 
 def _away(page):
@@ -58,8 +60,9 @@ def test_a_click_turns_the_group_off_and_on_with_one_undo_step_each_and_asks_the
     cells = page.inner_text(f"{_row('NK cell')} .cgg-cells")
     page.hover(_row("NK cell"))
     page.click(_eye("NK cell"))
-    until(page, "(id) => (window.PanelManager.getPanel(id).getRecipe().groupOverrides || []).length === 1", GA)
-    assert _recipe(page)["groupOverrides"] == [{"name": "NK cell", "key": ["c:NK cell"], "off": True}]
+    until(page, "(id) => !!window.PanelManager.getPanel(id).getRecipe().visible", GA)
+    assert _recipe(page)["visible"] == {"mode": "except", "keys": [["c:NK cell"]]}
+    assert not _recipe(page).get("groupOverrides"), "no entry is made: being off is not custom"
     row = _row("NK cell")
     assert "cgg-row--off" in page.get_attribute(row, "class")
     assert _message(page).startswith("Turned off NK cell. Its 200 cells are left out of plots, counts and every rest.")
@@ -70,13 +73,13 @@ def test_a_click_turns_the_group_off_and_on_with_one_undo_step_each_and_asks_the
     until(page, HAS_FOCUS_EYE, "NK cell")                      # the focus follows the toggled row onto its eye
     waits.expect_stays(lambda: len(page.calls) == asked, "turning a group off asks the server for nothing", page=page, seconds=0.8)
     page.click(_eye("NK cell"))
-    until(page, "(id) => !(window.PanelManager.getPanel(id).getRecipe().groupOverrides || []).some((o) => o.off)", GA)
+    until(page, "(id) => !window.PanelManager.getPanel(id).getRecipe().visible", GA)
     assert _message(page).startswith("Turned on NK cell.")
     assert _undo(page) == undo + 2
     assert page.get_attribute(_eye("NK cell"), "aria-pressed") == "true"
     waits.expect_stays(lambda: len(page.calls) == asked, "turning a group on asks the server for nothing", page=page, seconds=0.8)
     page.click(f"{A} .cgrp-message__undo")           # the message's own undo takes the last step back
-    until(page, "(id) => (window.PanelManager.getPanel(id).getRecipe().groupOverrides || []).some((o) => o.off)", GA)
+    until(page, "(id) => !!window.PanelManager.getPanel(id).getRecipe().visible", GA)
 
 
 HAS_FOCUS_EYE = """(name) => { const r = [...document.querySelectorAll('.tile[data-tile-id="cell-grouping-A"] .cgg-row')].find((x) => x.querySelector('.cgg-name').textContent === name);
@@ -156,7 +159,7 @@ def test_a_group_off_by_its_own_switch_and_by_another_grouping_turns_its_own_off
     until(page, "(s) => document.querySelector(s + ' .cgrp-message').textContent.includes('still off')", A)
     assert _message(page).startswith("Turned on NK cell here. It is still off in 'Cell types'. Turn it on there.")
     assert _undo(page) == undo + 1
-    assert not [o for o in (_recipe(page).get("groupOverrides") or []) if o.get("off")]
+    assert not _recipe(page).get("visible"), "the own switch is gone"
     assert "cgg-row--off" in page.get_attribute(_row("NK cell"), "class"), "still off"
     assert page.get_attribute(_eye("NK cell"), "aria-disabled") == "true"
 
@@ -179,8 +182,9 @@ def test_a_group_with_0_cells_turns_off_and_the_message_says_it_stays_off(page):
     _start(page, groupOverrides=[{"name": "Plasmablast", "key": ["c:Plasmablast"]}])
     page.hover(_row("Plasmablast"))
     page.click(_eye("Plasmablast"))
-    until(page, "(id) => (window.PanelManager.getPanel(id).getRecipe().groupOverrides || []).some((o) => o.off)", GA)
-    assert _off_entry(page) == [PLASMA_OFF]
+    until(page, "(id) => !!window.PanelManager.getPanel(id).getRecipe().visible", GA)
+    assert _off_keys(page) == [["c:Plasmablast"]]
+    assert _recipe(page)["groupOverrides"] == [{"name": "Plasmablast", "key": ["c:Plasmablast"]}], "its entry, which keeps the empty group listed, stays"
     assert _message(page).startswith("Turned off Plasmablast. It has no cells now and stays off when it has cells again.")
 
 
@@ -193,21 +197,21 @@ def test_e_on_a_focused_row_toggles_it_and_the_row_keeps_the_focus_and_the_eye_t
     tiles = page.evaluate("() => document.querySelectorAll('.tile').length")
     page.evaluate("() => { window.__seen = []; document.addEventListener('keydown', (e) => window.__seen.push([e.key, e.defaultPrevented]), false); }")
     page.keyboard.press("e")
-    until(page, "(id) => (window.PanelManager.getPanel(id).getRecipe().groupOverrides || []).some((o) => o.off)", GA)
+    until(page, "(id) => !!window.PanelManager.getPanel(id).getRecipe().visible", GA)
     assert _undo(page) == undo + 1 and _names(page) == names
     # the row's handler takes the key: no global shortcut (split, close, ...) sees it, and the panel is still there
     assert page.evaluate("() => window.__seen") == [], "the key does not reach the document"
     assert page.evaluate("() => document.querySelectorAll('.tile').length") == tiles
     until(page, HAS_FOCUS, [A, "NK cell"])
     page.keyboard.press("e")
-    until(page, "(id) => !(window.PanelManager.getPanel(id).getRecipe().groupOverrides || []).some((o) => o.off)", GA)
+    until(page, "(id) => !window.PanelManager.getPanel(id).getRecipe().visible", GA)
     until(page, HAS_FOCUS, [A, "NK cell"])
     # with the focus on the eye (after a click) Space is the button's own
     page.hover(_row("T cell"))
     page.click(_eye("T cell"))
     until(page, HAS_FOCUS_EYE, "T cell")
     page.keyboard.press("Space")
-    until(page, "(id) => !(window.PanelManager.getPanel(id).getRecipe().groupOverrides || []).some((o) => o.off)", GA)
+    until(page, "(id) => !window.PanelManager.getPanel(id).getRecipe().visible", GA)
     until(page, HAS_FOCUS_EYE, "T cell")
 
 
@@ -243,7 +247,7 @@ def test_the_eye_toggles_while_the_search_filters_and_the_row_stays_listed(page)
     until(page, "(s) => document.querySelectorAll(s + ' .cgg-row').length === 1", A)
     page.hover(_row("NK cell"))
     page.click(_eye("NK cell"))
-    until(page, "(id) => (window.PanelManager.getPanel(id).getRecipe().groupOverrides || []).some((o) => o.off)", GA)
+    until(page, "(id) => !!window.PanelManager.getPanel(id).getRecipe().visible", GA)
     assert _names(page) == ["NK cell"]
 
 
@@ -256,7 +260,7 @@ def test_with_no_hover_the_eye_is_always_shown_and_a_tap_toggles_it(page, served
         _start(touch)
         assert _opacity(touch, "T cell") == "1"
         touch.tap(_eye("T cell"))
-        until(touch, "(id) => (window.PanelManager.getPanel(id).getRecipe().groupOverrides || []).some((o) => o.off)", GA)
+        until(touch, "(id) => !!window.PanelManager.getPanel(id).getRecipe().visible", GA)
     finally:
         ctx.close()
 
@@ -289,7 +293,7 @@ def test_in_a_large_grouping_a_toggle_keeps_the_scroll_the_focus_and_is_one_undo
     # the eye
     page.hover(_row(name))
     page.click(_eye(name))
-    until(page, "(id) => (window.PanelManager.getPanel(id).getRecipe().groupOverrides || []).some((o) => o.off)", GA)
+    until(page, "(id) => !!window.PanelManager.getPanel(id).getRecipe().visible", GA)
     until(page, HAS_FOCUS_EYE, name)
     assert page.evaluate(SCROLL, A) == top, "the scroll position is kept"
     assert _undo(page) == undo + 1
@@ -297,7 +301,7 @@ def test_in_a_large_grouping_a_toggle_keeps_the_scroll_the_focus_and_is_one_undo
     # E on the row
     page.evaluate("([s, n]) => [...document.querySelectorAll(s + ' .cgg-row')].find((r) => r.querySelector('.cgg-name').textContent === n).focus()", [A, name])
     page.keyboard.press("e")
-    until(page, "(id) => !(window.PanelManager.getPanel(id).getRecipe().groupOverrides || []).some((o) => o.off)", GA)
+    until(page, "(id) => !window.PanelManager.getPanel(id).getRecipe().visible", GA)
     until(page, HAS_FOCUS, [A, name])
     assert page.evaluate(SCROLL, A) == top
     assert _undo(page) == undo + 2

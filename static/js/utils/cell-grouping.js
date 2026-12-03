@@ -30,6 +30,7 @@ import { normalizeBinning, effectiveBinning, levelLabels } from './binning.js';
 import { RESERVED, parseLevelId } from './level-id.js';
 import { groupOverridesOf } from './group-overrides.js';
 import { normalizeOrder, normalizeFactorOrder, overrideKeyFields, keyText } from './order-schema.js';
+import { normalizeVisible, withMigratedOff } from './group-visible.js';
 import { isColourString } from './uns-palette.js';
 import { stableStringify } from './url-history.js';
 import { limit } from './limits.js';
@@ -62,7 +63,7 @@ const DEFAULT_SMALL = Object.freeze({ threshold: 10, mode: 'keep' });
 const DEFAULT_SEPARATOR = ' | ';
 const SOURCE_FIELDS = ['type', 'key', 'column', 'layer'];
 const PARTITIONING_FIELDS = ['source', 'levels', 'rest', 'labels', 'binning', 'colors'];
-const GROUPING_FIELDS = ['version', 'partitionings', 'separator', 'small', 'offered', 'layers', 'detect_above', 'clip', 'colors', 'groupOverrides', 'order'];
+const GROUPING_FIELDS = ['version', 'partitionings', 'separator', 'small', 'offered', 'layers', 'detect_above', 'clip', 'colors', 'groupOverrides', 'order', 'visible'];
 const GROUP_OVERRIDE_FIELDS = ['name', 'label', 'color', 'key', 'off', 'keep'];     // `keep` is known so it is never copied on: read, never written
 
 const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -84,14 +85,15 @@ function colourMap(raw, bad, field) {
 }
 
 /**
- * `groupOverrides` in its stored form (decision 38, 0.8.2): entries `{name, label?, color?, key?, off?}` with a non-empty name, a
- * string label, a valid colour, the `key` of the group the entry was set on and `off: true` (the group is turned off: a display
- * fact, never in the hash; `false` is the same as absent); unknown fields kept. An entry with a key is
+ * `groupOverrides` in its stored form (decision 38, 0.8.2): entries `{name, label?, color?, key?}` with a non-empty name, a
+ * string label, a valid colour and the `key` of the group the entry was set on; unknown fields kept. 0.8.2 also stored
+ * `off: true` here (the group is turned off); it is read, its key is given to `offKeys` (it moves to `recipe.visible`, 0.8.3) and
+ * the entry is returned without it. An entry with a key is
  * valid whatever else it holds (a custom group); one with neither key, label nor colour is dropped. One entry per key (the
  * last one given wins) and, for entries with no key, one per name. `keep`, written by an earlier 0.8.2 build, is accepted
  * without a report and not returned. Null when none is left.
  */
-function normalizeGroupOverrides(raw, bad) {
+function normalizeGroupOverrides(raw, bad, offKeys = []) {
     if (!Array.isArray(raw)) {
         bad('groupOverrides', 'bad_group_overrides');
         return null;
@@ -113,7 +115,8 @@ function normalizeGroupOverrides(raw, bad) {
         }
         const fields = overrideKeyFields(entry, bad);
         if (fields.key) out.key = fields.key;
-        if (fields.off && fields.key) out.off = true;
+        // 0.8.2 stored a group's switch here: it moves to `visible` (the caller), the entry stays and loses it
+        if (fields.off && fields.key) offKeys.push(fields.key);
         else if (fields.off) bad('groupOverrides.off', 'bad_group_overrides');      // a switch is found by its key
         unknownFields(entry, GROUP_OVERRIDE_FIELDS, out);
         const id = out.key ? `k${keyText(out.key)}` : `n${out.name}`;
@@ -317,10 +320,14 @@ export function normalizeGrouping(raw) {
         const colors = normalizeColors(raw.colors, bad, 'colors', true);
         if (colors) out.colors = colors;
     }
+    const offKeys = [];
     if (raw.groupOverrides !== undefined) {
-        const overrides = normalizeGroupOverrides(raw.groupOverrides, bad);
+        const overrides = normalizeGroupOverrides(raw.groupOverrides, bad, offKeys);
         if (overrides) out.groupOverrides = overrides;
     }
+    // which groups are shown (0.8.3): the stored field, and the switches an older link kept in the entries
+    const visible = withMigratedOff(raw.visible !== undefined ? normalizeVisible(raw.visible, bad) : null, offKeys);
+    if (visible) out.visible = visible;
     if (raw.order !== undefined) {
         const order = normalizeOrder(raw.order, bad);
         if (order) out.order = order;

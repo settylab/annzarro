@@ -32,7 +32,9 @@ def _open(page, served, count, entries=()):
 
 
 def _toggle(page, entries):
-    page.evaluate("([id, entries]) => window.PanelManager.getPanel(id).updateConfig({ groupOverrides: entries.length ? entries : undefined })", [GA, entries])
+    """The groups turned off, as the grouping's menu writes them: an except list in `visible` (`entries` are in the 0.8.2 seed form)."""
+    keys = [e["key"] for e in entries if e.get("off")]
+    page.evaluate("([id, keys]) => window.PanelManager.getPanel(id).updateConfig({ visible: keys.length ? { mode: 'except', keys } : undefined })", [GA, keys])
 
 
 def _strip(page):

@@ -36,7 +36,7 @@ import { noDatasetScreenHtml } from '../utils/no-dataset-screen.js';
 import { syncControlsWithDataset } from '../utils/controls-visibility.js';
 import { UndoStack } from '../utils/gene-signature.js';
 import { normalizeGrouping, defaultLabelMaps, sourceName } from '../utils/cell-grouping.js';
-import { storedOrder, orderFromPlot, convertKeys, settleStoredOrder } from '../utils/grouping-order.js';
+import { storedOrder, orderFromPlot, convertKeys, settleStoredOrder, withoutInertEntries } from '../utils/grouping-order.js';
 import { sourceList as scoreSources, noteDatasetLayers, scorePairMenus, scorePairAfter, scoreStartPair } from '../utils/score-source.js';
 import { bindPairSelects } from '../utils/pair-selects.js';
 import { createMethodMenu } from '../ui/method-menu.js';
@@ -1139,11 +1139,23 @@ const factorBody = (p) => stableStringify({ source: p.source, levels: p.levels |
             const before = _recipe;
             const looped = !!cycleIds(_id);
             _undo.push(label, [JSON.stringify(before)]);
-            _recipe = normalizeGrouping(dropRetired(next)).recipe;
+            _recipe = normalizeGrouping(withoutInert(dropRetired(next))).recipe;
             const step = _undo.peek();
             if (step) step.closesLoop = !looped && !!cycleIds(_id);
             _message = { text: said, undo: !!said };
             changed();
+        }
+
+        /**
+         * The recipe of an edit without the entries that hold nothing (a 0.8.2 entry that only kept a switch, on a group that exists
+         * without it): they set nothing, yet count as saved groups against the limit and travel in every link. Dropped with the next
+         * edit, once the data is loaded to say which groups exist; Undo brings them back with the rest of the step.
+         */
+        function withoutInert(next) {
+            if (!Array.isArray(next.groupOverrides) || !next.groupOverrides.length) return next;
+            const s = shown();
+            const ord = s ? groupSources().sources.orderOf(_id, s.reply) : null;
+            return ord ? withoutInertEntries(next, ord) : next;
         }
 
         /**

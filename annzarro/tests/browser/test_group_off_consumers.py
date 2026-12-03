@@ -28,9 +28,11 @@ OFF = {"name": "NK cell", "key": ["c:NK cell"], "off": True}
 
 
 def _set_overrides(page, entries):
-    """What the grouping's menu does: the entries of `groupOverrides` set on the panel (an edit of display fields)."""
-    page.evaluate("""([id, entries]) => { const p = window.PanelManager.getPanel(id);
-        p.updateConfig({ groupOverrides: entries.length ? entries : undefined }); }""", [GA, entries])
+    """What the grouping's menu does: the groups turned off, as `visible` (an except list) set on the panel (an edit of display fields).
+    `entries` are the groups that are off, in the form the 0.8.2 seeds have."""
+    keys = [e["key"] for e in entries if e.get("off")]
+    page.evaluate("""([id, keys]) => { const p = window.PanelManager.getPanel(id);
+        p.updateConfig({ visible: keys.length ? { mode: 'except', keys } : undefined }); }""", [GA, keys])
 
 
 def _names(page):
@@ -101,7 +103,7 @@ def test_a_gene_plot_holding_a_group_that_is_off_says_so_asks_for_nothing_and_dr
     members = [m[1] for m in gs._members(page)]
     assert "NK cell" not in members and "NK cell (turned off)" in members, members
     assert [m for m in gs._members(page) if m[1] == "NK cell (turned off)"][0][2] is True, "marked, and not a choice"
-    page.evaluate("([id]) => window.PanelManager.getPanel(id).updateConfig({ groupOverrides: undefined })", [gs.GA])
+    page.evaluate("([id]) => window.PanelManager.getPanel(id).updateConfig({ visible: undefined })", [gs.GA])
     until(page, "(t) => !document.querySelector(t + ' .score-notice')", gs.C, timeout=60)
     gs._wait_colours(page, 40)
     assert gs._genes(page), "turned on: drawn, with one request for the group"

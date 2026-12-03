@@ -47,8 +47,8 @@ def _off(*names):
 
 
 def _set_off(page, names):
-    entries = [{"name": n, "key": [f"c:{n}"], "off": True} for n in names]
-    page.evaluate("""([id, entries]) => { window.PanelManager.getPanel(id).updateConfig({ groupOverrides: entries.length ? entries : undefined }); }""", [GA, entries])
+    keys = [[f"c:{n}"] for n in names]       # the groups turned off, as the grouping's menu writes them: an except list in `visible`
+    page.evaluate("""([id, keys]) => { window.PanelManager.getPanel(id).updateConfig({ visible: keys.length ? { mode: 'except', keys } : undefined }); }""", [GA, keys])
 
 
 def _plain(call, key):

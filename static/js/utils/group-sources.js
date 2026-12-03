@@ -489,6 +489,8 @@ export function createGroupSources({ store, host, context, genesStore = null, li
         if (live.groupOverrides === undefined) delete out.groupOverrides; else out.groupOverrides = live.groupOverrides;
         // the order of the groups is a display field too (0.8.2): an edit of it is no request
         if (live.order === undefined) delete out.order; else out.order = live.order;
+        // and so is which groups are shown (0.8.3)
+        if (live.visible === undefined) delete out.visible; else out.visible = live.visible;
         return out;
     }
 
