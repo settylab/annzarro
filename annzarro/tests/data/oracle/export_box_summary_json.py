@@ -11,7 +11,7 @@ For each case the file holds the values (NaN as null), ``hist`` (``numpy.histogr
 min -0.5 to max +0.5, as numpy does), ``low`` and ``high`` (the 20 lowest ascending and the 20 highest descending, null where a box has
 fewer), and for each whisker rule (``tukey``: 1.5 x IQR, matplotlib's rule;
 ``range``: min to max) the record: ``n`` values with a finite value, ``n_no_value``, ``n_zero``, ``min``, ``lower``, ``q1``,
-``median``, ``q3``, ``upper``, ``max``, ``mean``, ``sd`` (sample, ddof 1; null for n < 2), ``n_below`` and ``n_above`` (the values beyond
+``median``, ``q3``, ``upper``, ``max``, ``mean``, ``sd`` (population, ddof 0; 0 for n = 1, null for n = 0), ``n_below`` and ``n_above`` (the values beyond
 the whiskers). The file is compact, to stay inside the oracle folder's size budget.
 Quartiles are numpy's default (linear) quantiles; the script asserts they equal matplotlib's.
 """
@@ -72,7 +72,7 @@ def record(values, whisker):
         lower, upper = lo, hi
     out.update({
         "min": lo, "lower": lower, "q1": q1, "median": med, "q3": q3, "upper": upper, "max": hi,
-        "mean": float(finite.mean()), "sd": float(finite.std(ddof=1)) if finite.size > 1 else nan,
+        "mean": float(finite.mean()), "sd": float(finite.std(ddof=0)),
         "n_below": int(np.sum(finite < lower)), "n_above": int(np.sum(finite > upper)),
     })
     return out

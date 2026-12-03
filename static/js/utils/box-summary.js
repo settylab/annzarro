@@ -8,7 +8,7 @@
  *   n, nNoValue, nZero          the values with a value, those without (NaN, null, infinite: left out and counted), the zeros
  *   min, lower, q1, median, q3, upper, max, mean, sd
  *                               quartiles are numpy's default (linear) quantiles; `lower` and `upper` are the whisker ends;
- *                               `sd` is the sample SD (ddof 1), NaN for fewer than two values
+ *                               `sd` is the population SD (divides by n, as everywhere in the app), 0 for one value
  *   nBelow, nAbove              the values beyond the whiskers
  *   hist                        numpy.histogram of the values, `bins` equal bins from min to max (a box of one distinct
  *                               value over min - 0.5 to max + 0.5, as numpy does)
@@ -127,12 +127,9 @@ export function summarize(values, { whisker = 1.5, extremes = EXTREMES, bins = B
         else if (v > upper) nAbove++;
     }
     const mean = sum / n;
-    let sd = NaN;
-    if (n > 1) {
-        let ss = 0;
-        for (let i = 0; i < n; i++) ss += (sorted[i] - mean) * (sorted[i] - mean);
-        sd = Math.sqrt(ss / (n - 1));
-    }
+    let ss = 0;
+    for (let i = 0; i < n; i++) ss += (sorted[i] - mean) * (sorted[i] - mean);
+    const sd = Math.sqrt(ss / n);
     const low = new Float64Array(extremes).fill(NaN);
     const high = new Float64Array(extremes).fill(NaN);
     for (let k = 0; k < Math.min(extremes, n); k++) {

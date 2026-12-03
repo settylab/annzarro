@@ -94,5 +94,5 @@ Each has its own consumer test:
 
 The record of a box (quartiles, whiskers, counts, the 256-bin histogram, the extremes) for 15 cases (histogram and extremes once per case), under Tukey's whiskers (matplotlib's
 `boxplot_stats`) and `range`. numpy 2.5.5 and matplotlib 3.11.2, recorded in the file (the script refuses other versions); it needs no
-scanpy and is not in `VERSIONS.json`. `sd` is the sample SD (ddof 1), null for fewer than two values. The browser's `utils/box-summary.js`
+scanpy and is not in `VERSIONS.json`. `sd` is the population SD (ddof 0, as everywhere in the app), 0 for one value, null for none. The browser's `utils/box-summary.js`
 and the server's boxes (A5, A7a) are both held to it (`--check` says whether the file is stale).

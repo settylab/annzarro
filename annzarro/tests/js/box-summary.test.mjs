@@ -55,6 +55,7 @@ test('values with no value (NaN, null, infinite) are left out and counted, never
     const none = B.summarize([NaN, null]);
     assert.equal(none.n, 0);
     assert.ok(Number.isNaN(none.median) && Number.isNaN(none.sd) && none.nNoValue === 2);
+    assert.equal(B.summarize([4]).sd, 0, 'one value: SD 0');
     assert.equal(none.hist.reduce((a, b) => a + b, 0), 0);
 });
 
@@ -178,4 +179,10 @@ test('boxesOf and summarize agree: the same values give the same record whicheve
     const direct = B.summarize([10, 20, 30, 40]);
     assert.deepEqual(Array.from(boxes[1].record.hist), Array.from(direct.hist));
     assert.equal(boxes[1].record.q3, direct.q3);
+});
+
+test('the SD is the population SD (divides by n), as the rest of the app has it', () => {
+    const r = B.summarize([1, 2, 3, 4]);
+    close(r.sd, Math.sqrt(1.25), 'sd');
+    assert.equal(B.summarize([7, 7, 7]).sd, 0);
 });
