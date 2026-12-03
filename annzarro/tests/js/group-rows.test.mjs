@@ -339,8 +339,8 @@ test('eyeState: on, off by its own switch, off by another grouping only, both, t
 test('the eye\'s strings, exactly', async () => {
     const { VOCABULARY: V } = await import('../../../static/js/utils/vocabulary.js');
     assert.equal(V.order.off.eye.label('NK cell'), 'Show NK cell in plots');
-    assert.equal(V.order.off.eye.titleOn('NK cell'), 'Turn off NK cell: leave it out of every plot that uses the grouping (E)');
-    assert.equal(V.order.off.eye.titleOff('NK cell'), 'Turn on NK cell (E)');
+    assert.equal(V.order.off.eye.titleOn('NK cell'), 'Turn off NK cell: leave it out of every plot that uses the grouping (E). Alt+click shows only this group.');
+    assert.equal(V.order.off.eye.titleOff('NK cell'), 'Turn on NK cell (E). Alt+click shows only this group.');
     assert.equal(V.order.off.said.offEmpty('Plasmablast'), 'Turned off Plasmablast. It has no cells now and stays off when it has cells again.');
     assert.equal(V.order.off.said.onStill('NK cell', ['Cell types']), "Turned on NK cell here. It is still off in 'Cell types'. Turn it on there.");
     assert.equal(V.order.off.said.onStill('NK cell', ['A', 'B']), "Turned on NK cell here. It is still off in 'A', 'B'. Turn it on there.");

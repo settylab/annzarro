@@ -200,6 +200,14 @@ its cells are not drawn, not counted, in no denominator and in no rest. The cell
 group stays in the list, muted, with an eye mark, its cells and an empty **Share**. Turning a group off does not make it
 custom (only a name, a colour, a place or Freeze does), asks the server for nothing, and is one step that **Undo** takes back.
 
+**Show only this group** turns every other group off at once: **Alt+click** on the group's eye (**Option+click** on a Mac), **Shift+E**
+on its row, or **Show only this group** in the row's **⋯** menu. On the one group that is on, the same actions read **Show all groups**
+and turn every group on. The collected small group stays on (Settings, Small groups controls it). The panel stores whichever is
+shorter, the groups that are off or the groups that are on, so a grouping of thousands of groups with one shown stays small in a share
+link. A group that appears later (another subset, another dataset) starts off while the stored list names the groups that are on, and on
+while it names the groups that are off; the click that changes the list says so, and the status line adds "new groups start off". A
+group that is off in another grouping stays off there.
+
 What each place does with a group that is off:
 
 | Where | What happens |
