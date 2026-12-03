@@ -20,10 +20,12 @@ const WHISKER = 1.5;
  * @param {number} input.threshold - the grouping's expression threshold, for a statistic with none of its own
  * @param {'gene_groups'|'group_genes'} input.boxes
  * @param {string} input.scaling - cell-gene-model.js SCALINGS
- * @returns {{features: Object[], rows: Object[], statistic: Object, boxes: string, scaling: string, bins: number, extremes: number,
+ * @param {number|null} [input.clip] - the grouping's clip of a z-score mean (descriptive: the wires carry it)
+ * @param {string[][]} [input.off] - the keys of the groups turned off, as the grouping's reply names them (`groups[i].key`): left out of every statistic
+ * @returns {{features: Object[], rows: Object[], statistic: Object, boxes: string, scaling: string, groups_off: string[][], bins: number, extremes: number,
  *   whisker: number, key: string}} `key` names the request without the grouping
  */
-export function groupBoxesRequest({ plan, color, threshold, boxes, scaling }) {
+export function groupBoxesRequest({ plan, color, threshold, clip = null, boxes, scaling, off = [] }) {
     const ids = new Map(plan.features.map((f, i) => [f.key, `f${i}`]));
     const features = plan.features.map((f) => ({ id: ids.get(f.key), ...f.wire }));
     const rows = plan.rows.map((row) => {
@@ -35,9 +37,10 @@ export function groupBoxesRequest({ plan, color, threshold, boxes, scaling }) {
         return { section: row.section, kind: 'set', feature: ids.get(c.key) };
     });
     const own = typeof color.detect_above === 'number' ? color.detect_above : threshold;
-    const statistic = color.stat === 'count' ? { stat: 'count' } : { stat: color.stat, layer: color.layer || 'X', detect_above: own };
-    const request = { features, rows, statistic, boxes, scaling, bins: BINS, extremes: EXTREMES, whisker: WHISKER };
-    return { ...request, key: stableStringify(['boxes', 'groups', plan.features.map((f) => f.key), rows, statistic, boxes, scaling]) };
+    const statistic = color.stat === 'count' ? { stat: 'count' }
+        : { stat: color.stat, layer: color.layer || 'X', detect_above: own, ...(color.stat === 'zscore_mean' && typeof clip === 'number' ? { clip } : {}) };
+    const request = { features, rows, statistic, boxes, scaling, groups_off: off, bins: BINS, extremes: EXTREMES, whisker: WHISKER };
+    return { ...request, key: stableStringify(['boxes', 'groups', plan.features.map((f) => f.key), rows, statistic, boxes, scaling, off]) };
 }
 
 /**
@@ -49,6 +52,7 @@ export function boxesOverGroups(grouping, boxes) {
     const body = { shape: 'boxes', over: 'groups', partitionings: grouping.partitionings, small: grouping.small, subset: grouping.subset,
         features: boxes.features, rows: boxes.rows, boxes: boxes.boxes, statistic: boxes.statistic, scaling: boxes.scaling,
         bins: boxes.bins, extremes: boxes.extremes, whisker: boxes.whisker };
+    if (boxes.groups_off && boxes.groups_off.length) body.groups_off = boxes.groups_off;
     if (grouping.sets) body.sets = grouping.sets;
     return body;
 }

@@ -10,7 +10,6 @@ with the release after it. Older releases are listed on
 
 - **Box and Violin draw plots that Dots and Heatmap refuse as too large.** Above the matrix limit the server makes the boxes from the groups' moments, so a plot of thousands of genes or groups draws as boxes with the same numbers as a small one; a box per group is no longer bounded by the genes of a section, but by `box_values` (groups × rows), and over it the plot says so and offers to show a section as one row or to remove one. In that tier a change of the statistic, the layer or Scale reads again, and Cluster and Points: All values are greyed with their reason.
 
-||||||| d70d2b3d
 - **The Cell Grouping's Palette in Settings is shown for every grouping and is never disabled.** It changes the palette that colours the groups now: the factor's for one factor or a grouping coloured by a factor, the grouping's own otherwise. Walking its list previews each palette on every panel that draws the grouping (Escape restores, Enter is one undo step), and a note counts the groups that keep a colour saved by hand, with a Reset group colors link.
 
 - **The sets of a Venn and an UpSet take the default palette's colours, and keep them when an earlier set is removed.** The first seven sets are as before and the eighth is now navy (it was black). Removing a set no longer moves the colours of the sets after it.

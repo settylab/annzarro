@@ -59,6 +59,12 @@ def _hovers(page):
     return page.evaluate("(s) => { const t = document.querySelector(s + ' .cgene-plot').data.find((d) => d.name === 'boxes'); return t.hovertext; }", TP)
 
 
+def _same(hovers):
+    """The hovers with a mean of a z-score (zero up to rounding) read as 0: the two tiers sum in another order."""
+    import re
+    return [re.sub(r"Mean -?\d\.\d+e-1\d", "Mean 0", h) for h in hovers]
+
+
 def _state(page):
     return page.evaluate("(s) => document.querySelector(s + ' .cgene-panel').dataset.state", TP)
 
@@ -135,8 +141,7 @@ def test_a_box_per_group_is_drawn_by_the_server_and_the_link_reopens_it(page, se
 def test_over_box_values_the_notice_names_the_count_and_each_way_out_draws(page, served_small_box_values):
     _open_plot(page, served_small_box_values, boxes="group_genes")
     until(page, "(s) => document.querySelector(s + ' .cgene-panel').dataset.state === 'toolarge'", TP, timeout=60)
-    text = page.inner_text(f"{TP} .score-notice")
-    assert "Each group's box would hold 36 values in all; the limit is 20." in text, text
+    until(page, "(s) => { const e = document.querySelector(s + ' .score-notice'); return !!e && e.textContent.includes(\"Each group's box would hold 36 values in all; the limit is 20.\"); }", TP, timeout=30)
     labels = page.evaluate("(s) => [...document.querySelectorAll(s + ' .score-notice .ps-action')].map((b) => b.textContent.trim())", TP)
     assert any(l.startswith("Show ") and "as one row" in l for l in labels), labels
     page.click(f"{TP} .score-notice [data-ps-action='cgene-way-one-row']")
@@ -158,3 +163,40 @@ def test_genes_per_section_bounds_a_box_per_gene_and_not_a_box_per_group(page, s
     assert _state(page) == "ready", "a box per group holds as many genes as its section has"
     _open_plot(page, served_few_genes, boxes="gene_groups")
     until(page, "(s) => (document.querySelector(s + ' .cgene-sections') || { textContent: '' }).textContent.includes('a section shows up to 3')", TP, timeout=60)
+
+
+GA = "cell-grouping-A"
+OFF_NK = {"name": "NK cell", "key": ["c:NK cell"], "off": True}
+
+
+def _open_off(page, served, **kw):
+    grouping = {"id": GA, "title": "Grouping 1", "version": 1, "partitionings": [{"source": {"type": "obs", "key": "cell_type"}}], "groupOverrides": [OFF_NK]}
+    config = _plot(cellAxis={"type": "cell-group", "key": GA}, sections=[{"source": S1, "rows": "genes"}], mode="box", **kw)
+    _open(page, served, {P: config, S1: _sig(S1, "Markers", GENE_SET), GA: grouping}, open_ids=(P, S1, GA))
+
+
+@pytest.mark.parametrize("boxes,scale", [("gene_groups", "z_groups"), ("group_genes", "none")])
+def test_a_group_that_is_off_is_in_no_box_in_either_tier(page, served, served_small_matrix, boxes, scale):
+    _open_off(page, served, boxes=boxes, scale=scale)
+    until(page, BOXES, TP, timeout=60)
+    in_browser = _hovers(page)
+    before = len(page.calls)
+    _open_off(page, served_small_matrix, boxes=boxes, scale=scale)
+    until(page, BOXES, TP, timeout=60)
+    assert _same(_hovers(page)) == _same(in_browser), "the server leaves the group out as the matrix does"
+    sent = [c for c in page.calls[before:] if c.get("shape") == "boxes"]
+    assert len(sent) == 1 and sent[0]["groups_off"] == [["c:NK cell"]], sent
+    if boxes == "group_genes":
+        assert len(in_browser) == 5, "five groups are on"
+
+
+def test_turning_a_group_off_in_the_servers_tier_asks_again_without_it(page, served_small_matrix):
+    grouping = {"id": GA, "title": "Grouping 1", "version": 1, "partitionings": [{"source": {"type": "obs", "key": "cell_type"}}]}
+    config = _plot(cellAxis={"type": "cell-group", "key": GA}, sections=[{"source": S1, "rows": "genes"}], mode="box", boxes="group_genes")
+    _open(page, served_small_matrix, {P: config, S1: _sig(S1, "Markers", GENE_SET), GA: grouping}, open_ids=(P, S1, GA))
+    until(page, BOXES, TP, timeout=60)
+    assert len(_hovers(page)) == 6
+    page.evaluate("(id) => window.PanelManager.getPanel(id).updateConfig({ visible: { mode: 'except', keys: [['c:NK cell']] } })", GA)
+    until(page, "(s) => { const p = document.querySelector(s + ' .cgene-plot'); const t = p && p.data && p.data.find((d) => d.name === 'boxes'); return !!t && t.hovertext.length === 5; }", TP, timeout=60)
+    asked = [c for c in page.calls if c.get("shape") == "boxes"]
+    assert [c.get("groups_off") for c in asked] == [None, [["c:NK cell"]]], asked

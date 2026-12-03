@@ -103,6 +103,7 @@ test('the grouping asks the server for boxes over its groups when a consumer rea
     assert.equal(sent.want, undefined, 'a boxes request has no codes to want');
     assert.deepEqual(sent.rows.map((r) => r.feature), ['f0', 'f1']);
     assert.equal(sent.key, undefined, 'the key is ours, not the server\'s');
+    assert.equal(sent.groups_off, undefined, 'no group is off: the field is left out');
     // another scaling is another request; the same asks nothing again
     const other = G.groupBoxesRequest({ plan: features, color: { stat: 'mean', layer: 'X' }, threshold: 0, boxes: 'gene_groups', scaling: 'var' });
     handle.setOption({ boxes: other });
@@ -110,4 +111,17 @@ test('the grouping asks the server for boxes over its groups when a consumer rea
     await settle();
     assert.equal(waiting.length, 2);
     assert.equal(waiting[1].req.recipe.scaling, 'var');
+});
+
+test('the groups turned off are named by their keys, and are part of what makes another request', () => {
+    const { features } = plan({ stat: 'zscore_mean', layer: 'X' }, [{ genes: ['G1'] }]);
+    const ask = (off) => G.groupBoxesRequest({ plan: features, color: { stat: 'zscore_mean', layer: 'X' }, threshold: 0, clip: 4, boxes: 'gene_groups', scaling: 'none', off });
+    const none = ask([]);
+    const some = ask([['c:B cell']]);
+    assert.deepEqual(some.groups_off, [['c:B cell']]);
+    assert.notEqual(none.key, some.key);
+    assert.deepEqual(some.statistic, { stat: 'zscore_mean', layer: 'X', detect_above: 0, clip: 4 });
+    const body = G.boxesOverGroups({ partitionings: [], small: {}, subset: null }, some);
+    assert.deepEqual(body.groups_off, [['c:B cell']]);
+    assert.equal(G.boxesOverGroups({ partitionings: [], small: {}, subset: null }, none).groups_off, undefined);
 });

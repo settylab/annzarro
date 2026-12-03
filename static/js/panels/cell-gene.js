@@ -67,6 +67,7 @@ import { geneReads, scalingGrade, matrixWaysOut, boxWaysOut, oneRowReadsNoGenes,
 import { boxesOf } from '../utils/box-summary.js';
 import { planBoxFeatures, boxesRecipe, boxesShape, readBoxes, scaleBox } from '../utils/box-cells.js';
 import { groupBoxesRequest } from '../utils/box-groups.js';
+import { offIndexes } from '../utils/group-shown-codes.js';
 import { boxPositions } from './cell-gene/draw-box.js';
 import { createCellGeneOrder } from '../utils/cell-gene-order.js';
 import { isSmallKey } from '../utils/grouping-order.js';
@@ -597,14 +598,19 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
         }
 
         /** The request of a Box or Violin the server makes (utils/box-groups.js): the plan's features and rows for Color, the arrangement and Scale. */
-        function groupBoxesOf(plan) {
-            return groupBoxesRequest({ plan, color: _config.color, threshold: plan.threshold, boxes: _config.boxes || DEFAULT_BOXES, scaling: _config.scale || 'none' });
+        function groupBoxesOf(plan, id) {
+            const known = knownGroups(id);
+            const off = known && known.reply ? offIndexes(groupSources().sources.orderOf(id, known.reply)).map((i) => known.reply.groups[i].key) : [];
+            return groupBoxesRequest({ plan, color: _config.color, threshold: plan.threshold, clip: plan.clip, boxes: _config.boxes || DEFAULT_BOXES,
+                scaling: _config.scale || 'none', off });
         }
 
         /** A Box or Violin with a box per group: its sections hold as many genes as they have. */
         const boxPerGroup = () => isDistributionMode(_config.mode) && _config.boxes === 'group_genes';
         /** What `boxPerGroup` was when the sources were last resolved: a change reads them again. */
         let _resolvedFor = false;
+        /** The groups that were off when the server's boxes were last asked for (JSON of their indexes), null before any are known. */
+        let _offSaid = null;
 
         /** Box or Violin over the groups, made by the server (above the matrix limit) and not from a matrix of ours. */
         const serverTier = () => isDistributionMode(_config.mode) && _config.boxes !== 'gene_cells' && _gate.ask === 'all' && _gate.tier === 'server';
@@ -654,7 +660,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
             // above the limit, or while the groups that decide it are not known, the groups alone (CXG-17)
             // above the matrix limit a Box or Violin is made by the server: the plot's rows go in the request, not its features' moments
             const server = gate.ask === 'all' && gate.tier === 'server';
-            const boxes = server ? groupBoxesOf(plan) : null;
+            const boxes = server ? groupBoxesOf(plan, id) : null;
             const option = server ? { boxes } : gate.ask === 'all' ? plan.option : { features: [], statistics: plan.option.statistics };
             const optionKey = server ? `\u0006${boxes.key}` : gate.ask === 'all' ? plan.optionKey : `\u0004${JSON.stringify(plan.option.statistics)}`;
             const rec = binding.recordFor(host, ROLE, { axisId: id, option, optionKey });
@@ -692,7 +698,11 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
             for (const h of groupSources().sources.handlesOf(id)) {
                 const snap = h.read();
                 const reply = snap.state === 'ready' && snap.values ? snap.values.reply : null;
-                if (reply && Array.isArray(reply.groups)) return { count: reply.groups.length, groupsOf: groupsIdentity(id) };
+                if (reply && Array.isArray(reply.groups)) {
+                    // a Box or Violin leaves the groups that are off out of every statistic and of the limits' counts (the server does the same)
+                    const off = isDistributionMode(_config.mode) ? offIndexes(groupSources().sources.orderOf(id, reply)).length : 0;
+                    return { count: reply.groups.length - off, groupsOf: groupsIdentity(id), reply };
+                }
             }
             return null;
         }
@@ -1306,6 +1316,13 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
                 redraw();
                 return;
             }
+            // a group turned off or on changes the groups the boxes of a Box or Violin are made of: the server's request names them (A7b)
+            if (isDistributionMode(_config.mode)) {
+                const known = knownGroups(axisId());
+                const sig = known && known.reply ? JSON.stringify(offIndexes(groupSources().sources.orderOf(axisId(), known.reply))) : null;
+                if (_offSaid !== null && sig !== null && sig !== _offSaid) { _offSaid = sig; regate(); paint(); redraw(); return; }
+                if (sig !== null) _offSaid = sig;
+            }
             // the groups changed since they were counted (the grouping was edited): unknown again, so with rows that could
             // exceed the limit the groups go first, before any gene (CXG-17, Q4)
             if (_gate.ask === 'all' && _gate.groupsOf && !sameGroups(groupsIdentity(axisId()), _gate.groupsOf)) {
@@ -1657,19 +1674,18 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
                 const bySize = reply.groups.map((g, k) => k).sort((a, b) => reply.groups[b].n - reply.groups[a].n || a - b);
                 bySize.forEach((g, k) => rank.set(g, k));
             }
-            const sectionRows = new Map();
-            plan.rows.forEach((row) => { if (row.kind !== 'empty') sectionRows.set(row.section, (sectionRows.get(row.section) || 0) + 1); });
+            const off = new Set(reply.groups_off || []);
             const titleOf = (section) => (plan.entries[section] ? plan.entries[section].title : '');
             const items = [];
             const rows = [];
             reply.boxes.forEach((b, i) => {
                 const section = { index: b.section, title: titleOf(b.section) };
                 if (byGroup) {
-                    items.push({ label: names[b.group] || '', section, row: null, group: b.group, count: sectionRows.get(b.section) || 0, record: records[i],
+                    items.push({ label: names[b.group] || '', section, row: null, group: b.group, count: b.count, record: records[i],
                         unit: 'genes', colour: colours[b.group] || undefined });
                 } else {
                     const row = plan.rows[b.row];
-                    items.push({ label: row.label, section, row: rows.length, group: null, count: reply.groups.length, record: records[i], unit: 'groups' });
+                    items.push({ label: row.label, section, row: rows.length, group: null, count: b.count, record: records[i], unit: 'groups' });
                     rows.push({ kind: row.kind, label: row.label, section });
                 }
             });
@@ -1683,7 +1699,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
             const legend = figureExtras(_config).legend;
             const groupLegend = byGroup && legend && legend.groups === true
                 ? { title: _config.cellAxis ? (_config.cellAxis.label || _config.cellAxis.key) : '',
-                    entries: Array.from(rank.keys()).sort((a, b) => rank.get(a) - rank.get(b)).map((g) => ({ label: names[g] || '', colour: colours[g] || GAP_COLOUR })) }
+                    entries: Array.from(rank.keys()).filter((g) => !off.has(g)).sort((a, b) => rank.get(a) - rank.get(b)).map((g) => ({ label: names[g] || '', colour: colours[g] || GAP_COLOUR })) }
                 : null;
             return boxesFigure(items, rows, { arrangement, labels: byGroup ? labels.groups !== false : labels.genes !== false,
                 valueTitle: colourLines(settings).join(' \u00b7 '), groupLegend });
