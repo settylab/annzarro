@@ -38,7 +38,7 @@ below the plot holds **3D**, **Swap axes**, **Cluster ▾** and **Values ▾**, 
 Options**, in the same places as in every plot panel ({ref}`interface-toolbar`).
 
 - **Groups** is a source: **obs** with a categorical column, or **grouping** with one of your groupings. A group of the grouping that is turned off has no column ({ref}`grouping-off`), and the order of the columns is the grouping's ({ref}`grouping-order`) unless **Cluster** or **Sort groups by size** orders them.
-- **Mode** is a drop-down with **Dots** and **Heatmap**. A heatmap has no **Size**.
+- **Mode** is a drop-down with **Dots**, **Heatmap**, **Box** and **Violin**. A heatmap has no **Size**; Box and Violin have none either, and call **Color** **Value** ({ref}`cell-gene-box`).
 - **Color** and **Size** each read their own statistic from their own layer, and each is a layer select followed by one
   button that carries the statistic's symbol: `Color [logged ▾] [x̄]` and `Size [counts ▾] [c⁺]`. A common dot plot is
   exactly this: the colour from the mean of the log-normalised layer, the size from the share of cells expressing in the
@@ -229,6 +229,37 @@ The **Cluster ▾** pop-over.
 
 With **Cluster genes** on **Within sections** and **Cluster groups** on **All**, a dendrogram is drawn for each clustered block.
 ```
+
+(cell-gene-box)=
+## Box and Violin
+
+**Box** and **Violin** show how the values of the matrix spread, rather than the matrix itself. A box is Q1 to Q3 with a line at
+the median and whiskers; a violin is the density of the values from their minimum to their maximum, with a thin inner box and a dot at
+the median. They are drawn from the matrix the plot already holds, so switching between Dots, Heatmap, Box and Violin asks the
+server for nothing. Both are drawn in 2D (the **3D** button is off in them, and a stored 3D is kept for when you go back).
+
+**One box per** (**One violin per** in Violin) says what a box holds:
+
+- **Gene, over groups** (the default): one box per gene, holding the gene's value in every group.
+- **Group, over genes**: one box per group, holding the group's value for every gene of a section; each box is in its group's colour, and a signature shown as one row has one value per group, so its boxes are single lines. With several sections the groups are repeated in a run for each.
+- **Gene, over cells**: listed, and available once the server computes boxes over single cells.
+
+**Color** becomes **Value**: the statistic, layer and **Scale** are the ones Dots uses, and **Size** is hidden. **Swap axes** only turns the
+boxes on their side. **Cluster** orders the genes and groups as in Dots.
+
+Whiskers follow Tukey's rule by default: the lowest value at or above Q1 − 1.5 × IQR and the highest at or below Q3 + 1.5 × IQR, never inside
+the box (the rule of matplotlib, seaborn and scanpy); values beyond are drawn as points. Quartiles are the usual linear quantiles, so they equal
+numpy's and pandas'. A plot draws at most 20,000 outlier points, the most extreme of each box first; the status strip then says **Outliers capped**,
+and the hover still counts them all. Groups or genes with no value are left out of a box and counted in its hover (`48 of 50 groups`).
+
+**Values ▾** is **Min** and **Max** of the value axis only; a value outside is clipped by the axis, not removed from its box. In **Plot Options**, **Boxes**
+(**Violins**) holds **Whiskers** (**1.5 × IQR** or **Min to max**), **Points** (**Outliers**, **All values**, **None**), **Box width**, **Fill opacity**, **Box color**
+(greyed under Group, over genes, where each box has its group's colour) and, in Violin, **Inner box**. **Value axis title** is in Axes, and **Group legend**
+in Legend draws the groups' colours for Group, over genes. Fields that do not apply are greyed with their reason: the colour bar, strips and totals are not drawn,
+and **Gene labels** and **Group labels** act only on the axis the boxes stand on.
+
+A click on a box, or on its label, does what the same click does in Dots: it focuses the gene, or offers **Open grouping** for a group. **Download CSV**
+(Plot Options ▸ Export) has one line per box: section, box, values, no value, min, lower whisker, q1, median, q3, upper whisker, max, mean, sd, outliers.
 
 ## 3D
 

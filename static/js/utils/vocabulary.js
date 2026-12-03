@@ -114,6 +114,7 @@ const cellGene = Object.freeze({
         zeros: (percent) => `0 in ${percent}% of cells`,
         valueTitle: 'Value',
         cappedTag: 'Outliers capped',
+        cappedNote: (n) => `${fmt(n)} outliers are beyond the whiskers and not drawn: a plot draws at most 20,000, the most extreme of each box first. The boxes and their hover count them all.`,
         /** The control that says what one box holds (A.3): the label follows the mode. */
         arrangement: Object.freeze({
             label: Object.freeze({ box: 'One box per', violin: 'One violin per' }),
@@ -124,6 +125,27 @@ const cellGene = Object.freeze({
         }),
         value: 'Value',
         notIn3d: 'Box and Violin are drawn in 2D.',
+        /** Plot Options for Box and Violin (A.6): the Boxes section and the two fields added to Axes and Legend. */
+        options: Object.freeze({
+            heading: Object.freeze({ box: 'Boxes', violin: 'Violins' }),
+            whiskers: 'Whiskers', whiskersChoice: Object.freeze({ tukey: '1.5 × IQR', range: 'Min to max' }),
+            points: 'Points', pointsChoice: Object.freeze({ outliers: 'Outliers', all: 'All values', none: 'None' }),
+            width: 'Box width (fraction of the cell)', opacity: 'Fill opacity', color: 'Box color', inner: 'Inner box',
+            valueTitle: 'Value axis title', groupLegend: 'Group legend',
+            why: Object.freeze({
+                notDrawn: 'Not drawn in Box and Violin.',
+                violinPoints: 'A violin draws no points.',
+                allValuesCells: 'Single cells are not loaded; outliers are drawn.',
+                eachColor: "Each box has its group's color.",
+                oneColor: 'The boxes have one color.',
+                groupLegendOff: 'The Group legend is off.',
+                axis: Object.freeze({ genes: 'This axis is not drawn: each box holds the genes.', groups: 'This axis is not drawn: each box holds the groups.',
+                    cells: 'This axis is not drawn: each box holds the cells.' })
+            })
+        }),
+        csv: Object.freeze({
+            header: ['section', 'box', 'values', 'no value', 'min', 'lower whisker', 'q1', 'median', 'q3', 'upper whisker', 'max', 'mean', 'sd', 'outliers']
+        }),
         undo: Object.freeze({
             dots: 'show as dots', heatmap: 'show as a heatmap', box: 'show as boxes', violin: 'show as violins',
             gene_groups: 'one box per gene, over groups', gene_cells: 'one box per gene, over cells', group_genes: 'one box per group'

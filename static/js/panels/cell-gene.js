@@ -65,6 +65,7 @@ import { withoutLegacy } from '../utils/options-model.js';
 import { parseThresholdText } from '../utils/options-model.js';
 import { geneReads, scalingGrade, matrixWaysOut, oneRowReadsNoGenes, isDistributionMode, DEFAULT_BOXES } from '../utils/cell-gene-model.js';
 import { boxesOf } from '../utils/box-summary.js';
+import { boxPositions } from './cell-gene/draw-box.js';
 import { createCellGeneOrder } from '../utils/cell-gene-order.js';
 import { isSmallKey } from '../utils/grouping-order.js';
 import { buildFigure, colourBars } from './cell-gene/draw.js';
@@ -73,7 +74,7 @@ import { view3dOptions } from './plot-utilities/option-groups.js';
 import { createPlaneZoom, planeKey } from '../utils/plane-zoom.js';
 import { exportPlot, copyPlotToClipboard } from './plot-utilities/plot-aesthetics-menu.js';
 import { createPlotToolbar } from '../ui/plot-toolbar.js';
-import { PLOT_PALETTES } from '../utils/plot-theme.js';
+import { PLOT_PALETTES, GAP_COLOUR } from '../utils/plot-theme.js';
 import { resolveStyle } from './plot-utilities/options-schema.js';
 import { applyPlotStyle, styleTheme, cellGeneLegend } from './plot-utilities/plot-style.js';
 import { drawPlot, fitToContainer } from '../utils/panel-surface.js';
@@ -1417,6 +1418,9 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
             setStatusTag(_dom.plot, 'cgene-fewcells', _vsRest.few);
             setStatusTag(_dom.plot, 'cgene-norest', _vsRest.noRest);
             // what a narrow width gave up so the matrix stays readable (draw.js fitMatrix)
+            // Box and Violin: outliers beyond the 20,000 a plot draws are counted, not drawn (design A.4)
+            const cap = figure.outliersNotDrawn > 0 ? VOCABULARY.cellGene.box.cappedNote(figure.outliersNotDrawn) : '';
+            setStatusTag(_dom.plot, 'cgene-capped', cap ? { text: VOCABULARY.cellGene.box.cappedTag, title: cap, severity: 'notice', pop: { text: cap } } : null);
             const gaveUp = (figure.hidden || []).map((part) => VOCABULARY.cellGene.narrow[part]).join(' ');
             setStatusTag(_dom.plot, 'cgene-narrow', gaveUp ? { text: VOCABULARY.cellGene.narrow.tag, title: gaveUp } : null);
             // 3D: what it leaves out; over the cap, why the plot is in 2D (UX 6b)
@@ -1454,7 +1458,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
 
         function clearPlot() {
             if (_shown && _dom && window.Plotly) window.Plotly.purge(_dom.plot);
-            if (_dom) { setStatusTag(_dom.plot, 'cgene-matrix', null); setStatusTag(_dom.plot, 'cgene-narrow', null); _scene.clearTag(); }
+            if (_dom) { setStatusTag(_dom.plot, 'cgene-matrix', null); setStatusTag(_dom.plot, 'cgene-narrow', null); setStatusTag(_dom.plot, 'cgene-capped', null); _scene.clearTag(); }
             // the strip counts what the plot DRAWS: with the drawing gone it says no count (its tags speak), not the old drawing's cells
             if (_shown && _dom) clearCoverageNotice(_dom.plot);
             _shown = null;
@@ -1567,6 +1571,8 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
             // Box and Violin (A3): the boxes of the matrix just built, in the order its rows and groups are drawn in; the drawing is
             // draw-box.js's, which has no color bar, size legend, strips, totals or dendrograms (first version)
             const drawn = isDistributionMode(_config.mode) ? boxModelOf(model, rows, bars, extras, coloured, map, order) : model;
+            // what clicks and the CSV read of a box drawing: its arrangement, the position of each box and the boxes
+            if (drawn !== model) model.boxView = { arrangement: drawn.boxes, positions: drawn.positions, items: drawn.items };
             // the shared Plot Options (WP-5a): the font and colours the builder measures with, then the rest of the look
             const figure = applyPlotStyle(buildFigure(drawn, styleTheme(look, PLOT_PALETTES[currentTheme() === 'dark' ? 'dark' : 'light'])), look, TYPE);
             // what a zoom of the matrix is a zoom of: the groups and the genes in their places, and which way round
@@ -1592,14 +1598,32 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
             const look = _config.box || {};
             const matrix = { values: model.color.values, rows: rows.length, groups: model.groups.length };
             const items = boxesOf(matrix, rows.map((r) => ({ label: r.label, section: r.section })), model.groups, arrangement,
-                { whisker: look.whiskers === 'range' ? 'range' : 1.5 });
+                // every value is kept as an extreme (a box holds at most one value per group or row, within the matrix limit), so the plot-wide
+                // outlier cap, not the box, decides what is drawn
+                { whisker: look.whiskers === 'range' ? 'range' : 1.5, extremes: Math.max(rows.length, model.groups.length, 20) });
             const own = narrowGroups(coloured.groups, map);
             for (const item of items) {
                 item.unit = arrangement === 'group_genes' ? 'genes' : 'groups';
                 if (arrangement === 'group_genes' && item.group !== null) item.colour = own[order.groups[item.group]] || undefined;
             }
-            return { mode: _config.mode, boxes: arrangement, swap: !!_config.swap, items, box: look, gap: extras.gap,
-                valueTitle: bars.length ? bars[0].lines.join(' · ') : '', plotTitle: model.plotTitle, pixels: model.pixels, legendLayout: model.legendLayout };
+            // Plot Options' Gene labels and Group labels act on the category axis when it is theirs (A.6), Values ▾ Min and Max on the value axis
+            const labels = extras.annotations.labels || {};
+            const range = barSettings(_config);
+            const view = { mode: _config.mode, boxes: arrangement, swap: !!_config.swap, items, box: look, gap: extras.gap,
+                labels: arrangement === 'group_genes' ? labels.groups !== false : labels.genes !== false,
+                sectionTitles: extras.annotations.brackets.titles !== false,
+                valueRange: { min: range.min, max: range.max },
+                valueTitle: _config.titles && typeof _config.titles.value === 'string' && _config.titles.value.trim() ? _config.titles.value.trim() : (bars.length ? bars[0].lines.join(' · ') : ''),
+                plotTitle: model.plotTitle, pixels: model.pixels, legendLayout: model.legendLayout };
+            // Group legend (Group, over genes only): the groups in the order drawn, in their colours, by the strip legend's drawer
+            if (arrangement === 'group_genes' && extras.legend && extras.legend.groups === true) {
+                const axis = _config.cellAxis;
+                view.groupLegend = { title: axis ? (axis.label || axis.key) : '',
+                    entries: model.groups.map((g, j) => ({ label: g.label, colour: own[order.groups[j]] || GAP_COLOUR })) };
+            }
+            // what a click finds under it (clicks.js): the item at each position
+            view.positions = boxPositions(items, extras.gap).pos;
+            return view;
         }
 
         /** "Reading 12 genes": what the placeholder rows of a plan say (CXG-18), from the genes of their sections. */

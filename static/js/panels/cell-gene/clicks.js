@@ -68,7 +68,27 @@ function targetOfPoint(point, model) {
     if (!point || !model) return null;
     const data = point.data || {};
     if ((data.xaxis && data.xaxis !== MAIN_X) || (data.yaxis && data.yaxis !== MAIN_Y)) return null;
+    if (model.boxView) return boxTarget(model, model.swap ? point.y : point.x);
     return geneAt(model, model.swap ? point.y : point.x);
+}
+
+/**
+ * Box and Violin (A.4 "Clicks"): the box at a position of the category axis, which is the gene's (Gene, over groups) or the group's
+ * (Group, over genes). A gene is `{gene}`, as a dot of a gene row is; a group is `{group, label, grouping: null}` for the caller to
+ * fill in, as a group's tick label is. A one-row section's box, a gap or off the axis is no target.
+ * @returns {{gene: string}|{group: number, label: string}|null}
+ */
+function boxTarget(model, at) {
+    const view = model.boxView;
+    if (!view || !Number.isFinite(at)) return null;
+    let found = -1;
+    let best = 0.5;
+    view.positions.forEach((p, i) => { const d = Math.abs(p - at); if (d < best) { best = d; found = i; } });
+    if (found < 0) return null;
+    const item = view.items[found];
+    if (view.arrangement === 'group_genes') return item.group === null ? null : { group: item.group, label: item.label };
+    const row = item.row === null ? null : model.rows[item.row];
+    return row && row.kind === 'gene' ? { gene: row.label } : null;
 }
 
 /**
@@ -81,6 +101,13 @@ function targetOfPoint(point, model) {
  */
 function targetOfTick(dim, value, model, grouping) {
     if (!model) return null;
+    if (model.boxView) {
+        // the category axis is the only one with labels; a group's label offers Open grouping when the groups are a grouping's
+        if (dim !== (model.swap ? MAIN_Y : MAIN_X)) return null;
+        const t = boxTarget(model, value);
+        if (!t || t.gene !== undefined) return t;
+        return grouping ? { ...t, grouping } : null;
+    }
     if (dim === (model.swap ? MAIN_Y : MAIN_X)) return geneAt(model, value);
     if (!grouping || !Number.isInteger(value) || !model.groups[value]) return null;
     return { group: value, label: model.groups[value].label, grouping };
@@ -89,6 +116,13 @@ function targetOfTick(dim, value, model, grouping) {
 /** The positions on the gene axis of a gene's rows (a gene may be in several sections). */
 function focusedPositions(model, gene) {
     if (!model || gene === null || gene === undefined) return new Set();
+    if (model.boxView) {
+        const view = model.boxView;
+        const at = new Set();
+        if (view.arrangement === 'group_genes') return at;
+        view.items.forEach((item, i) => { const row = item.row === null ? null : model.rows[item.row]; if (row && row.kind === 'gene' && row.label === gene) at.add(view.positions[i]); });
+        return at;
+    }
     return indexOf(model).positions.get(gene) || new Set();
 }
 
@@ -171,7 +205,12 @@ function mount(area, ctx) {
 
     function onPoint(event) {
         const target = targetOfPoint(event && event.points ? event.points[0] : null, ctx.drawn());
-        if (target) ctx.focus(target.gene);
+        if (!target) return;
+        if (target.gene !== undefined) { ctx.focus(target.gene); return; }
+        // a group's box (Group, over genes): what a click on the group's label does, at the click, when the groups are a grouping's
+        const grouping = ctx.grouping();
+        const at = event && event.event ? event.event : null;
+        if (grouping && at) offer({ ...target, grouping }, { left: at.clientX, bottom: at.clientY });
     }
 
     function onDocumentClick(e) {

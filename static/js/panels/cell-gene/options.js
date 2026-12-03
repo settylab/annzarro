@@ -39,6 +39,8 @@ import { RESERVED } from '../../utils/level-id.js';
 import { GAP_COLOUR } from '../../utils/plot-theme.js';
 import { limit } from '../../utils/limits.js';
 import { longCsv, isDistributionMode } from '../../utils/cell-gene-model.js';
+import { paletteColours } from '../../utils/palettes.js';
+import { boxCsv } from './draw-box.js';
 import { groupingColours } from '../../utils/grouping-colours.js';
 import { createPopover } from '../../ui/popover.js';
 import { createMapStrip, reverseText } from '../../ui/map-preview.js';
@@ -150,8 +152,8 @@ function styleOf(config) {
         dotMax: isNumber(c.dotMax) ? c.dotMax : null,
         sectionTitles: c.sectionTitles !== false,
         labels: { genes: labels.genes !== false, groups: labels.groups !== false },
-        titles: { plot: text(titles.plot), color: text(titles.color), size: text(titles.size) },
-        legend: { colorBar: legend.colorBar !== false, sizeLegend: legend.sizeLegend !== false, strips: legend.strips !== false },
+        titles: { plot: text(titles.plot), color: text(titles.color), size: text(titles.size), value: text(titles.value) },
+        legend: { colorBar: legend.colorBar !== false, sizeLegend: legend.sizeLegend !== false, strips: legend.strips !== false, groups: legend.groups === true },
         totals: c.totals === true,
         // the colour strips (operator, 2026-11-24): one per factor (the default), the Group band alone, or none; an older
         // link's `groupBand: false` was the band off, which the default now is
@@ -192,6 +194,11 @@ function scalingNotes(config) {
 // ================================================================================================ Plot Options' fields
 
 const dotsMode = (config) => !config || config.mode === 'dots';
+const boxMode = (config) => !!config && isDistributionMode(config.mode);
+const violinMode = (config) => !!config && config.mode === 'violin';
+const WB = VOCABULARY.cellGene.box.options;
+/** The box color's default: the first color of the default categorical palette (utils/palettes.js). */
+const DEFAULT_BOX_COLOR = paletteColours('default', 1)[0];
 
 /**
  * The Cell-Gene Plot's own fields of the shared Plot Options (WP-5a, plot-utilities/options-schema.js), at the keys
@@ -215,6 +222,17 @@ const PLOT_OPTION_FIELDS = Object.freeze([
         placeholder: (c) => { const s = styleOf(c); return s.dotSizes && s.dotScale === null ? WO.largestPx(s.dotSizes[1]) : DOT_SCALE.full; } },
     { id: 'dotSmallest', section: 'panel:dots', type: 'range', path: 'dotSmallest', label: WO.smallestDotPx, dflt: DOT_PX.smallest,
         min: DOT_PX.min, max: DOT_PX.max, step: 1, when: dotsMode },
+    // Box and Violin (design A.6): the Boxes section, and Value axis title and Group legend in Axes and Legend
+    { id: 'boxWhiskers', section: 'panel:box', type: 'select', path: 'box.whiskers', label: WB.whiskers, dflt: 'tukey', when: boxMode,
+        choices: ['tukey', 'range'].map((v) => [v, WB.whiskersChoice[v]]) },
+    { id: 'boxPoints', section: 'panel:box', type: 'select', path: 'box.points', label: WB.points, dflt: 'outliers', when: boxMode,
+        choices: ['outliers', 'all', 'none'].map((v) => [v, WB.pointsChoice[v]]) },
+    { id: 'boxWidth', section: 'panel:box', type: 'range', path: 'box.width', label: WB.width, dflt: 0.7, min: 0.1, max: 1, step: 0.05, when: boxMode },
+    { id: 'boxOpacity', section: 'panel:box', type: 'range', path: 'box.opacity', label: WB.opacity, dflt: 0.5, min: 0, max: 1, step: 0.05, when: boxMode },
+    { id: 'boxColor', section: 'panel:box', type: 'color', path: 'box.color', label: WB.color, dflt: DEFAULT_BOX_COLOR, when: boxMode },
+    { id: 'boxInner', section: 'panel:box', type: 'check', path: 'box.inner', label: WB.inner, dflt: true, when: violinMode },
+    { id: 'valueTitle', section: 'axes', type: 'text', path: 'titles.value', label: WB.valueTitle, dflt: '', copy: false, when: boxMode },
+    { id: 'groupLegend', section: 'legend', type: 'check', path: 'legend.groups', label: WB.groupLegend, dflt: false, when: boxMode },
     { id: 'gap', section: 'panel:sections', type: 'number', path: 'gap', label: `${WO.gap} (${WO.gapUnit})`, dflt: DEFAULT_GAP, min: 0, max: GAP_MAX, step: GAP_STEP, help: WO.gapHelp },
     { id: 'sectionTitles', section: 'panel:sections', type: 'check', path: 'sectionTitles', label: WO.sectionTitles, dflt: true },
     { id: 'geneLabels', section: 'axes', type: 'check', path: 'labels.genes', label: WO.geneLabels, dflt: true },
@@ -247,7 +265,23 @@ const NOT_IN_3D = new Set(['legendSpace', 'legendColumns', 'legendMax', 'section
 /** The strip legend's own controls: with Color strips none, or the Strip legend off, there is no strip legend to lay out or to switch. */
 const STRIP_LEGEND = new Set(['legendColumns', 'legendMax']);
 
+/** What Box and Violin do not draw: the color bar, strips, totals and their titles (first version). */
+const NOT_IN_BOX = new Set(['colorBar', 'colorTitle', 'strips', 'colorStrips', 'totals']);
+const BOX_LEGEND_LAYOUT = new Set(['legendSpace', 'legendColumns', 'legendMax']);
+
 registerDisabled('cell-gene', (field, c, env) => {
+    if (boxMode(c)) {
+        const why = WB.why;
+        const arrangement = c.boxes || 'gene_groups';
+        if (NOT_IN_BOX.has(field.id)) return why.notDrawn;
+        // each box holds the other axis's things, so that axis is not drawn (the category axis is the genes' or the groups')
+        if (field.id === 'geneLabels' && arrangement === 'group_genes') return why.axis.genes;
+        if (field.id === 'groupLabels' && arrangement !== 'group_genes') return arrangement === 'gene_cells' ? why.axis.cells : why.axis.groups;
+        if (field.id === 'boxColor' && arrangement === 'group_genes') return why.eachColor;
+        if (field.id === 'boxPoints' && c.mode === 'violin') return why.violinPoints;
+                if (field.id === 'groupLegend' && arrangement !== 'group_genes') return why.oneColor;
+        if (BOX_LEGEND_LAYOUT.has(field.id) && !(arrangement === 'group_genes' && c.legend && c.legend.groups === true)) return why.groupLegendOff;
+    }
     if (drawnIn3d(c, env) && NOT_IN_3D.has(field.id)) return VOCABULARY.plotOptionsWhy.notIn3d;
     // in dots the footprint's area is Size
     if (field.id === 'footprint3d' && c.mode === 'dots') return VOCABULARY.view3d.options.footprintInDots;
@@ -646,13 +680,14 @@ function mount(slot, ctx) {
         on: { click: () => ctx.set(Object.fromEntries(COLOR_FIELDS.map((k) => [k, undefined])), 'reset colors') } }, WO.resetColor);
     // the strip under Map is the map the figure draws (`styleOf`: Reds, or RdBu for a signed color), in the direction it draws it
     const mapStrip = createMapStrip({ el, id: `cgene-map-says-${ctx.panelId}` });
+    const colorMapSection = section(WO.heading.colorMap,
+        select('colorScale', WO.colorScale, SCALES.map((s) => [s, scaleOptionLabel(s)]),
+            (v) => flat('colorScale', v, isSignedColour(config()) ? null : DEFAULT_SCALE, `color scale ${v}`)),
+        mapStrip.element, mapStrip.sentence,
+        check('reverse', WO.reverse, (on) => flat('reverse', on, false, onOff(on, `${WO.reverse} colors`))));
     const colorBody = el('div', { class: 'az-pop-options cgene-color-menu' },
         // the Count Plot's Values pop-over has the same two leading sections (A5 M7a): the panel's own follow
-        section(WO.heading.colorMap,
-            select('colorScale', WO.colorScale, SCALES.map((s) => [s, scaleOptionLabel(s)]),
-                (v) => flat('colorScale', v, isSignedColour(config()) ? null : DEFAULT_SCALE, `color scale ${v}`)),
-            mapStrip.element, mapStrip.sentence,
-            check('reverse', WO.reverse, (on) => flat('reverse', on, false, onOff(on, `${WO.reverse} colors`)))),
+        colorMapSection,
         section(WO.heading.colorRange, colorSlider.element, colorRange.element, scalingNote),
         printSection,
         dotSizes,
@@ -687,7 +722,10 @@ function mount(slot, ctx) {
     const options = mountPlotOptions({
         anchor: optionsBtn, kind: 'cell-gene', panelId: id, config,
         commit: ctx.commit || ((next, label) => ctx.set(next, label)), transaction: ctx.transaction, replace: ctx.replace || ((next) => ctx.set(next, '')),
-        sections: { 'panel:dots': { title: WO.heading.dots, when: dotsMode }, 'panel:sections': { title: WO.heading.sections },
+        sections: { 'panel:dots': { title: WO.heading.dots, when: dotsMode },
+            // Boxes in Box, Violins in Violin: the title is read each time the pop-over is built
+            'panel:box': { get title() { return config().mode === 'violin' ? WB.heading.violin : WB.heading.box; }, when: boxMode },
+            'panel:sections': { title: WO.heading.sections },
             'panel:annotations': { title: WO.heading.totals } },
         exportImage: ctx.exportImage, copyImage: ctx.copyImage, plotSize: ctx.plotSize, plot: ctx.plot, csv: downloadCsv, canExport: () => !!ctx.drawn(),
         exportOff: ctx.exportOff, facts: ctx.facts,
@@ -697,7 +735,8 @@ function mount(slot, ctx) {
     function downloadCsv() {
         const drawn = ctx.drawn();
         if (!drawn) return;
-        const url = URL.createObjectURL(new Blob([longCsv(tableOf(drawn.model))], { type: 'text/csv' }));
+        const text = drawn.model.boxView ? boxCsv(drawn.model.boxView.items) : longCsv(tableOf(drawn.model));
+        const url = URL.createObjectURL(new Blob([text], { type: 'text/csv' }));
         const a = el('a', { href: url, download: fileName(ctx.title()) });
         document.body.appendChild(a);
         a.click();
@@ -823,6 +862,9 @@ function mount(slot, ctx) {
             const heightScale = h ? heightScaleOf(h.values) : null;
             heightSlider.set({ scales: heightScale ? [heightScale] : [], values: pairOf(c.heightLimits), auto: drawnRange(h && h.values) || [] });
         }
+        // Box and Violin: Values ▾ is Min and Max of the value axis only
+        colorMapSection.hidden = isDistributionMode(c.mode);
+        controls.center.parentElement.hidden = isDistributionMode(c.mode);
         heightSection.hidden = !(c.view === '3d') || isDistributionMode(c.mode);
         controls.center.disabled = !DIVERGING_SCALES.has(s.colorScale);
         controls.printValues.checked = s.printValues;
