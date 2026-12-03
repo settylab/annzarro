@@ -798,8 +798,8 @@ test('horizontal: a set count that one row of the legend column cannot hold wrap
     assert.equal(short.t.text[short.t.text.length - 1], '1');
 });
 
-test('horizontal: the dots spread evenly over the column, the pitch at most twice the natural one, the row centred once capped, labels under their dots', () => {
-    // operator, 2026-12-02: a left-aligned row left about 40% of a wide column empty
+test('horizontal: the dots spread evenly from the title\'s left edge, the pitch at most twice the natural one, labels under their dots', () => {
+    // operator, 2026-12-02: a left-aligned row left about 40% of a wide column empty; then the row must start under its title, not centred
     const at = (width, count) => {
         const m = countedModel(700, { legendOrientation: 'horizontal', legendCount: count, largest: 24 });
         m.pixels = { width, height: 700 };
@@ -807,20 +807,20 @@ test('horizontal: the dots spread evenly over the column, the pitch at most twic
         const t = sizeLegend(fig);
         const ax = fig.layout[`xaxis${t.xaxis.slice(1)}`];
         const pxPerUnit = ((ax.domain[1] - ax.domain[0]) * (width - 20)) / (ax.range[1] - ax.range[0]);
-        return { t, ax, pxPerUnit, labels: fig.data.find((d) => d.name === 'size legend labels') };
+        const title = fig.layout.annotations.find((a) => a.xref === 'paper' && /Fraction/.test(a.text || ''));
+        return { t, ax, pxPerUnit, title, width, labels: fig.data.find((d) => d.name === 'size legend labels') };
     };
-    // 8 dots in a column that holds them with about 40% to spare: spread over the column (cells of equal width, the first and last half a cell from its edges)
+    const leftEdgeGap = (r) => (r.ax.domain[0] - r.title.x) * (r.width - 20) + (r.t.x[0] - r.ax.range[0]) * r.pxPerUnit - r.t.marker.size[0] / 2;
     const wide = at(900, 8);
     const gaps = wide.t.x.slice(1).map((x, i) => x - wide.t.x[i]);
     assert.ok(gaps.every((g) => Math.abs(g - gaps[0]) < 1e-9), 'even');
-    const natural = Math.max(24 + 4, 0);                                    // the largest dot plus 4 px
-    assert.ok(gaps[0] * wide.pxPerUnit > natural * 1.2, `spread: ${gaps[0] * wide.pxPerUnit} px against ${natural}`);
+    assert.ok(gaps[0] * wide.pxPerUnit > (24 + 4) * 1.2, `spread: ${gaps[0] * wide.pxPerUnit} px`);
     assert.ok(gaps[0] <= 2 + 1e-9, 'at most twice the natural pitch');
-    // 3 dots in a wide column: capped at 2x and centred, not flung apart
+    assert.ok(Math.abs(leftEdgeGap(wide)) <= 1, `the first dot's left edge is the title's: ${leftEdgeGap(wide)} px apart`);
+    // 3 dots in a wide column: capped at 2x, starting at the title, not flung apart or centred
     const few = at(1400, 3);
-    const g = few.t.x[1] - few.t.x[0];
-    assert.ok(Math.abs(g - 2) < 1e-9, `capped at 2 natural pitches, got ${g}`);
-    const left = few.t.x[0] - few.ax.range[0], right = few.ax.range[1] - few.t.x[2];
-    assert.ok(Math.abs(left - right) < 1e-9, `centred: ${left} / ${right}`);
+    assert.ok(Math.abs(few.t.x[1] - few.t.x[0] - 2) < 1e-9, 'capped at 2 natural pitches');
+    assert.ok(Math.abs(leftEdgeGap(few)) <= 1, `${leftEdgeGap(few)} px`);
+    assert.ok(few.t.x[2] <= few.ax.range[1], 'inside the axis');
     assert.deepEqual(few.labels.x, few.t.x, 'labels under their dots');
 });
