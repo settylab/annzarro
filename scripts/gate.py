@@ -146,12 +146,13 @@ def loadavg():
 class Stage(object):
     """One command of a level. ``pytest_base`` (the command without the test arguments) lets the gate rerun failed ids."""
 
-    def __init__(self, name, lane, argv, env=None, pytest_base=None, check=None, skip_reason=None):
+    def __init__(self, name, lane, argv, env=None, pytest_base=None, check=None, skip_reason=None, ids_from=None):
         self.name, self.lane, self.argv = name, lane, list(argv)
         self.env = env or {}
         self.pytest_base = pytest_base
         self.check = check              # callable(log_text) -> (ok, note): extra judgment on a finished stage
         self.skip_reason = skip_reason
+        self.ids_from = ids_from        # callable(log_text) -> ids to rerun alone (default: pytest's -rfE summary)
 
 
 class Result(object):
@@ -237,7 +238,7 @@ def run_stage(stage, cwd, base_env, logdir, runner, cancel):
         ok = ok and ok_check
     failed = []
     if not ok:
-        ids = failed_ids(text) if stage.pytest_base else []
+        ids = (stage.ids_from or failed_ids)(text) if stage.pytest_base else []
         failed = classify(stage, ids, cwd, env, logdir, runner, cancel)
     return Result(stage.name, stage.lane, PASS if ok else FAIL, rc=rc, seconds=seconds, log=log, note=note,
                   failed=failed)
@@ -362,11 +363,24 @@ def preflight(root):
     return problems
 
 
+NODE_FAILED_FILE = re.compile(r"(annzarro/tests/js/[^\s:()]+\.test\.mjs):\d+")
+
+
+def failed_node_suites(log_text):
+    """The suite files named by the stack lines of a failed Node run (a passing suite prints no path), to rerun alone."""
+    seen, out = set(), []
+    for m in NODE_FAILED_FILE.finditer(log_text):
+        if m.group(1) not in seen:
+            seen.add(m.group(1))
+            out.append(m.group(1))
+    return out
+
+
 def node_stage(root, config):
     files = sorted(glob.glob(os.path.join(root, "annzarro", "tests", "js", "*.test.mjs")))
-    return Stage("node", "B", ["node", "--max-semi-space-size=64", "--test",
-                               "--test-concurrency=%d" % config.get("node_test_concurrency", 8)]
-                 + [os.path.relpath(f, root) for f in files])
+    base = ["node", "--max-semi-space-size=64", "--test"]
+    return Stage("node", "B", base + ["--test-concurrency=%d" % config.get("node_test_concurrency", 8)]
+                 + [os.path.relpath(f, root) for f in files], pytest_base=base, ids_from=failed_node_suites)
 
 
 def ids_not_collected(text):

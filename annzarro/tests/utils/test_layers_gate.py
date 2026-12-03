@@ -434,3 +434,24 @@ def test_rerun_throttle_refuses_ids_with_no_browser_test(gate, tree):
     with pytest.raises(SystemExit, match="none of the ids is a browser test"):
         gate.cmd_rerun(str(tree), ["annzarro/tests/core/test_c.py"], 1, None, runner=Argv({}), say=lambda *_: None,
                        cpu_throttle=4)
+
+
+def test_a_failed_node_suite_is_rerun_alone_and_labelled(gate, tree):
+    log = ("✖ a read does no work that grows: the rank is made once (54ms)\n"
+           "      AssertionError [ERR_ASSERTION]: 1,000 reads at 1M cells 48.4 ms vs 100k 0.3 ms\n"
+           "          at TestContext.<anonymous> (file:///x/wt/annzarro/tests/js/group-table-column.test.mjs:294:12)\n"
+           "          at Test.run (node:internal/test_runner/test:1258:12)\n"
+           "          at async f (file:///x/wt/annzarro/tests/js/group-table-column.test.mjs:300:1)\n")
+    assert gate.failed_node_suites(log) == ["annzarro/tests/js/group-table-column.test.mjs"]
+    fake = Fake({"node": (1, log)})
+    reruns = []
+
+    def runner(stage, cwd, env, log_path, cancel):
+        if stage.name == "node-rerun":
+            reruns.append(stage.argv[-1])
+            return 0
+        return fake(stage, cwd, env, log_path, cancel)
+
+    code, entry = gate.run_level("L1", str(tree), runner=runner, say=lambda *_: None, ledger=False)
+    assert code == 1 and reruns == ["annzarro/tests/js/group-table-column.test.mjs"]
+    assert entry["failed"] == [{"id": "annzarro/tests/js/group-table-column.test.mjs", "label": "passed alone: flake suspect"}]
