@@ -97,10 +97,10 @@ and the notice says so. A set saved by an older version of AnnZarro holds the pa
 and the focus but no layout; Load opens the panels that were open when it was saved, laid out in
 rows of two, from left to right and top to bottom.
 
-The row of icons on a card in the opener's list of saved panel sets (and on a last-session card) is a button. A click on an
+The row of icons on a card in the opener's list of saved panel sets, in the Load Panel Set dialog, and on a last-session card is a button. A click on an
 icon opens a list of every panel of the set with that panel's details open: its type, its inputs, the settings that differ from the
 default, and whether it was open or closed in the set. It is read from the saved settings alone, so nothing is loaded and nothing is
-restored by looking. **Enter** or **Space** on the strip opens the same list; **Escape** closes it.
+restored by looking. **Enter** or **Space** on the strip opens the same list; **Escape** closes it (in the dialog, the first Escape closes only the list).
 
 The welcome list, **Load Saved Panel Set**, offers the same Load button, icons and badge on each
 item, in a compact form.

@@ -170,3 +170,36 @@ def test_titles_that_are_markup_are_text_in_the_list(server, browser):
         assert not seen["errors"], seen["errors"]
     finally:
         page.close()
+
+
+def _dialog(server, browser, name):
+    _three(name)
+    base = f"{server}/?dataset_path={urllib.parse.quote(DATA['store'], safe='/')}"
+    page, seen = _open(browser, base, ".panel-type-option[data-type='cell-plot']")
+    page.click("#btn-load-session")
+    card = f"#session-grid .session-card[data-session-name='{name}']"
+    page.wait_for_selector(f"{card} .session-card-preview[data-set-panels]", timeout=30000)
+    return page, seen, card
+
+
+def test_in_the_load_dialog_the_list_is_above_the_dialog_keeps_the_tab_inside_and_escape_closes_only_it(server, browser):
+    page, seen, card = _dialog(server, browser, "p2-dialog")
+    try:
+        page.click(f"{card} .session-card-preview > i[data-panel-index='1']")
+        page.wait_for_selector(POP)
+        assert page.evaluate("""() => { const p = document.querySelector("[data-popover='set-panels']"); const r = p.getBoundingClientRect();
+            const hit = document.elementFromPoint(r.left + r.width / 2, r.top + 24); return !!hit && p.contains(hit) && !!p.closest('#session-modal'); }"""), "above the dialog, and in its focus trap"
+        assert page.locator(".session-card.selected").count() == 0, "looking at the panels selects nothing (a card is selected from the search box)"
+        assert page.locator(f"{POP} .pe-saved-row").count() == 3
+        for _ in range(6):
+            page.keyboard.press("Tab")
+            assert page.evaluate("() => !!document.activeElement.closest(\"[data-popover='set-panels']\")"), "Tab stays in the list"
+        page.keyboard.press("Escape")
+        page.wait_for_selector(POP, state="detached")
+        assert page.evaluate("() => document.getElementById('session-modal').classList.contains('show')"), "Escape closed the list, not the dialog"
+        assert page.evaluate("(s) => document.activeElement === document.querySelector(s)", f"{card} .session-card-preview")
+        page.keyboard.press("Escape")
+        page.wait_for_selector("#session-modal.show", state="detached", timeout=10000)
+    finally:
+        page.close()
+

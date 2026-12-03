@@ -3592,11 +3592,11 @@ const App = (function() {
                     // Panel configurations might not be included in the session list API
                     // We'll add a placeholder that will be populated asynchronously
                     
-                    let panelPreview = `<div class="session-card-preview" data-session-name="${safeName}">
+                    let panelPreview = `<button type="button" class="session-card-preview" data-session-name="${safeName}" disabled>
                         <div class="panel-preview-loading">
                             <i class="fas fa-spinner fa-pulse"></i>
                         </div>
-                    </div>`;
+                    </button>`;
 
                     card.innerHTML = `
                         <div class="session-card-header">

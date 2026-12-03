@@ -27,6 +27,8 @@ export function armSetPanels(button, { panels, label, dataset = '' }) {
     let row = -1;
     const pop = createPopover({
         anchor: button, name: 'set-panels', title: text.title, wide: true, trigger: 'manual',
+        // in the Load dialog the surface goes inside the modal: above it and inside its focus trap
+        within: () => button.closest('.modal'),
         render: (body) => {
             const summaries = savedSummaries(current.panels, referencesWithin(current.panels));
             const sub = document.createElement('p');

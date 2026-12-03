@@ -73,6 +73,20 @@ export const SHEET_BELOW = 480;
 export const MAX_HEIGHT_SHARE = 0.8;
 
 /**
+ * The element a surface is mounted in: `within` (an element, or a function giving one) when there is one, else the shared layer. A
+ * surface opened from inside a Bootstrap modal is mounted in the modal, which puts it above the modal and inside its focus trap
+ * (the layer's z-index is below the modals').
+ * @param {?(HTMLElement|function(): ?HTMLElement)} within
+ * @param {HTMLElement} layer
+ * @returns {HTMLElement}
+ */
+// export-unused-ok: pure; held by the Node test
+export function mountParent(within, layer) {
+    const target = typeof within === 'function' ? within() : within;
+    return target || layer;
+}
+
+/**
  * Where to put a surface.
  * @param {{left:number,top:number,right:number,bottom:number}} anchor Anchor rectangle, viewport coordinates.
  * @param {{width:number,height:number}} size Natural size of the surface (height unconstrained).
@@ -201,6 +215,7 @@ function focusables(root) {
  * @param {string} [cfg.title] Header text (dialogs) or aria-label (menus).
  * @param {boolean} [cfg.wide] 440 px wide instead of 320 px.
  * @param {boolean} [cfg.menu] Menu variant.
+ * @param {HTMLElement|function(): ?HTMLElement} [cfg.within] Mount the surface in this element (a modal) instead of the body layer.
  * @param {'click'|'manual'} [cfg.trigger] `manual`: the anchor's click and ArrowDown open nothing (the caller calls `open()`; the anchor keeps its own click).
  * @param {(body:HTMLElement, ctl:{close:Function,update:Function,surface:HTMLElement})=>(void|Function)} cfg.render
  *        Fills the body on every open; a returned function runs on close.
@@ -209,7 +224,7 @@ function focusables(root) {
  *            readonly surface:(HTMLElement|null)}}
  */
 export function createPopover(cfg) {
-    const { anchor, name, title = '', wide = false, menu = false, render, onClose, parent = null, trigger = 'click' } = cfg;
+    const { anchor, name, title = '', wide = false, menu = false, render, onClose, parent = null, trigger = 'click', within = null } = cfg;
     const token = ++serial;
     let parentToken = null;          // the pop-over this one was opened from inside, while it is open
     const surfaceId = `az-popover-${token}`;
@@ -383,7 +398,7 @@ export function createPopover(cfg) {
             surface.setAttribute('aria-labelledby', h.id);
             surface.append(head, body);
         }
-        ensureLayer().appendChild(surface);
+        mountParent(within, ensureLayer()).appendChild(surface);
         anchor.setAttribute('aria-expanded', 'true');
         anchor.setAttribute('aria-controls', surfaceId);
         anchor.classList.add('az-popover-anchor-open');
