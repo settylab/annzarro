@@ -12,7 +12,7 @@ import { PLOTLY_SCALE_STOPS } from './color-scale-stops.js';
  * says which way each runs; the swatch beside it shows the map as drawn,
  * Reverse included.
  *
- * The ends below are Plotly 2.20's (static/vendor/js); the browser test
+ * The ends below are the vendored Plotly's (static/vendor/js: 2.35.3 plus the fork); the browser test
  * test_colour_scale_direction.py checks them against the loaded Plotly.
  * Diverging and rainbow maps (RdBu, Portland, Jet, ...) have no light end
  * and are not labelled.

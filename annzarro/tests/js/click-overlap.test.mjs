@@ -66,3 +66,15 @@ test('a click Plotly reported nothing for finds the nearest point within the rad
     assert.equal(pointNear(skip, { x: 10.2, y: 9.9 }, 0.3).name, 'hidden');
     assert.equal(pointNear({ data: [] }, { x: 1, y: 1 }, 20), null);
 });
+
+test('traces whose x and y are typed arrays (a table-filtered plot) are searched like plain ones', () => {
+    const typed = { ...gd, data: gd.data.map((t) => ({ ...t, x: Float64Array.from(t.x), y: Float64Array.from(t.y) })) };
+    const order = [];
+    let current = 'someone else';
+    for (let k = 0; k < 5; k++) {
+        current = nextOverlappingEntity(typed, { x: 10.2, y: 9.9 }, 'top', current, { x: 10, y: 10 });
+        order.push(current);
+    }
+    assert.deepEqual(order, ['hidden', 'top', 'near', 'far', 'hidden']);
+    assert.deepEqual(pointNear(typed, { x: 10, y: 10 }, 1), pointNear(gd, { x: 10, y: 10 }, 1));
+});

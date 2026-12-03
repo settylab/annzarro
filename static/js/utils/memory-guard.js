@@ -181,8 +181,8 @@ export const DEFAULT_MODEL = {
          * bytes in all (16.6 GB on the benchmark laptop, found by
          * allocating 512 MiB blocks until RangeError: 31 fit, the 32nd did
          * not), and the draw fails when it needs more. Counted by wrapping
-         * the typed-array constructors in a 20M-point draw (vendored
-         * Plotly 2.20): Plotly's calc and scatter2d position arrays 31.8
+         * the typed-array constructors in a 20M-point draw (with the
+         * Plotly 2.20 vendored then; the bundle is now 2.35.3 plus the fork, and this count was not repeated on it): Plotly's calc and scatter2d position arrays 31.8
          * (two Float64Array copies of x and y, 16 B each) + 15.9 (one more
          * Float64Array.from), the response bodies 11.7, the colour decode
          * 4.0, and the build buffers the probe keeps 10 (key 2, X 4, Y 4):

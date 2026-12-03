@@ -194,15 +194,16 @@ test('the ring of a cell outside the subset looks the same with or without a fil
     assert.deepEqual(focusMarker({ ...s, focusedNoFill: true }, true), focusMarker(s, true));
 });
 
-test('a 3D marker draws no edge, so no fill is the open-circle symbol in the edge colour', () => {
+test('a 3D marker is drawn as in 2D (the disc-edge build draws its edge): no fill is a transparent fill inside the edge', () => {
     const s = { pointSize: 4, focusedScale: 2, focusedColor: '#00ff00', focusedEdgeColor: '#0000ff', focusedEdgeWidth: 0, focusedNoFill: true };
-    assert.deepEqual(focusMarker(s, false, true), { size: 8, symbol: 'circle-open', color: '#0000ff', opacity: 1,
-                                                    line: { color: '#0000ff', width: 1 }, showscale: false });
-    assert.equal(focusRestyle(s, false, true)['marker.symbol'], 'circle-open');
-    // filled again: the plain symbol goes back; a 2D restyle never names the symbol
+    assert.deepEqual(focusMarker(s), { size: 8, color: NO_FILL, opacity: 1, line: { color: '#0000ff', width: 1 }, showscale: false });
+    // a 3D restyle names the plain symbol, also over the open-circle symbol No fill was in 3D before
+    assert.equal(focusRestyle(s, false, true)['marker.symbol'], 'circle');
+    assert.equal(focusRestyle(s, false, true)['marker.color'], NO_FILL);
+    assert.equal(focusRestyle(s, false, true)['marker.line.width'], 1);
     const filled = { ...s, focusedNoFill: false };
     assert.equal(focusRestyle(filled, false, true)['marker.symbol'], 'circle');
-    assert.equal(focusMarker(filled, false, true).symbol, undefined);
-    assert.equal('marker.symbol' in focusRestyle(s), false);
-    assert.deepEqual(focusMarker({ ...s, focusedNoFill: true }, true, true), focusMarker(s, true));   // the ring is as it was
+    assert.equal(focusMarker(filled).symbol, undefined);
+    assert.equal('marker.symbol' in focusRestyle(s), false);   // a 2D restyle never names the symbol
+    assert.deepEqual(focusMarker({ ...s, focusedNoFill: true }, true), focusMarker(s, true));   // the ring is as it was
 });

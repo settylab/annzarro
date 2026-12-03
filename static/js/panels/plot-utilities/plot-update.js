@@ -44,6 +44,7 @@ import { legendTitleText, legendTitleFontSize } from '../../utils/legend-options
 import { highlightLargeFocus, clearLargeFocus, restyleLargeFocus } from './large-interact.js';
 import { focusMarker, focusRestyle, focusSize, focusParams } from '../../utils/focus-style.js';
 
+import { isList } from '../../utils/take-at.js';
 const FOCUS_RING = 'focused-ring';   // trace.meta of the ring of a cell outside the subset: a 3D no-fill dot is open too
 
 
@@ -1232,11 +1233,11 @@ export function highlightFocusedEntity(plotContainer, data, settings, entityType
   let xValue, yValue, zValue;
   if (isCategorical && hasMultipleTraces) {
     const trace = dataTraces[traceIndex];
-    if (trace && Array.isArray(trace.x) && Array.isArray(trace.y) &&
+    if (trace && isList(trace.x) && isList(trace.y) &&
         focusedIndex < trace.x.length && focusedIndex < trace.y.length) {
       xValue = trace.x[focusedIndex];
       yValue = trace.y[focusedIndex];
-      if (is3D && trace.z && Array.isArray(trace.z) && focusedIndex < trace.z.length) {
+      if (is3D && trace.z && isList(trace.z) && focusedIndex < trace.z.length) {
         zValue = trace.z[focusedIndex];
       }
     } else {
@@ -1265,7 +1266,7 @@ export function highlightFocusedEntity(plotContainer, data, settings, entityType
     mode: 'markers',
     type: is3D ? 'scatter3d' : 'scattergl',
     // the panel's Focused style (utils/focus-style.js); by default a red dot twice the point size
-    marker: focusMarker(settings, false, is3D),
+    marker: focusMarker(settings),
     hoverinfo: 'skip',
     name: `Focused ${entityType === 'cells' ? 'Cell' : 'Gene'}`,
     showlegend: false  // Prevent the trace from appearing in the legend.
