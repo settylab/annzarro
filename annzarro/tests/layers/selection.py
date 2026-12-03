@@ -13,6 +13,7 @@ relative to the rootdir, with the parametrisation in brackets.
 """
 import json
 import os
+import sys
 
 import pytest
 
@@ -92,6 +93,13 @@ def select_items(config, items):
     wanted = read_manifest(spec)
     collected = {it.nodeid for it in items}
     missing = [i for i in wanted if i not in collected]
+    if missing and config.getoption("select_missing") == "warn":
+        # a run on another environment (Python 3.9 with zarr 2: no format 3 cases, no gunicorn) lacks tests the manifest,
+        # picked on the full environment, names; the strict runs (the gate's manifest stage, the 3.13 job) still catch a rename
+        sys.stderr.write("\n%s: %d of %d listed tests do not exist in this environment and are left out (--select-missing warn)\n"
+                         % (OPTION, len(missing), len(wanted)))
+        missing = []
+        wanted = [i for i in wanted if i in collected]
     if missing:
         shown = "\n  ".join(missing[:20])
         more = "\n  ... and %d more" % (len(missing) - 20) if len(missing) > 20 else ""
