@@ -94,7 +94,6 @@ def test_the_png_download_is_transparent_at_its_corners_when_ticked_and_opaque_w
     _menu(page, A, "export")
     opaque = base64.b64encode(_download(page, "png", tmp_path, "o.png").read_bytes()).decode()
     assert [c[3] for c in page.evaluate(CORNERS, opaque)] == [255, 255, 255, 255]
-    page.wait_for_timeout(500)
     _menu(page, A, "export")
     page.check(BOX)
     page.wait_for_function("(id) => window.PanelManager.saveLayout().panelConfigs[id].exportTransparent === true", arg=A)

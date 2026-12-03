@@ -9,6 +9,7 @@
  */
 
 /** A fully transparent colour. */
+// export-unused-ok: the Node test holds it
 export const TRANSPARENT = 'rgba(0,0,0,0)';
 
 /**
@@ -23,6 +24,7 @@ export const TRANSPARENT_3D = true;
  * @param {*} colour
  * @returns {number}
  */
+// export-unused-ok: the Node test holds it
 export function colourAlpha(colour) {
     if (typeof colour !== 'string') return 1;
     const text = colour.trim().toLowerCase();
@@ -47,6 +49,7 @@ export function colourAlpha(colour) {
  * @param {*} colour
  * @returns {number|null}
  */
+// export-unused-ok: the Node test holds it
 export function luminance(colour) {
     if (typeof colour !== 'string') return null;
     const text = colour.trim().toLowerCase();
