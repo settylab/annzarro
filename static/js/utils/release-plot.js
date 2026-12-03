@@ -72,6 +72,8 @@ export function releaseGl(gd) {
  */
 export function releasePlot(gd) {
     if (!gd) return;
+    // a large plot's gesture preview (panels/plot-utilities/gesture-lod-host.js) lets go of the scene before it is purged
+    if (gd.__azLodHandle) { try { gd.__azLodHandle.destroy(); } catch (e) { console.warn('releasePlot: the gesture preview did not let go', e); } }
     // the next draw into this div hides what the legend hides now (a large plot redraws from scratch)
     try { rememberLegendHidden(gd); } catch { /* not a plot */ }
     try { releaseGl(gd); } catch (e) { console.warn('releasePlot: could not free the WebGL side', e); }

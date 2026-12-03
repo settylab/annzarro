@@ -630,6 +630,8 @@ export function coverageMarginFor(annotation) {
  * @param {() => Promise<*>} exportFn - e.g. () => Plotly.downloadImage(gd, opts)
  */
 export async function exportWithCoverage(gd, exportFn) {
+    // a large plot in a gesture preview draws in full first: a preview frame is never exported (panels/plot-utilities/gesture-lod-host.js)
+    if (gd && gd.__azLod && typeof gd.__azLod.settle === 'function') gd.__azLod.settle();
     const anns = (gd && gd.layout && gd.layout.annotations) || [];
     const i = anns.findIndex(a => a && a.name === 'coverage-notice');
     if (i < 0 || typeof Plotly === 'undefined') return exportFn();
