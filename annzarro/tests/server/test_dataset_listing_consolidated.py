@@ -179,3 +179,46 @@ def test_a_link_retargeted_at_a_good_store_is_listed(listed):
     swap.symlink_to(data_dir / "targets_good.zarr")
     os.replace(str(swap), str(link))        # the link now points at a good store
     assert "link.zarr" in _names(client)
+
+
+def _rewrite_in_place(store):
+    """A fix written into the existing .zmetadata file: same inode, the directory's own mtime unchanged."""
+    path = os.path.join(store, ".zmetadata")
+    ino, dir_mtime = os.stat(path).st_ino, os.stat(store).st_mtime_ns
+    meta = _entries(store)
+    order = sorted(meta, key=lambda k: (_node(k).count("/"), _node(k).rpartition("/")[0]))
+    with open(path, "r+") as f:
+        f.seek(0)
+        f.write(json.dumps({"metadata": {k: meta[k] for k in order}, "zarr_consolidated_format": 1}))
+        f.truncate()
+    st = os.stat(path)
+    assert st.st_ino == ino and os.stat(store).st_mtime_ns == dir_mtime, "the rewrite must leave the inode and the directory alone"
+
+
+def test_an_in_place_rewrite_of_zmetadata_changes_the_listing_signature(tmp_path):
+    """Whatever zarr is installed: the consolidated metadata is part of what makes a store the one that was probed."""
+    store = str(tmp_path / "s.zarr")
+    shutil.copytree(FIXTURE, store)
+    _make_noncontiguous(store)
+    before = data_routes._listing_signature(store)
+    _rewrite_in_place(store)
+    assert data_routes._listing_signature(store) != before
+
+
+def test_a_listed_store_whose_consolidated_metadata_is_edited_in_place_is_read_again(listed):
+    """A store that was listed keeps its cached counts until its signature moves: an in-place edit of .zmetadata (the file the
+    consolidated open reads the arrays' shapes from) must move it, with no rename and no other file touched."""
+    client, data_dir = listed
+    good = str(data_dir / "good.zarr")
+    path = os.path.join(good, ".zmetadata")
+    before = {d["name"]: d["cells"] for d in client.get("/api/v1/datasets").get_json()}
+    assert before["good.zarr"] == 200
+    with open(path) as f:
+        text = f.read()
+    assert text.count('"shape": [200]') >= 1
+    with open(path, "r+") as f:
+        f.write(text.replace('"shape": [200]', '"shape": [150]'))      # the same length: only the mtime moves
+        f.truncate()
+    after = {d["name"]: d["cells"] for d in client.get("/api/v1/datasets").get_json()}
+    if int(zarr.__version__.split(".")[0]) >= 3:
+        assert after["good.zarr"] == 150, after
