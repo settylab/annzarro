@@ -792,7 +792,7 @@ function createStatus({ D, id, on }) {
     function paint(desc, extra = {}) {
         element.dataset.state = desc.state;
         text.textContent = extra.off && desc.state === 'ready'
-            ? `${desc.text} \u00B7 ${extra.off.every ? VOCABULARY.order.off.allOff : VOCABULARY.order.off.status(extra.off.groups, extra.off.cells)}` : desc.text;
+            ? `${desc.text} \u00B7 ${extra.off.every ? VOCABULARY.order.off.allOff : VOCABULARY.order.off.status(extra.off.groups, extra.off.cells)}${extra.off.only ? ` \u00B7 ${VOCABULARY.order.off.newOff}` : ''}` : desc.text;
         D.clear(actions);
         for (const a of desc.actions) {
             actions.appendChild(el('button', { type: 'button', class: 'btn btn-sm btn-outline-primary cgrp-action', data: { action: a.id },
@@ -1388,7 +1388,8 @@ const factorBody = (p) => stableStringify({ source: p.source, levels: p.levels |
         function offSummary(reply) {
             const ord = reply ? groupSources().sources.orderOf(_id, reply) : null;
             if (!ord || !ord.status.offGroups) return null;
-            return { groups: ord.status.offGroups, cells: ord.status.offCells, every: !ord.all.some((g) => g.index >= 0 && !g.off && !g.small) };
+            return { groups: ord.status.offGroups, cells: ord.status.offCells, every: !ord.all.some((g) => g.index >= 0 && !g.off && !g.small),
+                only: !!(ord.status.visible && ord.status.visible.mode === 'only') };
         }
 
         function paint() {

@@ -43,7 +43,7 @@ def test_turn_off_writes_visible_not_an_entry_asks_the_server_for_nothing_and_un
     undo = _undo(page)
     cells = page.inner_text(f"{_row('NK cell')} .cgg-cells")
     items = _row_menu(page, "NK cell")
-    assert items[-2:] == ["Turn offE", "Freeze"], items
+    assert items[-3:] == ["Turn offE", "Show only this groupShift+E", "Freeze"], items
     page.click(f"{ROWMENU} [role=menuitem]:has-text('Turn off')")
     until(page, "(id) => !!window.PanelManager.getPanel(id).getRecipe().visible", GA)
     assert _recipe(page)["visible"] == {"mode": "except", "keys": [["c:NK cell"]]}
@@ -68,6 +68,7 @@ def test_turn_off_writes_visible_not_an_entry_asks_the_server_for_nothing_and_un
     # the menu of an off row says Turn on, and has nothing to Reset: nothing is saved for the group
     items = _row_menu(page, "NK cell")
     assert "Turn onE" in items and "Turn offE" not in items and "Reset" not in items and "Drop" not in items, items
+    assert "Show only this groupShift+E" in items, "an off group can be the one that is shown"
     page.keyboard.press("Escape")
     page.click(f"{A} .cgrp-message__undo")
     until(page, "(id) => !window.PanelManager.getPanel(id).getRecipe().visible", GA)

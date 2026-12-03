@@ -1265,18 +1265,30 @@ const orderInList = Object.freeze({
         mark: 'off', foot: (n) => `${fmt(n)} off`,
         eye: Object.freeze({
             label: (name) => `Show ${name} in plots`,
-            titleOn: (name) => `Turn off ${name}: leave it out of every plot that uses the grouping (E)`,
-            titleOff: (name) => `Turn on ${name} (E)`
+            titleOn: (name) => `Turn off ${name}: leave it out of every plot that uses the grouping (E). Alt+click shows only this group.`,
+            titleOff: (name) => `Turn on ${name} (E). Alt+click shows only this group.`
         }),
+        // Show only this group (Alt+click on the eye, Shift+E, the row menu); on the one group that is on, the same actions show all groups
+        only: Object.freeze({ item: 'Show only this group', itemAll: 'Show all groups',
+            title: 'Turn every other group off, so the plots that use the grouping draw this one alone. A group that appears later starts off.',
+            titleAll: 'Turn every group on again.' }),
+        // the list stored for the switches changed its mode: where a group that appears later starts, said at the click and in the status
+        newOff: 'new groups start off',
         rowTitle: (name, cells, at, n) => `${name}: off, ${fmt(cells)} ${cells === 1 ? 'cell' : 'cells'} left out of plots, counts and every rest; position ${fmt(at)} of ${fmt(n)}`,
         status: (n, cells) => `${n === 1 ? '1 group' : `${fmt(n)} groups`} off (${fmt(cells)} cells)`, allOff: 'Every group is off.',
         said: Object.freeze({
             off: (name, cells) => `Turned off ${name}. Its ${fmt(cells)} cells are left out of plots, counts and every rest.`, on: (name) => `Turned on ${name}.`,
             offEmpty: (name) => `Turned off ${name}. It has no cells now and stays off when it has cells again.`,
             onStill: (name, by) => `Turned on ${name} here. It is still off in ${by.map((t) => `'${t}'`).join(', ')}. Turn it on there.`,
-            all: (n) => (n === 1 ? '1 group turned on.' : `${fmt(n)} groups turned on.`)
+            all: (n) => (n === 1 ? '1 group turned on.' : `${fmt(n)} groups turned on.`),
+            only: (name, n) => `Showing only ${name}. ${n === 1 ? 'The other group is' : `The other ${fmt(n)} groups are`} off, and a new group starts off.`,
+            onlyStill: (name, by) => `Showing only ${name} here. It is still off in ${by.map((t) => `'${t}'`).join(', ')}. Turn it on there.`,
+            onlyCollected: ' The collected small group stays (Settings, Small groups).',
+            flipOnly: ' More groups are off than on now, so a new group starts off.',
+            flipExcept: ' More groups are on than off now, so a new group starts on.',
+            lost: (n) => (n === 1 ? ' 1 group that is not in the list now lost its switch.' : ` ${fmt(n)} groups that are not in the list now lost their switch.`)
         }),
-        undo: Object.freeze({ off: (name) => `turn off group ${name}`, on: (name) => `turn on group ${name}`, all: 'turn all groups on' })
+        undo: Object.freeze({ off: (name) => `turn off group ${name}`, on: (name) => `turn on group ${name}`, all: 'turn all groups on', only: (name) => `show only group ${name}` })
     }),
     freeze: Object.freeze({
         item: 'Freeze', itemTitle: "Save this group's name, color and position, so it stays when the data changes", done: 'Its name, color and position are saved already.', reset: 'Reset', drop: 'Drop',
@@ -1306,7 +1318,7 @@ const orderInList = Object.freeze({
         more: (name) => `More for ${name}`,
         up: 'Move up', down: 'Move down', top: 'Move to top', bottom: 'Move to bottom', position: 'Move to position\u2026',
         rename: 'Rename', color: 'Set color',
-        keys: Object.freeze({ up: 'Alt+\u2191', down: 'Alt+\u2193', top: 'Alt+Home', bottom: 'Alt+End', rename: 'F2', color: 'Enter', off: 'E' }),
+        keys: Object.freeze({ up: 'Alt+\u2191', down: 'Alt+\u2193', top: 'Alt+Home', bottom: 'Alt+End', rename: 'F2', color: 'Enter', off: 'E', only: 'Shift+E' }),
         positionLabel: (name, n) => `Position of ${name}, 1 to ${fmt(n)}`,
         positionPrefix: 'Position', positionOf: (n) => `of ${fmt(n)}`, positionSave: 'Save the position', positionHint: 'Enter moves, Escape cancels.',
         titleCells: (name, cells, share, at, n) => `${name}: ${fmt(cells)} cells, ${share}; position ${fmt(at)} of ${fmt(n)}`,

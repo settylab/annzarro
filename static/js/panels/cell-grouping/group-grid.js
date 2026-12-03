@@ -16,7 +16,7 @@ import { VOCABULARY } from '../../utils/vocabulary.js';
 import { inlineRename } from '../../ui/inline-rename.js';
 import { createPopover } from '../../ui/popover.js';
 import { linkKb, LIST_NOTICE_KEYS } from '../../utils/link-size.js';
-import { setOrder, setManual, clearAnchors, reverseOrder, moveInOrder, dropGroup, dropMissing, unsavedParts, freezeGroup, setGroupOff } from '../../utils/grouping-order.js';
+import { setOrder, setManual, clearAnchors, reverseOrder, moveInOrder, dropGroup, dropMissing, unsavedParts, freezeGroup, setGroupOff, showOnly, turnAllOn, keyText } from '../../utils/grouping-order.js';
 import { createAddGroup } from './add-group.js';
 import { createBulkMenu } from './bulk-actions.js';
 import { NO_COLOUR } from '../../utils/grouping-colours.js';
@@ -234,9 +234,10 @@ function mount(host, ctx) {
                 if (gridView === 'list') { e.preventDefault(); pop.open(); }
                 return;
             }
-            if ((e.key === 'e' || e.key === 'E') && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey) {
+            if ((e.key === 'e' || e.key === 'E') && !e.ctrlKey && !e.metaKey && !e.altKey) {
                 const r = rowOf();
-                if (r && gridView === 'list' && !dragging && eyeState(r)) { e.preventDefault(); e.stopPropagation(); useEye(r, 'row'); }
+                // E turns the group off or on; Shift+E shows only this group (or, on the one that is on, shows all)
+                if (r && gridView === 'list' && !dragging && eyeState(r)) { e.preventDefault(); e.stopPropagation(); if (e.shiftKey) useOnly(r, 'row'); else useEye(r, 'row'); }
                 return;
             }
             if (e.key === 'F2' && !e.ctrlKey && !e.metaKey) {
@@ -248,7 +249,7 @@ function mount(host, ctx) {
             if (openPicker(row)) e.preventDefault();
         });
         name.addEventListener('dblclick', () => { const r = rowOf(); if (r && r.generated) startRename(r); });
-        eye.addEventListener('click', () => { const r = rowOf(); if (r) useEye(r, 'eye'); });
+        eye.addEventListener('click', (e) => { const r = rowOf(); if (r) { if (e.altKey) useOnly(r, 'eye'); else useEye(r, 'eye'); } });
         renameBtn.addEventListener('click', () => { const r = rowOf(); if (r && r.generated) startRename(r); });
         resetBtn.addEventListener('click', () => { const r = rowOf(); if (r && r.generated) resetGroup(r); });
         grip.addEventListener('dragstart', (e) => {
@@ -478,6 +479,11 @@ function mount(host, ctx) {
             enabled: !!eyeS && eyeS.enabled,
             title: eyeS && eyeS.kind === 'collected' ? O.off.collectedTitle : (eyeS && eyeS.kind === 'inherited' ? O.off.offIn(eyeS.by) : (r.off ? O.off.turnOnTitle : O.off.turnOffTitle)),
             run: () => useEye(r, 'menu') });
+        const onlyOn = isOnlyOn(r);
+        add('only', onlyOn ? O.off.only.itemAll : O.off.only.item, O.row.keys.only, {
+            enabled: !!eyeS && eyeS.enabled,
+            title: eyeS && eyeS.kind === 'collected' ? O.off.collectedTitle : (eyeS && eyeS.kind === 'inherited' ? O.off.offIn(eyeS.by) : (onlyOn ? O.off.only.titleAll : O.off.only.title)),
+            run: () => useOnly(r, 'menu') });
         if (canFreeze) add('freeze', O.freeze.item, '', { enabled: !freezeOff, title: freezeOff ? O.freeze.done : O.freeze.itemTitle, run: () => freezeRow(r) });
         if (saved) add(r.empty ? 'drop' : 'reset', r.empty ? O.freeze.drop : O.freeze.reset, '', { title: r.empty ? O.row.dropTitle : O.row.resetTitle, run: () => resetGroup(r) });
         return out;
@@ -522,7 +528,48 @@ function mount(host, ctx) {
         if (!out) return;
         const said = off ? (r.n === 0 ? O.off.said.offEmpty(r.name) : O.off.said.off(r.name, r.n))
             : ((r.offBy || []).length ? O.off.said.onStill(r.name, r.offBy) : O.off.said.on(r.name));
-        ctx.set(out.patch, off ? O.off.undo.off(r.name) : O.off.undo.on(r.name), { said });
+        ctx.set(out.patch, off ? O.off.undo.off(r.name) : O.off.undo.on(r.name), { said: said + modeSaid(out) });
+        keepFocus(r, from);
+    }
+
+    /** What a click that changed the stored list says about where a new group starts, and what it dropped to keep to the limit. */
+    function modeSaid(out) {
+        let text = '';
+        if (out.flipped === 'only') text += O.off.said.flipOnly;
+        else if (out.flipped === 'except') text += O.off.said.flipExcept;
+        if (out.lost) text += O.off.said.lost(out.lost);
+        return text;
+    }
+
+    /** Whether `r` is the one group that is on (the rows that have a switch; one off through an inner grouping is off). */
+    function isOnlyOn(r) {
+        if (!model || !model.ord || r.off || r.collected) return false;
+        return model.ord.all.filter((g) => !g.small && !g.off).length === 1;
+    }
+
+    /**
+     * Show only this group (Alt+click on the eye, Shift+E, the row menu): every other group is off, and a group that appears later
+     * starts off. On the one group that is on it shows all groups instead. A disabled eye says why, with or without Alt.
+     */
+    function useOnly(r, from) {
+        const st = eyeState(r);
+        if (!st) return;
+        if (!st.enabled) { useEye(r, from); return; }
+        if (!model || !model.ord || typeof ctx.set !== 'function') return;
+        if (isOnlyOn(r)) {
+            const all = turnAllOn(model.recipe, model.ord);
+            if (all) { ctx.set(all.patch, O.off.undo.all, { said: O.off.said.all(all.count) }); keepFocus(r, from); }
+            return;
+        }
+        const out = showOnly(model.recipe, model.ord, r.key);
+        if (!out) return;
+        const others = model.ord.all.filter((g) => !g.small && keyText(g.key) !== keyText(r.key)).length;
+        let said = (r.offBy || []).length ? O.off.said.onlyStill(r.name, r.offBy) : O.off.said.only(r.name, others);
+        if (model.ord.all.some((g) => g.small)) said += O.off.said.onlyCollected;
+        // under `only` the sentence above says where a new group starts; a change back to `except` is told
+        if (out.flipped === 'except') said += O.off.said.flipExcept;
+        if (out.lost) said += O.off.said.lost(out.lost);
+        ctx.set(out.patch, O.off.undo.only(r.name), { said });
         keepFocus(r, from);
     }
 

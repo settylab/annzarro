@@ -310,3 +310,54 @@ test('a Cell Grouping saved by 0.8.2 (a panel set, a share link: off in the entr
     // what is read again is what was written: the old form never survives a read
     assert.deepEqual(normalizeGrouping(JSON.parse(JSON.stringify(loaded))), { recipe: loaded, problems: [] });
 });
+
+// ============================================================================================ Show only: the strings (V2)
+
+test('Show only: every sentence and label, exactly', async () => {
+    const { VOCABULARY } = await import('../../../static/js/utils/vocabulary.js');
+    const O2 = VOCABULARY.order;
+    assert.equal(O2.off.only.item, 'Show only this group');
+    assert.equal(O2.off.only.itemAll, 'Show all groups');
+    assert.equal(O2.row.keys.only, 'Shift+E');
+    assert.equal(O2.off.said.only('NK cell', 5), 'Showing only NK cell. The other 5 groups are off, and a new group starts off.');
+    assert.equal(O2.off.said.only('NK cell', 1), 'Showing only NK cell. The other group is off, and a new group starts off.');
+    assert.equal(O2.off.said.only('NK cell', 1999), 'Showing only NK cell. The other 1,999 groups are off, and a new group starts off.');
+    assert.equal(O2.off.said.onlyStill('NK cell', ['Cell types']), "Showing only NK cell here. It is still off in 'Cell types'. Turn it on there.");
+    assert.equal(O2.off.said.onlyCollected, ' The collected small group stays (Settings, Small groups).');
+    assert.equal(O2.off.said.flipOnly, ' More groups are off than on now, so a new group starts off.');
+    assert.equal(O2.off.said.flipExcept, ' More groups are on than off now, so a new group starts on.');
+    assert.equal(O2.off.said.lost(3), ' 3 groups that are not in the list now lost their switch.');
+    assert.equal(O2.off.said.lost(1), ' 1 group that is not in the list now lost its switch.');
+    assert.equal(O2.off.newOff, 'new groups start off');
+    assert.equal(O2.off.undo.only('NK cell'), 'show only group NK cell');
+});
+
+test('setGroupOff reports a change of the stored list so the click can say where a new group starts', () => {
+    // 6 groups: turn off 3, then the 4th flips the list to only (2 named); turning one back on keeps only (3 and 3), then 2 off flips back
+    let { recipe, ord } = world({}, 6);
+    const run = (i, off) => { const out = O.setGroupOff(recipe, ord, k(`g${i}`), off); recipe = apply(recipe, out); ord = world({ ...recipe }, 6).ord; return out; };
+    assert.equal(run(0, true).flipped, null);
+    assert.equal(run(1, true).flipped, null);
+    assert.equal(run(2, true).flipped, null, '3 of 6 is a tie');
+    const four = run(3, true);
+    assert.equal(four.flipped, 'only');
+    assert.deepEqual([recipe.visible.mode, recipe.visible.keys.length], ['only', 2]);
+    assert.equal(run(3, false).flipped, null, 'back to 3 and 3 keeps only');
+    assert.equal(run(2, false).flipped, 'except');
+    assert.deepEqual([recipe.visible.mode, recipe.visible.keys.length], ['except', 2]);
+});
+
+test('Show only on a group that is off by an inner grouping is written and the row says it is still off', () => {
+    const inner = 'g:["c:T"]';
+    const { recipe: r2 } = recipeOf({ partitionings: [obs('a'), obs('b')] });
+    const rd = { partitionings: [{ levels: [inner, 'g:["c:B"]'], counts: [3, 3], off: [inner], offIn: 'Cell types' }, { levels: ['c:x'], counts: [6] }], groups: [{ key: [inner, 'c:x'], n: 3 }, { key: ['g:["c:B"]', 'c:x'], n: 3 }] };
+    const gen = generatedGroupNames(r2, rd);
+    const got = groupingColours(r2, rd, gen);
+    const o2 = O.groupingOrder(r2, rd, groupNames(r2, rd), { generated: gen, colours: { factors: got.factors, groups: got.groups } });
+    const out = O.showOnly(r2, o2, [inner, 'c:x']);
+    assert.deepEqual(out.patch.visible, { mode: 'except', keys: [['g:["c:B"]', 'c:x']] }, 'the other group is off; this one is named only by not being named');
+    const next = normalizeGrouping(O.applyPatch(r2, out.patch)).recipe;
+    const o3 = O.groupingOrder(next, rd, groupNames(next, rd), { generated: gen, colours: { factors: got.factors, groups: got.groups } });
+    const row = o3.all.find((g) => g.key[0] === inner);
+    assert.deepEqual([row.off, row.offOwn, row.offBy], [true, false, ['Cell types']], 'still off through the inner grouping');
+});
