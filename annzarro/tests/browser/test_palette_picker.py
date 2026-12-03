@@ -192,7 +192,9 @@ def test_the_cell_plot_menu_strips_grouping_colors_and_choice(page, served):
     rows = page.evaluate(ROWS, listbox)
     _check_rows(page, rows)
     sampled = [k for k, r in rows.items() if r["stops"]]
-    assert any(k.startswith("chroma:") for k in sampled) and "viridis" in sampled and "hue" in sampled, "continuous, Chroma.js and hue entries are drawn from their sampled colors"
+    # the Chroma.js duplicates of ColorBrewer's names are not listed (LIST_CHROMA_PALETTES off, operator 2026-12-03); a stored one still shows (below)
+    assert not any(k.startswith("chroma:") for k in rows), "no chroma: row is listed"
+    assert "viridis" in sampled and "hue" in sampled, "continuous and hue entries are drawn from their sampled colors"
     assert all(len(rows[k]["stops"]) == 17 for k in sampled), [(k, len(rows[k]["stops"])) for k in sampled if len(rows[k]["stops"]) != 17][:8]
     first, last = (_rgb_of(page, rows["viridis"]["stops"][i]) for i in (0, -1))
     assert first[0] < 100 and first[2] > 60 and last[0] > 230 and last[1] > 220 and last[2] < 100, ("viridis runs from dark purple to yellow", first, last)

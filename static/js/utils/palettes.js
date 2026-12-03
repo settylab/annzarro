@@ -159,7 +159,7 @@ const PALETTE_WORDS = VOCABULARY.palette;
  * current choice.
  */
 // export-unused-ok: the Node test (palette-options.test.mjs) reads the switch
-export const LIST_CHROMA_PALETTES = true;
+export const LIST_CHROMA_PALETTES = false;
 
 /** The id of the explicit default in a menu (stored as 'default' where the menu stores a value for it). */
 // export-unused-ok: the Node test (palettes.test.mjs) holds it
