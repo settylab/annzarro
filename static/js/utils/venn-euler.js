@@ -203,7 +203,9 @@ export function arrange(circles) {
         for (let j = i + 1; j < k; j++) {
             if (!live[i] || !live[j]) continue;
             if (shapes[i].round && shapes[j].round) {
-                for (const p of crossings(shapes[i], shapes[j])) { cutsOf[i].push(Math.atan2(p.y - shapes[i].y, p.x - shapes[i].x)); cutsOf[j].push(Math.atan2(p.y - shapes[j].y, p.x - shapes[j].x)); }
+                // each circle's own cuts from its own side, in the arithmetic circles always had: the layouts of circles do not move
+                for (const p of crossings(shapes[i], shapes[j])) cutsOf[i].push(Math.atan2(p.y - shapes[i].y, p.x - shapes[i].x));
+                for (const p of crossings(shapes[j], shapes[i])) cutsOf[j].push(Math.atan2(p.y - shapes[j].y, p.x - shapes[j].x));
             } else {
                 for (const t of crossingsOf(shapes[i], shapes[j])) {
                     const p = pointAt(shapes[i], t);
