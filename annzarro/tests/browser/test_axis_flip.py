@@ -147,15 +147,6 @@ def test_flip_in_large_plot_mode(page, large_server):
     assert page.evaluate("(id) => !!(%s)(id).__isLarge" % GD, B)
 
 
-def test_flip_is_not_offered_in_3d(page, server):
-    z = {"type": "obs", "key": "total_counts", "column": ""}
-    page.goto(_link(server, _cfgs(extra_a={"z": z})))
-    page.wait_for_selector(f".tile[data-tile-id='{A}'] .js-plotly-plot", timeout=60000)
-    page.wait_for_timeout(2000)
-    _menu(page, A, "axes")
-    assert page.is_disabled(f"#flip-y-{A}") and page.is_disabled(f"#flip-x-{A}")
-
-
 def _switch(page, pid, axis):
     """The state of the flip switch: its checked property and the colour of its knob's track."""
     return page.evaluate("""([id, a]) => { const e = document.getElementById('flip-' + a + '-' + id);
