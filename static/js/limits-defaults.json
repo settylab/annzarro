@@ -8,6 +8,7 @@
   "limits.refresh_min_interval_large_s": 60.0,
   "limits.refresh_large_cells": 10000000,
   "limits.matrix_values": 400000,
+  "limits.genes_all_groups_mb": 64,
   "limits.genes_per_section": 2000,
   "limits.groups": 2000,
   "limits.partitionings": 8,

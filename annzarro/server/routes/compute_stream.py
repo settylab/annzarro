@@ -237,6 +237,8 @@ def block(name: str, array: np.ndarray) -> dict:
 def block_bytes(arrays: Iterable[np.ndarray]) -> Iterator[bytes]:
     """The bytes of each array, little-endian and C-ordered, one after another, in pieces of at most WRITE_CHUNK."""
     for array in arrays:
+        if not array.size:                     # an empty block (no group, no extreme asked) has no bytes
+            continue
         little = np.ascontiguousarray(array, dtype=array.dtype.newbyteorder("<"))
         data = memoryview(little).cast("B")
         for start in range(0, len(data), WRITE_CHUNK):

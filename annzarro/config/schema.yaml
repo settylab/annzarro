@@ -895,6 +895,13 @@ limits:
       description: >-
         Most values one Cell-Gene matrix or grouping request may hold: groups x genes and measures on the server, groups x drawn rows in the browser.
       default: 400000
+    genes_all_groups_mb:
+      type: integer
+      minimum: 1
+      maximum: 640
+      description: >-
+        Most memory one request for the moments of every gene over every group of a grouping may hold (groups x genes x 40 bytes per threshold); a larger one is refused with all_groups_too_large and the group is asked for alone.
+      default: 64
     genes_per_section:
       type: integer
       minimum: 1

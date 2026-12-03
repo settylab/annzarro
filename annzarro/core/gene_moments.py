@@ -57,8 +57,8 @@ ALGORITHM_VERSION = 1
 SHAPE = "genes"
 
 #: Every field the shape takes (the route's body reader refuses any other).
-BODY_FIELDS = ("shape", "partitionings", "small", "group", "sets", "member", "layer", "thresholds", "subset",
-               "estimate_only", "confirm", "force", "transform", "clip", "universe")
+BODY_FIELDS = ("shape", "partitionings", "small", "group", "groups", "sets", "member", "layer", "thresholds",
+               "subset", "estimate_only", "confirm", "force", "transform", "clip", "universe")
 
 #: The moments, as a grouping's features have them.
 MOMENTS = gf.MOMENTS
@@ -93,6 +93,7 @@ class Request:
     transform: Optional[str] = None             # None, or "zscore": the moments of each gene's z-score (G1a)
     clip: Optional[float] = None
     universe: bool = False                      # also the moments of the universe of the group (A5 P2a)
+    all_groups: bool = False                    # "groups": "all": every group of the grouping in one pass (P4a)
 
 
 def _group_key(raw: Any) -> Tuple[str, ...]:
@@ -137,7 +138,17 @@ def parse_request(body: Any) -> Request:
     if not isinstance(raw_sets, dict):
         raise _bad("sets must be an object.")
     group, member = body.get("group"), body.get("member")
-    if (group is None) == (member is None):
+    all_groups = False
+    if "groups" in body:
+        if body["groups"] != "all":
+            raise _bad("groups is 'all', or left out.")
+        if member is not None or group is not None:
+            raise _bad("groups: all asks for every group of the partitionings; it takes no group or member.")
+        for field_ in ("transform", "clip", "universe"):
+            if field_ in body:
+                raise _bad(f"groups: all does not go with {field_}.", "bad_feature")
+        all_groups = True
+    elif (group is None) == (member is None):
         raise _bad("A genes request names its cells by either a group (with partitionings) or a member (with sets).")
     thresholds = _thresholds(body.get("thresholds"))
     transform, clip = None, None
@@ -163,11 +174,12 @@ def parse_request(body: Any) -> Request:
         sets = {str(ref): cg.decode_set(str(ref), raw) for ref, raw in raw_sets.items()}
         return Request(None, None, sets, member, layer, thresholds, body.get("subset"),
                        cg._flag(body, "estimate_only"), cg._flag(body, "confirm"), transform, clip, universe)
-    key = _group_key(group)
+    key = None if all_groups else _group_key(group)
     grouping = cg.parse_request({"shape": "grouping", "partitionings": body.get("partitionings"),
                                  "small": body.get("small"), "sets": raw_sets, "subset": body.get("subset")})
     return Request(grouping, key, grouping.sets, None, layer, thresholds, body.get("subset"),
-                   cg._flag(body, "estimate_only"), cg._flag(body, "confirm"), transform, clip, universe)
+                   cg._flag(body, "estimate_only"), cg._flag(body, "confirm"), transform, clip, universe,
+                   all_groups)
 
 
 # --------------------------------------------------------------------------------------------------------------
@@ -214,11 +226,61 @@ def plan(reader, dataset_path: str, request: Request) -> Plan:
 # --------------------------------------------------------------------------------------------------------------
 
 
-def mask_of(plan_: Plan, rows: Optional[np.ndarray], grouping: Optional[cg.GroupingResult]) -> np.ndarray:
+@dataclass
+class AllGroups:
+    """The cells of every group (``groups: "all"``): one code per cell of the dataset, ``k`` or more for a cell in no
+    group (not shown, a hidden small group, ``rest: exclude``)."""
+    codes: np.ndarray
+    k: int
+    keys: List[List[str]]
+    sizes: np.ndarray
+
+    @property
+    def grouped(self) -> np.ndarray:
+        return self.codes < self.k
+
+
+def all_groups_bytes(k: int, n_var: int, thresholds: int) -> int:
+    """What the reply of every group holds, the figure ``limits.genes_all_groups_mb`` bounds: 40 B (five float64) per
+    group, gene and threshold."""
+    return int(k) * int(n_var) * 40 * int(thresholds)
+
+
+def check_all_groups(plan_: Plan, k: int) -> Optional[Dict[str, Any]]:
+    """None when every group's moments fit ``limits.genes_all_groups_mb``, else the refusal: ``{reason, count, limit,
+    groups, n_var, message}`` (bytes)."""
+    need = all_groups_bytes(k, plan_.n_var, len(plan_.request.thresholds))
+    limit = int(cost_limits.get("genes_all_groups_mb")) << 20
+    if need <= limit:
+        return None
+    return {"reason": "all_groups_too_large", "count": need, "limit": limit, "groups": int(k), "n_var": plan_.n_var,
+            "message": f"Every group's gene moments would take {need / 2 ** 20:.0f} MB ({k:,} groups x "
+                       f"{plan_.n_var:,} genes); the limit is {limit >> 20} MB. Ask for one group at a time."}
+
+
+def mask_of(plan_: Plan, rows: Optional[np.ndarray], grouping: Optional[cg.GroupingResult]):
     """The group's cells as a bool per cell of the dataset. ``rows``: the dataset rows shown (None: every cell);
     ``grouping``: the resolved grouping (None for a table's cells). 422 ``group_missing`` when the grouping has no
-    such group."""
+    such group. For ``groups: "all"`` the cells of every group, as :class:`AllGroups`; 422 ``all_groups_too_large``
+    when their moments are over ``limits.genes_all_groups_mb``."""
     request = plan_.request
+    if request.all_groups:
+        k = len(grouping.groups)
+        refused = check_all_groups(plan_, k)
+        if refused is not None:
+            raise cg.GroupError(422, "all_groups_too_large", refused["message"], count=refused["count"],
+                                limit=refused["limit"], groups=k, n_var=plan_.n_var)
+        codes = np.asarray(grouping.codes)
+        if rows is None:
+            if codes.size != plan_.n_cells:
+                raise cg.GroupError(400, "set_length_mismatch", f"The grouping has {codes.size} cells; the dataset "
+                                    f"has {plan_.n_cells}.", count=int(codes.size), shown=plan_.n_cells)
+            by_row = codes
+        else:
+            by_row = np.full(plan_.n_cells, cg._none_of(codes), dtype=codes.dtype)
+            by_row[np.asarray(rows, dtype=np.int64)] = codes
+        sizes = np.asarray([g["n"] for g in grouping.groups], dtype=np.int64)
+        return AllGroups(by_row, k, [list(g["key"]) for g in grouping.groups], sizes)
     if request.member is not None:
         shown = request.sets[request.member]
     else:
@@ -266,6 +328,9 @@ def coverage(plan_: Plan, mask: Optional[np.ndarray], universe: Optional[np.ndar
     if mask is None:
         return {"entries": plan_.layer_entries, "layer_entries": plan_.layer_entries, "fraction": 1.0,
                 "known": False, "n_group": None}
+    if isinstance(mask, AllGroups):             # the grouped cells' chunks (CSC: the layer), as for one group of them
+        cells = mask
+        mask = cells.grouped
     whole = universe is not None and bool(universe.all())
     with gs.open_source(plan_.reader, plan_.dataset_path, plan_.request.layer) as source:
         read = universe if (universe is not None and not whole and source.layout != "csc") else mask
@@ -320,10 +385,20 @@ class Result:
     reference: Optional[Dict[str, Any]] = None  # a z-score through the moments file: what it was taken against (G1c)
     universe: Optional[Dict[str, Any]] = None   # asked for: what the universe block is of, or its ``store_changing`` status
     universe_block: Optional[np.ndarray] = None  # float64 [n_var, 3]: n, mean, M2 of the universe per gene
+    groups: Optional[List[List[str]]] = None    # groups: "all": every group's key; ``moments`` is [k, n_var, thresholds, 5]
 
     def to_reply(self) -> Tuple[Dict[str, Any], List[Tuple[str, np.ndarray]]]:
         """The ``result`` frame and its blocks: ``moments``, float64 ``[n_var, 5 * thresholds]``, and, when the universe was
-        asked for and is valid, ``universe``, float64 ``[n_var, 3]``."""
+        asked for and is valid, ``universe``, float64 ``[n_var, 3]``. For ``groups: "all"``: ``groups`` (every group's
+        key) and ``moments`` float64 ``[groups, n_var, 5 * thresholds]``."""
+        if self.groups is not None:
+            k, n_var = self.moments.shape[:2]
+            flat = np.ascontiguousarray(self.moments.reshape(k, n_var, 5 * len(self.thresholds)))
+            head = {"type": "result", "version": ALGORITHM_VERSION, "shape": SHAPE, "n_shown": self.n_cells,
+                    "n_group": self.n_group, "n_var": int(n_var), "moments": list(MOMENTS),
+                    "thresholds": list(self.thresholds), "group": None, "groups": self.groups,
+                    "blocks": [{"name": "moments", "dtype": "float64", "shape": [int(n) for n in flat.shape]}]}
+            return head, [("moments", flat)]
         flat = np.ascontiguousarray(self.moments.reshape(self.moments.shape[0], -1))
         head = {"type": "result", "version": ALGORITHM_VERSION, "shape": SHAPE, "n_shown": self.n_cells,
                 "n_group": self.n_group, "n_var": int(flat.shape[0]), "moments": list(MOMENTS),
@@ -364,6 +439,26 @@ def _plain(plan_: Plan, mask: np.ndarray, universe: Optional[np.ndarray], should
     return found if universe is not None else (found, None)
 
 
+def _compute_all(plan_: Plan, cells: AllGroups, should_stop, pause, shown: int, total: int):
+    """Every group's moments in one pass (``gene_score._Source.row_moments_all``): group ``g``'s slice is the very
+    reply of a request for ``g`` alone."""
+    request = plan_.request
+    done = 0
+    yield "progress", {"stage": "genes", "done": done, "total": total}
+    with gs.open_source(plan_.reader, plan_.dataset_path, request.layer) as source:
+        steps = source.row_moments_all(cells.codes, cells.k, request.thresholds, should_stop, pause,
+                                       budget=READ_AHEAD_ENTRIES)
+        while True:
+            try:
+                done += next(steps)
+            except StopIteration as stop:
+                moments = stop.value
+                break
+            yield "progress", {"stage": "genes", "done": done, "total": total}
+    yield "result", Result(n_cells=shown, n_group=int(cells.sizes.sum()), thresholds=request.thresholds,
+                           moments=moments, groups=cells.keys)
+
+
 def _universe_kind(plan_: Plan, universe: np.ndarray) -> str:
     if universe.all():
         return "dataset"
@@ -389,6 +484,9 @@ def compute(plan_: Plan, mask: np.ndarray, *, should_stop: Optional[Callable[[],
         raise ValueError("A request for the universe needs its cells.")
     total = int(entries_total if entries_total is not None else coverage(plan_, mask, universe)["entries"])
     shown = plan_.n_cells if n_shown is None else int(n_shown)
+    if isinstance(mask, AllGroups):
+        yield from _compute_all(plan_, mask, should_stop, pause, shown, total)
+        return
     n_group = int(np.count_nonzero(mask))
     if request.transform and plan_.reference is not None:
         yield from _compute_through_file(plan_, mask, should_stop, pause, n_shown, total)
