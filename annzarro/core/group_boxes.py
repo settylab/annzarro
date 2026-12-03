@@ -24,11 +24,17 @@ gene's value is its z-score, as the moments take it):
 * ``lower`` and ``upper``, the whisker ends as ``matplotlib.cbook.boxplot_stats`` makes them: the smallest value at or
   above ``q1 - whisker * IQR`` and the largest at or below ``q3 + whisker * IQR``, never inside the box;
   ``n_below`` and ``n_above`` count the values beyond them;
-* ``mean`` and ``sd`` (population SD, ddof 0, as the plot's SD statistic), from two passes.
+* ``mean`` and ``sd`` (population SD, ddof 0, 0 for one value), from two passes: the app's one SD, as the moments'
+  ``spreadOf`` (static/js/utils/cell-gene-model.js) and the vocabulary say ("Population SD (divides by n, not
+  n - 1)", static/js/utils/vocabulary.js).
+
+Every rule is the browser's own record (``static/js/utils/box-summary.js``, slice A1): its oracle
+``tests/data/oracle/box_summary.json`` (numpy and matplotlib) is checked here too, so a box computed by the server
+and one computed by the browser from the matrix are one record (tests/core/test_group_boxes.py).
 
 ``box_hist`` is ``numpy.histogram(values, bins, range=(min, max))``'s counts; ``box_extremes[f, 0]`` the lowest values
 ascending and ``[f, 1]`` the highest descending, NaN where a box has fewer. A box with no finite value has ``n`` 0,
-``n_no_value`` its cells and NaN elsewhere; so does a feature whose status is not ``ok`` (``missing``: no such gene;
+``n_no_value`` its cells, the other counts 0 and NaN elsewhere; so does a feature whose status is not ``ok`` (``missing``: no such gene;
 ``constant``: a z-scored gene with no spread; ``no_score``: the score could not be computed).
 
 Reads are ``group_features.drive``'s, the moments' own (each gene of a matrix read once, a score's genes riding on its
@@ -199,7 +205,10 @@ def empty_box(bins: int, extremes: int, n_no_value: int = 0) -> Box:
     stats = np.full(len(STATS), np.nan)
     stats[_AT["n"]] = 0.0
     stats[_AT["n_no_value"]] = float(n_no_value)
-    stats[_AT["n_zero"]] = 0.0
+    # the counts are counts (0), the numbers of a box with no value are not (NaN): as the browser's record
+    # (utils/box-summary.js and its oracle, tests/data/oracle/box_summary.json "no value")
+    for name in ("n_zero", "n_below", "n_above"):
+        stats[_AT[name]] = 0.0
     return Box(stats, np.zeros(bins), np.full((2, extremes), np.nan))
 
 

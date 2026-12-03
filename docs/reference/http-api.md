@@ -728,7 +728,7 @@ bit, a sparse gene's unstored cells counted as zeros; `lower` and `upper` are th
 inside it) and `n_below`, `n_above` count the values beyond them; `mean` and `sd` (population SD). `box_hist` holds
 `numpy.histogram(values, bins, range=(min, max))`'s counts, `box_extremes[f, 0]` the lowest values ascending and
 `[f, 1]` the highest descending, NaN where a box has fewer. A feature that is `missing` (no such gene), `constant` (a
-z-scored gene with no spread) or `no_score` has `n` 0, every cell shown in `n_no_value`, and NaN elsewhere. The
+z-scored gene with no spread) or `no_score`, like a box with no finite value, has `n` 0 (and its other counts 0), every cell shown in `n_no_value`, and NaN elsewhere. The
 estimate is the moments' reads plus the box passes (`box_values` values, `box_seconds`), with the same tiers and
 Try anyway as a grouping.
 
