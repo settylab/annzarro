@@ -1245,9 +1245,10 @@ export function createControls({ D, id, model, on }) {
 
     return {
         element,
-        /** Say what the last step did, with its Undo, for 6 seconds. */
-        say(text, undoFn = null) {
+        /** Say what the last step did, with its Undo, for 6 seconds; `{undo: false}` for a sentence about nothing that was done (a refusal). */
+        say(text, undoFn = null, { undo = true } = {}) {
             switchUndoFn = undoFn;
+            switchUndo.hidden = !undo;
             switchText.textContent = text;
             switchNote.hidden = false;
             clearTimeout(switchTimer);
