@@ -53,7 +53,7 @@ PASS, FAIL, SKIP, CANCEL = "PASS", "FAIL", "SKIPPED", "CANCELLED"
 # Tests the static stage always includes besides annzarro/tests/static (the pinned hygiene tests).
 STATIC_PINS = ["annzarro/tests/utils/test_changelog.py", "annzarro/tests/utils/test_no_conflict_markers.py",
                "annzarro/tests/utils/test_repo_hygiene.py", "annzarro/tests/utils/test_layers_plumbing.py",
-               "annzarro/tests/utils/test_layers_gate.py", "annzarro/tests/utils/test_layers_l1.py"]
+               "annzarro/tests/utils/test_layers_gate.py", "annzarro/tests/utils/test_layers_l1.py", "annzarro/tests/utils/test_toolchain_pins.py"]
 
 
 # --------------------------------------------------------------------------------------------------------- basics
@@ -355,6 +355,49 @@ def lint_check(cap):
     return check
 
 
+CONSTRAINTS = os.path.join("constraints", "test-toolchain.txt")
+_MARKER = re.compile(r'python_version\s*(<|>=)\s*"(\d+)\.(\d+)"')
+
+
+def read_pins(root, python=None):
+    """``{name: version}`` of the pins in constraints/test-toolchain.txt that apply to ``python`` (a (major, minor) tuple)."""
+    python = python or sys.version_info[:2]
+    pins = {}
+    try:
+        with open(os.path.join(root, CONSTRAINTS), encoding="utf-8") as fh:
+            lines = fh.read().splitlines()
+    except OSError:
+        return pins
+    for line in lines:
+        line = line.split("#")[0].strip()
+        if not line or "==" not in line:
+            continue
+        spec, _, marker = line.partition(";")
+        name, _, version = spec.partition("==")
+        m = _MARKER.search(marker)
+        if m and not ((tuple(python) < (int(m.group(2)), int(m.group(3)))) == (m.group(1) == "<")):
+            continue
+        pins[name.strip().lower()] = version.strip()
+    return pins
+
+
+def toolchain_diffs(root, installed=None, python=None):
+    """``[(name, installed or None, pinned)]``: where the interpreter running the gate differs from the pinned test toolchain."""
+    import importlib.metadata as md
+
+    def have(name):
+        try:
+            return md.version(name)
+        except md.PackageNotFoundError:
+            return None
+    out = []
+    for name, pinned in sorted(read_pins(root, python).items()):
+        got = installed.get(name) if installed is not None else have(name)
+        if got is not None and got != pinned:
+            out.append((name, got, pinned))       # a package that is not installed at all is not a drift (playwright on the 3.9 job)
+    return out
+
+
 def preflight(root):
     """Problems that make a gate meaningless (returns a list of messages)."""
     problems = []
@@ -553,6 +596,9 @@ def run_level(level, root, options=None, runner=subprocess_runner, say=say_now, 
         say("CPU THROTTLE %g: every browser page runs %gx slower; this is a throttled run, not a plain one"
             % (options["cpu_throttle"], options["cpu_throttle"]))
     problems = preflight(root)
+    drift = toolchain_diffs(root)
+    for name, got, pinned in drift:
+        say("WARNING: %s %s here, %s pinned in %s: a result here can differ from CI's" % (name, got, pinned, CONSTRAINTS))
     results = []
     if problems:
         for p in problems:
@@ -573,7 +619,8 @@ def run_level(level, root, options=None, runner=subprocess_runner, say=say_now, 
                  manifest=manifest_version(root), wall=round(wall, 1), result=result,
                  stages=[r.as_dict() for r in results], load_start=load_start, load_end=loadavg(),
                  failed=[dict(id=i, label=lab) for r in results for i, lab in r.failed],
-                 skipped=[r.name for r in results if r.status == SKIP])
+                 skipped=[r.name for r in results if r.status == SKIP],
+                 toolchain_drift=["%s %s (pinned %s)" % d for d in drift])
     if options.get("repeat"):
         entry["repeat"] = options["repeat"]
     if options.get("cpu_throttle"):

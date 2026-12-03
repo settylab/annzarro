@@ -57,7 +57,7 @@ jobs:
           browser: ${{ matrix.browser && 'true' || 'false' }}
 
       - name: Install the coverage tools
-        run: pip install coverage pytest-cov pytest-xdist
+        run: pip install -c constraints/test-toolchain.txt coverage pytest-cov pytest-xdist
 
       - name: Python tests in process, one coverage context per test
         if: matrix.slug == 'python'
@@ -115,7 +115,7 @@ jobs:
           cache: pip
           cache-dependency-path: pyproject.toml
 
-      - run: pip install -e ".[test]" numpy
+      - run: pip install -c constraints/test-toolchain.txt -e ".[test]" numpy
 
       - uses: actions/download-artifact@v4
         with:
