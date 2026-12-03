@@ -165,3 +165,23 @@ def choose_palette(page, selector, value, *, timeout=10_000):
     got = page.evaluate(_CHOOSE_PALETTE, [selector, value])
     assert "error" not in got, got["error"]
     page.wait_for_function(_PICKER_SHOWS, arg=[selector, got["text"]], timeout=timeout)
+
+
+_PICKER_NAME = """([selector, name]) => {
+  const select = document.querySelector(selector);
+  const shown = select.parentElement.querySelector('.az-strip-picker__name');
+  return !!shown && shown.textContent === name;
+}"""
+
+
+def choose_map(page, selector, value, *, timeout=10_000):
+    """Choose color map `value` in the map menu whose value holder is the <select> at `selector`.
+
+    The map menus (ui/map-picker.js) keep their <select> in the page as the value holder, hidden, so ``select_option`` (which waits
+    for a visible select) cannot reach it. This sets the select to the option and dispatches ``change`` on it, the event the picker
+    sends on a choice, so the application path under test is the same. It fails, as ``select_option`` did, when the select or the
+    option does not exist, and then waits until the menu's button shows the map's name.
+    """
+    got = page.evaluate(_CHOOSE_PALETTE, [selector, value])
+    assert "error" not in got, got["error"]
+    page.wait_for_function(_PICKER_NAME, arg=[selector, value], timeout=timeout)

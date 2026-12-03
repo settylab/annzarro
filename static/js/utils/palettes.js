@@ -153,6 +153,14 @@ export function paletteColours(id, n) {
 
 const PALETTE_WORDS = VOCABULARY.palette;
 
+/**
+ * Whether the Chroma.js palettes (`chroma:OrRd`, 72 of them, twins of ColorBrewer names the list has) are listed, in the group
+ * "From a color map". The operator decides (design 11.7); off, they are unlisted and a link that stores one still draws it and shows it as the
+ * current choice.
+ */
+// export-unused-ok: the Node test (palette-options.test.mjs) reads the switch
+export const LIST_CHROMA_PALETTES = true;
+
 /** The id of the explicit default in a menu (stored as 'default' where the menu stores a value for it). */
 // export-unused-ok: the Node test (palettes.test.mjs) holds it
 export const EXPLICIT_DEFAULT = 'default';
@@ -194,9 +202,10 @@ export function paletteOptions({ first, firstValue, binned = false, discrete = [
         if (PALETTES[id].safe) add(PALETTE_WORDS.safeHeading, id, PALETTE_WORDS.names[id], PALETTE_WORDS.titles[id], 'registry');
     }
     add(PALETTE_WORDS.moreHeading, CLASSIC_PALETTE_ID, PALETTE_WORDS.classic, PALETTE_WORDS.classicTitle, 'registry');
-    if (hue) add(PALETTE_WORDS.moreHeading, 'hue', PALETTE_WORDS.hue, undefined, 'sampled');
     for (const name of discrete) add(PALETTE_WORDS.moreHeading, name, name, undefined, 'stock');
-    for (const name of [...continuous, ...chroma]) add(PALETTE_WORDS.moreHeading, name, name, undefined, 'sampled');
+    // the color maps sampled into discrete colors: a last group, folded (a list of 150 gradients is not one to scroll)
+    const maps = [...(hue ? ['hue'] : []), ...continuous, ...(LIST_CHROMA_PALETTES ? chroma : [])];
+    for (const name of maps) { add(PALETTE_WORDS.mapsHeading, name, name === 'hue' ? PALETTE_WORDS.hue : name, undefined, 'sampled'); out[out.length - 1].collapsed = true; }
     return withCurrent(out, known, current, first === 'default');
 }
 
@@ -214,7 +223,11 @@ export function isDefaultPalette(id) {
  */
 function withCurrent(out, known, current, firstIsDefault = false) {
     if (firstIsDefault && isDefaultPalette(current)) return out;
-    if (current && !known.has(current)) out.push({ value: current, text: current, title: PALETTE_WORDS.notes.unknown(current), group: null, kind: 'unknown' });
+    // a stored palette no list has: a Chroma.js palette (unlisted) is drawn by sampling it; any other name is unknown
+    if (current && !known.has(current)) {
+        const sampled = current.startsWith('chroma:');
+        out.push({ value: current, text: current, ...(sampled ? {} : { title: PALETTE_WORDS.notes.unknown(current) }), group: null, kind: sampled ? 'sampled' : 'unknown' });
+    }
     return out;
 }
 
@@ -257,11 +270,14 @@ const STRIP_TAIL = 4;
  * @param {Object} [ctx]
  * @param {string[]} [ctx.colours] - the colors of a 'dataset' or 'grouping' entry (what the plot draws)
  * @param {(name: string) => string[]|null} [ctx.stock] - the colors of a stock discrete palette by name
- * @returns {{blocks: string[], tail: string[], count: number, more: number, checked: number, plus: boolean, sampled: boolean, unknown: boolean}}
+ * @param {(name: string) => string[]|null} [ctx.sample] - the colors a sampled palette (a map, a Chroma.js palette, hue) is drawn from: what the plot
+ *   draws it with, 17 of them. Given, a sampled entry has `stops`, or is `unknown` when it cannot be sampled (a name that throws); not given, it is
+ *   `sampled` with no stops (this module cannot import the sampler: colors.js imports this one)
+ * @returns {{blocks: string[], stops: string[], tail: string[], count: number, more: number, checked: number, plus: boolean, sampled: boolean, unknown: boolean}}
  */
 // export-unused-ok: the palette picker (P3) consumes it; the Node test (palette-options.test.mjs) holds it now
-export function paletteStrip(entry, { colours = [], stock = null } = {}) {
-    const none = { blocks: [], tail: [], count: 0, more: 0, checked: 0, plus: false, sampled: false, unknown: false };
+export function paletteStrip(entry, { colours = [], stock = null, sample = null } = {}) {
+    const none = { blocks: [], stops: [], tail: [], count: 0, more: 0, checked: 0, plus: false, sampled: false, unknown: false };
     const of = (list, checked = 0) => {
         const blocks = list.slice(0, STRIP_MAX_BLOCKS);
         return { ...none, blocks, count: list.length, more: Math.max(0, list.length - blocks.length), checked: Math.min(checked, blocks.length) };
@@ -281,6 +297,10 @@ export function paletteStrip(entry, { colours = [], stock = null } = {}) {
         const own = stock && stock(entry.value);
         return own ? of(own) : { ...none, sampled: true };
     }
-    if (entry.kind === 'sampled') return { ...none, sampled: true };
+    if (entry.kind === 'sampled') {
+        if (!sample) return { ...none, sampled: true };
+        const stops = sample(entry.value);
+        return stops && stops.length ? { ...none, sampled: true, stops } : { ...none, unknown: true };
+    }
     return { ...none, unknown: true };
 }

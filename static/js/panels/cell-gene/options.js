@@ -43,7 +43,8 @@ import { paletteColours } from '../../utils/palettes.js';
 import { boxCsv } from './draw-box.js';
 import { groupingColours } from '../../utils/grouping-colours.js';
 import { createPopover } from '../../ui/popover.js';
-import { createMapStrip, reverseText } from '../../ui/map-preview.js';
+import { createMapSays, reverseText } from '../../ui/map-preview.js';
+import { createMapPicker } from '../../ui/map-picker.js';
 import { registerPanelFields, registerDisabled, drawnIn3d } from '../plot-utilities/options-schema.js';
 import { mountPlotOptions } from '../plot-utilities/options-popover.js';
 import { createRangeBoxes, drawnRange } from '../../ui/range-boxes.js';
@@ -724,16 +725,23 @@ function mount(slot, ctx) {
     const resetColor = el('button', { type: 'button', class: 'btn btn-sm btn-link az-pop-reset cgene-color-reset', title: WO.resetColorHelp,
         on: { click: () => ctx.set(Object.fromEntries(COLOR_FIELDS.map((k) => [k, undefined])), 'reset colors') } }, WO.resetColor);
     // the strip under Map is the map the figure draws (`styleOf`: Reds, or RdBu for a signed color), in the direction it draws it
-    const mapStrip = createMapStrip({ el, id: `cgene-map-says-${ctx.panelId}` });
+    const mapSays = createMapSays({ el, id: `cgene-map-says-${ctx.panelId}` });
     const colorMapSection = section(WO.heading.colorMap,
         select('colorScale', WO.colorScale, SCALES.map((s) => [s, scaleOptionLabel(s)]),
             (v) => flat('colorScale', v, isSignedColour(config()) ? null : DEFAULT_SCALE, `color scale ${v}`)),
-        mapStrip.element, mapStrip.sentence,
+        mapSays.sentence,
         check('reverse', WO.reverse, (on) => flat('reverse', on, false, onOff(on, `${WO.reverse} colors`))));
     // Box and Violin: this section is the value axis's (its range, and a log scale for a box); the words follow the mode
     const logCheck = check('valueLog', WV.log, (on) => ctx.set({ valueScale: on ? 'log' : undefined }, WV.undoLog(on)));
     const logWhy = el('div', { class: 'az-pop-note cgene-log-why', role: 'note' });
     const colorRangeSection = section(WO.heading.colorRange, colorSlider.element, colorRange.element, logCheck, logWhy, scalingNote);
+    // the Map menu is the picker (ui/map-picker.js), inline, in the select's place; the select stays as its value holder
+    const mapButtonId = `cgene-colour-map-button-${ctx.panelId}`;
+    const mapMenu = createMapPicker({ el: controls.colorScale.parentElement, maps: SCALES, value: SCALES[0], select: controls.colorScale, mode: 'inline',
+        id: mapButtonId, name: `cgene-map-${ctx.panelId}` });
+    const mapLabel = colorMapSection.querySelector('label');
+    if (mapLabel) mapLabel.setAttribute('for', mapButtonId);
+    mapMenu.button.setAttribute('aria-describedby', mapSays.sentence.id);
     const colorBody = el('div', { class: 'az-pop-options cgene-color-menu' },
         // the Count Plot's Values pop-over has the same two leading sections (A5 M7a): the panel's own follow
         colorMapSection,
@@ -889,11 +897,11 @@ function mount(slot, ctx) {
         controls.dendroGroups.checked = cl.dendrograms.groups;
 
         // Values ▾
-        controls.colorScale.value = s.colorScale;
-        controls.colorScale.setAttribute('aria-describedby', mapStrip.sentence.id);
+        mapMenu.set({ value: s.colorScale, reversed: !!s.reverse });
+        controls.colorScale.setAttribute('aria-describedby', mapSays.sentence.id);
         controls.reverse.checked = s.reverse;
         controls.reverseText.textContent = ` ${reverseText(WO.reverse, s.colorScale, s.reverse)}`;
-        mapStrip.set(s.colorScale, s.reverse);
+        mapSays.set(s.colorScale, s.reverse);
         const limits = Array.isArray(c.limits) ? c.limits : [];
         // the boxes say "auto" with the value drawn now; only while the pop-over is open
         const shownModel = ctx.drawn() ? ctx.drawn().model : null;

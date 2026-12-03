@@ -75,7 +75,8 @@ def test_the_palette_menu_says_what_is_drawn_and_lists_classic_under_more_palett
     assert page.evaluate(FIRST, P) == ["Default colors", "uns"], "a column with no stored colors: the default colors"
     groups = dict(page.evaluate(GROUPS, P))
     assert groups["Colorblind-safe"] == ["tol-bright", "tol-vibrant", "tol-muted"]
-    assert groups["More palettes"][:2] == ["classic", "hue"], groups["More palettes"]
+    assert groups["More palettes"][:2] == ["classic", "Accent"], groups["More palettes"]
+    assert groups["From a color map"][0] == "hue", "Evenly spaced hues opens the folded group of color maps"
     assert "tab10" in groups["More palettes"]
     options = page.evaluate("(id) => [...document.querySelectorAll('#category-palette-' + id + ' option')].map((o) => o.textContent)", P)
     assert "Okabe-Ito" not in options and not any("adata.uns" in o for o in options)

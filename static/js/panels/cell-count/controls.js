@@ -36,7 +36,8 @@ import { buildPaletteMenu } from '../../ui/palette-select.js';
 import { createPaletteMenu } from '../../ui/palette-picker.js';
 import { paletteNote, isDefaultPalette } from '../../utils/palettes.js';
 import { DEFAULT_COLORSCALE, resolvedScale, scaleFallbackOf } from './colour.js';
-import { createMapStrip, createChips, reverseText } from '../../ui/map-preview.js';
+import { createMapSays, createChips, reverseText } from '../../ui/map-preview.js';
+import { createMapPicker } from '../../ui/map-picker.js';
 import { createRangeSlider } from '../../ui/range-slider.js';
 import { bindGesture, linearTrack, memoByValues } from '../plot-utilities/slider-gesture.js';
 import { colorTrackScales } from '../../utils/slider-scales.js';
@@ -1035,7 +1036,7 @@ export function createControls({ D, id, model, on }) {
         // the colour map and Reverse
         // what the plot draws (`resolvedScale`, with the fallback of its mode): the control shows that, at Automatic too
         const drawnScale = () => resolvedScale(drawOptions(model().config), scaleFallbackOf(model().config));
-        v.strip = createMapStrip({ el, id: idOf('map-says') });
+        v.says = createMapSays({ el, id: idOf('map-says') });
         v.map = el('select', { class: 'form-select form-select-sm ccnt-color-map', id: idOf('map'), aria: { describedby: idOf('map-says') },
             on: { change: () => withColor((o) => {
                 // the direction shown stays through the choice; a map that is the default is stored when the plot's own fallback is another
@@ -1044,6 +1045,12 @@ export function createControls({ D, id, model, on }) {
                 if (was.reverse) o.reverse = true; else delete o.reverse;
             }, `color map ${v.map.value}`) } });
         for (const scale of COLOR_MAPS) v.map.appendChild(option(scale, scaleOptionLabel(scale)));
+        // the Map menu is the picker (ui/map-picker.js), inline: this pop-over is the one open; the select stays as its value holder
+        v.mapHost = el('span', { class: 'az-map-picker-host' });
+        v.mapMenu = createMapPicker({ el: v.mapHost, maps: COLOR_MAPS, value: DEFAULT_COLORSCALE, select: v.map, mode: 'inline',
+            id: `${idOf('map')}-button`, name: 'ccnt-map' });
+        v.mapHost.append(v.map);
+        v.mapMenu.button.setAttribute('aria-describedby', idOf('map-says'));
         v.reverse = el('input', { type: 'checkbox', class: 'ccnt-color-reverse',
             on: { change: () => withColor((o) => {
                 // Reverse is the direction drawn: stored relative to the one the plot's fallback starts with
@@ -1052,7 +1059,7 @@ export function createControls({ D, id, model, on }) {
             }, v.reverse.checked ? 'reverse color map' : 'color map as is') } });
         v.reverseText = el('span', { text: ` ${CL.reverse}` });
         v.autoNote = el('small', { class: 'az-pop-help ccnt-color-auto', text: VOCABULARY.values.autoDiverging });
-        v.mapSection = section(CL.sectionMap, line(el('label', { for: idOf('map'), text: CL.map }), v.map), v.strip.element, v.strip.sentence,
+        v.mapSection = section(CL.sectionMap, line(el('label', { for: `${idOf('map')}-button`, text: CL.map }), v.mapHost), v.says.sentence,
             line(el('label', { class: 'ccnt-opt' }, v.reverse, v.reverseText)), v.autoNote);
         // the range: Min, Max and Center of a colour scale, or Min and Max of a density
         v.problem = el('small', { class: 'ccnt-color__problem az-pop-error', role: 'alert' });
@@ -1145,10 +1152,10 @@ export function createControls({ D, id, model, on }) {
         v.mapSection.details.hidden = !use.map;
         if (use.map) {
             const drawn = resolvedScale(drawOptions(m.config), scaleFallbackOf(m.config));
-            v.map.value = COLOR_MAPS.includes(drawn.map) ? drawn.map : DEFAULT_COLORSCALE;
+            v.mapMenu.set({ value: COLOR_MAPS.includes(drawn.map) ? drawn.map : DEFAULT_COLORSCALE, reversed: drawn.reverse });
             v.reverse.checked = drawn.reverse;
             v.reverseText.textContent = ` ${reverseText(CL.reverse, drawn.map, drawn.reverse)}`;
-            v.strip.set(drawn.map, drawn.reverse);
+            v.says.set(drawn.map, drawn.reverse);
             v.autoNote.hidden = !(scaleFallbackOf(m.config).map && !drawn.stored);
         }
         const showRange = use.map || use.range;

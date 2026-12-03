@@ -21,6 +21,7 @@ else:
 from annzarro.tests.browser import test_cell_count_panel as cc  # noqa: E402
 from annzarro.tests.browser.test_memory_guard import until  # noqa: E402
 from annzarro.tests.ui_helpers import choose_palette  # noqa: E402
+from annzarro.tests.ui_helpers import choose_map  # noqa: E402
 
 served = cc.served
 page = cc.page
@@ -28,7 +29,7 @@ CC, S = cc.CC, cc.S
 _count, _open, _drawn = cc._count, cc._open, cc._drawn
 
 POP = "[data-popover='color']"
-STRIP = f"{POP} .az-pop-strip"
+STRIP = f"{POP} .az-map-picker-host:has(select.ccnt-color-map) .az-strip-picker__strip"
 
 
 def obs(key):
@@ -41,9 +42,9 @@ STRIP_IS_TRUE = """async ([s, strip, reversedExpected]) => {
     const t = document.querySelector(s + ' .ccnt-plot').data.find((d) => d.type === 'heatmap' && d.colorscale);
     const stops = Array.isArray(t.colorscale) ? t.colorscale : scaleStops(t.colorscale);
     const probe = document.createElement('div');
-    probe.style.background = scaleGradient(stops, t.reversescale === true);
+    probe.style.backgroundImage = scaleGradient(stops, t.reversescale === true);
     const el = document.querySelector(strip);
-    return { same: probe.style.background === el.style.background && el.style.background !== '', reversed: t.reversescale === true,
+    return { same: probe.style.backgroundImage === el.style.backgroundImage && el.style.backgroundImage !== '', reversed: t.reversescale === true,
              map: typeof t.colorscale === 'string' ? t.colorscale : 'stops' };
 }"""
 
@@ -86,7 +87,7 @@ def test_a_diverging_measure_shows_rdbu_reversed_until_a_map_is_chosen_and_the_d
     assert page.is_visible(f"{POP} .ccnt-color-auto") and "Automatic for a diverging value." in page.inner_text(f"{POP} .ccnt-color-auto")
     assert page.evaluate(STRIP_IS_TRUE, [S, STRIP, True])["same"]
     # choosing a map keeps the direction shown
-    page.select_option(f"{POP} .ccnt-color-map", "Cividis")
+    choose_map(page, f"{POP} .ccnt-color-map", "Cividis")
     _drawn(page, "heatmap", "c.color && c.color.map === 'Cividis'")
     assert page.is_checked(f"{POP} .ccnt-color-reverse") and not page.is_visible(f"{POP} .ccnt-color-auto")
     assert page.evaluate(STRIP_IS_TRUE, [S, STRIP, True]) == {"same": True, "reversed": True, "map": "stops"} or page.evaluate(STRIP_IS_TRUE, [S, STRIP, True])["same"]
@@ -103,7 +104,7 @@ def test_reverse_says_the_direction_a_sequential_map_is_drawn_in(page, served):
     assert page.inner_text(label).strip() == "Reverse (now dark → light)"
     page.check(f"{POP} .ccnt-color-reverse")
     until(page, "(s) => document.querySelector(s).textContent.includes('light → dark')", label)
-    page.select_option(f"{POP} .ccnt-color-map", "RdBu")
+    choose_map(page, f"{POP} .ccnt-color-map", "RdBu")
     until(page, "(s) => document.querySelector(s).textContent.trim() === 'Reverse'", label)
 
 
@@ -111,7 +112,7 @@ def test_the_strip_is_read_without_an_off_screen_plot(page, served):
     _open_hist2d(page, served)
     page.evaluate("() => { window.__plotlyCalls = 0; const orig = window.Plotly.newPlot; window.Plotly.newPlot = function () { window.__plotlyCalls++; return orig.apply(this, arguments); }; }")
     for name in ("Hot", "Cividis", "Electric"):
-        page.select_option(f"{POP} .ccnt-color-map", name)
+        choose_map(page, f"{POP} .ccnt-color-map", name)
         _drawn(page, "hist2d", f"c.color && c.color.map === '{name}'")
         assert page.evaluate(STRIP_IS_TRUE, [S, STRIP, False])["same"]
     # the plot itself draws with react; no throwaway plot is made for a strip, nor is one left in the page
@@ -163,3 +164,52 @@ def test_over_twelve_levels_the_chips_stop_at_twelve_and_say_how_many_more(page,
     assert page.inner_text(f"{CHIPS} .az-pop-chips__more").strip() == f"+{total - 12}"
     said = page.evaluate("() => { const id = document.querySelector(\"[data-popover='color'] .ccnt-color-palette\").getAttribute('aria-describedby'); return document.getElementById(id).textContent; }")
     assert said == f"12 of {total} level colors shown."
+
+
+# ------------------------------------------------------------------ the Map menu is the picker (U4)
+
+MAP_BUTTON = f"{POP} .az-map-picker-host:has(select.ccnt-color-map) .az-strip-picker__button"
+MAP_LIST = f"{POP} .az-map-picker-host:has(select.ccnt-color-map) [role=listbox]"
+
+
+def test_the_map_menu_is_the_picker_names_the_automatic_map_and_follows_reverse_and_the_keyboard(page, served):
+    _open(page, served, {CC: _count(mode="heatmap", x=cc.CELL_TYPE, y=cc.CONDITION, value={"kind": "measure"},
+                                    measure={"stat": "zscore", "source": {"type": "obs", "key": "score"}})})
+    _drawn(page, "heatmap")
+    page.click(f"{S} .ccnt-color-btn")
+    page.wait_for_selector(MAP_BUTTON)
+    # the automatic diverging map is named and painted on the button, in the direction drawn
+    assert page.inner_text(f"{MAP_BUTTON} .az-strip-picker__name") == "RdBu"
+    assert page.get_attribute(MAP_BUTTON, "aria-label") == "Color map: RdBu, reversed"
+    assert page.evaluate(STRIP_IS_TRUE, [S, STRIP, True])["same"]
+    painted = page.evaluate("(s) => document.querySelector(s + ' .az-strip-picker__strip').style.backgroundImage", f"{POP} .az-map-picker-host")
+    assert "linear-gradient" in painted
+    # arrow keys open the list and walk it, Escape closes with no change
+    page.focus(MAP_BUTTON)
+    page.keyboard.press("ArrowDown")
+    page.wait_for_selector(MAP_LIST)
+    page.keyboard.press("ArrowDown")
+    page.keyboard.press("ArrowDown")
+    page.keyboard.press("Escape")
+    page.wait_for_selector(MAP_LIST, state="detached")
+    assert page.inner_text(f"{MAP_BUTTON} .az-strip-picker__name") == "RdBu" and page.input_value(f"{POP} .ccnt-color-map") == "RdBu"
+    assert not (_cfg(page).get("color") or {}).get("map"), "Escape chose nothing"
+    # Enter on a map chooses it
+    page.focus(MAP_BUTTON)
+    page.keyboard.press("ArrowDown")
+    page.wait_for_selector(MAP_LIST)
+    page.evaluate("(l) => document.querySelector(l + ' [role=option][data-value=\"Cividis\"]').focus()", MAP_LIST)
+    page.keyboard.press("Enter")
+    _drawn(page, "heatmap", "c.color && c.color.map === 'Cividis'")
+    assert page.inner_text(f"{MAP_BUTTON} .az-strip-picker__name") == "Cividis"
+    assert page.get_attribute(MAP_BUTTON, "aria-label") == "Color map: Cividis, reversed", "the direction shown stays through the choice"
+    # Reverse repaints the button's strip
+    painted = page.evaluate("(b) => document.querySelector(b + ' .az-strip-picker__strip').style.backgroundImage", MAP_BUTTON)
+    page.uncheck(f"{POP} .ccnt-color-reverse")
+    _drawn(page, "heatmap", "!(c.color && c.color.reverse)")
+    until(page, "([b, was]) => document.querySelector(b + ' .az-strip-picker__strip').style.backgroundImage !== was", [MAP_BUTTON, painted])
+    assert page.get_attribute(MAP_BUTTON, "aria-label") == "Color map: Cividis"
+
+
+def _cfg(page):
+    return page.evaluate(f"() => window.PanelManager.getPanel('{CC}').getConfig()")

@@ -1261,6 +1261,8 @@ const palette = Object.freeze({
     binned: 'Default colors (Viridis)',
     safeHeading: 'Colorblind-safe',
     moreHeading: 'More palettes',
+    /** The last group of a Cell or Gene Plot's menu: the color maps sampled into discrete colors (closed until opened). */
+    mapsHeading: 'From a color map',
     /** The strip picker (design 10): the legend at the foot of the list, and the count column of a palette that has no length. */
     legend: 'Underlined colors are colorblind-checked.',
     any: 'any',
