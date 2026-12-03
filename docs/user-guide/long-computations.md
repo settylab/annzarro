@@ -85,6 +85,7 @@ grouping of 30 groups says "Color by Grouping 1 has 30 levels; 2D histogram colo
 | Where | Says |
 |---|---|
 | Cell-Gene Plot, too many cells of the matrix | "28 groups × 15,000 rows = 420,000 cells of the matrix; the limit is 400,000. Remove a section or use fewer groups." |
+| Cell-Gene Plot, Box or Violin over `box_values` | "Each group's box would hold 30,000,000 values in all; the limit is 16,000,000. Remove a section or use fewer groups.", with the buttons that show a section as one row or remove one |
 | Cell-Gene Plot, too many values | "12 groups × 40,000 values per group = 480,000 values; the limit is 400,000." When Color and Size read different layers it adds that each gene is read twice |
 | Cell Grouping, too many groups | "6,840 groups: a grouping holds up to 2,000. Nothing was computed." |
 | Cell Grouping, too many levels | "cell_type has 8,090 levels; a factor holds up to 2,000. Nothing was computed." |

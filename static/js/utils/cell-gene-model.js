@@ -491,6 +491,30 @@ export function matrixLimits({ groups, sections, features = 0 }) {
 }
 
 /**
+ * The limits of a Box or Violin the server makes (above the matrix limit): the groups; `genes_per_section` for a box per gene (a
+ * box per group holds as many genes as the section has); and, when the server holds the rows x groups matrix (a box per group, or
+ * the 0 to 1 per group scale), `box_values` (A7b, cellgene-box-legend-083.md A.0).
+ * @param {{groups: number, sections: Array<{rows: number, genes: number}>, arrangement: string, scaling: string}} shape
+ * @returns {{ok: true}|{ok: false, reason: string, count?: number, limit: number, section?: number, groups?: number, rows?: number}}
+ */
+export function boxLimits({ groups, sections, arrangement, scaling }) {
+    const maxGroups = limit('groups');
+    if (groups > maxGroups) return { ok: false, reason: 'too_many_groups', count: groups, limit: maxGroups };
+    if (arrangement !== 'group_genes') {
+        const perSection = limit('genes_per_section');
+        for (let s = 0; s < sections.length; s++) {
+            if (sections[s].genes > perSection) return { ok: false, reason: 'too_many_genes', section: s, count: sections[s].genes, limit: perSection };
+        }
+    }
+    if (arrangement === 'group_genes' || scaling === 'group') {
+        const rows = sections.reduce((a, s) => a + s.rows, 0);
+        const held = limit('box_values');
+        if (rows * groups > held) return { ok: false, reason: 'box_values', count: rows * groups, limit: held, groups, rows };
+    }
+    return { ok: true };
+}
+
+/**
  * The ways out of a matrix over `matrix_values` (T-CAP, aggregation-unify-080.md 14.8), each one ordinary edit of the plot,
  * and only those after which the matrix would be within its limits (checked with `matrixLimits`, on the counts known):
  *  - `{kind: 'one_row', section}`: show a section as one row (its genes combined), the one that frees the most rows;
@@ -504,6 +528,27 @@ export function matrixWaysOut({ groups, sections, features = 0 }) {
     const now = matrixLimits({ groups, sections, features });
     if (now.ok || now.reason !== 'matrix_too_large') return [];
     const fits = (edited) => matrixLimits({ groups, sections: edited, features }).ok;
+    const ways = [];
+    const folded = sections.map((s, i) => ({ i, freed: s.rows - 1, ok: !s.oneRow && s.rows > 1
+        && fits(sections.map((t, k) => (k === i ? { ...t, rows: 1 } : t))) })).filter((c) => c.ok).sort((a, b) => b.freed - a.freed || a.i - b.i);
+    if (folded.length) ways.push({ kind: 'one_row', section: folded[0].i });
+    if (sections.length > 1) {
+        const removable = sections.map((s, i) => ({ i, rows: s.rows, ok: fits(sections.filter((_, k) => k !== i)) }))
+            .filter((c) => c.ok).sort((a, b) => a.rows - b.rows || a.i - b.i);
+        if (removable.length) ways.push({ kind: 'remove', section: removable[0].i });
+    }
+    return ways;
+}
+
+/**
+ * The ways out of a Box or Violin over `box_values` (A7b): as matrixWaysOut, each one ordinary edit after which `boxLimits` is satisfied.
+ * @param {{groups: number, sections: Array<{rows: number, genes: number, oneRow?: boolean}>, arrangement: string, scaling: string}} shape
+ * @returns {Array<{kind: 'one_row'|'remove', section: number}>}
+ */
+export function boxWaysOut({ groups, sections, arrangement, scaling }) {
+    const now = boxLimits({ groups, sections, arrangement, scaling });
+    if (now.ok || now.reason !== 'box_values') return [];
+    const fits = (edited) => boxLimits({ groups, sections: edited, arrangement, scaling }).ok;
     const ways = [];
     const folded = sections.map((s, i) => ({ i, freed: s.rows - 1, ok: !s.oneRow && s.rows > 1
         && fits(sections.map((t, k) => (k === i ? { ...t, rows: 1 } : t))) })).filter((c) => c.ok).sort((a, b) => b.freed - a.freed || a.i - b.i);

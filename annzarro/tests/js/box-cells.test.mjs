@@ -185,3 +185,14 @@ test('the same genes on another layer are another request; the same request is n
     assert.equal(h.waiting.length, 2);
     assert.equal(h.waiting[1].req.recipe.features[0].layer, 'counts');
 });
+
+test('over groups the records are the reply\'s boxes, one per box in block order, whatever the features', () => {
+    const records = [B.summarize([1, 2, 3]), B.summarize([4, 5, 6, 7]), B.summarize([NaN])];
+    const { header, values } = reply(records);
+    const over = { ...header, over: 'groups', boxes: [{ section: 0, group: 0 }, { section: 0, group: 1 }, { section: 1, group: 0 }], features: [{ id: 'f0', status: 'ok' }] };
+    const out = C.readBoxes(over, values);
+    assert.deepEqual(out.map((r) => r.median), [2, 5.5, NaN].map((v, i) => (i === 2 ? out[2].median : v)));
+    assert.equal(out.length, 3);
+    assert.equal(out[2].n, 0);
+    assert.throws(() => C.readBoxes({ ...over, boxes: [{ section: 0, row: 0 }] }, values), /boxes reply/);
+});

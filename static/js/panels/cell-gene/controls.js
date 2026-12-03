@@ -352,7 +352,7 @@ export function createControls({ D, model, on, sections, addGenes }) {
         // Gene, over cells: the groups and the group statistic are not used (kept, and back with another entry), said where they are
         for (const control of [axisType, axisKey, color.button]) control.disabled = over;
         groupsField.title = over ? CG.box.cells.groups : '';
-        color.element.title = over ? CG.box.cells.stat : '';      // the two z-scores are disabled under a z-score mean Color, with the reason
+        color.element.title = over ? CG.box.cells.stat : m.serverBoxes ? CG.box.cells.serverValue : '';      // the two z-scores are disabled under a z-score mean Color, with the reason
         swap.setAttribute('aria-pressed', m.swap ? 'true' : 'false');
         swap.classList.toggle('active', !!m.swap);
     }
