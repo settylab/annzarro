@@ -157,7 +157,7 @@ values that are missing, and **Filter not kept** says that no cell passes what r
 dataset opens without the filter. A balance column that the dataset lacks, or that has too many
 categories, is left out the same way and sampling is uniform. Nothing is lost on the way: what
 you chose stays in this tab, so going back to the first dataset brings the whole filter back.
-Browser Back and share links apply the subset they recorded, without any of this. If the check
+Browser Back, share links and panel sets apply the subset they recorded, and never carry a filter or ask a question. If the check
 cannot be made (the server is busy reading other datasets, say), the dataset opens on the size
 alone and a **Filter not checked** notice says so.
 
@@ -166,7 +166,7 @@ alone and a **Filter not checked** notice says so.
 
 When a switch, or a change in the **Cell subset** dialog, would show a lot more cells than you
 see now (twice as many or more, a move into large-plot mode, or a size the browser may not
-hold), and more than the server shows without asking, AnnZarro asks first and loads nothing
+hold), and the cells are more than the server shows without asking (200,000 unless its threshold is set otherwise; [The default](#the-default)), AnnZarro asks first and loads nothing
 until you answer. The question gives both counts, what the filter lost on that dataset, the
 estimated time to draw, whether the plot would be a large plot (no hover, click or table
 filters), and a memory warning where there is one. The choices are:
@@ -184,7 +184,7 @@ becomes **Load all N cells** and **Load M instead**, and the line under the prev
 you see now. A size you pick as a number (a size button or the **Cells** box) is your choice and
 never asks. Tick **Don't ask again in this session** on a switch's question to stop the question
 about growth alone, until the page is reloaded; a move into large-plot mode, and a size the
-memory guard warns about, still ask.
+memory guard warns about, still ask. The factor of two is fixed, not a setting.
 
 Until you choose a size, the server's default applies ([The default](#the-default)). A share
 link, a panel set and the restored session open on the subset they saved, and do not change the
