@@ -163,7 +163,8 @@ test('flat points (no fade): one run of the point opacity per level, and the flo
     const smooth = [Float64Array.from([1.0, 0.1, 0, 0]), Float64Array.from([0, 0, 0.9, 0])];
     const traces = P.pointTraces({ x, y, level: Int16Array.from([0, 0, 1]) }, { gx, gy, smooth, peak: 1, floor: 0.2, colors, size: 3, opacity: 0.7 });
     assert.equal(traces.length, 2, 'one run per level');
-    assert.deepEqual(traces.map((t) => t.marker.color), ['rgba(255, 0, 0, 0.7)', 'rgba(0, 0, 255, 0.7)']);
+    // the last level's run first: the first level is drawn last and lies on top, as its density does (draw-density.js)
+    assert.deepEqual(traces.map((t) => t.marker.color), ['rgba(0, 0, 255, 0.7)', 'rgba(255, 0, 0, 0.7)']);
     assert.deepEqual(traces.map((t) => t.x.length), [1, 1], 'the cell of density 0.1 is under the floor');
 });
 

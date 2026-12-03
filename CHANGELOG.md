@@ -8,6 +8,8 @@ with the release after it. Older releases are listed on
 
 ## Unreleased
 
+- **The Cell points of a 2D density lie in the same group order as the densities.** In a Count Plot density coloured by a grouping, turning on Cell points drew the groups' points in the reverse order of their densities, so the last group lay on top of the points while the first group lay on top of the densities. The points now follow the densities: the first group in the group list is drawn last, on top, and a reorder of the list moves both. This was wrong in 0.8.2 too.
+
 - **The focused marker's size and edge width are sliders.** In Plot Options, **Focused cell** (or **Focused gene**), **Size** and **Edge width** are now sliders with a box beside each for a typed value, like the other sliders there: while you drag one, the pop-over hides so you can watch the marker change, and it comes back when you let go. The ranges, steps and saved values are as before.
 
 - **A dataset that could not be opened for a moment comes back in the list.** When a store failed to open while it was being replaced (a link switched to a new copy, say), the server left it out of the dataset list until the store changed again. It now tries once more straight away, never remembers a failure, and lists the store as soon as it opens; a link pointed at another store with the same dates and sizes is noticed too.

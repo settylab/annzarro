@@ -161,7 +161,11 @@ export function pointTraces(points, { gx, gy, smooth, peak, floor = 0, colors, s
         at[k]++;
     }
     const traces = [];
-    for (let k = 0; k < nLevels * steps; k++) {
+    // the last level first, so the first level is drawn last and lies on top, as its density does (draw-density.js `onTop`); the
+    // opacity steps of a level stay in rising order
+    const runs = [];
+    for (let s = nLevels - 1; s >= 0; s--) for (let a = 0; a < steps; a++) runs.push(s * steps + a);
+    for (const k of runs) {
         const from = counts[k];
         const to = counts[k + 1];
         const color = rgba(colors[Math.floor(k / steps)], fade ? stepAlpha(k % steps, steps, opacity) : opacity);
