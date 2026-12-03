@@ -8,6 +8,8 @@ with the release after it. Older releases are listed on
 
 ## Unreleased
 
+- **Colour a Cell Plot by a cell table.** In a Cell Plot's colour, x, y or z, choose **grouping**, then a table under **Cell tables**: the plot has two legend entries, "in Table 1" and "not in Table 1", read from the rows the table passes now, and follows the table's filter without asking the server. A table that is still being built, asks first or is too large leaves the points uncoloured with a notice; a deleted table says so, and Undo brings the colour back. A table on x, y or z makes a two-category axis, "in" then "not in". The plot follows a renamed or deleted table. (Large plots follow in a later change of this release.)
+
 - **Groups you turn off no longer count toward a Count Plot's level limit.** A bar, pie or heatmap by a Cell Grouping with more groups than the plot takes was refused even after you hid enough of them; the plot now counts only the groups that are drawn, so hiding groups lifts the refusal and showing them brings it back. Below the limit hiding a group still asks the server for nothing.
 
 - **The Cell-Gene Plot's size legend: how many dots, how they are spaced, a column or a row.** Plot Options ▸ Legend has **Size legend dots** (2 to 10; empty draws up to 5, as many as fit), **Size legend spacing** (**Even in value**, as before, **Even in area**, or **Round values** such as 0.2, 0.4, 0.6) and **Size legend orientation** (**Vertical** or **Horizontal**, a row with each label under its dot). The dots of the plot do not change, and a plot without these settings draws its legend as before.
