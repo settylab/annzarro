@@ -142,7 +142,7 @@ const cellGene = Object.freeze({
             whiskers: 'Whiskers', whiskersChoice: Object.freeze({ tukey: '1.5 × IQR', range: 'Min to max' }),
             points: 'Points', pointsChoice: Object.freeze({ outliers: 'Outliers', all: 'All values', none: 'None' }),
             width: 'Box width (fraction of the cell)', opacity: 'Fill opacity', color: 'Box color', inner: 'Inner box',
-            valueTitle: 'Value axis title', groupLegend: 'Group legend',
+            valueTitle: 'Value axis title', groupLegend: 'Group legend', mean: 'Mean marker',
             /** Values ▾ in Box and Violin (0.8.3): the range is the value axis's, and the axis can be logarithmic (a box only). */
             values: Object.freeze({
                 heading: 'Value axis', what: 'Value', min: 'Value minimum', max: 'Value maximum',
@@ -151,7 +151,9 @@ const cellGene = Object.freeze({
                 log: 'Log scale',
                 logNeedsPositive: (lowest) => `Log scale needs values above 0; these go down to ${fmt(lowest)}.`,
                 logNotViolin: "A violin's shape is a density in linear values; use Box for a log axis.",
-                logMinIgnored: 'Min is not used on a log axis: it needs values above 0.'
+                logMinIgnored: 'Min is not used on a log axis: it needs values above 0.',
+                refLine: 'Reference line', refLineHelp: 'A dashed line at this value, such as 0 for z-scores. Empty: none.', refLineNotLog: 'A log axis has no reference line at or below 0.',
+                undoRef: 'reference line', undoRefOff: 'no reference line', printMedians: 'Print medians', undoMedians: (on) => (on ? 'print medians' : 'no medians printed')
             }),
             why: Object.freeze({
                 notDrawn: 'Not drawn in Box and Violin.',

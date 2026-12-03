@@ -23,9 +23,9 @@ test('the Boxes section holds Whiskers, Points, width, opacity, color and, in Vi
     const ids = sectionsOf(CG).map((s) => s.id);
     assert.ok(ids.indexOf('panel:box') === ids.indexOf('panel:dots') + 1);
     const fields = fieldsOf(CG).filter((f) => f.section === 'panel:box');
-    assert.deepEqual(fields.map((f) => f.id), ['boxWhiskers', 'boxPoints', 'boxWidth', 'boxOpacity', 'boxColor', 'boxInner']);
-    assert.deepEqual(fields.map((f) => f.path), ['box.whiskers', 'box.points', 'box.width', 'box.opacity', 'box.color', 'box.inner']);
-    assert.deepEqual(fields.map((f) => f.label), ['Whiskers', 'Points', 'Box width (fraction of the cell)', 'Fill opacity', 'Box color', 'Inner box']);
+    assert.deepEqual(fields.map((f) => f.id), ['boxWhiskers', 'boxPoints', 'boxWidth', 'boxOpacity', 'boxColor', 'boxMean', 'boxInner']);
+    assert.deepEqual(fields.map((f) => f.path), ['box.whiskers', 'box.points', 'box.width', 'box.opacity', 'box.color', 'box.mean', 'box.inner']);
+    assert.deepEqual(fields.map((f) => f.label), ['Whiskers', 'Points', 'Box width (fraction of the cell)', 'Fill opacity', 'Box color', 'Mean marker', 'Inner box']);
     assert.deepEqual(fieldOf(CG, 'boxWhiskers').choices, [['tukey', '1.5 × IQR'], ['range', 'Min to max']]);
     assert.deepEqual(fieldOf(CG, 'boxPoints').choices.map((c) => c[1]), ['Outliers', 'All values', 'None']);
     assert.equal(fieldOf(CG, 'valueTitle').label, 'Value axis title');
@@ -207,4 +207,56 @@ test("Values ▾ in Box and Violin is the value axis: its words, and the key a l
     assert.match(V.logNotViolin, /use Box for a log axis/);
     assert.equal(V.undoLog(true), 'log scale');
     assert.equal(V.undoLog(false), 'linear scale');
+});
+
+test('Box extras: a reference line, a mean marker and the medians as text; none of them in a figure that does not ask', () => {
+    const rec = (min) => summarize(Float64Array.from([min, min * 2, min * 4, min * 8, min * 16]));
+    const items = [{ label: 'A', section: null, record: rec(1), count: 5 }, { label: 'B', section: null, record: rec(2), count: 5 }];
+    const fig = (extra, mode = 'box') => boxFigure({ mode, boxes: 'gene_groups', items, ...extra });
+    const names = (f) => f.data.map((t) => t.name);
+    // nothing asked: the figure of before (no shapes, no extra trace)
+    const plain = fig({});
+    assert.equal(plain.layout.shapes, undefined);
+    assert.ok(!names(plain).includes('means') && !names(plain).includes('median labels'));
+    // a reference line: dashed, across the plot at the value (horizontal; vertical with Swap)
+    const line = fig({ refLine: 4 }).layout.shapes;
+    assert.equal(line.length, 1);
+    assert.deepEqual([line[0].type, line[0].yref, line[0].y0, line[0].y1, line[0].xref, line[0].line.dash], ['line', 'y', 4, 4, 'paper', 'dash']);
+    const swapped = fig({ refLine: 4, swap: true }).layout.shapes[0];
+    assert.deepEqual([swapped.xref, swapped.x0, swapped.x1, swapped.yref], ['x', 4, 4, 'paper']);
+    assert.equal(fig({ refLine: 0 }).layout.shapes[0].y0, 0, '0 is a value');
+    assert.equal(fig({ refLine: NaN }).layout.shapes, undefined);
+    assert.equal(fig({ refLine: null }).layout.shapes, undefined);
+    // on a log axis a value at or below 0 has no line
+    assert.equal(fig({ refLine: 0, valueScale: 'log' }).layout.shapes, undefined);
+    assert.equal(fig({ refLine: 4, valueScale: 'log' }).layout.shapes.length, 1);
+    // the mean marker: one diamond at each box's mean, in Box and in Violin
+    for (const mode of ['box', 'violin']) {
+        const means = fig({ box: { mean: true } }, mode).data.find((t) => t.name === 'means');
+        assert.ok(means, mode);
+        assert.deepEqual(Array.from(means.y), items.map((i) => i.record.mean));
+        assert.equal(means.marker.symbol, 'diamond');
+    }
+    assert.ok(!names(fig({ box: { mean: false } })).includes('means'));
+    // the medians printed: the text of each median beside its box
+    const med = fig({ printMedians: true }).data.find((t) => t.name === 'median labels');
+    assert.deepEqual(Array.from(med.y), items.map((i) => i.record.median));
+    assert.equal(med.text.length, 2);
+    assert.equal(med.textposition, 'middle right');
+    assert.equal(fig({ printMedians: true, swap: true }).data.find((t) => t.name === 'median labels').textposition, 'top center');
+    assert.ok(!names(fig({ printMedians: false })).includes('median labels'));
+    // an empty box has no mean marker and no median label
+    const withEmpty = boxFigure({ mode: 'box', boxes: 'gene_groups', items: [...items, { label: 'C', section: null, record: summarize([]), count: 0 }], box: { mean: true }, printMedians: true });
+    assert.equal(withEmpty.data.find((t) => t.name === 'means').y.length, 2);
+    assert.equal(withEmpty.data.find((t) => t.name === 'median labels').y.length, 2);
+});
+
+test('Box extras: the words and the stored keys', () => {
+    const V = WB.values;
+    assert.deepEqual([V.refLine, V.printMedians, WB.mean], ['Reference line', 'Print medians', 'Mean marker']);
+    assert.equal(V.undoMedians(true), 'print medians');
+    assert.equal(fieldOf(CG, 'boxMean').path, 'box.mean');
+    assert.equal(why('boxMean', { mode: 'dots' }), '', 'a field of Boxes: not asked in Dots, and not shown there');
+    assert.equal(fieldOf(CG, 'boxMean').when({ mode: 'dots' }), false);
+    assert.equal(fieldOf(CG, 'boxMean').when({ mode: 'violin' }), true);
 });

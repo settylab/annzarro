@@ -132,7 +132,7 @@ function cleanSection(raw, i, problems) {
 
 /**
  * The look of a box (A.6), only what is off its default: `whiskers` 'range', `points` 'all' or 'none', `width` 0.1 to 1, `opacity` 0 to 1,
- * `color` a color, `inner` false. Anything else is dropped, with a problem line for a value that is not allowed.
+ * `color` a color, `inner` false, `mean` true (a marker at each mean). Anything else is dropped, with a problem line for a value that is not allowed.
  * @returns {Object|null}
  */
 function cleanBox(raw, problems) {
@@ -153,6 +153,7 @@ function cleanBox(raw, problems) {
     unit('opacity', 0, 1, 0.5);
     if ('color' in raw) { if (isText(raw.color) && isColourString(raw.color)) out.color = raw.color.trim(); else if (raw.color !== undefined) drop('color', 'not a color'); }
     if ('inner' in raw) { if (raw.inner === false) out.inner = false; else if (raw.inner !== true) drop('inner', 'not true or false'); }
+    if ('mean' in raw) { if (raw.mean === true) out.mean = true; else if (raw.mean !== false) drop('mean', 'not true or false'); }
     return Object.keys(out).length ? out : null;
 }
 
