@@ -1,0 +1,286 @@
+{
+ "data": [
+  {
+   "type": "bar",
+   "name": "boxes",
+   "orientation": "v",
+   "x": [
+    0,
+    1,
+    2
+   ],
+   "y": [
+    1.375,
+    1.375,
+    1.375
+   ],
+   "base": [
+    0.6875,
+    1.6875,
+    2.6875
+   ],
+   "width": 0.7,
+   "marker": {
+    "color": [
+     "#0072b2",
+     "#0072b2",
+     "#0072b2"
+    ],
+    "opacity": 0.5,
+    "line": {
+     "color": "#000000",
+     "width": 1
+    }
+   },
+   "hovertext": [
+    "Gene0 · Markers<br>12 groups<br>Max 42.75 · Upper whisker 2.5<br>Q3 2.063 · Median 1.375 · Q1 0.6875<br>Lower whisker 0 · Min 0<br>Mean 4.708<br>1 outlier",
+    "Gene1 · Markers<br>12 groups<br>Max 43.75 · Upper whisker 3.5<br>Q3 3.063 · Median 2.375 · Q1 1.688<br>Lower whisker 1 · Min 1<br>Mean 5.708<br>1 outlier",
+    "Gene2 · Signature<br>12 groups<br>Max 44.75 · Upper whisker 4.5<br>Q3 4.063 · Median 3.375 · Q1 2.688<br>Lower whisker 2 · Min 2<br>Mean 6.708<br>1 outlier"
+   ],
+   "hoverinfo": "text",
+   "showlegend": false
+  },
+  {
+   "type": "scatter",
+   "mode": "lines",
+   "name": "whiskers",
+   "x": [
+    0,
+    0,
+    null,
+    0,
+    0,
+    null,
+    -0.175,
+    0.175,
+    null,
+    -0.175,
+    0.175,
+    null,
+    -0.35,
+    0.35,
+    null,
+    1,
+    1,
+    null,
+    1,
+    1,
+    null,
+    0.825,
+    1.175,
+    null,
+    0.825,
+    1.175,
+    null,
+    0.65,
+    1.35,
+    null,
+    2,
+    2,
+    null,
+    2,
+    2,
+    null,
+    1.825,
+    2.175,
+    null,
+    1.825,
+    2.175,
+    null,
+    1.65,
+    2.35,
+    null
+   ],
+   "y": [
+    0,
+    0.6875,
+    null,
+    2.0625,
+    2.5,
+    null,
+    0,
+    0,
+    null,
+    2.5,
+    2.5,
+    null,
+    1.375,
+    1.375,
+    null,
+    1,
+    1.6875,
+    null,
+    3.0625,
+    3.5,
+    null,
+    1,
+    1,
+    null,
+    3.5,
+    3.5,
+    null,
+    2.375,
+    2.375,
+    null,
+    2,
+    2.6875,
+    null,
+    4.0625,
+    4.5,
+    null,
+    2,
+    2,
+    null,
+    4.5,
+    4.5,
+    null,
+    3.375,
+    3.375,
+    null
+   ],
+   "line": {
+    "color": "#000000",
+    "width": 1.5
+   },
+   "hoverinfo": "skip",
+   "showlegend": false
+  },
+  {
+   "type": "scatter",
+   "mode": "markers",
+   "name": "points",
+   "x": [
+    0,
+    1,
+    2
+   ],
+   "y": [
+    42.75,
+    43.75,
+    44.75
+   ],
+   "marker": {
+    "size": 4,
+    "color": "#000000",
+    "opacity": 0.7
+   },
+   "hovertext": [
+    "Gene0 · 42.75",
+    "Gene1 · 43.75",
+    "Gene2 · 44.75"
+   ],
+   "hoverinfo": "text",
+   "showlegend": false
+  }
+ ],
+ "layout": {
+  "paper_bgcolor": "#ffffff",
+  "plot_bgcolor": "#ffffff",
+  "showlegend": false,
+  "hovermode": "closest",
+  "barmode": "overlay",
+  "font": {
+   "family": "\"Open Sans\", verdana, arial, sans-serif",
+   "size": 12,
+   "color": "#000000"
+  },
+  "margin": {
+   "l": 10,
+   "r": 10,
+   "t": 26,
+   "b": 10
+  },
+  "annotations": [
+   {
+    "name": "section title",
+    "xref": "x",
+    "yref": "paper",
+    "x": 0.5,
+    "y": 1,
+    "xanchor": "center",
+    "yanchor": "bottom",
+    "showarrow": false,
+    "text": "<b>Markers</b>",
+    "font": {
+     "color": "#000000"
+    }
+   },
+   {
+    "name": "section title",
+    "xref": "x",
+    "yref": "paper",
+    "x": 2,
+    "y": 1,
+    "xanchor": "center",
+    "yanchor": "bottom",
+    "showarrow": false,
+    "text": "<b>Signature</b>",
+    "font": {
+     "color": "#000000"
+    }
+   }
+  ],
+  "xaxis": {
+   "tickvals": [
+    0,
+    1,
+    2
+   ],
+   "ticktext": [
+    "Gene0",
+    "Gene1",
+    "Gene2"
+   ],
+   "range": [
+    -0.5,
+    2.5
+   ],
+   "zeroline": false,
+   "showgrid": false,
+   "automargin": true,
+   "linecolor": "#000000",
+   "tickcolor": "#000000",
+   "fixedrange": false,
+   "showticklabels": true,
+   "domain": [
+    0,
+    1
+   ],
+   "gridwidth": 1,
+   "showline": false
+  },
+  "yaxis": {
+   "title": {
+    "text": "Mean · X"
+   },
+   "zeroline": false,
+   "gridcolor": "#e6e6e6",
+   "linecolor": "#000000",
+   "tickcolor": "#000000",
+   "automargin": true,
+   "domain": [
+    0,
+    1
+   ],
+   "showgrid": false,
+   "gridwidth": 1,
+   "showline": false
+  },
+  "modebar": {
+   "bgcolor": "rgba(0, 0, 0, 0)",
+   "color": "rgba(0, 0, 0, 0.55)",
+   "activecolor": "#000000"
+  }
+ },
+ "config": {
+  "responsive": true,
+  "displaylogo": false,
+  "modeBarButtonsToRemove": [
+   "lasso2d",
+   "select2d",
+   "autoScale2d"
+  ]
+ },
+ "outliersNotDrawn": 0,
+ "hidden": []
+}

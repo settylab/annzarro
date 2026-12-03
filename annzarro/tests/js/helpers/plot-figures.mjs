@@ -33,6 +33,8 @@ const DS = await imp('static/js/panels/cell-count/draw-sets.js');
 const D3 = await imp('static/js/panels/cell-count/draw-3d.js');
 const CM = await imp('static/js/panels/cell-count/controls-model.js');
 const G = await imp('static/js/panels/cell-gene/draw.js');
+const { boxesOf } = await imp('static/js/utils/box-summary.js');
+const { boxPositions } = await imp('static/js/panels/cell-gene/draw-box.js');
 const { PLOT_PALETTES } = await imp('static/js/utils/plot-theme.js');
 
 export const KINDS = Object.freeze(['cell-count', 'cell-gene']);
@@ -213,6 +215,44 @@ function geneFigure(made, config, opts = {}) {
     return applyPlotStyle(fig, look, 'cell-gene');
 }
 
+/**
+ * The drawing model of a Box or Violin plot as panels/cell-gene.js boxModelOf makes it: 3 rows (two sections) by 12 groups, one far
+ * outlier in each row, the boxes of the arrangement `config.boxes`, and Plot Options' labels, section titles, gap and Group legend.
+ */
+function boxModel(config) {
+    const R = 3;
+    const G12 = 12;
+    const values = new Float64Array(R * G12);
+    for (let r = 0; r < R; r++) for (let g = 0; g < G12; g++) values[r * G12 + g] = r + ((g * 7) % 12) / 4 + (g === 5 ? 40 : 0);
+    const rows = Array.from({ length: R }, (_, r) => ({ kind: 'gene', label: `Gene${r}`, section: { index: r === R - 1 ? 1 : 0, title: r === R - 1 ? 'Signature' : 'Markers' } }));
+    const groups = Array.from({ length: G12 }, (_, g) => ({ label: `group ${g}`, n: 100 }));
+    const arrangement = config.boxes === 'group_genes' ? 'group_genes' : 'gene_groups';
+    const look = config.box || {};
+    const extras = CGO.figureExtras(config, {});
+    const items = boxesOf({ values, rows: R, groups: G12 }, rows, groups, arrangement, { whisker: look.whiskers === 'range' ? 'range' : 1.5, extremes: 12 });
+    const colours = ['#e41a1c', '#377eb8', '#4daf4a', '#984ea3', '#ff7f00', '#a65628', '#f781bf', '#999999', '#66c2a5', '#fc8d62', '#8da0cb', '#e78ac3'];
+    for (const item of items) {
+        item.unit = arrangement === 'group_genes' ? 'genes' : 'groups';
+        if (arrangement === 'group_genes') item.colour = colours[item.group];
+    }
+    const labels = extras.annotations.labels || {};
+    const model = { mode: config.mode, boxes: arrangement, swap: !!config.swap, items, box: look, gap: extras.gap,
+        labels: arrangement === 'group_genes' ? labels.groups !== false : labels.genes !== false,
+        sectionTitles: extras.annotations.brackets.titles !== false, valueRange: { min: CGO.barSettings(config).min, max: CGO.barSettings(config).max },
+        valueTitle: (config.titles && config.titles.value) || 'Mean · X', plotTitle: extras.plotTitle, pixels: { width: 900, height: 600 },
+        legendLayout: cellGeneLegend(resolveStyle(config, 'cell-gene')) };
+    if (arrangement === 'group_genes' && extras.legend && extras.legend.groups === true) {
+        model.groupLegend = { title: 'cell_type', entries: groups.map((g, j) => ({ label: g.label, colour: colours[j] })) };
+    }
+    model.positions = boxPositions(items, extras.gap).pos;
+    return model;
+}
+
+function boxFigure(config) {
+    const look = resolveStyle(config, 'cell-gene');
+    return applyPlotStyle(G.buildFigure(boxModel(config), styleTheme(look, PLOT_PALETTES.light)), look, 'cell-gene');
+}
+
 // ------------------------------------------------------------------------------------------------ the cases
 
 /**
@@ -236,6 +276,13 @@ function geneCase(mode, view, strips) {
     const base = { mode, ...(view === '3d' ? { view: '3d' } : {}), ...(strips ? {} : { colorStrips: 'none' }) };
     return { id: `cell-gene-${mode}${view === '3d' ? '-3d' : ''}${strips ? '-legend' : ''}`, group: `cell-gene:${mode}:${view}`, kind: 'cell-gene',
         mode, view, legend: strips, base, build: (c, opts) => geneFigure({ strips }, c, opts) };
+}
+
+/** A Box or Violin case: `boxes` is the arrangement; the Group legend is on in Group, over genes (so the legend's layout has something to act on). */
+function boxCase(mode, boxes) {
+    const base = { mode, ...(boxes === 'group_genes' ? { boxes, legend: { groups: true } } : {}) };
+    return { id: `cell-gene-${mode}-${boxes.replace('_', '-')}`, group: `cell-gene:${mode}:2d:${boxes}`, kind: 'cell-gene', mode, view: '2d', legend: boxes === 'group_genes',
+        base, build: (c) => boxFigure(c) };
 }
 
 /**
@@ -283,6 +330,11 @@ export const CASES = Object.freeze([
     geneCase('dots', '3d', true),
     geneCase('heatmap', '3d', false),
     geneCase('heatmap', '3d', true),
+    // Box and Violin, in the two arrangements the browser makes (Gene, over cells comes with the server's boxes)
+    boxCase('box', 'gene_groups'),
+    boxCase('box', 'group_genes'),
+    boxCase('violin', 'gene_groups'),
+    boxCase('violin', 'group_genes'),
     // a stored 3D drawn in 2D over the bar cap
     overTheCap(countCase('heatmap', '2d', '', rect('heatmap'), false)),
     overTheCap(geneCase('heatmap', '2d', false))

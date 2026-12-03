@@ -43,6 +43,15 @@ const ONLY = Object.freeze({
     pointSize: { has: CC, row: '14, Q3', why: 'Cell points of a 2D density; the Cell-Gene Plot has dots' },
     pointOpacity: { has: CC, row: '14, Q3', why: 'Cell points' },
     pointFade: { has: CC, row: '14, Q3', why: 'Cell points take the density as their opacity' },
+    // Box and Violin (cellgene-box-legend-083 A.6): only the Cell-Gene Plot has them
+    boxWhiskers: { has: CG, row: 'A.6', why: 'Box and Violin: Tukey or min to max' },
+    boxPoints: { has: CG, row: 'A.6', why: 'Box: outliers, all values or none' },
+    boxWidth: { has: CG, row: 'A.6', why: 'Box and Violin width' },
+    boxOpacity: { has: CG, row: 'A.6', why: 'Box and Violin fill opacity' },
+    boxColor: { has: CG, row: 'A.6', why: 'the color of every box (Group, over genes colors each by its group)' },
+    boxInner: { has: CG, row: 'A.6', why: "a violin's inner box" },
+    valueTitle: { has: CG, row: 'A.6', why: "the boxes' value axis title" },
+    groupLegend: { has: CG, row: 'A.6', why: 'the legend of the groups of Group, over genes' },
     // ---- the same thing under another name or key (row 18)
     geneLabels: { has: CG, row: '18', why: 'Q2: one Tick labels switch, Gene labels and Group labels stay in the Cell-Gene Plot' },
     groupLabels: { has: CG, row: '18', why: 'Q2' },

@@ -15,6 +15,9 @@
  *   items: [{ label, section?: { index, title }, record, count, unit?: 'groups'|'genes'|'cells', colour?, values?, names? }],
  *   box: { whiskers?: 'tukey'|'range', points?: 'outliers'|'all'|'none', width?: number, opacity?: number, color?: string, inner?: boolean },
  *   valueTitle?: string, plotTitle?: string, groupLegend?: { title, entries: [{label, colour}] },
+ *   labels?: boolean            the category axis's tick labels (Plot Options' Gene or Group labels), true when absent
+ *   sectionTitles?: boolean     the sections' titles over their runs, true when absent
+ *   valueRange?: { min?, max? } the value axis's range (Values ▾ Min and Max; absent ends are the data's)
  *   legendLayout?, pixels?: {width, height}, gap?: number }
  * ```
  * `colour` is the box's own color (Group, over genes: its group's); without one the box takes `box.color`. `values` (with `names`)
@@ -31,6 +34,7 @@ import { capOutliers, densityOf, OUTLIER_CAP } from '../../utils/box-summary.js'
 import { boxLegendParts } from './draw.js';
 
 const W = VOCABULARY.cellGene.box;
+const W_CSV = W.csv;
 
 const MARGIN = Object.freeze({ l: 10, r: 10, t: 10, b: 10 });
 const PLOT_RIGHT = 0.78;
@@ -76,6 +80,11 @@ export function boxHover(item, drawn, options = {}) {
 }
 
 /** Where each item sits on the category axis: one position each, `gap` more before the first of every section after the first. */
+// export-unused-ok: the panel's clicks find the box under a click by these positions
+export function boxPositions(items, gap) {
+    return positionsOf(items, gap);
+}
+
 function positionsOf(items, gap) {
     const pos = [];
     let at = 0;
@@ -228,11 +237,21 @@ export function boxFigure(model, theme) {
     const right = legend ? PLOT_RIGHT : 1;
     const category = {
         tickvals: pos, ticktext: items.map((item) => esc(item.label)), range: [-0.5, extent - 0.5], zeroline: false, showgrid: false,
-        automargin: true, linecolor: th.axisColor, tickcolor: th.axisColor, fixedrange: false
+        automargin: true, linecolor: th.axisColor, tickcolor: th.axisColor, fixedrange: false, showticklabels: model.labels !== false
     };
     const value = {
         title: { text: esc(model.valueTitle || W.valueTitle) }, zeroline: false, gridcolor: th.gridColor, linecolor: th.axisColor, tickcolor: th.axisColor, automargin: true
     };
+    // Values ▾ Min and Max set the axis; a value outside is clipped by it, not removed from its box (an end left out is the data's)
+    const fixed = model.valueRange || {};
+    if (Number.isFinite(fixed.min) || Number.isFinite(fixed.max)) {
+        let lo = Infinity;
+        let hi = -Infinity;
+        for (const r of records) if (r && r.n > 0) { lo = Math.min(lo, r.min); hi = Math.max(hi, r.max); }
+        const a = Number.isFinite(fixed.min) ? fixed.min : lo;
+        const b = Number.isFinite(fixed.max) ? fixed.max : hi;
+        if (Number.isFinite(a) && Number.isFinite(b)) { value.range = [a, b]; value.autorange = false; }
+    }
     const layout = {
         paper_bgcolor: th.bgColor, plot_bgcolor: th.bgColor, showlegend: false, hovermode: 'closest', barmode: 'overlay',
         font: { family: th.fontFamily || DEFAULT_FONT, size: th.fontSize || 12, color: th.textColor }, margin: { ...MARGIN }, annotations: [],
@@ -241,14 +260,14 @@ export function boxFigure(model, theme) {
             : { xaxis: { ...category, domain: [0, right] }, yaxis: { ...value, domain: [0, 1] } })
     };
     if (model.plotTitle) layout.title = { text: esc(model.plotTitle), font: { color: th.textColor } };
-    const runs = runsOf(items, pos);
+    const runs = model.sectionTitles === false ? [] : runsOf(items, pos);
     // room above the plot for the sections' titles (Swap off)
     if (runs.length && !swap) layout.margin = { ...MARGIN, t: MARGIN.t + 16 };
     for (const run of runs) {
         const mid = (run.from + run.to) / 2;
         layout.annotations.push(swap
-            ? { xref: 'paper', yref: 'y', x: right, y: mid, xanchor: 'left', yanchor: 'middle', showarrow: false, text: `<b>${esc(run.title)}</b>`, textangle: -90, font: { color: th.textColor } }
-            : { xref: 'x', yref: 'paper', x: mid, y: 1, xanchor: 'center', yanchor: 'bottom', showarrow: false, text: `<b>${esc(run.title)}</b>`, font: { color: th.textColor } });
+            ? { name: 'section title', xref: 'paper', yref: 'y', x: right, y: mid, xanchor: 'left', yanchor: 'middle', showarrow: false, text: `<b>${esc(run.title)}</b>`, textangle: -90, font: { color: th.textColor } }
+            : { name: 'section title', xref: 'x', yref: 'paper', x: mid, y: 1, xanchor: 'center', yanchor: 'bottom', showarrow: false, text: `<b>${esc(run.title)}</b>`, font: { color: th.textColor } });
     }
     if (legend) {
         const parts = boxLegendParts(model, legend, th);
@@ -258,4 +277,26 @@ export function boxFigure(model, theme) {
     }
     const config = { responsive: true, displaylogo: false, modeBarButtonsToRemove: [...MODEBAR_REMOVE] };
     return { data, layout, config, outliersNotDrawn: capped ? capped.notDrawn : 0, hidden: [] };
+}
+
+/**
+ * The CSV of the boxes drawn (Plot Options ▸ Export ▸ Download CSV): one line per box, `section, box, values, no value, min, lower whisker,
+ * q1, median, q3, upper whisker, max, mean, sd, outliers`, in the order on screen. An empty box has its counts and no numbers.
+ * @param {{label: string, section?: {title?: string}|null, record: Object}[]} items
+ * @returns {string}
+ */
+// export-unused-ok: Plot Options' Download CSV calls it (panels/cell-gene/options.js) and the Node test holds it
+export function boxCsv(items) {
+    const cell = (v) => {
+        if (typeof v === 'number') return Number.isFinite(v) ? String(v) : '';
+        const text = String(v === undefined || v === null ? '' : v);
+        return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+    };
+    const lines = [W_CSV.header.join(',')];
+    for (const item of items) {
+        const r = item.record;
+        lines.push([item.section && item.section.title ? item.section.title : '', item.label, r.n, r.nNoValue, r.min, r.lower, r.q1, r.median, r.q3, r.upper,
+            r.max, r.mean, r.sd, r.nBelow + r.nAbove].map(cell).join(','));
+    }
+    return `${lines.join('\n')}\n`;
 }

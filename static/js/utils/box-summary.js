@@ -255,7 +255,8 @@ export function densityOf(hist, lo, hi, n, sd, points = 128) {
  * @param {'gene_groups'|'group_genes'} boxes
  * @param {{whisker?: number|'range', extremes?: number, bins?: number}} [options] - `summarize`'s
  * @returns {{label: string, section: {index: number, title: string}|null, row: number|null, group: number|null, count: number,
- *   record: Object}[]} `count`: how many values the box could hold (groups, or rows of the section)
+ *   record: Object, values: Float64Array, names: string[]}[]} `count`: how many values the box could hold (groups, or rows of the section);
+ *   `values` and `names` the values it was made from and what each is (the group, or the row), for the points of All values
  */
 // export-unused-ok: the figure (slice A2) and the Node test (box-summary.test.mjs) consume it
 export function boxesOf(matrix, rows, groupInfo, boxes, options = {}) {
@@ -275,15 +276,17 @@ export function boxesOf(matrix, rows, groupInfo, boxes, options = {}) {
             for (let g = 0; g < G; g++) {
                 const held = Float64Array.from(members, (r) => values[r * G + g]);
                 out.push({ label: groupInfo[g] ? groupInfo[g].label : String(g), section: section && { index: section.index, title: section.title || '' },
-                    row: null, group: g, count: members.length, record: summarize(held, options) });
+                    row: null, group: g, count: members.length, record: summarize(held, options), values: held, names: members.map((r) => (rows[r] ? rows[r].label : String(r))) });
             }
         }
         return out;
     }
+    const names = Array.from({ length: G }, (_, g) => (groupInfo[g] ? groupInfo[g].label : String(g)));
     for (let r = 0; r < R; r++) {
         const section = rows[r] && rows[r].section;
+        const held = values.subarray(r * G, (r + 1) * G);
         out.push({ label: rows[r] ? rows[r].label : String(r), section: section ? { index: section.index, title: section.title || '' } : null,
-            row: r, group: null, count: G, record: summarize(values.subarray(r * G, (r + 1) * G), options) });
+            row: r, group: null, count: G, record: summarize(held, options), values: held, names });
     }
     return out;
 }

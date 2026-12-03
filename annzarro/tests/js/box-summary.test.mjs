@@ -186,3 +186,13 @@ test('the SD is the population SD (divides by n), as the rest of the app has it'
     close(r.sd, Math.sqrt(1.25), 'sd');
     assert.equal(B.summarize([7, 7, 7]).sd, 0);
 });
+
+test('boxesOf keeps each box\'s values and what each value is, for the points of All values', () => {
+    const genes = B.boxesOf(MATRIX, ROWS, GROUPS, 'gene_groups');
+    assert.deepEqual(Array.from(genes[1].values), [10, 20, 30, 40]);
+    assert.deepEqual(genes[1].names, ['g1', 'g2', 'g3', 'g4']);
+    const groups = B.boxesOf(MATRIX, ROWS, GROUPS, 'group_genes');
+    assert.deepEqual(Array.from(groups[0].values), [1, 10], 'the section\'s rows in group 1');
+    assert.deepEqual(groups[0].names, ['A', 'B']);
+    assert.deepEqual(groups[4].names, ['Sig'], 'a one-row section');
+});
