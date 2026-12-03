@@ -140,7 +140,10 @@ export function createGroupSources({ store, host, context, genesStore = null, li
                     if (entry.recipe) return { recipe: entry.recipe };
                     return entry.grouping ? { grouping: entry.grouping } : null;
                 },
-                hashOf: (source) => resolved.hashes.get(source)
+                hashOf: (source) => resolved.hashes.get(source),
+                // the groups the upstream grouping has turned off, as the level ids of the axis it is (they are no level the plot draws), and how
+                // many groups it has in all: the off ones matter to a limit only when the whole is over it
+                offOf: (source) => resolved.offs.get(source) || { off: [], total: 0 }
             };
             contexts.set(resolved, ctx);
         }
@@ -165,6 +168,7 @@ export function createGroupSources({ store, host, context, genesStore = null, li
         const recipe = src ? recipeOf(src) : GROUPING.normalize(null);
         const upstream = new Map();
         const own = new Map();
+        const offs = new Map();
         let depth = 1;
         for (const source of shape.sources(recipe)) {
             const port = host.upstream(source, null);
@@ -174,6 +178,8 @@ export function createGroupSources({ store, host, context, genesStore = null, li
                 if (seen.has(port.grouping) || !host.source(port.grouping)) continue;
                 const up = inner.appliedOf(port.grouping) || resolve(port.grouping, new Set([...seen, port.grouping]));
                 upstream.set(source, { grouping: up.recipe });
+                const off = offLevelsOf(id, port.grouping);
+                if (off.off.length) offs.set(source, off);
                 for (const [s, entry] of up.upstream) upstream.set(s, entry);
                 own.set(source, `g:${keyOf(up)}`);
                 depth = Math.max(depth, up.depth + 1);
@@ -187,7 +193,16 @@ export function createGroupSources({ store, host, context, genesStore = null, li
                 own.set(source, `s:${score.hash}`);
             }
         }
-        return { shape, recipe, upstream, hashes: own, depth };
+        return { shape, recipe, upstream, hashes: own, offs, depth };
+    }
+
+    /** The level ids (`g:<key>`) of the groups upstream grouping `upId` has turned off, with its number of groups; none before they are read. */
+    function offLevelsOf(id, upId) {
+        const hold = holds.has(id) ? holds.get(id).get(upId) : null;
+        const snap = hold ? hold.read() : null;
+        const reply = snap && snap.state === 'ready' && snap.values ? snap.values.reply : null;
+        const ord = reply ? orderOf(upId, reply) : null;
+        return ord ? { off: asLevels(ord).off, total: ord.all.length } : { off: [], total: 0 };
     }
 
     /** The groupings a request of `id` would carry, itself included, as resolve counts them: no bitset is read. */

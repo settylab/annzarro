@@ -39,9 +39,14 @@ def main(argv=None):
     if a.cmd == "node":
         from annzarro.tests.layers import cov_node
         suites = a.suites or sorted(glob.glob(os.path.join(repo, "annzarro/tests/js/*.test.mjs")))
-        codes = cov_node.run_suites(suites, a.out, repo, a.concurrency)
+        reports = {}
+        codes = cov_node.run_suites(suites, a.out, repo, a.concurrency, reports=reports)
         bad = [s for s, c in codes.items() if c]
-        print("%d suites, %d failed" % (len(codes), len(bad)))
+        for s in bad:
+            print("FAILED %s (exit %d)" % (os.path.relpath(s, repo) if os.path.isabs(s) else s, codes[s]))
+            for line in reports.get(s, "").splitlines():
+                print("    " + line)
+        print("%d suites, %d failed%s" % (len(codes), len(bad), ": " + ", ".join(os.path.basename(s) for s in bad) if bad else ""))
         return 1 if bad else 0
     if a.cmd == "python":
         from annzarro.tests.layers import cov_python

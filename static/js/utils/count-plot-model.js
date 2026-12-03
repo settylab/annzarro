@@ -540,6 +540,16 @@ export function planGrid(config, ctx) {
     const request = { shape: 'grid', mode: mode.wire, partitionings: body.partitionings, subset: body.subset };
     if (body.sets) request.sets = body.sets;
     if (mode.density) request.density = true;
+    // the groups an input grouping has turned off do not count for its axis's limit (the server counts what is drawn)
+    // Only an axis whose groups in all are over its limit is sent them: for the others the off ones change no refusal, so hiding one
+    // asks the server for nothing (the toggle is a display fact)
+    const limits = modeLimits(config.mode) || {};
+    const off = typeof ctx.offOf === 'function' ? partitionings.map((p, i) => {
+        const cap = limits[inputs[i] && inputs[i].input] ? limits[inputs[i].input].levels : undefined;
+        const found = ctx.offOf(p.source);
+        return cap !== undefined && found.total > cap ? found.off : [];
+    }) : [];
+    if (off.some((list) => list.length)) request.groups_off = off;
     if (members) members.forEach((member, i) => { request.partitionings[i].member = member; });
     // a 3D height that is a statistic reads the same measure's moments (every statistic is made of them)
     const heightStat = config.view === '3d' && typeof config.height === 'string' && config.height.startsWith('stat:');
@@ -721,7 +731,9 @@ function gridKey(request, partitionings, members, ctx) {
         v: VERSION, mode: request.mode, density: !!request.density, members,
         p: partitionings.map((p) => ({ source: keyedSource(p.source, ctx), levels: p.levels || null,
             rest: p.rest === 'exclude' ? 'exclude' : 'other', binning: p.binning ? effectiveBinning(p.binning) : null })),
-        measures: (request.measures || []).map((m) => ({ ...m, source: keyedSource(m.source, ctx) }))
+        measures: (request.measures || []).map((m) => ({ ...m, source: keyedSource(m.source, ctx) })),
+        // which groups are off is part of what is asked (a refusal by the level limit is lifted by hiding some)
+        ...(request.groups_off ? { off: request.groups_off } : {})
     });
 }
 
@@ -729,15 +741,22 @@ function gridKey(request, partitionings, members, ctx) {
  * The count plot as a source of groups (utils/group-sources.js): its stored config, the sources it reads (which may
  * be other panels), its key and what it asks the group store for. A plan that is not ready (no input, a mode it
  * cannot draw, a limit broken) asks nothing, and is the handle's state.
- * @param {{isNumeric: Function, levelCount: Function, memberFor?: Function}} page - what planGrid asks of the page
+ * @param {{isNumeric: Function, levelCount: Function, memberFor?: Function, structure?: () => *}} page - what planGrid asks of the page;
+ *   `structure` gives the dataset's structure as the page holds it (an object that is another one when it arrives or changes), which a plan is
+ *   kept against
  */
 // export-unused-ok: C2a gives the page's group sources a count plot
 export function gridShape(page) {
-    /** @type {WeakMap<Object, Object>} resolved config -> its plan */
+    /** @type {WeakMap<Object, {structure: *, plan: Object}>} resolved config -> its plan, with the structure it was planned against */
     const plans = new WeakMap();
     const planOf = (resolved, ctx) => {
-        let plan = plans.get(resolved);
-        if (!plan) plans.set(resolved, plan = planGrid(resolved.recipe, { ...page, ...ctx }));
+        // what a plan reads of the dataset (which columns are numbers, how many levels one has) is its structure's: a structure that
+        // arrives later, or another dataset's, is another plan for the same config
+        const structure = typeof page.structure === 'function' ? page.structure() : null;
+        const held = plans.get(resolved);
+        if (held && held.structure === structure) return held.plan;
+        const plan = planGrid(resolved.recipe, { ...page, ...ctx });
+        plans.set(resolved, { structure, plan });
         return plan;
     };
     return {

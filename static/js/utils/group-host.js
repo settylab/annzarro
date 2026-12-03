@@ -177,6 +177,20 @@ function tableUpstream(id, dependant) {
     return { gate: { ...status, state, table: id, message: status.reason && state !== 'building' ? status.reason : undefined }, actions };
 }
 
+/**
+ * A cell table's passing cells among the cells shown, for a consumer that is not a grouping (a Cell Plot coloured by a table): the
+ * same answer a table factor gets (`tableUpstream`), so an open table, a closed one, a build in the background and a dataset whose
+ * names stay on the server are all read one way.
+ * @param {string} id - the table's panel id
+ * @param {string} dependant - the panel that asks (the resolver keeps who waits for a build)
+ * @returns {{flags: Uint8Array, title: string}|{gate: Object, title: string, actions?: Object}} `flags`: 1 for a cell in the table, one per cell shown
+ */
+export function tableMembership(id, dependant) {
+    const up = tableUpstream(id, dependant);
+    const title = panelOf(id) && panelOf(id).getTitle ? panelOf(id).getTitle() : id;
+    return up.bitset ? { flags: up.bitset().flags, title } : { gate: up.gate, title, actions: up.actions };
+}
+
 /** What a score factor stands for: the score route's recipe, inline, or the gate of its source (a gene table). */
 function scoreUpstream(source, dependant) {
     const src = scoreAdapter().get(source.key);

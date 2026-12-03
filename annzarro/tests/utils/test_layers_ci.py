@@ -1,4 +1,5 @@
 """The CI workflows and the Linux canary set stay consistent with each other and with the suite."""
+import importlib.util
 import json
 import os
 import re
@@ -113,6 +114,12 @@ def test_canary_entries_have_reasons_and_no_duplicates():
 
 
 def test_canary_ids_exist_in_the_suite():
+    # the canary tests are browser tests: a job that installs no Playwright (the map's Python shard) cannot import their
+    # modules, so nothing is collected there. Where the browser is required, a missing Playwright fails as it does everywhere.
+    if importlib.util.find_spec("playwright") is None:
+        if os.environ.get("ANNZARRO_REQUIRE_BROWSER") == "1":
+            pytest.fail("playwright is not installed but ANNZARRO_REQUIRE_BROWSER=1")
+        pytest.skip("playwright is not installed: the canary tests (browser tests) cannot be collected here")
     ids = [t["id"] for t in canary()["tests"]]
     files = sorted({i.split("::")[0] for i in ids})
     out = subprocess.run([sys.executable, "-m", "pytest", "--collect-only", "-q", "-p", "no:cacheprovider"] + files,

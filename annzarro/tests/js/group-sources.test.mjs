@@ -945,3 +945,41 @@ test('two groupings of the same column share one reply and each keeps its own na
     assert.equal(w.sources.orderOf('g1', reply), w.sources.orderOf('g1', reply));
     assert.equal(w.sources.coloursOf('g2', reply), w.sources.coloursOf('g2', reply));
 });
+
+// --- a count plot over a grouping with groups turned off: they do not count for the axis's limit ---------------------------
+
+test('a count plot over a grouping with groups off asks nothing more when one is turned off below the limit', async () => {
+    const w = world();
+    const g1 = w.grouping('g1', 'Grouping 1', [obs('cell_type')]);
+    w.ports.set('g1', () => ({ grouping: 'g1' }));
+    const shape = CP.gridShape({ isNumeric: () => false, levelCount: () => null });
+    w.panels.set('c1', { title: 'Count 1', kind: 'count', shape, raw: { version: 1, mode: 'bar', x: { source: { type: 'cell-group', key: 'g1' } } } });
+    const levels = ['c:B cell', 'c:T cell', 'c:NK cell'];
+    /** Answer what waits: a grouping with its three groups, a grid with its three levels. */
+    const answer = async () => {
+        for (let n = 0; n < 20; n++) {
+            await settle();
+            const i = w.waiting.findIndex((x) => !x.answered);
+            if (i < 0) return;
+            w.waiting[i].answered = true;
+            if (w.waiting[i].req.recipe.shape === 'grid') {
+                const axes = [{ levels: levels.map((id) => ({ id, n: 2 })), n_outside: [0, 0] }];
+                w.waiting[i].resolve({ header: { type: 'result', shape: 'grid', n_shown: 6, n_counted: 6, axes }, values: { counts: Uint32Array.from([2, 2, 2]) } });
+            } else {
+                await w.finish(i, { levels });
+            }
+        }
+    };
+    const h = w.watch('c1', {}, { panelId: 'c1' });
+    await answer();
+    const grids = () => w.calls.compute.filter((c) => c.recipe.shape === 'grid');
+    assert.equal(grids().length, 1);
+    assert.equal(grids()[0].recipe.groups_off, undefined, 'no group is off: the field is left out');
+    assert.equal(h.read().state, 'ready');
+    // the grouping turns the T cell off: three groups are far from the limit, so the off one changes no refusal and nothing is asked
+    g1.raw = { ...g1.raw, visible: { mode: 'except', keys: [['c:T cell']] } };
+    w.sources.sourceChanged('g1');
+    await w.fire();
+    await answer();
+    assert.equal(grids().length, 1, 'a toggle is a display fact: the grid is not asked again');
+});

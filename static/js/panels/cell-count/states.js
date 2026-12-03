@@ -260,12 +260,14 @@ export function gridNotice(snap, ctx, cells, facts = null) {
 }
 
 /** The registry's action of each kind of way out (utils/source-actions.js), for a refusal the route made. */
-const ROUTE_ACTIONS = Object.freeze({ picker: 'count-way-picker', mode: 'count-way-mode', bins: 'count-way-bins' });
+const ROUTE_ACTIONS = Object.freeze({ picker: 'count-way-picker', mode: 'count-way-mode', bins: 'count-way-bins', bin: 'count-way-bin', levels: 'count-way-levels' });
 
 /** The words of a way out (`waysOut`'s entry). */
 function wayLabel(w) {
     if (w.kind === 'picker') return C.wayOut.splitBy;
     if (w.kind === 'mode') return C.wayOut.switchTo(C.modes[w.mode]);
+    if (w.kind === 'bin') return C.wayOut.bin;
+    if (w.kind === 'levels') return C.wayOut.levels;
     return C.wayOut.fewerBins;
 }
 
@@ -273,6 +275,7 @@ function wayLabel(w) {
 export function wayAction(w) {
     if (w.kind === 'picker') return `picker:${w.field}`;
     if (w.kind === 'mode') return `mode:${w.mode}`;
+    if (w.kind === 'bin' || w.kind === 'levels') return `${w.kind}:${w.field}`;
     return `fewer:${Object.entries(w.bins).map(([f, n]) => `${f}=${n}`).join(',')}`;
 }
 

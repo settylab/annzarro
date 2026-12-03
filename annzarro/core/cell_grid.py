@@ -75,7 +75,7 @@ DENSITY_PAD = 3.0
 #: A count plot has one measure (CNT-16).
 MAX_MEASURES = 1
 
-_BODY_FIELDS = ("shape", "mode", "partitionings", "sets", "subset", "measures", "density", "estimate_only", "confirm")
+_BODY_FIELDS = ("shape", "mode", "partitionings", "sets", "subset", "measures", "density", "groups_off", "estimate_only", "confirm")
 #: Methods with a bin count and a range: the ones a density can bin.
 _RANGED = tuple(bn.DEFAULT_BINS)
 
@@ -100,6 +100,8 @@ class Request:
     levels: cg.Request                              # what the levels of cell_groups read: the sets, the subset
     density: bool = False
     measures: Tuple[gf.Measure, ...] = ()
+    #: Per partitioning, the level ids the browser has turned off (a grouping's groups): they do not count for the axis's limit.
+    groups_off: Tuple[frozenset, ...] = ()
     estimate_only: bool = False
     confirm: bool = False
 
@@ -155,10 +157,20 @@ def parse_request(body: Any) -> Request:
         raise _bad(f"A grid has at most {MAX_MEASURES} measure.", "too_many_measures", count=len(raw_measures),
                    limit=MAX_MEASURES)
     measures = gf.parse_measures(raw_measures)
+    groups_off = _parse_groups_off(body.get("groups_off"), n)
     levels = cg.Request(shape="grid", grouping=cg.Grouping(parts), sets=sets, set_hashes={},
                         subset=body.get("subset"))
     return Request(mode=mode, partitionings=parts, levels=levels, density=cg._flag(body, "density"),
-                   measures=measures, estimate_only=cg._flag(body, "estimate_only"), confirm=cg._flag(body, "confirm"))
+                   measures=measures, groups_off=groups_off, estimate_only=cg._flag(body, "estimate_only"), confirm=cg._flag(body, "confirm"))
+
+
+def _parse_groups_off(raw: Any, n_axes: int) -> Tuple[frozenset, ...]:
+    """``groups_off``: per partitioning, the level ids turned off in the browser (absent: none). A level the axis does not have is ignored."""
+    if raw is None:
+        return ()
+    if not isinstance(raw, list) or len(raw) > n_axes or not all(isinstance(a, list) and all(isinstance(s, str) for s in a) for a in raw):
+        raise _bad("groups_off is a list with one list of level ids for each partitioning.")
+    return tuple(frozenset(a) for a in raw)
 
 
 # --------------------------------------------------------------------------------------------------------------
@@ -512,6 +524,7 @@ def compute(plan_: Plan, shown_rows: Optional[np.ndarray] = None, *, should_stop
             ctx.check()
             axis = _Axis(part, ctx, i, density_d if i < density_d else 0)
             axis.level_limit = _axis_limit(req.mode, i)
+            axis.off = req.groups_off[i] if i < len(req.groups_off) else frozenset()
             axis.prepare()
             _check_axis(req.mode, i, axis, sizes)
             last = i == len(plan_.axes) - 1
