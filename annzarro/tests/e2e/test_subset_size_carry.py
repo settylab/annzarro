@@ -375,8 +375,9 @@ def _choose_every_cell(page):
         page.check("#subset-enabled")
     if not page.is_checked("#subset-n-all"):
         page.check("#subset-n-all")
-    page.wait_for_function("() => !document.getElementById('subset-apply').disabled")
-    page.click("#subset-apply")
+    # Apply, or, when every cell would be far more than the ones shown, the growth question's own "Load all" (it applies the same spec)
+    page.wait_for_function("() => ['subset-apply', 'subset-load-all'].some((id) => { const b = document.getElementById(id); return b && !b.hidden && !b.disabled; })")
+    page.locator("#subset-apply:visible, #subset-load-all:visible").first.click()
 
 
 def test_every_cell_is_carried_only_from_a_dataset_above_the_threshold(low_threshold):

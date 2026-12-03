@@ -35,6 +35,7 @@ from annzarro.tests.browser.test_cell_gene_panel import (  # noqa: E402,F401 (th
     served, page, _open, _plot, _sig, _state, _drawn, _settle, _config, P, TP, S1, S2, GA, GENES)
 from annzarro.tests.browser.test_memory_guard import until  # noqa: E402
 from annzarro.tests.browser import waits  # noqa: E402
+from annzarro.tests.ui_helpers import choose_map  # noqa: E402
 
 SHOTS = os.environ.get("ANNZARRO_SHOTS")
 TWO = {"id": GA, "title": "Grouping 1", "version": 1, "layers": ["logged"],
@@ -222,7 +223,7 @@ def test_plot_options_reach_the_drawing_and_ask_for_nothing(page, served):
     page.press(_option("plotTitle"), "Enter")
     _redrawn(page, "(p) => !!p.layout.title && p.layout.title.text === 'Markers by type'")
     _open_color(page)
-    page.select_option(_option("colorScale", "color"), "RdBu")
+    choose_map(page, _option("colorScale", "color"), "RdBu")        # the select is the map picker's hidden value holder (U4)
     page.wait_for_selector(f"{_option('center', 'color')}:not([disabled])")
     page.fill(_option("center", "color"), "0")
     page.press(_option("center", "color"), "Enter")

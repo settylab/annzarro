@@ -437,6 +437,12 @@
    "render": false
   },
   {
+   "key": "exportTransparent",
+   "value": true,
+   "panel": "a",
+   "render": false
+  },
+  {
    "key": "title",
    "value": "My own title",
    "panel": "a",

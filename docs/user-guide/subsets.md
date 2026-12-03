@@ -138,11 +138,53 @@ badge reads, for example, **All cells (≤ 10,000)**: the size is kept, and the 
 is subsampled to it again. Choosing **every cell** on a dataset above the server's threshold
 ([The default](#the-default)) makes every cell the size you carry. Choosing it on a dataset the
 server shows in full anyway (up to the threshold) says nothing about large datasets: the carried
-size is forgotten and the next large dataset opens on the server's default subset again. Only the size travels: a filter, a balance column, a seed and a part
-belong to the dataset they were chosen on. Stepping through parts does not change the size.
-A size the
+size is forgotten and the next large dataset opens on the server's default subset again. The
+filter and the balance column you applied travel with the size, as far as they make sense on the
+new dataset; the seed and the part belong to the dataset they were chosen on, and stepping
+through parts does not change the size. A size the
 [browser memory](#browser-memory) guard would refuse on the new dataset opens on the server's
 default instead.
+
+(subset-filter-carried)=
+### The filter follows you too
+
+A filter such as `cell_type in {T, NK}` is checked against the dataset you switch to before
+anything is loaded. Every condition that fits is kept, and the dataset opens on the cells that
+pass it. What does not fit is left out, and a notice says what and why: **Filter partly kept**
+names the conditions that were dropped (no such column, a number column where a category column
+was expected, a category value the dataset does not have, a condition no cell passes) and the
+values that are missing, and **Filter not kept** says that no cell passes what remains, so the
+dataset opens without the filter. A balance column that the dataset lacks, or that has too many
+categories, is left out the same way and sampling is uniform. Nothing is lost on the way: what
+you chose stays in this tab, so going back to the first dataset brings the whole filter back.
+Browser Back, share links and panel sets apply the subset they recorded, and never carry a filter or ask a question. If the check
+cannot be made (the server is busy reading other datasets, say), the dataset opens on the size
+alone and a **Filter not checked** notice says so.
+
+(subset-growth-question)=
+### A question before many more cells load
+
+When a switch, or a change in the **Cell subset** dialog, would show a lot more cells than you
+see now (twice as many or more, a move into large-plot mode, or a size the browser may not
+hold), and the cells are more than the server shows without asking (200,000 unless its threshold is set otherwise; [The default](#the-default)), AnnZarro asks first and loads nothing
+until you answer. The question gives both counts, what the filter lost on that dataset, the
+estimated time to draw, whether the plot would be a large plot (no hover, click or table
+filters), and a memory warning where there is one. The choices are:
+
+- **Load all N cells**, the cells as planned. A size the memory guard would refuse leaves this
+  button disabled, with the reason.
+- **Load M cells**, a reproducible random subset, one click, that keeps your filter. It becomes
+  the size you carry, so the next dataset opens on it and asks nothing. It is not offered when
+  it would not be smaller than loading everything.
+- **Stay on** the dataset you are on (on a switch) or **Cancel** (in the dialog): nothing
+  changes, and nothing of the other dataset is read.
+
+On a switch the question is a notice in the corner. In the dialog it is in the footer: **Apply**
+becomes **Load all N cells** and **Load M instead**, and the line under the preview says what
+you see now. A size you pick as a number (a size button or the **Cells** box) is your choice and
+never asks. Tick **Don't ask again in this session** on a switch's question to stop the question
+about growth alone, until the page is reloaded; a move into large-plot mode, and a size the
+memory guard warns about, still ask. The factor of two is fixed, not a setting.
 
 Until you choose a size, the server's default applies ([The default](#the-default)). A share
 link, a panel set and the restored session open on the subset they saved, and do not change the

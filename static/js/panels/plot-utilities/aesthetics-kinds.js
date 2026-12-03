@@ -132,7 +132,9 @@ const FIELDS = Object.freeze([
     f('exportWidth', 'export', 'number', 'Width (px)', 1200, { min: 100, max: 5000, step: 1, domId: 'plot-width' }),
     f('exportHeight', 'export', 'number', 'Height (px)', 800, { min: 100, max: 5000, step: 1, domId: 'plot-height' }),
     f('scaleExport', 'export', 'check', 'Export at 2x', true, { domId: 'scale-export',
-        help: 'Draw the image at twice the width and height, so it stays sharp in print; PNG, JPEG and WEBP files are then twice the pixels set above.' })
+        help: 'Draw the image at twice the width and height, so it stays sharp in print; PNG, JPEG and WEBP files are then twice the pixels set above.' }),
+    // stored only when ticked (an unticked box is the default, so nothing is written): an untouched plot's look, link and recipe are what they were
+    f('exportTransparent', 'export', 'check', 'Transparent background', false, { domId: 'export-transparent', help: 'For PNG, WebP and SVG. JPEG has no transparency.' })
 ]);
 
 /**

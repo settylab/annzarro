@@ -72,7 +72,7 @@ export function cellGeneLegend(style) {
  */
 export function exportSettings(style, shown = {}) {
     const round = (v) => (v > 0 ? Math.round(v) : undefined);
-    return { exportWidth: style.exportWidth || round(shown.width), exportHeight: style.exportHeight || round(shown.height), scaleExport: style.export2x !== false };
+    return { exportWidth: style.exportWidth || round(shown.width), exportHeight: style.exportHeight || round(shown.height), scaleExport: style.export2x !== false, exportTransparent: style.exportTransparent === true };
 }
 
 /** The 2D axes of a layout the grid applies to. */
