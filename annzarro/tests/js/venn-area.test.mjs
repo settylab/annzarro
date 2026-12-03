@@ -8,6 +8,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { cpuMsOnce } from './helpers/cpu-time.mjs';
+import { readFileSync } from 'node:fs';
 
 const E = await import('../../../static/js/utils/venn-euler.js');
 const D = await import('../../../static/js/panels/cell-count/draw-sets.js');
@@ -423,4 +424,13 @@ test('V2 h. ellipses fit in the budget: the median of the cases that try them un
     times.sort((x, y) => x - y);
     assert.ok(times[Math.floor(times.length / 2)] < 150, `median ${times[Math.floor(times.length / 2)]} ms`);
     console.log(`# ellipse fit times: ${times.map((t) => t.toFixed(0)).join(', ')} ms`);
+});
+
+test('V2 i. a plot whose circles already fit, or that no shapes can draw, is drawn exactly as before ellipses: the whole figure equals the one recorded from 8492e2af', () => {
+    const recorded = JSON.parse(readFileSync(new URL('./fixtures/venn-082-figures.json', import.meta.url), 'utf8'));
+    for (const name of Object.keys(recorded.counts)) {
+        const fig = JSON.parse(JSON.stringify(D.buildFigure(plotOf(recorded.counts[name]), LIGHT, { proportional: true })));
+        assert.deepEqual(fig, recorded[name], name);
+    }
+    assert.deepEqual(JSON.parse(JSON.stringify(D.buildFigure(plotOf([700, 300, 200], 2), LIGHT, { proportional: true }))), recorded.twoSets, 'two sets');
 });

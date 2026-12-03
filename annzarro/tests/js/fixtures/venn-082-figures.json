@@ -1,0 +1,2042 @@
+{
+ "screenshots": {
+  "data": [
+   {
+    "type": "scatter",
+    "mode": "text",
+    "name": "regions",
+    "x": [
+     0.21119022875498245,
+     1.2783594390749367,
+     0.47863618707093086,
+     -1.166391338083005,
+     -0.16714016212046653,
+     0,
+     0
+    ],
+    "y": [
+     -0.4714331536524191,
+     -0.03152188080085186,
+     2.2277047229124491e-7,
+     -0.028935185185185227,
+     0,
+     0,
+     0
+    ],
+    "text": [
+     "1,271<br>0.043",
+     "9,000<br>0.302",
+     "2,100<br>0.071",
+     "14,000<br>0.47",
+     "3,300<br>0.111",
+     "",
+     ""
+    ],
+    "hovertext": [
+     "set 0 only<br>1,271 cells (0.043 of 29,771 cells shown)<br>drawn 4.3% of the area",
+     "set 1 only<br>9,000 cells (0.302 of 29,771 cells shown)<br>drawn 30.3% of the area",
+     "set 0 and set 1 only<br>2,100 cells (0.071 of 29,771 cells shown)<br>drawn 7.1% of the area",
+     "set 2 only<br>14,000 cells (0.47 of 29,771 cells shown)<br>drawn 47.2% of the area",
+     "set 0 and set 2 only<br>3,300 cells (0.111 of 29,771 cells shown)<br>drawn 11.1% of the area",
+     "set 1 and set 2 only<br>0 cells (0 of 29,771 cells shown)<br>Not drawn: B and C only, 0 cells.",
+     "set 0 and set 1 and set 2<br>0 cells (0 of 29,771 cells shown)<br>Not drawn: A, B and C, 0 cells."
+    ],
+    "hoverinfo": "text",
+    "customdata": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5,
+     6
+    ],
+    "textfont": {
+     "color": "#000000",
+     "size": 13
+    }
+   }
+  ],
+  "layout": {
+   "paper_bgcolor": "#ffffff",
+   "plot_bgcolor": "#ffffff",
+   "font": {
+    "color": "#000000",
+    "size": 12
+   },
+   "showlegend": false,
+   "hovermode": "closest",
+   "shapes": [
+    {
+     "type": "circle",
+     "xref": "x",
+     "yref": "y",
+     "x0": -0.5085361835735629,
+     "x1": 0.7332883201745413,
+     "y0": -0.6209120291035798,
+     "y1": 0.6209124746445244,
+     "fillcolor": "#0072B2",
+     "opacity": 0.3,
+     "line": {
+      "color": "#0072B2",
+      "width": 2
+     },
+     "layer": "below"
+    },
+    {
+     "type": "circle",
+     "xref": "x",
+     "yref": "y",
+     "x0": 0.22375965047548907,
+     "x1": 1.8258242084533751,
+     "y0": -0.8010320562184707,
+     "y1": 0.8010325017594153,
+     "fillcolor": "#E69F00",
+     "opacity": 0.3,
+     "line": {
+      "color": "#E69F00",
+      "width": 2
+     },
+     "layer": "below"
+    },
+    {
+     "type": "circle",
+     "xref": "x",
+     "yref": "y",
+     "x0": -1.8258242084533753,
+     "x1": 0.17417579154662466,
+     "y0": -1,
+     "y1": 1,
+     "fillcolor": "#009E73",
+     "opacity": 0.3,
+     "line": {
+      "color": "#009E73",
+      "width": 2
+     },
+     "layer": "below"
+    }
+   ],
+   "annotations": [
+    {
+     "x": 0.2623760683004892,
+     "y": 0.7909124746445244,
+     "xref": "x",
+     "yref": "y",
+     "text": "A · set 0 (6,671)",
+     "showarrow": false,
+     "captureevents": true,
+     "xanchor": "left",
+     "hovertext": "A · set 0 (6,671)",
+     "font": {
+      "size": 14,
+      "color": "#000000"
+     }
+    },
+    {
+     "x": 1.174791929464432,
+     "y": 0.9710325017594154,
+     "xref": "x",
+     "yref": "y",
+     "text": "B · set 1 (11,100)",
+     "showarrow": false,
+     "captureevents": true,
+     "xanchor": "left",
+     "hovertext": "B · set 1 (11,100)",
+     "font": {
+      "size": 14,
+      "color": "#000000"
+     }
+    },
+    {
+     "x": -0.9758242084533754,
+     "y": 1.17,
+     "xref": "x",
+     "yref": "y",
+     "text": "C · set 2 (17,300)",
+     "showarrow": false,
+     "captureevents": true,
+     "xanchor": "right",
+     "hovertext": "C · set 2 (17,300)",
+     "font": {
+      "size": 14,
+      "color": "#000000"
+     }
+    },
+    {
+     "x": 1,
+     "y": 0,
+     "xref": "paper",
+     "yref": "paper",
+     "xanchor": "right",
+     "yanchor": "bottom",
+     "showarrow": false,
+     "text": "100 cells in no set",
+     "font": {
+      "size": 12,
+      "color": "#000000"
+     }
+    },
+    {
+     "x": 0,
+     "y": 0,
+     "xref": "paper",
+     "yref": "paper",
+     "xanchor": "left",
+     "yanchor": "top",
+     "yshift": -6,
+     "showarrow": false,
+     "align": "left",
+     "text": "Areas match the counts within 1% of the cells in the sets.",
+     "font": {
+      "size": 12,
+      "color": "#000000"
+     }
+    }
+   ],
+   "margin": {
+    "l": 16,
+    "r": 16,
+    "t": 16,
+    "b": 33
+   },
+   "meta": {
+    "drawnFor": [
+     720,
+     540
+    ]
+   },
+   "xaxis": {
+    "autorange": false,
+    "fixedrange": true,
+    "tickmode": "linear",
+    "tick0": 0,
+    "dtick": 1,
+    "ticks": "",
+    "showticklabels": false,
+    "showgrid": false,
+    "zeroline": false,
+    "showline": false,
+    "range": [
+     -2.8258242084533753,
+     2.8258242084533753
+    ]
+   },
+   "yaxis": {
+    "autorange": false,
+    "fixedrange": true,
+    "tickmode": "linear",
+    "tick0": 0,
+    "dtick": 1,
+    "ticks": "",
+    "showticklabels": false,
+    "showgrid": false,
+    "zeroline": false,
+    "showline": false,
+    "range": [
+     -1.5,
+     1.5
+    ],
+    "scaleanchor": "x"
+   }
+  },
+  "config": {
+   "responsive": true,
+   "displaylogo": false
+  },
+  "fit": {
+   "outcome": "exact",
+   "reason": "",
+   "poor": false,
+   "diagError": 0.00010167606206347435,
+   "notDrawn": [],
+   "sentence": "Areas match the counts within 1% of the cells in the sets."
+  }
+ },
+ "allPairsNoTriple": {
+  "data": [
+   {
+    "type": "scatter",
+    "mode": "text",
+    "name": "regions",
+    "x": [
+     -1.4261603301488266,
+     1.4261584735413626,
+     0,
+     -9.227700170644226e-7,
+     -0.590921999116357,
+     0.5909211660600917,
+     0
+    ],
+    "y": [
+     0.28028390925394114,
+     0.2802842562742891,
+     0,
+     -0.5981383835592529,
+     0.08741056105897937,
+     0.08741238072870317,
+     0
+    ],
+    "text": [
+     "500†<br>0.2",
+     "500†<br>0.2",
+     "",
+     "500†<br>0.2",
+     "300†<br>0.12",
+     "300†<br>0.12",
+     ""
+    ],
+    "hovertext": [
+     "set 0 only<br>500 cells (0.2 of 2,500 cells shown)<br>drawn 24.2% of the area, 20.8% of the cells",
+     "set 1 only<br>500 cells (0.2 of 2,500 cells shown)<br>drawn 24.2% of the area, 20.8% of the cells",
+     "set 0 and set 1 only<br>300 cells (0.12 of 2,500 cells shown)<br>Not drawn: A and B only, 300 cells.",
+     "set 2 only<br>500 cells (0.2 of 2,500 cells shown)<br>drawn 24.2% of the area, 20.8% of the cells",
+     "set 0 and set 2 only<br>300 cells (0.12 of 2,500 cells shown)<br>drawn 13.7% of the area, 12.5% of the cells",
+     "set 1 and set 2 only<br>300 cells (0.12 of 2,500 cells shown)<br>drawn 13.7% of the area, 12.5% of the cells",
+     "set 0 and set 1 and set 2<br>0 cells (0 of 2,500 cells shown)<br>Not drawn: A, B and C, 0 cells."
+    ],
+    "hoverinfo": "text",
+    "customdata": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5,
+     6
+    ],
+    "textfont": {
+     "color": "#000000",
+     "size": 13
+    }
+   }
+  ],
+  "layout": {
+   "paper_bgcolor": "#ffffff",
+   "plot_bgcolor": "#ffffff",
+   "font": {
+    "color": "#000000",
+    "size": 12
+   },
+   "showlegend": false,
+   "hovermode": "closest",
+   "shapes": [
+    {
+     "type": "circle",
+     "xref": "x",
+     "yref": "y",
+     "x0": -1.8999076948443587,
+     "x1": -0.18548791223937577,
+     "y0": -0.6654745732508042,
+     "y1": 1.0489452093541787,
+     "fillcolor": "#0072B2",
+     "opacity": 0.3,
+     "line": {
+      "color": "#0072B2",
+      "width": 2
+     },
+     "layer": "below"
+    },
+    {
+     "type": "circle",
+     "xref": "x",
+     "yref": "y",
+     "x0": 0.18548119345885716,
+     "x1": 1.8999076948443587,
+     "y0": -0.6654779326410635,
+     "y1": 1.048948568744438,
+     "fillcolor": "#E69F00",
+     "opacity": 0.3,
+     "line": {
+      "color": "#E69F00",
+      "width": 2
+     },
+     "layer": "below"
+    },
+    {
+     "type": "circle",
+     "xref": "x",
+     "yref": "y",
+     "x0": -1.000000922770017,
+     "x1": 0.9999990772299829,
+     "y0": -1.048948568744438,
+     "y1": 0.951051431255562,
+     "fillcolor": "#009E73",
+     "opacity": 0.3,
+     "line": {
+      "color": "#009E73",
+      "width": 2
+     },
+     "layer": "below"
+    }
+   ],
+   "annotations": [
+    {
+     "x": -1.1926978035418672,
+     "y": 1.2189452093541786,
+     "xref": "x",
+     "yref": "y",
+     "text": "A · set 0 (1,100)",
+     "showarrow": false,
+     "captureevents": true,
+     "xanchor": "right",
+     "hovertext": "A · set 0 (1,100)",
+     "font": {
+      "size": 14,
+      "color": "#000000"
+     }
+    },
+    {
+     "x": 1.1926944441516079,
+     "y": 1.218948568744438,
+     "xref": "x",
+     "yref": "y",
+     "text": "B · set 1 (1,100)",
+     "showarrow": false,
+     "captureevents": true,
+     "xanchor": "left",
+     "hovertext": "B · set 1 (1,100)",
+     "font": {
+      "size": 14,
+      "color": "#000000"
+     }
+    },
+    {
+     "x": 0.14999907722998293,
+     "y": 1.121051431255562,
+     "xref": "x",
+     "yref": "y",
+     "text": "C · set 2 (1,100)",
+     "showarrow": false,
+     "captureevents": true,
+     "xanchor": "left",
+     "hovertext": "C · set 2 (1,100)",
+     "font": {
+      "size": 14,
+      "color": "#000000"
+     }
+    },
+    {
+     "x": 1,
+     "y": 0,
+     "xref": "paper",
+     "yref": "paper",
+     "xanchor": "right",
+     "yanchor": "bottom",
+     "showarrow": false,
+     "text": "100 cells in no set",
+     "font": {
+      "size": 12,
+      "color": "#000000"
+     }
+    },
+    {
+     "x": 0,
+     "y": 0,
+     "xref": "paper",
+     "yref": "paper",
+     "xanchor": "left",
+     "yanchor": "top",
+     "yshift": -6,
+     "showarrow": false,
+     "align": "left",
+     "text": "† marks a region drawn off scale. Areas do not follow the counts well (within 13%).<br>Not drawn: A and B only, 300 cells.",
+     "font": {
+      "size": 12,
+      "color": "#000000"
+     }
+    }
+   ],
+   "margin": {
+    "l": 16,
+    "r": 16,
+    "t": 16,
+    "b": 50
+   },
+   "meta": {
+    "drawnFor": [
+     720,
+     540
+    ]
+   },
+   "xaxis": {
+    "autorange": false,
+    "fixedrange": true,
+    "tickmode": "linear",
+    "tick0": 0,
+    "dtick": 1,
+    "ticks": "",
+    "showticklabels": false,
+    "showgrid": false,
+    "zeroline": false,
+    "showline": false,
+    "range": [
+     -2.8999076948443587,
+     2.8999076948443587
+    ]
+   },
+   "yaxis": {
+    "autorange": false,
+    "fixedrange": true,
+    "tickmode": "linear",
+    "tick0": 0,
+    "dtick": 1,
+    "ticks": "",
+    "showticklabels": false,
+    "showgrid": false,
+    "zeroline": false,
+    "showline": false,
+    "range": [
+     -1.548948568744438,
+     1.548948568744438
+    ],
+    "scaleanchor": "x"
+   }
+  },
+  "config": {
+   "responsive": true,
+   "displaylogo": false
+  },
+  "fit": {
+   "outcome": "partial",
+   "reason": "",
+   "poor": true,
+   "diagError": 0.125,
+   "notDrawn": [
+    3
+   ],
+   "sentence": "† marks a region drawn off scale. Areas do not follow the counts well (within 13%). Not drawn: A and B only, 300 cells."
+  }
+ },
+ "twoDisjointThirdApart": {
+  "data": [
+   {
+    "type": "scatter",
+    "mode": "text",
+    "name": "regions",
+    "x": [
+     -1.0300000010483683,
+     1.0299999998454041,
+     0,
+     -2.0662950239724864e-8,
+     0,
+     0,
+     0
+    ],
+    "y": [
+     0.8920061606014167,
+     0.8920061606014167,
+     0,
+     -0.8920061615060877,
+     0,
+     0,
+     0
+    ],
+    "text": [
+     "100<br>0.25",
+     "100<br>0.25",
+     "",
+     "100<br>0.25",
+     "",
+     "",
+     ""
+    ],
+    "hovertext": [
+     "set 0 only<br>100 cells (0.25 of 400 cells shown)<br>drawn 33.3% of the area",
+     "set 1 only<br>100 cells (0.25 of 400 cells shown)<br>drawn 33.3% of the area",
+     "set 0 and set 1 only<br>0 cells (0 of 400 cells shown)<br>Not drawn: A and B only, 0 cells.",
+     "set 2 only<br>100 cells (0.25 of 400 cells shown)<br>drawn 33.3% of the area",
+     "set 0 and set 2 only<br>0 cells (0 of 400 cells shown)<br>Not drawn: A and C only, 0 cells.",
+     "set 1 and set 2 only<br>0 cells (0 of 400 cells shown)<br>Not drawn: B and C only, 0 cells.",
+     "set 0 and set 1 and set 2<br>0 cells (0 of 400 cells shown)<br>Not drawn: A, B and C, 0 cells."
+    ],
+    "hoverinfo": "text",
+    "customdata": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5,
+     6
+    ],
+    "textfont": {
+     "color": "#000000",
+     "size": 13
+    }
+   }
+  ],
+  "layout": {
+   "paper_bgcolor": "#ffffff",
+   "plot_bgcolor": "#ffffff",
+   "font": {
+    "color": "#000000",
+    "size": 12
+   },
+   "showlegend": false,
+   "hovermode": "closest",
+   "shapes": [
+    {
+     "type": "circle",
+     "xref": "x",
+     "yref": "y",
+     "x0": -2.029999999845404,
+     "x1": -0.030000002251332925,
+     "y0": -0.10799383819561892,
+     "y1": 1.8920061593984523,
+     "fillcolor": "#0072B2",
+     "opacity": 0.3,
+     "line": {
+      "color": "#0072B2",
+      "width": 2
+     },
+     "layer": "below"
+    },
+    {
+     "type": "circle",
+     "xref": "x",
+     "yref": "y",
+     "x0": 0.029999999845404135,
+     "x1": 2.029999999845404,
+     "y0": -0.10799383939858331,
+     "y1": 1.8920061606014167,
+     "fillcolor": "#E69F00",
+     "opacity": 0.3,
+     "line": {
+      "color": "#E69F00",
+      "width": 2
+     },
+     "layer": "below"
+    },
+    {
+     "type": "circle",
+     "xref": "x",
+     "yref": "y",
+     "x0": -1.0000000197582792,
+     "x1": 0.9999999784323788,
+     "y0": -1.8920061606014167,
+     "y1": 0.1079938375892413,
+     "fillcolor": "#009E73",
+     "opacity": 0.3,
+     "line": {
+      "color": "#009E73",
+      "width": 2
+     },
+     "layer": "below"
+    }
+   ],
+   "annotations": [
+    {
+     "x": -1.1800000010483684,
+     "y": 2.0620061593984524,
+     "xref": "x",
+     "yref": "y",
+     "text": "A · set 0 (100)",
+     "showarrow": false,
+     "captureevents": true,
+     "xanchor": "right",
+     "hovertext": "A · set 0 (100)",
+     "font": {
+      "size": 14,
+      "color": "#000000"
+     }
+    },
+    {
+     "x": 1.179999999845404,
+     "y": 2.062006160601417,
+     "xref": "x",
+     "yref": "y",
+     "text": "B · set 1 (100)",
+     "showarrow": false,
+     "captureevents": true,
+     "xanchor": "left",
+     "hovertext": "B · set 1 (100)",
+     "font": {
+      "size": 14,
+      "color": "#000000"
+     }
+    },
+    {
+     "x": -2.0662950239724864e-8,
+     "y": -2.062006160601417,
+     "xref": "x",
+     "yref": "y",
+     "text": "C · set 2 (100)",
+     "showarrow": false,
+     "captureevents": true,
+     "xanchor": "center",
+     "hovertext": "C · set 2 (100)",
+     "font": {
+      "size": 14,
+      "color": "#000000"
+     }
+    },
+    {
+     "x": 1,
+     "y": 0,
+     "xref": "paper",
+     "yref": "paper",
+     "xanchor": "right",
+     "yanchor": "bottom",
+     "showarrow": false,
+     "text": "100 cells in no set",
+     "font": {
+      "size": 12,
+      "color": "#000000"
+     }
+    },
+    {
+     "x": 0,
+     "y": 0,
+     "xref": "paper",
+     "yref": "paper",
+     "xanchor": "left",
+     "yanchor": "top",
+     "yshift": -6,
+     "showarrow": false,
+     "align": "left",
+     "text": "Areas match the counts within 1% of the cells in the sets.",
+     "font": {
+      "size": 12,
+      "color": "#000000"
+     }
+    }
+   ],
+   "margin": {
+    "l": 16,
+    "r": 16,
+    "t": 16,
+    "b": 33
+   },
+   "meta": {
+    "drawnFor": [
+     720,
+     540
+    ]
+   },
+   "xaxis": {
+    "autorange": false,
+    "fixedrange": true,
+    "tickmode": "linear",
+    "tick0": 0,
+    "dtick": 1,
+    "ticks": "",
+    "showticklabels": false,
+    "showgrid": false,
+    "zeroline": false,
+    "showline": false,
+    "range": [
+     -3.029999999845404,
+     3.029999999845404
+    ]
+   },
+   "yaxis": {
+    "autorange": false,
+    "fixedrange": true,
+    "tickmode": "linear",
+    "tick0": 0,
+    "dtick": 1,
+    "ticks": "",
+    "showticklabels": false,
+    "showgrid": false,
+    "zeroline": false,
+    "showline": false,
+    "range": [
+     -2.392006160601417,
+     2.392006160601417
+    ],
+    "scaleanchor": "x"
+   }
+  },
+  "config": {
+   "responsive": true,
+   "displaylogo": false
+  },
+  "fit": {
+   "outcome": "exact",
+   "reason": "",
+   "poor": false,
+   "diagError": 4.683634591273744e-10,
+   "notDrawn": [],
+   "sentence": "Areas match the counts within 1% of the cells in the sets."
+  }
+ },
+ "insideAndApart": {
+  "data": [
+   {
+    "type": "scatter",
+    "mode": "text",
+    "name": "regions",
+    "x": [
+     0,
+     1.213793302302776,
+     0.21379303806510358,
+     -1.0246410958102181,
+     0,
+     0,
+     0
+    ],
+    "y": [
+     0,
+     -0.006944444444444444,
+     0,
+     -0.000009757025880463566,
+     0,
+     0,
+     0
+    ],
+    "text": [
+     "",
+     "500<br>0.455",
+     "200<br>0.182",
+     "300<br>0.273",
+     "",
+     "",
+     ""
+    ],
+    "hovertext": [
+     "set 0 only<br>0 cells (0 of 1,100 cells shown)<br>Not drawn: A only, 0 cells.",
+     "set 1 only<br>500 cells (0.455 of 1,100 cells shown)<br>drawn 50% of the area",
+     "set 0 and set 1 only<br>200 cells (0.182 of 1,100 cells shown)<br>drawn 20% of the area",
+     "set 2 only<br>300 cells (0.273 of 1,100 cells shown)<br>drawn 30% of the area",
+     "set 0 and set 2 only<br>0 cells (0 of 1,100 cells shown)<br>Not drawn: A and C only, 0 cells.",
+     "set 1 and set 2 only<br>0 cells (0 of 1,100 cells shown)<br>Not drawn: B and C only, 0 cells.",
+     "set 0 and set 1 and set 2<br>0 cells (0 of 1,100 cells shown)<br>Not drawn: A, B and C, 0 cells."
+    ],
+    "hoverinfo": "text",
+    "customdata": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5,
+     6
+    ],
+    "textfont": {
+     "color": "#000000",
+     "size": 13
+    }
+   }
+  ],
+  "layout": {
+   "paper_bgcolor": "#ffffff",
+   "plot_bgcolor": "#ffffff",
+   "font": {
+    "color": "#000000",
+    "size": 12
+   },
+   "showlegend": false,
+   "hovermode": "closest",
+   "shapes": [
+    {
+     "type": "circle",
+     "xref": "x",
+     "yref": "y",
+     "x0": -0.3206399286620252,
+     "x1": 0.7482980840884312,
+     "y0": -0.5344690063752282,
+     "y1": 0.5344690063752282,
+     "fillcolor": "#0072B2",
+     "opacity": 0.3,
+     "line": {
+      "color": "#0072B2",
+      "width": 2
+     },
+     "layer": "below"
+    },
+    {
+     "type": "circle",
+     "xref": "x",
+     "yref": "y",
+     "x0": -0.3206395680675943,
+     "x1": 1.6793604319324058,
+     "y0": -1,
+     "y1": 1,
+     "fillcolor": "#E69F00",
+     "opacity": 0.3,
+     "line": {
+      "color": "#E69F00",
+      "width": 2
+     },
+     "layer": "below"
+    },
+    {
+     "type": "circle",
+     "xref": "x",
+     "yref": "y",
+     "x0": -1.6793604319324058,
+     "x1": -0.3699217596880304,
+     "y0": -0.6547290931480682,
+     "y1": 0.6547095790963072,
+     "fillcolor": "#009E73",
+     "opacity": 0.3,
+     "line": {
+      "color": "#009E73",
+      "width": 2
+     },
+     "layer": "below"
+    }
+   ],
+   "annotations": [
+    {
+     "x": 0.36382907771320305,
+     "y": 0.7044690063752282,
+     "xref": "x",
+     "yref": "y",
+     "text": "A · set 0 (200)",
+     "showarrow": false,
+     "captureevents": true,
+     "xanchor": "left",
+     "hovertext": "A · set 0 (200)",
+     "font": {
+      "size": 14,
+      "color": "#000000"
+     }
+    },
+    {
+     "x": 0.8293604319324057,
+     "y": 1.17,
+     "xref": "x",
+     "yref": "y",
+     "text": "B · set 1 (700)",
+     "showarrow": false,
+     "captureevents": true,
+     "xanchor": "left",
+     "hovertext": "B · set 1 (700)",
+     "font": {
+      "size": 14,
+      "color": "#000000"
+     }
+    },
+    {
+     "x": -1.174641095810218,
+     "y": 0.8247095790963073,
+     "xref": "x",
+     "yref": "y",
+     "text": "C · set 2 (300)",
+     "showarrow": false,
+     "captureevents": true,
+     "xanchor": "right",
+     "hovertext": "C · set 2 (300)",
+     "font": {
+      "size": 14,
+      "color": "#000000"
+     }
+    },
+    {
+     "x": 1,
+     "y": 0,
+     "xref": "paper",
+     "yref": "paper",
+     "xanchor": "right",
+     "yanchor": "bottom",
+     "showarrow": false,
+     "text": "100 cells in no set",
+     "font": {
+      "size": 12,
+      "color": "#000000"
+     }
+    },
+    {
+     "x": 0,
+     "y": 0,
+     "xref": "paper",
+     "yref": "paper",
+     "xanchor": "left",
+     "yanchor": "top",
+     "yshift": -6,
+     "showarrow": false,
+     "align": "left",
+     "text": "Areas match the counts within 1% of the cells in the sets.",
+     "font": {
+      "size": 12,
+      "color": "#000000"
+     }
+    }
+   ],
+   "margin": {
+    "l": 16,
+    "r": 16,
+    "t": 16,
+    "b": 33
+   },
+   "meta": {
+    "drawnFor": [
+     720,
+     540
+    ]
+   },
+   "xaxis": {
+    "autorange": false,
+    "fixedrange": true,
+    "tickmode": "linear",
+    "tick0": 0,
+    "dtick": 1,
+    "ticks": "",
+    "showticklabels": false,
+    "showgrid": false,
+    "zeroline": false,
+    "showline": false,
+    "range": [
+     -2.679360431932406,
+     2.679360431932406
+    ]
+   },
+   "yaxis": {
+    "autorange": false,
+    "fixedrange": true,
+    "tickmode": "linear",
+    "tick0": 0,
+    "dtick": 1,
+    "ticks": "",
+    "showticklabels": false,
+    "showgrid": false,
+    "zeroline": false,
+    "showline": false,
+    "range": [
+     -1.5,
+     1.5
+    ],
+    "scaleanchor": "x"
+   }
+  },
+  "config": {
+   "responsive": true,
+   "displaylogo": false
+  },
+  "fit": {
+   "outcome": "exact",
+   "reason": "",
+   "poor": false,
+   "diagError": 0.000052051094637461937,
+   "notDrawn": [],
+   "sentence": "Areas match the counts within 1% of the cells in the sets."
+  }
+ },
+ "nested": {
+  "data": [
+   {
+    "type": "scatter",
+    "mode": "text",
+    "name": "regions",
+    "x": [
+     0,
+     0,
+     0,
+     0.7141203703703702,
+     0,
+     0.16290509259259242,
+     -0.5350115740740742
+    ],
+    "y": [
+     0,
+     0,
+     0,
+     -0.11747685185185193,
+     0,
+     0.05121527777777764,
+     0.05121527777777764
+    ],
+    "text": [
+     "",
+     "",
+     "",
+     "300<br>0.429",
+     "",
+     "200<br>0.286",
+     "100<br>0.143"
+    ],
+    "hovertext": [
+     "set 0 only<br>0 cells (0 of 700 cells shown)<br>Not drawn: A only, 0 cells.",
+     "set 1 only<br>0 cells (0 of 700 cells shown)<br>Not drawn: B only, 0 cells.",
+     "set 0 and set 1 only<br>0 cells (0 of 700 cells shown)<br>Not drawn: A and B only, 0 cells.",
+     "set 2 only<br>300 cells (0.429 of 700 cells shown)<br>drawn 50% of the area",
+     "set 0 and set 2 only<br>0 cells (0 of 700 cells shown)<br>Not drawn: A and C only, 0 cells.",
+     "set 1 and set 2 only<br>200 cells (0.286 of 700 cells shown)<br>drawn 33.3% of the area",
+     "set 0 and set 1 and set 2<br>100 cells (0.143 of 700 cells shown)<br>drawn 16.7% of the area"
+    ],
+    "hoverinfo": "text",
+    "customdata": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5,
+     6
+    ],
+    "textfont": {
+     "color": "#000000",
+     "size": 13
+    }
+   }
+  ],
+  "layout": {
+   "paper_bgcolor": "#ffffff",
+   "plot_bgcolor": "#ffffff",
+   "font": {
+    "color": "#000000",
+    "size": 12
+   },
+   "showlegend": false,
+   "hovermode": "closest",
+   "shapes": [
+    {
+     "type": "circle",
+     "xref": "x",
+     "yref": "y",
+     "x0": -0.9432962898486317,
+     "x1": -0.12679971005832263,
+     "y0": -0.35690380277072237,
+     "y1": 0.45959277701958673,
+     "fillcolor": "#0072B2",
+     "opacity": 0.3,
+     "line": {
+      "color": "#0072B2",
+      "width": 2
+     },
+     "layer": "below"
+    },
+    {
+     "type": "circle",
+     "xref": "x",
+     "yref": "y",
+     "x0": -0.9617323138451055,
+     "x1": 0.45248124824533686,
+     "y0": -0.655762293920789,
+     "y1": 0.7584512681696534,
+     "fillcolor": "#E69F00",
+     "opacity": 0.3,
+     "line": {
+      "color": "#E69F00",
+      "width": 2
+     },
+     "layer": "below"
+    },
+    {
+     "type": "circle",
+     "xref": "x",
+     "yref": "y",
+     "x0": -1,
+     "x1": 1,
+     "y0": -1,
+     "y1": 1,
+     "fillcolor": "#009E73",
+     "opacity": 0.3,
+     "line": {
+      "color": "#009E73",
+      "width": 2
+     },
+     "layer": "below"
+    }
+   ],
+   "annotations": [
+    {
+     "x": -0.6850479999534772,
+     "y": 0.6295927770195867,
+     "xref": "x",
+     "yref": "y",
+     "text": "A · set 0 (100)",
+     "showarrow": false,
+     "captureevents": true,
+     "xanchor": "right",
+     "hovertext": "A · set 0 (100)",
+     "font": {
+      "size": 14,
+      "color": "#000000"
+     }
+    },
+    {
+     "x": -0.10462553279988432,
+     "y": 0.9284512681696534,
+     "xref": "x",
+     "yref": "y",
+     "text": "B · set 1 (300)",
+     "showarrow": false,
+     "captureevents": true,
+     "xanchor": "left",
+     "hovertext": "B · set 1 (300)",
+     "font": {
+      "size": 14,
+      "color": "#000000"
+     }
+    },
+    {
+     "x": 0.15,
+     "y": 1.17,
+     "xref": "x",
+     "yref": "y",
+     "text": "C · set 2 (600)",
+     "showarrow": false,
+     "captureevents": true,
+     "xanchor": "left",
+     "hovertext": "C · set 2 (600)",
+     "font": {
+      "size": 14,
+      "color": "#000000"
+     }
+    },
+    {
+     "x": 1,
+     "y": 0,
+     "xref": "paper",
+     "yref": "paper",
+     "xanchor": "right",
+     "yanchor": "bottom",
+     "showarrow": false,
+     "text": "100 cells in no set",
+     "font": {
+      "size": 12,
+      "color": "#000000"
+     }
+    },
+    {
+     "x": 0,
+     "y": 0,
+     "xref": "paper",
+     "yref": "paper",
+     "xanchor": "left",
+     "yanchor": "top",
+     "yshift": -6,
+     "showarrow": false,
+     "align": "left",
+     "text": "Areas match the counts within 1% of the cells in the sets.",
+     "font": {
+      "size": 12,
+      "color": "#000000"
+     }
+    }
+   ],
+   "margin": {
+    "l": 16,
+    "r": 16,
+    "t": 16,
+    "b": 33
+   },
+   "meta": {
+    "drawnFor": [
+     720,
+     540
+    ]
+   },
+   "xaxis": {
+    "autorange": false,
+    "fixedrange": true,
+    "tickmode": "linear",
+    "tick0": 0,
+    "dtick": 1,
+    "ticks": "",
+    "showticklabels": false,
+    "showgrid": false,
+    "zeroline": false,
+    "showline": false,
+    "range": [
+     -2,
+     2
+    ]
+   },
+   "yaxis": {
+    "autorange": false,
+    "fixedrange": true,
+    "tickmode": "linear",
+    "tick0": 0,
+    "dtick": 1,
+    "ticks": "",
+    "showticklabels": false,
+    "showgrid": false,
+    "zeroline": false,
+    "showline": false,
+    "range": [
+     -1.5,
+     1.5
+    ],
+    "scaleanchor": "x"
+   }
+  },
+  "config": {
+   "responsive": true,
+   "displaylogo": false
+  },
+  "fit": {
+   "outcome": "exact",
+   "reason": "",
+   "poor": false,
+   "diagError": 4.6434850409227124e-10,
+   "notDrawn": [],
+   "sentence": "Areas match the counts within 1% of the cells in the sets."
+  }
+ },
+ "acrossNone": {
+  "data": [
+   {
+    "type": "scatter",
+    "mode": "text",
+    "name": "regions",
+    "x": [
+     -1,
+     1,
+     0,
+     0,
+     -0.62,
+     0.62,
+     0
+    ],
+    "y": [
+     0.6,
+     0.6,
+     0.85,
+     -1.3,
+     -0.3,
+     -0.3,
+     0
+    ],
+    "text": [
+     "0<br>0",
+     "300<br>0.333",
+     "100<br>0.111",
+     "300<br>0.333",
+     "100<br>0.111",
+     "0<br>0",
+     "0<br>0"
+    ],
+    "hovertext": [
+     "set 0 only<br>0 cells (0 of 900 cells shown)",
+     "set 1 only<br>300 cells (0.333 of 900 cells shown)",
+     "set 0 and set 1 only<br>100 cells (0.111 of 900 cells shown)",
+     "set 2 only<br>300 cells (0.333 of 900 cells shown)",
+     "set 0 and set 2 only<br>100 cells (0.111 of 900 cells shown)",
+     "set 1 and set 2 only<br>0 cells (0 of 900 cells shown)",
+     "set 0 and set 1 and set 2<br>0 cells (0 of 900 cells shown)"
+    ],
+    "hoverinfo": "text",
+    "customdata": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5,
+     6
+    ],
+    "textfont": {
+     "color": "#000000",
+     "size": 13
+    }
+   }
+  ],
+  "layout": {
+   "paper_bgcolor": "#ffffff",
+   "plot_bgcolor": "#ffffff",
+   "font": {
+    "color": "#000000",
+    "size": 12
+   },
+   "showlegend": false,
+   "hovermode": "closest",
+   "shapes": [
+    {
+     "type": "circle",
+     "xref": "x",
+     "yref": "y",
+     "x0": -1.55,
+     "x1": 0.44999999999999996,
+     "y0": -0.6799999999999999,
+     "y1": 1.32,
+     "fillcolor": "#0072B2",
+     "opacity": 0.3,
+     "line": {
+      "color": "#0072B2",
+      "width": 2
+     },
+     "layer": "below"
+    },
+    {
+     "type": "circle",
+     "xref": "x",
+     "yref": "y",
+     "x0": -0.44999999999999996,
+     "x1": 1.55,
+     "y0": -0.6799999999999999,
+     "y1": 1.32,
+     "fillcolor": "#E69F00",
+     "opacity": 0.3,
+     "line": {
+      "color": "#E69F00",
+      "width": 2
+     },
+     "layer": "below"
+    },
+    {
+     "type": "circle",
+     "xref": "x",
+     "yref": "y",
+     "x0": -1,
+     "x1": 1,
+     "y0": -1.62,
+     "y1": 0.38,
+     "fillcolor": "#009E73",
+     "opacity": 0.3,
+     "line": {
+      "color": "#009E73",
+      "width": 2
+     },
+     "layer": "below"
+    }
+   ],
+   "annotations": [
+    {
+     "x": -0.7000000000000001,
+     "y": 1.47,
+     "xref": "x",
+     "yref": "y",
+     "text": "A · set 0 (200)",
+     "showarrow": false,
+     "captureevents": true,
+     "xanchor": "right",
+     "hovertext": "A · set 0 (200)",
+     "font": {
+      "size": 14,
+      "color": "#000000"
+     }
+    },
+    {
+     "x": 0.7000000000000001,
+     "y": 1.47,
+     "xref": "x",
+     "yref": "y",
+     "text": "B · set 1 (400)",
+     "showarrow": false,
+     "captureevents": true,
+     "xanchor": "left",
+     "hovertext": "B · set 1 (400)",
+     "font": {
+      "size": 14,
+      "color": "#000000"
+     }
+    },
+    {
+     "x": 0,
+     "y": -1.77,
+     "xref": "x",
+     "yref": "y",
+     "text": "C · set 2 (400)",
+     "showarrow": false,
+     "captureevents": true,
+     "xanchor": "center",
+     "hovertext": "C · set 2 (400)",
+     "font": {
+      "size": 14,
+      "color": "#000000"
+     }
+    },
+    {
+     "x": 1,
+     "y": 0,
+     "xref": "paper",
+     "yref": "paper",
+     "xanchor": "right",
+     "yanchor": "bottom",
+     "showarrow": false,
+     "text": "100 cells in no set",
+     "font": {
+      "size": 12,
+      "color": "#000000"
+     }
+    },
+    {
+     "x": 0,
+     "y": 0,
+     "xref": "paper",
+     "yref": "paper",
+     "xanchor": "left",
+     "yanchor": "top",
+     "yshift": -6,
+     "showarrow": false,
+     "align": "left",
+     "text": "Areas cannot follow these counts: a set lies across two sets that do not overlap. Showing equal circles.",
+     "font": {
+      "size": 12,
+      "color": "#000000"
+     }
+    }
+   ],
+   "margin": {
+    "l": 16,
+    "r": 16,
+    "t": 16,
+    "b": 33
+   },
+   "meta": {
+    "drawnFor": [
+     720,
+     540
+    ]
+   },
+   "xaxis": {
+    "autorange": false,
+    "fixedrange": true,
+    "tickmode": "linear",
+    "tick0": 0,
+    "dtick": 1,
+    "ticks": "",
+    "showticklabels": false,
+    "showgrid": false,
+    "zeroline": false,
+    "showline": false,
+    "range": [
+     -2.4,
+     2.4
+    ]
+   },
+   "yaxis": {
+    "autorange": false,
+    "fixedrange": true,
+    "tickmode": "linear",
+    "tick0": 0,
+    "dtick": 1,
+    "ticks": "",
+    "showticklabels": false,
+    "showgrid": false,
+    "zeroline": false,
+    "showline": false,
+    "range": [
+     -2,
+     1.8
+    ],
+    "scaleanchor": "x"
+   }
+  },
+  "config": {
+   "responsive": true,
+   "displaylogo": false
+  },
+  "fit": {
+   "outcome": "none",
+   "reason": "a set lies across two sets that do not overlap",
+   "poor": false,
+   "diagError": 0,
+   "notDrawn": [],
+   "sentence": "Areas cannot follow these counts: a set lies across two sets that do not overlap. Showing equal circles."
+  }
+ },
+ "impossible": {
+  "data": [
+   {
+    "type": "scatter",
+    "mode": "text",
+    "name": "regions",
+    "x": [
+     -1,
+     1,
+     0,
+     0,
+     -0.62,
+     0.62,
+     0
+    ],
+    "y": [
+     0.6,
+     0.6,
+     0.85,
+     -1.3,
+     -0.3,
+     -0.3,
+     0
+    ],
+    "text": [
+     "0<br>0",
+     "0<br>0",
+     "50<br>0.2",
+     "0<br>0",
+     "50<br>0.2",
+     "50<br>0.2",
+     "0<br>0"
+    ],
+    "hovertext": [
+     "set 0 only<br>0 cells (0 of 250 cells shown)",
+     "set 1 only<br>0 cells (0 of 250 cells shown)",
+     "set 0 and set 1 only<br>50 cells (0.2 of 250 cells shown)",
+     "set 2 only<br>0 cells (0 of 250 cells shown)",
+     "set 0 and set 2 only<br>50 cells (0.2 of 250 cells shown)",
+     "set 1 and set 2 only<br>50 cells (0.2 of 250 cells shown)",
+     "set 0 and set 1 and set 2<br>0 cells (0 of 250 cells shown)"
+    ],
+    "hoverinfo": "text",
+    "customdata": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5,
+     6
+    ],
+    "textfont": {
+     "color": "#000000",
+     "size": 13
+    }
+   }
+  ],
+  "layout": {
+   "paper_bgcolor": "#ffffff",
+   "plot_bgcolor": "#ffffff",
+   "font": {
+    "color": "#000000",
+    "size": 12
+   },
+   "showlegend": false,
+   "hovermode": "closest",
+   "shapes": [
+    {
+     "type": "circle",
+     "xref": "x",
+     "yref": "y",
+     "x0": -1.55,
+     "x1": 0.44999999999999996,
+     "y0": -0.6799999999999999,
+     "y1": 1.32,
+     "fillcolor": "#0072B2",
+     "opacity": 0.3,
+     "line": {
+      "color": "#0072B2",
+      "width": 2
+     },
+     "layer": "below"
+    },
+    {
+     "type": "circle",
+     "xref": "x",
+     "yref": "y",
+     "x0": -0.44999999999999996,
+     "x1": 1.55,
+     "y0": -0.6799999999999999,
+     "y1": 1.32,
+     "fillcolor": "#E69F00",
+     "opacity": 0.3,
+     "line": {
+      "color": "#E69F00",
+      "width": 2
+     },
+     "layer": "below"
+    },
+    {
+     "type": "circle",
+     "xref": "x",
+     "yref": "y",
+     "x0": -1,
+     "x1": 1,
+     "y0": -1.62,
+     "y1": 0.38,
+     "fillcolor": "#009E73",
+     "opacity": 0.3,
+     "line": {
+      "color": "#009E73",
+      "width": 2
+     },
+     "layer": "below"
+    }
+   ],
+   "annotations": [
+    {
+     "x": -0.7000000000000001,
+     "y": 1.47,
+     "xref": "x",
+     "yref": "y",
+     "text": "A · set 0 (100)",
+     "showarrow": false,
+     "captureevents": true,
+     "xanchor": "right",
+     "hovertext": "A · set 0 (100)",
+     "font": {
+      "size": 14,
+      "color": "#000000"
+     }
+    },
+    {
+     "x": 0.7000000000000001,
+     "y": 1.47,
+     "xref": "x",
+     "yref": "y",
+     "text": "B · set 1 (100)",
+     "showarrow": false,
+     "captureevents": true,
+     "xanchor": "left",
+     "hovertext": "B · set 1 (100)",
+     "font": {
+      "size": 14,
+      "color": "#000000"
+     }
+    },
+    {
+     "x": 0,
+     "y": -1.77,
+     "xref": "x",
+     "yref": "y",
+     "text": "C · set 2 (100)",
+     "showarrow": false,
+     "captureevents": true,
+     "xanchor": "center",
+     "hovertext": "C · set 2 (100)",
+     "font": {
+      "size": 14,
+      "color": "#000000"
+     }
+    },
+    {
+     "x": 1,
+     "y": 0,
+     "xref": "paper",
+     "yref": "paper",
+     "xanchor": "right",
+     "yanchor": "bottom",
+     "showarrow": false,
+     "text": "100 cells in no set",
+     "font": {
+      "size": 12,
+      "color": "#000000"
+     }
+    },
+    {
+     "x": 0,
+     "y": 0,
+     "xref": "paper",
+     "yref": "paper",
+     "xanchor": "left",
+     "yanchor": "top",
+     "yshift": -6,
+     "showarrow": false,
+     "align": "left",
+     "text": "Areas cannot follow these counts: an intersection without cells cannot be left out with these shapes.<br>Showing equal circles.",
+     "font": {
+      "size": 12,
+      "color": "#000000"
+     }
+    }
+   ],
+   "margin": {
+    "l": 16,
+    "r": 16,
+    "t": 16,
+    "b": 50
+   },
+   "meta": {
+    "drawnFor": [
+     720,
+     540
+    ]
+   },
+   "xaxis": {
+    "autorange": false,
+    "fixedrange": true,
+    "tickmode": "linear",
+    "tick0": 0,
+    "dtick": 1,
+    "ticks": "",
+    "showticklabels": false,
+    "showgrid": false,
+    "zeroline": false,
+    "showline": false,
+    "range": [
+     -2.4,
+     2.4
+    ]
+   },
+   "yaxis": {
+    "autorange": false,
+    "fixedrange": true,
+    "tickmode": "linear",
+    "tick0": 0,
+    "dtick": 1,
+    "ticks": "",
+    "showticklabels": false,
+    "showgrid": false,
+    "zeroline": false,
+    "showline": false,
+    "range": [
+     -2,
+     1.8
+    ],
+    "scaleanchor": "x"
+   }
+  },
+  "config": {
+   "responsive": true,
+   "displaylogo": false
+  },
+  "fit": {
+   "outcome": "none",
+   "reason": "an intersection without cells cannot be left out with these shapes",
+   "poor": false,
+   "diagError": 0,
+   "notDrawn": [],
+   "sentence": "Areas cannot follow these counts: an intersection without cells cannot be left out with these shapes. Showing equal circles."
+  }
+ },
+ "twoSets": {
+  "data": [
+   {
+    "type": "scatter",
+    "mode": "text",
+    "name": "regions",
+    "x": [
+     -0.7454565973067042,
+     0.9998110074347785,
+     0.2545169557326328
+    ],
+    "y": [
+     0,
+     -0.015528249843748539,
+     0
+    ],
+    "text": [
+     "700<br>0.538",
+     "300<br>0.231",
+     "200<br>0.154"
+    ],
+    "hovertext": [
+     "set 0 only<br>700 cells (0.538 of 1,300 cells shown)",
+     "set 1 only<br>300 cells (0.231 of 1,300 cells shown)",
+     "set 0 and set 1<br>200 cells (0.154 of 1,300 cells shown)"
+    ],
+    "hoverinfo": "text",
+    "customdata": [
+     0,
+     1,
+     2
+    ],
+    "textfont": {
+     "color": "#000000",
+     "size": 13
+    }
+   }
+  ],
+  "layout": {
+   "paper_bgcolor": "#ffffff",
+   "plot_bgcolor": "#ffffff",
+   "font": {
+    "color": "#000000",
+    "size": 12
+   },
+   "showlegend": false,
+   "hovermode": "closest",
+   "shapes": [
+    {
+     "type": "circle",
+     "xref": "x",
+     "yref": "y",
+     "x0": -1.3852135417511486,
+     "x1": 0.6147864582488514,
+     "y0": -1,
+     "y1": 1,
+     "fillcolor": "#0072B2",
+     "opacity": 0.3,
+     "line": {
+      "color": "#0072B2",
+      "width": 2
+     },
+     "layer": "below"
+    },
+    {
+     "type": "circle",
+     "xref": "x",
+     "yref": "y",
+     "x0": -0.10549844324871105,
+     "x1": 1.3852135417511486,
+     "y0": -0.7453559924999299,
+     "y1": 0.7453559924999299,
+     "fillcolor": "#E69F00",
+     "opacity": 0.3,
+     "line": {
+      "color": "#E69F00",
+      "width": 2
+     },
+     "layer": "below"
+    }
+   ],
+   "annotations": [
+    {
+     "x": -0.5352135417511487,
+     "y": 1.17,
+     "xref": "x",
+     "yref": "y",
+     "text": "A · set 0 (900)",
+     "showarrow": false,
+     "captureevents": true,
+     "xanchor": "right",
+     "hovertext": "A · set 0 (900)",
+     "font": {
+      "size": 14,
+      "color": "#000000"
+     }
+    },
+    {
+     "x": 0.7898575492512189,
+     "y": 0.9153559924999299,
+     "xref": "x",
+     "yref": "y",
+     "text": "B · set 1 (500)",
+     "showarrow": false,
+     "captureevents": true,
+     "xanchor": "left",
+     "hovertext": "B · set 1 (500)",
+     "font": {
+      "size": 14,
+      "color": "#000000"
+     }
+    },
+    {
+     "x": 1,
+     "y": 0,
+     "xref": "paper",
+     "yref": "paper",
+     "xanchor": "right",
+     "yanchor": "bottom",
+     "showarrow": false,
+     "text": "100 cells in no set",
+     "font": {
+      "size": 12,
+      "color": "#000000"
+     }
+    },
+    {
+     "x": 0,
+     "y": 0,
+     "xref": "paper",
+     "yref": "paper",
+     "xanchor": "left",
+     "yanchor": "top",
+     "yshift": -6,
+     "showarrow": false,
+     "align": "left",
+     "text": "Areas match the counts.",
+     "font": {
+      "size": 12,
+      "color": "#000000"
+     }
+    }
+   ],
+   "margin": {
+    "l": 16,
+    "r": 16,
+    "t": 16,
+    "b": 33
+   },
+   "meta": {
+    "drawnFor": [
+     720,
+     540
+    ]
+   },
+   "xaxis": {
+    "autorange": false,
+    "fixedrange": true,
+    "tickmode": "linear",
+    "tick0": 0,
+    "dtick": 1,
+    "ticks": "",
+    "showticklabels": false,
+    "showgrid": false,
+    "zeroline": false,
+    "showline": false,
+    "range": [
+     -2.3852135417511486,
+     2.3852135417511486
+    ]
+   },
+   "yaxis": {
+    "autorange": false,
+    "fixedrange": true,
+    "tickmode": "linear",
+    "tick0": 0,
+    "dtick": 1,
+    "ticks": "",
+    "showticklabels": false,
+    "showgrid": false,
+    "zeroline": false,
+    "showline": false,
+    "range": [
+     -1.5,
+     1.5
+    ],
+    "scaleanchor": "x"
+   }
+  },
+  "config": {
+   "responsive": true,
+   "displaylogo": false
+  },
+  "fit": {
+   "outcome": "exact",
+   "reason": "",
+   "poor": false,
+   "diagError": 1.1102230246251565e-16,
+   "notDrawn": [],
+   "sentence": "Areas match the counts."
+  }
+ },
+ "counts": {
+  "screenshots": [
+   1271,
+   9000,
+   2100,
+   14000,
+   3300,
+   0,
+   0
+  ],
+  "allPairsNoTriple": [
+   500,
+   500,
+   300,
+   500,
+   300,
+   300,
+   0
+  ],
+  "twoDisjointThirdApart": [
+   100,
+   100,
+   0,
+   100,
+   0,
+   0,
+   0
+  ],
+  "insideAndApart": [
+   0,
+   500,
+   200,
+   300,
+   0,
+   0,
+   0
+  ],
+  "nested": [
+   0,
+   0,
+   0,
+   300,
+   0,
+   200,
+   100
+  ],
+  "acrossNone": [
+   0,
+   300,
+   100,
+   300,
+   100,
+   0,
+   0
+  ],
+  "impossible": [
+   0,
+   0,
+   50,
+   0,
+   50,
+   50,
+   0
+  ]
+ }
+}
