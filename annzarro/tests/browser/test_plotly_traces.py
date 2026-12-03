@@ -189,7 +189,7 @@ def test_every_trace_type_the_app_draws_is_in_the_bundle(server, case):
 # ---- the traces added for the Cell-Gene and Cell Count plots (SHR-30, plan 1.7) -------------------------------------
 
 BUNDLE = os.path.join(REPO, "scripts", "plotly", "plotly-2.35.3-annzarro.min.js")
-MAX_BYTES, MAX_GZIP = 2_320_000, 740_000
+MAX_BYTES, MAX_GZIP = 2_360_000, 740_000     # as tests/static/test_bundle_size.py (the fork's OIT and disc shaders)
 
 NEW_TRACES = {
     "heatmap": {"z": [[0, 1, 2], [3, 4, 5]], "x": ["a", "b", "c"], "y": ["r1", "r2"], "colorscale": "Viridis"},
