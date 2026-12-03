@@ -1,0 +1,77 @@
+/*
+ * The strip picker (static/js/ui/strip-picker.js): the menu of the color maps (map-picker.js) and of the palettes (palette-picker.js)
+ * is ONE row anatomy, drawn here and nowhere else (design-next palette-unify-083 section 11.1). The wrappers supply colors, counts and
+ * words, never a width, height or border (test_strip_geometry.py in tests/static holds them to it).
+ *
+ *   [ strip column 100 px ][ name, ellipsis ......................... ][ meta, right ]
+ *
+ * - the strip is 12 px tall with a 1 px --az-border-strong border and a 2 px radius, discrete or continuous; under it 3 px are
+ *   reserved for the mark line, so a row is as high whether or not its strip is underlined;
+ * - a discrete strip is 5 px a color (--az-strip-block), left-aligned in the column; a continuous one is the full column;
+ * - the meta is muted and right-aligned: the count of a palette, the direction of a map, "any" of a sampled palette;
+ * - one heading style, one footer.
+ * Tokens only; the strips are the palettes' and maps' own colors in both themes.
+ */
+/* the measures are on the picker and on its list (a popover's list is moved out of the picker) */
+.az-strip-picker, .az-strip-picker__list { --az-strip-block: 5px; --az-strip-height: 12px; --az-strip-mark: 3px; }
+.az-strip-picker { position: relative; min-width: 0; flex: 1 1 auto; }
+/* The value holder is a <select> the panel's listeners hear; it is never shown */
+.az-strip-picker__value { display: none !important; }
+
+.az-strip-picker__button {
+    display: flex; align-items: center; gap: 8px; width: 100%; text-align: left; cursor: pointer;
+    padding-right: 2rem;
+    /* the dark theme resets the select's chevron without its position: one chevron, at the right */
+    background-repeat: no-repeat; background-position: right 0.75rem center; background-size: 16px 12px;
+}
+.az-strip-picker__button:disabled { opacity: 0.6; cursor: not-allowed; }
+.az-strip-picker__name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* A strip: the button's takes the room that is left, a row's is the 100 px column */
+.az-strip-picker__strip, .az-strip-picker__option-strip {
+    box-sizing: border-box; height: var(--az-strip-height); position: relative;
+    border: 1px solid var(--az-border-strong); border-radius: 2px;
+}
+.az-strip-picker__strip { flex: 1 1 2.5rem; min-width: 2rem; }
+.az-strip-picker__option-strip { flex: 0 0 100px; width: 100px; margin-bottom: var(--az-strip-mark); }
+/* blocks: the bordered run is the strip, the element around it only holds it; nothing: no bordered empty box */
+.az-strip-picker__strip.az-strip--blocks, .az-strip-picker__option-strip.az-strip--blocks,
+.az-strip-picker__strip.az-strip--none, .az-strip-picker__option-strip.az-strip--none { border: 0; }
+.az-strip-picker__strip.az-strip--blocks, .az-strip-picker__option-strip.az-strip--blocks { display: flex; align-items: flex-start; }
+.az-strip__run { position: relative; height: var(--az-strip-height); min-width: 0; width: calc(var(--az-strip-n, 1) * var(--az-strip-block)); }
+.az-strip-picker__strip .az-strip__run { width: auto; flex: var(--az-strip-n, 1) 1 0; }
+.az-strip__blocks { display: block; box-sizing: border-box; width: 100%; height: var(--az-strip-height); border: 1px solid var(--az-border-strong); border-radius: 2px; }
+.az-strip__checked {
+    position: absolute; left: 0; top: calc(var(--az-strip-height) + 1px); height: 2px; background: var(--az-text);
+    width: calc(var(--az-strip-checked, 0) / var(--az-strip-n, 1) * 100%);
+}
+.az-strip__tail {
+    display: block; box-sizing: border-box; height: calc(var(--az-strip-height) / 2); margin: calc(var(--az-strip-height) / 4) 0 0 2px;
+    border: 1px solid var(--az-border-strong); border-radius: 2px; min-width: 0;
+    width: calc(var(--az-strip-tail, 1) * var(--az-strip-block));
+}
+.az-strip-picker__strip .az-strip__tail { width: auto; flex: var(--az-strip-tail, 1) 1 0; }
+.az-strip__more { margin-left: 4px; color: var(--az-muted); font-size: 0.6875rem; line-height: var(--az-strip-height); }
+
+.az-strip-picker__list {
+    box-sizing: border-box; max-height: 240px; overflow-y: auto; margin-top: 4px; padding: 4px 0;
+    background: var(--az-surface); color: var(--az-text);
+    border: 1px solid var(--az-control-border); border-radius: 4px;
+}
+.az-strip-picker__group { padding: 4px 10px 2px; color: var(--az-muted); font-size: 0.75rem; font-weight: 600; text-transform: none; }
+.az-strip-picker__option { display: flex; align-items: center; gap: 8px; padding: 3px 10px; cursor: pointer; font-size: 0.8125rem; }
+.az-strip-picker__option:hover { background: var(--az-surface-3); }
+.az-strip-picker__option:focus { outline: none; background: var(--az-surface-3); }
+.az-strip-picker__option:focus-visible { outline: 2px solid var(--az-focus-border); outline-offset: -2px; }
+.az-strip-picker__option[aria-selected="true"] { font-weight: 600; }
+.az-strip-picker__option-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.az-strip-picker__meta { flex: 0 0 auto; min-width: 2.5em; text-align: right; color: var(--az-muted); font-size: 0.75rem; }
+.az-strip-picker__footer { padding: 4px 10px 2px; color: var(--az-muted); font-size: 0.75rem; border-top: 1px solid var(--az-border); margin-top: 4px; }
+
+/* In popover mode the list is the pop-over's body: no frame of its own */
+.az-popover-body > .az-strip-picker__list { max-height: none; margin: 0; padding: 0; border: 0; }
+
+/* Where the picker sits: the Cell Plot's and Gene Plot's control strip (the picker takes the select's place in the row), and the panels' menus */
+.az-map-picker-host { display: flex; flex: 1 1 auto; min-width: 0; }
+.az-palette-menu { display: block; position: relative; min-width: 0; flex: 1 1 auto; }
+.az-palette-menu .az-strip-picker { width: 100%; }

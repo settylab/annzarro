@@ -4,7 +4,7 @@
  * shows and in the words, which they pass in.
  *
  * An item is `{ value, name, group, optionLabel, title, ariaName, meta, data }`:
- * `name` is what the list and type-ahead show, `group` the heading it sits under (items without one are listed first,
+ * `marked`: the row's strip carries the underline (the footer explains it, and only then). `name` is what the list and type-ahead show, `group` the heading it sits under (items without one are listed first,
  * loose), `meta` the muted text at the row's right, `title` and `ariaName` the tooltip and the accessible name, `data`
  * extra data-* attributes of the row.
  *
@@ -25,6 +25,12 @@
  * change; Tab commits nothing and leaves.
  */
 import { createPopover, nextMenuIndex } from './popover.js';
+
+/**
+ * The classes of a part: `az-strip-picker__<part>` carries its geometry (static/css/strip-picker.css, the one block of both
+ * pickers); `az-map-picker__<part>` is the name tests and the panels have always selected it by.
+ */
+const part = (name) => `az-strip-picker__${name} az-map-picker__${name}`;
 
 /** A type-ahead buffer older than this starts again. */
 const TYPE_AHEAD_MS = 700;
@@ -73,6 +79,12 @@ export function sectionItems(items, order = []) {
     return order.length ? sections.slice().sort((a, b) => rank(a) - rank(b)) : sections;
 }
 
+/** Whether the footer (the legend of the underline) is shown: only while some row's strip carries the mark it explains. */
+// export-unused-ok: the Node test (strip-picker.test.mjs) holds it
+export function footerShown(items) {
+    return items.some((i) => !!i.marked);
+}
+
 /**
  * The value to show after the items changed: `value` if some item has it, else the first item in display order ('' when
  * there are none).
@@ -108,7 +120,7 @@ function strip(className) {
  * @param {HTMLSelectElement} [o.select] - an existing select to hold the value; options are added if it has none
  * @param {string} [o.id] - the button's id
  * @param {string} [o.name] - data-popover name in popover mode
- * @param {string|HTMLElement|null} [o.footer] - a line or element at the foot of the list
+ * @param {string|HTMLElement|null} [o.footer] - a line or element at the foot of the list; shown only while a row has `marked` (it carries the underline)
  * @param {(value: string) => void} [o.onPreview] - inline mode: the highlight moved to this value
  * @param {(value: string) => void} [o.onCommit] - a value was chosen (after the select's change event)
  * @param {() => void} [o.onCancel] - the list closed with no choice after previews (inline mode)
@@ -131,21 +143,21 @@ export function createStripPicker({ el, items, value, paint, label, groupOrder =
     const metaOf = meta || ((item) => item.meta || '');
 
     const root = document.createElement('div');
-    root.className = 'az-map-picker';
+    root.className = 'az-strip-picker az-map-picker';
 
     const button = document.createElement('button');
     button.type = 'button';
-    button.className = 'az-map-picker__button form-select form-select-sm';
+    button.className = `${part('button')} form-select form-select-sm`;
     if (id) button.id = id;
     button.setAttribute('aria-haspopup', 'listbox');
     button.setAttribute('aria-expanded', 'false');
     const buttonName = document.createElement('span');
-    buttonName.className = 'az-map-picker__name';
-    const buttonStrip = strip('az-map-picker__strip');
+    buttonName.className = part('name');
+    const buttonStrip = strip(part('strip'));
     button.append(buttonName, buttonStrip);
 
     const holder = select || document.createElement('select');
-    holder.classList.add('az-map-picker__value');
+    holder.classList.add('az-strip-picker__value', 'az-map-picker__value');
     holder.tabIndex = -1;
     holder.setAttribute('aria-hidden', 'true');
     // The picker fills the holder's options only when it was handed none; a holder filled by its panel keeps them
@@ -166,13 +178,23 @@ export function createStripPicker({ el, items, value, paint, label, groupOrder =
     if (!select) root.append(holder);
     el.appendChild(root);
 
+    /** Paint a strip, then say what it holds: blocks, a gradient on the element itself, or nothing (no bordered empty box). */
+    function paintInto(span, item, where) {
+        paint(span, item, where);
+        const blocks = !!span.querySelector('.az-strip__run');
+        const gradient = !blocks && !!span.style.backgroundImage;
+        span.classList.toggle('az-strip--blocks', blocks);
+        span.classList.toggle('az-strip--gradient', gradient);
+        span.classList.toggle('az-strip--none', !blocks && !gradient);
+    }
+
     function paintButton() {
         const item = itemOf(current);
         const t = describe ? describe(item) : words(item);
         buttonName.textContent = t.text;
         button.setAttribute('aria-label', t.name);
         button.title = t.title;
-        if (item) paint(buttonStrip, item, 'button');
+        if (item) paintInto(buttonStrip, item, 'button');
         else buttonStrip.replaceChildren();
     }
 
@@ -185,8 +207,8 @@ export function createStripPicker({ el, items, value, paint, label, groupOrder =
         for (const o of list.querySelectorAll('[role=option]')) {
             const item = itemOf(o.dataset.value);
             if (!item) continue;
-            paint(o.querySelector('.az-map-picker__option-strip'), item, 'option');
-            o.querySelector('.az-map-picker__direction').textContent = metaOf(item) || '';
+            paintInto(o.querySelector('.az-strip-picker__option-strip'), item, 'option');
+            o.querySelector('.az-strip-picker__meta').textContent = metaOf(item) || '';
             const selected = item.value === current;
             o.setAttribute('aria-selected', selected ? 'true' : 'false');
             o.tabIndex = selected ? 0 : -1;
@@ -195,25 +217,25 @@ export function createStripPicker({ el, items, value, paint, label, groupOrder =
 
     function buildRow(item) {
         const o = document.createElement('div');
-        o.className = 'az-map-picker__option';
+        o.className = part('option');
         o.setAttribute('role', 'option');
         o.dataset.value = item.value;
         for (const [k, v] of Object.entries(item.data || {})) o.dataset[k] = v;
         if (item.ariaName) o.setAttribute('aria-label', item.ariaName);
         if (item.title) o.title = item.title;
         const text = document.createElement('span');
-        text.className = 'az-map-picker__option-name';
+        text.className = part('option-name');
         text.textContent = item.name;
         const side = document.createElement('span');
-        side.className = 'az-map-picker__direction';
-        o.append(strip('az-map-picker__option-strip'), text, side);
+        side.className = part('direction') + ' az-strip-picker__meta';
+        o.append(strip(part('option-strip')), text, side);
         return o;
     }
 
     function buildList(parent) {
         typed = '';
         list = document.createElement('div');
-        list.className = 'az-map-picker__list';
+        list.className = part('list');
         list.setAttribute('role', 'listbox');
         list.setAttribute('aria-label', label);
         list.setAttribute('data-az-own-escape', '');
@@ -226,16 +248,16 @@ export function createStripPicker({ el, items, value, paint, label, groupOrder =
             group.setAttribute('role', 'group');
             group.setAttribute('aria-label', s.label);
             const head = document.createElement('div');
-            head.className = 'az-map-picker__group';
+            head.className = part('group');
             head.setAttribute('aria-hidden', 'true');
             head.textContent = s.label;
             group.append(head);
             for (const item of s.items) group.append(buildRow(item));
             list.append(group);
         }
-        if (footer) {
+        if (footer && footerShown(all)) {
             const foot = document.createElement('div');
-            foot.className = 'az-map-picker__footer';
+            foot.className = part('footer');
             foot.setAttribute('aria-hidden', 'true');
             if (typeof footer === 'string') foot.textContent = footer; else foot.append(footer);
             list.append(foot);

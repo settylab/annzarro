@@ -8,7 +8,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-const { sectionItems, settleValue, typeAheadIndex } = await import('../../../static/js/ui/strip-picker.js');
+const { sectionItems, settleValue, typeAheadIndex, footerShown } = await import('../../../static/js/ui/strip-picker.js');
 
 const item = (value, group) => ({ value, name: value, ...(group ? { group } : {}) });
 const MIXED = [item('Default'), item('Tol muted', 'Safe'), item('Classic', 'More'), item('Dataset'), item('Tol bright', 'Safe')];
@@ -47,4 +47,10 @@ test('type-ahead walks the display order across loose and grouped items', () => 
     assert.equal(typeAheadIndex(names, 1, 'd'), 0);            // wraps
     assert.equal(typeAheadIndex(names, 0, 'tol b'), 3);
     assert.equal(typeAheadIndex(names, 0, 'zz'), -1);
+});
+
+test('the footer is shown only while a row carries the mark it explains', () => {
+    assert.equal(footerShown([item('a'), item('b', 'G')]), false, 'the map picker has none: no row is marked');
+    assert.equal(footerShown([item('a'), { ...item('b', 'G'), marked: true }]), true);
+    assert.equal(footerShown([]), false);
 });
