@@ -769,6 +769,11 @@ export function orderFromPlot(recipe, ord, keys) {
         else anchors.push(anchorAt(target, at.get(t), { sticky: a.last === true || a.after === null, pin: true }));
     }
     anchors.sort((x, y) => at.get(keyText(x.key)) - at.get(keyText(y.key)));
+    // a missing record keeps what its place SAYS: the end it held ({last}) is still the end (the fewest-anchors pass writes every
+    // place as "after the group above", which would turn the end into one more neighbour: never change a stored place silently)
+    const held = new Set(forced.map(keyText));
+    const ends = new Set(old.filter((a) => a.last === true && held.has(keyText(a.key))).map((a) => keyText(a.key)));
+    if (ends.size) anchors = settleAnchors(anchors, target, { applies: (t) => ends.has(t), last: ends });
     if (!sameList(resolveAnchors(base, anchors).sequence, target)) {
         ANCHOR_DEBUG.fallbacks++;
         anchors = anchorsFollowing(anchors, resolveAnchors(base, anchors), target);
