@@ -437,11 +437,17 @@ def test_rerun_throttle_refuses_ids_with_no_browser_test(gate, tree):
 
 
 def test_a_failed_node_suite_is_rerun_alone_and_labelled(gate, tree):
-    log = ("✖ a read does no work that grows: the rank is made once (54ms)\n"
+    log = ("Error loading server configuration: [TypeError: Failed to parse URL from /api/v1/config]\n"
+           "    at async load (file:///x/wt/annzarro/tests/js/csrf.test.mjs:41:9)\n"       # a PASSING suite's console.error
+           "✔ csrf: a token is sent (1.2ms)\n"
+           "✖ a read does no work that grows: the rank is made once (54ms)\n"
+           "ℹ tests 4558\nℹ fail 1\n"
+           "✖ failing tests:\n\n"
+           "test at annzarro/tests/js/group-table-column.test.mjs:279:1\n"
+           "✖ a read does no work that grows (54ms)\n"
            "      AssertionError [ERR_ASSERTION]: 1,000 reads at 1M cells 48.4 ms vs 100k 0.3 ms\n"
            "          at TestContext.<anonymous> (file:///x/wt/annzarro/tests/js/group-table-column.test.mjs:294:12)\n"
-           "          at Test.run (node:internal/test_runner/test:1258:12)\n"
-           "          at async f (file:///x/wt/annzarro/tests/js/group-table-column.test.mjs:300:1)\n")
+           "          at Test.run (node:internal/test_runner/test:1258:12)\n")
     assert gate.failed_node_suites(log) == ["annzarro/tests/js/group-table-column.test.mjs"]
     fake = Fake({"node": (1, log)})
     reruns = []
@@ -455,3 +461,30 @@ def test_a_failed_node_suite_is_rerun_alone_and_labelled(gate, tree):
     code, entry = gate.run_level("L1", str(tree), runner=runner, say=lambda *_: None, ledger=False)
     assert code == 1 and reruns == ["annzarro/tests/js/group-table-column.test.mjs"]
     assert entry["failed"] == [{"id": "annzarro/tests/js/group-table-column.test.mjs", "label": "passed alone: flake suspect"}]
+
+
+def test_a_failed_node_stage_prints_what_node_reported_and_never_a_bare_fail(gate, tree):
+    log = ("✔ fine (1ms)\n✖ failing tests:\n\ntest at annzarro/tests/js/a.test.mjs:3:1\n✖ it breaks (3ms)\n"
+           "      Error: test timed out after 30000ms\n          at file:///x/annzarro/tests/js/a.test.mjs:9:3\n")
+    out = []
+    import tempfile
+    path = os.path.join(tempfile.mkdtemp(), "node.log")
+    Path(path).write_text(log)
+    res = gate.Result("node", "B", gate.FAIL, rc=1, log=path, failed=[("annzarro/tests/js/a.test.mjs", "reproduced")])
+    gate.report("L1", [res], 1.0, out.append)
+    text = "\n".join(out)
+    assert "annzarro/tests/js/a.test.mjs  [reproduced]" in text and "test timed out after 30000ms" in text
+
+
+def test_rerun_runs_a_node_suite_with_node_and_prints_why_it_failed(gate, tree):
+    calls, out = [], []
+
+    def runner(stage, cwd, env, log_path, cancel):
+        calls.append(stage.argv)
+        Path(log_path).write_text("✖ failing tests:\n\n✖ it breaks (3ms)\n      AssertionError: nope\n"
+                                  "          at file:///x/annzarro/tests/js/a.test.mjs:9:3\n")
+        return 1
+
+    code = gate.cmd_rerun(str(tree), ["annzarro/tests/js/a.test.mjs"], 1, "L1", runner=runner, say=out.append)
+    assert code == 1 and calls == [["node", "--max-semi-space-size=64", "--test", "annzarro/tests/js/a.test.mjs"]]
+    assert any("AssertionError: nope" in line for line in out) and any("full log" in line for line in out)

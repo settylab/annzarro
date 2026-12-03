@@ -74,14 +74,31 @@
   ],
   "l1_pick": {
     "budget_worker_seconds": {
-      "browser": 580,
-      "python": 650
+      "browser": 783,
+      "python": 1080
     },
     "node_factor": 0.25,
     "churn_cap": 10,
-    "churn_since": "v0.8.1",
+    "churn_since": "v0.8.2",
     "default_open_s": 3.0,
-    "pins": {},
-    "note": "planned worker seconds (durations), set so a measured L1 stays near 8 minutes at the machine's usual load: measured/planned was 1.5 (browser) and 1.6 (python) on 2 runs at load 40-47, 2026-12-02"
+    "pins": {
+      "annzarro/tests/browser/test_hover_copy.py::test_c_in_3d[regular]": "0.8.2 regression memory: the late-pick race of test_c_in_3d, platform independent",
+      "annzarro/tests/browser/test_plot_behavior_parity.py::test_wheel_zoom_every_step[cell-gene-dots]": "0.8.2 regression memory: the wheel-zoom step race (lastT), reproducible locally",
+      "annzarro/tests/browser/test_cell_gene_3d_scroll.py::test_cell_gene_3d_zooms_at_every_wheel_step": "0.8.2 regression memory: the same wheel-step class in 3D",
+      "annzarro/tests/e2e/test_cell_count_end_to_end.py::test_counts_per_group_are_drawn_as_the_store_counts_them": "operator flow: Cell-Count drawn end to end from a real store",
+      "annzarro/tests/e2e/test_cell_grouping_end_to_end.py::test_a_grouping_built_from_an_obs_column_lists_the_groups_with_their_counts": "operator flow: a grouping built and drawn end to end from a real store",
+      "annzarro/tests/e2e/test_deeplink_smoke.py::test_dataset_info": "operator flow: a share link opens (tier-1 smoke)",
+      "annzarro/tests/e2e/test_deeplink_smoke.py::test_dataset_is_discoverable": "operator flow: a share link opens (tier-1 smoke)",
+      "annzarro/tests/e2e/test_deeplink_smoke.py::test_deeplink_color_by_obs_column": "operator flow: a share link opens (tier-1 smoke)",
+      "annzarro/tests/e2e/test_deeplink_smoke.py::test_deeplink_embedding": "operator flow: a share link opens (tier-1 smoke)",
+      "annzarro/tests/e2e/test_deeplink_smoke.py::test_deeplink_gene_expression_column": "operator flow: a share link opens (tier-1 smoke)",
+      "annzarro/tests/e2e/test_deeplink_smoke.py::test_index_serves": "operator flow: a share link opens (tier-1 smoke)",
+      "annzarro/tests/e2e/test_deeplink_smoke.py::test_referenced_static_assets_resolve": "operator flow: a share link opens (tier-1 smoke)",
+      "annzarro/tests/e2e/test_deeplink_smoke.py::test_view_payload_grammar_roundtrips": "operator flow: a share link opens (tier-1 smoke)"
+    },
+    "note": "planned worker seconds (durations), set so a measured L1 stays near 8 minutes at the machine's usual load: measured/planned was 1.5 (browser) and 1.6 (python) on 2 runs at load 40-47, 2026-12-02",
+    "load_factor": 1.35,
+    "load_factor_note": "measured seconds over planned seconds of the picked tests. 2026-12-02, two L1 runs per manifest: browser 1.55 and 1.28, python 1.30 and 1.22 (load 20 to 60); after the static speed-up, with python at 900 planned: 1.05 / 1.03 (quiet, 327 s wall) and 1.66 / 1.79 (busy, 617 s wall). The pick spends budget_worker_seconds / load_factor planned seconds. Tune the factor from the gate ledger (gate budget), not the budgets",
+    "budget_note": "worker seconds MEASURED time may use at the usual load: browser 783 (580 planned x 1.35), python 1080 (800 planned x 1.35: the lead's call, 2026-12-02, so the 600 s hard limit holds at the busy-load ratio; the ledger can give seconds back)"
   }
 }

@@ -364,12 +364,23 @@ def preflight(root):
 
 
 NODE_FAILED_FILE = re.compile(r"(annzarro/tests/js/[^\s:()]+\.test\.mjs):\d+")
+NODE_SECTION = "failing tests:"
+
+
+def node_failure_section(log_text, limit=80):
+    """The lines of node's end-of-run "failing tests:" report (each failure with its message and stack), else []."""
+    lines = log_text.splitlines()
+    for i, line in enumerate(lines):
+        if NODE_SECTION in line:
+            return lines[i:i + limit]
+    return []
 
 
 def failed_node_suites(log_text):
-    """The suite files named by the stack lines of a failed Node run (a passing suite prints no path), to rerun alone."""
+    """The suite files that FAILED: the paths in node's "failing tests:" section only. A passing suite also prints stack
+    paths (console.error of the code under test), and taking every path made nine passing suites look like failures."""
     seen, out = set(), []
-    for m in NODE_FAILED_FILE.finditer(log_text):
+    for m in NODE_FAILED_FILE.finditer("\n".join(node_failure_section(log_text, limit=100000))):
         if m.group(1) not in seen:
             seen.add(m.group(1))
             out.append(m.group(1))
@@ -430,7 +441,9 @@ def level_stages(level, root, config, options, py=None):
                  check=lint_check(config["lint_warning_cap"]))
     if level == "L1":
         static_base = pytest_cmd(py, "--ignore=annzarro/tests/static/test_eslint.py")
-        stages.append(Stage("static", "B", static_base + ["annzarro/tests/static"] + STATIC_PINS,
+        # -n 3: the pinned tooling tests start about twenty pytest processes between them (a third of the stage's time
+        # under load), and the static scans read files; none shares state
+        stages.append(Stage("static", "B", static_base + ["-n", "3", "annzarro/tests/static"] + STATIC_PINS,
                             pytest_base=static_base))
         stages.insert(0, manifest_stage(py, os.path.join(root, MANIFEST)))
         stages += [compile39, lint, node_stage(root, config)]
@@ -570,7 +583,12 @@ def report(level, results, wall, say):
             say("---- %s failed%s" % (r.name, " (" + r.note + ")" if r.note else ""))
             for i, lab in r.failed:
                 say("  %s  [%s]" % (i, lab))
-            if not r.failed and r.log:
+            excerpt = node_failure_section(read_log(r.log), 60) if r.name == "node" and r.log else []
+            if excerpt:
+                say("  node's report of the failures (full log: %s):" % r.log)
+                for line in excerpt:
+                    say("    " + line)
+            if not r.failed and not excerpt and r.log:
                 say("  last lines of %s:" % r.log)
                 for line in read_log(r.log).splitlines()[-15:]:
                     say("    " + line)
@@ -601,13 +619,29 @@ def cmd_rerun(root, ids, repeat, origin, runner=subprocess_runner, say=say_now, 
     config = load_config(root)
     py = sys.executable
     passed = 0
+    node_ids = [i for i in ids if i.endswith(".test.mjs")]
+    py_ids = [i for i in ids if not i.endswith(".test.mjs")]
     for n in range(repeat):
-        browser = any(is_browser(i) for i in ids)
-        extra = ["-n", str(config["lanes"]["browser"]["workers"] if browser else 1)] if len(ids) > 1 else []
-        stage = Stage("rerun", "B", pytest_cmd(py, *throttle_args(cpu_throttle)) + extra + list(ids))
-        rc = runner(stage, root, env, os.path.join(logdir, "rerun%d.log" % n), threading.Event())
-        passed += rc == 0
-        say("run %d of %d: %s" % (n + 1, repeat, "pass" if rc == 0 else "FAIL"))
+        browser = any(is_browser(i) for i in py_ids)
+        extra = ["-n", str(config["lanes"]["browser"]["workers"] if browser else 1)] if len(py_ids) > 1 else []
+        stages = []
+        if py_ids:
+            stages.append(Stage("rerun", "B", pytest_cmd(py, *throttle_args(cpu_throttle)) + extra + list(py_ids)))
+        if node_ids:        # a Node suite file is run by node, not collected by pytest
+            stages.append(Stage("rerun-node", "B", ["node", "--max-semi-space-size=64", "--test"] + node_ids))
+        ok = True
+        for stage in stages:
+            log = os.path.join(logdir, "%s%d.log" % (stage.name, n))
+            rc = runner(stage, root, env, log, threading.Event())
+            if rc != 0:
+                ok = False
+                text = read_log(log)
+                excerpt = node_failure_section(text, 40) if stage.name == "rerun-node" else []
+                for line in (excerpt or text.splitlines()[-25:]):
+                    say("    " + line)
+                say("    (full log: %s)" % log)
+        passed += ok
+        say("run %d of %d: %s" % (n + 1, repeat, "pass" if ok else "FAIL"))
     head, diff = tree_id(root)
     append_ledger(dict(ts=time.strftime("%Y-%m-%dT%H:%M:%S"), level="rerun", origin=origin, worktree=root, head=head,
                        diff=diff, ids=list(ids), repeat=repeat, passed=passed,
@@ -820,7 +854,7 @@ DEFAULT_MAP = os.path.expanduser("~/.annzarro-bench-master/testmap/current.sqlit
 
 def pick_settings(root):
     cfg = load_config(root).get("l1_pick", {})
-    return dict(dict(budget_worker_seconds={"browser": 900, "python": 1200}, node_factor=0.25, churn_cap=10,
+    return dict(dict(budget_worker_seconds={"browser": 900, "python": 1200}, load_factor=1.0, node_factor=0.25, churn_cap=10,
                      churn_since=None, default_open_s=3.0, pins={}), **cfg)
 
 
@@ -869,8 +903,10 @@ def cmd_l1(root, args, say=say_now):
             by_src[v["src"]] = by_src.get(v["src"], 0) + 1
         say("wrote %s: %d tests (%s)" % (out, len(data), ", ".join("%s %d" % kv for kv in sorted(by_src.items()))))
         return 0
-    budgets = dict(settings["budget_worker_seconds"])
-    for item in args.budget:
+    factor = float(settings.get("load_factor", 1.0))
+    # the config budgets are measured time at the usual load; the picker spends planned seconds (the durations file's)
+    budgets = {lane: round(v / factor, 1) for lane, v in settings["budget_worker_seconds"].items()}
+    for item in args.budget:                    # --budget lane=planned worker seconds, as given
         lane, _, val = item.partition("=")
         budgets[lane] = float(val)
     durations = load_durations_file(dur_path)
@@ -879,6 +915,11 @@ def cmd_l1(root, args, say=say_now):
     with testmap.TestMap(map_path) as tm:
         commit = tm.meta.get("map_commit")
         universes = {lane: lane_universe(root, tm, lane, durations, settings, root) for lane in ("browser", "python")}
+    if args.action in ("pick", "curve", "evict"):
+        gone = [p for p in pins if not any(p in u.tests for u in universes.values())]
+        if gone:
+            raise SystemExit("pins that are not pickable tests (renamed, removed, skipped, an open flake or an unstable id): %s"
+                             % "; ".join(gone))
     if args.action == "check":
         with open(manifest_path, encoding="utf-8") as fh:
             man = pk.loads(fh.read())
@@ -910,7 +951,7 @@ def cmd_l1(root, args, say=say_now):
     if args.action == "curve":
         return 0
     if args.action == "pick":
-        meta = dict(map_commit=commit, durations=os.path.basename(dur_path), budgets_worker_seconds=budgets,
+        meta = dict(map_commit=commit, durations=os.path.basename(dur_path), budgets_worker_seconds=budgets, load_factor=factor,
                     node_factor=settings["node_factor"], churn_since=settings.get("churn_since"))
         man = pk.manifest(results, meta)
         with open(manifest_path, "w", encoding="utf-8") as fh:

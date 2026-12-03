@@ -279,19 +279,23 @@ test('a read does no work that grows with the cells or the groups: the rank is m
     const again = h.read();
     assert.equal(again.rank, first.rank, 'the same rank array, not a new one per read');
     assert.equal(again.categories, first.categories);
-    // a timing guard at 10x the cells: reads stay constant time (codes are never walked)
-    const big = readySnap(1_000_000, groups, 2);
-    sources.watches[0].snap = big;
-    h.read();
-    const t0 = performance.now();
-    for (let i = 0; i < 1000; i++) h.read();
-    const big1000 = performance.now() - t0;
-    sources.watches[0].snap = readySnap(100_000, groups, 2);
-    h.read();
-    const t1 = performance.now();
-    for (let i = 0; i < 1000; i++) h.read();
-    const small1000 = performance.now() - t1;
-    assert.ok(big1000 < Math.max(15 * small1000, 20), `1,000 reads at 1M cells ${big1000.toFixed(1)} ms vs 100k ${small1000.toFixed(1)} ms`);
+    // a timing guard at 10x the cells: reads stay constant time (codes are never walked). A thousand reads cost well under
+    // a millisecond, so one descheduling or GC pause swamps a wall-clock reading (48 ms against the 20 ms floor, once, under
+    // load, 2026-12-02). So: the process's CPU time (a pause while it is not scheduled costs none), and the median of
+    // several rounds (a pause that does run costs one round). The bound is tighter than it was: 15x at 10x the cells let a read that
+    // walks the codes (cost grows 10x) pass; a constant-time read is within 3x of the small size, or under the 20 ms floor.
+    const cpuMs = (fn) => { const t = process.cpuUsage(); fn(); const d = process.cpuUsage(t); return (d.user + d.system) / 1000; };
+    const medianRound = (snap) => {
+        sources.watches[0].snap = snap;
+        h.read();
+        const rounds = [];
+        for (let r = 0; r < 9; r++) rounds.push(cpuMs(() => { for (let i = 0; i < 1000; i++) h.read(); }));
+        rounds.sort((a, b) => a - b);
+        return rounds[4];
+    };
+    const big1000 = medianRound(readySnap(1_000_000, groups, 2));
+    const small1000 = medianRound(readySnap(100_000, groups, 2));
+    assert.ok(big1000 < Math.max(3 * small1000, 20), `1,000 reads at 1M cells ${big1000.toFixed(1)} ms CPU vs 100k ${small1000.toFixed(1)} ms (medians of 9)`);
 });
 
 test('Remove this filter drops the conditions on one column and keeps the rest', () => {
