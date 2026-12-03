@@ -6,6 +6,11 @@ KDE (2% of the peak). Pins are in `VERSIONS.json` and in each script's docstring
 checks that the two agree, that the shapes are as documented here, and that the fixture has not moved
 (`fixture_digest`).
 
+Size: this folder has a budget (`test_size_budget`, 2,000,000 bytes). The three large JSON exports (`kde`, `dotplot_matrixplot`,
+`linkage`) are stored gzip-compressed as `<name>.json.gz` (written without a file name or time stamp by the exporters, read by
+`gzip.open` in the Python tests and by `helpers/oracle-json.mjs` in the Node tests); the decompressed text is exactly the JSON
+the exporters rendered before, and `--check` and the staleness tests compare that text, never the compressed bytes.
+
 Pinned: scanpy 1.12.6, anndata 0.13.4, scipy 1.18.1, numpy 2.5.5, pandas 3.1.1 (Python 3.12).
 
 ## Regenerate

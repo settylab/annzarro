@@ -7,7 +7,7 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readOracleJson } from './helpers/oracle-json.mjs';
 
 const M = await import('../../../static/js/utils/count-plot-model.js');
 const CM = await import('../../../static/js/panels/cell-count/controls-model.js');
@@ -15,7 +15,7 @@ const D = await import('../../../static/js/panels/cell-count/draw.js');
 const DD = await import('../../../static/js/panels/cell-count/draw-density.js');
 const DS = await import('../../../static/js/panels/cell-count/draw-sets.js');
 const { PLOT_PALETTES } = await import('../../../static/js/utils/plot-theme.js');
-const oracle = JSON.parse(readFileSync(new URL('../data/oracle/kde.json', import.meta.url), 'utf8'));
+const oracle = readOracleJson(new URL('../data/oracle/kde.json.gz', import.meta.url));
 
 const obs = (key) => ({ source: { type: 'obs', key } });
 const norm = (config) => M.normalizeCountPlot({ version: 1, ...config }).config;

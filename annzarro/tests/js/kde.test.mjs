@@ -9,11 +9,11 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { medianCpuMs } from './helpers/cpu-time.mjs';
+import { readOracleJson } from './helpers/oracle-json.mjs';
 
 const K = await import('../../../static/js/utils/kde.js');
-const oracle = JSON.parse(readFileSync(new URL('../data/oracle/kde.json', import.meta.url), 'utf8'));
+const oracle = readOracleJson(new URL('../data/oracle/kde.json.gz', import.meta.url));
 
 /** The engine's grid of a case: its counts, dense (x slowest), and the grid's own step (the oracle's, over `grid / bins`). */
 const dense = (c) => { const a = new Float64Array(c.grid ** c.dims); c.cells.forEach((cell, i) => { a[cell] = c.counts[i]; }); return a; };

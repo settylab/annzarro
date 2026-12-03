@@ -130,6 +130,8 @@ annzarro/desktop/electron/bin/linux-x64/
 *.tgz
 *.tar
 *.gz
+# the oracle JSON exports, compressed (annzarro/tests/data/oracle/README.md)
+!annzarro/tests/data/oracle/*.json.gz
 
 # UV binaries and archives in root directory
 uv-*.tar.gz

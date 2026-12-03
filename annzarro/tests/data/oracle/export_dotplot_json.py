@@ -1,4 +1,4 @@
-"""Writes ``dotplot_matrixplot.json`` beside ``dotplot_matrixplot.npz``: the oracle as Node tests can read it (X2a).
+"""Writes ``dotplot_matrixplot.json.gz`` (gzip of the JSON) beside ``dotplot_matrixplot.npz``: the oracle as Node tests can read it (X2a).
 
 Needs numpy and pandas only (the repo venv is fine; scanpy is NOT involved, the scanpy values are read from the .npz).
 Run from anywhere:  python export_dotplot_json.py        (``--check`` compares instead of writing, exit 1 if stale)
@@ -21,7 +21,7 @@ import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 NPZ = os.path.join(HERE, "dotplot_matrixplot.npz")
-OUT = os.path.join(HERE, "dotplot_matrixplot.json")
+OUT = os.path.join(HERE, "dotplot_matrixplot.json.gz")      # gzip: the oracle folder has a size budget
 LAYERS = ["X", "logged", "counts"]
 GROUPBYS = ["cell_type", "condition", "score_bin", "tiny"]
 CUTOFFS = [0.0, 0.5]
@@ -90,8 +90,6 @@ def render(content):
 if __name__ == "__main__":
     text = render(build())
     if "--check" in sys.argv:
-        with open(OUT, encoding="utf-8") as f:
-            sys.exit(0 if f.read() == text else 1)
-    with open(OUT, "w", encoding="utf-8") as f:
-        f.write(text)
+        sys.exit(0 if _common().read_gz_text(OUT) == text else 1)
+    _common().write_gz_text(OUT, text)
     print(OUT, len(text), "bytes")

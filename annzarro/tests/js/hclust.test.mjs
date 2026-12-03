@@ -4,14 +4,14 @@
 // with a Float32 distance matrix; ties are tested here with hand cases.
 import test from "node:test";
 import assert from "node:assert/strict";
-import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { clusterRows, createHclustClient, MAX_ROWS } from "../../../static/js/utils/hclust.js";
+import { readOracleJson } from "./helpers/oracle-json.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const oracle = JSON.parse(fs.readFileSync(path.join(here, "..", "data", "oracle", "linkage.json"), "utf8"));
+const oracle = readOracleJson(path.join(here, "..", "data", "oracle", "linkage.json.gz"));
 const WORKER = pathToFileURL(path.join(here, "..", "..", "..", "static", "js", "utils", "hclust-worker.js")).href;
 
 const flat = (X) => Float64Array.from(X.flat());
