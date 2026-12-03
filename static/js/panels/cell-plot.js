@@ -1,3 +1,4 @@
+import { readsTableSource, isTableSetting } from '../utils/cell-table-source.js';
 import { legacyFont } from '../utils/fonts.js';
 import { pinLayers } from '../utils/score-source.js';
 import { shownHoverInfo } from './plot-utilities/hover-columns.js';
@@ -234,6 +235,19 @@ const CellPlotPanel = (function() {
             
             // Listen for focused gene changes
             document.addEventListener('focusedGeneChanged', focusedGeneChangedHandler);
+
+            // a table this plot colours or lays out by that came or went (deleted, brought back by Undo): the plot reads it again
+            const tableSeen = () => ['color', 'x', 'y', 'z'].map(role => _settings[role]).filter(isTableSetting)
+                .map(s => (window.PanelManager && window.PanelManager.getPanel(s.key) ? '1' : '0')).join('');
+            let seenTables = tableSeen();
+            const panelsChangedHandler = () => {
+                const now = tableSeen();
+                if (now === seenTables) return;
+                seenTables = now;
+                if (_plotContainer && _data) refreshPlot().catch(() => {});
+            };
+            document.addEventListener('annzarro:panels-changed', panelsChangedHandler);
+            handleFocusedCellChanged.panelsChanged = panelsChangedHandler;
             
             // Store handlers so they can be removed during cleanup
             handleFocusedCellChanged.eventHandler = focusedCellChangedHandler;
@@ -454,6 +468,9 @@ const CellPlotPanel = (function() {
             if (handleFocusedGeneChanged.eventHandler) {
                 document.removeEventListener('focusedGeneChanged', handleFocusedGeneChanged.eventHandler);
             }
+            if (handleFocusedCellChanged.panelsChanged) {
+                document.removeEventListener('annzarro:panels-changed', handleFocusedCellChanged.panelsChanged);
+            }
 
             // Remove event listeners
             if (_plotContainer) {
@@ -626,6 +643,16 @@ const CellPlotPanel = (function() {
                 // Handle both: 
                 // 1. Updates from specific table we're filtering by
                 // 2. Direct tableChanged events (e.g., when a table is no longer available)
+                // a table the plot colours or lays out by is read again: the points move between the two traces
+                if (tableId !== '' && readsTableSource(_settings, tableId)) {
+                    try {
+                        await refreshPlot();
+                        return;
+                    } catch (error) {
+                        if (error && error.name === 'AbortError') throw error;
+                        console.error(`Error updating cell plot ${_id} after its table source changed:`, error);
+                    }
+                }
                 if (tableId === '' || tableId === _settings.tableFilter) {
                     if (window.Config && window.Config.DEBUG_MODE) {
                         console.log(`CellPlot ${_id}: Filtered table ${tableId || 'none'} changed, updating plot`);

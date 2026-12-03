@@ -35,6 +35,7 @@ import { showSubsetLoading, hideSubsetLoading, handOverToPanels } from './utils/
 import { registerStatusActions, setStatusTag } from './utils/panel-surface.js';
 import './utils/score-source.js';
 import './utils/cell-group-source.js';
+import './utils/cell-table-source.js';
 import './utils/group-stat-source.js';
 import { forgetGroupResults } from './utils/group-host.js';
 import './utils/table-stat-source.js';

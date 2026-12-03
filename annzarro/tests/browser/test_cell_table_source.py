@@ -1,0 +1,100 @@
+"""A Cell Table as a Cell Plot's colour (grouping-top-level-082.md 6, T5a): two levels, "in Table 1" and "not in Table 1", read from the table's
+rows in the browser. The store is the grouping fixture (1,200 cells, cell_type with 6 levels).
+
+Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWSER=1.
+"""
+import os
+
+import pytest
+
+if os.environ.get("ANNZARRO_REQUIRE_BROWSER") == "1":
+    import playwright.sync_api as playwright  # noqa: E402,F401
+else:
+    playwright = pytest.importorskip("playwright.sync_api")
+
+from annzarro.tests.browser.test_cell_group_plots import (  # noqa: E402,F401  (fixtures: served, page)
+    C, P, TA, _open, _plot, _traces, _wait_legend, page, served)
+from annzarro.tests.browser.test_memory_guard import until  # noqa: E402
+from annzarro.tests.core import grouping_store as gstore  # noqa: E402
+
+BY_TABLE = {"type": "table", "key": TA, "column": "", "label": "Table 1"}
+TABLE = {"id": TA, "title": "Table 1", "columns": [{"type": "obs", "key": "cell_type", "column": ""}], "searchText": "NK cell"}
+
+
+def _plot_over_table(**extra):
+    return _plot(color=BY_TABLE, **extra)
+
+
+def test_a_cell_plot_coloured_by_a_table_has_two_legend_entries_and_stores_the_count_plots_form(page, served):
+    _open(page, served, {P: _plot_over_table(), TA: TABLE}, open_ids=(P, TA))
+    _wait_legend(page, ["in Table 1", "not in Table 1"])
+    legend = _traces(page)
+    assert [t[0] for t in legend] == ["in Table 1", "not in Table 1"], legend
+    assert sum(t[2] for t in legend) == 1200 and legend[0][2] < legend[1][2], "the table's rows are the 'in' entry"
+    stored = page.evaluate("(id) => window.PanelManager.getPanel(id).getConfig().color", P)
+    assert stored["type"] == "table" and stored["key"] == TA
+
+
+def test_the_grouping_entry_lists_the_cell_tables_and_picking_one_stores_it(page, served):
+    _open(page, served, {P: _plot(), TA: TABLE}, open_ids=(P, TA))
+    item = f"{C} select.axis-column-select[data-axis='color']"
+    until(page, "(t) => !!document.querySelector(t + ' select.axis-type-select[data-axis=\"color\"]')", C)
+    page.select_option(f"{C} select.axis-type-select[data-axis='color']", "grouping")
+    until(page, "(s) => [...document.querySelectorAll(s + ' optgroup')].some((g) => g.label === 'Cell tables')", item)
+    options = page.evaluate("(s) => [...document.querySelectorAll(s + ' option')].map((o) => [o.value, o.textContent])", item)
+    assert [o for o in options if o[0] == f"table:{TA}"], options
+    page.select_option(item, f"table:{TA}")
+    _wait_legend(page, ["in Table 1", "not in Table 1"])
+    assert page.evaluate("(id) => window.PanelManager.getPanel(id).getConfig().color.type", P) == "table"
+
+
+def _notice(page):
+    return page.evaluate("""(t) => { const el = document.querySelector(t + ' .score-notice');
+        return el ? { state: el.dataset.state, text: el.textContent.replace(/\\s+/g, ' ').trim(),
+            actions: [...el.querySelectorAll('[data-ps-action]')].map((b) => b.dataset.psAction + '|' + b.textContent.trim()) } : null; }""", C)
+
+
+def test_a_closed_table_is_read_once_built_and_the_plot_is_coloured_by_it(page, served):
+    _open(page, served, {P: _plot_over_table(), TA: TABLE}, open_ids=(P,))
+    _wait_legend(page, ["in Table 1", "not in Table 1"])
+    assert page.evaluate("(id) => window.PanelManager.getActivePanels().some((p) => p.getId() === id)", TA) is False
+
+
+def test_a_table_that_asks_before_it_builds_leaves_the_points_uncoloured_with_the_notice_and_build_colours_them(served, browser_for_limits):
+    page = browser_for_limits
+    _open(page, served, {P: _plot_over_table(), TA: TABLE}, open_ids=(P,))
+    until(page, "(t) => !!document.querySelector(t + ' .score-notice')", C)
+    notice = _notice(page)
+    assert notice["state"] == "ask" and "Building 'Table 1'" in notice["text"], notice
+    assert "score-compute|Build filter" in notice["actions"], notice
+    assert page.evaluate("(t) => document.querySelector(t + ' .js-plotly-plot').data.filter((d) => d.name && d.name.startsWith('in ')).length", C) == 0
+    page.click(f"{C} .score-notice [data-ps-action='score-compute']")
+    _wait_legend(page, ["in Table 1", "not in Table 1"])
+    assert _notice(page) is None
+
+
+def test_a_table_that_is_deleted_says_so_and_the_plot_stays_uncoloured(page, served):
+    _open(page, served, {P: _plot_over_table(), TA: TABLE}, open_ids=(P, TA))
+    _wait_legend(page, ["in Table 1", "not in Table 1"])
+    page.evaluate("(id) => { window.__snap = window.PanelManager.deletePanel(id); }", TA)
+    until(page, "(t) => !!document.querySelector(t + ' .score-notice')", C)
+    assert _notice(page)["state"] == "deleted"
+    # Undo brings the table back under its own id: the plot is coloured again with no reload
+    page.evaluate("async () => { await window.PanelManager.restorePanel(window.__snap); }")
+    _wait_legend(page, ["in Table 1", "not in Table 1"])
+    assert _notice(page) is None
+
+
+@pytest.fixture
+def browser_for_limits(served):
+    with playwright.sync_playwright() as p:
+        browser = p.chromium.launch()
+        try:
+            page = browser.new_page(viewport={"width": 1500, "height": 1000})
+            page.add_init_script("window.__azTableLimits = { AUTO_ROWS: 0, ASK_ROWS: 1000000000 };")
+            errors = []
+            page.on("pageerror", lambda e: errors.append(str(e)))
+            yield page
+            assert not errors, errors
+        finally:
+            browser.close()
