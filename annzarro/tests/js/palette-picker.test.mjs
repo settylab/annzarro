@@ -25,7 +25,12 @@ test('a continuous map and Evenly spaced hues are drawn through the 17 colours t
         assert.ok(new Set(colours).size > 8, `${name} changes along its length`);
         assert.deepEqual(colours, generateDiscreteColors(17, name));
     }
-    assert.equal(sampledColours('not-a-palette'), null, 'a name that throws has no colours');
+    assert.equal(sampledColours('not-a-palette'), null, 'a name that throws and has no stops of its own has no colours');
+    // a map the plot cannot sample but the app draws by its own stops keeps its strip: those stops
+    const { scaleStops } = await import('../../../static/js/utils/color-scales.js');
+    const { generateDiscreteColors: sample } = await import('../../../static/js/panels/plot-utilities/colors.js');
+    const own = ['Inferno', 'Magma', 'Plasma'].filter((n) => { try { sample(17, n); return false; } catch { return true; } });
+    for (const name of own) assert.deepEqual(sampledColours(name), scaleStops(name).map(([, c]) => c), name);
     assert.equal(sampledColours('chroma:OrRd'), null, 'without Chroma.js loaded (Node) a Chroma palette cannot be sampled; the page has it');
     assert.equal(smoothGradient(['#000000', '#ffffff']), 'linear-gradient(to right, #000000, #ffffff)');
     assert.equal(smoothGradient([]), '');

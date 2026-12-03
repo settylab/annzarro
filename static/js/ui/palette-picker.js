@@ -10,6 +10,7 @@
 import { createStripPicker } from './strip-picker.js';
 import { paletteStrip, isDefaultPalette } from '../utils/palettes.js';
 import { discreteColours, generateDiscreteColors } from '../panels/plot-utilities/colors.js';
+import { scaleStops } from '../utils/color-scales.js';
 import { VOCABULARY } from '../utils/vocabulary.js';
 
 const WORDS = VOCABULARY.palette;
@@ -29,7 +30,8 @@ const SAMPLES = 17;
 /**
  * The colours of a palette that has no length of its own (a continuous map or Chroma.js palette sampled into discrete colours, Evenly
  * spaced hues): the ones the plot draws it with (`generateDiscreteColors`), so the strip is the palette. Null when the name cannot be
- * sampled (an unknown name, Chroma.js not loaded): the row then has no strip, never an empty box.
+ * sampled (an unknown name, Chroma.js not loaded) and has no stops of its own either (`scaleStops`): the row then has no strip, never an empty
+ * box.
  * @param {string} name
  * @returns {string[]|null}
  */
@@ -37,10 +39,12 @@ const SAMPLES = 17;
 export function sampledColours(name) {
     try {
         const colours = generateDiscreteColors(SAMPLES, name);
-        return Array.isArray(colours) && colours.length ? colours : null;
+        if (Array.isArray(colours) && colours.length) return colours;
     } catch {
-        return null;
+        // not a palette the plot can sample: a map the app draws by its own stops still has its strip
     }
+    const stops = scaleStops(name);
+    return stops && stops.length ? stops.map(([, colour]) => colour) : null;
 }
 
 /** `linear-gradient` through `colours`, smooth. */
