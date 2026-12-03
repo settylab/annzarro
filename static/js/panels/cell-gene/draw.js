@@ -49,6 +49,7 @@ import { annotateFigure, matrixPixels, rowCoordinates, MODEBAR_PX } from './draw
 import { bars3d, footprintFromSize } from '../../utils/bars-3d.js';
 import { CHAR_EM, esc, fmt, labelOptions3d, sceneFigure } from '../../utils/scene-3d.js';
 import { sceneColourBar } from '../plot-utilities/colour-bar.js';
+import { boxFigure } from './draw-box.js';
 
 const W = VOCABULARY.cellGene;
 
@@ -674,6 +675,21 @@ function stripLegendParts(model, strip, entry, n, th) {
     return { trace, axes, title };
 }
 
+/**
+ * The Group legend of Box and Violin (Group, over genes): the strip legend's drawer in the legend column, so `Columns`,
+ * `Entries, at most` and `+ N more` apply unchanged.
+ * @param {object} model - the box model (`pixels`, `legendLayout`)
+ * @param {{title: string, entries: {label: string, colour: string}[]}} legend
+ */
+// export-unused-ok: draw-box.js draws the Group legend with it
+export function boxLegendParts(model, legend, th) {
+    const x = legendX(model);
+    const plotPx = Math.max(((model.pixels && model.pixels.height) || DEFAULT_HEIGHT) - 20, 1);
+    const top = 1 - MODEBAR_PX / plotPx;
+    const entry = { top, height: Math.max(top - 0.04, 0.1), x, chars: legendChars(model, th, x) };
+    return stripLegendParts(model, { title: legend.title, legend: legend.entries }, entry, 0, th);
+}
+
 /** The hover of a placeholder cell (CXG-18): the group, the row, and what is being read. */
 function pendingHover(model) {
     const said = esc(model.pendingText || '');
@@ -989,6 +1005,7 @@ function figure3d(model, th) {
  */
 // export-unused-ok: X3a draws the panel with it
 export function buildFigure(given, theme) {
+    if (given.mode === 'box' || given.mode === 'violin') return boxFigure(given, { ...PLOT_PALETTES.light, ...theme });
     if (given.mode !== 'dots' && given.mode !== 'heatmap') throw new Error(`unknown mode ${given.mode}`);
     const dots = given.mode === 'dots';
     if (dots && !given.size) throw new Error('dots need a size or a No size sentence');

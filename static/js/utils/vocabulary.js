@@ -101,6 +101,20 @@ const cellGene = Object.freeze({
         sd: 'SD',
         count: 'Cell count'
     }),
+    /** The hover of a box and a violin (design-next cellgene-box-legend-083 A.4). `unit` is what a box holds. */
+    box: Object.freeze({
+        unit: Object.freeze({ groups: ['group', 'groups'], genes: ['gene', 'genes'], cells: ['cell', 'cells'] }),
+        holds: (n, count, unit) => {
+            const word = (k) => unit[k === 1 ? 0 : 1];
+            return n === count ? `${fmt(count)} ${word(count)}` : `${fmt(n)} of ${fmt(count)} ${unit[1]}`;
+        },
+        noValue: 'No value',
+        max: 'Max', upperWhisker: 'Upper whisker', q3: 'Q3', median: 'Median', q1: 'Q1', lowerWhisker: 'Lower whisker', min: 'Min', mean: 'Mean',
+        outliers: (n, drawn) => (drawn === n ? `${fmt(n)} ${n === 1 ? 'outlier' : 'outliers'}` : `${fmt(n)} outliers, ${fmt(drawn)} drawn`),
+        zeros: (percent) => `0 in ${percent}% of cells`,
+        valueTitle: 'Value',
+        cappedTag: 'Outliers capped'
+    }),
     /** The Scale select's options. */
     scaling: Object.freeze({
         none: 'None',

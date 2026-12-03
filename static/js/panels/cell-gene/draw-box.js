@@ -1,0 +1,258 @@
+/**
+ * The Cell-Gene Plot's Box and Violin figure (design-next cellgene-box-legend-083 A.4, A.5; slice A2): `boxFigure(model, theme)`
+ * returns the Plotly figure `{data, layout, config, outliersNotDrawn}`. Pure, no DOM, so Node tests hold the figure.
+ *
+ * Plotly's own `box` trace takes one color per trace and its `violin` wants the raw samples, which do not exist at scale. So a
+ * box is built from three plain traces whatever the number of boxes: a `bar` for the boxes (`base` is Q1, the length Q3 - Q1,
+ * one color per box, the hover text on it), a `scatter` of lines for whiskers, caps and medians (segments separated by nulls) and a
+ * `scatter` of markers for the points. A violin is a filled polygon; the polygons of one fill color share one trace
+ * (`fill: 'toself'`), with a thin bar for the inner box and a dot at each median (which also carries the hover). It exports as SVG,
+ * follows the theme and is deterministic.
+ *
+ * **The model** (the panel builds it; the items come from utils/box-summary.js `boxesOf` or the server's records):
+ * ```
+ * { mode: 'box' | 'violin', boxes: 'gene_groups' | 'gene_cells' | 'group_genes', swap?: boolean,
+ *   items: [{ label, section?: { index, title }, record, count, unit?: 'groups'|'genes'|'cells', colour?, values?, names? }],
+ *   box: { whiskers?: 'tukey'|'range', points?: 'outliers'|'all'|'none', width?: number, opacity?: number, color?: string, inner?: boolean },
+ *   valueTitle?: string, plotTitle?: string, groupLegend?: { title, entries: [{label, colour}] },
+ *   legendLayout?, pixels?: {width, height}, gap?: number }
+ * ```
+ * `colour` is the box's own color (Group, over genes: its group's); without one the box takes `box.color`. `values` (with `names`)
+ * are the box's values, drawn under `points: 'all'`. The category axis (the genes, or the groups) keeps the order of `items`, with
+ * `gap` empty positions between sections; Swap only exchanges the axes.
+ */
+import { DEFAULT_FONT } from '../../utils/fonts.js';
+import { VOCABULARY } from '../../utils/vocabulary.js';
+import { PLOT_PALETTES, MODEBAR_REMOVE } from '../../utils/plot-theme.js';
+import { esc, fmt } from '../../utils/scene-3d.js';
+import { paletteColours } from '../../utils/palettes.js';
+import { asHex } from '../../utils/grouping-colours.js';
+import { capOutliers, densityOf, OUTLIER_CAP } from '../../utils/box-summary.js';
+import { boxLegendParts } from './draw.js';
+
+const W = VOCABULARY.cellGene.box;
+
+const MARGIN = Object.freeze({ l: 10, r: 10, t: 10, b: 10 });
+const PLOT_RIGHT = 0.78;
+/** The violin's inner box is this share of the violin's width, its median dot this many px. */
+const INNER_SHARE = 0.18;
+const MEDIAN_PX = 6;
+const DEFAULT_WIDTH = 0.7;
+const DEFAULT_OPACITY = 0.5;
+/** Points of a violin's outline on each side. */
+const VIOLIN_POINTS = 64;
+/** The most a point is moved sideways by the fixed jitter, as a share of the box width. */
+const JITTER_SHARE = 0.5;
+
+/** A fixed number in [-0.5, 0.5) from an index, so a figure is reproducible. */
+const jitterOf = (i) => ((i * 0.6180339887498949) % 1) - 0.5;
+
+function rgba(css, opacity) {
+    const hex = asHex(css);
+    const m = /^#([0-9a-f]{6})$/i.exec(typeof hex === 'string' ? hex : '');
+    if (!m) return css;
+    const n = parseInt(m[1], 16);
+    return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${opacity})`;
+}
+
+/** The hover text of one box: every number of design A.4. */
+// export-unused-ok: the Node test (cell-gene-box-draw.test.mjs) holds it
+export function boxHover(item, drawn, options = {}) {
+    const r = item.record;
+    const head = esc(item.section && item.section.title ? `${item.label} · ${item.section.title}` : item.label);
+    if (!r || r.n === 0) return `${head}<br>${W.noValue}`;
+    const unit = W.unit[item.unit || 'groups'];
+    const holds = W.holds(r.n, item.count === undefined ? r.n + r.nNoValue : item.count, unit);
+    const range = options.whiskers === 'range';
+    const lines = [head, holds];
+    lines.push(range ? `${W.max} ${fmt(r.max)}` : `${W.max} ${fmt(r.max)} · ${W.upperWhisker} ${fmt(r.upper)}`);
+    lines.push(`${W.q3} ${fmt(r.q3)} · ${W.median} ${fmt(r.median)} · ${W.q1} ${fmt(r.q1)}`);
+    lines.push(range ? `${W.min} ${fmt(r.min)}` : `${W.lowerWhisker} ${fmt(r.lower)} · ${W.min} ${fmt(r.min)}`);
+    lines.push(`${W.mean} ${fmt(r.mean)}`);
+    const beyond = r.nBelow + r.nAbove;
+    if (beyond > 0) lines.push(W.outliers(beyond, Math.min(beyond, drawn)));
+    if (item.unit === 'cells' && r.nZero > 0) lines.push(W.zeros(String(Number(((100 * r.nZero) / r.n).toFixed(1)))));
+    return lines.join('<br>');
+}
+
+/** Where each item sits on the category axis: one position each, `gap` more before the first of every section after the first. */
+function positionsOf(items, gap) {
+    const pos = [];
+    let at = 0;
+    items.forEach((item, i) => {
+        if (i > 0 && gap > 0) {
+            const before = items[i - 1].section;
+            const here = item.section;
+            if ((before ? before.index : null) !== (here ? here.index : null)) at += gap;
+        }
+        pos.push(at);
+        at += 1;
+    });
+    return { pos, extent: at };
+}
+
+/** The sections' runs on the axis: title, first and last position. A figure with one untitled section has none. */
+function runsOf(items, pos) {
+    const runs = [];
+    items.forEach((item, i) => {
+        const key = item.section ? item.section.index : null;
+        const last = runs[runs.length - 1];
+        if (last && last.key === key) last.to = pos[i];
+        else runs.push({ key, title: item.section ? item.section.title || '' : '', from: pos[i], to: pos[i] });
+    });
+    return runs.some((run) => run.title) ? runs : [];
+}
+
+/** The finished violin of a record, or null: the outline as `[x offset, value]` pairs around the center, the greatest half width 0.5. */
+function violinOf(r) {
+    if (!r || r.n === 0) return null;
+    const d = r.min === r.max ? null : densityOf(r.hist, r.min, r.max, r.n, r.sd, VIOLIN_POINTS);
+    if (!d) return { line: true, value: r.min };
+    let top = 0;
+    for (const y of d.y) if (y > top) top = y;
+    return { x: d.x, half: Array.from(d.y, (y) => (top > 0 ? 0.5 * (y / top) : 0)) };
+}
+
+/**
+ * @param {object} model - see the top of this file
+ * @param {{bgColor: string, gridColor: string, axisColor: string, textColor: string, fontFamily?: string, fontSize?: number}} [theme]
+ * @returns {{data: object[], layout: object, config: object, outliersNotDrawn: number, hidden: string[]}}
+ */
+// export-unused-ok: slice A3 draws the panel with it
+export function boxFigure(model, theme) {
+    if (model.mode !== 'box' && model.mode !== 'violin') throw new Error(`unknown mode ${model.mode}`);
+    const th = { ...PLOT_PALETTES.light, ...theme };
+    const violin = model.mode === 'violin';
+    const swap = !!model.swap;
+    const options = model.box || {};
+    const width = Number.isFinite(options.width) ? options.width : DEFAULT_WIDTH;
+    const opacity = Number.isFinite(options.opacity) ? options.opacity : DEFAULT_OPACITY;
+    const whiskers = options.whiskers === 'range' ? 'range' : 'tukey';
+    const points = options.points === 'all' || options.points === 'none' ? options.points : 'outliers';
+    const own = options.color || paletteColours('default', 1)[0];
+    const items = model.items || [];
+    const { pos, extent } = positionsOf(items, Number.isFinite(model.gap) ? model.gap : 1);
+    const colours = items.map((item) => item.colour || own);
+    const records = items.map((item) => item.record);
+    const capped = !violin && points === 'outliers' ? capOutliers(records, OUTLIER_CAP) : null;
+    const hovers = items.map((item, i) => boxHover(item, capped ? capped.points[i].length : 0, { whiskers }));
+    const valid = (r) => r && r.n > 0;
+    // `along` is the category axis, `across` the value axis: the same arrays go to x and y, or y and x, with Swap
+    const put = (along, across) => (swap ? { x: across, y: along } : { x: along, y: across });
+    const data = [];
+
+    if (violin) {
+        const half = width / 2;
+        const byColour = new Map();
+        items.forEach((item, i) => {
+            const v = violinOf(item.record);
+            if (!v) return;
+            if (!byColour.has(colours[i])) byColour.set(colours[i], { along: [], across: [] });
+            const out = byColour.get(colours[i]);
+            if (v.line) {
+                out.along.push(pos[i] - half, pos[i] + half, pos[i] - half, null);
+                out.across.push(v.value, v.value, v.value, null);
+                return;
+            }
+            const n = v.x.length;
+            for (let k = 0; k < n; k++) { out.along.push(pos[i] - v.half[k] * width); out.across.push(v.x[k]); }
+            for (let k = n - 1; k >= 0; k--) { out.along.push(pos[i] + v.half[k] * width); out.across.push(v.x[k]); }
+            out.along.push(pos[i] - v.half[0] * width, null);
+            out.across.push(v.x[0], null);
+        });
+        for (const [colour, o] of byColour) {
+            data.push({ type: 'scatter', mode: 'lines', name: 'violins', ...put(o.along, o.across), fill: 'toself', fillcolor: rgba(colour, opacity),
+                line: { color: th.axisColor, width: 1 }, hoverinfo: 'skip', showlegend: false });
+        }
+        if (options.inner !== false) {
+            const ok = items.map((_, i) => valid(records[i]));
+            data.push({ type: 'bar', name: 'inner box', orientation: swap ? 'h' : 'v', ...put(pos.filter((_, i) => ok[i]), records.filter((_, i) => ok[i]).map((r) => r.q3 - r.q1)),
+                base: records.filter((_, i) => ok[i]).map((r) => r.q1), width: width * INNER_SHARE, marker: { color: th.textColor }, hoverinfo: 'skip', showlegend: false });
+        } else {
+            data.push({ type: 'bar', name: 'inner box', orientation: swap ? 'h' : 'v', x: [], y: [], hoverinfo: 'skip', showlegend: false });
+        }
+        const at = items.map((_, i) => i).filter((i) => valid(records[i]));
+        data.push({ type: 'scatter', mode: 'markers', name: 'medians', ...put(at.map((i) => pos[i]), at.map((i) => records[i].median)),
+            marker: { size: MEDIAN_PX, color: options.inner === false ? 'rgba(0,0,0,0)' : th.bgColor, line: { color: options.inner === false ? 'rgba(0,0,0,0)' : th.textColor, width: 1 } },
+            hovertext: at.map((i) => hovers[i]), hoverinfo: 'text', showlegend: false });
+    } else {
+        const at = items.map((_, i) => i).filter((i) => valid(records[i]));
+        data.push({ type: 'bar', name: 'boxes', orientation: swap ? 'h' : 'v', ...put(at.map((i) => pos[i]), at.map((i) => records[i].q3 - records[i].q1)),
+            base: at.map((i) => records[i].q1), width, marker: { color: at.map((i) => colours[i]), opacity, line: { color: th.axisColor, width: 1 } },
+            hovertext: at.map((i) => hovers[i]), hoverinfo: 'text', showlegend: false });
+        // whiskers, caps and medians: one segment list, nulls between
+        const along = [];
+        const across = [];
+        const seg = (a1, v1, a2, v2) => { along.push(a1, a2, null); across.push(v1, v2, null); };
+        const cap = width / 4;
+        for (const i of at) {
+            const r = records[i];
+            const p = pos[i];
+            if (whiskers === 'tukey' || r.lower < r.q1) seg(p, r.lower, p, r.q1);
+            if (whiskers === 'tukey' || r.upper > r.q3) seg(p, r.q3, p, r.upper);
+            seg(p - cap, r.lower, p + cap, r.lower);
+            seg(p - cap, r.upper, p + cap, r.upper);
+            seg(p - width / 2, r.median, p + width / 2, r.median);
+        }
+        data.push({ type: 'scatter', mode: 'lines', name: 'whiskers', ...put(along, across), line: { color: th.textColor, width: 1.5 }, hoverinfo: 'skip', showlegend: false });
+        // the points: the outliers the records kept (capped), or every value, or none
+        const pAlong = [];
+        const pAcross = [];
+        const texts = [];
+        if (points === 'outliers') {
+            capped.points.forEach((list, i) => {
+                list.forEach((v) => {
+                    pAlong.push(pos[i]);
+                    pAcross.push(v);
+                    texts.push(esc(`${items[i].label} · ${fmt(v)}`));
+                });
+            });
+        } else if (points === 'all') {
+            items.forEach((item, i) => {
+                const values = item.values;
+                if (!values) return;
+                for (let k = 0; k < values.length; k++) {
+                    if (!Number.isFinite(values[k])) continue;
+                    pAlong.push(pos[i] + jitterOf(k) * width * JITTER_SHARE);
+                    pAcross.push(values[k]);
+                    texts.push(esc(`${item.names && item.names[k] !== undefined ? item.names[k] : item.label} · ${fmt(values[k])}`));
+                }
+            });
+        }
+        data.push({ type: 'scatter', mode: 'markers', name: 'points', ...put(pAlong, pAcross), marker: { size: 4, color: th.textColor, opacity: 0.7 },
+            hovertext: texts, hoverinfo: 'text', showlegend: false });
+    }
+
+    // the axes
+    const legend = model.groupLegend && model.groupLegend.entries && model.groupLegend.entries.length ? model.groupLegend : null;
+    const right = legend ? PLOT_RIGHT : 1;
+    const category = {
+        tickvals: pos, ticktext: items.map((item) => esc(item.label)), range: [-0.5, extent - 0.5], zeroline: false, showgrid: false,
+        automargin: true, linecolor: th.axisColor, tickcolor: th.axisColor, fixedrange: false
+    };
+    const value = {
+        title: { text: esc(model.valueTitle || W.valueTitle) }, zeroline: false, gridcolor: th.gridColor, linecolor: th.axisColor, tickcolor: th.axisColor, automargin: true
+    };
+    const layout = {
+        paper_bgcolor: th.bgColor, plot_bgcolor: th.bgColor, showlegend: false, hovermode: 'closest', barmode: 'overlay',
+        font: { family: th.fontFamily || DEFAULT_FONT, size: th.fontSize || 12, color: th.textColor }, margin: { ...MARGIN }, annotations: [],
+        ...(swap
+            ? { xaxis: { ...value, domain: [0, right] }, yaxis: { ...category, range: [extent - 0.5, -0.5], domain: [0, 1] } }
+            : { xaxis: { ...category, domain: [0, right] }, yaxis: { ...value, domain: [0, 1] } })
+    };
+    if (model.plotTitle) layout.title = { text: esc(model.plotTitle), font: { color: th.textColor } };
+    for (const run of runsOf(items, pos)) {
+        const mid = (run.from + run.to) / 2;
+        layout.annotations.push(swap
+            ? { xref: 'paper', yref: 'y', x: right, y: mid, xanchor: 'left', yanchor: 'middle', showarrow: false, text: `<b>${esc(run.title)}</b>`, textangle: -90, font: { color: th.textColor } }
+            : { xref: 'x', yref: 'paper', x: mid, y: 1, xanchor: 'center', yanchor: 'bottom', showarrow: false, text: `<b>${esc(run.title)}</b>`, font: { color: th.textColor } });
+    }
+    if (legend) {
+        const parts = boxLegendParts(model, legend, th);
+        data.push(parts.trace);
+        Object.assign(layout, parts.axes);
+        layout.annotations.push(parts.title);
+    }
+    const config = { responsive: true, displaylogo: false, modeBarButtonsToRemove: [...MODEBAR_REMOVE] };
+    return { data, layout, config, outliersNotDrawn: capped ? capped.notDrawn : 0, hidden: [] };
+}
