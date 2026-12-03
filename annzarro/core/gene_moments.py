@@ -342,11 +342,46 @@ def coverage(plan_: Plan, mask: Optional[np.ndarray], universe: Optional[np.ndar
     return out
 
 
+#: The z-score mean on a CSC layer (``row_zscore_moments``), calibrated on the 95.6M-cell store (A4, 2026-12-01: groups of 1,
+#: 6.3 and 52 % of the cells, 10.5G entries, clip 10; 322, 347 and 609 s, of which the second read 76, 83 and 134 s). The
+#: pass reads every stored entry at ZSCORE_RATE, and the group's entries are merged once more, so it grows with the
+#: group's share of the cells: x (1 + ZSCORE_SHARE x share). A clip reads the genes that reach it again (all of them may:
+#: every gene with values did there) at ZSCORE_SECOND_RATE, also growing with the share. Set a little below what was
+#: measured, so the estimate is 1.05 to 1.1x the time there (tests/core/test_estimate_calibration.py).
+ZSCORE_RATE = 40e6
+ZSCORE_SHARE = 1.9
+ZSCORE_SECOND_RATE = 130e6
+ZSCORE_SECOND_SHARE = 1.5
+
+
+def zscore_seconds(layout: str, entries: int, share: float, clip: Optional[float], remote: bool) -> float:
+    """Seconds of the z-score mean's pass over ``entries`` stored entries of a ``layout`` layer for a group holding
+    ``share`` (0 to 1) of the cells, and, with a clip, the second read of the genes that reach it. Only CSC reads the
+    reference in its pass; another layout is a plain read (its reference is the moments file's)."""
+    if layout != "csc":
+        return gs.estimate_seconds(layout, entries, remote) - gs.BASE_SECONDS
+    share = min(max(float(share), 0.0), 1.0)
+    slow = gs.REMOTE_RATE_FACTOR if remote else 1.0
+    seconds = entries / (ZSCORE_RATE * slow) * (1.0 + ZSCORE_SHARE * share)
+    if clip is not None:
+        seconds += entries / (ZSCORE_SECOND_RATE * slow) * (1.0 + ZSCORE_SECOND_SHARE * share)
+    return seconds
+
+
 def estimate(plan_: Plan, cover: Dict[str, Any], *, resolve: bool = False) -> Dict[str, Any]:
     """The estimate, shaped as the other shapes' (``seconds``, ``tier``, the limits, ``entries``, ``layout``,
     ``n_cells``, ``lane``) with ``coverage`` added. ``resolve``: the grouping is still to be resolved, which is
-    added to the seconds and keeps the lane heavy unless it is live."""
-    seconds = gs.estimate_seconds(plan_.layout, cover["entries"], plan_.remote)
+    added to the seconds and keeps the lane heavy unless it is live.
+
+    A z-score on CSC (no moments file) is ``zscore_seconds`` at the group's share of the cells; before the group is known,
+    at every cell, so the estimate shown first is never below the one that follows."""
+    request = plan_.request
+    if request is not None and request.transform and plan_.reference is None and plan_.layout == "csc":
+        n_group = cover.get("n_group")
+        share = 1.0 if n_group is None else n_group / max(plan_.n_cells, 1)
+        seconds = gs.BASE_SECONDS + zscore_seconds(plan_.layout, cover["entries"], share, request.clip, plan_.remote)
+    else:
+        seconds = gs.estimate_seconds(plan_.layout, cover["entries"], plan_.remote)
     ref = plan_.reference
     if ref is not None and plan_.request.universe and not (cover.get("universe") or {}).get("whole"):
         ref = None               # the file serves a universe only when it is every cell; before that is known, a full pass
