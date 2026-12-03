@@ -39,6 +39,7 @@ from annzarro.tests.browser.test_names_dataset_scope import _serve  # noqa: E402
 from annzarro.tests.browser.test_memory_guard import until  # noqa: E402
 from annzarro.tests.core import grouping_store as gstore  # noqa: E402
 from annzarro.tests.browser.method_menu import method_entries, method_value, pick_method  # noqa: E402,F401
+from annzarro.tests.ui_helpers import choose_map  # noqa: E402
 
 CC = "cell-count-A"
 GA = "cell-grouping-G"
@@ -650,7 +651,7 @@ def test_one_group_2d_density_layers_take_the_color_menu_settings(page, served, 
     _open(page, served, {CC: _count(mode="density2d", x=depth, y=score, layers={k: True for k in combo})})
     _drawn(page, "density2d")
     page.click(f"{S} .ccnt-color-btn")
-    page.select_option("[data-popover='color'] .ccnt-color-map", "Cividis")
+    choose_map(page, "[data-popover='color'] .ccnt-color-map", "Cividis")
     _drawn(page, "density2d", "c.color && c.color.map === 'Cividis'")
     page.check("[data-popover='color'] .ccnt-color-reverse")
     page.fill("[data-popover='color'] .ccnt-color-min", "0.01")

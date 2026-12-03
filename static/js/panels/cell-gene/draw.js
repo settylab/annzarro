@@ -685,21 +685,37 @@ function sizeLegendParts(model, k, entry, n, th) {
     // Size legend dots (legendCount): asked for, else up to REFERENCE_DOTS; as many as the slot holds, at least two
     const asked = model.size.legendCount >= 2 ? model.size.legendCount : REFERENCE_DOTS;
     const fit = sized ? Math.max(2, Math.floor(roomOf(lines) / linePx)) : Infinity;
+    // Plot Options' Columns (model.legendLayout): the dots fill the columns top to bottom, and the dots that one column cannot hold
+    // wrap into more columns (as far as the legend column's width holds them) before any is left out, as the strip legend's levels do
+    const fmtV = fmtOf(model.size.stat);
+    const dStartOf = diameterOf(start, k.lo, k.hi, drawn.smallest, drawn.largest);
+    const widest = collapsed ? [k.hi] : sizeLegendValues({ lo: k.lo, hi: k.hi, start, count: asked, spacing: model.size.legendSpacing, dStart: dStartOf, dHi: drawn.largest });
+    const labelPx = widest.reduce((a, v) => Math.max(a, String(k.hi > k.lo ? fmtV(v) : fmtV(k.lo)).length), 0) * CHAR_EM * (th.fontSize || 12);
+    const columnPx = sized && model.pixels.width > 0 ? Math.max(model.pixels.width - 20, 1) * (1 - entry.x - 0.01) : Infinity;
+    const perColumnPx = drawn.largest / 2 + 2 + labelPx + 10;           // a column of dots: the dot, its gap and its label
+    const widthMax = sized && Number.isFinite(columnPx) ? Math.max(1, Math.floor(columnPx / perColumnPx)) : 1;
+    const setColumns = sized ? Math.max(1, (model.legendLayout && model.legendLayout.columns) || 1) : 1;
+    // only a count the user set wraps: the automatic five stay in one column and give up dots in a short slot, as they always did
+    const columns = Math.min(widthMax, Math.max(setColumns, set ? Math.min(Math.ceil(asked / fit), widthMax) : 1));
     const refs = collapsed ? [k.hi] : keepEnds(sizeLegendValues({
-        lo: k.lo, hi: k.hi, start, count: Math.min(asked, fit), spacing: model.size.legendSpacing,
+        lo: k.lo, hi: k.hi, start, count: Math.min(asked, fit * columns), spacing: model.size.legendSpacing,
         dStart: diameterOf(start, k.lo, k.hi, drawn.smallest, drawn.largest), dHi: drawn.largest
-    }), fit);
+    }), fit * columns);
     const count = refs.length;
+    const used = Math.max(1, Math.min(columns, count));
+    const perColumn = Math.max(1, Math.ceil(count / used));
+    const pitchPx = Math.min(perColumnPx * 1.25, columnPx / used);        // a column's width: the dot and its label, not stretched over the column
     const trace = {
         type: 'scatter', mode: 'markers+text', name: 'size legend', hoverinfo: 'skip', showlegend: false,
         xaxis: `x${axisId}`, yaxis: `y${axisId}`,
-        x: refs.map(() => 0), y: refs.map((_, j) => j),
+        x: refs.map((_, j) => (used > 1 ? Math.floor(j / perColumn) * pitchPx : 0)), y: refs.map((_, j) => (used > 1 ? j % perColumn : j)),
         text: refs.map((v) => (k.hi > k.lo ? fmtOf(model.size.stat)(v) : fmtOf(model.size.stat)(k.lo))), textposition: 'middle right', cliponaxis: false,
         marker: { size: refs.map((v) => diameterOf(v, k.lo, k.hi, drawn.smallest, drawn.largest)), color: th.axisColor, opacity: LEGEND_DOT_OPACITY * dotOpacityOf(model), line: model.outline ? { color: model.outline.color, width: model.outline.width } : { width: 0 } }
     };
     const axes = {
-        [`xaxis${axisId}`]: { domain: [entry.x + 0.01, 1], range: [-0.6, 3], visible: false, fixedrange: true },
-        [`yaxis${axisId}`]: { domain: [entry.top - entry.height, entry.top - titleRoom], range: [count - 0.5, -0.5], visible: false, fixedrange: true }
+        // one column: the legend's own units (the first dot at 0, room for its label); several: pixels, one column's width apart
+        [`xaxis${axisId}`]: { domain: [entry.x + 0.01, 1], range: used > 1 ? [-(drawn.largest / 2 + 2), columnPx - (drawn.largest / 2 + 2)] : [-0.6, 3], visible: false, fixedrange: true },
+        [`yaxis${axisId}`]: { domain: [entry.top - entry.height, entry.top - titleRoom], range: [(used > 1 ? perColumn : count) - 0.5, -0.5], visible: false, fixedrange: true }
     };
     const title = {
         xref: 'paper', yref: 'paper', x: entry.x, y: entry.top, xanchor: 'left', yanchor: 'top', showarrow: false,
@@ -741,13 +757,22 @@ function sizeLegendRow(model, k, entry, n, th) {
     const heightRoom = Math.max(slotPx - (most ? TITLE_LINE_PX + 4 : 0) - REFERENCE_LINE_PX, 1);
     let scale = sized && largest > heightRoom ? Math.ceil(largest / heightRoom) : 1;
     let refs = valuesAt({ smallest: smallest / scale, largest: largest / scale });
+    const set = model.size.legendCount >= 2;
+    let perRow = Infinity;          // the dots one row holds, and the rows the set count wraps into
+    let rows = 1;
     const widestLabel = () => refs.reduce((a, v) => Math.max(a, labelPx(v)), 0);
     if (refs.length > 1 && Number.isFinite(columnPx)) {
         const labelPitch = widestLabel() + 6;
         while (refs.length * Math.max(largest / scale + 4, labelPitch) > columnPx && largest / scale + 4 > labelPitch) scale += 1;
         refs = valuesAt({ smallest: smallest / scale, largest: largest / scale });
         const fits = Math.max(2, Math.floor(columnPx / Math.max(largest / scale + 4, widestLabel() + 6)));
-        refs = keepEnds(refs, fits);
+        // a count the user set that one row cannot hold wraps into more rows (the mirror of the vertical legend's columns) while the slot holds them
+        const rowPxAt = largest / scale + REFERENCE_LINE_PX + 2;
+        const rowsHeld = set && sized ? Math.max(1, Math.floor((slotPx - (most ? TITLE_LINE_PX + 4 : 0) - rowPxAt) / rowPxAt) + 1) : 1;
+        perRow = fits;
+        rows = Math.max(1, Math.min(rowsHeld, Math.ceil(refs.length / fits)));
+        refs = keepEnds(refs, fits * rows);
+        perRow = Math.max(1, Math.ceil(refs.length / rows));       // the rows level: 4 and 4, not 6 and 2
     }
     const drawn = { smallest: smallest / scale, largest: largest / scale };
     const noted = scale > 1 && most > 0;
@@ -756,14 +781,20 @@ function sizeLegendRow(model, k, entry, n, th) {
     const lines = titleLines + (noted ? 1 : 0);
     const titleRoom = sized ? (lines ? lines * TITLE_LINE_PX + 4 : 0) / plotPx : titleRoomOf(model, entry, fitted);
     const pitch = Math.max(drawn.largest + 4, widestLabel() + 6);
+    const rowPx = drawn.largest + REFERENCE_LINE_PX + 2;           // the pitch of the rows: the largest dot and a label line
     const count = refs.length;
     // x in units of the pitch, y in px: the row's centres on y = 0, the largest dot's top at the top of the dots' domain
-    const units = Number.isFinite(columnPx) ? Math.max(columnPx / pitch, count) : count;
-    const roomPx = Math.max((entry.height - titleRoom) * plotPx, drawn.largest + REFERENCE_LINE_PX);
+    const units = Number.isFinite(columnPx) ? Math.max(columnPx / pitch, rows > 1 ? perRow : count) : count;
+    // the dots spread evenly over the column's width (each in a cell of `spread` natural pitches, at most two), the row centred once the cap is reached
+    const inRow = rows > 1 ? perRow : count;
+    const spread = Number.isFinite(columnPx) ? Math.max(1, Math.min(2, units / inRow)) : 1;
+    const offset = Number.isFinite(columnPx) ? (units - inRow * spread) / 2 : 0;
+    const spreadX = (j) => offset + (j + 0.5) * spread - 0.5;
+    const roomPx = Math.max((entry.height - titleRoom) * plotPx, drawn.largest + REFERENCE_LINE_PX + (rows - 1) * rowPx);
     const trace = {
         type: 'scatter', mode: 'markers+text', name: 'size legend', hoverinfo: 'skip', showlegend: false,
         xaxis: `x${axisId}`, yaxis: `y${axisId}`,
-        x: refs.map((_, j) => j), y: refs.map(() => 0),
+        x: refs.map((_, j) => spreadX(rows > 1 ? j % perRow : j)), y: refs.map((_, j) => (rows > 1 ? -Math.floor(j / perRow) * rowPx : 0)),
         // the labels are the row's own trace below (on one line under the largest dot); here they are the dots' values
         text: refs.map((v) => (k.hi > k.lo ? fmtV(v) : fmtV(k.lo))), cliponaxis: false,
         marker: { size: refs.map((v) => diameterOf(v, k.lo, k.hi, drawn.smallest, drawn.largest)), color: th.axisColor, opacity: LEGEND_DOT_OPACITY * dotOpacityOf(model), line: model.outline ? { color: model.outline.color, width: model.outline.width } : { width: 0 } }
@@ -773,7 +804,7 @@ function sizeLegendRow(model, k, entry, n, th) {
     // that marker's size, which would leave the labels of a row of growing dots at as many heights)
     const labels = {
         type: 'scatter', mode: 'text', name: 'size legend labels', hoverinfo: 'skip', showlegend: false,
-        xaxis: `x${axisId}`, yaxis: `y${axisId}`, x: trace.x, y: refs.map(() => -drawn.largest / 2 - 2),
+        xaxis: `x${axisId}`, yaxis: `y${axisId}`, x: trace.x, y: trace.y.map((y) => y - drawn.largest / 2 - 2),
         text: trace.text, textposition: 'bottom center', cliponaxis: false
     };
     const axes = {

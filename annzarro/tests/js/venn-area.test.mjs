@@ -414,16 +414,24 @@ test('V2 g. the sets lie where the equal-circle Venn has them, and ellipses leav
     }
 });
 
-test('V2 h. ellipses fit in the budget: the median of the cases that try them under 150 ms of CPU, none over a second', () => {
-    const times = [];
+test('V2 h. the ellipse fit stays in its budget, held as the work it does and not as the time it takes: arrangements per fit, and crossing-scan evaluations per arrangement', () => {
+    // 0.8.3 measured under run-timed: median 77 ms, worst about 293 ms per fit (design-next/venn-area-082.md, 9). Wall time and CPU time both inflate
+    // on a machine at load 40 (shared cores and caches, more for the larger code: a ratio of ellipse to circle arrangements went from 6.5 to 8.9), so
+    // the cost is held as what it is made of, which load cannot move: how many arrangements a fit makes, and how many curve evaluations each makes.
+    const work = [], perArrangement = [];
     for (const name of ['equal', 'lopsided', 'geneSets', 'core']) {
-        const first = cpuMsOnce(() => layoutOf(CASES[name].map((v) => v + 6007))).ms;
-        times.push(first);
-        assert.ok(first < 1000, `${name}: ${first} ms`);
+        const layout = layoutOf(CASES[name].map((v) => v + 6007));
+        work.push(layout.work);
+        perArrangement.push(layout.scans / layout.work);
+        // measured on these counts: 8,600 to 9,700 arrangements per fit; the bound is a quarter above the largest
+        assert.ok(layout.work <= 12500, `${name}: ${layout.work} arrangements`);
     }
-    times.sort((x, y) => x - y);
-    assert.ok(times[Math.floor(times.length / 2)] < 150, `median ${times[Math.floor(times.length / 2)]} ms`);
-    console.log(`# ellipse fit times: ${times.map((t) => t.toFixed(0)).join(', ')} ms`);
+    work.sort((x, y) => x - y);
+    assert.ok((work[1] + work[2]) / 2 <= 11500, `median ${(work[1] + work[2]) / 2} arrangements`);   // measured 9,400
+    perArrangement.sort((x, y) => x - y);
+    // measured up to 145 evaluations per arrangement (three pairs of curves at 72 samples each, with the circle fit's arrangements, which scan nothing, in the mean); four times the samples is about 500
+    assert.ok(perArrangement[perArrangement.length - 1] <= 175, `${perArrangement[perArrangement.length - 1].toFixed(0)} curve evaluations per arrangement`);
+    console.log(`# ellipse fit work: ${work.join(', ')} arrangements; ${perArrangement.map((v) => v.toFixed(0)).join(', ')} curve evaluations each`);
 });
 
 test('V2 i. a plot whose circles already fit, or that no shapes can draw, is drawn exactly as before ellipses: the whole figure equals the one recorded from 8492e2af', () => {

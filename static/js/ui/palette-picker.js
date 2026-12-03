@@ -9,23 +9,10 @@
  */
 import { createStripPicker } from './strip-picker.js';
 import { paletteStrip, isDefaultPalette } from '../utils/palettes.js';
-import { scaleStops, scaleGradient } from '../utils/color-scales.js';
-import { discreteColours } from '../panels/plot-utilities/colors.js';
+import { discreteColours, generateDiscreteColors } from '../panels/plot-utilities/colors.js';
 import { VOCABULARY } from '../utils/vocabulary.js';
 
 const WORDS = VOCABULARY.palette;
-
-/** The width of one color's block in a list, in px: a strip is as long as its palette. */
-// export-unused-ok: the Node test (palette-picker.test.mjs) holds it
-export const STRIP_BLOCK_PX = 5;
-/** One width for every strip (px), instead of one that follows the number of colors: null = follow the count (the operator's open taste question, design 10.5). */
-// export-unused-ok: the Node test (palette-picker.test.mjs) holds it
-export const STRIP_FIXED_PX = null;
-/** The column the strips sit in, left-aligned. */
-// export-unused-ok: the Node test (palette-picker.test.mjs) holds it
-export const STRIP_COLUMN_PX = 100;
-/** The gap between a default's own colors and the generated ones after them. */
-const TAIL_GAP_PX = 2;
 
 /** `linear-gradient` with hard edges: one equal slice per color. */
 // export-unused-ok: the Node test (palette-picker.test.mjs) holds it
@@ -36,18 +23,31 @@ export function blocksGradient(colours) {
     return `linear-gradient(to right, ${stops.join(', ')})`;
 }
 
+/** How many colours a sampled palette's strip is drawn through. */
+const SAMPLES = 17;
+
 /**
- * How wide a strip is in a list, px: its colors at STRIP_BLOCK_PX (and the tail after them), or STRIP_FIXED_PX when set.
- * @param {{count: number, blocks: string[], tail: string[]}} strip
+ * The colours of a palette that has no length of its own (a continuous map or Chroma.js palette sampled into discrete colours, Evenly
+ * spaced hues): the ones the plot draws it with (`generateDiscreteColors`), so the strip is the palette. Null when the name cannot be
+ * sampled (an unknown name, Chroma.js not loaded): the row then has no strip, never an empty box.
+ * @param {string} name
+ * @returns {string[]|null}
  */
 // export-unused-ok: the Node test (palette-picker.test.mjs) holds it
-export function stripWidth(strip) {
-    if (STRIP_FIXED_PX) return STRIP_FIXED_PX;
-    const tail = strip.tail.length ? strip.tail.length * STRIP_BLOCK_PX + TAIL_GAP_PX : 0;
-    return Math.min(STRIP_COLUMN_PX, strip.blocks.length * STRIP_BLOCK_PX + tail);
+export function sampledColours(name) {
+    try {
+        const colours = generateDiscreteColors(SAMPLES, name);
+        return Array.isArray(colours) && colours.length ? colours : null;
+    } catch {
+        return null;
+    }
 }
 
-const HUE_GRADIENT = `linear-gradient(to right, ${[0, 60, 120, 180, 240, 300, 360].map((h) => `hsl(${h}, 70%, 55%)`).join(', ')})`;
+/** `linear-gradient` through `colours`, smooth. */
+// export-unused-ok: the Node test (palette-picker.test.mjs) holds it
+export function smoothGradient(colours) {
+    return colours.length ? `linear-gradient(to right, ${colours.join(', ')})` : '';
+}
 
 function piece(className) {
     const e = document.createElement('i');
@@ -55,43 +55,46 @@ function piece(className) {
     return e;
 }
 
-/** Fill a strip element with an item's strip. `where`: 'button' (flexible width) or 'option' (the list's column). */
-function paintItem(span, item, where) {
+/**
+ * Fill a strip element with an item's strip. Only colors and counts are set here, as custom properties (`--az-strip-n`, `--az-strip-tail`,
+ * `--az-strip-checked`) that static/css/strip-picker.css turns into lengths: the wrapper sets no width, height or border (a static
+ * test holds it to that), so both pickers' strips have one geometry. `where`: 'button' or 'option'.
+ */
+function paintItem(span, item) {
     const s = item.strip;
     span.replaceChildren();
     span.removeAttribute('data-colours');
+    span.removeAttribute('data-stops');
     span.style.backgroundImage = '';
-    span.classList.toggle('az-strip-col', where === 'option');
-    span.classList.toggle('az-strip--blocks', !!s && s.blocks.length > 0);
+    for (const name of ['--az-strip-n', '--az-strip-tail', '--az-strip-checked']) span.style.removeProperty(name);
     if (!s || s.unknown) return;
     if (s.sampled) {
-        const stops = scaleStops(item.value);
-        span.style.backgroundImage = stops ? scaleGradient(stops, false) : (item.value === 'hue' ? HUE_GRADIENT : '');
+        span.style.backgroundImage = smoothGradient(s.stops);
+        span.dataset.stops = s.stops.join('|');          // not a comma: a color may be hsl(h, s%, l%)
         return;
     }
     span.dataset.colours = s.blocks.join(',');
     span.dataset.count = String(s.count);
     span.dataset.checked = String(s.checked);
     const total = s.blocks.length;
+    span.style.setProperty('--az-strip-n', String(total));
     const own = piece('az-strip__blocks');
     own.style.backgroundImage = blocksGradient(s.blocks);
     const wrap = piece('az-strip__run');
     wrap.append(own);
     if (s.checked) {
-        const under = piece('az-strip__checked');
-        under.style.width = `${(s.checked / total) * 100}%`;
-        wrap.append(under);
+        span.style.setProperty('--az-strip-checked', String(s.checked));
+        wrap.append(piece('az-strip__checked'));
     }
-    if (where === 'option') wrap.style.width = `${total * STRIP_BLOCK_PX}px`; else wrap.style.flex = `${total} 1 0`;
     span.append(wrap);
     if (s.tail.length) {
+        span.style.setProperty('--az-strip-tail', String(s.tail.length));
         const tail = piece('az-strip__tail');
         tail.style.backgroundImage = blocksGradient(s.tail);
         tail.dataset.colours = s.tail.join(',');
-        if (where === 'option') tail.style.width = `${s.tail.length * STRIP_BLOCK_PX}px`; else tail.style.flex = `${s.tail.length} 1 0`;
         span.append(tail);
     }
-    if (s.more && where === 'option') {
+    if (s.more) {
         const more = document.createElement('span');
         more.className = 'az-strip__more';
         more.textContent = WORDS.moreText(s.more);
@@ -102,11 +105,12 @@ function paintItem(span, item, where) {
 /** The picker's items from the entries of `paletteOptions`. */
 function itemsOf(entries, colours) {
     return entries.map((e) => {
-        const strip = paletteStrip(e, { colours, stock: discreteColours });
+        const strip = paletteStrip(e, { colours, stock: discreteColours, sample: sampledColours });
         return {
-            value: e.value, name: e.text, group: e.group || '', title: e.title, strip,
+            value: e.value, name: e.text, group: e.group || '', title: e.title, strip, collapsed: !!e.collapsed,
             meta: strip.unknown ? '' : WORDS.countText(strip),
             ariaName: WORDS.optionName(e.text, strip),
+            marked: strip.checked > 0,
             data: { count: String(strip.count), checked: String(strip.checked) }
         };
     });

@@ -273,12 +273,40 @@ def any_browser(request, pw):
     b.close()
 
 
+def _watch(page):
+    """What the page says while it loads, for a failure to explain itself: console errors, page errors, failed requests."""
+    seen = {"console": [], "failed": [], "responses": []}
+    page.on("console", lambda m: seen["console"].append(f"{m.type}: {m.text[:200]}") if m.type in ("error", "warning") else None)
+    page.on("pageerror", lambda e: seen["console"].append(f"pageerror: {str(e)[:200]}"))
+    page.on("requestfailed", lambda r: seen["failed"].append(f"{r.method} {r.url} {r.failure}"))
+    page.on("response", lambda r: seen["responses"].append(f"{r.status} {r.request.method} {r.url.split('/', 3)[-1][:80]}") if "/api/" in r.url or "/admin" in r.url else None)
+    return seen
+
+
+def _explain(page, seen):
+    """The state of an admin page that did not show its section: where it is, what it says, what it logged and asked."""
+    try:
+        state = page.evaluate("""() => ({ url: location.href, ready: document.readyState, hash: location.hash,
+            main: (document.getElementById('admin-main') || {}).innerText, nav: (document.getElementById('admin-nav') || {}).innerText,
+            active: (document.querySelector('#admin-nav .active') || {}).textContent,
+            checklist: (() => { const e = document.getElementById('site-checklist'); if (!e) return null; const r = e.getBoundingClientRect();
+                return { w: r.width, h: r.height, display: getComputedStyle(e).display, visibility: getComputedStyle(e).visibility }; })(),
+            modal: !!document.querySelector('.modal.show'), fonts: document.fonts && document.fonts.status })""")
+    except Exception as exc:                     # the page itself is gone or stuck
+        state = {"evaluate failed": str(exc)[:200]}
+    return f"admin page state: {state}\nconsole: {seen['console'][-8:]}\nfailed requests: {seen['failed'][-8:]}\nresponses: {seen['responses'][-12:]}"
+
+
 def _open_tab(browser, url):
     context = browser.new_context(viewport={"width": 1300, "height": 2200})
     page = context.new_page()
+    seen = _watch(page)
     _sign_in(page, url)
     page.goto(url + "/admin#site")
-    page.wait_for_selector("#site-checklist")
+    try:
+        page.wait_for_selector("#site-checklist")
+    except playwright.TimeoutError as exc:       # the wait is kept as it was: this only says what the page looked like
+        raise AssertionError(f"#site-checklist was not visible in 30 s. {_explain(page, seen)}") from exc
     return context, page
 
 

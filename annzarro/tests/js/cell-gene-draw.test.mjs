@@ -648,15 +648,27 @@ function countedModel(height, settings = {}) {
     return m;
 }
 
-test('a set count of 8 draws 8 in a tall plot; in a short one fewer, both ends kept', () => {
+test('a set count of 8 draws 8 in a tall plot; in a short one it wraps into columns; only where no column fits are there fewer, both ends kept', () => {
     const tall = sizeLegend(D.buildFigure(countedModel(900, { legendCount: 8 }), LIGHT));
     assert.equal(tall.text.length, 8);
     assert.equal(tall.text[0], '0');
     assert.equal(tall.text[7], '1');
+    assert.equal(new Set(tall.x).size, 1, 'one column where they fit');
+    // operator, 2026-12-02: "when vertical, never more than 3 dots are displayed": a short slot holds a few lines, so the dots fill more columns
     const short = sizeLegend(D.buildFigure(countedModel(260, { legendCount: 8 }), LIGHT));
-    assert.ok(short.text.length < 8 && short.text.length >= 2, `${short.text}`);
+    assert.equal(short.text.length, 8, `${short.text}`);
+    assert.ok(new Set(short.x).size > 1, 'in several columns');
     assert.equal(short.text[0], '0');
-    assert.equal(short.text[short.text.length - 1], '1');
+    assert.equal(short.text[7], '1');
+    // the columns fill top to bottom, the first column first
+    assert.ok(short.x.every((x, i) => i === 0 || x >= short.x[i - 1]) && short.y[0] === 0);
+    // a legend column too narrow for a second column gives up dots, both ends kept
+    const narrow = countedModel(260, { legendCount: 8 });
+    narrow.pixels = { width: 300, height: 260 };
+    const few = sizeLegend(D.buildFigure(narrow, LIGHT));
+    assert.ok(few.text.length < 8 && few.text.length >= 2, `${few.text}`);
+    assert.equal(few.text[0], '0');
+    assert.equal(few.text[few.text.length - 1], '1');
     const three = sizeLegend(D.buildFigure(countedModel(900, { legendCount: 3 }), LIGHT));
     assert.deepEqual(three.text, ['0', '0.5', '1']);
 });
@@ -739,4 +751,76 @@ test('a set count with dots larger than their lines draws them 1:N so the count 
     assert.ok(fig.layout.annotations.some((a) => a.name === 'size legend scale'));
     const auto = sizeLegend(D.buildFigure(countedModel(800, { largest: 60 }), LIGHT));
     assert.ok(auto.text.length < 5, 'automatic keeps today\'s rule: two of the largest under the title');
+});
+
+test('Legend layout Columns applies to the size legend too: the dots fill that many columns, top to bottom, inside the legend column', () => {
+    const m = countedModel(900, { legendCount: 6 });
+    m.legendLayout = { columns: 2 };
+    const fig = D.buildFigure(m, LIGHT);
+    const t = sizeLegend(fig);
+    assert.equal(t.text.length, 6);
+    assert.deepEqual([...new Set(t.x)].length, 2);
+    assert.deepEqual(t.y, [0, 1, 2, 0, 1, 2], 'three to a column');
+    const ax = fig.layout[`xaxis${t.xaxis.slice(1)}`];
+    assert.ok(t.x.every((x) => x >= ax.range[0] && x <= ax.range[1]), 'inside the axis');
+    // the widest label of the last column still fits the legend column
+    const pxPerUnit = ((ax.domain[1] - ax.domain[0]) * (900 - 20)) / (ax.range[1] - ax.range[0]);
+    const lastX = t.x.reduce((a, x) => (x > a ? x : a), -Infinity);
+    const widest = t.text.reduce((a, s) => Math.max(a, s.length), 0) * CHAR_EM * (LIGHT.fontSize || 12);
+    assert.ok((lastX - ax.range[0]) * pxPerUnit + 7 + widest <= (ax.range[1] - ax.range[0]) * pxPerUnit + 1, 'the last label fits');
+    // unset: one column, as before
+    const one = sizeLegend(D.buildFigure(countedModel(900, { legendCount: 6 }), LIGHT));
+    assert.equal(new Set(one.x).size, 1);
+});
+
+test('horizontal: a set count that one row of the legend column cannot hold wraps into rows that level out, and keeps every dot while the slot holds the rows', () => {
+    // operator, 2026-12-02: "when horizontal spacing might not be used ideally": dots were dropped where a second row would hold them
+    const wrap = (width, height) => {
+        const m = countedModel(height, { legendOrientation: 'horizontal', legendCount: 8, largest: 24 });
+        m.pixels = { width, height };
+        const fig = D.buildFigure(m, LIGHT);
+        return { fig, t: sizeLegend(fig), labels: fig.data.find((t) => t.name === 'size legend labels') };
+    };
+    const narrow = wrap(700, 700);
+    assert.equal(narrow.t.text.length, 8, `${narrow.t.text}`);
+    assert.deepEqual([...new Set(narrow.t.y)].length, 2, 'two rows');
+    assert.deepEqual(narrow.t.x.slice(0, 4), narrow.t.x.slice(4), 'four and four: the rows share their columns');
+    assert.ok(narrow.t.x.slice(0, 4).every((x, i, a) => i === 0 || x > a[i - 1]), 'left to right, the first row first');
+    assert.deepEqual(narrow.labels.x, narrow.t.x);
+    assert.ok(narrow.labels.y.every((y, i) => y < narrow.t.y[i]), 'each label under its dot');
+    const ay = narrow.fig.layout[`yaxis${narrow.t.yaxis.slice(1)}`];
+    assert.ok(narrow.labels.y.every((y) => y >= ay.range[0]), 'the last row is inside the slot');
+    // a column that holds the row keeps it one row; a slot too short for a second row keeps the old behaviour (fewer dots)
+    assert.equal(new Set(wrap(900, 700).t.y).size, 1);
+    const short = wrap(500, 400);
+    assert.ok(short.t.text.length < 8 && short.t.text.length >= 2);
+    assert.equal(short.t.text[0], '0');
+    assert.equal(short.t.text[short.t.text.length - 1], '1');
+});
+
+test('horizontal: the dots spread evenly over the column, the pitch at most twice the natural one, the row centred once capped, labels under their dots', () => {
+    // operator, 2026-12-02: a left-aligned row left about 40% of a wide column empty
+    const at = (width, count) => {
+        const m = countedModel(700, { legendOrientation: 'horizontal', legendCount: count, largest: 24 });
+        m.pixels = { width, height: 700 };
+        const fig = D.buildFigure(m, LIGHT);
+        const t = sizeLegend(fig);
+        const ax = fig.layout[`xaxis${t.xaxis.slice(1)}`];
+        const pxPerUnit = ((ax.domain[1] - ax.domain[0]) * (width - 20)) / (ax.range[1] - ax.range[0]);
+        return { t, ax, pxPerUnit, labels: fig.data.find((d) => d.name === 'size legend labels') };
+    };
+    // 8 dots in a column that holds them with about 40% to spare: spread over the column (cells of equal width, the first and last half a cell from its edges)
+    const wide = at(900, 8);
+    const gaps = wide.t.x.slice(1).map((x, i) => x - wide.t.x[i]);
+    assert.ok(gaps.every((g) => Math.abs(g - gaps[0]) < 1e-9), 'even');
+    const natural = Math.max(24 + 4, 0);                                    // the largest dot plus 4 px
+    assert.ok(gaps[0] * wide.pxPerUnit > natural * 1.2, `spread: ${gaps[0] * wide.pxPerUnit} px against ${natural}`);
+    assert.ok(gaps[0] <= 2 + 1e-9, 'at most twice the natural pitch');
+    // 3 dots in a wide column: capped at 2x and centred, not flung apart
+    const few = at(1400, 3);
+    const g = few.t.x[1] - few.t.x[0];
+    assert.ok(Math.abs(g - 2) < 1e-9, `capped at 2 natural pitches, got ${g}`);
+    const left = few.t.x[0] - few.ax.range[0], right = few.ax.range[1] - few.t.x[2];
+    assert.ok(Math.abs(left - right) < 1e-9, `centred: ${left} / ${right}`);
+    assert.deepEqual(few.labels.x, few.t.x, 'labels under their dots');
 });

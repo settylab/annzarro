@@ -18,6 +18,7 @@
  *   labels?: boolean            the category axis's tick labels (Plot Options' Gene or Group labels), true when absent
  *   sectionTitles?: boolean     the sections' titles over their runs, true when absent
  *   valueRange?: { min?, max? } the value axis's range (Values ▾ Min and Max; absent ends are the data's)
+ *   valueScale?: 'log' a logarithmic value axis (a Box only, and only when every value is above 0: `lowestOf(items)`); anything else is linear
  *   legendLayout?, pixels?: {width, height}, gap?: number }
  * ```
  * `colour` is the box's own color (Group, over genes: its group's); without one the box takes `box.color`. `values` (with `names`)
@@ -110,6 +111,14 @@ function runsOf(items, pos) {
         else runs.push({ key, title: item.section ? item.section.title || '' : '', from: pos[i], to: pos[i] });
     });
     return runs.some((run) => run.title) ? runs : [];
+}
+
+/** The lowest value of any box (its record's minimum, outliers included), or null with no value: what a log axis needs above 0. */
+// export-unused-ok: the panel's Values pop-over gives the reason a log scale is off (options.js)
+export function lowestOf(items) {
+    let lo = Infinity;
+    for (const item of items || []) if (item.record && item.record.n > 0 && item.record.min < lo) lo = item.record.min;
+    return Number.isFinite(lo) ? lo : null;
 }
 
 /** The finished violin of a record, or null: the outline as `[x offset, value]` pairs around the center, the greatest half width 0.5. */
@@ -245,13 +254,17 @@ export function boxFigure(model, theme) {
     };
     // Values ▾ Min and Max set the axis; a value outside is clipped by it, not removed from its box (an end left out is the data's)
     const fixed = model.valueRange || {};
+    const lowest = lowestOf(items);
+    const log = model.valueScale === 'log' && !violin && lowest !== null && lowest > 0;
+    if (log) value.type = 'log';
     if (Number.isFinite(fixed.min) || Number.isFinite(fixed.max)) {
         let lo = Infinity;
         let hi = -Infinity;
         for (const r of records) if (r && r.n > 0) { lo = Math.min(lo, r.min); hi = Math.max(hi, r.max); }
-        const a = Number.isFinite(fixed.min) ? fixed.min : lo;
-        const b = Number.isFinite(fixed.max) ? fixed.max : hi;
-        if (Number.isFinite(a) && Number.isFinite(b)) { value.range = [a, b]; value.autorange = false; }
+        // a log axis cannot start at or below 0: its Min is the data's then
+        const a = Number.isFinite(fixed.min) && (!log || fixed.min > 0) ? fixed.min : lo;
+        const b = Number.isFinite(fixed.max) && (!log || fixed.max > 0) ? fixed.max : hi;
+        if (Number.isFinite(a) && Number.isFinite(b)) { value.range = log ? [Math.log10(a), Math.log10(b)] : [a, b]; value.autorange = false; }
     }
     const layout = {
         paper_bgcolor: th.bgColor, plot_bgcolor: th.bgColor, showlegend: false, hovermode: 'closest', barmode: 'overlay',

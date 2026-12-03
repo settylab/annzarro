@@ -84,8 +84,9 @@ area, so it looks as dense as the screen. In a 2D plot it also follows the zoom:
 pan has settled, the count is the points inside the view, so a close view of a dense
 region gets larger, more opaque points; Reset axes (or a double click) goes back to the
 value for every point drawn. In a 3D plot the automatic size follows the area as in 2D, and the automatic opacity is always 1: below 1,
-Plotly draws 3D points out of depth order (far points over near ones). An opacity you choose is
-kept in 3D as well; its tooltip warns about the drawing order. Moving a slider or typing a value
+overlapping 3D points blend in drawing order, not by depth, so a far group can show over a near one after you rotate
+the plot. Opacity 1 is recommended for dense 3D clouds. This is a limit of the way Plotly.js draws translucent 3D points;
+AnnZarro does not re-sort them. An opacity you choose is kept in 3D as well; its tooltip says the same. Moving a slider or typing a value
 sets it; it then stays
 as set, in saved panel sets and links too. The **auto** button beside each box is highlighted
 while its value is automatic; click it to make that value automatic again.
@@ -271,14 +272,16 @@ missing is therefore still numerical.
   colors** (uses `uns/<key>_colors`, as scanpy writes them, when the dataset stores enough of them), otherwise
   **Default colors** (the colour-blind-safe Okabe-Ito colours first, the same in every plot), a **Colorblind-safe**
   group (Tol bright, vibrant and muted), and under **More palettes** **Classic** (the default colours before
-  0.8.3), **Evenly spaced hues**, discrete palettes (Accent, Dark2, Paired, Pastel1, Pastel2, Set1,
+  0.8.3) and the discrete palettes (Accent, Dark2, Paired, Pastel1, Pastel2, Set1,
   Set2, Set3, tab10, tab20, tab20b, tab20c, RetroMetro, DutchField, RiverNights, SpringPastels,
-  Tableau10, Plotly), continuous palettes sampled into discrete colours (89 maps from Blues to winter,
-  among them RdBu and viridis) and the ColorBrewer palettes (prefixed `chroma:`). The menu draws every palette as a strip
-  of its colours, one block each, as long as the palette is; its number of colours is at the right, and the
-  colour-blind-checked colours are underlined (the first 10 of the default colours, every colour of the Colorblind-safe
-  palettes). Dataset colors and Grouping colors show the colours the plot uses. The keys are those of the colour map menu: arrows,
-  Home, End, type-ahead, Enter to choose and Escape to close. Click a legend entry to hide that
+  Tableau10, Plotly). The last group, **From a color map**, is closed until you open it (Enter, Space or a click on its
+  heading, which shows how many there are): **Evenly spaced hues** and the continuous colour maps sampled into discrete colours (among them
+  RdBu and viridis), each drawn as a gradient of the colours the plot would use; it opens by itself when your current palette is one of them,
+  and a link that stores one still draws it. Every row is the same as in the colour map menu: a 12 pixel strip in a 100 pixel
+  column, then the name, then one fact on the right (the number of colours of a palette, which is the strip's length at 5 pixels a colour, or
+  `any` for one sampled from a map). The colour-blind-checked colours are underlined (the first 10 of the default colours, every colour
+  of the Colorblind-safe palettes), and the menu says so at its foot only when a row has the underline. Dataset colors and Grouping colors show
+  the colours the plot uses. The keys are the colour map menu's: arrows, Home, End, type-ahead over the open rows, Enter to choose and Escape to close. Click a legend entry to hide that
   category; double-click it to show only that category.
 - **Numerical**: a colour bar and the colour-map and range controls of {doc}`colour-scales`.
 

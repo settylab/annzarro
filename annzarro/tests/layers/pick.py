@@ -352,7 +352,31 @@ def pick_prefix(tests, budget, weights=None, open_cost=None, pins=None, excluded
             break
         state.add(pk_.id, None)
         state.picked[pk_.id][0] = pk_.reason
-    return _result(tests, w, state, budget, excluded)
+    result = _result(tests, w, state, budget, excluded)
+    # where the coverage-first part of the sequence ends: a budget below this never reaches the fill (the "cliff")
+    end, running = 0.0, 0.0
+    for pk_ in full.picks:
+        running += pk_.seconds
+        if pk_.reason != REASON_FILL:
+            end = running
+    result.greedy_end_seconds = end
+    return result
+
+
+CLIFF_MARGIN = 1.05
+
+
+def cliff_problem(result, margin=CLIFF_MARGIN):
+    """A message when ``result.budget`` is within ``margin`` above (or below) where the greedy part completes, else None.
+    A small change of durations moves that point, and just below it the fill does not start at all (1,000 planned s picked
+    1,285 Python tests where 1,010 picked 3,380, 2026-12-02), so a budget must sit at least ``margin`` above it."""
+    end = getattr(result, "greedy_end_seconds", None)
+    if end is None or result.budget >= end * margin:
+        return None
+    safe = int(math.ceil(end * margin / 10.0) * 10)
+    return ("budget %.0f s is below %.0f%% of where the greedy part completes (%.0f s): the fill would start barely or not at "
+            "all, and a small change of durations would move the plan across that cliff. Safe budgets: %d s or more "
+            "(%d s, %d s, %d s)" % (result.budget, margin * 100, end, safe, safe + 50, safe + 100, safe + 200))
 
 
 class Result(object):

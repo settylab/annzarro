@@ -186,3 +186,21 @@ def test_a_link_with_the_three_keys_opens_with_the_same_legend(page, served):
     set_here = _legend(page)
     _open_plot(page, served, legend={"sizeCount": 4, "sizeSpacing": "area", "sizeOrientation": "horizontal"})
     assert _legend(page) == set_here
+
+
+def test_a_set_count_that_one_column_cannot_hold_wraps_into_columns_and_Columns_applies(page, served):
+    """Operator, 2026-12-02: "when vertical, never more than 3 dots are displayed. Multi column is not used": a set count is drawn
+    in full, in columns when the slot is short, and Legend layout's Columns is enabled for the size legend and lays it out."""
+    _open_plot(page, served)
+    _open_options(page)
+    box = _option("sizeCount")
+    page.wait_for_selector(box)
+    page.fill(box, "10")
+    page.press(box, "Tab")
+    until(page, "(s) => document.querySelector(s + ' .cgene-plot').data.find(d => d.name === 'size legend').text.length === 10", TP)
+    drawn = page.evaluate("(s) => { const t = document.querySelector(s + ' .cgene-plot').data.find(d => d.name === 'size legend'); return { x: [...t.x], y: [...t.y] }; }", TP)
+    assert len(set(drawn["x"])) > 1, "10 dots do not fit one column of the slot: they wrap into columns"
+    # Columns of Legend layout is on for the size legend (there is no strip legend in this plot) and sets the columns of a count that fits
+    cols = _option("legendColumns")
+    page.wait_for_selector(cols, state="attached")
+    assert page.is_enabled(cols), "Columns acts on the size legend"

@@ -28,7 +28,7 @@ function acts(c, field) {
     const needs = NEEDS[field.id] || {};
     const withNeeds = patchOf(c.kind, needs, c.base);
     const reference = serialize(c.build(withNeeds));
-    const probe = serialize(c.build(patchOf(c.kind, { [field.id]: altValue(field, c.kind, withNeeds) }, withNeeds)));
+    const probe = serialize(c.build(patchOf(c.kind, { [field.id]: altValue(field, c.kind, withNeeds, c.env) }, withNeeds)));
     return probe !== reference;
 }
 
@@ -63,4 +63,13 @@ test('every DEAD line names a case and a field the case shows', () => {
         assert.ok(c, `unknown case ${d.group}`);
         assert.ok(shownFields(c).map((f) => f.id).includes(d.field), `${d.group}: ${d.field} is not shown there`);
     }
+});
+
+test('Tick marks, unticked, switches the ticks off in a 3D plot stored over the cap and drawn flat (and unset leaves them on)', () => {
+    const c = CASES.find((x) => x.id === 'cell-gene-heatmap-over-the-cap');
+    const field = shownFields(c).find((f) => f.id === 'tickMarks');
+    assert.ok(field, 'the box shows Tick marks there');
+    const ticksOf = (cfg) => c.build(cfg).layout.xaxis.ticks;
+    assert.equal(ticksOf(c.base), undefined, 'unset: the flat fallback keeps the ticks it draws');
+    assert.equal(ticksOf(patchOf(c.kind, { tickMarks: false }, c.base)), '', 'unticked: none');
 });

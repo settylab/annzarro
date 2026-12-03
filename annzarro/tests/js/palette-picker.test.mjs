@@ -1,14 +1,13 @@
 /**
- * The palette picker's pure parts (static/js/ui/palette-picker.js): the hard-edged gradient of a strip and the strip's
- * length (5 px a color, or one width when STRIP_FIXED_PX is set). The listbox is checked in the browser (test_palette_picker.py).
+ * The palette picker's pure parts (static/js/ui/palette-picker.js): the hard-edged gradient of a strip. The strip's length (5 px a
+ * color) is CSS now (static/css/strip-picker.css), read from the page in test_palette_picker.py. The listbox is checked in the browser (test_palette_picker.py).
  *
  * Run:  node --test annzarro/tests/js/palette-picker.test.mjs
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-const { blocksGradient, stripWidth, STRIP_BLOCK_PX, STRIP_FIXED_PX, STRIP_COLUMN_PX } = await import('../../../static/js/ui/palette-picker.js');
-const { paletteStrip, paletteOptions } = await import('../../../static/js/utils/palettes.js');
+const { blocksGradient, smoothGradient, sampledColours } = await import('../../../static/js/ui/palette-picker.js');
 
 test('a strip is one gradient with doubled stops: hard edges, equal slices', () => {
     assert.equal(blocksGradient(['#111111', '#222222']), 'linear-gradient(to right, #111111 0%, #111111 50%, #222222 50%, #222222 100%)');
@@ -18,14 +17,30 @@ test('a strip is one gradient with doubled stops: hard edges, equal slices', () 
     assert.ok(four.includes('#222222 50%, #222222 75%'));
 });
 
-test('a strip is as long as its palette: 5 px a color, the default with its tail and gap, at most the 100 px column', () => {
-    assert.equal(STRIP_FIXED_PX, null, 'the strip length follows the number of colors (the recommended form of design 10.5)');
-    assert.equal(STRIP_BLOCK_PX, 5);
-    const entries = paletteOptions({ first: 'default', firstValue: '' });
-    const width = (id) => stripWidth(paletteStrip(entries.find((e) => e.value === id)));
-    assert.equal(width('tol-bright'), 30);
-    assert.equal(width('tol-muted'), 45);
-    assert.equal(width('classic'), 100);
-    assert.equal(width(''), 13 * 5 + 4 * 5 + 2);       // the default: 13 colors, a 2 px gap, the 4 generated ones
-    assert.ok(width('') <= STRIP_COLUMN_PX);
+test('a continuous map and Evenly spaced hues are drawn through the 17 colours the plot samples them into', async () => {
+    const { generateDiscreteColors } = await import('../../../static/js/panels/plot-utilities/colors.js');
+    for (const name of ['viridis', 'BrBG', 'Spectral', 'plasma', 'hue']) {
+        const colours = sampledColours(name);
+        assert.equal(colours.length, 17, name);
+        assert.ok(new Set(colours).size > 8, `${name} changes along its length`);
+        assert.deepEqual(colours, generateDiscreteColors(17, name));
+    }
+    assert.equal(sampledColours('not-a-palette'), null, 'a name that throws has no colours');
+    assert.equal(sampledColours('chroma:OrRd'), null, 'without Chroma.js loaded (Node) a Chroma palette cannot be sampled; the page has it');
+    assert.equal(smoothGradient(['#000000', '#ffffff']), 'linear-gradient(to right, #000000, #ffffff)');
+    assert.equal(smoothGradient([]), '');
+});
+
+test('every entry a Cell Plot palette menu can list has blocks or stops', async () => {
+    const { listAvailableColormaps, discreteColours } = await import('../../../static/js/panels/plot-utilities/colors.js');
+    const { paletteStrip, paletteOptions } = await import('../../../static/js/utils/palettes.js');
+    const lists = listAvailableColormaps();
+    for (const first of ['dataset', 'grouping', 'default']) {
+        const entries = paletteOptions({ first, firstValue: 'uns', hue: true, discrete: lists['Discrete Palettes'], continuous: lists['Continuous Palettes'], chroma: lists['Chroma Palettes'] });
+        const colours = ['#112233', '#445566'];
+        for (const e of entries) {
+            const s = paletteStrip(e, { colours, stock: discreteColours, sample: sampledColours });
+            assert.ok(s.blocks.length || s.stops.length, `${first}: ${e.value} has no strip`);
+        }
+    }
 });

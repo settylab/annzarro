@@ -110,6 +110,10 @@ export function intersectionArea(circles) {
 }
 
 const TAU = 2 * Math.PI;
+/** How many arrangements have been made: the fit's unit of work, which a layout reports (`work`) so a test can bound its cost without a clock. */
+let arranged = 0;
+/** How many times a curve was evaluated against another's equation while looking for crossings (the other unit of work: what one arrangement costs). */
+let scanned = 0;
 
 /** A circle `{x, y, r}` or an ellipse `{x, y, a, b, phi}` (semi-axes along and across the direction `phi`) as one shape with its rotation worked out. */
 function shapeOf(c) {
@@ -152,7 +156,7 @@ function crossingsOf(si, sj) {
     if (si.round && sj.round) return crossings(si, sj).map((p) => Math.atan2(p.y - si.y, p.x - si.x));
     const N = 72, step = TAU / N;
     const g = new Array(N);
-    const f = (t) => { const p = pointAt(si, t); return implicit(sj, p.x, p.y); };
+    const f = (t) => { scanned++; const p = pointAt(si, t); return implicit(sj, p.x, p.y); };
     for (let n = 0; n < N; n++) g[n] = f(n * step);
     const root = (t0, t1, g0) => {
         for (let n = 0; n < 60; n++) {
@@ -190,6 +194,7 @@ function crossingsOf(si, sj) {
  */
 // export-unused-ok: the layout's tests hold the arrangement's areas against a count of grid points
 export function arrange(circles) {
+    arranged++;
     const k = circles.length, all = (1 << k) - 1;
     const shapes = circles.map(shapeOf);
     const areas = new Array(all + 1).fill(0);
@@ -635,7 +640,9 @@ export function eulerLayout(k, count) {
     const counts = Array.from({ length: all + 1 }, (_, c) => (c ? Math.max(0, count(c) || 0) : 0));
     const key = `${k}:${counts.join(',')}`;
     if (memo.has(key)) return memo.get(key);
+    const before = arranged, scansBefore = scanned;
     const out = layoutOf(k, counts);
+    if (out) { out.work = arranged - before; out.scans = scanned - scansBefore; }
     if (memo.size > 128) memo.clear();
     memo.set(key, out);
     return out;
