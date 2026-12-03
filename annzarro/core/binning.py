@@ -498,18 +498,26 @@ def _exact_quantiles(values: Callable[[], Iterable[np.ndarray]], n: int, vmin: f
     cumulative counts name the bucket of each wanted rank, and only those buckets' values are collected and
     sorted. A bucket of more than SELECT_COLLECT_CAP values is split again the same way.
     """
-    virtual = (n - 1) * qs                      # numpy: get_virtual_index for 'linear'
+    prev, nxt, gamma = quantile_ranks(n, qs)
+    ranks = np.unique(np.concatenate((prev, nxt)))
+    got = _select(values, ranks, n, vmin, vmax, 0)
+    return quantile_lerp(got[np.searchsorted(ranks, prev)], got[np.searchsorted(ranks, nxt)], gamma)
+
+
+def quantile_ranks(n: int, qs: np.ndarray) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """``(prev, next, gamma)`` of ``numpy.quantile``'s linear method for ``n`` values: the order statistics each
+    quantile needs (``next`` clipped to ``n - 1``) and the weight between them, as numpy computes them."""
+    virtual = (n - 1) * np.asarray(qs, dtype=np.float64)   # numpy: get_virtual_index for 'linear'
     prev = np.floor(virtual).astype(np.int64)
-    gamma_base = virtual
     over = virtual >= n - 1
     prev = np.where(over, n - 1, prev)
     nxt = np.where(over, n - 1, prev + 1)
-    gamma = gamma_base - prev                   # numpy computes gamma after the clip
-    ranks = np.unique(np.concatenate((prev, nxt)))
-    got = _select(values, ranks, n, vmin, vmax, 0)
-    a = got[np.searchsorted(ranks, prev)]
-    bb = got[np.searchsorted(ranks, nxt)]
-    # numpy's _lerp
+    gamma = virtual - prev                      # numpy computes gamma after the clip
+    return prev, nxt, gamma
+
+
+def quantile_lerp(a: np.ndarray, bb: np.ndarray, gamma: np.ndarray) -> np.ndarray:
+    """numpy's ``_lerp`` of the order statistics ``a`` and ``bb`` (its ``gamma >= 0.5`` form included), bit for bit."""
     diff = bb - a
     out = a + diff * gamma
     upper = gamma >= 0.5

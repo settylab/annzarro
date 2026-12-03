@@ -456,11 +456,13 @@ Nothing is cached or kept: the server holds a score only while it computes it.
 ## Cell groups
 
 `POST /data/cell_groups?dataset_path=` puts the cells shown into groups and, per group, counts and summarises genes,
-scores and per-cell columns. One route serves three shapes: `grouping` (the groups of a list of partitionings, one
-code per cell, moments per group), `grid` (the dense counts of a count plot) and `genes` (the moments of every gene
-over one group of cells, {ref}`http-cell-groups-genes`). The dataset is in the query, as on
+scores and per-cell columns. One route serves four shapes: `grouping` (the groups of a list of partitionings, one
+code per cell, moments per group), `grid` (the dense counts of a count plot), `genes` (the moments of every gene
+over one group of cells, {ref}`http-cell-groups-genes`) and `boxes` (a box summary of each gene or score over the
+cells shown, {ref}`http-cell-groups-boxes`). The dataset is in the query, as on
 every data route; the JSON body is `{shape, partitionings, sets, subset, small, features, measures, want, mode,
-density, estimate_only, confirm}` (and, for `genes`, `group`, `member`, `layer` and `thresholds`). A field the shape does not take is `400 unknown_field`, a field no shape takes
+density, estimate_only, confirm}` (and, for `genes`, `group`, `member`, `layer` and `thresholds`; for `boxes`, `over`,
+`bins`, `extremes` and `whisker`). A field the shape does not take is `400 unknown_field`, a field no shape takes
 `400 bad_request`.
 
 Like the score route it has the access gate, the CSRF check, the 16 MB body limit (`413 request_too_large`),
@@ -690,6 +692,45 @@ is applied once the grouping has been resolved and kept: a request that needs as
 limit, estimate}` and no block. The tiers are the others': above 60 s `409 confirmation_required`, above 10 minutes
 `413 groups_too_expensive`, whose message suggests a subset (at 100 million cells only a group stored together in a
 CSR matrix is cheap).
+
+(http-cell-groups-boxes)=
+### The boxes shape
+
+`shape: "boxes"` gives the Cell-Gene Plot's "Gene, over cells" box of each gene or score: one record over every cell
+shown with a finite value, nothing sampled.
+
+```json
+{"shape": "boxes", "over": "cells",
+ "features": [{"id": "f0", "kind": "gene", "name": "CD3E", "layer": "X"},
+              {"id": "f1", "kind": "gene", "name": "CD4", "layer": "X", "transform": "zscore", "clip": 10},
+              {"id": "f2", "kind": "score", "recipe": {"genes": ["CD3E", "CD3D"]}, "column": "mean", "layer": "X"}],
+ "subset": "<spec>", "bins": 256, "extremes": 20, "whisker": 1.5}
+```
+
+`features` are the grouping shape's (a threshold, if given, is not used). `over` is `cells` (the default), `bins` 16 to
+1,024 (256), `extremes` 0 to 100 (20) and `whisker` a positive number (1.5); anything else is `400 bad_request`. The
+stream is a grouping's without `codes`: `start`, `progress` (stage `features`), then
+
+```json
+{"type": "result", "version": 1, "shape": "boxes", "n_shown": 1200,
+ "features": [{"id": "f0", "status": "ok"}, {"id": "f9", "status": "missing"}],
+ "stats": ["n", "n_no_value", "n_zero", "min", "lower", "q1", "median", "q3", "upper", "max", "mean", "sd", "n_below", "n_above"],
+ "bins": 256, "extremes": 20,
+ "blocks": [{"name": "box_stats", "dtype": "float64", "shape": [2, 14]},
+            {"name": "box_hist", "dtype": "float64", "shape": [2, 256]},
+            {"name": "box_extremes", "dtype": "float64", "shape": [2, 2, 20]}]}
+```
+
+and the three blocks. Over the cells shown whose value is finite (a z-scored gene's value is its z-score): `n`,
+`n_no_value` (the cells without one), `n_zero` (exactly 0); the quartiles are `numpy.quantile`'s linear method, bit for
+bit, a sparse gene's unstored cells counted as zeros; `lower` and `upper` are the whisker ends as
+`matplotlib.cbook.boxplot_stats` makes them (the most extreme value within `whisker` times the IQR of the box, never
+inside it) and `n_below`, `n_above` count the values beyond them; `mean` and `sd` (population SD). `box_hist` holds
+`numpy.histogram(values, bins, range=(min, max))`'s counts, `box_extremes[f, 0]` the lowest values ascending and
+`[f, 1]` the highest descending, NaN where a box has fewer. A feature that is `missing` (no such gene), `constant` (a
+z-scored gene with no spread) or `no_score` has `n` 0, every cell shown in `n_no_value`, and NaN elsewhere. The
+estimate is the moments' reads plus the box passes (`box_values` values, `box_seconds`), with the same tiers and
+Try anyway as a grouping.
 
 (http-matrix-kind)=
 ### What an input looks like
