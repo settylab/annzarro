@@ -175,3 +175,16 @@ def test_a_reorder_shows_in_the_legend_at_once_and_the_drawing_order_follows_in_
     assert points[-1] == sorted(TYPES, reverse=True)[0], "the grouping's top group is drawn last (on top)"
     live = page.evaluate(SIG_JS, C)
     assert _fresh(page, large_served, order={"by": "name", "reverse": True}) == live
+
+
+def test_opening_a_large_plot_coloured_by_a_grouping_draws_once_in_its_colours(page, large_served):
+    """A large plot coloured by a grouping that is still being computed waits for its groups and draws once, coloured
+    (0.8.3: at 95.6M cells it drew every cell in grey first, 957 traces and 2.1 s, then all again in colour, 1,037 traces and
+    2.5 s, and the GPU work of both was still queued when the first edit came)."""
+    lines = []
+    page.on("console", lambda m: lines.append(m.text) if m.text.startswith("Large cell plot:") else None)
+    _open_large(page, large_served)
+    waits.expect_stays(lambda: _draws(page) == 1, "one full draw at open", page=page, seconds=1.5)
+    assert len(lines) == 1, lines
+    traces = page.evaluate("(t) => document.querySelector(t + ' .js-plotly-plot').data.filter((d) => d.showlegend !== false && d.legendgroup).map((d) => d.name)", C)
+    assert sorted(traces) == sorted(TYPES), "the one draw is the coloured one"

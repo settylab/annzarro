@@ -537,7 +537,9 @@ function loadGroupSeries(setting, { host, role, expected, unit = 'cells', large 
         }
         return series;
     }
-    rec.drawnKey = null;
+    // a large plot that has drawn nothing waits for its groups (loadLargeForPlot): its load draws them when they come, so the
+    // change that brings them is not a reason to draw again (a drawn key of null would make it one: host-binding.js changed)
+    if (!large || rec.drawnKey !== undefined) rec.drawnKey = null;
     rec.drawnKind = coverageKindOf(snap);
     const ctx = { role: roleWord(role), sharers: rec.handle.sharers() };
     const notice = describeGrouping(withFigures(snap), ctx) || describeGrouping({ ...snap, state: 'estimating' }, ctx);
@@ -577,7 +579,9 @@ function loadForPlot(setting, { host, role, expected, unit, signal }) {
  */
 function loadLargeForPlot(setting, { host, role, expected, unit = 'cells', signal }) {
     if (unit === 'genes') return notCells(setting, role, unit, expected);
-    return binding().loadWhenReady((quiet) => loadGroupSeries(setting, { host, role, expected, unit, large: true, quiet }), { host, role }, signal);
+    // a large plot waits for its groups: drawing every cell uncoloured first is a whole draw of its own (957 traces and 2.1 s at
+    // 95.6M cells, before the coloured one), and the GPU still has both to do when the first edit comes
+    return binding().loadWhenReady((quiet) => loadGroupSeries(setting, { host, role, expected, unit, large: true, quiet }), { host, role, wait: true }, signal);
 }
 
 // ---------------------------------------------------------------------------------------------- actions
