@@ -73,13 +73,13 @@ const { exportSettings } = await import('../../../static/js/panels/plot-utilitie
 const { fieldOf, writeField, readField, resolveStyle } = await import('./helpers/plot-figures.mjs');
 await import('../../../static/js/panels/plot-utilities/aesthetics-kinds.js');
 
-test('exportOptions and exportSettings carry transparent: only an explicit true, absent or false is false', () => {
+test('exportOptions and exportSettings carry transparent: only an explicit true is on; otherwise the key is not there', () => {
     assert.equal(exportOptions({ exportTransparent: true }).transparent, true);
-    for (const off of [{}, { exportTransparent: false }, { exportTransparent: 'yes' }, null, undefined]) assert.equal(exportOptions(off).transparent, false, JSON.stringify(off));
+    for (const off of [{}, { exportTransparent: false }, { exportTransparent: 'yes' }, null, undefined]) assert.equal('transparent' in exportOptions(off), false, JSON.stringify(off));
     assert.equal(exportSettings({ exportTransparent: true }).exportTransparent, true);
     assert.equal(exportSettings({}).exportTransparent, false);
     // the other options are as they were
-    assert.deepEqual({ ...exportOptions({}), transparent: undefined }, { width: 1200, height: 800, scale: 2, transparent: undefined });
+    assert.deepEqual(exportOptions({}), { width: 1200, height: 800, scale: 2 });
 });
 
 test('the option travels with the look and a preset leaves it alone', () => {

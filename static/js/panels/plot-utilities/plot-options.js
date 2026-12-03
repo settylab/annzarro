@@ -346,6 +346,7 @@ export function exportOptions(settings) {
     width: s.exportWidth || EXPORT_DEFAULTS.width,
     height: s.exportHeight || EXPORT_DEFAULTS.height,
     scale: s.scaleExport === false ? 1 : EXPORT_DEFAULTS.scale,
-    transparent: s.exportTransparent === true
+    // only when ticked: an untouched panel's options are what they always were
+    ...(s.exportTransparent === true ? { transparent: true } : {})
   };
 }
