@@ -685,3 +685,19 @@ test('a grouping input over its axis limit is sent the groups it has turned off;
     assert.notEqual(over.key, none.key, 'another off set over the limit is another request, for it can lift the refusal');
     assert.equal(under.key, M.planGrid(config, ctx(150, [])).key, 'under the limit the off set is no part of the key');
 });
+
+test('the plan of a config follows the structure of the dataset: the same config, once the structure has arrived, is planned again', () => {
+    const config = M.normalizeCountPlot({ version: 1, mode: 'bar', x: { source: { type: 'obs', key: 'cell_type' } } }).config;
+    let structure = null;                        // none yet: the number of levels of the column is not known
+    const page = { isNumeric: () => false, levelCount: () => (structure ? structure.levels : null), structure: () => structure };
+    const shape = M.gridShape(page);
+    const resolved = { recipe: config, upstream: new Map(), hashes: new Map() };
+    const ctx = { hashOf: () => undefined };
+    const before = shape.hash(resolved, ctx);
+    assert.deepEqual(shape.need(resolved, {}, ctx, before).recipe.request.partitionings.length, 1, 'ready: the engine counts and refuses');
+    structure = { levels: 300 };                 // arrives later: over the 200 of a bar
+    assert.equal(shape.need(resolved, {}, ctx, before).none.reason, 'too_many_levels');
+    assert.notEqual(shape.hash(resolved, ctx), before, 'the refusal is not the ready plan\'s key');
+    structure = { levels: 12 };                  // another dataset's structure
+    assert.ok(shape.need(resolved, {}, ctx, before).recipe, 'ready again');
+});

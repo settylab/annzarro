@@ -741,15 +741,22 @@ function gridKey(request, partitionings, members, ctx) {
  * The count plot as a source of groups (utils/group-sources.js): its stored config, the sources it reads (which may
  * be other panels), its key and what it asks the group store for. A plan that is not ready (no input, a mode it
  * cannot draw, a limit broken) asks nothing, and is the handle's state.
- * @param {{isNumeric: Function, levelCount: Function, memberFor?: Function}} page - what planGrid asks of the page
+ * @param {{isNumeric: Function, levelCount: Function, memberFor?: Function, structure?: () => *}} page - what planGrid asks of the page;
+ *   `structure` gives the dataset's structure as the page holds it (an object that is another one when it arrives or changes), which a plan is
+ *   kept against
  */
 // export-unused-ok: C2a gives the page's group sources a count plot
 export function gridShape(page) {
-    /** @type {WeakMap<Object, Object>} resolved config -> its plan */
+    /** @type {WeakMap<Object, {structure: *, plan: Object}>} resolved config -> its plan, with the structure it was planned against */
     const plans = new WeakMap();
     const planOf = (resolved, ctx) => {
-        let plan = plans.get(resolved);
-        if (!plan) plans.set(resolved, plan = planGrid(resolved.recipe, { ...page, ...ctx }));
+        // what a plan reads of the dataset (which columns are numbers, how many levels one has) is its structure's: a structure that
+        // arrives later, or another dataset's, is another plan for the same config
+        const structure = typeof page.structure === 'function' ? page.structure() : null;
+        const held = plans.get(resolved);
+        if (held && held.structure === structure) return held.plan;
+        const plan = planGrid(resolved.recipe, { ...page, ...ctx });
+        plans.set(resolved, { structure, plan });
         return plan;
     };
     return {
