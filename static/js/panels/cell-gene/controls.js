@@ -19,7 +19,7 @@
 import { VOCABULARY } from '../../utils/vocabulary.js';
 import { normalizeGrouping } from '../../utils/cell-grouping.js';
 import { CELL_COUNT, STATISTIC_INFO, statisticChoices, statisticLayerChoices, statisticPairAfter } from '../../utils/group-statistics.js';
-import { MODE_INFO, modeShowsChannel, scalingGrade } from '../../utils/cell-gene-model.js';
+import { MODE_INFO, BOX_ARRANGEMENTS, DEFAULT_BOXES, isDistributionMode, channelLabelOf, modeShowsChannel, scalingGrade } from '../../utils/cell-gene-model.js';
 import { loopReason } from '../../utils/panel-references.js';
 import { createAggregationButton } from '../../ui/aggregation-button.js';
 import { menuOptions, SAME_AS_COLOR_TEXT } from '../../utils/definitions.js';
@@ -198,7 +198,7 @@ function measureRow(D, which, label, on) {
         button.update();
         button.repaintFields();
     }
-    return { element, paint };
+    return { element, paint, label: element.querySelector('.cgene-field__label') };
 }
 
 /**
@@ -242,6 +242,12 @@ export function createControls({ D, model, on, sections, addGenes }) {
     const mode = el('select', { class: 'form-select form-select-sm cgene-mode', aria: { label: 'Mode' }, on: { change: () => on.mode(mode.value) } });
     options(D, mode, MODE_INFO.map((m) => ({ value: m.value, label: m.label })));
 
+    // One box per (Box and Violin, design A.3): what a box holds; shown in those two modes only, right after Mode
+    const arrangement = el('select', { class: 'form-select form-select-sm cgene-boxes', aria: { label: CG.box.arrangement.aria }, on: { change: () => on.boxes(arrangement.value) } });
+    const arrangementLabel = el('span', { class: 'cgene-field__label', text: CG.box.arrangement.label.box });
+    const arrangementField = el('label', { class: 'cgene-field cgene-field--boxes' }, arrangementLabel, arrangement);
+    arrangementField.hidden = true;
+    for (const a of BOX_ARRANGEMENTS) arrangement.appendChild(el('option', { value: a.value, text: CG.box.arrangement.entries[a.value] }));
     const color = measureRow(D, 'color', 'Color', on);
     // Scale is the method menu of the scale family (ui/method-menu.js); this supplies the grading: the two z-scores are disabled
     // under a z-score mean Color, with the reason
@@ -269,7 +275,7 @@ export function createControls({ D, model, on, sections, addGenes }) {
     // one packed block (aggregation-unify-080.md 5.2): Groups, Mode, Color, Size, Scale (Height in 3D) and Add genes wrap
     // together, then the section list, one line to a section
     const head = el('div', { class: 'cgene-group cgene-group--head', role: 'group', aria: { label: 'Plot setup' } },
-        el('div', { class: 'cgene-row' }, field('Groups', el('span', { class: 'cgene-axis' }, axisType, axisKey)), field('Mode', mode),
+        el('div', { class: 'cgene-row' }, field('Groups', el('span', { class: 'cgene-axis' }, axisType, axisKey)), field('Mode', mode), arrangementField,
             color.element, size.element, field('Scale', scaleMenu.button), height.element, addGenes));
     const genes = el('div', { class: 'cgene-genes' }, sections);
     // Swap axes is a panel action of the shared plot toolbar (panels/cell-gene.js puts it there, after 3D; operator,
@@ -313,6 +319,21 @@ export function createControls({ D, model, on, sections, addGenes }) {
         const m = model();
         paintKeys();
         mode.value = m.mode;
+        // Box and Violin: what a box holds, and Color is the Value (the same stored `color`)
+        const distribution = isDistributionMode(m.mode);
+        arrangementField.hidden = !distribution;
+        if (distribution) {
+            const word = m.mode === 'violin' ? 'violin' : 'box';
+            arrangementLabel.textContent = CG.box.arrangement.label[m.mode];
+            arrangementField.title = CG.box.arrangement.title(word);
+            arrangement.value = m.boxes || DEFAULT_BOXES;
+            for (const o of arrangement.options) {
+                // over cells needs the server's `boxes` shape (slice A6): listed, and disabled until then
+                o.disabled = o.value === 'gene_cells' && !m.boxesOverCells;
+                o.title = o.disabled ? CG.box.arrangement.needsServer : '';
+            }
+        }
+        color.label.textContent = channelLabelOf(m.mode, 'color', 'Color');
         color.paint(m.color);
         size.paint(m.size);
         size.element.hidden = !modeShowsChannel(m.mode, 'size');
@@ -323,7 +344,7 @@ export function createControls({ D, model, on, sections, addGenes }) {
         swap.classList.toggle('active', !!m.swap);
     }
 
-    return { element, layoutSlot, swap, paint };
+    return { element, layoutSlot, swap, paint, boxes: arrangement };
 }
 
 // ================================================================================================ the section list

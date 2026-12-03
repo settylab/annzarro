@@ -167,7 +167,7 @@ export function boxFigure(model, theme) {
         if (options.inner !== false) {
             const ok = items.map((_, i) => valid(records[i]));
             data.push({ type: 'bar', name: 'inner box', orientation: swap ? 'h' : 'v', ...put(pos.filter((_, i) => ok[i]), records.filter((_, i) => ok[i]).map((r) => r.q3 - r.q1)),
-                base: records.filter((_, i) => ok[i]).map((r) => r.q1), width: width * INNER_SHARE, marker: { color: th.textColor }, hoverinfo: 'skip', showlegend: false });
+                base: records.filter((_, i) => ok[i]).map((r) => r.q1), width: width * INNER_SHARE, marker: { color: th.textColor, opacity: 1 }, hoverinfo: 'skip', showlegend: false });
         } else {
             data.push({ type: 'bar', name: 'inner box', orientation: swap ? 'h' : 'v', x: [], y: [], hoverinfo: 'skip', showlegend: false });
         }
@@ -241,7 +241,10 @@ export function boxFigure(model, theme) {
             : { xaxis: { ...category, domain: [0, right] }, yaxis: { ...value, domain: [0, 1] } })
     };
     if (model.plotTitle) layout.title = { text: esc(model.plotTitle), font: { color: th.textColor } };
-    for (const run of runsOf(items, pos)) {
+    const runs = runsOf(items, pos);
+    // room above the plot for the sections' titles (Swap off)
+    if (runs.length && !swap) layout.margin = { ...MARGIN, t: MARGIN.t + 16 };
+    for (const run of runs) {
         const mid = (run.from + run.to) / 2;
         layout.annotations.push(swap
             ? { xref: 'paper', yref: 'y', x: right, y: mid, xanchor: 'left', yanchor: 'middle', showarrow: false, text: `<b>${esc(run.title)}</b>`, textangle: -90, font: { color: th.textColor } }

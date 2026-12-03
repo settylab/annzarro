@@ -113,7 +113,21 @@ const cellGene = Object.freeze({
         outliers: (n, drawn) => (drawn === n ? `${fmt(n)} ${n === 1 ? 'outlier' : 'outliers'}` : `${fmt(n)} outliers, ${fmt(drawn)} drawn`),
         zeros: (percent) => `0 in ${percent}% of cells`,
         valueTitle: 'Value',
-        cappedTag: 'Outliers capped'
+        cappedTag: 'Outliers capped',
+        /** The control that says what one box holds (A.3): the label follows the mode. */
+        arrangement: Object.freeze({
+            label: Object.freeze({ box: 'One box per', violin: 'One violin per' }),
+            aria: 'One box per: what each box holds',
+            title: (word) => `Gene, over groups: a ${word} holds the gene's value in every group. Gene, over cells: a ${word} holds the gene's value in every cell. Group, over genes: a ${word} holds the group's value for every gene of a section.`,
+            needsServer: 'Needs a server that computes boxes over cells.',
+            entries: Object.freeze({ gene_groups: 'Gene, over groups', gene_cells: 'Gene, over cells', group_genes: 'Group, over genes' })
+        }),
+        value: 'Value',
+        notIn3d: 'Box and Violin are drawn in 2D.',
+        undo: Object.freeze({
+            dots: 'show as dots', heatmap: 'show as a heatmap', box: 'show as boxes', violin: 'show as violins',
+            gene_groups: 'one box per gene, over groups', gene_cells: 'one box per gene, over cells', group_genes: 'one box per group'
+        })
     }),
     /** The Scale select's options. */
     scaling: Object.freeze({
