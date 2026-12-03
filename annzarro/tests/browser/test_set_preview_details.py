@@ -8,7 +8,6 @@ Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWS
 """
 import json
 import os
-import socket
 import subprocess
 import sys
 import time
@@ -19,7 +18,7 @@ import pytest
 
 from annzarro.tests.browser import waits
 from annzarro.tests.browser.test_escape_titles import (  # noqa: F401  (fixture: browser; helpers)
-    PAY1, REPO, _open, _quiet, _store, browser)
+    PAY1, REPO, _open, _port, _quiet, _store, browser)
 
 # own server and own paths: the fixture of test_escape_titles writes one module-wide dict that two modules in a worker would share
 DATA = {}
@@ -32,9 +31,7 @@ def server(tmp_path_factory):
     home = tmp_path_factory.mktemp("home")
     DATA["store"] = str(data / "markup.zarr")
     DATA["sets"] = home / "panel-sets"
-    with socket.socket() as probe:           # a port the system picks: two workers cannot choose the same
-        probe.bind(("127.0.0.1", 0))
-        port = probe.getsockname()[1]
+    port = _port()
     env = dict(os.environ, ANNZARRO_HOME=str(home), ANNZARRO_HEADLESS="1", PYTHONPATH=REPO + os.pathsep + os.environ.get("PYTHONPATH", ""))
     proc = subprocess.Popen([sys.executable, "-m", "annzarro.cli", "start", "--host", "127.0.0.1", "--port", str(port), "--data-dir", str(data),
                              "--no-browser", "--auth-disabled"], env=env, cwd=REPO, stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT)
