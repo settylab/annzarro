@@ -12,7 +12,7 @@ The request::
      "bins": 256, "extremes": 20, "whisker": 1.5, "estimate_only": false, "confirm": false}
 
 ``features`` are the grouping shape's (``group_features.parse_features``; a feature's threshold is not used here).
-``over`` is ``cells`` (the default; ``groups`` comes with slice A7). ``bins`` is 16 to 1,024, ``extremes`` 0 to 100,
+``over`` is ``cells`` (the default), or ``groups`` (``core/group_boxes_groups.py``, slice A7a). ``bins`` is 16 to 1,024, ``extremes`` 0 to 100,
 ``whisker`` a positive number; anything else is refused (``bad_request``).
 
 The record (``STATS``, one row of the ``box_stats`` block), over the cells shown whose value is finite (a z-scored
@@ -64,7 +64,7 @@ _AT = {name: i for i, name in enumerate(STATS)}
 
 #: Every field the shape takes (the route pops ``force``).
 BODY_FIELDS = ("shape", "over", "features", "subset", "bins", "extremes", "whisker", "estimate_only", "confirm")
-OVER = ("cells",)
+OVER = ("cells", "groups")
 BINS_DEFAULT, BINS_MIN, BINS_MAX = 256, 16, 1024
 EXTREMES_DEFAULT, EXTREMES_MAX = 20, 100
 WHISKER_DEFAULT = 1.5
@@ -109,12 +109,15 @@ def parse_request(body: Any) -> Request:
     score's recipe."""
     if not isinstance(body, dict):
         raise _bad("The body must be a JSON object.")
-    cg._unknown(body, BODY_FIELDS, "the request")
-    if body.get("shape") != "boxes":
-        raise _bad("This parser takes the boxes shape.", "bad_shape")
     over = body.get("over", "cells")
     if over not in OVER:
         raise _bad(f"over is {', '.join(repr(o) for o in OVER)}.")
+    if over == "groups":                              # slice A7a: core/group_boxes_groups.py
+        from . import group_boxes_groups
+        return group_boxes_groups.parse_request(body)
+    cg._unknown(body, BODY_FIELDS, "the request")
+    if body.get("shape") != "boxes":
+        raise _bad("This parser takes the boxes shape.", "bad_shape")
     features = gf.parse_features(body.get("features"))
     if not features:
         raise _bad("A boxes request names at least one feature.", "bad_feature")
@@ -175,6 +178,9 @@ def plan(reader, dataset_path: str, request: Request) -> Plan:
     holds, so a gene is charged its share of the read, at most a column of every cell), every cell for a dense
     column, and every cell for a score. The lane is light only when the request is in the live tier and nothing
     reads a whole matrix (SHR-41)."""
+    if request.over == "groups":
+        from . import group_boxes_groups
+        return group_boxes_groups.plan(reader, dataset_path, request)
     work = gf.plan_work(reader, dataset_path, request.features, ())
     n_cells = work.n_cells
     box_values = 0
@@ -421,7 +427,12 @@ class Result:
 def compute(plan_: Plan, rows: Optional[np.ndarray] = None, *, should_stop: Optional[Callable[[], bool]] = None,
             pause=None, on_entries: Optional[Callable[[int], None]] = None) -> Iterator[Tuple[str, Any]]:
     """Every feature's box over the cells shown (``rows``: sorted dataset rows, None for every cell). Yields the
-    driver's ``("progress", {...})`` (stage ``features``) and last ``("result", Result)``."""
+    driver's ``("progress", {...})`` (stage ``features``) and last ``("result", Result)``. A plan over groups is
+    ``core/group_boxes_groups.py``'s."""
+    if plan_.request.over == "groups":
+        from . import group_boxes_groups
+        yield from group_boxes_groups.compute(plan_, rows, should_stop=should_stop, pause=pause, on_entries=on_entries)
+        return
     request, work = plan_.request, plan_.work
     n_obs = work.n_cells
     rows = None if rows is None else np.asarray(rows, dtype=np.int64)

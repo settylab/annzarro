@@ -718,7 +718,8 @@ shown with a finite value, nothing sampled.
  "subset": "<spec>", "bins": 256, "extremes": 20, "whisker": 1.5}
 ```
 
-`features` are the grouping shape's (a threshold, if given, is not used). `over` is `cells` (the default), `bins` 16 to
+`features` are the grouping shape's (a threshold, if given, is not used). `over` is `cells` (the default; `groups`
+below), `bins` 16 to
 1,024 (256), `extremes` 0 to 100 (20) and `whisker` a positive number (1.5); anything else is `400 bad_request`. The
 stream is a grouping's without `codes`: `start`, `progress` (stage `features`), then
 
@@ -742,6 +743,52 @@ inside it) and `n_below`, `n_above` count the values beyond them; `mean` and `sd
 z-scored gene with no spread) or `no_score`, like a box with no finite value, has `n` 0 (and its other counts 0), every cell shown in `n_no_value`, and NaN elsewhere. The
 estimate is the moments' reads plus the box passes (`box_values` values, `box_seconds`), with the same tiers and
 Try anyway as a grouping.
+
+**Boxes over groups.** With `over: "groups"` the shape gives the Cell-Gene Plot's "Gene, over groups" and "Group, over
+genes" boxes when the plot's matrix is too large for the browser: the same records the browser makes from the matrix
+Dots holds, made from each group's moments on the server.
+
+```json
+{"shape": "boxes", "over": "groups", "partitionings": [{"source": {"type": "obs", "key": "cell_type"}}],
+ "sets": {}, "subset": "<spec>",
+ "features": [{"id": "f0", "kind": "gene", "name": "CD3E", "layer": "X"}, {"id": "f1", "kind": "gene", "name": "CD4", "layer": "X"},
+              {"id": "f2", "kind": "score", "recipe": {"genes": ["CD3E", "CD3D"]}, "column": "mean", "layer": "X"}],
+ "rows": [{"section": 0, "kind": "gene", "feature": "f0"},
+          {"section": 1, "kind": "set", "step": "rows_mean", "features": ["f0", "f1"]},
+          {"section": 2, "kind": "set", "feature": "f2"}, {"section": 2, "kind": "set", "count": true},
+          {"section": 3, "kind": "empty"}],
+ "boxes": "gene_groups", "statistic": {"stat": "mean", "layer": "X"}, "scaling": "z_pooled",
+ "bins": 256, "extremes": 20, "whisker": 1.5}
+```
+
+`partitionings`, `sets`, `small` and `subset` are the grouping shape's, and `features` its features as the plot plans
+them. `rows` are the plot's rows, each in a `section`: a gene row names its feature (none under the `count` statistic);
+a set row combines its features' values per group by `step` (`rows_mean`, `rows_sum` or `rows_z`), or is a score or
+any-gene rule (`feature`), or the groups' sizes (`count`); an empty row has no value. `statistic.stat` is one of
+`zscore_mean`, `mean`, `mean_vs_rest`, `fraction_of_cells`, `mean_expressing`, `sum`, `sd` and `count`, and `scaling` one
+of `none`, `var`, `group`, `z_groups` and `z_pooled`, computed as the browser computes them (the server's
+`core/group_statistics.py` and the browser's `cell-gene-model.js` are held to one oracle within 1e-12 relative).
+`boxes: "gene_groups"` makes one box per row over its value in every group; `group_genes` makes, for each section in the
+order the rows first name it, one box per group over that group's value for every row of the section. The result adds
+the grouping's `n_grouped`, `partitionings`, `groups` and `small`, `boxes` (`{section, row}` or `{section, group}` per
+box, in block order) and `route`:
+
+```json
+{"type": "result", "version": 1, "shape": "boxes", "over": "groups", "n_shown": 1200, "n_grouped": 1200,
+ "groups": [{"key": ["c:B cell"], "n": 300}, "..."], "features": [{"id": "f0", "status": "ok"}, "..."],
+ "boxes": [{"section": 0, "row": 0}, "..."], "route": "genes", "stats": ["n", "..."], "bins": 256, "extremes": 20,
+ "blocks": [{"name": "box_stats", "dtype": "float64", "shape": [5, 14]}, "..."]}
+```
+
+A box's value is one group's (or one row's) statistic, so `n` counts groups (or rows) with a value and `n_no_value` those
+without. Each row's moments are dropped once its values are taken, and under `gene_groups` with a scaling of the row
+alone each row is boxed and dropped. `group_genes` and the `group` scaling hold the rows x groups matrix:
+`limits.box_values` ({ref}`resource limits <cost-box-values>`) bounds it, and a larger request is answered
+`refused: {reason: "box_values", count, limit, groups, rows, message}` once the grouping is known, before any gene is
+read. The genes are read one at a time by the moments' own reads (`route: "genes"`), or, for plain genes of one matrix
+when its estimate is lower and its block fits `limits.genes_all_groups_mb`, in one pass over the matrix
+(`route: "one_pass"`); the two give the same records within 1e-12. The estimate is the grouping's plus the route's
+reads, with `route`.
 
 (http-matrix-kind)=
 ### What an input looks like

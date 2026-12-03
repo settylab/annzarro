@@ -713,7 +713,8 @@ export function buildMatrix(plan, momentsOf, groups, config, names = {}) {
 }
 
 /** The mean and population SD of one row's values over its groups with a value. */
-function acrossGroups(values, r, G) {
+// export-unused-ok: the group-statistics oracle (tests/data/oracle/export_group_statistics_json.mjs) holds the server's port to it
+export function acrossGroups(values, r, G) {
     let n = 0;
     let sum = 0;
     for (let g = 0; g < G; g++) { const v = values[r * G + g]; if (!Number.isNaN(v)) { n++; sum += v; } }

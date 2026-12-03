@@ -4,6 +4,13 @@
 
     python scripts/bench_group_boxes.py --store PATH [--layer X] (--genes A,B,C | --first N | --spread N)
         [--zscore] [--subset N] [--repeats 3] [--bins 256] [--extremes 20] [--check]
+        [--over groups --by OBS_KEY [--boxes gene_groups|group_genes] [--stat mean] [--scaling none]
+         [--route genes|one_pass]]
+
+``--over groups`` (slice A7a) times boxes over groups instead: one gene row per gene (section 0), grouped by the obs
+column ``--by``; ``box_values`` is then the statistic values boxed, ``route`` the read route taken, and ``--check``
+compares every record with the one made from the grouping shape's own moments (tests/server/test_group_boxes_groups.py's
+reference) within 1e-12.
 
 Each run plans and computes the request in this process (no server, no browser) and prints::
 
@@ -35,6 +42,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from annzarro.core import gene_score as gsc  # noqa: E402
 from annzarro.core import get_reader  # noqa: E402
 from annzarro.core import group_boxes as gb  # noqa: E402
+from annzarro.core import group_boxes_groups as gbg  # noqa: E402
 from annzarro.core import subset as cell_subset  # noqa: E402
 
 
@@ -91,7 +99,15 @@ def main(argv=None) -> int:
     ap.add_argument("--bins", type=int, default=gb.BINS_DEFAULT)
     ap.add_argument("--extremes", type=int, default=gb.EXTREMES_DEFAULT)
     ap.add_argument("--check", action="store_true", help="compare with the NumPy reference (small stores only)")
+    ap.add_argument("--over", choices=("cells", "groups"), default="cells")
+    ap.add_argument("--by", help="--over groups: the obs column to group by")
+    ap.add_argument("--boxes", choices=gbg.ARRANGEMENTS, default="gene_groups")
+    ap.add_argument("--stat", default="mean")
+    ap.add_argument("--scaling", default="none")
+    ap.add_argument("--route", choices=("genes", "one_pass"), help="force a read route (default: by estimate)")
     args = ap.parse_args(argv)
+    if args.over == "groups" and not args.by:
+        ap.error("--over groups needs --by")
 
     path = os.path.abspath(args.store)
     reader = get_reader(path)
@@ -99,6 +115,11 @@ def main(argv=None) -> int:
     features = [{"id": f"g{i}", "kind": "gene", "name": n, "layer": args.layer,
                  **({"transform": "zscore", "clip": 10} if args.zscore else {})} for i, n in enumerate(names)]
     body = {"shape": "boxes", "over": "cells", "features": features, "bins": args.bins, "extremes": args.extremes}
+    if args.over == "groups":
+        body.update(over="groups", partitionings=[{"source": {"type": "obs", "key": args.by}}], boxes=args.boxes,
+                    rows=[{"section": 0, "kind": "gene", "feature": f["id"]} for f in features],
+                    statistic={"stat": args.stat, "layer": args.layer}, scaling=args.scaling)
+        gbg.FORCE_ROUTE = args.route
     request = gb.parse_request(body)
 
     timed = {"box_s": 0.0, "values": 0}
@@ -124,13 +145,25 @@ def main(argv=None) -> int:
         box_s = timed["box_s"]
         print(json.dumps({
             "store": os.path.basename(path), "layer": args.layer, "layout": plan.layout, "genes": len(names),
-            "zscore": args.zscore, "n_shown": result.n_shown, "repeat": repeat, "warm": repeat > 0,
+            "zscore": args.zscore, "n_shown": result.grouping.n_shown if args.over == "groups" else result.n_shown, "repeat": repeat, "warm": repeat > 0,
             "entries": plan.entries, "box_values": timed["values"], "estimate_s": round(plan.seconds, 3),
-            "estimate_box_s": round(plan.box_values / gb.PASS_RATE, 3), "wall_s": round(wall, 3),
+            "estimate_box_s": round(getattr(plan, "box_values", 0) / gb.PASS_RATE, 3), "wall_s": round(wall, 3),
             "box_s": round(box_s, 3), "read_s": round(wall - box_s, 3),
             "box_values_per_s": round(timed["values"] / box_s) if box_s > 0 else None,
-            "statuses": sorted({f["status"] for f in result.features}), "peak_rss_mb": peak_rss_mb()}), flush=True)
+            "statuses": sorted({f["status"] for f in result.features}), "peak_rss_mb": peak_rss_mb(),
+            **({"over": "groups", "boxes": args.boxes, "route": result.route, "groups": len(result.grouping.groups),
+                "refused": result.refused} if args.over == "groups" else {})}), flush=True)
         cell_subset.clear()
+
+    if args.check and args.over == "groups":
+        from annzarro.tests.server.test_group_boxes_groups import reference   # the tests' reference
+        rows = shown_rows(gb.plan(reader, path, request).n_cells, args.subset)
+        want = reference(path, body, rows)
+        bad = [i for i, (s, _, e) in enumerate(want)
+               if not (np.allclose(result.stats[i], s, rtol=1e-12, atol=1e-12, equal_nan=True)
+                       and np.allclose(result.extreme_values[i], e, rtol=1e-12, atol=1e-12, equal_nan=True))]
+        print(json.dumps({"check": "ok" if not bad else "failed", "boxes": len(want), "failed": bad}), flush=True)
+        return 1 if bad else 0
 
     if args.check:
         from annzarro.tests.core.test_group_boxes import ref_box   # the tests' reference, one definition
