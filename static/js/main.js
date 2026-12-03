@@ -43,9 +43,10 @@ import { actions as sourceActions } from './utils/source-actions.js';
 import { TableScores } from './panels/table-utilities/table-scores.js';
 import { canSnapshot, exportImage, exportImageData, setRecipeProvider } from './utils/plot-export.js';
 import { exportOptions } from './panels/plot-utilities/plot-aesthetics-menu.js';
-import { overrideOnce, maxSubsetCells, resetLearned } from './utils/memory-guard-ui.js';
-import { DEFAULT_LARGE_PLOT_POINTS } from './utils/subset-presets.js';
-import { carriedRequest, intentAfterChoice, loadSubsetIntent, saveSubsetIntent, preflightSpec, requestFromPreflight, noticeContext, carryNotice, dropSubsetSizes, halfSubset, subsetOfSize } from './utils/subset-carry.js';
+import { overrideOnce, maxSubsetCells, resetLearned, subsetCheck, refusalText } from './utils/memory-guard-ui.js';
+import { DEFAULT_LARGE_PLOT_POINTS, estimateLoad } from './utils/subset-presets.js';
+import { ASK_ABOVE_CELLS, growthVerdict, subsampleSize, primaryChoice, loadAllDisabled, growthLines, growthWords } from './utils/growth-guard.js';
+import { carriedRequest, intentAfterChoice, loadSubsetIntent, saveSubsetIntent, preflightSpec, requestFromPreflight, noticeContext, carryNotice, lossSentences, dropSubsetSizes, halfSubset, subsetOfSize } from './utils/subset-carry.js';
 import { getFixedCells } from './panels/table-utilities/panel-tracker.js';
 import { NOT_SHOWN } from './panels/plot-utilities/panel-ui-update.js';
 import {
@@ -2234,6 +2235,8 @@ const App = (function() {
                 btn.className = `btn btn-sm ${action.primary ? 'btn-primary' : 'btn-outline-secondary'}`;
                 btn.textContent = action.label;
                 btn.dataset.action = action.key;
+                if (action.title) btn.title = action.title;
+                if (action.disabled) btn.disabled = true;
                 btn.addEventListener('click', () => finish(action.key));
                 bar.appendChild(btn);
             });
@@ -2762,44 +2765,158 @@ const App = (function() {
     function _openDataset(datasetPath, { source = 'user' } = {}) {
         if (!datasetPath) return Promise.resolve();
         const seq = ++_switchSeq;
-        // the user's own switch to another dataset, with a filter or balance kept: ask the server what this dataset can apply of it
-        // BEFORE anything is marked or loaded (utils/subset-carry.js), so the load that follows is on the pruned subset
-        const carrying = (isUserSource(source) || source === 'default') && datasetPath !== DataManager.getCurrentDataset()
-            && !(datasetPath === _lastLoadedDatasetPath && !_isLoadingDataset) && !!preflightSpec(_keptIntent(), DataManager.getSubsetDefaults());
-        if (!carrying) return _openDatasetMarked(datasetPath, source, null);
-        return _carryPreflight(datasetPath).then((carried) => {
+        if (_growthHandle) { _growthHandle.cancel(); _growthHandle = null; }      // a newer switch withdraws the question of the older
+        // the user's own switch to another dataset: ask the server what it can apply of the filter kept, and the growth guard (utils/growth-guard.js)
+        // whether the cells it would show are a lot more than the ones shown now, BEFORE anything is marked or loaded: a Cancel leaves everything as it was
+        const toAnother = (isUserSource(source) || source === 'default') && datasetPath !== DataManager.getCurrentDataset()
+            && !(datasetPath === _lastLoadedDatasetPath && !_isLoadingDataset);
+        if (!toAnother || !_switchNeedsPlan()) return _openDatasetMarked(datasetPath, source, null);
+        return _planSwitch(datasetPath).then((plan) => {
             if (seq !== _switchSeq) return undefined;      // a newer switch took over while this asked
-            return _openDatasetMarked(datasetPath, source, carried).then((value) => {
-                if (carried && carried.notice) _showNotification(carried.notice.title, carried.notice.message, carried.notice.type);
+            if (plan && plan.cancelled) return undefined;  // the user stayed: nothing was touched
+            return _openDatasetMarked(datasetPath, source, plan).then((value) => {
+                if (plan && plan.notice) _showNotification(plan.notice.title, plan.notice.message, plan.notice.type);
                 return value;
             });
         });
     }
 
+    /**
+     * Whether a switch has anything to ask: a filter or balance kept (the pre-flight), or a kept size that could grow the cells past what the
+     * server shows unasked (the guard). A size never chosen, or a number the server would show anyway, opens as it always did, synchronously.
+     * @private
+     */
+    function _switchNeedsPlan() {
+        const intent = _keptIntent();
+        if (preflightSpec(intent, DataManager.getSubsetDefaults())) return true;
+        const defaults = DataManager.getSubsetDefaults();
+        const line = defaults && Number.isFinite(defaults.threshold) ? defaults.threshold : ASK_ABOVE_CELLS;
+        return intent.size === 'all' || (Number.isInteger(intent.size) && intent.size > line);
+    }
+
+    /** The cells shown now: the subset's, else every cell of the open dataset; null when none is open. @private */
+    function _cellsShownNow() {
+        const subset = DataManager.getSubset();
+        if (subset) return subset.n;
+        const reply = DataManager.getSubsetReply();
+        return reply ? reply.n_total : null;
+    }
+
+    let _growthHandle = null;     // the question open now, to withdraw
+    let _growthSkip = false;      // "Don't ask again in this session": the ratio trigger only; gone with a reload
+
     let _switchSeq = 0;
 
     /**
-     * What the dataset `datasetPath` can apply of the subset the user chose (`GET /data/subset?carry=1`): `{request, notice}`, or null for the
-     * size-only path (a server without the feature, or a pre-flight that failed, which says so). @private
+     * What a switch to `datasetPath` loads: `{request, notice}`, `{cancelled: true}` when the user stays, or null for the size-only path
+     * without a question. The pre-flight (`GET /data/subset?carry=1`) gives the kept filter pruned to this dataset; the size-only path gives
+     * the request of the size kept. Then the growth guard: when the cells to show are a lot more than the ones shown now, ask first (a
+     * notice with the choices, never a modal), and the one-click subsample takes the filter along. @private
      */
-    async function _carryPreflight(datasetPath) {
+    async function _planSwitch(datasetPath) {
         const intent = _keptIntent();
-        const spec = preflightSpec(intent, DataManager.getSubsetDefaults());
+        const defaults = DataManager.getSubsetDefaults();
+        const spec = preflightSpec(intent, defaults);
         const name = _labelOf(datasetPath);
+        const large = _largePlotPoints();
+        const before = _cellsShownNow();
         const pill = PanelManager.getActivePanels().length > 0;
         if (pill) showSubsetLoading(`Switching to ${name}…`, null);
+        let request;                 // what the load asks for: 'auto', null (every cell) or a spec
+        let after;                   // the cells it would show, null when unknown ('auto')
+        let eligible;                // the cells that pass the kept filter there
+        let notice = null;
+        let losses = [];
+        let nObs;
         try {
-            const reply = await DataManager.previewSubset(datasetPath, spec, { carry: true });
-            const got = requestFromPreflight(reply, { maxCells: maxSubsetCells(reply && reply.n_eligible ? reply.n_eligible : (reply && reply.n_total) || 0, _largePlotPoints()) });
-            if (!got) return null;
-            return { request: got.request, notice: carryNotice(reply.carry, noticeContext(reply, intent, name)) };
-        } catch (error) {
-            if (error && error.name === 'AbortError') return null;
-            _showNotification('Filter not checked', `${error.message || error}. Showing the default for this dataset.`, 'warning');
-            return null;
+            let structure = null;
+            try { structure = await DataManager.getDatasetStructure(datasetPath); } catch { /* the load fails the usual way */ }
+            nObs = structure && Number.isFinite(structure.n_obs) ? structure.n_obs : null;
+            let pre = null;
+            if (spec) {
+                try {
+                    const reply = await DataManager.previewSubset(datasetPath, spec, { carry: true });
+                    const got = requestFromPreflight(reply, { maxCells: maxSubsetCells(reply && reply.n_eligible ? reply.n_eligible : (reply && reply.n_total) || 0, large) });
+                    if (got) {
+                        const ctx = noticeContext(reply, intent, name);
+                        pre = { request: got.request, after: got.request === 'auto' ? null : reply.n, eligible: reply.n_eligible, total: reply.n_total,
+                            notice: carryNotice(reply.carry, ctx), losses: lossSentences(reply.carry, ctx), where: reply.subset && reply.subset.where, balance: reply.subset && reply.subset.balance };
+                    }
+                } catch (error) {
+                    if (error && error.name === 'AbortError') return { cancelled: true };
+                    _showNotification('Filter not checked', `${error.message || error}. Showing the default for this dataset.`, 'warning');
+                }
+            }
+            if (pre) {
+                ({ request, after, eligible, notice, losses } = pre);
+                nObs = pre.total ?? nObs;
+            } else if (intent.size !== undefined && nObs !== null) {
+                const seed = defaults && Number.isInteger(defaults.seed) ? defaults.seed : 0;
+                request = carriedRequest(intent.size, nObs, { seed, maxCells: maxSubsetCells(nObs, large) });
+                after = request === 'auto' ? null : (request === null ? nObs : Math.min(request.n, nObs));
+                eligible = nObs;
+            } else {
+                return pre ? { request: pre.request, notice } : null;
+            }
+            // the growth guard
+            if (before !== null && after !== null) {
+                const memory = _memoryOf(after, large);
+                const verdict = growthVerdict({ before, after, defaults, largeThreshold: large, memory, skip: _growthSkip });
+                if (verdict.ask) {
+                    const subsample = subsampleSize({ eligible: eligible ?? after, after, before, kept: intent.size, defaults, largeThreshold: large,
+                        maxCells: maxSubsetCells(eligible ?? after, large) });
+                    const choice = await _askGrowth({ name, before, after, large, losses, memory, nObs, subsample, defaults });
+                    if (choice === null) return { cancelled: true };
+                    if (choice.pick === 'subsample') {
+                        const seed = defaults && Number.isInteger(defaults.seed) ? defaults.seed : 0;
+                        const sample = { n: choice.size, seed };
+                        if (pre && pre.where && pre.where.length) sample.where = pre.where;
+                        if (pre && pre.balance) sample.balance = pre.balance;
+                        // the kept size becomes the subsample: later datasets open on it and the guard has nothing to ask
+                        try { saveSubsetIntent(window.sessionStorage, window.location.origin, _recentsUserKey || 'local', { ...intent, size: choice.size }); } catch { /* storage blocked */ }
+                        return { request: sample, notice: null };
+                    }
+                    if (choice.skipRatio) _growthSkip = true;
+                    return { request, notice: null };     // the question said what the filter lost
+                }
+            }
+            return { request, notice };
         } finally {
             if (pill) hideSubsetLoading();
         }
+    }
+
+    /** The memory guard's reading for `after` cells, for the guard: `{verdict, why, refusal}`. @private */
+    function _memoryOf(after, large) {
+        try {
+            const r = subsetCheck(after, large);
+            return { verdict: r.verdict, why: r.why, refusal: r.verdict === 'block' ? refusalText(r, 'Load the subsample instead.') : undefined };
+        } catch {
+            return { verdict: 'ok' };
+        }
+    }
+
+    /**
+     * The growth question of a switch: `{pick: 'all'|'subsample', size?, skipRatio}`, or null (Stay, or the question closed). @private
+     */
+    async function _askGrowth({ name, before, after, large, losses, memory, nObs, subsample, defaults }) {
+        const oldName = _labelOf(DataManager.getCurrentDataset() || '') || 'this dataset';
+        const words = growthWords({ after, subsample, oldName });
+        const estimate = estimateLoad(after, { nTotal: nObs || after, threshold: large });
+        const message = growthLines({ name, before, after, largeThreshold: large, losses, estimate, memory }).join(' ');
+        const lead = primaryChoice({ after, largeThreshold: large, memory, subsample });
+        const actions = [
+            { key: 'all', label: words.loadAll, primary: lead === 'all', disabled: loadAllDisabled(memory) },
+            ...(subsample ? [{ key: 'subsample', label: words.loadSubsample, primary: lead === 'subsample', title: words.subsampleTitle }] : []),
+            { key: 'stay', label: words.stay }
+        ];
+        const handle = { cancel: null, checked: false };
+        _growthHandle = handle;
+        const key = await _askNotification(words.title, message, actions, { type: 'warning', handle, checkbox: { id: 'growth-skip', label: words.tick } });
+        if (_growthHandle === handle) _growthHandle = null;
+        if (key === 'all') return { pick: 'all', skipRatio: !!handle.checked };
+        if (key === 'subsample') return { pick: 'subsample', size: subsample };
+        return null;
     }
 
     /** _openDataset, with the markers and the load (the pre-flight, if any, is `carried`). @private */

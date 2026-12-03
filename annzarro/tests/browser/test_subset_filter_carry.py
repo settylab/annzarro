@@ -75,14 +75,19 @@ COUNT = "() => document.getElementById('cell-count').textContent"
 INTENT = "() => { const k = Object.keys(sessionStorage).find((x) => x.startsWith('annzarro.subsetSize:')); return k ? JSON.parse(sessionStorage.getItem(k)) : null; }"
 
 
-def _filter_by_hand(page, values):
-    """The user's own Apply: every cell, with the filter `cell_type in {values}`."""
+def _filter_by_hand(page, values, size=None):
+    """The user's own Apply: every cell (or `size` cells), with the filter `cell_type in {values}`."""
     page.click("#subset-button")
     page.wait_for_selector("#subset-apply", state="visible", timeout=10_000)
     if not page.is_checked("#subset-enabled"):
         page.check("#subset-enabled")
-    if not page.is_checked("#subset-n-all"):
-        page.check("#subset-n-all")
+    if size is None:
+        if not page.is_checked("#subset-n-all"):
+            page.check("#subset-n-all")
+    else:
+        if page.is_checked("#subset-n-all"):
+            page.uncheck("#subset-n-all")
+        page.fill("#subset-n", str(size))
     page.click("#subset-add-condition")
     row = page.locator("#subset-conditions .subset-condition").first
     row.locator(".subset-col").select_option("cell_type")
