@@ -378,6 +378,11 @@ def genes_reservation(plan, n_shown, cover_entries, codes_held=False):
     """``(full, keep)`` bytes a genes request holds on the ledger while it runs and while it has given way."""
     t = len(plan.request.thresholds)
     held = plan.n_cells + 8 * plan.n_var * (4 + 2 * t + 5 * t)
+    if plan.request.all_groups:
+        # every group's running and open-piece sums (gene_score.GroupSpanSums: 8 + 5 t float64 a group and gene), the
+        # reply ([groups, n_var, t, 5]) and the codes by row: at most what limits.genes_all_groups_mb lets through
+        reply = int(cost_limits.get("genes_all_groups_mb")) << 20
+        held += reply * (8 + 5 * t) // (5 * t) + reply + 2 * plan.n_cells
     if plan.request.universe:                          # its mask, its accumulators and the block
         held += plan.n_cells + 8 * plan.n_var * (3 + 4 + 3)
     resolve_full = resolve_keep = 0
@@ -459,7 +464,15 @@ class _GenesJob(_Job):
                         yield _frame({"type": "result", "version": gene_moments.ALGORITHM_VERSION, "shape": "genes",
                                       "n_shown": self.n_shown, "refused": grouping.refused})
                         return
-                    mask = gene_moments.mask_of(self.plan, self.rows, grouping)
+                    if self.plan.request.all_groups:      # every group's moments must fit, now their number is known
+                        with cost_limits.override(**self.limits):
+                            over = gene_moments.check_all_groups(self.plan, len(grouping.groups))
+                        if over is not None:
+                            yield _frame({"type": "result", "version": gene_moments.ALGORITHM_VERSION,
+                                          "shape": "genes", "n_shown": self.n_shown, "refused": over})
+                            return
+                    with cost_limits.override(**self.limits):
+                        mask = gene_moments.mask_of(self.plan, self.rows, grouping)
                     if self.plan.request.universe:
                         universe = gene_moments.universe_of(self.plan, self.rows, grouping)
                     if self.mask is None:              # the exact figures, now the group is known

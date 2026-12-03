@@ -679,6 +679,17 @@ before the group is read and again after; a chunk that moved between them throws
 `changed` is the number of parts of a complete file that were found changed and summed again. A chunk written in the last two seconds, or one that
 does not read, answers `reference: {status: "store_changing", retry_after_s: 5, message}` with zero moments: no z-score is made then.
 
+**Every group in one pass.** `"groups": "all"` in place of `group` (not with `member`, `transform`, `clip` or
+`universe`) asks for the moments of every gene over every group of the grouping. The pass is the one a group's
+request makes over all the grouped cells (a CSC layer every stored entry, a CSR or dense layer the chunks the
+grouped cells touch), and the estimate is that pass's. The result frame has `groups` (every group's key, in the
+grouping's order) and `group: null`, and the block `moments` is float64 `[groups, n_var, 5 * len(thresholds)]`;
+group `g`'s slice is exactly the reply of a request for `g` alone. A cell in no group (not shown, a level left out
+with `rest: "exclude"`, a hidden small group) is in no slice. The moments of every group must fit
+`limits.genes_all_groups_mb` (groups x genes x 40 bytes per threshold): a request over it is refused before any gene
+is read, `422 all_groups_too_large` with `count` and `limit` (bytes) when the grouping is known when it arrives,
+else a `result` frame with `refused: {reason: "all_groups_too_large", count, limit, groups, n_var, message}`.
+
 **The universe block.** With `universe: true` the result frame also has `universe: {cells, kind, source, signature?, n_obs}` and a second float64 block `universe` of shape `[n_var, 3]`: per gene `n` (the universe's cells with a finite value, an unstored entry counting as a finite zero), `mean` over those cells and `M2`, the sum of squared deviations from that mean over them (centred, so a gene far from zero keeps its precision). `cells` is the size of the universe. `kind` is `dataset` when the universe is every cell of the dataset, `shown` for a table's cells under a subset and `grouped` otherwise. `source` is `file` when the blocks come from the moments file and `pass` when the pass that reads the group made them; `signature` (only for `file`) is the layer's signature, and `n_obs` the dataset's cells. With `moments` and `universe` the value is `sum / n - (N * mean - sum) / (N - n)` for the group's `n` and `sum`, which is the group's mean less the rest's. Three paths serve it. A CSC layer reads every stored entry for any group, so the same pass keeps a second, centred accumulator for the universe. A CSR or dense layer whose universe is every cell takes the universe from the moments file (as a z-score's reference, with its guard) and reads only the group's chunks. A CSR or dense layer with a smaller universe (a subset, an excluded level, hidden small groups) makes one pass over the universe's rows that fills the group and the universe together, so the estimate's `coverage` is that of the universe and the file is not used. The estimate carries `reference` as for a z-score only when the universe is every cell, and `coverage.universe: {cells, whole}`; before the grouping is resolved the estimate is the whole layer, as above. When a chunk moves under the read twice, or is still being written, `universe` is `{status: "store_changing", retry_after_s: 5, message}` with no `universe` block, and `moments` is the group's, unchanged: the other statistics are valid and "vs. rest" is not.
 
 A CSR matrix reads only the stored ranges of the group's rows, a CSC matrix every gene, a dense array the row chunks
@@ -1076,7 +1087,7 @@ same; what differs for a restricted user:
 | 413 | `score_too_expensive` | a gene score estimated over 10 minutes |
 | 413 | `groups_too_expensive` | a `POST /data/cell_groups` request estimated over 10 minutes ({ref}`http-cell-groups`) |
 | 400 | `bad_request`, `unknown_field`, `bad_bins`, `bad_thresholds`, `set_length_mismatch`, `nested_too_deep` | `POST /data/cell_groups`: a request the server cannot use ({ref}`http-cell-groups`) |
-| 422 | `grid_too_large`, `too_many_bins`, `too_many_levels`, `too_many_sets`, `too_few_sets`, `too_many_partitionings`, `too_many_thresholds`, `obsp_too_large` | `POST /data/cell_groups`: a limit met before any read, with `count` and `limit` |
+| 422 | `grid_too_large`, `too_many_bins`, `too_many_levels`, `too_many_sets`, `too_few_sets`, `too_many_partitionings`, `too_many_thresholds`, `obsp_too_large`, `all_groups_too_large` | `POST /data/cell_groups`: a limit met before any read, with `count` and `limit` |
 | 413 | `request_too_large` | the request body is over `server.max_request_mb` (64 MB; panel-set saves and imports), or, for `POST /data/gene_score` and `POST /data/cell_groups`, over their own 16 MB |
 | 429 | `try_busy` | a `force: true` request while the same user already has a tried run going ({ref}`http-cell-groups`) |
 | 200 | `try_time_exceeded` | not a status: the error frame that ends the stream of a tried run at `limits.try_max_s` (the status was already `200`) |

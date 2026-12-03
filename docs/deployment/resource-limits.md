@@ -126,6 +126,7 @@ users' computers) has the memory and time it protects.
 | `refresh_min_interval_large_s`{#cost-refresh-min-interval-large-s} | 60 | 0 to 600 | server | safety | a non-admin's **Refresh** of a dataset above `refresh_large_cells` on a shared server is answered `scheduled` and runs at the end of the interval; the app says when |
 | `refresh_large_cells`{#cost-refresh-large-cells} | 10,000,000 | 1 to 100,000,000 | server | safety | (the cell count above which the interval above applies) |
 | `matrix_values`{#cost-matrix-values} | 400,000 | 1 to 4,000,000 | server and browser | safety | `too_many_values` in the result; the browser does not ask (`matrix_too_large`) |
+| `genes_all_groups_mb`{#cost-genes-all-groups-mb} | 64 | 1 to 640 | server | safety | `422 all_groups_too_large` (before the genes are read), or `refused: {reason: "all_groups_too_large", count, limit}` in the result when the grouping is resolved in the request; ask for the group alone |
 | `genes_per_section`{#cost-genes-per-section} | 2,000 | 1 to 20,000 | browser | when to ask | the browser does not ask (`too_many_genes`) |
 | `groups`{#cost-groups} | 2,000 | 2 to 20,000 | server and browser | safety | `too_many_groups`, `too_many_levels` in the result |
 | `partitionings`{#cost-partitionings} | 8 | 1 to 64 | server and browser | safety | `422 too_many_partitionings` |
