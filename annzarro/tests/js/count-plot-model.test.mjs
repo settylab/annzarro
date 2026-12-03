@@ -670,3 +670,18 @@ test('levels the grouping does not list (the group of unticked levels, no value)
     const table = M.countTable({ version: 1, mode: 'bar', x: grouping('G') }, M.readGrid(withContract(reply)), [{ input: 'x' }]);
     assert.deepEqual(M.axisOrder(table, 0, table.count, {}).map((i) => table.axes[0].levels[i]), ['g:A', 'g:B', '@other', '@na']);
 });
+
+test('a grouping input over its axis limit is sent the groups it has turned off; one under it is not, so a toggle asks nothing', () => {
+    const config = M.normalizeCountPlot({ version: 1, mode: 'bar', x: { source: { type: 'cell-group', key: 'g1' } } }).config;
+    const ctx = (total, off) => ({ isNumeric: () => false, levelCount: () => null, offOf: () => ({ off, total }) });
+    const OFF = ['g:["c:a"]', 'g:["c:b"]'];
+    const over = M.planGrid(config, ctx(300, OFF));
+    assert.equal(over.state, 'ready');
+    assert.deepEqual(over.request.groups_off, [OFF]);
+    const under = M.planGrid(config, ctx(150, OFF));
+    assert.equal(under.request.groups_off, undefined);
+    const none = M.planGrid(config, ctx(300, []));
+    assert.equal(none.request.groups_off, undefined);
+    assert.notEqual(over.key, none.key, 'another off set over the limit is another request, for it can lift the refusal');
+    assert.equal(under.key, M.planGrid(config, ctx(150, [])).key, 'under the limit the off set is no part of the key');
+});

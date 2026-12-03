@@ -540,6 +540,16 @@ export function planGrid(config, ctx) {
     const request = { shape: 'grid', mode: mode.wire, partitionings: body.partitionings, subset: body.subset };
     if (body.sets) request.sets = body.sets;
     if (mode.density) request.density = true;
+    // the groups an input grouping has turned off do not count for its axis's limit (the server counts what is drawn)
+    // Only an axis whose groups in all are over its limit is sent them: for the others the off ones change no refusal, so hiding one
+    // asks the server for nothing (the toggle is a display fact)
+    const limits = modeLimits(config.mode) || {};
+    const off = typeof ctx.offOf === 'function' ? partitionings.map((p, i) => {
+        const cap = limits[inputs[i] && inputs[i].input] ? limits[inputs[i].input].levels : undefined;
+        const found = ctx.offOf(p.source);
+        return cap !== undefined && found.total > cap ? found.off : [];
+    }) : [];
+    if (off.some((list) => list.length)) request.groups_off = off;
     if (members) members.forEach((member, i) => { request.partitionings[i].member = member; });
     // a 3D height that is a statistic reads the same measure's moments (every statistic is made of them)
     const heightStat = config.view === '3d' && typeof config.height === 'string' && config.height.startsWith('stat:');
@@ -721,7 +731,9 @@ function gridKey(request, partitionings, members, ctx) {
         v: VERSION, mode: request.mode, density: !!request.density, members,
         p: partitionings.map((p) => ({ source: keyedSource(p.source, ctx), levels: p.levels || null,
             rest: p.rest === 'exclude' ? 'exclude' : 'other', binning: p.binning ? effectiveBinning(p.binning) : null })),
-        measures: (request.measures || []).map((m) => ({ ...m, source: keyedSource(m.source, ctx) }))
+        measures: (request.measures || []).map((m) => ({ ...m, source: keyedSource(m.source, ctx) })),
+        // which groups are off is part of what is asked (a refusal by the level limit is lifted by hiding some)
+        ...(request.groups_off ? { off: request.groups_off } : {})
     });
 }
 

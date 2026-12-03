@@ -704,6 +704,9 @@ class _Levels:
         #: The level limit the stored categories are compared with before any cell is read (a count plot's axis
         #: sets its own); past it, the categories that hold a cell shown are counted instead (SHR-6, SHR-7).
         self.level_limit: Optional[int] = None
+        #: The level ids the browser has turned off (a count plot input that is a grouping): they are drawn nowhere, so they do not count for
+        #: a limit (the cells stay in the grid; only the count of levels the user sees is what a mode's limit is about).
+        self.off: frozenset = frozenset()
         self.info: Dict[str, Any] = {}
         self.counts: Optional[np.ndarray] = None
         self.count = True
@@ -715,8 +718,8 @@ class _Levels:
 
     @property
     def n_levels(self) -> int:
-        """Levels for the limit: every slot that is not reserved."""
-        return sum(1 for s in self.slots if not s.startswith("@"))
+        """Levels for the limit: every slot that is not reserved and not turned off."""
+        return sum(1 for s in self.slots if not s.startswith("@") and s not in self.off)
 
     def reply(self) -> Dict[str, Any]:
         part = self.part
