@@ -120,11 +120,13 @@ function itemsOf(entries, colours) {
  * @param {'popover'|'inline'} [o.mode]
  * @param {string} [o.name] - data-popover name in popover mode
  * @param {HTMLElement} [o.host] - where the picker goes; by default a new span, returned as `element` beside the select
+ * @param {(value: string) => void} [o.onPreview] - inline mode: the highlight moved to this palette
+ * @param {() => void} [o.onCancel] - inline mode: the list closed with no choice after previews
  * @param {string} [o.buttonId] - the button's id (default: the select's id and -button)
  * @param {string} [o.label] - the button's accessible prefix (default: the select's aria-label, else "Palette")
  * @returns {{element: HTMLElement, picker: Object}} `element` holds the picker's button and the select: put it where the select was
  */
-export function createPaletteMenu(select, { mode = 'inline', name = 'palette-picker', host = null, label = '', buttonId = '' } = {}) {
+export function createPaletteMenu(select, { mode = 'inline', name = 'palette-picker', host = null, label = '', buttonId = '', onPreview = null, onCancel = null } = {}) {
     const element = host || document.createElement('span');
     if (!host) element.className = 'az-palette-menu';
     const prefix = label || select.getAttribute('aria-label') || WORDS.label;
@@ -133,7 +135,7 @@ export function createPaletteMenu(select, { mode = 'inline', name = 'palette-pic
     const picker = createStripPicker({
         el: element, items, value: select.value, mode, select, name, label: WORDS.label, footer: WORDS.legend,
         id: buttonId || (select.id ? `${select.id}-button` : ''),
-        paint: paintItem,
+        paint: paintItem, onPreview, onCancel,
         describe: (item) => (item ? { text: item.name, name: `${prefix}: ${item.ariaName}`, title: item.title || '' } : { text: '', name: prefix, title: '' })
     });
     picker.root.dataset.palettePicker = select.id || (select.classList[select.classList.length - 1] || '');

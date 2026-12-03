@@ -332,5 +332,7 @@ def test_the_factor_and_grouping_palette_menus_name_what_is_drawn_and_offer_clas
     assert _config(page)["partitionings"][0]["colors"] == {"palette": "default"}
     page.click(SETTINGS_BUTTON)
     page.wait_for_selector(SETTINGS, state="visible")
-    first = page.evaluate("(s) => [...document.querySelectorAll(s + ' select.cgrp-group-palette option')].slice(0, 1).map((o) => [o.value, o.textContent])", SETTINGS)
-    assert first == [["", "Default colors"]]
+    first = page.evaluate("(s) => [...document.querySelectorAll(s + ' select.cgrp-group-palette option')].slice(0, 2).map((o) => [o.value, o.textContent])", SETTINGS)
+    # S5: with one factor the Settings palette is that factor's palette (the card's other door to the same field), so it lists what the card lists
+    assert first == [["", "Dataset colors"], ["default", "Default colors"]]
+    assert page.input_value(f"{SETTINGS} select.cgrp-group-palette") == "default", "and shows the palette the card chose"
