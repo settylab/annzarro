@@ -503,7 +503,7 @@ def _check_request(dataset_path, reader, slot, key=None, rows=None, cols=None, c
                     f"{name} index {bad[0]} is out of range: this axis has {length} entries (0-{length - 1}).")
 
 
-def _reader_for(dataset_path, dataset_rows=False):
+def _reader_for(dataset_path, dataset_rows=False, subset_raw=None):
     """The reader for a cell-axis request: the dataset, or with a ``subset``
     parameter the subset of its cells (core/subset.py).
 
@@ -511,10 +511,11 @@ def _reader_for(dataset_path, dataset_rows=False):
     position in the subset, and whole-axis reads return the subset's cells,
     so obs, obsm, obsp, X and layers all describe the same cells. With
     ``dataset_rows`` the cells the request names are dataset rows instead
-    (see _row_indices); everything else stays the subset's.
+    (see _row_indices); everything else stays the subset's. ``subset_raw`` is
+    the spec to apply in place of the request's (the pruned spec of a carry).
     """
     reader = get_reader(dataset_path)
-    raw = request.args.get("subset")
+    raw = request.args.get("subset") if subset_raw is None else subset_raw
     if raw is None:
         return reader
     try:
@@ -563,7 +564,7 @@ _DATASET_ROWS_ENDPOINTS = ("get_data_X", "get_layer", "get_obs", "get_obsm", "ge
 
 #: What this server's cell-axis routes understand beyond rows=; the client
 #: sends dataset_rows only to a server that lists it.
-SUBSET_FEATURES = ["dataset_rows", "locate", "names_scope", "locate_parts"]
+SUBSET_FEATURES = ["dataset_rows", "locate", "names_scope", "locate_parts", "carry"]
 
 #: Rows one /data/subset/locate call translates.
 MAX_LOCATE_ROWS = 1000
@@ -1718,6 +1719,12 @@ def register_data_routes(app, api_version):
             dataset_path: Path to the dataset.
             subset: The subset spec (JSON), "auto" for the server's default
                 for this dataset's size, or "all".
+            carry: "1" for a spec made on another dataset: the spec is pruned
+                to what this dataset can apply (core/subset.py carry_spec)
+                and the reply gains "carry": {"dropped": [{col, op, reason}],
+                "missing_values": [{col, values, more}], "balance": null or
+                {col, reason}, "empty", "kept"}. Without it a column this
+                dataset lacks is a 404 key_not_found, as ever.
 
         Returns:
             {"subset": <canonical spec> or null, "key": <the spec as the
@@ -1733,7 +1740,20 @@ def register_data_routes(app, api_version):
         if not dataset_path_str:
             return jsonify({"error": "dataset_path parameter is required"}), 400
         try:
-            reader = _reader_for(dataset_path_str)
+            report, pruned = None, None
+            if request.args.get("carry") == "1":
+                # a spec made on another dataset: what this one can apply of it (core/subset.py carry_spec), then resolved as ever
+                report = cell_subset.empty_carry()
+                raw = (request.args.get("subset") or "").strip()
+                if raw not in ("", "all", "null", "auto"):
+                    try:
+                        spec = cell_subset.parse_spec(raw)
+                        if spec is not None:
+                            carried, report = cell_subset.carry_spec(get_reader(dataset_path_str), dataset_path_str, spec)
+                            pruned = carried.key()
+                    except cell_subset.SubsetError as exc:
+                        raise DataRequestError(exc.status, exc.reason, exc.message)
+            reader = _reader_for(dataset_path_str, subset_raw=pruned)
             if isinstance(reader, cell_subset.SubsetView):
                 body = reader.subset.describe()
             else:
@@ -1743,6 +1763,8 @@ def register_data_routes(app, api_version):
                         "n_eligible": n_total}
             body["defaults"] = cell_subset.defaults(app.config)
             body["features"] = list(SUBSET_FEATURES)
+            if report is not None:
+                body["carry"] = report
             return jsonify(body)
         except Exception as exc:
             if isinstance(exc, DataRequestError) and exc.reason == "subset_superseded":
