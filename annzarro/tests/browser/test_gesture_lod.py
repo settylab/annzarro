@@ -189,3 +189,43 @@ def test_without_the_scenes_hooks_the_plot_still_pans_and_has_no_tag(page, serve
     page.mouse.up()
     until(page, "([g, was]) => document.querySelector(g)._fullLayout.xaxis.range[0] !== was[0]", [GD, was], timeout=30)
     assert page.evaluate(STATE, GD) == "off"
+
+
+# every reader of a plot's canvases, as the page runs it: the Export menu and the API (exportImageData, shown and full), the
+# modebar camera, copy to the clipboard, and the SVG of the plot as shown. The page has no thumbnails of plots (a saved panel
+# set and the autosave hold configuration only), so these are all of them. Each is a function of (graph, plot-export, plot menu).
+READERS = ["export_shown", "export_full", "snapshot_svg", "camera", "clipboard"]
+RUN = """{
+    export_shown: (gd, m) => m.exportImageData(gd, 'shown', { format: 'png' }),
+    export_full: (gd, m) => m.exportImageData(gd, 'full', { format: 'svg', width: 400, height: 300 }),
+    snapshot_svg: (gd, m) => m.snapshotSvg(gd),
+    camera: (gd) => { const b = gd.querySelector('.modebar-btn[data-title="Download plot as a png"]'); if (!b) throw new Error('no camera button'); b.click(); },
+    clipboard: (gd, m, a) => a.copyPlotToClipboard(gd, {}),
+}"""
+
+
+@pytest.mark.parametrize("reader", READERS)
+def test_every_reader_of_the_canvases_draws_in_full_first(page, server, reader):
+    assert _bind(page, server)
+    x, y = _center(page)
+    page.mouse.move(x, y)
+    page.mouse.down()
+    page.mouse.move(x + 30, y + 5, steps=3)
+    until(page, "(g) => document.querySelector(g).dataset.azLod === 'preview'", GD, timeout=30)
+    # only microtasks pass between the reader and the look: the clock's own 150 ms settle cannot be what is seen
+    seen = page.evaluate("""async ([g, name]) => {
+        const readers = %s;
+        const m = await import('/static/js/utils/plot-export.js');
+        const a = await import('/static/js/panels/plot-utilities/plot-aesthetics-menu.js');
+        const gd = document.querySelector(g);
+        const l = () => gd.__azLod;
+        if (l().stride < 2 || gd.dataset.azLod !== 'preview') return { drawn: -1, state: gd.dataset.azLod };
+        const before = l().fullDraws;
+        const run = readers[name](gd, m, a);
+        for (let i = 0; i < 30; i++) await Promise.resolve();
+        const during = { drawn: l().fullDraws - before, state: gd.dataset.azLod };
+        try { await run; } catch (e) { /* a download or the clipboard may be refused here; the draw is what is tested */ }
+        return during;
+    }""" % RUN, [GD, reader])
+    assert seen == {"drawn": 1, "state": "ready"}, "%s read the canvases while they held a preview frame (%s)" % (reader, seen)
+    page.mouse.up()
