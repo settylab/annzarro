@@ -34,7 +34,7 @@ const rgb = (c) => {
 const EDGE = { light: 'rgba(0, 0, 0, 1)', dark: 'rgba(255, 255, 255, 1)' };
 const TODAY = (p, name = 'light') => ({ size: p * 5, color: NO_FILL, opacity: 1,
                                         line: { color: EDGE[name], width: 2 }, showscale: false });
-const TODAY_RING = (p) => ({ size: p * 5, symbol: 'circle-open', color: 'rgba(255, 0, 0, 1)',
+const TODAY_RING = (p) => ({ size: p * 5, color: NO_FILL,
                              line: { color: 'rgba(255, 0, 0, 1)', width: 2 }, showscale: false });
 
 const sameMarker = (got, want) => {
@@ -80,7 +80,8 @@ test('the panel values replace the defaults', () => {
     assert.deepEqual(focusRestyle(s), { 'marker.size': 14, 'marker.color': '#00ff00', 'marker.opacity': 0.4,
                                         'marker.line.color': '#ffffff', 'marker.line.width': 0 });
     const ring = focusMarker(s, true);
-    assert.equal(ring.color, '#00ff00');
+    assert.equal(ring.color, NO_FILL);               // hollow, in 2D and 3D alike (no open-circle symbol)
+    assert.equal(ring.symbol, undefined);
     assert.equal(ring.line.color, '#00ff00');        // the ring is stroked in the fill colour
     assert.equal(ring.line.width, 1);                // never invisible
     assert.deepEqual(focusShapeStyle(s), { r: 7, opacity: 0.4, fillcolor: '#00ff00', line: { color: '#ffffff', width: 0 } });

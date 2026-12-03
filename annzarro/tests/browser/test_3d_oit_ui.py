@@ -112,10 +112,10 @@ def test_the_3d_ring_of_a_cell_outside_the_subset_is_always_on_top(outside_serve
             sel = '.tile[data-tile-id="cell-plot-F"] .js-plotly-plot'
             got = until(page, """(sel) => { const gd = document.querySelector(sel);
                 const t = gd && gd.data && gd.data.find(t => t.name === 'Focused Cell');
-                return t && t.marker.symbol === 'circle-open' ? { type: t.type, symbol: t.marker.symbol, on_top: t.alwaysontop === true,
+                return t && t.meta === 'focused-ring' ? { type: t.type, ring: true, on_top: t.alwaysontop === true,
                              full: !!(gd._fullData.find(f => f.name === 'Focused Cell') || {}).alwaysontop } : null; }""",
                         arg=sel, timeout=60)
-            assert got == {"type": "scatter3d", "symbol": "circle-open", "on_top": True, "full": True}, got
+            assert got == {"type": "scatter3d", "ring": True, "on_top": True, "full": True}, got
         finally:
             browser.close()
 
