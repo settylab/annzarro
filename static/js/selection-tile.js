@@ -1004,11 +1004,11 @@ export class SelectionTile {
       // names and dataset labels come from panel-set files other people made: escaped
       const safeName = escapeHtml(session.name);
       const safeDataset = escapeHtml(session.datasetName || session.dataset);
-      const panelPreview = `<div class="session-card-preview" data-session-name="${safeName}">
+      const panelPreview = `<button type="button" class="session-card-preview" data-session-name="${safeName}" disabled>
         <div class="panel-preview-loading">
           <i class="fas fa-spinner fa-pulse"></i>
         </div>
-      </div>`;
+      </button>`;
       
       item.innerHTML = `
         <div class="session-info">

@@ -84,6 +84,7 @@ import { vendorProblem } from './utils/vendor-check.js';
 import * as LayoutMotion from './utils/layout-motion.js';
 import { refusedNameText, overwriteTargets, savedSetNamed } from './utils/panel-set-name.js';
 import { panelIconStrip } from './ui/panel-entry.js';
+import { armSetPanels, disarmSetPanels } from './ui/set-panels.js';
 import {
     loadSessionStylesFrom, replaceSessionStyles, saveSessionStylesTo, viewStyleChange, styleSummary, onSessionStyleChange, isStyleOnly
 } from './utils/session-style.js';
@@ -3984,17 +3985,25 @@ const App = (function() {
                 // Up to seven icons then "+N": built as elements, each named for assistive technology
                 previewContainers.forEach(container => {
                     container.replaceChildren(panelIconStrip(panelConfigs, { max: 7 }));
+                    // the strip of the opener's and the last-session cards is a button: a click lists the panels (ui/set-panels.js)
+                    if (container.tagName === 'BUTTON') {
+                        const label = session.isAutosave ? 'the autosave'
+                            : (container.dataset.setLabel || `"${session.name}"`);
+                        armSetPanels(container, { panels: panelConfigs, label, dataset: session.datasetName || session.dataset || '' });
+                    }
                 });
             } else {
                 // No panels in config
                 previewContainers.forEach(container => {
                     container.innerHTML = `<div class="panel-preview-empty">${session.styleOnly ? 'A style, no panels' : 'No panels'}</div>`;
+                    if (container.tagName === 'BUTTON') disarmSetPanels(container);
                 });
             }
         } else {
             // No panel config available
             previewContainers.forEach(container => {
                 container.innerHTML = `<div class="panel-preview-empty">No panel info</div>`;
+                if (container.tagName === 'BUTTON') disarmSetPanels(container);
             });
         }
     }
@@ -4011,6 +4020,7 @@ const App = (function() {
         
         previewContainers.forEach(container => {
             container.innerHTML = `<div class="panel-preview-error">Error loading preview</div>`;
+            if (container.tagName === 'BUTTON') disarmSetPanels(container);
         });
     }
     

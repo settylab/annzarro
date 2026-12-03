@@ -132,6 +132,28 @@ export function referencedFields(config, panelType) {
 }
 
 /**
+ * What the panels of a saved set use and are used by, within the set alone (no page host): the opener's `dependsOn` and `usersOf`
+ * read from saved configurations. A reference to a panel the set does not hold, to the panel itself, or a remembered one counts for
+ * nothing; a configuration that cannot be read counts for nothing too.
+ * @param {Array<{id: string, type: string, config: Object}>} panels
+ * @returns {{uses: Map<string, string[]>, usedBy: Map<string, string[]>}} id -> ids, each once, in the order the set lists them
+ */
+export function referencesWithin(panels) {  // export-unused-ok: the saved-set preview (P1) reads the references of a set that is not open
+    const ids = new Set(panels.map(p => p.id));
+    const uses = new Map(panels.map(p => [p.id, []]));
+    const usedBy = new Map(panels.map(p => [p.id, []]));
+    for (const p of panels) {
+        const refs = (() => { try { return referencesOf(p.config, p.type); } catch { return []; } })();
+        for (const ref of refs) {
+            if (ref.remembered || ref.id === p.id || !ids.has(ref.id)) continue;
+            if (ref.via !== 'source' && !uses.get(p.id).includes(ref.id)) uses.get(p.id).push(ref.id);
+            if (!usedBy.get(ref.id).includes(p.id)) usedBy.get(ref.id).push(p.id);
+        }
+    }
+    return { uses, usedBy };
+}
+
+/**
  * Where the graph finds the page's panels.
  * @param {{panel: (id: string) => ({type: string, config: Object}|null), ids: () => string[]}} pageHost
  */

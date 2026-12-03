@@ -201,12 +201,13 @@ export function panelEntry(summary, { onAction }) {
 export function panelIconStrip(panels, { max = 7 } = {}) {
     const strip = document.createDocumentFragment();
     const name = (p) => `${panelTypeInfo(p.type).label}: ${p.title || p.type || ''}`;
-    panels.slice(0, max).forEach((p) => {
+    panels.slice(0, max).forEach((p, index) => {
         const i = document.createElement('i');
         i.className = panelTypeInfo(p.type).icon;
         i.setAttribute('role', 'img');
         i.setAttribute('aria-label', name(p));
         i.title = p.title || p.type || '';
+        i.dataset.panelIndex = String(index);
         strip.append(i);
     });
     if (panels.length > max) {
@@ -222,6 +223,99 @@ export function panelIconStrip(panels, { max = 7 } = {}) {
     return strip;
 }
 
+/** The last line of a saved set's panel list: the promise. */
+export const SAVED_NOTE = 'As saved. Read from the saved settings; no data was loaded. On another dataset a source may be missing.';
+
+/** @param {string} n @returns {string} "1 panel" or "9 panels" */
+function countText(n) { return `${n} ${n === 1 ? 'panel' : 'panels'}`; }
+
+/**
+ * The words of a saved set's panel strip. `label` is the set as it is named in the title: `"House style"`, `the autosave`, or a last session's label.
+ * @param {{label: string, count: number, dataset?: string}} set
+ * @returns {{aria: string, hint: string, title: string, subtitle: string}}
+ */
+// export-unused-ok: pure; held by the Node tests
+export function setPanelsText({ label, count, dataset = '' }) {
+    return {
+        aria: `Panels of ${label}: ${countText(count)}. Show what they are.`,
+        hint: 'Show the panels of this set',
+        title: `Panels of ${label}`,
+        subtitle: dataset ? `${countText(count)}, as saved on ${dataset}` : `${countText(count)}, as saved`,
+    };
+}
+
+let rowSerial = 0;
+
+/**
+ * The list of a saved set's panels: one row each (icon, title, second line), a click or Enter opens its details, one open at a time.
+ * Every string is text.
+ * @param {Array<Object>} summaries from utils/panel-summary.js `savedSummaries`
+ * @param {{open?: number}} [options] the row to open and scroll into view
+ * @returns {HTMLElement}
+ */
+export function savedSetPanels(summaries, { open = -1 } = {}) {
+    const list = document.createElement('ul');
+    list.className = 'pe-saved-list';
+    const rows = summaries.map((summary, index) => {
+        const info = panelTypeInfo(summary.type);
+        const item = document.createElement('li');
+        item.className = 'pe-saved-item';
+        const id = `pe-saved-${++rowSerial}`;
+        const row = document.createElement('button');
+        row.type = 'button';
+        row.className = 'pe-saved-row';
+        row.dataset.panelIndex = String(index);
+        row.setAttribute('aria-expanded', 'false');
+        row.setAttribute('aria-controls', id);
+        const second = metaText(summary) || info.label;
+        row.setAttribute('aria-label', `${summary.title}, ${info.label}. ${second}`);
+        const glyph = document.createElement('i');
+        glyph.className = info.icon;
+        glyph.setAttribute('aria-hidden', 'true');
+        const text = document.createElement('span');
+        text.className = 'pe-saved-row__text';
+        const title = document.createElement('span');
+        title.className = 'pe-saved-row__title';
+        title.textContent = summary.title;
+        title.title = summary.title;
+        const meta = document.createElement('span');
+        meta.className = 'pe-saved-row__meta';
+        meta.textContent = second;
+        text.append(title, meta);
+        const chev = document.createElement('i');
+        chev.className = 'fas fa-chevron-down pe-saved-row__chevron';
+        chev.setAttribute('aria-hidden', 'true');
+        row.append(glyph, text, chev);
+        const region = document.createElement('div');
+        region.id = id;
+        region.className = 'pe-saved-details';
+        region.setAttribute('role', 'region');
+        region.setAttribute('aria-label', `Details of ${summary.title}`);
+        region.hidden = true;
+        item.append(row, region);
+        list.append(item);
+        return { row, region, summary, chev };
+    });
+    const show = (target, on) => {
+        target.row.setAttribute('aria-expanded', String(on));
+        target.region.hidden = !on;
+        target.chev.className = `fas ${on ? 'fa-chevron-up' : 'fa-chevron-down'} pe-saved-row__chevron`;
+        if (on && !target.region.firstChild) target.region.append(panelDetails(target.summary, { saved: true }));
+    };
+    rows.forEach((target) => {
+        target.row.addEventListener('click', () => {
+            const was = target.row.getAttribute('aria-expanded') === 'true';
+            rows.forEach(other => show(other, false));
+            if (!was) show(target, true);
+        });
+    });
+    if (open >= 0 && rows[open]) {
+        show(rows[open], true);
+        rows[open].row.dataset.openFirst = '1';
+    }
+    return list;
+}
+
 /**
  * The body of a panel's Details pop-over: what the saved settings say. Every value is text; a section with nothing to
  * say is left out; the last line is always there, because it is the promise: no panel was made, nothing was fetched.
@@ -229,7 +323,7 @@ export function panelIconStrip(panels, { max = 7 } = {}) {
  *   settings: Array, size: Array, uses?: string[], usedBy?: string[], note?: string}} summary from utils/panel-summary.js
  * @returns {HTMLElement}
  */
-export function panelDetails(summary) {
+export function panelDetails(summary, { saved = false } = {}) {
     const root = document.createElement('div');
     root.className = 'pe-info';
     const section = (heading, rows) => {
@@ -250,8 +344,9 @@ export function panelDetails(summary) {
         }
         root.append(dl);
     };
-    const top = [{ label: 'Type', value: panelTypeInfo(summary.type).label }, { label: 'State', value: summary.open ? 'Open' : 'Closed' }];
-    if (summary.from) {
+    const state = saved ? (summary.open ? 'Open in the set' : 'Closed in the set') : (summary.open ? 'Open' : 'Closed');
+    const top = [{ label: 'Type', value: panelTypeInfo(summary.type).label }, { label: 'State', value: state }];
+    if (summary.from && !saved) {
         top.push({ label: 'From', value: `the panel set "${summary.from.set}"` });
         top.push({ label: 'Dataset', value: summary.from.otherDataset ? `saved on ${summary.from.otherDataset}` : 'the dataset open now' });
     }
@@ -261,9 +356,13 @@ export function panelDetails(summary) {
     section('Settings changed', summary.settings);
     section('Size', summary.size);
     section('Used by', summary.usedBy && summary.usedBy.length ? [{ label: 'Panels', value: summary.usedBy.join(', ') }] : []);
-    const note = document.createElement('p');
-    note.className = 'pe-info__note';
-    note.textContent = [summary.note, 'Read from the saved settings. No data was loaded.'].filter(Boolean).join(' ');
-    root.append(note);
+    // a saved set's list ends with the promise once (SAVED_NOTE, under the rows); a row says only what its own summary adds
+    const noteText = saved ? summary.note : [summary.note, 'Read from the saved settings. No data was loaded.'].filter(Boolean).join(' ');
+    if (noteText) {
+        const note = document.createElement('p');
+        note.className = 'pe-info__note';
+        note.textContent = noteText;
+        root.append(note);
+    }
     return root;
 }
