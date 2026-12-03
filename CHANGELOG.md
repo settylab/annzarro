@@ -8,6 +8,8 @@ with the release after it. Older releases are listed on
 
 ## Unreleased
 
+- **An .h5ad whose obs or var has a categorical column with encoded categories opens.** Fixed since 0.8.2: `GET /api/v1/data/info` answered 500, "'Group' object has no attribute 'shape'", for a file with a categorical column whose categories are stored as a nullable-string-array group (what newer anndata and pandas write). The category count is now read from the group's values. A sparse CSR or CSC `X` and a dense `X` were already read correctly and are now covered by tests.
+
 - **The question before a large load keeps its buttons inside the notice.** When a dataset switch asks whether to load many more cells, the buttons now wrap inside the yellow notice, and a long dataset path is shown as its file name, cut in the middle, with the whole path as the button's tooltip. Before, a long name pushed **Load all** out of the notice and the **Stay on** button across the page.
 
 - **The growth question always offers a smaller subsample, near what you see now.** Its **Load M cells** is your kept size if you chose a number, else the round size (1, 2 or 5 times a power of ten, at least 1,000) just above the cells you see now (8,090 cells seen: 10,000), else the server's default size, within the usual limits. Before, it could offer none when the server's own size was the one asked about (a switch from 8,090 cells to a 95-million-cell dataset offered only 1,000,000 cells). When the cells to load are a sample of a larger dataset the button reads **Load N cells**, not **Load all N cells**, and the message says "N of TOTAL cells".
