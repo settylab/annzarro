@@ -1,6 +1,6 @@
 """The Transparent background option in a Cell Plot's Plot Options, Export (design-next/transparent-export.md, slice S2).
 
-Ticked, the Download buttons and the camera give a PNG with alpha 0 where nothing is drawn; JPEG is off with its reason; Copy stays opaque.
+Ticked, the Download buttons, the camera and Copy give a PNG with alpha 0 where nothing is drawn; JPEG is off with its reason.
 Unticked it is stored nowhere, and an export is the export it always was, byte for byte.
 
 Same two cell plots as test_plot_options. Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWSER=1.
@@ -114,21 +114,31 @@ def test_the_camera_follows_the_option(page, server, tmp_path):
     assert [c[3] for c in got] == [0, 0, 0, 0]
 
 
-def test_copy_stays_opaque_whatever_the_option(page, server):
+COPY = """async ([id, transparent]) => {
+  const menu = await import('/static/js/panels/plot-utilities/plot-aesthetics-menu.js');
+  let blob = null;
+  window.ClipboardItem = class { constructor(items) { this.items = items; } };
+  Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { write: async (items) => { blob = items[0].items['image/png']; } } });
+  const gd = document.querySelector(`.tile[data-tile-id="${id}"] .js-plotly-plot`);
+  await menu.copyPlotToClipboard(gd, { exportWidth: 600, exportHeight: 400, ...(transparent ? { exportTransparent: true } : {}) });
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  let hex = ''; for (const b of bytes) hex += b.toString(16).padStart(2, '0');
+  const img = new Image(); img.src = URL.createObjectURL(blob); await img.decode();
+  const c = document.createElement('canvas'); c.width = img.naturalWidth; c.height = img.naturalHeight;
+  const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0);
+  const w = c.width, h = c.height;
+  return { hex, corners: [[0, 0], [w - 1, 0], [0, h - 1], [w - 1, h - 1]].map(([x, y]) => g.getImageData(x, y, 1, 1).data[3]) };
+}"""
+
+
+def test_copy_honours_the_option_and_is_the_copy_it_was_when_off(page, server):
     _open(page, server)
-    got = page.evaluate("""async (id) => {
-      const menu = await import('/static/js/panels/plot-utilities/plot-aesthetics-menu.js');
-      let blob = null;
-      window.ClipboardItem = class { constructor(items) { this.items = items; } };
-      Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { write: async (items) => { blob = items[0].items['image/png']; } } });
-      const gd = document.querySelector(`.tile[data-tile-id="${id}"] .js-plotly-plot`);
-      await menu.copyPlotToClipboard(gd, { exportWidth: 600, exportHeight: 400, exportTransparent: true });
-      const img = new Image(); img.src = URL.createObjectURL(blob); await img.decode();
-      const c = document.createElement('canvas'); c.width = img.naturalWidth; c.height = img.naturalHeight;
-      const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0);
-      return Array.from(g.getImageData(0, 0, 1, 1).data);
-    }""", A)
-    assert got[3] == 255, got
+    before = page.evaluate(COPY, [A, False])
+    assert before["corners"] == [255, 255, 255, 255]
+    clear = page.evaluate(COPY, [A, True])
+    assert clear["corners"] == [0, 0, 0, 0], "Copy with Transparent background on has clear corners"
+    after = page.evaluate(COPY, [A, False])
+    assert after["hex"] == before["hex"], "with it off the copy is byte-identical to what it was"
 
 
 EXPORT_BYTES = """async ([id, format]) => {
