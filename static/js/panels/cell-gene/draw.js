@@ -785,11 +785,16 @@ function sizeLegendRow(model, k, entry, n, th) {
     const count = refs.length;
     // x in units of the pitch, y in px: the row's centres on y = 0, the largest dot's top at the top of the dots' domain
     const units = Number.isFinite(columnPx) ? Math.max(columnPx / pitch, rows > 1 ? perRow : count) : count;
+    // the dots spread evenly over the column's width (each in a cell of `spread` natural pitches, at most two), the row centred once the cap is reached
+    const inRow = rows > 1 ? perRow : count;
+    const spread = Number.isFinite(columnPx) ? Math.max(1, Math.min(2, units / inRow)) : 1;
+    const offset = Number.isFinite(columnPx) ? (units - inRow * spread) / 2 : 0;
+    const spreadX = (j) => offset + (j + 0.5) * spread - 0.5;
     const roomPx = Math.max((entry.height - titleRoom) * plotPx, drawn.largest + REFERENCE_LINE_PX + (rows - 1) * rowPx);
     const trace = {
         type: 'scatter', mode: 'markers+text', name: 'size legend', hoverinfo: 'skip', showlegend: false,
         xaxis: `x${axisId}`, yaxis: `y${axisId}`,
-        x: refs.map((_, j) => (rows > 1 ? j % perRow : j)), y: refs.map((_, j) => (rows > 1 ? -Math.floor(j / perRow) * rowPx : 0)),
+        x: refs.map((_, j) => spreadX(rows > 1 ? j % perRow : j)), y: refs.map((_, j) => (rows > 1 ? -Math.floor(j / perRow) * rowPx : 0)),
         // the labels are the row's own trace below (on one line under the largest dot); here they are the dots' values
         text: refs.map((v) => (k.hi > k.lo ? fmtV(v) : fmtV(k.lo))), cliponaxis: false,
         marker: { size: refs.map((v) => diameterOf(v, k.lo, k.hi, drawn.smallest, drawn.largest)), color: th.axisColor, opacity: LEGEND_DOT_OPACITY * dotOpacityOf(model), line: model.outline ? { color: model.outline.color, width: model.outline.width } : { width: 0 } }
