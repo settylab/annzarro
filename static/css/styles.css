@@ -4962,3 +4962,27 @@ button.session-card-preview:focus-visible { outline: 2px solid var(--az-focus-bo
 .pe-saved-row__meta { font-size: 0.6875rem; color: var(--az-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pe-saved-row__chevron { flex: 0 0 auto; color: var(--az-muted); font-size: 0.75rem; }
 .pe-saved-details { padding: 0 4px 8px 38px; }
+
+/* The badge a large plot shows while a gesture preview frame is on screen (panels/plot-utilities/gesture-lod-host.js): inside the plot
+   box, top left, over nothing the user can reach; it moves nothing. Opacity only softens it, and not at all under reduced motion. */
+.az-lod-badge {
+    position: absolute;
+    top: 6px;
+    left: 6px;
+    z-index: 5;
+    padding: 1px 6px;
+    font-size: 11px;
+    line-height: 1.5;
+    border-radius: 3px;
+    color: var(--az-text, inherit);
+    background: var(--az-surface, rgba(255, 255, 255, 0.85));
+    border: 1px solid var(--az-border, rgba(0, 0, 0, 0.15));
+    opacity: 0.85;
+    pointer-events: none;
+    user-select: none;
+}
+.az-lod-badge[hidden] { display: none; }
+@media (prefers-reduced-motion: no-preference) {
+    .az-lod-badge { animation: az-lod-in 80ms ease-out; }
+}
+@keyframes az-lod-in { from { opacity: 0; } to { opacity: 0.85; } }

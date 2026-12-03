@@ -37,6 +37,7 @@ import { strongOnTopKey, plotlyColorscale } from '../../utils/color-scales.js';
 import { DataManager } from '../../data-manager.js';
 import { plotColour, noneColour, GAP_COLOUR, MODEBAR_REMOVE } from '../../utils/plot-theme.js';
 import { Config } from '../../config.js';
+import { attachGestureLod } from './gesture-lod-host.js';
 import { buildPlotLayout, knownMissingSource, seriesSource, withSubsetCoverage, showsThisDataset } from './plot-make.js';
 import { getPositioningByLocation } from './plot-aesthetics-menu.js';
 import { colourBar } from './colour-bar.js';
@@ -820,6 +821,8 @@ async function _drawLargePlot(plotContainer, settings, data, container, id, sign
     coverage, 'cells');
   setStatusTag(plotContainer, 'large', largePlotTag(n, settings));
   plotContainer.__isLarge = true;
+  // a drag or a wheel draws every k-th point while the view moves, and says so (utils/gesture-lod.js)
+  attachGestureLod(plotContainer);
   watchGpu(plotContainer, n);
   fitToContainer(plotContainer);
   // Plotly has no click handler here, but a zoom is kept like in the regular plot
