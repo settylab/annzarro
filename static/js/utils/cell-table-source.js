@@ -21,8 +21,11 @@ import { TableResolver } from './table-resolver.js';
 import { PanelManager } from '../panel-manager.js';
 import { VOCABULARY } from './vocabulary.js';
 import { generateDiscreteColors } from '../panels/plot-utilities/colors.js';
-import { NOT_IN_TABLE_COLOR } from './point-style.js';
+import { plotColour } from './plot-theme.js';
 import { drawPlaceholder } from './panel-surface.js';
+import { DataManager } from '../data-manager.js';
+import { Config } from '../config.js';
+import { largeThreshold } from '../panels/plot-utilities/large-plot-controls.js';
 
 const TYPE = 'table';
 const PHRASE = VOCABULARY.phrase;
@@ -39,7 +42,8 @@ const VOCAB = Object.freeze({
     off: 'Cell Table is turned off on this server.',
     states: {
         notcells(snap, f) { return f.out('notcells', 'notice', 'Not a cell source', 'A cell table is a cell source; not available in a Gene Plot.', '', []); },
-        unset(snap, f) { return f.out('unset', 'notice', 'No cell table', 'No cell table is chosen.', '', [f.choose]); }
+        unset(snap, f) { return f.out('unset', 'notice', 'No cell table', 'No cell table is chosen.', '', [f.choose]); },
+        largeplot(snap, f) { return f.out('largeplot', 'warning', 'Not in a large plot', `'${snap.title}' is not available in a large plot.`, snap.message || '', [f.choose]); }
     }
 });
 
@@ -96,15 +100,23 @@ export const levelNames = (title) => [PHRASE.inTable(title), PHRASE.notInTable(t
  * @param {string} title
  */
 // export-unused-ok: pure; held by the Node test
-export function tableSeries(flags, title) {
+export function tableSeries(flags, title, grey = plotColour(null, 'notInTableColor')) {
     const n = flags.length;
+    // the codes are the only per-cell array this makes (the table's own flags are the table's, kept by group-host.js): a large plot of
+    // tens of millions of cells holds one byte a cell more for the colour, and `cost` says so to the memory guard
     const codes = new Uint8Array(n);
     for (let i = 0; i < n; i++) codes[i] = flags[i] ? 0 : 1;
-    // "in" takes the default palette's first colour, "not in" the neutral grey; a palette picked on the plot takes its first two
+    // "in" takes the default palette's first colour, "not in" the neutral grey of the plot's theme; a palette picked on the plot takes its first two
     const [first] = generateDiscreteColors(2, 'default');
-    return { type: 'categorical', codes, MISSING: NO_VALUE, categories: levelNames(title), colours: [first, NOT_IN_TABLE_COLOR], rankOf: null,
+    return { type: 'categorical', codes, MISSING: NO_VALUE, categories: levelNames(title), colours: [first, grey], rankOf: null,
         ranked: false, groupNames: null, missingLabel: null, ids: [IN, OUT], legendRank: [0, 1], coverage: Coverage.complete(n, 'cells') };
 }
+
+/** The "not in" grey the plot asked for: its own setting when it has one, else the app theme's. */
+const greyOf = (host) => {
+    const panel = hostPanel(host);
+    return plotColour(panel && typeof panel.getConfig === 'function' ? panel.getConfig() : null, 'notInTableColor');
+};
 
 /** Whether any of a Cell Plot's colour and axes reads table `id` as its source (the plot draws again when its rows change). */
 export function readsTableSource(settings, id) {
@@ -128,10 +140,21 @@ function read(setting, { host, role, unit = 'cells' }) {
     const panel = PanelManager.getPanel(setting.key);
     if (!panel || panel.getType() !== 'cell-table') throw fail({ state: 'deleted', title });
     const found = tableMembership(setting.key, panelIdOf(host) || '');
-    if (found.gate) throw fail(snapOf(setting.key, title, found.gate));
+    if (found.gate) {
+        const snap = snapOf(setting.key, title, found.gate);
+        // a cell table lists its cells only in a regular plot (it has no rows to give above the large-plot threshold): say that, not the
+        // table's "names are not loaded", which a subset of this size does not mend
+        const limit = largeThreshold(Config.DEFAULTS);
+        const cells = (DataManager.getCells() || []).length;
+        if (snap.state === 'failed' && cells > limit) {
+            throw fail({ state: 'largeplot', title, table: setting.key, cells, limit,
+                message: `A cell table lists its cells only below ${limit.toLocaleString('en-US')} cells shown, and this plot shows ${cells.toLocaleString('en-US')}: use a subset of up to ${limit.toLocaleString('en-US')} cells to color by it.` });
+        }
+        throw fail(snap);
+    }
     remember(host, role, null, setting);
     painter.paint(host);
-    return tableSeries(found.flags, title);
+    return tableSeries(found.flags, title, greyOf(host));
 }
 
 /** The panel that a plot's `host` belongs to (the plot asks, the resolver keeps who waits). */
@@ -175,14 +198,21 @@ registerSource({
     entity: 'cells',
     consumers: ['cell-plot'],
     axes: ['x', 'y', 'z', 'color'],
-    largeAxes: [],
+    // a large plot draws a table as colour, never as an axis, as it draws a grouping (the points of an axis are numbers)
+    largeAxes: ['color'],
+    largeAxesReason: 'A large plot draws a cell table as its colour, not as an axis.',
     defaultSub: '',
     entities: () => [],
     keyEntries: () => [],
     subKeys: () => [],
     paletteLabel: 'Table colors',
     load: (setting, opts) => Promise.resolve().then(() => read(setting, opts)),
-    loadLarge: () => Promise.reject(new SourceUnavailable('A table colour is not drawn in a large plot yet.', null, null, 'refused', TYPE)),
+    // the same codes, in a large plot's form: typed arrays only (read() makes one Uint8Array of the cells shown)
+    loadLarge: (setting, opts) => Promise.resolve().then(() => {
+        const s = read(setting, opts);
+        return { type: 'categorical', codes: s.codes, MISSING: s.MISSING, categories: s.categories, colours: s.colours, ids: s.ids,
+            legendRank: s.legendRank, missingLabel: null };
+    }),
     cost: ({ cells }) => ({ bytes: Math.max(0, Number(cells) || 0) }),
     titleOf: (setting) => `cell table ${tableTitleOf(setting)}`,
     placeholder: drawTablePlaceholder,

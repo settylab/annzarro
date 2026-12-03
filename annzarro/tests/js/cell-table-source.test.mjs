@@ -54,3 +54,33 @@ test('a plot that colours by a table uses it: the table is kept in use and follo
     remapReferences([plot.config], new Map([['cell-table-A', 'cell-table-Z']]));
     assert.equal(plot.config.color.key, 'cell-table-Z');
 });
+
+test('the codes are the only per-cell array a table colour makes (one byte a cell)', () => {
+    const n = 100000;
+    const flags = new Uint8Array(n).fill(1);
+    const series = tableSeries(flags, 'Table 1');
+    const perCell = [];
+    const walk = (value, path) => {
+        if (ArrayBuffer.isView(value) || Array.isArray(value)) { if (value.length >= n) perCell.push([path, value.length]); return; }
+        if (value && typeof value === 'object') for (const [k, v] of Object.entries(value)) walk(v, `${path}.${k}`);
+    };
+    walk(series, 'series');
+    assert.deepEqual(perCell, [['series.codes', n]]);
+    assert.equal(series.codes instanceof Uint8Array, true);
+    assert.notEqual(series.codes, flags, 'the table\'s own flags (kept by the page for its other readers) are not changed');
+    assert.equal(flags.every((v) => v === 1), true);
+});
+
+test('the "not in" grey is the one given, and the plot theme\'s by default', () => {
+    assert.equal(tableSeries(new Uint8Array(2), 'T', '#123456').colours[1], '#123456');
+    assert.match(tableSeries(new Uint8Array(2), 'T').colours[1], /^#[0-9a-f]{6}$/);
+});
+
+test('a saved plot coloured by a table is summarized by the table\'s title and uses it', async () => {
+    const { summarizeConfig } = await import('../../../static/js/utils/panel-summary.js');
+    const config = { x: { type: 'obsm', key: 'X_umap', column: '0' }, y: { type: 'obsm', key: 'X_umap', column: '1' }, z: null,
+        color: { type: 'table', key: 'cell-table-A', column: '', label: 'Table 1' }, tableFilter: 'none' };
+    const s = summarizeConfig('cell-plot', config, { titleOf: (id) => (id === 'cell-table-A' ? 'Markers' : null) });
+    assert.match(s.short, /color Table 1/);
+    assert.equal(s.inputs.find((r) => r.label === 'Color by').value, 'Table 1');
+});
