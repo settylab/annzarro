@@ -296,13 +296,14 @@ pie's **Labels** and **Names** are:
   shows the circles alone, and every region still names its sets, count and fraction when you point at it.
 - **Area reflects counts** (off by default) draws the plot to scale, an Euler diagram: the areas follow the counts of the
   regions. One or two sets are exact. Three sets are fitted by moving and resizing the circles until the drawn regions are as close
-  to the counted ones as circles can be; the fit is the same for the same counts, and the picture is always laid out the same way,
+  to the counted ones as circles can be; where circles are off by more than 1% of the cells in the sets, the plot tries ellipses (no
+  more than 2.5 times as long as wide) and keeps them when they at least halve the largest error, saying "drawn with ellipses" in the sentence under the plot; the fit is the same for the same counts, and the picture is always laid out the same way,
   A on the left, B on the right and C below, so switching the option off and on leaves each set on its side. A region with no cells is never drawn
   with any area. A sentence under the plot always says how well the areas follow the counts: "Areas match the counts within 1% of the
   cells in the sets.", or, when some regions are off, "Areas are approximate, within 4% of the cells in the sets. Drawn too large:
   A only. Drawn too small: A and B only." A region drawn too large or too small carries a **†**, and the sentence begins "† marks a region drawn off scale." (only
   when a † is shown); its hover gives the share of the area it is drawn with. A region that is too small to hold its count inside it shows the count on a line beside the diagram, so no
-  count is dropped. When circles can be laid out but cannot follow the counts well (more than 5% of the cells in the sets), the
+  count is dropped. When circles and ellipses can be laid out but cannot follow the counts well (more than 5% of the cells in the sets), the
   strip says **Poor fit**, and **Show equal circles** turns the option off in one step you can undo. When some regions with cells
   cannot be drawn at all, the strip says **Regions not drawn** and the sentence lists them with their cells. When no layout of circles
   can draw the counts (for example a set that lies across two sets that do not overlap), the plot shows equal circles with the reason, and the

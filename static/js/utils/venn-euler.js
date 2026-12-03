@@ -109,29 +109,113 @@ export function intersectionArea(circles) {
     return Math.abs(area);
 }
 
+const TAU = 2 * Math.PI;
+
+/** A circle `{x, y, r}` or an ellipse `{x, y, a, b, phi}` (semi-axes along and across the direction `phi`) as one shape with its rotation worked out. */
+function shapeOf(c) {
+    const a = c.a === undefined ? c.r : c.a, b = c.b === undefined ? c.r : c.b, phi = c.phi || 0;
+    return { x: c.x, y: c.y, a, b, phi, cos: Math.cos(phi), sin: Math.sin(phi), round: a === b, r: a };
+}
+
+/** Negative inside the shape, positive outside (the ellipse's implicit equation; 0 on the curve). */
+function implicit(s, px, py) {
+    const dx = px - s.x, dy = py - s.y;
+    const u = (dx * s.cos + dy * s.sin) / s.a, v = (-dx * s.sin + dy * s.cos) / s.b;
+    return u * u + v * v - 1;
+}
+
+/** The point of the shape at the parameter `t` (an angle for a circle). */
+function pointAt(s, t) {
+    const u = s.a * Math.cos(t), v = s.b * Math.sin(t);
+    return { x: s.x + u * s.cos - v * s.sin, y: s.y + u * s.sin + v * s.cos };
+}
+
+/** The parameter of a point on the shape. */
+function paramOf(s, px, py) {
+    const dx = px - s.x, dy = py - s.y;
+    return Math.atan2(((-dx * s.sin + dy * s.cos) / s.b), ((dx * s.cos + dy * s.sin) / s.a));
+}
+
+/** Whether a point is inside the shape (a circle by its distance, as it always was). */
+function within(s, px, py) {
+    return s.round ? Math.hypot(px - s.x, py - s.y) < s.r : implicit(s, px, py) < 0;
+}
+
+/** Half the width and height of the bounding box of a circle `{x, y, r}` or an ellipse `{x, y, a, b, phi}`. */
+export function halfExtent(c) {
+    const s = shapeOf(c);
+    return s.round ? [s.r, s.r] : [Math.sqrt((s.a * s.cos) ** 2 + (s.b * s.sin) ** 2), Math.sqrt((s.a * s.sin) ** 2 + (s.b * s.cos) ** 2)];
+}
+
+/** The points where two shapes cross, as parameters on the first (none for a touch): the closed form for two circles, else a scan of the first shape's curve against the second's equation, with the dips under the scan refined so a thin overlap is not missed. */
+function crossingsOf(si, sj) {
+    if (si.round && sj.round) return crossings(si, sj).map((p) => Math.atan2(p.y - si.y, p.x - si.x));
+    const N = 72, step = TAU / N;
+    const g = new Array(N);
+    const f = (t) => { const p = pointAt(si, t); return implicit(sj, p.x, p.y); };
+    for (let n = 0; n < N; n++) g[n] = f(n * step);
+    const root = (t0, t1, g0) => {
+        for (let n = 0; n < 60; n++) {
+            const mid = (t0 + t1) / 2, gm = f(mid);
+            if ((gm < 0) === (g0 < 0)) { t0 = mid; g0 = gm; } else t1 = mid;
+        }
+        return (t0 + t1) / 2;
+    };
+    const cuts = [];
+    for (let n = 0; n < N; n++) {
+        const m = (n + 1) % N, prev = (n + N - 1) % N;
+        if ((g[n] < 0) !== (g[m] < 0)) cuts.push(root(n * step, (n + 1) * step, g[n]));
+        else if (g[n] > 0 && g[n] < 1 && g[n] <= g[prev] && g[n] <= g[m]) {
+            // both ends outside and the sample a dip: the curve may pass inside between them
+            let lo = (n - 1) * step, hi = (n + 1) * step;
+            for (let it = 0; it < 40; it++) {
+                const a = lo + (hi - lo) / 3, b = hi - (hi - lo) / 3;
+                if (f(a) < f(b)) hi = b; else lo = a;
+            }
+            const tm = (lo + hi) / 2;
+            if (f(tm) < 0) { cuts.push(root((n - 1) * step, tm, g[prev])); cuts.push(root(tm, (n + 1) * step, f(tm))); }
+        }
+    }
+    return cuts;
+}
+
 /**
- * The arrangement of the circles' arcs: every circle is cut at its crossings with the others, each arc separates two regions
- * (the one inside its circle and the one outside it, by which other circles contain the arc), and a region's area is the signed sum
- * of the line integral 1/2 (x dy - y dx) of the arcs around it. One pass gives every region's exact area and whether any arc
- * bounds it.
- * @param {{x: number, y: number, r: number}[]} circles
+ * The arrangement of the shapes' arcs (circles `{x, y, r}`, or ellipses `{x, y, a, b, phi}`): every curve is cut at its crossings
+ * with the others, each arc separates two regions (the one inside its curve and the one outside it, by which other curves contain the
+ * arc), and a region's area is the signed sum of the line integral 1/2 (x dy - y dx) of the arcs around it, which for an arc of an
+ * ellipse between the parameters t1 and t2 is 1/2 [a b (t2 - t1) + cx (y2 - y1) - cy (x2 - x1)] (a circle is a = b). One pass gives
+ * every region's exact area and whether any arc bounds it.
+ * @param {{x: number, y: number, r?: number, a?: number, b?: number, phi?: number}[]} circles
  * @returns {{areas: number[], exists: boolean[], arcs: Object[][]}} indexed by the bit code (1 to 2^k - 1); index 0 is unused
  */
 // export-unused-ok: the layout's tests hold the arrangement's areas against a count of grid points
 export function arrange(circles) {
     const k = circles.length, all = (1 << k) - 1;
+    const shapes = circles.map(shapeOf);
     const areas = new Array(all + 1).fill(0);
     const bounded = new Array(all + 1).fill(false);
     const arcs = Array.from({ length: all + 1 }, () => []);
-    const TAU = 2 * Math.PI;
+    const live = shapes.map((c) => c.a > 0 && c.b > 0);
+    const allRound = shapes.every((c) => c.round);
+    // every pair's crossings once, as parameters on each of the two
+    const cutsOf = shapes.map(() => []);
     for (let i = 0; i < k; i++) {
-        const ci = circles[i];
-        if (!(ci.r > 0)) continue;
-        const cuts = [];
-        for (let j = 0; j < k; j++) {
-            if (j === i || !(circles[j].r > 0)) continue;
-            for (const p of crossings(ci, circles[j])) cuts.push(Math.atan2(p.y - ci.y, p.x - ci.x));
+        for (let j = i + 1; j < k; j++) {
+            if (!live[i] || !live[j]) continue;
+            if (shapes[i].round && shapes[j].round) {
+                for (const p of crossings(shapes[i], shapes[j])) { cutsOf[i].push(Math.atan2(p.y - shapes[i].y, p.x - shapes[i].x)); cutsOf[j].push(Math.atan2(p.y - shapes[j].y, p.x - shapes[j].x)); }
+            } else {
+                for (const t of crossingsOf(shapes[i], shapes[j])) {
+                    const p = pointAt(shapes[i], t);
+                    cutsOf[i].push(t); cutsOf[j].push(paramOf(shapes[j], p.x, p.y));
+                }
+            }
         }
+    }
+    for (let i = 0; i < k; i++) {
+        const ci = shapes[i];
+        if (!live[i]) continue;
+        const cuts = allRound ? cutsOf[i] : cutsOf[i].map((t) => ((((t + Math.PI) % TAU) + TAU) % TAU) - Math.PI);
         cuts.sort((p, q) => p - q);
         const at = [];
         for (const t of cuts) if (!at.length || t - at[at.length - 1] > 1e-12) at.push(t);
@@ -139,26 +223,45 @@ export function arrange(circles) {
         const spans = at.length ? at.map((t, n) => [t, n + 1 < at.length ? at[n + 1] : at[0] + TAU]) : [[0, TAU]];
         for (const [t1, t2] of spans) {
             const tm = (t1 + t2) / 2;
-            const mx = ci.x + ci.r * Math.cos(tm), my = ci.y + ci.r * Math.sin(tm);
+            const mid = pointAt(ci, tm), mx = mid.x, my = mid.y;
             let inside = 0;
             for (let j = 0; j < k; j++) {
-                const cj = circles[j];
-                if (j === i || !(cj.r > 0)) continue;
-                const same = Math.hypot(ci.x - cj.x, ci.y - cj.y) < EPS && Math.abs(ci.r - cj.r) < EPS;
-                if (same ? j < i : Math.hypot(mx - cj.x, my - cj.y) < cj.r) inside |= 1 << j;
+                const cj = shapes[j];
+                if (j === i || !live[j]) continue;
+                const same = Math.hypot(ci.x - cj.x, ci.y - cj.y) < EPS && Math.abs(ci.a - cj.a) < EPS && Math.abs(ci.b - cj.b) < EPS
+                    && (ci.round || Math.abs(Math.sin(ci.phi - cj.phi)) < EPS);
+                if (same ? j < i : within(cj, mx, my)) inside |= 1 << j;
             }
-            const x1 = ci.x + ci.r * Math.cos(t1), y1 = ci.y + ci.r * Math.sin(t1), x2 = ci.x + ci.r * Math.cos(t2), y2 = ci.y + ci.r * Math.sin(t2);
-            const v = 0.5 * (ci.r * ci.r * (t2 - t1) + ci.x * (y2 - y1) - ci.y * (x2 - x1));
+            const p1 = pointAt(ci, t1), p2 = pointAt(ci, t2);
+            const v = 0.5 * (ci.a * ci.b * (t2 - t1) + ci.x * (p2.y - p1.y) - ci.y * (p2.x - p1.x));
             const into = inside | (1 << i);
-            areas[into] += v; bounded[into] = true; arcs[into].push({ i, t1, t2, side: 1 });
-            if (inside) { areas[inside] -= v; bounded[inside] = true; arcs[inside].push({ i, t1, t2, side: -1 }); }
+            areas[into] += v; bounded[into] = true; arcs[into].push({ i, t1, t2, side: 1, v, p1, p2 });
+            if (inside) { areas[inside] -= v; bounded[inside] = true; arcs[inside].push({ i, t1, t2, side: -1, v: -v, p1: p2, p2: p1 }); }
         }
     }
     let total = 0;
     for (let c = 1; c <= all; c++) { areas[c] = Math.max(0, areas[c]); total += areas[c]; }
     const exists = areas.map((a, c) => c > 0 && bounded[c] && a > 1e-10 * total);
     for (let c = 1; c <= all; c++) if (!exists[c]) areas[c] = 0;
-    return { areas, exists, arcs };
+    return { areas, exists, arcs, pieces: arcs.map((list) => piecesOf(list)) };
+}
+
+/** The number of pieces of a region from its arcs: the boundary cycles (arcs that meet end to end) whose signed area is positive; a hole's is negative. */
+function piecesOf(list) {
+    const n = list.length;
+    if (n < 2) return n;
+    const parent = list.map((_, i) => i);
+    const find = (i) => { while (parent[i] !== i) { parent[i] = parent[parent[i]]; i = parent[i]; } return i; };
+    const near = (p, q) => Math.abs(p.x - q.x) < 1e-6 && Math.abs(p.y - q.y) < 1e-6;
+    for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
+        const a = list[i], b = list[j];
+        if (near(a.p1, b.p1) || near(a.p1, b.p2) || near(a.p2, b.p1) || near(a.p2, b.p2)) parent[find(i)] = find(j);
+    }
+    const sums = new Map();
+    for (let i = 0; i < n; i++) sums.set(find(i), (sums.get(find(i)) || 0) + list[i].v);
+    let out = 0;
+    for (const v of sums.values()) if (v > 0) out++;
+    return out;
 }
 
 /** Nelder-Mead minimum of `f` from `x0` (a fixed number of rounds at most; deterministic). */
@@ -219,8 +322,16 @@ export const APPROX_AT = 0.05;
 const OFF_POINTS = 0.01;
 const OFF_FRACTION = 1 / 3;
 const OFF_FLOOR = 0.0025;
+/** Three ellipses (V2): the longest semi-axis over the shortest stays under this, because a needle fits numbers and reads as nothing. */
+// export-unused-ok: the tests hold that every ellipse keeps within it
+export const ASPECT_MAX = 2.5;
+/** Ellipses are kept only when they cut the circles' largest error to at most this share of it. */
+const ELLIPSE_GAIN = 0.5;
 /** Nelder-Mead rounds of each start, and its first step as a fraction of the largest radius. */
 const ROUNDS = 400;
+const ELLIPSE_ROUNDS = 500;
+/** Where the ellipses' fit has room (seven regions, eleven numbers), the layout nearest the circles' wins: a weak pull toward them, so one cell more does not move the picture. */
+const RIDGE = 1e-3;
 const STEP = 0.08;
 
 /** The equal-circle Venn's centres of three sets (draw-sets.js `VENN`), the arrangement a near-tie is settled toward. */
@@ -256,15 +367,16 @@ function turnFromEqual(circles) {
 
 /** The number of pieces of the region of `code`, by flood fill over a grid of points (a region in two patches cannot carry one count). */
 function pieces(circles, code) {
-    const lo = [minOf(circles.map((c) => c.x - c.r)), minOf(circles.map((c) => c.y - c.r))];
-    const hi = [maxOf(circles.map((c) => c.x + c.r)), maxOf(circles.map((c) => c.y + c.r))];
+    const shapes = circles.map(shapeOf), half = circles.map(halfExtent);
+    const lo = [minOf(circles.map((c, i) => c.x - half[i][0])), minOf(circles.map((c, i) => c.y - half[i][1]))];
+    const hi = [maxOf(circles.map((c, i) => c.x + half[i][0])), maxOf(circles.map((c, i) => c.y + half[i][1]))];
     const N = 90;
     const grid = new Uint8Array(N * N);
     for (let i = 0; i < N; i++) {
         for (let j = 0; j < N; j++) {
             const x = lo[0] + ((i + 0.5) * (hi[0] - lo[0])) / N, y = lo[1] + ((j + 0.5) * (hi[1] - lo[1])) / N;
             let m = 0;
-            for (let s = 0; s < circles.length; s++) if (Math.hypot(x - circles[s].x, y - circles[s].y) < circles[s].r) m |= 1 << s;
+            for (let s = 0; s < shapes.length; s++) if (within(shapes[s], x, y)) m |= 1 << s;
             grid[i * N + j] = m === code ? 1 : 0;
         }
     }
@@ -382,6 +494,106 @@ function fitThree(sizes, inter, count) {
     });
 }
 
+
+/**
+ * The fit of three ellipses (V2), started from the best circle layout: every parameter free but the position, the rotation and the
+ * scale (A's centre and first semi-axis, B's height are fixed, 11 numbers) with the ratio of an ellipse's axes capped. The same loss
+ * and the same walls as the circles'. Returns the shapes, in a canonical position, with the arrangement and the violations.
+ */
+function fitEllipses(inter, count, start) {
+    const all = 7, LIM = Math.log(ASPECT_MAX);
+    const N = [1, 2, 3, 4, 5, 6, 7].reduce((a, c) => a + count(c), 0);
+    const pairs = [[0, 1, 3], [0, 2, 5], [1, 2, 6]];
+    const build = (p) => [
+        { x: 0, y: 0, a: 1, b: Math.exp(p[0]), phi: p[1] },
+        { x: p[2], y: 0, a: Math.exp(p[3]), b: Math.exp(p[4]), phi: p[5] },
+        { x: p[6], y: p[7], a: Math.exp(p[8]), b: Math.exp(p[9]), phi: p[10] }
+    ];
+    const capped = (p) => Math.abs(p[0]) > LIM || Math.abs(p[3] - p[4]) > LIM || Math.abs(p[8] - p[9]) > LIM;
+    // how far a shape reaches from its centre toward a point (its support, exact for a circle)
+    const reach = (c, tx, ty) => {
+        if (c.a === c.b) return c.a;
+        const d = Math.hypot(tx - c.x, ty - c.y) || 1, ux = (tx - c.x) / d, uy = (ty - c.y) / d;
+        const lx = ux * Math.cos(c.phi) + uy * Math.sin(c.phi), ly = -ux * Math.sin(c.phi) + uy * Math.cos(c.phi);
+        return Math.sqrt((c.a * lx) ** 2 + (c.b * ly) ** 2);
+    };
+    const violations = (ar) => {
+        let zero = 0, missing = 0, split = 0;
+        for (let c = 1; c <= all; c++) {
+            if (count(c) > 0 && !ar.exists[c]) missing++;
+            else if (!(count(c) > 0) && ar.exists[c]) zero++;
+            else if (ar.pieces[c] > 1) split++;
+        }
+        return { zero, missing, split };
+    };
+    // the circle layout, moved so that A is at the origin with radius 1 and B on the x axis
+    const [a, b, c] = start, scale = 1 / a.r;
+    const p0 = [0, 0, (b.x - a.x) * scale, Math.log(b.r * scale), Math.log(b.r * scale), 0, (c.x - a.x) * scale, (c.y - a.y) * scale, Math.log(c.r * scale), Math.log(c.r * scale), 0];
+    const loss = (p) => {
+        if (capped(p)) return 1e12;
+        const shapes = build(p), ar = arrange(shapes);
+        const A = ar.areas.reduce((a, v) => a + v, 0);
+        if (!(A > 0)) return 1e9;
+        let sum = 0, small = 0;
+        for (let c = 1; c <= all; c++) {
+            const a = ar.areas[c] / A, n = count(c) / N;
+            sum += Math.abs(a - n) ** NORM;
+            if (n > 0) small += Math.log((a + SMALL_FLOOR) / (n + SMALL_FLOOR)) ** 2;
+        }
+        let spring = 0;
+        for (const [i, j, mask] of pairs) {
+            if (inter(mask) > 0) continue;
+            const ci = shapes[i], cj = shapes[j], d = Math.hypot(ci.x - cj.x, ci.y - cj.y);
+            spring += (d - (reach(ci, cj.x, cj.y) + reach(cj, ci.x, ci.y) + GAP * Math.max(ci.a, ci.b, cj.a, cj.b))) ** 2;
+        }
+        const v = violations(ar);
+        return sum ** (2 / NORM) + SPRING * spring + SMALL_WEIGHT * small + ZERO_WALL * v.zero + MISSING_WALL * v.missing + MISSING_WALL * v.split + RIDGE * p.reduce((a, v, i) => a + (v - p0[i]) ** 2, 0);
+    };
+    let p = p0, step = STEP;
+    for (let round = 0; round < 3; round++) {
+        const next = minimise(loss, p, step, ELLIPSE_ROUNDS);
+        const better = loss(next) < loss(p) - 1e-15;
+        p = next;
+        step /= 2;
+        if (!better && round > 0) break;
+    }
+    const shapes = canonicalEllipses(build(p));
+    const ar = arrange(shapes);
+    return { loss: loss(p), circles: shapes, ar, v: violations(ar) };
+}
+
+/** The region code of each region with the sets A and B swapped. */
+const SWAP_AB = [0, 2, 1, 3, 4, 6, 5, 7];
+const swapMask = (mask) => (mask & 4) | ((mask & 1) << 1) | ((mask & 2) >> 1);
+/**
+ * Whether the list `a` comes after `b` (compared from the second item on, the first being unused). Counts within half a percent of
+ * each other are the same here, so that counts that are almost symmetric do not turn the picture over for one cell.
+ */
+function lexAfter(a, b) {
+    for (let i = 1; i < a.length; i++) if (Math.abs(a[i] - b[i]) > 0.005 * Math.max(a[i], b[i], 1)) return a[i] > b[i];
+    return false;
+}
+
+/** Ellipses moved so that A is at the origin and B on the positive x axis, C not above, the longest semi-axis 1, centred; the rotation in (-90, 90] degrees. */
+function canonicalEllipses(shapes) {
+    const [a, b] = shapes;
+    const angle = Math.hypot(b.x - a.x, b.y - a.y) < EPS ? 0 : Math.atan2(b.y - a.y, b.x - a.x);
+    const cos = Math.cos(-angle), sin = Math.sin(-angle);
+    let moved = shapes.map((c) => ({ x: (c.x - a.x) * cos - (c.y - a.y) * sin, y: (c.x - a.x) * sin + (c.y - a.y) * cos, a: c.a, b: c.b, phi: c.phi - angle }));
+    if (moved[2].y > 1e-12) moved = moved.map((c) => ({ x: c.x, y: -c.y, a: c.a, b: c.b, phi: -c.phi }));
+    const big = maxOf(moved.map((c) => Math.max(c.a, c.b)));
+    moved = moved.map((c) => ({ x: c.x / big, y: c.y / big, a: c.a / big, b: c.b / big, phi: c.phi }));
+    const half = moved.map(halfExtent);
+    const mx = (minOf(moved.map((c, i) => c.x - half[i][0])) + maxOf(moved.map((c, i) => c.x + half[i][0]))) / 2;
+    const my = (minOf(moved.map((c, i) => c.y - half[i][1])) + maxOf(moved.map((c, i) => c.y + half[i][1]))) / 2;
+    return moved.map((c) => {
+        let phi = ((c.phi % Math.PI) + Math.PI) % Math.PI;
+        if (phi > Math.PI / 2) phi -= Math.PI;
+        // a circle drawn as an ellipse of equal axes has no direction
+        return { x: c.x - mx, y: c.y - my, a: c.a, b: c.b, phi: Math.abs(c.a - c.b) < 1e-12 ? 0 : phi, r: Math.sqrt(c.a * c.b) };
+    });
+}
+
 /** What the arrangement says of a layout against the counts: each region, the largest error, stress, the regions that are off. */
 function describe(circles, ar, count, k) {
     const all = (1 << k) - 1;
@@ -407,7 +619,7 @@ function describe(circles, ar, count, k) {
  * else: the same counts give the same circles, in the same canonical position, from a memo.
  * @param {number} k
  * @param {(code: number) => number} count - the cells in the region with this bit code (1 to 2^k - 1)
- * @returns {{circles: {x: number, y: number, r: number}[], error: number, diagError: number, stress: number, exact: boolean,
+ * @returns {{circles: ({x: number, y: number, r: number}|{x: number, y: number, a: number, b: number, phi: number, r: number})[], shape: 'circles'|'ellipses', circleDiagError: number, error: number, diagError: number, stress: number, exact: boolean,
  *   outcome: 'exact'|'partial'|'none', reason: string, missing: number[],
  *   regions: {code: number, area: number, counted: number, exists: boolean, off: boolean, direction: string, pole: ?{x: number, y: number}, room: number}[]} | null}
  *   the circles (the largest of radius 1, the group centred on the origin; the sets in their canonical place), the largest error of a
@@ -447,7 +659,7 @@ function layoutOf(k, counts) {
     }
     const radii = sizes.map((s) => Math.sqrt(s / biggest));
     const per = Math.PI / biggest;
-    let circles, outcome = 'exact', reason = '';
+    let circles, outcome = 'exact', reason = '', shape = 'circles', circleError = null;
     if (k === 1) circles = [{ x: 0, y: 0, r: 1 }];
     else if (k === 2) {
         const area = inter(3) * per;
@@ -474,14 +686,35 @@ function layoutOf(k, counts) {
             const across = [[0, 1, 2], [1, 0, 2], [2, 0, 1]].some(([i, j, l]) => none((1 << j) | (1 << l)) && inter((1 << i) | (1 << j)) > 0 && inter((1 << i) | (1 << l)) > 0);
             reason = across ? 'a set lies across two sets that do not overlap' : 'an intersection without cells cannot be left out with these shapes';
         } else if (chosen.v.missing > 0) outcome = 'partial';
+        // V2: where circles miss, ellipses, kept only when they cut the largest error to half or draw regions the circles cannot
+        const countOf = (c) => counts[c];
+        const circleFit = describe(circles, arrange(circles), countOf, k);
+        circleError = circleFit.diagError;
+        if (outcome !== 'exact' || circleFit.diagError > MATCH_AT || circleFit.regions.some((r) => r.off)) {
+            const worse = (v) => v.zero * ZERO_WALL + (v.missing + (v.split || 0)) * MISSING_WALL;
+            // one start, the best circle layout: more starts cost several times the budget for little (measured on the cases of the tests)
+            // the fit takes the sets in a canonical order (the larger counts first), so that swapping A and B in the input mirrors the picture
+            const flip = lexAfter(SWAP_AB.map((c) => counts[c]), counts);
+            const inOrder = (c) => (flip ? SWAP_AB[c] : c);
+            const e = fitEllipses((mask) => inter(flip ? swapMask(mask) : mask), (c) => counts[inOrder(c)], flip ? [circles[1], circles[0], circles[2]] : circles);
+            if (flip) e.circles = canonicalEllipses([e.circles[1], e.circles[0], e.circles[2]]);
+            if (flip) e.ar = arrange(e.circles);
+            const eFit = describe(e.circles, e.ar, countOf, k);
+            const better = e.v.zero === 0 && (worse(e.v) < worse(chosen.v) || (worse(e.v) === worse(chosen.v) && eFit.diagError <= ELLIPSE_GAIN * circleFit.diagError));
+            if (better && e.v.split === 0) {
+                circles = e.circles;
+                shape = 'ellipses';
+                outcome = e.v.missing > 0 ? 'partial' : 'exact'; reason = '';
+            }
+        }
     }
     const ar = arrange(circles);
     const count = (c) => counts[c];
     const d = describe(circles, ar, count, k);
-    return finish(circles, ar, d, count, k, outcome, reason);
+    return finish(circles, ar, d, count, k, outcome, reason, shape, circleError);
 }
 
-function finish(circles, ar, d, count, k, outcome, reason) {
+function finish(circles, ar, d, count, k, outcome, reason, shape = 'circles', circleError = null) {
     const all = (1 << k) - 1;
     for (const r of d.regions) {
         if (!r.exists) continue;
@@ -491,7 +724,7 @@ function finish(circles, ar, d, count, k, outcome, reason) {
     }
     const missing = d.regions.filter((r) => count(r.code) > 0 && !r.exists).map((r) => r.code);
     void all;
-    return { circles, error: d.diagError, diagError: d.diagError, stress: d.stress, exact: k <= 2, outcome, reason, missing, regions: d.regions };
+    return { circles, shape, circleDiagError: circleError === null ? d.diagError : circleError, error: d.diagError, diagError: d.diagError, stress: d.stress, exact: k <= 2, outcome, reason, missing, regions: d.regions };
 }
 
 /**
@@ -502,12 +735,20 @@ function finish(circles, ar, d, count, k, outcome, reason) {
  */
 // export-unused-ok: the layout's tests hold that a label place is inside exactly the circles of its region
 export function regionPoint(circles, code) {
-    const inKey = circles.filter((_, i) => code & (1 << i));
-    let x0 = minOf(inKey.map((c) => c.x - c.r)), x1 = maxOf(inKey.map((c) => c.x + c.r));
-    let y0 = minOf(inKey.map((c) => c.y - c.r)), y1 = maxOf(inKey.map((c) => c.y + c.r));
-    const room = (x, y) => circles.reduce((a, c, i) => {
-        const d = Math.hypot(x - c.x, y - c.y);
-        return Math.min(a, code & (1 << i) ? c.r - d : d - c.r);
+    const shapes = circles.map(shapeOf), half = circles.map(halfExtent);
+    const inKey = circles.map((c, i) => i).filter((i) => code & (1 << i));
+    let x0 = minOf(inKey.map((i) => circles[i].x - half[i][0])), x1 = maxOf(inKey.map((i) => circles[i].x + half[i][0]));
+    let y0 = minOf(inKey.map((i) => circles[i].y - half[i][1])), y1 = maxOf(inKey.map((i) => circles[i].y + half[i][1]));
+    // the distance to a shape's edge, positive inside: exact for a circle, the first-order distance of the equation for an ellipse
+    const depth = (c, x, y) => {
+        if (c.round) return c.r - Math.hypot(x - c.x, y - c.y);
+        const dx = x - c.x, dy = y - c.y, u = (dx * c.cos + dy * c.sin), v = (-dx * c.sin + dy * c.cos);
+        const f = (u * u) / (c.a * c.a) + (v * v) / (c.b * c.b) - 1, g = 2 * Math.sqrt((u * u) / c.a ** 4 + (v * v) / c.b ** 4);
+        return g > 0 ? -f / g : Math.min(c.a, c.b);
+    };
+    const room = (x, y) => shapes.reduce((a, c, i) => {
+        const d = depth(c, x, y);
+        return Math.min(a, code & (1 << i) ? d : -d);
     }, Infinity);
     let best = { x: (x0 + x1) / 2, y: (y0 + y1) / 2, room: -Infinity };
     const G = 48;

@@ -50,17 +50,25 @@ function plotOf(counts, k = 3) {
 }
 const layoutOf = (counts, k = 3) => E.eulerLayout(k, (code) => counts[code - 1]);
 
+/** Whether a point is inside a circle `{x, y, r}` or an ellipse `{x, y, a, b, phi}` (V2). */
+function inShape(c, x, y) {
+    if (c.a === undefined || c.a === c.b) return Math.hypot(x - c.x, y - c.y) < (c.r === undefined ? c.a : c.r);
+    const dx = x - c.x, dy = y - c.y, u = (dx * Math.cos(c.phi) + dy * Math.sin(c.phi)) / c.a, v = (-dx * Math.sin(c.phi) + dy * Math.cos(c.phi)) / c.b;
+    return u * u + v * v < 1;
+}
+const halfOf = (c) => E.halfExtent(c);
+
 /** Each region's share of the drawn area, by counting grid points (an independent check of the arrangement). */
 function gridShares(circles, n = 500) {
-    const x0 = minOf(circles.map((c) => c.x - c.r)), x1 = maxOf(circles.map((c) => c.x + c.r));
-    const y0 = minOf(circles.map((c) => c.y - c.r)), y1 = maxOf(circles.map((c) => c.y + c.r));
+    const x0 = minOf(circles.map((c) => c.x - halfOf(c)[0])), x1 = maxOf(circles.map((c) => c.x + halfOf(c)[0]));
+    const y0 = minOf(circles.map((c) => c.y - halfOf(c)[1])), y1 = maxOf(circles.map((c) => c.y + halfOf(c)[1]));
     const hit = new Array(1 << circles.length).fill(0);
     let total = 0;
     for (let i = 0; i < n; i++) {
         for (let j = 0; j < n; j++) {
             const x = x0 + ((i + 0.5) * (x1 - x0)) / n, y = y0 + ((j + 0.5) * (y1 - y0)) / n;
             let m = 0;
-            circles.forEach((c, s) => { if (Math.hypot(x - c.x, y - c.y) < c.r) m |= 1 << s; });
+            circles.forEach((c, s) => { if (inShape(c, x, y)) m |= 1 << s; });
             if (m) { hit[m]++; total++; }
         }
     }
@@ -127,13 +135,13 @@ test('5. the screenshots\' pattern: within 1%, five regions exist and two do not
     assert.equal(small.regions.filter((r) => r.code === 6 || r.code === 7).every((r) => r.area === 0), true);
 });
 
-test('6. all seven regions equal: symmetric, and as good as three circles can be (5.6%: a sweep of the symmetric layouts finds no better)', () => {
+test('6. all seven regions equal: three circles cannot (5.6%, a sweep of the symmetric layouts finds no better), three ellipses can (V2): within 1%, said so', () => {
     const layout = layoutOf(CASES.equal);
-    assert.ok(layout.diagError <= 0.06, `error ${layout.diagError}`);
-    const [a, b, c] = layout.circles;
-    assert.ok(Math.abs(a.r - b.r) < 1e-3 && Math.abs(b.r - c.r) < 1e-3, 'equal radii');
-    const d = (p, q) => Math.hypot(p.x - q.x, p.y - q.y);
-    assert.ok(Math.abs(d(a, b) - d(b, c)) < 2e-3 && Math.abs(d(a, c) - d(b, c)) < 2e-3, 'an equilateral triangle');
+    assert.equal(layout.shape, 'ellipses');
+    assert.ok(layout.diagError <= 0.01, `error ${layout.diagError}`);
+    for (const c of layout.circles) assert.ok(Math.max(c.a, c.b) / Math.min(c.a, c.b) <= E.ASPECT_MAX + 1e-9, 'the aspect cap');
+    const sentence = sentenceOf(D.buildFigure(plotOf(CASES.equal), LIGHT, { proportional: true }));
+    assert.match(sentence, /^Areas match the counts within 1% of the cells in the sets, drawn with ellipses\.$/);
 });
 
 test('7. a large core: each region is within a third of its share or marked off', () => {
@@ -158,7 +166,7 @@ test('9. determinism: the same counts give the same circles to 12 digits, from a
     const fresh = await import('../../../static/js/utils/venn-euler.js?fresh=1');
     for (const [name, counts] of Object.entries(CASES)) {
         const a = layoutOf(counts).circles, b = fresh.eulerLayout(3, (code) => counts[code - 1]).circles;
-        a.forEach((c, i) => ['x', 'y', 'r'].forEach((f) => assert.ok(Math.abs(c[f] - b[i][f]) < 1e-12, `${name} ${f}`)));
+        a.forEach((c, i) => Object.keys(c).forEach((f) => assert.ok(Math.abs(c[f] - b[i][f]) < 1e-12, `${name} ${f}`)));
     }
     for (const counts of [CASES.lopsided, CASES.geneSets, CASES.screenshots, CASES.equal]) {
         const big = counts.map((v) => v * 100);
@@ -173,7 +181,7 @@ test('9. determinism: the same counts give the same circles to 12 digits, from a
             base.forEach((c, i) => assert.ok(Math.hypot(c.x - moved[i].x, c.y - moved[i].y) < 0.02 * largest, `${counts} +1 in ${code + 1}`));
         }
         const times10 = layoutOf(counts.map((v) => v * 10)).circles, once = layoutOf(counts).circles;
-        once.forEach((c, i) => ['x', 'y', 'r'].forEach((f) => assert.ok(Math.abs(c[f] - times10[i][f]) < 1e-6, `scaled ${f}`)));
+        once.forEach((c, i) => Object.keys(c).forEach((f) => assert.ok(Math.abs(c[f] - times10[i][f]) < 1e-6, `scaled ${f}`)));
     }
 });
 
@@ -205,16 +213,19 @@ test('11. the sentence is always there with the option on, and is the right one 
     const say = (counts, k = 3) => sentenceOf(D.buildFigure(plotOf(counts, k), LIGHT, { proportional: true }));
     assert.equal(say([700, 300, 200], 2), 'Areas match the counts.');
     assert.match(say(CASES.screenshots), /^Areas match the counts within 1% of the cells in the sets\.$/);
-    assert.match(say(CASES.lopsided), /^† marks a region drawn off scale\. Areas are approximate, within 2% of the cells in the sets\.( Drawn too (large|small): [^.]+\.)+$/);
+    // V2: the lopsided counts, which three circles draw to 2% with regions off, three ellipses draw within 1%
+    assert.match(say(CASES.lopsided), /^Areas match the counts within 1% of the cells in the sets, drawn with ellipses\.$/);
+    assert.match(say(CASES.core), /^† marks a region drawn off scale\. Areas are approximate, within \d+% of the cells in the sets\.( Drawn too (large|small): [^.]+\.)+$/);
+    assert.ok(!say(CASES.core).includes('ellipses'), 'a circle layout does not say ellipses');
     // the note is there when a † is, and only then: no label, no †, no note
-    const quiet = sentenceOf(D.buildFigure(plotOf(CASES.lopsided), LIGHT, { proportional: true, labels: 'none' }));
-    assert.match(quiet, /^Areas are approximate, within 2%/);
+    const quiet = sentenceOf(D.buildFigure(plotOf(CASES.core), LIGHT, { proportional: true, labels: 'none' }));
+    assert.match(quiet, /^Areas are approximate, within \d+%/);
     assert.ok(!quiet.includes('†'));
     assert.ok(!say(CASES.screenshots).includes('†'));
     assert.match(say(CASES.allPairsNoTriple), /^† marks a region drawn off scale\. Areas do not follow the counts well \(within 13%\)\. Not drawn: A and B only, 300 cells\.$/);
     assert.equal(sentenceOf(D.buildFigure(plotOf(CASES.lopsided), LIGHT)), undefined, 'the fixed layout says nothing');
-    const fig = D.buildFigure(plotOf(CASES.lopsided), LIGHT, { proportional: true });
-    const off = layoutOf(CASES.lopsided).regions.filter((r) => r.off);
+    const fig = D.buildFigure(plotOf(CASES.core), LIGHT, { proportional: true });
+    const off = layoutOf(CASES.core).regions.filter((r) => r.off);
     assert.ok(off.length > 0);
     for (const r of off) assert.match(fig.data[0].hovertext[r.code - 1], /drawn [\d.]+% of the area, [\d.]+% of the cells/);
     assert.match(fig.data[0].hovertext[0], /drawn [\d.]+% of the area/);
@@ -285,7 +296,7 @@ test('14. a label place is inside its region: exactly the circles of its code co
         const layout = layoutOf(counts);
         for (const r of layout.regions) {
             if (!r.exists) continue;
-            const inside = layout.circles.reduce((m, c, s) => m | (Math.hypot(r.pole.x - c.x, r.pole.y - c.y) < c.r ? 1 << s : 0), 0);
+            const inside = layout.circles.reduce((m, c, s) => m | (inShape(c, r.pole.x, r.pole.y) ? 1 << s : 0), 0);
             assert.equal(inside, r.code, `${name} region ${r.code}`);
         }
     }
@@ -316,4 +327,100 @@ test('the fit is fast and memoised: the median canonical case under 250 ms the f
     firsts.sort((a, b) => a - b);
     assert.ok(firsts[Math.floor(firsts.length / 2)] < 250, `median ${firsts[Math.floor(firsts.length / 2)]} ms`);
     console.log(`# fit times: ${times.join(', ')}`);
+});
+
+// ================================================================================================ V2: ellipses (0.8.3)
+
+/** Ellipses whose pairs cross in four points, nested ones, and a thin overlap: the arrangement's areas against a count of grid points. */
+const ELLIPSES = {
+    fourCrossings: [{ x: 0, y: 0, a: 1, b: 0.4, phi: 0 }, { x: 0, y: 0, a: 1, b: 0.4, phi: Math.PI / 2 }, { x: 0.3, y: 0.5, a: 0.8, b: 0.5, phi: 0.7 }],
+    nested: [{ x: 0, y: 0, a: 1, b: 0.6, phi: 0.3 }, { x: 0.1, y: 0, a: 0.5, b: 0.25, phi: 0.3 }, { x: 0.8, y: 0, a: 0.3, b: 0.3, phi: 0 }],
+    thin: [{ x: 0, y: 0, a: 1, b: 0.5, phi: 0 }, { x: 1.97, y: 0, a: 1, b: 0.5, phi: 0 }, { x: 0.9, y: -1.2, a: 1, b: 0.5, phi: 1.2 }],
+    mixed: [{ x: 0, y: 0, r: 1 }, { x: 1, y: 0.2, a: 1.2, b: 0.5, phi: 0.4 }, { x: 0.5, y: -0.7, a: 0.6, b: 0.6, phi: 0 }]
+};
+
+test('V2 a. the arrangement of ellipses (and of ellipses with circles): every region\'s area is a count of grid points, within 0.5% of the total', () => {
+    for (const [name, shapes] of Object.entries(ELLIPSES)) {
+        const ar = E.arrange(shapes), total = ar.areas.reduce((a, v) => a + v, 0), grid = gridShares(shapes, 700);
+        for (let code = 1; code < 8; code++) assert.ok(Math.abs(ar.areas[code] / total - grid[code]) < 0.005, `${name} region ${code}: ${ar.areas[code] / total} against ${grid[code]}`);
+        // a region has area exactly when an arc bounds it
+        for (let code = 1; code < 8; code++) assert.equal(ar.exists[code], ar.areas[code] > 0, `${name} existence of ${code}`);
+    }
+    // the crossings themselves: two ellipses at right angles cross in four points, and a lens of two ellipses has the area of the grid's
+    const four = E.arrange(ELLIPSES.fourCrossings.slice(0, 2));
+    assert.equal(four.arcs[3].length, 4, 'four arcs bound the overlap of two crossed ellipses');
+});
+
+test('V2 b. a circle layout is unchanged by the ellipse code: the same areas as the closed form of two circles', () => {
+    const ar = E.arrange([{ x: 0, y: 0, r: 1 }, { x: 1.3, y: 0, r: 0.8 }]);
+    assert.ok(Math.abs(ar.areas[3] - E.lensArea(1, 0.8, 1.3)) < 1e-12);
+});
+
+test('V2 c. counts three circles miss, three ellipses draw: within 1%, drawn with ellipses, with the sentence saying so', () => {
+    for (const name of ['equal', 'lopsided', 'geneSets', 'screenshotsSmallA']) {
+        const layout = layoutOf(CASES[name]);
+        assert.equal(layout.shape, 'ellipses', name);
+        assert.ok(layout.diagError <= 0.01, `${name} ${layout.diagError}`);
+        assert.equal(layout.outcome, 'exact');
+        const fig = D.buildFigure(plotOf(CASES[name]), LIGHT, { proportional: true });
+        assert.equal(fig.layout.shapes.filter((s) => s.type === 'path').length, 3, 'three ellipses are three paths');
+        assert.equal(fig.layout.shapes.filter((s) => s.type === 'circle').length, 0);
+        assert.match(sentenceOf(fig), /[dD]rawn with ellipses\.$/);
+    }
+    // what the circles reach on the same counts, with the shapes limited to circles (the cap on the ratio: none, so the first stage's result)
+    assert.ok(layoutOf(CASES.equal).circleDiagError > 0.05, 'three circles are off by more than 5% on seven equal regions');
+});
+
+test('V2 d. the ratio of an ellipse\'s axes stays within 2.5, in every case', () => {
+    for (const [name, counts] of Object.entries(CASES)) {
+        for (const c of layoutOf(counts).circles) {
+            const a = c.a === undefined ? c.r : c.a, b = c.b === undefined ? c.r : c.b;
+            if (a > 0 && b > 0) assert.ok(Math.max(a, b) / Math.min(a, b) <= E.ASPECT_MAX + 1e-9, `${name}`);
+        }
+    }
+});
+
+test('V2 e. circles are kept when they are good, and when ellipses do not halve their error', () => {
+    for (const name of ['screenshots', 'twoDisjointThirdApart', 'insideAndApart', 'nested']) assert.equal(layoutOf(CASES[name]).shape, 'circles', name);
+    // a large core: ellipses cannot draw it without cutting a region in two, so the circles' picture stays, with its off regions named
+    const core = layoutOf(CASES.core);
+    assert.equal(core.shape, 'circles');
+    assert.ok(core.regions.some((r) => r.off));
+    const fig = D.buildFigure(plotOf(CASES.core), LIGHT, { proportional: true });
+    assert.ok(!/ellipses/.test(sentenceOf(fig)));
+    assert.equal(fig.layout.shapes.filter((s) => s.type === 'circle').length, 3);
+});
+
+test('V2 f. ellipses keep the rules: a region without cells has no area, none of a region with cells is cut in two, and the position is canonical', () => {
+    for (const [name, counts] of Object.entries(CASES)) {
+        const layout = layoutOf(counts);
+        if (layout.shape !== 'ellipses') continue;
+        for (const r of layout.regions) {
+            if (!(counts[r.code - 1] > 0)) assert.equal(r.area, 0, `${name} region ${r.code} has no cells`);
+            else assert.ok(r.exists, `${name} region ${r.code} is drawn`);
+        }
+        const ar = E.arrange(layout.circles);
+        for (let code = 1; code < 8; code++) assert.ok(ar.pieces[code] <= 1, `${name} region ${code} in ${ar.pieces[code]} pieces`);
+        const [a, b, c] = layout.circles;
+        assert.ok(Math.abs(a.y - b.y) < 1e-9 && b.x >= a.x - 1e-9 && c.y <= a.y + 1e-9, `${name} position`);
+    }
+});
+
+test('V2 g. the sets lie where the equal-circle Venn has them, and ellipses leave each set on its side', () => {
+    for (const name of ['equal', 'lopsided', 'geneSets']) {
+        const [a, b, c] = layoutOf(CASES[name]).circles;
+        assert.ok(a.x < b.x && c.y < Math.min(a.y, b.y), `${name}: A left, B right, C below`);
+    }
+});
+
+test('V2 h. ellipses fit in the budget: the median of the cases that try them under 150 ms of CPU, none over a second', () => {
+    const times = [];
+    for (const name of ['equal', 'lopsided', 'geneSets', 'core']) {
+        const first = cpuMsOnce(() => layoutOf(CASES[name].map((v) => v + 6007))).ms;
+        times.push(first);
+        assert.ok(first < 1000, `${name}: ${first} ms`);
+    }
+    times.sort((x, y) => x - y);
+    assert.ok(times[Math.floor(times.length / 2)] < 150, `median ${times[Math.floor(times.length / 2)]} ms`);
+    console.log(`# ellipse fit times: ${times.map((t) => t.toFixed(0)).join(', ')} ms`);
 });

@@ -345,8 +345,9 @@ def _levels(*names):
     return {"source": CT, "member": {"levels": [f"c:{n}" for n in names]}}
 
 
-# circles can be laid out for these counts (every region that has cells exists, none that has not) but cannot follow them: 7% off
-POOR = [_levels("B cell", "T cell"), _levels("NK cell", "Monocyte"), _levels("T cell", "NK cell", "Platelet")]
+# circles and ellipses can be laid out for these counts (every region that has cells exists, none that has not) but cannot follow them: 14.5%
+# off with circles, and ellipses do not halve that (0.8.3: the earlier fixture, 7% off with circles, is drawn by ellipses within 5% now)
+POOR = [_levels("B cell", "Dendritic"), _levels("NK cell", "Monocyte"), _levels("B cell", "NK cell", "Platelet")]
 # three sets that pairwise overlap and never all three together, with nothing of one set alone: no circles draw it at all
 NONE = [_levels("B cell", "T cell"), _levels("T cell", "NK cell"), _levels("B cell", "NK cell")]
 
@@ -368,6 +369,27 @@ def test_a_poor_fit_is_said_in_the_strip_and_one_step_shows_equal_circles(page, 
     assert page.evaluate(TAG, S) is None
     page.click(f"{S} .ccnt-undo")
     _drawn(page, "venn", "c.vennArea === true")
+
+
+# the counts of the earlier POOR fixture: three circles are 7% off, three ellipses draw them within 5% (0.8.3, V2)
+ELLIPSES = [_levels("B cell", "T cell"), _levels("NK cell", "Monocyte"), _levels("T cell", "NK cell", "Platelet")]
+
+
+def test_counts_that_circles_miss_are_drawn_with_ellipses_and_the_sentence_says_so(page, served):
+    _open(page, served, {CC: _count(mode="venn", sets=ELLIPSES, vennArea=True)})
+    _drawn(page, "venn")
+    until(page, "(s) => !!document.querySelector(s + ' .ccnt-plot')._fullData", S)
+    _wait_text(page, "f.sentence !== null")
+    fig = _figure(page)
+    assert fig["radii"] == [], "no circle is drawn: the sets are ellipses"
+    paths = page.evaluate("(s) => document.querySelector(s + ' .ccnt-plot')._fullLayout.shapes.filter(h => h.type === 'path').length", S)
+    assert paths == 3
+    assert re.search(r"[dD]rawn with ellipses\.$", fig["sentence"]), fig["sentence"]
+    # the strip does not call it a poor fit, and every count with cells has a place
+    assert page.evaluate(TAG, S) is None
+    svg = _svg(page)
+    assert svg.count("<path") >= 3
+    _shot(page, "venn-proportional-ellipses.png")
 
 
 def test_counts_that_no_circles_can_draw_fall_back_to_equal_circles_with_the_reason_and_the_option_stays_on(page, served):
