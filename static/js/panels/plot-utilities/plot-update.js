@@ -1265,7 +1265,7 @@ export function highlightFocusedEntity(plotContainer, data, settings, entityType
     mode: 'markers',
     type: is3D ? 'scatter3d' : 'scattergl',
     // the panel's Focused style (utils/focus-style.js); by default a red dot twice the point size
-    marker: focusMarker(settings, false, is3D),
+    marker: focusMarker(settings),
     hoverinfo: 'skip',
     name: `Focused ${entityType === 'cells' ? 'Cell' : 'Gene'}`,
     showlegend: false  // Prevent the trace from appearing in the legend.
