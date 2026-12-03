@@ -230,6 +230,8 @@ actions.register({
         'count-way-picker': { target: (host) => wayTarget(host, 'picker'), run: (way, host) => { panelOfHost(host).takeWayOut(wayAction(way)); } },
         'count-way-mode': { target: (host) => wayTarget(host, 'mode'), run: (way, host) => { panelOfHost(host).takeWayOut(wayAction(way)); } },
         'count-way-bins': { target: (host) => wayTarget(host, 'bins'), run: (way, host) => { panelOfHost(host).takeWayOut(wayAction(way)); } },
+        'count-way-bin': { target: (host) => wayTarget(host, 'bin'), run: (way, host) => { panelOfHost(host).takeWayOut(wayAction(way)); } },
+        'count-way-levels': { target: (host) => wayTarget(host, 'levels'), run: (way, host) => { panelOfHost(host).takeWayOut(wayAction(way)); } },
         // a Venn whose areas cannot follow its counts well: the equal circles, one undoable step that turns Area reflects counts off
         'venn-equal-circles': { target: (host) => { const p = panelOfHost(host); return p && p.showEqualCircles ? p : null; }, run: (panel) => { panel.showEqualCircles(); } }
     }
@@ -1222,7 +1224,13 @@ function vennFitTag(fit) {
                 counts: inputs.map((f, i) => (i === fig.axis ? Number(fig.count) : null)),
                 limits: inputs.map((f, i) => (i === fig.axis ? Number(fig.limit) : null)), over: [field] };
             const ctx = { ...page, levelCount: (p) => (p === over ? Number(fig.count) : page.levelCount(p)) };
-            return waysOut(config, refusal, ctx);
+            const own = waysOut(config, refusal, ctx);
+            // too many levels on an axis the page could not count before the read: a number read by its values is binned (Bin it; it has no
+            // Choose levels editor), any other column offers Choose levels (T-CAP, aggregation-unify-080.md 14.8, ux-design.md 4.3); the plan's own
+            // ways first, at most three
+            const axis = fig.reason === 'too_many_levels' && field !== 'split' && field !== 'factor'
+                ? [{ kind: over && page.isNumeric(over.source) ? 'bin' : 'levels', field }] : [];
+            return [...own, ...axis].slice(0, 3);
         }
 
         /** A way out of a plan's state (states.js): one undoable step, a control opened in place, or both. */

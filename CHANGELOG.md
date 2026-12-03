@@ -8,6 +8,8 @@ with the release after it. Older releases are listed on
 
 ## Unreleased
 
+- **A Count Plot refused after its column was read offers the ways out.** A bar, pie or heatmap whose X is a whole-number column read by its values, or a text column, can be over its level limit only once the server has read it. The notice then offers **Bin it** for a number and **Choose levels** for any other column, as it does when the page can count the levels beforehand, instead of only Choose another.
+
 - **Colour a Cell Plot by a cell table.** In a Cell Plot's colour, x, y or z, choose **grouping**, then a table under **Cell tables**: the plot has two legend entries, "in Table 1" and "not in Table 1", read from the rows the table passes now, and follows the table's filter without asking the server. A table that is still being built, asks first or is too large leaves the points uncoloured with a notice; a deleted table says so, and Undo brings the colour back. A table on x, y or z makes a two-category axis, "in" then "not in". The plot follows a renamed or deleted table. (Large plots follow in a later change of this release.)
 
 - **Groups you turn off no longer count toward a Count Plot's level limit.** A bar, pie or heatmap by a Cell Grouping with more groups than the plot takes was refused even after you hid enough of them; the plot now counts only the groups that are drawn, so hiding groups lifts the refusal and showing them brings it back. Below the limit hiding a group still asks the server for nothing.
