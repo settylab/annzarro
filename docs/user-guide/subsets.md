@@ -161,6 +161,14 @@ Browser Back, share links and panel sets apply the subset they recorded, and nev
 cannot be made (the server is busy reading other datasets, say), the dataset opens on the size
 alone and a **Filter not checked** notice says so.
 
+```{figure} ../_static/screens/user-guide/subsets-filter-notice.png
+:class: screenshot
+:width: 55%
+:alt: A yellow notice titled "Filter partly kept": "Kept: highres_celltype in {GMP, HSC, LMPP, Monocyte}. No column 'Age' here."
+
+A filter on **highres_celltype** and **Age**, after a switch to a dataset that has no **Age** column.
+```
+
 (subset-growth-question)=
 ### A question before many more cells load
 
@@ -185,6 +193,22 @@ you see now. A size you pick as a number (a size button or the **Cells** box) is
 never asks. Tick **Don't ask again in this session** on a switch's question to stop the question
 about growth alone, until the page is reloaded; a move into large-plot mode, and a size the
 memory guard warns about, still ask. The factor of two is fixed, not a setting.
+
+```{figure} ../_static/screens/user-guide/subsets-growth-question.png
+:class: screenshot
+:width: 55%
+:alt: A yellow notice titled "Load 8,090 cells?": the other dataset would show 8,090 cells, you see 3,116 now, no column Age here, the estimated time and the large-plot note. A box "Don't ask again in this session" and three buttons: Load all 8,090 cells, Load 3,000 cells (highlighted) and Stay on bm_aging_annzarro.zarr.
+
+The question on a switch. The server here asks above 2,000 cells (`ui.defaults.subset_threshold`), so that a dataset of 8,090 cells shows it; the filter on **Age** could not follow, so every cell would load.
+```
+
+```{figure} ../_static/screens/user-guide/subsets-growth-dialog.png
+:class: screenshot
+:width: 70%
+:alt: The Cell subset dialog with every cell of a filter that passes 3,116 cells chosen: under the preview "You see 1,000 cells now. Estimated time to draw: under 1 s.", and in the footer the buttons Load all 3,116 cells and Load 1,000 instead next to Cancel.
+
+The same question in the **Cell subset** dialog (on the same server).
+```
 
 Until you choose a size, the server's default applies ([The default](#the-default)). A share
 link, a panel set and the restored session open on the subset they saved, and do not change the
