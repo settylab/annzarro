@@ -8,6 +8,8 @@ with the release after it. Older releases are listed on
 
 ## Unreleased
 
+- **A refused "Use this order in the grouping" says so on the plot.** When the order a Cell Count or Cell-Gene Plot shows would need more places than a grouping keeps, nothing is written and the plot shows the reason and the way out (drop the groups under Not in these groups, or reset a group that no longer needs its place), with no Undo.
+
 - **Changing the factors of a grouping clears a Show only selection.** After Show only, adding, removing, replacing or reordering a factor would leave no group of the new list on, so every group is turned on again in the same step, and the message says so; Undo brings the factors and the selection back. A list of groups turned off is kept.
 
 - **Show only this group.** In a Cell Grouping's list, Alt+click on a group's eye (Option on a Mac), Shift+E on a focused row, or **Show only this group** in the row's menu turns every other group off in one step, so the plots that use the grouping draw that group alone. On the one group that is on, the same actions show all groups. The panel stores the shorter of the list of groups that are off and the list of those that are on, so showing one of two thousand groups adds one key to a share link, and a group that appears later (another subset, another dataset) starts off while most groups are off and on while most are on; the click that changes this says so, and the status line adds "new groups start off". The collected small group stays on, as Settings, Small groups decides.
