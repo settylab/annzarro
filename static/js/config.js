@@ -159,6 +159,15 @@ const Config = (function() {
         // keeps several regular plots open at once. Server key
         // ui.defaults.large_plot_points.
         LARGE_PLOT_POINTS: 1000000,
+        // Gesture-time level of detail of a large plot (utils/gesture-lod.js, plotly-explore-083.md section 8): from LOD_MIN_POINTS points
+        // a drag or a wheel draws every k-th point, k the smallest power of two (at most LOD_MAX_STRIDE) that brings the points within
+        // LOD_BUDGET, and draws them all again LOD_SETTLE_MS after the last event. 0 for LOD_MIN_POINTS turns the preview off. The
+        // numbers are derived from section 2's measurements (20M points: 181 ms a frame in full, 22 ms at stride 8) and are
+        // re-measured on the real GPU; a browser test lowers them to use a small store.
+        LOD_MIN_POINTS: 4000000,
+        LOD_BUDGET: 2500000,
+        LOD_MAX_STRIDE: 64,
+        LOD_SETTLE_MS: 150,
         // The Cell Count Plot's "Cell points" caps are the server's limits.density_points_draw and _load
         // (utils/limits.js); a browser test may set DENSITY_POINTS_DRAW or DENSITY_POINTS_LOAD here to lower one.
         // A dataset with more cells than this does not download the names of
