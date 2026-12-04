@@ -129,6 +129,29 @@ the dataset structure, the cell and gene names, then one vector per axis and col
 panel.
 ```
 
+(link-asks-first)=
+### A link in the address bar asks first
+
+A link that carries a view (`#view=`), opened by typing or pasting it into the address bar, or by following it, does not load at once. It
+shows the card of what it would open, the same card as **Open link…**, and asks: **Open** (focused, so one Enter), **Cancel**, and a box,
+**Don't ask again in this browser**. The page behind it is the welcome screen: no dataset has been opened and no data read, so you
+see what a link holds, and how many cells it would draw, before it can overload your computer.
+
+- The card says the dataset, the panels and `8,090 of 8,090 cells × 17,226 genes`, taken from the link, with no data read.
+- **Cancel** leads to the welcome screen with the link offered among your last sessions, as **Link not opened**; the address keeps the link, so a
+  reload asks again.
+- The tick is kept in this browser only (in its local storage), and it is undone by **Ask before opening a link from the address bar**
+  at the foot of **Open link…**. It is not kept on the server and no link can set it.
+- A **heavy link** asks even with the box ticked. Heavy is the rule of the question before a large load ({ref}`subset-growth-question`):
+  more cells than the server shows without asking (200,000 unless its threshold is set otherwise) **and** either large-plot mode or a
+  browser-memory warning. The card then says why ("Asked because this link shows 1,200,000 cells"), gives the estimated time and
+  the memory, and offers **Open N cells** (a subsample, as in that question) beside **Open**; when the browser cannot hold the cells, Open is
+  disabled. Once you have answered there, nothing asks again.
+- It never asks on a reload, on Back or Forward, for a link without `#view=` (it opens the dataset at the server's default), or in
+  the desktop app, which has no address bar (links arrive through **Open link…**, which always shows its card).
+- A server can switch the question off for an ordinary link, for a demo or tutorial site whose visitors are all new:
+  `ui.defaults.confirm_links: "off"` ({doc}`../reference/configuration`). A heavy link still asks.
+
 (open-link-in-app)=
 ### Open a link in the app
 
@@ -157,6 +180,7 @@ the view you had (panels, settings and dataset). A notice says where the link ca
 - A link of a newer view format says "This link needs a newer AnnZarro"; a link saved by a newer version of the same format opens, and the
   notice says that settings this version does not know are ignored. A link that opens more than 24 panels lists them closed,
   as a panel set does.
+- The card is the confirmation here; a link in the address bar shows the same card and asks ({ref}`link-asks-first`).
 - **Paste outside a field**: a link pasted anywhere but a text box or a dialog shows a notice, "Link on the clipboard", with
   **Open** and **Dismiss**; it never opens by itself.
 

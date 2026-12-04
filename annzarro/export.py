@@ -376,6 +376,8 @@ def run_export(source: Optional[str], store: str, out: str, panel: Optional[str]
             browser = p.chromium.launch(args=CHROMIUM_ARGS)
             try:
                 context = browser.new_context(viewport=VIEWPORT, device_scale_factor=1)
+                # the export opens its own link: no question first (static/js/utils/link-confirm.js)
+                context.add_init_script("try { localStorage.setItem('annzarro.linkConfirm', 'off'); } catch (e) {}")
                 page = context.new_page()
                 errors: List[str] = []
                 page.on("pageerror", lambda e: errors.append(str(e)))

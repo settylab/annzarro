@@ -45,7 +45,8 @@ import { canSnapshot, exportImage, exportImageData, setRecipeProvider } from './
 import { exportOptions } from './panels/plot-utilities/plot-aesthetics-menu.js';
 import { overrideOnce, maxSubsetCells, resetLearned, subsetCheck, refusalText } from './utils/memory-guard-ui.js';
 import { DEFAULT_LARGE_PLOT_POINTS, estimateLoad } from './utils/subset-presets.js';
-import { ASK_ABOVE_CELLS, growthVerdict, subsampleSize, primaryChoice, loadAllDisabled, growthLines, growthWords } from './utils/growth-guard.js';
+import { ASK_ABOVE_CELLS, growthVerdict, subsampleSize, primaryChoice, loadAllDisabled, growthLines, growthWords, heavyLink } from './utils/growth-guard.js';
+import { linkConfirmTicked, setLinkConfirm, siteConfirmsLinks, shouldConfirmLink, linkSize, sizeText, withSubsetSize } from './utils/link-confirm.js';
 import { carriedRequest, intentAfterChoice, loadSubsetIntent, saveSubsetIntent, preflightSpec, requestFromPreflight, noticeContext, carryNotice, lossSentences, dropSubsetSizes, halfSubset, subsetOfSize } from './utils/subset-carry.js';
 import { getFixedCells } from './panels/table-utilities/panel-tracker.js';
 import { NOT_SHOWN } from './panels/plot-utilities/panel-ui-update.js';
@@ -275,6 +276,30 @@ const App = (function() {
             const datasets = await DataManager.loadDatasets();
             // the kept subset size is the user's: know who that is before a dataset opens on it
             await _recentsUser().catch(() => {});
+            if (deepLink) {
+                // A link with a view from the address bar asks first (a reload, Back, a tick or a site setting do not)
+                let answered = { ask: false };
+                try {
+                    answered = await _askAboutAddressLink(deepLink, navigation, {
+                        // the skeleton of the layout waits for the answer
+                        onAsk: () => { if (linkLoad !== null) { LoadProgress.end(linkLoad); linkLoad = null; } }
+                    });
+                } catch (error) {
+                    console.error('The question about the link failed; opening it:', error);
+                }
+                if (answered.ask && answered.pick === 'cancel') {
+                    // the welcome screen, with the link offered there; the address keeps it
+                    _cancelledLink = { url: window.location.href };
+                    SessionManager.offerLink({ view: deepLink.view, datasetPath: deepLink.datasetPath, name: storeName(deepLink.datasetPath) });
+                    PanelManager.refreshWelcomeSessions();
+                    PanelManager.ensureWelcomeFallback();
+                    deepLink = null;
+                    holdBack = true;     // nothing else is opened by itself either
+                } else if (answered.ask) {
+                    deepLink = { ...deepLink, view: answered.view };
+                    linkLoad = _beginLinkLoad(deepLink);
+                }
+            }
             if (deepLink) {
                 // Materialize the shared view. Guard against a throwing or empty
                 // apply: on ANY failure, or a deep-link that opens no panels, fall
@@ -641,21 +666,25 @@ const App = (function() {
         const current = DataManager.getCurrentDataset();
         const target = parsed.datasetPath || (view && view.store && view.store.path) || current || null;
         if (!target) return { ok: false, message: LINK_MESSAGES.noDataset };
+        return _linkResult({ datasetPath: target, view, host: parsed.host });
+    }
+
+    /**
+     * What the Open link dialog shows of a link whose dataset, view and origin are known: where its dataset is, its card, and what Open takes.
+     * Shared by Open link… and the question asked of a link opened from the address bar.
+     * @private
+     */
+    async function _linkResult({ datasetPath: target, view, host }) {
         const located = await _locateForCard({ datasetPath: target, view });
         const tiles = view && view.layout ? collectTileIds(view.layout.hierarchy).length : 0;
-        const saved = view && view.annzarro ? `saved with AnnZarro ${view.annzarro}` : null;
-        const from = parsed.host && parsed.host !== window.location.host ? `from ${parsed.host}` : null;
         const name = (view && view.store && view.store.name) || storeName(target);
-        const closed = linkPanels(view).filter(p => p.config._closed).length;
-        const line = [name, `${tiles} open, ${closed} closed`, saved, from].filter(Boolean).join(' \u00b7 ');
         const desktop = document.documentElement.hasAttribute('data-desktop');
         const here = desktop ? 'this computer' : 'this server';
         return {
             ok: true,
-            line,
             where: located.path ? `On ${here}.` : `Not on ${here}: you will choose a dataset.`,
-            handle: { datasetPath: target, view, host: parsed.host, tiles },
-            details: (host, actions) => _fillLinkCard(host, { datasetPath: target, view, host: parsed.host, name }, actions)
+            handle: { datasetPath: target, view, host, tiles },
+            details: (card) => _fillLinkCard(card, { datasetPath: target, view, host, name })
         };
     }
 
@@ -665,7 +694,9 @@ const App = (function() {
      * @param {{datasetPath: string, view: Object|null, host: string|null}} handle
      * @private
      */
-    async function _openLink({ datasetPath, view, host }) {
+    async function _openLink({ datasetPath, view: linkView, host }, choice = {}) {
+        // a heavy link's "Open N cells": the same view, on a subset of that size
+        const view = choice.size && linkView ? withSubsetSize(linkView, choice.size, (_linkDefaults().seed || 0)) : linkView;
         if (_urlSyncTimer) { clearTimeout(_urlSyncTimer); _urlSyncTimer = null; }
         await _syncUrlNow({ key: _actionKey });
         let plan = { datasetPath, view: view || { v: VIEW_SCHEMA_VERSION }, closedPanels: [] };
@@ -739,8 +770,49 @@ const App = (function() {
             view && view.annzarro ? `saved with AnnZarro ${view.annzarro}` : null,
             from ? `from ${from}` : null].filter(Boolean).join(' \u00b7 ');
         host.appendChild(meta);
+        // how many cells it would show, before anything is loaded: from the link, else from the store when it is here
+        const located = await _locateForCard({ datasetPath, view }).catch(() => null);
+        const assessed = _linkAssess(view, located && located.probe && located.probe.fingerprint ? located.probe.fingerprint : null);
+        const size = document.createElement('div');
+        size.className = 'open-link-size small';
+        size.textContent = sizeText(assessed.size);
+        host.appendChild(size);
+        if (assessed.heavy) {
+            const why = document.createElement('div');
+            why.className = 'open-link-heavy small text-warning-emphasis mt-1';
+            why.textContent = `Asked because this link shows ${assessed.size.shown.toLocaleString('en-US')} cells. ${assessed.lines.join(' ')}`;
+            host.appendChild(why);
+        }
         badge.update(status);
         styleBadge.update(status);
+        return assessed.heavy ? { subsample: assessed.subsample, openDisabled: loadAllDisabled(assessed.memory) } : null;
+    }
+
+    /** The server's subset defaults: from the open dataset's reply, else from the page's configuration (nothing is open on a fresh page). @private */
+    function _linkDefaults() {
+        const open = DataManager.getSubsetDefaults();
+        if (open) return open;
+        const d = (Config.SERVER_CONFIG && Config.SERVER_CONFIG.ui && Config.SERVER_CONFIG.ui.defaults) || {};
+        const num = (v, fallback) => (Number.isFinite(Number(v)) && v !== null && v !== undefined ? Number(v) : fallback);
+        return { threshold: num(d.subset_threshold, ASK_ABOVE_CELLS), size: num(d.subset_size, 100000), seed: num(d.subset_seed, 0) };
+    }
+
+    /**
+     * What a link would cost to open, from the link itself: its size, whether it is heavy (the growth guard's rule), and for a heavy one the
+     * guard's subsample, its estimate and its lines. @private
+     */
+    function _linkAssess(view, counts = null) {
+        const defaults = _linkDefaults();
+        const large = _largePlotPoints();
+        const size = linkSize(view, counts, defaults);
+        const none = { size, heavy: false, subsample: null, memory: null, lines: [] };
+        if (!size) return none;
+        const memory = _memoryOf(size.shown, large);
+        if (!heavyLink({ cells: size.shown, defaults, largeThreshold: large, memory }).heavy) return { ...none, memory };
+        const subsample = subsampleSize({ eligible: size.total, after: size.shown, before: defaults.size, kept: undefined, defaults, largeThreshold: large,
+            maxCells: maxSubsetCells(size.total, large) });
+        const estimate = estimateLoad(size.shown, { nTotal: size.total, threshold: large });
+        return { size, heavy: true, subsample, memory, lines: growthLines({ name: '', before: 0, after: size.shown, largeThreshold: large, estimate, memory }).slice(1) };
     }
 
     /** A pasted panel set: the Load Panel Set dialog in its upload view, with the set's own card (as for an uploaded file). @private */
@@ -756,11 +828,47 @@ const App = (function() {
     }
 
     let _openLinkDialog = null;
+    /** The dialog's "Ask before opening a link from the address bar": this browser's tick, where an address bar exists (not the desktop app). @private */
+    const _linkConfirmSettings = {
+        get available() { return !document.documentElement.hasAttribute('data-desktop'); },
+        get: () => !linkConfirmTicked(window.localStorage),
+        set: (ask) => setLinkConfirm(window.localStorage, ask)
+    };
+    function _linkDialog() {
+        if (!_openLinkDialog) {
+            _openLinkDialog = createOpenLinkDialog({ preview: _previewLink, open: _openLink, loadPanelSet: _showPastedPanelSet, settings: _linkConfirmSettings });
+        }
+        return _openLinkDialog;
+    }
     /** Show Open link…, with `text` in its field. @private */
     function _showOpenLink(text = '') {
-        if (!_openLinkDialog) _openLinkDialog = createOpenLinkDialog({ preview: _previewLink, open: _openLink, loadPanelSet: _showPastedPanelSet });
-        _openLinkDialog.show(text);
+        _linkDialog().show(text);
     }
+
+    /**
+     * A link opened from the address bar on a fresh page: show what it would open and ask first (design-next/portable-links.md,
+     * Amendment 1). Resolves to `{ask: false}` when it opens without a question (a reload or Back, a link without a view, the user's tick,
+     * the site's setting), else to the answer: `{ask: true, pick: 'open'|'sample'|'cancel', view}`. A heavy link (the growth guard's rule)
+     * asks whatever was ticked, and no question follows it: opening a view is not a switch the guard looks at. @private
+     */
+    async function _askAboutAddressLink(link, navigation, { onAsk }) {
+        if (!link || !link.view) return { ask: false };
+        const assessed = _linkAssess(link.view, null);
+        const wanted = shouldConfirmLink({
+            navigation, hasView: true, ticked: linkConfirmTicked(window.localStorage),
+            siteAsks: siteConfirmsLinks(Config.DEFAULTS.CONFIRM_LINKS), heavy: assessed.heavy
+        });
+        if (!wanted) return { ask: false };
+        if (onAsk) onAsk();
+        const result = await _linkResult({ datasetPath: link.datasetPath, view: link.view, host: null });
+        const answer = await _linkDialog().ask(result);
+        if (answer.tick) setLinkConfirm(window.localStorage, false);
+        const view = answer.pick === 'sample' && answer.size ? withSubsetSize(link.view, answer.size, _linkDefaults().seed || 0) : link.view;
+        return { ask: true, pick: answer.pick === 'cancel' ? 'cancel' : 'open', view };
+    }
+
+    /** The link a cancelled question left in the address: the address keeps it (a reload asks again) until something is opened. @private */
+    let _cancelledLink = null;
 
     /**
      * Links over this many characters get a note. Chat and email programs commonly cut links between 2,000 and
@@ -1017,6 +1125,8 @@ const App = (function() {
             // as the data directory names it (bm_aging.zarr), the form a link is opened by
             const path = current ? _labelOf(current) : '';
             const key = `${path}\n${json}`;
+            // a link that was asked about and cancelled stays in the address until something is opened
+            if (_cancelledLink) { if (!path && !hasPanels) return; _cancelledLink = null; }
             if (key === _urlSyncView) return;
             const payload = hasPanels ? await encodeViewPayload(view) : null;
             await before;

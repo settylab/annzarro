@@ -45,6 +45,27 @@ export function growthVerdict({ before, after, defaults = null, largeThreshold, 
     return { ask: triggers.length > 0, triggers };
 }
 
+/**
+ * Is a link a heavy one? The growth guard's own rule, applied to the cells the link would show: above the ask line (the server's
+ * `subset_threshold`, else `ASK_ABOVE_CELLS`) and either a move into large-plot mode or a memory warning or block. A heavy link asks
+ * before it opens whatever the user ticked ("Don't ask again" is for ordinary links), and its card says why.
+ * @param {Object} o
+ * @param {number} o.cells - the cells the link would show
+ * @param {{threshold?: number}|null} [o.defaults] - the server's subset defaults
+ * @param {number} o.largeThreshold - the points above which Cell Plots use large-plot mode
+ * @param {{verdict?: string}|null} [o.memory] - `subsetCheck(cells, largeThreshold)`
+ * @returns {{heavy: boolean, reasons: Array<'mode'|'memory'>}}
+ */
+// export-unused-ok: the address-bar confirmation and Open link… consume it (main.js); the Node test holds it
+export function heavyLink({ cells, defaults = null, largeThreshold, memory = null }) {
+    const reasons = [];
+    const line = defaults && Number.isFinite(defaults.threshold) ? defaults.threshold : ASK_ABOVE_CELLS;
+    if (!(Number.isFinite(cells) && cells > line)) return { heavy: false, reasons };
+    if (Number.isFinite(largeThreshold) && cells > largeThreshold) reasons.push('mode');
+    if (memory && MEMORY_ASKS.includes(memory.verdict)) reasons.push('memory');
+    return { heavy: reasons.length > 0, reasons };
+}
+
 /** The least the subsample is offered at: the first rung of the subset dialog's ladder. */
 // export-unused-ok: the Node test (growth-guard.test.mjs) holds it; nearSize reads it
 export const SUBSAMPLE_FLOOR = 1000;

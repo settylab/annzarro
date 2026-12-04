@@ -271,6 +271,7 @@ export function sessionLabel(entry, index = 0, now = new Date()) {
     const time = `${pad(at.getHours())}:${pad(at.getMinutes())}`;
     const sameDay = at.getFullYear() === now.getFullYear() && at.getMonth() === now.getMonth() && at.getDate() === now.getDate();
     const when = sameDay ? time : `${at.getDate()} ${MONTHS[at.getMonth()]}${at.getFullYear() === now.getFullYear() ? '' : ` ${at.getFullYear()}`}, ${time}`;
+    if (entry.session && entry.session.fromLink) return `Link not opened (${when})`;
     return `${index === 0 ? 'Last session' : 'Earlier session'} (autosaved ${when})`;
 }
 

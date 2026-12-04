@@ -47,6 +47,7 @@ def open_plain(sh, dataset, viewport=None):
     """Open a dataset with no view (the panel chooser only)."""
     import urllib.parse
     ctx = sh.browser.new_context(viewport=viewport or {"width": 1600, "height": 1000}, device_scale_factor=1.5, color_scheme="light")
+    ctx.add_init_script("try { localStorage.setItem('annzarro.linkConfirm', 'off'); } catch (e) {}")   # a shot opens its own link: no question first (utils/link-confirm.js)
     page = ctx.new_page()
     page._inflight = set()
     page.on("request", lambda r: page._inflight.add(r))

@@ -16,7 +16,7 @@ import { errorFromResponse } from './utils/session-permissions.js';
 import { csrfFetch } from './utils/csrf.js';
 import { DatasetState } from './utils/dataset-state.js';
 import { storableSessionStyles, replaceSessionStyles, onSessionStyleChange, saveSessionStylesTo, cleanSessionStyles } from './utils/session-style.js';
-import { VIEW_SCHEMA_VERSION, panelSetToView, remapPanelReferences, serializableConfig } from './utils/deeplink.js';
+import { VIEW_SCHEMA_VERSION, panelSetToView, panelTypeFromTileId, remapPanelReferences, serializableConfig } from './utils/deeplink.js';
 import { referencedFields } from './utils/panel-references.js';
 import { storeRecord, storeName } from './utils/view-store.js';
 import { modeOptions } from './utils/panelset-load.js';
@@ -1102,6 +1102,24 @@ const SessionManager = (function() {
         return linkDidNotFinish(_deadMarker, { previousPage: _previousPage, linkHash: hashString(locationHash) });
     }
 
+    /**
+     * Offer a link that was not opened (its question was cancelled) among the last sessions, so the welcome screen lists it with the others
+     * and Restore opens it as the link would have. A link with no panel open is not offered (nothing to restore).
+     * @param {{view: Object, datasetPath: string, name?: string}} link
+     */
+    function offerLink({ view, datasetPath, name = '' }) {
+        if (!view || !Config.AUTOSAVE.ENABLED) return;
+        const layout = view.layout || {};
+        const configs = layout.panelConfigs || {};
+        const panelConfigs = {};
+        for (const [id, config] of Object.entries(configs)) {
+            panelConfigs[id] = { id, type: panelTypeFromTileId(id), title: (config && config.title) || id, config: config || {} };
+        }
+        const session = { page: `link-${Date.now().toString(36)}`, name: name || 'Link', fromLink: true, timestamp: new Date().toISOString(),
+            dataset: datasetPath || null, datasetName: name || (datasetPath ? String(datasetPath).split('/').pop() : ''), view, panelConfigs };
+        _retire(session);
+    }
+
     /** The last sessions to offer, newest first (utils/last-sessions.js lastSessionList). */
     function lastSessions() {
         if (!Config.AUTOSAVE.ENABLED) return [];
@@ -1291,6 +1309,7 @@ const SessionManager = (function() {
         deleteLastSession,
         downloadLastSession,
         didNotFinish,
+        offerLink,
         linkDidNotFinishHere,
         beginRestore,
         endRestore,

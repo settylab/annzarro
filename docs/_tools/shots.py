@@ -174,6 +174,8 @@ class Shooter:
         # shot but the dark-theme one) or "dark"
         ctx = self.browser.new_context(viewport=viewport, device_scale_factor=DSF,
                                        color_scheme=scheme)
+        # a shot opens its own link: the question before an address-bar link is not part of the picture
+        ctx.add_init_script("try { localStorage.setItem('annzarro.linkConfirm', 'off'); } catch (e) {}")
         if clipboard_denied:
             # The plain-http cluster case: writeText rejects, the app shows the field.
             ctx.add_init_script("""

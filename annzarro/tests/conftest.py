@@ -328,6 +328,44 @@ def _browser_like_test_client(monkeypatch):
     monkeypatch.setattr(Flask, "test_client_class", _BrowsesLikeAPage)
 
 
+# ---- a link opens at once: the browser tests are a user who ticked "Don't ask again" ----------------------------------------------
+#
+# A link opened from the address bar that carries a view asks before it opens (static/js/utils/link-confirm.js). Some 150 tests open a link
+# by its URL and assert what it opens, so every context a test creates starts as a user who ticked "Don't ask again in this browser": the
+# real, reachable state `localStorage['annzarro.linkConfirm'] = 'off'`, not a branch for tests in the app. A test of the question itself
+# opts back in with `@pytest.mark.asks_before_links`. The patch is on Playwright's own BrowserContext.new_page, so it holds for every way
+# a test makes a page (a fixture, a Session, a bare sync_playwright), and for module-scoped contexts, which exist before a test starts.
+LINK_CONFIRM_TICKED = "try { localStorage.setItem('annzarro.linkConfirm', 'off'); } catch (e) {}"
+_link_confirm = {"seed": True}
+
+
+@pytest.fixture(scope="session", autouse=True)
+def _contexts_start_as_a_user_who_ticked_the_link_question():
+    try:
+        from playwright._impl._browser_context import BrowserContext
+    except ImportError:
+        yield
+        return
+    original = BrowserContext.new_page
+
+    async def new_page(self, *args, **kwargs):
+        if _link_confirm["seed"] and not getattr(self, "_az_link_seeded", False):
+            self._az_link_seeded = True
+            await self.add_init_script(script=LINK_CONFIRM_TICKED)
+        return await original(self, *args, **kwargs)
+
+    BrowserContext.new_page = new_page
+    yield
+    BrowserContext.new_page = original
+
+
+@pytest.fixture(autouse=True)
+def _a_test_may_ask_for_the_link_question(request):
+    _link_confirm["seed"] = request.node.get_closest_marker("asks_before_links") is None
+    yield
+    _link_confirm["seed"] = True
+
+
 # ---- wait_for_function under the app page's script-src 'self' (no 'unsafe-eval') ----------------------------------------------
 #
 # Playwright checks a wait_for_function predicate once through the protocol, which the page's policy does not govern, and then
