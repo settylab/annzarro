@@ -169,8 +169,8 @@ def test_a_link_from_another_server_opens_the_same_panels_here_and_nothing_leave
         requests = []
         page.on("request", lambda r: requests.append(r.url))
         _paste_into_open_link(page, link)
-        said = page.inner_text("#open-link-preview")
-        assert said.startswith("a.zarr \u00b7 1 open, 0 closed") and "from " + a_base.split("//")[1] in said, said
+        said = page.inner_text(CARD)
+        assert "a.zarr" in said and "1 open, 0 closed" in said and "from " + a_base.split("//")[1] in said, said
         assert page.inner_text("#open-link-where") == "On this server."
         page.click("#open-link-open")
         page.wait_for_selector(f".tile[data-tile-id='{PLOT}']", timeout=60_000)
@@ -388,7 +388,7 @@ def _three_panel_link(base, store):
     return f"{base}/?dataset_path={urllib.parse.quote(store, safe='/')}#view={_legacy(view)}"
 
 
-def test_show_details_draws_the_panel_set_card_of_the_link_and_the_footer_open_is_the_one_action(two_servers):
+def test_the_panel_set_card_of_the_link_is_always_drawn_and_the_footer_open_is_the_one_action(two_servers):
     a_base, a_data = two_servers["A"]
     b_base, b_data = two_servers["B"]
     link = _three_panel_link(a_base, "a.zarr")
@@ -396,13 +396,11 @@ def test_show_details_draws_the_panel_set_card_of_the_link_and_the_footer_open_i
     page = s.page
     try:
         _paste_into_open_link(page, link)
-        assert page.is_hidden(CARD), "the card is not drawn until it is asked for"
-        assert page.inner_text("#open-link-details") == "Show details"
-        page.click("#open-link-details")
+        # the card is drawn at once, with no toggle; it says what the one line used to
+        assert page.is_visible(CARD) and page.locator("#open-link-details").count() == 0, "no Show details or Hide details"
         page.wait_for_selector(f"{CARD} .session-card-title", timeout=30_000)
-        assert page.inner_text("#open-link-details") == "Hide details"
+        assert page.inner_text("#open-link-preview") == "", "the card holds what the line said"
         card = page.inner_text(CARD)
-        assert page.inner_text("#open-link-preview").startswith("a.zarr \u00b7 2 open, 1 closed \u00b7 saved with AnnZarro 0.8.2 \u00b7 from "), "the preview line reads as the card does"
         assert card.count("a.zarr") == 1, f"the name once when the path is only the name: {card}"
         assert "a.zarr" in card and "2 open, 1 closed" in card and "saved with AnnZarro 0.8.2" in card and "from " + a_base.split("//")[1] in card, card
         # the same badge a panel set's card shows: the dataset is here
@@ -415,11 +413,6 @@ def test_show_details_draws_the_panel_set_card_of_the_link_and_the_footer_open_i
         listed = page.inner_text(".pe-saved-list")
         assert "Plot of the cells" in listed and "Table of the cells" in listed and "Counts of the cells" in listed, listed
         page.keyboard.press("Escape")
-        # Hide details, Show details again: the card is back
-        page.click("#open-link-details")
-        assert page.is_hidden(CARD)
-        page.click("#open-link-details")
-        page.wait_for_selector(f"{CARD} .session-card-title", timeout=10_000)
         assert page.locator(f"{CARD} button.session-load").count() == 0, "the card has no Open of its own"
         assert page.locator("#open-link-modal button:has-text('Open')").count() == 1, "the footer's Open is the one action"
         # Open (the footer's): both panels, the closed one listed closed, B's own address
@@ -441,7 +434,6 @@ def test_a_link_to_a_missing_store_shows_not_found_on_its_card(two_servers):
     page = s.page
     try:
         _paste_into_open_link(page, _three_panel_link(a_base, "only_a.zarr").replace("only_a", "nowhere_at_all"))
-        page.click("#open-link-details")
         page.wait_for_selector(f"{CARD} .session-dataset-badge", state="visible", timeout=30_000)
         badge = page.locator(f"{CARD} .session-dataset-badge")
         assert badge.get_attribute("data-state") != "ok", badge.inner_text()
