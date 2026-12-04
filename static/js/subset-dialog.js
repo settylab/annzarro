@@ -20,7 +20,7 @@ import {
 } from './utils/subset-presets.js';
 import { escapeHtml } from './utils/session-permissions.js';
 import { MAX_BALANCE_GROUPS, VALUE_LIST_MAX } from './utils/categories.js';
-import { subsetCheck, subsetProbe, maxSubsetCells, headroomText, refusalText, resetLearned, ledger, formatGB, MEMORY_EVENT } from './utils/memory-guard-ui.js';
+import { subsetCheck, subsetProbe, maxSubsetCells, headroomText, refusalText, resetLearned, ledger, formatGB, MEMORY_EVENT, threeDGrowth } from './utils/memory-guard-ui.js';
 import { roundDownNice } from './utils/memory-guard.js';
 import { growthVerdict, subsampleSize, primaryChoice, loadAllDisabled, growthLines, growthWords } from './utils/growth-guard.js';
 
@@ -432,7 +432,7 @@ const SubsetControl = (function() {
         const all = q('subset-n-all').checked;
         const n = Number(q('subset-n').value);
         const divider = `<div class="subset-large-divider" role="note">Large-plot mode above ${shortCount(threshold)} points:
-            no hover, click or table filters</div>`;
+            no table filters or extra hover columns</div>`;
         let marked = false;
         let html = '';
         // the largest size that fits in the browser's memory with the panels open
@@ -568,7 +568,7 @@ const SubsetControl = (function() {
             largeThreshold: threshold, maxCells: _maxCells(threshold) });
         const total = _eligible || _nTotal;
         const words = growthWords({ after, total, subsample, oldName: '' });
-        const lines = growthLines({ name: '', before: _before, after, total, largeThreshold: threshold, estimate: _estimate(after), memory }).slice(1);
+        const lines = growthLines({ name: '', before: _before, after, total, largeThreshold: threshold, estimate: _estimate(after), memory, threeD: threeDGrowth() }).slice(1);
         return { after, subsample, words, memory,
             lead: primaryChoice({ after, largeThreshold: threshold, memory, subsample }),
             text: [`You see ${fmt(_before)} cells now.`, ...lines].join(' ') };

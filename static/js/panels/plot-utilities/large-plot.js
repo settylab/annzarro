@@ -30,7 +30,7 @@
  * Plotly's own hover is off (hovermode false; there are no per-point names on
  * the traces). Hover, click and the focused-cell highlight come from a point
  * index over the drawn positions (utils/point-index.js, 8 B per point in typed
- * arrays; large-interact.js). What it gives up: 3D, table filters (not applied, not refused: a cell
+ * arrays; large-interact.js). What it gives up: table filters (not applied, not refused: a cell
  * table cannot list this many cells, so there is nothing to filter by), the
  * Hover picker's extra columns, and incremental updates (any change redraws). It is
  * used above largePlotPoints() (default 1M, so several regular plots fit side
@@ -59,7 +59,7 @@ import { ledger } from '../../utils/memory-guard-ui.js';
 import { releasePlot } from '../../utils/release-plot.js';
 import { classifyError, classifyFilterStats, compactCount, exactCount } from '../../utils/coverage.js';
 import { columnsParam } from '../../utils/column-param.js';
-import { formatPoints, largeThreshold } from './large-plot-controls.js';
+import { formatPoints, largeThreshold, threeDMax } from './large-plot-controls.js';
 import { getSource, isProviderType, largeAccepts } from '../../utils/source-registry.js';
 import { buildPointIndexSliced } from '../../utils/point-index.js';
 import { attachLargeInteraction, detachLargeInteraction, highlightLargeFocus, applyPendingClick } from './large-interact.js';
@@ -75,6 +75,10 @@ import { GROUP_COLOURS, LEGEND_NAMES, grouped, groupOf, groupLegendName, categor
 /** Points above which a Cell Plot uses this mode (Config, server ui.defaults.large_plot_points). */
 export function largePlotPoints() {
   return largeThreshold(Config.DEFAULTS);
+}
+/** The most cells a 3D Cell Plot draws (Config, server ui.defaults.three_d_max_points). Never below the large-plot threshold. */
+export function threeDMaxPoints() {
+  return threeDMax(Config.DEFAULTS);
 }
 const COLOR_BINS = 64;
 const NA_COLOR = 'rgba(200, 200, 200, 1)';
@@ -92,17 +96,29 @@ const _an = (w) => (/^[aeiou]/i.test(w) ? 'an' : 'a');
  */
 export function largePlotRefusal(settings, n) {
   const at = `is not available for ${formatPoints(n)} points: turn on a subset`;
-  if (settings.z) return `3D ${at}, or turn 3D off`;
+  if (settings.z && n > threeDMaxPoints()) return threeDRefusal(n);
   // a table filter is not refused: the plot is drawn whole and the setting is kept, so the filter applies
   // again once the plot leaves this mode (largePlotTag says so)
-  for (const axis of ['x', 'y', 'color']) {
+  for (const axis of ['x', 'y', 'z', 'color']) {
+    if (axis === 'z' && !settings.z) continue;
     const t = settings[axis] && settings[axis].type;
     if (largeAccepts(t, axis)) continue;
     return axis === 'color'
       ? `Color by ${_an(t)} ${t} column ${at}, or choose an obs column or a gene`
-      : `${axis === 'x' ? 'An x' : 'A y'} axis from ${t} ${at}, or choose an embedding (obsm), an obs column or a gene`;
+      : `${axis === 'x' ? 'An x' : axis === 'y' ? 'A y' : 'A z'} axis from ${t} ${at}, or choose an embedding (obsm), an obs column or a gene`;
   }
   return null;
+}
+
+/** The sentence of a 3D plot above the ceiling (the gate offers a subset and turning 3D off beside it). */
+export function threeDRefusal(n) {
+  const max = formatPoints(threeDMaxPoints());
+  return `3D draws up to ${max} cells, and this plot has ${formatPoints(n)}: show up to ${max} cells, or turn 3D off`;
+}
+
+/** Whether this plot is a 3D Cell Plot above the 3D ceiling, which is refused. */
+export function aboveThreeDCeiling(settings, n) {
+  return !!settings.z && n > threeDMaxPoints();
 }
 
 /**
@@ -344,7 +360,7 @@ function titleFont(settings) {
 export function largePlotTag(n, settings = null) {
   const limit = largePlotPoints();
   const filtered = !!(settings && settings.tableFilter && settings.tableFilter !== 'none');
-  const text = `This plot shows ${compactCount(n)} cells, more than the ${compactCount(limit)} that table filters, 3D and `
+  const text = `This plot shows ${compactCount(n)} cells, more than the ${compactCount(limit)} that table filters and `
     + `extra hover columns can handle. Make a subset of up to ${compactCount(limit)} cells to use them.`
     + (filtered ? ' The table filter set for this plot is not applied in large-plot mode; it applies again '
       + 'when the plot is no longer in this mode.' : '');

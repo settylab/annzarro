@@ -206,6 +206,8 @@ export function setupPlotControlListeners(
     
     $zAxisToggle.on('click', async () => {
       const is3D = $zAxisToggle.hasClass('active');
+      // off with a reason (large-plot-controls.js): focusable so the reason is read, but it does nothing
+      if (!is3D && $zAxisToggle.attr('aria-disabled') === 'true') return;
       if (is3D) {
         // Disable 3D: reset classes, hide 3D controls, update settings
         $.updateButtonState($zAxisToggle, false);

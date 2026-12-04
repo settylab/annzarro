@@ -26,11 +26,17 @@ import { compactCount } from './coverage.js';
 import { liveWebglContexts } from './release-plot.js';
 import { probe, blockParts, PROBE_MIN_BYTES } from './alloc-probe.js';
 import { PAGE_ID } from './page-id.js';
+import { threeDMax } from '../panels/plot-utilities/large-plot-controls.js';
 
 export const MEMORY_EVENT = 'annzarro:memory-changed';
 
 /** The page's ledger. */
 export const ledger = new Ledger();
+
+/** What the growth question says about 3D (growth-guard.js growthLines): a 3D Cell Plot is open, and the most cells 3D draws. */
+export function threeDGrowth() {
+    return { open: ledger.panels().some(p => p.kind === 'cell-plot' && p.threeD), max: threeDMax(Config.DEFAULTS) };
+}
 
 function _storage() {
     if (typeof window === 'undefined') return null;
@@ -283,6 +289,16 @@ export function learnedNote(entry) {
     return `After this browser's tab ended on ${day}, AnnZarro keeps an extra margin for this size.`;
 }
 
+/**
+ * The most cells (a nice round number, at most `cap`) for which `checkAt(m)` still fits: what "Show N cells" offers. 0 when none does.
+ * @param {(n: number) => {fits: boolean}} checkAt
+ * @param {number} hi - the most to try
+ * @param {number} [cap]
+ */
+export function fittingCells(checkAt, hi, cap = Infinity) {
+    try { return roundDownNice(Math.min(cap, _advise(() => largestFitting(m => checkAt(m).fits, 1, hi)))); } catch { return 0; }
+}
+
 function _refusalPanel({ result, kind, n, checkAt, anyway, cap }) {
     const isTable = kind.endsWith('table');
     const cells = kind.startsWith('cell');
@@ -295,10 +311,7 @@ function _refusalPanel({ result, kind, n, checkAt, anyway, cap }) {
             why: shortRefusalText(result), risk, hopeless: false,
             actions: [...fewer, ['close-others', 'Close other plots'], ['draw-anyway', anyway]] };
     }
-    let fit = 0;
-    if (cells) {
-        try { fit = roundDownNice(Math.min(cap, _advise(() => largestFitting(m => checkAt(m).fits, 1, n - 1)))); } catch { fit = 0; }
-    }
+    const fit = cells ? fittingCells(checkAt, n - 1, cap) : 0;
     const actions = [];
     if (fit >= 1) actions.push([`subset-n:${fit}`, `Show ${fit.toLocaleString('en-US')} cells`]);
     if (cells) actions.push(['subset', 'Subset\u2026']);

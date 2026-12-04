@@ -43,7 +43,7 @@ import { actions as sourceActions } from './utils/source-actions.js';
 import { TableScores } from './panels/table-utilities/table-scores.js';
 import { canSnapshot, exportImage, exportImageData, setRecipeProvider } from './utils/plot-export.js';
 import { exportOptions } from './panels/plot-utilities/plot-aesthetics-menu.js';
-import { overrideOnce, maxSubsetCells, resetLearned, subsetCheck, refusalText } from './utils/memory-guard-ui.js';
+import { overrideOnce, maxSubsetCells, resetLearned, subsetCheck, refusalText, threeDGrowth } from './utils/memory-guard-ui.js';
 import { DEFAULT_LARGE_PLOT_POINTS, estimateLoad } from './utils/subset-presets.js';
 import { ASK_ABOVE_CELLS, growthVerdict, subsampleSize, primaryChoice, loadAllDisabled, growthLines, growthWords, heavyLink } from './utils/growth-guard.js';
 import { linkConfirmTicked, setLinkConfirm, siteConfirmsLinks, shouldConfirmLink, linkSize, sizeText, withSubsetSize } from './utils/link-confirm.js';
@@ -817,7 +817,7 @@ const App = (function() {
         const subsample = subsampleSize({ eligible: size.total, after: size.shown, before: defaults.size, kept: undefined, defaults, largeThreshold: large,
             maxCells: maxSubsetCells(size.total, large) });
         const estimate = estimateLoad(size.shown, { nTotal: size.total, threshold: large });
-        return { size, heavy: true, subsample, memory, lines: growthLines({ name: '', before: 0, after: size.shown, largeThreshold: large, estimate, memory }).slice(1) };
+        return { size, heavy: true, subsample, memory, lines: growthLines({ name: '', before: 0, after: size.shown, largeThreshold: large, estimate, memory, threeD: threeDGrowth() }).slice(1) };
     }
 
     /** A pasted panel set: the Load Panel Set dialog in its upload view, with the set's own card (as for an uploaded file). @private */
@@ -2296,6 +2296,7 @@ const App = (function() {
         switch (action) {
             case 'next-part': return !!(subset && subset.parts > 1 && subset.part < subset.parts - 1);
             case 'subset': case 'subset-regular': return !!DataManager.getCurrentDataset();
+            case '3d-off': { const b = document.getElementById(`z-axis-toggle-${id}`); return !!(b && b.classList.contains('active')); }
             case 'subset-half': return !!halfSubset(DataManager.getSubset(), DataManager.getSubsetReply(), DataManager.getSubsetDefaults());
             case 'focus-part': return DataManager.hasSubsetFeature('locate_parts');
             case 'stop-table': return !!document.getElementById(`remove-non-table-entries-${id}`);
@@ -2352,6 +2353,7 @@ const App = (function() {
         switch (action) {
             case 'next-part': SubsetControl.step(1); break;
             case 'subset': SubsetControl.open(); break;
+            case '3d-off': click(`z-axis-toggle-${id}`); break;
             case 'subset-half': {
                 // the browser ran out of memory: half the cells, chosen as by hand (the size is kept)
                 const spec = halfSubset(DataManager.getSubset(), DataManager.getSubsetReply(), DataManager.getSubsetDefaults());
@@ -3228,7 +3230,7 @@ const App = (function() {
         const oldName = oldPath ? shortOf(oldPath) : 'this dataset';
         const words = growthWords({ after, total, subsample, oldName });
         const estimate = estimateLoad(after, { nTotal: nObs || after, threshold: large });
-        const message = growthLines({ name: shortOf(name), before, after, total, largeThreshold: large, losses, estimate, memory }).join(' ');
+        const message = growthLines({ name: shortOf(name), before, after, total, largeThreshold: large, losses, estimate, memory, threeD: threeDGrowth() }).join(' ');
         const lead = primaryChoice({ after, largeThreshold: large, memory, subsample });
         const actions = [
             { key: 'all', label: words.loadAll, primary: lead === 'all', disabled: loadAllDisabled(memory) },

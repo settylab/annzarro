@@ -29,6 +29,7 @@ export function readUiSettings(server) {
         colorScale: pick(d.color_scale, 'ui_color_scale'),
         taxonomyId: pick(d.taxonomy_id, 'ui_taxonomy_id'),
         largePlotPoints: pick(d.large_plot_points, 'ui_large_plot_points'),
+        threeDMaxPoints: pick(d.three_d_max_points, 'ui_three_d_max_points'),
         confirmLinks: pick(d.confirm_links, 'ui_confirm_links'),
         namesOnDemandAbove: pick(d.names_on_demand_above, 'ui_names_on_demand_above'),
         prefetchNextPart: pick(d.prefetch_next_part, 'ui_prefetch_next_part'),
@@ -154,8 +155,8 @@ const Config = (function() {
         POINT_SIZE: 5,
         POINT_OPACITY: 1.0,
         // A Cell Plot with more points than this uses the large-plot mode
-        // (panels/plot-utilities/large-plot.js): no hover, click or table
-        // filter. The regular path costs 400-900 B of the tab's V8 heap per
+        // (panels/plot-utilities/large-plot.js): no table filter or extra hover
+        // columns (3D draws in it up to THREE_D_MAX_POINTS). The regular path costs 400-900 B of the tab's V8 heap per
         // point (one plot of 5M categorical points fits, a few do not); 1M
         // keeps several regular plots open at once. Server key
         // ui.defaults.large_plot_points.
@@ -173,6 +174,26 @@ const Config = (function() {
         LOD_BUDGET: 2500000,
         LOD_MAX_STRIDE: 64,
         LOD_SETTLE_MS: 150,
+        // Large 3D Cell Plots (design-next/large-3d-083.md; every number below is PROVISIONAL until the breaking-point runs).
+        // THREE_D_MAX_POINTS: the most cells a 3D Cell Plot draws (server ui.defaults.three_d_max_points; never below
+        // LARGE_PLOT_POINTS, so 0 restores the 0.8.2 rule: 3D refused above LARGE_PLOT_POINTS).
+        THREE_D_MAX_POINTS: 100000000,
+        // Above this many cells a large 3D plot is drawn opaque (depth-blending a full frame costs about 30 ns a point); 0 = no cap.
+        LARGE_3D_TRANSLUCENT_MAX_POINTS: 20000000,
+        // Above this many cells a large 3D plot has no hover or click (no pick pass); 0 = no limit. A lever, not a decision.
+        LARGE_3D_HOVER_MAX_POINTS: 0,
+        // The largest marker size (px) a large 3D plot draws; a bigger sprite than the GPU's point-size limit leaves the typed path.
+        LARGE_3D_MAX_POINT_SIZE: 20,
+        // Most points of one scatter3d trace that can still be picked (the fork writes the point number into 24 bits).
+        LARGE_3D_TRACE_POINTS: 16777215,
+        // Rotation preview of a large 3D plot (layout.scene.lod of the Plotly fork): opaque from LOD3D_MIN_POINTS, translucent
+        // (depth blending, dearer per point) from LOD3D_MIN_POINTS_TRANSLUCENT; same meaning as LOD_* above.
+        LOD3D_MIN_POINTS: 4000000,
+        LOD3D_BUDGET: 2500000,
+        LOD3D_MAX_STRIDE: 64,
+        LOD3D_MIN_POINTS_TRANSLUCENT: 1500000,
+        LOD3D_BUDGET_TRANSLUCENT: 500000,
+        LOD3D_MAX_STRIDE_TRANSLUCENT: 256,
         // The Cell Count Plot's "Cell points" caps are the server's limits.density_points_draw and _load
         // (utils/limits.js); a browser test may set DENSITY_POINTS_DRAW or DENSITY_POINTS_LOAD here to lower one.
         // A dataset with more cells than this does not download the names of
@@ -425,6 +446,9 @@ const Config = (function() {
                 if (ui.taxonomyId) DEFAULTS.TAXONOMY_ID = ui.taxonomyId;
                 if (ui.largePlotPoints !== null && ui.largePlotPoints >= 0) {
                     DEFAULTS.LARGE_PLOT_POINTS = Number(ui.largePlotPoints);
+                }
+                if (ui.threeDMaxPoints !== null && ui.threeDMaxPoints >= 0) {
+                    DEFAULTS.THREE_D_MAX_POINTS = Number(ui.threeDMaxPoints);
                 }
                 if (ui.confirmLinks !== null && ui.confirmLinks !== undefined) DEFAULTS.CONFIRM_LINKS = ui.confirmLinks;   // as sent: YAML reads an unquoted off as false (utils/link-confirm.js siteConfirmsLinks)
                 if (ui.namesOnDemandAbove !== null && ui.namesOnDemandAbove >= 0) {

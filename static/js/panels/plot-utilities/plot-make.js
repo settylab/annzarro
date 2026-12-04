@@ -23,7 +23,7 @@ import { unsPaletteTag, UNS_PALETTE_TAG } from '../../utils/uns-palette.js';
 import { sortedDistinct } from '../../utils/categorical-colours.js';
 import { notePaletteSource } from '../../ui/palette-select.js';
 import { drawPlot, clearForDraw, drawPlaceholder, setStatusTag, setFilterNotice } from '../../utils/panel-surface.js';
-import { largePlotPoints, largePlotRefusal, createLargePlot, cancelIndexBuild, showProbeFailure } from './large-plot.js';
+import { largePlotPoints, largePlotRefusal, threeDMaxPoints, threeDRefusal, aboveThreeDCeiling, createLargePlot, cancelIndexBuild, showProbeFailure } from './large-plot.js';
 import { recordLoad } from '../../utils/subset-presets.js';
 import { updateLargePlotControls } from './large-plot-controls.js';
 import { Config } from '../../config.js';
@@ -44,7 +44,7 @@ import { cancelLoads } from '../../utils/load-scope.js';
 import { takeAt } from '../../utils/take-at.js';
 import {
   drawCheck, reserve, commit, cancel, refusalText, refusalPanel, crashedDrawing, takeOverride, markIfRisky, unmark, hoverLabelsCheck,
-  takeTurn, bindTurn, releaseTurn, noteOutOfMemory, bindingLabel, otherPlotCount
+  takeTurn, bindTurn, releaseTurn, noteOutOfMemory, bindingLabel, otherPlotCount, fittingCells
 } from '../../utils/memory-guard-ui.js';
 
 const escapeHtmlText = (t) => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;');
@@ -998,6 +998,13 @@ export async function loadDataAndCreatePlot(container, plotContainer, settings, 
       throw new DOMException('Plot creation aborted', 'AbortError');
     }
 
+    // A 3D plot above the 3D ceiling is refused before the memory gate: the user reads the ceiling sentence, never a memory
+    // sentence about a plot that would not be drawn anyway (large-3d-083.md 1.1)
+    if (!isGenePlot && aboveThreeDCeiling(settings, nPoints)) {
+      refuseAboveThreeD(plotContainer, container, settings, nPoints);
+      return;
+    }
+
     // Will it fit next to the other panels? (utils/memory-guard-ui.js)
     const token = await memoryGate(plotContainer, settings, id, isGenePlot, nPoints);
     if (token === null) return;
@@ -1063,7 +1070,8 @@ export async function loadDataAndCreatePlot(container, plotContainer, settings, 
     if (!isGenePlot) {
       const nCells = (DataManager.getCells() || []).length;
       const large = nCells > largePlotPoints();
-      updateLargePlotControls(container, large, largePlotPoints(), await DataManager.getDatasetStructure());
+      updateLargePlotControls(container, large, largePlotPoints(), await DataManager.getDatasetStructure(),
+        { n: nCells, threeDMax: threeDMaxPoints() });
       if (large) {
         const refusal = largePlotRefusal(settings, nCells);
         if (refusal) {
@@ -1088,7 +1096,8 @@ export async function loadDataAndCreatePlot(container, plotContainer, settings, 
         // no marker in large-plot mode, but the line that the focus is not shown
         noteFocusOutside(plotContainer, data, settings, 'cells');
         // again after the draw: panel code that ran meanwhile may have reset a toggle
-        updateLargePlotControls(container, true, largePlotPoints(), await DataManager.getDatasetStructure());
+        updateLargePlotControls(container, true, largePlotPoints(), await DataManager.getDatasetStructure(),
+          { n: nCells, threeDMax: threeDMaxPoints() });
         return;
       }
     }
@@ -1467,6 +1476,28 @@ export async function loadDataAndCreatePlot(container, plotContainer, settings, 
  * @returns {Promise<number|null>} null when refused; else the draw's ledger
  *   token (0: the check failed and nothing was reserved)
  */
+/**
+ * A 3D Cell Plot above the 3D ceiling is not drawn: with no plot on screen the placeholder says so, with the ways out; a plot on
+ * screen stays, and its strip says it was not drawn. The ways out: the most cells the memory guard would draw (up to the ceiling),
+ * a subset, and 3D off.
+ */
+function refuseAboveThreeD(plotContainer, container, settings, nCells) {
+  const refusal = threeDRefusal(nCells);
+  const colour = colourKind(settings, null);
+  const fit = fittingCells(m => drawCheck({ id: plotContainer.__azPanelId, kind: 'cell-plot', n: m, large: m > largePlotPoints(),
+    colour, threeD: true }), Math.min(nCells - 1, threeDMaxPoints()), threeDMaxPoints());
+  const actions = [];
+  if (fit >= 1) actions.push([`subset-n:${fit}`, `Show ${fit.toLocaleString('en-US')} cells`]);
+  actions.push(['subset', 'Subset\u2026'], ['3d-off', 'Turn 3D off']);
+  updateLargePlotControls(container, true, largePlotPoints(), null, { n: nCells, threeDMax: threeDMaxPoints() });
+  if (Array.isArray(plotContainer.data) && plotContainer.data.length) {
+    plotContainer.__azRefused = true;     // a change to any setting draws again (plot-update.js updatePlotElements)
+    setStatusTag(plotContainer, 'refused', { text: 'Not drawn: see why', severity: 'warning', title: refusal, pop: { text: refusal, actions } });
+  } else {
+    drawPlaceholder(plotContainer, Coverage.missing(GAP.UNAVAILABLE, refusal, { source: '3D', unit: 'cells', total: nCells }), 'cells', { actions });
+  }
+}
+
 async function memoryGate(plotContainer, settings, id, isGenePlot, n) {
   const unit = isGenePlot ? 'genes' : 'cells';
   const large = !isGenePlot && n > largePlotPoints();
@@ -1502,7 +1533,8 @@ async function memoryGate(plotContainer, settings, id, isGenePlot, n) {
   } else if (result.verdict === 'block' && !override) {
     // in the panel one line of numbers (the buttons are the advice); the whole sentence in the tooltip
     const panel = refusalPanel({ result, kind: p.kind, n, anyway: 'Draw anyway',
-      checkAt: m => drawCheck({ ...p, n: m, large: !isGenePlot && m > largePlotPoints() }) });
+      checkAt: m => drawCheck({ ...p, n: m, large: !isGenePlot && m > largePlotPoints() }),
+      ...(p.threeD && !isGenePlot ? { cap: threeDMaxPoints() } : {}) });
     refusal = { text: panel.hopeless ? 'Not drawn: too many points' : `Not drawn: ${bindingLabel(result.binding)}`, headline: panel.headline,
       why: panel.why, full: panel.hopeless ? panel.why : refusalText(result, MEMORY_ADVICE), actions: panel.actions, risk: panel.risk };
   }

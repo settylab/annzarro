@@ -136,15 +136,19 @@ export function loadAllDisabled(memory) {
  * @param {string[]} [o.losses] - what the filter lost on this dataset (`lossSentences`)
  * @param {{seconds: number, extrapolated?: boolean}|null} [o.estimate] - `estimateLoad(after, ...)`
  * @param {{verdict?: string, why?: string, refusal?: string}|null} [o.memory] - `refusal`: the guard's own sentence for a block
+ * @param {{open: boolean, max: number}|null} [o.threeD] - a 3D Cell Plot is open (`open`), and the most cells 3D draws (`max`)
  * @returns {string[]}
  */
 // export-unused-ok: the switch (S3, S4) and the subset dialog (S5) consume it; the Node test (growth-guard.test.mjs) holds it now
-export function growthLines({ name, before, after, total = null, largeThreshold, losses = [], estimate = null, memory = null }) {
+export function growthLines({ name, before, after, total = null, largeThreshold, losses = [], estimate = null, memory = null, threeD = null }) {
     const of = Number.isFinite(total) && total > after ? ` of ${fmt(total)}` : '';
     const lines = [`${name} would show ${fmt(after)}${of} cells; you see ${fmt(before)} now.`];
     lines.push(...losses);
     if (estimate && Number.isFinite(estimate.seconds)) lines.push(`Estimated time to draw: ${formatSeconds(estimate.seconds)}.${estimate.extrapolated ? ' (extrapolated)' : ''}`);
-    if (after > largeThreshold) lines.push(`Above ${shortCount(largeThreshold)} points Cell Plots use large-plot mode: no hover, click or table filters.`);
+    if (after > largeThreshold) lines.push(`Above ${shortCount(largeThreshold)} points Cell Plots use large-plot mode: no table filters or extra hover columns.`);
+    if (threeD && threeD.open && after > threeD.max) {
+        lines.push(`3D Cell Plots draw up to ${shortCount(threeD.max)} cells; above that they are not drawn until you turn 3D off or show fewer cells.`);
+    }
     if (memory && memory.verdict === 'warn') lines.push(`${fmt(after)} cells may not fit: ${memory.why}.`);
     else if (memory && memory.verdict === 'block' && memory.refusal) lines.push(memory.refusal);
     return lines;

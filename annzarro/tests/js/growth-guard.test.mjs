@@ -142,9 +142,16 @@ test("the message lines, in order, each only when true", () => {
     "Bone marrow would show 5,000,000 cells; you see 20,000 now.",
     "No column 'batch' here.",
     "Estimated time to draw: ~15 s. (extrapolated)",
-    "Above 1M points Cell Plots use large-plot mode: no hover, click or table filters.",
+    "Above 1M points Cell Plots use large-plot mode: no table filters or extra hover columns.",
     "5,000,000 cells may not fit: about 2.1 GB of browser buffers are over the budget."
   ]);
+  // 3D: the line appears exactly when a 3D plot is open and the cells are above what 3D draws
+  const withThreeD = (threeD) => growthLines({ name: "B", before: 1000, after: 120e6, largeThreshold: LARGE, estimate: null, memory: ok, threeD });
+  const line3d = "3D Cell Plots draw up to 100M cells; above that they are not drawn until you turn 3D off or show fewer cells.";
+  assert.ok(withThreeD({ open: true, max: 100e6 }).includes(line3d));
+  assert.ok(!withThreeD({ open: false, max: 100e6 }).includes(line3d));
+  assert.ok(!withThreeD(null).includes(line3d));
+  assert.ok(!growthLines({ name: "B", before: 1000, after: 100e6, largeThreshold: LARGE, estimate: null, memory: ok, threeD: { open: true, max: 100e6 } }).includes(line3d));
   const plain = growthLines({ name: "B", before: 400000, after: 900000, largeThreshold: LARGE, losses: [], estimate: { seconds: 0.4, extrapolated: false }, memory: ok });
   assert.deepEqual(plain, ["B would show 900,000 cells; you see 400,000 now.", "Estimated time to draw: <1 s."]);
   const blocked = growthLines({ name: "B", before: 1000, after: 9e6, largeThreshold: LARGE, losses: [], estimate: null,

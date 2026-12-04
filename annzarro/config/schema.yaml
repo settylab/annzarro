@@ -703,8 +703,13 @@ ui:
           default: "9606"
         large_plot_points:
           type: integer
-          description: A Cell Plot with more points than this is drawn in large-plot mode (hover and click work; no table filter, 3D or extra hover columns)
+          description: A Cell Plot with more points than this is drawn in large-plot mode (hover and click work; no table filter or extra hover columns)
           default: 1000000
+        three_d_max_points:
+          type: integer
+          minimum: 0
+          description: The most cells a 3D Cell Plot draws (large-plot mode above large_plot_points); above it 3D is refused with a subset offer. Never below large_plot_points; 0 means 3D only up to large_plot_points
+          default: 100000000
         confirm_links:
           type: string
           enum: [ask, off]

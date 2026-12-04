@@ -10,7 +10,8 @@
  * many cells), each with a tooltip naming the way out. Hover, click and the
  * Highlight Focused Cell toggle work in this mode.
  * Below the threshold (or with a subset on) everything is enabled again, with
- * the tooltips it had before. A toggle that is on keeps its state;
+ * the tooltips it had before. A 3D Cell Plot above the threshold is drawn in large-plot mode too (large-3d-083.md), up to
+ * threeDMax(); above that the 3D toggle is off with the reason on hover and keyboard focus. A toggle that is on keeps its state;
  * styles.css draws it as off while `data-large-off` is set, so it neither
  * reads as on nor loses the user's choice.
  *
@@ -24,6 +25,15 @@ import { decodeSet, GROUPING_ENTRY } from '../../utils/axis-aggregate.js';
 export function largeThreshold(defaults) {
   const v = defaults && defaults.LARGE_PLOT_POINTS;
   return typeof v === 'number' && v >= 0 ? v : 1000000;
+}
+
+/**
+ * The most cells a 3D Cell Plot draws (server ui.defaults.three_d_max_points, Config THREE_D_MAX_POINTS), never below the
+ * large-plot threshold: 0 means 3D only up to the threshold, the 0.8.2 rule. `defaults` is Config.DEFAULTS.
+ */
+export function threeDMax(defaults) {
+  const v = defaults && defaults.THREE_D_MAX_POINTS;
+  return Math.max(largeThreshold(defaults), typeof v === 'number' && v >= 0 ? v : 100000000);
 }
 
 /** The title of an axis choice large-plot mode cannot draw. */
@@ -63,6 +73,11 @@ export function largePlotTooltip(threshold) {
   return `Not available for more than ${formatPoints(threshold)} cells. Make a subset of up to ${formatPoints(threshold)} cells to use it.`;
 }
 
+/** Why the 3D toggle (and the z selects) are off above the ceiling. */
+export function threeDLimitTip(n, max) {
+  return `3D draws up to ${formatPoints(max)} cells, and this plot has ${formatPoints(n)}. Make a subset of up to ${formatPoints(max)} cells to use 3D.`;
+}
+
 function _off(el, tip) {
   if (!el) return;
   if (el.dataset.largeOff !== '1') {
@@ -84,13 +99,65 @@ function _on(el) {
   delete el.dataset.largeTitle;
 }
 
+const _WHY = '-why';
+
 /**
- * Turn the panel's controls to what large-plot mode supports (`active`), or
- * back. Idempotent; safe to call on every draw.
- * @param {Element} root  the panel (holds the plot controls)
- * @param {boolean} active  the panel shows more points than `threshold`
- * @param {number} threshold
+ * Turn a control off with a reason that stays reachable: it is NOT given `disabled` (a disabled button cannot be focused, so a
+ * keyboard user would never read the reason), but aria-disabled, the class az-ctl-off and a tooltip on hover and keyboard focus
+ * (Bootstrap's, else the native title) and a visually hidden description for screen readers. The click handler ignores it.
  */
+function _offWithReason(el, tip) {
+  if (!el) return;
+  if (el.dataset.largeReason !== '1') {
+    el.dataset.largeReason = '1';
+    el.dataset.largeReasonTitle = el.getAttribute('title') || '';
+  }
+  el.setAttribute('aria-disabled', 'true');
+  el.classList.add('az-ctl-off');
+  el.dataset.largeOff = '1';
+  const doc = el.ownerDocument;
+  const whyId = `${el.id}${_WHY}`;
+  let why = doc.getElementById(whyId);
+  if (!why) {
+    why = doc.createElement('span');
+    why.id = whyId;
+    why.className = 'visually-hidden';
+    el.insertAdjacentElement('afterend', why);
+  }
+  why.textContent = tip;
+  el.setAttribute('aria-describedby', whyId);
+  const BS = typeof window !== 'undefined' ? window.bootstrap : null;
+  if (BS && BS.Tooltip) {
+    el.removeAttribute('title');
+    el.setAttribute('data-bs-title', tip);
+    const old = BS.Tooltip.getInstance(el);
+    if (old) old.dispose();
+    new BS.Tooltip(el, { trigger: 'hover focus', container: 'body', placement: 'top', title: tip });
+  } else {
+    el.setAttribute('title', tip);
+  }
+}
+
+function _onWithReason(el) {
+  if (!el || el.dataset.largeReason !== '1') return;
+  const BS = typeof window !== 'undefined' ? window.bootstrap : null;
+  if (BS && BS.Tooltip) {
+    const tip = BS.Tooltip.getInstance(el);
+    if (tip) tip.dispose();
+  }
+  el.removeAttribute('data-bs-title');
+  el.removeAttribute('aria-disabled');
+  el.removeAttribute('aria-describedby');
+  el.classList.remove('az-ctl-off');
+  const why = el.ownerDocument.getElementById(`${el.id}${_WHY}`);
+  if (why) why.remove();
+  if (el.dataset.largeReasonTitle) el.setAttribute('title', el.dataset.largeReasonTitle);
+  else el.removeAttribute('title');
+  delete el.dataset.largeReason;
+  delete el.dataset.largeReasonTitle;
+  delete el.dataset.largeOff;
+}
+
 /**
  * Grey out (or restore) the label columns in an obs axis's key select. They stay
  * listed, with a title saying why, so users see the limit instead of a missing column.
@@ -125,11 +192,23 @@ export function limitSetOptions(columnSelect, active, axis) {
   }
 }
 
-export function updateLargePlotControls(root, active, threshold, structure = null) {
+/**
+ * Turn the panel's controls to what large-plot mode supports (`active`), or
+ * back. Idempotent; safe to call on every draw.
+ * @param {Element} root  the panel (holds the plot controls)
+ * @param {boolean} active  the panel shows more points than `threshold`
+ * @param {number} threshold
+ * @param {Object|null} structure  the dataset structure (text columns)
+ * @param {{n?: number, threeDMax?: number}} [extra]  `n` cells shown and the 3D ceiling: above it 3D is off, with the reason
+ */
+export function updateLargePlotControls(root, active, threshold, structure = null, extra = {}) {
   if (!root || typeof root.querySelectorAll !== 'function') return;
   const tip = largePlotTooltip(threshold);
+  const ceiling = typeof extra.threeDMax === 'number' ? extra.threeDMax : Infinity;
+  const above3d = active && typeof extra.n === 'number' && extra.n > ceiling;
+  const limitTip = above3d ? threeDLimitTip(extra.n, ceiling) : '';
   const set = (el) => (active ? _off(el, tip) : _on(el));
-  for (const axis of ['x', 'y', 'color']) {
+  for (const axis of ['x', 'y', 'z', 'color']) {
     for (const select of root.querySelectorAll(`select.axis-type-select[data-axis="${axis}"]`)) {
       for (const option of Array.from(select.options || [])) {
         if (option.value === GROUPING_ENTRY) {
@@ -147,7 +226,7 @@ export function updateLargePlotControls(root, active, threshold, structure = nul
   }
   if (structure) {
     const blocked = textObsColumns(structure);
-    for (const axis of ['x', 'y']) {
+    for (const axis of ['x', 'y', 'z']) {
       for (const select of root.querySelectorAll(`select.axis-key-select[data-axis="${axis}"]`)) {
         const type = root.querySelector(`select.axis-type-select[data-axis="${axis}"]`);
         select.dataset.keyType = type ? type.value : '';
@@ -155,14 +234,17 @@ export function updateLargePlotControls(root, active, threshold, structure = nul
       }
     }
   }
-  for (const el of root.querySelectorAll(
-    'select.axis-type-select[data-axis="z"], select.hover-columns-select, select.table-filter-select')) {
-    set(el);
+  for (const el of root.querySelectorAll('select.hover-columns-select, select.table-filter-select')) set(el);
+  // the z selects: on (limited like x and y) up to the 3D ceiling; above it off with the reason
+  for (const el of root.querySelectorAll('select.axis-type-select[data-axis="z"]')) {
+    if (above3d) _off(el, limitTip);
+    else _on(el);
   }
-  // 3D cannot be turned on in this mode, but it can be turned off: a link or a stored view may open a large plot with
-  // 3D set, which is refused, and the toggle is the way to 2D (Subset is the other)
+  // the 3D toggle: on up to the ceiling. Above it a plot that is not 3D cannot turn it on (the reason is on hover and
+  // keyboard focus); one that is 3D (a link, a stored view, a subset grown) can turn it off, the way to 2D
   for (const el of root.querySelectorAll('button[id^="z-axis-toggle-"]')) {
-    if (active && el.classList && el.classList.contains('active')) _on(el);
-    else set(el);
+    _on(el);
+    _onWithReason(el);
+    if (above3d && !(el.classList && el.classList.contains('active'))) _offWithReason(el, limitTip);
   }
 }
