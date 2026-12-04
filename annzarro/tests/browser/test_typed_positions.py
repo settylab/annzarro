@@ -6,7 +6,8 @@ doubles and its point ids as a plain Array: 20 B a point of V8 heap, and at
 the calc wrapper (static/js/utils/scattergl-calc.js) moves both into typed
 arrays. Checked here on the 200-cell fixture drawn in large-plot mode:
 
-1. the calc state holds typed arrays with the same numbers as Plotly's own;
+1. the calc state holds typed arrays with the same numbers as Plotly's own (the point traces, since the Plotly fork's
+   annzarro/perf-a, no calc positions at all: their scene options hold views of their own x and y);
 2. the drawn image is the same pixel for pixel with the wrapper on and off;
 3. a box selection (Plotly's select drag; the app hides the buttons, the
    graph still supports it) selects exactly the points inside the box;
@@ -135,6 +136,14 @@ REDRAW = """async (off) => { const S = await import('/static/js/utils/scattergl-
 }""" % GRAPH
 
 
+# Every point trace's scene options hold views of its own x and y (the same buffer range), not a copy
+VIEWS = """() => { const g = %s; const same = (v, a) => !!v && ArrayBuffer.isView(v) && v.buffer === a.buffer
+    && v.byteOffset === a.byteOffset && v.length === a.length;
+  const pts = g.calcdata.filter((cd) => cd[0].trace.meta === 'az-points');
+  return pts.length > 0 && pts.every((cd) => { const t = cd[0].t, o = t._scene.markerOptions[t.index], p = o && o.positions;
+    return !!p && same(p.x, cd[0].trace.x) && same(p.y, cd[0].trace.y); }); }""" % GRAPH
+
+
 def _shot(page):
     return page.locator(f'.tile[data-tile-id="{PID}"] .js-plotly-plot').screenshot()
 
@@ -153,16 +162,17 @@ def test_positions_are_typed_and_draw_the_same(server, page, colour):
     typed = page.evaluate(STASH)
     after = _shot(page)
     if large:
-        # The bundle (fork annzarro/typed, 65b4dcc4e, J4) calcs the point traces of a large plot as one Float32Array of
-        # positions and one Uint32Array of ids a trace, with or without this app's wrapper, and the scene options share
-        # that array. The one-point proxy traces (legend entries, colour bar) keep Plotly's plain arrays; the wrapper (typed on) turns those into
-        # a Float64Array and a Uint32Array, as before.
+        # The bundle (fork annzarro/perf-a, 9c9ba1875) makes no calc positions for the point traces of a large plot (Float32 x
+        # and y): the scene options hold views of the trace's own arrays (checked below), with or without this app's wrapper;
+        # the ids stay one Uint32Array a trace. The one-point proxy traces (legend entries, colour bar) keep Plotly's plain
+        # arrays; the wrapper (typed on) turns those into a Float64Array and a Uint32Array, as before.
         def kinds(state):
             return {(t["meta"], t["positions"], t["ids"], t["sceneSame"]) for t in state}
-        points = ("az-points", "[object Float32Array]", "[object Uint32Array]", True)
+        points = ("az-points", "[object Undefined]", "[object Uint32Array]", False)
         proxy = "az-legend" if colour is COLOURS[0] else "az-colorbar"     # the category's legend entries, or the colour bar's point
         assert kinds(plain) == {points, (proxy, "[object Array]", "[object Array]", True)}, plain
         assert kinds(typed) == {points, (proxy, "[object Float64Array]", "[object Uint32Array]", True)}, typed
+        assert page.evaluate(VIEWS), "the scene options of every point trace hold views of the trace's own x and y"
     else:
         assert all(p["positions"] == "[object Array]" for p in plain), plain
     if large:

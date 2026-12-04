@@ -383,11 +383,9 @@ In large-plot mode:
   clicked the item list says "Click a cell first". A matrix stored by column (csc) is read by looking at all its stored entries and
   is refused when that is too many (`limits.obsp_row_scan_max_entries`); a dense matrix is refused when one row is more than the
   server reads (`server.max_read_mb`). Rewrite either as a row-compressed (csr) matrix.
-- **Categories are drawn interleaved.** The regular plot draws each category whole, in the order of
-  the legend, so where categories overlap the last ones cover the others. Large-plot mode draws
-  them in pieces of under 100,000 points, mixed through the whole draw, so no category sits
-  entirely on top. The same data can therefore look different in the two modes where categories
-  overlap.
+- **Categories are drawn as in the regular plot.** Each category is drawn whole, in the order of the
+  legend, its top entry last, so where categories overlap the category listed first lies on top,
+  in both modes.
 - **Cell names stay on the server.** The dataset opens without downloading the names of its cells.
   Focusing a cell by name asks the server for it; on a dataset with tens of millions of cells the
   first such search waits while the server builds its name index (about 7 s for 50 million cells;

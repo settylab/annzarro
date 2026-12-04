@@ -58,22 +58,34 @@ const _fmt = (v) => (typeof v === 'number' ? Number(v.toPrecision(5)).toString()
 
 /**
  * The points of traces hidden with the legend, as sorted [from, to) pairs of
- * point numbers (or null when none is hidden). `st.chunks` says which points
- * each point trace draws (large-plot.js); hiding is read from the graph at
- * each lookup, so a legend click needs no rebuild of the index (1 s and
- * 4 B a point at 95.6M, against a pass over the few hundred traces).
+ * point numbers (or null when none is hidden). Each point trace of a large
+ * plot is a view of the drawn points' buffer (`st.points`, large-plot.js), so
+ * its byte offset says which points it draws, wherever a reorder moved it
+ * among the traces. Hiding is read from the graph at each lookup, so a legend
+ * click needs no rebuild of the index (1 s and 4 B a point at 95.6M, against
+ * a pass over the few dozen traces).
  */
-function hiddenRanges(gd, st) {
-  const chunks = st.chunks, data = gd.data;
-  if (!chunks || !data) return null;
-  const out = [];
-  for (const c of chunks) {
-    const v = data[c.trace] && data[c.trace].visible;
-    if (v !== false && v !== 'legendonly') continue;
-    if (out.length && out[out.length - 1] === c.from) out[out.length - 1] = c.to;
-    else out.push(c.from, c.to);
+// export-unused-ok: unit-tested (large-interact-hidden.test.mjs)
+export function hiddenRanges(gd, st) {
+  const points = st && st.points, data = gd && gd.data;
+  if (!points || !Array.isArray(data)) return null;
+  const base = points.byteOffset / points.BYTES_PER_ELEMENT;
+  const runs = [];
+  for (const t of data) {
+    if (!t || (t.visible !== false && t.visible !== 'legendonly')) continue;
+    const x = t.x;
+    if (!ArrayBuffer.isView(x) || x.buffer !== points.buffer || x.BYTES_PER_ELEMENT !== points.BYTES_PER_ELEMENT) continue;
+    const from = x.byteOffset / x.BYTES_PER_ELEMENT - base;
+    runs.push([from, from + x.length]);
   }
-  return out.length ? Uint32Array.from(out) : null;
+  if (!runs.length) return null;
+  runs.sort((p, q) => p[0] - q[0]);
+  const out = [];
+  for (const [from, to] of runs) {
+    if (out.length && out[out.length - 1] === from) out[out.length - 1] = to;
+    else out.push(from, to);
+  }
+  return Uint32Array.from(out);
 }
 
 /**
@@ -327,7 +339,8 @@ export function detachLargeInteraction(gd) {
   if (!gd) return;
   cancelDeferredFocus(gd);
   const st = gd.__largeState;
-  if (st) { clearTimeout(st.dwell); hideTip(gd, st); st.index = null; st.seq++; }
+  // the index and the drawn points' buffer (hiddenRanges) go with the plot: nothing of a released large plot is held
+  if (st) { clearTimeout(st.dwell); hideTip(gd, st); st.index = null; st.points = null; st.seq++; }
   if (st && st.pending) { st.pending = null; showWaiting(gd, false); }
   if (gd.__largeOff) { for (const f of gd.__largeOff) f(); gd.__largeOff = null; }
   gd.__largeState = null;

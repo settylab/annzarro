@@ -11,13 +11,21 @@
  * This path keeps every per-point series in typed arrays (ArrayBuffers live
  * outside that heap) and gives Plotly only single-colour scattergl traces:
  *
- *   - categorical colour: one trace per category;
+ *   - categorical colour: one trace per category (or colour group), drawn
+ *     in the legend's order, its top entry last (on top), as the regular
+ *     path draws them;
  *   - numeric colour: COLOR_BINS traces, one per colour step over
  *     [cmin, cmax], drawn in order of |value| (the regular path's colour
  *     sort), with a one-point trace carrying the colour bar;
- *   - every trace is cut into pieces of fewer than 100,000 points. At
- *     100,000 points and more scattergl builds a spatial index for hover
- *     (point-cluster, about 50 B of heap per point); below it, it does not.
+ *   - every trace is a view (subarray) of one Float32 X and one Y. The
+ *     Plotly fork (annzarro/perf-a) uploads them as they are, keyed by
+ *     buffer range: no calc positions, and a reorder, a colour edit or a
+ *     group hidden uploads nothing. With hover off it builds no spatial
+ *     index, so a trace is not cut below 100,000 points any more (before
+ *     the fork, scattergl built one per trace of 100,000 points and more,
+ *     about 50 B of heap per point). X and Y are filled once per draw and
+ *     never refilled in place: a refill would need layout.datarevision
+ *     raised, as the fork tells a changed buffer range by it.
  *
  * Plotly's own hover is off (hovermode false; there are no per-point names on
  * the traces). Hover, click and the focused-cell highlight come from a point
@@ -67,7 +75,6 @@ import { GROUP_COLOURS, LEGEND_NAMES, grouped, groupOf, groupLegendName, categor
 export function largePlotPoints() {
   return largeThreshold(Config.DEFAULTS);
 }
-const TRACE_POINTS = 99999;      // < Plotly's TOO_MANY_POINTS (1e5)
 const COLOR_BINS = 64;
 const NA_COLOR = 'rgba(200, 200, 200, 1)';
 /** The grey of a colour that could not be read (plot-make.js draws the same). */
@@ -293,29 +300,24 @@ function groupByKey(x, y, key, nkeys, drop, pre = null) {
   return { X, Y, R, start, kept };
 }
 
-/** Single-colour scattergl traces for points [a, b), cut below TRACE_POINTS. */
-function pushTraces(traces, X, Y, a, b, name, color, settings) {
-  traces.push(...chunkTraces(X, Y, a, b, name, color, settings));
-}
-
-/** Single-colour traces for points [a, b), cut below TRACE_POINTS, without legend entries. */
-function chunkTraces(X, Y, a, b, name, color, settings, group = name) {
-  const out = [];
-  for (let p = a; p < b; p += TRACE_POINTS) {
-    const q = Math.min(p + TRACE_POINTS, b);
-    out.push({
-      type: 'scattergl', mode: 'markers', name, legendgroup: group, showlegend: false, meta: LEGEND_POINTS,
-      x: X.subarray(p, q), y: Y.subarray(p, q),
-      hoverinfo: 'skip',
-      marker: { size: settings.pointSize, opacity: settings.pointOpacity, color }
-    });
-  }
-  return out;
+/**
+ * The single-colour scattergl trace of points [a, b), without a legend entry; none when the range is empty. `rank`: its
+ * group's legendrank, which a reorder in place restyles on the points and the entry alike (grouping-look.js).
+ */
+function pointTraces(X, Y, a, b, name, color, settings, group = name, rank = undefined) {
+  if (!(b > a)) return [];
+  return [{
+    type: 'scattergl', mode: 'markers', name, legendgroup: group, showlegend: false, meta: LEGEND_POINTS,
+    ...(rank === undefined ? {} : { legendrank: rank }),
+    x: X.subarray(a, b), y: Y.subarray(a, b),
+    hoverinfo: 'skip',
+    marker: { size: settings.pointSize, opacity: settings.pointOpacity, color }
+  }];
 }
 
 /**
  * The legend entry of one category: a trace with no points, at full opacity,
- * in the category's legend group (clicking it toggles all its chunks). The
+ * in the category's legend group (clicking it toggles its points). The
  * point traces carry the panel's opacity; Plotly would draw their legend
  * symbols just as pale. `group` is the entry's identity (a colour group's
  * names change with the cells drawn; utils/legend-entries.js keeps hidden
@@ -325,21 +327,6 @@ function legendTrace(name, color, settings, rank, group = name) {
   return { type: 'scattergl', mode: 'markers', name, legendgroup: group, showlegend: true, meta: LEGEND_PROXY,
     legendrank: rank, x: [null], y: [null], hoverinfo: 'skip',
     marker: { size: proxyMarkerSize(settings), opacity: 1, color } };
-}
-
-/**
- * Chunk traces of several categories in an interleaved draw order. Drawing
- * each category whole, in list order, puts the last-drawn categories on top
- * of every other one where they overlap (at 50M Tahoe cells one cell line
- * covered the plot). Here every chunk is placed at its relative position
- * within its own category ((j + 0.5) / chunks), so all categories are spread
- * through the whole draw and none is drawn entirely on top.
- */
-function interleave(groups) {
-  const all = [];
-  for (const g of groups) g.forEach((t, j) => all.push([(j + 0.5) / g.length, all.length, t]));
-  all.sort((p, q) => p[0] - q[0] || p[1] - q[1]);
-  return all.map(e => e[2]);
 }
 
 function titleFont(settings) {
@@ -692,29 +679,28 @@ async function _drawLargePlot(plotContainer, settings, data, container, id, sign
     const resolved = categoricalColours({ palette: settings.categoryPalette, n: nc, stored, many });
     const palette = resolved.colours;
     notePaletteSource(plotContainer, resolved.source, resolved.colours);
-    // blank values at the bottom, then the categories interleaved; legend
+    // blank values at the bottom, then the categories in the legend's order; legend
     // entries in category order with NA last, as the regular path lists them
     // what the legend calls them: a provider's own words ('Not in any group'), else 'NA'
     const missingName = cs.missingLabel || 'NA';
-    traces.push(...chunkTraces(X, Y, start[NA], start[NA + 1], missingName, NA_COLOR, settings));
+    traces.push(...pointTraces(X, Y, start[NA], start[NA + 1], missingName, NA_COLOR, settings));
     const groups = [];
     for (let k = 0; k < nc; k++) {
       const name = many ? groupNames[k] : String(cs.categories[k]);
       const group = many ? colourGroupKey(k) : (cs.ids ? cs.ids[k] : name);
       const color = palette[k % palette.length];
       if (start[k + 1] > start[k]) {
-        groups.push(chunkTraces(X, Y, start[k], start[k + 1], name, color, settings, group));
-        groups[groups.length - 1].rank = !many && cs.legendRank ? cs.legendRank[k] : null;
-        traces.push(legendTrace(name, color, settings, !many && cs.legendRank ? cs.legendRank[k] + 1 : k + 1, group));
+        const rank = !many && cs.legendRank ? cs.legendRank[k] : k;
+        groups.push({ rank, traces: pointTraces(X, Y, start[k], start[k + 1], name, color, settings, group, rank + 1) });
+        traces.push(legendTrace(name, color, settings, rank + 1, group));
       }
     }
     if (start[NA + 1] > start[NA]) traces.push(legendTrace(missingName, NA_COLOR, settings, 1001));
-    // a grouping's order is the drawing order (operator, 0.8.2): its top group is drawn on top, so whole groups are drawn from the
-    // bottom one up, not interleaved. Interleaving stays for every other colour, where no group has a claim to be on top
-    if (groups.length && groups.every((g) => g.rank !== null)) {
-      groups.sort((p, q) => q.rank - p.rank);
-      for (const g of groups) traces.push(...g);
-    } else traces.push(...interleave(groups));
+    // drawn in the legend's order, its top entry last (on top), whole groups from the bottom one up: a grouping's order is the
+    // drawing order (operator, 0.8.2), and the regular path draws every other colour the same way (plot-make-helper.js
+    // processCategories). The cells with no value are drawn first, under every group
+    groups.sort((p, q) => q.rank - p.rank);
+    for (const g of groups) traces.push(...g.traces);
     layout.showlegend = settings.showLegend !== false;     // Show Legend off: none
     // legend as the regular path draws it (plot-make.js, categorical branch)
     const pos = getPositioningByLocation(settings.legendPosition || 'right');
@@ -769,9 +755,9 @@ async function _drawLargePlot(plotContainer, settings, data, container, id, sign
     pts = { X, Y, R };
     filtered = n - kept;
     const colors = await sampleColorscale(settings.colorScale, settings.colorReversed, COLOR_BINS);
-    pushTraces(traces, X, Y, start[0], start[1], 'no value', NA_COLOR, settings);
+    traces.push(...pointTraces(X, Y, start[0], start[1], 'no value', NA_COLOR, settings));
     order.forEach((bin, r) => {
-      pushTraces(traces, X, Y, start[r + 1], start[r + 2], `bin ${bin}`, colors[bin], settings);
+      traces.push(...pointTraces(X, Y, start[r + 1], start[r + 2], `bin ${bin}`, colors[bin], settings));
     });
     // the colour bar: one invisible point carrying the scale
     const bar = colourBar(settings, colourTitle(settings.color));
@@ -793,8 +779,8 @@ async function _drawLargePlot(plotContainer, settings, data, container, id, sign
     pts = { X, Y, R };
     filtered = n - kept;
     only.coords = filtered;
-    pushTraces(traces, X, Y, start[0], start[1], 'cells',
-      colourGap ? FALLBACK_COLOR : noneColour(settings), settings);
+    traces.push(...pointTraces(X, Y, start[0], start[1], 'cells',
+      colourGap ? FALLBACK_COLOR : noneColour(settings), settings));
     layout.showlegend = false;
   }
   const t2 = performance.now();
@@ -861,11 +847,9 @@ async function _drawLargePlot(plotContainer, settings, data, container, id, sign
   if (signal.aborted) job.cancelled = true;
   else signal.addEventListener('abort', () => { job.cancelled = true; }, { once: true });
   const st = attachLargeInteraction(plotContainer, settings, null, heldColour(cs, settings.color));
-  // which points each point trace draws, so hover and click can leave out a category hidden with the legend
-  const base = pts.X.byteOffset / 4;
-  st.chunks = traces.flatMap((t, trace) => (t.meta === LEGEND_POINTS
-    ? [{ trace, from: t.x.byteOffset / 4 - base, to: t.x.byteOffset / 4 - base + t.x.length }] : []))
-    .sort((a, b) => a.from - b.from);
+  // the drawn points' buffer: each point trace is a view of it, which says what points it draws, so hover and click can leave
+  // out a category hidden with the legend (large-interact.js hiddenRanges), wherever a reorder moved the trace
+  st.points = pts.X;
   const large = { n, traces: traces.length, filtered,
     load_ms: t1 - t0, build_ms: t2 - t1, draw_ms: t3 - t2, index_ms: null };
   data.large = large;
