@@ -122,7 +122,7 @@ const COMMON_FIELDS = Object.freeze(([
     { id: 'exportWidth', section: 'export', type: 'number', path: 'look.exportWidth', label: 'Width (px)', dflt: null, min: 100, max: 8000, step: 1 },
     { id: 'exportHeight', section: 'export', type: 'number', path: 'look.exportHeight', label: 'Height (px)', dflt: null, min: 100, max: 8000, step: 1 },
     { id: 'export2x', section: 'export', type: 'check', path: 'look.export2x', label: '2x resolution', dflt: true },
-    { id: 'exportTransparent', section: 'export', type: 'check', path: 'look.exportTransparent', label: 'Transparent background', dflt: false,
+    { id: 'exportTransparent', section: 'export', type: 'check', path: 'look.exportTransparent', label: 'Transparent background', dflt: true,
         help: 'For PNG, WebP and SVG. JPEG has no transparency.' }
 ]).map(withVocabulary));
 

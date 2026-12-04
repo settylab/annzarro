@@ -599,7 +599,7 @@ export function mountPlotOptions(ctx) {
         const guard = ctx.exportGuard ? ctx.exportGuard() : null;
         // Transparent background: JPEG has no alpha (it would be black), so its button is off with the reason; light text on it is said
         const style = resolveStyle(c, kind);
-        const clear = style.exportTransparent === true;
+        const clear = style.exportTransparent !== false;
         const transparentCtl = controls.get('exportTransparent');
         if (transparentCtl) {
             if (!transparentNote.isConnected) transparentCtl.wrap.append(transparentNote);
