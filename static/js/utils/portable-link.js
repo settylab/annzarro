@@ -8,6 +8,8 @@
  * or an `href`.
  */
 
+import { collectTileIds, panelTypeFromTileId } from './deeplink.js';
+
 /** The longest text taken for a link (characters). */
 // export-unused-ok: the Open link dialog consumes it (slice B); the Node test holds it now
 export const MAX_LINK_CHARS = 1000000;
@@ -140,4 +142,27 @@ export function portableLink(view, datasetPath) {
 export function recentsNamed(recents, name) {
     if (!name) return [];
     return (recents || []).filter(r => r && r.path && _fileName(r.path) === name).map(r => r.path);
+}
+
+/**
+ * The panels a link's view holds, in the form a saved panel set's card reads (`{id, type, title, config}`): the open ones in layout order, then the
+ * ones that were closed (a panel with settings and no tile). A link carries a view, a panel set carries the same view and more (a name, a
+ * date, an owner, and each panel's type and title beside its settings): the type comes from the tile id, the title from the panel's own
+ * settings, and what has no counterpart (name, date, owner) is left out of the card.
+ * @param {Object|null} view - a normalised view
+ * @returns {Array<{id: string, type: string, title: string, config: Object}>}
+ */
+// export-unused-ok: the Open link card consumes it (main.js _fillLinkCard); the Node test holds it
+export function linkPanels(view) {
+    const layout = view && view.layout;
+    if (!layout || typeof layout !== 'object') return [];
+    const configs = layout.panelConfigs && typeof layout.panelConfigs === 'object' ? layout.panelConfigs : {};
+    const open = collectTileIds(layout.hierarchy || []);
+    const closed = Object.keys(configs).filter((id) => !open.includes(id));
+    const entry = (id, isClosed) => {
+        const raw = configs[id] && typeof configs[id] === 'object' ? configs[id] : {};
+        return { id, type: panelTypeFromTileId(id), title: typeof raw.title === 'string' && raw.title ? raw.title : id,
+            config: isClosed ? { ...raw, _closed: true } : raw };
+    };
+    return [...open.map((id) => entry(id, false)), ...closed.map((id) => entry(id, true))].filter((p) => !p.config.isSelectionTile);
 }

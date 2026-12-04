@@ -6,6 +6,8 @@
  *   preview(text)   -> Promise<{ok: boolean, message?: string, line?: string, where?: string, panelSet?: boolean, handle?: *}>
  *   open(handle)    -> Promise<void>        opens a link the preview accepted
  *   loadPanelSet(text) -> Promise<void>     shows a pasted panel set's Load card (as for an uploaded file)
+ * A preview that is a link may carry `details(host, {open})`: "Show details" draws the card of a panel set in `host` (built by the page from
+ * the link's view, with the panel-set loader's own parts) and its Open button calls the same `open` as the footer's.
  * Everything the preview says is written with `textContent`.
  */
 
@@ -37,6 +39,8 @@ export function createOpenLinkDialog({ preview, open, loadPanelSet }) {
                 <div class="form-text">A link from any AnnZarro server or app. Only its dataset and view are used; it opens here.</div>
                 <div id="open-link-preview" class="open-link-preview small mt-2" role="status" aria-live="polite"></div>
                 <div id="open-link-where" class="open-link-where small text-muted"></div>
+                <button type="button" class="btn btn-link btn-sm px-0" id="open-link-details" aria-expanded="false" aria-controls="open-link-card" hidden>Show details</button>
+                <div id="open-link-card" class="open-link-card session-card" hidden></div>
               </div>
               <div class="modal-footer">
                 <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
@@ -53,8 +57,35 @@ export function createOpenLinkDialog({ preview, open, loadPanelSet }) {
             if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); go(); }
         });
         el.querySelector('#open-link-open').addEventListener('click', go);
+        el.querySelector('#open-link-details').addEventListener('click', toggleDetails);
         el.addEventListener('shown.bs.modal', () => field.focus());
         return el;
+    }
+
+    /** Show or hide the card of what the link holds; it is built the first time it is shown for this text. */
+    async function toggleDetails() {
+        const toggle = el.querySelector('#open-link-details');
+        const host = el.querySelector('#open-link-card');
+        const showing = !host.hidden;
+        if (showing) {
+            host.hidden = true;
+            toggle.setAttribute('aria-expanded', 'false');
+            toggle.textContent = 'Show details';
+            return;
+        }
+        host.hidden = false;
+        toggle.setAttribute('aria-expanded', 'true');
+        toggle.textContent = 'Hide details';
+        const now = current;
+        if (now && now.details && !host.dataset.built) {
+            host.dataset.built = 'true';
+            host.textContent = 'Reading…';
+            try {
+                await now.details(host, { open: go });
+            } catch (error) {
+                host.textContent = error && error.message ? error.message : String(error);
+            }
+        }
     }
 
     async function refresh() {
@@ -64,6 +95,14 @@ export function createOpenLinkDialog({ preview, open, loadPanelSet }) {
         const where = el.querySelector('#open-link-where');
         const button = el.querySelector('#open-link-open');
         current = null;
+        const toggle = el.querySelector('#open-link-details');
+        const card = el.querySelector('#open-link-card');
+        toggle.hidden = true;
+        toggle.setAttribute('aria-expanded', 'false');
+        toggle.textContent = 'Show details';
+        card.hidden = true;
+        card.replaceChildren();
+        delete card.dataset.built;
         button.disabled = true;
         button.textContent = 'Open';
         line.className = 'open-link-preview small mt-2';
@@ -85,7 +124,8 @@ export function createOpenLinkDialog({ preview, open, loadPanelSet }) {
         }
         line.textContent = result.line || '';
         where.textContent = result.where || '';
-        current = { handle: result.handle, panelSet: !!result.panelSet, text };
+        current = { handle: result.handle, panelSet: !!result.panelSet, text, details: result.details || null };
+        toggle.hidden = !current.details;
         button.textContent = result.panelSet ? 'Show panel set' : 'Open';
         button.disabled = false;
     }

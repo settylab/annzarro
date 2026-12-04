@@ -141,6 +141,8 @@ bm_aging_annzarro.zarr · 4 panels · saved with AnnZarro 0.8.2 · from lab.exam
 On this server.
 ```
 
+**Show details** under it draws the card a panel set has in the Load Panel Set dialog, from the link's view: the dataset and whether it is
+here, the panels as a strip of icons (a click on one lists the panels, closed ones included), where the link came from, and **Open**.
 That line is the confirmation: **Open** replaces the view you have, in the page, without asking again, and **Back** returns to
 the view you had (panels, settings and dataset). A notice says where the link came from.
 

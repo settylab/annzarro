@@ -369,3 +369,79 @@ def test_the_desktop_menu_item_shows_the_open_link_dialog_through_the_page(two_s
         assert s.errors == [], s.errors
     finally:
         s.close()
+
+
+# ── The card of a link ────────────────────────────────────────────────────
+
+CARD = "#open-link-card"
+
+
+def _three_panel_link(base, store):
+    """A link whose view has two panels side by side and a third that was closed (settings and no tile)."""
+    umap = {"x": {"type": "obsm", "key": "X_umap", "column": "0"}, "y": {"type": "obsm", "key": "X_umap", "column": "1"}}
+    view = {"v": 1, "annzarro": "0.8.2", "layout": {"v": 1, "controlState": {}, "hierarchy": [
+        {"type": "split", "direction": "horizontal", "panes": [{"percentage": 50}, {"percentage": 50}],
+         "children": [{"type": "tile", "id": "cell-plot-P"}, {"type": "tile", "id": "cell-table-T"}]}],
+        "panelConfigs": {"cell-plot-P": {"id": "cell-plot-P", "title": "Plot of the cells", **umap},
+                         "cell-table-T": {"id": "cell-table-T", "title": "Table of the cells"},
+                         "cell-count-C": {"id": "cell-count-C", "title": "Counts of the cells"}}}}
+    return f"{base}/?dataset_path={urllib.parse.quote(store, safe='/')}#view={_legacy(view)}"
+
+
+def test_show_details_draws_the_panel_set_card_of_the_link_and_open_from_it_opens_as_the_footer_does(two_servers):
+    a_base, a_data = two_servers["A"]
+    b_base, b_data = two_servers["B"]
+    link = _three_panel_link(a_base, "a.zarr")
+    s = Session(b_base, width=1300, height=900)
+    page = s.page
+    try:
+        _paste_into_open_link(page, link)
+        assert page.is_hidden(CARD), "the card is not drawn until it is asked for"
+        assert page.inner_text("#open-link-details") == "Show details"
+        page.click("#open-link-details")
+        page.wait_for_selector(f"{CARD} .session-card-title", timeout=30_000)
+        assert page.inner_text("#open-link-details") == "Hide details"
+        card = page.inner_text(CARD)
+        assert "a.zarr" in card and "2 open, 1 closed" in card and "saved with AnnZarro 0.8.2" in card and "from " + a_base.split("//")[1] in card, card
+        # the same badge a panel set's card shows: the dataset is here
+        badge = page.locator(f"{CARD} .session-dataset-badge")
+        assert badge.is_visible() and badge.get_attribute("data-state") == "ok", badge.inner_text()
+        # the panel strip of the loader: one icon per panel, and a click lists them
+        assert page.locator(f"{CARD} .session-card-preview i[data-panel-index]").count() == 3
+        page.locator(f"{CARD} .session-card-preview i[data-panel-index='0']").click()
+        page.wait_for_selector(".pe-saved-list", timeout=10_000)
+        listed = page.inner_text(".pe-saved-list")
+        assert "Plot of the cells" in listed and "Table of the cells" in listed and "Counts of the cells" in listed, listed
+        page.keyboard.press("Escape")
+        # Hide details, Show details again: the card is back
+        page.click("#open-link-details")
+        assert page.is_hidden(CARD)
+        page.click("#open-link-details")
+        page.wait_for_selector(f"{CARD} .session-load", timeout=10_000)
+        # Open from the card opens exactly as the footer's Open: both panels, the closed one listed closed, B's own address
+        page.click(f"{CARD} .session-load")
+        page.wait_for_selector(".tile[data-tile-id='cell-plot-P']", timeout=60_000)
+        page.wait_for_selector(".tile[data-tile-id='cell-table-T']", timeout=60_000)
+        assert page.locator(".tile[data-tile-id='cell-count-C']").count() == 0, "the closed panel is not a tile"
+        _toast(page, "Link opened")
+        page.wait_for_function("(b) => location.href.startsWith(b + '/?dataset_path=')", arg=b_base, timeout=30_000)
+        assert s.errors == [], s.errors
+    finally:
+        s.close()
+
+
+def test_a_link_to_a_missing_store_shows_not_found_on_its_card(two_servers):
+    a_base, _ = two_servers["A"]
+    b_base, _ = two_servers["B"]
+    s = Session(b_base, width=1300, height=900)
+    page = s.page
+    try:
+        _paste_into_open_link(page, _three_panel_link(a_base, "only_a.zarr").replace("only_a", "nowhere_at_all"))
+        page.click("#open-link-details")
+        page.wait_for_selector(f"{CARD} .session-dataset-badge", state="visible", timeout=30_000)
+        badge = page.locator(f"{CARD} .session-dataset-badge")
+        assert badge.get_attribute("data-state") != "ok", badge.inner_text()
+        assert "nowhere_at_all.zarr" in page.inner_text(CARD)
+        assert s.errors == [], s.errors
+    finally:
+        s.close()
