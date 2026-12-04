@@ -300,6 +300,10 @@ def test_the_count_plot_menu_with_the_default_stored_shows_the_top_entry_and_add
 # ------------------------------------------------------------------ the short list (U3)
 
 def _cell_plot_with(page, served, palette):
+    # A link opened over another in the same tab changes only the fragment: the app answers a hashchange with a reload, which comes
+    # after goto has returned, so the old page (and its old palette button) is what a read right away finds. Starting from a blank page
+    # makes every link a document load that goto waits for.
+    page.goto("about:blank")
     page.goto(_url(served, [P, GA], {P: _plot(color=by(GA), categoryPalette=palette), GA: _grouping(partitionings=[CELL_TYPE])}))
     _wait_plot(page, TYPES)
     button = f"#category-palette-button-{P}"
