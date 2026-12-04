@@ -508,7 +508,7 @@ export function cancelDeferredFocus(gd) {
  * a focus change keeps the thread busy for a second), so a window of 50 ms
  * after the release dropped clicks without a word.
  */
-function trackGesture(gd) {
+export function trackGesture(gd) {
   if (gd.__azGesture || !gd.addEventListener) return gd.__azGesture;
   const g = gd.__azGesture = { down: null, pending: null, click: null, late: null, settle: null, fallback: null };
   const finish = (ev) => {

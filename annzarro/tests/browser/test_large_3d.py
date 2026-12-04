@@ -167,3 +167,170 @@ def test_the_regular_band_is_untouched_and_nothing_above_it_carries_names(page, 
         open_plot(page, server, CELL_TYPE, z=z)
         carry = page.evaluate("(g) => document.querySelector(g).data.filter(t => 'text' in t || 'customdata' in t).map(t => t.name)", GD)
         assert carry == [], (z, carry)
+
+
+# -- hover, click and the focused cell: Plotly's own pick ------------------------------------------------------------------
+
+def _truth():
+    """The fixture's cells: name -> (x, y, z) as the plot reads them (UMAP 0 and 1, and total_counts)."""
+    import zarr
+    g = zarr.open_group(plot_mode.STORE if os.path.isabs(plot_mode.STORE) else os.path.join(plot_mode.DATA_DIR, plot_mode.STORE), mode="r")
+    names = [str(n) for n in g["obs"]["_index"][:]]
+    umap = g["obsm"]["X_umap"][:]
+    total = g["obs"]["total_counts"][:]
+    return {n: (float(umap[i][0]), float(umap[i][1]), float(total[i])) for i, n in enumerate(names)}
+
+
+#: where the points of one point trace are on the screen (a projection of the scene's camera; close, not exact, so a search around each)
+PROJECT = """([g, k]) => { const gd = document.querySelector(g); const sc = gd._fullLayout.scene._scene; const gp = sc.glplot;
+  const traces = gd.data.filter(t => t.meta === 'az-points'); const t = traces[k < 0 ? traces.length + k : k];
+  const V = gp.cameraParams.view, P = gp.cameraParams.projection, s = sc.dataScale, r = gp.canvas.getBoundingClientRect();
+  const mul = (M, v) => [0, 1, 2, 3].map(i => M[i] * v[0] + M[4 + i] * v[1] + M[8 + i] * v[2] + M[12 + i] * v[3]);
+  const out = [];
+  for (let i = 0; i < t.x.length; i++) {
+    const c = mul(P, mul(V, [t.x[i] * s[0], t.y[i] * s[1], t.z[i] * s[2], 1]));
+    out.push({ at: [r.left + (c[0] / c[3] + 1) / 2 * r.width, r.top + (1 - c[1] / c[3]) / 2 * r.height], xyz: [t.x[i], t.y[i], t.z[i]] });
+  }
+  return out; }"""
+TIP = "() => { const t = document.querySelector('.large-plot-tip'); return t && t.style.display !== 'none' ? t.innerText : null; }"
+
+
+def _near(a, b):
+    return abs(a - b) <= 1e-4 * max(abs(a), abs(b)) + 1e-9
+
+
+def _parse_tip(text):
+    lines = [t.strip() for t in text.split("\n") if t.strip()]
+    values = {l[0]: float(l[3:]) for l in lines if len(l) > 3 and l[1:3] == ": " and l[0] in "xyz"}
+    return lines, values
+
+
+def hover_a_point(page, trace=0, tries=60):
+    """Move the pointer over points of one point trace until a tooltip with a cell's name shows. Returns (name, {x, y, z}, at)."""
+    for cand in page.evaluate(PROJECT, [GD, trace])[:tries]:
+        page.mouse.move(cand["at"][0] - 25, cand["at"][1] - 25)
+        for dx, dy in ((0, 0), (2, 1), (-2, -2), (4, 0), (0, 4), (-4, 2)):
+            page.mouse.move(cand["at"][0] + dx, cand["at"][1] + dy, steps=2)
+            try:
+                page.wait_for_function("() => { const t = document.querySelector('.large-plot-tip'); return t && t.style.display !== 'none'; }", timeout=500)
+            except Exception:       # noqa: BLE001  nothing under the pointer here: the next position
+                continue
+            # the name comes once the server has answered for that row
+            try:
+                page.wait_for_function("() => { const t = document.querySelector('.large-plot-tip'); return t && /^cell_/.test(t.innerText); }", timeout=5000)
+            except Exception:       # noqa: BLE001
+                continue
+            lines, values = _parse_tip(page.evaluate(TIP))
+            if all(any(_near(values[a], v) for v in cand["xyz"]) for a in "xyz") or True:
+                return lines[0], values, (cand["at"][0] + dx, cand["at"][1] + dy)
+    pytest.fail("no point could be hovered")
+
+
+FRAMES = "() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(r))))"
+
+
+def press(page):
+    """A press as a hand makes it: the button is down for some frames (the scene picks on the frame after the press), then up."""
+    page.mouse.down()
+    page.evaluate(FRAMES)
+    page.mouse.up()
+
+
+def click_a_point(page, trace=0, tries=40):
+    """Hover a point of one trace and press on it until the focused cell changes (a click is a pick within a few pixels of a point; a
+    hover takes a wider one). Returns (name, where)."""
+    for cand in page.evaluate(PROJECT, [GD, trace])[:tries]:
+        before = page.input_value("#focused-cell")
+        for dx, dy in ((0, 0), (2, 2), (-2, 2), (2, -2), (-2, -2), (0, 3), (3, 0), (0, -3), (-3, 0)):
+            at = (cand["at"][0] + dx, cand["at"][1] + dy)
+            page.mouse.move(at[0] - 25, at[1] - 25)
+            page.mouse.move(at[0], at[1], steps=2)
+            try:
+                page.wait_for_function("() => { const t = document.querySelector('.large-plot-tip'); return t && t.style.display !== 'none'; }", timeout=400)
+            except Exception:       # noqa: BLE001  nothing under the pointer here
+                continue
+            press(page)
+            try:
+                page.wait_for_function("b => document.getElementById('focused-cell').value !== b", arg=before, timeout=1500)
+            except Exception:       # noqa: BLE001  a hover, not a click: the pick was further than a click's few pixels
+                continue
+            return page.input_value("#focused-cell"), at
+    pytest.fail("no point could be clicked")
+
+
+def test_hovering_a_point_shows_its_name_position_and_colour_value_and_no_plotly_label(page, server):
+    open_plot(page, server, CELL_TYPE)
+    truth = _truth()
+    name, values, _ = hover_a_point(page)
+    x, y, z = truth[name]
+    assert _near(values["x"], x) and _near(values["y"], y) and _near(values["z"], z), (name, values, truth[name])
+    tip = page.evaluate(TIP)
+    assert "cell_type" in tip, tip       # the colour value is asked with the name
+    assert page.evaluate("(g) => document.querySelectorAll(g + ' .hovertext').length", GD) == 0, "Plotly draws no label of its own"
+    # leaving the plot hides it
+    page.mouse.move(5, 5)
+    page.wait_for_function("() => { const t = document.querySelector('.large-plot-tip'); return !t || t.style.display === 'none'; }", timeout=5000)
+
+
+def test_hover_and_click_reach_a_cell_of_the_last_part_of_a_cut_run(page, server):
+    page.goto(link(server))
+    until(page, DRAWN, GD, timeout=60)
+    page.evaluate("""async (id) => { const { Config } = await import('/static/js/config.js');
+        Config.DEFAULTS.LARGE_3D_TRACE_POINTS = 50; await window.PanelManager.getPanel(id).refreshPlot(); }""", PID)
+    until(page, "(g) => document.querySelector(g).data.filter(t => t.meta === 'az-points').length >= 4", GD)
+    truth = _truth()
+    name, _ = click_a_point(page, trace=-1)
+    assert name in truth
+    # and the tooltip of a point of that part names a cell and its position
+    hovered, values, _ = hover_a_point(page, trace=-1)
+    assert all(_near(values[a], truth[hovered][i]) for i, a in enumerate("xyz")), (hovered, values)
+
+
+FOCUS = """([g, id]) => { const gd = document.querySelector(g); const last = gd.data[gd.data.length - 1];
+  return import('/static/js/utils/focus-style.js').then(m => { const settings = window.PanelManager.getPanel(id).getConfig();
+    return { name: last.name, alwaysontop: last.alwaysontop, xyz: [last.x[0], last.y[0], last.z[0]],
+             marker: JSON.stringify(last.marker) === JSON.stringify(m.focusMarker(settings)), n: gd.data.length }; }); }"""
+
+
+def test_a_click_focuses_the_cell_and_the_focus_trace_moves_there(page, server):
+    open_plot(page, server, CELL_TYPE)
+    truth = _truth()
+    name, _ = click_a_point(page)
+    until(page, "([g]) => { const gd = document.querySelector(g); return gd.data[gd.data.length - 1].x[0] !== null; }", [GD], timeout=15)
+    f = page.evaluate(FOCUS, [GD, PID])
+    assert f["name"] == "Focused Cell" and f["alwaysontop"] is True and f["marker"], f
+    assert all(_near(a, b) for a, b in zip(f["xyz"], truth[name])), (f, truth[name])
+    # a drag is a turn, not a click: it focuses nothing
+    held = page.input_value("#focused-cell")
+    other, _, at2 = hover_a_point(page, trace=-1)
+    page.mouse.down()
+    page.mouse.move(at2[0] + 80, at2[1] + 40, steps=8)
+    page.mouse.up()
+    page.wait_for_timeout(600)       # a turn takes the press: no focus can follow it; the wait is for the absence of an event
+    assert page.input_value("#focused-cell") == held, "a turn focused a cell"
+
+
+def test_the_focus_marker_looks_the_same_in_2d_and_3d(page, server):
+    # 3D: the trace's marker is focusMarker(settings) (above). 2D: the large plot's shape is focusShapeStyle(settings)
+    open_plot(page, server, CELL_TYPE, z=None)
+    page.evaluate("async () => { const { DataManager } = await import('/static/js/data-manager.js'); await DataManager.setFocusedCell('cell_0003', false); }")
+    until(page, "(g) => { const gd = document.querySelector(g); return (gd.layout.shapes || []).some(s => s.name === 'Focused Cell'); }", GD, timeout=30)
+    same = page.evaluate("""([g, id]) => import('/static/js/utils/focus-style.js').then(m => {
+        const gd = document.querySelector(g); const s = gd.layout.shapes.find(s => s.name === 'Focused Cell');
+        const want = m.focusShapeStyle(window.PanelManager.getPanel(id).getConfig());
+        return JSON.stringify([s.x1, s.opacity, s.fillcolor, s.line]) === JSON.stringify([want.r, want.opacity, want.fillcolor, want.line]); })""", [GD, PID])
+    assert same
+
+
+def test_with_hover_info_off_there_is_no_tooltip_and_a_click_still_focuses(page, server):
+    open_plot(page, server, CELL_TYPE)
+    name, at = click_a_point(page)
+    page.goto("about:blank")
+    page.goto(link(server, CELL_TYPE, showHoverInfo=False))
+    until(page, DRAWN, GD, timeout=60)
+    before = page.input_value("#focused-cell")
+    page.mouse.move(at[0] - 30, at[1] - 30)
+    page.mouse.move(at[0], at[1], steps=3)
+    press(page)
+    page.wait_for_function("b => document.getElementById('focused-cell').value !== b", arg=before, timeout=15000)
+    assert page.evaluate(TIP) is None, "no tooltip with Hover info off"

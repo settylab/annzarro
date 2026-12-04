@@ -63,7 +63,7 @@ import { columnsParam } from '../../utils/column-param.js';
 import { formatPoints, largeThreshold, threeDMax } from './large-plot-controls.js';
 import { getSource, isProviderType, largeAccepts } from '../../utils/source-registry.js';
 import { buildPointIndexSliced } from '../../utils/point-index.js';
-import { attachLargeInteraction, detachLargeInteraction, highlightLargeFocus, applyPendingClick } from './large-interact.js';
+import { attachLargeInteraction, attachLarge3dInteraction, detachLargeInteraction, highlightLargeFocus, applyPendingClick, focusedPoint3d } from './large-interact.js';
 import { updateColorControlsVisibility, updateColorSliderUI } from './panel-ui-update.js';
 import { colourTitle } from '../../utils/plot-titles.js';
 import { VOCABULARY } from '../../utils/vocabulary.js';
@@ -960,8 +960,15 @@ async function _drawLargePlot(plotContainer, settings, data, container, id, sign
     traces.push(...points(start[0], start[1], 'cells', colourGap ? FALLBACK_COLOR : noneColour(settings)));
     layout.showlegend = false;
   }
-  // the focused cell's trace: last in a 3D figure, always present (large-3d-083.md 3.5)
-  if (threeD) traces.push(focusTrace3d(settings, look));
+  // the focused cell's trace: last in a 3D figure, always present (large-3d-083.md 3.5); on the focused cell when it is known now, so
+  // the plot is drawn once
+  if (threeD) {
+    const before = plotContainer.__largeState;
+    const found = await focusedPoint3d({ points: pts.X, Y: pts.Y, Z: pts.Z, rows: pts.R, kept: pts.R.length,
+      lastFocus: before && before.lastFocus }, settings).catch(() => null);
+    stopped();
+    traces.push(focusTrace3d(settings, look, found ? found.at : null));
+  }
   const t2 = performance.now();
   stopped();
 
@@ -1020,9 +1027,9 @@ async function _drawLargePlot(plotContainer, settings, data, container, id, sign
   // (the probe's buffers may be longer than the points kept)
   const kept = n - filtered;
   if (threeD) {
-    // no point index in 3D: hover and click are Plotly's pick, on demand (large-interact.js attachLarge3dInteraction, step 3)
+    // no point index in 3D: hover and click are Plotly's pick, on demand (large-interact.js attachLarge3dInteraction)
     plotContainer.__indexBuild = null;
-    detachLargeInteraction(plotContainer);
+    attachLarge3dInteraction(plotContainer, settings, pts, kept, heldColour(cs, settings.color));
     plotContainer.__azLarge3d = () => large3dStatus(plotContainer);
     const status = large3dStatus(plotContainer, { peek: true });
     if (status.blocked.length) console.error(`Large 3D plot left the typed path: ${status.blocked.join('; ')}`);
