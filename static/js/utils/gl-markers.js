@@ -24,6 +24,7 @@
  */
 
 import { OPACITY_IN_SCENE } from './scattergl-calc.js';
+import { redrawScene } from './gl-scene.js';
 
 let warned = false;
 
@@ -89,9 +90,8 @@ export function setGlMarkers(gd, styleOf) {
   });
   scene.scatter2d.update(update);
   // the scene draws over the canvas; without a clear, smaller markers would
-  // leave the larger old ones visible
-  gd._fullLayout._glcanvas.each((c) => { if (c && c.regl) c.regl.clear({ color: [0, 0, 0, 0], depth: 1 }); });
-  scene.draw();
+  // leave the larger old ones visible (a large plot holds its old frame meanwhile: gl-scene.js redrawScene)
+  redrawScene(gd, scene);
   return true;
 }
 
@@ -188,7 +188,6 @@ export function setGlPoint(gd, i, x, y) {
   stash.positions = positions;
   opts.positions = positions;
   scene.scatter2d.update(scene.markerOptions.map((o, k) => (k === i ? { positions } : {})));
-  fl._glcanvas.each((c) => { if (c && c.regl) c.regl.clear({ color: [0, 0, 0, 0], depth: 1 }); });
-  scene.draw();
+  redrawScene(gd, scene);
   return true;
 }

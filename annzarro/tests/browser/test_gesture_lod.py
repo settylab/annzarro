@@ -1,14 +1,22 @@
-"""The gesture-time preview of a large plot (plotly-explore-083.md section 8, B4), in a real browser.
+"""A large plot's level of detail (fork-perf-083 proposal B: the Plotly fork's layout.lod draws it, the app says it), in a real browser.
 
-The committed 200-cell fixture served with ``ui.defaults.large_plot_points`` 100, so all 200 cells draw large. The preview's minimum and
-budget are Config's (``LOD_MIN_POINTS`` 100, ``LOD_BUDGET`` 50: stride 4 for 200 points), set by the test, which binds the preview to the
-drawn plot. Nothing waits a fixed time: every wait is on the state in ``data-az-lod``.
+The committed 200-cell fixture served with ``ui.defaults.large_plot_points`` 100, so all 200 cells draw large. The level of detail's
+minimum, budget and settle time are Config's (``LOD_MIN_POINTS`` 100, ``LOD_BUDGET`` 60: stride 4 for about 200 points; a settle of
+1.5 s so a test sees the preview), set by the test before the plot is drawn again. Nothing waits a fixed time: every wait is on the state
+the app shows in ``data-az-lod``, and every state the plot passes through is recorded as it is set.
 
-1. A held pan is a preview: the state is ``preview`` and the badge says so while the button is down; the plot box, the strip box and the
-   strip's HTML are the same before, during and after it, and after release the plot draws in full once (``fullDraws`` up by one).
-2. A wheel tick previews and settles; a mode bar zoom and a box zoom never preview.
-3. An export started mid-drag draws in full first; the preview's strip tag stands the whole time.
-4. Under the minimum there is no tag and no preview; with the scene's hooks missing the plot still pans and has no tag.
+1. The open previews (strip "Drawing all points…", badge "Preview: every 4th cell") and then draws the full picture (no tag, no badge).
+2. A held pan previews and refines after the release; nothing on the page moves.
+3. A one-off edit of a fully drawn plot (a colour in the scene or by a restyle, a point size) holds: ``stale`` then ``full``, never a
+   preview, and no strided draw is issued; "Updating…" is in the strip while it holds.
+4. Dragging the point size slider previews (``layout.lod.edits`` is 'preview' while the pointer drags it, 'hold' after).
+5. A group hidden with the legend goes through ``scene.setHidden``: the group is in ``scene.hidden``, the plot holds, the visible points
+   (``total``) lose that group.
+6. Every reader of the canvases (exports, copy, camera) draws the full picture first; the badge fades; under the minimum nothing shows.
+
+Retired from B4 (the app's gesture clock, which the fork replaces): a mode bar zoom and a box zoom "never preview" (the operator decided
+that zooms preview, proposal-B section 10), and the arming of the preview by pointer and wheel listeners (the fork previews any draw with
+a new range; a wheel that moves no view draws nothing, which test 2b still checks).
 
 Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWSER=1 (set in CI).
 """
@@ -27,6 +35,7 @@ from annzarro.tests.browser.test_gl_scene import DRAWN, GD, TILE, _link  # noqa:
 from annzarro.tests.browser.test_memory_guard import until  # noqa: E402
 
 STRIP = TILE + " .plot-status"
+PID = "cell-plot-a"
 
 
 @pytest.fixture(scope="module")
@@ -51,59 +60,191 @@ def page(server):
             browser.close()
 
 
-def _bind(page, server, minimum=100, budget=60):
-    """Open the plot, set the constants, bind the preview (the page's own binding ran with the real ones and found 200 points under 4M)."""
+# every state the plot passes through, as it is set (a MutationObserver on data-az-lod of the graph div)
+WATCH = """(g) => { const gd = document.querySelector(g); window.__lodSeen = [];
+    const note = () => window.__lodSeen.push(gd.dataset.azLod || null);
+    if (window.__lodWatch) window.__lodWatch.disconnect();
+    window.__lodWatch = new MutationObserver(note); window.__lodWatch.observe(gd, { attributes: true, attributeFilter: ['data-az-lod'] }); }"""
+SEEN = "() => window.__lodSeen.slice()"
+# every state the fork reports from now on, and the strip's text as the app has just set it (the app's listener runs first)
+EVENTS = """(g) => { const gd = document.querySelector(g); const strip = gd.closest('.tile').querySelector('.plot-status');
+    window.__lodEvents = []; window.__lodStrip = [];
+    if (!gd.__azEvents) { gd.__azEvents = true;
+        gd.on('plotly_lod', (e) => { window.__lodEvents.push(e.state); window.__lodStrip.push([e.state, strip.textContent]); }); } }"""
+STATE = "(g) => document.querySelector(g).dataset.azLod"
+COUNTERS = """(g) => { const l = document.querySelector(g).__azLod; return l ? { state: l.state, stride: l.stride, total: l.total, shown: l.shown,
+    previews: l.previews, stales: l.stales, fullDraws: l.fullDraws } : null; }"""
+BOXES = """([g, s]) => { const r = (e) => { const b = e.getBoundingClientRect(); return [b.x, b.y, b.width, b.height]; };
+    return { plot: r(document.querySelector(g)), strip: r(document.querySelector(s)) }; }"""
+BADGE = "(g) => { const b = document.querySelector(g + ' .az-lod-badge'); return b ? { hidden: b.hidden, text: b.textContent } : null; }"
+STRIP_TEXT = "(s) => document.querySelector(s).textContent"
+# the scene's strided draws (regl-scatter2d drawStride), counted
+COUNT_STRIDES = """(g) => { const sc = document.querySelector(g)._fullLayout._plots.xy._scene; const s = sc.scatter2d;
+    if (!s.__azCounted) { const f = s.drawStride; s.drawStride = function () { window.__strides = (window.__strides || 0) + 1; return f.apply(this, arguments); }; s.__azCounted = true; }
+    window.__strides = 0; }"""
+
+
+def _open(page, server, minimum=100, budget=60, settle=1500):
+    """Open the plot, set the constants and draw it again (the page's first draw used the real ones: 200 points are under 4M)."""
     root, store = server
     page.goto(_link(root, store))
     until(page, DRAWN, [GD, True], timeout=60)
-    assert page.evaluate("(g) => document.querySelector(g).dataset.azLod", GD) == "off", "200 points are under the real minimum"
-    return page.evaluate("""async ([g, min, budget]) => {
+    assert page.evaluate(STATE, GD) == "off", "200 points are under the real minimum"
+    page.evaluate(WATCH, GD)
+    page.evaluate("""async ([id, min, budget, settle]) => {
         const { Config } = await import('/static/js/config.js');
-        Config.DEFAULTS.LOD_MIN_POINTS = min; Config.DEFAULTS.LOD_BUDGET = budget;
-        const host = await import('/static/js/panels/plot-utilities/gesture-lod-host.js');
-        const gd = document.querySelector(g);
-        await Plotly.relayout(gd, { dragmode: 'pan' });
-        return !!host.attachGestureLod(gd);
-    }""", [GD, minimum, budget])
+        Object.assign(Config.DEFAULTS, { LOD_MIN_POINTS: min, LOD_BUDGET: budget, LOD_SETTLE_MS: settle });
+        window.__largeDrawn = 0;
+        const info = console.info.bind(console);
+        console.info = (...a) => { if (String(a[0]).startsWith('Large cell plot:')) window.__largeDrawn += 1; info(...a); };
+        await window.PanelManager.getPanel(id).refreshPlot(); }""", [PID, minimum, budget, settle])
+    until(page, "() => window.__largeDrawn >= 1", None, timeout=60)
+    until(page, DRAWN, [GD, True], timeout=60)
 
 
-STATE = "(g) => document.querySelector(g).dataset.azLod"
-COUNTERS = "(g) => { const l = document.querySelector(g).__azLod; return l ? { stride: l.stride, previews: l.previews, fullDraws: l.fullDraws, total: l.total } : null; }"
-BOXES = """([g, s]) => { const r = (e) => { const b = e.getBoundingClientRect(); return [b.x, b.y, b.width, b.height]; };
-    return { plot: r(document.querySelector(g)), strip: r(document.querySelector(s)), html: document.querySelector(s).innerHTML }; }"""
-BADGE = "(g) => { const b = document.querySelector(g + ' .az-lod-badge'); return b ? { hidden: b.hidden, text: b.textContent } : null; }"
+def _full(page):
+    until(page, "(g) => document.querySelector(g).dataset.azLod === 'full'", GD, timeout=30)
 
 
 def _center(page):
     return page.evaluate("(g) => { const b = document.querySelector(g + ' .nsewdrag').getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2]; }", GD)
 
 
-def test_a_held_pan_is_a_preview_and_nothing_on_the_page_moves(page, server):
-    assert _bind(page, server)
-    assert page.evaluate(STATE, GD) == "ready"
+def test_the_open_previews_then_draws_the_full_picture(page, server):
+    _open(page, server)
+    c = page.evaluate(COUNTERS, GD)
+    assert c["previews"] == 1 and c["stride"] == 4, c
+    assert c["total"] >= 200 and c["shown"] == round(c["total"] / 4), c
+    if page.evaluate(STATE, GD) == "preview":
+        assert "Drawing all points…" in page.evaluate(STRIP_TEXT, STRIP)
+        assert page.evaluate(BADGE, GD) == {"hidden": False, "text": "Preview: every 4th cell"}
+    _full(page)
+    assert page.evaluate(SEEN)[-2:] == ["preview", "full"], page.evaluate(SEEN)
+    c = page.evaluate(COUNTERS, GD)
+    assert c["fullDraws"] == 1 and c["shown"] == c["total"], c
+    assert "Drawing all points…" not in page.evaluate(STRIP_TEXT, STRIP), "the full picture says nothing"
+    until(page, "(g) => document.querySelector(g + ' .az-lod-badge').hidden", GD, timeout=30)
+    assert page.evaluate("(g) => document.querySelector(g).layout.lod", GD) == {"minpoints": 100, "budget": 60, "maxstride": 64, "settle": 1500, "edits": "hold"}
+
+
+def test_a_held_pan_previews_and_refines_and_nothing_on_the_page_moves(page, server):
+    _open(page, server, settle=300)
+    _full(page)
+    page.evaluate("async (g) => { await Plotly.relayout(document.querySelector(g), { dragmode: 'pan' }); }", GD)
+    _full(page)
     before = page.evaluate(BOXES, [GD, STRIP])
     c0 = page.evaluate(COUNTERS, GD)
-    assert c0["stride"] == 4 and c0["total"] == 203, c0      # 200 cells and the legend's three one-point traces
-    assert page.evaluate(BADGE, GD)["hidden"] is True
-    assert "Preview while moving" in before["html"], "the strip's tag stands from the draw on"
+    page.evaluate(WATCH, GD)
     x, y = _center(page)
     page.mouse.move(x, y)
     page.mouse.down()
     page.mouse.move(x + 40, y + 10, steps=4)
     until(page, "(g) => document.querySelector(g).dataset.azLod === 'preview'", GD, timeout=30)
-    badge = page.evaluate(BADGE, GD)
-    assert badge == {"hidden": False, "text": "Preview: every 4th cell"}, badge
-    during = page.evaluate(BOXES, [GD, STRIP])
-    assert during == before, "the plot box, the strip box and the strip's HTML are those of before the drag"
+    assert page.evaluate(BADGE, GD) == {"hidden": False, "text": "Preview: every 4th cell"}
+    assert page.evaluate(BOXES, [GD, STRIP]) == before, "the plot box and the strip box are those of before the drag"
     page.mouse.up()
-    until(page, "(g) => document.querySelector(g).dataset.azLod === 'ready'", GD, timeout=30)
-    after = page.evaluate(BOXES, [GD, STRIP])
-    assert after == before
+    _full(page)
+    assert page.evaluate(BOXES, [GD, STRIP]) == before
     c1 = page.evaluate(COUNTERS, GD)
-    assert c1["previews"] == c0["previews"] + 1 and c1["fullDraws"] == c0["fullDraws"] + 1, (c0, c1)
-    # the badge is fading (still there, class set), then hidden after its 200 ms
-    until(page, "(g) => document.querySelector(g + ' .az-lod-badge').hidden", GD, timeout=30)
-    assert page.evaluate(BADGE, GD)["hidden"] is True
+    assert c1["previews"] > c0["previews"] and c1["fullDraws"] > c0["fullDraws"], (c0, c1)
+    assert "stale" not in page.evaluate(SEEN), "a drag never holds"
+
+
+def test_a_wheel_that_moves_no_view_draws_no_preview(page, server):
+    # the app's plots have no scroll zoom (Plotly's default for a cartesian plot): a wheel tick moves no view and draws nothing
+    _open(page, server, settle=300)
+    _full(page)
+    c0 = page.evaluate(COUNTERS, GD)
+    x, y = _center(page)
+    page.mouse.move(x, y)
+    page.mouse.wheel(0, -120)
+    waits.expect_stays(lambda: page.evaluate(COUNTERS, GD)["previews"] == c0["previews"], "no scroll zoom: no view moved, so no preview", page=page)
+
+
+# a one-off edit: a group's colour in the scene (as the grouping's colour edit does), by a restyle, and a point size set with
+# the size slider's keys (an input event without a pointer drag)
+EDITS = """async ([g, edit, pid]) => { const gd = document.querySelector(g);
+    const at = gd.data.findIndex((t) => t.meta === 'az-points');
+    if (edit === 'scene colour') { const S = await import('/static/js/utils/gl-scene.js'); if (!S.setGlColors(gd, [at], ['#123456'])) throw new Error('not in the scene'); }
+    else if (edit === 'restyle colour') await Plotly.restyle(gd, { 'marker.color': '#123456' }, [at]);
+    else { const el = document.getElementById('point-size-' + pid); el.value = String(Number(el.value) + 40); el.dispatchEvent(new Event('input', { bubbles: true })); } }"""
+
+
+@pytest.mark.parametrize("edit", ["scene colour", "restyle colour", "point size"])
+def test_an_edit_of_the_full_picture_holds_it_and_never_shows_a_thinner_one(page, server, edit):
+    _open(page, server, settle=300)
+    _full(page)
+    page.evaluate(COUNT_STRIDES, GD)
+    page.evaluate(EVENTS, GD)
+    page.evaluate(EDITS, [GD, edit, PID])
+    until(page, "() => window.__lodEvents.includes('stale')", None, timeout=30)
+    _full(page)
+    events = page.evaluate("() => window.__lodEvents")
+    assert events[0] == "stale" and events[-1] == "full" and "preview" not in events, (edit, events)
+    assert page.evaluate("() => window.__strides") == 0, "no strided (thinner) draw was issued"
+
+
+def test_an_edit_says_updating_while_it_holds(page, server):
+    _open(page, server, settle=300)
+    _full(page)
+    page.evaluate(EVENTS, GD)
+    page.evaluate(EDITS, [GD, "restyle colour", PID])
+    until(page, "() => window.__lodEvents.includes('full')", None, timeout=30)
+    strip = dict(page.evaluate("() => window.__lodStrip"))
+    assert "Updating…" in strip["stale"], strip
+    assert "Updating…" not in strip["full"] and "Drawing all points" not in strip["full"], strip
+
+
+def test_dragging_the_point_size_slider_previews_and_refines_after(page, server):
+    _open(page, server, settle=300)
+    _full(page)
+    page.evaluate(WATCH, GD)
+    sel = f"#point-size-{PID}"
+    page.wait_for_selector(sel, state="visible")
+    box = page.locator(sel).bounding_box()
+    x, y = box["x"] + box["width"] * 0.3, box["y"] + box["height"] / 2
+    page.mouse.move(x, y)
+    page.mouse.down()
+    assert page.evaluate("(g) => document.querySelector(g)._fullLayout.lod.edits", GD) == "preview"
+    page.mouse.move(x + 40, y, steps=6)
+    until(page, "(g) => document.querySelector(g).dataset.azLod === 'preview'", GD, timeout=30)
+    page.mouse.up()
+    assert page.evaluate("(g) => document.querySelector(g)._fullLayout.lod.edits", GD) == "hold", "held again once let go"
+    _full(page)
+    seen = page.evaluate(SEEN)
+    assert "preview" in seen and seen[-1] == "full", seen
+
+
+def test_a_group_hidden_with_the_legend_goes_through_the_scene(page, server):
+    _open(page, server, settle=300)
+    _full(page)
+    # a view of its own (fixed ranges): Plotly refits autoranged axes on a visibility change, which the scene path leaves to a restyle
+    page.evaluate("""async (g) => { const gd = document.querySelector(g); const fl = gd._fullLayout;
+        await Plotly.relayout(gd, { 'xaxis.range': fl.xaxis.range.slice(), 'yaxis.range': fl.yaxis.range.slice() }); }""", GD)
+    _full(page)
+    page.evaluate("""(g) => { const sc = document.querySelector(g)._fullLayout._plots.xy._scene; window.__setHidden = [];
+        const f = sc.setHidden; sc.setHidden = function (m) { window.__setHidden.push(JSON.parse(JSON.stringify(m))); return f.apply(this, arguments); }; }""", GD)
+    page.evaluate(COUNT_STRIDES, GD)
+    page.evaluate(EVENTS, GD)
+    c0 = page.evaluate(COUNTERS, GD)
+    entry = page.evaluate("""(g) => { const gd = document.querySelector(g); const t = gd.data.find((d) => d.meta === 'az-points');
+        return { name: t.name, n: t.x.length }; }""", GD)
+    # a click on the entry, as a user does (legend-levels.js waits Plotly's double-click delay, then hides)
+    page.evaluate("""([g, name]) => { const item = Array.from(document.querySelector(g).querySelectorAll('.legend .traces')).find(n => n.textContent.trim() === name);
+        item.querySelector('.legendtoggle').dispatchEvent(new MouseEvent('mouseup', { bubbles: true })); }""", [GD, entry["name"]])
+    until(page, "() => window.__setHidden.length > 0", None, timeout=30)
+    _full(page)
+    calls = page.evaluate("() => window.__setHidden")
+    hidden = page.evaluate("""([g, name]) => { const gd = document.querySelector(g); const sc = gd._fullLayout._plots.xy._scene;
+        const cd = gd.calcdata.find((c) => c[0].trace.meta === 'az-points' && c[0].trace.name === name); return !!sc.hidden[cd[0].t.index]; }""", [GD, entry["name"]])
+    assert hidden, calls
+    assert any(any(v is True for v in c.values()) for c in calls), calls
+    c1 = page.evaluate(COUNTERS, GD)
+    # the group's points and its legend entry's one (empty) point, the traces the click hid
+    gone = page.evaluate("(g) => document.querySelector(g).data.reduce((s, t) => s + (t.visible === 'legendonly' ? t.x.length : 0), 0)", GD)
+    assert gone >= entry["n"] and c1["total"] == c0["total"] - gone, "the visible points lose the hidden group (%s, %s, %s)" % (c0, c1, gone)
+    events = page.evaluate("() => window.__lodEvents")
+    assert "stale" in events and "preview" not in events and page.evaluate("() => window.__strides") == 0, events
 
 
 def _badge_after_settle(page):
@@ -123,11 +264,7 @@ def _badge_after_settle(page):
 
 
 def test_the_badge_fades_out_in_200_ms(page, server):
-    assert _bind(page, server)
-    x, y = _center(page)
-    page.mouse.move(x, y)
-    page.mouse.down()
-    page.mouse.move(x + 40, y + 10, steps=4)
+    _open(page, server, settle=60000)
     until(page, "(g) => document.querySelector(g).dataset.azLod === 'preview'", GD, timeout=30)
     until(page, "(g) => Number(getComputedStyle(document.querySelector(g + ' .az-lod-badge')).opacity) > 0.8", GD, timeout=30)
     got = _badge_after_settle(page)
@@ -135,134 +272,29 @@ def test_the_badge_fades_out_in_200_ms(page, server):
     assert got["seen"] and all(s["out"] for s in got["seen"]), "while it fades the badge carries the out class"
     assert 150 <= got["ms"] <= 600, got["ms"]
     assert min(s["opacity"] for s in got["seen"]) < 0.85, "the opacity moved while it faded"
-    page.mouse.up()
-
-
-def test_a_preview_that_starts_again_keeps_the_fading_badge(page, server):
-    assert _bind(page, server)
-    x, y = _center(page)
-    page.mouse.move(x, y)
-    page.mouse.down()
-    page.mouse.move(x + 40, y + 10, steps=4)
-    until(page, "(g) => document.querySelector(g).dataset.azLod === 'preview'", GD, timeout=30)
-    page.evaluate("(g) => document.querySelector(g).__azLod.settle()", GD)
-    page.mouse.move(x + 60, y + 20, steps=4)
-    until(page, "(g) => document.querySelector(g).dataset.azLod === 'preview'", GD, timeout=30)
-    # the pan goes on for longer than the fade: the earlier timer must not hide the badge of the preview that began after it
-    t0 = page.evaluate("() => performance.now()")
-    k = 0
-    while page.evaluate("(t) => performance.now() - t", t0) < 450:
-        k += 1
-        page.mouse.move(x + 60 + (k % 40), y + 20 + (k % 7), steps=2)
-        b = page.evaluate("(g) => { const b = document.querySelector(g + ' .az-lod-badge'); return { hidden: b.hidden, out: b.classList.contains('az-lod-badge--out') }; }", GD)
-        assert b == {"hidden": False, "out": False}, (k, b)
-    assert k > 3
-    page.mouse.up()
+    assert page.evaluate(STATE, GD) == "full"
 
 
 def test_under_reduced_motion_the_badge_goes_at_once(page, server):
     page.emulate_media(reduced_motion="reduce")
-    assert _bind(page, server)
-    x, y = _center(page)
-    page.mouse.move(x, y)
-    page.mouse.down()
-    page.mouse.move(x + 40, y + 10, steps=4)
+    _open(page, server, settle=60000)
     until(page, "(g) => document.querySelector(g).dataset.azLod === 'preview'", GD, timeout=30)
     page.evaluate("(g) => document.querySelector(g).__azLod.settle()", GD)
     assert page.evaluate(BADGE, GD)["hidden"] is True, "no fade: hidden in the same turn the preview ends"
-    page.mouse.up()
-
-
-def test_a_wheel_tick_previews_only_where_the_wheel_zooms(page, server):
-    # the app's plots have no scroll zoom (Plotly's default for a cartesian plot): a wheel tick moves no view, so it is no preview;
-    # with scroll zoom on (a plot a later version zooms by the wheel) the same range updates arm it, which this test turns on
-    assert _bind(page, server)
-    x, y = _center(page)
-    page.mouse.move(x, y)
-    c0 = page.evaluate(COUNTERS, GD)
-    page.mouse.wheel(0, -120)
-    waits.expect_stays(lambda: page.evaluate(COUNTERS, GD)["previews"] == c0["previews"], "no scroll zoom: no view moved, so no preview", page=page)
-    page.evaluate("(g) => { document.querySelector(g)._context._scrollZoom = { cartesian: true }; }", GD)
-    before = page.evaluate(BOXES, [GD, STRIP])
-    page.mouse.wheel(0, -120)
-    until(page, "(g) => { const l = document.querySelector(g).__azLod; return l.previews === %d && l.fullDraws === %d; }" % (c0["previews"] + 1, c0["fullDraws"] + 1), GD, timeout=30)
-    assert page.evaluate(STATE, GD) == "ready"
-    assert page.evaluate(BOXES, [GD, STRIP]) == before
-
-
-def test_a_mode_bar_zoom_and_a_box_zoom_never_preview(page, server):
-    assert _bind(page, server)
-    c0 = page.evaluate(COUNTERS, GD)
-    # the mode bar's zoom in
-    page.hover(GD)
-    page.click(f"{GD} .modebar-btn[data-attr='zoom'][data-val='in']")
-    # a box zoom: the drag draws a box and changes no range until it is released
-    page.evaluate("async (g) => { await Plotly.relayout(document.querySelector(g), { dragmode: 'zoom' }); }", GD)
-    x, y = _center(page)
-    page.mouse.move(x - 30, y - 30)
-    page.mouse.down()
-    page.mouse.move(x + 30, y + 30, steps=4)
-    assert page.evaluate(STATE, GD) == "ready", "a box zoom is not a preview while it is dragged"
-    page.mouse.up()
-    until(page, "(g) => document.querySelector(g)._fullLayout.xaxis.range[0] > -1e9", GD, timeout=30)
-    assert page.evaluate(STATE, GD) == "ready"
-    assert page.evaluate(COUNTERS, GD)["previews"] == c0["previews"]
-
-
-def test_an_export_started_in_a_drag_draws_in_full_first(page, server):
-    assert _bind(page, server)
-    x, y = _center(page)
-    page.mouse.move(x, y)
-    page.mouse.down()
-    page.mouse.move(x + 30, y + 5, steps=3)
-    until(page, "(g) => document.querySelector(g).dataset.azLod === 'preview'", GD, timeout=30)
-    full = page.evaluate(COUNTERS, GD)["fullDraws"]
-    page.evaluate("async (g) => { const m = await import('/static/js/utils/panel-surface.js'); await m.exportWithCoverage(document.querySelector(g), async () => 'x'); }", GD)
-    assert page.evaluate(COUNTERS, GD)["fullDraws"] == full + 1, "the export drew the plot in full before it read it"
-    assert page.evaluate(STATE, GD) == "ready"
-    page.mouse.up()
 
 
 def test_under_the_minimum_there_is_no_preview_and_no_tag(page, server):
-    assert not _bind(page, server, minimum=1000)
-    assert page.evaluate(STATE, GD) == "off"
-    assert "Preview while moving" not in page.evaluate("(s) => document.querySelector(s).innerHTML", STRIP)
-    page.evaluate("""async (g) => { const { Config } = await import('/static/js/config.js'); Config.DEFAULTS.LOD_MIN_POINTS = 0;
-        const host = await import('/static/js/panels/plot-utilities/gesture-lod-host.js');
-        return !!host.attachGestureLod(document.querySelector(g)); }""", GD)
+    _open(page, server, minimum=1000)
+    assert page.evaluate(STATE, GD) in ("off",), page.evaluate(SEEN)
+    assert "Drawing all points" not in page.evaluate(STRIP_TEXT, STRIP)
+    assert "preview" not in page.evaluate(SEEN)
+    _open(page, server, minimum=0)
     assert page.evaluate(STATE, GD) == "off", "a minimum of 0 is the administrator's off switch"
-
-
-def test_without_the_scenes_hooks_the_plot_still_pans_and_has_no_tag(page, server):
-    root, store = server
-    page.goto(_link(root, store))
-    until(page, DRAWN, [GD, True], timeout=60)
-    bound = page.evaluate("""async (g) => {
-        const { Config } = await import('/static/js/config.js'); Config.DEFAULTS.LOD_MIN_POINTS = 100; Config.DEFAULTS.LOD_BUDGET = 50;
-        const gd = document.querySelector(g);
-        await Plotly.relayout(gd, { dragmode: 'pan' });
-        const host = await import('/static/js/panels/plot-utilities/gesture-lod-host.js');
-        // the scene is not what utils/gl-scene.js needs (it asks for Plotly's restyle): the preview is off
-        const restyle = Plotly.restyle;
-        Plotly.restyle = undefined;
-        try { return !!host.attachGestureLod(gd); } finally { Plotly.restyle = restyle; }
-    }""", GD)
-    assert bound is False
-    assert page.evaluate(STATE, GD) == "off"
-    assert "Preview while moving" not in page.evaluate("(s) => document.querySelector(s).innerHTML", STRIP)
-    was = page.evaluate("(g) => document.querySelector(g)._fullLayout.xaxis.range.slice()", GD)
-    x, y = _center(page)
-    page.mouse.move(x, y)
-    page.mouse.down()
-    page.mouse.move(x + 60, y, steps=4)
-    page.mouse.up()
-    until(page, "([g, was]) => document.querySelector(g)._fullLayout.xaxis.range[0] !== was[0]", [GD, was], timeout=30)
-    assert page.evaluate(STATE, GD) == "off"
+    assert page.evaluate("(g) => document.querySelector(g).layout.lod === undefined", GD), "no layout.lod at all"
 
 
 # every reader of a plot's canvases, as the page runs it: the Export menu and the API (exportImageData, shown and full), the
-# modebar camera, copy to the clipboard, and the SVG of the plot as shown. The page has no thumbnails of plots (a saved panel
-# set and the autosave hold configuration only), so these are all of them. Each is a function of (graph, plot-export, plot menu).
+# modebar camera, copy to the clipboard, and the SVG of the plot as shown. Each is a function of (graph, plot-export, plot menu).
 READERS = ["export_shown", "export_full", "snapshot_svg", "camera", "clipboard"]
 RUN = """{
     export_shown: (gd, m) => m.exportImageData(gd, 'shown', { format: 'png' }),
@@ -275,13 +307,9 @@ RUN = """{
 
 @pytest.mark.parametrize("reader", READERS)
 def test_every_reader_of_the_canvases_draws_in_full_first(page, server, reader):
-    assert _bind(page, server)
-    x, y = _center(page)
-    page.mouse.move(x, y)
-    page.mouse.down()
-    page.mouse.move(x + 30, y + 5, steps=3)
+    _open(page, server, settle=60000)
     until(page, "(g) => document.querySelector(g).dataset.azLod === 'preview'", GD, timeout=30)
-    # only microtasks pass between the reader and the look: the clock's own 150 ms settle cannot be what is seen
+    # only microtasks pass between the reader and the look: the fork's own settle (a minute here) cannot be what is seen
     seen = page.evaluate("""async ([g, name]) => {
         const readers = %s;
         const m = await import('/static/js/utils/plot-export.js');
@@ -296,5 +324,4 @@ def test_every_reader_of_the_canvases_draws_in_full_first(page, server, reader):
         try { await run; } catch (e) { /* a download or the clipboard may be refused here; the draw is what is tested */ }
         return during;
     }""" % RUN, [GD, reader])
-    assert seen == {"drawn": 1, "state": "ready"}, "%s read the canvases while they held a preview frame (%s)" % (reader, seen)
-    page.mouse.up()
+    assert seen == {"drawn": 1, "state": "full"}, "%s read the canvases while they held a preview frame (%s)" % (reader, seen)

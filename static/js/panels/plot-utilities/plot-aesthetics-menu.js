@@ -1,3 +1,4 @@
+import { previewEdits } from './gesture-lod-host.js';
 import { DEFAULT_FONT } from '../../utils/fonts.js';
 import { registerCameraExport, setStatusTag, nudgeStatusTag, exportWithCoverage } from '../../utils/panel-surface.js';
 import { axisTitle, refreshScaleBar, flipRelayout } from './plot-make-helper.js';
@@ -124,7 +125,9 @@ export function createAestheticsMenu(id, menuButton, container, plotContainer, s
     transaction: (label) => {
       const tx = adapter.transaction(label);
       holdUndo(id, true);
-      const release = (ok, keep) => { holdUndo(id, false, keep); options.update(); return ok; };
+      // a large plot previews the slider's edits at once while it is dragged (the fork's layout.lod.edits), and holds again after
+      previewEdits(plotContainer, true);
+      const release = (ok, keep) => { previewEdits(plotContainer, false); holdUndo(id, false, keep); options.update(); return ok; };
       return { ...tx, preview: (next) => { const ok = tx.preview(next); options.update(); return ok; },
         commit: () => release(tx.commit(), true), cancel: () => release(tx.cancel(), false) };
     },

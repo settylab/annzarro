@@ -1,36 +1,22 @@
 /**
- * The page's side of the gesture-time level of detail of a large plot (utils/gesture-lod.js, plotly-explore-083.md section 8, B4):
- * binds the clock to what moves the view, switches the scene between its preview draw and its full draw, and says what the preview is
- * in two places that never move anything: a standing tag in the status strip (`lodTag`) and a badge over the plot while a preview
- * frame is on screen (`lodBadge`). Each is one small function, so the way the preview says itself changes in one place.
+ * The page's side of a large plot's level of detail (utils/gesture-lod.js; the Plotly fork's annzarro/perf-083 draws it): follows the
+ * fork's `plotly_lod` events and says what is on screen, in two places that never move anything: a tag in the status strip while the
+ * plot is a preview or holds its last full picture (`lodTag`), and a badge over the plot while a preview frame is on screen
+ * (`lodBadge`). Each is one small function, so the way the plot says itself changes in one place. The fork owns the draw, the stride
+ * and the clock; nothing here listens to the pointer.
  *
- * What moves the view is a drag or a wheel on the plot's drag layer that Plotly turns into range updates of the regl scene
- * (utils/gl-scene.js `onRange`): a pointer held or a wheel tick arms it, and the range update that follows starts the preview before the
- * first frame is drawn. A box zoom changes no range until it is released, a mode bar zoom or a reset is no drag: none of them preview.
- *
- * Test hooks: `host.dataset.azLod` is `off`, `ready` or `preview`; the badge is `.az-lod-badge`, `hidden` outside a preview once it has faded out (200 ms, at once under reduced motion; until then it has
- * the class `az-lod-badge--out`);
- * `host.__azLod` is `{stride, total, drawn, previews, fullDraws, settle()}` (the counters only go up). Whatever reads the canvas
- * (utils/panel-surface.js exportWithCoverage: the exports, the copy, the mode bar camera) calls `settle()` first.
+ * Test hooks: `host.dataset.azLod` is `off` (no level of detail), `full`, `preview` or `stale`; the badge is `.az-lod-badge`, `hidden`
+ * outside a preview once it has faded out (200 ms, at once under reduced motion; until then it has the class `az-lod-badge--out`);
+ * `host.__azLod` is `{state, stride, total, shown, previews, stales, fullDraws, settle()}` (the counters only go up; `total` and `shown`
+ * count the visible points). Whatever reads the canvas (utils/panel-surface.js exportWithCoverage: the exports, the copy, the mode bar
+ * camera) calls `settle()` first, which draws the full picture at once.
  */
-import { Config } from '../../config.js';
-import { glPreview } from '../../utils/gl-scene.js';
-import { lodStride, lodWords, createLodClock } from '../../utils/gesture-lod.js';
+import { lodWords } from '../../utils/gesture-lod.js';
 import { setStatusTag } from '../../utils/panel-surface.js';
 
 const TAG = 'lod';
-const DRAG_LAYER = '.draglayer, .nsewdrag, .drag';
 
-/** The numbers this build uses, from Config (the lead re-measures them on the real GPU); 0 for `min` turns the preview off. */
-function lodLimits() {
-    const d = (Config && Config.DEFAULTS) || {};
-    return { min: Number(d.LOD_MIN_POINTS) || 0, budget: Number(d.LOD_BUDGET) || 2500000, max: Number(d.LOD_MAX_STRIDE) || 64, settleMs: Number(d.LOD_SETTLE_MS) || 150 };
-}
-
-/**
- * The strip's standing tag: set once after the draw, never changed by a gesture (the strip is one live region whose HTML is rewritten on
- * every tag change, so a tag that came and went would be read aloud on every pan). `null` takes it away.
- */
+/** The strip's tag: the words of a preview or a hold, none for the full picture. */
 function lodTag(host, words) {
     setStatusTag(host, TAG, words ? { text: words.tag, title: words.title, severity: 'notice', pop: { text: words.title } } : null);
 }
@@ -65,92 +51,78 @@ function lodBadge(host) {
     };
 }
 
+/** The xy scene of a drawn large plot, when it has the fork's level of detail. */
+function sceneOf(host) {
+    const fl = host && host._fullLayout;
+    const scene = fl && fl._plots && fl._plots.xy && fl._plots.xy._scene;
+    return scene && scene.lod && typeof scene.lod === 'object' ? scene : null;
+}
+
 /**
- * Bind the preview to a drawn large plot. A plot under the minimum (or with the preview off), or whose scene Plotly's internals do not give
- * (utils/gl-scene.js), has none: no tag, no badge, full draws as before.
+ * Follow the level of detail of a drawn large plot (layout.lod set before its draw: large-plot.js). The open's first preview is
+ * emitted inside the draw, before this can listen, so the scene's state is read once here and every later state comes from
+ * `plotly_lod`. A plot without it (LOD off, under the minimum, or a bundle without the fork's scene.lod) says nothing.
  * @param {HTMLElement} host - the plot's container, drawn by Plotly
  * @param {{unit?: string}} [options]
- * @returns {{stride: number, destroy: () => void}|null}
+ * @returns {?{destroy: () => void}}
  */
 export function attachGestureLod(host, { unit = 'cell' } = {}) {
     detachGestureLod(host);
-    const limits = lodLimits();
-    const scene = glPreview(host);
-    const stride = scene ? lodStride(scene.points, limits) : 0;
-    if (!scene || !stride) {
+    const scene = sceneOf(host);
+    if (!scene || !host._fullLayout.lod || typeof host.on !== 'function') {
         host.dataset.azLod = 'off';
         lodTag(host, null);
-        if (limits.min > 0 && !scene) console.warn('Gesture preview is off: the plot\'s scene is not as it needs.');
         return null;
     }
-    const words = lodWords(stride, scene.points, unit);
     const badge = lodBadge(host);
-    const state = { stride, total: scene.points, drawn: Math.ceil(scene.points / stride), previews: 0, fullDraws: 0 };
-    const clock = createLodClock({
-        settleMs: limits.settleMs,
-        later: (fn, ms) => setTimeout(fn, ms),
-        cancel: (id) => clearTimeout(id),
-        onPreview: () => {
-            scene.setStride(stride);
-            state.previews++;
-            host.dataset.azLod = 'preview';
-            badge.show(words.badge);
-        },
-        onSettle: () => {
-            scene.setStride(0);
-            if (dead) return;
-            scene.redraw();
-            state.fullDraws++;
-            badge.hide();
-            host.dataset.azLod = 'ready';
-        }
-    });
-    let dead = false;
-    let armed = false;
-    let wheelTimer = null;
-    const inDragLayer = (e) => !!(e.target && e.target.closest && e.target.closest(DRAG_LAYER) && host.contains(e.target));
-    const listeners = [
-        [host, 'pointerdown', (e) => { if (inDragLayer(e)) armed = true; }, true],
-        [window, 'pointerup', () => { armed = false; }, true],
-        [window, 'pointercancel', () => { armed = false; clock.settle('cancel'); }, true],
-        [host, 'wheel', (e) => {
-            if (!inDragLayer(e)) return;
-            armed = true;
-            clearTimeout(wheelTimer);
-            wheelTimer = setTimeout(() => { armed = false; }, 0);
-        }, true],
-        [window, 'blur', () => { armed = false; clock.settle('blur'); }, false],
-        [document, 'visibilitychange', () => { if (document.hidden) clock.settle('hidden'); }, false]
-    ];
-    for (const [target, type, fn, capture] of listeners) target.addEventListener(type, fn, capture);
-    scene.onRange(() => { if (armed) clock.gesture(); });
-    const resize = typeof ResizeObserver === 'function' ? new ResizeObserver(() => clock.settle('resize')) : null;
-    if (resize) resize.observe(host);
-    host.dataset.azLod = 'ready';
-    lodTag(host, words);
+    const state = { state: 'off', stride: 0, total: 0, shown: 0, previews: 0, stales: 0, fullDraws: 0 };
+    const show = (e) => {
+        const next = e.state === 'preview' || e.state === 'stale' || e.state === 'full' ? e.state : 'off';
+        if (next === 'preview' && state.state !== 'preview') state.previews++;
+        if (next === 'stale' && state.state !== 'stale') state.stales++;
+        if (next === 'full' && state.state !== 'full') state.fullDraws++;
+        Object.assign(state, { state: next, stride: e.stride || 0, total: e.total || 0, shown: e.shown || 0 });
+        host.dataset.azLod = next;
+        const words = lodWords(state, unit);
+        lodTag(host, words);
+        if (words && words.badge) badge.show(words.badge); else badge.hide();
+    };
+    const onLod = (e) => { if (e && (!e.subplot || e.subplot === 'xy')) show(e); };
+    host.on('plotly_lod', onLod);
+    show(scene.lod);
     const handle = {
-        stride,
         destroy() {
-            for (const [target, type, fn, capture] of listeners) target.removeEventListener(type, fn, capture);
-            scene.onRange(null);
-            scene.setStride(0);
-            if (resize) resize.disconnect();
-            clearTimeout(wheelTimer);
-            dead = true;
-            clock.settle('destroy');
+            if (typeof host.removeListener === 'function') host.removeListener('plotly_lod', onLod);
             badge.destroy();
+            lodTag(host, null);
             host.dataset.azLod = 'off';
             delete host.__azLod;
             host.__azLodHandle = null;
         }
     };
     host.__azLodHandle = handle;
-    host.__azLod = { get stride() { return state.stride; }, get total() { return state.total; }, get drawn() { return state.drawn; },
-        get previews() { return state.previews; }, get fullDraws() { return state.fullDraws; }, settle: () => clock.settle('api') };
+    host.__azLod = { get state() { return state.state; }, get stride() { return state.stride; }, get total() { return state.total; },
+        get shown() { return state.shown; }, get previews() { return state.previews; }, get stales() { return state.stales; },
+        get fullDraws() { return state.fullDraws; },
+        settle: () => { const s = sceneOf(host); if (s && typeof s.lod.settle === 'function') s.lod.settle(); } };
     return handle;
 }
 
-/** Unbind the preview of a plot (it is drawn again, or leaves large mode): no tag, no badge, no listener. */
+/**
+ * While a continuous control (a slider) is dragged on a large plot, its edits preview at once (layout.lod.edits 'preview'), and hold
+ * again once it is let go ('hold'): a held edit of tens of millions of points lands only after a full draw, too late for a slider. A
+ * layout edit that draws nothing (the fork reads it at each draw), so it is set in place, without a relayout.
+ * @param {HTMLElement} host
+ * @param {boolean} on
+ */
+export function previewEdits(host, on) {
+    const want = on ? 'preview' : 'hold';
+    for (const lod of [host && host.layout && host.layout.lod, host && host._fullLayout && host._fullLayout.lod]) {
+        if (lod && typeof lod === 'object') lod.edits = want;
+    }
+}
+
+/** Unbind a plot's level of detail (it is drawn again, or leaves large mode): no tag, no badge, no listener. */
 function detachGestureLod(host) {
     if (host && host.__azLodHandle) host.__azLodHandle.destroy();
     if (host && host.dataset && host.dataset.azLod) { host.dataset.azLod = 'off'; lodTag(host, null); }
