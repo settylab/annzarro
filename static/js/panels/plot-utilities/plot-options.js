@@ -346,7 +346,7 @@ export function exportOptions(settings) {
     width: s.exportWidth || EXPORT_DEFAULTS.width,
     height: s.exportHeight || EXPORT_DEFAULTS.height,
     scale: s.scaleExport === false ? 1 : EXPORT_DEFAULTS.scale,
-    // only when ticked: an untouched panel's options are what they always were
-    ...(s.exportTransparent === true ? { transparent: true } : {})
+    // on unless the panel says false: Transparent background is on by default (an unset key is on; only an explicit off is stored)
+    ...(s.exportTransparent !== false ? { transparent: true } : {})
   };
 }
