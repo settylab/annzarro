@@ -227,6 +227,20 @@ export const DEFAULT_MODEL = {
         heldPerPoint: 88
     },
     /**
+     * A large 3D plot (scatter3d on the fork's typed path, design-next/large-3d-083.md 5). ALL PROVISIONAL, derived from the code and
+     * the fork team's synthetic runs (large-3d-fork-facts.md), not yet measured on a real store:
+     * - heap: the fork holds about 0.05 B/pt for a typed trace; taken as large 2D's.
+     * - heldPerPoint 44: X, Y, Z (12), the row of each point (4), Plotly's flat copy kept for hover (12), and the series the
+     *   draw read where the client cache does not hold them (x, y, z, colour: 16).
+     * - arrayBuffers 54: that, plus the group keys (2), the log copy of a log colour (4) and the pick ids on their way to the GPU (4).
+     * - redrawBeside 22: keys (2), X, Y, Z (12), rows (4) and the new colour (4), built while the old plot is still held.
+     * - gpu 18: positions 12 and pick ids 4 (fork: 1.6 GB at 100M), plus the preview's index buffer (4 / stride, at most 2).
+     * - off 54: renderer memory outside the heap, taken as the ArrayBuffer peak.
+     */
+    large3d: { resident: 0.1, peak: 0.2, off: 54, gpu: 18, arrayBuffers: 54, redrawBeside: 22, heldPerPoint: 44 },
+    /** Depth blending of translucent 3D points: render targets per device pixel of the plot (fork: 19 MB at 800x600, 590 MB at 5120x2880). */
+    oit: { perPixel: 40 },
+    /**
      * Transient costs on top of what the panel holds.
      * - export: a full-resolution export draws the plot again off screen:
      *   Plotly's calc (large: 20 B/point, as typed arrays outside the heap

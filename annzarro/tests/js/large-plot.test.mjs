@@ -271,3 +271,76 @@ test("three_d_max_points is read from the server's ui settings", () => {
   assert.equal(Config.DEFAULTS.THREE_D_MAX_POINTS, 100000000);
   assert.equal(threeDMax(Config.DEFAULTS), 100000000);
 });
+
+// --- large 3D: the traces, cut and checked against the fork's typed path (large-3d-083.md 1.3) -----
+const { pointTraces3d, tracePoints3d, large3dOpacity, large3dPointSize, opaqueColour, focusTrace3d } =
+  await import(js("panels/plot-utilities/large-plot.js"));
+/** Buffers that remember the range asked of them, so a test can cover 40M points without allocating them. */
+const buffers = () => ({ X: { subarray: (a, b) => ({ of: "X", a, b }) }, Y: { subarray: (a, b) => ({ of: "Y", a, b }) },
+  Z: { subarray: (a, b) => ({ of: "Z", a, b }) } });
+const look = { uid: "az3d-1-1", size: 3, opacity: 0.5, pick: true };
+
+test("a 3D run longer than a trace can pick is cut into equal parts covering the run exactly", () => {
+  assert.equal(tracePoints3d(), 16777215);
+  const cut = pointTraces3d(buffers(), 0, 40e6, "A", "#123456", "A", 4, look);
+  assert.deepEqual(cut.map(t => [t.x.a, t.x.b]), [[0, 13333334], [13333334, 26666668], [26666668, 40e6]]);
+  assert.deepEqual(cut.map(t => t.x.b - t.x.a), [13333334, 13333334, 13333332]);
+  for (const t of cut) {
+    assert.deepEqual([t.y.a, t.y.b, t.z.a, t.z.b], [t.x.a, t.x.b, t.x.a, t.x.b], "x, y and z of a part are the same range");
+    assert.equal(t.legendgroup, "A"); assert.equal(t.legendrank, 4); assert.equal(t.name, "A");
+  }
+  assert.equal(new Set(cut.map(t => t.uid)).size, 3, "every part has its own uid");
+  assert.equal(pointTraces3d(buffers(), 0, 16777215, "A", "#fff", "A", undefined, look).length, 1);
+  assert.equal(pointTraces3d(buffers(), 0, 16777216, "A", "#fff", "A", undefined, look).length, 2);
+  assert.equal(pointTraces3d(buffers(), 5, 5, "A", "#fff", "A", undefined, look).length, 0, "an empty run is no trace");
+  const saved = Config.DEFAULTS.LARGE_3D_TRACE_POINTS;
+  try {
+    Config.DEFAULTS.LARGE_3D_TRACE_POINTS = 50;
+    const small = pointTraces3d(buffers(), 0, 120, "A", "#fff", "A", undefined, look);
+    assert.deepEqual(small.map(t => t.x.b - t.x.a), [40, 40, 40]);
+  } finally { Config.DEFAULTS.LARGE_3D_TRACE_POINTS = saved; }
+});
+
+test("a large 3D point trace has exactly the attributes that keep the fork on its typed path", () => {
+  const [t] = pointTraces3d(buffers(), 10, 20, "B", "rgba(10, 20, 30, 0.4)", "grp", 7, look);
+  // exact keys and values: an attribute that would make the fork fall back to its per-point path cannot slip in unseen
+  assert.deepEqual(t, {
+    type: "scatter3d", mode: "markers", uid: "az3d-1-1-0-10", name: "B", legendgroup: "grp", showlegend: false, meta: "az-points",
+    legendrank: 7, x: { of: "X", a: 10, b: 20 }, y: { of: "Y", a: 10, b: 20 }, z: { of: "Z", a: 10, b: 20 }, hoverinfo: "none",
+    marker: { symbol: "circle", size: 3, opacity: 0.5, color: "rgb(10, 20, 30)", line: { width: 0 } }
+  });
+  const [skipped] = pointTraces3d(buffers(), 0, 1, "B", "#fff", "B", undefined, { ...look, pick: false });
+  assert.equal(skipped.hoverinfo, "skip");
+  assert.ok(!("legendrank" in skipped));
+  for (const k of ["text", "customdata", "hovertemplate", "error_x", "projection", "surfaceaxis", "line"]) assert.ok(!(k in t), k);
+});
+
+test("a large 3D plot draws the opacity set, 1 above the translucency cap, and no marker above the cap size", () => {
+  const defaults = { LARGE_3D_TRANSLUCENT_MAX_POINTS: 20e6, LARGE_3D_MAX_POINT_SIZE: 20 };
+  assert.equal(large3dOpacity({ pointOpacity: 0.3 }, 20e6, defaults), 0.3);
+  assert.equal(large3dOpacity({ pointOpacity: 0.3 }, 20e6 + 1, defaults), 1);
+  assert.equal(large3dOpacity({ pointOpacity: 0.3 }, 95e6, { ...defaults, LARGE_3D_TRANSLUCENT_MAX_POINTS: 0 }), 0.3, "0 is no cap");
+  assert.equal(large3dOpacity({ pointOpacity: undefined }, 1e6, defaults), 1);
+  assert.equal(large3dPointSize({ pointSize: 25 }, defaults), 20);
+  assert.equal(large3dPointSize({ pointSize: 5 }, defaults), 5);
+  assert.equal(large3dPointSize({ pointSize: 25 }, defaults, 10), 10, "the browser's own limit (the canary) lowers it further");
+  assert.equal(Config.DEFAULTS.LARGE_3D_TRANSLUCENT_MAX_POINTS, 20000000);
+  assert.equal(Config.DEFAULTS.LARGE_3D_MAX_POINT_SIZE, 20);
+});
+
+test("colours handed to a large 3D plot are opaque: a translucent one turns depth blending on by another door", () => {
+  assert.equal(opaqueColour("rgba(1, 2, 3, 0.2)"), "rgb(1, 2, 3)");
+  assert.equal(opaqueColour("rgba(150, 150, 150, 1.)"), "rgb(150, 150, 150)");
+  assert.equal(opaqueColour("#11223344"), "#112233");
+  assert.equal(opaqueColour("#1234"), "#123");
+  assert.equal(opaqueColour("#1f77b4"), "#1f77b4");
+  assert.equal(opaqueColour("rgb(1,2,3)"), "rgb(1,2,3)");
+});
+
+test("the focused cell's 3D trace is one point with no position until a cell is focused, drawn over the cloud", () => {
+  const t = focusTrace3d({ pointSize: 4 }, look);
+  assert.equal(t.type, "scatter3d"); assert.equal(t.name, "Focused Cell"); assert.equal(t.alwaysontop, true);
+  assert.deepEqual([t.x, t.y, t.z], [[null], [null], [null]]);
+  assert.equal(t.hoverinfo, "skip"); assert.equal(t.showlegend, false);
+  assert.deepEqual(focusTrace3d({ pointSize: 4 }, look, [1, 2, 3]).z, [3]);
+});

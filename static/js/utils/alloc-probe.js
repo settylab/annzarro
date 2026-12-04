@@ -138,12 +138,14 @@ export function blockParts(bytes, name = 'block') {
  * @param {Object} [o]
  * @param {boolean} [o.log] - numeric colour on a log scale
  * @param {number} [o.bytesPerPoint] - guard model large.arrayBuffers
+ * @param {boolean} [o.threeD] - a large 3D plot: a Z of 4 B a point beside X and Y
  */
-export function largePlotParts(n, { log = false, bytesPerPoint = 81 } = {}) {
+export function largePlotParts(n, { log = false, bytesPerPoint = 81, threeD = false } = {}) {
     const kept = [
         { name: 'key', type: 'u16', length: n },
         { name: 'X', type: 'f32', length: n },
-        { name: 'Y', type: 'f32', length: n }
+        { name: 'Y', type: 'f32', length: n },
+        ...(threeD ? [{ name: 'Z', type: 'f32', length: n }] : [])
     ];
     if (log) kept.unshift({ name: 'logged', type: 'f32', length: n });
     const keptPerPoint = kept.reduce((a, p) => a + BYTES[p.type], 0);
@@ -251,8 +253,8 @@ export class AllocationProbeError extends Error {
  * @returns {{key, X, Y, logged?}}
  */
 export function probeForDraw({ n, log = false, bytesPerPoint = 81, eligible = n, alloc = allocate, suggest = true,
-    suggestBytesPerPoint = 81, credit = 0 }) {
-    const opts = { log, bytesPerPoint };
+    suggestBytesPerPoint = 81, credit = 0, threeD = false }) {
+    const opts = { log, bytesPerPoint, threeD };
     const r = probe(largePlotParts(n, opts), { alloc });
     if (r.ok) return r.buffers;
     if (!suggest) {
@@ -261,7 +263,7 @@ export function probeForDraw({ n, log = false, bytesPerPoint = 81, eligible = n,
     const floor = Math.min(1000, Math.max(1, Math.floor(n / 100)));
     const size = credit > 0
         ? suggestWithCredit(n, headroom(alloc, n * suggestBytesPerPoint), credit, suggestBytesPerPoint, floor)
-        : suggestSize(n, m => largePlotParts(m, { log, bytesPerPoint: suggestBytesPerPoint }), { alloc, floor });
+        : suggestSize(n, m => largePlotParts(m, { log, bytesPerPoint: suggestBytesPerPoint, threeD }), { alloc, floor });
     throw new AllocationProbeError(probeMessage(n, size, eligible),
         { n, size, failed: r.failed, failedBytes: r.failedBytes, cause: r.error });
 }
