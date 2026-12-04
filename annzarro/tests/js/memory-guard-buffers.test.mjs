@@ -218,15 +218,23 @@ test('a second large plot of every cell: the new-plot and draw checks count the 
     Config.DEFAULTS.MEMORY = {};
 });
 
-test('another cell count makes every control ask again (MEMORY_EVENT), with no panel changed', async () => {
-    dispatched.length = 0;
-    globalThis.document.dispatchEvent(new CustomEvent('cellsChanged', { detail: { n: 100000 } }));
-    await new Promise(r => setTimeout(r, 120));
-    assert.ok(dispatched.includes(ui.MEMORY_EVENT), dispatched);
-    dispatched.length = 0;
-    globalThis.document.dispatchEvent(new CustomEvent('datasetChanged', { detail: {} }));
-    await new Promise(r => setTimeout(r, 120));
-    assert.ok(dispatched.includes(ui.MEMORY_EVENT), dispatched);
+test('another cell count makes every control ask again (MEMORY_EVENT), with no panel changed', (t) => {
+    // virtual time: the event is sent 50 ms after the change (a real wait of 120 ms was a fixed wait on a timer)
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    try {
+        dispatched.length = 0;
+        globalThis.document.dispatchEvent(new CustomEvent('cellsChanged', { detail: { n: 100000 } }));
+        t.mock.timers.tick(49);
+        assert.equal(dispatched.includes(ui.MEMORY_EVENT), false, 'not before its 50 ms');
+        t.mock.timers.tick(71);
+        assert.ok(dispatched.includes(ui.MEMORY_EVENT), dispatched);
+        dispatched.length = 0;
+        globalThis.document.dispatchEvent(new CustomEvent('datasetChanged', { detail: {} }));
+        t.mock.timers.tick(120);
+        assert.ok(dispatched.includes(ui.MEMORY_EVENT), dispatched);
+    } finally {
+        t.mock.timers.reset();
+    }
 });
 
 test('a closed plot: the checks are asked again once its buffers can have been freed', async (t) => {
