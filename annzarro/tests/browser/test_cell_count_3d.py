@@ -188,8 +188,17 @@ def test_plot_options_has_a_3d_section_and_svg_is_greyed_in_3d(page, served):
     page.wait_for_selector(svg, state="visible")
     assert page.is_disabled(svg)
     assert page.get_attribute(svg, "title") == "3D exports as an image only."
-    for fmt in ("png", "jpeg", "webp"):
-        assert page.is_enabled(f"[data-popover='plot-options'] .az-pop-export-btn[data-format='{fmt}']"), fmt
+    fmt_btn = lambda fmt: f"[data-popover='plot-options'] .az-pop-export-btn[data-format='{fmt}']"
+    for fmt in ("png", "webp"):
+        assert page.is_enabled(fmt_btn(fmt)), fmt
+    # Transparent background is on by default, and JPEG has no alpha: it is off with its reason while the box is ticked, on once unticked
+    box = "[data-popover='plot-options'] [data-option='exportTransparent']"
+    assert page.is_checked(box)
+    assert page.is_disabled(fmt_btn("jpeg"))
+    assert page.get_attribute(fmt_btn("jpeg"), "title") == "JPEG has no transparency. Use PNG, WebP or SVG, or turn off Transparent background."
+    page.uncheck(box)
+    page.wait_for_function("(s) => !document.querySelector(s).disabled", arg=fmt_btn("jpeg"))
+    assert page.is_enabled(fmt_btn("png")) and page.is_enabled(fmt_btn("webp")) and page.is_disabled(fmt_btn("svg"))
     assert page.locator(section).is_visible()
     # the footprint reaches the mesh: the bar's side is 0.5 of its cell
     page.evaluate("""() => { const s = document.querySelector("[data-popover='plot-options'] .az-pop-section[data-section='view3d']");
