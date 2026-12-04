@@ -1,3 +1,4 @@
+import { previewEdits } from './gesture-lod-host.js';
 import { getSource } from '../../utils/source-registry.js';
 import { settleQuietly, undoPlot } from './plot-undo.js';
 import { announceMade } from '../../utils/new-grouping.js';
@@ -267,6 +268,19 @@ export function setupPlotControlListeners(
     const pointStyle = (name, key, autoKey, scale, valid, snap) => {
       const $slider = $controlsContainer.find(`#${name}-${id}`);
       const $input = $controlsContainer.find(`#${name}-input-${id}`);
+      // a large plot previews the slider's edits at once while the pointer drags it, and holds its full picture again for the
+      // next edit once it is let go (gesture-lod-host.js previewEdits); a key or a typed value is a one-off edit and holds
+      $slider.on('pointerdown', () => {
+        if (!plotContainer.__isLarge) return;
+        previewEdits(plotContainer, true);
+        const end = () => {
+          window.removeEventListener('pointerup', end, true);
+          window.removeEventListener('pointercancel', end, true);
+          previewEdits(plotContainer, false);
+        };
+        window.addEventListener('pointerup', end, true);
+        window.addEventListener('pointercancel', end, true);
+      });
       $slider.on('input', (e) => {
         settings[key] = snap(valueAt(scale, e.target.value), roundSig);
         settings[autoKey] = false;

@@ -35,16 +35,17 @@
  *    calc positions to give up: this is for a regular plot with Show hover
  *    info off, whose traces are plain arrays.
  *
- * 3. A preview draw for a gesture (utils/gesture-lod.js, plotly-explore-083.md section 8): while a stride is set (`glPreview`), the
- *    scene's draw gives regl-scatter2d every k-th point of each visible trace (its own draw-with-indices form, the typed arrays
- *    spread as separate arguments) and the drag's range updates tell the preview's host that a gesture is moving the view.
+ * 3. Traces hidden in place (setGlVisible): the scene keeps their groups and the fork's `scene.hidden` (annzarro/perf-083,
+ *    proposal-B section 3) leaves them out of every draw, the full one, the preview and each slice of a refinement, and out of
+ *    the points its level of detail counts. The level of detail itself (a preview of every k-th point, then the full picture in
+ *    GPU-paced slices, or the old picture held through an edit) is the fork's (layout.lod); panels/plot-utilities/
+ *    gesture-lod-host.js says what it shows. An app redraw of the scene (`redrawScene`) lets the fork take the frame on screen
+ *    first, so an edit of a fully drawn plot holds it instead of showing a thinner one.
  *
  * It relies on Plotly's scattergl internals (vendored Plotly 2.35.3): the
  * subplot's `_scene`, its marker options and regl components, and the calc
  * stash. Anything not as expected is left to Plotly as it is.
  */
-
-import { lodIndices } from './gesture-lod.js';
 
 const WRAPPED = '__azGlScene';
 const REGL_COMPONENTS = ['scatter2d', 'select2d'];
@@ -108,29 +109,6 @@ function guardScene(scene) {
     if (!d || !('value' in d) || !d.configurable || !d.writable) return false;
   }
   if (typeof scene.draw !== 'function') return false;
-  const draw = scene.draw;
-  // the range updates of a drag or a wheel (Plotly's dragbox, before it draws): the preview's host hears them
-  const update = scene.update;
-  if (typeof update === 'function') {
-    scene.update = function (opt) {
-      if (!disabled && opt && opt.range) { const on = rangeHeard.get(scene); if (on) on(); }
-      return update.apply(this, arguments);
-    };
-  }
-  // the groups of traces hidden in the scene (setGlVisible) are not drawn
-  scene.draw = function () {
-    const stride = disabled ? 0 : strideOf.get(scene) || 0;
-    if (stride && previewDraw(scene, stride)) return undefined;
-    const skip = disabled ? [] : hiddenGroups(graphOf.get(scene), scene);
-    if (!skip.length) return draw.apply(this, arguments);
-    const kept = skip.map((i) => scene.markerOptions[i]);
-    for (const i of skip) scene.markerOptions[i] = null;
-    try {
-      return draw.apply(this, arguments);
-    } finally {
-      skip.forEach((i, k) => { scene.markerOptions[i] = kept[k]; });
-    }
-  };
   for (const key of REGL_COMPONENTS) {
     let value = dedupPositions(scene[key]);
     Object.defineProperty(scene, key, {
@@ -236,43 +214,6 @@ function restorePositions(scene, cdata) {
 
 /** The graph each guarded scene draws (its plot step's `gd`). */
 const graphOf = new WeakMap();
-/** The preview stride each scene draws with (0: in full), and what to call when a drag's range update arrives. */
-const strideOf = new WeakMap();
-const rangeHeard = new WeakMap();
-/** scene -> {stride, arrays}: the index arrays of a stride, made once per stride and scene. */
-const previewArrays = new WeakMap();
-
-/** The points of a trace as the scene holds them: the calc's x and y, whichever the stash kept. */
-function chunkLength(cd) {
-  const t = cd && cd[0] && cd[0].t;
-  if (t && t.x && t.y) return Math.min(t.x.length, t.y.length);
-  const trace = cd && cd[0] && cd[0].trace;
-  return trace && Number.isFinite(trace._length) ? trace._length : 0;
-}
-
-/**
- * Draw every `stride`-th point of every visible group (index 0, k, 2k, ...), on a canvas the caller cleared. False when the scene
- * cannot (the caller draws in full).
- */
-function previewDraw(scene, stride) {
-  const gd = graphOf.get(scene);
-  const cdata = gd && sceneCalcdata(gd, scene);
-  const glcanvas = gd && gd._fullLayout && gd._fullLayout._glcanvas;
-  const regl = glcanvas && typeof glcanvas.data === 'function' && glcanvas.data()[0] && glcanvas.data()[0].regl;
-  if (!cdata || !regl || !scene.scatter2d || typeof scene.scatter2d.draw !== 'function') return false;
-  let made = previewArrays.get(scene);
-  if (!made || made.stride !== stride || made.cdata !== gd.calcdata) {
-    made = { stride, cdata: gd.calcdata, arrays: cdata.map((cd) => lodIndices(chunkLength(cd), stride)) };
-    previewArrays.set(scene, made);
-  }
-  const hidden = new Set(hiddenGroups(gd, scene));
-  const empty = new Uint32Array(0);
-  const args = made.arrays.map((a, i) => (hidden.has(i) || !scene.markerOptions[i] ? empty : a));
-  if (typeof regl._refresh === 'function') regl._refresh();
-  scene.scatter2d.draw(...args);
-  scene.dirty = false;
-  return true;
-}
 
 /** The calcdata of every trace in the scene, in scene order; null when they are not exactly scene.count traces. */
 function sceneCalcdata(gd, scene) {
@@ -307,13 +248,16 @@ function scenePlot(plot, self, args) {
   graphOf.set(scene, gd);
   // Plotly hands its plot step the visible traces only; with a trace hidden in place, the scene still holds it, and
   // the step's per-trace loop runs over every one the scene holds (scene.count)
-  if (!scene.dirty && hiddenGroups(gd, scene).length) {
+  const hidden = scene.dirty ? [] : hiddenGroups(gd, scene);
+  if (hidden.length) {
     const all = sceneCalcdata(gd, scene);
     if (all) {
       cdata = all;
       args = [gd, subplot, all, ...Array.prototype.slice.call(args, 3)];
     }
   }
+  // what the scene leaves out of its draws follows the traces' visibility (the fork resets `hidden` with a calc)
+  if (Array.isArray(scene.hidden)) for (const i of hidden) scene.hidden[i] = true;
   const select = selecting(gd, cdata);
   if (select) restorePositions(scene, cdata);
   const out = plot.apply(self, args);
@@ -375,31 +319,20 @@ function styleEdit(gd, prefer) {
 }
 
 /**
- * The scene of a large plot's preview (utils/gesture-lod.js), when it is the one graphScene reaches: how many points it draws,
- * a stride (0: in full) for its draws, a call when a drag's range update arrives, and a full draw on a cleared canvas. Null (after
- * nothing changed) when the scene is not reachable: the plot then draws in full, as before.
+ * Draw a regl scene again on a cleared canvas (an edit made in the scene: utils/gl-markers.js, setGlColors). The fork's level of
+ * detail first takes the frame on screen (`scene.lod.beforeClear`, as Plotly's own clear does), so an edit of a fully drawn
+ * large plot holds that frame until its new full picture lands, never a thinner one (layout.lod.edits 'hold'; 'preview' while a
+ * continuous control is dragged).
  * @param {HTMLElement} gd
- * @returns {{points: number, setStride: (k: number) => void, onRange: (fn: ?Function) => void, redraw: () => void}|null}
+ * @param {Object} scene - gd._fullLayout._plots.xy._scene
  */
-export function glPreview(gd) {
-  const scene = graphScene(gd);
-  if (!scene) return null;
-  let points = 0;
-  for (const cd of sceneCalcdata(gd, scene) || []) points += chunkLength(cd);
-  if (!points) return null;
-  return {
-    points,
-    setStride: (k) => { if (k > 0) strideOf.set(scene, k); else strideOf.delete(scene); },
-    onRange: (fn) => { if (fn) rangeHeard.set(scene, fn); else rangeHeard.delete(scene); },
-    redraw: () => redraw(gd, scene)
-  };
-}
-
-/** Draw the scene again on a cleared canvas (as utils/gl-markers.js does). */
-function redraw(gd, scene) {
+export function redrawScene(gd, scene) {
+  if (scene.lod && typeof scene.lod.beforeClear === 'function') scene.lod.beforeClear();
   gd._fullLayout._glcanvas.each((c) => { if (c && c.regl) c.regl.clear({ color: [0, 0, 0, 0], depth: 1 }); });
   scene.draw();
 }
+
+const redraw = redrawScene;
 
 const isAutorange = (ax) => !!(ax && ax.autorange);
 
@@ -430,7 +363,15 @@ export function setGlVisible(gd, traces, visible) {
   if (!edit) return false;
   traces.forEach((i, k) => { gd.data[i].visible = visible[k]; });
   edit();
-  redraw(gd, scene);
+  // the fork's scene leaves the hidden groups out of every draw (its own, the preview and the slices) and out of its point count
+  const change = {};
+  traces.forEach((i, k) => { const g = groupOf(gd, scene, i); if (g >= 0) change[g] = visible[k] !== true; });
+  if (typeof scene.setHidden === 'function') scene.setHidden(change);
+  else {
+    if (!Array.isArray(scene.hidden)) scene.hidden = [];
+    for (const g of Object.keys(change)) scene.hidden[g] = change[g];
+    redraw(gd, scene);
+  }
   return true;
 }
 

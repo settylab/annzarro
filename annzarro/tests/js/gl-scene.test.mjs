@@ -80,8 +80,10 @@ function graph({ hover = false, traces = 3, autorange = false } = {}) {
     const module = { name: 'scattergl', plot: plotStep(logs) };
     module.plot.reglPrecompiled = { a: 1 };
     assert.equal(wrapScatterglPlot(module), true);
-    const scene = { dirty: true, scatter2d: true, select2d: false, count: 0, markerOptions: [], draws: [] };
-    scene.draw = function () { scene.draws.push(scene.markerOptions.map((o, i) => (o ? i : null)).filter((i) => i !== null)); scene.dirty = false; };
+    // the fork's scene (annzarro/perf-083): `hidden` leaves a group out of every draw; setHidden sets it and draws again
+    const scene = { dirty: true, scatter2d: true, select2d: false, count: 0, markerOptions: [], draws: [], hidden: [], setHiddenCalls: [] };
+    scene.draw = function () { scene.draws.push(scene.markerOptions.map((o, i) => (o && !scene.hidden[i] ? i : null)).filter((i) => i !== null)); scene.dirty = false; };
+    scene.setHidden = function (map) { scene.setHiddenCalls.push({ ...map }); for (const k in map) scene.hidden[k] = !!map[k]; scene.draw(); };
     const data = Array.from({ length: traces }, (_, k) => ({ type: 'scattergl', showlegend: k === 0, x: [k, k + 1], y: [k + 2, k + 3],
         marker: { color: `rgb(${k},0,0)`, symbol: 'circle', line: { color: '#444' } } }));
     const subplot = { _scene: scene };
@@ -205,7 +207,7 @@ test('setGlPoint moves the focused marker of a scene whose positions were given 
     assert.deepEqual(scene.markerOptions[2].positions, [5, 6]);
 });
 
-test('hiding traces in the scene: Plotly state as a restyle sets it, the group skipped, the plot step sees every group', () => {
+test('hiding traces in the scene: Plotly state as a restyle sets it, the group hidden through the scene (scene.setHidden), the plot step sees every group', () => {
     const { gd, scene, logs, draw, module, subplot } = graph();
     draw();
     restyles.length = 0;
@@ -213,6 +215,8 @@ test('hiding traces in the scene: Plotly state as a restyle sets it, the group s
     assert.equal(gd.data[1].visible, 'legendonly');
     assert.equal(gd._fullData[1].visible, 'legendonly');
     assert.deepEqual(restyles, [[{ showlegend: [false] }, [1]]], 'one style edit (the trace\'s own showlegend, as it is): the legend, no calc');
+    assert.deepEqual(scene.setHiddenCalls, [{ 1: true }], 'one setHidden, by scene group index');
+    assert.equal(scene.hidden[1], true);
     assert.deepEqual(scene.draws.at(-1), [0, 2], 'the hidden group is not drawn');
     assert.ok(scene.markerOptions[1], 'its options are kept');
     // a pan: Plotly gives the visible traces; the scene's loop needs all
@@ -220,7 +224,10 @@ test('hiding traces in the scene: Plotly state as a restyle sets it, the group s
     module.plot(gd, subplot, gd.calcdata.filter((cd) => cd[0].trace.visible === true));
     assert.deepEqual(logs.plotted, [3]);
     assert.equal(uploads(logs.scatter), 3);
+    assert.equal(scene.hidden[1], true, 'the pan kept it hidden in the scene');
+    assert.deepEqual(scene.draws.at(-1), [0, 2]);
     assert.equal(setGlVisible(gd, [1], [true]), true);
+    assert.deepEqual(scene.setHiddenCalls.at(-1), { 1: false });
     assert.deepEqual(scene.draws.at(-1), [0, 1, 2]);
     void draw;
 });

@@ -46,6 +46,7 @@ import { DataManager } from '../../data-manager.js';
 import { plotColour, noneColour, GAP_COLOUR, MODEBAR_REMOVE } from '../../utils/plot-theme.js';
 import { Config } from '../../config.js';
 import { attachGestureLod } from './gesture-lod-host.js';
+import { lodLayout } from '../../utils/gesture-lod.js';
 import { buildPlotLayout, knownMissingSource, seriesSource, withSubsetCoverage, showsThisDataset } from './plot-make.js';
 import { getPositioningByLocation } from './plot-aesthetics-menu.js';
 import { colourBar } from './colour-bar.js';
@@ -590,6 +591,10 @@ async function _drawLargePlot(plotContainer, settings, data, container, id, sign
   // the regular path's layout, so both modes look the same
   const layout = buildPlotLayout(settings, null);
   layout.hovermode = false;
+  // the fork's level of detail (utils/gesture-lod.js): above LOD_MIN_POINTS the open, a drag, a zoom and a resize preview every k-th
+  // point and then draw the full picture in GPU-paced parts; an edit of the full picture holds it until the new one lands
+  const lod = lodLayout(Config.DEFAULTS);
+  if (lod) layout.lod = lod;
   let filtered;
   // why each dropped point is not drawn, the first reason that applies
   const only = { coords: 0, table: 0, nan: 0, outliers: 0, off: 0 };
@@ -826,7 +831,7 @@ async function _drawLargePlot(plotContainer, settings, data, container, id, sign
     coverage, 'cells', { legendFirst: true });
   setStatusTag(plotContainer, 'large', largePlotTag(n, settings));
   plotContainer.__isLarge = true;
-  // a drag or a wheel draws every k-th point while the view moves, and says so (utils/gesture-lod.js)
+  // the preview, the refinement and the held frame of the fork's level of detail, said in the strip and a badge (utils/gesture-lod.js)
   attachGestureLod(plotContainer);
   watchGpu(plotContainer, n);
   fitToContainer(plotContainer);

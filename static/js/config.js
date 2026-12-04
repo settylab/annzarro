@@ -159,9 +159,10 @@ const Config = (function() {
         // keeps several regular plots open at once. Server key
         // ui.defaults.large_plot_points.
         LARGE_PLOT_POINTS: 1000000,
-        // Gesture-time level of detail of a large plot (utils/gesture-lod.js, plotly-explore-083.md section 8): from LOD_MIN_POINTS points
-        // a drag or a wheel draws every k-th point, k the smallest power of two (at most LOD_MAX_STRIDE) that brings the points within
-        // LOD_BUDGET, and draws them all again LOD_SETTLE_MS after the last event. 0 for LOD_MIN_POINTS turns the preview off. The
+        // Level of detail of a large plot (layout.lod of the Plotly fork, fork-perf-083 proposal B; utils/gesture-lod.js): from
+        // LOD_MIN_POINTS visible points the open, a drag, a zoom and a resize draw every k-th point, k the smallest power of two (at most
+        // LOD_MAX_STRIDE) that brings the points within LOD_BUDGET, and the full picture in GPU-paced parts LOD_SETTLE_MS after the last
+        // draw request; an edit of a fully drawn plot holds it until the new one lands. 0 for LOD_MIN_POINTS turns it off. The
         // numbers are derived from section 2's measurements (20M points: 181 ms a frame in full, 22 ms at stride 8) and are
         // re-measured on the real GPU; a browser test lowers them to use a small store.
         LOD_MIN_POINTS: 4000000,

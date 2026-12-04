@@ -1,34 +1,25 @@
 /**
- * Gesture-time level of detail of a large plot (plotly-explore-083.md section 8, B4): while a drag or a wheel moves the view of a plot
- * of millions of points, the GPU draws every k-th point of each trace so the plot keeps up, says so, and draws all of them again once
- * the gesture has settled. Pure: the stride, the points kept, the words and the clock; the page's side is
- * panels/plot-utilities/gesture-lod-host.js.
+ * The level of detail of a large plot, in words (fork-perf-083 proposal B, the Plotly fork's annzarro/perf-083): above
+ * Config.LOD_MIN_POINTS a large 2D plot opens, drags, zooms and resizes with a preview of every k-th point and then draws the full
+ * picture in GPU-paced parts; a one-off edit of a fully drawn plot holds the old full picture until the new one lands (stale). The
+ * fork owns the draw, the stride and the clock (layout.lod) and reports each state (`plotly_lod`); the app owns the words. Pure: the
+ * layout.lod the app passes and what the strip and the badge say; the page's side is panels/plot-utilities/gesture-lod-host.js.
  */
 import { compactCount } from './coverage.js';
 
 /**
- * The stride of the preview: the smallest power of two, at least 2, that brings `n` points within `budget`, at most `max`; 0 (no preview)
- * when `n` is under `min` or `min` is 0 (an administrator's off switch). Fixed for the life of a drawing, from the point count only.
- * @param {number} n - the points drawn
- * @param {{min: number, budget: number, max: number}} limits
- * @returns {number}
+ * The layout.lod of a large 2D plot from Config (config.js LOD_*; the lead re-measures them on the real GPU), or null when the level of
+ * detail is off (LOD_MIN_POINTS 0, an administrator's switch). `edits` is 'hold' (an edit of a fully drawn plot keeps its old picture
+ * until the new one is drawn); a continuous control sets 'preview' while it is dragged.
+ * @param {Object} defaults - Config.DEFAULTS
+ * @returns {?{minpoints: number, budget: number, maxstride: number, settle: number, edits: string}}
  */
-export function lodStride(n, { min, budget, max }) {
-    if (!(min > 0) || !Number.isFinite(n) || n < min) return 0;
-    let k = 2;
-    while (k < max && n / k > budget) k *= 2;
-    return k;
-}
-
-/**
- * The indices of a chunk of `length` points that the preview draws: 0, k, 2k, ... so every trace with a point keeps one.
- * @returns {Uint32Array}
- */
-export function lodIndices(length, k) {
-    const m = Math.ceil(length / k);
-    const out = new Uint32Array(m);
-    for (let i = 0; i < m; i++) out[i] = i * k;
-    return out;
+export function lodLayout(defaults) {
+    const d = defaults || {};
+    const min = Number(d.LOD_MIN_POINTS) || 0;
+    if (!(min > 0)) return null;
+    return { minpoints: min, budget: Number(d.LOD_BUDGET) || 2500000, maxstride: Number(d.LOD_MAX_STRIDE) || 64,
+        settle: Number.isFinite(Number(d.LOD_SETTLE_MS)) ? Number(d.LOD_SETTLE_MS) : 150, edits: 'hold' };
 }
 
 /** 2nd, 4th, 8th, 16th, 32nd, 64th. */
@@ -39,47 +30,27 @@ function ordinal(k) {
 }
 
 /**
- * What the preview says, in the plot's own unit: the strip tag, its title, and the badge over the plot.
- * @param {number} k - the stride
- * @param {number} n - the points drawn
+ * What the plot says in a state of `plotly_lod`, in its own unit: the strip tag, its title and the badge over the plot; null when it
+ * says nothing (the full picture, or no level of detail). `total` is the visible points (hidden groups count for nothing).
+ * @param {{state: string, stride: number, total: number}} lod
  * @param {string} unit - 'cell' (the plot's own word)
- * @returns {{tag: string, title: string, badge: string}}
+ * @returns {?{tag: string, title: string, badge: ?string}}
  */
-export function lodWords(k, n, unit) {
-    const every = `every ${ordinal(k)} ${unit}`;
-    return {
-        tag: 'Preview while moving',
-        title: `While you pan or zoom, ${every} is drawn so the plot keeps up. All ${compactCount(n)} ${unit}s are drawn again as soon as you stop.`,
-        badge: `Preview: ${every}`
-    };
-}
-
-/**
- * The state machine `ready -> preview -> ready`. `gesture()` (a drag or wheel event) starts a preview if none is on and restarts the
- * settle timer; the timer, or `settle(reason)`, ends it with one `onSettle`.
- * @param {{settleMs: number, later: (fn: Function, ms: number) => *, cancel: (handle: *) => void,
- *   onPreview: () => void, onSettle: (reason: string) => void}} options
- */
-export function createLodClock({ settleMs, later, cancel, onPreview, onSettle }) {
-    let state = 'ready';
-    let timer = null;
-    const clear = () => { if (timer !== null) { cancel(timer); timer = null; } };
-    function settle(reason = 'idle') {
-        if (state !== 'preview') return;
-        clear();
-        state = 'ready';
-        onSettle(reason);
+export function lodWords({ state, stride, total }, unit) {
+    if (state === 'preview' && stride > 1) {
+        const every = `every ${ordinal(stride)} ${unit}`;
+        return {
+            tag: 'Drawing all points…',
+            title: `${every[0].toUpperCase()}${every.slice(1)} is shown while the plot opens, moves or is resized; all ${compactCount(total)} ${unit}s are drawn as soon as it is still.`,
+            badge: `Preview: ${every}`
+        };
     }
-    return {
-        get state() { return state; },
-        gesture() {
-            clear();
-            if (state === 'ready') {
-                state = 'preview';
-                onPreview();
-            }
-            timer = later(() => { timer = null; settle('idle'); }, settleMs);
-        },
-        settle
-    };
+    if (state === 'stale') {
+        return {
+            tag: 'Updating…',
+            title: `The last full picture stays on screen until all ${compactCount(total)} ${unit}s are drawn with the change.`,
+            badge: null
+        };
+    }
+    return null;
 }
