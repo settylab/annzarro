@@ -6,8 +6,8 @@ lowered to 100 (all 200 cells draw large) and at 1000 (a regular plot).
 1. A pan or zoom sends no positions to the GPU. WebGL uploads are counted at ``bufferData``/``bufferSubData``: a range
    relayout uploads nothing (before: every point, twice the bytes of its positions as float32 hi and lo, at every
    relayout). The canvas shows exactly what Plotly's own plot step draws at the same range.
-2. A large plot keeps no second copy of its drawn positions: the scene options hold none; the regular plot (hover)
-   keeps them.
+2. A large plot keeps no second copy of its drawn positions: the Plotly fork (annzarro/perf-a) makes no calc positions for its
+   Float32 traces and its scene options hold views of the traces' own arrays; the regular plot (hover) keeps Plotly's.
 3. A category hidden and shown again with the legend (as a user clicks) is drawn in the scene: nothing uploaded, and
    the canvas, the legend, the traces' state and the axes are what the restyle draws (the old path, the module turned
    off), after the click and after a pan that follows it.
@@ -165,16 +165,29 @@ def test_a_pan_or_zoom_sends_no_positions_to_the_gpu(page, server):
     assert _uploads(page) == after_data, "a range change after the data change uploaded GPU buffers"
 
 
+# A large plot's point traces in the scene (Plotly fork annzarro/perf-a): per point trace, whether the calc made no positions of
+# its own and whether its scene options hold views of the trace's own x and y (the same buffer range), not a copy
+VIEWS = """(sel) => { const g = document.querySelector(sel); const sc = g._fullLayout._plots.xy._scene;
+    const same = (v, a) => !!v && ArrayBuffer.isView(v) && v.buffer === a.buffer && v.byteOffset === a.byteOffset && v.length === a.length;
+    return g.calcdata.filter((cd) => cd[0].trace.meta === 'az-points').map((cd) => { const t = cd[0].t, tr = cd[0].trace;
+        const p = sc.markerOptions[t.index] && sc.markerOptions[t.index].positions;
+        return { noCalcPositions: t.positions === undefined, views: !!p && same(p.x, tr.x) && same(p.y, tr.y) }; }); }"""
+
+
 def test_a_large_plot_keeps_no_second_copy_of_its_positions(page, server):
+    """A large plot (Float32 x and y, no hover): the Plotly fork makes no calc positions for its point traces, and the scene
+    options hold views of the traces' own arrays, so nothing beside the plot's X and Y holds the positions (before the fork,
+    gl-scene.js gave Plotly's copies up once uploaded). The regular plot (hover, plain arrays) keeps Plotly's positions, and
+    they are the trace's numbers."""
     mode = server[0]
     _open(page, server)
+    if mode == "large":
+        got = page.evaluate(VIEWS, GD)
+        assert got and all(t["noCalcPositions"] and t["views"] for t in got), got
+        return
     held = page.evaluate("""(sel) => document.querySelector(sel)._fullLayout._plots.xy._scene.markerOptions
         .map(o => !!(o && o.positions))""", GD)
-    if mode == "large":
-        assert not any(held), "the large plot's scene options still hold the drawn positions"
-    else:
-        assert all(held), "the regular plot (hover) keeps them"
-    # what Plotly reads back from them is the same numbers, made again from the trace's x and y
+    assert all(held), "the regular plot (hover) keeps them"
     same = page.evaluate("""(sel) => document.querySelector(sel).calcdata.every((cd) => { const t = cd[0].t;
         if (!t || !t.x) return true; const p = t.positions;
         const same = (a, v) => Object.is(a, v === undefined ? NaN : v);
@@ -183,20 +196,24 @@ def test_a_large_plot_keeps_no_second_copy_of_its_positions(page, server):
 
 
 def test_a_recalc_builds_new_positions_and_the_large_plot_gives_them_up_again(page, server):
-    """A restyle that makes Plotly calculate again (a trace attribute with editType calc) builds fresh options with positions; the
-    plot step that follows drops them again in a large plot, and a regular plot (hover) keeps its own."""
+    """A restyle that makes Plotly calculate again (a trace attribute with editType calc): a large plot's point traces still have
+    no calc positions and their scene options views of the traces' own arrays (nothing uploaded again: the fork knows the buffer
+    range); a regular plot (hover) builds fresh options with positions and keeps them."""
     mode = server[0]
     _open(page, server)
     held = """(sel) => document.querySelector(sel)._fullLayout._plots.xy._scene.markerOptions.map(o => !!(o && o.positions))"""
+    page.evaluate("() => { window.__glBytes = 0; }")
     page.evaluate("""(sel) => { const g = document.querySelector(sel); return window.Plotly.restyle(g, { 'marker.opacity': 0.5 }); }""", GD)
     until(page, "(sel) => document.querySelector(sel).data.every((t) => t.meta === 'az-legend' || !t.marker || t.marker.opacity === 0.5)", GD)
     until(page, "(sel) => { const sc = document.querySelector(sel)._fullLayout._plots.xy._scene; return !!sc && !sc.dirty; }", GD)
-    after = page.evaluate(held, GD)
     if mode == "large":
-        assert not any(after), "a recalc's new positions were not given up again after the draw"
-    else:
-        assert all(after)
-    # and the plot still reads as before: hover and the point index see the same cells
+        got = page.evaluate(VIEWS, GD)
+        assert got and all(t["noCalcPositions"] and t["views"] for t in got), got
+        n = page.evaluate("(sel) => document.querySelector(sel).data.reduce((s, t) => s + (t.meta === 'az-points' ? t.x.length : 0), 0)", GD)
+        assert _uploads(page) < 8 * n, f"the recalc uploaded {_uploads(page)} B; the positions are {8 * n} B"
+        return
+    assert all(page.evaluate(held, GD))
+    # and the plot still reads as before: hover sees the same cells
     assert page.evaluate("""(sel) => document.querySelector(sel).calcdata.every((cd) => { const t = cd[0].t; return !t || !t.x || t.positions.length === 2 * t.x.length; })""", GD)
 
 

@@ -18,15 +18,22 @@
  *    arrays and are uploaded as before; so are the ones setGlPoint
  *    (gl-markers.js) gives. Only `update` calls with one array of options
  *    (the form Plotly uses) are filtered; any other form forgets what was
- *    sent, so the next one uploads.
+ *    sent, so the next one uploads. A trace whose x and y are Float32Arrays
+ *    (large-plot mode) has no calc positions in the Plotly fork
+ *    (annzarro/perf-a): its scene options hold views of the trace's own
+ *    arrays, which regl-scatter2d knows by their buffer range and uploads
+ *    once; this filter changes nothing for them. It still saves the uploads
+ *    of a regular plot, whose x and y are plain arrays.
  *
- * 2. Graphs without hover (large-plot mode): once drawn, Plotly's calc
- *    positions (16 B a point) and point ids (4 B) are not kept. Plotly reads
- *    them again only to fill (no AnnZarro trace fills), to hover (none in
- *    this mode) and to select (no AnnZarro plot selects: utils/plot-theme.js
- *    MODEBAR_REMOVE); in case one ever does, they are rebuilt from the
- *    trace's own x and y the moment they are read, and the scene options
- *    get them back before a plot step that selects.
+ * 2. Graphs without hover: once drawn, Plotly's calc positions (16 B a
+ *    point) and point ids (4 B) are not kept. Plotly reads them again only
+ *    to fill (no AnnZarro trace fills), to hover (none without hover) and to
+ *    select (no AnnZarro plot selects: utils/plot-theme.js MODEBAR_REMOVE);
+ *    in case one ever does, they are rebuilt from the trace's own x and y the
+ *    moment they are read, and the scene options get them back before a plot
+ *    step that selects. Since the fork, a large plot (Float32 x and y) has no
+ *    calc positions to give up: this is for a regular plot with Show hover
+ *    info off, whose traces are plain arrays.
  *
  * 3. A preview draw for a gesture (utils/gesture-lod.js, plotly-explore-083.md section 8): while a stride is set (`glPreview`), the
  *    scene's draw gives regl-scatter2d every k-th point of each visible trace (its own draw-with-indices form, the typed arrays

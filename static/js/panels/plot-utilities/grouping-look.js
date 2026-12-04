@@ -61,8 +61,9 @@ function tracesOf(data) {
  * (plot-make-helper.js processCategories). The point traces keep the places they have among the figure's traces, and so do the
  * proxies; only which group stands in which place changes. No point is touched: Plotly moves the traces.
  */
-function moveToDrawOrder(gd, byId, ids, rank, Plotly) {
-    for (const kind of ['points', 'proxy']) {
+function moveToDrawOrder(gd, byId, ids, rank, Plotly, large = false) {
+    // a large plot's legend entries draw no point (the legend lists them by legendrank): only its point traces move
+    for (const kind of large ? ['points'] : ['points', 'proxy']) {
         const slots = [];
         ids.forEach((id, i) => { const own = byId.get(id); if (own) for (const at of own[kind]) slots.push([at, i]); });
         const places = slots.map(([at]) => at).sort((a, b) => a - b);
@@ -77,13 +78,6 @@ function moveToDrawOrder(gd, byId, ids, rank, Plotly) {
 }
 
 /**
- * Whether a large plot is drawn again after a reorder, for its drawing order (the grouping's top group drawn on top, operator
- * 0.8.2). Its legend takes the order in place at once either way. true: the drawing order follows in a full draw (lead,
- * 2026-12-02, option 1); false: it follows at the plot's next full draw (option 2, asked of the operator).
- */
-export const LARGE_REORDER_REDRAWS = true;
-
-/**
  * Bring the figure to `after`. Nothing is touched unless every change can be made (checked first).
  * @param {Object} gd - the graph div: `data` is what is drawn
  * @param {Object} before - `lookOf` of what it was drawn from
@@ -96,9 +90,9 @@ export function applyGroupingLook(gd, before, after, Plotly, { large = false } =
     // other groups, a group turned off or on (its cells are left out of the points), the title (the legend's and an axis') and
     // past one trace a group (color groups: a group's own color and name are not drawn): drawn again
     if (!diff || diff.off || diff.title || !gd || !Array.isArray(gd.data) || before.ids.length > GROUP_COLOURS) return false;
-    // a large plot (large-plot.js): each group's points in chunks of under 100,000, a legend entry of its own, no hover text, its
-    // names as given. Its traces are not moved on a reorder: a move costs Plotly a calc of every point (as much as a full draw),
-    // so the legend takes the new order here and the drawing order follows with a draw (LARGE_REORDER_REDRAWS)
+    // a large plot (large-plot.js): each group's points one trace, a view of the plot's one X and Y, a legend entry of its own, no
+    // hover text, its names as given. A reorder moves its traces as in the regular plot: the Plotly fork (annzarro/perf-a) keeps
+    // no calc positions for them and knows each by its buffer range, so the move uploads nothing and calculates no point
     const shown = (name) => (large ? String(name) : plotlyText(name));
     const byId = tracesOf(gd.data);
     const names = []; const colours = []; const ranks = []; const templates = [];
@@ -146,7 +140,7 @@ export function applyGroupingLook(gd, before, after, Plotly, { large = false } =
     // single colours go to the regl scene where they can (utils/gl-scene.js): a restyle recomputes every trace
     if (!colours.length || !setGlColors(gd, colours.map(([at]) => at), colours.map(([, v]) => v))) restyle('marker.color', colours);
     restyle('legendrank', ranks);
-    if (diff.rank && !large) moveToDrawOrder(gd, byId, before.ids, after.rank, Plotly);
+    if (diff.rank) moveToDrawOrder(gd, byId, before.ids, after.rank, Plotly, large);
     return true;
 }
 

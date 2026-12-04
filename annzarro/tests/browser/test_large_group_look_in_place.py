@@ -24,6 +24,7 @@ else:
 from annzarro.tests.browser import waits  # noqa: E402
 from annzarro.tests.browser.test_cell_group_plots import C, GA, P, TYPES, _grouping, _open, _plot, _wait_legend, by  # noqa: E402
 from annzarro.tests.browser.test_large_group_colour import large_served  # noqa: E402,F401  (the fixture)
+from annzarro.tests.browser.test_gl_scene import COUNT_UPLOADS  # noqa: E402
 from annzarro.tests.browser.test_memory_guard import until  # noqa: E402
 
 NK = ["c:NK cell"]
@@ -83,7 +84,8 @@ def _update(page, patch):
 def _fresh(page, served, **grouping):
     page.goto("about:blank")
     labels = {e["name"]: e.get("label", e["name"]) for e in grouping.get("groupOverrides", [])}
-    _open_large(page, served, names=[labels.get(n, n) for n in TYPES], **grouping)
+    off = {e["name"] for e in grouping.get("groupOverrides", []) if e.get("off")}
+    _open_large(page, served, names=[labels.get(n, n) for n in TYPES if n not in off], **grouping)
     return page.evaluate(SIG_JS, C)
 
 
@@ -139,42 +141,50 @@ def test_a_look_change_while_a_large_draw_is_in_flight_ends_in_one_draw(page, la
     draws = _draws(page)
     # the next draw is held after it has read its series (large-plot.js __annzarroHoldLargeDraw)
     page.evaluate("() => { window.__annzarroLargeDrawsHeld = 0; window.__annzarroHoldLargeDraw = new Promise((r) => { window.__releaseLargeDraw = r; }); }")
-    # a reorder draws the plot again (its groups' drawing order follows the grouping's order) ...
+    # a reorder (in place since perf-a: no draw) and a group turned off, which draws the plot again (its cells are left out) ...
     _update(page, {"order": {"by": "name", "reverse": True}})
+    off = {"name": "B cell", "key": ["c:B cell"], "off": True}
+    _update(page, {"groupOverrides": [off]})
     until(page, "() => window.__annzarroLargeDrawsHeld === 1", None)
     # ... and while that draw is in flight, with the old names read, a rename
-    _update(page, {"groupOverrides": [{"name": "NK cell", "key": NK, "label": "Natural killer"}]})
+    _update(page, {"groupOverrides": [off, {"name": "NK cell", "key": NK, "label": "Natural killer"}]})
     page.evaluate("() => { const r = window.__releaseLargeDraw; window.__annzarroHoldLargeDraw = null; r(); }")
     until(page, "(t) => document.querySelector(t + ' .js-plotly-plot').data.some((d) => d.name === 'Natural killer')", C, timeout=60)
     waits.expect_stays(lambda: _draws(page) == draws + 1, "one completed draw, showing the last look", page=page, seconds=1.5)
     live = page.evaluate(SIG_JS, C)
+    assert not any(t[0] == "B cell" for t in live), "the group turned off is not drawn"
     assert _fresh(page, large_served, order={"by": "name", "reverse": True},
-                  groupOverrides=[{"name": "NK cell", "key": NK, "label": "Natural killer"}]) == live
+                  groupOverrides=[off, {"name": "NK cell", "key": NK, "label": "Natural killer"}]) == live
 
 
 LEGEND_ORDER = """(t) => { const gd = document.querySelector(t + ' .js-plotly-plot');
     return gd.data.filter((d) => d.showlegend !== false && d.legendgroup && d.legendrank < 1000).sort((a, b) => a.legendrank - b.legendrank).map((d) => d.name); }"""
 
 
-def test_a_reorder_shows_in_the_legend_at_once_and_the_drawing_order_follows_in_one_draw(page, large_served):
-    """Option 1 (lead, 2026-12-02; grouping-look.js LARGE_REORDER_REDRAWS): moving a large plot's traces costs Plotly as much as a
-    draw, so the legend takes the order in place, and one full draw puts the grouping's top group on top."""
+def test_a_reorder_moves_the_traces_in_place_with_no_draw_and_no_positions_uploaded(page, large_served):
+    """A reorder of a large plot is done in place, as in the regular plot: the legend takes the new order and the point traces
+    move (Plotly.moveTraces), so the grouping's top group is drawn on top, with no full draw. The Plotly fork (annzarro/perf-a)
+    keeps no calc positions for the plot's Float32 traces and knows them by their buffer range: the move uploads no positions.
+    Before (0.8.3 until perf-a, LARGE_REORDER_REDRAWS) the order took one full draw."""
+    page.add_init_script(f"({COUNT_UPLOADS})()")
     _open_large(page, large_served, order={"by": "name"})
     assert page.evaluate(LEGEND_ORDER, C) == sorted(TYPES)
+    until(page, "(t) => { const sc = document.querySelector(t + ' .js-plotly-plot')._fullLayout._plots.xy._scene; return !!sc && !sc.dirty; }", C)
     draws = _draws(page)
-    page.evaluate("() => { window.__annzarroLargeDrawsHeld = 0; window.__annzarroHoldLargeDraw = new Promise((r) => { window.__releaseLargeDraw = r; }); }")
+    _mark(page)
+    page.evaluate("() => { window.__glBytes = 0; }")
     _update(page, {"order": {"by": "name", "reverse": True}})
-    until(page, "() => window.__annzarroLargeDrawsHeld === 1", None)
-    # the draw is held: the legend already lists the new order, on the figure drawn before
-    assert page.evaluate(LEGEND_ORDER, C) == sorted(TYPES, reverse=True)
-    assert _draws(page) == draws
-    page.evaluate("() => { const r = window.__releaseLargeDraw; window.__annzarroHoldLargeDraw = null; r(); }")
-    until(page, "([n]) => window.__largeDraws === n", [draws + 1])
-    waits.expect_stays(lambda: _draws(page) == draws + 1, "one full draw, for the drawing order", page=page, seconds=1.0)
-    points = page.evaluate("(t) => document.querySelector(t + ' .js-plotly-plot').data.filter((d) => d.showlegend === false && d.legendgroup && d.name !== 'Not in any group').map((d) => d.name)", C)
-    assert points[-1] == sorted(TYPES, reverse=True)[0], "the grouping's top group is drawn last (on top)"
+    until(page, "([t, want]) => JSON.stringify((%s)(t)) === JSON.stringify(want)" % LEGEND_ORDER, [C, sorted(TYPES, reverse=True)])
+    points = "(t) => document.querySelector(t + ' .js-plotly-plot').data.filter((d) => d.showlegend === false && d.legendgroup && d.name !== 'Not in any group').map((d) => d.name)"
+    until(page, "([t, top]) => { const p = (%s)(t); return p[p.length - 1] === top; }" % points, [C, sorted(TYPES, reverse=True)[0]])
+    waits.expect_stays(lambda: _draws(page) == draws, "no full draw for a reorder", page=page, seconds=1.0)
+    assert _kept(page), "the graph and every point array were kept"
+    uploaded = page.evaluate("() => window.__glBytes")
+    n = page.evaluate("(t) => document.querySelector(t + ' .js-plotly-plot').data.reduce((s, d) => s + (d.showlegend === false ? (d.x || []).length : 0), 0)", C)
+    assert uploaded < 8 * n, f"the reorder uploaded {uploaded} B; the positions are {8 * n} B"
     live = page.evaluate(SIG_JS, C)
-    assert _fresh(page, large_served, order={"by": "name", "reverse": True}) == live
+    fresh = _fresh(page, large_served, order={"by": "name", "reverse": True})
+    assert fresh == live, (fresh, live)
 
 
 def test_opening_a_large_plot_coloured_by_a_grouping_draws_once_in_its_colours(page, large_served):
