@@ -265,13 +265,15 @@ test('publication: Arial, a colour bar of three ticks and 40% of the height', ()
 
 test('export: twice the size unless a panel says otherwise', () => {
     assert.deepEqual(EXPORT_DEFAULTS, { width: 1200, height: 800, scale: 2 });
-    assert.deepEqual(exportOptions({}), { width: 1200, height: 800, scale: 2 });
-    assert.deepEqual(exportOptions(undefined), { width: 1200, height: 800, scale: 2 });
-    assert.deepEqual(exportOptions({ scaleExport: true }), { width: 1200, height: 800, scale: 2 });
+    assert.deepEqual(exportOptions({}), { width: 1200, height: 800, scale: 2, transparent: true });
+    assert.deepEqual(exportOptions(undefined), { width: 1200, height: 800, scale: 2, transparent: true });
+    assert.deepEqual(exportOptions({ scaleExport: true }), { width: 1200, height: 800, scale: 2, transparent: true });
+    // transparent unless the panel says false (Transparent background is on by default)
+    assert.deepEqual(exportOptions({ exportTransparent: false }), { width: 1200, height: 800, scale: 2 });
     // saved with it off, a panel keeps its pixel size
-    assert.deepEqual(exportOptions({ scaleExport: false }), { width: 1200, height: 800, scale: 1 });
+    assert.deepEqual(exportOptions({ scaleExport: false }), { width: 1200, height: 800, scale: 1, transparent: true });
     // the size the user set is kept as set
-    assert.deepEqual(exportOptions({ exportWidth: 1000, exportHeight: 1000 }), { width: 1000, height: 1000, scale: 2 });
+    assert.deepEqual(exportOptions({ exportWidth: 1000, exportHeight: 1000 }), { width: 1000, height: 1000, scale: 2, transparent: true });
 });
 
 // Operator, 2026-11-30: "The presets should just be a set of options that are all reachable through the plot options." Bare once also set a

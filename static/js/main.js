@@ -2509,7 +2509,7 @@ const App = (function() {
             const panel = PanelManager.getPanel(id);
             const settings = (panel && panel.getConfig && panel.getConfig()) || {};
             const own = typeof gd.__exportOptions === 'function' ? gd.__exportOptions() : null;
-            return exportImageData(gd, 'full', { format, ...exportOptions(settings), transparent: settings.exportTransparent === true || !!(own && own.transparent) });
+            return exportImageData(gd, 'full', { format, ...exportOptions(settings), transparent: settings.exportTransparent !== false || !!(own && own.transparent) });
         };
     }
 

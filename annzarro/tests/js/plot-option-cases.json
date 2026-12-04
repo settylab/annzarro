@@ -438,7 +438,7 @@
   },
   {
    "key": "exportTransparent",
-   "value": true,
+   "value": false,
    "panel": "a",
    "render": false
   },

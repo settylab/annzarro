@@ -73,35 +73,39 @@ const { exportSettings } = await import('../../../static/js/panels/plot-utilitie
 const { fieldOf, writeField, readField, resolveStyle } = await import('./helpers/plot-figures.mjs');
 await import('../../../static/js/panels/plot-utilities/aesthetics-kinds.js');
 
-test('exportOptions and exportSettings carry transparent: only an explicit true is on; otherwise the key is not there', () => {
-    assert.equal(exportOptions({ exportTransparent: true }).transparent, true);
-    for (const off of [{}, { exportTransparent: false }, { exportTransparent: 'yes' }, null, undefined]) assert.equal('transparent' in exportOptions(off), false, JSON.stringify(off));
-    assert.equal(exportSettings({ exportTransparent: true }).exportTransparent, true);
-    assert.equal(exportSettings({}).exportTransparent, false);
+test('exportOptions and exportSettings carry transparent: on unless the panel says false', () => {
+    for (const on of [{}, { exportTransparent: true }, { exportTransparent: 'yes' }, null, undefined]) {
+        assert.equal(exportOptions(on).transparent, true, JSON.stringify(on));
+    }
+    assert.equal('transparent' in exportOptions({ exportTransparent: false }), false);
+    assert.equal(exportSettings({ exportTransparent: false }).exportTransparent, false);
+    assert.equal(exportSettings({}).exportTransparent, true);
     // the other options are as they were
-    assert.deepEqual(exportOptions({}), { width: 1200, height: 800, scale: 2 });
+    assert.deepEqual(exportOptions({ exportTransparent: false }), { width: 1200, height: 800, scale: 2 });
 });
 
 test('the option travels with the look and a preset leaves it alone', () => {
     assert.ok(STYLE_KEYS.includes('exportTransparent'));
-    const settings = { exportTransparent: true, showGrid: true };
+    const settings = { exportTransparent: false, showGrid: true };
     applyPreset(settings, 'publication', pickStyle({}));
-    assert.equal(settings.exportTransparent, true);
+    assert.equal(settings.exportTransparent, false);
 });
 
 for (const kind of ['cell-plot', 'gene-plot', 'cell-gene', 'cell-count']) {
-    test(`${kind}: Transparent background is an Export check box, off by default, stored only when ticked`, () => {
+    test(`${kind}: Transparent background is an Export check box, on by default, stored only when unticked`, () => {
         const field = fieldOf(kind, 'exportTransparent');
         assert.ok(field, 'the field exists');
         assert.equal(field.section, 'export');
         assert.equal(field.type, 'check');
         assert.equal(field.label, 'Transparent background');
         assert.equal(field.help, 'For PNG, WebP and SVG. JPEG has no transparency.');
-        const on = writeField({}, field, true, kind);
-        assert.equal(readField(on, field, kind), true);
-        assert.equal(resolveStyle(on, kind).exportTransparent, true);
-        const off = writeField(on, field, false, kind);
-        assert.equal(JSON.stringify(off), '{}', 'unticked: nothing stored, no key left over');
-        assert.equal(JSON.stringify(writeField({}, field, false, kind)), '{}');
+        assert.equal(readField({}, field, kind), true, 'an untouched panel reads on');
+        assert.equal(resolveStyle({}, kind).exportTransparent !== false, true);
+        const off = writeField({}, field, false, kind);
+        assert.equal(readField(off, field, kind), false);
+        assert.equal(resolveStyle(off, kind).exportTransparent, false, 'an explicit off is kept');
+        const on = writeField(off, field, true, kind);
+        assert.equal(JSON.stringify(on), '{}', 'ticked again: nothing stored, no key left over');
+        assert.equal(JSON.stringify(writeField({}, field, true, kind)), '{}');
     });
 }

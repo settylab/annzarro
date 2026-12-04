@@ -1,7 +1,7 @@
 """A transparent export through ``annzarro export`` (design-next/transparent-export.md, test 6).
 
-A panel set whose first plot has Transparent background ticked: ``annzarro export`` makes its PNG with clear corners and its recipe says so
-(``export.transparent``); the second plot has no such setting, is opaque and its recipe has no such key; and ``--from`` the transparent figure
+A panel set whose first plot never set Transparent background (on by default): ``annzarro export`` makes its PNG with clear corners and its recipe says so
+(``export.transparent``); the second plot has it set off, is opaque and its recipe has no such key; and ``--from`` the transparent figure
 makes a transparent figure again. Run as a user runs it: a fresh server process and a fresh headless Chromium.
 
 Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWSER=1 (set in CI).
@@ -24,7 +24,8 @@ from annzarro.export import read_recipe
 from annzarro.tests.integration.test_export_reproducible import FIXTURE, PANEL_SET, REPO, _export, _files  # noqa: F401
 
 PANEL_SET = copy.deepcopy(PANEL_SET)
-PANEL_SET["view"]["layout"]["panelConfigs"]["cell-plot-1"]["exportTransparent"] = True
+# plot 1 never set the option (on by default); plot 2 set it off
+PANEL_SET["view"]["layout"]["panelConfigs"]["cell-plot-2"]["exportTransparent"] = False
 
 
 @pytest.fixture(scope="module")
@@ -55,13 +56,13 @@ def _corners(path):
     return [im.getpixel(p)[3] for p in ((0, 0), (w - 1, 0), (0, h - 1), (w - 1, h - 1))]
 
 
-def test_the_ticked_plot_is_transparent_and_the_other_is_opaque(made):
+def test_the_unset_plot_is_transparent_and_the_one_set_off_is_opaque(made):
     one, two = made["png"]
     assert _corners(one) == [0, 0, 0, 0]
     assert _corners(two) == [255, 255, 255, 255]
 
 
-def test_the_ticked_svg_has_no_background_rect(made):
+def test_the_unset_svg_has_no_background_rect(made):
     one, two = made["svg"]
     assert b'<rect class="bg"' not in one.read_bytes() and b"fill-opacity" not in one.read_bytes().split(b"<defs", 1)[0]
     assert b'<rect' in two.read_bytes()
