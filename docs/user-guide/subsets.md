@@ -383,6 +383,15 @@ In large-plot mode:
   clicked the item list says "Click a cell first". A matrix stored by column (csc) is read by looking at all its stored entries and
   is refused when that is too many (`limits.obsp_row_scan_max_entries`); a dense matrix is refused when one row is more than the
   server reads (`server.max_read_mb`). Rewrite either as a row-compressed (csr) matrix.
+- **A preview first, then every point.** From about four million points (`LOD_MIN_POINTS`) the plot
+  opens, pans, zooms and resizes with a thinned preview, every 2nd to 64th cell (to about 2.5 million
+  points), says "Preview: every Nth cell" over the plot and "Drawing all points…" in its status strip,
+  and then draws every point in parts the graphics card can keep up with, so the page stays responsive.
+  A change to a plot that is fully drawn (a colour, a name, the order of the groups, a group hidden)
+  keeps the last full picture on screen, with "Updating…" in the strip, until the new one is drawn: it
+  never shows a thinner picture. While you drag the point size or opacity slider the plot previews
+  at once and draws every point when you let go. Hidden groups count for nothing: the preview thins
+  only the points shown. An export, a copy or a camera click always draws the plot in full first.
 - **Categories are drawn as in the regular plot.** Each category is drawn whole, in the order of the
   legend, its top entry last, so where categories overlap the category listed first lies on top,
   in both modes.
