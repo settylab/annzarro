@@ -41,9 +41,6 @@ def _link_hover(root, store, on):
     return f"{root}/?dataset_path={urllib.parse.quote(store, safe='/')}#view={payload}"
 
 
-PRESS_MS = 70
-
-
 def _drawn_pixels(page):
     """Page coordinates of pixels inside a drawn point: the canvas's non-background pixels with the same colour to
     their left and right (a point's body, not its anti-aliased edge)."""
@@ -85,11 +82,12 @@ def test_a_click_on_a_3d_point_with_hover_info_off_fires_plotly_click_and_no_plo
                 page.mouse.move(x - 30, y - 30)
                 page.mouse.move(x, y, steps=6)      # the pointer moves over points: no hover without a button
                 page.mouse.down()
-                page.wait_for_timeout(PRESS_MS)       # a person's click: the button is down for a moment
                 page.mouse.up()
-                page.wait_for_timeout(300)
-                if page.evaluate("() => window.__ev.click.length"):
+                try:                                  # a press that missed every point emits no click: try the next spot
+                    page.wait_for_function("() => window.__ev.click.length > 0", timeout=1500)
                     break
+                except playwright.TimeoutError:
+                    continue
             assert page.evaluate("() => window.__ev.click.length"), "no press on a drawn point emitted plotly_click"
             ev = page.evaluate("() => window.__ev")
             print("EVENT ORDER", "hover-on" if on else "hover-off", ev["order"], "hover events", ev["hover"])
