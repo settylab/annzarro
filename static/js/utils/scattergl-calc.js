@@ -22,14 +22,16 @@
  *    Plotly does for single-colour traces. Changing the opacity in the
  *    scene (gl-markers.js) then means the same for both kinds of trace.
  *
- * 2. Positions off the JS heap (graphs without hover: large-plot mode).
- *    calc keeps each trace's positions as a plain Array of doubles (16 B a
- *    point) and, below 100,000 points, point ids as a plain Array (4 B):
- *    20.1 B a point of V8 heap in a 10M-point large plot, 3.5 GB at 175M,
- *    and at 200M the tab died of a V8 out-of-memory (its heap is capped
- *    near 4 GB whatever the machine has). Here they become a Float64Array
- *    and a Uint32Array, the same numbers in ArrayBuffers, which live outside
- *    that heap.
+ * 2. Positions off the JS heap (graphs without hover). calc keeps each
+ *    trace's positions as a plain Array of doubles (16 B a point) and, below
+ *    100,000 points, point ids as a plain Array (4 B): 20.1 B a point of V8
+ *    heap in a 10M-point large plot, 3.5 GB at 175M, and at 200M the tab died
+ *    of a V8 out-of-memory (its heap is capped near 4 GB whatever the machine
+ *    has). Here they become a Float64Array and a Uint32Array, the same
+ *    numbers in ArrayBuffers, which live outside that heap. Since the Plotly
+ *    fork's annzarro/perf-a, a trace with Float32 x and y (every large-plot
+ *    trace) has no calc positions at all; this is left for a regular plot
+ *    with Show hover info off, whose traces are plain arrays.
  *
  * It relies on Plotly's scattergl internals (vendored Plotly 2.35.3): the
  * calc step's stash and scene options. A trace it cannot handle goes

@@ -34,7 +34,7 @@ const rgb = (c) => {
 const EDGE = { light: 'rgba(0, 0, 0, 1)', dark: 'rgba(255, 255, 255, 1)' };
 const TODAY = (p, name = 'light') => ({ size: p * 5, color: NO_FILL, opacity: 1,
                                         line: { color: EDGE[name], width: 2 }, showscale: false });
-const TODAY_RING = (p) => ({ size: p * 5, symbol: 'circle-open', color: 'rgba(255, 0, 0, 1)',
+const TODAY_RING = (p) => ({ size: p * 5, color: NO_FILL,
                              line: { color: 'rgba(255, 0, 0, 1)', width: 2 }, showscale: false });
 
 const sameMarker = (got, want) => {
@@ -80,7 +80,8 @@ test('the panel values replace the defaults', () => {
     assert.deepEqual(focusRestyle(s), { 'marker.size': 14, 'marker.color': '#00ff00', 'marker.opacity': 0.4,
                                         'marker.line.color': '#ffffff', 'marker.line.width': 0 });
     const ring = focusMarker(s, true);
-    assert.equal(ring.color, '#00ff00');
+    assert.equal(ring.color, NO_FILL);               // hollow, in 2D and 3D alike (no open-circle symbol)
+    assert.equal(ring.symbol, undefined);
     assert.equal(ring.line.color, '#00ff00');        // the ring is stroked in the fill colour
     assert.equal(ring.line.width, 1);                // never invisible
     assert.deepEqual(focusShapeStyle(s), { r: 7, opacity: 0.4, fillcolor: '#00ff00', line: { color: '#ffffff', width: 0 } });
@@ -194,15 +195,16 @@ test('the ring of a cell outside the subset looks the same with or without a fil
     assert.deepEqual(focusMarker({ ...s, focusedNoFill: true }, true), focusMarker(s, true));
 });
 
-test('a 3D marker draws no edge, so no fill is the open-circle symbol in the edge colour', () => {
+test('a 3D marker is drawn as in 2D (the disc-edge build draws its edge): no fill is a transparent fill inside the edge', () => {
     const s = { pointSize: 4, focusedScale: 2, focusedColor: '#00ff00', focusedEdgeColor: '#0000ff', focusedEdgeWidth: 0, focusedNoFill: true };
-    assert.deepEqual(focusMarker(s, false, true), { size: 8, symbol: 'circle-open', color: '#0000ff', opacity: 1,
-                                                    line: { color: '#0000ff', width: 1 }, showscale: false });
-    assert.equal(focusRestyle(s, false, true)['marker.symbol'], 'circle-open');
-    // filled again: the plain symbol goes back; a 2D restyle never names the symbol
+    assert.deepEqual(focusMarker(s), { size: 8, color: NO_FILL, opacity: 1, line: { color: '#0000ff', width: 1 }, showscale: false });
+    // a 3D restyle names the plain symbol, also over the open-circle symbol No fill was in 3D before
+    assert.equal(focusRestyle(s, false, true)['marker.symbol'], 'circle');
+    assert.equal(focusRestyle(s, false, true)['marker.color'], NO_FILL);
+    assert.equal(focusRestyle(s, false, true)['marker.line.width'], 1);
     const filled = { ...s, focusedNoFill: false };
     assert.equal(focusRestyle(filled, false, true)['marker.symbol'], 'circle');
-    assert.equal(focusMarker(filled, false, true).symbol, undefined);
-    assert.equal('marker.symbol' in focusRestyle(s), false);
-    assert.deepEqual(focusMarker({ ...s, focusedNoFill: true }, true, true), focusMarker(s, true));   // the ring is as it was
+    assert.equal(focusMarker(filled).symbol, undefined);
+    assert.equal('marker.symbol' in focusRestyle(s), false);   // a 2D restyle never names the symbol
+    assert.deepEqual(focusMarker({ ...s, focusedNoFill: true }, true), focusMarker(s, true));   // the ring is as it was
 });

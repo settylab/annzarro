@@ -33,8 +33,9 @@ http://<server>/?dataset_path=<path on the server>#view=z1.<compressed view>
 ```
 
 - `dataset_path` (query) is the dataset: its name in the server's data directory, such as
-  `bm_aging_annzarro.zarr`, when it is inside it (links made before v0.4.1 hold the absolute path), an
-  absolute path for a store outside it, or a remote URL ({doc}`remote-datasets`). A name relative
+  `bm_aging_annzarro.zarr`, when it is inside it (links made before v0.4.1 hold the absolute path), the
+  store's file name for a store outside it (the link you copy holds no directory of your computer; the address bar
+  keeps the whole path), or a remote URL ({doc}`remote-datasets`). A name relative
   to the data directory works on any server that has that store there (the tutorials' links are
   written this way, {ref}`tut-start-links`).
 - `#view=` (fragment) holds the view: the focused cell, focused gene and taxonomy, the cell subset
@@ -82,7 +83,7 @@ copied, and still opens when it arrives whole; a panel set ({doc}`panel-sets`) h
 
 ## Open a link
 
-Paste the link into the address bar of a browser that can reach the server (and log in if the server
+There are two ways: the address bar, and **Open link…** in the app ({ref}`open-link-in-app`). Paste the link into the address bar of a browser that can reach the server (and log in if the server
 asks). Links work the same when the server runs under a path prefix behind a proxy (for example
 `https://lab.example.org/annzarro/?dataset_path=…`). AnnZarro opens the dataset, applies the focus and rebuilds the layout. A link takes
 precedence over the panels autosaved in that browser. Opening a second link in the same tab
@@ -127,3 +128,37 @@ Copying a link sends nothing. Opening one costs the same requests as building th
 the dataset structure, the cell and gene names, then one vector per axis and colour of every
 panel.
 ```
+
+(open-link-in-app)=
+### Open a link in the app
+
+**Open link…**, beside Share Link, takes a link from any AnnZarro server or app and opens it here. In the desktop app
+it is also **File ▸ Open Link…** (Cmd+L on a Mac, Ctrl+L elsewhere); **Paste link** in the Load Panel Set dialog opens the same
+box. Paste the link into the field. As soon as AnnZarro can read it, one line says what it would open, for example:
+
+```text
+bm_aging_annzarro.zarr · 4 open, 0 closed · saved with AnnZarro 0.8.2 · from lab.example.org
+On this server.
+```
+
+**Show details** under it draws the card a panel set has in the Load Panel Set dialog, from the link's view: the dataset and whether it is
+here, the panels as a strip of icons (a click on one lists the panels, closed ones included), and where the link came from.
+The line above it reads the same way (dataset, open and closed panels, version, server). That line is the confirmation: **Open** replaces the view you have, in the page, without asking again, and **Back** returns to
+the view you had (panels, settings and dataset). A notice says where the link came from.
+
+- Only the dataset and the view of the link are used. Its server address (scheme, host, port, and a proxy's path such as
+  `/annzarro/`) belongs to the sender and is ignored; the link opens on the server or app you are in. A link made in the
+  desktop app has the address `http://127.0.0.1:<port>/…`: it opens in any other app or server through Open link…, but it does not
+  load in a browser on another computer, because that address is local.
+- The field also takes the end of a link (`?dataset_path=…#view=…`, or just `#view=…`) and a panel set's text, which
+  shows the same Load card as an uploaded file. Quotes, angle brackets and the line breaks a mail program adds are removed.
+- The store is found as it is for any link: by its name in the data directory, then by its fingerprint, and a store you
+  opened from outside the data directory is found again among your Recent datasets when its fingerprint matches. If it
+  is not here, the layout opens without data and you choose a dataset ({doc}`reproducing`).
+- A link of a newer view format says "This link needs a newer AnnZarro"; a link saved by a newer version of the same format opens, and the
+  notice says that settings this version does not know are ignored. A link that opens more than 24 panels lists them closed,
+  as a panel set does.
+- **Paste outside a field**: a link pasted anywhere but a text box or a dialog shows a notice, "Link on the clipboard", with
+  **Open** and **Dismiss**; it never opens by itself.
+
+The server address is read as text; nothing is requested from it.

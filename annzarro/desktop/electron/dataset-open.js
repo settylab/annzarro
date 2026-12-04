@@ -139,6 +139,21 @@ function createDatasetOpener(deps) {
         }
     }
 
+    /** Ask the page to show its Open link dialog (File > Open Link...). Resolves to whether the page had one to show. */
+    async function openLinkDialog() {
+        const win = getWindow();
+        if (!win || win.isDestroyed()) return false;
+        try {
+            return await win.webContents.executeJavaScript(`(() => {
+                if (!(window.annzarro && window.annzarro.openLink)) return false;
+                window.annzarro.openLink();
+                return true;
+            })()`);
+        } catch (err) {
+            return false;
+        }
+    }
+
     /** Say something to the user: a toast in the page if it has window.annzarro.notify, else a message box. */
     async function tell(message) {
         const win = getWindow();
@@ -234,6 +249,7 @@ function createDatasetOpener(deps) {
 
     const actions = {
         'open-browser': () => openBrowser(),
+        'open-link': () => openLinkDialog(),
         'open-path': () => openDialog(undefined),
         'open-h5ad': () => openDialog('h5ad'),
         'open-zarr': () => openDialog('zarr'),

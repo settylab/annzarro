@@ -37,7 +37,7 @@ import { registerSource, SourceUnavailable } from './source-registry.js';
 import { registerPanelSourceType } from './panel-references.js';
 import { groupSources } from './group-host.js';
 import { keyText } from './order-schema.js';
-import { lookOf, lookDiff, applyGroupingLook, applyAxisLook, LARGE_REORDER_REDRAWS } from '../panels/plot-utilities/grouping-look.js';
+import { lookOf, applyGroupingLook, applyAxisLook } from '../panels/plot-utilities/grouping-look.js';
 import { codeBytes } from './group-store.js';
 import { codesCheck, shortRefusalText } from './memory-guard-ui.js';
 import { DataManager } from '../data-manager.js';
@@ -384,7 +384,6 @@ function updateLook(host, rec, snap) {
     const after = lookOfReply(id, snap.values.reply, ord, names, rec.setting.label || '');
     const before = rec.drawnLook;
     const Plotly = globalThis.Plotly;
-    let redraw = false;
     if (axis) {
         // a grouping as x, y or z: its names are the coordinates, its order the axis' (plot-utilities/grouping-look.js)
         const series = data && data[rec.role];
@@ -400,10 +399,8 @@ function updateLook(host, rec, snap) {
         // anew (one draw, of this look); else the look is restyled in place. Its later draws read the grouping again
         if (typeof host.__dropLargeDraw === 'function' && host.__dropLargeDraw()) return false;
         if (gd !== host && typeof gd.__dropLargeDraw === 'function' && gd.__dropLargeDraw()) return false;
-        const moved = lookDiff(before, after);
+        // a reorder moves its traces too, as in the regular plot (grouping-look.js): nothing is drawn again
         if (!Plotly || !applyGroupingLook(gd, before, after, Plotly, { large: true })) return false;
-        // the legend shows a new order now; the drawing order follows in a full draw (grouping-look.js LARGE_REORDER_REDRAWS)
-        redraw = !!(moved && moved.rank) && LARGE_REORDER_REDRAWS;
     } else {
         // the plot's cached values are what its later redraws are made of: they say the same as the figure
         if (!gd || !data || !Array.isArray(data.colorCategories) || !Array.isArray(data.color) || data.colorCategories.length !== before.names.length) return false;
@@ -419,7 +416,7 @@ function updateLook(host, rec, snap) {
     rec.drawnNames = names;
     rec.drawnOrder = ord;
     rec.drawnColours = groupSources().sources.coloursOf(id, snap.values.reply);
-    return !redraw;
+    return true;
 }
 
 /** Draw the panel of a host again: the groups it drew changed. */
@@ -525,7 +522,14 @@ function loadGroupSeries(setting, { host, role, expected, unit = 'cells', large 
         rec.drawnOrder = ord;
         rec.drawnNames = names;
         // a large plot's too (its look is changed in place as a regular plot's: plot-utilities/grouping-look.js `large`)
-        rec.drawnLook = lookOfReply(setting.key, snap.values.reply, ord, names, setting.label || '');
+        // made once per reply: the same reply, order, names and title give the look already held (a repaint reads again, and the
+        // copy of every group's id, name and colour grows with the groups)
+        const title0 = setting.label || '';
+        const k = rec.lookInputs;
+        if (!rec.drawnLook || !k || k.reply !== snap.values.reply || k.ord !== ord || k.names !== names || k.title !== title0) {
+            rec.drawnLook = lookOfReply(setting.key, snap.values.reply, ord, names, title0);
+            rec.lookInputs = { reply: snap.values.reply, ord, names, title: title0 };
+        }
         const title = setting.label || '';
         if (large) return groupLargeSeries(setting.key, snap.values, names, ord, title);
         const series = groupSeries(setting.key, snap.values, names, { hover: isHover(role), ord, title });

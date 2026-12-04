@@ -7,6 +7,7 @@ including X, obs, var, obsm, varm, obsp, varp, etc.
 
 import os
 import logging
+import time
 import numpy as np
 from pathlib import Path
 from flask import jsonify, request, current_app as app
@@ -41,21 +42,40 @@ logger = logging.getLogger(__name__)
 # path and validated against a cheap stat signature. Listing used to OPEN every
 # store on every call (1.3-4.9 s for 33 datasets on the live service); with
 # this, a repeat listing costs a handful of stat() calls per entry and only a
-# new or rewritten store is opened again. A value of None records "not a
-# readable AnnData" so a broken entry is not re-probed on every listing either.
+# new or rewritten store is opened again. Only DEFINITE answers are cached:
+# counts, or the ZarrFormatError of a store in a format this server cannot
+# read. A failed open is never cached: it can be transient (a link swapped
+# under the listing, an NFS hiccup), and a cached failure kept the store
+# unlisted in that worker until its stat signature changed.
 _LISTING_PROBE_CACHE = {}
 
+# entry path -> stat signature of its last failed probe. Not a result cache:
+# it only decides that a store which keeps failing is logged once per
+# signature and is not retried within a single listing, so a broken store
+# costs one open per listing, not two plus a warning each time.
+_LISTING_PROBE_FAILURES = {}
+
+# Pause before the one retry of a first failure (chosen: long enough for a
+# link swap or a writer's rename to land, short against a listing's cost).
+_LISTING_RETRY_DELAY_S = 0.2
+
 # Members whose stat changes when a store is (re)written. anndata recreates
-# groups on write, so their directory mtimes move; zarr.json covers v3 stores.
-_LISTING_SIGNATURE_MEMBERS = (".zgroup", ".zattrs", "zarr.json", "obs", "var", "X")
+# groups on write, so their directory mtimes move; zarr.json covers v3 stores; .zmetadata is the
+# consolidated metadata a v2 store is opened from, and an edit in place leaves every directory alone.
+_LISTING_SIGNATURE_MEMBERS = (".zgroup", ".zattrs", ".zmetadata", "zarr.json", "obs", "var", "X")
 
 
 def _listing_signature(entry_path):
-    """Cheap fingerprint of a dataset entry: stat() only, never opens it."""
+    """Cheap fingerprint of a dataset entry: stat() only, never opens it.
+
+    It follows symlinks and carries the target's device and inode, so a link
+    retargeted at another store changes the signature even when the two
+    stores' mtimes and sizes agree.
+    """
     st = os.stat(entry_path)
     if not os.path.isdir(entry_path):
-        return (st.st_mtime_ns, st.st_size)
-    parts = [st.st_mtime_ns]
+        return (st.st_dev, st.st_ino, st.st_mtime_ns, st.st_size)
+    parts = [st.st_dev, st.st_ino, st.st_mtime_ns]
     for member in _LISTING_SIGNATURE_MEMBERS:
         try:
             mst = os.stat(os.path.join(entry_path, member))
@@ -76,10 +96,12 @@ def _listdir(path):
 
 def _probe_dataset_counts(entry_path, probe):
     """
-    (cells, genes) for a listing entry, None if it is not a readable
-    dataset, or the ZarrFormatError when it is one in a zarr format this
-    server cannot read. `probe` does the expensive open; it runs only when the entry's
-    stat signature differs from the cached one.
+    (cells, genes) for a listing entry, None if it could not be read as a
+    dataset this time, or the ZarrFormatError when it is one in a zarr format
+    this server cannot read. `probe` does the expensive open; it runs only
+    when the entry's stat signature differs from the cached one, or when the
+    last probe failed (failures are never cached, see _LISTING_PROBE_CACHE).
+    The first failure at a signature is retried once after a short pause.
     """
     try:
         signature = _listing_signature(entry_path)
@@ -88,19 +110,30 @@ def _probe_dataset_counts(entry_path, probe):
     cached = _LISTING_PROBE_CACHE.get(entry_path)
     if cached is not None and cached[0] == signature:
         return cached[1]
-    try:
-        counts = probe(entry_path)
-    except ZarrFormatError as exc:
-        # A real dataset this server cannot read. Listing it, with the
-        # reason, beats dropping it: a store that silently vanishes from the
-        # list is as unexplained as one that silently reads as empty.
-        counts = exc
-    except Exception as exc:
-        # Not listed; say why once (the result is cached until it changes).
-        logger.warning(f"Not listing {entry_path}: {type(exc).__name__}: {exc}")
-        counts = None
-    _LISTING_PROBE_CACHE[entry_path] = (signature, counts)
-    return counts
+    known_failure = _LISTING_PROBE_FAILURES.get(entry_path) == signature
+    attempts = 1 if known_failure else 2
+    for attempt in range(attempts):
+        try:
+            counts = probe(entry_path)
+        except ZarrFormatError as exc:
+            # A real dataset this server cannot read. Listing it, with the
+            # reason, beats dropping it: a store that silently vanishes from
+            # the list is as unexplained as one that silently reads as empty.
+            counts = exc
+        except Exception as exc:
+            if attempt + 1 < attempts:
+                time.sleep(_LISTING_RETRY_DELAY_S)
+                continue
+            if not known_failure:
+                logger.warning(f"Not listing {entry_path} (retried on later listings): "
+                               f"{type(exc).__name__}: {exc}")
+            _LISTING_PROBE_FAILURES[entry_path] = signature
+            _LISTING_PROBE_CACHE.pop(entry_path, None)
+            return None
+        if _LISTING_PROBE_FAILURES.pop(entry_path, None) is not None:
+            logger.info(f"Listing {entry_path} again: it opened after an earlier failure")
+        _LISTING_PROBE_CACHE[entry_path] = (signature, counts)
+        return counts
 
 
 def _category_rules_for(reader, dataset_path, entity, column_names, n_rows):
@@ -288,6 +321,11 @@ def _cap_error_response(requested, limit, unit, axis_hint):
 #: Fallback for ``max_response_elements`` when the config does not set it.
 DEFAULT_MAX_RESPONSE_ELEMENTS = 10_000_000
 
+#: Fallback for ``max_pairwise_response_elements``: the cap on a multi-row obsp/varp reply. Lower than the
+#: general one because a pairwise row is as wide as the dataset: on a 1,296,799-cell matrix 7 rows fit under
+#: 10M elements and their JSON reply held ~2 GB in the worker (measured, v0.8.2); 2M holds ~0.4 GB.
+DEFAULT_MAX_PAIRWISE_RESPONSE_ELEMENTS = read_guard.DEFAULT_PAIRWISE_RESPONSE_ELEMENTS
+
 
 def _matrix_shape(reader, dataset_path, kind, key=None):
     """(rows, cols) of the matrix a route would slice, from cached metadata.
@@ -322,7 +360,8 @@ def _matrix_shape(reader, dataset_path, kind, key=None):
 
 
 def _response_too_large(reader, dataset_path, kind, key, rows, cols, single_column=False):
-    """A 413 when the slice would exceed ``max_response_elements``, else None.
+    """A 413 when the slice would exceed ``max_response_elements`` (for obsp/varp also
+    ``max_pairwise_response_elements``, whichever is lower), else None.
 
     One full row or column is always allowed: that is the unit every view in
     the client asks for (a gene column, a cell row, an embedding axis, a kNN
@@ -344,13 +383,18 @@ def _response_too_large(reader, dataset_path, kind, key, rows, cols, single_colu
     if n_cols is None or n_rows <= 1 or n_cols <= 1:
         return None
     limit = int(app.config.get("max_response_elements", DEFAULT_MAX_RESPONSE_ELEMENTS))
+    setting = "max_response_elements"
+    if kind in ("obsp", "varp"):
+        pairwise = int(app.config.get("max_pairwise_response_elements", DEFAULT_MAX_PAIRWISE_RESPONSE_ELEMENTS))
+        if pairwise < limit:
+            limit, setting = pairwise, "max_pairwise_response_elements"
     requested = n_rows * n_cols
     if requested <= limit:
         return None
     return jsonify({
         "error": f"Response too large: {n_rows} x {n_cols} = {requested} elements requested "
                  f"from {kind}{'/' + key if key else ''}; the limit is {limit} "
-                 "(max_response_elements). Request one row or column, or fewer of them.",
+                 f"({setting}). Request one row or column, or fewer of them.",
         "reason": "response_too_large",
         "requested": requested,
         "limit": limit,
@@ -375,7 +419,7 @@ def _path_too_large(dataset_path, data_path, row_indices, col_indices):
         return _response_too_large(
             get_reader(dataset_path), dataset_path, kind,
             parts[1] if len(parts) > 1 else None, row_indices, col_indices,
-            single_column=len(parts) == 3)
+            single_column=len(parts) == 3 and kind in ("obsm", "varm"))
     except Exception as exc:
         return _reader_error_response(exc, dataset_path)
 
@@ -394,6 +438,9 @@ def _read_too_large_response(exc):
     """413 for a read over server.max_read_mb; ``elements`` names what to drop."""
     if isinstance(exc, read_guard.RowsRequiredError):
         return jsonify({"error": str(exc), "reason": exc.reason}), 400
+    if isinstance(exc, read_guard.ResponseTooLargeError):
+        return jsonify({"error": str(exc), "reason": exc.reason, "requested": exc.requested,
+                        "limit": exc.limit, "shape": exc.shape}), 413
     return jsonify({
         "error": str(exc),
         "reason": "read_too_large",
@@ -582,6 +629,8 @@ def register_data_routes(app, api_version):
                          app.config.get("name_search_max_regex_chars"), app.config.get("name_search_timeout_s"))
     read_guard.configure(app.config.get("max_read_mb"), app.config.get("read_budget_mb"),
                          app.config.get("read_wait_s", 5), app.config.get("read_user_share_percent"))
+    read_guard.configure_pairwise(app.config.get("max_pairwise_response_elements"),
+                                  app.config.get("max_response_elements"))
     compute_stream.configure(app.config.get("compute_budget_mb"), app.config.get("group_code_cache_mb"))
     # Sharing and the subset places exist for a server other people use. On a
     # single-user server (the desktop app, `annzarro start` on loopback without

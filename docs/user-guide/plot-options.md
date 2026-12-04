@@ -155,14 +155,14 @@ In the order of the pop-over:
 - **Ticks per axis** asks for about that many ticks on each axis (2 to 30). Empty is automatic.
 - **Hover spikes** (3D plots only) draws the lines to the three axes from the point under the pointer. On by default. **Bare** leaves it on; untick it to hide them.
   Plotly treats it as a hint and picks round values near it.
-- **Flip y** (y grows downwards) and **Flip x** (x grows to the left) run an axis the other way.
+- **Flip y** (y grows downwards) and **Flip x** (x grows to the left) run an axis the other way; in a 3D plot they turn the scene's x and y axes, and **Flip z** (3D plots only) turns the z axis, all without redrawing the points or moving the camera.
   Spatial coordinates are often read with y growing downwards, as in the image the cells were
   taken from: switch **Flip y** on and the plot matches it. The flip belongs to this plot. It
   stays through zoom, pan, **Reset axes** and a double click, works with Equal aspect and the
   scale bar and in large-plot mode, is part of an export, and is kept in sessions, share links
   and panel sets. A link made before this option opens unflipped. It is a view setting, not a
   look: **Apply to other plots**, the presets and the session default do not copy or reset it.
-  The switches are greyed out in a 3D plot. A line drawn with the table's Line filter
+  A line drawn with the table's Line filter
   ({doc}`tables-and-filters`) filters the side you see, so it works on a flipped plot.
 - **Scale bar** (off by default) draws a bar with a label such as `200` in a corner of the plot.
   The length is the round number (1, 2 or 5 times a power of ten) of coordinate units nearest a
@@ -194,22 +194,22 @@ open circle five times the point size, drawn by a 2 px edge that is black in the
 and white in the dark one.
 
 - **Size (x points)** is a multiple of the point size (0.1 to 50; 5 by default), so the marker
-  keeps its proportion when the point size changes, by hand or automatically.
+  keeps its proportion when the point size changes, by hand or automatically. It is a slider with
+  a box beside it for a typed value, like **Edge width**; dragging either slider hides the
+  pop-over, so you see the marker change.
 - **Opacity** (0.05 to 1). Empty is opaque.
-- **Edge width (px)** (0 to 20; 2 by default). 0 draws no edge. A 3D plot draws only a hairline edge, whatever the
-  width, because its renderer has no wider one.
+- **Edge width (px)** (0 to 20; 2 by default). 0 draws no edge.
 - **Fill color**, red by default (shown once **No fill** is off), and **Edge color**, black (light theme) or white (dark theme)
   by default, each with **Auto**. A colour you choose stays as chosen in either theme; one you
   leave alone follows the theme.
 - **No fill** is on by default: the marker is an open circle, its edge alone, in the edge colour
   and width, with the plot showing through the middle. Switch it off to fill the marker. Switching it on raises an edge width under 1 px to
-  1 px, and the width cannot go below 1 px while it is on, so the circle always shows. In a 3D
-  plot the open circle is drawn in the edge colour. The fill colour is kept for when No fill is
+  1 px, and the width cannot go below 1 px while it is on, so the circle always shows. The fill colour is kept for when No fill is
   switched off, and **Auto** still only returns the colour to the theme.
 
 The hollow ring of a focused cell the subset does not show ({ref}`focus-outside-subset`) takes the
 size, the opacity and the fill colour as its line colour, with the edge width as its line width
-(at least 1 px), with or without **No fill**. The marker is part of an export, PNG and SVG,
+(at least 1 px), with or without **No fill**, the same in 2D and 3D plots. The marker is part of an export, PNG and SVG,
 and **Apply to other plots** copies it.
 
 ## Legend

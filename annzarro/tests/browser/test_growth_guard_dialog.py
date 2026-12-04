@@ -2,16 +2,15 @@
 
 One synthetic store of 2,000 cells and a server whose subset threshold is 500 cells, default size 200, large-plot mode above 1,500 points. It opens
 on 200 cells. In the dialog, switching the subset off (or ticking "All") would show 2,000: ten times what is shown and a move into large-plot mode,
-so the footer's Apply becomes two buttons, `Load all 2,000 cells` and `Load 200 instead`, and the dialog says what the user sees now. A size chosen
+so the footer's Apply becomes two buttons, `Load all 2,000 cells` and `Load 1,000 instead` (the round size above the 200 shown), and the dialog says what the user sees now. A size chosen
 as a number (a preset chip, the Cells box) is explicit: plain Apply, applied unasked.
 
 Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWSER=1.
 """
 import pytest
 
-from annzarro.tests.browser import waits
-from annzarro.tests.browser.test_growth_guard_switch import ASK, _holds
-from annzarro.tests.browser.test_subset_filter_carry import COUNT, INTENT, PLOT, _link, _store
+from annzarro.tests.browser.test_growth_guard_switch import ASK
+from annzarro.tests.browser.test_subset_filter_carry import INTENT, PLOT, _link, _store
 from annzarro.tests.e2e.dsb_servers import Session, _require, start
 
 ALL = "#subset-load-all"
@@ -67,7 +66,7 @@ def test_switching_the_subset_off_asks_in_the_dialog_with_two_buttons(stores):
         shown = {i: (t, d, c) for i, t, d, c in _buttons(page)}
         assert sorted(shown) == ["subset-load-all", "subset-load-sample"], shown
         assert shown["subset-load-all"][0] == "Load all 2,000 cells", shown
-        assert shown["subset-load-sample"][0] == "Load 200 instead", shown
+        assert shown["subset-load-sample"][0] == "Load 1,000 instead", shown
         assert "btn-primary" in shown["subset-load-sample"][2].split() and "btn-outline-primary" in shown["subset-load-all"][2].split(), \
             "a large plot: the subsample leads"
         said = page.inner_text("#subset-guard")
@@ -89,9 +88,8 @@ def test_each_button_applies_what_it_says(stores, pick):
             page.wait_for_function("(id) => { const gd = document.querySelector(`.tile[data-tile-id=\"${id}\"] .js-plotly-plot`); return !!gd && gd.__isLarge === true; }",
                                    arg=PLOT, timeout=60_000)
         else:
-            page.wait_for_selector("#subset-modal:not(.show)", state="attached", timeout=15_000)
-            waits.expect_stays(lambda: _holds(page.evaluate(COUNT) == "200 of 2,000", "count moved"), "the subsample is the 200 cells", page=page)
-            assert page.evaluate(INTENT)["size"] == 200, "the kept size is the subsample"
+            page.wait_for_function("() => document.getElementById('cell-count').textContent === '1,000 of 2,000'", timeout=60_000)
+            page.wait_for_function(f"() => {{ const i = ({INTENT})(); return !!i && i.size === 1000; }}", timeout=30_000)  # the kept size is the subsample
         assert s.errors == [], s.errors
     finally:
         s.close()

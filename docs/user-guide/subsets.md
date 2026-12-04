@@ -179,11 +179,14 @@ until you answer. The question gives both counts, what the filter lost on that d
 estimated time to draw, whether the plot would be a large plot (no hover, click or table
 filters), and a memory warning where there is one. The choices are:
 
-- **Load all N cells**, the cells as planned. A size the memory guard would refuse leaves this
+- **Load all N cells**, the cells as planned (when the cells to load are a sample of a larger dataset, the button reads **Load N cells**, without "all"). A size the memory guard would refuse leaves this
   button disabled, with the reason.
-- **Load M cells**, a reproducible random subset, one click, that keeps your filter. It becomes
-  the size you carry, so the next dataset opens on it and asks nothing. It is not offered when
-  it would not be smaller than loading everything.
+- **Load M cells**, a reproducible random subset, one click, that keeps your filter. M is the
+  size you carry, if you chose one by number; else the round size (1, 2 or 5 times a power of ten,
+  at least 1,000) just above the cells you see now, so it is never fewer than you see; else the
+  server's default size. It never exceeds the cells the filter passes, the large-plot limit or what
+  the browser's memory allows, and it is offered only when smaller than the load itself. It becomes
+  the size you carry, so the next dataset opens on it and asks nothing.
 - **Stay on** the dataset you are on (on a switch) or **Cancel** (in the dialog): nothing
   changes, and nothing of the other dataset is read.
 
@@ -197,9 +200,9 @@ memory guard warns about, still ask. The factor of two is fixed, not a setting.
 ```{figure} ../_static/screens/user-guide/subsets-growth-question.png
 :class: screenshot
 :width: 55%
-:alt: A yellow notice titled "Load 8,090 cells?": the other dataset would show 8,090 cells, you see 3,116 now, no column Age here, the estimated time and the large-plot note. A box "Don't ask again in this session" and three buttons: Load all 8,090 cells, Load 3,000 cells (highlighted) and Stay on bm_aging_annzarro.zarr.
+:alt: A yellow notice titled "Load 8,090 cells?": the other dataset would show 8,090 cells, you see 3,116 now, no column Age here, the estimated time and the large-plot note. A box "Don't ask again in this session" and three buttons: Load all 8,090 cells, Load 4,000 cells (highlighted) and Stay on bm_aging_annzarro.zarr.
 
-The question on a switch. The server here asks above 2,000 cells (`ui.defaults.subset_threshold`), so that a dataset of 8,090 cells shows it; the filter on **Age** could not follow, so every cell would load.
+The question on a switch. The server here asks above 2,000 cells (`ui.defaults.subset_threshold`), so that a dataset of 8,090 cells shows it; the filter on **Age** could not follow, so every cell would load. **Load 4,000 cells** is the round size above the 3,116 cells you see, held to the server's large-plot limit of 4,000 points.
 ```
 
 ```{figure} ../_static/screens/user-guide/subsets-growth-dialog.png
@@ -380,11 +383,9 @@ In large-plot mode:
   clicked the item list says "Click a cell first". A matrix stored by column (csc) is read by looking at all its stored entries and
   is refused when that is too many (`limits.obsp_row_scan_max_entries`); a dense matrix is refused when one row is more than the
   server reads (`server.max_read_mb`). Rewrite either as a row-compressed (csr) matrix.
-- **Categories are drawn interleaved.** The regular plot draws each category whole, in the order of
-  the legend, so where categories overlap the last ones cover the others. Large-plot mode draws
-  them in pieces of under 100,000 points, mixed through the whole draw, so no category sits
-  entirely on top. The same data can therefore look different in the two modes where categories
-  overlap.
+- **Categories are drawn as in the regular plot.** Each category is drawn whole, in the order of the
+  legend, its top entry last, so where categories overlap the category listed first lies on top,
+  in both modes.
 - **Cell names stay on the server.** The dataset opens without downloading the names of its cells.
   Focusing a cell by name asks the server for it; on a dataset with tens of millions of cells the
   first such search waits while the server builds its name index (about 7 s for 50 million cells;

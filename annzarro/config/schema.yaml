@@ -149,6 +149,10 @@ server:
       type: integer
       description: Maximum number of elements in an array response
       default: 10000000
+    max_pairwise_response_elements:
+      type: integer
+      description: Maximum number of elements in a multi-row obsp or varp response (one row is always allowed); the lower of this and max_response_elements applies
+      default: 2000000
     compress_responses:
       type: [boolean, string]
       description: gzip JSON responses (level 1); auto compresses only on a shared server (login on or a network host)

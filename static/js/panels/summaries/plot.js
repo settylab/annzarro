@@ -28,6 +28,7 @@ export function summarizePlot(config, ctx) {
     if (config.autoPointOpacity === false) settings.push({ label: 'Point opacity', value: String(config.pointOpacity) });
     changed(settings, 'Flip X', config.flipX, false, () => 'yes');
     changed(settings, 'Flip Y', config.flipY, false, () => 'yes');
+    if (config.z) changed(settings, 'Flip Z', config.flipZ, false, () => 'yes');
     changed(settings, 'Grid', config.showGrid, true, () => 'off');
     changed(settings, 'Equal aspect', config.equalAspect, true, () => 'off');
     changed(settings, 'Lock color range', config.lockColorRange, false, () => 'yes');

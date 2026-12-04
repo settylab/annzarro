@@ -9,10 +9,12 @@ name: Tests
 #   CI (fonts, software GL, floats, timing), capped at 3 minutes.
 # - l1-py39: Python 3.9 with zarr 2: compile check, the picked Python tests and the Node
 #   suites. 3.9 is the one place zarr 2 is exercised on a PR.
+# - release-zarr: the whole Python suite (no browsers) on Python 3.11 with zarr pinned to the version of the release
+#   venvs and the desktop build, the one place the zarr that ships is exercised (3.13 resolves the newest zarr).
 # - import: install and import on 3.10 to 3.12 (3.9 and 3.13 are covered above).
 #
 # Required status checks: "L1 (Python 3.13)", "L1 (Python 3.9, zarr 2)" and the three
-# "install + import" jobs. Full suite (L3) must NOT be required: it does not run on
+# "install + import" jobs ("pytest (Python 3.11, release zarr)" is not required until it has proved stable). Full suite (L3) must NOT be required: it does not run on
 # ordinary PRs, and a required check that never reports blocks the merge forever.
 
 on:
@@ -105,6 +107,36 @@ jobs:
           python -m pytest -q -rsx -n auto
           annzarro/tests --ignore=annzarro/tests/browser --ignore=annzarro/tests/e2e
           --select-from annzarro/tests/layers/l1.json:python --select-missing warn
+
+  release-zarr:
+    name: pytest (Python 3.11, release zarr)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      # The zarr of the release venvs (built by release.sh with python@3.11, which is not in this repository, so
+      # the version is not read from it) and of the desktop build (build.yml, Python 3.11). zarr 3.2 and later need
+      # Python 3.12: on 3.11 pip resolves at most 3.1.x, and 3.1.6 is the one the release venvs pin. Change it here
+      # together with them.
+      RELEASE_ZARR: "3.1.6"
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: ./.github/actions/setup-annzarro
+        with:
+          python: "3.11"
+          extras: test,remote
+          lint: 'false'
+          browser: 'false'
+
+      - name: Pin the release zarr
+        run: |
+          pip install -c constraints/test-toolchain.txt "zarr==${RELEASE_ZARR}"
+          python -c "import sys, zarr; print(sys.version.split()[0], 'zarr', zarr.__version__); assert zarr.__version__ == '${RELEASE_ZARR}', zarr.__version__"
+
+      - name: Python tests (no browsers)
+        run: >
+          python -m pytest -q -rsx -rf -n auto -p no:cacheprovider --durations=15
+          annzarro/tests --ignore=annzarro/tests/browser --ignore=annzarro/tests/e2e
 
   import:
     name: install + import (Python ${{ matrix.python }})

@@ -142,12 +142,26 @@ test('the File menu has one dialog on macOS and one item per kind elsewhere', ()
 });
 
 test('the File menu does not take the accelerators of the page', () => {
-    // Load Panel Set is Cmd/Ctrl+Shift+L; the View menu owns Cmd/Ctrl+R (reload)
+    // Load Panel Set is Cmd/Ctrl+Shift+L; the View menu owns Cmd/Ctrl+R (reload). Cmd/Ctrl+L alone is the address-bar key,
+    // which the page does not use: Open Link... takes it.
     for (const platform of ['darwin', 'win32', 'linux']) {
         const accelerators = fileMenu(platform).map((i) => i.accelerator).filter(Boolean);
         assert.deepEqual(new Set(accelerators).size, accelerators.length);
-        for (const a of accelerators) assert.ok(!/\+L$|\+R$/.test(a), a);
+        for (const a of accelerators) assert.ok(!/Shift\+L$|\+R$/.test(a), a);
     }
+});
+
+test('File > Open Link... is in the menu with Cmd/Ctrl+L and runs the page\'s Open link dialog', () => {
+    for (const platform of ['darwin', 'win32', 'linux']) {
+        const item = fileMenu(platform).find((i) => i.id === 'open-link');
+        assert.ok(item, platform);
+        assert.deepEqual([item.label, item.accelerator, item.action], ['Open Link...', 'CmdOrCtrl+L', 'open-link'], platform);
+    }
+    const src = fs.readFileSync(new URL('../../desktop/electron/dataset-open.js', import.meta.url), 'utf8');
+    assert.match(src, /'open-link': \(\) => openLinkDialog\(\)/, 'the action is wired to the page');
+    assert.match(src, /window\.annzarro\.openLink\(\)/, 'and calls the page\'s own Open link dialog');
+    const page = fs.readFileSync(new URL('../../../static/js/main.js', import.meta.url), 'utf8');
+    assert.match(page, /openLink: \(text = ''\) => _showOpenLink\(/, 'which the page exposes');
 });
 
 test('Open Recent lists the paths, says when there are none, and clears', () => {

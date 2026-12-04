@@ -35,7 +35,6 @@ const themed = (id, section, label, domId, extra = {}) => f(id, section, 'color'
 const in3D = (c) => !!c.z;
 
 /** Why the axes cannot be flipped now ('' when they can). */
-const flipOff = (c) => (c.z ? 'Axis directions can be flipped in 2D plots only.' : '');
 
 /** Why the scale bar is off now ('' when it is on): it needs a 2D plot with Equal aspect. */
 const scaleBarOff = (c) => (c.z ? 'The scale bar is for 2D plots.'
@@ -62,7 +61,7 @@ const FIELDS = Object.freeze([
     themed('bgColor', 'background', 'Color', 'plot-bg-color'),
     f('showBackdrop', 'background', 'check', '3D backdrop', false, { domId: 'show-backdrop', when: in3D }),
     themed('backdropColor', 'background', '3D backdrop color', 'backdrop-color', { when: in3D }),
-    // Axes and ticks. Flip x and Flip y are a view of the plot, not its look: never copied, never reset, off in 3D
+    // Axes and ticks. Flip x, y and z are a view of the plot, not its look: never copied, never reset; Flip z is shown in 3D only
     f('showGrid', 'axes', 'check', 'Grid', true, { domId: 'grid-toggle' }),
     themed('gridColor', 'axes', 'Grid color', 'grid-color'),
     f('gridLineWidth', 'axes', 'number', 'Grid line width (px)', 1, { min: 0.1, max: 10, step: 0.1, domId: 'grid-line-width' }),
@@ -79,9 +78,10 @@ const FIELDS = Object.freeze([
         help: 'About this many on each axis. Empty: automatic.' }),
     f('showSpikes', 'axes', 'check', 'Hover spikes', true, { domId: 'show-spikes', when: in3D,
         help: 'The lines a 3D plot draws to the three axes from the point under the pointer.' }),
-    f('flipY', 'axes', 'check', 'Flip y', false, { domId: 'flip-y', copy: false, look: false, disabled: flipOff,
+    f('flipY', 'axes', 'check', 'Flip y', false, { domId: 'flip-y', copy: false, look: false,
         help: 'y grows downwards, as spatial coordinates are often read.' }),
-    f('flipX', 'axes', 'check', 'Flip x', false, { domId: 'flip-x', copy: false, look: false, disabled: flipOff, help: 'x grows to the left.' }),
+    f('flipX', 'axes', 'check', 'Flip x', false, { domId: 'flip-x', copy: false, look: false, help: 'x grows to the left.' }),
+    f('flipZ', 'axes', 'check', 'Flip z', false, { domId: 'flip-z', copy: false, look: false, when: in3D, help: 'z grows downwards.' }),
     f('showScaleBar', 'axes', 'check', 'Scale bar', false, { domId: 'show-scale-bar', disabled: scaleBarOff,
         helpId: 'scale-bar-note', help: 'A round length in coordinate units, about a fifth of the width in view; it follows the zoom.' }),
     f('scaleBarSize', 'axes', 'range', 'Scale bar size (%)', 1, { min: 0.25, max: 4, step: 0.05, percent: true, live: true, domId: 'scale-bar-size', disabled: scaleBarOff, quiet: true }),
@@ -94,12 +94,13 @@ const FIELDS = Object.freeze([
     f('notInTableOpacity', 'panel:points', 'number', 'Not in table: opacity', null, { min: 0.05, max: 1, step: 0.05, domId: 'not-in-table-opacity',
         placeholder: 'auto', shown: (c, env) => drawnGreyOpacity(env.panelId), stepFrom: 1 }),
     themed('notInTableColor', 'panel:points', 'Not in table: color', 'not-in-table-color'),
-    // Focused cell / gene: the marker on the focused entity, while Highlight Focused is on
-    f('focusedScale', 'panel:focused', 'number', 'Size (x points)', null, { shown: () => FOCUS_DEFAULTS.scale, min: 0.1, max: FOCUS_SCALE_MAX, step: 0.1, domId: 'focused-scale',
+    // Focused cell / gene: the marker on the focused entity, while Highlight Focused is on; size and edge width are sliders (a
+    // drag hides the pop-over), and their boxes, as the number boxes did, ignore a value under the least
+    f('focusedScale', 'panel:focused', 'range', 'Size (x points)', null, { shown: () => FOCUS_DEFAULTS.scale, min: 0.1, max: FOCUS_SCALE_MAX, step: 0.1, ignoreBelow: true, live: true, domId: 'focused-scale',
         help: { 'cell-plot': 'The marker on the focused cell, while Highlight Focused Cell is on. 5 is five times the point size.',
             'gene-plot': 'The marker on the focused gene, while Highlight Focused Gene is on. 5 is five times the point size.' } }),
     f('focusedOpacity', 'panel:focused', 'number', 'Opacity', FOCUS_DEFAULTS.opacity, { min: 0.05, max: 1, step: 0.05, domId: 'focused-opacity' }),
-    f('focusedEdgeWidth', 'panel:focused', 'number', 'Edge width (px)', null, { shown: () => FOCUS_DEFAULTS.edgeWidth, min: 0, max: FOCUS_EDGE_MAX, step: 0.5, domId: 'focused-edge-width',
+    f('focusedEdgeWidth', 'panel:focused', 'range', 'Edge width (px)', null, { shown: () => FOCUS_DEFAULTS.edgeWidth, min: 0, max: FOCUS_EDGE_MAX, step: 0.5, ignoreBelow: true, live: true, domId: 'focused-edge-width',
         help: '0: no edge. With No fill the edge stays at least 1 px.' }),
     themed('focusedColor', 'panel:focused', 'Fill color', 'focused-color'),
     f('focusedNoFill', 'panel:focused', 'check', 'No fill', true, { domId: 'focused-no-fill' }),

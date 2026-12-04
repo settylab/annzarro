@@ -45,19 +45,26 @@ export function growthVerdict({ before, after, defaults = null, largeThreshold, 
     return { ask: triggers.length > 0, triggers };
 }
 
-/** `n` rounded down to one significant digit (300,000 stays, 123,456 becomes 100,000); 0 for anything that is not a positive number. */
-// export-unused-ok: the switch (S3, S4) and the subset dialog (S5) consume it; the Node test (growth-guard.test.mjs) holds it now
-export function roundDownNice(n) {
-    const v = Number(n);
-    if (!(v >= 1)) return 0;
+/** The least the subsample is offered at: the first rung of the subset dialog's ladder. */
+// export-unused-ok: the Node test (growth-guard.test.mjs) holds it; nearSize reads it
+export const SUBSAMPLE_FLOOR = 1000;
+
+/**
+ * The smallest 1-2-5 number (1, 2 or 5 times a power of ten) that is at least `max(n, SUBSAMPLE_FLOOR)`: the round size nearest above the cells
+ * seen now, so the subsample never shows fewer than the user sees (8,090 gives 10,000; 3,000 gives 5,000; 20,000 stays; 1,200 gives 2,000).
+ */
+// export-unused-ok: the Node test (growth-guard.test.mjs) holds it; subsampleSize reads it
+export function nearSize(n) {
+    const v = Math.max(Number.isFinite(Number(n)) ? Number(n) : 0, SUBSAMPLE_FLOOR);
     const unit = 10 ** Math.floor(Math.log10(v));
-    return Math.floor(v / unit) * unit;
+    for (const step of [1, 2, 5, 10]) if (step * unit >= v) return step * unit;
+    return 10 * unit;
 }
 
 /**
- * The size of the one-click subsample, or null when it is not offered. `min(eligible, largeThreshold, maxCells, base)`, `base` being the kept
- * size when it is a number, else the larger of the server's default size and the cells seen now rounded down. Not offered when it would
- * not be smaller than loading everything, or nothing fits (`maxCells` 0).
+ * The size of the one-click subsample, or null when it is not offered. The candidates run in order: the kept size when it is a number, then the
+ * round size near the cells seen now (`nearSize`), then the server's default size; each is capped by `eligible`, `largeThreshold` and `maxCells`,
+ * and the first one that is at least 1 and smaller than `after` wins. None: no button.
  * @param {Object} o
  * @param {number} o.eligible - the cells that pass the kept filter on the new dataset
  * @param {number} o.after - the cells loading all would show
@@ -69,12 +76,17 @@ export function roundDownNice(n) {
  */
 // export-unused-ok: the switch (S3, S4) and the subset dialog (S5) consume it; the Node test (growth-guard.test.mjs) holds it now
 export function subsampleSize({ eligible, after, before, kept, defaults = null, largeThreshold, maxCells = Infinity }) {
-    const base = Number.isInteger(kept) && kept >= 1
-        ? kept : Math.max(defaults && Number.isFinite(defaults.size) ? defaults.size : 0, roundDownNice(before));
-    let size = Infinity;
-    for (const cap of [eligible, largeThreshold, maxCells, base]) if (Number.isFinite(cap) && cap < size) size = cap;
-    size = Math.floor(size);
-    return size >= 1 && size < after ? size : null;
+    const candidates = [];
+    if (Number.isInteger(kept) && kept >= 1) candidates.push(kept);
+    candidates.push(nearSize(before));
+    if (defaults && Number.isFinite(defaults.size)) candidates.push(defaults.size);
+    for (const candidate of candidates) {
+        let size = candidate;
+        for (const cap of [eligible, largeThreshold, maxCells]) if (Number.isFinite(cap) && cap < size) size = cap;
+        size = Math.floor(size);
+        if (size >= 1 && size < after) return size;
+    }
+    return null;
 }
 
 /** Which button leads: Load all for a regular plot with memory ok, else the subsample (when there is one). */
@@ -98,6 +110,7 @@ export function loadAllDisabled(memory) {
  * @param {string} o.name - the dataset the switch goes to
  * @param {number} o.before
  * @param {number} o.after
+ * @param {number} [o.total] - the dataset's (or the filter's) cells; the first line says `of {total}` when `after` is a part of them
  * @param {number} o.largeThreshold
  * @param {string[]} [o.losses] - what the filter lost on this dataset (`lossSentences`)
  * @param {{seconds: number, extrapolated?: boolean}|null} [o.estimate] - `estimateLoad(after, ...)`
@@ -105,8 +118,9 @@ export function loadAllDisabled(memory) {
  * @returns {string[]}
  */
 // export-unused-ok: the switch (S3, S4) and the subset dialog (S5) consume it; the Node test (growth-guard.test.mjs) holds it now
-export function growthLines({ name, before, after, largeThreshold, losses = [], estimate = null, memory = null }) {
-    const lines = [`${name} would show ${fmt(after)} cells; you see ${fmt(before)} now.`];
+export function growthLines({ name, before, after, total = null, largeThreshold, losses = [], estimate = null, memory = null }) {
+    const of = Number.isFinite(total) && total > after ? ` of ${fmt(total)}` : '';
+    const lines = [`${name} would show ${fmt(after)}${of} cells; you see ${fmt(before)} now.`];
     lines.push(...losses);
     if (estimate && Number.isFinite(estimate.seconds)) lines.push(`Estimated time to draw: ${formatSeconds(estimate.seconds)}.${estimate.extrapolated ? ' (extrapolated)' : ''}`);
     if (after > largeThreshold) lines.push(`Above ${shortCount(largeThreshold)} points Cell Plots use large-plot mode: no hover, click or table filters.`);
@@ -117,13 +131,15 @@ export function growthLines({ name, before, after, largeThreshold, losses = [], 
 
 /**
  * The words of the question: the notice of a switch and the subset dialog's two buttons.
- * @param {{after: number, subsample: number|null, oldName: string}} o
+ * @param {{after: number, total?: number, subsample: number|null, oldName: string}} o
  */
 // export-unused-ok: the switch (S3, S4) and the subset dialog (S5) consume it; the Node test (growth-guard.test.mjs) holds it now
-export function growthWords({ after, subsample, oldName }) {
+export function growthWords({ after, total = null, subsample, oldName }) {
+    // "all" only when the cells to load are every cell there is; a server's own sample size is not
+    const every = !Number.isFinite(total) || after >= total;
     return {
         title: `Load ${fmt(after)} cells?`,
-        loadAll: `Load all ${fmt(after)} cells`,
+        loadAll: every ? `Load all ${fmt(after)} cells` : `Load ${fmt(after)} cells`,
         loadSubsample: subsample ? `Load ${fmt(subsample)} cells` : null,
         dialogSubsample: subsample ? `Load ${fmt(subsample)} instead` : null,
         subsampleTitle: 'A reproducible random subset; change it any time from the subset badge.',

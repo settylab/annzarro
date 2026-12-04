@@ -75,10 +75,10 @@ export function createAestheticsMenu(id, menuButton, container, plotContainer, s
   const lineWidths = (s) => updateLineWidths(plotContainer, s);
   const ticks = (s) => relayoutTicks(plotContainer, s);
   const scaleBar = (s) => refreshScaleBar(plotContainer, s);
-  // an axis direction is a view: the plot is laid out again (2D only), then the scale bar follows
+  // an axis direction is a view: the axes are laid out again (a relayout: the points are not redrawn and a 3D camera stays), then the scale bar follows
   const flip = (s) => {
     const fl = plotContainer._fullLayout;
-    if (!fl || s.z) return;
+    if (!fl) return;
     Promise.resolve(Plotly.relayout(plotContainer, flipRelayout(s, fl)))
       .then(() => refreshScaleBar(plotContainer, s))
       .catch(err => console.warn('Axis direction not changed:', err && err.message));
@@ -101,7 +101,7 @@ export function createAestheticsMenu(id, menuButton, container, plotContainer, s
     axisColor: (s) => updateAxisColor(plotContainer, s), zeroLineColor: (s) => updateZeroLineColor(plotContainer, s),
     showAxisTitles: axisVisibility, showAxisLabels: axisVisibility, showAxisLines: axisVisibility, showZeroLines: axisVisibility,
     gridLineWidth: lineWidths, axisLineWidth: lineWidths, zeroLineWidth: lineWidths,
-    showTickMarks: ticks, tickCount: ticks, showSpikes: ticks, flipX: flip, flipY: flip,
+    showTickMarks: ticks, tickCount: ticks, showSpikes: ticks, flipX: flip, flipY: flip, flipZ: flip,
     showScaleBar: scaleBar, scaleBarSize: scaleBar, scaleBarUnit: scaleBar, scaleBarCorner: scaleBar,
     notInTableScale: greyPoints, notInTableOpacity: greyPoints, notInTableColor: greyPoints,
     focusedScale: focused, focusedOpacity: focused, focusedEdgeWidth: focused, focusedColor: focused, focusedNoFill: focused, focusedEdgeColor: focused
