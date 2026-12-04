@@ -23,6 +23,7 @@ import urllib.parse
 import urllib.request
 
 import pytest
+from annzarro.tests.browser.loading_helpers import hold
 from annzarro.tests.ui_helpers import open_browser
 
 REQUIRED = os.environ.get("ANNZARRO_REQUIRE_BROWSER") == "1"
@@ -136,22 +137,6 @@ def _open_browser_root(page):
     page.wait_for_selector("#dsb-places [data-place='root']", timeout=30000)
 
 
-def _hold_folder_listing(page):
-    """Hold the dataset browser's folder listing requests until the returned function is called, so the window in which the
-    browser shows the listing it kept (stale while revalidate) lasts as long as the test needs, however slow the machine."""
-    state = {"open": False}
-
-    def handler(route):
-        while not state["open"]:
-            page.wait_for_timeout(50)
-        route.continue_()
-    page.route("**/api/v1/datasets/folder*", handler)
-
-    def release():
-        state["open"] = True
-    return release
-
-
 def test_an_added_directory_reaches_the_browser_and_removal_takes_it_away(server):
     url, data, parent = server
     lab2 = str(parent / "lab2")
@@ -202,7 +187,7 @@ def test_an_added_directory_reaches_the_browser_and_removal_takes_it_away(server
             admin.wait_for_selector(f'button[data-action="remove"][data-path="{lab2}"]', state="detached", timeout=30000)
             user.goto(url + _no_data_link(url, data))
             user.reload()
-            held = _hold_folder_listing(user)
+            held = hold(user, keys=("/datasets/folder",))   # the folder listing waits until released
             _open_browser_root(user)
             # the browser shows the listing it kept at once and replaces it when the fresh read arrives (stale while
             # revalidate): wait for the fresh one, then the place must be gone and stay gone
