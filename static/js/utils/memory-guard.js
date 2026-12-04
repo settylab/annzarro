@@ -120,8 +120,11 @@ export function browserEngine(nav) {
 export const SMALL_DEVICE_GB = 4;
 /**
  * Live WebGL contexts a page may hold before the browser drops the oldest
- * (Chrome and Safari: 16). Every Plotly 2D WebGL plot holds two (its context
- * and focus canvases); an export's off-screen plot two more while it runs.
+ * (Chrome and Safari: 16). `test_webgl_contexts.py` proves one context per 2D, large and 3D plot at this version (the fork leaves
+ * the focus layer without one); an export's off-screen plot holds one more while it runs. The ledger counts contexts only for Cell and
+ * Gene Plots, so Cell-Gene 3D, Count 3D and the density points layer hold contexts it does not see, and Safari counts a released
+ * context until it is collected: the second context charged per plot is the only reserve for those. Counting every WebGL panel and then
+ * charging 1 each is for a later version.
  */
 export const MAX_WEBGL_CONTEXTS = 16;
 export const CONTEXTS_PER_PLOT = 2;
@@ -164,8 +167,11 @@ export const DEFAULT_MODEL = {
         categorical: { resident: 360, peak: 420, provisional: ['resident', 'peak'] },
         none: { resident: 260, peak: 300, provisional: ['resident', 'peak'] },
         off: 160, gpu: 56,
-        // a 3D plot (scatter3d) on top of the 2D costs; provisional
-        threeD: 1.3
+        // a 3D plot (scatter3d) at or below the large-plot threshold, as a factor on the 2D costs, by colour. none: measured 2026-12-04
+        // at 77c93f86 on the 95.6M store (1M, 2M, 5M points, no colour: 0.31, 0.62, 1.36 GB of heap after the draw; the 2D model at
+        // factor 1.0 gives 0.48, 0.78, 1.68 GB). categorical and numeric: not measured in 3D, provisional. Above the threshold a 3D
+        // plot is large3d below.
+        threeD: { none: 1.0, categorical: 1.3, numeric: 1.3 }
     },
     large: {
         resident: 0.1, peak: 0.2,
@@ -282,7 +288,7 @@ export const DEFAULT_MODEL = {
     /** Numbers still to be measured (listed by the docs and the report). */
     provisional: [
         'large.off split from the client cache', 'regular resident (all colours)', 'regular categorical/none peak',
-        'regular 3D factor', 'export transient (both paths)', 'recolour transient (both paths)', 'table row peak'
+        'regular 3D factor (categorical, numeric)', 'large 3D (every number)', '3D depth-blending targets', 'export transient (both paths)', 'recolour transient (both paths)', 'table row peak'
     ]
 };
 
@@ -444,13 +450,15 @@ export function drawNeed(peak, old, large, margin = DEFAULT_SETTINGS.margin) {
  * @param {Object} p
  * @param {string} p.kind - 'cell-plot' | 'gene-plot' | 'cell-table' | 'gene-table' | other
  * @param {number} p.n - points (plots) or rows (tables)
- * @param {boolean} [p.large] - large-plot mode (Cell Plots above the threshold)
+ * @param {boolean} [p.large] - large-plot mode (Cell Plots above the threshold; a 3D one is the model's large3d)
+ * @param {boolean} [p.translucent] - a 3D plot drawn with an opacity below 1 (depth blending)
+ * @param {number} [p.pixels] - the plot's device pixels (its depth-blending targets cost `oit.perPixel` bytes each)
  * @param {string} [p.colour] - colourKind()
  * @param {boolean} [p.threeD]
  * @param {Object} [model]
  * @returns {{resident: Object, peak: Object}}
  */
-export function panelCost({ kind, n, large = false, colour = 'numeric', threeD = false }, model = DEFAULT_MODEL) {
+export function panelCost({ kind, n, large = false, colour = 'numeric', threeD = false, translucent = false, pixels = 0 }, model = DEFAULT_MODEL) {
     const pts = Math.max(0, Number(n) || 0);
     const fixed = { heap: model.panelFixed.heap, off: model.panelFixed.off, gpu: 0, contexts: 0 };
     if (kind === 'cell-table' || kind === 'gene-table') {
@@ -460,9 +468,11 @@ export function panelCost({ kind, n, large = false, colour = 'numeric', threeD =
     if (kind !== 'cell-plot' && kind !== 'gene-plot') {
         return { resident: fixed, peak: fixed };
     }
+    // the depth-blending render targets of translucent 3D points, by device pixel of the plot, whatever the point count
+    const blend = threeD && translucent ? (model.oit ? model.oit.perPixel : 0) * Math.max(0, Number(pixels) || 0) : 0;
     if (large) {
-        const L = model.large;
-        const base = { heap: 0, off: L.off * pts, gpu: L.gpu * pts, contexts: CONTEXTS_PER_PLOT };
+        const L = threeD && model.large3d ? model.large3d : model.large;
+        const base = { heap: 0, off: L.off * pts, gpu: L.gpu * pts + blend, contexts: CONTEXTS_PER_PLOT };
         return {
             resident: addCost(fixed, { ...base, heap: L.resident * pts }),
             peak: addCost(fixed, { ...base, heap: L.peak * pts })
@@ -470,8 +480,8 @@ export function panelCost({ kind, n, large = false, colour = 'numeric', threeD =
     }
     const R = model.regular;
     const c = R[colour] || R.numeric;
-    const f = threeD ? R.threeD : 1;
-    const base = { heap: 0, off: R.off * pts * f, gpu: R.gpu * pts * f, contexts: CONTEXTS_PER_PLOT };
+    const f = threeD ? (R.threeD[colour] ?? R.threeD.numeric) : 1;
+    const base = { heap: 0, off: R.off * pts * f, gpu: R.gpu * pts * f + blend, contexts: CONTEXTS_PER_PLOT };
     return {
         resident: addCost(fixed, { ...base, heap: c.resident * pts * f }),
         peak: addCost(fixed, { ...base, heap: c.peak * pts * f })
@@ -495,8 +505,11 @@ export function panelBuffers({ kind, n, large = false, threeD = false }, model =
     const pts = Math.max(0, Number(n) || 0);
     if (kind !== 'cell-plot' && kind !== 'gene-plot') return { resident: 0, peak: 0 };
     // the peak is at least what the drawn plot then holds
-    if (large) return { resident: model.large.heldPerPoint * pts, peak: Math.max(model.large.arrayBuffers, model.large.heldPerPoint) * pts };
-    const off = model.regular.off * pts * (threeD ? model.regular.threeD : 1);
+    if (large) {
+        const L = threeD && model.large3d ? model.large3d : model.large;
+        return { resident: L.heldPerPoint * pts, peak: Math.max(L.arrayBuffers, L.heldPerPoint) * pts };
+    }
+    const off = model.regular.off * pts * (threeD ? Object.values(model.regular.threeD).reduce((a, b) => (b > a ? b : a), 1) : 1);
     return { resident: off, peak: off };
 }
 
@@ -511,7 +524,8 @@ export function bufferDrawNeed(p, old, model = DEFAULT_MODEL) {
     const c = panelBuffers(p, model);
     if (!replacesInPlace(old, !!p.large)) return c.peak;
     const held = old.buffers ? old.buffers.resident : panelBuffers(old, model).resident;
-    return model.large.redrawBeside * Math.max(0, Number(p.n) || 0) + Math.max(0, c.resident - held);
+    const L = p.threeD && model.large3d ? model.large3d : model.large;
+    return L.redrawBeside * Math.max(0, Number(p.n) || 0) + Math.max(0, c.resident - held);
 }
 
 /**
@@ -581,7 +595,8 @@ export class Ledger {
 
     _entry(id, p) {
         const c = panelCost(p, this.model);
-        return { id, kind: p.kind, n: p.n, large: !!p.large, colour: p.colour, threeD: !!p.threeD, title: p.title || id,
+        return { id, kind: p.kind, n: p.n, large: !!p.large, colour: p.colour, threeD: !!p.threeD, translucent: !!p.translucent,
+            pixels: Number(p.pixels) || 0, title: p.title || id,
             resident: c.resident, peak: c.peak, buffers: panelBuffers(p, this.model) };
     }
 

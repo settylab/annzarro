@@ -225,10 +225,10 @@ export function headroomText() {
 /**
  * Before panel `id` draws: whether its peak fits next to what the other
  * panels hold. Its previous plot stays until the new one replaces it.
- * @param {Object} p - {id, kind, n, large, colour, threeD, livePlot}
+ * @param {Object} p - {id, kind, n, large, colour, threeD, livePlot, translucent, pixels}
  */
-export function drawCheck({ id, kind, n, large = false, colour = 'numeric', threeD = false, livePlot = false }) {
-    const cost = panelCost({ kind, n, large, colour, threeD }).peak;
+export function drawCheck({ id, kind, n, large = false, colour = 'numeric', threeD = false, livePlot = false, translucent = false, pixels = 0 }) {
+    const cost = panelCost({ kind, n, large, colour, threeD, translucent, pixels }).peak;
     const old = ledger.get(id);
     // a plot redrawn in place in large-plot mode replaces itself (drawNeed)
     const add = drawNeed(cost, livePlot ? old : null, large, settings(n).margin);
@@ -443,17 +443,24 @@ export function exportCheck(gd, { width = 1200, height = 800, scale = 1 } = {}) 
  * replace them. `need` is what the change adds on top of what is held.
  * The tab's buffers are checked for all plots together (large plots draw in
  * turns, each beside the ones drawn before it: predictSubsetBuffers).
+ * A 3D plot above the 3D ceiling draws nothing and keeps what it shows: it counts unchanged (a `refused-plot`), as it holds.
  * @param {number} n
  * @param {number} threshold - large-plot mode above this many points
+ * @param {number} [ceiling] - the most cells a 3D Cell Plot draws (Config THREE_D_MAX_POINTS); Infinity: no ceiling
  */
-export function subsetCheck(n, threshold) {
-    return _advise(() => _subsetCheck(n, threshold));
+export function subsetCheck(n, threshold, ceiling = threeDMax(Config.DEFAULTS)) {
+    return _advise(() => _subsetCheck(n, threshold, ceiling));
 }
 
-function _subsetCheck(n, threshold) {
-    const panels = ledger.panels();
-    const { peak, changed } = predictSubsetChange(n, panels, threshold, ledger.model, p => !p.threeD, settings(n).margin);
-    const b = predictSubsetBuffers(n, panels, threshold, ledger.model, p => !p.threeD);
+/** The open panels as a change to `n` cells treats them: a 3D Cell Plot above the 3D ceiling is not redrawn, so it is not a plot to predict. */
+function _panelsAt(n, ceiling) {
+    return ledger.panels().map(p => (p.kind === 'cell-plot' && p.threeD && n > ceiling ? { ...p, kind: 'refused-plot' } : p));
+}
+
+function _subsetCheck(n, threshold, ceiling) {
+    const panels = _panelsAt(n, ceiling);
+    const { peak, changed } = predictSubsetChange(n, panels, threshold, ledger.model, () => true, settings(n).margin);
+    const b = predictSubsetBuffers(n, panels, threshold, ledger.model, () => true);
     const now = held();
     const base = held(panels.map(p => p.id));
     // what the change adds: the peak of all panels less what they hold now
@@ -476,11 +483,11 @@ function _subsetCheck(n, threshold) {
  * model's ceiling (subsetCheck) that refuses.
  * @returns {{ok: boolean, why: string}}
  */
-export function subsetProbe(n, threshold) {
-    const panels = ledger.panels();
-    const plots = panels.filter(p => p.kind === 'cell-plot' && !p.threeD).length;
+export function subsetProbe(n, threshold, ceiling = threeDMax(Config.DEFAULTS)) {
+    const panels = _panelsAt(n, ceiling);
+    const plots = panels.filter(p => p.kind === 'cell-plot').length;
     if (!(n > threshold) || !plots) return { ok: true, why: '' };
-    const b = predictSubsetBuffers(n, panels, threshold, ledger.model, p => !p.threeD);
+    const b = predictSubsetBuffers(n, panels, threshold, ledger.model, () => true);
     const bytes = Math.max(0, b.peak - b.before);
     if (!(bytes >= PROBE_MIN_BYTES)) return { ok: true, why: '' };
     const r = probe(blockParts(bytes));
@@ -491,10 +498,10 @@ export function subsetProbe(n, threshold) {
 }
 
 /** The largest subset (cells, at most `eligible`) that subsetCheck lets through, or 0. */
-export function maxSubsetCells(eligible, threshold) {
+export function maxSubsetCells(eligible, threshold, ceiling = threeDMax(Config.DEFAULTS)) {
     const s = settings();
     if (s.enforce === 'off') return Number(eligible) || 0;
-    return Math.max(0, largestFitting(n => subsetCheck(n, threshold).fits, 1, Number(eligible) || 0));
+    return Math.max(0, largestFitting(n => subsetCheck(n, threshold, ceiling).fits, 1, Number(eligible) || 0));
 }
 
 /** The sentence beside a refused control: why, and the ways out. */

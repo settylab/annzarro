@@ -38,7 +38,7 @@ import { NO_HOVER } from './hover-columns.js';
 import { getSource, hoverSources, plotSeries } from '../../utils/source-registry.js';
 import { categoryCount, grouped, GROUP_COLOURS, LEGEND_NAMES, groupLegendLabel, hoverOffFor, hoverIsOff } from '../../utils/categories.js';
 import { releasePlot } from '../../utils/release-plot.js';
-import { clearLarge3dLookTags, aboveTranslucencyCap, opacityTip } from '../../utils/large-3d-look.js';
+import { clearLarge3dLookTags, aboveTranslucencyCap, opacityTip, large3dOpacity } from '../../utils/large-3d-look.js';
 import { legendUirevision } from '../../utils/legend-entries.js';
 import { legendOptionsIntoLayout, legendTitleFontSize } from '../../utils/legend-options.js';
 import { cancelLoads } from '../../utils/load-scope.js';
@@ -1480,6 +1480,12 @@ export async function loadDataAndCreatePlot(container, plotContainer, settings, 
  * @returns {Promise<number|null>} null when refused; else the draw's ledger
  *   token (0: the check failed and nothing was reserved)
  */
+/** Whether a 3D plot of n points is drawn translucent, by depth blending: a large one is opaque above the translucency cap. */
+function translucent3d(settings, isGenePlot, n) {
+  if (!settings.z || isGenePlot) return false;
+  return (n > largePlotPoints() ? large3dOpacity(settings, n, Config.DEFAULTS) : Number(settings.pointOpacity)) < 1;
+}
+
 /** What the controls need to know about the opacity of a large 3D plot (large-plot-controls.js): off above the translucency cap. */
 function opacityExtra(settings, n) {
   const off = !!settings.z && aboveTranslucencyCap(n, Config.DEFAULTS);
@@ -1516,6 +1522,9 @@ async function memoryGate(plotContainer, settings, id, isGenePlot, n) {
   const p = {
     id, kind: isGenePlot ? 'gene-plot' : 'cell-plot', n, large, colour: colourKind(settings, structure),
     threeD: !!settings.z,
+    // a translucent 3D plot is drawn by depth blending, whose render targets cost by device pixel (memory-guard.js oit)
+    translucent: translucent3d(settings, isGenePlot, n),
+    pixels: Math.round((plotContainer.clientWidth || 0) * (plotContainer.clientHeight || 0) * (window.devicePixelRatio || 1) ** 2),
     livePlot: !!(plotContainer._fullLayout && Array.isArray(plotContainer.data) && plotContainer.data.length)
   };
   const ticket = await takeTurn(id, p);
@@ -1543,7 +1552,7 @@ async function memoryGate(plotContainer, settings, id, isGenePlot, n) {
   } else if (result.verdict === 'block' && !override) {
     // in the panel one line of numbers (the buttons are the advice); the whole sentence in the tooltip
     const panel = refusalPanel({ result, kind: p.kind, n, anyway: 'Draw anyway',
-      checkAt: m => drawCheck({ ...p, n: m, large: !isGenePlot && m > largePlotPoints() }),
+      checkAt: m => drawCheck({ ...p, n: m, large: !isGenePlot && m > largePlotPoints(), translucent: translucent3d(settings, isGenePlot, m) }),
       ...(p.threeD && !isGenePlot ? { cap: threeDMaxPoints() } : {}) });
     refusal = { text: panel.hopeless ? 'Not drawn: too many points' : `Not drawn: ${bindingLabel(result.binding)}`, headline: panel.headline,
       why: panel.why, full: panel.hopeless ? panel.why : refusalText(result, MEMORY_ADVICE), actions: panel.actions, risk: panel.risk };

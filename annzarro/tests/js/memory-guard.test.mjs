@@ -505,3 +505,80 @@ test('roundDownNice keeps three significant digits and never rounds up', () => {
     assert.equal(roundDownNice(0), 0);
     assert.equal(roundDownNice(-5), 0);
 });
+
+// -- a large 3D plot (design-next/large-3d-083.md 5): its own model entry, all provisional ----------------------------------------
+
+const { panelBuffers, bufferDrawNeed } = await import('../../../static/js/utils/memory-guard.js');
+const L3 = DEFAULT_MODEL.large3d;
+
+test('a large 3D plot costs the large3d numbers a point, plus the fixed part; a large 2D plot is unchanged', () => {
+    const n = 95624334;
+    const c = panelCost({ kind: 'cell-plot', n, large: true, threeD: true });
+    assert.equal(c.resident.heap, DEFAULT_MODEL.panelFixed.heap + L3.resident * n);
+    assert.equal(c.peak.heap, DEFAULT_MODEL.panelFixed.heap + L3.peak * n);
+    assert.equal(c.resident.off, DEFAULT_MODEL.panelFixed.off + L3.off * n);
+    assert.equal(c.resident.gpu, L3.gpu * n);
+    assert.equal(c.resident.contexts, CONTEXTS_PER_PLOT);
+    const flat = panelCost({ kind: 'cell-plot', n, large: true });
+    assert.equal(flat.resident.off, DEFAULT_MODEL.panelFixed.off + DEFAULT_MODEL.large.off * n);
+    assert.equal(flat.resident.gpu, DEFAULT_MODEL.large.gpu * n);
+    assert.deepEqual([L3.heldPerPoint, L3.arrayBuffers, L3.redrawBeside, L3.gpu, L3.off], [44, 54, 22, 18, 54]);
+});
+
+test('the ArrayBuffers of a large 3D plot: 44 a point held, 54 at the peak, 22 beside the old plot of a redraw', () => {
+    const n = 20e6;
+    assert.deepEqual(panelBuffers({ kind: 'cell-plot', n, large: true, threeD: true }), { resident: 44 * n, peak: 54 * n });
+    assert.deepEqual(panelBuffers({ kind: 'cell-plot', n, large: true }), { resident: DEFAULT_MODEL.large.heldPerPoint * n,
+        peak: Math.max(DEFAULT_MODEL.large.arrayBuffers, DEFAULT_MODEL.large.heldPerPoint) * n });
+    const old = { kind: 'cell-plot', n, large: true, threeD: true };
+    assert.equal(bufferDrawNeed({ ...old }, old), 22 * n);
+    assert.equal(bufferDrawNeed({ ...old }, null), 54 * n, 'a first draw needs its whole peak');
+});
+
+test('depth blending adds its render targets by device pixel to a translucent 3D plot, large or regular, and nothing otherwise', () => {
+    const pixels = 2560 * 1440 * 4;                     // 2560x1440 at a pixel ratio of 2
+    assert.equal(pixels, 14745600);
+    const opaque = panelCost({ kind: 'cell-plot', n: 5e6, large: true, threeD: true, translucent: false, pixels });
+    const glass = panelCost({ kind: 'cell-plot', n: 5e6, large: true, threeD: true, translucent: true, pixels });
+    assert.equal(glass.resident.gpu - opaque.resident.gpu, 40 * pixels);
+    assert.equal(glass.peak.gpu - opaque.peak.gpu, 40 * pixels);
+    const regular = panelCost({ kind: 'cell-plot', n: 5e5, threeD: true, colour: 'none', translucent: true, pixels });
+    assert.equal(regular.resident.gpu - panelCost({ kind: 'cell-plot', n: 5e5, threeD: true, colour: 'none' }).resident.gpu, 40 * pixels);
+    // a 2D plot has no such targets, whatever it is asked
+    assert.deepEqual(panelCost({ kind: 'cell-plot', n: 5e6, large: true, translucent: true, pixels }),
+        panelCost({ kind: 'cell-plot', n: 5e6, large: true }));
+});
+
+test('regular 3D: no colour costs what the 2D plot does (measured); a colour is 1.3 times (provisional)', () => {
+    const at = (colour, threeD) => panelCost({ kind: 'cell-plot', n: 1e6, colour, threeD });
+    assert.deepEqual(at('none', true), at('none', false));
+    for (const colour of ['categorical', 'numeric']) {
+        assert.equal(at(colour, true).peak.heap - DEFAULT_MODEL.panelFixed.heap, 1.3 * (at(colour, false).peak.heap - DEFAULT_MODEL.panelFixed.heap));
+        assert.equal(at(colour, true).peak.off, DEFAULT_MODEL.panelFixed.off + 1.3 * (at(colour, false).peak.off - DEFAULT_MODEL.panelFixed.off));
+    }
+    // the model is never below what was measured of a regular 3D plot with no colour (heap after the draw, with the app's 0.17 GB)
+    for (const [n, gb] of [[1e6, 0.334], [2e6, 0.618], [5e6, 1.363]]) {
+        const heap = panelCost({ kind: 'cell-plot', n, colour: 'none', threeD: true }).peak.heap + DEFAULT_MODEL.app.heap;
+        assert.ok(heap >= gb * GB && heap <= 1.5 * gb * GB * 1.6, `${n}: ${formatGB(heap)}`);
+    }
+    assert.ok(DEFAULT_MODEL.provisional.includes('large 3D (every number)') && DEFAULT_MODEL.provisional.includes('3D depth-blending targets'));
+});
+
+test('with 16 GB in all and 16.6 GB of buffers, one 95.6M 3D plot fits, a second beside it fits, a third does not', () => {
+    const limits = readLimits({ performance: { memory: { jsHeapSizeLimit: 4395630592, usedJSHeapSize: 1e8 } },
+        navigator: { deviceMemory: 8, userAgent: 'Mozilla/5.0 (Macintosh) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36' } },
+        memorySettings({ total_gb: 16 }));
+    assert.equal(limits.total.bytes, 16 * GB);
+    assert.ok(Math.abs(limits.buffers.bytes - 16.6 * GB) < 0.2 * GB, formatGB(limits.buffers.bytes));
+    const ledger = new Ledger();
+    const verdicts = [];
+    for (let i = 0; i < 3; i++) {
+        const p = { id: `p${i}`, kind: 'cell-plot', n: 95624334, large: true, threeD: true, colour: 'none' };
+        const need = panelCost(p).peak;
+        const r = check(need, ledger.totals(), limits, { ...DEFAULT_SETTINGS, margin: 0.2 },
+            { buffers: { need: bufferDrawNeed(p, null), held: ledger.buffers() } });
+        verdicts.push(r.fits);
+        if (r.fits) { ledger.reserve(p.id, p); ledger.commit(p.id, p); }
+    }
+    assert.deepEqual(verdicts, [true, true, false]);
+});

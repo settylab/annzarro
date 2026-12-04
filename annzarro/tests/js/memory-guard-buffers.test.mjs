@@ -313,3 +313,30 @@ test('a draw as large as the crash, drawn, forgets the margin', () => {
     assert.equal(ui.learned(), null);
     ui.forget('big');
 });
+
+// -- 3D plots above the threshold draw large (design-next/large-3d-083.md 5) ----------------------------------------------------
+
+test('a 3D plot above the threshold draws large with its own numbers; a regular 3D plot still holds the largest factor', () => {
+    const L3 = m.DEFAULT_MODEL.large3d;
+    const plot = { id: 'a', kind: 'cell-plot', n: 100000, large: false, threeD: true, colour: 'none' };
+    const before = m.panelBuffers(plot).resident;
+    assert.equal(before, m.DEFAULT_MODEL.regular.off * 100000 * 1.3, 'the buffers of a regular 3D plot are charged at its largest factor');
+    const b = m.predictSubsetBuffers(N, [plot], THRESHOLD, m.DEFAULT_MODEL);
+    assert.equal(b.after, L3.heldPerPoint * N);
+    assert.equal(b.peak, before + L3.arrayBuffers * N, 'a regular plot redrawn large holds its old buffers beside the new ones');
+    assert.equal(m.panelBuffers({ ...plot, n: N, large: true }).peak, L3.arrayBuffers * N);
+});
+
+test('a 3D plot above the 3D ceiling draws nothing: a subset change counts it as it is held now', () => {
+    Config.DEFAULTS.MEMORY = { host_memory_bytes: 128 * GB, margin: 0.2 };
+    for (const e of ui.ledger.panels()) ui.ledger.remove(e.id);
+    ui.ledger.commit('a', { kind: 'cell-plot', n: 100000, large: false, colour: 'none', threeD: true });
+    const drawn = ui.subsetCheck(N, THRESHOLD, Infinity);
+    const refused = ui.subsetCheck(N, THRESHOLD, 50_000_000);
+    assert.equal(drawn.changed, 1);
+    assert.equal(refused.changed, 0, 'a refused plot is no plot to redraw');
+    assert.equal(refused.fits, true, 'nothing is added by a plot that draws nothing');
+    // at or below the ceiling it is drawn large
+    assert.equal(ui.subsetCheck(40_000_000, THRESHOLD, 50_000_000).changed, 1);
+    for (const e of ui.ledger.panels()) ui.ledger.remove(e.id);
+});
