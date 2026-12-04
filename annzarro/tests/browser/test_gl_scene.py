@@ -165,13 +165,22 @@ def test_a_pan_or_zoom_sends_no_positions_to_the_gpu(page, server):
     assert _uploads(page) == after_data, "a range change after the data change uploaded GPU buffers"
 
 
-# A large plot's point traces in the scene (Plotly fork annzarro/perf-a): per point trace, whether the calc made no positions of
-# its own and whether its scene options hold views of the trace's own x and y (the same buffer range), not a copy
+# A large plot's traces in the scene (Plotly fork annzarro/perf-a): per trace, whether the calc kept positions of its own, and
+# what its scene options hold: views of the trace's own x and y (the same buffer range, no copy), nothing, or something else
 VIEWS = """(sel) => { const g = document.querySelector(sel); const sc = g._fullLayout._plots.xy._scene;
     const same = (v, a) => !!v && ArrayBuffer.isView(v) && v.buffer === a.buffer && v.byteOffset === a.byteOffset && v.length === a.length;
-    return g.calcdata.filter((cd) => cd[0].trace.meta === 'az-points').map((cd) => { const t = cd[0].t, tr = cd[0].trace;
+    return g.calcdata.map((cd) => { const t = cd[0].t, tr = cd[0].trace;
         const p = sc.markerOptions[t.index] && sc.markerOptions[t.index].positions;
-        return { noCalcPositions: t.positions === undefined, views: !!p && same(p.x, tr.x) && same(p.y, tr.y) }; }); }"""
+        return { points: tr.meta === 'az-points', noCalcPositions: t.positions === undefined || tr.meta !== 'az-points',
+                 holds: p === undefined || p === null ? 'none' : same(p.x, tr.x) && same(p.y, tr.y) ? 'views' : 'other' }; }); }"""
+
+
+def _views_only(got):
+    """Every point trace: no calc positions, its scene options views of its own x and y; every other option: no positions."""
+    assert got and any(t["points"] for t in got), got
+    for t in got:
+        assert t["noCalcPositions"], t
+        assert t["holds"] == ("views" if t["points"] else "none"), t
 
 
 def test_a_large_plot_keeps_no_second_copy_of_its_positions(page, server):
@@ -182,8 +191,7 @@ def test_a_large_plot_keeps_no_second_copy_of_its_positions(page, server):
     mode = server[0]
     _open(page, server)
     if mode == "large":
-        got = page.evaluate(VIEWS, GD)
-        assert got and all(t["noCalcPositions"] and t["views"] for t in got), got
+        _views_only(page.evaluate(VIEWS, GD))
         return
     held = page.evaluate("""(sel) => document.querySelector(sel)._fullLayout._plots.xy._scene.markerOptions
         .map(o => !!(o && o.positions))""", GD)
@@ -207,8 +215,7 @@ def test_a_recalc_builds_new_positions_and_the_large_plot_gives_them_up_again(pa
     until(page, "(sel) => document.querySelector(sel).data.every((t) => t.meta === 'az-legend' || !t.marker || t.marker.opacity === 0.5)", GD)
     until(page, "(sel) => { const sc = document.querySelector(sel)._fullLayout._plots.xy._scene; return !!sc && !sc.dirty; }", GD)
     if mode == "large":
-        got = page.evaluate(VIEWS, GD)
-        assert got and all(t["noCalcPositions"] and t["views"] for t in got), got
+        _views_only(page.evaluate(VIEWS, GD))
         n = page.evaluate("(sel) => document.querySelector(sel).data.reduce((s, t) => s + (t.meta === 'az-points' ? t.x.length : 0), 0)", GD)
         assert _uploads(page) < 8 * n, f"the recalc uploaded {_uploads(page)} B; the positions are {8 * n} B"
         return
