@@ -10,8 +10,10 @@
  */
 import { Config } from '../config.js';
 import { releasePlot } from './release-plot.js';
+import { drawScratchPlot } from './panel-surface.js';
 
 /** The marker sizes tried, largest first, at most `largest`. */
+// export-unused-ok: unit-tested (large-plot.test.mjs)
 export function canarySizes(largest) {
   return [...new Set([largest, 10, 5, 2].filter((s) => s <= largest && s > 0))].sort((a, b) => b - a);
 }
@@ -20,6 +22,7 @@ let _result = null;           // { ok, blocker, maxSize, dpr }
 let _running = null;
 
 /** What the canary found, or null before it has run (a size is clamped to it as soon as it is known). */
+// export-unused-ok: read by the browser tests (test_large_3d.py) and the harness
 export function discCanaryResult() {
   return _result && _result.dpr === (window.devicePixelRatio || 1) ? _result : null;
 }
@@ -39,8 +42,8 @@ async function tryOnce(size) {
     const uid = `az-canary-${size}`;
     const trace = { type: 'scatter3d', mode: 'markers', uid, x: new Float32Array([0, 1]), y: new Float32Array([0, 1]), z: new Float32Array([0, 1]),
       hoverinfo: 'skip', marker: { symbol: 'circle', size, opacity: 1, color: '#000000', line: { width: 0 } } };
-    await Plotly.newPlot(div, [trace], { width: 64, height: 64, margin: { l: 0, r: 0, t: 0, b: 0 }, showlegend: false,
-      scene: { xaxis: { type: 'linear' }, yaxis: { type: 'linear' }, zaxis: { type: 'linear' } } }, { staticPlot: false });
+    await drawScratchPlot(div, [trace], { width: 64, height: 64, margin: { l: 0, r: 0, t: 0, b: 0 }, showlegend: false,
+      scene: { xaxis: { type: 'linear' }, yaxis: { type: 'linear' }, zaxis: { type: 'linear' } } });
     const scene = div._fullLayout && div._fullLayout.scene && div._fullLayout.scene._scene;
     const plot = scene && scene.traces && scene.traces[uid] && scene.traces[uid].scatterPlot;
     if (!plot) return 'no scatter object (WebGL is not available)';

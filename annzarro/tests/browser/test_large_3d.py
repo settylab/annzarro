@@ -18,6 +18,7 @@ else:
     playwright = pytest.importorskip("playwright.sync_api")
 
 from annzarro.tests.browser import test_large_plot_mode as plot_mode  # noqa: E402
+from annzarro.tests.browser import waits  # noqa: E402
 from annzarro.tests.browser.test_axis_title_restore import _start  # noqa: E402
 from annzarro.tests.browser.test_memory_guard import until  # noqa: E402
 
@@ -306,8 +307,8 @@ def test_a_click_focuses_the_cell_and_the_focus_trace_moves_there(page, server):
     page.mouse.down()
     page.mouse.move(at2[0] + 80, at2[1] + 40, steps=8)
     page.mouse.up()
-    page.wait_for_timeout(600)       # a turn takes the press: no focus can follow it; the wait is for the absence of an event
-    assert page.input_value("#focused-cell") == held, "a turn focused a cell"
+    waits.expect_stays(lambda: page.input_value("#focused-cell") == held, "a turn takes the press: no focus can follow it, and an absent event has nothing to wait on",
+                       page=page, seconds=0.6)
 
 
 def test_the_focus_marker_looks_the_same_in_2d_and_3d(page, server):
@@ -587,9 +588,10 @@ def test_edits_of_the_look_keep_every_position_on_the_gpu(page, server):
              ("flip z", {"kind": "flip", "settings": {"flipZ": True}}),
              ("focus", {"kind": "focus", "name": "cell_0007"})]
     for label, change in edits:
+        moved = page.evaluate("(g) => { const gd = document.querySelector(g); return gd.data[gd.data.length - 1].x[0]; }", GD)
         page.evaluate(EDIT, [PID, change])
-        if label == "focus":
-            until(page, "([g]) => { const gd = document.querySelector(g); return gd.data[gd.data.length - 1].x[0] !== null; }", [GD], timeout=15)
+        if label == "focus":      # the focus trace moves to the new cell (a focused cell is already there from the draw)
+            until(page, "([g, was]) => { const gd = document.querySelector(g); return gd.data[gd.data.length - 1].x[0] !== was; }", [GD, moved], timeout=15)
         _kept_after(page, label)
     # a legend entry hidden: the others keep their positions and the hidden one's are released; shown again only its traces are new
     name = page.evaluate("(g) => document.querySelector(g).data.find(t => t.meta === 'az-points').name", GD)

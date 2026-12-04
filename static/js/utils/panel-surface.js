@@ -542,6 +542,18 @@ function wireStrips() {
 wireStrips();
 
 /**
+ * A throwaway plot in a detached or hidden `div`, drawn to ask the graphics library something (utils/disc-canary.js): it is not a panel
+ * and states no Coverage; the caller reads what it needs, then releases it (utils/release-plot.js) and removes the div.
+ * @param {HTMLElement} div
+ * @param {Array} traces
+ * @param {Object} layout
+ * @returns {Promise<Object>}
+ */
+export function drawScratchPlot(div, traces, layout) {
+    return Plotly.newPlot(div, traces, layout, { staticPlot: false });
+}
+
+/**
  * Plotly's scattergl trace module, for utils/scattergl-calc.js: Plotly exports no
  * trace modules, so a detached graph with one invisible scattergl trace is
  * drawn, read and purged. It is not a panel and states no Coverage.
