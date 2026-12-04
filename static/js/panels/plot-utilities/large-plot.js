@@ -46,7 +46,7 @@ import { DataManager } from '../../data-manager.js';
 import { plotColour, noneColour, GAP_COLOUR, MODEBAR_REMOVE } from '../../utils/plot-theme.js';
 import { Config } from '../../config.js';
 import { attachGestureLod } from './gesture-lod-host.js';
-import { lodLayout } from '../../utils/gesture-lod.js';
+import { lodLayout, lod3dLayout } from '../../utils/gesture-lod.js';
 import { buildPlotLayout, knownMissingSource, seriesSource, withSubsetCoverage, showsThisDataset } from './plot-make.js';
 import { getPositioningByLocation } from './plot-aesthetics-menu.js';
 import { colourBar } from './colour-bar.js';
@@ -755,6 +755,9 @@ async function _drawLargePlot(plotContainer, settings, data, container, id, sign
   if (threeD) {
     // a legend entry hidden keeps every other trace's positions (large-3d-083.md 1.6)
     layout.scene.datascale = 'all';
+    // the rotation preview (the fork's scene.lod): opaque points from LOD3D_MIN_POINTS, translucent ones from the lower minimum
+    const lod3 = lod3dLayout(Config.DEFAULTS, look.opacity < 1);
+    if (lod3) layout.scene.lod = lod3;
   } else {
     layout.hovermode = false;
     // the fork's level of detail (utils/gesture-lod.js): above LOD_MIN_POINTS the open, a drag, a zoom and a resize preview every k-th
@@ -1013,7 +1016,7 @@ async function _drawLargePlot(plotContainer, settings, data, container, id, sign
   setStatusTag(plotContainer, 'large', largePlotTag(n, settings));
   plotContainer.__isLarge = true;
   // the preview, the refinement and the held frame of the fork's level of detail, said in the strip and a badge (utils/gesture-lod.js)
-  attachGestureLod(plotContainer);
+  attachGestureLod(plotContainer, threeD ? { subplot: 'scene' } : {});
   watchGpu(plotContainer, n);
   fitToContainer(plotContainer);
   // Plotly has no click handler here, but a zoom is kept like in the regular plot

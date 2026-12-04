@@ -334,3 +334,71 @@ def test_with_hover_info_off_there_is_no_tooltip_and_a_click_still_focuses(page,
     press(page)
     page.wait_for_function("b => document.getElementById('focused-cell').value !== b", arg=before, timeout=15000)
     assert page.evaluate(TIP) is None, "no tooltip with Hover info off"
+
+
+# -- the rotation preview ---------------------------------------------------------------------------------------------------
+
+#: every state the plot passes through, as it is set (a MutationObserver on data-az-lod of the graph div)
+WATCH = """(g) => { const gd = document.querySelector(g); window.__lodSeen = [];
+    if (window.__lodWatch) window.__lodWatch.disconnect();
+    window.__lodWatch = new MutationObserver(() => window.__lodSeen.push(gd.dataset.azLod || null));
+    window.__lodWatch.observe(gd, { attributes: true, attributeFilter: ['data-az-lod'] }); }"""
+BADGE = "(g) => { const b = document.querySelector(g + ' .az-lod-badge'); return b ? { hidden: b.hidden, text: b.textContent } : null; }"
+TURN = """async (g) => { const gd = document.querySelector(g); const c = gd._fullLayout.scene.camera.eye;
+    await Plotly.relayout(gd, { 'scene.camera.eye': { x: c.x * 0.9, y: c.y * 1.1, z: c.z } }); }"""
+
+
+def reopen_with(page, root, config, **cfg):
+    """Open the plot, set Config, and draw it again (the first draw used the real numbers: 200 points are under any minimum)."""
+    open_plot(page, root, CELL_TYPE, **cfg)
+    page.evaluate("""async ([id, config]) => { const { Config } = await import('/static/js/config.js');
+        Object.assign(Config.DEFAULTS, config); await window.PanelManager.getPanel(id).refreshPlot(); }""", [PID, config])
+    until(page, DRAWN, GD, timeout=60)
+
+
+def full(page):
+    until(page, "(g) => document.querySelector(g).dataset.azLod === 'full'", GD, timeout=30)
+
+
+def test_the_rotation_of_a_large_3d_plot_previews_and_then_draws_every_cell(page, server):
+    reopen_with(page, server, {"LOD3D_MIN_POINTS": 100, "LOD3D_BUDGET": 60})
+    full(page)
+    page.evaluate(WATCH, GD)
+    page.evaluate(TURN, GD)
+    until(page, "() => window.__lodSeen.includes('preview')", None, timeout=30)
+    full(page)
+    seen = page.evaluate("() => window.__lodSeen")
+    assert seen[0] == "preview" and seen[-1] == "full", seen
+    assert page.evaluate("(g) => document.querySelector(g).layout.scene.lod", GD) == {"minpoints": 100, "budget": 60, "maxstride": 64, "settle": 150}
+    counters = page.evaluate("(g) => { const l = document.querySelector(g).__azLod; return { stride: l.stride, total: l.total, shown: l.shown, previews: l.previews }; }", GD)
+    assert counters["previews"] >= 1 and counters["total"] >= 200 and counters["shown"] == counters["total"], counters
+    until(page, "(g) => document.querySelector(g + ' .az-lod-badge').hidden", GD, timeout=30)
+    # the badge said the stride the fork chose: 200 points over a budget of 60 is every 4th
+    page.evaluate(WATCH, GD)
+    page.evaluate("""(g) => { window.__badges = []; const b = document.querySelector(g + ' .az-lod-badge');
+        new MutationObserver(() => { if (!b.hidden) window.__badges.push(b.textContent); }).observe(b, { attributes: true, childList: true, characterData: true, subtree: true }); }""", GD)
+    page.evaluate(TURN, GD)
+    until(page, "() => window.__badges.length > 0", None, timeout=30)
+    assert page.evaluate("() => window.__badges[0]") == "Preview: every 4th cell"
+    full(page)
+
+
+def test_a_translucent_plot_previews_by_its_own_minimum(page, server):
+    # only the translucent pair lowered: an opacity of 0.5 previews
+    reopen_with(page, server, {"LOD3D_MIN_POINTS_TRANSLUCENT": 100, "LOD3D_BUDGET_TRANSLUCENT": 60}, pointOpacity=0.5)
+    full(page)
+    page.evaluate(WATCH, GD)
+    page.evaluate(TURN, GD)
+    until(page, "() => window.__lodSeen.includes('preview')", None, timeout=30)
+    assert page.evaluate("(g) => document.querySelector(g).layout.scene.lod.minpoints", GD) == 100
+    full(page)
+    # the opaque pair lowered, the translucent minimum above 200 (its default): an opacity of 0.5 never previews
+    page.goto("about:blank")
+    reopen_with(page, server, {"LOD3D_MIN_POINTS": 100, "LOD3D_BUDGET": 60}, pointOpacity=0.5)
+    assert page.evaluate("(g) => document.querySelector(g).layout.scene.lod.minpoints", GD) == 1500000
+    page.evaluate(WATCH, GD)
+    page.evaluate(TURN, GD)
+    for _ in range(4):       # frames of the scene after the turn: a preview, if there were one, is drawn by the first of them
+        page.evaluate(FRAMES)
+    assert "preview" not in page.evaluate("() => window.__lodSeen")
+    assert page.evaluate("(g) => document.querySelector(g).dataset.azLod", GD) in ("off", "full")
