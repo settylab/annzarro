@@ -136,12 +136,14 @@ REDRAW = """async (off) => { const S = await import('/static/js/utils/scattergl-
 }""" % GRAPH
 
 
-# Every point trace's scene options hold views of its own x and y (the same buffer range), not a copy
+# Every point trace's scene options hold views of its own x and y (the same buffer range), not a copy. (The redraws here run
+# without gl-scene.js, so the proxies keep the calc positions they share with their options: STASH sceneSame; test_gl_scene.py
+# checks that with the wrapper on they hold none.)
 VIEWS = """() => { const g = %s; const same = (v, a) => !!v && ArrayBuffer.isView(v) && v.buffer === a.buffer
     && v.byteOffset === a.byteOffset && v.length === a.length;
   const pts = g.calcdata.filter((cd) => cd[0].trace.meta === 'az-points');
-  return pts.length > 0 && pts.every((cd) => { const t = cd[0].t, o = t._scene.markerOptions[t.index], p = o && o.positions;
-    return !!p && same(p.x, cd[0].trace.x) && same(p.y, cd[0].trace.y); }); }""" % GRAPH
+  const of = (cd) => { const t = cd[0].t, o = t._scene.markerOptions[t.index]; return o && o.positions; };
+  return pts.length > 0 && pts.every((cd) => { const p = of(cd); return !!p && same(p.x, cd[0].trace.x) && same(p.y, cd[0].trace.y); }); }""" % GRAPH
 
 
 def _shot(page):
