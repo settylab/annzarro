@@ -43,17 +43,23 @@ test('above SAMPLE points: every k-th point, across traces, scaled back up', () 
     assert.ok(Math.abs(got - n / 2) <= 4, `${got} vs ${n / 2}`);
 });
 
-test('debounced: one run, after the last call', async () => {
+test('debounced: one run, after the last call', (t) => {
+    // virtual time: a real 20 ms timer raced the test's own 5 ms wait, and a busy run (the whole node stage in parallel) let the timer fire first
+    t.mock.timers.enable({ apis: ['setTimeout'] });
     let runs = 0;
     const d = debounced(() => { runs++; }, 20);
     d(); d(); d();
-    await new Promise(r => setTimeout(r, 5));
+    t.mock.timers.tick(5);
     d();
     assert.equal(runs, 0);
-    await new Promise(r => setTimeout(r, 40));
+    t.mock.timers.tick(19);
+    assert.equal(runs, 0, 'not before the delay has passed since the last call');
+    t.mock.timers.tick(1);
     assert.equal(runs, 1);
+    t.mock.timers.tick(40);
+    assert.equal(runs, 1, 'one run, not one per call');
     d(); d.cancel();
-    await new Promise(r => setTimeout(r, 40));
+    t.mock.timers.tick(40);
     assert.equal(runs, 1);
 });
 
