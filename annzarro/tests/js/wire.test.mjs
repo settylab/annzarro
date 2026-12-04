@@ -14,7 +14,7 @@ globalThis.CustomEvent = class { constructor(type, init) { this.type = type; thi
 
 const { categoricalValues, decodeVector, toJSONShape, toPlainArray } = await import('../../../static/js/utils/wire.js');
 const { CacheManager } = await import('../../../static/js/cache-manager.js');
-const { DataManager } = await import('../../../static/js/data-manager.js');
+const { DataManager, JOIN_GRACE_MS } = await import('../../../static/js/data-manager.js');
 
 // --- helpers -------------------------------------------------------------------
 
@@ -266,16 +266,25 @@ test('one waiter aborting does not cancel the request for the others', async () 
     assert.deepEqual(await b, { shape: [1, 1] });
 });
 
-test('when every waiter aborts, the request is cancelled and the next caller starts afresh', async () => {
+test('when every waiter aborts, the request is cancelled and the next caller starts afresh', async (t) => {
     CacheManager.clear();
     const { calls, pending } = deferredFetch();
     const ac = new AbortController();
     const a = DataManager.getDatasetStructure('/y.zarr', ac.signal);
     await new Promise(r => setTimeout(r, 0));
-    ac.abort();
-    await assert.rejects(a, { name: 'AbortError' });
-    // a moment is left for a newer load of the same panel to join (below)
-    await new Promise(r => setTimeout(r, 400));
+    // virtual time from the abort on: the grace timer is set by the abort, so it is the mocked one
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    try {
+        ac.abort();
+        await assert.rejects(a, { name: 'AbortError' });
+        // a moment is left for a newer load of the same panel to join (below)
+        assert.equal(calls[0].signal.aborted, false, 'not cancelled at once');
+        t.mock.timers.tick(JOIN_GRACE_MS - 1);
+        assert.equal(calls[0].signal.aborted, false, 'not before the moment is over');
+        t.mock.timers.tick(1);
+    } finally {
+        t.mock.timers.reset();
+    }
     assert.equal(calls[0].signal.aborted, true);
     const b = DataManager.getDatasetStructure('/y.zarr');
     await new Promise(r => setTimeout(r, 0));
@@ -284,16 +293,22 @@ test('when every waiter aborts, the request is cancelled and the next caller sta
     assert.deepEqual(await b, { shape: [2, 2] });
 });
 
-test('a caller right after the last waiter left joins the request instead of restarting it', async () => {
+test('a caller right after the last waiter left joins the request instead of restarting it', async (t) => {
     CacheManager.clear();
     const { calls, pending } = deferredFetch();
     const ac = new AbortController();
     const a = DataManager.getDatasetStructure('/w.zarr', ac.signal);
     await new Promise(r => setTimeout(r, 0));
-    ac.abort();                       // a newer load of the panel replaces this one ...
-    await assert.rejects(a, { name: 'AbortError' });
-    const b = DataManager.getDatasetStructure('/w.zarr');   // ... and asks for the same slice
-    await new Promise(r => setTimeout(r, 400));
+    let b;
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    try {
+        ac.abort();                       // a newer load of the panel replaces this one ...
+        await assert.rejects(a, { name: 'AbortError' });
+        b = DataManager.getDatasetStructure('/w.zarr');   // ... and asks for the same slice
+        t.mock.timers.tick(JOIN_GRACE_MS * 2);            // the grace is over: the joined request must not be cancelled
+    } finally {
+        t.mock.timers.reset();
+    }
     assert.equal(calls.length, 1);
     assert.equal(calls[0].signal.aborted, false);
     pending[0].resolve(jsonResponse({ shape: [3, 3] }));
