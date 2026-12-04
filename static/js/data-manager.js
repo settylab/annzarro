@@ -26,6 +26,9 @@ const PREFETCH_TTL_MS = 5 * 60 * 1000;
 // Marks a cached body that is a decoded binary slice, not parsed JSON.
 const BINARY_RESULT = Symbol('binarySlice');
 
+// how long a request that all its callers left waits for a new caller
+const JOIN_GRACE_MS = 300;
+
 const DataManager = (function() {
     // Private variables
     let _currentDataset = null;
@@ -118,9 +121,6 @@ const DataManager = (function() {
     // joins that request instead of starting another; the short-lived
     // CacheManager entry then serves later callers.
     const _inflight = new Map();
-    // how long a request that all its callers left waits for a new caller
-    const JOIN_GRACE_MS = 300;
-
     async function _readResponse(response) {
         if (!response.ok) {
             // Parse the error response to get the detailed error message
@@ -2721,4 +2721,5 @@ const DataManager = (function() {
 })();
 
 // Export the module
-export { DataManager };
+// export-unused-ok: the Node test (wire.test.mjs) follows the real value
+export { DataManager, JOIN_GRACE_MS };

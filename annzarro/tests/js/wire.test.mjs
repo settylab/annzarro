@@ -14,7 +14,7 @@ globalThis.CustomEvent = class { constructor(type, init) { this.type = type; thi
 
 const { categoricalValues, decodeVector, toJSONShape, toPlainArray } = await import('../../../static/js/utils/wire.js');
 const { CacheManager } = await import('../../../static/js/cache-manager.js');
-const { DataManager } = await import('../../../static/js/data-manager.js');
+const { DataManager, JOIN_GRACE_MS } = await import('../../../static/js/data-manager.js');
 
 // --- helpers -------------------------------------------------------------------
 
@@ -221,9 +221,6 @@ test('an error reply still rejects with the server message', async () => {
 });
 
 // --- coalescing ----------------------------------------------------------------
-
-// the moment a newer load of a panel has to join a request its last waiter left (data-manager.js, JOIN_GRACE_MS)
-const JOIN_GRACE_MS = 300;
 
 function deferredFetch() {
     const pending = [];
