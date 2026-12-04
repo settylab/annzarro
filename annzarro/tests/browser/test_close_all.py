@@ -156,9 +156,13 @@ def _link(root):
     return f"{root}/?dataset_path={urllib.parse.quote(STORE, safe='/')}#view={payload}", ids
 
 
-def _open(page, root):
+def _open(page, root, asks=False):
+    """Open the link; with asks, answer the address-bar link question (the suite's seed is off)."""
     url, ids = _link(root)
     page.goto(url)
+    if asks:
+        page.wait_for_selector("#open-link-modal.show #open-link-open", timeout=60000)
+        page.click("#open-link-open")
     for i in ids:
         page.wait_for_selector(f".tile[data-tile-id='{i}'] .js-plotly-plot", timeout=60000)
     page.wait_for_timeout(800)
@@ -223,12 +227,16 @@ def test_close_all_closes_every_panel_and_lists_them(server):
             browser.close()
 
 
+# The suite seeds "annzarro.linkConfirm" on every page load so address-bar links open without the
+# question (conftest). A clear must leave a first visit with nothing stored, and the seed would
+# write the key back on the page that follows, so these tests opt out of it.
+@pytest.mark.asks_before_links
 def test_clear_checkbox_empties_storage_and_starts_as_a_first_visit(server):
     with playwright.sync_playwright() as p:
         browser = p.chromium.launch()
         try:
             page = browser.new_context(viewport={"width": 1400, "height": 900}).new_page()
-            ids = _open(page, server)
+            ids = _open(page, server, asks=True)
             page.evaluate(PROBE)
             before = page.evaluate(STORED)
             assert "probe-local" in before["local"] and "annzarro_autosave" in before["local"]
@@ -317,6 +325,10 @@ def test_clear_option_reassures_and_keeps_server_panel_sets(server):
             browser.close()
 
 
+# The suite seeds "annzarro.linkConfirm" on every page load so address-bar links open without the
+# question (conftest). A clear must leave a first visit with nothing stored, and the seed would
+# write the key back on the page that follows, so these tests opt out of it.
+@pytest.mark.asks_before_links
 def test_clear_keeps_the_login(login_server):
     root = login_server
     with playwright.sync_playwright() as p:
@@ -331,6 +343,8 @@ def test_clear_keeps_the_login(login_server):
             page.fill("#password", "pw-one")
             with page.expect_navigation(url=lambda u: urllib.parse.urlsplit(u).path != "/login", timeout=30000):
                 page.click("button[type=submit]")
+            page.wait_for_selector("#open-link-modal.show #open-link-open", timeout=60000)
+            page.click("#open-link-open")
             for i in ids:
                 page.wait_for_selector(f".tile[data-tile-id='{i}'] .js-plotly-plot", timeout=60000)
             page.wait_for_timeout(800)
