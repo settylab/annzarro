@@ -117,9 +117,9 @@ def test_to_anndata_reads_no_chunk_of_a_huge_dense_obsp(make_client, no_chunk_re
 
 
 def test_dense_over_the_limit_is_413_and_names_the_element(make_client, no_chunk_reads):
-    # the response cap is raised past the matrix: only the read guard stands.
+    # the response caps (general and pairwise) are raised past the matrix: only the read guard stands.
     # 100 rows of a 200,000-wide float32 matrix: 80 MB, over the 64 MB limit
-    client, store, _ = make_client(max_read_mb=64, max_response_elements=10 ** 12)
+    client, store, _ = make_client(max_read_mb=64, max_response_elements=10 ** 12, max_pairwise_response_elements=10 ** 12)
     reply = _obsp(client, store, "big", rows=",".join(str(i) for i in range(100)))
     assert reply.status_code == 413
     err = reply.get_json()
@@ -131,7 +131,7 @@ def test_dense_over_the_limit_is_413_and_names_the_element(make_client, no_chunk
 
 
 def test_every_pairwise_route_is_guarded(make_client, no_chunk_reads):
-    client, store, _ = make_client(max_read_mb=1, max_response_elements=10 ** 12)
+    client, store, _ = make_client(max_read_mb=1, max_response_elements=10 ** 12, max_pairwise_response_elements=10 ** 12)
     rows = "0,1,2"                                  # 3 x 200,000 x 4 B = 2.4 MB
     q = {"dataset_path": store, "rows": rows}
     for url, extra in (("/api/v1/data/obsp/big", {}),
@@ -144,7 +144,7 @@ def test_every_pairwise_route_is_guarded(make_client, no_chunk_reads):
 
 
 def test_paginated_page_past_the_end_does_not_read_everything(make_client, no_chunk_reads):
-    client, store, _ = make_client(max_read_mb=1, max_response_elements=10 ** 12)
+    client, store, _ = make_client(max_read_mb=1, max_response_elements=10 ** 12, max_pairwise_response_elements=10 ** 12)
     rows = ",".join(str(i) for i in range(100))
     reply = client.get("/api/v1/data/paginated", query_string={
         "dataset_path": store, "matrix_type": "obsp", "key": "big", "rows": rows,
@@ -163,7 +163,7 @@ def test_under_the_limit_is_as_before(make_client):
 
 
 def test_sparse_is_sized_by_nnz(make_client, no_chunk_reads):
-    client, store, _ = make_client(max_read_mb=100, max_response_elements=10 ** 12)
+    client, store, _ = make_client(max_read_mb=100, max_response_elements=10 ** 12, max_pairwise_response_elements=10 ** 12)
     reply = _obsp(client, store, "sp_big", rows=",".join(str(i) for i in range(N)))  # every row: all 50M entries
     assert reply.status_code == 413
     el = reply.get_json()["elements"][0]
@@ -186,7 +186,7 @@ def test_limit_applies_to_everyone_and_defaults_to_a_share_of_ram(make_client):
 
 def test_row_of_a_wide_chunked_matrix_is_sized_by_its_chunks(make_client, tmp_path):
     """A row of a (1000, n) chunked array decompresses 1000 rows: sized by the chunk."""
-    client, store, _ = make_client(max_read_mb=64, max_response_elements=10 ** 12)
+    client, store, _ = make_client(max_read_mb=64, max_response_elements=10 ** 12, max_pairwise_response_elements=10 ** 12)
     root = zarr.open_group(store, mode="r+")
     _array(root["obsp"], "wide", shape=(N, 100_000), chunks=(200, 100_000), dtype="float32",
                               fill_value=float("nan"))     # chunk 80 MB, never written
@@ -294,7 +294,7 @@ def test_no_notice_when_row_reads_are_cheap(make_client):
 def test_the_lab_layout_row_is_served(make_client, n):
     """BR_2453 / PR_2249: dense float32 (n, n), chunks (16, 75000), NaN fill, almost
     every chunk unwritten (here: none written). A row is a few 4.8 MB chunks."""
-    client, store, _ = make_client(max_read_mb=256, max_response_elements=10 ** 12)
+    client, store, _ = make_client(max_read_mb=256, max_response_elements=10 ** 12, max_pairwise_response_elements=10 ** 12)
     root = zarr.open_group(store, mode="r+")
     _array(root["obsp"], "v3", shape=(n, n), chunks=(16, 75_000), dtype="float32",
                               fill_value=float("nan"))
@@ -394,7 +394,7 @@ def test_zarr_reads_only_the_inner_chunks_of_a_shard(tmp_path):
 def test_a_row_of_a_sharded_matrix_is_sized_by_its_inner_chunks(make_client_v3):
     """(200, 100000) shards of 80 MB hold 10-row inner chunks of 4 MB: a row is served
     under a 64 MB limit. Sized by the shard it was a 413 for a read that holds 4 MB."""
-    client, store, _ = make_client_v3(max_read_mb=64, max_response_elements=10 ** 12)
+    client, store, _ = make_client_v3(max_read_mb=64, max_response_elements=10 ** 12, max_pairwise_response_elements=10 ** 12)
     root = zarr.open_group(store, mode="r+")
     _sharded(root["obsp"], "sharded", (N, 100_000), (10, 100_000), (200, 100_000))
     zarr.consolidate_metadata(store)
@@ -411,7 +411,7 @@ def test_a_row_of_a_sharded_matrix_is_sized_by_its_inner_chunks(make_client_v3):
 @needs_zarr3
 def test_a_sharded_matrix_with_large_inner_chunks_is_still_413(make_client_v3):
     """Sharding does not make a big inner chunk cheap: (200, 100000) inner chunks are 80 MB."""
-    client, store, _ = make_client_v3(max_read_mb=64, max_response_elements=10 ** 12)
+    client, store, _ = make_client_v3(max_read_mb=64, max_response_elements=10 ** 12, max_pairwise_response_elements=10 ** 12)
     root = zarr.open_group(store, mode="r+")
     _sharded(root["obsp"], "bigsharded", (400, 100_000), (200, 100_000), (400, 100_000))
     zarr.consolidate_metadata(store)

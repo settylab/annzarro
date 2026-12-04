@@ -203,6 +203,8 @@ function fileMenuItems({ platform, recents }) {
         items.push({ id: 'open-h5ad', label: 'Open .h5ad File...', accelerator: 'CmdOrCtrl+Shift+O', action: 'open-h5ad' });
         items.push({ id: 'open-zarr', label: 'Open .zarr Folder...', action: 'open-zarr' });
     }
+    // a link from any server or app, pasted: the page's Open link dialog (Cmd/Ctrl+L, the address-bar key, which the page does not use)
+    items.push({ id: 'open-link', label: 'Open Link...', accelerator: 'CmdOrCtrl+L', action: 'open-link' });
     const labelled = recentLabels(recents || []);
     const recentItems = labelled.length
         ? labelled.map((r) => ({ label: r.label, toolTip: r.path, action: 'open-recent', path: r.path }))

@@ -101,6 +101,54 @@ class RowsRequiredError(ReadTooLargeError):
         self.reason = reason
 
 
+class ResponseTooLargeError(ReadTooLargeError):
+    """A multi-row pairwise (obsp/varp) read whose reply would hold more elements than
+    ``max_pairwise_response_elements`` (the lower of it and ``max_response_elements``):
+    answered 413 ``response_too_large``. Raised by check(), which every route that
+    reads pairwise rows goes through (zarr_reader.get_obsp_varp), counting the
+    columns the read really returns, so no route alias can ask for fewer."""
+
+    def __init__(self, message: str, requested: int, limit: int, shape, setting: str):
+        super().__init__(message, 0, 0, [], limit_name=setting)
+        self.reason = "response_too_large"
+        self.requested, self.limit, self.shape = int(requested), int(limit), [int(s) for s in shape]
+
+
+#: Default of ``max_pairwise_response_elements``: a pairwise row is as wide as the dataset; on a
+#: 1,296,799-cell matrix 7 rows fit under 10M elements and their JSON reply held ~2 GB (v0.8.2).
+DEFAULT_PAIRWISE_RESPONSE_ELEMENTS = 2_000_000
+_pairwise_elements = None      # (limit, setting name); None = the default
+
+
+def configure_pairwise(max_pairwise=None, max_response=None) -> None:
+    """The element cap of a multi-row pairwise reply: the lower of the two settings."""
+    global _pairwise_elements
+    pw = int(max_pairwise) if max_pairwise else DEFAULT_PAIRWISE_RESPONSE_ELEMENTS
+    rs = int(max_response) if max_response else None
+    _pairwise_elements = (rs, "max_response_elements") if rs is not None and rs < pw else (pw, "max_pairwise_response_elements")
+
+
+def pairwise_response_limit():
+    return _pairwise_elements or (DEFAULT_PAIRWISE_RESPONSE_ELEMENTS, "max_pairwise_response_elements")
+
+
+def check_response_elements(name: str, shape, row_indices, col_indices) -> None:
+    """ResponseTooLargeError when more than one row is asked for and rows x columns READ
+    is over the pairwise cap. Columns are the ones the read returns: ``col_indices`` when
+    given, else every column of the array. One row is always allowed."""
+    n_rows = len(row_indices) if row_indices is not None else int(shape[0])
+    n_cols = len(col_indices) if col_indices is not None else int(shape[1])
+    if n_rows <= 1:
+        return
+    limit, setting = pairwise_response_limit()
+    requested = n_rows * n_cols
+    if requested > limit:
+        raise ResponseTooLargeError(
+            f"Response too large: {n_rows} x {n_cols} = {requested} elements requested from {name}; "
+            f"the limit is {limit} ({setting}). Request one row, or fewer rows or columns.",
+            requested, limit, (n_rows, n_cols), setting)
+
+
 class ReadBusyError(Exception):
     """The server is holding as much pairwise-read memory as it may (see
     admit); answered 503 ``read_busy`` with Retry-After."""
@@ -321,6 +369,11 @@ def check(name: str, obj, is_sparse: bool, row_indices=None, col_indices=None) -
     """The estimated bytes of reading ``name`` (e.g. "obsp/distances") as
     asked, or ReadTooLargeError when that is more than the limit. Reads no data."""
     require_rows(row_indices, name)
+    shape = getattr(obj, "shape", None)
+    if shape is None and hasattr(obj, "attrs"):
+        shape = obj.attrs.get("shape")          # a sparse group
+    if shape is not None and len(shape) == 2:
+        check_response_elements(name, shape, row_indices, col_indices)
     try:
         need, shape = estimate_bytes(obj, is_sparse, row_indices, col_indices)
     except Exception:

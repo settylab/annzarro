@@ -181,9 +181,9 @@ def _open_trusting(path: str):
         raise StoreCheckError(problem)
     if not any(os.path.exists(os.path.join(path, f)) for f in (".zgroup", ".zarray", "zarr.json")):
         raise StoreCheckError(f"{path} does not look like a zarr store (no .zgroup or zarr.json)")
-    import zarr
+    from . import zarr_open
     try:
-        return zarr.open_group(path, mode="r")
+        return zarr_open.open_group(path)
     except Exception as exc:
         raise StoreCheckError(f"Cannot open {path}: {exc}") from exc
 

@@ -4,10 +4,13 @@
 On the live service the listing took 1.3-4.9 s for 33 datasets because each
 call opened each store to read its cell/gene counts. The counts are now
 memoised per entry against a stat() signature, so a repeat listing opens
-nothing, and a rewritten store is opened again.
+no readable store, and a rewritten store is opened again. A store that FAILS
+to open is not memoised (the failure may be transient): it is retried once in
+the listing that first sees it and opened once more by each later listing.
 """
 import os
 import shutil
+from collections import Counter
 from unittest.mock import patch
 
 import pytest
@@ -21,7 +24,9 @@ FIXTURE = os.path.join(
 
 
 @pytest.fixture
-def client_and_dir(tmp_path):
+def client_and_dir(tmp_path, monkeypatch):
+    monkeypatch.setattr(data_routes, "_LISTING_RETRY_DELAY_S", 0, raising=False)
+    getattr(data_routes, "_LISTING_PROBE_FAILURES", {}).clear()
     data_dir = tmp_path / "data"
     data_dir.mkdir()
     shutil.copytree(FIXTURE, data_dir / "a.zarr")
@@ -31,6 +36,12 @@ def client_and_dir(tmp_path):
     app = create_app({"TESTING": True, "DEBUG": False, "data_dir": str(data_dir)})
     yield app.test_client(), data_dir
     getattr(data_routes, "_LISTING_PROBE_CACHE", {}).clear()
+    getattr(data_routes, "_LISTING_PROBE_FAILURES", {}).clear()
+
+
+def _opened(probe):
+    """Store name -> how often the listing opened it."""
+    return Counter(os.path.basename(c.args[0]) for c in probe.call_args_list)
 
 
 def _list(client):
@@ -42,18 +53,14 @@ def _list(client):
 def test_repeat_listing_opens_no_store(client_and_dir):
     client, _ = client_and_dir
     real = data_routes.zarr_reader.get_basic_counts
-    def opened(probe):
-        return [os.path.basename(c.args[0]) for c in probe.call_args_list]
-
     with patch.object(data_routes.zarr_reader, "get_basic_counts", side_effect=real) as probe:
         first = _list(client)
-        # the readable stores once each; a failed open is never cached (PR 216), so the broken one is tried twice
-        # (a first failure is retried once)
-        assert sorted(opened(probe)) == ["a.zarr", "b.zarr", "broken.zarr", "broken.zarr"]
-        probe.reset_mock()
+        # a and b once each; the broken one once plus its one retry
+        assert _opened(probe) == {"a.zarr": 1, "b.zarr": 1, "broken.zarr": 2}
         second = _list(client)
-        # the readable stores are not opened again; the broken one, a known failure at this signature, once
-        assert opened(probe) == ["broken.zarr"], "the second listing re-opened a readable store"
+        # no readable store is re-opened; the broken one is tried once more, without a retry
+        assert _opened(probe) == {"a.zarr": 1, "b.zarr": 1, "broken.zarr": 3}, \
+            "the second listing re-opened readable stores"
     assert first == second
     assert [d["name"] for d in first] == ["a.zarr", "b.zarr"]
     assert first[0]["cells"] == 200 and first[0]["genes"] == 20
@@ -64,16 +71,15 @@ def test_rewritten_store_is_probed_again(client_and_dir):
     real = data_routes.zarr_reader.get_basic_counts
     with patch.object(data_routes.zarr_reader, "get_basic_counts", side_effect=real) as probe:
         _list(client)
-        probe.reset_mock()
+        before = _opened(probe)
         # A rewrite replaces the obs group; its mtime moves.
         obs = data_dir / "a.zarr" / "obs"
         st = os.stat(obs)
         os.utime(obs, ns=(st.st_atime_ns, st.st_mtime_ns + 10**9))
         _list(client)
-        # of the readable stores only the changed one is re-opened; the broken one is opened on every listing, as a
-        # failed open is never cached (PR 216)
-        assert sorted(os.path.basename(c.args[0]) for c in probe.call_args_list) == ["a.zarr", "broken.zarr"], \
-            "only the changed store is re-opened"
+        delta = _opened(probe) - before
+        # the changed store is re-opened, b is not; the broken one is tried each listing
+        assert delta == {"a.zarr": 1, "broken.zarr": 1}, "only the changed store is re-opened"
 
 
 def test_removed_store_disappears(client_and_dir):

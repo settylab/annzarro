@@ -30,7 +30,7 @@ _ZARR3 = int(zarr.__version__.split('.')[0]) >= 3
 
 from .metadata_extraction import extract_metadata
 from .caching import CacheSettings, DatasetCache, cached_method
-from . import freshness, unconsolidated
+from . import freshness, unconsolidated, zarr_open
 from . import read_guard
 from . import string_chunks
 from . import categories as category_rules
@@ -857,7 +857,7 @@ class ZarrReader(CacheSettings):
                     # nodes' own metadata until the store is consolidated again.
                     if _ZARR3 and freshness.recorded(dataset_path).get("consolidated_stale"):
                         return unconsolidated.open_group(dataset_path)
-                    return zarr.open_group(dataset_path, mode='r')
+                    return zarr_open.open_group(dataset_path)
                 except Exception as e:
                     raise_if_timeout(e)
                     # Check the error message to identify specific error types
@@ -1131,7 +1131,7 @@ class ZarrReader(CacheSettings):
             raise ZarrFormatError(problem)
         try:
             # Open the zarr store
-            root = zarr.open_group(path, mode='r')
+            root = zarr_open.open_group(path)
             
             # Initialize counts
             cell_count = 0

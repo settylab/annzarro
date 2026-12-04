@@ -50,12 +50,21 @@ def test_l3_is_not_triggered_by_ordinary_pull_requests_alone():
 
 def test_tests_yml_l1_jobs_call_the_gate_and_the_canary():
     jobs = load("tests.yml")["jobs"]
-    assert set(jobs) == {"l1", "l1-py39", "import"}
+    assert set(jobs) == {"l1", "l1-py39", "release-zarr", "import"}
     l1 = json.dumps(jobs["l1"])
     assert "scripts/gate.py L1" in l1
     assert "canary-linux.json" in l1
     l39 = json.dumps(jobs["l1-py39"])
     assert "compileall" in l39 and "--select-from" in l39 and "l1.json:python" in l39 and "--test" in l39
+
+
+def test_the_release_zarr_job_runs_the_python_suite_on_3_11_with_the_pinned_zarr():
+    job = load("tests.yml")["jobs"]["release-zarr"]
+    assert job["name"] == "pytest (Python 3.11, release zarr)"
+    text = json.dumps(job)
+    assert '"python": "3.11"' in text and "zarr==${RELEASE_ZARR}" in text and job["env"]["RELEASE_ZARR"] == "3.1.6"
+    assert "--ignore=annzarro/tests/browser" in text and "--ignore=annzarro/tests/e2e" in text, "no browsers in this job"
+    assert '"browser": "false"' in text
 
 
 def test_tests_yml_matrix_cells_are_not_the_old_ones_but_all_moved():

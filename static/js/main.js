@@ -10,7 +10,7 @@ import { Policy } from './policy.js';
 import { DataManager } from './data-manager.js';
 import { SessionManager } from './session-manager.js';
 import {
-    VIEW_SCHEMA_VERSION, encodeViewPayload, decodeViewPayload, normalizeView,
+    VIEW_SCHEMA_VERSION, encodeViewPayload, decodeViewPayload, normalizeView, newerViewMessage,
     parseDeepLinkLocation, buildDeepLinkUrl, syncedLocation, collectTileIds, panelSetToView, closePlanPanels, panelsToAdd,
     sameDatasetPath
 } from './utils/deeplink.js';
@@ -54,7 +54,7 @@ import {
     savedStoreOf, storeName, hasDataTier
 } from './utils/view-store.js';
 import { probeStore, prewarmStore, appVersion, knownStore } from './utils/store-identity.js';
-import { RECENT_LIMIT } from './utils/dataset-picker.js';
+import { RECENT_LIMIT, basename } from './utils/dataset-picker.js';
 import { DatasetState, documentTitle, isUserSource } from './utils/dataset-state.js';
 import { loadRecents, recordRecent, userKey, lookupPaths, recentEntries } from './utils/dataset-recents.js';
 import { convenienceStorage } from './utils/convenience-storage.js';
@@ -73,7 +73,9 @@ import { TableResolver } from './panels/table-utilities/table-background.js';
 import { createHistoryPolicy, diffViews, layoutStep, viewMismatch, unrecordedChange, viewDiffers } from './utils/url-history.js';
 import { installWheelHandover } from './utils/wheel-handover.js';
 import { installDatasetHeaderFit } from './utils/header-fit.js';
-import { datasetLabel } from './utils/dataset-label.js';
+import { datasetLabel, truncateDatasetLabel } from './utils/dataset-label.js';
+import { parseLinkText, LINK_MESSAGES, portableLink, recentsNamed } from './utils/portable-link.js';
+import { createOpenLinkDialog } from './utils/open-link.js';
 import { pasteSettings, matchRules, resolveDataset, resolveDatasetPath, isTextTarget, storeBase } from './utils/paste-focus.js';
 import { mountThemeToggle } from './utils/theme-toggle.js';
 import { MODEBAR_REMOVE } from './utils/plot-theme.js';
@@ -390,6 +392,8 @@ const App = (function() {
             getDataset: () => DatasetState.get(),
             // the dataset browser, for the desktop app's menu and the welcome screen
             openBrowser: (options = {}) => _showChangeDataset({ browse: true, ...options }),
+            // the Open link dialog, for the desktop app's File > Open Link... (Cmd/Ctrl+L)
+            openLink: (text = '') => _showOpenLink(String(text || '')),
             // a message of the page for the desktop app (a refused drop, say); true when shown
             notify: (message, { level = 'info', title = '' } = {}) => {
                 if (!message) return false;
@@ -514,12 +518,23 @@ const App = (function() {
         if (parts.payload) {
             try {
                 view = normalizeView(await decodeViewPayload(parts.payload));
+                const newer = newerViewMessage(view);
+                if (newer) {
+                    // a view of a format this version does not know is not applied as if it were today's
+                    view = null;
+                    _showNotification('Shared view needs a newer AnnZarro', `${newer} Opening the dataset only.`, 'warning');
+                }
             } catch (error) {
                 // A mangled view (truncated by a mail client, say) should still
                 // open the dataset the link names rather than nothing at all.
                 console.error('Failed to decode deep-link view:', error);
-                _showNotification('Shared view not readable',
-                    'The shared view could not be decoded; opening the dataset only.', 'warning');
+                if (error && error.code === 'newer') {
+                    _showNotification('Shared view needs a newer AnnZarro', `${error.message} Opening the dataset only.`, 'warning');
+                } else {
+                    _showNotification('Shared view not readable', error && error.code === 'too_large'
+                        ? 'The shared view is too large to open; opening the dataset only.'
+                        : 'The shared view could not be decoded; opening the dataset only.', 'warning');
+                }
             }
         }
         return { datasetPath: parts.datasetPath, view };
@@ -541,8 +556,11 @@ const App = (function() {
         // The store as the view records it: relative to the data directory
         // when it is inside it, so the link opens on any server holding it
         const path = (view.store && view.store.path) || datasetPath || _lastLoadedDatasetPath || '';
+        // The copy holds no local path: no `abs`, and a store outside the data directory is named by its file name (utils/portable-link.js).
+        // The address bar keeps the whole view, which a refresh depends on.
+        const copy = portableLink(view, path);
         return buildDeepLinkUrl(window.location.origin + window.location.pathname,
-            path, await encodeViewPayload(view));
+            copy.datasetPath, await encodeViewPayload(copy.view));
     }
 
     /**
@@ -589,6 +607,109 @@ const App = (function() {
         }
     }
     let _shareLabelTimer = null;
+
+    // ── Open link… (utils/open-link.js; design-next/portable-links.md) ────────
+
+    /** A pasted link opens this many panels as they were; above it they come closed, as a panel set's do. */
+    const OPEN_LINK_MAX_PANELS = 24;
+
+    /**
+     * What a pasted text would open, in one line: its dataset, its panels, the version that saved it, where it came from, and whether
+     * the dataset is here. `handle` is what _openLink takes. Nothing is opened.
+     * @param {string} text
+     * @private
+     */
+    async function _previewLink(text) {
+        const parsed = parseLinkText(text);
+        if (parsed.kind === 'invalid') return { ok: false, message: parsed.message };
+        if (parsed.kind === 'panel-set') {
+            return { ok: true, panelSet: true, line: 'A panel set.', where: 'It opens in the Load Panel Set dialog, as an uploaded file does.' };
+        }
+        let view = null;
+        if (parsed.payload) {
+            try {
+                view = normalizeView(await decodeViewPayload(parsed.payload));
+            } catch (error) {
+                if (error && error.code === 'newer') return { ok: false, message: error.message };
+                if (error && error.code === 'too_large') return { ok: false, message: 'This link holds a view that is too large to open.' };
+                return { ok: false, message: LINK_MESSAGES.cut };
+            }
+            const newer = newerViewMessage(view);
+            if (newer) return { ok: false, message: newer };
+            if (!view) return { ok: false, message: LINK_MESSAGES.cut };
+        }
+        const current = DataManager.getCurrentDataset();
+        const target = parsed.datasetPath || (view && view.store && view.store.path) || current || null;
+        if (!target) return { ok: false, message: LINK_MESSAGES.noDataset };
+        const located = await _locateForCard({ datasetPath: target, view });
+        const tiles = view && view.layout ? collectTileIds(view.layout.hierarchy).length : 0;
+        const saved = view && view.annzarro ? `saved with AnnZarro ${view.annzarro}` : null;
+        const from = parsed.host && parsed.host !== window.location.host ? `from ${parsed.host}` : null;
+        const name = (view && view.store && view.store.name) || storeName(target);
+        const line = [name, `${tiles} panel${tiles === 1 ? '' : 's'}`, saved, from].filter(Boolean).join(' \u00b7 ');
+        const desktop = document.documentElement.hasAttribute('data-desktop');
+        const here = desktop ? 'this computer' : 'this server';
+        return {
+            ok: true,
+            line,
+            where: located.path ? `On ${here}.` : `Not on ${here}: you will choose a dataset.`,
+            handle: { datasetPath: target, view, host: parsed.host, tiles }
+        };
+    }
+
+    /**
+     * Open a link the preview accepted: it replaces the view on screen, in the page, as one history step. The change of the view before
+     * it is written first, so the view on screen is its own entry and Back returns to it; a notice says where the link came from.
+     * @param {{datasetPath: string, view: Object|null, host: string|null}} handle
+     * @private
+     */
+    async function _openLink({ datasetPath, view, host }) {
+        if (_urlSyncTimer) { clearTimeout(_urlSyncTimer); _urlSyncTimer = null; }
+        await _syncUrlNow({ key: _actionKey });
+        let plan = { datasetPath, view: view || { v: VIEW_SCHEMA_VERSION }, closedPanels: [] };
+        const tiles = view && view.layout ? collectTileIds(view.layout.hierarchy).length : 0;
+        const tooMany = tiles > OPEN_LINK_MAX_PANELS;
+        if (tooMany) plan = closePlanPanels(plan);
+        const located = await _locateStore(datasetPath, plan.view);
+        const incoming = new Set([
+            ...(plan.view && plan.view.layout ? collectTileIds(plan.view.layout.hierarchy) : []),
+            ...plan.closedPanels.map(p => p.id).filter(Boolean)
+        ]);
+        PanelManager.getActivePanels().map(p => p.getId()).forEach(id => PanelManager.closePanel(id));
+        incoming.forEach(id => PanelManager.removePanel(id));
+        if (!view) _requestKeptSize();
+        // a new action: the view this makes is a history entry of its own, not a change of the one before
+        _actionKey = `open-link-${++_actionSeq}`;
+        _actionAt = Date.now();
+        const applied = await _applyView({ datasetPath, view: plan.view }, { located, closedPanels: plan.closedPanels });
+        if (applied && applied.status === 'cancelled') return;
+        PanelManager.updateSourcePanelSelection();
+        PanelManager.ensureWelcomeFallback();
+        const where = document.documentElement.hasAttribute('data-desktop') ? 'on this computer' : 'on this server';
+        const from = host && host !== window.location.host ? `Link from ${host} opened ${where}.` : `Link opened ${where}.`;
+        const extra = tooMany ? ` It has ${tiles} panels, so they are listed closed; reopen the ones you want.` : '';
+        _showNotification('Link opened', `${from} Back returns to the view you had.${extra}`, 'info');
+        _syncUrlSoon();
+    }
+
+    /** A pasted panel set: the Load Panel Set dialog in its upload view, with the set's own card (as for an uploaded file). @private */
+    async function _showPastedPanelSet(text) {
+        await _showLoadSessionModal();
+        const section = document.getElementById('file-upload-section');
+        if (section.style.display === 'none') document.getElementById('toggle-upload-btn').click();
+        document.getElementById('session-modal').dataset.uploadMode = 'true';
+        const name = 'Pasted panel set.json';
+        const display = document.getElementById('file-name-display');
+        if (display) { display.textContent = name; display.classList.add('has-file'); }
+        await _showUploadCard(new File([text], name, { type: 'application/json' }));
+    }
+
+    let _openLinkDialog = null;
+    /** Show Open link…, with `text` in its field. @private */
+    function _showOpenLink(text = '') {
+        if (!_openLinkDialog) _openLinkDialog = createOpenLinkDialog({ preview: _previewLink, open: _openLink, loadPanelSet: _showPastedPanelSet });
+        _openLinkDialog.show(text);
+    }
 
     /**
      * Links over this many characters get a note. Chat and email programs commonly cut links between 2,000 and
@@ -1284,6 +1405,12 @@ const App = (function() {
                     repointed: { from: missing, to: pick.path, match: pick.match } };
             }
         }
+        // A store outside the data directory is named by its file name in a copied link: look for it in the opener's own Recent list,
+        // where a store they opened by hand is. With a fingerprint it must match; without one the name is all there is.
+        if (saved && !exact) {
+            const found = await _recentStoreFor(saved, wait);
+            if (found) return found;
+        }
         // Last, the absolute path the view had where it was saved: a hint,
         // for a server whose data directory moved (confined as any path)
         if (saved && saved.abs && !tries.includes(saved.abs)) {
@@ -1294,6 +1421,27 @@ const App = (function() {
             }
         }
         return { path: null, saved, missing, refused, candidates };
+    }
+
+    /**
+     * A store of the user's Recent list with the saved file name that is the saved store: its fingerprint says the same cells and genes
+     * (or, a view without a fingerprint, the name is accepted, as a store of the data directory is). Null when there is none.
+     * @private
+     */
+    async function _recentStoreFor(saved, wait) {
+        const name = saved.name || storeName(saved.path);
+        await _recentsUser();
+        for (const path of recentsNamed(_storedRecents(), name)) {
+            const probe = await probeStore(path, { wait }).catch(() => null);
+            if (!probe || !probe.ok) continue;
+            if (saved.fp) {
+                const cmp = compareStores(saved.fp, probe.fingerprint);
+                if (!((cmp.level === 'same' || cmp.level === 'fields') && cmp.dataKnown)) continue;
+                return { path: probe.path || path, probe, saved, repointed: { from: saved.path, to: probe.path || path, match: cmp.level } };
+            }
+            return { path: probe.path || path, probe, saved, repointed: { from: saved.path, to: probe.path || path, match: 'name' } };
+        }
+        return null;
     }
 
     /**
@@ -2487,6 +2635,10 @@ const App = (function() {
         if (shareLinkBtn) {
             shareLinkBtn.addEventListener('click', _shareCurrentView);
         }
+        const openLinkBtn = document.getElementById('btn-open-link');
+        if (openLinkBtn) openLinkBtn.addEventListener('click', () => _showOpenLink());
+        const pasteLinkBtn = document.getElementById('paste-link-btn');
+        if (pasteLinkBtn) pasteLinkBtn.addEventListener('click', () => { if (_sessionModal) _hideSessionModal(); _showOpenLink(); });
         // The share field selects its whole link on focus, ready to copy, but
         // keeps the START in view (host and dataset_path), not the tail of a
         // 1,300-character #view= payload.
@@ -2805,6 +2957,7 @@ const App = (function() {
         return reply ? reply.n_total : null;
     }
 
+    const GROWTH_NAME_CHARS = 30;  // the longest dataset name the growth question writes (utils/dataset-label.js cuts the middle of a longer one)
     let _growthHandle = null;     // the question open now, to withdraw
     let _growthSkip = false;      // "Don't ask again in this session": the ratio trigger only; gone with a reload
 
@@ -2868,7 +3021,7 @@ const App = (function() {
                 if (verdict.ask) {
                     const subsample = subsampleSize({ eligible: eligible ?? after, after, before, kept: intent.size, defaults, largeThreshold: large,
                         maxCells: maxSubsetCells(eligible ?? after, large) });
-                    const choice = await _askGrowth({ name, before, after, large, losses, memory, nObs, subsample });
+                    const choice = await _askGrowth({ name, before, after, total: eligible ?? nObs, large, losses, memory, nObs, subsample });
                     if (choice === null) return { cancelled: true };
                     if (choice.pick === 'subsample') {
                         const seed = defaults && Number.isInteger(defaults.seed) ? defaults.seed : 0;
@@ -2902,16 +3055,19 @@ const App = (function() {
     /**
      * The growth question of a switch: `{pick: 'all'|'subsample', size?, skipRatio}`, or null (Stay, or the question closed). @private
      */
-    async function _askGrowth({ name, before, after, large, losses, memory, nObs, subsample }) {
-        const oldName = _labelOf(DataManager.getCurrentDataset() || '') || 'this dataset';
-        const words = growthWords({ after, subsample, oldName });
+    async function _askGrowth({ name, before, after, total, large, losses, memory, nObs, subsample }) {
+        const oldPath = _labelOf(DataManager.getCurrentDataset() || '');
+        // a path can be long: the question names a dataset by its file name, cut in the middle, and the button's tooltip has the whole path
+        const shortOf = (label) => truncateDatasetLabel(basename(label), GROWTH_NAME_CHARS, (text) => text.length);
+        const oldName = oldPath ? shortOf(oldPath) : 'this dataset';
+        const words = growthWords({ after, total, subsample, oldName });
         const estimate = estimateLoad(after, { nTotal: nObs || after, threshold: large });
-        const message = growthLines({ name, before, after, largeThreshold: large, losses, estimate, memory }).join(' ');
+        const message = growthLines({ name: shortOf(name), before, after, total, largeThreshold: large, losses, estimate, memory }).join(' ');
         const lead = primaryChoice({ after, largeThreshold: large, memory, subsample });
         const actions = [
             { key: 'all', label: words.loadAll, primary: lead === 'all', disabled: loadAllDisabled(memory) },
             ...(subsample ? [{ key: 'subsample', label: words.loadSubsample, primary: lead === 'subsample', title: words.subsampleTitle }] : []),
-            { key: 'stay', label: words.stay }
+            { key: 'stay', label: words.stay, title: oldPath || undefined }
         ];
         const handle = { cancel: null, checked: false };
         _growthHandle = handle;
@@ -3375,6 +3531,7 @@ const App = (function() {
         document.getElementById('session-list-container').style.display = 'none';
         document.getElementById('file-upload-section').style.display = 'none';
         document.getElementById('toggle-upload-btn').style.display = 'none';
+        document.getElementById('paste-link-btn').style.display = 'none';
         document.getElementById('btn-confirm-session').textContent = 'Save';
         document.getElementById('btn-confirm-session').style.display = '';
         document.getElementById('btn-download-session').style.display = '';
@@ -3465,6 +3622,7 @@ const App = (function() {
         document.getElementById('session-list-container').style.display = 'block';
         document.getElementById('file-upload-section').style.display = 'none';
         document.getElementById('toggle-upload-btn').style.display = 'block';
+        document.getElementById('paste-link-btn').style.display = 'block';
         // every card has its own buttons: the footer's Load is not needed
         document.getElementById('btn-confirm-session').style.display = 'none';
         document.getElementById('btn-download-session').style.display = 'none';
@@ -4941,6 +5099,8 @@ const App = (function() {
     function _onPaste(e) {
         if (isTextTarget(e.target) || isTextTarget(document.activeElement)) return;
         if (document.querySelector('.modal.show')) return;
+        // a link to open (a single http(s) address with a dataset_path): offered, never opened by itself
+        if (_offerPastedLink(e)) return;
         const settings = pasteSettings((key, fallback) => Policy.get(key, fallback));
         // the focus first, as ever; it is on its own switch. A copied view names its entity and
         // dataset itself, so the rules read the text only when there is none
@@ -4964,6 +5124,37 @@ const App = (function() {
         // then the copied view, on the panel under the pointer only (utils/view-copy.js)
         const handled = _pasteView(e, view);
         if (hit || handled) e.preventDefault();
+    }
+
+    let _pastedLinkAsking = false;
+    /**
+     * Text pasted outside a field that is one http(s) address with `dataset_path=` in its query: a notice names what it would open and asks
+     * (Open / Dismiss). Anything else is left to the paste-to-focus rules. True when the paste was taken. @private
+     */
+    function _offerPastedLink(e) {
+        const text = e.clipboardData ? e.clipboardData.getData('text/plain') : '';
+        const token = text.trim();
+        if (!token || token.length > 100000 || /\s/.test(token) || !/^https?:\/\//i.test(token)) return false;
+        const parsed = parseLinkText(token);
+        if (parsed.kind !== 'link' || !parsed.datasetPath) return false;
+        e.preventDefault();
+        if (_pastedLinkAsking) return true;
+        _pastedLinkAsking = true;
+        (async () => {
+            try {
+                const preview = await _previewLink(token);
+                if (!preview.ok) { _showNotification('Link on the clipboard', preview.message, 'warning'); return; }
+                const choice = await _askNotification('Link on the clipboard', `${preview.line}\n${preview.where}`,
+                    [{ key: 'open', label: 'Open', primary: true }, { key: 'dismiss', label: 'Dismiss' }], { type: 'info' });
+                if (choice === 'open') await _openLink(preview.handle);
+            } catch (error) {
+                console.warn('Opening the pasted link failed:', error);
+                _showNotification('Link not opened', error.message || String(error), 'error');
+            } finally {
+                _pastedLinkAsking = false;
+            }
+        })();
+        return true;
     }
 
     /** Apply the view on the clipboard to the panel under the pointer; true if there was one to say something about. @private */

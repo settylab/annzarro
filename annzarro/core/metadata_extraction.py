@@ -10,6 +10,8 @@ import time
 import logging
 from typing import Dict, List, Tuple, Optional, Any, Union
 
+from . import zarr_open
+
 logger = logging.getLogger(__name__)
 
 
@@ -58,7 +60,7 @@ def extract_metadata(path: Optional[str] = None, root: Optional[zarr.Group] = No
         zs = root
     else:
         # Open zarr store in read-only mode to avoid creating new directories
-        zs = zarr.open_group(path, mode='r')
+        zs = zarr_open.open_group(path)
     open_time = time.time()
     
     # Initialize metadata with basic structural components

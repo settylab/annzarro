@@ -952,18 +952,24 @@ def test_a_store_with_nothing_to_index_costs_only_its_signature_and_so_does_a_re
     print(f"filesystem calls per store, first crawl: {first}; re-check of unchanged stores: {second}")
     # a store with no README and no attribution: its text is not read, but since 0.8.0 (SCH-5) its field names
     # are: that costs exactly 8 stats and 4 opens of metadata files, and lists nothing (measured); the re-check
-    # below still costs the signature's 22 stats and opens nothing
+    # below still costs the signature's 23 stats and opens nothing (22 before the listing signature took .zmetadata in: one stat more)
     # (zarr 2 reads the names through its own hierarchy, which lists and opens more: measured 124 stats, 7 listings
     # and 23 opens, so each major has its own pin)
     from annzarro.tests.zarr_compat import ZARR_V3
-    names_cost = {"stat": 8, "list": 0, "open": 4} if ZARR_V3 else {"stat": 124, "list": 7, "open": 23}
+    # (zarr 3.0 to 3.3 stat one file less than 3.4: measured 7 stats on 3.1.6, with the same 4 opens, so the pin has a cell
+    # for them; the release zarr runs it in CI, "pytest (Python 3.11, release zarr)")
+    import zarr
+    old_v3 = ZARR_V3 and tuple(int(p) for p in zarr.__version__.split(".")[:2]) < (3, 4)
+    names_cost = ({"stat": 7, "list": 0, "open": 4} if old_v3 else {"stat": 8, "list": 0, "open": 4}) if ZARR_V3 \
+        else {"stat": 124, "list": 7, "open": 23}
     assert first["plain.zarr"]["list"] == names_cost["list"] and first["plain.zarr"]["open"] == names_cost["open"]
     # re-checking an unchanged store costs the same signature stats whether it has text or not, and opens nothing
     assert second["plain.zarr"] == second["liver.zarr"]
     assert second["liver.zarr"]["list"] == 0 and second["liver.zarr"]["open"] == 0
     # reading a store with a README does cost more: it is opened
     assert first["liver.zarr"]["total"] > first["plain.zarr"]["total"] and first["liver.zarr"]["open"] > 0
-    # the re-check costs what it cost before names (22 signature stats), the first crawl that plus the names read
-    assert second["plain.zarr"]["total"] == 22
-    assert first["plain.zarr"]["total"] == 22 + sum(names_cost.values())
-    assert first["plain.zarr"]["stat"] == 22 + names_cost["stat"]
+    # the re-check costs what it cost before names (23 signature stats, the same on every platform), the first crawl that plus the names read
+    SIGNATURE_STATS = 23
+    assert second["plain.zarr"]["total"] == SIGNATURE_STATS
+    assert first["plain.zarr"]["total"] == SIGNATURE_STATS + sum(names_cost.values())
+    assert first["plain.zarr"]["stat"] == SIGNATURE_STATS + names_cost["stat"]

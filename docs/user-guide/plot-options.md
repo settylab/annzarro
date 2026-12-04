@@ -209,7 +209,7 @@ and white in the dark one.
 
 The hollow ring of a focused cell the subset does not show ({ref}`focus-outside-subset`) takes the
 size, the opacity and the fill colour as its line colour, with the edge width as its line width
-(at least 1 px), with or without **No fill**. The marker is part of an export, PNG and SVG,
+(at least 1 px), with or without **No fill**, the same in 2D and 3D plots. The marker is part of an export, PNG and SVG,
 and **Apply to other plots** copies it.
 
 ## Legend

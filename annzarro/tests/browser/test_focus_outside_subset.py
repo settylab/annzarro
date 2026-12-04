@@ -355,7 +355,7 @@ RING = """() => {
   const g = document.querySelector('.tile[data-tile-id="cell-plot-F"] .js-plotly-plot');
   if (!g || !g._fullData) return null;
   const marks = g._fullData.filter(t => t.name === 'Focused Cell');
-  return marks.map(t => ({x: Array.from(t.x), y: Array.from(t.y), symbol: t.marker.symbol,
+  return marks.map(t => ({x: Array.from(t.x), y: Array.from(t.y), ring: t.meta === 'focused-ring',
                           hoverinfo: t.hoverinfo}));
 }"""
 
@@ -372,7 +372,7 @@ def test_an_outside_focus_is_a_ring_at_its_own_coordinates(server):
             page = browser.new_page(viewport={"width": 1400, "height": 900})
             page.goto(_link(root, store, 1, f"c{x}"))
             _wait(page, _shows(x, parts[1], 1))
-            ring = [{"x": [x], "y": [-x], "symbol": "circle-open", "hoverinfo": "skip"}]
+            ring = [{"x": [x], "y": [-x], "ring": True, "hoverinfo": "skip"}]
             t0 = time.time()
             while time.time() - t0 < 30 and page.evaluate(RING) != ring:    # the whole expected state, not its first sign
                 time.sleep(0.25)
@@ -393,12 +393,12 @@ def test_an_outside_focus_is_a_ring_at_its_own_coordinates(server):
                 marks = page.evaluate(RING)
                 # the whole state the asserts below read: one trace, at the cell, no longer the hollow ring. The app
                 # moves the ring's point and then replaces the trace by the dot (two Plotly steps), and a read
-                # between them sees x already at the cell with the ring's symbol still on.
+                # between them sees x already at the cell with the ring still on.
                 if (marks and len(marks) == 1 and marks[0]["x"] == [shown] and marks[0]["y"] == [-shown]
-                        and marks[0]["symbol"] != "circle-open"):
+                        and not marks[0]["ring"]):
                     break
                 time.sleep(0.25)
             assert len(marks) == 1 and marks[0]["x"] == [shown] and marks[0]["y"] == [-shown], marks
-            assert marks[0]["symbol"] != "circle-open"
+            assert not marks[0]["ring"]
         finally:
             browser.close()
