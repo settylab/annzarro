@@ -133,7 +133,7 @@ def test_an_obsp_colour_keeps_each_cells_value_when_the_plot_goes_3d_and_back(pa
     _toggle_3d(page)
     _pick(page, "z", {"type": "obs", "key": "total_counts"})
     _wait_drawn(page, True)
-    page.wait_for_function("() => { const g = document.querySelector('%s .js-plotly-plot'); return g.data.some(t => t.type === 'scatter3d' && t.marker && t.marker.color && t.marker.color.length > 100); }" % TILE, timeout=60000)
+    until(page, "() => { const g = document.querySelector('%s .js-plotly-plot'); return g.data.some(t => t.type === 'scatter3d' && t.marker && t.marker.color && t.marker.color.length > 100); }" % TILE, timeout=60)
     _assert_obsp_colours(page, True)
     _pick(page, "x", {"type": "obs", "key": "total_counts"})
     _wait_drawn(page, True)
@@ -154,7 +154,7 @@ def test_an_obs_colour_keeps_each_cells_value_across_the_same_switch(page, serve
     _toggle_3d(page)
     _pick(page, "z", {"type": "obs", "key": "total_counts"})
     _wait_drawn(page, True)
-    page.wait_for_function("() => { const g = document.querySelector('%s .js-plotly-plot'); return g.data.some(t => t.type === 'scatter3d'); }" % TILE, timeout=60000)
+    until(page, "() => { const g = document.querySelector('%s .js-plotly-plot'); return g.data.some(t => t.type === 'scatter3d'); }" % TILE, timeout=60)
     after = dict((n, c) for n, c in _state(page)["points"])
     assert len(after) >= N - 5
     assert all(first[n] == c for n, c in after.items() if n in first), "obs colours moved between cells"
