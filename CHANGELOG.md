@@ -24,7 +24,6 @@ with the release after it. Older releases are listed on
 
 - **The focused marker's edge width shows in 3D.** In a 3D Cell or Gene Plot the edge of the focused marker is now drawn at the width set in Plot Options, with a fill and with **No fill**, as in 2D; before, it stayed a hairline whatever the width, and a filled marker showed almost no edge. With **No fill** the 3D marker is now an open circle of the edge width, as in 2D. The hollow ring of a focused cell outside the subset now looks the same in 3D as in 2D: a circle edged in the fill colour, as wide as Edge width.
 
-
 - **The Cell points of a 2D density lie in the same group order as the densities.** In a Count Plot density coloured by a grouping, turning on Cell points drew the groups' points in the reverse order of their densities, so the last group lay on top of the points while the first group lay on top of the densities. The points now follow the densities: the first group in the group list is drawn last, on top, and a reorder of the list moves both. This was wrong in 0.8.2 too.
 
 - **The focused marker's size and edge width are sliders.** In Plot Options, **Focused cell** (or **Focused gene**), **Size** and **Edge width** are now sliders with a box beside each for a typed value, like the other sliders there: while you drag one, the pop-over hides so you can watch the marker change, and it comes back when you let go. The ranges, steps and saved values are as before.
