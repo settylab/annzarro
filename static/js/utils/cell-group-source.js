@@ -400,7 +400,8 @@ function updateLook(host, rec, snap) {
         if (typeof host.__dropLargeDraw === 'function' && host.__dropLargeDraw()) return false;
         if (gd !== host && typeof gd.__dropLargeDraw === 'function' && gd.__dropLargeDraw()) return false;
         // a reorder moves its traces too, as in the regular plot (grouping-look.js): nothing is drawn again
-        if (!Plotly || !applyGroupingLook(gd, before, after, Plotly, { large: true })) return false;
+        const scene = !!(gd.__largeState && gd.__largeState.kind === '3d');
+        if (!Plotly || !applyGroupingLook(gd, before, after, Plotly, { large: true, scene })) return false;
     } else {
         // the plot's cached values are what its later redraws are made of: they say the same as the figure
         if (!gd || !data || !Array.isArray(data.colorCategories) || !Array.isArray(data.color) || data.colorCategories.length !== before.names.length) return false;

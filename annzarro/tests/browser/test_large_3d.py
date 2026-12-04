@@ -540,3 +540,65 @@ def test_the_3d_toggle_of_a_plot_above_the_ceiling_says_why_on_hover_and_on_focu
     page.click(toggle, force=True)
     assert page.evaluate("(g) => document.querySelector(g).data.some(t => t.type === 'scattergl') && !document.querySelector(g)._fullLayout.scene", GD)
     assert page.get_attribute(toggle, "aria-pressed") in (None, "false") or "active" not in (page.get_attribute(toggle, "class") or "")
+
+
+# -- edits that keep the positions on the GPU ---------------------------------------------------------------------------------
+
+#: remember each visible point trace's flat state (the fork's account of its uploaded positions) and its count of kept uploads
+REMEMBER = """(g) => { const gd = document.querySelector(g); const sc = gd._fullLayout.scene._scene; window.__flat = new Map();
+    for (const t of gd._fullData) { if (t.meta !== 'az-points' || t.visible === 'legendonly') continue;
+        const p = sc.traces[t.uid].scatterPlot; window.__flat.set(t.uid, { fs: p.flatState, kept: p.flatState.kept }); }
+    gd.__azLarge3d(); return window.__flat.size; }"""
+#: after an edit: every point trace that is still visible has the flat state it had and has kept it (a higher count: it was updated, not uploaded)
+AFTER = """(g) => { const gd = document.querySelector(g); const sc = gd._fullLayout.scene._scene; const out = { same: [], higher: [], visible: 0, status: null };
+    for (const t of gd._fullData) { if (t.meta !== 'az-points' || t.visible === 'legendonly') continue;
+        out.visible++; const p = sc.traces[t.uid].scatterPlot; const was = window.__flat.get(t.uid);
+        out.same.push(!!was && p.flatState === was.fs); out.higher.push(!!was && p.flatState.kept > was.kept);
+        if (was && p.flatState === was.fs) window.__flat.set(t.uid, { fs: p.flatState, kept: p.flatState.kept }); }
+    out.status = gd.__azLarge3d(); return out; }"""
+HIDE = """([g, name, show]) => { const gd = document.querySelector(g);
+    const item = Array.from(gd.querySelectorAll('.legend .traces')).find((n) => n.textContent.trim() === name);
+    item.querySelector('.legendtoggle').dispatchEvent(new MouseEvent('mouseup', { bubbles: true })); }"""
+EDIT = """async ([id, change]) => { const gd = document.querySelector('.tile[data-tile-id="' + id + '"] .js-plotly-plot');
+    const settings = Object.assign(window.PanelManager.getPanel(id).getConfig(), change.settings || {});
+    if (change.kind === 'style') { const { restyleMarkers } = await import('/static/js/panels/plot-utilities/plot-update.js'); await restyleMarkers(gd, settings); }
+    if (change.kind === 'flip') { const { flipRelayout } = await import('/static/js/panels/plot-utilities/plot-make-helper.js');
+        await Plotly.relayout(gd, flipRelayout(settings, gd._fullLayout)); }
+    if (change.kind === 'focus') { const { DataManager } = await import('/static/js/data-manager.js'); await DataManager.setFocusedCell(change.name, false); } }"""
+
+
+def _kept_after(page, label):
+    after = page.evaluate(AFTER, GD)
+    assert after["visible"] > 0 and all(after["same"]), (label, "a trace lost its positions", after)
+    assert all(after["higher"]), (label, "a trace was not updated", after)
+    assert after["status"]["fresh"] == 0, (label, "positions were uploaded", after["status"])
+    assert after["status"]["blocked"] == [], (label, after["status"])
+    return after
+
+
+def test_edits_of_the_look_keep_every_position_on_the_gpu(page, server):
+    open_plot(page, server, CELL_TYPE)
+    assert page.evaluate(REMEMBER, GD) >= 3
+    edits = [("size", {"kind": "style", "settings": {"pointSize": 5}}),
+             ("opacity", {"kind": "style", "settings": {"pointOpacity": 0.5}}),
+             ("opacity back", {"kind": "style", "settings": {"pointOpacity": 1}}),
+             ("flip x", {"kind": "flip", "settings": {"flipX": True}}),
+             ("flip y", {"kind": "flip", "settings": {"flipY": True}}),
+             ("flip z", {"kind": "flip", "settings": {"flipZ": True}}),
+             ("focus", {"kind": "focus", "name": "cell_0007"})]
+    for label, change in edits:
+        page.evaluate(EDIT, [PID, change])
+        if label == "focus":
+            until(page, "([g]) => { const gd = document.querySelector(g); return gd.data[gd.data.length - 1].x[0] !== null; }", [GD], timeout=15)
+        _kept_after(page, label)
+    # a legend entry hidden: the others keep their positions and the hidden one's are released; shown again only its traces are new
+    name = page.evaluate("(g) => document.querySelector(g).data.find(t => t.meta === 'az-points').name", GD)
+    page.evaluate(HIDE, [GD, name, False])
+    until(page, "(g) => document.querySelector(g).data.some(t => t.meta === 'az-points' && t.visible === 'legendonly')", GD)
+    _kept_after(page, "hide")
+    page.evaluate(HIDE, [GD, name, True])
+    until(page, "(g) => document.querySelector(g).data.every(t => t.visible !== 'legendonly')", GD)
+    after = page.evaluate(AFTER, GD)
+    shown = page.evaluate("(g) => document.querySelector(g).data.filter(t => t.meta === 'az-points' && t.name === %s).length" % json.dumps(name), GD)
+    assert after["status"]["fresh"] == shown, ("only the shown entry's traces are uploaded again", after["status"], shown)
+    assert after["same"].count(False) == shown, after

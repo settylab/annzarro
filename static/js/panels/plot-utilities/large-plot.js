@@ -546,7 +546,7 @@ export async function large3dAvailable(plotContainer, n) {
 }
 
 /**
- * What a drawn large 3D plot reports about itself, read from the scene's trace objects: how many of its point traces are on the
+ * What a drawn large 3D plot reports about itself, read from the scene's trace objects: how many of its visible point traces are on the
  * fork's typed path (`flat`), those that are not and why (`blocked`: a disc the GPU's point size limit refuses, or a shader that did
  * not compile), the position uploads kept instead of repeated (`kept`, summed), and the point traces whose positions were uploaded
  * since the last call (`fresh`; `peek` leaves that count alone). Tests and the harness read it; after every draw the plot checks itself
@@ -562,6 +562,9 @@ export function large3dStatus(gd, { peek = false } = {}) {
   const seen = gd.__azFlatSeen || (gd.__azFlatSeen = new WeakSet());
   (gd._fullData || []).forEach((t) => {
     if (!t || t.meta !== LEGEND_POINTS) return;
+    // a trace hidden with the legend is released by the fork (its positions come back when it is shown): it is not on the typed path
+    // to be judged, and not a point drawn
+    if (t.visible === 'legendonly' || t.visible === false) return;
     out.traces++;
     out.points += t.x ? t.x.length : 0;
     const obj = scene.traces && scene.traces[t.uid];
@@ -1048,7 +1051,7 @@ async function _drawLargePlot(plotContainer, settings, data, container, id, sign
     data.large = { n, traces: traces.length, filtered, load_ms: t1 - t0, build_ms: t2 - t1, draw_ms: t3 - t2, index_ms: null };
     data.coverage = coverage;
     data.generation = generation;
-    console.info(`Large 3D cell plot: ${n} points in ${traces.length} traces; `
+    console.info(`Large cell plot: ${n} points in ${traces.length} traces (3D); `
       + `load ${(t1 - t0).toFixed(0)} ms, build ${(t2 - t1).toFixed(0)} ms, draw ${(t3 - t2).toFixed(0)} ms`);
     return;
   }

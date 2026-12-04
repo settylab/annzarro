@@ -3,6 +3,7 @@
  * draws, the colours it hands the fork, and what the strip says where it draws less than was asked. Pure but for the strip.
  */
 import { setStatusTag } from './panel-surface.js';
+import { opaqueColour } from './opaque-colour.js';
 import { formatPoints, largeThreshold } from '../panels/plot-utilities/large-plot-controls.js';
 
 /** The opacity a large 3D plot of n points draws: the setting, or 1 above the translucency cap (0: no cap). */
@@ -21,18 +22,7 @@ export function large3dPointSize(settings, defaults, limit = Infinity) {
   return Math.min(Number(settings.pointSize) || 0, cap);
 }
 
-/**
- * A colour with its alpha removed. A translucent colour anywhere in a 3D scene turns depth blending on (the fork's order-independent
- * transparency), which would defeat the translucency cap; the opacity of a large 3D plot is marker.opacity alone.
- */
-export function opaqueColour(c) {
-  if (typeof c !== 'string') return c;
-  const m = c.match(/^rgba\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*[\d.]+\s*\)$/i);
-  if (m) return `rgb(${m[1]}, ${m[2]}, ${m[3]})`;
-  if (/^#[0-9a-f]{8}$/i.test(c)) return c.slice(0, 7);
-  if (/^#[0-9a-f]{4}$/i.test(c)) return c.slice(0, 4);
-  return c;
-}
+export { opaqueColour };
 
 /** Whether a 3D plot of n points is drawn opaque whatever its opacity setting says (above the translucency cap). */
 export function aboveTranslucencyCap(n, defaults) {
