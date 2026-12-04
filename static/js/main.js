@@ -680,8 +680,13 @@ const App = (function() {
         const name = (view && view.store && view.store.name) || storeName(target);
         const desktop = document.documentElement.hasAttribute('data-desktop');
         const here = desktop ? 'this computer' : 'this server';
+        // the one-line summary: the card says all of it; the notice of a link pasted outside a field has no card and says this
+        const closed = linkPanels(view).filter(p => p.config._closed).length;
+        const line = [name, `${tiles} open, ${closed} closed`, view && view.annzarro ? `saved with AnnZarro ${view.annzarro}` : null,
+            host && host !== window.location.host ? `from ${host}` : null].filter(Boolean).join(' \u00b7 ');
         return {
             ok: true,
+            line,
             where: located.path ? `On ${here}.` : `Not on ${here}: you will choose a dataset.`,
             handle: { datasetPath: target, view, host, tiles },
             details: (card) => _fillLinkCard(card, { datasetPath: target, view, host, name })
