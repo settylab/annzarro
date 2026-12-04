@@ -27,7 +27,11 @@
  *     never refilled in place: a refill would need layout.datarevision
  *     raised, as the fork tells a changed buffer range by it.
  *
- * Plotly's own hover is off (hovermode false; there are no per-point names on
+ * A 3D plot (settings.z) above largePlotPoints() is drawn here too, up to threeDMaxPoints(): scatter3d traces on the Plotly fork's typed
+ * path (Float32 x, y and z, one colour and one size a trace, no outline, a trace cut at 16,777,215 points so every point can be picked),
+ * with hover and click from Plotly's own pick (large-interact.js) and the rotation preview of scene.lod. Design: design-next/large-3d-083.md.
+ *
+ * In 2D, Plotly's own hover is off (hovermode false; there are no per-point names on
  * the traces). Hover, click and the focused-cell highlight come from a point
  * index over the drawn positions (utils/point-index.js, 8 B per point in typed
  * arrays; large-interact.js). What it gives up: table filters (not applied, not refused: a cell
@@ -436,13 +440,17 @@ function titleFont(settings) {
  * offers the subset that lifts it.
  * @param {number} n - points drawn
  */
-export function largePlotTag(n, settings = null) {
+export function largePlotTag(n, settings = null, defaults = Config.DEFAULTS) {
   const limit = largePlotPoints();
   const filtered = !!(settings && settings.tableFilter && settings.tableFilter !== 'none');
+  // a large 3D plot above LARGE_3D_HOVER_MAX_POINTS draws no pick pass: no hover, no click (large-3d-083.md 2.4)
+  const hoverMax = Number(defaults && defaults.LARGE_3D_HOVER_MAX_POINTS) || 0;
+  const noPick = !!(settings && settings.z) && hoverMax > 0 && n > hoverMax;
   const text = `This plot shows ${compactCount(n)} cells, more than the ${compactCount(limit)} that table filters and `
     + `extra hover columns can handle. Make a subset of up to ${compactCount(limit)} cells to use them.`
     + (filtered ? ' The table filter set for this plot is not applied in large-plot mode; it applies again '
-      + 'when the plot is no longer in this mode.' : '');
+      + 'when the plot is no longer in this mode.' : '')
+    + (noPick ? ` Hover and click are off in 3D above ${formatPoints(hoverMax)} cells.` : '');
   return {
     text: 'Large plot',
     title: text,
@@ -645,9 +653,80 @@ export function cancelIndexBuild(plotContainer) {
  * itself, once it has begun, runs to its end: it is one synchronous call).
  */
 export function createLargePlot(plotContainer, settings, data, container = null, id = null, signal = null) {
-  const sig = JSON.stringify([DataManager.getDatasetGeneration(), settings.x, settings.y, settings.z, settings.showHoverInfo, settings.color,
-    settings.pointSize, settings.pointOpacity, settings.hideNaN, settings.hideOutliers, settings.colorMin,
-    settings.colorMax, settings.colorScale, settings.colorReversed, settings.categoryPalette]);
+  const { sig } = drawSignature(settings);
+  // a new colour scale, Reverse or categorical palette on a drawn large 3D plot is a restyle of the colours: the positions stay on
+  // the GPU. Anything unexpected draws the plot as usual (large-3d-083.md 3.6)
+  const recolouring = _inflight.get(plotContainer) ? null : recolour3d(plotContainer, settings);
+  if (recolouring) {
+    return recolouring.then((done) => (done ? undefined : createLargePlot3dFull(plotContainer, settings, data, container, id, signal)));
+  }
+  return createLargePlot3dFull(plotContainer, settings, data, container, id, signal, sig);
+}
+
+/**
+ * What a draw is the same as: `sig` is the whole signature, `rest` the signature without the settings that only choose colours (the
+ * colour scale, its direction and the categorical palette), which a drawn large 3D plot changes in place.
+ */
+function drawSignature(settings) {
+  const parts = [DataManager.getDatasetGeneration(), settings.x, settings.y, settings.z, settings.showHoverInfo, settings.color,
+    settings.pointSize, settings.pointOpacity, settings.hideNaN, settings.hideOutliers, settings.colorMin, settings.colorMax];
+  const looks = [settings.colorScale, settings.colorReversed, settings.categoryPalette];
+  return { sig: JSON.stringify([...parts, ...looks]), rest: JSON.stringify(parts), looks: JSON.stringify(looks) };
+}
+
+/**
+ * A colour scale, its direction or the categorical palette of a drawn large 3D plot changed (and nothing else that the draw is made of):
+ * the colours of its traces are restyled and the plot is not drawn again; the fork keeps every position on the GPU for a colour edit
+ * (fork: 9 ms at 20M points, 11 ms at 50M, against a full draw of seconds). Null when this is not such a change; else a promise of
+ * whether it was made (false: draw the plot as usual).
+ */
+function recolour3d(gd, settings) {
+  const look = gd.__large3dLook;
+  const sig = drawSignature(settings);
+  if (!settings.z || !look || !gd.__isLarge || !gd._fullLayout || !gd.__largeState || gd.__largeState.kind !== '3d'
+      || look.rest !== sig.rest || look.looks === sig.looks) return null;
+  return (async () => {
+    try {
+      const indexes = (match) => { const out = []; gd.data.forEach((t, i) => { if (match(t)) out.push(i); }); return out; };
+      if (look.kind === 'numeric') {
+        const colors = await sampleColorscale(settings.colorScale, settings.colorReversed, COLOR_BINS);
+        const at = []; const color = [];
+        for (const run of look.runs) {
+          for (const i of indexes((t) => t.meta === LEGEND_POINTS && t.name === run.name)) { at.push(i); color.push(opaqueColour(colors[run.bin])); }
+        }
+        const bar = indexes((t) => t.meta === COLOUR_BAR);
+        if (!at.length || bar.length !== 1) return false;
+        await Plotly.restyle(gd, { 'marker.color': color }, at);
+        await Plotly.restyle(gd, { 'marker.colorscale': [plotlyColorscale(settings.colorScale)], 'marker.reversescale': [!!settings.colorReversed] }, bar);
+      } else if (look.kind === 'categorical') {
+        // the palette 'uns' reads the dataset's own colours, which this draw did not read unless it drew with them
+        if (settings.categoryPalette === 'uns' && look.paletteWas !== 'uns') return false;
+        const resolved = categoricalColours({ palette: settings.categoryPalette, n: look.nc, stored: look.stored, many: look.many });
+        const palette = resolved.colours;
+        const at = []; const color = [];
+        for (const run of look.runs) {
+          const c = opaqueColour(palette[run.k % palette.length]);
+          for (const i of indexes((t) => (t.meta === LEGEND_POINTS || t.meta === LEGEND_PROXY) && t.legendgroup === run.group)) { at.push(i); color.push(c); }
+        }
+        if (!at.length) return false;
+        await Plotly.restyle(gd, { 'marker.color': color }, at);
+        notePaletteSource(gd, resolved.source, resolved.colours);
+        if (settings.categoryPalette !== 'uns') setStatusTag(gd, UNS_PALETTE_TAG, null);
+        look.paletteWas = settings.categoryPalette;
+      } else {
+        return false;
+      }
+      look.looks = sig.looks;
+      return true;
+    } catch (error) {
+      console.warn('Large 3D colours not changed in place; drawing the plot:', error && error.message);
+      return false;
+    }
+  })();
+}
+
+function createLargePlot3dFull(plotContainer, settings, data, container = null, id = null, signal = null, sigNow = null) {
+  const sig = sigNow || drawSignature(settings).sig;
   let entry = _inflight.get(plotContainer);
   if (!entry || entry.sig !== sig) {
     const controller = new AbortController();
@@ -705,6 +784,7 @@ async function _drawLargePlot(plotContainer, settings, data, container, id, sign
   // path (plot-make.js, loadPlotData): the points are drawn grey and the
   // panel says why. A missing axis is still an error: there is nothing to draw.
   let colourGap = null;
+  let look3d = null;          // what a colour edit of a drawn large 3D plot needs to know (recolour3d)
   const colour = async () => {
     const known = settings.color.type !== 'none' && knownMissingSource(structure, settings.color,
       { unit: 'cells', total: (DataManager.getCells() || []).length });
@@ -864,6 +944,7 @@ async function _drawLargePlot(plotContainer, settings, data, container, id, sign
     }
     const resolved = categoricalColours({ palette: settings.categoryPalette, n: nc, stored, many });
     const palette = resolved.colours;
+    if (threeD) look3d = { kind: 'categorical', many, nc, stored, paletteWas: settings.categoryPalette, runs: [] };
     notePaletteSource(plotContainer, resolved.source, resolved.colours);
     // blank values at the bottom, then the categories in the legend's order; legend
     // entries in category order with NA last, as the regular path lists them
@@ -878,6 +959,7 @@ async function _drawLargePlot(plotContainer, settings, data, container, id, sign
       if (start[k + 1] > start[k]) {
         const rank = !many && cs.legendRank ? cs.legendRank[k] : k;
         groups.push({ rank, traces: points(start[k], start[k + 1], name, color, group, rank + 1) });
+        if (look3d) look3d.runs.push({ group, k });
         traces.push(proxy(name, color, rank + 1, group));
       }
     }
@@ -952,6 +1034,7 @@ async function _drawLargePlot(plotContainer, settings, data, container, id, sign
       const ticks = logColorbarTicks(cmin, cmax);
       if (ticks) Object.assign(bar, { tickvals: ticks.tickvals, ticktext: ticks.ticktext });
     }
+    if (threeD) look3d = { kind: 'numeric', runs: [...order.map((bin) => ({ name: `bin ${bin}`, bin }))] };
     const barMarker = { color: [cmin], cmin, cmax, colorscale: plotlyColorscale(settings.colorScale),
       reversescale: !!settings.colorReversed, showscale: settings.showLegend !== false, colorbar: bar };
     // 3D: opacity 1, not 0: a translucent marker anywhere in a scene turns depth blending on for the whole scene. No point is
@@ -1046,6 +1129,8 @@ async function _drawLargePlot(plotContainer, settings, data, container, id, sign
     plotContainer.__indexBuild = null;
     attachLarge3dInteraction(plotContainer, settings, pts, kept, heldColour(cs, settings.color));
     plotContainer.__azLarge3d = () => large3dStatus(plotContainer);
+    const sigNow = drawSignature(settings);
+    plotContainer.__large3dLook = { ...(look3d || { kind: 'none', runs: [] }), rest: sigNow.rest, looks: sigNow.looks };
     const status = large3dStatus(plotContainer, { peek: true });
     if (status.blocked.length) console.error(`Large 3D plot left the typed path: ${status.blocked.join('; ')}`);
     data.large = { n, traces: traces.length, filtered, load_ms: t1 - t0, build_ms: t2 - t1, draw_ms: t3 - t2, index_ms: null };
@@ -1056,6 +1141,7 @@ async function _drawLargePlot(plotContainer, settings, data, container, id, sign
     return;
   }
   plotContainer.__azLarge3d = undefined;
+  plotContainer.__large3dLook = null;
   const job = { cancelled: false };
   plotContainer.__indexBuild = job;
   // the index build belongs to this draw's load scope: when the load is aborted

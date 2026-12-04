@@ -377,3 +377,12 @@ test("the translucency cap: where a 3D plot is drawn opaque, and the words of it
   assert.deepEqual(canarySizes(8), [8, 5, 2]);
   assert.deepEqual(canarySizes(1), [1]);
 });
+
+test("the tag says hover and click are off in 3D above the lever's size, only there", () => {
+  const D = { ...Config.DEFAULTS, LARGE_3D_HOVER_MAX_POINTS: 50e6 };
+  const sentence = " Hover and click are off in 3D above 50M cells.";
+  assert.ok(largePlotTag(60e6, { z: { type: "obs" } }, D).title.endsWith(sentence));
+  assert.ok(!largePlotTag(40e6, { z: { type: "obs" } }, D).title.includes("Hover and click"), "below the lever");
+  assert.ok(!largePlotTag(60e6, { z: null }, D).title.includes("Hover and click"), "a 2D plot");
+  assert.ok(!largePlotTag(60e6, { z: { type: "obs" } }).title.includes("Hover and click"), "the lever ships at 0");
+});

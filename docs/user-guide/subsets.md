@@ -70,7 +70,7 @@ show the dialog. On a large dataset the steps are the same.
 
    Sizes above the large-plot limit (1,000,000 points by default, set by the server) come after a
    dashed line that says so: large-plot mode draws them faster, with hover and click but without
-   table filters or 3D ([Very large datasets](#very-large-datasets)). A size above 150 million points says
+   table filters or extra hover columns ([Very large datasets](#very-large-datasets)). A size above 150 million points says
    **may exceed browser memory** and is never chosen for you (the sizes measured are in
    {ref}`browser-memory-uimemory`). There is no fixed ceiling: a large plot asks the browser for its buffers
    first, and when it cannot hold them the panel offers a subset instead of drawing. For any other size, type it in **Cells**, here `3000`; the
@@ -176,8 +176,8 @@ When a switch, or a change in the **Cell subset** dialog, would show a lot more 
 see now (twice as many or more, a move into large-plot mode, or a size the browser may not
 hold), and the cells are more than the server shows without asking (200,000 unless its threshold is set otherwise; [The default](#the-default)), AnnZarro asks first and loads nothing
 until you answer. The question gives both counts, what the filter lost on that dataset, the
-estimated time to draw, whether the plot would be a large plot (no hover, click or table
-filters), and a memory warning where there is one. The choices are:
+estimated time to draw, whether the plot would be a large plot (no table filters or extra hover
+columns), and a memory warning where there is one. The choices are:
 
 - **Load all N cells**, the cells as planned (when the cells to load are a sample of a larger dataset, the button reads **Load N cells**, without "all"). A size the memory guard would refuse leaves this
   button disabled, with the reason.
@@ -321,7 +321,7 @@ A Cell Plot is drawn in one of two ways.
 
 - **Regular plot**, up to 1 million points: everything on this page and in
   {doc}`cell-and-gene-plots` works, including hover, click to focus a cell, the focused-cell
-  marker, table filters and 3D.
+  marker, table filters and extra hover columns.
 - **Large-plot mode**, above 1 million points: that only happens with the subset removed (or
   larger than that) on a large dataset. The limit is the server setting
   `ui.defaults.large_plot_points` ({doc}`../reference/configuration`).
@@ -338,7 +338,7 @@ largest size that is drawn the regular way already chosen. A plot that has a tab
 
 ```{figure} ../_static/screens/user-guide/large-plot-all.png
 :class: screenshot
-:alt: A Cell Plot with every cell, in large-plot mode. The status line under the plot carries the tag Large plot. The 3D button, the Hover list and the table filter are greyed out.
+:alt: A Cell Plot with every cell, in large-plot mode. The status line under the plot carries the tag Large plot. The Hover list and the table filter are greyed out.
 
 Every cell: large-plot mode. (Regenerated on the 8,090-cell demonstration store with the limit
 lowered to 5,000; `docs/_tools/shoot_large_plot.py`.)
@@ -365,8 +365,8 @@ In large-plot mode:
   clicks; this mode does not). The focused cell is marked by a red dot when **Highlight Focused
   Cell** is on, and a cell the plot does not show is not marked.
 - **Controls that would need the regular plot are off**, with the tooltip "Not available for more
-  than 1M cells. Make a subset of up to 1M cells to use it.": 3D and
-  its z axis, the Hover list (extra hover columns) and the table filter. A table filter has
+  than 1M cells. Make a subset of up to 1M cells to use it.": the Hover list (extra hover columns)
+  and the table filter. A table filter has
   nothing to filter by here: the cell table cannot list this many cells either.
 - **Still available:** pan and zoom; colour by a category (cell type, cluster, cell line), by a
   numeric obs column, by a gene, by a gene score, by a Cell Grouping or by an obsp row (the cells connected to the cell you click), or place the cells by one on x or y, with the colour palette, scale and range; point size and
@@ -402,9 +402,18 @@ In large-plot mode:
   Meanwhile the picker says "Building the name index (first search of this dataset)…", and it
   answers once the index is ready; it says "No cell matches" only when the search is done.
 - **Settings it cannot draw are refused, not attempted.** A view that asks for one, such as a
-  share link with a 3D view, shows a message instead of the plot: "3D is not available for
-  95.6M points: turn on a subset, or turn 3D off".
-  A plot already on screen stays, with the message above it. A view stored with 3D on is the case you can leave without a subset: the **3D** button stays on, and clicking it turns 3D off and draws the plot in 2D (it cannot turn 3D on in this mode).
+  share link with a categorical column as an axis, shows a message instead of the plot.
+  A plot already on screen stays, with the message above it.
+- **A 3D Cell Plot of more than 1 million cells is drawn in large-plot mode too.** Hover shows
+  the cell's name, position and colour value, a click focuses the cell, and the legend, flips and
+  the focused-cell marker work as in a smaller plot. While you turn the plot, every 2nd to 64th
+  cell is drawn and the plot says so; all cells return when you stop, and so does hover. Above
+  20 million cells points are drawn opaque, because blending that many translucent points by depth
+  takes too long: the opacity control is greyed and says why. 3D draws up to 100 million cells
+  (`ui.defaults.three_d_max_points`). Above that the panel shows a message instead of the plot
+  ("3D draws up to 100M cells, and this plot has 120M: show up to 100M cells, or turn 3D off")
+  with **Show N cells**, **Subset…** and **Turn 3D off**, and the **3D** button of a 2D plot is
+  greyed; hover over it, or move to it with the keyboard, to read why.
 
 Turning a subset on (or one small enough) brings the regular plot back with every control.
 Removing it again returns to large-plot mode.

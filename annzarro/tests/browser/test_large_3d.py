@@ -602,3 +602,77 @@ def test_edits_of_the_look_keep_every_position_on_the_gpu(page, server):
     shown = page.evaluate("(g) => document.querySelector(g).data.filter(t => t.meta === 'az-points' && t.name === %s).length" % json.dumps(name), GD)
     assert after["status"]["fresh"] == shown, ("only the shown entry's traces are uploaded again", after["status"], shown)
     assert after["same"].count(False) == shown, after
+
+
+# -- the colour scale and the palette change in place (large-3d-083.md 3.6) ------------------------------------------------------
+
+COUNT_DRAWS = """(() => { window.__largeDraws = 0; const info = console.info.bind(console);
+    console.info = (...a) => { if (String(a[0]).startsWith('Large cell plot:')) window.__largeDraws += 1; info(...a); }; })();"""
+COLOURS = "(g) => document.querySelector(g).data.filter(t => t.meta === 'az-points' || t.meta === 'az-legend').map(t => [t.name, t.meta, t.marker.color])"
+
+
+def test_a_colour_scale_and_its_direction_change_a_large_3d_plot_without_drawing_it_again(page, server):
+    page.add_init_script(COUNT_DRAWS)
+    open_plot(page, server, GENE)
+    assert page.evaluate(REMEMBER, GD) >= 2
+    until(page, "() => window.__largeDraws >= 1", None)
+    draws = page.evaluate("() => window.__largeDraws")
+    before = page.evaluate(COLOURS, GD)
+    bar = page.evaluate("(g) => { const t = document.querySelector(g).data.find(t => t.meta === 'az-colourbar' || (t.marker && t.marker.colorbar)); return t && [t.marker.colorscale, t.marker.reversescale]; }", GD)
+    page.click(f"#reverse-colormap-{PID}")
+    until(page, "([g, b]) => JSON.stringify(document.querySelector(g).data.filter(t => t.meta === 'az-points').map(t => t.marker.color)) !== b",
+          [GD, json.dumps([c[2] for c in before if c[1] == "az-points"])], timeout=30)
+    after = page.evaluate(COLOURS, GD)
+    assert [c[0] for c in after] == [c[0] for c in before], "the same runs, in the same places"
+    assert [c[2] for c in after] != [c[2] for c in before]
+    barnow = page.evaluate("(g) => { const t = document.querySelector(g).data.find(t => t.marker && t.marker.colorbar); return t && [t.marker.colorscale, t.marker.reversescale]; }", GD)
+    assert barnow[1] is True and (bar is None or bar[1] is False), (bar, barnow)
+    assert page.evaluate("() => window.__largeDraws") == draws, "a recolour draws nothing again"
+    k = page.evaluate(AFTER, GD)
+    assert all(k["same"]) and all(k["higher"]) and k["status"]["fresh"] == 0, k
+    # the colour map: another one
+    page.evaluate("""(id) => { const s = document.getElementById('color-scale-' + id);       // a picker's own select: set as the picker does
+        s.selectedIndex = (s.selectedIndex + 3) % s.options.length; s.dispatchEvent(new Event('change', { bubbles: true })); }""", PID)
+    until(page, "([g, b]) => JSON.stringify(document.querySelector(g).data.filter(t => t.meta === 'az-points').map(t => t.marker.color)) !== b",
+          [GD, json.dumps([c[2] for c in after if c[1] == "az-points"])], timeout=30)
+    assert page.evaluate("() => window.__largeDraws") == draws
+    k = page.evaluate(AFTER, GD)
+    assert all(k["same"]) and k["status"]["fresh"] == 0, k
+
+
+def test_a_categorical_palette_changes_a_large_3d_plot_without_drawing_it_again(page, server):
+    page.add_init_script(COUNT_DRAWS)
+    open_plot(page, server, CELL_TYPE, categoryPalette="uns")
+    assert page.evaluate(REMEMBER, GD) >= 3
+    until(page, "() => window.__largeDraws >= 1", None)
+    draws = page.evaluate("() => window.__largeDraws")
+    before = page.evaluate(COLOURS, GD)
+    other = page.evaluate("""(id) => { const s = document.getElementById('category-palette-' + id);
+        return [...s.options].map(o => o.value).filter(v => v && v !== s.value && v !== 'uns')[0] || null; }""", PID)
+    assert other, "the palette menu offers another palette"
+    page.evaluate("""([id, v]) => { const s = document.getElementById('category-palette-' + id); s.value = v; s.dispatchEvent(new Event('change', { bubbles: true })); }""", [PID, other])
+    until(page, "([g, b]) => JSON.stringify(document.querySelector(g).data.filter(t => t.meta === 'az-points' || t.meta === 'az-legend').map(t => t.marker.color)) !== b",
+          [GD, json.dumps([c[2] for c in before])], timeout=30)
+    after = page.evaluate(COLOURS, GD)
+    # a group's points and its legend entry have the one colour
+    by_name = {}
+    for name, meta, colour in after:
+        by_name.setdefault(name, set()).add(colour)
+    assert all(len(v) == 1 for v in by_name.values()), by_name
+    assert page.evaluate("() => window.__largeDraws") == draws
+    k = page.evaluate(AFTER, GD)
+    assert all(k["same"]) and all(k["higher"]) and k["status"]["fresh"] == 0, k
+
+
+def test_the_hover_lever_draws_no_pick_pass_above_its_size(page, server):
+    """LARGE_3D_HOVER_MAX_POINTS ships at 0 (no limit); set, a plot above it is drawn with every point trace hoverinfo 'skip' (no pick ids
+    on the GPU, no pick pass), and the tag says hover and click are off."""
+    page.goto(link(server, CELL_TYPE))
+    until(page, DRAWN, GD, timeout=60)
+    assert set(t["hoverinfo"] for t in page.evaluate(POINTS, GD)) == {"none"}
+    page.evaluate("""async (id) => { const { Config } = await import('/static/js/config.js');
+        Config.DEFAULTS.LARGE_3D_HOVER_MAX_POINTS = 100; await window.PanelManager.getPanel(id).refreshPlot(); }""", PID)
+    until(page, "(g) => document.querySelector(g).data.filter(t => t.meta === 'az-points').every(t => t.hoverinfo === 'skip')", GD, timeout=30)
+    tags = {t[0]: t for t in page.evaluate(TAGS, GD)}
+    assert tags["large"][2].endswith(" Hover and click are off in 3D above 100 cells."), tags["large"]
+    assert page.evaluate("(g) => document.querySelector(g).__azLarge3d().blocked", GD) == []
