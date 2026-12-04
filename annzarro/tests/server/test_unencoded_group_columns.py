@@ -24,7 +24,7 @@ def _add_groups(path, kind):
     members = {"module_score_B": {"Plasma_marker": good},
                "pair_scores": {"a": good, "b": good * 2},
                "short": {"x": good[:3]},
-               "Nucleus": {"Cell area ratio": good},
+               "NucleusHD": {"Cell area ratio": good},
                "plain": None}
     if kind == "h5ad":
         with h5py.File(path, "a") as f:
@@ -125,12 +125,12 @@ def test_the_columns_of_a_group_are_in_the_structure_with_their_type(served):
 
 
 def test_the_visium_hd_nucleus_table_is_read_as_a_column_with_a_space_and_a_slash(served):
-    """visiumHD writes obs/Nucleus with one child, 'Cell area ratio', as long as the table. Its column is 'Nucleus/Cell area
+    """visiumHD writes obs/Nucleus (here NucleusHD: the zarr fixture already has a Nucleus near miss) with one child, 'Cell area ratio', as long as the table. Its column is 'Nucleus/Cell area
     ratio': listed, in the structure, and read by that name through the query string."""
     client, path, kind = served
-    name = "Nucleus/Cell area ratio"
+    name = "NucleusHD/Cell area ratio"
     info = client.get("/api/v1/data/info", query_string={"dataset_path": path}).get_json()
-    assert name in info["obs_columns"] and "Nucleus" not in info["obs_columns"]
+    assert name in info["obs_columns"] and "NucleusHD" not in info["obs_columns"]
     r = _obs(client, path, columns=name)
     assert r.status_code == 200, r.get_data(as_text=True)
     values = r.get_json()["data"][name]
