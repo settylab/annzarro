@@ -77,6 +77,23 @@ export const REMOTE_TOTAL_GB = 16;
  */
 export const LARGEST_TESTED_POINTS = 200000000;
 /**
+ * The largest 3D Cell Plot tested, in cells: every cell of the 95.6M-cell real store, opaque and translucent, DPR 1 and 2 (the breaking-point
+ * series of 2026-12-04, plan-083.md). The try-anyway prompt cites it (utils/try-anyway.js), never an administrator's three_d_max_points.
+ */
+export const LARGEST_TESTED_3D_POINTS = 95624334;
+/**
+ * Seconds to draw a normal (regular-path) Cell Plot of n cells above the large-plot threshold, by G4 (1M to 5M cells, real store):
+ * 1.1 s + 0.93 us a cell, 1.6 s + 1.5 us a cell with a numeric colour.
+ */
+export const NORMAL_DRAW_SECONDS = Object.freeze({ fixed: 1.1, perPoint: 0.93e-6, numericFixed: 1.6, numericPerPoint: 1.5e-6 });
+/** The estimate of a normal plot's draw time. */
+export function normalDrawSeconds(n, colour = 'none') {
+    const m = NORMAL_DRAW_SECONDS;
+    return colour === 'numeric' ? m.numericFixed + m.numericPerPoint * n : m.fixed + m.perPoint * n;
+}
+/** What the largest sizes above were tested on (said in the try-anyway prompt). */
+export const TESTED_ON = 'Chrome on an Apple M3 Max with 128 GB';
+/**
  * ArrayBuffer bytes one tab can hold in all, all plots together (GB), per
  * browser engine where ui.memory.buffers_gb is not set. The RAM budget
  * (total) protects the computer; this is the tab's own ceiling, which a
@@ -294,7 +311,7 @@ export const DEFAULT_MODEL = {
     /** Numbers still to be measured (listed by the docs and the report). */
     provisional: [
         'large.off split from the client cache', 'regular resident (all colours)', 'regular categorical/none peak',
-        'regular 3D factor (categorical, numeric)', 'large 3D (every number)', '3D depth-blending targets', 'export transient (both paths)', 'recolour transient (both paths)', 'table row peak'
+        'regular 3D factor (categorical, numeric)', 'normal plots above 1M: recolor, hover read and subset change not measured', 'large 3D (every number)', '3D depth-blending targets', 'export transient (both paths)', 'recolour transient (both paths)', 'table row peak'
     ]
 };
 
@@ -601,7 +618,7 @@ export class Ledger {
 
     _entry(id, p) {
         const c = panelCost(p, this.model);
-        return { id, kind: p.kind, n: p.n, large: !!p.large, colour: p.colour, threeD: !!p.threeD, translucent: !!p.translucent,
+        return { id, kind: p.kind, n: p.n, large: !!p.large, normal: !!p.normal, colour: p.colour, threeD: !!p.threeD, translucent: !!p.translucent,
             pixels: Number(p.pixels) || 0, title: p.title || id,
             resident: c.resident, peak: c.peak, buffers: panelBuffers(p, this.model) };
     }
@@ -1250,6 +1267,60 @@ export function learnFromCrash(storage, crashed = {}, now = Date.now()) {
     if (entry.buffers) entry.buffers = Math.round(Math.max(MIN_LEARNED_BUFFERS, entry.buffers));
     try { storage.setItem(LEARNED_MARGIN_KEY, JSON.stringify(entry)); } catch { /* not kept */ }
     return readLearned(storage, now);
+}
+
+/**
+ * What this browser drew or failed to draw when the user tried a size nobody had tested (design-next/large-3d-083-amendment-1.md 4),
+ * kept under TRIED_KEY as {v: 1, '2d': {ok, ended}, '3d': {ok, ended}}, each entry {n, at} or null. Nothing is sent anywhere. `ok` is
+ * the largest Cell Plot of those dimensions this browser drew; `ended` the smallest the tab ended on while it was tried. Invariant on
+ * every write: ok.n < ended.n (a success at or above ended.n deletes `ended`, an end at or below ok.n deletes `ok`). An entry is
+ * ignored after TRIED_DAYS; Reset the margin removes the key.
+ */
+export const TRIED_KEY = 'annzarro_memory_tried';
+export const TRIED_DAYS = 30;
+/** A tried draw keeps its crash marker until this long after its first full frame (a tab that dies in the first frames still counts). */
+export const TRIED_SETTLE_MS = 10000;
+
+const _noTried = () => ({ v: 1, '2d': { ok: null, ended: null }, '3d': { ok: null, ended: null } });
+
+/** The tried record, entries older than TRIED_DAYS dropped; never null. */
+export function readTried(storage, now = Date.now()) {
+    const out = _noTried();
+    const e = (() => { try { return JSON.parse(storage.getItem(TRIED_KEY)); } catch { return null; } })();
+    if (!e || typeof e !== 'object' || e.v !== 1) return out;
+    for (const dim of ['2d', '3d']) {
+        for (const k of ['ok', 'ended']) {
+            const v = e[dim] && e[dim][k];
+            if (v && Number(v.n) > 0 && now - Number(v.at) < TRIED_DAYS * 24 * 3600 * 1000) out[dim][k] = { n: Number(v.n), at: Number(v.at) };
+        }
+    }
+    return out;
+}
+
+/**
+ * Note a tried size: `ok` (a large Cell Plot of n cells was drawn) keeps only a new maximum; not `ok` (the tab ended on it, or its
+ * context was lost) keeps the smallest. Returns the record.
+ */
+export function recordTried(storage, { n, threeD = false, ok }, now = Date.now()) {
+    const rec = readTried(storage, now);
+    const dim = threeD ? '3d' : '2d';
+    const size = Number(n);
+    if (!(size > 0)) return rec;
+    const d = rec[dim];
+    if (ok) {
+        if (!d.ok || size > d.ok.n) d.ok = { n: size, at: now };
+        if (d.ended && d.ok.n >= d.ended.n) d.ended = null;
+    } else {
+        if (!d.ended || size < d.ended.n) d.ended = { n: size, at: now };
+        if (d.ok && d.ok.n >= d.ended.n) d.ok = null;
+    }
+    try { storage.setItem(TRIED_KEY, JSON.stringify(rec)); } catch { /* not kept */ }
+    return rec;
+}
+
+/** Forget every tried size (Reset the margin). */
+export function forgetTried(storage) {
+    try { storage.removeItem(TRIED_KEY); } catch { /* nothing kept */ }
 }
 
 /** Forget what was learned (Reset, or an action as large as the crash succeeded). */

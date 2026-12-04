@@ -3,6 +3,7 @@ import { Policy } from './policy.js';
 import { panelTypeFromTileId } from './utils/deeplink.js';
 import { DataManager } from './data-manager.js';
 import { colourKind } from './utils/memory-guard.js';
+import { drawPathFor } from './panels/plot-utilities/large-plot-controls.js';
 import { newPanelCheck, refusalText, freshProbes, bindingLabel, MEMORY_EVENT } from './utils/memory-guard-ui.js';
 import { lastSessionElement } from './utils/last-session-card.js';
 import { createLoadActions, createDatasetBadge, createStyleBadge } from './panelset-load-ui.js';
@@ -202,8 +203,7 @@ export class SelectionTile {
       if (!DataManager.getCurrentDataset || !DataManager.getCurrentDataset()) return null;
       const n = ((type === 'gene-plot' ? DataManager.getGenes() : DataManager.getCells()) || []).length;
       if (!n) return null;
-      const threshold = Config.DEFAULTS.LARGE_PLOT_POINTS;
-      const large = type === 'cell-plot' && n > threshold;
+      const large = type === 'cell-plot' && drawPathFor(Config.DEFAULTS, config || {}, n).large;
       return newPanelCheck(type, { n, large, colour: config ? colourKind(config, null) : 'numeric', threeD: !!(config && config.z) });
     }
 

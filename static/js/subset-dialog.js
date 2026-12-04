@@ -20,9 +20,9 @@ import {
 } from './utils/subset-presets.js';
 import { escapeHtml } from './utils/session-permissions.js';
 import { MAX_BALANCE_GROUPS, VALUE_LIST_MAX } from './utils/categories.js';
-import { subsetCheck, subsetProbe, maxSubsetCells, headroomText, refusalText, resetLearned, ledger, formatGB, MEMORY_EVENT, threeDGrowth } from './utils/memory-guard-ui.js';
+import { subsetCheck, subsetProbe, maxSubsetCells, headroomText, refusalText, resetLearned, ledger, formatGB, MEMORY_EVENT, threeDGrowth, grantLoad, endLoadGrant } from './utils/memory-guard-ui.js';
 import { roundDownNice } from './utils/memory-guard.js';
-import { growthVerdict, subsampleSize, primaryChoice, loadAllDisabled, growthLines, growthWords } from './utils/growth-guard.js';
+import { growthVerdict, subsampleSize, primaryChoice, loadAllTries, growthLines, growthWords } from './utils/growth-guard.js';
 
 /** The ceiling a refused size chip names, short (memory-guard.js bindingLabel). */
 const CHIP_BINDING = { heap: 'JS memory', total: 'memory', buffers: 'buffers' };
@@ -568,7 +568,8 @@ const SubsetControl = (function() {
             largeThreshold: threshold, maxCells: _maxCells(threshold) });
         const total = _eligible || _nTotal;
         const words = growthWords({ after, total, subsample, oldName: '' });
-        const lines = growthLines({ name: '', before: _before, after, total, largeThreshold: threshold, estimate: _estimate(after), memory, threeD: threeDGrowth() }).slice(1);
+        const lines = growthLines({ name: '', before: _before, after, total, largeThreshold: threshold, estimate: _estimate(after), memory, threeD: threeDGrowth(),
+            tryAutosave: Config.AUTOSAVE.ENABLED !== false }).slice(1);
         return { after, subsample, words, memory,
             lead: primaryChoice({ after, largeThreshold: threshold, memory, subsample }),
             text: [`You see ${fmt(_before)} cells now.`, ...lines].join(' ') };
@@ -589,12 +590,15 @@ const SubsetControl = (function() {
         const sample = q('subset-load-sample');
         // while the preview is in flight the count is not the server's yet: a size that is not a number waits for it
         apply.hidden = !!_guard;
-        apply.disabled = _previewBlocked || _memoryBlocked || (open && _previewPending);
+        // a memory block is a try, not a refusal (amendment 1, 3.3): Apply is enabled, labelled for what it risks, and not the primary button
+        apply.disabled = _previewBlocked || (open && _previewPending);
+        apply.textContent = _memoryBlocked ? `Try ${fmt(_cellsOfSpec())} cells` : 'Apply';
+        apply.className = `btn ${_memoryBlocked ? 'btn-outline-secondary' : 'btn-primary'}`;
         all.hidden = sample.hidden = !_guard;
         if (_guard) {
             all.textContent = _guard.words.loadAll;
-            all.disabled = _previewBlocked || loadAllDisabled(_guard.memory);
-            all.className = `btn ${_guard.lead === 'all' ? 'btn-primary' : 'btn-outline-primary'}`;
+            all.disabled = _previewBlocked;
+            all.className = `btn ${loadAllTries(_guard.memory) ? 'btn-outline-secondary' : _guard.lead === 'all' ? 'btn-primary' : 'btn-outline-primary'}`;
             sample.hidden = !_guard.subsample;
             sample.textContent = _guard.words.dialogSubsample || '';
             sample.title = _guard.words.subsampleTitle;
@@ -844,7 +848,10 @@ const SubsetControl = (function() {
         const cells = sampleN === undefined ? _cellsOfSpec() : Math.min(sampleN, _eligible || _nTotal);
         if (sampleN === undefined) {
             _renderMemory(_threshold());
-            if (_memoryBlocked) return;   // the footer says why
+            // the footer says why; a memory block is a try, and the loads that follow pass the guard without a second question (a subset
+            // size the browser itself refuses to allocate is refused below)
+            endLoadGrant();
+            if (_memoryBlocked) grantLoad(cells);
         } else {
             let r = null;
             try { r = ledger.panels().length ? subsetCheck(cells, _threshold()) : null; } catch { /* the probe below decides */ }

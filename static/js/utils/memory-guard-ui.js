@@ -20,13 +20,14 @@ import {
     largestFitting, headroomLine, markPending, clearPending, takeCrashed, learnFromCrash,
     formatGB, CONTEXTS_PER_PLOT, DrawTurns, isHeavyDraw, shortWhy, emptyPageWhy, roundDownNice, DRAW_ANYWAY_RISK,
     panelBuffers, bufferDrawNeed, predictSubsetBuffers, bindingLabel, refusalHeadline,
-    readLearned, learnedFor, forgetLearned, learnedSucceeded
+    readLearned, learnedFor, forgetLearned, learnedSucceeded,
+    readTried, recordTried, forgetTried, TRIED_SETTLE_MS, CRASH_KEY
 } from './memory-guard.js';
 import { compactCount } from './coverage.js';
 import { liveWebglContexts } from './release-plot.js';
 import { probe, blockParts, PROBE_MIN_BYTES } from './alloc-probe.js';
 import { PAGE_ID } from './page-id.js';
-import { threeDMax } from '../panels/plot-utilities/large-plot-controls.js';
+import { threeDMax, normalMax } from '../panels/plot-utilities/large-plot-controls.js';
 
 export const MEMORY_EVENT = 'annzarro:memory-changed';
 
@@ -50,8 +51,11 @@ const storage = () => _storage() || NO_STORAGE;
 let _crashed = null;
 if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
     _crashed = takeCrashed(storage());
-    // an extra margin, and the buffers the page held, for actions of about that size (memory-guard.js readLearned)
-    if (_crashed) learnFromCrash(storage(), _crashed);
+    // an extra margin, and the buffers the page held, for actions of about that size (memory-guard.js readLearned). A tab that ended
+    // while the user TRIED a size the guard had refused teaches no margin (the guard had said no; raising it would refuse sizes that fit):
+    // it is noted as a size this browser could not draw (readTried, amendment 1 section 4)
+    if (_crashed && _crashed.tried) recordTried(storage(), { n: _crashed.n, threeD: !!_crashed.threeD, ok: false });
+    else if (_crashed) learnFromCrash(storage(), _crashed);
     // a page that is closed or reloaded on purpose did not crash
     window.addEventListener('pagehide', () => clearPending(storage()));
 }
@@ -71,6 +75,41 @@ export function crashedDrawing(id) {
     return _crashed && _crashed.panel === id ? _crashed : null;
 }
 
+/** The sizes this browser drew or failed to draw when they were tried (memory-guard.js readTried), never null. */
+export function triedRecord() { return readTried(storage()); }
+
+/** A large Cell Plot of `n` cells was drawn: a new largest size of its dimensions is noted. */
+export function noteDrawn(n, threeD) { recordTried(storage(), { n, threeD: !!threeD, ok: true }); }
+/** The WebGL context of a large Cell Plot of `n` cells was lost: this size ended it. */
+export function noteLost(n, threeD) { recordTried(storage(), { n, threeD: !!threeD, ok: false }); }
+
+/**
+ * The most cells a 3D Cell Plot draws without asking: the server's three_d_max_points (never below the large-plot threshold), or the
+ * largest 3D plot this browser has drawn, if that is more. "Not tested above it" is what the line means, and a size this browser
+ * drew is tested here.
+ */
+export function threeDAskAbove() {
+    const ok = readTried(storage())['3d'].ok;
+    return Math.max(threeDMax(Config.DEFAULTS), ok ? ok.n : 0);
+}
+
+// -- grants: a plot the user chose to try, for this page only ---------------------
+
+const _grants = new Map();   // panel id -> { n, threeD }
+/** The user chose to try panel `id` at `n` cells (and 3D or not): later draws of it at that size or below pass the guard's block. Page memory only. */
+export function grantTry(id, { n, threeD = false }) { _grants.set(String(id), { n: Number(n), threeD: !!threeD }); }
+/** Whether panel `id` was told to try a plot of `n` cells (3D or not); a grant of 3D covers 2D. */
+export function triedFor(id, n, threeD = false) {
+    const g = _grants.get(String(id));
+    return !!g && g.n >= Number(n) && (g.threeD || !threeD);
+}
+/** The grant a load gave (a growth question or link card answered "load all"): Cell Plots of up to `n` cells in 2D pass the guard. */
+let _loadGrant = 0;
+export function grantLoad(n) { _loadGrant = Number(n) || 0; }
+export function loadGranted(n, threeD = false) { return !threeD && _loadGrant > 0 && Number(n) <= _loadGrant; }
+/** The subset or dataset changed: a load grant ends. */
+export function endLoadGrant() { _loadGrant = 0; }
+
 /** Panels the user told to draw although the guard or the crash marker said no. */
 const _overrides = new Set();
 export function overrideOnce(id) {
@@ -78,6 +117,10 @@ export function overrideOnce(id) {
     if (_crashed && _crashed.panel === id) _crashed = null;
 }
 export function takeOverride(id) { return _overrides.delete(id); }
+/** The crash marker of panel `id` is answered (the user chose to try it again): the panel draws under the guard's own verdict. */
+export function clearCrashed(id) {
+    if (_crashed && _crashed.panel === id) _crashed = null;
+}
 
 // -- settings, limits, what is held ------------------------------------------
 
@@ -102,6 +145,7 @@ export function learned() { return readLearned(storage()); }
 /** Forget it ("Reset the margin"): every control asks again. */
 export function resetLearned() {
     forgetLearned(storage());
+    forgetTried(storage());
     inputsChanged();
 }
 
@@ -269,8 +313,11 @@ export function tableCheck({ id, kind, n }) {
  * @param {number} [p.cap] - most cells "Show N cells" offers (a table that loads slowly past it), whatever fits
  * @returns {{headline: string, why: string, risk: string|null, actions: Array<[string, string]>, hopeless: boolean}}
  */
-export function refusalPanel({ result, kind, n, checkAt, anyway, cap = Infinity }) {
+export function refusalPanel({ result, kind, n, checkAt, anyway, cap = Infinity, tryAnyway = false }) {
     const p = _refusalPanel({ result, kind, n, checkAt, anyway, cap });
+    // a Cell Plot the estimate rules out (`doomed`) can still be tried, through the question (try-anyway.js); a table or a Gene Plot lives on
+    // the JS heap, whose overrun ends the tab with no catchable error, and a size the browser refuses to allocate cannot be tried at all
+    if (tryAnyway && kind === 'cell-plot' && result.doomed && result.binding !== 'alloc') p.actions.push(['try-anyway', 'Try anyway']);
     // refused only for what a crash taught: say so, and offer to forget it
     if (result.learned) {
         p.why = `${p.why} ${learnedNote(result.learned)}`;
@@ -452,6 +499,11 @@ export function subsetCheck(n, threshold, ceiling = threeDMax(Config.DEFAULTS)) 
     return _advise(() => _subsetCheck(n, threshold, ceiling));
 }
 
+/** A panel set to Normal plot stays a normal plot (charged by the regular model) up to the normal ceiling; any other draws large above the threshold. */
+function _canLarge(n) {
+    return (p) => !(p.normal && n <= normalMax(Config.DEFAULTS));
+}
+
 /** The open panels as a change to `n` cells treats them: a 3D Cell Plot above the 3D ceiling is not redrawn, so it is not a plot to predict. */
 function _panelsAt(n, ceiling) {
     return ledger.panels().map(p => (p.kind === 'cell-plot' && p.threeD && n > ceiling ? { ...p, kind: 'refused-plot' } : p));
@@ -459,8 +511,8 @@ function _panelsAt(n, ceiling) {
 
 function _subsetCheck(n, threshold, ceiling) {
     const panels = _panelsAt(n, ceiling);
-    const { peak, changed } = predictSubsetChange(n, panels, threshold, ledger.model, () => true, settings(n).margin);
-    const b = predictSubsetBuffers(n, panels, threshold, ledger.model, () => true);
+    const { peak, changed } = predictSubsetChange(n, panels, threshold, ledger.model, _canLarge(n), settings(n).margin);
+    const b = predictSubsetBuffers(n, panels, threshold, ledger.model, _canLarge(n));
     const now = held();
     const base = held(panels.map(p => p.id));
     // what the change adds: the peak of all panels less what they hold now
@@ -485,9 +537,10 @@ function _subsetCheck(n, threshold, ceiling) {
  */
 export function subsetProbe(n, threshold, ceiling = threeDMax(Config.DEFAULTS)) {
     const panels = _panelsAt(n, ceiling);
-    const plots = panels.filter(p => p.kind === 'cell-plot').length;
+    // a normal plot holds plain arrays: nothing to probe for it
+    const plots = panels.filter(p => p.kind === 'cell-plot' && _canLarge(n)(p)).length;
     if (!(n > threshold) || !plots) return { ok: true, why: '' };
-    const b = predictSubsetBuffers(n, panels, threshold, ledger.model, () => true);
+    const b = predictSubsetBuffers(n, panels, threshold, ledger.model, _canLarge(n));
     const bytes = Math.max(0, b.peak - b.before);
     if (!(bytes >= PROBE_MIN_BYTES)) return { ok: true, why: '' };
     const r = probe(blockParts(bytes));
@@ -517,9 +570,12 @@ export function shortRefusalText(result) {
     return shortWhy(result && result.why);
 }
 
-/** Leave a crash marker when `result` says the action comes close to the ceiling. */
-export function markIfRisky(result, action) {
-    if (result && result.risky) {
+/**
+ * Leave a crash marker when `result` says the action comes close to the ceiling, or (`force`) when the guard did not clear it: a draw
+ * past a block (Draw anyway), over the budget with enforcement off, or one the user chose to try (`action.tried`, which teaches no margin).
+ */
+export function markIfRisky(result, action, { force = false } = {}) {
+    if ((result && result.risky) || force) {
         markPending(storage(), { ...action, page: PAGE_ID, ...(result.buffersPeakBytes > 0 ? { buffers: result.buffersPeakBytes } : {}) });
     }
 }
@@ -527,6 +583,17 @@ export function markIfRisky(result, action) {
 /** The marked action finished (or was never marked). */
 export function unmark() {
     clearPending(storage());
+}
+
+/**
+ * A tried draw is done, but its marker stays for TRIED_SETTLE_MS after the first full frame: a tab that dies in the first frames
+ * still counts. Only the marker this page wrote for panel `id` is cleared.
+ */
+export function settleTried(id) {
+    setTimeout(() => {
+        const m = (() => { try { return JSON.parse(storage().getItem(CRASH_KEY)); } catch { return null; } })();
+        if (m && m.tried && String(m.panel) === String(id) && m.page === PAGE_ID) clearPending(storage());
+    }, TRIED_SETTLE_MS);
 }
 
 /**
@@ -584,6 +651,7 @@ export function commit(id, p = null, token = null) {
 export function cancel(id, token = null) { ledger.cancel(id, token); _releaseToken(token); }
 /** A panel was closed or cleared. */
 export function forget(id) {
+    _grants.delete(String(id));
     const was = _outOfMemory.delete(String(id));
     ledger.remove(id);
     if (was) ledger._changed();

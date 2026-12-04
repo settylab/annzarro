@@ -49,7 +49,7 @@ test("settings the mode cannot draw keep the regular path", () => {
   // 3D is drawn in this mode up to the 3D ceiling (100M by default): 90M is not refused, 100,000,001 is
   const z3 = { type: "obsm", key: "X_umap", column: "2" };
   assert.equal(largePlotReason(settings({ z: z3 }), n), null);
-  assert.match(largePlotReason(settings({ z: z3 }), 100000001), /^3D draws up to 100M cells/);
+  assert.match(largePlotReason(settings({ z: z3 }), 100000001), /^3D plots above 100M cells are drawn only on request/);
   assert.equal(largePlotReason(settings({ tableFilter: "cell-table-1" }), n), null, "a table filter does not stop the mode drawing");
   assert.match(largePlotReason(settings({ x: { type: "varp", key: "c", column: "a" } }), n), /x axis from varp/);
 });
@@ -140,30 +140,27 @@ test("above the threshold: unsupported types, 3D, Hover and table filter off wit
   updateLargePlotControls(p, true, 1000000, null, { n: 6e6, threeDMax: 1e8 });
   assert.equal(toggle.disabled, false);
   assert.equal(toggle.getAttribute("aria-disabled"), null);
-  // above the ceiling with 3D off: not `disabled` (it must take focus), but aria-disabled with the reason
+  // above the line with 3D off: the toggle is never disabled and never aria-disabled (a click opens the question); it carries the reason on
+  // hover and keyboard focus, and its description names it for a screen reader. The z selects stay on.
   const why = threeDLimitTip(120e6, 1e8);
-  assert.equal(why, "3D draws up to 100M cells, and this plot has 120M. Make a subset of up to 100M cells to use 3D.");
+  assert.equal(why, "3D plots above 100M cells are drawn only on request: little or nothing is tested beyond that size. This plot has 120M. Click for the estimate and the choice to try it.");
   updateLargePlotControls(p, true, 1000000, null, { n: 120e6, threeDMax: 1e8 });
-  assert.equal(toggle.disabled, false, "a disabled button cannot be focused: the reason would stay unread");
-  assert.equal(toggle.getAttribute("aria-disabled"), "true");
+  assert.equal(toggle.disabled, false);
+  assert.equal(toggle.getAttribute("aria-disabled"), null);
   assert.equal(toggle.getAttribute("title"), why);
-  assert.equal(toggle.classList.contains("az-ctl-off"), true);
+  assert.equal(toggle.classList.contains("az-ctl-off"), false);
   assert.equal(made.get(toggle.getAttribute("aria-describedby")).textContent, why);
-  assert.equal(p.items.find(e => e.axis === "z").disabled, true);
-  assert.equal(p.items.find(e => e.axis === "z").getAttribute("title"), why);
-  // 3D set (a link, a stored view): the toggle turns it off
+  assert.equal(p.items.find(e => e.axis === "z").disabled, false);
+  // 3D set (a link, a stored view): the toggle turns it off, with no reason
   toggle.classList.add("active");
   updateLargePlotControls(p, true, 1000000, null, { n: 120e6, threeDMax: 1e8 });
-  assert.equal(toggle.getAttribute("aria-disabled"), null, "3D is set: the toggle turns it off");
   assert.equal(toggle.getAttribute("aria-describedby"), null);
   toggle.classList.remove("active");
-  // back at or below the ceiling: everything returns, the title too
+  // back at or below the line: the reason is gone, the title too
   updateLargePlotControls(p, true, 1000000, null, { n: 120e6, threeDMax: 1e8 });
   updateLargePlotControls(p, true, 1000000, null, { n: 6e6, threeDMax: 1e8 });
-  assert.equal(toggle.getAttribute("aria-disabled"), null);
   assert.equal(toggle.getAttribute("aria-describedby"), null);
   assert.equal(toggle.getAttribute("title"), null);
-  assert.equal(toggle.classList.contains("az-ctl-off"), false);
   assert.equal(made.size, 0, "the description span is gone");
   assert.equal(p.items.find(e => e.axis === "z").disabled, false);
   const hl = p.items.find(e => e.id === "highlight-focused-cell-7");
@@ -223,9 +220,9 @@ test("unsupported settings above the threshold are refused with the ways out, no
   // a 3D plot of 6M is drawn; one above the ceiling is refused with its sentence
   assert.equal(largePlotRefusal(settings({ z: { type: "obsm", key: "X_umap", column: "2" } }), 6e6), null);
   assert.equal(largePlotRefusal(settings({ z: { type: "obsm", key: "X_umap", column: "2" } }), 100000001),
-    "3D draws up to 100M cells, and this plot has 100M: show up to 100M cells, or turn 3D off");
+    "3D plots above 100M cells are drawn only on request, and this plot has 100M: show up to 100M cells, turn 3D off, or try it anyway");
   assert.equal(largePlotRefusal(settings({ z: { type: "obsm", key: "X_umap", column: "2" } }), 120e6),
-    "3D draws up to 100M cells, and this plot has 120M: show up to 100M cells, or turn 3D off");
+    "3D plots above 100M cells are drawn only on request, and this plot has 120M: show up to 100M cells, turn 3D off, or try it anyway");
   // the z axis follows the x and y rule
   assert.equal(largePlotRefusal(settings({ z: { type: "varp", key: "d", column: "c" } }), 6e6),
     "A z axis from varp is not available for 6M points: turn on a subset, or choose an embedding (obsm), an obs column or a gene");
@@ -236,7 +233,7 @@ test("unsupported settings above the threshold are refused with the ways out, no
   try {
     Object.assign(Config.DEFAULTS, { LARGE_PLOT_POINTS: 100, THREE_D_MAX_POINTS: 0 });
     assert.equal(largePlotRefusal(settings({ z: { type: "obsm", key: "X_umap", column: "2" } }), 200),
-      "3D draws up to 100 cells, and this plot has 200: show up to 100 cells, or turn 3D off");
+      "3D plots above 100 cells are drawn only on request, and this plot has 200: show up to 100 cells, turn 3D off, or try it anyway");
     // the ceiling is never below the threshold
     Object.assign(Config.DEFAULTS, { LARGE_PLOT_POINTS: 10e6, THREE_D_MAX_POINTS: 5e6 });
     assert.equal(threeDMax(Config.DEFAULTS), 10e6);
@@ -327,7 +324,9 @@ test("a large 3D plot draws the opacity set, 1 above the translucency cap, and n
   assert.equal(large3dPointSize({ pointSize: 25 }, defaults), 20);
   assert.equal(large3dPointSize({ pointSize: 5 }, defaults), 5);
   assert.equal(large3dPointSize({ pointSize: 25 }, defaults, 10), 10, "the browser's own limit (the canary) lowers it further");
-  assert.equal(Config.DEFAULTS.LARGE_3D_TRANSLUCENT_MAX_POINTS, 20000000);
+  // the default is no cap: translucent points held 62 camera updates a second at all 95.6M cells of the real store (plan-083.md)
+  assert.equal(Config.DEFAULTS.LARGE_3D_TRANSLUCENT_MAX_POINTS, 0);
+  assert.equal(large3dOpacity({ pointOpacity: 0.3 }, 95e6, Config.DEFAULTS), 0.3);
   assert.equal(Config.DEFAULTS.LARGE_3D_MAX_POINT_SIZE, 20);
 });
 
@@ -367,7 +366,7 @@ test("above the translucency cap the opacity controls are off with the reason an
 
 test("the translucency cap: where a 3D plot is drawn opaque, and the words of its opacity controls", async () => {
   const { opacityTip, aboveTranslucencyCap } = await import(js("utils/large-3d-look.js"));
-  const D = { ...Config.DEFAULTS };
+  const D = { ...Config.DEFAULTS, LARGE_3D_TRANSLUCENT_MAX_POINTS: 20e6 };       // the default is no cap; a site may set one
   assert.equal(aboveTranslucencyCap(20e6, D), false);
   assert.equal(aboveTranslucencyCap(20e6 + 1, D), true);
   assert.equal(aboveTranslucencyCap(95e6, { ...D, LARGE_3D_TRANSLUCENT_MAX_POINTS: 0 }), false);
@@ -381,8 +380,31 @@ test("the translucency cap: where a 3D plot is drawn opaque, and the words of it
 test("the tag says hover and click are off in 3D above the lever's size, only there", () => {
   const D = { ...Config.DEFAULTS, LARGE_3D_HOVER_MAX_POINTS: 50e6 };
   const sentence = " Hover and click are off in 3D above 50M cells.";
-  assert.ok(largePlotTag(60e6, { z: { type: "obs" } }, D).title.endsWith(sentence));
-  assert.ok(!largePlotTag(40e6, { z: { type: "obs" } }, D).title.includes("Hover and click"), "below the lever");
-  assert.ok(!largePlotTag(60e6, { z: null }, D).title.includes("Hover and click"), "a 2D plot");
+  assert.ok(largePlotTag(60e6, { z: { type: "obs" } }, { defaults: D }).title.endsWith(sentence));
+  assert.ok(!largePlotTag(40e6, { z: { type: "obs" } }, { defaults: D }).title.includes("Hover and click"), "below the lever");
+  assert.ok(!largePlotTag(60e6, { z: null }, { defaults: D }).title.includes("Hover and click"), "a 2D plot");
   assert.ok(!largePlotTag(60e6, { z: { type: "obs" } }).title.includes("Hover and click"), "the lever ships at 0");
+});
+
+test("a 3D plot above the line is refused until the user's grant; the line rises to the largest 3D plot this browser drew", async () => {
+  const { largePlotRefusal } = await import(js("panels/plot-utilities/large-plot.js"));
+  const ui = await import(js("utils/memory-guard-ui.js"));
+  const z3 = { z: { type: "obsm", key: "X_umap", column: "2" } };
+  assert.ok(largePlotRefusal(settings(z3), 120e6));
+  assert.equal(largePlotRefusal(settings(z3), 120e6, { granted: true }), null, "a granted plot is not refused");
+  assert.equal(ui.threeDAskAbove(), 100e6, "no record: the server's line");
+  // a stored record of a 3D plot drawn here raises it; it never goes below the server's line
+  const mem = new Map();
+  globalThis.window = { localStorage: { getItem: k => (mem.has(k) ? mem.get(k) : null), setItem: (k, v) => mem.set(k, String(v)), removeItem: k => mem.delete(k) },
+    addEventListener() {} };
+  try {
+    ui.noteDrawn(150e6, true);
+    assert.equal(ui.threeDAskAbove(), 150e6);
+    assert.equal(largePlotRefusal(settings(z3), 120e6), null, "a size this browser drew is tested here");
+    assert.ok(largePlotRefusal(settings(z3), 160e6));
+    ui.noteDrawn(10e6, true);
+    assert.equal(ui.threeDAskAbove(), 150e6, "a smaller plot is not a new maximum");
+    ui.resetLearned();
+    assert.equal(ui.threeDAskAbove(), 100e6, "Reset the margin forgets what was tried");
+  } finally { delete globalThis.window; }
 });

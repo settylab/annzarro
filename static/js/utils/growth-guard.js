@@ -8,6 +8,7 @@
  * large-plot mode, or a memory warning or block (`MEMORY_ASKS`).
  */
 import { formatSeconds, shortCount } from './subset-presets.js';
+import { riskLines } from './try-anyway.js';
 
 /** "A lot" is at least this many times the cells shown now (the ratio trigger). */
 // export-unused-ok: the switch (S3, S4) and the subset dialog (S5) consume it; the Node test (growth-guard.test.mjs) holds it now
@@ -119,6 +120,15 @@ export function primaryChoice({ after, largeThreshold, memory = null, subsample 
     return subsample ? 'subsample' : 'all';
 }
 
+/**
+ * A memory block no longer disables Load all (amendment 1, 3.3): the button is enabled, never primary and never focused, and the
+ * question says what trying risks. Same predicate as loadAllDisabled, which stays what it was.
+ */
+// export-unused-ok: the growth question, the subset dialog and the Open-link card consume it; the Node test (growth-guard.test.mjs) holds it
+export function loadAllTries(memory) {
+    return !!memory && memory.verdict === 'block';
+}
+
 /** A memory block disables Load all (the subsample, or Cancel, remain). */
 // export-unused-ok: the switch (S3, S4) and the subset dialog (S5) consume it; the Node test (growth-guard.test.mjs) holds it now
 export function loadAllDisabled(memory) {
@@ -136,21 +146,24 @@ export function loadAllDisabled(memory) {
  * @param {string[]} [o.losses] - what the filter lost on this dataset (`lossSentences`)
  * @param {{seconds: number, extrapolated?: boolean}|null} [o.estimate] - `estimateLoad(after, ...)`
  * @param {{verdict?: string, why?: string, refusal?: string}|null} [o.memory] - `refusal`: the guard's own sentence for a block
- * @param {{open: boolean, max: number}|null} [o.threeD] - a 3D Cell Plot is open (`open`), and the most cells 3D draws (`max`)
+ * @param {{open: boolean, max: number}|null} [o.threeD] - a 3D Cell Plot is open (`open`), and the line above which 3D is drawn on request (`max`)
+ * @param {?boolean} [o.tryAutosave] - the question offers to try a block: whether autosave is on (says what the risk is); null: it does not
  * @returns {string[]}
  */
 // export-unused-ok: the switch (S3, S4) and the subset dialog (S5) consume it; the Node test (growth-guard.test.mjs) holds it now
-export function growthLines({ name, before, after, total = null, largeThreshold, losses = [], estimate = null, memory = null, threeD = null }) {
+export function growthLines({ name, before, after, total = null, largeThreshold, losses = [], estimate = null, memory = null, threeD = null, tryAutosave = null }) {
     const of = Number.isFinite(total) && total > after ? ` of ${fmt(total)}` : '';
     const lines = [`${name} would show ${fmt(after)}${of} cells; you see ${fmt(before)} now.`];
     lines.push(...losses);
     if (estimate && Number.isFinite(estimate.seconds)) lines.push(`Estimated time to draw: ${formatSeconds(estimate.seconds)}.${estimate.extrapolated ? ' (extrapolated)' : ''}`);
     if (after > largeThreshold) lines.push(`Above ${shortCount(largeThreshold)} points Cell Plots use large-plot mode: no table filters or extra hover columns.`);
     if (threeD && threeD.open && after > threeD.max) {
-        lines.push(`3D Cell Plots draw up to ${shortCount(threeD.max)} cells; above that they are not drawn until you turn 3D off or show fewer cells.`);
+        lines.push(`3D Cell Plots above ${shortCount(threeD.max)} cells are drawn only on request: each asks first.`);
     }
     if (memory && memory.verdict === 'warn') lines.push(`${fmt(after)} cells may not fit: ${memory.why}.`);
     else if (memory && memory.verdict === 'block' && memory.refusal) lines.push(memory.refusal);
+    // a block can be tried: what that risks (`tryAutosave`: whether autosave is on; null where the question does not offer the try)
+    if (memory && memory.verdict === 'block' && tryAutosave !== null) lines.push(...riskLines(tryAutosave));
     return lines;
 }
 

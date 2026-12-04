@@ -87,6 +87,7 @@ unasked and can be set to session-only (`site.storage.persistent_convenience: fa
 | `annzarro.recentDatasets:<origin>` | The older, per-origin form of the recents list, moved to the key above at first use | Convenience |
 | `annzarro.listings:<origin and prefix>\|<user>` | The dataset listings the dataset browser read last (the first page of the data directory and of each folder opened, at most 40 listings), shown at once when the browser opens while it reads them again | Convenience |
 | `annzarro_memory_pending`, `annzarro_memory_margin` | A marker that a heavy action was under way and the memory margin learned from it for actions of about that size, so a tab that ran out of memory is not repeated; forgotten after a week, when an action that large succeeds, or with **Reset the margin** | Technical |
+| `annzarro_memory_tried` | The largest plots of each kind (2D and 3D) this browser drew, and the smallest it ran out of memory on while you tried it, shown when you are asked about a larger plot. Forgotten after 30 days, or with **Reset the margin** (in a plot's *Not drawn* message), or by clearing this site's data in the browser. Nothing is sent anywhere | Technical |
 
 "Close all panels" with its checkbox clears all of it, and the browser's own settings do too.
 The one choice that is about links, `annzarro.linkConfirm`, can also be undone on its own: **Open link…** has a box at its foot, "Ask before opening a link from the address bar", which mirrors the stored value; ticking it removes the key and the next link asks again.

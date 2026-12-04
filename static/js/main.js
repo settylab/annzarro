@@ -43,9 +43,14 @@ import { actions as sourceActions } from './utils/source-actions.js';
 import { TableScores } from './panels/table-utilities/table-scores.js';
 import { canSnapshot, exportImage, exportImageData, setRecipeProvider } from './utils/plot-export.js';
 import { exportOptions } from './panels/plot-utilities/plot-aesthetics-menu.js';
-import { overrideOnce, maxSubsetCells, resetLearned, subsetCheck, refusalText, threeDGrowth } from './utils/memory-guard-ui.js';
+import { overrideOnce, maxSubsetCells, resetLearned, subsetCheck, refusalText, threeDGrowth, drawCheck, settings as memorySettingsFor,
+    triedRecord, grantTry, clearCrashed, fittingCells, grantLoad, endLoadGrant } from './utils/memory-guard-ui.js';
+import { tryPrompt, riskLines } from './utils/try-anyway.js';
+import { colourKind, normalDrawSeconds } from './utils/memory-guard.js';
+import { large3dOpacity } from './utils/large-3d-look.js';
+import { threeDMax } from './panels/plot-utilities/large-plot-controls.js';
 import { DEFAULT_LARGE_PLOT_POINTS, estimateLoad } from './utils/subset-presets.js';
-import { ASK_ABOVE_CELLS, growthVerdict, subsampleSize, primaryChoice, loadAllDisabled, growthLines, growthWords, heavyLink } from './utils/growth-guard.js';
+import { ASK_ABOVE_CELLS, growthVerdict, subsampleSize, primaryChoice, loadAllTries, growthLines, growthWords, heavyLink } from './utils/growth-guard.js';
 import { linkConfirmTicked, setLinkConfirm, siteConfirmsLinks, shouldConfirmLink, linkSize, sizeText, withSubsetSize } from './utils/link-confirm.js';
 import { carriedRequest, intentAfterChoice, loadSubsetIntent, saveSubsetIntent, preflightSpec, requestFromPreflight, noticeContext, carryNotice, lossSentences, dropSubsetSizes, halfSubset, subsetOfSize } from './utils/subset-carry.js';
 import { getFixedCells } from './panels/table-utilities/panel-tracker.js';
@@ -702,6 +707,9 @@ const App = (function() {
     async function _openLink({ datasetPath, view: linkView, host }, choice = {}) {
         // a heavy link's "Open N cells": the same view, on a subset of that size
         const view = choice.size && linkView ? withSubsetSize(linkView, choice.size, (_linkDefaults().seed || 0)) : linkView;
+        // the card was a memory block that the user opened anyway: the plots it draws pass the guard once each, 2D, without a second question
+        endLoadGrant();
+        if (choice.grant) grantLoad(choice.grant);
         if (_urlSyncTimer) { clearTimeout(_urlSyncTimer); _urlSyncTimer = null; }
         await _syncUrlNow({ key: _actionKey });
         let plan = { datasetPath, view: view || { v: VIEW_SCHEMA_VERSION }, closedPanels: [] };
@@ -785,12 +793,13 @@ const App = (function() {
         if (assessed.heavy) {
             const why = document.createElement('div');
             why.className = 'open-link-heavy small text-warning-emphasis mt-1';
-            why.textContent = `Asked because this link shows ${assessed.size.shown.toLocaleString('en-US')} cells. ${assessed.lines.join(' ')}`;
+            why.textContent = `Asked because this link shows ${assessed.size.shown.toLocaleString('en-US')} cells. ${assessed.lines.join(' ')}`
+                + (loadAllTries(assessed.memory) ? ` ${riskLines(Config.AUTOSAVE.ENABLED !== false).join(' ')}` : '');
             host.appendChild(why);
         }
         badge.update(status);
         styleBadge.update(status);
-        return assessed.heavy ? { subsample: assessed.subsample, openDisabled: loadAllDisabled(assessed.memory) } : null;
+        return assessed.heavy ? { subsample: assessed.subsample, openBlocked: loadAllTries(assessed.memory), cells: assessed.size.shown } : null;
     }
 
     /** The server's subset defaults: from the open dataset's reply, else from the page's configuration (nothing is open on a fresh page). @private */
@@ -868,6 +877,8 @@ const App = (function() {
         const result = await _linkResult({ datasetPath: link.datasetPath, view: link.view, host: null });
         const answer = await _linkDialog().ask(result);
         if (answer.tick) setLinkConfirm(window.localStorage, false);
+        endLoadGrant();
+        if (answer.pick === 'open' && answer.grant) grantLoad(answer.grant);
         const view = answer.pick === 'sample' && answer.size ? withSubsetSize(link.view, answer.size, _linkDefaults().seed || 0) : link.view;
         return { ask: true, pick: answer.pick === 'cancel' ? 'cancel' : 'open', view };
     }
@@ -2306,6 +2317,8 @@ const App = (function() {
                 const panel = PanelManager.getPanel(id);
                 return !!(panel && (panel.refreshPlot || panel.refreshTable));
             }
+            case 'try-anyway': case 'try-normal': { const panel = PanelManager.getPanel(id); return !!(panel && panel.getConfig && panel.refreshPlot); }
+            case 'draw-normal': case 'draw-large': return !!(host && typeof host.__azSetDrawMode === 'function');
             case 'export-shown': return canSnapshot(host);
             case 'close-others': return _otherPlots(id).length > 0;
             case 'reopen-table': return !!document.querySelector(`.panel-closed-btn[data-id="${_tableFilterOf(id)}"]`);
@@ -2313,6 +2326,58 @@ const App = (function() {
             case 'build-filter': case 'retry-filter': case 'cancel-filter':
             case 'table-score-compute': case 'table-score-cancel': case 'table-score-retry': return !!_tableFilterOf(id);
             default: return sourceActions.available(action, host);
+        }
+    }
+
+    /**
+     * The question before a plot nobody tested is drawn (utils/try-anyway.js; design-next/large-3d-083-amendment-1.md): what was tested,
+     * what this browser drew or lost, the memory and time estimates, and what happens if the tab ends. `from` is 'refusal' (the panel
+     * says why it did not draw) or 'toggle' (the 3D toggle of a 2D plot above the line). Nothing is drawn unless Try anyway is chosen;
+     * then the panel is granted this size, for this page only, and draws.
+     * @private
+     */
+    async function _tryAnyway(id, from) {
+        const panel = PanelManager.getPanel(id);
+        if (!panel || !panel.getConfig || _tryAsking) return;
+        const settings = panel.getConfig();
+        const n = (DataManager.getCells() || []).length;
+        const normal = from === 'normal';
+        const threeD = from === 'toggle' ? true : !!settings.z;
+        const threshold = Config.DEFAULTS.LARGE_PLOT_POINTS;
+        // a normal plot above the threshold is charged as a regular one; a 2D or 3D large plot as large
+        const large = n > threshold && !normal;
+        const p = { id, kind: 'cell-plot', n, large, normal, colour: colourKind(settings, null), threeD,
+            translucent: threeD && (large ? large3dOpacity(settings, n, Config.DEFAULTS) : Number(settings.pointOpacity)) < 1 };
+        let result = null, fit = 0;
+        try {
+            if (memorySettingsFor(n).enforce !== 'off') {
+                result = drawCheck(p);
+                const cap = threeD ? threeDMax(Config.DEFAULTS) : Infinity;
+                fit = normal ? 0 : fittingCells(m => drawCheck({ ...p, n: m, large: m > threshold }), Math.min(n - 1, cap), cap);
+            }
+        } catch { result = null; }
+        const estimate = normal ? { seconds: normalDrawSeconds(n, p.colour) } : estimateLoad(n, { nTotal: n, threshold });
+        const prompt = tryPrompt({ n, threeD, normal, result, estimate, record: triedRecord(), fit, from,
+            cap: Number(Config.DEFAULTS.LARGE_3D_TRANSLUCENT_MAX_POINTS) || 0, autosave: Config.AUTOSAVE.ENABLED !== false });
+        _tryAsking = true;
+        let key;
+        try {
+            key = await _askNotification(prompt.title, prompt.lines.join('\n'), prompt.actions.map((a) => ({ ...a, primary: a.primary })),
+                { type: 'warning', focus: prompt.focus });
+        } finally { _tryAsking = false; }
+        if (key === 'try') {
+            grantTry(id, { n, threeD });
+            clearCrashed(id);
+            if (from === 'toggle') document.getElementById(`z-axis-toggle-${id}`)?.click();
+            else if (typeof panel.refreshPlot === 'function') panel.refreshPlot().catch(() => {});
+        } else if (key === 'keep-large') {
+            // nothing changes: the plot stays in large-plot mode
+        } else if (key === 'show') {
+            await _runStatusAction(`subset-n:${fit}`, document.getElementById(`plot-container-${id}`));
+        } else if (key === 'subset') {
+            SubsetControl.open();
+        } else if (key === '3d-off') {
+            document.getElementById(`z-axis-toggle-${id}`)?.click();
         }
     }
 
@@ -2380,6 +2445,11 @@ const App = (function() {
             case 'stop-table': click(`remove-non-table-entries-${id}`); break;
             case 'show-nan': click(`hide-nan-${id}`); break;
             case 'show-outliers': click(`hide-outliers-${id}`); break;
+            case 'try-anyway': await _tryAnyway(id, 'refusal'); break;
+            case 'try-normal': await _tryAnyway(id, 'normal'); break;
+            // the drawing mode is written as Plot Options writes it (its adapter: Undo, links and the panel's config see it), then the plot is drawn again
+            case 'draw-normal': if (host && host.__azSetDrawMode) host.__azSetDrawMode('normal'); break;
+            case 'draw-large': if (host && host.__azSetDrawMode) host.__azSetDrawMode('auto'); break;
             case 'draw-anyway': case 'redraw': case 'memory-reset': {
                 // draw-anyway: past the memory guard (or the crash marker), once;
                 // memory-reset: without the margin a crash taught, from now on
@@ -2529,7 +2599,7 @@ const App = (function() {
      * @returns {Promise<string|null>} the chosen key, null if dismissed
      * @private
      */
-    function _askNotification(title, message, actions, { type = 'warning', handle = null, checkbox = null } = {}) {
+    function _askNotification(title, message, actions, { type = 'warning', handle = null, checkbox = null, focus = undefined } = {}) {
         return new Promise(resolve => {
             const id = _showNotification(title, message, type, 24 * 3600 * 1000);
             const el = document.getElementById(id);
@@ -2583,8 +2653,9 @@ const App = (function() {
                     el.insertBefore(note, bar);
                 }
             }
-            const primary = bar.querySelector('.btn-primary');
-            if (primary) primary.focus();
+            // `focus`: the key of the button that takes focus ('' or null: none); by default the primary one
+            const target = focus === undefined ? bar.querySelector('.btn-primary') : (focus ? bar.querySelector(`[data-action="${focus}"]`) : null);
+            if (target) target.focus();
         });
     }
 
@@ -2690,6 +2761,8 @@ const App = (function() {
         // the size is kept per user: name the user, then say it in the badge
         _recentsUser().then(() => { if (DataManager.getCurrentDataset()) SubsetControl.update(); }).catch(() => {});
         registerStatusActions({ available: _statusActionAvailable, run: _runStatusAction });
+        // the 3D toggle of a 2D plot above the line a 3D plot is drawn only on request: the click asks (listeners.js)
+        document.addEventListener('annzarro:try-3d', (e) => { if (e.detail && e.detail.id) _tryAnyway(e.detail.id, 'toggle').catch(() => {}); });
         
         // Setup keyboard shortcuts
         _initKeyboardShortcuts();
@@ -3127,6 +3200,7 @@ const App = (function() {
 
     const GROWTH_NAME_CHARS = 30;  // the longest dataset name the growth question writes (utils/dataset-label.js cuts the middle of a longer one)
     let _growthHandle = null;     // the question open now, to withdraw
+    let _tryAsking = false;       // the try-anyway question is open (one at a time)
     let _growthSkip = false;      // "Don't ask again in this session": the ratio trigger only; gone with a reload
 
     let _switchSeq = 0;
@@ -3230,18 +3304,22 @@ const App = (function() {
         const oldName = oldPath ? shortOf(oldPath) : 'this dataset';
         const words = growthWords({ after, total, subsample, oldName });
         const estimate = estimateLoad(after, { nTotal: nObs || after, threshold: large });
-        const message = growthLines({ name: shortOf(name), before, after, total, largeThreshold: large, losses, estimate, memory, threeD: threeDGrowth() }).join(' ');
+        const message = growthLines({ name: shortOf(name), before, after, total, largeThreshold: large, losses, estimate, memory, threeD: threeDGrowth(),
+            tryAutosave: Config.AUTOSAVE.ENABLED !== false }).join(' ');
         const lead = primaryChoice({ after, largeThreshold: large, memory, subsample });
         const actions = [
-            { key: 'all', label: words.loadAll, primary: lead === 'all', disabled: loadAllDisabled(memory) },
+            // a memory block no longer disables Load all: it is a try, never primary and never the focused button (amendment 1, 3.3)
+            { key: 'all', label: words.loadAll, primary: lead === 'all' && !loadAllTries(memory) },
             ...(subsample ? [{ key: 'subsample', label: words.loadSubsample, primary: lead === 'subsample', title: words.subsampleTitle }] : []),
             { key: 'stay', label: words.stay, title: oldPath || undefined }
         ];
         const handle = { cancel: null, checked: false };
         _growthHandle = handle;
-        const key = await _askNotification(words.title, message, actions, { type: 'warning', handle, checkbox: { id: 'growth-skip', label: words.tick } });
+        const key = await _askNotification(words.title, message, actions, { type: 'warning', handle, checkbox: { id: 'growth-skip', label: words.tick },
+            ...(loadAllTries(memory) ? { focus: (subsample ? 'subsample' : 'stay') } : {}) });
         if (_growthHandle === handle) _growthHandle = null;
-        if (key === 'all') return { pick: 'all', skipRatio: !!handle.checked };
+        endLoadGrant();
+        if (key === 'all') { if (loadAllTries(memory)) grantLoad(after); return { pick: 'all', skipRatio: !!handle.checked }; }
         if (key === 'subsample') return { pick: 'subsample', size: subsample };
         return null;
     }

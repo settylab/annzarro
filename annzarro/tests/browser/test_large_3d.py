@@ -54,7 +54,7 @@ def page():
         try:
             page = browser.new_page(viewport={"width": 1300, "height": 900})
             errors = []
-            page.on("pageerror", lambda e: errors.append(str(e)))
+            page.on("pageerror", lambda e: errors.append(f"{e} {(getattr(e, 'stack', '') or '')[:2000]}"))
             page.on("console", lambda m: errors.append(m.text) if m.type == "error" and "typed path" in m.text else None)
             page.errors = errors
             yield page
@@ -63,12 +63,15 @@ def page():
             browser.close()
 
 
-def link(root, colour=NONE, z=Z, **cfg):
+def link(root, colour=NONE, z=Z, subset=None, store_fp=None, **cfg):
     """A view link with one Cell Plot (3D unless z is None), its settings overridden by cfg."""
-    url = plot_mode._link(root, colour, None)
+    url = plot_mode._link(root, colour, subset)
     head, enc = url.split("#view=")
     view = json.loads(base64.urlsafe_b64decode(enc + "=" * (-len(enc) % 4)))
     view["layout"]["panelConfigs"][PID].update({"z": z, **cfg})
+    if store_fp:       # what a link records of its store: the question before opening reads the size from it
+        view["store"] = {"path": plot_mode.STORE, "name": "fixture_small.zarr", "fp": {"v": 1, **store_fp}}
+        view["annzarro"] = "0.8.3"
     return head + "#view=" + base64.urlsafe_b64encode(json.dumps(view).encode()).decode().rstrip("=")
 
 
@@ -150,7 +153,7 @@ def test_a_lost_webgl_context_ends_the_3d_plot_with_a_subset_and_redraw(page, se
     until(page, DRAWN, GD, timeout=60)
     assert page.locator(f"{TILE} .coverage-placeholder").count() == 0
     # the scene's own frame, already queued when its context was lost, reads a GL context that is gone: the fork's, not a draw of ours
-    page.errors[:] = [e for e in page.errors if "reading 'gl'" not in e and e != "e"]
+    page.errors[:] = [e for e in page.errors if "reading 'gl'" not in e and not e.startswith("e ")]
 
 
 def test_the_regular_band_is_untouched_and_nothing_above_it_carries_names(page, regular_server, server):
@@ -416,7 +419,7 @@ def test_above_the_translucency_cap_the_plot_is_drawn_opaque_and_says_why(page, 
     cap = "Not applied to a 3D plot of more than 150 cells. Show up to 150 cells, or turn 3D off, to use it."
     page.goto(link(server, CELL_TYPE, pointOpacity=0.5))
     until(page, DRAWN, GD, timeout=60)
-    # 200 cells, the real cap (20M): the plot is translucent, drawn by depth blending, and says nothing
+    # 200 cells, the default (no cap): the plot is translucent, drawn by depth blending, and says nothing
     assert page.evaluate("(g) => document.querySelector(g).data.filter(t => t.meta === 'az-points').map(t => t.marker.opacity)", GD) == [0.5] * 3
     assert page.evaluate(OIT, GD) not in (None, "none", "legacy")
     page.evaluate("""async (id) => { const { Config } = await import('/static/js/config.js');
@@ -500,13 +503,13 @@ def ceiling_server(tmp_path_factory):
 
 
 def test_above_the_ceiling_3d_is_refused_with_a_subset_offer_and_the_toggle_says_why(page, ceiling_server):
-    refusal = "3D draws up to 150 cells, and this plot has 200: show up to 150 cells, or turn 3D off"
+    refusal = "3D plots above 150 cells are drawn only on request, and this plot has 200: show up to 150 cells, turn 3D off, or try it anyway"
     page.goto(link(ceiling_server, CELL_TYPE))
     page.wait_for_selector(f"{TILE} .coverage-placeholder", timeout=60000)
     text = " ".join(page.inner_text(f"{TILE} .coverage-placeholder").split())
     assert refusal in text, text
     actions = {a.get_attribute("data-ps-action"): a.inner_text().strip() for a in page.locator(f"{TILE} .coverage-placeholder [data-ps-action]").all()}
-    assert actions == {"subset-n:150": "Show 150 cells", "subset": "Subset…", "3d-off": "Turn 3D off"}, actions
+    assert actions == {"subset-n:150": "Show 150 cells", "subset": "Subset…", "3d-off": "Turn 3D off", "try-anyway": "Try anyway"}, actions
     # Show 150 cells draws the 3D plot of 150 cells
     page.click(f"{TILE} .coverage-placeholder [data-ps-action='subset-n:150']")
     until(page, "(g) => { const gd = document.querySelector(g); return !!gd && !!gd._fullLayout && !!gd._fullLayout.scene && gd.data.length > 0 "
@@ -520,10 +523,12 @@ def test_above_the_ceiling_3d_is_refused_with_a_subset_offer_and_the_toggle_says
 
 
 def test_the_3d_toggle_of_a_plot_above_the_ceiling_says_why_on_hover_and_on_focus(page, ceiling_server):
-    why = "3D draws up to 150 cells, and this plot has 200. Make a subset of up to 150 cells to use 3D."
+    why = ("3D plots above 150 cells are drawn only on request: little or nothing is tested beyond that size. "
+           "This plot has 200. Click for the estimate and the choice to try it.")
     open_plot(page, ceiling_server, CELL_TYPE, z=None)
     toggle = f'{TILE} button[id^="z-axis-toggle-"]'
-    assert page.get_attribute(toggle, "aria-disabled") == "true" and page.get_attribute(toggle, "disabled") is None
+    # not disabled and not aria-disabled: a click opens the question (amendment 1), so the reason is read and the way on is there
+    assert page.get_attribute(toggle, "aria-disabled") is None and page.get_attribute(toggle, "disabled") is None
     described = page.evaluate("(s) => document.getElementById(document.querySelector(s).getAttribute('aria-describedby')).textContent", toggle)
     assert described == why
     TIPSHOWN = "(w) => [...document.querySelectorAll('.tooltip.show .tooltip-inner')].some(e => e.textContent === w)"
@@ -535,10 +540,13 @@ def test_the_3d_toggle_of_a_plot_above_the_ceiling_says_why_on_hover_and_on_focu
     # keyboard focus
     page.focus(toggle)
     page.wait_for_function(TIPSHOWN, arg=why, timeout=5000)
-    # Enter, Space and a click leave the plot 2D
-    for press_key in ("Enter", "Space"):
-        page.keyboard.press(press_key)
+    # Enter asks (utils/try-anyway.js) and draws nothing; the focus is on Stay in 2D, so Space answers it; a click asks again
+    page.keyboard.press("Enter")
+    page.wait_for_selector(".notification-ask", timeout=10000)
+    page.keyboard.press("Space")
+    page.wait_for_selector(".notification-ask", state="detached", timeout=10000)
     page.click(toggle, force=True)
+    page.wait_for_selector(".notification-ask", timeout=10000)
     assert page.evaluate("(g) => document.querySelector(g).data.some(t => t.type === 'scattergl') && !document.querySelector(g)._fullLayout.scene", GD)
     assert page.get_attribute(toggle, "aria-pressed") in (None, "false") or "active" not in (page.get_attribute(toggle, "class") or "")
 
@@ -678,3 +686,44 @@ def test_the_hover_lever_draws_no_pick_pass_above_its_size(page, server):
     tags = {t[0]: t for t in page.evaluate(TAGS, GD)}
     assert tags["large"][2].endswith(" Hover and click are off in 3D above 100 cells."), tags["large"]
     assert page.evaluate("(g) => document.querySelector(g).__azLarge3d().blocked", GD) == []
+
+
+def test_a_colour_scale_change_with_a_new_automatic_size_is_still_in_place(page, server):
+    """The automatic point size follows the view, so it differs between a draw and the edit after it: that must not turn a colour edit into
+    a full draw (the harness dry run at 1M: 636 ms and a fresh trace instead of an in-place restyle)."""
+    page.add_init_script(COUNT_DRAWS)
+    open_plot(page, server, GENE)
+    assert page.evaluate(REMEMBER, GD) >= 1
+    until(page, "() => window.__largeDraws >= 1", None)
+    draws = page.evaluate("() => window.__largeDraws")
+    page.evaluate("""async (id) => { const p = window.PanelManager.getPanel(id);
+        p.updateConfig({ pointSize: 3, autoPointSize: false, colorScale: 'Viridis' }); await p.refreshPlot(); }""", PID)
+    until(page, "(g) => document.querySelector(g).data.filter(t => t.meta === 'az-points').every(t => t.marker.size === 3)", GD, timeout=30)
+    assert page.evaluate("() => window.__largeDraws") == draws, "no full draw"
+    k = page.evaluate(AFTER, GD)
+    assert all(k["same"]) and k["status"]["fresh"] == 0, k
+
+
+SLOW_PICK = """(g) => { const gd = document.querySelector(g); const emit = gd.emit;
+    // the scene's pick answer arrives 1.2 s after it was made, as a pick pass of tens of millions of points does: after the release of a quick press
+    gd.emit = function (name, ...rest) {
+        if (name === 'plotly_hover' || name === 'plotly_click') { setTimeout(() => emit.apply(gd, [name, ...rest]), 1200); return true; }
+        return emit.apply(gd, [name, ...rest]); }; }"""
+
+
+def test_a_click_whose_pick_arrives_long_after_the_release_still_focuses(page, server):
+    """At 95.6M points the pick pass of a press took longer than the press (the harness got a tooltip in 661 ms and no focus): the scene
+    then reports its answer after the release, as a hover or as a late click, and the quick, still press it belongs to is its click."""
+    open_plot(page, server, CELL_TYPE)
+    name, at = click_a_point(page)
+    page.goto("about:blank")
+    open_plot(page, server, CELL_TYPE)
+    before = page.input_value("#focused-cell")
+    assert before != name
+    page.evaluate(SLOW_PICK, GD)
+    page.mouse.move(at[0] - 30, at[1] - 30)
+    page.mouse.move(at[0], at[1], steps=3)
+    press(page)
+    # the first answers (the hover before the press) are late too; the focus must follow the pick of the press
+    page.wait_for_function("b => document.getElementById('focused-cell').value !== b", arg=before, timeout=15000)
+    assert page.input_value("#focused-cell") != before

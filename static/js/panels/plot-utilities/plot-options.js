@@ -75,6 +75,8 @@ export function normalizePlotOptions(settings) {
   s.legendTitleSize = isNum(s.legendTitleSize) ? Math.max(TITLE_SIZE_MIN, Math.min(TITLE_SIZE_MAX, Math.round(s.legendTitleSize))) : null;
   s.legendTitleGap = isNum(s.legendTitleGap) ? Math.max(0, Math.min(TITLE_GAP_MAX, Math.round(s.legendTitleGap))) : null;
   delete s.bare;      // the Bare preset once hid every axis (no control could bring one back); links from then draw the axes their switches say
+  // a value a later version writes reads as auto; the key itself is only coerced where a panel has it (a Gene Plot has none)
+  if ('drawMode' in s) s.drawMode = s.drawMode === 'normal' ? 'normal' : 'auto';
   s.showScaleBar = s.showScaleBar === true && !!s.equalAspect;     // it needs Equal aspect
   s.scaleBarCorner = SCALE_BAR_CORNERS.includes(s.scaleBarCorner) ? s.scaleBarCorner : OPTION_DEFAULTS.scaleBarCorner;
   s.scaleBarSize = isNum(s.scaleBarSize) && s.scaleBarSize >= 0.25 && s.scaleBarSize <= 4

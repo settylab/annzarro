@@ -30,7 +30,7 @@ except ImportError:  # pragma: no cover
 TILE = '.tile[data-tile-id="cell-plot-L"] '
 OBSP = {"type": "obs", "key": "cell_type", "column": ""}
 Z_AXIS = {"type": "obsm", "key": "X_umap", "column": "2"}
-REFUSAL = "3D draws up to 100 cells, and this plot has 200: show up to 100 cells, or turn 3D off"
+REFUSAL = "3D plots above 100 cells are drawn only on request, and this plot has 200: show up to 100 cells, turn 3D off, or try it anyway"
 
 
 def _link(server, colour, subset, x=None):
@@ -50,7 +50,7 @@ def _link(server, colour, subset, x=None):
 
 SEEN = """() => { const tile = document.querySelector('.tile[data-tile-id="cell-plot-L"]'); const g = tile.querySelector('.js-plotly-plot');
   const tags = [...tile.querySelectorAll('.plot-status .ps-tag')].map(t => ({ kind: t.dataset.tag, title: t.getAttribute('title') || '' }));
-  return { refusal: tile.innerText.includes('or turn 3D off') || tags.some(t => t.title.includes('or turn 3D off')),
+  return { refusal: tile.innerText.includes('or try it anyway') || tags.some(t => t.title.includes('or try it anyway')),
            tags: tags.map(t => t.kind), large: !!(g && g.__isLarge),
            names: g && g.data ? [...new Set(g.data.map(t => t.name).filter(Boolean))] : [] }; }"""
 
@@ -94,12 +94,13 @@ def test_a_link_with_3d_is_refused_and_the_toggle_turns_it_to_a_large_2d_plot(se
         try:
             page = browser.new_page(viewport={"width": 1300, "height": 900})
             page.goto(_link(server, OBSP, None))
-            _wait(page, lambda s: s["placeholder"] and "3D draws up to" in s["placeholder"])
+            _wait(page, lambda s: s["placeholder"] and "drawn only on request" in s["placeholder"])
             _toggle_off(page)
             seen = _settled(page, "!seen.refusal && seen.large && seen.names.length >= 2")
             assert seen["large"] and not seen["refusal"] and "refused" not in seen["tags"], seen
             # and 3D cannot be turned on again in this mode
-            assert page.evaluate("(sel) => document.querySelector(sel).getAttribute('aria-disabled')", TOGGLE) == "true"
+            # the toggle does not turn 3D on without the question (amendment 1): it carries the reason, and is not disabled
+            assert page.evaluate("(sel) => document.querySelector(sel).getAttribute('aria-describedby') !== null && !document.querySelector(sel).disabled", TOGGLE) is True
         finally:
             browser.close()
 
@@ -130,7 +131,7 @@ def test_the_refusal_says_color_in_us_spelling(server):
         try:
             page = browser.new_page(viewport={"width": 1300, "height": 900})
             page.goto(_link(server, OBSP, None))
-            s = _wait(page, lambda s: s["placeholder"] and "3D draws up to" in s["placeholder"])
+            s = _wait(page, lambda s: s["placeholder"] and "drawn only on request" in s["placeholder"])
             assert REFUSAL in s["placeholder"] and "Colour" not in s["placeholder"]
         finally:
             browser.close()

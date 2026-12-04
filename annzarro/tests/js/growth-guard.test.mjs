@@ -15,7 +15,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const load = (rel) => import(pathToFileURL(path.resolve(__dirname, "../../../static/js", rel)).href);
 
 const {
-  GROWTH_RATIO, ASK_ABOVE_CELLS, MEMORY_ASKS, growthVerdict, subsampleSize, nearSize, SUBSAMPLE_FLOOR, primaryChoice, loadAllDisabled,
+  GROWTH_RATIO, ASK_ABOVE_CELLS, MEMORY_ASKS, growthVerdict, subsampleSize, nearSize, SUBSAMPLE_FLOOR, primaryChoice, loadAllDisabled, loadAllTries,
   growthLines, growthWords
 } = await load("utils/growth-guard.js");
 
@@ -147,7 +147,7 @@ test("the message lines, in order, each only when true", () => {
   ]);
   // 3D: the line appears exactly when a 3D plot is open and the cells are above what 3D draws
   const withThreeD = (threeD) => growthLines({ name: "B", before: 1000, after: 120e6, largeThreshold: LARGE, estimate: null, memory: ok, threeD });
-  const line3d = "3D Cell Plots draw up to 100M cells; above that they are not drawn until you turn 3D off or show fewer cells.";
+  const line3d = "3D Cell Plots above 100M cells are drawn only on request: each asks first.";
   assert.ok(withThreeD({ open: true, max: 100e6 }).includes(line3d));
   assert.ok(!withThreeD({ open: false, max: 100e6 }).includes(line3d));
   assert.ok(!withThreeD(null).includes(line3d));
@@ -180,4 +180,21 @@ test("a server's own sample size is not 'all': the buttons and the first line sa
   const lines = growthLines({ name: "B", before: 8090, after: 1000000, total: 95624334, largeThreshold: LARGE, losses: [], estimate: null, memory: ok });
   assert.equal(lines[0], "B would show 1,000,000 of 95,624,334 cells; you see 8,090 now.");
   assert.equal(growthLines({ name: "B", before: 8090, after: 2000, total: 2000, largeThreshold: LARGE, losses: [], estimate: null, memory: ok })[0], "B would show 2,000 cells; you see 8,090 now.");
+});
+
+test("a memory block is a try: loadAllTries is the predicate loadAllDisabled was, and the question says what trying risks", () => {
+  const block = { verdict: "block", why: "x", refusal: "X. Load the subsample instead." };
+  assert.equal(loadAllTries(block), true);
+  assert.equal(loadAllTries({ verdict: "warn" }), false);
+  assert.equal(loadAllTries(undefined), false);
+  assert.equal(loadAllTries(block), loadAllDisabled(block));
+  const base = { name: "B", before: 1000, after: 9e6, largeThreshold: LARGE, estimate: null, memory: block };
+  const plain = growthLines(base);
+  const risk = growthLines({ ...base, tryAutosave: true });
+  assert.deepEqual(risk.slice(0, plain.length), plain);
+  assert.deepEqual(risk.slice(plain.length), ["The tab may stop responding, or the browser may close it with every panel.",
+    "If it does, your next visit restores the panels and does not draw this plot until you choose."]);
+  assert.equal(growthLines({ ...base, tryAutosave: false }).at(-1), "Autosave is off: if it does, the panels open now are lost.");
+  // no block: no risk lines, whatever is said about autosave
+  assert.deepEqual(growthLines({ ...base, memory: { verdict: "warn", why: "w" }, tryAutosave: true }).slice(-1), ["9,000,000 cells may not fit: w."]);
 });

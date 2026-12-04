@@ -23,7 +23,7 @@ import { unsPaletteTag, UNS_PALETTE_TAG } from '../../utils/uns-palette.js';
 import { sortedDistinct } from '../../utils/categorical-colours.js';
 import { notePaletteSource } from '../../ui/palette-select.js';
 import { drawPlot, clearForDraw, drawPlaceholder, setStatusTag, setFilterNotice } from '../../utils/panel-surface.js';
-import { largePlotPoints, largePlotRefusal, threeDMaxPoints, threeDRefusal, aboveThreeDCeiling, large3dAvailable, createLargePlot, cancelIndexBuild, showProbeFailure } from './large-plot.js';
+import { largePlotPoints, drawPath, normalPlotTag, largePlotRefusal, threeDMaxPoints, threeDRefusal, aboveThreeDCeiling, large3dAvailable, createLargePlot, cancelIndexBuild, showProbeFailure } from './large-plot.js';
 import { recordLoad } from '../../utils/subset-presets.js';
 import { updateLargePlotControls } from './large-plot-controls.js';
 import { Config } from '../../config.js';
@@ -45,7 +45,8 @@ import { cancelLoads } from '../../utils/load-scope.js';
 import { takeAt } from '../../utils/take-at.js';
 import {
   drawCheck, reserve, commit, cancel, refusalText, refusalPanel, crashedDrawing, takeOverride, markIfRisky, unmark, hoverLabelsCheck,
-  takeTurn, bindTurn, releaseTurn, noteOutOfMemory, bindingLabel, otherPlotCount, fittingCells
+  takeTurn, bindTurn, releaseTurn, noteOutOfMemory, bindingLabel, otherPlotCount, fittingCells,
+  triedFor, grantTry, loadGranted, threeDAskAbove, settleTried, noteDrawn
 } from '../../utils/memory-guard-ui.js';
 
 const escapeHtmlText = (t) => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;');
@@ -1001,7 +1002,7 @@ export async function loadDataAndCreatePlot(container, plotContainer, settings, 
 
     // A 3D plot above the 3D ceiling is refused before the memory gate: the user reads the ceiling sentence, never a memory
     // sentence about a plot that would not be drawn anyway (large-3d-083.md 1.1)
-    if (!isGenePlot && aboveThreeDCeiling(settings, nPoints)) {
+    if (!isGenePlot && drawPath(settings, nPoints).large && aboveThreeDCeiling(settings, nPoints) && !triedFor(id, nPoints, true)) {
       refuseAboveThreeD(plotContainer, container, settings, nPoints);
       return;
     }
@@ -1070,11 +1071,14 @@ export async function loadDataAndCreatePlot(container, plotContainer, settings, 
     // Its notice is cleared here and put back once a large draw succeeds.
     if (!isGenePlot) {
       const nCells = (DataManager.getCells() || []).length;
-      const large = nCells > largePlotPoints();
-      updateLargePlotControls(container, large, largePlotPoints(), await DataManager.getDatasetStructure(),
-        { n: nCells, threeDMax: threeDMaxPoints(), ...opacityExtra(settings, nCells) });
+      // one decision, for the panel: large above the threshold unless the panel says normal and the plot is within its ceiling and fits
+      // in memory (the gate that held it back says so: __azNormalHeld)
+      const large = drawPath(settings, nCells).large || plotContainer.__azNormalHeld === 'memory';
+      // above the threshold the controls are limited; a normal plot above it keeps all of them but the table filter (`normal`)
+      updateLargePlotControls(container, nCells > largePlotPoints(), largePlotPoints(), await DataManager.getDatasetStructure(),
+        { n: nCells, threeDMax: threeDAskAbove(), ...opacityExtra(settings, nCells), normal: nCells > largePlotPoints() && !large });
       if (large) {
-        const refusal = largePlotRefusal(settings, nCells);
+        const refusal = largePlotRefusal(settings, nCells, { granted: !!settings.z && triedFor(id, nCells, true) });
         if (refusal) {
           // The regular path cannot draw this many points (the tab runs out
           // of memory). Say what is not available and keep any plot drawn.
@@ -1094,13 +1098,17 @@ export async function loadDataAndCreatePlot(container, plotContainer, settings, 
         setStatusTag(plotContainer, 'refused', null);
         await createLargePlot(plotContainer, settings, data, container, id, signal);
         drawn = true;
+        // this size was drawn: a new largest of its dimensions is kept in this browser (memory-guard.js readTried); a plot the user
+        // chose to try says so in its strip
+        noteDrawn(nCells, !!settings.z);
+        setStatusTag(plotContainer, 'tried', triedTag(plotContainer));
         plotContainer.__azDrawnDataset = DataManager.getCurrentDataset();
         recordLoad({ n: nCells, seconds: (performance.now() - started) / 1000, large: true });
         // no marker in large-plot mode, but the line that the focus is not shown
         noteFocusOutside(plotContainer, data, settings, 'cells');
         // again after the draw: panel code that ran meanwhile may have reset a toggle
         updateLargePlotControls(container, true, largePlotPoints(), await DataManager.getDatasetStructure(),
-          { n: nCells, threeDMax: threeDMaxPoints(), ...opacityExtra(settings, nCells) });
+          { n: nCells, threeDMax: threeDAskAbove(), ...opacityExtra(settings, nCells) });
         return;
       }
     }
@@ -1115,6 +1123,9 @@ export async function loadDataAndCreatePlot(container, plotContainer, settings, 
     plotContainer.__azRefused = false;
     setStatusTag(plotContainer, 'refused', null);
     setStatusTag(plotContainer, 'large', null);
+    setStatusTag(plotContainer, 'tried', !isGenePlot && nPoints > largePlotPoints() ? triedTag(plotContainer) : null);
+    // a normal plot above the large-plot threshold (Plot Options, Drawing mode) says so in its strip
+    setStatusTag(plotContainer, 'normal', !isGenePlot && nPoints > largePlotPoints() ? normalPlotTag(nPoints) : null);
     clearLarge3dLookTags(plotContainer);
     setStatusTag(plotContainer, 'focus', null);
     setStatusTag(plotContainer, UNS_PALETTE_TAG, null);
@@ -1144,7 +1155,8 @@ export async function loadDataAndCreatePlot(container, plotContainer, settings, 
     } else {
       // the names, or a token per cell when the names are fetched when needed
       // (hover and click ask for the name; DataManager.getCellsForPanel)
-      const cells = DataManager.getCellsForPanel();
+      // above the large-plot threshold the names stay on the server: a normal plot is given a token per cell (amendment 2, 2.1)
+      const cells = DataManager.getCellsForPanel({ tokens: !isGenePlot && nPoints > largePlotPoints() });
       Object.assign(data, {
         x: null,
         y: null,
@@ -1339,7 +1351,8 @@ export async function loadDataAndCreatePlot(container, plotContainer, settings, 
       await sortTracesByColor(plotContainer, settings);
       if (superseded()) return;
       updateColorControlsVisibility(container, data.colorType, id);
-      if (!isGenePlot) recordLoad({ n: nDrawn, seconds: (performance.now() - started) / 1000 });
+      // a normal plot above the threshold is not recorded: it would bend the regular fit of the time estimate (and the large one)
+      if (!isGenePlot && !(nPoints > largePlotPoints())) recordLoad({ n: nDrawn, seconds: (performance.now() - started) / 1000 });
     } else {
       console.error('Insufficient data for plotting');
       const nx = data.x && data.x.values ? data.x.values.length : 0;
@@ -1455,7 +1468,8 @@ export async function loadDataAndCreatePlot(container, plotContainer, settings, 
     // showed it: a newer load of the panel may have its own up by now
     if (overlay) loadingIndicator.hide(plotContainer, 'full-plot');
     if (reserved) {
-      unmark();
+      // a tried draw keeps its marker a while after its first full frame (memory-guard-ui.js settleTried)
+      if (drawn && plotContainer.__azTriedDraw) settleTried(id); else unmark();
       if (drawn && plotContainer.isConnected) {
         commit(id, null, reserved);
       } else {
@@ -1481,9 +1495,16 @@ export async function loadDataAndCreatePlot(container, plotContainer, settings, 
  *   token (0: the check failed and nothing was reserved)
  */
 /** Whether a 3D plot of n points is drawn translucent, by depth blending: a large one is opaque above the translucency cap. */
-function translucent3d(settings, isGenePlot, n) {
+function translucent3d(settings, isGenePlot, n, large = n > largePlotPoints()) {
   if (!settings.z || isGenePlot) return false;
-  return (n > largePlotPoints() ? large3dOpacity(settings, n, Config.DEFAULTS) : Number(settings.pointOpacity)) < 1;
+  return (large ? large3dOpacity(settings, n, Config.DEFAULTS) : Number(settings.pointOpacity)) < 1;
+}
+
+/** The strip tag of a plot the user chose to try (amendment 1): it is larger than what was tested or estimated to fit. Null when it was not tried. */
+function triedTag(plotContainer) {
+  if (!plotContainer.__azTriedDraw) return null;
+  const text = 'This plot is larger than what was tested or estimated to fit. You chose to try it.';
+  return { text: 'Drawn on request', severity: 'notice', title: text, pop: { text, actions: [['subset', 'Subset\u2026']] } };
 }
 
 /** What the controls need to know about the opacity of a large 3D plot (large-plot-controls.js): off above the translucency cap. */
@@ -1504,8 +1525,8 @@ function refuseAboveThreeD(plotContainer, container, settings, nCells) {
     colour, threeD: true }), Math.min(nCells - 1, threeDMaxPoints()), threeDMaxPoints());
   const actions = [];
   if (fit >= 1) actions.push([`subset-n:${fit}`, `Show ${fit.toLocaleString('en-US')} cells`]);
-  actions.push(['subset', 'Subset\u2026'], ['3d-off', 'Turn 3D off']);
-  updateLargePlotControls(container, true, largePlotPoints(), null, { n: nCells, threeDMax: threeDMaxPoints() });
+  actions.push(['subset', 'Subset\u2026'], ['3d-off', 'Turn 3D off'], ['try-anyway', 'Try anyway']);
+  updateLargePlotControls(container, true, largePlotPoints(), null, { n: nCells, threeDMax: threeDAskAbove() });
   if (Array.isArray(plotContainer.data) && plotContainer.data.length) {
     plotContainer.__azRefused = true;     // a change to any setting draws again (plot-update.js updatePlotElements)
     setStatusTag(plotContainer, 'refused', { text: 'Not drawn: see why', severity: 'warning', title: refusal, pop: { text: refusal, actions } });
@@ -1516,23 +1537,30 @@ function refuseAboveThreeD(plotContainer, container, settings, nCells) {
 
 async function memoryGate(plotContainer, settings, id, isGenePlot, n) {
   const unit = isGenePlot ? 'genes' : 'cells';
-  const large = !isGenePlot && n > largePlotPoints();
+  const large = !isGenePlot && drawPath(settings, n).large;
+  plotContainer.__azNormalHeld = null;       // set below when the memory guard holds a normal plot back (amendment 2, 3.2)
+  plotContainer.__azNormalWhy = '';
   let structure = null;
   try { structure = await DataManager.getDatasetStructure(); } catch { /* colour kind unknown: numeric, the costliest */ }
   const p = {
     id, kind: isGenePlot ? 'gene-plot' : 'cell-plot', n, large, colour: colourKind(settings, structure),
     threeD: !!settings.z,
+    // a normal plot above the large-plot threshold: charged by the regular model, whatever its size (amendment 2, 5)
+    normal: !isGenePlot && !large && n > largePlotPoints(),
     // a translucent 3D plot is drawn by depth blending, whose render targets cost by device pixel (memory-guard.js oit)
-    translucent: translucent3d(settings, isGenePlot, n),
+    translucent: translucent3d(settings, isGenePlot, n, large),
     pixels: Math.round((plotContainer.clientWidth || 0) * (plotContainer.clientHeight || 0) * (window.devicePixelRatio || 1) ** 2),
     livePlot: !!(plotContainer._fullLayout && Array.isArray(plotContainer.data) && plotContainer.data.length)
   };
-  const ticket = await takeTurn(id, p);
+  let ticket = await takeTurn(id, p);
   // closed while it waited
   if (!plotContainer.isConnected) { releaseTurn(ticket); return null; }
   p.livePlot = !!(plotContainer._fullLayout && Array.isArray(plotContainer.data) && plotContainer.data.length);
   const override = takeOverride(id);
   const crashed = override ? null : crashedDrawing(id);
+  // a plot the user chose to try (this page only): a load that was answered "load all" counts for 2D plots, and is copied to the panel
+  if (!isGenePlot && !triedFor(id, n, !!settings.z) && loadGranted(n, !!settings.z)) grantTry(id, { n, threeD: false });
+  const granted = !isGenePlot && triedFor(id, n, !!settings.z);
   let result;
   try {
     result = drawCheck(p);
@@ -1542,18 +1570,39 @@ async function memoryGate(plotContainer, settings, id, isGenePlot, n) {
     releaseTurn(ticket);
     return 0;
   }
+  // a normal plot the guard blocks is drawn large instead, and says why (never refused for being normal): when the large plot fits
+  if (p.normal && result.verdict === 'block' && !override && !crashed && !granted) {
+    const asLarge = drawCheck({ ...p, large: true, normal: false, translucent: translucent3d(settings, false, n, true) });
+    if (asLarge.verdict !== 'block') {
+      plotContainer.__azNormalHeld = 'memory';
+      plotContainer.__azNormalWhy = result.why || 'does not fit';
+      releaseTurn(ticket);
+      Object.assign(p, { large: true, normal: false, translucent: translucent3d(settings, false, n, true) });
+      ticket = await takeTurn(id, p);
+      result = asLarge;
+    }
+  }
   let refusal = null;
-  if (crashed) {
+  if (crashed && crashed.tried && !isGenePlot) {
+    // the tab ended while the user tried this plot: it is not drawn again by itself, nor made smaller by itself (amendment 1, 3.2)
+    const fit = fitOfPlot(plotContainer, settings, p, n);
+    const in3d = crashed.threeD ? ' in 3D' : '';
+    refusal = { text: 'Not drawn: the tab ended last time', headline: 'Not drawn: the tab ended last time',
+      why: `The browser tab ended while it tried this plot of ${Number(crashed.n || n).toLocaleString('en-US')} points${in3d}.`,
+      actions: [...(p.normal ? [['draw-large', 'Use large-plot mode']] : []),
+        ...(fit >= 1 ? [[`subset-n:${fit}`, `Show ${fit.toLocaleString('en-US')} cells`]] : []), ['subset', 'Subset\u2026'],
+        ...(settings.z ? [['3d-off', 'Turn 3D off']] : []), ['try-anyway', 'Try anyway']], risk: null };
+  } else if (crashed) {
     refusal = { text: 'Not drawn: the tab ended last time', headline: 'Not drawn: the tab ended last time',
       why: `The browser tab ended (most likely out of memory) while it drew this plot of ${Number(crashed.n || n).toLocaleString('en-US')} points. `
         + 'Draw it anyway, or show fewer cells first.' };
-    refusal.actions = refusalActions(isGenePlot);
+    refusal.actions = [...(p.normal ? [['draw-large', 'Use large-plot mode']] : []), ...refusalActions(isGenePlot)];
     refusal.risk = DRAW_ANYWAY_RISK;
-  } else if (result.verdict === 'block' && !override) {
+  } else if (result.verdict === 'block' && !override && !(granted && result.binding !== 'alloc')) {
     // in the panel one line of numbers (the buttons are the advice); the whole sentence in the tooltip
     const panel = refusalPanel({ result, kind: p.kind, n, anyway: 'Draw anyway',
-      checkAt: m => drawCheck({ ...p, n: m, large: !isGenePlot && m > largePlotPoints(), translucent: translucent3d(settings, isGenePlot, m) }),
-      ...(p.threeD && !isGenePlot ? { cap: threeDMaxPoints() } : {}) });
+      checkAt: m => { const lg = !isGenePlot && drawPath(settings, m).large; return drawCheck({ ...p, n: m, large: lg, normal: !isGenePlot && !lg && m > largePlotPoints(), translucent: translucent3d(settings, isGenePlot, m, lg) }); },
+      ...(p.threeD && !isGenePlot ? { cap: threeDMaxPoints() } : {}), tryAnyway: !isGenePlot });
     refusal = { text: panel.hopeless ? 'Not drawn: too many points' : `Not drawn: ${bindingLabel(result.binding)}`, headline: panel.headline,
       why: panel.why, full: panel.hopeless ? panel.why : refusalText(result, MEMORY_ADVICE), actions: panel.actions, risk: panel.risk };
   }
@@ -1577,8 +1626,21 @@ async function memoryGate(plotContainer, settings, id, isGenePlot, n) {
     : null);
   const token = reserve(id, p);
   bindTurn(token, ticket);
-  markIfRisky(result, { panel: id, n, action: 'draw' });
+  // a draw the guard did not clear writes the marker, as one that is close to the ceiling does: Draw anyway past a block, a draw over the
+  // budget with enforcement off, and a plot the user chose to try (which teaches no margin, and keeps its marker a while: settleTried)
+  const aboveLine = granted && !!settings.z && n > threeDAskAbove();
+  const tried = granted && (result.verdict === 'block' || aboveLine);
+  plotContainer.__azTriedDraw = tried;
+  markIfRisky(result, { panel: id, n, action: 'draw', threeD: !!settings.z, ...(tried ? { tried: true } : {}) },
+    { force: tried || result.verdict !== 'ok' });
   return token;
+}
+
+/** The most cells (a nice number, up to the 3D ceiling for a 3D plot) of this plot that the guard lets through; 0 when none. */
+function fitOfPlot(plotContainer, settings, p, n) {
+  const cap = settings.z ? threeDMaxPoints() : Infinity;
+  return fittingCells(m => { const lg = drawPath(settings, m).large; return drawCheck({ ...p, n: m, large: lg, normal: !lg && m > largePlotPoints(), translucent: translucent3d(settings, false, m, lg) }); },
+    Math.min(n - 1, cap), cap);
 }
 
 /**

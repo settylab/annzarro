@@ -36,6 +36,32 @@ export function threeDMax(defaults) {
   return Math.max(largeThreshold(defaults), typeof v === 'number' && v >= 0 ? v : 100000000);
 }
 
+/**
+ * The most cells a Cell Plot set to Normal plot is drawn as a normal plot (server ui.defaults.normal_plot_max_points, Config
+ * NORMAL_PLOT_MAX_POINTS), never below the large-plot threshold; 0 turns the choice off (the ceiling is then the threshold).
+ */
+export function normalMax(defaults) {
+  const v = defaults && defaults.NORMAL_PLOT_MAX_POINTS;
+  return Math.max(largeThreshold(defaults), typeof v === 'number' && v >= 0 ? v : 5000000);
+}
+
+/**
+ * Which way a Cell Plot of n cells is drawn, in one place (design-next/large-3d-083-amendment-2.md 2): `large` is true above the
+ * large-plot threshold unless the panel says `drawMode: 'normal'` and n is within normalMax(); `held` is 'ceiling' when it says
+ * normal above that (the plot is drawn large and says why). The memory guard may hold a normal plot back as well: the gate's own
+ * `__azNormalHeld = 'memory'`.
+ * @param {Object} defaults - Config.DEFAULTS
+ * @param {{drawMode?: string}|null} settings
+ * @param {number} n
+ * @returns {{large: boolean, held: ?string}}
+ */
+export function drawPathFor(defaults, settings, n) {
+  if (!(n > largeThreshold(defaults))) return { large: false, held: null };
+  // with the choice off (the ceiling is the threshold) a stored 'normal' is plainly large: nothing is held back, nothing is said
+  if (!settings || settings.drawMode !== 'normal' || !(normalMax(defaults) > largeThreshold(defaults))) return { large: true, held: null };
+  return n <= normalMax(defaults) ? { large: false, held: null } : { large: true, held: 'ceiling' };
+}
+
 /** The title of an axis choice large-plot mode cannot draw. */
 export const TEXT_AXIS_TIP = 'Categorical: use a subset or a numeric column';
 
@@ -73,9 +99,9 @@ export function largePlotTooltip(threshold) {
   return `Not available for more than ${formatPoints(threshold)} cells. Make a subset of up to ${formatPoints(threshold)} cells to use it.`;
 }
 
-/** Why the 3D toggle (and the z selects) are off above the ceiling. */
+/** What the 3D toggle (and its tooltip) says above the line a 3D plot is drawn on request: little or nothing is tested beyond it. */
 export function threeDLimitTip(n, max) {
-  return `3D draws up to ${formatPoints(max)} cells, and this plot has ${formatPoints(n)}. Make a subset of up to ${formatPoints(max)} cells to use 3D.`;
+  return `3D plots above ${formatPoints(max)} cells are drawn only on request: little or nothing is tested beyond that size. This plot has ${formatPoints(n)}. Click for the estimate and the choice to try it.`;
 }
 
 function _off(el, tip) {
@@ -102,19 +128,16 @@ function _on(el) {
 const _WHY = '-why';
 
 /**
- * Turn a control off with a reason that stays reachable: it is NOT given `disabled` (a disabled button cannot be focused, so a
- * keyboard user would never read the reason), but aria-disabled, the class az-ctl-off and a tooltip on hover and keyboard focus
- * (Bootstrap's, else the native title) and a visually hidden description for screen readers. The click handler ignores it.
+ * Give a control a reason that stays reachable: a tooltip on hover and keyboard focus (Bootstrap's, else the native title) and a
+ * visually hidden description for screen readers. The control is NOT disabled, and not aria-disabled either: above the line a 3D plot
+ * is drawn only on request, and a click on the toggle opens the question (amendment 1, 1.1).
  */
-function _offWithReason(el, tip) {
+function _withReason(el, tip) {
   if (!el) return;
   if (el.dataset.largeReason !== '1') {
     el.dataset.largeReason = '1';
     el.dataset.largeReasonTitle = el.getAttribute('title') || '';
   }
-  el.setAttribute('aria-disabled', 'true');
-  el.classList.add('az-ctl-off');
-  el.dataset.largeOff = '1';
   const doc = el.ownerDocument;
   const whyId = `${el.id}${_WHY}`;
   let why = doc.getElementById(whyId);
@@ -129,10 +152,16 @@ function _offWithReason(el, tip) {
   const BS = typeof window !== 'undefined' ? window.bootstrap : null;
   if (BS && BS.Tooltip) {
     el.removeAttribute('title');
-    el.setAttribute('data-bs-title', tip);
+    // the tooltip is never disposed (only disabled and enabled again): Bootstrap's show and hide timers read a configuration that dispose
+    // removes, a page error when one is pending, and the user may be reading it
     const old = BS.Tooltip.getInstance(el);
-    if (old) old.dispose();
-    new BS.Tooltip(el, { trigger: 'hover focus', container: 'body', placement: 'top', title: tip });
+    el.setAttribute('data-bs-title', tip);
+    if (old) {
+      old.enable();
+      if (old._config && old._config.title !== tip) { old._config.title = tip; if (typeof old.setContent === 'function') old.setContent({ '.tooltip-inner': tip }); }
+    } else {
+      new BS.Tooltip(el, { trigger: 'hover focus', container: 'body', placement: 'top', title: tip });
+    }
   } else {
     el.setAttribute('title', tip);
   }
@@ -143,19 +172,16 @@ function _onWithReason(el) {
   const BS = typeof window !== 'undefined' ? window.bootstrap : null;
   if (BS && BS.Tooltip) {
     const tip = BS.Tooltip.getInstance(el);
-    if (tip) tip.dispose();
+    if (tip) { tip.hide(); tip.disable(); }
   }
   el.removeAttribute('data-bs-title');
-  el.removeAttribute('aria-disabled');
   el.removeAttribute('aria-describedby');
-  el.classList.remove('az-ctl-off');
   const why = el.ownerDocument.getElementById(`${el.id}${_WHY}`);
   if (why) why.remove();
   if (el.dataset.largeReasonTitle) el.setAttribute('title', el.dataset.largeReasonTitle);
   else el.removeAttribute('title');
   delete el.dataset.largeReason;
   delete el.dataset.largeReasonTitle;
-  delete el.dataset.largeOff;
 }
 
 /**
@@ -199,11 +225,18 @@ export function limitSetOptions(columnSelect, active, axis) {
  * @param {boolean} active  the panel shows more points than `threshold`
  * @param {number} threshold
  * @param {Object|null} structure  the dataset structure (text columns)
- * @param {{n?: number, threeDMax?: number, opacityOff?: ?string}} [extra]  `n` cells shown and the 3D ceiling (above it 3D is off, with
- *   the reason); `opacityOff`: the tooltip of the opacity controls, which a 3D plot above the translucency cap turns off
+ * @param {{n?: number, threeDMax?: number, opacityOff?: ?string, normal?: boolean}} [extra]  `normal`: drawn as a normal plot above the
+ *   threshold, which keeps every control but the table filter;  `n` cells shown and the line above which 3D is drawn only on
+ *   request (the toggle then carries the reason); `opacityOff`: the tooltip of the opacity controls, which a 3D plot above the translucency cap turns off
  */
 export function updateLargePlotControls(root, active, threshold, structure = null, extra = {}) {
   if (!root || typeof root.querySelectorAll !== 'function') return;
+  // a normal plot above the threshold (drawMode 'normal'): everything is restored except the table filter, which has no cells to filter by
+  if (extra.normal && active) {
+    updateLargePlotControls(root, false, threshold, structure, { ...extra, normal: false });
+    for (const el of root.querySelectorAll('select.table-filter-select')) _off(el, largePlotTooltip(threshold));
+    return;
+  }
   const tip = largePlotTooltip(threshold);
   const ceiling = typeof extra.threeDMax === 'number' ? extra.threeDMax : Infinity;
   const above3d = active && typeof extra.n === 'number' && extra.n > ceiling;
@@ -241,16 +274,13 @@ export function updateLargePlotControls(root, active, threshold, structure = nul
     if (active && extra.opacityOff) _off(el, extra.opacityOff);
     else _on(el);
   }
-  // the z selects: on (limited like x and y) up to the 3D ceiling; above it off with the reason
-  for (const el of root.querySelectorAll('select.axis-type-select[data-axis="z"]')) {
-    if (above3d) _off(el, limitTip);
-    else _on(el);
-  }
-  // the 3D toggle: on up to the ceiling. Above it a plot that is not 3D cannot turn it on (the reason is on hover and
-  // keyboard focus); one that is 3D (a link, a stored view, a subset grown) can turn it off, the way to 2D
+  // the z selects are limited like x and y and never turned off for the ceiling. The 3D toggle is never off either: above the line (the
+  // ceiling, or the largest 3D plot this browser drew) a plot that is not 3D carries the reason on hover and keyboard focus, and a click
+  // opens the question; one that is 3D (a link, a stored view, a subset grown) turns 3D off as always
+  for (const el of root.querySelectorAll('select.axis-type-select[data-axis="z"]')) _on(el);
   for (const el of root.querySelectorAll('button[id^="z-axis-toggle-"]')) {
     _on(el);
-    _onWithReason(el);
-    if (above3d && !(el.classList && el.classList.contains('active'))) _offWithReason(el, limitTip);
+    if (above3d && !(el.classList && el.classList.contains('active'))) _withReason(el, limitTip);
+    else _onWithReason(el);
   }
 }

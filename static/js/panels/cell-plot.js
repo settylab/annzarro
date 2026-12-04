@@ -69,6 +69,7 @@ const CellPlotPanel = (function() {
             showGrid: true,    // Show grid lines by default
             flipX: false,      // axis directions (Plot Options, Axes): a view setting, not a style
             flipY: false,
+            drawMode: 'auto',        // 'normal': a normal plot above the large-plot threshold, up to the server's ceiling (plot-utilities/large-plot-controls.js drawPathFor)
             lockColorRange: false,  // Don't lock color range by default
             highlightFocusedCell: true, // Highlight focused cell by default
             exportWidth: 1200,      // Default export width in pixels

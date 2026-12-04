@@ -91,7 +91,7 @@ under the plot then says "Transparency in draw order" and why. An opacity you ch
 A 3D plot of more than 1 million cells is drawn in large-plot mode ({doc}`subsets`): while you turn or zoom it, a thinned preview keeps it
 smooth (plots with translucent points do this from 1.5 million cells, opaque ones from 4 million; the plot says "Preview: every 4th cell"), and all cells
 and hover return when you stop. Colours of groups, the colour scale and its direction, the categorical palette, hidden legend entries, point size and the flips
-change such a plot without drawing it again; a new colour source, a colour range, Hide NaN or Hide outliers draws it again. Above 20 million cells its points are drawn opaque. Moving a slider or typing a value
+change such a plot without drawing it again; a new colour source, a colour range, Hide NaN or Hide outliers draws it again. Translucent points are drawn at every size. Moving a slider or typing a value
 sets it; it then stays
 as set, in saved panel sets and links too. The **auto** button beside each box is highlighted
 while its value is automatic; click it to make that value automatic again.

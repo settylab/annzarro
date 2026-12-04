@@ -407,13 +407,28 @@ In large-plot mode:
 - **A 3D Cell Plot of more than 1 million cells is drawn in large-plot mode too.** Hover shows
   the cell's name, position and colour value, a click focuses the cell, and the legend, flips and
   the focused-cell marker work as in a smaller plot. While you turn the plot, every 2nd to 64th
-  cell is drawn and the plot says so; all cells return when you stop, and so does hover. Above
-  20 million cells points are drawn opaque, because blending that many translucent points by depth
-  takes too long: the opacity control is greyed and says why. 3D draws up to 100 million cells
-  (`ui.defaults.three_d_max_points`). Above that the panel shows a message instead of the plot
-  ("3D draws up to 100M cells, and this plot has 120M: show up to 100M cells, or turn 3D off")
-  with **Show N cells**, **Subset…** and **Turn 3D off**, and the **3D** button of a 2D plot is
-  greyed; hover over it, or move to it with the keyboard, to read why.
+  cell is drawn and the plot says so; all cells return when you stop, and so does hover. Translucent
+  points are drawn at every size (a site can cap them, and the opacity control then says why). Above 100 million cells a 3D plot is
+  drawn only on request (`ui.defaults.three_d_max_points`): the panel says so and offers **Show N
+  cells**, **Subset…**, **Turn 3D off** and **Try anyway**, and the **3D** button of a 2D plot opens
+  the same question; hover over it, or move to it with the keyboard, to read why. The question
+  states what was tested, the memory and time estimates where there are any, and what happens if the
+  browser closes the tab. A plot the memory estimate rules out has **Try anyway** too; a table does
+  not, and a size the browser itself refuses to allocate cannot be tried. A plot you tried is drawn
+  only on request again after a reload, and a tab that ended during a try does not draw it again
+  by itself. Under a memory block the question before a load (**Load all**, **Open**, **Apply**) is
+  a try: the button stays enabled, is never the main button and never has the focus.
+- **A Cell Plot of more than 1 million cells can be switched to a normal plot** (**Plot Options ▸
+  Points ▸ Drawing mode**), up to 5 million cells (`ui.defaults.normal_plot_max_points`; `0` turns the
+  choice off). Extra hover columns, categorical axes, a grouping or a cell table as an axis, the ring
+  of a focused cell outside the subset, stepping through overlapping points and incremental updates
+  work again, at the cost of more memory and time; in 3D the opacity is honoured at every size. **Table
+  filters stay off above 1 million cells**: the cell table cannot list this many cells. The choice
+  is stored with the panel, in sessions, links and panel sets. Above the limit, or when the plot does
+  not fit in memory, it is drawn in large-plot mode and says why in its status line; **Try normal
+  anyway** asks first. As a guide, a normal plot of 5 million cells opens in about 6 s and holds about 2
+  GB without a colour and 0.8 GB with a categorical colour; coloured by a gene it fits to about 4
+  million cells.
 
 Turning a subset on (or one small enough) brings the regular plot back with every control.
 Removing it again returns to large-plot mode.

@@ -14,6 +14,7 @@ import { beginLoad, endLoad, wasCancelled } from '../../utils/load-scope.js';
 import { showCancelled } from '../../utils/panel-surface.js';
 import { afterMotion } from '../../utils/layout-motion.js';
 import { DataManager } from '../../data-manager.js';
+import { triedFor } from '../../utils/memory-guard-ui.js';
 import { 
   createAestheticsMenu,
   applyAllAestheticSettings,
@@ -206,8 +207,11 @@ export function setupPlotControlListeners(
     
     $zAxisToggle.on('click', async () => {
       const is3D = $zAxisToggle.hasClass('active');
-      // off with a reason (large-plot-controls.js): focusable so the reason is read, but it does nothing
-      if (!is3D && $zAxisToggle.attr('aria-disabled') === 'true') return;
+      // above the line a 3D plot is drawn only on request: the click asks (main.js, try-3d) unless this panel was told to try it
+      if (!is3D && $zAxisToggle.attr('aria-describedby') && !triedFor(id, (DataManager.getCells() || []).length, true)) {
+        document.dispatchEvent(new CustomEvent('annzarro:try-3d', { detail: { id } }));
+        return;
+      }
       if (is3D) {
         // Disable 3D: reset classes, hide 3D controls, update settings
         $.updateButtonState($zAxisToggle, false);

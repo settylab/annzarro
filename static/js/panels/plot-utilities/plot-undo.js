@@ -31,7 +31,7 @@ const NAMES = Object.freeze({
     colorMin: 'colour minimum', colorMax: 'colour maximum', lockColorRange: 'lock colour range', logColor: 'log colour',
     categoryPalette: 'palette', hideNan: 'hide NaN', pointSize: 'point size',
     autoPointSize: 'point size', pointOpacity: 'opacity', autoPointOpacity: 'opacity',
-    hoverInfo: 'hover', title: 'title'
+    hoverInfo: 'hover', title: 'title', drawMode: 'drawing mode'
 });
 
 /** The label of a change: the first key of NAMES that differs, else the helper's own. */

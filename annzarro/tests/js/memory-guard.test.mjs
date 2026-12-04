@@ -13,7 +13,8 @@ const {
     GB, MB, memorySettings, readLimits, HEAP_USABLE_SHARE, FALLBACK_HEAP_GB, MAX_WEBGL_CONTEXTS, CONTEXTS_PER_PLOT,
     REMOTE_TOTAL_GB, LARGEST_TESTED_POINTS, colourKind, panelCost, exportCost, snapshotCost, recolourCost, Ledger, check, headroom, largestFitting,
     predictSubsetChange, formatGB, headroomLine, markPending, clearPending, takeCrashed, readLearned,
-    learnFromCrash, DEFAULT_MODEL, DEFAULT_SETTINGS, zero, emptyPageWhy, roundDownNice
+    learnFromCrash, DEFAULT_MODEL, DEFAULT_SETTINGS, zero, emptyPageWhy, roundDownNice,
+    readTried, recordTried, forgetTried, TRIED_KEY, TRIED_DAYS, TRIED_SETTLE_MS, LARGEST_TESTED_3D_POINTS, LEARNED_MARGIN_KEY
 } = await import('../../../static/js/utils/memory-guard.js');
 
 /** Chrome 153 on the benchmark laptop (heapcap_rerun.jsonl). */
@@ -587,4 +588,46 @@ test('with 16 GB in all and 16.6 GB of buffers, one 95.6M 3D plot fits, a second
         if (r.fits) { ledger.reserve(p.id, p); ledger.commit(p.id, p); }
     }
     assert.deepEqual(verdicts, [true, true, false]);
+});
+
+// -- what was tried: the sizes this browser drew or lost (design-next/large-3d-083-amendment-1.md 4) ---------------------------------
+
+test('tried sizes: a new maximum only, the smallest end, the invariant ok < ended, expiry after 30 days, reset', () => {
+    const s = storage();
+    const t0 = Date.UTC(2026, 11, 4);
+    assert.deepEqual(readTried(s, t0), { v: 1, '2d': { ok: null, ended: null }, '3d': { ok: null, ended: null } });
+    recordTried(s, { n: 100, threeD: true, ok: true }, t0);
+    recordTried(s, { n: 50, threeD: true, ok: true }, t0 + 1);
+    assert.deepEqual(readTried(s, t0 + 2)['3d'].ok, { n: 100, at: t0 }, 'a smaller success is not a new maximum');
+    assert.equal(readTried(s, t0 + 2)['2d'].ok, null, '2D and 3D are separate');
+    recordTried(s, { n: 300, threeD: true, ok: false }, t0 + 3);
+    recordTried(s, { n: 400, threeD: true, ok: false }, t0 + 4);
+    assert.deepEqual(readTried(s, t0 + 5)['3d'].ended, { n: 300, at: t0 + 3 }, 'the smallest size that ended the tab is kept');
+    // an end at or below the largest success deletes the success; a success at or above the end deletes the end
+    recordTried(s, { n: 90, threeD: true, ok: false }, t0 + 6);
+    let r = readTried(s, t0 + 7)['3d'];
+    assert.equal(r.ok, null); assert.equal(r.ended.n, 90);
+    recordTried(s, { n: 90, threeD: true, ok: true }, t0 + 8);
+    r = readTried(s, t0 + 9)['3d'];
+    assert.equal(r.ended, null); assert.equal(r.ok.n, 90);
+    for (const x of [readTried(s, t0 + 9)['3d'], readTried(s, t0 + 9)['2d']]) assert.ok(!(x.ok && x.ended) || x.ok.n < x.ended.n);
+    // expiry, then reset
+    assert.equal(readTried(s, t0 + 9 + TRIED_DAYS * 24 * 3600 * 1000 + 1)['3d'].ok, null);
+    assert.ok(readTried(s, t0 + 10)['3d'].ok);
+    forgetTried(s);
+    assert.equal(s.getItem(TRIED_KEY), null);
+    assert.equal(TRIED_KEY, 'annzarro_memory_tried');
+    assert.equal(TRIED_SETTLE_MS, 10000);
+    assert.equal(LARGEST_TESTED_3D_POINTS, 95624334);
+});
+
+test('a tried marker is read once like any other and carries tried and threeD (the page learns no margin from it: test_try_anyway_draw.py)', () => {
+    const s = storage();
+    markPending(s, { panel: 'cell-plot-a', n: 120e6, action: 'draw', threeD: true, tried: true });
+    const got = takeCrashed(s);
+    assert.equal(got.tried, true); assert.equal(got.threeD, true); assert.equal(got.n, 120e6);
+    assert.equal(s.getItem(LEARNED_MARGIN_KEY), null);
+    // an untried marker has no such flag
+    markPending(s, { panel: 'cell-plot-a', n: 95e6, action: 'draw' });
+    assert.equal(takeCrashed(s).tried, undefined);
 });

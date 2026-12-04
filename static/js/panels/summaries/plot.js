@@ -26,6 +26,7 @@ export function summarizePlot(config, ctx) {
     }
     if (config.autoPointSize === false) settings.push({ label: 'Point size', value: String(config.pointSize) });
     if (config.autoPointOpacity === false) settings.push({ label: 'Point opacity', value: String(config.pointOpacity) });
+    changed(settings, 'Drawing mode', config.drawMode, 'auto', () => 'normal plot');
     changed(settings, 'Flip X', config.flipX, false, () => 'yes');
     changed(settings, 'Flip Y', config.flipY, false, () => 'yes');
     if (config.z) changed(settings, 'Flip Z', config.flipZ, false, () => 'yes');

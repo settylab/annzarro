@@ -30,6 +30,7 @@ export function readUiSettings(server) {
         taxonomyId: pick(d.taxonomy_id, 'ui_taxonomy_id'),
         largePlotPoints: pick(d.large_plot_points, 'ui_large_plot_points'),
         threeDMaxPoints: pick(d.three_d_max_points, 'ui_three_d_max_points'),
+        normalPlotMaxPoints: pick(d.normal_plot_max_points, 'ui_normal_plot_max_points'),
         confirmLinks: pick(d.confirm_links, 'ui_confirm_links'),
         namesOnDemandAbove: pick(d.names_on_demand_above, 'ui_names_on_demand_above'),
         prefetchNextPart: pick(d.prefetch_next_part, 'ui_prefetch_next_part'),
@@ -178,8 +179,13 @@ const Config = (function() {
         // THREE_D_MAX_POINTS: the most cells a 3D Cell Plot draws (server ui.defaults.three_d_max_points; never below
         // LARGE_PLOT_POINTS, so 0 restores the 0.8.2 rule: 3D refused above LARGE_PLOT_POINTS).
         THREE_D_MAX_POINTS: 100000000,
-        // Above this many cells a large 3D plot is drawn opaque (depth-blending a full frame costs about 30 ns a point); 0 = no cap.
-        LARGE_3D_TRANSLUCENT_MAX_POINTS: 20000000,
+        // A Cell Plot set to Normal plot in Plot Options (drawMode 'normal') is drawn as a normal plot up to this many cells; above it the plot is
+        // drawn in large-plot mode and says why (design-next/large-3d-083-amendment-2.md). 0 turns the choice off. Server key
+        // ui.defaults.normal_plot_max_points.
+        NORMAL_PLOT_MAX_POINTS: 5000000,
+        // Above this many cells a large 3D plot is drawn opaque; 0 = no cap, the default: the breaking-point series of 2026-12-04 held 62 camera
+        // updates a second and settled in under 190 ms with translucent points at all 95.6M cells of the real store, at DPR 1 and 2.
+        LARGE_3D_TRANSLUCENT_MAX_POINTS: 0,
         // Above this many cells a large 3D plot has no hover or click (no pick pass); 0 = no limit. A lever, not a decision.
         LARGE_3D_HOVER_MAX_POINTS: 0,
         // The largest marker size (px) a large 3D plot draws; a bigger sprite than the GPU's point-size limit leaves the typed path.
@@ -449,6 +455,9 @@ const Config = (function() {
                 }
                 if (ui.threeDMaxPoints !== null && ui.threeDMaxPoints >= 0) {
                     DEFAULTS.THREE_D_MAX_POINTS = Number(ui.threeDMaxPoints);
+                }
+                if (ui.normalPlotMaxPoints !== null && ui.normalPlotMaxPoints >= 0) {
+                    DEFAULTS.NORMAL_PLOT_MAX_POINTS = Number(ui.normalPlotMaxPoints);
                 }
                 if (ui.confirmLinks !== null && ui.confirmLinks !== undefined) DEFAULTS.CONFIRM_LINKS = ui.confirmLinks;   // as sent: YAML reads an unquoted off as false (utils/link-confirm.js siteConfirmsLinks)
                 if (ui.namesOnDemandAbove !== null && ui.namesOnDemandAbove >= 0) {

@@ -3918,14 +3918,6 @@ button.dtsb-button.dtsb-clear:hover {
     border-color: var(--az-muted);
 }
 
-/* A control that is off with a reason (large-plot-controls.js _offWithReason): not `disabled`, so it takes keyboard focus and
-   shows its reason; it looks as a disabled button does. */
-.btn.az-ctl-off, .btn.az-ctl-off:hover, .btn.az-ctl-off:active {
-    opacity: 0.65;
-    cursor: not-allowed;
-    box-shadow: none;
-}
-
 /* panel tiles that would not fit in the browser's memory (selection-tile.js) */
 .panel-type-option.memory-blocked { opacity: 0.55; cursor: not-allowed; }
 .panel-type-option .memory-note { font-size: 0.72rem; color: var(--az-danger-text); margin-top: 0.25rem; }

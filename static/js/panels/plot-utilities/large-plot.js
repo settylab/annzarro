@@ -62,11 +62,11 @@ import { LEGEND_PROXY, LEGEND_POINTS, COLOUR_BAR, attachViewportTracking } from 
 import { drawPlot, drawPlaceholder, clearForDraw, fitToContainer, setStatusTag, resolveColorscale, Coverage, GAP } from '../../utils/panel-surface.js';
 import { colourKind, DEFAULT_MODEL } from '../../utils/memory-guard.js';
 import { probeForDraw, niceFloor, probeMessage } from '../../utils/alloc-probe.js';
-import { ledger } from '../../utils/memory-guard-ui.js';
+import { ledger, threeDAskAbove, noteLost } from '../../utils/memory-guard-ui.js';
 import { releasePlot } from '../../utils/release-plot.js';
 import { classifyError, classifyFilterStats, compactCount, exactCount } from '../../utils/coverage.js';
 import { columnsParam } from '../../utils/column-param.js';
-import { formatPoints, largeThreshold, threeDMax } from './large-plot-controls.js';
+import { formatPoints, largeThreshold, threeDMax, normalMax, drawPathFor } from './large-plot-controls.js';
 import { getSource, isProviderType, largeAccepts } from '../../utils/source-registry.js';
 import { buildPointIndexSliced } from '../../utils/point-index.js';
 import { attachLargeInteraction, attachLarge3dInteraction, detachLargeInteraction, highlightLargeFocus, applyPendingClick, focusedPoint3d } from './large-interact.js';
@@ -83,6 +83,21 @@ import { GROUP_COLOURS, LEGEND_NAMES, grouped, groupOf, groupLegendName, categor
 export function largePlotPoints() {
   return largeThreshold(Config.DEFAULTS);
 }
+/** The most cells a Cell Plot set to Normal plot is drawn as one (Config, server ui.defaults.normal_plot_max_points). Never below the large-plot threshold. */
+export function normalPlotMax() {
+  return normalMax(Config.DEFAULTS);
+}
+
+/**
+ * Which way a Cell Plot of n cells is drawn: `{large, held}` (large-plot-controls.js drawPathFor, over Config). The one place the
+ * large/regular decision is made for a panel: above the large-plot threshold a plot is large unless its panel says `drawMode: 'normal'`.
+ * @param {{drawMode?: string}|null} settings
+ * @param {number} n
+ */
+export function drawPath(settings, n) {
+  return drawPathFor(Config.DEFAULTS, settings, n);
+}
+
 /** The most cells a 3D Cell Plot draws (Config, server ui.defaults.three_d_max_points). Never below the large-plot threshold. */
 export function threeDMaxPoints() {
   return threeDMax(Config.DEFAULTS);
@@ -101,9 +116,10 @@ const _an = (w) => (/^[aeiou]/i.test(w) ? 'an' : 'a');
  * @param {Object} settings  cell plot settings
  * @param {number} n  points in the plot
  */
-export function largePlotRefusal(settings, n) {
+export function largePlotRefusal(settings, n, { granted = false } = {}) {
   const at = `is not available for ${formatPoints(n)} points: turn on a subset`;
-  if (settings.z && n > threeDMaxPoints()) return threeDRefusal(n);
+  // above the line a 3D plot is drawn only on request (amendment 1): the user's grant for this plot lets it through
+  if (settings.z && !granted && n > threeDAskAbove()) return threeDRefusal(n);
   // a table filter is not refused: the plot is drawn whole and the setting is kept, so the filter applies
   // again once the plot leaves this mode (largePlotTag says so)
   for (const axis of ['x', 'y', 'z', 'color']) {
@@ -120,12 +136,12 @@ export function largePlotRefusal(settings, n) {
 /** The sentence of a 3D plot above the ceiling (the gate offers a subset and turning 3D off beside it). */
 export function threeDRefusal(n) {
   const max = formatPoints(threeDMaxPoints());
-  return `3D draws up to ${max} cells, and this plot has ${formatPoints(n)}: show up to ${max} cells, or turn 3D off`;
+  return `3D plots above ${max} cells are drawn only on request, and this plot has ${formatPoints(n)}: show up to ${max} cells, turn 3D off, or try it anyway`;
 }
 
-/** Whether this plot is a 3D Cell Plot above the 3D ceiling, which is refused. */
+/** Whether this plot is a 3D Cell Plot above the line (the ceiling, or the largest this browser drew): drawn only on request. */
 export function aboveThreeDCeiling(settings, n) {
-  return !!settings.z && n > threeDMaxPoints();
+  return !!settings.z && n > threeDAskAbove();
 }
 
 /**
@@ -440,25 +456,48 @@ function titleFont(settings) {
  * offers the subset that lifts it.
  * @param {number} n - points drawn
  */
-export function largePlotTag(n, settings = null, defaults = Config.DEFAULTS) {
+export function largePlotTag(n, settings = null, { held = null, why = '', defaults = Config.DEFAULTS } = {}) {
   const limit = largePlotPoints();
   const filtered = !!(settings && settings.tableFilter && settings.tableFilter !== 'none');
   // a large 3D plot above LARGE_3D_HOVER_MAX_POINTS draws no pick pass: no hover, no click (large-3d-083.md 2.4)
   const hoverMax = Number(defaults && defaults.LARGE_3D_HOVER_MAX_POINTS) || 0;
   const noPick = !!(settings && settings.z) && hoverMax > 0 && n > hoverMax;
-  const text = `This plot shows ${compactCount(n)} cells, more than the ${compactCount(limit)} that table filters and `
+  const usual = `This plot shows ${compactCount(n)} cells, more than the ${compactCount(limit)} that table filters and `
     + `extra hover columns can handle. Make a subset of up to ${compactCount(limit)} cells to use them.`
     + (filtered ? ' The table filter set for this plot is not applied in large-plot mode; it applies again '
       + 'when the plot is no longer in this mode.' : '')
     + (noPick ? ` Hover and click are off in 3D above ${formatPoints(hoverMax)} cells.` : '');
+  const subset = ['subset-regular', `Subset to \u2264${compactCount(limit)} for table filters`];
+  const M = normalMax(defaults);
+  // the choice of a normal plot is offered where it can be honoured: the server allows it, and the plot is within the ceiling
+  const canNormal = M > largeThreshold(defaults) && n <= M && !held;
+  if (held === 'ceiling') {
+    const text = `Normal plots are drawn up to ${compactCount(M)} cells, and this plot has ${compactCount(n)}: it is drawn in large-plot mode. `
+      + `The choice is kept and applies again at or below ${compactCount(M)} cells. ${usual}`;
+    return { text: `Large plot (normal up to ${formatPoints(M)})`, title: text, pop: { text, actions: [subset] } };
+  }
+  if (held === 'memory') {
+    const text = `Drawn in large-plot mode: as a normal plot it ${why}. ${usual}`;
+    return { text: 'Large plot (normal does not fit)', severity: 'warning', title: text,
+      pop: { text, actions: [['try-normal', 'Try normal anyway'], subset] } };
+  }
   return {
     text: 'Large plot',
-    title: text,
+    title: usual,
     pop: {
-      text,
-      actions: [['subset-regular', `Subset to \u2264${compactCount(limit)} for table filters`]]
+      text: usual,
+      actions: [...(canNormal ? [['draw-normal', 'Draw as normal plot']] : []), subset]
     }
   };
+}
+
+/** The strip tag of a Cell Plot of n cells drawn as a normal plot above the large-plot threshold (Plot Options, Drawing mode). */
+export function normalPlotTag(n) {
+  const limit = largePlotPoints();
+  const text = `This plot draws ${compactCount(n)} cells as a normal plot, as set in Plot Options. It takes more memory and time than large-plot mode. `
+    + `Table filters are not applied above ${compactCount(limit)} cells.`;
+  return { text: 'Normal plot', severity: 'notice', title: text,
+    pop: { text, actions: [['draw-large', 'Use large-plot mode'], ['subset-regular', `Subset to \u2264${compactCount(limit)} for table filters`]] } };
 }
 
 /** The probe's group-key buffer when it is the right size, else a new one. */
@@ -597,15 +636,16 @@ export function large3dStatus(gd, { peek = false } = {}) {
  * subset and Redraw. The context is told it may come back (preventDefault);
  * when it does, the message says Redraw will work.
  */
-function watchGpu(plotContainer, n) {
-  if (plotContainer.__gpuWatch) { plotContainer.__gpuWatch.n = n; return; }
-  const state = { n };
+function watchGpu(plotContainer, n, threeD = false) {
+  if (plotContainer.__gpuWatch) { plotContainer.__gpuWatch.n = n; plotContainer.__gpuWatch.threeD = threeD; return; }
+  const state = { n, threeD };
   plotContainer.__gpuWatch = state;
   // capture: the event does not bubble from the canvas
   plotContainer.addEventListener('webglcontextlost', (e) => {
     // a plot of ours that is up; releasePlot loses its contexts on purpose, after the plot is gone
     if (!plotContainer.__isLarge || !plotContainer._fullLayout || !e.target || !plotContainer.contains(e.target)) return;
     e.preventDefault();
+    noteLost(state.n, state.threeD);       // this size ended this browser's plot (memory-guard.js readTried)
     const canvas = e.target;
     const eligible = state.n + (Number(DataManager.getCellsNotInSubset()) || 0);
     const message = probeMessage(state.n, niceFloor(state.n / 2), eligible);
@@ -668,10 +708,13 @@ export function createLargePlot(plotContainer, settings, data, container = null,
  * colour scale, its direction and the categorical palette), which a drawn large 3D plot changes in place.
  */
 function drawSignature(settings) {
+  // the size and opacity are marker restyles of a 3D plot, not what its points are made of: an automatic size follows the view, so it differs
+  // between a draw and the edit after it, and must not make that edit a full draw (`style`, restyled in place by recolour3d)
   const parts = [DataManager.getDatasetGeneration(), settings.x, settings.y, settings.z, settings.showHoverInfo, settings.color,
-    settings.pointSize, settings.pointOpacity, settings.hideNaN, settings.hideOutliers, settings.colorMin, settings.colorMax];
+    settings.hideNaN, settings.hideOutliers, settings.colorMin, settings.colorMax];
+  const style = [settings.pointSize, settings.pointOpacity];
   const looks = [settings.colorScale, settings.colorReversed, settings.categoryPalette];
-  return { sig: JSON.stringify([...parts, ...looks]), rest: JSON.stringify(parts), looks: JSON.stringify(looks) };
+  return { sig: JSON.stringify([...parts, ...style, ...looks]), rest: JSON.stringify(parts), style: JSON.stringify(style), looks: JSON.stringify(looks) };
 }
 
 /**
@@ -684,9 +727,24 @@ function recolour3d(gd, settings) {
   const look = gd.__large3dLook;
   const sig = drawSignature(settings);
   if (!settings.z || !look || !gd.__isLarge || !gd._fullLayout || !gd.__largeState || gd.__largeState.kind !== '3d'
-      || look.rest !== sig.rest || look.looks === sig.looks) return null;
+      || look.looks === sig.looks) return null;
+  if (look.rest !== sig.rest) {
+    // something the points are made of changed too: drawn anew (said, so a slow edit can be told from a wrong fall-through)
+    console.info('Large 3D colours: drawing the plot anew, a setting other than the colours changed');
+    return null;
+  }
   return (async () => {
     try {
+      // the size and opacity that came with it: one restyle of the point traces, the fork keeps their positions
+      if (look.style !== sig.style) {
+        const at = []; gd.data.forEach((t, i) => { if (t.meta === LEGEND_POINTS) at.push(i); });
+        const n = Number(gd._pointCount) || 0;
+        if (at.length) {
+          await Plotly.restyle(gd, { 'marker.size': large3dPointSize(settings, Config.DEFAULTS, discCanaryLimit()),
+            'marker.opacity': large3dOpacity(settings, n, Config.DEFAULTS) }, at);
+        }
+        look.style = sig.style;
+      }
       const indexes = (match) => { const out = []; gd.data.forEach((t, i) => { if (match(t)) out.push(i); }); return out; };
       if (look.kind === 'numeric') {
         const colors = await sampleColorscale(settings.colorScale, settings.colorReversed, COLOR_BINS);
@@ -1105,14 +1163,17 @@ async function _drawLargePlot(plotContainer, settings, data, container, id, sign
     { responsive: true, displayModeBar: true, displaylogo: false,
       modeBarButtonsToRemove: [...MODEBAR_REMOVE] },
     coverage, 'cells', { legendFirst: true });
-  setStatusTag(plotContainer, 'large', largePlotTag(n, settings));
+  // a plot of a panel that says normal is large here only when it is above the normal ceiling or the memory guard held it back (plot-make.js)
+  setStatusTag(plotContainer, 'large', largePlotTag(n, settings, { held: drawPath(settings, n).held || plotContainer.__azNormalHeld || null,
+    why: plotContainer.__azNormalWhy || '' }));
+  setStatusTag(plotContainer, 'normal', null);
   // what a large 3D plot draws less than was asked (the opacity above the cap, a size above what this browser draws): said in the strip
   if (threeD) large3dLookTags(plotContainer, settings, n, Config.DEFAULTS, discCanaryLimit());
   else clearLarge3dLookTags(plotContainer);
   plotContainer.__isLarge = true;
   // the preview, the refinement and the held frame of the fork's level of detail, said in the strip and a badge (utils/gesture-lod.js)
   attachGestureLod(plotContainer, threeD ? { subplot: 'scene' } : {});
-  watchGpu(plotContainer, n);
+  watchGpu(plotContainer, n, threeD);
   fitToContainer(plotContainer);
   // Plotly has no click handler here, but a zoom is kept like in the regular plot
   attachViewportTracking(plotContainer, settings);
@@ -1130,7 +1191,7 @@ async function _drawLargePlot(plotContainer, settings, data, container, id, sign
     attachLarge3dInteraction(plotContainer, settings, pts, kept, heldColour(cs, settings.color));
     plotContainer.__azLarge3d = () => large3dStatus(plotContainer);
     const sigNow = drawSignature(settings);
-    plotContainer.__large3dLook = { ...(look3d || { kind: 'none', runs: [] }), rest: sigNow.rest, looks: sigNow.looks };
+    plotContainer.__large3dLook = { ...(look3d || { kind: 'none', runs: [] }), rest: sigNow.rest, style: sigNow.style, looks: sigNow.looks };
     const status = large3dStatus(plotContainer, { peek: true });
     if (status.blocked.length) console.error(`Large 3D plot left the typed path: ${status.blocked.join('; ')}`);
     data.large = { n, traces: traces.length, filtered, load_ms: t1 - t0, build_ms: t2 - t1, draw_ms: t3 - t2, index_ms: null };

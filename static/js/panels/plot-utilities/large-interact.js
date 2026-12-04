@@ -38,6 +38,8 @@ import { setStatusTag } from '../../utils/panel-surface.js';
 const HOVER_PX = 10;           // how close the pointer must be to a point
 const HOVER_MS = 16;           // hover lookups are coalesced to one per this long
 const DWELL_MS = 100;          // the pointer rests this long before the server is asked
+/** How long after a quick, still press its pick may arrive and still be its click (ms): a pick pass of 95.6M points takes about 0.7 s. */
+const PICK_WAIT_MS = 5000;
 const REMEMBERED = 200;        // rows whose name and colour are kept
 // A click focuses only when it is quick and still, decided on release: a pan or zoom that
 // starts on a point must not focus. The rule and values are the regular plot's (CLICK_MAX_MS,
@@ -490,17 +492,49 @@ export function attachLarge3dInteraction(gd, settings, pts, kept, colourAt = nul
     if (!mine() || !pt || (at && at.buttons)) return;       // a button down is a turn or a pan, not a hover
     const hit = pointOfEvent(gd, st, pt);
     if (!hit) return;
+    if (lateClick(hit)) return;                               // the pick of a press that has been released: its click
     st.hovered = hit.p;
     showTip(gd, st, hit, at ? at.x : 0, at ? at.y : 0);
   };
   const onUnhover = () => { if (mine()) hideTip(gd, st); };
+  /** Focus the cell of a pick that came after its press was released (a quick, still press within PICK_WAIT_MS, near the pointer). */
+  const lateClick = (hit) => {
+    const r = st.release;
+    const at = gd.__pointerAt;
+    if (!r || r.used || performance.now() - r.at > PICK_WAIT_MS) return false;
+    if (at && Math.hypot(at.x - r.x, at.y - r.y) > CLICK_MAX_MOVE_PX) return false;
+    r.used = true;
+    deferFocus(gd, { clientX: r.x, clientY: r.y }, () => focusRow(gd, st, hit).catch((err) => console.warn('Focus by click failed:', err && err.message)), r.seq);
+    return true;
+  };
   const onClick = (e) => {
     const pt = e && e.points && e.points[0];
     const hit = mine() && pt ? pointOfEvent(gd, st, pt) : null;
     const gesture = hit ? trackGesture(gd) : null;
-    if (gesture) gesture.settle(() => focusRow(gd, st, hit).catch((err) => console.warn('Focus by click failed:', err && err.message)));
+    if (!gesture) return;
+    if (st.press) st.press.clicked = true;
+    const run = () => { if (st.release) st.release.used = true; return focusRow(gd, st, hit).catch((err) => console.warn('Focus by click failed:', err && err.message)); };
+    // trackGesture settles a click that is down, just released, or released less than LATE_CLICK_MS ago; a pick that took longer is the release's
+    if (gesture.down || gesture.click || gesture.late) gesture.settle(run);
+    else if (!lateClick(hit)) gesture.settle(run);
   };
   trackGesture(gd);       // listens to the pointer from now on: the click of a press is told apart from a turn on release
+  // At tens of millions of points the pick pass of a press takes longer than the press: the scene then reports its result after the release,
+  // as a hover (it reports a click only while the button is down), or as a click later than trackGesture waits for. A quick, still press is
+  // therefore remembered for PICK_WAIT_MS, and the first pick that follows it near the same place is its click (whichever event carries it).
+  listen(gd, 'pointerdown', (e) => {
+    const g = gd.__azGesture;
+    st.press = { t: e.timeStamp, x: e.clientX, y: e.clientY, id: e.pointerId, seq: g && g.down ? g.down.seq : 0 };
+    st.release = null;
+  }, true);
+  listen(window, 'pointerup', (e) => {
+    const d = st.press;
+    st.press = null;
+    if (!d || e.pointerId !== d.id) return;
+    if (e.timeStamp - d.t <= CLICK_MAX_MS && Math.hypot(e.clientX - d.x, e.clientY - d.y) <= CLICK_MAX_MOVE_PX) {
+      st.release = { at: performance.now(), x: e.clientX, y: e.clientY, seq: d.seq, used: !!d.clicked };
+    }
+  }, true);
   gd.on('plotly_hover', onHover);
   gd.on('plotly_unhover', onUnhover);
   gd.on('plotly_click', onClick);

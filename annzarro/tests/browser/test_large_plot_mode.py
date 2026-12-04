@@ -99,7 +99,7 @@ STATE = """() => {
   const opt = (axis, v) => { const o = sel(`select.axis-type-select[data-axis="${axis}"] option[value="${v}"]`);
                              return o ? {disabled: o.disabled, title: o.getAttribute('title')} : null; };
   const ctl = (s) => { const e = sel(s); return e ? {disabled: e.disabled, title: e.getAttribute('title')} : null; };
-  // the 3D toggle above the 3D ceiling: not disabled (it must take focus), aria-disabled, its reason in title or data-bs-title
+  // the 3D toggle above the line a 3D plot is drawn only on request: not disabled, its reason in title or data-bs-title and a description
   const zt = sel('button[id^="z-axis-toggle-"]');
   const busy = [...document.querySelectorAll('.loading-overlay, .spinner-border')]
       .filter(e => e.offsetParent !== null).length;
@@ -115,7 +115,7 @@ STATE = """() => {
     colorObsp: opt('color', 'obsp'), xObsp: opt('x', 'obsp'), colorObs: opt('color', 'obs'),
     colorLayer: opt('color', 'layer'),
     hover: ctl('select.hover-columns-select'), table: ctl('select.table-filter-select'),
-    z: zt ? {disabled: zt.disabled, aria: zt.getAttribute('aria-disabled'),
+    z: zt ? {disabled: zt.disabled, aria: zt.getAttribute('aria-disabled'), disabledProp: zt.disabled,
               title: zt.getAttribute('title') || zt.getAttribute('data-bs-title'),
               why: (document.getElementById(zt.getAttribute('aria-describedby')) || {}).textContent || null} : null, highlight: ctl('button[id^="highlight-focused-cell-"]'),
     // the highlight toggle reads as on only when it is drawn in Bootstrap's primary blue
@@ -210,8 +210,8 @@ def _assert_large(s):
         assert s[c] == {"disabled": True, "title": TOOLTIP}, c
     # the server here sets three_d_max_points 0 (the 0.8.2 rule), so 200 cells are above the 3D ceiling of 100: the toggle is off
     # with the reason, and still focusable (not `disabled`)
-    why = "3D draws up to 100 cells, and this plot has 200. Make a subset of up to 100 cells to use 3D."
-    assert s["z"] == {"disabled": False, "aria": "true", "title": why, "why": why}
+    why = "3D plots above 100 cells are drawn only on request: little or nothing is tested beyond that size. This plot has 200. Click for the estimate and the choice to try it."
+    assert s["z"] == {"disabled": False, "aria": None, "disabledProp": False, "title": why, "why": why}
     # an obsp row colors a large plot, and (operator, 0.8.2: "Yes, please", to obsp rows on a large plot's axes) places
     # its cells: the row of the cell clicked
     for c in ("colorObsp", "xObsp"):
@@ -263,9 +263,9 @@ def test_unsupported_setting_is_refused_not_drawn(server):
             view["layout"]["panelConfigs"]["cell-plot-L"]["z"] = {"type": "obsm", "key": "X_umap", "column": "2"}
             enc = base64.urlsafe_b64encode(json.dumps(view).encode()).decode().rstrip("=")
             page.goto(link.split("#view=")[0] + "#view=" + enc)
-            s = _wait(page, lambda s: s["placeholder"] and "3D draws up to" in s["placeholder"])
+            s = _wait(page, lambda s: s["placeholder"] and "drawn only on request" in s["placeholder"])
             assert s["points"] == 0
-            assert "3D draws up to 100 cells, and this plot has 200: show up to 100 cells, or turn 3D off" in s["placeholder"]
+            assert "3D plots above 100 cells are drawn only on request, and this plot has 200: show up to 100 cells, turn 3D off, or try it anyway" in s["placeholder"]
         finally:
             browser.close()
 

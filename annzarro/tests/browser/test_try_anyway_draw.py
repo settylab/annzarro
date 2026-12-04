@@ -1,0 +1,191 @@
+"""Ceilings are questions, not refusals (design-next/large-3d-083-amendment-1.md): a 3D plot above ``ui.defaults.three_d_max_points`` and a
+Cell Plot the memory estimate rules out are drawn only on request, after a question that says what was tested and estimated. Nothing tried is
+drawn again by itself (a grant is per plot, per size, this page only), a tab that ended on a try teaches no margin, and a size the browser
+itself refuses to allocate cannot be tried.
+
+The 200-cell fixture is served with ``large_plot_points`` 100 and ``three_d_max_points`` 150, so a 3D plot of 200 cells is above the line.
+
+Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWSER=1.
+"""
+import json
+import time
+
+import pytest
+
+from annzarro.tests.browser import waits  # noqa: E402
+from annzarro.tests.browser.test_axis_title_restore import _start  # noqa: E402
+from annzarro.tests.browser.test_large_3d import (  # noqa: E402,F401  (fixtures and helpers)
+    CELL_TYPE, DRAWN, GD, PID, TILE, Z, link, open_plot, page, press)
+from annzarro.tests.browser.test_memory_guard import until  # noqa: E402
+
+TOGGLE = f'{TILE} button[id^="z-axis-toggle-"]'
+ASK = ".notification-ask"
+LOW_HEAP = "  memory:\n    heap_gb: 0.004\n"
+
+
+@pytest.fixture(scope="module")
+def server(tmp_path_factory):
+    proc, root = _start(tmp_path_factory.mktemp("home"), 100, extra_config="    three_d_max_points: 150\n")
+    yield root
+    proc.terminate()
+    proc.wait(10)
+
+
+@pytest.fixture(scope="module")
+def tight_server(tmp_path_factory):
+    """A browser page of 4 MB of JS memory: the heap one Cell Plot needs (5 MB) is more than the page holds even when empty (`doomed`)."""
+    proc, root = _start(tmp_path_factory.mktemp("home"), 100, extra_config="    three_d_max_points: 150\n" + LOW_HEAP)
+    yield root
+    proc.terminate()
+    proc.wait(10)
+
+
+def store(page, key, value):
+    """Put a localStorage value in place before the app starts (once per page)."""
+    page.add_init_script(f"if (!sessionStorage.__seeded_{key}) {{ sessionStorage.__seeded_{key} = '1'; "
+                         f"localStorage.setItem({json.dumps(key)}, {json.dumps(json.dumps(value))}); }}")
+
+
+def ask_lines(page):
+    return page.evaluate("() => document.querySelector('.notification-ask .notification-message, .notification-ask').innerText")
+
+
+def test_the_3d_toggle_above_the_line_asks_and_a_try_draws_on_the_typed_path(page, server):
+    open_plot(page, server, CELL_TYPE, z=None)
+    why = ("3D plots above 150 cells are drawn only on request: little or nothing is tested beyond that size. "
+           "This plot has 200. Click for the estimate and the choice to try it.")
+    assert page.get_attribute(TOGGLE, "aria-disabled") is None and page.get_attribute(TOGGLE, "disabled") is None
+    described = page.evaluate("(s) => document.getElementById(document.querySelector(s).getAttribute('aria-describedby')).textContent", TOGGLE)
+    assert described == why
+    page.focus(TOGGLE)
+    page.wait_for_function("(w) => [...document.querySelectorAll('.tooltip.show .tooltip-inner')].some(e => e.textContent === w)", arg=why, timeout=5000)
+    page.keyboard.press("Enter")
+    page.wait_for_selector(ASK, timeout=10000)
+    text = ask_lines(page)
+    assert "Try drawing 200 cells in 3D?" in text, text
+    for line in ("Memory estimate: it fits, but the estimate is not measured at this size.",
+                 "Estimated time to draw: <1 s. (from 2D plots; 3D is not timed at this size)",
+                 "The tab may stop responding, or the browser may close it with every panel."):
+        assert line in text, (line, text)
+    assert page.evaluate("() => document.activeElement.dataset.action") == "stay", "Stay in 2D has the focus, never Try anyway"
+    buttons = page.evaluate("() => [...document.querySelectorAll('.notification-ask .notification-actions button')].map(b => [b.dataset.action, b.className.includes('btn-primary')])")
+    assert buttons == [["stay", True], ["subset", False], ["try", False]], buttons
+    # nothing was drawn by asking
+    assert page.evaluate("(g) => document.querySelector(g).data.some(t => t.type === 'scattergl')", GD)
+    page.keyboard.press("Escape")
+    assert page.evaluate("(g) => !document.querySelector(g)._fullLayout.scene", GD), "Escape leaves the plot 2D"
+    page.click(f"{ASK} button[data-action='try']")
+    until(page, "(g) => { const gd = document.querySelector(g); return !!gd && !!gd._fullLayout && !!gd._fullLayout.scene && gd.data.some(t => t.type === 'scatter3d'); }", GD, timeout=60)
+    status = page.evaluate("(g) => document.querySelector(g).__azLarge3d()", GD)
+    assert status["blocked"] == [] and status["flat"] == status["traces"] > 0, status
+    tags = {t[0]: t for t in page.evaluate("(g) => [...document.querySelector(g).closest('.tile').querySelectorAll('.plot-status .ps-tag')].map(t => [t.dataset.tag, t.textContent.trim(), t.getAttribute('title')])", GD)}
+    assert tags["tried"][1] == "Drawn on request"
+    assert tags["tried"][2] == "This plot is larger than what was tested or estimated to fit. You chose to try it."
+    # a recolour does not ask again
+    page.evaluate("(id) => window.PanelManager.getPanel(id).refreshPlot()", PID)
+    until(page, DRAWN, GD, timeout=60)
+    assert page.locator(ASK).count() == 0
+    # the size is now tested in this browser (readTried), so the line rises to it: a later visit does not ask about 200 cells. The grant itself
+    # is the page's memory only: with the record forgotten, a new page refuses the plot again
+    assert json.loads(page.evaluate("() => localStorage.getItem('annzarro_memory_tried')"))["3d"]["ok"]["n"] == 200
+    page.evaluate("() => localStorage.removeItem('annzarro_memory_tried')")
+    page.goto("about:blank")
+    page.goto(link(server, CELL_TYPE))
+    page.wait_for_selector(f"{TILE} .coverage-placeholder", timeout=60000)
+    refusal = " ".join(page.inner_text(f"{TILE} .coverage-placeholder").split())
+    assert "3D plots above 150 cells are drawn only on request, and this plot has 200: show up to 150 cells, turn 3D off, or try it anyway" in refusal, refusal
+    actions = [a.get_attribute("data-ps-action") for a in page.locator(f"{TILE} .coverage-placeholder [data-ps-action]").all()]
+    assert actions == ["subset-n:150", "subset", "3d-off", "try-anyway"], actions
+
+
+def test_a_cell_plot_the_estimate_rules_out_can_be_tried_but_a_table_cannot(page, tight_server):
+    page.goto(link(tight_server, CELL_TYPE, z=None))
+    page.wait_for_selector(f"{TILE} .coverage-placeholder [data-ps-action='try-anyway']", timeout=60000)
+    actions = [a.get_attribute("data-ps-action") for a in page.locator(f"{TILE} .coverage-placeholder [data-ps-action]").all()]
+    assert "draw-anyway" not in actions and actions[-1] == "try-anyway", actions
+    page.click(f"{TILE} .coverage-placeholder [data-ps-action='try-anyway']")
+    page.wait_for_selector(ASK, timeout=10000)
+    text = ask_lines(page)
+    want = page.evaluate("""async (id) => { const ui = await import('/static/js/utils/memory-guard-ui.js'); const m = await import('/static/js/utils/memory-guard.js');
+        const r = ui.drawCheck({ id, kind: 'cell-plot', n: 200, large: true, colour: 'categorical', threeD: false }); return m.emptyPageWhy(r, '200 points'); }""", PID)
+    assert f"Memory estimate: {want}" in text, (want, text)
+    assert page.evaluate("() => document.activeElement.dataset.action") in ("subset", "show")
+    page.click(f"{ASK} button[data-action='try']")
+    until(page, DRAWN, GD, timeout=60)
+    assert page.locator(f"{TILE} .coverage-placeholder").count() == 0
+
+
+def test_a_tab_that_ended_on_a_try_is_not_sent_into_the_plot_again_and_teaches_no_margin(page, server):
+    # a 2D plot of 200 cells: the 3D line comes first for a 3D one (refused above the line before the guard is asked)
+    store(page, "annzarro_memory_pending", {"panel": PID, "n": 200, "action": "draw", "tried": True, "threeD": False,
+                                            "at": int(time.time() * 1000), "page": "an-earlier-page"})
+    page.goto(link(server, CELL_TYPE, z=None))
+    page.wait_for_selector(f"{TILE} .coverage-placeholder", timeout=60000)
+    text = " ".join(page.inner_text(f"{TILE} .coverage-placeholder").split())
+    assert "Not drawn: the tab ended last time" in text, text
+    assert "The browser tab ended while it tried this plot of 200 points." in text, text
+    actions = [a.get_attribute("data-ps-action") for a in page.locator(f"{TILE} .coverage-placeholder [data-ps-action]").all()]
+    assert actions[-2:] == ["subset", "try-anyway"] and "draw-anyway" not in actions, actions
+    stored = page.evaluate("() => [localStorage.getItem('annzarro_memory_margin'), localStorage.getItem('annzarro_memory_tried')]")
+    assert stored[0] is None, "a tried crash teaches no margin"
+    assert json.loads(stored[1])["2d"]["ended"]["n"] == 200
+    # Try anyway opens the question, with the tab-ended line, and draws nothing by itself
+    page.click(f"{TILE} .coverage-placeholder [data-ps-action='try-anyway']")
+    page.wait_for_selector(ASK, timeout=10000)
+    assert "This browser's tab ended on" in ask_lines(page) and "while it tried 200 cells." in ask_lines(page)
+    assert page.evaluate("(g) => !document.querySelector(g)", GD) or not page.evaluate("(g) => { const d = document.querySelector(g); return !!(d && d._fullLayout); }", GD)
+
+
+def test_a_size_this_browser_drew_in_3d_is_not_asked_about(page, server):
+    store(page, "annzarro_memory_tried", {"v": 1, "2d": {"ok": None, "ended": None}, "3d": {"ok": {"n": 200, "at": int(time.time() * 1000)}, "ended": None}})
+    open_plot(page, server, CELL_TYPE, z=None)
+    assert page.get_attribute(TOGGLE, "aria-describedby") is None, "no reason: 200 cells are tested here"
+    page.click(TOGGLE)
+    until(page, "(g) => { const gd = document.querySelector(g); return !!gd && !!gd._fullLayout && !!gd._fullLayout.scene && gd.data.some(t => t.type === 'scatter3d'); }", GD, timeout=60)
+    assert page.locator(ASK).count() == 0
+
+
+REFUSING = """() => { window.__annzarroAllocator = (type, length) => {
+    const T = {u8: Uint8Array, u16: Uint16Array, u32: Uint32Array, f32: Float32Array, f64: Float64Array}[type];
+    if (length * T.BYTES_PER_ELEMENT > 3600) throw new RangeError('Array buffer allocation failed');
+    return new T(length); }; }"""
+
+
+def test_a_grant_never_skips_the_allocation_probe(page, server):
+    page.add_init_script(f"({REFUSING})()")
+    page.goto(link(server, CELL_TYPE))
+    page.wait_for_selector(f"{TILE} .coverage-placeholder [data-ps-action='try-anyway']", timeout=60000)
+    page.click(f"{TILE} .coverage-placeholder [data-ps-action='try-anyway']")
+    page.wait_for_selector(ASK, timeout=10000)
+    page.click(f"{ASK} button[data-action='try']")
+    page.wait_for_function("(t) => /This browser cannot hold 200 points/.test(document.querySelector(t + ' .coverage-placeholder')?.textContent || '')", arg=TILE, timeout=30000)
+    actions = [a.get_attribute("data-ps-action") for a in page.locator(f"{TILE} .coverage-placeholder [data-ps-action]").all()]
+    assert "try-anyway" not in actions, actions
+
+
+@pytest.fixture(scope="module")
+def block_server(tmp_path_factory):
+    """Every plot is large (100) and every view of 200 cells is heavy (subset threshold 50), and nothing fits a 4 MB page: a memory block."""
+    proc, root = _start(tmp_path_factory.mktemp("home"), 100, extra_config="    subset_threshold: 50\n" + LOW_HEAP)
+    yield root
+    proc.terminate()
+    proc.wait(10)
+
+
+def test_the_link_card_under_a_memory_block_is_a_try_and_opening_it_grants_the_load(page, block_server):
+    """A heavy link the memory guard blocks: Open is enabled but not primary and not focused (an Enter does not open it); choosing it opens
+    the plot, which passes the guard without a second question."""
+    page.goto(block_server + "/")       # the address-bar question is asked of a link opened over a page, as test_link_confirm.py does
+    page.goto(link(block_server, CELL_TYPE, z=None, subset={"n": 150, "seed": 0}, store_fp={"n_obs": 200, "n_var": 20}))
+    page.wait_for_selector("#open-link-open", state="visible", timeout=60000)
+    page.wait_for_selector("#open-link-card .open-link-heavy", timeout=30000)
+    state = page.evaluate("""() => { const b = document.querySelector('#open-link-open'); return { disabled: b.disabled, primary: b.classList.contains('btn-primary'),
+        focused: document.activeElement === b, card: document.querySelector('#open-link-card').textContent }; }""")
+    assert state["disabled"] is False and state["primary"] is False and state["focused"] is False, state
+    assert "The tab may stop responding, or the browser may close it with every panel." in state["card"]
+    page.keyboard.press("Enter")
+    assert page.evaluate("() => !document.querySelector('#open-link-open').disabled"), "Enter on the card does not open it"
+    assert page.locator(f"{TILE} .js-plotly-plot").count() == 0
+    page.click("#open-link-open")
+    until(page, DRAWN, GD, timeout=60)
+    assert page.locator(f"{TILE} .coverage-placeholder").count() == 0, "the load is granted: no second question"
