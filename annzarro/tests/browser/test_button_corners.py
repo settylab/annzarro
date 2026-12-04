@@ -204,14 +204,20 @@ def test_buttons_round_only_their_free_corners(server, width):
             _assert_corners(page, "3D on")
 
             # A joined group missing its last button, then its first: the ends that show round.
-            share, save = "#btn-share-link", "#btn-save-session"
+            share, opn, save = "#btn-share-link", "#btn-open-link", "#btn-save-session"
+            ROUND = """(id) => getComputedStyle(document.querySelector(id)).borderTopRightRadius"""
+            # The group is Save, Load, Close all, Share Link, Open link...; the last button that shows is the one that rounds.
+            page.evaluate(f"() => {{ document.querySelector('{opn}').style.display = 'none'; }}")
+            _assert_corners(page, "Open link hidden")
+            radius = page.evaluate(ROUND, share)
+            assert radius not in ("0px", ""), radius
             page.evaluate(f"() => {{ document.querySelector('{share}').style.display = 'none'; }}")
-            _assert_corners(page, "Share Link hidden")
-            # Close all sits between Load and Share: with Share hidden it is the end that shows
-            radius = page.evaluate("""() => getComputedStyle(document.querySelector('#btn-close-all'))
-                                          .borderTopRightRadius""")
+            _assert_corners(page, "Share Link and Open link hidden")
+            # with both hidden Close all is the end that shows
+            radius = page.evaluate(ROUND, "#btn-close-all")
             assert radius not in ("0px", ""), radius
             page.evaluate(f"""() => {{ document.querySelector('{share}').style.display = '';
+                                       document.querySelector('{opn}').style.display = '';
                                        document.querySelector('{save}').hidden = true; }}""")
             _assert_corners(page, "Save Panel Set hidden")
             page.evaluate(f"() => {{ document.querySelector('{save}').hidden = false; }}")

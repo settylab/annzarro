@@ -33,7 +33,9 @@ PIECES = {
     "section body": (".az-pop-section__body", ".az-pop-section__body"),
     "select row": (".az-pop-field--select", ".az-pop-field--select"),
     "label": (".az-pop-field--select .az-pop-field__label", ".az-pop-field--select .az-pop-field__label"),
-    "select": (".az-pop-field--select select", ".az-pop-field--select select"),
+    # the Color pop-over's Map menu is the inline map picker (ui/map-picker.js): its trigger button, a .form-select, stands in the select's
+    # place (the real <select> is its hidden value holder, never shown), so it is read against Plot Options' select
+    "select": (".az-pop-field--select select", ".az-pop-field--select select, .az-pop-field--select button.az-strip-picker__button"),
     "check row": (".az-pop-field--check", ".az-pop-field--check"),
     "check label": (".az-pop-check", ".az-pop-check"),
     "check box": (".az-pop-check input[type=checkbox]", ".az-pop-check input[type=checkbox]"),
@@ -51,8 +53,10 @@ PROPS = ["display", "flexDirection", "alignItems", "justifyContent", "flexWrap",
 # the sizes only where the piece fixes them (a select's width follows its choices, a row's follows the pop-over)
 SIZED = {"surface": ["width"], "number box": ["width", "height"], "select": ["height", "maxWidth"], "check box": ["width", "height"],
          "reset": ["height"], "heading": ["height"], "header": ["height"]}
-# (pop-over, piece, property) -> why a difference is allowed. Empty on purpose.
-EXCEPTIONS = {}
+# (pop-over, piece, property) -> why a difference is allowed. Only the Map picker's trigger lays its content (a strip, the name, the
+# chevron) out as a flex row with a gap; a plain select is a block. Every other property of the trigger must equal the select's.
+_TRIGGER_LAYOUT = "the map picker's trigger holds a strip and a name, laid out as a flex row; a select's content is a block"
+EXCEPTIONS = {("color", "select", prop): _TRIGGER_LAYOUT for prop in ("display", "rowGap", "columnGap")}
 BUTTONS = {"plot-options": ".cgene-options-btn", "cluster": ".cgene-cluster-btn", "color": ".cgene-color-btn"}
 
 READ = """([name, pieces, side, props, sized]) => {
