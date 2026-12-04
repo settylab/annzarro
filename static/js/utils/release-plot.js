@@ -54,40 +54,16 @@ export function releaseGl(gd) {
     if (!fl) return 0;
     destroyScenes(fl);
     let released = 0;
-    const lost = [];
     for (const d of reglsOf(gd)) {
         const gl = d.regl._gl;
         try { d.regl.destroy(); } catch { /* already destroyed */ }
         d.regl = null;
         try {
             const ext = gl && gl.getExtension && gl.getExtension('WEBGL_lose_context');
-            if (ext && !gl.isContextLost()) {
-                if (gl.canvas && typeof gl.canvas.addEventListener === 'function') lost.push(lostEvent(gl.canvas));
-                ext.loseContext();
-                released++;
-            }
+            if (ext && !gl.isContextLost()) { ext.loseContext(); released++; }
         } catch { /* no context to lose */ }
     }
-    // the browser says a context is lost in a later task, and Plotly's listener on the old canvas says it to the graph div
-    // ('plotly_webglcontextlost'): a graph drawn into the same div before then hears it as its own (the fork's level of detail
-    // stops its refinement on it). A draw into the div waits for these first (panel-surface.js drawPlot)
-    if (lost.length) {
-        const settled = Promise.all(lost).then(() => { if (gd.__azGlLost === settled) gd.__azGlLost = null; });
-        gd.__azGlLost = settled;
-    }
     return released;
-}
-
-/** How long a draw waits at most for the context-lost events of the plot it replaces. */
-const LOST_WAIT_MS = 250;
-
-/** Resolves when `canvas` has said its context is lost, or after LOST_WAIT_MS. */
-function lostEvent(canvas) {
-    return new Promise((resolve) => {
-        const done = () => { clearTimeout(timer); canvas.removeEventListener('webglcontextlost', done); setTimeout(resolve, 0); };
-        const timer = setTimeout(done, LOST_WAIT_MS);
-        canvas.addEventListener('webglcontextlost', done);
-    });
 }
 
 /**

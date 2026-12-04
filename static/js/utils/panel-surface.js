@@ -812,8 +812,6 @@ export async function drawPlot(plotContainer, traces, layout, config, coverage, 
     // a graph redrawn in place keeps the camera the user turned it to; the
     // camera saved in the settings is for a new graph
     let drawnLayout = withShownCamera(plotContainer, withCoverageAnnotation(layout, cov));
-    // the plot this replaces said its WebGL contexts are lost (release-plot.js): not to the graph drawn now
-    if (plotContainer.__azGlLost) await plotContainer.__azGlLost;
     if (legendFirst && drawnLayout.showlegend !== false) {
         // a large plot: the legend is drawn and placed first, on its own (its column's width and the plot's margin come from
         // the drawn legend: legend-options.js syncLegendColumns), so the points are drawn once, into the settled layout. Placed
