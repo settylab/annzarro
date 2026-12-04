@@ -15,8 +15,6 @@ working, without saying so.
 """
 import os
 import shutil
-import subprocess
-import sys
 import time
 import zipfile
 
@@ -209,29 +207,47 @@ def test_the_canary_does_not_throw_away_a_file_the_listing_already_knows_is_out_
 
 # 5 ------------------------------------------------------------------------------------------------------------------
 
-def _free(port):
-    import socket
-    with socket.socket() as s:
-        return s.connect_ex(("127.0.0.1", port)) != 0
+def serve_directory(directory):
+    """A static HTTP server of ``directory`` in this process on a port the OS picks (port 0): ``(server, port)``. The tests
+    used fixed ports 8927-8929 with a free-check before the bind, so two runs at once (two gates, xdist workers) chose the
+    same port and one read the other's directory: the listing came back empty or unchanged (reproduced with three copies
+    started together, 2026-12-03). The caller shuts it down with ``server.shutdown(); server.server_close()``."""
+    import functools
+    import http.server
+    import threading
+    handler = type("H", (http.server.SimpleHTTPRequestHandler,), {"log_message": lambda *a: None})
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(handler, directory=str(directory)))
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    return server, server.server_address[1]
 
 
 @pytest.fixture
 def http_store(tmp_path, x):
-    port = next((p for p in (8927, 8928, 8929) if _free(p)), None)
-    if port is None:
-        pytest.skip("no port free in 8927-8929")
     path = csr_store(tmp_path / "s.zarr", x)
-    proc = subprocess.Popen([sys.executable, "-m", "http.server", str(port), "--bind", "127.0.0.1",
-                             "--directory", str(tmp_path)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    server, port = serve_directory(tmp_path)
     try:
-        for _ in range(50):
-            if not _free(port):
-                break
-            time.sleep(0.1)
         yield path, f"http://127.0.0.1:{port}/s.zarr/X/data"
     finally:
-        proc.kill()
-        proc.wait(10)
+        server.shutdown()
+        server.server_close()
+
+
+def test_two_servers_started_together_each_serve_their_own_directory(tmp_path):
+    """The fixed-port version failed this: both took the first free port and one answered for the other."""
+    import urllib.request
+    servers = []
+    try:
+        for name in ("one", "two", "three"):
+            (tmp_path / name).mkdir()
+            (tmp_path / name / "who").write_text(name)
+            servers.append((name,) + serve_directory(tmp_path / name))
+        assert len({port for _, _, port in servers}) == 3
+        for name, _, port in servers:
+            assert urllib.request.urlopen("http://127.0.0.1:%d/who" % port, timeout=30).read().decode() == name
+    finally:
+        for _, server, _ in servers:
+            server.shutdown()
+            server.server_close()
 
 
 def test_an_http_store_listing_moves_when_a_chunk_changes(http_store):
@@ -254,24 +270,16 @@ def test_a_remote_chunk_rewritten_is_summed_from_the_store_not_from_the_chunk_ca
     """An HTTP-served store through the real route, with an S3-like listing (ETag = MD5 of the object, as S3 gives for a
     single-part upload) in place of fsspec's HTTP one, which has no stamp at all (test 5) and cannot be called on zarr's
     async file system. A chunk rewritten on the server moves its ETag; the block must be summed from the new bytes."""
-    import functools
     import hashlib
-    import http.server
     import json
-    import threading
     pytest.importorskip("aiohttp")
     from annzarro.core import remote
     from annzarro.core import zarr_reader
     from annzarro.server.core import create_app
     from annzarro.tests.core.test_gene_moments_zscore_cached import bitset
     from annzarro.tests.server.test_cell_groups_route import parse
-    port = next((p for p in (8929, 8928, 8927) if _free(p)), None)
-    if port is None:
-        pytest.skip("no port free in 8927-8929")
     path = csr_store(tmp_path / "s.zarr", x)
-    handler = type("H", (http.server.SimpleHTTPRequestHandler,), {"log_message": lambda *a: None})
-    server = http.server.ThreadingHTTPServer(("127.0.0.1", port), functools.partial(handler, directory=str(tmp_path)))
-    threading.Thread(target=server.serve_forever, daemon=True).start()
+    server, port = serve_directory(tmp_path)
 
     def s3_listing(fs, array_path):
         folder = os.path.join(str(tmp_path), array_path.split(f":{port}/", 1)[1])
