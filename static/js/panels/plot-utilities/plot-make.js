@@ -23,7 +23,7 @@ import { unsPaletteTag, UNS_PALETTE_TAG } from '../../utils/uns-palette.js';
 import { sortedDistinct } from '../../utils/categorical-colours.js';
 import { notePaletteSource } from '../../ui/palette-select.js';
 import { drawPlot, clearForDraw, drawPlaceholder, setStatusTag, setFilterNotice } from '../../utils/panel-surface.js';
-import { largePlotPoints, largePlotRefusal, threeDMaxPoints, threeDRefusal, aboveThreeDCeiling, createLargePlot, cancelIndexBuild, showProbeFailure } from './large-plot.js';
+import { largePlotPoints, largePlotRefusal, threeDMaxPoints, threeDRefusal, aboveThreeDCeiling, large3dAvailable, createLargePlot, cancelIndexBuild, showProbeFailure } from './large-plot.js';
 import { recordLoad } from '../../utils/subset-presets.js';
 import { updateLargePlotControls } from './large-plot-controls.js';
 import { Config } from '../../config.js';
@@ -38,6 +38,7 @@ import { NO_HOVER } from './hover-columns.js';
 import { getSource, hoverSources, plotSeries } from '../../utils/source-registry.js';
 import { categoryCount, grouped, GROUP_COLOURS, LEGEND_NAMES, groupLegendLabel, hoverOffFor, hoverIsOff } from '../../utils/categories.js';
 import { releasePlot } from '../../utils/release-plot.js';
+import { clearLarge3dLookTags, aboveTranslucencyCap, opacityTip } from '../../utils/large-3d-look.js';
 import { legendUirevision } from '../../utils/legend-entries.js';
 import { legendOptionsIntoLayout, legendTitleFontSize } from '../../utils/legend-options.js';
 import { cancelLoads } from '../../utils/load-scope.js';
@@ -1071,7 +1072,7 @@ export async function loadDataAndCreatePlot(container, plotContainer, settings, 
       const nCells = (DataManager.getCells() || []).length;
       const large = nCells > largePlotPoints();
       updateLargePlotControls(container, large, largePlotPoints(), await DataManager.getDatasetStructure(),
-        { n: nCells, threeDMax: threeDMaxPoints() });
+        { n: nCells, threeDMax: threeDMaxPoints(), ...opacityExtra(settings, nCells) });
       if (large) {
         const refusal = largePlotRefusal(settings, nCells);
         if (refusal) {
@@ -1087,6 +1088,8 @@ export async function loadDataAndCreatePlot(container, plotContainer, settings, 
           }
           return;
         }
+        // a 3D plot: can this browser draw it on the typed path? (utils/disc-canary.js, once per page)
+        if (settings.z && !(await large3dAvailable(plotContainer, nCells))) return;
         plotContainer.__azRefused = false;
         setStatusTag(plotContainer, 'refused', null);
         await createLargePlot(plotContainer, settings, data, container, id, signal);
@@ -1097,7 +1100,7 @@ export async function loadDataAndCreatePlot(container, plotContainer, settings, 
         noteFocusOutside(plotContainer, data, settings, 'cells');
         // again after the draw: panel code that ran meanwhile may have reset a toggle
         updateLargePlotControls(container, true, largePlotPoints(), await DataManager.getDatasetStructure(),
-          { n: nCells, threeDMax: threeDMaxPoints() });
+          { n: nCells, threeDMax: threeDMaxPoints(), ...opacityExtra(settings, nCells) });
         return;
       }
     }
@@ -1112,6 +1115,7 @@ export async function loadDataAndCreatePlot(container, plotContainer, settings, 
     plotContainer.__azRefused = false;
     setStatusTag(plotContainer, 'refused', null);
     setStatusTag(plotContainer, 'large', null);
+    clearLarge3dLookTags(plotContainer);
     setStatusTag(plotContainer, 'focus', null);
     setStatusTag(plotContainer, UNS_PALETTE_TAG, null);
 
@@ -1476,6 +1480,12 @@ export async function loadDataAndCreatePlot(container, plotContainer, settings, 
  * @returns {Promise<number|null>} null when refused; else the draw's ledger
  *   token (0: the check failed and nothing was reserved)
  */
+/** What the controls need to know about the opacity of a large 3D plot (large-plot-controls.js): off above the translucency cap. */
+function opacityExtra(settings, n) {
+  const off = !!settings.z && aboveTranslucencyCap(n, Config.DEFAULTS);
+  return { opacityOff: off ? opacityTip(Config.DEFAULTS) : null };
+}
+
 /**
  * A 3D Cell Plot above the 3D ceiling is not drawn: with no plot on screen the placeholder says so, with the ways out; a plot on
  * screen stays, and its strip says it was not drawn. The ways out: the most cells the memory guard would draw (up to the ceiling),

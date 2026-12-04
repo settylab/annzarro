@@ -199,7 +199,8 @@ export function limitSetOptions(columnSelect, active, axis) {
  * @param {boolean} active  the panel shows more points than `threshold`
  * @param {number} threshold
  * @param {Object|null} structure  the dataset structure (text columns)
- * @param {{n?: number, threeDMax?: number}} [extra]  `n` cells shown and the 3D ceiling: above it 3D is off, with the reason
+ * @param {{n?: number, threeDMax?: number, opacityOff?: ?string}} [extra]  `n` cells shown and the 3D ceiling (above it 3D is off, with
+ *   the reason); `opacityOff`: the tooltip of the opacity controls, which a 3D plot above the translucency cap turns off
  */
 export function updateLargePlotControls(root, active, threshold, structure = null, extra = {}) {
   if (!root || typeof root.querySelectorAll !== 'function') return;
@@ -235,6 +236,11 @@ export function updateLargePlotControls(root, active, threshold, structure = nul
     }
   }
   for (const el of root.querySelectorAll('select.hover-columns-select, select.table-filter-select')) set(el);
+  // a 3D plot above the translucency cap is drawn opaque: its opacity controls say so and keep their value (the tooltip is `opacityOff`)
+  for (const el of root.querySelectorAll('[id^="point-opacity-"]')) {
+    if (active && extra.opacityOff) _off(el, extra.opacityOff);
+    else _on(el);
+  }
   // the z selects: on (limited like x and y) up to the 3D ceiling; above it off with the reason
   for (const el of root.querySelectorAll('select.axis-type-select[data-axis="z"]')) {
     if (above3d) _off(el, limitTip);

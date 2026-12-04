@@ -101,10 +101,13 @@ function panel() {
     el({ tag: "select", cls: "hover-columns-select", title: "Columns listed in the hover label" }),
     el({ tag: "select", cls: "table-filter-select" }),
     el({ tag: "button", id: "z-axis-toggle-7" }),
+    el({ tag: "input", id: "point-opacity-7", title: "Marker opacity (log scale)" }),
+    el({ tag: "input", id: "point-opacity-input-7", title: "Marker opacity, 0 to 1" }),
+    el({ tag: "button", id: "point-opacity-auto-7", title: "Automatic opacity" }),
     el({ tag: "button", id: "highlight-focused-cell-7", classes: ["btn", "active", "btn-primary"] })];
   const match = (e, sel) => {
-    const m = sel.trim().match(/^(\w+)(?:\.([\w-]+))?(?:\[data-axis="(\w+)"\])?(?:\[id\^="([\w-]+)"\])?$/);
-    return m && e.tag === m[1] && (!m[2] || e.cls === m[2]) && (!m[3] || e.axis === m[3])
+    const m = sel.trim().match(/^(\w*)(?:\.([\w-]+))?(?:\[data-axis="(\w+)"\])?(?:\[id\^="([\w-]+)"\])?$/);
+    return m && (!m[1] || e.tag === m[1]) && (!m[2] || e.cls === m[2]) && (!m[3] || e.axis === m[3])
       && (!m[4] || (e.id || "").startsWith(m[4]));
   };
   return { items, querySelectorAll: s => items.filter(e => s.split(",").some(p => match(e, p))) };
@@ -343,4 +346,34 @@ test("the focused cell's 3D trace is one point with no position until a cell is 
   assert.deepEqual([t.x, t.y, t.z], [[null], [null], [null]]);
   assert.equal(t.hoverinfo, "skip"); assert.equal(t.showlegend, false);
   assert.deepEqual(focusTrace3d({ pointSize: 4 }, look, [1, 2, 3]).z, [3]);
+});
+
+test("above the translucency cap the opacity controls are off with the reason and come back with their own titles", () => {
+  const p = panel();
+  const ids = ["point-opacity-7", "point-opacity-input-7", "point-opacity-auto-7"];
+  const get = id => p.items.find(e => e.id === id);
+  const why = "Not applied to a 3D plot of more than 20M cells. Show up to 20M cells, or turn 3D off, to use it.";
+  updateLargePlotControls(p, true, 1000000, null, { n: 30e6, threeDMax: 1e8, opacityOff: why });
+  for (const id of ids) { assert.equal(get(id).disabled, true, id); assert.equal(get(id).getAttribute("title"), why, id); }
+  updateLargePlotControls(p, true, 1000000, null, { n: 30e6, threeDMax: 1e8, opacityOff: null });
+  assert.equal(get("point-opacity-7").disabled, false);
+  assert.equal(get("point-opacity-7").getAttribute("title"), "Marker opacity (log scale)");
+  assert.equal(get("point-opacity-auto-7").getAttribute("title"), "Automatic opacity");
+  updateLargePlotControls(p, true, 1000000, null, { n: 30e6, threeDMax: 1e8, opacityOff: why });
+  updateLargePlotControls(p, false, 1000000);
+  assert.equal(get("point-opacity-input-7").disabled, false);
+  assert.equal(get("point-opacity-input-7").getAttribute("title"), "Marker opacity, 0 to 1");
+});
+
+test("the translucency cap: where a 3D plot is drawn opaque, and the words of its opacity controls", async () => {
+  const { opacityTip, aboveTranslucencyCap } = await import(js("utils/large-3d-look.js"));
+  const D = { ...Config.DEFAULTS };
+  assert.equal(aboveTranslucencyCap(20e6, D), false);
+  assert.equal(aboveTranslucencyCap(20e6 + 1, D), true);
+  assert.equal(aboveTranslucencyCap(95e6, { ...D, LARGE_3D_TRANSLUCENT_MAX_POINTS: 0 }), false);
+  assert.equal(opacityTip(D), "Not applied to a 3D plot of more than 20M cells. Show up to 20M cells, or turn 3D off, to use it.");
+  const { canarySizes } = await import(js("utils/disc-canary.js"));
+  assert.deepEqual(canarySizes(20), [20, 10, 5, 2], "the canary tries the cap, then 10, 5 and 2 px");
+  assert.deepEqual(canarySizes(8), [8, 5, 2]);
+  assert.deepEqual(canarySizes(1), [1]);
 });

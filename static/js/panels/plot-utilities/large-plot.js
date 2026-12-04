@@ -51,6 +51,8 @@ import { buildPlotLayout, knownMissingSource, seriesSource, withSubsetCoverage, 
 import { getPositioningByLocation } from './plot-aesthetics-menu.js';
 import { colourBar } from './colour-bar.js';
 import { focusMarker } from '../../utils/focus-style.js';
+import { large3dOpacity as look3dOpacity, large3dPointSize as look3dPointSize, opaqueColour, large3dLookTags, clearLarge3dLookTags } from '../../utils/large-3d-look.js';
+import { runDiscCanary, discCanaryLimit } from '../../utils/disc-canary.js';
 import { logColorbarTicks } from '../../utils/array-stats.js';
 import { LEGEND_PROXY, LEGEND_POINTS, COLOUR_BAR, attachViewportTracking } from './plot-make-helper.js';
 import { drawPlot, drawPlaceholder, clearForDraw, fitToContainer, setStatusTag, resolveColorscale, Coverage, GAP } from '../../utils/panel-surface.js';
@@ -369,34 +371,17 @@ export function tracePoints3d(defaults = Config.DEFAULTS) {
   return Number(defaults.LARGE_3D_TRACE_POINTS) || 16777215;
 }
 
-/**
- * The largest marker a large 3D plot draws (px): a sprite over the GPU's point size limit leaves the fork's typed path
- * (large-3d-083.md 3.3). Config LARGE_3D_MAX_POINT_SIZE; `limit` is what the browser's canary allows (utils/disc-canary.js).
- */
+/** The largest marker a large 3D plot draws (px): Config LARGE_3D_MAX_POINT_SIZE, and what the browser's canary allows (`limit`). */
 export function large3dPointSize(settings, defaults = Config.DEFAULTS, limit = Infinity) {
-  const cap = Math.min(Number(defaults.LARGE_3D_MAX_POINT_SIZE) || 20, limit);
-  return Math.min(Number(settings.pointSize) || 0, cap);
+  return look3dPointSize(settings, defaults, limit);
 }
 
-/** The opacity a large 3D plot of n points draws: the setting, or 1 above the translucency cap (0: no cap). */
+/** The opacity a large 3D plot of n points draws: the setting, or 1 above the translucency cap (Config LARGE_3D_TRANSLUCENT_MAX_POINTS; 0: no cap). */
 export function large3dOpacity(settings, n, defaults = Config.DEFAULTS) {
-  const cap = Number(defaults.LARGE_3D_TRANSLUCENT_MAX_POINTS) || 0;
-  const o = Number(settings.pointOpacity);
-  return cap > 0 && n > cap ? 1 : (o > 0 && o <= 1 ? o : 1);
+  return look3dOpacity(settings, n, defaults);
 }
 
-/**
- * A colour with its alpha removed. A translucent colour anywhere in a 3D scene turns depth blending on (the fork's
- * order-independent transparency), which would defeat the translucency cap; the opacity of a large 3D plot is marker.opacity alone.
- */
-export function opaqueColour(c) {
-  if (typeof c !== 'string') return c;
-  const m = c.match(/^rgba\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*[\d.]+\s*\)$/i);
-  if (m) return `rgb(${m[1]}, ${m[2]}, ${m[3]})`;
-  if (/^#[0-9a-f]{8}$/i.test(c)) return c.slice(0, 7);
-  if (/^#[0-9a-f]{4}$/i.test(c)) return c.slice(0, 4);
-  return c;
-}
+export { opaqueColour };
 
 let _drawSeq = 0;
 
@@ -537,6 +522,27 @@ export function showProbeFailure(plotContainer, error, source = 'browser buffers
   setStatusTag(plotContainer, 'memory', null);
   drawPlaceholder(plotContainer, null, 'cells', { actions,
     say: { severity: 'warning', headline: `Not drawn: not enough ${source}`, lines: [error.message] } });
+}
+
+/**
+ * Whether a large 3D plot can be drawn in this browser (the disc canary, utils/disc-canary.js), run once per page before the first draw.
+ * When it cannot, the panel says so with the fork's own blocker: a plot on screen stays with a tag in its strip, otherwise a placeholder.
+ * @returns {Promise<boolean>} true when the plot may be drawn
+ */
+export async function large3dAvailable(plotContainer, n) {
+  const canary = await runDiscCanary();
+  if (canary.ok) return true;
+  const limit = formatPoints(largePlotPoints());
+  const headline = 'Not drawn: 3D is not available for this many cells in this browser';
+  const line = `This browser's graphics cannot draw ${formatPoints(n)} points in 3D (${canary.blocker}). Show up to ${limit} cells, or turn 3D off.`;
+  const actions = [['subset-regular', `Subset to \u2264${limit}`], ['3d-off', 'Turn 3D off']];
+  if (showsThisDataset(plotContainer)) {
+    plotContainer.__azRefused = true;
+    setStatusTag(plotContainer, 'refused', { text: 'Not drawn: see why', severity: 'warning', title: line, pop: { text: line, actions } });
+  } else {
+    drawPlaceholder(plotContainer, null, 'cells', { actions, say: { severity: 'warning', headline, lines: [line] } });
+  }
+  return false;
 }
 
 /**
@@ -745,7 +751,7 @@ async function _drawLargePlot(plotContainer, settings, data, container, id, sign
   // How the points are drawn. 2D: scattergl traces, Plotly's own hover off (the point index below does it). 3D: scatter3d on the
   // fork's typed path (Float32 positions, one colour and one size a trace, no outline); hover and click are Plotly's pick, on
   // demand (large-interact.js), so the scene keeps the hover mode buildPlotLayout gave it (false when Hover info is off)
-  const look = threeD ? { uid: `az3d-${generation}-${++_drawSeq}`, size: large3dPointSize(settings), opacity: large3dOpacity(settings, n),
+  const look = threeD ? { uid: `az3d-${generation}-${++_drawSeq}`, size: large3dPointSize(settings, Config.DEFAULTS, discCanaryLimit()), opacity: large3dOpacity(settings, n),
     pick: !(Number(Config.DEFAULTS.LARGE_3D_HOVER_MAX_POINTS) > 0 && n > Number(Config.DEFAULTS.LARGE_3D_HOVER_MAX_POINTS)) } : null;
   const points = (a, b, name, color, group = name, rank = undefined) => (threeD
     ? pointTraces3d(pts, a, b, name, color, group, rank, look)
@@ -1014,6 +1020,9 @@ async function _drawLargePlot(plotContainer, settings, data, container, id, sign
       modeBarButtonsToRemove: [...MODEBAR_REMOVE] },
     coverage, 'cells', { legendFirst: true });
   setStatusTag(plotContainer, 'large', largePlotTag(n, settings));
+  // what a large 3D plot draws less than was asked (the opacity above the cap, a size above what this browser draws): said in the strip
+  if (threeD) large3dLookTags(plotContainer, settings, n, Config.DEFAULTS, discCanaryLimit());
+  else clearLarge3dLookTags(plotContainer);
   plotContainer.__isLarge = true;
   // the preview, the refinement and the held frame of the fork's level of detail, said in the strip and a badge (utils/gesture-lod.js)
   attachGestureLod(plotContainer, threeD ? { subplot: 'scene' } : {});

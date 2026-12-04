@@ -42,6 +42,9 @@ import { colourTitle } from '../../utils/plot-titles.js';
 import { legendUirevision } from '../../utils/legend-entries.js';
 import { legendTitleText, legendTitleFontSize } from '../../utils/legend-options.js';
 import { highlightLargeFocus, clearLargeFocus, restyleLargeFocus } from './large-interact.js';
+import { large3dPointSize, large3dOpacity, large3dLookTags } from '../../utils/large-3d-look.js';
+import { discCanaryLimit } from '../../utils/disc-canary.js';
+import { Config } from '../../config.js';
 import { focusMarker, focusRestyle, focusSize, focusParams } from '../../utils/focus-style.js';
 
 import { isList } from '../../utils/take-at.js';
@@ -1480,8 +1483,14 @@ export async function restyleMarkers(plotContainer, settings) {
         (isHighlight(trace) ? highlightIdx : dataIdx).push(i);
     });
     if (dataIdx.length) {
-        await Plotly.restyle(plotContainer,
-            { 'marker.size': settings.pointSize, 'marker.opacity': settings.pointOpacity }, dataIdx);
+        // a large 3D plot draws the size and opacity its look allows (large-3d-look.js: a size the browser draws, opaque above the
+        // translucency cap), as one restyle of the point traces: the fork keeps their positions on the GPU
+        const large3 = isLarge3d(plotContainer);
+        const n = Number(plotContainer._pointCount) || 0;
+        await Plotly.restyle(plotContainer, large3
+            ? { 'marker.size': large3dPointSize(settings, Config.DEFAULTS, discCanaryLimit()), 'marker.opacity': large3dOpacity(settings, n, Config.DEFAULTS) }
+            : { 'marker.size': settings.pointSize, 'marker.opacity': settings.pointOpacity }, dataIdx);
+        if (large3) large3dLookTags(plotContainer, settings, n, Config.DEFAULTS, discCanaryLimit());
     }
     for (const i of highlightIdx) {
         await Plotly.restyle(plotContainer, focusWant(plotContainer.data[i], settings), [i]);

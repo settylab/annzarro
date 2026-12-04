@@ -402,3 +402,141 @@ def test_a_translucent_plot_previews_by_its_own_minimum(page, server):
         page.evaluate(FRAMES)
     assert "preview" not in page.evaluate("() => window.__lodSeen")
     assert page.evaluate("(g) => document.querySelector(g).dataset.azLod", GD) in ("off", "full")
+
+
+# -- the translucency cap, the point size, the canary ----------------------------------------------------------------------
+
+OIT = "(g) => { const s = document.querySelector(g)._fullLayout.scene._scene; const o = s.getOITStatus(); return o ? o.mode : null; }"
+TAGS = "(g) => [...document.querySelector(g).closest('.tile').querySelectorAll('.plot-status .ps-tag')].map(t => [t.dataset.tag, t.textContent.trim(), t.getAttribute('title')])"
+OPACITY_CTLS = """() => [...document.querySelectorAll('.tile[data-tile-id="cell-plot-L"] [id^="point-opacity-"]')].map(e => [e.id.replace(/-\\d+$|-L$/, ''), e.disabled, e.getAttribute('title')])"""
+
+
+def test_above_the_translucency_cap_the_plot_is_drawn_opaque_and_says_why(page, server):
+    cap = "Not applied to a 3D plot of more than 150 cells. Show up to 150 cells, or turn 3D off, to use it."
+    page.goto(link(server, CELL_TYPE, pointOpacity=0.5))
+    until(page, DRAWN, GD, timeout=60)
+    # 200 cells, the real cap (20M): the plot is translucent, drawn by depth blending, and says nothing
+    assert page.evaluate("(g) => document.querySelector(g).data.filter(t => t.meta === 'az-points').map(t => t.marker.opacity)", GD) == [0.5] * 3
+    assert page.evaluate(OIT, GD) not in (None, "none", "legacy")
+    page.evaluate("""async (id) => { const { Config } = await import('/static/js/config.js');
+        Config.DEFAULTS.LARGE_3D_TRANSLUCENT_MAX_POINTS = 150; await window.PanelManager.getPanel(id).refreshPlot(); }""", PID)
+    until(page, "(g) => document.querySelector(g).data.filter(t => t.meta === 'az-points').every(t => t.marker.opacity === 1)", GD, timeout=30)
+    assert page.evaluate(OIT, GD) == "none"
+    tags = {t[0]: t for t in page.evaluate(TAGS, GD)}
+    why = ("Opacity is not applied to a 3D plot of more than 150 cells: blending this many points by depth takes too long. "
+           "Show up to 150 cells, or turn 3D off, to use it.")
+    assert tags["opaque"][1] == "Drawn opaque" and tags["opaque"][2] == why, tags
+    ctl = page.evaluate(OPACITY_CTLS)
+    assert len(ctl) == 3 and all(c[1] is True and c[2] == cap for c in ctl), ctl
+    # an opaque numeric colour (the colour bar's trace must not turn blending on)
+    page.goto("about:blank")
+    page.goto(link(server, GENE, pointOpacity=1))
+    until(page, DRAWN, GD, timeout=60)
+    assert page.evaluate(OIT, GD) == "none"
+    # cap 0: no cap, a 3D plot of any size keeps its opacity
+    page.goto("about:blank")
+    page.goto(link(server, CELL_TYPE, pointOpacity=0.5))
+    until(page, DRAWN, GD, timeout=60)
+    page.evaluate("""async (id) => { const { Config } = await import('/static/js/config.js');
+        Config.DEFAULTS.LARGE_3D_TRANSLUCENT_MAX_POINTS = 0; await window.PanelManager.getPanel(id).refreshPlot(); }""", PID)
+    until(page, DRAWN, GD, timeout=60)
+    assert page.evaluate("(g) => document.querySelector(g).data.filter(t => t.meta === 'az-points').map(t => t.marker.opacity)", GD) == [0.5] * 3
+    assert "opaque" not in [t[0] for t in page.evaluate(TAGS, GD)]
+
+
+def test_the_same_plot_in_2d_keeps_its_opacity_and_its_slider(page, server):
+    open_plot(page, server, CELL_TYPE, z=None, pointOpacity=0.5)
+    assert page.evaluate("(g) => document.querySelector(g).data.filter(t => t.meta === 'az-points').map(t => t.marker.opacity)", GD) == [0.5] * 3
+    assert all(c[1] is False for c in page.evaluate(OPACITY_CTLS))
+
+
+GL_RANGE = """(max) => { for (const C of [WebGLRenderingContext, WebGL2RenderingContext]) { const get = C.prototype.getParameter;
+    C.prototype.getParameter = function (p) { return p === this.ALIASED_POINT_SIZE_RANGE ? new Float32Array([1, max]) : get.call(this, p); }; } }"""
+
+
+def test_a_marker_the_browser_cannot_draw_is_clamped_and_says_so(page, server):
+    # a GPU whose points reach 30 px: a 20 px marker (and its sprite) does not fit
+    page.add_init_script(f"({GL_RANGE})(30)")
+    page.goto(link(server, CELL_TYPE, pointSize=15))
+    until(page, DRAWN, GD, timeout=60)
+    # the biggest the fork's own check lets through here (its sprite is a little larger than the marker: no formula of ours stands in)
+    most = page.evaluate("async () => (await import('/static/js/utils/disc-canary.js')).discCanaryResult().maxSize")
+    assert 2 <= most < 15, most
+    assert page.evaluate("(g) => [...new Set(document.querySelector(g).data.filter(t => t.meta === 'az-points').map(t => t.marker.size))]", GD) == [most]
+    tags = {t[0]: t for t in page.evaluate(TAGS, GD)}
+    assert tags["size"][1] == "Point size limited"
+    assert tags["size"][2] == f"Points are drawn at {most} px: a 3D plot of more than 100 cells draws sizes up to {most} px."
+    assert page.evaluate("(g) => document.querySelector(g).__azLarge3d().blocked", GD) == []
+    # a size set after the draw is clamped the same way, in one restyle of the points
+    page.evaluate("""async (id) => { const p = window.PanelManager.getPanel(id); const c = p.getConfig(); c.pointSize = 40;
+        const { restyleMarkers } = await import('/static/js/panels/plot-utilities/plot-update.js');
+        await restyleMarkers(document.querySelector('.tile[data-tile-id="' + id + '"] .js-plotly-plot'), c); }""", PID)
+    assert page.evaluate("(g) => [...new Set(document.querySelector(g).data.filter(t => t.meta === 'az-points').map(t => t.marker.size))]", GD) == [most]
+
+
+def test_a_browser_that_can_draw_no_disc_refuses_large_3d_with_the_blocker(page, server):
+    page.add_init_script(f"({GL_RANGE})(3)")
+    page.goto(link(server, CELL_TYPE))
+    page.wait_for_selector(f"{TILE} .coverage-placeholder", timeout=60000)
+    text = " ".join(page.inner_text(f"{TILE} .coverage-placeholder").split())
+    assert "Not drawn: 3D is not available for this many cells in this browser" in text, text
+    assert "This browser's graphics cannot draw 200 points in 3D (" in text and "Show up to 100 cells, or turn 3D off." in text, text
+    actions = [a.get_attribute("data-ps-action") for a in page.locator(f"{TILE} .coverage-placeholder [data-ps-action]").all()]
+    assert actions == ["subset-regular", "3d-off"], actions
+    # Turn 3D off draws the 2D large plot
+    page.click(f"{TILE} .coverage-placeholder [data-ps-action='3d-off']")
+    until(page, "(g) => { const gd = document.querySelector(g); return !!gd && !!gd.__isLarge && gd.data.some(t => t.type === 'scattergl'); }", GD, timeout=60)
+
+
+# -- the ceiling ----------------------------------------------------------------------------------------------------------
+
+@pytest.fixture(scope="module")
+def ceiling_server(tmp_path_factory):
+    proc, root = _start(tmp_path_factory.mktemp("home"), 100, extra_config="    three_d_max_points: 150\n")
+    yield root
+    proc.terminate()
+    proc.wait(10)
+
+
+def test_above_the_ceiling_3d_is_refused_with_a_subset_offer_and_the_toggle_says_why(page, ceiling_server):
+    refusal = "3D draws up to 150 cells, and this plot has 200: show up to 150 cells, or turn 3D off"
+    page.goto(link(ceiling_server, CELL_TYPE))
+    page.wait_for_selector(f"{TILE} .coverage-placeholder", timeout=60000)
+    text = " ".join(page.inner_text(f"{TILE} .coverage-placeholder").split())
+    assert refusal in text, text
+    actions = {a.get_attribute("data-ps-action"): a.inner_text().strip() for a in page.locator(f"{TILE} .coverage-placeholder [data-ps-action]").all()}
+    assert actions == {"subset-n:150": "Show 150 cells", "subset": "Subset…", "3d-off": "Turn 3D off"}, actions
+    # Show 150 cells draws the 3D plot of 150 cells
+    page.click(f"{TILE} .coverage-placeholder [data-ps-action='subset-n:150']")
+    until(page, "(g) => { const gd = document.querySelector(g); return !!gd && !!gd._fullLayout && !!gd._fullLayout.scene && gd.data.length > 0 "
+                "&& gd.data.filter(t => t.meta === 'az-points').reduce((a, t) => a + t.x.length, 0) === 150; }", GD, timeout=60)
+    # reopened, Turn 3D off draws the 2D large plot
+    page.goto("about:blank")
+    page.goto(link(ceiling_server, CELL_TYPE))
+    page.wait_for_selector(f"{TILE} .coverage-placeholder [data-ps-action='3d-off']", timeout=60000)
+    page.click(f"{TILE} .coverage-placeholder [data-ps-action='3d-off']")
+    until(page, "(g) => { const gd = document.querySelector(g); return !!gd && !!gd.__isLarge && gd.data.some(t => t.type === 'scattergl'); }", GD, timeout=60)
+
+
+def test_the_3d_toggle_of_a_plot_above_the_ceiling_says_why_on_hover_and_on_focus(page, ceiling_server):
+    why = "3D draws up to 150 cells, and this plot has 200. Make a subset of up to 150 cells to use 3D."
+    open_plot(page, ceiling_server, CELL_TYPE, z=None)
+    toggle = f'{TILE} button[id^="z-axis-toggle-"]'
+    assert page.get_attribute(toggle, "aria-disabled") == "true" and page.get_attribute(toggle, "disabled") is None
+    described = page.evaluate("(s) => document.getElementById(document.querySelector(s).getAttribute('aria-describedby')).textContent", toggle)
+    assert described == why
+    TIPSHOWN = "(w) => [...document.querySelectorAll('.tooltip.show .tooltip-inner')].some(e => e.textContent === w)"
+    # hover
+    page.hover(toggle)
+    page.wait_for_function(TIPSHOWN, arg=why, timeout=5000)
+    page.mouse.move(5, 5)
+    page.wait_for_function("() => !document.querySelector('.tooltip.show')", timeout=5000)
+    # keyboard focus
+    page.focus(toggle)
+    page.wait_for_function(TIPSHOWN, arg=why, timeout=5000)
+    # Enter, Space and a click leave the plot 2D
+    for press_key in ("Enter", "Space"):
+        page.keyboard.press(press_key)
+    page.click(toggle, force=True)
+    assert page.evaluate("(g) => document.querySelector(g).data.some(t => t.type === 'scattergl') && !document.querySelector(g)._fullLayout.scene", GD)
+    assert page.get_attribute(toggle, "aria-pressed") in (None, "false") or "active" not in (page.get_attribute(toggle, "class") or "")
