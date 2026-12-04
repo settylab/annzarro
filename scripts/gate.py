@@ -521,8 +521,15 @@ def level_stages(level, root, config, options, py=None):
         if options.get("py39") and not py39:
             raise SystemExit("--py39 needs ANNZARRO_GATE_PY39 (the ci39 python)")
         ids = read_l2_ids(root)
-        python_ids = [i for i in ids if not is_browser(i)]
+        # a Node suite file (a WIDE plan lists them all) is run by node: given to pytest it is "no match in any of
+        # [<Package js>]", nothing is collected and the whole python lane fails
+        node_ids = [i for i in ids if i.endswith(".test.mjs")]
+        python_ids = [i for i in ids if not is_browser(i) and not i.endswith(".test.mjs")]
         browser_ids = [i for i in ids if is_browser(i)]
+        if node_ids:
+            base = ["node", "--max-semi-space-size=64", "--test"]
+            stages.append(Stage("node", "B", base + ["--test-concurrency=%d" % config.get("node_test_concurrency", 8)] + node_ids,
+                                pytest_base=base, ids_from=failed_node_suites))
         if python_ids:
             base = pytest_cmd(py_exe)
             stages.append(Stage("python", "B", pytest_cmd(py_exe, "-n", str(py_w)) + python_ids + record,
