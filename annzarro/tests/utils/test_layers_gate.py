@@ -214,6 +214,32 @@ def test_l2_lists_come_from_plan_and_extra_files_and_split_by_lane(gate, tree):
     assert code == 0 and [s["name"] for s in entry["stages"]] == ["python", "browser"] * 2
 
 
+def test_l2_runs_node_suites_of_the_plan_with_node_not_with_pytest(gate, tree):
+    """A WIDE plan lists the Node suites (annzarro/tests/js/*.test.mjs) next to the Python files. Given to pytest, a .mjs path
+    is "no match in any of [<Package js>]": nothing was collected and the whole python lane failed in 30 s
+    (gate L2 on a plan of 1,060 lines, 2026-12-03)."""
+    (tree / ".gate").mkdir()
+    (tree / ".gate" / "L2-plan.txt").write_text(
+        "annzarro/tests/core/test_c.py\nannzarro/tests/js/a.test.mjs  # imports or sits under x\n"
+        "annzarro/tests/browser/test_a.py\n")
+    options = {"logdir": str(tree / "logs")}
+    stages = gate.level_stages("L2", str(tree), json.loads((tree / "annzarro/tests/layers/config.json").read_text()), options)
+    by = {s.name: s for s in stages}
+    assert set(by) == {"python", "node", "browser"}
+    assert not any(a.endswith(".mjs") for st in (by["python"], by["browser"]) for a in st.argv)
+    assert by["python"].argv.count("annzarro/tests/core/test_c.py") == 1
+    assert by["node"].argv[:3] == ["node", "--max-semi-space-size=64", "--test"]
+    assert by["node"].argv[-1] == "annzarro/tests/js/a.test.mjs"
+
+
+def test_l2_with_only_node_suites_has_no_python_stage(gate, tree):
+    (tree / ".gate").mkdir()
+    (tree / ".gate" / "L2-plan.txt").write_text("annzarro/tests/js/a.test.mjs\n")
+    stages = gate.level_stages("L2", str(tree), json.loads((tree / "annzarro/tests/layers/config.json").read_text()),
+                               {"logdir": str(tree / "logs")})
+    assert [s.name for s in stages] == ["node"]
+
+
 def test_l2_without_a_list_is_an_error(gate, tree):
     with pytest.raises(SystemExit):
         gate.run_level("L2", str(tree), runner=Fake({}), say=lambda *_: None, ledger=False)

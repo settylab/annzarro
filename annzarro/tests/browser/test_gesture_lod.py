@@ -68,9 +68,11 @@ WATCH = """(g) => { const gd = document.querySelector(g); window.__lodSeen = [];
 SEEN = "() => window.__lodSeen.slice()"
 # every state the fork reports from now on, and the strip's text as the app has just set it (the app's listener runs first)
 EVENTS = """(g) => { const gd = document.querySelector(g); const strip = gd.closest('.tile').querySelector('.plot-status');
-    window.__lodEvents = []; window.__lodStrip = [];
+    window.__lodEvents = []; window.__lodStrip = []; window.__lodSaid = [];
+    const said = () => Array.from(gd.closest('.tile').querySelectorAll('[aria-live]:not([aria-live="off"])')).map((n) => n.textContent).join(' | ');
     if (!gd.__azEvents) { gd.__azEvents = true;
-        gd.on('plotly_lod', (e) => { window.__lodEvents.push(e.state); window.__lodStrip.push([e.state, strip.textContent]); }); } }"""
+        gd.on('plotly_lod', (e) => { window.__lodEvents.push(e.state); window.__lodStrip.push([e.state, strip.textContent]);
+            window.__lodSaid.push([e.state, said()]); }); } }"""
 STATE = "(g) => document.querySelector(g).dataset.azLod"
 COUNTERS = """(g) => { const l = document.querySelector(g).__azLod; return l ? { state: l.state, stride: l.stride, total: l.total, shown: l.shown,
     previews: l.previews, stales: l.stales, fullDraws: l.fullDraws } : null; }"""
@@ -325,3 +327,36 @@ def test_every_reader_of_the_canvases_draws_in_full_first(page, server, reader):
         return during;
     }""" % RUN, [GD, reader])
     assert seen == {"drawn": 1, "state": "full"}, "%s read the canvases while they held a preview frame (%s)" % (reader, seen)
+
+
+# the strip's live regions near the plot (role status / aria-live, not off) and what each says, and where the LOD tag sits
+LIVE = """(g) => { const tile = document.querySelector(g).closest('.tile');
+    const live = Array.from(tile.querySelectorAll('[aria-live]:not([aria-live="off"])'));
+    const tag = tile.querySelector('.plot-status .ps-tag[data-tag="lod"]');
+    return { said: live.map((n) => n.textContent), tag: tag ? tag.textContent : null,
+             tagInLive: !!(tag && tag.closest('[aria-live]:not([aria-live="off"])')),
+             stripLive: !!tile.querySelector('.plot-status').closest('[aria-live]:not([aria-live="off"])') }; }"""
+
+
+def test_the_preview_and_hold_words_are_shown_but_not_announced(page, server):
+    """The strip is not a live region; a live region beside it says the strip's state (the count, the Large plot tag) but not the
+    level-of-detail tag, which changes on every pan and would be read aloud each time (lead's decision)."""
+    _open(page, server, settle=60000)
+    until(page, "(g) => document.querySelector(g).dataset.azLod === 'preview'", GD, timeout=30)
+    got = page.evaluate(LIVE, GD)
+    assert got["tag"] == "Drawing all points…", got
+    assert not got["tagInLive"] and not got["stripLive"], "the strip, and the tag in it, are outside every live region: %s" % got
+    assert got["said"] and not any("Drawing all points" in t for t in got["said"]), got
+    assert any("Large plot" in t for t in got["said"]), "a real state (large-plot mode) is still said: %s" % got
+    said_before = got["said"]
+    # the full picture and a hold change the strip's tag, not what the live region says
+    page.evaluate("(g) => document.querySelector(g).__azLod.settle()", GD)
+    _full(page)
+    assert page.evaluate(LIVE, GD)["said"] == said_before
+    page.evaluate(EVENTS, GD)
+    page.evaluate(EDITS, [GD, "restyle colour", PID])
+    until(page, "() => window.__lodEvents.includes('full')", None, timeout=30)
+    strip = dict(page.evaluate("() => window.__lodStrip"))
+    assert "Updating…" in strip["stale"], strip
+    said = dict(page.evaluate("() => window.__lodSaid"))
+    assert "Updating" not in said["stale"] and said["stale"] == " | ".join(said_before), "the hold is not said: %s" % said

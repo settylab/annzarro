@@ -83,6 +83,9 @@ function notices(panel) {
     return panel.children.filter(c => c.classList.contains('plot-status'));
 }
 
+/** What a strip draws: its body (the strip also holds its live region, which says the state: panel-surface.js paint). */
+const drawn = (el) => el._body.innerHTML;
+
 // --- renderCoverageNotice ------------------------------------------------
 
 test('a complete coverage renders no notice', () => {
@@ -98,9 +101,9 @@ test('a partial coverage renders one notice stating count and reason', () => {
     const [el] = notices(panel);
     assert.ok(el, 'a notice element was created');
     assert.match(el.getAttribute('data-summary'), /^3,412 of 75,000 cells shown/);
-    assert.match(el.innerHTML, /3,412 of 75,000 <span class="ps-unit">cells <\/span>shown/);
-    assert.match(el.innerHTML, /x-axis/);
-    assert.match(el.innerHTML, /points with no x value/);
+    assert.match(drawn(el), /3,412 of 75,000 <span class="ps-unit">cells <\/span>shown/);
+    assert.match(drawn(el), /x-axis/);
+    assert.match(drawn(el), /points with no x value/);
     assert.equal(el.dataset.reason, GAP.FILTERED);
 });
 
@@ -113,7 +116,7 @@ test('NO coverage renders the loud unreported badge, never silence', () => {
     const [el] = notices(panel);
     assert.ok(el, 'an undescribed panel still gets a notice');
     assert.ok(el.classList.contains('plot-status--unreported'));
-    assert.match(el.innerHTML, /not report/i);
+    assert.match(drawn(el), /not report/i);
 });
 
 test('re-rendering updates the same notice instead of stacking', () => {
@@ -136,7 +139,7 @@ test('reason text is HTML-escaped', () => {
     const { panel, host } = installDom();
     renderCoverageNotice(host, Coverage.missing(GAP.FAILED,
         '<img src=x onerror=alert(1)>', { source: 'obs.<b>', unit: 'cells' }), 'cells');
-    const html = notices(panel)[0].innerHTML;
+    const html = notices(panel)[0]._body.innerHTML;
     assert.ok(!html.includes('<img'), 'server/error text must not be injected as markup');
     assert.match(html, /&lt;img/);
 });
@@ -271,8 +274,8 @@ test('drawPlot on a complete coverage keeps its strip, saying only the count', a
     assert.deepEqual(calls[0].layout.annotations, [], 'a complete panel exports no caption');
     const [el] = notices(panel);
     assert.ok(el.classList.contains('plot-status--ok'));
-    assert.match(el.innerHTML, /<b class="ps-headline">10 cells<\/b>/);
-    assert.doesNotMatch(el.innerHTML, /ps-pop|details/, 'nothing to detail');
+    assert.match(drawn(el), /<b class="ps-headline">10 cells<\/b>/);
+    assert.doesNotMatch(drawn(el), /ps-pop|details/, 'nothing to detail');
 });
 
 test('the strip comes AFTER the plot, so the plot keeps its top edge', async () => {
@@ -306,7 +309,7 @@ test('a gap that names its entities lists every one in the breakdown: scrolling,
         source: 'STRING', count: 165, detail: 'gene<0>, gene<1>, and 163 more', names }] });
     renderCoverageNotice(host, cov, 'genes');
     const [el] = notices(panel);
-    const html = el.innerHTML;
+    const html = drawn(el);
     assert.equal((html.match(/<li>/g) || []).length, 165, 'all 165, not the first five');
     assert.ok(html.includes('<li>gene&lt;164&gt;</li>'), 'names are escaped');
     assert.match(html, /data-ps-copy="1">Copy 165</);
@@ -317,7 +320,7 @@ test('a gap that names its entities lists every one in the breakdown: scrolling,
     const { panel: p2, host: h2 } = installDom();
     renderCoverageNotice(h2, new Coverage({ shown: 1, total: 3, unit: 'genes', gaps: [{ reason: GAP.UNAVAILABLE,
         kind: 'unmapped', source: 'STRING', count: 2, detail: 'a, b', names: ['a', 'b'] }] }), 'genes');
-    const short = notices(p2)[0].innerHTML;
+    const short = notices(p2)[0]._body.innerHTML;
     assert.equal((short.match(/<li>/g) || []).length, 2);
     assert.doesNotMatch(short, /ps-names-find/);
 });

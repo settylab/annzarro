@@ -78,6 +78,7 @@ unasked and can be set to session-only (`site.storage.persistent_convenience: fa
 | `annzarro.subsetSize:<origin>\|<user>` | The chosen subset size, in session storage: kept for the tab (a reload keeps it), dropped at a fresh visit to the bare address | Choice |
 | `annzarro_session_style` | The plot look the visitor made the session default (the look of plots on Default), in session storage: kept for the tab (a reload keeps it), dropped at a fresh visit | Choice |
 | `annzarro.structure-search` | The regex and case switches of the Dataset information search | Choice |
+| `annzarro.linkConfirm` | The visitor's "Don't ask again in this browser" for a link opened from the address bar: the value `off`, in local storage, for this browser (not per tab, not per user, not on the server). A link with a view shows what it would load and asks first; with this set an ordinary link opens at once, and a very large link (above `ui.defaults.subset_threshold` cells and in large-plot mode or beyond the browser's memory) still asks. Absent unless the visitor ticked the box; a site can switch the question off for everyone with `ui.defaults.confirm_links: "off"` | Choice |
 | `annzarro:external-ok` | The visitor's "Always" or "Never" for each external service of the Gene Set panel | Choice (it stores a consent decision) |
 | `annzarro_autosave` (`ui.autosave.storage_key`) | The panel layout, dataset and focus, offered (or restored) at the next visit | Convenience |
 | `annzarro_last_sessions` | Earlier autosaved sessions (up to three), offered as last sessions | Convenience |
@@ -88,6 +89,7 @@ unasked and can be set to session-only (`site.storage.persistent_convenience: fa
 | `annzarro_memory_pending`, `annzarro_memory_margin` | A marker that a heavy action was under way and the memory margin learned from it for actions of about that size, so a tab that ran out of memory is not repeated; forgotten after a week, when an action that large succeeds, or with **Reset the margin** | Technical |
 
 "Close all panels" with its checkbox clears all of it, and the browser's own settings do too.
+The one choice that is about links, `annzarro.linkConfirm`, can also be undone on its own: **Open link…** has a box at its foot, "Ask before opening a link from the address bar", which mirrors the stored value; ticking it removes the key and the next link asks again.
 Session storage holds only the chosen subset size and the default plot look (and, on a site set to session-only, the
 convenience items); nothing is written to IndexedDB, Cache Storage or a service worker. The tab's
 own history entry holds a random id of the page that is not kept anywhere else, so that a reload of
