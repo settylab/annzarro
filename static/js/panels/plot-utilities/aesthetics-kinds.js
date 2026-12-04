@@ -38,6 +38,7 @@ const themed = (id, section, label, domId, extra = {}) => f(id, section, 'color'
  * @param {Object} c - the panel's configuration
  * @param {{cells?: number, largeAbove?: number, normalMax?: number, held?: ?string}} env
  */
+// export-unused-ok: unit-tested (draw-mode.test.mjs)
 export function drawModeHelp(c, env = {}) {
     const fp = (n) => (n >= 1e6 ? `${Number((n / 1e6).toFixed(1))}M` : Number(n).toLocaleString('en-US'));
     const L = fp(env.largeAbove), M = fp(env.normalMax), n = Number(env.cells) || 0;
