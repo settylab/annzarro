@@ -62,7 +62,7 @@ import { LEGEND_PROXY, LEGEND_POINTS, COLOUR_BAR, attachViewportTracking } from 
 import { drawPlot, drawPlaceholder, clearForDraw, fitToContainer, setStatusTag, resolveColorscale, Coverage, GAP } from '../../utils/panel-surface.js';
 import { colourKind, DEFAULT_MODEL } from '../../utils/memory-guard.js';
 import { probeForDraw, niceFloor, probeMessage } from '../../utils/alloc-probe.js';
-import { ledger, threeDAskAbove, noteLost } from '../../utils/memory-guard-ui.js';
+import { ledger, threeDAskAbove, noteLost, triedFor } from '../../utils/memory-guard-ui.js';
 import { releasePlot } from '../../utils/release-plot.js';
 import { classifyError, classifyFilterStats, compactCount, exactCount } from '../../utils/coverage.js';
 import { columnsParam } from '../../utils/column-param.js';
@@ -514,11 +514,13 @@ function keyBuffer(pre, n) {
  * @param {Object} settings
  * @param {Object} structure
  */
-function probeDraw(settings, structure, suggest = true, bytesPerPoint = null, held = false) {
+function probeDraw(settings, structure, suggest = true, bytesPerPoint = null, held = false, tried = false) {
   const n = (DataManager.getCells() || []).length;
   const threeD = !!settings.z;
   const L = threeD ? DEFAULT_MODEL.large3d : DEFAULT_MODEL.large;
   if (bytesPerPoint === null) bytesPerPoint = L.arrayBuffers;
+  // a plot the user chose to try: the modelled transient peak is skipped, and only the buffers the draw really fills are asked of the browser
+  if (tried) bytesPerPoint = 0;
   const credit = held ? L.heldPerPoint * n : 0;
   return probeForDraw({ n, log: !!(settings.color && settings.color.log) && colourKind(settings, structure) === 'numeric',
     bytesPerPoint, credit, threeD, suggestBytesPerPoint: L.arrayBuffers,
@@ -545,7 +547,9 @@ function probeOrRelease(plotContainer, settings, structure) {
   const old = ledger.get(plotContainer.__azPanelId);
   const live = !!(plotContainer._fullLayout && old && old.large);
   const L = settings.z ? DEFAULT_MODEL.large3d : DEFAULT_MODEL.large;
-  return probeDraw(settings, structure, true, live ? L.redrawBeside : L.arrayBuffers, live);
+  const n = (DataManager.getCells() || []).length;
+  const tried = !!plotContainer.__azPanelId && triedFor(plotContainer.__azPanelId, n, !!settings.z);
+  return probeDraw(settings, structure, true, live ? L.redrawBeside : L.arrayBuffers, live, tried);
 }
 
 
@@ -561,14 +565,21 @@ export function showProbeFailure(plotContainer, error, source = 'browser buffers
   // a plot of the open dataset stays; one of the dataset before a switch does not
   const live = showsThisDataset(plotContainer);
   const actions = [['subset-half', 'Half the cells'], ['subset', 'Subset…'], ['close-others', 'Close other plots']];
+  // the browser refused the buffers: that is an estimate-free answer for the modelled peak, and the user may try the real ones (amendment 1,
+  // changed 2026-12-04). A try that fails says what the browser said, and offers no second try of the same size.
+  const id = plotContainer.__azPanelId;
+  const tried = !!id && source === 'browser buffers' && Number(error.n) > 0 && triedFor(id, error.n, false);
+  if (source === 'browser buffers' && !tried) actions.push(['try-anyway', 'Try anyway']);
+  const reason = tried && error.cause && error.cause.message ? ` The browser said: ${error.cause.message}.` : '';
+  const text = `${error.message}${reason}`;
   if (live) {
     setStatusTag(plotContainer, 'memory', { text: `Not drawn: ${source}`, severity: 'warning',
-      title: error.message, pop: { text: error.message, actions } });
+      title: text, pop: { text, actions } });
     return;
   }
   setStatusTag(plotContainer, 'memory', null);
   drawPlaceholder(plotContainer, null, 'cells', { actions,
-    say: { severity: 'warning', headline: `Not drawn: not enough ${source}`, lines: [error.message] } });
+    say: { severity: 'warning', headline: `Not drawn: not enough ${source}`, lines: [text] } });
 }
 
 /**

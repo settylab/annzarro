@@ -11,7 +11,7 @@ import path from "node:path";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const js = p => pathToFileURL(path.resolve(__dirname, "../../../static/js", p)).href;
 const { tryPrompt } = await import(js("utils/try-anyway.js"));
-const { emptyPageWhy, TESTED_ON } = await import(js("utils/memory-guard.js"));
+const { emptyPageWhy, TESTED_MACHINE } = await import(js("utils/memory-guard.js"));
 
 const NOT_FIT = { fits: false, hopeless: false, why: "needs ~12 GB; 4 GB free with 2 plots open" };
 const HOPELESS = { fits: false, hopeless: true, doomed: true, binding: "buffers", why: "needs ~31 GB of browser buffers; this browser gives a page at most 16.6 GB", ceilings: null };
@@ -29,7 +29,7 @@ test("the lines of a 3D plot above the largest tested, with a record, a refusal 
   const record = { "3d": { ok: { n: 90000000, at: day }, ended: { n: 110000000, at: day } }, "2d": { ok: null, ended: null } };
   const p = tryPrompt({ n: 120000000, threeD: true, result: NOT_FIT, estimate: null, record, cap: 20000000, autosave: true, from: "refusal" });
   assert.deepEqual(p.lines, [
-    `The largest 3D plot tested had 95.6M cells (${TESTED_ON}); this one has 120M.`,
+    `Tested on this kind of machine up to 95.6M real cells and 300M synthetic points in 3D (${TESTED_MACHINE}); this plot has 120M.`,
     `This browser drew 90M cells in 3D on ${dayText}.`,
     `This browser's tab ended on ${dayText} while it tried 110M cells in 3D.`,
     "Memory estimate: it needs ~12 GB; 4 GB free with 2 plots open. The 3D figures are derived from the code, not measured.",
@@ -42,7 +42,7 @@ test("the lines of a 3D plot above the largest tested, with a record, a refusal 
 test("a hopeless check says what an empty page cannot hold; a plot that fits says the estimate is not measured", () => {
   const p = tryPrompt({ n: 250000000, result: HOPELESS, estimate: { seconds: 125, extrapolated: true }, autosave: false });
   assert.deepEqual(p.lines, [
-    `The largest plot tested had 200M cells (${TESTED_ON}); this one has 250M.`,
+    `Tested on this kind of machine up to 95.6M real cells and 400M synthetic points (${TESTED_MACHINE}); this plot has 250M.`,
     `Memory estimate: ${emptyPageWhy(HOPELESS, "250M points")}`,
     "Estimated time to draw: ~2 min. (extrapolated)",
     CLOSE,
@@ -60,7 +60,7 @@ test("no estimate at all, and a record that does not concern this size", () => {
   const record = { "2d": { ok: { n: 1000, at: day }, ended: { n: 400000000, at: day } }, "3d": { ok: null, ended: null } };
   const p = tryPrompt({ n: 300000000, result: null, estimate: null, record });
   assert.deepEqual(p.lines, [
-    `The largest plot tested had 200M cells (${TESTED_ON}); this one has 300M.`,
+    `Tested on this kind of machine up to 95.6M real cells and 400M synthetic points (${TESTED_MACHINE}); this plot has 300M.`,
     `This browser drew 1k cells on ${dayText}.`,
     "No memory estimate is available.",
     "No time estimate is available.",

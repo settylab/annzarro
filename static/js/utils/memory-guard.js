@@ -91,8 +91,12 @@ export function normalDrawSeconds(n, colour = 'none') {
     const m = NORMAL_DRAW_SECONDS;
     return colour === 'numeric' ? m.numericFixed + m.numericPerPoint * n : m.fixed + m.perPoint * n;
 }
-/** What the largest sizes above were tested on (said in the try-anyway prompt). */
-export const TESTED_ON = 'Chrome on an Apple M3 Max with 128 GB';
+/** The machine the sizes below were tested on, as the try-anyway prompt says it: one constant, to change in one place. */
+export const TESTED_MACHINE = 'Chrome, Apple M3 Max';
+/** The largest real data drawn on it, and the largest synthetic plots (breaking-point runs of 2026-12-04, guard off): 3D drew 300M points, 2D 400M. */
+export const LARGEST_TESTED_REAL_POINTS = 95624334;
+export const LARGEST_TESTED_SYNTHETIC_3D_POINTS = 300000000;
+export const LARGEST_TESTED_SYNTHETIC_POINTS = 400000000;
 /**
  * ArrayBuffer bytes one tab can hold in all, all plots together (GB), per
  * browser engine where ui.memory.buffers_gb is not set. The RAM budget

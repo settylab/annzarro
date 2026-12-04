@@ -145,22 +145,41 @@ def test_a_size_this_browser_drew_in_3d_is_not_asked_about(page, server):
     assert page.locator(ASK).count() == 0
 
 
-REFUSING = """() => { window.__annzarroAllocator = (type, length) => {
+def refusing(limit):
+    """An allocator that refuses a typed array of more than `limit` bytes, as a browser with a small array-buffer budget does."""
+    return """() => { window.__annzarroAllocator = (type, length) => {
     const T = {u8: Uint8Array, u16: Uint16Array, u32: Uint32Array, f32: Float32Array, f64: Float64Array}[type];
-    if (length * T.BYTES_PER_ELEMENT > 3600) throw new RangeError('Array buffer allocation failed');
-    return new T(length); }; }"""
+    if (length * T.BYTES_PER_ELEMENT > %d) throw new RangeError('Array buffer allocation failed');
+    return new T(length); }; }""" % limit
 
 
-def test_a_grant_never_skips_the_allocation_probe(page, server):
-    page.add_init_script(f"({REFUSING})()")
+def test_a_refused_probe_can_be_tried_and_the_draw_probes_only_the_buffers_it_really_fills(page, server):
+    """The probe asks for the draw's modelled peak (40 or 54 B a point): 200 points need a 6,000 byte block, which this browser refuses. The real
+    buffers (the key, X, Y, Z: at most 800 bytes) it gives: a tried draw asks for those only, and goes ahead."""
+    page.add_init_script(f"({refusing(3600)})()")
     page.goto(link(server, CELL_TYPE))
     page.wait_for_selector(f"{TILE} .coverage-placeholder [data-ps-action='try-anyway']", timeout=60000)
     page.click(f"{TILE} .coverage-placeholder [data-ps-action='try-anyway']")
     page.wait_for_selector(ASK, timeout=10000)
-    page.click(f"{ASK} button[data-action='try']")
-    page.wait_for_function("(t) => /This browser cannot hold 200 points/.test(document.querySelector(t + ' .coverage-placeholder')?.textContent || '')", arg=TILE, timeout=30000)
+    page.click(f"{ASK} button[data-action='try']:not([disabled])")
+    until(page, "(g) => { const gd = document.querySelector(g); return !!gd && !!gd._fullLayout && !!gd._fullLayout.scene && gd.data.some(t => t.type === 'scatter3d'); }", GD, timeout=60)
+    assert page.locator(f"{TILE} .coverage-placeholder").count() == 0
+
+
+def test_a_tried_draw_whose_real_buffers_the_browser_refuses_too_ends_in_the_graceful_placeholder(page, server):
+    page.add_init_script(f"({refusing(500)})()")
+    page.goto(link(server, CELL_TYPE))
+    page.wait_for_selector(f"{TILE} .coverage-placeholder [data-ps-action='try-anyway']", timeout=60000)
+    page.click(f"{TILE} .coverage-placeholder [data-ps-action='try-anyway']")
+    page.wait_for_selector(ASK, timeout=10000)
+    page.click(f"{ASK} button[data-action='try']:not([disabled])")
+    page.wait_for_function("(t) => /The browser said: Array buffer allocation failed/.test(document.querySelector(t + ' .coverage-placeholder')?.textContent || '')",
+                           arg=TILE, timeout=30000)
+    text = " ".join(page.inner_text(f"{TILE} .coverage-placeholder").split())
+    assert "This browser cannot hold 200 points" in text, text
     actions = [a.get_attribute("data-ps-action") for a in page.locator(f"{TILE} .coverage-placeholder [data-ps-action]").all()]
-    assert "try-anyway" not in actions, actions
+    assert "try-anyway" not in actions, "the same size is not tried twice"
+    assert page.evaluate("() => 1 + 1") == 2, "the tab is alive"
 
 
 @pytest.fixture(scope="module")
@@ -189,3 +208,30 @@ def test_the_link_card_under_a_memory_block_is_a_try_and_opening_it_grants_the_l
     page.click("#open-link-open")
     until(page, DRAWN, GD, timeout=60)
     assert page.locator(f"{TILE} .coverage-placeholder").count() == 0, "the load is granted: no second question"
+
+
+@pytest.fixture(scope="module")
+def plain_server(tmp_path_factory):
+    proc, root = _start(tmp_path_factory.mktemp("home"), 100)
+    yield root
+    proc.terminate()
+    proc.wait(10)
+
+
+def test_the_subset_dialog_prices_a_large_3d_plot_by_the_large_model_and_offers_every_size(page, plain_server):
+    """On the first 0.8.3 branch a 3D Cell Plot above the threshold was priced by the regular model (about 660 B a point: 6.6 GB at 10M, 197 GB at
+    300M), and the size buttons were greyed. It is priced by the large 3D model now (about 54 B a point), and a size the estimate rules out is a try."""
+    open_plot(page, plain_server, CELL_TYPE)
+    entry = page.evaluate("async (id) => { const g = await import('/static/js/utils/memory-guard-ui.js'); const e = g.ledger.get(id); return { large: e.large, threeD: e.threeD }; }", PID)
+    assert entry == {"large": True, "threeD": True}
+    # a computer of 16 GB: 10M and 100M cells in 3D fit by the large model (about 0.7 GB and 7 GB with the margin, as measured sizes go); by
+    # the regular model they were refused (6.6 GB of JS heap at 10M, against a 4 GB page)
+    verdicts = page.evaluate("""async () => { const { Config } = await import('/static/js/config.js'); const g = await import('/static/js/utils/memory-guard-ui.js');
+        Config.DEFAULTS.MEMORY = { total_gb: 16, margin: 0.2 };
+        return [1e7, 1e8].map(n => { const r = g.subsetCheck(n, 100); return [r.verdict, r.changed]; }); }""")
+    assert verdicts == [["ok", 1], ["ok", 1]], verdicts
+    page.click("#subset-button")
+    page.wait_for_selector("#subset-preset-all", state="visible")
+    assert not page.is_disabled("#subset-n-all")
+    assert page.evaluate("() => [...document.querySelectorAll('#subset-presets .subset-preset')].every(c => !c.disabled && c.getAttribute('aria-disabled') !== 'true')")
+    assert "no table filters or extra hover columns" in page.inner_text("#subset-modal")

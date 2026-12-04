@@ -2,7 +2,7 @@
  * The question before a plot nobody tested is drawn (design-next/large-3d-083-amendment-1.md 2): what was tested, what this browser
  * has drawn or lost, the memory and time estimates, and what happens if the tab ends. Pure: main.js shows it and acts on the answer.
  */
-import { LARGEST_TESTED_POINTS, LARGEST_TESTED_3D_POINTS, TESTED_ON, DEFAULT_MODEL, emptyPageWhy } from './memory-guard.js';
+import { LARGEST_TESTED_REAL_POINTS, LARGEST_TESTED_SYNTHETIC_3D_POINTS, LARGEST_TESTED_SYNTHETIC_POINTS, TESTED_MACHINE, DEFAULT_MODEL, emptyPageWhy } from './memory-guard.js';
 import { shortCount, formatSeconds } from './subset-presets.js';
 
 const fmt = (n) => Math.round(Number(n)).toLocaleString('en-US');
@@ -37,8 +37,11 @@ export function tryPrompt(o) {
     const title = normal ? `Try drawing ${fmt(n)} cells as a normal plot?` : `Try drawing ${fmt(n)} cells${in3d}?`;
     const lines = [];
     if (!normal) {
-        const tested = threeD ? LARGEST_TESTED_3D_POINTS : LARGEST_TESTED_POINTS;
-        if (n > tested) lines.push(`The largest ${threeD ? '3D plot' : 'plot'} tested had ${shortCount(tested)} cells (${TESTED_ON}); this one has ${shortCount(n)}.`);
+        if (n > LARGEST_TESTED_REAL_POINTS) {
+            const synthetic = threeD ? LARGEST_TESTED_SYNTHETIC_3D_POINTS : LARGEST_TESTED_SYNTHETIC_POINTS;
+            lines.push(`Tested on this kind of machine up to ${shortCount(LARGEST_TESTED_REAL_POINTS)} real cells and ${shortCount(synthetic)} synthetic points${in3d} `
+                + `(${TESTED_MACHINE}); this plot has ${shortCount(n)}.`);
+        }
         const r = record && record[dims];
         if (r && r.ok) lines.push(`This browser drew ${shortCount(r.ok.n)} cells${in3d} on ${day(r.ok.at)}.`);
         if (r && r.ended && r.ended.n <= n) lines.push(`This browser's tab ended on ${day(r.ended.at)} while it tried ${shortCount(r.ended.n)} cells${in3d}.`);

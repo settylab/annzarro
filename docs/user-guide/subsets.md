@@ -414,7 +414,7 @@ In large-plot mode:
   the same question; hover over it, or move to it with the keyboard, to read why. The question
   states what was tested, the memory and time estimates where there are any, and what happens if the
   browser closes the tab. A plot the memory estimate rules out has **Try anyway** too; a table does
-  not, and a size the browser itself refuses to allocate cannot be tried. A plot you tried is drawn
+  not. A size the browser refuses to allocate says so and can be tried too: the draw then asks the browser only for the buffers it really fills, and if it refuses those, the panel says what the browser answered. A plot you tried is drawn
   only on request again after a reload, and a tab that ended during a try does not draw it again
   by itself. Under a memory block the question before a load (**Load all**, **Open**, **Apply**) is
   a try: the button stays enabled, is never the main button and never has the focus.

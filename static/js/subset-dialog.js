@@ -49,6 +49,7 @@ const SubsetControl = (function() {
     let _nTotal = 0;           // cells in the dataset
     let _eligible = 0;         // cells passing the filter (the last preview's)
     let _previewBlocked = false;   // the preview says the spec cannot be applied
+    let _probeTried = 0;           // the size the browser refused to allocate and the user is about to try
     let _memoryBlocked = false;    // the browser memory guard says it does not fit
 
     /**
@@ -444,7 +445,7 @@ const SubsetControl = (function() {
             const pressed = on && !all && n === size;
             const mem = size > fitsUpTo ? _memoryWhy(size, threshold) : null;
             html += `<button type="button" class="subset-preset${est.large ? ' sp-large' : ''}${est.overCeiling && !mem ? ' sp-over' : ''}${mem ? ' sp-memory' : ''}"
-                data-n="${size}" aria-pressed="${pressed}"${mem ? ' aria-disabled="true" disabled' : ''}
+                data-n="${size}" aria-pressed="${pressed}"
                 title="${escapeHtml(mem ? mem.title : `${fmt(size)} cells, part 1 of ${fmt(parts)}`)}">
                 <span class="sp-n">${shortCount(size)}</span>${_timeHtml(est)}
                 <span class="sp-parts">${parts >= 10000 ? shortCount(parts) : fmt(parts)} parts</span>${mem ? mem.chip : (est.overCeiling ? OVER_CEILING : '')}</button>`;
@@ -458,7 +459,7 @@ const SubsetControl = (function() {
         allChip.classList.toggle('sp-over', estAll.overCeiling && !memAll);
         allChip.classList.toggle('sp-memory', !!memAll);
         allChip.title = memAll ? memAll.title : 'Every cell passing the filter (one part)';
-        q('subset-n-all').disabled = !!memAll && !all;
+        q('subset-n-all').disabled = false;       // a size the estimate rules out is a try, not a refusal (amendment 1)
         for (const old of allChip.querySelectorAll('.sp-warn, .sp-mem')) old.remove();
         if (memAll) allChip.insertAdjacentHTML('beforeend', memAll.chip);
         else if (estAll.overCeiling) allChip.insertAdjacentHTML('beforeend', OVER_CEILING);
@@ -863,14 +864,20 @@ const SubsetControl = (function() {
         }
         // the RAM budget fits it; does the browser give the buffers? (utils/alloc-probe.js)
         const probed = subsetProbe(cells, _threshold());
-        if (!probed.ok) {
+        if (!probed.ok && _probeTried !== cells) {
+            // the browser refused the buffers the plots would need at their modelled peak: say so, and let a second Apply try it (the draw
+            // then probes only the buffers it really fills, and ends in its own message if the browser refuses those too)
+            _probeTried = cells;
             const line = _el.querySelector('#subset-memory');
             if (line) {
-                line.textContent = `${fmt(cells)} cells: ${probed.why}. Pick a smaller size.`;
+                line.textContent = `${fmt(cells)} cells: ${probed.why}. Apply again to try it, or pick a smaller size.`;
                 line.classList.add('subset-memory--short');
             }
+            _el.querySelector('#subset-apply').textContent = `Try ${fmt(cells)} cells`;
             return;
         }
+        if (!probed.ok) grantLoad(cells);
+        _probeTried = 0;
         _modal.hide();
         await _request(spec, cells);
     }

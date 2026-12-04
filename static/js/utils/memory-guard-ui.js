@@ -316,8 +316,9 @@ export function tableCheck({ id, kind, n }) {
 export function refusalPanel({ result, kind, n, checkAt, anyway, cap = Infinity, tryAnyway = false }) {
     const p = _refusalPanel({ result, kind, n, checkAt, anyway, cap });
     // a Cell Plot the estimate rules out (`doomed`) can still be tried, through the question (try-anyway.js); a table or a Gene Plot lives on
-    // the JS heap, whose overrun ends the tab with no catchable error, and a size the browser refuses to allocate cannot be tried at all
-    if (tryAnyway && kind === 'cell-plot' && result.doomed && result.binding !== 'alloc') p.actions.push(['try-anyway', 'Try anyway']);
+    // the JS heap, whose overrun ends the tab with no catchable error. A size the browser refused to allocate in the check (`alloc`) can be
+    // tried too: the draw then probes only the buffers it really fills, and ends in its own message if the browser refuses those
+    if (tryAnyway && kind === 'cell-plot' && (result.doomed || result.binding === 'alloc')) p.actions.push(['try-anyway', 'Try anyway']);
     // refused only for what a crash taught: say so, and offer to forget it
     if (result.learned) {
         p.why = `${p.why} ${learnedNote(result.learned)}`;

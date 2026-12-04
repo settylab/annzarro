@@ -1598,7 +1598,7 @@ async function memoryGate(plotContainer, settings, id, isGenePlot, n) {
         + 'Draw it anyway, or show fewer cells first.' };
     refusal.actions = [...(p.normal ? [['draw-large', 'Use large-plot mode']] : []), ...refusalActions(isGenePlot)];
     refusal.risk = DRAW_ANYWAY_RISK;
-  } else if (result.verdict === 'block' && !override && !(granted && result.binding !== 'alloc')) {
+  } else if (result.verdict === 'block' && !override && !granted) {
     // in the panel one line of numbers (the buttons are the advice); the whole sentence in the tooltip
     const panel = refusalPanel({ result, kind: p.kind, n, anyway: 'Draw anyway',
       checkAt: m => { const lg = !isGenePlot && drawPath(settings, m).large; return drawCheck({ ...p, n: m, large: lg, normal: !isGenePlot && !lg && m > largePlotPoints(), translucent: translucent3d(settings, isGenePlot, m, lg) }); },

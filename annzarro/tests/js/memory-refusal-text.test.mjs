@@ -92,7 +92,10 @@ test('tryAnyway: a doomed Cell Plot gets Try anyway last and no risk; tables, Ge
         const p = refusalPanel({ result: hopeless, kind, n: 60_000_000, checkAt: fits, anyway: 'Load anyway', tryAnyway: true });
         assert.ok(!actionNames(p).includes('try-anyway'), kind);
     }
-    // the allocation probe said no: a try would repeat the same failure
+    // the allocation probe said no (of the modelled peak): a Cell Plot can be tried, and the draw then probes only the buffers it really fills
     const alloc = refusalPanel({ result: { ...hopeless, binding: 'alloc' }, kind: 'cell-plot', n: 95_624_334, checkAt: fits, anyway: 'Draw anyway', tryAnyway: true });
-    assert.ok(!actionNames(alloc).includes('try-anyway'));
+    assert.equal(actionNames(alloc).at(-1), 'try-anyway');
+    // a table is heap-bound whatever the probe says
+    const table = refusalPanel({ result: { ...hopeless, binding: 'alloc' }, kind: 'cell-table', n: 95_624_334, checkAt: fits, anyway: 'Load anyway', tryAnyway: true });
+    assert.ok(!actionNames(table).includes('try-anyway'));
 });
