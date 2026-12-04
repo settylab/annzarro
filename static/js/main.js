@@ -74,7 +74,7 @@ import { createHistoryPolicy, diffViews, layoutStep, viewMismatch, unrecordedCha
 import { installWheelHandover } from './utils/wheel-handover.js';
 import { installDatasetHeaderFit } from './utils/header-fit.js';
 import { datasetLabel, truncateDatasetLabel } from './utils/dataset-label.js';
-import { parseLinkText, LINK_MESSAGES, portableLink, recentsNamed } from './utils/portable-link.js';
+import { parseLinkText, LINK_MESSAGES, portableLink, recentsNamed, linkPanels } from './utils/portable-link.js';
 import { createOpenLinkDialog } from './utils/open-link.js';
 import { pasteSettings, matchRules, resolveDataset, resolveDatasetPath, isTextTarget, storeBase } from './utils/paste-focus.js';
 import { mountThemeToggle } from './utils/theme-toggle.js';
@@ -646,14 +646,16 @@ const App = (function() {
         const saved = view && view.annzarro ? `saved with AnnZarro ${view.annzarro}` : null;
         const from = parsed.host && parsed.host !== window.location.host ? `from ${parsed.host}` : null;
         const name = (view && view.store && view.store.name) || storeName(target);
-        const line = [name, `${tiles} panel${tiles === 1 ? '' : 's'}`, saved, from].filter(Boolean).join(' \u00b7 ');
+        const closed = linkPanels(view).filter(p => p.config._closed).length;
+        const line = [name, `${tiles} open, ${closed} closed`, saved, from].filter(Boolean).join(' \u00b7 ');
         const desktop = document.documentElement.hasAttribute('data-desktop');
         const here = desktop ? 'this computer' : 'this server';
         return {
             ok: true,
             line,
             where: located.path ? `On ${here}.` : `Not on ${here}: you will choose a dataset.`,
-            handle: { datasetPath: target, view, host: parsed.host, tiles }
+            handle: { datasetPath: target, view, host: parsed.host, tiles },
+            details: (host, actions) => _fillLinkCard(host, { datasetPath: target, view, host: parsed.host, name }, actions)
         };
     }
 
@@ -690,6 +692,55 @@ const App = (function() {
         const extra = tooMany ? ` It has ${tiles} panels, so they are listed closed; reopen the ones you want.` : '';
         _showNotification('Link opened', `${from} Back returns to the view you had.${extra}`, 'info');
         _syncUrlSoon();
+    }
+
+    /**
+     * The card of a link, the one a panel set shows in the Load dialog, drawn from the link's view: the dataset and whether it is here
+     * (the same status and badges as a panel set's), the panels as the loader's icon strip (a click lists them) and where it came from;
+     * the dialog's footer Open is the one action. A link has no name, date or owner: those lines are left out. @private
+     */
+    async function _fillLinkCard(host, { datasetPath, view, host: from, name }) {
+        const panels = linkPanels(view);
+        const status = await _panelSetStatus({ dataset: datasetPath, datasetName: name, view }).catch(() => null);
+        host.replaceChildren();
+        const header = document.createElement('div');
+        header.className = 'session-card-header';
+        const title = document.createElement('h5');
+        title.className = 'session-card-title';
+        title.textContent = name || 'Link';
+        header.appendChild(title);
+        const dataset = document.createElement('div');
+        dataset.className = 'session-card-dataset';
+        const label = document.createElement('span');
+        label.className = 'session-card-subtitle';
+        // the name once when the path is only the name (a.zarr, a.zarr)
+        label.textContent = datasetPath === name ? '' : datasetPath;
+        label.hidden = datasetPath === name;
+        const badge = createDatasetBadge();
+        const styleBadge = createStyleBadge();
+        dataset.append(label, badge.el, styleBadge.el);
+        header.appendChild(dataset);
+        host.appendChild(header);
+        const strip = document.createElement('button');
+        strip.type = 'button';
+        strip.className = 'session-card-preview';
+        host.appendChild(strip);
+        const shown = panels.filter(p => !p.config._closed);
+        if (panels.length) {
+            strip.replaceChildren(panelIconStrip(panels, { max: 7 }));
+            armSetPanels(strip, { panels, label: 'this link', dataset: datasetPath });
+        } else {
+            strip.innerHTML = '<div class="panel-preview-empty">No panels</div>';
+            disarmSetPanels(strip);
+        }
+        const meta = document.createElement('div');
+        meta.className = 'session-card-date small text-muted';
+        meta.textContent = [`${shown.length} open, ${panels.length - shown.length} closed`,
+            view && view.annzarro ? `saved with AnnZarro ${view.annzarro}` : null,
+            from ? `from ${from}` : null].filter(Boolean).join(' \u00b7 ');
+        host.appendChild(meta);
+        badge.update(status);
+        styleBadge.update(status);
     }
 
     /** A pasted panel set: the Load Panel Set dialog in its upload view, with the set's own card (as for an uploaded file). @private */

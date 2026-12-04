@@ -1895,6 +1895,10 @@ button.dtsb-button.dtsb-clear:hover {
     border-color: var(--az-faint);
 }
 
+/* The card of a link in Open link… (main.js _fillLinkCard): a panel set's card, still in a dialog */
+.open-link-card { margin-top: 0.5rem; }
+.open-link-card:hover { transform: none; box-shadow: 0 2px 4px rgba(0,0,0,0.05); border-color: var(--az-border); }
+
 .session-card.selected {
     border-color: var(--az-link-alt);
     box-shadow: 0 0 0 2px rgba(13, 110, 253, 0.25);
