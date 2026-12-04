@@ -70,7 +70,7 @@ show the dialog. On a large dataset the steps are the same.
 
    Sizes above the large-plot limit (1,000,000 points by default, set by the server) come after a
    dashed line that says so: large-plot mode draws them faster, with hover and click but without
-   table filters or extra hover columns ([Very large datasets](#very-large-datasets)). A size above 150 million points says
+   table filters or extra hover columns ([Very large datasets](#very-large-datasets)). A size above 200 million points says
    **may exceed browser memory** and is never chosen for you (the sizes measured are in
    {ref}`browser-memory-uimemory`). There is no fixed ceiling: a large plot asks the browser for its buffers
    first, and when it cannot hold them the panel offers a subset instead of drawing. For any other size, type it in **Cells**, here `3000`; the

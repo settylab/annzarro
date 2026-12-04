@@ -98,15 +98,18 @@ test('panel cost: large-plot mode keeps almost nothing on the heap, its points o
     assert.ok(Math.abs(huge.resident.off - 14.6 * GB) < 0.1 * GB, formatGB(huge.resident.off));
     assert.equal(big.resident.contexts, CONTEXTS_PER_PLOT);
     const reg = panelCost({ kind: 'cell-plot', n: 5e6, colour: 'numeric' });
-    // 3.36 GB measured at 5M by gene (run maximum, with the app's 0.17 GB)
-    assert.ok(Math.abs(reg.peak.heap + DEFAULT_MODEL.app.heap - 3.36 * GB) < 0.05 * GB, formatGB(reg.peak.heap));
+    // G4 (2026-12-04, 95.6M store): the heap slope of a gene colour is 660 B/pt at its peak, 3.3 GB at 5M (and the run maximum with the app's
+    // 0.17 GB was 3.36 GB, which the model's 3.3 + 0.17 stays above)
+    assert.ok(Math.abs(reg.peak.heap - 3.3 * GB) < 0.02 * GB, formatGB(reg.peak.heap));
+    assert.ok(reg.peak.heap + DEFAULT_MODEL.app.heap >= 3.36 * GB - 0.2 * GB);
     // cost grows with points, and with colour
     for (const kind of ['cell-plot', 'gene-plot']) {
         assert.ok(panelCost({ kind, n: 2e6 }).peak.heap > panelCost({ kind, n: 1e6 }).peak.heap);
     }
     const n = 1e6;
     const h = c => panelCost({ kind: 'cell-plot', n, colour: c }).peak.heap;
-    assert.ok(h('numeric') > h('categorical') && h('categorical') > h('none'));
+    // G4 (2026-12-04): a gene colour is the heaviest, an uncoloured plot next (530 B/pt), a categorical colour the lightest (140)
+    assert.ok(h('numeric') > h('none') && h('none') > h('categorical'));
     assert.ok(panelCost({ kind: 'cell-plot', n, threeD: true }).peak.heap > h('numeric'));
     // peak never below resident
     for (const p of [{ kind: 'cell-plot', n, large: true }, { kind: 'cell-plot', n }, { kind: 'cell-table', n }]) {
@@ -259,7 +262,10 @@ test('a subset change redraws every Cell Plot and cell table at once; gene panel
     const two = predictSubsetChange(1e6, panels.slice(0, 2), threshold);
     const all = predictSubsetChange(1e6, panels, threshold);
     assert.equal(all.changed, 3);
-    assert.ok(two.peak.heap > 1.5 * one.peak.heap);
+    // the panels' peaks add up exactly (a categorical colour is the light one now: G4, 140 B/pt against 660)
+    const second = predictSubsetChange(1e6, panels.slice(1, 2), threshold);
+    assert.ok(Math.abs(two.peak.heap - (one.peak.heap + second.peak.heap)) < 1);
+    assert.ok(two.peak.heap > one.peak.heap);
     // peak: old and new of every changed panel; after: the new ones and the gene plot as it was
     const gene = panelCost(panels[2]).resident.heap;
     const expectAfter = panelCost({ ...panels[0], n: 1e6 }).resident.heap + panelCost({ ...panels[1], n: 1e6 }).resident.heap

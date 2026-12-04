@@ -163,9 +163,12 @@ export const DEFAULT_MODEL = {
     app: { heap: 0.17 * GB, off: 0.04 * GB },
     panelFixed: { heap: 5 * MB, off: 1 * MB },
     regular: {
-        numeric: { resident: 560, peak: 640, provisional: ['resident'] },
-        categorical: { resident: 360, peak: 420, provisional: ['resident', 'peak'] },
-        none: { resident: 260, peak: 300, provisional: ['resident', 'peak'] },
+        // G4, 2026-12-04, 95.6M store at 77c93f86 (plan-083.md): peak = the heap slope after the draw, 1M to 5M, x 1.14, rounded; resident is
+        // the same ratio to the peak as the measured slope (numeric 575/660, categorical 120/140, none 460/530). Plain arrays hold the
+        // categorical colour as references, so it is the lightest.
+        numeric: { resident: 575, peak: 660, provisional: ['resident'] },
+        categorical: { resident: 120, peak: 140, provisional: ['resident', 'peak'] },
+        none: { resident: 460, peak: 530, provisional: ['resident', 'peak'] },
         off: 160, gpu: 56,
         // a 3D plot (scatter3d) at or below the large-plot threshold, as a factor on the 2D costs, by colour. none: measured 2026-12-04
         // at 77c93f86 on the 95.6M store (1M, 2M, 5M points, no colour: 0.31, 0.62, 1.36 GB of heap after the draw; the 2D model at
@@ -205,7 +208,9 @@ export const DEFAULT_MODEL = {
          * two are different quantities (renderer RSS, tab ArrayBuffer limit)
          * and no code adds them.
          */
-        arrayBuffers: 73 + 8,
+        // G6, 2026-12-04 at 77c93f86 (plan-083.md): measured 40 B/pt at the peak, down from the 73 + 8 of 0.6.0 (the fork holds no copy of
+        // the positions any more); the comment above is the 0.6.0 derivation, kept for the method.
+        arrayBuffers: 40,
         /**
          * ArrayBuffer bytes per point a redraw adds while the plot it
          * replaces is still held: the build buffers (key, X, Y: 10) and the
@@ -230,7 +235,8 @@ export const DEFAULT_MODEL = {
          * Also the credit a redraw beside the old plot counts on
          * (large-plot.js probeDraw).
          */
-        heldPerPoint: 88
+        // G6: 34 B/pt held, down from 88 (same reason as arrayBuffers).
+        heldPerPoint: 34
     },
     /**
      * A large 3D plot (scatter3d on the fork's typed path, design-next/large-3d-083.md 5). ALL PROVISIONAL, derived from the code and

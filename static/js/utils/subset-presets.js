@@ -36,10 +36,11 @@ export const DEFAULT_LARGE_PLOT_POINTS = 1000000;
 /**
  * Above this many points a plot may not fit in the browser tab at all. The
  * paper's laptop benchmark drew 175M points in large-plot mode and ran out
- * of V8 memory (OOM) at 182M with a 4.40 GB heap; 150M leaves a margin.
+ * of V8 memory (OOM) at 182M with a 4.40 GB heap; G6 (2026-12-04) measured the large path's buffers lower, and the largest
+ * size drawn in tests is LARGEST_TESTED_POINTS (200M, utils/memory-guard.js), which this ceiling is capped at.
  * Sizes above it are offered with a warning and never chosen by default.
  */
-export const BROWSER_POINT_CEILING = 150000000;
+export const BROWSER_POINT_CEILING = 200000000;
 
 /**
  * Defaults from the AnnZarro paper's clean laptop benchmark

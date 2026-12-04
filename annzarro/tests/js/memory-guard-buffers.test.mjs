@@ -203,7 +203,8 @@ test('six plots of 100k cells, 128 GB: every cell is refused for the buffers, an
 });
 
 test('a second large plot of every cell: the new-plot and draw checks count the first one', () => {
-    Config.DEFAULTS.MEMORY = { host_memory_bytes: 128 * GB, margin: 0.2, buffers_gb: 12 };
+    // buffers_gb 7: one plot of every cell (34 B held, 40 at its peak: G6) fits, a second beside it (3.3 + 3.8 x 1.2 GB) does not
+    Config.DEFAULTS.MEMORY = { host_memory_bytes: 128 * GB, margin: 0.2, buffers_gb: 7 };
     for (const e of ui.ledger.panels()) ui.ledger.remove(e.id);
     assert.equal(ui.drawCheck({ id: 'a', kind: 'cell-plot', n: N, large: true }).fits, true);
     ui.ledger.commit('a', { kind: 'cell-plot', n: N, large: true, colour: 'numeric' });
@@ -268,7 +269,7 @@ test('the allocation probe refuses what the browser does not give, and only that
         const refused = ui.newPanelCheck('cell-plot', { n: N, large: true });
         assert.equal(refused.fits, false);
         assert.equal(refused.binding, 'alloc');
-        assert.match(refused.why, /cannot allocate the ~8\.4 GB the new plot needs/);
+        assert.match(refused.why, /cannot allocate the ~3\.8 GB the new plot needs/);
         // a small plot is not probed
         assert.equal(ui.newPanelCheck('cell-plot', { n: 100000 }).fits, true);
     } finally {
@@ -281,15 +282,16 @@ test('the allocation probe refuses what the browser does not give, and only that
 test('a refusal only the crash margin makes says so and offers to reset it; a small plot is not held to it', () => {
     Config.DEFAULTS.MEMORY = { host_memory_bytes: 128 * GB, margin: 0.2 };
     for (const e of ui.ledger.panels()) ui.ledger.remove(e.id);
-    // four crashes drawing every cell: margin 0.2 + 1
-    for (let i = 0; i < 4; i++) m.learnFromCrash(localStorage, { n: N });
+    // four crashes drawing 200M cells (the largest size tested; 40 B a point of buffers, G6): margin 0.2 + 1
+    const BIG = 200e6;
+    for (let i = 0; i < 4; i++) m.learnFromCrash(localStorage, { n: BIG });
     try {
-        const r = ui.drawCheck({ id: 'a', kind: 'cell-plot', n: N, large: true });
+        const r = ui.drawCheck({ id: 'a', kind: 'cell-plot', n: BIG, large: true });
         assert.equal(r.fits, false);
-        assert.equal(r.binding, 'buffers');          // 7.7 GB x 2.2 > 16.6 GB
-        assert.ok(r.learned && r.learned.n === N, JSON.stringify(r.learned));
+        assert.equal(r.binding, 'buffers');          // 8 GB x 2.2 > 16.6 GB
+        assert.ok(r.learned && r.learned.n === BIG, JSON.stringify(r.learned));
         assert.match(ui.refusalText(r, 'Close a plot.'), /tab ended on .*, AnnZarro keeps an extra margin for this size\. Reset it/);
-        const panel = ui.refusalPanel({ result: r, kind: 'cell-plot', n: N, checkAt: () => ({ fits: false }), anyway: 'Draw anyway' });
+        const panel = ui.refusalPanel({ result: r, kind: 'cell-plot', n: BIG, checkAt: () => ({ fits: false }), anyway: 'Draw anyway' });
         assert.deepEqual(panel.actions[0], ['memory-reset', 'Reset the margin']);
         assert.match(panel.why, /extra margin/);
         // the operator's case: a fresh page, nothing open, 100,000 cells
@@ -299,7 +301,7 @@ test('a refusal only the crash margin makes says so and offers to reset it; a sm
         // reset: drawn again without it
         ui.resetLearned();
         assert.equal(ui.learned(), null);
-        assert.equal(ui.drawCheck({ id: 'a', kind: 'cell-plot', n: N, large: true }).fits, true);
+        assert.equal(ui.drawCheck({ id: 'a', kind: 'cell-plot', n: BIG, large: true }).fits, true);
     } finally {
         m.forgetLearned(localStorage);
         Config.DEFAULTS.MEMORY = {};
