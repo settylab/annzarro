@@ -52,8 +52,10 @@ def _store(tmp_path):
     odd = root["obsm"].create_group("X_odd")
     odd.attrs.update({"encoding-type": "awkward-array"})
     odd.create_array("x", data=np.ones(N_OBS))
-    # visiumHD 'Nucleus': a group with no encoding-type and a single child.
-    root["obs"].create_group("Nucleus").create_array("Cell area ratio", data=np.ones(N_OBS))
+    # a group with no encoding-type that cannot be columns (its one child has one value too many, so it is not a column of
+    # the table): the visiumHD 'Nucleus' layout, whose child is as long as the table, is read as the column
+    # 'Nucleus/Cell area ratio' (test_unencoded_group_columns.py), so the unreadable example is this near miss
+    root["obs"].create_group("Nucleus").create_array("Cell area ratio", data=np.ones(N_OBS + 1))
     zarr.consolidate_metadata(path)
     return path
 

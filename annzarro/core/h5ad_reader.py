@@ -21,6 +21,7 @@ import numpy as np
 import scipy.sparse as sp
 from .caching import CacheSettings, DatasetCache, cached_method
 from . import categories as category_rules
+from . import nested_columns
 from . import read_guard
 from .zarr_reader import MissingKeyError, StoreReadError, UnsupportedEncodingError, densify
 
@@ -95,6 +96,19 @@ def _length(obj) -> int:
                 return int(obj[child].shape[0])
         raise ValueError("cannot take the length of the %r group (no values or codes)" % obj.name)
     return int(obj.shape[0])
+
+
+def _table_length(obj) -> Optional[int]:
+    """Rows of the obs/var table a column belongs to (the length of its index), or None."""
+    parent = obj.parent
+    index = parent.get(_index_name(parent)) if isinstance(parent, h5py.Group) else None
+    if isinstance(index, h5py.Dataset):
+        return int(index.shape[0])
+    if isinstance(index, h5py.Group):
+        for child in ("codes", "values"):
+            if child in index:
+                return int(index[child].shape[0])
+    return None
 
 
 def _check_range(indices: np.ndarray, size: int, axis_name: str):
@@ -339,8 +353,12 @@ def _column(f: h5py.File, obj, indices=None) -> Tuple[np.ndarray, Optional[list]
             return values, None
         if "0" in obj:  # an array wrapped in a group (pre-0.7 obsm dataframes)
             return _values(obj["0"], indices), None
+        why = ""
+        length = _table_length(obj) if nested_columns.is_unencoded_group(obj) else None
+        if length is not None:
+            why = ": " + (nested_columns.unreadable_reason(obj, length) or nested_columns.children_hint(obj.name.split("/")[-1], obj))
         raise UnsupportedEncodingError(f"Unsupported AnnData encoding '{enc}' at {obj.name} "
-                                       f"(children: {list(obj.keys())})")
+                                       f"(children: {list(obj.keys())}){why}")
     ref = obj.attrs.get("categories")
     if isinstance(ref, h5py.Reference):
         codes, categories = _coded(obj, f[ref], indices)
@@ -474,7 +492,11 @@ class h5adReader(CacheSettings):
 
     def _obs_var_columns(self, file: h5py.File, obj_name: str) -> List[str]:
         # anndata 0.7 kept categoricals' categories in a '__categories' group
-        return [c for c in file[obj_name].keys() if c != "__categories"]
+        group = file[obj_name]
+        names = [c for c in group.keys() if c != "__categories"]
+        length = self._index_length(file, obj_name)
+        # a group of 1-D arrays with no encoding is a nested table: its children are the columns (core/nested_columns.py)
+        return nested_columns.expand(group, names, length, skip=(_index_name(group),)) if length else names
 
     def _get_obs_var_columns_metadata(self, file: h5py.File, obj_name: str) -> dict:
         """
@@ -499,6 +521,11 @@ class h5adReader(CacheSettings):
                     col_type = enc
                 else:
                     col_type = "other"
+                    if nested_columns.is_unencoded_group(obj):
+                        length = self._index_length(file, obj_name)
+                        reason = nested_columns.unreadable_reason(obj, length)
+                        if reason:
+                            obj_columns_info[col] = {"type": col_type, "reason": "cannot be read: " + reason}
             elif isinstance(obj.attrs.get("categories"), h5py.Reference) or enc == "categorical":
                 col_type = "categorical"
                 ref = obj.attrs.get("categories")
@@ -506,7 +533,7 @@ class h5adReader(CacheSettings):
                     n_categories = int(file[ref].shape[0])
             else:
                 col_type = str(obj.dtype)
-            obj_columns_info[col] = {"type": col_type}
+            obj_columns_info.setdefault(col, {"type": col_type})
             if n_categories is not None:
                 # from the dataset's shape, not its contents (core/categories.py)
                 obj_columns_info[col]["n_categories"] = n_categories

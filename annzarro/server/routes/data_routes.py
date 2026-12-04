@@ -528,8 +528,11 @@ def _check_request(dataset_path, reader, slot, key=None, rows=None, cols=None, c
         known = metadata.get(f"{slot}_columns")
         missing = [c for c in columns if known is not None and c not in known]
         if missing:
+            # a group of columns asked for by its own name (an old link): say which names the dataset has
+            hints = [", ".join(k for k in known if k.startswith(c + "/"))[:200] for c in missing]
+            hint = "".join(f" '{c}' is a table of columns here: ask for {h}." for c, h in zip(missing, hints) if h)
             raise DataRequestError(404, "key_not_found",
-                                   f"No {slot} column {', '.join(repr(c) for c in missing)} in this dataset.")
+                                   f"No {slot} column {', '.join(repr(c) for c in missing)} in this dataset.{hint}")
     shape = metadata.get("shape") or ()
     lengths = {"obs": shape[0] if len(shape) > 0 else None,
                "var": shape[1] if len(shape) > 1 else None}
