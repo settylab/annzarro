@@ -447,6 +447,7 @@ STORAGE_KEYS = {
     "annzarro.pins:": "static/js/utils/dataset-pins.js",
     "annzarro.listings:": "static/js/utils/dataset-listing-cache.js",
     "annzarro.subsetSize:": "static/js/utils/subset-carry.js",
+    "annzarro.linkConfirm": "static/js/utils/link-confirm.js",
     "annzarro_memory_pending": "static/js/utils/memory-guard.js",
     "annzarro_memory_margin": "static/js/utils/memory-guard.js",
     "annzarro:external-ok": "static/js/panels/gene-set-utilities/consent.js",
@@ -460,7 +461,8 @@ STORAGE_USERS = {"static/js/theme-init.js", "static/js/session-manager.js", "sta
                  "static/js/panels/gene-set.js", "static/js/utils/memory-guard-ui.js", "static/js/utils/theme.js",
                  "static/js/utils/site-storage.js", "static/js/utils/convenience-storage.js",
                  "static/js/utils/memory-guard.js", "static/js/panels/gene-set-utilities/consent.js",
-                 "static/js/utils/structure-search.js", "static/js/utils/session-style.js"}
+                 "static/js/utils/structure-search.js", "static/js/utils/session-style.js",
+                 "static/js/utils/link-confirm.js"}
 
 
 def js_files():
