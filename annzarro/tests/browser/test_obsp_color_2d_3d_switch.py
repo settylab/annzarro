@@ -1,6 +1,6 @@
 """Colouring by an obsp row keeps every cell's own colour across a switch between 2D and 3D.
 
-The fixture's obsp matrix ``idx`` is dense in every row: the value of cell j is j + 1, whichever cell is focused, so each
+The fixture's obsp matrix ``idx`` is dense in every row: the value of cell j is ``_value(j)`` (a shuffle of 1..N), whichever cell is focused, so each
 drawn point's colour is known from its name alone. The plot is coloured by the row, then switched to 3D (a Z column
 chosen, then X, Y and Z changed) and back; at every step each point of the plot (the trace's ``customdata`` is the
 cell name) must carry its own value in ``marker.color``. A colour by an obs column and by a gene go through the same
@@ -35,6 +35,11 @@ TILE = '.tile[data-tile-id="cell-plot-S"]'
 UMAP = {"type": "obsm", "key": "X_umap"}
 
 
+def _value(j):
+    """Cell j's value: a permutation of 1..N that is not sorted, so a plot ordered by colour draws the cells out of index order."""
+    return (j * 37) % N + 1
+
+
 @pytest.fixture(scope="module")
 def server(tmp_path_factory):
     data = tmp_path_factory.mktemp("data")
@@ -42,7 +47,7 @@ def server(tmp_path_factory):
     shutil.copytree(os.path.join(DATA_DIR, "fixture_small.zarr"), store)
     root = zarr_compat.open_group(str(store), mode="r+")
     obsp = root["obsp"] if "obsp" in root else root.create_group("obsp")
-    row = np.arange(1, N + 1, dtype=np.float32)
+    row = np.array([_value(j) for j in range(N)], dtype=np.float32)
     _sparse(obsp, "idx", sp.csr_matrix(np.tile(row, (N, 1))), "csr")
     zarr_compat.consolidate(str(store))
     proc, url = _start(tmp_path_factory.mktemp("home"), 5_000_000, data_dir=str(data))
@@ -93,7 +98,7 @@ def _state(page):
 
 
 def _expected(name):
-    return int(name.split("_")[1]) + 1                  # cell_0007 -> 8
+    return _value(int(name.split("_")[1]))
 
 
 def _assert_obsp_colours(page, three):
