@@ -1666,8 +1666,14 @@ const PanelManager = (function() {
     }
 
     // Public API
+    /** The welcome tile's list of last sessions and saved sets is read again (a link was offered there). */
+    function refreshWelcomeSessions() {
+        if (_welcomeSelectionTile && typeof _welcomeSelectionTile.refreshSessionsList === 'function') _welcomeSelectionTile.refreshSessionsList();
+    }
+
     return {
         init,
+        refreshWelcomeSessions,
         registerPanelType,
         createPanel,
         createPanelInLayout,

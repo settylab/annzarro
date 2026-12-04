@@ -257,7 +257,9 @@ def check(files: list[Path] | None = None, shard: tuple[int, int] | None = None)
                 assert link.startswith(START_BASE + "/?dataset_path="), link
                 configs = ps["view"]["layout"]["panelConfigs"]
                 open_ids, closed = split_panels(ps["view"])
-                page = browser.new_page(viewport={"width": 1600, "height": 1000})
+                ctx = browser.new_context(viewport={"width": 1600, "height": 1000})
+                ctx.add_init_script("try { localStorage.setItem('annzarro.linkConfirm', 'off'); } catch (e) {}")   # the check opens the link as a visitor who ticked the question away
+                page = ctx.new_page()
                 errors = []
                 page.on("pageerror", lambda e, errors=errors: errors.append(str(e)))
                 page.on("console", lambda m, errors=errors: errors.append(m.text)

@@ -705,6 +705,11 @@ ui:
           type: integer
           description: A Cell Plot with more points than this is drawn in large-plot mode (hover and click work; no table filter, 3D or extra hover columns)
           default: 1000000
+        confirm_links:
+          type: string
+          enum: [ask, off]
+          description: A link opened from the address bar (with a view) shows what it would load and asks first (ask); off does not ask for an ordinary link, a heavy one still asks (for a demo or tutorial site whose visitors are all new)
+          default: ask
         names_on_demand_above:
           type: integer
           description: A dataset with more cells than this does not download the names of the cells it shows; hover, focus and a table's page ask for the names they need

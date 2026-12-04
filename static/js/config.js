@@ -29,6 +29,7 @@ export function readUiSettings(server) {
         colorScale: pick(d.color_scale, 'ui_color_scale'),
         taxonomyId: pick(d.taxonomy_id, 'ui_taxonomy_id'),
         largePlotPoints: pick(d.large_plot_points, 'ui_large_plot_points'),
+        confirmLinks: pick(d.confirm_links, 'ui_confirm_links'),
         namesOnDemandAbove: pick(d.names_on_demand_above, 'ui_names_on_demand_above'),
         prefetchNextPart: pick(d.prefetch_next_part, 'ui_prefetch_next_part'),
         enabledPanelTypes: pick(ui.enabled_panel_types, 'enabled_panel_types'),
@@ -159,6 +160,9 @@ const Config = (function() {
         // keeps several regular plots open at once. Server key
         // ui.defaults.large_plot_points.
         LARGE_PLOT_POINTS: 1000000,
+        // ui.defaults.confirm_links: 'ask' (default) shows what a link opened from the address bar would load and asks first; 'off' does not
+        // for an ordinary link (a heavy one still asks). utils/link-confirm.js
+        CONFIRM_LINKS: 'ask',
         // Level of detail of a large plot (layout.lod of the Plotly fork, fork-perf-083 proposal B; utils/gesture-lod.js): from
         // LOD_MIN_POINTS visible points the open, a drag, a zoom and a resize draw every k-th point, k the smallest power of two (at most
         // LOD_MAX_STRIDE) that brings the points within LOD_BUDGET, and the full picture in GPU-paced parts LOD_SETTLE_MS after the last
@@ -422,6 +426,7 @@ const Config = (function() {
                 if (ui.largePlotPoints !== null && ui.largePlotPoints >= 0) {
                     DEFAULTS.LARGE_PLOT_POINTS = Number(ui.largePlotPoints);
                 }
+                if (ui.confirmLinks !== null && ui.confirmLinks !== undefined) DEFAULTS.CONFIRM_LINKS = ui.confirmLinks;   // as sent: YAML reads an unquoted off as false (utils/link-confirm.js siteConfirmsLinks)
                 if (ui.namesOnDemandAbove !== null && ui.namesOnDemandAbove >= 0) {
                     DEFAULTS.NAMES_ON_DEMAND_ABOVE = Number(ui.namesOnDemandAbove);
                 }

@@ -403,6 +403,10 @@ ui:
     # the subset off or larger than this. 1M keeps several regular plots
     # (400-900 B of browser heap per point) open side by side.
     large_plot_points: 1000000
+    # A link opened from the address bar that has a view (#view=) shows what it would load and asks first; a visitor can tick
+    # "Don't ask again in this browser". `off` skips the question for an ordinary link (a demo or tutorial site whose visitors
+    # are all new); a heavy link (above the subset threshold, in large-plot mode or over the browser's memory) still asks.
+    confirm_links: ask
     # A dataset with more cells than this does not download the names of the
     # cells it shows (a part of a 1B-cell store spread over every chunk of its
     # name column took 20-35 s to name at every step). Hover, focus and a

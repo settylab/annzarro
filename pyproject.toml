@@ -115,6 +115,7 @@ markers = [
     "e2e: End-to-end tests",
     "slow: Slow running tests",
     "real_data: Tests that require real data",
+    "asks_before_links: The page keeps its question before an address-bar link opens (the shared fixtures start as a user who ticked Don't ask again)",
 ]
 
 [tool.pylint]

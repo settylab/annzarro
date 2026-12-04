@@ -248,6 +248,7 @@ def open_plain(sh, dataset):
     """Open a dataset with no view (the Welcome tile). Shooter.open waits for a tile."""
     ctx = sh.browser.new_context(viewport={"width": 1600, "height": 1000}, device_scale_factor=DSF,
                                  color_scheme="light")
+    ctx.add_init_script("try { localStorage.setItem('annzarro.linkConfirm', 'off'); } catch (e) {}")   # a shot opens its own link: no question first (utils/link-confirm.js)
     page = ctx.new_page()
     page._inflight = set()
     page.on("request", lambda r: page._inflight.add(r))
@@ -852,6 +853,7 @@ def shoot_remote(sh_unused, data_dir, port, remote_python, log):
                 "cell-plot-R", "Fold change of H2-Q7, read over HTTP", layer(FC, "H2-Q7"),
                 colorScale="RdBu", centeringActive=True)}))
             ctx = browser.new_context(viewport={"width": 1600, "height": 1000}, device_scale_factor=DSF)
+            ctx.add_init_script("try { localStorage.setItem('annzarro.linkConfirm', 'off'); } catch (e) {}")
             page = ctx.new_page()
             page._inflight = set()
             page.on("request", lambda r: page._inflight.add(r))
