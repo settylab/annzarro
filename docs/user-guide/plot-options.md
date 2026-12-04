@@ -155,14 +155,14 @@ In the order of the pop-over:
 - **Ticks per axis** asks for about that many ticks on each axis (2 to 30). Empty is automatic.
 - **Hover spikes** (3D plots only) draws the lines to the three axes from the point under the pointer. On by default. **Bare** leaves it on; untick it to hide them.
   Plotly treats it as a hint and picks round values near it.
-- **Flip y** (y grows downwards) and **Flip x** (x grows to the left) run an axis the other way.
+- **Flip y** (y grows downwards) and **Flip x** (x grows to the left) run an axis the other way; in a 3D plot they turn the scene's x and y axes, and **Flip z** (3D plots only) turns the z axis, all without redrawing the points or moving the camera.
   Spatial coordinates are often read with y growing downwards, as in the image the cells were
   taken from: switch **Flip y** on and the plot matches it. The flip belongs to this plot. It
   stays through zoom, pan, **Reset axes** and a double click, works with Equal aspect and the
   scale bar and in large-plot mode, is part of an export, and is kept in sessions, share links
   and panel sets. A link made before this option opens unflipped. It is a view setting, not a
   look: **Apply to other plots**, the presets and the session default do not copy or reset it.
-  The switches are greyed out in a 3D plot. A line drawn with the table's Line filter
+  A line drawn with the table's Line filter
   ({doc}`tables-and-filters`) filters the side you see, so it works on a flipped plot.
 - **Scale bar** (off by default) draws a bar with a label such as `200` in a corner of the plot.
   The length is the round number (1, 2 or 5 times a power of ten) of coordinate units nearest a

@@ -50,13 +50,29 @@ export function aspectUpdate(settings) {
 /**
  * Flipped axes (settings.flipX, settings.flipY; a view setting, per plot, kept in panel configs
  * and links): an axis that runs the other way, for spatial data that is read with y growing
- * downwards. 2D only.
+ * downwards. 2D here; the 3D scene's are isSceneFlipped.
  * @param {Object} settings
  * @param {'x'|'y'} axis
  * @returns {boolean}
  */
 export function isFlipped(settings, axis) {
   return !!settings && !settings.z && settings[axis === 'x' ? 'flipX' : 'flipY'] === true;
+}
+
+/**
+ * Whether an axis of the 3D scene runs backwards (settings.flipX, flipY and, only there, flipZ): the same setting as the 2D flip,
+ * on scene.xaxis, scene.yaxis and scene.zaxis.
+ * @param {Object} settings
+ * @param {'x'|'y'|'z'} axis
+ * @returns {boolean}
+ */
+export function isSceneFlipped(settings, axis) {
+  return !!settings && !!settings.z && settings[`flip${axis.toUpperCase()}`] === true;
+}
+
+/** Plotly's autorange for a scene axis: 'reversed' fits the data and runs the axis backwards. */
+export function sceneAutorange(settings, axis) {
+  return isSceneFlipped(settings, axis) ? 'reversed' : true;
 }
 
 /** Plotly's autorange for an axis: 'reversed' fits the data and runs the axis backwards. */
@@ -88,16 +104,20 @@ export function isAutorange(v) {
  */
 export function flipRelayout(settings, fl) {
   const update = {};
-  for (const axis of ['x', 'y']) {
-    const ax = fl && fl[`${axis}axis`];
+  const scene = !!settings.z;
+  for (const axis of scene ? ['x', 'y', 'z'] : ['x', 'y']) {
+    const ax = scene ? fl && fl.scene && fl.scene[`${axis}axis`] : fl && fl[`${axis}axis`];
     if (!ax) continue;
-    const oriented = orientRange(ax.range, isFlipped(settings, axis));
+    const prefix = scene ? `scene.${axis}axis` : `${axis}axis`;
+    const flipped = scene ? isSceneFlipped(settings, axis) : isFlipped(settings, axis);
+    const oriented = orientRange(ax.range, flipped);
     if (isAutorange(ax.autorange) || !Array.isArray(ax.range)) {
-      update[`${axis}axis.autorange`] = autorangeValue(settings, axis);
-      // Plotly keeps the direction a range already has when it fits with `true`: turn it first
-      if (Array.isArray(ax.range)) update[`${axis}axis.range`] = oriented;
+      update[`${prefix}.autorange`] = flipped ? 'reversed' : true;
+      // Plotly keeps the direction a range already has when it fits with `true`: turn it first (a 3D scene's autorange alone does it, and a range
+      // given with it would end the fit)
+      if (Array.isArray(ax.range) && !scene) update[`${prefix}.range`] = oriented;
     } else {
-      update[`${axis}axis.range`] = oriented;
+      update[`${prefix}.range`] = oriented;
     }
   }
   return update;
@@ -246,7 +266,7 @@ export function axisChangeRelayout(settings, data, axes, revision) {
       update[`${prefix}.categoryarray`] = order || null;
     }
     update[`${prefix}.uirevision`] = axisRevision(settings, axis, kind, revision);
-    update[`${prefix}.autorange`] = settings.z ? true : autorangeValue(settings, axis);
+    update[`${prefix}.autorange`] = settings.z ? sceneAutorange(settings, axis) : autorangeValue(settings, axis);
   }
   return update;
 }
@@ -311,6 +331,8 @@ export function createLayout(settings) {
         }
       }
     };
+    // a flipped axis is fitted to the data and runs backwards, as in 2D (a drawn 3D plot changes through relayout, which keeps the camera)
+    for (const axis of ['x', 'y', 'z']) if (isSceneFlipped(settings, axis)) layout.scene[`${axis}axis`].autorange = 'reversed';
     
     // Restore 3D camera position if available
     if (settings.viewport3D) {
