@@ -525,7 +525,14 @@ function loadGroupSeries(setting, { host, role, expected, unit = 'cells', large 
         rec.drawnOrder = ord;
         rec.drawnNames = names;
         // a large plot's too (its look is changed in place as a regular plot's: plot-utilities/grouping-look.js `large`)
-        rec.drawnLook = lookOfReply(setting.key, snap.values.reply, ord, names, setting.label || '');
+        // made once per reply: the same reply, order, names and title give the look already held (a repaint reads again, and the
+        // copy of every group's id, name and colour grows with the groups)
+        const title0 = setting.label || '';
+        const k = rec.lookInputs;
+        if (!rec.drawnLook || !k || k.reply !== snap.values.reply || k.ord !== ord || k.names !== names || k.title !== title0) {
+            rec.drawnLook = lookOfReply(setting.key, snap.values.reply, ord, names, title0);
+            rec.lookInputs = { reply: snap.values.reply, ord, names, title: title0 };
+        }
         const title = setting.label || '';
         if (large) return groupLargeSeries(setting.key, snap.values, names, ord, title);
         const series = groupSeries(setting.key, snap.values, names, { hover: isHover(role), ord, title });
