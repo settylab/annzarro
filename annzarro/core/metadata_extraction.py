@@ -10,10 +10,20 @@ import time
 import logging
 from typing import Dict, List, Tuple, Optional, Any, Union
 
-from . import zarr_open
+from . import nested_columns, zarr_open
 
 logger = logging.getLogger(__name__)
 
+
+
+def _is_nested_column(table, name):
+    """Whether ``table[name]`` is an unencoded group whose children are listed as columns (core/nested_columns.py)."""
+    try:
+        member = table[name]
+        length = nested_columns.table_length(table)
+        return bool(length) and nested_columns.is_unencoded_group(member) and nested_columns.unreadable_reason(member, length) is None
+    except Exception:
+        return False
 
 
 def _category_count(group):
@@ -133,12 +143,12 @@ def extract_metadata(path: Optional[str] = None, root: Optional[zarr.Group] = No
     
     # Extract column lists, embeddings, and key lists - all fast operations
     if metadata['has_obs']:
-        metadata['obs_columns'] = list(zs['obs'].keys())
+        metadata['obs_columns'] = nested_columns.columns_of(zs['obs'], list(zs['obs'].keys()))
     else:
         metadata['obs_columns'] = []
         
     if metadata['has_var']:
-        metadata['var_columns'] = list(zs['var'].keys())
+        metadata['var_columns'] = nested_columns.columns_of(zs['var'], list(zs['var'].keys()))
     else:
         metadata['var_columns'] = []
         
@@ -217,6 +227,8 @@ def extract_metadata(path: Optional[str] = None, root: Optional[zarr.Group] = No
                 if col_name != obs_index_column and len(path_parts) == 2:
                     info = {'type': str(obj.dtype)}
                     metadata['obs_columns_info'][col_name] = info
+                elif len(path_parts) == 3 and _is_nested_column(zs['obs'], col_name):
+                    metadata['obs_columns_info'][col_name + nested_columns.SEPARATOR + path_parts[2]] = {'type': str(obj.dtype)}
             
             # Handle var columns
             elif len(path_parts) >= 2 and path_parts[0] == 'var':
@@ -230,6 +242,8 @@ def extract_metadata(path: Optional[str] = None, root: Optional[zarr.Group] = No
                 if col_name != var_index_column and len(path_parts) == 2:
                     info = {'type': str(obj.dtype)}
                     metadata['var_columns_info'][col_name] = info
+                elif len(path_parts) == 3 and _is_nested_column(zs['var'], col_name):
+                    metadata['var_columns_info'][col_name + nested_columns.SEPARATOR + path_parts[2]] = {'type': str(obj.dtype)}
             
             # Handle obsm arrays
             elif len(path_parts) >= 2 and path_parts[0] == 'obsm':
@@ -372,6 +386,17 @@ def extract_metadata(path: Optional[str] = None, root: Optional[zarr.Group] = No
                         info['n_categories'] = n_categories
                     metadata[f'{path_parts[0]}_columns_info'][path_parts[1]] = info
             
+            # A group with no encoding in obs/var: its children are columns of their own (listed above as
+            # <group>/<child>) or, when they cannot be, one column that says why it cannot be read
+            elif not encoding_type and len(name.split('/')) == 2 and name.split('/')[0] in ('obs', 'var') \
+                    and nested_columns.is_unencoded_group(obj):
+                table = zs[name.split('/')[0]]
+                length = nested_columns.table_length(table)
+                reason = nested_columns.unreadable_reason(obj, length) if length else None
+                if reason:
+                    metadata[f"{name.split('/')[0]}_columns_info"][name.split('/')[1]] = {
+                        'type': 'other', 'reason': 'cannot be read: ' + reason}
+
             # Handle root-level containers
             elif name == 'layers':
                 # Process each layer to get its type

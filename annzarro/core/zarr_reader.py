@@ -30,7 +30,7 @@ _ZARR3 = int(zarr.__version__.split('.')[0]) >= 3
 
 from .metadata_extraction import extract_metadata
 from .caching import CacheSettings, DatasetCache, cached_method
-from . import freshness, unconsolidated, zarr_open
+from . import freshness, nested_columns, unconsolidated, zarr_open
 from . import read_guard
 from . import string_chunks
 from . import categories as category_rules
@@ -2132,7 +2132,7 @@ class ZarrReader(CacheSettings):
                 obs_index_column = root[obj].attrs['_index']
                 
             # Filter out the index column as it's a special key
-            columns_to_get = [col for col in root[obj].keys() if col != obs_index_column]
+            columns_to_get = [col for col in nested_columns.columns_of(root[obj], list(root[obj].keys())) if col != obs_index_column]
             
             # Add _index as a column for backwards compatibility with tests
             if obs_index_column in root[obj]:
@@ -2185,7 +2185,13 @@ class ZarrReader(CacheSettings):
             except Exception as e:
                 raise_if_timeout(e)
                 if isinstance(e, UnsupportedEncodingError):
-                    problem = UnsupportedEncodingError(f"{obj} column '{col}': {e}")
+                    why = ""
+                    if col_data is not None and nested_columns.is_unencoded_group(col_data):
+                        length = nested_columns.table_length(root[obj])
+                        if length:
+                            why = " Why: " + (nested_columns.unreadable_reason(col_data, length)
+                                              or nested_columns.children_hint(col, col_data))
+                    problem = UnsupportedEncodingError(f"{obj} column '{col}': {e}{why}")
                     reason = "unsupported_type"
                 elif isinstance(e, StoreReadError):
                     problem, reason = e, e.reason
@@ -3468,10 +3474,10 @@ class ZarrReader(CacheSettings):
         
         # Add obs and var columns
         if metadata.get("has_obs", False):
-            result["obs_columns"] = list(root['obs'].keys()) if hasattr(root['obs'], 'keys') else []
+            result["obs_columns"] = nested_columns.columns_of(root['obs'], list(root['obs'].keys())) if hasattr(root['obs'], 'keys') else []
         
         if metadata.get("has_var", False):
-            result["var_columns"] = list(root['var'].keys()) if hasattr(root['var'], 'keys') else []
+            result["var_columns"] = nested_columns.columns_of(root['var'], list(root['var'].keys())) if hasattr(root['var'], 'keys') else []
         
         # Add layers
         if metadata.get("has_layers", False):
