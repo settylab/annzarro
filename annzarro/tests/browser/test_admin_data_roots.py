@@ -23,6 +23,7 @@ import urllib.parse
 import urllib.request
 
 import pytest
+from annzarro.tests.browser.loading_helpers import hold
 from annzarro.tests.ui_helpers import open_browser
 
 REQUIRED = os.environ.get("ANNZARRO_REQUIRE_BROWSER") == "1"
@@ -186,7 +187,14 @@ def test_an_added_directory_reaches_the_browser_and_removal_takes_it_away(server
             admin.wait_for_selector(f'button[data-action="remove"][data-path="{lab2}"]', state="detached", timeout=30000)
             user.goto(url + _no_data_link(url, data))
             user.reload()
+            held = hold(user, keys=("/datasets/folder",))   # the folder listing waits until released
             _open_browser_root(user)
+            # the browser shows the listing it kept at once and replaces it when the fresh read arrives (stale while
+            # revalidate): wait for the fresh one, then the place must be gone and stay gone
+            assert user.locator(f'#dsb-places [data-place="folder:{lab2}"]').count() == 1, "the kept listing is shown while the fresh read is held"
+            held()
+            user.wait_for_selector(f'#dsb-places [data-place="folder:{lab2}"]', state="detached", timeout=30000)
+            user.wait_for_selector("#dsb-refresh[aria-busy='false']", timeout=30000)
             assert user.locator(f'#dsb-places [data-place="folder:{lab2}"]').count() == 0
             refused = user.evaluate("""async (path) => (await fetch('api/v1/data/info?dataset_path=' + path)).status""", store)
             assert refused == 403
