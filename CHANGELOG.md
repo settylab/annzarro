@@ -8,7 +8,7 @@ with the release after it. Older releases are listed on
 
 ## Unreleased
 
-- **Open link… can show what a link holds, as the panel set loader does.** **Show details** under the one-line preview draws the card a panel set has in Load Panel Set, built from the link's view: its dataset and whether it is on this server, its panels as the icon strip (a click lists them, the closed ones too), the version and server it came from, and an **Open** that does what the dialog's Open does.
+- **Open link… can show what a link holds, as the panel set loader does.** **Show details** under the one-line preview draws the card a panel set has in Load Panel Set, built from the link's view: its dataset and whether it is on this server, its panels as the icon strip (a click lists them, the closed ones too), and the version and server it came from. The one-line preview reads the same way, with open and closed panels counted, and the dialog's Open stays the one action.
 
 - **Flip x, y and z in 3D plots.** In a 3D Cell or Gene Plot, **Plot Options ▸ Axes** now lets you flip the x and y axes, as in 2D, and a new **Flip z** turns the z axis. The flip changes the axes in place: the points are not redrawn and the camera stays where you turned it. It is saved with the panel, in panel sets and in links; a link with Flip z opened in an older version simply shows the z axis unflipped (needs 0.8.3 for the 3D flips).
 

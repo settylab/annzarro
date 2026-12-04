@@ -646,7 +646,8 @@ const App = (function() {
         const saved = view && view.annzarro ? `saved with AnnZarro ${view.annzarro}` : null;
         const from = parsed.host && parsed.host !== window.location.host ? `from ${parsed.host}` : null;
         const name = (view && view.store && view.store.name) || storeName(target);
-        const line = [name, `${tiles} panel${tiles === 1 ? '' : 's'}`, saved, from].filter(Boolean).join(' \u00b7 ');
+        const closed = linkPanels(view).filter(p => p.config._closed).length;
+        const line = [name, `${tiles} open, ${closed} closed`, saved, from].filter(Boolean).join(' \u00b7 ');
         const desktop = document.documentElement.hasAttribute('data-desktop');
         const here = desktop ? 'this computer' : 'this server';
         return {
@@ -695,10 +696,10 @@ const App = (function() {
 
     /**
      * The card of a link, the one a panel set shows in the Load dialog, drawn from the link's view: the dataset and whether it is here
-     * (the same status and badges as a panel set's), the panels as the loader's icon strip (a click lists them), where it came from, and
-     * Open, which does what the footer's Open does. A link has no name, date or owner: those lines are left out. @private
+     * (the same status and badges as a panel set's), the panels as the loader's icon strip (a click lists them) and where it came from;
+     * the dialog's footer Open is the one action. A link has no name, date or owner: those lines are left out. @private
      */
-    async function _fillLinkCard(host, { datasetPath, view, host: from, name }, { open }) {
+    async function _fillLinkCard(host, { datasetPath, view, host: from, name }) {
         const panels = linkPanels(view);
         const status = await _panelSetStatus({ dataset: datasetPath, datasetName: name, view }).catch(() => null);
         host.replaceChildren();
@@ -712,7 +713,9 @@ const App = (function() {
         dataset.className = 'session-card-dataset';
         const label = document.createElement('span');
         label.className = 'session-card-subtitle';
-        label.textContent = datasetPath;
+        // the name once when the path is only the name (a.zarr, a.zarr)
+        label.textContent = datasetPath === name ? '' : datasetPath;
+        label.hidden = datasetPath === name;
         const badge = createDatasetBadge();
         const styleBadge = createStyleBadge();
         dataset.append(label, badge.el, styleBadge.el);
@@ -736,15 +739,6 @@ const App = (function() {
             view && view.annzarro ? `saved with AnnZarro ${view.annzarro}` : null,
             from ? `from ${from}` : null].filter(Boolean).join(' \u00b7 ');
         host.appendChild(meta);
-        const bar = document.createElement('div');
-        bar.className = 'session-card-footer';
-        const go = document.createElement('button');
-        go.type = 'button';
-        go.className = 'btn btn-sm btn-primary session-load';
-        go.textContent = 'Open';
-        go.addEventListener('click', () => open());
-        bar.appendChild(go);
-        host.appendChild(bar);
         badge.update(status);
         styleBadge.update(status);
     }

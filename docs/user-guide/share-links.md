@@ -137,13 +137,13 @@ it is also **File ▸ Open Link…** (Cmd+L on a Mac, Ctrl+L elsewhere); **Paste
 box. Paste the link into the field. As soon as AnnZarro can read it, one line says what it would open, for example:
 
 ```text
-bm_aging_annzarro.zarr · 4 panels · saved with AnnZarro 0.8.2 · from lab.example.org
+bm_aging_annzarro.zarr · 4 open, 0 closed · saved with AnnZarro 0.8.2 · from lab.example.org
 On this server.
 ```
 
 **Show details** under it draws the card a panel set has in the Load Panel Set dialog, from the link's view: the dataset and whether it is
-here, the panels as a strip of icons (a click on one lists the panels, closed ones included), where the link came from, and **Open**.
-That line is the confirmation: **Open** replaces the view you have, in the page, without asking again, and **Back** returns to
+here, the panels as a strip of icons (a click on one lists the panels, closed ones included), and where the link came from.
+The line above it reads the same way (dataset, open and closed panels, version, server). That line is the confirmation: **Open** replaces the view you have, in the page, without asking again, and **Back** returns to
 the view you had (panels, settings and dataset). A notice says where the link came from.
 
 - Only the dataset and the view of the link are used. Its server address (scheme, host, port, and a proxy's path such as

@@ -6,8 +6,8 @@
  *   preview(text)   -> Promise<{ok: boolean, message?: string, line?: string, where?: string, panelSet?: boolean, handle?: *}>
  *   open(handle)    -> Promise<void>        opens a link the preview accepted
  *   loadPanelSet(text) -> Promise<void>     shows a pasted panel set's Load card (as for an uploaded file)
- * A preview that is a link may carry `details(host, {open})`: "Show details" draws the card of a panel set in `host` (built by the page from
- * the link's view, with the panel-set loader's own parts) and its Open button calls the same `open` as the footer's.
+ * A preview that is a link may carry `details(host)`: "Show details" draws the card of a panel set in `host` (built by the page from
+ * the link's view, with the panel-set loader's own parts). The footer's Open is the one action.
  * Everything the preview says is written with `textContent`.
  */
 
@@ -81,7 +81,7 @@ export function createOpenLinkDialog({ preview, open, loadPanelSet }) {
             host.dataset.built = 'true';
             host.textContent = 'Reading…';
             try {
-                await now.details(host, { open: go });
+                await now.details(host);
             } catch (error) {
                 host.textContent = error && error.message ? error.message : String(error);
             }
