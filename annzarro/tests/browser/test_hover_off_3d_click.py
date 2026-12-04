@@ -1,7 +1,8 @@
 """A 3D plot with Show hover info off still takes a click: it picks on press and emits plotly_click, and no plotly_hover.
 
 The app focuses the clicked cell whichever way the press and Plotly's plotly_click are ordered: the click may come while
-the button is down (as in upstream Plotly 3D) (plot-make-helper.js trackGesture). The order is driven here by hand.
+the button is down (as in upstream Plotly 3D) or, because the scene reports it from the frame after the press's pick, a
+moment after the release (plot-make-helper.js trackGesture, LATE_CLICK_MS). Both orders are driven here by hand.
 
 The fork's on-demand 3D picking (annzarro/perf-083) picks under hovermode false only on a press, never while the
 pointer moves or a button is held, so plotly_hover no longer fires there. The app's click-to-focus rides on
@@ -104,6 +105,7 @@ def test_a_click_on_a_3d_point_with_hover_info_off_fires_plotly_click_and_no_plo
 
 ORDERS = {
     "click-while-down": "down click up",
+    "click-after-release": "down up click",
 }
 
 
