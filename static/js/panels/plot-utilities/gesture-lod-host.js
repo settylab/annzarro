@@ -16,9 +16,12 @@ import { setStatusTag } from '../../utils/panel-surface.js';
 
 const TAG = 'lod';
 
-/** The strip's tag: the words of a preview or a hold, none for the full picture. */
+/**
+ * The strip's tag: the words of a preview or a hold, none for the full picture. Quiet: shown in the strip but not said by its live
+ * region (panel-surface.js), as it comes and goes with every pan; a screen reader reads it when it reads the strip.
+ */
 function lodTag(host, words) {
-    setStatusTag(host, TAG, words ? { text: words.tag, title: words.title, severity: 'notice', pop: { text: words.title } } : null);
+    setStatusTag(host, TAG, words ? { text: words.tag, title: words.title, severity: 'notice', quiet: true, pop: { text: words.title } } : null);
 }
 
 /** How long the badge takes to fade out; styles.css `.az-lod-badge--out` carries the same number. */

@@ -279,6 +279,19 @@ function fillProgress(el, p) {
     if (fill) fill.style.width = `${p.pct}%`;
 }
 
+/**
+ * What the strip's live region says: the count and its reasons, the tags and the progress, as one line. A quiet tag (`quiet: true`,
+ * a state that comes and goes with every pan: a large plot's preview and hold) is shown in the strip but not said.
+ */
+function saidText(s) {
+    const cov = coerce(s.coverage, s.unit);
+    const b = s.noCount ? NO_COUNT : breakdown(cov, { verb: s.verb });
+    const parts = [b.headline, ...b.rows.map(r => `${compactCount(r.count)} ${r.chip}`)];
+    for (const tag of s.tags.values()) if (!tag.quiet) parts.push(tag.text);
+    if (s.progress && s.progress.sentence) parts.push(s.progress.sentence);
+    return parts.filter(Boolean).join('. ');
+}
+
 /** Draw (or remove) the strip of `host` from its state. */
 function paint(host) {
     const anchor = stripAnchor(host);
@@ -297,13 +310,25 @@ function paint(host) {
     if (!el) {
         el = document.createElement('div');
         el.dataset.coverageFor = stripKey(anchor);
-        // the strip element stays for the panel's life, so a screen reader
-        // hears its changes (a live region that is replaced is not heard)
-        el.setAttribute('role', 'status');
-        el.setAttribute('aria-live', 'polite');
         const parent = anchor.parentNode;
         const after = parent.children[Array.from(parent.children).indexOf(anchor) + 1] || null;
         parent.insertBefore(el, after);
+        // what is drawn (rewritten as the state changes) lays out as the strip's own children (display: contents)
+        const body = document.createElement('div');
+        body.className = 'ps-body';
+        body.setAttribute('style', 'display: contents');
+        el.appendChild(body);
+        el._body = body;
+        // what a screen reader hears of the strip: a live region of its own in it, kept for the panel's life (a live region that
+        // is replaced is not heard), which says the strip's state but not its quiet tags (a large plot's preview and hold, which
+        // change on every pan: gesture-lod-host.js). The strip itself is not live, nor is what is drawn
+        const said = document.createElement('span');
+        said.className = 'ps-said';
+        said.setAttribute('role', 'status');
+        said.setAttribute('aria-live', 'polite');
+        said.setAttribute('style', 'position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0');
+        el.appendChild(said);
+        el._said = said;
     }
     el._host = host;
     const severity = cov.isComplete ? 'ok' : cov.severity;
@@ -313,10 +338,12 @@ function paint(host) {
     // normalises
     const html = stripHtml(host, s);
     if (el._html !== html) {
-        el.innerHTML = html;
+        el._body.innerHTML = html;
         el._html = html;
         fillProgress(el, s.progress);
     }
+    const said = saidText(s);
+    if (el._said && el._said.textContent !== said) el._said.textContent = said;
     // the whole statement as text, one reason per line (for tests, logs and
     // copy); not a title: nothing about the strip pops up on hover
     el.setAttribute('data-summary', [cov.headline().replace(/ shown$/, ` ${s.verb}`), ...cov.lines()].filter(Boolean).join('\n'));
@@ -387,8 +414,9 @@ export function setStatusProgress(host, progress) {
  *
  * @param {HTMLElement} host
  * @param {string} kind  e.g. 'large', 'focus', 'refused'
- * @param {{text: string, title?: string, severity?: string,
- *   pop?: {text: string, actions?: Array}}|null} tag
+ * @param {{text: string, title?: string, severity?: string, quiet?: boolean,
+ *   pop?: {text: string, actions?: Array}}|null} tag - `quiet`: shown, but not said by the strip's live region (a state that
+ *   changes on every pan)
  */
 export function setStatusTag(host, kind, tag) {
     if (!stripAnchor(host)) return null;

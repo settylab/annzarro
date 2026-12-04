@@ -775,7 +775,9 @@ def test_the_count_of_genes_selected_is_the_plots_status_banner_at_the_panel_bot
     _open_signature(page, served, ["GENE0001", "GENE0002"])
     page.wait_for_selector(BANNER, timeout=30000)
     # the same component as a plot's "n of N cells shown": the strip of utils/panel-surface.js, with its classes
-    assert page.get_attribute(BANNER, "role") == "status"
+    # its live region (role status) is the strip's own, beside what it draws, so a large plot's passing words are not said
+    assert page.get_attribute(f"{BANNER} > .ps-said", "role") == "status" and page.get_attribute(f"{BANNER} > .ps-said", "aria-live") == "polite"
+    assert "2 of 3,000 genes selected" in page.text_content(f"{BANNER} > .ps-said")
     assert page.locator(f"{BANNER} .ps-summary").count() == 1
     assert _banner(page) == "2 of 3,000 genes selected"
     # at the bottom: the last box of the panel, its bottom the panel's
