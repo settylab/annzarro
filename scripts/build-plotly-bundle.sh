@@ -39,8 +39,8 @@ set -eu
 TAG=v2.35.3
 COMMIT=0c13c691e257045d7903c62d9c234a6cdbc0be53
 FORK=https://github.com/settylab/plotly.js.git
-FORK_BRANCH=annzarro/perf-a
-FORK_COMMIT=9c9ba18758c5db69fb406adac00069186a55c083
+FORK_BRANCH=annzarro/perf-083
+FORK_COMMIT=84e2af2bc845c01334e5c36144bdc8e81a3398db
 TRACES=scatter,scattergl,scatter3d,mesh3d,heatmap,bar,pie,contour
 OUT_NAME=plotly-2.35.3-annzarro.min.js
 
