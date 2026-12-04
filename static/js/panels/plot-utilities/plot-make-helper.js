@@ -407,6 +407,10 @@ export function nextOverlappingEntity(gd, point, clicked, current, mouse = null,
 // when the button goes down (3D), so a rotation or pan used to refocus.
 export const CLICK_MAX_MS = 300;
 export const CLICK_MAX_MOVE_PX = 5;
+// A 3D plotly_click that comes after the release of the press it belongs to still counts, up to this long after it (the
+// 3D pick is made on the press, but its click is reported by the scene's next frame, which a short press or a busy
+// main thread lets the release overtake)
+export const LATE_CLICK_MS = 400;
 
 // Plotly resets the view on a double click (3D: the camera), and each press of
 // it is a click. A click focuses once the double-click window has passed
@@ -506,7 +510,7 @@ export function cancelDeferredFocus(gd) {
  */
 function trackGesture(gd) {
   if (gd.__azGesture || !gd.addEventListener) return gd.__azGesture;
-  const g = gd.__azGesture = { down: null, pending: null, click: null, settle: null, fallback: null };
+  const g = gd.__azGesture = { down: null, pending: null, click: null, late: null, settle: null, fallback: null };
   const finish = (ev) => {
     const d = g.down;
     if (!d || ev.pointerId !== d.id) return;
@@ -519,7 +523,13 @@ function trackGesture(gd) {
     g.pending = null;
     if (!isClick) return;
     if (commit) { deferFocus(gd, ev, commit, d.seq); return; }
-    if (!d.onArea) return;
+    if (!d.onArea) {
+      // a 3D click: Plotly reports it from the frame after the press's pick, which may come after this release; the
+      // quick, still press waits for it a moment (settle)
+      const late = g.late = { clientX: ev.clientX, clientY: ev.clientY, seq: d.seq };
+      setTimeout(() => { if (g.late === late) g.late = null; }, LATE_CLICK_MS);
+      return;
+    }
     // Plotly's mouseup (and its plotly_click) follows this pointerup in the same task
     noteClickRelease(gd, ev);
     const click = g.click = { clientX: ev.clientX, clientY: ev.clientY, seq: d.seq };
@@ -532,6 +542,7 @@ function trackGesture(gd) {
   gd.addEventListener('pointerdown', (ev) => {
     gd.__lastPointer = { clientX: ev.clientX, clientY: ev.clientY };
     g.click = null;
+    g.late = null;
     if (!ev.isPrimary || (ev.pointerType === 'mouse' && ev.button !== 0)) return;
     const seq = noteDoublePress(gd, ev);
     const onArea = !!(ev.target && ev.target.closest && ev.target.closest('.nsewdrag'));
@@ -543,6 +554,7 @@ function trackGesture(gd) {
   g.settle = (commit) => {
     if (g.down) { g.pending = commit; return; }           // pressed: decide on release
     if (g.click) { const at = g.click; g.click = null; deferFocus(gd, at, commit, at.seq); }   // the click just released
+    if (g.late) { const at = g.late; g.late = null; deferFocus(gd, at, commit, at.seq); }       // a 3D click that came after its release
   };
   return g;
 }
