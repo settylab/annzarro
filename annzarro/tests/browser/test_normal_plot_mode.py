@@ -141,23 +141,12 @@ def test_when_memory_says_no_the_plot_is_drawn_large_with_the_reason_and_try_nor
     assert t["large"][1] == "Large plot (normal does not fit)", t
     assert t["large"][2].startswith("Drawn in large-plot mode: as a normal plot it ")
     assert page.evaluate("(id) => window.PanelManager.getPanel(id).getConfig().drawMode", PID) == "normal", "the preference is never rewritten"
-    # the strip's action opens the question; Enter keeps large-plot mode
+    # the strip's tag is the one gate: it says what a try risks, and its action draws the normal plot at once (no question)
     page.evaluate("(g) => document.querySelector(g).closest('.tile').querySelector('.ps-tag[data-tag=\"large\"]').click()", GD)
+    pop = page.inner_text(f"{TILE} .ps-pop[data-pop='large']")
+    assert "(from normal plots of 1M to 5M cells)" in pop and "The tab may stop responding" in pop, pop
     page.click(f"{TILE} .ps-pop[data-pop='large'] [data-ps-action='try-normal']")
-    page.wait_for_selector(ASK, timeout=10000)
-    text = page.evaluate("() => document.querySelector('.notification-ask').innerText")
-    assert "Try drawing 120 cells as a normal plot?" in text, text
-    assert "(from normal plots of 1M to 5M cells)" in text
-    assert page.evaluate("() => document.activeElement.dataset.action") == "keep-large"
-    page.keyboard.press("Enter")
-    page.wait_for_selector(ASK, state="detached", timeout=10000)
-    assert page.evaluate("(g) => !!document.querySelector(g).__isLarge", GD)
-    # Try anyway draws it regular, with Drawn on request
-    page.evaluate("(g) => document.querySelector(g).closest('.tile').querySelector('.ps-tag[data-tag=\"large\"]').click()", GD)
-    page.click(f"{TILE} .ps-pop[data-pop='large'] [data-ps-action='try-normal']")
-    page.wait_for_selector(ASK, timeout=10000)
-    page.wait_for_function("() => document.querySelectorAll('.notification-ask').length === 1", timeout=10000)
-    page.click(f"{ASK} button[data-action='try']:not([disabled])")
+    assert page.locator(ASK).count() == 0
     wait_large(page, False)
     assert tags(page)["tried"][1] == "Drawn on request"
 
@@ -238,6 +227,7 @@ def test_a_normal_3d_plot_is_held_back_by_memory_and_drawn_large_in_3d(page, ser
     t = tags(page)
     assert t["large"][1] == "Large plot (normal does not fit)", t
     page.evaluate("(g) => document.querySelector(g).closest('.tile').querySelector('.ps-tag[data-tag=\"large\"]').click()", GD)
+    pop = page.inner_text(f"{TILE} .ps-pop[data-pop='large']")
+    assert "(from normal plots of 1M to 5M cells)" in pop and "The tab may stop responding" in pop, pop
     page.click(f"{TILE} .ps-pop[data-pop='large'] [data-ps-action='try-normal']")
-    page.wait_for_selector(ASK, timeout=10000)
-    assert "Try drawing 120 cells as a normal plot?" in page.evaluate("() => document.querySelector('.notification-ask').innerText")
+    assert page.locator(ASK).count() == 0

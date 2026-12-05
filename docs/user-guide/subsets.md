@@ -437,9 +437,9 @@ A 3D Cell Plot in large-plot mode. (Regenerated on the 8,090-cell demonstration 
 
 Above 100 million cells (`ui.defaults.three_d_max_points`; `0` makes every 3D plot above the large-plot limit ask) a 3D plot is not drawn by itself. A
 size the memory estimate rules out is not drawn either. The panel says so and offers **Show N cells** (the
-largest size that fits), **Subset…**, **Turn 3D off** (for a 3D plot) and **Try anyway**. The **3D** button of a 2D plot of such a size asks the
-same question when you click it: hover over it, or move to it with the keyboard, to read why ("3D plots above 100M cells are drawn only on request: little or
-nothing is tested beyond that size ..."), and **Stay in 2D** is its main button.
+largest size that fits), **Subset…**, **Turn 3D off** (for a 3D plot) and **Try anyway**. The **3D** button of a 2D plot of such a size is the same gate:
+hover over it, or move to it with the keyboard, to read why ("3D plots above 100M cells are drawn only on request: little or
+nothing is tested beyond that size ..."); clicking it turns 3D on and the plot stays 2D with a notice ("Not drawn: see why") that says the same as the panel's refusal and offers **Try anyway**.
 
 ```{figure} ../_static/screens/user-guide/try-anyway-prompt.png
 :class: screenshot
@@ -449,8 +449,7 @@ The panel's refusal, which is the one place to decide. (Regenerated on the demon
 ```
 
 The panel says, in this order, everything a try would risk. **Try anyway** there is the answer: it asks nothing more, grants this panel and this size for every check
-(the memory estimate, the 3D line and the browser's own allocation test), and the draw starts at once or fails with what the browser said. (The **3D** button of a
-2D plot has no refusal on the panel to carry this, so it asks the same in a notice.)
+(the memory estimate, the 3D line and the browser's own allocation test), and the draw starts at once or fails with what the browser said. The same holds for the notice of a plot held in large-plot mode because it does not fit as a normal plot (**Try normal anyway**).
 
 - **What was tested**, for a plot of more than 95.6 million cells: the largest real data and the largest synthetic plots drawn, and on which machine (below).
 - **What this browser has done**: the largest plot of that kind it drew, and, if there is one, the day its tab ended on a plot this size or smaller. This is kept in the browser
@@ -491,7 +490,7 @@ A Cell Plot of more than 1 million cells can be switched to a normal plot, up to
   coloured by a gene it fits to about 4 million cells.
 - **What it does not bring back**: table filters. The cell table cannot list this many cells, so they stay off above 1 million cells.
 - **Fallbacks**: above the ceiling (5 million cells, `ui.defaults.normal_plot_max_points`) the plot is drawn in large-plot mode, and its status line says so ("Large plot (normal up to 5M)"). So it is
-  when a normal plot does not fit in memory now ("Large plot (normal does not fit)"), where **Try normal anyway** asks first, with **Keep large-plot mode** as its main button. With the ceiling set to `0`, the control is not shown.
+  when a normal plot does not fit in memory now ("Large plot (normal does not fit)"), where the notice says what a try risks and **Try normal anyway** draws the normal plot at once. With the ceiling set to `0`, the control is not shown.
 - The choice is stored with the panel: in sessions, links and panel sets. It is a view of the plot, like the flips: **Apply to other plots** does not copy it.
 
 

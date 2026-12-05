@@ -60,7 +60,7 @@ import { runDiscCanary, discCanaryLimit } from '../../utils/disc-canary.js';
 import { logColorbarTicks } from '../../utils/array-stats.js';
 import { LEGEND_PROXY, LEGEND_POINTS, COLOUR_BAR, attachViewportTracking } from './plot-make-helper.js';
 import { drawPlot, drawPlaceholder, clearForDraw, fitToContainer, setStatusTag, resolveColorscale, Coverage, GAP } from '../../utils/panel-surface.js';
-import { colourKind, DEFAULT_MODEL } from '../../utils/memory-guard.js';
+import { colourKind, DEFAULT_MODEL, normalDrawSeconds } from '../../utils/memory-guard.js';
 import { probeForDraw, niceFloor, probeMessage } from '../../utils/alloc-probe.js';
 import { ledger, threeDAskAbove, noteLost, triedFor, triedRecord } from '../../utils/memory-guard-ui.js';
 import { tryLines } from '../../utils/try-anyway.js';
@@ -479,7 +479,9 @@ export function largePlotTag(n, settings = null, { held = null, why = '', defaul
     return { text: `Large plot (normal up to ${formatPoints(M)})`, title: text, pop: { text, actions: [subset] } };
   }
   if (held === 'memory') {
-    const text = `Drawn in large-plot mode: as a normal plot it ${why}. ${usual}`;
+    // this tag is the one gate of trying the normal plot anyway: it says what a try risks, and Try normal anyway asks nothing more
+    const risk = tryLines({ n, normal: true, estimate: { seconds: normalDrawSeconds(n, settings ? colourKind(settings, null) : 'none') }, autosave: Config.AUTOSAVE.ENABLED !== false }).join(' ');
+    const text = `Drawn in large-plot mode: as a normal plot it ${why}. ${usual} ${risk}`;
     return { text: 'Large plot (normal does not fit)', severity: 'warning', title: text,
       pop: { text, actions: [['try-normal', 'Try normal anyway'], subset] } };
   }
