@@ -175,7 +175,12 @@ def http_store(tmp_path_factory):
     root = tmp_path_factory.mktemp("served")
     _write_store(root / "toy.zarr")
     handler = type("Handler", (_Handler,), {"requests": [], "hangups": []})
-    server = http.server.ThreadingHTTPServer(
+    class _Server(http.server.ThreadingHTTPServer):
+        # socketserver's accept queue is 5: three readers open several connections at once, and on Linux a full queue drops the SYN
+        # (the client retries after ~1 s, over the 0.5 s connect timeout), which killed a thread of the concurrent-deadline test in CI
+        request_queue_size = 128
+        daemon_threads = True
+    server = _Server(
         ("127.0.0.1", 0), functools.partial(handler, directory=str(root)))
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
@@ -421,6 +426,8 @@ def test_concurrent_zarr_reads_keep_their_own_deadlines(http_store):
                 outcome[name] = ("ok", time.perf_counter() - start)
             except remote.RemoteDeadlineExceeded as exc:
                 outcome[name] = ("deadline", time.perf_counter() - start, exc.seconds)
+            except BaseException as exc:      # a thread that dies says what killed it, not a KeyError at the join
+                outcome[name] = ("died", time.perf_counter() - start, f"{type(exc).__name__}: {str(exc)[:200]}")
 
     threads = [threading.Thread(target=request, args=args)
                for args in (("short", 1.0), ("long", 2.5), ("none", None))]

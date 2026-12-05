@@ -534,28 +534,6 @@ def bound_by_deadline(fs):
     return fs
 
 
-async def _retry_foreign_cancel(original, args, kwargs, left):
-    """``wait_for(original(...), left)``, asked again when the call was cancelled by someone else.
-
-    Concurrent requests to one host share aiohttp's in-flight connect work (the
-    resolver and the connection limiter hand one future to every waiter). When
-    one request reaches its own deadline and is cancelled, that future is
-    cancelled for the others too, and their coroutine ends in CancelledError
-    though nobody cancelled THEM. A cancel aimed at this task is told apart by
-    ``Task.cancelling()``; any other is not ours, and the call goes again with
-    the time that is left (at most twice).
-    """
-    task = asyncio.current_task()
-    end = time.monotonic() + left
-    for attempt in range(3):
-        try:
-            return await asyncio.wait_for(original(*args, **kwargs), max(0.0, end - time.monotonic()))
-        except asyncio.CancelledError:
-            cancelling = getattr(task, "cancelling", None)
-            if cancelling is None or cancelling() or attempt == 2 or time.monotonic() >= end:
-                raise
-
-
 def _bounded(original, name):
     async def bounded(*args, **kwargs):
         current = _deadline.get()
@@ -566,7 +544,7 @@ def _bounded(original, name):
         if left <= 0:
             raise RemoteDeadlineExceeded(seconds, _host_of(args))
         try:
-            return await _retry_foreign_cancel(original, args, kwargs, left)
+            return await asyncio.wait_for(original(*args, **kwargs), left)
         except asyncio.TimeoutError as exc:
             # a socket timeout inside the call is raised the same way; only
             # a timeout at the deadline is ours
