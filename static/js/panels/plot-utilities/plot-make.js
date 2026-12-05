@@ -1523,7 +1523,9 @@ function opacityExtra(settings, n) {
  */
 function refuseAboveThreeD(plotContainer, container, settings, nCells) {
   // this refusal is the one gate of the plot: what a try risks is said with it, and Try anyway asks nothing more
-  const refusal = [threeDRefusal(nCells), ...panelTryLines(nCells, settings, { ceiling: 0 })].join(' ');
+  const sentence = threeDRefusal(nCells);
+  const lines = panelTryLines(nCells, settings, { ceiling: 0 });
+  const refusal = [sentence, ...lines].join(' ');
   const colour = colourKind(settings, null);
   const fit = fittingCells(m => drawCheck({ id: plotContainer.__azPanelId, kind: 'cell-plot', n: m, large: m > largePlotPoints(),
     colour, threeD: true }), Math.min(nCells - 1, threeDMaxPoints()), threeDMaxPoints());
@@ -1535,7 +1537,8 @@ function refuseAboveThreeD(plotContainer, container, settings, nCells) {
     plotContainer.__azRefused = true;     // a change to any setting draws again (plot-update.js updatePlotElements)
     setStatusTag(plotContainer, 'refused', { text: 'Not drawn: see why', severity: 'warning', title: refusal, pop: { text: refusal, actions } });
   } else {
-    drawPlaceholder(plotContainer, Coverage.missing(GAP.UNAVAILABLE, refusal, { source: '3D', unit: 'cells', total: nCells }), 'cells', { actions });
+    // the sentence and each line of what a try risks are lines of their own (a coverage reason is one sentence)
+    drawPlaceholder(plotContainer, null, 'cells', { actions, say: { severity: 'warning', headline: 'Not drawn: 3D is drawn only on request', lines: [sentence, ...lines] } });
   }
 }
 
