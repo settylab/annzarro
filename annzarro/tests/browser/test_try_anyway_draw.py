@@ -259,10 +259,19 @@ def test_a_tried_regular_plot_is_tagged_and_recorded_like_a_large_one(page, regu
     assert json.loads(page.evaluate("() => localStorage.getItem('annzarro_memory_tried')"))["2d"]["ok"]["n"] == 200
 
 
-def test_the_subset_dialog_under_a_block_is_a_try_and_the_growth_question_is_too(page, plain_server):
+@pytest.fixture(scope="module")
+def ask_server(tmp_path_factory):
+    """Every plot above 100 cells is large, and a view of more than 50 cells asks before it grows (subset_threshold)."""
+    proc, root = _start(tmp_path_factory.mktemp("home"), 100, extra_config="    subset_threshold: 50\n")
+    yield root
+    proc.terminate()
+    proc.wait(10)
+
+
+def test_the_subset_dialog_under_a_block_is_a_try_and_the_growth_question_is_too(page, ask_server):
     """A browser page that holds nothing blocks every size: Apply of the subset dialog says what it risks (Try N cells, not primary), and the
     growth question that follows a larger subset (Load all) is enabled, not primary and not focused."""
-    page.goto(link(plain_server, CELL_TYPE, z=None, subset={"n": 20, "seed": 0}))
+    page.goto(link(ask_server, CELL_TYPE, z=None, subset={"n": 20, "seed": 0}))
     until(page, "(g) => { const gd = document.querySelector(g); return !!gd && !!gd._fullLayout && gd.data.length > 0; }", GD, timeout=60)
     page.evaluate("async () => { const { Config } = await import('/static/js/config.js'); Config.DEFAULTS.MEMORY = { total_gb: 0.1, margin: 0.2 }; }")
     page.wait_for_selector("#subset-button", timeout=60000)
@@ -275,7 +284,7 @@ def test_the_subset_dialog_under_a_block_is_a_try_and_the_growth_question_is_too
     assert not page.is_disabled("#subset-apply")
     assert page.evaluate("() => document.activeElement === document.getElementById('subset-apply')") is False
     # every cell: the growth question of the dialog (200 cells are far more than the 20 shown) asks, and its Load all is a try as well
-    page.click("#subset-n-all", force=True) if not page.is_checked("#subset-n-all") else None
+    page.evaluate("() => { const a = document.getElementById('subset-enabled'); a.checked = false; a.dispatchEvent(new Event('change', { bubbles: true })); }")
     page.wait_for_selector("#subset-load-all", state="visible", timeout=15000)
     cls = page.get_attribute("#subset-load-all", "class")
     assert not page.is_disabled("#subset-load-all") and "btn-primary" not in cls, cls
