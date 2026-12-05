@@ -443,14 +443,14 @@ nothing is tested beyond that size ..."), and **Stay in 2D** is its main button.
 
 ```{figure} ../_static/screens/user-guide/try-anyway-prompt.png
 :class: screenshot
-:alt: The question "Try drawing 8,090 cells in 3D?" in a Cell Plot panel, with the lines about what was tested, the memory and time estimates and the risk, and the buttons Show cells, Subset, Turn 3D off and Try anyway.
+:alt: A yellow notice titled "Try drawing 8,090 cells in 3D?" with the memory estimate, the estimated time, the risk of the tab stopping, and the buttons Show 5,000 cells, Subset, Turn 3D off and Try anyway.
 
-The question before a 3D plot above the limit is drawn. (Regenerated on the demonstration store with the limit lowered to 5,000.)
+The question that **Try anyway** opens. (Regenerated on the demonstration store with the limit lowered to 5,000; the line about what was tested appears only above the 95.6 million cells of the largest real store.)
 ```
 
 The question says, in this order:
 
-- **What was tested**: the largest real data and the largest synthetic plots drawn, and on which machine (below).
+- **What was tested**, for a plot of more than 95.6 million cells: the largest real data and the largest synthetic plots drawn, and on which machine (below).
 - **What this browser has done**: the largest plot of that kind it drew, and, if there is one, the day its tab ended on a plot this size or smaller. This is kept in the browser
   (`annzarro_memory_tried`, {doc}`../deployment/public-site`) and forgotten after 30 days.
 - **The memory estimate and the time estimate**, where there are any. A time for a 3D plot is taken from 2D plots and says so.

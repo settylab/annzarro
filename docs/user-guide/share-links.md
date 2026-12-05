@@ -167,9 +167,9 @@ the field, from the link's view:
 
 ```{figure} ../_static/screens/user-guide/open-link-dialog.png
 :class: screenshot
-:alt: The Open link dialog with a link pasted in its field. Under it the one-line preview and the card of the panels the link would open, with the dataset marked available here, and the buttons Back and Open.
+:alt: The Open link dialog with a link pasted in its field. Under it the card of the dataset and the panels the link would open, with the dataset marked available here, and the buttons Cancel and Open.
 
-The Open link… dialog with a link pasted: the one-line preview and the card.
+The Open link… dialog with a link pasted: the card under the field, with its line of open and closed panels.
 ```
 
 That card is the confirmation: **Open** replaces the view you have, in the page, without asking again, and **Back** returns to

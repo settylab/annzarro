@@ -113,12 +113,14 @@ def shoot_try_prompt(sh):
     time.sleep(3.0)
     tid = '.tile[data-tile-id="cell-plot-A"]'
     sh.log.append("try: panel = " + page.locator(tid).inner_text()[:900].replace("\n", " | "))
-    page.add_style_tag(content="#notification-container, .notification, .modebar-container { display: none !important; }")
+    page.add_style_tag(content=".modebar-container { display: none !important; }")
     page.mouse.move(2, 2)
     time.sleep(0.4)
-    path = OUT / "try-anyway-prompt.png"
-    page.locator(tid + " .tile-content").screenshot(path=str(path))
-    finish(path)
+    # the refusal's own link opens the question (real input on the page's link)
+    page.locator(tid).get_by_text("Try anyway", exact=True).first.click()
+    time.sleep(1.5)
+    sh.log.append("try: question = " + page.inner_text(".notification-ask").replace("\n", " | "))
+    snap_clip(page, [".notification-ask"], "try-anyway-prompt", pad=4)
     page.context.close()
 
 
