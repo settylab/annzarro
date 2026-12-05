@@ -404,34 +404,93 @@ In large-plot mode:
 - **Settings it cannot draw are refused, not attempted.** A view that asks for one, such as a
   share link with a categorical column as an axis, shows a message instead of the plot.
   A plot already on screen stays, with the message above it.
-- **A 3D Cell Plot of more than 1 million cells is drawn in large-plot mode too.** Hover shows
-  the cell's name, position and colour value, a click focuses the cell, and the legend, flips and
-  the focused-cell marker work as in a smaller plot. While you turn the plot, every 2nd to 64th
-  cell is drawn and the plot says so; all cells return when you stop, and so does hover. Translucent
-  points are drawn at every size (a site can cap them, and the opacity control then says why). Above 100 million cells a 3D plot is
-  drawn only on request (`ui.defaults.three_d_max_points`): the panel says so and offers **Show N
-  cells**, **Subset…**, **Turn 3D off** and **Try anyway**, and the **3D** button of a 2D plot opens
-  the same question; hover over it, or move to it with the keyboard, to read why. The question
-  states what was tested, the memory and time estimates where there are any, and what happens if the
-  browser closes the tab. A plot the memory estimate rules out has **Try anyway** too; a table does
-  not. A size the browser refuses to allocate says so and can be tried too: the draw then asks the browser only for the buffers it really fills, and if it refuses those, the panel says what the browser answered. A plot you tried is drawn
-  only on request again after a reload, and a tab that ended during a try does not draw it again
-  by itself. Under a memory block the question before a load (**Load all**, **Open**, **Apply**) is
-  a try: the button stays enabled, is never the main button and never has the focus.
-- **A Cell Plot of more than 1 million cells can be switched to a normal plot** (**Plot Options ▸
-  Points ▸ Drawing mode**), up to 5 million cells (`ui.defaults.normal_plot_max_points`; `0` turns the
-  choice off). Extra hover columns, categorical axes, a grouping or a cell table as an axis, the ring
-  of a focused cell outside the subset, stepping through overlapping points and incremental updates
-  work again, at the cost of more memory and time; in 3D the opacity is honoured at every size. **Table
-  filters stay off above 1 million cells**: the cell table cannot list this many cells. The choice
-  is stored with the panel, in sessions, links and panel sets. Above the limit, or when the plot does
-  not fit in memory, it is drawn in large-plot mode and says why in its status line; **Try normal
-  anyway** asks first. As a guide, a normal plot of 5 million cells opens in about 6 s and holds about 2
-  GB without a colour and 0.8 GB with a categorical colour; coloured by a gene it fits to about 4
-  million cells.
-
 Turning a subset on (or one small enough) brings the regular plot back with every control.
 Removing it again returns to large-plot mode.
+
+(large-3d)=
+### Large 3D plots
+
+A 3D Cell Plot of more than 1 million cells is drawn in large-plot mode too, with the same tag in its
+status line ({ref}`figure below <fig-large-3d>`). It keeps what the 2D mode keeps: hover shows the cell's name,
+position and colour value, a click focuses the cell, and the legend, the flips and the focused-cell marker work as in a smaller
+plot. It drops the same two things: table filters and extra hover columns.
+
+- **While you turn or zoom it, a thinned preview is drawn**: every 2nd to 64th cell, with "Preview: every Nth cell" over the plot. All
+  cells, and hover, return when you stop. Plots with translucent points start thinning from 1.5 million cells, opaque ones from 4 million.
+- **A colour change does not redraw the points**: the colours of groups, the colour scale and its direction, the categorical palette,
+  hidden legend entries, point size and the flips are applied to the plot as it is. A new colour source, a colour range, **Hide NaN** or
+  **Hide outliers** draws it again.
+- **Translucent points are drawn at every size.** A site can cap them (none does by default); a plot above the cap then
+  says **Drawn opaque**, and the opacity control says why it is greyed out.
+
+```{figure} ../_static/screens/user-guide/large-3d-plot.png
+:class: screenshot
+:name: fig-large-3d
+:alt: A 3D Cell Plot of 8,090 cells coloured by cell type, in large-plot mode. The status line under the plot carries the tag Large plot.
+
+A 3D Cell Plot in large-plot mode. (Regenerated on the 8,090-cell demonstration store with the limit lowered to 4,000;
+`docs/_tools/shoot_userguide_083.py`.)
+```
+
+(try-anyway)=
+### Plots drawn only on request
+
+Above 100 million cells (`ui.defaults.three_d_max_points`; `0` makes every 3D plot above the large-plot limit ask) a 3D plot is not drawn by itself. A
+size the memory estimate rules out is not drawn either. The panel says so and offers **Show N cells** (the
+largest size that fits), **Subset…**, **Turn 3D off** (for a 3D plot) and **Try anyway**. The **3D** button of a 2D plot of such a size asks the
+same question when you click it: hover over it, or move to it with the keyboard, to read why ("3D plots above 100M cells are drawn only on request: little or
+nothing is tested beyond that size ..."), and **Stay in 2D** is its main button.
+
+```{figure} ../_static/screens/user-guide/try-anyway-prompt.png
+:class: screenshot
+:alt: The question "Try drawing 8,090 cells in 3D?" in a Cell Plot panel, with the lines about what was tested, the memory and time estimates and the risk, and the buttons Show cells, Subset, Turn 3D off and Try anyway.
+
+The question before a 3D plot above the limit is drawn. (Regenerated on the demonstration store with the limit lowered to 5,000.)
+```
+
+The question says, in this order:
+
+- **What was tested**: the largest real data and the largest synthetic plots drawn, and on which machine (below).
+- **What this browser has done**: the largest plot of that kind it drew, and, if there is one, the day its tab ended on a plot this size or smaller. This is kept in the browser
+  (`annzarro_memory_tried`, {doc}`../deployment/public-site`) and forgotten after 30 days.
+- **The memory estimate and the time estimate**, where there are any. A time for a 3D plot is taken from 2D plots and says so.
+- **The risk**: the tab may stop responding, or the browser may close it with every panel.
+
+A plot of a table does not get **Try anyway**. A size the browser refuses to allocate says so and can be tried too: the draw then asks the browser only
+for the buffers it really fills, and if it refuses those, the panel says what the browser answered. Under a memory block, the question before a load
+(**Load all**, **Open**, **Apply**) is a try: the button stays enabled, is never the main button and never has the focus.
+
+A plot you tried carries the tag **Drawn on request**, and after a reload it asks again. **If the tab ends during a try**, the browser closes it with
+every panel. Nothing is lost that autosave had kept: the next visit restores the panels, shows the session as **did not finish loading**
+({ref}`last-sessions`), and does not draw that plot again by itself: the panel says "Not drawn: the tab ended last time" and offers a subset or a new try.
+The browser keeps an extra memory margin for plots of about that size ({ref}`browser-memory`).
+
+**What was tested.** The limits in the app were measured in Chrome on an Apple M3 Max laptop with 128 GB of memory: every cell of a real store of 95.6 million cells (Tahoe-100M), in 2D and in 3D,
+and synthetic data up to 350 million points in 3D and 700 million in 2D. Other browsers and other computers differ: a computer with less memory, a
+browser that gives a tab less, or a graphics card with less memory ends sooner, and Safari and Firefox were not measured.
+
+(drawing-mode)=
+### Drawing mode: a normal plot above 1 million cells
+
+A Cell Plot of more than 1 million cells can be switched to a normal plot, up to 5 million cells. In **Plot Options ▸ Points**,
+**Drawing mode** reads **Auto (large-plot mode for many cells)** or **Normal plot**; the help under it says which way this plot is drawn now.
+
+```{figure} ../_static/screens/user-guide/drawing-mode.png
+:class: screenshot
+:alt: The Plot Options pop-over open at its Points group: the Drawing mode choice, set to Auto, with its help text, above the Not in table size, opacity and colour.
+
+**Drawing mode** in Plot Options. (Regenerated with the large-plot limit lowered to 4,000.)
+```
+
+- **What a normal plot brings back**: extra hover columns, categorical axes, a grouping or a cell table as an axis, the ring of a focused cell outside the subset,
+  stepping through overlapping points, and incremental updates. In 3D the opacity is honoured at every size.
+- **What it costs**: more memory and time. A normal plot of 5 million cells opens in about 6 s and holds about 2 GB without a colour and 0.8 GB with a categorical colour;
+  coloured by a gene it fits to about 4 million cells.
+- **What it does not bring back**: table filters. The cell table cannot list this many cells, so they stay off above 1 million cells.
+- **Fallbacks**: above the ceiling (5 million cells, `ui.defaults.normal_plot_max_points`) the plot is drawn in large-plot mode, and its status line says so ("Large plot (normal up to 5M)"). So it is
+  when a normal plot does not fit in memory now ("Large plot (normal does not fit)"), where **Try normal anyway** asks first, with **Keep large-plot mode** as its main button. With the ceiling set to `0`, the control is not shown.
+- The choice is stored with the panel: in sessions, links and panel sets. It is a view of the plot, like the flips: **Apply to other plots** does not copy it.
+
 
 (names-on-demand)=
 ## Cell names of a huge dataset
