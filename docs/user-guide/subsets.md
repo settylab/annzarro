@@ -443,17 +443,20 @@ nothing is tested beyond that size ..."), and **Stay in 2D** is its main button.
 
 ```{figure} ../_static/screens/user-guide/try-anyway-prompt.png
 :class: screenshot
-:alt: A yellow notice titled "Try drawing 8,090 cells in 3D?" with the memory estimate, the estimated time, the risk of the tab stopping, and the buttons Show 5,000 cells, Subset, Turn 3D off and Try anyway.
+:alt: The panel of a 3D Cell Plot that is not drawn, with the reason, the estimated time, the risk of the tab stopping, and the buttons Show 5,000 cells, Subset, Turn 3D off and Try anyway.
 
-The question that **Try anyway** opens. (Regenerated on the demonstration store with the limit lowered to 5,000; the line about what was tested appears only above the 95.6 million cells of the largest real store.)
+The panel's refusal, which is the one place to decide. (Regenerated on the demonstration store with the limit lowered to 5,000; the line about what was tested appears only above the 95.6 million cells of the largest real store.)
 ```
 
-The question says, in this order:
+The panel says, in this order, everything a try would risk. **Try anyway** there is the answer: it asks nothing more, grants this panel and this size for every check
+(the memory estimate, the 3D line and the browser's own allocation test), and the draw starts at once or fails with what the browser said. (The **3D** button of a
+2D plot has no refusal on the panel to carry this, so it asks the same in a notice.)
 
 - **What was tested**, for a plot of more than 95.6 million cells: the largest real data and the largest synthetic plots drawn, and on which machine (below).
 - **What this browser has done**: the largest plot of that kind it drew, and, if there is one, the day its tab ended on a plot this size or smaller. This is kept in the browser
   (`annzarro_memory_tried`, {doc}`../deployment/public-site`) and forgotten after 30 days.
-- **The memory estimate and the time estimate**, where there are any. A time for a 3D plot is taken from 2D plots and says so.
+- **The reason**: the memory estimate against what the browser gives a page, or the 3D line, or the size the browser refused to allocate (with the parts a subset would be cut in).
+- **The time estimate**. A time for a 3D plot is taken from 2D plots and says so.
 - **The risk**: the tab may stop responding, or the browser may close it with every panel.
 
 A plot of a table does not get **Try anyway**. A size the browser refuses to allocate says so and can be tried too: the draw then asks the browser only

@@ -32,7 +32,7 @@ import { sameSubset, describeParts, partSpec } from './utils/subset.js';
 import { countNoun } from './utils/coverage.js';
 import { SubsetControl } from './subset-dialog.js';
 import { showSubsetLoading, hideSubsetLoading, handOverToPanels } from './utils/subset-loading.js';
-import { registerStatusActions, setStatusTag } from './utils/panel-surface.js';
+import { registerStatusActions, setStatusTag, drawPlaceholder } from './utils/panel-surface.js';
 import './utils/score-source.js';
 import './utils/cell-group-source.js';
 import './utils/cell-table-source.js';
@@ -821,7 +821,7 @@ const App = (function() {
         const size = linkSize(view, counts, defaults);
         const none = { size, heavy: false, subsample: null, memory: null, lines: [] };
         if (!size) return none;
-        const memory = _memoryOf(size.shown, large, view);
+        const memory = _memoryOf(size.shown, large);
         if (!heavyLink({ cells: size.shown, defaults, largeThreshold: large, memory }).heavy) return { ...none, memory };
         const subsample = subsampleSize({ eligible: size.total, after: size.shown, before: defaults.size, kept: undefined, defaults, largeThreshold: large,
             maxCells: maxSubsetCells(size.total, large) });
@@ -2352,26 +2352,34 @@ const App = (function() {
             translucent: threeD && (large ? large3dOpacity(settings, n, Config.DEFAULTS) : Number(settings.pointOpacity)) < 1 };
         let result = null, fit = 0;
         try {
-            if (memorySettingsFor(n).enforce !== 'off') {
+            if (from !== 'refusal' && memorySettingsFor(n).enforce !== 'off') {
                 result = drawCheck(p);
                 const cap = threeD ? threeDMax(Config.DEFAULTS) : Infinity;
                 fit = normal ? 0 : fittingCells(m => drawCheck({ ...p, n: m, large: m > threshold }), Math.min(n - 1, cap), cap);
             }
         } catch { result = null; }
-        const estimate = normal ? { seconds: normalDrawSeconds(n, p.colour) } : estimateLoad(n, { nTotal: n, threshold });
-        const prompt = tryPrompt({ n, threeD, normal, result, estimate, record: triedRecord(), fit, from,
-            cap: Number(Config.DEFAULTS.LARGE_3D_TRANSLUCENT_MAX_POINTS) || 0, ceiling: threeD ? threeDMax(Config.DEFAULTS) : 0, autosave: Config.AUTOSAVE.ENABLED !== false });
-        _tryAsking = true;
-        let key;
-        try {
-            key = await _askNotification(prompt.title, prompt.lines.join('\n'), prompt.actions.map((a) => ({ ...a, primary: a.primary })),
-                { type: 'warning', focus: prompt.focus });
-        } finally { _tryAsking = false; }
+        // a refusal on the panel is the one gate, and says everything the question would (plot-utilities/large-plot.js panelTryLines): its Try
+        // anyway is the answer. The 3D toggle and a normal plot have no refusal to carry it, and ask.
+        let key = 'try';
+        if (from !== 'refusal') {
+            const estimate = normal ? { seconds: normalDrawSeconds(n, p.colour) } : estimateLoad(n, { nTotal: n, threshold });
+            const prompt = tryPrompt({ n, threeD, normal, result, estimate, record: triedRecord(), fit, from, ceiling: threeD ? threeDMax(Config.DEFAULTS) : 0,
+                cap: Number(Config.DEFAULTS.LARGE_3D_TRANSLUCENT_MAX_POINTS) || 0, autosave: Config.AUTOSAVE.ENABLED !== false });
+            _tryAsking = true;
+            try {
+                key = await _askNotification(prompt.title, prompt.lines.join('\n'), prompt.actions.map((a) => ({ ...a, primary: a.primary })),
+                    { type: 'warning', focus: prompt.focus });
+            } finally { _tryAsking = false; }
+        }
         if (key === 'try') {
             grantTry(id, { n, threeD });
             clearCrashed(id);
             // the refusal stays on screen until the draw replaces it: its buttons are not offered again (one decision for this panel and size)
-            document.querySelectorAll(`#plot-container-${id} .coverage-placeholder [data-ps-action]`).forEach((b) => { b.disabled = true; b.setAttribute('aria-disabled', 'true'); });
+            const host = document.getElementById(`plot-container-${id}`);
+            if (host && host.querySelector('.coverage-placeholder')) {
+                drawPlaceholder(host, null, 'cells', { say: { severity: 'notice', headline: `Drawing ${n.toLocaleString('en-US')} points as asked`,
+                    lines: ['This may take a while, and the tab may stop responding.'] } });
+            }
             if (from === 'toggle') document.getElementById(`z-axis-toggle-${id}`)?.click();
             else if (typeof panel.refreshPlot === 'function') {
                 _tryInFlight.add(id);
@@ -3292,12 +3300,9 @@ const App = (function() {
     }
 
     /** The memory guard's reading for `after` cells, for the guard: `{verdict, why, refusal}`. @private */
-    function _memoryOf(after, large, view = null) {
+    function _memoryOf(after, large) {
         try {
-            // the link's own Cell Plots are not open yet, and are what the load will cost: they are priced as plots that draw at `after` cells
-            const coming = linkPanels(view).filter(p => p.type === 'cell-plot' && !p.config._closed)
-                .map(p => ({ id: `link:${p.id}`, kind: 'cell-plot', n: 0, large: false, colour: colourKind(p.config, null), threeD: !!p.config.z }));
-            const r = subsetCheck(after, large, undefined, coming);
+            const r = subsetCheck(after, large);
             return { verdict: r.verdict, why: r.why, refusal: r.verdict === 'block' ? refusalText(r, 'Load the subsample instead.') : undefined };
         } catch {
             return { verdict: 'ok' };

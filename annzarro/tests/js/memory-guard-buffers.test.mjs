@@ -342,15 +342,3 @@ test('a 3D plot above the 3D ceiling draws nothing: a subset change counts it as
     assert.equal(ui.subsetCheck(40_000_000, THRESHOLD, 50_000_000).changed, 1);
     for (const e of ui.ledger.panels()) ui.ledger.remove(e.id);
 });
-
-test('subsetCheck prices the Cell Plots a link will open (none are open on a fresh page): the card and the plot gate then agree', () => {
-    const n = 700_000_000;
-    const plot = { id: 'link:cell-plot-1', kind: 'cell-plot', n: 0, large: false, colour: 'none', threeD: false };
-    const empty = ui.subsetCheck(n, THRESHOLD);
-    const coming = ui.subsetCheck(n, THRESHOLD, undefined, [plot]);
-    assert.equal(empty.changed, 0, 'a fresh page holds no plot: nothing changes, nothing is priced');
-    assert.equal(coming.changed, 1);
-    assert.equal(coming.verdict, 'block', 'one Cell Plot of 700M points is over what a Chrome tab holds, as the plot gate says');
-    assert.equal(coming.binding, ui.drawCheck({ id: 'x', kind: 'cell-plot', n, large: true, colour: 'none', threeD: false }).binding);
-    assert.equal(ui.subsetCheck(2_000_000, THRESHOLD, undefined, [plot]).verdict, 'ok');
-});

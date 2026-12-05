@@ -8,7 +8,7 @@ with the release after it. Older releases are listed on
 
 ## Unreleased
 
-- **A plot you chose to try is asked about once.** Opening a link to a plot the browser cannot hold now says so on the link's own question (it priced the load with no plots open and said nothing), and answering it opens the plot without a second question. On a refused plot, the refusal that stays on screen while the tried plot draws no longer offers Try anyway again, and the question lists the 3D line as well as the memory estimate.
+- **A plot you chose to try meets one gate: the panel's refusal.** The refusal of a plot that does not fit now says everything the question after **Try anyway** said (what was tested, the reason and the estimates, the time, the risk and what a restore does), and its **Try anyway** draws at once, for every check. The refusal no longer stays on screen with buttons while the plot draws. The 3D button of a 2D plot still asks, as it has no refusal to carry the lines.
 
 - **A Cell Plot of more than 1 million cells can be switched to a normal plot** (**Plot Options → Points → Drawing mode**), up to 5 million cells: extra hover columns, categorical axes and stepping through overlapping points work again, at the cost of more memory and time. The choice is stored with the panel in sessions, links and panel sets. Table filters stay off above 1 million cells. Above the limit, or when it does not fit in memory, the plot is drawn in large-plot mode and says why (`ui.defaults.normal_plot_max_points`).
 

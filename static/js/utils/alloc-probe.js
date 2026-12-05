@@ -258,12 +258,12 @@ export function probeForDraw({ n, log = false, bytesPerPoint = 81, eligible = n,
     const r = probe(largePlotParts(n, opts), { alloc });
     if (r.ok) return r.buffers;
     if (!suggest) {
-        throw new AllocationProbeError(probeMessage(n, null, eligible), { n, size: null, failed: r.failed, failedBytes: r.failedBytes, cause: r.error });
+        throw new AllocationProbeError(probeMessage(n, null, eligible), { n, threeD, size: null, failed: r.failed, failedBytes: r.failedBytes, cause: r.error });
     }
     const floor = Math.min(1000, Math.max(1, Math.floor(n / 100)));
     const size = credit > 0
         ? suggestWithCredit(n, headroom(alloc, n * suggestBytesPerPoint), credit, suggestBytesPerPoint, floor)
         : suggestSize(n, m => largePlotParts(m, { log, bytesPerPoint: suggestBytesPerPoint, threeD }), { alloc, floor });
     throw new AllocationProbeError(probeMessage(n, size, eligible),
-        { n, size, failed: r.failed, failedBytes: r.failedBytes, cause: r.error });
+        { n, threeD, size, failed: r.failed, failedBytes: r.failedBytes, cause: r.error });
 }
