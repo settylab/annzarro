@@ -5,7 +5,13 @@ name: Full suite (L3)
 # four browser shards. See annzarro/tests/shards.py for the sharding.
 #
 # Runs on:
-# - every push to main,
+# - every push to main, once Tests (tests.yml, L1) has passed on it: a workflow_run of
+#   "Tests" tests exactly the commit Tests tested (github.event.workflow_run.head_sha,
+#   checked out explicitly). workflow_run always runs the workflow file of the default
+#   branch and reports the default branch's head as its own head_sha, which can be a
+#   newer commit than the tested one; so the run is titled "main @ <tested sha>" and the
+#   tag guard (.github/scripts/check-l3-green.sh) matches those runs by that title,
+#   not by head_sha. Only push runs of Tests on this repository's main count,
 # - pull requests whose head branch ends in -integration (the release PR) or that
 #   carry the label `full-suite`,
 # - a nightly schedule: main, plus the refs in the repository variable
@@ -21,10 +27,12 @@ name: Full suite (L3)
 # L3 must NOT be a required status check: it does not run on ordinary PRs, and a
 # required check that never reports blocks the merge forever.
 
-run-name: Full suite (L3) ${{ inputs.tests && '[partial] ' || '' }}${{ github.head_ref || github.ref_name }}
+run-name: Full suite (L3) ${{ inputs.tests && '[partial] ' || '' }}${{ github.event_name == 'workflow_run' && format('main @ {0}', github.event.workflow_run.head_sha) || github.head_ref || github.ref_name }}
 
 on:
-  push:
+  workflow_run:
+    workflows: [Tests]
+    types: [completed]
     branches: [main]
   pull_request:
     types: [opened, synchronize, reopened, labeled]
@@ -38,9 +46,11 @@ on:
         default: ''
 
 # Never cancel: an unrelated label event or a newer push must not kill the run that
-# has to be green on a tagged commit.
+# has to be green on a tagged commit. A workflow_run run is keyed by the tested sha
+# (every run of it has ref main, and a pending run in a shared group is replaced by a
+# newer one), so another commit's run can never displace it.
 concurrency:
-  group: full-suite-${{ github.event.pull_request.number || github.ref }}-${{ github.event_name }}
+  group: full-suite-${{ github.event.pull_request.number || github.event.workflow_run.head_sha || github.ref }}-${{ github.event_name }}
   cancel-in-progress: false
 
 permissions:
@@ -62,7 +72,10 @@ jobs:
       HEAD_REF: ${{ github.head_ref }}
       LABELS: ${{ join(github.event.pull_request.labels.*.name, ' ') }}
       TESTS: ${{ inputs.tests }}
-      SHA: ${{ github.sha }}
+      SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+      WR_CONCLUSION: ${{ github.event.workflow_run.conclusion }}
+      WR_EVENT: ${{ github.event.workflow_run.event }}
+      WR_REPO: ${{ github.event.workflow_run.head_repository.full_name }}
       REPO: ${{ github.repository }}
       NIGHTLY_EXTRA: ${{ vars.L3_NIGHTLY_REFS || 'dominik/v083-integration' }}
     steps:
@@ -72,6 +85,14 @@ jobs:
       - id: plan
         run: |
           run=true; partial=false
+          if [ "$EVENT" = workflow_run ]; then
+            # only a green push run of Tests on this repository's main (a fork's PR
+            # from a branch named main also has head_branch main)
+            if [ "$WR_CONCLUSION" != success ] || [ "$WR_EVENT" != push ] || [ "$WR_REPO" != "$REPO" ]; then
+              echo "Tests ended '$WR_CONCLUSION' (event $WR_EVENT, repo $WR_REPO); no L3"
+              run=false
+            fi
+          fi
           if [ "$EVENT" = pull_request ]; then
             case "$HEAD_REF" in *-integration) ;; *)
               case " $LABELS " in *" full-suite "*) ;; *) run=false ;; esac ;;
@@ -136,6 +157,9 @@ jobs:
              pytest: annzarro/tests/browser --shard 4/4}
     steps:
       - uses: actions/checkout@v7
+        with:
+          # the commit Tests tested (workflow_run); empty = the event's own ref
+          ref: ${{ github.event.workflow_run.head_sha || '' }}
 
       - uses: ./.github/actions/setup-annzarro
         with:
@@ -171,6 +195,9 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
+        with:
+          # the commit Tests tested (workflow_run); empty = the event's own ref
+          ref: ${{ github.event.workflow_run.head_sha || '' }}
 
       - uses: ./.github/actions/setup-annzarro
         with:
