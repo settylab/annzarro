@@ -97,3 +97,11 @@ test("a normal plot above the large-plot threshold: its own title and buttons, n
   assert.deepEqual(p.actions.map(a => [a.key, a.label, a.primary]), [["keep-large", "Keep large-plot mode", true], ["subset", "Subset…", false], ["try", "Try anyway", false]]);
   assert.equal(p.focus, "keep-large");
 });
+
+test("a 3D plot above the line for 3D says so in the one question, so that one answer covers every gate", () => {
+  const above = tryPrompt({ n: 120000000, threeD: true, ceiling: 100000000 }).lines;
+  assert.ok(above.includes("3D plots above 100M cells are drawn only on request."), above);
+  assert.ok(!tryPrompt({ n: 90000000, threeD: true, ceiling: 100000000 }).lines.some(l => /drawn only on request/.test(l)));
+  assert.ok(!tryPrompt({ n: 120000000, ceiling: 100000000 }).lines.some(l => /drawn only on request/.test(l)), "2D: no such line");
+  assert.ok(!tryPrompt({ n: 120000000, threeD: true }).lines.some(l => /drawn only on request/.test(l)), "no ceiling given");
+});

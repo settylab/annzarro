@@ -821,7 +821,7 @@ const App = (function() {
         const size = linkSize(view, counts, defaults);
         const none = { size, heavy: false, subsample: null, memory: null, lines: [] };
         if (!size) return none;
-        const memory = _memoryOf(size.shown, large);
+        const memory = _memoryOf(size.shown, large, view);
         if (!heavyLink({ cells: size.shown, defaults, largeThreshold: large, memory }).heavy) return { ...none, memory };
         const subsample = subsampleSize({ eligible: size.total, after: size.shown, before: defaults.size, kept: undefined, defaults, largeThreshold: large,
             maxCells: maxSubsetCells(size.total, large) });
@@ -2336,9 +2336,11 @@ const App = (function() {
      * then the panel is granted this size, for this page only, and draws.
      * @private
      */
+    /** Panels whose Try anyway was answered and whose draw has not ended: the refusal still on screen is not asked of again. */
+    const _tryInFlight = new Set();
     async function _tryAnyway(id, from) {
         const panel = PanelManager.getPanel(id);
-        if (!panel || !panel.getConfig || _tryAsking) return;
+        if (!panel || !panel.getConfig || _tryAsking || _tryInFlight.has(id)) return;
         const settings = panel.getConfig();
         const n = (DataManager.getCells() || []).length;
         const normal = from === 'normal';
@@ -2358,7 +2360,7 @@ const App = (function() {
         } catch { result = null; }
         const estimate = normal ? { seconds: normalDrawSeconds(n, p.colour) } : estimateLoad(n, { nTotal: n, threshold });
         const prompt = tryPrompt({ n, threeD, normal, result, estimate, record: triedRecord(), fit, from,
-            cap: Number(Config.DEFAULTS.LARGE_3D_TRANSLUCENT_MAX_POINTS) || 0, autosave: Config.AUTOSAVE.ENABLED !== false });
+            cap: Number(Config.DEFAULTS.LARGE_3D_TRANSLUCENT_MAX_POINTS) || 0, ceiling: threeD ? threeDMax(Config.DEFAULTS) : 0, autosave: Config.AUTOSAVE.ENABLED !== false });
         _tryAsking = true;
         let key;
         try {
@@ -2368,8 +2370,13 @@ const App = (function() {
         if (key === 'try') {
             grantTry(id, { n, threeD });
             clearCrashed(id);
+            // the refusal stays on screen until the draw replaces it: its buttons are not offered again (one decision for this panel and size)
+            document.querySelectorAll(`#plot-container-${id} .coverage-placeholder [data-ps-action]`).forEach((b) => { b.disabled = true; b.setAttribute('aria-disabled', 'true'); });
             if (from === 'toggle') document.getElementById(`z-axis-toggle-${id}`)?.click();
-            else if (typeof panel.refreshPlot === 'function') panel.refreshPlot().catch(() => {});
+            else if (typeof panel.refreshPlot === 'function') {
+                _tryInFlight.add(id);
+                panel.refreshPlot().catch(() => {}).finally(() => _tryInFlight.delete(id));
+            }
         } else if (key === 'keep-large') {
             // nothing changes: the plot stays in large-plot mode
         } else if (key === 'show') {
@@ -3285,9 +3292,12 @@ const App = (function() {
     }
 
     /** The memory guard's reading for `after` cells, for the guard: `{verdict, why, refusal}`. @private */
-    function _memoryOf(after, large) {
+    function _memoryOf(after, large, view = null) {
         try {
-            const r = subsetCheck(after, large);
+            // the link's own Cell Plots are not open yet, and are what the load will cost: they are priced as plots that draw at `after` cells
+            const coming = linkPanels(view).filter(p => p.type === 'cell-plot' && !p.config._closed)
+                .map(p => ({ id: `link:${p.id}`, kind: 'cell-plot', n: 0, large: false, colour: colourKind(p.config, null), threeD: !!p.config.z }));
+            const r = subsetCheck(after, large, undefined, coming);
             return { verdict: r.verdict, why: r.why, refusal: r.verdict === 'block' ? refusalText(r, 'Load the subsample instead.') : undefined };
         } catch {
             return { verdict: 'ok' };

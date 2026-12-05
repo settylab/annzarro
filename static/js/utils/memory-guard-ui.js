@@ -500,8 +500,8 @@ export function exportCheck(gd, { width = 1200, height = 800, scale = 1 } = {}) 
  * @param {number} threshold - large-plot mode above this many points
  * @param {number} [ceiling] - the most cells a 3D Cell Plot draws (Config THREE_D_MAX_POINTS); Infinity: no ceiling
  */
-export function subsetCheck(n, threshold, ceiling = threeDMax(Config.DEFAULTS)) {
-    return _advise(() => _subsetCheck(n, threshold, ceiling));
+export function subsetCheck(n, threshold, ceiling = threeDMax(Config.DEFAULTS), coming = []) {
+    return _advise(() => _subsetCheck(n, threshold, ceiling, coming));
 }
 
 /** A panel set to Normal plot stays a normal plot (charged by the regular model) up to the normal ceiling; any other draws large above the threshold. */
@@ -510,12 +510,12 @@ function _canLarge(n) {
 }
 
 /** The open panels as a change to `n` cells treats them: a 3D Cell Plot above the 3D ceiling is not redrawn, so it is not a plot to predict. */
-function _panelsAt(n, ceiling) {
-    return ledger.panels().map(p => (p.kind === 'cell-plot' && p.threeD && n > ceiling ? { ...p, kind: 'refused-plot' } : p));
+function _panelsAt(n, ceiling, coming = []) {
+    return [...ledger.panels(), ...coming].map(p => (p.kind === 'cell-plot' && p.threeD && n > ceiling ? { ...p, kind: 'refused-plot' } : p));
 }
 
-function _subsetCheck(n, threshold, ceiling) {
-    const panels = _panelsAt(n, ceiling);
+function _subsetCheck(n, threshold, ceiling, coming = []) {
+    const panels = _panelsAt(n, ceiling, coming);
     const { peak, changed } = predictSubsetChange(n, panels, threshold, ledger.model, _canLarge(n), settings(n).margin);
     const b = predictSubsetBuffers(n, panels, threshold, ledger.model, _canLarge(n));
     const now = held();

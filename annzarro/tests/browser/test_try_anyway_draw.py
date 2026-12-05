@@ -8,6 +8,7 @@ The 200-cell fixture is served with ``large_plot_points`` 100 and ``three_d_max_
 Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWSER=1.
 """
 import json
+import re
 import time
 
 import pytest
@@ -178,6 +179,62 @@ def test_a_refusal_whose_subset_parts_divide_the_cells_exactly_is_tried_like_any
     page.wait_for_selector(ASK, timeout=10000)
     page.click(f"{ASK} button[data-action='try']:not([disabled])")
     until(page, DRAWN, GD, timeout=60)
+    assert page.locator(f"{TILE} .coverage-placeholder").count() == 0
+
+
+@pytest.fixture(scope="module")
+def one_gate_server(tmp_path_factory):
+    """Plots above 100 cells are large, a view above 50 cells is heavy, and the page gives 5,000 bytes of array buffers: an empty page loads
+    anything, and any Cell Plot of 150 or 200 cells is over what the page gives (the 700M link on a real browser: 34 GB against 17)."""
+    proc, root = _start(tmp_path_factory.mktemp("home"), 100, extra_config="    subset_threshold: 50\n  memory:\n    buffers_gb: 0.000005\n")
+    yield root
+    proc.terminate()
+    proc.wait(10)
+
+
+#: counts what the page asks of the user: questions (the notification ask) and Try anyway buttons that were ever offered
+COUNT_ASKS = """() => { window.__asks = 0; window.__tryButtons = 0;
+    const seen = (n, sel) => n.nodeType === 1 && (n.matches(sel) || !!n.querySelector(sel));
+    new MutationObserver(ms => ms.forEach(m => m.addedNodes.forEach(n => {
+        if (seen(n, '.notification-ask')) window.__asks++;
+        if (seen(n, "[data-ps-action='try-anyway']")) window.__tryButtons++;
+    }))).observe(document, { childList: true, subtree: true }); }"""
+
+
+def test_a_link_to_a_plot_the_page_cannot_hold_is_asked_once_at_the_card_and_never_again(page, one_gate_server):
+    """The 700M link of the operator met three gates in a row: the card (which priced the load with no plots open, so it said nothing of memory),
+    the panel's refusal, and the question that refusal opens. The card prices the link's own Cell Plots now, so its Open is the one decision."""
+    page.add_init_script(f"({COUNT_ASKS})()")
+    page.goto(one_gate_server + "/")
+    page.goto(link(one_gate_server, CELL_TYPE, z=None, subset={"n": 150, "seed": 0}, store_fp={"n_obs": 200, "n_var": 20}))
+    page.wait_for_selector("#open-link-open", state="visible", timeout=60000)
+    page.wait_for_selector("#open-link-card .open-link-heavy", timeout=30000)
+    assert "The tab may stop responding" in page.inner_text("#open-link-card"), "the card is the try: it says what a try risks"
+    page.click("#open-link-open")
+    until(page, DRAWN, GD, timeout=60)
+    assert page.evaluate("() => [window.__asks, window.__tryButtons]") == [0, 0], "no question and no Try anyway after the card"
+    assert page.locator(f"{TILE} .coverage-placeholder").count() == 0
+
+
+def test_a_plot_refused_on_a_plain_draw_is_asked_once_and_the_refusal_is_not_offered_while_it_draws(page, one_gate_server):
+    """One Try anyway on the panel's refusal, one question, and the draw: the refusal that stays on screen until the draw replaces it no longer
+    offers Try anyway (a second click on it was the third gate)."""
+    held = []
+    page.route(re.compile(r"/obsm/"), lambda route: held.append(route))   # the draw's data waits: the refusal is still on screen
+    page.add_init_script(f"({COUNT_ASKS})()")
+    page.goto(link(one_gate_server, CELL_TYPE, z=None))
+    page.wait_for_selector(f"{TILE} .coverage-placeholder [data-ps-action='try-anyway']", timeout=60000)
+    page.click(f"{TILE} .coverage-placeholder [data-ps-action='try-anyway']")
+    page.wait_for_selector(ASK, timeout=10000)
+    page.click(f"{ASK} button[data-action='try']:not([disabled])")
+    page.wait_for_function("() => !document.querySelector('.notification-ask')", timeout=10000)
+    offered = page.evaluate("(t) => [...document.querySelectorAll(t + ' .coverage-placeholder [data-ps-action]')].filter(b => !b.disabled).map(b => b.dataset.psAction)", TILE)
+    assert offered == [], offered
+    for route in held:
+        route.continue_()
+    page.unroute(re.compile(r"/obsm/"))
+    until(page, DRAWN, GD, timeout=60)
+    assert page.evaluate("() => window.__asks") == 1, "one question for this panel and size"
     assert page.locator(f"{TILE} .coverage-placeholder").count() == 0
 
 
