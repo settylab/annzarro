@@ -1123,7 +1123,8 @@ export async function loadDataAndCreatePlot(container, plotContainer, settings, 
     plotContainer.__azRefused = false;
     setStatusTag(plotContainer, 'refused', null);
     setStatusTag(plotContainer, 'large', null);
-    setStatusTag(plotContainer, 'tried', !isGenePlot && nPoints > largePlotPoints() ? triedTag(plotContainer) : null);
+    // every tried draw is tagged and recorded, a regular one too (a doomed plot of a few thousand points can be tried: amendment 1)
+    setStatusTag(plotContainer, 'tried', !isGenePlot ? triedTag(plotContainer) : null);
     // a normal plot above the large-plot threshold (Plot Options, Drawing mode) says so in its strip
     setStatusTag(plotContainer, 'normal', !isGenePlot && nPoints > largePlotPoints() ? normalPlotTag(nPoints) : null);
     clearLarge3dLookTags(plotContainer);
@@ -1353,6 +1354,7 @@ export async function loadDataAndCreatePlot(container, plotContainer, settings, 
       updateColorControlsVisibility(container, data.colorType, id);
       // a normal plot above the threshold is not recorded: it would bend the regular fit of the time estimate (and the large one)
       if (!isGenePlot && !(nPoints > largePlotPoints())) recordLoad({ n: nDrawn, seconds: (performance.now() - started) / 1000 });
+      if (!isGenePlot && plotContainer.__azTriedDraw) noteDrawn(nPoints, !!settings.z);
     } else {
       console.error('Insufficient data for plotting');
       const nx = data.x && data.x.values ? data.x.values.length : 0;

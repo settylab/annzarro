@@ -406,6 +406,22 @@ export function nextOverlappingEntity(gd, point, clicked, current, mouse = null,
 // A click focuses only when it is quick and still. Plotly fires plotly_click
 // when the button goes down (3D), so a rotation or pan used to refocus.
 export const CLICK_MAX_MS = 300;
+/**
+ * A press whose pick pass blocks the main thread for this long right after the press (the fork picks on the press, and at tens of millions of
+ * points the pass takes about 0.7 s) cannot be judged long by the clock: the release is handled after the block, whenever it was made. Its
+ * time is no evidence then; only whether the pointer stayed put is.
+ */
+export const STALL_MS = 200;
+
+/** Note when the main thread is free again after press `d` ({t}): the first task that runs after it. */
+export function noteFree(d) {
+  setTimeout(() => { d.free = performance.now(); }, 0);
+}
+
+/** Whether press `d` ({t, free?}), released at `upStamp`, was held for no longer than a click: by the clock, or not judgeable by it (a stall). */
+export function quickPress(d, upStamp, now = performance.now()) {
+  return upStamp - d.t <= CLICK_MAX_MS || ((d.free === undefined ? now : d.free) - d.t >= STALL_MS);
+}
 export const CLICK_MAX_MOVE_PX = 5;
 // A 3D plotly_click that comes after the release of the press it belongs to still counts, up to this long after it (the
 // 3D pick is made on the press, but its click is reported by the scene's next frame, which a short press or a busy
@@ -517,7 +533,7 @@ export function trackGesture(gd) {
     g.down = null;
     window.removeEventListener('pointerup', finish, true);
     window.removeEventListener('pointercancel', finish, true);
-    const isClick = ev.type === 'pointerup' && ev.timeStamp - d.t <= CLICK_MAX_MS
+    const isClick = ev.type === 'pointerup' && quickPress(d, ev.timeStamp)
       && Math.hypot(ev.clientX - d.x, ev.clientY - d.y) <= CLICK_MAX_MOVE_PX;
     const commit = g.pending;
     g.pending = null;
@@ -547,6 +563,7 @@ export function trackGesture(gd) {
     const seq = noteDoublePress(gd, ev);
     const onArea = !!(ev.target && ev.target.closest && ev.target.closest('.nsewdrag'));
     g.down = { id: ev.pointerId, t: ev.timeStamp, x: ev.clientX, y: ev.clientY, onArea, seq };
+    noteFree(g.down);
     g.pending = null;
     window.addEventListener('pointerup', finish, true);
     window.addEventListener('pointercancel', finish, true);

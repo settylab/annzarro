@@ -31,7 +31,7 @@ import { DataManager } from '../../data-manager.js';
 import { nearestPoint, pointOfRow } from '../../utils/point-index.js';
 import { colourTitleText } from '../../utils/plot-titles.js';
 import { CLICK_MAX_MS, CLICK_MAX_MOVE_PX, noteDoublePress, noteClickRelease, isDoubleClick, deferFocus, cancelDeferredFocus,
-  trackGesture, LEGEND_POINTS } from './plot-make-helper.js';
+  trackGesture, LEGEND_POINTS, noteFree, quickPress } from './plot-make-helper.js';
 import { focusShapeStyle } from '../../utils/focus-style.js';
 import { setStatusTag } from '../../utils/panel-surface.js';
 
@@ -525,13 +525,14 @@ export function attachLarge3dInteraction(gd, settings, pts, kept, colourAt = nul
   listen(gd, 'pointerdown', (e) => {
     const g = gd.__azGesture;
     st.press = { t: e.timeStamp, x: e.clientX, y: e.clientY, id: e.pointerId, seq: g && g.down ? g.down.seq : 0 };
+    noteFree(st.press);
     st.release = null;
   }, true);
   listen(window, 'pointerup', (e) => {
     const d = st.press;
     st.press = null;
     if (!d || e.pointerId !== d.id) return;
-    if (e.timeStamp - d.t <= CLICK_MAX_MS && Math.hypot(e.clientX - d.x, e.clientY - d.y) <= CLICK_MAX_MOVE_PX) {
+    if (quickPress(d, e.timeStamp) && Math.hypot(e.clientX - d.x, e.clientY - d.y) <= CLICK_MAX_MOVE_PX) {
       st.release = { at: performance.now(), x: e.clientX, y: e.clientY, seq: d.seq, used: !!d.clicked };
     }
   }, true);
