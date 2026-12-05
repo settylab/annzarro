@@ -103,6 +103,8 @@ export function triedFor(id, n, threeD = false) {
     const g = _grants.get(String(id));
     return !!g && g.n >= Number(n) && (g.threeD || !threeD);
 }
+/** The grant of panel `id` ({n, threeD}) or null: what a refusal's log line shows next to the size it refused. */
+export function grantOf(id) { const g = _grants.get(String(id)); return g ? { ...g } : null; }
 /** The panel is closed: its grant goes with it. */
 export function dropGrant(id) { _grants.delete(String(id)); }
 /** The grant a load gave (a growth question or link card answered "load all"): Cell Plots of up to `n` cells in 2D pass the guard. */

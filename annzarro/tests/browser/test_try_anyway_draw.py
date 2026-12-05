@@ -166,6 +166,21 @@ def test_a_refused_probe_can_be_tried_and_the_draw_probes_only_the_buffers_it_re
     assert page.locator(f"{TILE} .coverage-placeholder").count() == 0
 
 
+def test_a_refusal_whose_subset_parts_divide_the_cells_exactly_is_tried_like_any_other(page, server):
+    """The real-store run at 600M cells (3 parts of 200M exactly) was refused again after Try anyway while 700M (4 parts) drew: the same shape here is
+    200 cells and a browser giving 5,000 bytes at a time, which refuses the modelled transient block (6,000) and suggests 2 parts of 100."""
+    page.add_init_script(f"({refusing(5000)})()")
+    page.goto(link(server, CELL_TYPE, z=None))
+    page.wait_for_selector(f"{TILE} .coverage-placeholder [data-ps-action='try-anyway']", timeout=60000)
+    text = " ".join(page.inner_text(f"{TILE} .coverage-placeholder").split())
+    assert "(2 parts of 100)" in text, text
+    page.click(f"{TILE} .coverage-placeholder [data-ps-action='try-anyway']")
+    page.wait_for_selector(ASK, timeout=10000)
+    page.click(f"{ASK} button[data-action='try']:not([disabled])")
+    until(page, DRAWN, GD, timeout=60)
+    assert page.locator(f"{TILE} .coverage-placeholder").count() == 0
+
+
 def test_a_tried_draw_whose_real_buffers_the_browser_refuses_too_ends_in_the_graceful_placeholder(page, server):
     page.add_init_script(f"({refusing(500)})()")
     page.goto(link(server, CELL_TYPE))
