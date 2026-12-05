@@ -57,8 +57,10 @@ permissions:
   contents: read
 
 jobs:
+  # Decides only whether the full suite runs: green Tests on main (workflow_run), an -integration PR or
+  # a full-suite label, a non-partial dispatch, nightly skip of already-green commits. It plans no tests.
   plan:
-    name: Plan
+    name: Should L3 run?
     runs-on: ubuntu-latest
     permissions:
       contents: read
