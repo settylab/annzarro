@@ -8,6 +8,8 @@ with the release after it. Older releases are listed on
 
 ## Unreleased
 
+- **The first click after turning a large 3D plot is quicker.** When the camera comes to rest after a rotation, the 3D plot now prepares its picking in the idle moment, so a click or hover straight afterwards no longer holds the mouse button for a full picking pass on a plot of many points.
+
 - **Dataset colors stays in the palette menu after you pick Default colors.** In the Cell Plot and the Gene Plot, a column whose dataset stores its own colors lost the **Dataset colors** entry once you chose another palette, so you could not go back. The entry now stays while the column has stored colors that fit it. The tooltip of **Default colors** now says that the smaller blocks at the end of its strip are generated colors, used past 10 categories.
 
 - **An .h5ad or zarr store whose obs or var has a table of columns as one group opens, and its columns read.** Fixed since 0.8.2: a group with no encoding-type holding 1-D arrays as long as the table (visiumHD writes `obs/Nucleus` with the child `Cell area ratio`; other tools write score tables like `module_score_B/Plasma_marker`) made a view fail with "failed to read -- Unsupported AnnData encoding 'None'". The children now are columns, named `Nucleus/Cell area ratio` (group, slash, child), and colour, hover and filter like any column. A group whose children cannot be columns (a child of the wrong length, a 2-D child, a child group) stays one column that is listed with its reason in the dataset structure and in the panel's details, and never breaks the dataset info or the other columns. A link that names the group itself says which names to use.
