@@ -7,13 +7,13 @@ name: Tests
 #   Python tests and the browser tests picked in annzarro/tests/layers/l1.json), then the
 #   Linux canary set (annzarro/tests/layers/canary-linux.json): tests that failed only on
 #   CI (fonts, software GL, floats, timing), capped at 3 minutes.
-# - l1-py39: Python 3.9 with zarr 2: compile check, the picked Python tests and the Node
-#   suites. 3.9 is the one place zarr 2 is exercised on a PR.
+# - l1-py310: Python 3.10 with zarr 2: compile check, the picked Python tests and the Node
+#   suites. 3.10 is the one place zarr 2 is exercised on a PR.
 # - release-zarr: the whole Python suite (no browsers) on Python 3.11 with zarr pinned to the version of the release
 #   venvs and the desktop build, the one place the zarr that ships is exercised (3.13 resolves the newest zarr).
-# - import: install and import on 3.10 to 3.12 (3.9 and 3.13 are covered above).
+# - import: install and import on 3.10 to 3.14.
 #
-# Required status checks: "L1 (Python 3.13)", "L1 (Python 3.9, zarr 2)" and the three
+# Required status checks: "L1 (Python 3.13)", "L1 (Python 3.10, zarr 2)" and the three
 # "install + import" jobs ("pytest (Python 3.11, release zarr)" is not required until it has proved stable). Full suite (L3) must NOT be required: it does not run on
 # ordinary PRs, and a required check that never reports blocks the merge forever.
 
@@ -30,8 +30,8 @@ concurrency:
 jobs:
   l1:
     name: L1 (Python 3.13)
-    # Ubuntu 24.04, not ubuntu-latest: ubuntu-latest became 26.04 on 2026-10-19, which has no
-    # Python 3.9 build, and Playwright's WebKit there misses libicudata.so.74
+    # Ubuntu 24.04, not ubuntu-latest: ubuntu-latest became 26.04 on 2026-10-19, which had no
+    # Python 3.9 build (3.10 is unchecked there), and Playwright's WebKit there misses libicudata.so.74
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -68,7 +68,7 @@ jobs:
 
       - name: Gate log
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: gate-l1
           path: |
@@ -76,8 +76,8 @@ jobs:
             .gate/
           if-no-files-found: ignore
 
-  l1-py39:
-    name: L1 (Python 3.9, zarr 2)
+  l1-py310:
+    name: L1 (Python 3.10, zarr 2)
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -85,12 +85,12 @@ jobs:
 
       - uses: ./.github/actions/setup-annzarro
         with:
-          python: "3.9"
+          python: "3.10"
           extras: test,remote   # zarr 2: the remote store tests run here too
           lint: 'true'
           browser: 'false'
 
-      - name: Compile check (no 3.10+ syntax)
+      - name: Compile check (no 3.11+ syntax)
         run: python -m compileall -q annzarro
 
       - name: Node suites
@@ -101,8 +101,8 @@ jobs:
           ANNZARRO_REQUIRE_LINT: '1'
         # --select-missing warn: the list was picked on the full environment; zarr 2 has no format 3 cases and this job
         # installs no gunicorn, so some listed tests do not exist here. The 3.13 job and the gate's manifest stage are strict.
-        # The test directory comes first: pytest 8.4 on 3.9 does not load tests/conftest.py (which registers the option) when
-        # an unknown option's value precedes it.
+        # The test directory comes first: pytest 8.4 (the pin of the old 3.9 job) did not load tests/conftest.py (which registers the
+        # option) when an unknown option's value precedes it; the order stays.
         run: >
           python -m pytest -q -rsx -n auto
           annzarro/tests --ignore=annzarro/tests/browser --ignore=annzarro/tests/e2e
@@ -144,7 +144,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        python: ["3.10", "3.11", "3.12"]
+        python: ["3.10", "3.11", "3.12", "3.13", "3.14"]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7

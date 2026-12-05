@@ -94,7 +94,7 @@ def select_items(config, items):
     collected = {it.nodeid for it in items}
     missing = [i for i in wanted if i not in collected]
     if missing and config.getoption("select_missing") == "warn":
-        # a run on another environment (Python 3.9 with zarr 2: no format 3 cases, no gunicorn) lacks tests the manifest,
+        # a run on another environment (Python 3.10 with zarr 2: no format 3 cases, no gunicorn) lacks tests the manifest,
         # picked on the full environment, names; the strict runs (the gate's manifest stage, the 3.13 job) still catch a rename
         sys.stderr.write("\n%s: %d of %d listed tests do not exist in this environment and are left out (--select-missing warn)\n"
                          % (OPTION, len(missing), len(wanted)))

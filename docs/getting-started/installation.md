@@ -10,11 +10,12 @@ The ways to install: [pip](#with-pip), [uv](#with-uv), the [desktop app](#deskto
 
 **Requirements** (Python package; the desktop app needs none of these)
 
-- Python 3.9 or later. The package has been installed and its server started on Python 3.9,
-  3.10, 3.11, 3.12, 3.13 and 3.14 (macOS, arm64). Python 3.8 and older cannot import it.
-  Apple's Xcode Python 3.9 (`/usr/bin/python3` on macOS) works, but its `hashlib` has no scrypt,
-  so login passwords created there are stored as `pbkdf2:sha256`; a users file made with another
-  Python may need `annzarro user passwd` ({doc}`../deployment/authentication`).
+- Python 3.10 or later. The package has been installed and its server started on Python 3.10,
+  3.11, 3.12, 3.13 and 3.14 (macOS, arm64). Python 3.9 and older cannot install it. Python 3.10
+  reached its end of life in October 2026 and is deprecated: AnnZarro 0.9.0 will need Python 3.11
+  or later. On a Python whose `hashlib` has no scrypt (one built against LibreSSL), login passwords
+  are stored as `pbkdf2:sha256`; a users file made with another Python may need
+  `annzarro user passwd` ({doc}`../deployment/authentication`).
 - A current browser (Chrome, Firefox, Safari or Edge).
 - For the server: read access to the zarr stores you want to view. Memory depends on the chunks
   being read, not on dataset size; see {doc}`../reference/performance`.

@@ -42,7 +42,7 @@ The signed-in badge. Its tooltip says what this user may change.
 
 Users live in one JSON file, `auth.user_file` (default `~/.annzarro/auth/users.json` of the
 account running the server). Passwords are stored as salted hashes: scrypt, or `pbkdf2:sha256`
-on a Python whose `hashlib` has no scrypt (Apple's Xcode Python 3.9, built against LibreSSL). The
+on a Python whose `hashlib` has no scrypt (a Python built against LibreSSL, as Apple's Xcode Python is). The
 file is created with mode 0600. Run the `user` commands as the account
 that runs the server, with the same configuration, so they edit the same file. The `user`
 commands read the same `production` configuration as `annzarro start`, including the file named

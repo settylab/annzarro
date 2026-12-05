@@ -29,7 +29,7 @@ BIG = 200_000              # a stored n x n that is never written: 160 GB as flo
 
 
 def _array(group, name, **kw):
-    """create_array under zarr 3, create_dataset under zarr 2 (the CI's Python 3.9)."""
+    """create_array under zarr 3, create_dataset under zarr 2 (the CI's Python 3.10)."""
     if hasattr(group, "create_array"):
         return group.create_array(name, **kw)
     return group.create_dataset(name, **kw)

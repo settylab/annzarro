@@ -35,7 +35,7 @@ and milliseconds) so sums do not depend on set iteration order, and ratios are
 compared as exact fractions. The same input gives the same output under any
 PYTHONHASHSEED and any input ordering.
 
-Python 3.9 compatible.
+Python 3.10 compatible.
 """
 from __future__ import annotations
 

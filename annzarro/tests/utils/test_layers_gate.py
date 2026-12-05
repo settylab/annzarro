@@ -43,7 +43,7 @@ def tree(tmp_path, monkeypatch):
     _git(root, "-c", "user.name=t", "-c", "user.email=t@t", "add", "-A")
     _git(root, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "init")
     monkeypatch.setenv("ANNZARRO_GATE_LEDGER", str(tmp_path / "ledger.jsonl"))
-    monkeypatch.setenv("ANNZARRO_GATE_PY39", "python3.9")
+    monkeypatch.setenv("ANNZARRO_GATE_PY310", "python3.10")
     monkeypatch.setenv("ANNZARRO_HOME", str(tmp_path / "home"))
     return root
 
@@ -74,7 +74,7 @@ def by_name(entry):
 def test_all_green_exits_zero_and_writes_a_ledger_line(gate, tree, tmp_path):
     code, entry = gate.run_level("L1", str(tree), runner=Fake({}), say=lambda *_: None)
     assert code == 0 and entry["result"] == "PASS"
-    assert [s["name"] for s in entry["stages"]] == ["manifest", "static", "compile39", "lint", "node", "python", "browser"]
+    assert [s["name"] for s in entry["stages"]] == ["manifest", "static", "compile310", "lint", "node", "python", "browser"]
     lines = (tmp_path / "ledger.jsonl").read_text().splitlines()
     assert len(lines) == 1
     row = json.loads(lines[0])
@@ -101,7 +101,7 @@ def test_a_failed_static_stage_stops_the_other_lane_and_the_rest_of_its_own(gate
     assert code == 1
     assert stages["static"]["status"] == "FAIL"
     assert stages["browser"]["status"] == "CANCELLED"
-    assert {stages[n]["status"] for n in ("compile39", "lint", "node", "python")} == {"CANCELLED"}
+    assert {stages[n]["status"] for n in ("compile310", "lint", "node", "python")} == {"CANCELLED"}
 
 
 def test_a_failure_is_reran_once_alone_and_labelled_never_retried_to_green(gate, tree):
@@ -135,11 +135,11 @@ def test_lint_cap_is_enforced_on_warnings(gate, tree):
 
 
 def test_a_missing_python39_is_reported_as_skipped_not_passed(gate, tree, monkeypatch):
-    monkeypatch.delenv("ANNZARRO_GATE_PY39")
+    monkeypatch.delenv("ANNZARRO_GATE_PY310")
     out = []
     code, entry = gate.run_level("L1", str(tree), runner=Fake({}), say=out.append, ledger=False)
-    assert code == 0 and by_name(entry)["compile39"]["status"] == "SKIPPED"
-    assert entry["skipped"] == ["compile39"] and any("WARNING" in line and "compile39" in line for line in out)
+    assert code == 0 and by_name(entry)["compile310"]["status"] == "SKIPPED"
+    assert entry["skipped"] == ["compile310"] and any("WARNING" in line and "compile310" in line for line in out)
 
 
 def test_preflight_stops_a_tree_that_is_not_ready(gate, tree):

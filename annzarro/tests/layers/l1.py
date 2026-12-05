@@ -14,7 +14,7 @@ factor (browser x1.2, JS and server coverage together). The fixed cost of the fi
 start, browser launch) is the recorder's setup of that test minus the median setup of the file's other tests
 (``open_costs``); a file without a measurement costs ``default_open_s``.
 
-Python 3.9 compatible, no I/O except the loaders.
+Python 3.10 compatible, no I/O except the loaders.
 """
 import json
 import os

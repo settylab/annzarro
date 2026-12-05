@@ -78,7 +78,7 @@ jobs:
           v/bin/pip install "$GITHUB_WORKSPACE"/dist/*.whl
           v/bin/python -c "import annzarro; from annzarro.server.core import create_app; c = create_app({'TESTING': True}).test_client(); assert c.get('/').status_code in (200, 302)"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: dist
           path: dist/
@@ -93,7 +93,7 @@ jobs:
     permissions:
       id-token: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: dist
           path: dist/

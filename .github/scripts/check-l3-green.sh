@@ -7,7 +7,7 @@
 #
 # A dispatch with a `tests` list is titled "[partial]" and never counts. Scheduled
 # runs of other branches are dispatched on those branches (see full-suite.yml), so
-# a run's head commit is always the commit whose tests it ran.
+# a run's head commit is always the commit whose tests it ran (workflow_run runs: see below).
 set -euo pipefail
 
 sha="${1:?usage: check-l3-green.sh <commit sha> [owner/repo]}"
@@ -19,11 +19,20 @@ fi
 # A run can end "success" with every test job skipped (an ordinary PR, a nightly
 # that found a green commit), so a run only counts when its "L3 verdict" job ran and
 # passed. That job exists only when the matrix ran, and fails unless every cell passed.
+# A run counts by its head commit, except runs triggered by workflow_run (a push to main
+# after Tests passed): GitHub gives those the head of main at trigger time, which may be
+# newer than the commit Tests tested, so they are matched by their title
+# "main @ <tested sha>" (full-suite.yml run-name) instead.
 ids=$(gh api "repos/$repo/actions/workflows/full-suite.yml/runs?head_sha=$sha&status=success&per_page=100" \
   --jq '.workflow_runs[]
-        | select(.head_sha == "'"$sha"'" and .conclusion == "success")
+        | select(.head_sha == "'"$sha"'" and .conclusion == "success" and .event != "workflow_run")
         | select((.display_title // "") | contains("[partial]") | not)
         | .id')
+ids="$ids
+$(gh api "repos/$repo/actions/workflows/full-suite.yml/runs?event=workflow_run&status=success&per_page=100" \
+  --jq '.workflow_runs[]
+        | select(.conclusion == "success" and ((.display_title // "") | endswith("main @ '"$sha"'")))
+        | .id')"
 
 runs=""
 for id in $ids; do

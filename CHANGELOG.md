@@ -70,6 +70,9 @@ with the release after it. Older releases are listed on
 - **Trackpad scrolling over the panels no longer pauses and jumps.** A quick flick over a table at its end (or over a panel that hands the scroll on to the page) used to move a little, stop for about a third of a second and then jump on, because the hand-over ran its own gliding animation that fell hundreds of pixels behind the trackpad's momentum. The hand-over now moves the page in the same wheel event, so the content follows the trackpad at once and in proportion. This was so since 0.4.1; the glide stays only for notched mouse wheels that scroll by lines.
 - **Switching datasets or pressing Refresh redraws every plot when a Gene Signature panel is open.** With a Gene Signature open, opening another dataset left the Cell Plot (and the other panels) showing the previous dataset, and the header's Refresh did not help; only a subset change did. The Gene Signature's notice to its readers cancelled the dataset update of every panel. It now waits for that update to finish. This was so since the Gene Signature panel came in 0.8.0.
 
+### Upgrade notes
+- **Python 3.10 or later is required.** Python 3.9 is no longer supported (end of life since October 2025). Python 3.10 reached its end of life in October 2026 and is deprecated: AnnZarro 0.9.0 will need Python 3.11 or later.
+
 ### Hardening
 - **Plots no longer need `'unsafe-eval'` in the Content-Security-Policy.** The plotting library is now its strict build, with its WebGL shaders precompiled, so the app page allows scripts from this server only (`script-src 'self'`) and nothing in it compiles code from a string. The plotting file grows by 12 per cent (about 70 kB compressed).
 
