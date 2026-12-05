@@ -1004,4 +1004,10 @@ class h5adReader(CacheSettings):
             obj = "obsp" if entity == "cells" else "varp"
             if obj not in root or key not in root[obj]:
                 return np.array([])
-            return _matrix(root[obj][key], row_indices, col_indices)
+            node = root[obj][key]
+            # Sized before any read, held against the read budget: the same guard as the zarr reader
+            # (rows required, max_pairwise_response_elements counted on the columns returned,
+            # server.max_read_mb). Before this an h5ad pairwise read relied on the route checks alone.
+            need = read_guard.check(f"{obj}/{key}", node, isinstance(node, h5py.Group), row_indices, col_indices)
+            with read_guard.admit(need):
+                return _matrix(node, row_indices, col_indices)
