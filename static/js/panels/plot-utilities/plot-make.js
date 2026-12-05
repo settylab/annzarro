@@ -46,7 +46,7 @@ import { takeAt } from '../../utils/take-at.js';
 import {
   drawCheck, reserve, commit, cancel, refusalText, refusalPanel, crashedDrawing, takeOverride, markIfRisky, unmark, hoverLabelsCheck,
   takeTurn, bindTurn, releaseTurn, noteOutOfMemory, bindingLabel, otherPlotCount, fittingCells,
-  triedFor, grantTry, loadGranted, threeDAskAbove, settleTried, noteDrawn
+  triedFor, grantOf, grantTry, loadGranted, threeDAskAbove, settleTried, noteDrawn
 } from '../../utils/memory-guard-ui.js';
 
 const escapeHtmlText = (t) => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;');
@@ -1369,7 +1369,8 @@ export async function loadDataAndCreatePlot(container, plotContainer, settings, 
     if (error && error.name === 'AllocationProbeError') {
       // the browser could not hold the plot's buffers (utils/alloc-probe.js):
       // nothing was requested; the panel says so and offers a subset
-      console.warn(error.message);
+      console.warn(`${error.message} [probe: n=${error.n}, panel ${id}, grant ${JSON.stringify(grantOf(id))}, `
+        + `failed ${error.failed} (${error.failedBytes} B), ${error.cause ? error.cause.message : 'no error'}]`);
       showProbeFailure(plotContainer, error);
     } else if (error && error.name === 'AbortError') {
       // Skip error display for abort errors - they're expected during cancellation

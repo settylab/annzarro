@@ -175,3 +175,22 @@ test('the model counts the 8 B point index once per quantity (off 65+8); ArrayBu
     const total = largePlotParts(1000, { bytesPerPoint: L.arrayBuffers }).reduce((a, x) => a + x.length * BYTES[x.type], 0);
     assert.equal(total, 40 * 1000);
 });
+
+test('a probe refused at an exact multiple of the suggested part size is passed by the tried draw, which asks for the real buffers only', () => {
+    // 600 points need 40 B each as a modelled peak (24,000 B); the real buffers are 10 B each (6,000 B). A browser giving 12,000 refuses the first
+    // and gives the second, and the suggestion (a part of 200) divides the 600 exactly: three parts, the case of 600M against 200M parts
+    const refused = capped(12000);
+    let error;
+    try { probeForDraw({ n: 600, bytesPerPoint: 40, suggestBytesPerPoint: 40, eligible: 600, alloc: refused }); } catch (e) { error = e; }
+    assert.ok(error instanceof AllocationProbeError);
+    assert.equal(error.size, 200);
+    assert.match(error.message, /\(3 parts of 200\)$/);
+    const tried = capped(12000);
+    const got = probeForDraw({ n: 600, bytesPerPoint: 0, eligible: 600, alloc: tried });
+    assert.equal(got.X.length, 600);
+    assert.equal(got.key.length, 600);
+    // and a size just above the real buffers fails the same tried probe, with the browser's own error to show
+    let again;
+    try { probeForDraw({ n: 600, bytesPerPoint: 0, eligible: 600, alloc: capped(5000) }); } catch (e) { again = e; }
+    assert.ok(again instanceof AllocationProbeError && again.cause instanceof RangeError);
+});
