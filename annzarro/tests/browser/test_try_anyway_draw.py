@@ -235,3 +235,74 @@ def test_the_subset_dialog_prices_a_large_3d_plot_by_the_large_model_and_offers_
     assert not page.is_disabled("#subset-n-all")
     assert page.evaluate("() => [...document.querySelectorAll('#subset-presets .subset-preset')].every(c => !c.disabled && c.getAttribute('aria-disabled') !== 'true')")
     assert "no table filters or extra hover columns" in page.inner_text("#subset-modal")
+
+
+@pytest.fixture(scope="module")
+def regular_tight_server(tmp_path_factory):
+    """Plots of up to 1,000 cells are regular, and the page holds 4 MB: the plot is doomed, and not a large one."""
+    proc, root = _start(tmp_path_factory.mktemp("home"), 1000, extra_config=LOW_HEAP)
+    yield root
+    proc.terminate()
+    proc.wait(10)
+
+
+def test_a_tried_regular_plot_is_tagged_and_recorded_like_a_large_one(page, regular_tight_server):
+    page.goto(link(regular_tight_server, CELL_TYPE, z=None))
+    page.wait_for_selector(f"{TILE} .coverage-placeholder [data-ps-action='try-anyway']", timeout=60000)
+    page.click(f"{TILE} .coverage-placeholder [data-ps-action='try-anyway']")
+    page.wait_for_selector(ASK, timeout=10000)
+    page.click(f"{ASK} button[data-action='try']:not([disabled])")
+    until(page, "(g) => { const gd = document.querySelector(g); return !!gd && !!gd._fullLayout && !gd.__isLarge && gd.data.length > 0; }", GD, timeout=60)
+    tags = {t[0]: t for t in page.evaluate("(g) => [...document.querySelector(g).closest('.tile').querySelectorAll('.plot-status .ps-tag')].map(t => [t.dataset.tag, t.textContent.trim()])", GD)}
+    assert tags["tried"][1] == "Drawn on request", tags
+    until(page, "() => { const s = localStorage.getItem('annzarro_memory_tried'); return !!s && JSON.parse(s)['2d'].ok !== null; }", None, timeout=30)
+    assert json.loads(page.evaluate("() => localStorage.getItem('annzarro_memory_tried')"))["2d"]["ok"]["n"] == 200
+
+
+@pytest.fixture(scope="module")
+def ask_server(tmp_path_factory):
+    """Every plot above 100 cells is large, and a view of more than 50 cells asks before it grows (subset_threshold)."""
+    proc, root = _start(tmp_path_factory.mktemp("home"), 100, extra_config="    subset_threshold: 50\n")
+    yield root
+    proc.terminate()
+    proc.wait(10)
+
+
+def test_the_subset_dialog_under_a_block_is_a_try_and_the_growth_question_is_too(page, ask_server):
+    """A browser page that holds nothing blocks every size: Apply of the subset dialog says what it risks (Try N cells, not primary), and the
+    growth question that follows a larger subset (Load all) is enabled, not primary and not focused."""
+    page.goto(link(ask_server, CELL_TYPE, z=None, subset={"n": 20, "seed": 0}))
+    until(page, "(g) => { const gd = document.querySelector(g); return !!gd && !!gd._fullLayout && gd.data.length > 0; }", GD, timeout=60)
+    page.evaluate("async () => { const { Config } = await import('/static/js/config.js'); Config.DEFAULTS.MEMORY = { total_gb: 0.1, margin: 0.2 }; }")
+    page.wait_for_selector("#subset-button", timeout=60000)
+    page.click("#subset-button")
+    page.wait_for_selector("#subset-apply", state="visible", timeout=10000)
+    page.evaluate("() => { const n = document.getElementById('subset-n'); n.value = '150'; n.dispatchEvent(new Event('input', { bubbles: true })); }")
+    page.wait_for_function("() => /^Try 150 cells$/.test(document.getElementById('subset-apply').textContent)", timeout=15000)
+    cls = page.get_attribute("#subset-apply", "class")
+    assert "btn-outline-secondary" in cls and "btn-primary" not in cls
+    assert not page.is_disabled("#subset-apply")
+    assert page.evaluate("() => document.activeElement === document.getElementById('subset-apply')") is False
+    # every cell: the growth question of the dialog (200 cells are far more than the 20 shown) asks, and its Load all is a try as well
+    page.evaluate("() => { const a = document.getElementById('subset-enabled'); a.checked = false; a.dispatchEvent(new Event('change', { bubbles: true })); }")
+    page.wait_for_selector("#subset-load-all", state="visible", timeout=15000)
+    cls = page.get_attribute("#subset-load-all", "class")
+    assert not page.is_disabled("#subset-load-all") and "btn-primary" not in cls, cls
+    assert page.evaluate("() => document.activeElement === document.getElementById('subset-load-all')") is False
+
+
+def test_a_placeholder_drawn_on_the_panel_does_not_take_its_grant_away(page, server):
+    """The race of the real-store runs: after Try anyway the panel meets placeholders (a refusal replaced, a cancelled load); drawPlaceholder
+    forgets the panel's memory entry, and that took the grant with it: the draw's own probe then refused the size again."""
+    open_plot(page, server, CELL_TYPE, z=None)
+    kept = page.evaluate("""async (id) => { const g = await import('/static/js/utils/memory-guard-ui.js'); const s = await import('/static/js/utils/panel-surface.js');
+        g.grantTry(id, { n: 600000000, threeD: false });
+        const host = document.querySelector('.tile[data-tile-id="' + id + '"] .js-plotly-plot') || document.getElementById('plot-container-' + id);
+        const before = g.triedFor(id, 600000000, false);
+        g.forget(id);                                                        // what drawPlaceholder does
+        const afterForget = g.triedFor(id, 600000000, false);
+        s.drawPlaceholder(document.getElementById('plot-container-' + id), null, 'cells', { say: { severity: 'warning', headline: 'x', lines: ['y'] } });
+        const afterPlaceholder = g.triedFor(id, 600000000, false);
+        g.dropGrant(id);
+        return [before, afterForget, afterPlaceholder, g.triedFor(id, 600000000, false), g.triedFor(id, 700000000, false)]; }""", PID)
+    assert kept == [True, True, True, False, False], kept

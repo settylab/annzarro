@@ -85,7 +85,7 @@ test("'default' is a palette of its own, and a named palette is used", () => {
 
 test('categoricalColours says why stored colours were not used', () => {
     const stored = ['#111111', '#222222'];
-    assert.deepEqual(categoricalColours({ palette: 'uns', n: 2, stored }), { colours: stored, source: 'stored', why: null });
+    assert.deepEqual(categoricalColours({ palette: 'uns', n: 2, stored }), { colours: stored, source: 'stored', why: null, available: stored });
     assert.equal(categoricalColours({ palette: 'uns', n: 5, stored }).why, 'few');
     assert.equal(categoricalColours({ palette: 'uns', n: 2, stored: ['#111111', 'no no'] }).why, 'invalid');
     assert.equal(categoricalColours({ palette: 'uns', n: 5, stored: null }).why, null);
@@ -110,4 +110,16 @@ test('the Cell Plot figure at the default palette is the frozen one', () => {
     }
     if (process.env.UPDATE_FIGURE_DEFAULTS === '1') { writeFileSync(FIXTURE, `${JSON.stringify(shown, null, 1)}\n`); return; }
     assert.deepEqual(shown, JSON.parse(readFileSync(FIXTURE, 'utf8')));
+});
+
+test('the stored colors that fit are reported whichever palette is chosen, so the menu keeps offering Dataset colors', () => {
+    const stored = ['#111111', '#222222', '#333333'];
+    for (const palette of ['uns', 'default', 'tol-bright', undefined]) {
+        assert.deepEqual(categoricalColours({ palette, n: 3, stored }).available, stored, String(palette));
+    }
+    const chosen = categoricalColours({ palette: 'default', n: 3, stored });
+    assert.equal(chosen.source, 'default', 'the colors drawn are still the palette\'s');
+    assert.equal(categoricalColours({ palette: 'default', n: 5, stored }).available, null, 'too few colors for the column');
+    assert.equal(categoricalColours({ palette: 'default', n: 3, stored: null }).available, null);
+    assert.equal(categoricalColours({ palette: 'default', n: 100, stored: Array(100).fill('#111111'), many: true }).available, null, 'colour groups');
 });

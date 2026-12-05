@@ -22,7 +22,7 @@ import { beginLoad, endLoad, cancelLoads, wasCancelled } from '../utils/load-sco
 import { releasePlot } from '../utils/release-plot.js';
 import { watchLegendLevels } from './plot-utilities/legend-levels.js';
 import { hiddenOf } from '../utils/hidden-levels.js';
-import { forget } from '../utils/memory-guard-ui.js';
+import { forget, dropGrant } from '../utils/memory-guard-ui.js';
 import { restoreColorRange, storedColorRange } from '../utils/array-stats.js';
 
 /**
@@ -505,6 +505,7 @@ const CellPlotPanel = (function() {
             Object.keys(_data).forEach(key => delete _data[key]);
             Object.assign(_data, { x: null, y: null, z: null, color: null });
             forget(_id);
+            dropGrant(_id);       // the panel's try (amendment 1) ends with the panel
 
             // Clear container
             _container.innerHTML = '';

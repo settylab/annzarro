@@ -195,3 +195,49 @@ def test_a_link_without_the_key_is_large(page, server):
     page.goto(nlink(server, 120))
     wait_large(page, True)
     assert page.evaluate("(id) => window.PanelManager.getPanel(id).getConfig().drawMode", PID) == "auto"
+
+
+@pytest.fixture(scope="module")
+def remote_server(tmp_path_factory):
+    """Names on demand above 100 cells (the 200-cell fixture's cells stay on the server), large-plot mode above 100, normal up to 150."""
+    proc, root = _start(tmp_path_factory.mktemp("home"), 100, extra_config="    normal_plot_max_points: 150\n    names_on_demand_above: 100\n")
+    yield root
+    proc.terminate()
+    proc.wait(10)
+
+
+def test_a_normal_plot_above_the_threshold_gets_a_token_per_cell_not_the_names(page, remote_server):
+    """With the names on the server the regular path has never been given the bare list of them: a normal plot above the threshold is handed
+    a token per cell (DataManager.getCellsForPanel({tokens: true})); hover and click ask for the one name."""
+    page.goto(nlink(remote_server, 120, drawMode="normal"))
+    wait_large(page, False)
+    until(page, "(g) => document.querySelector(g).data.some(t => t.customdata && t.customdata.length > 1)", GD, timeout=30)
+    values = page.evaluate("(g) => document.querySelector(g).data.filter(t => t.customdata && t.customdata.length > 1).flatMap(t => [...t.customdata].slice(0, 5).map(String))", GD)
+    assert values and not any(v.startswith("cell_") for v in values), values
+    assert page.evaluate("""async () => { const { DataManager } = await import('/static/js/data-manager.js'); const c = DataManager.getCellsForPanel({ tokens: true });
+        return !!c && c.length > 0 && !String(c[0]).startsWith('cell_'); }""")
+
+
+def test_the_drawing_mode_is_in_what_autosave_a_panel_set_and_a_duplicate_copy(page, server):
+    page.goto(nlink(server, 120, drawMode="normal"))
+    wait_large(page, False)
+    # the config: what a panel set and Duplicate (a deep copy of getConfig) carry
+    assert page.evaluate("(id) => JSON.parse(JSON.stringify(window.PanelManager.getPanel(id).getConfig())).drawMode", PID) == "normal"
+    # autosave stores the panel configs with it
+    until(page, "() => { const s = localStorage.getItem('annzarro_autosave'); return !!s && s.includes('\"drawMode\":\"normal\"'); }", None, timeout=60)
+
+
+def test_a_normal_3d_plot_is_held_back_by_memory_and_drawn_large_in_3d(page, server):
+    page.goto(nlink(server, 120, z=Z))
+    until(page, "(g) => { const gd = document.querySelector(g); return !!gd && !!gd.__isLarge && !!gd._fullLayout && !!gd._fullLayout.scene; }", GD, timeout=60)
+    page.evaluate("""async () => { const m = await import('/static/js/utils/memory-guard.js');
+        for (const c of ['numeric', 'categorical', 'none']) { m.DEFAULT_MODEL.regular[c].peak = 5e7; m.DEFAULT_MODEL.regular[c].resident = 5e7; } }""")
+    page.evaluate("(g) => document.querySelector(g).__azSetDrawMode('normal')", GD)
+    until(page, "() => !!document.querySelector('.tile[data-tile-id=\"cell-plot-L\"] .ps-tag[data-tag=\"large\"]')", None, timeout=60)
+    until(page, "(g) => { const gd = document.querySelector(g); return !!gd.__isLarge && !!gd._fullLayout.scene && gd.data.some(t => t.type === 'scatter3d' && t.x && t.x.constructor.name === 'Float32Array'); }", GD, timeout=60)
+    t = tags(page)
+    assert t["large"][1] == "Large plot (normal does not fit)", t
+    page.evaluate("(g) => document.querySelector(g).closest('.tile').querySelector('.ps-tag[data-tag=\"large\"]').click()", GD)
+    page.click(f"{TILE} .ps-pop[data-pop='large'] [data-ps-action='try-normal']")
+    page.wait_for_selector(ASK, timeout=10000)
+    assert "Try drawing 120 cells as a normal plot?" in page.evaluate("() => document.querySelector('.notification-ask').innerText")

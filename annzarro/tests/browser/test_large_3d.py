@@ -727,3 +727,41 @@ def test_a_click_whose_pick_arrives_long_after_the_release_still_focuses(page, s
     # the first answers (the hover before the press) are late too; the focus must follow the pick of the press
     page.wait_for_function("b => document.getElementById('focused-cell').value !== b", arg=before, timeout=15000)
     assert page.input_value("#focused-cell") != before
+
+
+BLOCK_ON_PRESS = """(g) => { const gd = document.querySelector(g);
+    // the fork picks on the press, and at 95.6M points the pass holds the main thread for about 0.7 s: the release is handled after it
+    gd.addEventListener('pointerdown', () => { const t = performance.now(); while (performance.now() - t < 700) { /* the pick pass */ } }, true); }"""
+
+
+def test_a_press_whose_pick_blocks_the_thread_for_700_ms_is_still_a_click(page, server):
+    """The harness at 95.6M: hover picked the right cell, the press blocked the page for the pick pass, the release came after it and the press
+    was judged longer than a click (300 ms) by the clock. A press that stalls the thread right after it is not judged by the clock."""
+    open_plot(page, server, CELL_TYPE)
+    name, at = click_a_point(page)
+    page.goto("about:blank")
+    open_plot(page, server, CELL_TYPE)
+    before = page.input_value("#focused-cell")
+    assert before != name
+    page.evaluate(BLOCK_ON_PRESS, GD)
+    page.mouse.move(at[0] - 30, at[1] - 30)
+    page.mouse.move(at[0], at[1], steps=3)
+    press(page)
+    page.wait_for_function("b => document.getElementById('focused-cell').value !== b", arg=before, timeout=15000)
+    assert page.input_value("#focused-cell") != before
+
+
+def test_a_long_still_press_with_no_stall_is_not_a_click(page, server):
+    """The clock still counts when nothing stalled the page: a press held for a second, without a pick that blocks, focuses nothing."""
+    open_plot(page, server, CELL_TYPE)
+    name, at = click_a_point(page)
+    page.goto("about:blank")
+    open_plot(page, server, CELL_TYPE)
+    before = page.input_value("#focused-cell")
+    page.mouse.move(at[0] - 30, at[1] - 30)
+    page.mouse.move(at[0], at[1], steps=3)
+    page.mouse.down()
+    page.evaluate("() => new Promise(r => setTimeout(r, 1000))")      # a held press: its length is what is tested
+    page.mouse.up()
+    waits.expect_stays(lambda: page.input_value("#focused-cell") == before, "a held press is no click: nothing can follow it to wait for",
+                       page=page, seconds=0.8)

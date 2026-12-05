@@ -103,6 +103,8 @@ export function triedFor(id, n, threeD = false) {
     const g = _grants.get(String(id));
     return !!g && g.n >= Number(n) && (g.threeD || !threeD);
 }
+/** The panel is closed: its grant goes with it. */
+export function dropGrant(id) { _grants.delete(String(id)); }
 /** The grant a load gave (a growth question or link card answered "load all"): Cell Plots of up to `n` cells in 2D pass the guard. */
 let _loadGrant = 0;
 export function grantLoad(n) { _loadGrant = Number(n) || 0; }
@@ -652,7 +654,8 @@ export function commit(id, p = null, token = null) {
 export function cancel(id, token = null) { ledger.cancel(id, token); _releaseToken(token); }
 /** A panel was closed or cleared. */
 export function forget(id) {
-    _grants.delete(String(id));
+    // NOT the grant: a placeholder drawn on the panel forgets its memory entry (drawPlaceholder), and a tried draw meets placeholders on its way
+    // (the refusal being replaced, a cancelled load); the grant of the plot ends with the panel (dropGrant) or the page
     const was = _outOfMemory.delete(String(id));
     ledger.remove(id);
     if (was) ledger._changed();

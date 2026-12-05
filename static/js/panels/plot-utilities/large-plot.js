@@ -768,8 +768,7 @@ function recolour3d(gd, settings) {
         await Plotly.restyle(gd, { 'marker.color': color }, at);
         await Plotly.restyle(gd, { 'marker.colorscale': [plotlyColorscale(settings.colorScale)], 'marker.reversescale': [!!settings.colorReversed] }, bar);
       } else if (look.kind === 'categorical') {
-        // the palette 'uns' reads the dataset's own colours, which this draw did not read unless it drew with them
-        if (settings.categoryPalette === 'uns' && look.paletteWas !== 'uns') return false;
+        // the dataset's own colours were read whichever palette the draw used (`stored`), so 'uns' is a restyle too
         const resolved = categoricalColours({ palette: settings.categoryPalette, n: look.nc, stored: look.stored, many: look.many });
         const palette = resolved.colours;
         const at = []; const color = [];
@@ -779,8 +778,8 @@ function recolour3d(gd, settings) {
         }
         if (!at.length) return false;
         await Plotly.restyle(gd, { 'marker.color': color }, at);
-        notePaletteSource(gd, resolved.source, resolved.colours);
-        if (settings.categoryPalette !== 'uns') setStatusTag(gd, UNS_PALETTE_TAG, null);
+        notePaletteSource(gd, resolved.source, resolved.available);
+        setStatusTag(gd, UNS_PALETTE_TAG, settings.categoryPalette === 'uns' && !look.many ? unsPaletteTag(look.stored, look.nc) : null);
         look.paletteWas = settings.categoryPalette;
       } else {
         return false;
@@ -995,11 +994,12 @@ async function _drawLargePlot(plotContainer, settings, data, container, id, sign
     // The same rule as the regular path (utils/categorical-colours.js): the colours stored in uns.<key>_colors when the
     // palette is 'uns' and they fit, else the palette the plot names, else the default
     let stored = null;
-    if (!many && settings.categoryPalette === 'uns' && cs.colours) {
+    // read whichever palette is chosen: the menu offers Dataset colors while the column has some
+    if (!many && cs.colours) {
       // a provider's colours are its own (a grouping's): nothing is read from uns, and no note about it
       stored = cs.colours;
       setStatusTag(plotContainer, UNS_PALETTE_TAG, null);
-    } else if (!many && settings.categoryPalette === 'uns' && settings.color.type === 'obs') {
+    } else if (!many && settings.color.type === 'obs') {
       try {
         const r = await DataManager.loadUns({ datasetPath, unsKey: `${settings.color.key}_colors`, signal });
         if (r && r.data) stored = Array.isArray(r.data) ? r.data : [r.data];
@@ -1007,14 +1007,14 @@ async function _drawLargePlot(plotContainer, settings, data, container, id, sign
         stopped();
         stored = null;
       }
-      setStatusTag(plotContainer, UNS_PALETTE_TAG, unsPaletteTag(stored, nc));
+      setStatusTag(plotContainer, UNS_PALETTE_TAG, settings.categoryPalette === 'uns' ? unsPaletteTag(stored, nc) : null);
     } else {
       setStatusTag(plotContainer, UNS_PALETTE_TAG, null);
     }
     const resolved = categoricalColours({ palette: settings.categoryPalette, n: nc, stored, many });
     const palette = resolved.colours;
     if (threeD) look3d = { kind: 'categorical', many, nc, stored, paletteWas: settings.categoryPalette, runs: [] };
-    notePaletteSource(plotContainer, resolved.source, resolved.colours);
+    notePaletteSource(plotContainer, resolved.source, resolved.available);
     // blank values at the bottom, then the categories in the legend's order; legend
     // entries in category order with NA last, as the regular path lists them
     // what the legend calls them: a provider's own words ('Not in any group'), else 'NA'

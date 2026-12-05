@@ -29,6 +29,7 @@ else:
 DATA_DIR = os.path.join(os.path.dirname(__file__), "..", "data")
 GENE, CELL = "gene-plot-G", "cell-plot-C"
 STORED = ["#aa0000", "#00aa00", "#0000aa", "#aaaa00"]
+STORED_OBS = ["#880000", "#008800", "#000088", "#888800"]
 MODULES = ["m1", "m2", "m3", "m4"]
 
 
@@ -52,6 +53,12 @@ def _add_var_columns(store):
     pca.attrs.update({"encoding-type": "array", "encoding-version": "0.2.0"})
     colours = write_strings(root["uns"], "module_colors", STORED)
     colours.attrs.update({"encoding-type": "string-array", "encoding-version": "0.2.0"})
+    # a cell column with stored colors too (the Cell Plot's round trip below)
+    obs = root["obs"]
+    _categorical(obs, "stored_obs", MODULES, obs["_index"].shape[0], 4)
+    obs.attrs["column-order"] = list(obs.attrs["column-order"]) + ["stored_obs"]
+    obs_colours = write_strings(root["uns"], "stored_obs_colors", STORED_OBS)
+    obs_colours.attrs.update({"encoding-type": "string-array", "encoding-version": "0.2.0"})
     zarr.consolidate_metadata(store)
 
 
@@ -145,3 +152,66 @@ def test_a_cell_plot_in_large_mode_draws_the_default_palette_for_a_column_with_n
         assert s["colours"] == _default(page, len(s["colours"])), s
         assert s["colours"][:2] == ["#0072b2", "#e69f00"]
     _run(server, CELL, cfg, check)
+
+
+# ------------------------------------------------------------------ Dataset colors stays offered (operator bug, 0.8.3)
+#
+# The menu's first entry said where the drawn colors came from, so choosing Default colors made the plot report "default" and the
+# menu dropped Dataset colors: no way back. The entry now follows the column: offered while the dataset stores colors that fit it.
+
+def _round_trip(page, pid, stored):
+    button = f"#category-palette-button-{pid}"
+    listbox = f'.az-popover[data-popover="palette-{pid}"] [role=listbox]'
+
+    def choose(value):
+        page.wait_for_selector(button)
+        page.focus(button)
+        page.keyboard.press("Enter")
+        page.wait_for_selector(listbox)
+        page.evaluate("([l, v]) => document.querySelector(l + ` [role=option][data-value=\"${v}\"]`).focus()", [listbox, value])
+        page.keyboard.press("Enter")
+        page.wait_for_selector(listbox, state="detached")
+
+    def snapshot():
+        return page.evaluate("(pid) => { const s = document.getElementById(`category-palette-${pid}`); return {options: [...s.options].map((o) => o.value + '=' + o.textContent), value: s.value}; }", pid)
+
+    def drawn(want):
+        until(page, "([pid, want]) => { const g = document.querySelector(`.tile[data-tile-id=\"${pid}\"] .js-plotly-plot`);"
+                    " if (!g || !g.data) return false;"
+                    " const c = g.data.filter(t => t.meta === 'az-legend' && t.name !== 'NA').map(t => String(t.marker.color).toLowerCase());"
+                    " return c.length === want.length && c.every((x, i) => x === want[i]); }", [pid, want], timeout=60)
+
+    drawn(stored)
+    assert snapshot()["options"][0] == "uns=Dataset colors", snapshot()
+    choose("default")
+    drawn(_default(page, len(stored)))
+    after = snapshot()
+    assert after["value"] == "default", after
+    assert after["options"][:2] == ["uns=Dataset colors", "default=Default colors"], "Dataset colors is still offered: " + str(after)
+    choose("uns")
+    drawn(stored)
+    assert snapshot()["value"] == "uns", snapshot()
+
+
+def test_dataset_colors_stays_offered_after_default_colors_in_a_gene_plot(server):
+    cfg = {"x": {"type": "varm", "key": "X_pca", "column": "0"}, "y": {"type": "varm", "key": "X_pca", "column": "1"},
+           "color": {"type": "var", "key": "module", "column": ""}}
+    _run(server, GENE, cfg, lambda page, _mode: _round_trip(page, GENE, STORED))
+
+
+def test_dataset_colors_stays_offered_after_default_colors_in_a_cell_plot(server):
+    cfg = {"x": {"type": "obsm", "key": "X_umap", "column": "0"}, "y": {"type": "obsm", "key": "X_umap", "column": "1"},
+           "color": {"type": "obs", "key": "stored_obs", "column": ""}}
+    _run(server, CELL, cfg, lambda page, _mode: _round_trip(page, CELL, STORED_OBS))
+
+
+def test_the_default_strip_explains_its_smaller_blocks(server):
+    """The last blocks of the default's strip, smaller and after a gap, are generated colors; the tooltip says so."""
+    cfg = {"x": {"type": "varm", "key": "X_pca", "column": "0"}, "y": {"type": "varm", "key": "X_pca", "column": "1"},
+           "color": {"type": "var", "key": "plain", "column": ""}}
+
+    def check(page, _mode):
+        _state(page, GENE, large=False)
+        title = page.evaluate("(pid) => [...document.getElementById(`category-palette-${pid}`).options].find((o) => o.textContent === 'Default colors').title", GENE)
+        assert "smaller blocks" in title and "generated" in title, title
+    _run(server, GENE, cfg, check)
