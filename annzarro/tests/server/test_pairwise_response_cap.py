@@ -6,34 +6,40 @@ One row is always allowed (the unit a cell focus asks for). Refusals are 413 bef
 """
 import numpy as np
 import pytest
-import zarr
 
 from annzarro.server.core import create_app
 from annzarro.server.routes import data_routes
+from annzarro.tests import zarr_compat
 
 N = 3_000          # one row = 3,000 elements; 1000 rows = 3,000,000 > the 2M default
 
 
+def _array(group, name, **kw):
+    """An empty array under zarr 2 (create_dataset) or 3 (create_array)."""
+    if zarr_compat.ZARR_V3:
+        return group.create_array(name, **kw)
+    return group.create_dataset(name, **kw)
+
+
 def _store(path, n=N):
-    g = zarr.open_group(str(path), mode="w", zarr_format=2)
+    g = zarr_compat.open_group(path, mode="w", zarr_format=2)
     g.attrs.update({"encoding-type": "anndata", "encoding-version": "0.1.0"})
     for name, size, prefix in (("obs", n, "c"), ("var", 2, "g")):
         f = g.create_group(name)
         f.attrs.update({"_index": "_index", "column-order": [], "encoding-type": "dataframe",
                         "encoding-version": "0.2.0"})
-        a = f.create_array("_index", shape=(size,), dtype=str, chunks=(size,))
-        a[:] = np.array([f"{prefix}{i}" for i in range(size)], dtype=object)
+        a = zarr_compat.write_strings(f, "_index", [f"{prefix}{i}" for i in range(size)], chunks=(size,))
         a.attrs.update({"encoding-type": "string-array", "encoding-version": "0.2.0"})
-    X = g.create_array("X", shape=(n, 2), dtype="float32", chunks=(n, 2), fill_value=0.0)
+    X = _array(g, "X", shape=(n, 2), dtype="float32", chunks=(n, 2), fill_value=0.0)
     X.attrs.update({"encoding-type": "array", "encoding-version": "0.2.0"})
     for grp in ("obsm", "varm", "obsp", "varp", "layers", "uns"):
         g.create_group(grp).attrs.update({"encoding-type": "dict", "encoding-version": "0.1.0"})
     # one chunk per row, NaN fill, a few rows stored: the layout of the 1.3M-cell stores this cap is for
-    p = g["obsp"].create_array("pairwise", shape=(n, n), dtype="float32", chunks=(1, n), fill_value=np.nan)
+    p = _array(g["obsp"], "pairwise", shape=(n, n), dtype="float32", chunks=(1, n), fill_value=np.nan)
     p.attrs.update({"encoding-type": "array", "encoding-version": "0.2.0"})
     for r in (0, 1, 2):
         p[r, :] = np.arange(n, dtype="float32")
-    zarr.consolidate_metadata(str(path), zarr_format=2)
+    zarr_compat.consolidate(path)
     return path
 
 

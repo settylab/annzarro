@@ -1264,6 +1264,9 @@ async function _drawLargePlot(plotContainer, settings, data, container, id, sign
     // a click that waited for it is not left waiting
     if (plotContainer.__largeState === st) applyPendingClick(plotContainer);
   });
+  // the closures of this draw (the abort listener, the point index's callbacks) share one scope with `pts`: a long-lived one would keep the
+  // drawn positions after the plot is released, so the scope lets go of them (the 3D path hands them to its interaction and keeps them)
+  pts = null;
   data.coverage = coverage;
   data.generation = generation;
   console.info(`Large cell plot: ${n} points in ${traces.length} traces; `

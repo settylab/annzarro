@@ -116,7 +116,10 @@ def test_subset_counts_the_buffers_of_every_plot(large_server, engine_page):
     # 200 cells typed: Apply is refused, and the footer names the buffers
     page.fill("#subset-n", "200")
     page.wait_for_function("() => /^200 cells: /.test(document.getElementById('subset-memory').textContent)", timeout=15000)
-    assert page.is_disabled("#subset-apply")
+    # a memory block is a try, not a refusal (amendment 1): Apply is enabled, says what it risks, and is not the main button
+    assert not page.is_disabled("#subset-apply")
+    assert page.inner_text("#subset-apply").strip() == "Try 200 cells"
+    assert "btn-primary" not in page.get_attribute("#subset-apply", "class")
     footer = page.inner_text("#subset-memory")
     assert footer.startswith("200 cells: Needs ~") and "browser buffers" in footer, footer
     page.click('#subset-modal [data-bs-dismiss="modal"]')
@@ -156,7 +159,7 @@ def test_the_probe_refuses_only_what_the_browser_does_not_give(server, engine_pa
         const { Config } = await import('/static/js/config.js');
         Config.DEFAULTS.MEMORY = { ...(Config.DEFAULTS.MEMORY || {}), total_gb: 1000, buffers_gb: 1000 };
         g.freshProbes();
-        const r = g.newPanelCheck('cell-plot', { n: 5000000, large: true });      // ~400 MB: probed
+        const r = g.newPanelCheck('cell-plot', { n: 10000000, large: true });     // ~400 MB (40 B a point): probed
         return [r.fits, r.binding, r.why]; }"""
     assert page.evaluate(CHECK) == [True, None, ""]
     page.evaluate(f"({REFUSING_ALLOCATOR})()")
@@ -223,7 +226,7 @@ def one_plot_server(tmp_path_factory):
     fixture's 200 cells and not two: about 3.6 KB of cache, 17.6 KB a plot,
     a draw's need x 1.2 is 21 KB, so 34 KB holds the first one only."""
     root, proc = _serve(tmp_path_factory, "ui:\n  defaults:\n    large_plot_points: 100\n"
-                                          "  memory:\n    buffers_gb: 0.000034\n")
+                                          "  memory:\n    buffers_gb: 0.000018\n")
     yield root
     proc.terminate()
     proc.wait(10)
