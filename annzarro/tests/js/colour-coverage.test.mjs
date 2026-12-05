@@ -261,6 +261,7 @@ test('#38/#46: switching to a categorical colour with Hide NaN on draws only wha
     Object.assign(DataManager, {
         getCells: () => CELLS, getCellsForPanel: () => CELLS, cellLabels: (x) => x, getGenes: () => [],
         getCurrentDataset: () => '/fixture.zarr',
+        loadUns: async () => ({ data: null }),     // the update path reads the stored colors whichever palette is chosen
         loadObs: async ({ columns }) => ({
             data: { [columns[0]]: labels.slice() }, categories: { [columns[0]]: ['A', 'B'] }
         })
@@ -299,6 +300,8 @@ test('#38/#46: switching to a categorical colour with Hide NaN on draws only wha
         await loadColorDataAndUpdatePlot({}, plotContainer, settings, data, 'k', () => {
             throw new Error('fell back to a full render');
         });
+        // the update is queued and reads the stored colors first: it ends after the call returns. Wait for the traces, not for a time
+        for (let i = 0; i < 1000 && !added.length; i++) await new Promise((r) => setImmediate(r));
     } finally { globalThis.Plotly = saved; }
     const points = added.filter(t => t.name !== 'Focused Cell' && !isLegendProxy(t));
     const drawn = points.reduce((n, t) => n + t.x.length, 0);
