@@ -466,7 +466,8 @@ async function updateNow(plotContainer, data, settings, refreshPlot, options = {
                 let customColors = data.colorColours || null;
                 
                 // Try to load custom colors from uns if categoryPalette is set to "uns"
-                if (settings.categoryPalette === "uns" && !customColors) {
+                // (read whichever palette is chosen: the menu offers Dataset colors while the column has some)
+                if (!customColors) {
                     const colorKey = `${settings.color.key}_colors`;
                     const datasetPath = DataManager.getCurrentDataset();
                     try {
