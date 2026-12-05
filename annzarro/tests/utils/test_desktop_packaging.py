@@ -103,7 +103,7 @@ excluded = {freeze.EXCLUDES!r}
 def loaded():
     return {{m for m in sys.modules for e in excluded if m == e or m.startswith(e + ".")}}
 # What scipy itself imports with scipy.sparse depends on its version (scipy
-# before 1.15, as on Python 3.9, loads csgraph and linalg eagerly). The bundle
+# before 1.15, as on an old Python, loads csgraph and linalg eagerly). The bundle
 # is built with a current scipy and the frozen-server smoke test runs it; here
 # only what annzarro's own code adds counts.
 import scipy.sparse

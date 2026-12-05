@@ -19,6 +19,9 @@ admins, and go through the {doc}`hosting-checklist` before you give out the addr
 Use a dedicated service account and virtual environment. gunicorn is not a core dependency of
 AnnZarro; the `server` extra installs it (it does not run on Windows).
 
+The virtual environment needs Python 3.10 or later; Python 3.10 is deprecated (end of life in October 2026), and
+AnnZarro 0.9.0 will need Python 3.11 or later, so create new environments with 3.11 or newer.
+
 ```bash
 sudo useradd --system --home /var/lib/annzarro --create-home annzarro
 sudo python3 -m venv /opt/annzarro/venv

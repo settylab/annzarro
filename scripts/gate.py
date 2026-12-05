@@ -2,7 +2,7 @@
 """The layered-test gate: ``gate.py L1|L2|L3``, machine-neutral (CI calls it, the local shim wraps it).
 
     gate.py L1 [WORKTREE]            static, compile check, lint, Node suites, the L1 manifest's Python and browser tests
-    gate.py L2 [WORKTREE] [--repeat N] [--py39] [--cpu-throttle N]   the tests in .gate/L2-plan.txt and .gate/L2-extra.txt
+    gate.py L2 [WORKTREE] [--repeat N] [--py310] [--cpu-throttle N]   the tests in .gate/L2-plan.txt and .gate/L2-extra.txt
     gate.py L3 [WORKTREE]            everything
     gate.py plan [WORKTREE] [--base REF] [--budget S] [--map FILE] [--declare WHY]   the L2 impact tests of this diff
                                      -> .gate/L2-plan.txt and a verdict (L2 SUFFICIENT or WIDE: reasons)
@@ -20,14 +20,14 @@ links, panel-set open or the axis-change load path, not a default. The run heade
     gate.py budget                   the measured L1 time check (median <= 480 s, p90 <= 600 s over the last 20 runs)
     gate.py l1 provisional --durations FILE   write the provisional L1 manifest from a durations recording
 
-Two lanes run at once. Lane B (preflight, static, compile39, lint, node, python) fails fast: if the static stage
+Two lanes run at once. Lane B (preflight, static, compile310, lint, node, python) fails fast: if the static stage
 fails the browser lane is stopped. Lane A is the browser tests. Every failed test is rerun alone ONCE, only to label it
 (``reproduced`` or ``passed alone: flake suspect``); the exit code stays non-zero either way, so nothing is retried
 to green. Each run appends one line to the gate ledger (``ANNZARRO_GATE_LEDGER``, default
 ``~/.annzarro-rt/gate-ledger.jsonl``): level, worktree, HEAD, a hash of the uncommitted diff, manifest version,
 per-stage seconds and results, load averages, failed ids with labels.
 
-Standard library only; written for Python 3.9.
+Standard library only; written for Python 3.10.
 """
 import argparse
 import glob
@@ -394,7 +394,7 @@ def toolchain_diffs(root, installed=None, python=None):
     for name, pinned in sorted(read_pins(root, python).items()):
         got = installed.get(name) if installed is not None else have(name)
         if got is not None and got != pinned:
-            out.append((name, got, pinned))       # a package that is not installed at all is not a drift (playwright on the 3.9 job)
+            out.append((name, got, pinned))       # a package that is not installed at all is not a drift (playwright on the zarr 2 job)
     return out
 
 
@@ -480,14 +480,14 @@ def manifest_stage(py, manifest):
 
 def level_stages(level, root, config, options, py=None):
     py = py or sys.executable
-    py39 = os.environ.get("ANNZARRO_GATE_PY39")
+    py310 = os.environ.get("ANNZARRO_GATE_PY310")
     logdir = options["logdir"]
     record = ["--durations-jsonl", os.path.join(logdir, "durations.jsonl")]
     lanes = config["lanes"]
     py_w, br_w = lanes["python"]["workers"], lanes["browser"]["workers"]
     stages = []
-    compile39 = Stage("compile39", "B", [py39 or "python3.9", "-m", "compileall", "-q", "annzarro"],
-                      skip_reason=None if py39 else "no Python 3.9 (set ANNZARRO_GATE_PY39 to the ci39 python)")
+    compile310 = Stage("compile310", "B", [py310 or "python3.10", "-m", "compileall", "-q", "annzarro"],
+                      skip_reason=None if py310 else "no Python 3.10 (set ANNZARRO_GATE_PY310 to the ci310 python)")
     lint = Stage("lint", "B", ["npx", "eslint", "static/js", "annzarro/tests/js"],
                  check=lint_check(config["lint_warning_cap"]))
     if level == "L1":
@@ -497,7 +497,7 @@ def level_stages(level, root, config, options, py=None):
         stages.append(Stage("static", "B", static_base + ["-n", "3", "annzarro/tests/static"] + STATIC_PINS,
                             pytest_base=static_base))
         stages.insert(0, manifest_stage(py, os.path.join(root, MANIFEST)))
-        stages += [compile39, lint, node_stage(root, config)]
+        stages += [compile310, lint, node_stage(root, config)]
         manifest = os.path.join(root, MANIFEST)
         py_base = pytest_cmd(py)
         # a path argument is needed: without one pytest does not load tests/conftest.py before it parses the options
@@ -512,14 +512,14 @@ def level_stages(level, root, config, options, py=None):
         stages.append(Stage("python", "B", pytest_cmd(py, "-n", str(py_w), "annzarro/tests",
                                                       "--ignore=annzarro/tests/browser",
                                                       "--ignore=annzarro/tests/e2e") + record, pytest_base=py_base))
-        stages += [compile39, lint, node_stage(root, config)]
+        stages += [compile310, lint, node_stage(root, config)]
         stages.append(Stage("browser", "A", pytest_cmd(py, "-n", str(br_w), "--dist", lanes["browser"]["dist"],
                                                        "annzarro/tests/browser", "annzarro/tests/e2e") + record,
                             pytest_base=py_base))
     elif level == "L2":
-        py_exe = (py39 or py) if options.get("py39") else py
-        if options.get("py39") and not py39:
-            raise SystemExit("--py39 needs ANNZARRO_GATE_PY39 (the ci39 python)")
+        py_exe = (py310 or py) if options.get("py310") else py
+        if options.get("py310") and not py310:
+            raise SystemExit("--py310 needs ANNZARRO_GATE_PY310 (the ci310 python)")
         ids = read_l2_ids(root)
         # a Node suite file (a WIDE plan lists them all) is run by node: given to pytest it is "no match in any of
         # [<Package js>]", nothing is collected and the whole python lane fails
@@ -1118,7 +1118,7 @@ def main(argv=None):
         p = sub.add_parser(level)
         p.add_argument("worktree", nargs="?")
         p.add_argument("--repeat", type=int, default=None)
-        p.add_argument("--py39", action="store_true")
+        p.add_argument("--py310", action="store_true")
         p.add_argument("--cpu-throttle", type=float, default=None, metavar="N",
                        help="L2 only: slow every browser page N times (N > 1); recorded in the log and the ledger")
     p = sub.add_parser("rerun")
@@ -1175,7 +1175,7 @@ def main(argv=None):
             except ValueError as exc:
                 parser.error(str(exc))
         code, _ = run_level(args.cmd, resolve_root(args.worktree),
-                            dict(repeat=args.repeat, py39=args.py39, cpu_throttle=args.cpu_throttle))
+                            dict(repeat=args.repeat, py310=args.py310, cpu_throttle=args.cpu_throttle))
         return code
     if args.cmd == "rerun":
         if args.cpu_throttle is not None:

@@ -61,7 +61,7 @@ The error page (shown if the server does not start) names the log file.
 
 ## Building from source
 
-Needs Python 3.11 (the version releases are built with; 3.9+ works), Node.js
+Needs Python 3.11 (the version releases are built with; 3.10+ works), Node.js
 LTS and npm. Each platform must be built on that platform: the frozen server
 contains native libraries for the system it was built on.
 

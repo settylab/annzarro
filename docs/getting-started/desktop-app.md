@@ -182,7 +182,7 @@ If the server does not start, the app shows an error page that names the log fil
 
 The `annzarro desktop` commands build and run the app from a **source checkout**; a pip
 installation does not contain the Electron sources. You need Python (releases are built with
-3.11; 3.9 and later work), Node.js LTS and npm. Each platform must be built on that platform,
+3.11; 3.10 and later work), Node.js LTS and npm. Each platform must be built on that platform,
 because the frozen server contains native libraries of the system it was built on.
 
 ```bash

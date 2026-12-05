@@ -1,7 +1,7 @@
 name: Full suite (L3)
 
 # The whole suite, every cell of the matrix tests.yml had before the layered split:
-# 3.9 (zarr 2) on the whole tree, 3.13 on everything but the browser directory, and
+# 3.10 (zarr 2) on the whole tree, 3.13 on everything but the browser directory, and
 # four browser shards. See annzarro/tests/shards.py for the sharding.
 #
 # Runs on:
@@ -125,15 +125,15 @@ jobs:
     name: ${{ matrix.name }}
     needs: plan
     if: needs.plan.outputs.run == 'true' && needs.plan.outputs.partial != 'true'
-    # Ubuntu 24.04, not ubuntu-latest: ubuntu-latest became 26.04 on 2026-10-19, which has no
-    # Python 3.9 build, and Playwright's WebKit there misses libicudata.so.74
+    # Ubuntu 24.04, not ubuntu-latest: ubuntu-latest became 26.04 on 2026-10-19, which had no
+    # Python 3.9 build (3.10 is unchecked there), and Playwright's WebKit there misses libicudata.so.74
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:
         include:
-          - name: pytest + JS + ESLint (Python 3.9)
-            python: "3.9"
+          - name: pytest + JS + ESLint (Python 3.10)
+            python: "3.10"
             extras: test,remote   # zarr 2: the remote store tests run here too
             lint: true
             pytest: -n auto annzarro/tests

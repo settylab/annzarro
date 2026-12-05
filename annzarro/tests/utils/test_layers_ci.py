@@ -15,7 +15,7 @@ CANARY = os.path.join(ROOT, "annzarro", "tests", "layers", "canary-linux.json")
 
 # every cell the old tests.yml matrix ran, now owned by full-suite.yml (L3)
 L3_CELLS = [
-    ("pytest + JS + ESLint (Python 3.9)", "3.9", "-n auto annzarro/tests"),
+    ("pytest + JS + ESLint (Python 3.10)", "3.10", "-n auto annzarro/tests"),
     ("pytest + JS + ESLint (Python 3.13)", "3.13", "-n auto annzarro/tests --ignore=annzarro/tests/browser"),
     ("browser tests 1/4 (Python 3.13)", "3.13", "annzarro/tests/browser --shard 1/4"),
     ("browser tests 2/4 (Python 3.13)", "3.13", "annzarro/tests/browser --shard 2/4"),
@@ -50,12 +50,12 @@ def test_l3_is_not_triggered_by_ordinary_pull_requests_alone():
 
 def test_tests_yml_l1_jobs_call_the_gate_and_the_canary():
     jobs = load("tests.yml")["jobs"]
-    assert set(jobs) == {"l1", "l1-py39", "release-zarr", "import"}
+    assert set(jobs) == {"l1", "l1-py310", "release-zarr", "import"}
     l1 = json.dumps(jobs["l1"])
     assert "scripts/gate.py L1" in l1
     assert "canary-linux.json" in l1
-    l39 = json.dumps(jobs["l1-py39"])
-    assert "compileall" in l39 and "--select-from" in l39 and "l1.json:python" in l39 and "--test" in l39
+    l310 = json.dumps(jobs["l1-py310"])
+    assert "compileall" in l310 and "--select-from" in l310 and "l1.json:python" in l310 and "--test" in l310
 
 
 def test_the_release_zarr_job_runs_the_python_suite_on_3_11_with_the_pinned_zarr():
@@ -70,7 +70,7 @@ def test_the_release_zarr_job_runs_the_python_suite_on_3_11_with_the_pinned_zarr
 def test_tests_yml_matrix_cells_are_not_the_old_ones_but_all_moved():
     jobs = load("tests.yml")["jobs"]
     assert "test" not in jobs                    # the old matrix lives in full-suite.yml only
-    assert jobs["import"]["strategy"]["matrix"]["python"] == ["3.10", "3.11", "3.12"]
+    assert jobs["import"]["strategy"]["matrix"]["python"] == ["3.10", "3.11", "3.12", "3.13", "3.14"]
 
 
 @pytest.mark.parametrize("name", ["release.yml", "build.yml"])
