@@ -43,12 +43,10 @@ import { actions as sourceActions } from './utils/source-actions.js';
 import { TableScores } from './panels/table-utilities/table-scores.js';
 import { canSnapshot, exportImage, exportImageData, setRecipeProvider } from './utils/plot-export.js';
 import { exportOptions } from './panels/plot-utilities/plot-aesthetics-menu.js';
-import { overrideOnce, maxSubsetCells, resetLearned, subsetCheck, refusalText, threeDGrowth, drawCheck, settings as memorySettingsFor,
-    triedRecord, grantTry, clearCrashed, fittingCells, grantLoad, endLoadGrant } from './utils/memory-guard-ui.js';
-import { tryPrompt, riskLines } from './utils/try-anyway.js';
-import { colourKind, normalDrawSeconds } from './utils/memory-guard.js';
-import { large3dOpacity } from './utils/large-3d-look.js';
-import { threeDMax } from './panels/plot-utilities/large-plot-controls.js';
+import { overrideOnce, maxSubsetCells, resetLearned, subsetCheck, refusalText, threeDGrowth,
+    grantTry, clearCrashed, grantLoad, endLoadGrant } from './utils/memory-guard-ui.js';
+import { riskLines } from './utils/try-anyway.js';
+import { colourKind } from './utils/memory-guard.js';
 import { DEFAULT_LARGE_PLOT_POINTS, estimateLoad } from './utils/subset-presets.js';
 import { ASK_ABOVE_CELLS, growthVerdict, subsampleSize, primaryChoice, loadAllTries, growthLines, growthWords, heavyLink } from './utils/growth-guard.js';
 import { linkConfirmTicked, setLinkConfirm, siteConfirmsLinks, shouldConfirmLink, linkSize, sizeText, withSubsetSize } from './utils/link-confirm.js';
@@ -821,7 +819,7 @@ const App = (function() {
         const size = linkSize(view, counts, defaults);
         const none = { size, heavy: false, subsample: null, memory: null, lines: [] };
         if (!size) return none;
-        const memory = _memoryOf(size.shown, large);
+        const memory = _memoryOf(size.shown, large, view);
         if (!heavyLink({ cells: size.shown, defaults, largeThreshold: large, memory }).heavy) return { ...none, memory };
         const subsample = subsampleSize({ eligible: size.total, after: size.shown, before: defaults.size, kept: undefined, defaults, largeThreshold: large,
             maxCells: maxSubsetCells(size.total, large) });
@@ -2330,69 +2328,31 @@ const App = (function() {
     }
 
     /**
-     * The question before a plot nobody tested is drawn (utils/try-anyway.js; design-next/large-3d-083-amendment-1.md): what was tested,
-     * what this browser drew or lost, the memory and time estimates, and what happens if the tab ends. `from` is 'refusal' (the panel
-     * says why it did not draw) or 'toggle' (the 3D toggle of a 2D plot above the line). Nothing is drawn unless Try anyway is chosen;
-     * then the panel is granted this size, for this page only, and draws.
+     * Try anyway, from the panel's refusal or the strip's tag of a plot held in large-plot mode (the panel is the one gate: what was tested, the
+     * reason, the estimates and the risk are on it, plot-utilities/large-plot.js panelTryLines). The panel is granted this size, for this page
+     * only, and draws; nothing is asked after it.
      * @private
      */
     /** Panels whose Try anyway was answered and whose draw has not ended: the refusal still on screen is not asked of again. */
     const _tryInFlight = new Set();
-    async function _tryAnyway(id, from) {
+    async function _tryAnyway(id) {
         const panel = PanelManager.getPanel(id);
-        if (!panel || !panel.getConfig || _tryAsking || _tryInFlight.has(id)) return;
-        const settings = panel.getConfig();
+        if (!panel || !panel.getConfig || _tryInFlight.has(id)) return;
         const n = (DataManager.getCells() || []).length;
-        const normal = from === 'normal';
-        const threeD = from === 'toggle' ? true : !!settings.z;
-        const threshold = Config.DEFAULTS.LARGE_PLOT_POINTS;
-        // a normal plot above the threshold is charged as a regular one; a 2D or 3D large plot as large
-        const large = n > threshold && !normal;
-        const p = { id, kind: 'cell-plot', n, large, normal, colour: colourKind(settings, null), threeD,
-            translucent: threeD && (large ? large3dOpacity(settings, n, Config.DEFAULTS) : Number(settings.pointOpacity)) < 1 };
-        let result = null, fit = 0;
-        try {
-            if (from !== 'refusal' && memorySettingsFor(n).enforce !== 'off') {
-                result = drawCheck(p);
-                const cap = threeD ? threeDMax(Config.DEFAULTS) : Infinity;
-                fit = normal ? 0 : fittingCells(m => drawCheck({ ...p, n: m, large: m > threshold }), Math.min(n - 1, cap), cap);
-            }
-        } catch { result = null; }
-        // a refusal on the panel is the one gate, and says everything the question would (plot-utilities/large-plot.js panelTryLines): its Try
-        // anyway is the answer. The 3D toggle and a normal plot have no refusal to carry it, and ask.
-        let key = 'try';
-        if (from !== 'refusal') {
-            const estimate = normal ? { seconds: normalDrawSeconds(n, p.colour) } : estimateLoad(n, { nTotal: n, threshold });
-            const prompt = tryPrompt({ n, threeD, normal, result, estimate, record: triedRecord(), fit, from, ceiling: threeD ? threeDMax(Config.DEFAULTS) : 0,
-                cap: Number(Config.DEFAULTS.LARGE_3D_TRANSLUCENT_MAX_POINTS) || 0, autosave: Config.AUTOSAVE.ENABLED !== false });
-            _tryAsking = true;
-            try {
-                key = await _askNotification(prompt.title, prompt.lines.join('\n'), prompt.actions.map((a) => ({ ...a, primary: a.primary })),
-                    { type: 'warning', focus: prompt.focus });
-            } finally { _tryAsking = false; }
+        // the panel's refusal (or the strip's tag of a plot held in large-plot mode) is the one gate: it says everything a try risks
+        // (plot-utilities/large-plot.js panelTryLines), and its Try anyway is the answer, with nothing asked after it
+        const threeD = !!panel.getConfig().z;
+        grantTry(id, { n, threeD });
+        clearCrashed(id);
+        // the refusal stays on screen until the draw replaces it: it says so, and its buttons are gone (one decision for this panel and size)
+        const host = document.getElementById(`plot-container-${id}`);
+        if (host && host.querySelector('.coverage-placeholder')) {
+            drawPlaceholder(host, null, 'cells', { say: { severity: 'notice', headline: `Drawing ${n.toLocaleString('en-US')} points as asked`,
+                lines: ['This may take a while, and the tab may stop responding.'] } });
         }
-        if (key === 'try') {
-            grantTry(id, { n, threeD });
-            clearCrashed(id);
-            // the refusal stays on screen until the draw replaces it: its buttons are not offered again (one decision for this panel and size)
-            const host = document.getElementById(`plot-container-${id}`);
-            if (host && host.querySelector('.coverage-placeholder')) {
-                drawPlaceholder(host, null, 'cells', { say: { severity: 'notice', headline: `Drawing ${n.toLocaleString('en-US')} points as asked`,
-                    lines: ['This may take a while, and the tab may stop responding.'] } });
-            }
-            if (from === 'toggle') document.getElementById(`z-axis-toggle-${id}`)?.click();
-            else if (typeof panel.refreshPlot === 'function') {
-                _tryInFlight.add(id);
-                panel.refreshPlot().catch(() => {}).finally(() => _tryInFlight.delete(id));
-            }
-        } else if (key === 'keep-large') {
-            // nothing changes: the plot stays in large-plot mode
-        } else if (key === 'show') {
-            await _runStatusAction(`subset-n:${fit}`, document.getElementById(`plot-container-${id}`));
-        } else if (key === 'subset') {
-            SubsetControl.open();
-        } else if (key === '3d-off') {
-            document.getElementById(`z-axis-toggle-${id}`)?.click();
+        if (typeof panel.refreshPlot === 'function') {
+            _tryInFlight.add(id);
+            panel.refreshPlot().catch(() => {}).finally(() => _tryInFlight.delete(id));
         }
     }
 
@@ -2460,8 +2420,8 @@ const App = (function() {
             case 'stop-table': click(`remove-non-table-entries-${id}`); break;
             case 'show-nan': click(`hide-nan-${id}`); break;
             case 'show-outliers': click(`hide-outliers-${id}`); break;
-            case 'try-anyway': await _tryAnyway(id, 'refusal'); break;
-            case 'try-normal': await _tryAnyway(id, 'normal'); break;
+            case 'try-anyway': await _tryAnyway(id); break;
+            case 'try-normal': await _tryAnyway(id); break;
             // the drawing mode is written as Plot Options writes it (its adapter: Undo, links and the panel's config see it), then the plot is drawn again
             case 'draw-normal': if (host && host.__azSetDrawMode) host.__azSetDrawMode('normal'); break;
             case 'draw-large': if (host && host.__azSetDrawMode) host.__azSetDrawMode('auto'); break;
@@ -2777,7 +2737,6 @@ const App = (function() {
         _recentsUser().then(() => { if (DataManager.getCurrentDataset()) SubsetControl.update(); }).catch(() => {});
         registerStatusActions({ available: _statusActionAvailable, run: _runStatusAction });
         // the 3D toggle of a 2D plot above the line a 3D plot is drawn only on request: the click asks (listeners.js)
-        document.addEventListener('annzarro:try-3d', (e) => { if (e.detail && e.detail.id) _tryAnyway(e.detail.id, 'toggle').catch(() => {}); });
         
         // Setup keyboard shortcuts
         _initKeyboardShortcuts();
@@ -3215,7 +3174,6 @@ const App = (function() {
 
     const GROWTH_NAME_CHARS = 30;  // the longest dataset name the growth question writes (utils/dataset-label.js cuts the middle of a longer one)
     let _growthHandle = null;     // the question open now, to withdraw
-    let _tryAsking = false;       // the try-anyway question is open (one at a time)
     let _growthSkip = false;      // "Don't ask again in this session": the ratio trigger only; gone with a reload
 
     let _switchSeq = 0;
@@ -3300,9 +3258,12 @@ const App = (function() {
     }
 
     /** The memory guard's reading for `after` cells, for the guard: `{verdict, why, refusal}`. @private */
-    function _memoryOf(after, large) {
+    function _memoryOf(after, large, view = null) {
         try {
-            const r = subsetCheck(after, large);
+            // the link's own Cell Plots are not open yet, and are what the load will cost: they are priced as plots that draw at `after` cells
+            const coming = linkPanels(view).filter(p => p.type === 'cell-plot' && !p.config._closed)
+                .map(p => ({ id: `link:${p.id}`, kind: 'cell-plot', n: 0, large: false, colour: colourKind(p.config, null), threeD: !!p.config.z }));
+            const r = subsetCheck(after, large, undefined, coming);
             return { verdict: r.verdict, why: r.why, refusal: r.verdict === 'block' ? refusalText(r, 'Load the subsample instead.') : undefined };
         } catch {
             return { verdict: 'ok' };

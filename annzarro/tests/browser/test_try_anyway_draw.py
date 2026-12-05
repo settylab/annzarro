@@ -51,7 +51,7 @@ def ask_lines(page):
     return page.evaluate("() => document.querySelector('.notification-ask .notification-message, .notification-ask').innerText")
 
 
-def test_the_3d_toggle_above_the_line_asks_and_a_try_draws_on_the_typed_path(page, server):
+def test_the_3d_toggle_above_the_line_shows_the_panels_refusal_and_a_try_draws_on_the_typed_path(page, server):
     open_plot(page, server, CELL_TYPE, z=None)
     why = ("3D plots above 150 cells are drawn only on request: little or nothing is tested beyond that size. "
            "This plot has 200. Click for the estimate and the choice to try it.")
@@ -61,21 +61,17 @@ def test_the_3d_toggle_above_the_line_asks_and_a_try_draws_on_the_typed_path(pag
     page.focus(TOGGLE)
     page.wait_for_function("(w) => [...document.querySelectorAll('.tooltip.show .tooltip-inner')].some(e => e.textContent === w)", arg=why, timeout=5000)
     page.keyboard.press("Enter")
-    page.wait_for_selector(ASK, timeout=10000)
-    text = ask_lines(page)
-    assert "Try drawing 200 cells in 3D?" in text, text
-    for line in ("Memory estimate: it fits, but the estimate is not measured at this size.",
+    # the panel's refusal is the one gate: a tag on the plot, which stays 2D, says what a try risks and offers it; no popover opens
+    page.wait_for_selector(f"{TILE} .ps-tag[data-tag='refused']", timeout=10000)
+    assert page.locator(ASK).count() == 0
+    page.evaluate("(g) => document.querySelector(g).closest('.tile').querySelector('.ps-tag[data-tag=\"refused\"]').click()", GD)
+    pop = page.inner_text(f"{TILE} .ps-pop[data-pop='refused']")
+    for line in ("3D plots above 150 cells are drawn only on request, and this plot has 200",
                  "Estimated time to draw: <1 s. (from 2D plots; 3D is not timed at this size)",
                  "The tab may stop responding, or the browser may close it with every panel."):
-        assert line in text, (line, text)
-    assert page.evaluate("() => document.activeElement.dataset.action") == "stay", "Stay in 2D has the focus, never Try anyway"
-    buttons = page.evaluate("() => [...document.querySelectorAll('.notification-ask .notification-actions button')].map(b => [b.dataset.action, b.className.includes('btn-primary')])")
-    assert buttons == [["stay", True], ["subset", False], ["try", False]], buttons
-    # nothing was drawn by asking
-    assert page.evaluate("(g) => document.querySelector(g).data.some(t => t.type === 'scattergl')", GD)
-    page.keyboard.press("Escape")
-    assert page.evaluate("(g) => !document.querySelector(g)._fullLayout.scene", GD), "Escape leaves the plot 2D"
-    page.click(f"{ASK} button[data-action='try']")
+        assert line in pop, (line, pop)
+    assert page.evaluate("(g) => document.querySelector(g).data.some(t => t.type === 'scattergl') && !document.querySelector(g)._fullLayout.scene", GD)
+    page.click(f"{TILE} .ps-pop[data-pop='refused'] [data-ps-action='try-anyway']")
     until(page, "(g) => { const gd = document.querySelector(g); return !!gd && !!gd._fullLayout && !!gd._fullLayout.scene && gd.data.some(t => t.type === 'scatter3d'); }", GD, timeout=60)
     status = page.evaluate("(g) => document.querySelector(g).__azLarge3d()", GD)
     assert status["blocked"] == [] and status["flat"] == status["traces"] > 0, status
@@ -198,23 +194,19 @@ COUNT_ASKS = """() => { window.__asks = 0; window.__tryButtons = 0;
     }))).observe(document, { childList: true, subtree: true }); }"""
 
 
-def test_a_link_to_a_plot_the_page_cannot_hold_meets_one_gate_the_panels_refusal(page, one_gate_server):
-    """The 700M link of the operator met three gates in a row: the panel's refusal, the question its Try anyway opened, and the refusal again while
-    the plot drew. The panel is the one gate now: it says everything the question said, its Try anyway asks nothing more, and it gives way to
-    the draw the moment it is answered."""
+def test_a_link_to_a_plot_the_page_cannot_hold_is_decided_once_at_the_card_and_never_again(page, one_gate_server):
+    """The 700M link of the operator met three gates in a row: the card (which priced the load with no plots open, so it said nothing of memory),
+    the panel's refusal, and the question that refusal opened. The card prices the link's own Cell Plots now, so its Open is the one decision;
+    a plot it did not price is met by the panel's refusal alone (the next test)."""
     page.add_init_script(f"({COUNT_ASKS})()")
     page.goto(one_gate_server + "/")
     page.goto(link(one_gate_server, CELL_TYPE, z=None, subset={"n": 150, "seed": 0}, store_fp={"n_obs": 200, "n_var": 20}))
     page.wait_for_selector("#open-link-open", state="visible", timeout=60000)
+    page.wait_for_selector("#open-link-card .open-link-heavy", timeout=30000)
+    assert "The tab may stop responding" in page.inner_text("#open-link-card"), "the card is the try: it says what a try risks"
     page.click("#open-link-open")
-    page.wait_for_selector(f"{TILE} .coverage-placeholder [data-ps-action='try-anyway']", timeout=60000)
-    text = " ".join(page.inner_text(f"{TILE} .coverage-placeholder").split())
-    for line in ("Estimated time to draw: <1 s.", "The tab may stop responding, or the browser may close it with every panel.",
-                 "If it does, your next visit restores the panels and does not draw this plot until you choose."):
-        assert line in text, (line, text)
-    page.click(f"{TILE} .coverage-placeholder [data-ps-action='try-anyway']")
     until(page, DRAWN, GD, timeout=60)
-    assert page.evaluate("() => [window.__asks, window.__tryButtons]") == [0, 1], "no question; the panel's Try anyway was offered once"
+    assert page.evaluate("() => [window.__asks, window.__tryButtons]") == [0, 0], "no question and no Try anyway after the card"
     assert page.locator(f"{TILE} .coverage-placeholder").count() == 0
 
 

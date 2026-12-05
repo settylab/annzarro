@@ -89,6 +89,7 @@ export function tryLines(o) {
  * The question before a plot nobody tested is drawn (the normal plot and the 3D toggle have no refusal on the panel to carry it).
  * @returns {{title: string, lines: string[], actions: Array<{key: string, label: string, primary: boolean}>, focus: string}}
  */
+// export-unused-ok: the Node tests hold the question's body and buttons; the app shows the body on the panel (tryLines) and has no popover for it
 export function tryPrompt(o) {
     const { n, threeD = false, normal = false, fit = 0, from = 'refusal' } = o;
     const in3d = threeD ? ' in 3D' : '';

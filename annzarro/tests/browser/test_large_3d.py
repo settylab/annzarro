@@ -527,7 +527,7 @@ def test_the_3d_toggle_of_a_plot_above_the_ceiling_says_why_on_hover_and_on_focu
            "This plot has 200. Click for the estimate and the choice to try it.")
     open_plot(page, ceiling_server, CELL_TYPE, z=None)
     toggle = f'{TILE} button[id^="z-axis-toggle-"]'
-    # not disabled and not aria-disabled: a click opens the question (amendment 1), so the reason is read and the way on is there
+    # not disabled and not aria-disabled: a click draws the panel's refusal (the one gate), so the reason is read and the way on is there
     assert page.get_attribute(toggle, "aria-disabled") is None and page.get_attribute(toggle, "disabled") is None
     described = page.evaluate("(s) => document.getElementById(document.querySelector(s).getAttribute('aria-describedby')).textContent", toggle)
     assert described == why
@@ -540,15 +540,14 @@ def test_the_3d_toggle_of_a_plot_above_the_ceiling_says_why_on_hover_and_on_focu
     # keyboard focus
     page.focus(toggle)
     page.wait_for_function(TIPSHOWN, arg=why, timeout=5000)
-    # Enter asks (utils/try-anyway.js) and draws nothing; the focus is on Stay in 2D, so Space answers it; a click asks again
+    # Enter turns 3D on, and the panel's refusal is the one gate: a tag on the plot (which stays 2D) with the reason, the risk and Try anyway
     page.keyboard.press("Enter")
-    page.wait_for_selector(".notification-ask", timeout=10000)
-    page.keyboard.press("Space")
-    page.wait_for_selector(".notification-ask", state="detached", timeout=10000)
-    page.click(toggle, force=True)
-    page.wait_for_selector(".notification-ask", timeout=10000)
+    page.wait_for_selector(f"{TILE} .ps-tag[data-tag='refused']", timeout=10000)
+    assert page.locator(".notification-ask").count() == 0, "no popover"
+    page.evaluate("(g) => document.querySelector(g).closest('.tile').querySelector('.ps-tag[data-tag=\"refused\"]').click()", GD)
+    pop = page.inner_text(f"{TILE} .ps-pop[data-pop='refused']")
+    assert "The tab may stop responding" in pop and "Estimated time to draw" in pop, pop
     assert page.evaluate("(g) => document.querySelector(g).data.some(t => t.type === 'scattergl') && !document.querySelector(g)._fullLayout.scene", GD)
-    assert page.get_attribute(toggle, "aria-pressed") in (None, "false") or "active" not in (page.get_attribute(toggle, "class") or "")
 
 
 # -- edits that keep the positions on the GPU ---------------------------------------------------------------------------------
