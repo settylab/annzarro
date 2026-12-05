@@ -32,7 +32,7 @@ import { sameSubset, describeParts, partSpec } from './utils/subset.js';
 import { countNoun } from './utils/coverage.js';
 import { SubsetControl } from './subset-dialog.js';
 import { showSubsetLoading, hideSubsetLoading, handOverToPanels } from './utils/subset-loading.js';
-import { registerStatusActions, setStatusTag } from './utils/panel-surface.js';
+import { registerStatusActions, setStatusTag, drawPlaceholder } from './utils/panel-surface.js';
 import './utils/score-source.js';
 import './utils/cell-group-source.js';
 import './utils/cell-table-source.js';
@@ -2336,9 +2336,11 @@ const App = (function() {
      * then the panel is granted this size, for this page only, and draws.
      * @private
      */
+    /** Panels whose Try anyway was answered and whose draw has not ended: the refusal still on screen is not asked of again. */
+    const _tryInFlight = new Set();
     async function _tryAnyway(id, from) {
         const panel = PanelManager.getPanel(id);
-        if (!panel || !panel.getConfig || _tryAsking) return;
+        if (!panel || !panel.getConfig || _tryAsking || _tryInFlight.has(id)) return;
         const settings = panel.getConfig();
         const n = (DataManager.getCells() || []).length;
         const normal = from === 'normal';
@@ -2350,26 +2352,39 @@ const App = (function() {
             translucent: threeD && (large ? large3dOpacity(settings, n, Config.DEFAULTS) : Number(settings.pointOpacity)) < 1 };
         let result = null, fit = 0;
         try {
-            if (memorySettingsFor(n).enforce !== 'off') {
+            if (from !== 'refusal' && memorySettingsFor(n).enforce !== 'off') {
                 result = drawCheck(p);
                 const cap = threeD ? threeDMax(Config.DEFAULTS) : Infinity;
                 fit = normal ? 0 : fittingCells(m => drawCheck({ ...p, n: m, large: m > threshold }), Math.min(n - 1, cap), cap);
             }
         } catch { result = null; }
-        const estimate = normal ? { seconds: normalDrawSeconds(n, p.colour) } : estimateLoad(n, { nTotal: n, threshold });
-        const prompt = tryPrompt({ n, threeD, normal, result, estimate, record: triedRecord(), fit, from,
-            cap: Number(Config.DEFAULTS.LARGE_3D_TRANSLUCENT_MAX_POINTS) || 0, autosave: Config.AUTOSAVE.ENABLED !== false });
-        _tryAsking = true;
-        let key;
-        try {
-            key = await _askNotification(prompt.title, prompt.lines.join('\n'), prompt.actions.map((a) => ({ ...a, primary: a.primary })),
-                { type: 'warning', focus: prompt.focus });
-        } finally { _tryAsking = false; }
+        // a refusal on the panel is the one gate, and says everything the question would (plot-utilities/large-plot.js panelTryLines): its Try
+        // anyway is the answer. The 3D toggle and a normal plot have no refusal to carry it, and ask.
+        let key = 'try';
+        if (from !== 'refusal') {
+            const estimate = normal ? { seconds: normalDrawSeconds(n, p.colour) } : estimateLoad(n, { nTotal: n, threshold });
+            const prompt = tryPrompt({ n, threeD, normal, result, estimate, record: triedRecord(), fit, from, ceiling: threeD ? threeDMax(Config.DEFAULTS) : 0,
+                cap: Number(Config.DEFAULTS.LARGE_3D_TRANSLUCENT_MAX_POINTS) || 0, autosave: Config.AUTOSAVE.ENABLED !== false });
+            _tryAsking = true;
+            try {
+                key = await _askNotification(prompt.title, prompt.lines.join('\n'), prompt.actions.map((a) => ({ ...a, primary: a.primary })),
+                    { type: 'warning', focus: prompt.focus });
+            } finally { _tryAsking = false; }
+        }
         if (key === 'try') {
             grantTry(id, { n, threeD });
             clearCrashed(id);
+            // the refusal stays on screen until the draw replaces it: its buttons are not offered again (one decision for this panel and size)
+            const host = document.getElementById(`plot-container-${id}`);
+            if (host && host.querySelector('.coverage-placeholder')) {
+                drawPlaceholder(host, null, 'cells', { say: { severity: 'notice', headline: `Drawing ${n.toLocaleString('en-US')} points as asked`,
+                    lines: ['This may take a while, and the tab may stop responding.'] } });
+            }
             if (from === 'toggle') document.getElementById(`z-axis-toggle-${id}`)?.click();
-            else if (typeof panel.refreshPlot === 'function') panel.refreshPlot().catch(() => {});
+            else if (typeof panel.refreshPlot === 'function') {
+                _tryInFlight.add(id);
+                panel.refreshPlot().catch(() => {}).finally(() => _tryInFlight.delete(id));
+            }
         } else if (key === 'keep-large') {
             // nothing changes: the plot stays in large-plot mode
         } else if (key === 'show') {

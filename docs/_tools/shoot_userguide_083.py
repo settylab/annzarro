@@ -1,4 +1,4 @@
-"""Screenshots for the 0.8.3 pages of the User guide: Open link..., large 3D, the try-anyway question and the Drawing mode control.
+"""Screenshots for the 0.8.3 pages of the User guide: Open link..., large 3D, the panel's refusal of a plot drawn only on request and the Drawing mode control.
 
 Same method as shoot_subset_guard.py (docs/_tools/shots.py): real input on the page, the docs' bm_aging_annzarro.zarr, headless Chromium.
 
@@ -116,11 +116,8 @@ def shoot_try_prompt(sh):
     page.add_style_tag(content=".modebar-container { display: none !important; }")
     page.mouse.move(2, 2)
     time.sleep(0.4)
-    # the refusal's own link opens the question (real input on the page's link)
-    page.locator(tid).get_by_text("Try anyway", exact=True).first.click()
-    time.sleep(1.5)
-    sh.log.append("try: question = " + page.inner_text(".notification-ask").replace("\n", " | "))
-    snap_clip(page, [".notification-ask"], "try-anyway-prompt", pad=4)
+    # the panel's refusal is the one gate: it carries what a try risks, and its Try anyway asks nothing more
+    snap_clip(page, [tid + " .coverage-placeholder"], "try-anyway-prompt", pad=4)
     page.context.close()
 
 

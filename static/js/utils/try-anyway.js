@@ -24,17 +24,24 @@ export function riskLines(autosave = true) {
  *   could be made (it threw, or `enforce` is off)
  * @param {?{seconds: number, extrapolated?: boolean}} [o.estimate] - the draw time
  * @param {Object} [o.record] - readTried's record
+ * @param {number} [o.ceiling] - the line above which 3D is drawn only on request (three_d_max_points); 0: none
  * @param {number} [o.cap] - the translucency cap (LARGE_3D_TRANSLUCENT_MAX_POINTS); 0: none
  * @param {boolean} [o.autosave]
  * @param {number} [o.fit] - the largest size the guard lets through, for "Show N cells"
  * @param {'refusal'|'toggle'} [o.from] - opened from a refusal or from the 3D toggle of a 2D plot
  * @returns {{title: string, lines: string[], actions: Array<{key: string, label: string, primary: boolean}>, focus: string}}
  */
-export function tryPrompt(o) {
-    const { n, threeD = false, normal = false, result = null, estimate = null, record = null, cap = 0, autosave = true, fit = 0, from = 'refusal' } = o;
+/**
+ * Everything a try would risk, as lines, in order, each only when true: what was tested, what this browser drew or lost, the memory
+ * estimate (`memory` false: the caller says it already), the draw time, the opacity cap and the risk. The question of a normal plot and of the
+ * 3D toggle shows them; so does the panel's refusal, which is the one gate of a plot that does not fit (Try anyway there asks nothing more).
+ * Same options as tryPrompt, and `memory` (default true).
+ * @returns {string[]}
+ */
+export function tryLines(o) {
+    const { n, threeD = false, normal = false, result = null, estimate = null, record = null, cap = 0, ceiling = 0, autosave = true, memory = true } = o;
     const dims = threeD ? '3d' : '2d';
     const in3d = threeD ? ' in 3D' : '';
-    const title = normal ? `Try drawing ${fmt(n)} cells as a normal plot?` : `Try drawing ${fmt(n)} cells${in3d}?`;
     const lines = [];
     if (!normal) {
         if (n > LARGEST_TESTED_REAL_POINTS) {
@@ -46,8 +53,12 @@ export function tryPrompt(o) {
         if (r && r.ok) lines.push(`This browser drew ${shortCount(r.ok.n)} cells${in3d} on ${day(r.ok.at)}.`);
         if (r && r.ended && r.ended.n <= n) lines.push(`This browser's tab ended on ${day(r.ended.at)} while it tried ${shortCount(r.ended.n)} cells${in3d}.`);
     }
+    // every reason the plot would be held back is said here, so that one answer covers them all
+    if (!normal && threeD && ceiling > 0 && n > ceiling) lines.push(`3D plots above ${shortCount(ceiling)} cells are drawn only on request.`);
     let numbers = false;
-    if (!result) {
+    if (!memory) {
+        // said above by the caller
+    } else if (!result) {
         lines.push('No memory estimate is available.');
     } else if (result.fits) {
         lines.push('Memory estimate: it fits, but the estimate is not measured at this size.');
@@ -71,7 +82,18 @@ export function tryPrompt(o) {
     }
     if (!normal && threeD && cap > 0 && n > cap) lines.push(`It is drawn opaque: opacity is not applied above ${shortCount(cap)} cells.`);
     lines.push(...riskLines(autosave));
+    return lines;
+}
 
+/**
+ * The question before a plot nobody tested is drawn (the normal plot and the 3D toggle have no refusal on the panel to carry it).
+ * @returns {{title: string, lines: string[], actions: Array<{key: string, label: string, primary: boolean}>, focus: string}}
+ */
+export function tryPrompt(o) {
+    const { n, threeD = false, normal = false, fit = 0, from = 'refusal' } = o;
+    const in3d = threeD ? ' in 3D' : '';
+    const title = normal ? `Try drawing ${fmt(n)} cells as a normal plot?` : `Try drawing ${fmt(n)} cells${in3d}?`;
+    const lines = tryLines(o);
     const A = (key, label, primary = false) => ({ key, label, primary });
     const show = fit >= 1 ? [A('show', `Show ${fmt(fit)} cells`, true)] : [];
     let actions;

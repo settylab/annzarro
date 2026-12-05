@@ -23,7 +23,7 @@ import { unsPaletteTag, UNS_PALETTE_TAG } from '../../utils/uns-palette.js';
 import { sortedDistinct } from '../../utils/categorical-colours.js';
 import { notePaletteSource } from '../../ui/palette-select.js';
 import { drawPlot, clearForDraw, drawPlaceholder, setStatusTag, setFilterNotice } from '../../utils/panel-surface.js';
-import { largePlotPoints, drawPath, normalPlotTag, largePlotRefusal, threeDMaxPoints, threeDRefusal, aboveThreeDCeiling, large3dAvailable, createLargePlot, cancelIndexBuild, showProbeFailure } from './large-plot.js';
+import { largePlotPoints, drawPath, normalPlotTag, largePlotRefusal, threeDMaxPoints, threeDRefusal, aboveThreeDCeiling, large3dAvailable, createLargePlot, cancelIndexBuild, showProbeFailure, panelTryLines } from './large-plot.js';
 import { recordLoad } from '../../utils/subset-presets.js';
 import { updateLargePlotControls } from './large-plot-controls.js';
 import { Config } from '../../config.js';
@@ -1522,7 +1522,8 @@ function opacityExtra(settings, n) {
  * a subset, and 3D off.
  */
 function refuseAboveThreeD(plotContainer, container, settings, nCells) {
-  const refusal = threeDRefusal(nCells);
+  // this refusal is the one gate of the plot: what a try risks is said with it, and Try anyway asks nothing more
+  const refusal = [threeDRefusal(nCells), ...panelTryLines(nCells, settings, { ceiling: 0 })].join(' ');
   const colour = colourKind(settings, null);
   const fit = fittingCells(m => drawCheck({ id: plotContainer.__azPanelId, kind: 'cell-plot', n: m, large: m > largePlotPoints(),
     colour, threeD: true }), Math.min(nCells - 1, threeDMaxPoints()), threeDMaxPoints());
@@ -1594,7 +1595,7 @@ async function memoryGate(plotContainer, settings, id, isGenePlot, n) {
       why: `The browser tab ended while it tried this plot of ${Number(crashed.n || n).toLocaleString('en-US')} points${in3d}.`,
       actions: [...(p.normal ? [['draw-large', 'Use large-plot mode']] : []),
         ...(fit >= 1 ? [[`subset-n:${fit}`, `Show ${fit.toLocaleString('en-US')} cells`]] : []), ['subset', 'Subset\u2026'],
-        ...(settings.z ? [['3d-off', 'Turn 3D off']] : []), ['try-anyway', 'Try anyway']], risk: null };
+        ...(settings.z ? [['3d-off', 'Turn 3D off']] : []), ['try-anyway', 'Try anyway']], risk: null, extra: panelTryLines(n, settings) };
   } else if (crashed) {
     refusal = { text: 'Not drawn: the tab ended last time', headline: 'Not drawn: the tab ended last time',
       why: `The browser tab ended (most likely out of memory) while it drew this plot of ${Number(crashed.n || n).toLocaleString('en-US')} points. `
@@ -1607,7 +1608,9 @@ async function memoryGate(plotContainer, settings, id, isGenePlot, n) {
       checkAt: m => { const lg = !isGenePlot && drawPath(settings, m).large; return drawCheck({ ...p, n: m, large: lg, normal: !isGenePlot && !lg && m > largePlotPoints(), translucent: translucent3d(settings, isGenePlot, m, lg) }); },
       ...(p.threeD && !isGenePlot ? { cap: threeDMaxPoints() } : {}), tryAnyway: !isGenePlot });
     refusal = { text: panel.hopeless ? 'Not drawn: too many points' : `Not drawn: ${bindingLabel(result.binding)}`, headline: panel.headline,
-      why: panel.why, full: panel.hopeless ? panel.why : refusalText(result, MEMORY_ADVICE), actions: panel.actions, risk: panel.risk };
+      why: panel.why, full: panel.hopeless ? panel.why : refusalText(result, MEMORY_ADVICE), actions: panel.actions,
+      // a plot that can be tried carries what a try risks here: this refusal is the one gate (Try anyway asks nothing more)
+      ...(panel.actions.some(a => a[0] === 'try-anyway') ? { risk: null, extra: panelTryLines(n, settings) } : { risk: panel.risk }) };
   }
   if (refusal) {
     releaseTurn(ticket);
@@ -1615,10 +1618,10 @@ async function memoryGate(plotContainer, settings, id, isGenePlot, n) {
     // out); a plot of it drawn before stays, and its strip says this one was not drawn
     if (!showsThisDataset(plotContainer)) {
       drawPlaceholder(plotContainer, null, unit, { actions: refusal.actions,
-        say: { severity: 'warning', headline: refusal.headline, lines: [refusal.why, refusal.risk].filter(Boolean) } });
+        say: { severity: 'warning', headline: refusal.headline, lines: [refusal.why, refusal.risk, ...(refusal.extra || [])].filter(Boolean) } });
     } else {
       setStatusTag(plotContainer, 'memory', { text: refusal.text, severity: 'warning', title: refusal.full || refusal.why,
-        pop: { text: [refusal.why, refusal.risk].filter(Boolean).join(' '), actions: refusal.actions } });
+        pop: { text: [refusal.why, refusal.risk, ...(refusal.extra || [])].filter(Boolean).join(' '), actions: refusal.actions } });
     }
     return null;
   }

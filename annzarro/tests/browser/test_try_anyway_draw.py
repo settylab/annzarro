@@ -8,6 +8,7 @@ The 200-cell fixture is served with ``large_plot_points`` 100 and ``three_d_max_
 Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWSER=1.
 """
 import json
+import re
 import time
 
 import pytest
@@ -103,16 +104,17 @@ def test_a_cell_plot_the_estimate_rules_out_can_be_tried_but_a_table_cannot(page
     page.wait_for_selector(f"{TILE} .coverage-placeholder [data-ps-action='try-anyway']", timeout=60000)
     actions = [a.get_attribute("data-ps-action") for a in page.locator(f"{TILE} .coverage-placeholder [data-ps-action]").all()]
     assert "draw-anyway" not in actions and actions[-1] == "try-anyway", actions
-    page.click(f"{TILE} .coverage-placeholder [data-ps-action='try-anyway']")
-    page.wait_for_selector(ASK, timeout=10000)
-    text = ask_lines(page)
+    # the panel's refusal is the one gate: it carries everything the question did, and its Try anyway asks nothing more
+    text = " ".join(page.inner_text(f"{TILE} .coverage-placeholder").split())
     want = page.evaluate("""async (id) => { const ui = await import('/static/js/utils/memory-guard-ui.js'); const m = await import('/static/js/utils/memory-guard.js');
         const r = ui.drawCheck({ id, kind: 'cell-plot', n: 200, large: true, colour: 'categorical', threeD: false }); return m.emptyPageWhy(r, '200 points'); }""", PID)
-    assert f"Memory estimate: {want}" in text, (want, text)
-    assert page.evaluate("() => document.activeElement.dataset.action") in ("subset", "show")
-    page.click(f"{ASK} button[data-action='try']")
+    assert want in text, (want, text)
+    for line in ("Estimated time to draw: <1 s.", "The tab may stop responding, or the browser may close it with every panel."):
+        assert line in text, (line, text)
+    page.click(f"{TILE} .coverage-placeholder [data-ps-action='try-anyway']")
     until(page, DRAWN, GD, timeout=60)
     assert page.locator(f"{TILE} .coverage-placeholder").count() == 0
+    assert page.locator(ASK).count() == 0, "no second question"
 
 
 def test_a_tab_that_ended_on_a_try_is_not_sent_into_the_plot_again_and_teaches_no_margin(page, server):
@@ -129,10 +131,8 @@ def test_a_tab_that_ended_on_a_try_is_not_sent_into_the_plot_again_and_teaches_n
     stored = page.evaluate("() => [localStorage.getItem('annzarro_memory_margin'), localStorage.getItem('annzarro_memory_tried')]")
     assert stored[0] is None, "a tried crash teaches no margin"
     assert json.loads(stored[1])["2d"]["ended"]["n"] == 200
-    # Try anyway opens the question, with the tab-ended line, and draws nothing by itself
-    page.click(f"{TILE} .coverage-placeholder [data-ps-action='try-anyway']")
-    page.wait_for_selector(ASK, timeout=10000)
-    assert "This browser's tab ended on" in ask_lines(page) and "while it tried 200 cells." in ask_lines(page)
+    # the refusal carries the tab-ended line of the record, and draws nothing by itself
+    assert "This browser's tab ended on" in text and "while it tried 200 cells." in text, text
     assert page.evaluate("(g) => !document.querySelector(g)", GD) or not page.evaluate("(g) => { const d = document.querySelector(g); return !!(d && d._fullLayout); }", GD)
 
 
@@ -160,8 +160,6 @@ def test_a_refused_probe_can_be_tried_and_the_draw_probes_only_the_buffers_it_re
     page.goto(link(server, CELL_TYPE))
     page.wait_for_selector(f"{TILE} .coverage-placeholder [data-ps-action='try-anyway']", timeout=60000)
     page.click(f"{TILE} .coverage-placeholder [data-ps-action='try-anyway']")
-    page.wait_for_selector(ASK, timeout=10000)
-    page.click(f"{ASK} button[data-action='try']:not([disabled])")
     until(page, "(g) => { const gd = document.querySelector(g); return !!gd && !!gd._fullLayout && !!gd._fullLayout.scene && gd.data.some(t => t.type === 'scatter3d'); }", GD, timeout=60)
     assert page.locator(f"{TILE} .coverage-placeholder").count() == 0
 
@@ -170,14 +168,72 @@ def test_a_refusal_whose_subset_parts_divide_the_cells_exactly_is_tried_like_any
     """The real-store run at 600M cells (3 parts of 200M exactly) was refused again after Try anyway while 700M (4 parts) drew: the same shape here is
     200 cells and a browser giving 5,000 bytes at a time, which refuses the modelled transient block (6,000) and suggests 2 parts of 100."""
     page.add_init_script(f"({refusing(5000)})()")
+    page.add_init_script(f"({COUNT_ASKS})()")
     page.goto(link(server, CELL_TYPE, z=None))
     page.wait_for_selector(f"{TILE} .coverage-placeholder [data-ps-action='try-anyway']", timeout=60000)
     text = " ".join(page.inner_text(f"{TILE} .coverage-placeholder").split())
     assert "(2 parts of 100)" in text, text
+    assert "Tested on this kind" not in text and "Estimated time to draw: <1 s." in text and "The tab may stop responding" in text, text
     page.click(f"{TILE} .coverage-placeholder [data-ps-action='try-anyway']")
-    page.wait_for_selector(ASK, timeout=10000)
-    page.click(f"{ASK} button[data-action='try']:not([disabled])")
     until(page, DRAWN, GD, timeout=60)
+    assert page.locator(f"{TILE} .coverage-placeholder").count() == 0
+
+
+@pytest.fixture(scope="module")
+def one_gate_server(tmp_path_factory):
+    """Plots above 100 cells are large, a view above 50 cells is heavy, and the page gives 5,000 bytes of array buffers: an empty page loads
+    anything, and any Cell Plot of 150 or 200 cells is over what the page gives (the 700M link on a real browser: 34 GB against 17)."""
+    proc, root = _start(tmp_path_factory.mktemp("home"), 100, extra_config="    subset_threshold: 50\n  memory:\n    buffers_gb: 0.000005\n")
+    yield root
+    proc.terminate()
+    proc.wait(10)
+
+
+#: counts what the page asks of the user: questions (the notification ask) and Try anyway buttons that were ever offered
+COUNT_ASKS = """() => { window.__asks = 0; window.__tryButtons = 0;
+    const seen = (n, sel) => n.nodeType === 1 && (n.matches(sel) || !!n.querySelector(sel));
+    new MutationObserver(ms => ms.forEach(m => m.addedNodes.forEach(n => {
+        if (seen(n, '.notification-ask')) window.__asks++;
+        if (seen(n, "[data-ps-action='try-anyway']")) window.__tryButtons++;
+    }))).observe(document, { childList: true, subtree: true }); }"""
+
+
+def test_a_link_to_a_plot_the_page_cannot_hold_meets_one_gate_the_panels_refusal(page, one_gate_server):
+    """The 700M link of the operator met three gates in a row: the panel's refusal, the question its Try anyway opened, and the refusal again while
+    the plot drew. The panel is the one gate now: it says everything the question said, its Try anyway asks nothing more, and it gives way to
+    the draw the moment it is answered."""
+    page.add_init_script(f"({COUNT_ASKS})()")
+    page.goto(one_gate_server + "/")
+    page.goto(link(one_gate_server, CELL_TYPE, z=None, subset={"n": 150, "seed": 0}, store_fp={"n_obs": 200, "n_var": 20}))
+    page.wait_for_selector("#open-link-open", state="visible", timeout=60000)
+    page.click("#open-link-open")
+    page.wait_for_selector(f"{TILE} .coverage-placeholder [data-ps-action='try-anyway']", timeout=60000)
+    text = " ".join(page.inner_text(f"{TILE} .coverage-placeholder").split())
+    for line in ("Estimated time to draw: <1 s.", "The tab may stop responding, or the browser may close it with every panel.",
+                 "If it does, your next visit restores the panels and does not draw this plot until you choose."):
+        assert line in text, (line, text)
+    page.click(f"{TILE} .coverage-placeholder [data-ps-action='try-anyway']")
+    until(page, DRAWN, GD, timeout=60)
+    assert page.evaluate("() => [window.__asks, window.__tryButtons]") == [0, 1], "no question; the panel's Try anyway was offered once"
+    assert page.locator(f"{TILE} .coverage-placeholder").count() == 0
+
+
+def test_a_plot_refused_on_a_plain_draw_is_one_gate_and_the_refusal_is_gone_while_it_draws(page, one_gate_server):
+    """One Try anyway on the panel's refusal and the draw: the refusal does not stay on screen, with buttons, until the draw replaces it (a click
+    on it was the second and third gate)."""
+    held = []
+    page.route(re.compile(r"/obsm/"), lambda route: held.append(route))   # the draw's data waits: the refusal would still be on screen
+    page.add_init_script(f"({COUNT_ASKS})()")
+    page.goto(link(one_gate_server, CELL_TYPE, z=None))
+    page.wait_for_selector(f"{TILE} .coverage-placeholder [data-ps-action='try-anyway']", timeout=60000)
+    page.click(f"{TILE} .coverage-placeholder [data-ps-action='try-anyway']")
+    page.wait_for_function("(t) => !document.querySelector(t + \" .coverage-placeholder [data-ps-action]\")", arg=TILE, timeout=10000)
+    assert "Drawing 200 points as asked" in page.inner_text(f"{TILE} .coverage-placeholder")
+    for route in held:
+        route.continue_()
+    page.unroute(re.compile(r"/obsm/"))
+    until(page, DRAWN, GD, timeout=60)
+    assert page.evaluate("() => [window.__asks, window.__tryButtons]") == [0, 1]
     assert page.locator(f"{TILE} .coverage-placeholder").count() == 0
 
 
@@ -186,8 +242,6 @@ def test_a_tried_draw_whose_real_buffers_the_browser_refuses_too_ends_in_the_gra
     page.goto(link(server, CELL_TYPE))
     page.wait_for_selector(f"{TILE} .coverage-placeholder [data-ps-action='try-anyway']", timeout=60000)
     page.click(f"{TILE} .coverage-placeholder [data-ps-action='try-anyway']")
-    page.wait_for_selector(ASK, timeout=10000)
-    page.click(f"{ASK} button[data-action='try']:not([disabled])")
     page.wait_for_function("(t) => /The browser said: Array buffer allocation failed/.test(document.querySelector(t + ' .coverage-placeholder')?.textContent || '')",
                            arg=TILE, timeout=30000)
     text = " ".join(page.inner_text(f"{TILE} .coverage-placeholder").split())
@@ -265,8 +319,6 @@ def test_a_tried_regular_plot_is_tagged_and_recorded_like_a_large_one(page, regu
     page.goto(link(regular_tight_server, CELL_TYPE, z=None))
     page.wait_for_selector(f"{TILE} .coverage-placeholder [data-ps-action='try-anyway']", timeout=60000)
     page.click(f"{TILE} .coverage-placeholder [data-ps-action='try-anyway']")
-    page.wait_for_selector(ASK, timeout=10000)
-    page.click(f"{ASK} button[data-action='try']:not([disabled])")
     until(page, "(g) => { const gd = document.querySelector(g); return !!gd && !!gd._fullLayout && !gd.__isLarge && gd.data.length > 0; }", GD, timeout=60)
     tags = {t[0]: t for t in page.evaluate("(g) => [...document.querySelector(g).closest('.tile').querySelectorAll('.plot-status .ps-tag')].map(t => [t.dataset.tag, t.textContent.trim()])", GD)}
     assert tags["tried"][1] == "Drawn on request", tags

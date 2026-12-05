@@ -62,7 +62,9 @@ import { LEGEND_PROXY, LEGEND_POINTS, COLOUR_BAR, attachViewportTracking } from 
 import { drawPlot, drawPlaceholder, clearForDraw, fitToContainer, setStatusTag, resolveColorscale, Coverage, GAP } from '../../utils/panel-surface.js';
 import { colourKind, DEFAULT_MODEL } from '../../utils/memory-guard.js';
 import { probeForDraw, niceFloor, probeMessage } from '../../utils/alloc-probe.js';
-import { ledger, threeDAskAbove, noteLost, triedFor } from '../../utils/memory-guard-ui.js';
+import { ledger, threeDAskAbove, noteLost, triedFor, triedRecord } from '../../utils/memory-guard-ui.js';
+import { tryLines } from '../../utils/try-anyway.js';
+import { estimateLoad } from '../../utils/subset-presets.js';
 import { releasePlot } from '../../utils/release-plot.js';
 import { classifyError, classifyFilterStats, compactCount, exactCount } from '../../utils/coverage.js';
 import { columnsParam } from '../../utils/column-param.js';
@@ -554,6 +556,22 @@ function probeOrRelease(plotContainer, settings, structure) {
 
 
 /**
+ * The lines a refusal of a plot that can be tried carries on the panel (the panel is the one gate: its Try anyway asks nothing more): what was
+ * tested, what this browser drew or lost, the draw time, and what a try risks. `memory`: add the guard's own reading (`result`) too, when the
+ * sentence above does not say it.
+ * @param {number} n - the cells
+ * @param {Object} settings - the panel's
+ * @param {Object} [more] - { result, memory } of tryLines
+ */
+export function panelTryLines(n, settings, more = {}) {
+  const threeD = !!settings.z;
+  return tryLines({ n, threeD, estimate: estimateLoad(n, { nTotal: n, threshold: largePlotPoints() }), record: triedRecord(),
+    cap: Number(Config.DEFAULTS.LARGE_3D_TRANSLUCENT_MAX_POINTS) || 0, ceiling: threeD ? threeDMaxPoints() : 0,
+    autosave: Config.AUTOSAVE.ENABLED !== false, memory: false, ...more });
+}
+
+
+/**
  * Show that a plot could not be held: on a plot already drawn, a warning
  * tag in its strip (the plot stays); otherwise a placeholder with the
  * message and the way out (a subset).
@@ -572,14 +590,16 @@ export function showProbeFailure(plotContainer, error, source = 'browser buffers
   if (source === 'browser buffers' && !tried) actions.push(['try-anyway', 'Try anyway']);
   const reason = tried && error.cause && error.cause.message ? ` The browser said: ${error.cause.message}.` : '';
   const text = `${error.message}${reason}`;
+  // the panel is the one gate: what a try would risk is said here, and Try anyway asks nothing more
+  const lines = [text, ...(actions.some(a => a[0] === 'try-anyway') ? panelTryLines(Number(error.n), { z: error.threeD ? 1 : null }) : [])];
   if (live) {
     setStatusTag(plotContainer, 'memory', { text: `Not drawn: ${source}`, severity: 'warning',
-      title: text, pop: { text, actions } });
+      title: text, pop: { text: lines.join(' '), actions } });
     return;
   }
   setStatusTag(plotContainer, 'memory', null);
   drawPlaceholder(plotContainer, null, 'cells', { actions,
-    say: { severity: 'warning', headline: `Not drawn: not enough ${source}`, lines: [text] } });
+    say: { severity: 'warning', headline: `Not drawn: not enough ${source}`, lines } });
 }
 
 /**
