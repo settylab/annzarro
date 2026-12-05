@@ -1185,7 +1185,7 @@ export function keptViewRanges(settings) {
     const out = withLegendProxies(traces, settings);
     out.categoryCount = categories.length;   // for the note when the stored colours were not used
     out.paletteSource = resolved.source;     // 'stored' says Dataset colors in the palette menu (ui/palette-select.js)
-    out.paletteColours = resolved.source === 'stored' ? resolved.colours : null;     // and its strip shows them
+    out.paletteColours = resolved.available;     // the stored colors that fit, whichever palette is chosen: the menu keeps offering them, its strip shows them
     return out;
   }
 

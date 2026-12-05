@@ -18,10 +18,16 @@ const named = (palette) => (palette && palette !== 'uns' && palette !== 'default
  * @param {number} q.n - the number of categories (the column's, whichever are drawn)
  * @param {*} [q.stored] - the stored colours (`uns.<key>_colors`), when the palette is 'uns'
  * @param {boolean} [q.many] - drawn in colour groups (more than GROUP_COLOURS categories, or ranked codes): `n` colours are 64
- * @returns {{colours: string[], source: 'stored'|'palette'|'default', why: 'few'|'invalid'|'many'|'unknown'|null}}
- *   `why`: the reason stored colours were not used, or that the palette named is not known
+ * @returns {{colours: string[], source: 'stored'|'palette'|'default', why: 'few'|'invalid'|'many'|'unknown'|null, available: string[]|null}}
+ *   `why`: the reason stored colours were not used, or that the palette named is not known. `available`: the stored colours
+ *   that fit this column, whichever palette is chosen (the menu offers Dataset colors while there are some)
  */
 export function categoricalColours({ palette, n, stored, many }) {
+    const available = many ? null : usableUnsPalette(stored, n);
+    return { ...resolveColours({ palette, n, stored, many }), available };
+}
+
+function resolveColours({ palette, n, stored, many }) {
     if (many) {
         // uns colours, one per category, would be a trace each again
         try {

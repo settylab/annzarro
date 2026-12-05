@@ -68,18 +68,20 @@ export function setPaletteFirst(select, first, of = {}) {
  * Cell or Gene Plot's menu says which. `plotContainer` is the plot's `#plot-container-<panel id>`.
  * @param {HTMLElement} plotContainer
  * @param {'stored'|'palette'|'default'} source - `categoricalColours`'s `source`
- * @param {string[]|null} [colours] - the stored colors when `source` is 'stored': what the first entry's strip shows
+ * @param {string[]|null} [colours] - the stored colors that fit the column, whichever palette is chosen (`categoricalColours`'s
+ *   `available`): while there are some the first entry is Dataset colors, and its strip shows them
  */
 export function notePaletteSource(plotContainer, source, colours = null) {
     const id = plotContainer && typeof plotContainer.id === 'string' ? plotContainer.id.replace(/^plot-container-/, '') : '';
     const doc = (plotContainer && plotContainer.ownerDocument) || (typeof document !== 'undefined' ? document : null);
     const select = id && doc && typeof doc.getElementById === 'function' ? doc.getElementById(`category-palette-${id}`) : null;
     if (!select || !select.dataset) return;
-    if (source === 'stored' && Array.isArray(colours) && colours.length && String(select._paletteColours) !== String(colours)) {
+    const stored = Array.isArray(colours) && colours.length > 0;
+    if (stored && String(select._paletteColours) !== String(colours)) {
         select._paletteColours = colours.slice();
         if (select._palettePicker) select._palettePicker.sync(select._paletteEntries || [], select.value, select._paletteColours);
     }
-    select.dataset.paletteSource = source === 'stored' ? 'dataset' : 'default';
+    select.dataset.paletteSource = stored || source === 'stored' ? 'dataset' : 'default';
     if (select.dataset.paletteGrouping !== '1') setPaletteFirst(select, select.dataset.paletteSource);
 }
 

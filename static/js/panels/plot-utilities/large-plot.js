@@ -665,11 +665,12 @@ async function _drawLargePlot(plotContainer, settings, data, container, id, sign
     // The same rule as the regular path (utils/categorical-colours.js): the colours stored in uns.<key>_colors when the
     // palette is 'uns' and they fit, else the palette the plot names, else the default
     let stored = null;
-    if (!many && settings.categoryPalette === 'uns' && cs.colours) {
+    // read whichever palette is chosen: the menu offers Dataset colors while the column has some
+    if (!many && cs.colours) {
       // a provider's colours are its own (a grouping's): nothing is read from uns, and no note about it
       stored = cs.colours;
       setStatusTag(plotContainer, UNS_PALETTE_TAG, null);
-    } else if (!many && settings.categoryPalette === 'uns' && settings.color.type === 'obs') {
+    } else if (!many && settings.color.type === 'obs') {
       try {
         const r = await DataManager.loadUns({ datasetPath, unsKey: `${settings.color.key}_colors`, signal });
         if (r && r.data) stored = Array.isArray(r.data) ? r.data : [r.data];
@@ -677,13 +678,13 @@ async function _drawLargePlot(plotContainer, settings, data, container, id, sign
         stopped();
         stored = null;
       }
-      setStatusTag(plotContainer, UNS_PALETTE_TAG, unsPaletteTag(stored, nc));
+      setStatusTag(plotContainer, UNS_PALETTE_TAG, settings.categoryPalette === 'uns' ? unsPaletteTag(stored, nc) : null);
     } else {
       setStatusTag(plotContainer, UNS_PALETTE_TAG, null);
     }
     const resolved = categoricalColours({ palette: settings.categoryPalette, n: nc, stored, many });
     const palette = resolved.colours;
-    notePaletteSource(plotContainer, resolved.source, resolved.colours);
+    notePaletteSource(plotContainer, resolved.source, resolved.available);
     // blank values at the bottom, then the categories in the legend's order; legend
     // entries in category order with NA last, as the regular path lists them
     // what the legend calls them: a provider's own words ('Not in any group'), else 'NA'
