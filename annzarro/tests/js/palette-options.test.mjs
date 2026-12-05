@@ -23,7 +23,7 @@ test('the first option names what is drawn: Dataset colors, Grouping colors, or 
     assert.deepEqual([first(grouping).value, first(grouping).text, first(grouping).title], ['', 'Grouping colors', 'The colors of Grouping 1']);
     const none = paletteOptions({ first: 'default', firstValue: '', discrete: DISCRETE });
     assert.deepEqual([first(none).value, first(none).text], ['', 'Default colors']);
-    assert.equal(first(none).title, 'Okabe-Ito colors first. The first 10 are colorblind-checked. The smaller blocks after the gap are generated colors, used when there are more than 10 categories.');
+    assert.equal(first(none).title, 'Okabe-Ito colors first. The first 10 are colorblind-checked. The smaller blocks after the gap are generated colors, used when there are more than 13 categories.');
 });
 
 test('the explicit default is listed only beside Dataset colors or Grouping colors', () => {

@@ -1259,7 +1259,7 @@ const palette = Object.freeze({
     groupingColours: 'Grouping colors',
     groupingTitle: (title) => (title ? `The colors of ${title}` : 'The colors of the grouping'),
     defaultColours: 'Default colors',
-    defaultTitle: 'Okabe-Ito colors first. The first 10 are colorblind-checked. The smaller blocks after the gap are generated colors, used when there are more than 10 categories.',
+    defaultTitle: 'Okabe-Ito colors first. The first 10 are colorblind-checked. The smaller blocks after the gap are generated colors, used when there are more than 13 categories.',
     /** The former default, under More palettes. */
     classic: 'Classic',
     classicTitle: "AnnZarro's default colors before 0.8.3",
