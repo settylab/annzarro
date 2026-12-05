@@ -76,7 +76,7 @@ def server(tmp_path_factory):
     _sparse(obsp, "knn2", _knn((1, 2)), "csr")             # shares two of the three cells of each row of knn
     zarr_compat.consolidate(str(store))
     home = tmp_path_factory.mktemp("home")
-    proc, url = _start(home, 100, data_dir=str(data), extra_config="limits:\n  obsp_row_scan_max_entries: 100\n")
+    proc, url = _start(home, 100, data_dir=str(data), extra_config="    three_d_max_points: 0\nlimits:\n  obsp_row_scan_max_entries: 100\n")
     yield url, str(store)
     proc.terminate()
     proc.wait(10)

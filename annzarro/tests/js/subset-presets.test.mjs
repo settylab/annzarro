@@ -170,11 +170,12 @@ test('times are rounded so they do not look precise', () => {
 });
 
 test('sizes above the browser ceiling are flagged and never the default', () => {
-    // measured: 175M drawn, 182M a V8 OOM at a 4.40 GB heap
-    assert.equal(BROWSER_POINT_CEILING, 150000000);
-    const N = 300000000;
+    // G6 (2026-12-04): the largest size drawn in tests is 200M (LARGEST_TESTED_POINTS), and the ceiling is capped at it
+    assert.equal(BROWSER_POINT_CEILING, 200000000);
+    const N = 600000000;
     const flagged = presetSizes(N).filter(n => estimateLoad(n, { nTotal: N }).overCeiling);
-    assert.deepEqual(flagged, [2e8]);
+    assert.deepEqual(flagged, [5e8]);
+    assert.equal(estimateLoad(2e8, { nTotal: N }).overCeiling, false, 'the size drawn in tests is not flagged');
     assert.equal(estimateLoad(N, { nTotal: N }).overCeiling, true);          // "All"
     assert.equal(estimateLoad(95624334, { nTotal: 95624334 }).overCeiling, false);
     assert.ok(presetSizes(95624334).every(n => !estimateLoad(n).overCeiling));

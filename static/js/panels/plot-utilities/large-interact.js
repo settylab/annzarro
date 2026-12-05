@@ -21,18 +21,25 @@
  *
  * Everything reads `plotContainer.__largeState`, replaced on each draw, so the
  * listeners are added once per graph.
+ *
+ * A large 3D plot (design-next/large-3d-083.md 2) has no point index: hover and click are Plotly's own pick, on demand
+ * (`plotly_hover`, `plotly_click` give a trace and a point number, which the trace's place in the drawn buffer turns into the
+ * drawn point and its row), and the tooltip below is the same. Its state has `kind: '3d'`.
  */
 import { isProviderType } from '../../utils/source-registry.js';
 import { DataManager } from '../../data-manager.js';
 import { nearestPoint, pointOfRow } from '../../utils/point-index.js';
 import { colourTitleText } from '../../utils/plot-titles.js';
-import { CLICK_MAX_MS, CLICK_MAX_MOVE_PX, noteDoublePress, noteClickRelease, isDoubleClick, deferFocus, cancelDeferredFocus } from './plot-make-helper.js';
+import { CLICK_MAX_MS, CLICK_MAX_MOVE_PX, noteDoublePress, noteClickRelease, isDoubleClick, deferFocus, cancelDeferredFocus,
+  trackGesture, LEGEND_POINTS, noteFree, quickPress } from './plot-make-helper.js';
 import { focusShapeStyle } from '../../utils/focus-style.js';
 import { setStatusTag } from '../../utils/panel-surface.js';
 
 const HOVER_PX = 10;           // how close the pointer must be to a point
 const HOVER_MS = 16;           // hover lookups are coalesced to one per this long
 const DWELL_MS = 100;          // the pointer rests this long before the server is asked
+/** How long after a quick, still press its pick may arrive and still be its click (ms): a pick pass of 95.6M points takes about 0.7 s. */
+const PICK_WAIT_MS = 5000;
 const REMEMBERED = 200;        // rows whose name and colour are kept
 // A click focuses only when it is quick and still, decided on release: a pan or zoom that
 // starts on a point must not focus. The rule and values are the regular plot's (CLICK_MAX_MS,
@@ -189,9 +196,14 @@ async function describeRow(st, row) {
   return out;
 }
 
+/** The coordinates of drawn point `p`: [x, y] of a 2D plot, [x, y, z] of a 3D one. */
+function coordsOf(st, p) {
+  return st.kind === '3d' ? [st.points[p], st.Y[p], st.Z[p]] : [st.index.X[p], st.index.Y[p]];
+}
+
 function showTip(gd, st, hit, clientX, clientY) {
   const tip = tooltip();
-  const lines = [`x: ${_fmt(st.index.X[hit.p])}`, `y: ${_fmt(st.index.Y[hit.p])}`];
+  const lines = coordsOf(st, hit.p).map((v, i) => `${'xyz'[i]}: ${_fmt(v)}`);
   const colour = st.settings.color;
   // a colour the plot holds is read now; another one arrives with the row's name
   const held = st.colourAt ? st.colourAt(hit.row) : null;
@@ -257,6 +269,8 @@ async function focusRow(gd, st, hit) {
  *   (large-plot.js heldColour): the tooltip reads it there, not from the server
  */
 export function attachLargeInteraction(gd, settings, index, colourAt = null) {
+  // a plot that was 3D (its listeners are plotly's events, not the pointer's) is taken off first
+  if (gd.__largeState && gd.__largeState.kind === '3d') detachLargeInteraction(gd);
   const old = gd.__largeState;
   const same = old && old.pending && JSON.stringify([old.settings.x, old.settings.y]) === JSON.stringify([settings.x, settings.y]);
   const st = gd.__largeState = { index, settings, colourAt, hovered: -1, dwell: 0, lastFocus: null, seq: old ? old.seq : 0,
@@ -382,6 +396,7 @@ function setShape(gd, shape) {
 export function clearLargeFocus(gd) {
   if (!gd || !gd.__largeState) return Promise.resolve();
   gd.__largeState.seq++;
+  if (gd.__largeState.kind === '3d') return moveFocus3d(gd, null);
   return setShape(gd, null);
 }
 
@@ -393,6 +408,7 @@ export function clearLargeFocus(gd) {
  */
 export async function highlightLargeFocus(gd, settings) {
   const st = gd && gd.__largeState;
+  if (st && st.kind === '3d') return highlightLarge3dFocus(gd, settings);
   if (!st || !st.index) return;
   const seq = ++st.seq;
   const name = DataManager.getFocusedCell();
@@ -416,6 +432,8 @@ export async function highlightLargeFocus(gd, settings) {
  * or one drawn so already: nothing to do.
  */
 export function restyleLargeFocus(gd, settings) {
+  // a 3D plot's focus is a trace, restyled with the others (plot-update.js restyleFocus, restyleMarkers)
+  if (gd && gd.__largeState && gd.__largeState.kind === '3d') return Promise.resolve();
   const shapes = gd && gd.layout && gd.layout.shapes;
   const shape = Array.isArray(shapes) ? shapes.find(s => s && s.name === FOCUS_SHAPE) : null;
   if (!shape) return Promise.resolve();
@@ -424,4 +442,155 @@ export function restyleLargeFocus(gd, settings) {
   if (shape.x1 === next.x1 && shape.opacity === next.opacity && shape.fillcolor === next.fillcolor
       && line.color === next.line.color && line.width === next.line.width) return Promise.resolve();
   return setShape(gd, next);
+}
+
+
+// -- large 3D: Plotly's own pick, on demand --------------------------------------------------------------------------------
+
+/**
+ * The drawn point an event of Plotly's pick names, or null: `pt` is `{curveNumber, pointNumber}`. A trace's x is a view of the
+ * drawn points' buffer (`st.points`), so its byte offset says where in the buffer the trace starts; the legend's proxies, the colour
+ * bar, the focus trace and any trace of another buffer are not drawn points.
+ * @param {HTMLElement} gd
+ * @param {{points: Float32Array, kept: number, rows: Uint32Array}} st
+ * @param {{curveNumber: number, pointNumber: number}} pt
+ * @returns {?{p: number, row: number}}
+ */
+export function pointOfEvent(gd, st, pt) {
+  const t = pt && gd && gd.data && gd.data[pt.curveNumber];
+  if (!t || t.meta !== LEGEND_POINTS || !ArrayBuffer.isView(t.x) || !st || !st.points || t.x.buffer !== st.points.buffer) return null;
+  const p = (t.x.byteOffset - st.points.byteOffset) / 4 + pt.pointNumber;
+  return Number.isInteger(p) && p >= 0 && p < st.kept && pt.pointNumber >= 0 && pt.pointNumber < t.x.length
+    ? { p, row: st.rows[p] } : null;
+}
+
+/**
+ * Hover, click and the focus of a large 3D plot. No point index is built: Plotly's scene picks on demand (the fork draws a pick pass
+ * after the camera comes to rest, and none during a preview), and `plotly_hover` and `plotly_click` name the point. Safe to call on every
+ * draw: what the last draw attached is taken off first.
+ * @param {HTMLElement} gd  the plot
+ * @param {Object} settings  the panel's settings
+ * @param {{X: Float32Array, Y: Float32Array, Z: Float32Array, R: Uint32Array}} pts  the drawn points
+ * @param {number} kept  how many of them there are
+ * @param {null|((row: number) => (number|string|null))} [colourAt]  as attachLargeInteraction
+ * @returns {Object} the state (`gd.__largeState`)
+ */
+export function attachLarge3dInteraction(gd, settings, pts, kept, colourAt = null) {
+  const seq = gd.__largeState ? gd.__largeState.seq : 0;
+  detachLargeInteraction(gd);
+  const st = gd.__largeState = { kind: '3d', index: null, settings, colourAt, points: pts.X, Y: pts.Y, Z: pts.Z, rows: pts.R, kept,
+    hovered: -1, dwell: 0, lastFocus: null, seq };
+  const off = gd.__largeOff = [];
+  const mine = () => gd.__largeState === st;
+  const listen = (target, type, fn, capture) => { target.addEventListener(type, fn, capture); off.push(() => target.removeEventListener(type, fn, capture)); };
+  // where the pointer is: the tooltip stands there (plotly's events carry no pixel position of their own that matches the page's)
+  listen(gd, 'pointermove', (e) => { gd.__pointerAt = { x: e.clientX, y: e.clientY, buttons: e.buttons }; }, true);
+  listen(gd, 'mouseleave', () => { if (mine()) hideTip(gd, st); });
+  const onHover = (e) => {
+    const pt = e && e.points && e.points[0];
+    const at = gd.__pointerAt;
+    if (!mine() || !pt || (at && at.buttons)) return;       // a button down is a turn or a pan, not a hover
+    const hit = pointOfEvent(gd, st, pt);
+    if (!hit) return;
+    if (lateClick(hit)) return;                               // the pick of a press that has been released: its click
+    st.hovered = hit.p;
+    showTip(gd, st, hit, at ? at.x : 0, at ? at.y : 0);
+  };
+  const onUnhover = () => { if (mine()) hideTip(gd, st); };
+  /** Focus the cell of a pick that came after its press was released (a quick, still press within PICK_WAIT_MS, near the pointer). */
+  const lateClick = (hit) => {
+    const r = st.release;
+    const at = gd.__pointerAt;
+    if (!r || r.used || performance.now() - r.at > PICK_WAIT_MS) return false;
+    if (at && Math.hypot(at.x - r.x, at.y - r.y) > CLICK_MAX_MOVE_PX) return false;
+    r.used = true;
+    deferFocus(gd, { clientX: r.x, clientY: r.y }, () => focusRow(gd, st, hit).catch((err) => console.warn('Focus by click failed:', err && err.message)), r.seq);
+    return true;
+  };
+  const onClick = (e) => {
+    const pt = e && e.points && e.points[0];
+    const hit = mine() && pt ? pointOfEvent(gd, st, pt) : null;
+    const gesture = hit ? trackGesture(gd) : null;
+    if (!gesture) return;
+    if (st.press) st.press.clicked = true;
+    const run = () => { if (st.release) st.release.used = true; return focusRow(gd, st, hit).catch((err) => console.warn('Focus by click failed:', err && err.message)); };
+    // trackGesture settles a click that is down, just released, or released less than LATE_CLICK_MS ago; a pick that took longer is the release's
+    if (gesture.down || gesture.click || gesture.late) gesture.settle(run);
+    else if (!lateClick(hit)) gesture.settle(run);
+  };
+  trackGesture(gd);       // listens to the pointer from now on: the click of a press is told apart from a turn on release
+  // At tens of millions of points the pick pass of a press takes longer than the press: the scene then reports its result after the release,
+  // as a hover (it reports a click only while the button is down), or as a click later than trackGesture waits for. A quick, still press is
+  // therefore remembered for PICK_WAIT_MS, and the first pick that follows it near the same place is its click (whichever event carries it).
+  listen(gd, 'pointerdown', (e) => {
+    const g = gd.__azGesture;
+    st.press = { t: e.timeStamp, x: e.clientX, y: e.clientY, id: e.pointerId, seq: g && g.down ? g.down.seq : 0 };
+    noteFree(st.press);
+    st.release = null;
+  }, true);
+  listen(window, 'pointerup', (e) => {
+    const d = st.press;
+    st.press = null;
+    if (!d || e.pointerId !== d.id) return;
+    if (quickPress(d, e.timeStamp) && Math.hypot(e.clientX - d.x, e.clientY - d.y) <= CLICK_MAX_MOVE_PX) {
+      st.release = { at: performance.now(), x: e.clientX, y: e.clientY, seq: d.seq, used: !!d.clicked };
+    }
+  }, true);
+  gd.on('plotly_hover', onHover);
+  gd.on('plotly_unhover', onUnhover);
+  gd.on('plotly_click', onClick);
+  off.push(() => {
+    for (const [name, fn] of [['plotly_hover', onHover], ['plotly_unhover', onUnhover], ['plotly_click', onClick]]) {
+      if (typeof gd.removeListener === 'function') gd.removeListener(name, fn);
+    }
+  });
+  return st;
+}
+
+/** The index of a large 3D plot's focus trace (the last one), or -1. */
+function focusIndex(gd) {
+  const data = gd && gd.data;
+  return Array.isArray(data) && data.length && data[data.length - 1].name === FOCUS_SHAPE ? data.length - 1 : -1;
+}
+
+/** Move the focus trace of a large 3D plot to `at` ([x, y, z]), or take it off the plot (null): one restyle with data. */
+function moveFocus3d(gd, at) {
+  const idx = focusIndex(gd);
+  if (idx < 0) return Promise.resolve();
+  const t = gd.data[idx];
+  const want = at || [null, null, null];
+  if (t.x && t.x[0] === want[0] && t.y[0] === want[1] && t.z[0] === want[2]) return Promise.resolve();
+  return Promise.resolve()
+    .then(() => Plotly.restyle(gd, { x: [[want[0]]], y: [[want[1]]], z: [[want[2]]] }, [idx]))
+    .catch((error) => console.warn('Focused-cell highlight skipped:', error && error.message ? error.message : error));
+}
+
+/**
+ * The drawn position of the focused cell of a large 3D plot ([x, y, z]), or null when the highlight is off or the cell is not among
+ * the points drawn. A cell clicked on skips the lookup; otherwise the cell's row comes from the server's name index and its point from
+ * a native scan of the drawn rows (about 0.1 s at 95.6M).
+ * @param {{points: Float32Array, Y: Float32Array, Z: Float32Array, rows: Uint32Array, kept: number, lastFocus: ?Object}} st
+ */
+export async function focusedPoint3d(st, settings) {
+  const name = DataManager.getFocusedCell();
+  if (!name || !settings.highlightFocusedCell) return null;
+  let p = -1;
+  const last = st.lastFocus;
+  if (last && last.name === name && st.rows[last.p] === last.row) {
+    p = last.p;
+  } else {
+    const cell = await DataManager.locateCell(name);
+    if (cell && cell.shown && cell.position >= 0) p = st.rows.subarray(0, st.kept).indexOf(cell.position);
+  }
+  return p < 0 ? null : { p, at: [st.points[p], st.Y[p], st.Z[p]] };
+}
+
+/** Put the focus trace of a large 3D plot on the focused cell, or take it off (the cell is not drawn, or the highlight is off). */
+export async function highlightLarge3dFocus(gd, settings) {
+  const st = gd && gd.__largeState;
+  if (!st || st.kind !== '3d') return;
+  const seq = ++st.seq;
+  const found = await focusedPoint3d(st, settings);
+  if (seq !== st.seq || gd.__largeState !== st) return;
+  return moveFocus3d(gd, found ? found.at : null);
 }

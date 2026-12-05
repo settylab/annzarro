@@ -20,9 +20,9 @@ import {
 } from './utils/subset-presets.js';
 import { escapeHtml } from './utils/session-permissions.js';
 import { MAX_BALANCE_GROUPS, VALUE_LIST_MAX } from './utils/categories.js';
-import { subsetCheck, subsetProbe, maxSubsetCells, headroomText, refusalText, resetLearned, ledger, formatGB, MEMORY_EVENT } from './utils/memory-guard-ui.js';
+import { subsetCheck, subsetProbe, maxSubsetCells, headroomText, refusalText, resetLearned, ledger, formatGB, MEMORY_EVENT, threeDGrowth, grantLoad, endLoadGrant } from './utils/memory-guard-ui.js';
 import { roundDownNice } from './utils/memory-guard.js';
-import { growthVerdict, subsampleSize, primaryChoice, loadAllDisabled, growthLines, growthWords } from './utils/growth-guard.js';
+import { growthVerdict, subsampleSize, primaryChoice, loadAllTries, growthLines, growthWords } from './utils/growth-guard.js';
 
 /** The ceiling a refused size chip names, short (memory-guard.js bindingLabel). */
 const CHIP_BINDING = { heap: 'JS memory', total: 'memory', buffers: 'buffers' };
@@ -49,6 +49,7 @@ const SubsetControl = (function() {
     let _nTotal = 0;           // cells in the dataset
     let _eligible = 0;         // cells passing the filter (the last preview's)
     let _previewBlocked = false;   // the preview says the spec cannot be applied
+    let _probeTried = 0;           // the size the browser refused to allocate and the user is about to try
     let _memoryBlocked = false;    // the browser memory guard says it does not fit
 
     /**
@@ -432,7 +433,7 @@ const SubsetControl = (function() {
         const all = q('subset-n-all').checked;
         const n = Number(q('subset-n').value);
         const divider = `<div class="subset-large-divider" role="note">Large-plot mode above ${shortCount(threshold)} points:
-            no hover, click or table filters</div>`;
+            no table filters or extra hover columns</div>`;
         let marked = false;
         let html = '';
         // the largest size that fits in the browser's memory with the panels open
@@ -444,7 +445,7 @@ const SubsetControl = (function() {
             const pressed = on && !all && n === size;
             const mem = size > fitsUpTo ? _memoryWhy(size, threshold) : null;
             html += `<button type="button" class="subset-preset${est.large ? ' sp-large' : ''}${est.overCeiling && !mem ? ' sp-over' : ''}${mem ? ' sp-memory' : ''}"
-                data-n="${size}" aria-pressed="${pressed}"${mem ? ' aria-disabled="true" disabled' : ''}
+                data-n="${size}" aria-pressed="${pressed}"
                 title="${escapeHtml(mem ? mem.title : `${fmt(size)} cells, part 1 of ${fmt(parts)}`)}">
                 <span class="sp-n">${shortCount(size)}</span>${_timeHtml(est)}
                 <span class="sp-parts">${parts >= 10000 ? shortCount(parts) : fmt(parts)} parts</span>${mem ? mem.chip : (est.overCeiling ? OVER_CEILING : '')}</button>`;
@@ -458,7 +459,7 @@ const SubsetControl = (function() {
         allChip.classList.toggle('sp-over', estAll.overCeiling && !memAll);
         allChip.classList.toggle('sp-memory', !!memAll);
         allChip.title = memAll ? memAll.title : 'Every cell passing the filter (one part)';
-        q('subset-n-all').disabled = !!memAll && !all;
+        q('subset-n-all').disabled = false;       // a size the estimate rules out is a try, not a refusal (amendment 1)
         for (const old of allChip.querySelectorAll('.sp-warn, .sp-mem')) old.remove();
         if (memAll) allChip.insertAdjacentHTML('beforeend', memAll.chip);
         else if (estAll.overCeiling) allChip.insertAdjacentHTML('beforeend', OVER_CEILING);
@@ -568,7 +569,8 @@ const SubsetControl = (function() {
             largeThreshold: threshold, maxCells: _maxCells(threshold) });
         const total = _eligible || _nTotal;
         const words = growthWords({ after, total, subsample, oldName: '' });
-        const lines = growthLines({ name: '', before: _before, after, total, largeThreshold: threshold, estimate: _estimate(after), memory }).slice(1);
+        const lines = growthLines({ name: '', before: _before, after, total, largeThreshold: threshold, estimate: _estimate(after), memory, threeD: threeDGrowth(),
+            tryAutosave: Config.AUTOSAVE.ENABLED !== false }).slice(1);
         return { after, subsample, words, memory,
             lead: primaryChoice({ after, largeThreshold: threshold, memory, subsample }),
             text: [`You see ${fmt(_before)} cells now.`, ...lines].join(' ') };
@@ -589,12 +591,15 @@ const SubsetControl = (function() {
         const sample = q('subset-load-sample');
         // while the preview is in flight the count is not the server's yet: a size that is not a number waits for it
         apply.hidden = !!_guard;
-        apply.disabled = _previewBlocked || _memoryBlocked || (open && _previewPending);
+        // a memory block is a try, not a refusal (amendment 1, 3.3): Apply is enabled, labelled for what it risks, and not the primary button
+        apply.disabled = _previewBlocked || (open && _previewPending);
+        apply.textContent = _memoryBlocked ? `Try ${fmt(_cellsOfSpec())} cells` : 'Apply';
+        apply.className = `btn ${_memoryBlocked ? 'btn-outline-secondary' : 'btn-primary'}`;
         all.hidden = sample.hidden = !_guard;
         if (_guard) {
             all.textContent = _guard.words.loadAll;
-            all.disabled = _previewBlocked || loadAllDisabled(_guard.memory);
-            all.className = `btn ${_guard.lead === 'all' ? 'btn-primary' : 'btn-outline-primary'}`;
+            all.disabled = _previewBlocked;
+            all.className = `btn ${loadAllTries(_guard.memory) ? 'btn-outline-secondary' : _guard.lead === 'all' ? 'btn-primary' : 'btn-outline-primary'}`;
             sample.hidden = !_guard.subsample;
             sample.textContent = _guard.words.dialogSubsample || '';
             sample.title = _guard.words.subsampleTitle;
@@ -844,7 +849,10 @@ const SubsetControl = (function() {
         const cells = sampleN === undefined ? _cellsOfSpec() : Math.min(sampleN, _eligible || _nTotal);
         if (sampleN === undefined) {
             _renderMemory(_threshold());
-            if (_memoryBlocked) return;   // the footer says why
+            // the footer says why; a memory block is a try, and the loads that follow pass the guard without a second question (a subset
+            // size the browser itself refuses to allocate is refused below)
+            endLoadGrant();
+            if (_memoryBlocked) grantLoad(cells);
         } else {
             let r = null;
             try { r = ledger.panels().length ? subsetCheck(cells, _threshold()) : null; } catch { /* the probe below decides */ }
@@ -856,14 +864,20 @@ const SubsetControl = (function() {
         }
         // the RAM budget fits it; does the browser give the buffers? (utils/alloc-probe.js)
         const probed = subsetProbe(cells, _threshold());
-        if (!probed.ok) {
+        if (!probed.ok && _probeTried !== cells) {
+            // the browser refused the buffers the plots would need at their modelled peak: say so, and let a second Apply try it (the draw
+            // then probes only the buffers it really fills, and ends in its own message if the browser refuses those too)
+            _probeTried = cells;
             const line = _el.querySelector('#subset-memory');
             if (line) {
-                line.textContent = `${fmt(cells)} cells: ${probed.why}. Pick a smaller size.`;
+                line.textContent = `${fmt(cells)} cells: ${probed.why}. Apply again to try it, or pick a smaller size.`;
                 line.classList.add('subset-memory--short');
             }
+            _el.querySelector('#subset-apply').textContent = `Try ${fmt(cells)} cells`;
             return;
         }
+        if (!probed.ok) grantLoad(cells);
+        _probeTried = 0;
         _modal.hide();
         await _request(spec, cells);
     }

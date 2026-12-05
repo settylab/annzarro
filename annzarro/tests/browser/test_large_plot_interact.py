@@ -52,7 +52,7 @@ def _free_port():
 def server(tmp_path_factory):
     home = tmp_path_factory.mktemp("home")
     cfg = home / "large.yaml"
-    cfg.write_text("ui:\n  defaults:\n    large_plot_points: 100\n")
+    cfg.write_text("ui:\n  defaults:\n    large_plot_points: 100\n    three_d_max_points: 0\n")
     port = _free_port()
     exe = shutil.which("annzarro", path=os.path.dirname(sys.executable)) or shutil.which("annzarro")
     if not exe:
@@ -278,7 +278,7 @@ def test_a_table_filter_is_ignored_in_large_plot_mode_and_applies_again_with_a_s
 def test_3d_is_still_refused(page, server):
     page.goto(_link(server, z=True))
     page.wait_for_function("""t => { const p = document.querySelector(t + ' .coverage-placeholder');
-        return p && /3D is not available for 200 points/.test(p.textContent); }""", arg=P1, timeout=60000)
+        return p && /3D plots above 100 cells are drawn only on request, and this plot has 200: show up to 100 cells, turn 3D off, or try it anyway/.test(p.textContent); }""", arg=P1, timeout=60000)
 
 
 def _subset(page, preset):

@@ -332,9 +332,11 @@ def test_subset_chips_count_every_open_plot(server, page):
     assert chip.locator(".sp-mem").inner_text().startswith("needs ~")
     title = chip.get_attribute("title")
     assert "with 3 plots open" in title and "Close a panel or pick a smaller size" in title, title
-    assert page.is_disabled("#subset-n-all")
-    # the current spec is every cell: Apply is refused, and the footer says why
-    page.wait_for_function("() => document.getElementById('subset-apply').disabled", timeout=5000)
+    # a size the estimate rules out is a try (amendment 1): the chip is enabled, and Apply is not primary and says what it risks
+    assert not page.is_disabled("#subset-n-all")
+    # the current spec is every cell: Apply is a try, and the footer says why
+    page.wait_for_function("() => /^Try 200 cells$/.test(document.getElementById('subset-apply').textContent) && !document.getElementById('subset-apply').disabled", timeout=5000)
+    assert "btn-outline-secondary" in page.get_attribute("#subset-apply", "class") and "btn-primary" not in page.get_attribute("#subset-apply", "class")
     footer = page.inner_text("#subset-memory")
     assert footer.startswith("200 cells: Needs ~"), footer
     # the presets that fit stay; a smaller size brings Apply back, and the
@@ -638,11 +640,11 @@ def test_large_plot_redraw_lets_the_old_plot_go(large_server, page):
 # -- the allocation probe (static/js/utils/alloc-probe.js) --------------------------
 
 # Test hook: the probe's allocator refuses what a browser with a small array-buffer
-# budget would (here a buffer of more than 7,800 bytes, 120 points at the model's
-# 65 B per point; the fixture draws 200 points).
+# budget would (here a buffer of more than 3,600 bytes, 120 points at the model's
+# 30 B per point of transient blocks (40 B of buffers less the 10 kept, G6); the fixture draws 200 points).
 REFUSING_ALLOCATOR = """() => { window.__annzarroAllocator = (type, length) => {
     const T = {u8: Uint8Array, u16: Uint16Array, u32: Uint32Array, f32: Float32Array, f64: Float64Array}[type];
-    if (length * T.BYTES_PER_ELEMENT > 7800) throw new RangeError('Array buffer allocation failed');
+    if (length * T.BYTES_PER_ELEMENT > 3600) throw new RangeError('Array buffer allocation failed');
     return new T(length);
 }; }"""
 
@@ -828,4 +830,5 @@ def test_plot_above_the_ceiling_itself_says_so(empty_server, page):
     text, actions = _placeholder(page, "cell-plot-a")
     assert text.startswith("Too many points for this browser"), text
     assert "200 points need ~" in text and "this browser gives a page at most 1 MB of JS memory." in text, text
-    assert actions == ["subset"], actions
+    # a Cell Plot the estimate rules out (doomed) can be tried; a table cannot (the test above)
+    assert actions == ["subset", "try-anyway"], actions

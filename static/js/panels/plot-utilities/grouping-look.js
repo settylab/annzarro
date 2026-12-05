@@ -10,6 +10,7 @@
  *
  * Pure but for `Plotly`, which the caller gives.
  */
+import { opaqueColour } from '../../utils/opaque-colour.js';
 import { plotlyText } from '../../utils/escape-html.js';
 import { GROUP_COLOURS } from '../../utils/categories.js';
 import { setGlColors } from '../../utils/gl-scene.js';
@@ -83,9 +84,10 @@ function moveToDrawOrder(gd, byId, ids, rank, Plotly, large = false) {
  * @param {Object} before - `lookOf` of what it was drawn from
  * @param {Object} after - `lookOf` of the grouping now
  * @param {{restyle: Function}} Plotly
+ * @param {{large?: boolean, scene?: boolean}} [options] - `large`: a large plot; `scene`: its points are a 3D scene's (large 3D)
  * @returns {boolean} whether the figure now shows `after`; false: nothing was changed, draw it again
  */
-export function applyGroupingLook(gd, before, after, Plotly, { large = false } = {}) {
+export function applyGroupingLook(gd, before, after, Plotly, { large = false, scene = false } = {}) {
     const diff = lookDiff(before, after);
     // other groups, a group turned off or on (its cells are left out of the points), the title (the legend's and an axis') and
     // past one trace a group (color groups: a group's own color and name are not drawn): drawn again
@@ -121,8 +123,8 @@ export function applyGroupingLook(gd, before, after, Plotly, { large = false } =
         if (!own) continue;
         for (const at of own.points.concat(own.proxy)) {
             const m = gd.data[at].marker;
-            if (!m || m.color !== before.colours[i]) return false;
-            colours.push([at, after.colours[i]]);
+            if (!m || m.color !== (scene ? opaqueColour(before.colours[i]) : before.colours[i])) return false;
+            colours.push([at, scene ? opaqueColour(after.colours[i]) : after.colours[i]]);
         }
     }
     if (diff.rank) {
@@ -140,7 +142,9 @@ export function applyGroupingLook(gd, before, after, Plotly, { large = false } =
     // single colours go to the regl scene where they can (utils/gl-scene.js): a restyle recomputes every trace
     if (!colours.length || !setGlColors(gd, colours.map(([at]) => at), colours.map(([, v]) => v))) restyle('marker.color', colours);
     restyle('legendrank', ranks);
-    if (diff.rank) moveToDrawOrder(gd, byId, before.ids, after.rank, Plotly, large);
+    // in a 3D scene the depth decides what is in front, opaque or blended by depth: the drawing order is not part of the picture, so a
+    // reorder restyles the legend's ranks only (a browser on the draw-order fallback keeps its first order until the next full draw)
+    if (diff.rank && !scene) moveToDrawOrder(gd, byId, before.ids, after.rank, Plotly, large);
     return true;
 }
 

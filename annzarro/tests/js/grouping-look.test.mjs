@@ -120,3 +120,16 @@ test('a large plot: an order restyles the legend ranks and moves the traces as i
     assert.deepEqual(P.calls, [[{ legendrank: [3, 3, 1, 1, 2, 2] }, [0, 3, 1, 4, 2, 5]], ['move', [0, 2, 1], [0, 1, 2]]],
         'the ranks, then the point traces in the grouping order, the top group (rank 0) last; the legend entries draw nothing and stay');
 });
+
+test('a large 3D plot: an order restyles the legend ranks and calls no moveTraces (the depth, not the order, decides what is in front)', () => {
+    const P = fake();
+    assert.equal(applyGroupingLook(largeFigure(), look(), look({ rank: [2, 0, 1] }), P, { large: true, scene: true }), true);
+    assert.deepEqual(P.calls, [[{ legendrank: [3, 3, 1, 1, 2, 2] }, [0, 3, 1, 4, 2, 5]]], 'the ranks only: no move');
+});
+
+test('a large 3D plot: a colour change is one restyle of marker.color, with no alpha, over the group\'s traces', () => {
+    const P = fake();
+    const gd = largeFigure();
+    assert.equal(applyGroupingLook(gd, look(), look({ colours: ['#111', 'rgba(1, 2, 3, 0.5)', '#333'] }), P, { large: true, scene: true }), true);
+    assert.deepEqual(P.calls, [[{ 'marker.color': ['rgb(1, 2, 3)', 'rgb(1, 2, 3)'] }, [1, 4]]]);
+});

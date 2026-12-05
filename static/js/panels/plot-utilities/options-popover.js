@@ -259,7 +259,7 @@ export function mountPlotOptions(ctx) {
     function fieldControl(field) {
         const id = field.domId ? `${field.domId}-${panelId}` : `po-${panelId}-${field.id}`;
         const help = helpOf(field, kind);
-        const helpEl = help || (field.disabled && !field.quiet) ? el('small', { class: 'az-pop-help', id: field.helpId ? `${field.helpId}-${panelId}` : null, text: help }) : null;
+        const helpEl = help || typeof field.help === 'function' || (field.disabled && !field.quiet) ? el('small', { class: 'az-pop-help', id: field.helpId ? `${field.helpId}-${panelId}` : null, text: help }) : null;
         if (field.type === 'margins') return marginsControl(field);
         if (field.type === 'scaled') return scaledControl(field, id);
         let input;
@@ -534,6 +534,8 @@ export function mountPlotOptions(ctx) {
             const helpEl = wrap.querySelector('.az-pop-help');
             // a disabled control says why in its help line (`quiet`: only in its tooltip, another field of the group has the line)
             if (helpEl && field.disabled && !field.quiet) helpEl.textContent = off || helpOf(field, kind);
+            // a help that follows the plot (a function of the configuration and the panel's facts) is written at every paint
+            if (helpEl && typeof field.help === 'function') helpEl.textContent = field.help(c, env, kind);
             if (field.disabled) { if (off) input.title = off; else input.removeAttribute('title'); }
             // a control its kind's rule switches off (a pie has no axes) says why, on a line of its own, and in its tooltip
             if (!field.disabled && hasDisabledRule(kind)) {

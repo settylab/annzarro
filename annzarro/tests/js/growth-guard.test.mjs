@@ -15,7 +15,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const load = (rel) => import(pathToFileURL(path.resolve(__dirname, "../../../static/js", rel)).href);
 
 const {
-  GROWTH_RATIO, ASK_ABOVE_CELLS, MEMORY_ASKS, growthVerdict, subsampleSize, nearSize, SUBSAMPLE_FLOOR, primaryChoice, loadAllDisabled,
+  GROWTH_RATIO, ASK_ABOVE_CELLS, MEMORY_ASKS, growthVerdict, subsampleSize, nearSize, SUBSAMPLE_FLOOR, primaryChoice, loadAllDisabled, loadAllTries,
   growthLines, growthWords
 } = await load("utils/growth-guard.js");
 
@@ -142,9 +142,16 @@ test("the message lines, in order, each only when true", () => {
     "Bone marrow would show 5,000,000 cells; you see 20,000 now.",
     "No column 'batch' here.",
     "Estimated time to draw: ~15 s. (extrapolated)",
-    "Above 1M points Cell Plots use large-plot mode: no hover, click or table filters.",
+    "Above 1M points Cell Plots use large-plot mode: no table filters or extra hover columns.",
     "5,000,000 cells may not fit: about 2.1 GB of browser buffers are over the budget."
   ]);
+  // 3D: the line appears exactly when a 3D plot is open and the cells are above what 3D draws
+  const withThreeD = (threeD) => growthLines({ name: "B", before: 1000, after: 120e6, largeThreshold: LARGE, estimate: null, memory: ok, threeD });
+  const line3d = "3D Cell Plots above 100M cells are drawn only on request: each asks first.";
+  assert.ok(withThreeD({ open: true, max: 100e6 }).includes(line3d));
+  assert.ok(!withThreeD({ open: false, max: 100e6 }).includes(line3d));
+  assert.ok(!withThreeD(null).includes(line3d));
+  assert.ok(!growthLines({ name: "B", before: 1000, after: 100e6, largeThreshold: LARGE, estimate: null, memory: ok, threeD: { open: true, max: 100e6 } }).includes(line3d));
   const plain = growthLines({ name: "B", before: 400000, after: 900000, largeThreshold: LARGE, losses: [], estimate: { seconds: 0.4, extrapolated: false }, memory: ok });
   assert.deepEqual(plain, ["B would show 900,000 cells; you see 400,000 now.", "Estimated time to draw: <1 s."]);
   const blocked = growthLines({ name: "B", before: 1000, after: 9e6, largeThreshold: LARGE, losses: [], estimate: null,
@@ -173,4 +180,21 @@ test("a server's own sample size is not 'all': the buttons and the first line sa
   const lines = growthLines({ name: "B", before: 8090, after: 1000000, total: 95624334, largeThreshold: LARGE, losses: [], estimate: null, memory: ok });
   assert.equal(lines[0], "B would show 1,000,000 of 95,624,334 cells; you see 8,090 now.");
   assert.equal(growthLines({ name: "B", before: 8090, after: 2000, total: 2000, largeThreshold: LARGE, losses: [], estimate: null, memory: ok })[0], "B would show 2,000 cells; you see 8,090 now.");
+});
+
+test("a memory block is a try: loadAllTries is the predicate loadAllDisabled was, and the question says what trying risks", () => {
+  const block = { verdict: "block", why: "x", refusal: "X. Load the subsample instead." };
+  assert.equal(loadAllTries(block), true);
+  assert.equal(loadAllTries({ verdict: "warn" }), false);
+  assert.equal(loadAllTries(undefined), false);
+  assert.equal(loadAllTries(block), loadAllDisabled(block));
+  const base = { name: "B", before: 1000, after: 9e6, largeThreshold: LARGE, estimate: null, memory: block };
+  const plain = growthLines(base);
+  const risk = growthLines({ ...base, tryAutosave: true });
+  assert.deepEqual(risk.slice(0, plain.length), plain);
+  assert.deepEqual(risk.slice(plain.length), ["The tab may stop responding, or the browser may close it with every panel.",
+    "If it does, your next visit restores the panels and does not draw this plot until you choose."]);
+  assert.equal(growthLines({ ...base, tryAutosave: false }).at(-1), "Autosave is off: if it does, the panels open now are lost.");
+  // no block: no risk lines, whatever is said about autosave
+  assert.deepEqual(growthLines({ ...base, memory: { verdict: "warn", why: "w" }, tryAutosave: true }).slice(-1), ["9,000,000 cells may not fit: w."]);
 });

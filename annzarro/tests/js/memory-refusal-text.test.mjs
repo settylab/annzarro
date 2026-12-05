@@ -75,3 +75,27 @@ test('a table caps "Show N cells" below the memory fit; a plot keeps the memory 
     const p = refusalPanel({ result: hopeless, kind: 'cell-plot', n: 95_624_334, checkAt: fits, anyway: 'Draw anyway' });
     assert.equal(p.actions[0][1], 'Show 9,080,000 cells');
 });
+
+test('tryAnyway: a doomed Cell Plot gets Try anyway last and no risk; tables, Gene Plots and a plot that is not doomed are unchanged', () => {
+    const fits = m => ({ fits: m <= 12_345_678 });
+    const withTry = refusalPanel({ result: hopeless, kind: 'cell-plot', n: 95_624_334, checkAt: fits, anyway: 'Draw anyway', tryAnyway: true });
+    assert.deepEqual(actionNames(withTry), ['subset-n:12300000', 'subset', 'try-anyway']);
+    assert.equal(withTry.actions.at(-1)[1], 'Try anyway');
+    assert.equal(withTry.risk, null, 'the risk is in the question');
+    // without the flag the function returns what it returned
+    assert.deepEqual(actionNames(refusalPanel({ result: hopeless, kind: 'cell-plot', n: 95_624_334, checkAt: fits, anyway: 'Draw anyway' })), ['subset-n:12300000', 'subset']);
+    // not doomed: Draw anyway is there, and no Try anyway (the estimate without margin fits)
+    const edge = refusalPanel({ result: { ...hopeless, doomed: false }, kind: 'cell-plot', n: 95_624_334, checkAt: fits, anyway: 'Draw anyway', tryAnyway: true });
+    assert.deepEqual(actionNames(edge), ['subset-n:12300000', 'subset', 'draw-anyway']);
+    // a table, a Gene Plot: heap-bound, hard
+    for (const kind of ['cell-table', 'gene-table', 'gene-plot']) {
+        const p = refusalPanel({ result: hopeless, kind, n: 60_000_000, checkAt: fits, anyway: 'Load anyway', tryAnyway: true });
+        assert.ok(!actionNames(p).includes('try-anyway'), kind);
+    }
+    // the allocation probe said no (of the modelled peak): a Cell Plot can be tried, and the draw then probes only the buffers it really fills
+    const alloc = refusalPanel({ result: { ...hopeless, binding: 'alloc' }, kind: 'cell-plot', n: 95_624_334, checkAt: fits, anyway: 'Draw anyway', tryAnyway: true });
+    assert.equal(actionNames(alloc).at(-1), 'try-anyway');
+    // a table is heap-bound whatever the probe says
+    const table = refusalPanel({ result: { ...hopeless, binding: 'alloc' }, kind: 'cell-table', n: 95_624_334, checkAt: fits, anyway: 'Load anyway', tryAnyway: true });
+    assert.ok(!actionNames(table).includes('try-anyway'));
+});

@@ -13,7 +13,8 @@ const {
     GB, MB, memorySettings, readLimits, HEAP_USABLE_SHARE, FALLBACK_HEAP_GB, MAX_WEBGL_CONTEXTS, CONTEXTS_PER_PLOT,
     REMOTE_TOTAL_GB, LARGEST_TESTED_POINTS, colourKind, panelCost, exportCost, snapshotCost, recolourCost, Ledger, check, headroom, largestFitting,
     predictSubsetChange, formatGB, headroomLine, markPending, clearPending, takeCrashed, readLearned,
-    learnFromCrash, DEFAULT_MODEL, DEFAULT_SETTINGS, zero, emptyPageWhy, roundDownNice
+    learnFromCrash, DEFAULT_MODEL, DEFAULT_SETTINGS, zero, emptyPageWhy, roundDownNice,
+    readTried, recordTried, forgetTried, TRIED_KEY, TRIED_DAYS, TRIED_SETTLE_MS, LARGEST_TESTED_3D_POINTS, LEARNED_MARGIN_KEY
 } = await import('../../../static/js/utils/memory-guard.js');
 
 /** Chrome 153 on the benchmark laptop (heapcap_rerun.jsonl). */
@@ -98,15 +99,18 @@ test('panel cost: large-plot mode keeps almost nothing on the heap, its points o
     assert.ok(Math.abs(huge.resident.off - 14.6 * GB) < 0.1 * GB, formatGB(huge.resident.off));
     assert.equal(big.resident.contexts, CONTEXTS_PER_PLOT);
     const reg = panelCost({ kind: 'cell-plot', n: 5e6, colour: 'numeric' });
-    // 3.36 GB measured at 5M by gene (run maximum, with the app's 0.17 GB)
-    assert.ok(Math.abs(reg.peak.heap + DEFAULT_MODEL.app.heap - 3.36 * GB) < 0.05 * GB, formatGB(reg.peak.heap));
+    // G4 (2026-12-04, 95.6M store): the heap slope of a gene colour is 660 B/pt at its peak, 3.3 GB at 5M (and the run maximum with the app's
+    // 0.17 GB was 3.36 GB, which the model's 3.3 + 0.17 stays above)
+    assert.ok(Math.abs(reg.peak.heap - 3.3 * GB) < 0.02 * GB, formatGB(reg.peak.heap));
+    assert.ok(reg.peak.heap + DEFAULT_MODEL.app.heap >= 3.36 * GB - 0.2 * GB);
     // cost grows with points, and with colour
     for (const kind of ['cell-plot', 'gene-plot']) {
         assert.ok(panelCost({ kind, n: 2e6 }).peak.heap > panelCost({ kind, n: 1e6 }).peak.heap);
     }
     const n = 1e6;
     const h = c => panelCost({ kind: 'cell-plot', n, colour: c }).peak.heap;
-    assert.ok(h('numeric') > h('categorical') && h('categorical') > h('none'));
+    // G4 (2026-12-04): a gene colour is the heaviest, an uncoloured plot next (530 B/pt), a categorical colour the lightest (140)
+    assert.ok(h('numeric') > h('none') && h('none') > h('categorical'));
     assert.ok(panelCost({ kind: 'cell-plot', n, threeD: true }).peak.heap > h('numeric'));
     // peak never below resident
     for (const p of [{ kind: 'cell-plot', n, large: true }, { kind: 'cell-plot', n }, { kind: 'cell-table', n }]) {
@@ -259,7 +263,10 @@ test('a subset change redraws every Cell Plot and cell table at once; gene panel
     const two = predictSubsetChange(1e6, panels.slice(0, 2), threshold);
     const all = predictSubsetChange(1e6, panels, threshold);
     assert.equal(all.changed, 3);
-    assert.ok(two.peak.heap > 1.5 * one.peak.heap);
+    // the panels' peaks add up exactly (a categorical colour is the light one now: G4, 140 B/pt against 660)
+    const second = predictSubsetChange(1e6, panels.slice(1, 2), threshold);
+    assert.ok(Math.abs(two.peak.heap - (one.peak.heap + second.peak.heap)) < 1);
+    assert.ok(two.peak.heap > one.peak.heap);
     // peak: old and new of every changed panel; after: the new ones and the gene plot as it was
     const gene = panelCost(panels[2]).resident.heap;
     const expectAfter = panelCost({ ...panels[0], n: 1e6 }).resident.heap + panelCost({ ...panels[1], n: 1e6 }).resident.heap
@@ -504,4 +511,123 @@ test('roundDownNice keeps three significant digits and never rounds up', () => {
     assert.equal(roundDownNice(95624334), 95600000);
     assert.equal(roundDownNice(0), 0);
     assert.equal(roundDownNice(-5), 0);
+});
+
+// -- a large 3D plot (design-next/large-3d-083.md 5): its own model entry, all provisional ----------------------------------------
+
+const { panelBuffers, bufferDrawNeed } = await import('../../../static/js/utils/memory-guard.js');
+const L3 = DEFAULT_MODEL.large3d;
+
+test('a large 3D plot costs the large3d numbers a point, plus the fixed part; a large 2D plot is unchanged', () => {
+    const n = 95624334;
+    const c = panelCost({ kind: 'cell-plot', n, large: true, threeD: true });
+    assert.equal(c.resident.heap, DEFAULT_MODEL.panelFixed.heap + L3.resident * n);
+    assert.equal(c.peak.heap, DEFAULT_MODEL.panelFixed.heap + L3.peak * n);
+    assert.equal(c.resident.off, DEFAULT_MODEL.panelFixed.off + L3.off * n);
+    assert.equal(c.resident.gpu, L3.gpu * n);
+    assert.equal(c.resident.contexts, CONTEXTS_PER_PLOT);
+    const flat = panelCost({ kind: 'cell-plot', n, large: true });
+    assert.equal(flat.resident.off, DEFAULT_MODEL.panelFixed.off + DEFAULT_MODEL.large.off * n);
+    assert.equal(flat.resident.gpu, DEFAULT_MODEL.large.gpu * n);
+    assert.deepEqual([L3.heldPerPoint, L3.arrayBuffers, L3.redrawBeside, L3.gpu, L3.off], [44, 54, 22, 18, 54]);
+});
+
+test('the ArrayBuffers of a large 3D plot: 44 a point held, 54 at the peak, 22 beside the old plot of a redraw', () => {
+    const n = 20e6;
+    assert.deepEqual(panelBuffers({ kind: 'cell-plot', n, large: true, threeD: true }), { resident: 44 * n, peak: 54 * n });
+    assert.deepEqual(panelBuffers({ kind: 'cell-plot', n, large: true }), { resident: DEFAULT_MODEL.large.heldPerPoint * n,
+        peak: Math.max(DEFAULT_MODEL.large.arrayBuffers, DEFAULT_MODEL.large.heldPerPoint) * n });
+    const old = { kind: 'cell-plot', n, large: true, threeD: true };
+    assert.equal(bufferDrawNeed({ ...old }, old), 22 * n);
+    assert.equal(bufferDrawNeed({ ...old }, null), 54 * n, 'a first draw needs its whole peak');
+});
+
+test('depth blending adds its render targets by device pixel to a translucent 3D plot, large or regular, and nothing otherwise', () => {
+    const pixels = 2560 * 1440 * 4;                     // 2560x1440 at a pixel ratio of 2
+    assert.equal(pixels, 14745600);
+    const opaque = panelCost({ kind: 'cell-plot', n: 5e6, large: true, threeD: true, translucent: false, pixels });
+    const glass = panelCost({ kind: 'cell-plot', n: 5e6, large: true, threeD: true, translucent: true, pixels });
+    assert.equal(glass.resident.gpu - opaque.resident.gpu, 40 * pixels);
+    assert.equal(glass.peak.gpu - opaque.peak.gpu, 40 * pixels);
+    const regular = panelCost({ kind: 'cell-plot', n: 5e5, threeD: true, colour: 'none', translucent: true, pixels });
+    assert.equal(regular.resident.gpu - panelCost({ kind: 'cell-plot', n: 5e5, threeD: true, colour: 'none' }).resident.gpu, 40 * pixels);
+    // a 2D plot has no such targets, whatever it is asked
+    assert.deepEqual(panelCost({ kind: 'cell-plot', n: 5e6, large: true, translucent: true, pixels }),
+        panelCost({ kind: 'cell-plot', n: 5e6, large: true }));
+});
+
+test('regular 3D: no colour costs what the 2D plot does (measured); a colour is 1.3 times (provisional)', () => {
+    const at = (colour, threeD) => panelCost({ kind: 'cell-plot', n: 1e6, colour, threeD });
+    assert.deepEqual(at('none', true), at('none', false));
+    for (const colour of ['categorical', 'numeric']) {
+        assert.equal(at(colour, true).peak.heap - DEFAULT_MODEL.panelFixed.heap, 1.3 * (at(colour, false).peak.heap - DEFAULT_MODEL.panelFixed.heap));
+        assert.equal(at(colour, true).peak.off, DEFAULT_MODEL.panelFixed.off + 1.3 * (at(colour, false).peak.off - DEFAULT_MODEL.panelFixed.off));
+    }
+    // the model is never below what was measured of a regular 3D plot with no colour (heap after the draw, with the app's 0.17 GB)
+    for (const [n, gb] of [[1e6, 0.334], [2e6, 0.618], [5e6, 1.363]]) {
+        const heap = panelCost({ kind: 'cell-plot', n, colour: 'none', threeD: true }).peak.heap + DEFAULT_MODEL.app.heap;
+        assert.ok(heap >= gb * GB && heap <= 1.5 * gb * GB * 1.6, `${n}: ${formatGB(heap)}`);
+    }
+    assert.ok(DEFAULT_MODEL.provisional.includes('large 3D (every number)') && DEFAULT_MODEL.provisional.includes('3D depth-blending targets'));
+});
+
+test('with 16 GB in all and 16.6 GB of buffers, one 95.6M 3D plot fits, a second beside it fits, a third does not', () => {
+    const limits = readLimits({ performance: { memory: { jsHeapSizeLimit: 4395630592, usedJSHeapSize: 1e8 } },
+        navigator: { deviceMemory: 8, userAgent: 'Mozilla/5.0 (Macintosh) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36' } },
+        memorySettings({ total_gb: 16 }));
+    assert.equal(limits.total.bytes, 16 * GB);
+    assert.ok(Math.abs(limits.buffers.bytes - 16.6 * GB) < 0.2 * GB, formatGB(limits.buffers.bytes));
+    const ledger = new Ledger();
+    const verdicts = [];
+    for (let i = 0; i < 3; i++) {
+        const p = { id: `p${i}`, kind: 'cell-plot', n: 95624334, large: true, threeD: true, colour: 'none' };
+        const need = panelCost(p).peak;
+        const r = check(need, ledger.totals(), limits, { ...DEFAULT_SETTINGS, margin: 0.2 },
+            { buffers: { need: bufferDrawNeed(p, null), held: ledger.buffers() } });
+        verdicts.push(r.fits);
+        if (r.fits) { ledger.reserve(p.id, p); ledger.commit(p.id, p); }
+    }
+    assert.deepEqual(verdicts, [true, true, false]);
+});
+
+// -- what was tried: the sizes this browser drew or lost (design-next/large-3d-083-amendment-1.md 4) ---------------------------------
+
+test('tried sizes: a new maximum only, the smallest end, the invariant ok < ended, expiry after 30 days, reset', () => {
+    const s = storage();
+    const t0 = Date.UTC(2026, 11, 4);
+    assert.deepEqual(readTried(s, t0), { v: 1, '2d': { ok: null, ended: null }, '3d': { ok: null, ended: null } });
+    recordTried(s, { n: 100, threeD: true, ok: true }, t0);
+    recordTried(s, { n: 50, threeD: true, ok: true }, t0 + 1);
+    assert.deepEqual(readTried(s, t0 + 2)['3d'].ok, { n: 100, at: t0 }, 'a smaller success is not a new maximum');
+    assert.equal(readTried(s, t0 + 2)['2d'].ok, null, '2D and 3D are separate');
+    recordTried(s, { n: 300, threeD: true, ok: false }, t0 + 3);
+    recordTried(s, { n: 400, threeD: true, ok: false }, t0 + 4);
+    assert.deepEqual(readTried(s, t0 + 5)['3d'].ended, { n: 300, at: t0 + 3 }, 'the smallest size that ended the tab is kept');
+    // an end at or below the largest success deletes the success; a success at or above the end deletes the end
+    recordTried(s, { n: 90, threeD: true, ok: false }, t0 + 6);
+    let r = readTried(s, t0 + 7)['3d'];
+    assert.equal(r.ok, null); assert.equal(r.ended.n, 90);
+    recordTried(s, { n: 90, threeD: true, ok: true }, t0 + 8);
+    r = readTried(s, t0 + 9)['3d'];
+    assert.equal(r.ended, null); assert.equal(r.ok.n, 90);
+    for (const x of [readTried(s, t0 + 9)['3d'], readTried(s, t0 + 9)['2d']]) assert.ok(!(x.ok && x.ended) || x.ok.n < x.ended.n);
+    // expiry, then reset
+    assert.equal(readTried(s, t0 + 9 + TRIED_DAYS * 24 * 3600 * 1000 + 1)['3d'].ok, null);
+    assert.ok(readTried(s, t0 + 10)['3d'].ok);
+    forgetTried(s);
+    assert.equal(s.getItem(TRIED_KEY), null);
+    assert.equal(TRIED_KEY, 'annzarro_memory_tried');
+    assert.equal(TRIED_SETTLE_MS, 10000);
+    assert.equal(LARGEST_TESTED_3D_POINTS, 95624334);
+});
+
+test('a tried marker is read once like any other and carries tried and threeD (the page learns no margin from it: test_try_anyway_draw.py)', () => {
+    const s = storage();
+    markPending(s, { panel: 'cell-plot-a', n: 120e6, action: 'draw', threeD: true, tried: true });
+    const got = takeCrashed(s);
+    assert.equal(got.tried, true); assert.equal(got.threeD, true); assert.equal(got.n, 120e6);
+    assert.equal(s.getItem(LEARNED_MARGIN_KEY), null);
+    // an untried marker has no such flag
+    markPending(s, { panel: 'cell-plot-a', n: 95e6, action: 'draw' });
+    assert.equal(takeCrashed(s).tried, undefined);
 });

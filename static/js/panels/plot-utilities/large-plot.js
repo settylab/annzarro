@@ -27,10 +27,14 @@
  *     never refilled in place: a refill would need layout.datarevision
  *     raised, as the fork tells a changed buffer range by it.
  *
- * Plotly's own hover is off (hovermode false; there are no per-point names on
+ * A 3D plot (settings.z) above largePlotPoints() is drawn here too, up to threeDMaxPoints(): scatter3d traces on the Plotly fork's typed
+ * path (Float32 x, y and z, one colour and one size a trace, no outline, a trace cut at 16,777,215 points so every point can be picked),
+ * with hover and click from Plotly's own pick (large-interact.js) and the rotation preview of scene.lod. Design: design-next/large-3d-083.md.
+ *
+ * In 2D, Plotly's own hover is off (hovermode false; there are no per-point names on
  * the traces). Hover, click and the focused-cell highlight come from a point
  * index over the drawn positions (utils/point-index.js, 8 B per point in typed
- * arrays; large-interact.js). What it gives up: 3D, table filters (not applied, not refused: a cell
+ * arrays; large-interact.js). What it gives up: table filters (not applied, not refused: a cell
  * table cannot list this many cells, so there is nothing to filter by), the
  * Hover picker's extra columns, and incremental updates (any change redraws). It is
  * used above largePlotPoints() (default 1M, so several regular plots fit side
@@ -46,23 +50,26 @@ import { DataManager } from '../../data-manager.js';
 import { plotColour, noneColour, GAP_COLOUR, MODEBAR_REMOVE } from '../../utils/plot-theme.js';
 import { Config } from '../../config.js';
 import { attachGestureLod } from './gesture-lod-host.js';
-import { lodLayout } from '../../utils/gesture-lod.js';
+import { lodLayout, lod3dLayout } from '../../utils/gesture-lod.js';
 import { buildPlotLayout, knownMissingSource, seriesSource, withSubsetCoverage, showsThisDataset } from './plot-make.js';
 import { getPositioningByLocation } from './plot-aesthetics-menu.js';
 import { colourBar } from './colour-bar.js';
+import { focusMarker } from '../../utils/focus-style.js';
+import { large3dOpacity as look3dOpacity, large3dPointSize as look3dPointSize, opaqueColour, large3dLookTags, clearLarge3dLookTags } from '../../utils/large-3d-look.js';
+import { runDiscCanary, discCanaryLimit } from '../../utils/disc-canary.js';
 import { logColorbarTicks } from '../../utils/array-stats.js';
 import { LEGEND_PROXY, LEGEND_POINTS, COLOUR_BAR, attachViewportTracking } from './plot-make-helper.js';
 import { drawPlot, drawPlaceholder, clearForDraw, fitToContainer, setStatusTag, resolveColorscale, Coverage, GAP } from '../../utils/panel-surface.js';
 import { colourKind, DEFAULT_MODEL } from '../../utils/memory-guard.js';
 import { probeForDraw, niceFloor, probeMessage } from '../../utils/alloc-probe.js';
-import { ledger } from '../../utils/memory-guard-ui.js';
+import { ledger, threeDAskAbove, noteLost, triedFor } from '../../utils/memory-guard-ui.js';
 import { releasePlot } from '../../utils/release-plot.js';
 import { classifyError, classifyFilterStats, compactCount, exactCount } from '../../utils/coverage.js';
 import { columnsParam } from '../../utils/column-param.js';
-import { formatPoints, largeThreshold } from './large-plot-controls.js';
+import { formatPoints, largeThreshold, threeDMax, normalMax, drawPathFor } from './large-plot-controls.js';
 import { getSource, isProviderType, largeAccepts } from '../../utils/source-registry.js';
 import { buildPointIndexSliced } from '../../utils/point-index.js';
-import { attachLargeInteraction, detachLargeInteraction, highlightLargeFocus, applyPendingClick } from './large-interact.js';
+import { attachLargeInteraction, attachLarge3dInteraction, detachLargeInteraction, highlightLargeFocus, applyPendingClick, focusedPoint3d } from './large-interact.js';
 import { updateColorControlsVisibility, updateColorSliderUI } from './panel-ui-update.js';
 import { colourTitle } from '../../utils/plot-titles.js';
 import { VOCABULARY } from '../../utils/vocabulary.js';
@@ -75,6 +82,25 @@ import { GROUP_COLOURS, LEGEND_NAMES, grouped, groupOf, groupLegendName, categor
 /** Points above which a Cell Plot uses this mode (Config, server ui.defaults.large_plot_points). */
 export function largePlotPoints() {
   return largeThreshold(Config.DEFAULTS);
+}
+/** The most cells a Cell Plot set to Normal plot is drawn as one (Config, server ui.defaults.normal_plot_max_points). Never below the large-plot threshold. */
+export function normalPlotMax() {
+  return normalMax(Config.DEFAULTS);
+}
+
+/**
+ * Which way a Cell Plot of n cells is drawn: `{large, held}` (large-plot-controls.js drawPathFor, over Config). The one place the
+ * large/regular decision is made for a panel: above the large-plot threshold a plot is large unless its panel says `drawMode: 'normal'`.
+ * @param {{drawMode?: string}|null} settings
+ * @param {number} n
+ */
+export function drawPath(settings, n) {
+  return drawPathFor(Config.DEFAULTS, settings, n);
+}
+
+/** The most cells a 3D Cell Plot draws (Config, server ui.defaults.three_d_max_points). Never below the large-plot threshold. */
+export function threeDMaxPoints() {
+  return threeDMax(Config.DEFAULTS);
 }
 const COLOR_BINS = 64;
 const NA_COLOR = 'rgba(200, 200, 200, 1)';
@@ -90,19 +116,32 @@ const _an = (w) => (/^[aeiou]/i.test(w) ? 'an' : 'a');
  * @param {Object} settings  cell plot settings
  * @param {number} n  points in the plot
  */
-export function largePlotRefusal(settings, n) {
+export function largePlotRefusal(settings, n, { granted = false } = {}) {
   const at = `is not available for ${formatPoints(n)} points: turn on a subset`;
-  if (settings.z) return `3D ${at}, or turn 3D off`;
+  // above the line a 3D plot is drawn only on request (amendment 1): the user's grant for this plot lets it through
+  if (settings.z && !granted && n > threeDAskAbove()) return threeDRefusal(n);
   // a table filter is not refused: the plot is drawn whole and the setting is kept, so the filter applies
   // again once the plot leaves this mode (largePlotTag says so)
-  for (const axis of ['x', 'y', 'color']) {
+  for (const axis of ['x', 'y', 'z', 'color']) {
+    if (axis === 'z' && !settings.z) continue;
     const t = settings[axis] && settings[axis].type;
     if (largeAccepts(t, axis)) continue;
     return axis === 'color'
       ? `Color by ${_an(t)} ${t} column ${at}, or choose an obs column or a gene`
-      : `${axis === 'x' ? 'An x' : 'A y'} axis from ${t} ${at}, or choose an embedding (obsm), an obs column or a gene`;
+      : `${axis === 'x' ? 'An x' : axis === 'y' ? 'A y' : 'A z'} axis from ${t} ${at}, or choose an embedding (obsm), an obs column or a gene`;
   }
   return null;
+}
+
+/** The sentence of a 3D plot above the ceiling (the gate offers a subset and turning 3D off beside it). */
+export function threeDRefusal(n) {
+  const max = formatPoints(threeDMaxPoints());
+  return `3D plots above ${max} cells are drawn only on request, and this plot has ${formatPoints(n)}: show up to ${max} cells, turn 3D off, or try it anyway`;
+}
+
+/** Whether this plot is a 3D Cell Plot above the line (the ceiling, or the largest this browser drew): drawn only on request. */
+export function aboveThreeDCeiling(settings, n) {
+  return !!settings.z && n > threeDAskAbove();
 }
 
 /**
@@ -276,10 +315,10 @@ async function sampleColorscale(scale, reverse, n) {
 
 /**
  * Group points by key with one counting sort: x/y permuted into contiguous
- * runs per key, as typed arrays, and the row of each (R). key[i] === drop leaves point i out. `pre` ({X, Y}) are buffers allocated
- * earlier (probeDraw) to be filled; they may be longer than `kept`.
+ * runs per key, as typed arrays (and z too, in 3D: Z), and the row of each (R). key[i] === drop leaves point i out. `pre` ({X, Y, Z})
+ * are buffers allocated earlier (probeDraw) to be filled; they may be longer than `kept`.
  */
-function groupByKey(x, y, key, nkeys, drop, pre = null) {
+function groupByKey(x, y, key, nkeys, drop, pre = null, z = null) {
   const n = x.length;
   const start = new Float64Array(nkeys + 1);
   for (let i = 0; i < n; i++) { const k = key[i]; if (k !== drop) start[k + 1]++; }
@@ -289,16 +328,30 @@ function groupByKey(x, y, key, nkeys, drop, pre = null) {
   // the probe's buffers (probeDraw), when big enough: filled, not copied
   const X = pre && pre.X && pre.X.length >= kept ? pre.X : new Float32Array(kept);
   const Y = pre && pre.Y && pre.Y.length >= kept ? pre.Y : new Float32Array(kept);
+  // a 3D plot's third coordinate, in the same order (large-3d-083.md 1.2)
+  const Z = z ? (pre && pre.Z && pre.Z.length >= kept ? pre.Z : new Float32Array(kept)) : null;
   const R = new Uint32Array(kept);           // the row of each point, for hover and click
-  for (let i = 0; i < n; i++) {
-    const k = key[i];
-    if (k === drop) continue;
-    const p = fill[k]++;
-    X[p] = x[i];
-    Y[p] = y[i];
-    R[p] = i;
+  if (Z) {
+    for (let i = 0; i < n; i++) {
+      const k = key[i];
+      if (k === drop) continue;
+      const p = fill[k]++;
+      X[p] = x[i];
+      Y[p] = y[i];
+      Z[p] = z[i];
+      R[p] = i;
+    }
+  } else {
+    for (let i = 0; i < n; i++) {
+      const k = key[i];
+      if (k === drop) continue;
+      const p = fill[k]++;
+      X[p] = x[i];
+      Y[p] = y[i];
+      R[p] = i;
+    }
   }
-  return { X, Y, R, start, kept };
+  return { X, Y, Z, R, start, kept };
 }
 
 /**
@@ -330,6 +383,68 @@ function legendTrace(name, color, settings, rank, group = name) {
     marker: { size: proxyMarkerSize(settings), opacity: 1, color } };
 }
 
+/**
+ * Most points of one scatter3d trace that can still be picked: gl3d writes the point number into 24 bits (fork convert.js
+ * maxPickPoints). Config LARGE_3D_TRACE_POINTS, a browser test lowers it.
+ */
+export function tracePoints3d(defaults = Config.DEFAULTS) {
+  return Number(defaults.LARGE_3D_TRACE_POINTS) || 16777215;
+}
+
+/** The largest marker a large 3D plot draws (px): Config LARGE_3D_MAX_POINT_SIZE, and what the browser's canary allows (`limit`). */
+export function large3dPointSize(settings, defaults = Config.DEFAULTS, limit = Infinity) {
+  return look3dPointSize(settings, defaults, limit);
+}
+
+/** The opacity a large 3D plot of n points draws: the setting, or 1 above the translucency cap (Config LARGE_3D_TRANSLUCENT_MAX_POINTS; 0: no cap). */
+export function large3dOpacity(settings, n, defaults = Config.DEFAULTS) {
+  return look3dOpacity(settings, n, defaults);
+}
+
+export { opaqueColour };
+
+let _drawSeq = 0;
+
+/**
+ * The single-colour scatter3d traces of points [a, b) of the drawn buffers `P` ({X, Y, Z}), as views of them: Float32 x, y and z,
+ * one colour and one size, no outline, so the fork's typed path takes them (large-3d-083.md 1.3; every attribute here is a
+ * fallback condition of the fork if it differs). A run longer than tracePoints3d() is cut into equal parts, every point of which
+ * can then be picked. `look` is {uid, size, opacity, pick}. A uid is a CSS class token (Plotly selects '.cb' + uid on a purge): no colons.
+ */
+export function pointTraces3d(P, a, b, name, color, group = name, rank = undefined, look = {}, limit = tracePoints3d()) {
+  if (!(b > a)) return [];
+  const parts = Math.ceil((b - a) / limit);
+  const size = Math.ceil((b - a) / parts);
+  const out = [];
+  for (let s = a; s < b; s += size) {
+    const e = Math.min(b, s + size);
+    out.push({
+      type: 'scatter3d', mode: 'markers', uid: `${look.uid}-${out.length}-${a}`, name, legendgroup: group, showlegend: false, meta: LEGEND_POINTS,
+      ...(rank === undefined ? {} : { legendrank: rank }),
+      x: P.X.subarray(s, e), y: P.Y.subarray(s, e), z: P.Z.subarray(s, e),
+      hoverinfo: look.pick ? 'none' : 'skip',
+      marker: { symbol: 'circle', size: look.size, opacity: look.opacity, color: opaqueColour(color), line: { width: 0 } }
+    });
+  }
+  return out;
+}
+
+/** The legend entry of a large 3D plot's category: a scatter3d trace with no points (a scattergl one would make a 2D subplot). */
+function legendTrace3d(name, color, settings, rank, group = name) {
+  return { type: 'scatter3d', mode: 'markers', name, legendgroup: group, showlegend: true, meta: LEGEND_PROXY, legendrank: rank,
+    x: [null], y: [null], z: [null], hoverinfo: 'skip',
+    marker: { size: proxyMarkerSize(settings), opacity: 1, color: opaqueColour(color), line: { width: 0 } } };
+}
+
+/**
+ * The trace of a large 3D plot's focused cell: always present and last, with no position until a cell is focused (large-3d-083.md
+ * 3.5). `alwaysontop` draws it over the cloud without a depth test, as the regular 3D path's highlight is.
+ */
+export function focusTrace3d(settings, look, at = null) {
+  return { type: 'scatter3d', mode: 'markers', uid: `${look.uid}-focus`, name: 'Focused Cell', showlegend: false, hoverinfo: 'skip',
+    alwaysontop: true, x: [at ? at[0] : null], y: [at ? at[1] : null], z: [at ? at[2] : null], marker: focusMarker(settings) };
+}
+
 function titleFont(settings) {
   return { size: legendTitleFontSize(settings),
     family: settings.fontFamily || DEFAULT_FONT, color: plotColour(settings, 'textColor') };
@@ -341,21 +456,48 @@ function titleFont(settings) {
  * offers the subset that lifts it.
  * @param {number} n - points drawn
  */
-export function largePlotTag(n, settings = null) {
+export function largePlotTag(n, settings = null, { held = null, why = '', defaults = Config.DEFAULTS } = {}) {
   const limit = largePlotPoints();
   const filtered = !!(settings && settings.tableFilter && settings.tableFilter !== 'none');
-  const text = `This plot shows ${compactCount(n)} cells, more than the ${compactCount(limit)} that table filters, 3D and `
+  // a large 3D plot above LARGE_3D_HOVER_MAX_POINTS draws no pick pass: no hover, no click (large-3d-083.md 2.4)
+  const hoverMax = Number(defaults && defaults.LARGE_3D_HOVER_MAX_POINTS) || 0;
+  const noPick = !!(settings && settings.z) && hoverMax > 0 && n > hoverMax;
+  const usual = `This plot shows ${compactCount(n)} cells, more than the ${compactCount(limit)} that table filters and `
     + `extra hover columns can handle. Make a subset of up to ${compactCount(limit)} cells to use them.`
     + (filtered ? ' The table filter set for this plot is not applied in large-plot mode; it applies again '
-      + 'when the plot is no longer in this mode.' : '');
+      + 'when the plot is no longer in this mode.' : '')
+    + (noPick ? ` Hover and click are off in 3D above ${formatPoints(hoverMax)} cells.` : '');
+  const subset = ['subset-regular', `Subset to \u2264${compactCount(limit)} for table filters`];
+  const M = normalMax(defaults);
+  // the choice of a normal plot is offered where it can be honoured: the server allows it, and the plot is within the ceiling
+  const canNormal = M > largeThreshold(defaults) && n <= M && !held;
+  if (held === 'ceiling') {
+    const text = `Normal plots are drawn up to ${compactCount(M)} cells, and this plot has ${compactCount(n)}: it is drawn in large-plot mode. `
+      + `The choice is kept and applies again at or below ${compactCount(M)} cells. ${usual}`;
+    return { text: `Large plot (normal up to ${formatPoints(M)})`, title: text, pop: { text, actions: [subset] } };
+  }
+  if (held === 'memory') {
+    const text = `Drawn in large-plot mode: as a normal plot it ${why}. ${usual}`;
+    return { text: 'Large plot (normal does not fit)', severity: 'warning', title: text,
+      pop: { text, actions: [['try-normal', 'Try normal anyway'], subset] } };
+  }
   return {
     text: 'Large plot',
-    title: text,
+    title: usual,
     pop: {
-      text,
-      actions: [['subset-regular', `Subset to \u2264${compactCount(limit)} for table filters`]]
+      text: usual,
+      actions: [...(canNormal ? [['draw-normal', 'Draw as normal plot']] : []), subset]
     }
   };
+}
+
+/** The strip tag of a Cell Plot of n cells drawn as a normal plot above the large-plot threshold (Plot Options, Drawing mode). */
+export function normalPlotTag(n) {
+  const limit = largePlotPoints();
+  const text = `This plot draws ${compactCount(n)} cells as a normal plot, as set in Plot Options. It takes more memory and time than large-plot mode. `
+    + `Table filters are not applied above ${compactCount(limit)} cells.`;
+  return { text: 'Normal plot', severity: 'notice', title: text,
+    pop: { text, actions: [['draw-large', 'Use large-plot mode'], ['subset-regular', `Subset to \u2264${compactCount(limit)} for table filters`]] } };
 }
 
 /** The probe's group-key buffer when it is the right size, else a new one. */
@@ -372,11 +514,16 @@ function keyBuffer(pre, n) {
  * @param {Object} settings
  * @param {Object} structure
  */
-function probeDraw(settings, structure, suggest = true, bytesPerPoint = DEFAULT_MODEL.large.arrayBuffers, held = false) {
+function probeDraw(settings, structure, suggest = true, bytesPerPoint = null, held = false, tried = false) {
   const n = (DataManager.getCells() || []).length;
-  const credit = held ? DEFAULT_MODEL.large.heldPerPoint * n : 0;
+  const threeD = !!settings.z;
+  const L = threeD ? DEFAULT_MODEL.large3d : DEFAULT_MODEL.large;
+  if (bytesPerPoint === null) bytesPerPoint = L.arrayBuffers;
+  // a plot the user chose to try: the modelled transient peak is skipped, and only the buffers the draw really fills are asked of the browser
+  if (tried) bytesPerPoint = 0;
+  const credit = held ? L.heldPerPoint * n : 0;
   return probeForDraw({ n, log: !!(settings.color && settings.color.log) && colourKind(settings, structure) === 'numeric',
-    bytesPerPoint, credit,
+    bytesPerPoint, credit, threeD, suggestBytesPerPoint: L.arrayBuffers,
     eligible: n + (Number(DataManager.getCellsNotInSubset()) || 0), suggest });
 }
 
@@ -399,7 +546,10 @@ function probeOrRelease(plotContainer, settings, structure) {
   // them, and the draw needs its own in full while the other plots hold theirs
   const old = ledger.get(plotContainer.__azPanelId);
   const live = !!(plotContainer._fullLayout && old && old.large);
-  return probeDraw(settings, structure, true, live ? DEFAULT_MODEL.large.redrawBeside : DEFAULT_MODEL.large.arrayBuffers, live);
+  const L = settings.z ? DEFAULT_MODEL.large3d : DEFAULT_MODEL.large;
+  const n = (DataManager.getCells() || []).length;
+  const tried = !!plotContainer.__azPanelId && triedFor(plotContainer.__azPanelId, n, !!settings.z);
+  return probeDraw(settings, structure, true, live ? L.redrawBeside : L.arrayBuffers, live, tried);
 }
 
 
@@ -415,14 +565,80 @@ export function showProbeFailure(plotContainer, error, source = 'browser buffers
   // a plot of the open dataset stays; one of the dataset before a switch does not
   const live = showsThisDataset(plotContainer);
   const actions = [['subset-half', 'Half the cells'], ['subset', 'Subset…'], ['close-others', 'Close other plots']];
+  // the browser refused the buffers: that is an estimate-free answer for the modelled peak, and the user may try the real ones (amendment 1,
+  // changed 2026-12-04). A try that fails says what the browser said, and offers no second try of the same size.
+  const id = plotContainer.__azPanelId;
+  const tried = !!id && source === 'browser buffers' && Number(error.n) > 0 && triedFor(id, error.n, false);
+  if (source === 'browser buffers' && !tried) actions.push(['try-anyway', 'Try anyway']);
+  const reason = tried && error.cause && error.cause.message ? ` The browser said: ${error.cause.message}.` : '';
+  const text = `${error.message}${reason}`;
   if (live) {
     setStatusTag(plotContainer, 'memory', { text: `Not drawn: ${source}`, severity: 'warning',
-      title: error.message, pop: { text: error.message, actions } });
+      title: text, pop: { text, actions } });
     return;
   }
   setStatusTag(plotContainer, 'memory', null);
   drawPlaceholder(plotContainer, null, 'cells', { actions,
-    say: { severity: 'warning', headline: `Not drawn: not enough ${source}`, lines: [error.message] } });
+    say: { severity: 'warning', headline: `Not drawn: not enough ${source}`, lines: [text] } });
+}
+
+/**
+ * Whether a large 3D plot can be drawn in this browser (the disc canary, utils/disc-canary.js), run once per page before the first draw.
+ * When it cannot, the panel says so with the fork's own blocker: a plot on screen stays with a tag in its strip, otherwise a placeholder.
+ * @returns {Promise<boolean>} true when the plot may be drawn
+ */
+export async function large3dAvailable(plotContainer, n) {
+  const canary = await runDiscCanary();
+  if (canary.ok) return true;
+  const limit = formatPoints(largePlotPoints());
+  const headline = 'Not drawn: 3D is not available for this many cells in this browser';
+  const line = `This browser's graphics cannot draw ${formatPoints(n)} points in 3D (${canary.blocker}). Show up to ${limit} cells, or turn 3D off.`;
+  const actions = [['subset-regular', `Subset to \u2264${limit}`], ['3d-off', 'Turn 3D off']];
+  if (showsThisDataset(plotContainer)) {
+    plotContainer.__azRefused = true;
+    setStatusTag(plotContainer, 'refused', { text: 'Not drawn: see why', severity: 'warning', title: line, pop: { text: line, actions } });
+  } else {
+    drawPlaceholder(plotContainer, null, 'cells', { actions, say: { severity: 'warning', headline, lines: [line] } });
+  }
+  return false;
+}
+
+/**
+ * What a drawn large 3D plot reports about itself, read from the scene's trace objects: how many of its visible point traces are on the
+ * fork's typed path (`flat`), those that are not and why (`blocked`: a disc the GPU's point size limit refuses, or a shader that did
+ * not compile), the position uploads kept instead of repeated (`kept`, summed), and the point traces whose positions were uploaded
+ * since the last call (`fresh`; `peek` leaves that count alone). Tests and the harness read it; after every draw the plot checks itself
+ * with it.
+ * @param {HTMLElement} gd
+ * @param {{peek?: boolean}} [options]
+ * @returns {{points: number, traces: number, blocked: string[], flat: number, kept: number, fresh: number}}
+ */
+export function large3dStatus(gd, { peek = false } = {}) {
+  const out = { points: 0, traces: 0, blocked: [], flat: 0, kept: 0, fresh: 0 };
+  const scene = gd && gd._fullLayout && gd._fullLayout.scene && gd._fullLayout.scene._scene;
+  if (!scene) return out;
+  const seen = gd.__azFlatSeen || (gd.__azFlatSeen = new WeakSet());
+  (gd._fullData || []).forEach((t) => {
+    if (!t || t.meta !== LEGEND_POINTS) return;
+    // a trace hidden with the legend is released by the fork (its positions come back when it is shown): it is not on the typed path
+    // to be judged, and not a point drawn
+    if (t.visible === 'legendonly' || t.visible === false) return;
+    out.traces++;
+    out.points += t.x ? t.x.length : 0;
+    const obj = scene.traces && scene.traces[t.uid];
+    const plot = obj && obj.scatterPlot;
+    if (!plot) { out.blocked.push(`${t.name}: no scatter object`); return; }
+    if (plot.discBlocker) out.blocked.push(`${t.name}: ${plot.discBlocker}`);
+    const fs = plot.flatState;
+    if (fs && typeof fs === 'object') {
+      out.flat++;
+      out.kept += fs.kept || 0;
+      if (!seen.has(fs)) { if (!peek) seen.add(fs); out.fresh++; }
+    } else if (!plot.discBlocker) {
+      out.blocked.push(`${t.name}: not on the typed path`);
+    }
+  });
+  return out;
 }
 
 /**
@@ -431,15 +647,16 @@ export function showProbeFailure(plotContainer, error, source = 'browser buffers
  * subset and Redraw. The context is told it may come back (preventDefault);
  * when it does, the message says Redraw will work.
  */
-function watchGpu(plotContainer, n) {
-  if (plotContainer.__gpuWatch) { plotContainer.__gpuWatch.n = n; return; }
-  const state = { n };
+function watchGpu(plotContainer, n, threeD = false) {
+  if (plotContainer.__gpuWatch) { plotContainer.__gpuWatch.n = n; plotContainer.__gpuWatch.threeD = threeD; return; }
+  const state = { n, threeD };
   plotContainer.__gpuWatch = state;
   // capture: the event does not bubble from the canvas
   plotContainer.addEventListener('webglcontextlost', (e) => {
     // a plot of ours that is up; releasePlot loses its contexts on purpose, after the plot is gone
     if (!plotContainer.__isLarge || !plotContainer._fullLayout || !e.target || !plotContainer.contains(e.target)) return;
     e.preventDefault();
+    noteLost(state.n, state.threeD);       // this size ended this browser's plot (memory-guard.js readTried)
     const canvas = e.target;
     const eligible = state.n + (Number(DataManager.getCellsNotInSubset()) || 0);
     const message = probeMessage(state.n, niceFloor(state.n / 2), eligible);
@@ -487,9 +704,97 @@ export function cancelIndexBuild(plotContainer) {
  * itself, once it has begun, runs to its end: it is one synchronous call).
  */
 export function createLargePlot(plotContainer, settings, data, container = null, id = null, signal = null) {
-  const sig = JSON.stringify([DataManager.getDatasetGeneration(), settings.x, settings.y, settings.color,
-    settings.pointSize, settings.pointOpacity, settings.hideNaN, settings.hideOutliers, settings.colorMin,
-    settings.colorMax, settings.colorScale, settings.colorReversed, settings.categoryPalette]);
+  const { sig } = drawSignature(settings);
+  // a new colour scale, Reverse or categorical palette on a drawn large 3D plot is a restyle of the colours: the positions stay on
+  // the GPU. Anything unexpected draws the plot as usual (large-3d-083.md 3.6)
+  const recolouring = _inflight.get(plotContainer) ? null : recolour3d(plotContainer, settings);
+  if (recolouring) {
+    return recolouring.then((done) => (done ? undefined : createLargePlot3dFull(plotContainer, settings, data, container, id, signal)));
+  }
+  return createLargePlot3dFull(plotContainer, settings, data, container, id, signal, sig);
+}
+
+/**
+ * What a draw is the same as: `sig` is the whole signature, `rest` the signature without the settings that only choose colours (the
+ * colour scale, its direction and the categorical palette), which a drawn large 3D plot changes in place.
+ */
+function drawSignature(settings) {
+  // the size and opacity are marker restyles of a 3D plot, not what its points are made of: an automatic size follows the view, so it differs
+  // between a draw and the edit after it, and must not make that edit a full draw (`style`, restyled in place by recolour3d)
+  const parts = [DataManager.getDatasetGeneration(), settings.x, settings.y, settings.z, settings.showHoverInfo, settings.color,
+    settings.hideNaN, settings.hideOutliers, settings.colorMin, settings.colorMax];
+  const style = [settings.pointSize, settings.pointOpacity];
+  const looks = [settings.colorScale, settings.colorReversed, settings.categoryPalette];
+  return { sig: JSON.stringify([...parts, ...style, ...looks]), rest: JSON.stringify(parts), style: JSON.stringify(style), looks: JSON.stringify(looks) };
+}
+
+/**
+ * A colour scale, its direction or the categorical palette of a drawn large 3D plot changed (and nothing else that the draw is made of):
+ * the colours of its traces are restyled and the plot is not drawn again; the fork keeps every position on the GPU for a colour edit
+ * (fork: 9 ms at 20M points, 11 ms at 50M, against a full draw of seconds). Null when this is not such a change; else a promise of
+ * whether it was made (false: draw the plot as usual).
+ */
+function recolour3d(gd, settings) {
+  const look = gd.__large3dLook;
+  const sig = drawSignature(settings);
+  if (!settings.z || !look || !gd.__isLarge || !gd._fullLayout || !gd.__largeState || gd.__largeState.kind !== '3d'
+      || look.looks === sig.looks) return null;
+  if (look.rest !== sig.rest) {
+    // something the points are made of changed too: drawn anew (said, so a slow edit can be told from a wrong fall-through)
+    console.info('Large 3D colours: drawing the plot anew, a setting other than the colours changed');
+    return null;
+  }
+  return (async () => {
+    try {
+      // the size and opacity that came with it: one restyle of the point traces, the fork keeps their positions
+      if (look.style !== sig.style) {
+        const at = []; gd.data.forEach((t, i) => { if (t.meta === LEGEND_POINTS) at.push(i); });
+        const n = Number(gd._pointCount) || 0;
+        if (at.length) {
+          await Plotly.restyle(gd, { 'marker.size': large3dPointSize(settings, Config.DEFAULTS, discCanaryLimit()),
+            'marker.opacity': large3dOpacity(settings, n, Config.DEFAULTS) }, at);
+        }
+        look.style = sig.style;
+      }
+      const indexes = (match) => { const out = []; gd.data.forEach((t, i) => { if (match(t)) out.push(i); }); return out; };
+      if (look.kind === 'numeric') {
+        const colors = await sampleColorscale(settings.colorScale, settings.colorReversed, COLOR_BINS);
+        const at = []; const color = [];
+        for (const run of look.runs) {
+          for (const i of indexes((t) => t.meta === LEGEND_POINTS && t.name === run.name)) { at.push(i); color.push(opaqueColour(colors[run.bin])); }
+        }
+        const bar = indexes((t) => t.meta === COLOUR_BAR);
+        if (!at.length || bar.length !== 1) return false;
+        await Plotly.restyle(gd, { 'marker.color': color }, at);
+        await Plotly.restyle(gd, { 'marker.colorscale': [plotlyColorscale(settings.colorScale)], 'marker.reversescale': [!!settings.colorReversed] }, bar);
+      } else if (look.kind === 'categorical') {
+        // the dataset's own colours were read whichever palette the draw used (`stored`), so 'uns' is a restyle too
+        const resolved = categoricalColours({ palette: settings.categoryPalette, n: look.nc, stored: look.stored, many: look.many });
+        const palette = resolved.colours;
+        const at = []; const color = [];
+        for (const run of look.runs) {
+          const c = opaqueColour(palette[run.k % palette.length]);
+          for (const i of indexes((t) => (t.meta === LEGEND_POINTS || t.meta === LEGEND_PROXY) && t.legendgroup === run.group)) { at.push(i); color.push(c); }
+        }
+        if (!at.length) return false;
+        await Plotly.restyle(gd, { 'marker.color': color }, at);
+        notePaletteSource(gd, resolved.source, resolved.available);
+        setStatusTag(gd, UNS_PALETTE_TAG, settings.categoryPalette === 'uns' && !look.many ? unsPaletteTag(look.stored, look.nc) : null);
+        look.paletteWas = settings.categoryPalette;
+      } else {
+        return false;
+      }
+      look.looks = sig.looks;
+      return true;
+    } catch (error) {
+      console.warn('Large 3D colours not changed in place; drawing the plot:', error && error.message);
+      return false;
+    }
+  })();
+}
+
+function createLargePlot3dFull(plotContainer, settings, data, container = null, id = null, signal = null, sigNow = null) {
+  const sig = sigNow || drawSignature(settings).sig;
   let entry = _inflight.get(plotContainer);
   if (!entry || entry.sig !== sig) {
     const controller = new AbortController();
@@ -547,6 +852,7 @@ async function _drawLargePlot(plotContainer, settings, data, container, id, sign
   // path (plot-make.js, loadPlotData): the points are drawn grey and the
   // panel says why. A missing axis is still an error: there is nothing to draw.
   let colourGap = null;
+  let look3d = null;          // what a colour edit of a drawn large 3D plot needs to know (recolour3d)
   const colour = async () => {
     const known = settings.color.type !== 'none' && knownMissingSource(structure, settings.color,
       { unit: 'cells', total: (DataManager.getCells() || []).length });
@@ -565,9 +871,11 @@ async function _drawLargePlot(plotContainer, settings, data, container, id, sign
       return null;
     }
   };
-  const [xs, ys, cs] = await Promise.all([
+  const threeD = !!settings.z;
+  const [xs, ys, zs, cs] = await Promise.all([
     loadSeries(settings.x, datasetPath, structure, signal, { axis: 'x', host: plotContainer, role: 'x' }),
     loadSeries(settings.y, datasetPath, structure, signal, { axis: 'y', host: plotContainer, role: 'y' }),
+    threeD ? loadSeries(settings.z, datasetPath, structure, signal, { axis: 'z', host: plotContainer, role: 'z' }) : null,
     colour()
   ]);
   stopped();
@@ -586,15 +894,36 @@ async function _drawLargePlot(plotContainer, settings, data, container, id, sign
   if (plotContainer.__largeState) plotContainer.__largeState.index = null;
   const t1 = performance.now();
   const x = xs.values, y = ys.values, n = x.length;
+  const z = threeD ? zs.values : null;
   const traces = [];
-  let pts;                       // the drawn points {X, Y, R}: what the point index is built over
+  let pts;                       // the drawn points {X, Y, Z, R}: what the point index is built over
   // the regular path's layout, so both modes look the same
   const layout = buildPlotLayout(settings, null);
-  layout.hovermode = false;
-  // the fork's level of detail (utils/gesture-lod.js): above LOD_MIN_POINTS the open, a drag, a zoom and a resize preview every k-th
-  // point and then draw the full picture in GPU-paced parts; an edit of the full picture holds it until the new one lands
-  const lod = lodLayout(Config.DEFAULTS);
-  if (lod) layout.lod = lod;
+  // How the points are drawn. 2D: scattergl traces, Plotly's own hover off (the point index below does it). 3D: scatter3d on the
+  // fork's typed path (Float32 positions, one colour and one size a trace, no outline); hover and click are Plotly's pick, on
+  // demand (large-interact.js), so the scene keeps the hover mode buildPlotLayout gave it (false when Hover info is off)
+  const look = threeD ? { uid: `az3d-${generation}-${++_drawSeq}`, size: large3dPointSize(settings, Config.DEFAULTS, discCanaryLimit()), opacity: large3dOpacity(settings, n),
+    pick: !(Number(Config.DEFAULTS.LARGE_3D_HOVER_MAX_POINTS) > 0 && n > Number(Config.DEFAULTS.LARGE_3D_HOVER_MAX_POINTS)) } : null;
+  const points = (a, b, name, color, group = name, rank = undefined) => (threeD
+    ? pointTraces3d(pts, a, b, name, color, group, rank, look)
+    : pointTraces(pts.X, pts.Y, a, b, name, color, settings, group, rank));
+  const proxy = (name, color, rank, group = name) => (threeD ? legendTrace3d(name, color, settings, rank, group)
+    : legendTrace(name, color, settings, rank, group));
+  if (threeD) {
+    // a legend entry hidden keeps every other trace's positions (large-3d-083.md 1.6)
+    layout.scene.datascale = 'all';
+    // the rotation preview (the fork's scene.lod): opaque points from LOD3D_MIN_POINTS, translucent ones from the lower minimum
+    const lod3 = lod3dLayout(Config.DEFAULTS, look.opacity < 1);
+    if (lod3) layout.scene.lod = lod3;
+  } else {
+    layout.hovermode = false;
+    // the fork's level of detail (utils/gesture-lod.js): above LOD_MIN_POINTS the open, a drag, a zoom and a resize preview every k-th
+    // point and then draw the full picture in GPU-paced parts; an edit of the full picture holds it until the new one lands
+    const lod = lodLayout(Config.DEFAULTS);
+    if (lod) layout.lod = lod;
+  }
+  // a point with no position (NaN on any axis) is not drawn
+  const noPlace = (i) => x[i] !== x[i] || y[i] !== y[i] || (z !== null && z[i] !== z[i]);
   let filtered;
   // why each dropped point is not drawn, the first reason that applies
   const only = { coords: 0, table: 0, nan: 0, outliers: 0, off: 0 };
@@ -613,7 +942,7 @@ async function _drawLargePlot(plotContainer, settings, data, container, id, sign
     const NA = nc, DROP = nc + 1;
     for (let i = 0; i < n; i++) {
       const c = cs.codes[i];
-      if (x[i] !== x[i] || y[i] !== y[i]) { key[i] = DROP; only.coords++; }
+      if (noPlace(i)) { key[i] = DROP; only.coords++; }
       // the cells of a group that is turned off in the grouping are not drawn (not even as cells in no group)
       else if (cs.hide && cs.hide[i]) { key[i] = DROP; only.off++; }
       else if (c === cs.MISSING) {
@@ -621,8 +950,8 @@ async function _drawLargePlot(plotContainer, settings, data, container, id, sign
         if (settings.hideNaN) only.nan++;
       } else key[i] = many ? groupOf(rankOfCode ? rankOfCode[c] : c) : c;
     }
-    const { X, Y, R, start, kept } = groupByKey(x, y, key, nc + 1, DROP, pre);
-    pts = { X, Y, R };
+    const { X, Y, Z, R, start, kept } = groupByKey(x, y, key, nc + 1, DROP, pre, z);
+    pts = { X, Y, Z, R };
     filtered = n - kept;
     // Colour groups: per group, the distinct ranks drawn (a bit set over the
     // ranks) and the three lowest, whose labels the legend names
@@ -684,12 +1013,13 @@ async function _drawLargePlot(plotContainer, settings, data, container, id, sign
     }
     const resolved = categoricalColours({ palette: settings.categoryPalette, n: nc, stored, many });
     const palette = resolved.colours;
+    if (threeD) look3d = { kind: 'categorical', many, nc, stored, paletteWas: settings.categoryPalette, runs: [] };
     notePaletteSource(plotContainer, resolved.source, resolved.available);
     // blank values at the bottom, then the categories in the legend's order; legend
     // entries in category order with NA last, as the regular path lists them
     // what the legend calls them: a provider's own words ('Not in any group'), else 'NA'
     const missingName = cs.missingLabel || 'NA';
-    traces.push(...pointTraces(X, Y, start[NA], start[NA + 1], missingName, NA_COLOR, settings));
+    traces.push(...points(start[NA], start[NA + 1], missingName, NA_COLOR));
     const groups = [];
     for (let k = 0; k < nc; k++) {
       const name = many ? groupNames[k] : String(cs.categories[k]);
@@ -697,11 +1027,12 @@ async function _drawLargePlot(plotContainer, settings, data, container, id, sign
       const color = palette[k % palette.length];
       if (start[k + 1] > start[k]) {
         const rank = !many && cs.legendRank ? cs.legendRank[k] : k;
-        groups.push({ rank, traces: pointTraces(X, Y, start[k], start[k + 1], name, color, settings, group, rank + 1) });
-        traces.push(legendTrace(name, color, settings, rank + 1, group));
+        groups.push({ rank, traces: points(start[k], start[k + 1], name, color, group, rank + 1) });
+        if (look3d) look3d.runs.push({ group, k });
+        traces.push(proxy(name, color, rank + 1, group));
       }
     }
-    if (start[NA + 1] > start[NA]) traces.push(legendTrace(missingName, NA_COLOR, settings, 1001));
+    if (start[NA + 1] > start[NA]) traces.push(proxy(missingName, NA_COLOR, 1001));
     // drawn in the legend's order, its top entry last (on top), whole groups from the bottom one up: a grouping's order is the
     // drawing order (operator, 0.8.2), and the regular path draws every other colour the same way (plot-make-helper.js
     // processCategories). The cells with no value are drawn first, under every group
@@ -751,19 +1082,19 @@ async function _drawLargePlot(plotContainer, settings, data, container, id, sign
     const key = keyBuffer(pre, n);
     for (let i = 0; i < n; i++) {
       const c = v[i];
-      if (x[i] !== x[i] || y[i] !== y[i]) { key[i] = DROP; only.coords++; continue; }
+      if (noPlace(i)) { key[i] = DROP; only.coords++; continue; }
       if (c !== c) { key[i] = settings.hideNaN ? DROP : 0; if (settings.hideNaN) only.nan++; continue; }
       if (settings.hideOutliers && (c < cmin || c > cmax)) { key[i] = DROP; only.outliers++; continue; }
       const bin = Math.min(COLOR_BINS - 1, Math.max(0, Math.floor((c - cmin) / width)));
       key[i] = rank[bin];
     }
-    const { X, Y, R, start, kept } = groupByKey(x, y, key, COLOR_BINS + 1, DROP, pre);
-    pts = { X, Y, R };
+    const { X, Y, Z, R, start, kept } = groupByKey(x, y, key, COLOR_BINS + 1, DROP, pre, z);
+    pts = { X, Y, Z, R };
     filtered = n - kept;
     const colors = await sampleColorscale(settings.colorScale, settings.colorReversed, COLOR_BINS);
-    traces.push(...pointTraces(X, Y, start[0], start[1], 'no value', NA_COLOR, settings));
+    traces.push(...points(start[0], start[1], 'no value', NA_COLOR));
     order.forEach((bin, r) => {
-      traces.push(...pointTraces(X, Y, start[r + 1], start[r + 2], `bin ${bin}`, colors[bin], settings));
+      traces.push(...points(start[r + 1], start[r + 2], `bin ${bin}`, colors[bin]));
     });
     // the colour bar: one invisible point carrying the scale
     const bar = colourBar(settings, colourTitle(settings.color));
@@ -772,22 +1103,35 @@ async function _drawLargePlot(plotContainer, settings, data, container, id, sign
       const ticks = logColorbarTicks(cmin, cmax);
       if (ticks) Object.assign(bar, { tickvals: ticks.tickvals, ticktext: ticks.ticktext });
     }
-    traces.push({
-      type: 'scattergl', mode: 'markers', x: [X[0]], y: [Y[0]], hoverinfo: 'skip', showlegend: false, meta: COLOUR_BAR,
-      marker: { size: 0.1, opacity: 0, color: [cmin], cmin, cmax, colorscale: plotlyColorscale(settings.colorScale),
-        reversescale: !!settings.colorReversed, showscale: settings.showLegend !== false, colorbar: bar }
-    });
+    if (threeD) look3d = { kind: 'numeric', runs: [...order.map((bin) => ({ name: `bin ${bin}`, bin }))] };
+    const barMarker = { color: [cmin], cmin, cmax, colorscale: plotlyColorscale(settings.colorScale),
+      reversescale: !!settings.colorReversed, showscale: settings.showLegend !== false, colorbar: bar };
+    // 3D: opacity 1, not 0: a translucent marker anywhere in a scene turns depth blending on for the whole scene. No point is
+    // drawn, as the position is null
+    traces.push(threeD
+      ? { type: 'scatter3d', mode: 'markers', x: [null], y: [null], z: [null], hoverinfo: 'skip', showlegend: false, meta: COLOUR_BAR,
+        marker: { size: 1, opacity: 1, ...barMarker } }
+      : { type: 'scattergl', mode: 'markers', x: [X[0]], y: [Y[0]], hoverinfo: 'skip', showlegend: false, meta: COLOUR_BAR,
+        marker: { size: 0.1, opacity: 0, ...barMarker } });
     layout.showlegend = false;
   } else {
     const key = keyBuffer(pre, n);
-    for (let i = 0; i < n; i++) key[i] = (x[i] !== x[i] || y[i] !== y[i]) ? 1 : 0;
-    const { X, Y, R, start, kept } = groupByKey(x, y, key, 1, 1, pre);
-    pts = { X, Y, R };
+    for (let i = 0; i < n; i++) key[i] = noPlace(i) ? 1 : 0;
+    const { X, Y, Z, R, start, kept } = groupByKey(x, y, key, 1, 1, pre, z);
+    pts = { X, Y, Z, R };
     filtered = n - kept;
     only.coords = filtered;
-    traces.push(...pointTraces(X, Y, start[0], start[1], 'cells',
-      colourGap ? FALLBACK_COLOR : noneColour(settings), settings));
+    traces.push(...points(start[0], start[1], 'cells', colourGap ? FALLBACK_COLOR : noneColour(settings)));
     layout.showlegend = false;
+  }
+  // the focused cell's trace: last in a 3D figure, always present (large-3d-083.md 3.5); on the focused cell when it is known now, so
+  // the plot is drawn once
+  if (threeD) {
+    const before = plotContainer.__largeState;
+    const found = await focusedPoint3d({ points: pts.X, Y: pts.Y, Z: pts.Z, rows: pts.R, kept: pts.R.length,
+      lastFocus: before && before.lastFocus }, settings).catch(() => null);
+    stopped();
+    traces.push(focusTrace3d(settings, look, found ? found.at : null));
   }
   const t2 = performance.now();
   stopped();
@@ -796,16 +1140,16 @@ async function _drawLargePlot(plotContainer, settings, data, container, id, sign
   // position on that axis: its own coverage says why (the row, the cell), so the filter's coordinate line does not count
   // those cells again (classifyFilterStats, axisCoverage)
   const nanOf = (series, axis) => (series && typeof series.have === 'number' ? n - series.have
-    : ([xs, ys].some(a => a && typeof a.have === 'number') ? 0 : only.coords));
+    : ([xs, ys, zs].some(a => a && typeof a.have === 'number') ? 0 : only.coords));
   const axisCoverage = {};
-  for (const [axis, series] of [['x', xs], ['y', ys]]) {
+  for (const [axis, series] of [['x', xs], ['y', ys], ['z', zs]]) {
     if (!series || typeof series.have !== 'number' || series.have >= n) continue;
     axisCoverage[axis] = Coverage.partial(series.have, n, GAP.EMPTY,
       `not drawn: no value in obsp.${settings[axis].key} for ${series.cell}`,
       { source: seriesSource(settings[axis]), unit: 'cells' });
   }
   const drawn = classifyFilterStats({
-    total: n, filtered, exclusive: only, xNaN: nanOf(xs, 'x'), yNaN: nanOf(ys, 'y'), zNaN: 0,
+    total: n, filtered, exclusive: only, xNaN: nanOf(xs, 'x'), yNaN: nanOf(ys, 'y'), zNaN: threeD ? nanOf(zs, 'z') : 0,
     hideNaNActive: !!settings.hideNaN, hideOutliersActive: !!settings.hideOutliers, tableFilterActive: false,
     offInfo: cs && cs.hide ? cs.hideInfo || null : null
   }, 'cells', { axisCoverage });
@@ -830,11 +1174,17 @@ async function _drawLargePlot(plotContainer, settings, data, container, id, sign
     { responsive: true, displayModeBar: true, displaylogo: false,
       modeBarButtonsToRemove: [...MODEBAR_REMOVE] },
     coverage, 'cells', { legendFirst: true });
-  setStatusTag(plotContainer, 'large', largePlotTag(n, settings));
+  // a plot of a panel that says normal is large here only when it is above the normal ceiling or the memory guard held it back (plot-make.js)
+  setStatusTag(plotContainer, 'large', largePlotTag(n, settings, { held: drawPath(settings, n).held || plotContainer.__azNormalHeld || null,
+    why: plotContainer.__azNormalWhy || '' }));
+  setStatusTag(plotContainer, 'normal', null);
+  // what a large 3D plot draws less than was asked (the opacity above the cap, a size above what this browser draws): said in the strip
+  if (threeD) large3dLookTags(plotContainer, settings, n, Config.DEFAULTS, discCanaryLimit());
+  else clearLarge3dLookTags(plotContainer);
   plotContainer.__isLarge = true;
   // the preview, the refinement and the held frame of the fork's level of detail, said in the strip and a badge (utils/gesture-lod.js)
-  attachGestureLod(plotContainer);
-  watchGpu(plotContainer, n);
+  attachGestureLod(plotContainer, threeD ? { subplot: 'scene' } : {});
+  watchGpu(plotContainer, n, threeD);
   fitToContainer(plotContainer);
   // Plotly has no click handler here, but a zoom is kept like in the regular plot
   attachViewportTracking(plotContainer, settings);
@@ -846,6 +1196,24 @@ async function _drawLargePlot(plotContainer, settings, data, container, id, sign
   // ready hover shows nothing and a click waits for it
   // (the probe's buffers may be longer than the points kept)
   const kept = n - filtered;
+  if (threeD) {
+    // no point index in 3D: hover and click are Plotly's pick, on demand (large-interact.js attachLarge3dInteraction)
+    plotContainer.__indexBuild = null;
+    attachLarge3dInteraction(plotContainer, settings, pts, kept, heldColour(cs, settings.color));
+    plotContainer.__azLarge3d = () => large3dStatus(plotContainer);
+    const sigNow = drawSignature(settings);
+    plotContainer.__large3dLook = { ...(look3d || { kind: 'none', runs: [] }), rest: sigNow.rest, style: sigNow.style, looks: sigNow.looks };
+    const status = large3dStatus(plotContainer, { peek: true });
+    if (status.blocked.length) console.error(`Large 3D plot left the typed path: ${status.blocked.join('; ')}`);
+    data.large = { n, traces: traces.length, filtered, load_ms: t1 - t0, build_ms: t2 - t1, draw_ms: t3 - t2, index_ms: null };
+    data.coverage = coverage;
+    data.generation = generation;
+    console.info(`Large cell plot: ${n} points in ${traces.length} traces (3D); `
+      + `load ${(t1 - t0).toFixed(0)} ms, build ${(t2 - t1).toFixed(0)} ms, draw ${(t3 - t2).toFixed(0)} ms`);
+    return;
+  }
+  plotContainer.__azLarge3d = undefined;
+  plotContainer.__large3dLook = null;
   const job = { cancelled: false };
   plotContainer.__indexBuild = job;
   // the index build belongs to this draw's load scope: when the load is aborted

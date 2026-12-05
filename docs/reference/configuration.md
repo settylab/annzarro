@@ -157,7 +157,9 @@ Defaults sent to the browser through `/api/v1/config`.
 | `defaults.max_cells`, `defaults.max_genes` | `1000000` | Client-side limits on the number of cells and genes. |
 | `defaults.taxonomy_id` | `9606` | NCBI taxonomy id for gene annotations (9606 human, 10090 mouse). |
 | `defaults.subset_threshold` | `200000` | A dataset with more cells than this opens on a reproducible cell subset; `0` means always. |
-| `defaults.large_plot_points` | `1000000` | A Cell Plot with more points than this is drawn in large-plot mode: table filters and 3D are off (see {doc}`../user-guide/subsets`). |
+| `defaults.large_plot_points` | `1000000` | A Cell Plot with more points than this is drawn in large-plot mode: table filters and extra hover columns are off (see {doc}`../user-guide/subsets`). |
+| `defaults.three_d_max_points` | `100000000` | A 3D Cell Plot above this many cells is drawn only when the user asks for it. `0` means every 3D plot above `large_plot_points` asks. |
+| `defaults.normal_plot_max_points` | `5000000` | A Cell Plot set to **Normal plot** is drawn as a normal plot up to this many cells; above it the plot is drawn in large-plot mode. `0` turns the choice off. |
 | `defaults.confirm_links` | `ask` | A link opened from the address bar that carries a view (`#view=`) shows what it would load (dataset, panels, cells, and an estimate when it is large) and asks first; the visitor can tick "Don't ask again in this browser", which is kept in that browser and undone from **Open link…**. `"off"` (in quotes in YAML, which reads a bare `off` as false; both switch it off) skips the question for an ordinary link, for a demo or tutorial site whose visitors are all new. A heavy link (more cells than `defaults.subset_threshold` and large-plot mode or a browser-memory warning) asks whatever this says. A reload, Back, a link without a view and **Open link…** are not asked about this way. See {ref}`open-link-in-app`. |
 | `defaults.names_on_demand_above` | `5000000` | A dataset with more cells than this does not download the names of the cells it shows, whatever the subset: hover, click, the focused cell and a table's page ask the server for the names they show, and sorting or searching a table on the names loads them all once. See {ref}`names-on-demand`. |
 | `paste_focus.enabled`, `paste_focus.rules` | `true`, one rule | Paste to focus: Ctrl+V or Cmd+V outside a text box sets the focused cell or gene from the clipboard text, by the rules (`pattern` with the named groups `cell`, `gene`, `dataset`; `dataset_match`; `enabled`). They are the config layer of the policy keys `ui.paste_focus.enabled` and `ui.paste_focus.rules`. See {ref}`admin-paste-focus`. |
@@ -206,7 +208,7 @@ and 2 per character per distinct label (measured at a million points: 999,998 ba
 65,000 labels 38 MB, plus the reply while it loads). There is no cap on the number of labels: a
 hover whose labels do not fit stays off, and the plot stays coloured. A full-resolution image export draws the plot again and needs
 about the plot's own share again while it runs. Some costs are still estimated from the code
-rather than measured (the export, a recolour, 3D, a table row); the guard multiplies every
+rather than measured (the export, a recolour, 3D with a colour, a large 3D plot and the depth-blending targets of translucent 3D points, a table row); the guard multiplies every
 prediction by 1 + `margin`. In a browser whose tab closed during a marked action it adds 0.25 to
 the margin (at most 1), and when that action was a large plot it takes the array buffers it held
 as that browser's buffer limit (at least 2 GB), so the same plots at the same size are not offered

@@ -10,8 +10,8 @@
  *   loadPanelSet(text) -> Promise<void>     shows a pasted panel set's Load card (as for an uploaded file)
  *   settings        {available: boolean, get(): boolean, set(ask: boolean)}  "Ask before opening a link from the address bar"
  * `details(host)` draws the card of a panel set in `host` (built by the page from the link's view, with the panel-set loader's own parts)
- * and resolves to null or, for a heavy link, `{subsample, openDisabled}`: the guard's "Open N cells", and whether Open is refused (a memory
- * block). Only what the card does not say (where the dataset is) stays as text. Everything the page says is written with `textContent`.
+ * and resolves to null or, for a heavy link, `{subsample, openBlocked, cells}`: the guard's "Open N cells", whether the memory guard blocks it
+ * (Open is then a try: enabled, not primary, not focused) and the cells it would show. Only what the card does not say (where the dataset is) stays as text. Everything the page says is written with `textContent`.
  */
 
 const fmt = (n) => Number(n).toLocaleString('en-US');
@@ -78,7 +78,12 @@ export function createOpenLinkDialog({ preview, open, loadPanelSet, settings = n
         el.querySelector('#open-link-cancel').addEventListener('click', () => { modal.hide(); });
         el.querySelector('#open-link-ask').addEventListener('change', (e) => { if (settings) settings.set(e.target.checked); });
         el.addEventListener('shown.bs.modal', () => {
-            if (pending) { const open = el.querySelector('#open-link-open'); if (!open.disabled) open.focus(); }
+            if (pending) {
+                // the default button, unless the card says a memory block (a try): then the sample, else Cancel
+                const sampleB = el.querySelector('#open-link-sample'), open = el.querySelector('#open-link-open');
+                const tries = open.classList.contains('btn-outline-secondary');
+                (tries ? (sampleB.hidden ? el.querySelector('#open-link-cancel') : sampleB) : open).focus();
+            }
             else el.querySelector('#open-link-field').focus();
         });
         // closed any other way (Escape, the cross, a click outside) is Cancel
@@ -136,19 +141,23 @@ export function createOpenLinkDialog({ preview, open, loadPanelSet, settings = n
         } else {
             line.textContent = result.line || '';
         }
-        current = { handle: result.handle, panelSet: !!result.panelSet, text };
+        const blocked = !!(heavy && heavy.openBlocked);
+        current = { handle: result.handle, panelSet: !!result.panelSet, text, grant: blocked ? Number(heavy.cells) || 0 : 0 };
         button.textContent = result.panelSet ? 'Show panel set' : 'Open';
-        button.disabled = !!(heavy && heavy.openDisabled);
+        // a memory block is a try, not a refusal: Open is enabled, but not primary, and the focus goes to the guard's sample, else to Cancel
+        button.disabled = false;
+        button.className = blocked ? 'btn btn-outline-secondary' : 'btn btn-primary';
         sample = heavy && heavy.subsample ? heavy.subsample : null;
         const sampleButton = el.querySelector('#open-link-sample');
         sampleButton.hidden = !sample;
         sampleButton.textContent = sample ? `Open ${fmt(sample)} cells` : '';
-        if (sample && heavy.openDisabled) { sampleButton.className = 'btn btn-primary'; }
+        if (sample && blocked) { sampleButton.className = 'btn btn-primary'; }
         else sampleButton.className = 'btn btn-outline-primary';
         // a heavy link asks whatever was ticked: the tick is for ordinary links
         el.querySelector('#open-link-tick-row').hidden = !(el.dataset.mode === 'ask' && settings && settings.available && !heavy);
         // the question of an address-bar link is one Enter from Open (also when the modal finishes showing after the card is drawn)
-        if (pending && !button.disabled) { button.focus(); setTimeout(() => { if (pending && !button.disabled) button.focus(); }, 400); }
+        const focusOn = () => (blocked ? (sample ? sampleButton : el.querySelector('#open-link-cancel')) : button);
+        if (pending) { focusOn().focus(); setTimeout(() => { if (pending) focusOn().focus(); }, 400); }
         return true;
     }
 
@@ -178,17 +187,19 @@ export function createOpenLinkDialog({ preview, open, loadPanelSet, settings = n
         const now = current;
         if (!now) return;
         el.querySelector('#open-link-open').disabled = true;
+        // Open on a heavy link that the memory guard blocked is a try: the page lets the plots that load pass the guard without a second question
+        const grant = now.grant && !size ? now.grant : 0;
         if (pending) {
             const p = pending;
             pending = null;
             const tick = el.querySelector('#open-link-tick').checked && !el.querySelector('#open-link-tick-row').hidden;
             modal.hide();
-            p.resolve({ pick: size ? 'sample' : 'open', size: size || null, tick });
+            p.resolve({ pick: size ? 'sample' : 'open', size: size || null, tick, grant });
             return;
         }
         modal.hide();
         if (now.panelSet) await loadPanelSet(now.text);
-        else await open(now.handle, size ? { size } : {});
+        else await open(now.handle, { ...(size ? { size } : {}), grant });
     }
 
     function ensure() {

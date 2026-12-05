@@ -80,6 +80,9 @@ STORAGE_INVENTORY = (
     ("annzarro_memory_pending, annzarro_memory_margin", "A marker that a heavy action was under way, and the "
      "memory margin learned from it for actions of that size, so a tab that ran out of memory does not repeat it "
      "(forgotten after a week, when an action that large succeeds, or with Reset the margin)", "Technical"),
+    ("annzarro_memory_tried", "The largest plots of each kind (2D, 3D) this browser drew, and the smallest it ran "
+     "out of memory on while you tried it, shown when you are asked about a larger plot (forgotten after 30 days "
+     "or with Reset the margin; nothing is sent anywhere)", "Technical"),
 )
 
 _URL_RE = re.compile(r"^(?:https?://[^\s]+|mailto:[^\s]+)$", re.IGNORECASE)

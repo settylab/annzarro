@@ -41,3 +41,46 @@ test('the full picture, no level of detail, or a stride of 1 say nothing', () =>
     assert.equal(L.lodWords({ state: 'off', stride: 0, total: 200 }, 'cell'), null);
     assert.equal(L.lodWords({ state: 'preview', stride: 0, total: 200 }, 'cell'), null);
 });
+
+// -- a large 3D plot's rotation preview (scene.lod of the fork, design-next/large-3d-083.md 3.2) ----------------------------------
+
+const D3 = { LOD3D_MIN_POINTS: 4000000, LOD3D_BUDGET: 2500000, LOD3D_MAX_STRIDE: 64,
+    LOD3D_MIN_POINTS_TRANSLUCENT: 1500000, LOD3D_BUDGET_TRANSLUCENT: 500000, LOD3D_MAX_STRIDE_TRANSLUCENT: 256, LOD_SETTLE_MS: 150 };
+/** The fork's rule: k is 2, doubled while below the maximum and n / k above the budget; none below the minimum. */
+const forkStride = (n, lod) => {
+    if (!lod || n < lod.minpoints) return null;
+    let k = 2;
+    while (k < lod.maxstride && n / k > lod.budget) k *= 2;
+    return k;
+};
+
+test('scene.lod of a large 3D plot: opaque and translucent numbers, no edits key, null when the minimum is 0', async () => {
+    assert.deepEqual(L.lod3dLayout(D3, false), { minpoints: 4000000, budget: 2500000, maxstride: 64, settle: 150 });
+    assert.deepEqual(L.lod3dLayout(D3, true), { minpoints: 1500000, budget: 500000, maxstride: 256, settle: 150 });
+    assert.ok(!('edits' in L.lod3dLayout(D3, false)) && !('edits' in L.lod3dLayout(D3, true)));
+    assert.equal(L.lod3dLayout({ ...D3, LOD3D_MIN_POINTS: 0 }, false), null);
+    assert.equal(L.lod3dLayout({ ...D3, LOD3D_MIN_POINTS_TRANSLUCENT: 0 }, true), null);
+    assert.notEqual(L.lod3dLayout({ ...D3, LOD3D_MIN_POINTS: 0 }, true), null, 'the two minimums are independent');
+    assert.equal(L.lod3dLayout({}, false), null);
+    assert.equal(L.lod3dLayout({ ...D3, LOD_SETTLE_MS: 0 }, false).settle, 0);
+    const { Config } = await import('../../../static/js/config.js');
+    assert.deepEqual(L.lod3dLayout(Config.DEFAULTS, false), { minpoints: 4000000, budget: 2500000, maxstride: 64, settle: 150 });
+    assert.deepEqual(L.lod3dLayout(Config.DEFAULTS, true), { minpoints: 1500000, budget: 500000, maxstride: 256, settle: 150 });
+});
+
+test('the strides the fork then chooses: opaque 2 at 5M to 64 at every cell of the store; translucent 4 to 256', () => {
+    const opaque = L.lod3dLayout(D3, false), glass = L.lod3dLayout(D3, true);
+    assert.deepEqual([5e6, 1e7, 2e7, 5e7, 95624334].map((n) => forkStride(n, opaque)), [2, 4, 8, 32, 64]);
+    assert.equal(forkStride(3999999, opaque), null);
+    assert.deepEqual([1.5e6, 2e6, 5e6, 1e7, 2e7, 95624334].map((n) => forkStride(n, glass)), [4, 4, 16, 32, 64, 256]);
+    assert.equal(forkStride(1499999, glass), null);
+});
+
+test('a 3D preview says it turns or zooms; a 2D one still says opens, moves or is resized', () => {
+    const w = L.lodWords({ state: 'preview', stride: 4, total: 20_000_000 }, 'cell', { scene: true });
+    assert.equal(w.tag, 'Drawing all points…');
+    assert.equal(w.title, `Every 4th cell is shown while the plot turns or zooms; all ${compactCount(20_000_000)} cells are drawn as soon as it is still.`);
+    assert.equal(w.badge, 'Preview: every 4th cell');
+    assert.match(L.lodWords({ state: 'preview', stride: 4, total: 20_000_000 }, 'cell').title, /while the plot opens, moves or is resized;/);
+    assert.equal(L.lodWords({ state: 'full', stride: 4, total: 20_000_000 }, 'cell', { scene: true }), null);
+});

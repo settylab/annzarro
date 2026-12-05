@@ -129,6 +129,7 @@ export function isProviderType(type) {
 const LARGE_BUILT_IN = Object.freeze({
     x: Object.freeze(['obsm', 'obs', 'layer', 'obsp']),
     y: Object.freeze(['obsm', 'obs', 'layer', 'obsp']),
+    z: Object.freeze(['obsm', 'obs', 'layer', 'obsp']),
     color: Object.freeze(['obsm', 'obs', 'layer', 'obsp', 'none'])
 });
 
@@ -136,7 +137,7 @@ const LARGE_BUILT_IN = Object.freeze({
  * Whether a large plot can draw a source type on an axis: a built-in source it reads, or a provider registered here
  * that names the axis in its `largeAxes`.
  * @param {string} type
- * @param {'x'|'y'|'color'} axis
+ * @param {'x'|'y'|'z'|'color'} axis
  */
 export function largeAccepts(type, axis) {
     if ((LARGE_BUILT_IN[axis] || []).includes(type)) return true;

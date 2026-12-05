@@ -173,7 +173,7 @@ and the status line under the plot reads "95.6M cells" and, at the right, **Larg
 Every cell, in large-plot mode, at the automatic point size and opacity.
 ```
 
-In large-plot mode table filters, obsp axes and colours, 3D and extra hover columns are off;
+In large-plot mode table filters and extra hover columns are off;
 pan, zoom, hover, click to focus, the focused-cell marker, point size, opacity and colour by an
 obs column or a gene remain. Point size and opacity follow the number of points until you set them by hand: point
 size 1 and opacity 0.2 show density instead of a solid shape, as in panel a of
@@ -329,7 +329,7 @@ reopens the same cells.
 - The parts are disjoint and together cover every cell; step through them by arrow or number.
 - A balanced subset gives each group an equal share; a filter restricts the cells first.
 - The focused cell can lie outside the part, and stays focused across parts.
-- Every cell can be drawn in large-plot mode, with hover and click to focus, but without table filters or 3D.
+- Every cell can be drawn in large-plot mode, in 2D and in 3D (up to 100 million cells), with hover and click to focus, but without table filters or extra hover columns.
 - Counts, groupings and gene summaries work over every cell without drawing a point. A long read shows its progress and time left, is asked first above a minute, and is refused above ten, with **Try anyway** where the server allows it; a plot too large to draw is refused with the edits that fit it.
 
 The screenshots are made by `docs/_tools/shoot_millions.py` (sections 1 to 5) and `docs/_tools/shoot_millions_080.py` (section 6), which do each step through the

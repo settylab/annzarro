@@ -31,6 +31,25 @@ const f = (id, section, type, label, dflt, extra = {}) => ({ id, section, type, 
 /** A colour that follows the app theme: its swatch shows the colour drawn now while it is Auto. */
 const themed = (id, section, label, domId, extra = {}) => f(id, section, 'color', label, null, { domId, live: true, shown: (c) => plotColour(c, id), ...extra });
 
+/**
+ * The help under Drawing mode, at every paint: what the mode brings and costs, and which way this plot is drawn now (`env` is the panel's
+ * facts: its cells, the large-plot threshold, the normal ceiling, and what holds a normal plot back).
+ * Pure; the text is US spelling (interface text).
+ * @param {Object} c - the panel's configuration
+ * @param {{cells?: number, largeAbove?: number, normalMax?: number, held?: ?string}} env
+ */
+// export-unused-ok: unit-tested (draw-mode.test.mjs)
+export function drawModeHelp(c, env = {}) {
+    const fp = (n) => (n >= 1e6 ? `${Number((n / 1e6).toFixed(1))}M` : Number(n).toLocaleString('en-US'));
+    const L = fp(env.largeAbove), M = fp(env.normalMax), n = Number(env.cells) || 0;
+    let text = `Above ${L} cells a plot is drawn in large-plot mode: no extra hover columns, no categorical axes, no stepping through overlapping points. `
+        + `Normal plot brings these back up to ${M} cells and takes more memory and time. Table filters stay off above ${L} cells.`;
+    if (n > 0 && n <= env.largeAbove) text += ` This plot has ${fp(n)} cells and is a normal plot either way.`;
+    else if (env.held === 'ceiling') text += ` This plot has ${fp(n)} cells and is drawn in large-plot mode.`;
+    else if (env.held === 'memory') text += ' A normal plot does not fit in memory now: drawn in large-plot mode.';
+    return text;
+}
+
 /** Shown in 3D only. */
 const in3D = (c) => !!c.z;
 
@@ -88,7 +107,11 @@ const FIELDS = Object.freeze([
     f('scaleBarUnit', 'axes', 'text', 'Scale bar unit', '', { domId: 'scale-bar-unit', maxlength: 20, placeholder: 'optional, e.g. \u00b5m', disabled: scaleBarOff, quiet: true }),
     f('scaleBarCorner', 'axes', 'select', 'Scale bar corner', 'bottom-right', { domId: 'scale-bar-corner', disabled: scaleBarOff, quiet: true,
         choices: SCALE_BAR_CORNERS.map((c) => [c, c.replace('-', ' ')]) }),
-    // Points: the grey points of a table filter (the size and opacity of the points are the panel's own rows)
+    // Points: how many cells are drawn how (a view of the plot, like the flips), then the grey points of a table filter (the size and opacity of
+    // the points are the panel's own rows)
+    f('drawMode', 'panel:points', 'select', 'Drawing mode', 'auto', { domId: 'draw-mode', copy: false, look: false,
+        choices: [['auto', 'Auto (large-plot mode for many cells)'], ['normal', 'Normal plot']],
+        when: (c, kind, env) => kind === 'cell-plot' && Number(env.normalMax) > Number(env.largeAbove), help: drawModeHelp }),
     f('notInTableScale', 'panel:points', 'number', 'Not in table: size (x auto)', 1, { min: 0.1, max: 20, step: 0.1, domId: 'not-in-table-scale',
         help: 'The grey points a table filter leaves in the plot, relative to the size their count gets automatically.' }),
     f('notInTableOpacity', 'panel:points', 'number', 'Not in table: opacity', null, { min: 0.05, max: 1, step: 0.05, domId: 'not-in-table-opacity',

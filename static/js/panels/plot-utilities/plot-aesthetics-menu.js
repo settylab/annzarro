@@ -24,6 +24,8 @@ import { registerPresets } from './aesthetics-kinds.js';
 import { mountPlotOptions } from './options-popover.js';
 import { createSettingsAdapter } from './plot-aesthetics-adapter.js';
 import { holdUndo } from './plot-undo.js';
+import { Config } from '../../config.js';
+import { largeThreshold, normalMax, drawPathFor } from './large-plot-controls.js';
 /**
  * Plot Aesthetics Menu
  * 
@@ -84,6 +86,12 @@ export function createAestheticsMenu(id, menuButton, container, plotContainer, s
       .then(() => refreshScaleBar(plotContainer, s))
       .catch(err => console.warn('Axis direction not changed:', err && err.message));
   };
+  // the drawing mode is a view: the plot is drawn again through the gate, which decides large or normal (plot-make.js); switching on runs the
+  // memory guard as any draw, switching off draws large. No confirmation either way
+  const drawMode = () => {
+    const panel = window.PanelManager && window.PanelManager.getPanel ? window.PanelManager.getPanel(id) : null;
+    if (panel && typeof panel.refreshPlot === 'function') panel.refreshPlot().catch(err => console.warn('Drawing mode not applied:', err && err.message));
+  };
   const greyPoints = (s) => restyleMarkers(plotContainer, s).catch(err => console.warn('Not-in-table style not updated:', err && err.message));
   // an open circle is its edge: without one it would vanish, so No fill keeps the edge at least 1 px
   const focused = (s) => {
@@ -104,6 +112,7 @@ export function createAestheticsMenu(id, menuButton, container, plotContainer, s
     gridLineWidth: lineWidths, axisLineWidth: lineWidths, zeroLineWidth: lineWidths,
     showTickMarks: ticks, tickCount: ticks, showSpikes: ticks, flipX: flip, flipY: flip, flipZ: flip,
     showScaleBar: scaleBar, scaleBarSize: scaleBar, scaleBarUnit: scaleBar, scaleBarCorner: scaleBar,
+    drawMode,
     notInTableScale: greyPoints, notInTableOpacity: greyPoints, notInTableColor: greyPoints,
     focusedScale: focused, focusedOpacity: focused, focusedEdgeWidth: focused, focusedColor: focused, focusedNoFill: focused, focusedEdgeColor: focused
   });
@@ -119,6 +128,12 @@ export function createAestheticsMenu(id, menuButton, container, plotContainer, s
   let options = null;
   options = mountPlotOptions({
     anchor: menuButton, kind, panelId: id, noFollow: true,
+    // what the Cell Plot drew now, for Drawing mode: its cells, the thresholds, and what holds a normal plot back (large-plot-controls.js drawPathFor)
+    facts: () => {
+      const cells = Number(plotContainer && plotContainer._pointCount) || 0;
+      return { cells, largeAbove: largeThreshold(Config.DEFAULTS), normalMax: normalMax(Config.DEFAULTS),
+        held: drawPathFor(Config.DEFAULTS, settings, cells).held || (plotContainer && plotContainer.__azNormalHeld) || null };
+    },
     config: () => settings,
     commit: (next, label) => { adapter.commit(next, label); options.update(); showPointStyle(id, settings); },
     // a slider dragged in Plot Options: previews drawn live, one step at the release (plot-undo.js observes the settings then)
@@ -170,6 +185,8 @@ export function createAestheticsMenu(id, menuButton, container, plotContainer, s
     }
   });
   const popover = options.popover;
+  // the strip's actions Use large-plot mode and Draw as normal plot write the key as the control does, so Undo and the links see it
+  if (plotContainer) plotContainer.__azSetDrawMode = (mode) => { adapter.commit({ ...settings, drawMode: mode }, 'drawing mode'); options.update(); };
   // Settings-change listener: the pop-over follows a taller or shorter body
   const onSettingsChange = (e) => {
     if (e.detail.id !== id) return;

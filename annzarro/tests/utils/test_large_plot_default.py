@@ -32,3 +32,16 @@ def test_browser_fallbacks_agree():
     assert re.search(r"LARGE_PLOT_POINTS: 1000000,", read("config.js"))
     assert re.search(r"v >= 0 \? v : 1000000;", read("panels/plot-utilities/large-plot-controls.js"))
     assert re.search(r"DEFAULT_LARGE_PLOT_POINTS = 1000000;", read("utils/subset-presets.js"))
+
+
+def test_three_d_max_points_default():
+    """ui.defaults.three_d_max_points is 100,000,000 in base.yaml, the schema and static/js/config.js (provisional until the
+    breaking-point runs of design-next/large-3d-083.md)."""
+    mgr = ConfigManager()
+    merged = mgr.load_config(env="production")["ui"]["defaults"]["three_d_max_points"]
+    schema = mgr._load_schema()["ui"]["properties"]["defaults"]["properties"]["three_d_max_points"]["default"]
+    assert merged == schema == 100_000_000
+    with open(os.path.join(REPO, "static", "js", "config.js"), encoding="utf-8") as f:
+        assert re.search(r"THREE_D_MAX_POINTS: 100000000,", f.read())
+    with open(os.path.join(REPO, "static", "js", "panels", "plot-utilities", "large-plot-controls.js"), encoding="utf-8") as f:
+        assert re.search(r"v >= 0 \? v : 100000000\)", f.read())

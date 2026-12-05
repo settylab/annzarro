@@ -398,11 +398,16 @@ ui:
     # its dialog changes or removes it. Every panel shows the same cells.
     subset_threshold: 200000
     # A Cell Plot with more points than this is drawn in large-plot mode
-    # (typed arrays; hover and click work, table filters, 3D and extra hover
+    # (typed arrays; hover and click work, table filters and extra hover
     # columns do not); only reachable with
     # the subset off or larger than this. 1M keeps several regular plots
     # (400-900 B of browser heap per point) open side by side.
     large_plot_points: 1000000
+    # 3D Cell Plots above this many cells are drawn only on request: the plot asks first, with the estimates. Never below
+    # large_plot_points; 0 means every 3D plot above large_plot_points asks.
+    three_d_max_points: 100000000
+    # A Cell Plot set to Normal plot in Plot Options is drawn as a normal plot up to this many cells. 0 turns the choice off.
+    normal_plot_max_points: 5000000
     # A link opened from the address bar that has a view (#view=) shows what it would load and asks first; a visitor can tick
     # "Don't ask again in this browser". `off` skips the question for an ordinary link (a demo or tutorial site whose visitors
     # are all new); a heavy link (above the subset threshold, in large-plot mode or over the browser's memory) still asks.

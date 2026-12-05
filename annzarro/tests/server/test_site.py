@@ -450,6 +450,7 @@ STORAGE_KEYS = {
     "annzarro.linkConfirm": "static/js/utils/link-confirm.js",
     "annzarro_memory_pending": "static/js/utils/memory-guard.js",
     "annzarro_memory_margin": "static/js/utils/memory-guard.js",
+    "annzarro_memory_tried": "static/js/utils/memory-guard.js",
     "annzarro:external-ok": "static/js/panels/gene-set-utilities/consent.js",
 }
 #: annzarro* strings that are not storage keys: meta tags, DOM events, file names, metadata in exported files

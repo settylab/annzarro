@@ -404,8 +404,8 @@ body {
 .subset-preset .sp-warn { flex-basis: 100%; font-size: 0.68rem; line-height: 1.15; color: var(--az-warn-text); }
 .subset-preset[aria-pressed="true"] .sp-warn, .subset-preset.active .sp-warn { color: inherit; }
 /* a size that does not fit in the browser's memory next to the open panels (utils/memory-guard-ui.js) */
-.subset-preset.sp-memory, .subset-preset.sp-memory:hover { border-color: var(--az-border); background: var(--az-surface-2); color: var(--az-muted); cursor: not-allowed; }
-.subset-preset.sp-memory .subset-preset-input { cursor: not-allowed; }
+/* a size the estimate says does not fit is offered as a try (amendment 1): muted, with what it needs, but enabled */
+.subset-preset.sp-memory, .subset-preset.sp-memory:hover { border-color: var(--az-border); background: var(--az-surface-2); color: var(--az-muted); }
 .subset-preset .sp-mem { flex-basis: 100%; font-size: 0.68rem; line-height: 1.15; color: var(--az-danger-text); }
 .subset-memory { font-size: 0.72rem; color: var(--az-muted); margin-right: auto; font-variant-numeric: tabular-nums; }
 .subset-memory.subset-memory--short { color: var(--az-danger-text); }

@@ -87,7 +87,11 @@ value for every point drawn. In a 3D plot the automatic size follows the area as
 overlapping 3D points blend by depth: whichever point is nearer shows on top, however the points are ordered and from
 whichever side you look. Only when the browser lacks float render targets (or the memory for them) does the plot fall
 back to blending in drawing order, so that a far group can show over a near one after you rotate the plot; the status strip
-under the plot then says "Transparency in draw order" and why. An opacity you choose is kept in 3D as well; its tooltip says the same. Moving a slider or typing a value
+under the plot then says "Transparency in draw order" and why. An opacity you choose is kept in 3D as well; its tooltip says the same.
+A 3D plot of more than 1 million cells is drawn in large-plot mode ({doc}`subsets`): while you turn or zoom it, a thinned preview keeps it
+smooth (plots with translucent points do this from 1.5 million cells, opaque ones from 4 million; the plot says "Preview: every 4th cell"), and all cells
+and hover return when you stop. Colours of groups, the colour scale and its direction, the categorical palette, hidden legend entries, point size and the flips
+change such a plot without drawing it again; a new colour source, a colour range, Hide NaN or Hide outliers draws it again. Translucent points are drawn at every size. Moving a slider or typing a value
 sets it; it then stays
 as set, in saved panel sets and links too. The **auto** button beside each box is highlighted
 while its value is automatic; click it to make that value automatic again.

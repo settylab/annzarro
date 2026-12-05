@@ -198,7 +198,7 @@ remains: SearchBuilder lets a cell with no value pass `≠`; the subset does not
   for three from 1k), each with its parts ⌈eligible / n⌉ and an estimated load
   time, and "All" (every cell passing the filter); a marker before the presets
   above `ui.defaults.large_plot_points`; a "may exceed browser memory" warning
-  above `BROWSER_POINT_CEILING` (150M; set from a pre-release build before v0.3.0; the paper's
+  above `BROWSER_POINT_CEILING` (200M since 0.8.3, 150M before; set from a pre-release build before v0.3.0; the paper's
   v0.4.0 numbers are in {doc}`../reference/configuration`), a size the dialog never picks by default; the cell count for any other size;
   seed and a "New seed" button, uniform or balanced sampling, filter
   conditions, "use a cell table's filter". It previews what the server would

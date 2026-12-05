@@ -110,9 +110,11 @@ plots share the heap, so the default limit is 1 million points per regular plot.
 
 Above `ui.defaults.large_plot_points` (1 million by default) a Cell Plot keeps its data in typed
 arrays, outside that heap, and draws one single-colour layer per category or per colour step,
-with hover and click to focus from a grid over the points (8 bytes per point, also outside the heap), without table filters, obsp colours or 3D. The panel says it is in this
+with hover and click to focus from a grid over the points (8 bytes per point, also outside the heap), without table filters or extra hover columns. The panel says it is in this
 mode (see {doc}`../user-guide/subsets`). It holds about 20 bytes of heap per point (1.80 GiB at
 95.6 million cells). In the paper's runs:
+
+A 3D Cell Plot above the same limit is drawn in large-plot mode as well (up to `ui.defaults.three_d_max_points`, 100 million cells by default). Its positions are Float32 arrays handed to the graphics library as they are, in one trace per colour group (a group of more than 16.7 million points is cut into equal parts, the most a point's number on the graphics card can tell apart). Hover and click come from the graphics card's pick pass rather than a grid, so no point index is built. It holds about 44 bytes per point of browser buffers (54 while it draws) and 18 on the graphics card; these figures are provisional until they are measured on the largest stores.
 
 | | Time (3 cold runs) |
 |---|---|

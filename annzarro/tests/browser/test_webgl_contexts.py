@@ -55,3 +55,15 @@ def test_a_2d_plot_in_large_mode_creates_one_webgl_context(page, large_server):
 def test_a_3d_plot_creates_one_webgl_context(page, server):
     c = _open(page, server, z={"type": "obs", "key": "total_counts", "column": ""})
     assert c["created"] == 1, c
+
+
+def test_a_large_3d_plot_holds_one_webgl_context(page, large_server):
+    """The disc canary (utils/disc-canary.js) draws a hidden 2-point plot once per page: its context is made and released before the
+    plot's own is made, so the page holds exactly one live WebGL context for the plot."""
+    c = _open(page, large_server, z={"type": "obs", "key": "total_counts", "column": ""})
+    assert page.evaluate("() => document.querySelector('.js-plotly-plot').__isLarge === true")
+    assert page.evaluate("() => document.querySelector('.js-plotly-plot').data.some(t => t.type === 'scatter3d')")
+    assert c["created"] == 2, c          # the canary's and the plot's
+    live = page.evaluate("""() => [...document.querySelectorAll('canvas')].filter(c => {
+        const g = c.getContext('webgl2') || c.getContext('webgl'); return g && !g.isContextLost(); }).length""")
+    assert live == 1, live

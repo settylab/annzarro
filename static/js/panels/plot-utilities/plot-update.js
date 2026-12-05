@@ -42,6 +42,9 @@ import { colourTitle } from '../../utils/plot-titles.js';
 import { legendUirevision } from '../../utils/legend-entries.js';
 import { legendTitleText, legendTitleFontSize } from '../../utils/legend-options.js';
 import { highlightLargeFocus, clearLargeFocus, restyleLargeFocus } from './large-interact.js';
+import { large3dPointSize, large3dOpacity, large3dLookTags } from '../../utils/large-3d-look.js';
+import { discCanaryLimit } from '../../utils/disc-canary.js';
+import { Config } from '../../config.js';
 import { focusMarker, focusRestyle, focusSize, focusParams } from '../../utils/focus-style.js';
 
 import { isList } from '../../utils/take-at.js';
@@ -1444,7 +1447,7 @@ export async function restyleMarkers(plotContainer, settings) {
     // a large plot's highlight is a shape: its size follows the points, its colours the theme
     // the large plot's focus shape alongside, awaited at the end: the sizes go to the scene at once, before anything
     // waits, so a resize fit that follows this call (plot-make.js __azPreFit) reads their padding
-    const largeFocus = plotContainer && plotContainer.__isLarge ? restyleLargeFocus(plotContainer, settings) : null;
+    const largeFocus = plotContainer && plotContainer.__isLarge ? restyleLargeFocus(plotContainer, settings) : null;     // a 3D plot's focus is a trace: restyled below
     if (!plotContainer || !Array.isArray(plotContainer.data) || plotContainer.data.length === 0) { await largeFocus; return; }
     const isHighlight = isFocusTrace;
     const dataIdx = [];
@@ -1481,8 +1484,14 @@ export async function restyleMarkers(plotContainer, settings) {
         (isHighlight(trace) ? highlightIdx : dataIdx).push(i);
     });
     if (dataIdx.length) {
-        await Plotly.restyle(plotContainer,
-            { 'marker.size': settings.pointSize, 'marker.opacity': settings.pointOpacity }, dataIdx);
+        // a large 3D plot draws the size and opacity its look allows (large-3d-look.js: a size the browser draws, opaque above the
+        // translucency cap), as one restyle of the point traces: the fork keeps their positions on the GPU
+        const large3 = isLarge3d(plotContainer);
+        const n = Number(plotContainer._pointCount) || 0;
+        await Plotly.restyle(plotContainer, large3
+            ? { 'marker.size': large3dPointSize(settings, Config.DEFAULTS, discCanaryLimit()), 'marker.opacity': large3dOpacity(settings, n, Config.DEFAULTS) }
+            : { 'marker.size': settings.pointSize, 'marker.opacity': settings.pointOpacity }, dataIdx);
+        if (large3) large3dLookTags(plotContainer, settings, n, Config.DEFAULTS, discCanaryLimit());
     }
     for (const i of highlightIdx) {
         await Plotly.restyle(plotContainer, focusWant(plotContainer.data[i], settings), [i]);
@@ -1513,6 +1522,11 @@ async function restyleNoneColour(plotContainer, settings) {
     if (idx.length) await Plotly.restyle(plotContainer, { 'marker.color': want }, idx);
 }
 
+
+/** Whether the plot is a drawn large 3D plot (large-interact.js attachLarge3dInteraction). */
+function isLarge3d(gd) {
+    return !!(gd && gd.__isLarge && gd.__largeState && gd.__largeState.kind === '3d');
+}
 
 /** The trace that marks the focused cell or gene (a filled dot, or the ring of a cell outside the subset). */
 function isFocusTrace(trace) {
@@ -1564,7 +1578,7 @@ async function restyleFocusColours(plotContainer, settings) {
  */
 export async function restyleFocus(plotContainer, settings) {
     if (!plotContainer) return;
-    if (plotContainer.__isLarge) { await restyleLargeFocus(plotContainer, settings); return; }
+    if (plotContainer.__isLarge && !isLarge3d(plotContainer)) { await restyleLargeFocus(plotContainer, settings); return; }
     if (!Array.isArray(plotContainer.data) || !plotContainer.data.some(isFocusTrace)) return;
     const is3D = plotContainer.data.some(t => t && t.type === 'scatter3d');
     if (!is3D && setGlMarkers(plotContainer, (trace) => (isFocusTrace(trace)
@@ -1591,6 +1605,7 @@ export async function restyleFocus(plotContainer, settings) {
  */
 export function removeHighlight(plotContainer) {
     if (!plotContainer) return;
+    // a large plot's focus: a shape (2D) or the focus trace without a position (3D)
     if (plotContainer.__isLarge) { clearLargeFocus(plotContainer); return; }
     try {
       if (!plotContainer.data || !Array.isArray(plotContainer.data)) return;

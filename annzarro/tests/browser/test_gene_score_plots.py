@@ -1151,7 +1151,8 @@ def test_large_plot_mode_takes_scores_on_x_y_and_colour_but_no_3d(large_page, la
     large_page.goto("about:blank")
     _open(large_page, large_served, plots=(("cell-plot-C", _cell(z=SCORE)),), wait=False)
     large_page.wait_for_selector(f"{C} .coverage-placeholder", timeout=30000)
-    assert "3D is not available" in _placeholder(large_page)["text"]
+    # 3D draws in large-plot mode now (large-3d-083.md), so a score on z is refused as on x and y: a source a large plot cannot draw there
+    assert "A z axis from gene-score is not available for" in _placeholder(large_page)["text"]
 
 
 def test_log_colour_scale_on_a_score_says_how_many_cells_sit_at_the_floor(page, served):

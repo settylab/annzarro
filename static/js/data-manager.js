@@ -840,12 +840,16 @@ const DataManager = (function() {
      * enough to draw one by one, a token per cell (RemoteNames.tokens) in their
      * place. A token identifies the cell inside the panel as a name would;
      * cellLabels() gives the text to show, and nameOfCell() the name.
+     * `tokens: true` is for a panel drawn as a normal plot above the large-plot threshold (design-next/large-3d-083-amendment-2.md
+     * 2.1): the names are not all loaded and cannot be, so it gets a token per cell whatever canLoadAll says, as the `huge` policy does.
+     * @param {{tokens?: boolean}} [options]
      * @returns {ArrayLike<string>|null}
      */
-    function getCellsForPanel() {
+    function getCellsForPanel({ tokens = false } = {}) {
         const cells = _cells;
         if (!cells) return cells;
         const large = Config.DEFAULTS.LARGE_PLOT_POINTS;
+        if (cells instanceof RemoteNames && !cells.allLoaded && tokens) return cells.tokens();
         if (cells instanceof RemoteNames && !cells.allLoaded && cells.canLoadAll
             && !(typeof large === 'number' && cells.length > large)) {
             return cells.tokens();

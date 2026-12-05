@@ -77,6 +77,27 @@ export const REMOTE_TOTAL_GB = 16;
  */
 export const LARGEST_TESTED_POINTS = 200000000;
 /**
+ * The largest 3D Cell Plot tested, in cells: every cell of the 95.6M-cell real store, opaque and translucent, DPR 1 and 2 (the breaking-point
+ * series of 2026-12-04, plan-083.md). The try-anyway prompt cites it (utils/try-anyway.js), never an administrator's three_d_max_points.
+ */
+export const LARGEST_TESTED_3D_POINTS = 95624334;
+/**
+ * Seconds to draw a normal (regular-path) Cell Plot of n cells above the large-plot threshold, by G4 (1M to 5M cells, real store):
+ * 1.1 s + 0.93 us a cell, 1.6 s + 1.5 us a cell with a numeric colour.
+ */
+export const NORMAL_DRAW_SECONDS = Object.freeze({ fixed: 1.1, perPoint: 0.93e-6, numericFixed: 1.6, numericPerPoint: 1.5e-6 });
+/** The estimate of a normal plot's draw time. */
+export function normalDrawSeconds(n, colour = 'none') {
+    const m = NORMAL_DRAW_SECONDS;
+    return colour === 'numeric' ? m.numericFixed + m.numericPerPoint * n : m.fixed + m.perPoint * n;
+}
+/** The machine the sizes below were tested on, as the try-anyway prompt says it: one constant, to change in one place. */
+export const TESTED_MACHINE = 'Chrome, Apple M3 Max';
+/** The largest real data drawn on it, and the largest synthetic plots (breaking-point runs of 2026-12-04, guard off): 3D drew 350M points, 2D 700M. */
+export const LARGEST_TESTED_REAL_POINTS = 95624334;
+export const LARGEST_TESTED_SYNTHETIC_3D_POINTS = 350000000;
+export const LARGEST_TESTED_SYNTHETIC_POINTS = 700000000;
+/**
  * ArrayBuffer bytes one tab can hold in all, all plots together (GB), per
  * browser engine where ui.memory.buffers_gb is not set. The RAM budget
  * (total) protects the computer; this is the tab's own ceiling, which a
@@ -120,8 +141,11 @@ export function browserEngine(nav) {
 export const SMALL_DEVICE_GB = 4;
 /**
  * Live WebGL contexts a page may hold before the browser drops the oldest
- * (Chrome and Safari: 16). Every Plotly 2D WebGL plot holds two (its context
- * and focus canvases); an export's off-screen plot two more while it runs.
+ * (Chrome and Safari: 16). `test_webgl_contexts.py` proves one context per 2D, large and 3D plot at this version (the fork leaves
+ * the focus layer without one); an export's off-screen plot holds one more while it runs. The ledger counts contexts only for Cell and
+ * Gene Plots, so Cell-Gene 3D, Count 3D and the density points layer hold contexts it does not see, and Safari counts a released
+ * context until it is collected: the second context charged per plot is the only reserve for those. Counting every WebGL panel and then
+ * charging 1 each is for a later version.
  */
 export const MAX_WEBGL_CONTEXTS = 16;
 export const CONTEXTS_PER_PLOT = 2;
@@ -160,12 +184,18 @@ export const DEFAULT_MODEL = {
     app: { heap: 0.17 * GB, off: 0.04 * GB },
     panelFixed: { heap: 5 * MB, off: 1 * MB },
     regular: {
-        numeric: { resident: 560, peak: 640, provisional: ['resident'] },
-        categorical: { resident: 360, peak: 420, provisional: ['resident', 'peak'] },
-        none: { resident: 260, peak: 300, provisional: ['resident', 'peak'] },
+        // G4, 2026-12-04, 95.6M store at 77c93f86 (plan-083.md): peak = the heap slope after the draw, 1M to 5M, x 1.14, rounded; resident is
+        // the same ratio to the peak as the measured slope (numeric 575/660, categorical 120/140, none 460/530). Plain arrays hold the
+        // categorical colour as references, so it is the lightest.
+        numeric: { resident: 575, peak: 660, provisional: ['resident'] },
+        categorical: { resident: 120, peak: 140, provisional: ['resident', 'peak'] },
+        none: { resident: 460, peak: 530, provisional: ['resident', 'peak'] },
         off: 160, gpu: 56,
-        // a 3D plot (scatter3d) on top of the 2D costs; provisional
-        threeD: 1.3
+        // a 3D plot (scatter3d) at or below the large-plot threshold, as a factor on the 2D costs, by colour. none: measured 2026-12-04
+        // at 77c93f86 on the 95.6M store (1M, 2M, 5M points, no colour: 0.31, 0.62, 1.36 GB of heap after the draw; the 2D model at
+        // factor 1.0 gives 0.48, 0.78, 1.68 GB). categorical and numeric: not measured in 3D, provisional. Above the threshold a 3D
+        // plot is large3d below.
+        threeD: { none: 1.0, categorical: 1.3, numeric: 1.3 }
     },
     large: {
         resident: 0.1, peak: 0.2,
@@ -199,7 +229,9 @@ export const DEFAULT_MODEL = {
          * two are different quantities (renderer RSS, tab ArrayBuffer limit)
          * and no code adds them.
          */
-        arrayBuffers: 73 + 8,
+        // G6, 2026-12-04 at 77c93f86 (plan-083.md): measured 40 B/pt at the peak, down from the 73 + 8 of 0.6.0 (the fork holds no copy of
+        // the positions any more); the comment above is the 0.6.0 derivation, kept for the method.
+        arrayBuffers: 40,
         /**
          * ArrayBuffer bytes per point a redraw adds while the plot it
          * replaces is still held: the build buffers (key, X, Y: 10) and the
@@ -224,8 +256,23 @@ export const DEFAULT_MODEL = {
          * Also the credit a redraw beside the old plot counts on
          * (large-plot.js probeDraw).
          */
-        heldPerPoint: 88
+        // G6: 34 B/pt held, down from 88 (same reason as arrayBuffers).
+        heldPerPoint: 34
     },
+    /**
+     * A large 3D plot (scatter3d on the fork's typed path, design-next/large-3d-083.md 5). ALL PROVISIONAL, derived from the code and
+     * the fork team's synthetic runs (large-3d-fork-facts.md), not yet measured on a real store:
+     * - heap: the fork holds about 0.05 B/pt for a typed trace; taken as large 2D's.
+     * - heldPerPoint 44: X, Y, Z (12), the row of each point (4), Plotly's flat copy kept for hover (12), and the series the
+     *   draw read where the client cache does not hold them (x, y, z, colour: 16).
+     * - arrayBuffers 54: that, plus the group keys (2), the log copy of a log colour (4) and the pick ids on their way to the GPU (4).
+     * - redrawBeside 22: keys (2), X, Y, Z (12), rows (4) and the new colour (4), built while the old plot is still held.
+     * - gpu 18: positions 12 and pick ids 4 (fork: 1.6 GB at 100M), plus the preview's index buffer (4 / stride, at most 2).
+     * - off 54: renderer memory outside the heap, taken as the ArrayBuffer peak.
+     */
+    large3d: { resident: 0.1, peak: 0.2, off: 54, gpu: 18, arrayBuffers: 54, redrawBeside: 22, heldPerPoint: 44 },
+    /** Depth blending of translucent 3D points: render targets per device pixel of the plot (fork: 19 MB at 800x600, 590 MB at 5120x2880). */
+    oit: { perPixel: 40 },
     /**
      * Transient costs on top of what the panel holds.
      * - export: a full-resolution export draws the plot again off screen:
@@ -268,7 +315,7 @@ export const DEFAULT_MODEL = {
     /** Numbers still to be measured (listed by the docs and the report). */
     provisional: [
         'large.off split from the client cache', 'regular resident (all colours)', 'regular categorical/none peak',
-        'regular 3D factor', 'export transient (both paths)', 'recolour transient (both paths)', 'table row peak'
+        'regular 3D factor (categorical, numeric)', 'normal plots above 1M: recolor, hover read and subset change not measured', 'large 3D (every number)', '3D depth-blending targets', 'export transient (both paths)', 'recolour transient (both paths)', 'table row peak'
     ]
 };
 
@@ -430,13 +477,15 @@ export function drawNeed(peak, old, large, margin = DEFAULT_SETTINGS.margin) {
  * @param {Object} p
  * @param {string} p.kind - 'cell-plot' | 'gene-plot' | 'cell-table' | 'gene-table' | other
  * @param {number} p.n - points (plots) or rows (tables)
- * @param {boolean} [p.large] - large-plot mode (Cell Plots above the threshold)
+ * @param {boolean} [p.large] - large-plot mode (Cell Plots above the threshold; a 3D one is the model's large3d)
+ * @param {boolean} [p.translucent] - a 3D plot drawn with an opacity below 1 (depth blending)
+ * @param {number} [p.pixels] - the plot's device pixels (its depth-blending targets cost `oit.perPixel` bytes each)
  * @param {string} [p.colour] - colourKind()
  * @param {boolean} [p.threeD]
  * @param {Object} [model]
  * @returns {{resident: Object, peak: Object}}
  */
-export function panelCost({ kind, n, large = false, colour = 'numeric', threeD = false }, model = DEFAULT_MODEL) {
+export function panelCost({ kind, n, large = false, colour = 'numeric', threeD = false, translucent = false, pixels = 0 }, model = DEFAULT_MODEL) {
     const pts = Math.max(0, Number(n) || 0);
     const fixed = { heap: model.panelFixed.heap, off: model.panelFixed.off, gpu: 0, contexts: 0 };
     if (kind === 'cell-table' || kind === 'gene-table') {
@@ -446,9 +495,11 @@ export function panelCost({ kind, n, large = false, colour = 'numeric', threeD =
     if (kind !== 'cell-plot' && kind !== 'gene-plot') {
         return { resident: fixed, peak: fixed };
     }
+    // the depth-blending render targets of translucent 3D points, by device pixel of the plot, whatever the point count
+    const blend = threeD && translucent ? (model.oit ? model.oit.perPixel : 0) * Math.max(0, Number(pixels) || 0) : 0;
     if (large) {
-        const L = model.large;
-        const base = { heap: 0, off: L.off * pts, gpu: L.gpu * pts, contexts: CONTEXTS_PER_PLOT };
+        const L = threeD && model.large3d ? model.large3d : model.large;
+        const base = { heap: 0, off: L.off * pts, gpu: L.gpu * pts + blend, contexts: CONTEXTS_PER_PLOT };
         return {
             resident: addCost(fixed, { ...base, heap: L.resident * pts }),
             peak: addCost(fixed, { ...base, heap: L.peak * pts })
@@ -456,8 +507,8 @@ export function panelCost({ kind, n, large = false, colour = 'numeric', threeD =
     }
     const R = model.regular;
     const c = R[colour] || R.numeric;
-    const f = threeD ? R.threeD : 1;
-    const base = { heap: 0, off: R.off * pts * f, gpu: R.gpu * pts * f, contexts: CONTEXTS_PER_PLOT };
+    const f = threeD ? (R.threeD[colour] ?? R.threeD.numeric) : 1;
+    const base = { heap: 0, off: R.off * pts * f, gpu: R.gpu * pts * f + blend, contexts: CONTEXTS_PER_PLOT };
     return {
         resident: addCost(fixed, { ...base, heap: c.resident * pts * f }),
         peak: addCost(fixed, { ...base, heap: c.peak * pts * f })
@@ -481,8 +532,11 @@ export function panelBuffers({ kind, n, large = false, threeD = false }, model =
     const pts = Math.max(0, Number(n) || 0);
     if (kind !== 'cell-plot' && kind !== 'gene-plot') return { resident: 0, peak: 0 };
     // the peak is at least what the drawn plot then holds
-    if (large) return { resident: model.large.heldPerPoint * pts, peak: Math.max(model.large.arrayBuffers, model.large.heldPerPoint) * pts };
-    const off = model.regular.off * pts * (threeD ? model.regular.threeD : 1);
+    if (large) {
+        const L = threeD && model.large3d ? model.large3d : model.large;
+        return { resident: L.heldPerPoint * pts, peak: Math.max(L.arrayBuffers, L.heldPerPoint) * pts };
+    }
+    const off = model.regular.off * pts * (threeD ? Object.values(model.regular.threeD).reduce((a, b) => (b > a ? b : a), 1) : 1);
     return { resident: off, peak: off };
 }
 
@@ -497,7 +551,8 @@ export function bufferDrawNeed(p, old, model = DEFAULT_MODEL) {
     const c = panelBuffers(p, model);
     if (!replacesInPlace(old, !!p.large)) return c.peak;
     const held = old.buffers ? old.buffers.resident : panelBuffers(old, model).resident;
-    return model.large.redrawBeside * Math.max(0, Number(p.n) || 0) + Math.max(0, c.resident - held);
+    const L = p.threeD && model.large3d ? model.large3d : model.large;
+    return L.redrawBeside * Math.max(0, Number(p.n) || 0) + Math.max(0, c.resident - held);
 }
 
 /**
@@ -567,7 +622,8 @@ export class Ledger {
 
     _entry(id, p) {
         const c = panelCost(p, this.model);
-        return { id, kind: p.kind, n: p.n, large: !!p.large, colour: p.colour, threeD: !!p.threeD, title: p.title || id,
+        return { id, kind: p.kind, n: p.n, large: !!p.large, normal: !!p.normal, colour: p.colour, threeD: !!p.threeD, translucent: !!p.translucent,
+            pixels: Number(p.pixels) || 0, title: p.title || id,
             resident: c.resident, peak: c.peak, buffers: panelBuffers(p, this.model) };
     }
 
@@ -1215,6 +1271,60 @@ export function learnFromCrash(storage, crashed = {}, now = Date.now()) {
     if (entry.buffers) entry.buffers = Math.round(Math.max(MIN_LEARNED_BUFFERS, entry.buffers));
     try { storage.setItem(LEARNED_MARGIN_KEY, JSON.stringify(entry)); } catch { /* not kept */ }
     return readLearned(storage, now);
+}
+
+/**
+ * What this browser drew or failed to draw when the user tried a size nobody had tested (design-next/large-3d-083-amendment-1.md 4),
+ * kept under TRIED_KEY as {v: 1, '2d': {ok, ended}, '3d': {ok, ended}}, each entry {n, at} or null. Nothing is sent anywhere. `ok` is
+ * the largest Cell Plot of those dimensions this browser drew; `ended` the smallest the tab ended on while it was tried. Invariant on
+ * every write: ok.n < ended.n (a success at or above ended.n deletes `ended`, an end at or below ok.n deletes `ok`). An entry is
+ * ignored after TRIED_DAYS; Reset the margin removes the key.
+ */
+export const TRIED_KEY = 'annzarro_memory_tried';
+export const TRIED_DAYS = 30;
+/** A tried draw keeps its crash marker until this long after its first full frame (a tab that dies in the first frames still counts). */
+export const TRIED_SETTLE_MS = 10000;
+
+const _noTried = () => ({ v: 1, '2d': { ok: null, ended: null }, '3d': { ok: null, ended: null } });
+
+/** The tried record, entries older than TRIED_DAYS dropped; never null. */
+export function readTried(storage, now = Date.now()) {
+    const out = _noTried();
+    const e = (() => { try { return JSON.parse(storage.getItem(TRIED_KEY)); } catch { return null; } })();
+    if (!e || typeof e !== 'object' || e.v !== 1) return out;
+    for (const dim of ['2d', '3d']) {
+        for (const k of ['ok', 'ended']) {
+            const v = e[dim] && e[dim][k];
+            if (v && Number(v.n) > 0 && now - Number(v.at) < TRIED_DAYS * 24 * 3600 * 1000) out[dim][k] = { n: Number(v.n), at: Number(v.at) };
+        }
+    }
+    return out;
+}
+
+/**
+ * Note a tried size: `ok` (a large Cell Plot of n cells was drawn) keeps only a new maximum; not `ok` (the tab ended on it, or its
+ * context was lost) keeps the smallest. Returns the record.
+ */
+export function recordTried(storage, { n, threeD = false, ok }, now = Date.now()) {
+    const rec = readTried(storage, now);
+    const dim = threeD ? '3d' : '2d';
+    const size = Number(n);
+    if (!(size > 0)) return rec;
+    const d = rec[dim];
+    if (ok) {
+        if (!d.ok || size > d.ok.n) d.ok = { n: size, at: now };
+        if (d.ended && d.ok.n >= d.ended.n) d.ended = null;
+    } else {
+        if (!d.ended || size < d.ended.n) d.ended = { n: size, at: now };
+        if (d.ok && d.ok.n >= d.ended.n) d.ok = null;
+    }
+    try { storage.setItem(TRIED_KEY, JSON.stringify(rec)); } catch { /* not kept */ }
+    return rec;
+}
+
+/** Forget every tried size (Reset the margin). */
+export function forgetTried(storage) {
+    try { storage.removeItem(TRIED_KEY); } catch { /* nothing kept */ }
 }
 
 /** Forget what was learned (Reset, or an action as large as the crash succeeded). */
