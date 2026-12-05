@@ -10,7 +10,7 @@ import path from "node:path";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const js = p => pathToFileURL(path.resolve(__dirname, "../../../static/js", p)).href;
-const { tryPrompt } = await import(js("utils/try-anyway.js"));
+const { tryPrompt, tryLines } = await import(js("utils/try-anyway.js"));
 const { emptyPageWhy, TESTED_MACHINE } = await import(js("utils/memory-guard.js"));
 
 const NOT_FIT = { fits: false, hopeless: false, why: "needs ~12 GB; 4 GB free with 2 plots open" };
@@ -104,4 +104,12 @@ test("a 3D plot above the line for 3D says so in the one question, so that one a
   assert.ok(!tryPrompt({ n: 90000000, threeD: true, ceiling: 100000000 }).lines.some(l => /drawn only on request/.test(l)));
   assert.ok(!tryPrompt({ n: 120000000, ceiling: 100000000 }).lines.some(l => /drawn only on request/.test(l)), "2D: no such line");
   assert.ok(!tryPrompt({ n: 120000000, threeD: true }).lines.some(l => /drawn only on request/.test(l)), "no ceiling given");
+});
+
+test("tryLines is the prompt's body, and the panel's refusal leaves the memory line out where its own sentence says it", () => {
+  const o = { n: 120000000, threeD: true, ceiling: 100000000, result: NOT_FIT, estimate: { seconds: 60, extrapolated: true } };
+  assert.deepEqual(tryPrompt(o).lines, tryLines(o));
+  const without = tryLines({ ...o, memory: false });
+  assert.ok(!without.some(l => /^Memory estimate/.test(l)), without);
+  assert.deepEqual(without, tryLines(o).filter(l => !/^Memory estimate/.test(l)));
 });
