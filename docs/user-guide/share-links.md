@@ -165,6 +165,13 @@ the field, from the link's view:
 - one line with the open and closed panels, the AnnZarro version that saved the link and the server it came from, for example
   `4 open, 0 closed · saved with AnnZarro 0.8.2 · from lab.example.org`.
 
+```{figure} ../_static/screens/user-guide/open-link-dialog.png
+:class: screenshot
+:alt: The Open link dialog with a link pasted in its field. Under it the card of the dataset and the panels the link would open, with the dataset marked available here, and the buttons Cancel and Open.
+
+The Open link… dialog with a link pasted: the card under the field, with its line of open and closed panels.
+```
+
 That card is the confirmation: **Open** replaces the view you have, in the page, without asking again, and **Back** returns to
 the view you had (panels, settings and dataset). A notice says where the link came from.
 
@@ -183,5 +190,12 @@ the view you had (panels, settings and dataset). A notice says where the link ca
 - The card is the confirmation here; a link in the address bar shows the same card and asks ({ref}`link-asks-first`).
 - **Paste outside a field**: a link pasted anywhere but a text box or a dialog shows a notice, "Link on the clipboard", with
   **Open** and **Dismiss**; it never opens by itself.
+
+```{figure} ../_static/screens/user-guide/open-link-clipboard.png
+:class: screenshot
+:alt: A notice titled Link on the clipboard, saying what the link would open and where it is from, with the buttons Open and Dismiss.
+
+The notice after a link is pasted outside a field.
+```
 
 The server address is read as text; nothing is requested from it.

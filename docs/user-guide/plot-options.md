@@ -178,10 +178,13 @@ In the order of the pop-over:
 
 ## Points
 
-The **Points** group holds how the grey points of a table filter (**Not in table**) look. They get no legend entry.
+The **Points** group holds **Drawing mode** (Cell Plots of more than a million cells only) and how the grey points of a table filter (**Not in table**) look. They get no legend entry.
 See {doc}`tables-and-filters`. The group's **Reset** puts the grey points back. The point size and the opacity are in the
 panel's own controls, side by side ({doc}`cell-and-gene-plots`).
 
+- **Drawing mode**: **Auto (large-plot mode for many cells)** or **Normal plot**, which draws up to 5 million cells as a normal plot and brings back extra hover columns,
+  categorical axes and stepping through overlapping points, at the cost of memory and time ({ref}`drawing-mode`). It is a view of the plot, like the flips, so
+  **Apply to other plots** does not copy it. The control is shown only in a Cell Plot, and not when the server turns the choice off.
 - **Not in table: size (x auto)** is a multiple of the size they get automatically from their own count (0.1 to 20; 1 by default).
 - **Not in table: opacity** (0.05 to 1). Empty is automatic.
 - **Not in table: color**, grey by default, with **Auto**.
@@ -282,5 +285,5 @@ the Gene Plot use the same pop-over, with their own groups (**Points** and **Foc
 A plot with more than about a million cells is drawn in large-plot mode ({ref}`large-plot-mode`).
 Presets, **Apply to other plots**, tick marks and count, margins, the scale bar, the colour
 bar options (position, length, ticks) and the **Focused cell** group work there as usual (the
-focused marker is a circle of the same size, opacity, colours and edge). The **Points** group has nothing to
-style there: a large plot cannot be filtered by a table.
+focused marker is a circle of the same size, opacity, colours and edge). In the **Points** group, the **Not in table** settings have nothing to
+style there (a large plot cannot be filtered by a table); **Drawing mode** is the way to a normal plot ({ref}`drawing-mode`).
