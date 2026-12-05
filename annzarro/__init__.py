@@ -11,7 +11,7 @@ Core components:
 - Web interface for interactive visualization
 """
 
-__version__ = "0.8.2"
+__version__ = "0.8.3"
 
 # Import version from package metadata if available, otherwise use the hardcoded value above
 try:
