@@ -2,7 +2,7 @@
 // history entry, and what a step changes on screen (utils/url-history.js).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createHistoryPolicy, diffViews, layoutStep, viewOf, viewDiffers, viewsMatch, unrecordedChange, stableStringify, MERGE_MS } from '../../../static/js/utils/url-history.js';
+import { createHistoryPolicy, diffViews, layoutStep, viewOf, viewDiffers, viewsMatch, unrecordedChange, openingEntry, stableStringify, MERGE_MS } from '../../../static/js/utils/url-history.js';
 
 const run = (policy, steps) => steps.map(([now, path, capped]) => {
     const how = policy.decide({ now, path });
@@ -244,4 +244,38 @@ test('a view moved and not yet recorded is an unrecorded change', () => {
     const b = view({ 'cell-plot-1': { id: 'cell-plot-1', viewport2D: { xrange: [0, 1], yrange: [0, 1] } } }, {}, [tile('cell-plot-1')]);
     assert.equal(unrecordedChange(b, a), true);
     assert.equal(unrecordedChange(a, a), false);
+});
+
+test('the view the page opened with is the first entry when something was changed before the first write', () => {
+    const view = (x, history) => ({ constants: {}, layout: { hierarchy: [tile('cell-plot-1')], controlState: {},
+        panelConfigs: { 'cell-plot-1': { id: 'cell-plot-1', x: history ? { ...x, history } : x } } } });
+    const umap = { type: 'obsm', key: 'X_umap', column: '0' };
+    const pca = { type: 'obsm', key: 'X_pca', column: '0' };
+    const snap = { path: 'a.zarr', json: JSON.stringify(view(umap)) };
+    // already written: the address followed the view, nothing is owed
+    assert.equal(openingEntry({ written: true, snap, path: 'a.zarr', view: view(pca) }), null);
+    // no snapshot (the user did nothing before the write, or no opening view can be named): a plain replace
+    assert.equal(openingEntry({ written: false, snap: null, path: 'a.zarr', view: view(pca) }), null);
+    assert.equal(openingEntry({ written: false, snap: { path: 'a.zarr', json: '' }, path: 'a.zarr', view: view(pca) }), null);
+    // the same view
+    assert.equal(openingEntry({ written: false, snap, path: 'a.zarr', view: view(umap) }), null);
+    // the panel remembering its earlier picks is not a change
+    assert.equal(openingEntry({ written: false, snap, path: 'a.zarr', view: view(umap, { obsm: { key: null, columns: { X_umap: '0' } } }) }), null);
+    // a changed axis, and another dataset: the opening view is owed an entry
+    assert.equal(openingEntry({ written: false, snap, path: 'a.zarr', view: view(pca) }), snap);
+    assert.equal(openingEntry({ written: false, snap, path: 'b.zarr', view: view(umap) }), snap);
+    // the link as asked for (raw) lacks what the panels fill in: it names the dataset to go back to, nothing else
+    const link = { ...snap, raw: true };
+    assert.equal(openingEntry({ written: false, snap: link, path: 'a.zarr', view: view(pca) }), null);
+    assert.equal(openingEntry({ written: false, snap: link, path: 'b.zarr', view: view(umap) }), link);
+});
+
+test('with the opening entry written first, the changed view pushes: Back shows the opening view', () => {
+    const p = createHistoryPolicy();
+    // the opening view is written (by replace), then the view on screen
+    p.written({ now: 1000, path: 'a', key: null });
+    assert.equal(p.decide({ now: 1001, path: 'a', key: 'action-1' }), 'push');
+    assert.equal(p.decide({ now: 1001, path: 'a', key: null }), 'push');
+    assert.equal(p.seen(), true);
+    assert.equal(createHistoryPolicy().seen(), false);
 });
