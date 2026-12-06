@@ -78,6 +78,11 @@ server:
   # The admin Server health page asks PyPI once in a few hours whether a newer AnnZarro exists
   # (a plain GET; nothing about the server is sent). false = never ask, for offline servers.
   update_check: true
+
+  # A data read stops when the browser that asked has closed its connection (a change of axis or
+  # colour aborts the plot's earlier fetches), instead of reading, encoding and compressing a
+  # reply nobody will take. false = every read runs to the end, as before 0.8.4.
+  abandon_on_disconnect: true
   
   # Response size protection
   max_response_elements: 10000000

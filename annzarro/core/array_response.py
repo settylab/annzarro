@@ -84,6 +84,8 @@ import zlib
 import numpy as np
 from flask import Response, current_app, jsonify
 
+from . import cancel
+
 logger = logging.getLogger(__name__)
 
 BINARY_FORMAT = "f32"
@@ -156,6 +158,7 @@ def wire_values(arr: np.ndarray) -> np.ndarray:
 
 def binary_response(arr: np.ndarray) -> Response:
     """Encode a numeric ndarray per the protocol in this module's docstring."""
+    cancel.checkpoint("encode")
     values = wire_values(arr)
     flat = np.ascontiguousarray(values).reshape(-1)
     itemsize = flat.dtype.itemsize
@@ -325,6 +328,7 @@ def array_response(data, meta: dict, binary: bool = False):
     (``layer_name``, ``dataset_path`` ...); in the binary form the client
     already knows them, having asked.
     """
+    cancel.checkpoint("encode")
     arr = numeric_array(data)
     if arr is None:
         return jsonify({"data": _serializable(data), **meta})

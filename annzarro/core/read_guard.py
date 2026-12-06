@@ -22,6 +22,8 @@ from contextlib import contextmanager
 
 import numpy as np
 
+from . import cancel
+
 logger = logging.getLogger(__name__)
 
 _limit_mb: Optional[float] = None
@@ -250,7 +252,8 @@ def admit(need: int):
                      f"({_in_flight / 2 ** 20:,.0f} MB in flight of a "
                      f"{budget_bytes() / 2 ** 20:,.0f} MB budget); try again in a moment."),
                     max(1, int(round(_wait_s))))
-            _cond.wait(left)
+            _cond.wait(min(left, 0.25))   # timed, so a client that leaves while this waits leaves the queue
+            cancel.checkpoint("admit")
         _in_flight += need
         if owner is not None:
             _by_owner[owner] = _by_owner.get(owner, 0) + need
