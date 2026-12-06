@@ -87,7 +87,7 @@ COUNT = """(() => {
 })()"""
 
 
-#: the replies of a panel's own series: what a plot reads once it knows the dataset (structure, names, cells and genes pass)
+#: the replies of a panel's own series (an index lookup, columns=_index, is not one): what a plot reads once it knows the dataset (structure, names, cells and genes pass)
 SERIES = ("/data/obs", "/data/var", "/data/obsm/", "/data/layer/", "/data/X", "/data/obsp/", "/data/uns/")
 
 TRACE = """(() => {
@@ -244,8 +244,8 @@ class Holder:
         # the dataset browser reads fingerprints to list its rows: never held
         if self.passing or "/data/fingerprint" in route.request.url:
             return route.continue_()
-        if self.series_only and not any(k in route.request.url for k in SERIES):
-            return route.continue_()
+        if self.series_only and (not any(k in route.request.url for k in SERIES) or "columns=_index" in route.request.url):
+            return route.continue_()      # the page's own lookups of cells by position are not a panel's series
         url = route.request.url
         try:
             response = route.fetch()

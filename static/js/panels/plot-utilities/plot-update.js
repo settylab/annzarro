@@ -989,7 +989,7 @@ export async function loadColorDataAndUpdatePlot(
     // A load is rebuilding the series from the settings before this change
     // (or was cancelled): a new full load reads the current ones, and stops
     // the old, which would draw the previous colour over this one
-    if (data && data.generation === null) {
+    if (data && data.generation == null) {
         refreshPlot();
         return;
     }
@@ -1690,7 +1690,7 @@ export async function refocusAxisOnEntity(
     } else if (settings[axis].column !== focusedEntity) {
       settings[axis].column = focusedEntity;
       updateMenueLabelsForFocus(focusedEntity, entityType, axis);
-      if (data && (data.generation === null || data.large)) {
+      if (data && (data.generation == null || data.large)) {
         refreshPlot();
         return;
       }

@@ -1402,7 +1402,7 @@ function setupAxisSelectorListeners(
     } else if (['x', 'y', 'z'].includes(axis)) {
       // A load is rebuilding the series from the settings before this change
       // (or was cancelled): a new full load reads the current ones
-      if (data && data.generation === null) { loadDataAndCreatePlot(); return; }
+      if (data && data.generation == null) { loadDataAndCreatePlot(); return; }
       // one load per axis: a newer change of it aborts this one
       const signal = beginLoad(plotContainer, `axis:${axis}`);
       loadAxisData(settings[axis], plotType, plotContainer, { signal, axis }).then(axisData => {

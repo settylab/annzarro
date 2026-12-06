@@ -120,14 +120,24 @@ const CellPlotPanel = (function() {
                     'loadingScreen=', loadingScreen ? 'defined' : 'undefined');
                 
                 
-                // If a dataset is already loaded, initialize the panel
+                // If a dataset is already loaded, fill the controls from it. The controls are live as soon as they
+                // are filled, before the first draw: a change made while the first load is still reading replaces
+                // that load (a user who opens a link and changes an axis at once does not wait for a draw nobody wants).
+                let prepared = null;
                 if (DataManager.isDatasetLoaded()) {
-                    await onDatasetLoaded(DataManager.getCurrentDataset());
+                    prepared = DataManager.getCurrentDataset();
+                    try {
+                        await prepareControls(prepared);
+                    } catch (error) {
+                        _showLoadError(error);
+                        prepared = null;
+                    }
                 }
                 
                 // Set up event listeners (these work even when no dataset is loaded)
                 _setupEventListeners();
                 holdAxisControls(_controlsContainer, false);
+                if (prepared) await drawFirst(prepared);
                 if (_undo) _undo.settled();
             } catch (error) {
                 holdAxisControls(_controlsContainer, false);
@@ -149,16 +159,7 @@ const CellPlotPanel = (function() {
          */
         async function onDatasetLoaded(datasetPath) {
             try {
-                console.log(`Loading dataset for panel ${_id}: ${datasetPath}`);
-                
-                // Get the dataset structure
-                const datasetStructure = await DataManager.getDatasetStructure(datasetPath);
-                if (!datasetStructure) {
-                    throw new Error('Failed to load dataset structure');
-                }
-                
-                // Initialize UI state with the dataset
-                await initializeUIState(_id, _settings, datasetStructure, _plotType, _controlsContainer, 'cell-plot');
+                await prepareControls(datasetPath);
                 
                 // Load data and create plot
                 await refreshPlot();
@@ -166,14 +167,49 @@ const CellPlotPanel = (function() {
                 _isFirstLoad = false;
                 console.log(`Dataset ${datasetPath} loaded successfully for panel ${_id}`);
             } catch (error) {
-                console.error(`Error loading dataset for panel ${_id}:`, error);
-                if (_plotContainer) {
-                    drawPlaceholder(_plotContainer, error.coverage || Coverage.missing(GAP.FAILED,
-                        error.message || 'unknown error',
-                        { source: 'loading dataset', unit: 'cells' }), 'cells');
-                }
-                _isFirstLoad = false;
+                _showLoadError(error);
             }
+        }
+        
+        /**
+         * Fill the controls from the dataset's structure (what the first draw does not need)
+         * @param {string} datasetPath - The path to the loaded dataset
+         */
+        async function prepareControls(datasetPath) {
+            console.log(`Loading dataset for panel ${_id}: ${datasetPath}`);
+            
+            // Get the dataset structure
+            const datasetStructure = await DataManager.getDatasetStructure(datasetPath);
+            if (!datasetStructure) {
+                throw new Error('Failed to load dataset structure');
+            }
+            
+            // Initialize UI state with the dataset
+            await initializeUIState(_id, _settings, datasetStructure, _plotType, _controlsContainer, 'cell-plot');
+        }
+        
+        /**
+         * The panel's first load and draw, once its controls are live
+         * @param {string} datasetPath - The path to the loaded dataset
+         */
+        async function drawFirst(datasetPath) {
+            try {
+                await refreshPlot();
+                _isFirstLoad = false;
+                console.log(`Dataset ${datasetPath} loaded successfully for panel ${_id}`);
+            } catch (error) {
+                _showLoadError(error);
+            }
+        }
+        
+        function _showLoadError(error) {
+            console.error(`Error loading dataset for panel ${_id}:`, error);
+            if (_plotContainer) {
+                drawPlaceholder(_plotContainer, error.coverage || Coverage.missing(GAP.FAILED,
+                    error.message || 'unknown error',
+                    { source: 'loading dataset', unit: 'cells' }), 'cells');
+            }
+            _isFirstLoad = false;
         }
         
         

@@ -165,13 +165,13 @@ class Settle(Run):
         """P1: wait until the page has nothing in flight that the final view does not need."""
         page = self.page
         for _ in range(100):
-            live = len(self.unsettled(need))
-            if page.evaluate("() => window.__az.out") <= live:
+            if page.evaluate("() => window.__az.out") == len(self.unsettled(need)):
                 break
             page.wait_for_timeout(100)
         stray = [(i, u) for i, u in self.unsettled() if u not in need]
         assert not stray, f"P1: requests started before the last change, not needed by the final view, never aborted: {stray}"
-        assert page.evaluate("() => window.__az.out") == len(self.unsettled(need)), "P1: requests in flight beyond the needed ones"
+        out, live = page.evaluate("() => window.__az.out"), len(self.unsettled(need))
+        assert out == live, f"P1: {out} requests in flight, {live} of them needed by the final view"
 
     def check_p2_p3(self, trace, need):
         req = trace.requests()
@@ -278,13 +278,15 @@ def test_settle(session, name):
     _run(session, name, p4=session[6] == "large" and name not in PARTIAL_DRAWS["large"])
 
 
-@pytest.mark.xfail(strict=True, reason="awaiting F5 decision")
 @pytest.mark.parametrize("name", ["one_plot_many_axes", "three_plots_in_turn", "reply_in_the_middle"])
-def test_plot_draws_once(session, name):
+def test_plot_draws_once(request, session, name):
     """P4 where several settings of a plot are in flight: one data draw per plot after the last change, as a direct load
     makes. Switching this to 'one draw per changed setting' is the other answer to the F5 decision."""
     if name not in PARTIAL_DRAWS[session[6]]:
         pytest.skip("holds without F5 on this path")
+    # the regular path always draws once per landed setting; the large path coalesces when the replies land close together,
+    # so there it sometimes passes today: not strict
+    request.node.add_marker(pytest.mark.xfail(strict=session[6] == "regular", reason="awaiting F5 decision"))
     run, steps = start(session, name)
     steps(run)
     trace = run.settle_check(p4=False, walk=False)
@@ -338,3 +340,83 @@ def test_a_replaced_large_draw_never_draws(session):
     run.check_p4(trace, run.direct_trace)
     R.check_plot(page, run.data, FIRST, A, "pca0", "umap1", "many")
     assert not run.errors, run.errors
+
+
+class Early(Settle):
+    """The page opened under holding of the series replies only: the dataset is open, the first loads of its panels are held."""
+
+    def __init__(self, session, ids):
+        self.page, self.holder, self.root, self.data = session[:4]
+        self.browser, self.errors, self.mode = session[4], session[5], session[6]
+        self.ids = list(ids)
+        self.store = FIRST
+        self.model = {pid: list(START) for pid in ids}
+        self.holder.hold()
+        self.page.goto(make_link(self.root, self.data / FIRST, ids=ids))
+        # the panels' controls are live (their first loads are held: in large mode the dataset is not open before they end)
+        try:
+            self.page.wait_for_function(
+                "(n) => document.querySelectorAll('.tile [data-axis-controls=\"ready\"]').length >= n", arg=len(ids), timeout=20000)
+        except Exception as error:      # noqa: BLE001
+            state = self.page.evaluate("() => [...document.querySelectorAll('[data-axis-controls]')].map(e => e.dataset.axisControls)")
+            raise AssertionError(f"controls {state}; held {self.holder.log}; dataset {self.page.evaluate('() => window.annzarro.getDataset()')}") from error
+        self.holder.settle(len(ids))
+        self.trail = [R.raw_snapshot(self.page, self.ids)]
+
+
+def early(session, ids, steps, final_model):
+    run = Early(session, ids)
+    run.direct_trace = R.direct(run.browser, final_link(run.root, run.data / FIRST, final_model, ids))
+    steps(run)
+    return run
+
+
+def test_change_before_first_draw(early_session):
+    """Open the link and change an axis before anything has drawn: the first load's request for the old axis is aborted
+    and the plot draws once with the new one (F1)."""
+    def steps(run):
+        run.change(A, "x", "pca0")
+    final = {A: ["pca0", "umap1", "cell_type"]}
+    run = early(early_session, (A,), steps, final)
+    run.settle_check(walk=False, p4=early_session[6] == "large")
+
+
+def test_shared_axis_survives(early_session):
+    """A moves its x away and back while B's first load of the same address is held: the shared request is made once and
+    never aborted (the join rule)."""
+    if early_session[6] != "regular":
+        # a load of a large plot takes its turn at the memory guard (memoryGate): with another plot's first load held, a
+        # change of this one does not start until that one's turn is over, so no request is made to join or to abort
+        pytest.skip("the memory guard's turn order holds a large plot's new load back")
+    def steps(run):
+        run.change(A, "x", "pca0")
+        run.change(A, "x", "umap0")
+    final = {A: list(START), B: list(START)}
+    run = early(early_session, (A, B), steps, final)
+    # draws are the scenarios' subject (P4); here the subject is the shared request
+    trace = run.settle_check(walk=False, p4=False)
+    assert any("X_pca" in u for u in trace.urls("req")), "the change was never acted on (no request for the other axis)"
+    req = trace.requests()
+    aborted = {req[i] for i in trace.ended("abort")}
+    need = R.Needs(run.direct_trace)
+    hit = {u for u in aborted if u in need.urls}      # the very requests a direct load makes
+    assert not hit, f"a request the final view needs was aborted: {hit}"
+    asked = collections.Counter(trace.urls("req"))
+    twice = {u: n for u, n in asked.items() if u in need.urls and n > 1}
+    assert not twice, f"requests the final view needs were made more than once: {twice}"
+
+
+def test_every_control_works_before_the_first_draw(early_session):
+    """The controls are live as soon as they are filled: x, y, the colour, the options popover and a view toggle, all before the
+    first draw has anything to show, end on exactly the chosen settings and draw once."""
+    def steps(run):
+        page = run.page
+        run.change(A, "x", "pca0")
+        page.click(f"#aesthetics-menu-btn-{A}")
+        page.keyboard.press("Escape")
+        run.change(A, "y", "pca1")
+        page.click(f"#equal-aspect-{A}")      # the toolbar has no Refresh; a view toggle redraws the plot as well
+        run.change(A, "color", "leiden")
+    final = {A: ["pca0", "pca1", "leiden"]}
+    run = early(early_session, (A,), steps, final)
+    run.settle_check(walk=False, p4=early_session[6] == "large")
