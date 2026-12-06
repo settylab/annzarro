@@ -93,6 +93,7 @@ import * as LayoutMotion from './utils/layout-motion.js';
 import { refusedNameText, overwriteTargets, savedSetNamed } from './utils/panel-set-name.js';
 import { panelIconStrip } from './ui/panel-entry.js';
 import { armSetPanels, disarmSetPanels } from './ui/set-panels.js';
+import { ownNavigation, isOwnNavigation } from './utils/own-navigation.js';
 import {
     loadSessionStylesFrom, replaceSessionStyles, saveSessionStylesTo, viewStyleChange, styleSummary, onSessionStyleChange, isStyleOnly
 } from './utils/session-style.js';
@@ -239,7 +240,7 @@ const App = (function() {
                 console.warn('The view in the address did not finish loading last time; it is not drawn by itself.');
                 deepLink = null;
                 if (linkLoad !== null) { LoadProgress.end(linkLoad); linkLoad = null; }
-                try { history.replaceState(history.state, '', bareUrl(window.location)); } catch { /* sandboxed frame */ }
+                try { ownNavigation(() => history.replaceState(history.state, '', bareUrl(window.location))); } catch { /* sandboxed frame */ }
             }
             // ui.autosave.auto_restore (utils/last-sessions.js): by default only a
             // reload of the tab restores the autosave; a fresh visit lists it first
@@ -352,17 +353,35 @@ const App = (function() {
                 await SessionManager.saveToLocalStorage();
             });
 
-            // Opening another share link for the same dataset in this tab changes
-            // only the fragment, which the browser treats as in-page navigation:
-            // no reload, so the new view would silently not apply. Reload instead.
-            window.addEventListener('hashchange', () => {
-                // Back and Forward between our own entries change the fragment too: they are applied in place.
-                // Those entries carry the state this page wrote; a typed or pasted fragment has none. (A time
-                // window after the step is not safe: a busy page can deliver this event much later.)
-                if (history.state && history.state.azPage) return;
-                const parts = parseDeepLinkLocation(window.location);
-                if (parts && parts.payload) window.location.reload();
-            });
+            // Opening another share link for the same dataset in this tab changes only the fragment (or
+            // nothing at all, when the address still holds that link while this page's own write of a
+            // newer view is pending). The browser treats it as in-page navigation: no reload, so the new
+            // view would silently not apply. Reload instead.
+            // Told apart by who wrote the address, not by what history.state holds: a navigation to the
+            // very address already shown fires no hashchange and may keep the old state.
+            const reloadForLink = (url) => {
+                const parts = parseDeepLinkLocation(url);
+                if (parts && parts.payload) setTimeout(() => window.location.reload(), 0);
+            };
+            if (window.navigation && typeof window.navigation.addEventListener === 'function') {
+                window.navigation.addEventListener('navigate', (event) => {
+                    // Back and Forward between our own entries are applied in place; our own writes are no link
+                    if (event.navigationType === 'traverse' || isOwnNavigation()) return;
+                    if (!event.destination.sameDocument) return;
+                    // The very address shown, while the screen holds the view that address names: nothing to apply.
+                    // (With a change not yet written to the address, the link is a different view: apply it.)
+                    if (event.destination.url === window.location.href && !_addressBehindView()) return;
+                    reloadForLink(new URL(event.destination.url));
+                });
+            } else {
+                window.addEventListener('hashchange', () => {
+                    // Without the Navigation API: Back and Forward land on entries that carry the state this page
+                    // wrote; a typed or pasted fragment has none. (A time window after the step is not safe: a
+                    // busy page can deliver this event much later.)
+                    if (history.state && history.state.azPage) return;
+                    reloadForLink(window.location);
+                });
+            }
 
             _isInitialized = true;
         } catch (error) {
@@ -1095,6 +1114,17 @@ const App = (function() {
         const path = current ? _labelOf(current) : '';
         return `${path}\n${hasPanels ? JSON.stringify(view) : ''}`;
     }
+    /** Whether the view on screen differs from what the address holds, a write pending or not. @private */
+    function _addressBehindView() {
+        // a layout shown without data is not written to the address: it holds the link that opened it
+        if (_noDataView) return false;
+        if (_urlSyncTimer || _syncBusy > 0) return true;
+        try {
+            const live = _liveViewKey();
+            // before the first write the address is the link the page opened with: behind once panels are shown
+            return _urlSyncView === null ? live.split('\n').slice(1).join('\n') !== '' : live !== _urlSyncView;
+        } catch { return false; }
+    }
     /** Whether the view on screen has a change no history entry holds yet. @private */
     function _unrecorded() {
         if (_noDataView || _isLoadingDataset || _urlSyncView === null) return false;
@@ -1158,9 +1188,9 @@ const App = (function() {
                 const now = Date.now();
                 if (_historyPolicy.decide({ now, path, key: action, acted: _actionAt > _landedAt }) === 'push') {
                     _historyIndex = ((history.state && history.state.azIdx) || 0) + 1;
-                    history.pushState({ ...(history.state || {}), azIdx: _historyIndex }, '', next);
+                    ownNavigation(() => history.pushState({ ...(history.state || {}), azIdx: _historyIndex }, '', next));
                 } else {
-                    history.replaceState(history.state, '', next);
+                    ownNavigation(() => history.replaceState(history.state, '', next));
                 }
                 _historyPolicy.written({ now, path, key: action, capped });
             } else {

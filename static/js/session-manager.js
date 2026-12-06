@@ -27,6 +27,7 @@ import {
     hashString, sessionKey, withDefaultSubset, unfinishedReason, openPanelIds, lastSessionFileName
 } from './utils/last-sessions.js';
 import { PAGE_ID } from './utils/page-id.js';
+import { ownNavigation } from './utils/own-navigation.js';
 import { ledger, drawsInFlight, outOfMemoryPanels, crashedLastTime } from './utils/memory-guard-ui.js';
 
 const SessionManager = (function() {
@@ -1052,7 +1053,7 @@ const SessionManager = (function() {
         _initialised = true;
         try {
             _previousPage = (window.history.state && window.history.state.azPage) || null;
-            window.history.replaceState({ ...(window.history.state || {}), azPage: PAGE_ID }, '');
+            ownNavigation(() => window.history.replaceState({ ...(window.history.state || {}), azPage: PAGE_ID }, ''));
         } catch { /* a sandboxed frame */ }
         const raw = _readJson(RESTORING_KEY);
         _deadMarker = deadMarker(raw, { page: PAGE_ID, previousPage: _previousPage });
