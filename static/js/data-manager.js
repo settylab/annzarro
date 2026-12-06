@@ -148,6 +148,11 @@ const DataManager = (function() {
         return _safeJSONParse(await response.text());
     }
 
+    function _abortOf(signal) {
+        return signal.reason instanceof DOMException && signal.reason.name === 'AbortError'
+            ? signal.reason : new DOMException('The request was aborted', 'AbortError');
+    }
+
     /**
      * fetch, once more after the server's Retry-After on a 503. The server
      * answers 503 `read_busy` when the large pairwise reads in flight hold its
@@ -158,7 +163,16 @@ const DataManager = (function() {
         let response = await fetch(fullUrl, { signal, ...init });
         if (response.status === 503) {
             const after = Number(response.headers && response.headers.get('Retry-After'));
-            await new Promise(resolve => setTimeout(resolve, Math.min(Math.max(after || 1, 1), 10) * 1000));
+            // a load nobody wants any more does not sleep out the wait, and does not ask again
+            await new Promise((resolve, reject) => {
+                if (signal && signal.aborted) return reject(_abortOf(signal));
+                const onAbort = () => { clearTimeout(timer); reject(_abortOf(signal)); };
+                const timer = setTimeout(() => {
+                    if (signal) signal.removeEventListener('abort', onAbort);
+                    resolve();
+                }, Math.min(Math.max(after || 1, 1), 10) * 1000);
+                if (signal) signal.addEventListener('abort', onAbort, { once: true });
+            });
             response = await fetch(fullUrl, { signal, ...init });
         }
         return response;

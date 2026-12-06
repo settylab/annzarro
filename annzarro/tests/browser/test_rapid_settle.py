@@ -227,8 +227,10 @@ def scenario_dataset_switch_while_panel_loads(run):
     run.switch(SECOND)
 
 
-#: scenarios whose large-path P4 holds today; the others join with the fix (F3) that makes them true
-P4_LARGE_TODAY = {"one_plot_many_axes", "same_axis_five_times", "dataset_switch_while_panel_loads"}
+#: scenarios in which several settings of one plot are in flight at once and their loads land one by one, each drawing
+#: (G4): one draw per plot needs F5, which awaits the operator's decision
+PARTIAL_DRAWS = {"regular": {"one_plot_many_axes", "three_plots_in_turn", "reply_in_the_middle"},
+                 "large": {"three_plots_in_turn", "reply_in_the_middle"}}
 
 SCENARIOS = {
     "one_plot_many_axes": ((A,), scenario_one_plot_many_axes),
@@ -273,17 +275,66 @@ def _run(session, name, **kw):
 @pytest.mark.parametrize("name", list(SCENARIOS))
 def test_settle(session, name):
     """P1 to P3, P5 and P6 for every scenario; P4 for the large path (the regular path's P4 is its own test below)."""
-    _run(session, name, p4=session[6] == "large" and name in P4_LARGE_TODAY)
+    _run(session, name, p4=session[6] == "large" and name not in PARTIAL_DRAWS["large"])
 
 
 @pytest.mark.xfail(strict=True, reason="awaiting F5 decision")
 @pytest.mark.parametrize("name", ["one_plot_many_axes", "three_plots_in_turn", "reply_in_the_middle"])
-def test_regular_plot_draws_once(session, name):
-    """P4 on the regular path: one data draw per plot after the last change, as a direct load makes. Switching this to
-    'one draw per changed setting' is the other answer to the F5 decision."""
-    if session[6] != "regular":
-        pytest.skip("regular path only")
+def test_plot_draws_once(session, name):
+    """P4 where several settings of a plot are in flight: one data draw per plot after the last change, as a direct load
+    makes. Switching this to 'one draw per changed setting' is the other answer to the F5 decision."""
+    if name not in PARTIAL_DRAWS[session[6]]:
+        pytest.skip("holds without F5 on this path")
     run, steps = start(session, name)
     steps(run)
     trace = run.settle_check(p4=False, walk=False)
     run.check_p4(trace, run.direct_trace)
+
+
+HOLD_DRAWS = """() => { window.__annzarroLargeDrawsHeld = 0;
+  window.__annzarroHoldLargeDraw = new Promise((resolve) => { window.__azLetDraw = resolve; }); }"""
+NEXT_DRAW_HELD = """() => { const let_ = window.__azLetDraw;
+  window.__annzarroHoldLargeDraw = new Promise((resolve) => { window.__azLetDraw = resolve; }); let_(); }"""
+
+
+def _until_drawn_held(run, count):
+    """Let every held reply but a labels through until ``count`` large draws have read their series and wait at the
+    test's hook (``__annzarroHoldLargeDraw``)."""
+    page = run.page
+    for _ in range(300):
+        if page.evaluate("() => window.__annzarroLargeDrawsHeld || 0") >= count:
+            return
+        run.holder.release_matching(lambda u: "category_ranks" not in u)
+        page.wait_for_timeout(50)
+    raise AssertionError(f"{count} large draws never reached the hook")
+
+
+def test_a_replaced_large_draw_never_draws(session):
+    """G5/F3: a draw that settings changed under, while it reads the labels of its colour, is stopped when it is
+    replaced, not when its last reader leaves: it must not draw the old settings over (or besides) the newer draw."""
+    if session[6] != "large":
+        pytest.skip("large path only")
+    run = Settle(session, (A,))
+    run.direct_trace = R.direct(run.browser, final_link(run.root, run.data / FIRST, {A: ["pca0", "umap1", "many"]}, (A,)))
+    page, holder = run.page, run.holder
+    page.evaluate(HOLD_DRAWS)
+    run.change(A, "color", "many")
+    _until_drawn_held(run, 1)
+    page.evaluate(NEXT_DRAW_HELD)      # the first draw goes on, to its labels (held); the next one is held at its series
+    for _ in range(200):
+        if any("category_ranks" in u for _r, _s, u in holder.pending):
+            break
+        page.wait_for_timeout(50)
+    else:
+        raise AssertionError(f"the first draw never asked for its labels: {[R.norm(e['url']).split('/data/')[1][:90] for e in R.Trace.of(page).events if e['ev'] == 'req'][-8:]}")
+    run.change(A, "x", "pca0")
+    _until_drawn_held(run, 2)      # the second draw has replaced the first
+    page.evaluate("() => window.__az.mark('T')")
+    holder.release_matching(lambda u: "category_ranks" in u)      # the replaced draw's labels come in
+    page.evaluate("() => window.__azLetDraw()")
+    holder.drain()
+    R.idle(page)
+    trace = R.Trace.of(page)
+    run.check_p4(trace, run.direct_trace)
+    R.check_plot(page, run.data, FIRST, A, "pca0", "umap1", "many")
+    assert not run.errors, run.errors

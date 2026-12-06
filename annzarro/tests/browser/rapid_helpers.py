@@ -28,6 +28,8 @@ COLORS = {
     "leiden": {"type": "obs", "key": "leiden", "column": ""},
     "counts": {"type": "obs", "key": "total_counts", "column": ""},
     "none": {"type": "none", "key": "", "column": ""},
+    # more categories than a legend names one by one (utils/categories.js GROUP_COLOURS): its labels are a read of their own
+    "many": {"type": "obs", "key": "cluster", "column": ""},
 }
 
 
@@ -47,6 +49,13 @@ def prepare(data):
         g = zarr_compat.open_group(path, mode="r+")
         pca, shift = _values(name)
         zarr_compat.write_array(g["obsm"], "X_pca", pca)
+        many = g["obs"].create_group("cluster")
+        many.attrs.update({"ordered": False, "encoding-type": "categorical", "encoding-version": "0.2.0"})
+        zarr_compat.write_array(many, "categories", np.array([f"c{i:03d}" for i in range(100)]))
+        zarr_compat.write_array(many, "codes", (np.arange(N) % 100).astype("int8"))
+        many["categories"].attrs.update({"encoding-type": "string-array", "encoding-version": "0.2.0"})
+        many["codes"].attrs.update({"encoding-type": "array", "encoding-version": "0.2.0"})
+        g["obs"].attrs["column-order"] = list(g["obs"].attrs["column-order"]) + ["cluster"]
         g["obsm"]["X_pca"].attrs.update({"encoding-type": "array", "encoding-version": "0.2.0"})
         if shift:
             u = np.asarray(g["obsm"]["X_umap"][:])
@@ -292,6 +301,20 @@ class Holder:
         except Exception:      # noqa: BLE001
             pass
         return url
+
+    def release_matching(self, wanted):
+        """Let the held replies whose address ``wanted`` accepts through now; the others stay held."""
+        keep, let = [], []
+        for item in self.pending:
+            (let if wanted(item[2]) else keep).append(item)
+        self.pending = keep
+        self.page.evaluate("k => { window.__az.held = k; }", len(keep))
+        for route, response, _ in let:
+            try:
+                route.fulfill(response=response)
+            except Exception:      # noqa: BLE001
+                pass
+        return len(let)
 
     def release_oldest(self, n=1):
         """Let the ``n`` oldest held replies through now and keep holding the rest (and what is asked later)."""

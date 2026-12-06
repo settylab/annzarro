@@ -819,6 +819,10 @@ function createLargePlot3dFull(plotContainer, settings, data, container = null, 
   const sig = sigNow || drawSignature(settings).sig;
   let entry = _inflight.get(plotContainer);
   if (!entry || entry.sig !== sig) {
+    // A draw of other settings can never be joined again (the grace period below is for a caller that comes back to the
+    // same settings): it stops now, and what both draws read (an axis that did not change) stays through the data
+    // manager's own count of who wants a request.
+    if (entry) entry.controller.abort(new DOMException('Plot creation aborted', 'AbortError'));
     const controller = new AbortController();
     entry = { sig, controller, waiters: 0, promise: null };
     const mine = entry;
@@ -856,13 +860,11 @@ function createLargePlot3dFull(plotContainer, settings, data, container = null, 
 }
 
 async function _drawLargePlot(plotContainer, settings, data, container, id, signal, isCurrent = () => true) {
+  // A draw for settings that were changed again while it read is not drawn, whatever order the replies came in: a draw
+  // that was replaced is aborted at once (createLargePlot3dFull), and every check below asks both, the signal and whether
+  // this draw is still the plot's draw.
   const stopped = () => {
-    if (signal.aborted) throw new DOMException('Plot creation aborted', 'AbortError');
-  };
-  // A draw for settings that were changed again while it read is not drawn, whatever order the replies came in: its
-  // signal is only aborted after a grace period (JOIN_GRACE_MS), and a late reply of the older settings would draw over the newer.
-  const superseded = () => {
-    if (!isCurrent()) throw new DOMException('Plot creation superseded', 'AbortError');
+    if (signal.aborted || !isCurrent()) throw new DOMException('Plot creation aborted', 'AbortError');
   };
   const t0 = performance.now();
   sweepStaleRecords(plotContainer);
@@ -912,7 +914,6 @@ async function _drawLargePlot(plotContainer, settings, data, container, id, sign
     await window.__annzarroHoldLargeDraw;
   }
   stopped();
-  superseded();
   if (DataManager.getDatasetGeneration() !== generation) {
     throw new DOMException('Plot data is from a previous dataset', 'AbortError');
   }
@@ -1120,6 +1121,7 @@ async function _drawLargePlot(plotContainer, settings, data, container, id, sign
     pts = { X, Y, Z, R };
     filtered = n - kept;
     const colors = await sampleColorscale(settings.colorScale, settings.colorReversed, COLOR_BINS);
+    stopped();
     traces.push(...points(start[0], start[1], 'no value', NA_COLOR));
     order.forEach((bin, r) => {
       traces.push(...points(start[r + 1], start[r + 2], `bin ${bin}`, colors[bin]));
@@ -1192,6 +1194,7 @@ async function _drawLargePlot(plotContainer, settings, data, container, id, sign
   // for good (1.93 -> 3.46 GB of JS heap at 95.6M points after a recolour,
   // a crashed tab at 150M). The view is kept in the settings, not the graph.
   if (plotContainer._fullLayout) releasePlot(plotContainer);
+  stopped();
   clearForDraw(plotContainer);
   // the colour controls for this colour before the draw (the categorical ones are taller than the numeric ones): shown after it,
   // they shrank the plot, and the resize drew every point again (seconds of GPU work at tens of millions of points)
@@ -1242,6 +1245,7 @@ async function _drawLargePlot(plotContainer, settings, data, container, id, sign
   }
   plotContainer.__azLarge3d = undefined;
   plotContainer.__large3dLook = null;
+  stopped();
   const job = { cancelled: false };
   plotContainer.__indexBuild = job;
   // the index build belongs to this draw's load scope: when the load is aborted
