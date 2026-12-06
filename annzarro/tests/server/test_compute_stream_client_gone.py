@@ -90,3 +90,60 @@ def test_the_kill_switch_gives_the_job_no_probe(tmp_path):
         assert job.watch is None and job.wanted() is False
     finally:
         server_side.close()
+
+
+# -- a claim that connected requests wait for is not abandoned under them -----------------------------------------------
+
+def _claim():
+    from annzarro.core import group_cache as gc
+    cache = gc.GroupCache(budget=lambda: 1 << 30)
+    key = gc.Key("d", "fp", "k", 10)
+    claim = cache.begin(key, prompt=True)
+    assert isinstance(claim, gc.Claim)
+    return cache, key, claim
+
+
+def test_a_claim_is_awaited_while_a_connected_or_unprobed_request_waits_for_it():
+    cache, key, claim = _claim()
+    assert claim.awaited() is False                           # nobody waits
+    gone, there = [True], [False]
+    detach_gone = cache.begin(key, prompt=True).attach(cancel.Watch(lambda: gone[0]))
+    assert claim.awaited() is False                           # the only waiter has left
+    detach_there = cache.begin(key, prompt=True).attach(cancel.Watch(lambda: there[0]))
+    assert claim.awaited() is True
+    detach_there()
+    detach_unprobed = cache.begin(key, prompt=True).attach(None)
+    assert claim.awaited() is True                            # a waiter that cannot be probed counts as connected
+    detach_unprobed()
+    detach_gone()
+    assert claim.awaited() is False
+    detach_there()                                            # detaching twice is harmless
+
+
+def test_a_filled_claim_is_awaited_by_nobody():
+    cache, key, claim = _claim()
+    cache.begin(key, prompt=True).attach(cancel.Watch(lambda: False))
+    assert claim.awaited() is True
+    claim.abandon()
+    assert claim.awaited() is False
+
+
+def test_a_job_whose_client_left_goes_on_for_a_connected_waiter_and_ends_once_none_remains():
+    cache, key, claim = _claim()
+    job = _running_heavy_job()
+    job.watch = cancel.Watch(lambda: True)                    # this job's client has gone
+    job.depended_on = claim.awaited
+    waiter_there = [True]
+    cache.begin(key, prompt=True).attach(cancel.Watch(lambda: not waiter_there[0]))
+    assert job.wanted() is False                              # a connected request waits for its grouping: read on
+    waiter_there[0] = False
+    with pytest.raises(ScoreCancelled):
+        job.wanted()                                          # the last waiter left too
+
+
+def test_a_waiter_whose_own_client_left_stops_waiting():
+    cache, key, claim = _claim()
+    waiter = _running_heavy_job()
+    waiter.watch = cancel.Watch(lambda: True)                 # nothing depends on a waiter
+    with pytest.raises(ScoreCancelled):
+        waiter.wanted()

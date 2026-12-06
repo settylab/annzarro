@@ -98,3 +98,47 @@ def test_client_gone_passes_the_broad_handlers_that_would_hide_or_report_it(monk
             cancel.checkpoint("columns")
         except Exception:                      # noqa: BLE001 - this is what a reader does
             pytest.fail("a broad handler swallowed ClientGone")
+
+
+def test_no_handler_in_the_server_swallows_a_baseexception():
+    """ClientGone is a BaseException: the only handlers that may catch one are those that re-raise it (cleanup), or sit
+    inside a handler that does (best-effort cleanup while unwinding). Audited by hand once; this pins it."""
+    import ast
+    import pathlib
+
+    import annzarro
+
+    def names(node):
+        if node is None:
+            return {"BaseException"}                       # a bare ``except:``
+        return {n.id for n in ast.walk(node) if isinstance(n, ast.Name)}
+
+    def reraises(handler):
+        return any(isinstance(n, ast.Raise) for n in ast.walk(handler))
+
+    bad = []
+    root = pathlib.Path(annzarro.__file__).parent
+    for path in sorted(root.rglob("*.py")):
+        if "tests" in path.relative_to(root).parts:
+            continue
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        parents = {}
+        for parent in ast.walk(tree):
+            for child in ast.iter_child_nodes(parent):
+                parents[child] = parent
+
+        def inside_reraising_handler(node):
+            while node in parents:
+                node = parents[node]
+                if isinstance(node, ast.ExceptHandler) and "BaseException" in names(node.type) and reraises(node):
+                    return True
+            return False
+        for node in ast.walk(tree):
+            if isinstance(node, ast.ExceptHandler) and "BaseException" in names(node.type):
+                if not (reraises(node) or inside_reraising_handler(node)):
+                    bad.append(f"{path.relative_to(root)}:{node.lineno}")
+            elif isinstance(node, ast.Call) and getattr(node.func, "attr", "") == "suppress" \
+                    and "BaseException" in {n.id for a in node.args for n in ast.walk(a) if isinstance(n, ast.Name)}:
+                if not inside_reraising_handler(node):
+                    bad.append(f"{path.relative_to(root)}:{node.lineno} (suppress)")
+    assert bad == [], f"these would swallow ClientGone: {bad}"

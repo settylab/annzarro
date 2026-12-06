@@ -278,9 +278,13 @@ class _Job:
                 return found.result, None
             if isinstance(found, group_cache.Claim):
                 return None, found
-            while not found.wait(_PENDING_POLL_S):
-                if job.wanted():                       # the resolver may be the job this one would wait behind
-                    job.wait()
+            detach = found.attach(job.watch)           # the resolver is told a request that is connected waits for it
+            try:
+                while not found.wait(_PENDING_POLL_S):
+                    if job.wanted():                   # the resolver may be the job this one would wait behind
+                        job.wait()
+            finally:
+                detach()
 
     def frames(self, job):
         """The bytes of the stream, given the job the lane gave (the pause of the engine)."""
@@ -300,6 +304,8 @@ class _Job:
                 if not self.grid:
                     cached, claim = (self.cached, None) if self.cached is not None else self._lookup(job)
                     start["codes"] = "miss" if cached is None else "hit"
+                    if claim is not None:
+                        job.depended_on = claim.awaited       # others wait for it until the grouping is filled
                     if cached is not None:
                         total = self.plan.work.entries            # the grouping's own entries are not read
                 yield _frame({**start, "lane": self.lane, "entries_total": total, "queue": job.queue(), **extra})
@@ -446,6 +452,8 @@ class _GenesJob(_Job):
                 cached = None
                 if grouped:
                     cached, claim = (self.cached, None) if self.cached is not None else self._lookup(job)
+                    if claim is not None:
+                        job.depended_on = claim.awaited       # others wait for it until the grouping is filled
                 yield _frame({"type": "start", **({"codes": "miss" if cached is None else "hit"} if grouped else {}),
                               "lane": self.lane, "entries_total": self.entries, "queue": job.queue(),
                               **({} if tried is None else tried.fields())})

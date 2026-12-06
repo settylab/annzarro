@@ -371,6 +371,7 @@ class Job:
         self.wait_s = 0.0                # how long the reservation may wait to grow back
         self.excused_s = 0.0             # time queued behind its own requester alone, outside the queue's limit
         self.watch: Optional[cancel.Watch] = None   # the client's probe, when the server can tell it has gone
+        self.depended_on: Optional[Callable[[], bool]] = None   # true while a connected request waits for this job's work
 
     @property
     def running(self) -> bool:
@@ -389,7 +390,9 @@ class Job:
 
     def wanted(self) -> bool:
         # asked before each read batch: a job whose client has gone ends here, whether or not a frame is due
-        if self.watch is not None and self.watch.gone():
+        # unless a request that is still connected waits for what this job resolves (cell_groups' claim): that one
+        # keeps the job going until its part is filled, then the job ends at its next batch
+        if self.watch is not None and self.watch.gone() and not (self.depended_on is not None and self.depended_on()):
             raise ScoreCancelled()
         return self._lanes.wanted(self)
 

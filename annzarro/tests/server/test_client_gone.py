@@ -403,3 +403,56 @@ def test_only_data_reads_are_probed(tmp_path, store, pair):
     assert client.get("/api/v1/_elsewhere", **env).get_json() == {"gone": False}
     assert client.post("/api/v1/data/_here", **env).get_json() == {"gone": False}
     assert client.get("/api/v1/data/_here", **env).status_code == 499
+
+
+# -- the per-request reads beside the data routes: a dataset's info and its uns -------------------------------------------
+
+@pytest.fixture
+def rich(tmp_path):
+    from annzarro.tests.server.rich_store import make_rich_store
+    (tmp_path / "data").mkdir(exist_ok=True)
+    path = make_rich_store(tmp_path / "data" / "rich.zarr")
+    zarr_reader.clear_cache()
+    yield path
+    zarr_reader.clear_cache()
+
+
+URLS = ["/api/v1/datasets/rich.zarr/info",
+        "/api/v1/datasets/rich.zarr/uns/structure",
+        "/api/v1/datasets/rich.zarr/uns/title",
+        "/api/v1/datasets/uns/title?dataset_path=rich.zarr"]
+
+
+@pytest.mark.parametrize("url", URLS)
+def test_info_and_uns_a_request_whose_client_left_never_opens_the_store(tmp_path, rich, monkeypatch, pair, url):
+    opened = []
+    real = ZarrReader._get_root
+    monkeypatch.setattr(ZarrReader, "_get_root", lambda self, *a, **k: opened.append(1) or real(self, *a, **k))
+    server_side, client_side = pair
+    client_side.close()
+    resp = _app(tmp_path).test_client().get(url, environ_overrides={"gunicorn.socket": server_side})
+    assert resp.status_code == 499 and opened == []
+
+
+@pytest.mark.parametrize("url", URLS)
+def test_info_and_uns_a_live_client_is_answered_and_the_kill_switch_changes_nothing_for_it(tmp_path, rich, pair, url):
+    server_side, client_side = pair
+    client_side.sendall(b"GET /next HTTP/1.1\r\n\r\n")     # keep-alive, the next request already sent
+    for config in ({}, {"abandon_on_disconnect": False}):
+        resp = _app(tmp_path, **config).test_client().get(url, environ_overrides={"gunicorn.socket": server_side})
+        assert resp.status_code == 200, resp.get_data(as_text=True)
+
+
+@pytest.mark.parametrize("url", URLS)
+def test_info_and_uns_the_kill_switch_restores_the_old_behaviour(tmp_path, rich, pair, url):
+    server_side, client_side = pair
+    client_side.close()
+    resp = _app(tmp_path, abandon_on_disconnect=False).test_client().get(
+        url, environ_overrides={"gunicorn.socket": server_side})
+    assert resp.status_code == 200
+
+
+@pytest.mark.parametrize("url", ["/api/v1/datasets/info", "/api/v1/datasets/details", "/api/v1/datasets/rich.zarr",
+                                 "/api/v1/datasets/lookup", "/api/v1/health"])
+def test_other_routes_are_not_probed(url):
+    assert not client_gone._DATA_PATH.search(url)

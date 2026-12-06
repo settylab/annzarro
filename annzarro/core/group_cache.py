@@ -97,11 +97,20 @@ class Pending:
     """A lookup that found the grouping being resolved by another request: ``wait(timeout)`` is true once that
     claim has ended (look up again then)."""
 
-    def __init__(self, event: threading.Event):
+    def __init__(self, event: threading.Event, claim: Optional["Claim"] = None):
         self._event = event
+        self._claim = claim
 
     def wait(self, timeout: Optional[float] = None) -> bool:
         return self._event.wait(timeout)
+
+    def attach(self, watch) -> Callable[[], None]:
+        """Tell the claim this request waits for it, with the probe of its client (``cancel.Watch``, or None when the
+        server cannot tell); returns the call that says it waits no more. A claim that is resolved for somebody who is
+        still connected is not abandoned when its own client leaves (``Claim.awaited``)."""
+        if self._claim is None:
+            return lambda: None
+        return self._claim._attach(watch)
 
 
 class Claim:
@@ -111,6 +120,28 @@ class Claim:
     def __init__(self, cache: "GroupCache", key: Key, asked: FrozenSet[int], prompt: bool):
         self._cache, self.key, self.asked, self.prompt = cache, key, asked, prompt
         self.event = threading.Event()
+        self._waiters: List[list] = []                  # [watch or None] of each request waiting for this claim
+        self._waiters_lock = threading.Lock()
+
+    def _attach(self, watch) -> Callable[[], None]:
+        entry = [watch]
+        with self._waiters_lock:
+            self._waiters.append(entry)
+
+        def detach() -> None:
+            with self._waiters_lock:
+                if entry in self._waiters:
+                    self._waiters.remove(entry)
+        return detach
+
+    def awaited(self) -> bool:
+        """Whether a request that is still connected waits for this claim to be filled. A waiter whose client cannot be
+        probed counts as connected: no false cancellation."""
+        if self.event.is_set():
+            return False
+        with self._waiters_lock:
+            waiters = list(self._waiters)
+        return any(w[0] is None or not w[0].gone() for w in waiters)
 
     def fill(self, result: GroupingResult) -> bool:
         """Keep ``result`` (when it can be kept) and end the claim; whether it was kept."""
@@ -221,7 +252,7 @@ class GroupCache:
             for claim in self._claims.get(key, ()):
                 if claim.prompt and asked <= claim.asked:
                     self.stats["waits"] += 1
-                    return Pending(claim.event)
+                    return Pending(claim.event, claim)
             self.stats["misses"] += 1
             claim = Claim(self, key, asked, bool(prompt))
             self._claims.setdefault(key, []).append(claim)

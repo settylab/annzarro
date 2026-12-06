@@ -12,7 +12,7 @@ from what the server under it offers, and nothing else:
   request from a client that is still there; no data is "alive"; a TLS socket cannot peek, so it is
   never probed. A probe that cannot tell leaves the request unprobed: no false cancellation.
 
-Only ``GET`` requests under ``/api/<version>/data/`` are probed. Everything else keeps today's
+Only ``GET`` requests under ``/api/<version>/data/``, a dataset's ``info`` and its ``uns`` routes are probed. Everything else keeps today's
 behaviour, so no work shared between requests (computed streams, caches) can be abandoned under
 another request that waits for it.
 
@@ -31,7 +31,9 @@ logger = logging.getLogger(__name__)
 #: nginx's "client closed request"; the browser never sees it
 STATUS_CLIENT_CLOSED = 499
 
-_DATA_PATH = re.compile(r"/api/v\d+/data/")
+# The data routes, and the per-request GET reads beside them: a dataset's info and its uns (structure and values).
+# Their work belongs to the one request; nothing is shared or cached under another request's wait.
+_DATA_PATH = re.compile(r"/api/v\d+/(?:data/|datasets/[^?]+/info$|datasets/(?:[^?]+/)?uns(?:/|$))")
 _PEEK = socket.MSG_PEEK | getattr(socket, "MSG_DONTWAIT", 0)
 
 
