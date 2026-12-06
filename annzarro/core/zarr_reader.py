@@ -3306,8 +3306,11 @@ class ZarrReader(CacheSettings):
             numpy.ndarray: The requested data
         """
         parts = path.strip('/').split('/')
-        
-        # Handle invalid paths
+
+        if parts == ['X']:                  # the one path of a single part, as documented above
+            return self.get_X(dataset_path=dataset_path, row_indices=indices, col_indices=col_indices)
+
+        # Handle invalid paths (the route answers 400 bad_path before it gets here)
         if len(parts) < 2:
             logger.error(f"Invalid path format: {path}. Expected format like 'varm/key' or 'varm/key/column'")
             return np.array([])

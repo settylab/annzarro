@@ -553,6 +553,34 @@ def _check_request(dataset_path, reader, slot, key=None, rows=None, cols=None, c
                     f"{name} index {bad[0]} is out of range: this axis has {length} entries (0-{length - 1}).")
 
 
+def _key_refusal(dataset_path, slot, key):
+    """The 404 ``key_not_found`` response for a slot key the dataset does not have, else None. For routes that read
+    through the zarr reader directly, whose own answer to a missing key is an empty reply."""
+    try:
+        _check_request(dataset_path, get_reader(dataset_path), slot, key=key)
+    except DataRequestError as exc:
+        return _data_request_error_response(exc)
+    except Exception:                      # the route's own handling names an unreadable dataset
+        return None
+    return None
+
+
+#: The first part of a ``by_path`` path, and the slot whose keys it names.
+_BY_PATH_SLOTS = {"layers": "layers", "obsm": "obsm", "varm": "varm", "obsp": "obsp", "varp": "varp"}
+
+
+def _by_path_refusal(dataset_path, data_path):
+    """400 ``bad_path`` for a path the route cannot read, 404 ``key_not_found`` for a key the dataset does not have."""
+    parts = data_path.strip("/").split("/")
+    if parts == ["X"]:
+        return None
+    if len(parts) < 2 or parts[0] not in _BY_PATH_SLOTS or not all(parts):
+        return _data_request_error_response(DataRequestError(
+            400, "bad_path", f"'{data_path}' is not a path this route reads: use X, or layers/<key>, obsm/<key>, "
+                             "varm/<key>, obsp/<key>, varp/<key> (obsm and varm may add /<column>)."))
+    return _key_refusal(dataset_path, _BY_PATH_SLOTS[parts[0]], parts[1])
+
+
 def _reader_for(dataset_path, dataset_rows=False, subset_raw=None):
     """The reader for a cell-axis request: the dataset, or with a ``subset``
     parameter the subset of its cells (core/subset.py).
@@ -1956,7 +1984,10 @@ def register_data_routes(app, api_version):
         
         if not obsm_key:
             return jsonify({"error": "key parameter is required"}), 400
-        
+
+        refusal = _key_refusal(dataset_path, "obsm", obsm_key)
+        if refusal is not None:
+            return refusal
         try:
             # Use direct zarr access for stateless operation
             columns = zarr_reader.get_obsm_dataframe_columns(obsm_key, dataset_path=dataset_path)
@@ -1998,7 +2029,10 @@ def register_data_routes(app, api_version):
         
         if not varm_key:
             return jsonify({"error": "key parameter is required"}), 400
-        
+
+        refusal = _key_refusal(dataset_path, "varm", varm_key)
+        if refusal is not None:
+            return refusal
         try:
             # Use direct zarr access for stateless operation
             columns = zarr_reader.get_varm_dataframe_columns(varm_key, dataset_path=dataset_path)
@@ -2054,7 +2088,7 @@ def register_data_routes(app, api_version):
         row_indices = _parse_indices(rows)
         col_indices = _parse_indices(cols)
         
-        refusal = _path_too_large(dataset_path, data_path, row_indices, col_indices)
+        refusal = _by_path_refusal(dataset_path, data_path) or _path_too_large(dataset_path, data_path, row_indices, col_indices)
         if refusal is not None:
             return refusal
 
