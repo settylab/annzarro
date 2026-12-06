@@ -100,13 +100,18 @@ def table_length(group) -> Optional[int]:
 
 
 def columns_of(group, names: List[str]) -> List[str]:
-    """``expand`` for a group whose own index gives the length (the index itself is never expanded)."""
+    """``expand`` for a group whose own index gives the length (the index itself is never expanded).
+
+    The member a table names as its index in the ``_index`` attribute is not a column: only the pseudo-column
+    ``_index`` (the names, kept for old callers) is listed, as for a table whose index member is called ``_index``."""
     names = [n for n in names if n != LEGACY_CATEGORIES]     # categories of anndata 0.7, not a column
+    attr = group.attrs.get("_index") if hasattr(group, "attrs") else None
+    index = attr.decode("utf-8") if isinstance(attr, bytes) else (attr or "_index")
+    if index != "_index":
+        names = [n for n in names if n != index]
     length = table_length(group)
     if not length:
         return list(names)
-    attr = group.attrs.get("_index") if hasattr(group, "attrs") else None
-    index = attr.decode("utf-8") if isinstance(attr, bytes) else (attr or "_index")
     return expand(group, list(names), length, skip=(index,))
 
 

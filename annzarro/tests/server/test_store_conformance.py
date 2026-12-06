@@ -41,9 +41,6 @@ KNOWN = {
     (r"datasets_path|datasets_info_path", H5AD): ARCH_2_7 + "; answers 400 unsupported_type 'Path is not a directory or zarr file'",
     (r"uns_structure|uns_values_by_path|uns_values_by_query", H5AD): ARCH_2_7 + "; 400 unsupported_type or 500",
     (r"paginated_X|statistics_X|statistics_obsm", H5AD): ARCH_2_7 + "; 500 'Path is not a directory or zarr file'",
-    (r"structure_columns", r"idx_named"): "/data/dataset_structure lists the obs index named by the _index attribute (here "
-                                          "cell_id) among the columns, where every other store lists only the columns "
-                                          "(the index is _index). Found by this corpus; no issue yet",
 }
 
 
