@@ -8,6 +8,9 @@ with the release after it. Older releases are listed on
 
 ## Unreleased
 
+### Fixed
+- **Back right after a quick change no longer lands one view too early.** When Back was pressed while the page was still writing the address for the change before the last one (a busy computer makes that take longer), the half-written view was dropped and Back showed an older one. It is now written first, and Back shows the view just before your last change.
+
 ## 0.8.3 (2026-12-05)
 
 ### Added
