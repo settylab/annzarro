@@ -43,7 +43,7 @@ from typing import Callable, Dict, Iterable, Iterator, Optional
 import numpy as np
 from flask import Response, jsonify, request
 
-from ...core import cost_limits, read_guard
+from ...core import cancel, cost_limits, read_guard
 from ...core.gene_score import ScoreCancelled
 
 #: Bytes of a binary block written at once, so a closed connection is noticed between writes.
@@ -370,6 +370,7 @@ class Job:
         self.keep_bytes = keep_bytes     # what the reservation shrinks to while the job has given way
         self.wait_s = 0.0                # how long the reservation may wait to grow back
         self.excused_s = 0.0             # time queued behind its own requester alone, outside the queue's limit
+        self.watch: Optional[cancel.Watch] = None   # the client's probe, when the server can tell it has gone
 
     @property
     def running(self) -> bool:
@@ -387,6 +388,9 @@ class Job:
         return self._lanes.queue_of(self)
 
     def wanted(self) -> bool:
+        # asked before each read batch: a job whose client has gone ends here, whether or not a frame is due
+        if self.watch is not None and self.watch.gone():
+            raise ScoreCancelled()
         return self._lanes.wanted(self)
 
     def wait(self) -> None:
@@ -685,6 +689,17 @@ def progress_fields(job: Job, entries_done: int, entries_total: int) -> dict:
             "running_s": round(job.running_s(), 3), "queue": job.queue()}
 
 
+def client_watch() -> Optional[cancel.Watch]:
+    """The probe of this request's client (client_gone.py), kept by the job for as long as its stream runs: the
+    request's own probe is cleared when the view returns, and the stream is read after that."""
+    from flask import current_app, has_request_context
+    from .. import client_gone
+    if not has_request_context() or not client_gone.enabled(current_app.config):   # a job run outside a request
+        return None
+    ask = client_gone.probe_of(request.environ)
+    return None if ask is None else cancel.Watch(ask)
+
+
 def respond(lane: str, *, nbytes: int, keep_bytes: int, what: str, wait_s: float,
             admit: Callable[[], Callable[[], None]], work: Callable[[Job], Iterator[bytes]],
             queued_frame: Callable[[Job], dict], mimetype: str, headers: Optional[Dict[str, str]] = None,
@@ -708,6 +723,7 @@ def respond(lane: str, *, nbytes: int, keep_bytes: int, what: str, wait_s: float
     ledger = LEDGER if ledger is None else ledger
     job = lanes.enter(lane, nbytes, keep_bytes, nbytes if admit_bytes is None else admit_bytes,
                       read_guard.current_requester())
+    job.watch = client_watch()
     releases = [job.leave] if on_release is None else [on_release, job.leave]
     released = []
 

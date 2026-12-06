@@ -36,41 +36,44 @@ class ClientGone(BaseException):
         self.stage = stage
 
 
-class _Probe:
-    __slots__ = ("ask", "next_at", "gone")
+class Watch:
+    """A probe with its rate limit and its memory: ``gone()`` asks at most every PROBE_INTERVAL_S and stays True
+    once it has been. A probe that raises means "not gone"."""
+
+    __slots__ = ("ask", "next_at", "_gone")
 
     def __init__(self, ask: Callable[[], bool]):
         self.ask = ask
         self.next_at = 0.0
-        self.gone = False
+        self._gone = False
+
+    def gone(self) -> bool:
+        if self._gone:
+            return True
+        now = time.monotonic()
+        if now < self.next_at:
+            return False
+        self.next_at = now + PROBE_INTERVAL_S
+        try:
+            self._gone = bool(self.ask())
+        except Exception:
+            self._gone = False
+        return self._gone
 
 
-_probe: ContextVar[Optional[_Probe]] = ContextVar("annzarro_client_probe", default=None)
+_probe: ContextVar[Optional[Watch]] = ContextVar("annzarro_client_probe", default=None)
 
 
 def set_probe(ask: Optional[Callable[[], bool]]) -> None:
     """Start (or, with None, clear) this thread's probe. The server sets it at the start of every request
     and clears it at the end, since gthread workers reuse their threads."""
-    _probe.set(None if ask is None else _Probe(ask))
+    _probe.set(None if ask is None else Watch(ask))
 
 
 def gone() -> bool:
-    """True once the client of this request has left. False without a probe. Asks the probe at most every
-    PROBE_INTERVAL_S, and stays True once it has been; a probe that raises means "not gone"."""
-    state = _probe.get()
-    if state is None:
-        return False
-    if state.gone:
-        return True
-    now = time.monotonic()
-    if now < state.next_at:
-        return False
-    state.next_at = now + PROBE_INTERVAL_S
-    try:
-        state.gone = bool(state.ask())
-    except Exception:
-        state.gone = False
-    return state.gone
+    """True once the client of this request has left. False without a probe."""
+    watch = _probe.get()
+    return watch is not None and watch.gone()
 
 
 def checkpoint(stage: str) -> None:
