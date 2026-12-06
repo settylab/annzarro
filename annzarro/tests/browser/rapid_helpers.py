@@ -78,6 +78,140 @@ COUNT = """(() => {
 })()"""
 
 
+#: the replies of a panel's own series: what a plot reads once it knows the dataset (structure, names, cells and genes pass)
+SERIES = ("/data/obs", "/data/var", "/data/obsm/", "/data/layer/", "/data/X", "/data/obsp/", "/data/uns/")
+
+TRACE = """(() => {
+  const az = (window.__az = window.__az || {});
+  az.log = []; az.seq = 0;
+  az.mark = (name) => az.log.push({ ev: 'mark', name });
+  const real = window.fetch;
+  window.fetch = function (...args) {
+    const url = String((args[0] && args[0].url) || args[0]);
+    if (!url.includes('/api/v1/data/') || url.includes('/data/fingerprint')) return real.apply(this, args);
+    const id = ++az.seq;
+    az.log.push({ ev: 'req', id, url });
+    return real.apply(this, args).then((res) => {
+      az.log.push({ ev: 'res', id, status: res.status });
+      for (const m of ['arrayBuffer', 'text', 'json']) {
+        const orig = res[m].bind(res);
+        res[m] = function () { az.log.push({ ev: 'body', id }); return orig(); };
+      }
+      return res;
+    }, (err) => {
+      az.log.push({ ev: err && err.name === 'AbortError' ? 'abort' : 'fail', id });
+      throw err;
+    });
+  };
+  const DATA = ['x', 'y', 'z', 'marker.color', 'customdata', 'text'];
+  const series = (u) => Object.keys(u || {}).some((k) => DATA.includes(k) && Array.isArray(u[k])
+    && u[k].some((v) => Array.isArray(v) || ArrayBuffer.isView(v)));
+  const tile = (gd) => { const el = typeof gd === 'string' ? document.getElementById(gd) : gd;
+    const t = el && el.closest && el.closest('.tile'); return t ? t.dataset.tileId : null; };
+  const wrap = (P) => {
+    for (const name of ['newPlot', 'react', 'restyle', 'relayout', 'update', 'addTraces', 'deleteTraces']) {
+      const orig = P[name];
+      if (typeof orig !== 'function') continue;
+      const fn = function (gd, a, b) {
+        const kind = (name === 'newPlot' || name === 'react') ? 'full'
+          : ((name === 'restyle' && series(a)) || (name === 'update' && series(a))) ? 'data' : 'style';
+        az.log.push({ ev: 'draw', tile: tile(gd), kind, call: name });
+        return orig.apply(this, arguments);
+      };
+      try { P[name] = fn; } catch (e) { Object.defineProperty(P, name, { value: fn, configurable: true, writable: true }); }
+    }
+  };
+  let held;
+  Object.defineProperty(window, 'Plotly', { configurable: true, get() { return held; },
+    set(v) { held = v; if (v && !v.__azTraced) { try { wrap(v); v.__azTraced = true; } catch (e) { az.log.push({ ev: 'traceerror', msg: String(e) }); } } } });
+})()"""
+
+
+def norm(url):
+    """A request address as path plus sorted query (what two runs of the page compare)."""
+    import urllib.parse
+    u = urllib.parse.urlsplit(url)
+    return u.path + "?" + "&".join(sorted(u.query.split("&"))) if u.query else u.path
+
+
+def tokens(url):
+    """What a data request reads, one token per resource and column: the first load asks for ``cols=0,1`` of a matrix
+    in one request where a later axis change asks for ``column_name=1``, so two runs are compared by what they read."""
+    import urllib.parse
+    u = urllib.parse.urlsplit(url)
+    q = urllib.parse.parse_qs(u.query)
+    cols = []
+    for key in ("cols", "column_name", "columns"):
+        for v in q.get(key, []):
+            cols += v.split(",")
+    if not cols:
+        return {norm(url)}
+    return {f"{u.path}|{c}" for c in cols}
+
+
+class Needs:
+    """The requests of a direct load of the final view (``Trace`` of it), as a test of 'does the final view need this'."""
+
+    def __init__(self, trace):
+        self.urls = set(trace.urls("res"))
+        self.tokens = set().union(*(tokens(u) for u in self.urls)) if self.urls else set()
+
+    def __contains__(self, url):
+        return url in self.urls or bool(tokens(url) & self.tokens)
+
+
+class Trace:
+    """The events of ``TRACE`` as the test reads them: requests, their ends, decoded bodies, Plotly draws and marks."""
+
+    def __init__(self, events):
+        self.events = list(events)
+
+    @classmethod
+    def of(cls, page):
+        return cls(page.evaluate("() => window.__az.log"))
+
+    def after(self, mark):
+        """The events after the last ``mark`` of that name."""
+        at = max(i for i, e in enumerate(self.events) if e["ev"] == "mark" and e["name"] == mark)
+        return Trace(self.events[at + 1:])
+
+    def before(self, mark):
+        at = max(i for i, e in enumerate(self.events) if e["ev"] == "mark" and e["name"] == mark)
+        return Trace(self.events[:at])
+
+    def requests(self):
+        return {e["id"]: norm(e["url"]) for e in self.events if e["ev"] == "req"}
+
+    def ended(self, how):
+        return {e["id"] for e in self.events if e["ev"] == how}
+
+    def urls(self, ev):
+        """The addresses (normalised) of the requests that ended with ``ev`` (``req`` for every request started), in order."""
+        req = self.requests()
+        if ev == "req":
+            return [req[e["id"]] for e in self.events if e["ev"] == "req"]
+        return [req[e["id"]] for e in self.events if e["ev"] == ev and e["id"] in req]
+
+    def draws(self, tile, kinds=("full", "data")):
+        return [e for e in self.events if e["ev"] == "draw" and e["tile"] == tile and e["kind"] in kinds]
+
+
+def direct(browser, url, viewport=None):
+    """Open ``url`` in a fresh context with the trace and nothing held, wait until idle, return its ``Trace``."""
+    page = browser.new_context(viewport=viewport or {"width": 1600, "height": 1000}).new_page()
+    try:
+        page.add_init_script(COUNT)
+        page.add_init_script(TRACE)
+        page.goto(url)
+        page.wait_for_selector(".tile[data-tile-id] .js-plotly-plot", timeout=60000)
+        idle(page)
+        page.wait_for_timeout(600)      # nothing late (a grace period, a second draw) is still on its way
+        idle(page)
+        return Trace.of(page)
+    finally:
+        page.context.close()
+
+
 class Holder:
     """Holds every data reply until the test lets it through, in the order the test chooses.
 
@@ -86,17 +220,22 @@ class Holder:
     (``COUNT``), so ``settle`` can wait until every one of them is held.
     """
 
-    def __init__(self, page):
+    def __init__(self, page, series_only=False, trace=False):
         self.page = page
+        self.series_only = series_only
         self.pending = []      # (route, response, url) in the order asked
         self.log = []
         self.passing = True
         page.add_init_script(COUNT)
+        if trace:
+            page.add_init_script(TRACE)
         page.route("**/api/v1/data/**", self._handler)
 
     def _handler(self, route):
         # the dataset browser reads fingerprints to list its rows: never held
         if self.passing or "/data/fingerprint" in route.request.url:
+            return route.continue_()
+        if self.series_only and not any(k in route.request.url for k in SERIES):
             return route.continue_()
         url = route.request.url
         try:
@@ -143,6 +282,16 @@ class Holder:
                 "(a) => (window.annzarro.getDataset().status === 'open') || window.__az.arrived > a", arg=arrived, timeout=deadline)
             if self.page.evaluate("() => window.annzarro.getDataset().status === 'open'"):
                 return
+
+    def release_at(self, index):
+        """Let the held reply at ``index`` of the held ones through; the others stay held."""
+        route, response, url = self.pending.pop(index)
+        self.page.evaluate("k => { window.__az.held = k; }", len(self.pending))
+        try:
+            route.fulfill(response=response)
+        except Exception:      # noqa: BLE001
+            pass
+        return url
 
     def release_oldest(self, n=1):
         """Let the ``n`` oldest held replies through now and keep holding the rest (and what is asked later)."""
