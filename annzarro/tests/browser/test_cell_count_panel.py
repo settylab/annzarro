@@ -109,8 +109,20 @@ def _url(served, open_ids, configs):
     return f"{root}/?dataset_path={urllib.parse.quote(store, safe='/')}#view={enc}"
 
 
+def _goto_fresh(page, url):
+    """Open `url` and wait until the page showing it is a NEW document. A second link to the same dataset changes only the
+    fragment, which the app answers with a reload a tick later (the Navigation API handler in main.js): what the old
+    page shows is not the link's state, so mark the old document and wait for the mark to be gone."""
+    reopened = page.url.split("#")[0] == url.split("#")[0] and page.url != url
+    if reopened:
+        page.evaluate("() => { window.__azBeforeLink = true; }")
+    page.goto(url)
+    if reopened:
+        page.wait_for_function("() => !window.__azBeforeLink", timeout=30000)
+
+
 def _open(page, served, configs, open_ids=(CC,)):
-    page.goto(_url(served, list(open_ids), configs))
+    _goto_fresh(page, _url(served, list(open_ids), configs))
     page.wait_for_selector(f"{S} .ccnt-panel[data-state]", timeout=30000)
 
 

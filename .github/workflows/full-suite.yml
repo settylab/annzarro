@@ -62,6 +62,13 @@ jobs:
   # a full-suite label, a non-partial dispatch, nightly skip of already-green commits. It plans no tests.
   plan:
     name: Should L3 run?
+    # A Tests run that was cancelled, failed or came from a fork or a PR creates no L3 work at all:
+    # every job is skipped, so the run is not a green-looking "success" with a skipped verdict.
+    if: >-
+      github.event_name != 'workflow_run' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.head_repository.full_name == github.repository)
     runs-on: ubuntu-latest
     permissions:
       contents: read
