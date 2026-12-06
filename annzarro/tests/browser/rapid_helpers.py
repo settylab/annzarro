@@ -8,6 +8,7 @@ import json
 import os
 
 import numpy as np
+from playwright.sync_api import TimeoutError as PlaywrightTimeout
 
 from annzarro.tests import zarr_compat
 from annzarro.tests.browser.test_memory_guard import until
@@ -84,6 +85,43 @@ def truth(data, store_name, axis):
     return np.asarray(g[a["type"]][a["key"]][:], dtype=float)[:, int(a["column"])]
 
 
+DIAG = """() => ({
+  dataset: window.annzarro && window.annzarro.getDataset ? (({ path, status, error }) => ({ path: String(path).split('/').pop(), status, error }))(window.annzarro.getDataset()) : null,
+  outstanding: window.__az ? { out: window.__az.out, held: window.__az.held, arrived: window.__az.arrived } : null,
+  history: { length: history.length, state: history.state },
+  address: location.hash.slice(0, 24),
+  overlays: [...document.querySelectorAll('.loading-overlay, .spinner-border')].filter(e => e.offsetParent !== null)
+    .map(e => (e.className + ' ' + e.innerText.slice(0, 40)).trim()),
+  tiles: [...document.querySelectorAll('.tile[data-tile-id]')].map(t => t.dataset.tileId + ':' + !!t.querySelector('.js-plotly-plot')),
+  dialog: !!document.querySelector('#dataset-browser.show')
+})"""
+
+
+def _last_state(page, extra=None):
+    try:
+        state = page.evaluate(DIAG)
+    except Exception as error:      # noqa: BLE001  the page may be gone
+        state = f"unreadable ({error})"
+    return f"{state}" + (f"; {extra()}" if extra else "")
+
+
+def wait(page, what, js, arg=None, timeout=30000, extra=None):
+    """``page.wait_for_function`` that names itself: a timeout says which wait it was, how long it waited and the last state
+    of the page (dataset, outstanding and held requests, history, address, loading indicators, tiles)."""
+    try:
+        page.wait_for_function(js, arg=arg, timeout=timeout)
+    except PlaywrightTimeout as error:
+        raise AssertionError(f"timed out after {timeout / 1000:g}s waiting for {what}; last state: {_last_state(page, extra)}") from error
+
+
+def wait_selector(page, what, selector, timeout=30000):
+    """``page.wait_for_selector`` that names itself, as ``wait`` does."""
+    try:
+        page.wait_for_selector(selector, timeout=timeout)
+    except PlaywrightTimeout as error:
+        raise AssertionError(f"timed out after {timeout / 1000:g}s waiting for {what} ({selector}); last state: {_last_state(page)}") from error
+
+
 COUNT = """(() => {
   const real = window.fetch.bind(window);
   window.__az = { out: 0, held: 0, arrived: 0 };
@@ -133,21 +171,18 @@ class Holder:
 
     def settle(self, minimum=1, timeout=30000):
         """Wait until every data request the page has outstanding is held (and at least ``minimum`` are)."""
-        try:
-            self.page.wait_for_function("(m) => window.__az.out >= m && window.__az.held >= window.__az.out",
-                                        arg=minimum, timeout=timeout)
-        except Exception as error:      # noqa: BLE001  say what was outstanding
-            state = self.page.evaluate("() => [window.__az.out, window.__az.held, window.annzarro.getDataset().status]")
-            raise AssertionError(f"data requests outstanding and held: {state}; held: {self.log[-12:]}") from error
+        wait(self.page, f"every outstanding data request to be held (at least {minimum})",
+             "(m) => window.__az.out >= m && window.__az.held >= window.__az.out", arg=minimum, timeout=timeout,
+             extra=lambda: f"held so far: {self.log[-12:]}")
 
     def open_dataset_through(self, mark, timeout=30000):
         """The dataset being opened gets its replies (every one asked after the first ``mark`` held ones) until it is open;
         the held replies before ``mark``, and what the open dataset's panels ask for after, stay held."""
         deadline = timeout
         while True:
-            self.page.wait_for_function(
-                "() => window.annzarro.getDataset().status === 'open' || (window.__az.out >= 1 && window.__az.held >= window.__az.out)",
-                timeout=deadline)
+            wait(self.page, "the dataset to open or every request it asked for to be held",
+                 "() => window.annzarro.getDataset().status === 'open' || (window.__az.out >= 1 && window.__az.held >= window.__az.out)",
+                 timeout=deadline, extra=lambda: f"held so far: {self.log[-12:]}")
             if self.page.evaluate("() => window.annzarro.getDataset().status === 'open'"):
                 return
             arrived = self.page.evaluate("() => window.__az.arrived")
@@ -158,8 +193,9 @@ class Holder:
                     route.fulfill(response=response)
                 except Exception:      # noqa: BLE001
                     pass
-            self.page.wait_for_function(
-                "(a) => (window.annzarro.getDataset().status === 'open') || window.__az.arrived > a", arg=arrived, timeout=deadline)
+            wait(self.page, "the dataset to open or the next request it asks for",
+                 "(a) => (window.annzarro.getDataset().status === 'open') || window.__az.arrived > a", arg=arrived, timeout=deadline,
+                 extra=lambda: f"held so far: {self.log[-12:]}")
             if self.page.evaluate("() => window.annzarro.getDataset().status === 'open'"):
                 return
 
@@ -205,13 +241,7 @@ IDLE = """() => {
 
 def idle(page, timeout=60000):
     """Nothing outstanding, no loading indicator, the dataset open."""
-    try:
-        page.wait_for_function(IDLE, timeout=timeout)
-    except Exception as error:      # noqa: BLE001  say what is still going on
-        state = page.evaluate("""() => ({ ds: window.annzarro.getDataset(), out: window.__az.out, held: window.__az.held,
-            overlays: [...document.querySelectorAll('.loading-overlay, .spinner-border')].filter(e => e.offsetParent !== null).map(e => e.className + ' ' + e.innerText.slice(0, 60)),
-            tiles: [...document.querySelectorAll('.tile[data-tile-id]')].map(t => t.dataset.tileId + ':' + !!t.querySelector('.js-plotly-plot')) })""")
-        raise AssertionError(f"not idle: {state}") from error
+    wait(page, "the page to be idle (dataset open, nothing outstanding, no loading indicator)", IDLE, timeout=timeout)
 
 
 PLOT = """(id) => { const t = document.querySelector(`.tile[data-tile-id="${id}"] .js-plotly-plot`);
@@ -242,8 +272,8 @@ def choose(page, pid, axis, spec, trail=None, ids=()):
         step()
     if spec["column"]:
         col = base + f'.axis-column-select[data-axis="{axis}"]'
-        page.wait_for_function("([s, v]) => [...document.querySelector(s).options].some(o => o.value === v)",
-                               arg=[col, spec["column"]], timeout=15000)
+        wait(page, f"the {axis} column list of {pid} to offer {spec['column']}",
+             "([s, v]) => [...document.querySelector(s).options].some(o => o.value === v)", arg=[col, spec["column"]], timeout=15000)
         page.select_option(col, spec["column"])
         step()
 
@@ -336,17 +366,21 @@ def check_plot(page, data, store_name, pid, x, y, color, rows=None):
 
 def check_address(page, store_name, expected):
     """The address holds the final view: the dataset and, per plot, x, y and color. ``expected``: pid -> (x, y, color)."""
-    until(page,
-        """async ([name, want]) => {
-          const D = await import('/static/js/utils/deeplink.js');
-          const parts = D.parseDeepLinkLocation(window.location);
-          if (!parts || !parts.payload || !parts.datasetPath.endsWith(name)) return false;
-          const view = await D.decodeViewPayload(parts.payload);
-          const cfgs = view.layout.panelConfigs;
-          const same = (a, b) => a && a.type === b.type && a.key === b.key && a.column === b.column;
-          return Object.entries(want).every(([id, w]) => cfgs[id] && same(cfgs[id].x, w[0]) && same(cfgs[id].y, w[1]) && same(cfgs[id].color, w[2]));
-        }""", arg=[store_name, {pid: [axes_for(pid)[x], axes_for(pid)[y], COLORS[c]] for pid, (x, y, c) in expected.items()}],
-        timeout=30.0)
+    want = {pid: [axes_for(pid)[x], axes_for(pid)[y], COLORS[c]] for pid, (x, y, c) in expected.items()}
+    try:
+        until(page,
+              """async ([name, want]) => {
+                const D = await import('/static/js/utils/deeplink.js');
+                const parts = D.parseDeepLinkLocation(window.location);
+                if (!parts || !parts.payload || !parts.datasetPath.endsWith(name)) return false;
+                const view = await D.decodeViewPayload(parts.payload);
+                const cfgs = view.layout.panelConfigs;
+                const same = (a, b) => a && a.type === b.type && a.key === b.key && a.column === b.column;
+                return Object.entries(want).every(([id, w]) => cfgs[id] && same(cfgs[id].x, w[0]) && same(cfgs[id].y, w[1]) && same(cfgs[id].color, w[2]));
+              }""", arg=[store_name, want], timeout=30.0)
+    except Exception as error:      # noqa: BLE001  until raises its own error
+        raise AssertionError(f"timed out after 30s waiting for the address to hold {store_name} and {want}; "
+                             f"last state: {_last_state(page)}") from error
 
 
 def name_of(spec, table):

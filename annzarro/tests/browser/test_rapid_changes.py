@@ -76,12 +76,12 @@ class Run:
         start = {pid: (GSTART if pid.startswith("gene-plot") else START) for pid in ids}
         self.page.goto(R.make_view_link(root, self.data / FIRST, start, tables))
         for pid in self.ids + self.tables:
-            self.page.wait_for_selector(f'.tile[data-tile-id="{pid}"]', timeout=60000)
+            R.wait_selector(self.page, f"the tile {pid} to open", f'.tile[data-tile-id="{pid}"]', 60000)
         for pid in ids:
-            self.page.wait_for_selector(f'.tile[data-tile-id="{pid}"] .js-plotly-plot', timeout=60000)
+            R.wait_selector(self.page, f"the plot of {pid} to be drawn", f'.tile[data-tile-id="{pid}"] .js-plotly-plot', 60000)
         R.idle(self.page)
         # the opening view is in the address (a change before that replaces the opening entry, so Back would leave the page)
-        self.page.wait_for_function("() => location.hash.startsWith('#view=z1.')", timeout=30000)
+        R.wait(self.page, "the opening view to be written to the address", "() => location.hash.startsWith('#view=z1.')")
         for pid in ids:
             R.check_plot(self.page, self.data, FIRST, pid, *start[pid])
         self.trail = [R.raw_snapshot(self.page, self.ids)]
@@ -136,7 +136,7 @@ class Run:
     def landed(self):
         """A history step is applied: every plot is drawn again and nothing is loading."""
         for pid in self.ids:
-            self.page.wait_for_function(R.DRAWN, arg=pid, timeout=60000)
+            R.wait(self.page, f"{pid} to be drawn after a history step", R.DRAWN, arg=pid, timeout=60000)
         R.idle(self.page)
 
     def walk(self, final, strict=True):
@@ -144,12 +144,12 @@ class Run:
         look = (lambda: R.check_live_raw(page, data, self.ids)) if strict else (lambda: R.raw_snapshot(page, self.ids))
         before = page.evaluate("() => history.state && history.state.azIdx")
         page.go_back()
-        page.wait_for_function("(b) => (history.state && history.state.azIdx) !== b", arg=before, timeout=15000)
+        R.wait(page, f"Back to leave history entry {before}", "(b) => (history.state && history.state.azIdx) !== b", arg=before, timeout=15000)
         self.landed()
         back = look()
         assert back in self.trail, f"Back landed on a view the page never had: {back}"
         page.go_forward()
-        page.wait_for_function("(b) => (history.state && history.state.azIdx) === b", arg=before, timeout=15000)
+        R.wait(page, f"Forward to return to history entry {before}", "(b) => (history.state && history.state.azIdx) === b", arg=before, timeout=15000)
         self.landed()
         assert look() == final, "Forward did not return to the final view"
 
@@ -246,11 +246,11 @@ def test_choosing_a_dataset_while_a_search_is_still_reading_ends_the_search_quie
     R.idle(page)
     open_browser(page)
     page.fill("#dsb-search", "other")
-    page.wait_for_function("() => window.__search.asked", timeout=15000)
+    R.wait(page, "the search to be asked for", "() => window.__search.asked", timeout=15000)
     row = "#dsb-table tbody tr.dsb-row[data-path$='other_small.zarr'] .dsb-name"
-    page.wait_for_selector(row)
+    R.wait_selector(page, "the dataset's row in the browser", row)
     page.click(row)
-    page.wait_for_function("() => window.__search.aborted", timeout=15000)
+    R.wait(page, "the stalled search to be given up when the dialog closed", "() => window.__search.aborted", timeout=15000)
     # the read's rejection is delivered after the abort: one round trip through the page's tasks
     page.evaluate("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
     assert page.evaluate("() => window.__search.unhandled") == 0, "the aborted search raised after the dialog was gone"
@@ -399,7 +399,7 @@ def test_a_search_still_on_its_way_when_the_browser_moves_to_another_folder_or_c
     page.route("**/api/v1/datasets/search*", lambda route: held.append(route))
     # moving to another folder: the search of the folder left is given up (the next one, for the new folder, is asked)
     page.click(SUB_ROW)
-    page.wait_for_selector("#dsb-table tbody tr.dsb-row[data-path$='third_small.zarr']")
+    R.wait_selector(page, "the folder's store row in the browser", "#dsb-table tbody tr.dsb-row[data-path$='third_small.zarr']")
     with page.expect_request("**/api/v1/datasets/search*"):
         page.fill("#dsb-search", "third")
     with page.expect_event("requestfailed", predicate=lambda r: "/api/v1/datasets/search" in r.url, timeout=10000):
