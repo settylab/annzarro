@@ -36,31 +36,11 @@ H5AD = r"h5ad_.*"
 ARCH_2_7 = ("arch-review-server.md 2.7 (no read abstraction): the route reads through the zarr reader only, so an .h5ad "
             "the rest of the server serves is refused or fails here (the #221 class)")
 KNOWN = {
-    (r"by_path_X", r".*"): "get_data_by_path documents path 'X' but answers 200 {data: []} for a path of one part "
-                          "(zarr_reader.get_data_by_path: len(parts) < 2 returns an empty array): the 200-with-no-data "
-                          "shape of #41 / e78ac31d",
-    (r"by_path_missing", ZARR): "a by_path of a key that is not in the store answers 200 {data: []} instead of 404 "
-                                "key_not_found (the 404 standard of #41 reached five routes, not this one)",
-    (r"varm_dataframe_columns", ZARR): "a varm key that is not in the store answers 200 {columns: []} instead of 404 "
-                                       "key_not_found (the same standard as /data/varm/<key>)",
-    (r"by_path_layer|by_path_obsm|by_path_missing|varm_dataframe_columns", H5AD): ARCH_2_7 + "; answers 500 with no reason",
+    (r"by_path_X", H5AD): ARCH_2_7 + "; by_path X is now served from the zarr reader, which an .h5ad cannot use",
+    (r"by_path_layer|by_path_obsm|obsm_dataframe_columns", H5AD): ARCH_2_7 + "; answers 500 with no reason",
     (r"datasets_path|datasets_info_path", H5AD): ARCH_2_7 + "; answers 400 unsupported_type 'Path is not a directory or zarr file'",
     (r"uns_structure|uns_values_by_path|uns_values_by_query", H5AD): ARCH_2_7 + "; 400 unsupported_type or 500",
-    (r"obsm_dataframe_columns|paginated_X|statistics_X|statistics_obsm", H5AD): ARCH_2_7 + "; 500 'Path is not a directory or zarr file'",
-    (r"datasets_info_path", r"idx_categorical|idx_nullable"): "GET /datasets/<p>/info answers 500 'sequence item 1: expected str "
-                                                              "instance, slice found' for an obs index stored as a group "
-                                                              "(categorical or nullable-string): the group-encoded index "
-                                                              "members of PR 31 reached /data/obs and /data/cells but not "
-                                                              "this metadata path. Found by this corpus; no issue yet",
-    (r"cells|names_cells|datasets_details|listing", r"idx_missing"): "an obs with no index (no _index attribute or member): "
-                                                              "/data/cells answers 200 with no names, the names search finds "
-                                                              "none and /datasets/details counts 0 cells, while /data/info "
-                                                              "says 12. Found by this corpus; no issue yet",
-    (r"obs_columns|obs_categories|obs_codes", r"old_categorical"): "an anndata 0.7 zarr categorical (integer codes in the "
-                                                                   "column, categories in obs/__categories): served as the raw "
-                                                                   "integer codes with no categories, a 200 with wrong values. "
-                                                                   "The h5ad reader reads this layout (h5ad_old_categorical); "
-                                                                   "the zarr reader has no __categories branch. Found by this corpus",
+    (r"paginated_X|statistics_X|statistics_obsm", H5AD): ARCH_2_7 + "; 500 'Path is not a directory or zarr file'",
 }
 
 
@@ -178,6 +158,25 @@ def _structure(client, c):
     assert set(c.content.obsm) <= set(body["embeddings"])
 
 
+@probe("structure_columns", "get_dataset_structure")
+def _structure_columns(client, c):
+    r = _get(client, "/api/v1/data/dataset_structure", dataset_path=c.path)
+    assert r.status_code == 200, r.get_data(as_text=True)[:300]
+    body = r.get_json()
+    assert set(body["obs"]["columns"]) - {"_index"} == set(c.content.obs), body["obs"]["columns"]
+    assert set(body["var"]["columns"]) - {"_index"} == set(c.content.var), body["var"]["columns"]
+    if "cat" in c.content.obs:
+        assert body["obs"].get("columns_info", {}).get("cat", {}).get("type") == "categorical", body["obs"].get("columns_info")
+
+
+@probe("details_kinds", "dataset_details", applies=lambda c: "cat" in c.content.obs)
+def _details_kinds(client, c):
+    r = _get(client, "/api/v1/datasets/details", path=c.path)
+    assert r.status_code == 200, r.get_data(as_text=True)[:300]
+    kinds = {col["name"]: col["kind"] for col in r.get_json()["obs_columns"]}
+    assert kinds.get("cat") == "categorical", kinds
+
+
 @probe("fingerprint", "get_fingerprint")
 def _fingerprint(client, c):
     r = _get(client, "/api/v1/data/fingerprint", dataset_path=c.path)
@@ -189,11 +188,7 @@ def _fingerprint(client, c):
 def _cells(client, c):
     r = _get(client, "/api/v1/data/cells", dataset_path=c.path)
     assert r.status_code == 200, r.get_data(as_text=True)[:300]
-    got = r.get_json()["cells"]
-    if c.content.cells is None:
-        assert len(got) == sc.N_OBS, f"{len(got)} names for {sc.N_OBS} cells"
-    else:
-        assert got == c.content.cells
+    assert r.get_json()["cells"] == c.content.cells
 
 
 @probe("genes", "get_genes")
@@ -208,7 +203,7 @@ def _names_cells(client, c):
     r = _get(client, "/api/v1/data/names", dataset_path=c.path, entity="cells", q="")
     assert r.status_code == 200, r.get_data(as_text=True)[:300]
     names = [m["name"] for m in r.get_json()["matches"]]
-    assert len(names) == sc.N_OBS if c.content.cells is None else names == c.content.cells
+    assert names == c.content.cells
 
 
 @probe("names_genes", "search_names")
@@ -381,7 +376,13 @@ def _obsm_df(client, c):
 @probe("varm_dataframe_columns", "get_varm_dataframe_columns")
 def _varm_df(client, c):
     r = _get(client, "/api/v1/data/varm_dataframe_columns", dataset_path=c.path, key="nope")
-    assert r.status_code in (400, 404), r.get_data(as_text=True)[:300]
+    assert r.status_code == 404 and r.get_json()["reason"] == "key_not_found", r.get_data(as_text=True)[:300]
+
+
+@probe("obsm_dataframe_columns_missing", "get_obsm_dataframe_columns")
+def _obsm_df_missing(client, c):
+    r = _get(client, "/api/v1/data/obsm_dataframe_columns", dataset_path=c.path, key="nope")
+    assert r.status_code == 404 and r.get_json()["reason"] == "key_not_found", r.get_data(as_text=True)[:300]
 
 
 @probe("varm_missing", "get_varm")
@@ -482,8 +483,16 @@ def _by_path_obsp(client, c):
 
 @probe("by_path_missing", "get_data_by_path")
 def _by_path_missing(client, c):
-    r = _get(client, "/api/v1/data/by_path", dataset_path=c.path, path="obsm/nope")
-    assert r.status_code in (400, 404), f"{r.status_code} {r.get_data(as_text=True)[:200]}"
+    for path in ("obsm/nope", "layers/nope", "varm/nope", "obsp/nope", "varp/nope"):
+        r = _get(client, "/api/v1/data/by_path", dataset_path=c.path, path=path, rows="0")
+        assert r.status_code == 404 and r.get_json()["reason"] == "key_not_found", f"{path}: {r.status_code} {r.get_data(as_text=True)[:200]}"
+
+
+@probe("by_path_bad", "get_data_by_path")
+def _by_path_bad(client, c):
+    for path in ("obs", "nope/x", "var/gene_name", "obsm", "/", "obsm//x"):
+        r = _get(client, "/api/v1/data/by_path", dataset_path=c.path, path=path)
+        assert r.status_code == 400 and r.get_json()["reason"] == "bad_path", f"{path}: {r.status_code} {r.get_data(as_text=True)[:200]}"
 
 
 @probe("paginated_X", "get_paginated_data")
@@ -529,6 +538,9 @@ def _dataset_metadata(client, c):
     assert r.status_code == 200, r.get_data(as_text=True)[:300]
     body = r.get_json()
     assert (body["n_obs"], body["n_vars"]) == (sc.N_OBS, sc.N_VAR)
+    if c.content.cells is not None and c.kind == "zarr":
+        assert body.get("obs_names_sample") == c.content.cells[:10]
+        assert body.get("var_names_sample") == c.content.genes[:10]
 
 
 @probe("datasets_info", "dataset_info")

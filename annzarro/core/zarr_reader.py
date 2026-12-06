@@ -18,6 +18,7 @@ Features:
 
 import os
 import logging
+import posixpath
 import threading
 from concurrent.futures import ThreadPoolExecutor, TimeoutError as _FutureTimeout
 import numpy as np
@@ -31,7 +32,7 @@ _ZARR3 = int(zarr.__version__.split('.')[0]) >= 3
 from .metadata_extraction import extract_metadata
 from .caching import CacheSettings, DatasetCache, cached_method
 from . import freshness, nested_columns, unconsolidated, zarr_open
-from . import cancel, read_guard
+from . import axis_length, cancel, read_guard
 from . import string_chunks
 from . import categories as category_rules
 from .remote import is_remote_path, check_remote_access, open_remote_group, raise_if_timeout
@@ -1171,7 +1172,13 @@ class ZarrReader(CacheSettings):
                 if index_column in root['var']:
                     gene_count = self._get_encoded_length(root['var'][index_column])
             
-            # If counts are not found, try to get them from X shape if available
+            # A table without an index (named by position): count it from X, a layer or a column
+            if cell_count == 0 and 'obs' in root:
+                cell_count = axis_length.axis_length(root, 'obs') or 0
+            if gene_count == 0 and 'var' in root:
+                gene_count = axis_length.axis_length(root, 'var') or 0
+
+            # If counts are still not found, try to get them from X shape if available
             if (cell_count == 0 or gene_count == 0) and 'X' in root and hasattr(root['X'], 'shape'):
                 shape = root['X'].shape
                 if len(shape) >= 2:
@@ -2025,6 +2032,23 @@ class ZarrReader(CacheSettings):
             return self._read_member(member)
         return category_rules.compact(codes, lambda positions: self._read_member(member, positions))
 
+    def _legacy_categories(self, column):
+        """The categories (an object array) of an anndata 0.7 categorical column, or None when ``column`` is not one.
+
+        The column is an integer array whose ``categories`` attribute names the categories array relative to its table
+        (``__categories/<name>``). A reference h5py wrote is not followed here: the h5ad reader reads those."""
+        ref = nested_columns.legacy_categories_ref(column)
+        if not isinstance(ref, str):
+            return None
+        table = posixpath.dirname(str(getattr(column, "path", "") or "").strip("/"))
+        target = posixpath.normpath(posixpath.join(table, ref))
+        try:
+            node = zarr.open_array(store=column.store, path=target, mode="r")
+            return np.asarray(node[:], dtype=object)
+        except Exception as exc:
+            raise_if_timeout(exc)
+            raise MissingKeyError(f"The categories of column '{column.basename}' ('{ref}') are not in the store") from exc
+
     def _get_categorical_values(self, group, indices=None, return_categories=False):
         """
         Get values from a categorical data structure in AnnData.
@@ -2075,6 +2099,17 @@ class ZarrReader(CacheSettings):
                     return values.tolist(), categories.tolist() if hasattr(categories, 'tolist') else list(categories)
                 return values
             
+            # An anndata 0.7 categorical: integer codes, the categories in the array its attribute names
+            legacy = self._legacy_categories(group)
+            if legacy is not None:
+                codes = take_rows(group, indices) if indices is not None else group[:]
+                valid = (codes >= 0) & (codes < len(legacy))
+                values = np.array([None] * len(codes), dtype=object)
+                values[valid] = legacy[codes[valid]]
+                if return_categories:
+                    return values.tolist(), legacy.tolist()
+                return values
+
             # Not a categorical. A nullable encoding is also a group, and
             # _read_member reads it through its 'values'/'mask' children,
             # applying the mask; a plain array it slices directly.
@@ -2256,6 +2291,8 @@ class ZarrReader(CacheSettings):
         member = root[obj][column_name]
         if self._is_group(member) and not self._is_nullable_group(member):
             return None
+        if nested_columns.legacy_categories_ref(member) is not None:
+            return None                      # an anndata 0.7 categorical: labels, not its integer codes
         values = np.asarray(self._read_member(member, indices))
         if values.ndim != 1 or values.dtype.kind not in "iuf":
             return None
@@ -2281,6 +2318,11 @@ class ZarrReader(CacheSettings):
         if root is None or obj not in root or column_name not in root[obj]:
             return None
         group = root[obj][column_name]
+        if not self._is_group(group) and not ranked and not used_only:
+            legacy = self._legacy_categories(group)          # an anndata 0.7 categorical: codes and its categories
+            if legacy is not None:
+                codes = np.asarray(take_rows(group, indices) if indices is not None else group[:])
+                return codes, legacy.tolist()
         if (not self._is_group(group) or group.attrs.get('encoding-type') != 'categorical'
                 or 'codes' not in group or 'categories' not in group):
             return None
@@ -3183,9 +3225,11 @@ class ZarrReader(CacheSettings):
         
         # Check if the index column exists
         if index_column not in root[obj]:
-            logger.warning(f"Index column '{index_column}' not found in {obj} group")
-            return []
-        
+            # no index: the rows are named by position, as anndata names them
+            n = axis_length.axis_length(root, obj)
+            logger.warning(f"Index column '{index_column}' not found in {obj} group: naming {n} rows by position")
+            return axis_length.positional_names(n) if n else []
+
         # Get names (handles categorical/nullable encodings)
         try:
             names = self._get_categorical_values(root[obj][index_column])
@@ -3210,7 +3254,9 @@ class ZarrReader(CacheSettings):
             return iter(())
         index_column = root[obj].attrs.get('_index', '_index') if hasattr(root[obj], 'attrs') else '_index'
         if index_column not in root[obj]:
-            return iter(())
+            n = axis_length.axis_length(root, obj) or 0
+            step = 1 << 16
+            return ([str(i) for i in range(lo, min(lo + step, n))] for lo in range(0, n, step))   # by position
         member = root[obj][index_column]
         if self._is_group(member):
             return None
@@ -3229,7 +3275,7 @@ class ZarrReader(CacheSettings):
             return None
         index_column = root[obj].attrs.get('_index', '_index') if hasattr(root[obj], 'attrs') else '_index'
         if index_column not in root[obj]:
-            return None
+            return axis_length.axis_length(root, obj)           # named by position
         member = root[obj][index_column]
         return None if self._is_group(member) else int(member.shape[0])
 
@@ -3251,7 +3297,7 @@ class ZarrReader(CacheSettings):
             return []
         index_column = root[obj].attrs.get('_index', '_index') if hasattr(root[obj], 'attrs') else '_index'
         if index_column not in root[obj]:
-            return []
+            return [str(int(r)) for r in rows]                  # named by position
         member = root[obj][index_column]
         try:
             if self._is_group(member):
@@ -3321,8 +3367,11 @@ class ZarrReader(CacheSettings):
             numpy.ndarray: The requested data
         """
         parts = path.strip('/').split('/')
-        
-        # Handle invalid paths
+
+        if parts == ['X']:                  # the one path of a single part, as documented above
+            return self.get_X(dataset_path=dataset_path, row_indices=indices, col_indices=col_indices)
+
+        # Handle invalid paths (the route answers 400 bad_path before it gets here)
         if len(parts) < 2:
             logger.error(f"Invalid path format: {path}. Expected format like 'varm/key' or 'varm/key/column'")
             return np.array([])

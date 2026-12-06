@@ -50,7 +50,7 @@ CONN = sp.csr_matrix(np.eye(N_OBS, dtype="float32") + np.eye(N_OBS, k=1, dtype="
 @dataclass
 class Content:
     """What a store was written with: the values a route must give back (None = a missing value)."""
-    cells: List[str]
+    cells: List[str]                           # by position ("0"..) for a store without an index
     genes: List[str]
     x: np.ndarray
     obs: Dict[str, list]                       # column -> values, as JSON gives them
@@ -297,7 +297,7 @@ def _idx_noattr(path):
 def _idx_missing(path):
     _write_zarr(path, 2, "csr", obs_index=None, index_member=None)
     content = _content()
-    content.cells = None                        # unnamed: a route must still count them (N_OBS)
+    content.cells = [str(i) for i in range(N_OBS)]   # unnamed: anndata names them by position
     return content, None
 
 
@@ -313,20 +313,32 @@ def _idx_nullable(path):
     return _content(), None
 
 
-@corpus("old_categorical", "AnnData < 0.7 categorical: integer codes in the column, categories in obs/__categories "
-                           "(the attribute 'categories' points at them)")
+@corpus("old_categorical", "AnnData 0.7 zarr, as anndata 0.7.8 write_zarr wrote it (checked against that release in a "
+                           "throwaway venv): a dataframe 0.1.0 whose categorical column is its integer codes, with the "
+                           "attribute 'categories': '__categories/<col>' naming the categories array in obs/__categories")
 def _old_categorical(path):
-    cols = [("num", lambda g, n: _arr(g, n, NUM))]
-    root = _write_zarr(path, 2, "csr", columns=cols, consolidate=False)
-    obs = root["obs"]
-    cats = obs.create_group("__categories")
-    zc.write_strings(cats, "cat", CATEGORIES)
+    root = zc.open_group(path, mode="w", zarr_format=2)
+    mat = sp.csr_matrix(_X)
+    x = root.create_group("X")
+    x.attrs.update({"encoding-type": "csr_matrix", "encoding-version": "0.1.0", "shape": list(_X.shape)})
+    for comp in ("data", "indices", "indptr"):
+        zc.write_array(x, comp, getattr(mat, comp), chunks=(7,))
+    obs = root.create_group("obs")
+    obs.attrs.update({"_index": "_index", "column-order": ["cat", "num"], "encoding-type": "dataframe",
+                      "encoding-version": "0.1.0"})
+    zc.write_strings(obs, "_index", _CELLS)
     codes = zc.write_array(obs, "cat", CODES)
     codes.attrs["categories"] = "__categories/cat"
-    obs.attrs["column-order"] = ["num", "cat"]
-    zc.consolidate(path)
-    content = _content()
-    content.obs = {"num": content.obs["num"], "cat": content.obs["cat"]}
+    zc.write_array(obs, "num", NUM)
+    zc.write_strings(obs.create_group("__categories"), "cat", CATEGORIES)
+    var = root.create_group("var")
+    var.attrs.update({"_index": "_index", "column-order": ["gene_name"], "encoding-type": "dataframe",
+                      "encoding-version": "0.1.0"})
+    zc.write_strings(var, "_index", _GENES)
+    zc.write_strings(var, "gene_name", _GENES)
+    content = _content(layers={}, obsm={}, obsp={}, uns={})
+    content.obs = {"cat": content.obs["cat"], "num": content.obs["num"]}
+    content.var = {"gene_name": list(_GENES)}
     content.categories = {"cat": list(CATEGORIES)}
     return content, None
 

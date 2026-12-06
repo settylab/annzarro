@@ -10,6 +10,20 @@ case). Anything else stays one column and says why it cannot be read. Works on h
 from typing import List, Optional
 
 SEPARATOR = "/"
+#: anndata 0.7 kept the categories of its categorical columns in a group of this name in the table
+LEGACY_CATEGORIES = "__categories"
+
+
+def legacy_categories_ref(member):
+    """The path (relative to the table) of the categories array a column of anndata 0.7 names in its ``categories``
+    attribute, when ``member`` is such a column: an integer array with a string ``categories`` attribute (h5py wrote an
+    object reference instead, which only the h5ad reader can follow; it counts here, and is returned as it is). None for any other column."""
+    kind = getattr(getattr(member, "dtype", None), "kind", None)
+    attrs = getattr(member, "attrs", None)
+    ref = attrs.get("categories") if attrs is not None else None
+    if kind in ("i", "u") and ((isinstance(ref, str) and ref) or type(ref).__name__ == "Reference"):
+        return ref
+    return None
 ENCODED = ("categorical", "dataframe")
 
 
@@ -86,12 +100,18 @@ def table_length(group) -> Optional[int]:
 
 
 def columns_of(group, names: List[str]) -> List[str]:
-    """``expand`` for a group whose own index gives the length (the index itself is never expanded)."""
+    """``expand`` for a group whose own index gives the length (the index itself is never expanded).
+
+    The member a table names as its index in the ``_index`` attribute is not a column: only the pseudo-column
+    ``_index`` (the names, kept for old callers) is listed, as for a table whose index member is called ``_index``."""
+    names = [n for n in names if n != LEGACY_CATEGORIES]     # categories of anndata 0.7, not a column
+    attr = group.attrs.get("_index") if hasattr(group, "attrs") else None
+    index = attr.decode("utf-8") if isinstance(attr, bytes) else (attr or "_index")
+    if index != "_index":
+        names = [n for n in names if n != index]
     length = table_length(group)
     if not length:
         return list(names)
-    attr = group.attrs.get("_index") if hasattr(group, "attrs") else None
-    index = attr.decode("utf-8") if isinstance(attr, bytes) else (attr or "_index")
     return expand(group, list(names), length, skip=(index,))
 
 
