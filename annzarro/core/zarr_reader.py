@@ -19,7 +19,7 @@ Features:
 import os
 import logging
 import threading
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, TimeoutError as _FutureTimeout
 import numpy as np
 import zarr
 from typing import Dict, List, Tuple, Optional, Union, Any, Callable, Literal
@@ -31,7 +31,7 @@ _ZARR3 = int(zarr.__version__.split('.')[0]) >= 3
 from .metadata_extraction import extract_metadata
 from .caching import CacheSettings, DatasetCache, cached_method
 from . import freshness, nested_columns, unconsolidated, zarr_open
-from . import read_guard
+from . import cancel, read_guard
 from . import string_chunks
 from . import categories as category_rules
 from .remote import is_remote_path, check_remote_access, open_remote_group, raise_if_timeout
@@ -371,7 +371,9 @@ class _GatherBudget:
         cap = GATHER_HELD_FACTOR * GATHER_BLOCK_BYTES + (GATHER_BLOCK_BYTES if self.small else 0)
         with _gather_cond:
             while _gather_held and _gather_held + self.nbytes > cap:
-                _gather_cond.wait()
+                # a timed wait, so a client that leaves while this waits for room stops waiting
+                _gather_cond.wait(0.1)
+                cancel.checkpoint("budget")
             _gather_held += self.nbytes
 
     def __exit__(self, *exc):
@@ -502,12 +504,19 @@ def _take_rows_sharded(array, rows, cols, out_shape, two_d) -> np.ndarray:
 
     if small or len(tasks) == 1:
         for t in tasks:
+            cancel.checkpoint("batches")
             read(t)
         return out
     futures = [_gather_executor().submit(read, t) for t in tasks]
     try:
         for f in futures:
-            f.result()
+            # the pool threads do not see this request's probe: ask from here, between the waits
+            while True:
+                try:
+                    f.result(timeout=0.1)
+                    break
+                except _FutureTimeout:
+                    cancel.checkpoint("batches")
     except BaseException:
         for f in futures:
             f.cancel()
@@ -573,6 +582,7 @@ def take_rows(array, rows, cols=None) -> np.ndarray:
     # only the blocks some selected row falls in are read
     starts = np.unique((srows // step) * step)
     for start in starts.tolist():
+        cancel.checkpoint("blocks")
         stop = min(start + step, n)
         lo, hi = np.searchsorted(srows, [start, stop])
         # only the selected columns' chunks: a dense layer stored a column
@@ -1450,6 +1460,7 @@ class ZarrReader(CacheSettings):
         positions, majors, values = [], [], []
         i, n = 0, rows.size
         while i < n:
+            cancel.checkpoint("spans")
             lo = int(starts[i])
             k = max(int(np.searchsorted(ends, lo + reach, side='left')) + 1, i + 1)
             k = min(self._first_from(fresh, k, n), self._first_from(apart, i + 1, n))
@@ -1523,6 +1534,7 @@ class ZarrReader(CacheSettings):
         cuts = np.concatenate(([0], np.flatnonzero(np.diff(at) >= gap) + 1, [at.size]))
         parts = []
         for g in range(len(cuts) - 1):
+            cancel.checkpoint("read")
             p = at[cuts[g]:cuts[g + 1]]
             seg = np.asarray(arr[int(p[0]):int(p[-1]) + 1])
             parts.append(seg[p - p[0]])
@@ -1586,6 +1598,7 @@ class ZarrReader(CacheSettings):
 
         pos_parts, sel_parts, val_parts = [], [], []
         for s in range(0, nnz if uniq.size else 0, block):
+            cancel.checkpoint("scan")
             stored = idx_z[s:min(s + block, nnz)]
             if uniq.size == 1:
                 hit = np.flatnonzero(stored == uniq[0])
@@ -2157,6 +2170,7 @@ class ZarrReader(CacheSettings):
         # beside its empty list instead of passing as a legitimately empty one.
         explicit = column_names is not None
         for col in columns_to_get:
+            cancel.checkpoint("columns")
             col_data = None
             try:
                 # Check if it's a categorical
@@ -2630,6 +2644,7 @@ class ZarrReader(CacheSettings):
                 # Load data in chunks
                 data_chunks = []
                 for row_start in range(chunk_row_start, chunk_row_end, chunks[0]):
+                    cancel.checkpoint("chunks")
                     row_end = min(row_start + chunks[0], chunk_row_end)
                     row_data = []
                     

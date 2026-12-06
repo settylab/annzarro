@@ -275,7 +275,8 @@ def run_server(
             _exit_with_parent_from_env()
             if not final_config.get("debug", False) and ssl_context is None:
                 _serve_with_waitress(app, use_host, use_port, app.config.get("MAX_CONTENT_LENGTH"),
-                                     threads=final_config.get("threads"))
+                                     threads=final_config.get("threads"),
+                                     detect_disconnect=bool(app.config.get("abandon_on_disconnect", True)))
             else:
                 app.run(
                     host=use_host,
@@ -345,7 +346,7 @@ class _Sliced:
             close()
 
 
-def _serve_with_waitress(app, host, port, max_body_bytes=None, threads=None):
+def _serve_with_waitress(app, host, port, max_body_bytes=None, threads=None, detect_disconnect=True):
     """Serve with waitress, which keeps a browser's connections open (HTTP/1.1 keep-alive).
 
     Werkzeug's development server sends "Connection: close" on every response, so each of
@@ -359,6 +360,10 @@ def _serve_with_waitress(app, host, port, max_body_bytes=None, threads=None):
 
     ``threads`` is ``server.threads`` when the operator sets it (the same key sets
     gunicorn's threads per worker); unset, WAITRESS_THREADS.
+
+    ``detect_disconnect`` (server.abandon_on_disconnect) serves with a request lookahead of 1:
+    waitress reads the connection during a request, so it learns that the browser closed it and
+    a data read can stop (client_gone.py). Off, waitress runs as before.
     """
     from waitress import serve
     # waitress reads a whole request body before the app sees it; the app refuses
@@ -366,7 +371,7 @@ def _serve_with_waitress(app, host, port, max_body_bytes=None, threads=None):
     body_limit = max(int(max_body_bytes or 0) * 2, 1 << 30)
     serve(_SliceLargeBodies(app), host=host, port=port, threads=int(threads or WAITRESS_THREADS),
           channel_timeout=WAITRESS_CHANNEL_TIMEOUT, max_request_body_size=body_limit,
-          ident="AnnZarro")
+          ident="AnnZarro", **({"channel_request_lookahead": 1} if detect_disconnect else {}))
 
 
 def _exit_with_parent_from_env():

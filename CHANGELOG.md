@@ -8,6 +8,9 @@ with the release after it. Older releases are listed on
 
 ## Unreleased
 
+### Changed
+- **A server stops reading for a browser that has gone.** When you change an axis, a colour or the dataset, the browser cancels the requests the change replaced; the server now stops reading, encoding and compressing their replies too, and does not start a request whose browser left while it waited. Before, a burst of changes on a busy server (a lab server with four threads per worker) could leave the final request queued behind work nobody wanted, or refused with 503 "read busy". A request from a browser that is still connected is never cut off. It works under `annzarro start` and `annzarro serve` (also behind nginx, which closes its upstream connection when the browser leaves); a proxy set to ignore client aborts hides the departure and keeps the old behaviour. A single dense column read from the store is still read in one piece. `server.abandon_on_disconnect: false` restores the old behaviour.
+
 ## 0.8.3 (2026-12-05)
 
 ### Added

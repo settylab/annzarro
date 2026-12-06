@@ -32,7 +32,7 @@ import logging
 
 from flask import current_app, make_response, request
 
-from ..core import freshness
+from ..core import cancel, freshness
 from ..core.remote import is_remote_path
 
 logger = logging.getLogger(__name__)
@@ -130,6 +130,7 @@ def install_gzip(app):
         body = response.get_data()
         if len(body) < GZIP_MIN_BYTES:
             return response
+        cancel.checkpoint("gzip")
         response.set_data(gzip.compress(body, compresslevel=1))
         response.headers["Content-Encoding"] = "gzip"
         response.vary.add("Accept-Encoding")

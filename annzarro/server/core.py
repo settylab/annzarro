@@ -50,6 +50,7 @@ DEFAULT_CONFIG = {
     "log_level": "INFO",
     "log_format": "text",  # "json" = one JSON object per line on stderr (jsonlog.py)
     "metrics_enabled": False,  # True = Prometheus /metrics for the networks in metrics_allow (metrics.py)
+    "abandon_on_disconnect": True,  # False = reads run to the end after the browser has gone (client_gone.py)
     "update_check": True,  # True = the admin Health page may ask PyPI for a newer version (update_check.py)
     "auth_enabled": False,
     "user_file": "users.json",
@@ -430,6 +431,9 @@ def create_app(config: Dict[str, Any] = None) -> Flask:
     # /datasets/<path> segments resolve against data_dir (#45); a relative
     # ?dataset_path= does too when it is not a path from the working directory
     app.url_value_preprocessor(resolve_dataset_segment)
+    # first of the hooks: a data request whose client has gone is not started (client_gone.py)
+    from annzarro.server import client_gone
+    client_gone.install(app)
     app.before_request(confinement.resolve_relative_dataset_paths)
     app.before_request(confinement.enforce)
     # who may read which dataset: right after confinement, so it sees the final path (access.py)
