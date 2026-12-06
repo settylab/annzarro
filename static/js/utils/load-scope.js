@@ -15,6 +15,7 @@
 
 const _loads = new WeakMap();        // host -> Map(kind -> AbortController)
 const _cancelled = new WeakSet();    // signals aborted by the Cancel button
+const _live = new Set();             // every controller of a load that has not ended (abortAllLoads)
 
 const FULL = new Set(['plot', 'table']);
 
@@ -41,6 +42,8 @@ export function beginLoad(host, kind = 'plot', external = null) {
     }
     const controller = new AbortController();
     loads.set(kind, controller);
+    _live.add(controller);
+    controller.signal.addEventListener('abort', () => _live.delete(controller), { once: true });
     if (external) {
         if (external.aborted) controller.abort(_abortError('Update aborted'));
         else external.addEventListener('abort', () => controller.abort(_abortError('Update aborted')), { once: true });
@@ -53,7 +56,7 @@ export function endLoad(host, signal) {
     const loads = _loads.get(host);
     if (!loads) return;
     for (const [k, controller] of loads) {
-        if (controller.signal === signal) loads.delete(k);
+        if (controller.signal === signal) { loads.delete(k); _live.delete(controller); }
     }
     if (!loads.size) _loads.delete(host);
 }
@@ -78,6 +81,19 @@ export function cancelLoads(host, byUser = false) {
         controller.abort(_abortError(byUser ? 'Loading cancelled' : 'Panel closed'));
     }
     return true;
+}
+
+/**
+ * Abort every load of every panel: the dataset they read is being left. A load started afterwards is a load of what
+ * comes next and is not touched.
+ * @param {string} [why]
+ * @returns {number} how many loads were running
+ */
+export function abortAllLoads(why = 'Dataset changed') {
+    const running = [..._live];
+    _live.clear();
+    for (const controller of running) controller.abort(_abortError(why));
+    return running.length;
 }
 
 /** Whether `signal` was aborted by the Cancel button (not by a newer load). */

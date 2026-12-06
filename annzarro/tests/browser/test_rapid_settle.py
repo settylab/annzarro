@@ -420,3 +420,28 @@ def test_every_control_works_before_the_first_draw(early_session):
     final = {A: ["pca0", "pca1", "leiden"]}
     run = early(early_session, (A,), steps, final)
     run.settle_check(walk=False, p4=early_session[6] == "large")
+
+
+def test_dataset_switch_ends_the_old_datasets_loads(session):
+    """F4: a panel's load on the dataset being left is stopped as soon as the new dataset's structure is in, before the
+    new dataset's panels are told (its subset reply is kept back until then)."""
+    run, steps = start(session, "dataset_switch_while_panel_loads")
+    run.gated = True
+    steps(run)
+    run.settle_check(p4=session[6] == "large")
+
+
+def test_a_switch_that_fails_leaves_the_old_dataset_drawing_what_was_asked(session):
+    """The loads of the old dataset end when the new one's structure is in; if the new dataset then does not open, the old
+    one is still the open one and its plot must still end on the settings chosen meanwhile."""
+    run = Settle(session, (A,))
+    page, holder = run.page, run.holder
+    run.change(A, "x", "pca0")
+    # the new dataset's genes are refused: its structure comes in, then the switch fails and the old dataset stays
+    page.route("**/api/v1/data/genes**", lambda route: route.abort() if "other_small" in route.request.url else route.fallback())
+    run.switch(SECOND)
+    holder.drain()
+    R.idle(page)
+    assert R.live_store(page) == FIRST, "the failed switch left the old dataset open"
+    R.check_plot(page, run.data, FIRST, A, "pca0", "umap1", "cell_type")
+    assert not run.errors or all("other_small" in e or "genes" in e for e in run.errors), run.errors

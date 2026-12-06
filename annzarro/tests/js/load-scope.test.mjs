@@ -7,7 +7,7 @@
 // Run: `node --test annzarro/tests/js/load-scope.test.mjs` (node >= 18).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { beginLoad, endLoad, cancelLoads, wasCancelled, hasLoads } from '../../../static/js/utils/load-scope.js';
+import { beginLoad, endLoad, cancelLoads, wasCancelled, hasLoads, abortAllLoads } from '../../../static/js/utils/load-scope.js';
 
 test('a newer full load aborts the older one, with an AbortError', () => {
     const host = {};
@@ -81,4 +81,33 @@ test('endLoad forgets a finished load but not a newer one', () => {
     assert.equal(hasLoads(host), true);
     endLoad(host, second);
     assert.equal(hasLoads(host), false);
+});
+
+test('abortAllLoads ends the running loads of every panel, and none started afterwards', () => {
+    const a = {};
+    const b = {};
+    const plot = beginLoad(a, 'plot');
+    const axis = beginLoad(a, 'axis:x');
+    const table = beginLoad(b, 'table');
+    const ended = beginLoad({}, 'plot');
+    endLoad({}, ended);          // not the host it was begun on: nothing to forget
+    assert.equal(abortAllLoads('Dataset changed') >= 3, true);
+    for (const signal of [plot, axis, table]) {
+        assert.equal(signal.aborted, true);
+        assert.equal(signal.reason.name, 'AbortError');
+        assert.equal(wasCancelled(signal), false, 'a switch of dataset is not the user cancelling');
+    }
+    const next = beginLoad(a, 'plot');
+    assert.equal(next.aborted, false, 'a load of what comes next is not touched');
+    assert.equal(abortAllLoads(), 1);
+    assert.equal(next.aborted, true);
+    assert.equal(abortAllLoads(), 0);
+});
+
+test('a load that ended is not aborted by abortAllLoads', () => {
+    const host = {};
+    const done = beginLoad(host, 'plot');
+    endLoad(host, done);
+    abortAllLoads();
+    assert.equal(done.aborted, false);
 });

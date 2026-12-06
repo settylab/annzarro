@@ -186,6 +186,15 @@ const DataManager = (function() {
     // returns to the picker (main.js). Data already in the browser stays there.
     let _goneHandler = null;
     let _goneReported = null;
+    let _onLeaving = null;
+
+    /**
+     * @param {(from: string|null, to: string) => void} fn - called once the structure of another dataset is in and the
+     *   page's cells and genes are about to be replaced: the previous dataset's loads are of no use any more
+     */
+    function setDatasetLeavingHandler(fn) {
+        _onLeaving = typeof fn === 'function' ? fn : null;
+    }
 
     /** @param {(path: string) => void} fn - called once per dataset that turns out to be gone */
     function setDatasetGoneHandler(fn) {
@@ -539,6 +548,11 @@ const DataManager = (function() {
             _datasetGeneration++;
             _cells = null;
             _genes = null;
+            // From here the panels' drawings are of a dataset that is being left (a large draw refuses to draw them): the
+            // owner of the panels ends their loads now, not when the new dataset is ready to tell them
+            if (!silent && datasetPath !== previousDataset && _onLeaving) {
+                try { _onLeaving(previousDataset, datasetPath); } catch (error) { console.error('The dataset-leaving handler failed:', error); }
+            }
 
             // Decide which cells this dataset shows, before naming them (a
             // request made for the dataset's size learns it here)
@@ -2676,6 +2690,7 @@ const DataManager = (function() {
         setTaxonomyId,
         getCurrentDataset,
         setDatasetGoneHandler,
+        setDatasetLeavingHandler,
         getDatasetGeneration: () => _datasetGeneration,
         getDatasetStructure,
         getCells,

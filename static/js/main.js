@@ -5,6 +5,7 @@ import { fontsReady } from './utils/fonts.js';
 import { copyText } from './utils/clipboard.js';
 import { askPolicy } from './utils/ask-policy.js';
 import { PanelManager } from './panel-manager.js';
+import { abortAllLoads } from './utils/load-scope.js';
 import { Config } from './config.js';
 import { Policy } from './policy.js';
 import { DataManager } from './data-manager.js';
@@ -256,6 +257,12 @@ const App = (function() {
 
             // The open dataset turning unreadable (a revoked grant, a removed store)
             DataManager.setDatasetGoneHandler(_datasetGone);
+            // The previous dataset's panel loads (an axis change, a recolour, a refresh) end when the new dataset's structure is
+            // in, not when its panels are told: they would otherwise read and decode what nothing will draw
+            DataManager.setDatasetLeavingHandler(() => {
+                PanelManager.abortUpdates();
+                if (abortAllLoads('Dataset changed')) _panelLoadsEnded = true;
+            });
 
             // Loading a panel set restores its whole view through _applyView
             SessionManager.setViewApplier(_applyPanelSet);
@@ -3503,6 +3510,7 @@ const App = (function() {
     // Track last dataset path to avoid duplicate loading
     let _lastLoadedDatasetPath = null;
     let _isLoadingDataset = false;
+    let _panelLoadsEnded = false;   // the loads of the panels were ended for a dataset that then did not open
     let _currentLoadingAbortController = null;
     let _datasetLoadDone = null;   // settles when the dataset load running now ends
     
@@ -3536,6 +3544,7 @@ const App = (function() {
             // Create a new abort controller for this loading operation
             mine = _currentLoadingAbortController = new AbortController();
             const signal = mine.signal;
+            _panelLoadsEnded = false;
             // a subset change made meanwhile waits for this (see _changeSubset)
             _datasetLoadDone = new Promise(resolve => { finish = resolve; });
             
@@ -3660,6 +3669,13 @@ const App = (function() {
                         `${datasetPath}\n${userMsg}\n${_labelOf(currentDataset)} is still open.`,
                         'error'
                     );
+
+                    // The loads of the panels were ended when this dataset's structure came in; the dataset they belong to is
+                    // still the open one, so they draw again (with the settings they have now)
+                    if (_panelLoadsEnded) {
+                        _panelLoadsEnded = false;
+                        PanelManager.notifyPanels('datasetChanged', { dataset: currentDataset, refresh: true }).catch(() => {});
+                    }
 
                     // Update UI elements to reflect we're still on the previous dataset
                     const cells = DataManager.getCells() || [];
