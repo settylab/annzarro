@@ -8,6 +8,9 @@ with the release after it. Older releases are listed on
 
 ## Unreleased
 
+### Fixed
+- **Back right after a quick change no longer lands one view too early.** When Back was pressed while the page was still writing the address for the change before the last one (a busy computer makes that take longer), the half-written view was dropped and Back showed an older one. It is now written first, and Back shows the view just before your last change.
+
 ## 0.8.3 (2026-12-05)
 
 ### Added
@@ -53,7 +56,6 @@ with the release after it. Older releases are listed on
 - **Some Venn plots drawn to scale now use ellipses.** With **Area reflects counts** on, a Venn of three sets is drawn with ellipses (at most 2.5 times as long as wide) only when three circles cannot follow the counts, meaning the largest error of a region is above 1% of the cells in the sets or a region is drawn off scale, and ellipses at least halve that error or draw regions the circles cannot. Seven equal regions, for one, are 5.6% off with circles and now within 1%. The sentence under the plot says "drawn with ellipses". A plot whose circles already fit, one or two sets, and counts no shape can draw are drawn exactly as before; a plot that did change shows its new picture and sentence on opening, in a saved plot, a link and an exported image. A region with no cells still has no area. When even ellipses cannot follow the counts, the Poor fit notice reads "cannot be drawn to scale with circles or ellipses".
 
 ### Fixed
-- **Back right after a quick change no longer lands one view too early.** When Back was pressed while the page was still writing the address for the change before the last one (a busy computer makes that take longer), the half-written view was dropped and Back showed an older one. It is now written first, and Back shows the view just before your last change.
 - **Opening a share link in the tab that holds the same link now applies it.** Pasting a link for the dataset already open used to be ignored whenever the address bar still showed that same link, for example after you closed a panel and before the address caught up with it. The page now reloads for any link typed or pasted into the address bar, while Back and Forward between its own views still apply in place.
 - **A 3D plot no longer shows a hover label for the points of a newly drawn plot before they appear.** The label came one frame early, with the previous camera; the pick now waits for the new plot's frame.
 - **Dataset colors stays in the palette menu after you pick Default colors.** In the Cell Plot and the Gene Plot, a column whose dataset stores its own colors lost the **Dataset colors** entry once you chose another palette, so you could not go back. The entry now stays while the column has stored colors that fit it. The tooltip of **Default colors** now says that the smaller blocks at the end of its strip are generated colors, used past 10 categories.
