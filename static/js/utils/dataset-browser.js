@@ -136,7 +136,11 @@ function formatBytes(n) {
 
 async function getJson(url, signal) {
     const response = await fetch(url, { signal });
-    const body = await response.json().catch(() => ({}));
+    // an unreadable body is an empty one; a read given up (the request aborted) is not an answer at all
+    const body = await response.json().catch((error) => {
+        if (error && error.name === 'AbortError') throw error;
+        return {};
+    });
     return { ok: response.ok, status: response.status, body };
 }
 
