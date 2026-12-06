@@ -8,10 +8,18 @@ with the release after it. Older releases are listed on
 
 ## Unreleased
 
+### Changed
+- **You can change a plot's axes as soon as its controls appear, before the first draw.** The axis, colour and option controls of a Cell or Gene Plot used to stay switched off until the plot had loaded and drawn, so opening a link and changing an axis at once cost a whole first load that nobody wanted. They now work from the moment they are filled; a change replaces the first load, and the plot draws once with the new settings. In a page with several large plots, the new load still waits its turn behind the other plots' first loads.
+- **Opening a link and changing it at once leaves the link's own view one Back away.** The address used to be written only after the view had settled, and a change made before that was folded into the first history entry, so Back left AnnZarro instead of showing the view the link opened with. The link's view is now the first entry and your change the second: Back shows the opening view, and Back again leaves, as before. A link you open and do not change is still one entry.
+- **Switching dataset stops the old dataset's plot loads at once.** A plot load you had started on the old dataset (an axis change, a new colour, a refresh) used to run on until the new dataset's names and cells were in, reading and decoding data that would never be drawn. It now stops when the new dataset's structure arrives; if the new dataset then does not open, the old plot is redrawn with the settings you chose meanwhile.
+
 ### Fixed
 - **A large plot no longer shows the data of an axis you had already replaced.** In large-plot mode, when you changed an axis and then another before the first had loaded, a late reply for the first could be drawn over the newer plot; the plot then showed the wrong axis while its controls named the right one. Only the latest settings are drawn now, whatever order the replies arrive in.
 - **Back goes back at the first press after you change an axis.** After a change the page still held a note of your earlier picks for the axis that the address did not, so the first Back was taken for undoing an unsaved change and did nothing. That note no longer counts as a change of the view.
 - **Choosing a dataset while a search is still answering no longer raises an error** in the dataset browser's search.
+- **A large plot replaced by a change stops drawing at once.** In large-plot mode a draw that a newer change had replaced could still draw its old settings a moment later, while it read category labels or sampled the colour map; it now stops as soon as it is replaced, and its reads end with it.
+- **A plot you stopped waiting for no longer asks the server again.** After a "read busy" answer the page waits a second before asking once more; if the plot had been changed or closed meanwhile, it now stops waiting instead of sending that request.
+- **A late redraw no longer adds a history entry.** When a plot finished drawing some seconds after the address had been written (a slow dataset), the settings it filled in by itself were taken for a new step, and Back then seemed to do nothing once. They now rewrite the entry they belong to.
 
 ## 0.8.3 (2026-12-05)
 
