@@ -48,7 +48,11 @@ def _values(store_name):
 
 
 def prepare(data):
-    """Add X_pca to both stores and move every axis value of the second store far from the first's."""
+    """Add X_pca to both stores and move every axis value of the second store far from the first's; a folder with a store."""
+    import shutil
+    from annzarro.tests.browser.loading_helpers import FIXTURE
+    (data / "sub").mkdir()
+    shutil.copytree(FIXTURE, data / "sub" / "third_small.zarr")
     for name in ("fixture_small.zarr", "other_small.zarr"):
         path = data / name
         zarr_compat.drop_consolidated(path)

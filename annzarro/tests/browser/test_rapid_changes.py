@@ -9,6 +9,7 @@ no loading indicator and no page error; the address holds the final view; Back a
 Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWSER=1.
 """
 import os
+import urllib.parse
 
 import pytest
 
@@ -324,3 +325,88 @@ def test_hover_columns_changed_before_and_after_a_dataset_switch(session, order,
         R.check_hover(run.page, run.data, run.store, "cell-plot-A", ["leiden", "total_counts"])
 
     run.finish(order, extra=extra)
+
+
+FOLDER = "**/api/v1/datasets/folder*"
+SUB_ROW = "#dsb-table tbody tr.dsb-row[data-kind='folder'][data-path$='sub'] .dsb-name"
+
+
+def _is_folder(request, name):
+    return "/api/v1/datasets/folder" in request.url and urllib.parse.parse_qs(
+        urllib.parse.urlparse(request.url).query).get("folder", [""])[0].endswith(name)
+
+
+def _hold_folder_reads(page):
+    """A folder listing asked for from now on is held (never answered) until the test says; returns the switch and the held routes."""
+    state, held = {"on": False}, []
+
+    def handler(route):
+        if state["on"]:
+            held.append(route)
+        else:
+            route.continue_()
+    page.route(FOLDER, handler)
+    return state, held
+
+
+def test_a_folder_listing_the_browser_moved_away_from_is_given_up(session):
+    """Into a folder (its listing held), then back to the data directory: the page gives the first request up (it is not
+    left to be answered and thrown away)."""
+    page, holder, root, data = session
+    page.goto(R.make_view_link(root, data / FIRST, {A: START}))
+    R.idle(page)
+    open_browser(page)
+    state, held = _hold_folder_reads(page)
+    state["on"] = True
+    with page.expect_request(lambda r: _is_folder(r, "sub")):
+        page.click(SUB_ROW)
+    with page.expect_event("requestfailed", predicate=lambda r: _is_folder(r, "sub"), timeout=10000):
+        page.click("#dsb-places [data-place='root']")
+    state["on"] = False
+    for route in held:
+        try:
+            route.continue_()
+        except Exception:      # noqa: BLE001  the page had given that one up
+            pass
+
+
+def test_a_folder_listing_still_on_its_way_when_the_browser_closes_is_given_up(session):
+    page, holder, root, data = session
+    page.goto(R.make_view_link(root, data / FIRST, {A: START}))
+    R.idle(page)
+    open_browser(page)
+    state, held = _hold_folder_reads(page)
+    state["on"] = True
+    with page.expect_request(lambda r: _is_folder(r, "sub")):
+        page.click(SUB_ROW)
+    with page.expect_event("requestfailed", predicate=lambda r: _is_folder(r, "sub"), timeout=10000):
+        page.keyboard.press("Escape")
+    page.locator("#dataset-browser").wait_for(state="hidden", timeout=10000)
+    state["on"] = False
+    for route in held:
+        try:
+            route.continue_()
+        except Exception:      # noqa: BLE001
+            pass
+
+
+def test_a_search_still_on_its_way_when_the_browser_moves_to_another_folder_or_closes_is_given_up(session):
+    page, holder, root, data = session
+    page.goto(R.make_view_link(root, data / FIRST, {A: START}))
+    R.idle(page)
+    open_browser(page)
+    held = []
+    page.route("**/api/v1/datasets/search*", lambda route: held.append(route))
+    # moving to another folder: the search of the folder left is given up (the next one, for the new folder, is asked)
+    page.click(SUB_ROW)
+    page.wait_for_selector("#dsb-table tbody tr.dsb-row[data-path$='third_small.zarr']")
+    with page.expect_request("**/api/v1/datasets/search*"):
+        page.fill("#dsb-search", "third")
+    with page.expect_event("requestfailed", predicate=lambda r: "/api/v1/datasets/search" in r.url, timeout=10000):
+        page.click("#dsb-places [data-place='root']")
+    # closing: the one on its way then is given up too
+    with page.expect_request("**/api/v1/datasets/search*"):
+        page.fill("#dsb-search", "other")
+    with page.expect_event("requestfailed", predicate=lambda r: "/api/v1/datasets/search" in r.url, timeout=10000):
+        page.keyboard.press("Escape")
+    page.locator("#dataset-browser").wait_for(state="hidden", timeout=10000)
