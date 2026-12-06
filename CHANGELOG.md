@@ -8,6 +8,9 @@ with the release after it. Older releases are listed on
 
 ## Unreleased
 
+### Added
+- **Long drop-down menus can be filtered.** A drop-down with more than 10 entries (the key and column of a plot's axes and colour, the groups of a grouping, the columns of a table and so on) now opens with a **Filter** field above a scrolling list, so a dataset with 90 columns no longer needs a long scroll: type part of a name, or several parts in any order, and only the entries that contain them stay; Enter chooses, Up and Down move, Escape closes without a change. The menu opens on the current entry, which is checked, and entries that cannot be chosen are greyed with their reason. Short menus are unchanged, and touch screens keep the system menu. On a closed drop-down, Space, Enter, F4, Alt+Down or typing a letter opens it (the arrow keys too on a Mac); on Windows and Linux the arrow keys still step through the entries.
+
 ## 0.8.3 (2026-12-05)
 
 ### Added

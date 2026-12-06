@@ -1,0 +1,28 @@
+/*
+ * The filterable menu (static/js/ui/select-filter.js): a Filter field over a windowed listbox, in a pop-over. Rows have a fixed
+ * height (--az-sf-row, equal to ROW_HEIGHT in the module; a Node test compares them) and are placed absolutely, so a list of
+ * thousands draws a few rows. The current entry carries the check mark and weight 600.
+ */
+:root { --az-sf-row: 28px; }
+
+.az-sf-body { padding: 8px 0 4px; display: flex; flex-direction: column; overflow: hidden; }
+.az-sf-head { display: flex; align-items: center; gap: 8px; padding: 0 8px 8px; }
+.az-sf-field { flex: 1 1 auto; min-width: 0; }
+.az-sf-count { flex: 0 0 auto; font-size: 0.75rem; color: var(--az-muted); white-space: nowrap; }
+.az-sf-list { position: relative; overflow-y: auto; overflow-x: hidden; flex: 0 0 auto; }
+.az-sf-list[hidden], .az-sf-empty[hidden] { display: none; }
+.az-sf-spacer { position: relative; width: 100%; }
+.az-sf-row, .az-sf-heading {
+    position: absolute; left: 0; right: 0; height: var(--az-sf-row); box-sizing: border-box;
+    display: flex; align-items: center; gap: 6px; padding: 0 12px 0 8px; white-space: nowrap;
+}
+.az-sf-heading { padding-top: 0; padding-bottom: 0; }
+.az-sf-row { cursor: default; }
+.az-sf-row.az-sf-active { background: var(--az-surface-3); }
+.az-sf-row.az-sf-selected { font-weight: 600; }
+.az-sf-row[aria-disabled="true"] { color: var(--az-muted); }
+.az-sf-row .az-menu-check { flex: 0 0 1rem; }
+.az-sf-text { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.az-sf-alt { flex: 0 1 auto; max-width: 45%; overflow: hidden; text-overflow: ellipsis; font-size: 0.75rem; color: var(--az-muted); }
+.az-sf-row mark { padding: 0; background: transparent; color: inherit; font-weight: 700; text-decoration: underline; }
+.az-sf-empty { padding: 8px 12px; color: var(--az-muted); }
