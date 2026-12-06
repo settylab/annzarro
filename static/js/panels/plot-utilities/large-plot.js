@@ -822,7 +822,7 @@ function createLargePlot3dFull(plotContainer, settings, data, container = null, 
     const controller = new AbortController();
     entry = { sig, controller, waiters: 0, promise: null };
     const mine = entry;
-    entry.promise = _drawLargePlot(plotContainer, settings, data, container, id, controller.signal).finally(() => {
+    entry.promise = _drawLargePlot(plotContainer, settings, data, container, id, controller.signal, () => _inflight.get(plotContainer) === mine).finally(() => {
       if (_inflight.get(plotContainer) === mine) _inflight.delete(plotContainer);
     });
     // a change of what the draw read (a grouping's look: utils/cell-group-source.js) drops it, so the next call draws anew
@@ -855,9 +855,14 @@ function createLargePlot3dFull(plotContainer, settings, data, container = null, 
   });
 }
 
-async function _drawLargePlot(plotContainer, settings, data, container, id, signal) {
+async function _drawLargePlot(plotContainer, settings, data, container, id, signal, isCurrent = () => true) {
   const stopped = () => {
     if (signal.aborted) throw new DOMException('Plot creation aborted', 'AbortError');
+  };
+  // A draw for settings that were changed again while it read is not drawn, whatever order the replies came in: its
+  // signal is only aborted after a grace period (JOIN_GRACE_MS), and a late reply of the older settings would draw over the newer.
+  const superseded = () => {
+    if (!isCurrent()) throw new DOMException('Plot creation superseded', 'AbortError');
   };
   const t0 = performance.now();
   sweepStaleRecords(plotContainer);
@@ -907,6 +912,7 @@ async function _drawLargePlot(plotContainer, settings, data, container, id, sign
     await window.__annzarroHoldLargeDraw;
   }
   stopped();
+  superseded();
   if (DataManager.getDatasetGeneration() !== generation) {
     throw new DOMException('Plot data is from a previous dataset', 'AbortError');
   }

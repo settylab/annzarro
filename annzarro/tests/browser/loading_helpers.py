@@ -28,11 +28,13 @@ def free_port():
         return s.getsockname()[1]
 
 
-def start_server(tmp_path_factory, extra_args=(), config=None):
+def start_server(tmp_path_factory, extra_args=(), config=None, prepare=None):
     home = tmp_path_factory.mktemp("home")
     data = tmp_path_factory.mktemp("data")
     shutil.copytree(FIXTURE, data / "fixture_small.zarr")
     shutil.copytree(FIXTURE, data / "other_small.zarr")
+    if prepare:
+        prepare(data)
     port = free_port()
     env = dict(os.environ, ANNZARRO_HOME=str(home), ANNZARRO_HEADLESS="1",
                PYTHONPATH=REPO + os.pathsep + os.environ.get("PYTHONPATH", ""))

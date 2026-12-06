@@ -136,7 +136,11 @@ function formatBytes(n) {
 
 async function getJson(url, signal) {
     const response = await fetch(url, { signal });
-    const body = await response.json().catch(() => ({}));
+    // an unreadable body is an empty one; a read given up (the request aborted) is not an answer at all
+    const body = await response.json().catch((error) => {
+        if (error && error.name === 'AbortError') throw error;
+        return {};
+    });
     return { ok: response.ok, status: response.status, body };
 }
 
@@ -173,6 +177,7 @@ export function createDatasetBrowser(services) {
     let detailsAbort = null;
     let searchTimer = null;
     let searchAbort = null;
+    let folderAbort = null;       // the folder read on its way: given up when another read starts or the dialog closes
     let textTimer = null;
     let textAbort = null;
     let typeBuffer = '';
@@ -278,6 +283,10 @@ export function createDatasetBrowser(services) {
      */
     async function loadFolder({ reset = true, refresh = false } = {}) {
         const token = ++S.loadToken;
+        // a read that was on its way is no longer wanted (its answer would be dropped below): the request is given up
+        if (folderAbort) folderAbort.abort();
+        const abort = folderAbort = new AbortController();
+        const stale = () => !S || S !== owner || token !== S.loadToken;
         const L = S.listing;
         const sort = effectiveSort();
         const id = listingId(S.folder, sort.server ? sort : null);
@@ -302,7 +311,7 @@ export function createDatasetBrowser(services) {
         const make = offset => {
             const params = new URLSearchParams({ folder: S.folder, offset: String(offset) });
             if (sort.server) { params.set('sort', sort.key); params.set('order', sort.dir); }
-            return getJson(`${services.urls.folder}?${params}`);
+            return getJson(`${services.urls.folder}?${params}`, abort.signal);
         };
         try {
             const pages = [];
@@ -311,7 +320,7 @@ export function createDatasetBrowser(services) {
             let offset = reset ? 0 : L.offset;
             for (;;) {
                 const { ok, status, body } = await make(offset);
-                if (token !== S.loadToken) return release();
+                if (stale()) return release();
                 if (!ok) {
                     const e = new Error(body.error || 'The folder could not be listed');
                     e.refused = status >= 400 && status < 500;       // the server answered: what was kept is out of date
@@ -340,7 +349,7 @@ export function createDatasetBrowser(services) {
                 else if (!S.rootEntries.length) S.rootEntries = pages.slice();
             }
         } catch (e) {
-            if (token !== S.loadToken) return release();
+            if (stale()) return release();
             const refused = e && e.refused;
             if (background && !refused) S.refreshError = true;     // keep what is shown, say it is not fresh
             else {
@@ -440,7 +449,8 @@ export function createDatasetBrowser(services) {
 
     // ---- search --------------------------------------------------------------------------
 
-    const searchKey = () => `${S.regex ? 'regex' : 'substring'}:${S.folder}:${S.query}`;
+    // null once the dialog is closed (S is gone): a search still on its way then belongs to nobody
+    const searchKey = () => (S ? `${S.regex ? 'regex' : 'substring'}:${S.folder}:${S.query}` : null);
 
     /** Ask the server for stores below the folder shown, once the typing pauses. */
     function scheduleSearch() {
@@ -454,6 +464,7 @@ export function createDatasetBrowser(services) {
         let done;
         S.searching = new Promise(resolve => { done = resolve; });
         searchTimer = setTimeout(async () => {
+            if (!S) return done();
             searchAbort = new AbortController();
             const params = new URLSearchParams({ q: S.query, mode: S.regex ? 'regex' : 'substring' });
             // the search stays inside the folder shown (the root listing searches everywhere)
@@ -1639,6 +1650,7 @@ export function createDatasetBrowser(services) {
         clearTimeout(detailsTimer);
         if (textAbort) textAbort.abort();
         if (searchAbort) searchAbort.abort();
+        if (folderAbort) folderAbort.abort();
         if (detailsAbort) detailsAbort.abort();
         const target = returnFocus && document.contains(returnFocus) ? returnFocus : document.getElementById('dataset-button');
         const resolve = S && S.resolve;

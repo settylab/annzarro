@@ -211,6 +211,15 @@ test('an unrecorded change is a setting, a panel, a share or a focus that differ
     assert.equal(unrecordedChange(base({ id: 'cell-plot-1', pointSize: 7 }), base({ id: 'cell-plot-1', pointSize: 3 })), false);
 });
 
+test('what an axis remembers of its earlier picks is not a change of the view', () => {
+    const base = (x) => ({ constants: {}, layout: { hierarchy: [tile('cell-plot-1')], panelConfigs: { 'cell-plot-1': { id: 'cell-plot-1', x } }, controlState: {} } });
+    const pick = { type: 'obs', key: 'total_counts', column: '' };
+    // the memory is filled in as the control is used, after the address was written: Back must not be taken for a revert
+    assert.equal(unrecordedChange(base({ ...pick, history: { obs: { key: null, columns: { total_counts: '' } } } }),
+        base({ ...pick, history: { obs: { key: null, columns: {} } } })), false);
+    assert.equal(unrecordedChange(base({ ...pick, column: '' }), base({ type: 'obs', key: 'leiden', column: '' })), true);
+});
+
 test('a zoom or a camera is a view change of its own, not a settings change', () => {
     const cfg = (extra) => ({ id: 'cell-plot-1', size: 4, ...extra });
     const zoom = { axes: 'a', xrange: [0, 1], yrange: [0, 2] };
