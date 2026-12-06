@@ -2,7 +2,8 @@ name: Full suite (L3)
 
 # The whole suite, every cell of the matrix tests.yml had before the layered split:
 # 3.10 (zarr 2) on the whole tree, 3.13 on everything but the browser directory, and
-# four browser shards. See annzarro/tests/shards.py for the sharding.
+# four browser shards (see annzarro/tests/shards.py for the sharding), plus the release-zarr job (Python 3.11,
+# the zarr that ships).
 #
 # Runs on:
 # - every push to main, once Tests (tests.yml, L1) has passed on it: a workflow_run of
@@ -176,19 +177,57 @@ jobs:
           ANNZARRO_REQUIRE_LINT: ${{ matrix.lint && '1' || '' }}
         run: python -m pytest -q -rsx ${{ matrix.pytest }}
 
+  # The whole Python suite (no browsers) on Python 3.11 with zarr pinned to the version of the release venvs and the
+  # desktop build: the one place the zarr that ships is exercised (3.13 resolves the newest zarr).
+  release-zarr:
+    name: pytest (Python 3.11, release zarr)
+    needs: plan
+    if: needs.plan.outputs.run == 'true' && needs.plan.outputs.partial != 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      # The zarr of the release venvs (built by release.sh with python@3.11, which is not in this repository, so
+      # the version is not read from it) and of the desktop build (build.yml, Python 3.11). zarr 3.2 and later need
+      # Python 3.12: on 3.11 pip resolves at most 3.1.x, and 3.1.6 is the one the release venvs pin. Change it here
+      # together with them.
+      RELEASE_ZARR: "3.1.6"
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # the commit Tests tested (workflow_run); empty = the event's own ref
+          ref: ${{ github.event.workflow_run.head_sha || '' }}
+
+      - uses: ./.github/actions/setup-annzarro
+        with:
+          python: "3.11"
+          extras: test,remote
+          lint: 'false'
+          browser: 'false'
+
+      - name: Pin the release zarr
+        run: |
+          pip install -c constraints/test-toolchain.txt "zarr==${RELEASE_ZARR}"
+          python -c "import sys, zarr; print(sys.version.split()[0], 'zarr', zarr.__version__); assert zarr.__version__ == '${RELEASE_ZARR}', zarr.__version__"
+
+      - name: Python tests (no browsers)
+        run: >
+          python -m pytest -q -rsx -rf -n auto -p no:cacheprovider --durations=15
+          annzarro/tests --ignore=annzarro/tests/browser --ignore=annzarro/tests/e2e
+
   verdict:
     # The single job the tag guard reads. It exists only when the whole matrix was
     # meant to run, and passes only if every cell did.
     name: L3 verdict
-    needs: [plan, test]
+    needs: [plan, test, release-zarr]
     if: always() && needs.plan.outputs.run == 'true' && needs.plan.outputs.partial != 'true'
     runs-on: ubuntu-latest
     steps:
       - env:
           RESULT: ${{ needs.test.result }}
+          RELEASE_ZARR_RESULT: ${{ needs.release-zarr.result }}
         run: |
-          echo "matrix result: $RESULT"
-          [ "$RESULT" = success ]
+          echo "matrix result: $RESULT; release zarr: $RELEASE_ZARR_RESULT"
+          [ "$RESULT" = success ] && [ "$RELEASE_ZARR_RESULT" = success ]
 
   partial:
     name: partial run (Python 3.13)
