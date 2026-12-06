@@ -32,7 +32,7 @@ def _audit_clear(dataset_path):
 
 
 def _names_sample(frame, n=10):
-    """The first ``n`` names of an obs or var table, as strings, or None when it names nothing.
+    """The first ``n`` names of an obs or var table, as strings.
 
     The index is the member the table's ``_index`` attribute names (``_index`` when it has none). It is a plain array,
     or a group (a categorical or a nullable string array), which only the reader can decode: indexing a group with a
@@ -41,7 +41,7 @@ def _names_sample(frame, n=10):
     if isinstance(name, bytes):
         name = name.decode('utf-8')
     if name not in frame:
-        return None
+        return [str(i) for i in range(n)]          # no index: named by position, as everywhere else
     node = frame[name]
     if hasattr(node, 'keys'):
         values = zarr_reader._get_categorical_values(node, list(range(n))) if n else []

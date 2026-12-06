@@ -50,7 +50,7 @@ CONN = sp.csr_matrix(np.eye(N_OBS, dtype="float32") + np.eye(N_OBS, k=1, dtype="
 @dataclass
 class Content:
     """What a store was written with: the values a route must give back (None = a missing value)."""
-    cells: List[str]
+    cells: List[str]                           # by position ("0"..) for a store without an index
     genes: List[str]
     x: np.ndarray
     obs: Dict[str, list]                       # column -> values, as JSON gives them
@@ -297,7 +297,7 @@ def _idx_noattr(path):
 def _idx_missing(path):
     _write_zarr(path, 2, "csr", obs_index=None, index_member=None)
     content = _content()
-    content.cells = None                        # unnamed: a route must still count them (N_OBS)
+    content.cells = [str(i) for i in range(N_OBS)]   # unnamed: anndata names them by position
     return content, None
 
 

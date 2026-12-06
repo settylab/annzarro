@@ -31,7 +31,7 @@ _ZARR3 = int(zarr.__version__.split('.')[0]) >= 3
 from .metadata_extraction import extract_metadata
 from .caching import CacheSettings, DatasetCache, cached_method
 from . import freshness, nested_columns, unconsolidated, zarr_open
-from . import read_guard
+from . import axis_length, read_guard
 from . import string_chunks
 from . import categories as category_rules
 from .remote import is_remote_path, check_remote_access, open_remote_group, raise_if_timeout
@@ -1161,12 +1161,11 @@ class ZarrReader(CacheSettings):
                 if index_column in root['var']:
                     gene_count = self._get_encoded_length(root['var'][index_column])
             
-            # If counts are not found, try to get them from X shape if available
-            if (cell_count == 0 or gene_count == 0) and 'X' in root and hasattr(root['X'], 'shape'):
-                shape = root['X'].shape
-                if len(shape) >= 2:
-                    cell_count = shape[0] if cell_count == 0 else cell_count
-                    gene_count = shape[1] if gene_count == 0 else gene_count
+            # If counts are not found (no index to count), take them from X, a layer or a column
+            if cell_count == 0:
+                cell_count = axis_length.axis_length(root, 'obs') or 0
+            if gene_count == 0:
+                gene_count = axis_length.axis_length(root, 'var') or 0
             
             # If both cell_count and gene_count are still 0, this isn't a valid AnnData structure
             if cell_count == 0 and gene_count == 0:
@@ -3168,9 +3167,11 @@ class ZarrReader(CacheSettings):
         
         # Check if the index column exists
         if index_column not in root[obj]:
-            logger.warning(f"Index column '{index_column}' not found in {obj} group")
-            return []
-        
+            # no index: the rows are named by position, as anndata names them
+            n = axis_length.axis_length(root, obj)
+            logger.warning(f"Index column '{index_column}' not found in {obj} group: naming {n} rows by position")
+            return axis_length.positional_names(n) if n else []
+
         # Get names (handles categorical/nullable encodings)
         try:
             names = self._get_categorical_values(root[obj][index_column])
@@ -3195,7 +3196,9 @@ class ZarrReader(CacheSettings):
             return iter(())
         index_column = root[obj].attrs.get('_index', '_index') if hasattr(root[obj], 'attrs') else '_index'
         if index_column not in root[obj]:
-            return iter(())
+            n = axis_length.axis_length(root, obj) or 0
+            step = 1 << 16
+            return ([str(i) for i in range(lo, min(lo + step, n))] for lo in range(0, n, step))   # by position
         member = root[obj][index_column]
         if self._is_group(member):
             return None
@@ -3214,7 +3217,7 @@ class ZarrReader(CacheSettings):
             return None
         index_column = root[obj].attrs.get('_index', '_index') if hasattr(root[obj], 'attrs') else '_index'
         if index_column not in root[obj]:
-            return None
+            return axis_length.axis_length(root, obj)           # named by position
         member = root[obj][index_column]
         return None if self._is_group(member) else int(member.shape[0])
 
@@ -3236,7 +3239,7 @@ class ZarrReader(CacheSettings):
             return []
         index_column = root[obj].attrs.get('_index', '_index') if hasattr(root[obj], 'attrs') else '_index'
         if index_column not in root[obj]:
-            return []
+            return [str(int(r)) for r in rows]                  # named by position
         member = root[obj][index_column]
         try:
             if self._is_group(member):

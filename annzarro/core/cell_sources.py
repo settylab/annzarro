@@ -38,7 +38,7 @@ from typing import Any, Callable, Dict, Iterator, NamedTuple, Optional
 import numpy as np
 
 from . import categories as category_rules
-from . import cost_limits
+from . import axis_length, cost_limits
 from . import gene_score as gs
 from .zarr_reader import MissingKeyError
 
@@ -130,7 +130,13 @@ def n_cells(store) -> int:
     if "obs" not in store:
         raise _key_not_found("obs table")
     obs = store["obs"]
-    member = obs[obs.attrs.get("_index", "_index")]
+    index = obs.attrs.get("_index", "_index")
+    if index not in obs:                    # no index: the cells are counted from X, as they are named by position
+        n = axis_length.axis_length(store, "obs")
+        if n is None:
+            raise _key_not_found("cell index")
+        return int(n)
+    member = obs[index]
     if is_group(member):
         for child in ("codes", "values"):
             if child in member:

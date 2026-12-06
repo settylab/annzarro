@@ -41,10 +41,6 @@ KNOWN = {
     (r"datasets_path|datasets_info_path", H5AD): ARCH_2_7 + "; answers 400 unsupported_type 'Path is not a directory or zarr file'",
     (r"uns_structure|uns_values_by_path|uns_values_by_query", H5AD): ARCH_2_7 + "; 400 unsupported_type or 500",
     (r"paginated_X|statistics_X|statistics_obsm", H5AD): ARCH_2_7 + "; 500 'Path is not a directory or zarr file'",
-    (r"cells|names_cells|datasets_details|listing", r"idx_missing"): "an obs with no index (no _index attribute or member): "
-                                                              "/data/cells answers 200 with no names, the names search finds "
-                                                              "none and /datasets/details counts 0 cells, while /data/info "
-                                                              "says 12. Found by this corpus; no issue yet",
     (r"obs_columns|obs_categories|obs_codes", r"old_categorical"): "an anndata 0.7 zarr categorical (integer codes in the "
                                                                    "column, categories in obs/__categories): served as the raw "
                                                                    "integer codes with no categories, a 200 with wrong values. "
@@ -178,11 +174,7 @@ def _fingerprint(client, c):
 def _cells(client, c):
     r = _get(client, "/api/v1/data/cells", dataset_path=c.path)
     assert r.status_code == 200, r.get_data(as_text=True)[:300]
-    got = r.get_json()["cells"]
-    if c.content.cells is None:
-        assert len(got) == sc.N_OBS, f"{len(got)} names for {sc.N_OBS} cells"
-    else:
-        assert got == c.content.cells
+    assert r.get_json()["cells"] == c.content.cells
 
 
 @probe("genes", "get_genes")
@@ -197,7 +189,7 @@ def _names_cells(client, c):
     r = _get(client, "/api/v1/data/names", dataset_path=c.path, entity="cells", q="")
     assert r.status_code == 200, r.get_data(as_text=True)[:300]
     names = [m["name"] for m in r.get_json()["matches"]]
-    assert len(names) == sc.N_OBS if c.content.cells is None else names == c.content.cells
+    assert names == c.content.cells
 
 
 @probe("names_genes", "search_names")
