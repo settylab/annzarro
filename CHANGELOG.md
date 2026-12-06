@@ -8,6 +8,13 @@ with the release after it. Older releases are listed on
 
 ## Unreleased
 
+### Fixed
+- **Datasets written by old versions of anndata show their labels.** A categorical column of an anndata 0.7 zarr store (the categories kept in `obs/__categories`) was shown as its integer codes, with no legend; it now shows its labels and categories, is listed as a categorical column, and `__categories` is no longer offered as a column.
+- **A dataset without a cell or gene index gets positional names and correct counts.** Cells (or genes) of a store with no index are named "0", "1", and so on, as anndata names them, in the cell and gene lists, the name search, the dataset details and the dataset listing; before, the lists were empty and the listing counted 0 cells while the dataset opened with its real size.
+- **A named index is not a column.** When a dataset's obs or var table names its index by an attribute other than `_index` (for example `cell_id`), that index no longer appears among the columns offered for colouring and axes.
+- **API routes give typed errors instead of empty successes.** `by_path` now serves the path `X` as documented, answers 400 `bad_path` for a path it cannot read and 404 `key_not_found` for a layer, embedding or pairwise key the dataset does not have; `obsm_dataframe_columns` and `varm_dataframe_columns` answer 404 `key_not_found` for a missing key. These used to answer 200 with an empty reply.
+- **Dataset info no longer fails for an index stored as a categorical.** `GET /api/v1/datasets/<path>/info` answered 500 for a dataset whose cell or gene index is stored as a categorical or nullable string array; it now lists the first names.
+
 ## 0.8.3 (2026-12-05)
 
 ### Added
