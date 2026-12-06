@@ -11,6 +11,8 @@ from __future__ import annotations
 import os
 from typing import Any, Dict, List, Optional
 
+from . import nested_columns
+
 __all__ = ["MAX_NAMES", "describe_store", "counts_from_root", "StoreDetailsError"]
 
 #: Most names listed per group (obs columns, var columns, obsm keys, layers, ...) and most ``uns`` paths.
@@ -51,7 +53,7 @@ def _kind_of_dtype(dtype) -> str:
 def _kind_of(node) -> str:
     """categorical, integer, float, bool, string, datetime or other, from metadata."""
     encoding = _text(node.attrs.get("encoding-type"))
-    if encoding == "categorical":
+    if encoding == "categorical" or nested_columns.legacy_categories_ref(node) is not None:
         return "categorical"
     if encoding in _NULLABLE:
         return _NULLABLE[encoding]

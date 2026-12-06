@@ -10,6 +10,20 @@ case). Anything else stays one column and says why it cannot be read. Works on h
 from typing import List, Optional
 
 SEPARATOR = "/"
+#: anndata 0.7 kept the categories of its categorical columns in a group of this name in the table
+LEGACY_CATEGORIES = "__categories"
+
+
+def legacy_categories_ref(member):
+    """The path (relative to the table) of the categories array a column of anndata 0.7 names in its ``categories``
+    attribute, when ``member`` is such a column: an integer array with a string ``categories`` attribute (h5py wrote an
+    object reference instead, which only the h5ad reader can follow; it counts here, and is returned as it is). None for any other column."""
+    kind = getattr(getattr(member, "dtype", None), "kind", None)
+    attrs = getattr(member, "attrs", None)
+    ref = attrs.get("categories") if attrs is not None else None
+    if kind in ("i", "u") and ((isinstance(ref, str) and ref) or type(ref).__name__ == "Reference"):
+        return ref
+    return None
 ENCODED = ("categorical", "dataframe")
 
 
@@ -87,6 +101,7 @@ def table_length(group) -> Optional[int]:
 
 def columns_of(group, names: List[str]) -> List[str]:
     """``expand`` for a group whose own index gives the length (the index itself is never expanded)."""
+    names = [n for n in names if n != LEGACY_CATEGORIES]     # categories of anndata 0.7, not a column
     length = table_length(group)
     if not length:
         return list(names)

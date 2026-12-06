@@ -41,11 +41,9 @@ KNOWN = {
     (r"datasets_path|datasets_info_path", H5AD): ARCH_2_7 + "; answers 400 unsupported_type 'Path is not a directory or zarr file'",
     (r"uns_structure|uns_values_by_path|uns_values_by_query", H5AD): ARCH_2_7 + "; 400 unsupported_type or 500",
     (r"paginated_X|statistics_X|statistics_obsm", H5AD): ARCH_2_7 + "; 500 'Path is not a directory or zarr file'",
-    (r"obs_columns|obs_categories|obs_codes", r"old_categorical"): "an anndata 0.7 zarr categorical (integer codes in the "
-                                                                   "column, categories in obs/__categories): served as the raw "
-                                                                   "integer codes with no categories, a 200 with wrong values. "
-                                                                   "The h5ad reader reads this layout (h5ad_old_categorical); "
-                                                                   "the zarr reader has no __categories branch. Found by this corpus",
+    (r"structure_columns", r"idx_named"): "/data/dataset_structure lists the obs index named by the _index attribute (here "
+                                          "cell_id) among the columns, where every other store lists only the columns "
+                                          "(the index is _index). Found by this corpus; no issue yet",
 }
 
 
@@ -161,6 +159,25 @@ def _structure(client, c):
     assert set(c.content.obs) <= set(body["obs"]["columns"]) | {"_index"}
     assert set(c.content.var) <= set(body["var"]["columns"]) | {"_index"}
     assert set(c.content.obsm) <= set(body["embeddings"])
+
+
+@probe("structure_columns", "get_dataset_structure")
+def _structure_columns(client, c):
+    r = _get(client, "/api/v1/data/dataset_structure", dataset_path=c.path)
+    assert r.status_code == 200, r.get_data(as_text=True)[:300]
+    body = r.get_json()
+    assert set(body["obs"]["columns"]) - {"_index"} == set(c.content.obs), body["obs"]["columns"]
+    assert set(body["var"]["columns"]) - {"_index"} == set(c.content.var), body["var"]["columns"]
+    if "cat" in c.content.obs:
+        assert body["obs"].get("columns_info", {}).get("cat", {}).get("type") == "categorical", body["obs"].get("columns_info")
+
+
+@probe("details_kinds", "dataset_details", applies=lambda c: "cat" in c.content.obs)
+def _details_kinds(client, c):
+    r = _get(client, "/api/v1/datasets/details", path=c.path)
+    assert r.status_code == 200, r.get_data(as_text=True)[:300]
+    kinds = {col["name"]: col["kind"] for col in r.get_json()["obs_columns"]}
+    assert kinds.get("cat") == "categorical", kinds
 
 
 @probe("fingerprint", "get_fingerprint")

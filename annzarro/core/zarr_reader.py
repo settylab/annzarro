@@ -18,6 +18,7 @@ Features:
 
 import os
 import logging
+import posixpath
 import threading
 from concurrent.futures import ThreadPoolExecutor
 import numpy as np
@@ -2011,6 +2012,23 @@ class ZarrReader(CacheSettings):
             return self._read_member(member)
         return category_rules.compact(codes, lambda positions: self._read_member(member, positions))
 
+    def _legacy_categories(self, column):
+        """The categories (an object array) of an anndata 0.7 categorical column, or None when ``column`` is not one.
+
+        The column is an integer array whose ``categories`` attribute names the categories array relative to its table
+        (``__categories/<name>``). A reference h5py wrote is not followed here: the h5ad reader reads those."""
+        ref = nested_columns.legacy_categories_ref(column)
+        if not isinstance(ref, str):
+            return None
+        table = posixpath.dirname(str(getattr(column, "path", "") or "").strip("/"))
+        target = posixpath.normpath(posixpath.join(table, ref))
+        try:
+            node = zarr.open_array(store=column.store, path=target, mode="r")
+            return np.asarray(node[:], dtype=object)
+        except Exception as exc:
+            raise_if_timeout(exc)
+            raise MissingKeyError(f"The categories of column '{column.basename}' ('{ref}') are not in the store") from exc
+
     def _get_categorical_values(self, group, indices=None, return_categories=False):
         """
         Get values from a categorical data structure in AnnData.
@@ -2061,6 +2079,17 @@ class ZarrReader(CacheSettings):
                     return values.tolist(), categories.tolist() if hasattr(categories, 'tolist') else list(categories)
                 return values
             
+            # An anndata 0.7 categorical: integer codes, the categories in the array its attribute names
+            legacy = self._legacy_categories(group)
+            if legacy is not None:
+                codes = take_rows(group, indices) if indices is not None else group[:]
+                valid = (codes >= 0) & (codes < len(legacy))
+                values = np.array([None] * len(codes), dtype=object)
+                values[valid] = legacy[codes[valid]]
+                if return_categories:
+                    return values.tolist(), legacy.tolist()
+                return values
+
             # Not a categorical. A nullable encoding is also a group, and
             # _read_member reads it through its 'values'/'mask' children,
             # applying the mask; a plain array it slices directly.
@@ -2241,6 +2270,8 @@ class ZarrReader(CacheSettings):
         member = root[obj][column_name]
         if self._is_group(member) and not self._is_nullable_group(member):
             return None
+        if nested_columns.legacy_categories_ref(member) is not None:
+            return None                      # an anndata 0.7 categorical: labels, not its integer codes
         values = np.asarray(self._read_member(member, indices))
         if values.ndim != 1 or values.dtype.kind not in "iuf":
             return None
@@ -2266,6 +2297,11 @@ class ZarrReader(CacheSettings):
         if root is None or obj not in root or column_name not in root[obj]:
             return None
         group = root[obj][column_name]
+        if not self._is_group(group) and not ranked and not used_only:
+            legacy = self._legacy_categories(group)          # an anndata 0.7 categorical: codes and its categories
+            if legacy is not None:
+                codes = np.asarray(take_rows(group, indices) if indices is not None else group[:])
+                return codes, legacy.tolist()
         if (not self._is_group(group) or group.attrs.get('encoding-type') != 'categorical'
                 or 'codes' not in group or 'categories' not in group):
             return None

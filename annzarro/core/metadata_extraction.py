@@ -26,6 +26,20 @@ def _is_nested_column(table, name):
         return False
 
 
+def _legacy_categorical_info(table, column):
+    """The column info of an anndata 0.7 categorical (integer codes whose ``categories`` attribute names the categories
+    array in ``<table>/__categories``), else None."""
+    ref = nested_columns.legacy_categories_ref(column)
+    if ref is None:
+        return None
+    info = {'type': 'categorical'}
+    try:
+        info['n_categories'] = int(table[ref].shape[0])
+    except Exception:
+        pass
+    return info
+
+
 def _category_count(group):
     """Length of a categorical group's categories array, or None."""
     try:
@@ -225,7 +239,7 @@ def extract_metadata(path: Optional[str] = None, root: Optional[zarr.Group] = No
                     obs_index_column = zs['obs'].attrs['_index']
                 
                 if col_name != obs_index_column and len(path_parts) == 2:
-                    info = {'type': str(obj.dtype)}
+                    info = _legacy_categorical_info(zs['obs'], obj) or {'type': str(obj.dtype)}
                     metadata['obs_columns_info'][col_name] = info
                 elif len(path_parts) == 3 and _is_nested_column(zs['obs'], col_name):
                     metadata['obs_columns_info'][col_name + nested_columns.SEPARATOR + path_parts[2]] = {'type': str(obj.dtype)}
@@ -240,7 +254,7 @@ def extract_metadata(path: Optional[str] = None, root: Optional[zarr.Group] = No
                     var_index_column = zs['var'].attrs['_index']
                 
                 if col_name != var_index_column and len(path_parts) == 2:
-                    info = {'type': str(obj.dtype)}
+                    info = _legacy_categorical_info(zs['var'], obj) or {'type': str(obj.dtype)}
                     metadata['var_columns_info'][col_name] = info
                 elif len(path_parts) == 3 and _is_nested_column(zs['var'], col_name):
                     metadata['var_columns_info'][col_name + nested_columns.SEPARATOR + path_parts[2]] = {'type': str(obj.dtype)}
