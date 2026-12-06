@@ -999,6 +999,9 @@ const App = (function() {
     let _landedAt = 0;              // when a history entry was last applied
     let _historyIndex = 0;          // the position of the entry on screen among the entries this page wrote
     let _historyEpoch = 0;          // counts Back and Forward steps; a write started before one is dropped
+    let _revertGate = null;         // open while a revert's forward step is on its way: a write in flight waits
+    let _revertOpen = null;
+    let _revertEpoch = -1;          // the epoch the revert's Back made: a write begun before it is still wanted
     let _revertedBack = false;      // the Back just taken was turned into a revert of an unrecorded change
     let _syncBusy = 0;              // writes under way
     let _wheelKey = null;
@@ -1057,20 +1060,43 @@ const App = (function() {
             const index = event.state.azIdx || 0;
             const from = _historyIndex;
             _historyIndex = index;
+            // the second step of a revert (below) is no new step of the user's: it lands on the entry just left
+            const landing = _revertedBack;
             // Every write waiting or on its way belongs to the view before this step: none may land after it
-            _historyEpoch++;
+            if (!landing) {
+                _historyEpoch++;
+                _pointerKey = null;
+            }
             clearTimeout(_urlSyncTimer);
             _urlSyncTimer = null;
             _actionKey = null;
-            _pointerKey = null;
             // A change not written yet is no entry to go back to: Back shows the last recorded view,
             // which is the entry just ahead of this one
-            if (index < from && !_historyBusy && !_revertedBack && _unrecorded()) {
+            if (index < from && !_historyBusy && !landing && _unrecorded()) {
                 _revertedBack = true;
+                // A write already on its way holds the view before the change Back undoes (it was taken at its
+                // start): it waits for the revert to land and is then written on that entry, so Back shows it.
+                // Dropping it showed the entry before, under load.
+                _revertEpoch = _historyEpoch;
+                _revertGate = new Promise(resolve => { _revertOpen = resolve; });
+                // never left shut: if the forward step does not come, the write goes on
+                setTimeout(() => { if (_revertOpen) _revertOpen(); }, 2000);
                 history.forward();
                 return;
             }
             _revertedBack = false;
+            if (landing) {
+                const open = _revertOpen;
+                _revertGate = null;
+                _revertOpen = null;
+                if (open) open();
+                // the write that waited is written (on this entry) before the entry is shown
+                _syncTail.then(() => {
+                    _historyIndex = (history.state && history.state.azIdx) || 0;
+                    _onHistoryStep();
+                });
+                return;
+            }
             _onHistoryStep();
         });
         SessionManager.onViewMayHaveChanged(_syncUrlSoon);
@@ -1177,7 +1203,9 @@ const App = (function() {
             const payload = hasPanels ? await encodeViewPayload(view) : null;
             await before;
             // a Back or Forward came meanwhile: this view is not the one to write
-            if (epoch !== _historyEpoch || _historyBusy) return;
+            if (_revertGate) await _revertGate;
+            if (_historyBusy) return;
+            if (epoch !== _historyEpoch && !(epoch + 1 === _historyEpoch && _revertEpoch === _historyEpoch)) return;
             if (key === _urlSyncView) return;
             const next = syncedLocation(window.location.href, path, payload);
             // Changed while encoding: the next tick takes it
