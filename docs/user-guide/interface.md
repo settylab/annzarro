@@ -366,6 +366,11 @@ outside every panel they act on the panel that holds the keyboard focus, and fai
 the panel nearest the middle of the window; **W** is the exception and does nothing then, so
 that it never closes a panel you did not point at.
 
+**Long menus can be filtered.** A drop-down with more than 10 entries (the columns of a dataset, the groups of a grouping) opens
+with a **Filter** field. Type part of a name, or several parts in any order; **Up** and **Down** move over the entries that
+match, **Enter** chooses, **Escape** closes without a change, and the current entry is checked. On a closed drop-down, **Space**,
+**Enter**, **F4**, **Alt+Down** or typing a letter opens it (on a Mac the arrow keys do too). Touch screens keep their own menu.
+
 ## Tile controls
 
 ```{figure} ../_static/screens/user-guide/ui-tile-header.png

@@ -31,6 +31,10 @@ Cell plot controls, coloured by a categorical obs column.
    the table (**Remove non-table entries**).
 9. **Hover** chooses the columns the tooltip shows, in a list: **No hover**, or any number of obs columns, scores and groupings.
 
+A drop-down with more than 10 entries, such as the Key of a dataset with 90 columns, opens with a **Filter** field. Type part of a
+name (`landmark` finds `is_landmarks_v2`); **Enter** chooses the first match, **Up** and **Down** move over the others, and the
+current entry is checked. Short drop-downs stay as they are.
+
 The **toolbar row** under the controls holds the plot's actions at the left, and **Undo** and **Plot Options** at the right
 ({ref}`interface-toolbar`):
 
