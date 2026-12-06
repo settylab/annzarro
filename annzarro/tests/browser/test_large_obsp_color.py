@@ -368,3 +368,25 @@ def test_a_csc_matrix_over_the_scan_limit_is_refused_on_an_axis_too(page, server
     page.goto(_axis_link(server, x={"type": "obsp", "key": "knn_csc", "column": ""}))
     page.wait_for_function("() => /stored by column/i.test((document.querySelector('%s') || {innerText: ''}).innerText)" % TILE, timeout=60000)
     assert page.evaluate("() => !document.querySelector('%s .js-plotly-plot') || !document.querySelector('%s .js-plotly-plot').__isLarge" % (TILE, TILE))
+
+
+def test_a_plot_released_while_its_focused_cell_is_located_leaves_no_page_error(page, server):
+    """The flake of the full suites: highlightLargeFocus awaits the cell's place, and a redraw or release of the plot in that moment had taken the
+    point index away, so the read of its rows after the await threw (`Cannot read properties of null (reading 'rows')`). Here the locate is held
+    and the plot released in between, deterministically; the fixture's `page.errors` check fails it on the unfixed code."""
+    _ready(page, server)
+    page.evaluate("""async () => {
+        const { DataManager } = await import('/static/js/data-manager.js');
+        const li = await import('/static/js/panels/plot-utilities/large-interact.js');
+        const gd = document.querySelector('%s .js-plotly-plot');
+        let release; const held = new Promise((r) => { release = r; });
+        const real = DataManager.locateCell;
+        DataManager.locateCell = async (name) => { const cell = await real.call(DataManager, name); await held; return cell; };
+        // a cell other than the last one the plot highlighted, so the locate is asked
+        gd.__largeState.lastFocus = null;
+        const running = li.highlightLargeFocus(gd, { highlightFocusedCell: true });
+        li.detachLargeInteraction(gd);                  // the plot is released while the cell is located
+        release();
+        await running;
+        DataManager.locateCell = real;
+    }""" % TILE)

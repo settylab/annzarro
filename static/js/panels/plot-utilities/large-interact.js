@@ -419,6 +419,8 @@ export async function highlightLargeFocus(gd, settings) {
     p = last.p;
   } else {
     const cell = await DataManager.locateCell(name);
+    // the plot may have been drawn again or released while the cell was located (its index is then gone): nothing to find a point in
+    if (seq !== st.seq || gd.__largeState !== st || !st.index) return;
     if (cell && cell.shown && cell.position >= 0) p = pointOfRow(st.index, cell.position);
   }
   if (seq !== st.seq || gd.__largeState !== st || !st.index) return;
