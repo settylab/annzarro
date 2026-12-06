@@ -359,6 +359,7 @@ const App = (function() {
             // view would silently not apply. Reload instead.
             // Told apart by who wrote the address, not by what history.state holds: a navigation to the
             // very address already shown fires no hashchange and may keep the old state.
+            // (A tick later: the address has taken the new link by then, and the reload loads it.)
             const reloadForLink = (url) => {
                 const parts = parseDeepLinkLocation(url);
                 if (parts && parts.payload) setTimeout(() => window.location.reload(), 0);
@@ -985,6 +986,7 @@ const App = (function() {
     let _urlSyncTimer = null;
     let _urlSyncSince = 0;      // when the update pending was first asked for
     let _urlSyncOn = false;
+    let _openedViewKey = null;  // the view the page showed when the address began to follow it (the link it opened with)
     let _urlSyncView = null;    // the dataset and JSON of the view the bar holds
     const _historyPolicy = createHistoryPolicy();
     let _historyBusy = false;       // a history entry is being applied
@@ -1047,6 +1049,7 @@ const App = (function() {
     function _startUrlSync() {
         if (_urlSyncOn) return;
         _urlSyncOn = true;
+        try { _openedViewKey = _liveViewKey(); } catch { _openedViewKey = null; }
         // Back and Forward step through the views the address recorded
         window.addEventListener('popstate', (event) => {
             // only the entries this page wrote (a fragment someone typed has no state: hashchange reloads for it)
@@ -1118,12 +1121,11 @@ const App = (function() {
     function _addressBehindView() {
         // a layout shown without data is not written to the address: it holds the link that opened it
         if (_noDataView) return false;
-        if (_urlSyncTimer || _syncBusy > 0) return true;
-        try {
-            const live = _liveViewKey();
-            // before the first write the address is the link the page opened with: behind once panels are shown
-            return _urlSyncView === null ? live.split('\n').slice(1).join('\n') !== '' : live !== _urlSyncView;
-        } catch { return false; }
+        // what the address holds: the view last written, or the link the page opened with before the first write.
+        // A write still pending is no reason by itself: only a view that differs from it is
+        const held = _urlSyncView !== null ? _urlSyncView : _openedViewKey;
+        if (held === null) return false;
+        try { return _liveViewKey() !== held; } catch { return false; }
     }
     /** Whether the view on screen has a change no history entry holds yet. @private */
     function _unrecorded() {
