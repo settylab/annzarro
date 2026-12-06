@@ -48,6 +48,20 @@ def test_l3_is_not_triggered_by_ordinary_pull_requests_alone():
     assert "pull_request" in on and "schedule" in on and "workflow_dispatch" in on
 
 
+def test_l3_workflow_run_starts_only_when_tests_succeeded():
+    plan = load("full-suite.yml")["jobs"]["plan"]
+    cond = " ".join(str(plan["if"]).split())
+    assert "github.event_name != 'workflow_run'" in cond, "other triggers are unaffected"
+    assert "github.event.workflow_run.conclusion == 'success'" in cond
+    assert "github.event.workflow_run.event == 'push'" in cond
+    assert "github.event.workflow_run.head_repository.full_name == github.repository" in cond
+    jobs = load("full-suite.yml")["jobs"]
+    for name in ("test", "release-zarr", "partial"):
+        assert "plan" in jobs[name]["needs"], "a skipped plan job skips these too"
+    assert "needs.plan.outputs.run == 'true'" in jobs["verdict"]["if"], "no verdict when plan was skipped"
+    assert jobs["verdict"]["name"] == "L3 verdict" and plan["name"] == "Should L3 run?"
+
+
 def test_tests_yml_l1_jobs_call_the_gate_and_the_canary():
     jobs = load("tests.yml")["jobs"]
     assert set(jobs) == {"l1", "l1-py310", "import"}
