@@ -31,6 +31,25 @@ def _audit_clear(dataset_path):
         logger.exception("Could not write the audit record of a cache reset")
 
 
+def _names_sample(frame, n=10):
+    """The first ``n`` names of an obs or var table, as strings, or None when it names nothing.
+
+    The index is the member the table's ``_index`` attribute names (``_index`` when it has none). It is a plain array,
+    or a group (a categorical or a nullable string array), which only the reader can decode: indexing a group with a
+    slice failed this route with a 500."""
+    name = frame.attrs.get('_index', '_index')
+    if isinstance(name, bytes):
+        name = name.decode('utf-8')
+    if name not in frame:
+        return None
+    node = frame[name]
+    if hasattr(node, 'keys'):
+        values = zarr_reader._get_categorical_values(node, list(range(n))) if n else []
+    else:
+        values = node[:n]
+    return [str(x) for x in list(values)[:n]]
+
+
 def register_zarr_routes(app, api_version):
     """
     Register zarr-specific routes with the Flask app.
@@ -302,15 +321,16 @@ def register_zarr_routes(app, api_version):
                 info["varp_details"] = varp_info
                 
             # Get sample obs and var names if available
-            if metadata.get("has_obs", False) and 'obs' in root and '_index' in root['obs']:
-                # Get first 10 observation names
-                obs_names = root['obs']['_index'][:10]
-                info["obs_names_sample"] = [str(x) for x in obs_names]
-                
-            if metadata.get("has_var", False) and 'var' in root and '_index' in root['var']:
-                # Get first 10 variable names
-                var_names = root['var']['_index'][:10]
-                info["var_names_sample"] = [str(x) for x in var_names]
+            n_obs, n_vars = info["n_obs"], info["n_vars"]       # (the loops above reuse the name ``shape``)
+            if metadata.get("has_obs", False) and 'obs' in root:
+                names = _names_sample(root['obs'], min(10, int(n_obs)))
+                if names is not None:
+                    info["obs_names_sample"] = names
+
+            if metadata.get("has_var", False) and 'var' in root:
+                names = _names_sample(root['var'], min(10, int(n_vars)))
+                if names is not None:
+                    info["var_names_sample"] = names
             
             return jsonify(info)
         except ValueError as e:

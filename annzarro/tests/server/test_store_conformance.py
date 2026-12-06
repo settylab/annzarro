@@ -41,11 +41,6 @@ KNOWN = {
     (r"datasets_path|datasets_info_path", H5AD): ARCH_2_7 + "; answers 400 unsupported_type 'Path is not a directory or zarr file'",
     (r"uns_structure|uns_values_by_path|uns_values_by_query", H5AD): ARCH_2_7 + "; 400 unsupported_type or 500",
     (r"paginated_X|statistics_X|statistics_obsm", H5AD): ARCH_2_7 + "; 500 'Path is not a directory or zarr file'",
-    (r"datasets_info_path", r"idx_categorical|idx_nullable"): "GET /datasets/<p>/info answers 500 'sequence item 1: expected str "
-                                                              "instance, slice found' for an obs index stored as a group "
-                                                              "(categorical or nullable-string): the group-encoded index "
-                                                              "members of PR 31 reached /data/obs and /data/cells but not "
-                                                              "this metadata path. Found by this corpus; no issue yet",
     (r"cells|names_cells|datasets_details|listing", r"idx_missing"): "an obs with no index (no _index attribute or member): "
                                                               "/data/cells answers 200 with no names, the names search finds "
                                                               "none and /datasets/details counts 0 cells, while /data/info "
@@ -537,6 +532,9 @@ def _dataset_metadata(client, c):
     assert r.status_code == 200, r.get_data(as_text=True)[:300]
     body = r.get_json()
     assert (body["n_obs"], body["n_vars"]) == (sc.N_OBS, sc.N_VAR)
+    if c.content.cells is not None and c.kind == "zarr":
+        assert body.get("obs_names_sample") == c.content.cells[:10]
+        assert body.get("var_names_sample") == c.content.genes[:10]
 
 
 @probe("datasets_info", "dataset_info")
