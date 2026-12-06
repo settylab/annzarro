@@ -1162,11 +1162,18 @@ class ZarrReader(CacheSettings):
                 if index_column in root['var']:
                     gene_count = self._get_encoded_length(root['var'][index_column])
             
-            # If counts are not found (no index to count), take them from X, a layer or a column
-            if cell_count == 0:
+            # A table without an index (named by position): count it from X, a layer or a column
+            if cell_count == 0 and 'obs' in root:
                 cell_count = axis_length.axis_length(root, 'obs') or 0
-            if gene_count == 0:
+            if gene_count == 0 and 'var' in root:
                 gene_count = axis_length.axis_length(root, 'var') or 0
+
+            # If counts are still not found, try to get them from X shape if available
+            if (cell_count == 0 or gene_count == 0) and 'X' in root and hasattr(root['X'], 'shape'):
+                shape = root['X'].shape
+                if len(shape) >= 2:
+                    cell_count = shape[0] if cell_count == 0 else cell_count
+                    gene_count = shape[1] if gene_count == 0 else gene_count
             
             # If both cell_count and gene_count are still 0, this isn't a valid AnnData structure
             if cell_count == 0 and gene_count == 0:
