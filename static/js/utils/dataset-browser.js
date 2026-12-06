@@ -440,7 +440,8 @@ export function createDatasetBrowser(services) {
 
     // ---- search --------------------------------------------------------------------------
 
-    const searchKey = () => `${S.regex ? 'regex' : 'substring'}:${S.folder}:${S.query}`;
+    // null once the dialog is closed (S is gone): a search still on its way then belongs to nobody
+    const searchKey = () => (S ? `${S.regex ? 'regex' : 'substring'}:${S.folder}:${S.query}` : null);
 
     /** Ask the server for stores below the folder shown, once the typing pauses. */
     function scheduleSearch() {
@@ -454,6 +455,7 @@ export function createDatasetBrowser(services) {
         let done;
         S.searching = new Promise(resolve => { done = resolve; });
         searchTimer = setTimeout(async () => {
+            if (!S) return done();
             searchAbort = new AbortController();
             const params = new URLSearchParams({ q: S.query, mode: S.regex ? 'regex' : 'substring' });
             // the search stays inside the folder shown (the root listing searches everywhere)

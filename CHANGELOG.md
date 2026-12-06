@@ -8,6 +8,11 @@ with the release after it. Older releases are listed on
 
 ## Unreleased
 
+### Fixed
+- **A large plot no longer shows the data of an axis you had already replaced.** In large-plot mode, when you changed an axis and then another before the first had loaded, a late reply for the first could be drawn over the newer plot; the plot then showed the wrong axis while its controls named the right one. Only the latest settings are drawn now, whatever order the replies arrive in.
+- **Back goes back at the first press after you change an axis.** After a change the page still held a note of your earlier picks for the axis that the address did not, so the first Back was taken for undoing an unsaved change and did nothing. That note no longer counts as a change of the view.
+- **Choosing a dataset while a search is still answering no longer raises an error** in the dataset browser's search.
+
 ## 0.8.3 (2026-12-05)
 
 ### Added

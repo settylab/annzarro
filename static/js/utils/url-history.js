@@ -122,6 +122,14 @@ function comparable(config) {
     delete out.viewport3D;
     if (out.autoPointSize !== false) delete out.pointSize;
     if (out.autoPointOpacity !== false) delete out.pointOpacity;
+    // what an axis remembers of its earlier picks (history) is the control's memory, not a view: it is filled in as the
+    // panel is used, after the address was written, and must not make an unchanged view look changed (Back would be taken for a revert)
+    for (const axis of ['x', 'y', 'z', 'color']) {
+        if (out[axis] && typeof out[axis] === 'object' && out[axis].history) {
+            out[axis] = { ...out[axis] };
+            delete out[axis].history;
+        }
+    }
     return out;
 }
 
