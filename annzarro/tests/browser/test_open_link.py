@@ -260,6 +260,48 @@ def test_back_before_the_link_is_written_to_the_history_still_returns_to_the_vie
         s.close()
 
 
+def _sized_link(base, store, size):
+    """A link to `store` whose plot has a point size of `size`: the same dataset as the page has open, another view of it."""
+    plot = {"id": PLOT, "title": PLOT, "x": {"type": "obsm", "key": "X_umap", "column": "0"},
+            "y": {"type": "obsm", "key": "X_umap", "column": "1"}, "z": None,
+            "color": {"type": "none", "key": "", "column": ""}, "pointSize": size, "pointOpacity": 1, "autoPointSize": False}
+    view = {"v": 1, "layout": {"v": 1, "hierarchy": [{"type": "tile", "id": PLOT, "controlsVisible": True}],
+                               "controlState": {PLOT: True}, "panelConfigs": {PLOT: plot}}}
+    return f"{base}/?dataset_path={urllib.parse.quote(store, safe='/')}#view={_b64(json.dumps(view).encode())}"
+
+
+POINT_SIZE = "() => (window.PanelManager.saveLayout().panelConfigs['%s'] || {}).pointSize" % PLOT
+
+
+def test_back_right_after_opening_another_view_of_the_open_dataset_returns_to_the_view_it_replaced(two_servers):
+    """No dataset loads here (it is the one open), so only the panels redraw: Back right after Open must still be one step back."""
+    b_base, b_data = two_servers["B"]
+    s = Session(b_base, width=1300, height=800)
+    page = s.page
+    log = NavLog(page)
+    try:
+        page.goto(_link(b_base, str(b_data / "a.zarr")))
+        page.wait_for_selector(f".tile[data-tile-id='{PLOT}']", timeout=60_000)
+        page.wait_for_function("() => /\\d/.test(document.getElementById('cell-count').textContent) && /a\\.zarr/.test(document.getElementById('dataset-button').textContent)", timeout=60_000)
+        before = page.evaluate(POINT_SIZE)
+        _paste_into_open_link(page, _sized_link(b_base, str(b_data / "a.zarr"), 7))
+        page.click("#open-link-open")
+        page.evaluate("() => { window.__this_document = true; }")
+        # the link's entry exists (the app wrote it), and its panels are still being drawn: Back now
+        page.wait_for_function("() => window.__navlog.read().some(e => e.kind === 'pushState')", timeout=30_000)
+        page.go_back()
+        page.wait_for_function("(size) => { const c = window.PanelManager.saveLayout().panelConfigs['cell-plot-P']; return !!c && c.pointSize === size; }", arg=before, timeout=30_000)
+        waits.expect_stays(lambda: page.evaluate(POINT_SIZE) == before, "a step forward again, or a late write of the link's view, is something that must not happen",
+                           page=page, seconds=2.5)
+        assert page.evaluate("() => window.__this_document === true"), "Back left the page"
+        assert s.errors == [], s.errors
+    except BaseException:
+        log.print("Back right after opening another view of the open dataset")
+        raise
+    finally:
+        s.close()
+
+
 def test_a_pasted_panel_sets_text_shows_the_load_card_of_an_uploaded_file(two_servers):
     b_base, b_data = two_servers["B"]
     plot = {"id": "cell-plot-1", "x": {"type": "obsm", "key": "X_umap", "column": "0"}, "y": {"type": "obsm", "key": "X_umap", "column": "1"}}

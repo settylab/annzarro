@@ -37,6 +37,12 @@ def server(tmp_path_factory):
     proc.wait(10)
 
 
+# every change of the Undo button's aria-disabled from now on (and its state now) is noted: it must never be "true"
+WATCH_UNDO = """() => { const b = document.getElementById('view-undo'); window.__undoDimmed = b.getAttribute('aria-disabled') === 'true';
+    new MutationObserver(() => { if (b.getAttribute('aria-disabled') === 'true') window.__undoDimmed = true; })
+        .observe(b, { attributes: true, attributeFilter: ['aria-disabled'] }); }"""
+
+
 class Park:
     """Parks the data requests `match(url)` says yes to until `release()`, and lists them. The page's own aborts end a parked request."""
 
@@ -78,6 +84,9 @@ def _session(root, store, ids=IDS):
     page.wait_for_function("() => document.querySelectorAll('.js-plotly-plot').length >= 2", timeout=90_000)
     # the address follows the view (the first write turns the link's own payload into the page's)
     page.wait_for_function("() => location.hash.startsWith('#view=z1.')", timeout=30_000)
+    # a first step to undo, so that Undo is live before the change under test starts (A11: it is never dimmed for a load)
+    page.locator(".tile[data-tile-id='cell-plot-A'] .tile-toggle-controls").first.click()
+    page.wait_for_function("() => ((history.state && history.state.azIdx) || 0) >= 1 && document.getElementById('view-undo').getAttribute('aria-disabled') === 'false'", timeout=30_000)
     return pw, browser, page, errors
 
 
@@ -95,6 +104,7 @@ def _titles(page):
 def _step_back_during_load(page, errors, park, trigger, back_view, forward_view):
     """`trigger` starts the change and its panel reads are parked. Back returns to the view before it; no request for the other dataset
     starts after the step; no notice says the change happened; Forward opens the view the change was going to show."""
+    page.evaluate(WATCH_UNDO)
     with page.expect_request(lambda r: park.match(urllib.parse.unquote(r.url)), timeout=60_000):
         trigger()
     entry = page.evaluate(AZ_IDX)
@@ -111,6 +121,7 @@ def _step_back_during_load(page, errors, park, trigger, back_view, forward_view)
     page.go_forward()
     page.wait_for_function("() => /other_small/.test(document.getElementById('dataset-button').textContent)", timeout=90_000)
     forward_view()
+    assert page.evaluate("() => window.__undoDimmed") is False, "Undo was dimmed at some time between the click that started the load and its end"
     assert errors == [], errors
 
 

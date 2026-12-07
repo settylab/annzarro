@@ -803,3 +803,20 @@ def test_the_more_menu_does_what_the_hidden_buttons_do(server, make_page):
     # and the grip still moves the panel (the panes are too narrow for a side: the row above is the place)
     drag(page, B, row_edge(page, 0, "top"), "row:0")
     assert arrangement(page)[0] == B
+
+
+def test_the_views_undo_button_names_a_move_and_takes_it_back_and_redo_does_it_again(page):
+    """Undo of a move: its name in the tooltip, the layout back by the restore path; Redo moves it again."""
+    expected = [h(h(C, A), B), h(D, CHOOSER), CHOOSER]
+    drag(page, C, at(page, A, "left"), "beside:cell-plot-A:left")
+    wait_address(page, expected)
+    page.wait_for_function("() => document.getElementById('view-undo').title.startsWith('Undo: move ')", timeout=15_000)
+    page.click("#view-undo")
+    page.wait_for_function("() => document.querySelectorAll('.tile-container > .panel-wrapper').length === 3")
+    drawn(page)
+    assert arrangement(page) == START
+    page.wait_for_function("() => document.getElementById('view-redo').title.startsWith('Redo: move ')", timeout=15_000)
+    page.click("#view-redo")
+    page.wait_for_function("() => document.querySelectorAll('.tile-container > .panel-wrapper').length === 2")
+    drawn(page)
+    assert arrangement(page) == expected

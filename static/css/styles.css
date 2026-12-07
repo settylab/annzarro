@@ -154,11 +154,19 @@ body {
 }
 
 /* Undo and Redo of the view: the column is as tall as the focus columns, its buttons as tall as the focus fields' (the arrows' height),
-   below an invisible label of the same line. Hidden below 768 px (the template). A button with nothing to do keeps its tooltip, which
+   below an invisible label of the same line. Hidden below 992 px (the template: the row has no room for it at 900 px, where the buttons would take a row of their own). A button with nothing to do keeps its tooltip, which
    says so: it is dimmed, not disabled. */
 .global-controls .view-steps-col {
     align-self: stretch;
     flex-direction: column;
+}
+.global-controls .view-steps-col {
+    padding-left: 0;
+    padding-right: 0.25rem;
+}
+.view-step-btn {
+    padding-left: 0.4rem;
+    padding-right: 0.4rem;
 }
 .view-steps-col > .d-flex {
     flex: 1 1 auto;
@@ -3700,6 +3708,8 @@ button.dtsb-button.dtsb-clear:hover {
     z-index: 5;
 }
 .plot-status--ok { --ps-accent: transparent; color: var(--az-muted); }
+/* the line's room before the first draw states anything: not seen, not heard (panel-surface.js reserveStatusStrip) */
+.plot-status-reserve { flex: 0 0 calc(6 * var(--ctl-u, 4px)); height: calc(6 * var(--ctl-u, 4px)); visibility: hidden; }
 .plot-status--notice { --ps-accent: #31708f; }
 .plot-status--warning { --ps-accent: #c09853; }
 .plot-status--error { --ps-accent: #a94442; background: var(--az-danger-bg); }

@@ -38,6 +38,7 @@
  */
 
 import { copyText } from './clipboard.js';
+import { makeStrip } from './status-strip-element.js';
 import { oitTag } from './oit-status.js';
 import { plotlyColorscale } from './color-scales.js';
 import { Coverage, GAP, breakdown, compactCount, exactCount } from './coverage.js';
@@ -53,6 +54,8 @@ import { syncLegendColumns, watchLegendColumns, withLegendColumns } from './lege
 
 /** Class of the status strip; styled in static/css/styles.css. */
 const STRIP_CLASS = 'plot-status';
+/** What the strip's room is called until the first draw states something: not `plot-status`, which is a strip with its text in it. */
+const RESERVE_CLASS = 'plot-status-reserve';
 
 /** Annotation colours, matched to the CSS severity palette. */
 const ANNOTATION_COLOR = Object.freeze({
@@ -300,6 +303,13 @@ function paint(host) {
     let el = findStrip(anchor);
     const cov = coerce(s.coverage, s.unit);
     if (!s.coverage && !s.persistent) {
+        if (s.reserved || (el && el.classList.contains(RESERVE_CLASS))) {
+            // the room of the line, empty and out of sight, until the first draw states something (reserveStatusStrip)
+            if (!el || !el._body) el = makeStrip(anchor, stripKey(anchor), el);
+            el._host = host;
+            el.className = RESERVE_CLASS;
+            return el;
+        }
         if (el) el.remove();
         return null;
     }
@@ -307,29 +317,7 @@ function paint(host) {
         if (el) el.remove();
         return null;
     }
-    if (!el) {
-        el = document.createElement('div');
-        el.dataset.coverageFor = stripKey(anchor);
-        const parent = anchor.parentNode;
-        const after = parent.children[Array.from(parent.children).indexOf(anchor) + 1] || null;
-        parent.insertBefore(el, after);
-        // what is drawn (rewritten as the state changes) lays out as the strip's own children (display: contents)
-        const body = document.createElement('div');
-        body.className = 'ps-body';
-        body.setAttribute('style', 'display: contents');
-        el.appendChild(body);
-        el._body = body;
-        // what a screen reader hears of the strip: a live region of its own in it, kept for the panel's life (a live region that
-        // is replaced is not heard), which says the strip's state but not its quiet tags (a large plot's preview and hold, which
-        // change on every pan: gesture-lod-host.js). The strip itself is not live, nor is what is drawn
-        const said = document.createElement('span');
-        said.className = 'ps-said';
-        said.setAttribute('role', 'status');
-        said.setAttribute('aria-live', 'polite');
-        said.setAttribute('style', 'position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0');
-        el.appendChild(said);
-        el._said = said;
-    }
+    if (!el || !el._body) el = makeStrip(anchor, stripKey(anchor), el);
     el._host = host;
     const severity = cov.isComplete ? 'ok' : cov.severity;
     el.className = `${STRIP_CLASS} ${STRIP_CLASS}--${severity}`;
@@ -366,6 +354,13 @@ function paint(host) {
  *   counts something else (a gene signature: "5 of 3,000 genes selected")
  * @returns {HTMLElement|null} The strip, or null when there is none.
  */
+/** Make the strip's room now, empty and unseen, until the first draw states something (a plot's strip is added by it, a line late). */
+export function reserveStatusStrip(host) {
+    if (!stripAnchor(host)) return;
+    stateOf(host).reserved = true;
+    paint(host);
+}
+
 export function renderCoverageNotice(host, coverage, unit, { persistent, verb } = {}) {
     if (!stripAnchor(host)) return null;
     const s = stateOf(host);

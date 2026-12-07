@@ -155,8 +155,8 @@ def _legend(page, tile=C):
 
 
 def _wait_menus(page, tile):
-    """The menus are filled AND usable: the panel holds its axis rows (inert, data-axis-controls="loading") until its change
-    handlers are bound, which is after its first draw; a choice made before is not possible."""
+    """The menus are filled AND usable: the panel holds its axis rows (inert, data-axis-controls="loading") only until its change
+    handlers are bound, which is as soon as they are filled (before the first draw)."""
     page.wait_for_function("""(tile) => { const s = document.querySelector(`${tile} select.axis-type-select[data-axis="color"]`);
         const c = document.querySelector(`${tile} .plot-controls`);
         return !!s && [...s.options].some(o => o.value === 'obs' || o.value === 'var') && !!c && c.dataset.axisControls === 'ready'; }""",
@@ -291,26 +291,32 @@ def test_a_key_that_is_gone_is_kept_and_listed(page, served):
     assert page.eval_on_selector(f'{C} select.axis-column-select[data-axis="color"]', "s => s.value") == held
 
 
-def test_an_axis_cannot_be_changed_during_the_first_draw_and_the_choice_made_after_it_takes(page, served):
-    """The first draw is held (its data request waits): the axis rows are inert and say they are loading, so a click on the
-    colour type does nothing and the select cannot show a choice the panel ignores. Released, the rows are ready and the
-    choice made then is the panel's setting."""
+def test_an_axis_changed_during_the_first_draw_is_taken_and_drawn_by_it(page, served):
+    """The first draw is held (its data request waits). The axis rows are live from the moment they are filled (c0c57ee6, F1:
+    controls live before the first draw): a provider chosen on the colour row then is taken, the panel's setting says so, the
+    held first load is replaced by one that reads it, and once released the plot is drawn with that choice, never with the
+    default it was opened with. Released, the rows are ready and a choice made then is the panel's setting as well."""
     page.route("**/api/v1/data/obsm/**", lambda route: None)   # a request this handler takes is held until the unroute below
     with page.expect_request("**/api/v1/data/obsm/**"):
         page.goto(_link(served, {"cell-plot-C": _cell()}, ["cell-plot-C"]), wait_until="commit")
     type_select = f'{C} select.axis-type-select[data-axis="color"]'
     page.wait_for_function("""(s) => { const e = document.querySelector(s); return !!e && [...e.options].some(o => o.value === 'layer'); }""",
                            arg=type_select, timeout=30000)
-    state = page.evaluate("""(tile) => ({ controls: document.querySelector(tile + ' .plot-controls').dataset.axisControls,
-        inert: [...document.querySelectorAll(tile + ' .axis-selector')]
-        .map(r => r.inert) })""", C)
-    assert state["controls"] == "loading" and len(state["inert"]) >= 4 and all(state["inert"]), state
-    # a pointer on the select reaches something else (an inert element takes no mouse), and the select cannot take focus
-    reaches = page.evaluate("""(s) => { const e = document.querySelector(s); const r = e.getBoundingClientRect();
-        const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); e.focus();
-        return { select: hit === e, focused: document.activeElement === e }; }""", type_select)
-    assert reaches == {"select": False, "focused": False}, reaches
-    assert page.input_value(type_select) != "layer"
+    _wait_menus(page, C)
+    state = page.evaluate("""(tile) => [...document.querySelectorAll(tile + ' .axis-selector')].map(r => r.inert)""", C)
+    assert len(state) >= 4 and not any(state), f"the rows are live while the first draw is held: {state}"
+    # every draw of the plot from here on: what it drew, to see that the opening choice is never drawn
+    page.evaluate("""(tile) => { window.__drawnNames = []; const P = window.Plotly;
+        for (const k of ['newPlot', 'react']) { const was = P[k].bind(P);
+            P[k] = (gd, data, ...rest) => { if (gd.closest && gd.closest(tile)) window.__drawnNames.push((data || []).map(t => t.name || '')); return was(gd, data, ...rest); }; } }""", C)
+    _pick(page, C, "color", "A")      # the provider's grouping, chosen before anything has drawn
+    until(page, """() => { const v = (window.SessionManager || window.sessionManager).captureView();
+        const c = v.layout.panelConfigs['cell-plot-C']; return !!c && c.color.type === 'fake-group' && c.color.key === 'grp-1'; }""", timeout=30)
+    page.unroute("**/api/v1/data/obsm/**")
+    _wait_categories(page, C)
+    assert sorted(_traces(page)) and CATEGORIES[0] in [n for n, _ in _traces(page)]
+    drawn = page.evaluate("() => window.__drawnNames")
+    assert drawn and all(all(c in names for c in CATEGORIES) for names in drawn), f"a draw without the chosen grouping: {drawn}"
     # released: unrouting lets the request the handler holds go on (and any it has not seen yet is no longer routed)
     page.unroute("**/api/v1/data/obsm/**")
     _wait_menus(page, C)

@@ -301,7 +301,7 @@ Cell Plot 2", "Redo: move Gene Table"); a button is dimmed when there is nothing
 undoes and **Ctrl+Shift+Z** (**Ctrl+Y**; **Shift+Cmd+Z** on a Mac) redoes, wherever the focus is, except in a text field (the field's
 own undo) or an open dialog. Pressing the keys quickly takes several steps at once. Both do what the browser's Back and Forward
 buttons do, so they work while a dataset or a link is still loading: the load stops and the view you had is back. The buttons are
-hidden in a window narrower than 768 pixels. In the desktop app, **Edit > Undo** and **Edit > Redo** do the same, except in a text field or a dialog, where they undo the text. The panel's own **Undo** button takes back one panel's settings only.
+hidden in a window narrower than 992 pixels (the keys and, in the desktop app, the Edit menu remain). In the desktop app, **Edit > Undo** and **Edit > Redo** do the same, except in a text field or a dialog, where they undo the text. The panel's own **Undo** button takes back one panel's settings only.
 
 **Pop-overs.** The buttons marked ▾, **Plot Options**, **Settings**, **Methods ▾** and a factor's **Edit ▾** open a small window
 over the panel, a pop-over. It never changes the size of the panel or moves anything in it. A change in it applies at once and

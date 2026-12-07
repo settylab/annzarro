@@ -153,8 +153,7 @@ def test_panel_set_buttons_sit_on_the_row_of_the_input_boxes(open_page, width, f
         assert abs(b_top - g_top) < 1 and abs(b_bottom - g_bottom) < 1, \
             f"buttons at {b_top}, input boxes at {g_top} ({width}px, {frame})"
     else:  # narrow: a row of their own below the boxes
-        # the Undo and Redo column (about 70 px) is part of the row since 0.8.4: the row is full at 900 px now (design A8.3)
-        assert width <= 900, f"buttons on a row of their own at {width}px"
+        assert width < 900, f"buttons on a row of their own at {width}px"
     assert not page.errors
 
 

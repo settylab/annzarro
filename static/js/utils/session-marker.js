@@ -1,0 +1,34 @@
+/**
+ * Browser-storage helpers of the last sessions and the restore marker (session-manager.js). A leaf: no imports of the page.
+ */
+import { Config } from '../config.js';
+import { convenienceStorage } from './convenience-storage.js';
+import { HISTORY_KEY } from './last-sessions.js';
+
+/** Write the history; when the browser's storage is full, with fewer sessions. */
+export function writeHistory(history) {
+    const store = convenienceStorage(Config.SERVER_CONFIG);
+    if (!store) return;
+    let list = history;
+    for (;;) {
+        try {
+            if (list.length) store.setItem(HISTORY_KEY, JSON.stringify(list));
+            else store.removeItem(HISTORY_KEY);
+            return;
+        } catch {
+            if (!list.length) return;
+            list = list.slice(0, -1);
+        }
+    }
+}
+
+/**
+ * A page that goes while it is quiet (nothing drawing or restoring, no draw out of memory) did finish: its restore marker goes
+ * with it, so a reload inside the settle window reopens the view. One that goes mid-draw keeps it, which is what a reload after
+ * a frozen draw reads (last-sessions.js deadMarker).
+ * @param {Window} target
+ * @param {{quiet: () => boolean, drop: () => void}} page - quiet: the page has nothing in flight and holds a marker; drop: remove it
+ */
+export function dropMarkerWhenQuiet(target, { quiet, drop }) {
+    target.addEventListener('pagehide', () => { if (quiet()) drop(); });
+}

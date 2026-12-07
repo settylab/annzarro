@@ -177,7 +177,7 @@ def test_the_key_is_the_views_outside_text_fields_and_dialogs(server, browser):
     assert errors == [], errors
 
 
-@pytest.mark.parametrize("width", [1600, 1200, 1000, 800])
+@pytest.mark.parametrize("width", [1600, 1200, 1000])
 def test_the_buttons_are_as_tall_as_the_focus_arrows_and_hidden_in_a_narrow_window(server, browser, width):
     root, data = server
     page, errors = _open(browser, root, data, width=width)
@@ -188,9 +188,10 @@ def test_the_buttons_are_as_tall_as_the_focus_arrows_and_hidden_in_a_narrow_wind
     assert errors == [], errors
 
 
-def test_the_buttons_are_hidden_below_768_pixels(server, browser):
+@pytest.mark.parametrize("width", [900, 390])
+def test_the_buttons_are_hidden_below_992_pixels(server, browser, width):
     root, data = server
-    page, errors = _open(browser, root, data, width=390)
+    page, errors = _open(browser, root, data, width=width)
     assert not page.is_visible("#view-undo")
     assert errors == [], errors
 
@@ -213,4 +214,33 @@ def test_the_desktop_edit_menu_event_is_taken_outside_text_fields_only(server, b
     assert page.evaluate(EDIT_STEP, "redo") is True
     page.wait_for_function(TILE_COUNT, arg=5, timeout=60_000)
     assert page.evaluate(EDIT_STEP, "sideways") is False
+    assert errors == [], errors
+
+
+def test_a_burst_of_one_control_is_one_step_with_one_name_and_one_undo_takes_it_back(server, browser):
+    root, data = server
+    page, errors = _open(browser, root, data)
+    pid = "cell-plot-A"
+    page.click(f"#aesthetics-menu-btn-{pid}")
+    page.wait_for_selector(f"details[data-panel='{pid}'][data-section='text']", state="attached", timeout=15_000)
+    section = page.query_selector(f"details[data-panel='{pid}'][data-section='text']")
+    if not section.evaluate("e => e.open"):
+        section.query_selector("summary").click()
+    box = f"#font-size-{pid}"
+    page.wait_for_selector(box, state="visible", timeout=15_000)
+    was = page.evaluate("(s) => document.querySelector(s).value", box)
+    page.focus(box)
+    for _ in range(4):
+        page.keyboard.press("ArrowUp")
+    page.wait_for_function("() => ((history.state && history.state.azIdx) || 0) >= 1", timeout=30_000)
+    expect_stays(lambda: page.evaluate(AZ_IDX) == 1, "the presses of one control are one entry", page=page, seconds=1.5)
+    now = page.evaluate("(s) => document.querySelector(s).value", box)
+    assert now != was
+    page.wait_for_function("() => document.getElementById('view-undo').title.startsWith('Undo: change Cell Plot A: text size')", timeout=15_000)
+    page.click("#view-undo")
+    page.wait_for_function("() => ((history.state && history.state.azIdx) || 0) === 0", timeout=60_000)
+    # the pop-over closed with the click outside it: open it again and read the box
+    page.wait_for_selector(f"#aesthetics-menu-btn-{pid}", timeout=30_000)
+    page.click(f"#aesthetics-menu-btn-{pid}")
+    page.wait_for_function("([s, v]) => { const e = document.querySelector(s); return !!e && e.value === v; }", arg=[box, was], timeout=60_000)
     assert errors == [], errors

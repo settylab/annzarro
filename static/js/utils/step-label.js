@@ -15,7 +15,7 @@ const NOUNS = Object.freeze({
     x: 'x axis', y: 'y axis', z: '3D', color: 'color', colorScale: 'color map', colorReversed: 'color map', colorMin: 'color range',
     colorMax: 'color range', lockColorRange: 'color range', logColor: 'color scale', categoryPalette: 'palette', hideNan: 'missing values',
     pointSize: 'point size', autoPointSize: 'point size', pointOpacity: 'opacity', autoPointOpacity: 'opacity', equalAspect: 'aspect',
-    tableFilter: 'table filter', subsettedCells: 'cells shown', hoverInfo: 'hover', title: 'title', drawMode: 'drawing mode',
+    fontSize: 'text size', tableFilter: 'table filter', subsettedCells: 'cells shown', hoverInfo: 'hover', title: 'title', drawMode: 'drawing mode',
     columns: 'columns', searchBuilderConfig: 'filter', searchText: 'search', searchRegex: 'search', searchSmart: 'search',
     searchCaseInsensitive: 'search', pageLength: 'rows per page', order: 'sort', sort: 'sort', methods: 'methods', scoreOptions: 'score methods'
 });
