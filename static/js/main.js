@@ -313,8 +313,7 @@ const App = (function() {
                     linkLoad = _beginLinkLoad(deepLink);
                 }
             }
-            // the view the page was asked to open: the first history entry, whatever is changed before it can be written
-            _bootTarget = deepLink && deepLink.view ? { path: _labelOf(deepLink.datasetPath), json: JSON.stringify(deepLink.view), raw: true } : null;
+            _noteBootTarget(deepLink);
             if (deepLink) {
                 // Materialize the shared view. Guard against a throwing or empty
                 // apply: on ANY failure, or a deep-link that opens no panels, fall
@@ -1005,6 +1004,7 @@ const App = (function() {
     // the tab's first history entry, and the change made meanwhile the second ({path, json}, utils/url-history.js openingEntry)
     let _openingSnap = null;
     let _bootTarget = null;     // the link's own view, until the page shows it
+    function _noteBootTarget(deepLink) { _bootTarget = deepLink && deepLink.view ? { path: _labelOf(deepLink.datasetPath), json: JSON.stringify(deepLink.view), raw: true } : null; }   // the view the page was asked to open: the first history entry, whatever is changed before it can be written
     let _actionsWatched = false;
     const _historyPolicy = createHistoryPolicy();
     let _historyBusy = false;       // a history entry is being applied

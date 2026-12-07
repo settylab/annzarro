@@ -80,6 +80,7 @@ import { unsPaletteTag, UNS_PALETTE_TAG } from '../../utils/uns-palette.js';
 import { categoricalColours } from '../../utils/categorical-colours.js';
 import { notePaletteSource } from '../../ui/palette-select.js';
 import { GROUP_COLOURS, LEGEND_NAMES, grouped, groupOf, groupLegendName, categoryCount, colourGroupKey } from '../../utils/categories.js';
+import { abortError, abortOf, check, commitOrStop, isAbort, newController } from '../../utils/load-scope.js';
 
 /** Points above which a Cell Plot uses this mode (Config, server ui.defaults.large_plot_points). */
 export function largePlotPoints() {
@@ -822,11 +823,12 @@ function createLargePlot3dFull(plotContainer, settings, data, container = null, 
     // A draw of other settings can never be joined again (the grace period below is for a caller that comes back to the
     // same settings): it stops now, and what both draws read (an axis that did not change) stays through the data
     // manager's own count of who wants a request.
-    if (entry) entry.controller.abort(new DOMException('Plot creation aborted', 'AbortError'));
-    const controller = new AbortController();
+    if (entry) entry.controller.abort(abortError('Plot creation aborted'));
+    const controller = newController();
     entry = { sig, controller, waiters: 0, promise: null };
     const mine = entry;
-    entry.promise = _drawLargePlot(plotContainer, settings, data, container, id, controller.signal, () => _inflight.get(plotContainer) === mine).finally(() => {
+    entry.promise = _drawLargePlot(plotContainer, settings, data, container, id, controller.signal).finally(() => {
+      controller.release();
       if (_inflight.get(plotContainer) === mine) _inflight.delete(plotContainer);
     });
     // a change of what the draw read (a grouping's look: utils/cell-group-source.js) drops it, so the next call draws anew
@@ -834,7 +836,7 @@ function createLargePlot3dFull(plotContainer, settings, data, container = null, 
     plotContainer.__dropLargeDraw = () => {
       if (_inflight.get(plotContainer) !== mine) return false;
       _inflight.delete(plotContainer);
-      mine.controller.abort(new DOMException('Plot creation aborted', 'AbortError'));
+      mine.controller.abort(abortError('Plot creation aborted'));
       return true;
     };
     entry.promise.catch(() => {});
@@ -842,15 +844,15 @@ function createLargePlot3dFull(plotContainer, settings, data, container = null, 
   }
   const joined = entry;
   if (!signal) return joined.promise;
-  if (signal.aborted) return Promise.reject(new DOMException('Plot creation aborted', 'AbortError'));
+  if (signal.aborted) return Promise.reject(abortOf(signal));
   joined.waiters += 1;
   return new Promise((resolve, reject) => {
     const onAbort = () => {
       joined.waiters -= 1;
       if (!joined.waiters) {
-        setTimeout(() => { if (!joined.waiters) joined.controller.abort(new DOMException('Plot creation aborted', 'AbortError')); }, JOIN_GRACE_MS);
+        setTimeout(() => { if (!joined.waiters) joined.controller.abort(abortError('Plot creation aborted')); }, JOIN_GRACE_MS);
       }
-      reject(new DOMException('Plot creation aborted', 'AbortError'));
+      reject(abortOf(signal));
     };
     signal.addEventListener('abort', onAbort, { once: true });
     joined.promise.then(
@@ -859,21 +861,16 @@ function createLargePlot3dFull(plotContainer, settings, data, container = null, 
   });
 }
 
-async function _drawLargePlot(plotContainer, settings, data, container, id, signal, isCurrent = () => true) {
+async function _drawLargePlot(plotContainer, settings, data, container, id, signal) {
   // A draw for settings that were changed again while it read is not drawn, whatever order the replies came in: a draw
-  // that was replaced is aborted at once (createLargePlot3dFull), and every check below asks both, the signal and whether
-  // this draw is still the plot's draw.
-  const stopped = () => {
-    if (signal.aborted || !isCurrent()) throw new DOMException('Plot creation aborted', 'AbortError');
-  };
+  // that was replaced is aborted at once (createLargePlot3dFull), so the signal says whether this draw is still wanted;
+  // what it writes into the panel it writes in a commit (utils/load-scope.js).
   const t0 = performance.now();
   sweepStaleRecords(plotContainer);
   const datasetPath = DataManager.getCurrentDataset();
   const structure = await DataManager.getDatasetStructure();
   const generation = DataManager.getDatasetGeneration();
-  Object.keys(data).forEach(k => delete data[k]);
-  data.generation = null;
-  data.entities = 'cells';
+  commitOrStop(signal, () => { Object.keys(data).forEach(k => delete data[k]); data.generation = null; data.entities = 'cells'; });
   // Before any request: the buffers this plot will need, allocated now. If the
   // browser cannot give them, nothing is requested (utils/alloc-probe.js).
   const pre = probeOrRelease(plotContainer, settings, structure);
@@ -892,7 +889,7 @@ async function _drawLargePlot(plotContainer, settings, data, container, id, sign
     try {
       return await loadSeries(settings.color, datasetPath, structure, signal, { host: plotContainer, role: 'color' });
     } catch (err) {
-      if (err && (err.name === 'AbortError' || err.name === 'AllocationProbeError')) throw err;
+      if (isAbort(err) || (err && err.name === 'AllocationProbeError')) throw err;
       console.warn('Colour data unavailable; plotting uncoloured:', err);
       colourGap = (err.coverage || classifyError(err, {
         unit: 'cells', total: (DataManager.getCells() || []).length, source: seriesSource(settings.color)
@@ -907,20 +904,19 @@ async function _drawLargePlot(plotContainer, settings, data, container, id, sign
     threeD ? loadSeries(settings.z, datasetPath, structure, signal, { axis: 'z', host: plotContainer, role: 'z' }) : null,
     colour()
   ]);
-  stopped();
+  check(signal);
   // a test holds the draw here, its series read, to change the look while it is in flight (as __annzarroHoldIndex below)
   if (typeof window !== 'undefined' && window.__annzarroHoldLargeDraw) {
     window.__annzarroLargeDrawsHeld = (window.__annzarroLargeDrawsHeld || 0) + 1;
     await window.__annzarroHoldLargeDraw;
   }
-  stopped();
+  check(signal);
   if (DataManager.getDatasetGeneration() !== generation) {
-    throw new DOMException('Plot data is from a previous dataset', 'AbortError');
+    throw abortError('Plot data is from a previous dataset');
   }
   // the previous draw's index goes before the new one is built: never both; a build
   // still running for it is stopped
-  if (plotContainer.__indexBuild) plotContainer.__indexBuild.cancelled = true;
-  if (plotContainer.__largeState) plotContainer.__largeState.index = null;
+  commitOrStop(signal, () => { if (plotContainer.__indexBuild) plotContainer.__indexBuild.cancelled = true; if (plotContainer.__largeState) plotContainer.__largeState.index = null; });
   const t1 = performance.now();
   const x = xs.values, y = ys.values, n = x.length;
   const z = threeD ? zs.values : null;
@@ -1010,7 +1006,7 @@ async function _drawLargePlot(plotContainer, settings, data, container, id, sign
           labels = await DataManager.loadCategoryLabels(datasetPath, settings.color.key, lowest.flat(),
             settings.color.type === 'var' ? 'var' : 'obs', signal);
         } catch (err) {
-          stopped();
+          check(signal);
           console.warn('Legend labels not loaded:', err && err.message);
         }
       }
@@ -1033,7 +1029,7 @@ async function _drawLargePlot(plotContainer, settings, data, container, id, sign
         const r = await DataManager.loadUns({ datasetPath, unsKey: `${settings.color.key}_colors`, signal });
         if (r && r.data) stored = Array.isArray(r.data) ? r.data : [r.data];
       } catch {
-        stopped();
+        check(signal);
         stored = null;
       }
       setStatusTag(plotContainer, UNS_PALETTE_TAG, settings.categoryPalette === 'uns' ? unsPaletteTag(stored, nc) : null);
@@ -1121,7 +1117,7 @@ async function _drawLargePlot(plotContainer, settings, data, container, id, sign
     pts = { X, Y, Z, R };
     filtered = n - kept;
     const colors = await sampleColorscale(settings.colorScale, settings.colorReversed, COLOR_BINS);
-    stopped();
+    check(signal);
     traces.push(...points(start[0], start[1], 'no value', NA_COLOR));
     order.forEach((bin, r) => {
       traces.push(...points(start[r + 1], start[r + 2], `bin ${bin}`, colors[bin]));
@@ -1160,11 +1156,11 @@ async function _drawLargePlot(plotContainer, settings, data, container, id, sign
     const before = plotContainer.__largeState;
     const found = await focusedPoint3d({ points: pts.X, Y: pts.Y, Z: pts.Z, rows: pts.R, kept: pts.R.length,
       lastFocus: before && before.lastFocus }, settings).catch(() => null);
-    stopped();
+    check(signal);
     traces.push(focusTrace3d(settings, look, found ? found.at : null));
   }
   const t2 = performance.now();
-  stopped();
+  check(signal);
 
   // every series here is whole or threw, so the gaps are the points dropped. A cell with no entry in an obsp row has no
   // position on that axis: its own coverage says why (the row, the cell), so the filter's coordinate line does not count
@@ -1193,18 +1189,18 @@ async function _drawLargePlot(plotContainer, settings, data, container, id, sign
   // drawn large plot kept the old plot's calc and scene beside the new one
   // for good (1.93 -> 3.46 GB of JS heap at 95.6M points after a recolour,
   // a crashed tab at 150M). The view is kept in the settings, not the graph.
-  if (plotContainer._fullLayout) releasePlot(plotContainer);
-  stopped();
-  clearForDraw(plotContainer);
   // the colour controls for this colour before the draw (the categorical ones are taller than the numeric ones): shown after it,
   // they shrank the plot, and the resize drew every point again (seconds of GPU work at tens of millions of points)
-  if (container && id !== null) {
-    updateColorControlsVisibility(container, cs && cs.codes ? 'categorical' : cs ? 'numerical' : 'constant', id);
-  }
+  commitOrStop(signal, () => {
+    if (plotContainer._fullLayout) releasePlot(plotContainer);
+    clearForDraw(plotContainer);
+    if (container && id !== null) updateColorControlsVisibility(container, cs && cs.codes ? 'categorical' : cs ? 'numerical' : 'constant', id);
+  });
   await drawPlot(plotContainer, traces, layout,
     { responsive: true, displayModeBar: true, displaylogo: false,
       modeBarButtonsToRemove: [...MODEBAR_REMOVE] },
     coverage, 'cells', { legendFirst: true });
+  check(signal);      // what follows is one synchronous stretch
   // a plot of a panel that says normal is large here only when it is above the normal ceiling or the memory guard held it back (plot-make.js)
   setStatusTag(plotContainer, 'large', largePlotTag(n, settings, { held: drawPath(settings, n).held || plotContainer.__azNormalHeld || null,
     why: plotContainer.__azNormalWhy || '' }));
@@ -1236,16 +1232,17 @@ async function _drawLargePlot(plotContainer, settings, data, container, id, sign
     plotContainer.__large3dLook = { ...(look3d || { kind: 'none', runs: [] }), rest: sigNow.rest, style: sigNow.style, looks: sigNow.looks };
     const status = large3dStatus(plotContainer, { peek: true });
     if (status.blocked.length) console.error(`Large 3D plot left the typed path: ${status.blocked.join('; ')}`);
-    data.large = { n, traces: traces.length, filtered, load_ms: t1 - t0, build_ms: t2 - t1, draw_ms: t3 - t2, index_ms: null };
-    data.coverage = coverage;
-    data.generation = generation;
+    commitOrStop(signal, () => {
+      data.large = { n, traces: traces.length, filtered, load_ms: t1 - t0, build_ms: t2 - t1, draw_ms: t3 - t2, index_ms: null };
+      data.coverage = coverage; data.generation = generation;
+    });
     console.info(`Large cell plot: ${n} points in ${traces.length} traces (3D); `
       + `load ${(t1 - t0).toFixed(0)} ms, build ${(t2 - t1).toFixed(0)} ms, draw ${(t3 - t2).toFixed(0)} ms`);
     return;
   }
   plotContainer.__azLarge3d = undefined;
   plotContainer.__large3dLook = null;
-  stopped();
+  check(signal);
   const job = { cancelled: false };
   plotContainer.__indexBuild = job;
   // the index build belongs to this draw's load scope: when the load is aborted
@@ -1258,7 +1255,7 @@ async function _drawLargePlot(plotContainer, settings, data, container, id, sign
   st.points = pts.X;
   const large = { n, traces: traces.length, filtered,
     load_ms: t1 - t0, build_ms: t2 - t1, draw_ms: t3 - t2, index_ms: null };
-  data.large = large;
+  commitOrStop(signal, () => { data.large = large; });
   buildPointIndexSliced(pts.X.subarray(0, kept), pts.Y.subarray(0, kept), pts.R, job).then(async (index) => {
     // a test holds the index back (a promise), as a build over millions of points does for seconds
     if (index && typeof window !== 'undefined' && window.__annzarroHoldIndex) await window.__annzarroHoldIndex;
@@ -1277,8 +1274,7 @@ async function _drawLargePlot(plotContainer, settings, data, container, id, sign
   // the closures of this draw (the abort listener, the point index's callbacks) share one scope with `pts`: a long-lived one would keep the
   // drawn positions after the plot is released, so the scope lets go of them (the 3D path hands them to its interaction and keeps them)
   pts = null;
-  data.coverage = coverage;
-  data.generation = generation;
+  commitOrStop(signal, () => { data.coverage = coverage; data.generation = generation; });
   console.info(`Large cell plot: ${n} points in ${traces.length} traces; `
     + `load ${(t1 - t0).toFixed(0)} ms, build ${(t2 - t1).toFixed(0)} ms, draw ${(t3 - t2).toFixed(0)} ms`);
 }
