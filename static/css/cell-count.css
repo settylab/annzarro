@@ -32,6 +32,9 @@
 .ccnt-measure-lead > .ctl-label, .ccnt-measure-lead > .axis-selector-label { margin: 0; color: var(--az-text); font-weight: 600; }
 .ccnt-row .axis-selector { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; min-width: 0; }
 .ccnt-row .form-select, .ccnt-row .form-control { width: auto; max-width: 13rem; }
+/* A select does not shrink inside the row: WebKit sizes the wrapping group from the unclamped width of the widest option while the
+   select itself is clamped by max-width, which left a gap of up to 70 px before the Choose levels link (Safari). */
+.ccnt-row .axis-selector > .form-select { flex: 0 0 auto; }
 .ccnt-row .form-select:disabled { opacity: 0.6; }
 .ccnt-row__extra { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; }
 /* the two levels of a cell table as an input, named beside Choose levels (0.8.2 UX 4.6) */
