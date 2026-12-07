@@ -779,8 +779,6 @@ def test_table_too_big_for_an_empty_page_offers_the_subset_that_fits(server, pag
 
 
 def test_show_n_cells_asks_the_server_for_that_subset(server, page):
-    asked = []
-    page.on("request", lambda r: asked.append(r.url + (r.post_data or "")) if "/data/subset" in r.url else None)
     page.goto(_link(server, ids=(), extra={"cell-table-t": TABLE}))
     page.wait_for_selector('.tile[data-tile-id="cell-table-t"] .dataTables_scrollBody table tbody tr', timeout=30000)
     # the action as a refusal offers it
@@ -790,12 +788,12 @@ def test_show_n_cells_asks_the_server_for_that_subset(server, page):
             actions: [['subset-n:50', 'Show 50 cells']],
             say: { severity: 'warning', headline: 'Too many rows for this browser', lines: ['x'] } });
     }""")
-    asked.clear()
-    page.locator('.tile[data-tile-id="cell-table-t"] [data-ps-action="subset-n:50"]').click()
-    end = time.time() + 20
-    while time.time() < end and not any(re.search(r"(?<!\d)50(?!\d)", u) for u in asked):
-        time.sleep(0.1)
-    assert any(re.search(r"(?<!\d)50(?!\d)", u) for u in asked), asked
+    # the request is waited for where it is made (a callback list polled with time.sleep never sees events: they are delivered
+    # only while a Playwright call runs)
+    def asks_for_50(request):
+        return "/data/subset" in request.url and re.search(r"(?<!\d)50(?!\d)", request.url + (request.post_data or "")) is not None
+    with page.expect_request(asks_for_50, timeout=20000):
+        page.locator('.tile[data-tile-id="cell-table-t"] [data-ps-action="subset-n:50"]').click()
 
 
 def test_table_refused_beside_a_plot_still_offers_close_others(server, page):
