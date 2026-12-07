@@ -1072,7 +1072,7 @@ const App = (function() {
         if (flush && key !== _actionKey && _urlSyncTimer) {
             clearTimeout(_urlSyncTimer);
             _urlSyncTimer = null;
-            _syncUrlNow({ key: _actionKey });
+            _syncUrlNow({ key: _actionKey, valueEvent: !!event && (event.type === 'input' || event.type === 'change') && event.target instanceof HTMLSelectElement });
         }
         _actionKey = key;
         _actionAt = Date.now();
@@ -1214,7 +1214,7 @@ const App = (function() {
             done();
         }
     }
-    async function _syncUrlWrite({ force = false, capped = false, key: action = null } = {}, before = Promise.resolve()) {
+    async function _syncUrlWrite({ force = false, capped = false, key: action = null, valueEvent = false } = {}, before = Promise.resolve()) {
         if (!_urlSyncOn) return;
         const epoch = _historyEpoch;
         // An entry of the history being applied (Back, Forward) is not a change to record
@@ -1264,7 +1264,7 @@ const App = (function() {
                 } else {
                     ownNavigation(() => history.replaceState(history.state, '', next));
                 }
-                _historyPolicy.written({ now, path, key: action, capped });
+                _historyPolicy.written({ now, path, key: valueEvent ? _actionKey : action, capped });   // a select's value is already set when its input event flushes the key before: the view written holds the change of the action now current
             } else {
                 _historyPolicy.baseline({ path });
             }
