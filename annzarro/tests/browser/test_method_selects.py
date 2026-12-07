@@ -127,7 +127,7 @@ def test_the_add_factor_method_is_a_menu_of_the_score_family(page, served):
     tile = f'.tile[data-tile-id="{sc.GROUPING}"]'
     page.wait_for_selector(f"{tile} .cgrp-add", timeout=30000)
     page.click(f"{tile} .cgrp-add")
-    page.click(f"{tile} .cgrp-add-menu [data-entry='score']")
+    page.click(f".cgrp-add-menu [data-entry='score']")
     method = page.locator(f"{tile} .cgrp-addrow button.cgrp-addrow__method")
     method.wait_for(state="visible")
     assert method_value(method) == "zscore_mean"
