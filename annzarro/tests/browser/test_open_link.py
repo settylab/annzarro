@@ -14,12 +14,14 @@ Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWS
 """
 import base64
 import json
+import time
 import urllib.parse
 import zlib
 
 import pytest
 
 from annzarro.tests.browser import waits
+from annzarro.tests.browser.navlog import NavLog
 from annzarro.tests.browser.test_subset_filter_carry import PLOT, _link, _store, _toast
 from annzarro.tests.e2e.dsb_servers import Session, _require, start
 from annzarro.tests.ui_helpers import BROWSER, button_state, open_browser
@@ -190,6 +192,8 @@ def test_opening_replaces_the_view_and_back_restores_it(two_servers):
     b_base, b_data = two_servers["B"]
     s = Session(b_base, width=1300, height=800)
     page = s.page
+    log = NavLog(page)
+    started = time.time()
     try:
         page.goto(_link(b_base, str(b_data / "other.zarr")))
         page.wait_for_selector(f".tile[data-tile-id='{PLOT}']", timeout=60_000)
@@ -202,6 +206,11 @@ def test_opening_replaces_the_view_and_back_restores_it(two_servers):
         page.wait_for_selector(f".tile[data-tile-id='{PLOT}']", timeout=60_000)
         page.wait_for_function("() => location.search.includes('dataset_path=other.zarr')", timeout=30_000)
         assert s.errors == [], s.errors
+        if time.time() - started > 25:      # a pass that came close: the log says what the wait was for
+            log.print('SLOW pass of opening replaces the view')
+    except BaseException:
+        log.print('opening replaces the view and Back restores it')
+        raise
     finally:
         s.close()
 
