@@ -55,7 +55,7 @@
 .az-menu-title { padding: 4px 12px 2px; font-size: 0.6875rem; font-weight: 600; text-transform: uppercase; color: var(--az-text-2); }
 
 /* The anchor while its pop-over is open: a pressed look that works in both themes. */
-.az-popover-anchor-open { background: var(--az-accent-bg); border-color: var(--az-link); color: var(--az-link); }
+.az-popover-anchor-open { background-color: var(--az-accent-bg); border-color: var(--az-link); color: var(--az-link); }
 
 /* The range boxes (static/js/ui/range-boxes.js): the boxes of one scale and its reset; an auto box reads as a value */
 .az-range { display: flex; flex-direction: column; align-items: stretch; gap: 6px; }
