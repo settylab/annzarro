@@ -210,7 +210,7 @@ def test_header_drags_the_window_and_what_you_use_does_not(open_page, frame):
     assert page.evaluate(region, "#app-header .app-title") != "no-drag"
     usable = page.evaluate("""() => [...document.querySelectorAll(
         '#app-header :is(a, button, input, select, textarea, label, .name-picker)')]
-        .filter(e => e.getBoundingClientRect().width > 0)
+        .filter(e => e.getBoundingClientRect().width > 0 && !e.matches('.focus-col > label'))
         .map(e => [e.id || e.className || e.tagName, getComputedStyle(e).webkitAppRegion])""")
     assert len(usable) > 8
     assert [u for u in usable if u[1] != "no-drag"] == []
@@ -229,3 +229,31 @@ def test_header_drags_the_window_and_what_you_use_does_not(open_page, frame):
     page.wait_for_selector("#dataset-browser.show")
     assert page.evaluate("getComputedStyle(document.querySelector('#dataset-browser').closest('body > *')).webkitAppRegion") == "no-drag"
     assert not page.errors
+
+
+INTERACTIVE = """() => [...document.querySelectorAll('#app-header *')]
+    .filter(e => e.getBoundingClientRect().width > 0 && !e.closest('[hidden]')
+        && (e.matches('a, button, input, select, textarea, summary, [role=button], [role=combobox], [tabindex]:not([tabindex="-1"])')
+            || e.matches('.btn, .form-control, .form-select, .name-picker')))
+    .map(e => [e.id || e.className || e.tagName, getComputedStyle(e).webkitAppRegion])"""
+
+
+@pytest.mark.parametrize("frame", ["mac", "win"])
+def test_the_focus_labels_drag_and_cannot_be_selected_and_every_control_in_the_header_does_not_drag(open_page, frame):
+    page = open_page(frame)
+    labels = page.evaluate("""() => [...document.querySelectorAll('#app-header .focus-col > label')]
+        .map(e => [e.textContent.trim(), getComputedStyle(e).userSelect, getComputedStyle(e).webkitAppRegion])""")
+    assert [l[0] for l in labels] == ["Focused Gene:", "Focused Cell:"], labels
+    assert all(l[1] == "none" and l[2] == "drag" for l in labels), labels
+    controls = page.evaluate(INTERACTIVE)
+    names = [c[0] for c in controls]
+    assert {"view-undo", "view-redo", "gene-history-back", "focused-gene", "focused-cell"} <= set(names), names
+    assert [c for c in controls if c[1] != "no-drag"] == [], "a control in the header that would drag the window instead of taking the click"
+    assert page.evaluate("getComputedStyle(document.querySelector('#app-header .global-controls')).webkitAppRegion") != "no-drag"
+    assert not page.errors
+
+
+def test_the_focus_labels_cannot_be_selected_in_the_browser_either(open_page):
+    page = open_page(None)
+    assert page.evaluate("getComputedStyle(document.querySelector('#app-header .focus-col > label')).userSelect") == "none"
+    assert page.evaluate("getComputedStyle(document.querySelector('#app-header .focus-col > label')).webkitAppRegion") != "drag"

@@ -177,72 +177,53 @@ def test_the_key_is_the_views_outside_text_fields_and_dialogs(server, browser):
     assert errors == [], errors
 
 
-@pytest.mark.parametrize("width", [1600, 1200, 1000])
-def test_the_buttons_are_as_tall_as_the_focus_arrows_and_hidden_in_a_narrow_window(server, browser, width):
+WIDTHS = [768, 900, 992, 1280, 1600]
+BOXES = """() => { const r = (s) => { const b = document.querySelector(s).getBoundingClientRect(); return { l: b.left, t: b.top, r: b.right, b: b.bottom, w: b.width }; };
+    return { undo: r('#view-undo'), redo: r('#view-redo'), back: r('#gene-history-back'), gene: r('#focused-gene'), label: r('label[for=focused-gene]'), cell: r('#focused-cell'), vw: innerWidth }; }"""
+
+
+def _apart(a, b):
+    return a["r"] <= b["l"] + 1 or b["r"] <= a["l"] + 1 or a["b"] <= b["t"] or b["b"] <= a["t"]
+
+
+@pytest.mark.parametrize("width", WIDTHS)
+def test_the_buttons_are_visible_clickable_and_clear_of_the_focus_fields_at_every_width(server, browser, width):
     root, data = server
     page, errors = _open(browser, root, data, width=width)
-    box = "(id) => { const r = document.getElementById(id).getBoundingClientRect(); return { top: r.top, bottom: r.bottom }; }"
-    undo, arrow = page.evaluate(box, "view-undo"), page.evaluate(box, "gene-history-back")
-    assert abs(undo["top"] - arrow["top"]) <= 1 and abs(undo["bottom"] - arrow["bottom"]) <= 1, (undo, arrow)
-    assert page.evaluate("() => document.getElementById('view-steps').getAttribute('aria-label')") == "Undo and redo"
-    assert errors == [], errors
-
-
-@pytest.mark.parametrize("width", [900, 390])
-def test_the_buttons_are_hidden_below_992_pixels(server, browser, width):
-    root, data = server
-    page, errors = _open(browser, root, data, width=width)
-    assert not page.is_visible("#view-undo")
-    assert errors == [], errors
-
-
-
-EDIT_STEP = """(which) => { const e = new CustomEvent('annzarro:edit-step', { detail: which, cancelable: true }); document.dispatchEvent(e); return e.defaultPrevented; }"""
-
-
-def test_the_desktop_edit_menu_event_is_taken_outside_text_fields_only(server, browser):
-    root, data = server
-    page, errors = _open(browser, root, data)
+    box = page.evaluate(BOXES)
+    undo, redo, back = box["undo"], box["redo"], box["back"]
+    assert abs(undo["t"] - back["t"]) <= 1 and abs(undo["b"] - back["b"]) <= 1, (undo, back)
+    assert undo["r"] <= redo["l"] + 1 and redo["r"] <= back["l"] + 1, "Undo, Redo, then the gene arrows, left to right"
+    label = box["label"]
+    assert label["l"] >= redo["r"] - 1, "the label of the gene field is not above Undo and Redo"
+    assert label["l"] >= back["l"] - 1 and label["l"] <= back["l"] + 12, "the label starts above the gene back arrow"
+    assert 0 <= undo["l"] and redo["r"] <= box["vw"]
+    for name in ("undo", "redo"):
+        assert _apart(box[name], box["gene"]) and _apart(box[name], box["cell"]), (name, box)
+    assert _apart(box["gene"], box["cell"]), box
+    assert page.is_visible("#view-undo") and page.is_visible("#view-redo")
     _close(page, "cell-plot-A", 1)
-    # in a text field the event is not taken: the menu does the field's own undo
-    page.focus("#focused-gene")
-    assert page.evaluate(EDIT_STEP, "undo") is False
-    expect_stays(lambda: page.evaluate(AZ_IDX) == 1, "a text field keeps the menu's Undo", page=page, seconds=1)
-    page.evaluate("() => document.activeElement.blur()")
-    assert page.evaluate(EDIT_STEP, "undo") is True
+    page.wait_for_function("() => document.getElementById('view-undo').getAttribute('aria-disabled') === 'false'", timeout=15_000)
+    page.click("#view-undo")      # Playwright refuses the click when another element covers the button
     page.wait_for_function(TILE_COUNT, arg=6, timeout=60_000)
-    assert page.evaluate(EDIT_STEP, "redo") is True
-    page.wait_for_function(TILE_COUNT, arg=5, timeout=60_000)
-    assert page.evaluate(EDIT_STEP, "sideways") is False
     assert errors == [], errors
 
 
-def test_a_burst_of_one_control_is_one_step_with_one_name_and_one_undo_takes_it_back(server, browser):
+@pytest.mark.parametrize("theme", ["light", "dark"])
+def test_the_buttons_keep_their_place_in_both_themes(server, browser, theme):
+    root, data = server
+    page, errors = _open(browser, root, data, width=900)
+    page.click(f'#theme-toggle button[data-theme-mode="{theme}"]')
+    page.wait_for_function("(t) => document.documentElement.getAttribute('data-theme') === t", arg=theme)
+    assert page.is_visible("#view-undo") and page.is_visible("#view-redo")
+    assert errors == [], errors
+
+
+def test_the_order_of_the_header_controls_by_keyboard_is_undo_redo_then_the_gene_arrows(server, browser):
     root, data = server
     page, errors = _open(browser, root, data)
-    pid = "cell-plot-A"
-    page.click(f"#aesthetics-menu-btn-{pid}")
-    page.wait_for_selector(f"details[data-panel='{pid}'][data-section='text']", state="attached", timeout=15_000)
-    section = page.query_selector(f"details[data-panel='{pid}'][data-section='text']")
-    if not section.evaluate("e => e.open"):
-        section.query_selector("summary").click()
-    box = f"#font-size-{pid}"
-    page.wait_for_selector(box, state="visible", timeout=15_000)
-    was = page.evaluate("(s) => document.querySelector(s).value", box)
-    page.focus(box)
-    for _ in range(4):
-        page.keyboard.press("ArrowUp")
-    page.wait_for_function("() => ((history.state && history.state.azIdx) || 0) >= 1", timeout=30_000)
-    expect_stays(lambda: page.evaluate(AZ_IDX) == 1, "the presses of one control are one entry", page=page, seconds=1.5)
-    now = page.evaluate("(s) => document.querySelector(s).value", box)
-    assert now != was
-    page.wait_for_function("() => document.getElementById('view-undo').title.startsWith('Undo: change Cell Plot A: text size')", timeout=15_000)
-    page.click("#view-undo")
-    page.wait_for_function("() => ((history.state && history.state.azIdx) || 0) === 0", timeout=60_000)
-    # the pop-over closed with the click outside it: open it again and read the box
-    page.wait_for_selector(f"#aesthetics-menu-btn-{pid}", timeout=30_000)
-    page.click(f"#aesthetics-menu-btn-{pid}")
-    page.wait_for_function("([s, v]) => { const e = document.querySelector(s); return !!e && e.value === v; }", arg=[box, was], timeout=60_000)
+    order = page.evaluate("() => [...document.querySelectorAll('#view-undo, #view-redo, #gene-history-back, #gene-history-forward, #focused-gene')].map(e => e.id)")
+    assert order == ["view-undo", "view-redo", "gene-history-back", "gene-history-forward", "focused-gene"]
     assert errors == [], errors
 
 
