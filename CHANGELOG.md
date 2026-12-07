@@ -10,6 +10,7 @@ with the release after it. Older releases are listed on
 
 ### Fixed
 - **The columns of an array in obsm or varm are listed in numeric order.** A plain array's columns were sorted as text (0, 1, 10, 11, ... 19, 2, 20, ...) in the Column menu of the Cell and Gene Plots once there were more than 10; they now run 0, 1, 2, ... 9, 10, 11, .... The columns of a dataframe are ordered as before.
+- **A column with one category keeps a colour map's colour.** With a colour map chosen as the palette (viridis, RdBu and the like), a column that has a single category was drawn in the default colour and could say the palette was unknown. It is now drawn in the middle colour of the map.
 
 ## 0.8.4 (2026-12-07)
 
