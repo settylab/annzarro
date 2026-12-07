@@ -80,8 +80,8 @@ def test_f2_paste_mixed_separators_preview_add_and_undo(page, served):
     page.click(f"{S} .gsig-seg:has-text('Selected')")
     until(page, "() => document.querySelectorAll('.tile[data-tile-id=\"gene-signature-S\"] .gsig-row').length === 6")
 
-    page.keyboard.press("Control+z")
-    assert _genes(page) == ["GENE0001"], "one Ctrl+Z restores the previous list"
+    page.click(f"{S} .gsig-undo")
+    assert _genes(page) == ["GENE0001"], "one Undo restores the previous list"
     assert _message(page) == "Undone: add 5 genes from pasted list."
     assert page.locator(f"{S} .gsig-undo").is_disabled()
 

@@ -51,6 +51,7 @@ const tilesOf = (view) => collectTileIds((view && view.layout && view.layout.hie
  * @param {{pathBefore?: string, pathAfter?: string}} [paths] - dataset labels
  * @returns {string} an imperative phrase, US spelling, no full stop, at most 60 characters
  */
+// export-unused-ok: the rules of the name, read directly by the Node tests; describeFrom is the caller's way in
 export function describeStep(before, after, { pathBefore = '', pathAfter = '' } = {}) {
     if (!before || !after) return 'change the view';
     if (pathBefore !== pathAfter) return cut(`open ${pathAfter || 'no dataset'}`, MAX_LABEL);
@@ -95,4 +96,21 @@ export function describeStep(before, after, { pathBefore = '', pathAfter = '' } 
     if ((a.taxonomyId || '') !== (b.taxonomyId || '')) return 'change the species';
     if (stableStringify(before.sessionStyles) !== stableStringify(after.sessionStyles)) return 'change the plot style';
     return 'change the view';
+}
+
+/**
+ * `describeStep` from the key the address held (`path\njson`, the form app/view-history.js keeps the view of the entry before in).
+ * @param {?string} key - null when nothing is known of the view before
+ * @param {Object} after
+ * @param {string} pathAfter
+ */
+export function describeFrom(key, after, pathAfter) {
+    let before = null;
+    let pathBefore = '';
+    if (key !== null && key !== undefined) {
+        const [path, ...rest] = key.split('\n');
+        pathBefore = path;
+        try { before = rest.join('\n') ? JSON.parse(rest.join('\n')) : null; } catch { before = null; }
+    }
+    return describeStep(before, after, { pathBefore, pathAfter });
 }

@@ -151,15 +151,6 @@ export function attachPlotUndo(id, root) {
     for (const type of ['change', 'click']) root.addEventListener(type, onPanel, true);
     for (const type of ['change', 'click']) document.addEventListener(type, onDoc, true);
     document.addEventListener('plotSettingsChanged', onSettings);
-    // Ctrl/Cmd+Z in the panel, outside a box being typed in
-    const onKey = (e) => {
-        const typing = e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.isContentEditable);
-        if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'z' && !typing && undo.canUndo) {
-            e.preventDefault();
-            undo.undo();
-        }
-    };
-    root.addEventListener('keydown', onKey);
     return {
         undo,
         /** The panel is built and drawn from its config: what it set by itself meanwhile is the start, not a step. */
@@ -169,7 +160,6 @@ export function attachPlotUndo(id, root) {
             for (const type of ['change', 'click']) root.removeEventListener(type, onPanel, true);
             for (const type of ['change', 'click']) document.removeEventListener(type, onDoc, true);
             document.removeEventListener('plotSettingsChanged', onSettings);
-            root.removeEventListener('keydown', onKey);
         }
     };
 }

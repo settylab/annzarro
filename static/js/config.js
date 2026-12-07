@@ -357,6 +357,10 @@ const Config = (function() {
         // copies the hover label while one shows (utils/hover-copy.js)
         COPY_HOVER: { key: 'c', modifiers: {} },
         
+        // Undo and Redo of the view, outside text fields and dialogs (app/undo-controls.js); Ctrl+Y redoes too off macOS
+        UNDO_VIEW: { key: 'z', modifiers: { ctrl: true }, description: 'Undo the last change to the view' },
+        REDO_VIEW: { key: 'z', modifiers: { ctrl: true, shift: true }, description: 'Redo the change undone' },
+
         // Special keys that don't generally conflict
         SHOW_HELP: { key: 'F1', modifiers: {} },
         CLOSE_MODAL: { key: 'Escape', modifiers: {} }

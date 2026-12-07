@@ -1289,7 +1289,6 @@ const factorBody = (p) => stableStringify({ source: p.source, levels: p.levels |
             const controls = el('div', { class: 'cgrp-controls', 'data-panel-controls': '' }, _factors.addElement, _methods.element, _settings.element, undoBtn);
             const groups = el('div', { class: 'cgrp-groups' });
             root.append(_status.element, empty, controls, message, _factors.listElement, groups);
-            root.addEventListener('keydown', onKey);
             container.innerHTML = '';
             container.appendChild(root);
             _dom = { root, controls, undoBtn, empty, message, messageText, messageUndo, groups,
@@ -1309,13 +1308,6 @@ const factorBody = (p) => stableStringify({ source: p.source, levels: p.levels |
             const ctx = { panelId: _id, read: () => _snap, recipe: () => _recipe, set: setFields, say, amend, shown, noGroup: () => !!_status && _status.isOpen(), busy: () => _busy };
             if (PARTS.groups) _parts.push(PARTS.groups.mount(_dom.groups, ctx));
             flushListFocus();
-        }
-
-        function onKey(e) {
-            const typing = e.target && (e.target.tagName === 'INPUT' && e.target.type === 'text');
-            if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'z' && !typing) {
-                if (undo()) e.preventDefault();
-            }
         }
 
         function factorsModel() {

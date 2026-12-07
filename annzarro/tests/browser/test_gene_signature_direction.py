@@ -158,11 +158,10 @@ def test_flip_a_gene_counts_it_changes_the_key_and_undo_restores_both_sides(page
     page.click(f"{S} .gsig-undo")
     _until_sides(page, FIRST, [])
     assert _hash(page) == before and _summary(page) == "6 of 3,000 genes selected"
-    # Ctrl+Z outside a text field does the same
+    # the Undo button does the same for the next change
     page.click(f"{S} .gsig-row[aria-rowindex='3'] .gsig-dir")
     _until_sides(page, [g for g in FIRST if g != "GENE0003"], ["GENE0003"])
-    page.focus(f"{S} .gsig-row[aria-rowindex='3'] .gsig-dir")
-    page.keyboard.press("Control+z")
+    page.click(f"{S} .gsig-undo")
     _until_sides(page, FIRST, [])
 
 

@@ -962,7 +962,6 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
             _toolbar = createPlotToolbar({ className: 'cgene-toolbar', undo: undoBtn });
             _controls.element.append(_toolbar.element);
             root.append(_controls.element, message, hint, alloff, area);
-            root.addEventListener('keydown', onKey);
             container.innerHTML = '';
             container.appendChild(root);
             plot.__azChooser = root.querySelector('.cgene-axis-key');
@@ -1164,13 +1163,6 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
             if (!_dom) return;
             const visible = _controlsVisible !== false;
             if (!visible || _dom.controls.dataset.controlsHidden === 'true') setControlsVisible(_dom.controls, visible);
-        }
-
-        function onKey(e) {
-            const typing = e.target && (e.target.tagName === 'INPUT' && (e.target.type === 'text' || e.target.type === 'number'));
-            if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'z' && !typing) {
-                if (undo()) e.preventDefault();
-            }
         }
 
         // ---------------------------------------------------------------- models of the controls

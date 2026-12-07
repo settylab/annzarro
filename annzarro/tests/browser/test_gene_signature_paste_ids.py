@@ -84,7 +84,7 @@ def test_ensembl_ids_match_through_the_var_column_and_the_recipe_gets_names(page
     assert _genes(page) == sorted(["GENE0001", "CD3D", "KLF1", "GAPDH", "CD3E"]), "names, never ids"
     assert not any(g.startswith("ENSG") for g in _genes(page))
     assert _message(page).startswith("Added 4 genes from pasted list.")
-    page.keyboard.press("Control+z")
+    page.click(f"{S} .gsig-undo")
     assert _genes(page) == ["GENE0001"], "one undo step"
 
 

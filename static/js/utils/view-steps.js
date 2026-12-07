@@ -31,3 +31,55 @@ export function reach({ entries, at, idx, top }) {
     }
     return { undo: Math.max(0, Math.min(idx, idx - (top - (ENTRY_CAP - 1)))), redo: Math.max(0, top - idx) };
 }
+
+/** Input types that take no text: the view's key is not taken from them. */
+const NO_TEXT = ['checkbox', 'radio', 'button', 'submit', 'reset', 'range', 'color', 'file'];
+
+/** Whether `el` takes text: a field the user types in, whose own undo the key belongs to. */
+function takesText(el) {
+    if (!el || !el.tagName) return false;
+    if (el.tagName === 'TEXTAREA' || el.isContentEditable) return true;
+    if (typeof el.hasAttribute === 'function' && el.hasAttribute('contenteditable') && el.getAttribute('contenteditable') !== 'false') return true;
+    return el.tagName === 'INPUT' && !NO_TEXT.includes((el.type || 'text').toLowerCase());
+}
+
+/** Whether `el` is inside an open dialog: a dialog keeps the key. */
+function inDialog(el) {
+    return !!(el && typeof el.closest === 'function' && el.closest('.modal.show, dialog[open]'));
+}
+
+/**
+ * What a key does to the view: 'undo', 'redo', or null (the event is left alone). Undo is Cmd or Ctrl+Z, Redo Shift+Cmd or Ctrl+Z
+ * and, off macOS, Ctrl+Y. Not while the key repeats or an input method composes, in a text field (its own undo), or in a dialog.
+ * Everything else, inside a panel, a pop-over, a menu or on a select, is the view's.
+ * @param {{key: string, ctrlKey?: boolean, metaKey?: boolean, shiftKey?: boolean, altKey?: boolean, isComposing?: boolean, repeat?: boolean, target?: Object}} event
+ * @param {{mac: boolean, active?: Object|null}} context - active: the focused element
+ * @returns {'undo'|'redo'|null}
+ */
+export function stepKey(event, { mac, active = null }) {
+    if (event.isComposing || event.repeat || event.altKey) return null;
+    const key = (event.key || '').toLowerCase();
+    const mod = !!(event.ctrlKey || event.metaKey);
+    let step = null;
+    if (key === 'z' && mod) step = event.shiftKey ? 'redo' : 'undo';
+    else if (key === 'y' && event.ctrlKey && !event.metaKey && !event.shiftKey && !mac) step = 'redo';
+    if (!step) return null;
+    for (const el of [event.target, active]) {
+        if (takesText(el) || inDialog(el)) return null;
+    }
+    return step;
+}
+
+/**
+ * The tooltip of the Undo or Redo button (and, without the key, its accessible name).
+ * @param {'undo'|'redo'} kind
+ * @param {{n: number, label: ?string}} step - the steps that way and the name of the next
+ * @param {{mac: boolean, keys?: boolean}} options
+ */
+export function stepTitle(kind, { n, label }, { mac, keys = true }) {
+    const undo = kind === 'undo';
+    if (!n) return undo ? 'Nothing to undo' : 'Nothing to redo';
+    const key = keys ? ` (${undo ? (mac ? '⌘Z' : 'Ctrl+Z') : (mac ? '⇧⌘Z' : 'Ctrl+Shift+Z')})` : '';
+    if (label) return `${undo ? 'Undo' : 'Redo'}: ${label}${key}`;
+    return `${undo ? 'Undo the last change' : 'Redo'}${key}`;
+}

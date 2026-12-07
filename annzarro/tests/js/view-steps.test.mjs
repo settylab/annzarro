@@ -1,7 +1,7 @@
 // How far Undo and Redo reach (utils/view-steps.js): from the browser's entries where it has them, from the page's ledger where not.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { reach } from '../../../static/js/utils/view-steps.js';
+import { reach, stepKey, stepTitle } from '../../../static/js/utils/view-steps.js';
 
 const view = (n) => ({ sameDocument: true, url: `http://h/?dataset_path=a.zarr#view=${n}` });
 const welcome = { sameDocument: true, url: 'http://h/' };
@@ -35,4 +35,64 @@ test('without the Navigation API: the page knows its own entries only', () => {
 test('without the Navigation API: the browser keeps 50 entries', () => {
     assert.deepEqual(reach({ entries: null, at: 60, idx: 60, top: 60 }), { undo: 49, redo: 0 });
     assert.deepEqual(reach({ entries: null, at: 55, idx: 55, top: 60 }), { undo: 44, redo: 5 });
+});
+
+// ---- the keys: a fake element answers what the key handler asks of one
+const el = (tagName, extra = {}) => ({ tagName, closest: () => null, hasAttribute: () => false, ...extra });
+const key = (k, mods = {}, target = el('DIV')) => ({ key: k, target, ...mods });
+const ctx = (mac, active = null) => ({ mac, active });
+
+test('the key table on both platforms', () => {
+    for (const mac of [false, true]) {
+        assert.equal(stepKey(key('z', { ctrlKey: true }), ctx(mac)), 'undo');
+        assert.equal(stepKey(key('z', { metaKey: true }), ctx(mac)), 'undo');
+        assert.equal(stepKey(key('Z', { ctrlKey: true, shiftKey: true }), ctx(mac)), 'redo');
+        assert.equal(stepKey(key('Z', { metaKey: true, shiftKey: true }), ctx(mac)), 'redo');
+        assert.equal(stepKey(key('z'), ctx(mac)), null, 'no modifier');
+        assert.equal(stepKey(key('z', { ctrlKey: true, altKey: true }), ctx(mac)), null, 'alt is another shortcut');
+        assert.equal(stepKey(key('x', { ctrlKey: true }), ctx(mac)), null);
+    }
+    assert.equal(stepKey(key('y', { ctrlKey: true }), ctx(false)), 'redo');
+    assert.equal(stepKey(key('y', { ctrlKey: true }), ctx(true)), null, 'Ctrl+Y is not a Mac shortcut');
+    assert.equal(stepKey(key('y', { ctrlKey: true, shiftKey: true }), ctx(false)), null);
+});
+
+test('a repeating key and an input method composing leave the event alone', () => {
+    assert.equal(stepKey(key('z', { ctrlKey: true, repeat: true }), ctx(false)), null);
+    assert.equal(stepKey(key('z', { ctrlKey: true, isComposing: true }), ctx(false)), null);
+});
+
+test('a text field, a text area and an editable element keep the key; a checkbox, a select and a tile do not', () => {
+    const text = el('INPUT', { type: 'text' });
+    assert.equal(stepKey(key('z', { ctrlKey: true }, text), ctx(false)), null);
+    assert.equal(stepKey(key('z', { ctrlKey: true }, el('INPUT', { type: 'number' })), ctx(false)), null);
+    assert.equal(stepKey(key('z', { ctrlKey: true }, el('TEXTAREA')), ctx(false)), null);
+    assert.equal(stepKey(key('z', { ctrlKey: true }, el('DIV', { isContentEditable: true })), ctx(false)), null);
+    assert.equal(stepKey(key('z', { ctrlKey: true }, el('DIV', { hasAttribute: (n) => n === 'contenteditable', getAttribute: () => 'true' })), ctx(false)), null);
+    assert.equal(stepKey(key('z', { ctrlKey: true }, el('BODY'), ), ctx(false, text)), null, 'the focused element counts as well');
+    for (const type of ['checkbox', 'radio', 'button', 'range', 'color', 'file']) {
+        assert.equal(stepKey(key('z', { ctrlKey: true }, el('INPUT', { type })), ctx(false)), 'undo', type);
+    }
+    assert.equal(stepKey(key('z', { ctrlKey: true }, el('SELECT')), ctx(false)), 'undo', 'a select');
+    const inTile = el('DIV', { closest: (sel) => (sel.includes('tile') ? {} : null) });
+    assert.equal(stepKey(key('z', { ctrlKey: true }, inTile), ctx(false)), 'undo', 'inside a tile');
+});
+
+test('a dialog keeps the key', () => {
+    const inModal = el('BUTTON', { closest: (sel) => (sel === '.modal.show, dialog[open]' ? {} : null) });
+    assert.equal(stepKey(key('z', { ctrlKey: true }, inModal), ctx(false)), null);
+    assert.equal(stepKey(key('z', { ctrlKey: true }, el('BODY')), ctx(false, inModal)), null);
+});
+
+test('the tooltips, in the three states and on both platforms', () => {
+    const steps = { n: 2, label: 'close Cell Plot 2' };
+    assert.equal(stepTitle('undo', steps, { mac: false }), 'Undo: close Cell Plot 2 (Ctrl+Z)');
+    assert.equal(stepTitle('undo', steps, { mac: true }), 'Undo: close Cell Plot 2 (\u2318Z)');
+    assert.equal(stepTitle('redo', { n: 1, label: 'move Gene Table' }, { mac: false }), 'Redo: move Gene Table (Ctrl+Shift+Z)');
+    assert.equal(stepTitle('redo', { n: 1, label: 'move Gene Table' }, { mac: true }), 'Redo: move Gene Table (\u21e7\u2318Z)');
+    assert.equal(stepTitle('undo', { n: 1, label: null }, { mac: false }), 'Undo the last change (Ctrl+Z)');
+    assert.equal(stepTitle('redo', { n: 1, label: null }, { mac: false }), 'Redo (Ctrl+Shift+Z)');
+    assert.equal(stepTitle('undo', { n: 0, label: null }, { mac: false }), 'Nothing to undo');
+    assert.equal(stepTitle('redo', { n: 0, label: null }, { mac: true }), 'Nothing to redo');
+    assert.equal(stepTitle('undo', steps, { mac: false, keys: false }), 'Undo: close Cell Plot 2');
 });

@@ -617,7 +617,6 @@ const GeneSignaturePanel = (function() {
 
             const root = el('div', { class: 'gsig-panel' });
             root.insertAdjacentHTML('afterbegin', noDatasetScreenHtml(_id));
-            root.addEventListener('keydown', onPanelKey);
             root.addEventListener('dragover', onPanelDragOver);
             root.addEventListener('drop', onPanelDrop);
             root.append(status, controls, listbar, dirBar, message, note, empty, _grid.element);
@@ -909,15 +908,6 @@ const GeneSignaturePanel = (function() {
                 const next = _view === 'all' ? 'selected' : 'all';
                 setView(next);
                 (next === 'all' ? _dom.allBtn : _dom.selBtn).focus();
-            }
-        }
-
-        /** Undo with Ctrl or Cmd+Z outside a text field. */
-        function onPanelKey(e) {
-            if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'z') {
-                const t = e.target;
-                if (t && (t.tagName === 'INPUT' && t.type !== 'checkbox' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
-                if (undo()) e.preventDefault();
             }
         }
 

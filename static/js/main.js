@@ -4734,7 +4734,7 @@ const App = (function() {
                 // the browser keeps Ctrl+R for reloading the page; the desktop app's menu owns it there
                 if (name === 'REFRESH_DATASETS' && !document.documentElement.hasAttribute('data-desktop')) return;
                 
-                const description = descriptions[name] || name.replace(/_/g, ' ').toLowerCase();
+                const description = descriptions[name] || config.description || name.replace(/_/g, ' ').toLowerCase();
                 let formattedShortcut = formatShortcut(config);
                 
                 // In desktop mode, we can add Ctrl keys for single-key shortcuts

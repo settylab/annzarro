@@ -289,8 +289,19 @@ store since, use **Refresh dataset** (above).
 **Undo** takes back the last change to the panel's own settings, one step at a time. Its title says what it undoes ("Undo:
 change the colour"), and it is disabled, with the title "Nothing to undo", when there is nothing to undo. Changes of one kind
 made close together, such as typing in a box, are one step; a panel keeps its last 50 steps; and the zoom and the camera are not
-steps. **Ctrl+Z** (**Cmd+Z**) does the same while the focus is in the panel and not in a text field. Undo is the panel's own: it
-does not undo another panel's change, and it is not Back and Forward of the browser ({doc}`share-links`).
+steps. The panel's Undo is its button: **Ctrl+Z** (**Cmd+Z**) is the view's Undo ({ref}`interface-view-undo`), also while the focus is
+in a panel. It does not undo another panel's change, and it is not Back and Forward of the browser ({doc}`share-links`).
+
+(interface-view-undo)=
+### Undo and Redo of the view
+
+Two buttons at the left of the header, before **Focused Gene**, take back and bring back the last change to the view: a panel opened
+or closed or moved, a setting, the cells shown, the focused gene, a dataset or a link opened. Their titles name the step ("Undo: close
+Cell Plot 2", "Redo: move Gene Table"); a button is dimmed when there is nothing to undo or redo. **Ctrl+Z** (**Cmd+Z** on a Mac)
+undoes and **Ctrl+Shift+Z** (**Ctrl+Y**; **Shift+Cmd+Z** on a Mac) redoes, wherever the focus is, except in a text field (the field's
+own undo) or an open dialog. Pressing the keys quickly takes several steps at once. Both do what the browser's Back and Forward
+buttons do, so they work while a dataset or a link is still loading: the load stops and the view you had is back. The buttons are
+hidden in a window narrower than 768 pixels. The panel's own **Undo** button takes back one panel's settings only.
 
 **Pop-overs.** The buttons marked ▾, **Plot Options**, **Settings**, **Methods ▾** and a factor's **Edit ▾** open a small window
 over the panel, a pop-over. It never changes the size of the panel or moves anything in it. A change in it applies at once and
@@ -346,7 +357,8 @@ shortcut says **Ctrl**, use **Cmd** on a Mac.
 | **Ctrl+S** | Save the panel set |
 | **Ctrl+Shift+L** | Load a panel set |
 | **Ctrl+O** | Open the dataset browser |
-| **Ctrl+Z** | Undo the last change of the panel that has the focus (plots, tables, Gene Signature, Cell Grouping), unless you are typing in a field; **Cmd+Z** on a Mac |
+| **Ctrl+Z** | Undo the last change to the view, wherever the focus is, unless you are typing in a field or a dialog is open; **Cmd+Z** on a Mac |
+| **Ctrl+Shift+Z** (or **Ctrl+Y**) | Redo the change undone; **Shift+Cmd+Z** on a Mac |
 | **Ctrl+R** | Refresh the dataset (the desktop app only; a web browser keeps it for reloading the page) |
 | **N** | Go to the empty panel selector, or add one |
 | **T** | Show or hide the controls of the panel under the mouse |

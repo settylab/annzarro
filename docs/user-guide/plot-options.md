@@ -9,7 +9,7 @@ It opens over the plot and leaves the panel's layout as it is. It closes with it
 **×**, Escape (from anywhere on the page) or a click outside it; Escape and **×** put the focus
 back on the button. Every plot panel has the same pop-over and the same toolbar row: the panel's own
 buttons first (for a Cell Plot or a Gene Plot **3D**, **Equal aspect** and **Highlight Focused Cell** or **Highlight Focused Gene**), then **Undo**
-and **Plot Options** at the right end ({ref}`interface-toolbar`). **Undo** (also Ctrl+Z, Cmd+Z on a Mac) takes back the plot's last change; the zoom is not a change.
+and **Plot Options** at the right end ({ref}`interface-toolbar`). **Undo** takes back the plot's last change (Ctrl+Z, Cmd+Z on a Mac, is the Undo of the whole view, {ref}`interface-view-undo`); the zoom is not a change.
 
 The menu has ten groups, described below in the order the menu shows them, the same order as in
 the Cell-Gene and Cell Count Plots. A group opens and folds with a click, and the menu opens again

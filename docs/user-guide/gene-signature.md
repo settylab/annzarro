@@ -70,7 +70,7 @@ not in the dataset, and follows the focus.
 
 Adding says what happened ("Added 30 genes from DE genes. 12 were already selected.") and every
 change of the list, a tick batch, **Tick all**, an add or **Clear**, can be undone with **Undo**
-(or Ctrl+Z, Cmd+Z on a Mac, outside the search box). Ticks made in quick succession undo together.
+(Ctrl+Z, Cmd+Z on a Mac, is the Undo of the whole view). Ticks made in quick succession undo together.
 
 ### Paste or upload genes
 
@@ -107,7 +107,7 @@ ids. If the dataset has no such column, or it cannot be read, the preview says s
 
 A pasted list can be any length; the preview counts the genes that will be added and **Add** adds them all.
 
-**Add** adds the genes as one step: **Undo** (or Ctrl+Z, Cmd+Z on a Mac) takes the whole paste back.
+**Add** adds the genes as one step: **Undo** takes the whole paste back.
 **Cancel**, **Esc** and **Add** return you to the list and put the cursor back on **Paste or upload**.
 
 ```{figure} ../_static/screens/user-guide/signature-paste.png
@@ -430,7 +430,7 @@ carries the same configuration with no limit on its length.
 | --- | --- |
 | Search | **Enter** ticks the match; **Down** goes into the list; **Esc** clears |
 | List | **Up**, **Down**, **Home**, **End**, **Page Up**, **Page Down** move; **Space** ticks |
-| Panel, outside a text field | **Ctrl+Z** (**Cmd+Z**) undoes the last change |
+| Anywhere outside a text field | **Ctrl+Z** (**Cmd+Z**) undoes the last change to the view, not the panel's own (its **Undo** button does that) |
 | Menus | **Down** and **Up** move; **Esc** closes and returns to the button |
 
 The list is a grid for screen readers: it says how many rows there are in all and the place of each

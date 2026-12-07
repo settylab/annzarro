@@ -815,7 +815,6 @@ function vennFitTag(fit) {
             plot.__azCellCount = true;
             plot.__azChooser = _controls.element.querySelector('[data-row="x"] select');
             root.append(_controls.element, plotArea);
-            root.addEventListener('keydown', onKey);
             container.innerHTML = '';
             container.appendChild(root);
             _dom = { root, controls: _controls.element, plot, plotArea, state, stateBox, working,
@@ -855,13 +854,6 @@ function vennFitTag(fit) {
             if (!_dom) return;
             const visible = _controlsVisible !== false;
             if (!visible || _dom.controls.dataset.controlsHidden === 'true') setControlsVisible(_dom.controls, visible);
-        }
-
-        function onKey(e) {
-            const typing = e.target && (e.target.tagName === 'INPUT' && e.target.type === 'text');
-            if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'z' && !typing) {
-                if (undo()) e.preventDefault();
-            }
         }
 
         /** The most levels the plot's refusal allows an input (the cap its notice names), or null when it is not refused for them. */

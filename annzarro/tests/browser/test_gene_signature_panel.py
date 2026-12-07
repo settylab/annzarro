@@ -490,10 +490,10 @@ def test_keyboard_use(page, served):
     assert page.evaluate("() => document.activeElement.getAttribute('aria-label')") == "GENE0000", "stays at the top"
     # exactly one row is in the tab order
     assert page.evaluate("(sel) => [...document.querySelectorAll(sel + ' .gsig-row input')].filter(i => i.tabIndex === 0).length", S) == 1
-    # Ctrl+Z outside a text field undoes the last change; two ticks close together are one step
+    # the panel's Undo button undoes the last change (Ctrl+Z is the view's now); two ticks close together are one step
     page.keyboard.press("Space")
     until(page, "() => window.PanelManager.getPanel('gene-signature-S').getRecipe().genes.length === 2")
-    page.keyboard.press("Control+z")
+    page.click(f"{S} .gsig-undo")
     until(page, "() => window.PanelManager.getPanel('gene-signature-S').getRecipe().genes.length === 0")
     assert _message(page) == "Undone: change 2 genes."
     # Escape in the box clears it

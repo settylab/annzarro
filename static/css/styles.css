@@ -153,6 +153,21 @@ body {
     white-space: nowrap;
 }
 
+/* Undo and Redo of the view: the column is as tall as the focus columns, its buttons as tall as the focus fields' (the arrows' height),
+   below an invisible label of the same line. Hidden below 768 px (the template). A button with nothing to do keeps its tooltip, which
+   says so: it is dimmed, not disabled. */
+.global-controls .view-steps-col {
+    align-self: stretch;
+    flex-direction: column;
+}
+.view-steps-col > .d-flex {
+    flex: 1 1 auto;
+}
+.view-step-btn[aria-disabled="true"] {
+    opacity: 0.45;
+    cursor: default;
+}
+
 /* The panel set buttons line up with the dataset and focus boxes (the bottom of the row,
    below those boxes' labels), not with the middle of the labelled columns. On a row of their
    own (narrow windows) this changes nothing. In the desktop app on Windows it also keeps them

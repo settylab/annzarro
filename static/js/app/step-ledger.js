@@ -38,9 +38,10 @@ export function createStepLedger() {
         },
         /**
          * @param {number} idx - the azIdx of the entry on screen
+         * @param {boolean} [pending] - a change not written yet: one more Undo step, with no name yet
          * @returns {{undo: {n: number, label: ?string}, redo: {n: number, label: ?string}}}
          */
-        status(idx) {
+        status(idx, pending = false) {
             const api = nav();
             const entries = api ? api.entries().map(e => ({ sameDocument: e.sameDocument, url: e.url })) : null;
             const at = api ? api.currentEntry.index : idx;
@@ -49,7 +50,7 @@ export function createStepLedger() {
             let ahead = null;
             try { ahead = api ? ((api.entries()[at + 1] && api.entries()[at + 1].getState()) || {}).azDid : did.get(idx + 1); } catch { /* unreadable */ }
             return {
-                undo: { n: steps.undo, label: steps.undo > 0 ? state.azDid || null : null },
+                undo: { n: steps.undo + (pending ? 1 : 0), label: steps.undo > 0 && !pending ? state.azDid || null : null },
                 redo: { n: steps.redo, label: steps.redo > 0 ? ahead || null : null }
             };
         }

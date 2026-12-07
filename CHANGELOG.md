@@ -8,7 +8,11 @@ with the release after it. Older releases are listed on
 
 ## Unreleased
 
+### Added
+- **Undo and Redo buttons for the whole view**, left of Focused Gene. They take back and bring back the last change to the view (a panel opened, closed or moved, a setting, the cells shown, the focused gene or cell, a dataset or link opened), say which one in their tooltip ("Undo: close Cell Plot 2"), and work while a dataset or a link is still loading: the load stops and the view you had is back. Pressing the keys quickly takes several steps at once.
+
 ### Changed
+- **Ctrl+Z (Cmd+Z on a Mac) now undoes the last change to the view wherever you are**, and Ctrl+Shift+Z or Ctrl+Y (Shift+Cmd+Z) redoes it, except in a text field or an open dialog, which keep their own. A panel's own Undo is its Undo button: Ctrl+Z no longer undoes one panel's settings while the focus is in it.
 - **You can change a plot's axes as soon as its controls appear, before the first draw.** The axis, colour and option controls of a Cell or Gene Plot used to stay switched off until the plot had loaded and drawn, so opening a link and changing an axis at once cost a whole first load that nobody wanted. They now work from the moment they are filled; a change replaces the first load, and the plot draws once with the new settings. In a page with several large plots, the new load still waits its turn behind the other plots' first loads.
 - **Opening a link and changing it at once leaves the link's own view one Back away.** The address used to be written only after the view had settled, and a change made before that was folded into the first history entry, so Back left AnnZarro instead of showing the view the link opened with. The link's view is now the first entry and your change the second: Back shows the opening view, and Back again leaves, as before. A link you open and do not change is still one entry.
 - **Switching dataset stops the old dataset's plot loads at once.** A plot load you had started on the old dataset (an axis change, a new colour, a refresh) used to run on until the new dataset's names and cells were in, reading and decoding data that would never be drawn. It now stops when the new dataset's structure arrives; if the new dataset then does not open, the old plot is redrawn with the settings you chose meanwhile.

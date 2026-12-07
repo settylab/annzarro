@@ -100,8 +100,9 @@ of the address is replaced with the current view. A refresh brings back what you
 the view you were sent, and the address you copy from the bar is a link to it. The address is
 not touched while a dataset is loading.
 
-**Back and Forward undo and redo the view**, as in a map. Each change you make adds one entry to
-the browser's history, and the browser's Back button steps to the view before it: the panel you
+**Undo and Redo step through the view**, as in a map. The two buttons left of **Focused Gene** (also **Ctrl+Z** and **Ctrl+Shift+Z**,
+**Cmd+Z** and **Shift+Cmd+Z** on a Mac) do what the browser's Back and Forward buttons do, and say what they undo ("Undo: close Cell Plot 2").
+Each change you make adds one entry to the browser's history, and Undo (or the browser's Back button) steps to the view before it: the panel you
 closed is back, the setting returns to its old value, the focused cell or gene is the previous
 one. Forward goes the other way. Changes made in one go share an entry: dragging a slider, clicking
 a number box's arrows several times, typing, or an action that sets several things one after the

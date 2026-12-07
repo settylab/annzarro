@@ -218,9 +218,8 @@ def test_job2_cell_type_by_condition_with_an_undo_per_edit(page, served):
     assert page.get_attribute(f"{A} .cgrp-undo", "title") == "Undo: add factor condition"
     page.click(f"{A} .cgrp-undo")
     _ready(page, text=f"6 groups · {N:,} of {N:,} cells in a group")
-    # Ctrl+Z in the panel is the same undo
-    page.focus(f"{A} .cgrp-add")
-    page.keyboard.press("Control+z")
+    # the Undo button is the panel's undo (Ctrl+Z is the view's now)
+    page.click(f"{A} .cgrp-undo")
     until(page, "(s) => document.querySelector(s + ' .cgrp-status').dataset.state === 'empty'", A)
     assert _recipe(page)["partitionings"] == []
     assert page.locator(f"{A} .cgrp-undo").is_disabled()
