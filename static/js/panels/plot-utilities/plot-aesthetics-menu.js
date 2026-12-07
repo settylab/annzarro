@@ -116,9 +116,15 @@ export function createAestheticsMenu(id, menuButton, container, plotContainer, s
     notInTableScale: greyPoints, notInTableOpacity: greyPoints, notInTableColor: greyPoints,
     focusedScale: focused, focusedOpacity: focused, focusedEdgeWidth: focused, focusedColor: focused, focusedNoFill: focused, focusedEdgeColor: focused
   });
+  // Before the first draw there is no graph to edit: the settings are written and the first draw reads them. A hook shared by several fields stays one function.
+  const edits = new Map();
+  for (const [field, hook] of Object.entries(hooks)) {
+    if (field !== 'drawMode') hooks[field] = edits.get(hook) || edits.set(hook, (s) => (plotContainer._fullLayout ? hook(s) : undefined)).get(hook);
+  }
   const adapter = createSettingsAdapter({
     kind, settings, hooks, initialize: initializeAestheticsSettings,
     relook: (s) => {
+      if (!plotContainer._fullLayout) return;
       relookPlot(plotContainer, s);
       restyleFocus(plotContainer, s).catch(() => {});
       refreshScaleBar(plotContainer, s);

@@ -109,6 +109,40 @@ def test_a_change_before_the_first_write_is_the_second_entry(page_on):
     R.check_plot(page, data, FIRST, A, "pca0", "umap1", "cell_type")
 
 
+def test_a_toggle_before_the_first_write_is_one_entry_and_the_late_draw_adds_none(page_on):
+    """A click, not a select, is the first action: the draw that follows sets state of its own (an empty zoom), which is no
+    new view to write, so the history holds the opening entry and the toggle, and nothing later."""
+    page, _holder, _root, data = page_on
+    opened = open_held(page_on)
+    page.click(f"#equal-aspect-{A}")
+    finish(page_on)
+    settled_address(page, opened + 1)
+    assert page.evaluate("() => history.length") == opened + 1
+    R.check_plot(page, data, FIRST, A, *START)
+    step(page)      # Back: the view the link opened with
+    assert page.evaluate("() => (history.state && history.state.azIdx) || 0") == 0
+
+
+def test_options_edited_before_the_first_draw_are_drawn_by_it_and_are_one_entry(page_on):
+    """Plot Options work from the moment the controls are filled: a text box edited while nothing has drawn writes the setting
+    (no error: there is no graph to edit yet), the first draw shows it, and the change is one history entry."""
+    from annzarro.tests.browser.test_plot_options import _menu
+    page, _holder, _root, data = page_on
+    opened = open_held(page_on)
+    _menu(page, A, "text")
+    page.fill(f"#font-size-{A}", "16")
+    page.press(f"#font-size-{A}", "Tab")
+    _menu(page, A, "axes")
+    page.fill(f"#axis-line-width-{A}", "3")
+    page.press(f"#axis-line-width-{A}", "Tab")
+    finish(page_on)
+    settled_address(page, opened + 1)
+    drawn = page.evaluate("""(id) => { const gd = document.querySelector(`.tile[data-tile-id="${id}"] .js-plotly-plot`);
+        return { size: gd._fullLayout.font.size, line: gd._fullLayout.xaxis.linewidth }; }""", A)
+    assert drawn == {"size": 16, "line": 3}, drawn
+    R.check_plot(page, data, FIRST, A, *START)
+
+
 def test_a_link_opened_and_not_changed_is_one_entry(page_on):
     page, _holder, _root, data = page_on
     opened = open_held(page_on)

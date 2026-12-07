@@ -119,6 +119,17 @@ export function openingEntry({ written, snap, path, view }) {
     return unrecordedChange(view, recorded) ? snap : null;
 }
 
+/**
+ * The text a view is kept and compared by (the address sync's key): an empty zoom or camera (`viewport2D` / `viewport3D`
+ * null) is written as no key at all, as the panels' own readers see it (viewOf): the draw sets that null by itself, and a view
+ * that differs from the written one only by it is not a change to write.
+ * @param {Object} view - a view as SessionManager.captureView returns it
+ * @returns {string}
+ */
+export function viewJson(view) {
+  return JSON.stringify(view, (key, value) => ((key === 'viewport2D' || key === 'viewport3D') && value === null ? undefined : value));
+}
+
 /** JSON with the keys of every object sorted: equal values give equal text. */
 export function stableStringify(value) {
     return JSON.stringify(value, (key, v) => {

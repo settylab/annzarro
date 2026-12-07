@@ -279,3 +279,13 @@ test('with the opening entry written first, the changed view pushes: Back shows 
     assert.equal(p.seen(), true);
     assert.equal(createHistoryPolicy().seen(), false);
 });
+
+test('viewJson: an empty zoom or camera is no key, so the draw that sets it by itself changes no view', async () => {
+    const { viewJson } = await import('../../../static/js/utils/url-history.js');
+    const bare = { layout: { panelConfigs: { a: { x: 1, z: null } } } };
+    const settled = { layout: { panelConfigs: { a: { x: 1, z: null, viewport2D: null, viewport3D: null } } } };
+    assert.equal(viewJson(settled), viewJson(bare));
+    const zoomed = { layout: { panelConfigs: { a: { x: 1, z: null, viewport2D: { xrange: [0, 1] } } } } };
+    assert.notEqual(viewJson(zoomed), viewJson(bare), 'a real zoom is still a difference');
+    assert.deepEqual(JSON.parse(viewJson(zoomed)).layout.panelConfigs.a.viewport2D, { xrange: [0, 1] });
+});
