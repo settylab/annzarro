@@ -182,7 +182,7 @@
  "file_lines": {
   "data-manager.js": 2746,
   "layout-manager.js": 816,
-  "main.js": 5283,
+  "main.js": 5278,
   "panel-manager.js": 1712,
   "panels/cell-count.js": 1343,
   "panels/cell-count/controls-model.js": 779,
@@ -379,7 +379,7 @@
  "supersede_counter": {
   "app/view-history.js": 5,
   "data-manager.js": 5,
-  "main.js": 5,
+  "main.js": 4,
   "panel-manager.js": 1,
   "panels/cell-count.js": 2,
   "panels/cell-gene.js": 1,

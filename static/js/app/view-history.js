@@ -26,6 +26,7 @@ import { createHistoryApplier } from './history-apply.js';
  * @param {Function} host.reconcileClosed - put the closed panels a view lists on the page
  * @param {Function} host.applyConstants - set the focus a view holds
  * @param {Function} host.notify - (title, message, type)
+ * @param {Function} host.supersedeLoads - abort the loads in flight (why)
  */
 export function createViewHistory(host) {
     const URL_SYNC_DELAY_MS = 400;
@@ -45,6 +46,7 @@ export function createViewHistory(host) {
     const _historyPolicy = createHistoryPolicy();
     let _historyBusy = false;       // a history entry is being applied
     let _historyAgain = false;      // another step came meanwhile
+    let _begun = false;             // a long change's entry was pushed at its start and the write after it has not landed: a load in flight, no unrecorded change
     // The action a change belongs to (utils/url-history.js): one key per control taking repeated input,
     // a new one for every discrete action
     let _actionKey = null;
@@ -207,6 +209,7 @@ export function createViewHistory(host) {
                 history.forward();
                 return;
             }
+            _begun = false;     // a step ends the load's standing as the entry still to be written
             _revertedBack = false;
             if (landing) {
                 const open = _revertOpen;
@@ -305,7 +308,7 @@ export function createViewHistory(host) {
     }
     /** Whether the view on screen has a change no history entry holds yet. @private */
     function _unrecorded() {
-        if (host.noDataView() || host.isLoadingDataset() || _urlSyncView === null) return false;
+        if (host.noDataView() || host.isLoadingDataset() || _begun || _urlSyncView === null) return false;
         if (_urlSyncTimer || _syncBusy > 0) return true;
         try {
             const [path, ...rest] = _urlSyncView.split('\n');
@@ -348,7 +351,7 @@ export function createViewHistory(host) {
             const key = `${path}\n${json}`;
             // a link that was asked about and cancelled stays in the address until something is opened
             if (_cancelledLink) { if (!path && !hasPanels) return; _cancelledLink = null; }
-            if (key === _urlSyncView) return;
+            if (key === _urlSyncView) { _begun = false; return; }
             const payload = hasPanels ? await encodeViewPayload(view) : null;
             // a change the user made before the first write: the view the page opened with is the entry before it
             const opening = openingEntry({ written: _historyPolicy.seen(), snap: _openingSnap, path, view });
@@ -374,7 +377,8 @@ export function createViewHistory(host) {
                     _writeEntry('replace', openingUrl);
                     _historyPolicy.written({ now, path: opening.path, key: null });
                 }
-                if (_historyPolicy.decide({ now, path, key: action, acted: _actionAt > _landedAt }) === 'push') {
+                // what the user changes while a long change's load runs is part of its entry: the write after the load rewrites it
+                if (!_begun && _historyPolicy.decide({ now, path, key: action, acted: _actionAt > _landedAt }) === 'push') {
                     _writeEntry('push', next);
                 } else {
                     _writeEntry('replace', next);
@@ -384,6 +388,7 @@ export function createViewHistory(host) {
                 _historyPolicy.baseline({ path });
             }
             _urlSyncView = key;
+            _begun = false;
             if (_historyPolicy.seen()) _openingSnap = null;
         } catch (e) {
             // replaceState can throw in sandboxed iframes; never fatal
@@ -402,6 +407,9 @@ export function createViewHistory(host) {
         if (_historyBusy) { _historyAgain = true; return; }
         _historyBusy = true;
         try {
+            // a load in flight is the user's to leave: it is aborted, and the entry is opened as a link opens it
+            const marker = SessionManager.restoreMarker();
+            if (host.isLoadingDataset() || (marker && marker.hold > 0)) host.supersedeLoads('History step');
             do {
                 _historyAgain = false;
                 await applier.apply();
@@ -422,24 +430,51 @@ export function createViewHistory(host) {
     }
 
     /**
-     * A long change starts and its target view is known: its entry exists from now. The change pending on the view on screen is
-     * written first, as its own entry; the target is then pushed, and the write after the load replaces it (policy `capped`).
-     * Call it BEFORE the caller touches the screen.
+     * A long change starts and its target view is known: its entry exists from now, not once the load has settled, so a Back
+     * pressed meanwhile returns to the view before it. The change pending on the view on screen is written first, as its own
+     * entry; the target is then pushed, and the write after the load replaces it (policy `capped`). Call it BEFORE the caller
+     * touches the screen. Best effort: false means the ordinary write after the load makes the entry.
      * @param {{path: string, view: Object}} target - path: the dataset's label ('' writes nothing)
-     * @returns {Promise<boolean>} whether an entry was pushed
+     * @returns {Promise<boolean|null>} whether an entry was pushed; null when the user stepped meanwhile (the caller stops: the step won)
      */
     async function begin({ path, view }) {
-        if (_urlSyncTimer) { clearTimeout(_urlSyncTimer); _urlSyncTimer = null; }
-        await _syncUrlNow({ key: _actionKey });
-        // a new action: the view this makes is a history entry of its own, not a change of the one before
-        _actionKey = `open-link-${++_actionSeq}`; _actionAt = Date.now();
-        if (!_urlSyncOn || !path) return false;
+        if (!_urlSyncOn || _historyBusy || host.noDataView()) return false;
+        const epoch = _historyEpoch;
+        clearTimeout(_urlSyncTimer);
+        _urlSyncTimer = null;
         const hasPanels = !!(view && view.layout && Object.keys(view.layout.panelConfigs || {}).length);
-        const next = syncedLocation(window.location.href, path, hasPanels ? await encodeViewPayload(view) : null);
+        const payload = (await Promise.all([_syncUrlNow({ key: _actionKey }), hasPanels ? encodeViewPayload(view) : null]))[1];
+        // a new action: the view this makes is a history entry of its own, not a change of the one before
+        _actionKey = `begin-${++_actionSeq}`;
+        _actionAt = Date.now();
+        // the user stepped (Back, Undo) while the pending change was written: the change they asked for is over, the caller stops
+        if (epoch !== _historyEpoch || _historyBusy) return null;
+        // the first view of a tab stays one entry (Back from it leaves the app)
+        if (!path) return false;
+        if (_historyPolicy.decide({ now: _actionAt, path, key: _actionKey, acted: true }) !== 'push') return false;
+        const next = syncedLocation(window.location.href, path, payload);
         if (!next) return false;
         _writeEntry('push', next);
         _historyPolicy.written({ now: Date.now(), path, key: _actionKey, capped: true });
+        _urlSyncView = `${path}\n${hasPanels ? viewJson(view) : ''}`;
+        _begun = true;
         return true;
+    }
+
+    /** Whether the user's choice of `datasetPath` leaves a dataset that is open for another. */
+    function isSwitch(datasetPath) {
+        return DatasetState.get().status === 'open' && host.labelOf(datasetPath) !== host.labelOf(host.openPath());
+    }
+    /**
+     * `begin` for a switch of dataset: the panels on screen, retargeted (not the store or the cells of the dataset it leaves). The caller does
+     * not wait for it: the pending change and the view on screen are taken in the synchronous part, before the load touches anything, and the
+     * dataset is opening from the click as it always was; the entry follows within a few milliseconds.
+     */
+    function beginSwitch(datasetPath) {
+        const view = { ...SessionManager.captureView() };
+        delete view.store;
+        delete view.subset;
+        return begin({ path: host.labelOf(datasetPath), view });
     }
 
     return {
@@ -454,6 +489,10 @@ export function createViewHistory(host) {
             _urlSyncTimer = null;
             return _syncUrlNow(force ? { force } : {});
         },
-        begin
+        begin,
+        isSwitch,
+        beginSwitch,
+        /** How many steps of the user's (Back, Forward) this page took: a caller that began compares it to know it was left. */
+        steps: () => _historyEpoch
     };
 }

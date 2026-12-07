@@ -710,8 +710,7 @@ const App = (function() {
         const tooMany = tiles > OPEN_LINK_MAX_PANELS;
         if (tooMany) plan = closePlanPanels(plan);
         const located = await _locateStore(datasetPath, plan.view);
-        // the change pending on the view on screen is written as its own entry, then the link's own entry exists at once, not once its load has settled
-        await _history.begin({ path: located.path ? _labelOf(located.path) : '', view: plan.view });
+        if (await _history.begin({ path: located.path ? _labelOf(located.path) : '', view: plan.view }) === null) return;     // the pending change is its own entry, then the link's: both exist at once, not once its load has settled; a Back meanwhile ends it
         const incoming = new Set([
             ...(plan.view && plan.view.layout ? collectTileIds(plan.view.layout.hierarchy) : []),
             ...plan.closedPanels.map(p => p.id).filter(Boolean)
@@ -937,22 +936,13 @@ const App = (function() {
         await _applyView(deepLink);
     }
 
-    /**
-     * The address bar follows the view, as a map does, and Back and Forward step through the views it recorded
-     * (app/view-history.js; showing an entry is app/history-apply.js).
-     * @private
-     */
+    /** The address follows the view, and Back and Forward step through the views it recorded (app/view-history.js, app/history-apply.js). @private */
     const _history = createViewHistory({
-        labelOf: _labelOf,
+        labelOf: _labelOf, parseLink: _parseDeepLink, applyLink: _applyDeepLink, adoptStyle: _adoptViewStyle, reconcileClosed: _reconcileClosedPanels,
+        applyConstants: _applyConstants, notify: _showNotification, isLoadingDataset: () => _isLoadingDataset, noDataView: () => !!_noDataView,
         openPath: () => _lastLoadedDatasetPath || DataManager.getCurrentDataset(),
-        isLoadingDataset: () => _isLoadingDataset,
-        noDataView: () => !!_noDataView,
-        parseLink: () => _parseDeepLink(),
-        applyLink: (link) => _applyDeepLink(link),
-        adoptStyle: (view) => _adoptViewStyle(view),
-        reconcileClosed: (view) => _reconcileClosedPanels(view),
-        applyConstants: (constants, datasetPath) => _applyConstants(constants, datasetPath),
-        notify: (title, message, type) => _showNotification(title, message, type)
+        // a history step ends the views and loads in flight: panel reads, dataset reads, a subset change
+        supersedeLoads: (why) => { _supersedeViews(); PanelManager.abortUpdates(); abortAllLoads(why); _cancelSubsetChange(); }
     });
 
     /**
@@ -969,7 +959,7 @@ const App = (function() {
         // the restore marker stands until every panel is drawn (session-manager.js)
         SessionManager.beginRestore('view');
         // a newer view, or the user choosing a dataset, ends this one (see _viewSuperseded)
-        const epoch = ++_viewEpoch;
+        const epoch = _supersedeViews();
         try {
             return await _applyViewNow(target, { ...options, epoch });
         } finally {
@@ -1025,6 +1015,7 @@ const App = (function() {
     // Counts the views being applied and the datasets the user chose. A view that finds the count moved
     // on after an await was overtaken: it builds nothing more (no late panels on the wrong dataset).
     let _viewEpoch = 0;
+    function _supersedeViews() { return ++_viewEpoch; }   // ends the views being applied (their `gone()` turns true); the epoch of the one that takes over
     const _superseded = { status: 'cancelled', message: 'Another dataset or view was opened first.' };
 
     async function _applyViewNow({ datasetPath, view }, { exact = false, located = null, trust = false, epoch = _viewEpoch, closedPanels = [] } = {}) {
@@ -1125,6 +1116,7 @@ const App = (function() {
                 });
             }
         }
+        if (gone()) return _superseded;     // overtaken while the panels were built (a history step, another dataset): nothing to say about itself
         _afterViewOpened(view, located, cmp, trust && said ? { ...said, strong: false } : said);
         return { status: 'success' };
     }
@@ -1642,6 +1634,7 @@ const App = (function() {
 
     /** The part of _applyPanelSet that opens the dataset and the panels. @private */
     async function _applyPanelSetOpen({ plan, name, current, located, target, listing, total, chosen }) {
+        if (await _history.begin({ path: _labelOf(located.path || target), view: plan.view }) === null) return { status: 'cancelled' };
         // The set replaces the open view. Open panels are closed (they stay
         // available to reopen); a panel with an id the set brings is removed,
         // so the set's panel gets that id back unchanged.
@@ -1736,6 +1729,7 @@ const App = (function() {
     async function _changeSubset(spec, { step = false } = {}) {
         const datasetPath = DataManager.getCurrentDataset();
         if (!datasetPath) return;
+        if (!_isLoadingDataset && await _history.begin({ path: _labelOf(datasetPath), view: { ...SessionManager.captureView(), subset: spec } }) === null) return;
         // every Cell Plot redraws: the restore marker stands until they are drawn
         SessionManager.beginRestore('subset');
         try {
@@ -2783,8 +2777,9 @@ const App = (function() {
         return _planSwitch(datasetPath).then((plan) => {
             if (seq !== _switchSeq) return undefined;      // a newer switch took over while this asked
             if (plan && plan.cancelled) return undefined;  // the user stayed: nothing was touched
+            const stepped = _history.steps();
             return _openDatasetMarked(datasetPath, source, plan).then((value) => {
-                if (plan && plan.notice) _showNotification(plan.notice.title, plan.notice.message, plan.notice.type);
+                if (plan && plan.notice && stepped === _history.steps()) _showNotification(plan.notice.title, plan.notice.message, plan.notice.type);     // not after a Back or Undo left it
                 return value;
             });
         });
@@ -2942,12 +2937,13 @@ const App = (function() {
     /** _openDataset, with the markers and the load (the pre-flight, if any, is `carried`). @private */
     function _openDatasetMarked(datasetPath, source, carried) {
         const chosen = isUserSource(source);
-        if (chosen) { _markUserChoice(datasetPath); _viewEpoch++; }
+        if (chosen) { _markUserChoice(datasetPath); _supersedeViews(); }
         // a view open without data opens on the chosen dataset
         if (chosen && _noDataView) {
             return _applyView({ datasetPath, view: _noDataView.view }, { exact: true })
                 .then(() => PanelManager.ensureWelcomeFallback());
         }
+        if (chosen && _history.isSwitch(datasetPath)) _history.beginSwitch(datasetPath);     // its entry follows at once, the load does not wait for it
         // a switch under open panels redraws them all: the restore marker stands until they are drawn
         if (PanelManager.getActivePanels().length) {
             SessionManager.beginRestore('switch');
