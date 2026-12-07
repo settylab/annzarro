@@ -1255,14 +1255,10 @@ const palette = Object.freeze({
     /** The palette picker's button: "Palette: Tol muted". */
     buttonName: (name) => `Palette: ${name}`,
     datasetColours: 'Dataset colors',
-    datasetTitle: (key) => (key ? `Colors stored with the dataset (uns.${key}_colors)` : 'Colors stored with the dataset'),
     groupingColours: 'Grouping colors',
-    groupingTitle: (title) => (title ? `The colors of ${title}` : 'The colors of the grouping'),
     defaultColours: 'Default colors',
-    defaultTitle: 'Okabe-Ito colors first. The first 10 are colorblind-checked. The smaller blocks after the gap are generated colors, used when there are more than 13 categories.',
     /** The former default, under More palettes. */
     classic: 'Classic',
-    classicTitle: "AnnZarro's default colors before 0.8.3",
     binned: 'Default colors (Viridis)',
     safeHeading: 'Colorblind-safe',
     moreHeading: 'More palettes',
@@ -1286,11 +1282,6 @@ const palette = Object.freeze({
     },
     hue: 'Evenly spaced hues',
     names: Object.freeze({ 'tol-bright': 'Tol bright', 'tol-vibrant': 'Tol vibrant', 'tol-muted': 'Tol muted' }),
-    titles: Object.freeze({
-        'tol-bright': 'Told apart under red-green color blindness; less well under blue-yellow',
-        'tol-vibrant': 'Colorblind-safe colors by Paul Tol',
-        'tol-muted': 'Colorblind-safe colors by Paul Tol'
-    }),
     stored: Object.freeze({
         few: (n, categories) => `The dataset stores ${n} colors for ${categories} categories, so the default colors are used.`,
         invalid: 'Some colors stored with the dataset are not valid, so the default colors are used.',
