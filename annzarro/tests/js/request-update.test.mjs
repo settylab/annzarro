@@ -156,6 +156,18 @@ test('a request arriving during the flush turn: no draw from the first flush, on
     assert.deepEqual(log.draws, [{ xAxis: true, layout: true, yAxis: true }]);
 });
 
+test('two flushes waiting for their turn together draw once: the second finds nothing left and draws nothing', async () => {
+    const { host, log, pending } = fake();
+    const a = requestUpdate(host, ['x']);
+    pending.x.resolve('xs');
+    await Promise.resolve();
+    await Promise.resolve();                       // x has landed; its flush waits for the turn
+    const b = requestUpdate(host, ['y']);
+    pending.y.resolve('ys');                       // y lands in the same turn: its flush waits beside x's
+    await Promise.all([a, b]);
+    assert.deepEqual(log.draws, [{ xAxis: true, layout: true, yAxis: true }], 'one draw, not one more with no flags');
+});
+
 test('before any load has run (needsFull, as before the first draw): the full load, so the change is not lost', async () => {
     const { host, log, setNeedsFull } = fake();
     setNeedsFull(true);

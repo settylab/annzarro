@@ -114,6 +114,7 @@ async function _flush(host, rec) {
     if (!Object.keys(rec.landed).length) return;
     await nextTask();                                // let queued changes in before the draw
     if (pendingPartial(host) > 0 || hasLoads(host)) return;   // one arrived: it will flush
+    if (!Object.keys(rec.landed).length) return;     // a flush that waited beside this one drew it already
     const flags = rec.landed;
     rec.landed = {};
     return rec.plot.draw(flags);
