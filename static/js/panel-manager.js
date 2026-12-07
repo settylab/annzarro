@@ -26,6 +26,7 @@ import { attachCloseMenu } from './ui/close-menu.js';
 import { referencesTo } from './utils/panel-references.js';
 import { isSafeId, layoutWithSafeIds } from './utils/escape-html.js';
 import { installPanelMove, movePanel } from './ui/panel-move.js';
+import { installTileMoreMenu } from './ui/tile-more-menu.js';
 
 const PanelManager = (function() {
     // Private variables
@@ -61,6 +62,7 @@ const PanelManager = (function() {
         
         // moving a panel: delegated listeners on the document, so they outlive every layout restore
         installPanelMove({ container: _container, reveal: revealPanel });
+        installTileMoreMenu();
         
         // Set up event listener for tableFiltered events to update relevant plots
         document.addEventListener('tableFiltered', (event) => {
