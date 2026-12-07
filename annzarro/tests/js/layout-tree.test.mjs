@@ -7,7 +7,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { placeTile, hasTile, arrangementKey } from '../../../static/js/utils/layout-tree.js';
-import { replaceNextWrite, takeReplaceHint } from '../../../static/js/utils/history-hint.js';
 
 const tile = (id) => ({ type: 'tile', id });
 const split = (direction, a, b, shares = [50, 50]) => ({
@@ -134,19 +133,4 @@ test('every move keeps every panel exactly once', () => {
             if (after) assert.equal(all(after), all(h), `${id} ${JSON.stringify(place)}`);
         }
     }
-});
-
-test('the history hint is for the arrangement the move made, once', () => {
-    const after = placeTile(layout(), 'C', { beside: 'D', side: 'right' });
-    replaceNextWrite(after, 1000);
-    // a write of another arrangement leaves it
-    assert.equal(takeReplaceHint({ layout: { hierarchy: layout() } }, 1500), false);
-    // row heights and shares do not matter
-    const resized = JSON.parse(JSON.stringify(after));
-    resized[0].height = 999;
-    assert.equal(takeReplaceHint({ layout: { hierarchy: resized } }, 2000), true);
-    assert.equal(takeReplaceHint({ layout: { hierarchy: resized } }, 2001), false, 'taken once');
-    replaceNextWrite(after, 1000);
-    assert.equal(takeReplaceHint({ layout: { hierarchy: after } }, 20000), false, 'expired');
-    assert.notEqual(arrangementKey(after), arrangementKey(layout()));
 });

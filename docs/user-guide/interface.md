@@ -430,8 +430,7 @@ Without a mouse drag:
 **Escape**, a release outside the panels or on the panel itself, switching to another window or
 Back all end the move without a change.
 
-A move is not an entry of its own in Back and Forward: it rewrites the entry it was made in, so
-the address always holds the layout you see. Back goes to the view before that entry. A move
+A move is one step of Back and Forward, like closing or splitting a panel: **Back** puts the panel where it was and **Forward** moves it again. Back rebuilds the arrangement, so a plot that changes size is fitted again once. A move
 keeps everything the panel has: its settings, its drawn plot, a table's scroll position, the
 tables and plots that refer to it. A panel that is still loading carries on loading while you move
 it. Moving a large plot makes it fit its new size once, which takes a moment on millions of

@@ -75,7 +75,6 @@ import * as LoadProgress from './utils/load-progress.js';
 import { closedPanelsOfView, mergeClosedPlans, reconcileClosed } from './utils/closed-restore.js';
 import { TableResolver } from './panels/table-utilities/table-background.js';
 import { createHistoryPolicy, diffViews, layoutStep, viewMismatch, unrecordedChange, viewDiffers } from './utils/url-history.js';
-import { takeReplaceHint } from './utils/history-hint.js';
 import { installWheelHandover } from './utils/wheel-handover.js';
 import { installDatasetHeaderFit } from './utils/header-fit.js';
 import { datasetLabel, truncateDatasetLabel } from './utils/dataset-label.js';
@@ -1217,8 +1216,7 @@ const App = (function() {
             } else if (next) {
                 // A settled change starts a history entry, or rewrites the one it continues (utils/url-history.js)
                 const now = Date.now();
-                // a panel move is no step of its own: the entry it was made in is rewritten (utils/history-hint.js)
-                if (!takeReplaceHint(view) && _historyPolicy.decide({ now, path, key: action, acted: _actionAt > _landedAt }) === 'push') {
+                if (_historyPolicy.decide({ now, path, key: action, acted: _actionAt > _landedAt }) === 'push') {
                     _historyIndex = ((history.state && history.state.azIdx) || 0) + 1;
                     ownNavigation(() => history.pushState({ ...(history.state || {}), azIdx: _historyIndex }, '', next));
                 } else {
