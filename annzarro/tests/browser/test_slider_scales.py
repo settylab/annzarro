@@ -6,8 +6,8 @@ low range a large plot needs. One headless Chromium session opens the
 committed 200-cell fixture coloured by ``total_counts`` and:
 
 - clicks each slider at 10% of its track and checks the value lands in the
-  low range (size about 0.3 px, opacity about 0.004, colour about the 10th
-  percentile of the plotted values) and reaches the plot;
+  low range (size about 0.3 px, opacity about 0.004, colour about the 2nd
+  percentile of the plotted values: the colour tracks are finer towards both ends) and reaches the plot;
 - types into each number box and checks the plot takes the typed value;
 - opens a link with values from the old linear tracks (size 0.1, below the
   log track) and checks they are drawn unchanged.
@@ -26,6 +26,7 @@ import urllib.parse
 import urllib.request
 
 import pytest
+from annzarro.tests.browser.test_memory_guard import until  # noqa: E402  (retries a read of a figure that is not there yet)
 from annzarro.tests.browser.test_cell_gene_plot_options import open_point_size  # noqa: E402  (the point size is in Plot Options since WP-5b)
 
 if os.environ.get("ANNZARRO_REQUIRE_BROWSER") == "1":
@@ -164,7 +165,7 @@ def test_sliders_low_end_and_number_boxes(server):
             assert page.input_value(f"#point-opacity-input-{PID}") == "1"
             assert _marker(page)["opacity"] == 1
 
-            # --- colour: 10% of the track is the 10th percentile of the values
+            # --- colour: the track is eased towards both ends, so 10% of it is the 2nd percentile of the values
             colors = sorted(_marker(page)["colors"])
             n = len(colors)
             # half way is the median: on this column a linear track gives 5026,
@@ -175,7 +176,7 @@ def test_sliders_low_end_and_number_boxes(server):
             for which in ("max", "min"):
                 _click_track(page, f"#color-{which}-slider-{PID}", 0.10)
                 value = float(page.input_value(f"#color-{which}-{PID}"))
-                lo, hi = colors[int(0.06 * (n - 1))], colors[int(0.14 * (n - 1))]
+                lo, hi = colors[int(0.01 * (n - 1))], colors[int(0.03 * (n - 1))]
                 assert lo <= value <= hi, (which, value, lo, hi)
                 drawn = _marker(page)["c" + which]
                 assert drawn == pytest.approx(value, rel=0.01), (which, drawn, value)
@@ -258,7 +259,7 @@ def test_large_plot_mode_sliders(large_server):
             assert float(page.input_value(f"#color-max-{PID}")) == value
             bar = [t for t in page.evaluate(traces) if t["marker"].get("colorbar")]
             assert bar[0]["marker"]["cmax"] == pytest.approx(value, rel=0.01)
-            assert bar[0]["marker"]["cmin"] <= colors[int(0.14 * (n - 1))]
+            assert bar[0]["marker"]["cmin"] <= colors[int(0.03 * (n - 1))]
             assert not errors, errors
             page.close()
         finally:
@@ -528,6 +529,99 @@ def test_strong_on_top_is_off_in_3d(server):
             assert (s["active"], s["sorted"], s["disabled"]) == (False, False, False), s
             cfg = page.evaluate("() => window.PanelManager.saveLayout().panelConfigs['%s']" % PID)
             assert cfg["sortByColor"] is False and not cfg.get("z"), cfg
+            assert not errors, errors
+            page.close()
+        finally:
+            browser.close()
+
+
+# `([pid, which]) => bound|null`: the drawn colour bound, null while the plot has no figure (until() retries on null)
+DRAWN = """([pid, which]) => {
+    const gd = document.querySelector('.tile[data-tile-id="' + pid + '"] .js-plotly-plot');
+    const t = gd && gd.data && gd.data.find(t => t.marker && t.marker.colorbar);
+    return t ? t.marker['c' + which] : null;
+}"""
+LINK_HAS = """async ([pid, which, want]) => {
+    const enc = new URLSearchParams(location.hash.slice(1)).get('view');
+    if (!enc) return false;
+    const b = enc.replace(/^z1\\./, '').replace(/-/g, '+').replace(/_/g, '/');
+    const bytes = Uint8Array.from(atob(b + '='.repeat((4 - b.length % 4) % 4)), (c) => c.charCodeAt(0));
+    const text = enc.startsWith('z1.')
+        ? await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text()
+        : new TextDecoder().decode(bytes);
+    return JSON.parse(text).layout.panelConfigs[pid]['color' + which] === want;
+}"""
+
+
+def _drawn(page, which):
+    return page.evaluate(DRAWN, [PID, which])
+
+
+def _drawn_is(page, which, test):
+    """Wait until the drawn bound `which` satisfies `test(value)`; return it."""
+    box = {}
+
+    def check():
+        value = _drawn(page, which)
+        box["v"] = value
+        return value is not None and test(value)
+    end = time.time() + 10
+    while not check():
+        assert time.time() < end, f"the drawn {which} is {box['v']}"
+        time.sleep(0.05)
+    return box["v"]
+
+
+def _step_until(page, slider, key, which, previous, rising):
+    """Press `key` on the slider and wait for the drawn bound to move past `previous`."""
+    page.locator(slider).press(key)
+    return _drawn_is(page, which, (lambda v: v > previous) if rising else (lambda v: v < previous))
+
+
+@pytest.mark.parametrize("mode", ["regular", "large"])
+def test_colour_slider_ends_are_shallow(request, mode):
+    """The first steps off an end move the bound a little each and stay inside the end gap; the 90% click is the 98th percentile."""
+    import zarr
+    root = request.getfixturevalue("server" if mode == "regular" else "large_server")
+    store = zarr.open(os.path.join(DATA_DIR, "fixture_small.zarr"), mode="r")
+    colors = sorted(float(v) for v in store["obs"]["total_counts"][:])
+    n = len(colors)
+    assert len(set(colors)) == n == 200
+    with playwright.sync_playwright() as p:
+        browser = p.chromium.launch()
+        try:
+            page, errors = _open(browser, _link(root))
+            lo_slider, hi_slider = f"#color-min-slider-{PID}", f"#color-max-slider-{PID}"
+
+            # Min: from the minimum, ten steps rise one by one and are still below the second-smallest value
+            page.locator(lo_slider).press("Home")
+            _drawn_is(page, "min", lambda v: v == colors[0])
+            value = colors[0]
+            for _ in range(10):
+                value = _step_until(page, lo_slider, "ArrowRight", "min", value, True)
+            assert colors[0] < value < colors[1], (value, colors[:2])
+
+            # Max: the mirror statement from the maximum
+            page.locator(hi_slider).press("End")
+            _drawn_is(page, "max", lambda v: v == colors[-1])
+            before = page.input_value(f"#color-max-{PID}")
+            value = colors[-1]
+            for _ in range(10):
+                value = _step_until(page, hi_slider, "ArrowLeft", "max", value, False)
+            assert colors[-2] < value < colors[-1], (value, colors[-2:])
+            assert page.input_value(f"#color-max-{PID}") != before
+
+            # a click at 90% of the Max track is the 98th percentile, not the 90th
+            _click_track(page, hi_slider, 0.90)
+            value = float(page.input_value(f"#color-max-{PID}"))
+            assert colors[int(0.97 * (n - 1))] <= value <= colors[int(0.99 * (n - 1))], value
+
+            # a typed 98th percentile is drawn exactly, the slider stands at 900, and the link holds it
+            typed = colors[int(0.98 * (n - 1))]
+            _type(page, f"#color-max-{PID}", typed)
+            assert _drawn(page, "max") == typed
+            assert abs(int(page.input_value(hi_slider)) - 900) <= 5, page.input_value(hi_slider)
+            until(page, LINK_HAS, [PID, "Max", typed], timeout=10)
             assert not errors, errors
             page.close()
         finally:
