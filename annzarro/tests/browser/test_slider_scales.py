@@ -179,7 +179,7 @@ def test_sliders_low_end_and_number_boxes(server):
                 lo, hi = colors[int(0.01 * (n - 1))], colors[int(0.03 * (n - 1))]
                 assert lo <= value <= hi, (which, value, lo, hi)
                 drawn = _marker(page)["c" + which]
-                assert drawn == pytest.approx(value, rel=0.01), (which, drawn, value)
+                assert drawn == value, (which, drawn, value)      # the box and the plot hold the same number
 
             # --- the number boxes edit the plot, also off the tracks' range
             open_point_size(page, PID)
@@ -218,7 +218,7 @@ def test_old_linear_link_values_are_drawn_unchanged(server):
             assert "is-auto" not in page.get_attribute(f"#point-size-input-{PID}", "class")
             assert "is-auto" not in page.get_attribute(f"#point-opacity-input-{PID}", "class")
             assert page.input_value(f"#color-min-{PID}") == "1000"
-            assert page.input_value(f"#color-max-{PID}") == "4322"         # shown rounded
+            assert page.input_value(f"#color-max-{PID}") == "4321.5"       # the box shows the value as stored
             assert not errors, errors
             page.close()
         finally:
@@ -571,46 +571,74 @@ def _drawn_is(page, which, kind, ref):
     return until(page, DRAWN_WHEN, [PID, which, kind, ref], timeout=10)["v"]
 
 
-def _step_until(page, slider, key, which, previous, rising):
-    """Press `key` on the slider and wait for the drawn bound to move past `previous`."""
-    page.locator(slider).press(key)
-    return _drawn_is(page, which, "gt" if rising else "lt", previous)
+SETTLED = """async ([pid, which, kind, ref, slider, pos]) => {
+    const gd = document.querySelector('.tile[data-tile-id="' + pid + '"] .js-plotly-plot');
+    const t = gd && gd.data && gd.data.find(t => t.marker && t.marker.colorbar);
+    if (!t) return null;
+    const el = document.querySelector(slider);
+    const { valueOnTrack } = await import('/static/js/utils/slider-scales.js');
+    const want = valueOnTrack(jQuery(el).data('scale'), Number(el.value));
+    const v = t.marker['c' + which], box = Number(document.querySelector('#color-' + which + '-' + pid).value);
+    return el.value === pos && box === want && v === want && (kind === 'gt' ? v > ref : v < ref) ? { v } : null;
+}"""
+
+
+def _press_and_settle(page, slider, key, which, times, start, pos):
+    """Press `key` `times` times; return the drawn bound once it moved off `start` and the box and the plot agree.
+
+    The thumb stands at `pos` (steps from its end) with the box and the plot agreeing: a redraw leaves a thumb where the user put it."""
+    for _ in range(times):
+        page.locator(slider).press(key)
+    return _wait_for(page, SETTLED, [PID, which, "gt" if key == "ArrowRight" else "lt", start, slider, pos], f"{key} x{times}")["v"]
+
+
+def _wait_for(page, js, arg, what):
+    try:
+        return until(page, js, arg, timeout=10)
+    except AssertionError as error:
+        raise AssertionError(f"{what}: {error}; the box shows {page.input_value('#color-min-' + PID)} to {page.input_value('#color-max-' + PID)}, "
+                             f"drawn {_drawn(page, 'min')} to {_drawn(page, 'max')}") from None
 
 
 @pytest.mark.parametrize("mode", ["regular", "large"])
 def test_colour_slider_ends_are_shallow(request, mode):
-    """The first steps off an end move the bound a little each and stay inside the end gap; the 90% click is the 98th percentile."""
+    """Ten steps off an end stay inside the end gap; the box is the drawn number; the 90% click is the 98th percentile.
+
+    Each phase opens its own page: in large-plot mode every change redraws, and a redraw still running would meet the next phase's input."""
     import zarr
     root = request.getfixturevalue("server" if mode == "regular" else "large_server")
     store = zarr.open(os.path.join(DATA_DIR, "fixture_small.zarr"), mode="r")
     colors = sorted(float(v) for v in store["obs"]["total_counts"][:])
     n = len(colors)
     assert len(set(colors)) == n == 200
+    lo_slider, hi_slider = f"#color-min-slider-{PID}", f"#color-max-slider-{PID}"
     with playwright.sync_playwright() as p:
         browser = p.chromium.launch()
         try:
+            # Min: ten steps off the minimum move the bound up, not past the second-smallest value (the end is shallow). The
+            # first steps move it less than the box's quantum (a ten-thousandth of the span), so they may draw the same number
             page, errors = _open(browser, _link(root))
-            lo_slider, hi_slider = f"#color-min-slider-{PID}", f"#color-max-slider-{PID}"
-
-            # Min: from the minimum, ten steps rise one by one and are still below the second-smallest value
+            _wait_for(page, DRAWN_WHEN, [PID, "min", "eq", colors[0]], "the plot starts at the minimum")
             page.locator(lo_slider).press("Home")
-            _drawn_is(page, "min", "eq", colors[0])
-            value = colors[0]
-            for _ in range(10):
-                value = _step_until(page, lo_slider, "ArrowRight", "min", value, True)
+            value = _press_and_settle(page, lo_slider, "ArrowRight", "min", 10, colors[0], "10")
             assert colors[0] < value < colors[1], (value, colors[:2])
+            assert not errors, errors
+            page.close()
 
-            # Max: the mirror statement from the maximum
-            page.locator(hi_slider).press("End")
-            _drawn_is(page, "max", "eq", colors[-1])
+            # Max: the mirror statement from the maximum; the box is the drawn number, not 3 digits of it
+            page, errors = _open(browser, _link(root))
+            _wait_for(page, DRAWN_WHEN, [PID, "max", "eq", colors[-1]], "the plot starts at the maximum")
             before = page.input_value(f"#color-max-{PID}")
-            value = colors[-1]
-            for _ in range(10):
-                value = _step_until(page, hi_slider, "ArrowLeft", "max", value, False)
+            page.locator(hi_slider).press("End")
+            value = _press_and_settle(page, hi_slider, "ArrowLeft", "max", 10, colors[-1], "990")
             assert colors[-2] < value < colors[-1], (value, colors[-2:])
             assert page.input_value(f"#color-max-{PID}") != before
+            assert float(page.input_value(f"#color-max-{PID}")) == value
+            assert not errors, errors
+            page.close()
 
             # a click at 90% of the Max track is the 98th percentile, not the 90th
+            page, errors = _open(browser, _link(root))
             _click_track(page, hi_slider, 0.90)
             value = float(page.input_value(f"#color-max-{PID}"))
             assert colors[int(0.97 * (n - 1))] <= value <= colors[int(0.99 * (n - 1))], value
@@ -618,7 +646,7 @@ def test_colour_slider_ends_are_shallow(request, mode):
             # a typed 98th percentile is drawn exactly, the slider stands at 900, and the link holds it
             typed = colors[int(0.98 * (n - 1))]
             _type(page, f"#color-max-{PID}", typed)
-            assert _drawn(page, "max") == typed
+            _wait_for(page, DRAWN_WHEN, [PID, "max", "eq", typed], "the typed maximum is drawn")
             assert abs(int(page.input_value(hi_slider)) - 900) <= 5, page.input_value(hi_slider)
             until(page, LINK_HAS, [PID, "Max", typed], timeout=10)
             assert not errors, errors

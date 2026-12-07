@@ -82,6 +82,90 @@ export function roundSig(v, digits = 2) {
   return Number(v.toPrecision(digits));
 }
 
+/** Decimals of the finest step a track value is rounded to: a ten-thousandth of the span, as a power of ten. */
+const SPAN_STEPS = 10000;
+/** The most decimals a track value keeps. */
+const MAX_DECIMALS = 12;
+
+/**
+ * Decimals (may be negative: tens, hundreds) a value on `scale` keeps, or null when neither rule applies: the finer of
+ * three significant digits (the old rule) and a ten-thousandth of the track's span rounded down to a power of ten.
+ * Never coarser than 3 significant digits; finer exactly where 3 digits cannot follow the track.
+ */
+export function trackDecimals(scale, v) {
+  const sig = Number.isFinite(v) && v !== 0 ? 2 - Math.floor(Math.log10(Math.abs(v))) : null;
+  const span = scale ? scale.max - scale.min : NaN;
+  const fine = span > 0 && Number.isFinite(span) ? -Math.floor(Math.log10(span / SPAN_STEPS)) : null;
+  if (sig === null && fine === null) return null;
+  return Math.min(MAX_DECIMALS, Math.max(sig ?? -Infinity, fine ?? -Infinity));
+}
+
+const roundTo = (v, d) => (d >= 0 ? Number(v.toFixed(d)) : Math.round(v / 10 ** -d) * 10 ** -d) || 0;   // || 0: no -0
+
+/**
+ * Decimals of track value `t` on `scale`: the smallest d from trackDecimals up (cap MAX_DECIMALS) at which the rounded value
+ * differs from both neighbouring steps' rounded values and stays inside [min, max]. So every step shows and stores a different
+ * number, the ends get more digits exactly where the ease puts the precision, and the middle keeps the span rule. A step that
+ * shares its value with a neighbour (a tie stretch) has nothing to tell apart and keeps the span rule.
+ */
+function stepDecimals(scale, t, raw) {
+  const base = trackDecimals(scale, raw);
+  if (base === null || !(scale.max > scale.min)) return base;
+  const neighbour = (k) => (k < 0 || k > SLIDER_STEPS ? null : valueAt(scale, k));
+  const lo = neighbour(t - 1), hi = neighbour(t + 1);
+  const shown = (v, k, d) => (k <= 0 ? scale.min : k >= SLIDER_STEPS ? scale.max : roundTo(v, d));
+  for (let d = base; d < MAX_DECIMALS; d++) {
+    const r = roundTo(raw, d);
+    if (r < scale.min || r > scale.max) continue;
+    if (lo !== null && lo !== raw && shown(lo, t - 1, d) === r) continue;
+    if (hi !== null && hi !== raw && shown(hi, t + 1, d) === r) continue;
+    return d;
+  }
+  return MAX_DECIMALS;
+}
+
+/** The decimals a value shown at (or typed near) `scale`'s step nearest to it keeps, or null when no rule applies. */
+function decimalsFor(scale, v) {
+  if (!scale || typeof scale.toPos !== 'function' || !Number.isFinite(scale.min) || !Number.isFinite(scale.max)) return trackDecimals(scale, v);
+  const t = Math.min(SLIDER_STEPS, Math.max(0, Math.round(scale.toPos(v, 'low') * SLIDER_STEPS)));
+  return stepDecimals(scale, t, valueAt(scale, t));
+}
+
+/**
+ * `v` as read off `scale` at the step nearest to it: rounded to that step's decimals (stepDecimals) and clamped to the scale's ends,
+ * which are exact (the data's own minimum and maximum, never a number a hair outside). Falls back to 3 significant digits with no
+ * usable scale.
+ */
+export function roundOnTrack(scale, v) {
+  if (!Number.isFinite(v)) return v;
+  if (scale && Number.isFinite(scale.min) && Number.isFinite(scale.max)) {
+    if (v <= scale.min) return scale.min;
+    if (v >= scale.max) return scale.max;
+  }
+  const d = decimalsFor(scale, v);
+  if (d === null) return roundSig(v, 3);
+  const r = roundTo(v, d);
+  return scale && Number.isFinite(scale.min) ? Math.min(scale.max, Math.max(scale.min, r)) : r;
+}
+
+/** The value of track value `t` (0..SLIDER_STEPS) on `scale`, as the slider commits it. */
+export function valueOnTrack(scale, t) {
+  return roundOnTrack(scale, valueAt(scale, t));
+}
+
+/** Whether a thumb at track value `t` already stands for the stored value `v` (a redraw then leaves it where the user put it). */
+export function thumbHolds(scale, t, v) {
+  return !!scale && Number.isFinite(v) && Number.isFinite(Number(t)) && valueOnTrack(scale, t) === v;
+}
+
+/** The text of a value shown beside `scale` (typed, restored or automatic): rounded as roundOnTrack, never clamped. */
+export function formatOnTrack(scale, v) {
+  const n = Number(v);
+  if (!Number.isFinite(n)) return '';
+  const d = decimalsFor(scale, n);
+  return String(d === null ? roundSig(n, 3) : roundTo(n, d));
+}
+
 /** The 0..SLIDER_STEPS track value showing `v` on `scale`. */
 export function trackValue(scale, v, side) {
   return Math.round(scale.toPos(v, side) * SLIDER_STEPS);

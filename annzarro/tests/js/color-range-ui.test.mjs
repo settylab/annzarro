@@ -43,7 +43,7 @@ globalThis.jQuery = (container) => ({ find: (sel) => wrap(container[sel]) });
 
 const { DataManager } = await import('../../../static/js/data-manager.js');
 void DataManager;
-const { updateColorSliderUI } = await import('../../../static/js/panels/plot-utilities/panel-ui-update.js');
+const { updateColorSliderUI, colorSliderValue, colorBoundText } = await import('../../../static/js/panels/plot-utilities/panel-ui-update.js');
 
 const data = { color: [-2.5, 0, 1.25, 7.75, NaN] };
 
@@ -62,7 +62,8 @@ test('first load with a restored range shows THAT range', () => {
     const settings = { colorMin: -1, colorMax: 3.14159, lockColorRange: false };
     updateColorSliderUI(controls, data, settings, 'q', true);
     assert.equal(controls['#color-min-q'].value, '-1');
-    assert.equal(controls['#color-max-q'].value, '3.14');
+    // the box shows the value at the track's decimals: a ten-thousandth of the span 10.25 is 0.001, so 3.142 (it was 3.14)
+    assert.equal(controls['#color-max-q'].value, '3.142');
     // the slider is a percentile track: its thumb shows 3.14159 in quantile space
     const scale = controls['#color-max-slider-q'].data.scale;
     assert.ok(Math.abs(scale.fromPos(Number(controls['#color-max-slider-q'].value) / 1000) - 3.14159) < 0.05);
@@ -91,7 +92,7 @@ test('a small range is shown with its significant digits, not rounded to 0.01', 
     const settings = { colorMin: null, colorMax: null, lockColorRange: false };
     updateColorSliderUI(controls, { color: [0, 0.00042, 0.012345] }, settings, 't', true);
     assert.equal(controls['#color-min-t'].value, '0');
-    assert.equal(controls['#color-max-t'].value, '0.0123');
+    assert.equal(controls['#color-max-t'].value, '0.012345');
     assert.equal(settings.colorMax, 0.012345, 'the range itself keeps full precision');
 });
 
@@ -208,4 +209,37 @@ test('a locked range under Log keeps a Min at or below 0 for when Log goes off',
     updateColorSliderUI(controls, { color: [100, 316, 1000, 10000] }, settings, 'g', false);
     assert.deepEqual([settings.colorMin, settings.colorMax], [-5, 5000]);
     assert.equal(settings.colorLockedLimits, undefined);
+});
+
+test('after a slider input the box text is the committed value, and a redraw leaves it alone', () => {
+    const controls = makeControls('b');
+    const settings = { colorMin: null, colorMax: null, lockColorRange: false };
+    const values = Array.from({ length: 1000 }, (_, i) => 10000 + Math.sin(i) * 250 + i / 10);
+    updateColorSliderUI(controls, { color: values }, settings, 'b', false);
+    const slider = controls['#color-min-slider-b'];
+    const scale = slider.data.scale;
+    for (const t of ['37', '250', '640']) {
+        slider.value = t;
+        const saved = globalThis.jQuery;
+        globalThis.jQuery = () => ({ data: (k) => slider.data[k] });
+        let v;
+        try { v = colorSliderValue(slider); } finally { globalThis.jQuery = saved; }
+        settings.colorMin = v;
+        controls['#color-min-b'].value = colorBoundText(settings, v, scale);
+        assert.equal(controls['#color-min-b'].value, String(settings.colorMin), `track ${t}`);
+        const text = controls['#color-min-b'].value;
+        updateColorSliderUI(controls, { color: values }, { ...settings, lockColorRange: true }, 'b', false);
+        assert.equal(controls['#color-min-b'].value, text, `a redraw at ${t}`);
+    }
+});
+
+test('under Log the box holds 10^colorMin at the track\'s significant digits', () => {
+    const controls = makeControls('m');
+    const logged = Array.from({ length: 500 }, (_, i) => 1 + i / 250);       // log10 values 1 .. 3
+    const settings = { color: { type: 'obs', key: 'n', log: true }, colorMin: 1.23456, colorMax: null, lockColorRange: true };
+    updateColorSliderUI(controls, { color: logged }, settings, 'm', false);
+    const scale = controls['#color-min-slider-m'].data.scale;
+    assert.equal(controls['#color-min-m'].value, String(Number((10 ** 1.23456).toPrecision(5))));
+    assert.equal(controls['#color-min-m'].value, colorBoundText(settings, 1.23456, scale));
+    assert.equal(settings.colorMin, 1.23456, 'the stored log10 value is untouched');
 });

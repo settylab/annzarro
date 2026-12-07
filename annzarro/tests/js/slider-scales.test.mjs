@@ -11,7 +11,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
     SLIDER_STEPS, POINT_SIZE_RANGE, OPACITY_RANGE, pointSizeScale, opacityScale, logScale,
-    quantileScale, mirroredScale, sortedSample, capTies, capEndTies, END_EASE, trackValue, valueAt, roundSig, snapPointSize, SIZE_STEP
+    quantileScale, mirroredScale, sortedSample, capTies, capEndTies, END_EASE, trackDecimals, roundOnTrack, formatOnTrack, valueOnTrack, thumbHolds, trackValue, valueAt, roundSig, snapPointSize, SIZE_STEP
 } from '../../../static/js/utils/slider-scales.js';
 
 const close = (a, b, tol = 1e-9) => Math.abs(a - b) <= tol * Math.max(1, Math.abs(b));
@@ -424,5 +424,101 @@ test('centred scales: the mirror identity holds at every track value and each ha
         const lo = trackValues1001.filter((tv) => valueAt(t.max, tv) - c <= pct(dist, 0.01)).length;
         const hi = trackValues1001.filter((tv) => c - valueAt(t.min, tv) >= pct(dist, 0.99)).length;
         assert.ok(Math.abs(lo - 71) <= 2 && Math.abs(hi - 71) <= 2, `c=${c}: ${lo} / ${hi}`);
+    }
+});
+
+// ---- span-based rounding of track values (0.8.5) ----
+
+const track = (min, max) => ({ min, max });
+
+test('roundOnTrack: the finer of three significant digits and a ten-thousandth of the span', () => {
+    for (const [lo, hi, v, want, was] of [
+        [0, 1, 0.99953, 0.9995, 1],
+        [2, 6, 2.04237, 2.0424, 2.04],
+        [103, 9950, 4321.52, 4321.5, 4320],
+        [10000, 10500, 10234.567, 10234.57, 10200],
+        [0, 1000000, 0.12345, 0.123, 0.123],
+        [0, 1000000, 523417, 523400, 523000],
+        [0, 0.0123, 0.00042, 0.00042, 0.00042],
+        [-9950, -103, -4321.52, -4321.5, -4320],
+        [-0.5, 0.5, -0.123456, -0.1235, -0.123]
+    ]) {
+        assert.equal(roundOnTrack(track(lo, hi), v), want, `${v} on ${lo}..${hi}`);
+        assert.equal(roundSig(v, 3), was);
+    }
+    assert.equal(roundOnTrack(colorTrackScales([-3, -1, 0.5, 2, 8, 4.4, 5.55], 0).min, -4.04321), -4.0432);
+    assert.equal(formatOnTrack(track(2, 6), 2.0423999), '2.0424');
+    assert.equal(formatOnTrack(track(0, 1), 0), '0');
+    assert.equal(formatOnTrack(track(2, 6), NaN), '');
+});
+
+test('roundOnTrack: never coarser than three significant digits', () => {
+    const rnd = rngOf(5);
+    for (const [lo, hi] of [[0, 1], [2, 6], [103, 9950], [10000, 10500], [-3, 80]]) {
+        const s = track(lo, hi);
+        for (let i = 0; i < 2000; i++) {
+            const v = lo + rnd() * (hi - lo), r = roundOnTrack(s, v);
+            // not "rounds to the same three digits": rounding twice (0.39648 -> 0.3965 -> 0.397) can land on the next one
+            assert.ok(Math.abs(r - v) <= Math.abs(roundSig(v, 3) - v) + 1e-12, `${v}: ${r}`);
+            assert.ok(trackDecimals(s, v) >= 2 - Math.floor(Math.log10(Math.abs(v))), `${v}: fewer decimals than three digits`);
+        }
+    }
+});
+
+test('roundOnTrack: the finer ends keep the steps distinct', () => {
+    const uniform = quantileScale(shapes.uniform);
+    const top = new Set(trackValues1001.slice(-50).map((t) => roundOnTrack(uniform, valueAt(uniform, t))));
+    assert.ok(top.size >= 40, `${top.size} distinct values in the last 50 steps`);
+    const narrow = quantileScale(Float64Array.from({ length: 5000 }, (_, i) => 10000 + (i / 5000) * 500));
+    const all = new Set(trackValues1001.map((t) => roundOnTrack(narrow, valueAt(narrow, t))));
+    assert.ok(all.size >= 900, `${all.size} distinct values over the track`);
+});
+
+test('roundOnTrack: exact ends, idempotent, no float tails', () => {
+    for (const [name, v] of Object.entries(shapes)) {
+        const s = quantileScale(v);
+        assert.equal(roundOnTrack(s, valueAt(s, 0)), s.min, name);
+        assert.equal(roundOnTrack(s, valueAt(s, SLIDER_STEPS)), s.max, name);
+        for (const t of trackValues1001.slice(1, -1)) {
+            const r = roundOnTrack(s, valueAt(s, t));
+            assert.equal(roundOnTrack(s, r), r, `${name} idempotent at ${t}`);
+            if (r === s.min || r === s.max) continue;      // an end is the data's own value, not rounded
+            const decimals = (String(r).split('.')[1] || '').length;
+            assert.ok(decimals <= 12, `${name} ${r} has ${decimals} decimals`);
+            assert.ok(decimals >= 0 && Number(r.toFixed(decimals)) === r, `${name} ${r}: a float tail`);
+            assert.ok(r >= s.min && r <= s.max);
+        }
+    }
+});
+
+test('roundOnTrack: constant track, zero and no scale fall back', () => {
+    const constant = quantileScale([2.5, 2.5, 2.5]);
+    assert.equal(roundOnTrack(constant, 2.5), 2.5);
+    assert.equal(roundOnTrack(track(3, 3), 3.14159), 3);                 // the ends are exact
+    assert.equal(roundOnTrack(track(0, 0), 0), 0);
+    assert.equal(roundOnTrack(null, 3.14159), 3.14);
+    assert.equal(roundOnTrack(null, 0), 0);
+    assert.equal(trackDecimals(null, 0), null);
+    assert.equal(trackDecimals(track(1, 1), 0), null);
+    assert.equal(formatOnTrack(null, 12.3456), '12.3');
+    assert.equal(roundOnTrack(track(0, 1), NaN), NaN);
+});
+
+test('valueOnTrack: every step shows a different number, inside the data, at least the span rule\'s digits', () => {
+    const fixture = Float64Array.from({ length: 200 }, (_, i) => 103 + 9846.7 * Math.pow(i / 199, 3));     // wide end gaps, 200 cells
+    const columns = { ...shapes, 'N=200': normals(200, 21), 'uniform 200': Float64Array.from({ length: 200 }, (_, i) => ((i * 73) % 200) / 200), fixture };
+    for (const [name, v] of Object.entries(columns)) {
+        const s = quantileScale(v);
+        let prev = -Infinity;
+        for (const t of trackValues1001) {
+            const r = valueOnTrack(s, t);
+            assert.ok(r >= s.min && r <= s.max, `${name} step ${t}: ${r} outside ${s.min}..${s.max}`);
+            assert.ok(r > prev, `${name} step ${t}: ${r} is not above ${prev}`);
+            assert.ok(thumbHolds(s, t, r), `${name} step ${t}`);
+            assert.equal(roundOnTrack(s, r), r, `${name} idempotent at ${t}`);
+            prev = r;
+        }
+        assert.equal(valueOnTrack(s, 0), s.min);
+        assert.equal(valueOnTrack(s, SLIDER_STEPS), s.max);
     }
 });
