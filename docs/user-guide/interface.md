@@ -295,7 +295,7 @@ in a panel. It does not undo another panel's change, and it is not Back and Forw
 (interface-view-undo)=
 ### Undo and Redo of the view
 
-Two buttons in the header, left of the arrows of **Focused Gene**, take back and bring back the last change to the view: a panel opened
+Two buttons in the header, left of **Focused Gene** and level with its arrows, take back and bring back the last change to the view: a panel opened
 or closed or moved, a setting, the cells shown, the focused gene, a dataset or a link opened. Their titles name the step ("Undo: close
 Cell Plot 2", "Redo: move Gene Table"); a button is dimmed when there is nothing to undo or redo. **Ctrl+Z** (**Cmd+Z** on a Mac)
 undoes and **Ctrl+Shift+Z** (**Ctrl+Y**; **Shift+Cmd+Z** on a Mac) redoes, wherever the focus is, except in a text field (the field's

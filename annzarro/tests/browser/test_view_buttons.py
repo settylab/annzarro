@@ -179,7 +179,7 @@ def test_the_key_is_the_views_outside_text_fields_and_dialogs(server, browser):
 
 WIDTHS = [768, 900, 992, 1280, 1600]
 BOXES = """() => { const r = (s) => { const b = document.querySelector(s).getBoundingClientRect(); return { l: b.left, t: b.top, r: b.right, b: b.bottom, w: b.width }; };
-    return { undo: r('#view-undo'), redo: r('#view-redo'), back: r('#gene-history-back'), gene: r('#focused-gene'), cell: r('#focused-cell'), vw: innerWidth }; }"""
+    return { undo: r('#view-undo'), redo: r('#view-redo'), back: r('#gene-history-back'), gene: r('#focused-gene'), label: r('label[for=focused-gene]'), cell: r('#focused-cell'), vw: innerWidth }; }"""
 
 
 def _apart(a, b):
@@ -194,6 +194,9 @@ def test_the_buttons_are_visible_clickable_and_clear_of_the_focus_fields_at_ever
     undo, redo, back = box["undo"], box["redo"], box["back"]
     assert abs(undo["t"] - back["t"]) <= 1 and abs(undo["b"] - back["b"]) <= 1, (undo, back)
     assert undo["r"] <= redo["l"] + 1 and redo["r"] <= back["l"] + 1, "Undo, Redo, then the gene arrows, left to right"
+    label = box["label"]
+    assert label["l"] >= redo["r"] - 1, "the label of the gene field is not above Undo and Redo"
+    assert label["l"] >= back["l"] - 1 and label["l"] <= back["l"] + 12, "the label starts above the gene back arrow"
     assert 0 <= undo["l"] and redo["r"] <= box["vw"]
     for name in ("undo", "redo"):
         assert _apart(box[name], box["gene"]) and _apart(box[name], box["cell"]), (name, box)

@@ -10,7 +10,7 @@ with the release after it. Older releases are listed on
 
 ### Changed
 - **The desktop window drags by the Focused Gene and Focused Cell labels, and the labels cannot be selected.** Trying to drag the window by the header used to select the label text. The labels are not selectable (in the browser too) and, in the desktop app, part of the area that moves the window; the fields and buttons keep taking clicks and typing.
-- **Undo and Redo stay in the header at every width.** In 0.8.4 they were hidden below 992 px. They now sit beside the Focused Gene field, left of its arrows, with the header's small buttons and focus fields packed a little tighter to make room.
+- **Undo and Redo stay in the header at every width.** In 0.8.4 they were hidden below 992 px. They now sit in a column of their own left of the Focused Gene label, level with the gene arrows, with the header's small buttons and focus fields packed a little tighter to make room.
 
 ## 0.8.4 (2026-12-07)
 

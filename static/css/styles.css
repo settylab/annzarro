@@ -153,7 +153,8 @@ body {
     white-space: nowrap;
 }
 
-/* Undo and Redo of the view sit in the Focused Gene column, left of the gene arrows, as tall as they are. A button with nothing to do
+/* Undo and Redo of the view have a column of their own left of Focused Gene (an invisible label holds the line of the real labels), their
+   buttons as tall as the gene arrows. A button with nothing to do
    keeps its tooltip, which says so: it is dimmed, not disabled. */
 /* The header's small buttons and focus fields are packed tighter, so that Undo and Redo fit the row beside the gene arrows down to 900 px
    (the arrows and fields are measured, not guessed: utils/header-fit.js). */
@@ -162,8 +163,48 @@ body {
     padding-left: 0.3rem;
     padding-right: 0.3rem;
 }
+.global-controls .view-steps-col {
+    width: max-content;
+    display: flex;
+    flex-direction: column;
+    align-self: stretch;
+}
+.view-steps-col > .d-flex {
+    flex: 1 1 auto;
+}
+.view-steps-col .btn-group {
+    margin-right: 0 !important;
+}
+/* Where the header wraps (up to 768 px) every column is a row of its own: Undo and Redo stay on the row of the gene field instead. */
+@media (max-width: 768.01px) {
+    /* the controls keep the row under the title, as they did when the columns wrapped by themselves */
+    .app-header > .container-fluid > .row > .col {
+        flex: 0 0 100%;
+    }
+    .global-controls > .row {
+        display: grid;
+        grid-template-columns: auto minmax(0, 1fr);
+        align-items: start;
+    }
+    .global-controls > .row > .view-steps-col {
+        align-self: start;
+    }
+    .global-controls > .row > .view-steps-col,
+    .global-controls > .row > .focus-col {
+        width: auto;
+        max-width: none;
+    }
+    .global-controls > .row > .focus-col:has(#focused-cell),
+    .global-controls > .row > .header-actions {
+        grid-column: 1 / -1;
+    }
+    .global-controls > .row > .header-actions {
+        justify-self: end;
+    }
+}
 .view-step-btn {
     width: 24px;
+    height: 38px;      /* the gene arrows' height */
     padding-left: 0;
     padding-right: 0;
 }
@@ -2712,7 +2753,7 @@ button.dtsb-button.dtsb-clear:hover {
         max-width: min(100%, 420px);
     }
     .app-header.focus-tight .global-controls > .row > .focus-col:has(#focused-gene) {
-        min-width: calc(var(--focus-gene-min, 172px) + 108px); /* the input, the history buttons, Undo and Redo, the gutters */
+        min-width: calc(var(--focus-gene-min, 172px) + 58px);   /* the input, the history buttons, the gutters */
     }
     .app-header.focus-tight .global-controls > .row > .focus-col:has(#focused-cell) {
         min-width: calc(var(--focus-cell-min, 208px) + 58px);   /* the input, the history buttons, the gutters */

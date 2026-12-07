@@ -99,13 +99,18 @@
                 <div class="col">
                     <div class="global-controls">
                         <div class="row align-items-center">
-                            <div class="col focus-col">
-                                <label for="focused-gene">Focused Gene:</label>
+                            <div class="col-auto view-steps-col">
+                                <label class="invisible" aria-hidden="true">&nbsp;</label>
                                 <div class="d-flex">
                                     <div id="view-steps" class="btn-group btn-group-sm me-1" role="group" aria-label="Undo and redo">
                                         <button type="button" id="view-undo" class="btn btn-outline-secondary view-step-btn" aria-disabled="true" title="Nothing to undo"><i class="fas fa-rotate-left" aria-hidden="true"></i></button>
                                         <button type="button" id="view-redo" class="btn btn-outline-secondary view-step-btn" aria-disabled="true" title="Nothing to redo"><i class="fas fa-rotate-right" aria-hidden="true"></i></button>
                                     </div>
+                                </div>
+                            </div>
+                            <div class="col focus-col">
+                                <label for="focused-gene">Focused Gene:</label>
+                                <div class="d-flex">
                                     <div class="btn-group btn-group-sm me-1">
                                         <button id="gene-history-back" class="btn btn-outline-secondary" title="Previous gene" disabled>
                                             <i class="fas fa-chevron-left"></i>
