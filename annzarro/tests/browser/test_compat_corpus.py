@@ -101,6 +101,53 @@ def _settle(page):
     page.wait_for_timeout(2500)
 
 
+def _normal(node):
+    """A recorded split in the normal form of 0.8.5 (utils/layout-tree.js normaliseLayout), sizes still unrounded: a split inside a
+    split of its own direction is flattened, its panes' shares multiplied by the share it had."""
+    if not isinstance(node, dict) or "split" not in node:
+        return node
+    panes, sizes = [], []
+    for pane, size in zip(node["panes"], node["sizes"]):
+        pane = _normal(pane)
+        if isinstance(pane, dict) and pane.get("split") == node["split"]:
+            total = sum(pane["sizes"]) or 100
+            panes += pane["panes"]
+            sizes += [size * inner / total for inner in pane["sizes"]]
+        else:
+            panes.append(pane)
+            sizes.append(size)
+    return {"split": node["split"], "sizes": sizes, "panes": panes}
+
+
+def _rounded(node):
+    if not isinstance(node, dict) or "split" not in node:
+        return node
+    return {"split": node["split"], "sizes": [round(v) for v in node["sizes"]], "panes": [_rounded(p) for p in node["panes"]]}
+
+
+def in_normal_form(tree):
+    """The tile tree a release recorded (test_nested_split_links.py's reading of the DOM) as the normal form shows it: a stacked
+    split that is a row is rows (a stack with nothing beside it), a nested split of its own direction is one split with the
+    product of the shares. The recorded files stay as that release wrote them."""
+    out = []
+    for row in tree:
+        content = _normal(row["content"]) if isinstance(row, dict) else row
+        if isinstance(row, dict) and isinstance(content, dict) and content.get("split") == "vertical":
+            out += [{"content": _rounded(pane)} for pane in content["panes"]]
+        elif isinstance(row, dict):
+            out.append({"content": _rounded(content)})
+        else:
+            out.append(row)
+    return out
+
+
+def test_the_recorded_tree_in_the_normal_form():
+    nested = [{"content": {"split": "horizontal", "sizes": [50, 50], "panes": [{"id": "a"}, {"split": "horizontal", "sizes": [50, 50], "panes": [{"id": "b"}, {"id": "c"}]}]}}, "selector"]
+    assert in_normal_form(nested) == [{"content": {"split": "horizontal", "sizes": [50, 25, 25], "panes": [{"id": "a"}, {"id": "b"}, {"id": "c"}]}}, "selector"]
+    stacked = [{"content": {"split": "vertical", "sizes": [55, 45], "panes": [{"id": "a"}, {"id": "b"}]}}, "selector"]
+    assert in_normal_form(stacked) == [{"content": {"id": "a"}}, {"content": {"id": "b"}}, "selector"]
+
+
 @pytest.mark.parametrize("folder, manifest, name, entry, kind", ENTRIES)
 def test_an_older_view_opens_with_its_layout_and_panels(server, browser, folder, manifest, name, entry, kind):
     ctx = browser.new_context(viewport={"width": 1400, "height": 1000})
@@ -126,7 +173,7 @@ def test_an_older_view_opens_with_its_layout_and_panels(server, browser, folder,
         state = page.evaluate(STATE_JS)
         want = entry["restored"]
         assert page.query_selector(".panel-no-data") is None, "opened without data"
-        assert page.evaluate(TREE_JS) == want["tree"]
+        assert page.evaluate(TREE_JS) == in_normal_form(want["tree"])
         assert sorted(p["type"] for p in state["panels"]) == sorted(p["type"] for p in want["panels"])
         assert state["focusedGene"] == want["focusedGene"]
         notices = " ".join(page.eval_on_selector_all(".notification", "els => els.map(e => e.innerText)"))

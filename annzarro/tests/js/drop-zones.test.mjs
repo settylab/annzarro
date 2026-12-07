@@ -158,3 +158,82 @@ test('words for a zone', () => {
     assert.equal(describeZone({ place: { replace: [0] } }), 'In the empty panel');
     assert.equal(describeZone(null), 'No place there');
 });
+
+// ---- the normal form: full-width panels, n-pane groups, equal-share landings (0.8.5)
+
+import { landingRect } from '../../../static/js/utils/drop-zones.js';
+
+/**
+ * Row 0 (y 0 to 600, 1200 wide): P, Q, R side by side, 4 px handles. Row 1 (y 610 to 1010): S alone (full width).
+ */
+const GAP = 4;
+const paneW = (1200 - 2 * GAP) / 3;
+const group = {
+    ...R(0, 0, 1200, 600), direction: 'horizontal', count: 3, gap: GAP,
+    panes: ['P', 'Q', 'R'].map((id, i) => ({ id, ...R(i * (paneW + GAP), 0, paneW, 600) }))
+};
+const wide = {
+    bounds: R(0, 0, 1200, 1400),
+    rows: [{ index: 0, ...R(0, 0, 1200, 600) }, { index: 1, ...R(0, 610, 1200, 400) }],
+    tiles: [
+        ...group.panes.map((p) => ({ ...p, group })),
+        { id: 'S', ...R(0, 610, 1200, 400), full: true, rowIndex: 1 }
+    ],
+    choosers: [], bottom: R(0, 1020, 1200, 300)
+};
+const wideLayout = [
+    { type: 'split', direction: 'horizontal', children: ['P', 'Q', 'R'].map((id) => ({ type: 'tile', id })) },
+    { type: 'tile', id: 'S' },
+    { type: 'selector' }
+];
+const wideAllowed = (id) => (place) => placeTile(wideLayout, id, place) !== null;
+
+test('the top and bottom of a full-width panel are the row boundary: one place, one key, one bar', () => {
+    const above = zoneAt({ x: 600, y: 700 }, wide, { sourceId: 'P', allowed: wideAllowed('P') });
+    // the pointer in the upper half of S, away from the row's own band
+    assert.equal(above.key, 'row:1');
+    assert.deepEqual(above.place, { row: 1 });
+    assert.equal(above.bar, true);
+    const below = zoneAt({ x: 600, y: 900 }, wide, { sourceId: 'P', allowed: wideAllowed('P') });
+    assert.equal(below.key, 'row:2');
+    assert.deepEqual(below.rect, barRect(wide, 2));
+    // the same through the keyboard's list: no zone beside S that is a half
+    const keys = allZones(wide, { sourceId: 'P', allowed: wideAllowed('P') }).map((z) => z.key);
+    assert.ok(keys.includes('row:1') && keys.includes('row:2'));
+    assert.ok(!keys.includes('beside:S:top') && !keys.includes('beside:S:bottom'));
+    assert.equal(new Set(keys).size, keys.length, 'no place is listed twice');
+    // the sides of S are still halves of it
+    const left = zoneAt({ x: 100, y: 800 }, wide, { sourceId: 'P', allowed: wideAllowed('P') });
+    assert.equal(left.key, 'beside:S:left');
+    assert.deepEqual(left.rect, R(4, 614, 592, 392));
+});
+
+test('landing in a row of three: a quarter of the row at the right offset, the others scaled', () => {
+    const rect = landingRect(wide.tiles[1], 'right', 'S');          // S dropped to the right of Q
+    const room = 1200 - 3 * GAP;
+    const slot = room / 4;
+    assert.ok(Math.abs(rect.width - slot) < 1e-9, `${rect.width} vs ${slot}`);
+    const old = paneW * (3 / 4) * (room / (paneW * 3));              // P and Q after the insert
+    assert.ok(Math.abs(rect.left - (2 * old + 2 * GAP)) < 1e-9, `${rect.left}`);
+    assert.equal(rect.top, 0);
+    assert.equal(rect.height, 600);
+    const before = landingRect(wide.tiles[0], 'left', 'S');          // to the left of P: the first slot
+    assert.equal(before.left, 0);
+    assert.ok(Math.abs(before.width - slot) < 1e-9);
+});
+
+test('a reorder along the row keeps the panel its own size at the target\'s edge', () => {
+    const rect = landingRect(wide.tiles[0], 'right', 'R');           // R dropped to the right of P: P, R, Q
+    assert.ok(Math.abs(rect.width - paneW) < 1e-9);
+    assert.ok(Math.abs(rect.left - (paneW + GAP)) < 1e-9);
+});
+
+test('left and right are withheld when the landing slot would be under 240 px', () => {
+    const narrow = { ...group, ...R(0, 0, 900, 600), width: 900 };
+    const tile = { id: 'P', ...R(0, 0, 296, 600), group: { ...narrow, count: 3, panes: [{ id: 'P', ...R(0, 0, 296, 600) }, { id: 'Q', ...R(300, 0, 296, 600) }, { id: 'R', ...R(600, 0, 296, 600) }] } };
+    assert.ok(landingRect(tile, 'left', 'S').width < MIN_SPLIT_WIDTH);
+    assert.deepEqual(offeredSides(tile, MIN_SPLIT_WIDTH, 'S'), ['top', 'bottom']);
+    assert.deepEqual(offeredSides(wide.tiles[0], MIN_SPLIT_WIDTH, 'S'), ['left', 'right', 'top', 'bottom']);
+    // a panel that moves within the row keeps its size, which fits
+    assert.deepEqual(offeredSides(tile, MIN_SPLIT_WIDTH, 'R'), ['left', 'right', 'top', 'bottom']);
+});

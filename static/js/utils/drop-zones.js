@@ -9,7 +9,8 @@
  * `targets`
  *   bounds    the visible area that takes drops
  *   rows      [{index, left, top, width, height}]  the rows, top to bottom
- *   tiles     [{id, left, top, width, height}]  the panels
+ *   tiles     [{id, left, top, width, height, full?, rowIndex?, group?}]  the panels. `full`: a row by itself (`rowIndex`); `group`:
+ *             the split holding it, {left, top, width, height, direction, count, gap, panes: [{id, left, top, width, height}]}
  *   choosers  [{path, left, top, width, height}]  the pane choosers ("Add New Panel"), by hierarchy path
  *   bottom    {left, top, width, height} | null  the bottom chooser
  *
@@ -46,11 +47,48 @@ export function halfOf(r, side) {
     return { left: r.left, top: r.top + h, width: r.width, height: h };
 }
 
-/** The sides a panel offers: left and right only when the new half is wide enough. */
+/**
+ * The rectangle a panel dropped on a side of `tile` would have afterwards. Along the panel's own split (side by side for left and
+ * right, a stack for top and bottom) a new panel takes an equal share, 1 / (count + 1) of the split, and the others keep their
+ * proportions in what is left; a panel of that split dropped there keeps its own size and the order changes. Across it, or with
+ * no split around the panel, it is half of the panel's rectangle.
+ * @param {Object} tile - a target tile
+ * @param {'left'|'right'|'top'|'bottom'} side
+ * @param {?string} sourceId - the panel moved
+ */
 // export-unused-ok: the Node test holds it
-export function offeredSides(rect, minWidth = MIN_SPLIT_WIDTH) {
+export function landingRect(tile, side, sourceId = null) {
+    const g = tile.group;
+    const horizontal = side === 'left' || side === 'right';
+    if (!g || horizontal !== (g.direction === 'horizontal') || !g.panes) return halfOf(tile, side);
+    const [at, size, cross, crossSize] = horizontal ? ['left', 'width', 'top', 'height'] : ['top', 'height', 'left', 'width'];
+    const first = side === 'left' || side === 'top';
+    const mine = g.panes.findIndex((p) => p.id === sourceId);
+    let items = g.panes.map((p) => ({ id: p.id, size: p[size] }));
+    const slot = { id: sourceId, size: 0 };
+    if (mine >= 0) {
+        slot.size = items[mine].size;
+        items = items.filter((_, i) => i !== mine);
+    } else {
+        const room = g[size] - g.count * g.gap;                     // the space for panes once there is one more
+        const had = items.reduce((sum, i) => sum + i.size, 0) || 1;
+        items = items.map((i) => ({ ...i, size: i.size * (g.count / (g.count + 1)) * (room / had) }));
+        slot.size = room / (g.count + 1);
+    }
+    items.splice(items.findIndex((i) => i.id === tile.id) + (first ? 0 : 1), 0, slot);
+    let pos = g[at];
+    for (const item of items) {
+        if (item === slot) return { [at]: pos, [size]: item.size, [cross]: tile[cross], [crossSize]: tile[crossSize] };
+        pos += item.size + g.gap;
+    }
+    return halfOf(tile, side);
+}
+
+/** The sides a panel offers: left and right only when the panel dropped there would be wide enough. */
+// export-unused-ok: the Node test holds it
+export function offeredSides(tile, minWidth = MIN_SPLIT_WIDTH, sourceId = null) {
     const sides = ['top', 'bottom'];
-    if (rect.width / 2 >= minWidth) sides.unshift('left', 'right');
+    if (landingRect(tile, 'left', sourceId).width >= minWidth) sides.unshift('left', 'right');
     return sides;
 }
 
@@ -95,11 +133,17 @@ function rowZone(targets, index) {
     return { place: { row: index }, rect: barRect(targets, index), key: `row:${index}`, target: `row:${index}`, side: null, bar: true };
 }
 
-function sideZone(tile, side) {
+function sideZone(tile, side, sourceId) {
     return {
-        place: { beside: tile.id, side }, rect: inset(halfOf(tile, side)),
+        place: { beside: tile.id, side }, rect: inset(landingRect(tile, side, sourceId)),
         key: `beside:${tile.id}:${side}`, target: `tile:${tile.id}`, side
     };
+}
+
+/** The zone a side of a panel is: above or below a panel that is a row by itself is that row boundary (one place, one look). */
+function zoneFor(targets, tile, side, sourceId) {
+    if (tile.full && (side === 'top' || side === 'bottom')) return rowZone(targets, tile.rowIndex + (side === 'bottom' ? 1 : 0));
+    return sideZone(tile, side, sourceId);
 }
 
 function chooserZone(chooser) {
@@ -116,14 +160,15 @@ function chooserZone(chooser) {
  * @returns {Object[]} zones
  */
 export function allZones(targets, { sourceId, allowed = () => true, minWidth = MIN_SPLIT_WIDTH } = {}) {
-    const zones = [];
+    const zones = new Map();
+    const add = (zone) => { if (!zones.has(zone.key)) zones.set(zone.key, zone); };
     for (const tile of targets.tiles) {
         if (tile.id === sourceId) continue;
-        for (const side of offeredSides(tile, minWidth)) zones.push(sideZone(tile, side));
+        for (const side of offeredSides(tile, minWidth, sourceId)) add(zoneFor(targets, tile, side, sourceId));
     }
-    for (const chooser of targets.choosers) zones.push(chooserZone(chooser));
-    for (let index = 0; index <= targets.rows.length; index++) zones.push(rowZone(targets, index));
-    return zones.filter((zone) => allowed(zone.place));
+    for (const chooser of targets.choosers) add(chooserZone(chooser));
+    for (let index = 0; index <= targets.rows.length; index++) add(rowZone(targets, index));
+    return [...zones.values()].filter((zone) => allowed(zone.place));
 }
 
 /**
@@ -158,14 +203,14 @@ export function zoneAt(point, targets, { sourceId, prev = null, allowed = () => 
     for (const tile of targets.tiles) {
         if (!inside(tile, x, y)) continue;
         if (tile.id === sourceId) return null;
-        const offered = offeredSides(tile, minWidth);
+        const offered = offeredSides(tile, minWidth, sourceId);
         const seen = sideOf(tile, x, y);
         let side = seen.side;
         const was = prev && prev.target === `tile:${tile.id}` ? prev.side : null;
         // the side shown stays until the pointer is clearly in another
         if (was && was !== side && offered.includes(was) && seen.margin < hysteresis * Math.min(tile.width, tile.height)) side = was;
         if (!offered.includes(side)) side = y < tile.top + tile.height / 2 ? 'top' : 'bottom';
-        return keep(sideZone(tile, side));
+        return keep(zoneFor(targets, tile, side, sourceId));
     }
     for (const chooser of targets.choosers) {
         if (inside(chooser, x, y)) return keep(chooserZone(chooser));

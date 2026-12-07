@@ -63,7 +63,7 @@ test('a legacy set opens its open panels, with dataset, focus and ids intact', (
 test('a set with a view restores that view verbatim', () => {
     const layout = {
         v: 1,
-        hierarchy: [{ type: 'split', direction: 'vertical', panes: [{ percentage: 30 }, { percentage: 70 }],
+        hierarchy: [{ type: 'split', direction: 'horizontal', panes: [{ percentage: 30 }, { percentage: 70 }],
             children: [{ type: 'tile', id: 'cell-table-1' }, { type: 'tile', id: 'cell-plot-2' }] }],
         controlState: { 'cell-table-1': false, 'cell-plot-2': true },
         panelConfigs: {
@@ -79,6 +79,14 @@ test('a set with a view restores that view verbatim', () => {
     assert.deepEqual(plan.view.constants, { focusedCell: 'c9', focusedGene: 'g1' });
     assert.deepEqual(plan.view.layout, layout, 'the split, sizes and controls must survive unchanged');
     assert.deepEqual(plan.closedPanels, [{ id: 'gene-plot-3', type: 'gene-plot', config: { id: 'gene-plot-3', title: 'closed when saved' } }]);
+});
+
+test('a stacked top-level row is released into rows with its stored height shared by its shares', () => {
+    const stacked = { type: 'split', direction: 'vertical', height: 1000, panes: [{ percentage: 30 }, { percentage: 70 }],
+        children: [{ type: 'tile', id: 'cell-table-1' }, { type: 'tile', id: 'cell-plot-2' }] };
+    const set = { ...legacyE(), view: { v: 1, layout: { v: 1, hierarchy: [stacked], controlState: {}, panelConfigs: { 'cell-table-1': { id: 'cell-table-1' }, 'cell-plot-2': { id: 'cell-plot-2' } } } } };
+    const rows = panelSetToView(set).view.layout.hierarchy;
+    assert.deepEqual(rows, [{ type: 'tile', id: 'cell-table-1', height: 300 }, { type: 'tile', id: 'cell-plot-2', height: 700 }]);
 });
 
 test('a view without constants falls back to the set constants', () => {

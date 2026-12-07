@@ -121,6 +121,7 @@ export function placeTile(hierarchy, id, where) {
     if (where.beside !== undefined && source.owner && source.owner === target.owner
         && directionOfSide(where.side) === source.owner.direction) {
         const split = source.owner;
+        if (!split.panes) split.panes = split.children.map(() => ({ percentage: 100 / split.children.length }));
         const [pane] = split.panes.splice(source.index, 1);
         split.children.splice(source.index, 1);
         const at = split.children.indexOf(target.node) + (goesFirst(where.side) ? 0 : 1);
