@@ -215,6 +215,49 @@ def test_opening_replaces_the_view_and_back_restores_it(two_servers):
         s.close()
 
 
+_HOLD_PUSH = """
+(() => {
+  // Hold the page's own history pushes back, as they are before the load settles and the write delay runs out.
+  const push = History.prototype.pushState;
+  window.__held = [];
+  window.__holdPush = true;
+  History.prototype.pushState = function () {
+    if (window.__holdPush) { window.__held.push(String(arguments[2]).slice(-60)); return; }
+    return push.apply(this, arguments);
+  };
+})();
+"""
+
+
+def test_back_before_the_link_is_written_to_the_history_still_returns_to_the_view_it_replaced(two_servers):
+    """The ordering is made certain, not lucky: the page's pushes are held back until Back is pressed, so a.zarr is
+    on screen and no entry of it exists yet. What the user should get is the view they had."""
+    link, _ = _link_from(two_servers, "a.zarr")
+    b_base, b_data = two_servers["B"]
+    s = Session(b_base, width=1300, height=800)
+    page = s.page
+    log = NavLog(page)
+    page.add_init_script(_HOLD_PUSH)
+    try:
+        page.goto(_link(b_base, str(b_data / "other.zarr")))
+        page.wait_for_selector(f".tile[data-tile-id='{PLOT}']", timeout=60_000)
+        page.wait_for_function("() => /\\d/.test(document.getElementById('cell-count').textContent) && /other/.test(document.getElementById('dataset-button').textContent)", timeout=60_000)
+        _paste_into_open_link(page, link)
+        page.click("#open-link-open")
+        page.wait_for_function("() => /a\\.zarr/.test(document.getElementById('dataset-button').textContent)", timeout=60_000)
+        page.wait_for_function("() => window.__held.length > 0", timeout=30_000)   # the app has asked for its entry; none exists
+        assert page.evaluate("() => window.__navlog.read().filter(e => e.kind === 'pushState').length") == 0
+        page.go_back()
+        page.wait_for_function("() => /other/.test(document.getElementById('dataset-button').textContent)", timeout=15_000)
+        page.wait_for_function("() => location.search.includes('dataset_path=other.zarr')", timeout=15_000)
+        assert s.errors == [], s.errors
+    except BaseException:
+        log.print("Back before the link's entry is written")
+        raise
+    finally:
+        s.close()
+
+
 def test_a_pasted_panel_sets_text_shows_the_load_card_of_an_uploaded_file(two_servers):
     b_base, b_data = two_servers["B"]
     plot = {"id": "cell-plot-1", "x": {"type": "obsm", "key": "X_umap", "column": "0"}, "y": {"type": "obsm", "key": "X_umap", "column": "1"}}
