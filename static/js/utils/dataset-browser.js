@@ -42,6 +42,7 @@ import {
 } from './dataset-picker.js';
 import { recentEntries, userKey } from './dataset-recents.js';
 import { listingId } from './dataset-listing-cache.js';
+import { newController, readJson } from './load-scope.js';
 import { drawAbout, drawReadme, drawStructure, showError, showLoading, showPart } from './dataset-info.js';
 import {
     COLUMNS, SERVER_SORTS, FORMAT_CHIPS, CELL_BANDS, MODIFIED_BANDS,
@@ -137,10 +138,7 @@ function formatBytes(n) {
 async function getJson(url, signal) {
     const response = await fetch(url, { signal });
     // an unreadable body is an empty one; a read given up (the request aborted) is not an answer at all
-    const body = await response.json().catch((error) => {
-        if (error && error.name === 'AbortError') throw error;
-        return {};
-    });
+    const body = await readJson(response, { fallback: {}, signal });
     return { ok: response.ok, status: response.status, body };
 }
 
@@ -285,7 +283,7 @@ export function createDatasetBrowser(services) {
         const token = ++S.loadToken;
         // a read that was on its way is no longer wanted (its answer would be dropped below): the request is given up
         if (folderAbort) folderAbort.abort();
-        const abort = folderAbort = new AbortController();
+        const abort = folderAbort = newController();
         const stale = () => !S || S !== owner || token !== S.loadToken;
         const L = S.listing;
         const sort = effectiveSort();
@@ -304,6 +302,7 @@ export function createDatasetBrowser(services) {
         const release = () => {
             if (released) return;
             released = true;
+            abort.release();
             if (background) owner.refreshing--;
         };
         if (background) S.refreshing++; else L.loading = true;
