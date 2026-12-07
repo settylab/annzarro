@@ -36,7 +36,6 @@
  },
  "body_swallow_chain": {
   "subset-dialog.js": 1,
-  "utils/dataset-browser.js": 1,
   "utils/dataset-info.js": 1
  },
  "body_swallow_try": {
@@ -183,7 +182,7 @@
  "file_lines": {
   "data-manager.js": 2746,
   "layout-manager.js": 816,
-  "main.js": 5747,
+  "main.js": 5775,
   "panel-manager.js": 1712,
   "panels/cell-count.js": 1343,
   "panels/cell-count/controls-model.js": 779,
@@ -223,7 +222,7 @@
   "utils/count-plot-model.js": 1243,
   "utils/coverage.js": 1135,
   "utils/dataset-browser-model.js": 706,
-  "utils/dataset-browser.js": 1807,
+  "utils/dataset-browser.js": 1816,
   "utils/dataset-info.js": 626,
   "utils/deeplink.js": 635,
   "utils/derived-store.js": 651,
@@ -231,8 +230,8 @@
   "utils/group-stat-source.js": 936,
   "utils/grouping-order.js": 1326,
   "utils/legend-options.js": 864,
-  "utils/memory-guard-ui.js": 703,
-  "utils/memory-guard.js": 1377,
+  "utils/memory-guard-ui.js": 702,
+  "utils/memory-guard.js": 1294,
   "utils/panel-surface.js": 1021,
   "utils/score-source.js": 854,
   "utils/table-resolver.js": 683,
