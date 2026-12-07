@@ -4,7 +4,7 @@ Run it against a checkout of the release, never against the working tree:
 
     git worktree add /tmp/az-v0.4.0 v0.4.0
     (cd /tmp/az-v0.4.0 && python scripts/vendor_assets.py)
-    python annzarro/tests/compat/make_corpus.py /tmp/az-v0.4.0 v0.4.0
+    python annzarro/tests/compat/make_corpus.py /tmp/az-v0.4.0 v0.4.0 [out_dir [entry,entry]]
 
 It starts that checkout's server on a copy of the committed fixture store,
 opens each view below in Chromium, and records what that release itself
@@ -93,6 +93,16 @@ VIEWS = {
                    "panelConfigs": {"cell-plot-1": {**UMAP, "color": {"type": "X", "key": "GENE005", "column": ""}},
                                     "cell-table-1": {}, "gene-plot-1": {}, "gene-table-1": {}}},
     },
+    # 0.8.4: the shapes the n-ary rework (0.8.5) puts in the normal form: a nested same-direction split, a stacked row, a pane chooser
+    "layout-shapes": {
+        "layout": {"v": 1, "hierarchy": [
+            {**split("horizontal", tile("cell-plot-1"), split("horizontal", tile("cell-plot-2"), tile("cell-plot-3")), 40), "height": 500},
+            {**split("vertical", tile("cell-table-1"), tile("cell-table-2"), 30), "height": 800},
+            {**split("horizontal", tile("cell-table-3"), {"type": "selector"}), "height": 400},
+            {"type": "selector"}], "controlState": {},
+            "panelConfigs": {"cell-plot-1": {**UMAP}, "cell-plot-2": {**UMAP}, "cell-plot-3": {**UMAP},
+                             "cell-table-1": {}, "cell-table-2": {}, "cell-table-3": {}}},
+    },
     "subset-by-leiden": {
         "subset": {"n": 120, "seed": 7},
         "layout": {"v": 1, "hierarchy": [tile("cell-plot-1")], "controlState": {},
@@ -113,7 +123,7 @@ def _payload(view):
     return base64.urlsafe_b64encode(raw).decode().rstrip("=")
 
 
-def main(checkout, version, out_dir=None):
+def main(checkout, version, out_dir=None, only=None):
     from playwright.sync_api import sync_playwright
 
     out_dir = out_dir or os.path.join(HERE, version)
@@ -144,20 +154,33 @@ def main(checkout, version, out_dir=None):
         with sync_playwright() as p:
             browser = p.chromium.launch()
             for name, view in VIEWS.items():
-                ctx = browser.new_context(viewport={"width": 1400, "height": 1000})
+                if only and name not in only:
+                    continue
+                ctx = browser.new_context(viewport={"width": 1400, "height": 1000}, permissions=["clipboard-read", "clipboard-write"])
                 page = ctx.new_page()
                 errors = []
                 page.on("pageerror", lambda e: errors.append(str(e)))
-                page.goto(f"{root}/?dataset_path={urllib.parse.quote(store, safe='/')}#view={_payload(view)}")
-                page.wait_for_function("() => window.PanelManager && PanelManager.getActivePanels().length > 0",
-                                       timeout=30000)
+                # a release from 0.8 on asks about a link's absolute path: the store is named as the data directory names it
+                page.goto(f"{root}/?dataset_path=fixture_small.zarr#view={_payload(view)}")
+                # 0.8 asks before it opens a link; an older release does not
+                try:
+                    page.wait_for_selector("#open-link-open:not([disabled])", timeout=8000)
+                    page.click("#open-link-open")
+                except Exception:
+                    pass
+                page.wait_for_function("() => window.PanelManager && PanelManager.getActivePanels().length > 0", timeout=30000)
                 page.wait_for_timeout(3000)
                 # the release's own Share Link
+                # a release that copies the link (0.8) is heard as it does; an older one shows it in a field
+                page.evaluate("""() => { window.__azCopied = null; const c = navigator.clipboard; if (!c || c.__azWrapped) return;
+                    const w = c.writeText.bind(c); c.writeText = (t) => { window.__azCopied = t; return w(t); }; c.__azWrapped = true; }""")
                 page.click("#btn-share-link")
-                page.wait_for_selector("#share-link-fallback:not([hidden])", timeout=10000)
-                link = page.input_value("#share-link-field")
+                page.wait_for_function("""() => { const f = document.querySelector('#share-link-field');
+                    return !!window.__azCopied || !!(f && f.value && f.value.includes('#view=')); }""", timeout=10000)
+                link = page.evaluate("() => window.__azCopied || document.querySelector('#share-link-field').value")
+                if page.locator("#share-link-close").is_visible():
+                    page.click("#share-link-close")
                 # the release's own Save Panel Set, then its Export download
-                page.click("#share-link-close")
                 page.click("#btn-save-session")
                 page.fill("#session-name", name)
                 page.click("#btn-confirm-session")
@@ -197,4 +220,5 @@ def main(checkout, version, out_dir=None):
 if __name__ == "__main__":
     if len(sys.argv) < 3:
         raise SystemExit(__doc__)
-    main(os.path.abspath(sys.argv[1]), sys.argv[2], sys.argv[3] if len(sys.argv) > 3 else None)
+    main(os.path.abspath(sys.argv[1]), sys.argv[2], sys.argv[3] if len(sys.argv) > 3 else None,
+         sys.argv[4].split(",") if len(sys.argv) > 4 else None)

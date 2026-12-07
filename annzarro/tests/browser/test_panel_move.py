@@ -268,16 +268,20 @@ def history_calls(page):
 
 ZONES = [
     # id, source, where, expected layout
-    ("beside-left", C, lambda p: at(p, A, "left"), "beside:cell-plot-A:left", [h(h(C, A), B), h(D, CHOOSER), CHOOSER]),
+    ("beside-left", C, lambda p: at(p, A, "left"), "beside:cell-plot-A:left", [h(C, A, B), h(D, CHOOSER), CHOOSER]),
     ("beside-bottom", C, lambda p: at(p, B, "bottom"), "beside:cell-plot-B:bottom", [h(A, v(B, C)), h(D, CHOOSER), CHOOSER]),
     ("beside-right-of-whole-row-panel", D, lambda p: at(p, C, "right"), "beside:cell-plot-C:right", [h(A, B), h(C, D), CHOOSER]),
-    ("beside-top-leaves-a-chooser-row", D, lambda p: at(p, C, "top"), "beside:cell-plot-C:top", [h(A, B), v(D, C), CHOOSER]),
+    ("beside-top-leaves-a-chooser-row", D, lambda p: at(p, C, "top"), "row:1", [h(A, B), D, C, CHOOSER]),
     ("replace-chooser", A, lambda p: chooser_point(p), "replace:2.1", [B, C, h(D, A), CHOOSER]),
     ("row-at-top", C, lambda p: row_edge(p, 0, "top"), "row:0", [C, h(A, B), h(D, CHOOSER), CHOOSER]),
     ("row-between", D, lambda p: row_edge(p, 1, "top"), "row:1", [h(A, B), D, C, CHOOSER]),
     ("row-at-the-end", A, lambda p: (750, 1480), "row:3", [B, C, h(D, CHOOSER), A, CHOOSER]),
     ("swap-siblings", A, lambda p: at(p, B, "right"), "beside:cell-plot-B:right", [h(B, A), C, h(D, CHOOSER), CHOOSER]),
-    ("turn-siblings", A, lambda p: at(p, B, "bottom"), "beside:cell-plot-B:bottom", [v(B, A), C, h(D, CHOOSER), CHOOSER]),
+    ("turn-siblings", A, lambda p: at(p, B, "bottom"), "beside:cell-plot-B:bottom", [B, A, C, h(D, CHOOSER), CHOOSER]),
+    # 0.8.5: above or below a full-width panel is the row boundary, and a side of a panel in a row adds an equal sibling
+    ("above-a-full-width-panel-is-a-row", D, lambda p: at(p, C, "top"), "row:1", [h(A, B), D, C, CHOOSER]),
+    ("below-a-full-width-panel-is-a-row", A, lambda p: at(p, C, "bottom"), "row:2", [B, C, A, h(D, CHOOSER), CHOOSER]),
+    ("beside-a-panel-of-a-row-is-an-equal-sibling", C, lambda p: at(p, B, "right"), "beside:cell-plot-B:right", [h(A, B, C), h(D, CHOOSER), CHOOSER]),
 ]
 
 
@@ -291,6 +295,28 @@ def test_each_drop_zone_puts_the_panel_there(page, name, source, where, zone, ex
     assert page.evaluate("() => document.querySelectorAll('.tile[data-tile-id]').length") == 4
 
 
+@pytest.mark.parametrize("name,source,where,zone", [
+    ("equal-sibling-in-a-row", C, lambda p: at(p, B, "right"), "beside:cell-plot-B:right"),
+    ("equal-sibling-on-the-left", C, lambda p: at(p, A, "left"), "beside:cell-plot-A:left"),
+    ("reorder-in-a-row", A, lambda p: at(p, B, "right"), "beside:cell-plot-B:right"),
+], ids=lambda x: x if isinstance(x, str) and x.startswith(("equal", "reorder")) else None)
+def test_the_preview_is_where_the_panel_lands(page, name, source, where, zone):
+    """The rectangle shown (outset by its 4 px inset) is the box the dropped panel has afterwards, within 3 px."""
+    start_drag(page, source, where(page))
+    wait_zone(page, zone)
+    page.wait_for_function("() => { const p = document.querySelector('.az-drop-preview'); return p && !p.classList.contains('az-no-anim'); }")
+    # the rectangle settles at its place (it eases there from the zone before it)
+    page.wait_for_function("""() => { const p = document.querySelector('.az-drop-preview'); const r = p.getBoundingClientRect();
+        const was = window.__was || []; window.__was = [r.x, r.y, r.width, r.height]; return was.length && was.every((v, i) => Math.abs(v - window.__was[i]) < 0.5); }""",
+                           polling="raf")
+    shown = preview_state(page)
+    page.mouse.up()
+    page.wait_for_function("() => !document.body.classList.contains('az-panel-moving')")
+    landed = tile_box(page, source)
+    for got, want in [(shown["x"] - 4, landed["x"]), (shown["y"] - 4, landed["y"]), (shown["w"] + 8, landed["width"]), (shown["h"] + 8, landed["height"])]:
+        assert abs(got - want) <= 3, (name, shown, landed)
+
+
 def test_nothing_changes_until_the_drop_and_the_preview_is_one_rectangle(page):
     rects = "() => [...document.querySelectorAll('.tile[data-tile-id]')].map(t => { const r = t.getBoundingClientRect(); return [t.dataset.tileId, r.x, r.y, r.width, r.height]; })"
     before = page.evaluate(rects)
@@ -302,11 +328,14 @@ def test_nothing_changes_until_the_drop_and_the_preview_is_one_rectangle(page):
     assert page.locator(".tile.is-moving").count() == 1
     assert page.locator(f".tile[data-tile-id='{C}']").evaluate("(t) => t.classList.contains('is-moving')")
     assert page.locator(PREVIEW).count() == 1
-    # over the left half of A, inset 4 px
+    # the slot C gets in the row: an equal third of the split (the two panes there are now two thirds), inset 4 px
+    group = box(page, ".tile-container .split-container")
+    gap = box(page, ".tile-container .split-container > .split-handle")["width"]
+    slot = (group["width"] - 2 * gap) / 3
     a = tile_box(page, A)
     p = preview_state(page)
-    assert abs(p["x"] - (a["x"] + 4)) <= 2 and abs(p["y"] - (a["y"] + 4)) <= 2
-    assert abs(p["w"] - (a["width"] / 2 - 8)) <= 3 and abs(p["h"] - (a["height"] - 8)) <= 3
+    assert abs(p["x"] - (group["x"] + 4)) <= 2 and abs(p["y"] - (a["y"] + 4)) <= 2, (p, group)
+    assert abs(p["w"] - (slot - 8)) <= 2 and abs(p["h"] - (a["height"] - 8)) <= 3, (p, slot)
     # the veil is a sheet over the panel, in the page's colour
     veil = page.locator(f".tile[data-tile-id='{C}']").evaluate("(t) => getComputedStyle(t, '::after').backgroundColor")
     assert veil not in ("rgba(0, 0, 0, 0)", "transparent")
@@ -426,7 +455,7 @@ def test_click_mode_every_step_is_a_click(page):
     wait_zone(page, "beside:cell-plot-A:left")
     page.mouse.click(*at(page, A, "left"))
     page.wait_for_function("() => !document.body.classList.contains('az-panel-moving')")
-    assert arrangement(page) == [h(h(C, A), B), h(D, CHOOSER), CHOOSER]
+    assert arrangement(page) == [h(C, A, B), h(D, CHOOSER), CHOOSER]
     # the click that ended it did not pick the panel up again
     assert page.evaluate("() => document.body.dataset.moveMode") is None
 
@@ -554,7 +583,7 @@ KEPT = """() => ['cell-plot-A', 'cell-plot-B', 'cell-plot-C', 'cell-plot-D'].fil
 def test_a_move_is_one_history_entry_and_the_address_holds_the_new_layout(page, make_page):
     spy_history(page)
     length = page.evaluate("() => history.length")
-    expected = [h(h(C, A), B), h(D, CHOOSER), CHOOSER]
+    expected = [h(C, A, B), h(D, CHOOSER), CHOOSER]
     drag(page, C, at(page, A, "left"), "beside:cell-plot-A:left")
     wait_address(page, expected)
     calls = history_calls(page)
@@ -569,7 +598,7 @@ def test_back_undoes_a_move_and_forward_does_it_again(page):
     """Back takes the layout through the restore path: every panel keeps its identity and its drawn graph."""
     page.evaluate(MARK)
     spy_history(page)
-    expected = [h(h(C, A), B), h(D, CHOOSER), CHOOSER]
+    expected = [h(C, A, B), h(D, CHOOSER), CHOOSER]
     drag(page, C, at(page, A, "left"), "beside:cell-plot-A:left")
     wait_address(page, expected)
     page.go_back()
@@ -587,7 +616,7 @@ def test_back_undoes_a_move_and_forward_does_it_again(page):
 
 def test_a_user_change_after_a_move_is_the_next_entry(page):
     """The entries are: the opening view, the move, then the change. Back from the change lands on the move, not before it."""
-    expected = [h(h(C, A), B), h(D, CHOOSER), CHOOSER]
+    expected = [h(C, A, B), h(D, CHOOSER), CHOOSER]
     drag(page, C, at(page, A, "left"), "beside:cell-plot-A:left")
     wait_address(page, expected)
     length = page.evaluate("() => history.length")
@@ -676,7 +705,7 @@ def test_a_panel_that_loads_while_it_is_dragged_draws_once(server, make_page, or
         page.wait_for_function("(id) => !document.querySelector(`.tile[data-tile-id='${id}'][aria-busy]`)", arg=NEW, timeout=60_000)
     drawn(page, (A, B, C, D, NEW))
     assert page.evaluate("(id) => !!document.querySelector(`.tile[data-tile-id='${id}'] .js-plotly-plot`)", NEW)
-    assert arrangement(page)[0] == h(h(NEW, A), B)
+    assert arrangement(page)[0] == h(NEW, A, B)
     # one draw: not lost, not repeated
     assert page.evaluate("(id) => window.__draws[id]", NEW) == 1
 
@@ -736,10 +765,11 @@ def test_a_moved_large_plot_is_fitted_once_and_a_swap_costs_nothing(large_server
     assert page.evaluate("() => [window.__relayouts, window.__redraws]") == [{}, {}], "a swap between equal panes fits nothing"
     # C goes from the whole row to a quarter of the first row: it and the panel it is split from change size, once each
     drag(page, C, at(page, A, "left"), "beside:cell-plot-A:left")
-    assert arrangement(page)[0] == h(B, h(C, A))
+    assert arrangement(page)[0] == h(B, C, A)
     page.wait_for_function(FITTED, arg=[A, B, C, D])
     relayouts, redraws = page.evaluate("() => [window.__relayouts, window.__redraws]")
-    assert relayouts == {C: 1, A: 1}, relayouts
+    # equal shares: C takes a third of the row and every neighbour is fitted to the narrower pane, once each (design 6.3)
+    assert relayouts == {C: 1, A: 1, B: 1}, relayouts
     assert redraws == {}, "no plot was drawn again"
     # the fits that settled afterwards wrote no entry of their own: two drops, two entries (the address writes a quiet moment later)
     wait_address(page, arrangement(page))
@@ -799,7 +829,7 @@ def test_the_more_menu_does_what_the_hidden_buttons_do(server, make_page):
     assert menu.all_inner_texts()[:2] == ["Split side by side", "Split top and bottom"]
     menu.nth(1).click()
     page.wait_for_function("() => document.querySelectorAll('.split-pane > .tile-selector').length === 1")
-    assert arrangement(page)[0]["c"][0]["c"][0] == v(A, CHOOSER)
+    assert arrangement(page)[0]["c"][0] == v(A, CHOOSER)
     # and the grip still moves the panel (the panes are too narrow for a side: the row above is the place)
     drag(page, B, row_edge(page, 0, "top"), "row:0")
     assert arrangement(page)[0] == B
@@ -807,7 +837,7 @@ def test_the_more_menu_does_what_the_hidden_buttons_do(server, make_page):
 
 def test_the_views_undo_button_names_a_move_and_takes_it_back_and_redo_does_it_again(page):
     """Undo of a move: its name in the tooltip, the layout back by the restore path; Redo moves it again."""
-    expected = [h(h(C, A), B), h(D, CHOOSER), CHOOSER]
+    expected = [h(C, A, B), h(D, CHOOSER), CHOOSER]
     drag(page, C, at(page, A, "left"), "beside:cell-plot-A:left")
     wait_address(page, expected)
     page.wait_for_function("() => document.getElementById('view-undo').title.startsWith('Undo: move ')", timeout=15_000)

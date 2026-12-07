@@ -24,6 +24,7 @@
  */
 
 import { collectTileIds } from './deeplink.js';
+import { removeLeaf } from './layout-tree.js';
 
 /** Settled changes closer than this are one action. */
 export const MERGE_MS = 1200;
@@ -243,32 +244,17 @@ export function arrangement(hierarchy) {
     return (hierarchy || []).filter(n => n && n.type !== 'selector').map(withoutSizes);
 }
 
-/** Nodes without the tile `id`; a split that loses one side is its other side. */
+/** The arrangement without the tile `id`, as closing it makes it: the siblings take its room, a stack left alone is rows. */
 export function withoutTile(nodes, id) {
-    const out = [];
-    for (const node of nodes) {
-        if (node.type === 'tile') {
-            if (node.id !== id) out.push(node);
-        } else if (node.type === 'split') {
-            const children = withoutTile(node.children || [], id);
-            if (children.length === 1) out.push(children[0]);
-            else out.push({ ...node, children });
-        } else {
-            out.push(node);
-        }
-    }
-    return out;
+    return arrangement(removeLeaf(nodes, id) || nodes);
 }
 
-/** The split holding the tile `id` as its second child beside a tile, or null. */
-function paneBeside(nodes, id) {
-    for (const node of nodes) {
-        if (node.type !== 'split') continue;
-        const [first, second] = node.children || [];
-        if (second && second.type === 'tile' && second.id === id && first && first.type === 'tile') {
-            return { sibling: first.id, direction: node.direction || 'horizontal' };
-        }
-        const inner = paneBeside(node.children || [], id);
+/** The list holding the tile `id` and where: {list, index, direction} (the row list is a stack), or null. */
+function parentOf(nodes, id, direction = 'vertical') {
+    for (let i = 0; i < nodes.length; i++) {
+        const node = nodes[i];
+        if (node.type === 'tile' && node.id === id) return { list: nodes, index: i, direction };
+        const inner = node.type === 'split' ? parentOf(node.children || [], id, node.direction || 'horizontal') : null;
         if (inner) return inner;
     }
     return null;
@@ -279,8 +265,10 @@ function openOf(cur, next, id) {
     if (stableStringify(withoutTile(next, id)) !== stableStringify(cur)) return null;
     const last = next[next.length - 1];
     if (last && last.type === 'tile' && last.id === id) return { op: 'open', id, where: 'row' };
-    const beside = paneBeside(next, id);
-    return beside ? { op: 'open', id, where: 'pane', ...beside } : null;
+    // beside the panel before it in its row, stack or row list: that panel is split
+    const at = parentOf(next, id);
+    const before = at && at.index > 0 ? at.list[at.index - 1] : null;
+    return before && before.type === 'tile' ? { op: 'open', id, where: 'pane', sibling: before.id, direction: at.direction } : null;
 }
 
 /**

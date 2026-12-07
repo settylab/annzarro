@@ -25,23 +25,38 @@ const layout = () => [
 ];
 const ids = (h) => JSON.stringify(h, (k, v) => (k === 'panes' || k === 'height' ? undefined : v));
 
-test('beside a panel: the target becomes a split, the moved panel takes the side at 50%', () => {
+test('beside a panel: a side by side drop makes a split at 50 / 50, a drop above or below a full-width panel is a row', () => {
     const after = placeTile(layout(), 'C', { beside: 'D', side: 'right' });
     assert.deepEqual(after[1], row(split('horizontal', tile('D'), tile('C')), 300));
     assert.equal(after.length, 3, 'C left its row, the row is gone');
     assert.deepEqual(after[1].panes, [{ percentage: 50 }, { percentage: 50 }]);
     const above = placeTile(layout(), 'D', { beside: 'C', side: 'top' });
-    assert.equal(above[1].direction, 'vertical');
-    assert.deepEqual(above[1].children.map((c) => c.id), ['D', 'C']);
+    assert.deepEqual(above.map((n) => n.id || n.type), ['split', 'D', 'C', 'selector'], 'a row above C, not a stack');
+    assert.equal(above[1].height, 300, 'D keeps its row height');
+    assert.equal(above[2].height, 400, 'C is untouched');
     const left = placeTile(layout(), 'D', { beside: 'C', side: 'left' });
     assert.deepEqual(left[1].children.map((c) => c.id), ['D', 'C']);
     assert.equal(left[1].direction, 'horizontal');
 });
 
-test('the source leaves a split: its sibling takes the room and the split row\'s height', () => {
+test('beside a panel in a split: a same direction drop is a sibling with an equal share, a cross drop halves the slot', () => {
+    const sibling = placeTile(layout(), 'D', { beside: 'B', side: 'right' });
+    assert.deepEqual(sibling[0].children.map((c) => c.id), ['A', 'B', 'D']);
+    const shares = sibling[0].panes.map((p) => p.percentage);
+    assert.ok(Math.abs(shares[2] - 100 / 3) < 1e-9, String(shares));
+    assert.ok(Math.abs(shares[0] / shares[1] - 30 / 70) < 1e-9, 'the others keep their proportions');
+    const cross = placeTile(layout(), 'D', { beside: 'A', side: 'bottom' });
+    assert.equal(cross[0].children[0].type, 'split');
+    assert.equal(cross[0].children[0].direction, 'vertical');
+    assert.deepEqual(cross[0].children[0].children.map((c) => c.id), ['A', 'D']);
+    assert.deepEqual(cross[0].panes.map((p) => p.percentage), [30, 70], 'the slot keeps its share');
+});
+
+test('the source leaves a split: its sibling takes the room and the split row\'s height; below a full-width panel is a row', () => {
     const after = placeTile(layout(), 'A', { beside: 'D', side: 'bottom' });
+    assert.deepEqual(after.map((n) => n.id || n.type), ['B', 'C', 'D', 'A', 'selector']);
     assert.deepEqual(after[0], row(tile('B'), 500));
-    assert.deepEqual(after[2], row(split('vertical', tile('D'), tile('A')), 300));
+    assert.deepEqual(after[3], tile('A'), 'A was in a split: its row has no saved height');
 });
 
 test('a drop on a pane chooser replaces it and closes the old place', () => {
@@ -72,15 +87,25 @@ test('a new row: before a row, or at the end', () => {
     assert.deepEqual(out[0], row(tile('B'), 500));
 });
 
-test('two panels of one split trade places and keep their shares; the side sets the direction', () => {
+test('two panels of one split trade places along its direction and keep their shares', () => {
     const swapped = placeTile(layout(), 'A', { beside: 'B', side: 'right' });
     assert.deepEqual(swapped[0].children.map((c) => c.id), ['B', 'A']);
     assert.deepEqual(swapped[0].panes, [{ percentage: 70 }, { percentage: 30 }]);
     assert.equal(swapped[0].height, 500);
+    // three in a row: A goes between B and C, every share kept
+    const three = [row({ type: 'split', direction: 'horizontal', children: [tile('A'), tile('B'), tile('C')],
+        panes: [{ percentage: 20 }, { percentage: 30 }, { percentage: 50 }] }, 600), bottom];
+    const mid = placeTile(three, 'A', { beside: 'B', side: 'right' });
+    assert.deepEqual(mid[0].children.map((c) => c.id), ['B', 'A', 'C']);
+    assert.deepEqual(mid[0].panes.map((p) => p.percentage), [30, 20, 50]);
+});
+
+test('across a split\'s direction the panel leaves and lands as the normal form says', () => {
+    // A leaves A | B: B is a row by itself again (500), and A goes below it as a row of its own
     const turned = placeTile(layout(), 'A', { beside: 'B', side: 'bottom' });
-    assert.equal(turned[0].direction, 'vertical');
-    assert.deepEqual(turned[0].children.map((c) => c.id), ['B', 'A']);
-    assert.deepEqual(turned[0].panes, [{ percentage: 70 }, { percentage: 30 }]);
+    assert.deepEqual(turned.map((n) => n.id || n.type), ['B', 'A', 'C', 'D', 'selector']);
+    assert.equal(turned[0].height, 500);
+    assert.equal(turned[1].height, undefined);
 });
 
 test('drops that change nothing are null', () => {
@@ -105,12 +130,15 @@ test('a row left with choosers only is removed, from the middle too', () => {
     assert.ok(!hasTile(chooser()));
 });
 
-test('a nested split: the sibling subtree takes over', () => {
+test('a nested split: the sibling subtree takes over, and a stack that is a row is rows', () => {
     const h = [row(split('horizontal', tile('A'), split('vertical', tile('B'), tile('C'))), 500), bottom];
     const after = placeTile(h, 'A', { beside: 'C', side: 'right' });
-    assert.deepEqual(after[0].children[0], tile('B'));
-    assert.equal(after[0].direction, 'vertical');
-    assert.deepEqual(ids(after[0]), ids(row(split('vertical', tile('B'), split('horizontal', tile('C'), tile('A'))), 500)));
+    // B above C | A would be a stack as a row: the stack is released into two rows of half the height
+    assert.deepEqual(after.map((n) => n.id || n.type), ['B', 'split', 'selector']);
+    assert.equal(after[0].height, 250);
+    assert.deepEqual(after[1].children.map((c) => c.id), ['C', 'A']);
+    assert.equal(after[1].direction, 'horizontal');
+    assert.equal(after[1].height, 250);
 });
 
 test('the input is never changed', () => {

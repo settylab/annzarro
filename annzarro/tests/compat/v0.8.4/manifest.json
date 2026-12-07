@@ -1,0 +1,106 @@
+{
+  "entries": {
+    "layout-shapes": {
+      "link": "{root}/?dataset_path=fixture_small.zarr#view=z1.7Vlbb9s2FP4rxXlWMt0cWXpL0zQZ0HZBk25dg8CgpCObCE0KJO3YCfzfh0NJtjzHqwusexj8lOgjee7nfAzzAnPIAg8KJY1l0hrIXqBSxcxgeYUSIYOry0-Xvu-D1-EXKARkUKAQI79Zod8_qyd3eoNn_mrlgWBLNbO00qiacNRMF5MlZPcvYJc1KTG14BY8KLnGwnIlIYOJ0vxZScsEaZhwUWqU_UOWCwQPeNlac1ILZU8CcO5YrYT5nRueC4TM6hmuvJ-hLjxA3esno70nHzyomUTjtNeoC5SWjRGygf8Pyg7b-LBfenyo9LP90j2YIB9PLJngfyfic9SWF4fH27Jc4EH53XN0f672xiQ6NCbJITEZfjcmP16FjWv7i6mnDwUWVmn4uQW2cTfedrevvj17a5nFbmp0_evkeFs9tgNFW1BXGbtY-AoWdS65IIgLJSs-NjtWvLw2WSy35CnQEHxzIxTlb0F7WydVbqbgwSMuIYOvo9mU1S4zYjal9NKwnHBjlV7SIbc7e2m2y5kQ3VayZrWi8bk8XHjww8KfewtKb2taKxLIS5R9ReABm1nVhXZb53dU1opLe8ufad6cJkEL_FazgtslZP5pmjbSbzYbGzVrcL25zSzZflswl5cbpa1gsiRzmcWx0ssbJtBSlcFMGmj3f-Ryy_ePbLH1_RnnqA2WkFVMGHJSzVH_KivVb8Z-mEZclrhwxW1muSGVjipNJ3fCS_yk5K1bXMs1E_V0panSGm8qweuv61X6-nP9VWr29FGVpNnF3wOhiscLZy-T1JadsXw8EdSD7_uU3SjARa20_YOXdgJZEPp-B11vhhRxvbTv2ZQLcu1ccya8N9co5kgT23tjmDQnBjWvoHWMfdpy6XzBzR31iun0dugHlqPYRbnc3voNtWrBntgPOEa5jhVrD3bOeDDWvNxGnls5G8Ty4vEdSuNKqAsk-dsUWxB6MGV6zF3RgqCAeKCbH7ZhhLzhwJqVkMUrDwxV36WLYmebcJbeKMPbya5ddD1ASUPom1LTdUYccsNk3__rTb01IJl9oWbSdvXUGvlFCi4fe5Xq6jdnuqe7MQY2ax9QjttwdNAdLx7XtdoceKfamPTBi66hd8ErVm_DrgLOBR-vm22TxLtmkvaj5aBdjQ7uySYZrt_fMr2pjha4UFqihgxyZa2annRh79bbJG-AL5LbZqZRJGaaGkxAFnrg2OI9F9bJk0oS8Wqcqjn18R2tXkqrea9GiR9Rczk-Lyyf43ZOXI-SOgMZlMwyWP2N5XYoJzxSzpFyjpRzpJwj5Rwp59-nnOgVyomOlHOknCPlHCnnSDlHyvkxyplzfKLqCN9tT5m9JLR-t3t59Zl3i4acJdAbtfc0g5D-lfB2xkWJ-tJV2LpvNJpaSdM3sOILLK-RleRrW4V9Cc1ToHsJ1JxcZKRm1e26w0UbxOb7M45xscmNw26nbNMeDXTBDP4qjWtGZ037-rj9TLkbgp0__v7XIYheC8HOZeQ_DcHP8ZruB3SVcO_eNaMBRSbZmcaRmTIhTp-Z1uCBZFPct1bVm_-oyZG7kDiSk6M5jYvQb2JLHceqJEiKKvYHYeKHmIZBPhimgzLxsUhYMAAPxugoCPxwGIbBsMBBkWCIYRLlQZCGYZykKWM5zVbXvxn4RcWiOI_ymKWDsDgLkwrDPB6wszIepAGV7hTdTpYM0zIfhtWwKsI8OqsqvzrL05TlYRBF6ZDUazWrHQ_9QulPWTAclgV48JXue2U8iAdIEgVboiY7KzyroiIgWnauQxqG0TAthw0wJSSJqqqMBw1SQwZxnoTRwJmm2RPNzpgNfD-KwXN3pgySME2q5CwFD1wUIfaDNAoGLUBiMSmTuAiDBiGxLMzzPBmGNNQqjqI06yvifXddapIxcvcpb3PVtMoyMSqI7gw8dKbfd5feh9aMnhhK1MjVxYOrIyYlFYSijJwOT2NY_QU",
+      "panel_set": "layout-shapes.panelset.json",
+      "restored": {
+        "focusedCell": "cell_0000",
+        "focusedGene": "GENE000",
+        "panels": [
+          {
+            "id": "cell-plot-1796686131989",
+            "type": "cell-plot"
+          },
+          {
+            "id": "cell-plot-1796686131989",
+            "type": "cell-plot"
+          },
+          {
+            "id": "cell-plot-1796686131989",
+            "type": "cell-plot"
+          },
+          {
+            "id": "cell-table-1796686131989",
+            "type": "cell-table"
+          },
+          {
+            "id": "cell-table-1796686131989",
+            "type": "cell-table"
+          },
+          {
+            "id": "cell-table-1796686131989",
+            "type": "cell-table"
+          }
+        ],
+        "tree": [
+          {
+            "content": {
+              "panes": [
+                {
+                  "id": "cell-plot-1"
+                },
+                {
+                  "panes": [
+                    {
+                      "id": "cell-plot-2"
+                    },
+                    {
+                      "id": "cell-plot-3"
+                    }
+                  ],
+                  "sizes": [
+                    50,
+                    50
+                  ],
+                  "split": "horizontal"
+                }
+              ],
+              "sizes": [
+                40,
+                60
+              ],
+              "split": "horizontal"
+            }
+          },
+          {
+            "content": {
+              "panes": [
+                {
+                  "id": "cell-table-1"
+                },
+                {
+                  "id": "cell-table-2"
+                }
+              ],
+              "sizes": [
+                30,
+                70
+              ],
+              "split": "vertical"
+            }
+          },
+          {
+            "content": {
+              "panes": [
+                {
+                  "id": "cell-table-3"
+                },
+                "selector"
+              ],
+              "sizes": [
+                50,
+                50
+              ],
+              "split": "horizontal"
+            }
+          },
+          "selector"
+        ]
+      }
+    }
+  },
+  "made_with": "git tag v0.8.4",
+  "saved_path": "/var/folders/h_/5f32jgps7yq4np44vpfbx4300000gn/T/az-corpus-vzqdb1a2/data/fixture_small.zarr",
+  "store": "fixture_small.zarr",
+  "version": "v0.8.4"
+}

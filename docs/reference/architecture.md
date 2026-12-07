@@ -121,7 +121,8 @@ plotly.js for plots, DataTables (with SearchBuilder) for tables and chroma.js.
 | Module | Role |
 |---|---|
 | `main.js` | boot, header (dataset menu, Focused Gene / Focused Cell with history), deep-link handling, Share Link |
-| `panel-manager.js`, `layout-manager.js` | tiled panels, splits, drag handles; `saveLayout` / `restoreLayout` |
+| `panel-manager.js`, `layout-manager.js` | tiled panels, splits; `saveLayout` / `restoreLayout` |
+| `utils/layout-tree.js`, `ui/layout-dom.js` | the layout: the pure tree and its normal form (rows, splits of any number of panes); the one place that builds or edits the layout DOM (reconcile, handles) |
 | `session-manager.js` | panel sets: save, load, import, export; autosave |
 | `selection-tile.js` | the Welcome tile and "Create New Panel" |
 | `panels/cell-plot.js`, `gene-plot.js` | the two scatter plots (2D or 3D); sources obs, obsm, obsp, layer and var, varm, varp, layer, a gene score, a cell group's statistic |

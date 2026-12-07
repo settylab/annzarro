@@ -113,13 +113,26 @@ test('three levels, nested in the second pane, survive', () => {
     assert.deepEqual(node.children[1].children[1].children.map(c => c.id), ['gene-plot-3', 'cell-plot-4']);
 });
 
-test('childPanes returns only a split\'s own two panes', () => {
+test('childPanes returns only a split\'s own panes', () => {
     const inner = split('vertical', tile('cell-plot-1'), tile('gene-plot-3'));
     const outer = split('horizontal', inner, tile('cell-table-2'));
     assert.equal(outer.querySelectorAll('.split-pane').length, 4);
     const panes = LayoutManager.childPanes(outer);
     assert.equal(panes.length, 2);
     assert.equal(panes[0].children[0], inner);
+});
+
+test('a split of three panes is saved with its three children and shares', () => {
+    const three = el('split-container split-horizontal', {
+        dataset: { splitDirection: 'horizontal' },
+        children: ['a', 'b', 'c'].flatMap((id, i) => [
+            ...(i ? [el('split-handle')] : []),
+            el('split-pane', { dataset: { flexPercentage: ['20', '30', '50'][i] }, children: [tile(`cell-plot-${id}`)] })])
+    });
+    assert.equal(LayoutManager.childPanes(three).length, 3);
+    const node = LayoutManager.buildLayoutHierarchy(three);
+    assert.deepEqual(node.children.map(c => c.id), ['cell-plot-a', 'cell-plot-b', 'cell-plot-c']);
+    assert.deepEqual(node.panes.map(p => p.percentage), [20, 30, 50]);
 });
 
 // A restore wraps each top-level node in a .panel-wrapper of this height, as

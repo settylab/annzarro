@@ -17,7 +17,7 @@ import { zoneAt, allZones, nextZone, describeZone } from '../utils/drop-zones.js
 import { placeTile, arrangementKey } from '../utils/layout-tree.js';
 import { installPanelTarget } from '../utils/panel-target.js';
 import { createDropPreview, announce } from './drop-preview.js';
-import { describeLayout, placeTileInDom, useLayoutManager } from './tile-place.js';
+import { describeLayout, placeTileInDom } from './tile-place.js';
 import { installTileMoreMenu } from './tile-more-menu.js';
 
 const MOUSE_THRESHOLD = 6;      // px before a press on the grip is a drag
@@ -34,12 +34,10 @@ const titleOf = (tile) => { const t = tile.querySelector('.tile-title'); return 
 /**
  * @param {Object} deps
  * @param {HTMLElement} deps.container - the tile container (the scroller)
- * @param {Object} deps.layoutManager - LayoutManager (splits, rows, handles)
  * @param {function(string): boolean} deps.reveal - scroll a panel into view and pulse it (PanelManager.revealPanel)
  * @returns {{move: function(string, Object): boolean, cancel: function(): void, active: function(): boolean}}
  */
-export function installPanelMove({ container, reveal, layoutManager }) {
-    useLayoutManager(layoutManager);
+export function installPanelMove({ container, reveal }) {
     installTileMoreMenu();
     const targetTile = installPanelTarget();
     let press = null;        // a press on the grip or the header that may become a drag: {tile, grip, x, y, id, threshold}
@@ -49,6 +47,24 @@ export function installPanelMove({ container, reveal, layoutManager }) {
     let ignoreClick = false; // the click that follows the press that started click mode
 
     // ---- the move on screen --------------------------------------------------------------------------------
+
+    /** A tile's rectangle, whether it is a row by itself (and which), and the split around it with its panes' rectangles. */
+    function tileTarget(el, layout, rectOf) {
+        const target = { id: el.dataset.tileId, ...rectOf(el) };
+        const pane = el.parentElement;
+        const split = pane && pane.classList.contains('split-pane') ? pane.parentElement : null;
+        if (!split) return { ...target, full: true, rowIndex: layout.rows.indexOf(el.closest('.panel-wrapper')) };
+        const panes = [...split.children].filter((c) => c.classList.contains('split-pane'));
+        const gap = [...split.children].find((c) => c.classList.contains('split-handle'));
+        const thick = gap ? gap.getBoundingClientRect()[split.dataset.splitDirection === 'vertical' ? 'height' : 'width'] : 0;
+        return {
+            ...target,
+            group: {
+                ...rectOf(split), direction: split.dataset.splitDirection || 'horizontal', count: panes.length, gap: thick,
+                panes: panes.map((p) => ({ id: p.children[0] && p.children[0].classList.contains('tile') ? p.children[0].dataset.tileId : null, ...rectOf(p) }))
+            }
+        };
+    }
 
     function measure() {
         const layout = describeLayout(container);
@@ -60,8 +76,7 @@ export function installPanelMove({ container, reveal, layoutManager }) {
         const targets = {
             bounds: { left: box.left, top: 0, width: box.width, height: container.scrollHeight },
             rows: layout.rows.slice(0, count).map((el, index) => ({ index, ...rectOf(el) })),
-            tiles: [...container.querySelectorAll('.panel-wrapper .tile:not(.tile-selector)')]
-                .map((el) => ({ id: el.dataset.tileId, ...rectOf(el) })),
+            tiles: [...container.querySelectorAll('.panel-wrapper .tile:not(.tile-selector)')].map((el) => tileTarget(el, layout, rectOf)),
             choosers: layout.choosers.map(({ path, el }) => ({ path, ...rectOf(el) })),
             bottom: count < layout.rows.length ? rectOf(layout.rows[count]) : null
         };
