@@ -285,7 +285,7 @@ test('colorTrackScales at center 2 mirrors the min thumb about 2 and inverts', (
     assert.equal(t.min.max, t.min.fromPos(1));
 });
 
-// ---- the triangular end ease (0.8.5): shallow ends, finer resolution towards both ends ----
+// ---- the triangular end ease (0.9.0): shallow ends, finer resolution towards both ends ----
 
 const rngOf = (seed) => () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
 function normals(n, seed, map = (z) => z) {
@@ -427,7 +427,7 @@ test('centred scales: the mirror identity holds at every track value and each ha
     }
 });
 
-// ---- span-based rounding of track values (0.8.5) ----
+// ---- span-based rounding of track values (0.9.0) ----
 
 const track = (min, max) => ({ min, max });
 
