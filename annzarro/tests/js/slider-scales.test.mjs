@@ -11,7 +11,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
     SLIDER_STEPS, POINT_SIZE_RANGE, OPACITY_RANGE, pointSizeScale, opacityScale, logScale,
-    quantileScale, mirroredScale, sortedSample, capTies, trackValue, valueAt, roundSig, snapPointSize, SIZE_STEP
+    quantileScale, mirroredScale, sortedSample, capTies, capEndTies, END_EASE, trackValue, valueAt, roundSig, snapPointSize, SIZE_STEP
 } from '../../../static/js/utils/slider-scales.js';
 
 const close = (a, b, tol = 1e-9) => Math.abs(a - b) <= tol * Math.max(1, Math.abs(b));
@@ -107,41 +107,49 @@ function skewed(n = 20000) {
     return v;
 }
 
-test('quantile: monotone, exact ends, inverse round-trip', () => {
-    const values = Float64Array.from({ length: 5000 }, (_, i) => Math.sinh((i - 2500) / 400));
-    const s = quantileScale(values);
-    assertMonotone(s, 'quantile');
-    assert.equal(s.fromPos(0), Math.sinh(-2500 / 400));
-    assert.equal(s.fromPos(1), Math.sinh(2499 / 400));
-    assert.equal(s.toPos(s.min, 'low'), 0);
-    assert.equal(s.toPos(s.max, 'high'), 1);
-    for (const p of positions) {
-        const v = s.fromPos(p);
-        assert.ok(close(s.toPos(v), p, 1e-9), `toPos(fromPos(${p}))`);
-        assert.ok(close(s.fromPos(s.toPos(v)), v, 1e-9), `fromPos(toPos(${v}))`);
-    }
-});
+/** The default (eased) scale and the even percentile track (`ease: null`): the lookup properties hold on both. */
+for (const [tag, opts] of [['', {}], [' (ease: null)', { ease: null }]]) {
+    test(`quantile${tag}: monotone, exact ends, inverse round-trip`, () => {
+        const values = Float64Array.from({ length: 5000 }, (_, i) => Math.sinh((i - 2500) / 400));
+        const s = quantileScale(values, opts);
+        assertMonotone(s, 'quantile');
+        assert.equal(s.fromPos(0), Math.sinh(-2500 / 400));
+        assert.equal(s.fromPos(1), Math.sinh(2499 / 400));
+        assert.equal(s.toPos(s.min, 'low'), 0);
+        assert.equal(s.toPos(s.max, 'high'), 1);
+        for (const p of positions) {
+            const v = s.fromPos(p);
+            assert.ok(close(s.toPos(v), p, 1e-9), `toPos(fromPos(${p}))`);
+            assert.ok(close(s.fromPos(s.toPos(v)), v, 1e-9), `fromPos(toPos(${v}))`);
+        }
+    });
+}
 
 test('quantile: a skewed column uses the track, a linear track would not', () => {
     const v = skewed();
     const s = quantileScale(v);
     assert.equal(s.min, 1);
     assert.equal(s.max, 725);
-    // linear: 30 of 725 is 4% of the track. In quantile space it is near the top.
-    assert.ok(s.toPos(30, 'high') > 0.9, `30 at ${s.toPos(30, 'high')}`);
-    // 10% of the track is a low value, not 10% of 725
+    // 30 is the 93.5th percentile: its place on the eased track is w^-1(0.9355) = 0.820
+    assert.ok(Math.abs(s.toPos(30, 'high') - 0.820) < 0.005, `30 at ${s.toPos(30, 'high')}`);
     assert.ok(s.fromPos(0.1) < 10, `10% -> ${s.fromPos(0.1)}`);
+    // on the even percentile track it is near the top
+    const even = quantileScale(v, { ease: null });
+    assert.ok(even.toPos(30, 'high') > 0.9, `30 at ${even.toPos(30, 'high')}`);
+    assert.ok(even.fromPos(0.1) < 10);
 });
 
-test('quantile: ties hold a stretch; min thumbs take its left end, max thumbs its right', () => {
-    const values = [...Array(100).keys(), 50];      // 50 twice: a run under the cap
-    const s = quantileScale(values);
-    const lo = s.toPos(50, 'low'), hi = s.toPos(50, 'high');
-    assert.ok(lo < hi);
-    assert.equal(s.fromPos(lo), 50);
-    assert.equal(s.fromPos(hi), 50);
-    assert.equal(s.fromPos((lo + hi) / 2), 50);
-});
+for (const [tag, opts] of [['', {}], [' (ease: null)', { ease: null }]]) {
+    test(`quantile${tag}: ties hold a stretch; min thumbs take its left end, max thumbs its right`, () => {
+        const values = [...Array(100).keys(), 50];      // 50 twice: a run under the cap
+        const s = quantileScale(values, opts);
+        const lo = s.toPos(50, 'low'), hi = s.toPos(50, 'high');
+        assert.ok(lo < hi);
+        assert.equal(s.fromPos(lo), 50);
+        assert.equal(s.fromPos(hi), 50);
+        assert.equal(s.fromPos((lo + hi) / 2), 50);
+    });
+}
 
 test('quantile: the zeros of a sparse gene hold at most TIE_SHARE of the track', () => {
     // expressed in 1% of cells: without the cap, 99% of the track would read 0
@@ -161,53 +169,61 @@ test('capTies leaves continuous values alone and bounds a few-valued column', ()
     assert.deepEqual([...few], [0, 1, 2]);
 });
 
-test('quantile: a long array is sampled, keeping its exact min and max', () => {
-    const n = 1_000_003, v = new Float32Array(n);
-    for (let i = 0; i < n; i++) v[i] = (i * 7919) % 1000;
-    v[123457] = -5; v[777777] = 5000;          // off the sampling stride
-    const q = sortedSample(v, 10000);
-    assert.ok(q.length <= 10100, `sample of ${q.length}`);
-    assert.equal(q[0], -5);
-    assert.equal(q[q.length - 1], 5000);
-    const s = quantileScale(v, { maxSample: 10000 });
-    assert.equal(s.fromPos(0), -5);
-    assert.equal(s.fromPos(1), 5000);
-});
+for (const [tag, opts] of [['', {}], [' (ease: null)', { ease: null }]]) {
+    test(`quantile${tag}: a long array is sampled, keeping its exact min and max`, () => {
+        const n = 1_000_003, v = new Float32Array(n);
+        for (let i = 0; i < n; i++) v[i] = (i * 7919) % 1000;
+        v[123457] = -5; v[777777] = 5000;          // off the sampling stride
+        const q = sortedSample(v, 10000);
+        assert.ok(q.length <= 10100, `sample of ${q.length}`);
+        assert.equal(q[0], -5);
+        assert.equal(q[q.length - 1], 5000);
+        const s = quantileScale(v, { maxSample: 10000, ...opts });
+        assert.equal(s.fromPos(0), -5);
+        assert.equal(s.fromPos(1), 5000);
+    });
+}
 
-test('quantile: NaN, null and empty strings are missing, not zero', () => {
-    const s = quantileScale([NaN, null, '', undefined, 3, 4]);
-    assert.equal(s.min, 3);
-    assert.equal(s.max, 4);
-    assert.equal(quantileScale([NaN, null]), null);
-    assert.equal(quantileScale(new Float32Array([NaN, Infinity])), null);
-});
+for (const [tag, opts] of [['', {}], [' (ease: null)', { ease: null }]]) {
+    test(`quantile${tag}: NaN, null and empty strings are missing, not zero`, () => {
+        const s = quantileScale([NaN, null, '', undefined, 3, 4], opts);
+        assert.equal(s.min, 3);
+        assert.equal(s.max, 4);
+        assert.equal(quantileScale([NaN, null], opts), null);
+        assert.equal(quantileScale(new Float32Array([NaN, Infinity]), opts), null);
+    });
+}
 
-test('quantile: a constant column is flagged and maps to its value', () => {
-    const s = quantileScale([2.5, 2.5, 2.5]);
-    assert.equal(s.constant, true);
-    assert.equal(s.fromPos(0), 2.5);
-    assert.equal(s.fromPos(1), 2.5);
-    assert.equal(s.toPos(2.5, 'low'), 0);
-    assert.equal(s.toPos(2.5, 'high'), 1);
-});
+for (const [tag, opts] of [['', {}], [' (ease: null)', { ease: null }]]) {
+    test(`quantile${tag}: a constant column is flagged and maps to its value`, () => {
+        const s = quantileScale([2.5, 2.5, 2.5], opts);
+        assert.equal(s.constant, true);
+        assert.equal(s.fromPos(0), 2.5);
+        assert.equal(s.fromPos(1), 2.5);
+        assert.equal(s.toPos(2.5, 'low'), 0);
+        assert.equal(s.toPos(2.5, 'high'), 1);
+    });
+}
 
-test('centred at 0: the min thumb mirrors the max thumb position for position', () => {
-    const values = [-3, -1, -0.5, 0.2, 0.4, 2, 8];
-    const abs = quantileScale(values, { transform: Math.abs });
-    const min = mirroredScale(abs);
-    assert.equal(abs.max, 8);
-    assert.equal(min.fromPos(0), -8);
-    assert.equal(min.fromPos(1), -abs.min);
-    for (const p of positions) {
-        assert.ok(close(min.fromPos(1 - p), -abs.fromPos(p)), `p=${p}`);
-        const v = min.fromPos(p);
-        assert.ok(close(min.fromPos(min.toPos(v)), v), `round-trip ${v}`);
-    }
-    assertMonotone(min, 'mirrored');
-    // a min thumb on -max sits at the left end, on -min at the right end
-    assert.equal(min.toPos(-8, 'low'), 0);
-    assert.equal(min.toPos(-abs.min, 'high'), 1);
-});
+for (const [tag, opts] of [['', {}], [' (ease: null)', { ease: null }]]) {
+    test(`centred at 0${tag}: the min thumb mirrors the max thumb position for position`, () => {
+        const values = [-3, -1, -0.5, 0.2, 0.4, 2, 8];
+        const abs = quantileScale(values, { transform: Math.abs, ...opts });
+        const min = mirroredScale(abs);
+        assert.equal(abs.max, 8);
+        assert.equal(min.fromPos(0), -8);
+        assert.equal(min.fromPos(1), -abs.min);
+        for (const p of positions) {
+            assert.ok(close(min.fromPos(1 - p), -abs.fromPos(p)), `p=${p}`);
+            const v = min.fromPos(p);
+            assert.ok(close(min.fromPos(min.toPos(v)), v), `round-trip ${v}`);
+        }
+        assertMonotone(min, 'mirrored');
+        // a min thumb on -max sits at the left end, on -min at the right end
+        assert.equal(min.toPos(-8, 'low'), 0);
+        assert.equal(min.toPos(-abs.min, 'high'), 1);
+    });
+}
 
 test('snapped sizes: whole steps of 100/255 px, at least one', () => {
     assert.equal(snapPointSize(5), 5.1);
@@ -267,4 +283,146 @@ test('colorTrackScales at center 2 mirrors the min thumb about 2 and inverts', (
     }
     assert.equal(t.max.min, t.max.fromPos(0));
     assert.equal(t.min.max, t.min.fromPos(1));
+});
+
+// ---- the triangular end ease (0.8.5): shallow ends, finer resolution towards both ends ----
+
+const rngOf = (seed) => () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+function normals(n, seed, map = (z) => z) {
+    const rnd = rngOf(seed), v = new Float64Array(n);
+    for (let i = 0; i < n; i++) v[i] = map(Math.sqrt(-2 * Math.log(rnd() + 1e-12)) * Math.cos(2 * Math.PI * rnd()), rnd);
+    return v;
+}
+const N = 100000;   // below 2 * QUANTILE_SAMPLE, so the scale is not sampled
+const shapes = {
+    'N(0, 1)': normals(N, 11),
+    'heavy tails': normals(N, 12, (z) => z * Math.exp(0.8 * z)),
+    'uniform': Float64Array.from({ length: N }, (_, i) => ((i * 7919) % N) / N),
+    'two clusters': normals(N, 13, (z, rnd) => z * 0.3 + (rnd() < 0.5 ? 0 : 5))
+};
+const trackValues1001 = Array.from({ length: SLIDER_STEPS + 1 }, (_, t) => t);
+const sortedOf = (v) => Float64Array.from(v).sort();
+const pct = (sorted, p) => sorted[Math.floor(p * (sorted.length - 1))];
+const lowSteps = (s, limit) => trackValues1001.filter((t) => valueAt(s, t) <= limit).length;
+const highSteps = (s, limit) => trackValues1001.filter((t) => valueAt(s, t) >= limit).length;
+/** Largest value jump of one step among the first and the last 100 steps, in percent of the value range. */
+function endJumps(s) {
+    const range = s.max - s.min;
+    const jump = (from, to) => {
+        let worst = 0;
+        for (let t = from; t < to; t++) worst = Math.max(worst, (valueAt(s, t + 1) - valueAt(s, t)) / range * 100);
+        return worst;
+    };
+    return [jump(0, 100), jump(SLIDER_STEPS - 100, SLIDER_STEPS)];
+}
+
+test('END_EASE: a triangle density, symmetric about the middle, exactly invertible', () => {
+    for (const [t, w] of [[0, 0], [0.1, 0.02], [0.25, 0.125], [0.5, 0.5], [1, 1]]) assert.ok(Math.abs(END_EASE.fromPos(t) - w) < 1e-15, `w(${t})`);
+    let prev = -1;
+    for (const t of trackValues1001) {
+        const x = t / SLIDER_STEPS, w = END_EASE.fromPos(x);
+        assert.ok(w > prev, `strictly increasing at ${x}`);
+        prev = w;
+        assert.ok(Math.abs(END_EASE.fromPos(1 - x) - (1 - w)) < 1e-12, `symmetry at ${x}`);
+        assert.ok(Math.abs(END_EASE.toPos(w) - x) < 1e-12, `inverse at ${x}`);
+    }
+});
+
+test('the outer cells get 71 / 158 / 224 steps each end (10 / 50 / 100 on the even track)', () => {
+    for (const [name, v] of Object.entries(shapes)) {
+        const sorted = sortedOf(v);
+        for (const [ease, want] of [[END_EASE, [71, 158, 224]], [null, [10, 50, 100]]]) {
+            const s = quantileScale(v, { ease });
+            [0.01, 0.05, 0.1].forEach((p, k) => {
+                const lo = lowSteps(s, pct(sorted, p)), hi = highSteps(s, pct(sorted, 1 - p));
+                assert.ok(Math.abs(lo - want[k]) <= 2, `${name} ${ease ? 'eased' : 'even'} low ${p}: ${lo}`);
+                assert.ok(Math.abs(hi - want[k]) <= 2, `${name} ${ease ? 'eased' : 'even'} high ${p}: ${hi}`);
+            });
+        }
+    }
+});
+
+test('end sensitivity: no shape jumps more at its ends than on the even track; N(0, 1) at most 4%', () => {
+    for (const [name, v] of Object.entries(shapes)) {
+        const eased = endJumps(quantileScale(v)), even = endJumps(quantileScale(v, { ease: null }));
+        assert.ok(eased[0] <= even[0] && eased[1] <= even[1], `${name}: ${eased} vs ${even}`);
+    }
+    const [lo, hi] = endJumps(quantileScale(shapes['N(0, 1)']));
+    assert.ok(lo <= 4 && hi <= 4, `N(0, 1) ends jump ${lo} / ${hi}`);
+    const [elo, ehi] = endJumps(quantileScale(shapes['N(0, 1)'], { ease: null }));
+    assert.ok(elo > 10 && ehi > 10, `the even track would jump ${elo} / ${ehi}`);
+});
+
+test('the middle is bounded: the central half of the cells holds 29% of the track, the median stays in the middle', () => {
+    for (const [name, v] of Object.entries(shapes)) {
+        const s = quantileScale(v), sorted = sortedOf(v);
+        const span = s.toPos(pct(sorted, 0.75), 'high') - s.toPos(pct(sorted, 0.25), 'low');
+        assert.ok(Math.abs(span - 0.2929) < 0.01, `${name}: ${span}`);
+        assert.equal(s.fromPos(0.5), quantileScale(v, { ease: null }).fromPos(0.5), name);
+    }
+});
+
+test('capEndTies cuts only the runs touching an end', () => {
+    // 1000 values: 300 zeros, a 20-value interior run, 679 distinct values above, 1 maximum
+    const q = Float64Array.from([...Array(300).fill(0), ...Array.from({ length: 300 }, (_, i) => 1 + i), ...Array(20).fill(500), ...Array.from({ length: 379 }, (_, i) => 600 + i), 5000]);
+    const out = capEndTies(q, END_EASE);
+    const keep = Math.max(1, Math.floor(END_EASE.fromPos(0.02) * (q.length - 1)));
+    assert.equal(out.filter((x) => x === 0).length, keep);
+    assert.equal(out.filter((x) => x === 500).length, 20);
+    assert.equal(out.length, q.length - (300 - keep));
+    const hiRun = Float64Array.from([1, 2, 3, ...Array(500).fill(9)]);
+    assert.equal(capEndTies(hiRun, END_EASE).filter((x) => x === 9).length, 1);
+    const same = Float64Array.from([2, 2, 2, 2]);
+    assert.equal(capEndTies(same, END_EASE), same);
+});
+
+test('end ties: a sparse gene and a saturated column have at most 20 static steps at the tied end', () => {
+    const sparse = new Float64Array(N);
+    for (let i = 0; i < N / 10; i++) sparse[i * 10] = 1 + i / 1000;                  // 90% zeros
+    const s = quantileScale(sparse);
+    assert.ok(trackValues1001.filter((t) => valueAt(s, t) === 0).length <= 20);
+    const saturated = Float64Array.from({ length: N }, (_, i) => (i % 10 < 3 ? 100 : ((i * 7919) % N) / N * 50));   // 30% at the maximum
+    const h = quantileScale(saturated);
+    assert.ok(trackValues1001.filter((t) => valueAt(h, t) === 100).length <= 20);
+    // an interior run of 2% holds 0.9% to 2% of the track
+    const mid = Float64Array.from({ length: N }, (_, i) => (i < N / 50 ? 0.5 : ((i * 7919) % N) / N));
+    const m = quantileScale(mid);
+    const steps = trackValues1001.filter((t) => valueAt(m, t) === 0.5).length;
+    assert.ok(steps >= 9 && steps <= 20, `interior run holds ${steps} steps`);
+});
+
+test('no dead first or last steps, sampled or tiny; every step moves on a continuous column', () => {
+    const big = Float64Array.from({ length: 1_000_003 }, (_, i) => Math.sin(i * 12.9898) * 43758.5453 % 1);
+    const groups = Float64Array.from({ length: 30 }, (_, i) => Math.sqrt(i + 1) + (i % 3) / 10);
+    for (const v of [big, groups]) {
+        const s = quantileScale(v);
+        assert.ok(valueAt(s, 1) > valueAt(s, 0), 'first step');
+        assert.ok(valueAt(s, SLIDER_STEPS - 1) < valueAt(s, SLIDER_STEPS), 'last step');
+    }
+    for (const [name, v] of Object.entries(shapes)) {
+        const s = quantileScale(v);
+        for (let t = 0; t < SLIDER_STEPS; t++) assert.ok(valueAt(s, t + 1) > valueAt(s, t), `${name} step ${t}`);
+    }
+});
+
+test('a sampled column keeps its exact ends once, not twice', () => {
+    const v = Float64Array.from({ length: 1_000_003 }, (_, i) => i);      // 0 and the maximum are on the stride
+    const q = sortedSample(v, 10000);
+    assert.ok(q[0] < q[1] && q[q.length - 1] > q[q.length - 2]);
+    assert.equal(q[0], 0);
+    assert.equal(q[q.length - 1], 1_000_002);
+});
+
+test('centred scales: the mirror identity holds at every track value and each half is finer at its far end', () => {
+    for (const c of [0, 2]) {
+        const v = shapes['N(0, 1)'], t = colorTrackScales(v, c);
+        for (const tv of trackValues1001) {
+            const p = tv / SLIDER_STEPS;
+            assert.ok(close(t.min.fromPos(1 - p) - c, -(t.max.fromPos(p) - c), 1e-12), `c=${c} p=${p}`);
+        }
+        const dist = sortedOf(Array.from(v, (x) => Math.abs(x - c)));
+        const lo = trackValues1001.filter((tv) => valueAt(t.max, tv) - c <= pct(dist, 0.01)).length;
+        const hi = trackValues1001.filter((tv) => c - valueAt(t.min, tv) >= pct(dist, 0.99)).length;
+        assert.ok(Math.abs(lo - 71) <= 2 && Math.abs(hi - 71) <= 2, `c=${c}: ${lo} / ${hi}`);
+    }
 });
