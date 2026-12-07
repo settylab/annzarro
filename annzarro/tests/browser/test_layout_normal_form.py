@@ -1,4 +1,4 @@
-"""The layout is always in one normal form (0.8.5): rows of panels or side by side splits, splits of any number of panes.
+"""The layout is always in one normal form (0.9.0): rows of panels or side by side splits, splits of any number of panes.
 
 * No split has one child, none sits in a split of its own direction, no row is a stacked split (a stack with nothing beside it
   is rows) and no chooser row is saved. Older links, panel sets and autosaves are put in that form when they load.

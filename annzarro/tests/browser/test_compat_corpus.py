@@ -104,7 +104,7 @@ def _settle(page):
 
 
 def _normal(node):
-    """A recorded split in the normal form of 0.8.5 (utils/layout-tree.js normaliseLayout), sizes still unrounded: a split inside a
+    """A recorded split in the normal form of 0.9.0 (utils/layout-tree.js normaliseLayout), sizes still unrounded: a split inside a
     split of its own direction is flattened, its panes' shares multiplied by the share it had."""
     if not isinstance(node, dict) or "split" not in node:
         return node

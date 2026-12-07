@@ -28,7 +28,7 @@ with the release after it. Older releases are listed on
 - **A column with one category keeps a colour map's colour.** With a colour map chosen as the palette (viridis, RdBu and the like), a column that has a single category was drawn in the default colour and could say the palette was unknown. It is now drawn in the middle colour of the map.
 - **The line under a stacked pair resized the upper panel.** A row split top and bottom kept one height for both panels, so dragging the line under the lower one changed whichever panel had room to change, often the upper one.
 - **A chooser could make its panel in a pane that was gone.** After the panel beside an "Add New Panel" pane closed, choosing a panel type there created it in the pane that had been removed, so nothing appeared and the chooser vanished.
-Upgrade note: links that contain a row or stack of three or more panels need 0.8.5 to open (0.8.4 says so and opens the dataset only); every other link still opens in 0.8.4. A panel set with such a row, loaded in 0.8.4, opens only its first two panels.
+Upgrade note: links that contain a row or stack of three or more panels need 0.9.0 to open (0.8.4 says so and opens the dataset only); every other link still opens in 0.8.4. A panel set with such a row, loaded in 0.8.4, opens only its first two panels.
 
 ## 0.8.4 (2026-12-07)
 

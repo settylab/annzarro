@@ -93,7 +93,7 @@ VIEWS = {
                    "panelConfigs": {"cell-plot-1": {**UMAP, "color": {"type": "X", "key": "GENE005", "column": ""}},
                                     "cell-table-1": {}, "gene-plot-1": {}, "gene-table-1": {}}},
     },
-    # 0.8.4: the shapes the n-ary rework (0.8.5) puts in the normal form: a nested same-direction split, a stacked row, a pane chooser
+    # 0.8.4: the shapes the n-ary rework (0.9.0) puts in the normal form: a nested same-direction split, a stacked row, a pane chooser
     "layout-shapes": {
         "layout": {"v": 1, "hierarchy": [
             {**split("horizontal", tile("cell-plot-1"), split("horizontal", tile("cell-plot-2"), tile("cell-plot-3")), 40), "height": 500},
