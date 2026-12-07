@@ -754,7 +754,7 @@ const App = (function() {
         if (!view) _requestKeptSize();
         // a new action: the view this makes is a history entry of its own, not a change of the one before
         _actionKey = `open-link-${++_actionSeq}`; _actionAt = Date.now();
-        _historyIndex = await pushLinkEntry({ path: _urlSyncOn && located.path ? _labelOf(located.path) : '', view: plan.view, policy: _historyPolicy, key: _actionKey, own: ownNavigation }) || _historyIndex;   // the link's own entry exists at once, not once its load has settled
+        [_historyIndex, _urlSyncView] = await pushLinkEntry({ path: _urlSyncOn && located.path ? _labelOf(located.path) : '', view: plan.view, policy: _historyPolicy, key: _actionKey, own: ownNavigation }, [_historyIndex, _urlSyncView]);   // the link's own entry exists at once, not once its load has settled
         const applied = await _applyView({ datasetPath, view: plan.view }, { located, closedPanels: plan.closedPanels });
         if (applied && applied.status === 'cancelled') return;
         PanelManager.updateSourcePanelSelection();
