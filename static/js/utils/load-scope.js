@@ -1,5 +1,5 @@
 /**
- * One abort signal per load of a panel.
+ * One abort signal per load of a panel, and the vocabulary for "this work is no longer wanted".
  *
  * Every load a panel starts (a full plot load, a recolour, an axis refocus, a
  * table load) takes its signal from `beginLoad`, which aborts the loads it
@@ -11,16 +11,167 @@
  * other load of the panel; a partial one (`'colour'`, `'axis:x'`) only an
  * earlier load of its own kind, so a recolour does not drop an axis change
  * that is still arriving.
+ *
+ * Conventions for every caller:
+ *  1. Abandoned work ends by throwing an AbortError made by `abortError(why)`; never by returning quietly from the
+ *     middle, never with another error name.
+ *  2. The reason travels with the signal: whoever aborts passes `abortError(why)`; whoever notices throws
+ *     `abortOf(signal)`.
+ *  3. Abort errors are recognised by `isAbort(error)` only.
+ *  4. An abort is not a failure: never logged as an error, never shown, never retried, never answered with a
+ *     fallback full load. The one exception is the Cancel button (`wasCancelled`).
+ *  5. After an `await`, a load writes only inside `commit(signal, fn)` (panel data or settings, the panel's DOM,
+ *     Plotly, status tags, ledgers). `check(signal)` is an early exit that saves work, never a substitute.
+ *  6. `endLoad` comes after the load's last commit, in a `finally`.
+ *  7. Controllers come from `newController()`, so that `abortAllLoads` reaches them.
+ *
+ * This module is a leaf: it imports nothing.
  */
 
 const _loads = new WeakMap();        // host -> Map(kind -> AbortController)
 const _cancelled = new WeakSet();    // signals aborted by the Cancel button
-const _live = new Set();             // every controller of a load that has not ended (abortAllLoads)
+const _live = new Set();             // every controller of work that has not ended (abortAllLoads)
+const _waiters = new WeakMap();      // host -> [resolve] of partialsSettled
 
 const FULL = new Set(['plot', 'table']);
 
-function _abortError(why) {
+// ---------------------------------------------------------------------------------------------------------------
+// the abort vocabulary
+// ---------------------------------------------------------------------------------------------------------------
+
+/** The one AbortError. @returns {DOMException} name 'AbortError', message `why` */
+export function abortError(why = 'Aborted') {
     return new DOMException(why, 'AbortError');
+}
+
+/** Whether `error` is an abort (ours, fetch's, or a stream's). */
+export function isAbort(error) {
+    return !!error && error.name === 'AbortError';
+}
+
+/** The error to throw for an aborted signal: its reason when that is an AbortError, else a new one. */
+export function abortOf(signal) {
+    const reason = signal && signal.reason;
+    return isAbort(reason) ? reason : abortError();
+}
+
+/** Throw `abortOf(signal)` when the signal is aborted; nothing otherwise. `signal` may be null (never aborted). */
+export function check(signal) {
+    if (signal && signal.aborted) throw abortOf(signal);
+}
+
+// A thenable from a commit is a bug (the write would happen after a stale check). The tests run in Node, where it
+// throws; in the browser it is left to the lint and the tests.
+const _STRICT_COMMIT = typeof document === 'undefined';
+
+function _run(fn) {
+    const value = fn();
+    if (_STRICT_COMMIT && value && typeof value.then === 'function') {
+        throw new TypeError('commit(): fn must be synchronous');
+    }
+    return value;
+}
+
+/**
+ * The commit point. Runs fn() and returns its value when `signal` is not aborted (or is null); returns undefined and
+ * does NOT call fn when it is aborted. Never throws by itself. fn must be synchronous.
+ */
+export function commit(signal, fn) {
+    if (signal && signal.aborted) return undefined;
+    return _run(fn);
+}
+
+/** Like `commit`, but throws `abortOf(signal)` instead of returning undefined: for a load that cannot go on without the write. */
+export function commitOrStop(signal, fn) {
+    check(signal);
+    return _run(fn);
+}
+
+/**
+ * Resolves after `ms`; rejects with `abortOf(signal)` at once when the signal aborts (or is aborted already).
+ * Clears its timer and listener either way.
+ */
+export function sleep(ms, signal = null) {
+    return new Promise((resolve, reject) => {
+        if (signal && signal.aborted) { reject(abortOf(signal)); return; }
+        const onAbort = () => { clearTimeout(timer); reject(abortOf(signal)); };
+        const timer = setTimeout(() => {
+            if (signal) signal.removeEventListener('abort', onAbort);
+            resolve();
+        }, ms);
+        if (signal) signal.addEventListener('abort', onAbort, { once: true });
+    });
+}
+
+/**
+ * One macrotask turn: lets queued input events run. `scheduler.yield()` where it exists, else a MessageChannel post,
+ * else setTimeout(0). Never requestAnimationFrame and never a bare setTimeout in the browser (both are throttled in
+ * background tabs). With a signal: checks it after the turn (throws abortOf).
+ */
+export async function nextTask(signal = null) {
+    if (typeof scheduler !== 'undefined' && scheduler && typeof scheduler.yield === 'function') {
+        await scheduler.yield();
+    } else if (typeof MessageChannel !== 'undefined') {
+        await new Promise((resolve) => {
+            const channel = new MessageChannel();
+            channel.port1.onmessage = () => { channel.port1.close(); resolve(); };
+            channel.port2.postMessage(0);
+        });
+    } else {
+        await new Promise((resolve) => setTimeout(resolve, 0));
+    }
+    check(signal);
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// reading a body
+// ---------------------------------------------------------------------------------------------------------------
+
+async function _readBody(read, fallback, signal) {
+    try {
+        return await read();
+    } catch (error) {
+        if (isAbort(error)) throw error;
+        // some browsers reject an aborted body read with a TypeError
+        if (signal && signal.aborted) throw abortOf(signal);
+        return fallback;
+    }
+}
+
+/**
+ * Read a response's body as JSON. An unreadable or empty body gives `fallback`; a read that was GIVEN UP is not an
+ * answer and throws: an AbortError from the read is rethrown as it is, and when `signal` is given and aborted, any
+ * failure of the read throws abortOf(signal). Never returns `fallback` for an aborted request.
+ * @param {Response} response
+ * @param {{fallback?: *, signal?: AbortSignal|null}} [options] - fallback defaults to null
+ */
+export async function readJson(response, { fallback = null, signal = null } = {}) {
+    return _readBody(() => response.json(), fallback, signal);
+}
+
+/** The same for text; fallback defaults to ''. */
+export async function readText(response, { fallback = '', signal = null } = {}) {
+    return _readBody(() => response.text(), fallback, signal);
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// loads of a panel
+// ---------------------------------------------------------------------------------------------------------------
+
+function _partialCount(host) {
+    const loads = _loads.get(host);
+    if (!loads) return 0;
+    let n = 0;
+    for (const kind of loads.keys()) if (!FULL.has(kind)) n++;
+    return n;
+}
+
+/** The partial count of `host` may have changed: release whoever waits for it to reach 0. */
+function _changed(host) {
+    const waiting = _waiters.get(host);
+    if (!waiting || _partialCount(host) > 0) return;
+    _waiters.delete(host);
+    for (const resolve of waiting) resolve();
 }
 
 /**
@@ -32,21 +183,31 @@ function _abortError(why) {
  * @returns {AbortSignal}
  */
 export function beginLoad(host, kind = 'plot', external = null) {
-    let loads = _loads.get(host);
-    if (!loads) _loads.set(host, loads = new Map());
-    for (const [k, controller] of [...loads]) {
-        if (FULL.has(kind) || k === kind) {
-            loads.delete(k);
-            controller.abort(_abortError('Superseded by a newer load'));
+    const older = _loads.get(host);
+    if (older) {
+        for (const [k, controller] of [...older]) {
+            if (FULL.has(kind) || k === kind) controller.abort(abortError('Superseded by a newer load'));
         }
     }
+    // the aborts above may have emptied (and dropped) the host's table
+    let loads = _loads.get(host);
+    if (!loads) _loads.set(host, loads = new Map());
     const controller = new AbortController();
     loads.set(kind, controller);
     _live.add(controller);
-    controller.signal.addEventListener('abort', () => _live.delete(controller), { once: true });
+    // The one place an aborted load is forgotten: from the live set and from the host's table, whoever aborted it.
+    controller.signal.addEventListener('abort', () => {
+        _live.delete(controller);
+        const mine = _loads.get(host);
+        if (mine && mine.get(kind) === controller) {
+            mine.delete(kind);
+            if (!mine.size) _loads.delete(host);
+        }
+        _changed(host);
+    }, { once: true });
     if (external) {
-        if (external.aborted) controller.abort(_abortError('Update aborted'));
-        else external.addEventListener('abort', () => controller.abort(_abortError('Update aborted')), { once: true });
+        if (external.aborted) controller.abort(abortError('Update aborted'));
+        else external.addEventListener('abort', () => controller.abort(abortError('Update aborted')), { once: true });
     }
     return controller.signal;
 }
@@ -55,16 +216,41 @@ export function beginLoad(host, kind = 'plot', external = null) {
 export function endLoad(host, signal) {
     const loads = _loads.get(host);
     if (!loads) return;
-    for (const [k, controller] of loads) {
+    for (const [k, controller] of [...loads]) {
         if (controller.signal === signal) { loads.delete(k); _live.delete(controller); }
     }
     if (!loads.size) _loads.delete(host);
+    _changed(host);
 }
 
 /** Whether a load of `host` is running. */
 export function hasLoads(host) {
     const loads = _loads.get(host);
     return !!(loads && loads.size);
+}
+
+/** The live partial loads of `host`: kinds other than 'plot' and 'table'. @returns {number} */
+export function pendingPartial(host) {
+    return _partialCount(host);
+}
+
+/**
+ * Resolves when `host` has no partial load in flight (at once when it has none), by the endLoad or abort that takes
+ * the count to 0. A full load begun meanwhile aborts the partial ones, which also resolves it; the caller then finds
+ * its own signal aborted.
+ * @returns {Promise<void>}
+ */
+export function partialsSettled(host) {
+    if (_partialCount(host) === 0) return Promise.resolve();
+    return new Promise((resolve) => {
+        const waiting = _waiters.get(host);
+        if (waiting) waiting.push(resolve); else _waiters.set(host, [resolve]);
+    });
+}
+
+/** How many controllers are live on the page: the product's own "is a load running". @returns {number} */
+export function loadsInFlight() {
+    return _live.size;
 }
 
 /**
@@ -75,24 +261,39 @@ export function hasLoads(host) {
 export function cancelLoads(host, byUser = false) {
     const loads = _loads.get(host);
     if (!loads || !loads.size) return false;
-    _loads.delete(host);
-    for (const controller of loads.values()) {
+    // each controller's abort listener removes it from `_live` and from the host's table
+    for (const controller of [...loads.values()]) {
         if (byUser) _cancelled.add(controller.signal);
-        controller.abort(_abortError(byUser ? 'Loading cancelled' : 'Panel closed'));
+        controller.abort(abortError(byUser ? 'Loading cancelled' : 'Panel closed'));
     }
+    _loads.delete(host);
+    _changed(host);
     return true;
 }
 
 /**
- * Abort every load of every panel: the dataset they read is being left. A load started afterwards is a load of what
- * comes next and is not touched.
+ * An AbortController that `abortAllLoads` reaches: for work that is not a load of one panel host (the large draw's
+ * shared entry, PanelManager's notify batch). Forgotten when it aborts, or by `release()`.
+ * @returns {AbortController & { release: () => void }}
+ */
+export function newController() {
+    const controller = new AbortController();
+    _live.add(controller);
+    controller.signal.addEventListener('abort', () => _live.delete(controller), { once: true });
+    controller.release = () => { _live.delete(controller); };
+    return controller;
+}
+
+/**
+ * Abort every live controller of every panel: the dataset they read is being left. A load started afterwards is a
+ * load of what comes next and is not touched.
  * @param {string} [why]
- * @returns {number} how many loads were running
+ * @returns {number} how many were running
  */
 export function abortAllLoads(why = 'Dataset changed') {
     const running = [..._live];
     _live.clear();
-    for (const controller of running) controller.abort(_abortError(why));
+    for (const controller of running) controller.abort(abortError(why));
     return running.length;
 }
 
