@@ -15,7 +15,6 @@
  */
 import { zoneAt, allZones, nextZone, describeZone } from '../utils/drop-zones.js';
 import { placeTile, arrangementKey } from '../utils/layout-tree.js';
-import { replaceNextWrite } from '../utils/history-hint.js';
 import { installPanelTarget } from '../utils/panel-target.js';
 import { createDropPreview, announce } from './drop-preview.js';
 import { describeLayout, placeTileInDom } from './tile-place.js';
@@ -210,8 +209,6 @@ export function installPanelMove({ container, reveal }) {
         if (!after) return false;
         const grip = tile.querySelector(GRIP);
         if (!placeTileInDom(container, tile, place, layout)) return false;
-        // the address keeps the layout it was given: the entry it was made in is rewritten, no entry is added
-        replaceNextWrite(describeLayout(container).hierarchy);
         reveal(id);
         if (grip) grip.focus({ preventScroll: true });
         return true;

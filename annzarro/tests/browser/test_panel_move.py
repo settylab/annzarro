@@ -545,46 +545,57 @@ def test_the_panel_that_moved_is_the_same_panel(server, make_page):
 
 # ------------------------------------------------------------------------------------------------------ history and address
 
-def test_a_move_adds_no_history_entry_and_the_address_holds_the_new_layout(page, make_page):
+MARK = """() => { for (const id of ['cell-plot-A', 'cell-plot-B', 'cell-plot-C', 'cell-plot-D']) { const t = document.querySelector(`.tile[data-tile-id='${id}']`);
+    if (!t) continue; window['__p_' + id] = window.PanelManager.getPanel(id); const g = t.querySelector('.js-plotly-plot'); if (g) g.__kept = id; } }"""
+KEPT = """() => ['cell-plot-A', 'cell-plot-B', 'cell-plot-C', 'cell-plot-D'].filter((id) => document.querySelector(`.tile[data-tile-id='${id}']`))
+    .map((id) => [id, window.PanelManager.getPanel(id) === window['__p_' + id], (document.querySelector(`.tile[data-tile-id='${id}'] .js-plotly-plot`) || {}).__kept === id])"""
+
+
+def test_a_move_is_one_history_entry_and_the_address_holds_the_new_layout(page, make_page):
     spy_history(page)
     length = page.evaluate("() => history.length")
     expected = [h(h(C, A), B), h(D, CHOOSER), CHOOSER]
     drag(page, C, at(page, A, "left"), "beside:cell-plot-A:left")
     wait_address(page, expected)
     calls = history_calls(page)
-    assert calls["push"] == 0 and calls["replace"] >= 1, calls
-    assert calls["length"] == length
+    assert calls["push"] == 1 and calls["length"] == length + 1, calls
     assert arrangement(page) == expected
     # the address is truthful: opening it shows the layout the page shows (a reload is not that: it waits for a view that did not finish)
     fresh = make_page(page.url)
     assert arrangement(fresh) == expected
 
 
-def test_back_after_a_move_goes_to_the_entry_before(server, make_page):
-    """Entry 1 is A beside B. The user opens a panel (entry 2), then moves it: entry 2 holds the moved layout, and Back shows entry 1."""
-    page = make_page(link(server, _view(
-        [dict({"type": "split", "direction": "horizontal", "panes": [{"percentage": 50}, {"percentage": 50}], "children": [_tile(A), _tile(B)]},
-              height=ROW_HEIGHT), {"type": "selector"}], {k: _cfg(k) for k in (A, B)})), ids=(A, B), reduced_motion="reduce")
-    start = page.evaluate("() => history.length")
-    # the user acts (a click: the address knows the next change is a new action), and a panel opens
-    page.evaluate("() => { for (const t of ['pointerdown', 'pointerup', 'click']) document.body.dispatchEvent(new MouseEvent(t, { bubbles: true })); }")
-    page.evaluate("(cfg) => window.PanelManager.createPanelInLayout('cell-plot', cfg)", _cfg(NEW))
-    page.wait_for_function("() => history.length > %d" % start)
-    opened = page.evaluate("() => history.length")
-    drawn(page, (A, B, NEW))
-    back_to_the_top(page)
+def test_back_undoes_a_move_and_forward_does_it_again(page):
+    """Back takes the layout through the restore path: every panel keeps its identity and its drawn graph."""
+    page.evaluate(MARK)
     spy_history(page)
-    drag(page, NEW, at(page, A, "left"), "beside:cell-plot-A:left")
-    wait_address(page, [h(h(NEW, A), B), CHOOSER])
-    assert history_calls(page)["push"] == 0 and page.evaluate("() => history.length") == opened
-    assert arrangement(page) == [h(h(NEW, A), B), CHOOSER]
+    expected = [h(h(C, A), B), h(D, CHOOSER), CHOOSER]
+    drag(page, C, at(page, A, "left"), "beside:cell-plot-A:left")
+    wait_address(page, expected)
     page.go_back()
-    page.wait_for_function("() => document.querySelectorAll('.tile[data-tile-id]').length === 2")
-    assert arrangement(page) == [h(A, B), CHOOSER]
+    page.wait_for_function("() => document.querySelectorAll('.split-pane > .tile-selector').length === 1 && document.querySelectorAll('.tile-container > .panel-wrapper').length === 3")
+    assert arrangement(page) == START
+    drawn(page)
+    assert page.evaluate(KEPT) == [[i, True, True] for i in (A, B, C, D)]
     page.go_forward()
-    page.wait_for_function("() => document.querySelectorAll('.tile[data-tile-id]').length === 3")
-    drawn(page, (A, B, NEW))
-    assert arrangement(page) == [h(h(NEW, A), B), CHOOSER]
+    page.wait_for_function("() => document.querySelectorAll('.tile-container > .panel-wrapper').length === 2")
+    drawn(page)
+    assert arrangement(page) == expected
+    assert page.evaluate(KEPT) == [[i, True, True] for i in (A, B, C, D)]
+    assert history_calls(page)["push"] == 1, "Back and Forward wrote no entry of their own"
+
+
+def test_a_user_change_after_a_move_is_the_next_entry(page):
+    """The entries are: the opening view, the move, then the change. Back from the change lands on the move, not before it."""
+    expected = [h(h(C, A), B), h(D, CHOOSER), CHOOSER]
+    drag(page, C, at(page, A, "left"), "beside:cell-plot-A:left")
+    wait_address(page, expected)
+    length = page.evaluate("() => history.length")
+    page.click(f".tile[data-tile-id='{D}'] .tile-toggle-controls")
+    page.wait_for_function("(n) => history.length > n", arg=length)
+    page.go_back()
+    page.wait_for_function(f"() => document.querySelector(\".tile[data-tile-id='{D}'] .plot-controls\").style.display === 'none'")
+    assert arrangement(page) == expected
 
 
 def test_the_layout_after_a_move_is_saved_and_opens_again(page):
@@ -717,6 +728,7 @@ def test_a_moved_large_plot_is_fitted_once_and_a_swap_costs_nothing(large_server
     page.wait_for_selector(f".tile[data-tile-id='{C}'] .plot-status .ps-tag[data-tag='large']")
     page.wait_for_function(FITTED, arg=[A, B, C, D])
     page.evaluate(WATCH_RESIZES)
+    spy_history(page)
     # the plots on the other side of the swap are as wide as each other: nobody is fitted again
     drag(page, A, at(page, B, "right"), "beside:cell-plot-B:right")
     assert arrangement(page)[0] == h(B, A)
@@ -729,6 +741,17 @@ def test_a_moved_large_plot_is_fitted_once_and_a_swap_costs_nothing(large_server
     relayouts, redraws = page.evaluate("() => [window.__relayouts, window.__redraws]")
     assert relayouts == {C: 1, A: 1}, relayouts
     assert redraws == {}, "no plot was drawn again"
+    # the fits that settled afterwards wrote no entry of their own: two drops, two entries (the address writes a quiet moment later)
+    wait_address(page, arrangement(page))
+    page.evaluate("() => window.dispatchEvent(new Event('pagehide'))")
+    assert history_calls(page)["push"] == 2, history_calls(page)
+    # Back undoes the move: the plots that change size are fitted once more, none is drawn again, and nothing writes a second entry
+    page.evaluate("() => { window.__relayouts = {}; window.__redraws = {}; }")
+    page.go_back()
+    page.wait_for_function("() => document.querySelectorAll('.tile-container > .panel-wrapper').length === 3")
+    page.wait_for_function(FITTED, arg=[A, B, C, D])
+    relayouts, redraws = page.evaluate("() => [window.__relayouts, window.__redraws]")
+    assert all(n <= 1 for n in relayouts.values()) and all(n <= 1 for n in redraws.values()), (relayouts, redraws)
 
 
 # ------------------------------------------------------------------------------------------------------ a narrow header
