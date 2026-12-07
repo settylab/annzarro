@@ -3709,7 +3709,7 @@ const App = (function() {
                 mode: regex ? 'regex' : 'substring',
                 subset: DataManager.getSubsetParam()
             };
-            const shown = fetchNameMatches(Config.API.NAMES, opts);
+            const shown = fetchNameMatches(Config.API.NAMES, opts); shown.catch(() => {});   // an abort may leave first
             if (entity !== 'cells' || !opts.subset || !DataManager.hasSubsetFeature('names_scope')) return shown;
             // A dataset too large for a name index is searched by scanning
             // it: not on every keystroke (the cells shown are searched)

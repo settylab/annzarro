@@ -145,3 +145,13 @@ test('recentEntries: the listing entry when readable, greyed when not available,
     assert.deepEqual(entries[2], { path: 's3://lab/x.zarr', name: 'x.zarr', rel_path: 's3://lab/x.zarr' });
     assert.deepEqual(recentEntries(recents.slice(0, 1), []).map(e => e.name), ['deep.zarr'], 'no answer: the label alone');
 });
+
+test('lookupPaths rejects with the abort when the body read is given up; it does not answer []', async () => {
+    const controller = new AbortController();
+    const reason = new DOMException('Superseded', 'AbortError');
+    const send = async () => ({ ok: true, json: async () => { controller.abort(reason); throw reason; } });
+    await assert.rejects(lookupPaths('/l', ['/a'], { send, signal: controller.signal }), (error) => error === reason);
+    // a body that is not JSON, with the request not given up, is still an empty answer
+    const plain = async () => ({ ok: true, json: async () => { throw new SyntaxError('x'); } });
+    assert.deepEqual(await lookupPaths('/l', ['/a'], { send: plain, signal: new AbortController().signal }), []);
+});

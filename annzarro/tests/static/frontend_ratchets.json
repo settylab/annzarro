@@ -36,21 +36,16 @@
   "utils/dataset-browser.js": 3,
   "utils/derived-store.js": 1,
   "utils/memory-guard.js": 1,
-  "utils/name-picker.js": 2,
   "utils/notify-panels.js": 1,
-  "utils/store-identity.js": 1,
   "utils/table-resolver.js": 1
  },
  "body_swallow_chain": {
   "subset-dialog.js": 1,
   "utils/dataset-browser.js": 1,
-  "utils/dataset-info.js": 1,
-  "utils/dataset-recents.js": 1
+  "utils/dataset-info.js": 1
  },
  "body_swallow_try": {
-  "utils/gene-paste-preview.js": 1,
-  "utils/name-picker.js": 1,
-  "utils/store-identity.js": 1
+  "utils/gene-paste-preview.js": 1
  },
  "closure_lets": {
   "data-manager.js": 24,

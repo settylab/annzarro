@@ -19,6 +19,7 @@ with the release after it. Older releases are listed on
 - **Choosing a dataset while a search is still answering no longer raises an error** in the dataset browser's search.
 - **A large plot replaced by a change stops drawing at once.** In large-plot mode a draw that a newer change had replaced could still draw its old settings a moment later, while it read category labels or sampled the colour map; it now stops as soon as it is replaced, and its reads end with it.
 - **A plot you stopped waiting for no longer asks the server again.** After a "read busy" answer the page waits a second before asking once more; if the plot had been changed or closed meanwhile, it now stops waiting instead of sending that request.
+- **A search or lookup you gave up no longer ends as an empty answer.** When a name search, a dataset lookup or a store check was replaced while its reply was still being read, the half-read reply could be taken for an empty one, so the search showed no matches or the lookup listed nothing. It now ends silently, and the newer request's answer is the one shown.
 
 ## 0.8.3 (2026-12-05)
 

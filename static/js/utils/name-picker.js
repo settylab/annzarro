@@ -13,6 +13,8 @@
  *   mountNamePicker  binds a model to an <input>, a dropdown and the keyboard.
  */
 
+import { isAbort, readJson } from './load-scope.js';
+
 /**
  * Ask the server for names matching `query`.
  * @param {string} url - the /data/names endpoint
@@ -29,8 +31,7 @@ export async function fetchNameMatches(url, { datasetPath, entity, query, mode =
     if (subset && entity === 'cells') params.set('subset', subset);
     if (subset && entity === 'cells' && scope === 'dataset') params.set('scope', 'dataset');
     const resp = await fetch(`${url}?${params}`, { signal });
-    let body;
-    try { body = await resp.json(); } catch { body = null; }
+    const body = await readJson(resp, { signal });
     if (!resp.ok) {
         const err = new Error((body && body.error) || `Name search failed (${resp.status})`);
         err.status = resp.status;
@@ -80,9 +81,11 @@ export async function fetchNameIndexState(url, { datasetPath, entity, subset = n
     try {
         const resp = await fetch(`${url}/status?${params}`, { signal });
         if (!resp.ok) return null;
-        const body = await resp.json();
+        const body = await readJson(resp, { signal });
         return body && typeof body.state === 'string' ? body.state : null;
-    } catch {
+    } catch (error) {
+        // a search that was given up is not "the server cannot say"
+        if (isAbort(error)) throw error;
         return null;
     }
 }
@@ -174,7 +177,7 @@ export class NameSearchModel {
             result = await this._search(query, { regex, signal: this._abort ? this._abort.signal : null });
         } catch (error) {
             if (seq !== this._seq) return false;
-            if (error && error.name === 'AbortError') return false;
+            if (isAbort(error)) return false;
             this.items = [];
             this.truncated = false;
             this.highlighted = -1;
@@ -217,7 +220,7 @@ export class NameSearchModel {
         }, (error) => {
             // the shown cells' matches stand on their own; with none, say
             // why the rest could not be searched rather than "no match"
-            if (seq !== this._seq || (error && error.name === 'AbortError')) return;
+            if (seq !== this._seq || isAbort(error)) return;
             this.pending = null;
             this.building = false;
             if (!this.items.length) this.error = `Could not search every name: ${error && error.message ? error.message : error}`;
