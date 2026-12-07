@@ -8,7 +8,6 @@ import json
 import os
 
 import numpy as np
-from playwright.sync_api import TimeoutError as PlaywrightTimeout
 
 from annzarro.tests import zarr_compat
 from annzarro.tests.browser.test_memory_guard import until
@@ -97,6 +96,12 @@ DIAG = """() => ({
 })"""
 
 
+def _timeout_error():
+    """Playwright's TimeoutError, imported when a wait runs (this module is imported by tests that skip without Playwright)."""
+    from playwright.sync_api import TimeoutError as PlaywrightTimeout
+    return PlaywrightTimeout
+
+
 def _last_state(page, extra=None):
     try:
         state = page.evaluate(DIAG)
@@ -110,7 +115,7 @@ def wait(page, what, js, arg=None, timeout=30000, extra=None):
     of the page (dataset, outstanding and held requests, history, address, loading indicators, tiles)."""
     try:
         page.wait_for_function(js, arg=arg, timeout=timeout)
-    except PlaywrightTimeout as error:
+    except _timeout_error() as error:
         raise AssertionError(f"timed out after {timeout / 1000:g}s waiting for {what}; last state: {_last_state(page, extra)}") from error
 
 
@@ -118,7 +123,7 @@ def wait_selector(page, what, selector, timeout=30000):
     """``page.wait_for_selector`` that names itself, as ``wait`` does."""
     try:
         page.wait_for_selector(selector, timeout=timeout)
-    except PlaywrightTimeout as error:
+    except _timeout_error() as error:
         raise AssertionError(f"timed out after {timeout / 1000:g}s waiting for {what} ({selector}); last state: {_last_state(page)}") from error
 
 

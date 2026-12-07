@@ -13,14 +13,14 @@ import urllib.parse
 
 import pytest
 
-from annzarro.tests.browser import rapid_helpers as R
-from annzarro.tests.browser.loading_helpers import start_server
-from annzarro.tests.ui_helpers import choose_in_browser, open_browser, wait_for_open
-
 if os.environ.get("ANNZARRO_REQUIRE_BROWSER") == "1":
     import playwright.sync_api as playwright  # noqa: E402
 else:
     playwright = pytest.importorskip("playwright.sync_api")
+
+from annzarro.tests.browser import rapid_helpers as R  # noqa: E402
+from annzarro.tests.browser.loading_helpers import start_server  # noqa: E402
+from annzarro.tests.ui_helpers import choose_in_browser, open_browser, wait_for_open  # noqa: E402
 
 A, B, C = "cell-plot-A", "cell-plot-B", "cell-plot-C"
 FIRST, SECOND = "fixture_small.zarr", "other_small.zarr"
