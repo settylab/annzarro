@@ -311,6 +311,47 @@ genes without a module, drawn in grey as **NA**. View:
 {download}`userguide-categorical-na.json <../_tools/views/userguide-categorical-na.json>`.
 ```
 
+(choosing-colours)=
+### Choosing colours
+
+Every palette and colour map says what it is when you rest the pointer on its row, move to it with
+the arrow keys, or press and hold it on a touch screen: a note beside the menu tells you where the
+colours come from, what they suit and what to watch for. The **Choosing colors** link at the foot of
+each menu opens this section. The note of the button shows the current choice; a screen reader reads it.
+
+**Categories.** Ask three questions.
+
+- *How many categories?* The number at the right of a palette's row is how many colours it has of
+  its own. Past that number AnnZarro does not repeat colours before 64: it continues with generated
+  ones (hues a golden angle apart, at three lightness levels). The four smaller blocks after the gap
+  at the end of the **Default colors** strip are the first of them. Generated colours are not checked
+  for colour blindness.
+- *Who will read the figure?* About one man in twelve has red-green colour blindness. The underlined
+  colours keep a tested distance from each other under simulated red-green colour blindness (Machado
+  2009, protan and deutan): the first 10 of **Default colors**, and all of **Tol bright**, **Tol
+  vibrant**, **Tol muted** and **DutchField**. With more categories than that, do not rely on colour alone: label the
+  groups, split the plot, or turn categories off in the legend. Cells without a value are drawn in
+  grey, and a few palettes contain a grey close to it (Set1's ninth colour, tab20c's grey, and the
+  greys of tab10, tab20 and Plotly), so a category in that colour looks like missing data.
+- *Do the categories have an order?* Unordered categories (cell types, samples) want colours as
+  different as possible: a palette. Ordered ones (stages, doses, bins) read better on a ramp: open
+  **From a color map** and take a sequential map such as viridis. A palette taken from a colour map
+  gives each category an evenly spaced colour along the map, so the colours shift when the column
+  gains a category, and neighbours look alike when there are many. Pale palettes (Pastel1, Pastel2,
+  Set3) suit filled areas such as bars and are faint as small points on a white background.
+
+**Numbers.** For values that run from nothing to a lot, take a sequential map whose lightness changes
+steadily: Viridis, Cividis, Plasma, Inferno, Magma, or a one-hue ramp (Blues, Reds, Greens, Greys).
+The first five are perceptually uniform, read correctly with colour blindness and survive greyscale
+print. Plotly draws several ramps dark at the low end: the menu says which way each runs, and
+**Reverse** flips it. For signed values (fold changes, z-scores) take a diverging map, RdBu or
+Picnic, and turn on **Center** (**Center at 0** in a Cell or Gene Plot), so that the neutral middle
+colour sits on zero. In AnnZarro's RdBu blue is low and red is high, the opposite of matplotlib's.
+Portland, the map a Cell or Gene Plot starts with, has strong contrast and suits exploring; its
+brightest colour, yellow, is in the middle, so it loses its order in greyscale and under colour
+blindness, and Viridis or Cividis serve a figure better. Rainbow and Jet are kept for matching older
+figures: their bright bands suggest boundaries that are not in the data.
+
 (many-categories)=
 ### Columns with many categories
 
