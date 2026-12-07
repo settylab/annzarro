@@ -2,27 +2,27 @@
  * Moving one panel to another place in the layout, on the saved form of the
  * layout (`layout.hierarchy`): pure, no DOM, so Node tests cover it.
  *
- * The hierarchy is a list of rows. A row is a tile, a binary split of two
- * nodes, or a pane chooser ("Add New Panel"); the last node is the bottom
+ * The hierarchy is a list of rows. A row is a tile, a split of two or more
+ * nodes, or a chooser ("Add New Panel"); the last node is the bottom
  * chooser, which is never a place to drop into and never moves.
  *
  *   {type: 'tile', id}
  *   {type: 'selector'}
- *   {type: 'split', direction: 'horizontal'|'vertical', children: [a, b], panes?: [{percentage}, {percentage}]}
+ *   {type: 'split', direction: 'horizontal'|'vertical', children: [a, b, ...], panes: [{percentage}, ...]}
  *   a row may carry `height` (px)
  *
  * A place is one of
- *   {beside: id, side: 'left'|'right'|'top'|'bottom'}  split that panel; the moved one takes that side at 50%
- *   {replace: path}  a pane chooser, by its path [row, child, child, ...]: the panel takes its place
+ *   {beside: id, side: 'left'|'right'|'top'|'bottom'}  next to that panel; beside a full-width panel, top and bottom are row places
+ *   {replace: path}  a chooser, by its path [row, child, child, ...]: the panel takes its place
  *   {row: index}     a new full-width row before row `index` (rows.length: after the last one)
  *
  * `placeTile` returns the layout after the move, or null when it is not a move
  * worth making: the place does not exist, or the result is the layout there
  * already is (drop on itself, on the side of its sibling it already occupies,
  * on the row boundary next to its own single-panel row).
+ *
+ * Below the pure move, the normal form (see the section on it) is what every operation ends in.
  */
-
-const HORIZONTAL_SIDES = ['left', 'right'];
 
 const clone = (value) => JSON.parse(JSON.stringify(value));
 
@@ -76,28 +76,12 @@ function nodeAt(hierarchy, path) {
 }
 
 /**
- * Take the tile out of the layout the way closing a panel does: its sibling
- * takes the room of the split they shared (and its row height). A tile that
- * is a row by itself takes the row with it.
- * @returns {{rowHeight: ?number, rowNode: ?Object}} rowNode: what now fills the tile's row, null when the row went
- */
-function detach(hierarchy, found) {
-    const { list, owner, index, row } = found;
-    if (!owner) {
-        const height = found.node.height;
-        delete found.node.height;
-        list.splice(index, 1);
-        return { rowHeight: height > 0 ? height : null, rowNode: null };
-    }
-    const sibling = owner.children[1 - index];
-    const where = locate(hierarchy, (n) => n === owner);
-    if (row === owner && sibling && owner.height > 0) sibling.height = owner.height;
-    where.list[where.index] = sibling;
-    return { rowHeight: null, rowNode: row === owner ? sibling : row };
-}
-
-/**
  * The layout after moving a tile to a place.
+ *
+ * A place on the top or bottom of a panel that is a row by itself is the row boundary there (one place, one result). Two
+ * panels of one split moved along its direction reorder and keep every share. Otherwise the tile leaves as a closed panel
+ * does (the siblings take its room) and lands as insertBeside, a chooser replaced, or a new row would put it; a panel that was
+ * a row by itself keeps its row height when it lands as a row.
  * @param {Object[]} hierarchy - layout.hierarchy (not changed)
  * @param {string} id - the tile to move
  * @param {Object} where - a place (see the top of this file)
@@ -106,18 +90,21 @@ function detach(hierarchy, found) {
 export function placeTile(hierarchy, id, where) {
     if (!Array.isArray(hierarchy) || !where) return null;
     const next = clone(hierarchy);
-    const source = locate(next, (n) => n && n.type === 'tile' && n.id === id);
+    const source = locate(next, isTile(id));
     if (!source) return null;
     const rows = rowCount(next);
     const sourceNode = source.node;
 
-    // what the place names, as an object of this copy: its position changes as the tile leaves
     let target = null;
     let anchor = null;
     if (where.beside !== undefined) {
-        if (where.beside === id || !HORIZONTAL_SIDES.concat(['top', 'bottom']).includes(where.side)) return null;
-        target = locate(next, (n) => n && n.type === 'tile' && n.id === where.beside);
+        if (where.beside === id || !['left', 'right', 'top', 'bottom'].includes(where.side)) return null;
+        target = locate(next, isTile(where.beside));
         if (!target) return null;
+        if (!target.owner && (where.side === 'top' || where.side === 'bottom')) {
+            // the top or bottom of a full-width panel is the boundary of its row
+            return placeTile(hierarchy, id, { row: target.index + (where.side === 'bottom' ? 1 : 0) });
+        }
     } else if (where.replace !== undefined) {
         const node = nodeAt(next, where.replace);
         const top = (where.replace || [])[0];
@@ -130,37 +117,30 @@ export function placeTile(hierarchy, id, where) {
         return null;
     }
 
-    // two panels of one split: they trade places and keep their shares; the direction follows the side
-    if (target && where.beside !== undefined && source.owner && source.owner === target.owner) {
+    // along one split: the tile moves before or after the other, and no share changes
+    if (where.beside !== undefined && source.owner && source.owner === target.owner
+        && directionOfSide(where.side) === source.owner.direction) {
         const split = source.owner;
-        const direction = HORIZONTAL_SIDES.includes(where.side) ? 'horizontal' : 'vertical';
-        const mine = shareOf(split, source.index);
-        const theirs = shareOf(split, target.index);
-        const first = where.side === 'left' || where.side === 'top';
-        split.direction = direction;
-        split.children = first ? [sourceNode, target.node] : [target.node, sourceNode];
-        split.panes = (first ? [mine, theirs] : [theirs, mine]).map((percentage) => ({ percentage }));
-        return same(next, hierarchy) ? null : next;
+        const [pane] = split.panes.splice(source.index, 1);
+        split.children.splice(source.index, 1);
+        const at = split.children.indexOf(target.node) + (goesFirst(where.side) ? 0 : 1);
+        split.children.splice(at, 0, sourceNode);
+        split.panes.splice(at, 0, pane);
+        const done = sweepTrailing(normaliseLayout(next));
+        return same(done, hierarchy) ? null : done;
     }
 
-    const { rowHeight, rowNode } = detach(next, source);
-
-    if (target && where.beside !== undefined) {
-        const found = locate(next, (n) => n === target.node);
-        const first = where.side === 'left' || where.side === 'top';
-        const split = {
-            type: 'split',
-            direction: HORIZONTAL_SIDES.includes(where.side) ? 'horizontal' : 'vertical',
-            children: first ? [sourceNode, found.node] : [found.node, sourceNode],
-            panes: [{ percentage: 50 }, { percentage: 50 }]
-        };
-        if (!found.owner && found.node.height > 0) split.height = found.node.height;
-        delete found.node.height;
-        found.list[found.index] = split;
-    } else if (target) {
+    const { rowNode, rowHeight } = detachLeaf(next, source);
+    if (where.beside !== undefined) {
+        if (rowHeight) sourceNode.height = rowHeight;
+        insertAt(next, locate(next, (n) => n === target.node), where.side, sourceNode);
+    } else if (where.replace !== undefined) {
         const found = locate(next, (n) => n === target.node);
         if (!found) return null;
-        if (!found.owner && found.node.height > 0) sourceNode.height = found.node.height;
+        if (!found.owner) {
+            const height = found.node.height > 0 ? found.node.height : rowHeight;
+            if (height) sourceNode.height = height;
+        }
         found.list[found.index] = sourceNode;
     } else {
         // the row named may be the tile's own, which the detach has replaced or removed: it goes back where it was
@@ -169,13 +149,13 @@ export function placeTile(hierarchy, id, where) {
         if (rowHeight) sourceNode.height = rowHeight;
         next.splice(at, 0, sourceNode);
     }
-
     // the row the tile left holds only choosers now: it goes, as a closed panel's would
     if (rowNode) {
         const at = next.indexOf(rowNode);
         if (at >= 0 && at < rowCount(next) && !hasTile(rowNode)) next.splice(at, 1);
     }
-    return same(next, hierarchy) ? null : next;
+    const done = sweepTrailing(normaliseLayout(next));
+    return same(done, hierarchy) ? null : done;
 }
 
 /** The arrangement of a layout as text (row heights and pane shares left out): equal text is one arrangement. */
@@ -283,6 +263,10 @@ export function viewVersion(hierarchy) {
     const wide = (node) => !!node && node.type === 'split' && ((node.children || []).length > 2 || node.children.some(wide));
     return (hierarchy || []).some(wide) ? 2 : 1;
 }
+
+/** A view stamped with the version its layout needs, its other keys as they were (`v` keeps its place). */
+// export-unused-ok: session-manager.js stamps the views it captures with it
+export const withViewVersion = (view) => Object.assign({ v: 1 }, view, { v: viewVersion(view.layout.hierarchy) });
 
 const isTile = (id) => (n) => !!n && n.type === 'tile' && n.id === id;
 

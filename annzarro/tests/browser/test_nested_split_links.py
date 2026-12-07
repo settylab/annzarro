@@ -243,10 +243,19 @@ def _build(page, case):
         _drag_row(page, -200)
         page.locator(f".tile[data-tile-id='{c}'] .tile-toggle-controls").first.click()
     elif case == "vertical-then-horizontal-right":
-        b = _split(page, a, "vertical", "cell-table")
+        # a stack with nothing beside it is rows: "Split top and bottom" on the only panel shows the bottom chooser, and the
+        # panel chosen there is the second row, which is then split side by side
+        page.locator(f".tile[data-tile-id='{a}'] .tile-split-v").first.click()
+        b = _choose(page, ".tile-container > .tile-selector", "cell-table")
         c = _split(page, b, "horizontal", "cell-plot")
-        _drag(page, a, 0, -80)
+        _drag_row(page, -80)
         _drag(page, c, -120, 0)
+    elif case == "same-direction-twice":
+        # three side by side panels are one split of three, whichever was split
+        b = _split(page, a, "horizontal", "cell-table")
+        c = _split(page, a, "horizontal", "cell-plot")
+        _drag(page, b, -60, 0)
+        _drag(page, c, 40, 0)
     elif case == "three-levels":
         b = _split(page, a, "horizontal", "cell-table")
         c = _split(page, b, "vertical", "cell-plot")
@@ -264,7 +273,7 @@ def _build(page, case):
     _settle(page)
 
 
-CASES = ["horizontal-then-vertical-left", "vertical-then-horizontal-right", "three-levels", "close-inside-nested"]
+CASES = ["horizontal-then-vertical-left", "vertical-then-horizontal-right", "three-levels", "close-inside-nested", "same-direction-twice"]
 
 
 @pytest.mark.parametrize("case", CASES)
@@ -279,7 +288,7 @@ def test_nested_layout_round_trips_through_a_share_link(server, browser, case):
         page.wait_for_selector(".panel-type-option[data-type='cell-plot']", timeout=30000)
         _build(page, case)
         built = page.evaluate(TREE_JS)
-        assert "split" in built[0]["content"], built
+        assert any(isinstance(r, dict) and isinstance(r["content"], dict) and "split" in r["content"] for r in built), built
         if case != "close-inside-nested":
             assert any(s != [50, 50] for s in page.evaluate(SIZES_JS)), "no pane was resized"
 

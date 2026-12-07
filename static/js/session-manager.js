@@ -16,6 +16,7 @@ import { errorFromResponse } from './utils/session-permissions.js';
 import { csrfFetch } from './utils/csrf.js';
 import { DatasetState } from './utils/dataset-state.js';
 import { storableSessionStyles, replaceSessionStyles, onSessionStyleChange, saveSessionStylesTo, cleanSessionStyles } from './utils/session-style.js';
+import { withViewVersion } from './utils/layout-tree.js';
 import { VIEW_SCHEMA_VERSION, panelSetToView, panelTypeFromTileId, remapPanelReferences, serializableConfig } from './utils/deeplink.js';
 import { referencedFields } from './utils/panel-references.js';
 import { storeRecord, storeName } from './utils/view-store.js';
@@ -218,17 +219,16 @@ const SessionManager = (function() {
     function captureView() {
         if (_detachedView) {
             // no data: the saved view, in the layout as it is now
-            const view = { ..._detachedView, v: VIEW_SCHEMA_VERSION, layout: PanelManager.saveLayout() };
+            const view = withViewVersion({ ..._detachedView, layout: PanelManager.saveLayout() });
             view.store = _detachedStore;
             const detachedStyles = storableSessionStyles();
             if (detachedStyles) view.sessionStyles = detachedStyles;
             return view;
         }
-        const view = {
-            v: VIEW_SCHEMA_VERSION,
+        const view = withViewVersion({
             constants: _constants(),
             layout: PanelManager.saveLayout()
-        };
+        });
         // The session's default plot style, so a link, a panel set and the autosave bring it along
         const styles = storableSessionStyles();
         if (styles) view.sessionStyles = styles;

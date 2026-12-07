@@ -11,7 +11,7 @@
 import { LayoutManager } from './layout-manager.js';
 import { SelectionTile } from './selection-tile.js';
 import { Config } from './config.js';
-import { VIEW_SCHEMA_VERSION, panelTypeFromTileId, collectTileIds, serializableConfig } from './utils/deeplink.js';
+import { panelTypeFromTileId, collectTileIds, serializableConfig } from './utils/deeplink.js';
 import { setControlsVisible, controlsElementOf } from './utils/controls-visibility.js';
 import { notifyEach } from './utils/notify-panels.js';
 import { askPolicy } from './utils/ask-policy.js';
@@ -27,6 +27,7 @@ import { referencesTo } from './utils/panel-references.js';
 import { isSafeId, layoutWithSafeIds } from './utils/escape-html.js';
 import { installPanelMove } from './ui/panel-move.js';
 import { applySizes } from './ui/layout-dom.js';
+import { savedLayout, viewVersion } from './utils/layout-tree.js';
 
 const PanelManager = (function() {
     // Private variables
@@ -555,8 +556,23 @@ const PanelManager = (function() {
         const parentContainer = tile.parentElement;
         if (!parentContainer) return;
         
-        // Use the LayoutManager to create the split
-        LayoutManager.createSplit(parentContainer, tile, direction);
+        // Use the LayoutManager to create the split; below the last row the place is the bottom chooser already
+        if (LayoutManager.createSplit(parentContainer, tile, direction).bottom) _revealBottomChooser();
+    }
+
+    /** Show the bottom chooser ("Create New Panel"): scroll it into view, pulse its outline once and focus its first button (else the chooser). */
+    function _revealBottomChooser() {
+        const chooser = _welcomeSelectionTile && _welcomeSelectionTile.tileSelector;
+        if (!chooser) return;
+        const calm = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        document.querySelectorAll('.tile-revealed').forEach(t => t.classList.remove('tile-revealed'));
+        clearTimeout(_revealTimer);
+        scrollTileIntoView(chooser, 'nearest');
+        chooser.classList.add('tile-revealed');
+        _revealTimer = setTimeout(() => chooser.classList.remove('tile-revealed'), calm ? 2000 : 1200);
+        const first = [...chooser.querySelectorAll('button, [tabindex]')].find(el => el.offsetParent !== null);
+        if (!first) chooser.tabIndex = -1;
+        (first || chooser).focus({ preventScroll: true });
     }
     
     
@@ -849,7 +865,7 @@ const PanelManager = (function() {
         });
 
         const layout = {
-            v: VIEW_SCHEMA_VERSION,
+            v: viewVersion(layoutHierarchy),
             hierarchy: layoutHierarchy,
             controlState: controlState,
             panelConfigs: panelConfigs
@@ -873,6 +889,7 @@ const PanelManager = (function() {
         if (!layout) return;
         // ids become part of element ids, attributes and selectors: a hand-written one is renamed
         layout = layoutWithSafeIds(layout);
+        if (Array.isArray(layout.hierarchy)) layout = { ...layout, hierarchy: savedLayout(layout.hierarchy) };
         
         console.log('Restoring layout:', layout);
         
@@ -1247,7 +1264,7 @@ const PanelManager = (function() {
                 let panel;
                 if (beside) {
                     const { secondPane } = LayoutManager.createSplit(beside.parentElement, beside, move.direction);
-                    panel = createPanel(type, config, secondPane);
+                    panel = secondPane ? createPanel(type, config, secondPane) : createPanelInLayout(type, config);
                 } else {
                     panel = createPanelInLayout(type, config);
                 }
@@ -1511,7 +1528,7 @@ const PanelManager = (function() {
             const anchor = nextTo ? document.querySelector(`.tile[data-tile-id="${CSS.escape(nextTo)}"]`) : null;
             if (anchor && anchor.parentElement) {
                 const split = LayoutManager.createSplit(anchor.parentElement, anchor, direction);
-                opened = createPanel(type, config, split.secondPane);
+                opened = split.secondPane ? createPanel(type, config, split.secondPane) : createPanelInLayout(type, config);
             } else {
                 opened = createPanelInLayout(type, config);
             }
@@ -1540,7 +1557,7 @@ const PanelManager = (function() {
         try {
             if (anchor && anchor.parentElement) {
                 const split = LayoutManager.createSplit(anchor.parentElement, anchor, direction);
-                return createPanel(type, config, split.secondPane);
+                return split.secondPane ? createPanel(type, config, split.secondPane) : createPanelInLayout(type, config);
             }
             return createPanelInLayout(type, config);
         } catch (error) {

@@ -92,13 +92,13 @@
 .panel-entry.memory-blocked { opacity: 1; cursor: default; }
 
 /* Go to: the panel's tile pulses once; with reduced motion the outline stands still for a moment */
-.tile.tile-revealed { outline: 2px solid var(--az-link-alt); outline-offset: 2px; animation: tile-reveal 1.2s ease-out 1; }
+.tile.tile-revealed, .tile-selector.tile-revealed { outline: 2px solid var(--az-link-alt); outline-offset: 2px; animation: tile-reveal 1.2s ease-out 1; }
 @keyframes tile-reveal {
     0%, 60% { outline-color: var(--az-link-alt); }
     100% { outline-color: transparent; }
 }
 @media (prefers-reduced-motion: reduce) {
-    .tile.tile-revealed { animation: none; }
+    .tile.tile-revealed, .tile-selector.tile-revealed { animation: none; }
 }
 
 .panel-group-head .btn:focus-visible, .panel-group-more:focus-visible { outline: 2px solid var(--az-focus-border); outline-offset: 1px; }

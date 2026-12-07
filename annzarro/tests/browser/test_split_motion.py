@@ -98,8 +98,10 @@ def run(browser, root, direction, reduced):
                            **page.evaluate(SIZES)}
 
         step("split", lambda: page.locator(f".tile[data-tile-id] .tile-split-{direction}").first.click())
-        step("choose", lambda: page.locator(
-            ".split-pane > .tile-selector .panel-type-option[data-type='cell-plot']").first.click(),
+        # side by side the chooser is in the new pane; "Split top and bottom" on the only (last) row shows the bottom chooser,
+        # which is the place below it: the panel chosen there is a new row
+        chooser = ".split-pane > .tile-selector" if direction == "h" else ".tile-container > .tile-selector"
+        step("choose", lambda: page.locator(f"{chooser} .panel-type-option[data-type='cell-plot']").first.click(),
             "() => document.querySelectorAll('.tile[data-tile-id] .js-plotly-plot').length >= 2")
         step("close", lambda: page.locator(".tile[data-tile-id] .tile-close").last.click())
         assert not errors, errors

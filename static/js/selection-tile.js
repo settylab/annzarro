@@ -440,7 +440,7 @@ export class SelectionTile {
           id: newId,
           title: this._newTitle(panelType)
         });
-        const parentPane = this.tileSelector.closest('.split-pane') || this.container;
+        const parentPane = this.tileSelector.parentElement || this.container;
         this.createPanel(panelType, config, parentPane);
         this.remove();
       }
@@ -555,7 +555,7 @@ export class SelectionTile {
           config
         );
       } else if (this.variant === "pane") {
-        const parentPane = this.tileSelector.closest('.split-pane') || this.container;
+        const parentPane = this.tileSelector.parentElement || this.container;
         this.createPanel(panelType, config, parentPane);
         this.remove();
       }
@@ -1266,7 +1266,7 @@ export class SelectionTile {
             );
           }
         } else if (this.variant === "pane") {
-          const parentPane = this.tileSelector.closest('.split-pane') || this.container;
+          const parentPane = this.tileSelector.parentElement || this.container;
           newPanel = this.createPanel(panelType, config, parentPane);
           this.remove();
         }

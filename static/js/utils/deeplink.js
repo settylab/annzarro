@@ -69,11 +69,11 @@
  *     { type: 'tile',     id: '<type>-<n>', controlsVisible?: bool, height?: px }
  *   | { type: 'selector' }
  *   | { type: 'split', direction: 'horizontal'|'vertical', height?: px,
- *       panes: [ {percentage, controlsVisible?}, {percentage, controlsVisible?} ],
- *       children: [ <node>, <node> ] }
+ *       panes: [ {percentage, controlsVisible?}, … ],  // one per child; the shares sum to 100
+ *       children: [ <node>, <node>, … ] }              // two or more (v: 2 when more than two)
  *
- *   `height` is read on top-level nodes only: the height of the panel row
- *   (its .panel-wrapper); missing, the default panel height.
+ *   `height` is read on top-level nodes only: the panel row's height; missing, the default. A split never nests in a split
+ *   of its own direction and a stacked split is never a row: loading (normalizeView) puts older layouts in that form.
  *
  *   A tile's panel TYPE is encoded in its id prefix (`cell-plot-1718…` → type
  *   `cell-plot`), matching how restoreLayout derives it — see panelTypeFromTileId.
@@ -84,9 +84,10 @@
 
 import { normalizeViewSubset } from './subset.js';
 import { remapReferences } from './panel-references.js';
+import { savedLayout } from './layout-tree.js';
 
-/** Current deep-link `view` schema version. Bump on a breaking change. */
-export const VIEW_SCHEMA_VERSION = 1;
+/** Current deep-link `view` schema version (what this build reads; a view is written 2 only with a split of three or more). */
+export const VIEW_SCHEMA_VERSION = 2;
 
 /**
  * Encode a `view` object to legacy, uncompressed base64url JSON (the original
@@ -386,10 +387,9 @@ export function normalizeView(view) {
     const subset = normalizeViewSubset(view.subset);
     if (subset !== undefined) out.subset = subset;
 
-    // Prefer the layout tree. Only surface it if it actually opens a panel;
-    // an empty/selector-only tree should fall through to the Welcome fallback.
+    // Prefer the layout tree (in normal form), if it opens a panel; an empty or chooser-only one falls through to the Welcome screen.
     if (view.layout && typeof view.layout === 'object' && layoutHasPanels(view.layout)) {
-        out.layout = view.layout;
+        out.layout = Array.isArray(view.layout.hierarchy) ? { ...view.layout, hierarchy: savedLayout(view.layout.hierarchy) } : view.layout;
     } else if (Array.isArray(view.panels)) {
         out.panels = view.panels;
     }
