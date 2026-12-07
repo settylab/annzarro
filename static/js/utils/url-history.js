@@ -383,17 +383,22 @@ export function unrecordedChange(live, recorded) {
  * write delay had run out, it was missing for a Back pressed in between, which left the page for the entry before it. It
  * is pushed at once instead; the write that follows the load takes it over (the policy is told the burst goes on), so
  * one link makes one entry.
+ * The view the address holds is unknown from the push until that write (the screen still shows the view before, and is
+ * only being changed to the link's): a Back in between is a step to the entry before, never the revert of a change that
+ * no entry holds.
  * @param {{path: string, view: Object, policy: Object, key: *, own: Function}} link - path: the dataset as its address names
  *   it ('' writes nothing); own: runs a history write as the page's own (utils/own-navigation.js)
- * @returns {Promise<number|null>} the index of the entry pushed, or null when there was nothing to push
+ * @param {[number, string|null]} held - the history index on screen, and the key of the view the address holds
+ * @returns {Promise<[number, string|null]>} the same pair after the push: the new index, and no view held; unchanged when
+ *   there was nothing to push
  */
-export async function pushLinkEntry({ path, view, policy, key, own }) {
-    if (!path) return null;
+export async function pushLinkEntry({ path, view, policy, key, own }, held) {
+    if (!path) return held;
     const hasPanels = !!(view && view.layout && Object.keys(view.layout.panelConfigs || {}).length);
     const next = syncedLocation(window.location.href, path, hasPanels ? await encodeViewPayload(view) : null);
-    if (!next) return null;
+    if (!next) return held;
     const index = ((history.state && history.state.azIdx) || 0) + 1;
     own(() => history.pushState({ ...(history.state || {}), azIdx: index }, '', next));
     policy.written({ now: Date.now(), path, key, capped: true });
-    return index;
+    return [index, null];
 }
