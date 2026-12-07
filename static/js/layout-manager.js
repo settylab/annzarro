@@ -9,13 +9,11 @@
  * 4. The bottom always has a selection tile for adding new panels
  */
 import * as LayoutMotion from './utils/layout-motion.js';
+import * as LayoutDom from './ui/layout-dom.js';
 
 const LayoutManager = (function() {
     // Constants
-    const MIN_PANE_SIZE_PERCENT = 10;
     const DEFAULT_SPLIT_RATIO = 50;
-    const DEFAULT_PANEL_HEIGHT = 1000; // Default panel height in pixels
-    const MIN_PANEL_HEIGHT = 100; // Minimum panel height in pixels
     
     // Private variables
     let _addTileCallback = null;
@@ -27,369 +25,23 @@ const LayoutManager = (function() {
     function init(addTileCallback) {
         _addTileCallback = addTileCallback;
         
-        // Setup the necessary event listeners
-        window.addEventListener('resize', _onWindowResize);
+        // one listener for every split handle (ui/layout-dom.js)
+        LayoutDom.installSplitDrag(document);
         
         console.log('Layout Manager initialized');
     }
     
-    /**
-     * Handle window resize events
-     * @private
-     */
-    function _onWindowResize() {
-        // Force all split containers to recalculate dimensions
-        document.querySelectorAll('.split-container').forEach(container => {
-            _refreshSplitContainer(container);
-        });
-    }
-    
-    /**
-     * Refresh a split container's dimensions after size changes
-     * @param {HTMLElement} container - The split container to refresh
-     * @private
-     */
-    function _refreshSplitContainer(container) {
-        const panes = childPanes(container);
-        if (panes.length !== 2) return;
-        
-        const direction = container.dataset.splitDirection;
-        const isHorizontal = direction === 'horizontal';
-        
-        // Get percentages from data attributes
-        const pane1 = panes[0];
-        const pane2 = panes[1];
-        
-        const pane1Percent = parseFloat(pane1.dataset.flexPercentage || '50');
-        const pane2Percent = parseFloat(pane2.dataset.flexPercentage || '50');
-        
-        // Apply correct flex and dimensions
-        pane1.style.flex = `${pane1Percent}`;
-        pane2.style.flex = `${pane2Percent}`;
-    }
-    
-    /**
-     * The two panes of a split container: its own children, not every pane
-     * below it. querySelectorAll('.split-pane') also returns the panes of a
-     * split nested inside one of them, so a split holding another split had
-     * four "panes", failed the two-pane check and was saved with no children:
-     * a share link or panel set made from it opened an empty layout.
-     * @param {HTMLElement} container - A .split-container
-     * @returns {HTMLElement[]} - Its direct .split-pane children, in order
-     */
-    function childPanes(container) {
-        return [...container.children].filter(c => c.classList.contains('split-pane'));
+    /** The panes of a split container: its own children, not every pane below it (ui/layout-dom.js). */
+    const childPanes = LayoutDom.childPanes;
+
+    /** The saved form of a row, a tile, a chooser or a split container (ui/layout-dom.js). */
+    const buildLayoutHierarchy = LayoutDom.buildHierarchy;
+
+    /** Make the page show a layout: panels already on it are moved in, `createTileElement(id)` builds the others. */
+    function reconcileLayout(container, hierarchy, createTileElement) {
+        return LayoutDom.reconcile(container, hierarchy, { makeTile: createTileElement, makeChooser: _addTileCallback || (() => {}) });
     }
 
-    /**
-     * Recursively builds a hierarchy tree of the layout
-     * @param {HTMLElement} element - The current element to process (container or tile)
-     * @returns {Object} - A layout node representing this element and its children
-     */
-    function buildLayoutHierarchy(element) {
-        // A panel made from a selection tile (the welcome screen's "Cell Plot",
-        // or a pane's chooser) sits in a sized .panel-wrapper. This walk did not
-        // know that element, so the panel was left out and a share link or panel
-        // set made right after held only {type: 'selector'}: the opened link
-        // showed the welcome screen.
-        if (element.classList.contains('panel-wrapper') || (element.dataset && element.dataset.panelWrapper === 'true')) {
-            // its content: the panel's tile, or the split it was turned into
-            const child = [...element.children].find(c =>
-                c.classList.contains('split-container') || c.classList.contains('tile'));
-            const node = child ? buildLayoutHierarchy(child) : null;
-            // and its height, set by DEFAULT_PANEL_HEIGHT or its handle, so a
-            // restore gives the panel the same room (the CSS cap still applies)
-            const height = parseFloat(element.style.getPropertyValue('--panel-height'));
-            if (node && height > 0) node.height = Math.round(height);
-            return node;
-        }
-
-        // Base case: element is a tile
-        if (element.classList.contains('tile')) {
-            const id = element.dataset.tileId;
-            return {
-                type: 'tile',
-                id: id,
-                controlsVisible: element.querySelector('.plot-controls')?.style.display !== 'none'
-            };
-        }
-        
-        // Base case: element is a tile selector
-        if (element.classList.contains('tile-selector')) {
-            return {
-                type: 'selector'
-            };
-        }
-        
-        // Handle split container
-        if (element.classList.contains('split-container')) {
-            const direction = element.dataset.splitDirection || 'horizontal';
-            const panes = childPanes(element);
-            
-            // Default hierarchy object for split container
-            const splitContainer = {
-                type: 'split',
-                direction: direction,
-                children: []
-            };
-            
-            // Process each pane in the split
-            if (panes.length === 2) {
-                const pane1 = panes[0];
-                const pane2 = panes[1];
-                
-                // Get flex percentages
-                const pane1Percentage = parseFloat(pane1.dataset.flexPercentage || '50');
-                const pane2Percentage = parseFloat(pane2.dataset.flexPercentage || '50');
-                
-                // Add pane info to the container. A pane's controlsVisible
-                // is read from the DOM as a tile's is: its data attribute was
-                // set only by some paths (a drag), so the same layout saved
-                // after a link and after a panel set differed in it.
-                const paneControls = (pane) => pane.querySelector('.plot-controls')?.style.display !== 'none';
-                splitContainer.panes = [
-                    {
-                        percentage: pane1Percentage,
-                        controlsVisible: paneControls(pane1)
-                    },
-                    {
-                        percentage: pane2Percentage,
-                        controlsVisible: paneControls(pane2)
-                    }
-                ];
-                
-                // Process children of each pane
-                // Pane 1 children
-                const pane1Children = pane1.children;
-                if (pane1Children.length > 0) {
-                    const pane1Child = pane1Children[0]; // Typically a tile or nested split
-                    splitContainer.children.push(buildLayoutHierarchy(pane1Child));
-                }
-                
-                // Pane 2 children
-                const pane2Children = pane2.children;
-                if (pane2Children.length > 0) {
-                    const pane2Child = pane2Children[0]; // Typically a tile or nested split
-                    splitContainer.children.push(buildLayoutHierarchy(pane2Child));
-                }
-            }
-            
-            return splitContainer;
-        }
-        
-        // If not a recognized element, return null
-        return null;
-    }
-    
-    /**
-     * Recursively constructs DOM from layout hierarchy
-     * @param {Object} node - The layout node to process
-     * @param {HTMLElement} parentElement - The parent element to add to
-     * @param {Function} createTileElement - Function to create a tile element
-     * @param {Function} createPanelInstance - Function to create a panel instance
-     * @returns {HTMLElement} - The constructed DOM element
-     */
-    function rebuildLayoutFromHierarchy(node, parentElement, createTileElement, createPanelInstance) {
-        if (!node) return null;
-        
-        if (node.type === 'tile') {
-            // Create tile element
-            const tileElement = createTileElement(node.id);
-            
-            // Add the tile to the parent
-            parentElement.appendChild(tileElement);
-            
-            // Create panel instance using passed callback
-            createPanelInstance(node.id, tileElement);
-            
-            // Set control visibility if specified
-            if ('controlsVisible' in node) {
-                const contentContainer = tileElement.querySelector('.tile-content');
-                const plotControls = contentContainer?.querySelector('.plot-controls');
-                
-                if (plotControls) {
-                    plotControls.style.display = node.controlsVisible ? 'flex' : 'none';
-                }
-            }
-            
-            return tileElement;
-        } else if (node.type === 'selector') {
-            // Create a selection tile (empty tile for adding new panels)
-            if (_addTileCallback) {
-                const selectorElement = _addTileCallback(parentElement);
-                // Mark it as a selection tile that should not be closable
-                if (selectorElement && selectorElement.classList.contains('tile-selector')) {
-                    selectorElement.dataset.isBottomSelector = 'true';
-                }
-            }
-            return parentElement.lastChild;
-        } else if (node.type === 'split') {
-            // Create a split container
-            const splitContainer = document.createElement('div');
-            
-            // Set the right direction
-            if (node.direction === 'vertical') {
-                splitContainer.className = 'split-container split-vertical';
-                splitContainer.style.flexDirection = 'column';
-            } else {
-                splitContainer.className = 'split-container split-horizontal';
-                splitContainer.style.flexDirection = 'row';
-            }
-            
-            splitContainer.dataset.splitDirection = node.direction;
-            
-            // Create the panes and handle
-            const firstPane = document.createElement('div');
-            firstPane.className = 'split-pane';
-            
-            const handle = document.createElement('div');
-            handle.className = `split-handle ${node.direction === 'vertical' ? 'horizontal' : 'vertical'}`;
-            
-            const secondPane = document.createElement('div');
-            secondPane.className = 'split-pane';
-            
-            // Set flex percentages if available
-            if (node.panes && node.panes.length === 2) {
-                const pane1Percentage = node.panes[0].percentage || 50;
-                const pane2Percentage = node.panes[1].percentage || 50;
-                
-                // Set flex to control the relative sizes
-                firstPane.style.flex = `${pane1Percentage}`;
-                firstPane.dataset.flexPercentage = pane1Percentage;
-                
-                secondPane.style.flex = `${pane2Percentage}`;
-                secondPane.dataset.flexPercentage = pane2Percentage;
-                
-                // Set control visibility state
-                if (Object.prototype.hasOwnProperty.call(node.panes[0], 'controlsVisible')) {
-                    firstPane.dataset.controlsVisible = node.panes[0].controlsVisible;
-                }
-                
-                if (Object.prototype.hasOwnProperty.call(node.panes[1], 'controlsVisible')) {
-                    secondPane.dataset.controlsVisible = node.panes[1].controlsVisible;
-                }
-            } else {
-                // Default equal split
-                firstPane.style.flex = '1';
-                firstPane.dataset.flexPercentage = '50';
-                secondPane.style.flex = '1';
-                secondPane.dataset.flexPercentage = '50';
-            }
-            
-            // Assemble the split container
-            splitContainer.appendChild(firstPane);
-            splitContainer.appendChild(handle);
-            splitContainer.appendChild(secondPane);
-            
-            // Add the split container to the parent
-            parentElement.appendChild(splitContainer);
-            
-            // Recursively build children if they exist
-            if (node.children && node.children.length > 0) {
-                if (node.children[0]) {
-                    rebuildLayoutFromHierarchy(node.children[0], firstPane, createTileElement, createPanelInstance);
-                }
-                
-                if (node.children.length > 1 && node.children[1]) {
-                    rebuildLayoutFromHierarchy(node.children[1], secondPane, createTileElement, createPanelInstance);
-                }
-            }
-            
-            return splitContainer;
-        }
-        
-        return null;
-    }
-    
-    /**
-     * Setup resize functionality for a split handle
-     * @param {HTMLElement} handle - The resize handle element
-     * @param {HTMLElement} firstPane - First pane element
-     * @param {HTMLElement} secondPane - Second pane element
-     * @param {string} direction - Split direction ('horizontal' or 'vertical')
-     */
-    function setupResizableHandle(handle, firstPane, secondPane, direction) {
-        let startPosition = 0;
-        let startTotalSize = 0;
-        let startFirstPercentage = 0;
-        
-        const onMouseDown = (e) => {
-            e.preventDefault();
-            
-            // Store the starting position
-            startPosition = direction === 'horizontal' ? e.clientX : e.clientY;
-            
-            // Get the parent container's total size
-            const parentContainer = firstPane.parentElement;
-            startTotalSize = direction === 'horizontal' ? 
-                parentContainer.offsetWidth : parentContainer.offsetHeight;
-            
-            // Calculate the first pane's percentage
-            const firstPaneSize = direction === 'horizontal' ? 
-                firstPane.offsetWidth : firstPane.offsetHeight;
-            startFirstPercentage = (firstPaneSize / startTotalSize) * 100;
-            
-            // Add event listeners for dragging
-            document.addEventListener('mousemove', onMouseMove);
-            document.addEventListener('mouseup', onMouseUp);
-            
-            // Add dragging class
-            handle.classList.add('dragging');
-        };
-        
-        const onMouseMove = (e) => {
-            e.preventDefault();
-            
-            // Calculate the new position
-            const currentPosition = direction === 'horizontal' ? e.clientX : e.clientY;
-            const delta = currentPosition - startPosition;
-            
-            // Calculate the delta as a percentage of total size
-            const deltaPercentage = (delta / startTotalSize) * 100;
-            
-            // Calculate new percentages
-            const newFirstPercentage = startFirstPercentage + deltaPercentage;
-            const newSecondPercentage = 100 - newFirstPercentage;
-            
-            // Apply new percentages if they're valid (min 10%)
-            if (newFirstPercentage > MIN_PANE_SIZE_PERCENT && newSecondPercentage > MIN_PANE_SIZE_PERCENT) {
-                // Update flex values for both panes
-                firstPane.style.flex = `${newFirstPercentage}`;
-                secondPane.style.flex = `${newSecondPercentage}`;
-                
-                // Store the percentages as data attributes for restoration
-                firstPane.dataset.flexPercentage = newFirstPercentage;
-                secondPane.dataset.flexPercentage = newSecondPercentage;
-                
-                // Store the control panel state when resizing
-                const firstPaneControls = firstPane.querySelector('.plot-controls');
-                const secondPaneControls = secondPane.querySelector('.plot-controls');
-                
-                if (firstPaneControls) {
-                    const isVisible = firstPaneControls.style.display !== 'none';
-                    firstPane.dataset.controlsVisible = isVisible;
-                }
-                
-                if (secondPaneControls) {
-                    const isVisible = secondPaneControls.style.display !== 'none';
-                    secondPane.dataset.controlsVisible = isVisible;
-                }
-            }
-        };
-        
-        const onMouseUp = () => {
-            // Remove event listeners
-            document.removeEventListener('mousemove', onMouseMove);
-            document.removeEventListener('mouseup', onMouseUp);
-            
-            // Remove dragging class
-            handle.classList.remove('dragging');
-        };
-        
-        // Set up the handle for dragging
-        handle.addEventListener('mousedown', onMouseDown);
-    }
-    
     /**
      * Creates a new split in the container
      * @param {HTMLElement} container - The container to split
@@ -451,9 +103,6 @@ const LayoutManager = (function() {
         splitContainer.appendChild(handle);
         splitContainer.appendChild(secondPane);
         
-        // Set up the resize handle
-        setupResizableHandle(handle, firstPane, secondPane, direction);
-        
         // If splitting a panel inside a wrapper, mark the split container as part of the wrapper
         if (isInsidePanelWrapper) {
             // Find the wrapper
@@ -475,59 +124,6 @@ const LayoutManager = (function() {
             secondPane,
             handle
         };
-    }
-    
-    /**
-     * Setup height resize functionality for a panel handle
-     * @param {HTMLElement} handle - The resize handle element
-     * @param {HTMLElement} panelElement - The panel element to resize
-     */
-    function setupPanelHeightHandle(handle, panelElement) {
-        let startY = 0;
-        let startHeight = 0;
-        
-        const onMouseDown = (e) => {
-            e.preventDefault();
-            
-            // Store the starting position and height
-            startY = e.clientY;
-            startHeight = panelElement.offsetHeight;
-            
-            // Add event listeners for dragging
-            document.addEventListener('mousemove', onMouseMove);
-            document.addEventListener('mouseup', onMouseUp);
-            
-            // Add dragging class
-            handle.classList.add('dragging');
-        };
-        
-        const onMouseMove = (e) => {
-            e.preventDefault();
-            
-            // Calculate the new position
-            const currentY = e.clientY;
-            const delta = currentY - startY;
-            
-            // Calculate new height
-            const newHeight = startHeight + delta;
-            
-            // Apply new height if it's valid (minimum height)
-            if (newHeight >= MIN_PANEL_HEIGHT) {
-                panelElement.style.setProperty('--panel-height', `${newHeight}px`);
-            }
-        };
-        
-        const onMouseUp = () => {
-            // Remove event listeners
-            document.removeEventListener('mousemove', onMouseMove);
-            document.removeEventListener('mouseup', onMouseUp);
-            
-            // Remove dragging class
-            handle.classList.remove('dragging');
-        };
-        
-        // Set up the handle for dragging
-        handle.addEventListener('mousedown', onMouseDown);
     }
     
     /**
@@ -674,55 +270,7 @@ const LayoutManager = (function() {
         }
     }
     
-    /**
-     * A sized .panel-wrapper with its height handle under it: what holds every
-     * panel made from the bottom chooser. restoreLayout puts each top-level
-     * node in one too. Without it the restored tiles sat bare in the flex
-     * column and shrank together with the bottom chooser, so a plot drawn
-     * into that space ran under the chooser and clicks on it hit the chooser.
-     * @param {HTMLElement} container - The tile container
-     * @param {HTMLElement|null} before - Insert before this element; null appends
-     * @param {number} [height] - Height in px; DEFAULT_PANEL_HEIGHT when missing
-     * @returns {HTMLElement} - The wrapper, empty
-     */
-    /**
-     * The height a panel without a saved one starts at: the tile container's
-     * visible height, between the wrapper's CSS minimum (360 px) and
-     * DEFAULT_PANEL_HEIGHT; the default when the container has no layout yet.
-     * @param {HTMLElement} container - The tile container
-     * @returns {number} px
-     */
-    function initialPanelHeight(container) {
-        const room = container ? container.clientHeight : 0;
-        if (!(room > 0)) return DEFAULT_PANEL_HEIGHT;
-        return Math.max(360, Math.min(DEFAULT_PANEL_HEIGHT, room));
-    }
-
-    function createPanelWrapper(container, before, height) {
-        const panelWrapper = document.createElement('div');
-        panelWrapper.className = 'panel-wrapper';
-        // A saved or dragged height is kept as is, with no cap; the page
-        // scrolls to the bottom chooser. A panel without one (new, or from a
-        // link or layout that records none) starts as tall as the window
-        // shows, at most DEFAULT_PANEL_HEIGHT: at 1000 px fixed it ran past a
-        // window under about 1110 px, and the plot's x axis opened below the
-        // fold (v0.3.0). The chooser is a scroll away.
-        panelWrapper.style.setProperty('--panel-height', `${height > 0 ? height : initialPanelHeight(container)}px`);
-        panelWrapper.dataset.panelWrapper = 'true';
-
-        // A horizontal handle that resizes the wrapper's height
-        const handle = document.createElement('div');
-        handle.className = 'split-handle horizontal';
-        handle.dataset.panelHandle = 'true';
-        // Explicitly mark this as a panel height handle, not a split handle
-        handle.dataset.isPanelHeightHandle = 'true';
-
-        container.insertBefore(panelWrapper, before);
-        container.insertBefore(handle, before);
-        setupPanelHeightHandle(handle, panelWrapper);
-        panelWrapper.dataset.resizeHandle = true;
-        return panelWrapper;
-    }
+    const createPanelWrapper = LayoutDom.panelWrapper;
 
     /**
      * Creates a panel with a simple horizontal resizer, keeping the welcome tile
@@ -803,8 +351,7 @@ const LayoutManager = (function() {
         init,
         buildLayoutHierarchy,
         childPanes,
-        rebuildLayoutFromHierarchy,
-        setupResizableHandle,
+        reconcileLayout,
         createSplit,
         closePanel,
         createPanelWrapper,

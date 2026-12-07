@@ -17,7 +17,7 @@ import { zoneAt, allZones, nextZone, describeZone } from '../utils/drop-zones.js
 import { placeTile, arrangementKey } from '../utils/layout-tree.js';
 import { installPanelTarget } from '../utils/panel-target.js';
 import { createDropPreview, announce } from './drop-preview.js';
-import { describeLayout, placeTileInDom, useLayoutManager } from './tile-place.js';
+import { describeLayout, placeTileInDom } from './tile-place.js';
 import { installTileMoreMenu } from './tile-more-menu.js';
 
 const MOUSE_THRESHOLD = 6;      // px before a press on the grip is a drag
@@ -34,12 +34,10 @@ const titleOf = (tile) => { const t = tile.querySelector('.tile-title'); return 
 /**
  * @param {Object} deps
  * @param {HTMLElement} deps.container - the tile container (the scroller)
- * @param {Object} deps.layoutManager - LayoutManager (splits, rows, handles)
  * @param {function(string): boolean} deps.reveal - scroll a panel into view and pulse it (PanelManager.revealPanel)
  * @returns {{move: function(string, Object): boolean, cancel: function(): void, active: function(): boolean}}
  */
-export function installPanelMove({ container, reveal, layoutManager }) {
-    useLayoutManager(layoutManager);
+export function installPanelMove({ container, reveal }) {
     installTileMoreMenu();
     const targetTile = installPanelTarget();
     let press = null;        // a press on the grip or the header that may become a drag: {tile, grip, x, y, id, threshold}

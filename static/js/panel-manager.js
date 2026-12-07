@@ -26,6 +26,7 @@ import { attachCloseMenu } from './ui/close-menu.js';
 import { referencesTo } from './utils/panel-references.js';
 import { isSafeId, layoutWithSafeIds } from './utils/escape-html.js';
 import { installPanelMove } from './ui/panel-move.js';
+import { applySizes } from './ui/layout-dom.js';
 
 const PanelManager = (function() {
     // Private variables
@@ -59,7 +60,7 @@ const PanelManager = (function() {
             return;
         }
         
-        installPanelMove({ container: _container, reveal: revealPanel, layoutManager: LayoutManager });   // delegated: outlives layout restores
+        installPanelMove({ container: _container, reveal: revealPanel });   // delegated: outlives layout restores
         
         // Set up event listener for tableFiltered events to update relevant plots
         document.addEventListener('tableFiltered', (event) => {
@@ -913,33 +914,10 @@ const PanelManager = (function() {
             // on exactly which tiles a hierarchy opens.
             collectTileIds(layout.hierarchy).forEach(id => panelIdsInLayout.add(id));
             
-            // First pass: Build the DOM layout structure without initializing panels.
-            // Each top-level node goes in a sized .panel-wrapper with its height
-            // handle, as the bottom chooser makes it. Rebuilt bare into the flex
-            // column, the tiles shrank together with the chooser, and a plot
-            // drawn into that space ran under it. `height` (px) is what the
-            // wrapper had; older layouts without it get the default height.
-            // A top-level selector node is the bottom chooser itself: rebuilt
-            // through the layout callback it became a pane chooser that fills
-            // the container. It is skipped here and the welcome-variant chooser
-            // is appended below; selectors nested in split panes stay pane
-            // choosers.
+            // First pass: the DOM layout without the panels (ui/layout-dom.js reconcile): each top-level node in a sized
+            // .panel-wrapper with its height handle. The top-level choosers are the bottom chooser, appended below.
             const topLevel = layout.hierarchy.filter(node => node && node.type !== 'selector');
-            topLevel.forEach(node => {
-                const wrapper = LayoutManager.createPanelWrapper(_container, null, node.height);
-                const built = LayoutManager.rebuildLayoutFromHierarchy(
-                    node,
-                    wrapper,
-                    // Callback to create a tile element
-                    (id) => _createTileElement(id),
-                    // Empty callback - we'll initialize panels in second pass
-                    () => {}
-                );
-                if (node.type === 'tile' && built) {
-                    built.style.width = '100%';
-                    wrapper.dataset.wrapperId = node.id;
-                }
-            });
+            LayoutManager.reconcileLayout(_container, topLevel, (id) => _createTileElement(id));
 
             // Every restored layout ends with exactly one bottom chooser, whether
             // or not the hierarchy listed it: a hand-written link or an older
@@ -971,18 +949,6 @@ const PanelManager = (function() {
             // of a plot filtered by a closed table (second pass) offers "Open table" through it
             updateSourcePanelSelection();
 
-            // Set up all the handle resizing
-            document.querySelectorAll('.split-handle').forEach(handle => {
-                const container = handle.parentElement;
-                // its own two panes; a nested split's would make it four
-                const panes = LayoutManager.childPanes(container);
-                
-                if (panes.length === 2) {
-                    const direction = container.dataset.splitDirection;
-                    LayoutManager.setupResizableHandle(handle, panes[0], panes[1], direction);
-                }
-            });
-            
             // Second pass: Initialize all panels in the layout
             const initializationPromises = [];
             
@@ -1241,41 +1207,6 @@ const PanelManager = (function() {
         return true;
     }
 
-    /** Pane shares and row heights of a layout, set on the open tiles: shares ease, rows follow the layout motion. */
-    function _applySizes(hierarchy) {
-        const nodes = (hierarchy || []).filter(n => n && n.type !== 'selector');
-        const splits = [];
-        const walk = (node) => {
-            if (node && node.type === 'split') {
-                splits.push(node);
-                (node.children || []).forEach(walk);
-            }
-        };
-        nodes.forEach(walk);
-        const containers = [...(_container || document).querySelectorAll('.split-container')];
-        const changes = [];
-        if (containers.length === splits.length) {
-            containers.forEach((container, i) => {
-                const panes = LayoutManager.childPanes(container);
-                const shares = splits[i].panes || [];
-                if (panes.length !== 2 || shares.length !== 2) return;
-                panes.forEach((pane, k) => {
-                    const share = shares[k].percentage || 50;
-                    pane.dataset.flexPercentage = share;
-                    changes.push([pane, share]);
-                });
-            });
-        }
-        const rows = [...document.querySelectorAll('.tile-container > .panel-wrapper')];
-        if (rows.length === nodes.length) {
-            LayoutMotion.capture();
-            rows.forEach((row, i) => {
-                if (nodes[i].height > 0) row.style.setProperty('--panel-height', `${nodes[i].height}px`);
-            });
-        }
-        LayoutMotion.flex(changes);
-    }
-
     /**
      * Show one layout move (utils/url-history.js layoutStep) the way the app
      * makes it by hand: a closed panel through closePanel, an opened one into a
@@ -1324,7 +1255,7 @@ const PanelManager = (function() {
                 opened.push(panel);
             }
         }
-        _applySizes(layout.hierarchy);
+        applySizes(_container || document, layout.hierarchy);
         await LayoutMotion.whenIdle();
         await Promise.all(opened.map(panel => panel.initDone));
         updateSourcePanelSelection();

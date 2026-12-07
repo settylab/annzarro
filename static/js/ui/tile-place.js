@@ -12,11 +12,7 @@
  * utils/layout-tree.js placeTile computes; tests hold the two together.
  */
 
-// The layout manager is handed in (installPanelMove): a ui module does not import a root module.
-let LayoutManager = null;
-
-/** Give this module the layout manager it builds splits and rows with. */
-export function useLayoutManager(manager) { LayoutManager = manager; }
+import { childPanes, describe, moveNode, panelWrapper } from './layout-dom.js';
 import * as LayoutMotion from '../utils/layout-motion.js';
 
 const HANDLE = '.split-handle[data-panel-handle="true"]';
@@ -27,61 +23,8 @@ function bottomChooser(container) {
     return container.querySelector(`:scope > ${BOTTOM}`);
 }
 
-const contentOf = (wrapper) => [...wrapper.children].find((c) =>
-    c.classList.contains('split-container') || c.classList.contains('tile') || c.classList.contains('tile-selector'));
-
-/**
- * The layout as the saved form has it, and the pane choosers with their paths.
- * @param {HTMLElement} container - the tile container
- * @returns {{hierarchy: Object[], choosers: {path: number[], el: HTMLElement}[], rows: HTMLElement[]}}
- *   rows: the element of each row node, by its index in the hierarchy
- */
-export function describeLayout(container) {
-    const hierarchy = [];
-    const choosers = [];
-    const rows = [];
-    const walk = (el, path) => {
-        if (!el) return;
-        if (el.classList.contains('tile-selector')) { choosers.push({ path, el }); return; }
-        if (!el.classList.contains('split-container')) return;
-        LayoutManager.childPanes(el).forEach((pane, i) => walk(pane.children[0], path.concat(i)));
-    };
-    for (const child of container.children) {
-        const node = LayoutManager.buildLayoutHierarchy(child);
-        if (!node) continue;
-        const path = [hierarchy.length];
-        hierarchy.push(node);
-        if (child.classList.contains('panel-wrapper')) { rows.push(child); walk(contentOf(child), path); }
-        else rows.push(child);
-    }
-    return { hierarchy, choosers, rows };
-}
-
-/** A scroll offset or the focus, kept across an insertBefore (a removal resets both). */
-function snapshot(node) {
-    const scrolls = [];
-    for (const el of [node, ...node.querySelectorAll('*')]) {
-        if (el.scrollTop || el.scrollLeft) scrolls.push([el, el.scrollTop, el.scrollLeft]);
-    }
-    const active = document.activeElement;
-    return { scrolls, focus: active && node.contains(active) ? active : null };
-}
-
-function restore({ scrolls, focus }) {
-    for (const [el, top, left] of scrolls) { el.scrollTop = top; el.scrollLeft = left; }
-    if (focus && document.contains(focus) && document.activeElement !== focus) focus.focus({ preventScroll: true });
-}
-
-/** Move a node to a parent before a reference node (null: at the end), keeping what a removal would lose. */
-function moveNode(node, parent, ref = null) {
-    if (node === ref || (node.parentElement === parent && node.nextSibling === ref)) return;
-    if (typeof parent.moveBefore === 'function') {
-        try { parent.moveBefore(node, ref); return; } catch { /* not movable here: insert it */ }
-    }
-    const saved = snapshot(node);
-    parent.insertBefore(node, ref);
-    restore(saved);
-}
+/** The page's layout as a working tree (ui/layout-dom.js describe). */
+export const describeLayout = describe;
 
 /** A split of two panes with its handle, in the DOM and not yet in the layout: what createSplit makes, with no chooser. */
 function makeSplit(direction) {
@@ -107,7 +50,6 @@ function splitHandle(direction, first, second) {
     const handle = document.createElement('div');
     handle.className = `split-handle ${direction === 'vertical' ? 'horizontal' : 'vertical'}`;
     handle.dataset.isSplitHandle = 'true';
-    LayoutManager.setupResizableHandle(handle, first, second, direction);
     return handle;
 }
 
@@ -135,7 +77,7 @@ function swapSiblings(split, tilePane, targetPane, side) {
 function collapsePane(pane) {
     const split = pane.parentElement;
     if (!split || !split.classList.contains('split-container')) return;
-    const other = LayoutManager.childPanes(split).find((p) => p !== pane);
+    const other = childPanes(split).find((p) => p !== pane);
     const parent = split.parentElement;
     const content = other ? [...other.children] : [];
     LayoutMotion.capture({ widen: split.dataset.splitDirection === 'vertical' ? null : content[0] || null });
@@ -190,7 +132,7 @@ export function placeTileInDom(container, tile, place, layout) {
         chooser.el.remove();
     } else if (place.row !== undefined) {
         const before = ((layout && layout.rows) || [])[place.row] || bottomChooser(container);
-        const wrapper = LayoutManager.createPanelWrapper(container, before, rowHeight > 0 ? rowHeight : undefined);
+        const wrapper = panelWrapper(container, before, rowHeight > 0 ? rowHeight : undefined);
         wrapper.dataset.wrapperId = tile.dataset.tileId;
         moveNode(tile, wrapper);
     } else {
