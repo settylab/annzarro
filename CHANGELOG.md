@@ -8,6 +8,9 @@ with the release after it. Older releases are listed on
 
 ## Unreleased
 
+### Changed
+- **Color range sliders are finer at the ends.** The Min and Max sliders of the Cell Plot and Gene Plot, and the Color, Size and Height sliders of the Values pop-overs, still move over percentiles of the values, now slowly near both ends and faster through the middle: the first and last tenth of a slider cover the outermost 2% of the points (10% before). A value set with a slider is rounded to a ten-thousandth of the slider's range, with more digits near the ends where neighboring positions would show the same number, and the box shows it exactly (the Cell Plot's Min and Max boxes showed three digits of a longer number). A thumb you moved stays where you put it when the plot redraws. Typed values, saved sessions and links are unchanged; only where a thumb stands on its track differs.
+
 ## 0.8.4 (2026-12-07)
 
 ### Added

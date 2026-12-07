@@ -26,11 +26,17 @@ Numerical colour controls of the fold-change panel.
 2. **Min**: slider and number box for the value drawn in the first colour of the map.
 3. **Max**: the same for the last colour.
 
-   The sliders move over **percentiles** of the coloured values, not over the value range: the
-   middle of a slider is the median. For a skewed gene, where the 99th percentile may be 30 and
-   the maximum 725, the useful values then fill the slider instead of its first 4%. A value
-   repeated by many points (the zeros of a sparse gene) holds at most 2% of a slider. With
-   **Center at 0** both sliders move over percentiles of the absolute values, Min mirroring Max.
+   The sliders move over **percentiles** of the coloured values, not over the value range, and
+   they move more slowly towards both ends: the middle of a slider is the median, the first and
+   last tenth of a slider each cover the outermost 2% of the points, and the first and last
+   quarter the outermost 12.5%. So a limit near the lowest or highest values can be set finely.
+   For a skewed gene, where the 99th percentile may be 30 and the maximum 725, the useful values
+   still fill the slider instead of its first 4%. A value repeated by many points (the zeros of
+   a sparse gene) holds at most 2% of a slider. With **Center at 0** both sliders move over
+   percentiles of the absolute values in the same way, Min mirroring Max. A value set with a
+   slider is rounded to a ten-thousandth of the slider's range (finer near the ends, where
+   neighbouring positions would otherwise show the same number), and the box shows exactly that
+   number.
    The number boxes and the saved settings keep values, not percentiles; a typed value outside
    the data puts the slider at its end. A column with a single value has nothing to slide over:
    its sliders are disabled, the boxes still work.
