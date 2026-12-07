@@ -755,6 +755,7 @@ const App = (function() {
         // a new action: the view this makes is a history entry of its own, not a change of the one before
         _actionKey = `open-link-${++_actionSeq}`;
         _actionAt = Date.now();
+        await _pushLinkEntry(located, plan.view);
         const applied = await _applyView({ datasetPath, view: plan.view }, { located, closedPanels: plan.closedPanels });
         if (applied && applied.status === 'cancelled') return;
         PanelManager.updateSourcePanelSelection();
@@ -1274,6 +1275,25 @@ const App = (function() {
             // replaceState can throw in sandboxed iframes; never fatal
             console.debug('URL sync skipped:', e);
         }
+    }
+
+    /**
+     * The link's history entry exists from the moment it starts to open, not once its load has settled and the write delay has run
+     * out: a Back in between would otherwise leave the page for the entry before this one. The write that follows the load takes
+     * this entry over (the policy is told the burst goes on), so one link makes one entry.
+     * @private
+     */
+    async function _pushLinkEntry(located, view) {
+        if (!_urlSyncOn || !located || !located.path) return;
+        const hasPanels = !!(view && view.layout && Object.keys(view.layout.panelConfigs || {}).length);
+        const path = _labelOf(located.path);
+        const payload = hasPanels ? await encodeViewPayload(view) : null;
+        const next = syncedLocation(window.location.href, path, payload);
+        if (!next) return;
+        _historyEpoch++;
+        _historyIndex = ((history.state && history.state.azIdx) || 0) + 1;
+        ownNavigation(() => history.pushState({ ...(history.state || {}), azIdx: _historyIndex }, '', next));
+        _historyPolicy.written({ now: Date.now(), path, key: _actionKey, capped: true });
     }
 
     /**

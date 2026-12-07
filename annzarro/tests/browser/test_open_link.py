@@ -217,12 +217,12 @@ def test_opening_replaces_the_view_and_back_restores_it(two_servers):
 
 _HOLD_PUSH = """
 (() => {
-  // Hold the page's own history pushes back, as they are before the load settles and the write delay runs out.
+  // Hold the page's own history pushes that come once a.zarr shows: the write that follows a settled load, after its delay.
   const push = History.prototype.pushState;
   window.__held = [];
   window.__holdPush = true;
   History.prototype.pushState = function () {
-    if (window.__holdPush) { window.__held.push(String(arguments[2]).slice(-60)); return; }
+    if (window.__holdPush && /a\\.zarr/.test((document.getElementById('dataset-button') || {}).textContent || '')) { window.__held.push(String(arguments[2]).slice(-60)); return; }
     return push.apply(this, arguments);
   };
 })();
@@ -245,11 +245,13 @@ def test_back_before_the_link_is_written_to_the_history_still_returns_to_the_vie
         _paste_into_open_link(page, link)
         page.click("#open-link-open")
         page.wait_for_function("() => /a\\.zarr/.test(document.getElementById('dataset-button').textContent)", timeout=60_000)
-        page.wait_for_function("() => window.__held.length > 0", timeout=30_000)   # the app has asked for its entry; none exists
-        assert page.evaluate("() => window.__navlog.read().filter(e => e.kind === 'pushState').length") == 0
+        page.evaluate("() => { window.__this_document = true; }")
         page.go_back()
         page.wait_for_function("() => /other/.test(document.getElementById('dataset-button').textContent)", timeout=15_000)
         page.wait_for_function("() => location.search.includes('dataset_path=other.zarr')", timeout=15_000)
+        # a step in the page, not a reload that happens to show the last saved dataset (which can as well be a.zarr)
+        assert page.evaluate("() => window.__this_document === true"), "Back left the page: it reloaded instead of restoring the view"
+        page.wait_for_selector(f".tile[data-tile-id='{PLOT}']", timeout=30_000)
         assert s.errors == [], s.errors
     except BaseException:
         log.print("Back before the link's entry is written")
