@@ -60,3 +60,9 @@ test('the footer is shown only while a row carries the mark it explains', () => 
     assert.equal(footerShown([item('a'), { ...item('b', 'G'), marked: true }]), true);
     assert.equal(footerShown([]), false);
 });
+
+test('a footer with a link is shown always, with or without a marked row or a legend', () => {
+    assert.equal(footerShown([item('a')], true), true, 'the link to the guide is at the foot of every menu');
+    assert.equal(footerShown([], true, false), true);
+    assert.equal(footerShown([{ ...item('a'), marked: true }], false, false), false, 'a mark with no legend to explain it shows no footer');
+});

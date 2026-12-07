@@ -56,6 +56,13 @@ export const PALETTES = Object.freeze({
 // export-unused-ok: the Node test (palettes.test.mjs) holds it
 export const DEFAULT_PALETTE = DEFAULT_COLOURS;
 
+/**
+ * The stock discrete palettes (panels/plot-utilities/colors.js) whose first colours meet the colour-blind bar, and how many: the menu
+ * underlines them as it does the registry's `checkedCount`. A unit test holds it exactly (every palette that passes is here, none that fails).
+ */
+// export-unused-ok: the Node test (palettes.test.mjs) holds it
+export const STOCK_CHECKED = Object.freeze({ DutchField: 9 });
+
 /** True for an id of a palette registered here ('default' included). */
 export function isCategoricalPalette(id) {
     return typeof id === 'string' && Object.prototype.hasOwnProperty.call(PALETTES, id);
@@ -180,7 +187,8 @@ export const EXPLICIT_DEFAULT = 'default';
  * @param {boolean} [q.hue] - list "Evenly spaced hues" (a Cell or Gene Plot)
  * @param {string} [q.current] - the palette in use: shown even when no list has it (a link from a newer version)
  * @param {{key?: string, title?: string, colours?: string[]}} [q.of] - the column or grouping the first option's title names, and its colors (for its strip)
- * @returns {{value: string, text: string, title?: string, group: string|null, kind: string}[]} `group` null: listed loose, before the groups.
+ * @returns {{value: string, text: string, title?: string, of?: object, binned?: boolean, group: string|null, kind: string}[]} `group` null: listed loose, before the groups.
+ *   `of`: the column or grouping a Dataset or Grouping entry names (the flyout says it); `binned`: the first entry of a binned factor's menu; `title`: only the unknown id's reason.
  *   `kind`: 'registry' (a palette of this module; the first option when it is the default), 'dataset', 'grouping', 'stock' (a named discrete
  *   palette), 'sampled' (a map with no length), 'unknown'
  */
@@ -188,24 +196,24 @@ export function paletteOptions({ first, firstValue, binned = false, discrete = [
     const out = [];
     const known = new Set();
     // `kind` says what the entry's strip shows (see paletteStrip)
-    const add = (group, value, text, title, kind) => { known.add(value); out.push({ value, text, ...(title ? { title } : {}), group, kind }); };
+    const add = (group, value, text, kind, extra = {}) => { known.add(value); out.push({ value, text, group, kind, ...extra }); };
     if (binned) {
-        add(null, firstValue, PALETTE_WORDS.binned, undefined, 'sampled');
-        for (const name of continuous) if (name !== 'viridis') add(null, name, name, undefined, 'sampled');
+        add(null, firstValue, PALETTE_WORDS.binned, 'sampled', { binned: true });
+        for (const name of continuous) if (name !== 'viridis') add(null, name, name, 'sampled');
         return withCurrent(out, known, current, true);
     }
-    if (first === 'dataset') add(null, firstValue, PALETTE_WORDS.datasetColours, PALETTE_WORDS.datasetTitle(of.key), 'dataset');
-    else if (first === 'grouping') add(null, firstValue, PALETTE_WORDS.groupingColours, PALETTE_WORDS.groupingTitle(of.title), 'grouping');
-    else add(null, firstValue, PALETTE_WORDS.defaultColours, PALETTE_WORDS.defaultTitle, 'registry');
-    if (first !== 'default') add(null, EXPLICIT_DEFAULT, PALETTE_WORDS.defaultColours, PALETTE_WORDS.defaultTitle, 'registry');
+    if (first === 'dataset') add(null, firstValue, PALETTE_WORDS.datasetColours, 'dataset', { of });
+    else if (first === 'grouping') add(null, firstValue, PALETTE_WORDS.groupingColours, 'grouping', { of });
+    else add(null, firstValue, PALETTE_WORDS.defaultColours, 'registry');
+    if (first !== 'default') add(null, EXPLICIT_DEFAULT, PALETTE_WORDS.defaultColours, 'registry');
     for (const id of Object.keys(PALETTES)) {
-        if (PALETTES[id].safe) add(PALETTE_WORDS.safeHeading, id, PALETTE_WORDS.names[id], PALETTE_WORDS.titles[id], 'registry');
+        if (PALETTES[id].safe) add(PALETTE_WORDS.safeHeading, id, PALETTE_WORDS.names[id], 'registry');
     }
-    add(PALETTE_WORDS.moreHeading, CLASSIC_PALETTE_ID, PALETTE_WORDS.classic, PALETTE_WORDS.classicTitle, 'registry');
-    for (const name of discrete) add(PALETTE_WORDS.moreHeading, name, name, undefined, 'stock');
+    add(PALETTE_WORDS.moreHeading, CLASSIC_PALETTE_ID, PALETTE_WORDS.classic, 'registry');
+    for (const name of discrete) add(PALETTE_WORDS.moreHeading, name, name, 'stock');
     // the color maps sampled into discrete colors: a last group, folded (a list of 150 gradients is not one to scroll)
     const maps = [...(hue ? ['hue'] : []), ...continuous, ...(LIST_CHROMA_PALETTES ? chroma : [])];
-    for (const name of maps) { add(PALETTE_WORDS.mapsHeading, name, name === 'hue' ? PALETTE_WORDS.hue : name, undefined, 'sampled'); out[out.length - 1].collapsed = true; }
+    for (const name of maps) add(PALETTE_WORDS.mapsHeading, name, name === 'hue' ? PALETTE_WORDS.hue : name, 'sampled', { collapsed: true });
     return withCurrent(out, known, current, first === 'default');
 }
 
@@ -295,7 +303,7 @@ export function paletteStrip(entry, { colours = [], stock = null, sample = null 
     if (entry.kind === 'dataset' || entry.kind === 'grouping') return of(colours);
     if (entry.kind === 'stock') {
         const own = stock && stock(entry.value);
-        return own ? of(own) : { ...none, sampled: true };
+        return own ? of(own, STOCK_CHECKED[entry.value] || 0) : { ...none, sampled: true };
     }
     if (entry.kind === 'sampled') {
         if (!sample) return { ...none, sampled: true };

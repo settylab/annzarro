@@ -27,6 +27,7 @@
  * symbols (Scale, the Count Plot's values, binning), and exposes the chosen id as `data-value`.
  */
 import { createPopover } from './popover.js';
+import { createInfoTip } from './info-tip.js';
 import { symbolSpan } from '../utils/aggregation-symbols.js';
 
 /**
@@ -100,9 +101,6 @@ function fieldRow(f, onField) {
     return row;
 }
 
-/** The delays of the flyout: a pointer must rest 300 ms, a touch must stay 500 ms. */
-const TIP_DELAYS = Object.freeze({ hover: 300, press: 500 });
-
 const defaultTimers = () => ({ set: (fn, ms) => globalThis.setTimeout(fn, ms), clear: (id) => globalThis.clearTimeout(id) });
 
 let tipSerial = 0;
@@ -136,93 +134,32 @@ export function createMethodMenu({ label, axis = '', methods, onPick, fields = n
     const serial = ++tipSerial;
 
     // ------------------------------------------------------------------ the flyout
-    let tip = null;                 // the flyout element while shown
-    let tipFor = null;              // the element it describes
-    let timer = null;
-    let press = null;               // {timer, fired} of a touch
-    let heldTitle = null;           // [element, title]: native titles are set aside while the flyout shows, so there is one tooltip
+    // the flyout is ui/info-tip.js; this file only says what it shows (the entry's definition) and when focus may show it
+    const tip = createInfoTip({ id: `az-method-tip-${serial}`, timers, className: 'az-method-tip' });
     const hidden = new Map();       // entry value -> the hidden description element
+    const pressed_ = new WeakMap(); // entry element -> reads (once) whether a long press just showed its flyout
     let closedAt = 0;               // when the menu last closed: the focus it gives back to its button shows no flyout
     let byKeys = false;             // the focus moved by the arrow keys: only then does a focused entry open its flyout
     let fieldsHost = null;          // where the settings under the entries are drawn; repainted in place, the menu stays open
     let buttonDesc = null;          // the closed button's hidden description, in the document body (a sibling would change the row)
 
     const textOf = (o) => (o.definition ? [o.definition.short, o.definition.formula && `${o.definition.formula}.`, o.definition.notes].filter(Boolean).join(' ') : '');
-    const stopTimer = () => { if (timer !== null) { timers.clear(timer); timer = null; } };
-
-    function hideTip() {
-        stopTimer();
-        if (tip) { tip.remove(); tip = null; }
-        if (heldTitle) { heldTitle[0].setAttribute('title', heldTitle[1]); heldTitle = null; }
-        tipFor = null;
-    }
-
-    function place(target, beside) {
-        const view = { w: document.documentElement.clientWidth, h: document.documentElement.clientHeight };
-        const r = (beside || target).getBoundingClientRect();
-        const t = tip.getBoundingClientRect();
-        const t0 = target.getBoundingClientRect();
-        let left;
-        let top;
-        if (beside) {
-            left = r.right + 6;
-            if (left + t.width > view.w - 4) left = Math.max(4, r.left - t.width - 6);
-            top = t0.top;
-        } else {
-            left = r.left;
-            top = r.bottom + 4;
-        }
-        tip.style.left = `${Math.max(4, Math.min(left, view.w - t.width - 4))}px`;
-        tip.style.top = `${Math.max(4, Math.min(top, view.h - t.height - 4))}px`;
-    }
-
-    function showTip(target, o, beside) {
-        if (!o || !o.definition) return;
-        if (tipFor === target && tip) return;
-        hideTip();
-        tip = document.createElement('div');
-        tip.className = 'az-method-tip';
-        tip.setAttribute('role', 'tooltip');
-        tip.id = `az-method-tip-${serial}`;
-        const name = document.createElement('div');
-        name.className = 'az-method-tip__name';
-        name.textContent = o.name;
-        const short = document.createElement('div');
-        short.className = 'az-method-tip__short';
-        short.textContent = o.definition.short;
-        const formula = document.createElement('code');
-        formula.className = 'az-method-tip__formula';
-        formula.textContent = o.definition.formula;
-        const notes = document.createElement('div');
-        notes.className = 'az-method-tip__notes';
-        notes.textContent = o.definition.notes;
-        tip.append(name, short);
-        if (o.definition.formula) tip.append(formula);
-        if (o.definition.notes) tip.append(notes);
-        if (o.title && !o.disabled) {
-            const warn = document.createElement('div');
-            warn.className = 'az-method-tip__warn';
-            warn.textContent = o.title;
-            tip.append(warn);
-        }
-        document.body.appendChild(tip);
-        tipFor = target;
-        const title = target.getAttribute('title');
-        if (title) { heldTitle = [target, title]; target.removeAttribute('title'); }
-        place(target, beside);
-    }
-
-    const later = (target, o, beside) => {
-        stopTimer();
-        timer = timers.set(() => { timer = null; if (target === button && popover.isOpen()) return; showTip(target, o, beside); }, TIP_DELAYS.hover);
-    };
+    const contentOf = (o) => (!o || !o.definition ? null : {
+        name: o.name,
+        lines: [
+            { text: o.definition.short },
+            ...(o.definition.formula ? [{ text: o.definition.formula, kind: 'code' }] : []),
+            ...(o.definition.notes ? [{ text: o.definition.notes, kind: 'muted' }] : []),
+            ...(o.title && !o.disabled ? [{ text: o.title, kind: 'warn' }] : [])
+        ]
+    });
 
     // Escape closes the flyout first, then the menu (the pop-over's own listener is registered after this one, on the same node)
     function onEscape(e) {
-        if (e.key !== 'Escape' || !tip) return;
+        if (e.key !== 'Escape' || !tip.element()) return;
         e.stopImmediatePropagation();
         e.preventDefault();
-        hideTip();
+        tip.hide();
     }
 
     // ------------------------------------------------------------------ the menu
@@ -273,23 +210,12 @@ export function createMethodMenu({ label, axis = '', methods, onPick, fields = n
                     hidden.set(o.value, desc);
                     body.append(desc);
                     item.setAttribute('aria-describedby', id);
-                    item.addEventListener('focus', () => { if (byKeys) showTip(item, o, body); });
-                    item.addEventListener('blur', () => { if (tipFor === item) hideTip(); });
-                    item.addEventListener('mouseenter', () => later(item, o, body));
-                    item.addEventListener('mouseleave', () => { stopTimer(); if (tipFor === item) hideTip(); });
-                    // touch: a long press shows the flyout and does not choose
-                    item.addEventListener('pointerdown', (e) => {
-                        if (e.pointerType !== 'touch') return;
-                        press = { fired: false, timer: timers.set(() => { press.fired = true; showTip(item, o, body); }, TIP_DELAYS.press) };
-                    });
-                    const endPress = () => { if (press && press.timer !== null) { timers.clear(press.timer); press.timer = null; } };
-                    item.addEventListener('pointerup', endPress);
-                    item.addEventListener('pointercancel', endPress);
+                    pressed_.set(item, tip.bind(item, { content: () => contentOf(o), beside: () => body, focusShows: () => byKeys }).consumePress);
                 }
                 item.addEventListener('click', (e) => {
-                    if (press && press.fired) { press = null; e.preventDefault(); e.stopPropagation(); return; }
-                    press = null;
-                    hideTip();
+                    const consume = pressed_.get(item);
+                    if (consume && consume()) { e.preventDefault(); e.stopPropagation(); return; }
+                    tip.hide();
                     onPick(o.value);
                 });
                 body.append(item);
@@ -315,7 +241,7 @@ export function createMethodMenu({ label, axis = '', methods, onPick, fields = n
             body.addEventListener('keydown', onArrow, true);
             body.addEventListener('keydown', onType);
             document.addEventListener('keydown', onEscape, true);
-            return () => { closedAt = Date.now(); document.removeEventListener('keydown', onEscape, true); body.removeEventListener('keydown', onArrow, true); body.removeEventListener('keydown', onType); hideTip(); fieldsHost = null; };
+            return () => { closedAt = Date.now(); document.removeEventListener('keydown', onEscape, true); body.removeEventListener('keydown', onArrow, true); body.removeEventListener('keydown', onType); tip.hide(); fieldsHost = null; };
         }
     });
 
@@ -374,12 +300,13 @@ export function createMethodMenu({ label, axis = '', methods, onPick, fields = n
         }
         button._chosen = chosen || null;
     }
-    button.addEventListener('focus', () => { if (!popover.isOpen() && button._chosen && Date.now() - closedAt > 150) showTip(button, button._chosen, null); });
-    button.addEventListener('blur', () => { if (tipFor === button) hideTip(); });
-    button.addEventListener('mouseenter', () => { if (!popover.isOpen() && button._chosen) later(button, button._chosen, null); });
-    button.addEventListener('mouseleave', () => { stopTimer(); if (tipFor === button) hideTip(); });
-    button.addEventListener('click', () => { if (tipFor === button) hideTip(); });
-    button.addEventListener('keydown', (e) => { if (e.key === 'Escape' && tip && tipFor === button) { e.stopPropagation(); hideTip(); } });
+    tip.bind(button, {
+        content: () => contentOf(button._chosen),
+        focusShows: () => !popover.isOpen() && !!button._chosen && Date.now() - closedAt > 150,
+        hoverShows: () => !popover.isOpen() && !!button._chosen
+    });
+    button.addEventListener('click', () => { if (tip.isFor(button)) tip.hide(); });
+    button.addEventListener('keydown', (e) => { if (e.key === 'Escape' && tip.isFor(button)) { e.stopPropagation(); tip.hide(); } });
     update();
-    return { button, update, repaintFields: paintFields, flyout: () => tip, isOpen: () => popover.isOpen(), open: () => popover.open(), destroy() { hideTip(); popover.destroy(); button.remove(); if (buttonDesc) buttonDesc.remove(); } };
+    return { button, update, repaintFields: paintFields, flyout: () => tip.element(), isOpen: () => popover.isOpen(), open: () => popover.open(), destroy() { tip.hide(); popover.destroy(); button.remove(); if (buttonDesc) buttonDesc.remove(); } };
 }

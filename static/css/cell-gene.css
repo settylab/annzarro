@@ -41,7 +41,7 @@
 /* the genes: Add genes and the section list (UX 3.2) */
 .cgene-genes { display: flex; flex-direction: column; gap: 4px; flex: 1 1 100%; min-width: 0; }
 .cgene-add-wrap { position: relative; }
-.cgene-add-menu, .cgene-group-menu {
+.cgene-add-menu {
     position: absolute;
     z-index: 30;
     top: 100%;

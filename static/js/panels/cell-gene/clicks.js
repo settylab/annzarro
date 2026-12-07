@@ -19,6 +19,7 @@
  */
 import { VOCABULARY } from '../../utils/vocabulary.js';
 import { rowCoordinates } from './draw-annotations.js';
+import { createPopover } from '../../ui/popover.js';
 
 /** The matrix's own axes; every band and legend is on an axis of its own. */
 const MAIN_X = 'x';
@@ -144,15 +145,19 @@ function mount(area, ctx) {
     let model = null;
     let offered = null;
 
-    const heading = D.el('div', { class: 'cgene-group-menu__head' });
-    const item = D.el('button', { type: 'button', role: 'menuitem', class: 'cgene-group-menu__item', on: { click: openOffered } }, OPEN_GROUPING);
-    const menu = D.el('div', { class: 'cgene-group-menu', role: 'menu', hidden: true,
-        on: { keydown: (e) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } } } }, heading, item);
-    area.appendChild(menu);
+    // The offer is a pop-over menu (ui/popover.js) in the body-level layer, so the tile's clip cannot cut it and the status strip cannot
+    // cover it; it opens under the label's box and flips above when there is no room (a label at the bottom of a short panel).
+    let pop = null;
+    let anchor = null;
+    let opening = 0;
 
     function close() {
         offered = null;
-        menu.hidden = true;
+        clearTimeout(opening);
+        opening = 0;
+        if (pop) pop.close('api');
+        if (anchor) { anchor.remove(); anchor = null; }
+        pop = null;
     }
 
     function openOffered() {
@@ -161,18 +166,27 @@ function mount(area, ctx) {
         if (target) ctx.open(target.grouping);
     }
 
-    /** The offer under the label's box. A second click on the same label (Plotly repeats a click) keeps it open. */
+    /** The offer under the label's box. A second click on the same label (Plotly repeats a click) opens it again. */
     function offer(target, box) {
+        close();
         offered = target;
-        heading.textContent = target.label;
-        menu.setAttribute('aria-label', target.label);
-        const frame = area.getBoundingClientRect();
-        menu.style.top = `${Math.round(box.bottom - frame.top + TICK_SLOP)}px`;
-        menu.style.left = `${Math.max(0, Math.round(box.left - frame.left))}px`;
-        menu.hidden = false;
-        const room = area.clientWidth - menu.offsetWidth;
-        if (room >= 0 && menu.offsetLeft > room) menu.style.left = `${room}px`;
-        item.focus();
+        // the pop-over is placed from an element: a box of the label's size, fixed where the label is
+        anchor = D.el('span', { class: 'cgene-group-menu__anchor' });
+        const h = Math.max(1, Math.round((box.bottom - (box.top === undefined ? box.bottom : box.top)) || 1));
+        Object.assign(anchor.style, { position: 'fixed', left: `${Math.round(box.left)}px`, top: `${Math.round(box.bottom - h)}px`,
+            width: `${Math.max(1, Math.round((box.right || box.left) - box.left))}px`, height: `${h}px`, pointerEvents: 'none', visibility: 'hidden' });
+        document.body.appendChild(anchor);
+        const mine = anchor;
+        pop = createPopover({ anchor: mine, name: 'group-menu', title: target.label, menu: true, trigger: 'manual',
+            render: (surface) => {
+                surface.classList.add('cgene-group-menu');
+                surface.appendChild(D.el('div', { class: 'cgene-group-menu__head', text: target.label }));
+                surface.appendChild(D.el('button', { type: 'button', role: 'menuitem', class: 'cgene-group-menu__item', on: { click: openOffered } }, OPEN_GROUPING));
+            },
+            onClose: () => { if (anchor === mine) { offered = null; pop = null; mine.remove(); anchor = null; } } });
+        // after this click has finished: the pop-over's own outside-click rule would otherwise see the click that opened it
+        const mounted = pop;
+        opening = setTimeout(() => { opening = 0; if (pop === mounted) mounted.open(); }, 0);
     }
 
     /** The tick label of a main axis under a point of the page: its axis, value and box. */
@@ -213,11 +227,6 @@ function mount(area, ctx) {
         if (grouping && at) offer({ ...target, grouping }, { left: at.clientX, bottom: at.clientY });
     }
 
-    function onDocumentClick(e) {
-        if (menu.hidden || e.__azCellGeneLabel || menu.contains(e.target)) return;
-        close();
-    }
-
     /** Bold the focused gene's labels: the tick labels drawn, a few tens however many genes. */
     function mark() {
         const drawn = ctx.drawn();
@@ -236,7 +245,6 @@ function mount(area, ctx) {
     }
 
     plot.addEventListener('click', onClick);
-    document.addEventListener('click', onDocumentClick);
     document.addEventListener('focusedGeneChanged', mark);
 
     return {
@@ -255,9 +263,8 @@ function mount(area, ctx) {
         destroy() {
             detachPlotly();
             plot.removeEventListener('click', onClick);
-            document.removeEventListener('click', onDocumentClick);
             document.removeEventListener('focusedGeneChanged', mark);
-            menu.remove();
+            close();
             model = null;
         }
     };

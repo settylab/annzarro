@@ -8,9 +8,20 @@ with the release after it. Older releases are listed on
 
 ## Unreleased
 
+### Added
+- **Every palette and colour map says what it is.** Rest the pointer on a row of a **Palette** or **Map** menu, move to it with the arrow keys, or press and hold it on a touch screen: a note beside the menu says where the colours come from, what they suit (how many categories, ordered or not, signed values) and what to watch for (colour blindness, a grey that looks like "no value", colours that fade on a white or dark background). The note on **Default colors** explains the smaller blocks at the end of its strip. Diverging maps say to turn on **Center**; rainbow maps say why not to trust them. The closed button shows the note of the current choice, screen readers read it, and **Choosing colors** at the foot of each menu opens a new section of the Cell and Gene Plots guide with the full account.
+
 ### Changed
 - **The desktop window drags by the Focused Gene and Focused Cell labels, and the labels cannot be selected.** Trying to drag the window by the header used to select the label text. The labels are not selectable (in the browser too) and, in the desktop app, part of the area that moves the window; the fields and buttons keep taking clicks and typing.
 - **Undo and Redo stay in the header at every width.** In 0.8.4 they were hidden below 992 px. They now sit in a column of their own left of the Focused Gene label, level with the gene arrows, with the header's small buttons and focus fields packed a little tighter to make room.
+- **The palette and map menus use one note instead of the browser's slow tooltip.** The old tooltips took about a second, did not show from the keyboard or on touch, and named the AnnZarro version a palette arrived in, which you do not need. Escape now closes the note and the menu in one press.
+- **DutchField is underlined as colorblind-checked.** All nine of its colours keep a tested distance from each other under red-green colour blindness, so its strip now carries the underline the Tol sets have.
+
+### Fixed
+- **The Cell-Gene Plot's Open grouping offer is no longer cut off.** Clicking a group's label opened the offer inside the panel, so with the groups on the bottom axis (Swap axes) in a short panel it could be clipped by the panel's edge. It now opens in front, in full, above the label when there is no room below.
+- **Add set and Add factor menus are no longer cut off by the panel.** In a Count Plot (and a Cell Grouping) the menu opened inside the panel's controls, so its last entries were clipped or hidden behind the plot. It now opens in front of everything, in full, and above the button when there is no room below.
+- **The columns of an array in obsm or varm are listed in numeric order.** A plain array's columns were sorted as text (0, 1, 10, 11, ... 19, 2, 20, ...) in the Column menu of the Cell and Gene Plots once there were more than 10; they now run 0, 1, 2, ... 9, 10, 11, .... The columns of a dataframe are ordered as before.
+- **A column with one category keeps a colour map's colour.** With a colour map chosen as the palette (viridis, RdBu and the like), a column that has a single category was drawn in the default colour and could say the palette was unknown. It is now drawn in the middle colour of the map.
 
 ## 0.8.4 (2026-12-07)
 

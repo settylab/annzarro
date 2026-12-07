@@ -750,7 +750,7 @@ function mount(slot, ctx) {
         id: mapButtonId, name: `cgene-map-${ctx.panelId}` });
     const mapLabel = colorMapSection.querySelector('label');
     if (mapLabel) mapLabel.setAttribute('for', mapButtonId);
-    mapMenu.button.setAttribute('aria-describedby', mapSays.sentence.id);
+    mapMenu.describedBy(mapSays.sentence.id);
     const colorBody = el('div', { class: 'az-pop-options cgene-color-menu' },
         // the Count Plot's Values pop-over has the same two leading sections (A5 M7a): the panel's own follow
         colorMapSection,

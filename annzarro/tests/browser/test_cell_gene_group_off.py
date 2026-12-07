@@ -26,7 +26,7 @@ AXIS = {"type": "cell-group", "key": GA}
 OFF = {"name": "NK cell", "key": ["c:NK cell"], "off": True}
 GENE = GENES[5]
 TYPES = list(DATA.obs["cell_type"].cat.categories)
-MENU = f"{TP} .cgene-group-menu"
+MENU = ".cgene-group-menu"      # a pop-over surface in the body layer
 
 
 def _grouping(entries=(), pid=GA, levels=None):
@@ -137,8 +137,8 @@ def test_a_click_on_the_column_where_the_group_that_is_off_stood_opens_the_group
     drawn = ticks[at]
     assert drawn == TYPES[at + 1] and "NK cell" not in ticks, "the group after NK cell stands where NK cell would"
     page.mouse.click(*_tick(page, "y", index=at))
-    page.wait_for_selector(f"{MENU}:not([hidden])")
+    page.wait_for_selector(MENU)
     assert page.inner_text(f"{MENU} .cgene-group-menu__head").lower() == drawn.lower()
     page.click(f"{MENU} [role='menuitem']")
     page.wait_for_selector(f'.tile[data-tile-id="{GA}"]', timeout=30000)
-    assert page.locator(f"{MENU}").is_hidden()
+    assert page.locator(MENU).count() == 0

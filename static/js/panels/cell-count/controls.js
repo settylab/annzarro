@@ -1050,7 +1050,7 @@ export function createControls({ D, id, model, on }) {
         v.mapMenu = createMapPicker({ el: v.mapHost, maps: COLOR_MAPS, value: DEFAULT_COLORSCALE, select: v.map, mode: 'inline',
             id: `${idOf('map')}-button`, name: 'ccnt-map' });
         v.mapHost.append(v.map);
-        v.mapMenu.button.setAttribute('aria-describedby', idOf('map-says'));
+        v.mapMenu.describedBy(idOf('map-says'));
         v.reverse = el('input', { type: 'checkbox', class: 'ccnt-color-reverse',
             on: { change: () => withColor((o) => {
                 // Reverse is the direction drawn: stored relative to the one the plot's fallback starts with
@@ -1075,7 +1075,7 @@ export function createControls({ D, id, model, on }) {
         v.paletteMenu = createPaletteMenu(v.palette, { mode: 'inline', name: 'ccnt-palette', label: VOCABULARY.palette.label });
         v.chips = createChips({ el, id: idOf('palette-says') });
         v.palette.setAttribute('aria-describedby', idOf('palette-says'));
-        v.paletteMenu.picker.button.setAttribute('aria-describedby', idOf('palette-says'));
+        v.paletteMenu.picker.describedBy(idOf('palette-says'));
         v.paletteNote = el('small', { class: 'az-pop-help ccnt-palette-note', hidden: true });
         v.paletteSection = section(CL.palette, line(el('label', { for: `${idOf('palette')}-button`, text: VOCABULARY.palette.label }), v.paletteMenu.element), v.chips.element, v.chips.sentence, v.paletteNote);
         v.reset = el('button', { type: 'button', class: 'btn btn-sm btn-link az-pop-reset ccnt-color-reset',

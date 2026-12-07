@@ -78,3 +78,17 @@ test('sourceKeyMissing is true only when the structure lists that kind without t
   assert.equal(sourceKeyMissing(structure, 'layer', 'nope'), false);
   assert.equal(sourceKeyMissing(structure, 'obs', ''), false);
 });
+
+test("sortColumnNames: a plain array's columns 0..40 are in numeric order; other names keep the text rule", async () => {
+  const { sortColumnNames } = await import("../../../static/js/utils/structure-keys.js");
+  const shuffled = Array.from({ length: 41 }, (_, i) => String(i)).sort((a, b) => a.localeCompare(b));
+  assert.deepEqual(shuffled.slice(0, 4), ["0", "1", "10", "11"]);
+  assert.deepEqual(sortColumnNames(shuffled), Array.from({ length: 41 }, (_, i) => String(i)));
+  const frame = ["pc_b", "pc_10", "pc_2", "_index", "PC_a", "pc_1", "x", "y", "z", "pc_3", "pc_4"];
+  assert.deepEqual(sortColumnNames(frame), [...frame].sort((a, b) => a.localeCompare(b)), "a dataframe's names keep the text rule");
+  const mixed = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "x"];
+  assert.deepEqual(sortColumnNames(mixed), [...mixed].sort((a, b) => a.localeCompare(b)));
+  const few = ["b", "a", "10", "2"];
+  assert.deepEqual(sortColumnNames(few), few, "10 or fewer stay as stored");
+  assert.deepEqual(sortColumnNames(["0", "1", "01", "2", "3", "4", "5", "6", "7", "8", "9"]).slice(0, 3), ["0", "01", "1"]);
+});

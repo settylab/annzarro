@@ -27,7 +27,7 @@ def test_a_grouping_built_from_an_obs_column_lists_the_groups_with_their_counts(
     assert not [c for c in calls if not c.get("estimate_only")], "an empty grouping asks for nothing"
 
     page.click(f"{t} .cgrp-add")
-    page.click(f"{t} .cgrp-add-menu [data-entry='column']")
+    page.click(f".cgrp-add-menu [data-entry='column']")
     row = f"{t} .cgrp-addrow"
     page.wait_for_selector(row)
     page.select_option(f"{row} .cgrp-addrow__type", "obs")
