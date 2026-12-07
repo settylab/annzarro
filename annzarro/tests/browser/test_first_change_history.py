@@ -109,6 +109,20 @@ def test_a_change_before_the_first_write_is_the_second_entry(page_on):
     R.check_plot(page, data, FIRST, A, "pca0", "umap1", "cell_type")
 
 
+def test_a_toggle_before_the_first_write_is_one_entry_and_the_late_draw_adds_none(page_on):
+    """A click, not a select, is the first action: the draw that follows sets state of its own (an empty zoom), which is no
+    new view to write, so the history holds the opening entry and the toggle, and nothing later."""
+    page, _holder, _root, data = page_on
+    opened = open_held(page_on)
+    page.click(f"#equal-aspect-{A}")
+    finish(page_on)
+    settled_address(page, opened + 1)
+    assert page.evaluate("() => history.length") == opened + 1
+    R.check_plot(page, data, FIRST, A, *START)
+    step(page)      # Back: the view the link opened with
+    assert page.evaluate("() => (history.state && history.state.azIdx) || 0") == 0
+
+
 def test_a_link_opened_and_not_changed_is_one_entry(page_on):
     page, _holder, _root, data = page_on
     opened = open_held(page_on)

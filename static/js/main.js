@@ -75,7 +75,7 @@ import { defaultHierarchy } from './utils/deeplink.js';
 import * as LoadProgress from './utils/load-progress.js';
 import { closedPanelsOfView, mergeClosedPlans, reconcileClosed } from './utils/closed-restore.js';
 import { TableResolver } from './panels/table-utilities/table-background.js';
-import { createHistoryPolicy, diffViews, layoutStep, viewMismatch, unrecordedChange, viewDiffers, openingEntry } from './utils/url-history.js';
+import { createHistoryPolicy, diffViews, layoutStep, viewMismatch, unrecordedChange, viewDiffers, openingEntry, viewJson } from './utils/url-history.js';
 import { installWheelHandover } from './utils/wheel-handover.js';
 import { installDatasetHeaderFit } from './utils/header-fit.js';
 import { datasetLabel, truncateDatasetLabel } from './utils/dataset-label.js';
@@ -1107,7 +1107,7 @@ const App = (function() {
         if (current && !_noDataView && !building) {
             const view = SessionManager.captureView();
             if (Object.keys((view.layout && view.layout.panelConfigs) || {}).length > 0) {
-                return { path: _labelOf(current), json: JSON.stringify(view) };
+                return { path: _labelOf(current), json: viewJson(view) };
             }
         }
         return _bootTarget ? { ..._bootTarget } : null;
@@ -1176,7 +1176,7 @@ const App = (function() {
         const hasPanels = Object.keys((view.layout && view.layout.panelConfigs) || {}).length > 0;
         const current = DatasetState.get().status === 'none' ? null : (_lastLoadedDatasetPath || DataManager.getCurrentDataset());
         const path = current ? _labelOf(current) : '';
-        return `${path}\n${hasPanels ? JSON.stringify(view) : ''}`;
+        return `${path}\n${hasPanels ? viewJson(view) : ''}`;
     }
     /** Whether the view on screen differs from what the address holds, a write pending or not. @private */
     function _addressBehindView() {
@@ -1227,7 +1227,7 @@ const App = (function() {
         try {
             const view = SessionManager.captureView();
             const hasPanels = Object.keys((view.layout && view.layout.panelConfigs) || {}).length > 0;
-            const json = hasPanels ? JSON.stringify(view) : '';
+            const json = hasPanels ? viewJson(view) : '';
             const current = DatasetState.get().status === 'none' ? null : (_lastLoadedDatasetPath || DataManager.getCurrentDataset());
             // as the data directory names it (bm_aging.zarr), the form a link is opened by
             const path = current ? _labelOf(current) : '';
