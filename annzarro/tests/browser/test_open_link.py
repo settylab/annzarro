@@ -291,8 +291,8 @@ def test_back_right_after_opening_another_view_of_the_open_dataset_returns_to_th
         page.wait_for_function("() => window.__navlog.read().some(e => e.kind === 'pushState')", timeout=30_000)
         page.go_back()
         page.wait_for_function("(size) => { const c = window.PanelManager.saveLayout().panelConfigs['cell-plot-P']; return !!c && c.pointSize === size; }", arg=before, timeout=30_000)
-        page.wait_for_timeout(2500)     # long enough for a step forward again, or for a late write of the link's view
-        assert page.evaluate(POINT_SIZE) == before, "Back did not stay on the view it returned to"
+        waits.expect_stays(lambda: page.evaluate(POINT_SIZE) == before, "a step forward again, or a late write of the link's view, is something that must not happen",
+                           page=page, seconds=2.5)
         assert page.evaluate("() => window.__this_document === true"), "Back left the page"
         assert s.errors == [], s.errors
     except BaseException:
