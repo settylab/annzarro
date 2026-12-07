@@ -123,3 +123,27 @@ test('the stored colors that fit are reported whichever palette is chosen, so th
     assert.equal(categoricalColours({ palette: 'default', n: 3, stored: null }).available, null);
     assert.equal(categoricalColours({ palette: 'default', n: 100, stored: Array(100).fill('#111111'), many: true }).available, null, 'colour groups');
 });
+
+test('one or two categories on a sampled colour map: the map is used, not reported unknown', async () => {
+    const { listAvailableColormaps } = await import('../../../static/js/panels/plot-utilities/colors.js');
+    const maps = listAvailableColormaps()['Continuous Palettes'];
+    assert.ok(maps.length > 10, 'the sampled maps are listed');
+    for (const name of ['viridis', 'Blues', 'RdBu', 'magma', ...maps.slice(0, 5)].filter((m) => maps.includes(m))) {
+        for (const n of [1, 2]) {
+            const colours = generateDiscreteColors(n, name);
+            assert.equal(colours.length, n, `${name} n=${n}`);
+            assert.ok(colours.every((c) => /^#[0-9a-f]{6}$/.test(c)), `${name} n=${n}: ${colours}`);
+            const got = categoricalColours({ palette: name, n, stored: null, many: false });
+            assert.equal(got.source, 'palette', `${name} n=${n}`);
+            assert.notEqual(got.why, 'unknown', `${name} n=${n}`);
+            assert.deepEqual(got.colours, colours);
+        }
+        const [one] = generateDiscreteColors(1, name);
+        const [first, last] = generateDiscreteColors(2, name);
+        assert.notEqual(one, first, `${name}: one colour is the middle of the map, not its first colour`);
+        assert.notEqual(one, last, `${name}: nor its last`);
+    }
+    assert.deepEqual(generateDiscreteColors(1, 'viridis', true), generateDiscreteColors(1, 'viridis'), 'the middle is the same reversed');
+    assert.throws(() => generateDiscreteColors(1, 'no-such-map'), /Unknown|colormap/);
+    assert.equal(categoricalColours({ palette: 'no-such-map', n: 1, stored: null, many: false }).why, 'unknown', 'a real error still falls back');
+});
