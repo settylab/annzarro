@@ -26,12 +26,55 @@
 .tile-header > .tile-move-grip { cursor: grab; }
 
 @container tile-header (max-width: 300px) {
+    /* the title of a 170 px panel ("Cell Plot") still shows whole beside the grip and four buttons: the buttons give up
+       2 px each and the grip is drawn 14 px wide; what takes the press is still 24 px wide (the ::after, over the
+       header's padding and the title's first pixels), the size WCAG 2.5.8 asks for */
     .tile-header > .tile-move-grip {
+        position: relative;
+        width: 14px;
+        height: 22px;
+        margin-right: 0;
+    }
+    .tile-header > .tile-move-grip::after {
+        content: "";
+        position: absolute;
+        inset: -3px -5px;
+    }
+    .tile-header > .tile-controls { gap: 1px; }
+    .tile-header > .tile-controls > .btn { width: 18px; }
+}
+/* ---- a very narrow header (a header under about 156 px): the buttons that split and fold give way to one menu, the title keeps its room ---- */
+.tile-header > .tile-more { display: none; }
+@container tile-header (max-width: 140px) {
+    .tile-header > .tile-controls > .tile-split-h,
+    .tile-header > .tile-controls > .tile-split-v,
+    .tile-header > .tile-controls > .tile-toggle-controls { display: none; }
+    .tile-header > .tile-more {
+        display: inline-flex;
+        flex: none;
+        align-items: center;
+        justify-content: center;
         width: 20px;
         height: 22px;
-        margin-right: 2px;
+        padding: 0;
+        margin: 0 2px 0 0;   /* apart from the close button, so each keeps its own rounded corners */
+        font-size: 0.7rem;
     }
+    .tile-header > .tile-move-grip { margin-right: 0; }
 }
+.tile-more-menu__item {
+    display: block;
+    width: 100%;
+    padding: 0.375rem 0.75rem;
+    border: 0;
+    background: transparent;
+    color: var(--az-text);
+    text-align: left;
+    white-space: nowrap;
+}
+.tile-more-menu__item:hover,
+.tile-more-menu__item:focus-visible { background: var(--az-surface-2); }
+
 @media (pointer: coarse) {
     .tile-header > .tile-move-grip { width: 44px; height: 44px; }
 }

@@ -63,7 +63,7 @@ def _free_port():
         return s.getsockname()[1]
 
 
-def _serve(tmp_path_factory, config=None):
+def _serve(tmp_path_factory, config=None, data_dir=None):
     home = tmp_path_factory.mktemp("home")
     port = _free_port()
     env = dict(os.environ, ANNZARRO_HOME=str(home), ANNZARRO_HEADLESS="1",
@@ -73,7 +73,7 @@ def _serve(tmp_path_factory, config=None):
         (home / "config.yaml").write_text(config)
         extra = ["--config", str(home / "config.yaml")]
     proc = subprocess.Popen([sys.executable, "-m", "annzarro.cli", "start", *extra, "--host", "127.0.0.1",
-                             "--port", str(port), "--data-dir", DATA_DIR, "--no-browser", "--auth-disabled"],
+                             "--port", str(port), "--data-dir", data_dir or DATA_DIR, "--no-browser", "--auth-disabled"],
                             env=env, cwd=REPO, stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT)
     root = f"http://127.0.0.1:{port}"
     for _ in range(120):

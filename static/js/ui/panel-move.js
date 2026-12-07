@@ -53,7 +53,8 @@ export function installPanelMove({ container, reveal }) {
     const targetTile = installPanelTarget();
     let press = null;        // a press on the grip or the header that may become a drag: {tile, grip, x, y, id, threshold}
     let mode = null;         // the move on screen
-    let swallowClick = 0;    // until when the next click is not the user's (it ends a drag, or a key's activation)
+    let afterDrop = false;       // the pointer just ended a drag: the click the browser sends next is not the user's (any later pointer event says there is none)
+    let spaceDrop = false;        // Space dropped the panel: the click it makes on its release, on the grip, is not the user's
     let ignoreClick = false; // the click that follows the press that started click mode
 
     // ---- the move on screen --------------------------------------------------------------------------------
@@ -232,6 +233,7 @@ export function installPanelMove({ container, reveal }) {
     // ---- pointer -------------------------------------------------------------------------------------------
 
     document.addEventListener('pointerdown', (e) => {
+        afterDrop = false;
         if (mode) {
             ignoreClick = false;
             // a second pointer or another button ends a drag; in click mode every press is the user's choice of place
@@ -256,6 +258,7 @@ export function installPanelMove({ container, reveal }) {
     }, true);
 
     document.addEventListener('pointermove', (e) => {
+        afterDrop = false;
         if (press && e.pointerId === press.id && !mode) {
             if (Math.hypot(e.clientX - press.x, e.clientY - press.y) >= press.threshold) {
                 const { tile } = press;
@@ -276,7 +279,7 @@ export function installPanelMove({ container, reveal }) {
         if (mode && mode.how === 'drag' && e.pointerId === mode.pointerId) {
             mode.point = { x: e.clientX, y: e.clientY };
             evaluate();
-            swallowClick = performance.now() + 400;
+            afterDrop = true;
             press = null;
             drop();
             return;
@@ -297,12 +300,15 @@ export function installPanelMove({ container, reveal }) {
     }, true);
 
     document.addEventListener('click', (e) => {
-        if (swallowClick) {
-            const live = performance.now() < swallowClick;
-            swallowClick = 0;
-            if (live) { e.preventDefault(); e.stopPropagation(); return; }
-        }
         const grip = e.target instanceof Element ? e.target.closest(GRIP) : null;
+        // the click that comes with the pointerup of a drag, before any other pointer event; or the one Space makes on its release
+        if (afterDrop || (e.detail === 0 && grip && spaceDrop)) {
+            afterDrop = false;
+            spaceDrop = false;
+            e.preventDefault();
+            e.stopPropagation();
+            return;
+        }
         if (ignoreClick) { ignoreClick = false; if (mode && mode.how === 'click') { e.preventDefault(); e.stopPropagation(); return; } }
         if (mode && mode.how === 'click') {
             e.preventDefault();
@@ -325,6 +331,7 @@ export function installPanelMove({ container, reveal }) {
     // ---- keys ----------------------------------------------------------------------------------------------
 
     document.addEventListener('keydown', (e) => {
+        if (e.key !== ' ') spaceDrop = false;
         if (!mode) {
             if (e.key !== 'm' || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || e.repeat || e.defaultPrevented) return;
             if (e.buttons || (e.target instanceof Element && e.target.closest(EDITABLE))) return;
@@ -343,7 +350,7 @@ export function installPanelMove({ container, reveal }) {
             swallow();
             if (e.repeat) return;
             if (!mode.zone) { announce('Choose a place with the arrow keys first.'); return; }
-            swallowClick = performance.now() + 400;
+            spaceDrop = e.key === ' ';    // (Enter's click comes with the key, and its default is prevented here)
             drop();
             return;
         }

@@ -22,6 +22,7 @@ import base64
 import json
 import os
 import re
+import shutil
 import urllib.parse
 
 import pytest
@@ -95,6 +96,18 @@ def link(root, view=None):
 def server(tmp_path_factory):
     root, proc = _serve(tmp_path_factory)
     yield root
+    proc.terminate()
+    proc.wait(10)
+
+
+@pytest.fixture(scope="module")
+def panel_set_server(tmp_path_factory):
+    """A server with a data directory of its own: a panel set is a file written under it."""
+    from annzarro.tests.browser.test_memory_guard import DATA_DIR
+    data = tmp_path_factory.mktemp("sets")
+    shutil.copytree(os.path.join(DATA_DIR, "fixture_small.zarr"), data / "fixture_small.zarr")
+    root, proc = _serve(tmp_path_factory, data_dir=str(data))
+    yield root, str(data / "fixture_small.zarr")
     proc.terminate()
     proc.wait(10)
 
@@ -425,6 +438,16 @@ def test_click_mode_a_second_click_on_the_grip_cancels(page):
     assert arrangement(page) == START
 
 
+def test_the_click_that_follows_a_drop_is_swallowed_and_the_next_one_is_not(page):
+    toggle = f".tile[data-tile-id='{D}'] .tile-toggle-controls"
+    shown = f".tile[data-tile-id='{D}'] .plot-controls"
+    assert page.evaluate("(s) => document.querySelector(s).style.display", shown) == "none"
+    drag(page, C, at(page, A, "left"), "beside:cell-plot-A:left")
+    assert page.evaluate("() => document.body.dataset.moveMode") is None, "the click that ends a drag did not start click mode"
+    page.click(toggle)                       # the user's own click, right after: it is not lost
+    page.wait_for_function("(s) => document.querySelector(s).style.display !== 'none'", arg=shown)
+
+
 def test_click_mode_swallows_clicks_on_other_panels_controls(page):
     x, y = grip_center(page, C)
     page.mouse.click(x, y)
@@ -574,6 +597,24 @@ def test_the_layout_after_a_move_is_saved_and_opens_again(page):
     assert [n.get("height") for n in again[:-1]] == [n.get("height") for n in layout["hierarchy"][:-1]]
 
 
+def test_a_panel_set_saved_after_a_move_opens_with_the_moved_layout(panel_set_server, make_page):
+    root, store = panel_set_server
+    page = make_page(link(root).replace(urllib.parse.quote(STORE, safe="/"), urllib.parse.quote(store, safe="/")))
+    drag(page, A, chooser_point(page), "replace:2.1")
+    expected = [B, C, h(D, A), CHOOSER]
+    assert arrangement(page) == expected
+    page.click("#btn-save-session")
+    page.fill("#session-name", "moved-layout")
+    page.click("#btn-confirm-session")
+    page.wait_for_function("() => document.getElementById('session-modal').offsetParent === null")
+    # the dialog closes before the server has written the file
+    until(page, """async () => { const r = await (await fetch('/api/v1/sessions/load?name=moved-layout')).json(); return !!r.view; }""")
+    fresh = make_page(f"{root}/?dataset_path={urllib.parse.quote(store, safe='/')}", ids=())
+    fresh.locator(".session-item", has_text="moved-layout").first.locator(".session-load").click()
+    drawn(fresh)
+    assert arrangement(fresh) == expected
+
+
 # ------------------------------------------------------------------------------------------------------ loading during a move
 
 COUNT_DRAWS = """() => { window.__draws = {}; for (const k of ['newPlot', 'react']) { const o = Plotly[k];
@@ -625,3 +666,115 @@ def test_a_panel_that_loads_while_it_is_dragged_draws_once(server, make_page, or
     assert arrangement(page)[0] == h(h(NEW, A), B)
     # one draw: not lost, not repeated
     assert page.evaluate("(id) => window.__draws[id]", NEW) == 1
+
+
+# ------------------------------------------------------------------------------------------------------ re-parenting
+
+def test_the_browser_under_test_is_the_one_asked_for(browser):
+    assert browser.browser_type.name == BROWSER
+
+
+@pytest.mark.parametrize("native", [True, False], ids=["moveBefore-when-there-is-one", "insertBefore"])
+def test_a_moved_table_keeps_its_scroll_and_its_focus(server, make_page, native):
+    """Element.moveBefore keeps scroll and focus; without it the tile is inserted and both are put back."""
+    rows = [dict(_tile("cell-table-T"), height=ROW_HEIGHT), dict(_tile(A), height=ROW_HEIGHT), {"type": "selector"}]
+    page = make_page(link(server, _view(rows, {A: _cfg(A), "cell-table-T": {"id": "cell-table-T"}})), ids=(A,))
+    if not native:
+        page.evaluate("() => { delete Element.prototype.moveBefore; }")
+    page.wait_for_selector(".tile[data-tile-id='cell-table-T'] .dataTables_scrollBody")
+    set_scroll = """() => { const b = document.querySelector(".tile[data-tile-id='cell-table-T'] .dataTables_scrollBody");
+        b.scrollTop = 120; const i = document.querySelector(".tile[data-tile-id='cell-table-T'] .tile-title"); i.focus(); return b.scrollTop; }"""
+    page.wait_for_function("() => document.querySelector(\".tile[data-tile-id='cell-table-T'] .dataTables_scrollBody\").scrollHeight > 200")
+    got = page.evaluate(set_scroll)
+    assert got > 0
+    drag(page, "cell-table-T", at(page, A, "right"), "beside:cell-plot-A:right")
+    assert arrangement(page) == [h(A, "cell-table-T"), CHOOSER]
+    state = page.evaluate("""() => [document.querySelector(".tile[data-tile-id='cell-table-T'] .dataTables_scrollBody").scrollTop,
+        document.activeElement.classList.contains('tile-move-grip')]""")
+    assert state[0] == got, "the table's scroll position survived the move"
+    assert state[1], "and focus is on the moved panel's grip"
+    if not native:
+        assert page.evaluate("() => typeof Element.prototype.moveBefore") == "undefined"
+
+
+# ------------------------------------------------------------------------------------------------------ a large plot
+
+WATCH_RESIZES = """() => { window.__relayouts = {}; window.__redraws = {};
+  const count = (bucket, gd) => { const id = gd.closest('.tile').dataset.tileId; bucket[id] = (bucket[id] || 0) + 1; };
+  // a fit is Plotly.relayout(gd, {autosize: true}); the overlay's own relayouts (shapes) follow a fit and are not counted
+  const rl = Plotly.relayout; Plotly.relayout = function (gd, ...a) { if (a[0] && a[0].autosize) count(window.__relayouts, gd); return rl.call(this, gd, ...a); };
+  for (const k of ['newPlot', 'react']) { const o = Plotly[k]; Plotly[k] = function (gd, ...a) { count(window.__redraws, gd); return o.call(this, gd, ...a); }; } }"""
+
+FITTED = """(ids) => ids.every((id) => { const gd = document.querySelector(`.tile[data-tile-id='${id}'] .js-plotly-plot`); if (!gd || !gd._fullLayout) return false;
+  const w = parseFloat(getComputedStyle(gd).width), h = parseFloat(getComputedStyle(gd).height);
+  return Math.abs(w - gd._fullLayout.width) <= 1 && Math.abs(h - gd._fullLayout.height) <= 1; })"""
+
+
+def test_a_moved_large_plot_is_fitted_once_and_a_swap_costs_nothing(large_server, make_page):
+    page = make_page(link(large_server))
+    page.wait_for_selector(f".tile[data-tile-id='{C}'] .plot-status .ps-tag[data-tag='large']")
+    page.wait_for_function(FITTED, arg=[A, B, C, D])
+    page.evaluate(WATCH_RESIZES)
+    # the plots on the other side of the swap are as wide as each other: nobody is fitted again
+    drag(page, A, at(page, B, "right"), "beside:cell-plot-B:right")
+    assert arrangement(page)[0] == h(B, A)
+    page.wait_for_function(FITTED, arg=[A, B, C, D])
+    assert page.evaluate("() => [window.__relayouts, window.__redraws]") == [{}, {}], "a swap between equal panes fits nothing"
+    # C goes from the whole row to a quarter of the first row: it and the panel it is split from change size, once each
+    drag(page, C, at(page, A, "left"), "beside:cell-plot-A:left")
+    assert arrangement(page)[0] == h(B, h(C, A))
+    page.wait_for_function(FITTED, arg=[A, B, C, D])
+    relayouts, redraws = page.evaluate("() => [window.__relayouts, window.__redraws]")
+    assert relayouts == {C: 1, A: 1}, relayouts
+    assert redraws == {}, "no plot was drawn again"
+
+
+# ------------------------------------------------------------------------------------------------------ a narrow header
+
+def _nested(*ids):
+    """One row, split in halves down to the panels."""
+    def build(items):
+        if len(items) == 1:
+            return _tile(items[0])
+        mid = len(items) // 2
+        return {"type": "split", "direction": "horizontal", "panes": [{"percentage": 50}, {"percentage": 50}], "children": [build(items[:mid]), build(items[mid:])]}
+    return dict(build(list(ids)), height=ROW_HEIGHT)
+
+
+HEADER = """(id) => { const t = document.querySelector(`.tile[data-tile-id='${id}']`), hd = t.querySelector('.tile-header');
+  const box = (el) => { const r = el.getBoundingClientRect(); const s = getComputedStyle(el); return { shown: s.display !== 'none' && r.width > 0, x: r.left - hd.getBoundingClientRect().left, w: r.width, h: r.height, right: r.right }; };
+  return { header: hd.getBoundingClientRect().width, right: hd.getBoundingClientRect().right,
+    grip: box(hd.querySelector('.tile-move-grip')), title: box(hd.querySelector('.tile-title')), more: box(hd.querySelector('.tile-more')),
+    split: box(hd.querySelector('.tile-split-h')), close: box(hd.querySelector('.tile-close')) }; }"""
+
+
+@pytest.mark.parametrize("width,narrow", [(1500, False), (1000, False), (500, True)])
+def test_a_narrow_header_keeps_its_grip_and_its_title(server, make_page, width, narrow):
+    rows = [_nested(A, B, C, D), {"type": "selector"}]
+    page = make_page(link(server, _view(rows, {k: _cfg(k) for k in (A, B, C, D)})), viewport={"width": width, "height": 900})
+    head = page.evaluate(HEADER, A)
+    assert head["grip"]["shown"] and head["grip"]["w"] >= 14 and head["grip"]["h"] >= 22, head
+    # what takes the press is at least 24 px wide, drawn or not (WCAG 2.5.8)
+    grip = box(page, f".tile[data-tile-id='{A}'] {GRIP}")
+    cx, cy = grip["x"] + grip["width"] / 2, grip["y"] + grip["height"] / 2
+    for dx in (-10, 10):
+        assert page.evaluate("([x, y]) => !!document.elementFromPoint(x, y).closest('.tile-move-grip')", [cx + dx, cy]), (dx, head)
+    assert head["title"]["w"] >= 40, "the title is still a place to read and click"
+    assert head["close"]["shown"] and head["close"]["right"] <= head["right"] + 1
+    # the buttons that split and fold give way to a menu only where there is no room (the header's room, inside its padding, is 140 px or less)
+    assert head["more"]["shown"] == (head["header"] - 16 <= 140) == narrow, head
+    assert head["split"]["shown"] != narrow
+
+
+def test_the_more_menu_does_what_the_hidden_buttons_do(server, make_page):
+    rows = [_nested(A, B, C, D), {"type": "selector"}]
+    page = make_page(link(server, _view(rows, {k: _cfg(k) for k in (A, B, C, D)})), viewport={"width": 500, "height": 900})
+    page.click(f".tile[data-tile-id='{A}'] .tile-more")
+    menu = page.locator("[data-popover='tile-more-menu'] [role=menuitem]")
+    assert menu.all_inner_texts()[:2] == ["Split side by side", "Split top and bottom"]
+    menu.nth(1).click()
+    page.wait_for_function("() => document.querySelectorAll('.split-pane > .tile-selector').length === 1")
+    assert arrangement(page)[0]["c"][0]["c"][0] == v(A, CHOOSER)
+    # and the grip still moves the panel (the panes are too narrow for a side: the row above is the place)
+    drag(page, B, row_edge(page, 0, "top"), "row:0")
+    assert arrangement(page)[0] == B
