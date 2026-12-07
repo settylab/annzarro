@@ -16,7 +16,7 @@
 import { sceneLabels, labelEdges, DEFAULT_CAMERA } from '../../utils/scene-3d.js';
 import { watchSceneCamera, sameCamera } from '../../utils/scene-camera.js';
 import { roundCamera } from '../../utils/view-rounding.js';
-import { setStatusTag } from '../../utils/panel-surface.js';
+import { setStatusTag, reserveStatusStrip } from '../../utils/panel-surface.js';
 
 /** Plotly's own camera buttons, which a panel's Reset camera replaces. */
 const OWN_CAMERA_BUTTONS = Object.freeze(['resetCameraDefault3d', 'resetCameraLastSave3d']);
@@ -35,6 +35,8 @@ const clone = (v) => JSON.parse(JSON.stringify(v));
  * @param {string} [given.key] - the slot of the listeners on `gd`
  */
 export function mountSceneHost(gd, { cameraOf, storeView, labelSpec, words, tagKey, key = '__azSceneHost' }) {
+    // the plot is in its panel now: the status line's room is held from here, so the first draw adds no line (panel-surface.js)
+    reserveStatusStrip(gd);
     /** The camera, as the scene shows it, into the configuration. */
     function store(camera) {
         const rounded = roundCamera(camera);
