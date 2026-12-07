@@ -105,7 +105,7 @@ test("a payload that inflates past the cap is refused while it streams", async (
 
 test("a codec or view format this version does not know is refused as needing a newer AnnZarro", async () => {
   await assert.rejects(decodeViewPayload("z2.AAAA"), (e) => e.code === "newer" && /needs a newer AnnZarro/.test(e.message));
-  assert.match(newerViewMessage({ v: VIEW_SCHEMA_VERSION + 1 }), /needs a newer AnnZarro \(it uses view format 2; this version reads view format 1\)/);
+  assert.match(newerViewMessage({ v: VIEW_SCHEMA_VERSION + 1 }), new RegExp(`needs a newer AnnZarro \\(it uses view format ${VIEW_SCHEMA_VERSION + 1}; this version reads view format ${VIEW_SCHEMA_VERSION}\\)`));
   assert.equal(newerViewMessage({ v: VIEW_SCHEMA_VERSION }), null);
   assert.equal(newerViewMessage(null), null);
   await assert.rejects(decodeViewPayload("z1.%%%not-base64"), (e) => e.code === "cut", "a cut link is not 'newer'");
