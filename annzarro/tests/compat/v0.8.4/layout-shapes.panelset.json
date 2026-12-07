@@ -1,0 +1,695 @@
+{
+  "constants": {
+    "cellRows": {
+      "cell_0000": 0
+    },
+    "focusedCell": "cell_0000",
+    "focusedGene": "GENE000"
+  },
+  "created_at": "2026-12-07T15:28:55.778255",
+  "dataset": "fixture_small.zarr",
+  "datasetAbs": "/var/folders/h_/5f32jgps7yq4np44vpfbx4300000gn/T/az-corpus-vzqdb1a2/data/fixture_small.zarr",
+  "datasetName": "",
+  "modified_at": "2026-12-07T15:28:55.778255",
+  "modified_by": null,
+  "name": "layout-shapes",
+  "owner": null,
+  "panelConfigs": {
+    "cell-plot-1796686131989": {
+      "config": {
+        "autoPointOpacity": true,
+        "autoPointSize": true,
+        "axisLineWidth": 1,
+        "categoryPalette": "uns",
+        "centeringActive": false,
+        "color": {
+          "auto": true,
+          "column": "",
+          "history": {
+            "obs": {
+              "columns": {},
+              "key": null
+            }
+          },
+          "key": "leiden",
+          "type": "obs"
+        },
+        "colorMax": null,
+        "colorMin": null,
+        "colorRangeUnits": "data",
+        "colorReversed": false,
+        "colorScale": "Portland",
+        "colorbarLength": 1,
+        "colorbarPosition": "legend",
+        "colorbarTicks": null,
+        "colourModel": 2,
+        "drawMode": "auto",
+        "enablePan": true,
+        "enableZoom": true,
+        "exportHeight": 800,
+        "exportWidth": 1200,
+        "flipX": false,
+        "flipY": false,
+        "fontFamily": "Arial, Helvetica, sans-serif",
+        "fontSize": 12,
+        "gridLineWidth": 1,
+        "hideNaN": false,
+        "hideNonSubset": false,
+        "highlightFocusedCell": true,
+        "hoverInfo": [
+          {
+            "key": "_index",
+            "type": "obs"
+          }
+        ],
+        "legendColumnGap": null,
+        "legendColumns": null,
+        "legendDotSize": null,
+        "legendPosition": "right",
+        "legendTitleAlign": null,
+        "legendTitleGap": null,
+        "legendTitleSize": null,
+        "lockColorRange": false,
+        "margins": {
+          "b": 60,
+          "l": 80,
+          "pad": 4,
+          "r": 80,
+          "t": 30
+        },
+        "marginsUnlinked": false,
+        "pointOpacity": 0.99,
+        "pointSize": 4.71,
+        "removeNonTableEntries": false,
+        "scaleBarCorner": "bottom-right",
+        "scaleBarSize": 1,
+        "scaleBarUnit": "",
+        "scaleExport": true,
+        "showAxisLabels": true,
+        "showAxisLines": true,
+        "showAxisTitles": true,
+        "showGrid": true,
+        "showHoverInfo": true,
+        "showLegend": true,
+        "showLegendTitle": true,
+        "showScaleBar": false,
+        "showZeroLines": false,
+        "subsettedCells": null,
+        "tableFilter": "none",
+        "tickCount": null,
+        "tickDensity": "auto",
+        "title": "Cell Plot",
+        "viewport2D": null,
+        "x": {
+          "column": "0",
+          "history": {
+            "obsm": {
+              "columns": {},
+              "key": null
+            }
+          },
+          "key": "X_umap",
+          "type": "obsm"
+        },
+        "y": {
+          "column": "1",
+          "history": {
+            "obsm": {
+              "columns": {},
+              "key": null
+            }
+          },
+          "key": "X_umap",
+          "type": "obsm"
+        },
+        "z": null,
+        "zeroLineWidth": 1
+      },
+      "id": "cell-plot-1796686131989",
+      "isSelectionTile": false,
+      "title": "Cell Plot",
+      "type": "cell-plot"
+    },
+    "cell-table-1796686131989": {
+      "config": {
+        "columns": [],
+        "fixedHeader": true,
+        "responsive": false,
+        "searchBuilderConfig": {},
+        "searchBuilderEnabled": true,
+        "searchCaseInsensitive": true,
+        "searchRegex": false,
+        "searchSmart": true,
+        "searchText": "",
+        "title": "Cell Table"
+      },
+      "id": "cell-table-1796686131989",
+      "isSelectionTile": false,
+      "title": "Cell Table",
+      "type": "cell-table"
+    }
+  },
+  "timestamp": "2026-12-07T23:28:55.775Z",
+  "view": {
+    "annzarro": "0.8.4",
+    "constants": {
+      "cellRows": {
+        "cell_0000": 0
+      },
+      "focusedCell": "cell_0000",
+      "focusedGene": "GENE000"
+    },
+    "layout": {
+      "controlState": {
+        "cell-plot-1": true,
+        "cell-plot-2": true,
+        "cell-plot-3": true,
+        "cell-table-1": true,
+        "cell-table-2": true,
+        "cell-table-3": true
+      },
+      "hierarchy": [
+        {
+          "children": [
+            {
+              "controlsVisible": true,
+              "id": "cell-plot-1",
+              "type": "tile"
+            },
+            {
+              "children": [
+                {
+                  "controlsVisible": true,
+                  "id": "cell-plot-2",
+                  "type": "tile"
+                },
+                {
+                  "controlsVisible": true,
+                  "id": "cell-plot-3",
+                  "type": "tile"
+                }
+              ],
+              "direction": "horizontal",
+              "panes": [
+                {
+                  "controlsVisible": true,
+                  "percentage": 50
+                },
+                {
+                  "controlsVisible": true,
+                  "percentage": 50
+                }
+              ],
+              "type": "split"
+            }
+          ],
+          "direction": "horizontal",
+          "height": 500,
+          "panes": [
+            {
+              "controlsVisible": true,
+              "percentage": 40
+            },
+            {
+              "controlsVisible": true,
+              "percentage": 60
+            }
+          ],
+          "type": "split"
+        },
+        {
+          "children": [
+            {
+              "controlsVisible": true,
+              "id": "cell-table-1",
+              "type": "tile"
+            },
+            {
+              "controlsVisible": true,
+              "id": "cell-table-2",
+              "type": "tile"
+            }
+          ],
+          "direction": "vertical",
+          "height": 800,
+          "panes": [
+            {
+              "controlsVisible": true,
+              "percentage": 30
+            },
+            {
+              "controlsVisible": true,
+              "percentage": 70
+            }
+          ],
+          "type": "split"
+        },
+        {
+          "children": [
+            {
+              "controlsVisible": true,
+              "id": "cell-table-3",
+              "type": "tile"
+            },
+            {
+              "type": "selector"
+            }
+          ],
+          "direction": "horizontal",
+          "height": 400,
+          "panes": [
+            {
+              "controlsVisible": true,
+              "percentage": 50
+            },
+            {
+              "controlsVisible": true,
+              "percentage": 50
+            }
+          ],
+          "type": "split"
+        },
+        {
+          "type": "selector"
+        }
+      ],
+      "panelConfigs": {
+        "cell-plot-1": {
+          "autoPointOpacity": true,
+          "autoPointSize": true,
+          "axisLineWidth": 1,
+          "categoryPalette": "uns",
+          "centeringActive": false,
+          "color": {
+            "auto": true,
+            "column": "",
+            "history": {
+              "obs": {
+                "columns": {},
+                "key": null
+              }
+            },
+            "key": "leiden",
+            "type": "obs"
+          },
+          "colorMax": null,
+          "colorMin": null,
+          "colorRangeUnits": "data",
+          "colorReversed": false,
+          "colorScale": "Portland",
+          "colorbarLength": 1,
+          "colorbarPosition": "legend",
+          "colorbarTicks": null,
+          "colourModel": 2,
+          "drawMode": "auto",
+          "enablePan": true,
+          "enableZoom": true,
+          "exportHeight": 800,
+          "exportWidth": 1200,
+          "flipX": false,
+          "flipY": false,
+          "fontFamily": "Arial, Helvetica, sans-serif",
+          "fontSize": 12,
+          "gridLineWidth": 1,
+          "hideNaN": false,
+          "hideNonSubset": false,
+          "highlightFocusedCell": true,
+          "hoverInfo": [
+            {
+              "key": "_index",
+              "type": "obs"
+            }
+          ],
+          "id": "cell-plot-1",
+          "legendColumnGap": null,
+          "legendColumns": null,
+          "legendDotSize": null,
+          "legendPosition": "right",
+          "legendTitleAlign": null,
+          "legendTitleGap": null,
+          "legendTitleSize": null,
+          "lockColorRange": false,
+          "margins": {
+            "b": 60,
+            "l": 80,
+            "pad": 4,
+            "r": 80,
+            "t": 30
+          },
+          "marginsUnlinked": false,
+          "pointOpacity": 0.99,
+          "pointSize": 4.71,
+          "removeNonTableEntries": false,
+          "scaleBarCorner": "bottom-right",
+          "scaleBarSize": 1,
+          "scaleBarUnit": "",
+          "scaleExport": true,
+          "showAxisLabels": true,
+          "showAxisLines": true,
+          "showAxisTitles": true,
+          "showGrid": true,
+          "showHoverInfo": true,
+          "showLegend": true,
+          "showLegendTitle": true,
+          "showScaleBar": false,
+          "showZeroLines": false,
+          "subsettedCells": null,
+          "tableFilter": "none",
+          "tickCount": null,
+          "tickDensity": "auto",
+          "title": "Cell Plot",
+          "x": {
+            "column": "0",
+            "history": {
+              "obsm": {
+                "columns": {},
+                "key": null
+              }
+            },
+            "key": "X_umap",
+            "type": "obsm"
+          },
+          "y": {
+            "column": "1",
+            "history": {
+              "obsm": {
+                "columns": {},
+                "key": null
+              }
+            },
+            "key": "X_umap",
+            "type": "obsm"
+          },
+          "z": null,
+          "zeroLineWidth": 1
+        },
+        "cell-plot-2": {
+          "autoPointOpacity": true,
+          "autoPointSize": true,
+          "axisLineWidth": 1,
+          "categoryPalette": "uns",
+          "centeringActive": false,
+          "color": {
+            "auto": true,
+            "column": "",
+            "history": {
+              "obs": {
+                "columns": {},
+                "key": null
+              }
+            },
+            "key": "leiden",
+            "type": "obs"
+          },
+          "colorMax": null,
+          "colorMin": null,
+          "colorRangeUnits": "data",
+          "colorReversed": false,
+          "colorScale": "Portland",
+          "colorbarLength": 1,
+          "colorbarPosition": "legend",
+          "colorbarTicks": null,
+          "colourModel": 2,
+          "drawMode": "auto",
+          "enablePan": true,
+          "enableZoom": true,
+          "exportHeight": 800,
+          "exportWidth": 1200,
+          "flipX": false,
+          "flipY": false,
+          "fontFamily": "Arial, Helvetica, sans-serif",
+          "fontSize": 12,
+          "gridLineWidth": 1,
+          "hideNaN": false,
+          "hideNonSubset": false,
+          "highlightFocusedCell": true,
+          "hoverInfo": [
+            {
+              "key": "_index",
+              "type": "obs"
+            }
+          ],
+          "id": "cell-plot-2",
+          "legendColumnGap": null,
+          "legendColumns": null,
+          "legendDotSize": null,
+          "legendPosition": "right",
+          "legendTitleAlign": null,
+          "legendTitleGap": null,
+          "legendTitleSize": null,
+          "lockColorRange": false,
+          "margins": {
+            "b": 60,
+            "l": 80,
+            "pad": 4,
+            "r": 80,
+            "t": 30
+          },
+          "marginsUnlinked": false,
+          "pointOpacity": 0.99,
+          "pointSize": 4.71,
+          "removeNonTableEntries": false,
+          "scaleBarCorner": "bottom-right",
+          "scaleBarSize": 1,
+          "scaleBarUnit": "",
+          "scaleExport": true,
+          "showAxisLabels": true,
+          "showAxisLines": true,
+          "showAxisTitles": true,
+          "showGrid": true,
+          "showHoverInfo": true,
+          "showLegend": true,
+          "showLegendTitle": true,
+          "showScaleBar": false,
+          "showZeroLines": false,
+          "subsettedCells": null,
+          "tableFilter": "none",
+          "tickCount": null,
+          "tickDensity": "auto",
+          "title": "Cell Plot",
+          "x": {
+            "column": "0",
+            "history": {
+              "obsm": {
+                "columns": {},
+                "key": null
+              }
+            },
+            "key": "X_umap",
+            "type": "obsm"
+          },
+          "y": {
+            "column": "1",
+            "history": {
+              "obsm": {
+                "columns": {},
+                "key": null
+              }
+            },
+            "key": "X_umap",
+            "type": "obsm"
+          },
+          "z": null,
+          "zeroLineWidth": 1
+        },
+        "cell-plot-3": {
+          "autoPointOpacity": true,
+          "autoPointSize": true,
+          "axisLineWidth": 1,
+          "categoryPalette": "uns",
+          "centeringActive": false,
+          "color": {
+            "auto": true,
+            "column": "",
+            "history": {
+              "obs": {
+                "columns": {},
+                "key": null
+              }
+            },
+            "key": "leiden",
+            "type": "obs"
+          },
+          "colorMax": null,
+          "colorMin": null,
+          "colorRangeUnits": "data",
+          "colorReversed": false,
+          "colorScale": "Portland",
+          "colorbarLength": 1,
+          "colorbarPosition": "legend",
+          "colorbarTicks": null,
+          "colourModel": 2,
+          "drawMode": "auto",
+          "enablePan": true,
+          "enableZoom": true,
+          "exportHeight": 800,
+          "exportWidth": 1200,
+          "flipX": false,
+          "flipY": false,
+          "fontFamily": "Arial, Helvetica, sans-serif",
+          "fontSize": 12,
+          "gridLineWidth": 1,
+          "hideNaN": false,
+          "hideNonSubset": false,
+          "highlightFocusedCell": true,
+          "hoverInfo": [
+            {
+              "key": "_index",
+              "type": "obs"
+            }
+          ],
+          "id": "cell-plot-3",
+          "legendColumnGap": null,
+          "legendColumns": null,
+          "legendDotSize": null,
+          "legendPosition": "right",
+          "legendTitleAlign": null,
+          "legendTitleGap": null,
+          "legendTitleSize": null,
+          "lockColorRange": false,
+          "margins": {
+            "b": 60,
+            "l": 80,
+            "pad": 4,
+            "r": 80,
+            "t": 30
+          },
+          "marginsUnlinked": false,
+          "pointOpacity": 0.99,
+          "pointSize": 4.71,
+          "removeNonTableEntries": false,
+          "scaleBarCorner": "bottom-right",
+          "scaleBarSize": 1,
+          "scaleBarUnit": "",
+          "scaleExport": true,
+          "showAxisLabels": true,
+          "showAxisLines": true,
+          "showAxisTitles": true,
+          "showGrid": true,
+          "showHoverInfo": true,
+          "showLegend": true,
+          "showLegendTitle": true,
+          "showScaleBar": false,
+          "showZeroLines": false,
+          "subsettedCells": null,
+          "tableFilter": "none",
+          "tickCount": null,
+          "tickDensity": "auto",
+          "title": "Cell Plot",
+          "viewport2D": null,
+          "x": {
+            "column": "0",
+            "history": {
+              "obsm": {
+                "columns": {},
+                "key": null
+              }
+            },
+            "key": "X_umap",
+            "type": "obsm"
+          },
+          "y": {
+            "column": "1",
+            "history": {
+              "obsm": {
+                "columns": {},
+                "key": null
+              }
+            },
+            "key": "X_umap",
+            "type": "obsm"
+          },
+          "z": null,
+          "zeroLineWidth": 1
+        },
+        "cell-table-1": {
+          "columns": [],
+          "fixedHeader": true,
+          "id": "cell-table-1",
+          "responsive": false,
+          "searchBuilderConfig": {
+            "criteria": []
+          },
+          "searchBuilderEnabled": true,
+          "searchCaseInsensitive": true,
+          "searchRegex": false,
+          "searchSmart": true,
+          "searchText": "",
+          "title": "Cell Table"
+        },
+        "cell-table-2": {
+          "columns": [],
+          "fixedHeader": true,
+          "id": "cell-table-2",
+          "responsive": false,
+          "searchBuilderConfig": {
+            "criteria": []
+          },
+          "searchBuilderEnabled": true,
+          "searchCaseInsensitive": true,
+          "searchRegex": false,
+          "searchSmart": true,
+          "searchText": "",
+          "title": "Cell Table"
+        },
+        "cell-table-3": {
+          "columns": [],
+          "fixedHeader": true,
+          "id": "cell-table-3",
+          "responsive": false,
+          "searchBuilderConfig": {},
+          "searchBuilderEnabled": true,
+          "searchCaseInsensitive": true,
+          "searchRegex": false,
+          "searchSmart": true,
+          "searchText": "",
+          "title": "Cell Table"
+        }
+      },
+      "v": 1
+    },
+    "store": {
+      "abs": "/var/folders/h_/5f32jgps7yq4np44vpfbx4300000gn/T/az-corpus-vzqdb1a2/data/fixture_small.zarr",
+      "fp": {
+        "cells": "af717cf4052702e921b5895d70ec7a15",
+        "data": "0cfa34b3b4a952c627fe2b45a6d45912",
+        "fields": {
+          "obs": [
+            "_index",
+            "cell_type",
+            "leiden",
+            "total_counts"
+          ],
+          "obsm": [
+            "X_umap"
+          ],
+          "var": [
+            "_index",
+            "gene_name"
+          ]
+        },
+        "genes": "0282218ce5c7e2e273b119224799aabd",
+        "groups": {
+          "/": "c9a188dc",
+          "X": "1d4545e2",
+          "layers": "fe6f3c1f",
+          "obs": "922389d8",
+          "obsm": "973ffd45",
+          "obsp": "4b723512",
+          "raw": "b4a50034",
+          "uns": "7297f769",
+          "var": "40193159",
+          "varm": "e7d74c21",
+          "varp": "a2bbb782"
+        },
+        "meta": "a789db82f8fc2b36ff0f6b99ab213398",
+        "n_obs": 200,
+        "n_var": 20,
+        "v": 1
+      },
+      "name": "fixture_small.zarr",
+      "path": "fixture_small.zarr"
+    },
+    "v": 1
+  }
+}

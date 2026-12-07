@@ -8,6 +8,17 @@ with the release after it. Older releases are listed on
 
 ## Unreleased
 
+### Changed
+- **Panels that are split several times the same way are now equal neighbours.** Splitting a panel side by side again and again used to nest each new pane inside the last one, so the sizes and what each dividing line moved depended on the order of the splits. Now the panels of a row (or of a stack) are siblings: a new one takes an equal share, the others keep their proportions, and each line moves just the two panels it separates.
+- **A stack of panels with nothing beside it is rows.** "Split top and bottom" on a panel as wide as the page now adds a row below it, exactly as the chooser at the bottom or a drop on the panel's lower edge does (on the last row the chooser at the bottom of the page is shown and focused), and when you close the last panel beside a stack, the stacked panels become rows of their own in one step. The line under a panel then always resizes that panel. Dropping a panel on the top or bottom of a panel as wide as the page is the same place as the row boundary there.
+- Layouts from older links, panel sets and autosaves open in the new form with the same arrangement; a stacked row becomes rows of at least 360 px each, so the page may be a little longer.
+
+### Fixed
+- **The line under a stacked pair resized the upper panel.** A row split top and bottom kept one height for both panels, so dragging the line under the lower one changed whichever panel had room to change, often the upper one.
+- **A chooser could make its panel in a pane that was gone.** After the panel beside an "Add New Panel" pane closed, choosing a panel type there created it in the pane that had been removed, so nothing appeared and the chooser vanished.
+
+Upgrade note: links that contain a row or stack of three or more panels need 0.8.5 to open (0.8.4 says so and opens the dataset only); every other link still opens in 0.8.4. A panel set with such a row, loaded in 0.8.4, opens only its first two panels.
+
 ## 0.8.4 (2026-12-07)
 
 ### Added

@@ -94,8 +94,8 @@ The first Cell Plot on `bm_aging_annzarro.zarr`, with its controls open and, und
 5. Collapse the controls with **Toggle Controls** (the arrow at the top right of the tile) to
    give the plot the full tile.
 
-**Split side by side** and **Split top and bottom** (the two icons next to the arrow) add a second
-panel beside or below this one, for
+**Split side by side** and **Split top and bottom** (the two icons next to the arrow) add another
+panel beside or below this one (below it, as a new row), for
 example a **Gene Plot** of the differential expression results. The {doc}`../user-guide/index`
 explains every panel, and the {doc}`../paper/index` pages rebuild each paper figure step by
 step.

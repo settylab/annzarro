@@ -202,15 +202,15 @@ yet. Links without the hint, including every link made before it existed, find t
 // the bottom "add a panel" selector (accepted at top level, always restored anyway)
 { "type": "selector" }
 
-// a split of exactly two children, horizontal or vertical
+// a split of two or more children, horizontal or vertical
 {
   "type": "split",
   "direction": "horizontal",       // "horizontal" = side by side; "vertical" = stacked
-  "panes": [
+  "panes": [                       // one per child; the percentages sum to 100
     { "percentage": 60, "controlsVisible": true },
     { "percentage": 40, "controlsVisible": false }
   ],
-  "children": [ <node>, <node> ]   // [first pane, second pane]
+  "children": [ <node>, <node>, … ]   // the panes in order (two or more)
 }
 ```
 
@@ -221,9 +221,17 @@ area less 5rem, so the "Create New Panel" chooser below the last row stays in vi
 top-level `{"type": "selector"}` is accepted and ignored: every restored layout ends with
 exactly one such chooser.
 
-A child may itself be a split, to any depth: splitting one half of a split, horizontally or
-vertically, nests a new split node in that pane. Share links and panel sets made before this was
-fixed saved such an outer split as `"children": []` and open as an empty layout; make them again.
+A child may itself be a split, to any depth, but in one **normal form**: a split never sits in a
+split of its own direction (side by side panels are one split of three, not a split of two inside
+a split of two), and a stacked split (`"vertical"`) is never a row of the page: a stack with
+nothing beside it is rows. Loading puts older links, panel sets and autosaves in that form, with
+the same arrangement: a nested same-direction split is flattened with its shares multiplied, and a
+stacked row becomes rows that share its height. A chooser row (the empty "Add New Panel" row a
+stacked split of a full-width panel opens) is never saved.
+
+A view is written with `"v": 2` only when it holds a split of three or more children; every other
+view is written `"v": 1` and opens in 0.8.4 as well. 0.8.4 refuses a `"v": 2` view (it opens the
+dataset only).
 
 A tile's **panel type is encoded in its id prefix**: `cell-plot-1718…` is type `cell-plot`.
 `panelTypeFromTileId` (in `deeplink.js`) is the single definition of that derivation, shared
@@ -409,7 +417,8 @@ view uses them on opening is in {doc}`../user-guide/reproducing`; the comparison
 
 ## Versioning and compatibility
 
-- `v` is stamped on every normalized `view` and on every `saveLayout` output. Bump it on a
+- `v` is stamped on every normalized `view` and on every `saveLayout` output (2 only for a split of three or
+  more, 1 otherwise: `viewVersion` in `utils/layout-tree.js`). Bump it on a
   breaking change to the tree shape, and teach `normalizeView` to migrate older values.
 - `normalizeView` never throws on a structurally odd link. A malformed or empty/selector-only
   `layout` degrades to the Welcome tile rather than hanging the boot; the spinner-suppression

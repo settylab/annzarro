@@ -400,8 +400,11 @@ The six dots at the left of the header are the **grip** that moves the panel ({r
 2. **Toggle Controls** (chevron) shows or hides the panel's controls. Hide them to give the plot
    the whole tile; your settings are kept. A Gene Signature or Cell Grouping tile has no such
    chevron: it is an editor, all controls, and is always shown whole.
-3. **Split side by side** puts a new, empty pane to the right of this tile.
-4. **Split top and bottom** puts a new, empty pane below this tile.
+3. **Split side by side** puts a new, empty pane to the right of this tile, an equal neighbour: a row of
+   three panels is three equal panels, however they were split.
+4. **Split top and bottom** puts a new, empty pane below this tile. On a panel as wide as the page it
+   adds a new row below it (on the last row, the chooser at the bottom of the page is that place and is
+   shown and focused).
 5. **Close** removes the tile. Its settings are kept under **Current panels**.
 
 In a very narrow tile (a header under about 150 px) the buttons that split the tile and show or
@@ -421,7 +424,9 @@ place to place.
 
 | Over | The panel lands |
 |---|---|
-| The left, right, top or bottom of another panel (the nearest edge) | beside it, on that side: the other panel becomes a split and the two share it equally |
+| The left or right of a panel in a row | next to it, an equal neighbour: a row of three panels becomes four equal panels (the preview shows the slot it gets) |
+| The top or bottom of a panel in a stack, or across a split (the top of a panel in a row of panels) | in the same way along the stack, or splitting that panel's place in two |
+| The top or bottom of a panel as wide as the page | in a new row above or below it (the same as the edge of the row below) |
 | An empty pane (**Add New Panel**) | in the pane, in place of the selector |
 | The top or bottom edge of a row of panels (the band is 24 px), or the bar between two rows | in a new full-width row there |
 | The selector at the bottom of the page | in a new row at the end |
@@ -447,6 +452,19 @@ keeps everything the panel has: its settings, its drawn plot, a table's scroll p
 tables and plots that refer to it. A panel that is still loading carries on loading while you move
 it. Moving a large plot makes it fit its new size once, which takes a moment on millions of
 points; moving it between two places of the same size costs nothing.
+
+## How panels share space
+
+The page is a list of **rows**. A row has its own height, and the page scrolls: a row is not squeezed
+by the window. The panels of one row share its width. The line under a row resizes that row; the line
+between two panels moves just those two, and no other panel of the row changes. A stack of panels with
+nothing beside it is rows, so the line under the bottom panel always resizes the bottom panel. Beside
+another panel, a stack keeps its proportions when the row grows.
+
+When the last panel beside a stack closes, the stacked panels become rows of their own in one step.
+Links, panel sets and autosaves made by earlier versions open in this form with the same arrangement; a
+stacked pair that used to share one row now has a row each, at least 360 px tall, so the page may be a
+little longer.
 
 ## Split and resize
 

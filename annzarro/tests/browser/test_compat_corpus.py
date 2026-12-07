@@ -41,6 +41,8 @@ REPO = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
 FIXTURE = os.path.join(os.path.dirname(HERE), "data", "fixture_small.zarr")
 COMPAT = os.path.join(os.path.dirname(HERE), "compat")
 
+# releases whose files carry no store fingerprint (it came with v0.4.1): the store is found by its name and the user is told
+NO_FINGERPRINT = {"v0.4.0"}
 ENTRIES = []
 for manifest_path in sorted(glob.glob(os.path.join(COMPAT, "*", "manifest.json"))):
     with open(manifest_path) as fh:
@@ -179,7 +181,10 @@ def test_an_older_view_opens_with_its_layout_and_panels(server, browser, folder,
         notices = " ".join(page.eval_on_selector_all(".notification", "els => els.map(e => e.innerText)"))
         if kind == "panel_set":
             notices = at_load + " " + notices
-        assert "Opened on another path" in notices and "same name" in notices, notices
+        if manifest["version"] in NO_FINGERPRINT:
+            assert "Opened on another path" in notices and "same name" in notices, notices
+        else:
+            assert "Opened on another path" not in notices, notices      # a fingerprint names the store: nothing is guessed
         assert not errors, errors
     finally:
         ctx.close()
