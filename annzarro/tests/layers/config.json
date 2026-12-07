@@ -85,6 +85,9 @@
     "churn_since": "v0.8.2",
     "default_open_s": 3.0,
     "pins": {
+      "annzarro/tests/server/test_site.py::test_the_storage_inventory_is_complete": "0.8.4 regression memory: a new annzarro* string reached L3 unclassified",
+      "annzarro/tests/server/test_site.py::test_the_data_page_lists_every_storage_key": "0.8.4 regression memory: a new annzarro* string reached L3 unclassified",
+      "annzarro/tests/server/test_site.py::test_the_docs_describe_every_storage_key": "0.8.4 regression memory: a new annzarro* string reached L3 unclassified",
       "annzarro/tests/browser/test_hover_copy.py::test_c_in_3d[regular]": "0.8.2 regression memory: the late-pick race of test_c_in_3d, platform independent",
       "annzarro/tests/browser/test_plot_behavior_parity.py::test_wheel_zoom_every_step[cell-gene-dots]": "0.8.2 regression memory: the wheel-zoom step race (lastT), reproducible locally",
       "annzarro/tests/browser/test_cell_gene_3d_scroll.py::test_cell_gene_3d_zooms_at_every_wheel_step": "0.8.2 regression memory: the same wheel-step class in 3D",
