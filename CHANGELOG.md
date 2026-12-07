@@ -19,6 +19,7 @@ with the release after it. Older releases are listed on
 - **Choosing a dataset while a search is still answering no longer raises an error** in the dataset browser's search.
 - **A large plot replaced by a change stops drawing at once.** In large-plot mode a draw that a newer change had replaced could still draw its old settings a moment later, while it read category labels or sampled the colour map; it now stops as soon as it is replaced, and its reads end with it.
 - **A plot you stopped waiting for no longer asks the server again.** After a "read busy" answer the page waits a second before asking once more; if the plot had been changed or closed meanwhile, it now stops waiting instead of sending that request.
+- **A heat map's clustering no longer works on an ordering you have replaced.** In the Cell-Gene Plot, changing the genes or the clustering settings while an earlier ordering was still being computed used to leave that computation running, and the new one waited behind it. The older computation is now stopped, so the new ordering starts at once.
 
 ## 0.8.3 (2026-12-05)
 

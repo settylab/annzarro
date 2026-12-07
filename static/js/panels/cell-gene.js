@@ -70,6 +70,7 @@ import { groupBoxesRequest } from '../utils/box-groups.js';
 import { offIndexes } from '../utils/group-shown-codes.js';
 import { boxPositions, lowestOf } from './cell-gene/draw-box.js';
 import { createCellGeneOrder } from '../utils/cell-gene-order.js';
+import { isAbort } from '../utils/load-scope.js';
 import { isSmallKey } from '../utils/grouping-order.js';
 import { buildFigure, colourBars, colourLines } from './cell-gene/draw.js';
 import { mountSceneHost } from './plot-utilities/scene-host.js';
@@ -1478,7 +1479,8 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
             try {
                 ({ figure, order, model, colours, drawn, allOff } = await drawFigure(values, plan, shownPlan, pending));
             } catch (error) {
-                console.error(`Cell-Gene Plot ${_id}:`, error);
+                // a newer order withdrew this one: silence, not a failure
+                if (!isAbort(error)) console.error(`Cell-Gene Plot ${_id}:`, error);
                 return;
             }
             if (token !== _drawToken || !_dom || !window.Plotly) return;

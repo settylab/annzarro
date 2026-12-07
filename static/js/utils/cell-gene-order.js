@@ -31,6 +31,7 @@
  */
 import { createHclustClient } from './hclust.js';
 import { limit } from './limits.js';
+import { newController, abortError } from './load-scope.js';
 
 const SMALL = '@small';
 
@@ -101,10 +102,10 @@ function clusterBlock(cluster, settings, matrix, start, count, cols, order) {
     });
 }
 
-function compute(cluster, input, rows) {
+function compute(cluster, input, rows, signal = null) {
     const { sections, groups, partitionings, sortBySize } = input;
     // the most rows clustered: the server's limits.dendrogram_rows, read once per ordering
-    const settings = { linkage: input.cluster.linkage, distance: input.cluster.distance, maxRows: limit('dendrogram_rows') };
+    const settings = { linkage: input.cluster.linkage, distance: input.cluster.distance, maxRows: limit('dendrogram_rows'), signal };
     const G = groups.length;
     const values = placeOnBars(input.values, rows, G, input.bars);
     const rowOrder = iota(rows);
@@ -235,6 +236,7 @@ export function createCellGeneOrder({ cluster } = {}) {
         return client.cluster(...args);
     });
     const shown = new WeakMap();
+    let current = null;     // the controller of the panel's latest request
     return {
         order(input) {
             const rows = input.sections.reduce((a, s) => a + (s.kind === 'set' ? 1 : s.genes.length), 0);
@@ -249,7 +251,15 @@ export function createCellGeneOrder({ cluster } = {}) {
             }
             // the grouping's order is the base: the rules run on the groups placed in it, and the answer maps back to the reply's index
             const base = effectiveBase(input);
-            const answer = (base ? compute(run, inBase(input, base), rows).then((r) => fromBase(r, base)) : compute(run, input, rows));
+            // each request of this panel has a controller of its own; a newer one withdraws the older one's jobs, after it has asked
+            // for its own, so that a job both want is joined and goes on
+            const mine = newController();
+            const answer = (base ? compute(run, inBase(input, base), rows, mine.signal).then((r) => fromBase(r, base))
+                : compute(run, input, rows, mine.signal));
+            if (current) current.abort(abortError('Superseded by a newer order'));
+            current = mine;
+            const settled = () => { mine.release(); if (current === mine) current = null; };
+            answer.then(settled, settled);
             const entry = { key, sections: input.sections, groups: input.groups, bars: input.bars, answer };
             shown.set(input.values, entry);
             answer.catch(() => { if (shown.get(input.values) === entry) shown.delete(input.values); });

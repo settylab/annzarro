@@ -560,3 +560,30 @@ test("clustered `all`: the same columns whatever the grouping's order, a non-tri
   const none = await leavesAgree(undefined, "all");
   for (const base of [[2, 5, 0, 3, 1, 4], [4, 0, 2, 5, 3, 1], [1, 3, 5, 0, 2, 4]]) assert.deepEqual(await leavesAgree(base, "all"), none);
 });
+
+test("a newer order of the panel aborts the older one's signal, and joins what both ask for", async () => {
+  const calls = [];
+  const cluster = (values, rows, cols, opts) => {
+    calls.push({ signal: opts.signal });
+    return new Promise((resolve, reject) => {
+      opts.signal.addEventListener("abort", () => reject(opts.signal.reason), { once: true });
+      calls[calls.length - 1].resolve = () => resolve(clusterRows(values, rows, cols, opts));
+    });
+  };
+  const make = (shift) => input({ values: Float64Array.from({ length: 12 }, (_, i) => Math.sin(i + shift)),
+    cluster: { genes: "sections", groups: "off", ...SETTINGS } });
+  const order = createCellGeneOrder({ cluster });
+  const first = order.order(make(0));
+  first.catch(() => {});
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].signal.aborted, false);
+  const second = order.order(make(1));
+  second.catch(() => {});
+  assert.equal(calls.length, 2);
+  assert.equal(calls[0].signal.aborted, true, "the older request is withdrawn");
+  assert.equal(calls[0].signal.reason.name, "AbortError");
+  assert.equal(calls[1].signal.aborted, false);
+  await assert.rejects(first, (e) => e.name === "AbortError");
+  calls[1].resolve();
+  assert.ok((await second).rows);
+});
