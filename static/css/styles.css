@@ -153,23 +153,27 @@ body {
     white-space: nowrap;
 }
 
-/* Undo and Redo of the view: the column is as tall as the focus columns, its buttons as tall as the focus fields' (the arrows' height),
-   below an invisible label of the same line. Hidden below 992 px (the template: the row has no room for it at 900 px, where the buttons would take a row of their own). A button with nothing to do keeps its tooltip, which
-   says so: it is dimmed, not disabled. */
-.global-controls .view-steps-col {
-    align-self: stretch;
-    flex-direction: column;
-}
-.global-controls .view-steps-col {
-    padding-left: 0;
-    padding-right: 0.25rem;
+/* Undo and Redo of the view sit in the Focused Gene column, left of the gene arrows, as tall as they are. A button with nothing to do
+   keeps its tooltip, which says so: it is dimmed, not disabled. */
+/* The header's small buttons and focus fields are packed tighter, so that Undo and Redo fit the row beside the gene arrows down to 900 px
+   (the arrows and fields are measured, not guessed: utils/header-fit.js). */
+.global-controls .focus-col .btn-group-sm > .btn,
+.view-step-btn {
+    padding-left: 0.3rem;
+    padding-right: 0.3rem;
 }
 .view-step-btn {
-    padding-left: 0.4rem;
-    padding-right: 0.4rem;
+    width: 24px;
+    padding-left: 0;
+    padding-right: 0;
 }
-.view-steps-col > .d-flex {
-    flex: 1 1 auto;
+.global-controls .focus-col .btn-group.me-1 {
+    margin-right: 0.125rem !important;
+}
+.global-controls #focused-gene,
+.global-controls #focused-cell {
+    padding-left: 0.375rem;
+    padding-right: 0.375rem;
 }
 .view-step-btn[aria-disabled="true"] {
     opacity: 0.45;
@@ -1803,7 +1807,7 @@ button.dtsb-button.dtsb-clear:hover {
 #gene-history-back, #gene-history-forward,
 #cell-history-back, #cell-history-forward {
     font-size: 0.8rem;
-    width: 30px;
+    width: 24px;
     height: 38px;
     display: flex;
     align-items: center;
@@ -2703,10 +2707,10 @@ button.dtsb-button.dtsb-clear:hover {
         max-width: min(100%, 420px);
     }
     .app-header.focus-tight .global-controls > .row > .focus-col:has(#focused-gene) {
-        min-width: calc(var(--focus-gene-min, 172px) + 72px); /* the input, the history buttons, the gutter */
+        min-width: calc(var(--focus-gene-min, 172px) + 108px); /* the input, the history buttons, Undo and Redo, the gutters */
     }
     .app-header.focus-tight .global-controls > .row > .focus-col:has(#focused-cell) {
-        min-width: calc(var(--focus-cell-min, 208px) + 72px);
+        min-width: calc(var(--focus-cell-min, 208px) + 58px);   /* the input, the history buttons, the gutters */
     }
     /* The inputs grow to the value they hold, up to 420px (utils/header-fit.js does
        the same where field-sizing is not supported), until the header is tight:
