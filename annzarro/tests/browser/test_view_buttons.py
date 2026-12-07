@@ -244,3 +244,23 @@ def test_a_burst_of_one_control_is_one_step_with_one_name_and_one_undo_takes_it_
     page.click(f"#aesthetics-menu-btn-{pid}")
     page.wait_for_function("([s, v]) => { const e = document.querySelector(s); return !!e && e.value === v; }", arg=[box, was], timeout=60_000)
     assert errors == [], errors
+
+
+SLOW_BACK = """(() => { const back = History.prototype.back; History.prototype.back = function () { setTimeout(() => back.call(this), 1600); }; })()"""
+
+
+def test_a_second_press_while_a_slow_step_is_still_on_its_way_does_not_leave_the_app(server, browser):
+    """A step that takes longer than a second to land (a busy computer): the next press must queue behind it, not start a second step."""
+    root, data = server
+    page, errors = _open(browser, root, data, init=SLOW_BACK)
+    _close(page, "cell-plot-A", 1)
+    page.evaluate("() => { window.__t0 = performance.now(); }")
+    page.keyboard.press("Control+z")
+    # the press is 1.3 s old and the browser has not stepped (the step lands at 1.6 s): the user presses again. The page's own timer for a
+    # step that never lands is 1 s; the wait is for that moment, there is nothing in the page to wait on.
+    page.wait_for_function("() => performance.now() - window.__t0 > 1300 && ((history.state && history.state.azIdx) || 0) === 1", timeout=10_000)
+    page.keyboard.press("Control+z")
+    page.wait_for_function(TILE_COUNT, arg=6, timeout=60_000)
+    expect_stays(lambda: page.evaluate(AZ_IDX) == 0 and "dataset_path=" in page.evaluate("() => location.search"),
+                 "a press during a slow step must not step out of the first entry", page=page, seconds=2.5)
+    assert errors == [], errors

@@ -541,7 +541,8 @@ export function createViewHistory(host) {
     }
     /** The steps each way and their names; a change not written yet counts as one more Undo (it is written as its own entry before the step). */
     function status() {
-        const pending = !_begun && _urlSyncView !== null && !host.noDataView() && !host.isLoadingDataset() && _changedSinceWrite();
+        // not while a step is being applied: the panels are half way to the entry's view, which looks like a change nobody wrote
+        const pending = !_begun && !_historyBusy && _urlSyncView !== null && !host.noDataView() && !host.isLoadingDataset() && _changedSinceWrite();
         return ledger.status((history.state && history.state.azIdx) || 0, pending);
     }
     /**
@@ -554,7 +555,7 @@ export function createViewHistory(host) {
         if (_stepPending) { _queued += direction; return true; }
         _stepPending = true;
         clearTimeout(_stepTimer);
-        _stepTimer = setTimeout(_releaseStep, 1000);     // a step that never lands (the end of the history) frees the next press
+        _stepTimer = null;      // no clock while the pending change is written: that can take as long as a busy page takes
         clearTimeout(_urlSyncTimer);
         _urlSyncTimer = null;
         await _syncUrlNow({ key: _actionKey });
@@ -563,6 +564,9 @@ export function createViewHistory(host) {
         if (!way.n) { _releaseStep(); return false; }
         _said = `${direction < 0 ? 'Undone' : 'Redone'}${way.label ? `: ${way.label}` : ''}`;
         if (direction < 0) history.back(); else history.forward();
+        // The landing frees the next press (popstate). A step that never lands frees it after this long: the clock runs from the browser's own
+        // step, never from the press, so a slow step (a busy computer) is not mistaken for one that was lost and a second press queues behind it.
+        _stepTimer = setTimeout(_releaseStep, 5000);
         return true;
     }
 
