@@ -1,0 +1,57 @@
+/**
+ * What the page knows of the steps around the entry on screen: how many Undo and Redo steps reach, and what each would do.
+ * The label of a step lives in the browser's own entry (`history.state.azDid`, and the Navigation API's state of the same
+ * entry, which can be read for an entry ahead too); this ledger is the fallback of a page without the Navigation API, and
+ * lasts as long as the page does.
+ */
+import { reach } from '../utils/view-steps.js';
+
+export function createStepLedger() {
+    let top = 0;                    // the highest azIdx this page has seen
+    const did = new Map();          // azIdx -> the label of the step that made it
+    const nav = () => (window.navigation && typeof window.navigation.entries === 'function' ? window.navigation : null);
+    const navIndex = () => (nav() ? nav().currentEntry.index : null);
+    let navAt = navIndex();         // the browser's own index of the entry on screen, as of the last step or write
+    /** A label as the Navigation API's state of the entry on screen (history.pushState and replaceState leave it empty). */
+    function stamp(label) {
+        try { if (nav()) nav().updateCurrentEntry({ state: { azDid: label === undefined ? null : label } }); } catch { /* not a state to keep */ }
+    }
+    return {
+        stamp,
+        /** An entry was pushed (idx) or rewritten, with its label: the entries ahead of a push are gone. */
+        pushed(idx, label) { navAt = navIndex(); top = idx; for (const k of [...did.keys()]) if (k > idx) did.delete(k); did.set(idx, label); },
+        replaced(idx, label) { did.set(idx, label); },
+        /** A step landed on idx. */
+        landed(idx) { top = Math.max(top, idx); },
+        /** The page starts, or comes back from the cache: the ledger knows nothing ahead. */
+        reset(idx) { top = idx; did.clear(); navAt = navIndex(); },
+        /**
+         * Whether the step that just landed on idx (from `from`) went back: by the browser's own entries where it has them (azIdx starts again
+         * at 0 on a pasted link, so it cannot tell across two chains), else by azIdx.
+         */
+        wentBack(idx, from) {
+            const now = navIndex();
+            if (now === null) return idx < from;
+            const was = navAt;
+            navAt = now;
+            return now < was;
+        },
+        /**
+         * @param {number} idx - the azIdx of the entry on screen
+         * @returns {{undo: {n: number, label: ?string}, redo: {n: number, label: ?string}}}
+         */
+        status(idx) {
+            const api = nav();
+            const entries = api ? api.entries().map(e => ({ sameDocument: e.sameDocument, url: e.url })) : null;
+            const at = api ? api.currentEntry.index : idx;
+            const steps = reach({ entries, at, idx, top });
+            const state = history.state || {};
+            let ahead = null;
+            try { ahead = api ? ((api.entries()[at + 1] && api.entries()[at + 1].getState()) || {}).azDid : did.get(idx + 1); } catch { /* unreadable */ }
+            return {
+                undo: { n: steps.undo, label: steps.undo > 0 ? state.azDid || null : null },
+                redo: { n: steps.redo, label: steps.redo > 0 ? ahead || null : null }
+            };
+        }
+    };
+}

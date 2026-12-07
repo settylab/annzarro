@@ -710,7 +710,7 @@ const App = (function() {
         const tooMany = tiles > OPEN_LINK_MAX_PANELS;
         if (tooMany) plan = closePlanPanels(plan);
         const located = await _locateStore(datasetPath, plan.view);
-        if (await _history.begin({ path: located.path ? _labelOf(located.path) : '', view: plan.view }) === null) return;     // the pending change is its own entry, then the link's: both exist at once, not once its load has settled; a Back meanwhile ends it
+        if (await _history.begin({ path: located.path ? _labelOf(located.path) : '', view: plan.view, label: 'open link' }) === null) return;     // the pending change is its own entry, then the link's: both exist at once, not once its load has settled; a Back meanwhile ends it
         const incoming = new Set([
             ...(plan.view && plan.view.layout ? collectTileIds(plan.view.layout.hierarchy) : []),
             ...plan.closedPanels.map(p => p.id).filter(Boolean)
@@ -1634,7 +1634,7 @@ const App = (function() {
 
     /** The part of _applyPanelSet that opens the dataset and the panels. @private */
     async function _applyPanelSetOpen({ plan, name, current, located, target, listing, total, chosen }) {
-        if (await _history.begin({ path: _labelOf(located.path || target), view: plan.view }) === null) return { status: 'cancelled' };
+        if (await _history.begin({ path: _labelOf(located.path || target), view: plan.view, label: `load panel set ${name}` }) === null) return { status: 'cancelled' };
         // The set replaces the open view. Open panels are closed (they stay
         // available to reopen); a panel with an id the set brings is removed,
         // so the set's panel gets that id back unchanged.

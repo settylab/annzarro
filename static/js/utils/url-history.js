@@ -146,7 +146,7 @@ export function stableStringify(value) {
  * A panel's settings as a step compares them: a point size or opacity that follows the plot
  * area (auto) is derived from the panel's size, not chosen, so it is not a difference.
  */
-function comparable(config) {
+export function comparable(config) {
     if (!config || typeof config !== 'object') return config || null;
     const out = { ...config };
     // where the plot is zoomed or turned is its own kind of change (viewOf): drawn by a relayout
@@ -239,12 +239,12 @@ function withoutSizes(node) {
 }
 
 /** The nodes without the bottom chooser, which every layout has and no step changes. */
-function arrangement(hierarchy) {
+export function arrangement(hierarchy) {
     return (hierarchy || []).filter(n => n && n.type !== 'selector').map(withoutSizes);
 }
 
 /** Nodes without the tile `id`; a split that loses one side is its other side. */
-function withoutTile(nodes, id) {
+export function withoutTile(nodes, id) {
     const out = [];
     for (const node of nodes) {
         if (node.type === 'tile') {
