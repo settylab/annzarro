@@ -125,7 +125,12 @@ export function sortedSample(values, maxSample = QUANTILE_SAMPLE, transform = nu
     const v = read(i);
     if (v - v === 0) out.push(v);
   }
-  return Float64Array.from(out).sort();
+  const sorted = Float64Array.from(out).sort();
+  if (stride === 1 || sorted.length < 3) return sorted;
+  // the exact ends were added to the stride sample: an end that is also on the stride must not appear twice
+  const from = sorted[0] === sorted[1] ? 1 : 0;
+  const to = sorted[sorted.length - 1] === sorted[sorted.length - 2] ? sorted.length - 1 : sorted.length;
+  return from === 0 && to === sorted.length ? sorted : sorted.subarray(from, to);
 }
 
 /** Largest share of the track one repeated value may hold. */
@@ -168,8 +173,42 @@ export function capTies(q, share = TIE_SHARE) {
 }
 
 /**
+ * Track position -> quantile position: the share of values one step passes is a triangle over the track,
+ * 0 at both ends and 2 in the middle, so the ends are shallow and the median stays at the middle.
+ */
+export const END_EASE = Object.freeze({
+  fromPos: (t) => { t = clamp01(t); return t <= 0.5 ? 2 * t * t : 1 - 2 * (1 - t) * (1 - t); },
+  toPos: (u) => { u = clamp01(u); return u <= 0.5 ? Math.sqrt(u / 2) : 1 - Math.sqrt((1 - u) / 2); }
+});
+
+/**
+ * `q` (sorted, tie-capped) with a run of equal values touching either end cut to at most `share` of the track under
+ * `ease`: `floor(ease.fromPos(share) * (q.length - 1))` copies, at least one. Interior runs are not touched.
+ * Under END_EASE a run at an end holds a far larger part of the track than the same run in the middle.
+ */
+export function capEndTies(q, ease, share = TIE_SHARE) {
+  const m = q.length;
+  if (m < 3 || q[0] === q[m - 1]) return q;
+  const keep = Math.max(1, Math.floor(ease.fromPos(share) * (m - 1)));
+  let lo = 1, hi = 1;
+  while (lo < m && q[lo] === q[0]) lo++;
+  while (hi < m && q[m - 1 - hi] === q[m - 1]) hi++;
+  if (lo <= keep && hi <= keep) return q;
+  const out = [];
+  for (let i = 0; i < m; i++) {
+    if (i >= keep && i < lo) continue;                    // surplus copies of the low-end run
+    if (i < m - keep && i >= m - hi) continue;            // surplus copies of the high-end run
+    out.push(q[i]);
+  }
+  return Float64Array.from(out);
+}
+
+/**
  * A quantile scale over the values: position p is the p-quantile, linear
  * between neighbouring sorted values. Returns null when no value is finite.
+ *
+ * The track position is first eased (`ease`, END_EASE by default): the track is finer towards both ends.
+ * `ease: null` is the even percentile track of 0.3.0 to 0.8.4.
  *
  * Tied values (e.g. the zeros of a sparse gene) hold a stretch of the
  * track, at most TIE_SHARE of it (capTies). `toPos(v, 'low')` puts the thumb at the stretch's left end and
@@ -177,15 +216,16 @@ export function capTies(q, share = TIE_SHARE) {
  * sits at the left of the track and a max thumb at the maximum at the right.
  * `constant` is true when every value is the same.
  */
-export function quantileScale(values, { maxSample = QUANTILE_SAMPLE, transform = null } = {}) {
-  const q = capTies(sortedSample(values, maxSample, transform));
+export function quantileScale(values, { maxSample = QUANTILE_SAMPLE, transform = null, ease = END_EASE } = {}) {
+  let q = capTies(sortedSample(values, maxSample, transform));
+  if (ease) q = capEndTies(q, ease);
   const m = q.length;
   if (m === 0) return null;
   const last = m - 1;
   return {
     min: q[0], max: q[last], constant: q[0] === q[last], size: m,
     fromPos(p) {
-      p = clamp01(p);
+      p = ease ? ease.fromPos(p) : clamp01(p);
       if (last === 0) return q[0];
       const h = p * last, i = Math.floor(h);
       if (i >= last) return q[last];
@@ -193,21 +233,25 @@ export function quantileScale(values, { maxSample = QUANTILE_SAMPLE, transform =
       return f === 0 || q[i] === q[i + 1] ? q[i] : q[i] + f * (q[i + 1] - q[i]);
     },
     toPos(v, side = 'low') {
-      if (last === 0) return side === 'high' ? 1 : 0;
-      if (!(v >= q[0])) return 0;
-      if (v > q[last]) return 1;
-      // first index with q[i] >= v
-      let a = 0, b = last;
-      while (a < b) { const c = (a + b) >> 1; if (q[c] < v) a = c + 1; else b = c; }
-      if (q[a] === v) {
-        if (side !== 'high') return a / last;
-        let e = a + 1, f = m;            // first index with q[i] > v
-        while (e < f) { const c = (e + f) >> 1; if (q[c] > v) f = c; else e = c + 1; }
-        return (e - 1) / last;
-      }
-      return (a - 1 + (v - q[a - 1]) / (q[a] - q[a - 1])) / last;
+      const u = rawToPos(v, side);
+      return ease ? ease.toPos(u) : u;
     }
   };
+  function rawToPos(v, side) {
+    if (last === 0) return side === 'high' ? 1 : 0;
+    if (!(v >= q[0])) return 0;
+    if (v > q[last]) return 1;
+    // first index with q[i] >= v
+    let a = 0, b = last;
+    while (a < b) { const c = (a + b) >> 1; if (q[c] < v) a = c + 1; else b = c; }
+    if (q[a] === v) {
+      if (side !== 'high') return a / last;
+      let e = a + 1, f = m;            // first index with q[i] > v
+      while (e < f) { const c = (e + f) >> 1; if (q[c] > v) f = c; else e = c + 1; }
+      return (e - 1) / last;
+    }
+    return (a - 1 + (v - q[a - 1]) / (q[a] - q[a - 1])) / last;
+  }
 }
 
 /**
