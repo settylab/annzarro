@@ -295,13 +295,12 @@ in a panel. It does not undo another panel's change, and it is not Back and Forw
 (interface-view-undo)=
 ### Undo and Redo of the view
 
-Two buttons at the left of the header, before **Focused Gene**, take back and bring back the last change to the view: a panel opened
+Two buttons in the header, left of **Focused Gene** and level with its arrows, take back and bring back the last change to the view: a panel opened
 or closed or moved, a setting, the cells shown, the focused gene, a dataset or a link opened. Their titles name the step ("Undo: close
 Cell Plot 2", "Redo: move Gene Table"); a button is dimmed when there is nothing to undo or redo. **Ctrl+Z** (**Cmd+Z** on a Mac)
 undoes and **Ctrl+Shift+Z** (**Ctrl+Y**; **Shift+Cmd+Z** on a Mac) redoes, wherever the focus is, except in a text field (the field's
 own undo) or an open dialog. Pressing the keys quickly takes several steps at once. Both do what the browser's Back and Forward
-buttons do, so they work while a dataset or a link is still loading: the load stops and the view you had is back. The buttons are
-hidden in a window narrower than 992 pixels (the keys and, in the desktop app, the Edit menu remain). In the desktop app, **Edit > Undo** and **Edit > Redo** do the same, except in a text field or a dialog, where they undo the text. The panel's own **Undo** button takes back one panel's settings only.
+buttons do, so they work while a dataset or a link is still loading: the load stops and the view you had is back. In the desktop app, **Edit > Undo** and **Edit > Redo** do the same, except in a text field or a dialog, where they undo the text. The panel's own **Undo** button takes back one panel's settings only.
 
 **Pop-overs.** The buttons marked ▾, **Plot Options**, **Settings**, **Methods ▾** and a factor's **Edit ▾** open a small window
 over the panel, a pop-over. It never changes the size of the panel or moves anything in it. A change in it applies at once and

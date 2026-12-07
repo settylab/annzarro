@@ -156,3 +156,15 @@
 .tile-close-menu__danger { color: var(--az-danger-text); }
 .tile-close-menu__question { padding: 8px 12px; font-size: 0.8125rem; max-width: 18rem; }
 .tile-close-menu__buttons { display: flex; gap: 8px; padding: 4px 12px 8px; }
+
+/* The info flyout (ui/info-tip.js; a method's definition, a palette's or map's description): the pop-over's own surface and border tokens. */
+.az-info-tip {
+    position: fixed; z-index: 1045; width: 20rem; max-width: calc(100vw - 8px); padding: 8px 10px;
+    background: var(--az-surface); color: var(--az-text); border: 1px solid var(--az-control-border); border-radius: 6px;
+    box-shadow: var(--az-popover-shadow); font-size: 0.75rem; line-height: 1.35; overflow-wrap: anywhere; pointer-events: none;
+}
+.az-info-tip__name { font-weight: 600; margin-bottom: 2px; }
+.az-info-tip__line + .az-info-tip__line { margin-top: 3px; }
+code.az-info-tip__line { display: block; margin: 4px 0; font-size: 0.6875rem; white-space: normal; color: var(--az-text); }
+.az-info-tip__line--muted { color: var(--az-muted); }
+.az-info-tip__line--warn { margin-top: 4px; color: var(--az-warn-text, var(--az-muted)); }

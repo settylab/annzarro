@@ -171,7 +171,7 @@ function arrangement(key, value) {
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
-// The normal form (0.8.5). Splits have two or more children; one function puts any layout in the form, and the
+// The normal form (0.9.0). Splits have two or more children; one function puts any layout in the form, and the
 // operations below end in it. Words: `horizontal` is side by side (a flex row), `vertical` is stacked (a flex column).
 //
 //   N1 a split has two or more children, one `panes` entry each, shares above 0 that sum to 100
@@ -230,7 +230,7 @@ function norm(node) {
  * @param {Object[]} hierarchy
  * @returns {Object[]}
  */
-// export-unused-ok: the operations of the 0.8.5 split rework (C2 and C3) consume it
+// export-unused-ok: the operations of the 0.9.0 split rework (C2 and C3) consume it
 export function normaliseLayout(hierarchy) {
     const out = [];
     for (const top of Array.isArray(hierarchy) ? hierarchy : []) {
@@ -251,7 +251,7 @@ export function normaliseLayout(hierarchy) {
 }
 
 /** The form a layout is saved, shared and loaded in: normal form, and no chooser row but the bottom chooser at the end. */
-// export-unused-ok: the operations of the 0.8.5 split rework (C2 and C3) consume it
+// export-unused-ok: the operations of the 0.9.0 split rework (C2 and C3) consume it
 export function savedLayout(hierarchy) {
     const rows = normaliseLayout(hierarchy);
     const lastIsChooser = rows.length > 0 && rows[rows.length - 1].type === 'selector';
@@ -259,7 +259,7 @@ export function savedLayout(hierarchy) {
 }
 
 /** The version a view is written with: 2 only when some split has more than two children (0.8.4 reads everything else). */
-// export-unused-ok: the operations of the 0.8.5 split rework (C2 and C3) consume it
+// export-unused-ok: the operations of the 0.9.0 split rework (C2 and C3) consume it
 export function viewVersion(hierarchy) {
     const wide = (node) => !!node && node.type === 'split' && ((node.children || []).length > 2 || node.children.some(wide));
     return (hierarchy || []).some(wide) ? 2 : 1;
@@ -318,7 +318,7 @@ function sweepTrailing(h) {
  * @param {string|number[]} ref - a tile id, or the path of a chooser
  * @returns {?Object[]} null when there is no such leaf
  */
-// export-unused-ok: the operations of the 0.8.5 split rework (C2 and C3) consume it
+// export-unused-ok: the operations of the 0.9.0 split rework (C2 and C3) consume it
 export function removeLeaf(hierarchy, ref) {
     const h = clone(hierarchy);
     const found = find(h, ref);
@@ -377,7 +377,7 @@ function insertAt(h, target, side, node) {
  * @param {Object} node - a tile or a chooser
  * @returns {?Object[]}
  */
-// export-unused-ok: the operations of the 0.8.5 split rework (C2 and C3) consume it
+// export-unused-ok: the operations of the 0.9.0 split rework (C2 and C3) consume it
 export function insertBeside(hierarchy, targetId, side, node) {
     if (!['left', 'right', 'top', 'bottom'].includes(side)) return null;
     const h = clone(hierarchy);
@@ -395,7 +395,7 @@ export function insertBeside(hierarchy, targetId, side, node) {
  * @param {'horizontal'|'vertical'} direction
  * @returns {Object[]|{bottom: true}|null}
  */
-// export-unused-ok: the operations of the 0.8.5 split rework (C2 and C3) consume it
+// export-unused-ok: the operations of the 0.9.0 split rework (C2 and C3) consume it
 export function splitAt(hierarchy, id, direction) {
     const found = locate(hierarchy, isTile(id));
     if (!found) return null;

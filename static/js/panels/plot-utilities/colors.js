@@ -54,7 +54,9 @@ export function generateDiscreteColors(n, colormap, reverse = false) {
         const result = [];
         const steps = scale.length - 1;
         for (let i = 0; i < n; i++) {
-          const t = (i * steps) / (n - 1);
+          // one colour is the middle of the map: i / (n - 1) is 0/0 for n = 1, and the middle is neither of the map's ends,
+          // which the lightest or darkest colour of a sequential map would make look like "no data" or an extreme
+          const t = n === 1 ? steps / 2 : (i * steps) / (n - 1);
           const low = Math.floor(t);
           const high = Math.ceil(t);
           const frac = t - low;

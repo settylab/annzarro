@@ -129,15 +129,15 @@ def test_add_set_builds_levels_and_a_condition_in_place_each_one_step(page, serv
     # Add set is the grouping's Add factor: a button with a menu, each kind with where it reads from
     assert page.inner_text(f"{S} .ccnt-sets__add") == "Add set ▾"
     page.click(f"{S} .ccnt-sets__add")
-    kinds = page.evaluate("""(s) => [...document.querySelectorAll(s + ' .cgrp-add-menu .cgrp-add-item')].map(b => [b.dataset.entry, b.firstChild.textContent, b.querySelector('.cgrp-add-item__src').textContent])""", S)
+    kinds = page.evaluate("""(s) => [...document.querySelectorAll('.cgrp-add-menu .cgrp-add-item')].map(b => [b.dataset.entry, b.firstChild.textContent, b.querySelector('.cgrp-add-item__src').textContent])""", S)
     assert kinds == [["table", "Cell table…", "table"], ["boolean", "Boolean column…", "obs"], ["levels", "Levels of a column…", "obs"],
                      ["condition", "Condition on a number…", "obs, layer"], ["group", "Group of a grouping…", "grouping"],
                      ["neighbors", "Neighbors of a cell…", "obsp"]]
     page.keyboard.press("Escape")
-    assert page.locator(f"{S} .cgrp-add-menu").is_hidden() and page.evaluate("(s) => document.activeElement === document.querySelector(s + ' .ccnt-sets__add')", S)
+    assert page.locator(f".cgrp-add-menu").is_hidden() and page.evaluate("(s) => document.activeElement === document.querySelector(s + ' .ccnt-sets__add')", S)
 
     page.click(f"{S} .ccnt-sets__add")
-    page.click(f"{S} .cgrp-add-menu [data-entry='levels']")
+    page.click(f".cgrp-add-menu [data-entry='levels']")
     draft = "[data-popover='set-definition']"     # the draft's definition is in a pop-over, open on the draft's letter
     page.select_option(f"{draft} select[data-field='column']", "cell_type")
     page.wait_for_selector(f"{draft} .ccnt-set__levels input[value='c:T cell']")
@@ -151,7 +151,7 @@ def test_add_set_builds_levels_and_a_condition_in_place_each_one_step(page, serv
     assert _undo_steps(page) == steps + 1
 
     page.click(f"{S} .ccnt-sets__add")
-    page.click(f"{S} .cgrp-add-menu [data-entry='condition']")
+    page.click(f".cgrp-add-menu [data-entry='condition']")
     page.select_option(f"{draft} .axis-type-select", "obs")
     page.select_option(f"{draft} .axis-key-select", "pseudotime")
     page.select_option(f"{draft} select[data-field='op']", ">=")
@@ -164,7 +164,7 @@ def test_add_set_builds_levels_and_a_condition_in_place_each_one_step(page, serv
 
     # a categorical source under a condition is not committed, and says why
     page.click(f"{S} .ccnt-sets__add")
-    page.click(f"{S} .cgrp-add-menu [data-entry='condition']")
+    page.click(f".cgrp-add-menu [data-entry='condition']")
     page.select_option(f"{draft} .axis-type-select", "obs")
     page.select_option(f"{draft} .axis-key-select", "cell_type")
     page.fill(f"{draft} input[data-field='value']", "1")
@@ -345,7 +345,7 @@ def test_the_set_definition_pop_over_uses_the_az_pop_body(page, served):
     _open(page, served, {CC: _count(mode="venn")})
     until(page, "(s) => document.querySelector(s + ' .ccnt-sets') && !document.querySelector(s + ' .ccnt-sets').hidden", S)
     page.click(f"{S} .ccnt-sets__add")
-    page.click(f"{S} .cgrp-add-menu [data-entry='levels']")
+    page.click(f".cgrp-add-menu [data-entry='levels']")
     draft = "[data-popover='set-definition']"
     page.select_option(f"{draft} select[data-field='column']", "cell_type")
     page.wait_for_selector(f"{draft} .ccnt-set__levels input[value='c:T cell']")
@@ -391,23 +391,23 @@ def test_the_add_menus_close_on_an_outside_click_keep_the_focus_there_and_leave_
     page.evaluate(COUNT_LISTENERS)
     base = page.evaluate("() => window.__pd")
     page.click(f"{S} .ccnt-sets__add")
-    assert page.locator(f"{S} .cgrp-add-menu").is_visible()
+    assert page.locator(f".cgrp-add-menu").is_visible()
     assert page.evaluate("() => window.__pd") == base + 1, "one listener while open"
     # a press on the plot closes it
     page.mouse.click(5, 5)
-    until(page, "(s) => document.querySelector(s + ' .cgrp-add-menu').hidden", S)
+    page.wait_for_selector(".cgrp-add-menu", state="detached")
     assert page.evaluate("() => window.__pd") == base, "none after it closes"
     # a press on another control closes it and the focus goes to that control, not back to the button
     page.click(f"{S} .ccnt-sets__add")
     page.focus(f"{S} .ccnt-mode")
     page.click(f"{S} .ccnt-mode")       # above the list: the menu, now of six kinds, lies over the controls below it
     page.keyboard.press("Escape")
-    until(page, "(s) => document.querySelector(s + ' .cgrp-add-menu').hidden", S)
+    page.wait_for_selector(".cgrp-add-menu", state="detached")
     assert page.evaluate("(s) => document.activeElement !== document.querySelector(s + ' .ccnt-sets__add')", S)
     # the button toggles, and a menu left open does not leave its listener when the panel goes
     page.click(f"{S} .ccnt-sets__add")
     page.click(f"{S} .ccnt-sets__add")
-    until(page, "(s) => document.querySelector(s + ' .cgrp-add-menu').hidden", S)
+    page.wait_for_selector(".cgrp-add-menu", state="detached")
     page.click(f"{S} .ccnt-sets__add")
     page.evaluate("(id) => window.PanelManager.getPanel(id).destroy()", CC)
     assert page.evaluate("() => window.__pd") == base, "the panel's destroy took the listener off an open menu"

@@ -4,6 +4,11 @@
  * shows and in the words, which they pass in.
  *
  * An item is `{ value, name, group, optionLabel, title, ariaName, meta, data }`:
+ * What an item is says itself in a flyout (ui/info-tip.js): `info` is `{name, lines}` (or null: then `title` is the native tooltip). A row with
+ * `info` has no native title; it has `aria-describedby` on a hidden copy of the text, and the flyout stands beside the whole list (or the
+ * pop-over it is in), never over the row: after the pointer rests on the row, at once for the row that has the focus, and on a long
+ * press on touch (which does not choose). The folded group's heading has one too (`groupInfo`, by label) and so has the closed button
+ * (the `info` of `describe`, else the current item's). Escape closes the flyout and the list in one press.
  * `collapsed`: its group is folded: its heading is a row with a disclosure arrow and the count, and its rows show only when it is open
  * (open from the start when the current choice is in it); keys and type-ahead walk the open rows only.
  * `marked`: the row's strip carries the underline (the footer explains it, and only then). `name` is what the list and type-ahead show, `group` the heading it sits under (items without one are listed first,
@@ -27,6 +32,7 @@
  * change; Tab commits nothing and leaves.
  */
 import { createPopover, nextMenuIndex } from './popover.js';
+import { createInfoTip } from './info-tip.js';
 
 /**
  * The classes of a part: `az-strip-picker__<part>` carries its geometry (static/css/strip-picker.css, the one block of both
@@ -82,10 +88,13 @@ export function sectionItems(items, order = []) {
     return order.length ? sections.slice().sort((a, b) => rank(a) - rank(b)) : sections;
 }
 
-/** Whether the footer (the legend of the underline) is shown: only while some row's strip carries the mark it explains. */
+/**
+ * Whether the footer is shown: always when it carries a link; else only while some row's strip carries the mark that its legend
+ * explains (and the picker has a legend).
+ */
 // export-unused-ok: the Node test (strip-picker.test.mjs) holds it
-export function footerShown(items) {
-    return items.some((i) => !!i.marked);
+export function footerShown(items, hasLink = false, hasLegend = true) {
+    return hasLink || (hasLegend && items.some((i) => !!i.marked));
 }
 
 /**
@@ -102,6 +111,9 @@ export function settleValue(items, value, order = []) {
     return first ? first.items[0].value : '';
 }
 
+/** Numbers the flyouts' element ids: two pickers on a page never share one. */
+let stripUid = 0;
+
 function strip(className) {
     const s = document.createElement('span');
     s.className = className;
@@ -117,13 +129,15 @@ function strip(className) {
  * @param {(span: HTMLElement, item: object, where: 'button'|'option') => void} o.paint - fills a strip
  * @param {string[]} [o.groupOrder] - group labels in list order (default: order of first appearance)
  * @param {string} o.label - the listbox's name and the pop-over's title
- * @param {(item: object|null) => {text: string, name: string, title: string}} [o.describe] - the button's words
+ * @param {(item: object|null) => {text: string, name: string, title: string, info?: object|null}} [o.describe] - the button's words (and flyout)
  * @param {(item: object) => string} [o.meta] - the row's right-hand text (default: item.meta)
  * @param {'popover'|'inline'} [o.mode]
  * @param {HTMLSelectElement} [o.select] - an existing select to hold the value; options are added if it has none
  * @param {string} [o.id] - the button's id
  * @param {string} [o.name] - data-popover name in popover mode
  * @param {string|HTMLElement|null} [o.footer] - a line or element at the foot of the list; shown only while a row has `marked` (it carries the underline)
+ * @param {{text: string, href: string}|null} [o.footerLink] - a link at the foot, always shown, the last stop of the arrow keys (Enter or Space opens it)
+ * @param {Object<string, {name: string, lines: Array}>} [o.groupInfo] - the flyout of a group's heading, by its label
  * @param {(value: string) => void} [o.onPreview] - inline mode: the highlight moved to this value
  * @param {(value: string) => void} [o.onCommit] - a value was chosen (after the select's change event)
  * @param {() => void} [o.onCancel] - the list closed with no choice after previews (inline mode)
@@ -132,7 +146,7 @@ function strip(className) {
  *             refresh: Function, open: Function, close: Function, isOpen: Function, value: Function, destroy: Function }}
  */
 export function createStripPicker({ el, items, value, paint, label, groupOrder = [], describe = null, meta = null, mode = 'popover', select = null,
-    id = '', name = 'strip-picker', footer = null, onPreview = null, onCommit = null, onCancel = null, onResize = null }) {
+    id = '', name = 'strip-picker', footer = null, footerLink = null, groupInfo = {}, onPreview = null, onCommit = null, onCancel = null, onResize = null }) {
     let all = items;
     let current = value;
     let list = null;                 // the listbox element while open
@@ -142,6 +156,10 @@ export function createStripPicker({ el, items, value, paint, label, groupOrder =
     let pop = null;
     let listParent = null;           // where the list is built: the picker's root (inline) or the pop-over's body
     let openGroups = null;           // the labels of the folded groups that are open; null until a list is built
+    let descHost = null;             // the hidden copies of the flyout texts, beside the list
+    let closedAt = 0;                // when the list last closed: the focus it gives back to the button shows no flyout
+    const pressed = new WeakMap();   // row or heading -> reads (once) whether a long press just showed its flyout
+    const alsoDescribedBy = [];      // ids a panel adds to the button's aria-describedby
 
     const itemOf = (v) => all.find((i) => i.value === v) || null;
     const words = describe || ((item) => ({ text: item ? item.name : '', name: item ? (item.ariaName || item.name) : '', title: item && item.title ? item.title : '' }));
@@ -149,6 +167,8 @@ export function createStripPicker({ el, items, value, paint, label, groupOrder =
 
     const root = document.createElement('div');
     root.className = 'az-strip-picker az-map-picker';
+    const infoBase = `az-strip-info-${++stripUid}`;
+    const tip = createInfoTip({ id: infoBase, warm: true });
 
     const button = document.createElement('button');
     button.type = 'button';
@@ -160,6 +180,10 @@ export function createStripPicker({ el, items, value, paint, label, groupOrder =
     buttonName.className = part('name');
     const buttonStrip = strip(part('strip'));
     button.append(buttonName, buttonStrip);
+    const buttonDesc = document.createElement('span');          // the closed button's hidden description
+    buttonDesc.className = 'visually-hidden';
+    buttonDesc.id = `${infoBase}-button`;
+    root.append(buttonDesc);
 
     const holder = select || document.createElement('select');
     holder.classList.add('az-strip-picker__value', 'az-map-picker__value');
@@ -193,12 +217,18 @@ export function createStripPicker({ el, items, value, paint, label, groupOrder =
         span.classList.toggle('az-strip--none', !blocks && !gradient);
     }
 
+    let buttonInfo = null;           // what the closed button's flyout says: the current item's, Reverse and all
+
     function paintButton() {
         const item = itemOf(current);
         const t = describe ? describe(item) : words(item);
         buttonName.textContent = t.text;
         button.setAttribute('aria-label', t.name);
-        button.title = t.title;
+        buttonInfo = t.info !== undefined ? t.info : (item && item.info) || null;
+        if (buttonInfo) button.removeAttribute('title'); else button.title = t.title;
+        buttonDesc.textContent = buttonInfo ? buttonInfo.lines.map((l) => l.text).join(' ') : '';
+        button.setAttribute('aria-describedby', [...alsoDescribedBy, ...(buttonInfo ? [buttonDesc.id] : [])].join(' '));
+        if (!button.getAttribute('aria-describedby')) button.removeAttribute('aria-describedby');
         if (item) paintInto(buttonStrip, item, 'button');
         else buttonStrip.replaceChildren();
     }
@@ -220,6 +250,18 @@ export function createStripPicker({ el, items, value, paint, label, groupOrder =
         }
     }
 
+    let rowCount = 0;
+
+    /** A row or heading's flyout: a hidden copy of the text for `aria-describedby`, and the flyout bound to the element. */
+    function describe_(el, info, id) {
+        const copy = document.createElement('span');
+        copy.id = id;
+        copy.textContent = info.lines.map((l) => l.text).join(' ');
+        descHost.append(copy);
+        el.setAttribute('aria-describedby', id);
+        pressed.set(el, tip.bind(el, { content: () => info, beside: () => (list && list.closest('.az-popover')) || list }).consumePress);
+    }
+
     function buildRow(item) {
         const o = document.createElement('div');
         o.className = part('option');
@@ -227,7 +269,8 @@ export function createStripPicker({ el, items, value, paint, label, groupOrder =
         o.dataset.value = item.value;
         for (const [k, v] of Object.entries(item.data || {})) o.dataset[k] = v;
         if (item.ariaName) o.setAttribute('aria-label', item.ariaName);
-        if (item.title) o.title = item.title;
+        if (item.info) describe_(o, item.info, `${infoBase}-r${rowCount++}`);
+        else if (item.title) o.title = item.title;
         const text = document.createElement('span');
         text.className = part('option-name');
         text.textContent = item.name;
@@ -243,6 +286,9 @@ export function createStripPicker({ el, items, value, paint, label, groupOrder =
         const sections = sectionItems(all, groupOrder);
         // a folded group is open from the start when the current choice is in it
         if (!openGroups) openGroups = new Set(sections.filter((s) => s.collapsed && s.items.some((i) => i.value === current)).map((s) => s.label));
+        descHost = document.createElement('div');
+        descHost.className = 'visually-hidden';
+        rowCount = 0;
         list = document.createElement('div');
         list.className = part('list');
         list.setAttribute('role', 'listbox');
@@ -267,6 +313,7 @@ export function createStripPicker({ el, items, value, paint, label, groupOrder =
                 head.tabIndex = -1;
                 head.dataset.azToggle = s.label;
                 head.textContent = `${open ? '\u25be' : '\u25b8'} ${s.label} (${s.items.length})`;
+                if (groupInfo[s.label]) describe_(head, groupInfo[s.label], `${infoBase}-g${rowCount++}`);
                 group.append(head);
                 if (open) for (const item of s.items) group.append(buildRow(item));
             } else {
@@ -277,22 +324,46 @@ export function createStripPicker({ el, items, value, paint, label, groupOrder =
             }
             list.append(group);
         }
-        if (footer && footerShown(all)) {
+        if (footerShown(all, !!footerLink, !!footer)) {
             const foot = document.createElement('div');
             foot.className = part('footer');
-            foot.setAttribute('aria-hidden', 'true');
-            if (typeof footer === 'string') foot.textContent = footer; else foot.append(footer);
+            if (footer && all.some((i) => !!i.marked)) {
+                const legend = document.createElement('div');
+                legend.setAttribute('aria-hidden', 'true');
+                if (typeof footer === 'string') legend.textContent = footer; else legend.append(footer);
+                foot.append(legend);
+            }
+            if (footerLink) {
+                const a = document.createElement('a');
+                a.className = 'az-pop-help az-strip-picker__guide';
+                a.href = footerLink.href;
+                a.target = '_blank';
+                a.rel = 'noopener noreferrer';
+                a.tabIndex = -1;
+                a.dataset.azLink = '';
+                a.textContent = footerLink.text;
+                foot.append(a);
+            }
             list.append(foot);
         }
         list.addEventListener('keydown', onListKey);
         list.addEventListener('click', onListClick);
-        parent.append(list);
+        parent.append(list, descHost);
         paintList();
+    }
+
+    /** The list goes (a rebuild, a fold, a close): its flyout goes with it, and its hidden texts. */
+    function removeList() {
+        tip.hide();
+        if (list) list.remove();
+        if (descHost) descHost.remove();
+        list = null;
+        descHost = null;
     }
 
     /** What the keys walk, in display order: the open rows and the headings of the folded groups. */
     function walkables() {
-        return list ? Array.from(list.querySelectorAll('[role=option], [data-az-toggle]')) : [];
+        return list ? Array.from(list.querySelectorAll('[role=option], [data-az-toggle], [data-az-link]')) : [];
     }
 
     /** Open or fold a group in place; the list is built again and the heading keeps the focus. */
@@ -300,8 +371,7 @@ export function createStripPicker({ el, items, value, paint, label, groupOrder =
         if (!list) return;
         if (openGroups.has(label)) openGroups.delete(label); else openGroups.add(label);
         const parent = listParent;
-        list.remove();
-        list = null;
+        removeList();
         buildList(parent);
         const head = Array.from(list.querySelectorAll('[data-az-toggle]')).find((h) => h.dataset.azToggle === label);
         if (head) focusOption(head);
@@ -311,8 +381,8 @@ export function createStripPicker({ el, items, value, paint, label, groupOrder =
     function focusOption(o, { preview = false } = {}) {
         if (!o) return;
         for (const x of walkables()) x.tabIndex = x === o ? 0 : -1;
+        if (typeof o.scrollIntoView === 'function') o.scrollIntoView({ block: 'nearest' });      // before the focus: its flyout is placed at the row
         o.focus({ preventScroll: true });
-        if (typeof o.scrollIntoView === 'function') o.scrollIntoView({ block: 'nearest' });
         if (preview && mode === 'inline' && onPreview && o.dataset.value !== undefined) {
             previewed = true;
             onPreview(o.dataset.value);
@@ -347,8 +417,10 @@ export function createStripPicker({ el, items, value, paint, label, groupOrder =
 
     function onListClick(e) {
         const head = e.target.closest && e.target.closest('[data-az-toggle]');
-        if (head) { toggleGroup(head.dataset.azToggle); return; }
         const o = e.target.closest && e.target.closest('[role=option]');
+        const read = pressed.get(head || o);
+        if (read && read()) return;                       // a long press showed the flyout: the next tap chooses
+        if (head) { toggleGroup(head.dataset.azToggle); return; }
         if (o) choose(o.dataset.value);
     }
 
@@ -362,7 +434,8 @@ export function createStripPicker({ el, items, value, paint, label, groupOrder =
         } else if (e.key === 'Enter' || e.key === ' ') {
             e.preventDefault();
             e.stopPropagation();
-            if (at >= 0 && rows[at].dataset.azToggle !== undefined) toggleGroup(rows[at].dataset.azToggle);
+            if (at >= 0 && rows[at].dataset.azLink !== undefined) rows[at].click();
+            else if (at >= 0 && rows[at].dataset.azToggle !== undefined) toggleGroup(rows[at].dataset.azToggle);
             else if (at >= 0) choose(rows[at].dataset.value);
         } else if (e.key === 'Escape') {
             e.preventDefault();
@@ -396,10 +469,10 @@ export function createStripPicker({ el, items, value, paint, label, groupOrder =
     }
 
     function shut() {
+        closedAt = Date.now();
         if (mode === 'inline') {
             if (!list) return;
-            list.remove();
-            list = null;
+            removeList();
             openGroups = null;
             button.setAttribute('aria-expanded', 'false');
             if (onResize) onResize();
@@ -415,7 +488,7 @@ export function createStripPicker({ el, items, value, paint, label, groupOrder =
             title: label,
             render: (body) => {
                 buildList(body);
-                return () => { list = null; previewed = false; openGroups = null; };
+                return () => { closedAt = Date.now(); tip.hide(); list = null; descHost = null; previewed = false; openGroups = null; };
             }
         });
         button.setAttribute('aria-haspopup', 'listbox');
@@ -433,6 +506,15 @@ export function createStripPicker({ el, items, value, paint, label, groupOrder =
         paintButton();
         paintList();
     });
+
+    // the closed button's flyout: the current choice, under the button; the focus the list gives back shows none
+    tip.bind(button, {
+        content: () => buttonInfo,
+        focusShows: () => Date.now() - closedAt > 150 && !(mode === 'inline' ? !!list : pop && pop.isOpen()),
+        hoverShows: () => !(mode === 'inline' ? !!list : pop && pop.isOpen())
+    });
+    button.addEventListener('click', () => { if (tip.isFor(button)) tip.hide(); });
+    button.addEventListener('keydown', (e) => { if (e.key === 'Escape' && tip.isFor(button)) { e.stopPropagation(); tip.hide(); } });
 
     paintButton();
 
@@ -453,20 +535,22 @@ export function createStripPicker({ el, items, value, paint, label, groupOrder =
             paintButton();
             if (list) {
                 const parent = list.parentElement;
-                list.remove();
-                list = null;
+                removeList();
                 buildList(parent);
             }
         },
         /** Paint again from the same items (a strip's colors changed). */
         refresh() { paintButton(); paintList(); },
         value: () => current,
+        /** A panel's own description of the picker (a sentence under it): kept in the button's aria-describedby beside the flyout's text. */
+        describedBy(id) { if (id && !alsoDescribedBy.includes(id)) alsoDescribedBy.push(id); paintButton(); },
         open: () => (mode === 'inline' ? openInline() : pop.open()),
         close: () => (mode === 'inline' ? cancel() : pop.close('api')),
         isOpen: () => (mode === 'inline' ? !!list : pop.isOpen()),
         destroy() {
             if (pop) pop.destroy();
             if (list) shut();
+            tip.hide();
             root.remove();
         }
     };

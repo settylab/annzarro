@@ -71,7 +71,7 @@ def _expected(codes_picked):
 def test_ticking_levels_of_a_numeric_column_names_each_level_and_counts_its_cells(page, served, column):
     _open(page, served, {CC: _count(mode="venn", sets=[OTHER])})
     page.click(f"{S} .ccnt-sets__add")
-    page.click(f"{S} .cgrp-add-menu [data-entry='levels']")
+    page.click(f".cgrp-add-menu [data-entry='levels']")
     draft = "[data-popover='set-definition']"
     options = page.evaluate("(d) => [...document.querySelectorAll(d + ' select[data-field=column] option')].map(o => o.value)", draft)
     assert column in options, options

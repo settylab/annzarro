@@ -278,7 +278,7 @@ ZONES = [
     ("row-at-the-end", A, lambda p: (750, 1480), "row:3", [B, C, h(D, CHOOSER), A, CHOOSER]),
     ("swap-siblings", A, lambda p: at(p, B, "right"), "beside:cell-plot-B:right", [h(B, A), C, h(D, CHOOSER), CHOOSER]),
     ("turn-siblings", A, lambda p: at(p, B, "bottom"), "beside:cell-plot-B:bottom", [B, A, C, h(D, CHOOSER), CHOOSER]),
-    # 0.8.5: above or below a full-width panel is the row boundary, and a side of a panel in a row adds an equal sibling
+    # 0.9.0: above or below a full-width panel is the row boundary, and a side of a panel in a row adds an equal sibling
     ("above-a-full-width-panel-is-a-row", D, lambda p: at(p, C, "top"), "row:1", [h(A, B), D, C, CHOOSER]),
     ("below-a-full-width-panel-is-a-row", A, lambda p: at(p, C, "bottom"), "row:2", [B, C, A, h(D, CHOOSER), CHOOSER]),
     ("beside-a-panel-of-a-row-is-an-equal-sibling", C, lambda p: at(p, B, "right"), "beside:cell-plot-B:right", [h(A, B, C), h(D, CHOOSER), CHOOSER]),

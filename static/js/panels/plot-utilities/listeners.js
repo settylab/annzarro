@@ -4,7 +4,7 @@ import { settleQuietly, undoPlot } from './plot-undo.js';
 import { announceMade } from '../../utils/new-grouping.js';
 import { isAggregate, isGroupingSetting, groupingEntry, GROUPING_ENTRY, clearSetting, applyAfter, decodeSet, encodeSet, startSet, startItem } from '../../utils/axis-aggregate.js';
 import { updateColorSliderUI, setupAxisSelector, sayPair, takeSubKey, showDropdownLoading, defaultAxisType, focusedOptionLabel,
-    colorSliderValue, showColorBound, showPointStyle, showScalePreview, colorBoundText, showCenterButton } from './panel-ui-update.js';
+    colorSliderValue, sliderScale, showColorBound, showPointStyle, showScalePreview, colorBoundText, showCenterButton } from './panel-ui-update.js';
 import { applyAutoPointStyle } from '../../utils/point-style.js';
 import { autoPointCount, plotArea } from '../../utils/view-point-style.js';
 import { updateTableEntities, applyLogColor, loadHoverColumns, applyHoverInfo, pointStyleBase, hoverPickFits, showHoverChoice } from './plot-make.js';
@@ -585,8 +585,8 @@ export function setupColorControls(
         delete settings.colorLockedLimits;
         settings.colorMin = min !== '' && min !== null ? parseFloat(min) : null;
         settings.colorMax = max !== '' && max !== null ? parseFloat(max) : null;
-        $colorMinInput.val(settings.colorMin !== null ? colorBoundText(settings, settings.colorMin) : '');
-        $colorMaxInput.val(settings.colorMax !== null ? colorBoundText(settings, settings.colorMax) : '');
+        $colorMinInput.val(settings.colorMin !== null ? colorBoundText(settings, settings.colorMin, sliderScale($colorMinSlider)) : '');
+        $colorMaxInput.val(settings.colorMax !== null ? colorBoundText(settings, settings.colorMax, sliderScale($colorMaxSlider)) : '');
 
         if (updateSliders) {
             // an empty bound shows the data's end of the track
@@ -615,7 +615,7 @@ export function setupColorControls(
             // centred scale: the other bound mirrors the typed one
             const mirrored = -value;
             settings[other === 'min' ? 'colorMin' : 'colorMax'] = mirrored;
-            (other === 'min' ? $colorMinInput : $colorMaxInput).val(colorBoundText(settings, mirrored));
+            (other === 'min' ? $colorMinInput : $colorMaxInput).val(colorBoundText(settings, mirrored, sliderScale(other === 'min' ? $colorMinSlider : $colorMaxSlider)));
             showColorBound(other === 'min' ? $colorMinSlider : $colorMaxSlider, mirrored, other === 'min' ? 'low' : 'high');
             updateColorRangeDirect(other, mirrored);
         }
@@ -651,10 +651,10 @@ export function setupColorControls(
     $colorMinInput.on('change', (e) => {
         const minValue = _typedBound('min', e.target.value);
         if (minValue === undefined) {
-            $colorMinInput.val(colorBoundText(settings, settings.colorMin));
+            $colorMinInput.val(colorBoundText(settings, settings.colorMin, sliderScale($colorMinSlider)));
         } else if (minValue !== null && Number.isFinite(minValue)) {
             _applyTypedBound('min', minValue);
-            $colorMinInput.val(colorBoundText(settings, minValue));
+            $colorMinInput.val(colorBoundText(settings, minValue, sliderScale($colorMinSlider)));
         } else {
             _updateColorRange(minValue, settings.colorMax, true);
         }
@@ -663,7 +663,7 @@ export function setupColorControls(
     $colorMaxInput.on('change', (e) => {
         const maxValue = _typedBound('max', e.target.value);
         if (maxValue === undefined) {
-            $colorMaxInput.val(colorBoundText(settings, settings.colorMax));
+            $colorMaxInput.val(colorBoundText(settings, settings.colorMax, sliderScale($colorMaxSlider)));
         } else if (maxValue !== null && Number.isFinite(maxValue)) {
             _applyTypedBound('max', maxValue);
         } else {
@@ -845,7 +845,7 @@ export function setupColorControls(
     // --- Min slider --- use debounce for smoother performance
     $colorMinSlider.on('input', $.debounce((e) => {
         const minValue = colorSliderValue(e.target);
-        $colorMinInput.val(colorBoundText(settings, minValue));
+        $colorMinInput.val(colorBoundText(settings, minValue, sliderScale(e.target)));
         settings.colorMin = minValue;
         _boundSet();
         updateColorRangeDirect('min', minValue);
@@ -859,7 +859,7 @@ export function setupColorControls(
     // --- Max slider --- use debounce for smoother performance
     $colorMaxSlider.on('input', $.debounce((e) => {
         const maxValue = colorSliderValue(e.target);
-        $colorMaxInput.val(colorBoundText(settings, maxValue));
+        $colorMaxInput.val(colorBoundText(settings, maxValue, sliderScale(e.target)));
         settings.colorMax = maxValue;
         _boundSet();
         updateColorRangeDirect('max', maxValue);
@@ -918,8 +918,8 @@ export function setupColorControls(
         settings.colorMin = minValue;
         settings.colorMax = maxValue;
         _boundSet();
-        $csColorMinInput.val(colorBoundText(settings, minValue));
-        $csColorMaxInput.val(colorBoundText(settings, maxValue));
+        $csColorMinInput.val(colorBoundText(settings, minValue, sliderScale(e.target)));
+        $csColorMaxInput.val(colorBoundText(settings, maxValue, sliderScale($csColorMaxSlider)));
         showColorBound($csColorMaxSlider, maxValue, 'high');
         
         // Update the plot with the new range values
@@ -994,8 +994,8 @@ export function setupColorControls(
         settings.colorMin = minValue;
         settings.colorMax = maxValue;
         _boundSet();
-        $csColorMaxInput.val(colorBoundText(settings, maxValue));
-        $csColorMinInput.val(colorBoundText(settings, minValue));
+        $csColorMaxInput.val(colorBoundText(settings, maxValue, sliderScale(e.target)));
+        $csColorMinInput.val(colorBoundText(settings, minValue, sliderScale($csColorMinSlider)));
         showColorBound($csColorMinSlider, minValue, 'low');
         
         // Update the plot with the new range values

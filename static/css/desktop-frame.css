@@ -33,6 +33,10 @@ html[data-desktop-frame] .app-header :is(
 html[data-desktop-frame] body > :not(.app-header) {
     -webkit-app-region: no-drag;
 }
+/* The labels of the focus fields are static text: they drag with the rest of the header (the field itself does not). */
+html[data-desktop-frame] .app-header .global-controls .focus-col > label {
+    -webkit-app-region: drag;
+}
 /* The signed-in line is empty in the app (no login) but still a box beside the traffic lights:
    empty, it is part of the header to drag by. */
 html[data-desktop-frame] .app-header :is(.account-links, .auth-indicator):empty {

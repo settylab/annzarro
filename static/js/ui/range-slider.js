@@ -8,7 +8,7 @@
  * `onCommit(key, value)` at its end and `onCancel(key)` on `cancel()`; `onHide()` is asked once the pointer has moved past the threshold
  * (4 px, 8 px for touch) and returns the function that shows the surface again (the pop-over's `peek`). A keyboard change never hides
  * anything: a burst of keys on one thumb is one gesture that ends 800 ms after the last key, or on blur. The value read off the track is
- * rounded to 3 significant digits and is the same number object the bubble shows and `onCommit` gets.
+ * rounded to the track's decimals (slider-scales.js valueOnTrack: at least a ten-thousandth of the span and 3 significant digits, more where neighbouring steps would show the same number) and is the same number object the bubble shows and `onCommit` gets.
  *
  * ```
  * const slider = createRangeSlider({ el, thumbs: [{ key: 'min', label: 'Color minimum', side: 'low' }, { key: 'max', label: 'Color maximum', side: 'high' }],
@@ -16,7 +16,7 @@
  * slider.set({ scales: [minScale, maxScale], values: [null, 4], auto: [0.1, 3.9], gradient, tick });   // on every paint
  * ```
  */
-import { SLIDER_STEPS, roundSig } from '../utils/slider-scales.js';
+import { SLIDER_STEPS, formatOnTrack, valueOnTrack, thumbHolds } from '../utils/slider-scales.js';
 import { formatRangeValue } from '../utils/array-stats.js';
 import { VOCABULARY } from '../utils/vocabulary.js';
 
@@ -33,14 +33,14 @@ const clamp01 = (p) => Math.min(1, Math.max(0, p));
  * @param {Object} o
  * @param {Function} o.el - the page's element maker (D.el)
  * @param {{key: string, label: string, side: 'low'|'high'}[]} o.thumbs - one or two, low first
- * @param {(v: number) => string} [o.format]
+ * @param {(v: number) => string} [o.format] - the text of a value; default: a set value at the track's decimals (formatOnTrack), an automatic limit in three significant digits
  * @param {Function} [o.onStart] @param {Function} [o.onPreview] @param {Function} [o.onCommit] @param {Function} [o.onCancel]
  * @param {() => (Function|null)} [o.onHide] - hide the surface; returns the function that shows it again, or null when nothing is covered
  * @param {(timer: Function, ms: number) => any} [o.setTimer] @param {(handle: any) => void} [o.clearTimer] - for a test's clock
  * @returns {{element: HTMLElement, line: HTMLElement, inputs: HTMLInputElement[], set: Function, cancel: Function, finish: Function,
  *            active: Function, note: Function, destroy: Function}}
  */
-export function createRangeSlider({ el, thumbs, format = formatRangeValue, onStart, onPreview, onCommit, onCancel, onHide,
+export function createRangeSlider({ el, thumbs, format = null, onStart, onPreview, onCommit, onCancel, onHide,
     setTimer = (fn, ms) => setTimeout(fn, ms), clearTimer = (h) => clearTimeout(h) }) {
     const n = thumbs.length;
     const state = { scales: [], values: thumbs.map(() => null), auto: thumbs.map(() => null) };
@@ -61,6 +61,8 @@ export function createRangeSlider({ el, thumbs, format = formatRangeValue, onSta
     const line = el('div', { class: 'az-rs', data: { slider: thumbs.map((t) => t.key).join('-') } }, track, tick, ...bubbles, ...inputs, noteEl, status);
 
     const scaleOf = (i) => state.scales[i] || state.scales[0] || null;
+    // a value the user set reads at the track's decimals (it is what the slider commits); a limit the plot drew itself, as the boxes' placeholders show it
+    const textOf = (i, v, set) => (format ? format(v) : set ? formatOnTrack(scaleOf(i), v) : formatRangeValue(v));
     const posOf = (i, v) => clamp01(scaleOf(i).toPos(v, thumbs[i].side));
     /** The value a thumb shows: the one set, else the limit drawn, else null. */
     const shown = (i) => (Number.isFinite(state.values[i]) ? state.values[i] : Number.isFinite(state.auto[i]) ? state.auto[i] : null);
@@ -71,8 +73,8 @@ export function createRangeSlider({ el, thumbs, format = formatRangeValue, onSta
         const scale = scaleOf(i);
         inputs[i].disabled = !scale;
         inputs[i].classList.toggle('az-rs__input--auto', !set);
-        if (scale && v !== null && !(gesture && gesture.index === i)) inputs[i].value = String(Math.round(posOf(i, v) * SLIDER_STEPS));
-        const text = v === null ? '' : format(v);
+        if (scale && v !== null && !(gesture && gesture.index === i) && !thumbHolds(scale, inputs[i].value, v)) inputs[i].value = String(Math.round(posOf(i, v) * SLIDER_STEPS));
+        const text = v === null ? '' : textOf(i, v, set);
         bubbles[i].textContent = text;
         inputs[i].setAttribute('aria-valuetext', set ? text : v === null ? T.automatic : T.automaticValue(text));
         line.style.setProperty(`--az-rs-pos-${i}`, String(Number(inputs[i].value) / SLIDER_STEPS));
@@ -85,7 +87,7 @@ export function createRangeSlider({ el, thumbs, format = formatRangeValue, onSta
         if (!scale) return;
         if (cancelled) { paintThumb(i); return; }
         const side = thumbs[i].side;
-        let v = roundSig(scale.fromPos(Number(inputs[i].value) / SLIDER_STEPS), 3);
+        let v = valueOnTrack(scale, Number(inputs[i].value));
         if (!Number.isFinite(v)) return;
         // the pair keeps its order: a thumb stops at the other
         const o = n === 2 ? other(i) : null;

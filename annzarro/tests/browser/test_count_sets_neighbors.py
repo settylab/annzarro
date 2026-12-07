@@ -46,7 +46,7 @@ def _brute(sets_before):
 
 def _add_neighbors(page, cell=CELL):
     page.click(f"{S} .ccnt-sets__add")
-    page.click(f"{S} .cgrp-add-menu [data-entry='neighbors']")
+    page.click(f".cgrp-add-menu [data-entry='neighbors']")
     page.wait_for_selector(f"{DRAFT} select[data-field='matrix']")
     assert page.eval_on_selector_all(f"{DRAFT} select[data-field='matrix'] option", "els => els.map(e => e.value)") == ["connectivities"]
     page.fill(f"{DRAFT} input[data-field='cell']", cell)
@@ -116,7 +116,7 @@ def test_the_picker_says_what_is_missing(page, served):
     _open(page, served, {CC: _count(mode="venn", sets=[LEVELS_SET, COND_SET])})
     _drawn(page, "venn")
     page.click(f"{S} .ccnt-sets__add")
-    page.click(f"{S} .cgrp-add-menu [data-entry='neighbors']")
+    page.click(f".cgrp-add-menu [data-entry='neighbors']")
     page.wait_for_selector(f"{DRAFT} input[data-field='cell']")
     page.press(f"{DRAFT} input[data-field='cell']", "Enter")
     page.wait_for_selector(f"{DRAFT} .ccnt-set__problem:has-text('Type a cell.')")

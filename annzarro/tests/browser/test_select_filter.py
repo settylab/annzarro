@@ -57,6 +57,9 @@ def _store(path):
         col[:] = np.linspace(0, 1, N_OBS) * (k + 1)
         col.attrs.update({"encoding-type": "array", "encoding-version": "0.2.0"})
     obs.attrs["column-order"] = order + names
+    wide = g["obsm"].create_array("X_wide", shape=(N_OBS, 41), dtype="float64")      # a plain array of 41 columns, named 0..40
+    wide[:] = np.random.default_rng(0).normal(size=(N_OBS, 41))
+    wide.attrs.update({"encoding-type": "array", "encoding-version": "0.2.0"})
     zarr.consolidate_metadata(str(path))
     return len(order) + len(names)
 
@@ -509,3 +512,21 @@ def test_the_open_select_keeps_its_chevron_in_both_themes(bare, theme):
     during = bare.evaluate(read, sel)
     assert during["image"] == before["image"], "the chevron stays while the picker is open"
     assert during["repeat"] == "no-repeat", during
+
+
+def test_the_columns_of_a_plain_array_are_in_numeric_order_and_the_picker_opens_on_the_selected_one(page):
+    key = f'{TILE} .axis-key-select[data-axis="x"]'
+    col = f'{TILE} .axis-column-select[data-axis="x"]'
+    page.select_option(f'{TILE} .axis-type-select[data-axis="x"]', "obsm")
+    page.wait_for_function("(s) => [...document.querySelector(s).options].some((o) => o.value === 'X_wide')", arg=key, timeout=15_000)
+    page.select_option(key, "X_wide")
+    page.wait_for_function("(s) => document.querySelector(s).options.length === 41", arg=col, timeout=15_000)
+    assert values(page, col) == [str(i) for i in range(41)]
+    page.select_option(col, "17")
+    page.click(col)
+    page.wait_for_selector(PICKER)
+    current = page.locator(f"{ROWS}[aria-selected='true']")
+    assert current.count() == 1 and current.inner_text().strip().endswith("17")
+    page.keyboard.press("Escape")
+    wait_closed(page)
+    assert page.eval_on_selector(col, "(s) => s.value") == "17"

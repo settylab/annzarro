@@ -159,7 +159,7 @@ test('words for a zone', () => {
     assert.equal(describeZone(null), 'No place there');
 });
 
-// ---- the normal form: full-width panels, n-pane groups, equal-share landings (0.8.5)
+// ---- the normal form: full-width panels, n-pane groups, equal-share landings (0.9.0)
 
 import { landingRect } from '../../../static/js/utils/drop-zones.js';
 

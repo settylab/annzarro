@@ -65,3 +65,16 @@ export function sourceKeyMissing(structure, type, key) {
     }
     return Array.isArray(list) && !list.includes(key);
 }
+
+/**
+ * Column names of an obsm / varm entry in menu order. Above 10 names they are sorted by `localeCompare` (the rule of every key menu);
+ * but a plain array's columns are the integers 0, 1, 2, ..., and as text those sort 0, 1, 10, 11, ..., 2. When every name is a plain
+ * non-negative integer they are ordered as numbers; any other set (a dataframe's own names) keeps the text rule, and 10 or fewer stay as stored.
+ * @param {string[]} columns
+ * @returns {string[]}
+ */
+export function sortColumnNames(columns) {
+    if (columns.length <= 10) return columns;
+    if (columns.every((c) => /^(0|[1-9]\d*)$/.test(c))) return [...columns].sort((a, b) => Number(a) - Number(b));
+    return [...columns].sort((a, b) => a.localeCompare(b));
+}
