@@ -1,0 +1,459 @@
+/**
+ * The view history: the address bar follows the view, and Back and Forward step through the views it recorded.
+ * The state and the write side of it (the block that lived in main.js between the view-history markers), plus the
+ * entry a long change writes when it starts (`begin`). Showing an entry is app/history-apply.js.
+ *
+ * Rules of the policy (when a settled change starts an entry, when it rewrites one) are utils/url-history.js, pure.
+ * What lives in the main.js closure reaches this module through `host`.
+ */
+import { SessionManager } from '../session-manager.js';
+import { DatasetState } from '../utils/dataset-state.js';
+import { onSessionStyleChange } from '../utils/session-style.js';
+import { ownNavigation, isOwnNavigation } from '../utils/own-navigation.js';
+import { createHistoryPolicy, unrecordedChange, openingEntry, viewJson } from '../utils/url-history.js';
+import { encodeViewPayload, syncedLocation, parseDeepLinkLocation } from '../utils/deeplink.js';
+import { createHistoryApplier } from './history-apply.js';
+
+/**
+ * @param {Object} host - what the main.js closure holds
+ * @param {Function} host.labelOf - how the interface names a dataset path
+ * @param {Function} host.openPath - the path of the dataset on screen (raw)
+ * @param {Function} host.isLoadingDataset
+ * @param {Function} host.noDataView - a layout is shown without data
+ * @param {Function} host.parseLink - the link in the address, parsed
+ * @param {Function} host.applyLink - open a parsed link
+ * @param {Function} host.adoptStyle - take the session styles of a view
+ * @param {Function} host.reconcileClosed - put the closed panels a view lists on the page
+ * @param {Function} host.applyConstants - set the focus a view holds
+ * @param {Function} host.notify - (title, message, type)
+ */
+export function createViewHistory(host) {
+    const URL_SYNC_DELAY_MS = 400;
+    const URL_SYNC_MAX_MS = 3000;
+    let _urlSyncTimer = null;
+    let _urlSyncSince = 0;      // when the update pending was first asked for
+    let _urlSyncOn = false;
+    let _openedViewKey = null;  // the view the page showed when the address began to follow it (the link it opened with)
+    let _urlSyncView = null;    // the dataset and JSON of the view the bar holds
+    // The view the page opened with, kept when the user acts before the address first follows the view (the first write is
+    // 400 ms after the view settles, and the boot does not even start the sync until the first draws are done): that view is
+    // the tab's first history entry, and the change made meanwhile the second ({path, json}, utils/url-history.js openingEntry)
+    let _openingSnap = null;
+    let _bootTarget = null;     // the link's own view, until the page shows it
+    function _noteBootTarget(deepLink) { _bootTarget = deepLink && deepLink.view ? { path: host.labelOf(deepLink.datasetPath), json: JSON.stringify(deepLink.view), raw: true } : null; }   // the view the page was asked to open: the first history entry, whatever is changed before it can be written
+    let _actionsWatched = false;
+    const _historyPolicy = createHistoryPolicy();
+    let _historyBusy = false;       // a history entry is being applied
+    let _historyAgain = false;      // another step came meanwhile
+    // The action a change belongs to (utils/url-history.js): one key per control taking repeated input,
+    // a new one for every discrete action
+    let _actionKey = null;
+    let _actionAt = 0;              // when the user last acted
+    let _actionSeq = 0;
+    let _landedAt = 0;              // when a history entry was last applied
+    let _historyIndex = 0;          // the position of the entry on screen among the entries this page wrote
+    let _historyEpoch = 0;          // counts Back and Forward steps; a write started before one is dropped
+    let _revertGate = null;         // open while a revert's forward step is on its way: a write in flight waits
+    let _revertOpen = null;
+    let _revertEpoch = -1;          // the epoch the revert's Back made: a write begun before it is still wanted
+    let _revertedBack = false;      // the Back just taken was turned into a revert of an unrecorded change
+    let _syncBusy = 0;              // writes under way
+    let _wheelKey = null;
+    let _pointerKey = null;         // the action a press started, until its click
+    const _controlKeys = new WeakMap();
+    let _cancelledLink = null;      // the link a cancelled question left in the address: it stays there until something is opened
+    const applier = createHistoryApplier({ ...host, again: () => _historyAgain });
+    /** The dataset on screen as the interface names it, '' with none. */
+    function _currentPath() {
+        const current = DatasetState.get().status === 'none' ? null : host.openPath();
+        return current ? host.labelOf(current) : '';
+    }
+    /**
+     * Every history write of this module goes through here. A push is one entry further (azIdx + 1), a replace rewrites the one on screen.
+     * @param {'push'|'replace'} mode
+     * @param {string} url
+     */
+    function _writeEntry(mode, url) {
+        if (mode === 'push') {
+            _historyIndex = ((history.state && history.state.azIdx) || 0) + 1;
+            ownNavigation(() => history.pushState({ ...(history.state || {}), azIdx: _historyIndex }, '', url));
+        } else {
+            ownNavigation(() => history.replaceState(history.state, '', url));
+        }
+    }
+    /** Controls whose repeated input is one gesture: a slider, a number box, a field. */
+    function _actionKeyOf(event) {
+        const target = event && event.target instanceof Element ? event.target : null;
+        const control = target && target.closest('input, textarea');
+        if (control && !['checkbox', 'radio', 'button', 'submit', 'reset', 'file', 'color'].includes(control.type)) {
+            if (!_controlKeys.has(control)) _controlKeys.set(control, `control-${++_actionSeq}`);
+            return _controlKeys.get(control);
+        }
+        // wheel turns that follow each other are one zoom
+        if (event && event.type === 'wheel') {
+            const now = Date.now();
+            if (!(_actionKey && String(_actionKey).startsWith('wheel-') && now - _actionAt < 700)) _wheelKey = `wheel-${++_actionSeq}`;
+            return _wheelKey;
+        }
+        // a press, its release and its click are one action
+        if (event && (event.type === 'pointerup' || event.type === 'click') && _pointerKey) {
+            const key = _pointerKey;
+            if (event.type === 'click') _pointerKey = null;
+            return key;
+        }
+        const key = `action-${++_actionSeq}`;
+        _pointerKey = event && event.type === 'pointerdown' ? key : null;
+        return key;
+    }
+    /**
+     * The user acted. A pending change belongs to the action before: it is written now, as its own entry,
+     * before this one starts (these listeners run before the control's own).
+     * @param {Event} event
+     * @param {{flush?: boolean}} [options] - flush: false for a signal that comes after the change it names
+     */
+    function _noteAction(event, { flush = true } = {}) {
+        // before the first write: the view as it was before this action is the opening view (these listeners run in
+        // the capture phase, before the control's own handler, so the page still shows it)
+        // (the focus signals come after the change they name, and the page sets a focus itself while it opens: no opening
+        // view to take from them)
+        const signal = !!event && ['focusedGeneChanged', 'focusedCellChanged', 'taxonomyIdChanged'].includes(event.type);
+        if (signal && !_urlSyncOn) return;
+        // a snapshot of the link as asked for (before the panels were built) gives way to the view once they are
+        if ((_openingSnap === null || _openingSnap.raw) && !_historyPolicy.seen() && !_historyBusy) {
+            try { _openingSnap = _captureOpening() || _openingSnap; } catch { /* the link's own view stays */ }
+        }
+        if (!_urlSyncOn) {
+            _actionKey = _actionKeyOf(event);
+            _actionAt = Date.now();
+            return;
+        }
+        const key = _actionKeyOf(event);
+        if (flush && key !== _actionKey && _urlSyncTimer) {
+            clearTimeout(_urlSyncTimer);
+            _urlSyncTimer = null;
+            _syncUrlNow({ key: _actionKey, valueEvent: !!event && (event.type === 'input' || event.type === 'change') && event.target instanceof HTMLSelectElement });
+        }
+        _actionKey = key;
+        _actionAt = Date.now();
+        _syncUrlSoon();
+    }
+    /** The listeners that tell the address sync what the user did (once, from the start of the boot). @private */
+    function _watchActions() {
+        if (_actionsWatched) return;
+        _actionsWatched = true;
+        // The autosave tick alone would notice an option changed up to its interval later, and fold
+        // several changes into one history entry: a control used, or a focus set, says so at once
+        for (const type of ['input', 'change', 'click', 'pointerup', 'pointerdown', 'keydown', 'paste', 'wheel']) {
+            document.addEventListener(type, _noteAction, true);
+        }
+        // a focus set is a discrete action, signalled after the change: it ends no earlier one
+        for (const type of ['focusedGeneChanged', 'focusedCellChanged', 'taxonomyIdChanged']) {
+            document.addEventListener(type, (event) => _noteAction(event, { flush: false }));
+        }
+    }
+    /**
+     * The view the page opened with, as the first history entry holds it: what is on screen when a dataset is open (or
+     * opening) with panels and no restore running, else the link the page was asked to open; null when neither can be named.
+     * @returns {{path: string, json: string}|null}
+     * @private
+     */
+    function _captureOpening() {
+        const current = _currentPath();
+        // Panels still being built (their axis rows are held) are not yet the view the page opened with. Once their controls
+        // are live the view is the one the link asked for, though the first loads may still be reading: that is when a
+        // user can act, and what they did is the change after it.
+        const building = !!document.querySelector('[data-axis-controls="loading"]');
+        if (current && !host.noDataView() && !building) {
+            const view = SessionManager.captureView();
+            if (Object.keys((view.layout && view.layout.panelConfigs) || {}).length > 0) {
+                return { path: current, json: viewJson(view) };
+            }
+        }
+        return _bootTarget ? { ..._bootTarget } : null;
+    }
+    function _startUrlSync() {
+        if (_urlSyncOn) return;
+        _urlSyncOn = true;
+        // what the address holds before the first write: the opening view when the user already changed something
+        try { _openedViewKey = _openingSnap ? `${_openingSnap.path}\n${_openingSnap.json}` : _liveViewKey(); } catch { _openedViewKey = null; }
+        // Back and Forward step through the views the address recorded
+        window.addEventListener('popstate', (event) => {
+            // only the entries this page wrote (a fragment someone typed has no state: hashchange reloads for it)
+            if (!event.state || !event.state.azPage) return;
+            const index = event.state.azIdx || 0;
+            const from = _historyIndex;
+            _historyIndex = index;
+            // the second step of a revert (below) is no new step of the user's: it lands on the entry just left
+            const landing = _revertedBack;
+            // Every write waiting or on its way belongs to the view before this step: none may land after it
+            if (!landing) {
+                _historyEpoch++;
+                _pointerKey = null;
+            }
+            clearTimeout(_urlSyncTimer);
+            _urlSyncTimer = null;
+            _actionKey = null;
+            // A change not written yet is no entry to go back to: Back shows the last recorded view,
+            // which is the entry just ahead of this one
+            if (index < from && !_historyBusy && !landing && _unrecorded()) {
+                _revertedBack = true;
+                // A write already on its way holds the view before the change Back undoes (it was taken at its
+                // start): it waits for the revert to land and is then written on that entry, so Back shows it.
+                // Dropping it showed the entry before, under load.
+                _revertEpoch = _historyEpoch;
+                _revertGate = new Promise(resolve => { _revertOpen = resolve; });
+                // never left shut: if the forward step does not come, the write goes on
+                setTimeout(() => { if (_revertOpen) _revertOpen(); }, 2000);
+                history.forward();
+                return;
+            }
+            _revertedBack = false;
+            if (landing) {
+                const open = _revertOpen;
+                _revertGate = null;
+                _revertOpen = null;
+                if (open) open();
+                // the write that waited is written (on this entry) before the entry is shown
+                _syncTail.then(() => {
+                    _historyIndex = (history.state && history.state.azIdx) || 0;
+                    _onHistoryStep();
+                });
+                return;
+            }
+            _onHistoryStep();
+        });
+        SessionManager.onViewMayHaveChanged(_syncUrlSoon);
+        // The autosave tick alone would notice an option changed up to its interval later, and fold
+        // several changes into one history entry: a control used, or a focus set, says so at once
+        _watchActions();
+        // leaving the page: what is pending is written, not lost
+        const flushPending = () => {
+            if (!_urlSyncTimer) return;
+            clearTimeout(_urlSyncTimer);
+            _urlSyncTimer = null;
+            _syncUrlNow({ key: _actionKey });
+        };
+        window.addEventListener('pagehide', flushPending);
+        document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushPending(); });
+        // a new or reset session default is in the address at once: a reload before the delay must not read the old one
+        onSessionStyleChange(() => _syncUrlNow());
+        _syncUrlSoon();
+        _watchNavigation();
+    }
+    /** A link opened in this tab, a pasted or typed address: the page reloads to show it (Back and Forward are the popstate listener's). @private */
+    function _watchNavigation() {
+        // Opening another share link for the same dataset in this tab changes only the fragment (or
+        // nothing at all, when the address still holds that link while this page's own write of a
+        // newer view is pending). The browser treats it as in-page navigation: no reload, so the new
+        // view would silently not apply. Reload instead.
+        // Told apart by who wrote the address, not by what history.state holds: a navigation to the
+        // very address already shown fires no hashchange and may keep the old state.
+        // (A tick later: the address has taken the new link by then, and the reload loads it.)
+        const reloadForLink = (url) => {
+            const parts = parseDeepLinkLocation(url);
+            if (parts && parts.payload) setTimeout(() => window.location.reload(), 0);
+        };
+        if (window.navigation && typeof window.navigation.addEventListener === 'function') {
+            window.navigation.addEventListener('navigate', (event) => {
+                // Back and Forward between our own entries are applied in place; our own writes are no link
+                if (event.navigationType === 'traverse' || isOwnNavigation()) return;
+                if (!event.destination.sameDocument) return;
+                // The very address shown, while the screen holds the view that address names: nothing to apply.
+                // (With a change not yet written to the address, the link is a different view: apply it.)
+                if (event.destination.url === window.location.href && !_addressBehindView()) return;
+                reloadForLink(new URL(event.destination.url));
+            });
+        } else {
+            window.addEventListener('hashchange', () => {
+                // Without the Navigation API: Back and Forward land on entries that carry the state this page
+                // wrote; a typed or pasted fragment has none. (A time window after the step is not safe: a
+                // busy page can deliver this event much later.)
+                if (history.state && history.state.azPage) return;
+                reloadForLink(window.location);
+            });
+        }
+    }
+    function _syncUrlSoon() {
+        if (!_urlSyncOn) return;
+        const now = Date.now();
+        if (!_urlSyncTimer) _urlSyncSince = now;
+        clearTimeout(_urlSyncTimer);
+        const wait = Math.max(0, Math.min(URL_SYNC_DELAY_MS, _urlSyncSince + URL_SYNC_MAX_MS - now));
+        const capped = wait < URL_SYNC_DELAY_MS;
+        _urlSyncTimer = setTimeout(() => {
+            _urlSyncTimer = null;
+            // written because the view kept changing, not because it went quiet: the same gesture goes on
+            _syncUrlNow({ capped, key: _actionKey });
+        }, wait);
+    }
+    /** The key of the view on screen, as _urlSyncView holds it. @private */
+    function _liveViewKey() {
+        const view = SessionManager.captureView();
+        const hasPanels = Object.keys((view.layout && view.layout.panelConfigs) || {}).length > 0;
+        const path = _currentPath();
+        return `${path}\n${hasPanels ? viewJson(view) : ''}`;
+    }
+    /** Whether the view on screen differs from what the address holds, a write pending or not. @private */
+    function _addressBehindView() {
+        // a layout shown without data is not written to the address: it holds the link that opened it
+        if (host.noDataView()) return false;
+        // what the address holds: the view last written, or the link the page opened with before the first write.
+        // A write still pending is no reason by itself: only a view that differs from it is
+        const held = _urlSyncView !== null ? _urlSyncView : _openedViewKey;
+        if (held === null) return false;
+        try { return _liveViewKey() !== held; } catch { return false; }
+    }
+    /** Whether the view on screen has a change no history entry holds yet. @private */
+    function _unrecorded() {
+        if (host.noDataView() || host.isLoadingDataset() || _urlSyncView === null) return false;
+        if (_urlSyncTimer || _syncBusy > 0) return true;
+        try {
+            const [path, ...rest] = _urlSyncView.split('\n');
+            const json = rest.join('\n');
+            const live = _liveViewKey().split('\n');
+            if (live[0] !== path) return true;
+            if (!json) return live.slice(1).join('\n') !== '';
+            return unrecordedChange(SessionManager.captureView(), JSON.parse(json));
+        } catch { return false; }
+    }
+    let _syncTail = Promise.resolve();     // the write before: writes to the history keep their order
+    async function _syncUrlNow(options = {}) {
+        const before = _syncTail;
+        let done;
+        _syncTail = new Promise(resolve => { done = resolve; });
+        _syncBusy++;
+        try {
+            return await _syncUrlWrite(options, before);
+        } finally {
+            _syncBusy--;
+            done();
+        }
+    }
+    async function _syncUrlWrite({ force = false, capped = false, key: action = null, valueEvent = false } = {}, before = Promise.resolve()) {
+        if (!_urlSyncOn) return;
+        const epoch = _historyEpoch;
+        // An entry of the history being applied (Back, Forward) is not a change to record
+        if (_historyBusy) return;
+        // A load in flight, a restore drawing its panels, or a layout shown
+        // without data is not a view to keep (`force`: Close all, whose empty view is settled)
+        if (host.noDataView()) return;
+        const marker = SessionManager.restoreMarker();
+        if (!force && (host.isLoadingDataset() || (marker && marker.hold > 0))) return _syncUrlSoon();
+        try {
+            const view = SessionManager.captureView();
+            const hasPanels = Object.keys((view.layout && view.layout.panelConfigs) || {}).length > 0;
+            const json = hasPanels ? viewJson(view) : '';
+            // as the data directory names it (bm_aging.zarr), the form a link is opened by
+            const path = _currentPath();
+            const key = `${path}\n${json}`;
+            // a link that was asked about and cancelled stays in the address until something is opened
+            if (_cancelledLink) { if (!path && !hasPanels) return; _cancelledLink = null; }
+            if (key === _urlSyncView) return;
+            const payload = hasPanels ? await encodeViewPayload(view) : null;
+            // a change the user made before the first write: the view the page opened with is the entry before it
+            const opening = openingEntry({ written: _historyPolicy.seen(), snap: _openingSnap, path, view });
+            const openingPayload = opening && opening.json ? await encodeViewPayload(JSON.parse(opening.json)) : null;
+            await before;
+            // a Back or Forward came meanwhile: this view is not the one to write
+            if (_revertGate) await _revertGate;
+            if (_historyBusy) return;
+            if (epoch !== _historyEpoch && !(epoch + 1 === _historyEpoch && _revertEpoch === _historyEpoch)) return;
+            if (key === _urlSyncView) return;
+            const next = syncedLocation(window.location.href, path, payload);
+            // Changed while encoding: the next tick takes it
+            if (host.isLoadingDataset()) return _syncUrlSoon();
+            if (next && new URL(next, window.location.href).href === window.location.href) {
+                // the address holds this view already: an entry for it would be a Back that does nothing
+                _historyPolicy.baseline({ path });
+            } else if (next) {
+                // A settled change starts a history entry, or rewrites the one it continues (utils/url-history.js)
+                const now = Date.now();
+                const openingUrl = opening ? syncedLocation(window.location.href, opening.path, openingPayload) : null;
+                if (openingUrl) {
+                    // both history calls are one synchronous stretch: no popstate falls between them
+                    _writeEntry('replace', openingUrl);
+                    _historyPolicy.written({ now, path: opening.path, key: null });
+                }
+                if (_historyPolicy.decide({ now, path, key: action, acted: _actionAt > _landedAt }) === 'push') {
+                    _writeEntry('push', next);
+                } else {
+                    _writeEntry('replace', next);
+                }
+                _historyPolicy.written({ now, path, key: valueEvent ? _actionKey : action, capped });   // a select's value is already set when its input event flushes the key before: the view written holds the change of the action now current
+            } else {
+                _historyPolicy.baseline({ path });
+            }
+            _urlSyncView = key;
+            if (_historyPolicy.seen()) _openingSnap = null;
+        } catch (e) {
+            // replaceState can throw in sandboxed iframes; never fatal
+            console.debug('URL sync skipped:', e);
+        }
+    }
+
+    /**
+     * Back or Forward landed on an entry this page wrote: show that view. A
+     * second step while one is applied is taken after it, from the address
+     * then. Nothing is recorded while it runs (_syncUrlNow); afterwards the
+     * view on screen is the one the address holds.
+     * @private
+     */
+    async function _onHistoryStep() {
+        if (_historyBusy) { _historyAgain = true; return; }
+        _historyBusy = true;
+        try {
+            do {
+                _historyAgain = false;
+                await applier.apply();
+            } while (_historyAgain);
+        } catch (error) {
+            console.error('Applying the history entry failed:', error);
+            host.notify('View not restored', error.message || 'Could not show that view.', 'error');
+        } finally {
+            try {
+                // what is on screen is the entry's view now: later settling is no change to push
+                const path = _liveViewKey().split('\n')[0];
+                _urlSyncView = _liveViewKey();
+                _landedAt = Date.now();
+                _historyPolicy.landed({ now: _landedAt, path });
+            } catch { /* bookkeeping only: the next sync takes what is on screen */ }
+            _historyBusy = false;
+        }
+    }
+
+    /**
+     * A long change starts and its target view is known: its entry exists from now. The change pending on the view on screen is
+     * written first, as its own entry; the target is then pushed, and the write after the load replaces it (policy `capped`).
+     * Call it BEFORE the caller touches the screen.
+     * @param {{path: string, view: Object}} target - path: the dataset's label ('' writes nothing)
+     * @returns {Promise<boolean>} whether an entry was pushed
+     */
+    async function begin({ path, view }) {
+        if (_urlSyncTimer) { clearTimeout(_urlSyncTimer); _urlSyncTimer = null; }
+        await _syncUrlNow({ key: _actionKey });
+        // a new action: the view this makes is a history entry of its own, not a change of the one before
+        _actionKey = `open-link-${++_actionSeq}`; _actionAt = Date.now();
+        if (!_urlSyncOn || !path) return false;
+        const hasPanels = !!(view && view.layout && Object.keys(view.layout.panelConfigs || {}).length);
+        const next = syncedLocation(window.location.href, path, hasPanels ? await encodeViewPayload(view) : null);
+        if (!next) return false;
+        _writeEntry('push', next);
+        _historyPolicy.written({ now: Date.now(), path, key: _actionKey, capped: true });
+        return true;
+    }
+
+    return {
+        watchActions: _watchActions,
+        noteBootTarget: _noteBootTarget,
+        holdAddress(url) { _cancelledLink = { url }; },
+        start: _startUrlSync,
+        soon: _syncUrlSoon,
+        /** The address follows the view now, a pending write dropped. */
+        writeNow({ force = false } = {}) {
+            clearTimeout(_urlSyncTimer);
+            _urlSyncTimer = null;
+            return _syncUrlNow(force ? { force } : {});
+        },
+        begin
+    };
+}

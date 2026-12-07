@@ -38,6 +38,8 @@ COUNT_CHECKS = {
         r"(?:\+\+\s*(?:this\.)?[\w.$]*(?:Seq|Token|Epoch|Serial|Generation)\b"
         r"|\b[\w.$]*(?:Seq|Token|Epoch|Serial|Generation)\s*(?:\+\+|\+=\s*1\b))"), set()),
     "is_connected": (re.compile(r"\.isConnected\b"), set()),
+    # the view history writes the browser's history in one place (app/view-history.js `_writeEntry`)
+    "history_write": (re.compile(r"\bhistory\.(?:pushState|replaceState)\("), set()),
     "event_literal": (re.compile(r"""new CustomEvent\(\s*['"]"""), set()),
     "body_swallow_chain": (re.compile(r"\.(?:json|text|arrayBuffer|blob)\(\)\s*\.catch\("), {ABORT_HOME}),
 }
@@ -49,8 +51,7 @@ EXPANDO_SKIP = {"__proto__", "__esModule"}
 EVENT_NAME = re.compile(r"""new CustomEvent\(\s*['"]([^'"]+)""")
 LET4 = re.compile(r"(?m)^    let \w")
 CLOSURE_FILES = ("data-manager.js", "panel-manager.js", "session-manager.js")
-MARK_OPEN = "// >>> view-history"
-MARK_CLOSE = "// <<< view-history"
+VIEW_HISTORY = "app/view-history.js"
 LINE_FLOOR = 600
 IMPORT_FROM = re.compile(r"""(?:\bimport|\bexport)\s[^;'"]*?\bfrom\s*['"]([^'"]+)['"]""")
 IMPORT_BARE = re.compile(r"""(?m)^\s*import\s*['"]([^'"]+)['"]""")
@@ -80,12 +81,8 @@ def event_names(text):
 
 
 def let_counts(text):
-    """(outside, inside) the view-history markers; with no markers everything is outside."""
-    start, end = text.find(MARK_OPEN), text.find(MARK_CLOSE)
-    if start < 0 or end < start:
-        return len(LET4.findall(text)), 0
-    inside = len(LET4.findall(text[start:end]))
-    return len(LET4.findall(text)) - inside, inside
+    """The closure-level `let` count of a file."""
+    return len(LET4.findall(text))
 
 
 def imports_of(rel, text):
@@ -180,7 +177,7 @@ def compute(files):
         text = files.get(rel)
         if text is not None:
             closure[rel] = len(LET4.findall(text))
-    closure["main.js"] = let_counts(files.get("main.js", ""))[0]
+    closure["main.js"] = let_counts(files.get("main.js", ""))
     out["closure_lets"] = closure
     return out
 
@@ -246,13 +243,17 @@ def test_files_do_not_grow_past_their_length(live, ceilings):
 
 def test_manager_closure_state_does_not_grow(live, ceilings):
     bad = over_ceiling(live["closure_lets"], ceilings["closure_lets"])
-    assert not bad, ("closure-level `let` in the managers (main.js: outside the view-history markers) may not rise:\n"
+    assert not bad, ("closure-level `let` in the managers and main.js may not rise:\n"
                      + "\n".join(bad))
 
 
-def test_view_history_markers_exist():
-    text = tree().get("main.js", "")
-    assert MARK_OPEN in text and MARK_CLOSE in text and text.find(MARK_OPEN) < text.find(MARK_CLOSE)
+def test_view_history_left_main_js():
+    """The history state and its writes live in app/view-history.js: main.js listens to no popstate and writes no entry itself
+    (its one bare-address write is counted by `history_write`)."""
+    files = tree()
+    text = files.get("main.js", "")
+    assert VIEW_HISTORY in files
+    assert "// >>> view-history" not in text and "'popstate'" not in text and "pushState(" not in text
 
 
 # ---------------------------------------------------------------------------
@@ -269,6 +270,7 @@ CONTROLS = {
     "plotly_mutation": "Plotly.restyle(div, {}, [0]);",
     "supersede_counter": "const mySeq = ++this._loadSeq;",
     "is_connected": "if (!el.isConnected) return;",
+    "history_write": "history.pushState({}, '', url);",
     "event_literal": "new CustomEvent('x', {});",
     "body_swallow_chain": "const b = await r.json().catch(() => ({}));",
 }
@@ -310,8 +312,8 @@ def test_control_cycles_and_upward():
 
 
 def test_control_closure_lets_and_ceiling():
-    text = "    let a;\n// >>> view-history\n    let b;\n    let c;\n// <<< view-history\n    let d;\n        let nope;\n"
-    assert let_counts(text) == (2, 2)
+    text = "    let a;\n    let b;\n    let d;\n        let nope;\n"
+    assert let_counts(text) == 3
     assert over_ceiling({"a.js": 3, "b.js": 1}, {"a.js": 3}) == ["b.js: 1, ceiling 0"]
 
 

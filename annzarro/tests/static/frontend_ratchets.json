@@ -43,7 +43,7 @@
  },
  "closure_lets": {
   "data-manager.js": 24,
-  "main.js": 46,
+  "main.js": 45,
   "panel-manager.js": 7,
   "session-manager.js": 18
  },
@@ -182,7 +182,7 @@
  "file_lines": {
   "data-manager.js": 2746,
   "layout-manager.js": 816,
-  "main.js": 5775,
+  "main.js": 5283,
   "panel-manager.js": 1712,
   "panels/cell-count.js": 1343,
   "panels/cell-count/controls-model.js": 779,
@@ -237,6 +237,11 @@
   "utils/table-resolver.js": 683,
   "utils/venn-euler.js": 775,
   "utils/vocabulary.js": 1598
+ },
+ "history_write": {
+  "app/view-history.js": 2,
+  "main.js": 1,
+  "session-manager.js": 1
  },
  "import_cycles": [
   [
@@ -372,8 +377,9 @@
   "utils/store-identity.js": 1
  },
  "supersede_counter": {
+  "app/view-history.js": 5,
   "data-manager.js": 5,
-  "main.js": 10,
+  "main.js": 5,
   "panel-manager.js": 1,
   "panels/cell-count.js": 2,
   "panels/cell-gene.js": 1,
