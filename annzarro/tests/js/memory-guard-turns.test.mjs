@@ -81,6 +81,38 @@ test('a turn held past maxMs lets the next draw go', async () => {
     assert.equal((await pc).label, 'c');
 });
 
+test('a waiting ticket whose signal aborts leaves the queue and rejects with the signal\'s reason', async () => {
+    const turns = new DrawTurns();
+    const a = await turns.take('a');
+    const ctl = new AbortController();
+    const reason = new DOMException('Superseded by a newer load', 'AbortError');
+    const pb = turns.take('b', ctl.signal);
+    let c = null;
+    const pc = turns.take('c').then(x => { c = x; return x; });
+    assert.deepEqual(turns.waiting().map(t => t.label), ['b', 'c']);
+    ctl.abort(reason);
+    await assert.rejects(pb, e => e === reason);
+    assert.deepEqual(turns.waiting().map(t => t.label), ['c'], 'the abandoned load no longer waits');
+    turns.release(a);
+    assert.equal((await pc).label, 'c', 'the next waiter is granted, not the abandoned one');
+    assert.equal(turns.holder(), c);
+});
+
+test('an aborted signal never queues, and one aborted after the grant leaves the turn with its holder', async () => {
+    const turns = new DrawTurns();
+    const done = new AbortController();
+    done.abort();
+    await assert.rejects(turns.take('x', done.signal), e => e.name === 'AbortError');
+    assert.equal(turns.holder(), null);
+    assert.deepEqual(turns.waiting(), []);
+    const ctl = new AbortController();
+    const t = await turns.take('y', ctl.signal);
+    ctl.abort();
+    assert.equal(turns.holder(), t, 'a granted ticket is the holder\'s to release');
+    turns.release(t);
+    assert.equal(turns.holder(), null);
+});
+
 /**
  * Four plots of `n` points drawn in turn against `limits`: each is checked
  * against what the ones drawn before it hold, reserved, then committed.

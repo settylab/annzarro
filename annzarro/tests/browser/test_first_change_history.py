@@ -1,0 +1,173 @@
+"""The view a page opened with is the tab's first history entry, whatever is changed before it can be written (0.8.4).
+
+The address follows the view only after the view has settled (400 ms of quiet, never during a load), and the first write
+replaces the opening entry. A user who opens a link and changes an axis at once used to have that change folded into the
+opening entry: the opening view was in no entry, and Back left the app. Now the change is the second entry: Back shows the
+opening view, and Back again leaves the app. A link opened and changed in nothing still writes one entry, by replace.
+
+The series replies of the panels are held (``Holder(series_only=True)``), so the page is open and its controls are live
+while nothing has drawn, which is when the first write cannot happen yet.
+
+Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWSER=1.
+"""
+import os
+
+import pytest
+
+from annzarro.tests.browser import rapid_helpers as R
+from annzarro.tests.browser.loading_helpers import make_link, start_server
+from annzarro.tests.browser.waits import expect_stays
+from annzarro.tests.ui_helpers import start_open_dataset
+
+if os.environ.get("ANNZARRO_REQUIRE_BROWSER") == "1":
+    import playwright.sync_api as playwright  # noqa: E402
+else:
+    playwright = pytest.importorskip("playwright.sync_api")
+
+A = "cell-plot-A"
+FIRST, SECOND = "fixture_small.zarr", "other_small.zarr"
+START = ("umap0", "umap1", "cell_type")
+
+
+@pytest.fixture(scope="module")
+def server(tmp_path_factory):
+    root, proc, data = start_server(tmp_path_factory, prepare=R.prepare)
+    yield root, data
+    proc.terminate()
+    proc.wait(10)
+
+
+@pytest.fixture
+def page_on(server):
+    root, data = server
+    with playwright.sync_playwright() as p:
+        browser = p.chromium.launch()
+        try:
+            page = browser.new_context(viewport={"width": 1600, "height": 1000}).new_page()
+            page.set_default_timeout(20000)
+            errors = []
+            page.on("pageerror", lambda e: errors.append(f"{e} {getattr(e, 'stack', '')}"))
+            holder = R.Holder(page, series_only=True)
+            yield page, holder, root, data
+            assert not errors, errors
+        finally:
+            browser.close()
+
+
+def open_held(page_on, store=FIRST):
+    """The link opened with the panels' series held: the controls are live, nothing is drawn, the address not written."""
+    page, holder, root, data = page_on
+    holder.hold()
+    page.goto(make_link(root, data / store, ids=(A,)))
+    page.wait_for_function("() => document.querySelectorAll('.tile [data-axis-controls=\"ready\"]').length >= 1", timeout=60000)
+    holder.settle(1)
+    return page.evaluate("() => history.length")
+
+
+def finish(page_on):
+    """Let the series through and wait until the page is at rest."""
+    page, holder, _root, _data = page_on
+    holder.drain()
+    page.wait_for_selector(f'.tile[data-tile-id="{A}"] .js-plotly-plot', timeout=60000)
+    R.idle(page)
+
+
+def settled_address(page, length=None):
+    """The address holds a view and the history has ``length`` entries (any length, when None) and stays so: no entry is
+    about to be added (the sync waits 400 ms for quiet and a change counts again after a gesture)."""
+    page.wait_for_function("() => location.hash.startsWith('#view=z1.')", timeout=30000)
+    if length is not None:
+        page.wait_for_function("(n) => history.length === n", arg=length, timeout=30000)
+    now = page.evaluate("() => history.length")
+    expect_stays(lambda: page.evaluate("() => history.length") == now,
+                 "an address that is written is not written again with another entry: nothing to wait for", page=page, seconds=1.5)
+
+
+def step(page, forward=False):
+    index = "() => (history.state && history.state.azIdx) || 0"
+    before = page.evaluate(index)
+    page.go_forward() if forward else page.go_back()
+    page.wait_for_function("(b) => ((history.state && history.state.azIdx) || 0) !== b", arg=before, timeout=15000)
+    page.wait_for_function(R.DRAWN, arg=A, timeout=60000)
+    R.idle(page)
+
+
+def test_a_change_before_the_first_write_is_the_second_entry(page_on):
+    page, _holder, _root, data = page_on
+    opened = open_held(page_on)
+    R.choose(page, A, "x", R.AXES["pca0"])
+    # The address is written with the change while nothing has drawn; the draw that follows adds no entry.
+    R.check_address(page, FIRST, {A: ("pca0", "umap1", "cell_type")})
+    finish(page_on)
+    settled_address(page, opened + 1)
+    assert page.evaluate("() => history.length") == opened + 1
+    R.check_plot(page, data, FIRST, A, "pca0", "umap1", "cell_type")
+    step(page)      # Back: the view the link opened with
+    R.check_plot(page, data, FIRST, A, *START)
+    assert page.evaluate("() => (history.state && history.state.azIdx) || 0") == 0      # the opening entry (it has no index of its own)
+    step(page, forward=True)
+    R.check_plot(page, data, FIRST, A, "pca0", "umap1", "cell_type")
+
+
+def test_a_link_opened_and_not_changed_is_one_entry(page_on):
+    page, _holder, _root, data = page_on
+    opened = open_held(page_on)
+    finish(page_on)
+    settled_address(page, opened)
+    R.check_plot(page, data, FIRST, A, *START)
+
+
+def test_a_click_that_changes_nothing_adds_no_entry(page_on):
+    page, _holder, _root, data = page_on
+    opened = open_held(page_on)
+    page.click(f"#aesthetics-menu-btn-{A}")
+    page.keyboard.press("Escape")
+    finish(page_on)
+    settled_address(page, opened)
+    R.check_plot(page, data, FIRST, A, *START)
+
+
+def test_a_change_after_the_first_write_is_one_more_entry(page_on):
+    page, holder, root, data = page_on
+    page.goto(make_link(root, data / FIRST, ids=(A,)))
+    page.wait_for_selector(f'.tile[data-tile-id="{A}"] .js-plotly-plot', timeout=60000)
+    R.idle(page)
+    settled_address(page)
+    opened = page.evaluate("() => history.length")
+    holder.hold()
+    R.choose(page, A, "x", R.AXES["pca0"])
+    finish(page_on)
+    R.check_address(page, FIRST, {A: ("pca0", "umap1", "cell_type")})
+    settled_address(page, opened + 1)
+    R.check_plot(page, data, FIRST, A, "pca0", "umap1", "cell_type")
+
+
+def test_another_dataset_before_the_first_write_leaves_the_first_one_to_go_back_to(page_on):
+    """The page is not ready for the dataset browser before its first draws (and the first write is 400 ms after), so the
+    switch is the page's own entry point, started right after a click (the action that takes the opening view)."""
+    page, _holder, _root, data = page_on
+    opened = open_held(page_on)
+    page.mouse.click(2, 2)
+    start_open_dataset(page, str(data / SECOND))
+    finish(page_on)
+    page.wait_for_function("() => window.annzarro.getDataset().path.endsWith('other_small.zarr')")
+    R.idle(page)
+    settled_address(page, opened + 1)
+    R.check_plot(page, data, SECOND, A, *START)
+    step(page)
+    assert R.live_store(page) == FIRST
+    R.check_plot(page, data, FIRST, A, *START)
+
+
+def test_two_changes_before_the_first_write_never_make_back_leave_the_app(page_on):
+    page, _holder, _root, data = page_on
+    opened = open_held(page_on)
+    R.choose(page, A, "x", R.AXES["pca0"])
+    R.choose(page, A, "y", R.AXES["pca1"])
+    finish(page_on)
+    R.check_address(page, FIRST, {A: ("pca0", "pca1", "cell_type")})
+    settled_address(page)
+    assert opened + 1 <= page.evaluate("() => history.length") <= opened + 2
+    step(page)      # the first Back is still in the app (it has its own history state)
+    assert page.evaluate("() => !!(history.state && history.state.azPage)")
+    R.check_live_raw(page, data, [A])

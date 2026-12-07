@@ -5,6 +5,7 @@ import { fontsReady } from './utils/fonts.js';
 import { copyText } from './utils/clipboard.js';
 import { askPolicy } from './utils/ask-policy.js';
 import { PanelManager } from './panel-manager.js';
+import { abortAllLoads } from './utils/load-scope.js';
 import { Config } from './config.js';
 import { Policy } from './policy.js';
 import { DataManager } from './data-manager.js';
@@ -74,7 +75,7 @@ import { defaultHierarchy } from './utils/deeplink.js';
 import * as LoadProgress from './utils/load-progress.js';
 import { closedPanelsOfView, mergeClosedPlans, reconcileClosed } from './utils/closed-restore.js';
 import { TableResolver } from './panels/table-utilities/table-background.js';
-import { createHistoryPolicy, diffViews, layoutStep, viewMismatch, unrecordedChange, viewDiffers } from './utils/url-history.js';
+import { createHistoryPolicy, diffViews, layoutStep, viewMismatch, unrecordedChange, viewDiffers, openingEntry } from './utils/url-history.js';
 import { installWheelHandover } from './utils/wheel-handover.js';
 import { installDatasetHeaderFit } from './utils/header-fit.js';
 import { datasetLabel, truncateDatasetLabel } from './utils/dataset-label.js';
@@ -183,6 +184,8 @@ const App = (function() {
 
             // A link names its dataset and panels: say so now, before the policy, the listings and the
             // store are read (that can take seconds on a slow disk), with each tile named where it will be
+            // what the user does from here on is noted, even before the address follows the view (the opening view's entry)
+            _watchActions();
             const earlyLink = await _parseDeepLink();
             let linkLoad = earlyLink ? _beginLinkLoad(earlyLink) : null;
             
@@ -254,6 +257,12 @@ const App = (function() {
 
             // The open dataset turning unreadable (a revoked grant, a removed store)
             DataManager.setDatasetGoneHandler(_datasetGone);
+            // The previous dataset's panel loads (an axis change, a recolour, a refresh) end when the new dataset's structure is
+            // in, not when its panels are told: they would otherwise read and decode what nothing will draw
+            DataManager.setDatasetLeavingHandler(() => {
+                PanelManager.abortUpdates();
+                if (abortAllLoads('Dataset changed')) _panelLoadsEnded = true;
+            });
 
             // Loading a panel set restores its whole view through _applyView
             SessionManager.setViewApplier(_applyPanelSet);
@@ -304,6 +313,7 @@ const App = (function() {
                     linkLoad = _beginLinkLoad(deepLink);
                 }
             }
+            _noteBootTarget(deepLink);
             if (deepLink) {
                 // Materialize the shared view. Guard against a throwing or empty
                 // apply: on ANY failure, or a deep-link that opens no panels, fall
@@ -981,6 +991,7 @@ const App = (function() {
      * (a cheap undo); the changes of one action replace it (url-history.js).
      * @private
      */
+    // >>> view-history: everything between the markers moves to app/view-history.js; add its state here and nowhere else
     const URL_SYNC_DELAY_MS = 400;
     const URL_SYNC_MAX_MS = 3000;
     let _urlSyncTimer = null;
@@ -988,6 +999,13 @@ const App = (function() {
     let _urlSyncOn = false;
     let _openedViewKey = null;  // the view the page showed when the address began to follow it (the link it opened with)
     let _urlSyncView = null;    // the dataset and JSON of the view the bar holds
+    // The view the page opened with, kept when the user acts before the address first follows the view (the first write is
+    // 400 ms after the view settles, and the boot does not even start the sync until the first draws are done): that view is
+    // the tab's first history entry, and the change made meanwhile the second ({path, json}, utils/url-history.js openingEntry)
+    let _openingSnap = null;
+    let _bootTarget = null;     // the link's own view, until the page shows it
+    function _noteBootTarget(deepLink) { _bootTarget = deepLink && deepLink.view ? { path: _labelOf(deepLink.datasetPath), json: JSON.stringify(deepLink.view), raw: true } : null; }   // the view the page was asked to open: the first history entry, whatever is changed before it can be written
+    let _actionsWatched = false;
     const _historyPolicy = createHistoryPolicy();
     let _historyBusy = false;       // a history entry is being applied
     let _historyAgain = false;      // another step came meanwhile
@@ -1038,21 +1056,70 @@ const App = (function() {
      * @param {{flush?: boolean}} [options] - flush: false for a signal that comes after the change it names
      */
     function _noteAction(event, { flush = true } = {}) {
-        if (!_urlSyncOn) return;
+        // before the first write: the view as it was before this action is the opening view (these listeners run in
+        // the capture phase, before the control's own handler, so the page still shows it)
+        // (the focus signals come after the change they name, and the page sets a focus itself while it opens: no opening
+        // view to take from them)
+        const signal = !!event && ['focusedGeneChanged', 'focusedCellChanged', 'taxonomyIdChanged'].includes(event.type);
+        if (signal && !_urlSyncOn) return;
+        // a snapshot of the link as asked for (before the panels were built) gives way to the view once they are
+        if ((_openingSnap === null || _openingSnap.raw) && !_historyPolicy.seen() && !_historyBusy) {
+            try { _openingSnap = _captureOpening() || _openingSnap; } catch { /* the link's own view stays */ }
+        }
+        if (!_urlSyncOn) {
+            _actionKey = _actionKeyOf(event);
+            _actionAt = Date.now();
+            return;
+        }
         const key = _actionKeyOf(event);
         if (flush && key !== _actionKey && _urlSyncTimer) {
             clearTimeout(_urlSyncTimer);
             _urlSyncTimer = null;
-            _syncUrlNow({ key: _actionKey });
+            _syncUrlNow({ key: _actionKey, valueEvent: !!event && (event.type === 'input' || event.type === 'change') && event.target instanceof HTMLSelectElement });
         }
         _actionKey = key;
         _actionAt = Date.now();
         _syncUrlSoon();
     }
+    /** The listeners that tell the address sync what the user did (once, from the start of the boot). @private */
+    function _watchActions() {
+        if (_actionsWatched) return;
+        _actionsWatched = true;
+        // The autosave tick alone would notice an option changed up to its interval later, and fold
+        // several changes into one history entry: a control used, or a focus set, says so at once
+        for (const type of ['input', 'change', 'click', 'pointerup', 'pointerdown', 'keydown', 'paste', 'wheel']) {
+            document.addEventListener(type, _noteAction, true);
+        }
+        // a focus set is a discrete action, signalled after the change: it ends no earlier one
+        for (const type of ['focusedGeneChanged', 'focusedCellChanged', 'taxonomyIdChanged']) {
+            document.addEventListener(type, (event) => _noteAction(event, { flush: false }));
+        }
+    }
+    /**
+     * The view the page opened with, as the first history entry holds it: what is on screen when a dataset is open (or
+     * opening) with panels and no restore running, else the link the page was asked to open; null when neither can be named.
+     * @returns {{path: string, json: string}|null}
+     * @private
+     */
+    function _captureOpening() {
+        const current = DatasetState.get().status === 'none' ? null : (_lastLoadedDatasetPath || DataManager.getCurrentDataset());
+        // Panels still being built (their axis rows are held) are not yet the view the page opened with. Once their controls
+        // are live the view is the one the link asked for, though the first loads may still be reading: that is when a
+        // user can act, and what they did is the change after it.
+        const building = !!document.querySelector('[data-axis-controls="loading"]');
+        if (current && !_noDataView && !building) {
+            const view = SessionManager.captureView();
+            if (Object.keys((view.layout && view.layout.panelConfigs) || {}).length > 0) {
+                return { path: _labelOf(current), json: JSON.stringify(view) };
+            }
+        }
+        return _bootTarget ? { ..._bootTarget } : null;
+    }
     function _startUrlSync() {
         if (_urlSyncOn) return;
         _urlSyncOn = true;
-        try { _openedViewKey = _liveViewKey(); } catch { _openedViewKey = null; }
+        // what the address holds before the first write: the opening view when the user already changed something
+        try { _openedViewKey = _openingSnap ? `${_openingSnap.path}\n${_openingSnap.json}` : _liveViewKey(); } catch { _openedViewKey = null; }
         // Back and Forward step through the views the address recorded
         window.addEventListener('popstate', (event) => {
             // only the entries this page wrote (a fragment someone typed has no state: hashchange reloads for it)
@@ -1102,13 +1169,7 @@ const App = (function() {
         SessionManager.onViewMayHaveChanged(_syncUrlSoon);
         // The autosave tick alone would notice an option changed up to its interval later, and fold
         // several changes into one history entry: a control used, or a focus set, says so at once
-        for (const type of ['input', 'change', 'click', 'pointerup', 'pointerdown', 'keydown', 'paste', 'wheel']) {
-            document.addEventListener(type, _noteAction, true);
-        }
-        // a focus set is a discrete action, signalled after the change: it ends no earlier one
-        for (const type of ['focusedGeneChanged', 'focusedCellChanged', 'taxonomyIdChanged']) {
-            document.addEventListener(type, (event) => _noteAction(event, { flush: false }));
-        }
+        _watchActions();
         // leaving the page: what is pending is written, not lost
         const flushPending = () => {
             if (!_urlSyncTimer) return;
@@ -1179,7 +1240,7 @@ const App = (function() {
             done();
         }
     }
-    async function _syncUrlWrite({ force = false, capped = false, key: action = null } = {}, before = Promise.resolve()) {
+    async function _syncUrlWrite({ force = false, capped = false, key: action = null, valueEvent = false } = {}, before = Promise.resolve()) {
         if (!_urlSyncOn) return;
         const epoch = _historyEpoch;
         // An entry of the history being applied (Back, Forward) is not a change to record
@@ -1201,6 +1262,9 @@ const App = (function() {
             if (_cancelledLink) { if (!path && !hasPanels) return; _cancelledLink = null; }
             if (key === _urlSyncView) return;
             const payload = hasPanels ? await encodeViewPayload(view) : null;
+            // a change the user made before the first write: the view the page opened with is the entry before it
+            const opening = openingEntry({ written: _historyPolicy.seen(), snap: _openingSnap, path, view });
+            const openingPayload = opening && opening.json ? await encodeViewPayload(JSON.parse(opening.json)) : null;
             await before;
             // a Back or Forward came meanwhile: this view is not the one to write
             if (_revertGate) await _revertGate;
@@ -1216,17 +1280,24 @@ const App = (function() {
             } else if (next) {
                 // A settled change starts a history entry, or rewrites the one it continues (utils/url-history.js)
                 const now = Date.now();
+                const openingUrl = opening ? syncedLocation(window.location.href, opening.path, openingPayload) : null;
+                if (openingUrl) {
+                    // both history calls are one synchronous stretch: no popstate falls between them
+                    ownNavigation(() => history.replaceState(history.state, '', openingUrl));
+                    _historyPolicy.written({ now, path: opening.path, key: null });
+                }
                 if (_historyPolicy.decide({ now, path, key: action, acted: _actionAt > _landedAt }) === 'push') {
                     _historyIndex = ((history.state && history.state.azIdx) || 0) + 1;
                     ownNavigation(() => history.pushState({ ...(history.state || {}), azIdx: _historyIndex }, '', next));
                 } else {
                     ownNavigation(() => history.replaceState(history.state, '', next));
                 }
-                _historyPolicy.written({ now, path, key: action, capped });
+                _historyPolicy.written({ now, path, key: valueEvent ? _actionKey : action, capped });   // a select's value is already set when its input event flushes the key before: the view written holds the change of the action now current
             } else {
                 _historyPolicy.baseline({ path });
             }
             _urlSyncView = key;
+            if (_historyPolicy.seen()) _openingSnap = null;
         } catch (e) {
             // replaceState can throw in sandboxed iframes; never fatal
             console.debug('URL sync skipped:', e);
@@ -1375,6 +1446,7 @@ const App = (function() {
             DataManager.setTaxonomyId(to.taxonomyId, { source: to.taxonomySource === 'inferred' ? 'inferred' : 'explicit' });
         }
     }
+    // <<< view-history
 
     /**
      * Load a dataset, then restore a view on it: focus constants, then the
@@ -3457,6 +3529,7 @@ const App = (function() {
     // Track last dataset path to avoid duplicate loading
     let _lastLoadedDatasetPath = null;
     let _isLoadingDataset = false;
+    let _panelLoadsEnded = false;   // the loads of the panels were ended for a dataset that then did not open
     let _currentLoadingAbortController = null;
     let _datasetLoadDone = null;   // settles when the dataset load running now ends
     
@@ -3490,6 +3563,7 @@ const App = (function() {
             // Create a new abort controller for this loading operation
             mine = _currentLoadingAbortController = new AbortController();
             const signal = mine.signal;
+            _panelLoadsEnded = false;
             // a subset change made meanwhile waits for this (see _changeSubset)
             _datasetLoadDone = new Promise(resolve => { finish = resolve; });
             
@@ -3615,6 +3689,13 @@ const App = (function() {
                         'error'
                     );
 
+                    // The loads of the panels were ended when this dataset's structure came in; the dataset they belong to is
+                    // still the open one, so they draw again (with the settings they have now)
+                    if (_panelLoadsEnded) {
+                        _panelLoadsEnded = false;
+                        PanelManager.notifyPanels('datasetChanged', { dataset: currentDataset, refresh: true }).catch(() => {});
+                    }
+
                     // Update UI elements to reflect we're still on the previous dataset
                     const cells = DataManager.getCells() || [];
                     const genes = DataManager.getGenes() || [];
@@ -3656,7 +3737,7 @@ const App = (function() {
                 mode: regex ? 'regex' : 'substring',
                 subset: DataManager.getSubsetParam()
             };
-            const shown = fetchNameMatches(Config.API.NAMES, opts);
+            const shown = fetchNameMatches(Config.API.NAMES, opts); shown.catch(() => {});   // an abort may leave first
             if (entity !== 'cells' || !opts.subset || !DataManager.hasSubsetFeature('names_scope')) return shown;
             // A dataset too large for a name index is searched by scanning
             // it: not on every keystroke (the cells shown are searched)

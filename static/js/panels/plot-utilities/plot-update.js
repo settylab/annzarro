@@ -32,7 +32,7 @@ import { colourBar } from './colour-bar.js';
 import { arrayMin, arrayMax } from '../../utils/array-stats.js';
 import { Coverage, classifyFilterStats } from '../../utils/coverage.js';
 import { renderCoverageNotice, setStatusTag, withCoverageAnnotation, showCancelled } from '../../utils/panel-surface.js';
-import { beginLoad, endLoad, wasCancelled } from '../../utils/load-scope.js';
+import { registerPlot, requestUpdate } from './request-update.js';
 import { withPlotlyBatch } from '../../utils/plotly-batch.js';
 import { setGlMarkers, setGlPoint } from '../../utils/gl-markers.js';
 import { recordLoad } from '../../utils/subset-presets.js';
@@ -955,144 +955,149 @@ async function updateNow(plotContainer, data, settings, refreshPlot, options = {
 class RefreshNeeded extends Error {}
 
 
-/**
- * Loads only color data and updates the plot without recreating the entire plot.
- *
- * @param {HTMLElement} container - Container element that holds UI controls.
- * @param {HTMLElement} plotContainer - DOM element that holds the plot.
- * @param {Object} settings - Settings object containing plot configuration (axes, colors, etc.).
- * @param {Object} data - Data cache object (e.g. { x, y, z, color, cells, … }).
- * @param {string|number} id - Unique identifier used to target UI controls.
- * @param {Function} refreshPlot - A fallback function to recreate the entire plot.
- *
- * @returns {Promise<void>}
- */
 // Plotly events after which a graph shows what was just set
 const DRAWN_EVENTS = ['plotly_restyle', 'plotly_afterplot', 'plotly_react'];
 
-export async function loadColorDataAndUpdatePlot(
-    container,
-    plotContainer,
-    settings,
-    data,
-    id,
-    refreshPlot
-) {
-    if (plotContainer && plotContainer.__azRefused) {
-        refreshPlot();
-        return;
-    }
-    if (data && data.large) {
-        refreshPlot();
-        return;
-    }
-    // A load is rebuilding the series from the settings before this change
-    // (or was cancelled): a new full load reads the current ones, and stops
-    // the old, which would draw the previous colour over this one
-    if (data && data.generation === null) {
-        refreshPlot();
-        return;
-    }
-    // the new colour series and the restyle need memory next to the old ones
-    const memory = recolourCheck(plotContainer);
-    if (memory.verdict === 'block') {
-        const why = refusalText(memory, MEMORY_ADVICE);
-        setStatusTag(plotContainer, 'memory', { text: `Color not changed: ${bindingLabel(memory.binding)}`, severity: 'warning',
-            title: why, pop: { text: why, actions: [['subset', 'Subset\u2026']] } });
-        return;
-    }
-    setStatusTag(plotContainer, 'memory', null);
-    setStatusTag(plotContainer, UNS_PALETTE_TAG, null);
-    const started = performance.now();
-    // Busy until the new colours are drawn, not only while the column loads:
-    // on a remote store the category colours (uns.<key>_colors) took seconds
-    // more, and the plot sat on the old colours with nothing saying why.
-    // Not until the update's tail is done, though: after the colours are
-    // drawn, drawing order, hover labels and the like take another second at
-    // 1M points, with the new colours already on screen.
-    loadingIndicator.show(plotContainer, 'recolour');
-    let busy = true;
-    const notBusy = () => {
-        if (!busy) return;
-        busy = false;
-        loadingIndicator.hide(plotContainer, 'recolour');
-        for (const ev of DRAWN_EVENTS) if (plotContainer.removeListener) plotContainer.removeListener(ev, notBusy);
+/**
+ * The registration of a Cell or Gene Plot with `requestUpdate` (request-update.js): how a role's series is read with the
+ * settings as they are now, written into `data`, and drawn. A change of an axis or of the colour does not recreate the plot:
+ * only that role's series is read and only what it changes is updated. Several settings in flight draw once, when the last
+ * has landed.
+ *
+ * @param {object} context
+ * @param {HTMLElement} context.controlsContainer - holds the UI controls
+ * @param {HTMLElement} context.plotContainer - the DOM element that holds the plot
+ * @param {Object} context.settings - plot configuration (axes, colour, ...)
+ * @param {Object} context.data - the panel's data (x, y, z, color, ...)
+ * @param {string|number} context.id - panel id, to find its controls
+ * @param {string} context.plotType - 'cells' or 'genes'
+ * @param {Function} context.refreshPlot - the full load, for what cannot be changed in place
+ * @returns {object} the `plot` argument of registerPlot
+ */
+export function plotUpdateHooks({ controlsContainer, plotContainer, settings, data, id, plotType, refreshPlot }) {
+    // The loading overlay of a recolour stays until the colours are drawn, not only while the column loads: on a remote
+    // store the category colours (uns.<key>_colors) took seconds more, and the plot sat on the old colours with nothing
+    // saying why. Not until the update's tail is done: after the colours are drawn, drawing order, hover labels and the
+    // like take another second at 1M points, with the new colours already on screen.
+    let overlays = 0;           // 'recolour' overlays this plot has up
+    let owed = false;           // colours have landed in `data` and are not drawn yet
+    let listening = false;      // hideOverlays waits for a drawn event
+    let started = 0;
+    const hideOverlays = () => {
+        owed = false;
+        while (overlays > 0) { overlays--; loadingIndicator.hide(plotContainer, 'recolour'); }
+        listening = false;
+        for (const ev of DRAWN_EVENTS) if (plotContainer.removeListener) plotContainer.removeListener(ev, hideOverlays);
     };
-    let drawing = null;
-    // one colour load at a time: a newer change of the colour aborts this one
-    const signal = beginLoad(plotContainer, 'colour');
-    try {
-        // Load only color data using the imported loadAxisData, passing the plotContainer
-        // to show loading indicators during color data loading
-        const colorData = await loadAxisData(settings.color, data.entities, plotContainer, { role: 'colour', panel: settings, signal, axis: 'color' });
-        if (signal.aborted) throw new DOMException('Recolour aborted', 'AbortError');
-
-        if (colorData && colorData.values) {
-            // Update the data cache with new color information.
-            data.color = colorData.values;
-            data.colorType = colorData.type;
-            applyLogColor(data, settings);
-            data.colorCategories = colorData.categories;
-            // a provider's own colours, one per category (a grouping's); the dataset's are read from uns at the draw
-            data.colorColours = colorData.colours || null;
-            data.colorRankOf = colorData.rankOf || null;
-            // each category's place in the legend, a grouping's display order (null: the order the categories came in)
-            data.colorLegendRank = colorData.legendRank || null;
-            data.colorIds = colorData.ids || null;
-            data.colorRanked = !!colorData.ranked;
-            data.colorGroupNames = colorData.groupNames || null;
-            // what the legend calls the points without a category: a provider's own words ('Not in any group'), else 'NA'
-            data.colorMissingLabel = colorData.missingLabel || null;
-          // the cells of a group that is turned off in the grouping are not drawn: 1 = leave out (createFilterMask)
-          data.colorHide = colorData.hide || null;
-          data.colorHideInfo = colorData.hideInfo || null;
-            // Colour DESCRIBES the points (see ROLE). Without this the panel
-            // kept announcing the PREVIOUS colour column's coverage -- and, on
-            // a refocus, said nothing about a varp/obsp/layer row that came back
-            // all blank for the newly focused entity (settylab/annzarro#40).
-            data.colorCoverage = colorData.coverage
-                ? colorData.coverage.asDescribing()
-                : null;
-
-            // Update UI controls within the container.
-            updateColorControlsVisibility(container, data.colorType, id);
-            updateColorSliderUI(container, data, settings, id);
-
-            // the first draw from here on carries the new colours
-            if (typeof plotContainer.on === 'function') for (const ev of DRAWN_EVENTS) plotContainer.on(ev, notBusy);
-            // Use the centralized update system to update plot elements.
-            const options = {
-                colors: true,
-                colorScale: true, // May need to update color scale.
-                colorRange: true, // May need to update color range.
-                filter: true, // Update filtering if needed.
-                layout: true
+    return {
+        needsFull: () => !!(plotContainer && plotContainer.__azRefused) || !data || data.generation == null || !!data.large,
+        fullLoad: () => refreshPlot(),
+        declined: (role) => {
+            if (role !== 'color') return false;
+            // the new colour series and the restyle need memory next to the old ones
+            const memory = recolourCheck(plotContainer);
+            if (memory.verdict === 'block') {
+                const why = refusalText(memory, MEMORY_ADVICE);
+                setStatusTag(plotContainer, 'memory', { text: `Color not changed: ${bindingLabel(memory.binding)}`, severity: 'warning',
+                    title: why, pop: { text: why, actions: [['subset', 'Subset\u2026']] } });
+                return true;
             }
-            drawing = updatePlotElements(plotContainer, data, settings, refreshPlot, options)
-                .then(() => {
-                    if (data.entities !== 'genes') {
-                        recordLoad({ n: colorData.values.length, seconds: (performance.now() - started) / 1000, kind: 'recolour' });
-                    }
-                }, () => {});
+            setStatusTag(plotContainer, 'memory', null);
+            setStatusTag(plotContainer, UNS_PALETTE_TAG, null);
+            return false;
+        },
+        busy: (role) => {
+            if (role !== 'color') return;
+            started = performance.now();
+            overlays++;
+            loadingIndicator.show(plotContainer, 'recolour');
+        },
+        idle: (role) => {
+            // colours that landed are drawn by the merged draw, which hides the overlay; a load that ended without any
+            // (aborted, failed, handed to a full load) hides its own
+            if (role !== 'color' || owed || overlays === 0) return;
+            overlays--;
+            loadingIndicator.hide(plotContainer, 'recolour');
+        },
+        load: (role, signal) => (role === 'color'
+            ? loadAxisData(settings.color, data.entities, plotContainer, { role: 'colour', panel: settings, signal, axis: 'color' })
+            : loadAxisData(settings[role], plotType, plotContainer, { signal, axis: role })),
+        write: (role, loaded) => {
+            if (role !== 'color') {
+                if (!loaded || !loaded.values) return null;
+                data[role] = loaded;
+                return { [`${role}Axis`]: true, layout: true };
+            }
+            if (!loaded || !loaded.values) {
+                console.warn('No valid color data returned, falling back to full plot reload');
+                return null;
+            }
+            // Update the data cache with new color information.
+            data.color = loaded.values;
+            data.colorType = loaded.type;
+            applyLogColor(data, settings);
+            data.colorCategories = loaded.categories;
+            // a provider's own colours, one per category (a grouping's); the dataset's are read from uns at the draw
+            data.colorColours = loaded.colours || null;
+            data.colorRankOf = loaded.rankOf || null;
+            // each category's place in the legend, a grouping's display order (null: the order the categories came in)
+            data.colorLegendRank = loaded.legendRank || null;
+            data.colorIds = loaded.ids || null;
+            data.colorRanked = !!loaded.ranked;
+            data.colorGroupNames = loaded.groupNames || null;
+            // what the legend calls the points without a category: a provider's own words ('Not in any group'), else 'NA'
+            data.colorMissingLabel = loaded.missingLabel || null;
+            // the cells of a group that is turned off in the grouping are not drawn: 1 = leave out (createFilterMask)
+            data.colorHide = loaded.hide || null;
+            data.colorHideInfo = loaded.hideInfo || null;
+            // Colour DESCRIBES the points (see ROLE). Without this the panel kept announcing the PREVIOUS colour column's
+            // coverage -- and, on a refocus, said nothing about a varp/obsp/layer row that came back all blank for the newly
+            // focused entity (settylab/annzarro#40).
+            data.colorCoverage = loaded.coverage ? loaded.coverage.asDescribing() : null;
+            // Update UI controls within the container.
+            updateColorControlsVisibility(controlsContainer, data.colorType, id);
+            updateColorSliderUI(controlsContainer, data, settings, id);
+            // the first draw from here on carries the new colours
+            owed = true;
+            if (!listening && typeof plotContainer.on === 'function') {
+                listening = true;
+                for (const ev of DRAWN_EVENTS) plotContainer.on(ev, hideOverlays);
+            }
+            return { colors: true, colorScale: true, colorRange: true, filter: true, layout: true };
+        },
+        draw: async (flags) => {
+            const recolour = !!flags.colors;
+            try {
+                await updatePlotElements(plotContainer, data, settings, refreshPlot, flags);
+                if (recolour && data.entities !== 'genes' && data.color) {
+                    recordLoad({ n: data.color.length, seconds: (performance.now() - started) / 1000, kind: 'recolour' });
+                }
+            } catch (error) {
+                if (!recolour) {
+                    console.error('Error updating the plot:', error);
+                    refreshPlot();
+                }
+            } finally {
+                hideOverlays();
+            }
+        },
+        failed: (error, role) => {
+            if (role === 'color') console.error('Error updating color data:', error);
+            return refreshPlot();
+        },
+        cancelled: () => showCancelled(plotContainer, data.entities || plotType, true)
+    };
+}
 
-        } else {
-            console.warn('No valid color data returned, falling back to full plot reload');
-            refreshPlot();
-        }
-    } catch (error) {
-        if (error && error.name === 'AbortError') {
-            // a newer load took over, or Cancel: the plot stays as drawn
-            if (wasCancelled(signal)) showCancelled(plotContainer, data.entities, true);
-            return;
-        }
-        console.error('Error updating color data:', error);
-        // Fall back to recreating the plot.
-        refreshPlot();
-    } finally {
-        endLoad(plotContainer, signal);
-        if (drawing) drawing.finally(notBusy);
-        else notBusy();
-    }
+
+/**
+ * The colour of a plot changed: the whole path of a recolour as one call (registers the plot and requests the update).
+ * The panels register once and call `requestUpdate`; this is the unit the Node tests of the colour path drive.
+ * @returns {Promise<void>} when the new colours are drawn
+ */
+export function loadColorDataAndUpdatePlot(container, plotContainer, settings, data, id, refreshPlot) {
+    registerPlot(plotContainer, plotUpdateHooks({ controlsContainer: container, plotContainer, settings, data, id, plotType: data && data.entities, refreshPlot }));
+    return requestUpdate(plotContainer, ['color']);
 }
 
 
@@ -1654,12 +1659,7 @@ export async function refocusAxisOnEntity(
     {
       settings,
       controlsContainer,
-      container,
       plotContainer,
-      data,
-      id,
-      plotType,
-      refreshPlot,
       updateMenueLabelsForFocus,
     }
   ) {
@@ -1675,7 +1675,7 @@ export async function refocusAxisOnEntity(
       } else if (settings.color.column !== focusedEntity) {
         settings.color.column = focusedEntity;
         updateMenueLabelsForFocus(focusedEntity, entityType, axis);
-        await loadColorDataAndUpdatePlot(container, plotContainer, settings, data, id, refreshPlot);
+        await requestUpdate(plotContainer, ['color']);
       }
       return;
     }
@@ -1690,27 +1690,7 @@ export async function refocusAxisOnEntity(
     } else if (settings[axis].column !== focusedEntity) {
       settings[axis].column = focusedEntity;
       updateMenueLabelsForFocus(focusedEntity, entityType, axis);
-      if (data && (data.generation === null || data.large)) {
-        refreshPlot();
-        return;
-      }
-      // Pass the plotContainer to loadAxisData to enable loading indicators
-      const signal = beginLoad(plotContainer, `axis:${axis}`);
-      try {
-        const axisData = await loadAxisData(settings[axis], plotType, plotContainer, { signal, axis });
-        if (signal.aborted) throw new DOMException('Axis load aborted', 'AbortError');
-        if (!axisData || !axisData.values) {
-          throw new Error(`Loading data for ${axis} generated no values.`);
-        } else {
-          data[axis] = axisData;
-          updatePlotElements(plotContainer, data, settings, refreshPlot, { [`${axis}Axis`]: true, layout: true });
-        }
-      } catch (error) {
-        if (!error || error.name !== 'AbortError') throw error;
-        if (wasCancelled(signal)) showCancelled(plotContainer, plotType, true);
-      } finally {
-        endLoad(plotContainer, signal);
-      }
+      await requestUpdate(plotContainer, [axis]);
     }
   }
 

@@ -13,7 +13,10 @@
  *   sync forced by the maximum wait (the user is still dragging).
  * - The first view of a tab, and the first dataset opened from the welcome
  *   screen, replace: Back from the first configuration leaves the app, as
- *   before, not to an empty page of ours.
+ *   before, not to an empty page of ours. When the user changed something
+ *   before that first write (a link opened and an axis changed at once), the
+ *   view the page opened with is that first entry and the change the second
+ *   (`openingEntry`): Back shows the opening view, and Back again leaves.
  * - A different dataset pushes at once (Back returns to the previous dataset
  *   with the view it had).
  * - Pan and zoom are part of a panel's settings (viewport2D, viewport3D) but not of what makes an entry: a step that
@@ -41,7 +44,7 @@ export const GESTURE_MS = 3000;
  * soon it follows. A change with no key (nothing the user did) shares the
  * entry written less than `mergeMs` before.
  * @param {{mergeMs?: number, gestureMs?: number, landingMs?: number}} [options]
- * @returns {{decide: Function, written: Function, baseline: Function, landed: Function}}
+ * @returns {{decide: Function, seen: Function, written: Function, baseline: Function, landed: Function}}
  */
 export function createHistoryPolicy({ mergeMs = MERGE_MS, gestureMs = GESTURE_MS, landingMs = LANDING_MS } = {}) {
     let seen = false;       // a first view was written
@@ -71,6 +74,8 @@ export function createHistoryPolicy({ mergeMs = MERGE_MS, gestureMs = GESTURE_MS
             if (continuing) return 'replace';
             return now - at < mergeMs ? 'replace' : 'push';
         },
+        /** Whether a first view was written (or the address already held one). */
+        seen() { return seen; },
         /** The view was written (either way): remember when, by which action, and whether the burst goes on. */
         written({ now, path: next, key = null, capped = false }) {
             // the first write only puts the opening view in the address: no action of the user's to merge with
@@ -96,6 +101,22 @@ export function createHistoryPolicy({ mergeMs = MERGE_MS, gestureMs = GESTURE_MS
             continuing = false;
         }
     };
+}
+
+/**
+ * The entry for the view the page opened with, when it is to be written before the first write of the view on screen:
+ * `snap` ({path, json, raw?}, taken when the user first acted) when nothing was written yet and the view differs from it
+ * (another dataset, or a change the panels did not make themselves); null otherwise.
+ * @param {{written: boolean, snap: ?{path: string, json: string}, path: string, view: Object}} state
+ */
+export function openingEntry({ written, snap, path, view }) {
+    if (written || !snap || !snap.json) return null;
+    if (snap.path !== path) return snap;
+    // the link as it was asked for (before the panels filled in their own settings): only another dataset is a difference
+    if (snap.raw) return null;
+    let recorded;
+    try { recorded = JSON.parse(snap.json); } catch { return null; }
+    return unrecordedChange(view, recorded) ? snap : null;
 }
 
 /** JSON with the keys of every object sorted: equal values give equal text. */

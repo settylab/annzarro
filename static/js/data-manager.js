@@ -8,6 +8,7 @@ import { columnsParam } from './utils/column-param.js';
 import { notify } from './utils/notify.js';
 import { plotlyTexts } from './utils/escape-html.js';
 import { csrfFetch } from './utils/csrf.js';
+import { sleep } from './utils/load-scope.js';
 import { CacheManager } from './cache-manager.js';
 import { BINARY_FORMAT, categoricalValues, decodeVector, isBinaryResponse, toJSONShape } from './utils/wire.js';
 import { PackedNames, categoryCodesFromJSON, namesReplyPlan } from './utils/packed-names.js';
@@ -158,7 +159,8 @@ const DataManager = (function() {
         let response = await fetch(fullUrl, { signal, ...init });
         if (response.status === 503) {
             const after = Number(response.headers && response.headers.get('Retry-After'));
-            await new Promise(resolve => setTimeout(resolve, Math.min(Math.max(after || 1, 1), 10) * 1000));
+            // a load nobody wants any more does not sleep out the wait, and does not ask again
+            await sleep(Math.min(Math.max(after || 1, 1), 10) * 1000, signal);
             response = await fetch(fullUrl, { signal, ...init });
         }
         return response;
@@ -172,6 +174,15 @@ const DataManager = (function() {
     // returns to the picker (main.js). Data already in the browser stays there.
     let _goneHandler = null;
     let _goneReported = null;
+    let _onLeaving = null;
+
+    /**
+     * @param {(from: string|null, to: string) => void} fn - called once the structure of another dataset is in and the
+     *   page's cells and genes are about to be replaced: the previous dataset's loads are of no use any more
+     */
+    function setDatasetLeavingHandler(fn) {
+        _onLeaving = typeof fn === 'function' ? fn : null;
+    }
 
     /** @param {(path: string) => void} fn - called once per dataset that turns out to be gone */
     function setDatasetGoneHandler(fn) {
@@ -525,6 +536,11 @@ const DataManager = (function() {
             _datasetGeneration++;
             _cells = null;
             _genes = null;
+            // From here the panels' drawings are of a dataset that is being left (a large draw refuses to draw them): the
+            // owner of the panels ends their loads now, not when the new dataset is ready to tell them
+            if (!silent && datasetPath !== previousDataset && _onLeaving) {
+                try { _onLeaving(previousDataset, datasetPath); } catch (error) { console.error('The dataset-leaving handler failed:', error); }
+            }
 
             // Decide which cells this dataset shows, before naming them (a
             // request made for the dataset's size learns it here)
@@ -2662,6 +2678,7 @@ const DataManager = (function() {
         setTaxonomyId,
         getCurrentDataset,
         setDatasetGoneHandler,
+        setDatasetLeavingHandler,
         getDatasetGeneration: () => _datasetGeneration,
         getDatasetStructure,
         getCells,

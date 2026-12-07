@@ -23,7 +23,7 @@ import { unsPaletteTag, UNS_PALETTE_TAG } from '../../utils/uns-palette.js';
 import { sortedDistinct } from '../../utils/categorical-colours.js';
 import { notePaletteSource } from '../../ui/palette-select.js';
 import { drawPlot, clearForDraw, drawPlaceholder, setStatusTag, setFilterNotice } from '../../utils/panel-surface.js';
-import { largePlotPoints, drawPath, normalPlotTag, largePlotRefusal, threeDMaxPoints, threeDRefusal, aboveThreeDCeiling, large3dAvailable, createLargePlot, cancelIndexBuild, showProbeFailure, panelTryLines } from './large-plot.js';
+import { largePlotPoints, drawPath, normalPlotTag, largePlotRefusal, threeDMaxPoints, threeDRefusal, aboveThreeDCeiling, large3dAvailable, createLargePlot, dropStaleLargeDraw, cancelIndexBuild, showProbeFailure, panelTryLines } from './large-plot.js';
 import { recordLoad } from '../../utils/subset-presets.js';
 import { updateLargePlotControls } from './large-plot-controls.js';
 import { Config } from '../../config.js';
@@ -41,7 +41,7 @@ import { releasePlot } from '../../utils/release-plot.js';
 import { clearLarge3dLookTags, aboveTranslucencyCap, opacityTip, large3dOpacity } from '../../utils/large-3d-look.js';
 import { legendUirevision } from '../../utils/legend-entries.js';
 import { legendOptionsIntoLayout, legendTitleFontSize } from '../../utils/legend-options.js';
-import { cancelLoads } from '../../utils/load-scope.js';
+import { abortError, cancelLoads, check, commit as commitWrite, commitOrStop, isAbort, nextTask } from '../../utils/load-scope.js';
 import { takeAt } from '../../utils/take-at.js';
 import {
   drawCheck, reserve, commit, cancel, refusalText, refusalPanel, crashedDrawing, takeOverride, markIfRisky, unmark, hoverLabelsCheck,
@@ -289,7 +289,7 @@ async function hoverLabelsFit(datasetPath, slot, key, count, points, plotContain
     const sample = [...(await DataManager.loadCategoryLabels(datasetPath, key, [0, 1, 2], slot, signal)).values()].map(String);
     if (sample.length) chars = sample.reduce((a, l) => a + l.length, 0) / sample.length;
   } catch (error) {
-    if (error && error.name === 'AbortError') throw error;
+    if (isAbort(error)) throw error;
     // the guard's estimate with the default length
   }
   const result = hoverLabelsCheck({ points, labels, chars });
@@ -831,7 +831,7 @@ export async function loadAxisData(settings, plotType = null, plotContainer = nu
     return { values, type: dataType, categories, coverage, rankOf, ranked: false, groupNames };
   } catch (error) {
     // a load that was stopped is not a failed read
-    if (error && (error.name === 'AbortError' || error.name === 'SourceUnavailable')) throw error;
+    if (isAbort(error) || (error && error.name === 'SourceUnavailable')) throw error;
     console.error('Error loading data for settings', settings, 'error:', error);
     const wrapped = new Error(`Failed to load data for (${settings.type}.${settings.key}${settings.column ? '.' + settings.column : ''}) error: ${error.message}`);
     // Carry the classification with the error so the panel can state a REASON
@@ -891,9 +891,7 @@ export async function loadDataAndCreatePlot(container, plotContainer, settings, 
   let reserved = 0, drawn = false, overlay = false;
   try {
     // Check if operation is already aborted before doing anything
-    if (signal && signal.aborted) {
-      throw new DOMException('Plot creation aborted', 'AbortError');
-    }
+    check(signal);
     // a load that was cancelled before has its tag until a new one starts
     setStatusTag(plotContainer, 'cancelled', null);
     // a source this plot no longer reads says nothing over it (a refusal never changes, so it would stay)
@@ -912,9 +910,7 @@ export async function loadDataAndCreatePlot(container, plotContainer, settings, 
       } finally {
         loadingIndicator.hide(plotContainer, 'names');
       }
-      if (signal && signal.aborted) {
-        throw new DOMException('Plot creation aborted', 'AbortError');
-      }
+      check(signal);
     }
     
     if (isGenePlot) {
@@ -996,9 +992,7 @@ export async function loadDataAndCreatePlot(container, plotContainer, settings, 
     showColorSortControl(id, settings);
 
     // Check again for abort signal before showing loading indicator
-    if (signal && signal.aborted) {
-      throw new DOMException('Plot creation aborted', 'AbortError');
-    }
+    check(signal);
 
     // A 3D plot above the 3D ceiling is refused before the memory gate: the user reads the ceiling sentence, never a memory
     // sentence about a plot that would not be drawn anyway (large-3d-083.md 1.1)
@@ -1007,8 +1001,8 @@ export async function loadDataAndCreatePlot(container, plotContainer, settings, 
       return;
     }
 
-    // Will it fit next to the other panels? (utils/memory-guard-ui.js)
-    const token = await memoryGate(plotContainer, settings, id, isGenePlot, nPoints);
+    dropStaleLargeDraw(plotContainer, settings);      // a draw of settings this load replaced does not keep the turn; will it fit next to the other panels? (utils/memory-guard-ui.js)
+    const token = await memoryGate(plotContainer, settings, id, isGenePlot, nPoints, signal);
     if (token === null) return;
     reserved = token;
 
@@ -1173,9 +1167,7 @@ export async function loadDataAndCreatePlot(container, plotContainer, settings, 
     const plotType = isGenePlot ? 'genes' : 'cells';
     
     // Check for abort before starting data loading
-    if (signal && signal.aborted) {
-      throw new DOMException('Plot creation aborted before data loading', 'AbortError');
-    }
+    check(signal);
     
     // Axes of one obsm matrix (an embedding's x and y) are read together in
     // one request; each axis load below then finds its column cached.
@@ -1185,29 +1177,26 @@ export async function loadDataAndCreatePlot(container, plotContainer, settings, 
     const loadPromises = [
       (async () => {
         // Check for abort signal at each async step
-        if (signal && signal.aborted) {
-          throw new DOMException('X axis data loading aborted', 'AbortError');
-        }
+        check(signal);
         await axesTogether;
-        data.x = await loadAxisData(settings.x, plotType, plotContainer, { signal, axis: 'x' });
+        const xData = await loadAxisData(settings.x, plotType, plotContainer, { signal, axis: 'x' });
+        commitOrStop(signal, () => { data.x = xData; });
       })(),
       (async () => {
-        if (signal && signal.aborted) {
-          throw new DOMException('Y axis data loading aborted', 'AbortError');
-        }
+        check(signal);
         await axesTogether;
-        data.y = await loadAxisData(settings.y, plotType, plotContainer, { signal, axis: 'y' });
+        const yData = await loadAxisData(settings.y, plotType, plotContainer, { signal, axis: 'y' });
+        commitOrStop(signal, () => { data.y = yData; });
       })()
     ];
 
     if (settings.z) {
       loadPromises.push(
         (async () => {
-          if (signal && signal.aborted) {
-            throw new DOMException('Z axis data loading aborted', 'AbortError');
-          }
+          check(signal);
           await axesTogether;
-          data.z = await loadAxisData(settings.z, plotType, plotContainer, { signal, axis: 'z' });
+          const zData = await loadAxisData(settings.z, plotType, plotContainer, { signal, axis: 'z' });
+          commitOrStop(signal, () => { data.z = zData; });
         })()
       );
     }
@@ -1215,9 +1204,7 @@ export async function loadDataAndCreatePlot(container, plotContainer, settings, 
     // Load color data concurrently.
     loadPromises.push(
       (async () => {
-          if (signal && signal.aborted) {
-            throw new DOMException('Color data loading aborted', 'AbortError');
-          }
+          check(signal);
           // A colour column that cannot be read must not destroy an otherwise
           // usable plot. Before this, any failing axis rejected Promise.all and
           // the whole panel became an error box -- so a broken colour column
@@ -1227,7 +1214,7 @@ export async function loadDataAndCreatePlot(container, plotContainer, settings, 
           try {
             colorData = await loadAxisData(settings.color, plotType, plotContainer, { role: 'colour', panel: settings, signal });
           } catch (colorError) {
-            if (colorError && colorError.name === 'AbortError') throw colorError;
+            if (isAbort(colorError)) throw colorError;
             console.warn('Colour data unavailable; plotting uncoloured:', colorError);
             const n = (DataManager[isGenePlot ? 'getGenes' : 'getCells']() || []).length;
             // Every point is still drawn in the fallback colour, so this
@@ -1249,35 +1236,35 @@ export async function loadDataAndCreatePlot(container, plotContainer, settings, 
                    })).asDescribing()
             };
           }
-          data.color = colorData.values;
-          data.colorType = colorData.type;
-          applyLogColor(data, settings);
-          data.colorCategories = colorData.categories;
-          // a provider's own colours, one per category (a grouping's); the dataset's are read from uns at the draw
-          data.colorColours = colorData.colours || null;
-          data.colorRankOf = colorData.rankOf || null;
-          // each category's place in the legend, a grouping's display order (null: the order the categories came in)
-          data.colorLegendRank = colorData.legendRank || null;
-          data.colorIds = colorData.ids || null;
-          data.colorRanked = !!colorData.ranked;
-          data.colorGroupNames = colorData.groupNames || null;
-          // what the legend calls the points without a category: a provider's own words ('Not in any group'), else 'NA'
-          data.colorMissingLabel = colorData.missingLabel || null;
-          // the cells of a group that is turned off in the grouping are not drawn: 1 = leave out (createFilterMask)
-          data.colorHide = colorData.hide || null;
-          data.colorHideInfo = colorData.hideInfo || null;
-          data.colorCoverage = colorData.coverage || null;
-          // Update any color control UI in the container.
-          updateColorControlsVisibility(container, data.colorType, id);
+          commitOrStop(signal, () => {
+            data.color = colorData.values;
+            data.colorType = colorData.type;
+            applyLogColor(data, settings);
+            data.colorCategories = colorData.categories;
+            // a provider's own colours, one per category (a grouping's); the dataset's are read from uns at the draw
+            data.colorColours = colorData.colours || null;
+            data.colorRankOf = colorData.rankOf || null;
+            // each category's place in the legend, a grouping's display order (null: the order the categories came in)
+            data.colorLegendRank = colorData.legendRank || null;
+            data.colorIds = colorData.ids || null;
+            data.colorRanked = !!colorData.ranked;
+            data.colorGroupNames = colorData.groupNames || null;
+            // what the legend calls the points without a category: a provider's own words ('Not in any group'), else 'NA'
+            data.colorMissingLabel = colorData.missingLabel || null;
+            // the cells of a group that is turned off in the grouping are not drawn: 1 = leave out (createFilterMask)
+            data.colorHide = colorData.hide || null;
+            data.colorHideInfo = colorData.hideInfo || null;
+            data.colorCoverage = colorData.coverage || null;
+            // Update any color control UI in the container.
+            updateColorControlsVisibility(container, data.colorType, id);
+          });
       })()
     );
 
     // Add table filter
     loadPromises.push(
       (async () => {
-        if (signal && signal.aborted) {
-          throw new DOMException('Table entities data loading aborted', 'AbortError');
-        }
+        check(signal);
         await updateTableEntities(data, settings, plotContainer);
       })()
     );
@@ -1287,12 +1274,8 @@ export async function loadDataAndCreatePlot(container, plotContainer, settings, 
       await Promise.all(loadPromises).catch(error => {
         // If this is an abort error, capture it but don't throw yet
         // This prevents multiple abort errors from cascading
-        if (error.name === 'AbortError') {
+        if (isAbort(error)) {
           console.debug('Data loading aborted in one of the load promises');
-          // Mark signal as aborted if it wasn't already
-          if (signal && !signal.aborted && signal.abort) {
-            signal.abort();
-          }
         } else {
           // For non-abort errors, rethrow immediately
           throw error;
@@ -1300,32 +1283,27 @@ export async function loadDataAndCreatePlot(container, plotContainer, settings, 
       });
       
       // Single check for abortion after all promises complete or fail
-      if (signal && signal.aborted) {
-        throw new DOMException('Plot creation aborted', 'AbortError');
-      }
+      check(signal);
       // The dataset changed while this load was in flight: its series belong
       // to the previous dataset. Drop them; the load started for the new
       // dataset draws the plot.
       if (DataManager.getDatasetGeneration() !== generation) {
-        throw new DOMException('Plot data is from a previous dataset', 'AbortError');
+        throw abortError('Plot data is from a previous dataset');
       }
     } catch (error) {
-      // For abort errors, make sure we only throw a standardized error
-      if (error.name === 'AbortError') {
-        throw new DOMException('Plot creation aborted', 'AbortError');
-      } else {
-        // For other errors, rethrow as-is
-        throw error;
-      }
+      // an abort leaves with the one standard message; anything else as it is
+      throw isAbort(error) ? abortError('Plot creation aborted') : error;
     }
 
     // Combine every series' coverage into the panel's. A series whose loader
     // returned no coverage becomes UNREPORTED here rather than disappearing --
     // that is what stops a new axis type from silently reintroducing the gap.
     const unit = isGenePlot ? 'genes' : 'cells';
-    data.coverage = panelLoadCoverage(data, settings, unit);
-    data.generation = generation;
-    data.subsetKey = subsetKey;
+    commitOrStop(signal, () => {
+      data.coverage = panelLoadCoverage(data, settings, unit);
+      data.generation = generation;
+      data.subsetKey = subsetKey;
+    });
 
     // Validate that x and y axes have data.
     if (data.x && data.x.values && data.x.values.length > 0 &&
@@ -1336,14 +1314,14 @@ export async function loadDataAndCreatePlot(container, plotContainer, settings, 
       console.log(`Creating plot with ${nDrawn} data points`);
       // True once a newer load (it aborted this one's signal), or a closing panel, has taken `data` over: its
       // series are no longer this load's, and the newer load draws and finishes the plot (steps below included).
-      const superseded = () => (signal && signal.aborted) || data.generation !== generation;
-      data.hoverExtra = await loadHoverColumns(settings, isGenePlot ? 'genes' : 'cells', plotContainer, signal);
-      if (signal && signal.aborted) {
-        throw new DOMException('Plot creation aborted', 'AbortError');
-      }
-      await createPlot(container, plotContainer, settings, data, id, isFirstLoad);
+      // (a subset change takes `data` over without aborting loads, so the generation is still compared; the signal
+      // half is the commit point)
+      const superseded = () => commitWrite(signal, () => data.generation !== generation) !== false;
+      const hoverExtra = await loadHoverColumns(settings, isGenePlot ? 'genes' : 'cells', plotContainer, signal);
+      commitOrStop(signal, () => { data.hoverExtra = hoverExtra; });
+      await nextTask(signal); await createPlot(container, plotContainer, settings, data, id, isFirstLoad);   // F8: a task turn first, so queued edits replace this draw
       drawn = true;
-      plotContainer.__azDrawnDataset = DataManager.getCurrentDataset();
+      commitWrite(signal, () => { plotContainer.__azDrawnDataset = DataManager.getCurrentDataset(); });
       if (superseded()) return;
       await applyHoverInfo(plotContainer, data, settings);
       if (superseded()) return;
@@ -1372,7 +1350,7 @@ export async function loadDataAndCreatePlot(container, plotContainer, settings, 
       console.warn(`${error.message} [probe: n=${error.n}, panel ${id}, grant ${JSON.stringify(grantOf(id))}, `
         + `failed ${error.failed} (${error.failedBytes} B), ${error.cause ? error.cause.message : 'no error'}]`);
       showProbeFailure(plotContainer, error);
-    } else if (error && error.name === 'AbortError') {
+    } else if (isAbort(error)) {
       // Skip error display for abort errors - they're expected during cancellation
       if (window.Config && window.Config.DEBUG_MODE) {
         console.debug('Plot loading was aborted:', error.message);
@@ -1542,7 +1520,7 @@ function refuseAboveThreeD(plotContainer, container, settings, nCells) {
   }
 }
 
-async function memoryGate(plotContainer, settings, id, isGenePlot, n) {
+async function memoryGate(plotContainer, settings, id, isGenePlot, n, signal = null) {
   const unit = isGenePlot ? 'genes' : 'cells';
   const large = !isGenePlot && drawPath(settings, n).large;
   plotContainer.__azNormalHeld = null;       // set below when the memory guard holds a normal plot back (amendment 2, 3.2)
@@ -1559,7 +1537,7 @@ async function memoryGate(plotContainer, settings, id, isGenePlot, n) {
     pixels: Math.round((plotContainer.clientWidth || 0) * (plotContainer.clientHeight || 0) * (window.devicePixelRatio || 1) ** 2),
     livePlot: !!(plotContainer._fullLayout && Array.isArray(plotContainer.data) && plotContainer.data.length)
   };
-  let ticket = await takeTurn(id, p);
+  let ticket = await takeTurn(id, p, signal);
   // closed while it waited
   if (!plotContainer.isConnected) { releaseTurn(ticket); return null; }
   p.livePlot = !!(plotContainer._fullLayout && Array.isArray(plotContainer.data) && plotContainer.data.length);
@@ -1585,7 +1563,7 @@ async function memoryGate(plotContainer, settings, id, isGenePlot, n) {
       plotContainer.__azNormalWhy = result.why || 'does not fit';
       releaseTurn(ticket);
       Object.assign(p, { large: true, normal: false, translucent: translucent3d(settings, false, n, true) });
-      ticket = await takeTurn(id, p);
+      ticket = await takeTurn(id, p, signal);
       result = asLarge;
     }
   }
@@ -1874,7 +1852,7 @@ export async function loadHoverColumns(settings, plotType, plotContainer = null,
         out.push({ label: h.column ? `${h.key}.${h.column}` : h.key, values: loaded.values });
       }
     } catch (err) {
-      if (err && err.name === 'AbortError') throw err;
+      if (isAbort(err)) throw err;
       if (err && err.name === 'SourceUnavailable') continue;     // the plot draws again when the score is ready
       console.warn(`Hover column ${h.type}.${h.key} not loaded:`, err && err.message);
     }

@@ -12,6 +12,7 @@
  * bounded time.
  */
 import { Config } from '../config.js';
+import { isAbort, readJson } from './load-scope.js';
 
 const _known = new Map();   // path -> last probe result
 
@@ -29,11 +30,10 @@ export async function probeStore(path, { wait = 0, signal } = {}) {
     try {
         response = await fetch(url, { signal });
     } catch (error) {
-        if (error && error.name === 'AbortError') throw error;
+        if (isAbort(error)) throw error;
         return { ok: false, reason: 'network', error: error.message || String(error) };
     }
-    let body;
-    try { body = await response.json(); } catch (e) { body = {}; }
+    const body = await readJson(response, { fallback: {}, signal });
     if (!response.ok) {
         return { ok: false, httpStatus: response.status, reason: body.reason || 'read_failed',
             error: body.error || response.statusText };

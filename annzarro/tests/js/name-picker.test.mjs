@@ -177,3 +177,49 @@ test('a refused pattern shows the server\'s sentence', async () => {
         globalThis.fetch = original;
     }
 });
+
+// A body read that is given up is not an answer (load-scope readJson).
+const givenUp = (signal) => {
+    const reason = new DOMException('Superseded', 'AbortError');
+    return { ok: true, status: 200, json: async () => { signal.abort(reason); throw reason; } };
+};
+
+test('fetchNameMatches rejects with the abort when the body read is given up; it does not resolve with null', async () => {
+    const original = globalThis.fetch;
+    const controller = new AbortController();
+    globalThis.fetch = async () => givenUp(controller);
+    try {
+        await assert.rejects(fetchNameMatches('/n', { datasetPath: '/d', entity: 'cells', query: 'x', signal: controller.signal }),
+            (error) => error.name === 'AbortError');
+    } finally {
+        globalThis.fetch = original;
+    }
+});
+
+test('a search whose body read is given up is silence for the model, not a failure', async () => {
+    const original = globalThis.fetch;
+    const controller = new AbortController();
+    globalThis.fetch = async () => givenUp(controller);
+    try {
+        const model = new NameSearchModel(() => fetchNameMatches('/n', { datasetPath: '/d', entity: 'cells', query: 'x', signal: controller.signal }));
+        assert.equal(await model.setQuery('x'), false);
+        assert.equal(model.error, null);
+    } finally {
+        globalThis.fetch = original;
+    }
+});
+
+test('fetchNameIndexState: an abort during the read rejects; a plain failure is still null', async () => {
+    const { fetchNameIndexState } = await import('../../../static/js/utils/name-picker.js');
+    const original = globalThis.fetch;
+    const controller = new AbortController();
+    try {
+        globalThis.fetch = async () => givenUp(controller);
+        await assert.rejects(fetchNameIndexState('/n', { datasetPath: '/d', entity: 'cells', signal: controller.signal }),
+            (error) => error.name === 'AbortError');
+        globalThis.fetch = async () => { throw new TypeError('network'); };
+        assert.equal(await fetchNameIndexState('/n', { datasetPath: '/d', entity: 'cells' }), null);
+    } finally {
+        globalThis.fetch = original;
+    }
+});

@@ -17,6 +17,7 @@
  */
 
 import { csrfFetch } from './csrf.js';
+import { readJson } from './load-scope.js';
 
 export const RECENTS_LIMIT = 50;
 export const RECENTS_KEY_PREFIX = 'annzarro.recents:';
@@ -112,7 +113,7 @@ export async function lookupPaths(url, paths, { send = csrfFetch, signal } = {})
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ paths })
     });
-    const body = await response.json().catch(() => ({}));
+    const body = await readJson(response, { fallback: {}, signal });
     if (!response.ok) throw new Error(body.error || response.statusText);
     return Array.isArray(body.results) ? body.results : [];
 }
