@@ -7,11 +7,10 @@ import { updateColorSliderUI, setupAxisSelector, sayPair, takeSubKey, showDropdo
     colorSliderValue, showColorBound, showPointStyle, showScalePreview, colorBoundText, showCenterButton } from './panel-ui-update.js';
 import { applyAutoPointStyle } from '../../utils/point-style.js';
 import { autoPointCount, plotArea } from '../../utils/view-point-style.js';
-import { loadAxisData, updateTableEntities, applyLogColor, loadHoverColumns, applyHoverInfo, pointStyleBase, hoverPickFits, showHoverChoice } from './plot-make.js';
+import { updateTableEntities, applyLogColor, loadHoverColumns, applyHoverInfo, pointStyleBase, hoverPickFits, showHoverChoice } from './plot-make.js';
 import { hoverInfoFromSelection, hoverOffFromSelection, pickerValue, NO_HOVER } from './hover-columns.js';
-import { updatePlotElements, loadColorDataAndUpdatePlot, highlightFocusedEntity, removeHighlight, restyleMarkers } from './plot-update.js';
-import { beginLoad, endLoad, wasCancelled } from '../../utils/load-scope.js';
-import { showCancelled } from '../../utils/panel-surface.js';
+import { updatePlotElements, plotUpdateHooks, highlightFocusedEntity, removeHighlight, restyleMarkers } from './plot-update.js';
+import { registerPlot, requestUpdate } from './request-update.js';
 import { afterMotion } from '../../utils/layout-motion.js';
 import { DataManager } from '../../data-manager.js';
 import { 
@@ -42,6 +41,9 @@ export function setupPlotEventListeners({
   }) {
 
     const observer = setupResizeObserver(plotContainer);
+
+    // Before any control can fire: every change of an axis or of the colour goes through requestUpdate
+    registerPlot(plotContainer, plotUpdateHooks({ controlsContainer, plotContainer, settings, data, id, plotType, refreshPlot: loadDataAndCreatePlot }));
     
     // Set up other listeners immediately
     setupAxisSelectorListeners(
@@ -1166,27 +1168,20 @@ function setupAxisSelectorListeners(
     settings[axis].history[oldType].key = oldKey;
     
     if (newType === 'none' && axis === 'color') {
-      await loadColorDataAndUpdatePlot(
-        controlsContainer,
-        plotContainer,
-        settings,
-        data,
-        id,
-        loadDataAndCreatePlot
-      );
+      await requestUpdate(plotContainer, ['color']);
       return;
     }
 
     if (onGrouping) {
       // no grouping exists yet: "Choose a grouping" and nothing is drawn or asked, as a layer with no item
-      if (settings[axis].key) handleAxisUpdate(axis, plotType);
+      if (settings[axis].key) handleAxisUpdate(axis);
       return;
     }
 
     if (getSource(newType)) {
       // the provider's third menu was built and its first entry adopted (a score's method in `column`, its layer
       // beside it), or it has none: its values are not columns to fall back on
-      handleAxisUpdate(axis, plotType);
+      handleAxisUpdate(axis);
       return;
     }
 
@@ -1217,7 +1212,7 @@ function setupAxisSelectorListeners(
       $.setSelectValue($columnSelect, current);
     }
 
-    handleAxisUpdate(axis, plotType);
+    handleAxisUpdate(axis);
   });
 
   // Key selectors
@@ -1232,7 +1227,7 @@ function setupAxisSelectorListeners(
       const said = applyAfter(settings[axis], 'layer', newKey);
       await refillRow(axis);
       sayPair($columnSelect[0], said);
-      handleAxisUpdate(axis, plotType);
+      handleAxisUpdate(axis);
       return;
     }
 
@@ -1287,7 +1282,7 @@ function setupAxisSelectorListeners(
       settings[axis].history[currentType].columns[oldKey] = oldColumn;
     }
 
-    handleAxisUpdate(axis, plotType);
+    handleAxisUpdate(axis);
   });
 
   // Column selectors
@@ -1299,7 +1294,7 @@ function setupAxisSelectorListeners(
       const taken = groupingEntry().pick(settings[axis], jQuery(this).val(), id, { tables: !!this.__row.use.tables });
       refillRow(axis).then(() => {
         if (!taken) return;
-        handleAxisUpdate(axis, plotType);
+        handleAxisUpdate(axis);
         if (taken.made) announceMade(id, () => undoPlot(id));        // "New grouping…": said once, with Undo
       });
       return;
@@ -1338,7 +1333,7 @@ function setupAxisSelectorListeners(
             for (const [field, value] of Object.entries(patch)) { if (value === undefined) delete settings[field]; else settings[field] = value; }
             $.updateButtonState($container.find(`#center-colormap-${id}`), settings.centeringActive);
             loadDataAndCreatePlot();
-          } else handleAxisUpdate(axis, plotType);
+          } else handleAxisUpdate(axis);
           if (madeHere) announceMade(id, () => undoPlot(id));
         });
         return;
@@ -1346,7 +1341,7 @@ function setupAxisSelectorListeners(
     }
     if (getSource(settings[axis].type)) {
       // the provider's method select (a score's method in `column`), or its layer select, which hands its change here
-      if (takeSubKey(settings[axis], this, id)) handleAxisUpdate(axis, plotType);
+      if (takeSubKey(settings[axis], this, id)) handleAxisUpdate(axis);
       return;
     }
     const s = settings[axis];
@@ -1355,7 +1350,7 @@ function setupAxisSelectorListeners(
     // link or a panel set reopens on was the one chosen before the last switch away (render drift, decision 39)
     const h = s.history && s.history[s.type];
     if (h && h.columns && s.key in h.columns) h.columns[s.key] = s.column;
-    handleAxisUpdate(axis, plotType);
+    handleAxisUpdate(axis);
   });
   
   // Set up lock and refocus button handlers using event delegation
@@ -1373,7 +1368,7 @@ function setupAxisSelectorListeners(
       const s = settings[axis];
       const provider = s && isAggregate(s) ? getSource(s.type) : null;
       const found = provider && provider.aggregate && provider.aggregate.settle ? provider.aggregate.settle(s) : null;
-      if (found) { settleQuietly(id, () => Object.assign(s, found)); refillRow(axis).then(() => handleAxisUpdate(axis, plotType)); }
+      if (found) { settleQuietly(id, () => Object.assign(s, found)); refillRow(axis).then(() => handleAxisUpdate(axis)); }
     }
   };
   document.addEventListener('annzarro:panels-changed', settleHandler);
@@ -1389,53 +1384,9 @@ function setupAxisSelectorListeners(
    * @param {*} axis 
    * @param {*} plotType 
    */
-  function handleAxisUpdate(axis, plotType) {
-    if (axis === 'color') {
-        loadColorDataAndUpdatePlot(
-            controlsContainer,
-            plotContainer,
-            settings,
-            data,
-            id,
-            loadDataAndCreatePlot
-          )
-    } else if (['x', 'y', 'z'].includes(axis)) {
-      // A load is rebuilding the series from the settings before this change
-      // (or was cancelled): a new full load reads the current ones
-      if (data && data.generation == null) { loadDataAndCreatePlot(); return; }
-      // one load per axis: a newer change of it aborts this one
-      const signal = beginLoad(plotContainer, `axis:${axis}`);
-      loadAxisData(settings[axis], plotType, plotContainer, { signal, axis }).then(axisData => {
-        if (signal.aborted) throw new DOMException('Axis load aborted', 'AbortError');
-        if (axisData?.values) {
-          data[axis] = axisData;
-          updatePlotElements(
-            plotContainer,
-            data, 
-            settings, 
-            loadDataAndCreatePlot, 
-            { 
-              [`${axis}Axis`]: true, 
-              layout: true 
-            }
-          ).catch(error => {
-            console.error(`Error updating ${axis} axis:`, error);
-            loadDataAndCreatePlot();
-          });
-        } else {
-          loadDataAndCreatePlot();
-        }
-      }).catch(error => {
-        // stopped: a newer load took over, or Cancel leaves the plot as drawn
-        if (error && error.name === 'AbortError') {
-          if (wasCancelled(signal)) showCancelled(plotContainer, plotType, true);
-          return;
-        }
-        loadDataAndCreatePlot();
-      }).finally(() => endLoad(plotContainer, signal));
-    } else {
-      loadDataAndCreatePlot();
-    }
+  function handleAxisUpdate(axis) {
+    if (['x', 'y', 'z', 'color'].includes(axis)) requestUpdate(plotContainer, [axis]);
+    else loadDataAndCreatePlot();
   }
 }
 

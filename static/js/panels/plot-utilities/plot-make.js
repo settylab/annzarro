@@ -23,7 +23,7 @@ import { unsPaletteTag, UNS_PALETTE_TAG } from '../../utils/uns-palette.js';
 import { sortedDistinct } from '../../utils/categorical-colours.js';
 import { notePaletteSource } from '../../ui/palette-select.js';
 import { drawPlot, clearForDraw, drawPlaceholder, setStatusTag, setFilterNotice } from '../../utils/panel-surface.js';
-import { largePlotPoints, drawPath, normalPlotTag, largePlotRefusal, threeDMaxPoints, threeDRefusal, aboveThreeDCeiling, large3dAvailable, createLargePlot, cancelIndexBuild, showProbeFailure, panelTryLines } from './large-plot.js';
+import { largePlotPoints, drawPath, normalPlotTag, largePlotRefusal, threeDMaxPoints, threeDRefusal, aboveThreeDCeiling, large3dAvailable, createLargePlot, dropStaleLargeDraw, cancelIndexBuild, showProbeFailure, panelTryLines } from './large-plot.js';
 import { recordLoad } from '../../utils/subset-presets.js';
 import { updateLargePlotControls } from './large-plot-controls.js';
 import { Config } from '../../config.js';
@@ -1001,7 +1001,7 @@ export async function loadDataAndCreatePlot(container, plotContainer, settings, 
       return;
     }
 
-    // Will it fit next to the other panels? (utils/memory-guard-ui.js)
+    dropStaleLargeDraw(plotContainer, settings);      // a draw of settings this load replaced does not keep the turn; will it fit next to the other panels? (utils/memory-guard-ui.js)
     const token = await memoryGate(plotContainer, settings, id, isGenePlot, nPoints, signal);
     if (token === null) return;
     reserved = token;

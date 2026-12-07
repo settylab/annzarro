@@ -816,6 +816,14 @@ function recolour3d(gd, settings) {
   })();
 }
 
+/** A new load of the panel takes its turn: a draw in flight for other settings can never be joined again, so it stops now and frees the turn (the grace stays for the same settings). */
+export function dropStaleLargeDraw(plotContainer, settings) {
+  const entry = _inflight.get(plotContainer);
+  if (!entry || entry.sig === drawSignature(settings).sig) return false;
+  entry.controller.abort(abortError('Superseded by a newer draw'));
+  return true;
+}
+
 function createLargePlot3dFull(plotContainer, settings, data, container = null, id = null, signal = null, sigNow = null) {
   const sig = sigNow || drawSignature(settings).sig;
   let entry = _inflight.get(plotContainer);

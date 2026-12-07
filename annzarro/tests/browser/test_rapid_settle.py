@@ -227,11 +227,6 @@ def scenario_dataset_switch_while_panel_loads(run):
     run.switch(SECOND)
 
 
-#: scenarios in which several settings of one plot are in flight at once and their loads land one by one, each drawing
-#: (G4): one draw per plot needs F5, which awaits the operator's decision
-PARTIAL_DRAWS = {"regular": {"one_plot_many_axes", "three_plots_in_turn", "reply_in_the_middle"},
-                 "large": {"three_plots_in_turn", "reply_in_the_middle"}}
-
 SCENARIOS = {
     "one_plot_many_axes": ((A,), scenario_one_plot_many_axes),
     "same_axis_five_times": ((A,), scenario_same_axis_five_times),
@@ -274,19 +269,14 @@ def _run(session, name, **kw):
 
 @pytest.mark.parametrize("name", list(SCENARIOS))
 def test_settle(session, name):
-    """P1 to P3, P5 and P6 for every scenario; P4 for the large path (the regular path's P4 is its own test below)."""
-    _run(session, name, p4=session[6] == "large" and name not in PARTIAL_DRAWS["large"])
+    """P1 to P6 for every scenario, in both modes."""
+    _run(session, name)
 
 
 @pytest.mark.parametrize("name", ["one_plot_many_axes", "three_plots_in_turn", "reply_in_the_middle"])
-def test_plot_draws_once(request, session, name):
+def test_plot_draws_once(session, name):
     """P4 where several settings of a plot are in flight: one data draw per plot after the last change, as a direct load
-    makes. Switching this to 'one draw per changed setting' is the other answer to the F5 decision."""
-    if name not in PARTIAL_DRAWS[session[6]]:
-        pytest.skip("holds without F5 on this path")
-    # the regular path always draws once per landed setting; the large path coalesces when the replies land close together,
-    # so there it sometimes passes today: not strict
-    request.node.add_marker(pytest.mark.xfail(strict=session[6] == "regular", reason="awaiting F5 decision"))
+    makes (F5: the settings in flight draw once, when the last has landed)."""
     run, steps = start(session, name)
     steps(run)
     trace = run.settle_check(p4=False, walk=False)
@@ -422,6 +412,27 @@ def test_every_control_works_before_the_first_draw(early_session):
     final = {A: ["pca0", "pca1", "leiden"]}
     run = early(early_session, (A,), steps, final)
     run.settle_check(walk=False, p4=early_session[6] == "large")
+
+
+def test_a_failed_sibling_still_leaves_the_first_setting_drawn(session):
+    """F5: two axes in flight draw together; when one of them fails, the plot is not left on the old view: the failure hands
+    the plot to a full load, which draws the first setting as well as the second."""
+    if session[6] != "regular":
+        pytest.skip("the large path has no partial updates: every change is a full load")
+    run = Settle(session, (A,))
+    page, holder = run.page, run.holder
+    run.change(A, "x", "pca0")
+    run.change(A, "y", "pca1")
+    holder.settle(2)
+    failed = [i for i, (_r, _s, url) in enumerate(holder.pending) if "X_pca" in url and "column_name=1" in url]
+    assert failed, f"the y axis's reply is not held: {holder.log[-6:]}"
+    route, _response, _url = holder.pending.pop(failed[0])
+    page.evaluate("k => { window.__az.held = k; }", len(holder.pending))
+    route.fulfill(status=500, content_type="application/json", body='{"error": "unreadable", "reason": "read_failed"}')
+    holder.drain()
+    R.idle(page)
+    R.check_plot(page, run.data, FIRST, A, "pca0", "pca1", "cell_type")
+    assert not run.errors, run.errors
 
 
 def test_dataset_switch_ends_the_old_datasets_loads(session):

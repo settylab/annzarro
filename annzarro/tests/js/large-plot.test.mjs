@@ -408,3 +408,28 @@ test("a 3D plot above the line is refused until the user's grant; the line rises
     assert.equal(ui.threeDAskAbove(), 100e6, "Reset the margin forgets what was tried");
   } finally { delete globalThis.window; }
 });
+
+test("a large draw of other settings is stopped at once by the next load of the panel; one of the same settings is left to join", async () => {
+  const { dropStaleLargeDraw, createLargePlot } = await import(js("panels/plot-utilities/large-plot.js"));
+  const { DataManager } = await import(js("data-manager.js"));
+  const saved = DataManager.getDatasetStructure;
+  const RealController = globalThis.AbortController;
+  const made = [];
+  globalThis.AbortController = class extends RealController { constructor() { super(); made.push(this); } };
+  DataManager.getDatasetStructure = () => new Promise(() => {});       // the draw stays at its first read
+  try {
+    const host = { dataset: {}, style: {}, classList: { add() {}, remove() {} }, querySelector: () => null, querySelectorAll: () => [] };
+    const caller = new RealController();
+    createLargePlot(host, settings(), {}, null, null, caller.signal).catch(() => {});
+    const drawn = made[made.length - 1].signal;      // the draw's own signal
+    assert.equal(dropStaleLargeDraw(host, settings()), false, "the same settings join the draw in flight");
+    assert.equal(drawn.aborted, false);
+    assert.equal(dropStaleLargeDraw(host, settings({ x: { type: "obsm", key: "X_pca", column: "0" } })), true, "other settings stop it now");
+    assert.equal(drawn.aborted, true);
+    assert.equal(drawn.reason.name, "AbortError");
+    caller.abort();
+  } finally {
+    globalThis.AbortController = RealController;
+    DataManager.getDatasetStructure = saved;
+  }
+});
