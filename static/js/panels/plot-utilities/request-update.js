@@ -48,6 +48,7 @@ export function registerPlot(host, plot) {
 }
 
 /** Forget the plot (the panel closes). Does not abort: cancelLoads(host) does that. */
+// export-unused-ok: the Node test (request-update.test.mjs) holds it; the record is a WeakMap entry, so a closed panel needs no call
 export function unregisterPlot(host) {
     _plots.delete(host);
 }
