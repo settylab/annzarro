@@ -142,13 +142,13 @@ class Settle(Run):
                 break
             if len(holder.pending) > mark:
                 holder.release_at(mark)
-            page.wait_for_timeout(50)
+            R.frame(page, 3)
         else:
             raise AssertionError(f"the new dataset never asked for its subset: {holder.log[-8:]}")
         for _ in range(100):      # the abort is a grace period after the page lets go: wait for it, then judge
             if set(old) <= R.Trace.of(page).ended("abort"):
                 break
-            page.wait_for_timeout(100)
+            R.frame(page, 6)
         left = [i for i in old if i not in R.Trace.of(page).ended("abort")]
         assert not left, f"F4: loads of the previous dataset still running while the new one opens: {left}"
         if open_it:
@@ -167,7 +167,7 @@ class Settle(Run):
         for _ in range(100):
             if page.evaluate("() => window.__az.out") == len(self.unsettled(need)):
                 break
-            page.wait_for_timeout(100)
+            R.frame(page, 6)
         stray = [(i, u) for i, u in self.unsettled() if u not in need]
         assert not stray, f"P1: requests started before the last change, not needed by the final view, never aborted: {stray}"
         out, live = page.evaluate("() => window.__az.out"), len(self.unsettled(need))
@@ -307,7 +307,7 @@ def _until_drawn_held(run, count):
         if page.evaluate("() => window.__annzarroLargeDrawsHeld || 0") >= count:
             return
         run.holder.release_matching(lambda u: "category_ranks" not in u)
-        page.wait_for_timeout(50)
+        R.frame(page, 3)
     raise AssertionError(f"{count} large draws never reached the hook")
 
 
@@ -326,7 +326,7 @@ def test_a_replaced_large_draw_never_draws(session):
     for _ in range(200):
         if any("category_ranks" in u for _r, _s, u in holder.pending):
             break
-        page.wait_for_timeout(50)
+        R.frame(page, 3)
     else:
         raise AssertionError(f"the first draw never asked for its labels: {[R.norm(e['url']).split('/data/')[1][:90] for e in R.Trace.of(page).events if e['ev'] == 'req'][-8:]}")
     run.change(A, "x", "pca0")

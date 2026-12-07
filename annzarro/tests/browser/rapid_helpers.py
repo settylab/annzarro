@@ -11,6 +11,7 @@ import numpy as np
 
 from annzarro.tests import zarr_compat
 from annzarro.tests.browser.test_memory_guard import until
+from annzarro.tests.browser.waits import expect_stays
 
 N = 200
 HELD = "/api/v1/data/"
@@ -205,6 +206,11 @@ class Trace:
         return [e for e in self.events if e["ev"] == "draw" and e["tile"] == tile and e["kind"] in kinds]
 
 
+def frame(page, n=1):
+    """Wait for ``n`` animation frames of the page: its own beat, which a test that polls a condition ticks on."""
+    page.evaluate("(n) => new Promise((resolve) => { const t = (k) => (k ? requestAnimationFrame(() => t(k - 1)) : resolve()); t(n); })", n)
+
+
 def direct(browser, url, viewport=None):
     """Open ``url`` in a fresh context with the trace and nothing held, wait until idle, return its ``Trace``."""
     page = browser.new_context(viewport=viewport or {"width": 1600, "height": 1000}).new_page()
@@ -214,8 +220,10 @@ def direct(browser, url, viewport=None):
         page.goto(url)
         page.wait_for_selector(".tile[data-tile-id] .js-plotly-plot", timeout=60000)
         idle(page)
-        page.wait_for_timeout(600)      # nothing late (a grace period, a second draw) is still on its way
-        idle(page)
+        # negative: nothing late (a grace period's request, a second draw) starts after the page is idle
+        seen = page.evaluate("() => window.__az.log.length")
+        expect_stays(lambda: page.evaluate("() => window.__az.log.length") == seen,
+                     "a direct load has nothing more to do once idle: no waiter can say so", page=page, seconds=0.6)
         return Trace.of(page)
     finally:
         page.context.close()

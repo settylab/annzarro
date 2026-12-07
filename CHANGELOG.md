@@ -19,7 +19,6 @@ with the release after it. Older releases are listed on
 - **Choosing a dataset while a search is still answering no longer raises an error** in the dataset browser's search.
 - **A large plot replaced by a change stops drawing at once.** In large-plot mode a draw that a newer change had replaced could still draw its old settings a moment later, while it read category labels or sampled the colour map; it now stops as soon as it is replaced, and its reads end with it.
 - **A plot you stopped waiting for no longer asks the server again.** After a "read busy" answer the page waits a second before asking once more; if the plot had been changed or closed meanwhile, it now stops waiting instead of sending that request.
-- **A late redraw no longer adds a history entry.** When a plot finished drawing some seconds after the address had been written (a slow dataset), the settings it filled in by itself were taken for a new step, and Back then seemed to do nothing once. They now rewrite the entry they belong to.
 
 ## 0.8.3 (2026-12-05)
 

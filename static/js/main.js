@@ -1005,7 +1005,6 @@ const App = (function() {
     let _openingSnap = null;
     let _bootTarget = null;     // the link's own view, until the page shows it
     let _actionsWatched = false;
-    let _writtenAt = 0;         // when the address was last written
     const _historyPolicy = createHistoryPolicy();
     let _historyBusy = false;       // a history entry is being applied
     let _historyAgain = false;      // another step came meanwhile
@@ -1258,16 +1257,7 @@ const App = (function() {
                     ownNavigation(() => history.replaceState(history.state, '', openingUrl));
                     _historyPolicy.written({ now, path: opening.path, key: null });
                 }
-                // a view that differs from the one written only by what the panels settle by themselves (a draw that
-                // finished, a size that follows the plot area), with no action of the user's since, is no new action:
-                // however late it comes, it rewrites the entry, it does not start one
-                let settling = false;
-                if (!openingUrl && _urlSyncView !== null && _actionAt <= _writtenAt) {
-                    const [recordedPath, ...recordedRest] = _urlSyncView.split('\n');
-                    const recorded = recordedRest.join('\n');
-                    try { settling = recordedPath === path && !!recorded && !unrecordedChange(view, JSON.parse(recorded)); } catch { settling = false; }
-                }
-                if (!settling && _historyPolicy.decide({ now, path, key: action, acted: _actionAt > _landedAt }) === 'push') {
+                if (_historyPolicy.decide({ now, path, key: action, acted: _actionAt > _landedAt }) === 'push') {
                     _historyIndex = ((history.state && history.state.azIdx) || 0) + 1;
                     ownNavigation(() => history.pushState({ ...(history.state || {}), azIdx: _historyIndex }, '', next));
                 } else {
@@ -1278,7 +1268,6 @@ const App = (function() {
                 _historyPolicy.baseline({ path });
             }
             _urlSyncView = key;
-            _writtenAt = Date.now();
             if (_historyPolicy.seen()) _openingSnap = null;
         } catch (e) {
             // replaceState can throw in sandboxed iframes; never fatal

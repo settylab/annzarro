@@ -16,6 +16,7 @@ import pytest
 
 from annzarro.tests.browser import rapid_helpers as R
 from annzarro.tests.browser.loading_helpers import make_link, start_server
+from annzarro.tests.browser.waits import expect_stays
 from annzarro.tests.ui_helpers import start_open_dataset
 
 if os.environ.get("ANNZARRO_REQUIRE_BROWSER") == "1":
@@ -71,10 +72,15 @@ def finish(page_on):
     R.idle(page)
 
 
-def settled_address(page):
+def settled_address(page, length=None):
+    """The address holds a view and the history has ``length`` entries (any length, when None) and stays so: no entry is
+    about to be added (the sync waits 400 ms for quiet and a change counts again after a gesture)."""
     page.wait_for_function("() => location.hash.startsWith('#view=z1.')", timeout=30000)
-    # written: the address is not about to change
-    page.wait_for_timeout(1200)
+    if length is not None:
+        page.wait_for_function("(n) => history.length === n", arg=length, timeout=30000)
+    now = page.evaluate("() => history.length")
+    expect_stays(lambda: page.evaluate("() => history.length") == now,
+                 "an address that is written is not written again with another entry: nothing to wait for", page=page, seconds=1.5)
 
 
 def step(page, forward=False):
@@ -90,12 +96,10 @@ def test_a_change_before_the_first_write_is_the_second_entry(page_on):
     page, _holder, _root, data = page_on
     opened = open_held(page_on)
     R.choose(page, A, "x", R.AXES["pca0"])
-    # the address was written with the change while nothing had drawn; the draw, when it comes (a slow store: longer than
-    # a gesture lasts), settles what the panel fills in by itself, and that is no new action
-    page.wait_for_timeout(3500)
-    finish(page_on)
+    # The address is written with the change while nothing has drawn; the draw that follows adds no entry.
     R.check_address(page, FIRST, {A: ("pca0", "umap1", "cell_type")})
-    settled_address(page)
+    finish(page_on)
+    settled_address(page, opened + 1)
     assert page.evaluate("() => history.length") == opened + 1
     R.check_plot(page, data, FIRST, A, "pca0", "umap1", "cell_type")
     step(page)      # Back: the view the link opened with
@@ -109,8 +113,7 @@ def test_a_link_opened_and_not_changed_is_one_entry(page_on):
     page, _holder, _root, data = page_on
     opened = open_held(page_on)
     finish(page_on)
-    settled_address(page)
-    assert page.evaluate("() => history.length") == opened
+    settled_address(page, opened)
     R.check_plot(page, data, FIRST, A, *START)
 
 
@@ -120,8 +123,7 @@ def test_a_click_that_changes_nothing_adds_no_entry(page_on):
     page.click(f"#aesthetics-menu-btn-{A}")
     page.keyboard.press("Escape")
     finish(page_on)
-    settled_address(page)
-    assert page.evaluate("() => history.length") == opened
+    settled_address(page, opened)
     R.check_plot(page, data, FIRST, A, *START)
 
 
@@ -136,8 +138,7 @@ def test_a_change_after_the_first_write_is_one_more_entry(page_on):
     R.choose(page, A, "x", R.AXES["pca0"])
     finish(page_on)
     R.check_address(page, FIRST, {A: ("pca0", "umap1", "cell_type")})
-    settled_address(page)
-    assert page.evaluate("() => history.length") == opened + 1
+    settled_address(page, opened + 1)
     R.check_plot(page, data, FIRST, A, "pca0", "umap1", "cell_type")
 
 
@@ -151,8 +152,7 @@ def test_another_dataset_before_the_first_write_leaves_the_first_one_to_go_back_
     finish(page_on)
     page.wait_for_function("() => window.annzarro.getDataset().path.endsWith('other_small.zarr')")
     R.idle(page)
-    settled_address(page)
-    assert page.evaluate("() => history.length") == opened + 1
+    settled_address(page, opened + 1)
     R.check_plot(page, data, SECOND, A, *START)
     step(page)
     assert R.live_store(page) == FIRST
