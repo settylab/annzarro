@@ -98,7 +98,9 @@ TRACE = """(() => {
   const real = window.fetch;
   window.fetch = function (...args) {
     const url = String((args[0] && args[0].url) || args[0]);
-    if (!url.includes('/api/v1/data/') || url.includes('/data/fingerprint')) return real.apply(this, args);
+    // the name-index prewarm (data-manager.js prewarmCellNames: an empty query, limit 1) is not a panel's request, like the fingerprint
+    const prewarm = url.includes('/data/names') && /[?&]q=(&|$)/.test(url) && url.includes('limit=1');
+    if (!url.includes('/api/v1/data/') || url.includes('/data/fingerprint') || prewarm) return real.apply(this, args);
     const id = ++az.seq;
     az.log.push({ ev: 'req', id, url });
     return real.apply(this, args).then((res) => {

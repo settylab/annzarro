@@ -12,6 +12,7 @@ import { CacheManager } from './cache-manager.js';
 import { BINARY_FORMAT, categoricalValues, decodeVector, isBinaryResponse, toJSONShape } from './utils/wire.js';
 import { PackedNames, categoryCodesFromJSON, namesReplyPlan } from './utils/packed-names.js';
 import { RemoteNames } from './utils/remote-names.js';
+import { sleep } from './utils/load-scope.js';
 
 // A /cells body above this size is read as a stream into PackedNames
 // (ArrayBuffers) instead of one JSON string and an array of JS strings: about
@@ -822,6 +823,7 @@ const DataManager = (function() {
      * hosted server spends only for the users who search by name.
      */
     let _prewarmed = null;
+    let _prewarmWaiting = null;
     function prewarmCellNames() {
         if (!(_cells instanceof RemoteNames) || !_currentDataset) return;
         // names that are on demand only because the dataset is big stay so: the
@@ -829,12 +831,16 @@ const DataManager = (function() {
         if (_cells.canLoadAll) return;
         if (!(Config.SERVER_CONFIG && Config.SERVER_CONFIG.single_user)) return;
         const key = `${_currentDataset}#${_datasetGeneration}`;
-        if (_prewarmed === key) return;
-        _prewarmed = key;
+        if (_prewarmed === key || _prewarmWaiting === key) return;
+        _prewarmWaiting = key;
         const params = new URLSearchParams({ dataset_path: _currentDataset, entity: 'cells', q: '',
             mode: 'exact', limit: '1' });
         if (_subset && _subset.datasetPath === _currentDataset) params.set('subset', _subset.key);
-        fetch(`${Config.API.NAMES}?${params}`).catch(() => {});
+        // the server builds the index for up to about 30 s: not for a user who has left the dataset meanwhile
+        prewarmWhenCurrent({
+            key, current: () => `${_currentDataset}#${_datasetGeneration}`,
+            send: () => { _prewarmed = key; fetch(`${Config.API.NAMES}?${params}`).catch(() => {}); }
+        }).then(() => { if (_prewarmWaiting === key) _prewarmWaiting = null; });
     }
 
     /**
@@ -2755,4 +2761,19 @@ const DataManager = (function() {
 
 // Export the module
 // export-unused-ok: the Node test (wire.test.mjs) follows the real value
-export { DataManager, JOIN_GRACE_MS };
+/** How long the name-index prewarm waits after a large draw before it asks the server. */
+const PREWARM_DELAY_MS = 5000;
+
+/**
+ * Wait, then send the prewarm only when `current()` still gives `key` (the dataset has not changed meanwhile).
+ * Nothing owns the wait, so it has no signal.
+ * @returns {Promise<boolean>} whether `send` was called
+ */
+async function prewarmWhenCurrent({ key, current, send, ms = PREWARM_DELAY_MS }) {
+    await sleep(ms);
+    if (current() !== key) return false;
+    send();
+    return true;
+}
+
+export { DataManager, JOIN_GRACE_MS, PREWARM_DELAY_MS, prewarmWhenCurrent };
