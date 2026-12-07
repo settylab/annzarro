@@ -23,7 +23,7 @@
  *   only moves a plot's view is drawn by a relayout (viewOf), never a rebuild of the panel.
  */
 
-import { collectTileIds } from './deeplink.js';
+import { collectTileIds, encodeViewPayload, syncedLocation } from './deeplink.js';
 
 /** Settled changes closer than this are one action. */
 export const MERGE_MS = 1200;
@@ -376,4 +376,24 @@ export function unrecordedChange(live, recorded) {
     const a = (live && live.constants) || {};
     const b = (recorded && recorded.constants) || {};
     return (a.focusedGene || '') !== (b.focusedGene || '') || (a.focusedCell || '') !== (b.focusedCell || '');
+}
+
+/**
+ * The history entry of a link that starts to open (main.js _openLink). Written only after the load had settled and the
+ * write delay had run out, it was missing for a Back pressed in between, which left the page for the entry before it. It
+ * is pushed at once instead; the write that follows the load takes it over (the policy is told the burst goes on), so
+ * one link makes one entry.
+ * @param {{path: string, view: Object, policy: Object, key: *, own: Function}} link - path: the dataset as its address names
+ *   it ('' writes nothing); own: runs a history write as the page's own (utils/own-navigation.js)
+ * @returns {Promise<number|null>} the index of the entry pushed, or null when there was nothing to push
+ */
+export async function pushLinkEntry({ path, view, policy, key, own }) {
+    if (!path) return null;
+    const hasPanels = !!(view && view.layout && Object.keys(view.layout.panelConfigs || {}).length);
+    const next = syncedLocation(window.location.href, path, hasPanels ? await encodeViewPayload(view) : null);
+    if (!next) return null;
+    const index = ((history.state && history.state.azIdx) || 0) + 1;
+    own(() => history.pushState({ ...(history.state || {}), azIdx: index }, '', next));
+    policy.written({ now: Date.now(), path, key, capped: true });
+    return index;
 }

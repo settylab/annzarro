@@ -75,7 +75,7 @@ import { defaultHierarchy } from './utils/deeplink.js';
 import * as LoadProgress from './utils/load-progress.js';
 import { closedPanelsOfView, mergeClosedPlans, reconcileClosed } from './utils/closed-restore.js';
 import { TableResolver } from './panels/table-utilities/table-background.js';
-import { createHistoryPolicy, diffViews, layoutStep, viewMismatch, unrecordedChange, viewDiffers, openingEntry, viewJson } from './utils/url-history.js';
+import { createHistoryPolicy, diffViews, layoutStep, viewMismatch, unrecordedChange, viewDiffers, openingEntry, viewJson, pushLinkEntry } from './utils/url-history.js';
 import { installWheelHandover } from './utils/wheel-handover.js';
 import { installDatasetHeaderFit } from './utils/header-fit.js';
 import { datasetLabel, truncateDatasetLabel } from './utils/dataset-label.js';
@@ -753,8 +753,8 @@ const App = (function() {
         incoming.forEach(id => PanelManager.removePanel(id));
         if (!view) _requestKeptSize();
         // a new action: the view this makes is a history entry of its own, not a change of the one before
-        _actionKey = `open-link-${++_actionSeq}`;
-        _actionAt = Date.now();
+        _actionKey = `open-link-${++_actionSeq}`; _actionAt = Date.now();
+        _historyIndex = await pushLinkEntry({ path: _urlSyncOn && located.path ? _labelOf(located.path) : '', view: plan.view, policy: _historyPolicy, key: _actionKey, own: ownNavigation }) || _historyIndex;   // the link's own entry exists at once, not once its load has settled
         const applied = await _applyView({ datasetPath, view: plan.view }, { located, closedPanels: plan.closedPanels });
         if (applied && applied.status === 'cancelled') return;
         PanelManager.updateSourcePanelSelection();

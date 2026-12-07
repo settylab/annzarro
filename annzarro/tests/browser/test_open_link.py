@@ -14,12 +14,14 @@ Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWS
 """
 import base64
 import json
+import time
 import urllib.parse
 import zlib
 
 import pytest
 
 from annzarro.tests.browser import waits
+from annzarro.tests.browser.navlog import NavLog
 from annzarro.tests.browser.test_subset_filter_carry import PLOT, _link, _store, _toast
 from annzarro.tests.e2e.dsb_servers import Session, _require, start
 from annzarro.tests.ui_helpers import BROWSER, button_state, open_browser
@@ -190,6 +192,8 @@ def test_opening_replaces_the_view_and_back_restores_it(two_servers):
     b_base, b_data = two_servers["B"]
     s = Session(b_base, width=1300, height=800)
     page = s.page
+    log = NavLog(page)
+    started = time.time()
     try:
         page.goto(_link(b_base, str(b_data / "other.zarr")))
         page.wait_for_selector(f".tile[data-tile-id='{PLOT}']", timeout=60_000)
@@ -202,6 +206,56 @@ def test_opening_replaces_the_view_and_back_restores_it(two_servers):
         page.wait_for_selector(f".tile[data-tile-id='{PLOT}']", timeout=60_000)
         page.wait_for_function("() => location.search.includes('dataset_path=other.zarr')", timeout=30_000)
         assert s.errors == [], s.errors
+        if time.time() - started > 25:      # a pass that came close: the log says what the wait was for
+            log.print('SLOW pass of opening replaces the view')
+    except BaseException:
+        log.print('opening replaces the view and Back restores it')
+        raise
+    finally:
+        s.close()
+
+
+_HOLD_PUSH = """
+(() => {
+  // Hold the page's own history pushes that come once a.zarr shows: the write that follows a settled load, after its delay.
+  const push = History.prototype.pushState;
+  window.__held = [];
+  window.__holdPush = true;
+  History.prototype.pushState = function () {
+    if (window.__holdPush && /a\\.zarr/.test((document.getElementById('dataset-button') || {}).textContent || '')) { window.__held.push(String(arguments[2]).slice(-60)); return; }
+    return push.apply(this, arguments);
+  };
+})();
+"""
+
+
+def test_back_before_the_link_is_written_to_the_history_still_returns_to_the_view_it_replaced(two_servers):
+    """The ordering is made certain, not lucky: the page's pushes are held back until Back is pressed, so a.zarr is
+    on screen and no entry of it exists yet. What the user should get is the view they had."""
+    link, _ = _link_from(two_servers, "a.zarr")
+    b_base, b_data = two_servers["B"]
+    s = Session(b_base, width=1300, height=800)
+    page = s.page
+    log = NavLog(page)
+    page.add_init_script(_HOLD_PUSH)
+    try:
+        page.goto(_link(b_base, str(b_data / "other.zarr")))
+        page.wait_for_selector(f".tile[data-tile-id='{PLOT}']", timeout=60_000)
+        page.wait_for_function("() => /\\d/.test(document.getElementById('cell-count').textContent) && /other/.test(document.getElementById('dataset-button').textContent)", timeout=60_000)
+        _paste_into_open_link(page, link)
+        page.click("#open-link-open")
+        page.wait_for_function("() => /a\\.zarr/.test(document.getElementById('dataset-button').textContent)", timeout=60_000)
+        page.evaluate("() => { window.__this_document = true; }")
+        page.go_back()
+        page.wait_for_function("() => /other/.test(document.getElementById('dataset-button').textContent)", timeout=15_000)
+        page.wait_for_function("() => location.search.includes('dataset_path=other.zarr')", timeout=15_000)
+        # a step in the page, not a reload that happens to show the last saved dataset (which can as well be a.zarr)
+        assert page.evaluate("() => window.__this_document === true"), "Back left the page: it reloaded instead of restoring the view"
+        page.wait_for_selector(f".tile[data-tile-id='{PLOT}']", timeout=30_000)
+        assert s.errors == [], s.errors
+    except BaseException:
+        log.print("Back before the link's entry is written")
+        raise
     finally:
         s.close()
 
