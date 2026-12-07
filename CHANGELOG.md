@@ -8,6 +8,9 @@ with the release after it. Older releases are listed on
 
 ## Unreleased
 
+### Changed
+- **Undo and Redo stay in the header at every width.** In 0.8.4 they were hidden below 992 px. They now sit beside the Focused Gene field, left of its arrows, with the header's small buttons and focus fields packed a little tighter to make room.
+
 ## 0.8.4 (2026-12-07)
 
 ### Added
