@@ -54,6 +54,8 @@ import { syncLegendColumns, watchLegendColumns, withLegendColumns } from './lege
 
 /** Class of the status strip; styled in static/css/styles.css. */
 const STRIP_CLASS = 'plot-status';
+/** What the strip's room is called until the first draw states something: not `plot-status`, which is a strip with its text in it. */
+const RESERVE_CLASS = 'plot-status-reserve';
 
 /** Annotation colours, matched to the CSS severity palette. */
 const ANNOTATION_COLOR = Object.freeze({
@@ -301,11 +303,11 @@ function paint(host) {
     let el = findStrip(anchor);
     const cov = coerce(s.coverage, s.unit);
     if (!s.coverage && !s.persistent) {
-        if (s.reserved || (el && el.classList.contains(`${STRIP_CLASS}--reserved`))) {
+        if (s.reserved || (el && el.classList.contains(RESERVE_CLASS))) {
             // the room of the line, empty and out of sight, until the first draw states something (reserveStatusStrip)
             if (!el || !el._body) el = makeStrip(anchor, stripKey(anchor), el);
             el._host = host;
-            el.className = `${STRIP_CLASS} ${STRIP_CLASS}--reserved`;
+            el.className = RESERVE_CLASS;
             return el;
         }
         if (el) el.remove();
