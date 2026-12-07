@@ -215,7 +215,7 @@ export function createPanelStructure(container, id, settings, { plotType, consum
           </div>
         </div>
       </div>
-      <div class="plot-container" id="plot-container-${id}"></div>
+      <div class="plot-container" id="plot-container-${id}"></div><div class="plot-status plot-status--reserved" data-coverage-for="plot-status-for-plot-container-${id}"></div>
     </div>
   `);
 

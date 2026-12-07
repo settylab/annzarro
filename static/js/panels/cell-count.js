@@ -73,7 +73,7 @@ import { mountPlotOptions } from './plot-utilities/options-popover.js';
 import { exportPlot, copyPlotToClipboard } from './plot-utilities/plot-aesthetics-menu.js';
 import { currentTheme, THEME_EVENT } from '../utils/theme.js';
 import { groupColours } from './plot-utilities/colors.js';
-import { drawPlot, setStatusTag, clearCoverageNotice } from '../utils/panel-surface.js';
+import { drawPlot, setStatusTag, clearCoverageNotice, reserveStatusStrip } from '../utils/panel-surface.js';
 import { createPlaneZoom } from '../utils/plane-zoom.js';
 import { mountSceneHost } from './plot-utilities/scene-host.js';
 import { colourBar } from './plot-utilities/colour-bar.js';
@@ -817,7 +817,7 @@ function vennFitTag(fit) {
             root.append(_controls.element, plotArea);
             root.addEventListener('keydown', onKey);
             container.innerHTML = '';
-            container.appendChild(root);
+            container.appendChild(root); reserveStatusStrip(plot);   // the first draw adds no line to the panel
             _dom = { root, controls: _controls.element, plot, plotArea, state, stateBox, working,
                 noData: root.querySelector(`#loading-screen-${_id}`) };
             _scene = mountSceneHost(plot, {

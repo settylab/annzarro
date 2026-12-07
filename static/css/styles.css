@@ -3685,6 +3685,8 @@ button.dtsb-button.dtsb-clear:hover {
     z-index: 5;
 }
 .plot-status--ok { --ps-accent: transparent; color: var(--az-muted); }
+/* the line's room before the first draw states anything: not seen, not heard (panel-surface.js reserveStatusStrip) */
+.plot-status--reserved { visibility: hidden; }
 .plot-status--notice { --ps-accent: #31708f; }
 .plot-status--warning { --ps-accent: #c09853; }
 .plot-status--error { --ps-accent: #a94442; background: var(--az-danger-bg); }

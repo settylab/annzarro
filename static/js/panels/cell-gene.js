@@ -45,7 +45,7 @@ import { makeDom } from './gene-set-utilities/dom.js';
 import { drawnGroups, narrowMoments, narrowGroups } from '../utils/drawn-groups.js';
 import { noDatasetScreenHtml } from '../utils/no-dataset-screen.js';
 import { setControlsVisible, syncControlsWithDataset } from '../utils/controls-visibility.js';
-import { setStatusTag, clearCoverageNotice } from '../utils/panel-surface.js';
+import { setStatusTag, clearCoverageNotice, reserveStatusStrip } from '../utils/panel-surface.js';
 import { UndoStack, serverRecipe } from '../utils/gene-signature.js';
 import { createTransactions } from '../utils/config-transaction.js';
 import { AXIS_PREFIX, groupSources, panelOf, typeOf, isOpen, titleOfPanel, hasGene, loadStructure, structureRead, resetStructure, sourceTitleOf } from '../utils/group-host.js';
@@ -964,7 +964,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
             root.append(_controls.element, message, hint, alloff, area);
             root.addEventListener('keydown', onKey);
             container.innerHTML = '';
-            container.appendChild(root);
+            container.appendChild(root); reserveStatusStrip(plot);   // the first draw adds no line to the panel
             plot.__azChooser = root.querySelector('.cgene-axis-key');
             _dom = { root, controls: _controls.element, undoBtn, message, checklist, hint, alloff, alloffText, plot, area,
                 noData: root.querySelector(`#loading-screen-${_id}`) };
