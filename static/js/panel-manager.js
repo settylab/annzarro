@@ -25,6 +25,7 @@ import { TableResolver } from './utils/table-resolver.js';
 import { attachCloseMenu } from './ui/close-menu.js';
 import { referencesTo } from './utils/panel-references.js';
 import { isSafeId, layoutWithSafeIds } from './utils/escape-html.js';
+import { installPanelMove } from './ui/panel-move.js';
 
 const PanelManager = (function() {
     // Private variables
@@ -58,7 +59,7 @@ const PanelManager = (function() {
             return;
         }
         
-        // No longer need to initialize counters
+        installPanelMove({ container: _container, reveal: revealPanel, layoutManager: LayoutManager });   // delegated: outlives layout restores
         
         // Set up event listener for tableFiltered events to update relevant plots
         document.addEventListener('tableFiltered', (event) => {
@@ -558,7 +559,6 @@ const PanelManager = (function() {
     }
     
     
-    // _setupResizableHandle has been removed and moved to LayoutManager.setupResizableHandle
     
     let _closeSeq = 0;
     // the plots' table-filter menus read the panels again in updateSourcePanelSelection, after a module has loaded: this is that work, so
@@ -1650,7 +1650,6 @@ const PanelManager = (function() {
         return getActivePanels ? getActivePanels() : Array.from(_panels.values());
     }
 
-    // Removed getCounters function as counters are no longer used
     
     /**
      * An id no panel has: `<type>-<n>`. Date.now() alone repeats when two

@@ -352,6 +352,7 @@ shortcut says **Ctrl**, use **Cmd** on a Mac.
 | **T** | Show or hide the controls of the panel under the mouse |
 | **H** | Split the panel under the mouse side by side: a new pane to its right |
 | **V** | Split the panel under the mouse top and bottom: a new pane below it |
+| **M** | Pick up the panel under the mouse to move it ({ref}`more <move-a-panel>`) |
 | **W** | Close the panel under the mouse |
 | **Shift+W** | Open the close menu of the panel under the mouse: **Close** (kept under Current panels) or **Close and delete** |
 | **C** | Copy the hover label and the plot's view over a point, or the view alone elsewhere on a plot ({ref}`more <hover-copy>`); otherwise nothing |
@@ -361,7 +362,7 @@ shortcut says **Ctrl**, use **Cmd** on a Mac.
 | **/** or **~**, in the dataset browser | Type a path or URL (the key is the first character of the path; **Ctrl+L** also works where the web browser passes it on) |
 | **Shift** and **Esc**, drawing a line filter in a table | **Shift** snaps the line to multiples of 45°; **Esc** drops the line and leaves the tool |
 
-**T**, **H**, **V** and **W** act on the panel under the mouse pointer. With the pointer
+**T**, **H**, **V**, **M** and **W** act on the panel under the mouse pointer. With the pointer
 outside every panel they act on the panel that holds the keyboard focus, and failing that on
 the panel nearest the middle of the window; **W** is the exception and does nothing then, so
 that it never closes a panel you did not point at.
@@ -380,6 +381,8 @@ match, **Enter** chooses, **Escape** closes without a change, and the current en
 A tile header.
 ```
 
+The six dots at the left of the header are the **grip** that moves the panel ({ref}`move-a-panel`).
+
 1. **Title.** Click it and type to rename the panel. The title is saved with the panel and
    shown in panel sets.
 2. **Toggle Controls** (chevron) shows or hides the panel's controls. Hide them to give the plot
@@ -389,8 +392,49 @@ A tile header.
 4. **Split top and bottom** puts a new, empty pane below this tile.
 5. **Close** removes the tile. Its settings are kept under **Current panels**.
 
+In a very narrow tile (a header under about 150 px) the buttons that split the tile and show or
+hide its controls give way to one **...** button, which opens a menu with the same three actions;
+the grip, the title and **Close** stay.
+
 The keys for these buttons are in {ref}`keyboard-shortcuts`.
 
+
+(move-a-panel)=
+## Move a panel
+
+Drag a panel by the grip at the left of its header, or by the free part of the header, and drop it
+where you want it. While you drag, the panel fades and one blue rectangle shows where it would
+land; nothing in the layout changes until you let go. The rectangle follows the pointer from
+place to place.
+
+| Over | The panel lands |
+|---|---|
+| The left, right, top or bottom of another panel (the nearest edge) | beside it, on that side: the other panel becomes a split and the two share it equally |
+| An empty pane (**Add New Panel**) | in the pane, in place of the selector |
+| The top or bottom edge of a row of panels (the band is 24 px), or the bar between two rows | in a new full-width row there |
+| The selector at the bottom of the page | in a new row at the end |
+| Two panels that already share a split, on the far side of the other | in the other's place: the two trade places and keep their sizes |
+
+A drop that would change nothing (on the panel itself, or on the side of its neighbour it is
+already on) shows no rectangle and does nothing. A side is not offered when the new half would be
+narrower than 240 px. The page scrolls while the pointer is near the top or bottom edge of the
+panels, so a place off screen can be reached.
+
+Without a mouse drag:
+
+- **Click the grip**, move the pointer, and **click** a place. Click the grip again to give up.
+- **Press M** over a panel (or **Enter** or **Space** on its grip). The arrow keys move the rectangle to
+  the nearest place in that direction, **Enter** or **Space** drops, and **Escape** cancels. A screen
+  reader is told each place, for example "Left of Cell Plot 2".
+
+**Escape**, a release outside the panels or on the panel itself, switching to another window or
+Back all end the move without a change.
+
+A move is one step of Back and Forward, like closing or splitting a panel: **Back** puts the panel where it was and **Forward** moves it again. Back rebuilds the arrangement, so a plot that changes size is fitted again once. A move
+keeps everything the panel has: its settings, its drawn plot, a table's scroll position, the
+tables and plots that refer to it. A panel that is still loading carries on loading while you move
+it. Moving a large plot makes it fit its new size once, which takes a moment on millions of
+points; moving it between two places of the same size costs nothing.
 
 ## Split and resize
 
