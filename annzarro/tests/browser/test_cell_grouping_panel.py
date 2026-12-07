@@ -166,7 +166,7 @@ def _cards(page, sel=A):
 
 def _add(page, entry, *, type_=None, key=None, column=None, gene=None, sel=A):
     page.click(f"{sel} .cgrp-add")
-    page.click(f"{sel} .cgrp-add-menu [data-entry='{entry}']")
+    page.click(f".cgrp-add-menu [data-entry='{entry}']")
     row = f"{sel} .cgrp-addrow"
     page.wait_for_selector(row)
     if type_ is not None:
@@ -492,7 +492,7 @@ def test_the_cell_name_column_makes_one_group_per_cell(page, served):
     """There is no Cell names entry: the cell-name column is chosen in Column… (obs), and gives one group per cell."""
     _open(page, served, {GA: _grouping()})
     page.click(f"{A} .cgrp-add")
-    assert page.query_selector(f"{A} .cgrp-add-menu [data-entry='cells']") is None
+    assert page.query_selector(f".cgrp-add-menu [data-entry='cells']") is None
     page.click(f"{A} .cgrp-add")            # close the menu again
     _add(page, "column", type_="obs", key="_index")
     _ready(page, text=f"{N:,} groups · {N:,} of {N:,} cells in a group")
@@ -512,7 +512,7 @@ def test_a_saved_grouping_with_cell_names_still_opens(page, served):
 def test_the_add_menu_names_the_source_of_each_entry(page, served):
     _open(page, served, {GA: _grouping()})
     page.click(f"{A} .cgrp-add")
-    got = page.evaluate("""(s) => [...document.querySelectorAll(s + ' .cgrp-add-menu .cgrp-add-item')].map(b =>
+    got = page.evaluate("""(s) => [...document.querySelectorAll('.cgrp-add-menu .cgrp-add-item')].map(b =>
         [b.dataset.entry, b.firstChild.textContent, b.querySelector('.cgrp-add-item__src').textContent])""", A)
     assert got == [["column", "Column…", "obs, obsm"], ["gene", "Gene…", "layer"], ["score", "Score…", "layer"],
                    ["table", "Cell table…", "table"], ["neighbors", "Neighbors of a cell…", "obsp"]]
@@ -533,7 +533,7 @@ def test_a_gene_and_a_score_in_bins(page, served):
     assert _cards(page)[0]["summary"].startswith("binned · Equal count · ")
     # a gene the dataset lacks is refused in the row, with the reason
     page.click(f"{A} .cgrp-add")
-    page.click(f"{A} .cgrp-add-menu [data-entry='gene']")
+    page.click(f".cgrp-add-menu [data-entry='gene']")
     page.fill(f"{A} .cgrp-addrow__gene", "NOGENE")
     page.click(f"{A} .cgrp-addrow__ok")
     assert page.inner_text(f"{A} .cgrp-addrow__note") == "NOGENE is not in this dataset."
@@ -698,7 +698,7 @@ def test_a_menu_option_that_would_close_a_loop_is_unavailable_with_its_reason(pa
     _ready(page)
     assert _status(page)["usedBy"] == "Used by 1 grouping"
     page.click(f"{A} .cgrp-add")
-    page.click(f"{A} .cgrp-add-menu [data-entry='column']")
+    page.click(f".cgrp-add-menu [data-entry='column']")
     page.select_option(f"{A} .cgrp-addrow__type", "obs")
     opt = page.evaluate("""(s) => { const o = [...document.querySelectorAll(s + ' .cgrp-addrow__key optgroup[label="Groupings"] option')];
         return o.map(x => ({ value: x.value, text: x.textContent, disabled: x.disabled, title: x.title })); }""", A)
@@ -706,7 +706,7 @@ def test_a_menu_option_that_would_close_a_loop_is_unavailable_with_its_reason(pa
                     "title": "Uses Grouping 2, which depends on this grouping"}]
     # in B's menu, A is available
     page.click(f"{B} .cgrp-add")
-    page.click(f"{B} .cgrp-add-menu [data-entry='column']")
+    page.click(f".cgrp-add-menu [data-entry='column']")
     page.select_option(f"{B} .cgrp-addrow__type", "obs")
     opt = page.evaluate("""(s) => [...document.querySelectorAll(s + ' .cgrp-addrow__key optgroup[label="Groupings"] option')]
         .map(x => [x.value, x.disabled])""", B)
@@ -853,7 +853,18 @@ def test_a_card_has_edit_as_its_own_named_control_that_opens_its_popover(page, s
 def test_add_factor_menu_closes_on_a_click_outside_it(page, served):
     _open(page, served, {GA: _grouping(partitionings=[CELL_TYPE])})
     page.click(f"{A} .cgrp-add")
-    assert page.locator(f"{A} .cgrp-add-menu").is_visible()
+    assert page.locator(f".cgrp-add-menu").is_visible()
     page.mouse.click(3, 3)
-    until(page, "(s) => document.querySelector(s + ' .cgrp-add-menu').hidden", A)
+    page.wait_for_selector(".cgrp-add-menu", state="detached")
     assert page.get_attribute(f"{A} .cgrp-add", "aria-expanded") == "false"
+
+
+def test_the_add_factor_menu_is_in_front_and_whole_in_a_short_window(page, served):
+    page.set_viewport_size({"width": 1500, "height": 420})
+    _open(page, served, {GA: _grouping()})
+    page.click(f"{A} .cgrp-add")
+    page.wait_for_selector(".cgrp-add-menu .cgrp-add-item")
+    got = page.evaluate("""() => [...document.querySelectorAll('.cgrp-add-menu .cgrp-add-item')].map((b) => { const r = b.getBoundingClientRect();
+        const at = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+        return r.top >= 0 && r.bottom <= innerHeight && !!at && (at === b || b.contains(at)); })""")
+    assert len(got) == 5 and all(got), got

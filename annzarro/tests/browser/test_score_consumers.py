@@ -230,7 +230,7 @@ def test_a_cell_grouping_score_factor_is_chosen_with_method_and_layer_selects(pa
     tile = f'.tile[data-tile-id="{GROUPING}"]'
     page.wait_for_selector(f"{tile} .cgrp-add", timeout=30000)
     page.click(f"{tile} .cgrp-add")
-    page.click(f"{tile} .cgrp-add-menu [data-entry='score']")
+    page.click(f".cgrp-add-menu [data-entry='score']")
     row = f"{tile} .cgrp-addrow"
     page.wait_for_selector(f"{row} button.cgrp-addrow__method", timeout=10000)
     methods = [e["v"] for e in method_entries(page.locator(f"{row} button.cgrp-addrow__method"))]

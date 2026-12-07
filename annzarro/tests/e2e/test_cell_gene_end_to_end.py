@@ -29,7 +29,7 @@ def test_the_matrix_is_drawn_from_a_grouping_and_a_signature(user, grouping_serv
     gid = create_panel(page, "cell-grouping")
     g = tile(gid)
     page.click(f"{g} .cgrp-add")
-    page.click(f"{g} .cgrp-add-menu [data-entry='column']")
+    page.click(f".cgrp-add-menu [data-entry='column']")
     page.select_option(f"{g} .cgrp-addrow__type", "obs")
     page.select_option(f"{g} .cgrp-addrow__key", "cell_type")
     page.click(f"{g} .cgrp-addrow__ok")
