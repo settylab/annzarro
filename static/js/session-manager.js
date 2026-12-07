@@ -27,6 +27,7 @@ import {
     hashString, sessionKey, withDefaultSubset, unfinishedReason, openPanelIds, lastSessionFileName
 } from './utils/last-sessions.js';
 import { PAGE_ID } from './utils/page-id.js';
+import { writeHistory as _writeHistory, dropMarkerWhenQuiet } from './utils/session-marker.js';
 import { ownNavigation } from './utils/own-navigation.js';
 import { ledger, drawsInFlight, outOfMemoryPanels, crashedLastTime } from './utils/memory-guard-ui.js';
 
@@ -999,23 +1000,6 @@ const SessionManager = (function() {
         return Array.isArray(h) ? h : [];
     }
 
-    /** Write the history; when the browser's storage is full, with fewer sessions. @private */
-    function _writeHistory(history) {
-        const store = convenienceStorage(Config.SERVER_CONFIG);
-        if (!store) return;
-        let list = history;
-        for (;;) {
-            try {
-                if (list.length) store.setItem(HISTORY_KEY, JSON.stringify(list));
-                else store.removeItem(HISTORY_KEY);
-                return;
-            } catch {
-                if (!list.length) return;
-                list = list.slice(0, -1);
-            }
-        }
-    }
-
     /** The autosave; when the storage is full, the last sessions make room. @private */
     function _writeAutosave(json) {
         const store = convenienceStorage(Config.SERVER_CONFIG);
@@ -1236,6 +1220,7 @@ const SessionManager = (function() {
         }
     }
     ledger.onChange(_scheduleSettle);
+    dropMarkerWhenQuiet(window, { quiet: () => !!_marker && _hold === 0 && drawsInFlight() === 0 && !outOfMemoryPanels().length, drop: leaveOnPurpose });
 
     /**
      * The user leaves for one of the app's own pages (admin, account) on purpose:
