@@ -123,6 +123,26 @@ def test_a_toggle_before_the_first_write_is_one_entry_and_the_late_draw_adds_non
     assert page.evaluate("() => (history.state && history.state.azIdx) || 0") == 0
 
 
+def test_options_edited_before_the_first_draw_are_drawn_by_it_and_are_one_entry(page_on):
+    """Plot Options work from the moment the controls are filled: a text box edited while nothing has drawn writes the setting
+    (no error: there is no graph to edit yet), the first draw shows it, and the change is one history entry."""
+    from annzarro.tests.browser.test_plot_options import _menu
+    page, _holder, _root, data = page_on
+    opened = open_held(page_on)
+    _menu(page, A, "text")
+    page.fill(f"#font-size-{A}", "16")
+    page.press(f"#font-size-{A}", "Tab")
+    _menu(page, A, "axes")
+    page.fill(f"#axis-line-width-{A}", "3")
+    page.press(f"#axis-line-width-{A}", "Tab")
+    finish(page_on)
+    settled_address(page, opened + 1)
+    drawn = page.evaluate("""(id) => { const gd = document.querySelector(`.tile[data-tile-id="${id}"] .js-plotly-plot`);
+        return { size: gd._fullLayout.font.size, line: gd._fullLayout.xaxis.linewidth }; }""", A)
+    assert drawn == {"size": 16, "line": 3}, drawn
+    R.check_plot(page, data, FIRST, A, *START)
+
+
 def test_a_link_opened_and_not_changed_is_one_entry(page_on):
     page, _holder, _root, data = page_on
     opened = open_held(page_on)
