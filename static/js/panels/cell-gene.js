@@ -61,8 +61,7 @@ import { layerKeys } from '../utils/structure-keys.js';
 import {
     statisticGrade, negativeValuesSentence, defaultMeasures, clipOf
 } from '../utils/group-statistics.js';
-import { withoutLegacy } from '../utils/options-model.js';
-import { parseThresholdText } from '../utils/options-model.js';
+import { withoutLegacy, parseThresholdText } from '../utils/options-model.js';
 import { geneReads, scalingGrade, matrixWaysOut, boxWaysOut, oneRowReadsNoGenes, isDistributionMode, DEFAULT_BOXES } from '../utils/cell-gene-model.js';
 import { boxesOf } from '../utils/box-summary.js';
 import { planBoxFeatures, boxesRecipe, boxesShape, readBoxes, scaleBox } from '../utils/box-cells.js';
@@ -70,6 +69,7 @@ import { groupBoxesRequest } from '../utils/box-groups.js';
 import { offIndexes } from '../utils/group-shown-codes.js';
 import { boxPositions, lowestOf } from './cell-gene/draw-box.js';
 import { createCellGeneOrder } from '../utils/cell-gene-order.js';
+import { isAbort } from '../utils/load-scope.js';
 import { isSmallKey } from '../utils/grouping-order.js';
 import { buildFigure, colourBars, colourLines } from './cell-gene/draw.js';
 import { mountSceneHost } from './plot-utilities/scene-host.js';
@@ -1478,7 +1478,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
             try {
                 ({ figure, order, model, colours, drawn, allOff } = await drawFigure(values, plan, shownPlan, pending));
             } catch (error) {
-                console.error(`Cell-Gene Plot ${_id}:`, error);
+                if (!isAbort(error)) console.error(`Cell-Gene Plot ${_id}:`, error);
                 return;
             }
             if (token !== _drawToken || !_dom || !window.Plotly) return;

@@ -258,3 +258,72 @@ test("the memo is bounded", async () => {
   await client.cluster(input(0), 3, 2);
   assert.equal(w.posts, 41, "the oldest was forgotten");
 });
+
+// F7: a superseded clustering job is withdrawn (utils/load-scope.js signals). The fake worker answers only when told to.
+function heldWorker() {
+  const w = { posts: [], terminated: 0 };
+  w.postMessage = (msg) => { w.posts.push(msg); };
+  w.terminate = () => { w.terminated++; };
+  w.answer = (msg) => w.onmessage({ data: { id: msg.id, result: clusterRows(msg.values, msg.rows, msg.cols, msg) } });
+  return w;
+}
+const input = (n) => Float64Array.from({ length: 12 }, (_, i) => Math.sin(i * (n + 1)) + n);
+
+test("five distinct jobs, the first four aborted before the worker answers: two posts and one terminate", async () => {
+  const workers = [];
+  const client = createHclustClient(() => { const w = heldWorker(); workers.push(w); return w; });
+  const ctl = Array.from({ length: 5 }, () => new AbortController());
+  const asked = ctl.map((c, n) => client.cluster(input(n), 4, 3, { signal: c.signal }));
+  const results = asked.map((p) => p.then(() => "ok", (e) => e.name));
+  assert.equal(workers[0].posts.length, 1, "one job at a time");
+  for (let n = 0; n < 4; n++) ctl[n].abort();
+  await Promise.resolve();
+  await Promise.resolve();
+  assert.equal(workers[0].terminated, 1, "the running job had no caller left");
+  assert.equal(workers.length, 2, "a worker is made again for the next queued job");
+  assert.equal(workers[0].posts.length + workers[1].posts.length, 2, "the aborted queued jobs were never sent");
+  workers[1].answer(workers[1].posts[0]);
+  assert.deepEqual(await Promise.all(results), ["AbortError", "AbortError", "AbortError", "AbortError", "ok"]);
+});
+
+test("two callers of one job: one leaves, the job goes on for the other", async () => {
+  const w = heldWorker();
+  const client = createHclustClient(() => w);
+  const a = new AbortController();
+  const x = flat(oracle.cases.rand40.X), { rows, cols } = oracle.cases.rand40;
+  const first = client.cluster(x, rows, cols, { signal: a.signal });
+  const second = client.cluster(x, rows, cols);
+  first.catch(() => {});
+  assert.equal(w.posts.length, 1, "shared");
+  a.abort();
+  await assert.rejects(first, (e) => e.name === "AbortError");
+  assert.equal(w.terminated, 0);
+  w.answer(w.posts[0]);
+  assert.ok((await second).order);
+});
+
+test("an aborted queued job is not in the memo: asking again asks the worker again", async () => {
+  const w = heldWorker();
+  const client = createHclustClient(() => w);
+  const a = new AbortController();
+  client.cluster(input(0), 4, 3);                       // running, no signal: stays
+  const queued = client.cluster(input(1), 4, 3, { signal: a.signal });
+  queued.catch(() => {});
+  a.abort();
+  await assert.rejects(queued, (e) => e.name === "AbortError");
+  assert.equal(w.terminated, 0, "a queued job's abort does not touch the worker");
+  w.answer(w.posts[0]);
+  const again = client.cluster(input(1), 4, 3);
+  assert.equal(w.posts.length, 2, "the withdrawn job was asked for afresh");
+  w.answer(w.posts[1]);
+  assert.ok((await again).order);
+});
+
+test("an aborted signal never reaches the worker", async () => {
+  const w = heldWorker();
+  const client = createHclustClient(() => w);
+  const a = new AbortController();
+  a.abort();
+  await assert.rejects(client.cluster(input(0), 4, 3, { signal: a.signal }), (e) => e.name === "AbortError");
+  assert.equal(w.posts.length, 0);
+});

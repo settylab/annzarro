@@ -13,6 +13,7 @@ import { CacheManager } from './cache-manager.js';
 import { BINARY_FORMAT, categoricalValues, decodeVector, isBinaryResponse, toJSONShape } from './utils/wire.js';
 import { PackedNames, categoryCodesFromJSON, namesReplyPlan } from './utils/packed-names.js';
 import { RemoteNames } from './utils/remote-names.js';
+import { prewarmWhenCurrent } from './utils/prewarm-delay.js';
 
 // A /cells body above this size is read as a stream into PackedNames
 // (ArrayBuffers) instead of one JSON string and an array of JS strings: about
@@ -803,7 +804,7 @@ const DataManager = (function() {
      * Have the server build its cell-name index now, in the background, when
      * the names stay on the server: the first lookup by name otherwise waits
      * for that build (16 s at 50M cells). Fire and forget, once per loaded
-     * dataset; nothing waits for it. Called after a large plot is drawn so the
+     * dataset, after a wait and only if it is still the open one (utils/prewarm-delay.js); nothing waits for it. Called after a large plot is drawn so the
      * build does not compete with the plot's own requests. Only on a
      * single-user server (Config.SERVER_CONFIG.single_user): the index costs
      * server memory (11 GB for 50M names before the lean index), which a
@@ -818,11 +819,10 @@ const DataManager = (function() {
         if (!(Config.SERVER_CONFIG && Config.SERVER_CONFIG.single_user)) return;
         const key = `${_currentDataset}#${_datasetGeneration}`;
         if (_prewarmed === key) return;
-        _prewarmed = key;
         const params = new URLSearchParams({ dataset_path: _currentDataset, entity: 'cells', q: '',
             mode: 'exact', limit: '1' });
         if (_subset && _subset.datasetPath === _currentDataset) params.set('subset', _subset.key);
-        fetch(`${Config.API.NAMES}?${params}`).catch(() => {});
+        prewarmWhenCurrent({ key, current: () => `${_currentDataset}#${_datasetGeneration}`, send: () => { _prewarmed = key; fetch(`${Config.API.NAMES}?${params}`).catch(() => {}); } });
     }
 
     /**
