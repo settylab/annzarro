@@ -8,6 +8,13 @@ with the release after it. Older releases are listed on
 
 ## Unreleased
 
+### Added
+- **Every palette and colour map says what it is.** Rest the pointer on a row of a **Palette** or **Map** menu, move to it with the arrow keys, or press and hold it on a touch screen: a note beside the menu says where the colours come from, what they suit (how many categories, ordered or not, signed values) and what to watch for (colour blindness, a grey that looks like "no value", colours that fade on a white or dark background). The note on **Default colors** explains the smaller blocks at the end of its strip. Diverging maps say to turn on **Center**; rainbow maps say why not to trust them. The closed button shows the note of the current choice, screen readers read it, and **Choosing colors** at the foot of each menu opens a new section of the Cell and Gene Plots guide with the full account.
+
+### Changed
+- **The palette and map menus use one note instead of the browser's slow tooltip.** The old tooltips took about a second, did not show from the keyboard or on touch, and named the AnnZarro version a palette arrived in, which you do not need. Escape now closes the note and the menu in one press.
+- **DutchField is underlined as colorblind-checked.** All nine of its colours keep a tested distance from each other under red-green colour blindness, so its strip now carries the underline the Tol sets have.
+
 ### Fixed
 - **Add set and Add factor menus are no longer cut off by the panel.** In a Count Plot (and a Cell Grouping) the menu opened inside the panel's controls, so its last entries were clipped or hidden behind the plot. It now opens in front of everything, in full, and above the button when there is no room below.
 - **The columns of an array in obsm or varm are listed in numeric order.** A plain array's columns were sorted as text (0, 1, 10, 11, ... 19, 2, 20, ...) in the Column menu of the Cell and Gene Plots once there were more than 10; they now run 0, 1, 2, ... 9, 10, 11, .... The columns of a dataframe are ordered as before.

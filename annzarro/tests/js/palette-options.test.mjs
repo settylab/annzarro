@@ -18,12 +18,13 @@ const first = (entries) => entries[0];
 test('the first option names what is drawn: Dataset colors, Grouping colors, or Default colors', () => {
     const dataset = paletteOptions({ first: 'dataset', firstValue: 'uns', discrete: DISCRETE, of: { key: 'leiden' } });
     assert.deepEqual([first(dataset).value, first(dataset).text], ['uns', 'Dataset colors']);
-    assert.equal(first(dataset).title, 'Colors stored with the dataset (uns.leiden_colors)');
+    assert.deepEqual(first(dataset).of, { key: 'leiden' }, 'the entry names the column; the flyout says the rest (colour-info.js)');
+    assert.equal(first(dataset).title, undefined, 'no native title: the flyout replaces it');
     const grouping = paletteOptions({ first: 'grouping', firstValue: '', discrete: DISCRETE, of: { title: 'Grouping 1' } });
-    assert.deepEqual([first(grouping).value, first(grouping).text, first(grouping).title], ['', 'Grouping colors', 'The colors of Grouping 1']);
+    assert.deepEqual([first(grouping).value, first(grouping).text, first(grouping).of.title], ['', 'Grouping colors', 'Grouping 1']);
     const none = paletteOptions({ first: 'default', firstValue: '', discrete: DISCRETE });
     assert.deepEqual([first(none).value, first(none).text], ['', 'Default colors']);
-    assert.equal(first(none).title, 'Okabe-Ito colors first. The first 10 are colorblind-checked. The smaller blocks after the gap are generated colors, used when there are more than 13 categories.');
+    assert.equal(first(none).title, undefined);
 });
 
 test('the explicit default is listed only beside Dataset colors or Grouping colors', () => {
@@ -44,7 +45,7 @@ test('Colorblind-safe lists the Tol sets, then More palettes lists Classic first
     assert.ok(entries.filter((e) => e.group === 'From a color map').every((e) => e.collapsed === true && e.kind === 'sampled'));
     assert.ok(!entries.some((e) => e.group !== 'From a color map' && e.collapsed), 'no other group folds');
     assert.equal(entries.find((e) => e.value === 'classic').text, 'Classic');
-    assert.equal(entries.find((e) => e.value === 'classic').title, "AnnZarro's default colors before 0.8.3");
+    assert.ok(entries.every((e) => e.title === undefined), 'no entry carries a native title');
     assert.equal(entries.find((e) => e.value === 'hue').text, 'Evenly spaced hues');
 });
 
@@ -144,6 +145,10 @@ test('a stock discrete palette shows its own colors; a map with no length has no
         assert.deepEqual([s.sampled, s.blocks.length, s.count], [true, 0, 0], id);
     }
     assert.equal(paletteStrip(entryOf(entries, 'future')).unknown, true);
+    // DutchField passes the red-green bar in every color: its strip is underlined all along, as a Tol set's is
+    const dutch = paletteStrip({ value: 'DutchField', kind: 'stock' }, { stock: () => ['#e60049', '#0bb4ff', '#50e991', '#e6d800', '#9b19f5', '#ffa300', '#dc0ab4', '#b3d4ff', '#00bfa0'] });
+    assert.deepEqual([dutch.count, dutch.checked], [9, 9]);
+    assert.equal(paletteStrip({ value: 'Set1', kind: 'stock' }, { stock: () => ['#e41a1c', '#377eb8'] }).checked, 0);
     assert.equal(paletteStrip(entryOf(entries, 'Set1')).sampled, true);     // no colors known for it: drawn as a map, not as nothing
 });
 

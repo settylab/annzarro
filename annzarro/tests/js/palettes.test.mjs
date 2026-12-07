@@ -10,31 +10,14 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 const P = await import('../../../static/js/utils/palettes.js');
-const { generateDiscreteColors, groupColours } = await import('../../../static/js/panels/plot-utilities/colors.js');
+const C = await import('../../../static/js/panels/plot-utilities/colors.js');
+const { generateDiscreteColors, groupColours } = C;
 const { setColours } = await import('../../../static/js/utils/set-colours.js');
 const CLASSIC = JSON.parse(readFileSync(new URL('./fixtures/classic-group-colours.json', import.meta.url), 'utf8'));
 
-// --- the colour-blind check (Machado, Oliveira, Fernandes 2009, severity 1.0, in linear light) ----------------------------
+// --- the colour-blind check (helpers/cvd.mjs: Machado, Oliveira, Fernandes 2009, severity 1.0, in linear light) ----------------------
 
-const SIM = {
-    protan: [[0.152286, 1.052583, -0.204868], [0.114503, 0.786281, 0.099216], [-0.003882, -0.048116, 1.051998]],
-    deutan: [[0.367322, 0.860646, -0.227968], [0.280085, 0.672501, 0.047413], [-0.01182, 0.04294, 0.968881]],
-    tritan: [[1.255528, -0.076749, -0.178779], [-0.078411, 0.930809, 0.147602], [0.004733, 0.691367, 0.3039]],
-};
-const lin = (v) => { const c = v / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; };
-const rgb = (hex) => [1, 3, 5].map((i) => lin(parseInt(hex.slice(i, i + 2), 16)));
-const lab = (hex, kind) => {
-    let c = rgb(hex);
-    if (kind) c = SIM[kind].map((row) => Math.min(1, Math.max(0, row[0] * c[0] + row[1] * c[1] + row[2] * c[2])));
-    return P.oklabOfLinear(c);
-};
-const dist = (a, b, kind) => P.deltaE(lab(a, kind), lab(b, kind));
-function minimum(colours, kind) {
-    let m = Infinity;
-    for (let i = 0; i < colours.length; i++) for (let j = i + 1; j < colours.length; j++) m = Math.min(m, dist(colours[i], colours[j], kind));
-    return m;
-}
-const adjacent = (colours, kind) => colours.slice(1).reduce((m, c, i) => Math.min(m, dist(colours[i], c, kind)), Infinity);
+const { minimum, adjacent } = await import('./helpers/cvd.mjs');
 
 // --- the default and its order --------------------------------------------------------------------------------------------
 
@@ -92,6 +75,20 @@ test('classic equals the former default for n = 1, 10, 20, 21, 64, 84', () => {
         assert.deepEqual(groupColours(Number(n), 'classic'), colours, `groupColours ${n}`);
     }
 });
+
+test('a stock palette is underlined as checked exactly when all its colours meet the bar (DutchField)', () => {
+    const stock = generateStock();
+    for (const [name, colours] of Object.entries(stock)) {
+        const passes = minimum(colours, 'protan') >= P.CHECKED_MIN_DISTANCE && minimum(colours, 'deutan') >= P.CHECKED_MIN_DISTANCE;
+        assert.equal(P.STOCK_CHECKED[name] || 0, passes ? colours.length : 0, `${name}: protan ${minimum(colours, 'protan').toFixed(1)}, deutan ${minimum(colours, 'deutan').toFixed(1)}`);
+    }
+    for (const name of Object.keys(P.STOCK_CHECKED)) assert.ok(stock[name], `${name} is no stock palette`);
+});
+
+function generateStock() {
+    const { discreteColours, listAvailableColormaps } = C;
+    return Object.fromEntries(listAvailableColormaps()['Discrete Palettes'].map((n) => [n, discreteColours(n)]));
+}
 
 // --- continuation ----------------------------------------------------------------------------------------------------------
 

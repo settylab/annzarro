@@ -137,6 +137,8 @@ def test_listbox_roles_names_and_keys(opened):
     first = focused()
     assert first == page.eval_on_selector(f'{lb} [role=option]', "e => e.dataset.map")
     page.keyboard.press("End")
+    assert page.evaluate("() => document.activeElement.hasAttribute('data-az-link')"), "End reaches the link to the guide at the foot"
+    page.keyboard.press("ArrowUp")
     last = focused()
     assert last == page.eval_on_selector_all(f'{lb} [role=option]', "els => els[els.length - 1].dataset.map")
     page.keyboard.press("Home")

@@ -67,6 +67,10 @@
 .az-strip-picker__option-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .az-strip-picker__meta { flex: 0 0 auto; min-width: 2.5em; text-align: right; color: var(--az-muted); font-size: 0.75rem; }
 .az-strip-picker__footer { padding: 4px 10px 2px; color: var(--az-muted); font-size: 0.75rem; border-top: 1px solid var(--az-border); margin-top: 4px; }
+/* the link to the guide, the last stop of the arrow keys */
+.az-strip-picker__footer a.az-strip-picker__guide { display: inline-block; color: var(--az-link); text-decoration: underline; }
+.az-strip-picker__footer > div + a.az-strip-picker__guide { margin-top: 2px; }
+.az-strip-picker__footer a.az-strip-picker__guide:focus-visible { outline: 2px solid var(--az-focus-border); outline-offset: 1px; }
 
 /* In popover mode the list is the pop-over's body: no frame of its own */
 .az-popover-body > .az-strip-picker__list { max-height: none; margin: 0; padding: 0; border: 0; }
