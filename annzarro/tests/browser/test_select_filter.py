@@ -492,3 +492,18 @@ def test_a_select_in_a_modal_opens_its_picker_inside_the_modal(bare):
         m.appendChild(document.querySelector(s)); document.body.appendChild(m); }""", sel)
     bare.click(sel)
     bare.wait_for_selector("#m [data-popover='select-filter']")
+
+
+@pytest.mark.parametrize("theme", ["light", "dark"])
+def test_the_open_select_keeps_its_chevron_in_both_themes(bare, theme):
+    sel = make(bare, 30)
+    bare.evaluate("(t) => document.documentElement.setAttribute('data-theme', t)", theme)
+    read = "(s) => { const c = getComputedStyle(document.querySelector(s)); return { image: c.backgroundImage, repeat: c.backgroundRepeat }; }"
+    before = bare.evaluate(read, sel)
+    assert before["image"].startswith("url("), before
+    bare.click(sel)
+    bare.wait_for_selector(PICKER)
+    bare.wait_for_function("(s) => document.querySelector(s).classList.contains('az-popover-anchor-open')", arg=sel)
+    during = bare.evaluate(read, sel)
+    assert during["image"] == before["image"], "the chevron stays while the picker is open"
+    assert during["repeat"] == "no-repeat", during
