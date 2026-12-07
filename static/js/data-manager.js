@@ -12,7 +12,7 @@ import { CacheManager } from './cache-manager.js';
 import { BINARY_FORMAT, categoricalValues, decodeVector, isBinaryResponse, toJSONShape } from './utils/wire.js';
 import { PackedNames, categoryCodesFromJSON, namesReplyPlan } from './utils/packed-names.js';
 import { RemoteNames } from './utils/remote-names.js';
-import { sleep } from './utils/load-scope.js';
+import { prewarmWhenCurrent } from './utils/prewarm-delay.js';
 
 // A /cells body above this size is read as a stream into PackedNames
 // (ArrayBuffers) instead of one JSON string and an array of JS strings: about
@@ -816,14 +816,13 @@ const DataManager = (function() {
      * Have the server build its cell-name index now, in the background, when
      * the names stay on the server: the first lookup by name otherwise waits
      * for that build (16 s at 50M cells). Fire and forget, once per loaded
-     * dataset; nothing waits for it. Called after a large plot is drawn so the
+     * dataset, after a wait and only if it is still the open one (utils/prewarm-delay.js); nothing waits for it. Called after a large plot is drawn so the
      * build does not compete with the plot's own requests. Only on a
      * single-user server (Config.SERVER_CONFIG.single_user): the index costs
      * server memory (11 GB for 50M names before the lean index), which a
      * hosted server spends only for the users who search by name.
      */
     let _prewarmed = null;
-    let _prewarmWaiting = null;
     function prewarmCellNames() {
         if (!(_cells instanceof RemoteNames) || !_currentDataset) return;
         // names that are on demand only because the dataset is big stay so: the
@@ -831,16 +830,11 @@ const DataManager = (function() {
         if (_cells.canLoadAll) return;
         if (!(Config.SERVER_CONFIG && Config.SERVER_CONFIG.single_user)) return;
         const key = `${_currentDataset}#${_datasetGeneration}`;
-        if (_prewarmed === key || _prewarmWaiting === key) return;
-        _prewarmWaiting = key;
+        if (_prewarmed === key) return;
         const params = new URLSearchParams({ dataset_path: _currentDataset, entity: 'cells', q: '',
             mode: 'exact', limit: '1' });
         if (_subset && _subset.datasetPath === _currentDataset) params.set('subset', _subset.key);
-        // the server builds the index for up to about 30 s: not for a user who has left the dataset meanwhile
-        prewarmWhenCurrent({
-            key, current: () => `${_currentDataset}#${_datasetGeneration}`,
-            send: () => { _prewarmed = key; fetch(`${Config.API.NAMES}?${params}`).catch(() => {}); }
-        }).then(() => { if (_prewarmWaiting === key) _prewarmWaiting = null; });
+        prewarmWhenCurrent({ key, current: () => `${_currentDataset}#${_datasetGeneration}`, send: () => { _prewarmed = key; fetch(`${Config.API.NAMES}?${params}`).catch(() => {}); } });
     }
 
     /**
@@ -2761,19 +2755,4 @@ const DataManager = (function() {
 
 // Export the module
 // export-unused-ok: the Node test (wire.test.mjs) follows the real value
-/** How long the name-index prewarm waits after a large draw before it asks the server. */
-const PREWARM_DELAY_MS = 5000;
-
-/**
- * Wait, then send the prewarm only when `current()` still gives `key` (the dataset has not changed meanwhile).
- * Nothing owns the wait, so it has no signal.
- * @returns {Promise<boolean>} whether `send` was called
- */
-async function prewarmWhenCurrent({ key, current, send, ms = PREWARM_DELAY_MS }) {
-    await sleep(ms);
-    if (current() !== key) return false;
-    send();
-    return true;
-}
-
-export { DataManager, JOIN_GRACE_MS, PREWARM_DELAY_MS, prewarmWhenCurrent };
+export { DataManager, JOIN_GRACE_MS };

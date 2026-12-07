@@ -383,9 +383,8 @@ const _turnOf = new Map();    // ledger token -> ticket
  * checked: a heavy draw (memory-guard.js isHeavyDraw) waits until the heavy
  * draw before it is done, so that its check and its allocation probe see
  * what that one holds. Resolves to a ticket (null for a light draw, which
- * does not wait); a `signal` that aborts while it waits leaves the queue and
- * rejects with the abort; bindTurn() hands it to the ledger token, or release it
- * with releaseTurn() when nothing is reserved.
+ * does not wait; a `signal` that aborts meanwhile rejects); bindTurn() hands
+ * it to the ledger token, or release it with releaseTurn() when nothing is reserved.
  */
 export async function takeTurn(id, p, signal = null) {
     let heavy = false;

@@ -61,8 +61,7 @@ import { layerKeys } from '../utils/structure-keys.js';
 import {
     statisticGrade, negativeValuesSentence, defaultMeasures, clipOf
 } from '../utils/group-statistics.js';
-import { withoutLegacy } from '../utils/options-model.js';
-import { parseThresholdText } from '../utils/options-model.js';
+import { withoutLegacy, parseThresholdText } from '../utils/options-model.js';
 import { geneReads, scalingGrade, matrixWaysOut, boxWaysOut, oneRowReadsNoGenes, isDistributionMode, DEFAULT_BOXES } from '../utils/cell-gene-model.js';
 import { boxesOf } from '../utils/box-summary.js';
 import { planBoxFeatures, boxesRecipe, boxesShape, readBoxes, scaleBox } from '../utils/box-cells.js';
@@ -1479,7 +1478,6 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
             try {
                 ({ figure, order, model, colours, drawn, allOff } = await drawFigure(values, plan, shownPlan, pending));
             } catch (error) {
-                // a newer order withdrew this one: silence, not a failure
                 if (!isAbort(error)) console.error(`Cell-Gene Plot ${_id}:`, error);
                 return;
             }

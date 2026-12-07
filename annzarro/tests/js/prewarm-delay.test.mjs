@@ -1,5 +1,5 @@
 /**
- * The name-index prewarm (data-manager.js prewarmCellNames) waits 5 s after a large draw and asks the server only when the
+ * The name-index prewarm (utils/prewarm-delay.js, called by data-manager.js prewarmCellNames) waits 5 s after a large draw and asks the server only when the
  * dataset is still the one it was called for: the server builds the index for up to about 30 s.
  *
  * Run:  node --test annzarro/tests/js/prewarm-delay.test.mjs
@@ -7,15 +7,11 @@
 import test, { mock } from 'node:test';
 import assert from 'node:assert/strict';
 
-globalThis.window = { addEventListener() {}, location: { href: 'http://localhost/' }, Config: {} };
-globalThis.document = { addEventListener() {}, getElementById: () => null };
-
-const { prewarmWhenCurrent, PREWARM_DELAY_MS } = await import('../../../static/js/data-manager.js');
+const { prewarmWhenCurrent } = await import('../../../static/js/utils/prewarm-delay.js');
 
 test('no request before 5 s, one when the dataset is still current', async () => {
     mock.timers.enable({ apis: ['setTimeout'] });
     try {
-        assert.equal(PREWARM_DELAY_MS, 5000);
         let sent = 0;
         const done = prewarmWhenCurrent({ key: 'a#1', current: () => 'a#1', send: () => { sent++; } });
         mock.timers.tick(4999);
