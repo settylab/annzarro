@@ -27,7 +27,7 @@ from annzarro.tests.browser.test_memory_guard import until  # noqa: E402
 from annzarro.tests.browser import waits  # noqa: E402
 
 GROUPING = {"id": GA, "title": "Grouping 1", "version": 1, "partitionings": [{"source": {"type": "obs", "key": "cell_type"}}]}
-MENU = f"{TP} .cgene-group-menu"
+MENU = ".cgene-group-menu"      # a pop-over surface in the body layer
 OTHER = GENES[-1]
 BOLD = ("([s, t]) => { const g = [...document.querySelectorAll(s + ' .cgene-plot g.xtick')].find(e => e.textContent === t); "
         "return !!g && ['bold', '700'].includes(getComputedStyle(g.querySelector('text')).fontWeight); }")
@@ -85,7 +85,7 @@ def _weight(page, text):
 
 
 def _menu_shown(page):
-    return page.evaluate("(s) => { const m = document.querySelector(s); return !!m && !m.hidden; }", MENU)
+    return page.evaluate("(s) => { return !!document.querySelector(s); }", MENU)
 
 
 def _until_drawn_again(page, check):
@@ -162,19 +162,19 @@ def test_a_group_label_offers_open_grouping_which_shows_the_grouping(page, serve
 
     # Escape takes the offer back
     page.mouse.click(*_tick(page, "y", index=1))
-    page.wait_for_selector(f"{MENU}:not([hidden])")
+    page.wait_for_selector(MENU)
     page.keyboard.press("Escape")
-    page.wait_for_selector(MENU, state="hidden")
+    page.wait_for_selector(MENU, state="detached")
 
     page.mouse.click(*_tick(page, "y", index=1))
-    page.wait_for_selector(f"{MENU}:not([hidden])")
+    page.wait_for_selector(MENU)
     item = page.locator(f"{MENU} [role='menuitem']")
     assert item.count() == 1
     assert item.inner_text() == "Open grouping"
     assert _focused(page) == OTHER, "a group's label focuses no gene"
     item.click()
     page.wait_for_selector(grouping_tile, timeout=30000)
-    page.wait_for_selector(MENU, state="hidden")
+    page.wait_for_selector(MENU, state="detached")
 
 
 # ------------------------------------------------------------------ 4. a group, with an obs column
@@ -188,3 +188,25 @@ def test_with_an_obs_column_a_group_label_offers_nothing(page, served):
     waits.expect_stays(lambda: not _menu_shown(page) and _focused(page) == OTHER,
                        "an obs column has no grouping to open, so the click must offer nothing; nothing to wait for",
                        page=page, seconds=1.0)
+
+
+OFFER_HITS = """() => { const b = document.querySelector('.cgene-group-menu [role=menuitem]'); const r = b.getBoundingClientRect();
+    const at = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    return { inView: r.top >= 0 && r.bottom <= innerHeight, hit: !!at && (at === b || b.contains(at)) }; }"""
+
+
+@pytest.mark.parametrize("swap, axis", [(False, "y"), (True, "x")])
+def test_the_offer_of_the_last_group_label_is_in_front_and_whole_in_a_short_window(page, served, swap, axis):
+    """With the groups on the bottom axis (Swap axes) the offer used to open under the tile's lower edge and be clipped."""
+    page.set_viewport_size({"width": 1500, "height": 560})
+    _open(page, served, {P: _plot(cellAxis={"type": "cell-group", "key": GA}, swap=swap, sections=[{"source": S1, "rows": "genes"}]),
+                         S1: _sig(S1, "Markers", GENES[:4]), GA: GROUPING}, open_ids=(P, S1))
+    _drawn(page)
+    _focus_first(page)
+    count = page.evaluate("([s, cls]) => document.querySelectorAll(s + ' .cgene-plot g.' + cls).length", [TP, f"{axis}tick"])
+    assert count >= 2
+    page.mouse.click(*_tick(page, axis, index=count - 1))
+    page.wait_for_selector(f"{MENU} [role='menuitem']")
+    assert page.evaluate(OFFER_HITS) == {"inView": True, "hit": True}
+    page.keyboard.press("Escape")
+    page.wait_for_selector(MENU, state="detached")
