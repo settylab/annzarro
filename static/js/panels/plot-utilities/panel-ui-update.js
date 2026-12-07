@@ -3,7 +3,7 @@ import * as $ from '../../utils/jquery-helpers.js';
 import { updatePlotElements } from './plot-update.js';
 import { formatRangeValue, colorBoundToData, lockedColorRange } from '../../utils/array-stats.js';
 import { SLIDER_STEPS, pointSizeScale, opacityScale, quantileScale, mirroredScale, trackValue, valueAt } from '../../utils/slider-scales.js';
-import { layerKeys, keyExistsInStructure } from '../../utils/structure-keys.js';
+import { layerKeys, keyExistsInStructure, sortColumnNames } from '../../utils/structure-keys.js';
 import { noteDatasetLayers } from '../../utils/score-source.js';
 import { refreshHoverGroups } from './hover-columns.js';
 import { fillChoiceSelect } from '../../utils/pair-selects.js';
@@ -454,9 +454,7 @@ export function populateColumnSelector(settings, columnSelect, axis, plotType, d
       let columns = df?.columns || [];
       if (columns.length > 0) {
         // Sort columns alphabetically if there are more than 10
-        if (columns.length > 10) {
-          columns = [...columns].sort((a, b) => a.localeCompare(b));
-        }
+        columns = sortColumnNames(columns);
         columnOptions = columns.map(col => ({ value: col, text: col }));
         
         // Try to use previously saved column for this key
@@ -491,9 +489,7 @@ export function populateColumnSelector(settings, columnSelect, axis, plotType, d
       let columns = df?.columns || [];
       if (columns.length > 0) {
         // Sort columns alphabetically if there are more than 10
-        if (columns.length > 10) {
-          columns = [...columns].sort((a, b) => a.localeCompare(b));
-        }
+        columns = sortColumnNames(columns);
         columnOptions = columns.map(col => ({ value: col, text: col }));
         
         // Try to use previously saved column for this key

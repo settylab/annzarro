@@ -8,6 +8,9 @@ with the release after it. Older releases are listed on
 
 ## Unreleased
 
+### Fixed
+- **The columns of an array in obsm or varm are listed in numeric order.** A plain array's columns were sorted as text (0, 1, 10, 11, ... 19, 2, 20, ...) in the Column menu of the Cell and Gene Plots once there were more than 10; they now run 0, 1, 2, ... 9, 10, 11, .... The columns of a dataframe are ordered as before.
+
 ## 0.8.4 (2026-12-07)
 
 ### Added
