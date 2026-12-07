@@ -1266,6 +1266,8 @@ const palette = Object.freeze({
     mapsHeading: 'From a color map',
     /** The strip picker (design 10): the legend at the foot of the list, and the count column of a palette that has no length. */
     legend: 'Underlined colors are colorblind-checked.',
+    /** The link at the foot of every palette and Map menu: it opens the guide's section on choosing colors. */
+    guide: 'Choosing colors',
     any: 'any',
     /** The count column: "13 +" (the default goes on with generated colors), "20", "30" (+10 hidden: "+10"). */
     countText: (strip) => (strip.sampled ? 'any' : `${strip.count}${strip.plus ? ' +' : ''}`),

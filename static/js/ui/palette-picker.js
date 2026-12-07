@@ -12,6 +12,7 @@ import { paletteStrip, isDefaultPalette } from '../utils/palettes.js';
 import { discreteColours, generateDiscreteColors } from '../panels/plot-utilities/colors.js';
 import { scaleStops } from '../utils/color-scales.js';
 import { VOCABULARY } from '../utils/vocabulary.js';
+import { paletteInfo, paletteGroupInfo, GUIDE } from '../utils/colour-info.js';
 
 const WORDS = VOCABULARY.palette;
 
@@ -106,12 +107,13 @@ function paintItem(span, item) {
     }
 }
 
-/** The picker's items from the entries of `paletteOptions`. */
-function itemsOf(entries, colours) {
+/** The picker's items from the entries of `paletteOptions`; `binned`: the menu of a binned factor (what a sampled map does there). */
+function itemsOf(entries, colours, binned = false) {
     return entries.map((e) => {
         const strip = paletteStrip(e, { colours, stock: discreteColours, sample: sampledColours });
         return {
-            value: e.value, name: e.text, group: e.group || '', title: e.title, strip, collapsed: !!e.collapsed,
+            value: e.value, name: e.text, group: e.group || '', strip, collapsed: !!e.collapsed,
+            info: paletteInfo(e, { count: strip.count, binned, of: e.of || {} }),
             meta: strip.unknown ? '' : WORDS.countText(strip),
             ariaName: WORDS.optionName(e.text, strip),
             marked: strip.checked > 0,
@@ -140,12 +142,14 @@ export function createPaletteMenu(select, { mode = 'inline', name = 'palette-pic
     if (!host) element.className = 'az-palette-menu';
     const prefix = label || select.getAttribute('aria-label') || WORDS.label;
     const colours = select._paletteColours || (select._paletteModel && select._paletteModel.of && select._paletteModel.of.colours) || [];
-    const items = itemsOf(select._paletteEntries || [], colours);
+    const binned = () => !!(select._paletteModel && select._paletteModel.binned);
+    const items = itemsOf(select._paletteEntries || [], colours, binned());
     const picker = createStripPicker({
-        el: element, items, value: select.value, mode, select, name, label: WORDS.label, footer: WORDS.legend,
+        el: element, items, value: select.value, mode, select, name, label: WORDS.label, footer: WORDS.legend, footerLink: { text: WORDS.guide, href: GUIDE.colours },
+        groupInfo: { [WORDS.mapsHeading]: paletteGroupInfo(WORDS.mapsHeading) },
         id: buttonId || (select.id ? `${select.id}-button` : ''),
         paint: paintItem, onPreview, onCommit, onCancel,
-        describe: (item) => (item ? { text: item.name, name: `${prefix}: ${item.ariaName}`, title: item.title || '' } : { text: '', name: prefix, title: '' })
+        describe: (item) => (item ? { text: item.name, name: `${prefix}: ${item.ariaName}`, title: '', info: item.info } : { text: '', name: prefix, title: '', info: null })
     });
     picker.root.dataset.palettePicker = select.id || (select.classList[select.classList.length - 1] || '');
     if (!host) element.append(select);
@@ -176,7 +180,7 @@ export function createPaletteMenu(select, { mode = 'inline', name = 'palette-pic
         /** The select's options changed (ui/palette-select.js): list them again. `colours`: what Dataset or Grouping colors draw. */
         sync(entries, value, colours) {
             busy = true;
-            try { picker.setItems(itemsOf(entries, colours || []), value); } finally { busy = false; }
+            try { picker.setItems(itemsOf(entries, colours || [], binned()), value); } finally { busy = false; }
         }
     };
     return { element, picker };

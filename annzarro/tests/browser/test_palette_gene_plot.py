@@ -206,12 +206,12 @@ def test_dataset_colors_stays_offered_after_default_colors_in_a_cell_plot(server
 
 
 def test_the_default_strip_explains_its_smaller_blocks(server):
-    """The last blocks of the default's strip, smaller and after a gap, are generated colors; the tooltip says so."""
+    """The last blocks of the default's strip, smaller and after a gap, are generated colors; the flyout says so (its text is the button's description, read out by a screen reader)."""
     cfg = {"x": {"type": "varm", "key": "X_pca", "column": "0"}, "y": {"type": "varm", "key": "X_pca", "column": "1"},
            "color": {"type": "var", "key": "plain", "column": ""}}
 
     def check(page, _mode):
         _state(page, GENE, large=False)
-        title = page.evaluate("(pid) => [...document.getElementById(`category-palette-${pid}`).options].find((o) => o.textContent === 'Default colors').title", GENE)
-        assert "smaller blocks" in title and "generated" in title, title
+        said = page.evaluate("(pid) => { const b = document.getElementById(`category-palette-button-${pid}`); return b.getAttribute('aria-label') + ' | ' + document.getElementById(b.getAttribute('aria-describedby')).textContent; }", GENE)
+        assert "Default colors" in said and "smaller blocks" in said and "generated" in said, said
     _run(server, GENE, cfg, check)

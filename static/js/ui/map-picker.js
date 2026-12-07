@@ -10,6 +10,8 @@
 import { createStripPicker, typeAheadIndex } from './strip-picker.js';
 import { scaleStops, scaleGradient, scaleDirection, SEQUENTIAL_LOW_END, DIVERGING_SCALES, scaleOptionLabel } from '../utils/color-scales.js';
 import { VOCABULARY } from '../utils/vocabulary.js';
+import { mapInfo, GUIDE } from '../utils/colour-info.js';
+import { Config } from '../config.js';
 
 const { mapPicker: WORDS, values: VALUES } = VOCABULARY;
 
@@ -67,16 +69,17 @@ export function createMapPicker({ el, maps, value, reversed = false, mode = 'pop
     // In the order given (the select keeps it); the list shows Sequential, Diverging, Other
     const groups = groupMaps(maps);
     const items = maps.map((m) => ({
-        value: m, name: m, group: (groups.find((g) => g.maps.includes(m)) || {}).label, optionLabel: scaleOptionLabel(m), data: { map: m }
+        value: m, name: m, group: (groups.find((g) => g.maps.includes(m)) || {}).label, optionLabel: scaleOptionLabel(m), data: { map: m },
+        info: mapInfo(m, { startsWith: Config.DEFAULTS.COLOR_SCALE })
     }));
     const picker = createStripPicker({
-        el, items, value, mode, select, id, name, label: WORDS.label, groupOrder: groups.map((g) => g.label), onPreview, onCommit, onCancel, onResize,
+        el, items, value, mode, select, id, name, label: WORDS.label, footerLink: { text: VOCABULARY.palette.guide, href: GUIDE.colours }, groupOrder: groups.map((g) => g.label), onPreview, onCommit, onCancel, onResize,
         paint: (span, item) => paintStrip(span, item.value, flipped),
         meta: (item) => scaleDirection(item.value, flipped),
         describe: (item) => {
             const m = item ? item.value : value;
             const t = mapTexts(m, flipped);
-            return { text: m, name: t.name, title: t.title };
+            return { text: m, name: t.name, title: t.title, info: mapInfo(m, { reversed: flipped, startsWith: Config.DEFAULTS.COLOR_SCALE }) };
         }
     });
     return {
@@ -87,6 +90,7 @@ export function createMapPicker({ el, maps, value, reversed = false, mode = 'pop
             picker.set({ value: next });
         },
         value: picker.value,
+        describedBy: picker.describedBy,
         open: picker.open,
         close: picker.close,
         isOpen: picker.isOpen,
