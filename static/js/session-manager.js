@@ -1236,6 +1236,12 @@ const SessionManager = (function() {
         }
     }
     ledger.onChange(_scheduleSettle);
+    // A page that goes while it is quiet (nothing drawing or restoring, no draw out of memory) did finish: its marker goes with it,
+    // so a reload inside the settle window reopens the view. One that goes mid-draw keeps it: that is what a reload after a
+    // frozen draw reads (deadMarker).
+    window.addEventListener('pagehide', () => {
+        if (_marker && _hold === 0 && drawsInFlight() === 0 && !outOfMemoryPanels().length) { _marker = null; _writeMarker(); }
+    });
 
     /**
      * The user leaves for one of the app's own pages (admin, account) on purpose:
