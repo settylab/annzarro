@@ -3,7 +3,7 @@
  * Both ask the view history (app/view-history.js) to step; neither is ever disabled for a load, only dimmed when there is no entry to step to.
  * The tooltip names the step ("Undo: close Cell Plot 2"); after a step lands the status line says what was done.
  */
-import { stepKey, stepTitle } from '../utils/view-steps.js';
+import { keepsKey, stepKey, stepTitle } from '../utils/view-steps.js';
 
 /**
  * @param {{history: {status: Function, step: Function, subscribe: Function}}} options
@@ -51,6 +51,13 @@ export function createUndoControls({ history }) {
             event.preventDefault();
             take(step === 'undo' ? -1 : 1);
         }, true);
+        // the desktop app's Edit > Undo and Redo ask the page first (annzarro/desktop/electron/dataset-open.js editStep): taken here unless the
+        // focus is in a text field or a dialog, whose undo is the menu's own
+        document.addEventListener('annzarro:edit-step', (event) => {
+            if (keepsKey(document.activeElement) || !['undo', 'redo'].includes(event.detail)) return;
+            event.preventDefault();
+            take(event.detail === 'undo' ? -1 : 1);
+        });
         history.subscribe(({ said } = {}) => {
             repaintSoon();
             if (said && live) live.textContent = said;

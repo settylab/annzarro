@@ -154,6 +154,30 @@ function createDatasetOpener(deps) {
         }
     }
 
+    /**
+     * Ask the page to take Edit > Undo or Redo for the view (the cancelable DOM event 'annzarro:edit-step', detail 'undo' or 'redo');
+     * when it does not (the focus is in a text field or a dialog, or the page has no view history), the text undo or redo of the
+     * focused field is done instead, as the standard Edit menu did.
+     */
+    async function editStep(which) {
+        const win = getWindow();
+        if (!win || win.isDestroyed()) return false;
+        let took = false;
+        try {
+            took = await win.webContents.executeJavaScript(`(() => {
+                const e = new CustomEvent('annzarro:edit-step', { detail: ${JSON.stringify(which)}, cancelable: true });
+                document.dispatchEvent(e);
+                return e.defaultPrevented;
+            })()`);
+        } catch (err) {
+            took = false;
+        }
+        if (!took) {
+            if (which === 'undo') win.webContents.undo(); else win.webContents.redo();
+        }
+        return took;
+    }
+
     /** Say something to the user: a toast in the page if it has window.annzarro.notify, else a message box. */
     async function tell(message) {
         const win = getWindow();
@@ -256,6 +280,8 @@ function createDatasetOpener(deps) {
         'open-recent': (item) => open(item.path),
         'clear-recent': () => clearRecents(),
         refresh: () => refreshDataset(),
+        'edit-undo': () => editStep('undo'),
+        'edit-redo': () => editStep('redo'),
     };
 
     /** Descriptors from the logic become Electron menu items. */
@@ -276,8 +302,10 @@ function createDatasetOpener(deps) {
 
     function buildMenu() {
         const template = logic.menuTemplate({ platform, recents });
-        const file = template.find((i) => i.label === 'File');
-        file.submenu = toElectron(file.submenu);
+        for (const label of ['File', 'Edit']) {
+            const menu = template.find((i) => i.label === label);
+            menu.submenu = toElectron(menu.submenu);
+        }
         Menu.setApplicationMenu(Menu.buildFromTemplate(template));
         if (onMenuBuilt) onMenuBuilt();
     }

@@ -9,7 +9,7 @@ with the release after it. Older releases are listed on
 ## Unreleased
 
 ### Added
-- **Undo and Redo buttons for the whole view**, left of Focused Gene. They take back and bring back the last change to the view (a panel opened, closed or moved, a setting, the cells shown, the focused gene or cell, a dataset or link opened), say which one in their tooltip ("Undo: close Cell Plot 2"), and work while a dataset or a link is still loading: the load stops and the view you had is back. Pressing the keys quickly takes several steps at once.
+- **Undo and Redo buttons for the whole view**, left of Focused Gene. They take back and bring back the last change to the view (a panel opened, closed or moved, a setting, the cells shown, the focused gene or cell, a dataset or link opened), say which one in their tooltip ("Undo: close Cell Plot 2"), and work while a dataset or a link is still loading: the load stops and the view you had is back. Pressing the keys quickly takes several steps at once. In the desktop app, which had no way to step the view history at all, **Edit > Undo** and **Edit > Redo** do the same (they still undo the text in a text field or a dialog).
 
 ### Changed
 - **Ctrl+Z (Cmd+Z on a Mac) now undoes the last change to the view wherever you are**, and Ctrl+Shift+Z or Ctrl+Y (Shift+Cmd+Z) redoes it, except in a text field or an open dialog, which keep their own. A panel's own Undo is its Undo button: Ctrl+Z no longer undoes one panel's settings while the focus is in it.

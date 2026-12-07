@@ -218,6 +218,26 @@ function fileMenuItems({ platform, recents }) {
 }
 
 /**
+ * The Edit menu. Undo and Redo ask the page first: the view's own Undo and Redo take them outside text fields and dialogs
+ * (static/js/app/undo-controls.js), and what it does not take is the text undo of the field (the main process's webContents.undo).
+ * The rest is the standard Edit menu.
+ */
+function editMenuItems({ platform }) {
+    const mac = platform === 'darwin';
+    return [
+        { id: 'edit-undo', label: 'Undo', accelerator: 'CmdOrCtrl+Z', action: 'edit-undo' },
+        { id: 'edit-redo', label: 'Redo', accelerator: mac ? 'Shift+Cmd+Z' : 'Ctrl+Y', action: 'edit-redo' },
+        { type: 'separator' },
+        { role: 'cut' },
+        { role: 'copy' },
+        { role: 'paste' },
+        ...(mac ? [{ role: 'pasteAndMatchStyle' }] : []),
+        { role: 'delete' },
+        { role: 'selectAll' },
+    ];
+}
+
+/**
  * The application menu: the platform's standard menus around our File menu.
  * The in-app updates add their items to the app menu (macOS) or Help
  * (elsewhere) after this (updates.js installMenu).
@@ -232,7 +252,7 @@ function menuTemplate({ platform, recents }) {
     return [
         ...(mac ? [{ role: 'appMenu' }] : []),
         { label: 'File', submenu: file },
-        { role: 'editMenu' },
+        { label: 'Edit', submenu: editMenuItems({ platform }) },
         { role: 'viewMenu' },
         { role: 'windowMenu' },
         { role: 'help', submenu: [] },
@@ -273,6 +293,7 @@ module.exports = {
     argvPaths,
     createOpenQueue,
     fileMenuItems,
+    editMenuItems,
     menuTemplate,
     dialogOptions,
 };

@@ -48,6 +48,11 @@ function inDialog(el) {
     return !!(el && typeof el.closest === 'function' && el.closest('.modal.show, dialog[open]'));
 }
 
+/** Whether `el` keeps the key (and the Edit menu's Undo and Redo) for itself: a text field, or anything inside an open dialog. */
+export function keepsKey(el) {
+    return takesText(el) || inDialog(el);
+}
+
 /**
  * What a key does to the view: 'undo', 'redo', or null (the event is left alone). Undo is Cmd or Ctrl+Z, Redo Shift+Cmd or Ctrl+Z
  * and, off macOS, Ctrl+Y. Not while the key repeats or an input method composes, in a text field (its own undo), or in a dialog.
@@ -64,10 +69,7 @@ export function stepKey(event, { mac, active = null }) {
     if (key === 'z' && mod) step = event.shiftKey ? 'redo' : 'undo';
     else if (key === 'y' && event.ctrlKey && !event.metaKey && !event.shiftKey && !mac) step = 'redo';
     if (!step) return null;
-    for (const el of [event.target, active]) {
-        if (takesText(el) || inDialog(el)) return null;
-    }
-    return step;
+    return keepsKey(event.target) || keepsKey(active) ? null : step;
 }
 
 /**

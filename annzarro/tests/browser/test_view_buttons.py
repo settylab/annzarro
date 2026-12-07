@@ -194,3 +194,23 @@ def test_the_buttons_are_hidden_below_768_pixels(server, browser):
     assert not page.is_visible("#view-undo")
     assert errors == [], errors
 
+
+
+EDIT_STEP = """(which) => { const e = new CustomEvent('annzarro:edit-step', { detail: which, cancelable: true }); document.dispatchEvent(e); return e.defaultPrevented; }"""
+
+
+def test_the_desktop_edit_menu_event_is_taken_outside_text_fields_only(server, browser):
+    root, data = server
+    page, errors = _open(browser, root, data)
+    _close(page, "cell-plot-A", 1)
+    # in a text field the event is not taken: the menu does the field's own undo
+    page.focus("#focused-gene")
+    assert page.evaluate(EDIT_STEP, "undo") is False
+    expect_stays(lambda: page.evaluate(AZ_IDX) == 1, "a text field keeps the menu's Undo", page=page, seconds=1)
+    page.evaluate("() => document.activeElement.blur()")
+    assert page.evaluate(EDIT_STEP, "undo") is True
+    page.wait_for_function(TILE_COUNT, arg=6, timeout=60_000)
+    assert page.evaluate(EDIT_STEP, "redo") is True
+    page.wait_for_function(TILE_COUNT, arg=5, timeout=60_000)
+    assert page.evaluate(EDIT_STEP, "sideways") is False
+    assert errors == [], errors

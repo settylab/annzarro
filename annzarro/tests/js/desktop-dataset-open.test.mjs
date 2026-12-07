@@ -178,10 +178,26 @@ test('Open Recent lists the paths, says when there are none, and clears', () => 
 
 test('the menu keeps the standard menus and the platform\'s app menu', () => {
     const roles = (platform) => logic.menuTemplate({ platform, recents: [] }).map((i) => i.role || i.label);
-    assert.deepEqual(roles('darwin'), ['appMenu', 'File', 'editMenu', 'viewMenu', 'windowMenu', 'help']);
-    assert.deepEqual(roles('win32'), ['File', 'editMenu', 'viewMenu', 'windowMenu', 'help']);
+    assert.deepEqual(roles('darwin'), ['appMenu', 'File', 'Edit', 'viewMenu', 'windowMenu', 'help']);
+    assert.deepEqual(roles('win32'), ['File', 'Edit', 'viewMenu', 'windowMenu', 'help']);
     assert.equal(fileMenu('darwin').at(-1).role, 'close');
     assert.equal(fileMenu('win32').at(-1).role, 'quit');
+});
+
+test('the Edit menu: Undo and Redo ask the page, the rest is the standard Edit menu', () => {
+    const edit = (platform) => logic.menuTemplate({ platform, recents: [] }).find((i) => i.label === 'Edit').submenu;
+    for (const platform of ['darwin', 'win32', 'linux']) {
+        const items = edit(platform);
+        const [undo, redo] = items;
+        assert.deepEqual([undo.label, undo.accelerator, undo.action], ['Undo', 'CmdOrCtrl+Z', 'edit-undo'], platform);
+        assert.deepEqual([redo.label, redo.action], ['Redo', 'edit-redo'], platform);
+        assert.equal(redo.accelerator, platform === 'darwin' ? 'Shift+Cmd+Z' : 'Ctrl+Y', platform);
+        assert.equal(items[2].type, 'separator');
+        const roles = items.slice(3).map((i) => i.role);
+        assert.deepEqual(roles, platform === 'darwin'
+            ? ['cut', 'copy', 'paste', 'pasteAndMatchStyle', 'delete', 'selectAll']
+            : ['cut', 'copy', 'paste', 'delete', 'selectAll'], platform);
+    }
 });
 
 test('dialogs: macOS shows one for a file or a folder, elsewhere never both', () => {
