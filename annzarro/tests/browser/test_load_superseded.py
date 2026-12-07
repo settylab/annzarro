@@ -86,14 +86,19 @@ def test_back_during_a_switch_stops_the_older_load_and_shows_the_entry(server):
             row.first.wait_for(timeout=30000)
             row.first.locator(".dsb-name").click()
             page.wait_for_function("() => window.annzarro.getDataset().status === 'opening'", timeout=30000)
+            # the switch has its own entry from the click (0.8.4, D5: a load's entry exists when it starts; commit 84250685): Back from it
+            # returns to the view before the switch, the one with the panel left open. Pressed before the entry exists it would skip a step.
+            page.wait_for_function("() => (history.state && history.state.azIdx) === 2", timeout=30000)
             page.evaluate("() => history.back()")
             page.wait_for_function("() => window.annzarro.getDataset().status === 'open' "
                                    "&& window.annzarro.getDataset().path.endsWith('fixture_small.zarr')", timeout=90000)
-            page.wait_for_function("() => document.querySelectorAll('.js-plotly-plot').length >= 2", timeout=90000)
-            # time for a stray panel or error after Back, were one going to; the link's panels must be exactly those
+            page.wait_for_function("() => document.querySelectorAll('.js-plotly-plot').length >= 1", timeout=90000)
+            # time for a stray panel, a late open of the other dataset or an error after Back, were one going to
             page.wait_for_timeout(4000)
-            assert sorted(page.evaluate(OPEN_TILES)) == sorted(ids)
+            assert page.evaluate(OPEN_TILES) == ["cell-plot-A"]
             assert page.evaluate("() => window.annzarro.getDataset().path").endswith("fixture_small.zarr")
+            assert page.evaluate("() => (history.state && history.state.azIdx)") == 1
+            assert "other_small" not in page.evaluate("() => location.search + document.getElementById('dataset-button').textContent")
             assert errors == []
         finally:
             page.unroute_all(behavior="ignoreErrors")
