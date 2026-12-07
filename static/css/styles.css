@@ -170,6 +170,11 @@ body {
 .global-controls .focus-col .btn-group.me-1 {
     margin-right: 0.125rem !important;
 }
+/* Static header text is not selectable: a try to drag the window by it must not select it (the desktop app drags by the header). */
+.app-header .focus-col > label {
+    -webkit-user-select: none;
+    user-select: none;
+}
 .global-controls #focused-gene,
 .global-controls #focused-cell {
     padding-left: 0.375rem;
