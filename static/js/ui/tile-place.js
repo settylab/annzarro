@@ -41,12 +41,12 @@ function makeSplit(direction) {
     };
     const first = pane();
     const second = pane();
-    const handle = splitHandle(direction, first, second);
+    const handle = splitHandle(direction);
     container.append(first, handle, second);
     return { container, first, second, handle };
 }
 
-function splitHandle(direction, first, second) {
+function splitHandle(direction) {
     const handle = document.createElement('div');
     handle.className = `split-handle ${direction === 'vertical' ? 'horizontal' : 'vertical'}`;
     handle.dataset.isSplitHandle = 'true';
@@ -66,7 +66,7 @@ function swapSiblings(split, tilePane, targetPane, side) {
         split.className = `split-container split-${direction}`;
         split.style.flexDirection = direction === 'vertical' ? 'column' : 'row';
     }
-    const handle = splitHandle(direction, first, second);
+    const handle = splitHandle(direction);
     oldHandle.remove();
     moveNode(first, split, split.firstElementChild);
     split.insertBefore(handle, second);
