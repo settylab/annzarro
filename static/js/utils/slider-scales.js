@@ -82,6 +82,90 @@ export function roundSig(v, digits = 2) {
   return Number(v.toPrecision(digits));
 }
 
+/** Decimals of the finest step a track value is rounded to: a ten-thousandth of the span, as a power of ten. */
+const SPAN_STEPS = 10000;
+/** The most decimals a track value keeps. */
+const MAX_DECIMALS = 12;
+
+/**
+ * Decimals (may be negative: tens, hundreds) a value on `scale` keeps, or null when neither rule applies: the finer of
+ * three significant digits (the old rule) and a ten-thousandth of the track's span rounded down to a power of ten.
+ * Never coarser than 3 significant digits; finer exactly where 3 digits cannot follow the track.
+ */
+export function trackDecimals(scale, v) {
+  const sig = Number.isFinite(v) && v !== 0 ? 2 - Math.floor(Math.log10(Math.abs(v))) : null;
+  const span = scale ? scale.max - scale.min : NaN;
+  const fine = span > 0 && Number.isFinite(span) ? -Math.floor(Math.log10(span / SPAN_STEPS)) : null;
+  if (sig === null && fine === null) return null;
+  return Math.min(MAX_DECIMALS, Math.max(sig ?? -Infinity, fine ?? -Infinity));
+}
+
+const roundTo = (v, d) => (d >= 0 ? Number(v.toFixed(d)) : Math.round(v / 10 ** -d) * 10 ** -d) || 0;   // || 0: no -0
+
+/**
+ * Decimals of track value `t` on `scale`: the smallest d from trackDecimals up (cap MAX_DECIMALS) at which the rounded value
+ * differs from both neighbouring steps' rounded values and stays inside [min, max]. So every step shows and stores a different
+ * number, the ends get more digits exactly where the ease puts the precision, and the middle keeps the span rule. A step that
+ * shares its value with a neighbour (a tie stretch) has nothing to tell apart and keeps the span rule.
+ */
+function stepDecimals(scale, t, raw) {
+  const base = trackDecimals(scale, raw);
+  if (base === null || !(scale.max > scale.min)) return base;
+  const neighbour = (k) => (k < 0 || k > SLIDER_STEPS ? null : valueAt(scale, k));
+  const lo = neighbour(t - 1), hi = neighbour(t + 1);
+  const shown = (v, k, d) => (k <= 0 ? scale.min : k >= SLIDER_STEPS ? scale.max : roundTo(v, d));
+  for (let d = base; d < MAX_DECIMALS; d++) {
+    const r = roundTo(raw, d);
+    if (r < scale.min || r > scale.max) continue;
+    if (lo !== null && lo !== raw && shown(lo, t - 1, d) === r) continue;
+    if (hi !== null && hi !== raw && shown(hi, t + 1, d) === r) continue;
+    return d;
+  }
+  return MAX_DECIMALS;
+}
+
+/** The decimals a value shown at (or typed near) `scale`'s step nearest to it keeps, or null when no rule applies. */
+function decimalsFor(scale, v) {
+  if (!scale || typeof scale.toPos !== 'function' || !Number.isFinite(scale.min) || !Number.isFinite(scale.max)) return trackDecimals(scale, v);
+  const t = Math.min(SLIDER_STEPS, Math.max(0, Math.round(scale.toPos(v, 'low') * SLIDER_STEPS)));
+  return stepDecimals(scale, t, valueAt(scale, t));
+}
+
+/**
+ * `v` as read off `scale` at the step nearest to it: rounded to that step's decimals (stepDecimals) and clamped to the scale's ends,
+ * which are exact (the data's own minimum and maximum, never a number a hair outside). Falls back to 3 significant digits with no
+ * usable scale.
+ */
+export function roundOnTrack(scale, v) {
+  if (!Number.isFinite(v)) return v;
+  if (scale && Number.isFinite(scale.min) && Number.isFinite(scale.max)) {
+    if (v <= scale.min) return scale.min;
+    if (v >= scale.max) return scale.max;
+  }
+  const d = decimalsFor(scale, v);
+  if (d === null) return roundSig(v, 3);
+  const r = roundTo(v, d);
+  return scale && Number.isFinite(scale.min) ? Math.min(scale.max, Math.max(scale.min, r)) : r;
+}
+
+/** The value of track value `t` (0..SLIDER_STEPS) on `scale`, as the slider commits it. */
+export function valueOnTrack(scale, t) {
+  return roundOnTrack(scale, valueAt(scale, t));
+}
+
+/** Whether a thumb at track value `t` already stands for the stored value `v` (a redraw then leaves it where the user put it). */
+export function thumbHolds(scale, t, v) {
+  return !!scale && Number.isFinite(v) && Number.isFinite(Number(t)) && valueOnTrack(scale, t) === v;
+}
+
+/** The text of a value shown beside `scale` (typed, restored or automatic): rounded as roundOnTrack, never clamped. */
+export function formatOnTrack(scale, v) {
+  const n = Number(v);
+  if (!Number.isFinite(n)) return '';
+  const d = decimalsFor(scale, n);
+  return String(d === null ? roundSig(n, 3) : roundTo(n, d));
+}
+
 /** The 0..SLIDER_STEPS track value showing `v` on `scale`. */
 export function trackValue(scale, v, side) {
   return Math.round(scale.toPos(v, side) * SLIDER_STEPS);
@@ -125,7 +209,12 @@ export function sortedSample(values, maxSample = QUANTILE_SAMPLE, transform = nu
     const v = read(i);
     if (v - v === 0) out.push(v);
   }
-  return Float64Array.from(out).sort();
+  const sorted = Float64Array.from(out).sort();
+  if (stride === 1 || sorted.length < 3) return sorted;
+  // the exact ends were added to the stride sample: an end that is also on the stride must not appear twice
+  const from = sorted[0] === sorted[1] ? 1 : 0;
+  const to = sorted[sorted.length - 1] === sorted[sorted.length - 2] ? sorted.length - 1 : sorted.length;
+  return from === 0 && to === sorted.length ? sorted : sorted.subarray(from, to);
 }
 
 /** Largest share of the track one repeated value may hold. */
@@ -168,8 +257,42 @@ export function capTies(q, share = TIE_SHARE) {
 }
 
 /**
+ * Track position -> quantile position: the share of values one step passes is a triangle over the track,
+ * 0 at both ends and 2 in the middle, so the ends are shallow and the median stays at the middle.
+ */
+export const END_EASE = Object.freeze({
+  fromPos: (t) => { t = clamp01(t); return t <= 0.5 ? 2 * t * t : 1 - 2 * (1 - t) * (1 - t); },
+  toPos: (u) => { u = clamp01(u); return u <= 0.5 ? Math.sqrt(u / 2) : 1 - Math.sqrt((1 - u) / 2); }
+});
+
+/**
+ * `q` (sorted, tie-capped) with a run of equal values touching either end cut to at most `share` of the track under
+ * `ease`: `floor(ease.fromPos(share) * (q.length - 1))` copies, at least one. Interior runs are not touched.
+ * Under END_EASE a run at an end holds a far larger part of the track than the same run in the middle.
+ */
+export function capEndTies(q, ease, share = TIE_SHARE) {
+  const m = q.length;
+  if (m < 3 || q[0] === q[m - 1]) return q;
+  const keep = Math.max(1, Math.floor(ease.fromPos(share) * (m - 1)));
+  let lo = 1, hi = 1;
+  while (lo < m && q[lo] === q[0]) lo++;
+  while (hi < m && q[m - 1 - hi] === q[m - 1]) hi++;
+  if (lo <= keep && hi <= keep) return q;
+  const out = [];
+  for (let i = 0; i < m; i++) {
+    if (i >= keep && i < lo) continue;                    // surplus copies of the low-end run
+    if (i < m - keep && i >= m - hi) continue;            // surplus copies of the high-end run
+    out.push(q[i]);
+  }
+  return Float64Array.from(out);
+}
+
+/**
  * A quantile scale over the values: position p is the p-quantile, linear
  * between neighbouring sorted values. Returns null when no value is finite.
+ *
+ * The track position is first eased (`ease`, END_EASE by default): the track is finer towards both ends.
+ * `ease: null` is the even percentile track of 0.3.0 to 0.8.4.
  *
  * Tied values (e.g. the zeros of a sparse gene) hold a stretch of the
  * track, at most TIE_SHARE of it (capTies). `toPos(v, 'low')` puts the thumb at the stretch's left end and
@@ -177,15 +300,16 @@ export function capTies(q, share = TIE_SHARE) {
  * sits at the left of the track and a max thumb at the maximum at the right.
  * `constant` is true when every value is the same.
  */
-export function quantileScale(values, { maxSample = QUANTILE_SAMPLE, transform = null } = {}) {
-  const q = capTies(sortedSample(values, maxSample, transform));
+export function quantileScale(values, { maxSample = QUANTILE_SAMPLE, transform = null, ease = END_EASE } = {}) {
+  let q = capTies(sortedSample(values, maxSample, transform));
+  if (ease) q = capEndTies(q, ease);
   const m = q.length;
   if (m === 0) return null;
   const last = m - 1;
   return {
     min: q[0], max: q[last], constant: q[0] === q[last], size: m,
     fromPos(p) {
-      p = clamp01(p);
+      p = ease ? ease.fromPos(p) : clamp01(p);
       if (last === 0) return q[0];
       const h = p * last, i = Math.floor(h);
       if (i >= last) return q[last];
@@ -193,21 +317,25 @@ export function quantileScale(values, { maxSample = QUANTILE_SAMPLE, transform =
       return f === 0 || q[i] === q[i + 1] ? q[i] : q[i] + f * (q[i + 1] - q[i]);
     },
     toPos(v, side = 'low') {
-      if (last === 0) return side === 'high' ? 1 : 0;
-      if (!(v >= q[0])) return 0;
-      if (v > q[last]) return 1;
-      // first index with q[i] >= v
-      let a = 0, b = last;
-      while (a < b) { const c = (a + b) >> 1; if (q[c] < v) a = c + 1; else b = c; }
-      if (q[a] === v) {
-        if (side !== 'high') return a / last;
-        let e = a + 1, f = m;            // first index with q[i] > v
-        while (e < f) { const c = (e + f) >> 1; if (q[c] > v) f = c; else e = c + 1; }
-        return (e - 1) / last;
-      }
-      return (a - 1 + (v - q[a - 1]) / (q[a] - q[a - 1])) / last;
+      const u = rawToPos(v, side);
+      return ease ? ease.toPos(u) : u;
     }
   };
+  function rawToPos(v, side) {
+    if (last === 0) return side === 'high' ? 1 : 0;
+    if (!(v >= q[0])) return 0;
+    if (v > q[last]) return 1;
+    // first index with q[i] >= v
+    let a = 0, b = last;
+    while (a < b) { const c = (a + b) >> 1; if (q[c] < v) a = c + 1; else b = c; }
+    if (q[a] === v) {
+      if (side !== 'high') return a / last;
+      let e = a + 1, f = m;            // first index with q[i] > v
+      while (e < f) { const c = (e + f) >> 1; if (q[c] > v) f = c; else e = c + 1; }
+      return (e - 1) / last;
+    }
+    return (a - 1 + (v - q[a - 1]) / (q[a] - q[a - 1])) / last;
+  }
 }
 
 /**

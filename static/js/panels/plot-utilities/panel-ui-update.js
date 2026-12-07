@@ -2,7 +2,9 @@ import { DataManager } from '../../data-manager.js';
 import * as $ from '../../utils/jquery-helpers.js';
 import { updatePlotElements } from './plot-update.js';
 import { formatRangeValue, colorBoundToData, lockedColorRange } from '../../utils/array-stats.js';
-import { SLIDER_STEPS, pointSizeScale, opacityScale, quantileScale, mirroredScale, trackValue, valueAt } from '../../utils/slider-scales.js';
+import { SLIDER_STEPS, pointSizeScale, opacityScale, quantileScale, mirroredScale, trackValue, thumbHolds } from '../../utils/slider-scales.js';
+import { colorBoundText } from './color-bound.js';
+export { colorBoundText, sliderScale, colorSliderValue } from './color-bound.js';
 import { layerKeys, keyExistsInStructure, sortColumnNames } from '../../utils/structure-keys.js';
 import { noteDatasetLayers } from '../../utils/score-source.js';
 import { refreshHoverGroups } from './hover-columns.js';
@@ -1124,23 +1126,14 @@ export function colorSliderScales(values, centered) {
   return abs && { min: mirroredScale(abs), max: abs };
 }
 
-/**
- * A colour bound as the Min/Max boxes show it: in data units, also under a
- * log colour scale, where settings hold log10 (array-stats.js).
- */
-export function colorBoundText(settings, v) {
-  return formatRangeValue(colorBoundToData(v, !!(settings.color && settings.color.log)));
-}
-
-/** The colour value a min/max slider shows (its scale, else its raw value). */
-export function colorSliderValue(slider) {
-  const scale = jQuery(slider).data('scale');
-  return scale ? valueAt(scale, slider.value) : parseFloat(slider.value);
-}
+/** Whether the user's focus is on this slider's thumb. */
+const isBeingMoved = ($slider) => !!$slider[0] && document.activeElement === $slider[0];
 
 /** Put a colour min/max thumb on `value`; outside the data it pins to an end. */
 export function showColorBound($slider, value, side) {
   const scale = $slider.data('scale');
+  // a redraw leaves the thumb where the user put it when it already stands for this value; a typed or loaded value places it
+  if (scale && thumbHolds(scale, $slider.val(), value)) return;
   $slider.val(scale ? trackValue(scale, value, side) : value);
 }
 
@@ -1159,11 +1152,12 @@ function showColorRange($container, id, scales, settings) {
     $colorMaxSlider.data('scale', scales.max);
     $colorMinSlider.attr({ min: 0, max: SLIDER_STEPS, step: 1 }).prop('disabled', !!scales.max.constant);
     $colorMaxSlider.attr({ min: 0, max: SLIDER_STEPS, step: 1 }).prop('disabled', !!scales.max.constant);
-    showColorBound($colorMinSlider, settings.colorMin, 'low');
-    showColorBound($colorMaxSlider, settings.colorMax, 'high');
+    // a thumb the user is moving stays where it is: the redraw of an earlier step must not take it back
+    if (!isBeingMoved($colorMinSlider)) showColorBound($colorMinSlider, settings.colorMin, 'low');
+    if (!isBeingMoved($colorMaxSlider)) showColorBound($colorMaxSlider, settings.colorMax, 'high');
   }
-  if ($colorMinInput.length) $colorMinInput.val(colorBoundText(settings, settings.colorMin));
-  if ($colorMaxInput.length) $colorMaxInput.val(colorBoundText(settings, settings.colorMax));
+  if ($colorMinInput.length) $colorMinInput.val(colorBoundText(settings, settings.colorMin, scales.min));
+  if ($colorMaxInput.length) $colorMaxInput.val(colorBoundText(settings, settings.colorMax, scales.max));
 }
 
 /**
