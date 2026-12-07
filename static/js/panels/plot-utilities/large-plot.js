@@ -80,7 +80,7 @@ import { unsPaletteTag, UNS_PALETTE_TAG } from '../../utils/uns-palette.js';
 import { categoricalColours } from '../../utils/categorical-colours.js';
 import { notePaletteSource } from '../../ui/palette-select.js';
 import { GROUP_COLOURS, LEGEND_NAMES, grouped, groupOf, groupLegendName, categoryCount, colourGroupKey } from '../../utils/categories.js';
-import { abortError, abortOf, check, commitOrStop, isAbort, newController } from '../../utils/load-scope.js';
+import { abortError, abortOf, check, commitOrStop, isAbort, newController, nextTask } from '../../utils/load-scope.js';
 
 /** Points above which a Cell Plot uses this mode (Config, server ui.defaults.large_plot_points). */
 export function largePlotPoints() {
@@ -918,7 +918,7 @@ async function _drawLargePlot(plotContainer, settings, data, container, id, sign
     window.__annzarroLargeDrawsHeld = (window.__annzarroLargeDrawsHeld || 0) + 1;
     await window.__annzarroHoldLargeDraw;
   }
-  check(signal);
+  await nextTask(signal);      // F8: one task turn, so edits queued meanwhile replace this draw before it releases the old plot (checks the signal)
   if (DataManager.getDatasetGeneration() !== generation) {
     throw abortError('Plot data is from a previous dataset');
   }

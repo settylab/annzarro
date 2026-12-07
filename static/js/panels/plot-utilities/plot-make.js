@@ -41,7 +41,7 @@ import { releasePlot } from '../../utils/release-plot.js';
 import { clearLarge3dLookTags, aboveTranslucencyCap, opacityTip, large3dOpacity } from '../../utils/large-3d-look.js';
 import { legendUirevision } from '../../utils/legend-entries.js';
 import { legendOptionsIntoLayout, legendTitleFontSize } from '../../utils/legend-options.js';
-import { abortError, cancelLoads, check, commit as commitWrite, commitOrStop, isAbort } from '../../utils/load-scope.js';
+import { abortError, cancelLoads, check, commit as commitWrite, commitOrStop, isAbort, nextTask } from '../../utils/load-scope.js';
 import { takeAt } from '../../utils/take-at.js';
 import {
   drawCheck, reserve, commit, cancel, refusalText, refusalPanel, crashedDrawing, takeOverride, markIfRisky, unmark, hoverLabelsCheck,
@@ -1319,7 +1319,7 @@ export async function loadDataAndCreatePlot(container, plotContainer, settings, 
       const superseded = () => commitWrite(signal, () => data.generation !== generation) !== false;
       const hoverExtra = await loadHoverColumns(settings, isGenePlot ? 'genes' : 'cells', plotContainer, signal);
       commitOrStop(signal, () => { data.hoverExtra = hoverExtra; });
-      await createPlot(container, plotContainer, settings, data, id, isFirstLoad);
+      await nextTask(signal); await createPlot(container, plotContainer, settings, data, id, isFirstLoad);   // F8: a task turn first, so queued edits replace this draw
       drawn = true;
       commitWrite(signal, () => { plotContainer.__azDrawnDataset = DataManager.getCurrentDataset(); });
       if (superseded()) return;

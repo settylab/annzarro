@@ -435,6 +435,30 @@ def test_a_failed_sibling_still_leaves_the_first_setting_drawn(session):
     assert not run.errors, run.errors
 
 
+def test_cached_edits_collapse(session):
+    """F8: five changes of one control in one burst, every series already loaded and nothing held, make at most two data
+    draws: each draw waits one task turn, so the edits queued behind the first replace it before it draws. Nothing is
+    requested (P3) and the plot ends on the last setting (P5)."""
+    run = Settle(session, (A,))
+    page = run.page
+    column = f'.tile[data-tile-id="{A}"] .axis-column-select[data-axis="x"]'
+    page.evaluate("() => window.__az.mark('T')")
+    page.evaluate("""(sel) => {
+        const el = document.querySelector(sel);
+        const set = (v) => () => { el.value = v; el.dispatchEvent(new Event('change', { bubbles: true })); };
+        for (const [i, v] of ['0', '1', '0', '1'].entries()) setTimeout(set(v), 0);
+        set('1')();
+    }""", column)
+    R.idle(page)
+    trace = R.Trace.of(page)
+    after = trace.after("T")
+    assert not after.urls("req"), f"P3: the series are all loaded, yet a request was made: {after.urls('req')}"
+    draws = after.draws(A)
+    assert len(draws) <= 2, f"F8: five cached edits drew {len(draws)} times: {draws}"
+    R.check_plot(page, run.data, FIRST, A, "umap1", "umap1", "cell_type")
+    assert not run.errors, run.errors
+
+
 def test_dataset_switch_ends_the_old_datasets_loads(session):
     """F4: a panel's load on the dataset being left is stopped as soon as the new dataset's structure is in, before the
     new dataset's panels are told (its subset reply is kept back until then)."""

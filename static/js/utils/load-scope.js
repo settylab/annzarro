@@ -104,14 +104,13 @@ export function sleep(ms, signal = null) {
 }
 
 /**
- * One macrotask turn: lets queued input events run. `scheduler.yield()` where it exists, else a MessageChannel post,
- * else setTimeout(0). Never requestAnimationFrame and never a bare setTimeout in the browser (both are throttled in
- * background tabs). With a signal: checks it after the turn (throws abortOf).
+ * One macrotask turn: lets queued input events and due timers run. A MessageChannel post, else setTimeout(0) (Node).
+ * Not `scheduler.yield()` (its continuation runs before the timers already due, so edits scheduled by a timer do not get in:
+ * measured), not requestAnimationFrame and not a bare setTimeout in the browser (both are throttled in background tabs).
+ * With a signal: checks it after the turn (throws abortOf).
  */
 export async function nextTask(signal = null) {
-    if (typeof scheduler !== 'undefined' && scheduler && typeof scheduler.yield === 'function') {
-        await scheduler.yield();
-    } else if (typeof MessageChannel !== 'undefined') {
+    if (typeof MessageChannel !== 'undefined') {
         await new Promise((resolve) => {
             const channel = new MessageChannel();
             channel.port1.onmessage = () => { channel.port1.close(); resolve(); };
