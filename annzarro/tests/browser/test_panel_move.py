@@ -325,8 +325,10 @@ def test_the_preview_morphs_between_zones_and_jumps_with_reduced_motion(server, 
                 if (p.isConnected) requestAnimationFrame(tick); }; tick(); }""")
         page.mouse.move(*at(page, B, "bottom"))         # one step: one zone change, nothing in between to cross
         wait_zone(page, "beside:cell-plot-B:bottom")
-        page.wait_for_function("() => { const s = window.__samples; const a = s[s.length - 1], b = s[s.length - 3] || a;"
-                               " return s.length > 4 && a.every((v, i) => Math.abs(v - b[i]) < 0.5); }")
+        # the rectangle has arrived: over the bottom half of B, inset 4 px (the zone name changes at once, the rectangle follows)
+        b = tile_box(page, B)
+        want = [b["x"] + 4, b["y"] + b["height"] / 2 + 4, b["width"] - 8, b["height"] / 2 - 8]
+        page.wait_for_function("(want) => { const s = window.__samples; const a = s[s.length - 1]; return a.every((v, i) => Math.abs(v - want[i]) <= 3); }", arg=want)
         samples = page.evaluate("() => window.__samples")
         page.keyboard.press("Escape")
         return samples
