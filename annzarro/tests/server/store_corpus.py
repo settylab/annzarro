@@ -177,18 +177,22 @@ def _std_obs_columns(nested_categories=False, old_categorical=False):
     return cols
 
 
+def _scalar(group, name, value, kind):
+    """A 0-d array (anndata's string and numeric scalars), under either zarr major."""
+    if zc.ZARR_V3:
+        a = group.create_array(name, shape=(), dtype=str if isinstance(value, str) else "int64")
+        a[()] = value
+    else:
+        a = group.create_dataset(name, data=np.asarray(value))
+    return _enc(a, kind, "0.2.0")
+
+
 def _write_uns(root):
     uns = _enc(root.create_group("uns"), "dict", "0.1.0")
-    title = uns.create_array("title", shape=(), dtype=str)
-    title[()] = "hello"
-    _enc(title, "string", "0.2.0")
+    _scalar(uns, "title", "hello", "string")
     run = _enc(uns.create_group("run"), "dict", "0.1.0")
-    n = run.create_array("n", shape=(), dtype="int64")
-    n[()] = 7
-    _enc(n, "numeric-scalar", "0.2.0")
-    when = run.create_array("when", shape=(), dtype=str)
-    when[()] = "2026-10-02"
-    _enc(when, "string", "0.2.0")
+    _scalar(run, "n", 7, "numeric-scalar")
+    _scalar(run, "when", "2026-10-02", "string")
     _arr(uns, "vec", np.array([1.0, 2.0, 3.0]))
     _strings(uns, "names", ["a", "b"])
     _enc(uns.create_group("empty"), "dict", "0.1.0")
@@ -222,7 +226,7 @@ def _write_zarr(path, fmt, layout, *, obs_index="_index", index_member="_index",
 BUILDERS: Dict[str, Callable[[str], Corpus]] = {}
 
 
-def corpus(name: str, note: str, kind: str = "zarr", needs_zarr3: bool = False):
+def corpus(name: str, note: str, kind: str = "zarr", needs_zarr3: bool = False, zarr2_skip: str = ""):
     def register(fn):
         def build(base_dir: str) -> Corpus:
             ext = "zarr" if kind == "zarr" else "h5ad"
@@ -230,7 +234,8 @@ def corpus(name: str, note: str, kind: str = "zarr", needs_zarr3: bool = False):
             shutil.rmtree(path, ignore_errors=True)
             content, refusal = fn(path)
             return Corpus(name, path, kind, content, note, refusal or {})
-        build.needs_zarr3 = needs_zarr3
+        build.needs_zarr3 = needs_zarr3 or bool(zarr2_skip)
+        build.zarr2_skip = zarr2_skip or "zarr 3 only: zarr 2 cannot write this layout"
         build.note = note
         build.kind = kind
         BUILDERS[name] = build
@@ -261,7 +266,7 @@ def _z3_unconsolidated(path):
     return _content(), None
 
 
-@corpus("z3_sharded", "zarr 3 with sharded arrays (anndata 0.13 writes shards)", needs_zarr3=True)
+@corpus("z3_sharded", "zarr 3 with sharded arrays (anndata 0.13 writes shards); zarr 2 cannot write it", needs_zarr3=True)
 def _z3_sharded(path):
     root = zc.open_group(path, mode="w", zarr_format=3)
     _enc(root, "anndata", "0.1.0")
@@ -358,7 +363,8 @@ def _nested_obs(path):
     return content, None
 
 
-@corpus("stale_consolidated", "arrays rewritten in place after consolidation: the listing no longer matches (e78ac31d)")
+@corpus("stale_consolidated", "arrays rewritten in place after consolidation: the listing no longer matches (e78ac31d)",
+        zarr2_skip="zarr 2 reads each array from its own metadata, so a stale consolidated listing is never read")
 def _stale_consolidated(path):
     _write_zarr(path, 2, "csr")
     # a gene-score column rewritten with another length, as write_elem does; .zmetadata keeps the old shape

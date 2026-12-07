@@ -71,7 +71,7 @@ def built(base, name):
     if name not in _built:
         build = sc.BUILDERS[name]
         if build.needs_zarr3 and not zarr_compat.ZARR_V3:
-            pytest.skip("needs zarr 3")
+            pytest.skip(build.zarr2_skip)
         _built[name] = build(base)
     return _built[name]
 
