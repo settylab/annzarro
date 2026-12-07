@@ -28,6 +28,7 @@
  * measurement plan replaces them (see the docs, Browser memory).
  */
 import { getSource } from './source-registry.js';
+import { abortOf } from './load-scope.js';
 
 /** GB here are 10^9 bytes, as in the benchmark notes and Chrome's jsHeapSizeLimit (4,395,630,592 = 4.40 GB). */
 export const GB = 1e9;
@@ -843,11 +844,29 @@ export class DrawTurns {
      * Wait for the turn. Resolves to a ticket; pass it to release() once the
      * draw is done (drawn, refused, failed or aborted).
      * @param {*} [label] - what the ticket is for (a panel id), kept on it
+     * @param {AbortSignal|null} [signal] - a load that is abandoned while it waits leaves the queue and rejects
+     *   with abortOf(signal); an aborted signal never queues. A ticket already granted is not touched by it: its
+     *   holder releases it.
      */
-    take(label = null) {
+    take(label = null, signal = null) {
+        if (signal && signal.aborted) return Promise.reject(abortOf(signal));
         const ticket = { n: ++this._seq, label };
-        return new Promise(resolve => {
-            this._queue.push({ ticket, grant: () => resolve(ticket) });
+        return new Promise((resolve, reject) => {
+            let onAbort = null;
+            const entry = {
+                ticket,
+                grant: () => { if (onAbort) signal.removeEventListener('abort', onAbort); resolve(ticket); }
+            };
+            if (signal) {
+                onAbort = () => {
+                    const at = this._queue.indexOf(entry);
+                    if (at < 0) return;           // granted already
+                    this._queue.splice(at, 1);
+                    reject(abortOf(signal));
+                };
+                signal.addEventListener('abort', onAbort, { once: true });
+            }
+            this._queue.push(entry);
             this._next();
         });
     }

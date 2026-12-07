@@ -1008,7 +1008,7 @@ export async function loadDataAndCreatePlot(container, plotContainer, settings, 
     }
 
     // Will it fit next to the other panels? (utils/memory-guard-ui.js)
-    const token = await memoryGate(plotContainer, settings, id, isGenePlot, nPoints);
+    const token = await memoryGate(plotContainer, settings, id, isGenePlot, nPoints, signal);
     if (token === null) return;
     reserved = token;
 
@@ -1542,7 +1542,7 @@ function refuseAboveThreeD(plotContainer, container, settings, nCells) {
   }
 }
 
-async function memoryGate(plotContainer, settings, id, isGenePlot, n) {
+async function memoryGate(plotContainer, settings, id, isGenePlot, n, signal = null) {
   const unit = isGenePlot ? 'genes' : 'cells';
   const large = !isGenePlot && drawPath(settings, n).large;
   plotContainer.__azNormalHeld = null;       // set below when the memory guard holds a normal plot back (amendment 2, 3.2)
@@ -1559,7 +1559,7 @@ async function memoryGate(plotContainer, settings, id, isGenePlot, n) {
     pixels: Math.round((plotContainer.clientWidth || 0) * (plotContainer.clientHeight || 0) * (window.devicePixelRatio || 1) ** 2),
     livePlot: !!(plotContainer._fullLayout && Array.isArray(plotContainer.data) && plotContainer.data.length)
   };
-  let ticket = await takeTurn(id, p);
+  let ticket = await takeTurn(id, p, signal);
   // closed while it waited
   if (!plotContainer.isConnected) { releaseTurn(ticket); return null; }
   p.livePlot = !!(plotContainer._fullLayout && Array.isArray(plotContainer.data) && plotContainer.data.length);
@@ -1585,7 +1585,7 @@ async function memoryGate(plotContainer, settings, id, isGenePlot, n) {
       plotContainer.__azNormalWhy = result.why || 'does not fit';
       releaseTurn(ticket);
       Object.assign(p, { large: true, normal: false, translucent: translucent3d(settings, false, n, true) });
-      ticket = await takeTurn(id, p);
+      ticket = await takeTurn(id, p, signal);
       result = asLarge;
     }
   }

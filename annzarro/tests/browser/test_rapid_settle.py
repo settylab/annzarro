@@ -384,10 +384,6 @@ def test_change_before_first_draw(early_session):
 def test_shared_axis_survives(early_session):
     """A moves its x away and back while B's first load of the same address is held: the shared request is made once and
     never aborted (the join rule)."""
-    if early_session[6] != "regular":
-        # a load of a large plot takes its turn at the memory guard (memoryGate): with another plot's first load held, a
-        # change of this one does not start until that one's turn is over, so no request is made to join or to abort
-        pytest.skip("the memory guard's turn order holds a large plot's new load back")
     def steps(run):
         run.change(A, "x", "pca0")
         run.change(A, "x", "umap0")
@@ -395,7 +391,13 @@ def test_shared_axis_survives(early_session):
     run = early(early_session, (A, B), steps, final)
     # draws are the scenarios' subject (P4); here the subject is the shared request
     trace = run.settle_check(walk=False, p4=False)
-    assert any("X_pca" in u for u in trace.urls("req")), "the change was never acted on (no request for the other axis)"
+    if early_session[6] == "regular":
+        assert any("X_pca" in u for u in trace.urls("req")), "the change was never acted on (no request for the other axis)"
+    else:
+        # a load of a large plot takes its turn at the memory guard (memoryGate), so with another plot's first load held a change
+        # of this one waits; the loads it superseded there leave the queue (the draw turn takes the load's signal) and never ask
+        # for the other axis: only the final view's requests are made, once each
+        assert not any("X_pca" in u for u in trace.urls("req")), "a load superseded while it waited for its turn made a request"
     req = trace.requests()
     aborted = {req[i] for i in trace.ended("abort")}
     need = R.Needs(run.direct_trace)
