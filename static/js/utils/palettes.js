@@ -56,6 +56,13 @@ export const PALETTES = Object.freeze({
 // export-unused-ok: the Node test (palettes.test.mjs) holds it
 export const DEFAULT_PALETTE = DEFAULT_COLOURS;
 
+/**
+ * The stock discrete palettes (panels/plot-utilities/colors.js) whose first colours meet the colour-blind bar, and how many: the menu
+ * underlines them as it does the registry's `checkedCount`. A unit test holds it exactly (every palette that passes is here, none that fails).
+ */
+// export-unused-ok: the Node test (palettes.test.mjs) holds it
+export const STOCK_CHECKED = Object.freeze({ DutchField: 9 });
+
 /** True for an id of a palette registered here ('default' included). */
 export function isCategoricalPalette(id) {
     return typeof id === 'string' && Object.prototype.hasOwnProperty.call(PALETTES, id);
@@ -296,7 +303,7 @@ export function paletteStrip(entry, { colours = [], stock = null, sample = null 
     if (entry.kind === 'dataset' || entry.kind === 'grouping') return of(colours);
     if (entry.kind === 'stock') {
         const own = stock && stock(entry.value);
-        return own ? of(own) : { ...none, sampled: true };
+        return own ? of(own, STOCK_CHECKED[entry.value] || 0) : { ...none, sampled: true };
     }
     if (entry.kind === 'sampled') {
         if (!sample) return { ...none, sampled: true };

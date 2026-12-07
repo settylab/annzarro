@@ -10,7 +10,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 const P = await import('../../../static/js/utils/palettes.js');
-const { generateDiscreteColors, groupColours } = await import('../../../static/js/panels/plot-utilities/colors.js');
+const C = await import('../../../static/js/panels/plot-utilities/colors.js');
+const { generateDiscreteColors, groupColours } = C;
 const { setColours } = await import('../../../static/js/utils/set-colours.js');
 const CLASSIC = JSON.parse(readFileSync(new URL('./fixtures/classic-group-colours.json', import.meta.url), 'utf8'));
 
@@ -74,6 +75,20 @@ test('classic equals the former default for n = 1, 10, 20, 21, 64, 84', () => {
         assert.deepEqual(groupColours(Number(n), 'classic'), colours, `groupColours ${n}`);
     }
 });
+
+test('a stock palette is underlined as checked exactly when all its colours meet the bar (DutchField)', () => {
+    const stock = generateStock();
+    for (const [name, colours] of Object.entries(stock)) {
+        const passes = minimum(colours, 'protan') >= P.CHECKED_MIN_DISTANCE && minimum(colours, 'deutan') >= P.CHECKED_MIN_DISTANCE;
+        assert.equal(P.STOCK_CHECKED[name] || 0, passes ? colours.length : 0, `${name}: protan ${minimum(colours, 'protan').toFixed(1)}, deutan ${minimum(colours, 'deutan').toFixed(1)}`);
+    }
+    for (const name of Object.keys(P.STOCK_CHECKED)) assert.ok(stock[name], `${name} is no stock palette`);
+});
+
+function generateStock() {
+    const { discreteColours, listAvailableColormaps } = C;
+    return Object.fromEntries(listAvailableColormaps()['Discrete Palettes'].map((n) => [n, discreteColours(n)]));
+}
 
 // --- continuation ----------------------------------------------------------------------------------------------------------
 

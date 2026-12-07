@@ -145,6 +145,10 @@ test('a stock discrete palette shows its own colors; a map with no length has no
         assert.deepEqual([s.sampled, s.blocks.length, s.count], [true, 0, 0], id);
     }
     assert.equal(paletteStrip(entryOf(entries, 'future')).unknown, true);
+    // DutchField passes the red-green bar in every color: its strip is underlined all along, as a Tol set's is
+    const dutch = paletteStrip({ value: 'DutchField', kind: 'stock' }, { stock: () => ['#e60049', '#0bb4ff', '#50e991', '#e6d800', '#9b19f5', '#ffa300', '#dc0ab4', '#b3d4ff', '#00bfa0'] });
+    assert.deepEqual([dutch.count, dutch.checked], [9, 9]);
+    assert.equal(paletteStrip({ value: 'Set1', kind: 'stock' }, { stock: () => ['#e41a1c', '#377eb8'] }).checked, 0);
     assert.equal(paletteStrip(entryOf(entries, 'Set1')).sampled, true);     // no colors known for it: drawn as a map, not as nothing
 });
 
