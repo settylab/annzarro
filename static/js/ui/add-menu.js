@@ -14,7 +14,6 @@ import { createPopover } from './popover.js';
 /**
  * @param {Object} opts
  * @param {Object} opts.D - the DOM builder (`el`, `clear`)
- * @param {string} opts.id - unique element ids of the menu
  * @param {string} opts.label - the button's words ("Add factor ▾")
  * @param {string} [opts.className] - more classes for the button (a test or a style finds it by them)
  * @param {() => Array<{value: string, label: string, source?: string}>} opts.entries - the entries, read each time the menu opens
@@ -22,7 +21,7 @@ import { createPopover } from './popover.js';
  * @returns {{element: HTMLElement, button: HTMLButtonElement, menu: HTMLElement, close: () => void, paint: () => void,
  *   isOpen: () => boolean, destroy: () => void, setDisabled: (disabled: boolean, title?: string) => void}}
  */
-export function createAddMenu({ D, id, label, className = '', entries, onPick }) {
+export function createAddMenu({ D, label, className = '', entries, onPick }) {
     const { el } = D;
     let content = null;      // the surface's body while the menu is open
 
