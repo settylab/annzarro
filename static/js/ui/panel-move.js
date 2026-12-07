@@ -17,7 +17,8 @@ import { zoneAt, allZones, nextZone, describeZone } from '../utils/drop-zones.js
 import { placeTile, arrangementKey } from '../utils/layout-tree.js';
 import { installPanelTarget } from '../utils/panel-target.js';
 import { createDropPreview, announce } from './drop-preview.js';
-import { describeLayout, placeTileInDom } from './tile-place.js';
+import { describeLayout, placeTileInDom, useLayoutManager } from './tile-place.js';
+import { installTileMoreMenu } from './tile-more-menu.js';
 
 const MOUSE_THRESHOLD = 6;      // px before a press on the grip is a drag
 const TOUCH_THRESHOLD = 10;
@@ -30,25 +31,16 @@ const ARROWS = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDow
 const tileOf = (el) => (el && el.closest ? el.closest('.tile:not(.tile-selector)') : null);
 const titleOf = (tile) => { const t = tile.querySelector('.tile-title'); return (t && t.value) || tile.dataset.tileId; };
 
-let installed = null;
-
-/**
- * Put a panel at a place now, if that changes anything (the drag, the click and the keys end in this; so can a tool).
- * @param {string} id - panel id
- * @param {{beside: string, side: string}|{replace: number[]}|{row: number}} place - see utils/layout-tree.js
- * @returns {boolean} whether the panel moved
- */
-export function movePanel(id, place) {
-    return installed ? installed.move(id, place) : false;
-}
-
 /**
  * @param {Object} deps
  * @param {HTMLElement} deps.container - the tile container (the scroller)
+ * @param {Object} deps.layoutManager - LayoutManager (splits, rows, handles)
  * @param {function(string): boolean} deps.reveal - scroll a panel into view and pulse it (PanelManager.revealPanel)
  * @returns {{move: function(string, Object): boolean, cancel: function(): void, active: function(): boolean}}
  */
-export function installPanelMove({ container, reveal }) {
+export function installPanelMove({ container, reveal, layoutManager }) {
+    useLayoutManager(layoutManager);
+    installTileMoreMenu();
     const targetTile = installPanelTarget();
     let press = null;        // a press on the grip or the header that may become a drag: {tile, grip, x, y, id, threshold}
     let mode = null;         // the move on screen
@@ -167,7 +159,7 @@ export function installPanelMove({ container, reveal }) {
     function frame(now) {
         if (!mode) return;
         const m = mode;
-        if (!m.tile.isConnected) { cancel('Move cancelled: the panel is gone.'); return; }
+        if (!container.contains(m.tile)) { cancel('Move cancelled: the panel is gone.'); return; }
         const dt = Math.min(64, now - m.last) / 1000;
         m.last = now;
         let changed = false;
@@ -375,6 +367,5 @@ export function installPanelMove({ container, reveal }) {
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && mode) cancel(); });
     container.addEventListener('scroll', () => { if (mode && mode.how !== 'key' && mode.point) evaluate(); }, { passive: true });
 
-    installed = { move, cancel: () => cancel(), active: () => !!mode };
-    return installed;
+    return { move, cancel: () => cancel(), active: () => !!mode };
 }

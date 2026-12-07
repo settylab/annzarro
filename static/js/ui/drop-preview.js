@@ -18,7 +18,7 @@ let _live = null;
  * @param {string} text
  */
 export function announce(text) {
-    if (!_live || !_live.isConnected) {
+    if (!_live || !document.body.contains(_live)) {
         _live = document.createElement('div');
         _live.className = 'visually-hidden az-move-status';
         _live.setAttribute('role', 'status');

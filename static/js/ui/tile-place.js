@@ -11,7 +11,12 @@
  * the sibling takes the room, and a row left with no panel but choosers goes. The result is the arrangement
  * utils/layout-tree.js placeTile computes; tests hold the two together.
  */
-import { LayoutManager } from '../layout-manager.js';
+
+// The layout manager is handed in (installPanelMove): a ui module does not import a root module.
+let LayoutManager = null;
+
+/** Give this module the layout manager it builds splits and rows with. */
+export function useLayoutManager(manager) { LayoutManager = manager; }
 import * as LayoutMotion from '../utils/layout-motion.js';
 
 const HANDLE = '.split-handle[data-panel-handle="true"]';
@@ -64,13 +69,13 @@ function snapshot(node) {
 
 function restore({ scrolls, focus }) {
     for (const [el, top, left] of scrolls) { el.scrollTop = top; el.scrollLeft = left; }
-    if (focus && focus.isConnected && document.activeElement !== focus) focus.focus({ preventScroll: true });
+    if (focus && document.contains(focus) && document.activeElement !== focus) focus.focus({ preventScroll: true });
 }
 
 /** Move a node to a parent before a reference node (null: at the end), keeping what a removal would lose. */
 function moveNode(node, parent, ref = null) {
     if (node === ref || (node.parentElement === parent && node.nextSibling === ref)) return;
-    if (typeof parent.moveBefore === 'function' && node.isConnected && parent.isConnected) {
+    if (typeof parent.moveBefore === 'function') {
         try { parent.moveBefore(node, ref); return; } catch { /* not movable here: insert it */ }
     }
     const saved = snapshot(node);
@@ -180,7 +185,7 @@ export function placeTileInDom(container, tile, place, layout) {
         moveNode(second, split.second);
     } else if (place.replace !== undefined) {
         const chooser = ((layout && layout.choosers) || []).find((c) => c.path.join('.') === place.replace.join('.'));
-        if (!chooser || !chooser.el.isConnected) return false;
+        if (!chooser || !container.contains(chooser.el)) return false;
         moveNode(tile, chooser.el.parentElement, chooser.el);
         chooser.el.remove();
     } else if (place.row !== undefined) {
@@ -194,9 +199,9 @@ export function placeTileInDom(container, tile, place, layout) {
 
     // the old place closes: its row when the tile was alone in it, else its pane (the sibling takes the room)
     if (alone) removeRow(oldWrapper);
-    else if (from.isConnected && from.classList.contains('split-pane') && !from.children.length) collapsePane(from);
+    else if (container.contains(from) && from.classList.contains('split-pane') && !from.children.length) collapsePane(from);
     // a row left with choosers only goes too
-    if (oldWrapper.isConnected && !oldWrapper.querySelector('.tile')) removeRow(oldWrapper);
+    if (container.contains(oldWrapper) && !oldWrapper.querySelector('.tile')) removeRow(oldWrapper);
 
     tile.style.width = '100%';
     if (tile.closest('.split-pane')) tile.dataset.isInSplitPane = 'true';
