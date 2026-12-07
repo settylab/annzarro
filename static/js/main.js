@@ -992,6 +992,7 @@ const App = (function() {
      * (a cheap undo); the changes of one action replace it (url-history.js).
      * @private
      */
+    // >>> view-history: everything between the markers moves to app/view-history.js; add its state here and nowhere else
     const URL_SYNC_DELAY_MS = 400;
     const URL_SYNC_MAX_MS = 3000;
     let _urlSyncTimer = null;
@@ -1417,6 +1418,7 @@ const App = (function() {
             DataManager.setTaxonomyId(to.taxonomyId, { source: to.taxonomySource === 'inferred' ? 'inferred' : 'explicit' });
         }
     }
+    // <<< view-history
 
     /**
      * Load a dataset, then restore a view on it: focus constants, then the
