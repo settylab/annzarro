@@ -146,24 +146,6 @@ const GenePlotPanel = (function() {
         }
         
         /**
-         * Handle dataset loaded event
-         * @param {string} datasetPath - The path to the loaded dataset
-         */
-        async function onDatasetLoaded(datasetPath) {
-            try {
-                await prepareControls(datasetPath);
-                
-                // Load data and create plot
-                await refreshPlot();
-                
-                _isFirstLoad = false;
-                console.log(`Dataset ${datasetPath} loaded successfully for panel ${_id}`);
-            } catch (error) {
-                _showLoadError(error);
-            }
-        }
-        
-        /**
          * Fill the controls from the dataset's structure (what the first draw does not need)
          * @param {string} datasetPath - The path to the loaded dataset
          */
