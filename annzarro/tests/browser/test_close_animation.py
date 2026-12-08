@@ -1,8 +1,8 @@
 """A panel that grows or moves into the room a closed panel leaves eases there; it does not jump.
 
 Cases: the left and the right panel of a row of two, the left, the middle and the right of a row of three, and the top and the
-bottom of a stack beside a panel. After the click the page is sampled on every animation frame (position and size of every panel)
-until it has changed and then stood still for a while. A survivor whose left or top changed, or whose width or height grew, passes
+bottom of a stack beside a panel. After the click the motion is read through the Web Animations API: every animation of the document is paused and set to 0, 50 and 100 % of
+its own time (no frame counting, so a loaded machine cannot starve it), and the box of each panel is read at each point. A survivor whose left or top changed, or whose width or height grew, passes
 through intermediate values on that axis (the box is eased from where it was); with prefers-reduced-motion it goes there at once.
 Two paths: with view transitions the browser morphs a picture of each panel from its old box to its new one (the frames are the
 boxes of the transition groups, ::view-transition-group(az-<id>)); where there are none (the test removes them), the page eases the
@@ -94,6 +94,30 @@ RECORD_VT = """(ids) => { window.__rec = []; window.__over = false; let seen = f
     if ((seen && gone >= 5) || performance.now() - t0 > 4000) window.__over = true; else requestAnimationFrame(tick);
   }; tick(); }"""
 
+# Deterministic sampling: not frames of a 180 ms window (a loaded machine gives few), but the animations themselves, paused and set to
+# 0, 50 and 100 % of their own time. After the click: wait until the motion exists (the ::view-transition-* animations on the view
+# transition path, the CSS transitions of the live panels on the fallback), pause every animation of the document, and read each
+# panel's box at each point: the box of its transition group on the view transition path, the live box on the fallback.
+SEEK = """async ([ids, vt]) => {
+  const boxes = () => { const f = {}; for (const id of ids) {
+    if (vt) { const cs = getComputedStyle(document.documentElement, '::view-transition-group(az-' + id + ')');
+      if (cs.width && cs.width.endsWith('px')) { const m = new DOMMatrix(cs.transform); f[id] = [m.m41, m.m42, parseFloat(cs.width), parseFloat(cs.height)]; } }
+    else { const t = document.querySelector(`.tile[data-tile-id='${id}']`); if (t) { const r = t.getBoundingClientRect(); f[id] = [r.left, r.top, r.width, r.height]; } } } return f; };
+  const mine = () => document.getAnimations().filter(a => vt ? (a.effect && a.effect.pseudoElement) : a.transitionProperty);
+  const t0 = performance.now();
+  while (!mine().length) { if (performance.now() - t0 > 5000) throw new Error('no animation started'); await new Promise(r => requestAnimationFrame(r)); }
+  const anims = mine();
+  for (const a of anims) a.pause();
+  const out = {};
+  for (const f of [0, 0.5, 1]) {
+    for (const a of anims) { const end = a.effect.getComputedTiming().endTime; a.currentTime = f * end; }
+    out[f] = boxes();
+  }
+  for (const a of anims) a.finish();
+  return out;
+}"""
+
+
 CASES = {
     "left of two": (split("horizontal", [tile(A), tile(B)]), A),
     "right of two": (split("horizontal", [tile(A), tile(B)]), B),
@@ -153,16 +177,52 @@ def must_ease(frames, pid, axis):
     return abs(end - start) > 2 and (axis in ("left", "top") or end > start)
 
 
+def seek_close(browser, server, row, closing, path):
+    """Close a panel and read the motion at 0, 50 and 100 %: (ids, the boxes before, {fraction: boxes}, the boxes after)."""
+    ids = ids_of(row)
+    ctx = browser.new_context(viewport={"width": 1500, "height": 1200})
+    if path == "fallback":
+        ctx.add_init_script("delete Document.prototype.startViewTransition;")
+    page = ctx.new_page()
+    errors = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    try:
+        page.goto(link(server, row, ids))
+        for pid in ids:
+            page.wait_for_selector(f".tile[data-tile-id='{pid}'] .js-plotly-plot", timeout=60_000)
+        page.wait_for_function("(ids) => ids.every(id => { const g = document.querySelector(`.tile[data-tile-id='${id}'] .js-plotly-plot`);"
+                               " return g && g._fullLayout && !document.querySelector(`.tile[data-tile-id='${id}'][aria-busy]`); })", arg=ids)
+        old = page.evaluate(LIVE)
+        page.locator(f".tile[data-tile-id='{closing}'] .tile-close").click()
+        samples = page.evaluate(SEEK, [ids, path == "view-transition"])
+        page.wait_for_function(CLEAN, polling="raf", timeout=15_000)
+        new = page.evaluate(LIVE)
+        assert not errors, errors
+        return ids, old, {float(k): v for k, v in samples.items()}, new
+    finally:
+        ctx.close()
+
+
+def check_seek(old, samples, new, survivors, label=""):
+    """The end equals the new box, the start the old one and the 50 % sample lies strictly between on every axis that moves or grows."""
+    for pid in survivors:
+        for k, axis in enumerate(AXES):
+            a, z, mid = old[pid][k], new[pid][k], samples[0.5][pid][k]
+            assert abs(samples[1.0][pid][k] - z) <= 2, (label, pid, axis, "end", samples[1.0][pid], new[pid])
+            # a box that only gets smaller is clipped by its row, which has no earlier rectangle to show: not asserted at the start
+            if abs(z - a) > 2 and (axis in ("left", "top") or z > a):
+                assert abs(samples[0.0][pid][k] - a) <= 2, (label, pid, axis, "start", samples[0.0][pid], old[pid])
+                assert min(a, z) + 0.5 < mid < max(a, z) - 0.5, (label, pid, axis, a, mid, z)
+
+
 @pytest.mark.parametrize("path", ["view-transition", "fallback"])
 @pytest.mark.parametrize("name", list(CASES))
 def test_a_survivor_eases_into_the_room_of_a_closed_panel(server, browser, name, path):
     row, closing = CASES[name]
-    ids, frames = close_and_sample(browser, server, row, closing, reduced=False, path=path)
+    ids, old, samples, new = seek_close(browser, server, row, closing, path)
     survivors = [i for i in ids if i != closing]
-    asked = [(i, axis) for i in survivors for axis in AXES if must_ease(frames, i, axis)]
-    assert asked, "something moved or grew"
-    for pid, axis in asked:
-        assert len(between(frames, pid, axis)) >= 3, (name, pid, axis, frames[0][pid], frames[-1][pid])
+    assert any(must_ease([old, new], i, axis) for i in survivors for axis in AXES), "something moved or grew"
+    check_seek(old, samples, new, survivors, name)
 
 
 @pytest.mark.parametrize("name", ["left of two", "middle of three", "top of a stack"])
@@ -247,17 +307,13 @@ def test_closing_an_add_new_panel_chooser_eases_its_neighbour_like_closing_a_pan
         page.wait_for_function(CLEAN, polling="raf")
         ids = [A, B, C]
         old = page.evaluate(LIVE)
-        page.evaluate(RECORD_VT, ids) if path == "view-transition" else page.evaluate(RECORD)
         page.locator(".split-pane > .tile-selector [id^='close-selection']").click()
-        page.wait_for_function("() => window.__over", polling="raf", timeout=15_000)
-        frames = page.evaluate("() => window.__rec")
-        if path == "view-transition":
-            frames = [old] + frames + [page.evaluate(LIVE)]
+        samples = {float(k): v for k, v in page.evaluate(SEEK, [ids, path == "view-transition"]).items()}
+        page.wait_for_function(CLEAN, polling="raf", timeout=15_000)
+        new = page.evaluate(LIVE)
         assert not errors, errors
-        grown = [pid for pid in ids for axis in AXES if must_ease(frames, pid, axis)]
-        assert grown, "a neighbour took the room"
-        for pid, axis in [(i, a) for i in ids for a in AXES if must_ease(frames, i, a)]:
-            assert len(between(frames, pid, axis)) >= 2, (pid, axis, frames[0][pid], frames[-1][pid])
+        assert any(must_ease([old, new], i, axis) for i in ids for axis in AXES), "a neighbour took the room"
+        check_seek(old, samples, new, ids, "chooser")
     finally:
         ctx.close()
 
