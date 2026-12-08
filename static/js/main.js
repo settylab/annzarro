@@ -96,6 +96,7 @@ import { refusedNameText, overwriteTargets, savedSetNamed } from './utils/panel-
 import { panelIconStrip } from './ui/panel-entry.js';
 import { armSetPanels, disarmSetPanels } from './ui/set-panels.js';
 import { ownNavigation } from './utils/own-navigation.js';
+import './utils/webgl-blocked.js';
 import {
     loadSessionStylesFrom, replaceSessionStyles, saveSessionStylesTo, viewStyleChange, styleSummary, isStyleOnly
 } from './utils/session-style.js';
