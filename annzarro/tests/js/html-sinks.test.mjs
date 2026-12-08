@@ -26,7 +26,7 @@ const ALLOW = {
   "main.js :: autosaveTimeInfo": "constant markup and Date strings",
   "main.js :: panelPreview": "built above from escapeHtml(session.name)",
   "main.js :: footerButtons": "constant markup",
-  "main.js :: generateShortcutTableRows()": "the app's own shortcut table",
+  "app/shortcut-help.js :: SHELL": "constant markup, no values",
   "panelset-load-ui.js :: icon": "a Font Awesome class from this file's constants",
   "panelset-load-ui.js :: MODE_ICONS.current": "a constant",
   "panelset-load-ui.js :: MODE_ICONS.add": "a constant",

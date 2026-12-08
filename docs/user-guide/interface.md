@@ -367,6 +367,10 @@ shortcut says **Ctrl**, use **Cmd** on a Mac.
 | **W** | Close the panel under the mouse |
 | **Shift+W** | Open the close menu of the panel under the mouse: **Close** (kept under Current panels) or **Close and delete** |
 | **C** | Copy the hover label and the plot's view over a point, or the view alone elsewhere on a plot ({ref}`more <hover-copy>`); otherwise nothing |
+| **Ctrl+C** | Copy the plot under the mouse as a PNG image with the panel's Export settings ({ref}`more <plot-options-export>`); the **C** key copies the hover label and the view, **Ctrl+C** copies the picture. Selected text, a text box and dialogs keep the browser's own copy; **Cmd+C** on a Mac |
+| **Ctrl+V** | Paste a cell or gene name to focus it, a link to a dataset to open it, or a copied view onto the plot under the mouse ({ref}`more <paste-to-focus>`); not in a text box or a dialog. **F1** shows which names the site's rules accept now, and whether they accept what **C** copies; **Cmd+V** on a Mac |
+| **Up** and **Down**, in a number box beside a slider | One step of the slider; **Shift+Up**, **Shift+Down**, **Page Up** and **Page Down** ten steps |
+| **Enter**, **Space**, **F4** or a letter, on a long drop-down | Open its searchable list |
 | **F1** | List the keyboard shortcuts |
 | **Escape** | Close the open dialog |
 | **Alt+D**, in the dataset browser | Switch the search of descriptions on or off |

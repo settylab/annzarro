@@ -36,3 +36,12 @@ export function plotCopyOf(tile) {
   const id = tile && tile.dataset ? tile.dataset.tileId : null;
   return id == null ? null : (_copies.get(String(id)) || null);
 }
+
+/** Whether the keys are Mac's (⌘ rather than Ctrl). */
+const onMac = () => /Mac|iPod|iPhone|iPad/.test(navigator.platform);
+
+/** The tooltip and the aria-keyshortcuts of the Copy button, which say the key. */
+export function copyKeyHint() {
+  const mac = onMac();
+  return { title: `Copy the plot as an image (${mac ? '⌘C' : 'Ctrl+C'} with the pointer over the plot)`, keys: mac ? 'Meta+C' : 'Control+C' };
+}

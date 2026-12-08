@@ -72,6 +72,28 @@ export function stepKey(event, { mac, active = null }) {
     return keepsKey(event.target) || keepsKey(active) ? null : step;
 }
 
+/** Whether `el` is inside an open menu or list: a place of its own, whose Copy is not the plot's. */
+function inMenu(el) {
+    return !!(el && typeof el.closest === 'function' && el.closest('[role="menu"], [role="listbox"], .name-picker-menu, .dropdown-menu.show'));
+}
+
+/**
+ * Whether a key is "copy the current panel's plot". False leaves the event alone. Exactly Cmd+C on macOS or Ctrl+C elsewhere, not repeating
+ * or composing, and only when nothing else has a claim on Copy: no selected text anywhere on the page (that is the browser's to copy), no
+ * text field, no dialog, no open menu or list.
+ * @param {{key: string, ctrlKey?: boolean, metaKey?: boolean, shiftKey?: boolean, altKey?: boolean, isComposing?: boolean, repeat?: boolean, target?: Object}} event
+ * @param {{mac: boolean, active?: Object|null, selection?: {isCollapsed: boolean}|null}} context
+ * @returns {boolean}
+ */
+export function copyKey(event, { mac, active = null, selection = null }) {
+    if (event.isComposing || event.repeat || event.shiftKey || event.altKey) return false;
+    if ((event.key || '').toLowerCase() !== 'c') return false;
+    if (mac ? !(event.metaKey && !event.ctrlKey) : !(event.ctrlKey && !event.metaKey)) return false;
+    if (selection && !selection.isCollapsed) return false;
+    if (keepsKey(event.target) || keepsKey(active)) return false;
+    return !(inMenu(event.target) || inMenu(active));
+}
+
 /**
  * The tooltip of the Undo or Redo button (and, without the key, its accessible name).
  * @param {'undo'|'redo'} kind

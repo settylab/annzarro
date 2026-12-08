@@ -38,7 +38,7 @@ import { PLOT_PALETTES } from '../../utils/plot-theme.js';
 import { SLIDER_STEPS, valueAt, trackValue } from '../../utils/slider-scales.js';
 import { exportOptions } from './plot-options.js';
 import { el } from './el.js';
-import { registerPlotCopy, unregisterPlotCopy } from '../../utils/plot-copy.js';
+import { registerPlotCopy, unregisterPlotCopy, copyKeyHint } from '../../utils/plot-copy.js';
 import { setSessionStyle, clearSessionStyle, hasSessionStyle, onSessionStyleChange, followLook } from '../../utils/session-style.js';
 
 /** The image formats, in the order the Export section offers them. */
@@ -341,7 +341,7 @@ export function mountPlotOptions(ctx) {
     // Copy: the plot as a PNG on the clipboard at Export's size (copyPlotToClipboard, passed in); the button and the Ctrl/Cmd+C key run the one registered Copy
     const copyNow = ctx.copyImage ? registerPlotCopy(panelId, () => ctx.copyImage(exportSettings(resolveStyle(config(), kind), ctx.plotSize ? ctx.plotSize() : {}))) : null;
     const copyBtn = copyNow ? el('button', { type: 'button', class: 'btn btn-sm btn-outline-secondary az-pop-copy-btn', id: ctx.ids ? `copy-to-clipboard-${panelId}` : null,
-        on: { click: copyNow } }, 'Copy') : null;
+        title: copyKeyHint().title, 'aria-keyshortcuts': copyKeyHint().keys, on: { click: copyNow } }, 'Copy') : null;
     const csvBtn = ctx.csv ? el('button', { type: 'button', class: `btn btn-sm btn-outline-secondary az-pop-csv-btn ${classes.csv || ''}`, on: { click: () => ctx.csv() } }, 'Download CSV') : null;
 
     function exportAs(format, how = 'full') {

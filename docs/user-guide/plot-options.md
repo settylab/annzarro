@@ -249,6 +249,7 @@ four sides to it. **Set each side separately** shows a box for **Top**, **Bottom
 **Right**; switching it off again sets all four to the top value. The group's **Reset** restores the
 defaults.
 
+(plot-options-export)=
 ## Export
 
 The **JPEG**, **SVG**, **WEBP** and **PNG** buttons, and **Width (px)** and **Height (px)** (100
@@ -256,7 +257,9 @@ to 5000; 1200 by 800 by default), as in {doc}`export`. **2x resolution** is on b
 and WEBP files are drawn at twice the width and height set, 2400 by 1600 pixels by default, so a
 figure stays sharp in print. Switch it off for files of exactly the pixels set. An SVG is vector
 and keeps the size set either way.
-**Copy** puts the plot on the clipboard as a PNG image of the size set.
+**Copy** puts the plot on the clipboard as a PNG image, at the same width, height, **2x resolution** and **Transparent background** as the PNG button would give.
+The key **Ctrl+C** (**Cmd+C** on a Mac) does the same for the plot under the mouse pointer, or failing that the plot that holds the keyboard focus; text you have
+selected, a text box, an open dialog or a menu keep the key, so Copy works as usual there.
 
 ## Apply to other plots
 

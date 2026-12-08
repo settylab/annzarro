@@ -68,7 +68,7 @@ COPY = """async (id) => {
 
 
 def test_the_cell_plots_registered_copy_writes_inside_the_call_with_the_image_still_to_come(page, server):
-    _open(page, server, _cfgs(extra_a={"exportWidth": 600, "exportHeight": 400}))
+    _open(page, server, _cfgs(extra_a={"exportWidth": 600, "exportHeight": 400, "scaleExport": False}))
     page.evaluate(STUB)
     r = page.evaluate(COPY, A)
     assert r["registered"]
@@ -76,7 +76,7 @@ def test_the_cell_plots_registered_copy_writes_inside_the_call_with_the_image_st
     assert r["promised"], "its image was still to come when the write was issued"
     assert r["same"] and r["writes"] == 1, "a second call while one runs starts no second copy"
     assert r["ok"] is True and r["type"] == "image/png"
-    assert (r["w"], r["h"]) == (600, 400), "the image is Export's size"
+    assert (r["w"], r["h"]) == (600, 400), "the image is Export's size at scale 1"
     assert page.evaluate("(id) => document.querySelector(`.tile[data-tile-id=\"${id}\"] .js-plotly-plot`).__exportOptions().width", A) == 600
 
 

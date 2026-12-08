@@ -25,6 +25,7 @@ import { mountPlotOptions } from './options-popover.js';
 import { createSettingsAdapter } from './plot-aesthetics-adapter.js';
 import { holdUndo } from './plot-undo.js';
 import { Config } from '../../config.js';
+import { notify } from '../../utils/notify.js';
 import { markBusy, flashLabel } from '../../utils/button-state.js';
 import { largeThreshold, normalMax, drawPathFor } from './large-plot-controls.js';
 /**
@@ -1250,8 +1251,8 @@ registerCameraExport(async (gd, opts) => {
  */
 export async function copyPlotToClipboard(plotContainer, settings) {
     if (!plotContainer || !plotContainer._fullLayout) return false;       // nothing drawn, nothing to copy
-    // Copy honours Transparent background like the downloads (operator, 2026-12-03); it is a PNG, which has alpha
-    const opts = { ...exportOptions(settings), scale: 1 };
+    // Copy honours Export's size, Scale and Transparent background like the downloads (operator, 2026-12-03 and 12-07); it is a PNG, which has alpha
+    const opts = exportOptions(settings);
     const panelId = getPanelId(plotContainer);
     const copyBtn = document.getElementById(`copy-to-clipboard-${panelId}`);
     const check = exportCheck(plotContainer, opts);
@@ -1273,6 +1274,7 @@ export async function copyPlotToClipboard(plotContainer, settings) {
       await navigator.clipboard.write([item]);
       setStatusTag(plotContainer, 'export', null);
       flashLabel(copyBtn, 'Copied');
+      notify('Plot copied', '', 'success', 1500);
       return true;
     } catch (err) {
       console.error('Copy to clipboard failed:', err);
