@@ -58,7 +58,7 @@ import { focusMarker } from '../../utils/focus-style.js';
 import { large3dOpacity as look3dOpacity, large3dPointSize as look3dPointSize, opaqueColour, large3dLookTags, clearLarge3dLookTags } from '../../utils/large-3d-look.js';
 import { runDiscCanary, discCanaryLimit } from '../../utils/disc-canary.js';
 import { logColorbarTicks } from '../../utils/array-stats.js';
-import { LEGEND_PROXY, LEGEND_POINTS, COLOUR_BAR, attachViewportTracking } from './plot-make-helper.js';
+import { LEGEND_PROXY, LEGEND_POINTS, COLOUR_BAR, attachViewportTracking, setFitBounds } from './plot-make-helper.js';
 import { drawPlot, drawPlaceholder, clearForDraw, fitToContainer, setStatusTag, resolveColorscale, Coverage, GAP } from '../../utils/panel-surface.js';
 import { colourKind, DEFAULT_MODEL, normalDrawSeconds } from '../../utils/memory-guard.js';
 import { probeForDraw, niceFloor, probeMessage } from '../../utils/alloc-probe.js';
@@ -932,6 +932,8 @@ async function _drawLargePlot(plotContainer, settings, data, container, id, sign
   let pts;                       // the drawn points {X, Y, Z, R}: what the point index is built over
   // the regular path's layout, so both modes look the same
   const layout = buildPlotLayout(settings, null);
+  // the fit stays between the bounds of all the points, whatever the point size (plot-make-helper.js fitBounds)
+  if (!threeD) setFitBounds(layout, { x: xs, y: ys });
   // How the points are drawn. 2D: scattergl traces, Plotly's own hover off (the point index below does it). 3D: scatter3d on the
   // fork's typed path (Float32 positions, one colour and one size a trace, no outline); hover and click are Plotly's pick, on
   // demand (large-interact.js), so the scene keeps the hover mode buildPlotLayout gave it (false when Hover info is off)
