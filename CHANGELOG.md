@@ -8,6 +8,8 @@ with the release after it. Older releases are listed on
 
 ## Unreleased
 
+## 0.9.0 (2026-12-07)
+
 ### Added
 - **L opens Load Panel Set.** Browsers keep Ctrl+Shift+L (Shift+Cmd+L) for themselves, so the single key L now opens it, like N, W, H, V, M and T: not while you type in a field, and not over another dialog. F1 lists L; the chord still works where the browser passes it on.
 - **Ctrl+C (Cmd+C on a Mac) copies the plot under the mouse as an image.** It is the Export section's Copy, with the panel's width, height, resolution and transparent background, for the Cell Plot, Gene Plot, Cell-Gene Plot and Cell Count Plot, and a "Plot copied" notice says so. The plot under the pointer wins over the focused one. Selected text, a text box, an open dialog or menu keep the browser's own copy. The Copy button says the key in its tooltip. In the desktop app, **Edit > Copy** does the same under the same rules.
