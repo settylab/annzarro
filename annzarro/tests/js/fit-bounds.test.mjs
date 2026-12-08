@@ -69,13 +69,14 @@ test("setFitBounds puts autorangeoptions on the layout axes and leaves autorange
   assert.ok(close(layout.yaxis.autorangeoptions.maxallowed, 3.1));
 });
 
-test("isDrawn and undrawn compare against the graph's drawn layout", () => {
-  const gd = { _fullLayout: { xaxis: { autorange: true, autorangeoptions: { minallowed: -0.5 } } } };
+test("isDrawn and undrawn compare against the graph's layout as given (a zoomed axis keeps its bounds there)", () => {
+  const gd = { layout: { xaxis: { autorange: true, autorangeoptions: { minallowed: -0.5 } } } };
   assert.equal(isDrawn(gd, { "xaxis.autorange": true, "xaxis.autorangeoptions.minallowed": -0.5 }), true);
   assert.equal(isDrawn(gd, { "xaxis.autorangeoptions.minallowed": -0.6 }), false);
   assert.equal(isDrawn(gd, { "xaxis.autorangeoptions.maxallowed": null }), true, "not set is null");
   assert.deepEqual(undrawn(gd, { "xaxis.autorange": true, "xaxis.autorangeoptions.minallowed": -0.6 }), { "xaxis.autorangeoptions.minallowed": -0.6 });
   assert.equal(isDrawn({}, { a: 1 }), false);
+  assert.equal(isDrawn({ layout: { xaxis: { autorange: false, range: [0, 1], autorangeoptions: { minallowed: -1 } } }, _fullLayout: { xaxis: {} } }, { "xaxis.autorangeoptions.minallowed": -1 }), true, "a zoomed axis");
 });
 
 test("a new field on an axis sends its bounds with the autorange", () => {

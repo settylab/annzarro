@@ -159,10 +159,11 @@ export function setFitBounds(layout, data) {
  * @returns {boolean}
  */
 export function isDrawn(gd, update) {
-  const fl = gd && gd._fullLayout;
-  if (!fl) return false;
+  // the layout as given and relayouted (gd.layout), not _fullLayout: Plotly drops autorangeoptions from a zoomed axis' resolved layout
+  const given = gd && gd.layout;
+  if (!given) return false;
   return Object.entries(update).every(([key, want]) => {
-    const have = key.split('.').reduce((o, k) => (o == null ? o : o[k]), fl);
+    const have = key.split('.').reduce((o, k) => (o == null ? o : o[k]), given);
     return JSON.stringify(have === undefined ? null : have) === JSON.stringify(want);
   });
 }
