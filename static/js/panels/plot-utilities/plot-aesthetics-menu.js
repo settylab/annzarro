@@ -1249,7 +1249,7 @@ registerCameraExport(async (gd, opts) => {
  * @returns {Promise<boolean>} whether the image was copied
  */
 export async function copyPlotToClipboard(plotContainer, settings) {
-    if (!plotContainer) return false;
+    if (!plotContainer || !plotContainer._fullLayout) return false;       // nothing drawn, nothing to copy
     // Copy honours Transparent background like the downloads (operator, 2026-12-03); it is a PNG, which has alpha
     const opts = { ...exportOptions(settings), scale: 1 };
     const panelId = getPanelId(plotContainer);
