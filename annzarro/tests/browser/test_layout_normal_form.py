@@ -63,11 +63,12 @@ def height_of(page, pid):
 
 
 STILL = """() => { const c = document.querySelector('.tile-container'); const w = window.__still || (window.__still = { at: null, n: 0 });
-  if (w.at === c.scrollTop) w.n += 1; else { w.at = c.scrollTop; w.n = 0; } return w.n >= 12; }"""
+  const sig = c.scrollTop + '|' + [...document.querySelectorAll('.tile[data-tile-id]')].map(t => { const r = t.getBoundingClientRect(); return [r.left, r.top, r.width, r.height].join(','); }).join(';');
+  if (w.at === sig) w.n += 1; else { w.at = sig; w.n = 0; } return w.n >= 12; }"""
 
 
 def scrolled(page):
-    """A new panel scrolls itself into view smoothly; the page is still for a dozen frames."""
+    """A new panel scrolls itself into view smoothly and a closed panel's room is eased into: the page and every panel are still for a dozen frames."""
     page.evaluate("() => { delete window.__still; }")
     page.wait_for_function(STILL, polling="raf")
 
@@ -192,6 +193,7 @@ def test_closing_the_panel_beside_a_deep_stack_makes_rows_in_one_step(server, ma
     wait_rows(page, 3)
     drawn(page, (A, B, C))
     # the line under the bottom row resizes the bottom panel only
+    scrolled(page)
     c_before, a_before = height_of(page, C), height_of(page, A)
     drag_row_handle(page, 2, 100)
     assert abs(height_of(page, C) - (c_before + 100)) <= 2, "the bottom line resizes the bottom panel"

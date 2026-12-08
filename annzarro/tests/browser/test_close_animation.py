@@ -1,0 +1,143 @@
+"""A panel that grows or moves into the room a closed panel leaves eases there; it does not jump.
+
+Cases: the left and the right panel of a row of two, the left, the middle and the right of a row of three, and the top and the
+bottom of a stack beside a panel. After the click the page is sampled on every animation frame (position and size of every panel)
+until it has changed and then stood still for a while. A survivor whose left or top changed, or whose width or height grew, passes
+through intermediate values on that axis (the box is eased from where it was); with prefers-reduced-motion it goes there at once.
+A panel that only gets smaller is clipped by its row, which has no new rectangle to show, and is not asserted.
+
+Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWSER=1 (set in CI).
+"""
+import base64
+import json
+import os
+import urllib.parse
+
+import pytest
+
+if os.environ.get("ANNZARRO_REQUIRE_BROWSER") == "1":
+    import playwright.sync_api as playwright  # noqa: E402
+else:
+    playwright = pytest.importorskip("playwright.sync_api")
+
+from annzarro.tests.browser.test_memory_guard import STORE, _serve  # noqa: E402
+
+A, B, C, X = "cell-plot-A", "cell-plot-B", "cell-plot-C", "cell-plot-X"
+AXES = ("left", "top", "width", "height")
+
+
+@pytest.fixture(scope="module")
+def server(tmp_path_factory):
+    root, proc = _serve(tmp_path_factory)
+    yield root
+    proc.terminate()
+    proc.wait(10)
+
+
+@pytest.fixture(scope="module")
+def browser():
+    with playwright.sync_playwright() as p:
+        b = p.chromium.launch()
+        yield b
+        b.close()
+
+
+def tile(pid):
+    return {"type": "tile", "id": pid, "controlsVisible": False}
+
+
+def split(direction, kids):
+    return {"type": "split", "direction": direction, "children": list(kids), "panes": [{"percentage": 100 / len(kids)}] * len(kids)}
+
+
+def cfg(pid):
+    return {"id": pid, "x": {"type": "obsm", "key": "X_umap", "column": "0"}, "y": {"type": "obsm", "key": "X_umap", "column": "1"},
+            "z": None, "color": {"type": "obs", "key": "cell_type", "column": ""}}
+
+
+def link(root, row, ids):
+    layout = {"v": 2, "hierarchy": [dict(row, height=600), {"type": "selector"}], "controlState": {i: False for i in ids},
+              "panelConfigs": {i: cfg(i) for i in ids}}
+    enc = base64.urlsafe_b64encode(json.dumps({"v": 2, "subset": None, "layout": layout}).encode()).decode().rstrip("=")
+    return f"{root}/?dataset_path={urllib.parse.quote(STORE, safe='/')}#view={enc}"
+
+
+# sample every frame from the click until the page has changed and then stood still for 20 frames
+RECORD = """() => { window.__rec = []; window.__over = false; let still = 0, changed = false, last = null;
+  const t0 = performance.now();
+  const tick = () => {
+    const f = {}; for (const t of document.querySelectorAll('.tile[data-tile-id]')) { const r = t.getBoundingClientRect(); f[t.dataset.tileId] = [r.left, r.top, r.width, r.height]; }
+    const now = JSON.stringify(f);
+    if (last !== null && now !== last) { changed = true; still = 0; } else if (changed) still += 1;
+    last = now; window.__rec.push(f);
+    if ((changed && still >= 20) || performance.now() - t0 > 4000) window.__over = true; else requestAnimationFrame(tick);
+  }; tick(); }"""
+
+CASES = {
+    "left of two": (split("horizontal", [tile(A), tile(B)]), A),
+    "right of two": (split("horizontal", [tile(A), tile(B)]), B),
+    "left of three": (split("horizontal", [tile(A), tile(B), tile(C)]), A),
+    "middle of three": (split("horizontal", [tile(A), tile(B), tile(C)]), B),
+    "right of three": (split("horizontal", [tile(A), tile(B), tile(C)]), C),
+    "top of a stack": (split("horizontal", [tile(X), split("vertical", [tile(A), tile(B)])]), A),
+    "bottom of a stack": (split("horizontal", [tile(X), split("vertical", [tile(A), tile(B)])]), B),
+}
+
+
+def ids_of(node):
+    return [node["id"]] if node["type"] == "tile" else [i for c in node["children"] for i in ids_of(c)]
+
+
+def close_and_sample(browser, server, row, closing, reduced):
+    ids = ids_of(row)
+    ctx = browser.new_context(viewport={"width": 1500, "height": 1200}, reduced_motion="reduce" if reduced else "no-preference")
+    page = ctx.new_page()
+    errors = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    try:
+        page.goto(link(server, row, ids))
+        for pid in ids:
+            page.wait_for_selector(f".tile[data-tile-id='{pid}'] .js-plotly-plot", timeout=60_000)
+        page.wait_for_function("(ids) => ids.every(id => { const g = document.querySelector(`.tile[data-tile-id='${id}'] .js-plotly-plot`);"
+                               " return g && g._fullLayout && !document.querySelector(`.tile[data-tile-id='${id}'][aria-busy]`); })", arg=ids)
+        page.evaluate(RECORD)
+        page.locator(f".tile[data-tile-id='{closing}'] .tile-close").click()
+        page.wait_for_function("() => window.__over", polling="raf", timeout=15_000)
+        frames = page.evaluate("() => window.__rec")
+        assert not errors, errors
+        return ids, frames
+    finally:
+        ctx.close()
+
+
+def between(frames, pid, axis):
+    """Frames in which the panel's value on the axis is neither its first nor its last (more than 2 px from both)."""
+    k = AXES.index(axis)
+    start, end = frames[0][pid][k], frames[-1][pid][k]
+    return [f[pid][k] for f in frames if pid in f and abs(f[pid][k] - start) > 2 and abs(f[pid][k] - end) > 2]
+
+
+def must_ease(frames, pid, axis):
+    k = AXES.index(axis)
+    start, end = frames[0][pid][k], frames[-1][pid][k]
+    return abs(end - start) > 2 and (axis in ("left", "top") or end > start)
+
+
+@pytest.mark.parametrize("name", list(CASES))
+def test_a_survivor_eases_into_the_room_of_a_closed_panel(server, browser, name):
+    row, closing = CASES[name]
+    ids, frames = close_and_sample(browser, server, row, closing, reduced=False)
+    survivors = [i for i in ids if i != closing]
+    asked = [(i, axis) for i in survivors for axis in AXES if must_ease(frames, i, axis)]
+    assert asked, "something moved or grew"
+    for pid, axis in asked:
+        assert len(between(frames, pid, axis)) >= 3, (name, pid, axis, frames[0][pid], frames[-1][pid])
+
+
+@pytest.mark.parametrize("name", ["left of two", "middle of three", "top of a stack"])
+def test_with_reduced_motion_the_survivor_goes_there_at_once(server, browser, name):
+    row, closing = CASES[name]
+    ids, frames = close_and_sample(browser, server, row, closing, reduced=True)
+    for pid in [i for i in ids if i != closing]:
+        for axis in AXES:
+            assert not between(frames, pid, axis), (name, pid, axis)

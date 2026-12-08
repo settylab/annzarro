@@ -100,7 +100,7 @@ const LayoutManager = (function() {
         const split = pane && pane.parentElement;
         const sibling = split && split.dataset.splitDirection !== 'vertical'
             ? LayoutDom.childPanes(split).find((p) => p !== pane) : null;
-        LayoutMotion.capture({ widen: sibling ? sibling.children[0] : null });
+        LayoutMotion.capture({ widen: sibling ? sibling.children[0] : null, flip: true });
         LayoutDom.reconcile(root, next, { makeTile: NO_NEW_TILES, makeChooser: _addTileCallback });
     }
 
