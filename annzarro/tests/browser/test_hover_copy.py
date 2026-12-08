@@ -179,18 +179,24 @@ def test_typing_and_chords_leave_the_clipboard(page, server):
     _ready(page)
     _arm(page)
     _hover_a_point(page)
-    # Cmd+C and Ctrl+C: the key is not ours
-    for chord in ("Meta+c", "Control+c", "Alt+c"):
+    # Cmd+C and Ctrl+C are the plot's copy now (test_copy_plot_key.py): the plain C handler must not fire on them, so the clipboard never
+    # holds the hover text, whatever else (the sentinel, an image) it holds
+    for chord in ("Meta+c", "Control+c"):
         page.keyboard.press(chord)
+        assert not _clipboard(page).startswith("cell_"), chord
+    assert page.locator(".notification").filter(has_text="Copied hover info").count() == 0
+    # Alt+C is nobody's
+    page.evaluate("navigator.clipboard.writeText('sentinel')")
+    page.keyboard.press("Alt+c")
     assert _clipboard(page) == "sentinel"
-    assert all(not prevented for key, prevented in page.evaluate("window.__prevented") if key.lower() == "c")
-    assert page.locator(".notification").count() == 0
+    assert page.evaluate("window.__prevented").pop() == ["c", False]
+    assert page.locator(".notification").filter(has_text="Copied hover info").count() == 0
     # C typed into a field, with the pointer still on the point
     page.focus("#focused-cell")
     page.keyboard.press("c")
     assert _clipboard(page) == "sentinel"
     assert page.input_value("#focused-cell") == "c"
-    assert page.locator(".notification").count() == 0
+    assert page.locator(".notification").filter(has_text="Copied hover info").count() == 0
 
 
 def test_c_without_a_label_does_nothing_and_t_toggles(page, server):

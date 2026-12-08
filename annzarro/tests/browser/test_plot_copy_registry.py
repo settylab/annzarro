@@ -90,3 +90,47 @@ def test_the_cell_count_plot_registers_its_copy_and_it_writes_once_drawn(page, s
     r = page.evaluate(COPY, cc.CC)
     assert r["registered"] and r["ok"] is True
     assert r["writesAtReturn"] == 1 and r["promised"] and r["type"] == "image/png"
+
+
+#: Before the page's own scripts: whether each clipboard write was issued while the key's event was still being dispatched (a flag cleared
+#: by a timer, so it spans the whole dispatch and its microtasks, not a render that is awaited first).
+SPY = """() => {
+  window.__keyTask = false; window.__writes = [];
+  addEventListener('keydown', () => { window.__keyTask = true; setTimeout(() => { window.__keyTask = false; }, 0); }, true);
+  const original = navigator.clipboard && navigator.clipboard.write ? navigator.clipboard.write.bind(navigator.clipboard) : null;
+  if (!navigator.clipboard) return;
+  navigator.clipboard.write = (items) => {
+    const item = items[0];
+    window.__writes.push({ inKeydown: window.__keyTask, types: item.types, item });
+    return original ? original(items).catch(() => {}) : Promise.resolve();
+  };
+}"""
+
+SIZE = """async () => {
+  const w = window.__writes[0];
+  const bmp = await createImageBitmap(await w.item.getType('image/png'));
+  return { count: window.__writes.length, inKeydown: w.inKeydown, types: w.types, w: bmp.width, h: bmp.height };
+}"""
+
+
+@pytest.mark.parametrize("engine", ["chromium", "webkit", "firefox"])
+def test_the_key_issues_the_clipboard_write_inside_the_keydown_with_the_image_still_to_come(server, engine):
+    with playwright.sync_playwright() as p:
+        try:
+            browser = getattr(p, engine).launch()
+        except Exception as exc:                     # pragma: no cover - the engine is not installed here
+            pytest.skip(f"{engine} is not installed: {exc}")
+        try:
+            page = browser.new_context(viewport={"width": 1500, "height": 1000}).new_page()
+            page.add_init_script(f"({SPY})()")
+            _open(page, server, _cfgs(extra_a={"exportWidth": 600, "exportHeight": 400, "scaleExport": False}))
+            box = page.locator(f'.tile[data-tile-id="{A}"] .js-plotly-plot').bounding_box()
+            page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+            page.keyboard.press("ControlOrMeta+c")
+            page.wait_for_function("() => window.__writes.length > 0", timeout=30000)
+            got = page.evaluate(SIZE)
+            assert got["count"] == 1 and got["types"] == ["image/png"]
+            assert got["inKeydown"], "the write was issued inside the key's own task, as Safari requires"
+            assert (got["w"], got["h"]) == (600, 400)
+        finally:
+            browser.close()
