@@ -1207,7 +1207,7 @@ async function _drawLargePlot(plotContainer, settings, data, container, id, sign
     if (container && id !== null) updateColorControlsVisibility(container, cs && cs.codes ? 'categorical' : cs ? 'numerical' : 'constant', id);
   });
   await drawPlot(plotContainer, traces, layout,
-    { responsive: true, displayModeBar: true, displaylogo: false,
+    { responsive: false, displayModeBar: true, displaylogo: false,
       modeBarButtonsToRemove: [...MODEBAR_REMOVE] },
     coverage, 'cells', { legendFirst: true });
   check(signal);      // what follows is one synchronous stretch

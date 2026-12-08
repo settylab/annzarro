@@ -3157,7 +3157,7 @@ export async function createPlot(container, plotContainer, settings, data, id, i
         categoricalTraces,
         layout,
         window.plotlyDefaultConfig || {
-          responsive: true,
+          responsive: false,
           displayModeBar: true,
           displaylogo: false,
           modeBarButtonsToRemove: [...MODEBAR_REMOVE]
@@ -3188,7 +3188,7 @@ export async function createPlot(container, plotContainer, settings, data, id, i
         categoricalTraces,
         layout,
         window.plotlyDefaultConfig || {
-          responsive: true,
+          responsive: false,
           displayModeBar: true,
           displaylogo: false,
           modeBarButtonsToRemove: [...MODEBAR_REMOVE]
@@ -3346,7 +3346,7 @@ export async function createPlot(container, plotContainer, settings, data, id, i
         traces,
         layout,
         window.plotlyDefaultConfig || {
-          responsive: true,
+          responsive: false,
           displayModeBar: true,
           displaylogo: false,
           modeBarButtonsToRemove: [...MODEBAR_REMOVE]
@@ -3393,7 +3393,7 @@ export async function createPlot(container, plotContainer, settings, data, id, i
         [baseTrace],
         layout,
         window.plotlyDefaultConfig || {
-          responsive: true,
+          responsive: false,
           displayModeBar: true,
           displaylogo: false,
           modeBarButtonsToRemove: [...MODEBAR_REMOVE]
@@ -3508,7 +3508,7 @@ export async function createPlot(container, plotContainer, settings, data, id, i
         traces,
         layout,
         window.plotlyDefaultConfig || {
-          responsive: true,
+          responsive: false,
           displayModeBar: true,
           displaylogo: false,
           modeBarButtonsToRemove: [...MODEBAR_REMOVE]
@@ -3531,7 +3531,7 @@ export async function createPlot(container, plotContainer, settings, data, id, i
         [baseTrace],
         layout,
         window.plotlyDefaultConfig || {
-          responsive: true,
+          responsive: false,
           displayModeBar: true,
           displaylogo: false,
           modeBarButtonsToRemove: [...MODEBAR_REMOVE]
