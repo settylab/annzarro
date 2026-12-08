@@ -207,7 +207,12 @@ def grip_center(page, pid):
     return b["x"] + b["width"] / 2, b["y"] + b["height"] / 2
 
 
+# a layout change made as a view transition holds the pointer until it ends (the page is not hit-testable meanwhile, and the
+# transition names are on the panels): raw mouse steps wait for it to end, on that real condition
+TRANSITION_OVER = "() => !document.querySelector('[style*=\"view-transition-name\"]')"
+
 def start_drag(page, pid, to=None):
+    page.wait_for_function(TRANSITION_OVER)
     x, y = grip_center(page, pid)
     page.mouse.move(x, y)
     page.mouse.down()

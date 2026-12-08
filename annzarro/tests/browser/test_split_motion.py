@@ -79,7 +79,8 @@ def run(browser, root, direction, reduced):
     errors = []
     page.on("pageerror", lambda e: errors.append(str(e)))
     try:
-        page.goto(f"{root}/?dataset_path={urllib.parse.quote(STORE, safe='/')}")
+        # the live panels' own easing (layout-motion.js) is what this file measures; view transitions are tested in test_close_animation
+        page.goto(f"{root}/?dataset_path={urllib.parse.quote(STORE, safe='/')}&layout_motion=basic")
         page.locator(".tile-selector .panel-type-option[data-type='cell-plot']").first.click(timeout=30000)
         page.wait_for_selector(".tile[data-tile-id] .js-plotly-plot", timeout=30000)
         page.wait_for_timeout(1500)

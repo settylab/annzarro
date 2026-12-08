@@ -236,6 +236,32 @@ def test_a_drag_that_starts_during_the_motion_ends_cleanly(server, browser, path
         ctx.close()
 
 
+@pytest.mark.parametrize("path", ["view-transition", "fallback"])
+def test_closing_an_add_new_panel_chooser_eases_its_neighbour_like_closing_a_panel(server, browser, path):
+    """A chooser opened beside a panel and then closed: the panel widens into its room by easing, on both paths (the chooser's
+    own close button once bypassed the motion, and the neighbours jumped)."""
+    ctx, page, errors = three_in_a_row(browser, server, path)
+    try:
+        page.locator(f".tile[data-tile-id='{C}'] .tile-split-h").click()
+        page.wait_for_selector(".split-pane > .tile-selector", state="visible")
+        page.wait_for_function(CLEAN, polling="raf")
+        ids = [A, B, C]
+        old = page.evaluate(LIVE)
+        page.evaluate(RECORD_VT, ids) if path == "view-transition" else page.evaluate(RECORD)
+        page.locator(".split-pane > .tile-selector [id^='close-selection']").click()
+        page.wait_for_function("() => window.__over", polling="raf", timeout=15_000)
+        frames = page.evaluate("() => window.__rec")
+        if path == "view-transition":
+            frames = [old] + frames + [page.evaluate(LIVE)]
+        assert not errors, errors
+        grown = [pid for pid in ids for axis in AXES if must_ease(frames, pid, axis)]
+        assert grown, "a neighbour took the room"
+        for pid, axis in [(i, a) for i in ids for a in AXES if must_ease(frames, i, a)]:
+            assert len(between(frames, pid, axis)) >= 2, (pid, axis, frames[0][pid], frames[-1][pid])
+    finally:
+        ctx.close()
+
+
 def test_undo_while_a_motion_runs_leaves_nothing_pinned(server, browser):
     ctx, page, errors = three_in_a_row(browser, server)
     try:

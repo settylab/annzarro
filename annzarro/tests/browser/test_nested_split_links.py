@@ -173,10 +173,15 @@ def _split(page, tile_id, direction, panel_type):
     return _choose(page, ".split-pane > .tile-selector:not([data-is-bottom-selector='true'])", panel_type)
 
 
+# a layout change made as a view transition holds the pointer until it ends (the page is not hit-testable meanwhile, and the
+# transition names are on the panels): raw mouse steps wait for it to end, on that real condition
+TRANSITION_OVER = "() => !document.querySelector('[style*=\"view-transition-name\"]')"
+
 def _drag(page, tile_id, dx, dy):
     """Drag the handle of the split that directly holds this tile."""
     handle = page.locator(f".split-pane:has(> .tile[data-tile-id='{tile_id}']) ~ .split-handle, "
                           f".split-handle:has(~ .split-pane > .tile[data-tile-id='{tile_id}'])").first
+    page.wait_for_function(TRANSITION_OVER)
     box = handle.bounding_box()
     x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
     page.mouse.move(x, y)
@@ -187,6 +192,7 @@ def _drag(page, tile_id, dx, dy):
 
 def _drag_row(page, dy):
     """Drag the first row's height handle (under its .panel-wrapper)."""
+    page.wait_for_function(TRANSITION_OVER)
     box = page.locator(".tile-container > .split-handle[data-panel-handle='true']").first.bounding_box()
     x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
     page.mouse.move(x, y)

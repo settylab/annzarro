@@ -25,6 +25,10 @@ GEOMETRY = """() => { const r = (e) => e.getBoundingClientRect();
           heading: r(pane.querySelector('.tile-selection-header')).bottom <= r(pane).bottom, entries: pane.querySelectorAll('.panel-type-option').length}; }"""
 
 
+# a layout change made as a view transition holds the pointer until it ends (the page is not hit-testable meanwhile, and the
+# transition names are on the panels): raw mouse steps wait for it to end, on that real condition
+TRANSITION_OVER = "() => !document.querySelector('[style*=\"view-transition-name\"]')"
+
 @pytest.mark.parametrize("direction", ["horizontal", "vertical"])
 @pytest.mark.parametrize("viewport", [{"width": 1400, "height": 1000}, {"width": 1400, "height": 520}])
 def test_a_spawned_add_panel_tile_has_the_pane_height_and_scrolls(server, browser, direction, viewport):
@@ -48,6 +52,7 @@ def test_a_spawned_add_panel_tile_has_the_pane_height_and_scrolls(server, browse
             # a row of its own opens at the page's row height, which this page may give room for every entry; the row is dragged to
             # the least height (its handle, as a user does) so that the tile is what the layout gives it and the entries overflow
             handle = page.locator(".tile-container > .split-handle[data-panel-handle='true']").nth(1)
+            page.wait_for_function(TRANSITION_OVER)
             handle.scroll_into_view_if_needed()
             at = handle.bounding_box()
             room = page.evaluate("() => document.querySelectorAll('.tile-container > .panel-wrapper')[1].getBoundingClientRect().height")
