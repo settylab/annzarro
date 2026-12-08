@@ -28,10 +28,16 @@ let _tiles = null;         // Map tile -> its rectangle before the change: a pan
 let _running = null;       // {pinned, timer} of the transition on screen
 let _flex = null;          // {els, timer} of the split sizes easing, while they do
 const _after = new Set();  // callbacks deferred to the end of the transition
+let _held = false;         // a view transition runs the change (utils/view-motion.js): the browser makes the motion, not this file
 
 function reduced() {
     return typeof window.matchMedia === 'function'
         && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+
+/** While held, capture() does nothing: a view transition (utils/view-motion.js) eases the change that is being made. */
+export function hold(on) {
+    _held = !!on;
 }
 
 /** True while a layout transition is on screen (or about to start). */
@@ -113,7 +119,7 @@ function finish() {
  *   on its left or above it included). A move does not: the preview has shown where the panel lands.
  */
 export function capture({ slideIn = null, widen = null, flip = false } = {}) {
-    if (reduced() || typeof requestAnimationFrame !== 'function') return;
+    if (_held || reduced() || typeof requestAnimationFrame !== 'function') return;
     if (_rows === null) {
         // a second change mid-transition starts from where the first ends
         if (_running) finish();

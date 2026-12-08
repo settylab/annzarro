@@ -1,0 +1,25 @@
+/*
+ * Layout changes as view transitions (static/js/utils/view-motion.js): every panel is a named group that morphs from its old box
+ * to its new one. Same duration and easing as the other layout motion (utils/layout-motion.js).
+ */
+::view-transition-group(*) {
+    animation-duration: 180ms;
+    animation-timing-function: cubic-bezier(0.2, 0, 0, 1);
+}
+/* the page itself does not cross-fade: only the panels move */
+::view-transition-old(root),
+::view-transition-new(root) {
+    animation: none;
+    mix-blend-mode: normal;
+}
+/* a second click during the motion reaches the page */
+::view-transition {
+    pointer-events: none;
+}
+/* a panel's picture keeps its proportions where the group's box changes shape: it is cropped, not stretched */
+::view-transition-old(*),
+::view-transition-new(*) {
+    height: 100%;
+    object-fit: cover;
+    object-position: left top;
+}

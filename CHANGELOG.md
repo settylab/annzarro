@@ -9,7 +9,7 @@ with the release after it. Older releases are listed on
 ## Unreleased
 
 ### Fixed
-- **A panel that grows into the room of a closed panel now slides there instead of jumping.** When the closed panel was on the survivor's left, or the survivor was in a stack, or the row had three or more panels, the survivor's edge jumped to its new place while only its width eased. Its position and size now ease together, as they do when the closed panel was on its right. With reduced motion they still change at once.
+- **A panel that grows into the room of a closed panel now slides there instead of jumping.** When the closed panel was on the survivor's left, or the survivor was in a stack, or the row had three or more panels, the survivor's edge jumped to its new place while only its width eased. Closing a panel and splitting one are now view transitions where the browser has them: every panel morphs from its old box to its new one, and the plots are redrawn at their new size before the motion ends, so the final plot is already there. Elsewhere the panels' position and size ease together. With reduced motion they still change at once.
 
 ## 0.9.0 (2026-12-07)
 

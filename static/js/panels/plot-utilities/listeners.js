@@ -123,6 +123,26 @@ export function preFit(gd) {
 
 
 /**
+ * Fit a drawn graph to the size its container has now: one relayout, and the view that follows it. Nothing when it is fitted.
+ * @param {HTMLElement} plotContainer - The Plotly graph div.
+ * @returns {Promise<boolean>} Whether it was fitted; resolves when the relayout is done.
+ */
+export function fitPlot(plotContainer) {
+    // Check if a Plotly plot exists by verifying the presence of plot data
+    if (!(plotContainer.data && plotContainer.data.length > 0 && sizeChanged(plotContainer))) return Promise.resolve(false);
+    preFit(plotContainer);
+    // The automatic point style for the area it was fitted to follows at once, and the axes are fitted again for its padding
+    // at once (plot-update.js refitAfterResize): the fit a resize makes is not left stale for the delays of both (C16). preFit
+    // cannot always know that area: Plotly narrows the margins when the old ones no longer fit
+    return Promise.resolve(Plotly.relayout(plotContainer, { autosize: true })).then(() => {
+        const follow = plotContainer.__azFollowView;
+        if (follow && typeof follow.flush === 'function' && follow.pending()) { plotContainer.__azRefitNow = true; follow.flush(); }
+        return true;
+    }).catch(() => false);
+}
+
+
+/**
  * Sets up a ResizeObserver to autosize a Plotly plot when its container resizes.
  * @param {HTMLElement} plotContainer - The DOM element containing the plot.
  * @returns {ResizeObserver|null} - The created ResizeObserver instance or null if not supported.
@@ -142,18 +162,7 @@ export function setupResizeObserver(plotContainer) {
     let resizeTimeout = null;
     const fit = () => {
       try {
-        // Check if a Plotly plot exists by verifying the presence of plot data
-        if (plotContainer.data && plotContainer.data.length > 0
-            && sizeChanged(plotContainer)) {
-          preFit(plotContainer);
-          // The automatic point style for the area it was fitted to follows at once, and the axes are fitted again for its padding
-          // at once (plot-update.js refitAfterResize): the fit a resize makes is not left stale for the delays of both (C16). preFit
-          // cannot always know that area: Plotly narrows the margins when the old ones no longer fit
-          Promise.resolve(Plotly.relayout(plotContainer, { autosize: true })).then(() => {
-            const follow = plotContainer.__azFollowView;
-            if (follow && typeof follow.flush === 'function' && follow.pending()) { plotContainer.__azRefitNow = true; follow.flush(); }
-          }).catch(() => {});
-        }
+        fitPlot(plotContainer);
       } catch (error) {
         console.error('Error during Plotly.relayout:', error);
       }

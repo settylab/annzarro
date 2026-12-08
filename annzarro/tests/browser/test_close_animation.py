@@ -4,7 +4,11 @@ Cases: the left and the right panel of a row of two, the left, the middle and th
 bottom of a stack beside a panel. After the click the page is sampled on every animation frame (position and size of every panel)
 until it has changed and then stood still for a while. A survivor whose left or top changed, or whose width or height grew, passes
 through intermediate values on that axis (the box is eased from where it was); with prefers-reduced-motion it goes there at once.
-A panel that only gets smaller is clipped by its row, which has no new rectangle to show, and is not asserted.
+Two paths: with view transitions the browser morphs a picture of each panel from its old box to its new one (the frames are the
+boxes of the transition groups, ::view-transition-group(az-<id>)); where there are none (the test removes them), the page eases the
+live panels (utils/layout-motion.js). A panel that only gets smaller is clipped by its row, which has no new rectangle to show, and is not asserted.
+
+ANNZARRO_MOVE_BROWSER=webkit or firefox runs the file in that browser.
 
 Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWSER=1 (set in CI).
 """
@@ -37,7 +41,7 @@ def server(tmp_path_factory):
 @pytest.fixture(scope="module")
 def browser():
     with playwright.sync_playwright() as p:
-        b = p.chromium.launch()
+        b = getattr(p, os.environ.get("ANNZARRO_MOVE_BROWSER", "chromium")).launch()
         yield b
         b.close()
 
@@ -62,7 +66,11 @@ def link(root, row, ids):
     return f"{root}/?dataset_path={urllib.parse.quote(STORE, safe='/')}#view={enc}"
 
 
-# sample every frame from the click until the page has changed and then stood still for 20 frames
+# the live rectangles of the panels now
+LIVE = """() => { const f = {}; for (const t of document.querySelectorAll('.tile[data-tile-id]')) { const r = t.getBoundingClientRect(); f[t.dataset.tileId] = [r.left, r.top, r.width, r.height]; } return f; }"""
+
+# sample every frame from the click until the page has changed and then stood still for 20 frames (the fallback path: the live
+# panels are eased by the page)
 RECORD = """() => { window.__rec = []; window.__over = false; let still = 0, changed = false, last = null;
   const t0 = performance.now();
   const tick = () => {
@@ -71,6 +79,19 @@ RECORD = """() => { window.__rec = []; window.__over = false; let still = 0, cha
     if (last !== null && now !== last) { changed = true; still = 0; } else if (changed) still += 1;
     last = now; window.__rec.push(f);
     if ((changed && still >= 20) || performance.now() - t0 > 4000) window.__over = true; else requestAnimationFrame(tick);
+  }; tick(); }"""
+
+# the view transition path: the live panels are at their new places at once, the browser morphs a picture of each from its old box:
+# every frame the box of each panel's transition group (::view-transition-group(az-<id>)), until the transition is over
+RECORD_VT = """(ids) => { window.__rec = []; window.__over = false; let seen = false, gone = 0; const t0 = performance.now();
+  const tick = () => {
+    const f = {}; let any = false;
+    for (const id of ids) {
+      const cs = getComputedStyle(document.documentElement, '::view-transition-group(az-' + id + ')');
+      if (cs.width && cs.width.endsWith('px')) { const m = new DOMMatrix(cs.transform); f[id] = [m.m41, m.m42, parseFloat(cs.width), parseFloat(cs.height)]; any = true; }
+    }
+    if (any) { seen = true; gone = 0; window.__rec.push(f); } else if (seen) gone += 1;
+    if ((seen && gone >= 5) || performance.now() - t0 > 4000) window.__over = true; else requestAnimationFrame(tick);
   }; tick(); }"""
 
 CASES = {
@@ -88,9 +109,12 @@ def ids_of(node):
     return [node["id"]] if node["type"] == "tile" else [i for c in node["children"] for i in ids_of(c)]
 
 
-def close_and_sample(browser, server, row, closing, reduced):
+def close_and_sample(browser, server, row, closing, reduced, path="view-transition"):
+    """The frames of the survivors from before the click to after the motion: (ids, frames, how many view transition groups were seen)."""
     ids = ids_of(row)
     ctx = browser.new_context(viewport={"width": 1500, "height": 1200}, reduced_motion="reduce" if reduced else "no-preference")
+    if path == "fallback":
+        ctx.add_init_script("delete Document.prototype.startViewTransition;")
     page = ctx.new_page()
     errors = []
     page.on("pageerror", lambda e: errors.append(str(e)))
@@ -100,10 +124,16 @@ def close_and_sample(browser, server, row, closing, reduced):
             page.wait_for_selector(f".tile[data-tile-id='{pid}'] .js-plotly-plot", timeout=60_000)
         page.wait_for_function("(ids) => ids.every(id => { const g = document.querySelector(`.tile[data-tile-id='${id}'] .js-plotly-plot`);"
                                " return g && g._fullLayout && !document.querySelector(`.tile[data-tile-id='${id}'][aria-busy]`); })", arg=ids)
-        page.evaluate(RECORD)
+        old = page.evaluate(LIVE)
+        if path == "view-transition":
+            page.evaluate(RECORD_VT, ids)
+        else:
+            page.evaluate(RECORD)
         page.locator(f".tile[data-tile-id='{closing}'] .tile-close").click()
         page.wait_for_function("() => window.__over", polling="raf", timeout=15_000)
         frames = page.evaluate("() => window.__rec")
+        if path == "view-transition":
+            frames = [old] + frames + [page.evaluate(LIVE)]
         assert not errors, errors
         return ids, frames
     finally:
@@ -123,10 +153,11 @@ def must_ease(frames, pid, axis):
     return abs(end - start) > 2 and (axis in ("left", "top") or end > start)
 
 
+@pytest.mark.parametrize("path", ["view-transition", "fallback"])
 @pytest.mark.parametrize("name", list(CASES))
-def test_a_survivor_eases_into_the_room_of_a_closed_panel(server, browser, name):
+def test_a_survivor_eases_into_the_room_of_a_closed_panel(server, browser, name, path):
     row, closing = CASES[name]
-    ids, frames = close_and_sample(browser, server, row, closing, reduced=False)
+    ids, frames = close_and_sample(browser, server, row, closing, reduced=False, path=path)
     survivors = [i for i in ids if i != closing]
     asked = [(i, axis) for i in survivors for axis in AXES if must_ease(frames, i, axis)]
     assert asked, "something moved or grew"
@@ -137,7 +168,82 @@ def test_a_survivor_eases_into_the_room_of_a_closed_panel(server, browser, name)
 @pytest.mark.parametrize("name", ["left of two", "middle of three", "top of a stack"])
 def test_with_reduced_motion_the_survivor_goes_there_at_once(server, browser, name):
     row, closing = CASES[name]
-    ids, frames = close_and_sample(browser, server, row, closing, reduced=True)
+    ids, frames = close_and_sample(browser, server, row, closing, reduced=True, path="fallback")
     for pid in [i for i in ids if i != closing]:
         for axis in AXES:
             assert not between(frames, pid, axis), (name, pid, axis)
+
+
+# ------------------------------------------------------------------------------------------------------ other interaction
+
+CLEAN = """() => !document.getAnimations().some(a => a.effect && a.effect.pseudoElement)
+  && [...document.querySelectorAll('.tile[data-tile-id]')].every(t => !t.style.viewTransitionName && !t.style.transform && !t.style.transition && !t.style.maxWidth && !t.style.maxHeight)"""
+
+
+def three_in_a_row(browser, server, path="view-transition"):
+    row = split("horizontal", [tile(A), tile(B), tile(C)])
+    ids = ids_of(row)
+    ctx = browser.new_context(viewport={"width": 1500, "height": 1200})
+    if path == "fallback":
+        ctx.add_init_script("delete Document.prototype.startViewTransition;")
+    page = ctx.new_page()
+    errors = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.goto(link(server, row, ids))
+    for pid in ids:
+        page.wait_for_selector(f".tile[data-tile-id='{pid}'] .js-plotly-plot", timeout=60_000)
+    page.wait_for_function("(ids) => ids.every(id => { const g = document.querySelector(`.tile[data-tile-id='${id}'] .js-plotly-plot`);"
+                           " return g && g._fullLayout && !document.querySelector(`.tile[data-tile-id='${id}'][aria-busy]`); })", arg=ids)
+    return ctx, page, errors
+
+
+def tile_ids(page):
+    return page.evaluate("() => [...document.querySelectorAll('.tile[data-tile-id]')].map(t => t.dataset.tileId)")
+
+
+@pytest.mark.parametrize("path", ["view-transition", "fallback"])
+def test_a_second_close_during_the_motion_is_taken_and_nothing_stays_pinned(server, browser, path):
+    ctx, page, errors = three_in_a_row(browser, server, path)
+    try:
+        page.locator(f".tile[data-tile-id='{A}'] .tile-close").click()
+        page.locator(f".tile[data-tile-id='{B}'] .tile-close").click()      # the first motion is still running (180 ms)
+        page.wait_for_function("(id) => [...document.querySelectorAll('.tile[data-tile-id]')].map(t => t.dataset.tileId).join() === id", arg=C)
+        page.wait_for_function(CLEAN, polling="raf")
+        page.wait_for_function("() => { const g = document.querySelector('.tile .js-plotly-plot'); const w = g.getBoundingClientRect().width;"
+                               " return Math.abs(w - g._fullLayout.width) <= 1; }", polling="raf")
+        assert not errors, errors
+    finally:
+        ctx.close()
+
+
+@pytest.mark.parametrize("path", ["view-transition", "fallback"])
+def test_a_drag_that_starts_during_the_motion_ends_cleanly(server, browser, path):
+    ctx, page, errors = three_in_a_row(browser, server, path)
+    try:
+        grip = page.locator(f".tile[data-tile-id='{C}'] .tile-move-grip").bounding_box()
+        page.locator(f".tile[data-tile-id='{A}'] .tile-close").click()
+        x, y = grip["x"] + grip["width"] / 2, grip["y"] + grip["height"] / 2
+        page.mouse.move(x, y)
+        page.mouse.down()
+        page.mouse.move(x + 20, y + 40, steps=4)
+        page.keyboard.press("Escape")
+        page.mouse.up()
+        page.wait_for_function("() => !document.body.classList.contains('az-panel-moving')")
+        page.wait_for_function(CLEAN, polling="raf")
+        assert sorted(tile_ids(page)) == [B, C]
+        assert not errors, errors
+    finally:
+        ctx.close()
+
+
+def test_undo_while_a_motion_runs_leaves_nothing_pinned(server, browser):
+    ctx, page, errors = three_in_a_row(browser, server)
+    try:
+        page.locator(f".tile[data-tile-id='{A}'] .tile-close").click()
+        page.wait_for_function("() => document.getElementById('view-undo').title.startsWith('Undo: close ')", timeout=15_000)
+        page.click("#view-undo")
+        page.locator(f".tile[data-tile-id='{B}'] .tile-close").click()      # during the undo's own rebuild
+        page.wait_for_function(CLEAN, polling="raf", timeout=30_000)
+        assert not errors, errors
+    finally:
+        ctx.close()
