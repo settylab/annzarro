@@ -26,6 +26,7 @@ with the release after it. Older releases are listed on
 - Layouts from older links, panel sets and autosaves open in the new form with the same arrangement; a stacked row becomes rows of at least 360 px each, so the page may be a little longer.
 
 ### Fixed
+- **Clearing a typed color Min or Max redraws the plot at the automatic limit.** The box and the link went back to automatic, but the plot kept drawing the limit you had typed.
 - **Copy as image now writes to the clipboard within the click, as Safari requires.** The Copy button of the Export section used to wait for the image to be drawn before asking the browser for the clipboard. It now asks first and delivers the image when it is ready, and the panel's status strip says "Copying…" meanwhile.
 - **The Cell-Gene Plot's Open grouping offer is no longer cut off.** Clicking a group's label opened the offer inside the panel, so with the groups on the bottom axis (Swap axes) in a short panel it could be clipped by the panel's edge. It now opens in front, in full, above the label when there is no room below.
 - **Add set and Add factor menus are no longer cut off by the panel.** In a Count Plot (and a Cell Grouping) the menu opened inside the panel's controls, so its last entries were clipped or hidden behind the plot. It now opens in front of everything, in full, and above the button when there is no room below.
