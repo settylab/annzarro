@@ -557,7 +557,7 @@ const PanelManager = (function() {
         if (!parentContainer) return;
         
         // Use the LayoutManager to create the split; below the last row the place is the bottom chooser already
-        LayoutManager.animate(() => { if (LayoutManager.createSplit(parentContainer, tile, direction).bottom) _revealBottomChooser(); });
+        LayoutManager.animate(() => { if (LayoutManager.createSplit(parentContainer, tile, direction).bottom) _revealBottomChooser(); }, tile);
     }
 
     /** Show the bottom chooser ("Create New Panel"): scroll it into view, pulse its outline once and focus its first button (else the chooser). */
@@ -1147,8 +1147,8 @@ const PanelManager = (function() {
                 closeBtn.style.display = 'none';
             } else {
                 // the X: a click closes; hold, right-click, Shift+F10 or Shift+W open Close / Close and delete (ui/close-menu.js)
-                attachCloseMenu(closeBtn, id, { close: () => LayoutManager.animate(() => closePanel(id)) });
-                closeBtn.addEventListener('click', () => LayoutManager.animate(() => closePanel(id)));
+                attachCloseMenu(closeBtn, id, { close: () => LayoutManager.animate(() => closePanel(id), tileElement) });
+                closeBtn.addEventListener('click', () => LayoutManager.animate(() => closePanel(id), tileElement));
             }
         }
         

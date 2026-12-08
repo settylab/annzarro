@@ -11,7 +11,7 @@
 import * as LayoutMotion from './utils/layout-motion.js';
 import * as LayoutDom from './ui/layout-dom.js';
 import * as LayoutTree from './utils/layout-tree.js';
-import { morph } from './utils/view-motion.js';
+import { morph, heavyAround } from './utils/view-motion.js';
 import { fitPlot } from './panels/plot-utilities/listeners.js';
 
 const LayoutManager = (function() {
@@ -209,7 +209,7 @@ const LayoutManager = (function() {
         buildLayoutHierarchy,
         childPanes,
         reconcileLayout,
-        animate: (change) => morph(change, () => Promise.all(_fits)),
+        animate: (change, near) => morph(change, () => Promise.all(_fits), { instant: () => heavyAround(near) }),
         createSplit,
         closePanel,
         createPanelWrapper,

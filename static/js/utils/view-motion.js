@@ -87,13 +87,40 @@ function settled(fit) {
     ]);
 }
 
+/** A plot with this many points or more is too slow to redraw inside a morph (large-plot mode always is). */
+const HEAVY_POINTS = 500000;
+
+/**
+ * Whether redrawing this plot would hold the page past the cap: a large plot, or a drawn one with a very large trace. Cheap: a tag
+ * and the length of the first array of each trace.
+ * @param {HTMLElement} gd - a Plotly graph div
+ */
+function heavy(gd) {
+    const tile = gd.closest('.tile');
+    if (tile && tile.querySelector('.plot-status .ps-tag[data-tag="large"]')) return true;
+    return (gd.data || []).some((trace) => ((trace.x || trace.y || []).length || 0) >= HEAVY_POINTS);
+}
+
+/** Whether a plot in the row of `near` (the panels whose boxes a close or a split changes) is heavy. */
+export function heavyAround(near) {
+    const row = near && near.closest ? near.closest('.panel-wrapper') : null;
+    return [...(row || document).querySelectorAll('.js-plotly-plot')].some(heavy);
+}
+
 /**
  * Make a change to the layout as a view transition.
  * @param {function(): void} change - the whole change, synchronous
  * @param {?function(): Promise} [fit] - fits the plots to the new layout (their resize observers do not run while it is pending)
+ * @param {{instant?: function(): boolean}} [options] - instant: no motion for this change (a heavy plot is among the panels it changes):
+ *   the change is made at once, each affected plot is redrawn once at its final size, and nothing is eased or snapshotted
  * @returns {Promise<void>} resolves when the change has been made and the plots fitted (or the cap passed); never rejects
  */
-export function morph(change, fit = null) {
+export function morph(change, fit = null, { instant = null } = {}) {
+    if (instant && instant()) {
+        LayoutMotion.hold(true);
+        try { change(); } finally { LayoutMotion.hold(false); }
+        return Promise.resolve();
+    }
     if (!supported()) {
         change();
         return Promise.resolve();
