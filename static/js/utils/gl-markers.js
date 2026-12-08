@@ -16,8 +16,8 @@
  *
  * Plotly stays consistent: gd.data, gd._fullData and the scene's
  * markerOptions carry the new values, so a later relayout (zoom) or a full
- * redraw draws the same. The axes are kept as they are (a restyle would
- * re-run autorange for the new marker padding).
+ * redraw draws the same. The axes are not touched: their range does not
+ * depend on the marker size (plot-make-helper.js fitBounds).
  *
  * It relies on Plotly's scene internals (vendored Plotly 2.35.3). When they
  * are not as expected, it returns false and the caller restyles.
@@ -77,8 +77,6 @@ export function setGlMarkers(gd, styleOf) {
     const style = styles[i];
     if (!style) return {};                                   // {}: this group unchanged
     const change = {};
-    // how far (px) an axis end could move: plot-update.js refitAfterResize fits the axes again only for a pixel or more
-    if (style.size !== undefined) gd.__azPadMoved = Math.max(gd.__azPadMoved || 0, rescalePads(gd._fullData[i], opts.size, style.size));
     for (const key of ['size', 'opacity']) {
       if (style[key] === undefined) continue;
       change[key] = style[key];
@@ -93,35 +91,6 @@ export function setGlMarkers(gd, styleOf) {
   // leave the larger old ones visible (a large plot holds its old frame meanwhile: gl-scene.js redrawScene)
   redrawScene(gd, scene);
   return true;
-}
-
-/** Plotly's own threshold (scattergl TOO_MANY_POINTS): from it on, a trace's axis padding is its marker size. */
-const TOO_MANY_POINTS = 1e5;
-
-/**
- * The axis padding Plotly's calc gave a trace (its `_extremes`, in px) follows a new marker size, so that the next
- * autorange fits the axes as a fresh draw of that size does: a large trace's padding is max(size, 3) (scattergl
- * calc), a smaller one's scales with the size (calcMarkerSize, for one size for every point). Kept as it was, the
- * axes stayed fitted for the old size (render drift, decision 39).
- */
-function rescalePads(full, from, to) {
-  const ext = full && full._extremes;
-  let moved = 0;
-  if (!ext || typeof to !== 'number' || !(to > 0)) return moved;
-  const big = (full._length || 0) >= TOO_MANY_POINTS;
-  const ratio = typeof from === 'number' && from > 0 ? to / from : null;
-  for (const axis of Object.values(ext)) {
-    for (const side of ['min', 'max']) {
-      for (const e of (axis && axis[side]) || []) {
-        if (!e || typeof e.pad !== 'number') continue;
-        const was = e.pad;
-        if (big) e.pad = Math.max(to, 3);
-        else if (ratio !== null) e.pad *= ratio;
-        moved = Math.max(moved, Math.abs(e.pad - was));
-      }
-    }
-  }
-  return moved;
 }
 
 /**

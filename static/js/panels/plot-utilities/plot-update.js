@@ -12,7 +12,6 @@ import {
   panelLoadCoverage,
   withSubsetCoverage,
   stableAxisRanges,
-  notePinned,
   applyHoverInfo,
   sortTracesByColor,
   unsortTraces,
@@ -25,7 +24,7 @@ import { updateColorControlsVisibility, updateColorSliderUI } from './panel-ui-u
 import { unsPaletteTag, UNS_PALETTE_TAG } from '../../utils/uns-palette.js';
 import { sortedDistinct } from '../../utils/categorical-colours.js';
 import { notePaletteSource } from '../../ui/palette-select.js';
-import { processCategories, isLegendProxy, keepsOwnMarker, axisTitle, axisChangeRelayout, NOT_IN_TABLE, IN_TABLE, POINTS } from './plot-make-helper.js';
+import { processCategories, isLegendProxy, keepsOwnMarker, axisTitle, axisChangeRelayout, isDrawn, axisLengths, fitExtents, NOT_IN_TABLE, IN_TABLE, POINTS } from './plot-make-helper.js';
 import { greyMarker } from '../../utils/point-style.js';
 import { applyAllAestheticSettings } from './plot-aesthetics-menu.js';
 import { colourBar } from './colour-bar.js';
@@ -826,12 +825,11 @@ async function updateNow(plotContainer, data, settings, refreshPlot, options = {
             }
         }
 
-        // Filtering removed or restored points: keep the axes on all points, with the ranges a fresh draw of the same
-        // settings pins (stableAxisRanges). Keeping Plotly's autorange of the moment instead (its padding is in px)
-        // left the plot wider than its own link drew it (render drift, decision 39)
+        // Filtering removed or restored points: the axes stay on all points, as a fresh draw of the same settings has them
+        // (stableAxisRanges). Their bounds are those of all the points, so nothing is drawn unless the graph holds others
         if (updateOptions.filter) {
-            const pinned = stableAxisRanges(data, settings);
-            if (pinned) {
+            const pinned = stableAxisRanges(data, settings, axisLengths(plotContainer));
+            if (pinned && !isDrawn(plotContainer, pinned)) {
                 // awaited: the highlight below snapshots the layout and puts it
                 // back, which would otherwise undo this
                 try {
@@ -846,14 +844,10 @@ async function updateNow(plotContainer, data, settings, refreshPlot, options = {
         // stays on a graph redrawn in place), and the zoom made on the old field goes
         const changedAxes = ['x', 'y', 'z'].filter(a => updateOptions[`${a}Axis`]);
         if (changedAxes.length) {
+            if (!settings.z) plotContainer.__azExtent = fitExtents(data);
             const update = axisChangeRelayout(settings, data, changedAxes,
-                (plotContainer.layout && plotContainer.layout.uirevision) || 'view');
+                (plotContainer.layout && plotContainer.layout.uirevision) || 'view', axisLengths(plotContainer));
             if (!settings.z) settings.viewport2D = null;
-            const pinned = settings.z ? null : stableAxisRanges(data, settings);
-            if (pinned) {       // hidden points keep the axes on all points: that range, not a fit
-                for (const key of Object.keys(pinned)) delete update[key.replace('.range', '.autorange')];
-                Object.assign(update, pinned);
-            }
             if (Object.keys(update).length) {
                 try {
                     await Plotly.relayout(plotContainer, update);
@@ -935,9 +929,6 @@ async function updateNow(plotContainer, data, settings, refreshPlot, options = {
         // the log colour bar's ticks once more, after the aesthetics: they give the colour bar again without them,
         // which left a score recoloured under Log with linear tick labels (a fresh draw labels it last, too)
         await applyLogColorbar(plotContainer, data, settings);
-
-        // what Hide NaN / outliers pin now, for the relayout handler (plot-make.js notePinned)
-        notePinned(plotContainer, data, settings);
     };
 
     try {
@@ -1313,9 +1304,8 @@ export function highlightFocusedEntity(plotContainer, data, settings, entityType
     // trace, 450 ms at 1M points. Otherwise restyle touches only that trace;
     // the layout is unchanged, so it is not re-sent (re-sending a deep copy
     // of it is what made Plotly redo the axis scaling here).
-    const from = glPointOf(plotContainer, existingIdx);
     if (!is3D && setGlPoint(plotContainer, existingIdx, xValue, yValue)) {
-      return settle('refit', () => refitAfterMove(plotContainer, from, [xValue, yValue]));
+      return Promise.resolve();
     }
     const update = { x: [highlightTrace.x], y: [highlightTrace.y] };
     if (is3D) update.z = [highlightTrace.z];
@@ -1416,9 +1406,7 @@ export async function drawOutsideRing(plotContainer, data, settings, name) {
   // a ring already drawn moves to the new cell, in 2D straight in the regl scene (as the dot does)
   const drawn = plotContainer.__focusRing && Array.isArray(plotContainer.data)
     ? plotContainer.data.findIndex(t => isFocusTrace(t) && isRingTrace(t)) : -1;
-  const from = drawn >= 0 ? glPointOf(plotContainer, drawn) : null;
   if (!is3D && drawn >= 0 && setGlPoint(plotContainer, drawn, coords[0], coords[1])) {
-    await refitAfterMove(plotContainer, from, [coords[0], coords[1]]);
     return undefined;
   }
   const currentLayout = plotContainer.layout ? JSON.parse(JSON.stringify(plotContainer.layout)) : null;
@@ -1479,7 +1467,6 @@ export async function restyleMarkers(plotContainer, settings) {
         }
         await restyleNoneColour(plotContainer, settings);
         await restyleFocusColours(plotContainer, settings);
-        refitAfterResize(plotContainer);
         await largeFocus;
         return;
     }
@@ -1743,79 +1730,3 @@ export async function updatePlotOnTableChange(plotContainer, data, settings, ref
   });
 }
 
-/** The (x, y) of the one point of trace `i`, or null. */
-function glPointOf(gd, i) {
-  const t = gd && Array.isArray(gd.data) ? gd.data[i] : null;
-  return t && t.x && t.y && t.x.length === 1 ? [t.x[0], t.y[0]] : null;
-}
-
-/**
- * A focus marker moved in the regl scene (setGlPoint) leaves the axes as they were. Autoranged axes include the
- * marker's padding (it is larger than a point), so a fresh draw of the same focus fitted them a little differently
- * (render drift, decision 39). When the marker was or is near an edge, the axes are fitted again; far from the edges
- * the move cannot change the fit and nothing more is drawn (a relayout draws the scene once more).
- * @param {HTMLElement} gd
- * @param {?Array} from - the marker's (x, y) before the move
- * @param {Array} to - after it
- * @returns {Promise<*>|undefined}
- */
-export function refitAfterMove(gd, from, to) {
-  const fl = gd && gd._fullLayout;
-  if (!fl || !fl.xaxis || !fl.yaxis || fl.xaxis.autorange === false || fl.yaxis.autorange === false) return undefined;
-  const near = (ax, v) => {
-    if (!Array.isArray(ax.range) || typeof ax.d2l !== 'function') return true;
-    const l = ax.d2l(v);
-    if (!Number.isFinite(l)) return true;
-    const lo = Math.min(ax.range[0], ax.range[1]);
-    const hi = Math.max(ax.range[0], ax.range[1]);
-    const tol = (hi - lo) * REFIT_EDGE;
-    return l - lo < tol || hi - l < tol;
-  };
-  const atEdge = (p) => !!p && (near(fl.xaxis, p[0]) || near(fl.yaxis, p[1]));
-  if (!atEdge(from) && !atEdge(to)) return undefined;
-  return Plotly.relayout(gd, { 'xaxis.autorange': fl.xaxis.autorange, 'yaxis.autorange': fl.yaxis.autorange });
-}
-/** The share of an axis near each end where a marker's padding can decide its autorange (5% plus the marker). */
-const REFIT_EDGE = 0.15;
-
-/**
- * After sizes set in the regl scene (setGlMarkers), autoranged axes are fitted again for the new marker padding, as
- * a fresh draw of the same size fits them: they kept the padding of the old size (render drift, decision 39). Once the
- * size settles (a slider dragged sets many), and only while nothing pins the axes; the relayout draws the scene once
- * more and reruns no calc.
- * @param {HTMLElement} gd
- */
-export function refitAfterResize(gd) {
-  if (!gd) return;
-  clearTimeout(gd.__azRefitTimer);
-  // a resize's own style follows its fit at once, and so does the fit it needs (listeners.js setupResizeObserver)
-  const delay = gd.__azRefitNow ? 0 : REFIT_SETTLE_MS;
-  gd.__azRefitNow = false;
-  gd.__azRefitTimer = setTimeout(() => {
-    // under a pixel of padding the fit is the same to the pixel: no relayout (and no second draw of the scene)
-    const moved = gd.__azPadMoved || 0;
-    gd.__azPadMoved = 0;
-    if (moved < REFIT_MIN_PX) return;
-    const fl = gd._fullLayout;
-    if (!fl || !fl.xaxis || !fl.yaxis || fl.xaxis.autorange === false || fl.yaxis.autorange === false || typeof Plotly === 'undefined') return;
-    refitAxes(gd);
-  }, delay);
-}
-/**
- * Fit the autoranged axes again for the padding now stored, as a fresh draw does. Plotly 2.20 ignores `autorange: true` on an
- * axis that is autoranged already, so the axes kept the fit made for the old padding: a plot resized from a larger size settled
- * on another range than the same plot resized from a smaller one (C16). The layout's own `autorange` is put to false first, in
- * the graph's layout and not by a relayout, so the one relayout that follows is a change to autorange and fits.
- * @param {HTMLElement} gd
- * @returns {Promise<*>}
- */
-function refitAxes(gd) {
-  const fl = gd._fullLayout;
-  const want = { 'xaxis.autorange': fl.xaxis.autorange, 'yaxis.autorange': fl.yaxis.autorange };
-  if (gd.layout && gd.layout.xaxis && gd.layout.yaxis) { gd.layout.xaxis.autorange = false; gd.layout.yaxis.autorange = false; }
-  return Promise.resolve(Plotly.relayout(gd, want)).catch(() => {});
-}
-/** How long sizes must stay before the axes are fitted again (ms). */
-const REFIT_SETTLE_MS = 150;
-/** The padding change (px) from which the axes are fitted again. */
-const REFIT_MIN_PX = 1;
