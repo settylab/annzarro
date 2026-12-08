@@ -184,7 +184,7 @@ test('the menu keeps the standard menus and the platform\'s app menu', () => {
     assert.equal(fileMenu('win32').at(-1).role, 'quit');
 });
 
-test('the Edit menu: Undo and Redo ask the page, the rest is the standard Edit menu', () => {
+test('the Edit menu: Undo, Redo and Copy ask the page, the rest is the standard Edit menu', () => {
     const edit = (platform) => logic.menuTemplate({ platform, recents: [] }).find((i) => i.label === 'Edit').submenu;
     for (const platform of ['darwin', 'win32', 'linux']) {
         const items = edit(platform);
@@ -193,10 +193,12 @@ test('the Edit menu: Undo and Redo ask the page, the rest is the standard Edit m
         assert.deepEqual([redo.label, redo.action], ['Redo', 'edit-redo'], platform);
         assert.equal(redo.accelerator, platform === 'darwin' ? 'Shift+Cmd+Z' : 'Ctrl+Y', platform);
         assert.equal(items[2].type, 'separator');
+        const copy = items[4];
+        assert.deepEqual([copy.label, copy.accelerator, copy.action, copy.role], ['Copy', 'CmdOrCtrl+C', 'edit-copy', undefined], platform);
         const roles = items.slice(3).map((i) => i.role);
         assert.deepEqual(roles, platform === 'darwin'
-            ? ['cut', 'copy', 'paste', 'pasteAndMatchStyle', 'delete', 'selectAll']
-            : ['cut', 'copy', 'paste', 'delete', 'selectAll'], platform);
+            ? ['cut', undefined, 'paste', 'pasteAndMatchStyle', 'delete', 'selectAll']
+            : ['cut', undefined, 'paste', 'delete', 'selectAll'], platform);
     }
 });
 

@@ -155,28 +155,31 @@ function createDatasetOpener(deps) {
     }
 
     /**
-     * Ask the page to take Edit > Undo or Redo for the view (the cancelable DOM event 'annzarro:edit-step', detail 'undo' or 'redo');
-     * when it does not (the focus is in a text field or a dialog, or the page has no view history), the text undo or redo of the
-     * focused field is done instead, as the standard Edit menu did.
+     * Ask the page to take an Edit menu item (a cancelable DOM event, `name`, with `detail`); true when it did. When it does not,
+     * `fallback` is the native command of the focused field or selection, as the standard Edit menu did. The script runs as from a user
+     * gesture, since the menu click is one (the clipboard write of a plot copy needs it).
      */
-    async function editStep(which) {
+    async function editAsk(name, detail, fallback) {
         const win = getWindow();
         if (!win || win.isDestroyed()) return false;
         let took = false;
         try {
             took = await win.webContents.executeJavaScript(`(() => {
-                const e = new CustomEvent('annzarro:edit-step', { detail: ${JSON.stringify(which)}, cancelable: true });
+                const e = new CustomEvent(${JSON.stringify(name)}, { detail: ${JSON.stringify(detail)}, cancelable: true });
                 document.dispatchEvent(e);
                 return e.defaultPrevented;
-            })()`);
+            })()`, true);
         } catch (err) {
             took = false;
         }
-        if (!took) {
-            if (which === 'undo') win.webContents.undo(); else win.webContents.redo();
-        }
+        if (!took) fallback(win.webContents);
         return took;
     }
+
+    /** Edit > Undo or Redo: the view's (the page's 'annzarro:edit-step', static/js/app/undo-controls.js) else the field's own. */
+    const editStep = (which) => editAsk('annzarro:edit-step', which, (web) => (which === 'undo' ? web.undo() : web.redo()));
+    /** Edit > Copy: the current panel's plot (the page's 'annzarro:edit-copy', static/js/app/copy-controls.js) else the native copy. */
+    const editCopy = () => editAsk('annzarro:edit-copy', null, (web) => web.copy());
 
     /** Say something to the user: a toast in the page if it has window.annzarro.notify, else a message box. */
     async function tell(message) {
@@ -282,6 +285,7 @@ function createDatasetOpener(deps) {
         refresh: () => refreshDataset(),
         'edit-undo': () => editStep('undo'),
         'edit-redo': () => editStep('redo'),
+        'edit-copy': () => editCopy(),
     };
 
     /** Descriptors from the logic become Electron menu items. */

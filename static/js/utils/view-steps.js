@@ -89,9 +89,18 @@ export function copyKey(event, { mac, active = null, selection = null }) {
     if (event.isComposing || event.repeat || event.shiftKey || event.altKey) return false;
     if ((event.key || '').toLowerCase() !== 'c') return false;
     if (mac ? !(event.metaKey && !event.ctrlKey) : !(event.ctrlKey && !event.metaKey)) return false;
+    return copyFree({ target: event.target, active, selection });
+}
+
+/**
+ * Whether nothing else has a claim on Copy: no selected text, no text field or dialog, no open menu or list. The rules of the key
+ * without the key, for the desktop Edit menu's Copy as well.
+ * @param {{target?: Object|null, active?: Object|null, selection?: {isCollapsed: boolean}|null}} where
+ */
+export function copyFree({ target = null, active = null, selection = null }) {
     if (selection && !selection.isCollapsed) return false;
-    if (keepsKey(event.target) || keepsKey(active)) return false;
-    return !(inMenu(event.target) || inMenu(active));
+    if (keepsKey(target) || keepsKey(active)) return false;
+    return !(inMenu(target) || inMenu(active));
 }
 
 /**

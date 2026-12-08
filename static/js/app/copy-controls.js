@@ -5,7 +5,7 @@
  * holds it. The key is taken only when copyKey (utils/view-steps.js) says nothing else has a claim on Copy and the panel's Copy accepts
  * (a plot is drawn); in every other case the event is not touched and the browser copies as ever.
  */
-import { copyKey } from '../utils/view-steps.js';
+import { copyKey, copyFree } from '../utils/view-steps.js';
 import { plotCopyOf } from '../utils/plot-copy.js';
 
 /** The panel whose Plot Options pop-over holds `el`, or null. */
@@ -28,5 +28,9 @@ export function installCopyControls({ targetTile, mac }) {
     document.addEventListener('keydown', (event) => {
         if (copyKey(event, { mac, active: document.activeElement, selection: document.getSelection() }) && copyCurrent()) event.preventDefault();
     }, true);
+    // the desktop app's Edit > Copy asks the page first (annzarro/desktop/electron/dataset-open.js editCopy): taken here under the same rules
+    document.addEventListener('annzarro:edit-copy', (event) => {
+        if (copyFree({ active: document.activeElement, selection: document.getSelection() }) && copyCurrent()) event.preventDefault();
+    });
     return copyCurrent;
 }

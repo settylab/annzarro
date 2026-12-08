@@ -194,3 +194,21 @@ def test_f1_lists_the_copy_key_and_the_paste_rules_in_force_and_follows_them_liv
     assert "C copies a text these rules accept" in page.inner_text(rules)
     assert "Set by this server" in page.inner_text(rules)
     _shot(page, "f1-accepting-rule.png")
+
+
+EDIT_COPY = """() => { const e = new CustomEvent('annzarro:edit-copy', { cancelable: true }); document.dispatchEvent(e); return e.defaultPrevented; }"""
+
+
+def test_the_desktop_edit_menus_copy_is_taken_by_the_page_under_the_same_rules(page, server):
+    _open_two(page, server)
+    _over(page, A)
+    assert page.evaluate(EDIT_COPY) is True
+    clip = _copied(page)
+    assert clip["types"] == ["image/png"] and (clip["w"], clip["h"]) == (1200, 800)
+    # selected text: not taken, so the main process does the native copy
+    page.evaluate("""() => { const h = document.querySelector('.app-title'); const r = document.createRange(); r.selectNodeContents(h);
+      const s = getSelection(); s.removeAllRanges(); s.addRange(r); }""")
+    assert page.evaluate(EDIT_COPY) is False
+    # a text field has the key too
+    page.evaluate("""() => { getSelection().removeAllRanges(); const i = document.createElement('input'); document.body.append(i); i.focus(); }""")
+    assert page.evaluate(EDIT_COPY) is False

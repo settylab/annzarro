@@ -218,7 +218,7 @@ function fileMenuItems({ platform, recents }) {
 }
 
 /**
- * The Edit menu. Undo and Redo ask the page first: the view's own Undo and Redo take them outside text fields and dialogs
+ * The Edit menu. Undo, Redo and Copy ask the page first (Copy: the current panel's plot, static/js/app/copy-controls.js): the view's own Undo and Redo take them outside text fields and dialogs
  * (static/js/app/undo-controls.js), and what it does not take is the text undo of the field (the main process's webContents.undo).
  * The rest is the standard Edit menu.
  */
@@ -229,7 +229,7 @@ function editMenuItems({ platform }) {
         { id: 'edit-redo', label: 'Redo', accelerator: mac ? 'Shift+Cmd+Z' : 'Ctrl+Y', action: 'edit-redo' },
         { type: 'separator' },
         { role: 'cut' },
-        { role: 'copy' },
+        { id: 'edit-copy', label: 'Copy', accelerator: 'CmdOrCtrl+C', action: 'edit-copy' },
         { role: 'paste' },
         ...(mac ? [{ role: 'pasteAndMatchStyle' }] : []),
         { role: 'delete' },
