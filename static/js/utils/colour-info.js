@@ -14,12 +14,6 @@
  * map may add a `note` (`SAMPLED_NOTES`). A test holds that every sampled name has a family.
  */
 
-/** The guide section the footer link of every palette and Map menu opens (docs/user-guide/cell-and-gene-plots.md, "Choosing colours"). */
-// export-unused-ok: the Node test (colour-info.test.mjs) holds it
-export const GUIDE = Object.freeze({
-    colours: 'https://annzarro.readthedocs.io/en/latest/user-guide/cell-and-gene-plots.html#choosing-colours'
-});
-
 /** The special entries and the registry palettes, by the id a menu entry has (default, dataset, grouping, binned, classic, tol-*, hue, chroma, fromMap). */
 // export-unused-ok: the Node test (colour-info.test.mjs) holds it
 export const PALETTE_INFO = Object.freeze({

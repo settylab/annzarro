@@ -181,9 +181,9 @@
  ],
  "file_lines": {
   "data-manager.js": 2746,
-  "layout-manager.js": 816,
+  "layout-manager.js": 197,
   "main.js": 5278,
-  "panel-manager.js": 1711,
+  "panel-manager.js": 1659,
   "panels/cell-count.js": 1335,
   "panels/cell-count/controls-model.js": 779,
   "panels/cell-count/controls.js": 1294,
@@ -206,7 +206,7 @@
   "panels/plot-utilities/listeners.js": 1490,
   "panels/plot-utilities/options-popover.js": 711,
   "panels/plot-utilities/panel-ui-make.js": 601,
-  "panels/plot-utilities/panel-ui-update.js": 1558,
+  "panels/plot-utilities/panel-ui-update.js": 1548,
   "panels/plot-utilities/plot-aesthetics-menu.js": 1441,
   "panels/plot-utilities/plot-make-helper.js": 1257,
   "panels/plot-utilities/plot-make.js": 3583,
@@ -236,7 +236,7 @@
   "utils/score-source.js": 854,
   "utils/table-resolver.js": 683,
   "utils/venn-euler.js": 775,
-  "utils/vocabulary.js": 1598
+  "utils/vocabulary.js": 1589
  },
  "history_write": {
   "app/view-history.js": 2,

@@ -89,6 +89,8 @@ const LayoutManager = (function() {
         if (element.dataset.isBottomSelector === 'true') return;
         const leaf = has(element, 'split-pane') ? element.querySelector('.tile, .tile-selector') || element : element;
         const root = leaf.closest('.tile-container');
+        // a bare tile (PanelManager.createPanel without a row) is no part of the rows: it just goes
+        if (root && leaf.parentElement === root) { leaf.remove(); return; }
         const layout = root ? LayoutDom.describe(root) : null;
         const chooser = layout && layout.choosers.find((c) => c.el === leaf);
         const next = layout && LayoutTree.removeLeaf(layout.hierarchy, chooser ? chooser.path : leaf.dataset.tileId);

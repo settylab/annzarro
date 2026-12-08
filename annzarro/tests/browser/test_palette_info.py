@@ -2,11 +2,10 @@
 
 A flyout beside the menu, never over the row: after the pointer rests on a row, at once for the row that has the focus, and by
 long press on touch (the Node test info-tip.test.mjs holds the timers and the click-skip). The row has no native title; it has
-`aria-describedby` on a hidden copy of the text. Escape closes the flyout and the list in one press. Every menu has a link to the
-guide at its foot, the last stop of the arrow keys.
+`aria-describedby` on a hidden copy of the text. Escape closes the flyout and the list in one press.
 
 Checked here: the Cell Plot's Palette (hover, the default's explanation, keyboard, the folded group, light and dark, a narrow
-screen, the footer link), the Map menu (RdBu says Center; Reverse shows on the button), and the Count Plot's Level palette
+screen), the Map menu (RdBu says Center; Reverse shows on the button), and the Count Plot's Level palette
 (inline: the flyout stands outside the Values pop-over, Escape closes the list and the flyout and leaves the pop-over).
 
 Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWSER=1.
@@ -32,7 +31,6 @@ from annzarro.tests.browser.test_memory_guard import until  # noqa: E402
 from annzarro.tests.browser.test_palette_picker import _plot, _walk_to  # noqa: E402
 
 TIP = ".az-info-tip"
-GUIDE_END = "cell-and-gene-plots.html#choosing-colours"
 BUTTON = f"#category-palette-button-{P}"
 LIST = f'.az-popover[data-popover="palette-{P}"] [role=listbox]'
 BOX = "(s) => { const r = document.querySelector(s).getBoundingClientRect(); return {x: r.x, y: r.y, w: r.width, h: r.height}; }"
@@ -140,23 +138,6 @@ def test_on_a_narrow_screen_the_flyout_does_not_cover_the_row(page, served):
     tip, row_box = (page.evaluate(BOX, s) for s in (TIP, row))
     assert _apart(tip, row_box), ("under the row, never over it", tip, row_box)
     assert tip["x"] >= 0 and tip["x"] + tip["w"] <= 420 + 1
-
-
-def test_the_foot_of_the_menu_has_a_link_to_the_guide_that_the_keyboard_reaches(page, served):
-    _open_cell_menu(page, served)
-    link = f"{LIST} a[data-az-link]"
-    assert page.inner_text(link) == "Choosing colors"
-    href = page.get_attribute(link, "href")
-    assert href.endswith(GUIDE_END), href
-    assert page.get_attribute(link, "target") == "_blank" and "noopener" in page.get_attribute(link, "rel")
-    # nothing leaves the test: the click is caught
-    page.evaluate("(l) => { window.__guide = null; document.querySelector(l).addEventListener('click', (e) => { e.preventDefault(); window.__guide = e.target.href; }); }", link)
-    page.focus(_row("default"))
-    page.keyboard.press("End")
-    assert page.evaluate("(l) => document.activeElement === document.querySelector(l)", link), "the link is the last stop"
-    page.keyboard.press("Enter")
-    assert page.evaluate("() => window.__guide").endswith(GUIDE_END)
-    assert page.evaluate("(l) => !!document.querySelector(l)", LIST), "the list stays open"
 
 
 def test_the_map_menu_says_what_a_map_is_and_the_button_says_reverse_is_on(server):  # noqa: F811

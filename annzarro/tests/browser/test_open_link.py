@@ -2,7 +2,7 @@
 
 Slice A, the address bar: a link whose view cannot be trusted still opens the dataset it names, with a notice, and applies none of the view.
 
-- a payload of a codec this version does not know (`z2.`), or a view of a newer format (`v: 2`), says "needs a newer AnnZarro";
+- a payload of a codec this version does not know (`z2.`), or a view of a newer format (`v: 3`), says "needs a newer AnnZarro";
 - a payload that inflates past the 8 MB cap is cut off while it streams (a deflate bomb of 12 MB opens in seconds, with a notice).
 
 Slice B, Open link…: a link made on server A and pasted into server B opens the same panels there, whatever the sender's host, port and
@@ -65,7 +65,7 @@ PLOT_VIEW = {"v": 1, "layout": {"v": 1, "hierarchy": [{"type": "tile", "id": "ce
 
 @pytest.mark.parametrize("name,payload", [
     ("codec", "z2.AAAA"),
-    ("format", _legacy({**PLOT_VIEW, "v": 2})),
+    ("format", _legacy({**PLOT_VIEW, "v": 3})),
 ], ids=["newer-codec", "newer-view-format"])
 def test_a_link_this_version_cannot_read_opens_the_dataset_and_says_it_needs_a_newer_annzarro(server, name, payload):
     base, store = server

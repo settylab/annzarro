@@ -88,13 +88,10 @@ export function sectionItems(items, order = []) {
     return order.length ? sections.slice().sort((a, b) => rank(a) - rank(b)) : sections;
 }
 
-/**
- * Whether the footer is shown: always when it carries a link; else only while some row's strip carries the mark that its legend
- * explains (and the picker has a legend).
- */
+/** Whether the footer (the legend of the underline) is shown: only while some row's strip carries the mark it explains. */
 // export-unused-ok: the Node test (strip-picker.test.mjs) holds it
-export function footerShown(items, hasLink = false, hasLegend = true) {
-    return hasLink || (hasLegend && items.some((i) => !!i.marked));
+export function footerShown(items) {
+    return items.some((i) => !!i.marked);
 }
 
 /**
@@ -136,7 +133,6 @@ function strip(className) {
  * @param {string} [o.id] - the button's id
  * @param {string} [o.name] - data-popover name in popover mode
  * @param {string|HTMLElement|null} [o.footer] - a line or element at the foot of the list; shown only while a row has `marked` (it carries the underline)
- * @param {{text: string, href: string}|null} [o.footerLink] - a link at the foot, always shown, the last stop of the arrow keys (Enter or Space opens it)
  * @param {Object<string, {name: string, lines: Array}>} [o.groupInfo] - the flyout of a group's heading, by its label
  * @param {(value: string) => void} [o.onPreview] - inline mode: the highlight moved to this value
  * @param {(value: string) => void} [o.onCommit] - a value was chosen (after the select's change event)
@@ -146,7 +142,7 @@ function strip(className) {
  *             refresh: Function, open: Function, close: Function, isOpen: Function, value: Function, destroy: Function }}
  */
 export function createStripPicker({ el, items, value, paint, label, groupOrder = [], describe = null, meta = null, mode = 'popover', select = null,
-    id = '', name = 'strip-picker', footer = null, footerLink = null, groupInfo = {}, onPreview = null, onCommit = null, onCancel = null, onResize = null }) {
+    id = '', name = 'strip-picker', footer = null, groupInfo = {}, onPreview = null, onCommit = null, onCancel = null, onResize = null }) {
     let all = items;
     let current = value;
     let list = null;                 // the listbox element while open
@@ -324,26 +320,11 @@ export function createStripPicker({ el, items, value, paint, label, groupOrder =
             }
             list.append(group);
         }
-        if (footerShown(all, !!footerLink, !!footer)) {
+        if (footer && footerShown(all)) {
             const foot = document.createElement('div');
             foot.className = part('footer');
-            if (footer && all.some((i) => !!i.marked)) {
-                const legend = document.createElement('div');
-                legend.setAttribute('aria-hidden', 'true');
-                if (typeof footer === 'string') legend.textContent = footer; else legend.append(footer);
-                foot.append(legend);
-            }
-            if (footerLink) {
-                const a = document.createElement('a');
-                a.className = 'az-pop-help az-strip-picker__guide';
-                a.href = footerLink.href;
-                a.target = '_blank';
-                a.rel = 'noopener noreferrer';
-                a.tabIndex = -1;
-                a.dataset.azLink = '';
-                a.textContent = footerLink.text;
-                foot.append(a);
-            }
+            foot.setAttribute('aria-hidden', 'true');
+            if (typeof footer === 'string') foot.textContent = footer; else foot.append(footer);
             list.append(foot);
         }
         list.addEventListener('keydown', onListKey);
@@ -363,7 +344,7 @@ export function createStripPicker({ el, items, value, paint, label, groupOrder =
 
     /** What the keys walk, in display order: the open rows and the headings of the folded groups. */
     function walkables() {
-        return list ? Array.from(list.querySelectorAll('[role=option], [data-az-toggle], [data-az-link]')) : [];
+        return list ? Array.from(list.querySelectorAll('[role=option], [data-az-toggle]')) : [];
     }
 
     /** Open or fold a group in place; the list is built again and the heading keeps the focus. */
@@ -434,8 +415,7 @@ export function createStripPicker({ el, items, value, paint, label, groupOrder =
         } else if (e.key === 'Enter' || e.key === ' ') {
             e.preventDefault();
             e.stopPropagation();
-            if (at >= 0 && rows[at].dataset.azLink !== undefined) rows[at].click();
-            else if (at >= 0 && rows[at].dataset.azToggle !== undefined) toggleGroup(rows[at].dataset.azToggle);
+            if (at >= 0 && rows[at].dataset.azToggle !== undefined) toggleGroup(rows[at].dataset.azToggle);
             else if (at >= 0) choose(rows[at].dataset.value);
         } else if (e.key === 'Escape') {
             e.preventDefault();
