@@ -183,6 +183,9 @@ def test_f1_lists_the_copy_key_and_the_paste_rules_in_force_and_follows_them_liv
     for word in ("Copy the plot under the pointer", "selected text is copied as usual", "Move the panel", "Undo the last change",
                  "A copied view or a dataset link is applied or opened too."):
         assert word in text, word
+    mac = page.evaluate("() => /Mac|iPod|iPhone|iPad/.test(navigator.platform)")
+    assert ("On Mac, use" in text) != mac, "the note about the Mac's keys shows off macOS only: the table shows them on a Mac"
+    assert "t, l) only work" in text, "L is in the single-key list"
     assert "Paste it with \u2318V" in text or "Paste it with Ctrl+V" in text, "the C row names the paste key as the keys column does"
     rules = "#shortcut-paste-rules"
     page.wait_for_selector(f"{rules} [data-compat]")

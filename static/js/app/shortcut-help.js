@@ -136,7 +136,7 @@ const SHELL = `
     <p>AnnZarro supports the following keyboard shortcuts to improve your workflow:</p>
     <table class="table table-striped"><thead><tr><th>Shortcut</th><th>Action</th></tr></thead><tbody></tbody></table>
     <div class="platform-note">
-      <p>On Mac, use <kbd>⌘</kbd> (Command) instead of <kbd>Ctrl</kbd> for the key combinations shown with Ctrl.</p>
+      <p class="platform-mac-note">On Mac, use <kbd>⌘</kbd> (Command) instead of <kbd>Ctrl</kbd> for the key combinations shown with Ctrl.</p>
       <p>Single-key shortcuts (n, w, h, v, c, m, t, l) only work when no text input field is in focus.</p>
     </div>
   </div>
@@ -199,6 +199,7 @@ export function createShortcutHelp({ config, desktop = false, pasteSettings, cel
             }
             const mac = /Mac|iPod|iPhone|iPad/.test(navigator.platform);
             paintRows(modal.querySelector('tbody'), shortcutRows({ shortcuts: config.KEYBOARD_SHORTCUTS, mac, desktop: typeof desktop === 'function' ? desktop() : desktop }));
+            modal.querySelector('.platform-mac-note').hidden = mac;     // the table already shows the Mac's keys on a Mac
             const box = modal.querySelector('#shortcut-paste-rules');
             // the paste row follows the rules while the dialog is open; the line about C uses a real cell of the open dataset once its name is at hand
             let cell;
