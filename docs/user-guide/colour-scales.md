@@ -37,6 +37,10 @@ Numerical colour controls of the fold-change panel.
    slider is rounded to a ten-thousandth of the slider's range (finer near the ends, where
    neighbouring positions would otherwise show the same number), and the box shows exactly that
    number.
+   The arrows of a box, and the up and down keys while it has focus, move the limit by one step
+   of its slider, also on a log scale; with **Shift**, or with Page Up and Page Down, by ten. A step
+   may pass the other limit, as typing that value would. The mouse wheel scrolls the controls and
+   does not change a box.
    The number boxes and the saved settings keep values, not percentiles; a typed value outside
    the data puts the slider at its end. A column with a single value has nothing to slide over:
    its sliders are disabled, the boxes still work.

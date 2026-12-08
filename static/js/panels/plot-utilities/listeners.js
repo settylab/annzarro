@@ -21,6 +21,7 @@ import {
 import * as $ from '../../utils/jquery-helpers.js';
 import { aspectUpdate, autorangeValue, keepsOwnMarker, refreshScaleBar } from './plot-make-helper.js';
 import { colorBoundFromData, colorBoundToData } from '../../utils/array-stats.js';
+import { boundHelpers, bindColorBoxArrows } from './color-box-arrows.js';
 import { SLIDER_STEPS, opacityScale, pointSizeScale, snapPointSize, valueAt, roundSig } from '../../utils/slider-scales.js';
 import { coalesce } from '../../utils/render-queue.js';
 import { VOCABULARY } from '../../utils/vocabulary.js';
@@ -627,26 +628,8 @@ export function setupColorControls(
         });
     }
 
-    // What the Log scale says about a limit, under the Min/Max boxes where the
-    // user is looking: a limit with no log10 is refused (red), one that is
-    // floored is explained (muted). Empty clears it.
-    const $logHint = $container.find(`#color-log-hint-${id}`);
-    function _logHint(text, refused = false) {
-        $logHint.text(text || '').prop('hidden', !text)
-            .toggleClass('text-danger', !!text && refused).toggleClass('text-muted', !!text && !refused);
-    }
-
-    // The boxes take data values, also under Log (settings then hold log10):
-    // typing 82 means 82, not 10^82. A value with no log10 is explained.
-    function _typedBound(which, text) {
-        const typed = text !== '' ? parseFloat(text) : null;
-        if (typed === null || !Number.isFinite(typed)) return typed;
-        const log = !!(settings.color && settings.color.log);
-        const { value, note, refused } = colorBoundFromData(typed, log, which, data.colorLog ? data.colorLog.floor : null);
-        _logHint(refused || note, !!refused);
-        if (refused) return undefined;
-        return value;
-    }
+    // the Log hint under the boxes, and the reading of a typed value (color-box-arrows.js)
+    const { logHint: _logHint, typedBound: _typedBound } = boundHelpers({ settings, data, $hint: $container.find(`#color-log-hint-${id}`) });
 
     $colorMinInput.on('change', (e) => {
         const minValue = _typedBound('min', e.target.value);
@@ -670,6 +653,10 @@ export function setupColorControls(
             _updateColorRange(settings.colorMin, maxValue, true);
         }
     });
+    // the boxes' arrows step one notch of their slider, as typing that notch's value would
+    for (const [which, $input, $slider] of [['min', $colorMinInput, $colorMinSlider], ['max', $colorMaxInput, $colorMaxSlider]]) {
+        bindColorBoxArrows({ which, $input, $slider, settings, id, apply: _applyTypedBound, logHint: _logHint });
+    }
 
     // --- Direct slider update helper ---
     function updateColorRangeDirect(minOrMax, value) {
@@ -1443,7 +1430,6 @@ function setupSpecialButtonListeners(controlsContainer, settings, plotType, onFo
       setFocus = DataManager.setFocusedCell;
     }
     
-    console.log(`Button ${buttonType} clicked for axis ${axis}, type: ${dataType}`);
     
     if (buttonType === 'lock' && settings[axis]) {
       // Handle lock button click

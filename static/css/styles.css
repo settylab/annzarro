@@ -5064,3 +5064,23 @@ button.session-card-preview:focus-visible { outline: 2px solid var(--az-focus-bo
 }
 .az-lod-badge--out { opacity: 0; }
 @keyframes az-lod-in { from { opacity: 0; } to { opacity: 0.85; } }
+
+/* A number box that steps by its slider's notch (ui/notch-stepper.js): the native spinner is hidden and these two buttons
+   take its place, shown on hover and focus as the native ones are. */
+.az-notch-box { position: relative; display: flex; min-width: 0; }
+.az-notch-box > input { width: 100%; padding-right: 1.1rem; -moz-appearance: textfield; appearance: textfield; }
+.az-notch-box > input::-webkit-inner-spin-button,
+.az-notch-box > input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+.az-notch-up, .az-notch-down {
+    position: absolute; right: 1px; width: 1rem; height: calc(50% - 1px); padding: 0; border: 0; border-radius: 2px;
+    background: transparent; color: var(--az-text-2); opacity: 0; cursor: pointer;
+}
+.az-notch-up { top: 1px; }
+.az-notch-down { bottom: 1px; }
+.az-notch-up::before, .az-notch-down::before {
+    content: ""; position: absolute; left: 50%; top: 50%; border: 3px solid transparent; transform: translate(-50%, -50%);
+}
+.az-notch-up::before { border-bottom: 4px solid currentColor; border-top-width: 0; }
+.az-notch-down::before { border-top: 4px solid currentColor; border-bottom-width: 0; }
+.az-notch-box:hover > button, .az-notch-box:focus-within > button { opacity: 1; }
+.az-notch-up:hover, .az-notch-down:hover { background: var(--az-hover, rgba(127, 127, 127, 0.2)); color: var(--az-text, currentColor); }

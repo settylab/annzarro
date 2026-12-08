@@ -158,6 +158,27 @@ export function thumbHolds(scale, t, v) {
   return !!scale && Number.isFinite(v) && Number.isFinite(Number(t)) && valueOnTrack(scale, t) === v;
 }
 
+/**
+ * The notch a press in direction `dir` (+1 up, -1 down) takes a limit `v` to, on the slider scale `scale`: `{ t, value }`, or null
+ * when there is none (the end is reached, or the column is constant). `count` notches in all (1 for a plain press, 10 for Shift
+ * and the Page keys): the first press is the nearest notch whose value lies beyond `v` (so a value between notches snaps to
+ * the neighbouring one, a tie stretch is crossed whole), the other `count - 1` follow by index, clamped at the track's ends.
+ * Nothing stops at the other limit: a limit outside the data stays until it is stepped back towards the data.
+ */
+export function nextNotch(scale, side, v, dir, count = 1) {
+  if (!scale || !Number.isFinite(v)) return null;
+  const t0 = Math.round(scale.toPos(v, side) * SLIDER_STEPS);
+  let t = null;
+  if (dir > 0) {
+    for (let k = Math.max(0, t0 - 1); k <= SLIDER_STEPS; k++) if (valueOnTrack(scale, k) > v) { t = k; break; }
+  } else {
+    for (let k = Math.min(SLIDER_STEPS, t0 + 1); k >= 0; k--) if (valueOnTrack(scale, k) < v) { t = k; break; }
+  }
+  if (t === null) return null;
+  t = Math.min(SLIDER_STEPS, Math.max(0, t + (count - 1) * (dir > 0 ? 1 : -1)));
+  return { t, value: valueOnTrack(scale, t) };
+}
+
 /** The text of a value shown beside `scale` (typed, restored or automatic): rounded as roundOnTrack, never clamped. */
 export function formatOnTrack(scale, v) {
   const n = Number(v);
