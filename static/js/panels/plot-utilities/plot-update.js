@@ -24,7 +24,8 @@ import { updateColorControlsVisibility, updateColorSliderUI } from './panel-ui-u
 import { unsPaletteTag, UNS_PALETTE_TAG } from '../../utils/uns-palette.js';
 import { sortedDistinct } from '../../utils/categorical-colours.js';
 import { notePaletteSource } from '../../ui/palette-select.js';
-import { processCategories, isLegendProxy, keepsOwnMarker, axisTitle, axisChangeRelayout, isDrawn, axisLengths, fitExtents, NOT_IN_TABLE, IN_TABLE, POINTS } from './plot-make-helper.js';
+import { processCategories, isLegendProxy, keepsOwnMarker, axisTitle, axisChangeRelayout, NOT_IN_TABLE, IN_TABLE, POINTS } from './plot-make-helper.js';
+import { isDrawn, axisLengths, fitExtents, noteExtent } from './axis-fit.js';
 import { greyMarker } from '../../utils/point-style.js';
 import { applyAllAestheticSettings } from './plot-aesthetics-menu.js';
 import { colourBar } from './colour-bar.js';
@@ -844,7 +845,7 @@ async function updateNow(plotContainer, data, settings, refreshPlot, options = {
         // stays on a graph redrawn in place), and the zoom made on the old field goes
         const changedAxes = ['x', 'y', 'z'].filter(a => updateOptions[`${a}Axis`]);
         if (changedAxes.length) {
-            if (!settings.z) plotContainer.__azExtent = fitExtents(data);
+            if (!settings.z) noteExtent(plotContainer, fitExtents(data));
             const update = axisChangeRelayout(settings, data, changedAxes,
                 (plotContainer.layout && plotContainer.layout.uirevision) || 'view', axisLengths(plotContainer));
             if (!settings.z) settings.viewport2D = null;

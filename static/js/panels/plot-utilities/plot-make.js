@@ -4,7 +4,8 @@ import { escapeHtml } from '../../utils/escape-html.js';
 import { strongOnTopKey, plotlyColorscale } from '../../utils/color-scales.js';
 import { DataManager } from '../../data-manager.js';
 import { outsideDetail } from '../../utils/subset.js';
-import { createLayout, autorangeValue, processCategories, attachClickHandler, isMissingCategory, keptViewRanges, fitKeys, fitExtents, setFitBounds, keepsOwnMarker, applyAxisKinds, adoptUnrecordedViewport, NOT_IN_TABLE, IN_TABLE, POINTS } from './plot-make-helper.js';
+import { createLayout, autorangeValue, processCategories, attachClickHandler, isMissingCategory, keptViewRanges, keepsOwnMarker, applyAxisKinds, adoptUnrecordedViewport, NOT_IN_TABLE, IN_TABLE, POINTS } from './plot-make-helper.js';
+import { fitKeys, fitExtents, setFitBounds, noteExtent } from './axis-fit.js';
 import { autoPointCount, debounced, plotArea } from '../../utils/view-point-style.js';
 import { highlightFocusedEntity, noteFocusOutside, updatePlotElements, restyleMarkers } from './plot-update.js';
 import { updateColorSliderUI, updateColorControlsVisibility, showPointStyle, showColorSortControl } from './panel-ui-update.js';
@@ -2623,9 +2624,11 @@ export function filterDataPoints(data, settings) {
  * @param {Object} settings  panel settings (defaults are written into it)
  * @param {Object|null} data  the panel's series, for stable axis ranges under
  *   Hide NaN / Hide Outliers; null to skip that
+ * @param {HTMLElement} [gd]  the graph it is for: it keeps the extents of the points its axes are fitted to (axis-fit.js)
+ * @param {Object} [points]  the series x and y the fit is over, when `data` is null (large-plot mode)
  * @returns {Object} Plotly layout
  */
-export function buildPlotLayout(settings, data) {
+export function buildPlotLayout(settings, data, gd = null, points = data) {
   const defaults = (window.Config && window.Config.DEFAULTS && window.Config.DEFAULTS.PLOT_AESTHETICS) || {};
 
   // Apply default aesthetic settings if not already set
@@ -2674,7 +2677,8 @@ export function buildPlotLayout(settings, data) {
   if (pinned && pinned['xaxis.range']) layout.xaxis = { ...layout.xaxis, range: pinned['xaxis.range'], autorange: false };
   if (pinned && pinned['yaxis.range']) layout.yaxis = { ...layout.yaxis, range: pinned['yaxis.range'], autorange: false };
   // The bounds the fit stays between, with or without a zoom (Reset axes fits to them); not in 3D, whose margin is fixed
-  if (data && !settings.z) setFitBounds(layout, data);
+  if (points && !settings.z) setFitBounds(layout, points);
+  if (gd) noteExtent(gd, points && !settings.z ? fitExtents(points) : null);
   
   // Ensure font and color settings are applied to the layout globally
   layout.font = {
@@ -3091,8 +3095,7 @@ export async function createPlot(container, plotContainer, settings, data, id, i
     baseTrace.z = filteredData.z.values;
   }
 
-  const layout = buildPlotLayout(settings, data);
-  plotContainer.__azExtent = settings.z ? null : fitExtents(data);       // the bounds of the fit (plot-make-helper.js syncBounds)
+  const layout = buildPlotLayout(settings, data, plotContainer);
 
   // A graph already drawn stays, and the new points are drawn into it
   clearForDraw(plotContainer);

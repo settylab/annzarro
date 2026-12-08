@@ -3,8 +3,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  FIT_RADIUS, fitExtent, fitExtents, fitMargin, fitBounds, fitKeys, isDrawn, undrawn, setFitBounds, axisChangeRelayout,
-} from "../../../static/js/panels/plot-utilities/plot-make-helper.js";
+  FIT_RADIUS, fitExtent, fitExtents, fitMargin, fitBounds, fitKeys, isDrawn, undrawn, setFitBounds,
+} from "../../../static/js/panels/plot-utilities/axis-fit.js";
+import { axisChangeRelayout } from "../../../static/js/panels/plot-utilities/plot-make-helper.js";
 import { POINT_SIZE_RANGE } from "../../../static/js/utils/slider-scales.js";
 
 const close = (a, b) => Math.abs(a - b) < 1e-9;
