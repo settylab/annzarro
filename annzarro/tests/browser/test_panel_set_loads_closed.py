@@ -823,7 +823,9 @@ def test_load_opens_only_the_panels_open_at_save(server, browser, case, open_ids
         assert sorted(_tile_ids(page)) == sorted(open_ids)
         # in their layout: the open ones' tree as saved
         tree = page.evaluate(TREE_JS)
-        assert len(tree) == 1 and tree[0]["content"] == _shape(_stack(open_ids))
+        # the stack that was saved, in the normal form of 0.9.0 (a stack with nothing beside it is rows; the pure function says which)
+        rows = page.evaluate("async (h) => (await import('/static/js/utils/layout-tree.js')).normaliseLayout(h)", [_stack(open_ids)])
+        assert [t["content"] for t in tree] == [_shape(r) for r in rows]
         assert sorted(page.evaluate(CLOSED_ALL)) == sorted(set(FIVE) - set(open_ids))
         _no_prompts(page, seen)
     finally:
