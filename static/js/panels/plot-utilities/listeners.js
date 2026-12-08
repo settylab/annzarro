@@ -524,8 +524,6 @@ export function setupColorControls(
     }
 
     function _updatePlot(fullDataUpdate = false) {
-        console.log(`Updating plot (fullDataUpdate=${fullDataUpdate})`);
-        
         if (fullDataUpdate) {
             updateColorSliderUI(controlsContainer, data, settings, id);
             // For full data updates, update colors and data
@@ -598,6 +596,8 @@ export function setupColorControls(
 
         if (triggerPlotUpdate) {
             _updatePlot(false); // false indicates "visual update only"
+            // a cleared bound is the data's now (updateColorSliderUI): the trace takes it, as a typed one does
+            for (const [w, v] of [['min', settings.colorMin], ['max', settings.colorMax]]) if (v !== null) updateColorRangeDirect(w, v);
         }
     }
 
