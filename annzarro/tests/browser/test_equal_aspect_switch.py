@@ -335,6 +335,19 @@ def test_a_zoom_survives_closing_the_neighbour_and_splitting_again(server, split
             s = _settle(page)
             _zoom_in(page, s)
             first = page.evaluate(VIEW)
+            if split == "v":
+                # a stack with nothing beside it is rows (0.9.0): splitting a lone panel top and bottom does not shrink it. With its
+                # neighbour still beside it the plot is in a stack: it shrinks to its half and grows back when the new pane closes
+                page.locator(f'.tile[data-tile-id="{CELL}"] .tile-split-v').click()
+                short = _resized(page, first)
+                assert short["size"][1] < first["size"][1] * 0.8, (first, short)
+                _same_zoom(first, short, "after splitting top and bottom beside the neighbour")
+                page.locator('.split-pane > .tile-selector .tile-close-btn').first.click()
+                again = _resized(page, short)
+                assert abs(again["size"][1] - first["size"][1]) < 1, (first, again)
+                _same_ranges(first, again, "the first size again (v)")
+                assert not errors, errors
+                return
             page.locator(f'.tile[data-tile-id="{OTHER}"] .tile-close').click()
             wide = _resized(page, first)
             assert wide["size"][0] > first["size"][0] * 1.5, (first, wide)
