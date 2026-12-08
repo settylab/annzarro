@@ -4,7 +4,7 @@ import { escapeHtml } from '../../utils/escape-html.js';
 import { strongOnTopKey, plotlyColorscale } from '../../utils/color-scales.js';
 import { DataManager } from '../../data-manager.js';
 import { outsideDetail } from '../../utils/subset.js';
-import { createLayout, autorangeValue, orientRange, isFlipped, processCategories, attachClickHandler, isMissingCategory, keptViewRanges, keepsOwnMarker, applyAxisKinds, adoptUnrecordedViewport, NOT_IN_TABLE, IN_TABLE, POINTS } from './plot-make-helper.js';
+import { createLayout, autorangeValue, processCategories, attachClickHandler, isMissingCategory, keptViewRanges, fitKeys, setFitBounds, keepsOwnMarker, applyAxisKinds, adoptUnrecordedViewport, NOT_IN_TABLE, IN_TABLE, POINTS } from './plot-make-helper.js';
 import { autoPointCount, debounced, plotArea } from '../../utils/view-point-style.js';
 import { highlightFocusedEntity, noteFocusOutside, updatePlotElements, restyleMarkers } from './plot-update.js';
 import { updateColorSliderUI, updateColorControlsVisibility, showPointStyle, showColorSortControl } from './panel-ui-update.js';
@@ -965,9 +965,8 @@ export async function loadDataAndCreatePlot(container, plotContainer, settings, 
       }
     });
     // Before a resize fits the axes (listeners.js setupResizeObserver, panel-surface.js fitToContainer): the
-    // automatic values for the plot area the graph is about to have, from its new size and its margins. Set
-    // afterwards, they changed the markers' axis padding once more and the axes were fitted a second time for one
-    // resize (plot-update.js refitAfterResize); set before, the resize's own fit is the fit for them.
+    // automatic values for the plot area the graph is about to have, from its new size and its margins, so the
+    // one resize already draws the right markers (the axes' range does not depend on them).
     plotContainer.__azPreFit = (width, height) => {
       const s = plotContainer._fullLayout && plotContainer._fullLayout._size;
       if (!s || settings.z || (!settings.autoPointSize && !settings.autoPointOpacity)) return;
@@ -1760,15 +1759,11 @@ export function panelLoadCoverage(data, settings, unit) {
 }
 
 /**
- * Axis ranges that do not move when Hide NaN / Hide Outliers drop points.
- *
- * Those options REMOVE points, and Plotly's autorange then fitted the axes
- * to what was left, so toggling Hide Outliers zoomed the plot. While either
- * is on, the 2D axes are pinned to the extent of ALL points (with Plotly-
- * like 5% padding); with both off, autorange is back.
- *
- * A zoom or pan the user chose comes first: the axes stay where the user put
- * them. Returning autorange here reset that view on every recolour.
+ * The relayout that puts the 2D axes where they belong for these settings and points: a zoom or pan the user chose
+ * comes first (the axes stay where the user put them; returning autorange here reset that view on every recolour);
+ * otherwise the axes are fitted (autorange, reversed when flipped) between the bounds of ALL the points (fitKeys), so
+ * the range does not depend on the marker size, on what Hide NaN / Hide Outliers or a table filter removed, or on
+ * what a legend click hides.
  * @param {Object} data - plot data (x.values, y.values)
  * @param {Object} settings
  * @returns {Object|null} relayout keys, or null for 3D plots
@@ -1777,40 +1772,7 @@ export function stableAxisRanges(data, settings) {
   if (settings.z) return null;
   const kept = keptViewRanges(settings);
   if (kept) return kept;
-  if (!(settings.hideNaN || settings.hideOutliers)) {
-    return { 'xaxis.autorange': autorangeValue(settings, 'x'), 'yaxis.autorange': autorangeValue(settings, 'y') };
-  }
-  const extent = (values) => {
-    let lo = Infinity, hi = -Infinity;
-    for (const v of values || []) {
-      if (typeof v === 'number' && Number.isFinite(v)) { if (v < lo) lo = v; if (v > hi) hi = v; }
-    }
-    if (lo === Infinity) return null;
-    const pad = hi > lo ? (hi - lo) * 0.05 : (Math.abs(lo) * 0.05 || 0.5);
-    return [lo - pad, hi + pad];
-  };
-  const out = {};
-  const x = extent(data.x && data.x.values);
-  const y = extent(data.y && data.y.values);
-  if (x) out['xaxis.range'] = orientRange(x, isFlipped(settings, 'x'));
-  if (y) out['yaxis.range'] = orientRange(y, isFlipped(settings, 'y'));
-  return Object.keys(out).length ? out : null;
-}
-
-/**
- * The ranges Hide NaN / Hide Outliers pin, as given to Plotly, kept on the graph: Plotly widens one of them to keep
- * Equal aspect, and when the plot area changes later (a margin made for the legend) it widened the widened range
- * again; the graph's relayout handler gives these again instead (plot-make-helper.js attachViewportTracking).
- * Null when nothing is pinned by hiding (autorange, a kept zoom, 3D).
- * @param {HTMLElement} gd
- * @param {Object} data
- * @param {Object} settings
- */
-export function notePinned(gd, data, settings) {
-  if (!gd) return;
-  const hiding = !settings.z && (settings.hideNaN || settings.hideOutliers) && !keptViewRanges(settings);
-  const pinned = hiding && data ? stableAxisRanges(data, settings) : null;
-  gd.__azPinned = pinned && pinned['xaxis.range'] && pinned['yaxis.range'] ? pinned : null;
+  return { 'xaxis.autorange': autorangeValue(settings, 'x'), 'yaxis.autorange': autorangeValue(settings, 'y'), ...fitKeys(data) };
 }
 
 /**
@@ -2704,12 +2666,14 @@ export function buildPlotLayout(settings, data) {
   if (data) adoptUnrecordedViewport(settings, data);
   // Build layout with our pure helper
   const layout = createLayout(settings);
-  // Hide NaN / Hide Outliers remove points; keep the axes where all points are
+  // A zoom the user chose is kept
   // Without data (large-plot mode builds its layout before it has loaded any) the zoom the user
   // chose still applies: with autorange off, or a flipped axis ('reversed') would be refitted over it
   const pinned = data ? stableAxisRanges(data, settings) : keptViewRanges(settings);
   if (pinned && pinned['xaxis.range']) layout.xaxis = { ...layout.xaxis, range: pinned['xaxis.range'], autorange: false };
   if (pinned && pinned['yaxis.range']) layout.yaxis = { ...layout.yaxis, range: pinned['yaxis.range'], autorange: false };
+  // The bounds the fit stays between, with or without a zoom (Reset axes fits to them); not in 3D, whose margin is fixed
+  if (data && !settings.z) setFitBounds(layout, data);
   
   // Ensure font and color settings are applied to the layout globally
   layout.font = {
@@ -3127,7 +3091,6 @@ export async function createPlot(container, plotContainer, settings, data, id, i
   }
 
   const layout = buildPlotLayout(settings, data);
-  notePinned(plotContainer, data, settings);
 
   // A graph already drawn stays, and the new points are drawn into it
   clearForDraw(plotContainer);

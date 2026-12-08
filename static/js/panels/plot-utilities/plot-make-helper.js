@@ -239,6 +239,82 @@ export function applyAxisKinds(layout, settings, data, revision) {
 }
 
 /**
+ * The range a fitted 2D axis shows: the extent of ALL the points of the series, widened by 5% of it on each side
+ * (a category axis: its categories at 0 .. n-1, widened by half a category or 5%, whichever is more). It does not depend
+ * on the marker size, the plot size, what Hide NaN / Hide Outliers or a table filter removed, or what a legend click hides.
+ * The plot gives it to Plotly as autorangeoptions.minallowed / maxallowed, which Plotly's autorange takes exactly.
+ * @param {?Object} series - {values, type}
+ * @returns {?number[]} [min, max] in axis units (category positions), or null when no value is finite
+ */
+export function fitBounds(series) {
+  const values = series && series.values;
+  if (!values || typeof values.length !== 'number') return null;
+  if (axisKind(series) === 'category') {
+    const seen = new Set();
+    for (let i = 0; i < values.length; i++) {
+      const v = values[i];
+      if (v !== null && v !== undefined && !(typeof v === 'number' && Number.isNaN(v))) seen.add(v);
+    }
+    if (!seen.size) return null;
+    const pad = Math.max(0.5, 0.05 * (seen.size - 1));
+    return [-pad, seen.size - 1 + pad];
+  }
+  let lo = Infinity, hi = -Infinity;
+  for (let i = 0; i < values.length; i++) {
+    const v = values[i];
+    if (typeof v === 'number' && Number.isFinite(v)) { if (v < lo) lo = v; if (v > hi) hi = v; }
+  }
+  if (lo === Infinity) return null;
+  const pad = hi > lo ? (hi - lo) * 0.05 : (Math.abs(lo) * 0.05 || 0.5);
+  return [lo - pad, hi + pad];
+}
+
+/**
+ * The relayout keys that give a 2D plot its bounds (fitBounds of each axis); null clears the bounds of an axis with no
+ * finite value. Nothing in 3D, whose margin is fixed and does not depend on the marker size.
+ * @param {Object} data - holds the series x and y
+ * @param {Object} [settings] - a 3D plot (settings.z) has none
+ * @returns {Object} relayout keys
+ */
+export function fitKeys(data, settings) {
+  const out = {};
+  if (!data || (settings && settings.z)) return out;
+  for (const axis of ['x', 'y']) {
+    const bounds = fitBounds(data[axis]);
+    out[`${axis}axis.autorangeoptions.minallowed`] = bounds ? bounds[0] : null;
+    out[`${axis}axis.autorangeoptions.maxallowed`] = bounds ? bounds[1] : null;
+  }
+  return out;
+}
+
+/**
+ * Put the bounds of the points (fitBounds) on the 2D axes of a layout.
+ * @param {Object} layout - Plotly layout, changed
+ * @param {Object} data - holds the series x and y
+ */
+export function setFitBounds(layout, data) {
+  for (const axis of ['x', 'y']) {
+    const bounds = fitBounds(data[axis]);
+    if (bounds) layout[`${axis}axis`] = { ...layout[`${axis}axis`], autorangeoptions: { minallowed: bounds[0], maxallowed: bounds[1] } };
+  }
+}
+
+/**
+ * Whether the graph already holds what the relayout keys say, so the relayout (a draw) can be skipped.
+ * @param {HTMLElement} gd
+ * @param {Object} update - relayout keys
+ * @returns {boolean}
+ */
+export function isDrawn(gd, update) {
+  const fl = gd && gd._fullLayout;
+  if (!fl) return false;
+  return Object.entries(update).every(([key, want]) => {
+    const have = key.split('.').reduce((o, k) => (o == null ? o : o[k]), fl);
+    return JSON.stringify(have === undefined ? null : have) === JSON.stringify(want);
+  });
+}
+
+/**
  * The relayout that makes the axes whose field just changed what the new field
  * is: its type, a new revision (so Plotly drops the range kept for the old
  * field), and its range fitted again; in 2D both axes, as one view. The caller
@@ -268,6 +344,8 @@ export function axisChangeRelayout(settings, data, axes, revision) {
     update[`${prefix}.uirevision`] = axisRevision(settings, axis, kind, revision);
     update[`${prefix}.autorange`] = settings.z ? sceneAutorange(settings, axis) : autorangeValue(settings, axis);
   }
+  // the new field's bounds (a 2D plot only)
+  if (!settings.z && refit.length) Object.assign(update, fitKeys(data, settings));
   return update;
 }
 
@@ -805,22 +883,6 @@ export function refreshScaleBar(gd, settings) {
   }).catch(() => {});
 }
 
-/**
- * Give the ranges Hide NaN / outliers pinned (plot-make.js notePinned) again when Plotly has widened both: it widens
- * one of them for Equal aspect, and widened the other at the next change of the plot area, so a plot showed more
- * margin the more often its area changed (render drift, decision 39). One axis as pinned is as drawn fresh.
- * @param {HTMLElement} gd
- * @param {Object} settings
- */
-export function repinIfWidened(gd, settings) {
-  const p = gd && gd.__azPinned;
-  const fl = gd && gd._fullLayout;
-  if (!p || settings.z || !fl || !fl.xaxis || !fl.yaxis || typeof Plotly === 'undefined') return;
-  const off = (ax, want) => !Array.isArray(ax.range) || Math.abs(ax.range[0] - want[0]) + Math.abs(ax.range[1] - want[1])
-    > 1e-9 * (Math.abs(want[1] - want[0]) || 1);
-  if (off(fl.xaxis, p['xaxis.range']) && off(fl.yaxis, p['yaxis.range'])) Plotly.relayout(gd, p).catch(() => {});
-}
-
 export function attachViewportTracking(plotContainer, settings) {
   if (typeof plotContainer.on !== 'function') return;
   // what C copies and a paste applies: which coordinates are on the axes (utils/view-copy.js)
@@ -841,28 +903,16 @@ export function attachViewportTracking(plotContainer, settings) {
   const noteZoom = () => {
     plotContainer.__azZoom = settings.viewport2D && !settings.z ? equalAspectZoom(plotContainer._fullLayout) : null;
   };
-  // the pinned ranges given again (below): not a view the user chose
-  const isPin = (eventData) => {
-    const p = plotContainer.__azPinned;
-    const same = (a, b) => Array.isArray(a) && Array.isArray(b) && a.length === 2 && a[0] === b[0] && a[1] === b[1];
-    return !!p && same(eventData['xaxis.range'], p['xaxis.range']) && same(eventData['yaxis.range'], p['yaxis.range']);
-  };
   const onRelayout = (eventData) => {
-    if (!eventData || isPin(eventData)) return;
+    if (!eventData) return;
     // the scale bar follows the x range on screen and the plot's size
     if (Object.keys(eventData).some(k => /^xaxis\.(range|autorange)/.test(k) || /^margin(\.|$)/.test(k) || k === 'autosize' || k === 'width' || k === 'height')) {
       refreshScaleBar(plotContainer, settings);
     }
     // The plot was resized (its pane opened, closed or moved): Plotly widens one
     // axis of a zoom to keep the aspect, and never narrows it back
-    // A margin set after the draw (the legend's room) changes the plot area as well
-    const margin = Object.keys(eventData).some(k => /^margin(\.|$)/.test(k));
-    // Hide NaN / outliers pin the axes; Plotly widened one for Equal aspect at the old area, and would widen
-    // that again: the pinned ranges once more, as a fresh draw at this area has them
-    if (margin) repinIfWidened(plotContainer, settings);
     if (eventData.autosize !== undefined || eventData.width !== undefined || eventData.height !== undefined) {
-      const kept = rangesForSize(plotContainer.__azZoom, plotContainer._fullLayout)
-        || (plotContainer.__azPinned && !settings.z ? plotContainer.__azPinned : null);
+      const kept = rangesForSize(plotContainer.__azZoom, plotContainer._fullLayout);
       if (kept) Plotly.relayout(plotContainer, kept).catch(() => {});
       // automatic point size and opacity for the new plot area (plot-make.js)
       followView();
@@ -913,7 +963,6 @@ export function attachViewportTracking(plotContainer, settings) {
   plotContainer.__azAreaHandler = onAfterPlot;
   plotContainer.on('plotly_afterplot', onAfterPlot);
   noteZoom();
-  repinIfWidened(plotContainer, settings);
   refreshScaleBar(plotContainer, settings);
   // the graph drawn: its plot area is known now (the legend's width with
   // it), and a redraw that keeps a zoomed view was drawn with the style for
