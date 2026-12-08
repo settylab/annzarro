@@ -316,8 +316,8 @@ genes without a module, drawn in grey as **NA**. View:
 
 Every palette and colour map says what it is when you rest the pointer on its row, move to it with
 the arrow keys, or press and hold it on a touch screen: a note beside the menu tells you where the
-colours come from, what they suit and what to watch for. The **Choosing colors** link at the foot of
-each menu opens this section. The note of the button shows the current choice; a screen reader reads it.
+colours come from, what they suit and what to watch for. The tips carry the short version of what
+this section explains. The note of the button shows the current choice; a screen reader reads it.
 
 **Categories.** Ask three questions.
 

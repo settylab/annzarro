@@ -10,7 +10,7 @@
 import { createStripPicker, typeAheadIndex } from './strip-picker.js';
 import { scaleStops, scaleGradient, scaleDirection, SEQUENTIAL_LOW_END, DIVERGING_SCALES, scaleOptionLabel } from '../utils/color-scales.js';
 import { VOCABULARY } from '../utils/vocabulary.js';
-import { mapInfo, GUIDE } from '../utils/colour-info.js';
+import { mapInfo } from '../utils/colour-info.js';
 import { Config } from '../config.js';
 
 const { mapPicker: WORDS, values: VALUES } = VOCABULARY;
@@ -73,7 +73,7 @@ export function createMapPicker({ el, maps, value, reversed = false, mode = 'pop
         info: mapInfo(m, { startsWith: Config.DEFAULTS.COLOR_SCALE })
     }));
     const picker = createStripPicker({
-        el, items, value, mode, select, id, name, label: WORDS.label, footerLink: { text: VOCABULARY.palette.guide, href: GUIDE.colours }, groupOrder: groups.map((g) => g.label), onPreview, onCommit, onCancel, onResize,
+        el, items, value, mode, select, id, name, label: WORDS.label, groupOrder: groups.map((g) => g.label), onPreview, onCommit, onCancel, onResize,
         paint: (span, item) => paintStrip(span, item.value, flipped),
         meta: (item) => scaleDirection(item.value, flipped),
         describe: (item) => {
