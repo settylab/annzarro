@@ -92,7 +92,7 @@ test('a small range is shown with its significant digits, not rounded to 0.01', 
     const settings = { colorMin: null, colorMax: null, lockColorRange: false };
     updateColorSliderUI(controls, { color: [0, 0.00042, 0.012345] }, settings, 't', true);
     assert.equal(controls['#color-min-t'].value, '0');
-    assert.equal(controls['#color-max-t'].value, '0.012345');
+    assert.equal(controls['#color-max-t'].value, '0.0123');
     assert.equal(settings.colorMax, 0.012345, 'the range itself keeps full precision');
 });
 
@@ -233,13 +233,13 @@ test('after a slider input the box text is the committed value, and a redraw lea
     }
 });
 
-test('under Log the box holds 10^colorMin at the track\'s significant digits', () => {
+test('under Log the box holds 10^colorMin in three significant digits', () => {
     const controls = makeControls('m');
     const logged = Array.from({ length: 500 }, (_, i) => 1 + i / 250);       // log10 values 1 .. 3
     const settings = { color: { type: 'obs', key: 'n', log: true }, colorMin: 1.23456, colorMax: null, lockColorRange: true };
     updateColorSliderUI(controls, { color: logged }, settings, 'm', false);
     const scale = controls['#color-min-slider-m'].data.scale;
-    assert.equal(controls['#color-min-m'].value, String(Number((10 ** 1.23456).toPrecision(5))));
+    assert.equal(controls['#color-min-m'].value, String(Number((10 ** 1.23456).toPrecision(3))));
     assert.equal(controls['#color-min-m'].value, colorBoundText(settings, 1.23456, scale));
     assert.equal(settings.colorMin, 1.23456, 'the stored log10 value is untouched');
 });
