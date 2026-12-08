@@ -268,21 +268,33 @@ def test_under_log_a_step_is_one_notch_of_the_log_track(server):
             browser.close()
 
 
-def test_the_wheel_never_changes_a_box(server):
+SCROLLER = """([sel]) => {
+    for (let el = document.querySelector(sel); el; el = el.parentElement) {
+        const oy = getComputedStyle(el).overflowY;
+        if ((oy === 'auto' || oy === 'scroll') && el.scrollHeight - el.clientHeight > 1) { window.__scroller = el; return { top: el.scrollTop, room: el.scrollHeight - el.clientHeight }; }
+    }
+    return null;
+}"""
+
+
+def test_the_wheel_scrolls_and_never_changes_a_box(server):
+    """In a short window the controls scroll. A wheel over the focused box moves them and leaves the box, the config and the drawn
+    limits as they were (swallowing the wheel would pass a test that only looked at the event)."""
     with playwright.sync_playwright() as p:
         browser = p.chromium.launch()
         try:
             page, errors = _open(browser, _link(server))
-            before = page.evaluate(LIMITS, [PID])
+            page.set_viewport_size({"width": 1400, "height": 420})
             page.locator(_box("min")).focus()
-            page.evaluate("""([sel]) => { window.__wheel = []; document.addEventListener('wheel', (e) => window.__wheel.push(e.defaultPrevented), true);
-                document.querySelector(sel).addEventListener('wheel', (e) => queueMicrotask(() => window.__wheel.push('after:' + e.defaultPrevented))); }""", [_box("min")])
+            start = until(page, SCROLLER, [_box("min")], timeout=20)
+            before = page.evaluate(LIMITS, [PID])
             box = page.locator(_box("min")).bounding_box()
             page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
-            page.mouse.wheel(0, 120)
-            until(page, "() => window.__wheel.length >= 2", None, timeout=10)
-            assert page.evaluate("() => window.__wheel.slice(-1)[0]") == "after:true", "the wheel was taken"
-            assert page.evaluate(LIMITS, [PID]) == before
+            down = start["top"] + 1 < start["room"]
+            page.mouse.wheel(0, 120 if down else -120)
+            until(page, "([from, down]) => (down ? window.__scroller.scrollTop > from : window.__scroller.scrollTop < from)", [start["top"], down], timeout=20)
+            assert page.evaluate(LIMITS, [PID]) == before, "the wheel changed the box or the plot"
+            assert page.evaluate("() => document.activeElement.id") == f"color-min-{PID}"
             assert not errors, errors
             page.close()
         finally:
