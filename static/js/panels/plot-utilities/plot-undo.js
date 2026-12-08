@@ -96,6 +96,18 @@ function undoOf(id) {
     return _undos.get(id);
 }
 
+/**
+ * A change made by a key or a button the panel's own `change` and `click` watch does not see (the colour boxes' arrows): look at the
+ * config now and once more a moment later, as the watch does. Steps of one kind within 1.5 s are one.
+ * @param {string} id - the panel id
+ */
+export function notePlotChange(id) {
+    const u = _undos.get(id);
+    if (!u || _held.has(id)) return;
+    u.observe();
+    setTimeout(() => { if (!_held.has(id)) u.observe(); }, 600);
+}
+
 /** Undo the plot's last step (the line "Made an empty Cell Grouping…" offers it). */
 export function undoPlot(id) {
   return undoOf(id).undo();

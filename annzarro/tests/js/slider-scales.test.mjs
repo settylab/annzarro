@@ -11,7 +11,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
     SLIDER_STEPS, POINT_SIZE_RANGE, OPACITY_RANGE, pointSizeScale, opacityScale, logScale,
-    quantileScale, mirroredScale, sortedSample, capTies, capEndTies, END_EASE, trackDecimals, roundOnTrack, formatOnTrack, valueOnTrack, thumbHolds, trackValue, valueAt, roundSig, snapPointSize, SIZE_STEP
+    quantileScale, mirroredScale, sortedSample, capTies, capEndTies, END_EASE, trackDecimals, roundOnTrack, formatOnTrack, valueOnTrack, thumbHolds, nextNotch, trackValue, valueAt, roundSig, snapPointSize, SIZE_STEP
 } from '../../../static/js/utils/slider-scales.js';
 
 const close = (a, b, tol = 1e-9) => Math.abs(a - b) <= tol * Math.max(1, Math.abs(b));
@@ -521,4 +521,92 @@ test('valueOnTrack: every step shows a different number, inside the data, at lea
         assert.equal(valueOnTrack(s, 0), s.min);
         assert.equal(valueOnTrack(s, SLIDER_STEPS), s.max);
     }
+});
+
+// ---- nextNotch: what a press in a colour box does (0.9.0) ----
+
+const stepShapes = () => ({
+    uniform: quantileScale(shapes.uniform),
+    'N(0, 1)': quantileScale(shapes['N(0, 1)']),
+    zeros: quantileScale(Float64Array.from({ length: N }, (_, i) => (i % 10 === 0 ? 1 + i / 1000 : 0)))      // 90% zeros
+});
+
+test('nextNotch: on a notch, up and down are the next and the previous notch, and they undo each other', () => {
+    for (const [name, s] of Object.entries(stepShapes())) {
+        for (let t = 0; t < SLIDER_STEPS; t++) {
+            const v = valueOnTrack(s, t), w = valueOnTrack(s, t + 1);
+            if (w === v) continue;                                      // inside a tie stretch: crossed whole, tested below
+            const up = nextNotch(s, 'low', v, 1);
+            assert.equal(up.value, w, `${name} up from ${t}`);
+            assert.ok(up.t === t + 1 || valueOnTrack(s, up.t) === w, `${name} up index from ${t}`);
+            if (t > 0 && valueOnTrack(s, t - 1) !== v) assert.equal(nextNotch(s, 'low', up.value, -1).value, v, `${name} back from ${t + 1}`);
+        }
+    }
+});
+
+test('nextNotch: between notches the press snaps to the neighbour in its direction', () => {
+    const s = stepShapes().uniform;
+    for (const t of [3, 250, 500, 777, 990]) {
+        const a = valueOnTrack(s, t), b = valueOnTrack(s, t + 1), mid = (a + b) / 2;
+        assert.equal(nextNotch(s, 'low', mid, 1).t, t + 1);
+        assert.equal(nextNotch(s, 'low', mid, -1).t, t);
+    }
+});
+
+test('nextNotch: a tie stretch is crossed in one press', () => {
+    const s = stepShapes().zeros;
+    const up = nextNotch(s, 'low', 0, 1);
+    assert.ok(up.value > 0);
+    assert.equal(nextNotch(s, 'low', up.value, -1).value, 0);
+    assert.equal(valueOnTrack(s, up.t - 1), 0);
+});
+
+test('nextNotch: at an end there is nothing beyond; a value outside the data steps back to the end notch', () => {
+    const s = stepShapes().uniform;
+    assert.equal(nextNotch(s, 'high', s.max, 1), null);
+    assert.equal(nextNotch(s, 'low', s.min, -1), null);
+    const back = nextNotch(s, 'high', s.max + 5, -1);
+    assert.deepEqual([back.t, back.value], [SLIDER_STEPS, s.max]);
+    assert.equal(nextNotch(s, 'high', back.value, -1).t, SLIDER_STEPS - 1);
+    assert.equal(nextNotch(s, 'low', s.min - 5, 1).value, s.min);
+    assert.equal(nextNotch(s, 'low', NaN, 1), null);
+    assert.equal(nextNotch(null, 'low', 1, 1), null);
+});
+
+test('nextNotch: nothing stops at the other limit (it takes no limit)', () => {
+    const s = stepShapes().uniform, other = valueOnTrack(s, 3);
+    let v = valueOnTrack(s, 0);
+    const seen = [];
+    for (let k = 0; k < 5; k++) { const n = nextNotch(s, 'low', v, 1); seen.push(n.t); v = n.value; }
+    assert.deepEqual(seen, [1, 2, 3, 4, 5]);
+    assert.ok(v > other);
+});
+
+test('nextNotch with count 10: ten notches, the snap counting as the first, clamped at the ends', () => {
+    const s = stepShapes().uniform;
+    assert.equal(nextNotch(s, 'low', valueOnTrack(s, 100), 1, 10).t, 110);
+    assert.equal(nextNotch(s, 'low', (valueOnTrack(s, 100) + valueOnTrack(s, 101)) / 2, 1, 10).t, 110);
+    const end = nextNotch(s, 'high', valueOnTrack(s, SLIDER_STEPS - 4), 1, 10);
+    assert.deepEqual([end.t, end.value], [SLIDER_STEPS, s.max]);
+    assert.equal(nextNotch(s, 'high', s.max, 1, 10), null);
+    assert.equal(nextNotch(s, 'low', valueOnTrack(s, 100), -1, 10).t, 90);
+    assert.equal(nextNotch(s, 'low', valueOnTrack(s, 4), -1, 10).t, 0);
+    assert.equal(nextNotch(s, 'low', s.min, -1, 10), null);
+    for (const t of [0, 100, 600]) assert.notEqual(nextNotch(s, 'low', valueOnTrack(s, t), 1, 10).value, valueOnTrack(s, t));
+});
+
+test('nextNotch: mirrored, centred and log10 scales have the same properties; a constant scale has none', () => {
+    const centred = colorTrackScales(shapes['N(0, 1)'], 0);
+    const logged = quantileScale(Float64Array.from({ length: 500 }, (_, i) => Math.log10(1 + i)));
+    for (const [s, side] of [[centred.min, 'low'], [centred.max, 'high'], [logged, 'low']]) {
+        const t = 400, v = valueOnTrack(s, t);
+        assert.equal(nextNotch(s, side, v, 1).value, valueOnTrack(s, t + 1));
+        assert.equal(nextNotch(s, side, v, -1).value, valueOnTrack(s, t - 1));
+        assert.equal(nextNotch(s, side, s.max, 1), null);
+        assert.equal(nextNotch(s, side, s.min, -1), null);
+    }
+    assert.equal(nextNotch(centred.min, 'low', centred.min.max, 1), null);      // the innermost notch: Min never crosses 0 by arrows
+    const constant = quantileScale([2.5, 2.5, 2.5]);
+    assert.equal(nextNotch(constant, 'low', 2.5, 1), null);
+    assert.equal(nextNotch(constant, 'low', 2.5, -1), null);
 });

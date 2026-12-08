@@ -131,12 +131,12 @@ export function createPanelStructure(container, id, settings, { plotType, consum
                 <div class="color-min-slider-container ctl-row ctl-slider">
                   <label class="ctl-label" for="color-min-${id}">Min</label>
                   <input type="range" class="form-range" id="color-min-slider-${id}" min="0" max="${SLIDER_STEPS}" step="1" value="0" title="Percentile of the coloured values" aria-label="Colour minimum (percentile)">
-                  <input type="number" class="form-control form-control-sm" id="color-min-${id}" value="${escapeHtml(colorBoundToData(settings.colorMin, !!settings.color?.log) ?? 0)}">
+                  <input type="number" step="any" class="form-control form-control-sm" id="color-min-${id}" value="${escapeHtml(colorBoundToData(settings.colorMin, !!settings.color?.log) ?? 0)}">
                 </div>
                 <div class="color-max-slider-container ctl-row ctl-slider">
                   <label class="ctl-label" for="color-max-${id}">Max</label>
                   <input type="range" class="form-range" id="color-max-slider-${id}" min="0" max="${SLIDER_STEPS}" step="1" value="${SLIDER_STEPS}" title="Percentile of the coloured values" aria-label="Colour maximum (percentile)">
-                  <input type="number" class="form-control form-control-sm" id="color-max-${id}" value="${escapeHtml(colorBoundToData(settings.colorMax, !!settings.color?.log) ?? 100)}">
+                  <input type="number" step="any" class="form-control form-control-sm" id="color-max-${id}" value="${escapeHtml(colorBoundToData(settings.colorMax, !!settings.color?.log) ?? 100)}">
                 </div>
               </div>
             </div>
