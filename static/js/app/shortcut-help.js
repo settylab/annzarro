@@ -13,6 +13,7 @@ import { hoverLines } from '../utils/hover-copy.js';
 const DESCRIPTIONS = {
     SAVE_SESSION: 'Save panel set',
     LOAD_SESSION: 'Load panel set',
+    LOAD_SESSION_KEY: 'Load panel set',
     OPEN_DATASET: 'Open a dataset (the dataset browser)',
     REFRESH_DATASETS: 'Refresh the dataset',
     NEW_PANEL: 'New panel (go to the panel selector)',
@@ -35,6 +36,9 @@ export const OTHER_KEYS = [
     { id: 'steps', keys: ['↑', '↓'], action: 'In a number box beside a slider: one step of the slider (Shift+↑ ↓ or PageUp PageDown: ten steps)' },
     { id: 'picker', keys: ['Enter', 'Space', 'F4'], action: 'On a long drop-down: open its searchable list (typing a letter opens it too)' }
 ];
+
+/** Config keys that work but are not listed: browsers keep Cmd/Ctrl+Shift+L for themselves (L is the listed key). */
+const UNLISTED = new Set(['LOAD_SESSION']);
 
 /** The pattern of the standard rule, which the page words rather than shows. */
 const STANDARD = DEFAULT_RULES[0].pattern;
@@ -62,7 +66,7 @@ function formatShortcut(shortcut, mac = false) {
 export function shortcutRows({ shortcuts, mac = false, desktop = false }) {
     const rows = [];
     for (const [name, config] of Object.entries(shortcuts)) {
-        if (name === 'BROWSER_COMPATIBLE') continue;
+        if (name === 'BROWSER_COMPATIBLE' || UNLISTED.has(name)) continue;
         // the browser keeps Ctrl+R for reloading the page; the desktop app's menu owns it there
         if (name === 'REFRESH_DATASETS' && !desktop) continue;
         const action = DESCRIPTIONS[name] || config.description || name.replace(/_/g, ' ').toLowerCase();
@@ -133,7 +137,7 @@ const SHELL = `
     <table class="table table-striped"><thead><tr><th>Shortcut</th><th>Action</th></tr></thead><tbody></tbody></table>
     <div class="platform-note">
       <p>On Mac, use <kbd>⌘</kbd> (Command) instead of <kbd>Ctrl</kbd> for the key combinations shown with Ctrl.</p>
-      <p>Single-key shortcuts (n, w, h, v, c, m, t) only work when no text input field is in focus.</p>
+      <p>Single-key shortcuts (n, w, h, v, c, m, t, l) only work when no text input field is in focus.</p>
     </div>
   </div>
   <div class="modal-footer"><button type="button" class="btn btn-primary" data-bs-dismiss="modal">Close</button></div>

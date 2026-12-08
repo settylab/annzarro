@@ -25,7 +25,9 @@ test('the rows: the config keys on both platforms, the keys outside the config, 
     assert.doesNotMatch(by(mac, 'COPY_HOVER').action, /Ctrl/);
     assert.equal(by(win, 'REFRESH_DATASETS'), undefined);
     assert.ok(by(shortcutRows({ shortcuts: Config.KEYBOARD_SHORTCUTS, mac: false, desktop: true }), 'REFRESH_DATASETS'));
-    assert.equal(win.length, Object.keys(Config.KEYBOARD_SHORTCUTS).length - 2 + OTHER_KEYS.length, 'one row per key; BROWSER_COMPATIBLE and the desktop-only Refresh left out');
+    assert.equal(win.length, Object.keys(Config.KEYBOARD_SHORTCUTS).length - 3 + OTHER_KEYS.length, 'one row per key; BROWSER_COMPATIBLE, the desktop-only Refresh and the unlisted Ctrl+Shift+L left out');
+    assert.deepEqual(by(win, 'LOAD_SESSION_KEY').keys, ['L']);
+    assert.equal(by(win, 'LOAD_SESSION'), undefined, 'the chord browsers keep is not listed; L is');
     assert.match(by(win, 'COPY_PLOT').action, /selected text is copied as usual/);
 });
 

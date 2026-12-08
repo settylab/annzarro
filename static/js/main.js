@@ -4975,6 +4975,13 @@ const App = (function() {
                 return;
             }
             
+            // Load Panel Set (L): never over a dialog, as the chord
+            if (matchesShortcut(e, shortcuts.LOAD_SESSION_KEY)) {
+                e.preventDefault();
+                if (!document.querySelector('.modal.show') && !_browser.isOpen()) _showLoadSessionModal();
+                return;
+            }
+
             // New Panel
             if (matchesShortcut(e, shortcuts.NEW_PANEL)) {
                 e.preventDefault();

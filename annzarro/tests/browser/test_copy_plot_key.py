@@ -257,3 +257,29 @@ def test_a_refused_write_shows_the_not_copied_tag_and_no_toast(page, server, scr
     page.wait_for_function("(s) => s.textContent.trim() === 'Not copied'", arg=tag.element_handle())
     assert sentence in (tag.get_attribute("title") or "")
     assert not page.locator("text=Plot copied").count()
+
+
+LOAD_TITLE = "() => { const t = document.getElementById('session-modal-title'); return !!t && t.closest('.modal').classList.contains('show') && t.textContent === 'Load Panel Set'; }"
+
+
+def test_plain_l_opens_load_panel_set_but_not_in_a_text_field_or_over_a_dialog(page, server):
+    _open_two(page, server)
+    page.evaluate("""() => { const i = document.createElement('input'); i.id = 'scratch'; document.body.append(i); i.focus(); }""")
+    page.keyboard.press("l")
+    assert page.input_value("#scratch") == "l"
+    assert not page.evaluate(LOAD_TITLE), "typing l in a field is typing"
+    page.evaluate("() => document.getElementById('scratch').blur()")
+    page.keyboard.press("F1")
+    page.wait_for_selector("#keyboard-shortcuts-modal.show")
+    page.keyboard.press("l")
+    assert not page.evaluate(LOAD_TITLE), "not over another dialog"
+    page.click("#keyboard-shortcuts-modal .modal-footer button")
+    page.wait_for_selector("#keyboard-shortcuts-modal.show", state="detached")
+    page.keyboard.press("l")
+    page.wait_for_function(LOAD_TITLE)
+
+
+def test_the_chord_still_opens_it(page, server):
+    _open_two(page, server)
+    page.keyboard.press("ControlOrMeta+Shift+L")
+    page.wait_for_function(LOAD_TITLE)

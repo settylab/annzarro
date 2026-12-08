@@ -354,7 +354,7 @@ shortcut says **Ctrl**, use **Cmd** on a Mac.
 | Keys | Action |
 |---|---|
 | **Ctrl+S** | Save the panel set |
-| **Ctrl+Shift+L** | Load a panel set |
+| **L** | Load a panel set (not over a dialog). **Ctrl+Shift+L** (**Shift+Cmd+L**) does it too where the web browser passes it on; some browsers keep it |
 | **Ctrl+O** | Open the dataset browser |
 | **Ctrl+Z** | Undo the last change to the view, wherever the focus is, unless you are typing in a field or a dialog is open; **Cmd+Z** on a Mac |
 | **Ctrl+Shift+Z** (or **Ctrl+Y**) | Redo the change undone; **Shift+Cmd+Z** on a Mac |

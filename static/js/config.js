@@ -343,7 +343,7 @@ const Config = (function() {
         
         // Default shortcuts that work in both browser and desktop modes
         SAVE_SESSION: { key: 's', modifiers: { ctrl: true } },
-        LOAD_SESSION: { key: 'l', modifiers: { ctrl: true, shift: true } },
+        LOAD_SESSION: { key: 'l', modifiers: { ctrl: true, shift: true } },     // where the browser lets the page have it; L is the documented key
         OPEN_DATASET: { key: 'o', modifiers: { ctrl: true } },
         REFRESH_DATASETS: { key: 'r', modifiers: { ctrl: true } },
         
@@ -354,6 +354,8 @@ const Config = (function() {
         SPLIT_HORIZONTAL: { key: 'h', modifiers: {} },
         SPLIT_VERTICAL: { key: 'v', modifiers: {} },
         TOGGLE_CONTROLS: { key: 't', modifiers: {} },
+        // opens Load Panel Set; not in a text field, not over a dialog
+        LOAD_SESSION_KEY: { key: 'l', modifiers: {} },
         // copies the hover label while one shows (utils/hover-copy.js)
         COPY_HOVER: { key: 'c', modifiers: {} },
         // copies the current panel's plot as an image (app/copy-controls.js); shown in the help, matched by copyKey (utils/view-steps.js)
