@@ -1767,14 +1767,14 @@ export function panelLoadCoverage(data, settings, unit) {
  * what a legend click hides.
  * @param {Object} data - plot data (x.values, y.values)
  * @param {Object} settings
- * @param {{x: number, y: number}} [lengths] - the axis lengths in px the bounds are for (the graph's own, once drawn)
+ * @param {{x: number, y: number}} [lengths] - the axis lengths in px the bounds are for; [extents] the ones they are over (the graph's own, once drawn)
  * @returns {Object|null} relayout keys, or null for 3D plots
  */
-export function stableAxisRanges(data, settings, lengths) {
+export function stableAxisRanges(data, settings, lengths, extents = fitExtents(data)) {
   if (settings.z) return null;
   const kept = keptViewRanges(settings);
   if (kept) return kept;
-  return { 'xaxis.autorange': autorangeValue(settings, 'x'), 'yaxis.autorange': autorangeValue(settings, 'y'), ...fitKeys(fitExtents(data), lengths) };
+  return { 'xaxis.autorange': autorangeValue(settings, 'x'), 'yaxis.autorange': autorangeValue(settings, 'y'), ...fitKeys(extents, lengths) };
 }
 
 /**

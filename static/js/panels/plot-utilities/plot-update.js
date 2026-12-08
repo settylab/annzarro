@@ -24,8 +24,8 @@ import { updateColorControlsVisibility, updateColorSliderUI } from './panel-ui-u
 import { unsPaletteTag, UNS_PALETTE_TAG } from '../../utils/uns-palette.js';
 import { sortedDistinct } from '../../utils/categorical-colours.js';
 import { notePaletteSource } from '../../ui/palette-select.js';
-import { processCategories, isLegendProxy, keepsOwnMarker, axisTitle, axisChangeRelayout, NOT_IN_TABLE, IN_TABLE, POINTS } from './plot-make-helper.js';
-import { isDrawn, axisLengths, fitExtents, noteExtent } from './axis-fit.js';
+import { processCategories, isLegendProxy, keepsOwnMarker, axisTitle, axisChangeRelayout, syncBounds, NOT_IN_TABLE, IN_TABLE, POINTS } from './plot-make-helper.js';
+import { isDrawn, axisLengths, fitExtents, noteExtent, noteFocusPoint, extentsOf } from './axis-fit.js';
 import { greyMarker } from '../../utils/point-style.js';
 import { applyAllAestheticSettings } from './plot-aesthetics-menu.js';
 import { colourBar } from './colour-bar.js';
@@ -829,7 +829,7 @@ async function updateNow(plotContainer, data, settings, refreshPlot, options = {
         // Filtering removed or restored points: the axes stay on all points, as a fresh draw of the same settings has them
         // (stableAxisRanges). Their bounds are those of all the points, so nothing is drawn unless the graph holds others
         if (updateOptions.filter) {
-            const pinned = stableAxisRanges(data, settings, axisLengths(plotContainer));
+            const pinned = stableAxisRanges(data, settings, axisLengths(plotContainer), extentsOf(plotContainer));
             if (pinned && !isDrawn(plotContainer, pinned)) {
                 // awaited: the highlight below snapshots the layout and puts it
                 // back, which would otherwise undo this
@@ -1408,10 +1408,10 @@ export async function drawOutsideRing(plotContainer, data, settings, name) {
   const drawn = plotContainer.__focusRing && Array.isArray(plotContainer.data)
     ? plotContainer.data.findIndex(t => isFocusTrace(t) && isRingTrace(t)) : -1;
   if (!is3D && drawn >= 0 && setGlPoint(plotContainer, drawn, coords[0], coords[1])) {
-    return undefined;
+    noteFocusPoint(plotContainer, coords[0], coords[1]); syncBounds(plotContainer, settings); return undefined;      // a ring outside the points is a point of the fit
   }
   const currentLayout = plotContainer.layout ? JSON.parse(JSON.stringify(plotContainer.layout)) : null;
-  clear();
+  clear(); if (!is3D) noteFocusPoint(plotContainer, coords[0], coords[1]);
   plotContainer.__focusRing = true;
   const xTitle = axisTitle(settings, 'x');
   const yTitle = axisTitle(settings, 'y');
@@ -1597,7 +1597,7 @@ export async function restyleFocus(plotContainer, settings) {
  * @param {HTMLElement} plotContainer - The DOM element containing the Plotly plot.
  */
 export function removeHighlight(plotContainer) {
-    if (!plotContainer) return;
+    if (!plotContainer) return; noteFocusPoint(plotContainer, null);
     // a large plot's focus: a shape (2D) or the focus trace without a position (3D)
     if (plotContainer.__isLarge) { clearLargeFocus(plotContainer); return; }
     try {

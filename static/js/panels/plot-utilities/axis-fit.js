@@ -113,7 +113,61 @@ const SYNCS = new WeakMap();
  * @param {?{x: ?Object, y: ?Object}} extents
  */
 export function noteExtent(gd, extents) {
+  FOCUS.delete(gd);
   if (extents) EXTENTS.set(gd, extents); else EXTENTS.delete(gd);
+}
+
+// the position of a focused cell the plot does not show (its ring), when it matters to the fit
+const FOCUS = new WeakMap();
+
+/**
+ * The position of the ring of a focused cell outside the subset, or null. The fit takes it in (its POSITION, never its marker size) only where it lies
+ * outside the extent of the plotted points, so the ring is on the plot; for a cell among the points it changes nothing.
+ * @param {HTMLElement} gd
+ * @param {?number} x
+ * @param {?number} y
+ */
+export function noteFocusPoint(gd, x, y) {
+  if (Number.isFinite(x) && Number.isFinite(y)) FOCUS.set(gd, [x, y]); else FOCUS.delete(gd);
+}
+
+/** The extents the graph is fitted to: those of the plotted points, widened to a ring outside them (a category axis is not). */
+export function extentsOf(gd) {
+  const own = gd && EXTENTS.get(gd);
+  const at = gd && FOCUS.get(gd);
+  if (!own || !at) return own;
+  const widen = (e, v) => (e && !e.category ? { ...e, lo: Math.min(e.lo, v), hi: Math.max(e.hi, v) } : e);
+  return { x: widen(own.x, at[0]), y: widen(own.y, at[1]) };
+}
+
+/**
+ * One axis' range set alone under Equal aspect (a link, the agentic layer, our own code; a gesture sets both): the other axis is fitted between
+ * exact bounds, so Plotly widened the range that was set back to the fit. As before the bounds, the axis that was set wins: the keys that set both
+ * ranges, the other at the same centre and the scale the aspect asks, with its bounds. Null when the event is not such a range.
+ * @param {HTMLElement} gd
+ * @param {Object} settings
+ * @param {Object} eventData - the plotly_relayout event
+ * @returns {?Object} relayout keys
+ */
+export function loneRangeKeys(gd, settings, eventData) {
+  const fl = gd && gd._fullLayout;
+  if (settings.z || !fl || !fl.xaxis || !fl.yaxis || fl.yaxis.scaleanchor !== 'x') return null;
+  const sets = (axis) => Object.keys(eventData).some(k => k === `${axis}.range` || k.startsWith(`${axis}.range[`));
+  const asked = sets('xaxis') && !sets('yaxis') ? 'xaxis' : sets('yaxis') && !sets('xaxis') ? 'yaxis' : null;
+  const other = asked === 'xaxis' ? 'yaxis' : 'xaxis';
+  const bounds = asked && ['true', 'reversed'].includes(String(fl[other].autorange)) ? axisBoundsKeys(gd, other) : {};
+  if (!Object.keys(bounds).length) return null;
+  const r = eventData[`${asked}.range`] || [eventData[`${asked}.range[0]`], eventData[`${asked}.range[1]`]];
+  const want = [r[0] === undefined ? fl[asked].range[0] : r[0], r[1] === undefined ? fl[asked].range[1] : r[1]];
+  const centre = (fl[other].range[0] + fl[other].range[1]) / 2;
+  const half = Math.abs(want[1] - want[0]) * fl[other]._length / fl[asked]._length / 2 * (fl[other].range[1] < fl[other].range[0] ? -1 : 1);
+  return { [`${asked}.range`]: want, [`${other}.range`]: [centre - half, centre + half], ...bounds };
+}
+
+/** The relayout keys of one axis ('xaxis' or 'yaxis') bounds for the plot area the graph has now. */
+function axisBoundsKeys(gd, axis) {
+  const keys = fitKeys(extentsOf(gd), axisLengths(gd));
+  return Object.fromEntries(Object.entries(keys).filter(([k]) => k.startsWith(axis + '.')));
 }
 
 /** The lengths (px) of a drawn graph's 2D axes, or undefined. */
@@ -184,7 +238,7 @@ export function undrawn(gd, update) {
  */
 export function pendingBounds(gd, settings) {
   const fl = gd && gd._fullLayout;
-  const extents = gd && EXTENTS.get(gd);
+  const extents = extentsOf(gd);
   if (!extents || settings.z || !fl || !fl.xaxis || !fl.yaxis) return null;
   const keys = undrawn(gd, fitKeys(extents, axisLengths(gd)));
   if (!Object.keys(keys).length) { SYNCS.set(gd, 0); return null; }
@@ -200,6 +254,6 @@ export function pendingBounds(gd, settings) {
  */
 export function resizeBounds(gd) {
   const lengths = predictedLengths(gd);
-  const extents = gd && EXTENTS.get(gd);
+  const extents = extentsOf(gd);
   return extents && lengths && !(gd.__azSettings && gd.__azSettings.z) ? undrawn(gd, fitKeys(extents, lengths)) : {};
 }

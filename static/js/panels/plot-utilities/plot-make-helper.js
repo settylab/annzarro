@@ -11,7 +11,7 @@ import { categoricalColours } from '../../utils/categorical-colours.js';
 import { proxyMarkerSize } from '../../utils/legend-options.js';
 import { isProviderType, settingTitle } from '../../utils/source-registry.js';
 import { axisOrder } from './grouping-look.js';
-import { axisKind, fitKeys, fitExtents, pendingBounds } from './axis-fit.js';
+import { axisKind, fitKeys, fitExtents, pendingBounds, loneRangeKeys } from './axis-fit.js';
 export { axisKind };
 import { grouped, frequencyRanks, groupOf, groupLegendName, colourGroupKey } from '../../utils/categories.js';
 
@@ -797,15 +797,12 @@ export function refreshScaleBar(gd, settings) {
   }).catch(() => {});
 }
 
-/**
- * Draw the bounds the axes' fit needs for the plot area the graph has now (axis-fit.js pendingBounds): a fresh draw in a small plot, or a resize
- * whose predicted area was off. Nothing in the normal case.
- * @param {HTMLElement} gd
- * @param {Object} settings
- */
-function syncBounds(gd, settings) {
-  const keys = pendingBounds(gd, settings);
-  if (keys && typeof Plotly !== 'undefined') Promise.resolve(Plotly.relayout(gd, keys)).catch(() => {});
+/** Draw the bounds the fit needs for the plot area the graph has now (axis-fit.js pendingBounds): a fresh draw in a small plot, a missed resize. */
+export function syncBounds(gd, settings) { const keys = pendingBounds(gd, settings); if (keys) drawKeys(gd, keys); }
+
+/** The one place the fit relayouts the graph. */
+function drawKeys(gd, keys) {
+  return typeof Plotly === 'undefined' ? Promise.resolve() : Promise.resolve(Plotly.relayout(gd, keys)).catch(() => {});
 }
 
 export function attachViewportTracking(plotContainer, settings) {
@@ -828,8 +825,11 @@ export function attachViewportTracking(plotContainer, settings) {
   const noteZoom = () => {
     plotContainer.__azZoom = settings.viewport2D && !settings.z ? equalAspectZoom(plotContainer._fullLayout) : null;
   };
+  let fixing = false;       // a range set alone under Equal aspect is being completed (axis-fit.js loneRangeKeys)
   const onRelayout = (eventData) => {
     if (!eventData) return;
+    const lone = fixing ? null : loneRangeKeys(plotContainer, settings, eventData);
+    if (lone) { fixing = true; drawKeys(plotContainer, lone).finally(() => { fixing = false; }); }
     // the scale bar follows the x range on screen and the plot's size
     if (Object.keys(eventData).some(k => /^xaxis\.(range|autorange)/.test(k) || /^margin(\.|$)/.test(k) || k === 'autosize' || k === 'width' || k === 'height')) {
       refreshScaleBar(plotContainer, settings);
@@ -883,7 +883,7 @@ export function attachViewportTracking(plotContainer, settings) {
   // legend is wider or narrower (a table search that leaves fewer
   // categories). Only then; a restyle leaves the area as it is.
   const onAfterPlot = () => {
-    syncBounds(plotContainer, settings);
+    if (!fixing) syncBounds(plotContainer, settings);
     if (plotArea(plotContainer, settings) !== styleArea(settings)) followView();
   };
   plotContainer.__azAreaHandler = onAfterPlot;

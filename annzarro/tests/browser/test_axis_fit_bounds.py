@@ -117,3 +117,17 @@ def test_a_zoom_is_not_followed_by_a_relayout_of_the_bounds(page, server, equal)
     page.wait_for_function("(id) => (%s)(id)._fullLayout.xaxis.autorange === false" % GD, arg=A)
     expect_stays(lambda: page.evaluate(COUNTS)["draws"].get(A, 0) == 0,
                  "a zoom has no event to wait for after it: nothing relayouts the bounds again", page=page, seconds=1.0)
+
+
+def test_one_range_set_alone_under_equal_aspect_is_kept_and_the_other_axis_follows(page, server):
+    """A link or the agentic layer may set one axis' range: with the other axis fitted between exact bounds Plotly widened the range that was set
+    back to the fit. The range that was set wins, and the other axis takes the same centre at the scale the aspect asks."""
+    _open_with(page, server, 5, equal=True)
+    got = page.evaluate("""async (id) => { const gd = (%s)(id), fl = () => gd._fullLayout;
+        const [a, b] = fl().xaxis.range, m = (a + b) / 2, w = (b - a) / 10, c = (fl().yaxis.range[0] + fl().yaxis.range[1]) / 2;
+        await Plotly.relayout(gd, {'xaxis.range': [m - w / 2, m + w / 2]});
+        await new Promise((r) => setTimeout(r, 300));
+        const x = fl().xaxis.range, y = fl().yaxis.range;
+        return { x, want: [m - w / 2, m + w / 2], yc: (y[0] + y[1]) / 2, c, ratio: (y[1] - y[0]) / (x[1] - x[0]) * fl().xaxis._length / fl().yaxis._length }; }""" % GD, A)
+    assert all(abs(a - b) < 1e-9 for a, b in zip(got["x"], got["want"])), got
+    assert abs(got["yc"] - got["c"]) < 1e-9 and abs(got["ratio"] - 1) < 1e-9, got
