@@ -328,3 +328,62 @@ def test_large_plot_mode_keys_step_one_notch(large_server):
             page.close()
         finally:
             browser.close()
+
+
+# `([pid, want]) => true|null`: the points drawn (every trace's x that is a number) are `want`
+POINTS_ARE = """([pid, want]) => {
+    const gd = document.querySelector('.tile[data-tile-id="' + pid + '"] .js-plotly-plot');
+    if (!gd || !gd.data) return null;
+    let n = 0;
+    for (const t of gd.data) if (t && t.x && t.x.length) for (let i = 0; i < t.x.length; i++) if (t.x[i] !== null && t.x[i] !== undefined && !Number.isNaN(t.x[i])) n++;
+    return n === want ? true : null;
+}"""
+
+
+def _points(page):
+    return page.evaluate("""([pid]) => { const gd = document.querySelector('.tile[data-tile-id="' + pid + '"] .js-plotly-plot'); let n = 0;
+        for (const t of gd.data) if (t && t.x && t.x.length) for (let i = 0; i < t.x.length; i++) if (t.x[i] !== null && t.x[i] !== undefined && !Number.isNaN(t.x[i])) n++;
+        return n; }""", [PID])
+
+
+@pytest.mark.parametrize("log", [False, True], ids=["linear", "log"])
+@pytest.mark.parametrize("mode", ["regular", "large"])
+def test_hide_outliers_hides_nothing_at_or_beyond_the_data_ends_and_everything_when_min_passes_max(request, mode, log):
+    """Operator rule: with Hide Outliers the plot goes blank only when Min is above Max. A Min at or below the data minimum, or a Max at
+    or above the maximum, never hides a point, typed or reached by arrows, at the end notch or beyond it."""
+    root = request.getfixturevalue("server" if mode == "regular" else "large_server")
+    lo, hi = 102.97683205853679, 9949.681746793087                    # total_counts, the data range
+    with playwright.sync_playwright() as p:
+        browser = p.chromium.launch()
+        try:
+            page, errors = _open(browser, _link(root, color=LOG if log else LINEAR, hideOutliers=True))
+            full = _points(page)
+            proxy = full - 200                                  # the colour bar's one-point trace is counted too
+            assert proxy in (0, 1), full
+            # beyond the ends, typed: nothing hidden; then one arrow lands on the end notch itself: still nothing hidden
+            _type(page, "max", hi * 2)
+            until(page, POINTS_ARE, [PID, full], timeout=20)
+            page.locator(_box("max")).focus()
+            page.keyboard.press("ArrowDown")
+            _at(page, "max", HI_NOTCH, shown=False)
+            until(page, POINTS_ARE, [PID, full], timeout=20)
+            _type(page, "min", lo / 2)
+            until(page, POINTS_ARE, [PID, full], timeout=20)
+            page.locator(_box("min")).focus()
+            page.keyboard.press("ArrowUp")
+            _at(page, "min", 0, shown=False)
+            until(page, POINTS_ARE, [PID, full], timeout=20)
+            # Min above Max hides every point: Max typed low, Min stepped up past it
+            _type(page, "max", 150)
+            page.locator(_box("min")).focus()
+            for _ in range(60):
+                page.keyboard.press("PageUp")
+                lim = page.evaluate(LIMITS, [PID])
+                if lim["cmin"] is not None and lim["cmax"] is not None and lim["cmin"] > lim["cmax"]:
+                    break
+            assert lim["cmin"] > lim["cmax"], lim
+            until(page, POINTS_ARE, [PID, proxy], timeout=20)
+            assert not errors, errors
+            page.close()
+        finally:
+            browser.close()
