@@ -5069,16 +5069,21 @@ button.session-card-preview:focus-visible { outline: 2px solid var(--az-focus-bo
 
 /* A number box that steps by its slider's notch (ui/notch-stepper.js): the native spinner is hidden and these two buttons
    take its place, shown on hover and focus as the native ones are. */
-.az-notch-box { position: relative; display: flex; min-width: 0; }
-.az-notch-box > input { width: 100%; padding-right: 1.1rem; -moz-appearance: textfield; appearance: textfield; }
+.az-notch-box { display: grid; grid-template-columns: minmax(0, 1fr) 1rem; grid-template-rows: 1fr 1fr; min-width: 0; }
+.az-notch-box > input { grid-column: 1; grid-row: 1 / span 2; width: 100%; min-width: 0; -moz-appearance: textfield; appearance: textfield; }
 .az-notch-box > input::-webkit-inner-spin-button,
 .az-notch-box > input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
 .az-notch-up, .az-notch-down {
-    position: absolute; right: 1px; width: 1rem; height: calc(50% - 1px); padding: 0; border: 0; border-radius: 2px;
+    position: relative; grid-column: 2; width: 1rem; min-height: 0; padding: 0; border: 0; border-radius: 2px;
     background: transparent; color: var(--az-text-2); opacity: 0; cursor: pointer;
 }
-.az-notch-up { top: 1px; }
-.az-notch-down { bottom: 1px; }
+.az-notch-up { grid-row: 1; }
+.az-notch-down { grid-row: 2; }
+/* the number box is wider by its buttons, which sit beside it and never over it */
+.ctl-row.ctl-slider:has(.az-notch-box) { grid-template-columns: var(--ctl-label) minmax(3rem, 1fr) calc(var(--ctl-num) + 1rem); }
+@container plot-controls (max-width: 279px) {
+    .ctl-row.ctl-slider:has(.az-notch-box) { grid-template-columns: minmax(0, 1fr) calc(var(--ctl-num) + 1rem); }
+}
 .az-notch-up::before, .az-notch-down::before {
     content: ""; position: absolute; left: 50%; top: 50%; border: 3px solid transparent; transform: translate(-50%, -50%);
 }
