@@ -1092,8 +1092,11 @@ export class SelectionTile {
           // For pane tiles, attach a click event to remove the tile and close the pane.
           closeBtn.addEventListener('click', () => {
             if (this.layoutManager && typeof this.layoutManager.closePanel === 'function') {
-                this.layoutManager.closePanel(this.tileSelector);
-                delete this.tileSelector._selectionTileInstance;
+                const tile = this.tileSelector;
+                const close = () => this.layoutManager.closePanel(tile);
+                // closed like a panel: the neighbours ease into the room
+                if (typeof this.layoutManager.animate === 'function') this.layoutManager.animate(close, tile); else close();
+                delete tile._selectionTileInstance;
             } else {
                 this.remove();
             }

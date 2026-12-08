@@ -39,6 +39,18 @@ function nameParts(tile) {
     return `::view-transition-old(${names.plot}), ::view-transition-new(${names.plot}) { width: 100%; height: 100%; object-fit: ${equal ? 'contain' : 'fill'}; }\n`;
 }
 
+/**
+ * The choosers ("Add New Panel" tiles) take part like panels: a closing one fades out while its neighbours ease into its room,
+ * and one that appears fades in. Named by their place in the page, never twice.
+ */
+function nameChoosers() {
+    let n = 0;
+    for (const chooser of document.querySelectorAll('.tile-selector')) {
+        if (!chooser.style.viewTransitionName) chooser.style.viewTransitionName = `azs-${n}`;
+        n += 1;
+    }
+}
+
 function clearNames() {
     for (const el of document.querySelectorAll('[style*="view-transition-name"]')) el.style.viewTransitionName = '';
     const rules = document.getElementById('az-view-motion-rules');
@@ -132,6 +144,7 @@ export function morph(change, fit = null, { instant = null } = {}) {
         tile.style.viewTransitionName = NAME(tile.dataset.tileId);
         rules += nameParts(tile);
     }
+    nameChoosers();
     const style = document.createElement('style');
     style.id = 'az-view-motion-rules';
     style.textContent = rules;
@@ -145,6 +158,7 @@ export function morph(change, fit = null, { instant = null } = {}) {
         for (const tile of document.querySelectorAll('.tile[data-tile-id]')) {
             if (!tile.style.viewTransitionName) tile.style.viewTransitionName = NAME(tile.dataset.tileId);
         }
+        nameChoosers();
         await settled(fit);
     });
     // a skipped transition (another began) rejects these; the change was made either way
