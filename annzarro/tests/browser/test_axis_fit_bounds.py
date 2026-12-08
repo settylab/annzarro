@@ -101,3 +101,19 @@ def test_a_window_resize_draws_each_plot_once(page, server, equal):
     # a second draw (Plotly's own window handler came about 160 ms later) has no event to wait for: the counts stay
     expect_stays(lambda: page.evaluate(COUNTS) == {"draws": {A: 1, B: 1}, "after": {A: 1, B: 1}},
                  "a settled plot has no event to wait for; it must stay at one relayout and one draw", page=page, seconds=1.5)
+
+
+@pytest.mark.parametrize("equal", [False, True], ids=["free-aspect", "equal-aspect"])
+def test_a_zoom_is_not_followed_by_a_relayout_of_the_bounds(page, server, equal):
+    """Plotly drops autorangeoptions from the resolved layout of a zoomed axis: the bounds are compared against the layout as given."""
+    _open_with(page, server, 5, equal=equal)
+    page.evaluate(COUNT)
+    x0, y0, w, h = page.evaluate("""(id) => { const gd = (%s)(id), r = gd.getBoundingClientRect(), s = gd._fullLayout._size;
+        return [r.left + s.l, r.top + s.t, s.w, s.h]; }""" % GD, A)
+    page.mouse.move(x0 + w * 0.4, y0 + h * 0.4)
+    page.mouse.down()
+    page.mouse.move(x0 + w * 0.5, y0 + h * 0.5, steps=5)
+    page.mouse.up()
+    page.wait_for_function("(id) => (%s)(id)._fullLayout.xaxis.autorange === false" % GD, arg=A)
+    expect_stays(lambda: page.evaluate(COUNTS)["draws"].get(A, 0) == 0,
+                 "a zoom has no event to wait for after it: nothing relayouts the bounds again", page=page, seconds=1.0)
