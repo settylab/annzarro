@@ -184,6 +184,9 @@ def test_typing_and_chords_leave_the_clipboard(page, server):
     for chord in ("Meta+c", "Control+c"):
         page.keyboard.press(chord)
         assert not _clipboard(page).startswith("cell_"), chord
+        # the chord this platform takes starts the plot's copy, which writes the clipboard when its image is drawn (its "Copying" tag shows from
+        # the key press to then): let it end before the next step writes the sentinel, or the image lands after it
+        page.wait_for_function("() => !/Copying/.test(document.body.innerText)")
     assert page.locator(".notification").filter(has_text="Copied hover info").count() == 0
     # Alt+C is nobody's
     page.evaluate("navigator.clipboard.writeText('sentinel')")
