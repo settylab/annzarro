@@ -4,7 +4,7 @@ import { escapeHtml } from '../../utils/escape-html.js';
 import { strongOnTopKey, plotlyColorscale } from '../../utils/color-scales.js';
 import { DataManager } from '../../data-manager.js';
 import { outsideDetail } from '../../utils/subset.js';
-import { createLayout, autorangeValue, processCategories, attachClickHandler, isMissingCategory, keptViewRanges, fitKeys, setFitBounds, keepsOwnMarker, applyAxisKinds, adoptUnrecordedViewport, NOT_IN_TABLE, IN_TABLE, POINTS } from './plot-make-helper.js';
+import { createLayout, autorangeValue, processCategories, attachClickHandler, isMissingCategory, keptViewRanges, fitKeys, fitExtents, setFitBounds, keepsOwnMarker, applyAxisKinds, adoptUnrecordedViewport, NOT_IN_TABLE, IN_TABLE, POINTS } from './plot-make-helper.js';
 import { autoPointCount, debounced, plotArea } from '../../utils/view-point-style.js';
 import { highlightFocusedEntity, noteFocusOutside, updatePlotElements, restyleMarkers } from './plot-update.js';
 import { updateColorSliderUI, updateColorControlsVisibility, showPointStyle, showColorSortControl } from './panel-ui-update.js';
@@ -1766,13 +1766,14 @@ export function panelLoadCoverage(data, settings, unit) {
  * what a legend click hides.
  * @param {Object} data - plot data (x.values, y.values)
  * @param {Object} settings
+ * @param {{x: number, y: number}} [lengths] - the axis lengths in px the bounds are for (the graph's own, once drawn)
  * @returns {Object|null} relayout keys, or null for 3D plots
  */
-export function stableAxisRanges(data, settings) {
+export function stableAxisRanges(data, settings, lengths) {
   if (settings.z) return null;
   const kept = keptViewRanges(settings);
   if (kept) return kept;
-  return { 'xaxis.autorange': autorangeValue(settings, 'x'), 'yaxis.autorange': autorangeValue(settings, 'y'), ...fitKeys(data) };
+  return { 'xaxis.autorange': autorangeValue(settings, 'x'), 'yaxis.autorange': autorangeValue(settings, 'y'), ...fitKeys(fitExtents(data), lengths) };
 }
 
 /**
@@ -3091,6 +3092,7 @@ export async function createPlot(container, plotContainer, settings, data, id, i
   }
 
   const layout = buildPlotLayout(settings, data);
+  plotContainer.__azExtent = settings.z ? null : fitExtents(data);       // the bounds of the fit (plot-make-helper.js syncBounds)
 
   // A graph already drawn stays, and the new points are drawn into it
   clearForDraw(plotContainer);

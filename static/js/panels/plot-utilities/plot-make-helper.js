@@ -11,6 +11,7 @@ import { categoricalColours } from '../../utils/categorical-colours.js';
 import { proxyMarkerSize } from '../../utils/legend-options.js';
 import { isProviderType, settingTitle } from '../../utils/source-registry.js';
 import { axisOrder } from './grouping-look.js';
+import { POINT_SIZE_RANGE } from '../../utils/slider-scales.js';
 import { grouped, frequencyRanks, groupOf, groupLegendName, colourGroupKey } from '../../utils/categories.js';
 
 import { takeAt, isList } from '../../utils/take-at.js';
@@ -238,15 +239,16 @@ export function applyAxisKinds(layout, settings, data, revision) {
   }
 }
 
+/** Radius (px) of the largest marker a normal plot can draw: the Size slider's maximum. The one marker term of the fit; the focus marker and Not-in-table points are left out. */
+export const FIT_RADIUS = POINT_SIZE_RANGE.max / 2;
+
 /**
- * The range a fitted 2D axis shows: the extent of ALL the points of the series, widened by 5% of it on each side
- * (a category axis: its categories at 0 .. n-1, widened by half a category or 5%, whichever is more). It does not depend
- * on the marker size, the plot size, what Hide NaN / Hide Outliers or a table filter removed, or what a legend click hides.
- * The plot gives it to Plotly as autorangeoptions.minallowed / maxallowed, which Plotly's autorange takes exactly.
+ * The extent of all the points of a series, for the fit: [lo, hi] over its finite values (a category axis: its categories
+ * at 0 .. n-1). Not reduced by Hide NaN, Hide Outliers, a table filter or a legend click.
  * @param {?Object} series - {values, type}
- * @returns {?number[]} [min, max] in axis units (category positions), or null when no value is finite
+ * @returns {?{lo: number, hi: number, category: boolean}} null when no value is finite
  */
-export function fitBounds(series) {
+export function fitExtent(series) {
   const values = series && series.values;
   if (!values || typeof values.length !== 'number') return null;
   if (axisKind(series) === 'category') {
@@ -255,46 +257,97 @@ export function fitBounds(series) {
       const v = values[i];
       if (v !== null && v !== undefined && !(typeof v === 'number' && Number.isNaN(v))) seen.add(v);
     }
-    if (!seen.size) return null;
-    const pad = Math.max(0.5, 0.05 * (seen.size - 1));
-    return [-pad, seen.size - 1 + pad];
+    return seen.size ? { lo: 0, hi: seen.size - 1, category: true } : null;
   }
   let lo = Infinity, hi = -Infinity;
   for (let i = 0; i < values.length; i++) {
     const v = values[i];
     if (typeof v === 'number' && Number.isFinite(v)) { if (v < lo) lo = v; if (v > hi) hi = v; }
   }
-  if (lo === Infinity) return null;
-  const pad = hi > lo ? (hi - lo) * 0.05 : (Math.abs(lo) * 0.05 || 0.5);
-  return [lo - pad, hi + pad];
+  return lo === Infinity ? null : { lo, hi, category: false };
+}
+
+/** The extents of a 2D plot's axes: {x, y}, each as fitExtent gives it. Kept on the graph (gd.__azExtent), so no later call scans the points again. */
+export function fitExtents(data) {
+  return data ? { x: fitExtent(data.x), y: fitExtent(data.y) } : { x: null, y: null };
 }
 
 /**
- * The relayout keys that give a 2D plot its bounds (fitBounds of each axis); null clears the bounds of an axis with no
- * finite value. Nothing in 3D, whose margin is fixed and does not depend on the marker size.
- * @param {Object} data - holds the series x and y
- * @param {Object} [settings] - a 3D plot (settings.z) has none
+ * The margin (data units) on each side of an axis' extent: 5% of the span, or the radius of the largest marker in px when that
+ * is more, for an axis of `length` px. Only the plot area decides, never the current point size: 22 R <= L is the normal case
+ * and costs no pixel of thought. A plot as small as the marker (L <= 2R + 20) has no sensible margin: 5%.
+ * @param {number} span - hi - lo
+ * @param {number} length - the axis length in px (unknown or not positive: 5%)
+ * @param {number} [radius]
+ */
+export function fitMargin(span, length, radius = FIT_RADIUS) {
+  const base = 0.05 * span;
+  if (!(length > 0) || 22 * radius <= length || length <= 2 * radius + 20) return base;
+  return radius * span / (length - 2 * radius);
+}
+
+/**
+ * The range a fitted axis shows: its extent widened by the margin on each side (a category axis: by half a category at least).
+ * @param {?{lo: number, hi: number, category: boolean}} extent
+ * @param {number} [length] - axis length in px
+ * @returns {?number[]} [min, max]
+ */
+export function fitBounds(extent, length) {
+  if (!extent) return null;
+  const span = extent.hi - extent.lo;
+  let m;
+  if (extent.category) m = Math.max(0.5, fitMargin(span, length));
+  else m = span > 0 ? fitMargin(span, length) : (Math.abs(extent.lo) * 0.05 || 0.5);
+  return [extent.lo - m, extent.hi + m];
+}
+
+/**
+ * The relayout keys that give a 2D plot its bounds; null clears an axis with no finite value.
+ * @param {{x: ?Object, y: ?Object}} extents - fitExtents
+ * @param {{x: number, y: number}} [lengths] - the axis lengths in px, when known
  * @returns {Object} relayout keys
  */
-export function fitKeys(data, settings) {
+export function fitKeys(extents, lengths) {
   const out = {};
-  if (!data || (settings && settings.z)) return out;
   for (const axis of ['x', 'y']) {
-    const bounds = fitBounds(data[axis]);
+    const bounds = fitBounds(extents && extents[axis], lengths && lengths[axis]);
     out[`${axis}axis.autorangeoptions.minallowed`] = bounds ? bounds[0] : null;
     out[`${axis}axis.autorangeoptions.maxallowed`] = bounds ? bounds[1] : null;
   }
   return out;
 }
 
+/** The lengths (px) of a drawn graph's 2D axes, or undefined. */
+export function axisLengths(gd) {
+  const fl = gd && gd._fullLayout;
+  return fl && fl.xaxis && fl.yaxis ? { x: fl.xaxis._length, y: fl.yaxis._length } : undefined;
+}
+
 /**
- * Put the bounds of the points (fitBounds) on the 2D axes of a layout.
+ * The axis lengths a resize to the graph's container size will give: the size the container has now less the margins the graph
+ * has (as preFit works out the automatic point style). Plotly narrows a margin that no longer fits, and syncBounds corrects the
+ * bounds then.
+ * @param {HTMLElement} gd
+ * @returns {?{x: number, y: number}}
+ */
+export function predictedLengths(gd) {
+  const s = gd && gd._fullLayout && gd._fullLayout._size;
+  if (!s || typeof window === 'undefined' || !window.getComputedStyle) return null;
+  const style = window.getComputedStyle(gd);
+  const width = parseFloat(style.width) || gd.clientWidth || 0;
+  const height = parseFloat(style.height) || gd.clientHeight || 0;
+  return width > 0 && height > 0 ? { x: width - s.l - s.r, y: height - s.t - s.b } : null;
+}
+
+/**
+ * Put the bounds of the points (fitBounds, for a plot area of unknown size: 5%) on the 2D axes of a layout.
  * @param {Object} layout - Plotly layout, changed
  * @param {Object} data - holds the series x and y
  */
 export function setFitBounds(layout, data) {
+  const extents = fitExtents(data);
   for (const axis of ['x', 'y']) {
-    const bounds = fitBounds(data[axis]);
+    const bounds = fitBounds(extents[axis]);
     if (bounds) layout[`${axis}axis`] = { ...layout[`${axis}axis`], autorangeoptions: { minallowed: bounds[0], maxallowed: bounds[1] } };
   }
 }
@@ -314,6 +367,39 @@ export function isDrawn(gd, update) {
   });
 }
 
+/** The relayout keys of `update` the graph does not hold yet. */
+export function undrawn(gd, update) {
+  return Object.fromEntries(Object.entries(update).filter(([k, v]) => !isDrawn(gd, { [k]: v })));
+}
+
+/**
+ * The bounds for the plot area the graph has now, drawn if they differ from the ones on it. In the normal case (22 R <= L on
+ * both axes) they never differ and nothing happens. It corrects a fresh draw (its layout was made before the plot area was
+ * known) and a resize whose predicted area was off. At most 3 in a row, so a margin that moves with the bounds cannot loop.
+ * @param {HTMLElement} gd
+ * @param {Object} settings
+ */
+export function syncBounds(gd, settings) {
+  const fl = gd && gd._fullLayout;
+  if (!gd.__azExtent || settings.z || !fl || !fl.xaxis || !fl.yaxis || typeof Plotly === 'undefined') return;
+  const keys = undrawn(gd, fitKeys(gd.__azExtent, axisLengths(gd)));
+  if (!Object.keys(keys).length) { gd.__azSyncs = 0; return; }
+  gd.__azSyncs = (gd.__azSyncs || 0) + 1;
+  if (gd.__azSyncs > 3) return;
+  Promise.resolve(Plotly.relayout(gd, keys)).catch(() => {});
+}
+
+/**
+ * The bounds that go into the relayout of a resize (listeners.js fitPlot), for the axis lengths it will give: nothing unless they
+ * differ from the drawn ones, which in the normal case they never do.
+ * @param {HTMLElement} gd
+ * @returns {Object} relayout keys
+ */
+export function resizeBounds(gd) {
+  const lengths = predictedLengths(gd);
+  return gd && gd.__azExtent && lengths && !(gd.__azSettings && gd.__azSettings.z) ? undrawn(gd, fitKeys(gd.__azExtent, lengths)) : {};
+}
+
 /**
  * The relayout that makes the axes whose field just changed what the new field
  * is: its type, a new revision (so Plotly drops the range kept for the old
@@ -323,9 +409,10 @@ export function isDrawn(gd, update) {
  * @param {Object} data - holds the loaded series
  * @param {string[]} axes - the axes ('x', 'y', 'z') whose field changed
  * @param {string} revision - the uirevision of the plot
+ * @param {{x: number, y: number}} [lengths] - the axis lengths in px (the margin of the fit)
  * @returns {Object} relayout keys
  */
-export function axisChangeRelayout(settings, data, axes, revision) {
+export function axisChangeRelayout(settings, data, axes, revision, lengths) {
   const update = {};
   // 2D: one view, so a change of either field refits both axes
   const refit = settings.z || !axes.length ? axes : ['x', 'y'];
@@ -345,7 +432,7 @@ export function axisChangeRelayout(settings, data, axes, revision) {
     update[`${prefix}.autorange`] = settings.z ? sceneAutorange(settings, axis) : autorangeValue(settings, axis);
   }
   // the new field's bounds (a 2D plot only)
-  if (!settings.z && refit.length) Object.assign(update, fitKeys(data, settings));
+  if (!settings.z && refit.length) Object.assign(update, fitKeys(fitExtents(data), lengths));
   return update;
 }
 
@@ -958,6 +1045,7 @@ export function attachViewportTracking(plotContainer, settings) {
   // legend is wider or narrower (a table search that leaves fewer
   // categories). Only then; a restyle leaves the area as it is.
   const onAfterPlot = () => {
+    syncBounds(plotContainer, settings);
     if (plotArea(plotContainer, settings) !== styleArea(settings)) followView();
   };
   plotContainer.__azAreaHandler = onAfterPlot;

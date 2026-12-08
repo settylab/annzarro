@@ -24,7 +24,7 @@ import { updateColorControlsVisibility, updateColorSliderUI } from './panel-ui-u
 import { unsPaletteTag, UNS_PALETTE_TAG } from '../../utils/uns-palette.js';
 import { sortedDistinct } from '../../utils/categorical-colours.js';
 import { notePaletteSource } from '../../ui/palette-select.js';
-import { processCategories, isLegendProxy, keepsOwnMarker, axisTitle, axisChangeRelayout, isDrawn, NOT_IN_TABLE, IN_TABLE, POINTS } from './plot-make-helper.js';
+import { processCategories, isLegendProxy, keepsOwnMarker, axisTitle, axisChangeRelayout, isDrawn, axisLengths, fitExtents, NOT_IN_TABLE, IN_TABLE, POINTS } from './plot-make-helper.js';
 import { greyMarker } from '../../utils/point-style.js';
 import { applyAllAestheticSettings } from './plot-aesthetics-menu.js';
 import { colourBar } from './colour-bar.js';
@@ -828,7 +828,7 @@ async function updateNow(plotContainer, data, settings, refreshPlot, options = {
         // Filtering removed or restored points: the axes stay on all points, as a fresh draw of the same settings has them
         // (stableAxisRanges). Their bounds are those of all the points, so nothing is drawn unless the graph holds others
         if (updateOptions.filter) {
-            const pinned = stableAxisRanges(data, settings);
+            const pinned = stableAxisRanges(data, settings, axisLengths(plotContainer));
             if (pinned && !isDrawn(plotContainer, pinned)) {
                 // awaited: the highlight below snapshots the layout and puts it
                 // back, which would otherwise undo this
@@ -844,8 +844,9 @@ async function updateNow(plotContainer, data, settings, refreshPlot, options = {
         // stays on a graph redrawn in place), and the zoom made on the old field goes
         const changedAxes = ['x', 'y', 'z'].filter(a => updateOptions[`${a}Axis`]);
         if (changedAxes.length) {
+            if (!settings.z) plotContainer.__azExtent = fitExtents(data);
             const update = axisChangeRelayout(settings, data, changedAxes,
-                (plotContainer.layout && plotContainer.layout.uirevision) || 'view');
+                (plotContainer.layout && plotContainer.layout.uirevision) || 'view', axisLengths(plotContainer));
             if (!settings.z) settings.viewport2D = null;
             if (Object.keys(update).length) {
                 try {

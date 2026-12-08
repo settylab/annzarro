@@ -19,7 +19,7 @@ import {
   initializeAestheticsSettings
 } from './plot-aesthetics-menu.js';
 import * as $ from '../../utils/jquery-helpers.js';
-import { aspectUpdate, autorangeValue, keepsOwnMarker, refreshScaleBar } from './plot-make-helper.js';
+import { aspectUpdate, resizeBounds, autorangeValue, keepsOwnMarker, refreshScaleBar } from './plot-make-helper.js';
 import { colorBoundFromData, colorBoundToData } from '../../utils/array-stats.js';
 import { boundHelpers, bindColorBoxArrows } from './color-box-arrows.js';
 import { SLIDER_STEPS, opacityScale, pointSizeScale, snapPointSize, valueAt, roundSig } from '../../utils/slider-scales.js';
@@ -131,8 +131,8 @@ export function fitPlot(plotContainer) {
     if (!(plotContainer.data && plotContainer.data.length > 0 && sizeChanged(plotContainer))) return Promise.resolve(false);
     preFit(plotContainer);
     // The automatic point style for the area it was fitted to follows at once. preFit cannot always know that area: Plotly
-    // narrows the margins when the old ones no longer fit. The axes need no fit for it: their bounds do not depend on the size
-    return Promise.resolve(Plotly.relayout(plotContainer, { autosize: true })).then(() => {
+    // narrows the margins when the old ones no longer fit. The axes' bounds for the area it gives (the marker term of the fit, only in a small plot) go in the same call
+    return Promise.resolve(Plotly.relayout(plotContainer, { autosize: true, ...resizeBounds(plotContainer) })).then(() => {
         const follow = plotContainer.__azFollowView;
         if (follow && typeof follow.flush === 'function' && follow.pending()) { follow.flush(); }
         return true;
