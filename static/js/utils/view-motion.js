@@ -101,10 +101,12 @@ function heavy(gd) {
     return (gd.data || []).some((trace) => ((trace.x || trace.y || []).length || 0) >= HEAVY_POINTS);
 }
 
-/** Whether a plot in the row of `near` (the panels whose boxes a close or a split changes) is heavy. */
-export function heavyAround(near) {
-    const row = near && near.closest ? near.closest('.panel-wrapper') : null;
-    return [...(row || document).querySelectorAll('.js-plotly-plot')].some(heavy);
+/**
+ * Whether any plot on the page is heavy. A snapshot holds every canvas on the page, not only those of the
+ * panels the change touches, so one large plot anywhere makes the change instant.
+ */
+export function heavyOnPage() {
+    return [...document.querySelectorAll('.js-plotly-plot')].some(heavy);
 }
 
 /**
