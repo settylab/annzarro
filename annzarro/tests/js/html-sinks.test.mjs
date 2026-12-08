@@ -43,7 +43,6 @@ const ALLOW = {
   "panels/table-utilities/table-score-ui.js :: reader.render('display', r)": "table-scores.js render: every label goes through escapeText",
   "utils/dataset-info.js :: renderSafeMarkdown(readme.text, { headingBase: compact ? 5 : 4 })": "safe-markdown.js escapes all text and allows a fixed set of tags",
   "utils/panel-surface.js :: html": "stripHtml/placeholderHtml below: every text goes through escapeHtml",
-  "panels/plot-utilities/plot-aesthetics-menu.js :: before": "the button's own earlier innerHTML, put back",
   "subset-dialog.js :: html": "built above; the names in it go through escapeHtml",
   "subset-dialog.js :: value": "built above; every value goes through escapeHtml",
   "main.js :: datasetDisplay": "escapeHtml(...) above",

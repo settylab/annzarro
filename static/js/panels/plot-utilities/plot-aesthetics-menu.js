@@ -25,6 +25,7 @@ import { mountPlotOptions } from './options-popover.js';
 import { createSettingsAdapter } from './plot-aesthetics-adapter.js';
 import { holdUndo } from './plot-undo.js';
 import { Config } from '../../config.js';
+import { markBusy, flashLabel } from '../../utils/button-state.js';
 import { largeThreshold, normalMax, drawPathFor } from './large-plot-controls.js';
 /**
  * Plot Aesthetics Menu
@@ -1223,29 +1224,6 @@ function failInStatus(gd, text, why) {
 }
 
 /**
- * Show on a button that its action is running (its label, and aria-busy for
- * assistive technology); the returned function puts the button back.
- * @param {HTMLElement|null} button
- * @param {string} label
- * @returns {Function}
- */
-function markBusy(button, label) {
-  if (!button) return () => {};
-  const before = button.innerHTML;
-  button.setAttribute('aria-busy', 'true');
-  button.textContent = label;
-  return () => { button.removeAttribute('aria-busy'); button.innerHTML = before; };
-}
-
-/** Say "Copied" on a button for a moment, then put its label back. */
-function flashLabel(button, text, ms = 2000) {
-  if (!button) return;
-  const before = button.innerHTML;
-  button.textContent = text;
-  setTimeout(() => { button.innerHTML = before; }, ms);
-}
-
-/**
  * The modebar camera: a full-resolution PNG when it fits; otherwise the
  * status strip says why, with "Export as shown" (a click, never a reroute).
  */
@@ -1264,34 +1242,45 @@ registerCameraExport(async (gd, opts) => {
 
 /**
  * Copy the Plotly plot to clipboard as a PNG image: one image, drawn once
- * (full resolution when it fits in memory, else not copied).
+ * (full resolution when it fits in memory, else not copied). The clipboard write is issued at once with the
+ * image still to come, so it starts inside the user's gesture (Safari refuses a write that starts after the render).
  * @param {HTMLElement} plotContainer – Plotly graph div
  * @param {Object} settings – May include exportWidth, exportHeight
+ * @returns {Promise<boolean>} whether the image was copied
  */
 export async function copyPlotToClipboard(plotContainer, settings) {
-    if (!plotContainer) return;
+    if (!plotContainer) return false;
     // Copy honours Transparent background like the downloads (operator, 2026-12-03); it is a PNG, which has alpha
     const opts = { ...exportOptions(settings), scale: 1 };
-    const copyBtn = document.getElementById(`copy-to-clipboard-${getPanelId(plotContainer)}`);
+    const panelId = getPanelId(plotContainer);
+    const copyBtn = document.getElementById(`copy-to-clipboard-${panelId}`);
     const check = exportCheck(plotContainer, opts);
     if (check.verdict === 'block') {
       refuseInStatus(plotContainer, 'copied', check);
-      return;
+      return false;
     }
+    const canWrite = !!(navigator.clipboard && window.ClipboardItem);
+    if (canWrite) setStatusTag(plotContainer, 'export', { text: 'Copying\u2026', severity: 'info', quiet: true });
     try {
-      const dataUrl = await guarded(check, { panel: getPanelId(plotContainer), action: 'export', format: 'png' },
-        () => exportWithCoverage(plotContainer, () => fullImage(plotContainer, { format: 'png', ...opts })));
-      const blob = await fetch(dataUrl).then(res => res.blob());
-      if (!navigator.clipboard || !window.ClipboardItem) throw new Error('Clipboard API not supported');
-      await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+      if (!canWrite) throw new Error('Clipboard API not supported');
+      const png = guarded(check, { panel: panelId, action: 'export', format: 'png' },
+        () => exportWithCoverage(plotContainer, () => fullImage(plotContainer, { format: 'png', ...opts })))
+        .then(dataUrl => fetch(dataUrl)).then(res => res.blob());
+      png.catch(() => {});                                    // the write below reports it
+      let item;
+      try { item = new ClipboardItem({ 'image/png': png }); }
+      catch (err) { if (!(err instanceof TypeError)) throw err; item = new ClipboardItem({ 'image/png': await png }); }
+      await navigator.clipboard.write([item]);
       setStatusTag(plotContainer, 'export', null);
       flashLabel(copyBtn, 'Copied');
+      return true;
     } catch (err) {
       console.error('Copy to clipboard failed:', err);
       failInStatus(plotContainer, 'Not copied',
-        navigator.clipboard && window.ClipboardItem
+        canWrite
           ? 'The image could not be copied; use Download instead.'
           : 'The browser copies images only on https or localhost; use Download instead.');
+      return false;
     }
   }
 
