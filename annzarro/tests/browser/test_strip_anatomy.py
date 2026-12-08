@@ -1,7 +1,7 @@
 """One row anatomy for both pickers (palette unification U1, design 11.1), read from the page.
 
 A palette row (blocks), a row of a palette that is a sampled map, and a color map row have the same strip column, strip height
-and border, name position and row height; the map picker has no footer (no row is underlined); both buttons name what is chosen
+and border, name position and row height; every menu's footer has the link to the guide, and the legend of the underline is in the footer only of a list with an underlined row; both buttons name what is chosen
 the same way.
 
 Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWSER=1.
@@ -53,6 +53,7 @@ def test_a_palette_row_a_sampled_row_and_a_map_row_have_one_anatomy(page, served
     sampled = page.evaluate(ROW, [palette_list, "Blues"])         # a palette that is a sampled map
     palette_groups = page.evaluate(GROUP, palette_list)
     palette_footer = page.locator(f"{palette_list} .az-strip-picker__footer").count()
+    palette_footer_text = page.inner_text(f"{palette_list} .az-strip-picker__footer")
     page.keyboard.press("Escape")
     page.wait_for_selector(palette_list, state="detached")
     page.wait_for_selector(f"#color-scale-button-{N}")
@@ -62,13 +63,17 @@ def test_a_palette_row_a_sampled_row_and_a_map_row_have_one_anatomy(page, served
     gradient = page.evaluate(ROW, [map_list, "Viridis"])
     map_groups = page.evaluate(GROUP, map_list)
     map_footer = page.locator(f"{map_list} .az-strip-picker__footer").count()
+    map_footer_text = page.inner_text(f"{map_list} .az-strip-picker__footer")
+    map_link = page.locator(f"{map_list} .az-strip-picker__footer a[data-az-link]").count()
     for row in (blocks, sampled, gradient):
         assert row is not None
     for key in ("row", "column", "stripLeft", "stripHeight", "border", "radius", "nameLeft", "metaRight", "metaSize", "metaAlign"):
         _same(blocks[key], gradient[key], f"{key}: a palette row and a map row")
         _same(sampled[key], gradient[key], f"{key}: a sampled row and a map row")
     assert gradient["column"] == 100 and gradient["stripHeight"] == 12 and gradient["border"] == "1px solid" and gradient["radius"] == "2px", gradient
-    assert palette_footer == 1 and map_footer == 0, "the footer explains the underline: only a list with an underlined row has it"
+    assert palette_footer == 1 and map_footer == 1 and map_link == 1, "every list has one footer, with the link to the guide"
+    assert "Underlined colors" in palette_footer_text, "the footer explains the underline when a row has it"
+    assert "Underlined" not in map_footer_text and map_footer_text.strip() == "Choosing colors", ("no legend in a list with no underlined row", map_footer_text)
     assert set(palette_groups) == set(map_groups) and len(set(palette_groups)) == 1, ("one heading style", palette_groups, map_groups)
 
 
