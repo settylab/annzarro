@@ -1,12 +1,11 @@
 """C16: a plot settles on ONE x range at a size, whatever its resize history.
 
-The fit a resize makes must be the fit a fresh draw makes (render drift, decision 39). The same Cell Plot at the same size
-used to settle on two ranges about 10% apart: after a resize from a larger plot the axes kept the padding of the larger
-markers (the automatic point size follows the plot area, and a refit with the axes already autoranged did nothing), after
-one from a smaller plot they did not.
-The sequence is the one found with the scale bar work (500, 1500, 400, 1200, 400, 1500); at each size the range the resize
-settled on is compared with the range an explicit fit gives next. The wait is for the plot to settle (its x range
-unchanged over 10 animation frames), never for a time.
+The fit a resize makes must be the fit a fresh draw makes (render drift, decision 39). It used to take care: the range followed the markers'
+padding in pixels (the automatic point size follows the plot area), so the same Cell Plot at the same size settled on two ranges about 10% apart.
+With the fixed axis padding (design-090-axis-padding.md) the range is the extent of all points plus a margin that does not depend on the point size,
+so it holds by construction and is compared EXACTLY here: no tolerance. (The tolerance of 1e-6 and 5e-3 of the span covered the padding that is gone.)
+The sequence is the one found with the scale bar work (500, 1500, 400, 1200, 400, 1500); at each size the range the resize settled on is compared
+with the range an explicit fit gives next. The wait is for the plot to settle (its x range unchanged over 10 animation frames), never for a time.
 
 Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWSER=1.
 """
@@ -58,8 +57,7 @@ def test_a_size_settles_on_one_range_whatever_the_resize_history(page, server, e
         first = fits[0]
         for later in fits[1:]:
             for axis in (0, 1):
-                span = abs(first[axis][1] - first[axis][0])
-                assert all(abs(a - b) < 1e-6 * span for a, b in zip(later[axis], first[axis])), (width, "xy"[axis], fits)
+                assert later[axis] == first[axis], (width, "xy"[axis], fits)
 
 
 @pytest.mark.parametrize("equal", [True, False], ids=["equal-aspect", "free-aspect"])
@@ -72,7 +70,4 @@ def test_the_range_a_resize_settles_on_is_the_range_a_fit_gives(page, server, eq
     page.evaluate(FIT, A)
     after_fit = page.evaluate(SETTLE, A)
     for axis, (r, f) in enumerate(zip(after_resize, after_fit)):
-        span = abs(f[1] - f[0])
-        # Equal aspect: Plotly resolves its constraint once for the resize and once for a fit, and the two differ by about 0.1% of the
-        # range; the bug was 10%
-        assert all(abs(a - b) < 5e-3 * span for a, b in zip(r, f)), ("xy"[axis], "the resize settled on", r, "a fit gives", f)
+        assert r == f, ("xy"[axis], "the resize settled on", r, "a fit gives", f)

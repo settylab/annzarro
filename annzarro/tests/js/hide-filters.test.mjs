@@ -40,12 +40,18 @@ test('without Hide NaN every categorical point stays', () => {
     assert.deepEqual(indexMask, [true, true, true, true]);
 });
 
-test('hiding pins the axes to all points; turning it off restores autorange', () => {
+test('the axes are fitted between the bounds of ALL points, hiding or not', () => {
+    // the contract changed with the fixed axis padding: no explicit range, autorange between bounds (extent plus 5%) that do
+    // not depend on what Hide NaN / Hide Outliers remove
     const d = base();
-    const pinned = stableAxisRanges(d, { hideOutliers: true, z: null });
-    const close = (a, b) => a.every((v, i) => Math.abs(v - b[i]) < 1e-9);
-    assert.ok(close(pinned['xaxis.range'], [-0.5, 10.5]), String(pinned['xaxis.range']));
-    assert.ok(close(pinned['yaxis.range'], [-0.15, 3.15]), String(pinned['yaxis.range']));
-    assert.deepEqual(stableAxisRanges(d, { z: null }), { 'xaxis.autorange': true, 'yaxis.autorange': true });
+    const close = (a, b) => Math.abs(a - b) < 1e-9;
+    for (const settings of [{ hideOutliers: true, z: null }, { z: null }]) {
+        const fit = stableAxisRanges(d, settings);
+        assert.equal(fit['xaxis.autorange'], true);
+        assert.equal(fit['yaxis.autorange'], true);
+        assert.equal(fit['xaxis.range'], undefined, 'no explicit range');
+        assert.ok(close(fit['xaxis.autorangeoptions.minallowed'], -0.5) && close(fit['xaxis.autorangeoptions.maxallowed'], 10.5), JSON.stringify(fit));
+        assert.ok(close(fit['yaxis.autorangeoptions.minallowed'], -0.15) && close(fit['yaxis.autorangeoptions.maxallowed'], 3.15), JSON.stringify(fit));
+    }
     assert.equal(stableAxisRanges(d, { hideNaN: true, z: { type: 'obsm' } }), null, '3D plots keep their camera');
 });

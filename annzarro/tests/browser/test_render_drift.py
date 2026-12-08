@@ -10,8 +10,9 @@ link (``encodeViewPayload`` of ``saveLayout()``, with the focused gene and cell)
 must be equal: whatever the edits did, the drawing is a function of the final config.
 
 Volatile fields are left out: ``uid``, the ``*revision`` keys, the figure's pixel size and template, and Plotly's
-private ``_`` fields. Axis ranges and the 3D camera are compared within a small tolerance (the autorange pads by the
-marker size in pixels).
+private ``_`` fields. The 3D camera and the 3D scene ranges are compared within a small tolerance; 2D axis ranges are compared
+EXACTLY (the fixed axis padding makes the fit independent of the marker size, design-090-axis-padding.md; the tolerance existed for the
+autorange's padding by the marker size in pixels).
 
 Sequences are seeded random walks over each panel's options (``SEEDS`` x ``STEPS``) and a few hand-written ones that
 have broken before: dots and heatmap, a section removed and undone, 3D on and off, Color by on and off, the 2D
@@ -285,7 +286,10 @@ def _new_page(browser):
 # ------------------------------------------------------------------ comparing
 
 def _tolerant(path):
-    return path.endswith(".range") or ".camera." in path or path.endswith(".range[0]") or path.endswith(".range[1]")
+    if ".camera." in path:
+        return True
+    # a 3D scene's axis ranges (Plotly's own margin around the data); the 2D axes' are exact
+    return ".scene" in path and (path.endswith(".range") or path.endswith(".range[0]") or path.endswith(".range[1]"))
 
 
 def _diff(a, b, path=""):
