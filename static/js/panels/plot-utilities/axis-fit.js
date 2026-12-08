@@ -22,6 +22,7 @@ export function axisKind(series) {
 }
 
 /** Radius (px) of the largest marker a normal plot can draw: the Size slider's maximum. The one marker term of the fit; the focus marker and Not-in-table points are left out. */
+// export-unused-ok: held by the Node tests
 export const FIT_RADIUS = POINT_SIZE_RANGE.max / 2;
 
 /**
@@ -30,6 +31,7 @@ export const FIT_RADIUS = POINT_SIZE_RANGE.max / 2;
  * @param {?Object} series - {values, type}
  * @returns {?{lo: number, hi: number, category: boolean}} null when no value is finite
  */
+// export-unused-ok: held by the Node tests
 export function fitExtent(series) {
   const values = series && series.values;
   if (!values || typeof values.length !== 'number') return null;
@@ -62,6 +64,7 @@ export function fitExtents(data) {
  * @param {number} length - the axis length in px (unknown or not positive: 5%)
  * @param {number} [radius]
  */
+// export-unused-ok: held by the Node tests
 export function fitMargin(span, length, radius = FIT_RADIUS) {
   const base = 0.05 * span;
   if (!(length > 0) || 22 * radius <= length || length <= 2 * radius + 20) return base;
@@ -74,6 +77,7 @@ export function fitMargin(span, length, radius = FIT_RADIUS) {
  * @param {number} [length] - axis length in px
  * @returns {?number[]} [min, max]
  */
+// export-unused-ok: held by the Node tests
 export function fitBounds(extent, length) {
   if (!extent) return null;
   const span = extent.hi - extent.lo;
@@ -125,6 +129,7 @@ export function axisLengths(gd) {
  * @param {HTMLElement} gd
  * @returns {?{x: number, y: number}}
  */
+// export-unused-ok: held by the Node tests
 export function predictedLengths(gd) {
   const s = gd && gd._fullLayout && gd._fullLayout._size;
   if (!s || typeof window === 'undefined' || !window.getComputedStyle) return null;
@@ -163,6 +168,7 @@ export function isDrawn(gd, update) {
 }
 
 /** The relayout keys of `update` the graph does not hold yet. */
+// export-unused-ok: held by the Node tests
 export function undrawn(gd, update) {
   return Object.fromEntries(Object.entries(update).filter(([k, v]) => !isDrawn(gd, { [k]: v })));
 }

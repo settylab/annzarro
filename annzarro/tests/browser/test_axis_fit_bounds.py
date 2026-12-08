@@ -78,7 +78,7 @@ def test_a_size_set_by_hand_and_a_focus_that_moves_cost_no_relayout_and_move_no_
         const t = gd.data.find(t => t.x && t.x.length > 1);
         return [box.left + fl._size.l + fl.xaxis.l2p(t.x[3]), box.top + fl._size.t + fl.yaxis.l2p(t.y[3])]; }""" % GD, A)
     page.mouse.click(*spot)
-    page.wait_for_function("(id) => (%s)(id).data.some(t => t.name === 'Focused Cell')" % GD, arg=A)
+    page.wait_for_function("(id) => { const gd = (%s)(id); return !!(gd && gd.data && gd.data.some(t => t.name === 'Focused Cell')); }" % GD, arg=A)
     same = lambda: (lambda m: m["xr"] == before["xr"] and m["yr"] == before["yr"])(page.evaluate(MEASURE, A)) and page.evaluate(COUNTS)["draws"].get(A, 0) == 0
     expect_stays(same, "a size set by hand and a focus that moves have no event to wait for: no relayout, the same range", page=page, seconds=1.0)
 
