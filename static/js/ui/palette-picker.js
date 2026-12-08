@@ -12,7 +12,7 @@ import { paletteStrip, isDefaultPalette } from '../utils/palettes.js';
 import { discreteColours, generateDiscreteColors } from '../panels/plot-utilities/colors.js';
 import { scaleStops } from '../utils/color-scales.js';
 import { VOCABULARY } from '../utils/vocabulary.js';
-import { paletteInfo, paletteGroupInfo, GUIDE } from '../utils/colour-info.js';
+import { paletteInfo, paletteGroupInfo } from '../utils/colour-info.js';
 
 const WORDS = VOCABULARY.palette;
 
@@ -145,7 +145,7 @@ export function createPaletteMenu(select, { mode = 'inline', name = 'palette-pic
     const binned = () => !!(select._paletteModel && select._paletteModel.binned);
     const items = itemsOf(select._paletteEntries || [], colours, binned());
     const picker = createStripPicker({
-        el: element, items, value: select.value, mode, select, name, label: WORDS.label, footer: WORDS.legend, footerLink: { text: WORDS.guide, href: GUIDE.colours },
+        el: element, items, value: select.value, mode, select, name, label: WORDS.label, footer: WORDS.legend,
         groupInfo: { [WORDS.mapsHeading]: paletteGroupInfo(WORDS.mapsHeading) },
         id: buttonId || (select.id ? `${select.id}-button` : ''),
         paint: paintItem, onPreview, onCommit, onCancel,

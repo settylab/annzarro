@@ -134,10 +134,6 @@ test('no text a user can read names a version or says "since"', () => {
     for (const text of seen) assert.ok(!/\b\d+\.\d+|\bv\d|\bsince\b/i.test(text), `a version in: ${text}`);
 });
 
-test('the guide link points at a section of the user guide', () => {
-    for (const url of Object.values(I.GUIDE)) assert.match(url, /^https:\/\/annzarro\.readthedocs\.io\/en\/latest\/user-guide\/[a-z-]+\.html#[a-z-]+$/);
-});
-
 // ---------------------------------------------------------------------------------------------------------- 4. facts: palettes
 
 const own = (id) => (P.PALETTES[id] ? P.PALETTES[id].colours : C.discreteColours(id));
