@@ -16,14 +16,21 @@
 ::view-transition {
     pointer-events: none;
 }
-/* a panel's pictures (the panel, its header, its controls) keep their own size at the group's top left and are cropped where the box is
-   smaller: their text is never stretched. A plot's picture is sized by the rule view-motion.js writes for it: stretched like the plot,
-   or proportional (`contain`) when the plot has Equal aspect. */
-::view-transition-image-pair(*) {
+/* nothing draws outside the box its panel is moving in */
+::view-transition-group(*) {
     overflow: clip;
+}
+/* a panel's picture (the panel, its header, its controls, a table's text) fills its box one to one at the start and keeps its own
+   size at the top left, cropped where the box is smaller: text is never scaled. A plot's picture is sized by the rule view-motion.js
+   writes for it: stretched like the plot (fill), or proportional and centred (contain) with Equal aspect. */
+::view-transition-image-pair(*) {
+    width: 100%;
+    height: 100%;
 }
 ::view-transition-old(*),
 ::view-transition-new(*) {
-    width: auto;
-    height: auto;
+    width: 100%;
+    height: 100%;
+    object-fit: none;
+    object-position: left top;
 }
