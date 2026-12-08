@@ -286,3 +286,15 @@ def test_the_chord_still_opens_it(page, server):
     _open_two(page, server)
     page.keyboard.press("ControlOrMeta+Shift+L")
     page.wait_for_function(LOAD_TITLE)
+
+
+@pytest.mark.parametrize("platform, mac", [("MacIntel", True), ("Win32", False)])
+def test_the_footnote_about_the_macs_keys_shows_off_macos_only(page, server, platform, mac):
+    page.add_init_script(f"Object.defineProperty(navigator, 'platform', {{ get: () => '{platform}' }})")
+    _open_two(page, server)
+    page.keyboard.press("F1")
+    page.wait_for_selector("#keyboard-shortcuts-modal.show")
+    text = page.inner_text("#keyboard-shortcuts-modal")
+    assert ("On Mac, use" in text) is not mac
+    assert ("⌘S" in text) is mac and ("Ctrl+S" in text) is not mac, "the table's keys follow the platform"
+    assert "t, l) only work" in text
