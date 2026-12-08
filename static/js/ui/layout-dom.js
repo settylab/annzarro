@@ -139,18 +139,26 @@ function snapshot(node) {
 }
 
 function restore({ scrolls, focus }) {
-    for (const [el, top, left] of scrolls) { el.scrollTop = top; el.scrollLeft = left; }
+    for (const [el, top, left] of scrolls) {
+        if (el.scrollTop !== top) el.scrollTop = top;
+        if (el.scrollLeft !== left) el.scrollLeft = left;
+    }
     if (focus && document.contains(focus) && document.activeElement !== focus) focus.focus({ preventScroll: true });
 }
 
-/** Move a node to a parent before a reference node (null: at the end), keeping what a removal would lose. */
+/**
+ * Move a node to a parent before a reference node (null: at the end). Element.moveBefore is meant to keep scroll offsets and
+ * focus, but a browser that has it does not always (Firefox lost a table's scroll), so what was there is measured first and
+ * put back after either way of moving, where it differs.
+ */
 export function moveNode(node, parent, ref = null) {
     if (node === ref || (node.parentElement === parent && node.nextSibling === ref)) return;
-    if (typeof parent.moveBefore === 'function') {
-        try { parent.moveBefore(node, ref); return; } catch { /* not movable here: insert it */ }
-    }
     const saved = snapshot(node);
-    parent.insertBefore(node, ref);
+    let moved = false;
+    if (typeof parent.moveBefore === 'function') {
+        try { parent.moveBefore(node, ref); moved = true; } catch { /* not movable here: insert it */ }
+    }
+    if (!moved) parent.insertBefore(node, ref);
     restore(saved);
 }
 
