@@ -413,6 +413,11 @@ ui:
     three_d_max_points: 100000000
     # A Cell Plot set to Normal plot in Plot Options is drawn as a normal plot up to this many cells. 0 turns the choice off.
     normal_plot_max_points: 5000000
+    # How panels move when one closes or splits: `auto` uses the browser's view transitions where it has them (the panels morph
+    # and the plots are redrawn at their new size before the motion ends) and the basic ease otherwise; `view-transitions`
+    # forces them (basic where the browser lacks them); `basic` is the page's own ease. prefers-reduced-motion overrides all
+    # three. A page opened with ?layout_motion=basic (or view-transitions) uses that for the page load only.
+    layout_motion: auto
     # A link opened from the address bar that has a view (#view=) shows what it would load and asks first; a visitor can tick
     # "Don't ask again in this browser". `off` skips the question for an ordinary link (a demo or tutorial site whose visitors
     # are all new); a heavy link (above the subset threshold, in large-plot mode or over the browser's memory) still asks.

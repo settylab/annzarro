@@ -720,6 +720,11 @@ ui:
           minimum: 0
           description: A Cell Plot set to Normal plot in Plot Options is drawn as a normal plot up to this many cells (above it, in large-plot mode); 0 turns the choice off
           default: 5000000
+        layout_motion:
+          type: string
+          enum: [auto, view-transitions, basic]
+          description: How panels move when one closes or splits. auto uses the browser's view transitions where it has them and the basic ease otherwise; view-transitions forces them (basic where the browser lacks them); basic is the page's own ease. Reduced motion overrides all three
+          default: auto
         confirm_links:
           type: string
           enum: [ask, off]

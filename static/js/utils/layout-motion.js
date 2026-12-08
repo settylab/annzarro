@@ -40,6 +40,11 @@ export function hold(on) {
     _held = !!on;
 }
 
+/** Whether a view transition is making the change that is being made (see hold). */
+export function isHeld() {
+    return _held;
+}
+
 /** True while a layout transition is on screen (or about to start). */
 export function moving() {
     return _running !== null || _rows !== null || _flex !== null;

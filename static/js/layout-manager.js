@@ -48,6 +48,25 @@ const LayoutManager = (function() {
     /** A panel that is not on the page cannot be reconciled in by a split or a close: those only rearrange what is there. */
     const NO_NEW_TILES = (id) => { throw new Error(`layout: no panel ${id} on the page`); };
 
+    let _fits = [];   // the fits the last change started (a view transition waits for them)
+
+    /**
+     * Fit the plots to the boxes the change has just given them, at once and once, instead of at their resize observer's turn
+     * (the plot showed its old picture, too tall or too wide for the new box, until then). In a view transition every plot is
+     * fitted here: its new picture is taken when the change ends. Otherwise only a plot whose box got smaller: one that grew is
+     * clipped to its old size while the layout motion eases and is fitted when it ends, and a fit in the middle of the motion
+     * would take the frames the motion needs.
+     */
+    function fitPlots() {
+        const all = LayoutMotion.isHeld();
+        const smaller = (gd) => {
+            const full = gd._fullLayout;
+            const style = window.getComputedStyle(gd);
+            return !full || parseFloat(style.width) < full.width - 1 || parseFloat(style.height) < full.height - 1;
+        };
+        _fits = [...document.querySelectorAll('.js-plotly-plot')].filter(gd => all || smaller(gd)).map(fitPlot);
+    }
+
     /** The hierarchy's chooser node that has no element yet: the one an operation just made. */
     function _newChooser(nodes) {
         for (const node of nodes) {
@@ -75,6 +94,7 @@ const LayoutManager = (function() {
         if (!Array.isArray(next)) return { secondPane: null, bottom: true };
         LayoutMotion.capture();
         const { placed } = LayoutDom.reconcile(root, next, { makeTile: NO_NEW_TILES, makeChooser: _addTileCallback });
+        fitPlots();
         const secondPane = placed.get(_newChooser(next)) || null;
         // the row eases to its new height; a pane beside opens from zero width
         if (secondPane && direction !== 'vertical') LayoutMotion.capture({ slideIn: secondPane });
@@ -104,6 +124,7 @@ const LayoutManager = (function() {
             ? LayoutDom.childPanes(split).find((p) => p !== pane) : null;
         LayoutMotion.capture({ widen: sibling ? sibling.children[0] : null, flip: true });
         LayoutDom.reconcile(root, next, { makeTile: NO_NEW_TILES, makeChooser: _addTileCallback });
+        fitPlots();
     }
 
     const createPanelWrapper = LayoutDom.panelWrapper;
@@ -188,7 +209,7 @@ const LayoutManager = (function() {
         buildLayoutHierarchy,
         childPanes,
         reconcileLayout,
-        animate: (change) => morph(change, () => Promise.all([...document.querySelectorAll('.js-plotly-plot')].map(fitPlot))),
+        animate: (change) => morph(change, () => Promise.all(_fits)),
         createSplit,
         closePanel,
         createPanelWrapper,

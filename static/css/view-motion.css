@@ -16,10 +16,14 @@
 ::view-transition {
     pointer-events: none;
 }
-/* a panel's picture keeps its proportions where the group's box changes shape: it is cropped, not stretched */
+/* a panel's pictures (the panel, its header, its controls) keep their own size at the group's top left and are cropped where the box is
+   smaller: their text is never stretched. A plot's picture is sized by the rule view-motion.js writes for it: stretched like the plot,
+   or proportional (`contain`) when the plot has Equal aspect. */
+::view-transition-image-pair(*) {
+    overflow: clip;
+}
 ::view-transition-old(*),
 ::view-transition-new(*) {
-    height: 100%;
-    object-fit: cover;
-    object-position: left top;
+    width: auto;
+    height: auto;
 }

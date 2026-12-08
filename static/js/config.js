@@ -32,6 +32,7 @@ export function readUiSettings(server) {
         threeDMaxPoints: pick(d.three_d_max_points, 'ui_three_d_max_points'),
         normalPlotMaxPoints: pick(d.normal_plot_max_points, 'ui_normal_plot_max_points'),
         confirmLinks: pick(d.confirm_links, 'ui_confirm_links'),
+        layoutMotion: pick(d.layout_motion, 'ui_layout_motion'),
         namesOnDemandAbove: pick(d.names_on_demand_above, 'ui_names_on_demand_above'),
         prefetchNextPart: pick(d.prefetch_next_part, 'ui_prefetch_next_part'),
         enabledPanelTypes: pick(ui.enabled_panel_types, 'enabled_panel_types'),
@@ -165,6 +166,8 @@ const Config = (function() {
         // ui.defaults.confirm_links: 'ask' (default) shows what a link opened from the address bar would load and asks first; 'off' does not
         // for an ordinary link (a heavy one still asks). utils/link-confirm.js
         CONFIRM_LINKS: 'ask',
+        // ui.defaults.layout_motion: 'auto' | 'view-transitions' | 'basic' (utils/view-motion.js chooseMotion)
+        LAYOUT_MOTION: 'auto',
         // Level of detail of a large plot (layout.lod of the Plotly fork, fork-perf-083 proposal B; utils/gesture-lod.js): from
         // LOD_MIN_POINTS visible points the open, a drag, a zoom and a resize draw every k-th point, k the smallest power of two (at most
         // LOD_MAX_STRIDE) that brings the points within LOD_BUDGET, and the full picture in GPU-paced parts LOD_SETTLE_MS after the last
@@ -468,6 +471,7 @@ const Config = (function() {
                     DEFAULTS.NORMAL_PLOT_MAX_POINTS = Number(ui.normalPlotMaxPoints);
                 }
                 if (ui.confirmLinks !== null && ui.confirmLinks !== undefined) DEFAULTS.CONFIRM_LINKS = ui.confirmLinks;   // as sent: YAML reads an unquoted off as false (utils/link-confirm.js siteConfirmsLinks)
+                if (ui.layoutMotion !== null && ui.layoutMotion !== undefined) DEFAULTS.LAYOUT_MOTION = ui.layoutMotion;
                 if (ui.namesOnDemandAbove !== null && ui.namesOnDemandAbove >= 0) {
                     DEFAULTS.NAMES_ON_DEMAND_ABOVE = Number(ui.namesOnDemandAbove);
                 }

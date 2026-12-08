@@ -247,3 +247,55 @@ def test_undo_while_a_motion_runs_leaves_nothing_pinned(server, browser):
         assert not errors, errors
     finally:
         ctx.close()
+
+
+# ------------------------------------------------------------------------------------------------------ the motion path is a setting
+
+SPY = "(() => { window.__vtCalls = 0; const o = document.startViewTransition; if (typeof o === 'function') document.startViewTransition = function (...a) { window.__vtCalls += 1; return o.apply(this, a); }; })()"
+
+
+@pytest.fixture(scope="module")
+def basic_server(tmp_path_factory):
+    root, proc = _serve(tmp_path_factory, config="ui:\n  defaults:\n    layout_motion: basic\n")
+    yield root
+    proc.terminate()
+    proc.wait(10)
+
+
+def view_transitions_made(browser, root, override=None):
+    """Close the right of two panels and say how many view transitions the page started."""
+    row = split("horizontal", [tile(A), tile(B)])
+    ids = ids_of(row)
+    ctx = browser.new_context(viewport={"width": 1500, "height": 1200})
+    ctx.add_init_script(SPY)
+    page = ctx.new_page()
+    try:
+        url = link(root, row, ids)
+        if override:
+            url = url.replace("#view=", f"&layout_motion={override}#view=")
+        page.goto(url)
+        for pid in ids:
+            page.wait_for_selector(f".tile[data-tile-id='{pid}'] .js-plotly-plot", timeout=60_000)
+        page.locator(f".tile[data-tile-id='{B}'] .tile-close").click()
+        page.wait_for_function("(id) => !document.querySelector(`.tile[data-tile-id='${id}']`)", arg=B)
+        page.wait_for_function(CLEAN, polling="raf")
+        return page.evaluate("() => window.__vtCalls")
+    finally:
+        ctx.close()
+
+
+def test_auto_makes_view_transitions_where_the_browser_has_them(server, browser):
+    assert view_transitions_made(browser, server) >= 1
+
+
+def test_basic_never_calls_start_view_transition(server, browser):
+    assert view_transitions_made(browser, server, override="basic") == 0
+
+
+def test_the_address_can_force_view_transitions(server, browser):
+    assert view_transitions_made(browser, server, override="view-transitions") >= 1
+
+
+def test_the_server_setting_basic_is_followed_and_the_address_beats_it(basic_server, browser):
+    assert view_transitions_made(browser, basic_server) == 0
+    assert view_transitions_made(browser, basic_server, override="view-transitions") >= 1

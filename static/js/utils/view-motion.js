@@ -11,18 +11,69 @@
  * the page; a transition started while another runs skips the first, whose change has been made already.
  */
 import * as LayoutMotion from './layout-motion.js';
+import { Config } from '../config.js';
+import { controlsElementOf } from './controls-visibility.js';
 
 /** A slow redraw (a large plot) does not hold the page longer than this (ms); the plot finishes drawing live. */
 const CAP_MS = 400;
 const NAME = (id) => `az-${id}`;
+const PARTS = (id) => ({ header: `azh-${id}`, controls: `azc-${id}`, plot: `azp-${id}` });
+
+/**
+ * Name the parts of a panel that morph on their own: its header and its controls strip (their text is cropped where the box
+ * narrows, never stretched: static/css/view-motion.css) and its plot (a plot with Equal aspect keeps its proportions, `contain`;
+ * another is stretched like a picture of it, `fill`). Returns the rules for the plots, as text.
+ */
+function nameParts(tile) {
+    const id = tile.dataset.tileId;
+    const names = PARTS(id);
+    const header = tile.querySelector('.tile-header');
+    if (header) header.style.viewTransitionName = names.header;
+    const content = tile.querySelector('.tile-content');
+    const controls = content && controlsElementOf(content);
+    if (controls && controls.offsetParent !== null) controls.style.viewTransitionName = names.controls;
+    const gd = tile.querySelector('.js-plotly-plot');
+    if (!gd) return '';
+    gd.style.viewTransitionName = names.plot;
+    const equal = !!(gd._fullLayout && gd._fullLayout.yaxis && gd._fullLayout.yaxis.scaleanchor);
+    return `::view-transition-old(${names.plot}), ::view-transition-new(${names.plot}) { width: 100%; height: 100%; object-fit: ${equal ? 'contain' : 'fill'}; }\n`;
+}
+
+function clearNames() {
+    for (const el of document.querySelectorAll('[style*="view-transition-name"]')) el.style.viewTransitionName = '';
+    const rules = document.getElementById('az-view-motion-rules');
+    if (rules) rules.remove();
+}
 
 function reduced() {
     return typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
 
-/** Whether `morph` makes a view transition here (the browser has them and the user did not ask for reduced motion). */
+const MODES = ['auto', 'view-transitions', 'basic'];
+/** The address's `?layout_motion=` of this page load, for a quick comparison; it is not stored. */
+const OVERRIDE = (() => {
+    try { return new URLSearchParams(window.location.search).get('layout_motion'); } catch { return null; }
+})();
+
+/**
+ * Which way a layout change moves: 'view-transitions' or 'basic'. Reduced motion is basic whatever else is chosen; `basic` is basic;
+ * `auto` and `view-transitions` are view transitions where the browser has them (and basic where it has not). An unknown
+ * value is `auto`. The address's override beats the server's setting.
+ * @param {{configured?: string, override?: ?string, hasApi: boolean, reducedMotion: boolean}} given
+ * @returns {'view-transitions'|'basic'}
+ */
+// export-unused-ok: the Node test holds it
+export function chooseMotion({ configured = 'auto', override = null, hasApi, reducedMotion }) {
+    const mode = MODES.includes(override) ? override : MODES.includes(configured) ? configured : 'auto';
+    return !reducedMotion && hasApi && mode !== 'basic' ? 'view-transitions' : 'basic';
+}
+
+/** Whether `morph` makes a view transition here. */
 function supported() {
-    return typeof document.startViewTransition === 'function' && !reduced();
+    return chooseMotion({
+        configured: Config.DEFAULTS.LAYOUT_MOTION, override: OVERRIDE,
+        hasApi: typeof document.startViewTransition === 'function', reducedMotion: reduced()
+    }) === 'view-transitions';
 }
 
 /**
@@ -47,9 +98,16 @@ export function morph(change, fit = null) {
         change();
         return Promise.resolve();
     }
-    const tiles = [...document.querySelectorAll('.tile[data-tile-id]')];
-    for (const tile of tiles) tile.style.viewTransitionName = NAME(tile.dataset.tileId);
-    const clear = () => { for (const tile of document.querySelectorAll('.tile[data-tile-id]')) tile.style.viewTransitionName = ''; };
+    let rules = '';
+    for (const tile of document.querySelectorAll('.tile[data-tile-id]')) {
+        tile.style.viewTransitionName = NAME(tile.dataset.tileId);
+        rules += nameParts(tile);
+    }
+    const style = document.createElement('style');
+    style.id = 'az-view-motion-rules';
+    style.textContent = rules;
+    document.head.appendChild(style);
+    const clear = clearNames;
     let failure = null;
     const transition = document.startViewTransition(async () => {
         LayoutMotion.hold(true);
