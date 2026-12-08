@@ -259,8 +259,10 @@ def test_scale_bar_round_length_size_unit_corner_and_zoom(page, server):
     page.wait_for_timeout(300)
     RANGE = "(id) => (%s)(id)._fullLayout.xaxis.range.slice()" % GD
     before = page.evaluate(RANGE, A)
-    # the plot is 50 px taller now (top margin 30), so 700 px wide no longer changes the range by 5%; 1000 does, and the bar follows
-    page.set_viewport_size({"width": 1000, "height": 1000})
+    # The plot area changes shape and Equal aspect changes the x range with it, and the bar follows. It was 1000 px wide that did it; with the fixed
+    # axis padding (design-090) the x axis binds at 1000 px as it does at 700, and widens only once the plot area is wide enough for the y axis to
+    # bind (about 1.16 times as wide as high): 2200 px. The framing moved by the marker padding; the check (the range follows the plot area) is the same.
+    page.set_viewport_size({"width": 2200, "height": 700})
     page.wait_for_timeout(1500)
     after = page.evaluate(RANGE, A)
     assert abs((after[1] - after[0]) - (before[1] - before[0])) > 0.05 * (before[1] - before[0]), (before, after)

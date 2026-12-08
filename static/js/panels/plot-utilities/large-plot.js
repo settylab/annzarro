@@ -942,7 +942,7 @@ async function _drawLargePlot(plotContainer, settings, data, container, id, sign
   const traces = [];
   let pts;                       // the drawn points {X, Y, Z, R}: what the point index is built over
   // the regular path's layout, so both modes look the same
-  const layout = buildPlotLayout(settings, null);
+  const layout = buildPlotLayout(settings, null, plotContainer, { x: xs, y: ys });
   // How the points are drawn. 2D: scattergl traces, Plotly's own hover off (the point index below does it). 3D: scatter3d on the
   // fork's typed path (Float32 positions, one colour and one size a trace, no outline); hover and click are Plotly's pick, on
   // demand (large-interact.js), so the scene keeps the hover mode buildPlotLayout gave it (false when Hover info is off)
@@ -1216,7 +1216,7 @@ async function _drawLargePlot(plotContainer, settings, data, container, id, sign
     if (container && id !== null) updateColorControlsVisibility(container, cs && cs.codes ? 'categorical' : cs ? 'numerical' : 'constant', id);
   });
   await drawPlot(plotContainer, traces, layout,
-    { responsive: true, displayModeBar: true, displaylogo: false,
+    { responsive: false, displayModeBar: true, displaylogo: false,
       modeBarButtonsToRemove: [...MODEBAR_REMOVE] },
     coverage, 'cells', { legendFirst: true });
   check(signal);      // what follows is one synchronous stretch

@@ -2334,7 +2334,7 @@ const App = (function() {
             
             // Set global Plotly configuration
             const plotlyConfig = {
-                responsive: true,
+                responsive: false,
                 displayModeBar: true,
                 displaylogo: false,
                 modeBarButtonsToRemove: [...MODEBAR_REMOVE],
