@@ -22,7 +22,7 @@ export const MAX_TEXT = 4096;
 export const DATASET_MATCHES = ['exact', 'prefix', 'contains'];
 /** Shown in the page when the policy gives no rules; the same as annzarro/server/paste_focus.py. */
 export const DEFAULT_RULES = Object.freeze([Object.freeze({
-    pattern: '^(?=(?<gene>\\S+)$)(?<cell>\\S+)$', dataset_match: 'prefix', enabled: true
+    pattern: '^(?=(?<gene>\\S+)(?:\\r?\\n|$))(?<cell>\\S+)(?:\\r?\\n[\\s\\S]*)?$', dataset_match: 'prefix', enabled: true
 })]);
 
 /**

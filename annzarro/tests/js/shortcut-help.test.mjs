@@ -20,6 +20,9 @@ test('the rows: the config keys on both platforms, the keys outside the config, 
     assert.deepEqual(by(mac, 'COPY_PLOT').keys, ['\u2318C']);
     assert.deepEqual(by(mac, 'paste').keys, ['\u2318V']);
     assert.ok(by(win, 'UNDO_VIEW') && by(win, 'REDO_VIEW') && by(win, 'COPY_HOVER') && by(win, 'move') && by(win, 'steps'));
+    assert.match(by(mac, 'COPY_HOVER').action, /Paste it with \u2318V/, 'the platform glyph, as the keys column');
+    assert.match(by(win, 'COPY_HOVER').action, /Paste it with Ctrl\+V/);
+    assert.doesNotMatch(by(mac, 'COPY_HOVER').action, /Ctrl/);
     assert.equal(by(win, 'REFRESH_DATASETS'), undefined);
     assert.ok(by(shortcutRows({ shortcuts: Config.KEYBOARD_SHORTCUTS, mac: false, desktop: true }), 'REFRESH_DATASETS'));
     assert.equal(win.length, Object.keys(Config.KEYBOARD_SHORTCUTS).length - 2 + OTHER_KEYS.length, 'one row per key; BROWSER_COMPATIBLE and the desktop-only Refresh left out');
@@ -28,24 +31,24 @@ test('the rows: the config keys on both platforms, the keys outside the config, 
 
 const get = (values) => (key, fallback) => (key in values ? values[key] : fallback);
 
-test('with the standard rule the line names it, says it is the standard one, and says what C copies against the same matcher', () => {
+test('with the standard rule the row names it, says it is compatible with C, and the source is in the hover only', () => {
     const settings = pasteSettings(get({}));
-    const lines = pasteLines(settings);
-    assert.match(lines[0].text, /^Currently matches: a cell name, else a gene symbol or Ensembl ID/);
-    assert.ok(lines.some((l) => /standard rule/.test(l.text)));
-    const compat = lines.find((l) => l.ok !== undefined);
-    // C writes the hover label: several lines. The standard rule takes one word, so this says so, and says why pasting from C still works
-    assert.equal(matchRules(copiedText('AAAC-1'), settings.rules), null);
-    assert.equal(compat.ok, false);
-    assert.match(compat.text, /not matched by these rules/);
-    assert.match(compat.text, /it carries the cell/);
+    assert.notEqual(matchRules(copiedText('AAAC-1'), settings.rules), null, 'the default rule takes the hover label C writes');
+    const [first, second] = pasteLines(settings);
+    assert.equal(first.text, 'Set the focused cell or gene from the text in the clipboard, if it matches: a cell name, else a gene symbol or Ensembl ID. Compatible with the hover info copied with C.');
+    assert.equal(second.text, 'A copied view or a dataset link is applied or opened too.');
+    assert.equal(first.compat, true);
+    assert.match(first.title, /The standard rule\. To change it: Settings, Features, Paste to focus/);
+    assert.doesNotMatch(first.text, /Settings|administrator|outside/);
 });
 
-test('a rule that reads the first line of C\'s text says C is accepted', () => {
-    const rules = [{ pattern: '^(?<cell>\\S+)\\n', dataset_match: 'prefix', enabled: true }];
-    const compat = pasteLines(pasteSettings(get({ 'ui.paste_focus.rules': rules }))).find((l) => l.ok !== undefined);
-    assert.equal(compat.ok, true);
-    assert.equal(compat.text, 'C copies a text these rules accept.');
+test('a rule that does not take C\'s text leaves the sentence about C out completely', () => {
+    const rules = [{ pattern: '^(?<cell>[ACGT]+-1)$', dataset_match: 'prefix', enabled: true }];
+    const [first] = pasteLines(pasteSettings(get({ 'ui.paste_focus.rules': rules })));
+    assert.equal(matchRules(copiedText('AAAC-1'), rules), null);
+    assert.equal(first.compat, false);
+    assert.doesNotMatch(first.text, /hover info|C\b.*copied|Compatible/);
+    assert.match(first.title, /Set by the administrator/);
     assert.equal(copiedText('c1'), 'c1\nx: 1.234\ny: -0.567');
 });
 
@@ -55,9 +58,9 @@ test('custom rules are shown short with the whole pattern on hover; more than tw
     const lines = pasteLines(pasteSettings(get({ 'ui.paste_focus.rules': rules })));
     assert.match(lines[0].text, /pattern \^\(\?<cell>A+\u2026; or pattern/);
     assert.ok(lines[0].title.includes(long + '1') && lines[0].title.includes('exact'), 'the whole pattern is the hover');
-    assert.equal(lines[1].text, 'and 2 more');
-    assert.ok(lines[1].title.includes(long + '4'));
-    assert.ok(lines.some((l) => /Set by this server/.test(l.text)), 'not the standard rule: set by the server');
+    assert.match(lines[0].text, /, and 2 more\./);
+    assert.ok(lines[0].title.includes(long + '4'), 'all of them in the hover');
+    assert.match(lines[0].title, /Set by the administrator/);
     assert.match(pasteLines(pasteSettings(get({ 'ui.paste_focus.enabled': false })))[0].text, /switched off/);
     assert.match(pasteLines({ enabled: true, rules: [{ pattern: '(', enabled: true }] })[0].text, /no working rule/);
     assert.deepEqual(DEFAULT_RULES.length, 1);

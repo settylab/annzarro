@@ -87,7 +87,8 @@ outside a text box and press **Ctrl+V** (**Cmd+V** on a Mac). If AnnZarro recogn
 cell or gene becomes the focused cell or gene, as if you had picked it in the header, and a short
 notice says so: "Focused cell hdfihbcc-1 (from clipboard)".
 
-* The plain case: the whole text is one name. AnnZarro tries it as a cell name, then as a gene
+* The plain case: the text is one name, or its first line is one name with more lines after it
+  (the hover label that **C** copies). AnnZarro tries it as a cell name, then as a gene
   name, in the open dataset.
 * If the name is not in the open dataset, the notice says so ("hdfihbcc-1 is not in this dataset").
 * Text that is not a name AnnZarro knows how to read is ignored without a notice, because people paste

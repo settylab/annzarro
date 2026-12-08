@@ -411,8 +411,8 @@ page under Features:
 
 * [`ui.paste_focus.enabled`]{#policy-ui-paste-focus-enabled}, on by default.
 * [`ui.paste_focus.rules`]{#policy-ui-paste-focus-rules}, the rules, tried in order. The first rule whose
-  pattern matches and names a cell or a gene wins. The default is one rule that takes the whole trimmed text as a
-  single name and tries it as a cell, then as a gene. Remove it to stop plain names from being recognised.
+  pattern matches and names a cell or a gene wins. The default is one rule that takes the first line of the trimmed text, when it is a
+  single word, as a name and tries it as a cell, then as a gene; further lines are ignored, so the hover label copied with **C** works. Remove it to stop plain names from being recognised.
 
 A rule has three fields:
 

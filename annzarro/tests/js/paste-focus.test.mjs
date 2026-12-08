@@ -38,7 +38,17 @@ test('the default rule takes one token as a cell and a gene (the cell is tried f
 test('the default rule ignores text of several words and the example row', () => {
     assert.equal(matchRules('two words', DEFAULT), null);
     assert.equal(matchRules(ROW, DEFAULT), null);
-    assert.equal(matchRules('a\nb', DEFAULT), null);
+    assert.equal(matchRules('first line has words\nb', DEFAULT), null, 'only a one-word first line is a name');
+});
+
+test('the default rule takes the first line when more lines follow: the hover label that the C key copies', () => {
+    const hover = 'AAACCTGAGCTAGAAT-1\nx: 1.234\ny: -0.567\ncell_type: T cell';
+    const hit = matchRules(hover, DEFAULT);
+    assert.deepEqual([hit.cell, hit.gene, hit.dataset], ['AAACCTGAGCTAGAAT-1', 'AAACCTGAGCTAGAAT-1', '']);
+    assert.equal(matchRules('a\nb', DEFAULT).cell, 'a', 'two lines: the first is the name');
+    assert.equal(matchRules('a\r\nx: 1\r\n', DEFAULT).cell, 'a', 'Windows line ends');
+    assert.equal(matchRules('TP53\n', DEFAULT).gene, 'TP53', 'a single word with a newline is as before');
+    assert.equal(matchRules('\nTP53\nx: 1', DEFAULT).cell, 'TP53', 'leading blank lines are trimmed away');
 });
 
 test('a gene-only rule names a gene', () => {

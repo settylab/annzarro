@@ -372,8 +372,8 @@ ui:
   paste_focus:
     enabled: true
     rules:
-      # the whole trimmed text is one name: a cell, else a gene
-      - pattern: '^(?=(?<gene>\S+)$)(?<cell>\S+)$'
+      # the first line of the trimmed text is one name, a cell else a gene; further lines (the hover label that C copies) are ignored
+      - pattern: '^(?=(?<gene>\S+)(?:\r?\n|$))(?<cell>\S+)(?:\r?\n[\s\S]*)?$'
         dataset_match: prefix
         enabled: true
 

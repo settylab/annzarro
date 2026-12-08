@@ -668,7 +668,7 @@ ui:
                 default: true
             required: [pattern]
           default:
-            - pattern: '^(?=(?<gene>\S+)$)(?<cell>\S+)$'
+            - pattern: '^(?=(?<gene>\S+)(?:\r?\n|$))(?<cell>\S+)(?:\r?\n[\s\S]*)?$'
               dataset_match: prefix
               enabled: true
     enabled_panel_types:

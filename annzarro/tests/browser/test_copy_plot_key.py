@@ -180,20 +180,26 @@ def test_f1_lists_the_copy_key_and_the_paste_rules_in_force_and_follows_them_liv
     page.keyboard.press("F1")
     page.wait_for_selector("#keyboard-shortcuts-modal.show")
     text = page.inner_text("#keyboard-shortcuts-modal")
-    for word in ("Copy the plot under the pointer", "selected text is copied as usual", "Paste a cell or gene name to focus it", "Move the panel", "Undo the last change"):
+    for word in ("Copy the plot under the pointer", "selected text is copied as usual", "Move the panel", "Undo the last change",
+                 "A copied view or a dataset link is applied or opened too."):
         assert word in text, word
+    assert "Paste it with \u2318V" in text or "Paste it with Ctrl+V" in text, "the C row names the paste key as the keys column does"
     rules = "#shortcut-paste-rules"
     page.wait_for_selector(f"{rules} [data-compat]")
-    assert "Currently matches: a cell name, else a gene symbol or Ensembl ID" in page.inner_text(rules)
-    assert page.get_attribute(f"{rules} [data-compat]", "data-compat") == "no", "the standard rule takes one word, and C writes the hover label"
-    assert "it carries the cell" in page.inner_text(rules)
-    _shot(page, "f1-standard-rule.png")
-    # the policy changes while the dialog is open: the row follows, and now accepts C's text
-    _policy(page, [{"pattern": "^(?<cell>\\S+)\\n", "dataset_match": "prefix", "enabled": True}])
-    page.wait_for_selector(f"{rules} [data-compat=yes]")
-    assert "C copies a text these rules accept" in page.inner_text(rules)
-    assert "Set by this server" in page.inner_text(rules)
-    _shot(page, "f1-accepting-rule.png")
+    row = page.inner_text(rules)
+    assert "Set the focused cell or gene from the text in the clipboard, if it matches: a cell name, else a gene symbol or Ensembl ID." in row
+    assert "Compatible with the hover info copied with C." in row, "the default rule takes the hover label C copies"
+    assert "Settings" not in row and "administrator" not in row, "the source is in the hover, not the row"
+    assert "Settings, Features, Paste to focus" in page.get_attribute(f"{rules} [data-compat]", "title")
+    _shot(page, "f1-compatible.png")
+    # the policy changes while the dialog is open: the row follows, and the sentence about C is gone, not negated
+    _policy(page, [{"pattern": "^(?<cell>[ACGT]{3})$", "dataset_match": "prefix", "enabled": True}])
+    page.wait_for_function("(sel) => document.querySelector(sel).dataset.compat === 'no'", arg=f"{rules} [data-compat]")
+    row = page.inner_text(rules)
+    assert "if it matches: pattern ^(?<cell>[ACGT]{3})$." in row
+    assert "hover info" not in row and "Compatible" not in row
+    assert "Set by the administrator" in page.get_attribute(f"{rules} [data-compat]", "title")
+    _shot(page, "f1-not-compatible.png")
 
 
 EDIT_COPY = """() => { const e = new CustomEvent('annzarro:edit-copy', { cancelable: true }); document.dispatchEvent(e); return e.defaultPrevented; }"""
@@ -212,3 +218,42 @@ def test_the_desktop_edit_menus_copy_is_taken_by_the_page_under_the_same_rules(p
     # a text field has the key too
     page.evaluate("""() => { getSelection().removeAllRanges(); const i = document.createElement('input'); document.body.append(i); i.focus(); }""")
     assert page.evaluate(EDIT_COPY) is False
+
+
+def _clip_text_and_types(page):
+    return page.evaluate(CLIP)
+
+
+def test_plain_c_and_the_copy_key_do_not_cross(page, server):
+    _open_two(page, server)
+    _over(page, A)
+    page.keyboard.press("ControlOrMeta+c")
+    assert _copied(page)["types"] == ["image/png"]
+    page.keyboard.press("c")                          # the hover label or the view of the plot, as text
+    page.wait_for_selector("text=/View copied|Copied hover info/", timeout=30000)
+    clip = _clip_text_and_types(page)
+    assert "image/png" not in clip["types"] and clip["text"], "C replaced the image with its text"
+    page.locator("text=Plot copied").first.wait_for(state="detached", timeout=30000)
+    page.keyboard.press("ControlOrMeta+c")
+    page.wait_for_selector("text=Plot copied", timeout=30000)
+    assert page.evaluate(CLIP)["types"] == ["image/png"], "and the key replaced the text with the image"
+
+
+REFUSE = """() => { navigator.clipboard.write = () => Promise.reject(new DOMException('refused', 'NotAllowedError')); }"""
+NO_API = """() => { Object.defineProperty(navigator, 'clipboard', { configurable: true, value: undefined }); }"""
+
+
+@pytest.mark.parametrize("script, sentence", [
+    (REFUSE, "The image could not be copied; use Download instead."),
+    (NO_API, "The browser copies images only on https or localhost; use Download instead."),
+])
+def test_a_refused_write_shows_the_not_copied_tag_and_no_toast(page, server, script, sentence):
+    _open_two(page, server)
+    page.evaluate(script)
+    _over(page, A)
+    page.keyboard.press("ControlOrMeta+c")
+    tag = page.locator(f'.tile[data-tile-id="{A}"] .ps-tag[data-tag="export"]')
+    tag.wait_for(timeout=30000)
+    page.wait_for_function("(s) => s.textContent.trim() === 'Not copied'", arg=tag.element_handle())
+    assert sentence in (tag.get_attribute("title") or "")
+    assert not page.locator("text=Plot copied").count()

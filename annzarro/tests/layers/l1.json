@@ -3698,7 +3698,7 @@
         {"id": "annzarro/tests/server/test_paste_focus.py::test_javascript_patterns_with_a_cell_or_gene_group_are_accepted[^(?<dataset>[^\\\\t]+)\\\\t[^\\\\t]*\\\\t[^\\\\t]*\\\\t(?<cell>[^\\\\t]+)]", "reason": "fill", "seconds": 0.005},
         {"id": "annzarro/tests/server/test_paste_focus.py::test_javascript_patterns_with_a_cell_or_gene_group_are_accepted[^(?<dataset>\\\\w+)/(?<cell>\\\\w+)(?:\\\\s.*)?$]", "reason": "fill", "seconds": 0.004},
         {"id": "annzarro/tests/server/test_paste_focus.py::test_javascript_patterns_with_a_cell_or_gene_group_are_accepted[^(?<gene>[A-Z0-9-]+)$]", "reason": "greedy", "seconds": 0.004},
-        {"id": "annzarro/tests/server/test_paste_focus.py::test_javascript_patterns_with_a_cell_or_gene_group_are_accepted[^(?=(?<gene>\\\\S+)$)(?<cell>\\\\S+)$]", "reason": "fill", "seconds": 0.006},
+        {"id": "annzarro/tests/server/test_paste_focus.py::test_javascript_patterns_with_a_cell_or_gene_group_are_accepted[^(?=(?<gene>\\\\S+)(?:\\\\r?\\\\n|$))(?<cell>\\\\S+)(?:\\\\r?\\\\n[\\\\s\\\\S]*)?$]", "reason": "fill", "seconds": 0.006},
         {"id": "annzarro/tests/server/test_paste_focus.py::test_malformed_rules_are_refused[not a list]", "reason": "greedy", "seconds": 0.004},
         {"id": "annzarro/tests/server/test_paste_focus.py::test_malformed_rules_are_refused[value1]", "reason": "fill", "seconds": 0.004},
         {"id": "annzarro/tests/server/test_paste_focus.py::test_malformed_rules_are_refused[value2]", "reason": "greedy", "seconds": 0.004},

@@ -30,8 +30,9 @@ MAX_RULES = 20
 MAX_PATTERN = 500
 MAX_TEXT = 4096
 DATASET_MATCHES = ("exact", "prefix", "contains")
-#: The whole trimmed text is one token: a cell name, else a gene name (the lookahead captures it twice)
-DEFAULT_PATTERN = r"^(?=(?<gene>\S+)$)(?<cell>\S+)$"
+#: The first line of the trimmed text is one token: a cell name, else a gene name (the lookahead captures it twice); further lines (the hover
+#: label that the C key copies) are ignored
+DEFAULT_PATTERN = r"^(?=(?<gene>\S+)(?:\r?\n|$))(?<cell>\S+)(?:\r?\n[\s\S]*)?$"
 DEFAULT_RULE = {"pattern": DEFAULT_PATTERN, "dataset_match": "prefix", "enabled": True}
 
 _NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*$")

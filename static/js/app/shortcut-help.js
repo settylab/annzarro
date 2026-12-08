@@ -30,7 +30,7 @@ const DESCRIPTIONS = {
 /** The keys that are not in the config. `keys` uses Ctrl for the command key (Cmd on a Mac); `paste` marks the row with the live rules. */
 // export-unused-ok: held by the Node tests
 export const OTHER_KEYS = [
-    { id: 'paste', keys: ['Ctrl+V'], action: 'Paste a cell or gene name to focus it; a link to a dataset asks to open it; a copied view is applied to the plot under the pointer. Not in a text box or a dialog' },
+    { id: 'paste', keys: ['Ctrl+V'], action: '' },
     { id: 'move', keys: ['M'], action: 'Move the panel under the pointer: arrow keys choose a place, Enter or Space drops it, Escape cancels' },
     { id: 'steps', keys: ['↑', '↓'], action: 'In a number box beside a slider: one step of the slider (Shift+↑ ↓ or PageUp PageDown: ten steps)' },
     { id: 'picker', keys: ['Enter', 'Space', 'F4'], action: 'On a long drop-down: open its searchable list (typing a letter opens it too)' }
@@ -71,7 +71,7 @@ export function shortcutRows({ shortcuts, mac = false, desktop = false }) {
         if (!shortcuts.BROWSER_COMPATIBLE && plain && ['NEW_PANEL', 'CLOSE_PANEL', 'SPLIT_HORIZONTAL', 'SPLIT_VERTICAL', 'TOGGLE_CONTROLS'].includes(name)) {
             keys.push(formatShortcut({ ...config, modifiers: { ctrl: true } }, mac));
         }
-        rows.push({ name, keys, action });
+        rows.push({ name, keys, action: mac ? action.replace(/Ctrl\+/g, '\u2318') : action });
     }
     for (const k of OTHER_KEYS) rows.push({ name: k.id, keys: k.keys.map((s) => (mac ? s.replace('Ctrl+', '⌘') : s)), action: k.action });
     return rows;
@@ -96,37 +96,32 @@ export function copiedText(cell) {
 /** A rule in a few words: [text, hover]. */
 function describeRule(rule) {
     const hover = `${rule.pattern}${rule.dataset_match ? `  (dataset group: ${rule.dataset_match})` : ''}`;
-    if (rule.pattern === STANDARD) return ['a cell name, else a gene symbol or Ensembl ID: the whole text is one word', hover];
-    const short = rule.pattern.length > 44 ? `${rule.pattern.slice(0, 43)}…` : rule.pattern;
+    if (rule.pattern === STANDARD) return ['a cell name, else a gene symbol or Ensembl ID', hover];
+    const short = rule.pattern.length > 44 ? `${rule.pattern.slice(0, 43)}\u2026` : rule.pattern;
     return [`pattern ${short}`, hover];
 }
 
+const ALSO = 'A copied view or a dataset link is applied or opened too.';
+
 /**
- * What the paste row says about the rules in force: lines of {text, title?}, at most `max` rules (then "and N more", with all of
- * them in its hover), and whether they take the text C copies.
+ * The paste row, two short lines: what the rules in force match (at most `max` rules, then "and N more") and, only when true, that they
+ * accept the text C copies; and what else a paste does. The source of the rules and where to change them are in the first line's hover.
  * @param {{enabled: boolean, rules: Object[]}} settings - pasteSettings(...)
  * @param {{cell?: string, max?: number}} [options] - cell: a real cell name of the open dataset, else a made-up one
+ * @returns {{text: string, title?: string, compat?: boolean}[]}
  */
 // export-unused-ok: pure model, held by the Node tests
 export function pasteLines(settings, { cell = 'AAACCTGAGCTAGAAT-1', max = 2 } = {}) {
-    if (!settings.enabled) return [{ text: "Paste to focus is switched off on this server. Copied views still apply." }];
+    if (!settings.enabled) return [{ text: 'Setting the focus from the clipboard is switched off on this server.' }, { text: ALSO }];
     const live = compileRules(settings.rules).map((r) => settings.rules[r.index]);
-    const lines = [];
-    if (!live.length) lines.push({ text: 'Currently matches: nothing (this server has no working rule).' });
-    else {
-        const shown = live.slice(0, max).map(describeRule);
-        lines.push({ text: `Currently matches: ${shown.map((s) => s[0]).join('; or ')}`, title: shown.map((s) => s[1]).join('\n') });
-        if (live.length > max) lines.push({ text: `and ${live.length - max} more`, title: live.map((r) => describeRule(r)[1]).join('\n') });
-    }
+    const shown = live.slice(0, max).map(describeRule);
+    const rules = live.length ? shown.map((r) => r[0]).join('; or ') + (live.length > max ? `, and ${live.length - max} more` : '') : 'nothing (this server has no working rule)';
+    const compat = live.length > 0 && !!matchRules(copiedText(cell), settings.rules);
     const standard = settings.rules.length === 1 && settings.rules[0].pattern === STANDARD;
-    lines.push({ text: standard ? 'This is the standard rule. An administrator can change it: Settings, Features, Paste to focus.'
-        : 'Set by this server’s administrator (Settings, Features, Paste to focus).' });
-    const text = copiedText(cell);
-    lines.push(matchRules(text, settings.rules)
-        ? { text: 'C copies a text these rules accept.', ok: true, title: text }
-        : { text: 'C’s text is not matched by these rules, so pasted as plain text outside AnnZarro it will not focus. Pasted in AnnZarro from C it still focuses: it carries the cell. To accept it as text too, ask an administrator for a rule such as ^(?<cell>\\S+)\\n.',
-            ok: false, title: text });
-    return lines;
+    const source = standard ? 'The standard rule.' : 'Set by the administrator.';
+    const title = `${live.map((r) => describeRule(r)[1]).join('\n')}\n${source} To change it: Settings, Features, Paste to focus (administrators).`.trim();
+    return [{ text: `Set the focused cell or gene from the text in the clipboard, if it matches: ${rules}.${compat ? ' Compatible with the hover info copied with C.' : ''}`, title, compat },
+        { text: ALSO }];
 }
 
 const SHELL = `
@@ -151,7 +146,7 @@ const STYLE = `
   padding: 0.2em 0.4em; white-space: nowrap; }
 #keyboard-shortcuts-modal .platform-note { background-color: var(--az-surface-2, #f8f9fa); border-left: 4px solid var(--az-muted, #6c757d);
   padding: 0.75rem; margin-top: 1rem; font-size: 0.9em; }
-#keyboard-shortcuts-modal .shortcut-paste-rules { font-size: 0.85em; margin-top: 0.35rem; }
+#keyboard-shortcuts-modal .shortcut-paste-rules { margin-top: 0; }
 #keyboard-shortcuts-modal .shortcut-paste-rules div { margin-bottom: 0.15rem; }`;
 
 function node(tag, props = {}, ...kids) {
@@ -176,7 +171,7 @@ function paintPaste(box, lines) {
     if (!box) return;
     box.replaceChildren(...lines.map((l) => {
         const d = node('div', { title: l.title || '' }, l.text);
-        if (l.ok !== undefined) d.dataset.compat = l.ok ? 'yes' : 'no';
+        if (l.compat !== undefined) d.dataset.compat = l.compat ? 'yes' : 'no';
         return d;
     }));
 }
