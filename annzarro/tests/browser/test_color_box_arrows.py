@@ -277,11 +277,12 @@ SCROLLER = """([sel]) => {
 }"""
 
 
-def test_the_wheel_scrolls_and_never_changes_a_box(server):
+@pytest.mark.parametrize("engine", ["chromium", "webkit", "firefox"])
+def test_the_wheel_scrolls_and_never_changes_a_box(server, engine):
     """In a short window the controls scroll. A wheel over the focused box moves them and leaves the box, the config and the drawn
     limits as they were (swallowing the wheel would pass a test that only looked at the event)."""
     with playwright.sync_playwright() as p:
-        browser = p.chromium.launch()
+        browser = _launch(p, engine)
         try:
             page, errors = _open(browser, _link(server))
             page.set_viewport_size({"width": 1400, "height": 420})
