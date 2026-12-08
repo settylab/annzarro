@@ -356,6 +356,8 @@ const Config = (function() {
         TOGGLE_CONTROLS: { key: 't', modifiers: {} },
         // copies the hover label while one shows (utils/hover-copy.js)
         COPY_HOVER: { key: 'c', modifiers: {} },
+        // copies the current panel's plot as an image (app/copy-controls.js); shown in the help, matched by copyKey (utils/view-steps.js)
+        COPY_PLOT: { key: 'c', modifiers: { ctrl: true } },
         
         // Undo and Redo of the view, outside text fields and dialogs (app/undo-controls.js); Ctrl+Y redoes too off macOS
         UNDO_VIEW: { key: 'z', modifiers: { ctrl: true }, description: 'Undo the last change to the view' },

@@ -37,6 +37,8 @@ import { currentTheme } from '../../utils/theme.js';
 import { PLOT_PALETTES } from '../../utils/plot-theme.js';
 import { SLIDER_STEPS, valueAt, trackValue } from '../../utils/slider-scales.js';
 import { exportOptions } from './plot-options.js';
+import { el } from './el.js';
+import { registerPlotCopy, unregisterPlotCopy, copyKeyHint } from '../../utils/plot-copy.js';
 import { setSessionStyle, clearSessionStyle, hasSessionStyle, onSessionStyleChange, followLook } from '../../utils/session-style.js';
 
 /** The image formats, in the order the Export section offers them. */
@@ -56,22 +58,6 @@ const _open = new Map();
 
 /** The mounted pop-overs, for the session default to reach. */
 const _mounted = new Set();
-
-function el(tag, attrs = {}, ...children) {
-    const node = document.createElement(tag);
-    for (const [k, v] of Object.entries(attrs)) {
-        if (v === undefined || v === null || v === false) continue;
-        if (k === 'class') node.className = v;
-        else if (k === 'text') node.textContent = v;
-        else if (k === 'data') for (const [dk, dv] of Object.entries(v)) node.dataset[dk] = dv;
-        else if (k === 'on') for (const [ev, fn] of Object.entries(v)) node.addEventListener(ev, fn);
-        else if (k === 'aria') for (const [ak, av] of Object.entries(v)) node.setAttribute(`aria-${ak}`, av);
-        else if (v === true) node.setAttribute(k, '');
-        else node.setAttribute(k, v);
-    }
-    for (const c of children.flat()) if (c !== null && c !== undefined && c !== false) node.append(c);
-    return node;
-}
 
 /** '#abc' as '#aabbcc', what an <input type=color> takes. */
 const sixDigits = (c) => (typeof c === 'string' && /^#[0-9a-f]{3}$/i.test(c) ? `#${[...c.slice(1)].map((h) => h + h).join('')}` : typeof c === 'string' ? c.slice(0, 7) : '#000000');
@@ -352,9 +338,10 @@ export function mountPlotOptions(ctx) {
         title: 'The plot as it is on screen; needs only its pixels', on: { click: () => exportAs(format, 'shown') } }, format.toUpperCase()));
     const shownLabel = el('span', { class: 'az-pop-help' });
     const shownRow = el('div', { class: 'az-pop-buttons export-shown-row' }, shownLabel, shownBtns);
-    // Copy: the plot as a PNG on the clipboard, at Export's size (plot-aesthetics-menu.js copyPlotToClipboard, passed in)
-    const copyBtn = ctx.copyImage ? el('button', { type: 'button', class: 'btn btn-sm btn-outline-secondary az-pop-copy-btn', id: ctx.ids ? `copy-to-clipboard-${panelId}` : null,
-        on: { click: () => ctx.copyImage(exportSettings(resolveStyle(config(), kind), ctx.plotSize ? ctx.plotSize() : {})) } }, 'Copy') : null;
+    // Copy: the plot as a PNG on the clipboard at Export's size (copyPlotToClipboard, passed in); the button and the Ctrl/Cmd+C key run the one registered Copy
+    const copyNow = ctx.copyImage ? registerPlotCopy(panelId, () => ctx.copyImage(exportSettings(resolveStyle(config(), kind), ctx.plotSize ? ctx.plotSize() : {}))) : null;
+    const copyBtn = copyNow ? el('button', { type: 'button', class: 'btn btn-sm btn-outline-secondary az-pop-copy-btn', id: ctx.ids ? `copy-to-clipboard-${panelId}` : null,
+        title: copyKeyHint().title, 'aria-keyshortcuts': copyKeyHint().keys, on: { click: copyNow } }, 'Copy') : null;
     const csvBtn = ctx.csv ? el('button', { type: 'button', class: `btn btn-sm btn-outline-secondary az-pop-csv-btn ${classes.csv || ''}`, on: { click: () => ctx.csv() } }, 'Download CSV') : null;
 
     function exportAs(format, how = 'full') {
@@ -697,6 +684,7 @@ export function mountPlotOptions(ctx) {
         body: root,
         destroy() {
             _mounted.delete(me);
+            unregisterPlotCopy(panelId);
             popover.destroy();
         }
     };

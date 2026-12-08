@@ -1,7 +1,7 @@
 // How far Undo and Redo reach (utils/view-steps.js): from the browser's entries where it has them, from the page's ledger where not.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { reach, stepKey, stepTitle } from '../../../static/js/utils/view-steps.js';
+import { reach, stepKey, stepTitle, copyKey } from '../../../static/js/utils/view-steps.js';
 
 const view = (n) => ({ sameDocument: true, url: `http://h/?dataset_path=a.zarr#view=${n}` });
 const welcome = { sameDocument: true, url: 'http://h/' };
@@ -95,4 +95,42 @@ test('the tooltips, in the three states and on both platforms', () => {
     assert.equal(stepTitle('undo', { n: 0, label: null }, { mac: false }), 'Nothing to undo');
     assert.equal(stepTitle('redo', { n: 0, label: null }, { mac: true }), 'Nothing to redo');
     assert.equal(stepTitle('undo', steps, { mac: false, keys: false }), 'Undo: close Cell Plot 2');
+});
+
+// ---- copyKey: when Cmd/Ctrl+C is the plot's copy
+const copyCtx = (mac, extra = {}) => ({ mac, active: null, selection: { isCollapsed: true }, ...extra });
+
+test('copyKey: Cmd+C on a Mac and Ctrl+C elsewhere, exactly', () => {
+    assert.equal(copyKey(key('c', { metaKey: true }), copyCtx(true)), true);
+    assert.equal(copyKey(key('C', { metaKey: true }), copyCtx(true)), true);
+    assert.equal(copyKey(key('c', { ctrlKey: true }), copyCtx(true)), false, 'Ctrl+C on a Mac is not Copy');
+    assert.equal(copyKey(key('c', { ctrlKey: true }), copyCtx(false)), true);
+    assert.equal(copyKey(key('c', { metaKey: true }), copyCtx(false)), false);
+    for (const mac of [false, true]) {
+        const mod = mac ? { metaKey: true } : { ctrlKey: true };
+        assert.equal(copyKey(key('c', { ...mod, shiftKey: true }), copyCtx(mac)), false, 'Ctrl+Shift+C is the inspector');
+        assert.equal(copyKey(key('c', { ...mod, altKey: true }), copyCtx(mac)), false);
+        assert.equal(copyKey(key('c', { ...mod, repeat: true }), copyCtx(mac)), false);
+        assert.equal(copyKey(key('c', { ...mod, isComposing: true }), copyCtx(mac)), false);
+        assert.equal(copyKey(key('c', {}), copyCtx(mac)), false, 'plain C is the hover copy');
+        assert.equal(copyKey(key('x', mod), copyCtx(mac)), false);
+    }
+});
+
+test('copyKey: selected text anywhere, a text field, a dialog and a menu keep the key for the browser', () => {
+    const mod = { ctrlKey: true };
+    assert.equal(copyKey(key('c', mod), copyCtx(false, { selection: { isCollapsed: false } })), false, 'text selected');
+    assert.equal(copyKey(key('c', mod), copyCtx(false, { selection: null })), true, 'no selection object');
+    assert.equal(copyKey(key('c', mod, el('INPUT', { type: 'text' })), copyCtx(false)), false, 'a text field, even empty');
+    assert.equal(copyKey(key('c', mod, el('BODY')), copyCtx(false, { active: el('TEXTAREA') })), false, 'the focused field');
+    const inside = (sel) => el('DIV', { closest: (q) => (q.includes(sel) ? {} : null) });
+    assert.equal(copyKey(key('c', mod, inside('.modal.show')), copyCtx(false)), false, 'a dialog');
+    for (const sel of ['[role="menu"]', '[role="listbox"]', '.name-picker-menu', '.dropdown-menu.show']) {
+        assert.equal(copyKey(key('c', mod, el('DIV')), copyCtx(false, { active: inside(sel) })), false, sel);
+    }
+    for (const type of ['checkbox', 'button', 'range']) {
+        assert.equal(copyKey(key('c', mod, el('INPUT', { type })), copyCtx(false)), true, `a ${type} has nothing to copy`);
+    }
+    assert.equal(copyKey(key('c', mod, el('SELECT')), copyCtx(false)), true);
+    assert.equal(copyKey(key('c', mod, el('BUTTON')), copyCtx(false)), true);
 });

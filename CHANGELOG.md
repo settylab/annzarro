@@ -9,9 +9,12 @@ with the release after it. Older releases are listed on
 ## Unreleased
 
 ### Added
+- **Ctrl+C (Cmd+C on a Mac) copies the plot under the mouse as an image.** It is the Export section's Copy, with the panel's width, height, resolution and transparent background, for the Cell Plot, Gene Plot, Cell-Gene Plot and Cell Count Plot, and a "Plot copied" notice says so. The plot under the pointer wins over the focused one. Selected text, a text box, an open dialog or menu keep the browser's own copy. The Copy button says the key in its tooltip.
+- **F1 lists every key.** It now includes Ctrl+C, Ctrl+V paste to focus (with the paste rules in force on this server, and whether they accept what **C** copies), **M** to move a panel, the arrow keys of the number boxes and the searchable drop-downs.
 - **Every palette and colour map says what it is.** Rest the pointer on a row of a **Palette** or **Map** menu, move to it with the arrow keys, or press and hold it on a touch screen: a note beside the menu says where the colours come from, what they suit (how many categories, ordered or not, signed values) and what to watch for (colour blindness, a grey that looks like "no value", colours that fade on a white or dark background). The note on **Default colors** explains the smaller blocks at the end of its strip. Diverging maps say to turn on **Center**; rainbow maps say why not to trust them. The closed button shows the note of the current choice, and screen readers read it. The guide has a new section, Choosing colours, with the full account.
 
 ### Changed
+- **Copy follows Export's resolution.** The Copy button gave an image at the width and height set, never at 2x resolution; it now gives the size the PNG button would, 2400 by 1600 pixels by default, and nothing changes when 2x resolution is off.
 - **Color Min and Max boxes step with their sliders.** The arrows of a box, and the up and down keys, move the limit by one step of the slider beside it instead of by 1, also on a log color scale; Shift, Page Up and Page Down move ten steps. The mouse wheel no longer changes a focused box.
 - **The palette and map menus use one note instead of the browser's slow tooltip.** The old tooltips took about a second, did not show from the keyboard or on touch, and named the AnnZarro version a palette arrived in, which you do not need. Escape now closes the note and the menu in one press.
 - **DutchField is underlined as colorblind-checked.** All nine of its colours keep a tested distance from each other under red-green colour blindness, so its strip now carries the underline the Tol sets have.
@@ -24,6 +27,7 @@ with the release after it. Older releases are listed on
 
 ### Fixed
 - **Clearing a typed color Min or Max redraws the plot at the automatic limit.** The box and the link went back to automatic, but the plot kept drawing the limit you had typed.
+- **Copy as image now writes to the clipboard within the click, as Safari requires.** The Copy button of the Export section used to wait for the image to be drawn before asking the browser for the clipboard. It now asks first and delivers the image when it is ready, and the panel's status strip says "Copying…" meanwhile.
 - **The Cell-Gene Plot's Open grouping offer is no longer cut off.** Clicking a group's label opened the offer inside the panel, so with the groups on the bottom axis (Swap axes) in a short panel it could be clipped by the panel's edge. It now opens in front, in full, above the label when there is no room below.
 - **Add set and Add factor menus are no longer cut off by the panel.** In a Count Plot (and a Cell Grouping) the menu opened inside the panel's controls, so its last entries were clipped or hidden behind the plot. It now opens in front of everything, in full, and above the button when there is no room below.
 - **The columns of an array in obsm or varm are listed in numeric order.** A plain array's columns were sorted as text (0, 1, 10, 11, ... 19, 2, 20, ...) in the Column menu of the Cell and Gene Plots once there were more than 10; they now run 0, 1, 2, ... 9, 10, 11, .... The columns of a dataframe are ordered as before.

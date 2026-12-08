@@ -1129,7 +1129,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
                 // and the size legend's dots drawn now (Size legend dots' placeholder), read from the plot itself
                 facts: () => ({ ...(_shown && _shown.model ? { drawn3d: _shown.model.view === '3d', sizeDots: drawnSizeDots() } : {}), serverBoxes: serverTier() || undefined }),
                 exportImage: (format, settings = {}) => { if (_dom && _shown) exportPlot(_dom.plot, format, settings, 'full'); },
-                copyImage: (settings) => { if (_dom && _shown) copyPlotToClipboard(_dom.plot, settings); },
+                copyImage: (settings) => (_dom && _shown ? copyPlotToClipboard(_dom.plot, settings) : false),
                 // the shared Plot Options (WP-5a): a whole configuration as one undoable step, or (the session default
                 // followed) without one; the plot's size on screen, for an export of the size shown
                 commit: (next, label) => commit(next, label),

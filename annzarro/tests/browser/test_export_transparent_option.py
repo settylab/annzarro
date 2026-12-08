@@ -137,7 +137,7 @@ COPY = """async ([id, transparent]) => {
   const menu = await import('/static/js/panels/plot-utilities/plot-aesthetics-menu.js');
   let blob = null;
   window.ClipboardItem = class { constructor(items) { this.items = items; } };
-  Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { write: async (items) => { blob = items[0].items['image/png']; } } });
+  Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { write: async (items) => { blob = await items[0].items['image/png']; } } });
   const gd = document.querySelector(`.tile[data-tile-id="${id}"] .js-plotly-plot`);
   await menu.copyPlotToClipboard(gd, { exportWidth: 600, exportHeight: 400, ...(transparent ? {} : { exportTransparent: false }) });
   const bytes = new Uint8Array(await blob.arrayBuffer());

@@ -20,6 +20,8 @@ import { accountLinks } from './utils/account-links.js';
 import { mountNamePicker, fetchNameMatches, fetchNameIndexState, mergeScopedMatches, datasetNamesScanned } from './utils/name-picker.js';
 import { NOTIFY_EVENT } from './utils/notify.js';
 import { installHoverCopy } from './utils/hover-copy.js';
+import { createShortcutHelp } from './app/shortcut-help.js';
+import { installCopyControls } from './app/copy-controls.js';
 import { readView, trackPointerPanel } from './utils/view-copy.js';
 import { planView, viewMessage, describeTarget, applyPlan } from './utils/view-descriptor.js';
 import { installPanelTarget } from './utils/panel-target.js';
@@ -4678,193 +4680,15 @@ const App = (function() {
         _errorHandlersInitialized = true;
     }
     
-    /**
-     * Show a modal with keyboard shortcuts help
-     * @private
-     */
-    function _showKeyboardShortcutsHelp() {
-        // Create the modal if it doesn't exist, or show it if it does
-        let modal = document.getElementById('keyboard-shortcuts-modal');
-        
-        // Format shortcut configuration to display format
-        function formatShortcut(shortcutConfig) {
-            const parts = [];
-            
-            if (shortcutConfig.modifiers.ctrl) parts.push('Ctrl');
-            if (shortcutConfig.modifiers.alt) parts.push('Alt');
-            if (shortcutConfig.modifiers.shift) parts.push('Shift');
-            if (shortcutConfig.modifiers.meta) parts.push('⌘');
-            
-            // Add the key at the end (capitalized for special keys)
-            parts.push(shortcutConfig.key.length === 1 ? 
-                shortcutConfig.key.toUpperCase() : 
-                shortcutConfig.key);
-            
-            return parts.join('+');
-        }
-        
-        // Generate table rows for all keyboard shortcuts
-        function generateShortcutTableRows() {
-            const shortcuts = Config.KEYBOARD_SHORTCUTS;
-            const rows = [];
-            
-            // Mapping of shortcut names to descriptions
-            const descriptions = {
-                'SAVE_SESSION': 'Save panel set',
-                'LOAD_SESSION': 'Load panel set',
-                'OPEN_DATASET': 'Open a dataset (the dataset browser)',
-                'REFRESH_DATASETS': 'Refresh the dataset',
-                'NEW_PANEL': 'New panel (go to the panel selector)',
-                'CLOSE_PANEL': 'Close the panel under the pointer',
-                'CLOSE_PANEL_MENU': 'More ways to close the panel under the pointer (Close and delete)',
-                'SPLIT_HORIZONTAL': 'Split the panel under the pointer side by side',
-                'SPLIT_VERTICAL': 'Split the panel under the pointer top and bottom',
-                'TOGGLE_CONTROLS': 'Toggle controls of the panel under the pointer',
-                'COPY_HOVER': 'Copy the hover label of the point under the pointer',
-                'SHOW_HELP': 'Show this help',
-                'CLOSE_MODAL': 'Close modal dialogs'
-            };
-            
-            // Determine if we should format macOS style
-            const isMac = /Mac|iPod|iPhone|iPad/.test(navigator.platform);
-            
-            // Skip BROWSER_COMPATIBLE which is a setting, not a shortcut
-            Object.entries(shortcuts).forEach(([name, config]) => {
-                if (name === 'BROWSER_COMPATIBLE') return;
-                // the browser keeps Ctrl+R for reloading the page; the desktop app's menu owns it there
-                if (name === 'REFRESH_DATASETS' && !document.documentElement.hasAttribute('data-desktop')) return;
-                
-                const description = descriptions[name] || config.description || name.replace(/_/g, ' ').toLowerCase();
-                let formattedShortcut = formatShortcut(config);
-                
-                // In desktop mode, we can add Ctrl keys for single-key shortcuts
-                if (!shortcuts.BROWSER_COMPATIBLE && Object.keys(config.modifiers).length === 0) {
-                    // Add Ctrl+ version for desktop mode only if this is a single key shortcut
-                    const desktopShortcuts = ['NEW_PANEL', 'CLOSE_PANEL', 'SPLIT_HORIZONTAL', 'SPLIT_VERTICAL', 'TOGGLE_CONTROLS'];
-                    if (desktopShortcuts.includes(name)) {
-                        // Create a desktop version with Ctrl
-                        let desktopConfig = JSON.parse(JSON.stringify(config));
-                        desktopConfig.modifiers.ctrl = true;
-                        
-                        // Add the desktop shortcut as an alternative
-                        rows.push(`
-                            <tr>
-                                <td><kbd>${formatShortcut(config)}</kbd> or <kbd>${formatShortcut(desktopConfig)}</kbd></td>
-                                <td>${description}</td>
-                            </tr>
-                        `);
-                        
-                        // Skip adding the regular entry later
-                        return;
-                    }
-                }
-                
-                // Format according to platform when displaying Ctrl or ⌘
-                if (isMac && formattedShortcut.includes('Ctrl')) {
-                    formattedShortcut = formattedShortcut.replace('Ctrl', '⌘');
-                }
-                
-                rows.push(`
-                    <tr>
-                        <td><kbd>${formattedShortcut}</kbd></td>
-                        <td>${description}</td>
-                    </tr>
-                `);
-            });
-            
-            return rows.join('');
-        }
-        
-        if (!modal) {
-            // Create the modal element
-            modal = document.createElement('div');
-            modal.id = 'keyboard-shortcuts-modal';
-            modal.className = 'modal fade';
-            modal.tabIndex = -1;
-            modal.setAttribute('aria-labelledby', 'keyboard-shortcuts-modal-title');
-            modal.setAttribute('aria-hidden', 'true');
-            
-            // Modal HTML content
-            modal.innerHTML = `
-                <div class="modal-dialog modal-lg">
-                    <div class="modal-content">
-                        <div class="modal-header">
-                            <h5 class="modal-title" id="keyboard-shortcuts-modal-title">Keyboard Shortcuts</h5>
-                            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-                        </div>
-                        <div class="modal-body">
-                            <p>AnnZarro supports the following keyboard shortcuts to improve your workflow:</p>
-                            <table class="table table-striped">
-                                <thead>
-                                    <tr>
-                                        <th>Shortcut</th>
-                                        <th>Action</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    ${generateShortcutTableRows()}
-                                </tbody>
-                            </table>
-                            <div class="platform-note">
-                                <p>On Mac, use <kbd>⌘</kbd> (Command) instead of <kbd>Ctrl</kbd> for the key combinations shown with Ctrl.</p>
-                                <p>Single-key shortcuts (n, w, h, v, c) only work when no text input field is in focus.</p>
-                            </div>
-                        </div>
-                        <div class="modal-footer">
-                            <button type="button" class="btn btn-primary" data-bs-dismiss="modal">Close</button>
-                        </div>
-                    </div>
-                </div>
-            `;
-            
-            // Add CSS for the keyboard shortcuts modal
-            const style = document.createElement('style');
-            style.textContent = `
-                .cmd-key {
-                    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-                    font-weight: normal;
-                }
-                
-                #keyboard-shortcuts-modal .table {
-                    margin-top: 1rem;
-                }
-                
-                #keyboard-shortcuts-modal kbd {
-                    background-color: var(--az-surface-3, #f7f7f7);
-                    border: 1px solid var(--az-border-strong, #ccc);
-                    border-radius: 3px;
-                    box-shadow: 0 1px 0 rgba(0,0,0,0.2);
-                    color: var(--az-text, #333);
-                    display: inline-block;
-                    font-size: 0.85em;
-                    font-weight: 700;
-                    line-height: 1;
-                    padding: 0.2em 0.4em;
-                    white-space: nowrap;
-                }
-                
-                #keyboard-shortcuts-modal .platform-note {
-                    background-color: var(--az-surface-2, #f8f9fa);
-                    border-left: 4px solid var(--az-muted, #6c757d);
-                    padding: 0.75rem;
-                    margin-top: 1rem;
-                    font-size: 0.9em;
-                }
-            `;
-            document.head.appendChild(style);
-            
-            // Add to document
-            document.body.appendChild(modal);
-            
-            // Initialize Bootstrap modal
-            new bootstrap.Modal(modal);
-        }
-        
-        // Show the modal
-        const modalInstance = bootstrap.Modal.getInstance(modal) || new bootstrap.Modal(modal);
-        modalInstance.show();
-    }
-    
+    /** The F1 help (app/shortcut-help.js); built when first asked for, so it reads the paste rules in force then. @private */
+    const _shortcutHelp = createShortcutHelp({
+        config: Config, desktop: () => document.documentElement.hasAttribute('data-desktop'),
+        pasteSettings: () => pasteSettings((key, fallback) => Policy.get(key, fallback)),
+        cellName: () => DataManager.cellNameAt(0),
+        onPolicyChange: (cb) => Policy.onChange(cb)
+    });
+    function _showKeyboardShortcutsHelp() { _shortcutHelp.show(); }
+
     /**
      * Load available sessions
      * @private
@@ -5044,6 +4868,7 @@ const App = (function() {
     function _initKeyboardShortcuts() {
         // Helper function to trigger an action on the panel the shortcut is aimed at (utils/panel-target.js)
         const _targetTile = installPanelTarget();
+        installCopyControls({ targetTile: _targetTile, mac: /Mac|iPod|iPhone|iPad/.test(navigator.platform) });   // Ctrl/Cmd+C copies the plot (app/copy-controls.js)
         // Close is never aimed by a guess: with the pointer and the focus on no panel it does nothing
         function _triggerActionOnFocusedPanel(buttonClass) {
             const tile = _targetTile({ guess: buttonClass !== 'tile-close' });
