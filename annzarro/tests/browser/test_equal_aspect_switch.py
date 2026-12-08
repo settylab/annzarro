@@ -328,6 +328,11 @@ def test_a_zoom_comes_back_with_the_window_size(server):
 
 @pytest.mark.parametrize("split", ["h", "v"])
 def test_a_zoom_survives_closing_the_neighbour_and_splitting_again(server, split):
+    """[h]: close the neighbour (the plot widens), split side by side (it narrows again): the zoom is the same throughout.
+
+    [v], part 1: close the neighbour, split top and bottom on the lone plot: a stack with nothing beside it is rows, so the bottom
+    chooser is shown and the plot keeps its size and its zoom. Part 2: with a fresh neighbour beside it, split top and bottom: the
+    plot shrinks inside the stack, and the zoom survives that and the plot growing back when the new pane is closed."""
     root, store, _ = server
     with playwright.sync_playwright() as pw:
         browser, page, errors = _open(pw, root, store, beside=True, x=EMB("spatial", "0"), y=EMB("spatial", "1"))
@@ -335,24 +340,35 @@ def test_a_zoom_survives_closing_the_neighbour_and_splitting_again(server, split
             s = _settle(page)
             _zoom_in(page, s)
             first = page.evaluate(VIEW)
-            if split == "v":
-                # a stack with nothing beside it is rows (0.9.0): splitting a lone panel top and bottom does not shrink it. With its
-                # neighbour still beside it the plot is in a stack: it shrinks to its half and grows back when the new pane closes
-                page.locator(f'.tile[data-tile-id="{CELL}"] .tile-split-v').click()
-                short = _resized(page, first)
-                assert short["size"][1] < first["size"][1] * 0.8, (first, short)
-                _same_zoom(first, short, "after splitting top and bottom beside the neighbour")
-                page.locator('.split-pane > .tile-selector .tile-close-btn').first.click()
-                again = _resized(page, short)
-                assert abs(again["size"][1] - first["size"][1]) < 1, (first, again)
-                _same_ranges(first, again, "the first size again (v)")
-                assert not errors, errors
-                return
             page.locator(f'.tile[data-tile-id="{OTHER}"] .tile-close').click()
             wide = _resized(page, first)
             assert wide["size"][0] > first["size"][0] * 1.5, (first, wide)
             _same_zoom(first, wide, "after closing the neighbour")
             page.locator(f'.tile[data-tile-id="{CELL}"] .tile-split-{split}').click()
+            if split == "v":
+                # a stack with nothing beside it is rows (0.9.0): on the lone plot the split shows the bottom chooser and the plot keeps
+                # its size and its zoom
+                page.wait_for_function("() => { const c = document.querySelector('.tile-container > .tile-selector');"
+                                       " return c && c.contains(document.activeElement); }")
+                same = page.evaluate(VIEW)
+                assert abs(same["size"][0] - wide["size"][0]) < 1 and abs(same["size"][1] - wide["size"][1]) < 1, (wide, same)
+                _same_ranges(wide, same, "the lone plot after a top and bottom split")
+                # part 2, beside a fresh neighbour the plot is in a stack: it shrinks to its half with the zoom, and grows back with it
+                page.locator(f'.tile[data-tile-id="{CELL}"] .tile-split-h').click()
+                page.locator(".split-pane > .tile-selector .panel-type-option[data-type='cell-plot']").first.click()
+                page.wait_for_function("() => document.querySelectorAll('.tile[data-tile-id] .js-plotly-plot').length >= 2")
+                narrow = _resized(page, wide)
+                _same_zoom(first, narrow, "beside the fresh neighbour")
+                page.locator(f'.tile[data-tile-id="{CELL}"] .tile-split-v').click()
+                short = _resized(page, narrow)
+                assert short["size"][1] < narrow["size"][1] * 0.8, (narrow, short)
+                _same_zoom(first, short, "shrunk inside the stack")
+                page.locator('.split-pane > .tile-selector .tile-close-btn').first.click()
+                grown = _resized(page, short)
+                assert abs(grown["size"][1] - narrow["size"][1]) < 1, (narrow, grown)
+                _same_zoom(first, grown, "grown back")
+                assert not errors, errors
+                return
             again = _resized(page, wide)
             if abs(again["size"][0] - first["size"][0]) < 1 and abs(again["size"][1] - first["size"][1]) < 1:
                 _same_ranges(first, again, f"the first size again ({split})")
