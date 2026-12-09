@@ -8,10 +8,7 @@ with the release after it. Older releases are listed on
 
 ## Unreleased
 
-### Fixed
-- **A panel that grows into the room of a closed panel now slides there instead of jumping.** When the closed panel was on the survivor's left, or the survivor was in a stack, or the row had three or more panels, the survivor's edge jumped to its new place while only its width eased. Closing a panel and splitting one are now view transitions where the browser has them: every panel morphs from its old box to its new one, and the plots are redrawn at their new size before the motion ends, so the final plot is already there. Elsewhere the panels' position and size ease together. With reduced motion they still change at once.
-
-## 0.9.0 (2026-12-07)
+## 0.9.0 (2026-12-08)
 
 ### Added
 - **L opens Load Panel Set.** Browsers keep Ctrl+Shift+L (Shift+Cmd+L) for themselves, so the single key L now opens it, like N, W, H, V, M and T: not while you type in a field, and not over another dialog. F1 lists L; the chord still works where the browser passes it on.
@@ -42,6 +39,11 @@ with the release after it. Older releases are listed on
 - **A column with one category keeps a colour map's colour.** With a colour map chosen as the palette (viridis, RdBu and the like), a column that has a single category was drawn in the default colour and could say the palette was unknown. It is now drawn in the middle colour of the map.
 - **The line under a stacked pair resized the upper panel.** A row split top and bottom kept one height for both panels, so dragging the line under the lower one changed whichever panel had room to change, often the upper one.
 - **A chooser could make its panel in a pane that was gone.** After the panel beside an "Add New Panel" pane closed, choosing a panel type there created it in the pane that had been removed, so nothing appeared and the chooser vanished.
+- **A panel that grows into the room of a closed panel now slides there instead of jumping.** When the closed panel was on the survivor's left, or the survivor was in a stack, or the row had three or more panels, the survivor's edge jumped to its new place while only its width eased. Closing a panel and splitting one are now view transitions where the browser has them: every panel morphs from its old box to its new one, and the plots are redrawn at their new size before the motion ends, so the final plot is already there. Elsewhere the panels' position and size ease together. With reduced motion, or while a large plot (or one of 500,000 points or more) is on the page, they change at once, with one redraw. The setting `ui.defaults.layout_motion` (`auto`, `view-transitions` or `basic`), or `?layout_motion=` in the address for one page load, chooses the motion.
+- **Closing an "Add New Panel" chooser slides the other panels too.** It used to make the panels beside it jump.
+- **A plot's axes no longer depend on the point size.** The space around the points was widened with the marker size, so changing **Size** (or the panel size, which scales the points) moved the axes and redrew the plot. The margin is now 5% of the data's span, or the room the largest marker needs when that is more, and stays put while you change the point size. The focused-cell marker may reach past the edge. When you hide a group through the legend, the axes keep framing all points.
+- **A layout change redraws each plot once.** Splitting, closing or moving a panel, and resizing the window, drew some plots twice (once at a wrong height, then again), which showed as the x axis dropping out of view and the plot stretching back.
+- **When the browser turns off graphics for a tab, the panel says so and offers a new tab.** After a graphics error Plotly showed "WebGL is not supported" and opened get.webgl.org in a new tab; AnnZarro now explains what happened and offers **Open in a new tab** with your view link. A plot whose graphics come back is redrawn on its own.
 Upgrade note: links that contain a row or stack of three or more panels need 0.9.0 to open (0.8.4 says so and opens the dataset only); every other link still opens in 0.8.4. A panel set with such a row, loaded in 0.8.4, opens only its first two panels.
 
 ## 0.8.4 (2026-12-07)
