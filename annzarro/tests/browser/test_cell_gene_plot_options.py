@@ -463,33 +463,33 @@ SPIKES = "(id) => { const s = document.getElementById('plot-container-' + id)._f
 
 
 @pytest.mark.parametrize("which", WHICH)
-def test_hover_spikes_are_a_check_that_hides_the_spikes_on_all_three_axes_and_is_undone(page, served, which):
-    """Operator, 2026-11-30: "add the hover spike option but leave them on in the bare preset". On by default; a 2D plot has no such control."""
+def test_hover_spikes_are_a_check_that_draws_the_spikes_on_all_three_axes_and_is_undone(page, served, which):
+    """Operator, 2026-11-30: "add the hover spike option"; 2026-12-09: off by default (slow on large plots). A 2D plot has no such control."""
     pid = _open(page, served, which, z={"type": "obs", "key": "depth", "column": ""})
-    assert page.evaluate(SPIKES, pid) == [True, True, True]
+    assert page.evaluate(SPIKES, pid) == [False, False, False]
     _open_options(page, pid)
     _section(page, pid, "axes")
-    assert page.is_checked(f"#show-spikes-{pid}")
+    assert not page.is_checked(f"#show-spikes-{pid}")
+    page.check(f"#show-spikes-{pid}")
+    until(page, "(id) => window.PanelManager.getPanel(id).getConfig().showSpikes === true", pid)
+    until(page, "(id) => { const s = document.getElementById('plot-container-' + id)._fullLayout.scene; return s.xaxis.showspikes && s.yaxis.showspikes && s.zaxis.showspikes; }", pid)
     page.uncheck(f"#show-spikes-{pid}")
-    until(page, "(id) => window.PanelManager.getPanel(id).getConfig().showSpikes === false", pid)
     until(page, "(id) => { const s = document.getElementById('plot-container-' + id)._fullLayout.scene; return !s.xaxis.showspikes && !s.yaxis.showspikes && !s.zaxis.showspikes; }", pid)
     page.check(f"#show-spikes-{pid}")
-    until(page, "(id) => { const s = document.getElementById('plot-container-' + id)._fullLayout.scene; return s.xaxis.showspikes && s.yaxis.showspikes && s.zaxis.showspikes; }", pid)
-    page.uncheck(f"#show-spikes-{pid}")
-    until(page, "(id) => !document.getElementById('plot-container-' + id)._fullLayout.scene.xaxis.showspikes", pid)
+    until(page, "(id) => document.getElementById('plot-container-' + id)._fullLayout.scene.xaxis.showspikes", pid)
     page.click(f"#plot-undo-{pid}")          # one step takes the whole change back, on every axis
-    until(page, "(id) => { const s = document.getElementById('plot-container-' + id)._fullLayout.scene; return s.xaxis.showspikes && s.yaxis.showspikes && s.zaxis.showspikes; }", pid)
-    assert page.evaluate("(id) => window.PanelManager.getPanel(id).getConfig().showSpikes !== false", pid)
+    until(page, "(id) => { const s = document.getElementById('plot-container-' + id)._fullLayout.scene; return !s.xaxis.showspikes && !s.yaxis.showspikes && !s.zaxis.showspikes; }", pid)
+    assert page.evaluate("(id) => window.PanelManager.getPanel(id).getConfig().showSpikes !== true", pid)
 
 
 @pytest.mark.parametrize("which", WHICH)
-def test_bare_leaves_the_hover_spikes_on_and_there_is_no_spike_control_in_2d(page, served, which):
+def test_bare_leaves_the_hover_spikes_off_and_there_is_no_spike_control_in_2d(page, served, which):
     pid = _open(page, served, which, z={"type": "obs", "key": "depth", "column": ""})
     _open_options(page, pid)
     _section(page, pid, "presets")
     page.click(f"#preset-bare-{pid}")
     until(page, "(id) => window.PanelManager.getPanel(id).getConfig().showGrid === false", pid)
-    assert page.evaluate(SPIKES, pid) == [True, True, True]
+    assert page.evaluate(SPIKES, pid) == [False, False, False]
     flat = _open(page, served, which)
     _open_options(page, flat)
     _section(page, flat, "axes")

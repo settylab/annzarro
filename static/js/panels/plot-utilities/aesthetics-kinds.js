@@ -95,7 +95,7 @@ const FIELDS = Object.freeze([
     f('showTickMarks', 'axes', 'check', 'Tick marks', null, { domId: 'show-tick-marks', shown: (c) => tickMarksOn(c) }),
     f('tickCount', 'axes', 'number', 'Ticks per axis', null, { min: 2, max: 30, step: 1, domId: 'tick-count', placeholder: 'auto', stepFrom: 6,
         help: 'About this many on each axis. Empty: automatic.' }),
-    f('showSpikes', 'axes', 'check', 'Hover spikes', true, { domId: 'show-spikes', when: in3D,
+    f('showSpikes', 'axes', 'check', 'Hover spikes', false, { domId: 'show-spikes', when: in3D,
         help: 'The lines a 3D plot draws to the three axes from the point under the pointer.' }),
     f('flipY', 'axes', 'check', 'Flip y', false, { domId: 'flip-y', copy: false, look: false,
         help: 'y grows downwards, as spatial coordinates are often read.' }),

@@ -102,7 +102,7 @@ export function tickKeys(settings, axes) {
     keys[`${axis}.ticks`] = tickMarksOn(settings) ? 'outside' : '';
     keys[`${axis}.showticklabels`] = settings.showAxisLabels !== false;
     keys[`${axis}.nticks`] = settings.tickCount || 0;
-    if (axis.startsWith('scene.')) keys[`${axis}.showspikes`] = settings.showSpikes !== false;   // 3D only: the hover lines to the axes
+    if (axis.startsWith('scene.')) keys[`${axis}.showspikes`] = settings.showSpikes === true;   // 3D only: the hover lines to the axes, off unless Plot Options' Hover spikes is ticked
   }
   return keys;
 }
@@ -228,7 +228,7 @@ export function defaultLook() {
     legendPosition: 'right', showLegend: true, legendDotSize: null, legendColumns: null, showLegendTitle: true,
     legendTitleSize: null, legendTitleGap: null, legendColumnGap: null, legendTitleAlign: null,
     colorbarPosition: 'legend', colorbarLength: 1, colorbarTicks: null,
-    showScaleBar: false, scaleBarCorner: 'bottom-right', showSpikes: true
+    showScaleBar: false, scaleBarCorner: 'bottom-right', showSpikes: false
   };
 }
 

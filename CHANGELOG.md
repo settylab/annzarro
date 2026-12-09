@@ -18,6 +18,7 @@ with the release after it. Older releases are listed on
 
 
 ### Changed
+- **Hover spikes of a 3D plot are off by default.** The lines from the point under the pointer to the three axes were slow to draw on large plots. Tick **Hover spikes** in Plot Options (Axes) to bring them back. A saved link or panel set that said nothing about them (they were on by default) now opens with them off; one that says they are on keeps them, and the presets set them off.
 
 - **Resizing a large plot is smooth.** When you drag the window or a pane's divider with a large plot (above the large-plot line) open, the plot's picture is stretched to the new size and redrawn once when you stop, instead of being redrawn at every step. With Equal aspect the picture keeps its proportions meanwhile. Smaller plots and 3D plots follow the resize as before.
 - **The read-only claim names its exception everywhere.** AnnZarro is read-only except, if enabled, for storing panel sets in a dataset; the README, the docs, the package description and the code comments say so.

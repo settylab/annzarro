@@ -71,12 +71,12 @@ test('tick keys: marks, labels and count per axis; 2D and 3D axes', () => {
     const keys = tickKeys({ showAxisLabels: false, tickCount: null }, axisPaths({ z: { type: 'obsm' } }));
     assert.equal(Object.keys(keys).length, 12);
     assert.equal(keys['scene.zaxis.nticks'], 0);
-    // the hover spikes: on unless Plot Options' Hover spikes is off (a link without the key keeps them), 3D only, never set by a preset
-    assert.deepEqual(['x', 'y', 'z'].map((a) => keys[`scene.${a}axis.showspikes`]), [true, true, true]);
-    const off = tickKeys({ showSpikes: false }, axisPaths({ z: {} }));
-    assert.deepEqual(['x', 'y', 'z'].map((a) => off[`scene.${a}axis.showspikes`]), [false, false, false]);
-    assert.equal('xaxis.showspikes' in tickKeys({ showSpikes: false }, axisPaths({})), false);
-    for (const n of ['default', 'publication', 'bare']) assert.equal(presetChanges(n).showSpikes, true, n);
+    // the hover spikes: off unless Plot Options' Hover spikes is ticked (a link without the key opens them off), 3D only
+    assert.deepEqual(['x', 'y', 'z'].map((a) => keys[`scene.${a}axis.showspikes`]), [false, false, false]);
+    const on = tickKeys({ showSpikes: true }, axisPaths({ z: {} }));
+    assert.deepEqual(['x', 'y', 'z'].map((a) => on[`scene.${a}axis.showspikes`]), [true, true, true]);
+    assert.equal('xaxis.showspikes' in tickKeys({ showSpikes: true }, axisPaths({})), false);
+    for (const n of ['default', 'publication', 'bare']) assert.equal(presetChanges(n).showSpikes, false, n);
     assert.equal(keys['scene.xaxis.showticklabels'], false);
 });
 
@@ -289,7 +289,7 @@ test('Bare: only the points, through the options Plot Options has; Default undoe
     for (const k of ['pointSize', 'pointOpacity', 'color', 'x', 'y']) assert.equal(k in bare, false, k);
     for (const k of Object.keys(defaultLook())) assert.ok(k in bare, `Bare sets ${k}`);
     assert.equal(bare.fontSize, 12);
-    assert.equal(bare.showSpikes, true, 'the hover spikes stay on');
+    assert.equal(bare.showSpikes, false, 'the hover spikes are off, the default');
     const s = { bgColor: '#123456', pointSize: 3, margins: { l: 80, r: 80, t: 80, b: 60, pad: 4 }, showLegend: true };
     applyPreset(s, 'bare');
     assert.equal('bgColor' in s, false, 'the background follows the theme again: the default');
