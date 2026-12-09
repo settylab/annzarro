@@ -1106,8 +1106,7 @@ export function createControls({ D, id, model, on }) {
         if (map) ENDS.push({ label: CL.center, key: 'center', className: 'ccnt-color-center', hint: false });
         const range = createRangeBoxes({ el, what: map ? VOCABULARY.cellGene.options.rangeWhat.color : CL.densityRange, group: 'colorRange', inputType: 'text', onProblem: (msg) => { v.problem.textContent = msg; },
             parse: parseColourLimit,
-            ends: ENDS.map((e) => ({ label: e.label, option: e.key, className: e.className, id: v.idOf(e.key), ...(e.side ? { side: e.side } : {}), ...(e.hint === false ? { hint: false } : {}) })),
-            stepScale: (i) => (range.slider ? range.slider.scaleOf(i) : null),
+            ends: ENDS.map((e) => ({ label: e.label, option: e.key, className: e.className, id: v.idOf(e.key), ...(e.side ? { side: e.side } : {}), ...(e.hint === false ? { hint: false } : {}) })), stepScale: (i) => (range.slider ? range.slider.scaleOf(i) : null),
             onCommit: (k, value) => setLimit(ENDS[k].key, ENDS[k].label, value),
             onReset: () => withColor((o) => { delete o.min; delete o.max; delete o.center; }, `${map ? 'color' : 'density'} range to auto`) });
         range.keys = ENDS.map((e) => e.key);

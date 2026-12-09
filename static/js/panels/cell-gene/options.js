@@ -678,8 +678,7 @@ function mount(slot, ctx) {
     const heightScaleOf = memoByValues((values) => quantileScale(values));
     // Color: Min, Max (`limits`) and Center (`center`), auto with the drawn value, ↺ back to auto in one step
     const colorRange = createRangeBoxes({ el, what: WO.rangeWhat.color, group: 'colorRange',
-        ends: [{ label: WO.min, option: 'min', side: 'low' }, { label: WO.max, option: 'max', side: 'high' }, { label: WO.center, option: 'center', hint: false }],
-        stepScale: (i) => colorSlider.scaleOf(i),
+        ends: [{ label: WO.min, option: 'min', side: 'low' }, { label: WO.max, option: 'max', side: 'high' }, { label: WO.center, option: 'center', hint: false }], stepScale: (i) => colorSlider.scaleOf(i),
         onCommit: (k, v) => (k === 2 ? flat('center', v, null, 'color center') : limit(k)(v)),
         onReset: () => ctx.set(boxMode(config()) ? { limits: undefined } : { limits: undefined, center: undefined }, boxMode(config()) ? WV.undoRange : 'color range to auto') });
     controls.min = colorRange.fields[0];
@@ -695,8 +694,7 @@ function mount(slot, ctx) {
         } });
     // the 3D bars' height range: heights are drawn between Min and Max (stored as `heightLimits`)
     const heightRange = createRangeBoxes({ el, what: WO.rangeWhat.height, group: 'heightRange',
-        ends: [{ label: `${W3.height} ${WO.min.toLowerCase()}`, option: 'heightMin', side: 'low' }, { label: `${W3.height} ${WO.max.toLowerCase()}`, option: 'heightMax', side: 'high' }],
-        stepScale: (i) => heightSlider.scaleOf(i),
+        ends: [{ label: `${W3.height} ${WO.min.toLowerCase()}`, option: 'heightMin', side: 'low' }, { label: `${W3.height} ${WO.max.toLowerCase()}`, option: 'heightMax', side: 'high' }], stepScale: (i) => heightSlider.scaleOf(i),
         onCommit: (k, v) => {
             const now = pairOf(config().heightLimits);
             now[k] = v;
@@ -714,8 +712,7 @@ function mount(slot, ctx) {
     // the size statistic's own range: the values at the smallest and the largest dot (stored as `dotMin`, `dotMax`);
     // named by the statistic, which need not be a percentage
     const sizeRange = createRangeBoxes({ el, what: WO.rangeWhat.size, group: 'sizeRange',
-        ends: [{ label: WO.sizeMin, option: 'dotMin', side: 'low' }, { label: WO.sizeMax, option: 'dotMax', side: 'high' }],
-        stepScale: (i) => sizeSlider.scaleOf(i),
+        ends: [{ label: WO.sizeMin, option: 'dotMin', side: 'low' }, { label: WO.sizeMax, option: 'dotMax', side: 'high' }], stepScale: (i) => sizeSlider.scaleOf(i),
         onCommit: (k, v) => flat(k === 0 ? 'dotMin' : 'dotMax', v, null, k === 0 ? 'size minimum' : 'size maximum'),
         onReset: () => ctx.set({ dotMin: undefined, dotMax: undefined }, 'size range to auto') });
     controls.dotMin = sizeRange.fields[0];

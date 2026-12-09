@@ -16,6 +16,7 @@ else:
     playwright = pytest.importorskip("playwright.sync_api")
 
 from annzarro.tests.browser.test_memory_guard import until  # noqa: E402
+from annzarro.tests.browser.waits import expect_stays  # noqa: E402
 from annzarro.tests.browser.test_range_controls import (  # noqa: E402,F401 (the fixtures too)
     P, TP, _box, _cfg, _gene, page, served)
 
@@ -62,8 +63,7 @@ def test_buttons_step_the_size_and_the_wheel_changes_nothing(page, served):
     box = page.locator(_box(page, "dotMax")).bounding_box()
     page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
     page.mouse.wheel(0, 120)
-    page.wait_for_timeout(300)  # nothing to wait for: the absence of a change
-    assert _cfg(page, "dotMax") == before
+    expect_stays(lambda: _cfg(page, "dotMax") == before or pytest.fail("the wheel changed the box"), "a wheel that changes nothing has no event to wait for", page=page)
     assert page.evaluate("() => document.activeElement.dataset.option") == "dotMax"
 
 
