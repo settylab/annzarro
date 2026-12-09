@@ -53,7 +53,7 @@ import { bindGesture, linearTrack, memoByValues } from '../plot-utilities/slider
 import { colorTrackScales, quantileScale } from '../../utils/slider-scales.js';
 import { scaleStops, trackGradient } from '../../utils/color-scales.js';
 import { drawnColourRange } from './draw.js';
-import { mountCenterSlider } from './value-sliders.js';
+import { mountCenterSlider, mountReferenceLine } from './value-sliders.js';
 import { dendrogramBlocks } from './draw-annotations.js';
 import { bars3dMax, checkBarCap } from '../../utils/bars-3d.js';
 
@@ -664,10 +664,10 @@ function mount(slot, ctx) {
         return out;
     };
     /** A slider over `boxes`: thumbs `[{key, label, side}]`, `label(key)` the undo step, `next(key, value, config)` the configuration. */
-    function rangeSlider({ thumbs, label, next, boxes }) {
+    function rangeSlider({ thumbs, label, next, boxes, emptyText }) {
         const gesture = bindGesture({ transaction: (l, o) => ctx.transaction(l, o), label, next, ctl: () => valuesCtl,
             plot: () => (ctx.plot ? ctx.plot() : null), settle: () => config().view === '3d' });
-        const slider = createRangeSlider({ el, thumbs, ...gesture.handlers,
+        const slider = createRangeSlider({ el, thumbs, emptyText, ...gesture.handlers,
             onPreview: (key, value) => { gesture.handlers.onPreview(key, value); boxes.preview(thumbs.findIndex((t) => t.key === key), value); } });
         gesture.attach(slider);
         sliders.push(slider);
@@ -737,13 +737,11 @@ function mount(slot, ctx) {
     const logCheck = check('valueLog', WV.log, (on) => ctx.set({ valueScale: on ? 'log' : undefined }, WV.undoLog(on)));
     const logWhy = el('div', { class: 'az-pop-note cgene-log-why', role: 'note' });
     // a reference line at a value, and the medians as text (Box and Violin)
-    const refBoxes = createRangeBoxes({ el, what: WV.what, group: 'valueRef', ends: [{ label: WV.refLine, option: 'valueRef', hint: false }],
-        onCommit: (k, v) => ctx.set({ valueRef: v === null ? undefined : v }, v === null ? WV.undoRefOff : WV.undoRef),
-        onReset: () => ctx.set({ valueRef: undefined }, WV.undoRefOff) });
-    controls.valueRef = refBoxes.fields[0];
+    const ref = mountReferenceLine({ el, ctx, rangeSlider, patchOf });
+    controls.valueRef = ref.box;
     const refNote = el('small', { class: 'az-pop-help cgene-ref-note', text: WV.refLineHelp });
     const medianCheck = check('printMedians', WV.printMedians, (on) => ctx.set({ printMedians: on ? true : undefined }, WV.undoMedians(on)));
-    const distributionOnly = el('div', { class: 'cgene-value-extras' }, refBoxes.element, refNote, medianCheck);
+    const distributionOnly = el('div', { class: 'cgene-value-extras' }, ref.element, refNote, medianCheck);
     const colorRangeSection = section(WO.heading.colorRange, colorSlider.element, colorRange.element, logCheck, logWhy, distributionOnly, scalingNote);
     // the Map menu is the picker (ui/map-picker.js), inline, in the select's place; the select stays as its value holder
     const mapButtonId = `cgene-colour-map-button-${ctx.panelId}`;
@@ -948,12 +946,12 @@ function mount(slot, ctx) {
         resetColor.title = distributionNow ? WV.resetHelp : WO.resetColorHelp;
         logCheck.hidden = !distributionNow;
         distributionOnly.hidden = !distributionNow;
-        refBoxes.set({ limits: [Number.isFinite(c.valueRef) ? c.valueRef : null] });
         controls.printMedians.checked = c.printMedians === true;
         logWhy.hidden = true;
         if (distributionNow) {
             const lowest = shownModel && Number.isFinite(shownModel.valueLowest) ? shownModel.valueLowest : null;
             const why = c.mode === 'violin' ? WV.logNotViolin : (lowest !== null && !(lowest > 0) ? WV.logNeedsPositive(lowest) : '');
+            ref.paint({ value: Number.isFinite(c.valueRef) ? c.valueRef : null, drawn: drawnColourRange(shownModel), log: c.valueScale === 'log' && !why, lowest });
             // a stored log scale that cannot be drawn stays stored (it returns when the data allows) and is shown as off
             controls.valueLog.checked = c.valueScale === 'log' && !why;
             controls.valueLog.disabled = !!why;

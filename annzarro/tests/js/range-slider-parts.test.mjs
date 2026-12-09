@@ -27,19 +27,22 @@ const { logScale } = await import('../../../static/js/utils/slider-scales.js');
 const make = (extra = {}) => createRangeSlider({ el, thumbs: [{ key: 'ref', label: 'Reference line', side: 'low' }], ...extra });
 const bubbleOf = (s) => s.line.children.find((c) => c.tag === 'output');
 
-test('emptyText is what a thumb with no value and no automatic value says; with one the usual words stay', () => {
+test('emptyText is what a thumb that is not set says, wherever it stands; without it the automatic words stay', () => {
     const s = make({ emptyText: 'No line' });
     const scale = logScale(1, 100);
     s.set({ scales: [scale], values: [null], auto: [null] });
     assert.equal(s.inputs[0].attrs['aria-valuetext'], 'No line');
     assert.equal(bubbleOf(s).textContent, 'No line');
     s.set({ scales: [scale], values: [null], auto: [5] });
-    assert.match(s.inputs[0].attrs['aria-valuetext'], /^automatic, /, 'an automatic value is still said as such');
+    assert.equal(s.inputs[0].attrs['aria-valuetext'], 'No line', 'also where it stands at an automatic position');
+    assert.equal(bubbleOf(s).textContent, 'No line');
     s.set({ scales: [scale], values: [10], auto: [null] });
     assert.equal(s.inputs[0].attrs['aria-valuetext'], bubbleOf(s).textContent);
     const plain = make();
     plain.set({ scales: [scale], values: [null], auto: [null] });
     assert.equal(plain.inputs[0].attrs['aria-valuetext'], 'automatic');
+    plain.set({ scales: [scale], values: [null], auto: [5] });
+    assert.match(plain.inputs[0].attrs['aria-valuetext'], /^automatic, /);
 });
 
 test('disable(on) disables the native inputs and greys the line, and enable brings them back (also over a repaint)', () => {

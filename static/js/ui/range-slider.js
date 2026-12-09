@@ -33,7 +33,7 @@ const clamp01 = (p) => Math.min(1, Math.max(0, p));
  * @param {Object} o
  * @param {Function} o.el - the page's element maker (D.el)
  * @param {{key: string, label: string, side: 'low'|'high'}[]} o.thumbs - one or two, low first
- * @param {string} [o.emptyText] - what an automatic thumb with no value to show says (bubble and aria-valuetext), instead of nothing and "automatic": the reference line's "No line"
+ * @param {string} [o.emptyText] - what a thumb that is not set says (bubble and aria-valuetext) instead of the automatic wording: the reference line's "No line"; it still stands where `auto` says
  * @param {(v: number) => string} [o.format] - the text of a value; default: a set value at the track's decimals (formatOnTrack), an automatic limit in three significant digits
  * @param {Function} [o.onStart] @param {Function} [o.onPreview] @param {Function} [o.onCommit] @param {Function} [o.onCancel]
  * @param {() => (Function|null)} [o.onHide] - hide the surface; returns the function that shows it again, or null when nothing is covered
@@ -75,9 +75,9 @@ export function createRangeSlider({ el, thumbs, format = null, emptyText = null,
         inputs[i].disabled = !scale || state.disabled;
         inputs[i].classList.toggle('az-rs__input--auto', !set);
         if (scale && v !== null && !(gesture && gesture.index === i) && !thumbHolds(scale, inputs[i].value, v)) inputs[i].value = String(Math.round(posOf(i, v) * SLIDER_STEPS));
-        const text = v === null ? (emptyText || '') : textOf(i, v, set);
+        const text = !set && emptyText ? emptyText : v === null ? '' : textOf(i, v, set);
         bubbles[i].textContent = text;
-        inputs[i].setAttribute('aria-valuetext', set ? text : v === null ? (emptyText || T.automatic) : T.automaticValue(text));
+        inputs[i].setAttribute('aria-valuetext', set ? text : emptyText || (v === null ? T.automatic : T.automaticValue(text)));
         line.style.setProperty(`--az-rs-pos-${i}`, String(Number(inputs[i].value) / SLIDER_STEPS));
     }
 
