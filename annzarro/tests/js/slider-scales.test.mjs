@@ -11,7 +11,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
     SLIDER_STEPS, POINT_SIZE_RANGE, OPACITY_RANGE, pointSizeScale, opacityScale, logScale,
-    quantileScale, mirroredScale, sortedSample, capTies, capEndTies, END_EASE, trackDecimals, roundOnTrack, formatOnTrack, valueOnTrack, thumbHolds, nextNotch, trackValue, valueAt, roundSig, snapPointSize, SIZE_STEP
+    quantileScale, mirroredScale, sortedSample, capTies, capEndTies, END_EASE, trackDecimals, roundOnTrack, formatOnTrack, valueOnTrack, thumbHolds, nextNotch, gridStep, trackValue, valueAt, roundSig, snapPointSize, SIZE_STEP
 } from '../../../static/js/utils/slider-scales.js';
 
 const close = (a, b, tol = 1e-9) => Math.abs(a - b) <= tol * Math.max(1, Math.abs(b));
@@ -609,4 +609,55 @@ test('nextNotch: mirrored, centred and log10 scales have the same properties; a 
     const constant = quantileScale([2.5, 2.5, 2.5]);
     assert.equal(nextNotch(constant, 'low', 2.5, 1), null);
     assert.equal(nextNotch(constant, 'low', 2.5, -1), null);
+});
+
+// ---- nextNotch with a reader, and gridStep: one step of a slider whose values are snapped or linear (0.9.1) ----
+
+test('nextNotch with read: the point size in 2D steps to the next DISTINCT size, ten presses are ten sizes', () => {
+    const read = (t) => snapPointSize(roundSig(valueAt(pointSizeScale, t), 2));
+    const sizes = new Set(); for (let t = 0; t <= SLIDER_STEPS; t++) sizes.add(read(t));
+    assert.ok(sizes.size < 100, 'the sizes are snapped: far fewer values than notches');
+    const first = nextNotch(pointSizeScale, 'low', 5, 1, 1, read);
+    assert.ok(first.value > 5 && first.value - 5 < 2 * SIZE_STEP + 1e-9, `one press: ${first.value}`);
+    const ten = nextNotch(pointSizeScale, 'low', 5, 1, 10, read);
+    let want = 5; for (let i = 0; i < 10; i++) want = nextNotch(pointSizeScale, 'low', want, 1, 1, read).value;
+    assert.equal(ten.value, want, 'ten steps are ten single steps');
+    assert.ok(ten.value - 5 > 8 * SIZE_STEP, 'and ten sizes up, not ten notches');
+    assert.equal(nextNotch(pointSizeScale, 'low', POINT_SIZE_RANGE.max, 1, 1, read), null, 'at the top nothing moves');
+    assert.equal(nextNotch(pointSizeScale, 'low', nextNotch(pointSizeScale, 'low', 19, 1, 50, read).value, 1, 1, read), null, 'ten from near the end stops at it');
+});
+
+test('nextNotch with read: opacity steps through two significant digits, and 0.002 is the bottom', () => {
+    const read = (t) => roundSig(valueAt(opacityScale, t), 2);
+    assert.equal(nextNotch(opacityScale, 'low', 0.002, -1, 1, read), null);
+    const up = nextNotch(opacityScale, 'low', 1, -1, 1, read);
+    assert.ok(up.value < 1 && up.value > 0.9, String(up.value));
+    assert.equal(nextNotch(opacityScale, 'low', 1, 1, 1, read), null);
+});
+
+test('gridStep: the next multiple of the step counted from min, an off-grid value snaps to the neighbour', () => {
+    const g = { min: 0.5, max: 10, step: 0.1 };
+    assert.equal(gridStep(5, -1, 1, g), 4.9);                 // the Focused size case of test_plot_options_popover
+    assert.equal(gridStep(5, 1, 1, g), 5.1);
+    assert.equal(gridStep(5.04, 1, 1, g), 5.1);
+    assert.equal(gridStep(5.04, -1, 1, g), 5);
+    assert.equal(gridStep(2, -1, 1, { min: 0, max: 5, step: 0.5 }), 1.5);
+    assert.equal(gridStep(1.5, 1, 1, { min: 0, max: 5, step: 0.5 }), 2);
+    assert.equal(gridStep(0.35, 1, 10, { min: 0.5, max: 1, step: 0.05 }), 0.85, 'below min the grid goes on: ten multiples up');
+});
+
+test('gridStep: ten steps, floats stay clean, ends clamp and stop, a typed value past max steps to typedMax', () => {
+    const g = { min: 0, max: 1, step: 0.05 };
+    assert.equal(gridStep(0.3, 1, 10, g), 0.8);
+    assert.equal(gridStep(0.3, -1, 10, g), 0);                // clamps at min
+    assert.equal(gridStep(0.95, 1, 10, g), 1);                // clamps at max
+    assert.equal(gridStep(1, 1, 1, g), null);
+    assert.equal(gridStep(0, -1, 1, g), null);
+    for (let i = 0; i < 20; i++) assert.equal(String(gridStep(i * 0.05, 1, 1, { min: 0, max: 5, step: 0.05 })).length <= 5, true);
+    const big = { min: 10, max: 200, step: 5, typedMax: 1000 };
+    assert.equal(gridStep(200, 1, 1, big), 205, 'past the slider end up to the typed limit');
+    assert.equal(gridStep(995, 1, 10, big), 1000);
+    assert.equal(gridStep(1000, 1, 1, big), null);
+    assert.equal(gridStep(1000, -1, 1, big), 995, 'and back down');
+    assert.equal(gridStep(NaN, 1, 1, g), null);
 });

@@ -164,19 +164,70 @@ export function thumbHolds(scale, t, v) {
  * and the Page keys): the first press is the nearest notch whose value lies beyond `v` (so a value between notches snaps to
  * the neighbouring one, a tie stretch is crossed whole), the other `count - 1` follow by index, clamped at the track's ends.
  * Nothing stops at the other limit: a limit outside the data stays until it is stepped back towards the data.
+ *
+ * `read(t)` is the value a thumb at notch `t` gives (default `valueOnTrack`). A slider whose values are snapped (the point size in 2D
+ * has 51 of them over 1001 notches) passes its own: a press then goes to the next notch whose value differs, and `count` presses
+ * go to the `count`th distinct value, not the `count`th notch.
  */
-export function nextNotch(scale, side, v, dir, count = 1) {
+export function nextNotch(scale, side, v, dir, count = 1, read = null) {
   if (!scale || !Number.isFinite(v)) return null;
-  const t0 = Math.round(scale.toPos(v, side) * SLIDER_STEPS);
-  let t = null;
-  if (dir > 0) {
-    for (let k = Math.max(0, t0 - 1); k <= SLIDER_STEPS; k++) if (valueOnTrack(scale, k) > v) { t = k; break; }
-  } else {
-    for (let k = Math.min(SLIDER_STEPS, t0 + 1); k >= 0; k--) if (valueOnTrack(scale, k) < v) { t = k; break; }
-  }
+  const at = read || ((k) => valueOnTrack(scale, k));
+  const one = (from) => {
+    const t0 = Math.round(scale.toPos(from, side) * SLIDER_STEPS);
+    if (dir > 0) {
+      for (let k = Math.max(0, t0 - 1); k <= SLIDER_STEPS; k++) if (at(k) > from) return k;
+    } else {
+      for (let k = Math.min(SLIDER_STEPS, t0 + 1); k >= 0; k--) if (at(k) < from) return k;
+    }
+    return null;
+  };
+  let t = one(v);
   if (t === null) return null;
-  t = Math.min(SLIDER_STEPS, Math.max(0, t + (count - 1) * (dir > 0 ? 1 : -1)));
-  return { t, value: valueOnTrack(scale, t) };
+  if (!read) {
+    t = Math.min(SLIDER_STEPS, Math.max(0, t + (count - 1) * (dir > 0 ? 1 : -1)));
+    return { t, value: at(t) };
+  }
+  for (let i = 1; i < count; i++) {
+    const next = one(at(t));
+    if (next === null) break;                       // the end: the value stops there
+    t = next;
+  }
+  return { t, value: at(t) };
+}
+
+/** Decimals a number is written with (1e-7 and 1.5e-7 included). */
+function decimalsOf(x) {
+  if (!Number.isFinite(x) || Number.isInteger(x)) return 0;
+  const [m, e] = String(x).split('e');
+  const d = (m.split('.')[1] || '').length;
+  return Math.max(0, d - (e ? Number(e) : 0));
+}
+
+/**
+ * One step on a linear slider: the next multiple of `step` counted from `min`, beyond `v` in direction `dir` (a value off the grid
+ * snaps to the neighbouring multiple, as on the quantile track), `count` multiples in all. The result stays within [min, upper] where
+ * `upper` is `typedMax` when it is given (a box may be typed past its slider's `max`: the arrows go on up to it) and else `max`;
+ * a value already at an end gives null. Rounded to the decimals of `step` and `min`, so 0.1 steps give 4.9, not 4.9000000000000004.
+ * @param {number} v
+ * @param {number} dir - +1 up, -1 down
+ * @param {number} [count] - multiples to move (1, or 10 for Shift and the Page keys)
+ * @param {{min?: number, max?: number, step: number, typedMax?: number}} grid
+ * @returns {number|null}
+ */
+export function gridStep(v, dir, count = 1, { min = 0, max = Infinity, step, typedMax } = {}) {
+  if (!Number.isFinite(v) || !(step > 0)) return null;
+  const lo = Number.isFinite(min) ? min : 0;
+  const hi = Number.isFinite(typedMax) ? typedMax : max;
+  const q = (v - lo) / step;
+  const r = Math.round(q);
+  const onGrid = Math.abs(q - r) < 1e-9;
+  // the first press lands on the neighbouring multiple (off the grid: floor + 1 up, ceil - 1 down), the others follow
+  const first = dir > 0 ? (onGrid ? r : Math.floor(q)) + 1 : (onGrid ? r : Math.ceil(q)) - 1;
+  const end = first + (count - 1) * (dir > 0 ? 1 : -1);
+  let value = lo + end * step;
+  if (dir > 0) { if (v >= hi) return null; if (value > hi) value = hi; }
+  else { if (v <= lo) return null; if (value < lo) value = lo; }
+  return Number(value.toFixed(Math.min(12, Math.max(decimalsOf(step), decimalsOf(lo)))));
 }
 
 /** The text of a value shown beside `scale` (typed, restored or automatic): rounded as roundOnTrack, never clamped. */
