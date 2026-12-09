@@ -435,11 +435,30 @@
                             <input type="text" class="form-control" id="session-name" placeholder="Enter a name for your panel set">
                             <!-- a failed save or an overwrite to confirm, in place (main.js _dialogNote) -->
                             <div id="session-save-note" class="small mt-2" role="alert" hidden></div>
+                            <!-- where the set goes, and who sees it there (static/js/save-destination.js; the words: utils/set-places.js) -->
+                            <fieldset id="save-destinations" class="save-destinations mt-3">
+                                <legend class="form-label small mb-1">Save to</legend>
+                                <div class="form-check save-dest" data-dest="server">
+                                    <input class="form-check-input" type="radio" name="save-dest" id="save-dest-server" value="server" checked>
+                                    <label class="form-check-label" for="save-dest-server"><span class="save-dest-label">On this server</span>
+                                        <span class="save-dest-sentence"></span></label>
+                                </div>
+                                <div class="form-check save-dest" data-dest="dataset" hidden>
+                                    <input class="form-check-input" type="radio" name="save-dest" id="save-dest-dataset" value="dataset">
+                                    <label class="form-check-label" for="save-dest-dataset"><span class="save-dest-label">In this dataset</span>
+                                        <span class="save-dest-sentence"></span></label>
+                                </div>
+                                <div class="form-check save-dest" data-dest="file">
+                                    <input class="form-check-input" type="radio" name="save-dest" id="save-dest-file" value="file">
+                                    <label class="form-check-label" for="save-dest-file"><span class="save-dest-label">A file on this computer</span>
+                                        <span class="save-dest-sentence"></span></label>
+                                </div>
+                            </fieldset>
                             <!-- the file's lock, and the question "Save in dataset" asks (static/js/save-in-dataset.js) -->
                             <div id="session-lock-line" class="small mt-2" hidden></div>
                             <div id="dataset-save-ask" class="dataset-save-ask small mt-2" role="group" hidden></div>
                             <div id="existing-sessions" class="mt-2">
-                                <h6 class="text-muted small">Existing panel sets:</h6>
+                                <h6 class="text-muted small" id="server-chips-heading">On this server:</h6>
                                 <div id="session-suggestions" class="session-suggestions">
                                     <!-- Existing panel sets will be displayed here -->
                                 </div>
@@ -448,16 +467,12 @@
                                 <h6 class="text-muted small">In this dataset:</h6>
                                 <div id="dataset-session-suggestions" class="session-suggestions"></div>
                             </div>
+                            <div id="save-autosave-line" class="small text-muted mt-3" hidden></div>
                         </div>
                     </div>
                 </div>
                 <div class="modal-footer" id="session-modal-footer">
-                    <button type="button" id="btn-download-session" class="btn btn-outline-secondary" style="display: none;"
-                            title="Download this panel set as a file, without saving it on the server">
-                        <i class="fas fa-download me-1"></i> Download
-                    </button>
                     <button type="button" id="session-cancel-btn" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
-                    <button type="button" id="btn-save-in-dataset" class="btn btn-outline-primary" hidden>Save in dataset</button>
                     <button type="button" id="btn-confirm-session" class="btn btn-primary">Load</button>
                 </div>
             </div>

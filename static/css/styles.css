@@ -5216,3 +5216,39 @@ button.session-card-preview:focus-visible { outline: 2px solid var(--az-focus-bo
     border-top: 0;
     padding: 12px 8px 0;
 }
+
+/* Save Panel Set > Save to: one radio group, the sentence of each place beside it (static/js/save-destination.js) */
+.save-destinations {
+    border: 0;
+    padding: 0;
+}
+
+.save-dest .form-check-label {
+    display: flex;
+    flex-wrap: wrap;
+    column-gap: 0.75rem;
+    align-items: baseline;
+}
+
+.save-dest .save-dest-label {
+    min-width: 11rem;
+    font-weight: 500;
+}
+
+.save-dest .save-dest-sentence {
+    font-size: 0.82rem;
+    color: var(--az-muted);
+}
+
+.save-dest .save-dest-sentence.text-warning-emphasis {
+    color: var(--az-warn-text);
+}
+
+.save-dest .form-check-input:disabled ~ .form-check-label .save-dest-label {
+    opacity: 0.7;
+}
+
+/* the chip row of the place that is not chosen */
+[data-hidden-by-destination="true"] {
+    display: none !important;
+}

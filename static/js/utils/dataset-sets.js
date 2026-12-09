@@ -16,6 +16,7 @@ import { csrfFetch } from './csrf.js';
 import { panelSetToView } from './deeplink.js';
 import { storeName } from './view-store.js';
 import { isAbort, newController, readJson } from './load-scope.js';
+import { placeTexts, savedNoticeFor } from './set-places.js';
 
 const BASE = '/api/v1/dataset/panel-sets';
 // export-unused-ok: consumed by the Load and Save dialogs, the welcome list and the offer (C7 to C9)
@@ -231,11 +232,8 @@ export function describeSave({ name, label, sets, defaultKey, offerTicked = null
 /** What the Save dialog says after a save in the dataset. */
 // export-unused-ok: used by the Save dialog (save-in-dataset.js)
 export function savedNotice(name, label, offered) {
-    return `Saved "${name}" in ${label}.${offered ? ' It is offered when the dataset opens.' : ''}`;
+    return `${savedNoticeFor('dataset', name, placeTexts(), label)}${offered ? ' It is offered when the dataset opens.' : ''}`;
 }
-
-/** The sentence under the button of a style-only view, which no dataset can hold. */
-export const STYLE_ONLY_NOTE = 'A style alone is not tied to a dataset. Use Save.';
 
 // ---- when to ask ---------------------------------------------------------------------------------------------
 

@@ -97,6 +97,7 @@ import { panelIconStrip } from './ui/panel-entry.js';
 import { dialogNote, askInCard } from './ui/card-dialog.js';
 import { showDatasetSets, setDatasetSetApplier } from './dataset-sets-section.js';
 import { createPlaces } from './load-places.js';
+import { createSaveDestination } from './save-destination.js';
 import { setPlaceFacts, getPlaceFacts, currentPlaceTexts, currentCardTexts } from './utils/place-facts.js';
 import { YOURS, savedNoticeFor } from './utils/set-places.js';
 import { createSaveInDataset } from './save-in-dataset.js';
@@ -2625,8 +2626,6 @@ const App = (function() {
         const confirmSessionBtn = document.getElementById('btn-confirm-session');
         if (confirmSessionBtn) {
             confirmSessionBtn.addEventListener('click', _handleSessionModalConfirm);
-            const downloadSessionBtn = document.getElementById('btn-download-session');
-            if (downloadSessionBtn) downloadSessionBtn.addEventListener('click', _handleSessionDownload);
         }
     }
     
@@ -3455,9 +3454,7 @@ const App = (function() {
         document.getElementById('save-session-container').style.display = 'block';
         document.getElementById('session-list-container').style.display = 'none';
         document.getElementById('file-upload-section').style.display = 'none';
-        document.getElementById('btn-confirm-session').textContent = 'Save';
         document.getElementById('btn-confirm-session').style.display = '';
-        document.getElementById('btn-download-session').style.display = '';
         document.getElementById('session-cancel-btn').textContent = 'Cancel';
         _setLoadHelp(false);
         
@@ -3526,6 +3523,12 @@ const App = (function() {
         sessionNameInput.addEventListener('input', updateSuggestionsHandler);
         
         // Show modal and focus input field when it's fully visible
+        // the choice of where it goes starts on the server place; the dataset row comes from what the dataset allows
+        await _refreshPlaceFacts();
+        _saveDest.open({ datasetLabel: getPlaceFacts().datasetLabel, autosaveOn: !!(Config.AUTOSAVE.ENABLED && Config.AUTOSAVE.SHOW_IN_LIST) });
+        sessionNameInput.onkeydown = (e) => {      // Enter presses the primary button
+            if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); document.getElementById('btn-confirm-session').click(); }
+        };
         _sessionModal.show();
         _saveInDataset.open().catch(error => console.error('Save in dataset:', error));
         
@@ -3547,7 +3550,6 @@ const App = (function() {
         document.getElementById('file-upload-section').style.display = 'none';
         // every card has its own buttons: the footer's Load is not needed
         document.getElementById('btn-confirm-session').style.display = 'none';
-        document.getElementById('btn-download-session').style.display = 'none';
         document.getElementById('session-cancel-btn').textContent = 'Close';
         _setLoadHelp(true);
         _saveInDataset.close();
@@ -4277,7 +4279,8 @@ const App = (function() {
     const _offerTicks = createOfferTicks(() => { try { return convenienceStorage(Config.SERVER_CONFIG, window); } catch { return null; } });      // the site's storage setting is known only after start
     const _bootNavigation = { type: 'navigate' };      // 'reload' or 'back_forward' for the open of a page that carries on where it was (no offer then)
     const _writeFlag = createWriteFlagUi({ notify: (...a) => _showNotification(...a), reopen: (path) => window.annzarro.openDataset(path), changed: (path) => _saveInDataset.recheck(path) });
-    const _saveInDataset = createSaveInDataset({ sessionManager: SessionManager, notify: (...a) => _showNotification(...a), hideDialog: () => _hideSessionModal(), writeFlag: _writeFlag });
+    const _saveDest = createSaveDestination();
+    const _saveInDataset = createSaveInDataset({ sessionManager: SessionManager, notify: (...a) => _showNotification(...a), hideDialog: () => _hideSessionModal(), destination: _saveDest, writeFlag: _writeFlag });
     const _dialogNote = dialogNote;
     const _askInCard = askInCard;
 
@@ -4302,6 +4305,7 @@ const App = (function() {
         const result = await SessionManager.downloadCurrentPanelSet(name);
         if (result.status === 'success') {
             _hideSessionModal();
+            _showNotification('Panel set downloaded', savedNoticeFor('file', result.fileName || name, currentPlaceTexts()), 'success');
             if (result.fingerprintPending) _noticeFingerprintPending();
         } else {
             note.hidden = false;
@@ -4318,6 +4322,9 @@ const App = (function() {
         const modalType = document.getElementById('session-modal').dataset.modalType;
         
         if (modalType === 'save') {
+            // The choice in "Save to": the dataset asks its question first, a file is written in the browser, the server saves
+            if (_saveDest.current() === 'dataset') return _saveInDataset.ask();
+            if (_saveDest.current() === 'file') return _handleSessionDownload();
             // Handle save session
             const sessionNameInput = document.getElementById('session-name');
             let sessionName = sessionNameInput.value.trim();
@@ -4351,7 +4358,7 @@ const App = (function() {
             const confirmBtn = document.getElementById('btn-confirm-session');
             const disarm = () => {
                 delete sessionNameInput.dataset.overwrite;
-                confirmBtn.textContent = 'Save';
+                confirmBtn.textContent = _saveDest.primaryLabel();
                 note.hidden = true;
                 note.textContent = '';
             };
@@ -4372,6 +4379,7 @@ const App = (function() {
             
             if (result.status === 'success') {
                 _hideSessionModal();
+                _showNotification('Panel set saved', savedNoticeFor('server', sanitizedName, currentPlaceTexts()), 'success');
                 if (result.fingerprintPending) _noticeFingerprintPending();
             } else {
                 note.hidden = false;
