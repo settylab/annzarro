@@ -796,6 +796,8 @@ def _chooser(page, served):
     page.wait_for_selector(f'.tile[data-tile-id="{PLOT}"] .js-plotly-plot', timeout=30000)
     page.click(f'.tile[data-tile-id="{PLOT}"] .tile-split-h')
     page.wait_for_selector(f".tile-selector .delete-panel-btn[data-id='{SIG}']")
+    # the split is a view transition, and a click before it ends is not taken (operator decision): wait for its end, a real condition
+    page.wait_for_function("() => !document.querySelector('[style*=\"view-transition-name\"]')")
 
 
 def test_a_panel_in_use_is_deleted_on_a_second_press_that_the_button_asks_for(page, served):
