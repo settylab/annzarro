@@ -15,6 +15,7 @@ with the release after it. Older releases are listed on
 
 ### Fixed
 - **A 3D plot with a constant axis draws.** A field that is constant, or constant but for float noise (a diffusion map's first eigenvector, `DM_EigenVectors` component 0), on a 3D axis gave a white canvas with no axes and no message. The axis now shows a range around its value, with all the points on a plane, as a 2D plot does, and a 3D plot that still has an axis it cannot draw tells you which.
+- **The dataset line no longer hides anything in a narrow window.** The cell and gene counts, the subset stepper, the load message and the theme switch used to run off the right edge between about 640 px and the width that fits them all. They now break onto a second line, the dataset button with its back, refresh and info buttons always stays together on the first, and the bar is exactly as it was when everything fits.
 
 ### Changed
 - **Resizing a large plot is smooth.** When you drag the window or a pane's divider with a large plot (above the large-plot line) open, the plot's picture is stretched to the new size and redrawn once when you stop, instead of being redrawn at every step. With Equal aspect the picture keeps its proportions meanwhile. Smaller plots and 3D plots follow the resize as before.
