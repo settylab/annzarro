@@ -6,7 +6,7 @@ import { DataManager } from '../../data-manager.js';
 import { outsideDetail } from '../../utils/subset.js';
 import { createLayout, autorangeValue, processCategories, attachClickHandler, isMissingCategory, keptViewRanges, keepsOwnMarker, applyAxisKinds, adoptUnrecordedViewport, NOT_IN_TABLE, IN_TABLE, POINTS } from './plot-make-helper.js';
 import { fitKeys, fitExtents, setFitBounds, noteExtent } from './axis-fit.js';
-import { autoPointCount, debounced, plotArea } from '../../utils/view-point-style.js';
+import { autoPointCount, debounced, plotArea, prefitArea } from '../../utils/view-point-style.js';
 import { highlightFocusedEntity, noteFocusOutside, updatePlotElements, restyleMarkers } from './plot-update.js';
 import { updateColorSliderUI, updateColorControlsVisibility, showPointStyle, showColorSortControl } from './panel-ui-update.js';
 import { applyAutoPointStyle, pointStyleBase, greyMarker, styleArea } from '../../utils/point-style.js';
@@ -970,10 +970,10 @@ export async function loadDataAndCreatePlot(container, plotContainer, settings, 
     // one resize already draws the right markers (the axes' range does not depend on them).
     plotContainer.__azPreFit = (width, height) => {
       const s = plotContainer._fullLayout && plotContainer._fullLayout._size;
-      if (!s || settings.z || (!settings.autoPointSize && !settings.autoPointOpacity)) return;
-      const area = (width - s.l - s.r) * (height - s.t - s.b);
+      if (!s || (!settings.autoPointSize && !settings.autoPointOpacity)) return;
+      const area = prefitArea(plotContainer, settings, width - s.l - s.r, height - s.t - s.b);
       if (!(area > 0)) return;
-      if (!applyAutoPointStyle(settings, autoPointCount(plotContainer, settings, keepsOwnMarker), pointStyleBase(), area)) return;
+      if (!applyAutoPointStyle(settings, autoPointCount(plotContainer, settings, keepsOwnMarker), pointStyleBase(), area, true)) return;
       showPointStyle(id, settings);
       plotContainer.__azRestyling = (plotContainer.__azRestyling || 0) + 1;
       // the regl scene takes the sizes at once (gl-markers.js); the fit that follows reads their padding
@@ -984,7 +984,7 @@ export async function loadDataAndCreatePlot(container, plotContainer, settings, 
     // area, on the copy drawn for it (utils/plot-export.js fullImage)
     plotContainer.__azExportMarkers = async (copy) => {
       const own = { ...settings };
-      const area = plotArea(copy, own);
+      const area = plotArea(copy, own, plotContainer);    // the copy has no extents of its own: the graph's
       applyAutoPointStyle(own, autoPointCount(plotContainer, settings, keepsOwnMarker), pointStyleBase(), area);
       await restyleMarkers(copy, own);
     };

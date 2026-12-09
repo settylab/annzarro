@@ -403,6 +403,10 @@ ui:
     max_genes: 1000000
     point_size: 5
     point_opacity: 1.0
+    # The automatic point style of crowded plots (see the admin guide, "Plot display"). Opacity: how opaque the dense parts of a
+    # plot are drawn (higher is more opaque). Size: a multiplier of the automatic size curve, never above point_size.
+    auto_opacity_level: 0.2
+    auto_size_scale: 1
     color_scale: "Portland"
     taxonomy_id: "9606"  # Homo sapiens
     # Datasets with more cells than subset_threshold open on a reproducible

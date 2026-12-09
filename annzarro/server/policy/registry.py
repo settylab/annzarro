@@ -30,7 +30,7 @@ SCOPES = ("config", "server", "user")
 #: and never widen it.
 COMBINES = ("override", "restrict")
 #: The groups the Settings page shows. Add one here when a feature needs it.
-AREAS = ("panels", "outbound", "data", "limits", "features", "site")
+AREAS = ("panels", "outbound", "data", "limits", "features", "site", "display")
 
 def policy_guide(name: str, page: str = "deployment/admin.html") -> str:
     """The guide location of key ``name`` whose docs anchor is ``policy-<name>`` (dots and underscores
@@ -154,7 +154,7 @@ REGISTRY = Registry()
 #: so a registry is complete wherever it is built. Add yours here.
 DECLARING_MODULES = ("annzarro.server.limits", "annzarro.core.remote", "annzarro.server.policy.panels",
                      "annzarro.server.site", "annzarro.server.text_index", "annzarro.server.paste_focus",
-                     "annzarro.server.dataset_sets_policy")
+                     "annzarro.server.dataset_sets_policy", "annzarro.server.display")
 
 
 def load_declarations() -> None:

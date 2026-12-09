@@ -25,6 +25,7 @@ export const AREAS = [
     ['data', 'Data'],
     ['features', 'Features'],
     ['limits', 'Limits'],
+    ['display', 'Plot display'],
 ];
 
 const SOURCE_TONE = { default: 'secondary', config: 'info', env: 'warning', admin: 'primary', user: 'primary', forced: 'danger' };

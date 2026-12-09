@@ -378,6 +378,29 @@ A disabled type is missing from the panel menu. A saved panel set or
 the panel's saved JSON, so saving the layout again loses nothing and enabling the panel restores
 it.
 
+(admin-plot-display)=
+### Plot display
+
+The **Plot display** group of the Settings page holds the point style a new plot starts with. All four keys are server settings: an
+admin sets them for everyone, there is no per-user value, and a change needs no restart (open pages read it again). A size or an
+opacity a user sets on a plot, or that a link names, is never changed by them.
+
+[`ui.defaults.point_size`]{#policy-ui-defaults-point-size} (default 5) and
+[`ui.defaults.point_opacity`]{#policy-ui-defaults-point-opacity} (default 1) are the size and opacity of a plot of a few cells. A plot
+of many cells shrinks its automatic size from the first and never goes above either: the opacity is a cap.
+
+[`ui.defaults.auto_opacity_level`]{#policy-ui-defaults-auto-opacity-level} (default 0.2, from 0.02 to 2) sets how opaque the automatic
+opacity draws crowded plots. The automatic opacity is chosen so that the densest parts of a plot, where about ten times the average
+number of points overlap, show about 86% of full colour; the level is that target. Doubling it about doubles the opacity of a dense
+plot, and a small plot reaches the cap sooner. Above 2 nothing under a million points is translucent; below 0.02 every large plot
+sits at the lowest opacity, 0.02.
+
+[`ui.defaults.auto_size_scale`]{#policy-ui-defaults-auto-size-scale} (default 1, from 0.25 to 4) multiplies the automatic size curve of
+crowded plots: `size = point_size * min(1, scale * curve)`. A scale above 1 draws larger points, never above `point_size`, and plots
+with few points keep the default size. As the automatic opacity reads the size drawn, larger points are drawn fainter: the amount of
+ink stays the same. The file's names are `ui.defaults.auto_opacity_level` and `ui.defaults.auto_size_scale`; a value outside the range
+is refused by the Settings page and, in the file, at start.
+
 (admin-text-search)=
 ### Searching descriptions
 
