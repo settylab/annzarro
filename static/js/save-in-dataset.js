@@ -13,6 +13,7 @@ import { PanelManager } from './panel-manager.js';
 import { storeName } from './utils/view-store.js';
 import { createDatasetSetsClient, describeSave, savedNotice, lockLine, STYLE_ONLY_NOTE } from './utils/dataset-sets.js';
 import { announceDatasetSetsChanged } from './dataset-sets-section.js';
+import { isDesktop } from './write-flag-ui.js';
 
 const el = (id) => document.getElementById(id);
 
@@ -20,7 +21,7 @@ const el = (id) => document.getElementById(id);
  * @param {{sessionManager: Object, notify: function, hideDialog: function, client?: Object}} env
  * @returns {{open: function(): Promise<void>, close: function(): void}}
  */
-export function createSaveInDataset({ sessionManager, notify, hideDialog, client = createDatasetSetsClient() }) {
+export function createSaveInDataset({ sessionManager, notify, hideDialog, writeFlag = null, client = createDatasetSetsClient() }) {
     let state = null;               // {path, label, list, check, aimed, off}
     let onFocus = null;
     let turn = 0;
@@ -61,6 +62,15 @@ export function createSaveInDataset({ sessionManager, notify, hideDialog, client
         again.textContent = 'Check again';
         again.addEventListener('click', (e) => { e.preventDefault(); refreshCheck(); });
         line.appendChild(again);
+        // the desktop app can clear a stale mark (write-flag-ui.js); only where no program has the file open
+        if (lock.kind === 'stale' && writeFlag && isDesktop() && state.check.lock === 'free') {
+            const clear = document.createElement('button');
+            clear.type = 'button';
+            clear.className = 'btn btn-sm btn-outline-secondary ms-2 dataset-clear-flag';
+            clear.textContent = 'Clear stale flag\u2026';
+            clear.addEventListener('click', () => writeFlag.clear(state.path));
+            line.appendChild(clear);
+        }
     }
 
     async function refreshCheck() {
@@ -219,5 +229,8 @@ export function createSaveInDataset({ sessionManager, notify, hideDialog, client
         await refreshCheck();
     }
 
-    return { open, close };
+    /** The mark of `path` was cleared or put back: ask the file's lock again. */
+    function recheck(path) { if (state && state.path === path) refreshCheck(); }
+
+    return { open, close, recheck };
 }

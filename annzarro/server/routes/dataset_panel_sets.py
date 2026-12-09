@@ -145,6 +145,8 @@ def _audit(action, path, detail):
 
 def register_dataset_panel_sets_routes(app_, api_version):
     base = f"/api/{api_version}/dataset/panel-sets"
+    if policy_keys.is_desktop():
+        register_write_flag_routes(app_, api_version)
 
     def listing_reply(path):
         config = current_app.config
@@ -317,3 +319,90 @@ def register_dataset_panel_sets_routes(app_, api_version):
                 raise ValueError("key is a set's key, or null to clear the default")
             return {"status": "default", **ps.set_default(path, body["key"], **kw(body))}
         return write("dataset_panel_set.default", run, lambda body, result: {"key": result["default"]})
+
+
+# ---- the desktop app's "Clear stale flag" (core/h5ad_write_flag.py) -----------------------------------------------------------
+
+FLAG_STATUS = {"in_use": 409, "undetectable": 409, "not_flagged": 409, "bad_checksum": 409, "changed_since": 409, "not_cleared": 409,
+               "no_record": 404, "gate_busy": 503, "unsupported_store": 422}
+FLAG_MESSAGES = {
+    "in_use": "This file is open in another program.",
+}
+
+
+def register_write_flag_routes(app_, api_version):
+    """The two routes that clear a stale "open for writing" mark of an .h5ad file and put it back, and the one that reads its state.
+
+    Registered ONLY for the desktop app's own server (``ANNZARRO_ELECTRON_MODE=1``): on every other server they do not exist (404),
+    whatever the configuration, because clearing the mark under a writer that is in fact alive hands every reader a file in mid-change,
+    and a shared server cannot know. They make a file readable again and store nothing, so ``dataset.panel_sets.write`` does not
+    matter. The dataset is named in the query, where the access gate looks; the body says ``{"confirm": true}``.
+    """
+    from ...core import h5ad_panel_sets, h5ad_write_flag
+    base = f"/api/{api_version}/dataset/write-flag"
+
+    def local_file(path):
+        if not path:
+            return _missing_path()
+        if remote.is_remote_path(path) or not os.path.isfile(path) or not path.lower().endswith(".h5ad"):
+            return _error("unsupported_store", "Only an .h5ad file has such a mark.")
+        return None
+
+    def refused(exc):
+        extra = getattr(exc, "extra", {}) or {}
+        body = {"reason": exc.reason, "message": exc.message, "error": exc.message}
+        if extra.get("holders"):
+            body["holders"] = extra["holders"]
+        response = jsonify(body)
+        response.status_code = FLAG_STATUS.get(exc.reason, 409)
+        if response.status_code == 503:
+            response.headers["Retry-After"] = "2"
+        return response
+
+    @app_.route(base, methods=["GET"])
+    @access.gate("dataset")
+    @_exists_first
+    def dataset_write_flag_state():
+        path = _path()
+        bad = local_file(path)
+        if bad is not None:
+            return bad
+        info = h5ad_panel_sets.lock_info(path, _state_dir())
+        sb = h5ad_write_flag.read_superblock(path)
+        response = jsonify({"flagged": bool(sb and sb["marked"]), "checksum_ok": bool(sb and sb["checksum_ok"]), "lock": info["lock"],
+                            "holders": info["holders"]})
+        response.headers["Cache-Control"] = "no-store"
+        return response
+
+    def act(action, run, doing):
+        path = _path()
+        bad = local_file(path)
+        if bad is not None:
+            return bad
+        body = request.get_json(silent=True)
+        if not isinstance(body, dict) or body.get("confirm") is not True:
+            return _error("confirm_required", "This changes the file; the request must carry confirm: true.", 400)
+        try:
+            result = run(path)
+        except ps.PanelSetError as exc:
+            return refused(exc)
+        except atomic_store.LockTimeout:
+            return _error("busy", "This dataset is busy; try again in a moment.")
+        _audit(action, path, doing(result))
+        response = jsonify({k: v for k, v in result.items() if k in ("status", "reads", "error") and v is not None})
+        response.headers["Cache-Control"] = "no-store"
+        return response
+
+    @app_.route(f"{base}/clear", methods=["POST"])
+    @access.gate("dataset")
+    @_exists_first
+    def dataset_write_flag_clear():
+        return act("dataset.write_flag.clear", lambda p: h5ad_write_flag.clear_write_flag(p, _state_dir()),
+                   lambda r: {"reads": r["reads"], "old": r["old"], "new": r["new"]})
+
+    @app_.route(f"{base}/restore", methods=["POST"])
+    @access.gate("dataset")
+    @_exists_first
+    def dataset_write_flag_restore():
+        return act("dataset.write_flag.restore", lambda p: h5ad_write_flag.restore_write_flag(p, _state_dir()),
+                   lambda r: {"old": r["old"]})

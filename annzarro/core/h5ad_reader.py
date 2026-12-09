@@ -54,20 +54,28 @@ def _open(path):
     """
     from . import h5ad_gate
     hold = h5ad_gate.shared(path)
+
+    def refuse_flagged(exc):
+        # a file a program has open for writing (or a killed one left marked): HDF5 says "already open for write"
+        if "already open for write" in str(exc).lower():
+            from . import h5ad_write_flag
+            if h5ad_write_flag.write_flag_set(path):
+                raise h5ad_write_flag.StaleWriteFlagError(h5ad_write_flag.STALE_MESSAGE.format(file=path)) from exc
+
     try:
         try:
             handle = h5py.File(path, "r")
         except OSError as exc:
-            if "already open for write" in str(exc).lower():
-                from . import h5ad_write_flag
-                if h5ad_write_flag.write_flag_set(path):
-                    raise h5ad_write_flag.StaleWriteFlagError(h5ad_write_flag.STALE_MESSAGE.format(file=path)) from exc
+            refuse_flagged(exc)
             if "lock" not in str(exc).lower():
                 raise
             try:
                 handle = h5py.File(path, "r", locking=False)
             except TypeError:  # h5py < 3.5 has no locking argument
                 raise exc
+            except OSError as again:
+                refuse_flagged(again)               # a live writer holds the lock; the retry without it meets the mark
+                raise
     except BaseException:
         if hold is not None:
             hold.release()

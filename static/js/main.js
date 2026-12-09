@@ -98,6 +98,7 @@ import { dialogNote, askInCard } from './ui/card-dialog.js';
 import { showDatasetSets, setDatasetSetApplier } from './dataset-sets-section.js';
 import { createSaveInDataset } from './save-in-dataset.js';
 import { offerWanted, prepareOffer, OFFER_DIALOG, OFFER_OPENED } from './dataset-offer.js';
+import { createWriteFlagUi } from './write-flag-ui.js';
 import { createOfferTicks, createDatasetSetsClient } from './utils/dataset-sets.js';
 import { armSetPanels, disarmSetPanels } from './ui/set-panels.js';
 import { ownNavigation } from './utils/own-navigation.js';
@@ -3226,13 +3227,15 @@ const App = (function() {
 
                 // Get the current dataset information to determine how to handle the error
                 const currentDataset = DataManager.getCurrentDataset();
+                // a file a killed program left marked "open for writing": the desktop app says what it is and offers to clear the mark
+                const flagged = await _writeFlag.noticeFor(error, datasetPath);
 
                 if (currentDataset) {
                     // We have a current dataset loaded, so show a non-blocking notification
                     _showNotification(
                         'Dataset not opened',
-                        `${datasetPath}\n${userMsg}\n${_labelOf(currentDataset)} is still open.`,
-                        'error'
+                        `${datasetPath}\n${flagged ? flagged.message : userMsg}\n${_labelOf(currentDataset)} is still open.`,
+                        'error', undefined, flagged ? flagged.action : undefined
                     );
 
                     // The loads of the panels were ended when this dataset's structure came in; the dataset they belong to is
@@ -3253,7 +3256,7 @@ const App = (function() {
                         countNoun(genes.length, 'genes');
                 } else {
                     // No current dataset, so show an error notification
-                    _showNotification('Dataset not opened', userMsg, 'error');
+                    _showNotification('Dataset not opened', flagged ? flagged.message : userMsg, 'error', undefined, flagged ? flagged.action : undefined);
 
                     // Reset UI elements
                     document.getElementById('cell-count').textContent = 'No dataset loaded';
@@ -4300,7 +4303,8 @@ const App = (function() {
     const _setsClient = createDatasetSetsClient();
     const _offerTicks = createOfferTicks(() => { try { return convenienceStorage(Config.SERVER_CONFIG, window); } catch { return null; } });      // the site's storage setting is known only after start
     const _bootNavigation = { type: 'navigate' };      // 'reload' or 'back_forward' for the open of a page that carries on where it was (no offer then)
-    const _saveInDataset = createSaveInDataset({ sessionManager: SessionManager, notify: (...a) => _showNotification(...a), hideDialog: () => _hideSessionModal() });
+    const _writeFlag = createWriteFlagUi({ notify: (...a) => _showNotification(...a), reopen: (path) => window.annzarro.openDataset(path), changed: (path) => _saveInDataset.recheck(path) });
+    const _saveInDataset = createSaveInDataset({ sessionManager: SessionManager, notify: (...a) => _showNotification(...a), hideDialog: () => _hideSessionModal(), writeFlag: _writeFlag });
     const _dialogNote = dialogNote;
     const _askInCard = askInCard;
 

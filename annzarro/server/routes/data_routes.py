@@ -23,6 +23,7 @@ from ...core import get_reader
 from ...core import name_index
 from ...core import read_guard
 from ...core.read_guard import ReadTooLargeError, ReadBusyError
+from ...core.h5ad_write_flag import StaleWriteFlagError
 from ...core import subset as cell_subset
 from .. import access, atomic_store, confinement, panel_sets, permissions, session_quota, session_store
 from .. import http_cache
@@ -185,6 +186,12 @@ def _axis_rows(reader, dataset_path, indices, axis):
     return int(shape[axis]) if len(shape) > axis else 0
 
 
+def _stale_write_flag_response(exc):
+    """An .h5ad file that a killed program left marked "open for writing": HDF5 refuses to open it, nobody holds it. The sentence
+    says what the mark is and what to do (core/h5ad_write_flag.py); ``reason`` lets the desktop app offer to clear it."""
+    return jsonify({"error": str(exc), "reason": "stale_write_flag", "exception": type(exc).__name__}), 409
+
+
 def _reader_error_response(exc, dataset_path):
     """Turn a reader-construction failure into a response that names the CAUSE.
 
@@ -216,6 +223,8 @@ def _reader_error_response(exc, dataset_path):
         return _read_too_large_response(exc)
     if isinstance(exc, ReadBusyError):
         return _read_busy_response(exc)
+    if isinstance(exc, StaleWriteFlagError):
+        return _stale_write_flag_response(exc)
     if isinstance(exc, KeyError):
         return jsonify({"error": exc.args[0] if exc.args else "Key not found",
                         "reason": "key_not_found"}), 404
@@ -679,6 +688,7 @@ def register_data_routes(app, api_version):
                               or read_guard.address_requester(request.remote_addr)) if shared else None)
     app.register_error_handler(ReadTooLargeError, _read_too_large_response)
     app.register_error_handler(ReadBusyError, _read_busy_response)
+    app.register_error_handler(StaleWriteFlagError, _stale_write_flag_response)
     app.register_error_handler(remote.RemoteDeadlineExceeded, _remote_deadline_response)
 
     @app.before_request
@@ -757,7 +767,7 @@ def register_data_routes(app, api_version):
         except (PermissionError, ImportError, FileNotFoundError, TimeoutError) as e:
             return _reader_error_response(e, dataset_path)
         except Exception as e:
-            if isinstance(e, ZarrFormatError):
+            if isinstance(e, (ZarrFormatError, StaleWriteFlagError)):
                 return _reader_error_response(e, dataset_path)
             logger.error(f"Error getting dataset info for path {dataset_path}: {e}")
             return jsonify({"error": f"Failed to get dataset info: {str(e)}"}), 500
