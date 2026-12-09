@@ -97,6 +97,8 @@ import { panelIconStrip } from './ui/panel-entry.js';
 import { dialogNote, askInCard } from './ui/card-dialog.js';
 import { showDatasetSets, setDatasetSetApplier } from './dataset-sets-section.js';
 import { createSaveInDataset } from './save-in-dataset.js';
+import { offerWanted, prepareOffer, OFFER_DIALOG, OFFER_OPENED } from './dataset-offer.js';
+import { createOfferTicks, createDatasetSetsClient } from './utils/dataset-sets.js';
 import { armSetPanels, disarmSetPanels } from './ui/set-panels.js';
 import { ownNavigation } from './utils/own-navigation.js';
 import './utils/webgl-blocked.js';
@@ -222,6 +224,7 @@ const App = (function() {
             if (navigation === 'navigate' && cameFromOwnPage(document.referrer, window.location.origin, appRoot())) {
                 navigation = 'back_forward';
             }
+            _bootNavigation.type = navigation;
             const cleanStart = navigation !== 'reload' && navigation !== 'back_forward'
                 && !parseDeepLinkLocation(window.location);
             // The kept subset size is the tab's (sessionStorage); the one an
@@ -371,6 +374,7 @@ const App = (function() {
 
 
             _isInitialized = true;
+            _bootNavigation.type = 'navigate';          // the start-up is over: the page's own opens are no history
         } catch (error) {
             console.error('Error initializing application:', error);
             _showNotification('AnnZarro did not start', error.message, 'error');
@@ -681,22 +685,22 @@ const App = (function() {
      * Shared by Open link… and the question asked of a link opened from the address bar.
      * @private
      */
-    async function _linkResult({ datasetPath: target, view, host }) {
+    async function _linkResult({ datasetPath: target, view, host, title = null, stored = null }) {
         const located = await _locateForCard({ datasetPath: target, view });
         const tiles = view && view.layout ? collectTileIds(view.layout.hierarchy).length : 0;
-        const name = (view && view.store && view.store.name) || storeName(target);
+        const name = title || (view && view.store && view.store.name) || storeName(target);
         const desktop = document.documentElement.hasAttribute('data-desktop');
         const here = desktop ? 'this computer' : 'this server';
         // the one-line summary: the card says all of it; the notice of a link pasted outside a field has no card and says this
         const closed = linkPanels(view).filter(p => p.config._closed).length;
         const line = [name, `${tiles} open, ${closed} closed`, view && view.annzarro ? `saved with AnnZarro ${view.annzarro}` : null,
-            host && host !== window.location.host ? `from ${host}` : null].filter(Boolean).join(' \u00b7 ');
+            stored ? `stored in ${stored}` : null, host && host !== window.location.host ? `from ${host}` : null].filter(Boolean).join(' \u00b7 ');
         return {
             ok: true,
             line,
             where: located.path ? `On ${here}.` : `Not on ${here}: you will choose a dataset.`,
             handle: { datasetPath: target, view, host, tiles },
-            details: (card) => _fillLinkCard(card, { datasetPath: target, view, host, name })
+            details: (card) => _fillLinkCard(card, { datasetPath: target, view, host, name, stored })
         };
     }
 
@@ -712,12 +716,12 @@ const App = (function() {
         // the card was a memory block that the user opened anyway: the plots it draws pass the guard once each, 2D, without a second question
         endLoadGrant();
         if (choice.grant) grantLoad(choice.grant);
-        let plan = { datasetPath, view: view || { v: VIEW_SCHEMA_VERSION }, closedPanels: [] };
+        let plan = { datasetPath, view: view || { v: VIEW_SCHEMA_VERSION }, closedPanels: choice.closed || [] };
         const tiles = view && view.layout ? collectTileIds(view.layout.hierarchy).length : 0;
         const tooMany = tiles > OPEN_LINK_MAX_PANELS;
         if (tooMany) plan = closePlanPanels(plan);
         const located = await _locateStore(datasetPath, plan.view);
-        if (await _history.begin({ path: located.path ? _labelOf(located.path) : '', view: plan.view, label: 'open link' }) === null) return;     // the pending change is its own entry, then the link's: both exist at once, not once its load has settled; a Back meanwhile ends it
+        if (await _history.begin({ path: located.path ? _labelOf(located.path) : '', view: plan.view, label: choice.label || 'open link' }) === null) return;     // the pending change is its own entry, then the link's: both exist at once, not once its load has settled; a Back meanwhile ends it
         const incoming = new Set([
             ...(plan.view && plan.view.layout ? collectTileIds(plan.view.layout.hierarchy) : []),
             ...plan.closedPanels.map(p => p.id).filter(Boolean)
@@ -732,7 +736,8 @@ const App = (function() {
         const where = document.documentElement.hasAttribute('data-desktop') ? 'on this computer' : 'on this server';
         const from = host && host !== window.location.host ? `Link from ${host} opened ${where}.` : `Link opened ${where}.`;
         const extra = tooMany ? ` It has ${tiles} panels, so they are listed closed; reopen the ones you want.` : '';
-        _showNotification('Link opened', `${from} Back returns to the view you had.${extra}`, 'info');
+        if (choice.notice) _showNotification(choice.notice.title, `${choice.notice.message}${extra}`, 'info');
+        else _showNotification('Link opened', `${from} Back returns to the view you had.${extra}`, 'info');
         _history.soon();
     }
 
@@ -741,7 +746,7 @@ const App = (function() {
      * (the same status and badges as a panel set's), the panels as the loader's icon strip (a click lists them) and where it came from;
      * the dialog's footer Open is the one action. A link has no name, date or owner: those lines are left out. @private
      */
-    async function _fillLinkCard(host, { datasetPath, view, host: from, name }) {
+    async function _fillLinkCard(host, { datasetPath, view, host: from, name, stored = null }) {
         const panels = linkPanels(view);
         const status = await _panelSetStatus({ dataset: datasetPath, datasetName: name, view }).catch(() => null);
         host.replaceChildren();
@@ -779,7 +784,7 @@ const App = (function() {
         meta.className = 'session-card-date small text-muted';
         meta.textContent = [`${shown.length} open, ${panels.length - shown.length} closed`,
             view && view.annzarro ? `saved with AnnZarro ${view.annzarro}` : null,
-            from ? `from ${from}` : null].filter(Boolean).join(' \u00b7 ');
+            stored ? `stored in ${stored}` : null, from ? `from ${from}` : null].filter(Boolean).join(' \u00b7 ');
         host.appendChild(meta);
         // how many cells it would show, before anything is loaded: from the link, else from the store when it is here
         const located = await _locateForCard({ datasetPath, view }).catch(() => null);
@@ -2776,6 +2781,16 @@ const App = (function() {
         if (!datasetPath) return Promise.resolve();
         const seq = ++_switchSeq;
         if (_growthHandle) { _growthHandle.cancel(); _growthHandle = null; }      // a newer switch withdraws the question of the older
+        // the dataset's default panel set: asked BEFORE anything is loaded, by the table of design 4.4; an open it cannot apply to goes on as it always did
+        if (!offerWanted({ source, panelsOpen: PanelManager.getActivePanels().length, navigation: _bootNavigation.type, ticks: _offerTicks,
+            offerEnabled: Policy.get('dataset.panel_sets.offer_default', true) !== false, datasetPath, current: DataManager.getCurrentDataset() })) {
+            return _openDatasetPlanned(datasetPath, source, seq);
+        }
+        return _offerDefaultSet(datasetPath, seq).then((taken) => (taken || seq !== _switchSeq ? undefined : _openDatasetPlanned(datasetPath, source, seq)));
+    }
+
+    /** Open `datasetPath` (the offer, if any, declined or not made): the pre-flight and the growth guard, then the load. @private */
+    function _openDatasetPlanned(datasetPath, source, seq) {
         // the user's own switch to another dataset: ask the server what it can apply of the filter kept, and the growth guard (utils/growth-guard.js)
         // whether the cells it would show are a lot more than the ones shown now, BEFORE anything is marked or loaded: a Cancel leaves everything as it was
         const toAnother = (isUserSource(source) || source === 'default') && datasetPath !== DataManager.getCurrentDataset()
@@ -2790,6 +2805,27 @@ const App = (function() {
                 return value;
             });
         });
+    }
+
+    /**
+     * The default panel set of the dataset about to open, asked as the "Open link?" dialog in its third mode. Open runs the link opener on the set's
+     * plan: one history step ("open default panel set"), the dataset and its panels arriving together. Not now (or Escape, the cross, a click
+     * outside) leaves everything to the ordinary open; the tick only stops the question for this dataset. Resolves to whether the set was opened.
+     * @private
+     */
+    async function _offerDefaultSet(datasetPath, seq) {
+        let offer = null;
+        try { offer = await prepareOffer({ client: _setsClient, datasetPath }); } catch (error) { console.warn('The default panel set was not looked for:', error); }
+        if (!offer || seq !== _switchSeq) return false;
+        const result = await _linkResult({ datasetPath, view: offer.plan.view, host: null, title: offer.name, stored: offer.label });
+        const answer = await _linkDialog().ask(result, OFFER_DIALOG);
+        if (answer.tick) _offerTicks.suppress(datasetPath);
+        if (answer.pick === 'cancel' || seq !== _switchSeq) return false;
+        await _openLink({ datasetPath, view: offer.plan.view, host: null }, {
+            size: answer.pick === 'sample' ? answer.size : null, grant: answer.grant, closed: offer.plan.closedPanels,
+            label: OFFER_OPENED.label, notice: { title: OFFER_OPENED.title, message: OFFER_OPENED.message }
+        });
+        return true;
     }
 
     /**
@@ -4261,6 +4297,9 @@ const App = (function() {
             .replace(/[^\w\\-]/g, '');
     }
     
+    const _setsClient = createDatasetSetsClient();
+    const _offerTicks = createOfferTicks(() => { try { return convenienceStorage(Config.SERVER_CONFIG, window); } catch { return null; } });      // the site's storage setting is known only after start
+    const _bootNavigation = { type: 'navigate' };      // 'reload' or 'back_forward' for the open of a page that carries on where it was (no offer then)
     const _saveInDataset = createSaveInDataset({ sessionManager: SessionManager, notify: (...a) => _showNotification(...a), hideDialog: () => _hideSessionModal() });
     const _dialogNote = dialogNote;
     const _askInCard = askInCard;

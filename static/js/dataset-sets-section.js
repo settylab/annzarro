@@ -66,7 +66,7 @@ function hooksOf({ sessionManager, notify, done, changed, copied, apply = null }
  */
 async function drawDatasetSets(host, options) {
     const client = options.client || createDatasetSetsClient();
-    const ticks = options.ticks || createOfferTicks(convenienceStorage(Config.SERVER_CONFIG, window));
+    const ticks = options.ticks || createOfferTicks(() => convenienceStorage(Config.SERVER_CONFIG, window));
     const datasetPath = options.datasetPath || currentPath();
     const { compact = false } = options;
     const env = { client, ticks, datasetPath, compact, hooks: hooksOf(options) };

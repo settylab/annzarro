@@ -282,20 +282,24 @@ export const OFFER_TICK_LIMIT = 200;
  * @param {Storage|null} storage
  */
 // export-unused-ok: consumed by the Load and Save dialogs, the welcome list and the offer (C7 to C9)
-export function createOfferTicks(storage) {
+export function createOfferTicks(storageOrGetter) {
+    // a getter is asked at each use, for a storage setting that is known only after start
+    const storage = () => (typeof storageOrGetter === 'function' ? storageOrGetter() : storageOrGetter);
     let held = {};            // used when the storage is missing or blocked: the tab remembers for its own life
     const read = () => {
-        if (!storage) return held;
+        const area = storage();
+        if (!area) return held;
         try {
-            const parsed = JSON.parse(storage.getItem(OFFER_TICK_KEY) || '{}');
+            const parsed = JSON.parse(area.getItem(OFFER_TICK_KEY) || '{}');
             if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
             return Object.fromEntries(Object.entries(parsed).filter(([k, v]) => typeof k === 'string' && v === 'off'));
         } catch { return held; }
     };
     const write = (entries) => {
         held = entries;
-        if (!storage) return;
-        try { storage.setItem(OFFER_TICK_KEY, JSON.stringify(entries)); } catch { /* storage full or blocked */ }
+        const area = storage();
+        if (!area) return;
+        try { area.setItem(OFFER_TICK_KEY, JSON.stringify(entries)); } catch { /* storage full or blocked */ }
     };
     return {
         suppressed: (path) => Object.prototype.hasOwnProperty.call(read(), path),

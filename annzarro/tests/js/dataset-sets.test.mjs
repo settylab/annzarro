@@ -357,3 +357,52 @@ test('the notices after a save and the style-only line', () => {
     assert.equal(S.savedNotice('Overview', 'pbmc.zarr', true), 'Saved "Overview" in pbmc.zarr. It is offered when the dataset opens.');
     assert.equal(S.STYLE_ONLY_NOTE, 'A style alone is not tied to a dataset. Use Save.');
 });
+
+test('a getter of the storage is asked at each use', () => {
+    const first = new Store(), second = new Store();
+    let area = first;
+    const ticks = S.createOfferTicks(() => area);
+    ticks.suppress('/d/a.zarr');
+    assert.equal(ticks.suppressed('/d/a.zarr'), true);
+    area = second;                                          // the site's setting became known: another storage
+    assert.equal(ticks.suppressed('/d/a.zarr'), false);
+    area = null;
+    assert.equal(S.createOfferTicks(() => null).suppressed('/d/a.zarr'), false);
+});
+
+// ---- the offer -------------------------------------------------------------------------------------------------
+
+const OFFER = await import('../../../static/js/dataset-offer.js');
+
+test('an open the table does not allow is not even looked into', () => {
+    const base = { source: 'external', panelsOpen: 0, navigation: 'navigate', offerEnabled: true, ticks: S.createOfferTicks(new Store()),
+        datasetPath: '/d/x.zarr', current: null };
+    assert.equal(OFFER.offerWanted(base), true);
+    assert.equal(OFFER.offerWanted({ ...base, source: 'user', panelsOpen: 2 }), false);
+    assert.equal(OFFER.offerWanted({ ...base, source: 'autosave' }), false);
+    assert.equal(OFFER.offerWanted({ ...base, navigation: 'reload' }), false);
+    assert.equal(OFFER.offerWanted({ ...base, offerEnabled: false }), false);
+    assert.equal(OFFER.offerWanted({ ...base, current: '/d/x.zarr' }), false, 'the dataset that is open is not opened again');
+    assert.equal(OFFER.offerWanted({ ...base, datasetPath: '' }), false);
+    base.ticks.suppress('/d/x.zarr');
+    assert.equal(OFFER.offerWanted(base), false);
+});
+
+test('the offer is the default set planned on this dataset; no default, an unusable one or a failure is nothing', async () => {
+    const withDefault = { default: 'A', default_set: { key: 'A', name: 'Overview', set: stored() } };
+    const client = { list: async () => ({ ok: true, body: withDefault }) };
+    const got = await OFFER.prepareOffer({ client, datasetPath: '/data/pbmc.zarr' });
+    assert.deepEqual([got.key, got.name, got.label, got.plan.datasetPath], ['A', 'Overview', 'pbmc.zarr', '/data/pbmc.zarr']);
+    assert.ok(!JSON.stringify(got.plan).includes('elsewhere'));
+    for (const body of [{ default: null }, { default: 'A', default_set: null }, { default: 'A', default_set: { set: 5 } }, null]) {
+        const other = { list: async () => ({ ok: !!body, body }) };
+        assert.equal(await OFFER.prepareOffer({ client: other, datasetPath: '/d/x.zarr' }), null);
+    }
+    assert.equal(await OFFER.prepareOffer({ client: { list: async () => ({ ok: false, body: null }) }, datasetPath: '/d/x.zarr' }), null);
+});
+
+test('the dialog says what the design says', () => {
+    assert.deepEqual(OFFER.OFFER_DIALOG, { title: "Open this dataset's default panel set?", openLabel: 'Open', declineLabel: 'Not now',
+        tickLabel: "Don't offer this again for this dataset", tickOnDecline: true });
+    assert.deepEqual(OFFER.OFFER_OPENED, { label: 'open default panel set', title: 'Default panel set opened', message: 'Back returns to the view you had.' });
+});
