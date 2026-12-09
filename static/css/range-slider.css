@@ -41,3 +41,5 @@
 @media (prefers-reduced-motion: no-preference) {
     .az-popover--peek .az-peek-line { transition: box-shadow 120ms ease; }
 }
+/* a line whose scale does not apply now (a Center on a map that is not diverging): grey, and nothing on it takes a press */
+.az-rs--disabled { opacity: 0.45; pointer-events: none; }

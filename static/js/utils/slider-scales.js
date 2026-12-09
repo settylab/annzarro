@@ -230,6 +230,17 @@ export function gridStep(v, dir, count = 1, { min = 0, max = Infinity, step, typ
   return Number(value.toFixed(Math.min(12, Math.max(decimalsOf(step), decimalsOf(lo)))));
 }
 
+/**
+ * `scale` with the notch nearest 0 reading exactly 0 (the reference line's track: 0 is the usual wish, and plain rounding can step over
+ * it). A scale that does not contain 0 inside its ends is returned as it is. The notch is the one `toPos(0)` falls in, so a stored 0 stands
+ * there and `thumbHolds` is true for it.
+ */
+export function zeroMagnet(scale) {
+  if (!scale || !(scale.min < 0 && scale.max > 0)) return scale;
+  const notch = Math.round(scale.toPos(0, 'low') * SLIDER_STEPS);
+  return { ...scale, fromPos: (p) => (Math.round(clamp01(p) * SLIDER_STEPS) === notch ? 0 : scale.fromPos(p)), toPos: (v, side) => (v === 0 ? notch / SLIDER_STEPS : scale.toPos(v, side)) };
+}
+
 /** The text of a value shown beside `scale` (typed, restored or automatic): rounded as roundOnTrack, never clamped. */
 export function formatOnTrack(scale, v) {
   const n = Number(v);

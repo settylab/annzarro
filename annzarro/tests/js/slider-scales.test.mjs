@@ -11,7 +11,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
     SLIDER_STEPS, POINT_SIZE_RANGE, OPACITY_RANGE, pointSizeScale, opacityScale, logScale,
-    quantileScale, mirroredScale, sortedSample, capTies, capEndTies, END_EASE, trackDecimals, roundOnTrack, formatOnTrack, valueOnTrack, thumbHolds, nextNotch, gridStep, trackValue, valueAt, roundSig, snapPointSize, SIZE_STEP
+    quantileScale, mirroredScale, sortedSample, capTies, capEndTies, END_EASE, trackDecimals, roundOnTrack, formatOnTrack, valueOnTrack, thumbHolds, nextNotch, gridStep, zeroMagnet, trackValue, valueAt, roundSig, snapPointSize, SIZE_STEP
 } from '../../../static/js/utils/slider-scales.js';
 
 const close = (a, b, tol = 1e-9) => Math.abs(a - b) <= tol * Math.max(1, Math.abs(b));
@@ -660,4 +660,23 @@ test('gridStep: ten steps, floats stay clean, ends clamp and stop, a typed value
     assert.equal(gridStep(1000, 1, 1, big), null);
     assert.equal(gridStep(1000, -1, 1, big), 995, 'and back down');
     assert.equal(gridStep(NaN, 1, 1, g), null);
+});
+
+test('zeroMagnet: the notch nearest 0 reads exactly 0 on a linear and on a quantile track, nothing else moves, and a track without 0 is unchanged', () => {
+    const linear = { min: -3.7, max: 8.2, fromPos: (p) => -3.7 + p * 11.9, toPos: (v) => (v - -3.7) / 11.9 };
+    const s = zeroMagnet(linear);
+    let zeros = 0;
+    for (let t = 0; t <= SLIDER_STEPS; t++) {
+        const v = valueOnTrack(s, t);
+        if (v === 0) zeros++;
+        else assert.equal(v, valueOnTrack(linear, t), `notch ${t} is as before unless it is the zero notch`);
+    }
+    assert.equal(zeros, 1, 'exactly one notch reads 0');
+    assert.ok(thumbHolds(s, trackValue(s, 0, 'low'), 0), 'a stored 0 stands on that notch');
+    assert.equal(valueOnTrack(s, 0), -3.7);
+    assert.equal(valueOnTrack(s, SLIDER_STEPS), 8.2);
+    const positive = { min: 1, max: 9, fromPos: (p) => 1 + 8 * p, toPos: (v) => (v - 1) / 8 };
+    assert.equal(zeroMagnet(positive), positive);
+    const q = zeroMagnet(quantileScale(Float64Array.from({ length: 2000 }, (_, i) => (i - 700) / 50)));
+    assert.equal(Array.from({ length: SLIDER_STEPS + 1 }, (_, t) => valueOnTrack(q, t)).filter((v) => v === 0).length, 1);
 });

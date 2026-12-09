@@ -38,6 +38,7 @@ export function drawnRange(values) {
  * @param {Function} o.el - the page's element maker (D.el)
  * @param {{label: string, option?: string, className?: string, id?: string, hint?: boolean, side?: 'low'|'high'}[]} o.ends - the boxes in
  *   order; `hint: false` for a box with no drawn value (a colour's Center); `side` for a box that steps by the notches of its slider
+ * @param {(index: number) => (number|null)} [o.stepFrom] - where an EMPTY box steps from: the value its thumb stands at (null: the end of the scale)
  * @param {(index: number) => (Object|null)} [o.stepScale] - the slider scale of box `index` (null: none now, so no step); the boxes
  *   with a `side` take the notch stepper of ui/notch-stepper.js: arrows and Up/Down one notch, Shift and Page keys ten, no wheel
  * @param {(index: number, value: (number|null)) => void} o.onCommit
@@ -49,7 +50,7 @@ export function drawnRange(values) {
  * @param {string} [o.group] - the data-option of the reset button
  * @returns {{element: HTMLElement, fields: HTMLInputElement[], reset: HTMLButtonElement, set: Function}}
  */
-export function createRangeBoxes({ el, ends, onCommit, onReset, parse = defaultParse, onProblem = () => {}, inputType = 'number', what = '', group, stepScale = null }) {
+export function createRangeBoxes({ el, ends, onCommit, onReset, parse = defaultParse, onProblem = () => {}, inputType = 'number', what = '', group, stepScale = null, stepFrom = null }) {
     const state = { limits: ends.map(() => null), drawn: null };
     const fields = ends.map((end, i) => {
         const attrs = { class: `form-control form-control-sm az-range__field ${end.className || ''}`.trim(), data: { option: end.option },
@@ -84,7 +85,8 @@ export function createRangeBoxes({ el, ends, onCommit, onReset, parse = defaultP
             if (!scale) return;
             const typed = parse(input.value);
             const now = typed.ok && Number.isFinite(typed.value) ? typed.value : state.limits[i];
-            const at = Number.isFinite(now) ? now : end.side === 'low' ? scale.min : scale.max;
+            const rest = stepFrom ? stepFrom(i) : null;
+            const at = Number.isFinite(now) ? now : Number.isFinite(rest) ? rest : end.side === 'low' ? scale.min : scale.max;
             const next = nextNotch(scale, end.side, at, dir, count);
             if (!next) return;
             onProblem('');
