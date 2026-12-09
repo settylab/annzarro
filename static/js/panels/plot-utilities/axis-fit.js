@@ -96,7 +96,9 @@ export function fitBounds(extent, length) {
 export function fitKeys(extents, lengths) {
   const out = {};
   for (const axis of ['x', 'y']) {
-    const bounds = fitBounds(extents && extents[axis], lengths && lengths[axis]);
+    const e = extents && extents[axis];
+    // a category axis keeps Plotly's own half-category margin: numbers given as bounds are taken for two more categories
+    const bounds = e && e.category ? null : fitBounds(e, lengths && lengths[axis]);
     out[`${axis}axis.autorangeoptions.minallowed`] = bounds ? bounds[0] : null;
     out[`${axis}axis.autorangeoptions.maxallowed`] = bounds ? bounds[1] : null;
   }
@@ -201,7 +203,7 @@ export function predictedLengths(gd) {
 export function setFitBounds(layout, data) {
   const extents = fitExtents(data);
   for (const axis of ['x', 'y']) {
-    const bounds = fitBounds(extents[axis]);
+    const bounds = extents[axis] && extents[axis].category ? null : fitBounds(extents[axis]);
     if (bounds) layout[`${axis}axis`] = { ...layout[`${axis}axis`], autorangeoptions: { minallowed: bounds[0], maxallowed: bounds[1] } };
   }
 }
