@@ -394,13 +394,17 @@ def test_late_reads_left_by_earlier_crawls_count_against_the_spare_threads(world
     release = threading.Event()
     real = text_index.read_text
 
+    held = []                                              # the threads held in THIS test's world by the reads below
+
     def read(path, n):
-        if path.endswith(("liver.zarr", "heart.zarr")):
+        if os.path.realpath(path).startswith(os.path.realpath(world.data)) and path.endswith(("liver.zarr", "heart.zarr")):
+            held.append(threading.current_thread())
             release.wait(30)                 # never answers while the test runs
         return real(path, n)
     monkeypatch.setattr(text_index, "read_text", read)
-    before = {t.ident for t in threading.enumerate()}      # readers an earlier test left behind are not this test's
-    hanging = lambda: sum(1 for t in threading.enumerate() if t.name.startswith("text-index") and t.is_alive() and t.ident not in before)
+    # The threads this test holds, not every "text-index" thread alive: one that an earlier test's keeper or crawl starts after a
+    # snapshot of the thread list is no reader of this world (and thread idents are reused, so a snapshot of them cannot tell).
+    hanging = lambda: sum(1 for t in held if t.is_alive())
     try:
         states = []
         for _ in range(4):
@@ -424,13 +428,17 @@ def test_reads_cut_off_by_the_crawl_deadline_count_against_the_spare_threads_too
     release = threading.Event()
     real = text_index.read_text
 
+    held = []                                              # the threads held in THIS test's world by the reads below
+
     def read(path, n):
-        if path.endswith(("liver.zarr", "heart.zarr")):
+        if os.path.realpath(path).startswith(os.path.realpath(world.data)) and path.endswith(("liver.zarr", "heart.zarr")):
+            held.append(threading.current_thread())
             release.wait(30)
         return real(path, n)
     monkeypatch.setattr(text_index, "read_text", read)
-    before = {t.ident for t in threading.enumerate()}      # readers an earlier test left behind are not this test's
-    hanging = lambda: sum(1 for t in threading.enumerate() if t.name.startswith("text-index") and t.is_alive() and t.ident not in before)
+    # The threads this test holds, not every "text-index" thread alive: one that an earlier test's keeper or crawl starts after a
+    # snapshot of the thread list is no reader of this world (and thread idents are reused, so a snapshot of them cannot tell).
+    hanging = lambda: sum(1 for t in held if t.is_alive())
     try:
         for _ in range(4):
             assert crawl(world)["state"] == "partial"
