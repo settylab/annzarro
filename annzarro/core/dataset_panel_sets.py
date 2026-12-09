@@ -1011,11 +1011,30 @@ def _under_lock(path: str, state_dir: Optional[str], roots: Optional[List[str]],
             sweep(path)
             backend = _ZarrBackend(path, fmt)
         ok = False
+        before = _known_fingerprint(path)
         try:
             yield backend
             ok = True
         finally:
             backend.finish(ok)
+        if ok:
+            _carry_fingerprint(path, before)
+
+
+def _known_fingerprint(path: str):
+    """The full fingerprint of the dataset when it is already known (never computed here: hashing the names can take minutes)."""
+    try:
+        from . import fingerprint
+        return fingerprint.cached(path)
+    except Exception:
+        return None
+
+
+def _carry_fingerprint(path: str, before) -> None:
+    """A save moves the store's cache key but not its cells or genes: keep their digests (``fingerprint.carry_over``)."""
+    if before:
+        from . import fingerprint
+        fingerprint.carry_over(path, before)
 
 
 def lock_state(path: str, state_dir: Optional[str] = None) -> str:
