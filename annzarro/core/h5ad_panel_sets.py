@@ -15,6 +15,10 @@ handles is open):
    (an overwrite links the new object as ``.az-new-<id>``, then unlinks the old one and moves the new one onto the key);
 6. the file is closed, read back through the normal reader, and the marker is removed.
 
+On a file system that clones files (APFS, XFS with reflink, Btrfs) the whole sequence runs on a clone that nobody else can
+see, and the clone replaces the file by one rename: atomic, an interruption leaves the original untouched. Whether a
+clone is possible is found out by trying (``try_clone``), never by looking at file system names.
+
 Steps 3 and 4 only append, so an interruption up to there leaves the file exactly as readable as before. Step 5 is not
 atomic: the flush writes the link storage of one group and then the end-of-file address as separate writes, a window of
 milliseconds; a kill, power cut or full disk inside it can leave that group unreadable (never X, obs, var or another
@@ -30,6 +34,7 @@ import json
 import os
 import secrets
 import shutil
+import sys
 import time
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -37,7 +42,7 @@ import h5py
 
 from . import dataset_schema, h5ad_gate
 
-__all__ = ["lock_state", "H5Backend", "marker_path", "interrupted_write", "repair", "sweep_clones", "NOT_LOCKED_STATES"]
+__all__ = ["try_clone", "CLONE_ENABLED", "lock_state", "H5Backend", "marker_path", "interrupted_write", "repair", "sweep_clones", "NOT_LOCKED_STATES"]
 
 _NEW = ".az-new-"
 NOT_LOCKED_STATES = ("free", "undetectable")
@@ -188,6 +193,62 @@ def sweep_clones(path: str) -> int:
     return dealt
 
 
+#: The clone route can be switched off (tests of the in-place route; a deployment that wants it never).
+CLONE_ENABLED = True
+_FICLONE = 0x40049409
+
+
+def _clone_file(src: str, dst: str) -> None:
+    """Make ``dst`` a clone of ``src`` that shares every block: ``clonefile(2)`` on macOS, ``ioctl(FICLONE)`` on Linux.
+    Raises OSError on any failure (and leaves no ``dst``); a plain copy is never made."""
+    if sys.platform == "darwin":
+        import ctypes
+        libc = ctypes.CDLL(None, use_errno=True)
+        libc.clonefile.argtypes = [ctypes.c_char_p, ctypes.c_char_p, ctypes.c_uint32]
+        if libc.clonefile(os.fsencode(src), os.fsencode(dst), 0) != 0:
+            code = ctypes.get_errno()
+            raise OSError(code, os.strerror(code))
+        return
+    if sys.platform.startswith("linux"):
+        import fcntl
+        source = os.open(src, os.O_RDONLY)
+        try:
+            target = os.open(dst, os.O_WRONLY | os.O_CREAT | os.O_EXCL, os.fstat(source).st_mode & 0o7777)
+            try:
+                fcntl.ioctl(target, _FICLONE, source)
+            except BaseException:
+                os.close(target)
+                target = None
+                with contextlib.suppress(OSError):
+                    os.remove(dst)
+                raise
+            finally:
+                if target is not None:
+                    os.close(target)
+        finally:
+            os.close(source)
+        return
+    raise OSError(errno.ENOTSUP, "no clone call on this platform")
+
+
+def try_clone(path: str) -> Optional[str]:
+    """Clone the file at ``path`` to ``<dir>/.<name>.az-new-<id>.h5ad`` and return the clone's path, or None when it cannot
+    be done (any error: not supported, another device, no permission on the directory...). The attempt is the
+    detection; nothing is left behind on failure."""
+    if not CLONE_ENABLED:
+        return None
+    real = os.path.realpath(path)
+    directory, base = os.path.split(real)
+    clone = os.path.join(directory, f".{base}{_NEW}{secrets.token_hex(4)}.h5ad")      # readable by the normal reader
+    try:
+        _clone_file(real, clone)
+    except OSError:
+        with contextlib.suppress(OSError):
+            os.remove(clone)
+        return None
+    return clone
+
+
 # ---- building objects ----------------------------------------------------------------------------------
 
 def _anon_text(f, text: str, attrs: Optional[Dict[str, str]] = None):
@@ -236,6 +297,7 @@ class H5Backend:
     def __init__(self, path: str, lock: str, state_dir: Optional[str] = None, work_path: Optional[str] = None):
         self.path = str(path)
         self.work = str(work_path or path)          # the file the objects are written into (a clone, on the clone route)
+        self.cloned = False                         # True once the clone route was taken: ``work`` is the clone
         self.lock = lock                            # "free" or "undetectable" (the caller confirmed)
         self.state_dir = state_dir
         self.file = None
@@ -248,6 +310,10 @@ class H5Backend:
         if self.file is not None:
             return self.file
         from . import dataset_panel_sets as ps
+        if self.work == self.path:
+            clone = try_clone(self.path)
+            if clone:
+                self.work, self.cloned = clone, True
         locking = True if self.lock == "free" else "best-effort"
         try:
             try:
@@ -255,6 +321,7 @@ class H5Backend:
             except TypeError:                         # h5py older than 3.5: HDF5's default (locking on) applies
                 self.file = h5py.File(self.work, "r+")
         except OSError as exc:
+            self._drop_clone()
             if "lock" in str(exc).lower() and self.lock == "free":
                 raise ps._refuse("in_use") from exc
             raise ps._refuse("write_failed", why=str(exc)) from exc
@@ -285,7 +352,15 @@ class H5Backend:
 
     # -- the marker -------------------------------------------------------------------------------------
 
+    def _drop_clone(self) -> None:
+        if self.cloned:
+            with contextlib.suppress(OSError):
+                os.remove(self.work)
+            self.work, self.cloned = self.path, False
+
     def _intend(self, parts: Tuple[str, ...]) -> None:
+        if self.cloned:
+            return                                   # the original is not touched until the swap: nothing to record
         _write_marker(self.path, self.state_dir, "/".join(parts) if parts else "/")
         self.marked = True
 
@@ -365,8 +440,9 @@ class H5Backend:
     # -- the end ------------------------------------------------------------------------------------------
 
     def finish(self, ok: bool = True) -> None:
-        """Close the file, and, when the operation succeeded, read the result back and drop the marker.
-        After a failure the marker stays when a link step began (the server then checks the file), else it goes."""
+        """Close the file, and, when the operation succeeded, read the result back and drop the marker (in place) or swap
+        the clone in (clone route). After a failure the marker stays when a link step began in place (the server then
+        checks the file), else it goes; a clone is deleted."""
         from . import dataset_panel_sets as ps
         f, self.file = self.file, None
         if f is not None:
@@ -375,7 +451,9 @@ class H5Backend:
             finally:
                 f.close()
         if not ok:
-            if not self.linked:
+            if self.cloned:
+                self._drop_clone()
+            elif not self.linked:
                 _drop_marker(self.path, self.state_dir)
             return
         try:
@@ -383,9 +461,33 @@ class H5Backend:
             if listing.get("unreadable"):
                 raise OSError("the panel sets cannot be read back")
         except Exception as exc:
+            self._drop_clone()
             raise ps._refuse("write_failed", why=f"the file could not be read back after the save ({exc})") from exc
+        if self.cloned:
+            clone = self.work
+            try:
+                os.replace(clone, os.path.realpath(self.path))
+            except OSError as exc:
+                self._drop_clone()
+                raise ps._refuse("write_failed", why=exc.strerror or str(exc)) from exc
+            self.work, self.cloned = self.path, False
+            _fsync_dir(os.path.dirname(os.path.realpath(self.path)))
+            return
         if self.marked:
             _drop_marker(self.path, self.state_dir)
+
+
+def _fsync_dir(directory: str) -> None:
+    try:
+        fd = os.open(directory, os.O_RDONLY)
+    except OSError:
+        return
+    try:
+        os.fsync(fd)
+    except OSError:
+        pass
+    finally:
+        os.close(fd)
 
 
 def _walk(f, parts: Tuple[str, ...]):

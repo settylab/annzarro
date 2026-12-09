@@ -24,6 +24,13 @@ class Crash(BaseException):
     """Stands for a process that dies: not an Exception, so the writer's own clean-up does not run."""
 
 
+@pytest.fixture(autouse=True)
+def in_place_route(monkeypatch):
+    """These tests are about the in-place route; on a file system that clones, the clone route would be taken otherwise
+    (test_dataset_panel_sets_h5ad_clone.py covers that one)."""
+    monkeypatch.setattr(hp, "CLONE_ENABLED", False)
+
+
 @pytest.fixture
 def path(tmp_path):
     return make_store("h5ad", tmp_path, {"A": sample_set("A")}, default="A")
