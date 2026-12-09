@@ -801,7 +801,7 @@ export function refreshScaleBar(gd, settings) {
 export function syncBounds(gd, settings) { const keys = pendingBounds(gd, settings); if (keys) drawKeys(gd, keys); }
 
 /** The one place the fit relayouts the graph. */
-function drawKeys(gd, keys) {
+export function drawKeys(gd, keys) {
   return typeof Plotly === 'undefined' ? Promise.resolve() : Promise.resolve(Plotly.relayout(gd, keys)).catch(() => {});
 }
 
@@ -835,8 +835,7 @@ export function attachViewportTracking(plotContainer, settings) {
       refreshScaleBar(plotContainer, settings);
     }
     // The plot was resized (its pane opened, closed or moved): Plotly widens one
-    // axis of a zoom to keep the aspect, and never narrows it back
-    // (a fit that sets the ranges itself, listeners.js fitPlot, has kept the zoom: it goes on to the view tracking below)
+    // axis of a zoom to keep the aspect, and never narrows it back (a fit that sets both ranges itself has kept the zoom: resize-zoom.js)
     if ((eventData.autosize !== undefined || eventData.width !== undefined || eventData.height !== undefined) && !(eventData['xaxis.range'] && eventData['yaxis.range'])) {
       const kept = rangesForSize(plotContainer.__azZoom, plotContainer._fullLayout);
       if (kept) Plotly.relayout(plotContainer, kept).catch(() => {});

@@ -5,7 +5,7 @@
  * the second relayout after all.
  */
 import { predictedLengths, resizeBounds } from './axis-fit.js';
-import { rangesForSize } from './plot-make-helper.js';
+import { rangesForSize, drawKeys } from './plot-make-helper.js';
 
 const BEFORE = new WeakMap();   // graph -> the zoom it had when the fit was asked for, until keepZoom has checked it
 
@@ -36,5 +36,5 @@ export function keepZoom(gd) {
     const fl = gd._fullLayout;
     const kept = rangesForSize(zoom, fl);
     const off = kept && ['x', 'y'].some((a, i) => Math.abs(kept[`${a}axis.range`][0] - fl[`${a}axis`].range[0]) > Math.abs(zoom.perPixel[i]) / 100);
-    if (off) Promise.resolve(Plotly.relayout(gd, kept)).catch(() => {});
+    if (off) drawKeys(gd, kept);
 }
