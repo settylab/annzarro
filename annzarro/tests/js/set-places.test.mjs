@@ -118,3 +118,51 @@ test('card texts name the place where an action stores or removes something', ()
     assert.equal(d.copyLabel, 'Copy to this computer');
     assert.equal(d.deleteServer, 'Delete from this computer.');
 });
+
+// ---- the card slots (utils/panelset-load.js slotsFor) ---------------------------------------------------------------
+
+const { slotsFor, CARD_KINDS } = await import('../../../static/js/utils/panelset-load.js');
+
+test('every card kind has the same five slots, in the same order', () => {
+    const texts = P.cardTexts(P.placeTexts(MODES.login));
+    for (const kind of CARD_KINDS) {
+        const slots = slotsFor(kind, texts);
+        assert.deepEqual(slots.map(s => s.slot), [1, 2, 3, 4, 5], kind);
+        assert.equal(slots[0].action, 'load', kind);
+        assert.equal(slots[2].action, 'add', kind);
+        assert.equal(slots[2].icon, 'fa-folder-plus', kind);
+    }
+});
+
+test('slot 2 is the pin, except on a set in the dataset, where Copy takes its place', () => {
+    const login = P.cardTexts(P.placeTexts(MODES.login)), desktop = P.cardTexts(P.placeTexts(MODES.desktop));
+    for (const kind of ['server', 'browser', 'upload']) {
+        const s = slotsFor(kind, login)[1];
+        assert.deepEqual([s.action, s.icon], ['current', 'fa-thumbtack'], kind);
+    }
+    const copy = slotsFor('dataset', login)[1];
+    assert.deepEqual([copy.action, copy.icon, copy.label], ['copy', 'fa-copy', 'Copy to this server']);
+    assert.equal(copy.tooltip, 'Copy to this server: save a copy here, where all users of this site can load it. The set in the dataset stays.');
+    assert.equal(slotsFor('dataset', desktop)[1].label, 'Copy to this computer');
+});
+
+test('slot 4 is Download, and Save on an uploaded set that is not stored anywhere yet', () => {
+    const t = P.cardTexts(P.placeTexts(MODES.login));
+    for (const kind of ['server', 'dataset', 'browser']) {
+        const s = slotsFor(kind, t)[3];
+        assert.deepEqual([s.action, s.icon, s.tooltip], ['download', 'fa-download', 'Download: a personal copy as a file.'], kind);
+    }
+    const save = slotsFor('upload', t)[3];
+    assert.deepEqual([save.action, save.icon], ['save', 'fa-floppy-disk']);
+    assert.equal(save.tooltip, 'Save on this server: keep it here, where all users of this site can load it.');
+});
+
+test('slot 5 removes the set from its place, with a tooltip naming the place; an uploaded set has none', () => {
+    const login = P.cardTexts(P.placeTexts(MODES.login)), desktop = P.cardTexts(P.placeTexts(MODES.desktop));
+    const by = (kind, t = login) => slotsFor(kind, t)[4];
+    assert.deepEqual([by('server').action, by('server').tooltip], ['delete', 'Delete from this server, for all users of this site.']);
+    assert.equal(by('server', desktop).tooltip, 'Delete from this computer.');
+    assert.deepEqual([by('dataset').action, by('dataset').tooltip], ['delete', 'Delete from the dataset file, for everyone who opens it.']);
+    assert.deepEqual([by('browser').action, by('browser').tooltip], ['forget', 'Forget: remove it from this browser.']);
+    assert.deepEqual([by('upload').action, by('upload').icon], [null, null]);
+});
