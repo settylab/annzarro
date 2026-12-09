@@ -13,6 +13,7 @@
     <link rel="icon" href="{{ static_url('favicon.ico') }}" type="image/x-icon">
     <link rel="shortcut icon" href="{{ static_url('favicon.ico') }}" type="image/x-icon">
     <link rel="icon" type="image/png" href="{{ static_url('favicon.png') }}">
+    <link rel="apple-touch-icon" href="{{ static_url('apple-touch-icon.png') }}">
     
     <!-- Theme (System, Light or Dark) before anything paints: sets <html data-theme>; see static/js/theme-init.js -->
     <script src="{{ static_url('js/theme-init.js') }}"></script>
@@ -310,7 +311,7 @@
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
                 <div class="modal-body">{% include "_about_site.html" %}
-                    <p class="about-version"><strong id="about-name">AnnZarro</strong> <span id="about-version" class="about-muted"></span></p>
+                    <div class="about-head">{% include "_about_mark.html" %}<p class="about-version"><strong id="about-name">AnnZarro</strong> <span id="about-version" class="about-muted"></span></p></div>
                     <p class="about-site" id="about-site" hidden></p>{% include "_about_credit.html" %}
                     <p id="about-desktop-privacy" class="about-privacy" hidden><strong>Privacy.</strong> This desktop app keeps everything on your computer and has no analytics or accounts. It contacts github.com for the newest release at launch and then daily (GitHub sees your IP address; turn this off under &ldquo;Check for Updates Automatically&rdquo;). The Gene Set panel sends gene lists and your IP address to the service you choose, only after you agree. A dataset opened from a web address is read from that address. <a href="https://annzarro.readthedocs.io/en/latest/deployment/public-site.html#desktop-privacy" target="_blank" rel="noopener noreferrer">Details</a></p>
                 </div>

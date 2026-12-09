@@ -196,7 +196,7 @@ Build and run the Electron desktop app. Works only from a source checkout with N
 |---|---|
 | `desktop run [--icon PNG]` | Run the app in development mode. |
 | `desktop build [--platform windows\|win\|mac\|macos\|linux\|all] [--rebuild] [--no-build-server] [--icon PNG]` | Freeze the server with PyInstaller, then build installers into `annzarro/desktop/electron/dist/` (default: current platform). `--no-build-server` reuses the frozen server in `annzarro/desktop/electron/server/`. |
-| `desktop icons --icon PNG [--desktop-icons] [--web-icons] [--all]` | Generate app icons and web favicons from one high-resolution PNG (needs Pillow). |
+| `desktop icons --icon PNG [--desktop-icons] [--web-icons] [--all]` | Generate app icons and web favicons from one high-resolution PNG, using the `icon-<size>.png` files beside it for the exact sizes (needs Pillow). |
 
 ## `annzarro export`
 

@@ -72,6 +72,7 @@ PACKAGES = find_packages(include=["annzarro", "annzarro.*"],
 STATIC_FILES = [
     "favicon.ico",
     "favicon.png",
+    "apple-touch-icon.png",
     "img/*.png",
     "img/*.svg",
     "img/brand/*.svg",

@@ -3,11 +3,20 @@ Icon Generator Module for AnnZarro
 
 This module provides functionality to generate icons for the AnnZarro desktop 
 application and web server using PIL (Pillow).
+
+The artwork is the logo asset pack kept in ``icon-src/`` beside this file. One image
+downsampled to every size blurs the small ones, so the generator prefers per-size
+sources: next to the source icon, ``icon-<size>.png`` (transparent) and
+``icon-opaque-<size>.png`` (crack filled, used for the macOS .icns and the Windows .ico)
+are used for exactly that size when present, and everything else is resized.
 """
 
 import os
 import sys
 import logging
+import re
+import struct
+import io
 from pathlib import Path
 from typing import List, Tuple, Optional, Union
 
@@ -34,15 +43,44 @@ class IconGenerator:
             raise FileNotFoundError(f"Source icon not found: {self.source_path}")
         
         self.source_image = Image.open(self.source_path)
-        
+        self._sizes = self._find_sources("icon")
+        self._opaque_sizes = self._find_sources("icon-opaque")
+
+    def _find_sources(self, prefix: str) -> dict:
+        """Per-size sources beside the source icon: ``<prefix>-<size>.png``."""
+        found = {}
+        for path in self.source_path.parent.glob(f"{prefix}-*.png"):
+            m = re.fullmatch(rf"{re.escape(prefix)}-(\d+)\.png", path.name)
+            if m:
+                found[int(m.group(1))] = path
+        return found
+
+    def _render(self, size: int, opaque: bool = False) -> "Image.Image":
+        """The icon at ``size``: its own source file when there is one, else the resized source."""
+        tables = (self._opaque_sizes, self._sizes) if opaque else (self._sizes,)
+        for table in tables:
+            if size in table:
+                img = Image.open(table[size]).convert("RGBA")
+                if img.size != (size, size):
+                    img = img.resize((size, size), Image.LANCZOS)
+                return img
+        # no file for this size: shrink the next larger per-size source (22 px from the 24 px form)
+        larger = [n for n in self._sizes if n > size]
+        if larger:
+            nearest = min(larger)
+            return self._render(nearest, opaque).resize((size, size), Image.LANCZOS)
+        return self.source_image.convert("RGBA").resize((size, size), Image.LANCZOS)
+
     def generate_favicon_ico(self, output_path: Union[str, Path], 
-                           sizes: List[int] = [16, 32, 48, 64, 128, 256]) -> Path:
+                           sizes: List[int] = [16, 24, 32, 48, 64, 128, 256],
+                           opaque: bool = False) -> Path:
         """
         Generate a Windows .ico file with multiple sizes.
         
         Args:
             output_path: Path to save the .ico file
             sizes: List of icon sizes to include
+            opaque: Use the crack-filled sources (the app icon); the web favicon keeps the crack transparent
             
         Returns:
             Path to the generated .ico file
@@ -51,23 +89,27 @@ class IconGenerator:
         images = []
         
         for size in sizes:
-            # Resize the image with antialiasing
-            img = self.source_image.resize((size, size), Image.LANCZOS)
-            images.append(img)
+            images.append(self._render(size, opaque=opaque))
         
         # Ensure output directory exists
         output_path.parent.mkdir(parents=True, exist_ok=True)
         
-        # Save as ICO file. Pillow writes only the sizes no larger than the
-        # image it is called on, so save from the largest one; saving from
-        # the 16x16 one produced a 16x16-only icon, which electron-builder
-        # rejects for Windows (it needs 256x256).
-        largest = max(images, key=lambda img: img.width)
-        largest.save(
-            output_path,
-            format='ICO',
-            sizes=[(img.width, img.height) for img in images]
-        )
+        # Pillow's ICO writer resizes one image to every size, which would throw away the
+        # per-size artwork, so the file is assembled here: a PNG per entry. electron-builder
+        # needs a 256x256 entry for Windows.
+        entries = []
+        for img in images:
+            buf = io.BytesIO()
+            img.save(buf, format="PNG")
+            entries.append((img.width, img.height, buf.getvalue()))
+        header = struct.pack("<HHH", 0, 1, len(entries))
+        offset = 6 + 16 * len(entries)
+        directory, payload = b"", b""
+        for w, h, data in entries:
+            directory += struct.pack("<BBBBHHII", w % 256, h % 256, 0, 0, 1, 32, len(data), offset)
+            offset += len(data)
+            payload += data
+        output_path.write_bytes(header + directory + payload)
         
         logger.info(f"Generated Windows icon: {output_path}")
         return output_path
@@ -111,8 +153,7 @@ class IconGenerator:
                     f"Image will be upscaled, which may result in quality loss."
                 )
             
-            img = self.source_image.resize((size, size), Image.LANCZOS)
-            img.save(iconset_dir / filename)
+            self._render(size, opaque=True).save(iconset_dir / filename)
             
         # Use iconutil to convert the iconset to icns (macOS only)
         if sys.platform == 'darwin':
@@ -155,8 +196,7 @@ class IconGenerator:
             output_path = output_dir / f"{size}x{size}.png"
             
             # Resize the image with antialiasing
-            img = self.source_image.resize((size, size), Image.LANCZOS)
-            img.save(output_path)
+            self._render(size).save(output_path)
             
             output_paths.append(output_path)
             
@@ -178,8 +218,7 @@ class IconGenerator:
         output_path.parent.mkdir(parents=True, exist_ok=True)
         
         # Resize the image with antialiasing
-        img = self.source_image.resize((size, size), Image.LANCZOS)
-        img.save(output_path)
+        self._render(size).save(output_path)
         
         logger.info(f"Generated PNG favicon: {output_path}")
         return output_path
@@ -201,7 +240,7 @@ class IconGenerator:
         output_dir.mkdir(parents=True, exist_ok=True)
         
         # Generate Windows .ico
-        ico_path = self.generate_favicon_ico(output_dir / "icon.ico")
+        ico_path = self.generate_favicon_ico(output_dir / "icon.ico", opaque=True)
         
         # Generate macOS .icns
         icns_path = self.generate_macos_icns(output_dir / "icon.icns")
@@ -210,7 +249,7 @@ class IconGenerator:
         linux_paths = self.generate_linux_icons(output_dir)
         
         # Generate main PNG for use in Electron
-        self.source_image.save(output_dir / "icon.png")
+        self._render(512).save(output_dir / "icon.png")
         
         return ico_path, icns_path, linux_paths
     
@@ -294,7 +333,7 @@ if __name__ == "__main__":
     import argparse
     
     parser = argparse.ArgumentParser(description="Generate icons for AnnZarro")
-    parser.add_argument("source", help="Path to source icon (high-resolution PNG)")
+    parser.add_argument("source", help="Path to source icon (high-resolution PNG; icon-<size>.png and icon-opaque-<size>.png beside it give the exact sizes)")
     parser.add_argument("--desktop", action="store_true", help="Generate desktop application icons")
     parser.add_argument("--web", action="store_true", help="Generate web server favicons")
     parser.add_argument("--all", action="store_true", help="Generate all icons")
