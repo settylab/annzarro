@@ -52,19 +52,17 @@ const LayoutManager = (function() {
 
     /**
      * Fit the plots to the boxes the change has just given them, at once and once, instead of at their resize observer's turn
-     * (the plot showed its old picture, too tall or too wide for the new box, until then). In a view transition every plot is
-     * fitted here: its new picture is taken when the change ends. Otherwise only a plot whose box got smaller: one that grew is
-     * clipped to its old size while the layout motion eases and is fitted when it ends, and a fit in the middle of the motion
-     * would take the frames the motion needs.
+     * (the plot showed its old picture, too tall or too wide for the new box, until then). A plot whose box is the size it was
+     * drawn at is left alone. This holds for a plot that grew as well as one that got smaller, with a view transition or the
+     * layout motion: the motion moves the panels by transforms, so the boxes are final at once.
      */
     function fitPlots() {
-        const all = LayoutMotion.isHeld();
-        const smaller = (gd) => {
+        const changed = (gd) => {
             const full = gd._fullLayout;
             const style = window.getComputedStyle(gd);
-            return !full || parseFloat(style.width) < full.width - 1 || parseFloat(style.height) < full.height - 1;
+            return !full || Math.abs(parseFloat(style.width) - full.width) > 1 || Math.abs(parseFloat(style.height) - full.height) > 1;
         };
-        _fits = [...document.querySelectorAll('.js-plotly-plot')].filter(gd => all || smaller(gd)).map(fitPlot);
+        _fits = [...document.querySelectorAll('.js-plotly-plot')].filter(changed).map(fitPlot);
     }
 
     /** The hierarchy's chooser node that has no element yet: the one an operation just made. */
