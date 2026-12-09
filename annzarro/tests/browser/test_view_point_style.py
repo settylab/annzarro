@@ -131,11 +131,11 @@ def page(server):
             browser.close()
 
 
-def _auto(page, n):
-    """The automatic style for n points in the graph's plot area."""
-    return page.evaluate("""async (n) => (await import('/static/js/utils/point-style.js'))
+def _auto(page, n, size=None):
+    """The automatic style for n points in the graph's plot area (`size`: one the user set, which the opacity follows)."""
+    return page.evaluate("""async ([n, size]) => (await import('/static/js/utils/point-style.js'))
         .autoPointStyle(n, (await import('/static/js/panels/plot-utilities/plot-make.js')).pointStyleBase(), false,
-          (await import('/static/js/utils/view-point-style.js')).plotArea(%s))""" % GRAPH, n)
+          (await import('/static/js/utils/view-point-style.js')).plotArea(%s), size ?? undefined)""" % GRAPH, [n, size])
 
 
 ZOOM = """async (frac) => {
@@ -185,7 +185,9 @@ def test_automatic_style_follows_the_view(server, page, colour, controls):
     _wait(page, lambda s: s["size"] in ("3", "3.14"))
     set_size = page.evaluate(STATE)["size"]
     page.evaluate(f"async () => Plotly.relayout({GRAPH}, {{'xaxis.autorange': true, 'yaxis.autorange': true}})")
-    s = _wait(page, lambda s: float(s["opacity"]) == full["opacity"])
+    # the opacity follows the size set (the overdraw rule reads the size drawn)
+    want = _auto(page, 5_000_000, float(set_size))["opacity"]
+    s = _wait(page, lambda s: float(s["opacity"]) == want)
     time.sleep(0.5)
     s = page.evaluate(STATE)
     assert s["size"] == set_size, s

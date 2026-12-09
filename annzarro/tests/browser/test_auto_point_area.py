@@ -33,9 +33,10 @@ from annzarro.tests.browser.test_memory_guard import STORE, _serve  # noqa: E402
 
 PID = "cell-plot-A"
 GRAPH = f'document.querySelector(\'.tile[data-tile-id="{PID}"] .js-plotly-plot\')'
-# AUTO_CURVE's size and opacity constants, and steep ones in their place
+# AUTO_CURVE's size constants, and steep ones in their place; and the opacity rule's level (the line of point-style.js that reads it), a small one in its place, so
+# the 200-cell fixture has an overdraw its opacity follows
 STEEP = (("nHalf: 6000, exponent: 0.3", "nHalf: 10, exponent: 0.5"),
-         ("nHalf: 9000, exponent: 0.18", "nHalf: 10, exponent: 0.3"))
+         ("level: base.level > 0 ? base.level : AUTO_OPACITY_LEVEL", "level: 0.0008"))
 
 
 @pytest.fixture(scope="module")
@@ -115,9 +116,11 @@ STATE = """async () => {
   return { area, n: pts.reduce((s, t) => s + t.x.length, 0),
            sizes: [...new Set(pts.map(t => t.marker.size))],
            opacities: [...new Set(pts.map(t => t.marker.opacity))],
-           want: autoPointStyle(pts.reduce((s, t) => s + t.x.length, 0), pointStyleBase(), false, area),
+           // a size the user set is read by the automatic opacity
+           want: autoPointStyle(pts.reduce((s, t) => s + t.x.length, 0), pointStyleBase(), false, area,
+                                window.PanelManager.getPanel('%s').getConfig().autoPointSize ? undefined : window.PanelManager.getPanel('%s').getConfig().pointSize),
            spy: window.__azSpy ? { ...window.__azSpy } : null };
-}""" % GRAPH
+}""" % (GRAPH, PID, PID)
 
 
 def _state(page):

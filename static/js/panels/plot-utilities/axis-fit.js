@@ -5,6 +5,7 @@
  * The margin is 5% of the span, or the radius of the largest marker a normal plot can draw (the Size slider's maximum) in px when that is more,
  * which only a plot area under 220 px makes it: then the bounds depend on the axis length, and go into the relayout of the resize.
  */
+import { registerAxisFit } from '../../utils/covered-area.js';
 import { POINT_SIZE_RANGE } from '../../utils/slider-scales.js';
 
 /**
@@ -297,3 +298,6 @@ export function resizeBounds(gd) {
   const extents = extentsOf(gd);
   return extents && lengths && !(gd.__azSettings && gd.__azSettings.z) ? undrawn(gd, fitKeys(extents, lengths)) : {};
 }
+
+// the automatic point size and opacity read the extents and the margin (utils/covered-area.js)
+registerAxisFit({ extentsOf, fitMargin });

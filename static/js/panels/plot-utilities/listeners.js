@@ -6,7 +6,7 @@ import { isAggregate, isGroupingSetting, groupingEntry, GROUPING_ENTRY, clearSet
 import { updateColorSliderUI, setupAxisSelector, sayPair, takeSubKey, showDropdownLoading, defaultAxisType, focusedOptionLabel,
     colorSliderValue, sliderScale, showColorBound, showPointStyle, showScalePreview, colorBoundText, showCenterButton } from './panel-ui-update.js';
 import { applyAutoPointStyle } from '../../utils/point-style.js';
-import { autoPointCount, plotArea } from '../../utils/view-point-style.js';
+import { autoPointCount, followManualSize, plotArea } from '../../utils/view-point-style.js';
 import { updateTableEntities, applyLogColor, loadHoverColumns, applyHoverInfo, pointStyleBase, hoverPickFits, showHoverChoice } from './plot-make.js';
 import { hoverInfoFromSelection, hoverOffFromSelection, pickerValue, NO_HOVER } from './hover-columns.js';
 import { updatePlotElements, plotUpdateHooks, highlightFocusedEntity, removeHighlight, restyleMarkers } from './plot-update.js';
@@ -293,7 +293,7 @@ export function setupPlotControlListeners(
       });
       $slider.on('input', (e) => {
         settings[key] = snap(valueAt(scale, e.target.value), roundSig);
-        settings[autoKey] = false;
+        settings[autoKey] = false; if (key === 'pointSize') followManualSize(plotContainer, settings, keepsOwnMarker);
         showPointStyle(id, settings);
         redrawStyling();
       });
@@ -302,7 +302,7 @@ export function setupPlotControlListeners(
         const v = parseFloat(e.target.value);
         if (!valid(v)) { $input.val(settings[key]); return; }
         settings[key] = snap(v, (x) => x);
-        settings[autoKey] = false;
+        settings[autoKey] = false; if (key === 'pointSize') followManualSize(plotContainer, settings, keepsOwnMarker);
         showPointStyle(id, settings);
         redrawStyling();
       });

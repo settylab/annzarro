@@ -5,7 +5,7 @@ import { trackHover } from '../../utils/hover-copy.js';
 import { recordCameraOnRelease } from '../../utils/scene-camera.js';
 import { roundedRange, roundCamera } from '../../utils/view-rounding.js';
 import { greyMarker, styleArea } from '../../utils/point-style.js';
-import { plotArea } from '../../utils/view-point-style.js';
+import { plotArea, startFollowing } from '../../utils/view-point-style.js';
 import { scaleBar, replaceScaleBar, SCALE_BAR } from './plot-options.js';
 import { categoricalColours } from '../../utils/categorical-colours.js';
 import { proxyMarkerSize } from '../../utils/legend-options.js';
@@ -893,7 +893,7 @@ export function attachViewportTracking(plotContainer, settings) {
   // the graph drawn: its plot area is known now (the legend's width with
   // it), and a redraw that keeps a zoomed view was drawn with the style for
   // every point. Restyles the markers only if a value changes.
-  followView();
+  startFollowing(plotContainer, settings, followView);     // and a 3D scene the browser cannot blend by depth gets opacity 1
 }
 
 /**
