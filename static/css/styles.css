@@ -332,6 +332,10 @@ body {
 .about-dialog .modal-body { font-size: 0.9rem; }
 .about-dialog p { margin-bottom: 0.65rem; }
 .about-version { font-size: 1.15rem; margin-bottom: 0.25rem !important; }
+/* The mark beside the version; its crack is transparent, so the dialog shows through on either theme. */
+.about-head { display: flex; align-items: center; gap: 0.85rem; margin-bottom: 0.65rem; }
+.about-head .about-version { margin-bottom: 0 !important; }
+.about-mark { flex: 0 0 auto; width: 3.5rem; height: 3.5rem; display: block; }
 .about-muted { color: var(--az-muted); }
 .about-links { display: flex; flex-wrap: wrap; gap: 0.35rem 1.1rem; }
 .about-dialog hr { margin: 0.9rem 0; color: var(--az-border); }
