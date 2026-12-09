@@ -20,7 +20,7 @@ import {
 } from './plot-aesthetics-menu.js';
 import * as $ from '../../utils/jquery-helpers.js';
 import { aspectUpdate, autorangeValue, keepsOwnMarker, refreshScaleBar } from './plot-make-helper.js';
-import { resizeBounds } from './axis-fit.js';
+import { resizeKeys, keepZoom } from './resize-zoom.js';
 import { colorBoundFromData, colorBoundToData } from '../../utils/array-stats.js';
 import { boundHelpers, bindColorBoxArrows } from './color-box-arrows.js';
 import { bindPointBoxArrows } from './point-box-arrows.js';
@@ -134,7 +134,7 @@ export function fitPlot(plotContainer) {
     preFit(plotContainer);
     // The automatic point style for the area it was fitted to follows at once. preFit cannot always know that area: Plotly
     // narrows the margins when the old ones no longer fit. The axes' bounds for the area it gives (the marker term of the fit, only in a small plot) go in the same call
-    return Promise.resolve(Plotly.relayout(plotContainer, { autosize: true, ...resizeBounds(plotContainer) })).then(() => {
+    return Promise.resolve(Plotly.relayout(plotContainer, { autosize: true, ...resizeKeys(plotContainer) })).then(() => { keepZoom(plotContainer);
         const follow = plotContainer.__azFollowView;
         if (follow && typeof follow.flush === 'function' && follow.pending()) { follow.flush(); }
         return true;
