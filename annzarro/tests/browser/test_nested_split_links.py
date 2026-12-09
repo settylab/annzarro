@@ -177,13 +177,24 @@ def _split(page, tile_id, direction, panel_type):
 # transition names are on the panels): raw mouse steps wait for it to end, on that real condition
 TRANSITION_OVER = "() => !document.querySelector('[style*=\"view-transition-name\"]')"
 
+def _grip(handle):
+    """Where to take a handle: the middle of the part of it that shows. A tall split's handle runs past the scrolled panel area,
+    and its own middle can lie under the header, where a press lands on the header instead."""
+    return handle.evaluate("""(h) => {
+        const r = h.getBoundingClientRect();
+        const v = document.querySelector('.tile-container').getBoundingClientRect();
+        const x0 = Math.max(r.left, v.left), x1 = Math.min(r.right, v.right);
+        const y0 = Math.max(r.top, v.top), y1 = Math.min(r.bottom, v.bottom);
+        return [(x0 + x1) / 2, (y0 + y1) / 2];
+    }""")
+
+
 def _drag(page, tile_id, dx, dy):
     """Drag the handle of the split that directly holds this tile."""
     handle = page.locator(f".split-pane:has(> .tile[data-tile-id='{tile_id}']) ~ .split-handle, "
                           f".split-handle:has(~ .split-pane > .tile[data-tile-id='{tile_id}'])").first
     page.wait_for_function(TRANSITION_OVER)
-    box = handle.bounding_box()
-    x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+    x, y = _grip(handle)
     page.mouse.move(x, y)
     page.mouse.down()
     page.mouse.move(x + dx, y + dy, steps=5)
@@ -193,8 +204,7 @@ def _drag(page, tile_id, dx, dy):
 def _drag_row(page, dy):
     """Drag the first row's height handle (under its .panel-wrapper)."""
     page.wait_for_function(TRANSITION_OVER)
-    box = page.locator(".tile-container > .split-handle[data-panel-handle='true']").first.bounding_box()
-    x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+    x, y = _grip(page.locator(".tile-container > .split-handle[data-panel-handle='true']").first)
     page.mouse.move(x, y)
     page.mouse.down()
     page.mouse.move(x, y + dy, steps=5)
