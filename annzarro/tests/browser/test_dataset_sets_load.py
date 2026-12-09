@@ -130,8 +130,8 @@ def test_the_section_lists_the_sets_default_first_with_the_card_buttons(server, 
     _open(page, server)
     section = _dialog(page)
     heading = page.locator("#place-dataset .place-title")        # the dialog's place heading (the welcome list draws its own)
-    assert heading.inner_text().startswith("In this dataset")
-    assert "atlas.zarr" in heading.inner_text()
+    assert heading.text_content().strip().startswith("In this dataset")     # text_content: CSS sets the heading in capitals
+    assert "atlas.zarr" in heading.text_content()
     titles = section.locator(".dataset-set-card .session-card-title").all_inner_texts()
     assert titles[0].startswith("Overview") and "Default" in titles[0]
     assert sum("Default" in t for t in titles) == 1

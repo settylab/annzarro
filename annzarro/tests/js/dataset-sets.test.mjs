@@ -353,9 +353,8 @@ test('where locking cannot be detected the step says so and the button is "Save 
 });
 
 test('the notices after a save and the style-only line', () => {
-    assert.equal(S.savedNotice('Overview', 'pbmc.zarr', false), 'Saved "Overview" in pbmc.zarr.');
-    assert.equal(S.savedNotice('Overview', 'pbmc.zarr', true), 'Saved "Overview" in pbmc.zarr. It is offered when the dataset opens.');
-    assert.equal(S.STYLE_ONLY_NOTE, 'A style alone is not tied to a dataset. Use Save.');
+    assert.equal(S.savedNotice('Overview', 'pbmc.zarr', false), 'Saved "Overview" in pbmc.zarr. Everyone who opens the dataset sees it.');
+    assert.equal(S.savedNotice('Overview', 'pbmc.zarr', true), 'Saved "Overview" in pbmc.zarr. Everyone who opens the dataset sees it. It is offered when the dataset opens.');
 });
 
 test('a getter of the storage is asked at each use', () => {

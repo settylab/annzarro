@@ -60,13 +60,15 @@ def test_download_in_the_save_dialog_writes_a_file_that_uploads_to_the_same_view
         page.on("request", lambda r: saves.append(r.url) if "/sessions/save" in r.url and r.method == "POST" else None)
 
         page.click("#btn-save-session")
-        page.locator("#btn-download-session").wait_for(state="visible", timeout=30000)
+        page.locator("#save-dest-file").wait_for(state="visible", timeout=30000)
+        page.check("#save-dest-file")           # Save to > A file on this computer: the primary button is Download file
+        assert page.inner_text("#btn-confirm-session") == "Download file"
         # a name is required, as for Save
-        page.click("#btn-download-session")
+        page.click("#btn-confirm-session")
         assert page.locator("#session-name").evaluate("e => e.validationMessage") == "Enter a panel set name"
         page.fill("#session-name", "Off Server")
         with page.expect_download() as info:
-            page.click("#btn-download-session")
+            page.click("#btn-confirm-session")
         download = info.value
         assert download.suggested_filename == "Off_Server.json"
         path = tmp_path / download.suggested_filename

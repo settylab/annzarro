@@ -1,8 +1,10 @@
-"""Save Panel Set > "Save in dataset" (design 4.2): saves the view inside the open dataset, after one question.
+"""Save Panel Set > Save to > "In this dataset" (design 4.2 and design-091-panel-set-places.md section 4): saves the view inside
+the open dataset, after one question.
 
-The button sits left of Save (which stays the primary) and is hidden where saving is off; "In this dataset:" lists the dataset's
-sets as chips that fill the name; the file's lock is asked before the save; pressing the button writes nothing, it asks once
-(overwrite, the write, the default, and where locking cannot be detected the confirmation). Failures stay in the dialog.
+"In this dataset" is one of the three destinations; it is shown disabled, with the reason, where saving is off, and the primary
+button then reads "Save in dataset". "In this dataset:" lists the dataset's sets as chips that fill the name; the file's lock is
+asked before the save, when the dataset is chosen; pressing the primary button writes nothing, it asks once (overwrite, the write,
+the default, and where locking cannot be detected the confirmation). Failures stay in the dialog.
 
 Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWSER=1 (set in CI).
 """
@@ -118,28 +120,35 @@ def _dialog(page):
 
 
 def _button(page):
-    return page.locator("#btn-save-in-dataset")
+    """The primary button, which saves where "Save to" says (the dataset, once it is chosen by _ready)."""
+    return page.locator("#btn-confirm-session")
 
 
 def _ready(page, *, enabled=True):
-    """The dialog once the dataset's answer is in: the button shown, enabled or not as asked."""
-    page.wait_for_function("e => { const b = document.getElementById('btn-save-in-dataset'); return !b.hidden && (b.disabled !== e); }", arg=enabled)
+    """The dialog once the dataset's answer is in: the row shown and usable, chosen, the primary button reading "Save in dataset",
+    enabled or not as asked."""
+    page.wait_for_function("() => { const r = document.getElementById('save-dest-dataset'); return !!r && !r.closest('.save-dest').hidden && !r.disabled; }")
+    page.check("#save-dest-dataset")
+    page.wait_for_function("e => { const b = document.getElementById('btn-confirm-session'); return b.textContent === 'Save in dataset' && (b.disabled !== e); }", arg=enabled)
 
 
-def test_the_button_chips_and_the_footer(server, page):
+def test_the_save_to_group_chips_and_the_footer(server, page):
     root, data = server
     _open(page, root, data)
     _dialog(page)
+    # the dialog opens on the server place; the dataset row is there, with its sentence, and chosen by the user
+    assert page.inner_text("#btn-confirm-session") == "Save on this server"
+    assert page.locator("#dataset-existing-sessions").is_hidden()
     _ready(page)
     footer = page.locator("#session-modal-footer button:visible").all_inner_texts()
-    assert footer.index("Save in dataset") < footer.index("Save") and footer[-1] == "Save"
+    assert footer == ["Cancel", "Save in dataset"]
     assert page.locator("#btn-confirm-session").get_attribute("class").count("btn-primary") == 1
     assert "In this dataset:" in page.locator("#dataset-existing-sessions").inner_text()
+    assert page.locator("#existing-sessions").is_hidden()          # one chip row: the chosen place's
     chips = page.locator("#dataset-session-suggestions .session-suggestion").all_inner_texts()
     assert chips == ["Overview", "QC"]
     page.locator("#dataset-session-suggestions .session-suggestion", has_text="QC").click()
     assert page.input_value("#session-name") == "QC"
-    assert "dataset-aimed" in _button(page).get_attribute("class")
     assert not page.seen["errors"] and not page.seen["dialogs"]
 
 
@@ -216,12 +225,17 @@ def test_ticking_another_set_says_what_it_replaces_as_the_default(server, page):
     assert _sets(root, data, "atlas.zarr")["default"] == "QC"
 
 
-def test_where_saving_is_off_the_button_is_not_there_and_save_still_works(off_server, page):
+def test_where_saving_is_off_the_row_is_there_disabled_with_the_reason_and_save_still_works(off_server, page):
     root, data = off_server
     _open(page, root, data)
     _dialog(page)
-    page.wait_for_function("() => document.getElementById('btn-save-in-dataset').hidden")
+    row = page.locator("#save-destinations [data-dest='dataset']")
+    page.wait_for_function("() => document.getElementById('save-dest-dataset').disabled")
+    assert row.is_visible()
+    assert row.locator(".save-dest-sentence").inner_text() == "Saving into datasets is turned off on this server."
+    assert page.locator("#save-dest-dataset").is_disabled()
     assert page.locator("#dataset-existing-sessions").is_hidden()
+    assert page.inner_text("#btn-confirm-session") == "Save on this server"
     page.fill("#session-name", "mine")
     page.click("#btn-confirm-session")
     page.wait_for_function("() => document.getElementById('session-modal').offsetParent === null")
@@ -231,10 +245,10 @@ def test_a_style_alone_cannot_be_saved_in_a_dataset(server, page):
     root, data = server
     _open(page, root, data, panel=False)
     _dialog(page)
-    _ready(page)
+    page.wait_for_function("() => document.getElementById('save-dest-dataset').disabled")
+    assert page.locator("#save-destinations [data-dest='dataset'] .save-dest-sentence").inner_text() == "A style alone is not tied to a dataset."
     page.fill("#session-name", "Style")
-    _button(page).click()
-    assert page.locator("#dataset-save-ask").inner_text() == "A style alone is not tied to a dataset. Use Save."
+    assert page.inner_text("#btn-confirm-session") == "Save on this server"       # Save keeps the style, on the server
     assert "Style" not in [s["key"] for s in _sets(root, data, "atlas.zarr")["sets"]]
 
 
@@ -244,13 +258,20 @@ def test_a_file_another_program_has_open_disables_the_button_until_it_is_closed(
     _open(page, root, data, "cells.h5ad")
     with Holder(str(data / "cells.h5ad")):
         _dialog(page)
+        page.wait_for_function("() => !document.getElementById('save-dest-dataset').disabled && !document.getElementById('save-dest-dataset').closest('.save-dest').hidden")
+        assert page.locator("#session-lock-line").is_hidden()              # the lock is asked when the dataset is chosen
+        page.check("#save-dest-dataset")
         page.wait_for_function("() => !document.getElementById('session-lock-line').hidden", timeout=30000)
         assert page.locator("#session-lock-line").inner_text().startswith("This file is open in another program; close it to save here.")
         assert _button(page).is_disabled()
         assert "open in another program" in _button(page).get_attribute("title")
-        assert page.locator("#btn-confirm-session").is_enabled()           # Save (the server's own store) is never affected
+        page.check("#save-dest-server")
+        assert _button(page).is_enabled() and page.inner_text("#btn-confirm-session") == "Save on this server"     # the server's own store is never affected
+        assert page.locator("#session-lock-line").is_hidden()
+        page.check("#save-dest-dataset")
+        page.wait_for_function("() => !document.getElementById('session-lock-line').hidden", timeout=30000)
     page.locator(".dataset-lock-again").click()
-    page.wait_for_function("() => document.getElementById('session-lock-line').hidden && !document.getElementById('btn-save-in-dataset').disabled")
+    page.wait_for_function("() => document.getElementById('session-lock-line').hidden && !document.getElementById('btn-confirm-session').disabled")
     page.fill("#session-name", "OnHdf5")
     _button(page).click()
     page.locator("#dataset-save-ask .dataset-save-go").click()
