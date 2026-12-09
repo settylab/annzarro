@@ -75,12 +75,21 @@ test("filterRows reads each entry once: one pass over 5,000", () => {
   assert.equal(reads - r.rows.length, 5000);      // one read per entry; copying each hit into its row reads it once more
 });
 
-test("filterRows over 5,000 names, 100 runs, stays under the loose bound (a quadratic regression would not)", () => {
-  const e = Array.from({ length: 5000 }, (_, i) => opt(`gene_${i}_x`));
-  const t0 = performance.now();
-  for (let i = 0; i < 100; i++) filterRows(e, "gene 7");
-  const ms = performance.now() - t0;
-  assert.ok(ms < 1000, `${ms.toFixed(0)} ms`);
+test("filterRows grows linearly with the entries: 10x the names costs far less than 100x the time (a quadratic regression would)", () => {
+  // The ratio of two timings on the same machine at the same moment does not depend on its load, as an absolute bound does.
+  const best = (n) => {
+    const e = Array.from({ length: n }, (_, i) => opt(`gene_${i}_x`));
+    let fastest = Infinity;
+    for (let rep = 0; rep < 7; rep++) {
+      const t0 = performance.now();
+      for (let i = 0; i < 200; i++) filterRows(e, "gene 7");
+      fastest = Math.min(fastest, performance.now() - t0);
+    }
+    return fastest;
+  };
+  best(500); best(5000);                                  // warm up the compiled code
+  const ratio = best(5000) / Math.max(best(500), 0.05);
+  assert.ok(ratio < 30, `10x the entries took ${ratio.toFixed(1)}x the time (linear is about 10, quadratic about 100)`);
 });
 
 test("stepActive steps over disabled rows and headings, stops at both ends, pages, and starts from none", () => {
