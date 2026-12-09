@@ -70,11 +70,12 @@ const LARGE_STEP = 10;
  */
 export function bindNotchStepper({ input, up, down, step, commit = () => {}, setTimer = (fn, ms) => setTimeout(fn, ms), clearTimer = (h) => clearTimeout(h),
     isFocused = () => input.ownerDocument.activeElement === input, getStyle = (el) => getComputedStyle(el) }) {
-    const take = (dir, count) => { commit(); step(dir, count); };
+    // a disabled or read-only box takes no step, by key or by button (the buttons are ours, so the browser does not stop them)
+    const take = (dir, count) => { if (input.disabled || input.readOnly) return; commit(); step(dir, count); };
 
     const onKey = (e) => {
         const dir = e.key === 'ArrowUp' || e.key === 'PageUp' ? 1 : e.key === 'ArrowDown' || e.key === 'PageDown' ? -1 : 0;
-        if (!dir) return;
+        if (!dir || input.disabled || input.readOnly) return;
         e.preventDefault();                       // no key falls through to the browser's own +-1
         take(dir, e.shiftKey || e.key.startsWith('Page') ? LARGE_STEP : 1);
     };
@@ -83,7 +84,7 @@ export function bindNotchStepper({ input, up, down, step, commit = () => {}, set
     let timer = null;
     const stop = () => { if (timer !== null) { clearTimer(timer); timer = null; } };
     const press = (dir) => (e) => {
-        if (e.button > 0) return;
+        if (e.button > 0 || input.disabled || input.readOnly) return;
         e.preventDefault();                       // the press must not take the focus from the box, nor start a selection
         if (typeof input.focus === 'function') input.focus({ preventScroll: true });
         const count = e.shiftKey ? LARGE_STEP : 1;

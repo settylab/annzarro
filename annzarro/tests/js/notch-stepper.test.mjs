@@ -157,3 +157,20 @@ test('addNotchButtons wraps the box once and names the buttons', () => {
     assert.equal(again.up, up);
     assert.equal(box.children.length, 3);
 });
+
+test('a disabled or read-only box takes no step by key or by button (and its keys are left to the browser)', () => {
+    for (const flag of ['disabled', 'readOnly']) {
+        const { input, up, down, calls, commits, c } = setup();
+        input[flag] = true;
+        assert.equal(input.fire('keydown', { key: 'ArrowUp' }).prevented, undefined);
+        input.fire('keydown', { key: 'PageDown' });
+        up.fire('pointerdown', { button: 0 });
+        down.fire('pointerdown', { button: 0, shiftKey: true });
+        c.advance(2000);
+        assert.deepEqual(calls, [], flag);
+        assert.equal(commits.length, 0, `${flag}: typed text is not applied either`);
+        input[flag] = false;
+        input.fire('keydown', { key: 'ArrowUp' });
+        assert.deepEqual(calls, [[1, 1]], `${flag} off: steps again`);
+    }
+});
