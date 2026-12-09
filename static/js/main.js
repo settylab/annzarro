@@ -94,6 +94,8 @@ import { markDatasetUnavailable, clearDatasetUnavailable, notAvailableText, UNAV
 import { vendorProblem } from './utils/vendor-check.js';
 import { refusedNameText, overwriteTargets, savedSetNamed } from './utils/panel-set-name.js';
 import { panelIconStrip } from './ui/panel-entry.js';
+import { dialogNote, askInCard } from './ui/card-dialog.js';
+import { showDatasetSets, setDatasetSetApplier } from './dataset-sets-section.js';
 import { armSetPanels, disarmSetPanels } from './ui/set-panels.js';
 import { ownNavigation } from './utils/own-navigation.js';
 import './utils/webgl-blocked.js';
@@ -268,6 +270,7 @@ const App = (function() {
 
             // Loading a panel set restores its whole view through _applyView
             SessionManager.setViewApplier(_applyPanelSet);
+            setDatasetSetApplier(_applyPanelSet);
             SessionManager.setPanelSetHelpers({ status: _panelSetStatus, chooseDataset: _chooseDatasetForSet });
 
             // Every exported figure carries its recipe; `annzarro export`
@@ -3692,6 +3695,8 @@ const App = (function() {
         
         // Load sessions
         await _loadSessionList();
+        // the sets the open dataset carries, above them; the search filters both
+        await _drawDatasetSetsSection();
         
         // Show modal and focus search field
         _sessionModal.show();
@@ -3702,6 +3707,20 @@ const App = (function() {
         });
     }
     
+    /** The Load dialog's "In this dataset" section: the sets stored in the open dataset (ui/dataset-sets-section.js). @private */
+    async function _drawDatasetSetsSection() {
+        const host = document.getElementById('dataset-sets-section');
+        if (!host) return;
+        await showDatasetSets(host, {
+            sessionManager: SessionManager,
+            notify: _showNotification,
+            done: _hideSessionModal,
+            copied: () => { _loadSessionList().catch(() => {}); }
+        });
+        const search = document.getElementById('session-search');
+        if (search && search.value) search.dispatchEvent(new Event('input'));
+    }
+
     /**
      * Load the list of saved sessions with improved UI
      * @private
@@ -4239,62 +4258,8 @@ const App = (function() {
             .replace(/[^\w\\-]/g, '');
     }
     
-    /**
-     * Say how a panel-set dialog action went wrong where it was asked: a line
-     * in `host` (a card, or the save dialog), which stays until the next try.
-     * A toast would sit outside the dialog's focus trap, away from the eyes.
-     * @param {HTMLElement} host
-     * @param {string} text - empty clears the line
-     * @private
-     */
-    function _dialogNote(host, text) {
-        if (!host) return;
-        let note = host.querySelector('.dialog-note');
-        if (!text) { if (note) note.remove(); return; }
-        if (!note) {
-            note = document.createElement('div');
-            note.className = 'dialog-note small text-danger mt-2';
-            note.setAttribute('role', 'alert');
-            host.appendChild(note);
-        }
-        note.textContent = text;
-    }
-
-    /**
-     * Ask in a card, before something that cannot be undone: the card's
-     * footer is replaced by the question and two buttons until answered.
-     * (A notice would sit outside the dialog's focus trap.)
-     * @param {HTMLElement} card
-     * @param {string} question
-     * @param {string} yes - label of the confirming button
-     * @returns {Promise<boolean>}
-     * @private
-     */
-    function _askInCard(card, question, yes) {
-        return new Promise(resolve => {
-            _dialogNote(card, '');
-            const bar = document.createElement('div');
-            bar.className = 'session-card-ask d-flex align-items-center gap-2 flex-wrap mt-2 small';
-            bar.setAttribute('role', 'group');
-            bar.setAttribute('aria-label', question);
-            const text = document.createElement('span');
-            text.textContent = question;
-            const answer = (value) => { bar.remove(); resolve(value); };
-            const confirmBtn = document.createElement('button');
-            confirmBtn.type = 'button';
-            confirmBtn.className = 'btn btn-sm btn-danger';
-            confirmBtn.textContent = yes;
-            confirmBtn.addEventListener('click', (e) => { e.stopPropagation(); answer(true); });
-            const cancelBtn = document.createElement('button');
-            cancelBtn.type = 'button';
-            cancelBtn.className = 'btn btn-sm btn-outline-secondary';
-            cancelBtn.textContent = 'Cancel';
-            cancelBtn.addEventListener('click', (e) => { e.stopPropagation(); answer(false); });
-            bar.append(text, confirmBtn, cancelBtn);
-            card.appendChild(bar);
-            cancelBtn.focus();
-        });
-    }
+    const _dialogNote = dialogNote;
+    const _askInCard = askInCard;
 
     /**
      * Save dialog, Download: the current view as a panel set file; nothing is

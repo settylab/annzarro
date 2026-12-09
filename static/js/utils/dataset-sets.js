@@ -108,27 +108,82 @@ export async function listWithBudget(client, path, ms = OFFER_BUDGET_MS, timers 
 // ---- the plan of a set from a dataset ----------------------------------------------------------------------
 
 /**
- * The plan (`panelSetToView`) of a set read from the dataset `datasetPath`, applied to that dataset only: whatever the document
- * names (`dataset`, `datasetAbs`, `view.store.path/abs/name`) is dropped, and the plan's `datasetPath` is the dataset being
- * opened. Null for something that is not a set.
+ * The set as the loader reads a stored panel set (`panelSetToView` takes it): the document of a set read from the dataset
+ * `datasetPath`, applied to that dataset only. Whatever the document names (`dataset`, `datasetAbs`, `datasetName`,
+ * `view.store.path/abs/name`) is dropped; the data tier of its fingerprint stays, recorded against the dataset being opened, so
+ * the comparison "saved on other cells or genes" still runs (utils/view-store.js). Null for something that is not a set.
  */
-// export-unused-ok: consumed by the Load and Save dialogs, the welcome list and the offer (C7 to C9)
-export function planOfDatasetSet(set, datasetPath) {
+// export-unused-ok: consumed by SessionManager.loadDatasetSet and copyDatasetSet
+export function sessionOfDatasetSet(set, datasetPath) {
     if (!set || typeof set !== 'object') return null;
     const rest = { ...set };
     for (const name of ['dataset', 'datasetAbs', 'datasetName']) delete rest[name];
     let view = rest.view;
     if (view && typeof view === 'object') {
-        // what the set says about WHERE it was saved is dropped; the data tier of its fingerprint stays, recorded against the
-        // dataset being opened, so the comparison "saved on other cells or genes" still runs (utils/view-store.js)
         const { store, ...others } = view;
         const fp = store && typeof store === 'object' && store.fp && typeof store.fp === 'object' ? store.fp : null;
         view = fp ? { ...others, store: { path: datasetPath, name: storeName(datasetPath), fp } } : others;
+        rest.view = view;
     }
-    const plan = panelSetToView({ ...rest, ...(view ? { view } : {}), dataset: datasetPath });
+    return { ...rest, dataset: datasetPath };
+}
+
+/** The plan (`panelSetToView`) of a set from a dataset, applied to that dataset and no other. Null for junk. */
+// export-unused-ok: the Node suite and the offer (C9) use it
+export function planOfDatasetSet(set, datasetPath) {
+    const doc = sessionOfDatasetSet(set, datasetPath);
+    const plan = doc ? panelSetToView(doc) : null;
     if (!plan) return null;
     plan.datasetPath = datasetPath;
     return plan;
+}
+
+/**
+ * Apply a panel set read from the open dataset on that dataset and no other: `mode` is `current` (its panels in the saved layout)
+ * or `add` (listed closed). `apply` is the page's applier of a plan (main.js `_applyPanelSet`), the one a Load button's
+ * mode ends in.
+ * @returns {Promise<{status: string, message?: string}>}
+ */
+// export-unused-ok: used by the section through hooksOf
+export async function loadDatasetSet(set, { mode = 'current', name = '', datasetPath, apply }) {
+    if (!datasetPath) return { status: 'error', message: 'Open the dataset first.' };
+    const doc = sessionOfDatasetSet(set, datasetPath);
+    const plan = doc ? panelSetToView(doc) : null;
+    if (!plan) return { status: 'error', message: 'This is not a panel set.' };
+    try {
+        const applied = await apply(plan, doc, { add: mode === 'add', onDataset: datasetPath, keepDataset: true });
+        if (applied && applied.status && applied.status !== 'success') return applied;
+        return { status: 'success', message: `Loaded "${name || set.name || ''}"` };
+    } catch (error) {
+        return { status: 'error', message: error.message };
+    }
+}
+
+/**
+ * Save a copy of a set of the open dataset among the user's own panel sets (the server's sessions/save, so that store's
+ * permissions, quotas and name rule apply unchanged): the set's view, recorded against the open dataset.
+ * @returns {Promise<{status: string, message?: string}>}
+ */
+// export-unused-ok: used by the section through hooksOf
+export async function copyDatasetSet(set, name, { datasetPath, sessionManager, post, url }) {
+    if (!datasetPath || !name) return { status: 'error', message: 'Open the dataset first.' };
+    try {
+        await sessionManager.settleStoreOfView();
+        const store = sessionManager.storeOfView();
+        const doc = sessionOfDatasetSet(set, datasetPath);
+        if (!doc) return { status: 'error', message: 'This is not a panel set.' };
+        const body = { ...doc, name, timestamp: new Date().toISOString(), dataset: store ? store.path : datasetPath, datasetName: '' };
+        if (store && store.abs) body.datasetAbs = store.abs;
+        const fp = doc.view && doc.view.store && doc.view.store.fp;
+        if (body.view && store) body.view = { ...body.view, store: { ...store, ...(fp ? { fp } : {}) } };
+        const response = await post(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+        sessionManager.invalidatePanelSets();
+        if (response.ok) return { status: 'success', message: `Copied "${name}"` };
+        const said = await readJson(response, { fallback: null });
+        return { status: 'error', message: (said && said.error) || `The server answered ${response.status}.` };
+    } catch (error) {
+        return { status: 'error', message: error.message };
+    }
 }
 
 // ---- when to ask ---------------------------------------------------------------------------------------------

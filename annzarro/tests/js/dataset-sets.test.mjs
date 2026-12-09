@@ -263,3 +263,47 @@ test('the lock line of the Save dialog', () => {
     }
     assert.equal(S.lockLine({ lock: 'undetectable', confirm: null }).kind, 'ok', 'where saving is off there is no confirm');
 });
+
+// ---- applying and copying a set of the open dataset -----------------------------------------------------------------------
+
+test('Load applies the set to the open dataset, with the options of its mode, whatever the set names', async () => {
+    const seen = [];
+    const apply = async (plan, doc, options) => { seen.push({ plan, doc, options }); return { status: 'success' }; };
+    const done = await S.loadDatasetSet(stored(), { mode: 'current', name: 'Overview', datasetPath: '/data/pbmc.zarr', apply });
+    assert.deepEqual(done, { status: 'success', message: 'Loaded "Overview"' });
+    assert.equal(seen[0].plan.datasetPath, '/data/pbmc.zarr');
+    assert.equal(seen[0].doc.dataset, '/data/pbmc.zarr');
+    assert.deepEqual(seen[0].options, { add: false, onDataset: '/data/pbmc.zarr', keepDataset: true });
+    assert.ok(!JSON.stringify(seen[0].doc).includes('elsewhere'));
+    await S.loadDatasetSet(stored(), { mode: 'add', datasetPath: '/data/pbmc.zarr', apply });
+    assert.equal(seen[1].options.add, true);
+});
+
+test('Load says why when it cannot: no dataset, junk, a refusal of the applier, an error', async () => {
+    const apply = async () => ({ status: 'error', message: 'refused' });
+    assert.equal((await S.loadDatasetSet(stored(), { datasetPath: '', apply })).status, 'error');
+    assert.equal((await S.loadDatasetSet(null, { datasetPath: '/d/x', apply })).message, 'This is not a panel set.');
+    assert.deepEqual(await S.loadDatasetSet(stored(), { datasetPath: '/d/x', apply }), { status: 'error', message: 'refused' });
+    const boom = async () => { throw new Error('boom'); };
+    assert.deepEqual(await S.loadDatasetSet(stored(), { datasetPath: '/d/x', apply: boom }), { status: 'error', message: 'boom' });
+});
+
+test('Copy to my panel sets posts the set recorded against the open dataset, under the name', async () => {
+    const posted = [];
+    const post = async (url, init) => { posted.push({ url, body: JSON.parse(init.body) }); return reply(200, { status: 'success' }); };
+    let invalidated = 0, settled = 0;
+    const sessionManager = { settleStoreOfView: async () => { settled++; }, invalidatePanelSets: () => { invalidated++; },
+        storeOfView: () => ({ path: 'pbmc.zarr', abs: '/data/pbmc.zarr', name: 'pbmc.zarr', fp: { v: 1, cells: 'now' } }) };
+    const result = await S.copyDatasetSet(stored(), 'Overview', { datasetPath: '/data/pbmc.zarr', sessionManager, post, url: '/api/v1/sessions/save' });
+    assert.deepEqual(result, { status: 'success', message: 'Copied "Overview"' });
+    const body = posted[0].body;
+    assert.equal(posted[0].url, '/api/v1/sessions/save');
+    assert.deepEqual([body.name, body.dataset, body.datasetAbs, body.datasetName], ['Overview', 'pbmc.zarr', '/data/pbmc.zarr', '']);
+    assert.deepEqual(body.view.store, { path: 'pbmc.zarr', abs: '/data/pbmc.zarr', name: 'pbmc.zarr', fp: { v: 1, n_obs: 3, cells: 'c' } });
+    assert.ok(!JSON.stringify(body).includes('elsewhere') && !JSON.stringify(body).includes('Other'));
+    assert.deepEqual([settled, invalidated], [1, 1]);
+    const refused = async () => reply(409, { error: 'That name belongs to an autosave.' });
+    assert.deepEqual(await S.copyDatasetSet(stored(), 'X', { datasetPath: '/d/x', sessionManager, post: refused, url: 'u' }),
+        { status: 'error', message: 'That name belongs to an autosave.' });
+    assert.equal((await S.copyDatasetSet(stored(), '', { datasetPath: '/d/x', sessionManager, post, url: 'u' })).status, 'error');
+});

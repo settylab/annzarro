@@ -124,12 +124,14 @@ export function createLoadActions({ compact = false, getCurrent = () => ({}), on
     const icons = document.createElement('div');
     icons.className = 'load-icons';
     const buttons = {};
-    for (const mode of ['current', 'add', 'choose']) {
+    for (const mode of ['current', 'add', 'choose', 'copy']) {
         buttons[mode] = iconButton(mode, MODE_ICONS[mode]);
         icons.appendChild(buttons[mode]);
     }
     // the old name of "Add to closed panels", kept for scripts that find it
     buttons.add.classList.add('session-add-closed');
+    // "Copy to my panel sets": only the cards of the sets in the dataset have it (loadChoices says so)
+    buttons.copy.hidden = true;
     // Download: the set as a file, beside the other icons (it is no way to load, so loadChoices knows nothing of it)
     let saver = null;
     if (download) {
@@ -159,8 +161,10 @@ export function createLoadActions({ compact = false, getCurrent = () => ({}), on
         primary.textContent = choices.primary.label;
         setTip(primary, choices.primary.title);
         primary.removeAttribute('aria-label');   // the visible label is its name
+        buttons.copy.hidden = true;
         for (const a of choices.actions) {
             const b = buttons[a.mode];
+            if (!b) continue;
             b.hidden = !a.visible;
             b.setAttribute('aria-disabled', a.enabled ? 'false' : 'true');
             b.classList.toggle('load-off', !a.enabled);

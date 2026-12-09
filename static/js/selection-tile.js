@@ -8,6 +8,7 @@ import { newPanelCheck, refusalText, freshProbes, bindingLabel, MEMORY_EVENT } f
 import { lastSessionElement } from './utils/last-session-card.js';
 import { createLoadActions, createDatasetBadge, createStyleBadge } from './panelset-load-ui.js';
 import { notify } from './utils/notify.js';
+import { showDatasetSets } from './dataset-sets-section.js';
 import { panelSetDayText } from './utils/panelset-date.js';
 import { onDefault } from './utils/session-style.js';
 import { keptInUse, usersOf, dependsOn } from './utils/panel-references.js';
@@ -63,10 +64,14 @@ export class SelectionTile {
       if (this.variant === "welcome") this._initOpenDataset();
       if (this.variant === "welcome" && this.showSessions) {
         this._initSessionsList();
+        showDatasetSets(this.tileSelector.querySelector(`#dataset-sets-${this.selectionId}`),   // "In this dataset", above the saved sets
+          { compact: true, sessionManager: this._sm, notify }, { follow: true });
       }
       this._attachCloseButton();
       this._watchMemory();
     }
+
+    get _sm() { return this.sessionManager || window.sessionManager; }
 
     // --- Open a dataset (only while no dataset is open) ---
     /**
@@ -285,6 +290,7 @@ export class SelectionTile {
                 ${this._currentPanelsHtml(`clear-closed-panels-${this.selectionId}`)}
               </div>
               ${this.showSessions ? `
+              <div class="selection-section welcome-dataset-sets" id="dataset-sets-${this.selectionId}" hidden></div>
               <div class="selection-section" id="selection-section-${this.selectionId}">
                 <h3>Load Saved Panel Set</h3>
                 <div class="sessions-list" id="sessions-list-${this.selectionId}"></div>
@@ -795,12 +801,10 @@ export class SelectionTile {
         });
         paneClearButton._hasClickHandler = true;
       }
-      
       // Set button visibility based on which one exists and whether there are closed panels
       if (welcomeClearButton) {
         welcomeClearButton.style.display = hasClosedPanels ? 'block' : 'none';
       }
-      
       if (paneClearButton) {
         paneClearButton.style.display = hasClosedPanels ? 'block' : 'none';
       }
@@ -815,7 +819,6 @@ export class SelectionTile {
         else button.removeAttribute('title');
       }
     }
-    
     /** The ids of the closed panels. @private */
     _closedPanelIds() {
       const ids = [];
@@ -836,14 +839,12 @@ export class SelectionTile {
      */
     _clearClosedPanels(button = null) {
       const closedPanels = [];
-      
       // Collect all closed panels
       this.panels.forEach((panel, id) => {
         if (!this.activePanels.has(panel)) {
           closedPanels.push({ panel, id });
         }
       });
-      
       if (closedPanels.length === 0) {
         return;
       }
@@ -851,7 +852,6 @@ export class SelectionTile {
       const kept = keptInUse(closedPanels.map(({ id }) => id));
       const doomed = closedPanels.length - kept.size;
       if (!doomed) return;
-      
       if (button && button.dataset.armed !== '1') {
         const label = button.innerHTML;
         button.dataset.armed = '1';
@@ -901,7 +901,7 @@ export class SelectionTile {
       }
       
       // Use either provided sessionManager or global window.sessionManager
-      const sessionManager = this.sessionManager || window.sessionManager;
+      const sessionManager = this._sm;
       
       if (!sessionManager) {
         console.error('SessionManager not available');
@@ -1030,7 +1030,7 @@ export class SelectionTile {
       `;
 
       // Use either provided sessionManager or global window.sessionManager
-      const sessionManager = this.sessionManager || window.sessionManager;
+      const sessionManager = this._sm;
 
       if (!session.isAutosave) {
         // The same Load buttons as the Load dialog, compact: one highlighted
@@ -1122,7 +1122,7 @@ export class SelectionTile {
         // If no panels available and this is welcome tile
         if (!hasPanels) {
           // Clear any autosave since there are no panels to restore
-          const sessionManager = this.sessionManager || window.sessionManager;
+          const sessionManager = this._sm;
           if (sessionManager && typeof sessionManager.clearAutosave === 'function') {
             console.log('No panels available, clearing autosave');
             sessionManager.clearAutosave();
