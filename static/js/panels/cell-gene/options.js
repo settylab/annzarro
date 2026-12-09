@@ -53,6 +53,7 @@ import { bindGesture, linearTrack, memoByValues } from '../plot-utilities/slider
 import { colorTrackScales, quantileScale } from '../../utils/slider-scales.js';
 import { scaleStops, trackGradient } from '../../utils/color-scales.js';
 import { drawnColourRange } from './draw.js';
+import { mountCenterSlider } from './value-sliders.js';
 import { dendrogramBlocks } from './draw-annotations.js';
 import { bars3dMax, checkBarCap } from '../../utils/bars-3d.js';
 
@@ -678,13 +679,12 @@ function mount(slot, ctx) {
     const heightScaleOf = memoByValues((values) => quantileScale(values));
     // Color: Min, Max (`limits`) and Center (`center`), auto with the drawn value, ↺ back to auto in one step
     const colorRange = createRangeBoxes({ el, what: WO.rangeWhat.color, group: 'colorRange',
-        ends: [{ label: WO.min, option: 'min', side: 'low' }, { label: WO.max, option: 'max', side: 'high' }, { label: WO.center, option: 'center', hint: false }], stepScale: (i) => colorSlider.scaleOf(i),
+        ends: [{ label: WO.min, option: 'min', side: 'low' }, { label: WO.max, option: 'max', side: 'high' }, { label: WO.center, option: 'center', hint: false, side: 'low' }], stepScale: (i) => (i === 2 ? center.scaleOf() : colorSlider.scaleOf(i)), stepFrom: (i) => (i === 2 ? center.stepFrom() : null),
         onCommit: (k, v) => (k === 2 ? flat('center', v, null, 'color center') : limit(k)(v)),
         onReset: () => ctx.set(boxMode(config()) ? { limits: undefined } : { limits: undefined, center: undefined }, boxMode(config()) ? WV.undoRange : 'color range to auto') });
     controls.min = colorRange.fields[0];
     controls.max = colorRange.fields[1];
     controls.center = colorRange.fields[2];
-    controls.center.title = WO.centerDiverging;
     const colorSlider = rangeSlider({ boxes: colorRange, thumbs: [{ key: 'min', label: RS.colorMin, side: 'low' }, { key: 'max', label: RS.colorMax, side: 'high' }],
         label: (key) => (boxMode(config()) ? (key === 'min' ? WV.undoMin : WV.undoMax) : (key === 'min' ? 'color minimum' : 'color maximum')),
         next: (key, value, cfg) => {
@@ -692,6 +692,7 @@ function mount(slot, ctx) {
             now[key === 'min' ? 0 : 1] = value;
             return patchOf(cfg, { limits: now[0] !== null || now[1] !== null ? now : undefined });
         } });
+    const center = mountCenterSlider({ rangeSlider, colorRange, patchOf, scaleOf: memoByValues((values) => quantileScale(values)) });
     // the 3D bars' height range: heights are drawn between Min and Max (stored as `heightLimits`)
     const heightRange = createRangeBoxes({ el, what: WO.rangeWhat.height, group: 'heightRange',
         ends: [{ label: `${W3.height} ${WO.min.toLowerCase()}`, option: 'heightMin', side: 'low' }, { label: `${W3.height} ${WO.max.toLowerCase()}`, option: 'heightMax', side: 'high' }], stepScale: (i) => heightSlider.scaleOf(i),
@@ -923,6 +924,7 @@ function mount(slot, ctx) {
             colorSlider.set({ scales: colourScales ? [colourScales.min, colourScales.max] : [], values: pairOf(limits), auto: drawnColour || [],
                 gradient: colourScales && stops ? trackGradient({ scale: colourScales.max, stops, reversed: s.reverse, min: pairOf(limits)[0], max: pairOf(limits)[1], center: s.center }) : '',
                 tick: s.center });
+            center.paint({ hidden: isDistributionMode(c.mode), diverging: DIVERGING_SCALES.has(s.colorScale), center: s.center, values: shownModel && shownModel.color ? shownModel.color.values : null, drawn: drawnColour });
             const sized = shownModel && shownModel.size && shownModel.size.values ? shownModel.size : null;
             const unit = sized && W.statistic[sized.stat] ? ` (${W.statistic[sized.stat]})` : '';
             sizeRange.set({ limits: [s.dotMin, s.dotMax], drawn: drawnRange(sized && sized.values), labels: [`${WO.sizeMin}${unit}`, `${WO.sizeMax}${unit}`] });
@@ -960,9 +962,7 @@ function mount(slot, ctx) {
             logWhy.hidden = !logWhy.textContent;
         }
         colorMapSection.hidden = isDistributionMode(c.mode);
-        controls.center.parentElement.hidden = isDistributionMode(c.mode);
         heightSection.hidden = !(c.view === '3d') || isDistributionMode(c.mode);
-        controls.center.disabled = !DIVERGING_SCALES.has(s.colorScale);
         controls.printValues.checked = s.printValues;
         printSection.hidden = c.mode !== 'heatmap';
         scalingNote.textContent = scalingNotes(c).join(' ');

@@ -67,7 +67,17 @@ def test_buttons_step_the_size_and_the_wheel_changes_nothing(page, served):
     assert page.evaluate("() => document.activeElement.dataset.option") == "dotMax"
 
 
-def test_center_has_no_arrows(page, served):
-    _gene(page, served)
-    assert page.locator(f"{_box(page, 'center')} ~ .az-notch-up").count() == 0
+def test_center_steps_one_notch_of_its_slider_like_min_and_max(page, served):
+    """Operator, 2026-12-09: the Center is a slider with a step box (design 0.9.1 section 4); it was a native box that stepped by 1."""
+    _gene(page, served, colorScale="RdBu")
+    assert page.locator(f"{_box(page, 'center')} ~ .az-notch-up").count() == 1
     assert page.locator(f"{_box(page, 'min')} ~ .az-notch-up").count() == 1
+    page.focus(_box(page, "center"))
+    page.keyboard.press("ArrowUp")
+    until(page, "(id) => Number.isFinite(window.PanelManager.getPanel(id).getConfig().center)", P, timeout=20)
+    one = _cfg(page, "center")
+    thumb = f"[data-popover='color'] .az-rs__input[data-thumb='center']"
+    until(page, "([s]) => Number(document.querySelector(s).value) > 0", [thumb], timeout=20)
+    page.keyboard.press("Shift+ArrowUp")
+    until(page, "([id, v]) => window.PanelManager.getPanel(id).getConfig().center > v", [P, one], timeout=20)
+    assert _cfg(page, "center") - one > 0 and abs(_cfg(page, "center") - one) < 100 * max(1e-9, abs(one) or 1), "ten notches, not a jump by 1 per press"
