@@ -529,9 +529,26 @@ def bound_by_deadline(fs):
             sync_twin = getattr(fs, name[1:], None)
             if sync_twin is not None and getattr(fs, "loop", None) is not None:
                 from fsspec.asyn import sync_wrapper
-                setattr(fs, name[1:], sync_wrapper(bounded, obj=fs))
+                setattr(fs, name[1:], _own_timeout(sync_wrapper(bounded, obj=fs)))
         fs._annzarro_deadline = True
     return fs
+
+
+def _own_timeout(call):
+    """``call`` (a sync twin) raising our ``RemoteDeadlineExceeded`` itself, not fsspec's ``FSTimeoutError`` around it.
+
+    fsspec's ``sync`` turns every ``asyncio.TimeoutError`` into ``FSTimeoutError from`` it, and from Python 3.11 that is the builtin
+    ``TimeoutError``, which our deadline error is. The cause chain still names it (``find_deadline_exceeded``), but a caller that
+    catches ``RemoteDeadlineExceeded`` would miss it.
+    """
+    def own(*args, **kwargs):
+        try:
+            return call(*args, **kwargs)
+        except Exception as exc:
+            if type(exc).__name__ == "FSTimeoutError" and isinstance(exc.__cause__, RemoteDeadlineExceeded):
+                raise exc.__cause__ from None
+            raise
+    return own
 
 
 def _bounded(original, name):
