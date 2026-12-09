@@ -17,7 +17,7 @@ read, it must parse as a JSON object, and only a whitelist of its keys survives 
 store paths it names are dropped, so a set can never point the server anywhere else. The read side never writes,
 and a local zarr store is read from its files, never from its consolidated listing.
 
-The write side (zarr directories only; h5ad is added separately) never opens the real store in a writing mode and
+The write side (zarr directories here, .h5ad files in ``h5ad_panel_sets.py``) never opens the real store in a writing mode and
 never rewrites a file in place. ``replace_member`` builds the new node, with whatever ancestors are missing, inside a
 small zarr group of its own beside the target (``.az-new-<id>``) and moves it into place by directory rename;
 replacing an existing member is two renames, with the old node parked as ``.az-old-<id>`` in between. A reader sees
@@ -42,7 +42,7 @@ from . import dataset_info, dataset_schema
 __all__ = ["GROUP", "SUBTREE", "SETS", "DEFAULT", "VERSION", "CURRENT_VERSION", "SUPPORTED_VIEW_VERSION",
            "MAX_SET_BYTES", "MAX_SETS", "MAX_TOTAL_BYTES", "MAX_KEY_READ", "MAX_KEY_WRITE", "MAX_NAME_CHARS",
            "MAX_DEPTH", "SET_KEYS", "LIMITS", "REFUSALS", "MIN_FREE_BYTES", "PanelSetError", "clean_set", "read_listing",
-           "read_set", "key_for", "can_write", "replace_member", "remove_member", "sweep", "save_set", "delete_set",
+           "read_set", "key_for", "can_write", "lock_state", "dataset_lock", "replace_member", "remove_member", "sweep", "save_set", "delete_set",
            "set_default"]
 
 #: Members of ``uns`` on the way to the sets, in order.
@@ -229,7 +229,11 @@ def _open_root(path: str):
 
 
 def _child(group, name: str):
-    return group[name] if group is not None and dataset_info._has(group, name) else None
+    """The member ``name`` of ``group``, None when there is none. A group whose own link storage is damaged raises:
+    "no such member" and "cannot look" must not be the same answer."""
+    if group is None:
+        return None
+    return group[name] if name in [str(k) for k in group.keys()] else None
 
 
 def _sets_group(root) -> Tuple[Optional[Any], Optional[Any]]:
@@ -276,7 +280,7 @@ def _stored_version(panel_sets) -> Optional[Tuple[int, int]]:
 
 def _key_names(sets) -> List[str]:
     """The keys of ``sets`` a reader lists: sorted, no staging names (``.``), none past ``MAX_KEY_READ``."""
-    return sorted(n for n in dataset_info._names(sets) if n and not n.startswith(".") and len(n) <= MAX_KEY_READ)
+    return sorted(n for n in (str(k) for k in sets.keys()) if n and not n.startswith(".") and len(n) <= MAX_KEY_READ)
 
 
 def _empty(note: Optional[str] = None, **extra) -> Dict[str, Any]:
@@ -286,7 +290,7 @@ def _empty(note: Optional[str] = None, **extra) -> Dict[str, Any]:
 
 # ---- reading ---------------------------------------------------------------------------------
 
-def read_listing(path: str) -> Dict[str, Any]:
+def _read_listing(path: str) -> Dict[str, Any]:
     """The panel sets stored in the dataset at ``path`` (a local zarr store, an .h5ad file or a remote zarr store).
 
     ``{"present", "version", "newer", "default", "sets", "note", "truncated", "limits"}``. ``sets`` is sorted by
@@ -335,6 +339,21 @@ def read_listing(path: str) -> Dict[str, Any]:
             return _empty("This dataset's panel sets cannot be read.", unreadable=True)
     finally:
         close()
+
+
+def read_listing(path: str) -> Dict[str, Any]:
+    """The panel sets stored in the dataset at ``path``; see ``_read_listing`` for the shape.
+
+    For an .h5ad file a save that was interrupted (``h5ad_panel_sets.interrupted_write``) adds ``"notice"``, the
+    sentence that says so and names the repair command."""
+    out = _read_listing(str(path))
+    if os.path.isfile(str(path)) and out.get("unreadable"):
+        from . import h5ad_panel_sets
+        interrupted = h5ad_panel_sets.interrupted_write(str(path))
+        if interrupted:
+            out["notice"] = interrupted["message"]
+            out["note"] = interrupted["message"]
+    return out
 
 
 def _listed(sets, name: str, spent: int) -> Tuple[Dict[str, Any], int]:
@@ -423,13 +442,17 @@ REFUSALS = {
     "remote": "This dataset is opened from a remote address, which AnnZarro only reads.",
     "outside_roots": "This dataset is outside the server's data directories.",
     "read_only": "This dataset is read-only for AnnZarro (no write permission on {where}).",
-    "in_use": "Another program has this file open. Close it there and save again.",
-    "cannot_lock": "AnnZarro cannot tell whether another program has this file open (file locking is not available here), "
-                   "so it will not change it.",
+    "in_use": "This file is open in another program; close it to save here.",
+    "stale_write_flag": "This file is marked as open for writing, but no program has it open.",
+    "cannot_lock": "On this storage AnnZarro cannot detect whether another program is using this file. Saving while it is open "
+                   "elsewhere can damage the file. Close it everywhere else first.",
+    "confirm_needed": "On this storage AnnZarro cannot detect whether another program is using this file. Saving while it is "
+                      "open elsewhere can damage the file. Close it everywhere else first.",
     "no_space": "Not enough free disk space to save into this dataset.",
     "newer_format": "This dataset's panel sets were written by a newer AnnZarro (format {version}).",
     "listing_unreadable": "The store's consolidated metadata cannot be read, so AnnZarro will not change it.",
     "unsupported_store": "AnnZarro saves into zarr directories and .h5ad files only.",
+    "gate_busy": "This dataset is busy; try again in a moment.",
     "symlinked": "{where} is a link, and AnnZarro does not write through links.",
     "needs_zarr3": "This store is zarr format 3, which this server's zarr library cannot write.",
 }
@@ -533,22 +556,51 @@ def can_write(path: str, roots: Optional[List[str]] = None) -> Tuple[bool, Optio
     return True, None, None
 
 
-def _check_writable(path: str, roots: Optional[List[str]] = None) -> int:
-    """The zarr format of the store at ``path`` when a write may go ahead; else a PanelSetError. See ``can_write``."""
+def _within(real: str, roots: Optional[List[str]]) -> bool:
+    return roots is None or any(real == os.path.realpath(r) or real.startswith(os.path.realpath(r).rstrip(os.sep) + os.sep)
+                                for r in roots)
+
+
+def _check_h5ad(path: str, roots: Optional[List[str]]) -> str:
+    """``"h5ad"`` when a save into the .h5ad file at ``path`` may go ahead (the lock is asked separately, by
+    ``lock_state``, because it changes from second to second); else a PanelSetError."""
+    real = os.path.realpath(path)
+    if not _within(real, roots):
+        raise _refuse("outside_roots")
+    if not os.access(path, os.W_OK):
+        raise _refuse("read_only", where=os.path.basename(real))
+    try:
+        if shutil.disk_usage(os.path.dirname(real)).free < MIN_FREE_BYTES:
+            raise _refuse("no_space")
+    except OSError:
+        pass
+    try:
+        version = _stored_version_on_disk(path)
+    except Exception:
+        version = None
+    if version is not None and version[0] > CURRENT_VERSION[0]:
+        raise _refuse("newer_format", version=dataset_schema.format_version(version))
+    return "h5ad"
+
+
+def _check_writable(path: str, roots: Optional[List[str]] = None):
+    """The zarr format of the store at ``path`` (``"h5ad"`` for an .h5ad file) when a write may go ahead; else a
+    PanelSetError. See ``can_write``."""
     from .remote import is_remote_path
     from .zarr_reader import zarr_format_problem
     if is_remote_path(path):
         raise _refuse("remote")
+    if os.path.isfile(path) and path.lower().endswith(".h5ad"):
+        return _check_h5ad(path, roots)
     if not os.path.isdir(path) or path.rstrip("/").lower().endswith(".zip"):
-        raise _refuse("unsupported_store")        # an .h5ad file is the h5ad writer's, added separately
+        raise _refuse("unsupported_store")
     fmt = _format_of(path)
     if fmt is None:
         raise _refuse("unsupported_store")
     if zarr_format_problem(path):
         raise _refuse("needs_zarr3")
     real = os.path.realpath(path)
-    if roots is not None and not any(real == os.path.realpath(r) or real.startswith(os.path.realpath(r).rstrip(os.sep) + os.sep)
-                                     for r in roots):
+    if not _within(real, roots):
         raise _refuse("outside_roots")
     levels = _chain_dirs(path)
     for level in levels[1:]:
@@ -594,6 +646,14 @@ def dataset_lock(path: str, state_dir: Optional[str] = None) -> Iterator[None]:
     """The one lock of a dataset: ``atomic_store.locked(<state_dir>/dataset-locks/<sha1 of the real path>)`` (a
     thread lock plus ``flock``, so it holds across workers), or, without a ``state_dir``, a lock of this process."""
     real = os.path.realpath(path)
+    if os.path.isfile(path):                   # an .h5ad file: the lock is also the gate our own readers wait at
+        from . import h5ad_gate
+        try:
+            with h5ad_gate.exclusive(path, state_dir):
+                yield
+        except _lock_timeout() as exc:
+            raise _refuse("gate_busy") from exc
+        return
     if state_dir:
         from ..server import atomic_store
         directory = os.path.join(state_dir, "dataset-locks")
@@ -605,6 +665,11 @@ def dataset_lock(path: str, state_dir: Optional[str] = None) -> Iterator[None]:
         lock = _thread_locks.setdefault(real, threading.RLock())
     with lock:
         yield
+
+
+def _lock_timeout():
+    from ..server import atomic_store
+    return atomic_store.LockTimeout
 
 
 # ---- staging and swapping ----------------------------------------------------------------------
@@ -902,17 +967,65 @@ def _patch_listing(path: str, fmt: int) -> bool:
 
 # ---- public primitives ---------------------------------------------------------------------------
 
+class _ZarrBackend:
+    """What the operations below need of a zarr directory store."""
+
+    def __init__(self, path: str, fmt: int):
+        self.path, self.fmt = path, fmt
+
+    def replace(self, parts, value) -> None:
+        _replace(self.path, self.fmt, tuple(parts), value)
+
+    def remove(self, parts) -> bool:
+        return _remove(self.path, tuple(parts))
+
+    def bump_schema(self) -> None:
+        _bump_schema(self.path, self.fmt)
+
+    def finish(self, ok: bool = True) -> None:
+        _patch_listing(self.path, self.fmt)
+
+
 @contextlib.contextmanager
-def _under_lock(path: str, state_dir: Optional[str], roots: Optional[List[str]]) -> Iterator[int]:
-    """The dataset lock, then the preconditions, then the sweep; yields the store's zarr format."""
+def _under_lock(path: str, state_dir: Optional[str], roots: Optional[List[str]], confirm_unlocked: bool = False):
+    """The dataset lock, then the preconditions, then the sweep; yields the backend to write through.
+
+    An .h5ad file is also probed for a lock held by another program (``in_use``, or ``confirm_needed`` where locking
+    cannot be detected and the caller did not confirm).
+    """
     with dataset_lock(path, state_dir):
         fmt = _check_writable(path, roots)
-        sweep(path)
-        yield fmt
+        if fmt == "h5ad":
+            from . import h5ad_panel_sets
+            h5ad_panel_sets.sweep_clones(path)
+            lock = h5ad_panel_sets.lock_state(path, state_dir)
+            if lock == "in_use":
+                raise _refuse("in_use")
+            if lock == "undetectable" and not confirm_unlocked:
+                raise _refuse("confirm_needed")
+            backend = h5ad_panel_sets.H5Backend(path, lock, state_dir)
+        else:
+            sweep(path)
+            backend = _ZarrBackend(path, fmt)
+        ok = False
+        try:
+            yield backend
+            ok = True
+        finally:
+            backend.finish(ok)
+
+
+def lock_state(path: str, state_dir: Optional[str] = None) -> str:
+    """``free``, ``in_use``, ``undetectable`` or ``unknown`` for the .h5ad file at ``path``; ``not_applicable`` for a
+    zarr directory (no lock). See ``h5ad_panel_sets.lock_state``."""
+    if not os.path.isfile(str(path)):
+        return "not_applicable"
+    from . import h5ad_panel_sets
+    return h5ad_panel_sets.lock_state(str(path), state_dir)
 
 
 def replace_member(path: str, parts: Tuple[str, ...], value, state_dir: Optional[str] = None,
-                   roots: Optional[List[str]] = None) -> None:
+                   roots: Optional[List[str]] = None, confirm_unlocked: bool = False) -> None:
     """Replace (or create) the member at ``parts`` below the store root with ``value`` (a text, or a dict of texts and dicts).
 
     ``parts`` must lie under ``uns/annzarro``. Atomic as the module docstring says; the consolidated listing, if any,
@@ -920,23 +1033,17 @@ def replace_member(path: str, parts: Tuple[str, ...], value, state_dir: Optional
     """
     path = str(path)
     _only_ours(parts)
-    with _under_lock(path, state_dir, roots) as fmt:
-        try:
-            _replace(path, fmt, tuple(parts), value)
-        finally:
-            _patch_listing(path, fmt)
+    with _under_lock(path, state_dir, roots, confirm_unlocked) as be:
+        be.replace(parts, value)
 
 
 def remove_member(path: str, parts: Tuple[str, ...], state_dir: Optional[str] = None,
-                  roots: Optional[List[str]] = None) -> bool:
+                  roots: Optional[List[str]] = None, confirm_unlocked: bool = False) -> bool:
     """Remove the member at ``parts`` (one rename). False when it was not there."""
     path = str(path)
     _only_ours(parts)
-    with _under_lock(path, state_dir, roots) as fmt:
-        try:
-            return _remove(path, tuple(parts))
-        finally:
-            _patch_listing(path, fmt)
+    with _under_lock(path, state_dir, roots, confirm_unlocked) as be:
+        return be.remove(parts)
 
 
 def _only_ours(parts) -> None:
@@ -994,16 +1101,18 @@ def _text_set(document, name: str, key: str) -> Tuple[str, int]:
 
 
 def save_set(path: str, name: str, document, overwrite: bool = False, default: Optional[bool] = None,
-             state_dir: Optional[str] = None, roots: Optional[List[str]] = None) -> Dict[str, Any]:
+             state_dir: Optional[str] = None, roots: Optional[List[str]] = None,
+             confirm_unlocked: bool = False) -> Dict[str, Any]:
     """Store ``document`` (a panel set, cleaned as ``clean_set`` does) in the dataset under the key of ``name``.
 
     ``overwrite`` False refuses a name that is taken (``exists``). ``default`` True makes it the dataset's default,
     False clears the default when it is this set, None leaves the default alone. Steps (each leaves a consistent
-    store): the set, then the default, then the schema marker when it is older. Returns
+    store): the set, then the default, then the schema marker when it is older. ``confirm_unlocked``: the caller accepts
+    a write into an .h5ad file on storage where another program's lock cannot be detected. Returns
     ``{"key", "created", "default", "bytes"}``. Raises PanelSetError.
     """
     path = str(path)
-    with _under_lock(path, state_dir, roots) as fmt:
+    with _under_lock(path, state_dir, roots, confirm_unlocked) as be:
         listing = _state(path)
         existing = [s["key"] for s in listing["sets"]]
         key = key_for(name, existing)
@@ -1016,50 +1125,42 @@ def save_set(path: str, name: str, document, overwrite: bool = False, default: O
         others = sum(s["bytes"] for s in listing["sets"] if s["key"] != key)
         if others + size > MAX_TOTAL_BYTES or any(s.get("problem") == "total_limit" for s in listing["sets"]):
             raise _refuse("total_too_large")
-        try:
-            _replace(path, fmt, ("uns", GROUP, SUBTREE, SETS, key), text)
-            if default is True:
-                _replace(path, fmt, ("uns", GROUP, SUBTREE, DEFAULT), key)
-            elif default is False and listing["default"] == key:
-                _remove(path, ("uns", GROUP, SUBTREE, DEFAULT))
-            _bump_schema(path, fmt)
-        finally:
-            _patch_listing(path, fmt)
+        be.replace(("uns", GROUP, SUBTREE, SETS, key), text)
+        if default is True:
+            be.replace(("uns", GROUP, SUBTREE, DEFAULT), key)
+        elif default is False and listing["default"] == key:
+            be.remove(("uns", GROUP, SUBTREE, DEFAULT))
+        be.bump_schema()
         now_default = key if default is True else (None if default is False and listing["default"] == key else listing["default"])
         return {"key": key, "created": created, "default": now_default, "bytes": size}
 
 
-def delete_set(path: str, key: str, state_dir: Optional[str] = None, roots: Optional[List[str]] = None) -> Dict[str, Any]:
+def delete_set(path: str, key: str, state_dir: Optional[str] = None, roots: Optional[List[str]] = None,
+               confirm_unlocked: bool = False) -> Dict[str, Any]:
     """Remove the set stored under ``key`` (a key the dataset lists). The default pointer goes first when it names this
     set, so a crash between the two leaves a set without a default, never a dangling default."""
     path = str(path)
-    with _under_lock(path, state_dir, roots) as fmt:
+    with _under_lock(path, state_dir, roots, confirm_unlocked) as be:
         listing = _state(path)
         if not isinstance(key, str) or key not in [s["key"] for s in listing["sets"]]:
             raise _refuse("not_found")
-        try:
-            if listing["default"] == key:
-                _remove(path, ("uns", GROUP, SUBTREE, DEFAULT))
-            _remove(path, ("uns", GROUP, SUBTREE, SETS, key))
-        finally:
-            _patch_listing(path, fmt)
+        if listing["default"] == key:
+            be.remove(("uns", GROUP, SUBTREE, DEFAULT))
+        be.remove(("uns", GROUP, SUBTREE, SETS, key))
         return {"key": key, "default": None if listing["default"] == key else listing["default"]}
 
 
 def set_default(path: str, key: Optional[str], state_dir: Optional[str] = None,
-                roots: Optional[List[str]] = None) -> Dict[str, Any]:
+                roots: Optional[List[str]] = None, confirm_unlocked: bool = False) -> Dict[str, Any]:
     """Make ``key`` (a usable set of the dataset) the default, or clear the default with ``None``."""
     path = str(path)
-    with _under_lock(path, state_dir, roots) as fmt:
+    with _under_lock(path, state_dir, roots, confirm_unlocked) as be:
         listing = _state(path)
-        try:
-            if key is None:
-                _remove(path, ("uns", GROUP, SUBTREE, DEFAULT))
-            else:
-                usable = [s["key"] for s in listing["sets"] if "problem" not in s]
-                if not isinstance(key, str) or key not in usable:
-                    raise _refuse("not_found")
-                _replace(path, fmt, ("uns", GROUP, SUBTREE, DEFAULT), key)
-        finally:
-            _patch_listing(path, fmt)
+        if key is None:
+            be.remove(("uns", GROUP, SUBTREE, DEFAULT))
+        else:
+            usable = [s["key"] for s in listing["sets"] if "problem" not in s]
+            if not isinstance(key, str) or key not in usable:
+                raise _refuse("not_found")
+            be.replace(("uns", GROUP, SUBTREE, DEFAULT), key)
         return {"default": key}

@@ -345,8 +345,7 @@ def test_refusal_remote():
 def test_refusal_not_a_zarr_directory(tmp_path):
     (tmp_path / "plain").mkdir()
     (tmp_path / "x.zip").write_bytes(b"PK")
-    (tmp_path / "x.h5ad").write_bytes(b"x")
-    for name in ("plain", "x.zip", "x.h5ad", "missing"):
+    for name in ("plain", "x.zip", "missing"):
         assert ps.can_write(str(tmp_path / name))[1] == "unsupported_store"
 
 

@@ -10,6 +10,10 @@ from metadata only. Exit status: 0 when no finding is at or above ``--fail-on``
 
 ``annotate`` writes ``uns["annzarro"]`` and ``uns["README"]`` into a local zarr store (see
 core/dataset_annotate.py).
+
+``repair`` makes an .h5ad file readable again after a save of panel sets into it was interrupted
+(core/h5ad_panel_sets.py): the group that cannot be read is unlinked and replaced by an empty one.
+The data (X, obs, var, ...) is never touched.
 """
 from __future__ import annotations
 
@@ -61,6 +65,23 @@ def add_parser(subparsers) -> None:
                                "for license ...); the options above override it")
     annotate.add_argument("--readme", default=None, metavar="FILE", help="A Markdown file to store as uns['README']")
     annotate.set_defaults(func=store_annotate_command)
+    repair = store_subparsers.add_parser(
+        "repair", help="Make an .h5ad file readable again after an interrupted save of panel sets",
+        description="Find the lowest group on uns/annzarro/panel_sets/sets that cannot be read, unlink it "
+                    "and link an empty group in its place. "
+                    "Says what was lost: the panel sets, the sets and the attribution, or all of uns. The data "
+                    "(X, obs, var, ...) is never touched. Refused while another program has the file open.")
+    repair.add_argument("file", help="An .h5ad file")
+    repair.add_argument("--yes", action="store_true", help="Do not ask for confirmation")
+    repair.add_argument("--state-dir", default=None, metavar="DIR",
+                        help="The server's state directory (server.state_dir), so the repair takes the same lock as the server")
+    repair.add_argument("--copy-to", default=None, metavar="NEW.h5ad",
+                        help="When the damaged group cannot be removed in place, write a repaired COPY of the file here "
+                             "(a full copy)")
+    repair.add_argument("--no-lock-check", action="store_true",
+                        help="Repair even where this storage cannot tell whether another program has the file open "
+                             "(dangerous: a program that has it open may then overwrite the repair)")
+    repair.set_defaults(func=store_repair_command)
     parser.set_defaults(func=lambda args: (parser.print_help(), 1)[1])
 
 
@@ -121,4 +142,31 @@ def store_annotate_command(args) -> int:
         return 2
     for item in written:
         print(f"wrote {item}")
+    return 0
+
+
+def store_repair_command(args) -> int:
+    from annzarro.core import dataset_panel_sets as ps
+    from annzarro.core import h5ad_panel_sets
+    state_dir = getattr(args, "state_dir", None)
+    if state_dir:
+        from annzarro.utils import paths
+        paths.set_state_dir(state_dir)
+    if not args.yes:
+        if not sys.stdin.isatty():
+            print("annzarro store repair: not interactive; pass --yes to repair", file=sys.stderr)
+            return 2
+        print(f"This unlinks the unreadable group of {args.file} and links an empty one in its place.")
+        if input("Repair? [y/N] ").strip().lower() not in ("y", "yes"):
+            print("Nothing changed.")
+            return 1
+    try:
+        out = h5ad_panel_sets.repair(args.file, state_dir=state_dir, no_lock_check=args.no_lock_check,
+                                         copy_to=getattr(args, "copy_to", None))
+    except ps.PanelSetError as exc:
+        print(f"annzarro store repair: {exc.message}", file=sys.stderr)
+        return 2
+    print(out["message"])
+    if out["repaired"]:
+        print(f"Repaired {out['group']}.")
     return 0
