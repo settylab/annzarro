@@ -341,14 +341,6 @@ export function writeMargins(config, field, { sides, unlinked }, kind) {
     return out;
 }
 
-/**
- * A `scaled` field's automatic switch (`autoPath`, a boolean the plot stores as it is): the point size, a slider on a log scale
- * with its number box and an Auto that makes the value follow the number of points.
- */
-export function readAuto(config, field) {
-    return getPath(isObject(config) ? config : {}, field.autoPath) === true;
-}
-
 /** The paths a look of `kind` may hold (what utils/session-style.js keeps of a stored default). */
 export function lookPaths(kind) {
     return copiedFields(kind).map((f) => f.path);
