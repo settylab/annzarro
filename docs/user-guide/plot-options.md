@@ -89,7 +89,7 @@ the axis direction and what the plot shows alone.
 - **Bare** draws only the points, for figures and overlays: no margins (the plot fills the whole panel),
   legend, colour bar or scale bar, and no axis lines, tick marks, tick labels, axis titles, grid or zero lines. It is only
   a set of Plot Options: each of those is a control you can tick again, and ticking one draws it. Everything else is the
-  default (background colour, font, line widths and so on), and the hover spikes of a 3D plot stay on. The point colours, size
+  default (background colour, font, line widths and so on), which puts the hover spikes of a 3D plot off. The point colours, size
   and opacity, and what the plot shows stay. **Default** undoes it.
 - **Default** puts the plot on Default ({ref}`the session default <session-default-style>`): the built-in look, or the
   session default when one is set, with every colour following the app theme again. It resets the whole look
@@ -153,7 +153,7 @@ In the order of the pop-over:
 - **Axis titles**, **Tick labels** and **Tick marks**. **Tick marks** is independent of **Tick labels**: until you set it, the marks follow
   the labels. Each colour has **Auto**.
 - **Ticks per axis** asks for about that many ticks on each axis (2 to 30). Empty is automatic.
-- **Hover spikes** (3D plots only) draws the lines to the three axes from the point under the pointer. On by default. **Bare** leaves it on; untick it to hide them.
+- **Hover spikes** (3D plots only) draws the lines to the three axes from the point under the pointer. Off by default; tick it to draw them. The presets put it back off.
   Plotly treats it as a hint and picks round values near it.
 - **Flip y** (y grows downwards) and **Flip x** (x grows to the left) run an axis the other way; in a 3D plot they turn the scene's x and y axes, and **Flip z** (3D plots only) turns the z axis, all without redrawing the points or moving the camera.
   Spatial coordinates are often read with y growing downwards, as in the image the cells were

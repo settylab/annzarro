@@ -114,7 +114,7 @@ test('Cell Plot and Gene Plot: every option of the look is in the set a preset p
     }
 });
 
-test('every preset puts the hover spikes on', () => {
-    for (const name of PO.PRESETS) assert.equal(PO.presetChanges(name).showSpikes ?? true, true, name);
-    for (const name of ['publication', 'bare']) assert.equal(PO.presetChanges(name).showSpikes, true, name);
+test('every preset puts the hover spikes off, the default', () => {
+    for (const name of PO.PRESETS) assert.equal(PO.presetChanges(name).showSpikes ?? false, false, name);
+    for (const name of ['publication', 'bare']) assert.equal(PO.presetChanges(name).showSpikes, false, name);
 });

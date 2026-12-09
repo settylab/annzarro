@@ -18,7 +18,7 @@ with the release after it. Older releases are listed on
 
 
 ### Changed
-- **Resizing a zoomed plot with Equal aspect is lighter.** Dragging a divider or the window used to redraw such a plot twice per step (the fit, then the zoom restored), so it moved choppier than its unzoomed neighbour; it now redraws once per step and keeps the same zoom.
+
 
 - **Resizing is smooth for plots that are slow to redraw.** When you drag the window or a pane's divider, a plot that takes more than a few milliseconds to redraw (a large plot, or two or three plots of several thousand points side by side) is stretched to the new size and redrawn once when you stop, instead of at every step, so none of them lags its neighbour. With Equal aspect the picture keeps its proportions meanwhile. Small, cheap plots and 3D plots follow the resize live, as before.
 - **The read-only claim names its exception everywhere.** AnnZarro is read-only except, if enabled, for storing panel sets in a dataset; the README, the docs, the package description and the code comments say so.
