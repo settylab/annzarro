@@ -836,7 +836,8 @@ export function attachViewportTracking(plotContainer, settings) {
     }
     // The plot was resized (its pane opened, closed or moved): Plotly widens one
     // axis of a zoom to keep the aspect, and never narrows it back
-    if (eventData.autosize !== undefined || eventData.width !== undefined || eventData.height !== undefined) {
+    // (a fit that sets the ranges itself, listeners.js fitPlot, has kept the zoom: it goes on to the view tracking below)
+    if ((eventData.autosize !== undefined || eventData.width !== undefined || eventData.height !== undefined) && !(eventData['xaxis.range'] && eventData['yaxis.range'])) {
       const kept = rangesForSize(plotContainer.__azZoom, plotContainer._fullLayout);
       if (kept) Plotly.relayout(plotContainer, kept).catch(() => {});
       // automatic point size and opacity for the new plot area (plot-make.js)
