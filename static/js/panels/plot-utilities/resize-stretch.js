@@ -1,9 +1,10 @@
 /**
- * A large plot follows a continuous resize by stretching the picture it has (a CSS scale of Plotly's
- * .plot-container), not by a relayout per step: a relayout of a size change is a full layout replot
- * (about 24 ms), the stretch costs nothing. listeners.js fits once, when the size has been still for
- * SETTLE_MS, and clears the stretch after that fit. Under Equal aspect the scale is uniform (the
- * picture fitted into the new box, as object-fit: contain), as its axes keep one scale.
+ * A plot that is costly to redraw follows a continuous resize by stretching the picture it has (a CSS scale of Plotly's
+ * .plot-container), not by a relayout per step: a relayout of a size change is a full layout replot (about 14 ms for 8,000
+ * points, 24 ms and more for a large plot), the stretch costs nothing. Two such plots side by side exceed a frame, and the second
+ * lands at the frame's edge, so one of them looks choppy. listeners.js fits once, when the size has been still for SETTLE_MS, and
+ * clears the stretch after that fit; resize-zoom.js measures each fit (noteFitCost). Under Equal aspect the scale is uniform
+ * (the picture fitted into the new box, as object-fit: contain), as its axes keep one scale. A cheap plot keeps its live fit.
  */
 
 export const SETTLE_MS = 130;
@@ -15,13 +16,42 @@ function picture(gd) {
     return gd.querySelector(':scope > .plot-container');
 }
 
+// export-unused-ok: held by the Node tests
+export const COST_LIMIT_MS = 8;   // a fit that took longer than this is stretched through the next resize
+// export-unused-ok: held by the Node tests
+export const POINT_FLOOR = 1000;  // below this many points a fit is Plotly's fixed layout work, which the stretch would only delay
+
+const _cost = new WeakMap();      // graph -> how long its last fit took (ms)
+
+/** Remember how long the graph's last fit took. */
+export function noteFitCost(gd, ms) {
+    _cost.set(gd, ms);
+}
+
 /**
- * Whether this graph follows a resize by stretching: a drawn large 2D plot.
+ * Whether a resize is followed by a stretch: always for a large plot, never for a 3D or an undrawn one, and for the rest by the cost
+ * of the last fit (by the number of points before there was one), unless there are too few points for the stretch to matter.
+ * @param {{drawn: boolean, flat: boolean, large: boolean, points: number, cost: (number|undefined)}} state
+ * @returns {boolean}
+ */
+// export-unused-ok: held by the Node tests
+export function stretchDecision({ drawn, flat, large, points, cost }) {
+    if (!drawn || !flat) return false;
+    if (large) return true;
+    if (points < POINT_FLOOR) return false;
+    return cost === undefined ? true : cost > COST_LIMIT_MS;
+}
+
+/**
+ * Whether this graph follows the resize it is in by stretching.
  * @param {HTMLElement} gd
  * @returns {boolean}
  */
 export function stretches(gd) {
-    return !!(gd && gd.__isLarge && gd._fullLayout && gd._fullLayout.width && gd._fullLayout.height && !gd._fullLayout.scene);
+    const full = gd && gd._fullLayout;
+    if (!full) return false;
+    const points = (gd.data || []).reduce((n, t) => n + ((t && t.x && t.x.length) || 0), 0);
+    return stretchDecision({ drawn: !!(full.width && full.height), flat: !full.scene, large: !!gd.__isLarge, points, cost: _cost.get(gd) });
 }
 
 /**

@@ -2,7 +2,7 @@
 // Run: `node --test annzarro/tests/js/resize-stretch.test.mjs`.
 import assert from "node:assert/strict";
 import test from "node:test";
-import { stretchScale, stretches } from "../../../static/js/panels/plot-utilities/resize-stretch.js";
+import { stretchScale, stretches, stretchDecision, noteFitCost, COST_LIMIT_MS, POINT_FLOOR } from "../../../static/js/panels/plot-utilities/resize-stretch.js";
 
 const full = (over = {}) => ({ width: 800, height: 400, ...over });
 
@@ -28,4 +28,39 @@ test("only a drawn large 2D plot is stretched", () => {
   assert.equal(stretches(gd({ _fullLayout: undefined })), false);
   assert.equal(stretches(gd({ _fullLayout: full({ scene: {} }) })), false);
   assert.equal(stretches(null), false);
+});
+
+const state = (over = {}) => ({ drawn: true, flat: true, large: false, points: 8000, cost: undefined, ...over });
+
+test("a large plot is stretched whatever its last fit cost", () => {
+  assert.equal(stretchDecision(state({ large: true, cost: 1, points: 10 })), true);
+});
+
+test("a 3D or an undrawn plot is never stretched", () => {
+  assert.equal(stretchDecision(state({ large: true, flat: false })), false);
+  assert.equal(stretchDecision(state({ large: true, drawn: false })), false);
+});
+
+test("a plot that was never fitted is stretched by its number of points", () => {
+  assert.equal(stretchDecision(state({ points: POINT_FLOOR })), true);
+  assert.equal(stretchDecision(state({ points: POINT_FLOOR - 1 })), false);
+});
+
+test("a plot that was fitted is stretched when the fit took longer than the limit", () => {
+  assert.equal(stretchDecision(state({ cost: COST_LIMIT_MS + 0.1 })), true);
+  assert.equal(stretchDecision(state({ cost: COST_LIMIT_MS })), false);
+  assert.equal(stretchDecision(state({ cost: 1 })), false);
+});
+
+test("a plot with too few points keeps its live fit however long the fit took", () => {
+  assert.equal(stretchDecision(state({ points: POINT_FLOOR - 1, cost: 50 })), false);
+});
+
+test("stretches reads the points, the large flag and the measured cost of the graph", () => {
+  const gd = { _fullLayout: full(), data: [{ x: new Array(600) }, { x: new Array(600) }] };
+  assert.equal(stretches(gd), true);               // 1,200 points, never fitted
+  noteFitCost(gd, 2);
+  assert.equal(stretches(gd), false);              // cheap
+  noteFitCost(gd, 14);
+  assert.equal(stretches(gd), true);               // costly
 });
