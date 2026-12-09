@@ -41,15 +41,15 @@ function nameParts(tile) {
 
 /**
  * The choosers ("Add New Panel" tiles) take part like panels: a closing one fades out while its neighbours ease into its room,
- * and one that appears fades in. Named by their place in the page, never twice.
+ * and one that appears fades in. Named by a counter, never twice.
  */
 function nameChoosers() {
-    let n = 0;
     for (const chooser of document.querySelectorAll('.tile-selector')) {
-        if (!chooser.style.viewTransitionName) chooser.style.viewTransitionName = `azs-${n}`;
-        n += 1;
+        // a counter, not the place in the page: a chooser that appears in the change must not take a name an old one holds
+        if (!chooser.style.viewTransitionName) chooser.style.viewTransitionName = `azs-${(_chooserNames += 1)}`;
     }
 }
+let _chooserNames = 0;
 
 function clearNames() {
     for (const el of document.querySelectorAll('[style*="view-transition-name"]')) el.style.viewTransitionName = '';
