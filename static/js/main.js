@@ -1342,6 +1342,15 @@ const App = (function() {
                 : unavailable
                     ? `${missing} is not available to you, or no longer exists.`
                     : `${missing} is not on this server, and no store in its data directory matches it.`;
+        // a file a killed program left marked "open for writing": the same notice and action as an open that fails (desktop app)
+        if (located.failed && located.failed.reason === 'stale_write_flag') {
+            const flagged = await _writeFlag.noticeFor({ data: { reason: 'stale_write_flag', error: located.failed.error } }, located.failed.path);
+            if (flagged) {
+                _showNotification('Dataset not opened', `${located.failed.path}\n${flagged.message}\n\nThe layout is open without data, every panel keeping its settings.`,
+                    'error', undefined, flagged.action);
+                return;
+            }
+        }
         // not awaited: the view is open, the answer can come any time
         _askNotification(unavailable ? UNAVAILABLE_TITLE : 'Dataset not found',
             `${why}\n\nThe layout is open without data, every panel keeping its settings. ` +

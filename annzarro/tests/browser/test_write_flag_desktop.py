@@ -106,7 +106,8 @@ def test_the_notice_of_a_flagged_file_offers_to_clear_it_and_undo_puts_it_back(s
         modal.locator(".wf-no").click()
         page.locator("#write-flag-modal").wait_for(state="detached")
         assert open(path, "rb").read() == before
-        page.evaluate("p => { window.annzarro.openDataset(p); }", str(path))    # the toast is gone with the click; ask again
+        # Cancel keeps the way back: the notice is shown again, with its button
+        assert "marked as open for writing" in _notice(page, "marked as open for writing").inner_text()
         _notice(page, "marked as open for writing").locator("button", has_text="Clear stale flag").click()
         page.locator("#write-flag-modal.show .wf-yes").click()
         cleared = _notice(page, "The mark was cleared and flagged.h5ad opens again.")
@@ -187,3 +188,18 @@ def test_the_save_dialogs_lock_line_offers_the_action_only_to_the_desktop_app_an
                 page.wait_for_function("() => document.activeElement && document.activeElement.classList.contains('wf-no')")
         finally:
             page.ctx.close()
+
+
+def test_a_view_link_of_a_flagged_file_gets_the_same_notice_and_action(server, browser):
+    """The link flow probes the store (fingerprint route) before it opens anything: the answer carries the reason too."""
+    root, data = server
+    path = make_file(data / "flagged3.h5ad")
+    _flag(path)
+    page = _page(browser)
+    try:
+        page.goto(f"{root}/?dataset_path={urllib.parse.quote(str(path), safe='/')}")
+        note = _notice(page, "marked as open for writing")
+        assert "annzarro store repair" not in note.inner_text()
+        assert note.locator("button", has_text="Clear stale flag").count() == 1
+    finally:
+        page.ctx.close()

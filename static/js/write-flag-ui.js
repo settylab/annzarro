@@ -24,6 +24,7 @@ export const isDesktop = () => document.documentElement.hasAttribute('data-deskt
  */
 export function createWriteFlagUi({ notify, reopen, changed = () => {} }) {
     let modal = null;
+    const seen = new Map();        // path -> the server's answer of the failed open, to show its notice again after Cancel
 
     async function state(path) {
         try {
@@ -98,10 +99,18 @@ export function createWriteFlagUi({ notify, reopen, changed = () => {} }) {
 
     /** Ask, clear, say how it went (with an Undo), and open the dataset again when it reads. */
     async function clear(path) {
-        if (!(await askToClear(path))) return null;
+        if (!(await askToClear(path))) {
+            // Cancel keeps the way back: the notice (and its button) is shown again, unless the file is no longer marked
+            if (seen.has(path)) {
+                const again = await api.noticeFor({ data: seen.get(path) }, path);
+                if (again) notify('Dataset not opened', `${path}\n${again.message}`, 'error', undefined, again.action);
+            }
+            return null;
+        }
         const reply = await post('/clear', path);
         const name = storeName(path) || path;
         if (!reply.ok) { notify('Mark not cleared', refusalText(reply), 'error'); return reply; }
+        seen.delete(path);
         const said = clearedNotice(name, !(reply.body && reply.body.reads === false), reply.body && reply.body.error);
         notify(said.title, said.message, said.type, undefined, { label: 'Undo', run: () => undo(path) });
         changed(path);
@@ -109,7 +118,7 @@ export function createWriteFlagUi({ notify, reopen, changed = () => {} }) {
         return reply;
     }
 
-    return {
+    const api = {
         clear, undo,
         /**
          * The notice of a dataset that would not open because of the mark: `{message, action}` (the sentence without the command, and the
@@ -118,6 +127,7 @@ export function createWriteFlagUi({ notify, reopen, changed = () => {} }) {
         async noticeFor(error, path) {
             const data = error && error.data;
             if (!isDesktop() || !data || data.reason !== 'stale_write_flag') return null;
+            seen.set(path, data);
             const offer = flagOffer(await state(path));
             const base = staleNoticeText(data.error || (error && error.message));
             return {
@@ -126,4 +136,5 @@ export function createWriteFlagUi({ notify, reopen, changed = () => {} }) {
             };
         }
     };
+    return api;
 }
