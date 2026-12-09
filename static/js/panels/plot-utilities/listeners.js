@@ -20,7 +20,7 @@ import {
 } from './plot-aesthetics-menu.js';
 import * as $ from '../../utils/jquery-helpers.js';
 import { aspectUpdate, autorangeValue, keepsOwnMarker, refreshScaleBar } from './plot-make-helper.js';
-import { resizeKeys, keepZoom } from './resize-zoom.js';
+import { resizeKeys, afterFit } from './resize-zoom.js';
 import { colorBoundFromData, colorBoundToData } from '../../utils/array-stats.js';
 import { boundHelpers, bindColorBoxArrows } from './color-box-arrows.js';
 import { bindPointBoxArrows } from './point-box-arrows.js';
@@ -134,7 +134,7 @@ export function fitPlot(plotContainer) {
     preFit(plotContainer);
     // The automatic point style for the area it was fitted to follows at once. preFit cannot always know that area: Plotly
     // narrows the margins when the old ones no longer fit. The axes' bounds for the area it gives (the marker term of the fit, only in a small plot) go in the same call
-    return Promise.resolve(Plotly.relayout(plotContainer, { autosize: true, ...resizeKeys(plotContainer) })).then(() => { keepZoom(plotContainer);
+    return Promise.resolve(Plotly.relayout(plotContainer, { autosize: true, ...resizeKeys(plotContainer) })).then(() => { afterFit(plotContainer);
         const follow = plotContainer.__azFollowView;
         if (follow && typeof follow.flush === 'function' && follow.pending()) { follow.flush(); }
         return true;
@@ -173,7 +173,7 @@ export function setupResizeObserver(plotContainer) {
         if (entry.target === plotContainer) {
           clearTimeout(resizeTimeout);
           // While the layout eases to a new size (layout-motion.js), fit once at the end, not on every frame
-          const stretched = stretches(plotContainer) && sizeChanged(plotContainer) && stretch(plotContainer); // large: stretch, fit once settled
+          const stretched = stretches(plotContainer) && sizeChanged(plotContainer) && stretch(plotContainer); // a costly plot: stretch, fit once settled
           resizeTimeout = setTimeout(() => afterMotion(fit), stretched ? SETTLE_MS : 5); // debounce
         }
       }
