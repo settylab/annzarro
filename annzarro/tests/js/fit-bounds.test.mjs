@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  FIT_RADIUS, fitExtent, fitExtents, fitMargin, fitBounds, fitKeys, isDrawn, undrawn, setFitBounds,
+  FIT_RADIUS, fitExtent, fitExtents, fitMargin, fitBounds, fitKeys, isDrawn, undrawn, setFitBounds, isFlat, sceneFlatKeys,
 } from "../../../static/js/panels/plot-utilities/axis-fit.js";
 import { axisChangeRelayout } from "../../../static/js/panels/plot-utilities/plot-make-helper.js";
 import { POINT_SIZE_RANGE } from "../../../static/js/utils/slider-scales.js";
@@ -86,4 +86,42 @@ test("a new field on an axis sends its bounds with the autorange", () => {
   assert.ok(close(update["xaxis.autorangeoptions.minallowed"], -0.5));
   assert.ok(close(update["yaxis.autorangeoptions.maxallowed"], 3.15));
   assert.equal(fitExtents(data).x.hi, 10);
+});
+
+// a diffusion map's first eigenvector is constant but for float noise: 886 values within 3e-15 of -0.0107664
+const NOISY = Float64Array.from({ length: 50 }, (_, i) => -0.010766389836438456 + (i % 7) * 5e-16);
+
+test("an axis that is constant but for float noise is flat, one with a spread is not", () => {
+  assert.equal(isFlat(fitExtent({ type: "numerical", values: NOISY }), 1e-6), true, "the 3D rule");
+  assert.equal(isFlat(fitExtent({ type: "numerical", values: NOISY })), false, "2D draws it as it is (float64)");
+  assert.equal(isFlat(fitExtent({ type: "numerical", values: [5, 5, 5] })), true);
+  assert.equal(isFlat(fitExtent({ type: "numerical", values: [0, 0] })), true);
+  assert.equal(isFlat(fitExtent({ type: "numerical", values: [-1, 2] })), false);
+  assert.equal(isFlat({ lo: 0, hi: 2, category: true }), false, "a category axis is never flat");
+  assert.equal(isFlat(null), false);
+});
+
+test("a constant 2D axis is bounded around its value", () => {
+  assert.deepEqual(fitBounds({ lo: 0, hi: 0, category: false }), [-0.5, 0.5]);
+});
+
+test("a flat scene axis is given a padded range and no autorange; others are left to Plotly", () => {
+  const keys = sceneFlatKeys({ type: "numerical", values: NOISY }, false);
+  assert.equal(keys.autorange, false);
+  assert.ok(keys.range[1] - keys.range[0] > 5e-4 && keys.range[0] < -0.0107 && keys.range[1] > -0.0107);
+  assert.deepEqual(sceneFlatKeys({ type: "numerical", values: NOISY }, true).range, [keys.range[1], keys.range[0]], "flipped: backwards");
+  assert.deepEqual(Object.keys(sceneFlatKeys({ type: "numerical", values: [3, 3] }, false, "scene.xaxis.")), ["scene.xaxis.range", "scene.xaxis.autorange"]);
+  assert.equal(sceneFlatKeys({ type: "numerical", values: [1, 2, 3] }, false), null);
+  assert.equal(sceneFlatKeys({ type: "categorical", values: ["a", "a"] }, false), null);
+  assert.equal(sceneFlatKeys(null, false), null);
+});
+
+test("a 3D field change to a flat field fixes the range; to another it fits again", () => {
+  const settings = { z: { type: "obsm", key: "k", column: "2" }, x: {}, y: {} };
+  const flat = axisChangeRelayout(settings, { x: { type: "numerical", values: NOISY } }, ["x"], "rev");
+  assert.equal(flat["scene.xaxis.autorange"], false);
+  assert.equal(flat["scene.xaxis.range"].length, 2);
+  const fit = axisChangeRelayout(settings, { x: { type: "numerical", values: [1, 2, 3] } }, ["x"], "rev");
+  assert.equal(fit["scene.xaxis.autorange"], true);
+  assert.equal("scene.xaxis.range" in fit, false);
 });

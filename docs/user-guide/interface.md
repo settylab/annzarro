@@ -65,7 +65,7 @@ same line. Say this version in a bug report. The desktop app shows its own, bund
 same way.
 
 **About AnnZarro.** Click the app name at the top left (or focus it and press Enter) to open a
-small dialog with the version, links to the documentation, the repository and the changelog, how
+small dialog with the AnnZarro logo, the version, links to the documentation, the repository and the changelog, how
 to cite AnnZarro (the paper and the software's DOI), who develops it (the Setty Lab at Fred
 Hutch Cancer Center, with the Fred Hutch logo in the desktop app), and the funding statement. Escape or the close button closes it and puts focus back on the name.
 
@@ -369,7 +369,7 @@ shortcut says **Ctrl**, use **Cmd** on a Mac.
 | **C** | Copy the hover label and the plot's view over a point, or the view alone elsewhere on a plot ({ref}`more <hover-copy>`); otherwise nothing |
 | **Ctrl+C** | Copy the plot under the mouse as a PNG image with the panel's Export settings ({ref}`more <plot-options-export>`); the **C** key copies the hover label and the view, **Ctrl+C** copies the picture. Selected text, a text box and dialogs keep the browser's own copy; **Cmd+C** on a Mac |
 | **Ctrl+V** | Paste a cell or gene name to focus it, a link to a dataset to open it, or a copied view onto the plot under the mouse ({ref}`more <paste-to-focus>`); not in a text box or a dialog. **F1** shows which names the site's rules accept now, and whether they accept what **C** copies; **Cmd+V** on a Mac |
-| **Up** and **Down**, in a number box beside a slider | One step of the slider; **Shift+Up**, **Shift+Down**, **Page Up** and **Page Down** ten steps |
+| **Up** and **Down**, in a number box with arrows beside a slider | One step of the slider (the mouse wheel never changes the box); **Shift+Up**, **Shift+Down**, **Page Up** and **Page Down** ten steps |
 | **Enter**, **Space**, **F4** or a letter, on a long drop-down | Open its searchable list |
 | **F1** | List the keyboard shortcuts |
 | **Escape** | Close the open dialog |

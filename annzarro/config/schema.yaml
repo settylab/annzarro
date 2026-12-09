@@ -712,6 +712,18 @@ ui:
           type: number
           description: Default point opacity
           default: 1.0
+        auto_opacity_level:
+          type: number
+          description: How opaque automatic point opacity draws crowded plots; higher is more opaque
+          minimum: 0.02
+          maximum: 2
+          default: 0.2
+        auto_size_scale:
+          type: number
+          description: Scales the automatic point size of crowded plots, never above point_size
+          minimum: 0.25
+          maximum: 4
+          default: 1
         color_scale:
           type: string
           description: Default continuous colour scale

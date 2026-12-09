@@ -67,19 +67,36 @@ those a table link removes (**Remove non-table entries**), **Hide NaN** and **Hi
 and less the points a table link greys out: only the points shown in full count, so a table
 search that picks a few rows gives them the larger size of a small plot. The grey points,
 drawn behind, keep the automatic style of all the points drawn (or the size and opacity you
-set), so they stay a quiet backdrop. In a plot area of 660 × 332 px (one panel in a
-900 × 700 browser window, with a legend), from the default
-5.1 px and opaque at a few thousand points, the size falls by about half with every tenfold
-in points: 3.5 px / 0.87 at 10,000, 1.96 px / 0.64 at 100,000, 1.18 px / 0.43 at a million,
-and 0.39 px (one step, the smallest WebGL draws) from about 10 million, with opacity 0.28
-there and 0.19 at 95.6 million.
-A larger plot draws what fewer points would get in that area, a smaller one what more points
-would: twice the area draws as half the points do. A single panel filling a 2560 × 1440
-window (about 8 times that area) draws a million points at 1.96 px / 0.62 rather than
-1.18 px / 0.43; the effect stops at 8 times larger and 8 times smaller. The size never
-exceeds the default.
-The curve was set on screenshots of Tahoe-100M UMAPs and checked on 1, 2 and 5 million cells
-at cell-line colours; sizes above 5 million points were not looked at again. An
+set), so they stay a quiet backdrop. The automatic **size** shrinks as the points get more
+crowded: in a plot area of 660 × 332 px (one panel in a 900 × 700 browser window, with a
+legend), from the default 5.1 px at a few thousand points it falls by about half with every
+tenfold in points, to 3.5 px at 10,000, 1.96 px at 100,000, 1.18 px at a million, and 0.39 px
+(one step, the smallest WebGL draws) from about 10 million. A larger plot draws what fewer
+points would get in that area, a smaller one what more points would: twice the area draws as
+half the points do, up to 8 times larger and 8 times smaller. The size never exceeds the
+default.
+
+The automatic **opacity** follows the overdraw: how many points land on the same pixel. It is
+chosen so that where about ten times the average number of points overlap, the plot shows
+about 86% of full colour: the dense parts of a cloud read as dense, and the sparse parts stay
+visible as faint points. So it depends on the size the points are drawn at (the automatic one,
+or one you set: set a larger size and the opacity falls with it, live, while you drag the size
+slider), on the number of points in view and on the area they cover, and it never exceeds the
+default (1). A plot of 100,000 cells in a panel of 800 × 700 px draws at about 0.14, a million
+at about 0.044, and the lowest automatic value is 0.02, which the biggest plots reach. Plots
+of a few thousand points stay close to opaque. An administrator can make the automatic
+opacity higher or lower for the whole site, and scale the automatic size
+({ref}`admin-plot-display`).
+
+The area is the part of the plot the points cover, not the whole rectangle. With **Equal
+aspect** on, the plot keeps its shape and the cells fill only part of it (square data in a
+panel twice as wide as high cover half of it), so the points are drawn smaller and fainter
+than the whole rectangle would give, as the same points are denser there; a view panned
+beyond the data's edge counts only the part that shows data. A plot fitted without Equal
+aspect, and a zoom that stays inside the data, are not affected.
+The size curve was set on screenshots of Tahoe-100M UMAPs and checked on 1, 2 and 5 million cells
+at cell-line colours; sizes above 5 million points were not looked at again, and the opacity was judged on
+comparison sheets of 10,000 to 95.6 million cells. An
 automatic value is shown in grey italics and changes when the number of points does, for
 example when you turn the subset off, and when the plot area does: resizing the window,
 dragging a split, showing or hiding the controls, maximising the panel. An image export at
@@ -87,11 +104,12 @@ its own **Width** and **Height** ({doc}`export`) gets the automatic values for i
 area, so it looks as dense as the screen. In a 2D plot it also follows the zoom: once a zoom or
 pan has settled, the count is the points inside the view, so a close view of a dense
 region gets larger, more opaque points; Reset axes (or a double click) goes back to the
-value for every point drawn. In a 3D plot the automatic size follows the area as in 2D, and the automatic opacity is always 1. Below 1,
-overlapping 3D points blend by depth: whichever point is nearer shows on top, however the points are ordered and from
+value for every point drawn. In a 3D plot the automatic size follows the area as in 2D, and the automatic opacity follows the overdraw as in 2D, with the smaller 3D size and the
+part of the plot the data box covers; a value of 0.9 or more is drawn as 1, so a small 3D plot stays opaque, and it is not recomputed while you turn the plot.
+Below 1, overlapping 3D points blend by depth: whichever point is nearer shows on top, however the points are ordered and from
 whichever side you look. Only when the browser lacks float render targets (or the memory for them) does the plot fall
 back to blending in drawing order, so that a far group can show over a near one after you rotate the plot; the status strip
-under the plot then says "Transparency in draw order" and why. An opacity you choose is kept in 3D as well; its tooltip says the same.
+under the plot then says "Transparency in draw order" and why; the automatic opacity is 1 there. An opacity you choose is kept in 3D as well; its tooltip says the same.
 A 3D plot of more than 1 million cells is drawn in large-plot mode ({doc}`subsets`): while you turn or zoom it, a thinned preview keeps it
 smooth (plots with translucent points do this from 1.5 million cells, opaque ones from 4 million; the plot says "Preview: every 4th cell"), and all cells
 and hover return when you stop. Colours of groups, the colour scale and its direction, the categorical palette, hidden legend entries, point size and the flips

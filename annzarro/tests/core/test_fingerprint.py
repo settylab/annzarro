@@ -90,7 +90,7 @@ def test_files_beside_and_inside_that_are_not_metadata_do_not_count(tmp_path):
 
 
 # The fingerprint of the committed fixture, as every server computes it: the
-# same under zarr 2 (Python 3.10 in CI) and zarr 3, on every platform. A change
+# same under zarr 2 (Python 3.11 with zarr<3 in CI) and zarr 3, on every platform. A change
 # here breaks every saved view's store check: bump FINGERPRINT_VERSION instead.
 FIXTURE_FINGERPRINT = {
     "cells": "af717cf4052702e921b5895d70ec7a15",

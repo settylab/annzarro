@@ -460,6 +460,9 @@ body.site-text-page { background: var(--az-page-bg); color: var(--az-page-text);
 .site-about .about-links { display: flex; flex-wrap: wrap; gap: 0.35rem 1.1rem; }
 .site-about .about-section-title { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--az-muted); }
 .site-about .about-dev { text-align: center; color: var(--az-muted); }
+.site-about .about-head { display: flex; align-items: center; gap: 0.85rem; margin-bottom: 0.65rem; }
+.site-about .about-head .about-version { margin-bottom: 0; }
+.site-about .about-mark { flex: 0 0 auto; width: 3.5rem; height: 3.5rem; display: block; }
 .site-about .about-logos { display: flex; justify-content: center; margin: 0.5rem 0 1rem; }
 .site-about .about-logo { height: 3.75rem; width: auto; display: block; }
 [data-theme="dark"] .site-about .about-logo-lab { background: #fff; border-radius: 0.4rem; padding: 0.3rem 0.45rem; box-sizing: content-box; }

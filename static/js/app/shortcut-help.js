@@ -33,7 +33,7 @@ const DESCRIPTIONS = {
 export const OTHER_KEYS = [
     { id: 'paste', keys: ['Ctrl+V'], action: '' },
     { id: 'move', keys: ['M'], action: 'Move the panel under the pointer: arrow keys choose a place, Enter or Space drops it, Escape cancels' },
-    { id: 'steps', keys: ['↑', '↓'], action: 'In a number box beside a slider: one step of the slider (Shift+↑ ↓ or PageUp PageDown: ten steps)' },
+    { id: 'steps', keys: ['↑', '↓'], action: 'In a number box with arrows beside a slider: one step of the slider (Shift+↑ ↓ or PageUp PageDown: ten steps)' },
     { id: 'picker', keys: ['Enter', 'Space', 'F4'], action: 'On a long drop-down: open its searchable list (typing a letter opens it too)' }
 ];
 

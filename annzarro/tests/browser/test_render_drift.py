@@ -161,12 +161,13 @@ SNAP = """(sel) => {
     // ticks drawn are compared, in the ticks of the page and in tickvals; the step Plotly last computed is a leftover that
     // depends on the ranges the axis passed through, as a zoom made after the draw has it
     if (v.tickmode === 'array' || v.visible === false) { delete out.dtick; delete out.tick0; }
-    // a 3D scene's autoranged axis: gl3d writes the range it computed back only on some paths (a relayout); the
-    // scene drawn is the same (checked on screenshots), and an explicit range is still compared
+    // a 3D scene's autoranged axis (true, or 'reversed' for a flipped one): gl3d writes the range it computed back only on some
+    // paths (a relayout; a fresh draw keeps Plotly's placeholder [-1, 6] for a flipped axis), so the range is not compared; what
+    // gl3d draws is, as `bounds3d` below. An explicit range is still compared
     // (a 3D axis is told by spikesides, or by showbackground when its spikes are off and spikesides is not resolved: the
     // Count Plot's and the Cell-Gene Plot's z axis). Its explicit ticks are compared; the step gl3d computed for them is not.
     const axis3d = v.spikesides !== undefined || v.showbackground !== undefined;
-    if (axis3d && v.autorange === true) delete out.range;
+    if (axis3d && (v.autorange === true || v.autorange === 'reversed')) delete out.range;
     if (axis3d && v.tickmode === 'array') { delete out.dtick; delete out.tick0; }
     return out;
   };
@@ -183,6 +184,17 @@ SNAP = """(sel) => {
     const box = gd.querySelector('.legend');
     const g = gd.getBoundingClientRect(), b = box && box.getBoundingClientRect();
     lg.y = b ? { drawnTop: Math.round((b.top - g.top) / 4) * 4, drawnLeft: Math.round((b.left - g.left) / 4) * 4 } : '<not drawn>';
+  }
+  // the bounds gl3d drew each autoranged 3D axis to (glplot.bounds: [[x, y, z] low, [x, y, z] high]), in place of its range
+  const bounds3d = {};
+  for (const k of Object.keys(gd._fullLayout)) {
+    const sc = /^scene\d*$/.test(k) ? gd._fullLayout[k] : null;
+    const b = sc && sc._scene && sc._scene.glplot && sc._scene.glplot.bounds;
+    if (!b) continue;
+    ['x', 'y', 'z'].forEach((a, i) => {
+      const ax = sc[a + 'axis'];
+      if (ax && (ax.autorange === true || ax.autorange === 'reversed')) (bounds3d[k] = bounds3d[k] || {})[a] = [R(Number(b[0][i])), R(Number(b[1][i]))];
+    });
   }
   const traces = gd._fullData.map((t) => plain(t, 1));
   // the regl scene of a 2D WebGL plot: size and opacity set there (gl-markers.js) are what is seen
@@ -201,7 +213,7 @@ SNAP = """(sel) => {
   }
   // the labels drawn, in value order: a reversed axis lists its tick nodes in either order depending on the path
   for (const k of Object.keys(ticks)) ticks[k].sort();
-  return { drawn: true, said, ticks, size: [Math.round(gd._fullLayout.width), Math.round(gd._fullLayout.height)], traces, layout, regl };
+  return { drawn: true, said, ticks, size: [Math.round(gd._fullLayout.width), Math.round(gd._fullLayout.height)], traces, layout, regl, bounds3d };
 }"""
 
 # settled: the panel says it is done, nothing loads, and the record has not changed for 800 ms
@@ -289,6 +301,8 @@ def _tolerant(path):
     if ".camera." in path:
         return True
     # a 3D scene's axis ranges (Plotly's own margin around the data); the 2D axes' are exact
+    if path.startswith("bounds3d."):                  # what gl3d drew an autoranged axis to: the same tolerance as an explicit range
+        return True
     return ".scene" in path and (path.endswith(".range") or path.endswith(".range[0]") or path.endswith(".range[1]"))
 
 
@@ -350,7 +364,7 @@ def _classify(kind, diffs, config, fresh):
 
 def _diff_records(edited, fresh):
     out = []
-    for key in ("drawn", "said", "ticks", "size", "traces", "layout", "regl"):
+    for key in ("drawn", "said", "ticks", "size", "traces", "layout", "regl", "bounds3d"):
         out += _diff(edited.get(key), fresh.get(key), key)
     return out
 

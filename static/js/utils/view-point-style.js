@@ -12,6 +12,11 @@
  * two significant digits need.
  */
 
+import { applyAutoPointStyle, pointStyleBase } from './point-style.js';
+import { followBlendFallback } from './blend-fallback.js';
+import { coveredArea3D } from './covered-area-3d.js';
+import { coveredShare, coveredArea, extentsOf, fittedShare, predictedEqualShare } from './covered-area.js';
+
 /** Points read per count at most. */
 export const SAMPLE = 2000000;
 /** Wait after the last zoom or pan before counting, in ms. */
@@ -66,23 +71,82 @@ export function autoPointCount(gd, settings, skip) {
   return inView === null ? (gd._drawnCount ?? gd._pointCount) : inView;
 }
 
+// the part of the plot rectangle the points covered when each graph was last measured (plotArea), for the resize that is about to change it
+const FRACTIONS = new WeakMap();
+
+// the part of the plot rectangle the points cover, from the extents the axis fit keeps and the ranges shown; 1 when that is not known
+// (a 3D scene, an axis that is not linear: its range is not in data units)
+function viewArea(gd, source, w, h) {
+  const fl = gd && gd._fullLayout;
+  if (fl && fl.scene) return coveredArea3D(w, h, fl.scene.aspectratio);
+  if (!fl || !fl.xaxis || !fl.yaxis || fl.xaxis.type !== 'linear' || fl.yaxis.type !== 'linear') return w * h;
+  const extents = extentsOf(source);
+  return coveredArea(w, h, coveredShare(extents, fl.xaxis.range, fl.yaxis.range), fittedShare(extents, w, h));
+}
+
 /**
- * The plot area automatic values follow (point-style.js), in CSS px^2: the
- * axes' area of the graph drawn (`_fullLayout._size`), or before the first
- * draw the container less the margins of `settings` (the legend's width is
- * not known yet; the graph is styled again once drawn). Undefined when
- * neither is known.
+ * The area automatic values follow (point-style.js), in CSS px^2: the area the points cover (covered-area.js), the share of
+ * the axes' area of the graph drawn (`_fullLayout._size`) that its points' bounding box fills, or before the first draw the
+ * container less the margins of `settings` (the legend's width is not known yet, nor the axes' ranges; the graph is styled
+ * again once drawn). Undefined when neither is known.
  * @param {HTMLElement} gd - The Plotly graph div.
  * @param {Object} [settings] - The panel's settings (margins).
+ * @param {HTMLElement} [source] - The graph whose points' extents are used (an export's copy has none of its own): `gd`.
  * @returns {number|undefined}
  */
-export function plotArea(gd, settings) {
+export function plotArea(gd, settings, source = gd) {
   const size = gd && gd._fullLayout && gd._fullLayout._size;
-  if (size && size.w > 0 && size.h > 0) return size.w * size.h;
+  if (size && size.w > 0 && size.h > 0) {
+    const area = viewArea(gd, source, size.w, size.h);
+    if (source === gd) FRACTIONS.set(gd, area / (size.w * size.h));
+    return area;
+  }
   const m = (settings && settings.margins) || {};
   const w = ((gd && gd.clientWidth) || 0) - (m.l || 0) - (m.r || 0);
   const h = ((gd && gd.clientHeight) || 0) - (m.t || 0) - (m.b || 0);
   return w > 0 && h > 0 ? w * h : undefined;
+}
+
+/**
+ * The area for a graph about to be resized to a plot area of `w` x `h` CSS px (before Plotly has drawn it, so its ranges are not
+ * known yet): a fitted plot with Equal aspect covers FIT_SHARE * min(q, 1 / q) of it (covered-area.js); otherwise the part
+ * as last measured. The follow pass after the redraw corrects it.
+ * @param {HTMLElement} gd
+ * @param {Object} settings
+ * @param {number} w
+ * @param {number} h
+ * @returns {number} NaN when the plot area is empty
+ */
+export function prefitArea(gd, settings, w, h) {
+  if (!(w > 0 && h > 0)) return NaN;
+  const fl = gd._fullLayout;
+  if (fl && fl.scene) return coveredArea3D(w, h, fl.scene.aspectratio);
+  const equal = !!(fl && fl.yaxis && fl.yaxis.scaleanchor) && !settings.viewport2D;
+  const share = equal ? predictedEqualShare(extentsOf(gd), w, h) : null;
+  if (share) return coveredArea(w, h, share);
+  const last = FRACTIONS.get(gd);
+  return w * h * (last > 0 ? last : 1);
+}
+
+/**
+ * A size the user set (slider or number box): the automatic opacity reads it, also while the slider is dragged.
+ * @param {HTMLElement} gd
+ * @param {Object} settings
+ * @param {Function} [skip] - traces that are not points (autoPointCount)
+ */
+export function followManualSize(gd, settings, skip) {
+  if (settings.autoPointOpacity) applyAutoPointStyle(settings, autoPointCount(gd, settings, skip), pointStyleBase(), plotArea(gd, settings));
+}
+
+/**
+ * The graph is drawn: follow the depth-blending status of a 3D scene (blend-fallback.js), then style for the area it has now.
+ * @param {HTMLElement} gd
+ * @param {Object} settings
+ * @param {Function} followView - the debounced style pass
+ */
+export function startFollowing(gd, settings, followView) {
+  followBlendFallback(gd, settings, followView);
+  followView();
 }
 
 /**

@@ -1,10 +1,10 @@
 <!-- Images use absolute URLs on the main branch so that PyPI renders them too; they resolve
      once this branch is merged to main. -->
-# <img src="https://raw.githubusercontent.com/settylab/annzarro/main/annzarro/desktop/electron/icons/icon.png" width="40" height="40" align="center" alt=""> AnnZarro
+# <img src="https://raw.githubusercontent.com/settylab/annzarro/main/annzarro/desktop/electron/icons/icon.png" width="48" height="48" align="center" alt=""> AnnZarro
 
 <!-- PyPI version and Tests resolve after the first PyPI release and PR #50 (tests.yml). -->
 [![PyPI](https://img.shields.io/pypi/v/annzarro)](https://pypi.org/project/annzarro/)
-[![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue)](https://www.python.org/downloads/)
+[![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue)](https://www.python.org/downloads/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](https://github.com/settylab/annzarro/blob/main/LICENSE)
 [![Docs](https://readthedocs.org/projects/annzarro/badge/?version=latest)](https://annzarro.readthedocs.io)
 [![Tests](https://github.com/settylab/annzarro/actions/workflows/tests.yml/badge.svg)](https://github.com/settylab/annzarro/actions/workflows/tests.yml)

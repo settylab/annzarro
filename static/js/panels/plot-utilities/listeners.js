@@ -6,7 +6,7 @@ import { isAggregate, isGroupingSetting, groupingEntry, GROUPING_ENTRY, clearSet
 import { updateColorSliderUI, setupAxisSelector, sayPair, takeSubKey, showDropdownLoading, defaultAxisType, focusedOptionLabel,
     colorSliderValue, sliderScale, showColorBound, showPointStyle, showScalePreview, colorBoundText, showCenterButton } from './panel-ui-update.js';
 import { applyAutoPointStyle } from '../../utils/point-style.js';
-import { autoPointCount, plotArea } from '../../utils/view-point-style.js';
+import { autoPointCount, followManualSize, plotArea } from '../../utils/view-point-style.js';
 import { updateTableEntities, applyLogColor, loadHoverColumns, applyHoverInfo, pointStyleBase, hoverPickFits, showHoverChoice } from './plot-make.js';
 import { hoverInfoFromSelection, hoverOffFromSelection, pickerValue, NO_HOVER } from './hover-columns.js';
 import { updatePlotElements, plotUpdateHooks, highlightFocusedEntity, removeHighlight, restyleMarkers } from './plot-update.js';
@@ -23,6 +23,7 @@ import { aspectUpdate, autorangeValue, keepsOwnMarker, refreshScaleBar } from '.
 import { resizeBounds } from './axis-fit.js';
 import { colorBoundFromData, colorBoundToData } from '../../utils/array-stats.js';
 import { boundHelpers, bindColorBoxArrows } from './color-box-arrows.js';
+import { bindPointBoxArrows } from './point-box-arrows.js';
 import { SLIDER_STEPS, opacityScale, pointSizeScale, snapPointSize, valueAt, roundSig } from '../../utils/slider-scales.js';
 import { coalesce } from '../../utils/render-queue.js';
 import { VOCABULARY } from '../../utils/vocabulary.js';
@@ -272,11 +273,8 @@ export function setupPlotControlListeners(
         }
       }
     );
-    // The tracks are log scales (utils/slider-scales.js); a value read off
-    // one is rounded to two significant digits. The number box beside each
-    // takes any value as typed (in px / alpha), also off the track's range.
-    // Setting either one ends its automatic value (utils/point-style.js);
-    // its auto button brings it back.
+    // The tracks are log scales (utils/slider-scales.js); a value read off one is rounded to two significant digits. The box beside each
+    // takes any value as typed, also off the track, and steps by the slider's steps (point-box-arrows.js). Setting either ends its automatic value (utils/point-style.js); auto brings it back.
     const pointStyle = (name, key, autoKey, scale, valid, snap) => {
       const $slider = $controlsContainer.find(`#${name}-${id}`);
       const $input = $controlsContainer.find(`#${name}-input-${id}`);
@@ -295,15 +293,16 @@ export function setupPlotControlListeners(
       });
       $slider.on('input', (e) => {
         settings[key] = snap(valueAt(scale, e.target.value), roundSig);
-        settings[autoKey] = false;
+        settings[autoKey] = false; if (key === 'pointSize') followManualSize(plotContainer, settings, keepsOwnMarker);
         showPointStyle(id, settings);
         redrawStyling();
       });
+      bindPointBoxArrows({ $input, scale, snap, current: () => settings[key], what: name.replace('-', ' ') });
       $input.on('change', (e) => {
         const v = parseFloat(e.target.value);
         if (!valid(v)) { $input.val(settings[key]); return; }
         settings[key] = snap(v, (x) => x);
-        settings[autoKey] = false;
+        settings[autoKey] = false; if (key === 'pointSize') followManualSize(plotContainer, settings, keepsOwnMarker);
         showPointStyle(id, settings);
         redrawStyling();
       });

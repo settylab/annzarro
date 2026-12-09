@@ -18,6 +18,7 @@
 import { roundSig, snapPointSize } from './slider-scales.js';
 import { Config } from '../config.js';
 import { PLOT_PALETTES, plotColour } from './plot-theme.js';
+import { autoOpacity, AUTO_OPACITY_LEVEL } from './auto-opacity.js';
 
 /*
  * value(N) = base * (1 + N / N_HALF) ** -EXPONENT, rounded to 2 significant
@@ -39,10 +40,10 @@ import { PLOT_PALETTES, plotColour } from './plot-theme.js';
  * line colours): at 1M to 5M the old sizes merge neighbouring clusters, these
  * keep their outlines and the sparse bridges between them.
  *
- * Opacity (base 1): N_HALF 9000, EXPONENT 0.18: 0.87 at 10k, 0.64 at 100k,
- * 0.43 at 1M, 0.32 at 5M, 0.28 at 10M, 0.19 at 95.6M. Points are smaller than before, so
- * a little more opaque than the first calibration (0.2); looked at to 5M
- * points, not beyond.
+ * Opacity is not a curve of N: it follows the overdraw, the points per pixel, so it reads the size drawn (the
+ * automatic one or one the user set) and the area; the rule and its constants are in auto-opacity.js. The size never
+ * reads the opacity. `base.sizeScale` (the site setting `auto_size_scale`, default 1) multiplies the size curve of
+ * crowded plots, never above the base: size = base * min(1, scale * (1 + N_eff / N_HALF) ** -EXPONENT).
  *
  * Sizes are snapped to the ones scattergl draws (scattergl rounds to steps of
  * 100/255 px; slider-scales.js snapPointSize), never below one step.
@@ -60,11 +61,10 @@ import { PLOT_PALETTES, plotColour } from './plot-theme.js';
  * base however large the area: the curve is base for few points. 3D sizes
  * follow the area as 2D ones do (the scene fills the plot area), times
  * AUTO_3D_SIZE_FACTOR (3D points read larger than the same px in 2D: they
- * are drawn in perspective and overlap in depth); 3D opacity stays 1.
+ * are drawn in perspective and overlap in depth).
  */
 export const AUTO_CURVE = Object.freeze({
-  size: Object.freeze({ nHalf: 6000, exponent: 0.3 }),
-  opacity: Object.freeze({ nHalf: 9000, exponent: 0.18 })
+  size: Object.freeze({ nHalf: 6000, exponent: 0.3 })
 });
 
 /**
@@ -78,10 +78,10 @@ export const REF_AREA = 660 * 332;
 /** The bounds of area / REF_AREA. */
 export const AREA_RANGE = Object.freeze([1 / 8, 8]);
 
-/** The automatic value for `n` points, from the default for few points. */
-export function autoValue(n, base, curve) {
+/** The automatic value for `n` points, from the default for few points; `scale` multiplies the curve, never above `base`. */
+export function autoValue(n, base, curve, scale = 1) {
   if (!(n > 0)) return base;
-  return roundSig(base * Math.pow(1 + n / curve.nHalf, -curve.exponent));
+  return roundSig(base * Math.min(1, scale * Math.pow(1 + n / curve.nHalf, -curve.exponent)));
 }
 
 /** `n` points in a plot area of `area` CSS px^2, as a count at REF_AREA (unknown area: REF_AREA). */
@@ -93,19 +93,32 @@ export function areaCount(n, area) {
 
 /**
  * Automatic size and opacity for `n` points in a plot area of `area` CSS
- * px^2 (default REF_AREA). `is3D`: a scatter3d plot,
- * whose automatic opacity is 1 at any N (a policy: the bundled Plotly now blends
- * translucent 3D points by depth, so a chosen opacity below 1 is drawn right) and whose sizes are not
- * snapped and are AUTO_3D_SIZE_FACTOR of the curve; 2D sizes are ones scattergl draws (slider-scales.js
- * snapPointSize); both are at least one step (0.392 px).
+ * px^2 (default REF_AREA). `base`: the site defaults {size, opacity} and the
+ * two site settings `sizeScale` and `level` (auto-opacity.js). `is3D`: a
+ * scatter3d plot, whose sizes are not snapped and are AUTO_3D_SIZE_FACTOR of
+ * the curve; 2D sizes are ones scattergl draws (slider-scales.js
+ * snapPointSize); both are at least one step (0.392 px). `manualSize`: a size
+ * the user set; the opacity then follows it.
+ *
+ * 3D opacity is the same rule (scatter3d blends translucent points by depth)
+ * with the 3D size and area, and 1 where depth blending is not wanted or not
+ * there: above `base.max3D` points (Config LARGE_3D_TRANSLUCENT_MAX_POINTS, 0:
+ * no cap) and where the browser cannot blend by depth (`base.opaque3D`, set
+ * by noteBlendFallback).
  */
-export function autoPointStyle(n, base, is3D = false, area = REF_AREA) {
-  n = areaCount(n, area);
-  const size = autoValue(n, base.size, AUTO_CURVE.size);
+export function autoPointStyle(n, base, is3D = false, area = REF_AREA, manualSize = undefined) {
+  const nEff = areaCount(n, area);
+  const scale = base.sizeScale > 0 ? base.sizeScale : 1;
+  const size = autoValue(nEff, base.size, AUTO_CURVE.size, scale);
+  // never below the smallest step scattergl draws, 3D too
+  const drawn = is3D ? Math.max(size * AUTO_3D_SIZE_FACTOR, snapPointSize(0)) : snapPointSize(size);
+  const opaque = is3D && (base.opaque3D === true || (base.max3D > 0 && n > base.max3D));
   return {
-    // never below the smallest step scattergl draws, 3D too
-    size: is3D ? Math.max(size * AUTO_3D_SIZE_FACTOR, snapPointSize(0)) : snapPointSize(size),
-    opacity: is3D ? 1 : Math.min(1, autoValue(n, base.opacity, AUTO_CURVE.opacity))
+    size: drawn,
+    opacity: opaque ? 1 : autoOpacity({
+      n, size: manualSize > 0 ? manualSize : drawn, area: area > 0 ? area : REF_AREA, is3D, base: base.opacity,
+      level: base.level > 0 ? base.level : AUTO_OPACITY_LEVEL
+    })
   };
 }
 
@@ -121,6 +134,19 @@ export function initAutoPointStyle(settings, options = {}) {
   settings.autoPointOpacity = o.autoPointOpacity === true || !isSet(o.pointOpacity);
 }
 
+// Whether a panel's browser cannot blend 3D points by depth (the scene's status says 'legacy' for a reason that is the browser's):
+// the automatic 3D opacity is then 1, as translucent points blended in draw order are wrong. Kept here, not in the settings.
+const _fallbacks = new WeakSet();
+
+/** Record that the browser can (false) or cannot (true) blend `settings`' 3D points by depth. Returns whether that changed. */
+export function noteBlendFallback(settings, fallback) {
+  if (!settings || typeof settings !== 'object' || _fallbacks.has(settings) === !!fallback) return false;
+  if (fallback) _fallbacks.add(settings); else _fallbacks.delete(settings);
+  return true;
+}
+
+const withFallback = (settings, base) => (_fallbacks.has(settings) ? { ...base, opaque3D: true } : base);
+
 // The plot area each panel's style was last worked out for, by its
 // settings object: the greyed-out points (greyMarker) follow it too. Kept
 // here, not in the settings, which are saved and shared.
@@ -135,27 +161,31 @@ export function styleArea(settings) {
  * Set the automatic values for `n` points drawn in a plot area of `area`
  * CSS px^2 (view-point-style.js plotArea; omitted: the area last given for
  * this panel, else REF_AREA). `base` is the app's default for few points.
- * Returns whether a value changed.
+ * Returns whether a value changed. `holdFlip`: a 3D opacity that would cross 1 (depth blending on or off) is left as it is: that is
+ * decided once per settled layout (the follow pass), never in the middle of a resize.
  */
-export function applyAutoPointStyle(settings, n, base, area) {
+export function applyAutoPointStyle(settings, n, base, area, holdFlip = false) {
   if (area > 0) _areas.set(settings, area);
-  const auto = autoPointStyle(n, base, !!settings.z, styleArea(settings));
+  const auto = autoPointStyle(n, withFallback(settings, base), !!settings.z, styleArea(settings),
+    settings.autoPointSize ? undefined : settings.pointSize);
   let changed = false;
   if (settings.autoPointSize && settings.pointSize !== auto.size) {
     settings.pointSize = auto.size;
     changed = true;
   }
-  if (settings.autoPointOpacity && settings.pointOpacity !== auto.opacity) {
+  if (settings.autoPointOpacity && settings.pointOpacity !== auto.opacity
+      && !(holdFlip && settings.z && (settings.pointOpacity === 1) !== (auto.opacity === 1))) {
     settings.pointOpacity = auto.opacity;
     changed = true;
   }
   return changed;
 }
 
-/** The default size and opacity for few points: the app's (server) defaults. */
+/** The default size and opacity for few points (the app's, server, defaults) and the two settings of the automatic rule. */
 export function pointStyleBase() {
   const d = (Config && Config.DEFAULTS) || {};
-  return { size: d.POINT_SIZE || 5, opacity: d.POINT_OPACITY || 0.7 };
+  return { size: d.POINT_SIZE || 5, opacity: d.POINT_OPACITY || 0.7, level: d.AUTO_OPACITY_LEVEL, sizeScale: d.AUTO_SIZE_SCALE,
+    max3D: Number(d.LARGE_3D_TRANSLUCENT_MAX_POINTS) || 0 };
 }
 
 /** The grey of the points not in the table in the light theme; the dark one is in utils/plot-theme.js. */
@@ -174,7 +204,7 @@ export const NOT_IN_TABLE_COLOR = PLOT_PALETTES.light.notInTableColor;
  * replace the curve's opacity and the default grey when set.
  */
 export function greyMarker(settings, nGrey) {
-  const auto = autoPointStyle(nGrey, pointStyleBase(), !!settings.z, styleArea(settings));
+  const auto = autoPointStyle(nGrey, withFallback(settings, pointStyleBase()), !!settings.z, styleArea(settings));
   const scale = settings.notInTableScale > 0 ? settings.notInTableScale : 1;
   const size = auto.size * scale;
   const opacity = settings.notInTableOpacity > 0 && settings.notInTableOpacity <= 1

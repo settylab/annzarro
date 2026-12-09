@@ -162,6 +162,9 @@ const Config = (function() {
         MAX_GENES: 10000,
         POINT_SIZE: 5,
         POINT_OPACITY: 1.0,
+        // The automatic point style of crowded plots (utils/auto-opacity.js, utils/point-style.js); the site's values come from the policy (utils/display-policy.js)
+        AUTO_OPACITY_LEVEL: 0.2,
+        AUTO_SIZE_SCALE: 1,
         // A Cell Plot with more points than this uses the large-plot mode
         // (panels/plot-utilities/large-plot.js): no table filter or extra hover
         // columns (3D draws in it up to THREE_D_MAX_POINTS). The regular path costs 400-900 B of the tab's V8 heap per

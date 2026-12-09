@@ -9,7 +9,7 @@ import test, { mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { S3, cameraAt } from './helpers/scene-boxes.mjs';
 
-const { mountSceneHost } = await import('../../../static/js/panels/plot-utilities/scene-host.js');
+const { mountSceneHost, blankSceneAxes } = await import('../../../static/js/panels/plot-utilities/scene-host.js');
 const { CAMERA_SETTLE_MS } = await import('../../../static/js/utils/scene-camera.js');
 
 const words = { resetCamera: 'Reset camera', tag: '3D', leftOut: 'left out', offTag: '2D', svgOff: '3D exports as an image only.' };
@@ -100,4 +100,32 @@ test('currentEdges: the edges the labels stand on for the camera on screen', () 
     const camera = cameraAt(135, 30);
     const { h } = host({ gd: fakeGd(camera) });
     assert.deepEqual(h.currentEdges(), S3.labelEdges(camera, { x: 1, y: 0.5, z: 0.6 }));
+});
+
+test('blankSceneAxes names the axes with no range the GL scene can draw', () => {
+    const ax = (range, text) => ({ range, title: { text } });
+    const fl = (x, y, z) => ({ scene: { xaxis: ax(...x), yaxis: ax(...y), zaxis: ax(...z) } });
+    assert.deepEqual(blankSceneAxes(fl([[0, 1], 'X'], [[-3, 2], 'Y'], [[10, 20], 'Z'])), []);
+    // the range Plotly gave a near-constant column: 3e-15 wide around -0.0108
+    assert.deepEqual(blankSceneAxes(fl([[-0.010766389836438456, -0.010766389836435125], 'DM 0'], [[0, 1], 'Y'], [[0, 1], 'Z'])), ['DM 0']);
+    assert.deepEqual(blankSceneAxes(fl([[NaN, 1], 'X'], [[2, 2], 'Y'], [[0, 1], 'Z'])), ['X', 'Y']);
+    assert.deepEqual(blankSceneAxes({}), []);
+    assert.deepEqual(blankSceneAxes(null), []);
+});
+
+test('a scene with an axis that cannot be drawn is told to the user, one that can is not', () => {
+    const seen = [];
+    globalThis.document = { dispatchEvent: (e) => seen.push(e.detail) };
+    try {
+        const gd = fakeGd();
+        gd._fullLayout.scene.xaxis = { range: [1, 1], title: { text: 'DM 0' } };
+        host({ gd }).h.afterDraw({ labels3d: { any: 1 } });
+        assert.equal(seen.length, 1);
+        assert.equal(seen[0].type, 'error');
+        assert.match(seen[0].message, /DM 0 has no range/);
+        const ok = fakeGd();
+        ok._fullLayout.scene.xaxis = { range: [0, 1], title: { text: 'X' } };
+        host({ gd: ok }).h.afterDraw({ labels3d: { any: 1 } });
+        assert.equal(seen.length, 1);
+    } finally { delete globalThis.document; }
 });

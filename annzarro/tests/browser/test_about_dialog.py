@@ -361,3 +361,28 @@ def test_the_sign_post_file_is_served(brand_server):
             assert urllib.request.urlopen(src, timeout=5).status == 200
         finally:
             browser.close()
+
+
+@pytest.mark.parametrize("scheme", ["light", "dark"])
+def test_about_shows_the_annzarro_mark_beside_the_version(server, scheme):
+    """The logo (2026-12-09): an inline mark with its alt text, left of the version, in both themes, no overflow on a phone."""
+    with playwright.sync_playwright() as p:
+        browser = p.chromium.launch()
+        try:
+            for width, height, tag in ((1440, 900, "desktop"), (390, 800, "phone")):
+                page = _open(browser, server, scheme, width, height)
+                _show(page)
+                mark = page.locator("#about-modal .about-mark")
+                assert mark.count() == 1 and mark.is_visible()
+                assert mark.get_attribute("role") == "img" and mark.get_attribute("aria-label") == "AnnZarro logo"
+                box, ver = mark.bounding_box(), page.locator("#about-name").bounding_box()
+                assert 48 <= box["width"] <= 64 and abs(box["width"] - box["height"]) < 1
+                assert box["x"] + box["width"] <= ver["x"] and abs((box["y"] + box["height"] / 2) - (ver["y"] + ver["height"] / 2)) < 20
+                # painted: the tile's blue shows through the middle of the left edge of the mark
+                px = page.evaluate("""() => { const r = document.querySelector('#about-modal .about-mark').getBoundingClientRect();
+                    return [r.left + r.width * 0.15, r.top + r.height * 0.15]; }""")
+                assert page.evaluate("([x, y]) => document.elementFromPoint(x, y).closest('.about-mark') !== null", px)
+                assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+                _shot(page, f"about-mark-{scheme}-{tag}")
+        finally:
+            browser.close()

@@ -53,6 +53,7 @@ import { bindGesture, linearTrack, memoByValues } from '../plot-utilities/slider
 import { colorTrackScales, quantileScale } from '../../utils/slider-scales.js';
 import { scaleStops, trackGradient } from '../../utils/color-scales.js';
 import { drawnColourRange } from './draw.js';
+import { mountCenterSlider, mountReferenceLine } from './value-sliders.js';
 import { dendrogramBlocks } from './draw-annotations.js';
 import { bars3dMax, checkBarCap } from '../../utils/bars-3d.js';
 
@@ -663,10 +664,10 @@ function mount(slot, ctx) {
         return out;
     };
     /** A slider over `boxes`: thumbs `[{key, label, side}]`, `label(key)` the undo step, `next(key, value, config)` the configuration. */
-    function rangeSlider({ thumbs, label, next, boxes }) {
+    function rangeSlider({ thumbs, label, next, boxes, emptyText }) {
         const gesture = bindGesture({ transaction: (l, o) => ctx.transaction(l, o), label, next, ctl: () => valuesCtl,
             plot: () => (ctx.plot ? ctx.plot() : null), settle: () => config().view === '3d' });
-        const slider = createRangeSlider({ el, thumbs, ...gesture.handlers,
+        const slider = createRangeSlider({ el, thumbs, emptyText, ...gesture.handlers,
             onPreview: (key, value) => { gesture.handlers.onPreview(key, value); boxes.preview(thumbs.findIndex((t) => t.key === key), value); } });
         gesture.attach(slider);
         sliders.push(slider);
@@ -678,13 +679,12 @@ function mount(slot, ctx) {
     const heightScaleOf = memoByValues((values) => quantileScale(values));
     // Color: Min, Max (`limits`) and Center (`center`), auto with the drawn value, ↺ back to auto in one step
     const colorRange = createRangeBoxes({ el, what: WO.rangeWhat.color, group: 'colorRange',
-        ends: [{ label: WO.min, option: 'min' }, { label: WO.max, option: 'max' }, { label: WO.center, option: 'center', hint: false }],
+        ends: [{ label: WO.min, option: 'min', side: 'low' }, { label: WO.max, option: 'max', side: 'high' }, { label: WO.center, option: 'center', hint: false, side: 'low' }], stepScale: (i) => (i === 2 ? center.scaleOf() : colorSlider.scaleOf(i)), stepFrom: (i) => (i === 2 ? center.stepFrom() : null),
         onCommit: (k, v) => (k === 2 ? flat('center', v, null, 'color center') : limit(k)(v)),
         onReset: () => ctx.set(boxMode(config()) ? { limits: undefined } : { limits: undefined, center: undefined }, boxMode(config()) ? WV.undoRange : 'color range to auto') });
     controls.min = colorRange.fields[0];
     controls.max = colorRange.fields[1];
     controls.center = colorRange.fields[2];
-    controls.center.title = WO.centerDiverging;
     const colorSlider = rangeSlider({ boxes: colorRange, thumbs: [{ key: 'min', label: RS.colorMin, side: 'low' }, { key: 'max', label: RS.colorMax, side: 'high' }],
         label: (key) => (boxMode(config()) ? (key === 'min' ? WV.undoMin : WV.undoMax) : (key === 'min' ? 'color minimum' : 'color maximum')),
         next: (key, value, cfg) => {
@@ -692,9 +692,10 @@ function mount(slot, ctx) {
             now[key === 'min' ? 0 : 1] = value;
             return patchOf(cfg, { limits: now[0] !== null || now[1] !== null ? now : undefined });
         } });
+    const center = mountCenterSlider({ rangeSlider, colorRange, patchOf, scaleOf: memoByValues((values) => quantileScale(values)) });
     // the 3D bars' height range: heights are drawn between Min and Max (stored as `heightLimits`)
     const heightRange = createRangeBoxes({ el, what: WO.rangeWhat.height, group: 'heightRange',
-        ends: [{ label: `${W3.height} ${WO.min.toLowerCase()}`, option: 'heightMin' }, { label: `${W3.height} ${WO.max.toLowerCase()}`, option: 'heightMax' }],
+        ends: [{ label: `${W3.height} ${WO.min.toLowerCase()}`, option: 'heightMin', side: 'low' }, { label: `${W3.height} ${WO.max.toLowerCase()}`, option: 'heightMax', side: 'high' }], stepScale: (i) => heightSlider.scaleOf(i),
         onCommit: (k, v) => {
             const now = pairOf(config().heightLimits);
             now[k] = v;
@@ -712,7 +713,7 @@ function mount(slot, ctx) {
     // the size statistic's own range: the values at the smallest and the largest dot (stored as `dotMin`, `dotMax`);
     // named by the statistic, which need not be a percentage
     const sizeRange = createRangeBoxes({ el, what: WO.rangeWhat.size, group: 'sizeRange',
-        ends: [{ label: WO.sizeMin, option: 'dotMin' }, { label: WO.sizeMax, option: 'dotMax' }],
+        ends: [{ label: WO.sizeMin, option: 'dotMin', side: 'low' }, { label: WO.sizeMax, option: 'dotMax', side: 'high' }], stepScale: (i) => sizeSlider.scaleOf(i),
         onCommit: (k, v) => flat(k === 0 ? 'dotMin' : 'dotMax', v, null, k === 0 ? 'size minimum' : 'size maximum'),
         onReset: () => ctx.set({ dotMin: undefined, dotMax: undefined }, 'size range to auto') });
     controls.dotMin = sizeRange.fields[0];
@@ -736,13 +737,11 @@ function mount(slot, ctx) {
     const logCheck = check('valueLog', WV.log, (on) => ctx.set({ valueScale: on ? 'log' : undefined }, WV.undoLog(on)));
     const logWhy = el('div', { class: 'az-pop-note cgene-log-why', role: 'note' });
     // a reference line at a value, and the medians as text (Box and Violin)
-    const refBoxes = createRangeBoxes({ el, what: WV.what, group: 'valueRef', ends: [{ label: WV.refLine, option: 'valueRef', hint: false }],
-        onCommit: (k, v) => ctx.set({ valueRef: v === null ? undefined : v }, v === null ? WV.undoRefOff : WV.undoRef),
-        onReset: () => ctx.set({ valueRef: undefined }, WV.undoRefOff) });
-    controls.valueRef = refBoxes.fields[0];
+    const ref = mountReferenceLine({ el, ctx, rangeSlider, patchOf });
+    controls.valueRef = ref.box;
     const refNote = el('small', { class: 'az-pop-help cgene-ref-note', text: WV.refLineHelp });
     const medianCheck = check('printMedians', WV.printMedians, (on) => ctx.set({ printMedians: on ? true : undefined }, WV.undoMedians(on)));
-    const distributionOnly = el('div', { class: 'cgene-value-extras' }, refBoxes.element, refNote, medianCheck);
+    const distributionOnly = el('div', { class: 'cgene-value-extras' }, ref.element, refNote, medianCheck);
     const colorRangeSection = section(WO.heading.colorRange, colorSlider.element, colorRange.element, logCheck, logWhy, distributionOnly, scalingNote);
     // the Map menu is the picker (ui/map-picker.js), inline, in the select's place; the select stays as its value holder
     const mapButtonId = `cgene-colour-map-button-${ctx.panelId}`;
@@ -923,6 +922,7 @@ function mount(slot, ctx) {
             colorSlider.set({ scales: colourScales ? [colourScales.min, colourScales.max] : [], values: pairOf(limits), auto: drawnColour || [],
                 gradient: colourScales && stops ? trackGradient({ scale: colourScales.max, stops, reversed: s.reverse, min: pairOf(limits)[0], max: pairOf(limits)[1], center: s.center }) : '',
                 tick: s.center });
+            center.paint({ hidden: isDistributionMode(c.mode), diverging: DIVERGING_SCALES.has(s.colorScale), center: s.center, values: shownModel && shownModel.color ? shownModel.color.values : null, drawn: drawnColour });
             const sized = shownModel && shownModel.size && shownModel.size.values ? shownModel.size : null;
             const unit = sized && W.statistic[sized.stat] ? ` (${W.statistic[sized.stat]})` : '';
             sizeRange.set({ limits: [s.dotMin, s.dotMax], drawn: drawnRange(sized && sized.values), labels: [`${WO.sizeMin}${unit}`, `${WO.sizeMax}${unit}`] });
@@ -946,12 +946,12 @@ function mount(slot, ctx) {
         resetColor.title = distributionNow ? WV.resetHelp : WO.resetColorHelp;
         logCheck.hidden = !distributionNow;
         distributionOnly.hidden = !distributionNow;
-        refBoxes.set({ limits: [Number.isFinite(c.valueRef) ? c.valueRef : null] });
         controls.printMedians.checked = c.printMedians === true;
         logWhy.hidden = true;
         if (distributionNow) {
             const lowest = shownModel && Number.isFinite(shownModel.valueLowest) ? shownModel.valueLowest : null;
             const why = c.mode === 'violin' ? WV.logNotViolin : (lowest !== null && !(lowest > 0) ? WV.logNeedsPositive(lowest) : '');
+            ref.paint({ value: Number.isFinite(c.valueRef) ? c.valueRef : null, drawn: drawnColourRange(shownModel), log: c.valueScale === 'log' && !why, lowest });
             // a stored log scale that cannot be drawn stays stored (it returns when the data allows) and is shown as off
             controls.valueLog.checked = c.valueScale === 'log' && !why;
             controls.valueLog.disabled = !!why;
@@ -960,9 +960,7 @@ function mount(slot, ctx) {
             logWhy.hidden = !logWhy.textContent;
         }
         colorMapSection.hidden = isDistributionMode(c.mode);
-        controls.center.parentElement.hidden = isDistributionMode(c.mode);
         heightSection.hidden = !(c.view === '3d') || isDistributionMode(c.mode);
-        controls.center.disabled = !DIVERGING_SCALES.has(s.colorScale);
         controls.printValues.checked = s.printValues;
         printSection.hidden = c.mode !== 'heatmap';
         scalingNote.textContent = scalingNotes(c).join(' ');

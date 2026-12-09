@@ -332,6 +332,10 @@ body {
 .about-dialog .modal-body { font-size: 0.9rem; }
 .about-dialog p { margin-bottom: 0.65rem; }
 .about-version { font-size: 1.15rem; margin-bottom: 0.25rem !important; }
+/* The mark beside the version; its crack is transparent, so the dialog shows through on either theme. */
+.about-head { display: flex; align-items: center; gap: 0.85rem; margin-bottom: 0.65rem; }
+.about-head .about-version { margin-bottom: 0 !important; }
+.about-mark { flex: 0 0 auto; width: 3.5rem; height: 3.5rem; display: block; }
 .about-muted { color: var(--az-muted); }
 .about-links { display: flex; flex-wrap: wrap; gap: 0.35rem 1.1rem; }
 .about-dialog hr { margin: 0.9rem 0; color: var(--az-border); }
@@ -3372,7 +3376,7 @@ button.dtsb-button.dtsb-clear:hover {
 /* label | track | number box; the auto button takes an implicit 4th track
    of its own width after the box (placed there, or it would start a row). */
 .ctl-row.ctl-slider {
-    grid-template-columns: var(--ctl-label) minmax(3rem, 1fr) var(--ctl-num);
+    grid-template-columns: var(--ctl-label) minmax(3rem, 1fr) calc(var(--ctl-num) + 1rem);   /* the box and its arrow column (ui/notch-stepper.js) */
     grid-auto-columns: auto;
 }
 .point-auto { display: flex; grid-column: 4; }
@@ -3552,7 +3556,7 @@ button.dtsb-button.dtsb-clear:hover {
 @container plot-controls (max-width: 279px) {
     .plot-controls { --ctl-num: 3.5rem; }
     .ctl-row { grid-template-columns: minmax(0, 1fr); }
-    .ctl-row.ctl-slider { grid-template-columns: minmax(0, 1fr) var(--ctl-num); }
+    .ctl-row.ctl-slider { grid-template-columns: minmax(0, 1fr) calc(var(--ctl-num) + 1rem); }
     .ctl-row > .ctl-label { grid-column: 1 / -1; }
     .ctl-row.ctl-slider > .point-auto { grid-column: 1 / -1; grid-row: 3; }
     .plot-controls .btn-sm { white-space: normal; height: auto; }
@@ -4069,13 +4073,23 @@ button.dtsb-button.dtsb-clear:hover {
 }
 .dataset-bar {
     display: flex;
-    flex-wrap: nowrap;          /* one line: the button gives way (its name is cut) before anything wraps */
+    flex-wrap: wrap;            /* never overflow: what does not fit breaks onto a second line */
     align-items: center;
     gap: 0.15rem 1rem;
     min-height: 26px;
 }
-@media (max-width: 639.98px) {
-    .dataset-bar { flex-wrap: wrap; }
+/* the dataset button with its back, refresh and info buttons: always together, on the first line */
+.dataset-group {
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 0.5rem;                /* the buttons sit close: they belong to the dataset button */
+    /* A line is broken by the basis, not by the full name: the facts wrap only once the name is cut down to
+       what 14rem leaves it. Free space then goes to the name (up to all of it). 14rem is also the least the
+       group takes: the 120px button and its three companions, so nothing overlaps what follows. */
+    flex: 1 1 14rem;
+    min-width: 14rem;
+    max-width: max-content;
 }
 .dataset-refresh {
     display: inline-flex;
@@ -4092,7 +4106,6 @@ button.dtsb-button.dtsb-clear:hover {
     width: 26px;
     height: 26px;
     padding: 0;
-    margin-left: -0.5rem;      /* flush with the dataset button, which it belongs to */
     border-color: var(--az-control-border);
     background: var(--az-surface);
     color: var(--az-text);
@@ -4110,7 +4123,6 @@ button.dtsb-button.dtsb-clear:hover {
     width: 26px;
     height: 26px;
     padding: 0;
-    margin-left: -0.5rem;      /* flush with the dataset button, which it describes */
     border-color: var(--az-control-border);
     background: var(--az-surface);
     color: var(--az-text);
@@ -4131,14 +4143,13 @@ button.dtsb-button.dtsb-clear:hover {
 .dataset-bar .dataset-fact {
     white-space: nowrap;
     display: inline-flex;
+    flex-wrap: wrap;            /* a fact is one unit; only on a window narrower than the fact itself does it break inside */
+    max-width: 100%;
     align-items: center;
-    gap: 0.4rem;
+    gap: 0.15rem 0.4rem;
 }
 .dataset-bar .theme-toggle {
     margin-left: auto;
-}
-.dataset-bar #refresh-dataset {
-    margin-left: -0.5rem;      /* the refresh button belongs to the dataset button */
 }
 .dataset-button {
     display: inline-flex;
@@ -4146,7 +4157,7 @@ button.dtsb-button.dtsb-clear:hover {
     gap: 0.4rem;
     flex: 0 1 auto;
     min-width: 120px;
-    max-width: min(340px, 100%);
+    max-width: 340px;
     height: 26px;
     padding: 0 0.55rem;
     border: 1px solid var(--az-control-border);
@@ -4163,6 +4174,7 @@ button.dtsb-button.dtsb-clear:hover {
     border-color: var(--az-control-border);
 }
 .dataset-button-name {
+    text-overflow: ellipsis;
     flex: 0 1 auto;
     min-width: 0;
     overflow: hidden;
@@ -5114,17 +5126,18 @@ button.session-card-preview:focus-visible { outline: 2px solid var(--az-focus-bo
 }
 .az-notch-up { grid-row: 1; }
 .az-notch-down { grid-row: 2; }
-/* the number box is wider by its buttons, which sit beside it and never over it */
-.ctl-row.ctl-slider:has(.az-notch-box) { grid-template-columns: var(--ctl-label) minmax(3rem, 1fr) calc(var(--ctl-num) + 1rem); }
-@container plot-controls (max-width: 279px) {
-    .ctl-row.ctl-slider:has(.az-notch-box) { grid-template-columns: minmax(0, 1fr) calc(var(--ctl-num) + 1rem); }
-}
 .az-notch-up::before, .az-notch-down::before {
     content: ""; position: absolute; left: 50%; top: 50%; border: 3px solid transparent; transform: translate(-50%, -50%);
 }
 .az-notch-up::before { border-bottom: 4px solid currentColor; border-top-width: 0; }
 .az-notch-down::before { border-top: 4px solid currentColor; border-bottom-width: 0; }
 .az-notch-box:hover > button, .az-notch-box:focus-within > button { opacity: 1; }
+.az-notch-box:has(> input:disabled) > button { visibility: hidden; }
+.az-notch-up:active, .az-notch-down:active { background: var(--az-hover, rgba(127, 127, 127, 0.35)); color: var(--az-text, currentColor); }
+@media (hover: none) {
+    .az-notch-box { grid-template-columns: minmax(0, 1fr) 1.5rem; }
+    .az-notch-up, .az-notch-down { width: 1.5rem; opacity: 1; }
+}
 .az-notch-up:hover, .az-notch-down:hover { background: var(--az-hover, rgba(127, 127, 127, 0.2)); color: var(--az-text, currentColor); }
 
 /* Panel sets stored in the open dataset (ui/dataset-sets-section.js): the Load dialog's section and the welcome list's */

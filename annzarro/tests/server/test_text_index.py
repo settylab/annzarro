@@ -394,13 +394,17 @@ def test_late_reads_left_by_earlier_crawls_count_against_the_spare_threads(world
     release = threading.Event()
     real = text_index.read_text
 
+    held = []                                              # the threads held in THIS test's world by the reads below
+
     def read(path, n):
-        if path.endswith(("liver.zarr", "heart.zarr")):
+        if os.path.realpath(path).startswith(os.path.realpath(world.data)) and path.endswith(("liver.zarr", "heart.zarr")):
+            held.append(threading.current_thread())
             release.wait(30)                 # never answers while the test runs
         return real(path, n)
     monkeypatch.setattr(text_index, "read_text", read)
-    before = {t.ident for t in threading.enumerate()}      # readers an earlier test left behind are not this test's
-    hanging = lambda: sum(1 for t in threading.enumerate() if t.name.startswith("text-index") and t.is_alive() and t.ident not in before)
+    # The threads this test holds, not every "text-index" thread alive: one that an earlier test's keeper or crawl starts after a
+    # snapshot of the thread list is no reader of this world (and thread idents are reused, so a snapshot of them cannot tell).
+    hanging = lambda: sum(1 for t in held if t.is_alive())
     try:
         states = []
         for _ in range(4):
@@ -424,13 +428,17 @@ def test_reads_cut_off_by_the_crawl_deadline_count_against_the_spare_threads_too
     release = threading.Event()
     real = text_index.read_text
 
+    held = []                                              # the threads held in THIS test's world by the reads below
+
     def read(path, n):
-        if path.endswith(("liver.zarr", "heart.zarr")):
+        if os.path.realpath(path).startswith(os.path.realpath(world.data)) and path.endswith(("liver.zarr", "heart.zarr")):
+            held.append(threading.current_thread())
             release.wait(30)
         return real(path, n)
     monkeypatch.setattr(text_index, "read_text", read)
-    before = {t.ident for t in threading.enumerate()}      # readers an earlier test left behind are not this test's
-    hanging = lambda: sum(1 for t in threading.enumerate() if t.name.startswith("text-index") and t.is_alive() and t.ident not in before)
+    # The threads this test holds, not every "text-index" thread alive: one that an earlier test's keeper or crawl starts after a
+    # snapshot of the thread list is no reader of this world (and thread idents are reused, so a snapshot of them cannot tell).
+    hanging = lambda: sum(1 for t in held if t.is_alive())
     try:
         for _ in range(4):
             assert crawl(world)["state"] == "partial"
@@ -953,15 +961,17 @@ def test_a_store_with_nothing_to_index_costs_only_its_signature_and_so_does_a_re
     # a store with no README and no attribution: its text is not read, but since 0.8.0 (SCH-5) its field names
     # are: that costs exactly 8 stats and 4 opens of metadata files, and lists nothing (measured); the re-check
     # below still costs the signature's 23 stats and opens nothing (22 before the listing signature took .zmetadata in: one stat more)
-    # (zarr 2 reads the names through its own hierarchy, which lists and opens more: measured 124 stats, 7 listings
-    # and 23 opens, so each major has its own pin)
+    # (zarr 2 reads the names through its own hierarchy, which lists and opens more: measured 127 stats, 7 listings
+    # and 23 opens, so each major has its own pin. 127 is 124 + 3: zarr_reader.zarr_format_problem stats the store three times
+    # (is_dir, and exists for zarr.json and .zgroup) on every Python, but Python 3.10's pathlib bound os.stat at import and so
+    # hid them from this counter; 3.11's pathlib calls os.stat through the module, which the counter sees)
     from annzarro.tests.zarr_compat import ZARR_V3
     # (zarr 3.0 to 3.3 stat one file less than 3.4: measured 7 stats on 3.1.6, with the same 4 opens, so the pin has a cell
     # for them; the release zarr runs it in CI, "pytest (Python 3.11, release zarr)")
     import zarr
     old_v3 = ZARR_V3 and tuple(int(p) for p in zarr.__version__.split(".")[:2]) < (3, 4)
     names_cost = ({"stat": 7, "list": 0, "open": 4} if old_v3 else {"stat": 8, "list": 0, "open": 4}) if ZARR_V3 \
-        else {"stat": 124, "list": 7, "open": 23}
+        else {"stat": 127, "list": 7, "open": 23}
     assert first["plain.zarr"]["list"] == names_cost["list"] and first["plain.zarr"]["open"] == names_cost["open"]
     # re-checking an unchanged store costs the same signature stats whether it has text or not, and opens nothing
     assert second["plain.zarr"] == second["liver.zarr"]

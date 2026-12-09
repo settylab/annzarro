@@ -75,12 +75,22 @@ test("filterRows reads each entry once: one pass over 5,000", () => {
   assert.equal(reads - r.rows.length, 5000);      // one read per entry; copying each hit into its row reads it once more
 });
 
-test("filterRows over 5,000 names, 100 runs, stays under the loose bound (a quadratic regression would not)", () => {
-  const e = Array.from({ length: 5000 }, (_, i) => opt(`gene_${i}_x`));
-  const t0 = performance.now();
-  for (let i = 0; i < 100; i++) filterRows(e, "gene 7");
-  const ms = performance.now() - t0;
-  assert.ok(ms < 1000, `${ms.toFixed(0)} ms`);
+test("filterRows costs the same per entry at 10x the entries (linear); a quadratic regression would cost about 10x more per entry", () => {
+  // Equal total work at both sizes (500 x 150 runs, 5000 x 15), so both timings are as long and scheduler jitter cancels; the ratio of
+  // two timings on one machine at one moment does not depend on its load, as an absolute bound does. Linear is about 1, quadratic about 10.
+  const perEntry = (n, runs) => {
+    const e = Array.from({ length: n }, (_, i) => opt(`gene_${i}_x`));
+    let fastest = Infinity;
+    for (let rep = 0; rep < 5; rep++) {
+      const t0 = performance.now();
+      for (let i = 0; i < runs; i++) filterRows(e, "gene 7");
+      fastest = Math.min(fastest, performance.now() - t0);
+    }
+    return fastest / (n * runs);
+  };
+  perEntry(500, 150); perEntry(5000, 15);                 // warm up the compiled code
+  const ratio = perEntry(5000, 15) / perEntry(500, 150);
+  assert.ok(ratio < 2.5, `per entry, 5000 entries cost ${ratio.toFixed(2)}x 500 (linear is about 1, quadratic about 10)`);
 });
 
 test("stepActive steps over disabled rows and headings, stops at both ends, pages, and starts from none", () => {
