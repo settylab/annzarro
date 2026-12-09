@@ -306,6 +306,9 @@ def test_closing_an_add_new_panel_chooser_eases_its_neighbour_like_closing_a_pan
         page.wait_for_selector(".split-pane > .tile-selector", state="visible")
         page.wait_for_function(CLEAN, polling="raf")
         ids = [A, B, C]
+        # the boxes the split left stand still before they are taken as the old ones (a plot refit can move a panel after the transition)
+        page.wait_for_function("""() => { const now = JSON.stringify((""" + LIVE + """)()); const same = now === window.__still; window.__still = now;
+            window.__stillN = same ? (window.__stillN || 0) + 1 : 0; return window.__stillN >= 15; }""", polling="raf", timeout=15_000)
         old = page.evaluate(LIVE)
         page.locator(".split-pane > .tile-selector [id^='close-selection']").click()
         samples = {float(k): v for k, v in page.evaluate(SEEK, [ids, path == "view-transition"]).items()}
@@ -314,6 +317,22 @@ def test_closing_an_add_new_panel_chooser_eases_its_neighbour_like_closing_a_pan
         assert not errors, errors
         assert any(must_ease([old, new], i, axis) for i in ids for axis in AXES), "a neighbour took the room"
         check_seek(old, samples, new, ids, "chooser")
+    finally:
+        ctx.close()
+
+
+@pytest.mark.parametrize("kind", ["h", "v"])
+def test_a_split_that_opens_a_chooser_makes_a_view_transition_without_console_errors(server, browser, kind):
+    """A new chooser must not take the view-transition-name an old one holds (the browser then skips the whole transition and logs
+    'Unexpected duplicate view-transition-name'): the split's motion exists, and the console is clean."""
+    ctx, page, errors = three_in_a_row(browser, server)
+    try:
+        logged = []
+        page.on("console", lambda m: logged.append(m.text) if m.type == "error" else None)
+        page.locator(f".tile[data-tile-id='{B}'] .tile-split-{kind}").click()
+        page.wait_for_function("() => document.getAnimations().some(a => a.effect && a.effect.pseudoElement)", polling="raf", timeout=5000)
+        page.wait_for_function(CLEAN, polling="raf", timeout=15_000)
+        assert not errors and not logged, (errors, logged)
     finally:
         ctx.close()
 
