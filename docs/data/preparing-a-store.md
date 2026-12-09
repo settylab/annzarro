@@ -370,8 +370,33 @@ Two more cases:
   `400 unsupported_type` and the message "This .h5ad was written by anndata older than 0.7 …
   Re-save it with a current anndata: anndata.read_h5ad(path).write_h5ad(new_path)."
 - On file systems that refuse HDF5's file locks (some Lustre and NFS mounts: "unable to lock
-  file, errno = 38"), AnnZarro opens the file again without locking. It never writes, so this is
-  safe.
+  file, errno = 38"), AnnZarro opens the file again without locking. Reading is safe without the lock. A save of a
+  panel set into such a file warns first that a program that has it open elsewhere cannot be
+  detected here ({ref}`in-dataset-panel-sets`).
+
+(author-panel-sets)=
+## Ship panel sets with the dataset
+
+A panel set can travel inside the dataset ({ref}`in-dataset-panel-sets`). If you prepare a dataset for others,
+save the views you want them to see in AnnZarro (**Save Panel Set > Download**, or **Save in dataset** in the
+desktop app), or write them from Python before you write the file: no server and no AnnZarro install is needed.
+
+```python
+from pathlib import Path
+
+adata.uns.setdefault("annzarro", {"schema": "annzarro.dataset-info", "schema_version": "1.1"})
+sets = adata.uns["annzarro"].setdefault("panel_sets", {"version": "1.0", "sets": {}})["sets"]
+sets["Overview"] = Path("Overview.panelset.json").read_text()    # a file from Save Panel Set > Download
+adata.uns["annzarro"]["panel_sets"]["default"] = "Overview"       # offered when the dataset opens
+adata.write_zarr("atlas.zarr")                                    # or write_h5ad
+```
+
+Every value is text or a dict of text, which anndata writes unchanged to h5ad and to zarr 2 and 3. A set is
+one JSON string, at most 1 MiB; a dataset holds at most 50 sets, 8 MiB in all. Set `schema_version` to `"1.1"`
+(or leave a `"1.0"` marker, which is read as before). The stored text should not name your paths: AnnZarro leaves
+`dataset`, `datasetAbs`, `datasetName` and the store's `path`, `abs` and `name` out of the sets it writes, and a
+file downloaded from AnnZarro keeps them, so a published dataset is cleaner if you save the sets with **Save in
+dataset** instead. A damaged set is listed with its reason and never stops the dataset from opening.
 
 ## The Procedure's steps for the demonstration data
 

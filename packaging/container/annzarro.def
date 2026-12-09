@@ -21,7 +21,7 @@ From: annzarro:local
     Org.opencontainers.image.licenses MIT
 
 %help
-    AnnZarro, a read-only browser viewer for AnnData (zarr, h5ad), as a gunicorn server (annzarro serve).
+    AnnZarro, a read-only browser viewer for AnnData (zarr, h5ad; except, if enabled, panel sets saved in a dataset), as a gunicorn server (annzarro serve).
 
     Bind two directories:
       /data   the datasets, read-only    --bind /path/to/datasets:/data:ro

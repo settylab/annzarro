@@ -1,6 +1,7 @@
 # AnnZarro
 
-AnnZarro is a read-only, browser-based viewer for AnnData stored as zarr. It is built around
+AnnZarro is a read-only, browser-based viewer for AnnData stored as zarr or h5ad (except, if enabled,
+for storing panel sets in a dataset: {ref}`in-dataset-panel-sets`). It is built around
 the matrices that other viewers leave out: cell-by-cell kernels and distances (`obsp`) and
 gene-by-gene similarities (`varp`), explored one focused cell or gene at a time and linked to
 the cell-by-gene layers.
@@ -58,7 +59,7 @@ From a first tour to cell similarity beyond the UMAP, gene programmes beyond clu
 :::{grid-item-card} Deployment
 :link: deployment/index
 :link-type: doc
-Desktop, personal server over SSH, and read-only lab servers.
+Desktop, personal server over SSH, and lab servers (read-only (except panel sets saved in a dataset, if enabled)).
 :::
 
 :::{grid-item-card} Reference

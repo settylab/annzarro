@@ -59,7 +59,7 @@ mkdir -p "$STATE_DIR/auth" "$CACHE_DIR"
 echo -e "${GREEN}Setting permissions...${NC}"
 # The service account writes panel sets, the users file, the login key and its caches and
 # log under its state, cache and log directories (the systemd unit also creates them);
-# it never writes the data directory or the code in $INSTALL_DIR.
+# it never writes the code in $INSTALL_DIR, and the data directory only for panel sets saved in a dataset, if you enable that.
 chown -R "$USERNAME:$USERNAME" "$STATE_DIR" "$CACHE_DIR" "$LOG_DIR"
 chmod 700 "$STATE_DIR"
 chmod -R 755 "$INSTALL_DIR"
@@ -126,7 +126,7 @@ echo ""
 echo -e "${GREEN}Annzarro has been installed to: $INSTALL_DIR${NC}"
 echo -e "${GREEN}Configuration file: $CONFIG_FILE${NC}"
 echo -e "${GREEN}Log directory: $LOG_DIR${NC}"
-echo -e "${GREEN}Data directory: $DATA_DIR (read only for AnnZarro)${NC}"
+echo -e "${GREEN}Data directory: $DATA_DIR (read-only for AnnZarro, except panel sets saved in a dataset, if enabled)${NC}"
 echo -e "${GREEN}State directory: $STATE_DIR (panel sets, users, admin settings)${NC}"
 echo ""
 echo -e "${YELLOW}Start the service with:${NC} sudo systemctl start $SERVICE_NAME"

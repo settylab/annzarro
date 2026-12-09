@@ -1,6 +1,6 @@
 # Login, users and permissions
 
-AnnZarro never writes datasets. The only thing users create on a server is **panel sets**,
+AnnZarro is read-only: it never writes to your data (except, if enabled, storing panel sets in a dataset; this is off on every server until it is configured, [`dataset.panel_sets.write`](admin.md#policy-dataset-panel-sets-write)). The only thing users create on a server is **panel sets**,
 saved as JSON in `<state_dir>/panel-sets/` and listed for every user of that server. Login decides
 who can reach the server at all and who may change which panel set.
 

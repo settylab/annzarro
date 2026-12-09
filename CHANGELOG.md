@@ -8,6 +8,15 @@ with the release after it. Older releases are listed on
 
 ## Unreleased
 
+### Added
+- **Panel sets stored in the dataset.** Save a panel set inside the dataset itself (`uns/annzarro/panel_sets`, zarr 2 and 3, and .h5ad), so it travels with the data. **Save in dataset** sits beside **Save** in the Save Panel Set dialog, the Load dialog and the welcome list have an **In this dataset** section (with **Copy to my panel sets** and **Delete**), and a set marked as the dataset's default is offered when the dataset opens (**Open** or **Not now**, with a tick to stop the offer for that dataset). A zarr store is written by swapping a staged directory; an .h5ad is saved only when no other program has it open, by a locked and flushed update or a swapped copy, and never touches the data. It is the one thing AnnZarro writes into a dataset: **on in the desktop app, off on every server** until `dataset.panel_sets.write` (`off`, `admins`, `all`; admin page, `server.dataset_panel_sets.write`, or `--allow-dataset-writes` on `start` and `serve`) turns it on, with a startup warning. The offer is `dataset.panel_sets.offer_default`. Writing a set does not change the dataset's fingerprint. The data path and store name are left out of what is stored. Dataset schema 1.1 reserves the `panel_sets` key.
+- **Desktop: "Clear stale flag…".** An .h5ad file that a crashed program left marked "open for writing" will not open. The desktop app now says so, and when no program has the file open offers to clear the mark after one confirmation, with **Undo**; the Save dialog has the same action.
+- **`annzarro store repair`.** Mends an .h5ad file after an interrupted panel-set save (an unreadable group under `uns/annzarro/panel_sets` is replaced by an empty one and what was lost is said; `--copy-to` writes a repaired copy when the group cannot be removed in place), and clears (`--clear-write-flag`) or restores (`--restore-write-flag`) a stale "open for writing" mark.
+
+### Changed
+- **The read-only claim names its exception everywhere.** AnnZarro is read-only except, if enabled, for storing panel sets in a dataset; the README, the docs, the package description and the code comments say so.
+- **Opening an .h5ad file marked "open for writing" says what the mark is** (HTTP 409, reason `stale_write_flag`) instead of a generic HDF5 error, also when a live program holds the file.
+
 ## 0.9.0 (2026-12-08)
 
 ### Added

@@ -33,7 +33,7 @@ FROM ${PYTHON_IMAGE}
 ARG VERSION=unknown
 ARG REVISION=unknown
 LABEL org.opencontainers.image.title="AnnZarro" \
-      org.opencontainers.image.description="Read-only browser viewer for AnnData (zarr, h5ad), production server" \
+      org.opencontainers.image.description="Read-only browser viewer for AnnData (zarr, h5ad), except, if enabled, for storing panel sets in a dataset; production server" \
       org.opencontainers.image.source="https://github.com/settylab/annzarro" \
       org.opencontainers.image.url="https://annzarro.readthedocs.io" \
       org.opencontainers.image.documentation="https://annzarro.readthedocs.io" \

@@ -23,7 +23,7 @@ chunks it needs, so the data never have to be copied to the viewer's machine.
 - **Data on a cluster or a big workstation, only you.** Personal server. The stores stay where
   they are; only the vectors you look at cross the SSH connection.
 - **Several people should browse the same processed datasets.** Lab server. It is read-only by
-  design: it never writes to datasets and never runs user code, so giving a colleague access to
+  design: it never writes to datasets (except, if enabled, storing panel sets in a dataset; with `dataset.panel_sets.write` off, the default here, nothing is ever written to a dataset) and never runs user code, so giving a colleague access to
   a dataset does not give them write access or let them run anything of their own. The computations the
   panels ask for (scores, groups, counts) are a fixed set, bounded by `limits`. The one thing users write is panel sets.
 

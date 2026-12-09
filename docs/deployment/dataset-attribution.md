@@ -89,6 +89,12 @@ written with a richer form still shows its simple fields in an older AnnZarro.
 
 Keys named `views` and `panels` are reserved for curated default views and are not read yet.
 
+Schema 1.1 reserves one more key, `panel_sets`: the panel sets saved inside the dataset
+({ref}`in-dataset-panel-sets`). It sits beside the attribution fields in `uns["annzarro"]` and is written
+by AnnZarro, not by hand; the attribution reader skips it, and a dataset with a 1.0 marker and no
+`panel_sets` reads as before. An older AnnZarro that finds `schema_version` 1.1 reads the attribution
+fields it knows and ignores the rest.
+
 A list of objects (`authors`, `contacts`, `funding`) cannot be written by anndata as a list. Write
 it as an object keyed `"0"`, `"1"`, ...: AnnZarro reads that as the same list, in numeric order.
 `annzarro store annotate` does this for you.

@@ -16,7 +16,8 @@ a fresh one outside.
 
 The token is computed WITHOUT reading any data, from two parts:
 
-* a stat() fingerprint of the store: anndata rewrites recreate groups,
+* a stat() fingerprint of the store: anndata rewrites recreate groups (so does AnnZarro's own save of a
+  panel set into a dataset, if enabled: it moves the same stat() values and the token with them),
   which moves their directory mtimes; zarr rewrites an array's metadata
   file; an .h5ad file has its mtime and size. An in-place write of chunk
   files (``g['obs/x'][:] = v``) moves none of these.

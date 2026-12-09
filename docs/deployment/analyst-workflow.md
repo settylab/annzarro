@@ -7,8 +7,9 @@ everyone who views the dataset sees the new field, without a copy, an upload or 
 
 This page walks through one round. It needs:
 
-- **Write access to the store, through your own account.** AnnZarro never writes to a store, and
-  its service account should only read it ({ref}`lab-server-data-dir`). You write
+- **Write access to the store, through your own account.** AnnZarro is read-only (except, if enabled, storing panel sets in a dataset; off on a server until
+  you configure it, [`dataset.panel_sets.write`](admin.md#policy-dataset-panel-sets-write)), and
+  its service account should only read the store ({ref}`lab-server-data-dir`). You write
   with your login on the server, in the store the data directory links to.
 - **An AnnZarro admin account** (`annzarro user add --username alice --admin`,
   {doc}`authentication`), for the cache clear in step 3. Everyone else can still refresh; see
@@ -57,7 +58,7 @@ stale listing from then on, so the new element still shows, and says so in a not
 > obs/mhc1_score is on disk but not in it. AnnZarro now reads the store without it, which is
 > slower to open. Run zarr.consolidate_metadata(path) on the store, then Refresh dataset.
 
-AnnZarro only reads your store here: it never rewrites `.zmetadata` or any other file, and the server
+AnnZarro only reads your store here (even with in-dataset panel sets enabled, it writes nothing but those sets): it never rewrites `.zmetadata` or any other file, and the server
 log says when it read around a stale listing. Gene and cell names, and every other element, are served as
 before. Reading without the listing is slower to open, so run `zarr.consolidate_metadata(path)` and
 refresh again to clear the notice. A request for an array that

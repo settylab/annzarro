@@ -28,6 +28,7 @@ annzarro start [--config CONFIG] [--host HOST] [--port PORT] [--data-dir DATA_DI
 | `--port PORT` | Port (`server.port`, default 8000). |
 | `--data-dir DIR` | Data directory (`server.data_dir`, default `~/annzarro-data`, created if missing). `~` is expanded; a relative path is taken from the current directory. |
 | `--state-dir DIR` | State directory (`server.state_dir`, default `~/.annzarro`): where the log, PID file, users file and caches go. Better kept outside the data directories: inside one, the server logs a warning at start-up and leaves the folder out of dataset listings. |
+| `--allow-dataset-writes` | Turn on `dataset.panel_sets.write` (`server.dataset_panel_sets.write: all`) for this run: users may save panel sets inside the datasets ({ref}`in-dataset-panel-sets`). A warning is printed at start. Without login only. `annzarro serve` has it too. |
 | `--auth-disabled` | Login off, even on a network address. There a `SECURITY` warning is logged and the header shows "No login". |
 | `--no-browser` | Do not open a browser. Also implied by the environment variable `ANNZARRO_HEADLESS`. |
 | `--detach` | Start the server in the background and write its PID to `<state dir>/server.pid` (`~/.annzarro/server.pid` by default), mode 0600. |
@@ -283,6 +284,29 @@ so the command and the server's open-time notice do not disagree. Findings (`cod
 Exit status 0 when no finding is at or above `--fail-on`, 1 when one is (so
 `annzarro store check atlas.zarr && deploy` is a gate), 2 when the store cannot be opened.
 `store rewrite` does not exist yet: the fixes are snippets to run yourself.
+
+(cli-store-repair)=
+## `annzarro store repair`
+
+```text
+annzarro store repair [--yes] [--state-dir DIR] [--clear-write-flag | --restore-write-flag]
+                      [--copy-to NEW.h5ad] [--no-lock-check] FILE.h5ad
+```
+
+Mends an .h5ad file after a save of panel sets into it went wrong ({ref}`in-dataset-panel-sets`). The data
+(`X`, `obs`, `var`, ...) is never touched.
+
+- Without a flag it finds the lowest group under `uns/annzarro/panel_sets/sets` that cannot be read, unlinks it
+  and links an empty group in its place, and says what was lost: the panel sets, the sets and the
+  attribution, or all of `uns`. It asks first (`--yes` does not). It is refused while another program has
+  the file open (`--no-lock-check` repairs anyway on storage that cannot tell; dangerous). When HDF5 cannot
+  remove the damaged group in place, nothing is changed and `--copy-to NEW.h5ad` writes a repaired copy.
+- `--clear-write-flag` clears a stale "open for writing" mark in the file's header (a program that wrote the
+  file crashed; HDF5 then refuses to open it). It changes the five bytes of the flag and the header checksum,
+  only when no program has the file open and the header checksum is valid, and keeps the old bytes in the state
+  directory; `--restore-write-flag` puts them back (refused if the file changed since). Check that no program
+  on another computer is writing the file first: where the storage cannot show locks, the command refuses.
+- `--state-dir DIR` is the server's state directory, so the command takes the same lock as a running server.
 
 ## `annzarro store annotate`
 

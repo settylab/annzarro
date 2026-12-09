@@ -49,7 +49,8 @@ listed in ``fields.uns``, so a store without attribution has the same ``meta`` b
 a store with attribution keeps the digest it had. After a save the data tier is carried to the new cache key
 (``carry_over``): the names did not change, and hashing them again costs seconds to minutes at 100M cells.
 
-AnnZarro never writes into a store, and only metadata documents are read,
+AnnZarro is read-only (except panel sets saved in a dataset, if enabled; the pruning above keeps those out of
+the digest), and only metadata documents are read,
 so files beside a store (or anything else in its directory) do not count.
 """
 

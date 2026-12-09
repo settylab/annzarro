@@ -11,7 +11,7 @@ server:
   # gunicorn binds here; keep it on loopback behind a TLS reverse proxy
   host: 127.0.0.1
   port: 8000
-  # The datasets. AnnZarro only reads here (it can be mounted read-only); every dataset
+  # The datasets. AnnZarro is read-only here (except panel sets saved in a dataset, if enabled; it can be mounted read-only); every dataset
   # opened must resolve inside data_dir or allowed_dirs
   data_dir: /srv/annzarro/data
   # allowed_dirs: [/srv/shared/atlases]

@@ -325,9 +325,6 @@ def register_dataset_panel_sets_routes(app_, api_version):
 
 FLAG_STATUS = {"in_use": 409, "undetectable": 409, "not_flagged": 409, "bad_checksum": 409, "changed_since": 409, "not_cleared": 409,
                "no_record": 404, "gate_busy": 503, "unsupported_store": 422}
-FLAG_MESSAGES = {
-    "in_use": "This file is open in another program.",
-}
 
 
 def register_write_flag_routes(app_, api_version):
@@ -397,12 +394,12 @@ def register_write_flag_routes(app_, api_version):
     @access.gate("dataset")
     @_exists_first
     def dataset_write_flag_clear():
-        return act("dataset.write_flag.clear", lambda p: h5ad_write_flag.clear_write_flag(p, _state_dir()),
+        return act("dataset_write_flag.clear", lambda p: h5ad_write_flag.clear_write_flag(p, _state_dir()),
                    lambda r: {"reads": r["reads"], "old": r["old"], "new": r["new"]})
 
     @app_.route(f"{base}/restore", methods=["POST"])
     @access.gate("dataset")
     @_exists_first
     def dataset_write_flag_restore():
-        return act("dataset.write_flag.restore", lambda p: h5ad_write_flag.restore_write_flag(p, _state_dir()),
+        return act("dataset_write_flag.restore", lambda p: h5ad_write_flag.restore_write_flag(p, _state_dir()),
                    lambda r: {"old": r["old"]})

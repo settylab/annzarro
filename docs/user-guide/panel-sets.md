@@ -266,7 +266,8 @@ from a new visit by the tab's own history entry, which holds a random id of the 
 :class: note
 Saving writes one JSON file to the panel-sets folder; the file holds the panel settings, not
 data. Loading reads it back. Each panel then requests its vectors like any new panel. The
-server never writes to the dataset itself.
+server never writes to the dataset itself, except, if enabled, when you choose **Save in
+dataset** ({ref}`in-dataset-panel-sets`).
 ```
 
 (close-all-panels)=
@@ -297,13 +298,62 @@ Not affected, whichever way you answer: panel sets saved on the server, and your
 is a server cookie; cookies are left alone, and AnnZarro keeps no sign-in or CSRF state in the
 browser's storage. Other sites' data is never touched; the clear covers this address only.
 
+(in-dataset-panel-sets)=
+## Panel sets stored in the dataset
+
+A panel set can live inside the dataset itself, under `uns/annzarro/panel_sets`, so it travels with the
+data: whoever opens the dataset gets the sets you saved with it, and the one you mark as the dataset's
+**default** is offered when the dataset opens. It is the one thing AnnZarro writes into a dataset
+(AnnZarro is read-only otherwise), so it is **on in the desktop app and off on every server until it is
+configured** ([`dataset.panel_sets.write`](../deployment/admin.md#policy-dataset-panel-sets-write)). Where it is off, the buttons below are not there
+and everything else works as before.
+
+- **Save.** In the Save Panel Set dialog, **Save in dataset** sits left of **Save** (which stays the primary
+  button and keeps saving on the server). The row **In this dataset:** lists the sets already stored; a click
+  fills the name. Pressing the button asks once what it will do (a new set, replacing a set of that name,
+  making it the default) and writes nothing before you confirm. A style alone is not tied to a dataset and
+  cannot be saved there.
+- **Load.** The Load Panel Set dialog and the welcome list have an **In this dataset** section above your
+  other sets. A card there has **Copy to my panel sets**, which keeps a private copy on the server (or in
+  the browser) that stays when the dataset changes, and **Delete**. A set that cannot be read says why on
+  its card; the rest still list.
+- **Default.** Tick **Use as the dataset's default** when saving. When the dataset opens, a question asks
+  whether to open its default panel set (**Open** or **Not now**). Tick **Don't offer this again for this
+  dataset** to stop it for that dataset, in this browser; an administrator can turn the offer off for a
+  server (`ui.defaults.offer_default_panel_set`). Back returns to the view you had before.
+- **What is stored.** The layout, the panels' settings and the colour and style choices, as one JSON text
+  per set, at most 1 MiB each and 50 sets, 8 MiB in all. The data path and the name of the store are left
+  out, so the set works wherever the dataset is. Nothing else in the file is touched, and the set does not
+  change the dataset's fingerprint, so views saved earlier still find it.
+
+**zarr stores.** The write goes to a staging folder beside the data and is swapped in by renaming a
+directory, so a reader sees the old sets or the new ones, never half of either.
+
+**.h5ad files.** HDF5 allows one writer, so AnnZarro checks first that no other program has the file open
+(a program that has it open for reading or writing makes the save wait or refuses it, with the program's
+name where the system shows it). A file on storage that cannot report this (some network drives) is saved
+only after one extra confirmation, in the dialog, that says so; where saving is off nobody can confirm it.
+While AnnZarro writes, its own reads wait a few milliseconds. The write replaces one link and flushes
+before it ends. An interrupted save leaves the previous sets, and the next save or **annzarro store
+repair** says what was left. Saving a set in an .h5ad file never rewrites the data: the file is changed by
+adding or replacing the group of sets only, or, where the system can copy files cheaply, by saving into a
+copy and swapping it in.
+
+**A file marked "open for writing".** A program that was writing an .h5ad file and crashed can leave a
+mark in its header that makes HDF5 refuse to open it. AnnZarro then says so, and in the **desktop app** the
+notice has **Clear stale flag…** when no program has the file open: one confirmation (it names the two risks:
+a writer you cannot see, for example on another computer using the same network drive, and content the
+crashed program did not finish), then the mark is cleared, the dataset opens again, and **Undo** in the
+notice puts it back. The Save dialog shows the same action beside **Check again**. Anywhere else, the
+command is `annzarro store repair --clear-write-flag FILE` ({ref}`cli-store-repair`).
+
 (panel-sets-location)=
 ## Where the server keeps panel sets
 
 Panel sets are JSON files in `<state_dir>/panel-sets/` (`~/.annzarro/panel-sets/` unless the
 server sets `server.state_dir`), created on the first save and readable only by the server
 account. `server.panel_sets_dir` names another folder. Nothing is written into the data
-directory, so it can be read-only.
+directory, so it can be read-only (in-dataset saves are then refused, with the reason).
 
 Panel sets saved by an older release sit in `<data_dir>/sessions/`. A server that finds panel sets
 there, with no `server.panel_sets_dir` set and nothing yet in the new folder, keeps using that

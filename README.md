@@ -11,8 +11,8 @@
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.23222216.svg)](https://doi.org/10.5281/zenodo.23222216)
 [![bioRxiv](https://img.shields.io/badge/bioRxiv-10.64898%2F2026.10.10.758158-b31b1b)](https://doi.org/10.64898/2026.10.10.758158)
 
-A read-only browser viewer for AnnData in zarr (or h5ad) built around the matrices other viewers
-leave out: cell x cell kernels and distances (`obsp`) and gene x gene similarities (`varp`),
+A read-only browser viewer for AnnData in zarr (or h5ad), except, if enabled, for storing panel
+sets in a dataset, built around the matrices other viewers leave out: cell x cell kernels and distances (`obsp`) and gene x gene similarities (`varp`),
 explored one focused cell or gene at a time and linked to the cell x gene layers.
 
 **Documentation: [annzarro.readthedocs.io](https://annzarro.readthedocs.io)** (tutorials, user guide,
@@ -67,7 +67,7 @@ macOS: [Apple silicon](https://github.com/settylab/annzarro/releases/latest/down
 - Links cells and genes: one cell's values across genes, one gene's values across cells, in every layer.
 - Filters cell and gene tables with AND/OR conditions that mask the plots; saves layouts as panel sets and share links.
 - Reads only the chunks behind what is on screen, so cost follows the view, not the dataset size; locally or from S3, GCS and HTTP.
-- Never writes to your data and never runs code: a lab server can show datasets without giving write access or letting anyone run code of their own.
+- Never writes to your data (except, if enabled, storing panel sets in a dataset; this is on in the desktop app and off on every server until it is configured) and never runs code: a lab server can show datasets without giving write access or letting anyone run code of their own.
 
 ![Cell x cell, gene x gene, cells x genes and table filters](https://raw.githubusercontent.com/settylab/annzarro/main/docs/_static/readme/features.png)
 
@@ -90,7 +90,7 @@ precompute `obsp`/`varp` matrices and how to chunk for speed: [preparing data](h
 
 - **Desktop app**: one person, data on the same computer. [Set up](https://annzarro.readthedocs.io/en/latest/getting-started/desktop-app.html)
 - **Personal server**: `annzarro start` on a laptop or an HPC node, reached over an SSH tunnel. [Set up](https://annzarro.readthedocs.io/en/latest/deployment/personal-server.html)
-- **Lab server**: `annzarro serve` (gunicorn) behind HTTPS, on a host or in a container, read-only, with login and shared panel sets. [Set up](https://annzarro.readthedocs.io/en/latest/deployment/lab-server.html)
+- **Lab server**: `annzarro serve` (gunicorn) behind HTTPS, on a host or in a container, read-only (except panel sets saved in a dataset, if enabled), with login and shared panel sets. [Set up](https://annzarro.readthedocs.io/en/latest/deployment/lab-server.html)
 - **Public site**: a lab server open to strangers, with an imprint, a privacy notice and dataset attribution. [What it owes its visitors](https://annzarro.readthedocs.io/en/latest/deployment/public-site.html)
 
 ## Documentation

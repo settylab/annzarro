@@ -2,7 +2,8 @@
 
 The web client talks to the server only through the JSON/binary API under `/api/v1`. The same
 API is open to scripts: anything the browser can show, `curl` or Python can fetch. It is
-read-only for data; the only writes are panel sets.
+read-only for data (except, if enabled, storing panel sets in a dataset: the
+`/dataset/panel-sets` endpoints); the other writes are panel sets in the state directory.
 
 Every endpoint, parameter and status code below was checked against the code and called against
 a server started with
@@ -916,6 +917,35 @@ to the owner and admins; a refusal is `403` with `reason` `not_owner` or `legacy
 
 Names are sanitised to letters, digits, space, `_` and `-`. Save, exists, delete and load
 were exercised in that order: `200`, `200`, `200`, then `404` for the deleted set.
+
+### Panel sets stored in a dataset
+
+The sets saved inside a dataset ({ref}`in-dataset-panel-sets`). The dataset is named by `dataset_path` in the
+query, as for the data routes, and the dataset access rules apply. Writes need `dataset.panel_sets.write`
+([admin page](../deployment/admin.md#policy-dataset-panel-sets-write)); a refusal is `403` with `reason`
+`policy_off` or `admins_only`, and a dataset a user may not reach answers like one that does not exist.
+Replies are `Cache-Control: no-store`; an error is `{error, reason}`.
+
+| Route | Parameters | Returns |
+|---|---|---|
+| `GET /dataset/panel-sets` | `dataset_path`; `with_default=1` adds the default set | `{name, format, present, version, default, sets: [{key, name, timestamp, open, total, bytes, annzarro, styleOnly, problem?, message?}], limits, truncated, can_write, refusal}`; with `with_default` also `default_set`, the default set's document |
+| `GET /dataset/panel-sets/load` | `dataset_path`, `key` | one stored set (the JSON document); `404 not_found`, `422 unreadable` or `too_large` |
+| `GET /dataset/panel-sets/write-check` | `dataset_path` | `{can_write, refusal, format, lock, holders, stale_write_flag, confirm}`: whether a save would go ahead now. For an .h5ad file `lock` is `free`, `in_use` (`holders` names the programs where the system shows them), `undetectable` (storage without file locks; `confirm` carries the sentence to confirm) or `unknown` |
+| `POST /dataset/panel-sets/save` | JSON `{name, set, overwrite?, default?, confirm_unlocked?}` | `{status: "saved", key, created, default, ...}`; `409 exists` without `overwrite`, `409 in_use`, `409 stale_write_flag`, `409 confirm_needed` / `cannot_lock` on storage without locks, `413 set_too_large`, `422 too_many`, `total_too_large`, `bad_name`, `not_a_set`, `newer_format`, `507 no_space` |
+| `POST /dataset/panel-sets/delete` | JSON `{key}` | `{status: "deleted", key, ...}`; `404 not_found` |
+| `POST /dataset/panel-sets/default` | JSON `{key}` (`null` clears) | `{status: "default", default}` |
+
+The writes are POSTs, so the forgery check of every other POST applies. A save, a delete and a default change are
+written to the audit log with the user, the dataset and the key. A read that meets an .h5ad file marked "open for
+writing" answers `409` with `reason: "stale_write_flag"`.
+
+Only on the desktop app's own server (`ANNZARRO_ELECTRON_MODE=1`; `404` on every other server, whatever the
+configuration), three routes clear a stale "open for writing" mark of an .h5ad file: `GET /dataset/write-flag`
+(`dataset_path`: `{flagged, checksum_ok, lock, holders}`), `POST /dataset/write-flag/clear` and
+`POST /dataset/write-flag/restore` (`dataset_path` in the query, body `{"confirm": true}`; `{status: "cleared",
+reads, error?}` or `{status: "restored"}`). Refusals are `409` with `reason` `in_use`, `undetectable`,
+`not_flagged`, `bad_checksum` or `changed_since`, `404 no_record`, `422 unsupported_store`, `503 gate_busy`.
+They store nothing, so `dataset.panel_sets.write` does not govern them.
 
 ## Server
 

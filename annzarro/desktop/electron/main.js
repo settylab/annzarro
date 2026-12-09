@@ -10,7 +10,7 @@
  *
  * i.e. bound to the loopback interface only and with login off, which is the
  * server's local single-user mode: free browsing of the user's own disk,
- * read-only access to datasets. Run from a source checkout (`npm start`), it
+ * read-only access to datasets (except panel sets saved in a dataset, if enabled). Run from a source checkout (`npm start`), it
  * runs `python -m annzarro.cli start` with the same arguments instead.
  *
  * Environment switches, for development and automated tests:

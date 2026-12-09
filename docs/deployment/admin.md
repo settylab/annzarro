@@ -465,6 +465,18 @@ A panel set can be saved inside the dataset itself, in `uns/annzarro/panel_sets`
 default set is offered when the dataset opens. This is the one thing AnnZarro writes into a dataset, so it is off unless
 it is turned on:
 
+```{warning}
+Turning `dataset.panel_sets.write` on lets users of the server **write into your datasets**: the service
+account then needs write permission on the stores, which the rest of this guide keeps read-only. A save
+changes the stored file (an .h5ad is rewritten by a locked, flushed update or a swapped copy; a zarr store
+gets a swapped directory), a crash while a user saves can leave an .h5ad marked "open for writing"
+(`annzarro store repair --clear-write-flag`), and a copy of the data (backups, a mirror) does not see
+the new sets until it is synced. Prefer `admins`, which needs login, on a shared server; with `off` nothing
+is ever written to a dataset. The desktop app has it on for its own user. A read-only mount stays the safest
+setting and makes the key moot. Each save and delete is written to the audit log with the user, the dataset
+and the set's name.
+```
+
 * [`dataset.panel_sets.write`]{#policy-dataset-panel-sets-write}: `off`, `admins` or `all`. On in the desktop app, off
   everywhere else. `annzarro start` and `annzarro serve` without login turn it on with `server.dataset_panel_sets.write: all`
   or `--allow-dataset-writes` (a warning is printed at start); with login, an admin sets it here or in the YAML. `admins`
