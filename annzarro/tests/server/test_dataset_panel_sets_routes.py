@@ -547,3 +547,32 @@ def test_an_unquoted_off_in_the_yaml_means_off():
     key = policy_keys.REGISTRY if hasattr(policy_keys, "REGISTRY") else None
     from annzarro.server.policy import REGISTRY
     assert REGISTRY.get(policy_keys.WRITE_KEY).type.validate(False) == "off"
+
+
+# ---- after an overwrite every read path gives the new content ---------------------------------------------------------
+
+@pytest.mark.parametrize("listing", ["plain", "consolidated"])
+@pytest.mark.parametrize("kind", KINDS)
+def test_after_an_overwrite_every_read_path_returns_the_new_set(tmp_path, kind, listing):
+    """Overwriting does not have to move the freshness token (the listing of a consolidated store may be unchanged), so no
+    server cache may hold a set: /load, the listing's metadata, the offer's default_set and the info route are all asked after
+    each overwrite, same size and within the same clock tick included."""
+    from annzarro.core import freshness
+    from annzarro.tests import zarr_compat
+    app, client, store = make_client(tmp_path, kind, {"A": sample_set("A")}, default="A", **write_on())
+    if listing == "consolidated" and kind != "h5ad":
+        zarr_compat.consolidate(store)
+    for gene in ("GENE001", "GENE002", "GENE003"):                       # equal lengths: the same size every time
+        before = freshness.token(store)
+        reply = post(client, "save", store, {"name": "A", "set": sample_set("A", constants={"focusedGene": gene}), "overwrite": True})
+        assert reply.status_code == 200
+        assert client.get(f"{BASE}/load", query_string=q(store, key="A")).get_json()["set"]["constants"] == {"focusedGene": gene}
+        body = client.get(BASE, query_string=q(store, with_default="1")).get_json()
+        assert body["default_set"]["set"]["constants"] == {"focusedGene": gene}
+        assert [s["key"] for s in body["sets"]] == ["A"] and body["sets"][0]["bytes"] == len(json.dumps(
+            ps.clean_set(sample_set("A", constants={"focusedGene": gene})), ensure_ascii=False, separators=(",", ":")).encode())
+        info = client.get("/api/v1/datasets/info", query_string={"path": store, "parts": "about,structure"})
+        assert info.status_code == 200
+        assert client.get(f"{BASE}/load", headers={"If-None-Match": '"x"'}, query_string=q(store, key="A")).headers["Cache-Control"] == "no-store"
+        if kind == "h5ad":
+            assert freshness.token(store) != before, "an h5ad file is replaced or rewritten, so its token moves"
