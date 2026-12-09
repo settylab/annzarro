@@ -46,10 +46,14 @@ test("a kept zoom is drawn the way the axis runs, whichever way it was saved", (
 
 test("pinned ranges and fitted axes follow the flip", () => {
   const data = { x: { values: [1, 2, 3] }, y: { values: [10, 20, 30] } };
-  assert.deepEqual(stableAxisRanges(data, settings({ flipY: true })), { "xaxis.autorange": true, "yaxis.autorange": "reversed" });
-  const pinned = stableAxisRanges(data, settings({ flipY: true, hideNaN: true }));
-  assert.ok(pinned["xaxis.range"][0] < pinned["xaxis.range"][1]);
-  assert.ok(pinned["yaxis.range"][0] > pinned["yaxis.range"][1]);
+  // the fit is autorange (reversed when flipped) between bounds of all points (fixed axis padding): no explicit range any more
+  for (const s of [settings({ flipY: true }), settings({ flipY: true, hideNaN: true })]) {
+    const fit = stableAxisRanges(data, s);
+    assert.equal(fit["xaxis.autorange"], true);
+    assert.equal(fit["yaxis.autorange"], "reversed");
+    assert.equal(fit["yaxis.range"], undefined);
+    assert.ok(fit["yaxis.autorangeoptions.minallowed"] < 10 && fit["yaxis.autorangeoptions.maxallowed"] > 30);
+  }
 });
 
 test("switching a flip refits a fitted axis and swaps the ends of a zoomed one", () => {

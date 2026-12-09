@@ -94,6 +94,9 @@ test("axisChangeRelayout retypes, revises and refits both 2D axes, and only the 
   assert.deepEqual(axisChangeRelayout(s, data, ["x"], "ds"), {
     "xaxis.type": "linear", "xaxis.uirevision": both, "xaxis.autorange": true,
     "yaxis.type": "linear", "yaxis.uirevision": both, "yaxis.autorange": true,
+    // the fixed axis padding: the new field's bounds travel with the autorange (null: no finite value in this data, bounds cleared)
+    "xaxis.autorangeoptions.minallowed": null, "xaxis.autorangeoptions.maxallowed": null,
+    "yaxis.autorangeoptions.minallowed": null, "yaxis.autorangeoptions.maxallowed": null,
   });
   const t = settings({ z: field("obs", "label") });
   const u = axisChangeRelayout(t, { ...data, z: { type: "string" } }, ["z"], "ds");

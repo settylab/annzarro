@@ -20,6 +20,7 @@ import {
 } from './plot-aesthetics-menu.js';
 import * as $ from '../../utils/jquery-helpers.js';
 import { aspectUpdate, autorangeValue, keepsOwnMarker, refreshScaleBar } from './plot-make-helper.js';
+import { resizeBounds } from './axis-fit.js';
 import { colorBoundFromData, colorBoundToData } from '../../utils/array-stats.js';
 import { boundHelpers, bindColorBoxArrows } from './color-box-arrows.js';
 import { SLIDER_STEPS, opacityScale, pointSizeScale, snapPointSize, valueAt, roundSig } from '../../utils/slider-scales.js';
@@ -108,7 +109,7 @@ export function sizeChanged(gd) {
 
 /**
  * The graph's automatic point style for the size it is about to be fitted to, before the fit
- * (plot-make.js __azPreFit): one fit per resize. The padding the new sizes gave needs no fit of its own then.
+ * (plot-make.js __azPreFit): one relayout per resize. The axes' range does not depend on the point size.
  * @param {HTMLElement} gd
  */
 export function preFit(gd) {
@@ -118,7 +119,6 @@ export function preFit(gd) {
     const height = (style && parseFloat(style.height)) || gd.clientHeight || 0;
     if (!(width > 0 && height > 0)) return;
     gd.__azPreFit(width, height);
-    gd.__azPadMoved = 0;
 }
 
 
@@ -131,12 +131,11 @@ export function fitPlot(plotContainer) {
     // Check if a Plotly plot exists by verifying the presence of plot data
     if (!(plotContainer.data && plotContainer.data.length > 0 && sizeChanged(plotContainer))) return Promise.resolve(false);
     preFit(plotContainer);
-    // The automatic point style for the area it was fitted to follows at once, and the axes are fitted again for its padding
-    // at once (plot-update.js refitAfterResize): the fit a resize makes is not left stale for the delays of both (C16). preFit
-    // cannot always know that area: Plotly narrows the margins when the old ones no longer fit
-    return Promise.resolve(Plotly.relayout(plotContainer, { autosize: true })).then(() => {
+    // The automatic point style for the area it was fitted to follows at once. preFit cannot always know that area: Plotly
+    // narrows the margins when the old ones no longer fit. The axes' bounds for the area it gives (the marker term of the fit, only in a small plot) go in the same call
+    return Promise.resolve(Plotly.relayout(plotContainer, { autosize: true, ...resizeBounds(plotContainer) })).then(() => {
         const follow = plotContainer.__azFollowView;
-        if (follow && typeof follow.flush === 'function' && follow.pending()) { plotContainer.__azRefitNow = true; follow.flush(); }
+        if (follow && typeof follow.flush === 'function' && follow.pending()) { follow.flush(); }
         return true;
     }).catch(() => false);
 }

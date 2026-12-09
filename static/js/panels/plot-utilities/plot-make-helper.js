@@ -11,6 +11,8 @@ import { categoricalColours } from '../../utils/categorical-colours.js';
 import { proxyMarkerSize } from '../../utils/legend-options.js';
 import { isProviderType, settingTitle } from '../../utils/source-registry.js';
 import { axisOrder } from './grouping-look.js';
+import { axisKind, fitKeys, fitExtents, pendingBounds, loneRangeKeys } from './axis-fit.js';
+export { axisKind };
 import { grouped, frequencyRanks, groupOf, groupLegendName, colourGroupKey } from '../../utils/categories.js';
 
 import { takeAt, isList } from '../../utils/take-at.js';
@@ -137,19 +139,6 @@ export function axisTitle(settings, axis) {
   return plotlyText(`${a.type}.${a.key}` + (a.column ? `.${a.column}` : ''));
 }
 
-/**
- * The Plotly axis type a loaded series needs: text (categorical, string) is
- * drawn on a category axis, everything else on a linear one. Set on every draw:
- * left to Plotly's own guess, an axis keeps the type it was first given when
- * the graph is redrawn in place, and numbers switched onto a text axis were
- * drawn as categories (and the reverse) until the page was reloaded.
- * @param {{type?: string}|null|undefined} series - as loadAxisData returns it
- * @returns {'category'|'linear'}
- */
-export function axisKind(series) {
-  const t = series && series.type;
-  return t === 'categorical' || t === 'string' ? 'category' : 'linear';
-}
 
 /**
  * Which fields are on the axes. A kept zoom or axis range belongs to these
@@ -247,9 +236,10 @@ export function applyAxisKinds(layout, settings, data, revision) {
  * @param {Object} data - holds the loaded series
  * @param {string[]} axes - the axes ('x', 'y', 'z') whose field changed
  * @param {string} revision - the uirevision of the plot
+ * @param {{x: number, y: number}} [lengths] - the axis lengths in px (the margin of the fit)
  * @returns {Object} relayout keys
  */
-export function axisChangeRelayout(settings, data, axes, revision) {
+export function axisChangeRelayout(settings, data, axes, revision, lengths) {
   const update = {};
   // 2D: one view, so a change of either field refits both axes
   const refit = settings.z || !axes.length ? axes : ['x', 'y'];
@@ -268,6 +258,8 @@ export function axisChangeRelayout(settings, data, axes, revision) {
     update[`${prefix}.uirevision`] = axisRevision(settings, axis, kind, revision);
     update[`${prefix}.autorange`] = settings.z ? sceneAutorange(settings, axis) : autorangeValue(settings, axis);
   }
+  // the new field's bounds (a 2D plot only)
+  if (!settings.z && refit.length) Object.assign(update, fitKeys(fitExtents(data), lengths));
   return update;
 }
 
@@ -805,20 +797,12 @@ export function refreshScaleBar(gd, settings) {
   }).catch(() => {});
 }
 
-/**
- * Give the ranges Hide NaN / outliers pinned (plot-make.js notePinned) again when Plotly has widened both: it widens
- * one of them for Equal aspect, and widened the other at the next change of the plot area, so a plot showed more
- * margin the more often its area changed (render drift, decision 39). One axis as pinned is as drawn fresh.
- * @param {HTMLElement} gd
- * @param {Object} settings
- */
-export function repinIfWidened(gd, settings) {
-  const p = gd && gd.__azPinned;
-  const fl = gd && gd._fullLayout;
-  if (!p || settings.z || !fl || !fl.xaxis || !fl.yaxis || typeof Plotly === 'undefined') return;
-  const off = (ax, want) => !Array.isArray(ax.range) || Math.abs(ax.range[0] - want[0]) + Math.abs(ax.range[1] - want[1])
-    > 1e-9 * (Math.abs(want[1] - want[0]) || 1);
-  if (off(fl.xaxis, p['xaxis.range']) && off(fl.yaxis, p['yaxis.range'])) Plotly.relayout(gd, p).catch(() => {});
+/** Draw the bounds the fit needs for the plot area the graph has now (axis-fit.js pendingBounds): a fresh draw in a small plot, a missed resize. */
+export function syncBounds(gd, settings) { const keys = pendingBounds(gd, settings); if (keys) drawKeys(gd, keys); }
+
+/** The one place the fit relayouts the graph. */
+function drawKeys(gd, keys) {
+  return typeof Plotly === 'undefined' ? Promise.resolve() : Promise.resolve(Plotly.relayout(gd, keys)).catch(() => {});
 }
 
 export function attachViewportTracking(plotContainer, settings) {
@@ -841,28 +825,19 @@ export function attachViewportTracking(plotContainer, settings) {
   const noteZoom = () => {
     plotContainer.__azZoom = settings.viewport2D && !settings.z ? equalAspectZoom(plotContainer._fullLayout) : null;
   };
-  // the pinned ranges given again (below): not a view the user chose
-  const isPin = (eventData) => {
-    const p = plotContainer.__azPinned;
-    const same = (a, b) => Array.isArray(a) && Array.isArray(b) && a.length === 2 && a[0] === b[0] && a[1] === b[1];
-    return !!p && same(eventData['xaxis.range'], p['xaxis.range']) && same(eventData['yaxis.range'], p['yaxis.range']);
-  };
+  let fixing = false;       // a range set alone under Equal aspect is being completed (axis-fit.js loneRangeKeys)
   const onRelayout = (eventData) => {
-    if (!eventData || isPin(eventData)) return;
+    if (!eventData) return;
+    const lone = fixing ? null : loneRangeKeys(plotContainer, settings, eventData);
+    if (lone) { fixing = true; drawKeys(plotContainer, lone).finally(() => { fixing = false; }); }
     // the scale bar follows the x range on screen and the plot's size
     if (Object.keys(eventData).some(k => /^xaxis\.(range|autorange)/.test(k) || /^margin(\.|$)/.test(k) || k === 'autosize' || k === 'width' || k === 'height')) {
       refreshScaleBar(plotContainer, settings);
     }
     // The plot was resized (its pane opened, closed or moved): Plotly widens one
     // axis of a zoom to keep the aspect, and never narrows it back
-    // A margin set after the draw (the legend's room) changes the plot area as well
-    const margin = Object.keys(eventData).some(k => /^margin(\.|$)/.test(k));
-    // Hide NaN / outliers pin the axes; Plotly widened one for Equal aspect at the old area, and would widen
-    // that again: the pinned ranges once more, as a fresh draw at this area has them
-    if (margin) repinIfWidened(plotContainer, settings);
     if (eventData.autosize !== undefined || eventData.width !== undefined || eventData.height !== undefined) {
-      const kept = rangesForSize(plotContainer.__azZoom, plotContainer._fullLayout)
-        || (plotContainer.__azPinned && !settings.z ? plotContainer.__azPinned : null);
+      const kept = rangesForSize(plotContainer.__azZoom, plotContainer._fullLayout);
       if (kept) Plotly.relayout(plotContainer, kept).catch(() => {});
       // automatic point size and opacity for the new plot area (plot-make.js)
       followView();
@@ -908,12 +883,12 @@ export function attachViewportTracking(plotContainer, settings) {
   // legend is wider or narrower (a table search that leaves fewer
   // categories). Only then; a restyle leaves the area as it is.
   const onAfterPlot = () => {
+    if (!fixing) syncBounds(plotContainer, settings);
     if (plotArea(plotContainer, settings) !== styleArea(settings)) followView();
   };
   plotContainer.__azAreaHandler = onAfterPlot;
   plotContainer.on('plotly_afterplot', onAfterPlot);
   noteZoom();
-  repinIfWidened(plotContainer, settings);
   refreshScaleBar(plotContainer, settings);
   // the graph drawn: its plot area is known now (the legend's width with
   // it), and a redraw that keeps a zoomed view was drawn with the style for
