@@ -66,6 +66,7 @@ import { ledger, threeDAskAbove, noteLost, triedFor, triedRecord } from '../../u
 import { tryLines } from '../../utils/try-anyway.js';
 import { estimateLoad } from '../../utils/subset-presets.js';
 import { releasePlot } from '../../utils/release-plot.js';
+import { noteRestored } from '../../utils/webgl-blocked.js';
 import { classifyError, classifyFilterStats, compactCount, exactCount } from '../../utils/coverage.js';
 import { columnsParam } from '../../utils/column-param.js';
 import { formatPoints, largeThreshold, threeDMax, normalMax, drawPathFor } from './large-plot-controls.js';
@@ -688,25 +689,7 @@ function watchGpu(plotContainer, n, threeD = false) {
     drawPlaceholder(plotContainer, Coverage.missing(GAP.UNAVAILABLE, message,
       { source: 'WebGL', unit: 'cells', total: state.n }), 'cells',
       { actions: [['subset', 'Subset…'], ['redraw', 'Redraw']] });
-    canvas.addEventListener('webglcontextrestored', () => {
-      const box = plotContainer.querySelector('.coverage-placeholder');
-      if (!box || box.querySelector('.coverage-placeholder__restored')) return;
-      const note = document.createElement('div');
-      note.className = 'coverage-placeholder__restored';
-      note.textContent = 'The graphics context is back; Redraw can draw the plot again.';
-      box.appendChild(note);
-      // The user need not press Redraw: once the context is back the plot is drawn again, after a
-      // moment (the note is read first). At most once per 20 s, so a plot that loses its context
-      // again at once does not loop; then the note and the button stay.
-      const now = Date.now();
-      if (state.autoAt && now - state.autoAt < 20000) return;
-      state.autoAt = now;
-      setTimeout(() => {
-        const still = plotContainer.querySelector('.coverage-placeholder__restored');
-        const button = still && plotContainer.querySelector('.coverage-placeholder button[data-ps-action="redraw"]');
-        if (button && !document.hidden) button.click();
-      }, 1500);
-    }, { once: true });
+    canvas.addEventListener('webglcontextrestored', () => noteRestored(plotContainer, state), { once: true });
   }, true);
 }
 

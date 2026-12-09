@@ -9,7 +9,7 @@ const MESSAGE = 'The browser has turned off graphics for this tab after a graphi
     + 'Open AnnZarro in a new tab to continue; your view link is kept.';
 
 /** Replace Plotly's message in `box` (its `.no-webgl` element) with ours, once. @param {HTMLElement} box */
-export function replaceNoWebGl(box) {
+function replaceNoWebGl(box) {
     if (!box || box.dataset.azWebglBlocked) return;
     box.dataset.azWebglBlocked = '1';
     box.onclick = null;
@@ -43,4 +43,27 @@ if (typeof MutationObserver === 'function' && typeof document !== 'undefined') {
     new MutationObserver((records) => {
         for (const record of records) record.addedNodes.forEach(scan);
     }).observe(document.documentElement, { childList: true, subtree: true });
+}
+
+/**
+ * A lost context of a large plot came back (large-plot.js watchGpu): its placeholder says Redraw will work, and the plot is drawn
+ * again on its own after a moment (the note is read first), only while the tab is shown. At most once per 20 s, so a plot that loses
+ * its context again at once does not loop; then the note and the button stay.
+ * @param {HTMLElement} plotContainer @param {{autoAt?: number}} state - the plot's watch state
+ */
+export function noteRestored(plotContainer, state) {
+    const box = plotContainer.querySelector('.coverage-placeholder');
+    if (!box || box.querySelector('.coverage-placeholder__restored')) return;
+    const note = document.createElement('div');
+    note.className = 'coverage-placeholder__restored';
+    note.textContent = 'The graphics context is back; Redraw can draw the plot again.';
+    box.appendChild(note);
+    const now = Date.now();
+    if (state.autoAt && now - state.autoAt < 20000) return;
+    state.autoAt = now;
+    setTimeout(() => {
+        const still = plotContainer.querySelector('.coverage-placeholder__restored');
+        const button = still && plotContainer.querySelector('.coverage-placeholder button[data-ps-action="redraw"]');
+        if (button && !document.hidden) button.click();
+    }, 1500);
 }

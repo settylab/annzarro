@@ -1088,14 +1088,11 @@ export class SelectionTile {
         if (this.variant === "welcome") {
           // For welcome tiles, hide the button.
           closeBtn.style.display = 'none';
-        } else if (this.variant === "pane") {
-          // For pane tiles, attach a click event to remove the tile and close the pane.
+        } else if (this.variant === "pane") {   // pane tiles: the button removes the tile and closes the pane
           closeBtn.addEventListener('click', () => {
             if (this.layoutManager && typeof this.layoutManager.closePanel === 'function') {
-                const tile = this.tileSelector;
-                const close = () => this.layoutManager.closePanel(tile);
-                // closed like a panel: the neighbours ease into the room
-                if (typeof this.layoutManager.animate === 'function') this.layoutManager.animate(close, tile); else close();
+                const lm = this.layoutManager, tile = this.tileSelector, close = () => lm.closePanel(tile);
+                if (typeof lm.animate === 'function') lm.animate(close, tile); else close();   // closed like a panel: the neighbours ease into the room
                 delete tile._selectionTileInstance;
             } else {
                 this.remove();
