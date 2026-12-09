@@ -236,6 +236,8 @@ export function createRangeSlider({ el, thumbs, format = null, onStart, onPrevie
             thumbs.forEach((_, i) => paintThumb(i));
         },
         cancel, finish,
+        /** The scale of thumb `i` as last painted (null before the first paint). */
+        scaleOf: (i) => scaleOf(i),
         active: () => gesture !== null,
         /** The muted line under the track: "Updates when you pause." while a slow plot is drawn on a pause. */
         note(on) { noteEl.hidden = !on; },

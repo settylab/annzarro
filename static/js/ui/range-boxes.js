@@ -17,6 +17,8 @@
  */
 import { formatRangeValue, arrayMinMax } from '../utils/array-stats.js';
 import { VOCABULARY } from '../utils/vocabulary.js';
+import { nextNotch, formatOnTrack } from '../utils/slider-scales.js';
+import { bindNotchStepper, addNotchButtons } from './notch-stepper.js';
 
 const R = VOCABULARY.range;
 
@@ -34,8 +36,10 @@ export function drawnRange(values) {
 /**
  * @param {Object} o
  * @param {Function} o.el - the page's element maker (D.el)
- * @param {{label: string, option?: string, className?: string, id?: string, hint?: boolean}[]} o.ends - the boxes in
- *   order; `hint: false` for a box with no drawn value (a colour's Center)
+ * @param {{label: string, option?: string, className?: string, id?: string, hint?: boolean, side?: 'low'|'high'}[]} o.ends - the boxes in
+ *   order; `hint: false` for a box with no drawn value (a colour's Center); `side` for a box that steps by the notches of its slider
+ * @param {(index: number) => (Object|null)} [o.stepScale] - the slider scale of box `index` (null: none now, so no step); the boxes
+ *   with a `side` take the notch stepper of ui/notch-stepper.js: arrows and Up/Down one notch, Shift and Page keys ten, no wheel
  * @param {(index: number, value: (number|null)) => void} o.onCommit
  * @param {() => void} o.onReset - all the boxes to auto, one undoable step
  * @param {(text: string) => ({ok: boolean, value?: number, message?: string})} [o.parse]
@@ -45,7 +49,7 @@ export function drawnRange(values) {
  * @param {string} [o.group] - the data-option of the reset button
  * @returns {{element: HTMLElement, fields: HTMLInputElement[], reset: HTMLButtonElement, set: Function}}
  */
-export function createRangeBoxes({ el, ends, onCommit, onReset, parse = defaultParse, onProblem = () => {}, inputType = 'number', what = '', group }) {
+export function createRangeBoxes({ el, ends, onCommit, onReset, parse = defaultParse, onProblem = () => {}, inputType = 'number', what = '', group, stepScale = null }) {
     const state = { limits: ends.map(() => null), drawn: null };
     const fields = ends.map((end, i) => {
         const attrs = { class: `form-control form-control-sm az-range__field ${end.className || ''}`.trim(), data: { option: end.option },
@@ -71,6 +75,25 @@ export function createRangeBoxes({ el, ends, onCommit, onReset, parse = defaultP
     const labelEls = ends.map((end) => el('span', { class: 'az-range__label', text: end.label }));
     const boxes = ends.map((end, i) => el('label', { class: 'az-range__box', for: end.id || undefined }, labelEls[i], fields[i]));
     const element = el('div', { class: 'az-range', role: 'group', aria: { label: what } }, ...boxes, reset);
+    // a box with a slider steps by its notches: from the number in the box (typed text counts), else from the end of the scale
+    ends.forEach((end, i) => {
+        if (!stepScale || !end.side) return;
+        const input = fields[i];
+        const step = (dir, count) => {
+            const scale = stepScale(i);
+            if (!scale) return;
+            const typed = parse(input.value);
+            const now = typed.ok && Number.isFinite(typed.value) ? typed.value : state.limits[i];
+            const at = Number.isFinite(now) ? now : end.side === 'low' ? scale.min : scale.max;
+            const next = nextNotch(scale, end.side, at, dir, count);
+            if (!next) return;
+            onProblem('');
+            input.value = formatOnTrack(scale, next.value);
+            onCommit(i, next.value);
+        };
+        const { up, down } = addNotchButtons(input, end.label.toLowerCase());
+        bindNotchStepper({ input, up, down, step });
+    });
 
     function show(i) {
         const limit = state.limits[i];

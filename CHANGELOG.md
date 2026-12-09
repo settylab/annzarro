@@ -8,6 +8,9 @@ with the release after it. Older releases are listed on
 
 ## Unreleased
 
+### Changed
+- **The range boxes of the Values pop-overs step with their sliders.** The Min and Max boxes of Color, Size and Height (Cell-Gene Plot) and of the Cell Count Plot's colour range now have the arrows the Color Min and Max boxes have: the arrows and the up and down keys move the limit by one step of the slider beside it, Shift, Page Up and Page Down by ten, and the mouse wheel no longer changes a focused box.
+
 ## 0.9.0 (2026-12-08)
 
 ### Added

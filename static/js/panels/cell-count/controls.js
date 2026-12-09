@@ -1102,11 +1102,12 @@ export function createControls({ D, id, model, on }) {
         // they are the colour scale's; for a density they are the density's, mapping its opacity and isoline levels alike
         const setLimit = (key, text, value) => withColor((o) => { if (value === null) delete o[key]; else o[key] = value; },
             `${map ? 'color' : 'density'} ${text.toLowerCase()} ${value === null ? 'auto' : value}`);
-        const ENDS = [{ label: CL.min, key: 'min', className: 'ccnt-color-min' }, { label: CL.max, key: 'max', className: 'ccnt-color-max' }];
+        const ENDS = [{ label: CL.min, key: 'min', className: 'ccnt-color-min', side: 'low' }, { label: CL.max, key: 'max', className: 'ccnt-color-max', side: 'high' }];
         if (map) ENDS.push({ label: CL.center, key: 'center', className: 'ccnt-color-center', hint: false });
         const range = createRangeBoxes({ el, what: map ? VOCABULARY.cellGene.options.rangeWhat.color : CL.densityRange, group: 'colorRange', inputType: 'text', onProblem: (msg) => { v.problem.textContent = msg; },
             parse: parseColourLimit,
-            ends: ENDS.map((e) => ({ label: e.label, option: e.key, className: e.className, id: v.idOf(e.key), ...(e.hint === false ? { hint: false } : {}) })),
+            ends: ENDS.map((e) => ({ label: e.label, option: e.key, className: e.className, id: v.idOf(e.key), ...(e.side ? { side: e.side } : {}), ...(e.hint === false ? { hint: false } : {}) })),
+            stepScale: (i) => (range.slider ? range.slider.scaleOf(i) : null),
             onCommit: (k, value) => setLimit(ENDS[k].key, ENDS[k].label, value),
             onReset: () => withColor((o) => { delete o.min; delete o.max; delete o.center; }, `${map ? 'color' : 'density'} range to auto`) });
         range.keys = ENDS.map((e) => e.key);
