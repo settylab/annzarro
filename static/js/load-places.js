@@ -22,11 +22,12 @@ function searchText(card) {
 
 /**
  * @param {{root: HTMLElement, texts: function(): Object, state: function(): {datasetOpen: boolean, autosave: boolean},
- *          none: HTMLElement}} env
- *   texts: `placeTexts` for the facts now; state: what is open; none: the line under the search box
+ *          none: HTMLElement, bar?: HTMLElement}} env
+ *   texts: `placeTexts` for the facts now; state: what is open; none: the line under the search box; bar: the search row, which
+ *   gets the class `is-scrolled` (a divider under it) while the list is scrolled
  * @returns {{refresh: function, search: function(string), term: function(): string, destroy: function}}
  */
-export function createPlaces({ root, texts, state, none }) {
+export function createPlaces({ root, texts, state, none, bar = null }) {
     let term = '';
     const sections = Object.fromEntries(PLACES.map(place => [place, root.querySelector(`[data-place="${place}"]`)]));
     const bodies = {
@@ -92,8 +93,13 @@ export function createPlaces({ root, texts, state, none }) {
         return observer;
     });
 
+    const scrolled = () => { if (bar) bar.classList.toggle('is-scrolled', root.scrollTop > 0); };
+    root.addEventListener('scroll', scrolled, { passive: true });
+
     return {
         refresh,
+        /** Back to the top, as the dialog opens. */
+        resetScroll() { root.scrollTop = 0; scrolled(); },
         search(value) {
             term = String(value || '').toLowerCase().trim();
             refresh();

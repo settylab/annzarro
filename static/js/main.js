@@ -3545,7 +3545,7 @@ const App = (function() {
         // Set up modal for load mode
         document.getElementById('session-modal-title').textContent = 'Load Panel Set';
         document.getElementById('save-session-container').style.display = 'none';
-        document.getElementById('session-list-container').style.display = 'block';
+        document.getElementById('session-list-container').style.display = '';
         document.getElementById('file-upload-section').style.display = 'none';
         document.getElementById('toggle-upload-btn').style.display = 'block';
         document.getElementById('paste-link-btn').style.display = 'block';
@@ -3572,6 +3572,7 @@ const App = (function() {
         searchInput.value = '';
         searchClearBtn.style.display = 'none';
         _places().search('');
+        _places().resetScroll();
 
         // Replace the listeners of an earlier opening
         searchInput.oninput = function() {
@@ -3677,7 +3678,7 @@ const App = (function() {
             } else {
                 // Switch to list view
                 document.getElementById('file-upload-section').style.display = 'none';
-                document.getElementById('session-list-container').style.display = 'block';
+                document.getElementById('session-list-container').style.display = '';
                 toggleUploadBtn.innerHTML = '<i class="fas fa-file-upload me-1"></i> Upload file';
                 // Reset upload mode
                 document.getElementById('session-modal').dataset.uploadMode = 'false';
@@ -3723,7 +3724,8 @@ const App = (function() {
                 texts: currentPlaceTexts,
                 state: () => ({ datasetOpen: !!DataManager.getCurrentDataset(),
                     autosave: !!(Config.AUTOSAVE.ENABLED && Config.AUTOSAVE.SHOW_IN_LIST) }),
-                none: document.getElementById('load-search-none')
+                none: document.getElementById('load-search-none'),
+                bar: document.querySelector('#session-list-container .session-search-container')
             });
         }
         return _placesHolder.view;

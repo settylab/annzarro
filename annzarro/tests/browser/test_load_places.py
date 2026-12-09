@@ -135,9 +135,13 @@ def _open(page, root, store=None, dialog=True):
         wait_for_open(page)
     page.wait_for_selector(".panel-type-option[data-type='cell-plot']", timeout=30000)
     if dialog:
-        page.click("#btn-load-session")
-        page.wait_for_selector("#session-modal.show")
-        page.wait_for_function("() => !document.querySelector('#place-server .no-sessions-message') && !document.querySelector('#place-server .spinner-border')", timeout=30000)
+        _show_dialog(page)
+
+
+def _show_dialog(page):
+    page.click("#btn-load-session")
+    page.wait_for_selector("#session-modal.show")
+    page.wait_for_function("() => !document.querySelector('#place-server .no-sessions-message') && !document.querySelector('#place-server .spinner-border')", timeout=30000)
 
 
 def _header(page, place):

@@ -1896,8 +1896,18 @@ button.dtsb-button.dtsb-clear:hover {
     max-width: 900px;
 }
 
+/* The search box is a fixed row above the list; only the list scrolls, so cards can never pass under or over the box
+   (design-091-panel-set-places.md section 10). No sticky positioning, no z-index. */
 #session-list-container {
+    display: flex;
+    flex-direction: column;
     max-height: 500px;
+    min-height: 0;
+}
+
+#session-list-container > #load-places {
+    flex: 1 1 auto;
+    min-height: 0;
     overflow-y: auto;
 }
 
@@ -2453,10 +2463,16 @@ button.dtsb-button.dtsb-clear:hover {
 
 /* Session search */
 .session-search-container {
-    position: sticky;
-    top: 0;
-    z-index: 10;
-    padding: 0 8px;
+    flex: 0 0 auto;
+    /* room for the focus ring (0.25rem) inside the row, so it is never cut */
+    padding: 6px 8px 8px;
+    background-color: var(--bs-modal-bg);
+    border-bottom: 1px solid transparent;
+}
+
+/* the divider shows only while the list is scrolled (load-places.js) */
+.session-search-container.is-scrolled {
+    border-bottom-color: var(--az-control-border);
 }
 
 /* One border, drawn by the group: the joined borders of the icon, the input and the clear button left the
