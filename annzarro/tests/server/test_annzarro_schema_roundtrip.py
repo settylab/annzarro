@@ -99,22 +99,23 @@ def test_v1_without_a_marker_from_plain_anndata(client, kind):
 @pytest.mark.parametrize("kind", KINDS)
 def test_v1_with_a_marker_from_plain_anndata_and_from_annotate_read_the_same(client, kind):
     c, root = client
-    marked = {"schema": dataset_schema.SCHEMA_NAME, "schema_version": "1.0", **V1_PLAIN}
+    marked = {"schema": dataset_schema.SCHEMA_NAME, "schema_version": "1.1", **V1_PLAIN}
     from_anndata = about(c, store_of(root, kind, "anndata", marked))
     from_annotate = about(c, store_of(root, kind, "annotate", fields=dict(V1_PLAIN)))
     assert from_anndata["schema"]["declared"] is True and from_annotate["schema"]["declared"] is True
-    assert from_annotate["schema"]["version"] == "1.0"
+    assert from_annotate["schema"]["version"] == "1.1"
     assert from_anndata == from_annotate
 
 
 @pytest.mark.parametrize("kind", KINDS)
 def test_a_fake_v1_1_with_extra_keys_reads_everything_it_knows(client, kind):
+    # the id is kept for the L1 list; the "newer minor" fake is 1.2 now that the schema itself is 1.1
     c, root = client
-    tree = {"schema": dataset_schema.SCHEMA_NAME, "schema_version": "1.1", **V1_PLAIN,
+    tree = {"schema": dataset_schema.SCHEMA_NAME, "schema_version": "1.2", **V1_PLAIN,
             "telemetry": "opt-in", "future": {"nested": {"a": "b"}, "n": 3},
             "license": "CC-BY-4.0", "funding": ["NIH R35"]}
     got = about(c, store_of(root, kind, "anndata", tree))
-    assert got["schema"]["version"] == "1.1" and got["schema"]["newer"] == "minor" and got["schema"]["note"] is None
+    assert got["schema"]["version"] == "1.2" and got["schema"]["newer"] == "minor" and got["schema"]["note"] is None
     assert got["title"] == "Liver atlas" and got["funding"] == [{"funder": "NIH R35"}]
     assert got["unknown"] == ["future", "telemetry"] and got["ignored"] == []
 
@@ -157,7 +158,7 @@ def test_annotate_writes_the_current_version_and_keeps_it_when_a_field_changes(c
     path = store_of(root, "v2", "anndata", {"title": "Old", "schema_version": "1.0"})
     dataset_annotate.annotate_store(str(path), {"title": "New"})
     grp = zarr.open_group(str(path), mode="r")["uns"]["annzarro"]
-    assert grp["schema"][()] == dataset_schema.SCHEMA_NAME and grp["schema_version"][()] == "1.0"
+    assert grp["schema"][()] == dataset_schema.SCHEMA_NAME and grp["schema_version"][()] == "1.1"
     assert about(c, path)["title"] == "New"
 
 
