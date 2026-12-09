@@ -8,6 +8,8 @@
 
 export const SETTLE_MS = 130;
 
+const _overflow = new WeakMap();   // graph -> its overflow before the stretch, while one is on screen
+
 /** The element that holds the drawn picture. */
 function picture(gd) {
     return gd.querySelector(':scope > .plot-container');
@@ -49,7 +51,7 @@ export function stretch(gd) {
     const height = gd.clientHeight;
     if (!(width > 0 && height > 0)) return false;
     const { sx, sy } = stretchScale(full, width, height);
-    if (gd.__azStretch === undefined) gd.__azStretch = gd.style.overflow;
+    if (!_overflow.has(gd)) _overflow.set(gd, gd.style.overflow);
     gd.style.overflow = 'hidden';
     el.style.transformOrigin = '0 0';
     el.style.transform = `scale(${sx}, ${sy})`;
@@ -58,9 +60,9 @@ export function stretch(gd) {
 
 /** Remove the stretch: the picture is drawn at the size it has. */
 export function unstretch(gd) {
-    if (gd.__azStretch === undefined) return;
+    if (!_overflow.has(gd)) return;
     const el = picture(gd);
     if (el) { el.style.transform = ''; el.style.transformOrigin = ''; }
-    gd.style.overflow = gd.__azStretch;
-    delete gd.__azStretch;
+    gd.style.overflow = _overflow.get(gd);
+    _overflow.delete(gd);
 }

@@ -13,57 +13,25 @@ Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWS
 import base64
 import json
 import os
-import shutil
-import socket
-import subprocess
-import sys
-import time
 import urllib.parse
-import urllib.request
 
 import pytest
+
+from annzarro.tests.browser import waits  # noqa: E402
+from annzarro.tests.browser.test_memory_guard import STORE, _serve  # noqa: E402
 
 if os.environ.get("ANNZARRO_REQUIRE_BROWSER") == "1":
     import playwright.sync_api as playwright  # noqa: E402
 else:
     playwright = pytest.importorskip("playwright.sync_api")
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-STORE = os.path.join(os.path.dirname(HERE), "data", "fixture_small.zarr")
 GD = ".js-plotly-plot"
 PICTURE = f"{GD} > .plot-container"
 
 
-def _serve(tmp_path_factory, config):
-    home = tmp_path_factory.mktemp("home")
-    cfg = home / "c.yaml"
-    cfg.write_text(config)
-    with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
-        port = s.getsockname()[1]
-    exe = shutil.which("annzarro", path=os.path.dirname(sys.executable)) or shutil.which("annzarro")
-    if not exe:
-        pytest.skip("annzarro console script not found")
-    env = dict(os.environ, ANNZARRO_HOME=str(home), ANNZARRO_HEADLESS="1")
-    proc = subprocess.Popen([exe, "start", "--config", str(cfg), "--host", "127.0.0.1", "--port", str(port),
-                             "--data-dir", os.path.dirname(STORE), "--no-browser", "--auth-disabled"],
-                            env=env, cwd=home, stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT)
-    root = f"http://127.0.0.1:{port}"
-    for i in range(120):
-        try:
-            urllib.request.urlopen(root + "/api/v1/config", timeout=1)
-            break
-        except OSError:
-            time.sleep(min(0.5, 0.1 * (i + 1)))
-    else:
-        proc.kill()
-        pytest.fail("server did not start")
-    return proc, root
-
-
 @pytest.fixture(scope="module")
 def large(tmp_path_factory):
-    proc, root = _serve(tmp_path_factory, "ui:\n  defaults:\n    large_plot_points: 100\n    three_d_max_points: 0\n")
+    root, proc = _serve(tmp_path_factory, "ui:\n  defaults:\n    large_plot_points: 100\n    three_d_max_points: 0\n")
     yield root
     proc.terminate()
     proc.wait(10)
@@ -71,7 +39,7 @@ def large(tmp_path_factory):
 
 @pytest.fixture(scope="module")
 def small(tmp_path_factory):
-    proc, root = _serve(tmp_path_factory, "ui:\n  defaults:\n    three_d_max_points: 100000\n")
+    root, proc = _serve(tmp_path_factory, "ui:\n  defaults:\n    three_d_max_points: 100000\n")
     yield root
     proc.terminate()
     proc.wait(10)
@@ -150,8 +118,8 @@ def test_a_large_plot_is_stretched_while_it_resizes_and_fitted_once_after(page, 
                            " return window.__relayouts >= 1 && g._fullLayout.width === 560 && !g.querySelector(':scope > .plot-container').style.transform; }",
                            timeout=10000)
     # nothing more follows (a negative assertion: there is no event to wait for)
-    page.wait_for_timeout(400)
-    assert page.evaluate("() => window.__relayouts") == 1
+    waits.expect_stays(lambda: page.evaluate("() => window.__relayouts") == 1,
+                       "a settled plot has no event to wait for; it must simply not redraw again", page=page)
 
 
 def test_equal_aspect_scales_both_sides_alike(page, large):

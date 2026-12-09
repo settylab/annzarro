@@ -171,8 +171,7 @@ export function setupResizeObserver(plotContainer) {
       for (const entry of entries) {
         if (entry.target === plotContainer) {
           clearTimeout(resizeTimeout);
-          // While the layout eases to a new size (layout-motion.js), fit once
-          // at the end, not on every frame
+          // While the layout eases to a new size (layout-motion.js), fit once at the end, not on every frame
           const stretched = stretches(plotContainer) && sizeChanged(plotContainer) && stretch(plotContainer); // large: stretch, fit once settled
           resizeTimeout = setTimeout(() => afterMotion(fit), stretched ? SETTLE_MS : 5); // debounce
         }
