@@ -103,11 +103,10 @@ SEEK = """async ([ids, vt]) => {
     if (vt) { const cs = getComputedStyle(document.documentElement, '::view-transition-group(az-' + id + ')');
       if (cs.width && cs.width.endsWith('px')) { const m = new DOMMatrix(cs.transform); f[id] = [m.m41, m.m42, parseFloat(cs.width), parseFloat(cs.height)]; } }
     else { const t = document.querySelector(`.tile[data-tile-id='${id}']`); if (t) { const r = t.getBoundingClientRect(); f[id] = [r.left, r.top, r.width, r.height]; } } } return f; };
-  // the fallback's own motion: transitions of the panels' boxes (a tile, its pane or its row), not the close button's hover colours,
-  // which start in the same frame as the change and would be taken for the motion before the panels' transitions exist
-  const BOX = ['max-width', 'max-height', 'height', 'transform'];
-  const mine = () => document.getAnimations().filter(a => vt ? (a.effect && a.effect.pseudoElement)
-    : BOX.includes(a.transitionProperty) && a.effect.target && a.effect.target.closest && a.effect.target.closest('.tile-container'));
+  // the fallback's own motion: the transitions of the panels' boxes (see ARM), caught when they were created. Not looked for after the
+  // click: on a loaded machine one can end before the first look, and the close button's hover colours (which start in the same
+  // frame as the change) are no motion of the panels
+  const mine = () => vt ? document.getAnimations().filter(a => a.effect && a.effect.pseudoElement) : window.__box;
   const t0 = performance.now();
   while (!mine().length) { if (performance.now() - t0 > 5000) throw new Error('no animation started'); await new Promise(r => requestAnimationFrame(r)); }
   const anims = mine();
@@ -120,6 +119,16 @@ SEEK = """async ([ids, vt]) => {
   for (const a of anims) a.finish();
   return out;
 }"""
+
+
+# the fallback path: caught the moment the page creates them (before the click), each paused where it is, so a transition of a panel's box
+# is neither missed nor over by the time it is looked for; later every one is set to 0, 50 and 100 % of its own time
+ARM = """() => { window.__box = [];
+  const BOX = ['max-width', 'max-height', 'height', 'transform'];
+  document.addEventListener('transitionrun', (e) => {
+    if (!BOX.includes(e.propertyName) || !e.target.closest || !e.target.closest('.tile-container')) return;
+    for (const a of e.target.getAnimations()) if (a.transitionProperty === e.propertyName && !window.__box.includes(a)) { a.pause(); window.__box.push(a); }
+  }, true); }"""
 
 
 CASES = {
@@ -197,6 +206,8 @@ def seek_close(browser, server, row, closing, path):
         page.wait_for_function("(ids) => ids.every(id => { const g = document.querySelector(`.tile[data-tile-id='${id}'] .js-plotly-plot`);"
                                " return g && g._fullLayout && !document.querySelector(`.tile[data-tile-id='${id}'][aria-busy]`); })", arg=ids)
         old = page.evaluate(LIVE)
+        if path == "fallback":
+            page.evaluate(ARM)
         page.locator(f".tile[data-tile-id='{closing}'] .tile-close").click()
         samples = page.evaluate(SEEK, [ids, path == "view-transition"])
         page.wait_for_function(CLEAN, polling="raf", timeout=15_000)
@@ -314,6 +325,8 @@ def test_closing_an_add_new_panel_chooser_eases_its_neighbour_like_closing_a_pan
         page.wait_for_function("""() => { const now = JSON.stringify((""" + LIVE + """)()); const same = now === window.__still; window.__still = now;
             window.__stillN = same ? (window.__stillN || 0) + 1 : 0; return window.__stillN >= 15; }""", polling="raf", timeout=15_000)
         old = page.evaluate(LIVE)
+        if path == "fallback":
+            page.evaluate(ARM)
         page.locator(".split-pane > .tile-selector [id^='close-selection']").click()
         samples = {float(k): v for k, v in page.evaluate(SEEK, [ids, path == "view-transition"]).items()}
         page.wait_for_function(CLEAN, polling="raf", timeout=15_000)
