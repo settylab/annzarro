@@ -8,6 +8,7 @@ import { PanelManager } from './panel-manager.js';
 import { abortAllLoads } from './utils/load-scope.js';
 import { Config } from './config.js';
 import { Policy } from './policy.js';
+import { followDisplayPolicy } from './utils/display-policy.js';
 import { DataManager } from './data-manager.js';
 import { SessionManager } from './session-manager.js';
 import {
@@ -216,6 +217,7 @@ const App = (function() {
 
             // the site's storage setting (site.storage) decides where the autosave is read from
             await Config.ready;
+            followDisplayPolicy(Policy, Config.DEFAULTS);      // the site's point style defaults (Plot display on the Settings page)
             // A reload of the tab (or Back/Forward to it) carries on where it was; a
             // fresh visit to the bare address (a new tab, the address typed, a
             // bookmark) is a clean start: no dataset and the server's default subset
