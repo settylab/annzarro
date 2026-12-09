@@ -24,6 +24,8 @@ export function axisKind(series) {
 /** Radius (px) of the largest marker a normal plot can draw: the Size slider's maximum. The one marker term of the fit; the focus marker and Not-in-table points are left out. */
 // export-unused-ok: held by the Node tests
 export const FIT_RADIUS = POINT_SIZE_RANGE.max / 2;
+const FLAT_2D = 1e-9;
+const FLAT_3D = 1e-6;
 
 /**
  * The extent of all the points of a series, for the fit: [lo, hi] over its finite values (a category axis: its categories
@@ -49,6 +51,39 @@ export function fitExtent(series) {
     if (typeof v === 'number' && Number.isFinite(v)) { if (v < lo) lo = v; if (v > hi) hi = v; }
   }
   return lo === Infinity ? null : { lo, hi, category: false };
+}
+
+/**
+ * Whether an extent is flat: its span is lost in the magnitude of its values. An exactly constant column is, and so is one that is constant but for
+ * float noise (a diffusion map's first eigenvector: 886 values within 3e-15 of -0.0108). Plotly pads only an exactly constant axis, so a flat one
+ * is given its range here. In 3D the GL scene works in float32, so a span below about 1e-6 of the magnitude is flat there; in 2D, 1e-9.
+ * @param {?{lo: number, hi: number, category: boolean}} extent
+ * @param {number} [relative] - the span as a fraction of the larger |value| at or below which the extent is flat
+ */
+export function isFlat(extent, relative = FLAT_2D) {
+  if (!extent || extent.category) return false;
+  return extent.hi - extent.lo <= relative * Math.max(Math.abs(extent.lo), Math.abs(extent.hi));
+}
+
+/** The margin around a flat extent: 5% of its value, or 0.5 around zero. */
+function flatMargin(extent) {
+  return Math.max(Math.abs(extent.lo), Math.abs(extent.hi)) * 0.05 || 0.5;
+}
+
+/**
+ * What a flat scene axis is given: a range [c - m, c + m] around its value (all the points on a plane in the middle of it, as a constant 2D axis
+ * shows) and no autorange, which Plotly cannot fit there (its range collapses in the GL scene and nothing is drawn). Null for an axis with a
+ * spread or a category axis: Plotly's autorange fits it. A flipped axis runs the range backwards.
+ * @param {?Object} series - {values, type}
+ * @param {boolean} flipped
+ * @param {string} [prefix] - before each key: '' for a layout's axis, 'scene.xaxis.' for a relayout
+ * @returns {?Object}
+ */
+export function sceneFlatKeys(series, flipped, prefix = '') {
+  const extent = fitExtent(series);
+  if (!isFlat(extent, FLAT_3D)) return null;
+  const c = (extent.lo + extent.hi) / 2, m = flatMargin(extent);
+  return { [`${prefix}range`]: flipped ? [c + m, c - m] : [c - m, c + m], [`${prefix}autorange`]: false };
 }
 
 /** The extents of a 2D plot's axes: {x, y}, each as fitExtent gives it. Kept for the graph (noteExtent), so no later call scans the points again. */
@@ -81,9 +116,11 @@ export function fitMargin(span, length, radius = FIT_RADIUS) {
 export function fitBounds(extent, length) {
   if (!extent) return null;
   const span = extent.hi - extent.lo;
-  let m;
-  if (extent.category) m = Math.max(0.5, fitMargin(span, length));
-  else m = span > 0 ? fitMargin(span, length) : (Math.abs(extent.lo) * 0.05 || 0.5);
+  if (isFlat(extent)) {
+    const c = (extent.lo + extent.hi) / 2, f = flatMargin(extent);
+    return [c - f, c + f];
+  }
+  const m = extent.category ? Math.max(0.5, fitMargin(span, length)) : fitMargin(span, length);
   return [extent.lo - m, extent.hi + m];
 }
 

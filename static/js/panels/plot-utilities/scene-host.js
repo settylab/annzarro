@@ -17,9 +17,30 @@ import { sceneLabels, labelEdges, DEFAULT_CAMERA } from '../../utils/scene-3d.js
 import { watchSceneCamera, sameCamera } from '../../utils/scene-camera.js';
 import { roundCamera } from '../../utils/view-rounding.js';
 import { setStatusTag, reserveStatusStrip } from '../../utils/panel-surface.js';
+import { notify } from '../../utils/notify.js';
 
 /** Plotly's own camera buttons, which a panel's Reset camera replaces. */
 const OWN_CAMERA_BUTTONS = Object.freeze(['resetCameraDefault3d', 'resetCameraLastSave3d']);
+
+/**
+ * The axes of a drawn scene that have no range the GL scene can draw (not two finite ends, or both the same to float precision): a scene with
+ * one draws nothing, no axes and no points, and says nothing. The titles of those axes.
+ * @param {?Object} fl - the graph's _fullLayout
+ * @returns {string[]}
+ */
+export function blankSceneAxes(fl) {
+    const scene = fl && fl.scene;
+    if (!scene) return [];
+    return ['x', 'y', 'z'].filter((a) => {
+        const r = scene[`${a}axis`] && scene[`${a}axis`].range;
+        if (!Array.isArray(r) || r.length !== 2) return false;
+        const [lo, hi] = r.map(Number);
+        return !Number.isFinite(lo) || !Number.isFinite(hi) || !(Math.abs(hi - lo) > 1e-9 * Math.max(Math.abs(lo), Math.abs(hi)));
+    }).map((a) => {
+        const title = scene[`${a}axis`].title;
+        return (title && (title.text || title)) || a;
+    });
+}
 
 const clone = (v) => JSON.parse(JSON.stringify(v));
 
@@ -54,6 +75,11 @@ export function mountSceneHost(gd, { cameraOf, storeView, labelSpec, words, tagK
         afterDraw(figure) {
             const spec = (figure && figure.labels3d) || null;
             watchSceneCamera(gd, { labelsFor: spec ? (camera) => sceneLabels(spec, camera) : null, store, key, live: true });
+            const blank = spec ? blankSceneAxes(gd && gd._fullLayout) : [];
+            if (blank.length) {
+                notify('The 3D plot cannot be drawn', `${blank.join(', ')} ${blank.length > 1 ? 'have' : 'has'} no range to draw (all values equal, or not numbers). `
+                    + 'Choose another field for that axis.', 'error');
+            }
         },
         /** `config` (of Plotly.react) for a scene: no camera buttons of Plotly's own, and Reset camera. */
         modebar(config) {
