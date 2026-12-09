@@ -186,6 +186,57 @@ export async function copyDatasetSet(set, name, { datasetPath, sessionManager, p
     }
 }
 
+// ---- the Save dialog -----------------------------------------------------------------------------------------
+
+/** Longest key the server writes (core/dataset_panel_sets.py MAX_KEY_WRITE). */
+const KEY_CHARS = 80;
+const RESERVED = /^(?:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])$/i;
+
+/**
+ * The key the server stores a set under for `name`: letters, digits, space, `_` and `-`, trimmed, at most 80 characters (the
+ * server's `key_for`, so the dialog can tell an overwrite before it asks). '' for a name that names nothing.
+ */
+// export-unused-ok: used by describeSave
+export function datasetKeyOf(name) {
+    const key = String(name ?? '').replace(/[/\\]/g, '_').replace(/\.\./g, '_').replace(/[^\p{L}\p{N} _-]/gu, '').trim().slice(0, KEY_CHARS).trim();
+    return !key || key.startsWith('.') || RESERVED.test(key) || !/[\p{L}\p{N}]/u.test(key) ? '' : key;
+}
+
+/**
+ * What pressing "Save in dataset" asks (design 4.2), as data. Two keys that differ only in case are one set.
+ * @param {{name: string, label: string, sets: Array<{key: string, name?: string}>, defaultKey: string|null,
+ *          offerTicked?: boolean|null, confirm?: string|null}} input  `offerTicked` null: the box's first state
+ * @returns {{key: string, exists: boolean, existingName: string, lines: string[], offerTicked: boolean,
+ *            defaultFlag: boolean|null, replacedDefault: string, confirm: string, button: string}}
+ */
+// export-unused-ok: used by the Save dialog (save-in-dataset.js)
+export function describeSave({ name, label, sets, defaultKey, offerTicked = null, confirm = null }) {
+    const wanted = datasetKeyOf(name);
+    const found = (sets || []).find(s => s.key.toLowerCase() === wanted.toLowerCase()) || null;
+    const key = found ? found.key : wanted;
+    const exists = !!found;
+    const tick = offerTicked === null ? exists && key === defaultKey : !!offerTicked;
+    const other = defaultKey && defaultKey !== key ? (sets || []).find(s => s.key === defaultKey) : null;
+    const lines = [`Save "${name}" in ${label}? This writes into the dataset (uns/annzarro).`];
+    if (exists) lines.push(`It replaces the panel set "${found.name || found.key}" stored there.`);
+    const replacedDefault = tick && other ? (other.name || other.key) : '';
+    return {
+        key, exists, existingName: found ? (found.name || found.key) : '', lines, offerTicked: tick,
+        // ticked: this set becomes the default; unticked while it is the default: it no longer is; otherwise the default is left as it is
+        defaultFlag: tick ? true : (exists && key === defaultKey ? false : null),
+        replacedDefault, confirm: confirm || '', button: confirm ? 'Save anyway' : 'Save in dataset'
+    };
+}
+
+/** What the Save dialog says after a save in the dataset. */
+// export-unused-ok: used by the Save dialog (save-in-dataset.js)
+export function savedNotice(name, label, offered) {
+    return `Saved "${name}" in ${label}.${offered ? ' It is offered when the dataset opens.' : ''}`;
+}
+
+/** The sentence under the button of a style-only view, which no dataset can hold. */
+export const STYLE_ONLY_NOTE = 'A style alone is not tied to a dataset. Use Save.';
+
 // ---- when to ask ---------------------------------------------------------------------------------------------
 
 /** How a dataset is opened (`source`), as main.js names it. */

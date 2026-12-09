@@ -307,3 +307,53 @@ test('Copy to my panel sets posts the set recorded against the open dataset, und
         { status: 'error', message: 'That name belongs to an autosave.' });
     assert.equal((await S.copyDatasetSet(stored(), '', { datasetPath: '/d/x', sessionManager, post, url: 'u' })).status, 'error');
 });
+
+// ---- the Save dialog ---------------------------------------------------------------------------------------------------
+
+const sets = [{ key: 'Overview', name: 'Overview' }, { key: 'QC', name: 'QC set' }];
+
+test('the key of a name is the server\'s: letters, digits, space, underscore and hyphen', () => {
+    assert.equal(S.datasetKeyOf('My set - 1_a'), 'My set - 1_a');
+    assert.equal(S.datasetKeyOf('a/b\\c'), 'a_b_c');
+    assert.equal(S.datasetKeyOf('<b>x</b>'), 'bx_b');            // the slash first, then what is not allowed
+    assert.equal(S.datasetKeyOf('x'.repeat(200)).length, 80);
+    assert.equal(S.datasetKeyOf('Zellen über'), 'Zellen über');
+    for (const bad of ['', '   ', '...', 'CON', 'nul', null, undefined, '---', '..']) assert.equal(S.datasetKeyOf(bad), '', JSON.stringify(bad));
+});
+
+test('a new name asks only the write question', () => {
+    const d = S.describeSave({ name: 'Fresh', label: 'pbmc.zarr', sets, defaultKey: 'Overview' });
+    assert.deepEqual(d.lines, ['Save "Fresh" in pbmc.zarr? This writes into the dataset (uns/annzarro).']);
+    assert.deepEqual([d.exists, d.key, d.offerTicked, d.defaultFlag, d.replacedDefault, d.button], [false, 'Fresh', false, null, '', 'Save in dataset']);
+});
+
+test('an existing name is an overwrite, in any case, and starts ticked only for the default set', () => {
+    const d = S.describeSave({ name: 'overview', label: 'pbmc.zarr', sets, defaultKey: 'Overview' });
+    assert.deepEqual([d.exists, d.key, d.offerTicked, d.defaultFlag], [true, 'Overview', true, true]);
+    assert.equal(d.lines[1], 'It replaces the panel set "Overview" stored there.');
+    const qc = S.describeSave({ name: 'QC', label: 'pbmc.zarr', sets, defaultKey: 'Overview' });
+    assert.deepEqual([qc.exists, qc.offerTicked, qc.defaultFlag], [true, false, null]);
+    assert.equal(qc.lines[1], 'It replaces the panel set "QC set" stored there.');
+});
+
+test('ticking another set as the default says what it replaces; unticking the default clears it', () => {
+    const ticked = S.describeSave({ name: 'QC', label: 'pbmc.zarr', sets, defaultKey: 'Overview', offerTicked: true });
+    assert.deepEqual([ticked.defaultFlag, ticked.replacedDefault], [true, 'Overview']);
+    const mine = S.describeSave({ name: 'Overview', label: 'pbmc.zarr', sets, defaultKey: 'Overview', offerTicked: true });
+    assert.deepEqual([mine.defaultFlag, mine.replacedDefault], [true, '']);
+    const off = S.describeSave({ name: 'Overview', label: 'pbmc.zarr', sets, defaultKey: 'Overview', offerTicked: false });
+    assert.deepEqual([off.defaultFlag, off.offerTicked], [false, false]);
+    const fresh = S.describeSave({ name: 'Fresh', label: 'x', sets: [], defaultKey: null, offerTicked: true });
+    assert.deepEqual([fresh.defaultFlag, fresh.replacedDefault], [true, '']);
+});
+
+test('where locking cannot be detected the step says so and the button is "Save anyway"', () => {
+    const d = S.describeSave({ name: 'A', label: 'x.h5ad', sets: [], defaultKey: null, confirm: 'On this storage ...' });
+    assert.deepEqual([d.confirm, d.button], ['On this storage ...', 'Save anyway']);
+});
+
+test('the notices after a save and the style-only line', () => {
+    assert.equal(S.savedNotice('Overview', 'pbmc.zarr', false), 'Saved "Overview" in pbmc.zarr.');
+    assert.equal(S.savedNotice('Overview', 'pbmc.zarr', true), 'Saved "Overview" in pbmc.zarr. It is offered when the dataset opens.');
+    assert.equal(S.STYLE_ONLY_NOTE, 'A style alone is not tied to a dataset. Use Save.');
+});

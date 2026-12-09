@@ -96,6 +96,7 @@ import { refusedNameText, overwriteTargets, savedSetNamed } from './utils/panel-
 import { panelIconStrip } from './ui/panel-entry.js';
 import { dialogNote, askInCard } from './ui/card-dialog.js';
 import { showDatasetSets, setDatasetSetApplier } from './dataset-sets-section.js';
+import { createSaveInDataset } from './save-in-dataset.js';
 import { armSetPanels, disarmSetPanels } from './ui/set-panels.js';
 import { ownNavigation } from './utils/own-navigation.js';
 import './utils/webgl-blocked.js';
@@ -3476,6 +3477,7 @@ const App = (function() {
         
         // Show modal and focus input field when it's fully visible
         _sessionModal.show();
+        _saveInDataset.open().catch(error => console.error('Save in dataset:', error));
         
         // Focus input field after modal is shown
         $('#session-modal').on('shown.bs.modal', function() {
@@ -3500,6 +3502,7 @@ const App = (function() {
         document.getElementById('btn-download-session').style.display = 'none';
         document.getElementById('session-cancel-btn').textContent = 'Close';
         _setLoadHelp(true);
+        _saveInDataset.close();
         _resetUploadCard();
         _locateCache.clear();
         
@@ -4258,6 +4261,7 @@ const App = (function() {
             .replace(/[^\w\\-]/g, '');
     }
     
+    const _saveInDataset = createSaveInDataset({ sessionManager: SessionManager, notify: (...a) => _showNotification(...a), hideDialog: () => _hideSessionModal() });
     const _dialogNote = dialogNote;
     const _askInCard = askInCard;
 

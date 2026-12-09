@@ -32,7 +32,7 @@ function onDatasetSetsChanged(fn) {
 }
 
 /** Say that the sets of the open dataset changed (after a save or a delete). @private */
-function announceDatasetSetsChanged() {
+export function announceDatasetSetsChanged() {
     for (const fn of [..._listeners]) { try { fn(); } catch (error) { console.error(error); } }
 }
 

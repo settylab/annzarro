@@ -5102,3 +5102,9 @@ button.session-card-preview:focus-visible { outline: 2px solid var(--az-focus-bo
 .dataset-set-unusable { opacity: 0.8; }
 .dataset-set-problem { margin: 0.4rem 0; }
 .welcome-dataset-sets[hidden] { display: none; }
+
+/* Save in dataset (save-in-dataset.js) */
+#btn-save-in-dataset.dataset-aimed { background: var(--bs-primary, #0d6efd); color: #fff; }
+.dataset-suggestion.is-default::after { content: " \2605"; }
+.dataset-save-ask { border-left: 3px solid var(--az-cyan, #0dcaf0); padding-left: 0.6rem; }
+.dataset-lock-again { white-space: nowrap; }

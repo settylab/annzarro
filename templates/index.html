@@ -375,11 +375,18 @@
                             <input type="text" class="form-control" id="session-name" placeholder="Enter a name for your panel set">
                             <!-- a failed save or an overwrite to confirm, in place (main.js _dialogNote) -->
                             <div id="session-save-note" class="small mt-2" role="alert" hidden></div>
+                            <!-- the file's lock, and the question "Save in dataset" asks (static/js/save-in-dataset.js) -->
+                            <div id="session-lock-line" class="small mt-2" hidden></div>
+                            <div id="dataset-save-ask" class="dataset-save-ask small mt-2" role="group" hidden></div>
                             <div id="existing-sessions" class="mt-2">
                                 <h6 class="text-muted small">Existing panel sets:</h6>
                                 <div id="session-suggestions" class="session-suggestions">
                                     <!-- Existing panel sets will be displayed here -->
                                 </div>
+                            </div>
+                            <div id="dataset-existing-sessions" class="mt-2" hidden>
+                                <h6 class="text-muted small">In this dataset:</h6>
+                                <div id="dataset-session-suggestions" class="session-suggestions"></div>
                             </div>
                         </div>
                     </div>
@@ -411,6 +418,7 @@
                         <i class="fas fa-download me-1"></i> Download
                     </button>
                     <button type="button" id="session-cancel-btn" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="button" id="btn-save-in-dataset" class="btn btn-outline-primary" hidden>Save in dataset</button>
                     <button type="button" id="btn-confirm-session" class="btn btn-primary">Load</button>
                 </div>
             </div>
