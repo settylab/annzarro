@@ -1,17 +1,10 @@
-# Application Icons
+# Application icons
 
-This directory should contain the following icon files for building the desktop application:
+Generated files; do not edit them. They come from the AnnZarro logo pack in `../../icon-src/` (see its README)
+with `annzarro desktop icons --icon annzarro/desktop/icon-src/icon-1024.png --desktop-icons`, which uses the
+size-specific forms for the small sizes instead of shrinking one image.
 
-- `icon.png` - PNG image at 512x512 pixels (for general use)
-- `icon.icns` - macOS icon bundle 
-- `icon.ico` - Windows icon bundle
-- For Linux, you'll need icons of different sizes:
-  - `16x16.png`
-  - `32x32.png`
-  - `48x48.png`
-  - `64x64.png`
-  - `128x128.png`
-  - `256x256.png`
-  - `512x512.png`
-
-You can use a tool like `electron-icon-maker` to generate all these icons from a single high-resolution PNG image.
+- `icon.png`: 512x512, transparent crack; the window icon (Windows, Linux) and the loading and error pages.
+- `icon.icns`: macOS, built with `iconutil` from `icon.iconset/` (crack filled, so the Dock tile has no hole).
+- `icon.ico`: Windows, 16 to 256 px, crack filled.
+- `16x16.png` to `512x512.png`: the Linux set (`"icon": "icons"` in `package.json`), transparent.
