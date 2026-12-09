@@ -192,7 +192,7 @@ runs, not on AnnZarro:
 |---|---|---|---|
 | 3.0.9 or newer | 3.11 or newer (zarr 3.4 needs 3.12) | yes | yes, plain and sharded |
 | 3.0.0 to 3.0.8 | 3.11 | not reliably | no: 3.0.0 to 3.0.2 read sharded arrays wrongly, 3.0.3 to 3.0.8 fail to find some members of consolidated format 2 stores; the package excludes them |
-| 2.x | 3.10 and newer | yes | no |
+| 2.x | 3.11 and newer | yes | no |
 
 On a zarr 2 server a format 3 store is listed with its error in place of cell and gene counts,
 and every data route answers `400` with `"reason": "unsupported_type"` and a sentence that says
@@ -210,7 +210,7 @@ What format 3 gives is far fewer files, with sharding, and that it is where annd
 - **Choose format 3** (Python 3.11 or newer on every server that opens the store) when file count
   matters: a network file system, an object store, an archive or a transfer of the store, or when
   you want what anndata writes by default. Size the shards for row reads (below).
-- **Choose format 2** when any server that will open the store runs zarr 2 (for example on Python 3.10), when
+- **Choose format 2** when any server that will open the store runs zarr 2 (an older server that has not moved to zarr 3), when
   another tool you use reads only format 2, or when none of the above applies. It is what the
   paper validated, and the demonstration store is format 2.
 

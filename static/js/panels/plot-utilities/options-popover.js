@@ -29,13 +29,13 @@ import { createPopover } from '../../ui/popover.js';
 import { bindNativeDrag } from './slider-gesture.js';
 import {
     sectionsOf, readField, writeField, defaultOf, helpOf, isSet, pickLook, adoptLook, resolveStyle, applyPreset, PRESETS, PRESET_LABELS,
-    placeholderOf, shownOf, disabledOf, hasDisabledRule, toPercent, fromPercent, resettable, readMargins, writeMargins, hasOwnPresets, readAuto, writeAuto
+    placeholderOf, shownOf, disabledOf, hasDisabledRule, toPercent, fromPercent, resettable, readMargins, writeMargins, hasOwnPresets
 } from './options-schema.js';
 import { exportSettings } from './plot-style.js';
 import { isLightColour } from '../../utils/export-background.js';
 import { currentTheme } from '../../utils/theme.js';
 import { PLOT_PALETTES } from '../../utils/plot-theme.js';
-import { SLIDER_STEPS, valueAt, trackValue } from '../../utils/slider-scales.js';
+import { stepBox } from '../../ui/step-box.js';
 import { exportOptions } from './plot-options.js';
 import { el } from './el.js';
 import { registerPlotCopy, unregisterPlotCopy, copyKeyHint } from '../../utils/plot-copy.js';
@@ -198,47 +198,8 @@ export function mountPlotOptions(ctx) {
             el('div', { class: 'az-pop-field az-pop-field--check' }, el('label', { class: 'az-pop-check', for: link.id }, link, ' Set each side separately')),
             sidesRow);
         marginsDrag.row(wrap);
+        stepBox(allBox, 'all four sides');
         controls.set(field.id, { field, input: all, wrap, auto: null, margins: { all, allBox, side, link, sidesRow } });
-        return wrap;
-    }
-
-    /**
-     * A scaled field (the point size): a slider on a log scale, a number box that takes any value, and Auto. Each is one step of
-     * the field: the slider writes the snapped value as it moves, the box on change, and either ends Auto; Auto sets the switch and
-     * lets the plot work the value out (the field's apply hook). Ids as the panel's grid had them: `<domId>`, `<domId>-input`,
-     * `<domId>-auto`.
-     */
-    function scaledControl(field, id) {
-        const { scale } = field;
-        const idOf = (suffix) => `${field.domId}-${suffix}-${panelId}`;
-        const write = (value, auto) => {
-            const now = config();
-            let next = value === undefined ? now : writeField(now, field, value, kind);
-            next = writeAuto(next, field, auto);
-            if (JSON.stringify(next) === JSON.stringify(now)) { paint(); return; }
-            ctx.commit(next, stepLabel(field, value));
-        };
-        const slider = el('input', { type: 'range', id, class: 'form-range az-pop-range', min: 0, max: SLIDER_STEPS, step: 1, data: { option: field.id },
-            aria: { label: `${field.label} (log scale)` },
-            on: { input: () => {
-                const value = field.snap(valueAt(scale, slider.value), config(), true);
-                if (drag.take(value)) { box.value = String(value); return; }
-                write(value, false);
-            } } });
-        const box = el('input', { type: 'number', id: idOf('input'), class: 'form-control form-control-sm az-pop-num', min: 0, step: 'any', data: { option: `${field.id}Number` },
-            on: { change: () => {
-                const v = Number(box.value);
-                if (box.value.trim() === '' || !Number.isFinite(v) || !(v > 0)) { paint(); return; }
-                write(field.snap(v, config(), false), false);
-            } } });
-        const autoBtn = el('button', { type: 'button', id: idOf('auto'), class: 'btn btn-sm btn-outline-secondary az-pop-auto point-auto-btn', data: { auto: field.id },
-            aria: { pressed: 'false' }, on: { click: () => write(undefined, true) } }, 'Auto');
-        const drag = dragOf(slider, null, () => stepLabel(field, 0), (value) => writeAuto(fieldNext(field, value), field, false));
-        const wrap = el('div', { class: 'az-pop-field az-pop-field--scaled', data: { concept: field.concept } },
-            el('label', { class: 'az-pop-field__label', for: box.id, text: field.label }),
-            el('span', { class: 'az-pop-field__control' }, slider, box, autoBtn));
-        drag.row(wrap);
-        controls.set(field.id, { field, input: slider, wrap, auto: null, scaled: { slider, box, autoBtn } });
         return wrap;
     }
 
@@ -247,7 +208,6 @@ export function mountPlotOptions(ctx) {
         const help = helpOf(field, kind);
         const helpEl = help || typeof field.help === 'function' || (field.disabled && !field.quiet) ? el('small', { class: 'az-pop-help', id: field.helpId ? `${field.helpId}-${panelId}` : null, text: help }) : null;
         if (field.type === 'margins') return marginsControl(field);
-        if (field.type === 'scaled') return scaledControl(field, id);
         let input;
         let wrap;
         let auto = null;
@@ -320,7 +280,7 @@ export function mountPlotOptions(ctx) {
             wrap = el('div', { class: `az-pop-field az-pop-field--${field.type}` },
                 el('label', { class: 'az-pop-field__label', for: id, text: field.label }),
                 el('span', { class: 'az-pop-field__control' }, input, auto), helpEl);
-            if (field.type === 'range') rangeDrag.row(wrap);
+            if (field.type === 'range') { rangeDrag.row(wrap); stepBox(auto, field.label.toLowerCase()); }
         }
         if (field.concept) wrap.dataset.concept = field.concept;      // one name per concept on every plot (options-vocabulary.js)
         controls.set(field.id, { field, input, wrap, auto });
@@ -411,7 +371,7 @@ export function mountPlotOptions(ctx) {
     // ---------------------------------------------------------------- the sections
     const root = el('div', { class: `az-pop-options az-pop-options--${kind}`, data: { kind } });
     // An empty number box shows its default (a placeholder); its arrows step from that, not from the minimum (`stepFrom`)
-    const stepFrom = (t) => t && t.matches && t.matches('input[type="number"][data-step-from]') && t.value === '';
+    const stepFrom = (t) => t && t.matches && t.matches('input[type="number"][data-step-from]') && t.value === '' && !t.closest('.az-notch-box');
     let primed = null;
     let formatsRow = null;               // the Export formats: the guard's note and the as-shown row go under it, only while there is something to say
     root.addEventListener('keydown', (e) => {
@@ -503,12 +463,11 @@ export function mountPlotOptions(ctx) {
         const c = config();
         // what the panel drew (its 3D gate may have drawn a stored 3D in 2D): the controls follow the view on screen, not the stored one
         const env = { panelId, kind, ...(ctx.facts ? ctx.facts() : {}) };
-        for (const { field, input, wrap, auto, margins, scaled } of controls.values()) {
+        for (const { field, input, wrap, auto, margins } of controls.values()) {
             const hide = typeof field.when === 'function' ? !field.when(c, kind, env) : false;
             wrap.hidden = hide;
             const off = disabledOf(field, c, env, kind);
             if (margins) { paintMargins(field, c, margins, off); continue; }
-            if (scaled) { paintScaled(field, c, scaled, off); continue; }
             const v = readField(c, field, kind);
             const shown = shownOf(field, c, env);
             input.disabled = !!off;
@@ -624,17 +583,6 @@ export function mountPlotOptions(ctx) {
         sessionState.textContent = ctx.session && ctx.session.state ? ctx.session.state(onDefault, hasSession)
             : onDefault ? (hasSession ? 'On Default: this plot follows the session default.' : 'On Default (built-in).') : 'Own style.';
         sessionReset.hidden = !hasSession;
-    }
-
-    function paintScaled(field, c, s2, off) {
-        const v = readField(c, field, kind);
-        const isAuto = readAuto(c, field);
-        if (document.activeElement !== s2.slider) s2.slider.value = String(v === null ? 0 : trackValue(field.scale, v));
-        if (document.activeElement !== s2.box) s2.box.value = v === null ? '' : String(v);
-        s2.box.classList.toggle('is-auto', isAuto);
-        s2.autoBtn.classList.toggle('active', isAuto);
-        s2.autoBtn.setAttribute('aria-pressed', String(isAuto));
-        for (const e of [s2.slider, s2.box, s2.autoBtn]) e.disabled = !!off;
     }
 
     function paintMargins(field, c, m, off) {

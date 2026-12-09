@@ -1,7 +1,7 @@
 name: Full suite (L3)
 
 # The whole suite, every cell of the matrix tests.yml had before the layered split:
-# 3.10 (zarr 2) on the whole tree, 3.13 on everything but the browser directory, and
+# 3.11 with zarr 2 on the whole tree, 3.13 on everything but the browser directory, and
 # four browser shards (see annzarro/tests/shards.py for the sharding), plus the release-zarr job (Python 3.11,
 # the zarr that ships).
 #
@@ -140,8 +140,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: pytest + JS + ESLint (Python 3.10)
-            python: "3.10"
+          - name: pytest + JS + ESLint (Python 3.11, zarr 2)
+            python: "3.11"
+            zarr2: true
             extras: test,remote   # zarr 2: the remote store tests run here too
             lint: true
             pytest: -n auto annzarro/tests
@@ -177,6 +178,12 @@ jobs:
           extras: ${{ matrix.extras }}
           lint: ${{ matrix.lint && 'true' || 'false' }}
           browser: ${{ matrix.browser && 'true' || 'false' }}
+
+      - name: Pin zarr 2 (3.11 would resolve zarr 3)
+        if: matrix.zarr2
+        run: |
+          pip install -c constraints/test-toolchain.txt "zarr<3"
+          python -c "import sys, zarr; print(sys.version.split()[0], 'zarr', zarr.__version__); assert zarr.__version__.startswith('2.'), zarr.__version__"
 
       - name: pytest
         env:

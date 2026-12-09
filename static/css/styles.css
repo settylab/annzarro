@@ -3337,7 +3337,7 @@ button.dtsb-button.dtsb-clear:hover {
 /* label | track | number box; the auto button takes an implicit 4th track
    of its own width after the box (placed there, or it would start a row). */
 .ctl-row.ctl-slider {
-    grid-template-columns: var(--ctl-label) minmax(3rem, 1fr) var(--ctl-num);
+    grid-template-columns: var(--ctl-label) minmax(3rem, 1fr) calc(var(--ctl-num) + 1rem);   /* the box and its arrow column (ui/notch-stepper.js) */
     grid-auto-columns: auto;
 }
 .point-auto { display: flex; grid-column: 4; }
@@ -3517,7 +3517,7 @@ button.dtsb-button.dtsb-clear:hover {
 @container plot-controls (max-width: 279px) {
     .plot-controls { --ctl-num: 3.5rem; }
     .ctl-row { grid-template-columns: minmax(0, 1fr); }
-    .ctl-row.ctl-slider { grid-template-columns: minmax(0, 1fr) var(--ctl-num); }
+    .ctl-row.ctl-slider { grid-template-columns: minmax(0, 1fr) calc(var(--ctl-num) + 1rem); }
     .ctl-row > .ctl-label { grid-column: 1 / -1; }
     .ctl-row.ctl-slider > .point-auto { grid-column: 1 / -1; grid-row: 3; }
     .plot-controls .btn-sm { white-space: normal; height: auto; }
@@ -5079,17 +5079,18 @@ button.session-card-preview:focus-visible { outline: 2px solid var(--az-focus-bo
 }
 .az-notch-up { grid-row: 1; }
 .az-notch-down { grid-row: 2; }
-/* the number box is wider by its buttons, which sit beside it and never over it */
-.ctl-row.ctl-slider:has(.az-notch-box) { grid-template-columns: var(--ctl-label) minmax(3rem, 1fr) calc(var(--ctl-num) + 1rem); }
-@container plot-controls (max-width: 279px) {
-    .ctl-row.ctl-slider:has(.az-notch-box) { grid-template-columns: minmax(0, 1fr) calc(var(--ctl-num) + 1rem); }
-}
 .az-notch-up::before, .az-notch-down::before {
     content: ""; position: absolute; left: 50%; top: 50%; border: 3px solid transparent; transform: translate(-50%, -50%);
 }
 .az-notch-up::before { border-bottom: 4px solid currentColor; border-top-width: 0; }
 .az-notch-down::before { border-top: 4px solid currentColor; border-bottom-width: 0; }
 .az-notch-box:hover > button, .az-notch-box:focus-within > button { opacity: 1; }
+.az-notch-box:has(> input:disabled) > button { visibility: hidden; }
+.az-notch-up:active, .az-notch-down:active { background: var(--az-hover, rgba(127, 127, 127, 0.35)); color: var(--az-text, currentColor); }
+@media (hover: none) {
+    .az-notch-box { grid-template-columns: minmax(0, 1fr) 1.5rem; }
+    .az-notch-up, .az-notch-down { width: 1.5rem; opacity: 1; }
+}
 .az-notch-up:hover, .az-notch-down:hover { background: var(--az-hover, rgba(127, 127, 127, 0.2)); color: var(--az-text, currentColor); }
 
 /* Panel sets stored in the open dataset (ui/dataset-sets-section.js): the Load dialog's section and the welcome list's */

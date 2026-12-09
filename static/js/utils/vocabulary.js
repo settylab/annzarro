@@ -152,7 +152,7 @@ const cellGene = Object.freeze({
                 logNeedsPositive: (lowest) => `Log scale needs values above 0; these go down to ${fmt(lowest)}.`,
                 logNotViolin: "A violin's shape is a density in linear values; use Box for a log axis.",
                 logMinIgnored: 'Min is not used on a log axis: it needs values above 0.',
-                refLine: 'Reference line', refLineHelp: 'A dashed line at this value, such as 0 for z-scores. Empty: none.', refLineNotLog: 'A log axis has no reference line at or below 0.',
+                refLine: 'Reference line', refLineHelp: 'A dashed line at this value, such as 0 for z-scores. Empty: none. Double-click the thumb to remove it.', refLineNotLog: 'A log axis has no reference line at or below 0.',
                 undoRef: 'reference line', undoRefOff: 'no reference line', printMedians: 'Print medians', undoMedians: (on) => (on ? 'print medians' : 'no medians printed')
             }),
             why: Object.freeze({
@@ -1238,7 +1238,7 @@ const rangeSlider = Object.freeze({
     sizeMin: 'Size minimum',
     sizeMax: 'Size maximum',
     heightMin: 'Height minimum',
-    heightMax: 'Height maximum',
+    heightMax: 'Height maximum', colorCenter: 'Color center', referenceLine: 'Reference line', noLine: 'No line',
     automatic: 'automatic',
     automaticValue: (value) => `automatic, ${value}`,
     settle: 'Updates when you pause.',

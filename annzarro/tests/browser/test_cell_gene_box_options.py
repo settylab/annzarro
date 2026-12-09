@@ -192,7 +192,7 @@ def test_values_in_box_names_the_value_axis_and_not_a_color_range(page, served):
     _open_values(page)
     labels = page.evaluate("""(v) => ({ thumbs: [...document.querySelectorAll(v + " input[data-thumb]")].filter((i) => i.offsetParent !== null).map((i) => i.getAttribute('aria-label')),
         reset: document.querySelector(v + " .az-range__reset").getAttribute('aria-label'), foot: document.querySelector(v + " .cgene-color-reset").textContent.trim() })""", VALUES)
-    assert labels["thumbs"] == ["Value minimum", "Value maximum"], labels
+    assert labels["thumbs"] == ["Value minimum", "Value maximum", "Reference line"], labels
     assert "value" in labels["reset"].lower() and "color" not in labels["reset"].lower(), labels
     assert labels["foot"] == "Reset"
 

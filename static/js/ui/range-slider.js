@@ -33,6 +33,7 @@ const clamp01 = (p) => Math.min(1, Math.max(0, p));
  * @param {Object} o
  * @param {Function} o.el - the page's element maker (D.el)
  * @param {{key: string, label: string, side: 'low'|'high'}[]} o.thumbs - one or two, low first
+ * @param {string} [o.emptyText] - what a thumb that is not set says (bubble and aria-valuetext) instead of the automatic wording: the reference line's "No line"; it still stands where `auto` says
  * @param {(v: number) => string} [o.format] - the text of a value; default: a set value at the track's decimals (formatOnTrack), an automatic limit in three significant digits
  * @param {Function} [o.onStart] @param {Function} [o.onPreview] @param {Function} [o.onCommit] @param {Function} [o.onCancel]
  * @param {() => (Function|null)} [o.onHide] - hide the surface; returns the function that shows it again, or null when nothing is covered
@@ -40,10 +41,10 @@ const clamp01 = (p) => Math.min(1, Math.max(0, p));
  * @returns {{element: HTMLElement, line: HTMLElement, inputs: HTMLInputElement[], set: Function, cancel: Function, finish: Function,
  *            active: Function, note: Function, destroy: Function}}
  */
-export function createRangeSlider({ el, thumbs, format = null, onStart, onPreview, onCommit, onCancel, onHide,
+export function createRangeSlider({ el, thumbs, format = null, emptyText = null, onStart, onPreview, onCommit, onCancel, onHide,
     setTimer = (fn, ms) => setTimeout(fn, ms), clearTimer = (h) => clearTimeout(h) }) {
     const n = thumbs.length;
-    const state = { scales: [], values: thumbs.map(() => null), auto: thumbs.map(() => null) };
+    const state = { scales: [], values: thumbs.map(() => null), auto: thumbs.map(() => null), disabled: false };
     let gesture = null;              // {index, key, pointer: bool, startX, startY, touch, end: (Function|null), last: number}
     let pressed = null;              // the pointer that is down on a thumb: {x, y, touch, index}
     let keyTimer = null;
@@ -71,12 +72,12 @@ export function createRangeSlider({ el, thumbs, format = null, onStart, onPrevie
         const v = shown(i);
         const set = Number.isFinite(state.values[i]);
         const scale = scaleOf(i);
-        inputs[i].disabled = !scale;
+        inputs[i].disabled = !scale || state.disabled;
         inputs[i].classList.toggle('az-rs__input--auto', !set);
         if (scale && v !== null && !(gesture && gesture.index === i) && !thumbHolds(scale, inputs[i].value, v)) inputs[i].value = String(Math.round(posOf(i, v) * SLIDER_STEPS));
-        const text = v === null ? '' : textOf(i, v, set);
+        const text = !set && emptyText ? emptyText : v === null ? '' : textOf(i, v, set);
         bubbles[i].textContent = text;
-        inputs[i].setAttribute('aria-valuetext', set ? text : v === null ? T.automatic : T.automaticValue(text));
+        inputs[i].setAttribute('aria-valuetext', set ? text : emptyText || (v === null ? T.automatic : T.automaticValue(text)));
         line.style.setProperty(`--az-rs-pos-${i}`, String(Number(inputs[i].value) / SLIDER_STEPS));
     }
 
@@ -181,7 +182,7 @@ export function createRangeSlider({ el, thumbs, format = null, onStart, onPrevie
         return clamp01((e.clientX - r.left - 10) / Math.max(1, r.width - 20));
     };
     line.addEventListener('pointerdown', (e) => {
-        if (e.target.closest('input') || e.button > 0 || !scaleOf(0)) return;
+        if (e.target.closest('input') || e.button > 0 || !scaleOf(0) || state.disabled) return;
         const p = trackPos(e);
         let i = 0;
         if (n === 2) {
@@ -236,6 +237,10 @@ export function createRangeSlider({ el, thumbs, format = null, onStart, onPrevie
             thumbs.forEach((_, i) => paintThumb(i));
         },
         cancel, finish,
+        /** Grey the whole line and take it out of use (keys and pointer do nothing): a scale that does not apply now. */
+        disable(on) { state.disabled = !!on; line.classList.toggle('az-rs--disabled', state.disabled); thumbs.forEach((_, i) => paintThumb(i)); },
+        /** The scale of thumb `i` as last painted (null before the first paint). */
+        scaleOf: (i) => scaleOf(i),
         active: () => gesture !== null,
         /** The muted line under the track: "Updates when you pause." while a slow plot is drawn on a pause. */
         note(on) { noteEl.hidden = !on; },

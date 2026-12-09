@@ -298,3 +298,20 @@ def test_the_footnote_about_the_macs_keys_shows_off_macos_only(page, server, pla
     assert ("On Mac, use" in text) is not mac
     assert ("⌘S" in text) is mac and ("Ctrl+S" in text) is not mac, "the table's keys follow the platform"
     assert "t, l) only work" in text
+
+
+# Set the page's JS heap ceiling so that `free` bytes are left after what the ledger holds now (test_memory_guard.SET_FREE).
+def test_a_copy_the_memory_check_blocks_says_so_and_leaves_the_clipboard_alone(page, server):
+    """Design test 8: the check runs before the write, so a blocked copy never touches the clipboard (the marker text stays), shows the
+    status tag `Not copied: <limit>` and no toast."""
+    from annzarro.tests.browser.test_memory_guard import SET_FREE
+    _open_two(page, server)
+    page.evaluate(SET_FREE, 1000)                      # a thousand bytes left: the export of a plot never fits
+    _over(page, A)
+    page.keyboard.press("ControlOrMeta+c")
+    tag = page.locator(f'.tile[data-tile-id="{A}"] .ps-tag[data-tag="memory"]')
+    tag.wait_for(timeout=30000)
+    assert tag.inner_text() == "Not copied: JS memory"
+    clip = _clip_text_and_types(page)
+    assert clip["types"] == ["text/plain"] and clip["text"] == MARKER, clip
+    assert not page.locator("text=Plot copied").count()

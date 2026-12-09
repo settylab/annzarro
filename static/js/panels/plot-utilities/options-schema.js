@@ -30,9 +30,7 @@
  *  - range: `typedMax`, what its number box takes past the slider's `max` (the slider rests at its end); `max` when absent.
  *  - select: a choice whose value is `null` writes absent (Auto). range: `percent: true` shows 100 times the stored
  *    fraction. `type: 'margins'`: the four sides in one field (`unlinkedPath` keeps the link switch).
- *  - `type: 'scaled'`: a slider on `scale` (utils/slider-scales.js) and a number box, `snap(v, config, fromTrack)` the values it takes,
- *    `autoPath` the stored switch that makes the value follow the plot (Auto). `domId`: the control's element id
- *    is `<domId>-<panel id>` (tests, drift harness and links read those ids), beside `data-option`.
+ *  - `domId`: the control's element id is `<domId>-<panel id>` (tests, drift harness and links read those ids), beside `data-option`.
  *  - `apply(value, config)`: what the adapter runs after the value is written (plot-aesthetics-adapter.js; not read here).
  *
  * Both kinds also have the session default (`STYLE_TYPES` of utils/session-style.js gains them): a plot made from the
@@ -220,7 +218,6 @@ function clean(field, v) {
     case 'select': return !field.choices || field.choices.some(([value]) => value === v) ? v : undefined;
     case 'color': return typeof v === 'string' && COLOR.test(v) ? v : undefined;
     case 'text': return typeof v === 'string' ? v : undefined;
-    case 'scaled': return isNumber(v) && v > 0 ? v : undefined;
     case 'margins': {
         if (!isObject(v)) return undefined;
         const out = { ...v };
@@ -342,19 +339,6 @@ export function writeMargins(config, field, { sides, unlinked }, kind) {
     let out = writeField(config, field, sides, kind);
     out = setPath(out, field.unlinkedPath, unlinked === true ? true : undefined);
     return out;
-}
-
-/**
- * A `scaled` field's automatic switch (`autoPath`, a boolean the plot stores as it is): the point size, a slider on a log scale
- * with its number box and an Auto that makes the value follow the number of points.
- */
-export function readAuto(config, field) {
-    return getPath(isObject(config) ? config : {}, field.autoPath) === true;
-}
-
-/** `config` with a scaled field's automatic switch set (a copy); the value is the field's own. */
-export function writeAuto(config, field, auto) {
-    return setPath(isObject(config) ? config : {}, field.autoPath, auto === true);
 }
 
 /** The paths a look of `kind` may hold (what utils/session-style.js keeps of a stored default). */
