@@ -75,6 +75,12 @@ def add_parser(subparsers) -> None:
     repair.add_argument("--yes", action="store_true", help="Do not ask for confirmation")
     repair.add_argument("--state-dir", default=None, metavar="DIR",
                         help="The server's state directory (server.state_dir), so the repair takes the same lock as the server")
+    repair.add_argument("--clear-write-flag", action="store_true",
+                        help="Clear a stale 'open for writing' mark in the file's header (a program that wrote the file "
+                             "crashed; HDF5 then refuses to open it). Only when no program has the file open; keeps the old "
+                             "bytes so --restore-write-flag can put them back")
+    repair.add_argument("--restore-write-flag", action="store_true",
+                        help="Undo --clear-write-flag: put the old header bytes back (the file is marked again)")
     repair.add_argument("--copy-to", default=None, metavar="NEW.h5ad",
                         help="When the damaged group cannot be removed in place, write a repaired COPY of the file here "
                              "(a full copy)")
@@ -145,6 +151,48 @@ def store_annotate_command(args) -> int:
     return 0
 
 
+_WRITE_FLAG_RISKS = """\
+Before you clear the mark:
+  1. A program may still be writing the file where this computer cannot see it, for example on another computer that uses
+     the same network drive. Clearing the mark then opens a file that is still changing.
+  2. Clearing removes the mark only. Anything the crashed program had not finished writing is still missing, so the file may
+     open and show older or incomplete content, or may still fail to open.
+  3. AnnZarro writes these header bytes itself (5 bytes: the flag and the header checksum) and keeps the old ones; undo with
+     `annzarro store repair --restore-write-flag FILE`."""
+
+
+def _write_flag_command(args, state_dir) -> int:
+    from annzarro.core import dataset_panel_sets as ps
+    from annzarro.core import h5ad_write_flag as wf
+    try:
+        if args.restore_write_flag:
+            out = wf.restore_write_flag(args.file, state_dir, no_lock_check=args.no_lock_check)
+            print(f"The old header bytes were put back ({out['old']} at offset {out['offset']}); the file is marked open for writing again.")
+            return 0
+        sb = wf.read_superblock(args.file)
+        if sb is None or not sb["marked"]:
+            print("This file is not marked as open for writing.")
+            return 0
+        if not args.yes:
+            if not sys.stdin.isatty():
+                print("annzarro store repair: not interactive; pass --yes to clear the mark", file=sys.stderr)
+                return 2
+            print(f"{args.file} is marked as open for writing (superblock version {sb['version']} at offset {sb['offset']}).")
+            print(_WRITE_FLAG_RISKS)
+            if input("Type 'clear' to clear the mark: ").strip().lower() != "clear":
+                print("Nothing changed.")
+                return 1
+        out = wf.clear_write_flag(args.file, state_dir, no_lock_check=args.no_lock_check)
+    except ps.PanelSetError as exc:
+        print(f"annzarro store repair: {exc.message}", file=sys.stderr)
+        for holder in (getattr(exc, "extra", {}) or {}).get("holders") or []:
+            print(f"  open in: {holder['name']} ({holder['pid']})", file=sys.stderr)
+        return 2
+    print(f"Cleared. Old bytes {out['old']}, new bytes {out['new']} (flag byte and checksum, at offset {out['offset']}).")
+    print("The file opens again." if out["reads"] else f"The file still cannot be read: {out['error']}")
+    return 0 if out["reads"] else 2
+
+
 def store_repair_command(args) -> int:
     from annzarro.core import dataset_panel_sets as ps
     from annzarro.core import h5ad_panel_sets
@@ -152,6 +200,11 @@ def store_repair_command(args) -> int:
     if state_dir:
         from annzarro.utils import paths
         paths.set_state_dir(state_dir)
+    if getattr(args, "clear_write_flag", False) or getattr(args, "restore_write_flag", False):
+        if getattr(args, "clear_write_flag", False) and getattr(args, "restore_write_flag", False):
+            print("annzarro store repair: use --clear-write-flag or --restore-write-flag, not both", file=sys.stderr)
+            return 2
+        return _write_flag_command(args, state_dir)
     if not args.yes:
         if not sys.stdin.isatty():
             print("annzarro store repair: not interactive; pass --yes to repair", file=sys.stderr)

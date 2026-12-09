@@ -58,6 +58,10 @@ def _open(path):
         try:
             handle = h5py.File(path, "r")
         except OSError as exc:
+            if "already open for write" in str(exc).lower():
+                from . import h5ad_write_flag
+                if h5ad_write_flag.write_flag_set(path):
+                    raise h5ad_write_flag.StaleWriteFlagError(h5ad_write_flag.STALE_MESSAGE.format(file=path)) from exc
             if "lock" not in str(exc).lower():
                 raise
             try:

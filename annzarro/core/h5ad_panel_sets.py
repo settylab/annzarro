@@ -42,7 +42,7 @@ import h5py
 
 from . import dataset_schema, h5ad_gate
 
-__all__ = ["try_clone", "CLONE_ENABLED", "lock_state", "H5Backend", "marker_path", "interrupted_write", "repair", "sweep_clones", "NOT_LOCKED_STATES"]
+__all__ = ["try_clone", "CLONE_ENABLED", "lock_state", "lock_info", "H5Backend", "marker_path", "interrupted_write", "repair", "sweep_clones", "NOT_LOCKED_STATES"]
 
 _NEW = ".az-new-"
 NOT_LOCKED_STATES = ("free", "undetectable")
@@ -83,6 +83,19 @@ def lock_state(path: str, state_dir: Optional[str] = None, gate_timeout: float =
             return probe()
     except atomic_store.LockTimeout:
         return "unknown"
+
+
+def lock_info(path: str, state_dir: Optional[str] = None) -> Dict[str, Any]:
+    """What the write-check endpoint reports about the file: ``{"lock", "stale_write_flag", "holders"}``.
+
+    ``lock`` as ``lock_state``; ``stale_write_flag`` is whether the superblock carries a write flag while the lock is
+    ``free`` (a live writer shows as ``in_use`` instead); ``holders`` names the programs that have the file open, in the
+    desktop app only (None elsewhere and when none is found)."""
+    from . import h5ad_write_flag
+    state = lock_state(path, state_dir)
+    marked = h5ad_write_flag.write_flag_set(path)
+    names = h5ad_write_flag.holders(path) if state == "in_use" or marked else None
+    return {"lock": state, "stale_write_flag": bool(marked and state in ("free", "undetectable")), "holders": names}
 
 
 def _probe_flock(path: str) -> str:

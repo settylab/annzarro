@@ -1003,6 +1003,9 @@ def _under_lock(path: str, state_dir: Optional[str], roots: Optional[List[str]],
                 raise _refuse("in_use")
             if lock == "undetectable" and not confirm_unlocked:
                 raise _refuse("confirm_needed")
+            from . import h5ad_write_flag
+            if h5ad_write_flag.write_flag_set(path):
+                raise _refuse("stale_write_flag")
             backend = h5ad_panel_sets.H5Backend(path, lock, state_dir)
         else:
             sweep(path)
