@@ -5217,14 +5217,24 @@ button.session-card-preview:focus-visible { outline: 2px solid var(--az-focus-bo
     color: var(--az-muted);
 }
 
-/* From a file or a link: the two buttons of the fourth place, and the drop area opening in place under them */
-.place-file-actions {
+/* Upload file and Paste link sit in the footer, side by side on one line, beside Close (the footer wraps only when the dialog is too narrow) */
+#session-modal-footer .modal-footer-left {
     display: flex;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
     gap: 0.5rem;
-    padding: 0 8px;
+    margin-right: auto;
 }
 
+#session-modal-footer .modal-footer-left .btn {
+    white-space: nowrap;
+}
+
+/* they belong to the Load dialog only */
+#session-modal[data-modal-type="save"] .modal-footer-left {
+    display: none;
+}
+
+/* what was uploaded or pasted: the fourth place, drawn only when there is something */
 #place-file .upload-container {
     border-top: 0;
     padding: 12px 8px 0;

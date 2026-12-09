@@ -843,8 +843,6 @@ const App = (function() {
     /** A pasted panel set: the Load Panel Set dialog in its upload view, with the set's own card (as for an uploaded file). @private */
     async function _showPastedPanelSet(text) {
         await _showLoadSessionModal();
-        const section = document.getElementById('file-upload-section');
-        if (section.style.display === 'none') document.getElementById('toggle-upload-btn').click();
         document.getElementById('session-modal').dataset.uploadMode = 'true';
         const name = 'Pasted panel set.json';
         const display = document.getElementById('file-name-display');
@@ -3455,7 +3453,6 @@ const App = (function() {
         document.getElementById('session-modal-title').textContent = 'Save Panel Set';
         document.getElementById('save-session-container').style.display = 'block';
         document.getElementById('session-list-container').style.display = 'none';
-        document.getElementById('file-upload-section').style.display = 'none';
         document.getElementById('btn-confirm-session').style.display = '';
         document.getElementById('session-cancel-btn').textContent = 'Cancel';
         _setLoadHelp(false);
@@ -3549,7 +3546,6 @@ const App = (function() {
         document.getElementById('session-modal-title').textContent = 'Load Panel Set';
         document.getElementById('save-session-container').style.display = 'none';
         document.getElementById('session-list-container').style.display = '';
-        document.getElementById('file-upload-section').style.display = 'none';
         // every card has its own buttons: the footer's Load is not needed
         document.getElementById('btn-confirm-session').style.display = 'none';
         document.getElementById('session-cancel-btn').textContent = 'Close';
@@ -3667,21 +3663,12 @@ const App = (function() {
             }
         }
         
-        // Upload file opens the drop area in its own place (From a file or a link); the list above it stays
-        const toggleUploadBtn = document.getElementById('toggle-upload-btn');
-        toggleUploadBtn.onclick = function() {
-            const section = document.getElementById('file-upload-section');
-            const open = section.style.display === 'none';
-            section.style.display = open ? 'block' : 'none';
-            toggleUploadBtn.setAttribute('aria-expanded', String(open));
-            if (open) {
-                section.scrollIntoView({ block: 'nearest' });
-            } else {
-                // Reset upload mode
-                document.getElementById('session-modal').dataset.uploadMode = 'false';
-                _resetUploadCard();
-            }
-        };
+        // Upload file (in the footer, beside Close) asks for the file; the place "From a file or a link" appears with its card
+        // once there is one. A file can also be dropped on the lists.
+        document.getElementById('toggle-upload-btn').onclick = () => document.getElementById('session-file-upload').click();
+        const lists = document.getElementById('session-list-container');
+        lists.ondragover = (e) => e.preventDefault();
+        lists.ondrop = (e) => { e.preventDefault(); handleFiles(e.dataTransfer.files); };
         
         // Load sessions
         await _loadSessionList();
@@ -4076,6 +4063,8 @@ const App = (function() {
      */
     async function _showUploadCard(file) {
         const host = document.getElementById('upload-card');
+        document.getElementById('place-file').hidden = false;
+        _places().refresh();
         host.hidden = false;
         host.innerHTML = '';
         const data = await file.text().then(text => JSON.parse(text)).catch(() => null);
@@ -4150,6 +4139,8 @@ const App = (function() {
     function _resetUploadCard() {
         const host = document.getElementById('upload-card');
         if (host) { host.hidden = true; host.innerHTML = ''; }
+        const place = document.getElementById('place-file');
+        if (place) place.hidden = true;
     }
 
     /**
