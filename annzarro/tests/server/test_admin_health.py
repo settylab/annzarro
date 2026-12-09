@@ -183,7 +183,7 @@ def test_one_writer_thread_per_process_starts_on_the_first_request(app, monkeypa
     started = []
     real = snapshots.threading.Thread
     monkeypatch.setattr(snapshots.threading, "Thread",
-                        lambda *a, **k: (started.append(k.get("args")), real(*a, **k))[1])
+                        lambda *a, **k: (started.append(k.get("args")) if k.get("name") == "worker-snapshot" else None, real(*a, **k))[1])
     client = login(app, ADMIN)
     for _ in range(5):
         client.get("/api/v1/config")
