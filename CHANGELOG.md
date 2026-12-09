@@ -8,6 +8,9 @@ with the release after it. Older releases are listed on
 
 ## Unreleased
 
+### Changed
+- **Resizing a large plot is smooth.** When you drag the window or a pane's divider with a large plot (above the large-plot line) open, the plot's picture is stretched to the new size and redrawn once when you stop, instead of being redrawn at every step. With Equal aspect the picture keeps its proportions meanwhile. Smaller plots and 3D plots follow the resize as before.
+
 ## 0.9.0 (2026-12-08)
 
 ### Added

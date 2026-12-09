@@ -23,6 +23,20 @@ export function stretches(gd) {
 }
 
 /**
+ * The scale that takes the picture drawn at `full`'s size to a box of width x height: each side by its own ratio,
+ * both by the smaller one under Equal aspect (the axes keep one scale, so the picture is fitted into the box).
+ * @param {{width: number, height: number, yaxis?: {scaleanchor?: string}}} full - the graph's _fullLayout
+ * @returns {{sx: number, sy: number}}
+ */
+// export-unused-ok: held by the Node tests
+export function stretchScale(full, width, height) {
+    const sx = width / full.width;
+    const sy = height / full.height;
+    if (full.yaxis && full.yaxis.scaleanchor === 'x') { const s = Math.min(sx, sy); return { sx: s, sy: s }; }
+    return { sx, sy };
+}
+
+/**
  * Scale the picture to the container's size now.
  * @param {HTMLElement} gd
  * @returns {boolean} Whether a stretch is on screen.
@@ -34,9 +48,7 @@ export function stretch(gd) {
     const width = gd.clientWidth;
     const height = gd.clientHeight;
     if (!(width > 0 && height > 0)) return false;
-    let sx = width / full.width;
-    let sy = height / full.height;
-    if (full.yaxis && full.yaxis.scaleanchor === 'x') sx = sy = Math.min(sx, sy);
+    const { sx, sy } = stretchScale(full, width, height);
     if (gd.__azStretch === undefined) gd.__azStretch = gd.style.overflow;
     gd.style.overflow = 'hidden';
     el.style.transformOrigin = '0 0';
