@@ -440,6 +440,10 @@ class ConfigManager:
             self._set_override(["auth", "enabled"], False, "cli:--auth-disabled")
             applied.append("--auth-disabled")
 
+        if getattr(args, "allow_dataset_writes", False):
+            self._set_override(["server", "dataset_panel_sets", "write"], "all", "cli:--allow-dataset-writes")
+            applied.append("--allow-dataset-writes")
+
         for flag in applied:
             self.sources[f"cli_arg_{flag.lstrip('-').replace('-', '_')}"] = flag
         if applied:

@@ -42,7 +42,7 @@ from . import dataset_info, dataset_schema
 __all__ = ["GROUP", "SUBTREE", "SETS", "DEFAULT", "VERSION", "CURRENT_VERSION", "SUPPORTED_VIEW_VERSION",
            "MAX_SET_BYTES", "MAX_SETS", "MAX_TOTAL_BYTES", "MAX_KEY_READ", "MAX_KEY_WRITE", "MAX_NAME_CHARS",
            "MAX_DEPTH", "SET_KEYS", "LIMITS", "REFUSALS", "MIN_FREE_BYTES", "PanelSetError", "clean_set", "read_listing",
-           "read_set", "key_for", "can_write", "lock_state", "dataset_lock", "replace_member", "remove_member", "sweep", "save_set", "delete_set",
+           "read_set", "key_for", "can_write", "lock_state", "dataset_lock", "read_lock", "replace_member", "remove_member", "sweep", "save_set", "delete_set",
            "set_default"]
 
 #: Members of ``uns`` on the way to the sets, in order.
@@ -1019,6 +1019,18 @@ def _under_lock(path: str, state_dir: Optional[str], roots: Optional[List[str]],
             backend.finish(ok)
         if ok:
             _carry_fingerprint(path, before)
+
+
+@contextlib.contextmanager
+def read_lock(path: str, state_dir: Optional[str] = None) -> Iterator[None]:
+    """What a reader of the sets (list, load, the offer) holds: the dataset lock for a zarr directory, so it never
+    observes the swap window of a save. A local .h5ad file needs none (every read takes the shared gate in
+    ``h5ad_reader._open``, which the writer waits for) and a remote store is never written."""
+    if os.path.isdir(str(path)):
+        with dataset_lock(str(path), state_dir):
+            yield
+    else:
+        yield
 
 
 def _known_fingerprint(path: str):

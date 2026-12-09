@@ -459,6 +459,19 @@ quantifiers such as `(a+)+$`) slows only the page of the user who pastes, never 
 and simple. The desktop app has no admin page: set `ui.paste_focus` in its configuration file
 ({doc}`../reference/configuration`), as above.
 
+### Saving panel sets into datasets
+
+A panel set can be saved inside the dataset itself, in `uns/annzarro/panel_sets`, so it travels with the data and its
+default set is offered when the dataset opens. This is the one thing AnnZarro writes into a dataset, so it is off unless
+it is turned on:
+
+* [`dataset.panel_sets.write`]{#policy-dataset-panel-sets-write}: `off`, `admins` or `all`. On in the desktop app, off
+  everywhere else. `annzarro start` and `annzarro serve` without login turn it on with `server.dataset_panel_sets.write: all`
+  or `--allow-dataset-writes` (a warning is printed at start); with login, an admin sets it here or in the YAML. `admins`
+  needs login. Where it is off, users can neither save nor confirm a save on storage without file locking.
+* [`dataset.panel_sets.offer_default`]{#policy-dataset-panel-sets-offer-default}: whether a dataset's default panel set
+  is offered when it opens (`ui.defaults.offer_default_panel_set`), on by default.
+
 ### Outbound hosts
 
 Gene Set Analysis is the one panel that sends gene ids to other servers ({doc}`../user-guide/gene-set`).

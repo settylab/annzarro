@@ -583,6 +583,10 @@ def _refresh(client, c):
 NOT_PROBED = {
     "cell_groups_route": "POST: its body is a grouping plan; read through the stores in test_cell_groups_route.py",
     "gene_score_route": "POST: its body is a scoring plan; read through the stores in test_gene_score_route.py",
+    **{endpoint: "reads and writes only uns/annzarro/panel_sets, through zarr 2, zarr 3 and h5ad, in "
+                 "test_dataset_panel_sets_read.py, _write.py, _h5ad.py and test_dataset_panel_sets_routes.py"
+       for endpoint in ("dataset_panel_sets_list", "dataset_panel_sets_load", "dataset_panel_sets_write_check",
+                        "dataset_panel_sets_save", "dataset_panel_sets_delete", "dataset_panel_sets_default")},
 }
 
 STORE_NAMES = list(sc.BUILDERS)

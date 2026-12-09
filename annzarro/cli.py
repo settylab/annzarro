@@ -111,6 +111,13 @@ def start_server(args: argparse.Namespace) -> int:
 
     # Convert to flat structure for the server
     flask_config = config_manager.to_flask_config()
+
+    from annzarro.server import dataset_sets_policy
+    problem = dataset_sets_policy.check_config(flask_config)
+    if problem:
+        logger.error(f"Configuration error: {problem}")
+        return 1
+    dataset_sets_policy.announce(flask_config)
     
     # A detached server re-runs this command in a child process; hand it the
     # same configuration inputs, not just host/port/data-dir.
@@ -1031,6 +1038,11 @@ def main(argv: List[str] = None) -> int:
     overrides.add_argument('--port', type=int, help="Port to bind to (server.port)")
     overrides.add_argument('--data-dir', help="Data directory (server.data_dir)")
     overrides.add_argument('--state-dir', help="Directory annzarro writes to: users, logs, caches (server.state_dir)")
+    overrides.add_argument(
+        '--allow-dataset-writes', action='store_true',
+        help="Let users save panel sets inside the datasets (server.dataset_panel_sets.write: all) for this run. Off by "
+             "default except in the desktop app; with login off, anyone who can reach the port can then write panel sets "
+             "into the datasets it serves.")
     overrides.add_argument(
         '--auth-disabled', action='store_true',
         help="Disable login (auth.enabled=false). Login is otherwise required when --host is not "

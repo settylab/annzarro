@@ -58,6 +58,8 @@ def add_parser(subparsers):
                         help="Path to configuration file (default: $ANNZARRO_CONFIG)")
     parser.add_argument("--host", help="Address to bind (server.host)")
     parser.add_argument("--port", type=int, help="Port to bind (server.port)")
+    parser.add_argument("--allow-dataset-writes", action="store_true",
+                        help="Let users save panel sets inside the datasets (server.dataset_panel_sets.write: all)")
     parser.add_argument("--workers", type=int, help="Worker processes (server.workers)")
     parser.add_argument("--threads", type=int, help="Threads per worker (server.threads)")
     parser.add_argument("gunicorn_args", nargs=argparse.REMAINDER, metavar="-- GUNICORN_ARGS",
@@ -109,6 +111,8 @@ def prepare_serve(args):
         value = getattr(args, flag, None)
         if value is not None:
             os.environ[variable] = str(value)
+    if getattr(args, "allow_dataset_writes", False):
+        os.environ["ANNZARRO_SERVER_DATASET_PANEL_SETS_WRITE"] = "all"
 
     from annzarro.server.wsgi import load_hosted_config
     try:
@@ -120,6 +124,10 @@ def prepare_serve(args):
     except (RuntimeError, ValueError, OSError) as e:
         raise ServeError(str(e))
 
+    from annzarro.server import dataset_sets_policy
+    problem = dataset_sets_policy.check_config(flat)
+    if problem:
+        raise ServeError(problem)
     bind = settings.bind
     auth = "on" if flat.get("auth_enabled", True) else "OFF (anyone who can reach the port has access)"
     summary = "\n".join([
@@ -140,5 +148,12 @@ def serve_command(args, _exec=None):
         print(f"annzarro serve: {e}", file=sys.stderr)
         return 1
     print(summary, file=sys.stderr, flush=True)
+    try:
+        from annzarro.server import dataset_sets_policy
+        from annzarro.server.wsgi import load_hosted_config
+        flat = load_hosted_config()
+        dataset_sets_policy.announce(flat, flat.get("host"), flat.get("port"))
+    except Exception:           # the warning is a courtesy; the server's own start decides
+        pass
     (_exec or os.execv)(argv[0], argv)
     return 0  # only reached when _exec is replaced in tests

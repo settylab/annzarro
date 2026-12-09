@@ -320,6 +320,16 @@ server:
       description: Seconds a request waits for the lock on the users file or the admin state before it answers 503 busy
       default: 10
       security: internal
+    dataset_panel_sets:
+      type: object
+      description: Panel sets stored inside the datasets
+      security: internal
+      properties:
+        write:
+          type: string
+          enum: [off, admins, all]
+          description: Who may save panel sets inside a dataset (uns/annzarro); off, admins (needs login) or all; the desktop app defaults to all, everything else to off
+          default: "off"
     admin_data_roots:
       type: array
       items:
@@ -682,6 +692,10 @@ ui:
       type: object
       description: Default UI settings
       properties:
+        offer_default_panel_set:
+          type: boolean
+          description: Whether a dataset's default panel set is offered when the dataset opens
+          default: true
         max_cells:
           type: integer
           description: Maximum number of cells to display
