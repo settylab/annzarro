@@ -618,6 +618,18 @@ def configure_app(app: Flask, config: Dict[str, Any]) -> None:
     from annzarro.server import atomic_store
     atomic_store.set_default_lock_timeout(config.get("lock_timeout_s", 10))
 
+    # Saving panel sets into datasets: a setting that cannot work (admins without login) stops the start; the old undo
+    # records of cleared "open for writing" marks are dropped
+    from annzarro.server import dataset_sets_policy
+    problem = dataset_sets_policy.check_config(config)
+    if problem:
+        raise ValueError(problem)
+    try:
+        from annzarro.core import h5ad_write_flag
+        h5ad_write_flag.prune_undo_records()
+    except Exception as exc:
+        logger.debug("Old write-flag undo records not pruned: %s", exc)
+
     def _busy(exc):
         logger.error("Request refused, a lock stayed taken: %s", exc)
         response = jsonify({"error": "The server is busy. Try again in a moment.", "reason": "busy"})

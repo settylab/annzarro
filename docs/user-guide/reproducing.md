@@ -142,5 +142,5 @@ publication: its text stays text, and the bitmap of the points is the same pixel
 :class: note
 Opening a saved view asks `/api/v1/data/fingerprint` once ({doc}`../reference/http-api`). The
 fingerprint reads the store's metadata files and its cell and gene names, never a data matrix,
-and is stored in `~/.annzarro/fingerprints/`. The server never writes to the store.
+and is stored in `~/.annzarro/fingerprints/`. The server is read-only (except panel sets saved in a dataset, if enabled); panel sets stored in a dataset do not change its fingerprint ({ref}`in-dataset-panel-sets`).
 ```

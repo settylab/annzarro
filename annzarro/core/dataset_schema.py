@@ -5,7 +5,7 @@ store: nested dicts, lists, strings, numbers) and returns normalised fields. It 
 
 Version marker
     Two plain text keys inside the dict, ``schema`` (``"annzarro.dataset-info"``) and
-    ``schema_version`` (``"1.0"``). They are ordinary values, so they survive anndata's own write of
+    ``schema_version`` (``"1.1"``). They are ordinary values, so they survive anndata's own write of
     a nested ``uns`` dict in zarr format 2 and 3 and in h5ad. (The ``encoding-type`` and
     ``encoding-version`` attributes are anndata's: it writes them on every group itself and a
     user's dict cannot set them.) A dict without the marker is version 1.
@@ -31,12 +31,16 @@ import re
 from typing import Any, Callable, Dict, List, Optional, Tuple
 from urllib.parse import quote
 
-__all__ = ["SCHEMA_NAME", "CURRENT_VERSION", "FIELDS", "FIELD_SPECS", "READERS", "normalise", "parse_version",
-           "format_version", "http_url", "contact_url", "MAX_FIELD_BYTES"]
+__all__ = ["SCHEMA_NAME", "CURRENT_VERSION", "FIELDS", "FIELD_SPECS", "READERS", "RESERVED_KEYS", "normalise",
+           "parse_version", "format_version", "http_url", "contact_url", "MAX_FIELD_BYTES"]
 
 SCHEMA_NAME = "annzarro.dataset-info"
 #: The version ``annzarro store annotate`` writes and the newest reader understands.
-CURRENT_VERSION = (1, 0)
+#: 1.1 reserves ``panel_sets`` (the panel sets saved in the dataset, ``core/dataset_panel_sets.py``).
+CURRENT_VERSION = (1, 1)
+#: Members of ``uns["annzarro"]`` that belong to another reader: neither an attribution field nor an
+#: unknown key, and never walked by the attribution reader.
+RESERVED_KEYS = ("panel_sets",)
 
 #: Longest accepted text of one field (UTF-8 bytes); one long field is cut, not refused.
 MAX_FIELD_BYTES = 16 * 1024
@@ -361,7 +365,7 @@ def normalise(tree: Optional[Dict[str, Any]]) -> Dict[str, Any]:
         newer = "minor"
     fields, used, bad = READERS[reader_major](tree)
     ignored.extend(bad)
-    unknown = sorted(k for k in tree if k not in used and k not in MARKER_KEYS)    # stores list members in no fixed order
+    unknown = sorted(k for k in tree if k not in used and k not in MARKER_KEYS and k not in RESERVED_KEYS)    # stores list members in no fixed order
     return {"fields": fields, "unknown": unknown, "ignored": ignored,
             "schema": {"name": SCHEMA_NAME, "version": format_version(version), "declared": declared is not None,
                        "newer": newer, "reader": reader_major, "note": note}}

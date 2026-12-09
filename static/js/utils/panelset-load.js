@@ -22,6 +22,7 @@ export const MODE_ICONS = {
     current: 'fa-thumbtack',
     add: 'fa-folder-plus',
     choose: 'fa-database',
+    copy: 'fa-copy',
     download: 'fa-download'
 };
 
@@ -97,6 +98,7 @@ export function describeStatus(status) {
  */
 export function loadChoices(status = {}) {
     const { found = null, hasCurrent = false, currentName = '', open = null, total = null } = status;
+    if (status.inDataset && !status.styleOnly) return datasetChoices({ open, total });
     if (status.styleOnly) {
         // no panels, so no open or closed, and no dataset: one button
         const hidden = (mode, icon, label) => ({ mode, icon, label, visible: false, enabled: false, title: label });
@@ -157,6 +159,29 @@ export function loadChoices(status = {}) {
 }
 
 /**
+ * The buttons of a card in the "In this dataset" section: the set lives in the open dataset, so there is no other dataset to
+ * switch to or to choose. "Load" opens its panels there in the saved layout; "Add panels closed" is unchanged; the third
+ * icon copies the set to the user's own panel sets on this server.
+ */
+function datasetChoices({ open, total }) {
+    const panels = open === null ? 'its panels' : plural(open, 'panel');
+    const hidden = (mode, label) => ({ mode, icon: MODE_ICONS[mode], label, visible: false, enabled: false, title: label });
+    return {
+        primary: { mode: 'current', label: 'Load',
+            title: `Load: open ${panels} in the saved layout on this dataset. Panels it replaces stay in the closed list.` },
+        actions: [
+            hidden('current', 'Load on the current dataset'),
+            { mode: 'add', icon: MODE_ICONS.add, label: 'Add panels closed', visible: true, enabled: true,
+              title: 'Add panels closed: keep the dataset and the open panels; add the set\'s ' +
+                     `${total === null ? 'panels' : plural(total, 'panel')} to the closed list.` },
+            { mode: 'copy', icon: MODE_ICONS.copy, label: 'Copy to my panel sets', visible: true, enabled: true,
+              title: 'Copy to my panel sets: save a copy on this server, so it is listed with your saved panel sets.' },
+            hidden('choose', 'Choose dataset\u2026')
+        ]
+    };
+}
+
+/**
  * The options SessionManager.loadSession applies for a button's mode.
  * `choose` also needs the dataset the user picks (`onDataset`).
  * @param {string} mode
@@ -166,6 +191,7 @@ export function modeOptions(mode) {
     switch (mode) {
         case 'current': return { add: false, keepDataset: true, choose: false };
         case 'add': return { add: true, keepDataset: true, choose: false };
+        case 'copy': return { add: false, keepDataset: true, choose: false, copy: true };
         case 'choose': return { add: false, keepDataset: false, choose: true };
         case 'full':
         default: return { add: false, keepDataset: false, choose: false };

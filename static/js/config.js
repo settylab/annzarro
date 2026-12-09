@@ -127,6 +127,12 @@ const Config = (function() {
         SESSIONS_DELETE: `${API_BASE}/sessions/delete`,
         SESSIONS_EXPORT: `${API_BASE}/sessions/export`,
         SESSIONS_IMPORT: `${API_BASE}/sessions/import`,
+        DATASET_PANEL_SETS: `${API_BASE}/dataset/panel-sets`,
+        DATASET_PANEL_SETS_LOAD: `${API_BASE}/dataset/panel-sets/load`,
+        DATASET_PANEL_SETS_WRITE_CHECK: `${API_BASE}/dataset/panel-sets/write-check`,
+        DATASET_PANEL_SETS_SAVE: `${API_BASE}/dataset/panel-sets/save`,
+        DATASET_PANEL_SETS_DELETE: `${API_BASE}/dataset/panel-sets/delete`,
+        DATASET_PANEL_SETS_DEFAULT: `${API_BASE}/dataset/panel-sets/default`,
         AUTH_ME: `${API_BASE}/auth/me`
     };
     

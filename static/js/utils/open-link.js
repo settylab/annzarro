@@ -9,6 +9,9 @@
  *   open(handle, choice) -> Promise<void>   opens a link the preview accepted; `choice.size` is the heavy link's "Open N cells"
  *   loadPanelSet(text) -> Promise<void>     shows a pasted panel set's Load card (as for an uploaded file)
  *   settings        {available: boolean, get(): boolean, set(ask: boolean)}  "Ask before opening a link from the address bar"
+ * `ask(result, options)` also asks the dataset's default panel set (design 4.4, a third mode of the same dialog): `options` gives the title,
+ * the labels of Open, of the button that declines and of the tick ("Don't offer this again for this dataset"), and with `tickOnDecline` the tick
+ * counts when the question is declined too (it only ever stops the question; nothing here opens anything by itself).
  * `details(host)` draws the card of a panel set in `host` (built by the page from the link's view, with the panel-set loader's own parts)
  * and resolves to null or, for a heavy link, `{subsample, openBlocked, cells}`: the guard's "Open N cells", whether the memory guard blocks it
  * (Open is then a try: enabled, not primary, not focused) and the cells it would show. Only what the card does not say (where the dataset is) stays as text. Everything the page says is written with `textContent`.
@@ -22,7 +25,7 @@ export function createOpenLinkDialog({ preview, open, loadPanelSet, settings = n
     let modal = null;
     let seq = 0;
     let current = null;     // what the Open button would use: {handle, panelSet, text}
-    let pending = null;     // the address-bar question being asked: {resolve, tick}
+    let pending = null;     // the address-bar question being asked: {resolve, tickOnDecline}
     let sample = null;      // the heavy link's subsample size, or null
 
     function build() {
@@ -88,14 +91,22 @@ export function createOpenLinkDialog({ preview, open, loadPanelSet, settings = n
         });
         // closed any other way (Escape, the cross, a click outside) is Cancel
         el.addEventListener('hidden.bs.modal', () => {
-            if (pending) { const p = pending; pending = null; p.resolve({ pick: 'cancel', tick: false }); }
+            if (pending) {
+                const p = pending;
+                pending = null;
+                const tick = p.tickOnDecline && el.querySelector('#open-link-tick').checked && !el.querySelector('#open-link-tick-row').hidden;
+                p.resolve({ pick: 'cancel', tick: !!tick });
+            }
         });
         return el;
     }
 
     /** The parts of the dialog that depend on the mode: Open link… (a field, the settings box) or the address-bar question. */
-    function mode(asking) {
-        el.querySelector('#open-link-title').textContent = asking ? 'Open this link?' : 'Open link';
+    function mode(asking, options = {}) {
+        el.querySelector('#open-link-title').textContent = asking ? (options.title || 'Open this link?') : 'Open link';
+        el.querySelector('#open-link-cancel').textContent = (asking && options.declineLabel) || 'Cancel';
+        el.querySelector('label[for="open-link-tick"]').textContent = (asking && options.tickLabel) || "Don't ask again in this browser";
+        el.dataset.tickAlways = asking && options.tickLabel ? 'true' : '';
         el.querySelector('#open-link-input').hidden = asking;
         el.querySelector('#open-link-settings').hidden = asking || !(settings && settings.available);
         el.querySelector('#open-link-tick-row').hidden = true;
@@ -115,7 +126,7 @@ export function createOpenLinkDialog({ preview, open, loadPanelSet, settings = n
         el.querySelector('#open-link-where').textContent = '';
         const open = el.querySelector('#open-link-open');
         open.disabled = true;
-        open.textContent = 'Open';
+        open.textContent = (el.dataset.mode === 'ask' && el.dataset.openLabel) || 'Open';
         sample = null;
         el.querySelector('#open-link-sample').hidden = true;
         current = null;
@@ -143,7 +154,7 @@ export function createOpenLinkDialog({ preview, open, loadPanelSet, settings = n
         }
         const blocked = !!(heavy && heavy.openBlocked);
         current = { handle: result.handle, panelSet: !!result.panelSet, text, grant: blocked ? Number(heavy.cells) || 0 : 0 };
-        button.textContent = result.panelSet ? 'Show panel set' : 'Open';
+        button.textContent = result.panelSet ? 'Show panel set' : (el.dataset.openLabel || 'Open');
         // a memory block is a try, not a refusal: Open is enabled, but not primary, and the focus goes to the guard's sample, else to Cancel
         button.disabled = false;
         button.className = blocked ? 'btn btn-outline-secondary' : 'btn btn-primary';
@@ -154,7 +165,7 @@ export function createOpenLinkDialog({ preview, open, loadPanelSet, settings = n
         if (sample && blocked) { sampleButton.className = 'btn btn-primary'; }
         else sampleButton.className = 'btn btn-outline-primary';
         // a heavy link asks whatever was ticked: the tick is for ordinary links
-        el.querySelector('#open-link-tick-row').hidden = !(el.dataset.mode === 'ask' && settings && settings.available && !heavy);
+        el.querySelector('#open-link-tick-row').hidden = !(el.dataset.mode === 'ask' && (el.dataset.tickAlways === 'true' || (settings && settings.available && !heavy)));
         // the question of an address-bar link is one Enter from Open (also when the modal finishes showing after the card is drawn)
         const focusOn = () => (blocked ? (sample ? sampleButton : el.querySelector('#open-link-cancel')) : button);
         if (pending) { focusOn().focus(); setTimeout(() => { if (pending) focusOn().focus(); }, 400); }
@@ -211,6 +222,7 @@ export function createOpenLinkDialog({ preview, open, loadPanelSet, settings = n
         /** Show the dialog, with `text` in the field (a pasted link) or empty. */
         show(text = '') {
             ensure();
+            el.dataset.openLabel = '';
             mode(false);
             el.querySelector('#open-link-field').value = text;
             modal.show();
@@ -220,13 +232,14 @@ export function createOpenLinkDialog({ preview, open, loadPanelSet, settings = n
          * The address-bar question: the card of `result` (a preview that is a link), with Open, Cancel and the tick. Resolves to
          * `{pick: 'open'|'sample'|'cancel', size, tick}`.
          */
-        ask(result) {
+        ask(result, options = {}) {
             ensure();
             if (pending) { const p = pending; pending = null; p.resolve({ pick: 'cancel', tick: false }); }
-            mode(true);
+            el.dataset.openLabel = options.openLabel || '';
+            mode(true, options);
             return new Promise((resolve) => {
                 const mine = ++seq;
-                pending = { resolve };
+                pending = { resolve, tickOnDecline: !!options.tickOnDecline };
                 modal.show();
                 present(result, mine);
             });

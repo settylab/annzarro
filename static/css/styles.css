@@ -5091,3 +5091,20 @@ button.session-card-preview:focus-visible { outline: 2px solid var(--az-focus-bo
 .az-notch-down::before { border-top: 4px solid currentColor; border-bottom-width: 0; }
 .az-notch-box:hover > button, .az-notch-box:focus-within > button { opacity: 1; }
 .az-notch-up:hover, .az-notch-down:hover { background: var(--az-hover, rgba(127, 127, 127, 0.2)); color: var(--az-text, currentColor); }
+
+/* Panel sets stored in the open dataset (ui/dataset-sets-section.js): the Load dialog's section and the welcome list's */
+.dataset-sets-heading { font-size: 0.95rem; margin: 0 0 0.5rem; }
+.dataset-sets-section .dataset-sets-list { margin-bottom: 0.5rem; }
+.dataset-set-default-badge {
+    display: inline-block; margin-left: 0.25rem; padding: 0 0.4rem; border-radius: 0.6rem; font-size: 0.7rem; font-weight: 600;
+    vertical-align: middle; background: var(--az-cyan, #0dcaf0); color: #000;
+}
+.dataset-set-unusable { opacity: 0.8; }
+.dataset-set-problem { margin: 0.4rem 0; }
+.welcome-dataset-sets[hidden] { display: none; }
+
+/* Save in dataset (save-in-dataset.js) */
+#btn-save-in-dataset.dataset-aimed { background: var(--bs-primary, #0d6efd); color: #fff; }
+.dataset-suggestion.is-default::after { content: " \2605"; }
+.dataset-save-ask { border-left: 3px solid var(--az-cyan, #0dcaf0); padding-left: 0.6rem; }
+.dataset-lock-again { white-space: nowrap; }

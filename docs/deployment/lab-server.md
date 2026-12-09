@@ -37,7 +37,9 @@ sudo ln -s /lab/atlases/bm_aging_annzarro.zarr /srv/annzarro/data/     # one lin
 ```
 
 Keep the stores themselves, and the whole data directory, read-only for the `annzarro` account.
-The server only reads them, and file permissions make that a property of the host rather than of
+They must stay so unless you enable in-dataset panel sets (`dataset.panel_sets.write`,
+[`dataset.panel_sets.write`](admin.md#policy-dataset-panel-sets-write)), which needs write permission on the stores it saves into.
+With the key off, the default, the server only reads them, and file permissions make that a property of the host rather than of
 the code. Panel sets are JSON files in `<state_dir>/panel-sets/` (here `/var/lib/annzarro/panel-sets/`,
 created on the first save), so nothing is written under the data directory. An install that
 saved panel sets in `<data_dir>/sessions/` with an older release keeps using that folder, which

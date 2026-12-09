@@ -66,6 +66,8 @@ STORAGE_INVENTORY = (
      "Your choice"),
     ("annzarro.structure-search", "The regex and case switches of the Dataset information search", "Your choice"),
     ("annzarro.linkConfirm", "Your \u201cDon't ask again in this browser\u201d for a link opened from the address bar (the value off): an ordinary link then opens at once; a very large one still asks", "Your choice"),
+    ("annzarro.defaultSetOffer", "The datasets (their paths, at most 200) for which you chose not to be offered their "
+     "default panel set when they open; it only stops the question and never opens anything by itself", "Your choice"),
     ("annzarro:external-ok", "Your \u201cAlways\u201d or \u201cNever\u201d for each outside service of the Gene Set panel",
      "Your choice"),
     ("annzarro_autosave", "The panel layout, dataset and focus, offered at your next visit", "Convenience"),

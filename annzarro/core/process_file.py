@@ -19,8 +19,9 @@ def _raise_if_store_error(exc):
     a generic 500 here."""
     from .zarr_reader import StoreReadError, UnsupportedEncodingError, MissingKeyError, ZarrFormatError
     from .read_guard import ReadTooLargeError, ReadBusyError
+    from .h5ad_write_flag import StaleWriteFlagError
     if isinstance(exc, (StoreReadError, UnsupportedEncodingError, MissingKeyError, ZarrFormatError,
-                        ReadTooLargeError, ReadBusyError)):
+                        ReadTooLargeError, ReadBusyError, StaleWriteFlagError)):
         raise exc
 
 

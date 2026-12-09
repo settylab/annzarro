@@ -67,7 +67,7 @@ The app then behaves like `annzarro start` on your own computer:
 - The server listens on `127.0.0.1` only, starting at port 39487 and taking the next free port
   if that one is busy, also when another program takes it while the server starts. Login is off.
 - The data folder is `~/annzarro-data` (in your home folder), created if it is missing. Put or link
-  datasets directly into it; the app only reads there and creates nothing inside it. A
+  datasets directly into it; the app only reads there (except for panel sets you choose to save in a dataset, {ref}`in-dataset-panel-sets`) and creates nothing else inside it. A
   `datasets` folder from an earlier version stays as it is and is listed as before. Saved panel
   sets and everything else the app writes go to its own state folder ({ref}`desktop-files`), not
   into your data. The data folder is also the default of `annzarro start`, so the app and a
@@ -161,7 +161,7 @@ does not update.
 
 | What | Where |
 |---|---|
-| Datasets (read only) | `~/annzarro-data` (copy or symlink stores here) |
+| Datasets (read-only, except panel sets saved in a dataset, if enabled) | `~/annzarro-data` (copy or symlink stores here) |
 | App log, including the server's output (`server:` lines) | macOS `~/Library/Logs/AnnZarro/main.log`, Windows `%APPDATA%\AnnZarro\logs\main.log`, Linux `~/.config/AnnZarro/logs/main.log` |
 | State: saved panel sets (`panel-sets/`), server log, PID file, caches | the `state` folder of the app's profile: macOS `~/Library/Application Support/AnnZarro/state`, Windows `%APPDATA%\AnnZarro\state`, Linux `~/.config/AnnZarro/state` |
 | Optional settings | `~/.config/annzarro/config.yaml`, read as by `annzarro start` ({doc}`../reference/configuration`); host, port, data directory and login are fixed by the app |

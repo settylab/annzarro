@@ -42,22 +42,55 @@ _COALESCE_GAP = 1 << 16
 
 
 def _open(path):
-    """Open ``path`` read-only.
+    """Open ``path`` read-only, holding the dataset's reader gate until the handle is closed.
 
-    HDF5 locks files by default, and that fails on file systems without
-    flock (some Lustre and NFS mounts: "unable to lock file, errno = 38").
-    This server never writes, so it retries without the lock rather than
-    refusing the file.
+    The gate (``core/h5ad_gate.py``) is what lets this server save panel sets into an .h5ad file: the writer takes it
+    exclusive, so none of our own handles is open while it changes the file, and our reads wait the few
+    milliseconds it takes. A read that cannot get the gate in time raises ``atomic_store.LockTimeout``.
+
+    HDF5 locks files by default, and that fails on file systems without flock (some Lustre and NFS mounts:
+    "unable to lock file, errno = 38"). Reading does not need the lock, so a read retries without it rather than
+    refusing the file; a write never does (``dataset_panel_sets``).
     """
+    from . import h5ad_gate
+    hold = h5ad_gate.shared(path)
+
+    def refuse_flagged(exc):
+        # a file a program has open for writing (or a killed one left marked): HDF5 says "already open for write"
+        if "already open for write" in str(exc).lower():
+            from . import h5ad_write_flag
+            if h5ad_write_flag.write_flag_set(path):
+                raise h5ad_write_flag.StaleWriteFlagError(h5ad_write_flag.STALE_MESSAGE.format(file=path)) from exc
+
     try:
-        return h5py.File(path, "r")
-    except OSError as exc:
-        if "lock" not in str(exc).lower():
-            raise
         try:
-            return h5py.File(path, "r", locking=False)
-        except TypeError:  # h5py < 3.5 has no locking argument
-            raise exc
+            handle = h5py.File(path, "r")
+        except OSError as exc:
+            refuse_flagged(exc)
+            if "lock" not in str(exc).lower():
+                raise
+            try:
+                handle = h5py.File(path, "r", locking=False)
+            except TypeError:  # h5py < 3.5 has no locking argument
+                raise exc
+            except OSError as again:
+                refuse_flagged(again)               # a live writer holds the lock; the retry without it meets the mark
+                raise
+    except BaseException:
+        if hold is not None:
+            hold.release()
+        raise
+    if hold is not None:
+        close = handle.close
+
+        def close_and_release():
+            try:
+                close()
+            finally:
+                hold.release()
+        handle.close = close_and_release            # ``with`` and ``.close()`` both end up here
+        h5ad_gate.attach(handle, hold)               # and a handle that is only dropped gives the gate back too
+    return handle
 
 
 def _attr_str(obj, name, default=None):

@@ -227,7 +227,7 @@ def _read_tree(node, path: str, state: Dict[str, Any], depth: int = 0):
             state["skipped"].append(path)
             return _MISSING
         out = {}
-        names = _names(node)
+        names = [n for n in _names(node) if f"{path}/{n}" not in state.get("skip", ())]
         if state.get("by_name"):
             # read from disk, the members come in the filesystem's order: sort them, so the result (and,
             # past the cap, which members are read) does not change from one directory listing to the next
@@ -279,7 +279,9 @@ def _about_from(uns, by_name: bool = False) -> Dict[str, Any]:
         ignored.append("annzarro")
         group = None
     if group is not None:
-        state = {"nodes": TREE_NODES, "skipped": [], "by_name": by_name}
+        # the panel sets are another reader's (core/dataset_panel_sets.py): never walked here
+        state = {"nodes": TREE_NODES, "skipped": [], "by_name": by_name,
+                 "skip": {f"annzarro/{k}" for k in dataset_schema.RESERVED_KEYS}}
         tree = _read_tree(group, "annzarro", state)
         result = dataset_schema.normalise(tree)
         fields.update(result["fields"])

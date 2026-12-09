@@ -65,6 +65,12 @@ ROUTES = [
     ("GET", "/api/v1/core/datasets?dir={d}"),
     ("GET", "/api/v1/directories/list?path={d}"),
     ("GET", "/api/v1/datasets/text-search?q=x&folder={d}"),
+    ("GET", "/api/v1/dataset/panel-sets?dataset_path={p}"),
+    ("GET", "/api/v1/dataset/panel-sets/load?dataset_path={p}&key=x"),
+    ("GET", "/api/v1/dataset/panel-sets/write-check?dataset_path={p}"),
+    ("POST", "/api/v1/dataset/panel-sets/save?dataset_path={p}"),
+    ("POST", "/api/v1/dataset/panel-sets/delete?dataset_path={p}"),
+    ("POST", "/api/v1/dataset/panel-sets/default?dataset_path={p}"),
     ("GET", "/api/v1/datasets/{seg}"),
     ("GET", "/api/v1/datasets/{seg}/info"),
     ("GET", "/api/v1/datasets/{seg}/uns/structure"),
@@ -225,7 +231,10 @@ def test_every_route_is_classified(layout):
         method = "POST" if template in ("/api/v1/data/refresh?dataset_path={p}",
                                         "/api/v1/cache/reset?dataset_path={p}",
                                         "/api/v1/data/gene_score?dataset_path={p}",
-                                        "/api/v1/data/cell_groups?dataset_path={p}") else "GET"
+                                        "/api/v1/data/cell_groups?dataset_path={p}",
+                                        "/api/v1/dataset/panel-sets/save?dataset_path={p}",
+                                        "/api/v1/dataset/panel-sets/delete?dataset_path={p}",
+                                        "/api/v1/dataset/panel-sets/default?dataset_path={p}") else "GET"
         probed.add(adapter.match(path, method=method)[0])
     unclassified = {rule.endpoint for rule in app.url_map.iter_rules()} - probed - NO_PATH
     assert not unclassified, f"routes neither probed for path escapes nor declared path-free: {unclassified}"

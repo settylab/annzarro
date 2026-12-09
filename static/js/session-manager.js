@@ -357,17 +357,11 @@ const SessionManager = (function() {
         // 2. Save focus state
         sessionData.constants = _constants();
         
-        // 3. We don't need to access the container directly for panel configs
-        console.log('Getting panels for panel set');
-        
-        // 4. Save panel configurations only (not layout)
-        console.log('Saving panel configurations');
+        // 3. Save panel configurations only (not layout)
         const panelConfigs = {};
         
         // Get all panels including closed ones
         const allPanels = PanelManager.getAllPanels ? PanelManager.getAllPanels() : PanelManager.getActivePanels();
-        
-        console.log(`Found ${allPanels.length} panels to save`);
         
         // Collect all panels (we'll save their configurations but not their layout positions)
         allPanels.forEach(panel => {
@@ -483,7 +477,6 @@ const SessionManager = (function() {
      * @private
      */
     async function _storePanelSet(name, sessionData, settled) {
-        console.log('Saving panel set:', sessionData);
         const response = await csrfFetch(Config.API.SESSIONS_SAVE, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
@@ -1312,6 +1305,7 @@ const SessionManager = (function() {
         fetchPanelSet,
         getPanelSetStatus,
         getCurrentDatasetInfo,
+        buildPanelSet: _buildPanelSet,
         invalidatePanelSets,
         captureView,
         setDetachedStore,

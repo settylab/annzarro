@@ -41,7 +41,16 @@ way (an empty ``consolidated_metadata`` entry of a ``.zgroup`` is not part
 of them). Rewriting chunks without touching any metadata document was never
 part of this tier (only the documents are read); a refresh walk sees it.
 
-AnnZarro never writes into a store, and only metadata documents are read,
+Panel sets saved in the dataset (``uns/annzarro/panel_sets``, core/dataset_panel_sets.py) are not part of what a
+store IS: a save would otherwise make every link and set made before it open with "uns changed". Their documents are
+pruned before the digest (``_prune_panel_sets``); when what is left of ``uns/annzarro`` is only the group and its
+two marker members (``schema``, ``schema_version``), which a save creates, those go too and ``annzarro`` is not
+listed in ``fields.uns``, so a store without attribution has the same ``meta`` before and after its first save, and
+a store with attribution keeps the digest it had. After a save the data tier is carried to the new cache key
+(``carry_over``): the names did not change, and hashing them again costs seconds to minutes at 100M cells.
+
+AnnZarro is read-only (except panel sets saved in a dataset, if enabled; the pruning above keeps those out of
+the digest), and only metadata documents are read,
 so files beside a store (or anything else in its directory) do not count.
 """
 
@@ -296,6 +305,36 @@ def _h5ad_metadata(path: str) -> Dict[str, Any]:
     return out
 
 
+_PANEL_SETS = ("uns", "annzarro", "panel_sets")
+_MARKERS = {("uns", "annzarro"), ("uns", "annzarro", "schema"), ("uns", "annzarro", "schema_version")}
+
+
+def _node_of(key: str, h5ad: bool) -> tuple:
+    """The node a metadata key belongs to, as path parts (a zarr 2 key ends in the document's name)."""
+    parts = key.split("/")
+    if not h5ad and (key in _METADATA_FILES or parts[-1] in _METADATA_FILES):
+        parts = parts[:-1]
+    return tuple(p for p in parts if p)
+
+
+def _prune_panel_sets(metadata: Dict[str, Any], h5ad: bool) -> Dict[str, Any]:
+    """``metadata`` without the panel sets saved in the dataset, and without the marker members a save creates.
+
+    Drops every document under ``uns/annzarro/panel_sets`` and anything inside a staging name (``.az-new-*``,
+    ``.az-old-*``: a save in progress). If what is then left under ``uns/annzarro`` is only the group and its two
+    markers (``schema``, ``schema_version``), those go too. Attribution fields keep ``uns/annzarro`` as it is."""
+    kept: Dict[str, Any] = {}
+    nodes = {key: _node_of(key, h5ad) for key in metadata}
+    for key, node in nodes.items():
+        if node[:3] == _PANEL_SETS or any(p.startswith((".az-new-", ".az-old-")) for p in node):
+            continue
+        kept[key] = metadata[key]
+    ours = {node for key, node in nodes.items() if key in kept and node[:2] == ("uns", "annzarro")}
+    if ours and ours <= _MARKERS:
+        kept = {key: doc for key, doc in kept.items() if nodes[key] not in _MARKERS}
+    return kept
+
+
 def _top(key: str) -> str:
     return key.split("/", 1)[0] if "/" in key else ""
 
@@ -324,6 +363,7 @@ def metadata_part(dataset_path: str) -> Dict[str, Any]:
             metadata = _zarr_local_metadata(dataset_path)
     if metadata is None:
         return {"meta": None, "groups": {}, "fields": {}}
+    metadata = _prune_panel_sets(metadata, h5ad)
     by_group: Dict[str, Dict[str, Any]] = {}
     for key, doc in metadata.items():
         by_group.setdefault(_top(key) or "/", {})[key] = doc
@@ -532,6 +572,28 @@ def get(reader, dataset_path: str, wait: float = 0.0) -> Dict[str, Any]:
     partial = {"v": FINGERPRINT_VERSION}
     partial.update(metadata_part(dataset_path))
     return {"status": "pending", "fingerprint": partial}
+
+
+def carry_over(dataset_path: str, before: Optional[Dict[str, Any]]) -> bool:
+    """After a save into the store, keep the data tier of ``before`` (the fingerprint known before the write, or None) under
+    the store's new cache key with a fresh metadata tier: the write did not touch the cells or genes, and the key
+    (the stat signature) moved. True when something was stored. Never raises: a fingerprint that is not carried is
+    simply computed again."""
+    try:
+        if not before or "cells" not in before or is_remote_path(dataset_path):
+            return False
+        key = _cache_key(dataset_path)
+        if key is None:
+            return False
+        fp = {k: before[k] for k in ("n_obs", "n_var", "cells", "genes", "data") if k in before}
+        fp = {"v": FINGERPRINT_VERSION, **fp, **metadata_part(dataset_path)}
+        with _lock:
+            _memory[dataset_path] = (key, fp)
+        _persist(dataset_path, key, fp)
+        return True
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("Fingerprint of %s not carried over: %s", dataset_path, exc)
+        return False
 
 
 def forget() -> None:

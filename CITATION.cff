@@ -3,8 +3,8 @@ message: "If you use AnnZarro, please cite the preprint below. To cite the softw
 type: software
 title: AnnZarro
 abstract: >-
-  A read-only browser viewer for AnnData in zarr (or h5ad) built around the matrices other
-  viewers leave out: cell x cell kernels and distances (obsp) and gene x gene similarities
+  A read-only browser viewer for AnnData in zarr (or h5ad), except, if enabled, for storing
+  panel sets in a dataset, built around the matrices other viewers leave out: cell x cell kernels and distances (obsp) and gene x gene similarities
   (varp), explored one focused cell or gene at a time and linked to the cell x gene layers.
 authors:
   - family-names: Otto
