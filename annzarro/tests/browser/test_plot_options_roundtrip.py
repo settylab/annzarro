@@ -120,8 +120,8 @@ def _tab(browser, scheme):
     return ctx, page, errors
 
 
-def _view_url(root, layout):
-    return f"{root}/?dataset_path={urllib.parse.quote(STORE, safe='/')}#view=" + _encode(layout)
+def _view_url(root, layout, store=STORE):
+    return f"{root}/?dataset_path={urllib.parse.quote(store, safe='/')}#view=" + _encode(layout)
 
 
 def _encode(layout):
@@ -155,12 +155,12 @@ def _goto(page, url):
             page.wait_for_timeout(1500)
 
 
-def _open_cfgs(page, root, cfgs):
+def _open_cfgs(page, root, cfgs, store=STORE):
     """Open the panels; the other of the two plots is there with its defaults so the split has two sides."""
     cfgs = dict(cfgs)
     for pid, other in ((A, _base({"panel": "a"})), (B, _base({"panel": "b"}))):
         cfgs.setdefault(pid, other)
-    _goto(page, _view_url(root, _layout(cfgs)))
+    _goto(page, _view_url(root, _layout(cfgs), store))
     for pid in cfgs:
         page.wait_for_function(DRAWN, arg=pid, timeout=60000)
     page.wait_for_timeout(1200)
@@ -279,17 +279,46 @@ def test_first_draw_equals_the_live_change(server, browser, case, scheme):
         ctx.close()
 
 
+# the options that leave out cells need cells to leave out: Hide NaN needs NaN in the coloured column, which the committed fixture has none of
+NEEDS_NAN = {"hideNaN"}
+NAN_ROWS = list(range(0, 200, 10))
+
+
+@pytest.fixture(scope="module")
+def nan_server(tmp_path_factory):
+    """A server on a copy of the fixture whose total_counts is NaN in every tenth cell."""
+    import shutil
+    import numpy as np
+    import zarr
+    from annzarro.tests.browser import test_memory_guard as G
+    data = tmp_path_factory.mktemp("nandata")
+    store = str(data / "fixture_small.zarr")
+    shutil.copytree(G.STORE, store)
+    counts = zarr.open(store, mode="r+")["obs"]["total_counts"]
+    values = counts[:]
+    values[NAN_ROWS] = np.nan
+    counts[:] = values
+    mp = pytest.MonkeyPatch()
+    mp.setattr(G, "DATA_DIR", str(data))
+    root, proc = G._serve(tmp_path_factory)
+    mp.undo()
+    yield root, store
+    proc.terminate()
+    proc.wait(10)
+
+
 @pytest.mark.parametrize("case", REDRAWN, ids=lambda c: c.get("name", c["key"]))
-def test_an_option_that_redraws_the_data_changes_the_first_draw(server, browser, case):
+def test_an_option_that_redraws_the_data_changes_the_first_draw(request, server, browser, case):
     ctx, page, errors = _tab(browser, "light")
     try:
         pid = _base(case)["id"]
-        _open_cfgs(page, server, {pid: _case_cfg(case)})
+        root, store = request.getfixturevalue("nan_server") if case["key"] in NEEDS_NAN else (server, STORE)
+        _open_cfgs(page, root, {pid: _case_cfg(case)}, store)
         drawn = page.evaluate(LOOK, pid)
         page.goto("about:blank")
         base = _base(case)
         base.update(case.get("extra") or {})
-        _open_cfgs(page, server, {pid: base})
+        _open_cfgs(page, root, {pid: base}, store)
         assert _diff(page.evaluate(LOOK, pid), drawn) != [], f"{case['key']} does nothing on the first draw"
         assert not errors, errors
     finally:
