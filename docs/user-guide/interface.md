@@ -65,7 +65,7 @@ same line. Say this version in a bug report. The desktop app shows its own, bund
 same way.
 
 **About AnnZarro.** Click the app name at the top left (or focus it and press Enter) to open a
-small dialog with the version, links to the documentation, the repository and the changelog, how
+small dialog with the AnnZarro logo, the version, links to the documentation, the repository and the changelog, how
 to cite AnnZarro (the paper and the software's DOI), who develops it (the Setty Lab at Fred
 Hutch Cancer Center, with the Fred Hutch logo in the desktop app), and the funding statement. Escape or the close button closes it and puts focus back on the name.
 

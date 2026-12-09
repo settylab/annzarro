@@ -333,7 +333,7 @@ if __name__ == "__main__":
     import argparse
     
     parser = argparse.ArgumentParser(description="Generate icons for AnnZarro")
-    parser.add_argument("source", help="Path to source icon (high-resolution PNG)")
+    parser.add_argument("source", help="Path to source icon (high-resolution PNG; icon-<size>.png and icon-opaque-<size>.png beside it give the exact sizes)")
     parser.add_argument("--desktop", action="store_true", help="Generate desktop application icons")
     parser.add_argument("--web", action="store_true", help="Generate web server favicons")
     parser.add_argument("--all", action="store_true", help="Generate all icons")
