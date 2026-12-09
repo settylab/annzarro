@@ -5203,3 +5203,16 @@ button.session-card-preview:focus-visible { outline: 2px solid var(--az-focus-bo
     letter-spacing: 0.04em;
     color: var(--az-muted);
 }
+
+/* From a file or a link: the two buttons of the fourth place, and the drop area opening in place under them */
+.place-file-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    padding: 0 8px;
+}
+
+#place-file .upload-container {
+    border-top: 0;
+    padding: 12px 8px 0;
+}

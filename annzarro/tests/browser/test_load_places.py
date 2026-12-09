@@ -166,7 +166,7 @@ def test_the_places_in_order_with_their_words_on_a_server_without_login(plain, b
     page = _page(browser)
     try:
         _open(page, root, store)
-        assert page.evaluate("() => [...document.querySelectorAll('#load-places > section')].map(s => s.dataset.place)") == ["dataset", "server", "browser"]
+        assert page.evaluate("() => [...document.querySelectorAll('#load-places > section')].map(s => s.dataset.place)") == ["dataset", "server", "browser", "file"]
         assert _header(page, "dataset") == {"name": "In this dataset", "count": "(2)", "audience": "Everyone who opens this dataset"}
         assert "atlas.zarr" in page.locator("#place-dataset .place-title").text_content()
         assert _header(page, "server") == {"name": "On this server", "count": "(2)", "audience": "Anyone who can open this site"}

@@ -76,6 +76,11 @@ export function createPlaces({ root, texts, state, none, bar = null }) {
     }
 
     function refresh() {
+        const file = root.querySelector('[data-place="file"]');
+        if (file) {      // the fourth place has no cards: its words only
+            file.querySelector('.place-name').textContent = texts().file.heading;
+            file.querySelector('.place-audience').textContent = texts().file.audience;
+        }
         let total = 0, shown = 0;
         for (const place of PLACES) {
             if (sections[place].hidden && place !== 'browser') continue;

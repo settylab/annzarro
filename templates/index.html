@@ -398,6 +398,35 @@
                                 <div class="session-grid" id="last-session-grid"></div>
                                 <div class="place-empty small text-muted" hidden></div>
                             </section>
+                            <!-- a file or a pasted link: opens here, nothing is stored until it is saved (not searched) -->
+                            <section class="place-section" id="place-file" data-place="file" aria-labelledby="place-file-title">
+                                <div class="place-header">
+                                    <h6 class="place-title" id="place-file-title"><i class="fas fa-file-arrow-up" aria-hidden="true"></i>
+                                        <span class="place-name">From a file or a link</span></h6>
+                                    <span class="place-audience"></span>
+                                </div>
+                                <div class="place-file-actions">
+                                    <button type="button" id="toggle-upload-btn" class="btn btn-outline-secondary btn-sm" aria-expanded="false" aria-controls="file-upload-section">
+                                        <i class="fas fa-file-upload me-1"></i> Upload file
+                                    </button>
+                                    <button type="button" id="paste-link-btn" class="btn btn-outline-secondary btn-sm"
+                                            title="Paste a link or a panel set's text">
+                                        <i class="fas fa-paste me-1"></i> Paste link
+                                    </button>
+                                </div>
+                                <div id="file-upload-section" style="display: none;">
+                    <div class="upload-container">
+                        <div class="file-drop-area">
+                            <span class="file-message">Drag & drop a panel set file here or</span>
+                            <label for="session-file-upload" class="browse-btn">Browse files</label>
+                            <input type="file" id="session-file-upload" class="file-input" accept=".json">
+                            <span id="file-name-display" class="file-name"></span>
+                        </div>
+                        <!-- the chosen file, with the same Load buttons as a saved set (main.js _showUploadCard) -->
+                        <div id="upload-card" class="upload-card" hidden></div>
+                    </div>
+                </div>
+                            </section>
                         </div>
                     </div>
                     <div id="save-session-container" style="display: none;">
@@ -422,28 +451,7 @@
                         </div>
                     </div>
                 </div>
-                <div id="file-upload-section" style="display: none;">
-                    <div class="upload-container">
-                        <div class="file-drop-area">
-                            <span class="file-message">Drag & drop a panel set file here or</span>
-                            <label for="session-file-upload" class="browse-btn">Browse files</label>
-                            <input type="file" id="session-file-upload" class="file-input" accept=".json">
-                            <span id="file-name-display" class="file-name"></span>
-                        </div>
-                        <!-- the chosen file, with the same Load buttons as a saved set (main.js _showUploadCard) -->
-                        <div id="upload-card" class="upload-card" hidden></div>
-                    </div>
-                </div>
                 <div class="modal-footer" id="session-modal-footer">
-                    <div class="modal-footer-left" style="margin-right: auto;">
-                        <button type="button" id="toggle-upload-btn" class="btn btn-outline-secondary" style="display: none;">
-                            <i class="fas fa-file-upload me-1"></i> Upload file
-                        </button>
-                        <button type="button" id="paste-link-btn" class="btn btn-outline-secondary" style="display: none;"
-                                title="Paste a link or a panel set's text">
-                            <i class="fas fa-paste me-1"></i> Paste link
-                        </button>
-                    </div>
                     <button type="button" id="btn-download-session" class="btn btn-outline-secondary" style="display: none;"
                             title="Download this panel set as a file, without saving it on the server">
                         <i class="fas fa-download me-1"></i> Download

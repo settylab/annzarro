@@ -98,7 +98,7 @@ import { dialogNote, askInCard } from './ui/card-dialog.js';
 import { showDatasetSets, setDatasetSetApplier } from './dataset-sets-section.js';
 import { createPlaces } from './load-places.js';
 import { setPlaceFacts, getPlaceFacts, currentPlaceTexts, currentCardTexts } from './utils/place-facts.js';
-import { YOURS } from './utils/set-places.js';
+import { YOURS, savedNoticeFor } from './utils/set-places.js';
 import { createSaveInDataset } from './save-in-dataset.js';
 import { offerWanted, prepareOffer, OFFER_DIALOG, OFFER_OPENED } from './dataset-offer.js';
 import { createWriteFlagUi } from './write-flag-ui.js';
@@ -3455,8 +3455,6 @@ const App = (function() {
         document.getElementById('save-session-container').style.display = 'block';
         document.getElementById('session-list-container').style.display = 'none';
         document.getElementById('file-upload-section').style.display = 'none';
-        document.getElementById('toggle-upload-btn').style.display = 'none';
-        document.getElementById('paste-link-btn').style.display = 'none';
         document.getElementById('btn-confirm-session').textContent = 'Save';
         document.getElementById('btn-confirm-session').style.display = '';
         document.getElementById('btn-download-session').style.display = '';
@@ -3547,8 +3545,6 @@ const App = (function() {
         document.getElementById('save-session-container').style.display = 'none';
         document.getElementById('session-list-container').style.display = '';
         document.getElementById('file-upload-section').style.display = 'none';
-        document.getElementById('toggle-upload-btn').style.display = 'block';
-        document.getElementById('paste-link-btn').style.display = 'block';
         // every card has its own buttons: the footer's Load is not needed
         document.getElementById('btn-confirm-session').style.display = 'none';
         document.getElementById('btn-download-session').style.display = 'none';
@@ -3667,19 +3663,16 @@ const App = (function() {
             }
         }
         
-        // Set up toggle button to switch between list and upload views
+        // Upload file opens the drop area in its own place (From a file or a link); the list above it stays
         const toggleUploadBtn = document.getElementById('toggle-upload-btn');
         toggleUploadBtn.onclick = function() {
-            if (document.getElementById('file-upload-section').style.display === 'none') {
-                // Switch to upload view
-                document.getElementById('file-upload-section').style.display = 'block';
-                document.getElementById('session-list-container').style.display = 'none';
-                toggleUploadBtn.innerHTML = '<i class="fas fa-list me-1"></i> Show saved sessions';
+            const section = document.getElementById('file-upload-section');
+            const open = section.style.display === 'none';
+            section.style.display = open ? 'block' : 'none';
+            toggleUploadBtn.setAttribute('aria-expanded', String(open));
+            if (open) {
+                section.scrollIntoView({ block: 'nearest' });
             } else {
-                // Switch to list view
-                document.getElementById('file-upload-section').style.display = 'none';
-                document.getElementById('session-list-container').style.display = '';
-                toggleUploadBtn.innerHTML = '<i class="fas fa-file-upload me-1"></i> Upload file';
                 // Reset upload mode
                 document.getElementById('session-modal').dataset.uploadMode = 'false';
                 _resetUploadCard();
@@ -4105,8 +4098,24 @@ const App = (function() {
         dataset.append(label, badge.el, styleBadge.el);
         host.appendChild(dataset);
         const actions = createLoadActions({
+            kind: 'upload',
             getCurrent: SessionManager.getCurrentDatasetInfo,
             pageReady: () => (SessionManager.isReady() ? null : SessionManager.whenReady()),
+            // slot 4: keep it on the server (the import), so it is listed with the saved sets
+            save: async () => {
+                actions.setBusy(true);
+                _dialogNote(host, '');
+                try {
+                    const imported = await SessionManager.importSession(file);
+                    if (imported.status !== 'success') { _dialogNote(host, failureLine(imported, 'Saving this file')); return; }
+                    _showNotification('Panel set saved', savedNoticeFor('server', imported.name, currentPlaceTexts()), 'success');
+                    await _loadSessionList();
+                } catch (error) {
+                    _dialogNote(host, `Saving this file failed: ${error.message}`);
+                } finally {
+                    actions.setBusy(false);
+                }
+            },
             onLoad: async (mode) => {
                 actions.setBusy(true);
                 _dialogNote(host, '');
@@ -4125,6 +4134,10 @@ const App = (function() {
             }
         });
         host.appendChild(actions.el);
+        const stored = document.createElement('div');
+        stored.className = 'upload-card-note small text-muted mt-2';
+        stored.textContent = currentCardTexts().notStored;      // nothing is stored until Save (or the first Load)
+        host.appendChild(stored);
         actions.update(st);
         badge.update(st);
         styleBadge.update(st);
