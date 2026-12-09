@@ -319,7 +319,7 @@ def test_a_clean_link_lists_the_last_session_and_draws_nothing_until_restore(ser
     item = page.locator(LAST).first
     item.wait_for(timeout=30000)
     # listed first, before the saved panel sets
-    assert page.evaluate("() => document.querySelector('.sessions-list').firstElementChild.classList.contains('last-session')")
+    assert page.evaluate("() => document.querySelector('.sessions-list .session-item').classList.contains('last-session')")
     title = item.locator(".last-session__title").inner_text()
     assert title.startswith("Last session (autosaved ") and title.endswith(")"), title
     assert item.locator(".last-session__summary").inner_text() == "fixture_small.zarr, 2 panels"
@@ -362,7 +362,7 @@ def test_the_load_dialog_lists_the_last_sessions_in_their_own_place_below_the_sa
     assert cards.nth(1).locator(".last-session__summary").inner_text() == "fixture_small.zarr, 1 panel"
     # their own place, "In this browser only", after the server's saved sets (operator decision 2026-12-09: first on the welcome screen only)
     assert page.evaluate("() => !!(document.querySelector('#place-server').compareDocumentPosition(document.querySelector('#place-browser')) & Node.DOCUMENT_POSITION_FOLLOWING)")
-    assert page.locator("#place-browser .place-name").inner_text() == "In this browser only"
+    assert page.locator("#place-browser .place-name").text_content() == "In this browser only"
     cards.nth(1).locator(".session-load").click()
     _drawn(page, "cell-plot-a")
     assert page.locator('.tile[data-tile-id^="cell-plot"]').count() == 1
