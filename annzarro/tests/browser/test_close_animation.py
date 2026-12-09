@@ -103,7 +103,11 @@ SEEK = """async ([ids, vt]) => {
     if (vt) { const cs = getComputedStyle(document.documentElement, '::view-transition-group(az-' + id + ')');
       if (cs.width && cs.width.endsWith('px')) { const m = new DOMMatrix(cs.transform); f[id] = [m.m41, m.m42, parseFloat(cs.width), parseFloat(cs.height)]; } }
     else { const t = document.querySelector(`.tile[data-tile-id='${id}']`); if (t) { const r = t.getBoundingClientRect(); f[id] = [r.left, r.top, r.width, r.height]; } } } return f; };
-  const mine = () => document.getAnimations().filter(a => vt ? (a.effect && a.effect.pseudoElement) : a.transitionProperty);
+  // the fallback's own motion: transitions of the panels' boxes (a tile, its pane or its row), not the close button's hover colours,
+  // which start in the same frame as the change and would be taken for the motion before the panels' transitions exist
+  const BOX = ['max-width', 'max-height', 'height', 'transform'];
+  const mine = () => document.getAnimations().filter(a => vt ? (a.effect && a.effect.pseudoElement)
+    : BOX.includes(a.transitionProperty) && a.effect.target && a.effect.target.closest && a.effect.target.closest('.tile-container'));
   const t0 = performance.now();
   while (!mine().length) { if (performance.now() - t0 > 5000) throw new Error('no animation started'); await new Promise(r => requestAnimationFrame(r)); }
   const anims = mine();
