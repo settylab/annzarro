@@ -137,6 +137,11 @@ def _no_toasts(page):
     return page.locator(TOAST).count() == 0
 
 
+def _no_toasts_but_the_save(page):
+    """A save says where the set went and who sees it (a notice); nothing else is toasted."""
+    return page.locator(TOAST).filter(has_not_text="Panel set saved").count() == 0
+
+
 def _save_dialog(page, name):
     page.click("#btn-save-session")
     page.wait_for_selector("#session-name", state="visible")
@@ -191,10 +196,10 @@ def test_overwriting_is_asked_on_the_save_button_and_deleting_in_the_card(served
             page.click("#btn-confirm-session")
             page.wait_for_function("() => document.getElementById('btn-confirm-session').textContent === 'Overwrite'")
             assert "already exists" in page.inner_text("#session-save-note")
-            assert page.is_visible("#session-modal") and _no_toasts(page)
+            assert page.is_visible("#session-modal") and _no_toasts_but_the_save(page)
             # another name disarms it
             page.fill("#session-name", "mine2")
-            assert page.inner_text("#btn-confirm-session") == "Save"
+            assert page.inner_text("#btn-confirm-session") == "Save on this server"
             page.fill("#session-name", "mine")
             page.click("#btn-confirm-session")
             page.wait_for_function("() => document.getElementById('btn-confirm-session').textContent === 'Overwrite'")
@@ -211,7 +216,7 @@ def test_overwriting_is_asked_on_the_save_button_and_deleting_in_the_card(served
             card.locator(".session-delete").click()
             card.locator(".session-card-ask").get_by_text("Delete", exact=True).click()
             card.wait_for(state="detached", timeout=10000)
-            assert _no_toasts(page)
+            assert _no_toasts_but_the_save(page)        # deleting says nothing more
         finally:
             browser.close()
 

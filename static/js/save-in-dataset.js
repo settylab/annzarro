@@ -1,43 +1,53 @@
 /**
- * "Save in dataset" in the Save Panel Set dialog (design 4.2): saves the view as a panel set stored inside the open dataset.
+ * "In this dataset" in the Save Panel Set dialog (design 4.2 and design-091-panel-set-places.md section 4): saves the view as
+ * a panel set stored inside the open dataset.
  *
- * The button is hidden where saving is off (policy) and where no dataset is open; where it cannot work it is disabled with
- * the reason as its tooltip. A second row of chips, "In this dataset:", lists the dataset's own sets; a click fills the name
- * and aims the dialog at the dataset. The file's lock is asked BEFORE the save (`write-check`): when the dialog opens, when
- * the dataset becomes the target, and when the window regains focus (the user closed the other program and came back).
- * Pressing the button writes nothing: it asks once, in the dialog, with the overwrite, the write warning, the default
- * question and, where locking cannot be detected, the confirmation, all in one step. Nothing is held between dialogs.
+ * It is one of the three destinations of the "Save to" group (save-destination.js): not there with no dataset open, there but
+ * disabled with the reason where it cannot work (saving into datasets off, a read-only file, a style alone). A row of chips,
+ * "In this dataset:", lists the dataset's own sets while the dataset is chosen; a click fills the name. The file's lock is
+ * asked BEFORE the save (`write-check`): when the dataset is chosen, and when the window regains focus (the user closed the
+ * other program and came back). The primary button, named "Save in dataset" while the dataset is chosen, writes nothing when
+ * pressed: it asks once, in the dialog, with the overwrite, the write warning, the default question and, where locking cannot
+ * be detected, the confirmation, all in one step. Nothing is held between dialogs.
  */
 import { DataManager } from './data-manager.js';
 import { PanelManager } from './panel-manager.js';
 import { storeName } from './utils/view-store.js';
-import { createDatasetSetsClient, describeSave, savedNotice, lockLine, STYLE_ONLY_NOTE } from './utils/dataset-sets.js';
+import { createDatasetSetsClient, describeSave, savedNotice, lockLine } from './utils/dataset-sets.js';
+import { datasetRowReason } from './utils/set-places.js';
 import { announceDatasetSetsChanged } from './dataset-sets-section.js';
 import { isDesktop } from './write-flag-ui.js';
 
 const el = (id) => document.getElementById(id);
 
 /**
- * @param {{sessionManager: Object, notify: function, hideDialog: function, client?: Object}} env
- * @returns {{open: function(): Promise<void>, close: function(): void}}
+ * @param {{sessionManager: Object, notify: function, hideDialog: function, destination: Object, client?: Object}} env
+ *   destination: the "Save to" group (save-destination.js)
+ * @returns {{open: function(): Promise<void>, close: function(): void, ask: function(): Promise<void>}}
  */
-export function createSaveInDataset({ sessionManager, notify, hideDialog, writeFlag = null, client = createDatasetSetsClient() }) {
-    let state = null;               // {path, label, list, check, aimed, off}
+export function createSaveInDataset({ sessionManager, notify, hideDialog, destination, writeFlag = null, client = createDatasetSetsClient() }) {
+    let state = null;               // {path, label, list, check}; null where the dataset cannot be saved into
     let onFocus = null;
     let turn = 0;
 
-    const button = () => el('btn-save-in-dataset');
+    const primary = () => el('btn-confirm-session');
     const nameBox = () => el('session-name');
+    const chosen = () => destination.current() === 'dataset';
 
+    /** Why the dataset cannot be written to now (the list's refusal, else the lock check's), or null. */
+    function refusalNow() {
+        if (!state) return null;
+        return !state.list.can_write ? state.list.refusal : (state.check && !state.check.can_write ? state.check.refusal : null);
+    }
+
+    /** The row, the lock line and the primary button follow the file's state. */
     function setButton() {
-        const b = button();
-        if (!state || state.off) { b.hidden = true; return; }
-        const refusal = !state.list.can_write ? state.list.refusal
-            : (state.check && !state.check.can_write ? state.check.refusal : null);
-        b.hidden = false;
-        b.disabled = !!refusal;
-        b.title = refusal ? refusal.message : 'Save this panel set inside the dataset (uns/annzarro)';
-        b.classList.toggle('dataset-aimed', !!state.aimed && !refusal);
+        const refusal = refusalNow();
+        const b = primary();
+        if (chosen()) {
+            b.disabled = !!refusal;
+            b.title = refusal ? refusal.message : '';
+        }
         drawLock();
     }
 
@@ -45,7 +55,7 @@ export function createSaveInDataset({ sessionManager, notify, hideDialog, writeF
         const line = el('session-lock-line');
         const lock = lockLine(state && state.check);
         line.replaceChildren();
-        line.hidden = !(lock.text || lock.holders);
+        line.hidden = !chosen() || !(lock.text || lock.holders);
         if (line.hidden) return;
         line.className = 'small mt-2 text-warning-emphasis';
         const text = document.createElement('span');
@@ -74,7 +84,7 @@ export function createSaveInDataset({ sessionManager, notify, hideDialog, writeF
     }
 
     async function refreshCheck() {
-        if (!state || state.off) return null;
+        if (!state) return null;
         const mine = ++turn;
         const reply = await client.writeCheck(state.path);
         if (!state || mine !== turn) return null;
@@ -97,9 +107,6 @@ export function createSaveInDataset({ sessionManager, notify, hideDialog, writeF
                 nameBox().value = item.name || item.key;
                 chips.querySelectorAll('.highlighted').forEach(c => c.classList.remove('highlighted'));
                 chip.classList.add('highlighted');
-                state.aimed = true;
-                setButton();
-                refreshCheck();
             });
             chips.appendChild(chip);
         }
@@ -117,13 +124,11 @@ export function createSaveInDataset({ sessionManager, notify, hideDialog, writeF
     /** The question, in the dialog; nothing is written until its button is pressed. */
     async function ask() {
         say('');
-        if (!state || state.off || button().disabled) return;
-        state.aimed = true;
+        if (!state || primary().disabled) return;
         const name = nameBox().value.trim();
-        if (!PanelManager.getAllPanels().length) { say(STYLE_ONLY_NOTE); return; }
         if (!name) { say('Enter a panel set name'); return; }
         const check = await refreshCheck();
-        if (button().disabled) { say(check && check.refusal ? check.refusal.message : ''); return; }
+        if (primary().disabled) { say(check && check.refusal ? check.refusal.message : ''); return; }
         const confirm = check && check.confirm ? check.confirm.message : null;
         renderAsk(name, { confirm, tick: null });
     }
@@ -204,10 +209,12 @@ export function createSaveInDataset({ sessionManager, notify, hideDialog, writeF
         turn++;
         state = null;
         if (onFocus) { window.removeEventListener('focus', onFocus); onFocus = null; }
-        button().hidden = true;
         el('dataset-existing-sessions').hidden = true;
         el('session-lock-line').hidden = true;
         el('dataset-save-ask').hidden = true;
+        primary().disabled = false;
+        primary().title = '';
+        destination.setDatasetRow({ visible: false });
     }
 
     async function open() {
@@ -217,20 +224,33 @@ export function createSaveInDataset({ sessionManager, notify, hideDialog, writeF
         const mine = turn;
         const reply = await client.list(path);
         if (mine !== turn) return;
-        if (!reply.ok || !reply.body || (reply.body.refusal && reply.body.refusal.reason === 'policy_off')) return;
-        state = { path, label: storeName(path) || path, list: reply.body, check: null, aimed: false, off: false };
-        button().onclick = ask;
-        nameBox().addEventListener('input', () => { if (state) { state.aimed = false; setButton(); } }, { once: true });
+        if (!reply.ok || !reply.body) return;
+        const refusal = reply.body.refusal;
+        // a style alone (no panel to store) is not tied to a dataset: the row says so
+        const noPanels = !PanelManager.getAllPanels().length;
+        const reason = noPanels ? 'style_only' : (refusal ? refusal.reason : null);
+        const why = datasetRowReason(reason, refusal ? refusal.message : '');
+        if (why) { destination.setDatasetRow({ visible: true, disabled: true, reason: why }); return; }
+        state = { path, label: storeName(path) || path, list: reply.body, check: null };
+        destination.setDatasetRow({ visible: true, disabled: false });
         drawChips();
         setButton();
-        onFocus = () => { if (state) refreshCheck(); };
+        onFocus = () => { if (state && chosen()) refreshCheck(); };
         window.addEventListener('focus', onFocus);
         el('session-modal').addEventListener('hidden.bs.modal', close, { once: true });
-        await refreshCheck();
+        if (chosen()) await refreshCheck();
     }
+
+    // choosing the dataset asks for the file's lock; choosing anything else puts the primary button back
+    destination.onChange(() => {
+        if (!state) return;
+        primary().disabled = false;
+        primary().title = '';
+        if (chosen()) refreshCheck(); else { say(''); setButton(); }
+    });
 
     /** The mark of `path` was cleared or put back: ask the file's lock again. */
     function recheck(path) { if (state && state.path === path) refreshCheck(); }
 
-    return { open, close, recheck };
+    return { open, close, recheck, ask };
 }

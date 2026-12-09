@@ -65,7 +65,7 @@ import { probeStore, prewarmStore, appVersion, knownStore } from './utils/store-
 import { RECENT_LIMIT, basename } from './utils/dataset-picker.js';
 import { DatasetState, documentTitle, isUserSource } from './utils/dataset-state.js';
 import { loadRecents, recordRecent, userKey, lookupPaths, recentEntries } from './utils/dataset-recents.js';
-import { convenienceStorage } from './utils/convenience-storage.js';
+import { convenienceStorage, persistentConvenience } from './utils/convenience-storage.js';
 import { formatLabel } from './utils/dataset-browser-model.js';
 import { createDatasetBrowser } from './utils/dataset-browser.js';
 import { createListingCache } from './utils/dataset-listing-cache.js';
@@ -97,6 +97,10 @@ import { refusedNameText, overwriteTargets, savedSetNamed } from './utils/panel-
 import { panelIconStrip } from './ui/panel-entry.js';
 import { dialogNote, askInCard } from './ui/card-dialog.js';
 import { showDatasetSets, setDatasetSetApplier } from './dataset-sets-section.js';
+import { createPlaces } from './load-places.js';
+import { createSaveDestination } from './save-destination.js';
+import { setPlaceFacts, getPlaceFacts, currentPlaceTexts, currentCardTexts } from './utils/place-facts.js';
+import { YOURS, savedNoticeFor } from './utils/set-places.js';
 import { createSaveInDataset } from './save-in-dataset.js';
 import { offerWanted, prepareOffer, OFFER_DIALOG, OFFER_OPENED } from './dataset-offer.js';
 import { createWriteFlagUi } from './write-flag-ui.js';
@@ -243,6 +247,7 @@ const App = (function() {
             // A page that ended while it drew a session (out of memory, most
             // likely) left a marker: that session is not drawn by itself again
             SessionManager.initLastSessions();
+            _refreshPlaceFacts().catch(() => {});      // the words of the panel set lists: this server or this computer, who sees what
             const autosave = SessionManager.getAutosaveSession();
             let deepLink = earlyLink;
             // nothing is opened by itself after a session that did not finish: the welcome screen offers it
@@ -838,8 +843,6 @@ const App = (function() {
     /** A pasted panel set: the Load Panel Set dialog in its upload view, with the set's own card (as for an uploaded file). @private */
     async function _showPastedPanelSet(text) {
         await _showLoadSessionModal();
-        const section = document.getElementById('file-upload-section');
-        if (section.style.display === 'none') document.getElementById('toggle-upload-btn').click();
         document.getElementById('session-modal').dataset.uploadMode = 'true';
         const name = 'Pasted panel set.json';
         const display = document.getElementById('file-name-display');
@@ -2623,8 +2626,6 @@ const App = (function() {
         const confirmSessionBtn = document.getElementById('btn-confirm-session');
         if (confirmSessionBtn) {
             confirmSessionBtn.addEventListener('click', _handleSessionModalConfirm);
-            const downloadSessionBtn = document.getElementById('btn-download-session');
-            if (downloadSessionBtn) downloadSessionBtn.addEventListener('click', _handleSessionDownload);
         }
     }
     
@@ -3452,12 +3453,7 @@ const App = (function() {
         document.getElementById('session-modal-title').textContent = 'Save Panel Set';
         document.getElementById('save-session-container').style.display = 'block';
         document.getElementById('session-list-container').style.display = 'none';
-        document.getElementById('file-upload-section').style.display = 'none';
-        document.getElementById('toggle-upload-btn').style.display = 'none';
-        document.getElementById('paste-link-btn').style.display = 'none';
-        document.getElementById('btn-confirm-session').textContent = 'Save';
         document.getElementById('btn-confirm-session').style.display = '';
-        document.getElementById('btn-download-session').style.display = '';
         document.getElementById('session-cancel-btn').textContent = 'Cancel';
         _setLoadHelp(false);
         
@@ -3526,6 +3522,12 @@ const App = (function() {
         sessionNameInput.addEventListener('input', updateSuggestionsHandler);
         
         // Show modal and focus input field when it's fully visible
+        // the choice of where it goes starts on the server place; the dataset row comes from what the dataset allows
+        await _refreshPlaceFacts();
+        _saveDest.open({ datasetLabel: getPlaceFacts().datasetLabel, autosaveOn: !!(Config.AUTOSAVE.ENABLED && Config.AUTOSAVE.SHOW_IN_LIST) });
+        sessionNameInput.onkeydown = (e) => {      // Enter presses the primary button
+            if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); document.getElementById('btn-confirm-session').click(); }
+        };
         _sessionModal.show();
         _saveInDataset.open().catch(error => console.error('Save in dataset:', error));
         
@@ -3543,13 +3545,9 @@ const App = (function() {
         // Set up modal for load mode
         document.getElementById('session-modal-title').textContent = 'Load Panel Set';
         document.getElementById('save-session-container').style.display = 'none';
-        document.getElementById('session-list-container').style.display = 'block';
-        document.getElementById('file-upload-section').style.display = 'none';
-        document.getElementById('toggle-upload-btn').style.display = 'block';
-        document.getElementById('paste-link-btn').style.display = 'block';
+        document.getElementById('session-list-container').style.display = '';
         // every card has its own buttons: the footer's Load is not needed
         document.getElementById('btn-confirm-session').style.display = 'none';
-        document.getElementById('btn-download-session').style.display = 'none';
         document.getElementById('session-cancel-btn').textContent = 'Close';
         _setLoadHelp(true);
         _saveInDataset.close();
@@ -3563,102 +3561,40 @@ const App = (function() {
         // Clear previous selection
         document.querySelector('.session-card.selected')?.classList.remove('selected');
         
-        // Setup session search
+        // Setup session search: one box filters the cards of every place (load-places.js)
         const searchInput = document.getElementById('session-search');
         const searchClearBtn = document.getElementById('session-search-clear');
-        
-        // Clear previous search
+        await _refreshPlaceFacts();
         searchInput.value = '';
         searchClearBtn.style.display = 'none';
-        
-        // Remove existing event listeners to prevent duplicates
-        searchInput.removeEventListener('input', handleSessionSearch);
-        searchClearBtn.removeEventListener('click', clearSessionSearch);
-        
-        // Search functionality
-        function handleSessionSearch() {
-            const searchTerm = this.value.toLowerCase().trim();
-            
-            // Show/hide clear button
-            searchClearBtn.style.display = searchTerm ? 'block' : 'none';
-            
-            // Filter session cards
-            const cards = document.querySelectorAll('.session-card');
-            let visibleCount = 0;
-            
-            cards.forEach(card => {
-                // a last session is found by its label and dataset
-                const sessionName = (card.classList.contains('last-session')
-                    ? card.querySelector('.last-session__title').textContent : card.dataset.sessionName).toLowerCase();
-                const subtitle = card.querySelector('.session-card-subtitle, .last-session__summary');
-                const datasetName = (subtitle ? subtitle.textContent : '').toLowerCase();
-                const isMatch = sessionName.includes(searchTerm) || datasetName.includes(searchTerm);
-                
-                card.style.display = isMatch ? 'block' : 'none';
-                if (isMatch) visibleCount++;
-            });
-            
-            // Show no results message if needed
-            const noResultsMsg = document.querySelector('.no-search-results');
-            if (visibleCount === 0 && searchTerm) {
-                if (!noResultsMsg) {
-                    const msg = document.createElement('div');
-                    msg.className = 'no-search-results no-sessions-message';
-                    msg.innerHTML = `No sessions found matching "<strong>${escapeHtml(searchTerm)}</strong>"`;
-                    document.getElementById('session-grid').appendChild(msg);
-                }
-            } else {
-                document.querySelector('.no-search-results')?.remove();
-            }
-        }
-        
-        // Clear search functionality
-        function clearSessionSearch() {
+        _places().search('');
+        _places().resetScroll();
+
+        // Replace the listeners of an earlier opening
+        searchInput.oninput = function() {
+            searchClearBtn.style.display = this.value.trim() ? 'block' : 'none';
+            _places().search(this.value);
+        };
+        searchClearBtn.onclick = function() {
             searchInput.value = '';
             searchClearBtn.style.display = 'none';
-            
-            // Show all cards
-            document.querySelectorAll('.session-card').forEach(card => {
-                card.style.display = 'block';
-            });
-            
-            // Remove no results message
-            document.querySelector('.no-search-results')?.remove();
-            
-            // Focus the search input
+            _places().search('');
             searchInput.focus();
-        }
-        
-        // Add event listeners
-        searchInput.addEventListener('input', handleSessionSearch);
-        searchClearBtn.addEventListener('click', clearSessionSearch);
-        
-        // Add keyboard support for searching
-        searchInput.addEventListener('keydown', function(e) {
+        };
+        searchInput.onkeydown = function(e) {
             // Escape key clears the search
-            if (e.key === 'Escape') {
-                clearSessionSearch();
-            }
-            
+            if (e.key === 'Escape') searchClearBtn.click();
             // Enter key selects the first visible card
             if (e.key === 'Enter') {
-                const visibleCards = Array.from(document.querySelectorAll('.session-card'))
-                    .filter(card => card.style.display !== 'none');
-                
-                if (visibleCards.length > 0) {
-                    // Clear any previous selection
-                    document.querySelectorAll('.session-card.selected')
-                        .forEach(el => el.classList.remove('selected'));
-                    
-                    // Select the first visible card
-                    visibleCards[0].classList.add('selected');
-                    
-                    // Scroll to it
-                    visibleCards[0].scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                const visible = [...document.querySelectorAll('#load-places .session-card')].filter(card => card.style.display !== 'none');
+                if (visible.length > 0) {
+                    document.querySelectorAll('.session-card.selected').forEach(el => el.classList.remove('selected'));
+                    visible[0].classList.add('selected');
+                    visible[0].scrollIntoView({ behavior: 'smooth', block: 'nearest' });
                 }
             }
-        });
-        
+        };
+
         // Reset file input and display
         const fileInput = document.getElementById('session-file-upload');
         const fileNameDisplay = document.getElementById('file-name-display');
@@ -3727,24 +3663,12 @@ const App = (function() {
             }
         }
         
-        // Set up toggle button to switch between list and upload views
-        const toggleUploadBtn = document.getElementById('toggle-upload-btn');
-        toggleUploadBtn.onclick = function() {
-            if (document.getElementById('file-upload-section').style.display === 'none') {
-                // Switch to upload view
-                document.getElementById('file-upload-section').style.display = 'block';
-                document.getElementById('session-list-container').style.display = 'none';
-                toggleUploadBtn.innerHTML = '<i class="fas fa-list me-1"></i> Show saved sessions';
-            } else {
-                // Switch to list view
-                document.getElementById('file-upload-section').style.display = 'none';
-                document.getElementById('session-list-container').style.display = 'block';
-                toggleUploadBtn.innerHTML = '<i class="fas fa-file-upload me-1"></i> Upload file';
-                // Reset upload mode
-                document.getElementById('session-modal').dataset.uploadMode = 'false';
-                _resetUploadCard();
-            }
-        };
+        // Upload file (in the footer, beside Close) asks for the file; the place "From a file or a link" appears with its card
+        // once there is one. A file can also be dropped on the lists.
+        document.getElementById('toggle-upload-btn').onclick = () => document.getElementById('session-file-upload').click();
+        const lists = document.getElementById('session-list-container');
+        lists.ondragover = (e) => e.preventDefault();
+        lists.ondrop = (e) => { e.preventDefault(); handleFiles(e.dataTransfer.files); };
         
         // Load sessions
         await _loadSessionList();
@@ -3770,8 +3694,44 @@ const App = (function() {
             done: _hideSessionModal,
             copied: () => { _loadSessionList().catch(() => {}); }
         });
-        const search = document.getElementById('session-search');
-        if (search && search.value) search.dispatchEvent(new Event('input'));
+        _places().refresh();
+    }
+
+    // -- where panel sets live (load-places.js, utils/set-places.js) --------------------------------------------------
+
+    const _placesHolder = { view: null };
+    /** The Load dialog's places (sections), made once. @private */
+    function _places() {
+        if (!_placesHolder.view) {
+            _placesHolder.view = createPlaces({
+                root: document.getElementById('load-places'),
+                texts: currentPlaceTexts,
+                state: () => ({ datasetOpen: !!DataManager.getCurrentDataset(),
+                    autosave: !!(Config.AUTOSAVE.ENABLED && Config.AUTOSAVE.SHOW_IN_LIST) }),
+                none: document.getElementById('load-search-none'),
+                bar: document.querySelector('#session-list-container .session-search-container')
+            });
+        }
+        return _placesHolder.view;
+    }
+
+    /** Tell the words of the dialogs who is asking: the desktop app or a server, login, a restricted user, session-only storage. @private */
+    async function _refreshPlaceFacts() {
+        const me = await _authMe();
+        const current = DataManager.getCurrentDataset();
+        setPlaceFacts({
+            desktop: document.documentElement.hasAttribute('data-desktop') || !!(Config.SERVER_CONFIG && Config.SERVER_CONFIG.electron_mode),
+            login: !!(me && me.auth_enabled), restricted: !!(me && me.restricted),
+            persistent: persistentConvenience(Config.SERVER_CONFIG),
+            username: me && me.auth_enabled ? me.username || '' : '',
+            datasetLabel: current ? (storeName(current) || current) : ''
+        });
+    }
+
+    /** The owner of a set as its card says it: "Yours" for the signed-in user's own sets. @private */
+    function _ownerText(owner) {
+        const mine = getPlaceFacts().username;
+        return mine && owner === mine ? YOURS : owner;
     }
 
     /**
@@ -3789,21 +3749,18 @@ const App = (function() {
             </div>
         `;
         
+        const lastGrid = document.getElementById('last-session-grid');
         try {
             const sessions = await SessionManager.listSessions();
-            
-            if (sessions && sessions.length > 0) {
-                // Save the current search term if any
-                const searchInput = document.getElementById('session-search');
-                const searchTerm = searchInput ? searchInput.value.toLowerCase().trim() : '';
-                
-                sessionGrid.innerHTML = '';
+            lastGrid.replaceChildren();
+            sessionGrid.replaceChildren();
+            {
                 
                 // Create cards for each session
-                sessions.forEach(session => {
+                (sessions || []).forEach(session => {
                     if (session.isLastSession) {
-                        // a last session, listed first; drawn only when Restore is pressed
-                        sessionGrid.appendChild(lastSessionElement(session, session.lastIndex || 0, {
+                        // a last session, in its own place (In this browser only); drawn only when Restore is pressed
+                        lastGrid.appendChild(lastSessionElement(session, session.lastIndex || 0, {
                             className: 'session-card',
                             restore: (opts) => SessionManager.restoreLastSession(session.entry.key, opts),
                             status: SessionManager.getPanelSetStatus(session.entry.session),
@@ -3883,7 +3840,7 @@ const App = (function() {
                         ${!isAutosave ? `
                         <div class="session-card-date">
                             <i class="far fa-calendar-alt"></i> ${escapeHtml(dateText)}
-                            ${session.owner ? `<span class="session-card-owner"><i class="far fa-user"></i> ${escapeHtml(session.owner)}</span>` : ''}
+                            ${session.owner ? `<span class="session-card-owner"><i class="far fa-user"></i> ${escapeHtml(_ownerText(session.owner))}</span>` : ''}
                         </div>
                         ` : ''}
                         <div class="session-card-footer">
@@ -3901,7 +3858,7 @@ const App = (function() {
                         end.setAttribute('aria-label', lockText);
                     } else {
                         end.type = 'button';
-                        end.title = 'Delete';
+                        end.title = currentCardTexts().deleteServer;
                         end.setAttribute('aria-label', 'Delete');
                     }
                     if (isAutosave) card.querySelector('.session-card-footer').appendChild(end);
@@ -3909,7 +3866,7 @@ const App = (function() {
                 });
                 
                 // Asynchronously load panel previews for all sessions
-                _loadAllSessionPreviews(sessions);
+                _loadAllSessionPreviews(sessions || []);
                 
                 // Add delete button handlers
                 document.querySelectorAll('.session-delete').forEach(btn => {
@@ -3929,25 +3886,11 @@ const App = (function() {
                                 // Delete from localStorage
                                 SessionManager.clearAutosave();
                                 card.remove();
-                                if (sessionGrid.children.length === 0) {
-                                    sessionGrid.innerHTML = `
-                                        <div class="no-sessions-message">
-                                            No saved panel sets found
-                                        </div>
-                                    `;
-                                }
                             } else {
                                 // Delete from server
                                 const result = await SessionManager.deleteSession(sessionName);
                                 if (result.status === 'success') {
                                     card.remove();
-                                    if (sessionGrid.children.length === 0) {
-                                        sessionGrid.innerHTML = `
-                                            <div class="no-sessions-message">
-                                                No saved panel sets found
-                                            </div>
-                                        `;
-                                    }
                                 } else {
                                     _dialogNote(card, failureLine(result, 'Deleting this panel set'));
                                 }
@@ -3974,12 +3917,7 @@ const App = (function() {
                     });
                 });
                 
-                // Apply search filter if there's an active search
-                if (searchTerm) {
-                    // Let's simulate the search input event to apply filters
-                    searchInput.dispatchEvent(new Event('input'));
-                }
-                
+                _places().refresh();
                 // We don't auto-select the autosave card anymore
                 // But we'll make sure it's visible
                 const autosaveCard = document.querySelector('.session-card.autosave');
@@ -3987,12 +3925,6 @@ const App = (function() {
                     // Just make sure it's in view without selecting
                     autosaveCard.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
                 }
-            } else {
-                sessionGrid.innerHTML = `
-                    <div class="no-sessions-message">
-                        No saved panel sets found
-                    </div>
-                `;
             }
         } catch (error) {
             console.error('Error loading panel sets:', error);
@@ -4025,13 +3957,14 @@ const App = (function() {
                     actions.setBusy(false);
                 }
             },
-            // Download, the last icon of the row: the stored document as a file
+            // Download, slot 4 of the row: the stored document as a file
             download: async () => {
                 const result = await SessionManager.exportSession(name);
                 if (result && result.status !== 'success') _dialogNote(card, failureLine(result, 'Downloading this panel set'));
-            }
+            },
+            kind: 'server',
+            remove: endButton        // slot 5: Delete, or the lock that says why not
         });
-        if (endButton) actions.el.appendChild(endButton);
         card.querySelector('.session-card-footer').appendChild(actions.el);
         const status = SessionManager.getPanelSetStatus(name).then(st => {
             if (!card.isConnected) return;
@@ -4130,6 +4063,8 @@ const App = (function() {
      */
     async function _showUploadCard(file) {
         const host = document.getElementById('upload-card');
+        document.getElementById('place-file').hidden = false;
+        _places().refresh();
         host.hidden = false;
         host.innerHTML = '';
         const data = await file.text().then(text => JSON.parse(text)).catch(() => null);
@@ -4156,8 +4091,24 @@ const App = (function() {
         dataset.append(label, badge.el, styleBadge.el);
         host.appendChild(dataset);
         const actions = createLoadActions({
+            kind: 'upload',
             getCurrent: SessionManager.getCurrentDatasetInfo,
             pageReady: () => (SessionManager.isReady() ? null : SessionManager.whenReady()),
+            // slot 4: keep it on the server (the import), so it is listed with the saved sets
+            save: async () => {
+                actions.setBusy(true);
+                _dialogNote(host, '');
+                try {
+                    const imported = await SessionManager.importSession(file);
+                    if (imported.status !== 'success') { _dialogNote(host, failureLine(imported, 'Saving this file')); return; }
+                    _showNotification('Panel set saved', savedNoticeFor('server', imported.name, currentPlaceTexts()), 'success');
+                    await _loadSessionList();
+                } catch (error) {
+                    _dialogNote(host, `Saving this file failed: ${error.message}`);
+                } finally {
+                    actions.setBusy(false);
+                }
+            },
             onLoad: async (mode) => {
                 actions.setBusy(true);
                 _dialogNote(host, '');
@@ -4176,6 +4127,10 @@ const App = (function() {
             }
         });
         host.appendChild(actions.el);
+        const stored = document.createElement('div');
+        stored.className = 'upload-card-note small text-muted mt-2';
+        stored.textContent = currentCardTexts().notStored;      // nothing is stored until Save (or the first Load)
+        host.appendChild(stored);
         actions.update(st);
         badge.update(st);
         styleBadge.update(st);
@@ -4184,6 +4139,8 @@ const App = (function() {
     function _resetUploadCard() {
         const host = document.getElementById('upload-card');
         if (host) { host.hidden = true; host.innerHTML = ''; }
+        const place = document.getElementById('place-file');
+        if (place) place.hidden = true;
     }
 
     /**
@@ -4315,7 +4272,8 @@ const App = (function() {
     const _offerTicks = createOfferTicks(() => { try { return convenienceStorage(Config.SERVER_CONFIG, window); } catch { return null; } });      // the site's storage setting is known only after start
     const _bootNavigation = { type: 'navigate' };      // 'reload' or 'back_forward' for the open of a page that carries on where it was (no offer then)
     const _writeFlag = createWriteFlagUi({ notify: (...a) => _showNotification(...a), reopen: (path) => window.annzarro.openDataset(path), changed: (path) => _saveInDataset.recheck(path) });
-    const _saveInDataset = createSaveInDataset({ sessionManager: SessionManager, notify: (...a) => _showNotification(...a), hideDialog: () => _hideSessionModal(), writeFlag: _writeFlag });
+    const _saveDest = createSaveDestination();
+    const _saveInDataset = createSaveInDataset({ sessionManager: SessionManager, notify: (...a) => _showNotification(...a), hideDialog: () => _hideSessionModal(), destination: _saveDest, writeFlag: _writeFlag });
     const _dialogNote = dialogNote;
     const _askInCard = askInCard;
 
@@ -4340,6 +4298,7 @@ const App = (function() {
         const result = await SessionManager.downloadCurrentPanelSet(name);
         if (result.status === 'success') {
             _hideSessionModal();
+            _showNotification('Panel set downloaded', savedNoticeFor('file', result.fileName || name, currentPlaceTexts()), 'success');
             if (result.fingerprintPending) _noticeFingerprintPending();
         } else {
             note.hidden = false;
@@ -4356,6 +4315,9 @@ const App = (function() {
         const modalType = document.getElementById('session-modal').dataset.modalType;
         
         if (modalType === 'save') {
+            // The choice in "Save to": the dataset asks its question first, a file is written in the browser, the server saves
+            if (_saveDest.current() === 'dataset') return _saveInDataset.ask();
+            if (_saveDest.current() === 'file') return _handleSessionDownload();
             // Handle save session
             const sessionNameInput = document.getElementById('session-name');
             let sessionName = sessionNameInput.value.trim();
@@ -4389,7 +4351,7 @@ const App = (function() {
             const confirmBtn = document.getElementById('btn-confirm-session');
             const disarm = () => {
                 delete sessionNameInput.dataset.overwrite;
-                confirmBtn.textContent = 'Save';
+                confirmBtn.textContent = _saveDest.primaryLabel();
                 note.hidden = true;
                 note.textContent = '';
             };
@@ -4410,6 +4372,7 @@ const App = (function() {
             
             if (result.status === 'success') {
                 _hideSessionModal();
+                _showNotification('Panel set saved', savedNoticeFor('server', sanitizedName, currentPlaceTexts()), 'success');
                 if (result.fingerprintPending) _noticeFingerprintPending();
             } else {
                 note.hidden = false;

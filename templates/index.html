@@ -358,7 +358,7 @@
                 </div>
                 <div class="modal-body">
                     <div id="session-list-container">
-                        <div class="session-search-container mb-3">
+                        <div class="session-search-container">
                             <div class="input-group">
                                 <span class="input-group-text"><i class="fas fa-search"></i></span>
                                 <input type="text" id="session-search" class="form-control" placeholder="Search panel sets...">
@@ -367,35 +367,49 @@
                                 </button>
                             </div>
                         </div>
-                        <!-- the sets stored in the open dataset, above the saved ones (static/js/ui/dataset-sets-section.js) -->
-                        <div id="dataset-sets-section" class="dataset-sets-section mb-3" hidden></div>
-                        <div class="session-grid" id="session-grid">
-                            <!-- Sessions will be loaded here as cards -->
-                        </div>
-                    </div>
-                    <div id="save-session-container" style="display: none;">
-                        <div class="mb-3">
-                            <label for="session-name" class="form-label">Panel Set Name</label>
-                            <input type="text" class="form-control" id="session-name" placeholder="Enter a name for your panel set">
-                            <!-- a failed save or an overwrite to confirm, in place (main.js _dialogNote) -->
-                            <div id="session-save-note" class="small mt-2" role="alert" hidden></div>
-                            <!-- the file's lock, and the question "Save in dataset" asks (static/js/save-in-dataset.js) -->
-                            <div id="session-lock-line" class="small mt-2" hidden></div>
-                            <div id="dataset-save-ask" class="dataset-save-ask small mt-2" role="group" hidden></div>
-                            <div id="existing-sessions" class="mt-2">
-                                <h6 class="text-muted small">Existing panel sets:</h6>
-                                <div id="session-suggestions" class="session-suggestions">
-                                    <!-- Existing panel sets will be displayed here -->
+                        <!-- no panel set matches the search in any section (static/js/load-places.js) -->
+                        <div id="load-search-none" class="load-search-none small text-muted mb-2" role="status" hidden></div>
+                        <!-- Where panel sets live: the dataset, this server, this browser (static/js/load-places.js writes the headings) -->
+                        <div id="load-places" class="load-places">
+                            <section class="place-section" id="place-dataset" data-place="dataset" aria-labelledby="place-dataset-title">
+                                <div class="place-header">
+                                    <h6 class="place-title" id="place-dataset-title"><i class="fas fa-database" aria-hidden="true"></i>
+                                        <span class="place-name">In this dataset</span> <span class="place-label"></span> <span class="place-count"></span></h6>
+                                    <span class="place-audience"></span>
                                 </div>
-                            </div>
-                            <div id="dataset-existing-sessions" class="mt-2" hidden>
-                                <h6 class="text-muted small">In this dataset:</h6>
-                                <div id="dataset-session-suggestions" class="session-suggestions"></div>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-                <div id="file-upload-section" style="display: none;">
+                                <!-- the sets stored in the open dataset (static/js/dataset-sets-section.js) -->
+                                <div id="dataset-sets-section" class="dataset-sets-section" hidden></div>
+                                <div class="place-empty small text-muted" hidden></div>
+                            </section>
+                            <section class="place-section" id="place-server" data-place="server" aria-labelledby="place-server-title">
+                                <div class="place-header">
+                                    <h6 class="place-title" id="place-server-title"><i class="fas fa-server" aria-hidden="true"></i>
+                                        <span class="place-name">On this server</span> <span class="place-count"></span></h6>
+                                    <span class="place-audience"></span>
+                                </div>
+                                <div class="session-grid" id="session-grid">
+                                    <!-- Sessions will be loaded here as cards -->
+                                </div>
+                                <div class="place-empty small text-muted" hidden></div>
+                            </section>
+                            <section class="place-section" id="place-browser" data-place="browser" aria-labelledby="place-browser-title">
+                                <div class="place-header">
+                                    <h6 class="place-title" id="place-browser-title"><i class="fas fa-window-maximize" aria-hidden="true"></i>
+                                        <span class="place-name">In this browser only</span> <span class="place-count"></span></h6>
+                                    <span class="place-audience"></span>
+                                </div>
+                                <!-- the last sessions, kept by this browser (autosave) -->
+                                <div class="session-grid" id="last-session-grid"></div>
+                                <div class="place-empty small text-muted" hidden></div>
+                            </section>
+                            <!-- what was uploaded or pasted: shown only when there is something; nothing is stored until it is saved (not searched). Its buttons, Upload file and Paste link, are in the footer. -->
+                            <section class="place-section" id="place-file" data-place="file" aria-labelledby="place-file-title" hidden>
+                                <div class="place-header">
+                                    <h6 class="place-title" id="place-file-title"><i class="fas fa-file-arrow-up" aria-hidden="true"></i>
+                                        <span class="place-name">From a file or a link</span></h6>
+                                    <span class="place-audience"></span>
+                                </div>
+                                <div id="file-upload-section">
                     <div class="upload-container">
                         <div class="file-drop-area">
                             <span class="file-message">Drag & drop a panel set file here or</span>
@@ -407,22 +421,62 @@
                         <div id="upload-card" class="upload-card" hidden></div>
                     </div>
                 </div>
+                            </section>
+                        </div>
+                    </div>
+                    <div id="save-session-container" style="display: none;">
+                        <div class="mb-3">
+                            <label for="session-name" class="form-label">Panel Set Name</label>
+                            <input type="text" class="form-control" id="session-name" placeholder="Enter a name for your panel set">
+                            <!-- a failed save or an overwrite to confirm, in place (main.js _dialogNote) -->
+                            <div id="session-save-note" class="small mt-2" role="alert" hidden></div>
+                            <!-- where the set goes, and who sees it there (static/js/save-destination.js; the words: utils/set-places.js) -->
+                            <fieldset id="save-destinations" class="save-destinations mt-3">
+                                <legend class="form-label small mb-1">Save to</legend>
+                                <div class="form-check save-dest" data-dest="server">
+                                    <input class="form-check-input" type="radio" name="save-dest" id="save-dest-server" value="server" checked>
+                                    <label class="form-check-label" for="save-dest-server"><span class="save-dest-label">On this server</span>
+                                        <span class="save-dest-sentence"></span></label>
+                                </div>
+                                <div class="form-check save-dest" data-dest="dataset" hidden>
+                                    <input class="form-check-input" type="radio" name="save-dest" id="save-dest-dataset" value="dataset">
+                                    <label class="form-check-label" for="save-dest-dataset"><span class="save-dest-label">In this dataset</span>
+                                        <span class="save-dest-sentence"></span></label>
+                                </div>
+                                <div class="form-check save-dest" data-dest="file">
+                                    <input class="form-check-input" type="radio" name="save-dest" id="save-dest-file" value="file">
+                                    <label class="form-check-label" for="save-dest-file"><span class="save-dest-label">A file on this computer</span>
+                                        <span class="save-dest-sentence"></span></label>
+                                </div>
+                            </fieldset>
+                            <!-- the file's lock, and the question "Save in dataset" asks (static/js/save-in-dataset.js) -->
+                            <div id="session-lock-line" class="small mt-2" hidden></div>
+                            <div id="dataset-save-ask" class="dataset-save-ask small mt-2" role="group" hidden></div>
+                            <div id="existing-sessions" class="mt-2">
+                                <h6 class="text-muted small" id="server-chips-heading">On this server:</h6>
+                                <div id="session-suggestions" class="session-suggestions">
+                                    <!-- Existing panel sets will be displayed here -->
+                                </div>
+                            </div>
+                            <div id="dataset-existing-sessions" class="mt-2" hidden>
+                                <h6 class="text-muted small">In this dataset:</h6>
+                                <div id="dataset-session-suggestions" class="session-suggestions"></div>
+                            </div>
+                            <div id="save-autosave-line" class="small text-muted mt-3" hidden></div>
+                        </div>
+                    </div>
+                </div>
                 <div class="modal-footer" id="session-modal-footer">
-                    <div class="modal-footer-left" style="margin-right: auto;">
-                        <button type="button" id="toggle-upload-btn" class="btn btn-outline-secondary" style="display: none;">
+                    <div class="modal-footer-left">
+                        <button type="button" id="toggle-upload-btn" class="btn btn-outline-secondary">
                             <i class="fas fa-file-upload me-1"></i> Upload file
                         </button>
-                        <button type="button" id="paste-link-btn" class="btn btn-outline-secondary" style="display: none;"
+                        <button type="button" id="paste-link-btn" class="btn btn-outline-secondary"
                                 title="Paste a link or a panel set's text">
                             <i class="fas fa-paste me-1"></i> Paste link
                         </button>
                     </div>
-                    <button type="button" id="btn-download-session" class="btn btn-outline-secondary" style="display: none;"
-                            title="Download this panel set as a file, without saving it on the server">
-                        <i class="fas fa-download me-1"></i> Download
-                    </button>
                     <button type="button" id="session-cancel-btn" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
-                    <button type="button" id="btn-save-in-dataset" class="btn btn-outline-primary" hidden>Save in dataset</button>
                     <button type="button" id="btn-confirm-session" class="btn btn-primary">Load</button>
                 </div>
             </div>

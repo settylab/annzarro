@@ -2,14 +2,31 @@
 
 A **panel set** is a named, stored view: the dataset, the focused cell and gene, the cell subset,
 the split layout with its sizes, and every panel with its settings, the same things a
-{doc}`share link <share-links>` carries. Panel sets are stored **on the server**, in its
-panel-sets folder ({ref}`panel-sets-location`), so every user of the same server sees the same list.
+{doc}`share link <share-links>` carries. Save Panel Set stores one **on the server** (in the desktop app: on
+this computer), in its panel-sets folder ({ref}`panel-sets-location`), so every user of the same server sees the same
+list; it can also store one in the dataset or write a file ({ref}`panel-sets-places`).
 They are the way to keep views for later and to hand them to colleagues on a shared server; a
 share link sends one view as a URL instead. **Load** opens a panel set exactly as its share link
 would: its dataset, subset and focus, and the panels that were open when it was saved, in their
 saved layout (panels that were closed when it was saved come back closed, with their settings, in the list of closed panels). Two small icon buttons beside it do less of that: load on the dataset that is open, or
 only add the panels to the closed list. The differences are summarised at
 the end of this page.
+
+(panel-sets-places)=
+## Where panel sets are kept
+
+Four places can hold a panel set. The Load and Save dialogs name the place and who sees what is there, so you can tell
+a set that only you have from one that every user of the server has.
+
+| Place | What is there | Where it is stored | Who sees it | Who can change it |
+|---|---|---|---|---|
+| **In this dataset** | Sets saved with **Save in dataset** | Inside the dataset file (`uns/annzarro/panel_sets`) | Everyone who opens the dataset, on any AnnZarro, wherever the file goes | Whoever the server lets write into datasets ({ref}`in-dataset-panel-sets`) |
+| **On this server** (the desktop app: **On this computer**) | Sets saved with **Save on this server**, uploaded files you saved, copies | The server's panel-sets folder | With login: every signed-in user of the site (a restricted user: the sets on datasets they may open). Without login: anyone who can open the site. Desktop app: you | With login: the owner or an admin. Without login: anyone |
+| **In this browser only** (or **In this tab only**) | The last session and up to two earlier ones, kept automatically | This browser's storage on this computer; a site can keep it for the tab only | Only this browser; never sent to the server | This browser |
+| **A file** | **Download**, and files you upload or links you paste | Your Downloads folder; nothing until you save an uploaded file | Whoever you give the file to | You |
+
+There is no private place on a server: **Save on this server** publishes the set to every user of that site. A
+download is the personal copy.
 
 ## Save a panel set
 
@@ -26,18 +43,21 @@ the end of this page.
    Saving the two panels of {doc}`focus-and-lock`.
    ```
 
-4. Click **Save**.
+4. Under **Save to**, choose where it goes: **On this server** (the default), **In this dataset** or **A file on this
+   computer**. Each choice says who will be able to load the set, and the button at the bottom names it:
+   **Save on this server**, **Save in dataset** or **Download file**. Press it, or press Enter in the name box.
+   A notice then says where the set went and who sees it.
 
 The name is stored with spaces replaced by underscores (`HSC_walk_and_H2-Q7_fold_change`); the
 server keeps only letters, digits, spaces, `_` and `-`. Saving under a name that exists already
-turns **Save** into **Overwrite** and says so under the name box; press it to replace the set, or
+turns **Save on this server** into **Overwrite** and says so under the name box; press it to replace the set, or
 type another name. On a server with login, if the existing panel set belongs to someone else, the
 name box says so and the dialog stays open. A save, load, import or delete that the server refuses
 is reported in the dialog, on the card it concerns.
 
 ### Download instead of saving
 
-**Download**, beside **Save**, writes the panel set to a file in your browser's downloads folder
+**A file on this computer**, under **Save to**, writes the panel set to a file in your browser's downloads folder
 (`<name>.json`) without storing anything on the server. Use it to keep a set of your own, to send it
 to a colleague, or to move it to another server. It asks for a name like Save does, but never meets
 a name that is taken or a set that belongs to someone else. **Upload file** in the Load dialog
@@ -46,7 +66,12 @@ system's save dialog.
 
 ## Load a panel set
 
-Click **Load Panel Set**. The dialog lists every panel set on the server, newest first.
+Click **Load Panel Set**. The dialog lists the panel sets by place, one section each, with a heading that says
+who sees what is there: **In this dataset**, **On this server** (the saved sets, newest first), **In this browser only** (the last
+sessions) and **From a file or a link** ({ref}`panel-sets-places`). Each heading counts its sets; the search box above the lists
+filters all of them at once, and a heading then reads "1 of 4". On a server with login your own sets say **Yours**.
+**Upload file** and **Paste link** are the buttons of the last section; the drop area opens under them, and a file
+you chose says it is **not stored yet** and has **Save on this server** where a stored set has Download.
 
 Pressing **Load** closes the dialog at once and the set opens in the page: its panels show as named
 tiles with a status line, and the dataset bar says what is loading, so nothing stays covered. A
@@ -227,7 +252,8 @@ already it never switches it: its panels open on the dataset that is open.
 A new visit does not redraw the last session by itself: a panel set kept on "All cells" and moved
 to a very large dataset could run the browser out of memory, and a page that redrew it at every
 start could never be opened again. The welcome screen's **Load Saved Panel Set** and the **Load
-Panel Set** dialog list the last sessions first, before the saved panel sets:
+Panel Set** dialog list the last sessions: first on the welcome screen, and in their own section, **In this browser only**,
+below the saved panel sets in the dialog:
 
 - **Last session (autosaved 14:32)**, then up to two **Earlier session** entries: the sessions of
   earlier visits and other tabs, newest first, each view once. The date is added when it was not
@@ -305,17 +331,17 @@ A panel set can live inside the dataset itself, under `uns/annzarro/panel_sets`,
 data: whoever opens the dataset gets the sets you saved with it, and the one you mark as the dataset's
 **default** is offered when the dataset opens. It is the one thing AnnZarro writes into a dataset
 (AnnZarro is read-only otherwise), so it is **on in the desktop app and off on every server until it is
-configured** ([`dataset.panel_sets.write`](../deployment/admin.md#policy-dataset-panel-sets-write)). Where it is off, the buttons below are not there
-and everything else works as before.
+configured** ([`dataset.panel_sets.write`](../deployment/admin.md#policy-dataset-panel-sets-write)). Where it is off, the **In this dataset** choice in Save is greyed out with the
+reason and everything else works as before.
 
-- **Save.** In the Save Panel Set dialog, **Save in dataset** sits left of **Save** (which stays the primary
-  button and keeps saving on the server). The row **In this dataset:** lists the sets already stored; a click
-  fills the name. Pressing the button asks once what it will do (a new set, replacing a set of that name,
-  making it the default) and writes nothing before you confirm. A style alone is not tied to a dataset and
-  cannot be saved there.
+- **Save.** In the Save Panel Set dialog, choose **In this dataset** under **Save to**; the button reads **Save in
+  dataset**. The row **In this dataset:** lists the sets already stored; a click fills the name. Pressing the button
+  asks once what it will do (a new set, replacing a set of that name, making it the default) and writes nothing
+  before you confirm. Where saving into datasets is off, or the file cannot be written, the row is still there,
+  greyed out, with the reason. A style alone is not tied to a dataset and cannot be saved there.
 - **Load.** The Load Panel Set dialog and the welcome list have an **In this dataset** section above your
-  other sets. A card there has **Copy to my panel sets**, which keeps a private copy on the server (or in
-  the browser) that stays when the dataset changes, and **Delete**. A set that cannot be read says why on
+  other sets. A card there has **Copy to this server** (the pin's place in the row), which keeps a
+  copy on the server that stays when the dataset changes, **Download**, and **Delete**. A set that cannot be read says why on
   its card; the rest still list.
 - **Default.** Tick **Use as the dataset's default** when saving. When the dataset opens, a question asks
   whether to open its default panel set (**Open** or **Not now**). Tick **Don't offer this again for this

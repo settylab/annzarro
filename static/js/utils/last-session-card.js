@@ -9,6 +9,7 @@
  */
 import { sessionLabel, sessionSummary, unfinishedText } from './last-sessions.js';
 import { createLoadActions } from '../panelset-load-ui.js';
+import { currentCardTexts } from './place-facts.js';
 
 function el(tag, attrs = {}, text = '') {
     const node = document.createElement(tag);
@@ -79,9 +80,18 @@ export function lastSessionElement(session, index, { className, restore, forget 
             }
         }
     };
-    // the buttons of a saved set (panelset-load-ui.js): Load, on the current dataset, add closed, Download
+    // the buttons of a saved set (panelset-load-ui.js): Load, on the current dataset, add closed, Download, and Forget in the last slot
+    let forgetButton = null;
+    if (forget) {
+        forgetButton = el('button', { type: 'button', class: 'btn btn-sm btn-outline-secondary load-icon-btn last-session-forget',
+            title: currentCardTexts().forget, 'aria-label': 'Forget this session' });
+        forgetButton.appendChild(el('i', { class: 'fas fa-trash-alt', 'aria-hidden': 'true' }));
+        forgetButton.addEventListener('click', (e) => { e.stopPropagation(); forget(); root.remove(); });
+    }
     const loadActions = createLoadActions({
         compact: className === 'session-item',
+        kind: 'browser',
+        remove: forgetButton,
         getCurrent,
         pageReady,
         onLoad: (mode) => run({ mode, defaultSubset: false }),
@@ -105,13 +115,6 @@ export function lastSessionElement(session, index, { className, restore, forget 
         actions.appendChild(fewer);
     }
     actions.appendChild(loadActions.el);
-    if (forget) {
-        const x = el('button', { type: 'button', class: 'btn btn-sm btn-outline-secondary load-icon-btn last-session-forget',
-            title: 'Forget this session (removed from this browser)', 'aria-label': 'Forget this session' });
-        x.appendChild(el('i', { class: 'fas fa-trash-alt', 'aria-hidden': 'true' }));
-        x.addEventListener('click', (e) => { e.stopPropagation(); forget(); root.remove(); });
-        loadActions.el.appendChild(x);      // the end of the Load row, where a saved card's delete icon is
-    }
     root.appendChild(actions);
     root.appendChild(note);
     return root;

@@ -9,6 +9,7 @@ import { lastSessionElement } from './utils/last-session-card.js';
 import { createLoadActions, createDatasetBadge, createStyleBadge } from './panelset-load-ui.js';
 import { notify } from './utils/notify.js';
 import { showDatasetSets } from './dataset-sets-section.js';
+import { addPlaceHeadings } from './utils/place-headings.js';
 import { panelSetDayText } from './utils/panelset-date.js';
 import { onDefault } from './utils/session-style.js';
 import { keptInUse, usersOf, dependsOn } from './utils/panel-references.js';
@@ -924,10 +925,8 @@ export class SelectionTile {
         if (sessions && sessions.length > 0) {
           list.innerHTML = '';
           
-          // Create items
-          sessions.forEach(session => {
-            list.appendChild(this._createSessionItem(session));
-          });
+          sessions.forEach(session => list.appendChild(this._createSessionItem(session)));
+          addPlaceHeadings(list);      // In this browser only / On this server
           
           // Load previews if available
           if (previewsAvailable) {

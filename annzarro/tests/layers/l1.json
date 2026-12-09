@@ -113,7 +113,7 @@
         {"id": "annzarro/tests/browser/test_order_push_cap_gene.py::test_the_cell_gene_plot_shows_the_sentence_in_its_push_note_with_no_undo_and_the_grouping_is_unchanged", "reason": "greedy", "seconds": 5.412},
         {"id": "annzarro/tests/browser/test_outbound_policy.py::test_taking_a_hosts_services_out_stops_that_host_and_only_that_host[version-12-5.string-db.org]", "reason": "greedy", "seconds": 7.271},
         {"id": "annzarro/tests/browser/test_palette_gene_plot.py::test_a_gene_plot_by_a_var_column_draws_the_stored_colours[regular]", "reason": "greedy", "seconds": 4.923},
-        {"id": "annzarro/tests/browser/test_panel_set_name_refused.py::test_a_name_with_a_markup_character_is_refused[\"><svg onload=window.__pwned=1>-#btn-download-session]", "reason": "greedy", "seconds": 1.358},
+        {"id": "annzarro/tests/browser/test_panel_set_name_refused.py::test_a_name_with_a_markup_character_is_refused[\"><svg onload=window.__pwned=1>-file]", "reason": "greedy", "seconds": 1.358},
         {"id": "annzarro/tests/browser/test_plot_behavior_parity.py::test_3d_export[cell-count-bar+color]", "reason": "greedy", "seconds": 3.183},
         {"id": "annzarro/tests/browser/test_plot_behavior_parity.py::test_labels_follow_a_held_drag[cell-count-hist2d]", "reason": "greedy", "seconds": 3.933},
         {"id": "annzarro/tests/browser/test_plot_behavior_parity.py::test_wheel_zoom_every_step[cell-gene-dots]", "reason": "pin: 0.8.2 regression memory: the wheel-zoom step race (lastT), reproducible locally", "seconds": 15.154},
