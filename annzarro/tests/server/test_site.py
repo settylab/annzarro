@@ -448,6 +448,7 @@ STORAGE_KEYS = {
     "annzarro.listings:": "static/js/utils/dataset-listing-cache.js",
     "annzarro.subsetSize:": "static/js/utils/subset-carry.js",
     "annzarro.linkConfirm": "static/js/utils/link-confirm.js",
+    "annzarro.defaultSetOffer": "static/js/utils/dataset-sets.js",
     "annzarro_memory_pending": "static/js/utils/memory-guard.js",
     "annzarro_memory_margin": "static/js/utils/memory-guard.js",
     "annzarro_memory_tried": "static/js/utils/memory-guard.js",
