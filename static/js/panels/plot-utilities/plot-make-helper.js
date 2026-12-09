@@ -257,8 +257,7 @@ export function axisChangeRelayout(settings, data, axes, revision, lengths) {
       update[`${prefix}.categoryarray`] = order || null;
     }
     update[`${prefix}.uirevision`] = axisRevision(settings, axis, kind, revision);
-    Object.assign(update, (settings.z && sceneFlatKeys(data[axis], isSceneFlipped(settings, axis), `${prefix}.`))
-      || { [`${prefix}.autorange`]: settings.z ? sceneAutorange(settings, axis) : autorangeValue(settings, axis) });
+    Object.assign(update, (settings.z && sceneFlatKeys(data[axis], isSceneFlipped(settings, axis), `${prefix}.`)) || { [`${prefix}.autorange`]: settings.z ? sceneAutorange(settings, axis) : autorangeValue(settings, axis) });
   }
   if (!settings.z && refit.length) Object.assign(update, fitKeys(fitExtents(data), lengths)); // the new field's bounds (2D only)
   return update;

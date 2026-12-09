@@ -28,6 +28,7 @@ const OWN_CAMERA_BUTTONS = Object.freeze(['resetCameraDefault3d', 'resetCameraLa
  * @param {?Object} fl - the graph's _fullLayout
  * @returns {string[]}
  */
+// export-unused-ok: held by the Node tests
 export function blankSceneAxes(fl) {
     const scene = fl && fl.scene;
     if (!scene) return [];

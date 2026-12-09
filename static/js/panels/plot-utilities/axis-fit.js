@@ -60,6 +60,7 @@ export function fitExtent(series) {
  * @param {?{lo: number, hi: number, category: boolean}} extent
  * @param {number} [relative] - the span as a fraction of the larger |value| at or below which the extent is flat
  */
+// export-unused-ok: held by the Node tests
 export function isFlat(extent, relative = FLAT_2D) {
   if (!extent || extent.category) return false;
   return extent.hi - extent.lo <= relative * Math.max(Math.abs(extent.lo), Math.abs(extent.hi));
