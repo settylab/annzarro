@@ -217,7 +217,7 @@ test('a site that keeps convenience data for the tab only forgets an earlier vis
 
 // ---- the cards ------------------------------------------------------------------------------------------------------
 
-test('a set in the dataset: Load stays on this dataset, Add panels closed, Copy to my panel sets, nothing to choose', () => {
+test('a set in the dataset: Load stays on this dataset, Add panels closed, Copy to this server, nothing to choose', () => {
     const c = loadChoices({ inDataset: true, hasCurrent: true, open: 2, total: 5 });
     assert.deepEqual([c.primary.mode, c.primary.label], ['current', 'Load']);
     assert.equal(c.primary.title, 'Load: open 2 panels in the saved layout on this dataset. Panels it replaces stay in the closed list.');
@@ -225,9 +225,9 @@ test('a set in the dataset: Load stays on this dataset, Add panels closed, Copy 
     assert.deepEqual(shown.map(a => a.mode), ['add', 'copy']);
     assert.ok(shown.every(a => a.enabled));
     const copy = shown[1];
-    assert.equal(copy.label, 'Copy to my panel sets');
+    assert.equal(copy.label, 'Copy to this server');
     assert.equal(copy.icon, 'fa-copy');
-    assert.equal(copy.title, 'Copy to my panel sets: save a copy on this server, so it is listed with your saved panel sets.');
+    assert.equal(copy.title, 'Copy to this server: save a copy here, where all users of this site can load it. The set in the dataset stays.');
     assert.equal(c.actions.find(a => a.mode === 'choose').visible, false);
     assert.equal(c.actions.find(a => a.mode === 'current').visible, false);
     assert.deepEqual(modeOptions('copy'), { add: false, keepDataset: true, choose: false, copy: true });
@@ -288,7 +288,7 @@ test('Load says why when it cannot: no dataset, junk, a refusal of the applier, 
     assert.deepEqual(await S.loadDatasetSet(stored(), { datasetPath: '/d/x', apply: boom }), { status: 'error', message: 'boom' });
 });
 
-test('Copy to my panel sets posts the set recorded against the open dataset, under the name', async () => {
+test('Copy to this server posts the set recorded against the open dataset, under the name', async () => {
     const posted = [];
     const post = async (url, init) => { posted.push({ url, body: JSON.parse(init.body) }); return reply(200, { status: 'success' }); };
     let invalidated = 0, settled = 0;

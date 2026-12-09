@@ -1,7 +1,7 @@
 """Panel sets stored in the open dataset, in the Load Panel Set dialog and on the welcome screen (design 4.1 and 4.3).
 
 The dialog has an "In this dataset" section above the saved sets: cards with the usual Load buttons (Load stays on this
-dataset), "Add panels closed", "Copy to my panel sets" and, where saving is enabled, delete; the default set first with its badge.
+dataset), "Add panels closed", "Copy to this server" and, where saving is enabled, delete; the default set first with its badge.
 Every name that comes out of a dataset is text. The server runs with ``--allow-dataset-writes`` and a copy of the small store.
 
 Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWSER=1 (set in CI).
@@ -129,8 +129,9 @@ def _built(page):
 def test_the_section_lists_the_sets_default_first_with_the_card_buttons(server, page):
     _open(page, server)
     section = _dialog(page)
-    assert section.locator(".dataset-sets-heading").inner_text().startswith("In this dataset")
-    assert "atlas.zarr" in section.locator(".dataset-sets-heading").inner_text()
+    heading = page.locator("#place-dataset .place-title")        # the dialog's place heading (the welcome list draws its own)
+    assert heading.inner_text().startswith("In this dataset")
+    assert "atlas.zarr" in heading.inner_text()
     titles = section.locator(".dataset-set-card .session-card-title").all_inner_texts()
     assert titles[0].startswith("Overview") and "Default" in titles[0]
     assert sum("Default" in t for t in titles) == 1
@@ -139,7 +140,7 @@ def test_the_section_lists_the_sets_default_first_with_the_card_buttons(server, 
     assert card.locator(".session-load-add").is_visible() and card.locator(".session-load-copy").is_visible()
     assert card.locator(".session-load-choose").is_hidden() and card.locator(".session-load-current").is_hidden()
     assert card.locator(".session-delete").is_visible()
-    assert "Copy to my panel sets" in card.locator(".session-load-copy").get_attribute("data-tip")
+    assert "Copy to this server" in card.locator(".session-load-copy").get_attribute("data-tip")
     assert card.locator(".session-card-date").inner_text().startswith("1 open, 1 closed")
     assert "stored in atlas.zarr" in card.locator(".session-card-date").inner_text()
     page.hover("#dataset-sets-section .dataset-set-default-badge")

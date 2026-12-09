@@ -363,10 +363,41 @@
                                 </button>
                             </div>
                         </div>
-                        <!-- the sets stored in the open dataset, above the saved ones (static/js/ui/dataset-sets-section.js) -->
-                        <div id="dataset-sets-section" class="dataset-sets-section mb-3" hidden></div>
-                        <div class="session-grid" id="session-grid">
-                            <!-- Sessions will be loaded here as cards -->
+                        <!-- no panel set matches the search in any section (static/js/load-places.js) -->
+                        <div id="load-search-none" class="load-search-none small text-muted mb-2" role="status" hidden></div>
+                        <!-- Where panel sets live: the dataset, this server, this browser (static/js/load-places.js writes the headings) -->
+                        <div id="load-places" class="load-places">
+                            <section class="place-section" id="place-dataset" data-place="dataset" aria-labelledby="place-dataset-title">
+                                <div class="place-header">
+                                    <h6 class="place-title" id="place-dataset-title"><i class="fas fa-database" aria-hidden="true"></i>
+                                        <span class="place-name">In this dataset</span> <span class="place-label"></span> <span class="place-count"></span></h6>
+                                    <span class="place-audience"></span>
+                                </div>
+                                <!-- the sets stored in the open dataset (static/js/dataset-sets-section.js) -->
+                                <div id="dataset-sets-section" class="dataset-sets-section" hidden></div>
+                                <div class="place-empty small text-muted" hidden></div>
+                            </section>
+                            <section class="place-section" id="place-server" data-place="server" aria-labelledby="place-server-title">
+                                <div class="place-header">
+                                    <h6 class="place-title" id="place-server-title"><i class="fas fa-server" aria-hidden="true"></i>
+                                        <span class="place-name">On this server</span> <span class="place-count"></span></h6>
+                                    <span class="place-audience"></span>
+                                </div>
+                                <div class="session-grid" id="session-grid">
+                                    <!-- Sessions will be loaded here as cards -->
+                                </div>
+                                <div class="place-empty small text-muted" hidden></div>
+                            </section>
+                            <section class="place-section" id="place-browser" data-place="browser" aria-labelledby="place-browser-title">
+                                <div class="place-header">
+                                    <h6 class="place-title" id="place-browser-title"><i class="fas fa-window-maximize" aria-hidden="true"></i>
+                                        <span class="place-name">In this browser only</span> <span class="place-count"></span></h6>
+                                    <span class="place-audience"></span>
+                                </div>
+                                <!-- the last sessions, kept by this browser (autosave) -->
+                                <div class="session-grid" id="last-session-grid"></div>
+                                <div class="place-empty small text-muted" hidden></div>
+                            </section>
                         </div>
                     </div>
                     <div id="save-session-container" style="display: none;">

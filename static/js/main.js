@@ -64,7 +64,7 @@ import { probeStore, prewarmStore, appVersion, knownStore } from './utils/store-
 import { RECENT_LIMIT, basename } from './utils/dataset-picker.js';
 import { DatasetState, documentTitle, isUserSource } from './utils/dataset-state.js';
 import { loadRecents, recordRecent, userKey, lookupPaths, recentEntries } from './utils/dataset-recents.js';
-import { convenienceStorage } from './utils/convenience-storage.js';
+import { convenienceStorage, persistentConvenience } from './utils/convenience-storage.js';
 import { formatLabel } from './utils/dataset-browser-model.js';
 import { createDatasetBrowser } from './utils/dataset-browser.js';
 import { createListingCache } from './utils/dataset-listing-cache.js';
@@ -96,6 +96,9 @@ import { refusedNameText, overwriteTargets, savedSetNamed } from './utils/panel-
 import { panelIconStrip } from './ui/panel-entry.js';
 import { dialogNote, askInCard } from './ui/card-dialog.js';
 import { showDatasetSets, setDatasetSetApplier } from './dataset-sets-section.js';
+import { createPlaces } from './load-places.js';
+import { setPlaceFacts, getPlaceFacts, currentPlaceTexts, currentCardTexts } from './utils/place-facts.js';
+import { YOURS } from './utils/set-places.js';
 import { createSaveInDataset } from './save-in-dataset.js';
 import { offerWanted, prepareOffer, OFFER_DIALOG, OFFER_OPENED } from './dataset-offer.js';
 import { createWriteFlagUi } from './write-flag-ui.js';
@@ -241,6 +244,7 @@ const App = (function() {
             // A page that ended while it drew a session (out of memory, most
             // likely) left a marker: that session is not drawn by itself again
             SessionManager.initLastSessions();
+            _refreshPlaceFacts().catch(() => {});      // the words of the panel set lists: this server or this computer, who sees what
             const autosave = SessionManager.getAutosaveSession();
             let deepLink = earlyLink;
             // nothing is opened by itself after a session that did not finish: the welcome screen offers it
@@ -3561,102 +3565,39 @@ const App = (function() {
         // Clear previous selection
         document.querySelector('.session-card.selected')?.classList.remove('selected');
         
-        // Setup session search
+        // Setup session search: one box filters the cards of every place (load-places.js)
         const searchInput = document.getElementById('session-search');
         const searchClearBtn = document.getElementById('session-search-clear');
-        
-        // Clear previous search
+        await _refreshPlaceFacts();
         searchInput.value = '';
         searchClearBtn.style.display = 'none';
-        
-        // Remove existing event listeners to prevent duplicates
-        searchInput.removeEventListener('input', handleSessionSearch);
-        searchClearBtn.removeEventListener('click', clearSessionSearch);
-        
-        // Search functionality
-        function handleSessionSearch() {
-            const searchTerm = this.value.toLowerCase().trim();
-            
-            // Show/hide clear button
-            searchClearBtn.style.display = searchTerm ? 'block' : 'none';
-            
-            // Filter session cards
-            const cards = document.querySelectorAll('.session-card');
-            let visibleCount = 0;
-            
-            cards.forEach(card => {
-                // a last session is found by its label and dataset
-                const sessionName = (card.classList.contains('last-session')
-                    ? card.querySelector('.last-session__title').textContent : card.dataset.sessionName).toLowerCase();
-                const subtitle = card.querySelector('.session-card-subtitle, .last-session__summary');
-                const datasetName = (subtitle ? subtitle.textContent : '').toLowerCase();
-                const isMatch = sessionName.includes(searchTerm) || datasetName.includes(searchTerm);
-                
-                card.style.display = isMatch ? 'block' : 'none';
-                if (isMatch) visibleCount++;
-            });
-            
-            // Show no results message if needed
-            const noResultsMsg = document.querySelector('.no-search-results');
-            if (visibleCount === 0 && searchTerm) {
-                if (!noResultsMsg) {
-                    const msg = document.createElement('div');
-                    msg.className = 'no-search-results no-sessions-message';
-                    msg.innerHTML = `No sessions found matching "<strong>${escapeHtml(searchTerm)}</strong>"`;
-                    document.getElementById('session-grid').appendChild(msg);
-                }
-            } else {
-                document.querySelector('.no-search-results')?.remove();
-            }
-        }
-        
-        // Clear search functionality
-        function clearSessionSearch() {
+        _places().search('');
+
+        // Replace the listeners of an earlier opening
+        searchInput.oninput = function() {
+            searchClearBtn.style.display = this.value.trim() ? 'block' : 'none';
+            _places().search(this.value);
+        };
+        searchClearBtn.onclick = function() {
             searchInput.value = '';
             searchClearBtn.style.display = 'none';
-            
-            // Show all cards
-            document.querySelectorAll('.session-card').forEach(card => {
-                card.style.display = 'block';
-            });
-            
-            // Remove no results message
-            document.querySelector('.no-search-results')?.remove();
-            
-            // Focus the search input
+            _places().search('');
             searchInput.focus();
-        }
-        
-        // Add event listeners
-        searchInput.addEventListener('input', handleSessionSearch);
-        searchClearBtn.addEventListener('click', clearSessionSearch);
-        
-        // Add keyboard support for searching
-        searchInput.addEventListener('keydown', function(e) {
+        };
+        searchInput.onkeydown = function(e) {
             // Escape key clears the search
-            if (e.key === 'Escape') {
-                clearSessionSearch();
-            }
-            
+            if (e.key === 'Escape') searchClearBtn.click();
             // Enter key selects the first visible card
             if (e.key === 'Enter') {
-                const visibleCards = Array.from(document.querySelectorAll('.session-card'))
-                    .filter(card => card.style.display !== 'none');
-                
-                if (visibleCards.length > 0) {
-                    // Clear any previous selection
-                    document.querySelectorAll('.session-card.selected')
-                        .forEach(el => el.classList.remove('selected'));
-                    
-                    // Select the first visible card
-                    visibleCards[0].classList.add('selected');
-                    
-                    // Scroll to it
-                    visibleCards[0].scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                const visible = [...document.querySelectorAll('#load-places .session-card')].filter(card => card.style.display !== 'none');
+                if (visible.length > 0) {
+                    document.querySelectorAll('.session-card.selected').forEach(el => el.classList.remove('selected'));
+                    visible[0].classList.add('selected');
+                    visible[0].scrollIntoView({ behavior: 'smooth', block: 'nearest' });
                 }
             }
-        });
-        
+        };
+
         // Reset file input and display
         const fileInput = document.getElementById('session-file-upload');
         const fileNameDisplay = document.getElementById('file-name-display');
@@ -3768,8 +3709,43 @@ const App = (function() {
             done: _hideSessionModal,
             copied: () => { _loadSessionList().catch(() => {}); }
         });
-        const search = document.getElementById('session-search');
-        if (search && search.value) search.dispatchEvent(new Event('input'));
+        _places().refresh();
+    }
+
+    // -- where panel sets live (load-places.js, utils/set-places.js) --------------------------------------------------
+
+    const _placesHolder = { view: null };
+    /** The Load dialog's places (sections), made once. @private */
+    function _places() {
+        if (!_placesHolder.view) {
+            _placesHolder.view = createPlaces({
+                root: document.getElementById('load-places'),
+                texts: currentPlaceTexts,
+                state: () => ({ datasetOpen: !!DataManager.getCurrentDataset(),
+                    autosave: !!(Config.AUTOSAVE.ENABLED && Config.AUTOSAVE.SHOW_IN_LIST) }),
+                none: document.getElementById('load-search-none')
+            });
+        }
+        return _placesHolder.view;
+    }
+
+    /** Tell the words of the dialogs who is asking: the desktop app or a server, login, a restricted user, session-only storage. @private */
+    async function _refreshPlaceFacts() {
+        const me = await _authMe();
+        const current = DataManager.getCurrentDataset();
+        setPlaceFacts({
+            desktop: document.documentElement.hasAttribute('data-desktop') || !!(Config.SERVER_CONFIG && Config.SERVER_CONFIG.electron_mode),
+            login: !!(me && me.auth_enabled), restricted: !!(me && me.restricted),
+            persistent: persistentConvenience(Config.SERVER_CONFIG),
+            username: me && me.auth_enabled ? me.username || '' : '',
+            datasetLabel: current ? (storeName(current) || current) : ''
+        });
+    }
+
+    /** The owner of a set as its card says it: "Yours" for the signed-in user's own sets. @private */
+    function _ownerText(owner) {
+        const mine = getPlaceFacts().username;
+        return mine && owner === mine ? YOURS : owner;
     }
 
     /**
@@ -3787,21 +3763,18 @@ const App = (function() {
             </div>
         `;
         
+        const lastGrid = document.getElementById('last-session-grid');
         try {
             const sessions = await SessionManager.listSessions();
-            
-            if (sessions && sessions.length > 0) {
-                // Save the current search term if any
-                const searchInput = document.getElementById('session-search');
-                const searchTerm = searchInput ? searchInput.value.toLowerCase().trim() : '';
-                
-                sessionGrid.innerHTML = '';
+            lastGrid.replaceChildren();
+            sessionGrid.replaceChildren();
+            {
                 
                 // Create cards for each session
-                sessions.forEach(session => {
+                (sessions || []).forEach(session => {
                     if (session.isLastSession) {
-                        // a last session, listed first; drawn only when Restore is pressed
-                        sessionGrid.appendChild(lastSessionElement(session, session.lastIndex || 0, {
+                        // a last session, in its own place (In this browser only); drawn only when Restore is pressed
+                        lastGrid.appendChild(lastSessionElement(session, session.lastIndex || 0, {
                             className: 'session-card',
                             restore: (opts) => SessionManager.restoreLastSession(session.entry.key, opts),
                             status: SessionManager.getPanelSetStatus(session.entry.session),
@@ -3881,7 +3854,7 @@ const App = (function() {
                         ${!isAutosave ? `
                         <div class="session-card-date">
                             <i class="far fa-calendar-alt"></i> ${escapeHtml(dateText)}
-                            ${session.owner ? `<span class="session-card-owner"><i class="far fa-user"></i> ${escapeHtml(session.owner)}</span>` : ''}
+                            ${session.owner ? `<span class="session-card-owner"><i class="far fa-user"></i> ${escapeHtml(_ownerText(session.owner))}</span>` : ''}
                         </div>
                         ` : ''}
                         <div class="session-card-footer">
@@ -3899,7 +3872,7 @@ const App = (function() {
                         end.setAttribute('aria-label', lockText);
                     } else {
                         end.type = 'button';
-                        end.title = 'Delete';
+                        end.title = currentCardTexts().deleteServer;
                         end.setAttribute('aria-label', 'Delete');
                     }
                     if (isAutosave) card.querySelector('.session-card-footer').appendChild(end);
@@ -3907,7 +3880,7 @@ const App = (function() {
                 });
                 
                 // Asynchronously load panel previews for all sessions
-                _loadAllSessionPreviews(sessions);
+                _loadAllSessionPreviews(sessions || []);
                 
                 // Add delete button handlers
                 document.querySelectorAll('.session-delete').forEach(btn => {
@@ -3927,25 +3900,11 @@ const App = (function() {
                                 // Delete from localStorage
                                 SessionManager.clearAutosave();
                                 card.remove();
-                                if (sessionGrid.children.length === 0) {
-                                    sessionGrid.innerHTML = `
-                                        <div class="no-sessions-message">
-                                            No saved panel sets found
-                                        </div>
-                                    `;
-                                }
                             } else {
                                 // Delete from server
                                 const result = await SessionManager.deleteSession(sessionName);
                                 if (result.status === 'success') {
                                     card.remove();
-                                    if (sessionGrid.children.length === 0) {
-                                        sessionGrid.innerHTML = `
-                                            <div class="no-sessions-message">
-                                                No saved panel sets found
-                                            </div>
-                                        `;
-                                    }
                                 } else {
                                     _dialogNote(card, failureLine(result, 'Deleting this panel set'));
                                 }
@@ -3972,12 +3931,7 @@ const App = (function() {
                     });
                 });
                 
-                // Apply search filter if there's an active search
-                if (searchTerm) {
-                    // Let's simulate the search input event to apply filters
-                    searchInput.dispatchEvent(new Event('input'));
-                }
-                
+                _places().refresh();
                 // We don't auto-select the autosave card anymore
                 // But we'll make sure it's visible
                 const autosaveCard = document.querySelector('.session-card.autosave');
@@ -3985,12 +3939,6 @@ const App = (function() {
                     // Just make sure it's in view without selecting
                     autosaveCard.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
                 }
-            } else {
-                sessionGrid.innerHTML = `
-                    <div class="no-sessions-message">
-                        No saved panel sets found
-                    </div>
-                `;
             }
         } catch (error) {
             console.error('Error loading panel sets:', error);
@@ -4023,13 +3971,14 @@ const App = (function() {
                     actions.setBusy(false);
                 }
             },
-            // Download, the last icon of the row: the stored document as a file
+            // Download, slot 4 of the row: the stored document as a file
             download: async () => {
                 const result = await SessionManager.exportSession(name);
                 if (result && result.status !== 'success') _dialogNote(card, failureLine(result, 'Downloading this panel set'));
-            }
+            },
+            kind: 'server',
+            remove: endButton        // slot 5: Delete, or the lock that says why not
         });
-        if (endButton) actions.el.appendChild(endButton);
         card.querySelector('.session-card-footer').appendChild(actions.el);
         const status = SessionManager.getPanelSetStatus(name).then(st => {
             if (!card.isConnected) return;

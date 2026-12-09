@@ -105,7 +105,7 @@ def test_each_saved_set_has_a_download_that_returns_the_stored_document(server, 
         _open_dialog(page)
         card = _card(page, "kept-set")
         button = card.get_by_role("button", name="Download")
-        assert button.get_attribute("data-tip") == "Download this panel set as a file"     # an icon: its tooltip and name say it
+        assert button.get_attribute("data-tip") == "Download: a personal copy as a file."     # an icon: its tooltip and name say it
         assert button.evaluate("e => e.tagName") == "BUTTON"      # reachable by keyboard
         with page.expect_download() as info:
             button.click()

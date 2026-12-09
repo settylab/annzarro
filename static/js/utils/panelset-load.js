@@ -23,7 +23,11 @@ export const MODE_ICONS = {
     add: 'fa-folder-plus',
     choose: 'fa-database',
     copy: 'fa-copy',
-    download: 'fa-download'
+    download: 'fa-download',
+    save: 'fa-floppy-disk',
+    delete: 'fa-trash-alt',
+    forget: 'fa-trash-alt',
+    lock: 'fa-lock'
 };
 
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
@@ -98,7 +102,7 @@ export function describeStatus(status) {
  */
 export function loadChoices(status = {}) {
     const { found = null, hasCurrent = false, currentName = '', open = null, total = null } = status;
-    if (status.inDataset && !status.styleOnly) return datasetChoices({ open, total });
+    if (status.inDataset && !status.styleOnly) return datasetChoices({ open, total, copy: status.copyTexts });
     if (status.styleOnly) {
         // no panels, so no open or closed, and no dataset: one button
         const hidden = (mode, icon, label) => ({ mode, icon, label, visible: false, enabled: false, title: label });
@@ -161,9 +165,9 @@ export function loadChoices(status = {}) {
 /**
  * The buttons of a card in the "In this dataset" section: the set lives in the open dataset, so there is no other dataset to
  * switch to or to choose. "Load" opens its panels there in the saved layout; "Add panels closed" is unchanged; the third
- * icon copies the set to the user's own panel sets on this server.
+ * icon copies the set to the server place (Copy to this server).
  */
-function datasetChoices({ open, total }) {
+function datasetChoices({ open, total, copy = null }) {
     const panels = open === null ? 'its panels' : plural(open, 'panel');
     const hidden = (mode, label) => ({ mode, icon: MODE_ICONS[mode], label, visible: false, enabled: false, title: label });
     return {
@@ -174,8 +178,9 @@ function datasetChoices({ open, total }) {
             { mode: 'add', icon: MODE_ICONS.add, label: 'Add panels closed', visible: true, enabled: true,
               title: 'Add panels closed: keep the dataset and the open panels; add the set\'s ' +
                      `${total === null ? 'panels' : plural(total, 'panel')} to the closed list.` },
-            { mode: 'copy', icon: MODE_ICONS.copy, label: 'Copy to my panel sets', visible: true, enabled: true,
-              title: 'Copy to my panel sets: save a copy on this server, so it is listed with your saved panel sets.' },
+            { mode: 'copy', icon: MODE_ICONS.copy, visible: true, enabled: true,
+              label: copy ? copy.label : 'Copy to this server',
+              title: copy ? copy.title : 'Copy to this server: save a copy here, where all users of this site can load it. The set in the dataset stays.' },
             hidden('choose', 'Choose dataset\u2026')
         ]
     };
@@ -196,4 +201,41 @@ export function modeOptions(mode) {
         case 'full':
         default: return { add: false, keepDataset: false, choose: false };
     }
+}
+
+/** The kinds of card that draw the Load buttons. */
+export const CARD_KINDS = ['server', 'dataset', 'browser', 'upload'];
+
+/**
+ * The five slots of every card's action row, in order, one row (design-091-panel-set-places.md section 9). A slot's action
+ * may differ by card kind but its position never does, and a slot that does not apply is empty (its room is kept, so the
+ * icons line up from card to card).
+ *
+ * Slot 1 is Load (the wide, primary button). Slot 2 is "Load on the current dataset" (the pin), except on a card of a set in
+ * the dataset, where it is Copy to the server place (the pin has no meaning there: the set is already on the open dataset).
+ * Slot 3 is Add panels closed. Slot 4 is Download, except on an uploaded or pasted set, which is not stored yet: Save. Slot 5
+ * removes the set from its place (Delete; Forget for a last session; nothing for an uploaded set).
+ * @param {string} kind - one of CARD_KINDS
+ * @param {Object} texts - `cardTexts(placeTexts(...))` (utils/set-places.js)
+ * @returns {Array<{slot: number, action: (string|null), icon: (string|null), label: string, tooltip: string}>}
+ */
+export function slotsFor(kind, texts) {
+    const empty = (slot) => ({ slot, action: null, icon: null, label: '', tooltip: '' });
+    const slot2 = kind === 'dataset'
+        ? { slot: 2, action: 'copy', icon: MODE_ICONS.copy, label: texts.copyLabel, tooltip: texts.copyTooltip }
+        : { slot: 2, action: 'current', icon: MODE_ICONS.current, label: 'Load on the current dataset', tooltip: '' };
+    const slot4 = kind === 'upload'
+        ? { slot: 4, action: 'save', icon: MODE_ICONS.save, label: 'Save on this server', tooltip: texts.saveUpload }
+        : { slot: 4, action: 'download', icon: MODE_ICONS.download, label: 'Download', tooltip: texts.downloadTooltip };
+    let slot5 = empty(5);
+    if (kind === 'server') slot5 = { slot: 5, action: 'delete', icon: MODE_ICONS.delete, label: 'Delete', tooltip: texts.deleteServer };
+    else if (kind === 'dataset') slot5 = { slot: 5, action: 'delete', icon: MODE_ICONS.delete, label: 'Delete', tooltip: texts.deleteDataset };
+    else if (kind === 'browser') slot5 = { slot: 5, action: 'forget', icon: MODE_ICONS.forget, label: 'Forget', tooltip: texts.forget };
+    return [
+        { slot: 1, action: 'load', icon: MODE_ICONS.full, label: 'Load', tooltip: '' },
+        slot2,
+        { slot: 3, action: 'add', icon: MODE_ICONS.add, label: 'Add panels closed', tooltip: '' },
+        slot4,
+        slot5
+    ];
 }

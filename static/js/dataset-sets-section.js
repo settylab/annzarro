@@ -16,6 +16,8 @@ import { savedSetNamed } from './utils/panel-set-name.js';
 import { panelIconStrip } from './ui/panel-entry.js';
 import { armSetPanels, disarmSetPanels } from './ui/set-panels.js';
 import { storeName } from './utils/view-store.js';
+import { saveTextFile } from './utils/download-file.js';
+import { currentPlaceTexts, currentCardTexts } from './utils/place-facts.js';
 import { DEFAULT_BADGE, problemText, deleteQuestion, copiedNotice, createDatasetSetsClient, createOfferTicks, loadDatasetSet, copyDatasetSet } from './utils/dataset-sets.js';
 
 const currentPath = () => DataManager.getCurrentDataset() || '';
@@ -72,11 +74,13 @@ async function drawDatasetSets(host, options) {
     const env = { client, ticks, datasetPath, compact, hooks: hooksOf(options) };
     host.replaceChildren();
     host.hidden = true;
+    host.dataset.canWrite = 'false';          // the Load dialog's empty line says whether Save can store a set here
     if (!datasetPath) return { shown: 0, canWrite: false };
     const reply = await client.list(datasetPath);
     if (!document.contains(host)) return { shown: 0, canWrite: false };
     if (!reply.ok || !reply.body) return { shown: 0, canWrite: false };
     const { sets = [], default: defaultKey = null, can_write: canWrite = false } = reply.body;
+    host.dataset.canWrite = String(!!canWrite);
     env.canWrite = canWrite && !compact;      // the welcome list has no delete
     const suppressed = ticks.suppressed(datasetPath);
     if (!sets.length && !suppressed) return { shown: 0, canWrite };
@@ -84,14 +88,18 @@ async function drawDatasetSets(host, options) {
     host.dataset.datasetPath = datasetPath;
     const label = storeName(datasetPath) || datasetPath;
 
-    const heading = document.createElement('h6');
-    heading.className = 'dataset-sets-heading';
-    heading.append('In this dataset');
-    const of = document.createElement('span');
-    of.className = 'dataset-sets-of text-muted';
-    of.textContent = ` ${label}`;
-    heading.appendChild(of);
-    host.appendChild(heading);
+    if (compact) {
+        // the welcome list draws its own heading; the Load dialog's section has one (load-places.js)
+        const heading = document.createElement('h6');
+        heading.className = 'dataset-sets-heading';
+        heading.title = currentPlaceTexts().dataset.tooltip;
+        heading.append(currentPlaceTexts().dataset.heading);
+        const of = document.createElement('span');
+        of.className = 'dataset-sets-of text-muted';
+        of.textContent = ` ${label}`;
+        heading.appendChild(of);
+        host.appendChild(heading);
+    }
 
     const list = document.createElement('div');
     list.className = compact ? 'sessions-list dataset-sets-list' : 'session-grid dataset-sets-list';
@@ -159,6 +167,7 @@ function drawCard(item, env) {
         why.className = 'dataset-set-problem small text-warning-emphasis';
         why.textContent = problemText(item);
         card.appendChild(why);
+        if (canWrite) footer.appendChild(deleteButton(card, item, env));      // an unreadable set can still be removed
     } else {
         const strip = document.createElement('button');
         strip.type = 'button';
@@ -196,6 +205,18 @@ function drawCard(item, env) {
 
         const actions = createLoadActions({
             compact,
+            kind: 'dataset',
+            remove: canWrite ? deleteButton(card, item, env) : null,      // slot 5: absent where writing is off or refused
+            // slot 4: the set as a file, the same document a saved set's Download writes
+            download: async () => {
+                hooks.note(card, '');
+                try {
+                    const set = await fetchSet();
+                    saveTextFile(JSON.stringify(set, null, 2), `${item.name || item.key}.json`);
+                } catch (error) {
+                    hooks.note(card, error.message);
+                }
+            },
             getCurrent: hooks.getCurrent,
             pageReady: hooks.pageReady,
             onLoad: async (mode) => {
@@ -217,7 +238,6 @@ function drawCard(item, env) {
         footer.appendChild(actions.el);
         actions.update({ inDataset: true, open: item.open ?? null, total: item.total ?? null });
     }
-    if (canWrite) footer.appendChild(deleteButton(card, item, env));
     card.appendChild(footer);
     return card;
 }
@@ -255,7 +275,7 @@ function deleteButton(card, item, env) {
     button.type = 'button';
     button.className = 'btn btn-sm btn-outline-secondary load-icon-btn session-delete dataset-set-delete';
     button.innerHTML = '<i class="fas fa-trash-alt" aria-hidden="true"></i>';
-    setTip(button, 'Delete from the dataset');
+    setTip(button, currentCardTexts().deleteDataset);
     button.addEventListener('click', async (e) => {
         e.stopPropagation();
         if (card.querySelector('.session-card-ask')) return;

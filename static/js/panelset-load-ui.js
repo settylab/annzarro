@@ -4,7 +4,8 @@
  * The Load dialog's cards, an uploaded file's card and the welcome list's
  * items all draw them here, so they look and behave the same.
  */
-import { loadChoices, describeStatus, describeStyle, MODE_ICONS } from './utils/panelset-load.js';
+import { loadChoices, describeStatus, describeStyle, MODE_ICONS, slotsFor } from './utils/panelset-load.js';
+import { currentCardTexts } from './utils/place-facts.js';
 import { VOCABULARY } from './utils/vocabulary.js';
 
 const TIP = { trigger: 'hover focus', container: 'body', placement: 'top', customClass: 'load-tip',
@@ -112,39 +113,60 @@ export function createStyleBadge() {
  * @returns {{el: HTMLElement, update: (status: Object) => void,
  *            setReady: (promise: Promise) => void, setBusy: (busy: boolean) => void}}
  */
-export function createLoadActions({ compact = false, getCurrent = () => ({}), onLoad, pageReady = () => null, download = null }) {
+export function createLoadActions({ compact = false, getCurrent = () => ({}), onLoad, pageReady = () => null, download = null,
+    kind = 'server', texts = null, remove = null, save = null }) {
+    const words = texts || currentCardTexts();
+    const slots = slotsFor(kind, words);
     const el = document.createElement('div');
     el.className = 'load-actions' + (compact ? ' load-actions-compact' : '');
+    el.dataset.kind = kind;
     const primary = document.createElement('button');
     primary.type = 'button';
     primary.className = 'btn btn-primary btn-sm session-load';
     primary.dataset.mode = 'full';
     primary.textContent = 'Load';
     el.appendChild(primary);
+    // Slots 2 to 5, one cell each: an action that does not apply leaves its cell empty, so the icons of every card line up
     const icons = document.createElement('div');
     icons.className = 'load-icons';
+    const cells = [2, 3, 4, 5].map((n) => {
+        const cell = document.createElement('span');
+        cell.className = 'load-slot';
+        cell.dataset.slot = String(n);
+        const action = slots[n - 1].action;
+        if (action) cell.dataset.action = action;
+        icons.appendChild(cell);
+        return cell;
+    });
     const buttons = {};
-    for (const mode of ['current', 'add', 'choose', 'copy']) {
+    for (const mode of ['current', 'choose', 'copy']) {
         buttons[mode] = iconButton(mode, MODE_ICONS[mode]);
-        icons.appendChild(buttons[mode]);
+        cells[0].appendChild(buttons[mode]);
     }
+    buttons.add = iconButton('add', MODE_ICONS.add);
+    cells[1].appendChild(buttons.add);
     // the old name of "Add to closed panels", kept for scripts that find it
     buttons.add.classList.add('session-add-closed');
-    // "Copy to my panel sets": only the cards of the sets in the dataset have it (loadChoices says so)
+    // Copy to this server: only the cards of the sets in the dataset have it (slot 2 there; loadChoices says so)
     buttons.copy.hidden = true;
-    // Download: the set as a file, beside the other icons (it is no way to load, so loadChoices knows nothing of it)
+    // Download: the set as a file (it is no way to load, so loadChoices knows nothing of it). An uploaded set, not stored
+    // anywhere yet, has Save in its place.
     let saver = null;
-    if (download) {
-        saver = iconButton('download', MODE_ICONS.download);
-        saver.classList.add('session-export');
-        setTip(saver, 'Download this panel set as a file');
+    const fileAction = kind === 'upload' ? save : download;
+    if (fileAction) {
+        const isSave = kind === 'upload';
+        saver = iconButton(isSave ? 'save' : 'download', isSave ? MODE_ICONS.save : MODE_ICONS.download);
+        saver.classList.add(isSave ? 'session-save-upload' : 'session-export');
+        setTip(saver, slots[3].tooltip);
+        saver.setAttribute('aria-label', slots[3].label);
         saver.addEventListener('click', async (e) => {
             e.stopPropagation();
             hideTip(saver);
-            await download();
+            await fileAction();
         });
-        icons.appendChild(saver);
+        cells[2].appendChild(saver);
     }
+    if (remove) cells[3].appendChild(remove);      // Delete, a lock saying why not, or Forget
     el.appendChild(icons);
 
     let ready = Promise.resolve();
@@ -156,7 +178,7 @@ export function createLoadActions({ compact = false, getCurrent = () => ({}), on
         last = status;
         const current = getCurrent();
         lastCurrent = JSON.stringify(current);
-        const choices = loadChoices({ ...(status || {}), ...current });
+        const choices = loadChoices({ ...(status || {}), ...current, copyTexts: { label: words.copyLabel, title: words.copyTooltip } });
         primary.dataset.mode = choices.primary.mode;
         primary.textContent = choices.primary.label;
         setTip(primary, choices.primary.title);

@@ -21,7 +21,7 @@ from annzarro.tests.browser.test_panel_set_loads_closed import (  # noqa: F401  
 from annzarro.tests.browser.test_panelset_download import VIEW, _tiles_open, _settled  # noqa: E402
 
 AUTOSAVE_KEY = "annzarro_autosave"
-CARD = "#session-grid .session-card.last-session"
+CARD = "#last-session-grid .session-card.last-session"
 SHOTS = os.environ.get("AUTOSAVE_DL_SHOTS")
 LONG = "bm_aging_liver_hepatocyte_atlas_batch3_integrated_final_v2"
 
@@ -92,7 +92,7 @@ def test_an_autosave_card_has_the_buttons_of_a_saved_card_and_download_is_in_the
             load, pin, folder = card.locator(".session-load").first, card.locator(".session-load-current"), card.locator(".session-add-closed")
             download = card.get_by_role("button", name="Download")
             assert download.locator("i.fa-download").count() == 1 and download.inner_text().strip() == ""
-            assert download.get_attribute("data-tip") == "Download this panel set as a file"
+            assert download.get_attribute("data-tip") == "Download: a personal copy as a file."
             assert download.evaluate("e => e.tagName") == "BUTTON"
             # one row: the same band as Load, after the pin and the folder, the size of theirs
             boxes = card.evaluate("""(c) => ['.session-load', '.session-load-current', '.session-add-closed', '.session-export']

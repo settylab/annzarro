@@ -2085,13 +2085,14 @@ button.dtsb-button.dtsb-clear:hover {
 
 .load-actions {
     display: flex;
+    flex-wrap: nowrap;
     align-items: stretch;
     gap: 6px;
 }
 
 .load-actions .session-load {
     flex: 1 1 auto;
-    min-width: 0;
+    min-width: 5.5rem;
     font-weight: 500;
     line-height: 1.2;
     white-space: normal;
@@ -2099,8 +2100,26 @@ button.dtsb-button.dtsb-clear:hover {
 
 .load-icons {
     display: flex;
+    flex-wrap: nowrap;
     gap: 4px;
     flex: 0 0 auto;
+}
+
+/* One cell per action: an action that does not apply leaves its cell empty, so the icons of every card line up
+   (design-091-panel-set-places.md section 9) */
+.load-slot {
+    display: inline-flex;
+    flex: 0 0 32px;
+    width: 32px;
+}
+
+.load-slot > .load-icon-btn {
+    width: 100%;
+}
+
+.load-actions-compact .load-slot {
+    flex-basis: 28px;
+    width: 28px;
 }
 
 .load-icon-btn {
@@ -5108,3 +5127,63 @@ button.session-card-preview:focus-visible { outline: 2px solid var(--az-focus-bo
 .dataset-suggestion.is-default::after { content: " \2605"; }
 .dataset-save-ask { border-left: 3px solid var(--az-cyan, #0dcaf0); padding-left: 0.6rem; }
 .dataset-lock-again { white-space: nowrap; }
+
+
+/* Where panel sets live: the Load dialog's places (static/js/load-places.js) */
+.load-places .place-section {
+    margin-bottom: 1.25rem;
+}
+
+.place-header {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+    padding-bottom: 0.25rem;
+    margin-bottom: 0.6rem;
+    border-bottom: 1px solid var(--az-border);
+}
+
+.place-title {
+    margin: 0;
+    font-size: 0.8rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+}
+
+.place-title i {
+    margin-right: 0.35rem;
+    opacity: 0.75;
+}
+
+.place-title .place-label,
+.place-title .place-count {
+    text-transform: none;
+    letter-spacing: 0;
+    font-weight: 400;
+    color: var(--az-muted);
+}
+
+.place-audience {
+    font-size: 0.78rem;
+    color: var(--az-muted);
+}
+
+.place-empty {
+    padding: 0.25rem 0 0.1rem;
+}
+
+.load-search-none {
+    padding-bottom: 0.25rem;
+}
+
+.welcome-place-heading {
+    margin: 0.6rem 0 0.35rem;
+    font-size: 0.78rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--az-muted);
+}

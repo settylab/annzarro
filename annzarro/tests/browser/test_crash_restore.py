@@ -342,11 +342,11 @@ def test_a_clean_link_lists_the_last_session_and_draws_nothing_until_restore(ser
                            timeout=10000)
     until(page, "() => window.sessionManager.restoreMarker() === null")
     page.click("#btn-load-session")
-    page.wait_for_selector("#session-grid .session-card, #session-grid .no-sessions-message", timeout=10000)
-    assert page.locator("#session-grid .last-session").count() == 0
+    page.wait_for_selector("#last-session-grid .session-card, #place-browser .place-empty:not([hidden])", timeout=10000)
+    assert page.locator("#load-places .last-session").count() == 0
 
 
-def test_the_load_dialog_lists_the_last_sessions_first(server, page):
+def test_the_load_dialog_lists_the_last_sessions_in_their_own_place_below_the_saved_sets(server, page):
     older = _autosave("older-page", ids=("cell-plot-a",), minutes_ago=30)
     _seed(page, server, {"annzarro_autosave": _autosave("earlier-page", ids=("cell-plot-a", "cell-plot-b")),
                          "annzarro_last_sessions": [older]})
@@ -354,13 +354,15 @@ def test_the_load_dialog_lists_the_last_sessions_first(server, page):
     page.locator(LAST).first.wait_for(timeout=30000)
     assert page.locator(LAST).count() == 2
     page.click("#btn-load-session")
-    page.wait_for_selector("#session-grid .last-session", timeout=10000)
-    cards = page.locator("#session-grid .last-session")
+    page.wait_for_selector("#last-session-grid .last-session", timeout=10000)
+    cards = page.locator("#last-session-grid .last-session")
     assert cards.count() == 2
     assert cards.nth(0).locator(".last-session__title").inner_text().startswith("Last session (autosaved ")
     assert cards.nth(1).locator(".last-session__title").inner_text().startswith("Earlier session (autosaved ")
     assert cards.nth(1).locator(".last-session__summary").inner_text() == "fixture_small.zarr, 1 panel"
-    assert page.evaluate("() => document.querySelector('#session-grid').firstElementChild.classList.contains('last-session')")
+    # their own place, "In this browser only", after the server's saved sets (operator decision 2026-12-09: first on the welcome screen only)
+    assert page.evaluate("() => !!(document.querySelector('#place-server').compareDocumentPosition(document.querySelector('#place-browser')) & Node.DOCUMENT_POSITION_FOLLOWING)")
+    assert page.locator("#place-browser .place-name").inner_text() == "In this browser only"
     cards.nth(1).locator(".session-load").click()
     _drawn(page, "cell-plot-a")
     assert page.locator('.tile[data-tile-id^="cell-plot"]').count() == 1
