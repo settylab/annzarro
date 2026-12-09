@@ -11,7 +11,7 @@ import { categoricalColours } from '../../utils/categorical-colours.js';
 import { proxyMarkerSize } from '../../utils/legend-options.js';
 import { isProviderType, settingTitle } from '../../utils/source-registry.js';
 import { axisOrder } from './grouping-look.js';
-import { axisKind, fitKeys, fitExtents, pendingBounds, loneRangeKeys } from './axis-fit.js';
+import { axisKind, fitKeys, fitExtents, sceneFlatKeys, pendingBounds, loneRangeKeys } from './axis-fit.js';
 export { axisKind };
 import { grouped, frequencyRanks, groupOf, groupLegendName, colourGroupKey } from '../../utils/categories.js';
 
@@ -224,6 +224,7 @@ export function applyAxisKinds(layout, settings, data, revision) {
     if (order) { target.categoryorder = 'array'; target.categoryarray = order; }
     else if (target.categoryorder === 'array') { delete target.categoryorder; delete target.categoryarray; }
     target.uirevision = axisRevision(settings, axis, target.type, revision);
+    if (settings.z) Object.assign(target, sceneFlatKeys(data && data[axis], isSceneFlipped(settings, axis)));
   }
 }
 
@@ -256,10 +257,9 @@ export function axisChangeRelayout(settings, data, axes, revision, lengths) {
       update[`${prefix}.categoryarray`] = order || null;
     }
     update[`${prefix}.uirevision`] = axisRevision(settings, axis, kind, revision);
-    update[`${prefix}.autorange`] = settings.z ? sceneAutorange(settings, axis) : autorangeValue(settings, axis);
+    Object.assign(update, (settings.z && sceneFlatKeys(data[axis], isSceneFlipped(settings, axis), `${prefix}.`)) || { [`${prefix}.autorange`]: settings.z ? sceneAutorange(settings, axis) : autorangeValue(settings, axis) });
   }
-  // the new field's bounds (a 2D plot only)
-  if (!settings.z && refit.length) Object.assign(update, fitKeys(fitExtents(data), lengths));
+  if (!settings.z && refit.length) Object.assign(update, fitKeys(fitExtents(data), lengths)); // the new field's bounds (2D only)
   return update;
 }
 
