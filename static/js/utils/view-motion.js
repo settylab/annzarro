@@ -151,9 +151,11 @@ export function morph(change, fit = null, { instant = null } = {}) {
     document.head.appendChild(style);
     const clear = clearNames;
     let failure = null;
+    let made;
+    LayoutMotion.expectChange(new Promise((resolve) => { made = resolve; }));
     const transition = document.startViewTransition(async () => {
         LayoutMotion.hold(true);
-        try { change(); } catch (error) { failure = error; } finally { LayoutMotion.hold(false); }
+        try { change(); } catch (error) { failure = error; } finally { LayoutMotion.hold(false); made(); }
         // panels that appear in the change are named too, so they fade in instead of the page cross-fading
         for (const tile of document.querySelectorAll('.tile[data-tile-id]')) {
             if (!tile.style.viewTransitionName) tile.style.viewTransitionName = NAME(tile.dataset.tileId);
@@ -163,6 +165,7 @@ export function morph(change, fit = null, { instant = null } = {}) {
     });
     // a skipped transition (another began) rejects these; the change was made either way
     transition.ready.catch(() => {});
+    transition.updateCallbackDone.then(made, made);
     transition.finished.then(clear, clear);
     return transition.updateCallbackDone.then(() => { if (failure) throw failure; }, () => { if (failure) throw failure; });
 }

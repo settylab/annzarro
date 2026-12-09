@@ -40,6 +40,19 @@ export function hold(on) {
     _held = !!on;
 }
 
+let _change = null;        // resolves when the change a view transition is about to make has been made (utils/view-motion.js)
+
+/** A view transition makes its change a frame later: `promise` resolves when it has been made. */
+export function expectChange(promise) {
+    _change = promise;
+    promise.then(() => { if (_change === promise) _change = null; });
+}
+
+/** Resolves once a layout change that was asked for has been made (at once when none waits): an undo pressed meanwhile steps it, not nothing. */
+export function whenChanged() {
+    return _change || Promise.resolve();
+}
+
 /** Whether a view transition is making the change that is being made (see hold). */
 export function isHeld() {
     return _held;

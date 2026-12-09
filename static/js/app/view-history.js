@@ -13,6 +13,7 @@ import { ownNavigation, isOwnNavigation } from '../utils/own-navigation.js';
 import { createHistoryPolicy, unrecordedChange, openingEntry, viewJson } from '../utils/url-history.js';
 import { encodeViewPayload, syncedLocation, parseDeepLinkLocation } from '../utils/deeplink.js';
 import { describeFrom } from '../utils/step-label.js';
+import * as LayoutMotion from '../utils/layout-motion.js';
 import { createHistoryApplier } from './history-apply.js';
 import { createStepLedger } from './step-ledger.js';
 import { createUndoControls } from './undo-controls.js';
@@ -558,6 +559,8 @@ export function createViewHistory(host) {
         _stepTimer = null;      // no clock while the pending change is written: that can take as long as a busy page takes
         clearTimeout(_urlSyncTimer);
         _urlSyncTimer = null;
+        // a close or split the view transition has not made yet is a change to write first: the step undoes it
+        await LayoutMotion.whenChanged();
         await _syncUrlNow({ key: _actionKey });
         const now = status();
         const way = direction < 0 ? now.undo : now.redo;
