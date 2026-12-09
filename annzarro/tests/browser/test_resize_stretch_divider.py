@@ -60,7 +60,7 @@ STATE = """() => [...%s].map(g => ({ w: g._fullLayout.width, box: Math.round(g.g
 def test_two_plots_are_stretched_while_a_divider_is_dragged_and_fitted_once_after(page, two):
     root, store = two
     page.goto(_row_link(root, store))
-    page.wait_for_function("() => { const g = [...%s]; return g.length === 2 && g.every(x => x._fullLayout && x.data.length && !x.__isLarge); }" % GDS, timeout=60000)
+    page.wait_for_function("() => { const g = [...%s]; return g.length === 2 && g.every(x => x._fullLayout && (x.data || []).length && !x.__isLarge); }" % GDS, timeout=60000)
     page.evaluate("""() => { const o = Plotly.relayout; Plotly.relayout = function (...a) { if (a[0] && a[0].classList) a[0].__n = (a[0].__n || 0) + 1; return o.apply(this, a); }; }""")
     page.context.new_cdp_session(page).send("Emulation.setCPUThrottlingRate", {"rate": 6})
     handle = page.locator(".split-handle").first

@@ -16,7 +16,9 @@ function picture(gd) {
     return gd.querySelector(':scope > .plot-container');
 }
 
+// export-unused-ok: held by the Node tests
 export const COST_LIMIT_MS = 8;   // a fit that took longer than this is stretched through the next resize
+// export-unused-ok: held by the Node tests
 export const POINT_FLOOR = 1000;  // below this many points a fit is Plotly's fixed layout work, which the stretch would only delay
 
 const _cost = new WeakMap();      // graph -> how long its last fit took (ms)
