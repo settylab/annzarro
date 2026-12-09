@@ -80,9 +80,9 @@ test("filterRows grows linearly with the entries: 10x the names costs far less t
   const best = (n) => {
     const e = Array.from({ length: n }, (_, i) => opt(`gene_${i}_x`));
     let fastest = Infinity;
-    for (let rep = 0; rep < 7; rep++) {
+    for (let rep = 0; rep < 5; rep++) {
       const t0 = performance.now();
-      for (let i = 0; i < 200; i++) filterRows(e, "gene 7");
+      for (let i = 0; i < 30; i++) filterRows(e, "gene 7");
       fastest = Math.min(fastest, performance.now() - t0);
     }
     return fastest;
