@@ -72,11 +72,11 @@ def page(server):
             browser.close()
 
 
-def _open(page, root, store, columns, three_d):
+def _open(page, root, store, columns, three_d, color=None):
     def axis(c):
         return {"type": "obsm", "key": "X_flat", "column": str(c)}
     cfg = {"id": PID, "x": axis(columns[0]), "y": axis(columns[1]), "z": axis(columns[2]) if three_d else None,
-           "color": {"type": "obs", "key": "cell_type", "column": ""}}
+           "color": color or {"type": "obs", "key": "cell_type", "column": ""}}
     layout = {"v": 1, "hierarchy": [{"type": "tile", "id": PID, "controlsVisible": True}], "controlState": {PID: True},
               "panelConfigs": {PID: cfg}}
     enc = base64.urlsafe_b64encode(json.dumps({"v": 1, "subset": None, "layout": layout}).encode()).decode().rstrip("=")
@@ -121,6 +121,17 @@ def test_a_2d_plot_with_a_flat_axis_draws(page, server, flat_store, flat):
     _open(page, server, flat_store[1], [flat, 2, 3], False)
     until(page, f"() => {{ const g = {GD}; return !!(g && g._fullLayout && g._fullLayout.xaxis && g._fullLayout.xaxis.range && g.data.some(t => t.x && t.x.length > 1)); }}", timeout=60)
     lo, hi = page.evaluate(f"() => {GD}._fullLayout.xaxis.range")
-    assert abs(hi - lo) > 1e-6 * max(abs(lo), abs(hi)), f"x range [{lo}, {hi}]"
-    assert lo < (2.5 if flat == 0 else LEVEL) < hi
+    # a constant axis is padded; one constant but for noise is drawn as it is (2D works in float64), its noise filling the axis
+    assert hi > lo and (flat == 1 or abs(hi - lo) > 0.1), f"x range [{lo}, {hi}]"
+    assert lo <= (2.5 if flat == 0 else LEVEL) <= hi
+    assert until(page, INK, timeout=30) > 500
+
+
+@pytest.mark.parametrize("three_d", [False, True], ids=["2d", "3d"])
+@pytest.mark.parametrize("flat", [0, 1], ids=["exactly-constant", "constant-but-for-noise"])
+def test_a_flat_column_as_the_colour_draws(page, server, flat_store, flat, three_d):
+    _open(page, server, flat_store[1], [2, 3, 3], three_d, {"type": "obsm", "key": "X_flat", "column": str(flat)})
+    until(page, f"() => {{ const g = {GD}; return !!(g && g._fullLayout && g.data.some(t => t.marker && t.marker.cmin !== undefined && t.x && t.x.length > 1)); }}", timeout=60)
+    cmin, cmax = page.evaluate(f"() => {{ const m = {GD}.data.find(t => t.marker && t.marker.cmin !== undefined).marker; return [m.cmin, m.cmax]; }}")
+    assert cmin == cmin and cmax == cmax and cmax >= cmin
     assert until(page, INK, timeout=30) > 500

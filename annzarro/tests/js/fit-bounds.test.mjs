@@ -92,7 +92,8 @@ test("a new field on an axis sends its bounds with the autorange", () => {
 const NOISY = Float64Array.from({ length: 50 }, (_, i) => -0.010766389836438456 + (i % 7) * 5e-16);
 
 test("an axis that is constant but for float noise is flat, one with a spread is not", () => {
-  assert.equal(isFlat(fitExtent({ type: "numerical", values: NOISY })), true);
+  assert.equal(isFlat(fitExtent({ type: "numerical", values: NOISY }), 1e-6), true, "the 3D rule");
+  assert.equal(isFlat(fitExtent({ type: "numerical", values: NOISY })), false, "2D draws it as it is (float64)");
   assert.equal(isFlat(fitExtent({ type: "numerical", values: [5, 5, 5] })), true);
   assert.equal(isFlat(fitExtent({ type: "numerical", values: [0, 0] })), true);
   assert.equal(isFlat(fitExtent({ type: "numerical", values: [-1, 2] })), false);
@@ -100,9 +101,7 @@ test("an axis that is constant but for float noise is flat, one with a spread is
   assert.equal(isFlat(null), false);
 });
 
-test("a flat 2D axis is bounded around its value, not by 5% of the noise", () => {
-  const [lo, hi] = fitBounds(fitExtent({ type: "numerical", values: NOISY }));
-  assert.ok(hi - lo > 5e-4 && lo < -0.0107 && hi > -0.0107, `got ${lo}, ${hi}`);
+test("a constant 2D axis is bounded around its value", () => {
   assert.deepEqual(fitBounds({ lo: 0, hi: 0, category: false }), [-0.5, 0.5]);
 });
 

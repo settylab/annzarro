@@ -24,7 +24,10 @@ export function axisKind(series) {
 /** Radius (px) of the largest marker a normal plot can draw: the Size slider's maximum. The one marker term of the fit; the focus marker and Not-in-table points are left out. */
 // export-unused-ok: held by the Node tests
 export const FIT_RADIUS = POINT_SIZE_RANGE.max / 2;
-const FLAT_2D = 1e-9;
+// A span below this fraction of the larger |value| is flat. 3D: the GL scene works in float32 (24 bits, relative precision 6e-8), so a range
+// narrower than ~1e-6 of its magnitude is lost in rounding and the scene draws nothing. 2D: scattergl normalizes in float64 and draws such an
+// axis correctly (measured at 3e-13), so only an exactly constant axis is flat there, as Plotly pads it itself.
+const FLAT_2D = 0;
 const FLAT_3D = 1e-6;
 
 /**
@@ -55,8 +58,8 @@ export function fitExtent(series) {
 
 /**
  * Whether an extent is flat: its span is lost in the magnitude of its values. An exactly constant column is, and so is one that is constant but for
- * float noise (a diffusion map's first eigenvector: 886 values within 3e-15 of -0.0108). Plotly pads only an exactly constant axis, so a flat one
- * is given its range here. In 3D the GL scene works in float32, so a span below about 1e-6 of the magnitude is flat there; in 2D, 1e-9.
+ * float noise (a diffusion map's first eigenvector: 886 values within 3e-15 of -0.0108). Plotly pads only an exactly constant axis, so a flat 3D one
+ * is given its range here (FLAT_2D and FLAT_3D say what is flat in each).
  * @param {?{lo: number, hi: number, category: boolean}} extent
  * @param {number} [relative] - the span as a fraction of the larger |value| at or below which the extent is flat
  */
