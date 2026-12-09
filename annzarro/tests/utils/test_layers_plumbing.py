@@ -55,8 +55,34 @@ def run(proj, *args):
     return _run_group(cmd, str(proj), env)
 
 
+def _group_cpu_seconds_proc(pgid):
+    """CPU seconds of one process group from ``/proc/<pid>/stat`` (utime+stime in clock ticks: precise, unlike ``ps``)."""
+    tck = os.sysconf("SC_CLK_TCK")
+    total = 0
+    for name in os.listdir("/proc"):
+        if not name.isdigit():
+            continue
+        try:
+            with open("/proc/%s/stat" % name) as fh:
+                line = fh.read()
+            # comm (field 2) may hold spaces and parentheses: parse what follows the LAST ")".
+            rest = line[line.rindex(")") + 1:].split()
+            # rest[0] is field 3 (state), so pgrp (field 5) is rest[2], utime (14) rest[11], stime (15) rest[12].
+            if int(rest[2]) != pgid:
+                continue
+            total += int(rest[11]) + int(rest[12])
+        except (OSError, ValueError, IndexError):
+            continue  # the process vanished mid-read, or a line we cannot parse
+    return total / tck
+
+
 def _group_cpu_seconds(pgid):
-    """CPU seconds used so far by the live processes of one process group (``ps``; macOS and Linux)."""
+    """CPU seconds used so far by the live processes of one process group.
+
+    Linux reads ``/proc`` (clock-tick precision): procps ``ps`` prints whole seconds, so a busy child on a loaded runner
+    looked idle for seconds at a time. Elsewhere (macOS, hundredths) it uses ``ps``."""
+    if os.path.isdir("/proc") and os.path.exists("/proc/self/stat"):
+        return _group_cpu_seconds_proc(pgid)
     out = subprocess.run(["ps", "-axo", "pgid=,time="], capture_output=True, text=True).stdout
     total = 0.0
     for line in out.splitlines():
@@ -69,6 +95,22 @@ def _group_cpu_seconds(pgid):
             secs = secs * 60 + float(piece)
         total += secs + (float(days) * 86400 if days else 0)
     return total
+
+
+@pytest.mark.skipif(not os.path.exists("/proc/self/stat"), reason="needs /proc (Linux)")
+def test_group_cpu_seconds_is_sub_second_precise_on_linux():
+    import signal
+    import time
+    proc = subprocess.Popen([sys.executable, "-c", "while True: pass"], start_new_session=True)
+    try:
+        time.sleep(0.5)
+        a = _group_cpu_seconds(proc.pid)
+        time.sleep(1.0)
+        b = _group_cpu_seconds(proc.pid)
+        assert 0 < b - a < 1.5 and a > 0
+    finally:
+        os.killpg(proc.pid, signal.SIGKILL)
+        proc.wait()
 
 
 def _run_group(cmd, cwd, env, timeout=60, silent=180, cap=600):
