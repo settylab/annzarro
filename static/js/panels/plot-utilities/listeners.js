@@ -27,7 +27,7 @@ import { SLIDER_STEPS, opacityScale, pointSizeScale, snapPointSize, valueAt, rou
 import { coalesce } from '../../utils/render-queue.js';
 import { VOCABULARY } from '../../utils/vocabulary.js';
 import { signedColourPatch } from '../../utils/signed-colour.js';
-import { Config } from '../../config.js';
+import { Config } from '../../config.js'; import { stretches, stretch, unstretch, SETTLE_MS } from './resize-stretch.js';
 
 export function setupPlotEventListeners({
     plotContainer,
@@ -161,7 +161,7 @@ export function setupResizeObserver(plotContainer) {
     let resizeTimeout = null;
     const fit = () => {
       try {
-        fitPlot(plotContainer);
+        fitPlot(plotContainer).finally(() => unstretch(plotContainer));
       } catch (error) {
         console.error('Error during Plotly.relayout:', error);
       }
@@ -173,7 +173,8 @@ export function setupResizeObserver(plotContainer) {
           clearTimeout(resizeTimeout);
           // While the layout eases to a new size (layout-motion.js), fit once
           // at the end, not on every frame
-          resizeTimeout = setTimeout(() => afterMotion(fit), 5); // debounce
+          const stretched = stretches(plotContainer) && sizeChanged(plotContainer) && stretch(plotContainer); // large: stretch, fit once settled
+          resizeTimeout = setTimeout(() => afterMotion(fit), stretched ? SETTLE_MS : 5); // debounce
         }
       }
     });
