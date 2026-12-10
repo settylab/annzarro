@@ -53,15 +53,21 @@ function questions() {
 
 const sentence = (q) => [q.title, q.message].filter(Boolean).join(': ');
 
-/** A panel that shows a placeholder instead of a graph says why: its state and its words. */
+/**
+ * A panel that shows a placeholder instead of a graph. A placeholder that stays says why (a refusal with Try anyway, an error, a
+ * warning): `{state, message}`. A notice placeholder is work in progress ("Counting 200 cells…", "Computes when this plot is on
+ * screen."): `{pending: message}`, and the panel is waited for.
+ */
 function placeholderOf(tile) {
     const el = tile && tile.querySelector('.coverage-placeholder');
     if (!el) return null;
     const lines = [...el.querySelectorAll('li')].map(text).filter(Boolean);
     const message = [text(el.querySelector('.coverage-placeholder__headline')), ...lines].filter(Boolean).join(' ');
     const asks = !!el.querySelector('[data-ps-action="try-anyway"]');
-    const state = asks ? 'refused' : el.classList.contains('coverage-placeholder--error') ? 'error' : 'nodata';
-    return { state, message };
+    if (asks) return { state: 'refused', message };
+    if (el.classList.contains('coverage-placeholder--error')) return { state: 'error', message };
+    if (el.classList.contains('coverage-placeholder--warning')) return { state: 'nodata', message };
+    return { pending: message };
 }
 
 /** WebGL2 as this browser has it: the figures of 3D and large plots need it. */
@@ -118,11 +124,12 @@ export function createHeadless({ applyPanelSet, isLoadingDataset, noDataView }) 
             const gd = plotOf(id);
             const placeholder = placeholderOf(tile);
             const drawn = !!(gd && gd._fullLayout) && !placeholder;
+            const computing = placeholder && placeholder.pending ? placeholder.pending : '';
             const pending = !!(gd && ((gd.__azFollowView && gd.__azFollowView.pending && gd.__azFollowView.pending()) || gd.__azRestyling > 0));
             let terminal = null;
-            if (!drawn && placeholder) terminal = placeholder;
+            if (!drawn && placeholder && !computing) terminal = placeholder;
             else if (!drawn && asking.length) terminal = { state: 'question', message: asking.map(sentence).join(' ') };
-            panels[id] = { drawn, pending, terminal };
+            panels[id] = { drawn, pending, terminal, ...(computing ? { note: computing } : {}) };
         }
         return { opened: true, loadingDataset: !!isLoadingDataset(), noData: !!noDataView(), loads: loadsInFlight(),
             asking: asking.length, fonts, panels };

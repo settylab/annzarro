@@ -46,6 +46,12 @@ test('a panel that will not draw is final, with the text it shows', () => {
     }
 });
 
+test('a panel that says it is computing is waited for, and the wait names what it says', () => {
+    const v = settledVerdict(base({ panels: { a: { drawn: false, pending: false, terminal: null, note: 'Counting 200 cells…' } } }));
+    assert.equal(v.settled, false);
+    assert.match(v.waiting[0].why, /Counting 200 cells/);
+});
+
 test('a load parked on a question does not hold the verdict, another load does', () => {
     const ask = { panels: { a: { drawn: false, pending: false, terminal: { state: 'question', message: 'Load all anyway?' } } } };
     assert.equal(settledVerdict(base({ ...ask, loads: 1, asking: 1 })).settled, true);

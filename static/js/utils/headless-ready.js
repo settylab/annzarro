@@ -26,7 +26,7 @@ export const PANEL_STATES = Object.freeze(['ready', 'error', 'refused', 'questio
  * @param {boolean} facts.fonts          the page's fonts are in
  * @param {Object<string, {drawn: boolean, pending: boolean, terminal: ({state: string, message?: string}|null)}>} facts.panels
  *    `drawn`: the graph has a layout; `pending`: an automatic size or opacity is waiting or being applied;
- *    `terminal`: a state that will not draw, or null
+ *    `terminal`: a state that will not draw, or null; `note` (optional): what a panel that is not drawn yet says it is doing
  * @returns {{settled: boolean, waiting: Array<{panel: (string|null), why: string}>,
  *    panels: Object<string, {state: string, message: string, coverage?: *}>}}
  */
@@ -50,7 +50,7 @@ export function settledVerdict(facts) {
             panels[id] = { state: p.terminal.state, message: p.terminal.message || '' };
             continue;
         }
-        if (!p.drawn) { waiting.push({ panel: id, why: 'not drawn yet' }); continue; }
+        if (!p.drawn) { waiting.push({ panel: id, why: p.note ? `not drawn yet: ${p.note}` : 'not drawn yet' }); continue; }
         if (p.pending) { waiting.push({ panel: id, why: 'its automatic size or opacity is pending' }); continue; }
         panels[id] = { state: 'ready', message: '' };
     }

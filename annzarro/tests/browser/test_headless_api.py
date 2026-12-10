@@ -143,3 +143,23 @@ def test_a_closed_panel_is_reopened_with_its_id_and_drawn(page):
     done = page.evaluate(SETTLED, [[closed], {"timeoutMs": 90000}])
     assert done["ok"] is True and done["panels"][closed]["state"] == "ready", done
     assert closed in page.evaluate("() => window.annzarroPlots()")
+
+
+PLACEHOLDER = """([id, severity, headline]) => {
+    let tile = document.querySelector(`.tile[data-tile-id="${id}"]`);
+    if (!tile) { tile = document.createElement('div'); tile.className = 'tile'; tile.dataset.tileId = id; document.body.appendChild(tile); }
+    tile.innerHTML = `<div class="js-plotly-plot"><div class="coverage-placeholder coverage-placeholder--${severity}" role="status">`
+        + `<div class="coverage-placeholder__headline">${headline}</div></div></div>`;
+}"""
+
+
+def test_a_panel_that_is_still_computing_is_waited_for_not_reported_as_empty(page):
+    pid = "cell-count-fake"
+    page.evaluate(PLACEHOLDER, [pid, "notice", "Counting 200 cells…"])
+    late = page.evaluate(SETTLED, [[pid], {"timeoutMs": 1500}])
+    assert late["ok"] is False
+    assert any(w["panel"] == pid and "Counting 200 cells" in w["why"] for w in late["waiting"]), late
+    # the same placeholder turning into one that stays is final, with its words
+    page.evaluate(PLACEHOLDER, [pid, "warning", "Nothing to show"])
+    done = page.evaluate(SETTLED, [[pid], {"timeoutMs": 30000}])
+    assert done["ok"] is True and done["panels"][pid] == {"state": "nodata", "message": "Nothing to show"}
