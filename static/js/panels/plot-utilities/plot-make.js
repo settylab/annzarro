@@ -6,7 +6,7 @@ import { DataManager } from '../../data-manager.js';
 import { outsideDetail } from '../../utils/subset.js';
 import { createLayout, autorangeValue, processCategories, attachClickHandler, isMissingCategory, keptViewRanges, keepsOwnMarker, applyAxisKinds, adoptUnrecordedViewport, NOT_IN_TABLE, IN_TABLE, POINTS } from './plot-make-helper.js';
 import { fitKeys, fitExtents, setFitBounds, noteExtent } from './axis-fit.js';
-import { autoPointCount, debounced, plotArea, prefitArea } from '../../utils/view-point-style.js';
+import { autoPointCount, debounced, plotArea, prefitArea, restyleDone } from '../../utils/view-point-style.js';
 import { highlightFocusedEntity, noteFocusOutside, updatePlotElements, restyleMarkers } from './plot-update.js';
 import { updateColorSliderUI, updateColorControlsVisibility, showPointStyle, showColorSortControl } from './panel-ui-update.js';
 import { applyAutoPointStyle, pointStyleBase, greyMarker, styleArea } from '../../utils/point-style.js';
@@ -962,7 +962,7 @@ export async function loadDataAndCreatePlot(container, plotContainer, settings, 
       if (changed || greysMoved) {
         plotContainer.__azRestyling = (plotContainer.__azRestyling || 0) + 1;     // annzarroPlotState reads it
         restyleMarkers(plotContainer, settings).catch(err => console.warn('Point size/opacity not updated:', err && err.message))
-          .finally(() => { plotContainer.__azRestyling -= 1; });
+          .finally(() => restyleDone(plotContainer));
       }
     });
     // Before a resize fits the axes (listeners.js setupResizeObserver, panel-surface.js fitToContainer): the
@@ -978,7 +978,7 @@ export async function loadDataAndCreatePlot(container, plotContainer, settings, 
       plotContainer.__azRestyling = (plotContainer.__azRestyling || 0) + 1;
       // the regl scene takes the sizes at once (gl-markers.js); the fit that follows reads their padding
       restyleMarkers(plotContainer, settings).catch(err => console.warn('Point size/opacity not updated:', err && err.message))
-        .finally(() => { plotContainer.__azRestyling -= 1; });
+        .finally(() => restyleDone(plotContainer));
     };
     // An image export at its own size: the automatic values for its plot
     // area, on the copy drawn for it (utils/plot-export.js fullImage)

@@ -5,7 +5,8 @@ There are four ways to get a figure or numbers out of AnnZarro: the camera butto
 choose, or **Copy** to the clipboard), **Export CSV** of a table, and the **Download CSV** or
 **Export** buttons of the newer panels ({ref}`export-new-panels`). Because AnnZarro is read-only (except panel sets saved in a dataset, if enabled) and keeps no state of its
 own, every exported plot can also be rebuilt later from its panel set or share link, or
-recomputed from the store in Python.
+recomputed from the store in Python. To make the figures of a whole panel set without opening the app, see
+{doc}`headless-export`.
 
 ## Quick PNG from the camera button
 

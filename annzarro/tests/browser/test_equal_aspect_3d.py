@@ -1,7 +1,8 @@
 """Equal aspect in 3D (0.8.2): the Cell Plot's scene takes the data's own proportions.
 
 Reported: Equal aspect did nothing in 3D. In 2D it anchors y to x; the 3D scene set no aspect mode, so Plotly drew its default
-(a cube once the ranges differ by more than 4 to 1) whatever the button said. On, the scene is `aspectmode: 'data'`: each axis as
+(data-proportional unless the ranges differ by more than 4 to 1) whatever the button said. Off is now a cube (each axis fills it, whatever
+its range; operator, 2026-12-09). On, the scene is `aspectmode: 'data'`: each axis as
 long as its range. The store has an elongated embedding (x about 40 times as long as y), so the default cube and the data's
 proportions are far apart. The button switches it in place and keeps the camera.
 
@@ -115,14 +116,14 @@ def test_equal_aspect_on_draws_the_scene_in_the_proportions_of_its_data(server):
             browser.close()
 
 
-def test_equal_aspect_off_keeps_the_look_it_had(server):
+def test_equal_aspect_off_is_a_cube_whatever_the_ranges(server):
     root, store = server
     with playwright.sync_playwright() as pw:
         browser, page = _open(pw, root, store, False)
         try:
             scene = _scene(page)
-            assert scene["mode"] == "auto", "no aspect mode of ours: Plotly's default"
-            assert not _proportional(scene), f"the default look is not the data's proportions: {scene}"
+            assert scene["mode"] == "cube", scene
+            assert not _proportional(scene), f"a cube is not the data's proportions: {scene}"
         finally:
             browser.close()
 
@@ -142,7 +143,7 @@ def test_the_button_switches_the_scene_in_place_and_keeps_the_camera(server):
             assert _proportional(on), on
             assert abs(on["eye"]["x"] - off["eye"]["x"]) < 1e-6 and abs(on["eye"]["z"] - off["eye"]["z"]) < 1e-6, "the camera stays"
             page.click(button)
-            until(page, f"(s) => {{ const g = document.querySelector(s); return g._fullLayout.scene.aspectmode === 'auto'; }}", GD, timeout=30)
+            until(page, f"(s) => {{ const g = document.querySelector(s); return g._fullLayout.scene.aspectmode === 'cube'; }}", GD, timeout=30)
             assert not _proportional(_scene(page))
             assert not page.errors, page.errors
         finally:

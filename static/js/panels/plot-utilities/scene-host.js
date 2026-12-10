@@ -32,7 +32,11 @@ const OWN_CAMERA_BUTTONS = Object.freeze(['resetCameraDefault3d', 'resetCameraLa
 export function blankSceneAxes(fl) {
     const scene = fl && fl.scene;
     if (!scene) return [];
-    return ['x', 'y', 'z'].filter((a) => {
+    const ratio = scene.aspectratio ? ['x', 'y', 'z'].map((a) => Number(scene.aspectratio[a])) : null;
+    const widest = ratio ? ratio.filter(Number.isFinite).reduce((m, v) => Math.max(m, v), 0) : 0;
+    return ['x', 'y', 'z'].filter((a, i) => {
+        // the box: an axis of it a thousandth of the widest or not a number (Plotly's 'data' aspect of a flat axis) is a sliver, nothing is drawn
+        if (ratio && (!Number.isFinite(ratio[i]) || !(ratio[i] > 1e-3 * widest))) return true;
         const r = scene[`${a}axis`] && scene[`${a}axis`].range;
         if (!Array.isArray(r) || r.length !== 2) return false;
         const [lo, hi] = r.map(Number);

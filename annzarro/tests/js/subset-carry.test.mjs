@@ -13,7 +13,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const load = (rel) => import(pathToFileURL(path.resolve(__dirname, "../../../static/js", rel)).href);
 
 const {
-  carriedRequest, sizeAfterChoice, showsAll, carryNote, cleanSize,
+  intentAfterView, carriedRequest, sizeAfterChoice, showsAll, carryNote, cleanSize,
   loadSubsetSize, saveSubsetSize, subsetSizeKey, dropSubsetSizes
 } = await load("utils/subset-carry.js");
 const { describeSubset } = await load("utils/subset.js");
@@ -319,4 +319,14 @@ test("the notice context is what the reply says: conditions applied, eligible, t
 test("the server's own report shapes read right: no_values, too_many_categories without counts", () => {
   const r = { dropped: [{ col: "cell_type", op: "in", reason: "no_values" }], missing_values: [], balance: { col: "donor", reason: "too_many_categories" }, empty: false, kept: 0 };
   assert.deepEqual(lossSentences(r, {}), ["No value of 'cell_type' is in this dataset.", "Sampling is uniform: 'donor' has too many categories."]);
+});
+
+test("a view's filter and balance become the intent; the size stays, and a view without a filter leaves the intent alone", () => {
+  const spec = { n: null, seed: 0, where: [{ col: "cell_type", op: "in", values: ["T", "NK"] }] };
+  assert.deepEqual(intentAfterView({ size: 500 }, spec), { size: 500, where: [{ col: "cell_type", op: "in", values: ["NK", "T"] }] });
+  // the view's filter replaces the one kept, it is not merged into it
+  const older = { size: "all", where: [{ col: "age", op: ">", value: 3 }] };
+  assert.deepEqual(intentAfterView(older, spec), { size: "all", where: [{ col: "cell_type", op: "in", values: ["NK", "T"] }] });
+  assert.equal(intentAfterView(older, { n: null, seed: 0 }), null);
+  assert.equal(intentAfterView(older, null), null);
 });

@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  FIT_RADIUS, fitExtent, fitExtents, fitMargin, fitBounds, fitKeys, isDrawn, undrawn, setFitBounds, isFlat, sceneFlatKeys,
+  FIT_RADIUS, fitExtent, fitExtents, fitMargin, fitBounds, fitKeys, isDrawn, undrawn, setFitBounds, isFlat, sceneFlatKeys, sceneAspectKeys, sceneAnchors,
 } from "../../../static/js/panels/plot-utilities/axis-fit.js";
 import { axisChangeRelayout } from "../../../static/js/panels/plot-utilities/plot-make-helper.js";
 import { POINT_SIZE_RANGE } from "../../../static/js/utils/slider-scales.js";
@@ -105,23 +105,56 @@ test("a constant 2D axis is bounded around its value", () => {
   assert.deepEqual(fitBounds({ lo: 0, hi: 0, category: false }), [-0.5, 0.5]);
 });
 
-test("a flat scene axis is given a padded range and no autorange; others are left to Plotly", () => {
-  const keys = sceneFlatKeys({ type: "numerical", values: NOISY }, false);
-  assert.equal(keys.autorange, false);
-  assert.ok(keys.range[1] - keys.range[0] > 5e-4 && keys.range[0] < -0.0107 && keys.range[1] > -0.0107);
-  assert.deepEqual(sceneFlatKeys({ type: "numerical", values: NOISY }, true).range, [keys.range[1], keys.range[0]], "flipped: backwards");
-  assert.deepEqual(Object.keys(sceneFlatKeys({ type: "numerical", values: [3, 3] }, false, "scene.xaxis.")), ["scene.xaxis.range", "scene.xaxis.autorange"]);
-  assert.equal(sceneFlatKeys({ type: "numerical", values: [1, 2, 3] }, false), null);
-  assert.equal(sceneFlatKeys({ type: "categorical", values: ["a", "a"] }, false), null);
-  assert.equal(sceneFlatKeys(null, false), null);
+const ext = (...cols) => cols.map((v) => fitExtent({ type: "numerical", values: v }));
+
+test("a flat scene axis is given a range one data unit wide and no autorange; others are left to Plotly", () => {
+  const e = ext(NOISY, [0, 10], [-2, 2]);
+  const keys = sceneFlatKeys(e, [false, false, false], "", []);
+  assert.equal(keys["xaxis.autorange"], false);
+  const [lo, hi] = keys["xaxis.range"];
+  assert.ok(Math.abs(hi - lo - 1) < 1e-9 && lo < -0.0107 && hi > -0.0107, `got ${lo}, ${hi}`);
+  assert.equal("yaxis.range" in keys || "zaxis.range" in keys, false, "only the flat axis");
+  assert.deepEqual(sceneFlatKeys(e, [true, false, false])["xaxis.range"], [hi, lo], "flipped: backwards");
+  assert.deepEqual(Object.keys(sceneFlatKeys(ext([3, 3], [0, 1], [0, 1]), [false, false, false], "scene.", [])).sort(), ["scene.xaxis.autorange", "scene.xaxis.range"]);
+  // a changed axis that is not flat is fitted again, in the layout nothing is said for it
+  assert.equal(sceneFlatKeys(ext([1, 2], [0, 1], [0, 1]), [false, true, false], "scene.", [1])["scene.yaxis.autorange"], "reversed");
+  assert.deepEqual(sceneFlatKeys(ext([1, 2], [0, 1], [0, 1]), [false, false, false], "", [0, 1, 2], true), {});
+});
+
+test("Equal aspect off is a cube whatever the ranges; on is the data's own proportions, with the ratio given when an axis is flat", () => {
+  const spread = ext([0, 1], [0, 100], [0, 5]);
+  assert.deepEqual(sceneAspectKeys(false, spread), { aspectmode: "cube" });
+  assert.deepEqual(sceneAspectKeys(false, ext(NOISY, [0, 1], [0, 1]), "scene."), { "scene.aspectmode": "cube" });
+  assert.deepEqual(sceneAspectKeys(true, spread, "scene."), { "scene.aspectmode": "data" });
+  // Plotly takes 'data' from the data bounds: a flat axis would be a sliver, so the ratio is ours, the flat axis as wide as the widest
+  const flat = sceneAspectKeys(true, ext(NOISY, [0, 100], [0, 50]));
+  assert.equal(flat.aspectmode, "manual");
+  assert.deepEqual(flat.aspectratio, { x: 1, y: 1, z: 0.5 });
+  const r = sceneAspectKeys(true, ext([2, 2], [0, 4], [0, 1])).aspectratio;
+  assert.ok(Object.values(r).every((v) => v > 0.2 && v <= 1), JSON.stringify(r));
 });
 
 test("a 3D field change to a flat field fixes the range; to another it fits again", () => {
   const settings = { z: { type: "obsm", key: "k", column: "2" }, x: {}, y: {} };
-  const flat = axisChangeRelayout(settings, { x: { type: "numerical", values: NOISY } }, ["x"], "rev");
+  const col = (values) => ({ type: "numerical", values });
+  const flat = axisChangeRelayout(settings, { x: col(NOISY), y: col([0, 10]), z: col([0, 5]) }, ["x"], "rev");
   assert.equal(flat["scene.xaxis.autorange"], false);
   assert.equal(flat["scene.xaxis.range"].length, 2);
-  const fit = axisChangeRelayout(settings, { x: { type: "numerical", values: [1, 2, 3] } }, ["x"], "rev");
+  assert.equal(flat["scene.aspectmode"], "cube", "Equal aspect off");
+  const fit = axisChangeRelayout(settings, { x: col([1, 2, 3]), y: col([0, 10]), z: col([0, 5]) }, ["x"], "rev");
   assert.equal(fit["scene.xaxis.autorange"], true);
   assert.equal("scene.xaxis.range" in fit, false);
+  const eq = axisChangeRelayout({ ...settings, equalAspect: true }, { x: col(NOISY), y: col([0, 10]), z: col([0, 5]) }, ["x"], "rev");
+  assert.equal(eq["scene.aspectmode"], "manual");
+  assert.ok(eq["scene.aspectratio"].x > 0.5, "the flat axis is not a sliver");
+});
+
+test("a flat axis gets two invisible anchors one data unit apart, so gl3d scales it as it scales an exactly constant column", () => {
+  const a = sceneAnchors(ext(NOISY, [0, 10], [-2, 2]));
+  assert.equal(a.length, 2);
+  assert.ok(Math.abs(a[1].x - a[0].x - 1) < 1e-12, "one unit apart on the flat axis");
+  assert.ok(a.every((n) => n.y === 5 && n.z === 0), "at the middle of the others, inside their bounds");
+  assert.ok(a.every((n) => n.showarrow === false && n.font.color === "rgba(0,0,0,0)"), "nothing is drawn");
+  assert.deepEqual(sceneAnchors(ext([0, 1], [0, 10], [-2, 2])), []);
+  assert.equal(sceneAnchors(ext([1, 1], [2, 2], [0, 4])).length, 4, "one pair per flat axis");
 });

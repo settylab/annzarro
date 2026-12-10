@@ -10,7 +10,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-const { isVisible, watchVisibility } = await import('../../../static/js/utils/host-binding.js');
+const { isVisible, watchVisibility, seeEverything } = await import('../../../static/js/utils/host-binding.js');
 
 function fakeObserver(t) {
     const made = [];
@@ -73,4 +73,20 @@ test('without an observer a watched host in the page is seen', () => {
 test('a host nobody watches is seen while it is in the page', () => {
     assert.equal(isVisible({ isConnected: true }), true);
     assert.equal(isVisible({ isConnected: false }), false);
+});
+
+test('seeEverything (a headless export) makes an off-screen host seen at once and tells its listener; off puts it back', (t) => {
+    const obs = fakeObserver(t);
+    const host = { isConnected: true };
+    let told = 0;
+    watchVisibility(host, () => { told++; });
+    obs.report(false);
+    assert.equal(isVisible(host), false);
+    seeEverything(true);
+    t.after(() => seeEverything(false));
+    assert.equal(isVisible(host), true);
+    assert.equal(told, 1, 'the plot that waited for its place is told');
+    assert.equal(isVisible({ isConnected: false }), false, 'a host outside the page is still not seen');
+    seeEverything(false);
+    assert.equal(isVisible(host), false);
 });

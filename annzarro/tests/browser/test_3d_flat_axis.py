@@ -20,6 +20,7 @@ if os.environ.get("ANNZARRO_REQUIRE_BROWSER") == "1":
 else:
     playwright = pytest.importorskip("playwright.sync_api")
 
+from annzarro.tests.browser.test_axis_title_restore import _start  # noqa: E402
 from annzarro.tests.browser.test_memory_guard import DATA_DIR, _serve, until  # noqa: E402
 
 PID = "cell-plot-A"
@@ -42,6 +43,7 @@ def flat_store(tmp_path_factory):
     m[:, 0] = 2.5
     m[:, 1] = LEVEL + (np.arange(n) % 7) * NOISE
     m[:, 2:] = rng.normal(size=(n, 2))
+    m[:, 3] *= 100          # a spread 100 times the other's: Equal aspect off must still draw a cube
     arr = g["obsm"].create_array("X_flat", shape=m.shape, dtype="float64")
     arr[:] = m
     arr.attrs.update({"encoding-type": "array", "encoding-version": "0.2.0"})
@@ -72,11 +74,13 @@ def page(server):
             browser.close()
 
 
-def _open(page, root, store, columns, three_d, color=None):
+def _open(page, root, store, columns, three_d, color=None, equal=None):
     def axis(c):
         return {"type": "obsm", "key": "X_flat", "column": str(c)}
     cfg = {"id": PID, "x": axis(columns[0]), "y": axis(columns[1]), "z": axis(columns[2]) if three_d else None,
            "color": color or {"type": "obs", "key": "cell_type", "column": ""}}
+    if equal is not None:
+        cfg["equalAspect"] = equal
     layout = {"v": 1, "hierarchy": [{"type": "tile", "id": PID, "controlsVisible": True}], "controlState": {PID: True},
               "panelConfigs": {PID: cfg}}
     enc = base64.urlsafe_b64encode(json.dumps({"v": 1, "subset": None, "layout": layout}).encode()).decode().rstrip("=")
@@ -134,4 +138,82 @@ def test_a_flat_column_as_the_colour_draws(page, server, flat_store, flat, three
     until(page, f"() => {{ const g = {GD}; return !!(g && g._fullLayout && g.data.some(t => t.marker && t.marker.cmin !== undefined && t.x && t.x.length > 1)); }}", timeout=60)
     cmin, cmax = page.evaluate(f"() => {{ const m = {GD}.data.find(t => t.marker && t.marker.cmin !== undefined).marker; return [m.cmin, m.cmax]; }}")
     assert cmin == cmin and cmax == cmax and cmax >= cmin
+    assert until(page, INK, timeout=30) > 500
+
+
+ASPECT = "() => { const s = %s._fullLayout.scene; return s && s.aspectratio ? [s.aspectmode, s.aspectratio.x, s.aspectratio.y, s.aspectratio.z] : null; }" % GD
+
+
+@pytest.mark.parametrize("flat", [0, 1], ids=["exactly-constant", "constant-but-for-noise"])
+@pytest.mark.parametrize("axis", [0, 1, 2], ids=["on-x", "on-y", "on-z"])
+def test_equal_aspect_on_with_a_flat_axis_still_draws_a_box(page, server, flat_store, flat, axis):
+    """Plotly's 'data' aspect comes from the data bounds, not the ranges: a flat axis was a sliver (x 2e-9 of y) and nothing was drawn."""
+    columns = [2, 3, 3]
+    columns[axis] = flat
+    _open(page, server, flat_store[1], columns, True, equal=True)
+    until(page, SCENE, timeout=60)
+    mode, *ratio = until(page, ASPECT, timeout=30)
+    assert all(r == r and r > 0 for r in ratio), (mode, ratio)
+    assert max(ratio) == pytest.approx(1.0)
+    assert ratio[axis] > 0.5, f"the flat axis is as wide as the widest of the others, not a sliver: {mode} {ratio}"
+    assert until(page, INK, timeout=30) > 500
+
+
+@pytest.mark.parametrize("equal", [None, False], ids=["default", "off"])
+def test_equal_aspect_off_is_a_cube_even_when_the_ranges_differ(page, server, flat_store, equal):
+    """Plotly's own 'auto' is data-proportional unless the ranges differ by more than 4 to 1."""
+    _open(page, server, flat_store[1], [2, 2, 3], True, equal=equal)      # spans about 6 and 600 (x and y are the same column)
+    until(page, SCENE, timeout=60)
+    assert until(page, ASPECT, timeout=30) == ["cube", 1, 1, 1]
+
+
+SCALE = "() => { const s = %s._fullLayout.scene._scene; return s && s.dataScale ? Array.from(s.dataScale) : null; }" % GD
+# the first trace that has points, and what it holds on each axis
+TRACE = """() => { const gd = %s; const t = gd.data.find(t => t.type === 'scatter3d' && t.x && t.x.length > 1);
+    return { x: Array.from(t.x).slice(0, 200), annotations: (gd._fullLayout.scene.annotations || []).length }; }""" % GD
+
+
+@pytest.mark.parametrize("flat", [0, 1], ids=["exactly-constant", "constant-but-for-noise"])
+@pytest.mark.parametrize("axis", [0, 1, 2], ids=["on-x", "on-y", "on-z"])
+def test_a_flat_axis_is_scaled_like_the_others_so_the_labels_do_not_spin(page, server, flat_store, flat, axis):
+    """gl3d scales an axis by 1 / its data span and orients every title and tick label from the projected unit vector of the scaled axes: the
+    noisy column (span 3e-15) was scaled by 3e14 against about 1 for the others and the labels of its axis and its neighbours spun from frame to
+    frame, from any camera (operator, 2026-12-09)."""
+    columns = [2, 3, 3]
+    columns[axis] = flat
+    _open(page, server, flat_store[1], columns, True)
+    until(page, SCENE, timeout=60)
+    scale = until(page, SCALE, timeout=30)
+    others = [s for i, s in enumerate(scale) if i != axis]
+    assert 1e-6 < scale[axis] / min(others) < 1e6 and 1e-6 < scale[axis] / max(others) < 1e6, scale
+
+
+def test_the_points_of_a_noisy_flat_axis_keep_their_values(page, server, flat_store):
+    """Only the scale is fixed (annotations in the bounds): hover, copies and exports read the trace's own values."""
+    _open(page, server, flat_store[1], [1, 2, 3], True)
+    until(page, SCENE, timeout=60)
+    got = page.evaluate(TRACE)
+    assert got["annotations"] == 2, "the two invisible anchors"
+    assert len(set(got["x"])) > 1, "the noise is still in the values"
+    assert all(abs(v - LEVEL) < 1e-12 for v in got["x"])
+
+
+@pytest.fixture(scope="module")
+def large_server(tmp_path_factory, flat_store):
+    """The same store served with large_plot_points 100: its 200 cells are a large plot."""
+    proc, root = _start(tmp_path_factory.mktemp("home"), 100, data_dir=str(flat_store[0]))
+    yield root
+    proc.terminate()
+    proc.wait(10)
+
+
+@pytest.mark.parametrize("flat", [0, 1], ids=["exactly-constant", "constant-but-for-noise"])
+def test_a_large_3d_plot_with_a_flat_axis_is_scaled_like_the_others_too(page, large_server, flat_store, flat):
+    """The large path builds its layout before any series is drawn; it must get the same flat-axis scale and anchors."""
+    _open(page, large_server, flat_store[1], [flat, 2, 3], True)
+    until(page, f"() => {{ const g = {GD}; return !!(g && g.__isLarge && g._fullLayout && g._fullLayout.scene && g._fullLayout.scene._scene && g._fullLayout.scene.xaxis.range); }}", timeout=60)
+    scale = until(page, SCALE, timeout=30)
+    assert 1e-6 < scale[0] / scale[1] < 1e6 and 1e-6 < scale[0] / scale[2] < 1e6, scale
+    lo, hi = page.evaluate(f"() => {GD}._fullLayout.scene.xaxis.range")
+    assert abs((hi - lo) - 1) < 1e-9, "the flat axis is one data unit wide"
     assert until(page, INK, timeout=30) > 500

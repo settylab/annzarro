@@ -197,7 +197,7 @@
   "panels/gene-signature.js": 1220,
   "panels/gene-table.js": 685,
   "panels/partition-options/binning-control.js": 696,
-  "panels/plot-utilities/large-plot.js": 1282,
+  "panels/plot-utilities/large-plot.js": 1285,
   "panels/plot-utilities/listeners.js": 1483,
   "panels/plot-utilities/options-popover.js": 647,
   "panels/plot-utilities/panel-ui-make.js": 601,
@@ -416,7 +416,7 @@
  "window_assign": {
   "boot-bootstrap-global.js": 1,
   "early-open.js": 1,
-  "main.js": 10,
+  "main.js": 7,
   "panels/plot-utilities/large-plot.js": 1,
   "panels/plot-utilities/plot-make.js": 1,
   "utils/plotly-batch.js": 2,

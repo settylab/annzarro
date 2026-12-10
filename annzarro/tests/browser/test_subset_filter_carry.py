@@ -153,3 +153,31 @@ def test_the_filter_travels_as_far_as_each_dataset_allows_and_comes_back_whole(s
         assert s.errors == [], s.errors
     finally:
         s.close()
+
+
+WHERE_TNK = [{"col": "cell_type", "op": "in", "values": ["T", "NK"]}]
+
+
+@pytest.mark.parametrize("how", ["browser", "api"])
+def test_a_filter_that_a_link_applied_travels_too(stores, how):
+    """The operator's report: a view that carries `subset.where` is opened, then the dataset is switched; the filter must follow like a hand-applied one."""
+    base, (a, b, c) = stores
+    s = Session(base, width=1400, height=900)
+    page = s.page
+    try:
+        page.goto(_link(base, a, subset={"n": None, "seed": 0, "where": WHERE_TNK}))
+        page.wait_for_selector(f".tile[data-tile-id='{PLOT}']", timeout=60_000)
+        page.wait_for_function("() => document.getElementById('cell-count').title.includes('cell_type in {NK, T}')", timeout=60_000)
+        assert page.evaluate(INTENT)["where"] == [{"col": "cell_type", "op": "in", "values": ["NK", "T"]}], "the link's filter is the kept intent"
+        if how == "browser":
+            open_dataset(page, b)
+        else:
+            page.wait_for_function("() => !!(window.annzarro && window.annzarro.openDataset)")
+            page.evaluate("p => { window.__opened = window.annzarro.openDataset(p); }", b)
+            page.wait_for_function("() => document.getElementById('cell-count').title.includes('cell_type in {T}')", timeout=60_000)
+        page.wait_for_function("() => document.getElementById('cell-count').title.includes('cell_type in {T}')", timeout=60_000)
+        assert page.evaluate(COUNT) == "200 of 400", page.evaluate(COUNT)
+        assert "Kept: cell_type in {T}" in _toast(page, "Filter partly kept")
+        assert s.errors == [], s.errors
+    finally:
+        s.close()

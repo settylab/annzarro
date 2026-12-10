@@ -246,6 +246,22 @@ export function intentAfterChoice({ intent, spec, nTotal, defaults = null, effec
 }
 
 /**
+ * The intent after a view (a share link, a panel set, a restored session) applied `spec`: its filter and balance become the ones the next
+ * switch carries (the size stays the user's own choice). Null when the spec has neither, so a view that shows every cell leaves the intent alone.
+ * @param {Object} intent - the intent kept now
+ * @param {Object|null} spec - the subset the view applied
+ * @returns {{size?: number|'all', where?: Object[], balance?: string}|null}
+ */
+export function intentAfterView(intent, spec) {
+    const applied = filterOf(spec);
+    if (!applied.where && !applied.balance) return null;
+    const out = { ...cleanIntent(intent) };
+    delete out.where;
+    delete out.balance;
+    return { ...out, ...applied };
+}
+
+/**
  * What a dataset switch asks the server before it loads (`GET /data/subset?carry=1`): the kept size with the kept filter and balance, or null
  * when the intent has neither (the size-only path, `carriedRequest`). `n` is the kept number, null for every cell (a balance needs a number of
  * cells, so it is left out then), the server's default size for a size never chosen.
