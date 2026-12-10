@@ -26,6 +26,7 @@ from werkzeug.middleware.proxy_fix import ProxyFix
 
 from annzarro.utils.paths import default_data_dir
 from ..core.remote import is_remote_path
+from annzarro.utils.host_words import hw, webonly
 
 __all__ = [
     "create_app",
@@ -410,6 +411,8 @@ def create_app(config: Dict[str, Any] = None) -> Flask:
     # site.*: the legal texts, contact, robots and security.txt (site.py); a wrong value stops the start
     from annzarro.server import site as site_module
     site_module.install(app)
+    from annzarro.utils import host_words
+    host_words.install(app)      # `hw`: the words of the web or of the desktop app, for the templates
 
     # Login cookie: not sent on cross-site subrequests or form posts (Lax),
     # Secure per cookie_secure, never readable from JavaScript.
@@ -584,7 +587,7 @@ def configure_app(app: Flask, config: Dict[str, Any]) -> None:
 
     def _too_large():
         return jsonify({
-            "error": f"The request is larger than this server accepts ({limit_mb:g} MB, server.max_request_mb).",
+            "error": f"The request is larger than {hw('thisActor')} accepts ({limit_mb:g} MB{webonly(', server.max_request_mb')}).",
             "reason": "request_too_large",
             "limit_mb": float(limit_mb),
         }), 413
@@ -635,7 +638,7 @@ def configure_app(app: Flask, config: Dict[str, Any]) -> None:
 
     def _busy(exc):
         logger.error("Request refused, a lock stayed taken: %s", exc)
-        response = jsonify({"error": "The server is busy. Try again in a moment.", "reason": "busy"})
+        response = jsonify({"error": f"{hw('Actor')} is busy. Try again in a moment.", "reason": "busy"})
         response.status_code = 503
         response.headers["Retry-After"] = "2"
         return response

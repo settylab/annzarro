@@ -48,7 +48,7 @@ export function createOpenLinkDialog({ preview, open, loadPanelSet, settings = n
                   <label class="form-label small" for="open-link-field">Paste a link, or a panel set's text</label>
                   <textarea id="open-link-field" class="form-control form-control-sm" rows="3" spellcheck="false" autocomplete="off"
                     placeholder="https://…/?dataset_path=…#view=…"></textarea>
-                  <div class="form-text">${hw.linkFrom} Only its dataset and view are used; it opens here.</div>
+                  <div class="form-text">A link from ${hw.anyAnnZarro}. Only its dataset and view are used; it opens here.</div>
                 </div>
                 <div id="open-link-preview" class="open-link-preview small mt-2" role="status" aria-live="polite"></div>
                 <div id="open-link-card" class="open-link-card session-card" hidden></div>

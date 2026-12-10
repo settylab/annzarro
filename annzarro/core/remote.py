@@ -30,6 +30,7 @@ from typing import Any, Dict, Mapping, Optional, Tuple
 import zarr
 
 from . import zarr_open
+from annzarro.utils.host_words import hw
 
 logger = logging.getLogger(__name__)
 
@@ -406,8 +407,7 @@ class RemotePolicy:
         parts = validate_remote_url(url)
         if not self.enabled:
             raise RemoteAccessDenied(
-                f"Remote datasets are disabled on this server ({self.reason}). An administrator can "
-                f"allow them under {ADMIN_WHERE}; the configuration key is server.remote_stores")
+                hw("remoteDisabled", reason=self.reason, where=ADMIN_WHERE))
         if self.allowlist and not any(p.matches(parts) for p in self.allowlist):
             raise RemoteAccessDenied(
                 f"Remote dataset URL is not under an allowed prefix "
