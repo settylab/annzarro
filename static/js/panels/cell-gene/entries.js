@@ -3,7 +3,7 @@
  * Genes / One row, rename), moved out of sections.js so that file has room. No DOM, and no import of sections.js (it re-exports these).
  */
 
-export { axisWithUnticked } from '../../utils/plot-levels.js';   // the cell axis's cleaning lives with the rest of the level rules; sections.js reads it here
+export { axisWithLevels } from '../../utils/plot-levels.js';   // the cell axis's cleaning lives with the rest of the level rules; sections.js reads it here
 
 const ROWS = Object.freeze(['genes', 'set', 'both']);
 const isObject = (v) => !!v && typeof v === 'object' && !Array.isArray(v);

@@ -81,3 +81,46 @@ test('Tick all and Tick none are always there, Untick empty groups only with emp
     assert.deepEqual(calls, [['all'], ['none'], ['empty']]);
     assert.equal(make([row('a')]).root.all((n) => n.tag === 'button').length, 2);
 });
+
+test('without a mode there is no New levels control and no pinned line (the Count Plot until its amendment)', () => {
+    const { root } = make([row('a')]);
+    assert.equal(root.all((n) => n.props.role === 'radiogroup').length, 0);
+    assert.equal(root.all((n) => n.className === 'ccnt-levels__pinned').length, 0);
+});
+
+test('the New levels control ends the section: two radios, the selected one checked and the only tab stop, with the help of that state', () => {
+    for (const fixed of [false, true]) {
+        const { root, out } = make([row('a')], { mode: { fixed, unticked: 0, onMode: () => {} } });
+        assert.equal(out[out.length - 1].className, 'ccnt-levels__new', 'last in the section, under Tick all / Tick none');
+        const group = root.all((n) => n.props.role === 'radiogroup')[0];
+        assert.equal(group.props.aria.label, 'New levels');
+        const radios = group.children;
+        assert.deepEqual(radios.map((r) => r.text), ['Start ticked', 'Start unticked']);
+        assert.deepEqual(radios.map((r) => r.props.aria.checked), fixed ? ['false', 'true'] : ['true', 'false']);
+        assert.deepEqual(radios.map((r) => r.props.tabindex), fixed ? ['-1', '0'] : ['0', '-1']);
+        assert.match(root.all((n) => n.className.includes('ccnt-levels__mode-help'))[0].text, fixed ? /Only the ticked levels are kept/ : /appear later are drawn/);
+    }
+});
+
+test('a click on the other segment and the arrows ask for the swap; the selected one asks for nothing', () => {
+    const asked = [];
+    const { root } = make([row('a')], { mode: { fixed: false, unticked: 0, onMode: (f) => asked.push(f) } });
+    const [ticked, unticked] = root.all((n) => n.props.role === 'radio');
+    ticked.fire('click');
+    assert.deepEqual(asked, []);
+    unticked.fire('click');
+    ticked.fire('keydown', { key: 'ArrowRight' });
+    unticked.fire('keydown', { key: 'ArrowLeft' });
+    ticked.fire('keydown', { key: 'a' });
+    assert.deepEqual(asked, [true, true], 'the arrow that lands on the selected segment asks for nothing');
+});
+
+test('a fixed list pins its line above the list, naming the present levels that are not ticked when there are some', () => {
+    const wording = (mode) => make([row('a')], { mode }).root.all((n) => n.className === 'ccnt-levels__pinned').map((n) => n.text);
+    assert.deepEqual(wording({ fixed: false, unticked: 3, onMode: () => {} }), []);
+    assert.match(wording({ fixed: true, unticked: 0, onMode: () => {} })[0], /Fixed list: new levels start unticked/);
+    assert.match(wording({ fixed: true, unticked: 2, onMode: () => {} })[0], /Fixed list: 2 levels of this dataset are not ticked/);
+    assert.match(wording({ fixed: true, unticked: 1, onMode: () => {} })[0], /Fixed list: 1 level of this dataset is not ticked/);
+    const { out } = make([row('a')], { mode: { fixed: true, unticked: 0, onMode: () => {} } });
+    assert.equal(out[0].className, 'ccnt-levels__pinned', 'before the list, so it is seen without scrolling to the control');
+});

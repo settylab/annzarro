@@ -26,9 +26,11 @@
  * @param {() => void} o.onOpenGrouping
  * @param {{tickAll: () => void, tickNone: () => void, untickEmpty: () => void}} o.actions
  * @param {HTMLElement[]} [o.extra]
+ * @param {{fixed: boolean, unticked: number, onMode: (fixed: boolean) => void}} [o.mode] - the choice's mode (Amendment 3b/3c): `fixed` is Start unticked,
+ *   `unticked` the present levels not ticked; given, the list ends with the New levels control and a fixed list pins its line above the list
  * @returns {HTMLElement[]} the search field, the list, the "showing n of m" line, the extra rows and the buttons, in that order
  */
-export function levelList({ el, prefix, label, shown, rows, searchable, long, search, onSearch, empties, words, onTick, onOpenGrouping, actions, extra = [] }) {
+export function levelList({ el, prefix, label, shown, rows, searchable, long, search, onSearch, empties, words, onTick, onOpenGrouping, actions, extra = [], mode = null }) {
     const p = (name) => `${prefix}-${name}`;
     let offHeading = false;
     const list = el('ul', { class: p('levels__list'), role: 'list', aria: { label } }, shown.rows.flatMap((r) => {
@@ -59,6 +61,7 @@ export function levelList({ el, prefix, label, shown, rows, searchable, long, se
     const more = shown.limited ? el('small', { class: `${p('levels__more')} az-pop-help`, role: 'status', text: words.showing(shown.rows.length, shown.total) }) : null;
     return [
         ...(field ? [field] : []),
+        ...(mode && mode.fixed ? [pinnedLine(el, p, mode)] : []),
         list,
         ...(more ? [more] : []),
         ...extra,
@@ -66,6 +69,45 @@ export function levelList({ el, prefix, label, shown, rows, searchable, long, se
             el('button', { type: 'button', class: 'btn btn-sm btn-outline-secondary', on: { click: () => actions.tickAll() } }, 'Tick all'),
             el('button', { type: 'button', class: 'btn btn-sm btn-outline-secondary', on: { click: () => actions.tickNone() } }, 'Tick none'),
             ...(empties ? [el('button', { type: 'button', class: `btn btn-sm btn-outline-secondary ${p('untick-empty')}`, title: words.untickEmptyTitle,
-                on: { click: () => actions.untickEmpty() } }, words.untickEmpty)] : []))
+                on: { click: () => actions.untickEmpty() } }, words.untickEmpty)] : [])),
+        ...(mode ? [modeControl(el, p, mode)] : [])
     ];
+}
+
+/** The one wording of the New levels control, the same on every surface that has it. */
+const MODE_WORDS = Object.freeze({
+    label: 'New levels',
+    ticked: 'Start ticked',
+    unticked: 'Start unticked',
+    helpTicked: 'Levels that appear later are drawn. The unticked ones are remembered.',
+    helpUnticked: 'Only the ticked levels are kept. Levels that appear later stay out until you tick them.',
+    pinned: 'Fixed list: new levels start unticked',
+    pinnedLeft: (n) => `Fixed list: ${n === 1 ? '1 level of this dataset is' : `${n} levels of this dataset are`} not ticked`
+});
+
+function pinnedLine(el, p, mode) {
+    return el('div', { class: p('levels__pinned'), role: 'note' }, el('span', { class: p('levels__pin'), aria: { hidden: 'true' }, text: '\u2691 ' }),
+        el('strong', { text: mode.unticked > 0 ? MODE_WORDS.pinnedLeft(mode.unticked) : MODE_WORDS.pinned }));
+}
+
+/** New levels [Start ticked | Start unticked]: a radio group of two (one tab stop, the arrows move and select), with a help line for the one selected. */
+function modeControl(el, p, mode) {
+    const seg = [[false, MODE_WORDS.ticked], [true, MODE_WORDS.unticked]];
+    const group = el('div', { role: 'radiogroup', class: `az-seg ${p('levels__mode')}`, aria: { label: MODE_WORDS.label } });
+    const buttons = seg.map(([fixed, text], i) => {
+        const on = mode.fixed === fixed;
+        const b = el('button', { type: 'button', role: 'radio', class: 'az-seg__btn', tabindex: on ? '0' : '-1', aria: { checked: on ? 'true' : 'false' }, data: { fixed: String(fixed) },
+            on: { click: () => { if (!on) mode.onMode(fixed); },
+                keydown: (e) => {
+                    const step = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0;
+                    if (!step) return;
+                    if (e.preventDefault) e.preventDefault();
+                    const to = seg[(i + step + seg.length) % seg.length][0];
+                    if (to !== mode.fixed) mode.onMode(to);
+                } } }, text);
+        return b;
+    });
+    group.append(...buttons);
+    return el('div', { class: p('levels__new') }, el('span', { class: p('levels__new-label'), text: MODE_WORDS.label }), group,
+        el('small', { class: `${p('levels__mode-help')} az-pop-help`, text: mode.fixed ? MODE_WORDS.helpUnticked : MODE_WORDS.helpTicked }));
 }

@@ -43,7 +43,7 @@ import { PanelManager } from '../panel-manager.js';
 import { DataManager } from '../data-manager.js';
 import { makeDom } from './gene-set-utilities/dom.js';
 import { drawnGroups, narrowMoments, narrowGroups } from '../utils/drawn-groups.js';
-import { plotOrd, shownGroupOrder, withUnticked, levelsNote } from '../utils/plot-levels.js';
+import { plotOrd, shownGroupOrder, withLevelState, levelFields, levelState, levelsNote } from '../utils/plot-levels.js';
 import { createChooseLevels, levelsTag } from './cell-gene/levels-ui.js';
 import { LEVELS_WORDS } from './cell-gene/levels-words.js';
 import { pendingText, barSections, reorder, matrixWaysOf } from './cell-gene/figure-parts.js';
@@ -457,7 +457,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
 
         /** The grouping of the cell axis, when it is one, or null (an obs column, or none). */
         /** The grouping's order with this plot's unticked groups (Choose levels) off too: what every drawing and request reads (utils/plot-levels.js). */
-        const plotOrderOf = (id, reply) => plotOrd(groupSources().sources.orderOf(id, reply), reply && reply.groups, _config.cellAxis && _config.cellAxis.unticked);
+        const plotOrderOf = (id, reply) => plotOrd(groupSources().sources.orderOf(id, reply), reply && reply.groups, _config.cellAxis);
         /** The grouping's display order of a reply's groups (the reply's index at each position), or null for a column. */
         function groupOrderOf(reply) {
             const ord = groupSources().sources.orderOf(axisId(), reply);
@@ -869,7 +869,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
             const { recipe } = normalizeGrouping({ partitionings: [{ source: { type: 'obs', key: axis.key } }] });
             const panel = PanelManager.createPanelNextTo(GROUPING_TYPE, _id, { ...recipe, title: axis.key });
             if (!panel) return;
-            setAxis({ type: GROUP_AXIS, key: panel.getId(), ...(axis.unticked ? { unticked: axis.unticked } : {}) });      // the same ids: the choice carries over
+            setAxis({ type: GROUP_AXIS, key: panel.getId(), ...levelFields(axis) });      // the same ids: the choice carries over
             if (typeof panel.focusGroupList === 'function') panel.focusGroupList();
         }
 
@@ -900,7 +900,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
                 op: ops.op, move: ops.move, split: ops.split, half: ops.half, makeSignature: ops.makeSignature, defaultName: () => `Genes of ${_title}`
             } });
             _levels = createChooseLevels({ D, model: levelsModel, on: {
-                set: (unticked, label, said) => commit({ ..._config, cellAxis: withUnticked(_config.cellAxis, unticked) }, label, { said }),
+                set: (state, label, said) => commit({ ..._config, cellAxis: withLevelState(_config.cellAxis, state) }, label, { said }),
                 openGrouping: openGroupingPanel, makeGrouping } });
             _controls = createControls({ D, model: controlsModel, sections: _sections.element, addGenes: _addGenes.element, levels: _levels, on: {
                 axis: setAxis, newGrouping,
@@ -1181,7 +1181,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
             const sources = groupSources().sources;
             return { name: g ? titleOfPanel(g.getId()) : (axis ? axis.key : ''), reply, ord: reply ? sources.orderOf(axisId(), reply) : null, names: reply ? sources.namesOf(axisId(), reply) : null,
                 grouping: g ? { id: g.getId(), title: titleOfPanel(g.getId()), status: reply ? (sources.orderOf(axisId(), reply) || {}).status || null : null } : null,
-                column: axis && axis.type === 'obs' ? axis.key : null, unticked: axis ? axis.unticked : undefined };
+                column: axis && axis.type === 'obs' ? axis.key : null, axis };
         }
 
         function controlsModel() {
@@ -1484,7 +1484,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
                 off: vsMap && vsOrd ? { groups: vsOrd.status.offGroups, cells: vsOrd.status.offCells } : null,
                 threshold: effectiveSmall(vsRecipe).threshold, factors: (vsRecipe.partitionings || []).length,
                 title: vsGroup ? vsGroup.getTitle() : ((vsRecipe.partitionings || [])[0] || { source: {} }).source.key || '' });
-            setStatusTag(_dom.plot, 'cgene-levels', levelsTag(levelsNote(vsOrd)));
+            setStatusTag(_dom.plot, 'cgene-levels', levelsTag(levelsNote(vsOrd), levelState(_config.cellAxis).fixed));
             setStatusTag(_dom.plot, 'cgene-fewcells', _vsRest.few);
             setStatusTag(_dom.plot, 'cgene-norest', _vsRest.noRest);
             // what a narrow width gave up so the matrix stays readable (draw.js fitMatrix)

@@ -9,7 +9,7 @@ with the release after it. Older releases are listed on
 ## Unreleased
 
 ### Added
-- **Cell-Gene Plot: Choose levels.** **Choose levels ▾** on the Groups row picks which groups a plot draws, and **Edit names and order…** is one click away there. An unticked group is left out of the plot and of everything it computes across groups (**Mean difference vs. rest**, z-scores across groups, clustering, the swarm's budget of points), so a Swarm of a few groups reads better and draws more of each. A group the grouping gains later is drawn. A link from 0.9.0 or earlier draws every group.
+- **Cell-Gene Plot: Choose levels.** **Choose levels ▾** on the Groups row picks which groups a plot draws, and **Edit names and order…** is one click away there. An unticked group is left out of the plot and of everything it computes across groups (**Mean difference vs. rest**, z-scores across groups, clustering, the swarm's budget of points), so a Swarm of a few groups reads better and draws more of each. The plot remembers every tick and untick; a group the grouping gains later is drawn, or with **New levels ▸ Start unticked** stays out until ticked (a fixed list). A link from 0.9.0 or earlier draws every group.
 - **A tick box for the Cell-Gene Plot's reference line.** In Box, Violin and Swarm (the single-cell entries included), **Values ▾ ▸ Reference line** has a check box beside its title: unticking hides the line and keeps its value, ticking draws it again there, and dragging the slider or typing a number ticks the box. Emptying the box, ↺ or a double-click on the thumb removes the value. An older version opening a link that has the line switched off draws it, because it does not know the tick box.
 
 ## 0.9.1 (2026-12-10)

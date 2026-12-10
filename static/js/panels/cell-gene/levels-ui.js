@@ -3,15 +3,16 @@
  * holds the levels list (the Count Plot's, ui/level-list.js: ticks with counts, a search above 200 rows, the groups the grouping turned off apart,
  * Tick all, Tick none, Untick empty groups) and, under Names and order, **Edit names and order…**.
  *
- * What the plot stores is what it LEAVES OUT (`cellAxis.unticked`, utils/plot-levels.js), so a group the grouping gains later is drawn. The Count
- * Plot's rules (cell-count/levels.js) read a kept list: `keptOf` and `untickedOf` convert, and stored ids the grouping lacks stay through every change.
+ * The plot remembers every manual tick and untick (`cellAxis.unticked`, `ticked`, `fixed`, utils/plot-levels.js); the New levels control says what a
+ * group in neither does. The Count Plot's rules (cell-count/levels.js) read a kept list: `keptOf` and `diffOf` convert, and remembered ids the
+ * grouping lacks stay through every change.
  */
 import { createPopover } from '../../ui/popover.js';
 import { levelList } from '../../ui/level-list.js';
 import { orderSection } from '../../ui/order-section.js';
 import { VOCABULARY } from '../../utils/vocabulary.js';
 import { RESERVED } from '../../utils/level-id.js';
-import { levelInfo, keptOf, untickedOf, staleIds, forget, groupId } from '../../utils/plot-levels.js';
+import { levelInfo, keptOf, diffOf, change, swapTo, staleOf, forgetStale, levelState, groupId } from '../../utils/plot-levels.js';
 import { countLevelRows, countTick, untickEmpty, emptyTicked, visibleLevelRows, isGroupingAxis } from '../cell-count/levels.js';
 import { LEVELS_WORDS as W } from './levels-words.js';
 
@@ -23,8 +24,8 @@ const LONG = 200;
  * @param {Object} o
  * @param {Object} o.D - the page's DOM helper (D.el)
  * @param {() => {name: string, reply: ?{groups: Array}, ord: ?Object, names: ?string[], grouping: ?{id: string, title: string, status: ?Object}, column: ?string,
- *   unticked: ?string[]}} o.model - the Groups row now; `reply` null while the groups are not read
- * @param {{set: (unticked: (string[]|undefined), label: string, said?: string) => void, openGrouping: (id: string) => void, makeGrouping: () => void}} o.on
+ *   axis: ?Object}} o.model - the Groups row now; `reply` null while the groups are not read
+ * @param {{set: (state: {unticked: string[], ticked: string[], fixed: boolean}, label: string, said?: string) => void, openGrouping: (id: string) => void, makeGrouping: () => void}} o.on
  * @returns {{element: HTMLElement, paint: (shown: boolean) => void, isOpen: () => boolean, open: () => void, destroy: () => void}}
  */
 export function createChooseLevels({ D, model, on }) {
@@ -64,24 +65,28 @@ export function createChooseLevels({ D, model, on }) {
     function levelsPart(m) {
         if (!m.reply) return [el('small', { class: 'cgene-levels__wait az-pop-help', text: W.wait })];
         const { info, defaults, tickable, off } = read(m);
-        const un = m.unticked;
-        const asKept = () => ({ levels: keptOf(tickable, un) });
-        const write = (kept, label, said) => on.set(untickedOf(tickable, kept === undefined ? tickable : kept, un), label, said);
+        const state = levelState(m.axis);
+        const asKept = () => ({ levels: keptOf(tickable, state) });
+        const write = (kept, label, said) => on.set(change(state, tickable, diffOf(state, tickable, kept === undefined ? tickable : kept)), label, said);
         const rows = countLevelRows(asKept(), info, defaults);
         const isGroup = isGroupingAxis(info);
         const shown = isGroup ? visibleLevelRows(rows, search) : { rows, total: rows.length, limited: false };
-        const stale = staleIds(un, tickable, off);
+        const stale = staleOf(state, tickable, off);
         return [
             ...levelList({ el, prefix: 'cgene', label: VOCABULARY.plural.level, shown, rows, searchable: isGroup, long: LONG, search, empties: isGroup ? emptyTicked(rows) : 0,
                 onSearch: (text) => { search = text; fill(); const again = body && body.querySelector('.cgene-levels__search'); if (again) { again.focus(); again.setSelectionRange(again.value.length, again.value.length); } },
                 words: { searchPlaceholder: O.searchLevels, showing: O.showing, offHeading: O.off.levelsHeading, openGrouping: O.off.openGrouping, untickEmpty: O.untickEmpty, untickEmptyTitle: O.untickEmptyTitle },
                 onTick: (r, on_) => write(countTick(asKept(), info, r.id, on_).levels, W.tickStep(on_, r.label), W.said(on_, r.label)),
                 onOpenGrouping: () => { pop.close('button'); on.openGrouping(m.grouping.id); },
-                actions: { tickAll: () => on.set(untickedOf(tickable, tickable, un), W.tickAll), tickNone: () => on.set(untickedOf(tickable, [], un), W.tickNone),
+                actions: { tickAll: () => on.set(change(state, tickable, { on: tickable }), W.tickAll), tickNone: () => on.set(change(state, tickable, { off: tickable }), W.tickNone),
                     untickEmpty: () => write(untickEmpty(asKept(), info).levels, O.untickEmptyStep) },
-                extra: [el('p', { class: 'cgene-levels__left az-pop-help', text: W.left })] }),
-            ...(stale.length ? [el('div', { class: 'cgene-levels__stale az-pop-help', role: 'status' }, el('span', { text: W.stale(stale.length) }), ' ',
-                el('button', { type: 'button', class: 'btn btn-sm btn-link cgene-levels__forget', on: { click: () => on.set(forget(un, tickable, off), W.forgetStep) } }, W.forget))] : [])
+                extra: [el('p', { class: 'cgene-levels__left az-pop-help', text: W.left })],
+                mode: { fixed: state.fixed, unticked: tickable.filter((id) => !keptOf(tickable, state).includes(id)).length,
+                    onMode: (fixed) => on.set(swapTo(state, tickable, fixed), fixed ? W.swapFixed : W.swapDefault) } }),
+            ...(stale.length ? [el('div', { class: 'cgene-levels__stale az-pop-help', role: 'status' }, el('span', { text: W.stale(stale.length) }),
+                el('ul', { class: 'cgene-levels__stale-list' }, stale.map((r) => el('li', { class: 'cgene-levels__stale-row', data: { id: r.id } },
+                    el('input', { type: 'checkbox', disabled: true, checked: r.ticked, aria: { label: r.id } }), ` ${r.id}: ${r.ticked ? W.staleTicked : W.staleUnticked}`))), ' ',
+                el('button', { type: 'button', class: 'btn btn-sm btn-link cgene-levels__forget', on: { click: () => on.set(forgetStale(state, tickable, off), W.forgetStep) } }, W.forget))] : [])
         ];
     }
 
@@ -117,7 +122,7 @@ export function createChooseLevels({ D, model, on }) {
         paint(visible) {
             link.hidden = !visible;
             if (!visible && pop.isOpen()) pop.close('button');
-            if (visible) { const m = model(); shownName = m.name; link.title = W.title(shownName); }
+            if (visible) { const m = model(); shownName = m.name; link.title = W.title(shownName); link.textContent = levelState(m.axis).fixed ? W.linkFixed : W.link; }
             if (body) fill();
         },
         isOpen: () => pop.isOpen(),
@@ -130,7 +135,8 @@ export function createChooseLevels({ D, model, on }) {
  * The plot's Levels notice (a status tag) for `note` (utils/plot-levels.js levelsNote), or null: "5 of 12 groups drawn. 7 are unticked in this plot
  * (38,112 cells)." with the way to the pop-over. Separate from the tag of groups the grouping turned off: the two causes are never one count.
  */
-export function levelsTag(note) {
+export function levelsTag(note, fixed = false) {
     if (!note || note.none) return null;
-    return { text: W.tag(note), title: W.note(note), severity: 'notice', pop: { text: W.note(note), actions: [['cgene-choose-levels', W.choose]] } };
+    const text = fixed ? `${W.note(note)} ${W.fixedNote}` : W.note(note);
+    return { text: W.tag(note), title: text, severity: 'notice', pop: { text, actions: [['cgene-choose-levels', W.choose]] } };
 }
