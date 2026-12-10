@@ -1,12 +1,12 @@
 /**
- * The Groups row over the level limit (design-091-cgene-levels, Amendment 3d): an obs column with more categories than a grouping holds
+ * An item over the level limit (design-091-cgene-levels, Amendment 3d), shared by the Cell-Gene Groups row, the Count Plot and the factors: the Cell-Gene Groups row, for one: an obs column with more categories than a grouping holds
  * cannot be read whole, so the plot asks for its ticked levels only (`levels` on the column's grouping) and the Choose levels list is fed by the
  * column's category names alone (one light read of `rows: [0]`, as the subset dialog's suggestions are), never by a reply. Pure parts here, so Node tests cover them.
  */
-import { limitOf, levelState, checkOf, effectiveOf } from '../../utils/plot-levels.js';
-import { categoryCount } from '../../utils/categories.js';
-import { limit } from '../../utils/limits.js';
-import { canonLabel } from '../../utils/level-id.js';
+import { limitOf, levelState, checkOf, effectiveOf } from './plot-levels.js';
+import { categoryCount } from './categories.js';
+import { limit } from './limits.js';
+import { canonLabel } from './level-id.js';
 
 /** At most this many names are listed (the subset dialog's own bound for a list to pick from). */
 const LISTED_MAX = 10000;

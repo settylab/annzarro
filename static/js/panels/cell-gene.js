@@ -45,7 +45,7 @@ import { makeDom } from './gene-set-utilities/dom.js';
 import { drawnGroups, narrowMoments, narrowGroups } from '../utils/drawn-groups.js';
 import { plotOrd, shownGroupOrder, withLevelState, levelFields, levelState, levelsNote } from '../utils/plot-levels.js';
 import { createChooseLevels, levelsTag } from './cell-gene/levels-ui.js';
-import { createOverLevels, overState } from './cell-gene/over-levels.js';
+import { createOverLevels, overState } from '../utils/over-levels.js';
 import { LEVELS_WORDS } from './cell-gene/levels-words.js';
 import { pendingText, barSections, reorder, matrixWaysOf } from './cell-gene/figure-parts.js';
 import { noDatasetScreenHtml } from '../utils/no-dataset-screen.js';

@@ -1,12 +1,12 @@
 /**
- * The Cell-Gene Plot's Groups row over the level limit (static/js/panels/cell-gene/over-levels.js; design-091-cgene-levels, Amendment 3d).
+ * The Cell-Gene Plot's Groups row over the level limit (static/js/utils/over-levels.js; design-091-cgene-levels, Amendment 3d).
  *
  * Run:  node --test annzarro/tests/js/over-levels.test.mjs
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { overState, createOverLevels } from '../../../static/js/panels/cell-gene/over-levels.js';
+import { overState, createOverLevels } from '../../../static/js/utils/over-levels.js';
 import { axisRecipe } from '../../../static/js/panels/cell-gene/controls.js';
 import { limit } from '../../../static/js/utils/limits.js';
 
