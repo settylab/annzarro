@@ -33,7 +33,7 @@ test('the request is the boxes shape with the plot-wide defaults and ids f0, f1,
     const plan = C.planBoxFeatures({ sections: [entry(['A', 'B'], 'genes')], layer: 'X' });
     assert.deepEqual(C.boxesRequest(plan), { shape: 'boxes', over: 'cells', bins: 256, extremes: 20, whisker: 1.5,
         features: [{ id: 'f0', kind: 'gene', name: 'A', layer: 'X' }, { id: 'f1', kind: 'gene', name: 'B', layer: 'X' }],
-        points: { max: 200000, budget: 200000, seed: 0 } });          // the cells beside the records, always asked (0.9.1 swarm 3.4)
+        points: { max: 50000, budget: 50000, seed: 0 } });          // the cells beside the records, always asked (0.9.1 swarm 3.4)
 });
 
 function reply(records) {

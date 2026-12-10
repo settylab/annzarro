@@ -14,10 +14,11 @@
 /**
  * Most points one swarm may hold and still be laid out as a beeswarm. Set from `scripts/bench_swarm_layout.mjs`:
  * the largest size at which one swarm lays out in at most 2 ms on the reference machine, rounded down to a round
- * number. DESIGN VALUE until that script has been run under `run-timed` (it is never asserted in a test).
+ * number. Measured 2026-12-09 (scripts/bench_swarm_layout.mjs under run-timed): 8,000 points, the largest size tried, lay out or are
+ * turned away in under 2 ms for uniform, normal and zero-heavy values, and a 20,000 point plot of swarms takes 5.4 ms. Timing is never asserted in a test.
  */
 // export-unused-ok: the swarm figure (design commit 6) consumes it; the Node test and the timing script already do
-export const BEESWARM_MAX_POINTS = 2000;
+export const BEESWARM_MAX_POINTS = 8000;
 
 const EPS = 1e-9;
 /** A strip this many diameters high holds points at least `STRIP_SEPARATION` diameters apart sideways. */
@@ -78,7 +79,6 @@ function layBeeswarm(values, order, dValue, dSlot, halfWidth) {
     const placedV = new Float64Array(n);
     const placedO = new Float64Array(n);
     const limit = halfWidth - dSlot / 2 + EPS;
-    let fits = true;
     let lo = 0;
     let flip = 1;
     const candidates = [];
@@ -111,9 +111,10 @@ function layBeeswarm(values, order, dValue, dSlot, halfWidth) {
         placedV[i] = v;
         placedO[i] = best;
         offsets[order[i]] = best;
-        if (Math.abs(best) > limit) fits = false;
+        // one point past the slot's edge settles it: stop here, the swarm is jitter (a crowded swarm costs no more than it takes to find that out)
+        if (Math.abs(best) > limit) return { offsets, fits: false };
     }
-    return { offsets, fits };
+    return { offsets, fits: true };
 }
 
 /**
