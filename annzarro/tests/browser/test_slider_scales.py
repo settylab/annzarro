@@ -459,6 +459,8 @@ def test_3d_automatic_opacity_follows_the_rule(faint_server):
             rule = page.evaluate(RULE)
             assert page.evaluate(POINTS) == {"types": ["scatter3d"], "opacity": [rule["want"]]}, rule
             assert rule["want"] == 1 or not rule["fallback"], rule
+            # not only the app checking itself: with depth blending available this fixture's 3D plot is translucent (its cap is 0.5)
+            assert rule["fallback"] or rule["want"] < 1, rule
             assert page.input_value(box) == f"{rule['want']:g}"
             assert page.input_value(f"#point-opacity-{PID}") == rule["slider"]        # the slider at the rule's value
             assert "is-auto" in page.get_attribute(box, "class")
