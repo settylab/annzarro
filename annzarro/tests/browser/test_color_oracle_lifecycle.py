@@ -182,6 +182,13 @@ def test_life_cycle_walk(browser, served, two, seed):
 
 # ------------------------------------------------------------------ a real store
 
+def _link_store(store, path):
+    """The real store, linked into the test server's data directory under its own kind of name (.zarr or .h5ad)."""
+    link = os.path.splitext(str(path))[0] + os.path.splitext(store.rstrip('/'))[1]
+    os.symlink(os.path.realpath(store), link)
+    return link
+
+
 def _real_store_walk_vocabulary(truth):
     """Colour and axis choices from what the store has: numeric and categorical obs columns, embeddings."""
     from annzarro.tests.browser.test_render_drift import OBS, _axis, _focus_gene  # noqa: F401
@@ -195,13 +202,14 @@ def _real_store_walk_vocabulary(truth):
 @pytest.mark.skipif(not os.environ.get("ANNZARRO_ORACLE_STORE"), reason="set ANNZARRO_ORACLE_STORE to walk a real (read-only) store")
 @pytest.mark.parametrize("seed", range(SEEDS))
 def test_real_store_walk(browser, tmp_path_factory, seed):
-    from annzarro.tests.browser.test_render_drift import OBS, _axis, _subset, _click
+    from annzarro.tests.browser.test_render_drift import OBS
     from annzarro.tests.browser import test_render_drift as drift
     store = os.environ["ANNZARRO_ORACLE_STORE"]
     truth = oracle.store_truth(store)
     numeric, categorical, embeddings, _ = _real_store_walk_vocabulary(truth)
     assert numeric and embeddings, "the store has numeric obs columns and an embedding"
-    emb = lambda r: r.choice(embeddings)       # noqa: E731
+    favour = [e for e in embeddings if e[0] == os.environ.get("ANNZARRO_ORACLE_FAVOUR")]
+    emb = lambda r: r.choice(favour if favour and r.random() < 0.7 else embeddings)       # noqa: E731
 
     def field(k, c):
         return {"type": "obsm", "key": k, "column": str(c)}
@@ -212,7 +220,7 @@ def test_real_store_walk(browser, tmp_path_factory, seed):
     from annzarro.tests.browser import test_focus_outside_subset as _focus
     from annzarro.tests.browser.test_names_dataset_scope import _serve
     original = _focus._make_store
-    _focus._make_store = lambda path: os.symlink(os.path.realpath(store), str(path)) or str(path)
+    _focus._make_store = lambda path: _link_store(store, path)
     try:
         proc, root, served_store = _serve(tmp_path_factory, "ui:\n  confirm_links: false\n")
     finally:
@@ -230,7 +238,8 @@ def test_real_store_walk(browser, tmp_path_factory, seed):
             + [lambda r: ("sort by colour", _menu_control(CP, "sort-by-color", "toggle"))]
             + [lambda r: ("log colour", _menu_control(CP, "log-color", "toggle"))]
             + [lambda r: ("reverse colour map", _menu_control(CP, "reverse-colormap", "toggle"))]
-            + [lambda r: ("3D (toolbar)", _menu_control(CP, "z-axis-toggle", "toggle"))])
+            + [lambda r: (lambda e: (f"z {e[0]} {e[1] % 5}", drift._axis(CP, "z", field(e[0], r.randrange(min(e[1], 5))))))(emb(r))] * 2
+            + [lambda r: ("3D (toolbar)", _menu_control(CP, "z-axis-toggle", "toggle"))] * 2)
         encoded = drift._encode(drift._view({CP: config}, [CP]))
         import urllib.parse
         link = f"{root}/?dataset_path={urllib.parse.quote(served_store, safe='/')}#view={encoded}"
