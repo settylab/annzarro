@@ -424,9 +424,26 @@ POINTS = """() => { const gd = document.querySelector('.tile[data-tile-id="%s"] 
     return { types: [...new Set(t.map(d => d.type))], opacity: [...new Set(t.map(d => d.marker.opacity))] }; }""" % PID
 
 
-def test_3d_automatic_opacity_is_one(faint_server):
-    """Automatic opacity is 1 in 3D (the policy stays; translucent scatter3d points now blend by depth);
-    back in 2D it is the 2D automatic value again. The opacity tooltip says why."""
+# What the automatic rule gives the plot drawn now (utils/point-style.js autoPointStyle, from its points, size and plot area); 1 where
+# the scene says the browser cannot blend by depth (its status is a fallback), as the automatic 3D opacity is then
+RULE = """async () => {
+    const gd = document.querySelector('.tile[data-tile-id="%s"] .js-plotly-plot');
+    const m = { ...(await import('/static/js/utils/point-style.js')), ...(await import('/static/js/utils/view-point-style.js')),
+                ...(await import('/static/js/panels/plot-utilities/plot-make.js')), ...(await import('/static/js/utils/slider-scales.js')) };
+    const traces = gd.data.filter(t => t.x && t.x.length > 1 && t.marker);
+    const n = traces.reduce((s, t) => s + t.x.length, 0);
+    const scene = gd._fullLayout.scene && gd._fullLayout.scene._scene;
+    const st = scene && typeof scene.getOITStatus === 'function' ? scene.getOITStatus() : null;
+    const fallback = !!st && st.mode === 'legacy' && !['off', 'no-oit-objects'].includes(st.reason);
+    const want = m.autoPointStyle(n, { ...m.pointStyleBase(), opaque3D: fallback }, !!gd._fullLayout.scene, m.plotArea(gd)).opacity;
+    return { want, fallback, slider: String(Math.round(m.opacityScale.toPos(want) * 1000)) };
+}""" % PID
+
+
+def test_3d_automatic_opacity_follows_the_rule(faint_server):
+    """Automatic opacity in 3D is what the automatic rule gives this plot's points, size and area (0.9.1: translucent scatter3d
+    points blend by depth), and 1 where the browser cannot blend by depth; back in 2D it is the 2D automatic value again.
+    The opacity tooltip says why."""
     with playwright.sync_playwright() as p:
         browser = p.chromium.launch()
         try:
@@ -439,9 +456,13 @@ def test_3d_automatic_opacity_is_one(faint_server):
             page.wait_for_function(POINTS.replace("return {", "return t.length && t[0].type === 'scatter3d' && {"),
                                    timeout=30000)
             page.wait_for_timeout(500)
-            assert page.evaluate(POINTS) == {"types": ["scatter3d"], "opacity": [1]}
-            assert page.input_value(box) == "1"
-            assert page.input_value(f"#point-opacity-{PID}") == "1000"        # the slider at its right end
+            rule = page.evaluate(RULE)
+            assert page.evaluate(POINTS) == {"types": ["scatter3d"], "opacity": [rule["want"]]}, rule
+            assert rule["want"] == 1 or not rule["fallback"], rule
+            # not only the app checking itself: with depth blending available this fixture's 3D plot is translucent (its cap is 0.5)
+            assert rule["fallback"] or rule["want"] < 1, rule
+            assert page.input_value(box) == f"{rule['want']:g}"
+            assert page.input_value(f"#point-opacity-{PID}") == rule["slider"]        # the slider at the rule's value
             assert "is-auto" in page.get_attribute(box, "class")
             assert "blend by depth" in page.get_attribute(box, "title")
 
