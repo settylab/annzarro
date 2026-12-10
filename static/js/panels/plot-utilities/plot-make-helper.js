@@ -11,7 +11,7 @@ import { categoricalColours } from '../../utils/categorical-colours.js';
 import { proxyMarkerSize } from '../../utils/legend-options.js';
 import { isProviderType, settingTitle } from '../../utils/source-registry.js';
 import { axisOrder } from './grouping-look.js';
-import { axisKind, fitKeys, fitExtents, sceneFlatKeys, pendingBounds, loneRangeKeys } from './axis-fit.js';
+import { axisKind, fitKeys, fitExtents, sceneExtents, drawnSceneExtents, sceneFlatKeys, sceneAspectKeys, applySceneFlat, pendingBounds, loneRangeKeys } from './axis-fit.js';
 export { axisKind };
 import { grouped, frequencyRanks, groupOf, groupLegendName, colourGroupKey } from '../../utils/categories.js';
 
@@ -38,14 +38,12 @@ import { takeAt, isList } from '../../utils/take-at.js';
  * kept in panel configs and links), so spatial coordinates are not
  * stretched to the tile's shape. In 3D the scene takes the data's own
  * proportions (`aspectmode: 'data'`: each axis as long as its range, so a
- * range the user set or a Hide NaN pin is respected); without it Plotly's
- * default draws a cube once the ranges differ by more than 4 to 1.
+ * range the user set or a Hide NaN pin is respected; a flat axis is given a width, axis-fit.js sceneAspectKeys); without it the scene is a cube.
  * @returns {Object} relayout keys
  */
-export function aspectUpdate(settings) {
+export function aspectUpdate(settings, gd) {
   const on = !!settings.equalAspect;
-  // 'auto' says so, where null would let Plotly keep the ratio it computed and read it back as a manual one
-  if (settings.z) return { 'scene.aspectmode': on ? 'data' : 'auto' };
+  if (settings.z) return sceneAspectKeys(on, drawnSceneExtents(gd), 'scene.');
   return { 'yaxis.scaleanchor': on ? 'x' : null, 'yaxis.scaleratio': on ? 1 : null };
 }
 
@@ -224,8 +222,8 @@ export function applyAxisKinds(layout, settings, data, revision) {
     if (order) { target.categoryorder = 'array'; target.categoryarray = order; }
     else if (target.categoryorder === 'array') { delete target.categoryorder; delete target.categoryarray; }
     target.uirevision = axisRevision(settings, axis, target.type, revision);
-    if (settings.z) Object.assign(target, sceneFlatKeys(data && data[axis], isSceneFlipped(settings, axis)));
   }
+  if (settings.z) applySceneFlat(layout.scene, data, ['x', 'y', 'z'].map(a => isSceneFlipped(settings, a)), !!settings.equalAspect);
 }
 
 /**
@@ -257,8 +255,10 @@ export function axisChangeRelayout(settings, data, axes, revision, lengths) {
       update[`${prefix}.categoryarray`] = order || null;
     }
     update[`${prefix}.uirevision`] = axisRevision(settings, axis, kind, revision);
-    Object.assign(update, (settings.z && sceneFlatKeys(data[axis], isSceneFlipped(settings, axis), `${prefix}.`)) || { [`${prefix}.autorange`]: settings.z ? sceneAutorange(settings, axis) : autorangeValue(settings, axis) });
+    if (!settings.z) update[`${prefix}.autorange`] = autorangeValue(settings, axis);
   }
+  // a scene: the flat axes are given their range and the aspect follows (axis-fit.js)
+  if (settings.z && refit.length) Object.assign(update, sceneFlatKeys(sceneExtents(data), ['x', 'y', 'z'].map(a => isSceneFlipped(settings, a)), 'scene.', refit.map(a => 'xyz'.indexOf(a))), sceneAspectKeys(!!settings.equalAspect, sceneExtents(data), 'scene.'));
   if (!settings.z && refit.length) Object.assign(update, fitKeys(fitExtents(data), lengths)); // the new field's bounds (2D only)
   return update;
 }
@@ -306,7 +306,7 @@ export function createLayout(settings) {
   // If a z-axis is provided, assume a 3D plot and configure a scene.
   if (settings.z) {
     layout.scene = {
-      ...(settings.equalAspect ? { aspectmode: 'data' } : {}),
+      aspectmode: settings.equalAspect ? 'data' : 'cube',
       xaxis: {
         ...baseAxis,
         title: layout.xaxis.title
