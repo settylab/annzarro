@@ -964,6 +964,13 @@ limits:
       description: >-
         Most statistic values (8 bytes each) one Cell-Gene box request over groups holds at once: groups x rows under Group, over genes, or under the group scaling; a larger one is refused with box_values.
       default: 16000000
+    box_points:
+      type: integer
+      minimum: 1
+      maximum: 2000000
+      description: >-
+        Most single cells one Cell-Gene box request sends for its swarms: points per box x boxes; a larger one is refused with box_points.
+      default: 200000
     genes_per_section:
       type: integer
       minimum: 1

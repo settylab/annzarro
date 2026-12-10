@@ -12,7 +12,9 @@ The request::
      "bins": 256, "extremes": 20, "whisker": 1.5, "estimate_only": false, "confirm": false}
 
 ``features`` are the grouping shape's (``group_features.parse_features``; a feature's threshold is not used here).
-``over`` is ``cells`` (the default), or ``groups`` (``core/group_boxes_groups.py``, slice A7a). ``bins`` is 16 to 1,024, ``extremes`` 0 to 100,
+``over`` is ``cells`` (the default), or ``groups`` (``core/group_boxes_groups.py``, slice A7a). ``points``
+(``{"max": 500, "seed": 0}``, optional) adds a seeded sample of single cells beside the records
+(``core/group_boxes_points.py``: the blocks ``point_offsets``, ``point_rows`` and ``point_values``). ``bins`` is 16 to 1,024, ``extremes`` 0 to 100,
 ``whisker`` a positive number; anything else is refused (``bad_request``).
 
 The record (``STATS``, one row of the ``box_stats`` block), over the cells shown whose value is finite (a z-scored
@@ -53,6 +55,7 @@ import numpy as np
 from . import binning as bn
 from . import cell_groups as cg
 from . import gene_score as gs
+from . import group_boxes_points as gp
 from . import group_features as gf
 
 ALGORITHM_VERSION = 1
@@ -63,7 +66,8 @@ STATS = ("n", "n_no_value", "n_zero", "min", "lower", "q1", "median", "q3", "upp
 _AT = {name: i for i, name in enumerate(STATS)}
 
 #: Every field the shape takes (the route pops ``force``).
-BODY_FIELDS = ("shape", "over", "features", "subset", "bins", "extremes", "whisker", "estimate_only", "confirm")
+BODY_FIELDS = ("shape", "over", "features", "subset", "bins", "extremes", "whisker", "estimate_only", "confirm",
+               "points")
 OVER = ("cells", "groups")
 BINS_DEFAULT, BINS_MIN, BINS_MAX = 256, 16, 1024
 EXTREMES_DEFAULT, EXTREMES_MAX = 20, 100
@@ -94,6 +98,7 @@ class Request:
     whisker: float = WHISKER_DEFAULT
     estimate_only: bool = False
     confirm: bool = False
+    points: Optional[gp.Points] = None
 
 
 def _int_in(body: Dict[str, Any], name: str, default: int, lo: int, hi: int) -> int:
@@ -125,7 +130,12 @@ def parse_request(body: Any) -> Request:
     if not isinstance(whisker, (int, float)) or isinstance(whisker, bool) or not math.isfinite(float(whisker)) \
             or not whisker > 0:
         raise _bad("whisker is a positive number (1.5 draws Tukey's whiskers).")
-    return Request(features=features, over=over, subset=body.get("subset"),
+    points = gp.parse(body.get("points"))
+    if points is not None:
+        refused = gp.check_limit(points, len(features))
+        if refused is not None:
+            raise _bad(refused["message"], "box_points", count=refused["count"], limit=refused["limit"])
+    return Request(features=features, over=over, subset=body.get("subset"), points=points,
                    bins=_int_in(body, "bins", BINS_DEFAULT, BINS_MIN, BINS_MAX),
                    extremes=_int_in(body, "extremes", EXTREMES_DEFAULT, 0, EXTREMES_MAX),
                    whisker=float(whisker), estimate_only=cg._flag(body, "estimate_only"),
@@ -414,13 +424,22 @@ class Result:
     stats: Optional[np.ndarray] = None                               # float64 [features, len(STATS)]
     hist: Optional[np.ndarray] = None                                # float64 [features, bins]
     extreme_values: Optional[np.ndarray] = None                      # float64 [features, 2, extremes]
+    point_offsets: Optional[np.ndarray] = None                       # uint32 [groups + 1] (here one group)
+    point_rows: Optional[np.ndarray] = None                          # uint32 [total]
+    point_values: Optional[np.ndarray] = None                        # float32 [features, total]
 
     def to_reply(self) -> Tuple[Dict[str, Any], List[Tuple[str, np.ndarray]]]:
-        """The ``result`` frame and its blocks: ``box_stats``, ``box_hist``, ``box_extremes``."""
+        """The ``result`` frame and its blocks: ``box_stats``, ``box_hist``, ``box_extremes`` and, when the request
+        asked for ``points``, ``point_offsets``, ``point_rows`` and ``point_values`` (``group_boxes_points.py``)."""
         blocks = [("box_stats", self.stats), ("box_hist", self.hist), ("box_extremes", self.extreme_values)]
+        if self.point_values is not None:
+            blocks += [("point_offsets", self.point_offsets), ("point_rows", self.point_rows),
+                       ("point_values", self.point_values)]
         head = {"type": "result", "version": ALGORITHM_VERSION, "shape": "boxes", "n_shown": self.n_shown,
                 "features": self.features, "stats": list(STATS), "bins": self.bins, "extremes": self.extremes,
                 "blocks": [{"name": name, "dtype": a.dtype.name, "shape": list(a.shape)} for name, a in blocks]}
+        if self.point_values is not None:
+            head["points"] = {"drawn": int(self.point_rows.size), "n_shown": self.n_shown}
         return head, blocks
 
 
@@ -442,6 +461,10 @@ def compute(plan_: Plan, rows: Optional[np.ndarray] = None, *, should_stop: Opti
         shown = np.zeros(n_obs, dtype=bool)
         shown[rows] = True
     nf, bins, k = len(work.features), request.bins, request.extremes
+    point_pos = point_rows = point_values = None
+    if request.points is not None:                 # the sample, once for every gene (group_boxes_points.py)
+        point_pos, point_rows = gp.sample(n_shown, request.points, "cells", rows)
+        point_values = np.full((nf, point_pos.size), np.nan, dtype=np.float32)
     blank = empty_box(bins, k)
     stats = np.tile(blank.stats, (nf, 1))
     hist = np.zeros((nf, bins))
@@ -473,6 +496,10 @@ def compute(plan_: Plan, rows: Optional[np.ndarray] = None, *, should_stop: Opti
                         constant.add((r, col, variant))
                     else:
                         put(targets.get((r, col, variant), ()), box)
+                    if point_values is not None and box is not None:
+                        got = gp.gene_values(at, values, variant, n_obs, point_rows)
+                        for i in targets.get((r, col, variant), ()):
+                            point_values[i] = got
                 done[r].add(col)
 
     pieces: Dict[int, List[np.ndarray]] = {}
@@ -484,8 +511,14 @@ def compute(plan_: Plan, rows: Optional[np.ndarray] = None, *, should_stop: Opti
         pieces[v].append(np.asarray(values, dtype=np.float64))
 
     def end(v: int) -> None:
-        put(vector_features.get(v, ()), summarize(pieces.pop(v), bins=bins, extremes=k, whisker=request.whisker,
+        values = pieces.pop(v)
+        put(vector_features.get(v, ()), summarize(values, bins=bins, extremes=k, whisker=request.whisker,
                                                   should_stop=should_stop))
+        if point_values is not None:               # a score's values are the cells shown, in order
+            got = np.concatenate(values)[point_pos].astype(np.float32) if values else None
+            for i in vector_features.get(v, ()):
+                if got is not None:
+                    point_values[i] = got
 
     vector_status: List[Dict[str, Any]] = []
     for event, payload in gf.drive(work, plan_.reader, plan_.dataset_path, rows, take=take, done=done,
@@ -508,5 +541,13 @@ def compute(plan_: Plan, rows: Optional[np.ndarray] = None, *, should_stop: Opti
     for i, s in enumerate(features):
         if s["status"] != "ok":                       # no value for any cell: every cell shown is without one
             stats[i] = empty_box(bins, k, n_shown).stats
-    yield "result", Result(n_shown=n_shown, bins=bins, extremes=k, features=features, stats=stats, hist=hist,
-                           extreme_values=ext)
+    result = Result(n_shown=n_shown, bins=bins, extremes=k, features=features, stats=stats, hist=hist,
+                    extreme_values=ext)
+    if point_values is not None:
+        for i, s in enumerate(features):          # a feature with no value for any cell has none in the sample
+            if s["status"] != "ok":
+                point_values[i] = np.nan
+        result.point_offsets = np.array([0, point_pos.size], dtype=np.uint32)
+        result.point_rows = point_rows.astype(np.uint32)
+        result.point_values = point_values
+    yield "result", result
