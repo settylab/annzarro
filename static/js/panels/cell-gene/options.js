@@ -42,7 +42,7 @@ import { longCsv, isDistributionMode } from '../../utils/cell-gene-model.js';
 import { paletteColours } from '../../utils/palettes.js';
 import { boxCsv } from './draw-box.js';
 import { SWARM_FIELDS, SWARM_WORDS, GENE_PALETTES, genesColoured, ticksOf, ownColours, legendOn } from './options-swarm.js';
-import { groupingColours } from '../../utils/grouping-colours.js';
+import { groupingColours, drawnIndexes, levelsDrawn } from '../../utils/grouping-colours.js';
 import { createPopover } from '../../ui/popover.js';
 import { createMapSays, reverseText } from '../../ui/map-preview.js';
 import { createMapPicker } from '../../ui/map-picker.js';
@@ -368,7 +368,7 @@ function groupStrips(reply, recipe, groupOrder, titleOf, colors, groups = null, 
         const nameOf = (g) => (groups.names && groups.names[g]) || '';
         const colourOf = (g) => groups.colours[g] || GAP_COLOUR;
         return [{ title: WO.groupBand, colours: Array.from(groupOrder, colourOf), levels: Array.from(groupOrder, nameOf),
-            legend: reply.groups.map((_, g) => ({ label: nameOf(g), colour: colourOf(g) })) }];
+            legend: drawnIndexes(reply.groups.length, groupOrder).map((g) => ({ label: nameOf(g), colour: colourOf(g) })) }];
     }
     const maps = defaultLabelMaps(recipe, reply, titleOf);
     const factors = colors || groupingColours(recipe, reply).factors;
@@ -389,7 +389,7 @@ function groupStrips(reply, recipe, groupOrder, titleOf, colors, groups = null, 
                 names.push(label(key[i]));
             }
         }
-        return { title: sourceName(p.source, titleOf), colours, levels: names, legend: levels.map((id) => ({ label: label(id), colour: colour(id) })) };
+        return { title: sourceName(p.source, titleOf), colours, levels: names, legend: levelsDrawn(reply, groupOrder, i, levels).map((id) => ({ label: label(id), colour: colour(id) })) };
     });
 }
 

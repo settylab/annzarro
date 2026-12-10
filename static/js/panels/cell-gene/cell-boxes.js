@@ -92,7 +92,8 @@ export function cellBoxItems({ reply, records, points, plan, arrangement, scalin
     const featureOf = new Map(plan.features.map((f, i) => [f.key, i]));
     const byBox = new Map();                           // `${feature}:${group}` -> index in reply.boxes
     reply.boxes.forEach((b, i) => byBox.set(`${b.row}:${b.group}`, i));
-    const on = [...new Set(reply.boxes.map((b) => b.group))].sort((a, b) => groups.rank.get(a) - groups.rank.get(b));
+    // the groups drawn: one the plot leaves out (off in the grouping, unticked here) has no rank, so no boxes and no legend entry
+    const on = [...new Set(reply.boxes.map((b) => b.group))].filter((g) => groups.rank.has(g)).sort((a, b) => groups.rank.get(a) - groups.rank.get(b));
     const colourOf = geneColours(plan.rows, palette);
     // each feature's Scale, pooled over every cell of its groups
     const maps = plan.features.map((_, f) => scaleOf(scaling, pooled(on.map((g) => records[byBox.get(`${f}:${g}`)]).filter(Boolean))));
