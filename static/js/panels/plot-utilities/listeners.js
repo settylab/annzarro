@@ -162,7 +162,7 @@ export function setupResizeObserver(plotContainer) {
     let resizeTimeout = null;
     const fit = () => {
       try {
-        fitPlot(plotContainer).finally(() => unstretch(plotContainer));
+        unstretch(plotContainer); fitPlot(plotContainer);   // scale off first: it distorts the legend sizes Plotly measures
       } catch (error) {
         console.error('Error during Plotly.relayout:', error);
       }
