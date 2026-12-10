@@ -108,8 +108,9 @@ function flatWidth(extents) {
 }
 
 /**
- * The scene axes that are flat, as the keys that give each its range [c - w/2, c + w/2] and no autorange, which Plotly cannot fit there
- * (its range collapses in the GL scene and nothing is drawn); a flipped axis runs backwards. A changed axis that is not flat is fitted again.
+ * The scene axes that are flat, as the keys that give each its range [c - 1/2, c + 1/2] (one data unit) and no autorange, which Plotly cannot fit
+ * there (its range collapses in the GL scene and nothing is drawn); a flipped axis runs backwards. A changed axis that is not flat is fitted
+ * again. One data unit because gl3d scales an axis by 1 / (its data bounds): see sceneAnchors, which makes the bounds one unit wide.
  * @param {Array<?Object>} extents - sceneExtents
  * @param {boolean[]} flipped - per axis
  * @param {string} prefix - before each key: '' for the layout's scene, 'scene.' for a relayout
@@ -118,15 +119,37 @@ function flatWidth(extents) {
  */
 export function sceneFlatKeys(extents, flipped, prefix = '', changed = [0, 1, 2], layout = false) {
   const out = {};
-  const w = flatWidth(extents);
   ['x', 'y', 'z'].forEach((a, i) => {
     const e = extents[i], key = `${prefix}${a}axis.`;
     if (isFlat(e, FLAT_3D)) {
       const c = (e.lo + e.hi) / 2;
-      out[`${key}range`] = flipped[i] ? [c + w / 2, c - w / 2] : [c - w / 2, c + w / 2];
+      out[`${key}range`] = flipped[i] ? [c + 0.5, c - 0.5] : [c - 0.5, c + 0.5];
       out[`${key}autorange`] = false;
     } else if (!layout && changed.includes(i)) {
       out[`${key}autorange`] = flipped[i] ? 'reversed' : true;
+    }
+  });
+  return out;
+}
+
+/**
+ * Two invisible scene annotations on each flat axis, one data unit apart around its value, and none otherwise. gl3d scales an axis by 1 / (the
+ * span of its DATA bounds) and orients every axis title and tick label from the projected unit vector of the scaled axes: a column constant but
+ * for float noise (span 3e-15) is scaled by 3e14 against 30 for the others, and the labels of that axis and of its neighbours spin from frame to
+ * frame, from any camera. Annotations count in those bounds (scene.js computeAnnotationBounds) and draw nothing here, so the points keep their
+ * values (hover, copies and exports read them) and the scale is that of an exactly constant column: 1.
+ * @param {Array<?Object>} extents - sceneExtents
+ * @returns {Object[]}
+ */
+export function sceneAnchors(extents) {
+  const mid = extents.map(e => (e ? (e.lo + e.hi) / 2 : 0));
+  const out = [];
+  extents.forEach((e, i) => {
+    if (!isFlat(e, FLAT_3D)) return;
+    for (const d of [-0.5, 0.5]) {
+      const at = mid.slice();
+      at[i] += d;
+      out.push({ x: at[0], y: at[1], z: at[2], text: ' ', showarrow: false, visible: true, captureevents: false, font: { size: 1, color: 'rgba(0,0,0,0)' } });
     }
   });
   return out;
@@ -158,6 +181,8 @@ export function applySceneFlat(scene, data, flipped, equal) {
     const [a, leaf] = k.split('.');
     if (leaf) (scene[a] = scene[a] || {})[leaf] = v; else scene[a] = v;
   }
+  const anchors = sceneAnchors(ext);
+  if (anchors.length) scene.annotations = anchors;
 }
 
 /** The extents of a 2D plot's axes: {x, y}, each as fitExtent gives it. Kept for the graph (noteExtent), so no later call scans the points again. */
