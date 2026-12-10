@@ -127,6 +127,8 @@ test('a swarm that draws a sample says so with the counts of one feature, and th
     const coverage = coverageOf(fig, 53);
     assert.equal(coverage.shown, 8);
     assert.equal(coverage.total, 53);
+    assert.equal(coverage.gaps[0].reason, 'sampled', 'its own reason, not a filter');
+    assert.match(coverage.headline(), /Some cells are not drawn|8 of 53/);
     assert.match(coverage.gaps[0].detail, /draws 8 of 53 cells: at most 5 per swarm/);
     assert.equal(coverageOf(boxFigure(model()), 4).gaps.length, 0, 'drawn whole: complete');
     const lines = boxCsv([big(0, 5, 50)], true).trim().split('\n');

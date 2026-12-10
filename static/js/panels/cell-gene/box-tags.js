@@ -10,14 +10,14 @@ import { BEESWARM_MAX_POINTS } from '../../utils/swarm-layout.js';
 import { CROWDED_PER_SLOT, NARROW_PER_SLOT } from './cell-boxes.js';
 
 /**
- * What the plot shows of the cells (utils/coverage.js): all of them, or a sample a swarm draws (a filtered-out gap whose detail is the Sampled notice, with the counts).
+ * What the plot shows of the cells (utils/coverage.js): all of them, or a sample a swarm draws (the Sampled gap, with the counts).
  * @param {{sampled?: {drawn: number, held: number, most: number}|null}} figure
  * @param {number} shown - the cells shown
  */
 // export-unused-ok: the panel (panels/cell-gene.js) is its one caller
 export function coverageOf(figure, shown) {
     const s = figure.sampled;
-    return s ? Coverage.partial(s.drawn, s.held, GAP.FILTERED, SWARM_WORDS.sampled(s), { unit: 'cells' }) : Coverage.complete(shown, 'cells');
+    return s ? Coverage.partial(s.drawn, s.held, GAP.SAMPLED, SWARM_WORDS.sampled(s), { unit: 'cells' }) : Coverage.complete(shown, 'cells');
 }
 
 /**
