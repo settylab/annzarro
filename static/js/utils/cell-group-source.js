@@ -31,7 +31,7 @@
 import { drawPlaceholder } from './panel-surface.js';
 import { Coverage, GAP } from './coverage.js';
 import { describeSource, paintProgress, sentenceOf, coverageKindOf, sizeRefusalText } from './source-notices.js';
-import { actions } from './source-actions.js';
+import { actions, chooseLevelsAction } from './source-actions.js';
 import { createHostBinding, isHover, isVisible, panelIdOf, PENDING } from './host-binding.js';
 import { registerSource, SourceUnavailable } from './source-registry.js';
 import { registerPanelSourceType } from './panel-references.js';
@@ -608,7 +608,7 @@ function createPlotGroupActions({ shownRecord: shown, recordsOf: records, groupi
             'score-update': record((rec) => { update(rec.groupId); }),
             'score-open': { target: (host) => { const rec = shown(host); return rec && panelOf(rec.groupId) ? rec : null; },
                 run: (rec, host) => { open(rec.groupId, hostPanelId(host)); } },
-            'score-choose': { target: (host) => { const rec = shown(host); return rec ? chooser(host, rec) : null; }, run: (place) => { place.focus(); } }
+            'score-choose': { target: (host) => { const rec = shown(host); return rec ? chooser(host, rec) : null; }, run: (place) => { place.focus(); } }, 'group-choose-levels': chooseLevelsAction({ idOf: (host) => { const rec = shown(host); return rec ? rec.groupId : null; }, panelOf, open: (id, host) => { open(id, hostPanelId(host)); } })
         }
     };
 }

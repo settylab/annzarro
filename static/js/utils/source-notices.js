@@ -2,6 +2,7 @@ import { setStatusTag, setScoreNotice, setStatusProgress } from './panel-surface
 import { VOCABULARY } from './vocabulary.js';
 import { limit, limitDefault } from './limits.js';
 import { askPolicy, panelOfHost } from './ask-policy.js';
+import { LEVEL_LIMIT_WORDS } from './level-limit-words.js';
 
 /**
  * What a dependant of a derived source (a gene-signature score today, a cell grouping next) says in each state, and
@@ -295,6 +296,12 @@ export function describeSource(snap, { role = 'colour', sharers = 1 } = {}, voca
         case 'refused': {
             // Which limit refused it decides the sentence (operator 2026-11-25: a grouping over the groups limit said "would take
             // about 1 second, so it was not run", the estimate that came before it). Seconds are quoted only for a refusal by cost.
+            // a grouping that waits for levels (a factor over the level limit with none, or too many, ticked) is no failure: the one sentence, and the way to its list
+            if (snap.reason === 'too_many_levels' && snap.message === 'needs levels' && Number.isInteger(snap.partitioning)) {
+                const name = snap.name || 'a factor';
+                const said = snap.tooMany ? LEVEL_LIMIT_WORDS.tooManyTicked(name, snap.ticked, snap.limit) : LEVEL_LIMIT_WORDS.tooMany(name, snap.count, snap.limit);
+                return out('refused', 'warning', tagOf('refused', 'Needs levels'), `${t}: ${said}`, '', [['group-choose-levels', snap.name ? `Choose levels of ${name}` : 'Choose levels'], open, choose]);
+            }
             const figures = snap.refused || (snap.header && snap.header.refused) || null;
             const size = sizeRefusalText(figures);
             if (size) {

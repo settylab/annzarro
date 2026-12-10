@@ -1111,7 +1111,7 @@ function createSettings({ D, id, recipe, set, names, preview, endPreview, factor
         function getRecipe() { return _recipe; }
         const _lim = createOverKnowledge();       // the columns the server refused for their levels (3d): a request is made of their ticked subset
         /** The factor that makes this grouping wait for levels (over the limit, none ticked), or null. */
-        function getNeedsLevels() { return needsLevels(_recipe, _lim.known); }
+        function getNeedsLevels() { const n = needsLevels(_recipe, _lim.known); return n && { ...n, name: nameOf(n.index) }; }
 
         /** The saved configuration: the title, the recipe and the panel's own page state. */
         function getConfig() {
@@ -1590,6 +1590,8 @@ function createSettings({ D, id, recipe, set, names, preview, endPreview, factor
             getRecipe,
             getComputeRecipe: () => _lim.computeFor(_recipe),
             getNeedsLevels,
+            /** Open the list of the factor that makes this grouping wait (the way out of a plot's notice). */
+            chooseLevels() { const n = getNeedsLevels(); if (n) _factors.expand(n.index); },
             addFactor,
             undo,
             /** Focus Add factor: where "New grouping…" from a plot leaves the user, as an empty grouping groups nothing. */

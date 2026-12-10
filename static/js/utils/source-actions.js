@@ -19,7 +19,7 @@ const ACTIONS = Object.freeze(['score-compute', 'score-cancel', 'score-retry', '
     'score-remove', 'score-unfilter', 'fewer-genes', 'group-keep',
     'count-way-picker', 'count-way-mode', 'count-way-bins', 'count-way-bin', 'count-way-levels', 'venn-equal-circles',
     'cgene-way-one-row',
-    'cgene-way-remove', 'cgene-choose-levels']);
+    'cgene-way-remove', 'cgene-choose-levels', 'group-choose-levels']);
 
 /** The panel-level actions of the tick "Don't ask again for this panel" (utils/ask-policy.js), which no provider owns. */
 const ASK_ACTIONS = Object.freeze(['ask-tick:confirm', 'ask-tick:try', 'ask-again']);
@@ -31,6 +31,19 @@ const ASK_ACTIONS = Object.freeze(['ask-tick:confirm', 'ask-tick:try', 'ask-agai
  * @property {Record<string, {target: (host: HTMLElement) => *, run: (target: *, host: HTMLElement) => void}>} actions
  *   `target` returns what the action acts on, or null when it does not apply now
  */
+
+/**
+ * "Choose levels of X" of a notice about a grouping that waits for levels (design-091-cgene-levels, Amendment 3d): opens the grouping and its factor's list. One
+ * definition for every provider that shows a grouping's notice.
+ * @param {{idOf: (host: HTMLElement) => ?string, panelOf: (id: string) => ?Object, open: (id: string, host: HTMLElement) => void}} o
+ *   `idOf` is the id of the grouping the host's shown notice is about; `open` shows its panel (open already, or reopened beside the host)
+ */
+export function chooseLevelsAction({ idOf, panelOf, open }) {
+    return {
+        target: (host) => { const id = idOf(host); const p = id ? panelOf(id) : null; return p && p.chooseLevels && p.getNeedsLevels && p.getNeedsLevels() ? id : null; },
+        run: (id, host) => { open(id, host); const p = panelOf(id); if (p && p.chooseLevels) p.chooseLevels(); }
+    };
+}
 
 /** A registry of providers. The page uses the one exported as `actions`; tests make their own. */
 function createActionRegistry() {

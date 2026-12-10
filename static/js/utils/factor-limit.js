@@ -53,7 +53,7 @@ export function needsLevels(recipe, known) {
 
 /** The gate of a grouping that waits for levels: a refusal the status and the notices read as "needs levels", never as a failure. */
 export function needsGate(need) {
-    return { state: 'refused', reason: 'too_many_levels', partitioning: need.index, count: need.count, limit: need.cap, ticked: need.ticked, tooMany: need.tooMany, message: 'needs levels' };
+    return { state: 'refused', reason: 'too_many_levels', partitioning: need.index, name: need.name, count: need.count, limit: need.cap, ticked: need.ticked, tooMany: need.tooMany, message: 'needs levels' };
 }
 
 /**

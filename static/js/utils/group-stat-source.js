@@ -21,7 +21,7 @@ import { drawPlaceholder } from './panel-surface.js';
 import { announcePanelsChanged } from './panels-changed.js';
 import { Coverage, GAP } from './coverage.js';
 import { describeSource, paintProgress, sentenceOf, coverageKindOf, durationText, timeLeftText, queueOf } from './source-notices.js';
-import { actions } from './source-actions.js';
+import { actions, chooseLevelsAction } from './source-actions.js';
 import { createHostBinding, isVisible, panelIdOf } from './host-binding.js';
 import { registerSource, SourceUnavailable } from './source-registry.js';
 import { registerPanelSourceType, wouldLoop } from './panel-references.js';
@@ -649,7 +649,7 @@ actions.register({
         'score-update': { target: (host) => binding().shownRecord(host) || null, run: (rec) => { groupSources().sources.update(rec.groupId); } },
         'score-open': { target: (host) => { const rec = binding().shownRecord(host); return rec && groupingPanel(rec.groupId) ? rec : null; },
             run: (rec, host) => { openGrouping(rec.groupId, panelIdOf(host)); } },
-        'score-choose': { target: (host) => { const rec = binding().shownRecord(host); return rec ? chooser(host, rec.role) : null; }, run: (place) => { place.focus(); } },
+        'score-choose': { target: (host) => { const rec = binding().shownRecord(host); return rec ? chooser(host, rec.role) : null; }, run: (place) => { place.focus(); } }, 'group-choose-levels': chooseLevelsAction({ idOf: (host) => { const rec = binding().shownRecord(host); return rec ? rec.groupId : null; }, panelOf: groupingPanel, open: (id, host) => { openGrouping(id, panelIdOf(host)); } }),
         'group-keep': { target: (host) => { const rec = binding().shownRecord(host); return rec && rec.handle.read().group && rec.handle.read().group.state === 'changed' ? rec : null; },
             run: (rec, host) => { keep(rec, host); } }
     }
