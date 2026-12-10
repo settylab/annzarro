@@ -130,3 +130,10 @@ def test_a_known_size_above_the_cap_reads_nothing(monkeypatch, client_and_store)
     monkeypatch.setattr(name_repeats, "MAX_NAMES", 3)
     got = name_repeats.repeats(store, lambda: (_ for _ in ()).throw(AssertionError("read")), n_hint=10)
     assert got["known"] is False and got["n"] == 10
+
+
+def test_the_page_and_the_server_agree_on_the_limit():
+    """static/js/utils/duplicate-names.js shows "not checked" above DUPLICATE_CHECK_LIMIT: the server's own cap."""
+    import re
+    js = open(os.path.join(os.path.dirname(FIXTURE), "..", "..", "..", "static", "js", "utils", "duplicate-names.js"), encoding="utf-8").read()
+    assert int(re.search(r"DUPLICATE_CHECK_LIMIT = (\d+)", js).group(1)) == name_repeats.MAX_NAMES
