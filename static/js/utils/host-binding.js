@@ -208,6 +208,22 @@ actions.routeBy((host) => { const shown = painter.shownOf(host); return shown ? 
 
 /** host -> {visible, observer, listeners: Set<() => void>}: one observer per host, whichever providers ask. */
 const SEEN = new WeakMap();
+/** The hosts with an observer (SEEN cannot be walked), and whether every host counts as seen (a headless export: the page is no window). */
+const WATCHED = new Set();
+let _allSeen = false;
+
+/**
+ * A headless export draws every panel of a set whether or not its tile is inside the window: with `on`, every connected host counts
+ * as on screen, and the plots that were waiting for their place are told.
+ * @param {boolean} on
+ */
+export function seeEverything(on) {
+    _allSeen = !!on;
+    for (const host of [...WATCHED]) {
+        const seen = SEEN.get(host);
+        if (seen) for (const fn of [...seen.listeners]) fn();
+    }
+}
 
 /**
  * Whether a host is on screen: what its observer last reported, false until it first reports (a plot is not asked for
@@ -216,6 +232,7 @@ const SEEN = new WeakMap();
  */
 export function isVisible(host) {
     if (!host || !host.isConnected) return false;
+    if (_allSeen) return true;
     const seen = SEEN.get(host);
     return !seen || seen.visible !== false;
 }
@@ -226,6 +243,7 @@ export function watchVisibility(host, listener) {
     if (!seen) {
         seen = { visible: typeof IntersectionObserver === 'undefined', observer: null, listeners: new Set() };
         SEEN.set(host, seen);
+        WATCHED.add(host);
         if (typeof IntersectionObserver !== 'undefined') {
             seen.observer = new IntersectionObserver((entries) => {
                 const now = !!entries[entries.length - 1].isIntersecting;
@@ -246,6 +264,7 @@ function unwatchVisibility(host, listener) {
     if (seen.listeners.size) return;
     if (seen.observer) seen.observer.disconnect();
     SEEN.delete(host);
+    WATCHED.delete(host);
 }
 
 // ---------------------------------------------------------------------------------------------- one provider's records

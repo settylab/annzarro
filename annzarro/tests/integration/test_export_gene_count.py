@@ -3,7 +3,8 @@
 The command takes any open panel with a Plotly graph (main.js annzarroPlots), so the two newer plots export too. One run
 per plot, in a fresh server and headless Chromium, as a user runs it; the figure must be a PNG of a drawn plot.
 
-Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWSER=1.
+Needs a Chrome, Chromium or Edge (ANNZARRO_BROWSER, installed, or Playwright's cache); skipped otherwise,
+unless ANNZARRO_REQUIRE_BROWSER=1 (set in CI), where a missing browser is an error.
 """
 import json
 import os
@@ -13,10 +14,9 @@ import sys
 
 import pytest
 
-if os.environ.get("ANNZARRO_REQUIRE_BROWSER") == "1":
-    import playwright.sync_api  # noqa: F401,E402
-else:
-    pytest.importorskip("playwright.sync_api")
+from annzarro.tests.headless.need_browser import require_browser
+
+require_browser()
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))

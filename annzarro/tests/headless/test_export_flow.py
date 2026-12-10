@@ -1,0 +1,452 @@
+"""``export_panels`` and the command, with a stand-in driver and server: no browser is started.
+
+What the real page does is tested in tests/integration/test_export_headless.py; here the order of the steps, what is
+decided before anything starts, the files, the result and the exit codes.
+"""
+import base64
+import json
+import shutil
+import struct
+import subprocess
+import zlib
+
+import pytest
+
+from annzarro import export
+from annzarro.headless import browsers, driver as driver_module
+from annzarro.headless.errors import ExportTimeout, InputError, NoBrowserError
+
+import os
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+FIXTURE = os.path.join(os.path.dirname(HERE), "data", "fixture_small.zarr")
+
+
+def png(width, height):
+    def chunk(kind, body):
+        return struct.pack(">I", len(body)) + kind + body + struct.pack(">I", zlib.crc32(kind + body))
+    raw = b"".join(b"\0" + b"\xff\xff\xff" * width for _ in range(height))
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b""))
+
+
+def data_url(data):
+    return "data:image/png;base64," + base64.b64encode(data).decode()
+
+
+def panel_set(open_ids=("cell-plot-1", "gene-plot-1", "cell-table-1"), closed=(), titles=None):
+    titles = titles or {}
+    tiles = [{"type": "tile", "id": i} for i in open_ids]
+    configs = {i: {"id": i, **({"title": titles[i]} if i in titles else {})} for i in list(open_ids) + list(closed)}
+    return {"name": "Fig", "view": {"v": 1, "layout": {"v": 1, "hierarchy": tiles, "panelConfigs": configs}}}
+
+
+class FakeDriver:
+    """Stands in for headless.driver.Driver; ``script`` says what the page does."""
+
+    calls = []
+    script = {}
+
+    def __init__(self, program, root, token, **kwargs):
+        self.kwargs = kwargs
+        self.product = "FakeChrome/999.0.1.2"
+        FakeDriver.calls.append(("init", program.path, kwargs))
+
+    def __enter__(self):
+        FakeDriver.calls.append(("enter",))
+        return self
+
+    def __exit__(self, *exc):
+        FakeDriver.calls.append(("exit",))
+
+    def load(self, dataset_path):
+        FakeDriver.calls.append(("load", dataset_path))
+
+    def open_set(self, document, dataset_path, **kwargs):
+        FakeDriver.calls.append(("open", kwargs))
+        return FakeDriver.script.get("open", driver_module.OpenResult("success", webgl={"ok": True, "renderer": "SwiftShader"}))
+
+    def settle(self, ids):
+        FakeDriver.calls.append(("settle", list(ids)))
+        states = FakeDriver.script.get("states", {})
+        if "timeout" in FakeDriver.script:
+            raise ExportTimeout(FakeDriver.script["timeout"])
+        return {i: states.get(i, {"state": "ready", "message": ""}) for i in ids}
+
+    def reopen(self, panel_id):
+        FakeDriver.calls.append(("reopen", panel_id))
+
+    def export(self, panel_id, formats, overrides):
+        FakeDriver.calls.append(("export", panel_id, list(formats), dict(overrides)))
+        if panel_id in FakeDriver.script.get("refuse", {}):
+            return {"refused": FakeDriver.script["refuse"][panel_id]}
+        out = {}
+        for fmt in formats:
+            out[fmt] = data_url(png(60, 40)) if fmt == "png" else ('<svg width="60" height="40"></svg>' if fmt == "svg"
+                                                                   else data_url(b"x"))
+        return out
+
+    def page_errors(self):
+        return []
+
+
+class FakeServer:
+    started = 0
+    asked = []
+    fingerprint = {"v": 1, "n_obs": 200, "n_var": 10, "data": "d", "meta": "m"}
+
+    def __init__(self, data_dir, verbose=False, config=None):
+        FakeServer.started += 1
+        self.root, self.token, self.config = "http://127.0.0.1:1", "t", config
+
+    def get(self, path, timeout=30):
+        FakeServer.asked.append(path)
+        return {"status": "ready", "fingerprint": FakeServer.fingerprint}
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        pass
+
+
+@pytest.fixture
+def world(tmp_path, monkeypatch):
+    monkeypatch.setenv("ANNZARRO_HOME", str(tmp_path / "home"))
+    from annzarro.utils import paths
+    monkeypatch.setattr(paths, "_state_dir", None)
+    monkeypatch.setattr(paths, "_cache_dir", None)
+    store = tmp_path / "bm.zarr"
+    shutil.copytree(FIXTURE, store)
+    program = tmp_path / "chrome"
+    program.write_text("#!/bin/sh\n")
+    program.chmod(0o755)
+    monkeypatch.setenv("ANNZARRO_BROWSER", str(program))
+    monkeypatch.setattr("annzarro.headless.driver.Driver", FakeDriver)
+    monkeypatch.setattr(export, "LocalServer", FakeServer)
+    FakeDriver.calls, FakeDriver.script, FakeServer.started, FakeServer.asked = [], {}, 0, []
+
+    def popen(*args, **kwargs):
+        raise AssertionError("a process was started")
+    monkeypatch.setattr(subprocess, "Popen", popen)
+    return tmp_path, store
+
+
+def names(calls):
+    return [c[0] for c in calls]
+
+
+def test_open_plots_are_written_into_the_directory_and_the_result_says_so(world):
+    tmp, store = world
+    result = export.export_panels(store, panel_set(titles={"cell-plot-1": "UMAP"}), out=tmp / "figs")
+    assert sorted(p.name for p in (tmp / "figs").iterdir()) == ["cell-plot-1_UMAP.png", "gene-plot-1.png"]
+    assert [(w.panel, w.format, w.width, w.height) for w in result.written] == [
+        ("cell-plot-1", "png", 60, 40), ("gene-plot-1", "png", 60, 40)]
+    assert result.skipped == [{"panel": "cell-table-1", "reason": "a cell-table has no image export"}]
+    assert result.failed == [] and result.ok
+    assert result.browser["product"] == "FakeChrome/999.0.1.2" and result.browser["webgl"] == "SwiftShader"
+    assert result.panel_set["source"] == "file"
+
+
+def test_the_stores_fingerprint_is_complete_before_the_page_opens(world):
+    tmp, store = world
+    export.export_panels(store, panel_set(open_ids=("cell-plot-1",)), out=tmp)
+    assert any("/api/v1/data/fingerprint" in p for p in FakeServer.asked)
+
+
+def test_the_steps_run_in_order_and_open_panels_settle_together_before_any_export(world):
+    tmp, store = world
+    export.export_panels(store, panel_set(), out=tmp)
+    assert names(FakeDriver.calls) == ["init", "enter", "load", "open", "settle", "export", "export", "exit"]
+    assert ("settle", ["cell-plot-1", "gene-plot-1"]) in FakeDriver.calls
+
+
+def test_closed_panels_are_reopened_after_the_open_ones_are_exported(world):
+    tmp, store = world
+    doc = panel_set(open_ids=("cell-plot-1",), closed=("gene-plot-1", "cell-count-1"))
+    result = export.export_panels(store, doc, panels="all", out=tmp)
+    steps = [(c[0], c[1]) for c in FakeDriver.calls if c[0] in ("export", "reopen", "settle")]
+    assert steps == [("settle", ["cell-plot-1"]), ("export", "cell-plot-1"), ("reopen", "gene-plot-1"),
+                     ("settle", ["gene-plot-1"]), ("export", "gene-plot-1"), ("reopen", "cell-count-1"),
+                     ("settle", ["cell-count-1"]), ("export", "cell-count-1")]
+    assert [w.panel for w in result.written] == ["cell-plot-1", "gene-plot-1", "cell-count-1"]
+
+
+def test_formats_overrides_and_the_browser_flags_reach_the_driver(world):
+    tmp, store = world
+    export.export_panels(store, panel_set(open_ids=("cell-plot-1",)), formats="png,svg", width=800, scale=2,
+                         background="transparent", gpu=True, sandbox=False, timeout=33, out=tmp)
+    call = next(c for c in FakeDriver.calls if c[0] == "export")
+    assert call[2] == ["png", "svg"] and call[3] == {"width": 800, "scale": 2, "transparent": True}
+    kwargs = FakeDriver.calls[0][2]
+    assert kwargs["gpu"] is True and kwargs["sandbox"] is False and kwargs["timeout"] == 33
+    assert sorted(p.name for p in tmp.glob("cell-plot-1.*")) == ["cell-plot-1.png", "cell-plot-1.svg"]
+
+
+def with_store(doc, fp):
+    doc["view"]["store"] = {"fp": fp}
+    return doc
+
+
+def test_a_store_with_other_fields_or_no_fingerprint_is_said_so(world):
+    tmp, store = world
+    logged = []
+    export.export_panels(store, with_store(panel_set(open_ids=("cell-plot-1",)), {"v": 1, "n_obs": 200, "n_var": 10,
+                                                                                  "data": "d", "meta": "other"}),
+                         out=tmp, log=logged.append)
+    assert any("other fields" in line for line in logged)
+    logged.clear()
+    export.export_panels(store, panel_set(open_ids=("cell-plot-1",)), out=tmp, log=logged.append)
+    assert any("records no store fingerprint" in line for line in logged)
+    logged.clear()
+    export.export_panels(store, with_store(panel_set(open_ids=("cell-plot-1",)), dict(FakeServer.fingerprint)),
+                         out=tmp, log=logged.append)
+    assert not any(line.startswith("Note") for line in logged)
+
+
+def test_an_image_larger_than_the_browsers_texture_limit_is_refused_with_the_numbers(world):
+    tmp, store = world
+    FakeDriver.script["open"] = driver_module.OpenResult("success", webgl={"ok": True, "maxTexture": 8192})
+    doc = panel_set(open_ids=("cell-plot-1",))
+    doc["view"]["layout"]["panelConfigs"]["cell-plot-1"].update(exportWidth=5000, scaleExport=True)
+    with pytest.raises(InputError, match=r"(?s)8192 pixels a side.*cell-plot-1: width 5000 x scale 2 = 10000"):
+        export.export_panels(store, doc, out=tmp)
+    export.export_panels(store, doc, out=tmp, width=4000, scale=2)      # 8000: fits
+
+
+def test_a_file_names_extension_sets_the_format_that_is_drawn(world):
+    tmp, store = world
+    export.export_panels(store, panel_set(open_ids=("cell-plot-1",)), out=tmp / "fig.svg")
+    call = next(c for c in FakeDriver.calls if c[0] == "export")
+    assert call[2] == ["svg"] and (tmp / "fig.svg").read_text().startswith("<svg")
+
+
+def test_yes_and_allow_other_store_are_passed_to_the_page(world):
+    tmp, store = world
+    export.export_panels(store, panel_set(open_ids=("cell-plot-1",)), yes=True, allow_other_store=True, out=tmp)
+    assert ("open", {"allow_other_store": True, "yes": True}) in FakeDriver.calls
+
+
+def test_a_panel_in_a_state_that_will_not_draw_fails_with_the_apps_words_and_the_others_are_written(world):
+    tmp, store = world
+    FakeDriver.script["states"] = {"gene-plot-1": {"state": "question", "message": "Load all 2,000,000 cells?"}}
+    result = export.export_panels(store, panel_set(), out=tmp)
+    assert [w.panel for w in result.written] == ["cell-plot-1"] and not result.ok
+    assert result.failed[0]["panel"] == "gene-plot-1"
+    assert "Load all 2,000,000 cells?" in result.failed[0]["reason"] and "--yes" in result.failed[0]["reason"]
+    assert not (tmp / "gene-plot-1.png").exists()
+
+
+def test_a_refusal_by_the_memory_check_fails_that_panel_with_the_apps_text(world):
+    tmp, store = world
+    FakeDriver.script["refuse"] = {"cell-plot-1": "This export needs about 9 GB; the browser has 4 GB."}
+    result = export.export_panels(store, panel_set(), out=tmp)
+    assert result.failed == [{"panel": "cell-plot-1", "reason": "This export needs about 9 GB; the browser has 4 GB."}]
+    assert [w.panel for w in result.written] == ["gene-plot-1"]
+
+
+@pytest.mark.parametrize("status,message,match", [
+    ("other-store", "x has other cells", "not the store this view was saved on.*--allow-other-store"),
+    ("question", "Load all?", "(?s)asks a question.*--yes"),
+    ("error", "not readable", "could not be applied: not readable")])
+def test_what_the_page_refuses_at_open_is_an_input_error(world, status, message, match):
+    tmp, store = world
+    FakeDriver.script["open"] = driver_module.OpenResult(status, message, webgl={"ok": True})
+    with pytest.raises(InputError, match=match):
+        export.export_panels(store, panel_set(), out=tmp)
+
+
+def test_a_browser_without_webgl_is_a_browser_error(world):
+    tmp, store = world
+    FakeDriver.script["open"] = driver_module.OpenResult("success", webgl={"ok": False})
+    with pytest.raises(NoBrowserError, match="no WebGL"):
+        export.export_panels(store, panel_set(), out=tmp)
+
+
+def test_a_timeout_propagates_with_its_message_and_the_browser_is_still_closed(world):
+    tmp, store = world
+    FakeDriver.script["timeout"] = "The figures did not finish drawing within 600 s (cell-plot-1: not drawn yet)."
+    with pytest.raises(ExportTimeout, match="cell-plot-1: not drawn yet"):
+        export.export_panels(store, panel_set(), out=tmp)
+    assert names(FakeDriver.calls)[-1] == "exit"
+
+
+# --- decided before anything starts -------------------------------------------------
+
+@pytest.mark.parametrize("kwargs,exc,match", [
+    ({"panels": "nope"}, InputError, "matches no panel"),
+    ({"panels": "cell-table-1"}, InputError, "no image export"),
+    ({"formats": "pdf"}, InputError, "choose from"),
+    ({"width": 3}, InputError, "--width"),
+    ({"out": "fig.svg", "formats": "png"}, InputError, "give a directory"),
+])
+def test_bad_input_is_refused_before_a_server_or_browser_starts(world, kwargs, exc, match):
+    tmp, store = world
+    kwargs = {"out": tmp, **kwargs}
+    with pytest.raises(exc, match=match):
+        export.export_panels(store, panel_set(), **kwargs)
+    assert FakeServer.started == 0 and FakeDriver.calls == []
+
+
+def test_no_browser_is_exit_3_text_with_the_three_ways_out_and_nothing_started(world, monkeypatch):
+    tmp, store = world
+    monkeypatch.delenv("ANNZARRO_BROWSER")
+    monkeypatch.setattr(browsers, "find_browser", lambda *a, **k: None)
+    with pytest.raises(NoBrowserError) as raised:
+        export.export_panels(store, panel_set(), out=tmp)
+    assert "no Chrome, Chromium or Edge was found" in str(raised.value) and raised.value.exit_code == 3
+    assert FakeServer.started == 0 and FakeDriver.calls == []
+
+
+def test_a_browser_path_that_is_not_a_program_is_a_browser_error_not_a_fall_through(world):
+    tmp, store = world
+    with pytest.raises(NoBrowserError, match="not a program"):
+        export.export_panels(store, panel_set(), out=tmp, browser=str(tmp / "missing"))
+    assert FakeServer.started == 0
+
+
+def test_no_clobber_refuses_before_drawing_and_the_default_replaces(world):
+    tmp, store = world
+    (tmp / "cell-plot-1.png").write_bytes(b"old")
+    with pytest.raises(InputError, match="--no-clobber"):
+        export.export_panels(store, panel_set(), out=tmp, overwrite=False)
+    assert FakeDriver.calls == [] and (tmp / "cell-plot-1.png").read_bytes() == b"old"
+    export.export_panels(store, panel_set(), out=tmp)
+    assert (tmp / "cell-plot-1.png").read_bytes()[:4] == b"\x89PNG"
+
+
+def test_a_missing_dataset_and_a_set_with_nothing_to_draw_are_input_errors(world):
+    tmp, store = world
+    with pytest.raises(InputError, match="no such dataset"):
+        export.export_panels(tmp / "gone.zarr", panel_set(), out=tmp)
+    with pytest.raises(InputError, match="no plot to export"):
+        export.export_panels(store, panel_set(open_ids=("cell-table-1",)), out=tmp)
+
+
+def test_no_half_file_is_left_when_a_write_is_interrupted(world, monkeypatch):
+    tmp, store = world
+
+    def boom(src, dst):
+        raise OSError("disk full")
+    monkeypatch.setattr(os, "replace", boom)
+    with pytest.raises(OSError):
+        export.export_panels(store, panel_set(open_ids=("cell-plot-1",)), out=tmp)
+    assert list(tmp.glob("*.part")) == [] and list(tmp.glob(".*.part")) == []
+
+
+# --- the command -----------------------------------------------------------------------
+
+class Args:
+    def __init__(self, **kw):
+        base = dict(dataset=None, panel_set=None, panels=None, formats=None, out=None, width=None, height=None,
+                    scale=None, background=None, from_figure=None, list_only=False, as_json=False, quiet=True,
+                    verbose=False, no_clobber=False, allow_other_store=False, yes=False, timeout=600, browser=None,
+                    gpu=False, no_sandbox=False, config=None, store=None, panel=None)
+        base.update(kw)
+        self.__dict__.update(base)
+
+
+def captured(monkeypatch):
+    seen = {}
+
+    def fake(dataset, panel_set=None, **kwargs):
+        seen.update(dataset=dataset, panel_set=panel_set, **kwargs)
+        return export.ExportResult(dataset=str(dataset), written=[export.WrittenFile("p-1", "", "p", "png", "/o/p-1.png")])
+    monkeypatch.setattr(export, "export_panels", fake)
+    return seen
+
+
+def test_the_older_form_maps_to_the_new_one_and_says_so(monkeypatch, capsys):
+    seen = captured(monkeypatch)
+    code = export.export_command(Args(dataset="view.json", store="bm.zarr", out="fig.svg", panel="cell-plot-2", quiet=False))
+    assert code == 0
+    assert (seen["dataset"], seen["panel_set"], seen["panels"], seen["out"]) == ("bm.zarr", "view.json", ["cell-plot-2"], "fig.svg")
+    err = capsys.readouterr().err
+    assert "older form" in err and "deprecated at 1.0" in err and "annzarro export DATASET --panel-set SOURCE" in err
+
+
+def test_the_older_form_with_from_has_no_source(monkeypatch):
+    seen = captured(monkeypatch)
+    assert export.export_command(Args(store="bm.zarr", from_figure="fig.png", out="again.png")) == 0
+    assert seen["dataset"] == "bm.zarr" and seen["panel_set"] is None and seen["from_figure"] == "fig.png"
+
+
+def test_the_older_form_still_requires_out(monkeypatch, capsys):
+    captured(monkeypatch)
+    assert export.export_command(Args(dataset="view.json", store="bm.zarr")) == 2
+    assert "--out is required with --store" in capsys.readouterr().err
+
+
+def test_the_new_form_prints_the_paths_on_stdout_one_per_line(monkeypatch, capsys):
+    seen = captured(monkeypatch)
+    assert export.export_command(Args(dataset="bm.zarr", panel_set="Figure 2", formats="png,svg", out="figs")) == 0
+    assert capsys.readouterr().out == "/o/p-1.png\n"
+    assert (seen["panel_set"], seen["formats"], seen["out"], seen["panels"]) == ("Figure 2", "png,svg", "figs", None)
+
+
+def test_json_replaces_the_paths_with_one_document(monkeypatch, capsys):
+    captured(monkeypatch)
+    assert export.export_command(Args(dataset="bm.zarr", as_json=True)) == 0
+    doc = json.loads(capsys.readouterr().out)
+    assert set(doc) == {"annzarro", "browser", "dataset", "panel_set", "written", "skipped", "failed"}
+    assert doc["written"][0]["path"] == "/o/p-1.png" and doc["written"][0]["panel"] == "p-1"
+
+
+def test_a_failed_panel_is_exit_1_with_its_reason_on_stderr(monkeypatch, capsys):
+    monkeypatch.setattr(export, "export_panels", lambda *a, **k: export.ExportResult(
+        written=[export.WrittenFile("a-1", "", "a", "png", "/o/a-1.png")], failed=[{"panel": "b-1", "reason": "too big"}]))
+    assert export.export_command(Args(dataset="bm.zarr")) == 1
+    out = capsys.readouterr()
+    assert "/o/a-1.png" in out.out and "b-1: too big" in out.err
+
+
+@pytest.mark.parametrize("error,code", [(InputError("bad"), 2), (NoBrowserError("none"), 3), (ExportTimeout("slow"), 4),
+                                        (export.ExportError("other"), 2)])
+def test_each_kind_of_error_has_its_exit_code(monkeypatch, capsys, error, code):
+    def raising(*a, **k):
+        raise error
+    monkeypatch.setattr(export, "export_panels", raising)
+    assert export.export_command(Args(dataset="bm.zarr")) == code
+    assert f"annzarro export: {error}" in capsys.readouterr().err
+
+
+def test_no_dataset_is_exit_2(capsys):
+    assert export.export_command(Args()) == 2
+    assert "Give the dataset" in capsys.readouterr().err
+
+
+def test_list_without_a_set_prints_the_datasets_sets_and_never_starts_anything(world, capsys):
+    tmp, store = world
+    from annzarro.core import dataset_panel_sets as ps
+    ps.save_set(str(store), "Figure 2", panel_set(titles={"cell-plot-1": "UMAP"}), default=True)
+    assert export.export_command(Args(dataset=str(store), list_only=True)) == 0
+    out = capsys.readouterr().out
+    assert "'Figure 2'" in out and "[default]" in out
+    assert export.export_command(Args(dataset=str(store), list_only=True, panel_set="Figure 2")) == 0
+    out = capsys.readouterr().out
+    assert "cell-plot-1" in out and '"UMAP"' in out and "cell-table-1" in out and "(no image export)" in out
+    assert export.export_command(Args(dataset=str(store), list_only=True, as_json=True)) == 0
+    assert json.loads(capsys.readouterr().out)["panel_sets"][0]["default"] is True
+    assert FakeServer.started == 0 and FakeDriver.calls == []
+
+
+def test_the_python_listing_functions_are_exported_and_need_no_browser(world):
+    tmp, store = world
+    from annzarro.core import dataset_panel_sets as ps
+    ps.save_set(str(store), "Figure 2", panel_set(), default=True)
+    for name in ("export_panels", "list_panel_sets", "list_panels", "find_browser", "ExportResult", "InputError",
+                 "NoBrowserError", "ExportTimeout"):
+        assert name in export.__all__
+    assert [s["name"] for s in export.list_panel_sets(store)] == ["Figure 2"]
+    assert [p["id"] for p in export.list_panels(store)] == ["cell-plot-1", "gene-plot-1", "cell-table-1"]
+    assert export.find_browser().source == "ANNZARRO_BROWSER"
+
+
+def test_image_sizes_are_read_from_each_format():
+    assert driver_module.image_size(png(7, 5), "png") == (7, 5)
+    assert driver_module.image_size(b'<svg xmlns="x" width="120.5" height="80"></svg>', "svg") == (120, 80)
+    assert driver_module.image_size(b"junk", "png") is None
+    jpeg = b"\xff\xd8\xff\xe0\x00\x04ab\xff\xc0\x00\x0b\x08\x00\x28\x00\x3c\x01\x00\x00"
+    assert driver_module.image_size(jpeg, "jpeg") == (60, 40)
+    vp8x = b"RIFF\x00\x00\x00\x00WEBPVP8X" + b"\x0a\x00\x00\x00" + b"\x00" * 4 + (59).to_bytes(3, "little") + (39).to_bytes(3, "little")
+    assert driver_module.image_size(vp8x, "webp") == (60, 40)

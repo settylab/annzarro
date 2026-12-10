@@ -2,6 +2,8 @@
  * Main Application Module for AnnZarro
  */
 import { fontsReady } from './utils/fonts.js';
+import { notifySettle } from './utils/settle-bus.js';
+import { createHeadless, figureBrowser } from './app/headless.js';
 import { copyText } from './utils/clipboard.js';
 import { askPolicy } from './utils/ask-policy.js';
 import { PanelManager } from './panel-manager.js';
@@ -45,8 +47,7 @@ import { forgetGroupResults } from './utils/group-host.js';
 import './utils/table-stat-source.js';
 import { actions as sourceActions } from './utils/source-actions.js';
 import { TableScores } from './panels/table-utilities/table-scores.js';
-import { canSnapshot, exportImage, exportImageData, setRecipeProvider } from './utils/plot-export.js';
-import { exportOptions } from './panels/plot-utilities/plot-aesthetics-menu.js';
+import { canSnapshot, exportImage, setRecipeProvider } from './utils/plot-export.js';
 import { overrideOnce, maxSubsetCells, resetLearned, subsetCheck, refusalText, threeDGrowth,
     grantTry, clearCrashed, grantLoad, endLoadGrant } from './utils/memory-guard-ui.js';
 import { riskLines } from './utils/try-anyway.js';
@@ -2009,7 +2010,7 @@ const App = (function() {
         // the refusal stays on screen until the draw replaces it: it says so, and its buttons are gone (one decision for this panel and size)
         const host = document.getElementById(`plot-container-${id}`);
         if (host && host.querySelector('.coverage-placeholder')) {
-            drawPlaceholder(host, null, 'cells', { say: { severity: 'notice', headline: `Drawing ${n.toLocaleString('en-US')} points as asked`,
+            drawPlaceholder(host, null, 'cells', { say: { severity: 'notice', kind: 'drawing', headline: `Drawing ${n.toLocaleString('en-US')} points as asked`,
                 lines: ['This may take a while, and the tab may stop responding.'] } });
         }
         if (typeof panel.refreshPlot === 'function') {
@@ -2179,52 +2180,34 @@ const App = (function() {
             annzarro_version: appVersion(),
             panel: tile ? tile.dataset.tileId : null,
             // `transparent` only when it was: a figure with an opaque background has the recipe it always had
+            ...(figureBrowser() ? { browser: figureBrowser() } : {}),       // a headless run says which browser drew it
             export: { how: info.how, format: info.format, width: info.width, height: info.height, scale: info.scale, ...(info.transparent ? { transparent: true } : {}) },
             panel_set: panelSet
         };
     }
 
     /**
-     * Hooks `annzarro export` (annzarro/export.py) calls in a headless browser:
+     * What `annzarro export` (annzarro/export.py) calls in a headless browser: window.annzarroHeadless (app/headless.js: open the panel
+     * set, wait until the figures are final, export each panel as its Export button does), and the older hooks the tests use:
      *   annzarroPlots()             the open plot panels' tile ids
      *   annzarroPlotState()         a signature of what is drawn (stable = done)
-     *   annzarroExport(id, format)  the panel's image, exactly as its Export
-     *                               button makes it (size and scale from its
-     *                               settings, coverage notice, recipe)
+     *   annzarroExport(id, format)  the panel's image, as its Export button makes it (size and scale from its settings, the memory
+     *                               check, the coverage notice, recipe); a refusal throws the app's sentence
      * @private
      */
     function _installExportHooks() {
-        const plotOf = (id) => {
-            const tile = document.querySelector(`.tile[data-tile-id="${CSS.escape(id)}"]`);
-            return tile ? tile.querySelector('.js-plotly-plot') : null;
-        };
-        window.annzarroPlots = () => [...document.querySelectorAll('.tile-container .tile[data-tile-id]')]
-            .filter(t => t.querySelector('.js-plotly-plot')).map(t => t.dataset.tileId);
-        window.annzarroPlotState = () => {
-            let pending = 0;
-            const plots = window.annzarroPlots().map(id => {
-                const gd = plotOf(id);
-                const fl = gd && gd._fullLayout;
-                const panel = PanelManager.getPanel(id);
-                const cfg = (panel && panel.getConfig && panel.getConfig()) || {};
-                // an automatic size or opacity still to be settled: waiting out its delay, or being applied
-                if (gd && ((gd.__azFollowView && gd.__azFollowView.pending && gd.__azFollowView.pending())
-                    || gd.__azRestyling > 0)) pending += 1;
-                return [id, !!fl, ((gd && gd.data) || []).map(t => [t.type, (t.x || []).length,
-                    t.marker && t.marker.color && t.marker.color.length]),
-                fl ? [fl.width, fl.height, JSON.stringify(fl.annotations || []).length] : null,
-                [cfg.pointSize, cfg.pointOpacity]];       // the resolved automatic values, which the figure carries
-            });
-            return JSON.stringify({ loading: _isLoadingDataset, noData: !!_noDataView, pending, plots });
-        };
-        window.annzarroExport = async (id, format = 'svg') => {
-            const gd = plotOf(id);
-            if (!gd) throw new Error(`Panel ${id} has no plot`);
-            const panel = PanelManager.getPanel(id);
-            const settings = (panel && panel.getConfig && panel.getConfig()) || {};
-            const own = typeof gd.__exportOptions === 'function' ? gd.__exportOptions() : null;
-            return exportImageData(gd, 'full', { format, ...exportOptions(settings), transparent: settings.exportTransparent !== false || !!(own && own.transparent) });
-        };
+        const headless = createHeadless({ applyPanelSet: _applyPanelSet, isLoadingDataset: () => _isLoadingDataset, noDataView: () => !!_noDataView });
+        // one assignment, as window.annzarro below: the names the Python driver and the tests call
+        Object.assign(window, {
+            annzarroHeadless: headless,
+            annzarroPlots: headless.plots,
+            annzarroPlotState: headless.plotState,
+            annzarroExport: async (id, format = 'svg') => {
+                const made = await headless.exportPanel(id, { formats: [format] });
+                if (made.refused || made.error) throw new Error(made.refused || made.error);
+                return made[format];
+            }
+        });
     }
 
     /**
@@ -3111,6 +3094,7 @@ const App = (function() {
             if (mine && _currentLoadingAbortController === mine) {
                 _isLoadingDataset = false;
                 _currentLoadingAbortController = null;
+                notifySettle();
             }
             if (finish) finish();
         };

@@ -1,0 +1,255 @@
+/**
+ * The page side of a headless export (`annzarro export`, annzarro/export.py): one entry point instead of a link to navigate to.
+ * The Python side opens `/?dataset_path=<store>` in a browser it drives, waits for `window.annzarroHeadless`, and calls:
+ *
+ *   open(doc, {dataset, allowOtherStore, answerYes, browser, timeoutMs})   apply the panel set document `doc` onto `dataset`, as the Load dialog's
+ *                                          Upload file path does (no question about the store: the caller chose it); `timeoutMs` ends a load that never answers:
+ *                                          {status: 'timeout', waiting: [{panel, why}]}
+ *   settled(ids, {timeoutMs})              wait until the figures of `ids` are final (utils/headless-ready.js)
+ *   status(ids)                            what `settled` would say right now, without waiting
+ *   reopen(id)                             open a closed panel again, as the closed list's button does
+ *   exportPanel(id, {formats, width, height, scale, transparent})   the panel's images, as its Export button makes them
+ *   plots(), plotState()                   the open plots' tile ids, and a signature of what is drawn (the older hooks)
+ *
+ * Nothing here answers for the user. A question the page asks (the growth guard: "Load all N cells?") is handed to the caller with the
+ * app's own words, unless `answerYes` is set (Python's --yes), which presses its "Load all" button and no other.
+ *
+ * The figures a run makes carry the browser that drew them in their recipe (`browser`), as `open` was told it.
+ */
+import { PanelManager } from '../panel-manager.js';
+import { panelSetToView, collectTileIds } from '../utils/deeplink.js';
+import { savedStoreOf, compareStores, describeComparison } from '../utils/view-store.js';
+import { probeStore } from '../utils/store-identity.js';
+import { exportOptions } from '../panels/plot-utilities/plot-options.js';
+import { exportImageData } from '../utils/plot-export.js';
+import { panelImage } from '../utils/panel-image.js';
+import { settled as settleFigures, settledVerdict, noticeEnd } from '../utils/headless-ready.js';
+import { onSettleChange, notifySettle } from '../utils/settle-bus.js';
+import { fontsReady } from '../utils/fonts.js';
+import { loadsInFlight } from '../utils/load-scope.js';
+import { seeEverything } from '../utils/host-binding.js';
+
+const FORMATS = ['png', 'svg', 'jpeg', 'webp'];
+/** A frame that is never painted (a hidden page) must not hold a run: the longest a frame is waited for, in ms. */
+const FRAME_GUARD_MS = 250;
+
+let _browser = '';
+
+/** The browser a headless run was told it draws in ("Chrome/131.0.6778.86"), '' outside a run. The recipe records it. */
+export function figureBrowser() {
+    return _browser;
+}
+
+const tileOf = (id) => document.querySelector(`.tile[data-tile-id="${CSS.escape(id)}"]`);
+const plotOf = (id) => { const tile = tileOf(id); return tile ? tile.querySelector('.js-plotly-plot') : null; };
+const text = (el) => (el && el.textContent ? el.textContent.trim() : '');
+
+/** The questions the page is asking now (utils: main.js _askNotification): their words and their buttons. */
+function questions() {
+    return [...document.querySelectorAll('.notification-ask')].map((el) => ({
+        title: text(el.querySelector('.notification-title')),
+        message: text(el.querySelector('.notification-message')),
+        actions: [...el.querySelectorAll('.notification-actions button')].map((b) => ({ key: b.dataset.action, label: text(b) }))
+    }));
+}
+
+const sentence = (q) => [q.title, q.message].filter(Boolean).join(': ');
+
+/**
+ * A panel that shows a placeholder instead of a graph: `{state, message}` when it stays (utils/headless-ready.js noticeEnd, by the
+ * notice's kind: a source's state on the placeholder or its notice card, else the placeholder's own `data-kind`), or `{pending}` while
+ * work that will draw it is queued or under way ("Counting 200 cells…").
+ */
+function placeholderOf(tile) {
+    const el = tile && tile.querySelector('.coverage-placeholder');
+    if (!el) return null;
+    const card = el.closest('.filter-notice');
+    const kind = el.dataset.scoreState || (card && card.dataset.state) || el.dataset.kind || '';
+    const lines = [...el.querySelectorAll('li, .filter-notice__text')].map(text).filter(Boolean);
+    const message = [text(el.querySelector('.coverage-placeholder__headline')), ...lines].filter(Boolean).join(' ');
+    if (el.querySelector('[data-ps-action="try-anyway"]')) return { state: 'refused', message };
+    const state = noticeEnd(kind);
+    return state === null ? { pending: message } : { state, message };
+}
+
+/** WebGL2 as this browser has it: the figures of 3D and large plots need it. */
+function webglInfo() {
+    try {
+        const gl = document.createElement('canvas').getContext('webgl2');
+        if (!gl) return { ok: false, renderer: '', maxTexture: 0 };
+        const info = gl.getExtension('WEBGL_debug_renderer_info');
+        return { ok: true, renderer: String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER)), maxTexture: gl.getParameter(gl.MAX_TEXTURE_SIZE) };
+    } catch {
+        return { ok: false, renderer: '', maxTexture: 0 };
+    }
+}
+
+const nextFrame = () => new Promise((resolve) => {
+    const guard = setTimeout(resolve, FRAME_GUARD_MS);
+    requestAnimationFrame(() => { clearTimeout(guard); resolve(); });
+});
+
+/**
+ * @param {Object} host - what the main.js closure holds
+ * @param {Function} host.applyPanelSet - (plan, panelSet, {onDataset}) => Promise<{status, message}>
+ * @param {Function} host.isLoadingDataset
+ * @param {Function} host.noDataView - a layout is shown without data
+ * @returns {Object} the window.annzarroHeadless API
+ */
+export function createHeadless({ applyPanelSet, isLoadingDataset, noDataView }) {
+    let fonts = false;
+    let answerYes = false;
+    let observing = false;
+
+    /** Press "Load all" on a growth question when the caller said yes; tell the waiters about any question. */
+    function onQuestion() {
+        if (answerYes) {
+            const button = document.querySelector('.notification-ask .notification-actions button[data-action="all"]:not([disabled])');
+            if (button) button.click();
+        }
+        notifySettle();
+    }
+
+    function observeQuestions() {
+        if (observing) return;
+        observing = true;
+        new MutationObserver((records) => {
+            if (records.some((r) => [...r.addedNodes, ...r.removedNodes].some((n) => n.nodeType === 1))) onQuestion();
+        }).observe(document.body, { childList: true, subtree: true });
+    }
+
+    function facts(ids) {
+        const asking = questions();
+        const panels = {};
+        for (const id of ids) {
+            const tile = tileOf(id);
+            const gd = plotOf(id);
+            const placeholder = placeholderOf(tile);
+            const drawn = !!(gd && gd._fullLayout) && !placeholder;
+            const computing = placeholder && placeholder.pending ? placeholder.pending : '';
+            const pending = !!(gd && ((gd.__azFollowView && gd.__azFollowView.pending && gd.__azFollowView.pending()) || gd.__azRestyling > 0));
+            let terminal = null;
+            if (!drawn && placeholder && !computing) terminal = placeholder;
+            else if (!drawn && asking.length) terminal = { state: 'question', message: asking.map(sentence).join(' ') };
+            panels[id] = { drawn, pending, terminal, ...(computing ? { note: computing } : {}) };
+        }
+        return { opened: true, loadingDataset: !!isLoadingDataset(), noData: !!noDataView(), loads: loadsInFlight(),
+            asking: asking.length, fonts, panels };
+    }
+
+    const reply = (verdict) => ({ panels: verdict.panels, waiting: verdict.waiting, questions: questions() });
+
+    /** Whether a store differs in cells or genes from the one the set was saved on: the sentence, or null. */
+    async function otherStore(plan, dataset) {
+        const saved = savedStoreOf(plan.view, dataset);
+        if (!saved || !saved.fp) return null;
+        const probe = await probeStore(dataset, { wait: 1 });
+        if (!probe.ok) return null;
+        const said = describeComparison(compareStores(saved.fp, probe.fingerprint), dataset);
+        return said && said.strong ? said.message : null;
+    }
+
+    /** The tile ids a plan opens, in layout order. */
+    const planIds = (plan) => collectTileIds(plan.view && plan.view.layout ? plan.view.layout.hierarchy : []);
+
+    async function open(doc, { dataset = null, allowOtherStore = false, answerYes: yes = false, browser = '', timeoutMs = 0 } = {}) {
+        _browser = String(browser || '');
+        answerYes = !!yes;
+        fonts = false;
+        observeQuestions();
+        seeEverything(true);       // every panel of the set computes, inside the window or not
+        // the page's own start-up (the dataset in the address opens its default panels) ends first: it would supersede this set
+        if (window.annzarro && window.annzarro.ready) await window.annzarro.ready;
+        const plan = Array.isArray(doc) ? null : panelSetToView(doc);
+        if (!plan) return { status: 'error', message: 'This is not a panel set that AnnZarro can read.', webgl: webglInfo() };
+        const store = dataset ? await otherStore(plan, dataset) : null;
+        if (store && !allowOtherStore) return { status: 'other-store', message: store, webgl: webglInfo() };
+        const applied = Promise.resolve(applyPanelSet(plan, doc, { onDataset: dataset })).then((result) => ({ ...result, store }));
+        const asked = new Promise((resolve) => {
+            // a question nobody may answer ends the call: the caller reads it (the run stays blocked on it otherwise)
+            const stop = onSettleChange(() => {
+                const asking = questions();
+                if (asking.length && !answerYes) { stop(); resolve({ status: 'question', message: asking.map(sentence).join(' '), questions: asking }); }
+            });
+            applied.then(stop, stop);
+        });
+        // its own deadline: a load that never answers must not leave the caller with a dead page and no panel's name
+        let timer = null;
+        const late = timeoutMs > 0 ? new Promise((resolve) => {
+            timer = setTimeout(() => resolve({ status: 'timeout', message: 'The panel set was not applied in time.', waiting: status(planIds(plan)).waiting, store }), timeoutMs);
+        }) : null;
+        const result = await Promise.race([applied, asked, ...(late ? [late] : [])]);
+        if (timer !== null) clearTimeout(timer);
+        notifySettle();
+        return { ...result, webgl: webglInfo() };
+    }
+
+    async function settled(ids, { timeoutMs = 0 } = {}) {
+        const list = [...ids];
+        if (!fonts) { await fontsReady(); fonts = true; }
+        let timer = null;
+        const deadline = timeoutMs > 0 ? new Promise((resolve) => { timer = setTimeout(resolve, timeoutMs); }) : null;
+        try {
+            const panels = await settleFigures(list, { facts, subscribe: onSettleChange, frame: nextFrame, deadline });
+            return { ok: true, ...reply({ panels, waiting: [] }) };
+        } catch (error) {
+            if (error && error.late) return { ok: false, ...reply({ panels: {}, waiting: error.waiting || [] }) };
+            throw error;
+        } finally {
+            if (timer !== null) clearTimeout(timer);
+        }
+    }
+
+    function status(ids) {
+        return reply(settledVerdict(facts([...ids])));
+    }
+
+    function reopen(id) {
+        const panel = PanelManager.reopenClosedPanel(id);
+        notifySettle();
+        return panel ? { status: 'success' } : { status: 'error', message: `Panel ${id} is not a closed panel.` };
+    }
+
+    async function exportPanel(id, { formats = ['png'], width, height, scale, transparent } = {}) {
+        const gd = plotOf(id);
+        if (!gd || !gd._fullLayout) return { error: `Panel ${id} has no plot` };
+        const panel = PanelManager.getPanel(id);
+        const settings = (panel && panel.getConfig && panel.getConfig()) || {};
+        const own = typeof gd.__exportOptions === 'function' ? gd.__exportOptions() : null;
+        const options = exportOptions(settings);
+        if (own && own.transparent) options.transparent = true;
+        const out = {};
+        // one drawing at a time: the memory of one off-screen plot
+        for (const format of formats) {
+            if (!FORMATS.includes(format)) return { error: `Unknown format ${format}` };
+            const made = await panelImage(gd, format, { options, overrides: { width, height, scale, transparent }, panel: id,
+                make: (opts) => exportImageData(gd, 'full', { format, ...opts }) });
+            if (made.refused) return { refused: made.refused.text };
+            out[format] = made.value;
+        }
+        return out;
+    }
+
+    function plots() {
+        return [...document.querySelectorAll('.tile-container .tile[data-tile-id]')]
+            .filter((t) => t.querySelector('.js-plotly-plot')).map((t) => t.dataset.tileId);
+    }
+
+    function plotState() {
+        let pending = 0;
+        const all = plots().map((id) => {
+            const gd = plotOf(id);
+            const fl = gd && gd._fullLayout;
+            const panel = PanelManager.getPanel(id);
+            const cfg = (panel && panel.getConfig && panel.getConfig()) || {};
+            // an automatic size or opacity still to be settled: waiting out its delay, or being applied
+            if (gd && ((gd.__azFollowView && gd.__azFollowView.pending && gd.__azFollowView.pending()) || gd.__azRestyling > 0)) pending += 1;
+            return [id, !!fl, ((gd && gd.data) || []).map((t) => [t.type, (t.x || []).length, t.marker && t.marker.color && t.marker.color.length]),
+                fl ? [fl.width, fl.height, JSON.stringify(fl.annotations || []).length] : null,
+                [cfg.pointSize, cfg.pointOpacity]];       // the resolved automatic values, which the figure carries
+        });
+        return JSON.stringify({ loading: !!isLoadingDataset(), noData: !!noDataView(), pending, plots: all });
+    }
+
+    return { open, settled, status, reopen, exportPanel, plots, plotState };
+}

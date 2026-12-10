@@ -417,7 +417,7 @@
  "window_assign": {
   "boot-bootstrap-global.js": 1,
   "early-open.js": 1,
-  "main.js": 10,
+  "main.js": 7,
   "panels/plot-utilities/large-plot.js": 1,
   "panels/plot-utilities/plot-make.js": 1,
   "utils/plotly-batch.js": 2,

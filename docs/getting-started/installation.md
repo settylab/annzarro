@@ -40,6 +40,14 @@ pip install 'annzarro[remote]'
 Without it, opening an `s3://`, `gs://` or `https://` dataset fails with a message naming this
 extra. See {doc}`../user-guide/remote-datasets`.
 
+To export figures from the command line, nothing extra is needed: `annzarro export` uses the Chrome, Chromium
+or Edge already on the computer ({doc}`../user-guide/headless-export`). On a machine with none, such as a cluster
+node or a container, the `export` extra and `python -m playwright install chromium` give it a private Chromium:
+
+```bash
+pip install 'annzarro[export]' && python -m playwright install chromium
+```
+
 To run a shared server for many users with `annzarro serve`, install the `server` extra, which
 adds gunicorn (not available on Windows). The extras combine: `pip install 'annzarro[server,remote]'`.
 

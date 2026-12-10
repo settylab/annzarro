@@ -36,7 +36,8 @@ from .server.server import run_server
 from .server.wsgi import create_wsgi_app
 
 # Figures made with ``annzarro export`` carry the view that drew them
-from .export import read_recipe, ExportError
+from .export import (read_recipe, ExportError, InputError, NoBrowserError, ExportTimeout, ExportResult,
+                     export_panels, list_panel_sets, list_panels, find_browser)
 
 # The public Python API: documented in docs/reference/python-api.md, which a test
 # (annzarro/tests/test_public_api.py) holds to this list. Anything else is internal.
@@ -62,4 +63,12 @@ __all__ = [
     # figures
     "read_recipe",
     "ExportError",
+    "InputError",
+    "NoBrowserError",
+    "ExportTimeout",
+    "ExportResult",
+    "export_panels",
+    "list_panel_sets",
+    "list_panels",
+    "find_browser",
 ]

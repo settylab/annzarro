@@ -10,8 +10,8 @@ Also checked: the figure carries its recipe (the view as a panel set, the
 store's fingerprint, the AnnZarro version), ``--from`` makes the same
 figure again from it, and a store with other cells is refused unless asked.
 
-Needs Playwright with Chromium; skipped otherwise, unless
-ANNZARRO_REQUIRE_BROWSER=1 (set in CI), where a missing Playwright is an error.
+Needs a Chrome, Chromium or Edge (ANNZARRO_BROWSER, installed, or Playwright's cache); skipped otherwise,
+unless ANNZARRO_REQUIRE_BROWSER=1 (set in CI), where a missing browser is an error.
 """
 import json
 import os
@@ -21,10 +21,9 @@ import sys
 
 import pytest
 
-if os.environ.get("ANNZARRO_REQUIRE_BROWSER") == "1":
-    import playwright.sync_api  # noqa: F401,E402  (required: fail, do not skip)
-else:
-    pytest.importorskip("playwright.sync_api")
+from annzarro.tests.headless.need_browser import require_browser
+
+require_browser()
 
 from annzarro import __version__
 from annzarro.export import png_text, read_recipe

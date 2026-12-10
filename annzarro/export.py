@@ -1,31 +1,36 @@
-"""``annzarro export``: a saved view's plots as image files, without a browser window.
+"""``annzarro export``: the plots of a panel set as image files, with no browser window and no driver to install.
 
-    annzarro export view.json --store data/bm_aging.zarr --out fig.svg
-    annzarro export 'https://host/?dataset_path=bm.zarr#view=z1....' --store bm.zarr --out fig.png
-    annzarro export --from fig.png --store bm.zarr --out again.png
+    annzarro export data.zarr                                  # the dataset's default panel set, PNG, in .
+    annzarro export data.zarr --panel-set "Figure 2" --format png,svg --out figures/
+    annzarro export data.zarr --panel-set view.json --panels cell-plot-1,"UMAP by cell type"
+    annzarro export data.zarr --panel-set 'https://host/?dataset_path=bm.zarr#view=z1....' --out fig.svg
+    annzarro export data.zarr --from fig.png --out again.png
+    annzarro export data.zarr --list
 
-It starts a local AnnZarro server on the store, opens the view in headless
-Chromium (Playwright's, as the browser tests use), waits until every plot is
-drawn, and writes each plot exactly as its Export button would: the size and
-scale from the panel's settings, the coverage notice when not every point is
-shown, and the recipe (the view as a panel set, the store's fingerprint, the
-AnnZarro version) in the file. ``--from`` reads that recipe back from a PNG or
-SVG and makes the figure again.
+It starts a local AnnZarro server on the dataset (private to the run), drives the Chrome, Chromium or Edge that is
+already on the computer over a DevTools pipe (standard library only), applies the panel set in the real client, waits
+until every plot is final, and writes each plot exactly as its Export button would: the size and scale from the
+panel's settings, the coverage notice when not every point is shown, and the recipe (the view as a panel set, the
+store's fingerprint, the AnnZarro version and the browser) in the file. ``--from`` reads that recipe back from a PNG
+or SVG and makes the figure again.
 
-The same store and the same AnnZarro version give the same figure: an SVG
-identical byte for byte, a PNG identical pixel for pixel (WebGL is drawn by
-SwiftShader, Chromium's software renderer, so the GPU does not matter).
-Another version opens the view, but may draw it differently; the command
-then names the version that made the figure.
+The same store, the same AnnZarro version and the same browser version give the same figure: an SVG identical byte
+for byte, a PNG identical pixel for pixel (WebGL is drawn by SwiftShader, the browser's software renderer, so the GPU
+does not matter). Another version opens the view, but may draw it differently; the command then names the version
+that made the figure.
+
+The older form ``annzarro export SOURCE --store DATASET --out FILE`` still works and will be deprecated at 1.0.
+
+Exit codes: 0 every selected panel written; 1 at least one failed (the others are written); 2 the input cannot be
+used; 3 no browser, or it did not start; 4 a deadline passed.
 """
 
 from __future__ import annotations
 
-import base64
 import hashlib
 import json
 import os
-import re
+import secrets
 import shutil
 import socket
 import subprocess
@@ -34,9 +39,15 @@ import tempfile
 import time
 import urllib.parse
 import urllib.request
-import zlib
+from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Union
+
+from annzarro.headless import browsers
+from annzarro.headless.errors import (EXIT_PANELS_FAILED, ExportError, ExportTimeout, InputError,  # noqa: F401
+                                      NoBrowserError)
+from annzarro.headless.recipe import (RECIPE_KEY, decode_view_payload, encode_view_payload, png_text,  # noqa: F401
+                                      read_recipe, svg_recipe_text, view_from_link)
 
 __all__ = [
     "read_recipe",
@@ -44,172 +55,17 @@ __all__ = [
     "encode_view_payload",
     "view_from_link",
     "ExportError",
+    "InputError",
+    "NoBrowserError",
+    "ExportTimeout",
+    "ExportResult",
+    "export_panels",
+    "list_panel_sets",
+    "list_panels",
+    "find_browser",
+    "run_export",
 ]
 
-
-RECIPE_KEY = "annzarro-recipe"
-
-#: Chromium flags for a deterministic render: WebGL in SwiftShader (no GPU),
-#: sRGB, no LCD text, no font hinting.
-CHROMIUM_ARGS = [
-    "--use-angle=swiftshader",
-    "--enable-unsafe-swiftshader",
-    "--use-gl=angle",
-    "--ignore-gpu-blocklist",
-    "--force-color-profile=srgb",
-    "--disable-lcd-text",
-    "--font-render-hinting=none",
-    "--force-device-scale-factor=1",
-]
-VIEWPORT = {"width": 1600, "height": 1000}
-
-
-class ExportError(RuntimeError):
-    """A failure the user can act on; the message says what to do."""
-
-
-# --- reading a view --------------------------------------------------------
-
-def _b64url_decode(text: str) -> bytes:
-    text = text.replace("-", "+").replace("_", "/")
-    return base64.b64decode(text + "=" * (-len(text) % 4))
-
-
-def decode_view_payload(payload: str) -> Dict[str, Any]:
-    """Decode the ``#view=`` part of a share link.
-
-    Args:
-        payload: ``z1.<base64url(deflate-raw(JSON))>``, or the older base64url JSON.
-
-    Returns:
-        dict: The view (layout, panel settings and constants).
-    """
-    if payload.startswith("z1."):
-        raw = zlib.decompress(_b64url_decode(payload[3:]), -15)
-    else:
-        raw = _b64url_decode(payload)
-    return json.loads(raw.decode("utf-8"))
-
-
-def encode_view_payload(view: Dict[str, Any]) -> str:
-    """Encode a view as the ``#view=`` part of a share link.
-
-    Args:
-        view: The view, as returned by :func:`decode_view_payload`.
-
-    Returns:
-        str: ``z1.`` followed by the base64url of the deflated JSON.
-    """
-    compressor = zlib.compressobj(9, zlib.DEFLATED, -15)
-    raw = compressor.compress(json.dumps(view, separators=(",", ":")).encode("utf-8")) + compressor.flush()
-    return "z1." + base64.urlsafe_b64encode(raw).decode("ascii").rstrip("=")
-
-
-def view_from_link(link: str) -> Tuple[Optional[str], Dict[str, Any]]:
-    """Split a share link into the dataset and the view it opens.
-
-    Args:
-        link: A link from the app, with ``dataset_path`` in the query and the view in
-            its ``#view=`` fragment.
-
-    Returns:
-        tuple: ``(dataset_path, view)``; ``dataset_path`` is None when the link has none.
-
-    Raises:
-        ExportError: The link has no ``view`` part.
-    """
-    parsed = urllib.parse.urlsplit(link)
-    query = urllib.parse.parse_qs(parsed.query)
-    fragment = urllib.parse.parse_qs(parsed.fragment)
-    dataset = (query.get("dataset_path") or [None])[0]
-    payload = (fragment.get("view") or query.get("view") or [None])[0]
-    if not payload:
-        raise ExportError("The link has no #view= part: it opens a dataset, not a view.")
-    return dataset, decode_view_payload(payload)
-
-
-def png_text(data: bytes, keyword: str = RECIPE_KEY) -> Optional[str]:
-    """The text of a PNG's tEXt chunk ``keyword``, or None."""
-    if data[:8] != b"\x89PNG\r\n\x1a\n":
-        raise ExportError("Not a PNG file.")
-    at = 8
-    while at + 12 <= len(data):
-        length = int.from_bytes(data[at:at + 4], "big")
-        kind = data[at + 4:at + 8]
-        body = data[at + 8:at + 8 + length]
-        if kind == b"tEXt":
-            name, _, text = body.partition(b"\0")
-            if name.decode("latin-1") == keyword:
-                return text.decode("latin-1")
-        if kind == b"IEND":
-            break
-        at += 12 + length
-    return None
-
-
-def svg_recipe_text(svg: str) -> Optional[str]:
-    match = re.search(r'<metadata id="annzarro-recipe"><annzarro:recipe[^>]*>(.*?)</annzarro:recipe></metadata>',
-                      svg, re.S)
-    if not match:
-        return None
-    return match.group(1).replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&")
-
-
-def read_recipe(path: str) -> Dict[str, Any]:
-    """Read the recipe that a figure exported by ``annzarro export`` carries.
-
-    Args:
-        path: A PNG or SVG file written by ``annzarro export``.
-
-    Returns:
-        dict: The recipe: the view as a panel set (``panel_set``), the store's
-        fingerprint and the AnnZarro version that drew the figure.
-
-    Raises:
-        ExportError: The file carries no recipe (exported before v0.4.1, or by another
-            tool), or one this version does not read.
-    """
-    data = Path(path).read_bytes()
-    text = png_text(data) if data[:8] == b"\x89PNG\r\n\x1a\n" else svg_recipe_text(data.decode("utf-8", "replace"))
-    if text is None:
-        raise ExportError(f"{path} carries no AnnZarro recipe (exported before v0.4.1, or by another tool).")
-    recipe = json.loads(text)
-    if not isinstance(recipe, dict) or "panel_set" not in recipe:
-        raise ExportError(f"{path}: the recipe is not one this version reads.")
-    return recipe
-
-
-def load_source(source: Optional[str], from_figure: Optional[str]) -> Dict[str, Any]:
-    """``{dataset, view, panel, version, export}`` from a panel set file, a
-    share link, or an exported figure's recipe."""
-    if from_figure:
-        recipe = read_recipe(from_figure)
-        panel_set = recipe["panel_set"]
-        return {"dataset": panel_set.get("dataset"), "view": panel_set.get("view") or {},
-                "panel": recipe.get("panel"), "version": recipe.get("annzarro_version"),
-                "export": recipe.get("export") or {}}
-    if not source:
-        raise ExportError("Give a panel set file, a share link, or --from <figure>.")
-    if re.match(r"^[a-z]+://", source) or source.startswith("?") or "#view=" in source:
-        dataset, view = view_from_link(source if "://" in source else "http://x/" + source.lstrip("/"))
-        return {"dataset": dataset, "view": view, "panel": None, "version": view.get("annzarro"), "export": {}}
-    try:
-        panel_set = json.loads(Path(source).read_text(encoding="utf-8"))
-    except FileNotFoundError:
-        raise ExportError(f"{source}: no such file")
-    except ValueError as exc:
-        raise ExportError(f"{source} is not a panel set (JSON): {exc}")
-    if isinstance(panel_set, dict) and "panel_set" in panel_set:      # a recipe saved as JSON
-        panel_set = panel_set["panel_set"]
-    if not isinstance(panel_set, dict) or not isinstance(panel_set.get("view"), dict):
-        raise ExportError(f"{source} has no view to export (a panel set saved before v0.4.0?). "
-                          "Load it in AnnZarro and save it again.")
-    view = panel_set["view"]
-    return {"dataset": panel_set.get("dataset"), "view": view, "panel": None,
-            "version": view.get("annzarro"), "export": {}}
-
-
-# --- the server ------------------------------------------------------------
 
 def _free_port() -> int:
     with socket.socket() as s:
@@ -217,13 +73,30 @@ def _free_port() -> int:
         return s.getsockname()[1]
 
 
+def _private_dir(path: Path) -> Path:
+    """Create ``path`` (and parents) so that only this user can enter it; refuse one that is not ours."""
+    path.mkdir(parents=True, exist_ok=True, mode=0o700)
+    if os.name == "posix":
+        info = os.lstat(path)
+        if path.is_symlink() or info.st_uid != os.getuid():
+            raise ExportError(f"{path} is not a directory of yours; remove it or set ANNZARRO_HOME elsewhere.")
+        if info.st_mode & 0o077:
+            os.chmod(path, 0o700)
+    return path
+
+
 def _serving_dir(store: Path) -> Path:
     """A data directory holding only a link to the store, at a path that is
-    the same on every run for this store (the recipe records the path)."""
+    the same on every run for this store (the recipe records the path).
+
+    It lives under the user's own cache directory (``<state dir>/cache/export``, mode 0700), not in the shared
+    temporary directory, where another user could have made the directory first.
+    """
+    from annzarro.utils import paths
+
     real = store.resolve()
     key = hashlib.sha1(str(real).encode("utf-8")).hexdigest()[:12]
-    base = Path(tempfile.gettempdir()) / "annzarro-export" / key
-    base.mkdir(parents=True, exist_ok=True)
+    base = _private_dir(paths.cache_dir() / "export" / key)
     link = base / store.name
     if link.is_symlink() and Path(os.readlink(link)) != real:
         link.unlink()
@@ -237,51 +110,195 @@ def _serving_dir(store: Path) -> Path:
 
 
 class LocalServer:
-    """``annzarro start`` on a free port, in its own state directory."""
+    """``annzarro start`` on a free port, in its own state directory.
 
-    def __init__(self, data_dir: Path, verbose: bool = False):
+    The server answers only requests that carry this run's ``token`` (``X-AnnZarro-Token``, see
+    ``server/request_token.py``), so no other process on the machine can read the store through the port. Its
+    answers carry an instance id, and only an answer with this run's id counts as "up": a port taken between
+    choosing it and binding it is noticed, and another is tried.
+    """
+
+    START_TRIES = 3
+
+    def __init__(self, data_dir: Path, verbose: bool = False, config: Optional[str] = None):
         self.data_dir = data_dir
+        self.verbose = verbose
+        self.config = config
         self.home = Path(tempfile.mkdtemp(prefix="annzarro-export-home-"))
+        self.token = secrets.token_urlsafe(32)
+        self.instance = secrets.token_hex(16)
+        self.port = 0
+        self.root = ""
+        self.proc: Optional[subprocess.Popen] = None
+
+    def _spawn(self) -> None:
         self.port = _free_port()
         self.root = f"http://127.0.0.1:{self.port}"
-        env = dict(os.environ, ANNZARRO_HOME=str(self.home), ANNZARRO_HEADLESS="1")
-        out = None if verbose else subprocess.DEVNULL
+        env = dict(os.environ, ANNZARRO_HOME=str(self.home), ANNZARRO_HEADLESS="1",
+                   ANNZARRO_REQUIRE_TOKEN=self.token, ANNZARRO_INSTANCE_ID=self.instance)
+        out = None if self.verbose else subprocess.DEVNULL
         self.proc = subprocess.Popen(
             [sys.executable, "-m", "annzarro.cli", "start", "--host", "127.0.0.1", "--port", str(self.port),
-             "--data-dir", str(data_dir), "--no-browser", "--auth-disabled"],
+             "--data-dir", str(self.data_dir), "--no-browser", "--auth-disabled"]
+            + (["--config", str(self.config)] if self.config else []),
             env=env, stdout=out, stderr=subprocess.STDOUT if out is not None else None)
+
+    def _ours(self) -> bool:
+        """Does the port answer as this run's server?"""
+        request = urllib.request.Request(self.root + "/api/v1/config", headers={"X-AnnZarro-Token": self.token})
+        try:
+            with urllib.request.urlopen(request, timeout=1) as response:
+                return response.headers.get("X-AnnZarro-Instance") == self.instance
+        except OSError:
+            return False
 
     def __enter__(self):
         deadline = time.time() + 60
-        while time.time() < deadline:
-            if self.proc.poll() is not None:
-                raise ExportError("The local AnnZarro server did not start (rerun with --verbose to see why).")
-            try:
-                urllib.request.urlopen(self.root + "/api/v1/config", timeout=1)
-                return self
-            except OSError:
+        for _ in range(self.START_TRIES):
+            self._spawn()
+            while time.time() < deadline:
+                if self.proc.poll() is not None:
+                    break              # it did not start, perhaps because the port was taken: try another
+                if self._ours():
+                    return self
                 time.sleep(0.25)
+            else:
+                self.close()
+                raise ExportError("The local AnnZarro server did not answer within 60 s.")
+            self._stop()
         self.close()
-        raise ExportError("The local AnnZarro server did not answer within 60 s.")
+        raise ExportError("The local AnnZarro server did not start (rerun with --verbose to see why).")
 
     def get(self, path: str, timeout: float = 30):
-        with urllib.request.urlopen(self.root + path, timeout=timeout) as r:
+        request = urllib.request.Request(self.root + path, headers={"X-AnnZarro-Token": self.token})
+        with urllib.request.urlopen(request, timeout=timeout) as r:
             return json.loads(r.read())
 
-    def close(self):
-        if self.proc.poll() is None:
+    def _stop(self):
+        if self.proc is not None and self.proc.poll() is None:
             self.proc.terminate()
             try:
                 self.proc.wait(15)
             except subprocess.TimeoutExpired:
                 self.proc.kill()
+
+    def close(self):
+        self._stop()
         shutil.rmtree(self.home, ignore_errors=True)
 
     def __exit__(self, *exc):
         self.close()
 
 
-def store_fingerprint(server: LocalServer, dataset_path: str, budget_s: float = 600) -> Dict[str, Any]:
+# --- the result ----------------------------------------------------------------
+
+@dataclass
+class WrittenFile:
+    """One file written: the panel, its title and type, the format, the path and the size in pixels."""
+
+    panel: str
+    title: str
+    type: str
+    format: str
+    path: str
+    width: Optional[int] = None
+    height: Optional[int] = None
+    scale: Optional[float] = None
+    coverage: Any = None
+
+
+@dataclass
+class ExportResult:
+    """What ``export_panels`` did. ``failed`` panels did not stop the others."""
+
+    dataset: str = ""
+    panel_set: Dict[str, Any] = field(default_factory=dict)
+    browser: Dict[str, Any] = field(default_factory=dict)
+    written: List[WrittenFile] = field(default_factory=list)
+    skipped: List[Dict[str, str]] = field(default_factory=list)
+    failed: List[Dict[str, str]] = field(default_factory=list)
+
+    @property
+    def ok(self) -> bool:
+        """True when no selected panel failed."""
+        return not self.failed
+
+    def as_dict(self) -> Dict[str, Any]:
+        """The result as plain data: what ``--json`` prints."""
+        from annzarro import __version__
+        return {"annzarro": __version__, "browser": self.browser, "dataset": self.dataset, "panel_set": self.panel_set,
+                "written": [dict(vars(w)) for w in self.written], "skipped": self.skipped, "failed": self.failed}
+
+
+# --- looking, without a browser --------------------------------------------------
+
+def find_browser(browser: Optional[str] = None) -> Optional["browsers.BrowserInfo"]:
+    """The browser an export would use (see :mod:`annzarro.headless.browsers`), or None; nothing is launched.
+
+    Args:
+        browser: ``--browser PATH``; default is ``ANNZARRO_BROWSER``, then what is installed.
+
+    Returns:
+        BrowserInfo: ``path``, ``source`` and ``name``; or None when no browser is found.
+
+    Raises:
+        NoBrowserError: ``browser`` or ``ANNZARRO_BROWSER`` names something that cannot be run.
+    """
+    try:
+        return browsers.find_browser(browser)
+    except browsers.BrowserError as exc:
+        raise NoBrowserError(str(exc)) from exc
+
+
+def list_panel_sets(dataset: Union[str, os.PathLike]) -> List[Dict[str, Any]]:
+    """The panel sets stored in ``dataset``, without a browser.
+
+    Args:
+        dataset: A ``.zarr`` directory or ``.h5ad`` file.
+
+    Returns:
+        list: One dict per set: ``key``, ``name``, ``default``, ``open``, ``total`` (and ``problem``, ``message``).
+
+    Raises:
+        InputError: ``dataset`` is not a dataset AnnZarro can read.
+    """
+    from annzarro.headless.sources import list_panel_sets as _list
+    return _list(os.fspath(dataset))
+
+
+def list_panels(dataset: Union[str, os.PathLike], panel_set: Any = None, *, from_figure: Optional[str] = None
+                ) -> List[Dict[str, Any]]:
+    """The panels of a panel set: ``id``, ``type``, ``title``, ``open``, ``exportable``. No browser is started.
+
+    Args:
+        dataset: The dataset.
+        panel_set: As for :func:`export_panels`; None is the dataset's default set.
+    """
+    from annzarro.headless import panels as _panels
+    from annzarro.headless.sources import resolve_panel_set
+    resolved = resolve_panel_set(panel_set, os.fspath(dataset), from_figure=from_figure)
+    return [p.as_dict() for p in _panels.list_panels(resolved.document)]
+
+
+# --- the export ----------------------------------------------------------------
+
+def _write_atomic(path: Path, data: bytes) -> None:
+    """Write beside the target and rename: an interrupted run leaves no half file."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    handle, name = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".part", dir=str(path.parent))
+    try:
+        with os.fdopen(handle, "wb") as out:
+            out.write(data)
+        os.replace(name, path)
+    except BaseException:
+        try:
+            os.unlink(name)
+        except OSError:
+            pass
+        raise
+
+
+def store_fingerprint(server: "LocalServer", dataset_path: str, budget_s: float = 600) -> Dict[str, Any]:
     """The store's full fingerprint (waits for the names to be hashed)."""
     q = urllib.parse.quote(dataset_path, safe="")
     deadline = time.time() + budget_s
@@ -304,130 +321,322 @@ def compare(saved: Optional[Dict[str, Any]], current: Optional[Dict[str, Any]]) 
     return "same"
 
 
-# --- the browser -----------------------------------------------------------
+def _texture_problems(document: Dict[str, Any], selected, options, limit: int) -> List[str]:
+    """Panels whose export would be wider or taller than the drawing context allows, with the numbers.
 
-def _wait_until_drawn(page, timeout_s: float, settle_s: float = 1.5) -> None:
-    page.wait_for_function("() => typeof window.annzarroPlots === 'function'", timeout=timeout_s * 1000)
-    deadline = time.time() + timeout_s
-    last, since = None, time.time()
-    while time.time() < deadline:
-        state = json.loads(page.evaluate("() => window.annzarroPlotState()"))
-        sig = json.dumps(state)
-        ready = (not state["loading"] and not state["noData"] and not state.get("pending") and state["plots"]
-                 and all(p[1] for p in state["plots"]))
-        if sig != last:
-            last, since = sig, time.time()
-        elif ready and time.time() - since >= settle_s:
-            return
-        time.sleep(0.25)
-    raise ExportError(f"The view did not finish drawing within {timeout_s:.0f} s.")
+    Known sizes only: an override, or the panel's own ``exportWidth``/``exportHeight`` with its ``scaleExport``.
+    """
+    view = document.get("view") if isinstance(document.get("view"), dict) else {}
+    layout = view.get("layout") if isinstance(view.get("layout"), dict) else {}
+    configs = layout.get("panelConfigs") if isinstance(layout.get("panelConfigs"), dict) else {}
+    out = []
+    for panel in selected:
+        config = configs.get(panel.id) if isinstance(configs.get(panel.id), dict) else {}
+        scale = options.scale if options.scale is not None else (2 if config.get("scaleExport") is True else 1)
+        for name, override, own in (("width", options.width, config.get("exportWidth")),
+                                    ("height", options.height, config.get("exportHeight"))):
+            size = override if override is not None else own
+            if isinstance(size, (int, float)) and not isinstance(size, bool) and size * scale > limit:
+                out.append(f"{panel.id}: {name} {size:g} x scale {scale:g} = {size * scale:g} pixels")
+    return out
 
 
-def _write(image: str, fmt: str, out: Path) -> None:
-    if fmt == "svg":
-        out.write_text(image, encoding="utf-8")
-    else:
-        out.write_bytes(base64.b64decode(image.split(",", 1)[1]))
+def _store_message(store: str) -> str:
+    return ("The dataset is not the store this view was saved on (other cells or genes). " + store
+            + " Pass --allow-other-store to export it anyway.")
+
+
+def export_panels(dataset: Union[str, os.PathLike], panel_set: Any = None, *, panels: Any = None,
+                  formats: Any = None, out: Union[str, os.PathLike, None] = ".", width: Optional[int] = None,
+                  height: Optional[int] = None, scale: Optional[float] = None, background: Optional[str] = None,
+                  overwrite: bool = True, allow_other_store: bool = False, timeout: float = 600,
+                  browser: Optional[str] = None, gpu: bool = False, sandbox: bool = True,
+                  config: Optional[str] = None, yes: bool = False, from_figure: Optional[str] = None,
+                  verbose: bool = False, log: Optional[Callable[[str], None]] = None,
+                  _page_script: Optional[str] = None) -> ExportResult:
+    """Write the plots of a panel set as image files, exactly as each plot's Export button would.
+
+    Synchronous, with no event loop: it is safe in a notebook. Everything that can be wrong with the input is found
+    before a server or a browser is started.
+
+    Args:
+        dataset: A ``.zarr`` directory or ``.h5ad`` file.
+        panel_set: Where the set comes from. None is the dataset's default set. A string is a share link (with
+            ``#view=``, decoded locally), an ``https://`` address of a set (fetched), a ``.json`` file, or the name
+            of a set stored in the dataset; ``file:PATH`` and ``dataset:NAME`` force one reading. A dict is the
+            document itself.
+        panels: ``"open"`` (default: the plots open in the saved layout), ``"all"`` (also closed ones), or tile ids
+            and titles (``*`` and ``?`` allowed), as one string with commas or a list.
+        formats: ``"png"`` (default), ``"svg"``, ``"jpeg"``, ``"webp"``, one or several (one drawing each).
+        out: A directory (default ``.``) or a file name ending in an image extension.
+        width, height, scale, background: Override the panel's own Export settings for every selected panel;
+            ``background`` is ``"transparent"`` or ``"opaque"``.
+        overwrite: False refuses (before drawing) when a file exists.
+        allow_other_store: Export even if the dataset has other cells or genes than the set was saved on.
+        timeout: Seconds each wait may take (drawing the view; each panel's export).
+        browser: Path of a Chrome, Chromium or Edge; default ``ANNZARRO_BROWSER``, then what is installed.
+        gpu: Use the machine's GPU instead of SwiftShader: faster for millions of points, not bit-identical.
+        sandbox: False passes ``--no-sandbox`` (containers, root); only for a dataset and set you trust.
+        config: A site configuration file for the internal server.
+        yes: Answer yes when a panel asks whether to load more cells than the guard allows.
+        from_figure: Take the set, and the one panel, from the recipe in a figure made by this command.
+        verbose: Show the server's log and page errors through ``log``.
+        log: Called with each progress line; default silent.
+
+    Returns:
+        ExportResult: ``written``, ``skipped``, ``failed`` and the browser used.
+
+    Raises:
+        InputError: No such dataset, set or panel; an ambiguous name; other cells without ``allow_other_store``.
+        NoBrowserError: No browser found, or it did not start.
+        ExportTimeout: A deadline passed.
+    """
+    from annzarro import __version__
+    from annzarro.headless import panels as P
+    from annzarro.headless.driver import Driver, image_bytes, image_size
+    from annzarro.headless.sources import resolve_panel_set
+
+    log = log or (lambda text: None)
+    store_path = Path(dataset).expanduser()
+    if not store_path.exists():
+        raise InputError(f"{dataset}: no such dataset")
+
+    # everything that can be wrong with the input, before anything is started
+    resolved = resolve_panel_set(panel_set, str(store_path), from_figure=from_figure)
+    for note in resolved.notes:
+        log(f"Note: {note}")
+    log(resolved.label[:1].upper() + resolved.label[1:])
+    if resolved.version and resolved.version != __version__:
+        log(f"Note: this view was saved with AnnZarro {resolved.version}; this is {__version__}. "
+            f"It is drawn again, but may look different. For the exact figure use AnnZarro "
+            f"{resolved.version} (pip install annzarro=={resolved.version}).")
+    available = P.list_panels(resolved.document)
+    selector = panels if panels is not None else ([resolved.panel] if resolved.panel else None)
+    selected, skipped = P.select_panels(available, selector)
+    if not selected:
+        raise InputError("There is no plot to export in this panel set.\n" + P.panels_sentence(available))
+    options = P.ExportOptions(width=width, height=height, scale=scale, background=background)
+    kinds = P.parse_formats(formats)
+    files = P.plan_outputs(selected, kinds, out, no_clobber=not overwrite, formats_given=formats is not None)
+    kinds = list(dict.fromkeys(fmt for _, fmt, _ in files))       # a file name's extension may set the format
+    program = find_browser(browser)
+    if program is None:
+        raise NoBrowserError(browsers.no_browser_message())
+
+    result = ExportResult(dataset=str(store_path), skipped=skipped,
+                          panel_set={"name": resolved.name, "source": resolved.kind, "label": resolved.label})
+    data_dir = _serving_dir(store_path)
+    dataset_path = str(data_dir / store_path.name) if data_dir != store_path.resolve().parent \
+        else str(store_path.resolve())
+    deadline = timeout * (2 + len(selected)) + 120
+    with LocalServer(data_dir, verbose=verbose, config=config) as server:
+        # the figure's recipe carries the store's full fingerprint: let the server finish hashing the names first
+        identity = store_fingerprint(server, dataset_path, timeout)
+        with Driver(program, server.root, server.token, timeout=timeout, deadline=deadline, gpu=gpu,
+                    sandbox=sandbox, log=log, init_script=_page_script) as driver:
+            result.browser = {"product": driver.product, "path": program.path, "source": program.source,
+                              "name": program.name}
+            if verbose:
+                log(f"Browser: {driver.product} ({program.path}, from {program.source})")
+            driver.load(dataset_path)
+            opened = driver.open_set(resolved.document, dataset_path, allow_other_store=allow_other_store, yes=yes)
+            result.browser["webgl"] = opened.webgl.get("renderer", "")
+            if opened.status == "other-store":
+                raise InputError(_store_message(opened.message))
+            if opened.status == "question":
+                raise InputError(f"The panel set asks a question: {opened.message}\n"
+                                 "Pass --yes to answer yes, or save the set with the choice made.")
+            if opened.status != "success":
+                raise InputError(f"The panel set could not be applied: {opened.message or opened.status}")
+            if not opened.webgl.get("ok", True):
+                raise NoBrowserError("this browser has no WebGL; try another with --browser PATH")
+            limit = int(opened.webgl.get("maxTexture") or 0)
+            if limit:
+                problems = _texture_problems(resolved.document, selected, options, limit)
+                if problems:
+                    raise InputError(f"This browser cannot draw an image larger than {limit} pixels a side:\n  "
+                                     + "\n  ".join(problems) + "\nLower the size or the scale (--width, --height, --scale).")
+            saved = ((resolved.document.get("view") or {}).get("store") or {}).get("fp") \
+                if isinstance(resolved.document.get("view"), dict) else None
+            level = compare(saved, identity.get("fingerprint"))
+            if level == "fields":
+                log("Note: the store has the same cells and genes as when the view was saved, but other fields.")
+            elif level == "unknown":
+                log("Note: this view records no store fingerprint (saved before v0.4.1); the store is not checked.")
+            by_panel: Dict[str, list] = {}
+            for entry in files:
+                by_panel.setdefault(entry[0].id, []).append(entry)
+
+            def figure(index: int, panel: "P.PanelInfo", state: Dict[str, Any]) -> None:
+                label = f'{panel.id}' + (f' "{panel.title}"' if panel.title else "")
+                if state.get("state") != "ready":
+                    why = state.get("message") or state.get("state") or "not drawn"
+                    if state.get("state") == "question" and not yes:
+                        why += " (pass --yes to answer yes)"
+                    result.failed.append({"panel": panel.id, "reason": str(why)})
+                    log(f"[{index}/{len(selected)}] {label} failed: {why}")
+                    return
+                images = driver.export(panel.id, kinds, options.as_page())
+                if images.get("refused") or images.get("error"):
+                    why = str(images.get("refused") or images.get("error"))
+                    result.failed.append({"panel": panel.id, "reason": why})
+                    log(f"[{index}/{len(selected)}] {label} failed: {why}")
+                    return
+                sizes = []
+                for _, fmt, path in by_panel[panel.id]:
+                    data = image_bytes(images[fmt], fmt)
+                    _write_atomic(path, data)
+                    size = image_size(data, fmt)
+                    result.written.append(WrittenFile(panel.id, panel.title, panel.type, fmt, str(path),
+                                                      size[0] if size else None, size[1] if size else None,
+                                                      scale, state.get("coverage")))
+                    sizes.append(f"{size[0]} x {size[1]} {fmt}" if size else fmt)
+                log(f"[{index}/{len(selected)}] {label} ... " + ", ".join(sizes))
+
+            open_ones = [p for p in selected if p.open]
+            states = driver.settle([p.id for p in open_ones])
+            for index, panel in enumerate(selected, 1):
+                if panel.open:
+                    figure(index, panel, states.get(panel.id) or {})
+            for index, panel in enumerate(selected, 1):
+                if not panel.open:
+                    driver.reopen(panel.id)
+                    figure(index, panel, driver.settle([panel.id]).get(panel.id) or {})
+            if verbose:
+                for text in driver.page_errors():
+                    log(f"page error: {text}")
+    return result
 
 
 def run_export(source: Optional[str], store: str, out: str, panel: Optional[str] = None,
                from_figure: Optional[str] = None, allow_other_store: bool = False,
                timeout_s: float = 600, verbose: bool = False, log=print) -> List[Path]:
-    """Export a view's plots; returns the files written."""
-    try:
-        from playwright.sync_api import sync_playwright
-    except ImportError:
-        raise ExportError("annzarro export needs Playwright and its Chromium: "
-                          "pip install 'annzarro[export]' && python -m playwright install chromium")
-    from annzarro import __version__
+    """The older call: export a view's plots; returns the files written.
 
-    spec = load_source(source, from_figure)
-    out_path = Path(out)
-    fmt = out_path.suffix.lower().lstrip(".")
-    if fmt not in ("png", "svg"):
-        raise ExportError(f"--out must end in .png or .svg, not {out_path.suffix or '(none)'}")
-    store_path = Path(store).expanduser()
-    if not store_path.exists():
-        raise ExportError(f"--store {store}: no such store")
-    if spec["version"] and spec["version"] != __version__:
-        log(f"Note: this view was saved with AnnZarro {spec['version']}; this is {__version__}. "
-            f"It is drawn again, but may look different. For the exact figure use AnnZarro "
-            f"{spec['version']} (pip install annzarro=={spec['version']}).")
+    ``source`` is a panel set file or a share link, ``store`` the dataset. It is :func:`export_panels` with the
+    arguments in the older order; kept so existing scripts keep working.
+    """
+    result = export_panels(store, source, panels=panel, out=out, allow_other_store=allow_other_store,
+                           timeout=timeout_s, verbose=verbose, from_figure=from_figure, log=log)
+    if result.failed:
+        raise ExportError("; ".join(f'{f["panel"]}: {f["reason"]}' for f in result.failed))
+    return [Path(w.path) for w in result.written]
 
-    data_dir = _serving_dir(store_path)
-    dataset_path = str(data_dir / store_path.name) if data_dir != store_path.resolve().parent \
-        else str(store_path.resolve())
-    view = dict(spec["view"])
-    saved_store = view.get("store") or {}
 
-    written: List[Path] = []
-    with LocalServer(data_dir, verbose=verbose) as server:
-        identity = store_fingerprint(server, dataset_path)
-        level = compare(saved_store.get("fp"), identity.get("fingerprint"))
-        if level == "different" and not allow_other_store:
-            raise ExportError(f"{store} is not the store this view was saved on (other cells or genes). "
-                              "Pass --allow-other-store to export it anyway.")
-        if level == "fields":
-            log("Note: the store has the same cells and genes as when the view was saved, but other fields.")
-        if level == "unknown":
-            log("Note: this view records no store fingerprint (saved before v0.4.1); the store is not checked.")
-        link = f"{server.root}/?dataset_path={urllib.parse.quote(dataset_path, safe='/')}#view={encode_view_payload(view)}"
-        with sync_playwright() as p:
-            browser = p.chromium.launch(args=CHROMIUM_ARGS)
-            try:
-                context = browser.new_context(viewport=VIEWPORT, device_scale_factor=1)
-                # the export opens its own link: no question first (static/js/utils/link-confirm.js)
-                context.add_init_script("try { localStorage.setItem('annzarro.linkConfirm', 'off'); } catch (e) {}")
-                page = context.new_page()
-                errors: List[str] = []
-                page.on("pageerror", lambda e: errors.append(str(e)))
-                page.goto(link)
-                if level == "different":
-                    page.wait_for_selector('.notification-ask button[data-action="open"]', timeout=60000)
-                    page.click('.notification-ask button[data-action="open"]')
-                _wait_until_drawn(page, timeout_s)
-                plots = page.evaluate("() => window.annzarroPlots()")
-                wanted = [panel or spec.get("panel")] if (panel or spec.get("panel")) else plots
-                missing = [w for w in wanted if w not in plots]
-                if missing:
-                    raise ExportError(f"No plot panel {missing[0]!r} in this view; its plots: {', '.join(plots) or 'none'}")
-                for pid in wanted:
-                    image = page.evaluate("([id, f]) => window.annzarroExport(id, f)", [pid, fmt])
-                    target = out_path if len(wanted) == 1 else out_path.with_name(f"{out_path.stem}-{pid}{out_path.suffix}")
-                    target.parent.mkdir(parents=True, exist_ok=True)
-                    _write(image, fmt, target)
-                    written.append(target)
-                    log(f"wrote {target}")
-                if errors and verbose:
-                    log("page errors: " + "; ".join(errors))
-            finally:
-                browser.close()
-    return written
-
+# --- the command ---------------------------------------------------------------
 
 def add_parser(subparsers) -> None:
+    import argparse
+
     parser = subparsers.add_parser(
-        "export", help="Write a saved view's plots as PNG or SVG, as the Export button does",
-        description=__doc__, formatter_class=__import__("argparse").RawDescriptionHelpFormatter)
-    parser.add_argument("source", nargs="?", help="A panel set file (.json) or a share link")
+        "export", help="Write a panel set's plots as PNG, SVG, JPEG or WEBP, as the Export button does",
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("dataset", nargs="?", metavar="DATASET",
+                        help="The dataset (.zarr directory or .h5ad file). With --store: the older SOURCE, a panel "
+                             "set file or share link")
+    parser.add_argument("--panel-set", metavar="SET",
+                        help="Where the set comes from: a name in the dataset, a .json file, an https:// address, or a "
+                             "share link with #view=. Default: the dataset's default set. file:PATH and dataset:NAME "
+                             "force one reading")
+    parser.add_argument("--panels", action="append", metavar="SEL",
+                        help="open (default), all, or tile ids and titles ('*' and '?' allowed); repeat or use commas")
+    parser.add_argument("--format", dest="formats", metavar="FMT[,FMT]",
+                        help="png (default), svg, jpeg or webp; several give one file each from one drawing")
+    parser.add_argument("--out", default=None,
+                        help="A directory (default .) or a file name ending in .png, .svg, .jpg or .webp; "
+                             "with several plots, <stem>-<panel id>.<ext>")
+    parser.add_argument("--width", type=int, help="Image width in pixels for every panel (default: the panel's own)")
+    parser.add_argument("--height", type=int, help="Image height in pixels for every panel")
+    parser.add_argument("--scale", type=float, help="Scale factor for every panel")
+    parser.add_argument("--background", choices=["transparent", "opaque"], help="Override the panels' transparency")
     parser.add_argument("--from", dest="from_figure", metavar="FIGURE",
                         help="Make a figure again from the recipe in an exported PNG or SVG")
-    parser.add_argument("--store", required=True, help="The store (.zarr or .h5ad) to draw the view from")
-    parser.add_argument("--out", required=True,
-                        help="Output file, .png or .svg; with several plots, <stem>-<panel id>.<ext>")
-    parser.add_argument("--panel", help="Only this plot panel (its tile id, e.g. cell-plot-1)")
+    parser.add_argument("--list", action="store_true", dest="list_only",
+                        help="List the dataset's panel sets, or with --panel-set (or the default) the set's panels, "
+                             "and exit; no browser is started")
+    parser.add_argument("--json", action="store_true", dest="as_json", help="Print one JSON document instead of the paths")
+    parser.add_argument("--quiet", action="store_true", help="Print only errors on stderr")
+    parser.add_argument("--verbose", action="store_true", help="Show the browser, the server's log and page errors")
+    parser.add_argument("--no-clobber", action="store_true", help="Refuse, before drawing, to replace an existing file")
     parser.add_argument("--allow-other-store", action="store_true",
-                        help="Export even if the store has other cells or genes than the view was saved on")
+                        help="Export even if the dataset has other cells or genes than the set was saved on")
+    parser.add_argument("--yes", action="store_true",
+                        help="Answer yes when a panel asks whether to load more cells than the guard allows")
     parser.add_argument("--timeout", type=float, default=600, help="Seconds to wait for the plots (default 600)")
-    parser.add_argument("--verbose", action="store_true", help="Show the server's log and page errors")
+    parser.add_argument("--browser", metavar="PATH",
+                        help="The Chrome, Chromium or Edge to use (default: ANNZARRO_BROWSER, then what is installed)")
+    parser.add_argument("--gpu", action="store_true", help="Draw on the GPU instead of SwiftShader (faster, not bit-identical)")
+    parser.add_argument("--no-sandbox", action="store_true",
+                        help="Start the browser without its sandbox (containers, root); only for data you trust")
+    parser.add_argument("--config", metavar="FILE", help="Site configuration file for the internal server")
+    parser.add_argument("--store", help="The older form: the dataset, with DATASET read as the panel set file or link "
+                                        "(will be deprecated at 1.0)")
+    parser.add_argument("--panel", help="The older spelling of --panels ID")
     parser.set_defaults(func=export_command)
 
 
+def _emit(text: str) -> None:
+    print(text, file=sys.stderr, flush=True)
+
+
 def export_command(args) -> int:
+    quiet = bool(args.quiet)
+    log = (lambda text: None) if quiet else _emit
     try:
-        run_export(args.source, args.store, args.out, panel=args.panel, from_figure=args.from_figure,
-                   allow_other_store=args.allow_other_store, timeout_s=args.timeout, verbose=args.verbose)
+        dataset, panel_set = args.dataset, args.panel_set
+        panels = args.panels
+        if args.store:                                     # the older form: SOURCE --store DATASET --out FILE
+            if panel_set and args.dataset:
+                raise InputError("--store is the older form, where the positional argument is the panel set; "
+                                 "use DATASET --panel-set SET instead of both.")
+            dataset, panel_set = args.store, panel_set or args.dataset
+            if not quiet:
+                _emit("Note: SOURCE --store DATASET is the older form and will be deprecated at 1.0; "
+                      "write: annzarro export DATASET --panel-set SOURCE")
+            if args.panel and not panels:
+                panels = [args.panel]
+            if args.out is None and not args.list_only:
+                raise InputError("--out is required with --store.")
+        elif args.panel and not panels:
+            panels = [args.panel]
+        if not dataset:
+            raise InputError("Give the dataset: annzarro export DATASET [--panel-set SET] [--out DIR].")
+        if args.list_only:
+            return _list_command(dataset, panel_set, args)
+        result = export_panels(
+            dataset, panel_set, panels=panels, formats=args.formats, out=args.out or ".", width=args.width,
+            height=args.height, scale=args.scale, background=args.background, overwrite=not args.no_clobber,
+            allow_other_store=args.allow_other_store, timeout=args.timeout, browser=args.browser, gpu=args.gpu,
+            sandbox=not args.no_sandbox, config=args.config, yes=args.yes, from_figure=args.from_figure,
+            verbose=args.verbose, log=log)
     except ExportError as exc:
         print(f"annzarro export: {exc}", file=sys.stderr)
-        return 2
+        if args.as_json:
+            print(json.dumps({"error": str(exc), "exit_code": exc.exit_code}))
+        return exc.exit_code
+    if args.as_json:
+        print(json.dumps(result.as_dict(), indent=2))
+    else:
+        for item in result.written:
+            print(item.path)
+    for item in result.failed:
+        print(f'annzarro export: {item["panel"]}: {item["reason"]}', file=sys.stderr)
+    return EXIT_PANELS_FAILED if result.failed else 0
+
+
+def _list_command(dataset: str, panel_set: Any, args) -> int:
+    from annzarro.headless import panels as P
+    from annzarro.headless.sources import _sets_sentence
+    if panel_set is None and not args.from_figure:
+        sets = list_panel_sets(dataset)
+        if args.as_json:
+            print(json.dumps({"dataset": str(dataset), "panel_sets": sets}, indent=2))
+        else:
+            print(_sets_sentence(sets))
+        return 0
+    listed = list_panels(dataset, panel_set, from_figure=args.from_figure)
+    if args.as_json:
+        print(json.dumps({"dataset": str(dataset), "panels": listed}, indent=2))
+    else:
+        print(P.panels_sentence([P.PanelInfo(**item) for item in listed]))
     return 0
