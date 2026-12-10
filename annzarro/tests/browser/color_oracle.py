@@ -35,6 +35,8 @@ FIXTURE = fixture_truth()
 def store_truth(path):
     """The truth of a real zarr store, read once with zarr itself (never through the app): obs columns, obsm, cell names."""
     import pandas as pd
+    if str(path).endswith(".h5ad"):
+        return _h5ad_truth(path)
     import zarr
     root = zarr.open_group(path, mode="r")
     names = [str(v) for v in root["obs"][root["obs"].attrs.get("_index", "_index")][:]]
@@ -74,6 +76,29 @@ CONFIG = """([id]) => { const p = window.PanelManager.getPanel(id); const c = JS
 
 def cell_index(name):
     return int(name[4:])        # the fixture's names; a Truth has its own row_of
+
+
+def _h5ad_truth(path):
+    """The same for an .h5ad file, read-only with h5py (anndata's own file layout: obs columns, categoricals as codes + categories)."""
+    import h5py
+    import pandas as pd
+
+    def text(v):
+        return v.decode() if isinstance(v, bytes) else str(v)
+    with h5py.File(path, "r") as f:
+        obs = f["obs"]
+        names = [text(v) for v in obs[obs.attrs.get("_index", "_index")][:]]
+        cols = {}
+        for key in [text(k) for k in obs.attrs.get("column-order", [])]:
+            node = obs[key]
+            if isinstance(node, h5py.Group):
+                if "codes" in node:
+                    cols[key] = pd.Categorical.from_codes(node["codes"][:], categories=[text(c) for c in node["categories"][:]])
+            else:
+                cols[key] = node[:]
+        obsm = {k: f["obsm"][k][:] for k in f["obsm"] if isinstance(f["obsm"][k], h5py.Dataset) and f["obsm"][k].ndim == 2}
+    rows = {n: i for i, n in enumerate(names)}
+    return Truth(pd.DataFrame(cols, index=names), obsm, None, [], rows.__getitem__)
 
 
 def field_values(field, gene, truth=None):
