@@ -78,26 +78,65 @@ export function withLevelState(axis, state) {
     return out;
 }
 
-/** Whether a level is ticked: its own set, else the mode (ticked by default, unticked in a fixed list). */
-function isTicked(state, id) {
+/**
+ * The limit of an item (Amendment 3d): `count` levels in its source against the `cap` in force for it (`limit('groups')` for a factor and the Groups
+ * row, the input's own cap in a Count Plot, whichever is lower). Over it, only `ticked` applies and the data never writes a set. Without a count the
+ * source is taken as under the limit (the server's `too_many_levels` refusal, which carries both numbers, then tells the page).
+ * @param {?number} count
+ * @param {?number} cap
+ * @returns {{over: boolean, count: ?number, cap: ?number}}
+ */
+export function limitOf(count, cap) {
+    const over = Number.isFinite(count) && Number.isFinite(cap) && count > cap;
+    return { over, count: Number.isFinite(count) ? count : null, cap: Number.isFinite(cap) ? cap : null };
+}
+
+const UNDER = Object.freeze({ over: false, count: null, cap: null });
+
+/** Whether a level is ticked: its own set, else the mode (ticked by default, unticked in a fixed list). Over the limit: ticked only if in `ticked` (I1). */
+function isTicked(state, id, lim = UNDER) {
     if (state.unticked.includes(id)) return false;
     if (state.ticked.includes(id)) return true;
-    return !state.fixed;
+    return lim.over ? false : !state.fixed;
 }
 
 /**
- * What goes on the wire for the choice (H3): in the default mode the unticked set (left out when empty), in a fixed list the ticked set (always,
- * an empty list included). Never both. Two choices that draw the same give the same value, so an inert set never makes a request.
+ * What goes on the wire for the choice (H3, I1): in the default mode the unticked set (left out when empty), in a fixed list the ticked set (always,
+ * an empty list included). Never both. Over the limit it is `levels` = the present ids of `ticked`, whatever the mode stored. Two choices that draw
+ * the same give the same value, so an inert set never makes a request.
+ * @param {?Object} axis - the item's stored keys
+ * @param {{over: boolean}} [lim]
+ * @param {string[]} [present] - the ids the source has now (needed over the limit, where the ticked set is cut to them)
  */
 // export-unused-ok: the Node test pins the wire; the Cell-Gene Plot filters on the client today, a request that carries the list reads it
-export function effectiveOf(axis) {
+export function effectiveOf(axis, lim = UNDER, present = null) {
     const s = levelState(axis);
+    if (lim.over) {
+        const here = present ? new Set(present) : null;
+        return { levels: here ? s.ticked.filter((id) => here.has(id)) : s.ticked };
+    }
     return s.fixed ? { levels: s.ticked } : (s.unticked.length ? { unticked: s.unticked } : {});
 }
 
 /** The kept list the Count Plot's rules read: the tickable ids that are ticked, in the grouping's order. */
-export function keptOf(tickable, state) {
-    return tickable.filter((id) => isTicked(state, id));
+export function keptOf(tickable, state, lim = UNDER) {
+    return tickable.filter((id) => isTicked(state, id, lim));
+}
+
+/**
+ * What the limit makes of an item (I2): `over`; `ticked` the present ids that are ticked; `inactive` when over the limit and none is ticked, or more
+ * are ticked than the cap allows (`tooMany`, which has its own sentence). Under the limit an item is never inactive.
+ * @param {Object} state - levelState's result
+ * @param {{over: boolean, cap: ?number}} lim
+ * @param {string[]} present - the ids the source has now
+ * @returns {{over: boolean, ticked: number, inactive: boolean, tooMany: boolean, reached: boolean}} `reached`: no more can be ticked
+ */
+export function checkOf(state, lim, present) {
+    if (!lim.over) return { over: false, ticked: 0, inactive: false, tooMany: false, reached: false };
+    const here = new Set(present);
+    const ticked = state.ticked.filter((id) => here.has(id)).length;
+    const tooMany = lim.cap !== null && ticked > lim.cap;
+    return { over: true, ticked, inactive: ticked === 0 || tooMany, tooMany, reached: lim.cap !== null && ticked >= lim.cap };
 }
 
 const inOrder = (ids, tickable) => {
@@ -108,28 +147,36 @@ const inOrder = (ids, tickable) => {
 
 /**
  * The state after a manual change (H4): the ids in `on` go into `ticked` and out of `unticked`, the ids in `off` the other way. Ids not
- * tickable now are never touched unless named.
+ * tickable now are never touched unless named. Over the limit (I1) the data fills no list: an untick takes the id out of `ticked` and writes
+ * nothing to `unticked`, so Tick none never writes thousands of ids, and a tick stops at the cap (the ids past it are not ticked).
  */
-export function change(state, tickable, { on = [], off = [] }) {
-    const goOn = new Set(on);
+export function change(state, tickable, { on = [], off = [] }, lim = UNDER) {
     const goOff = new Set(off);
-    const ticked = [...state.ticked.filter((id) => !goOff.has(id) && !goOn.has(id)), ...on];
-    const unticked = [...state.unticked.filter((id) => !goOn.has(id) && !goOff.has(id)), ...off];
+    let adding = on;
+    if (lim.over && lim.cap !== null) {
+        const here = new Set(tickable);
+        const kept = state.ticked.filter((id) => here.has(id) && !goOff.has(id) && !on.includes(id)).length;
+        adding = on.slice(0, Math.max(0, lim.cap - kept));
+    }
+    const goOn = new Set(adding);
+    const ticked = [...state.ticked.filter((id) => !goOff.has(id) && !goOn.has(id)), ...adding];
+    const unticked = [...state.unticked.filter((id) => !goOn.has(id) && !(goOff.has(id) && !lim.over)), ...(lim.over ? [] : off)];
     return { fixed: state.fixed, ticked: inOrder([...new Set(ticked)], tickable), unticked: inOrder([...new Set(unticked)], tickable) };
 }
 
 /** The ids a rule's new kept list ticked and unticked among the tickable, against the state now: the `on` and `off` of `change`. */
-export function diffOf(state, tickable, kept) {
+export function diffOf(state, tickable, kept, lim = UNDER) {
     const keep = new Set(kept);
-    return { on: tickable.filter((id) => keep.has(id) && !isTicked(state, id)), off: tickable.filter((id) => !keep.has(id) && isTicked(state, id)) };
+    return { on: tickable.filter((id) => keep.has(id) && !isTicked(state, id, lim)), off: tickable.filter((id) => !keep.has(id) && isTicked(state, id, lim)) };
 }
 
 /**
  * The mode swapped, the picture kept (H5): the tickable levels in neither set are recorded with the state they show now (into `ticked` going to a
- * fixed list, into `unticked` going back), every level in a set stays where it is, absent ones too. The same mode is no change.
+ * fixed list, into `unticked` going back), every level in a set stays where it is, absent ones too. The same mode is no change. Over the limit
+ * there is no swap (I1): the state comes back as it was and nothing is recorded.
  */
-export function swapTo(state, tickable, fixed) {
-    if (state.fixed === fixed) return state;
+export function swapTo(state, tickable, fixed, lim = UNDER) {
+    if (state.fixed === fixed || lim.over) return state;
     const known = new Set([...state.ticked, ...state.unticked]);
     const fresh = tickable.filter((id) => !known.has(id));
     return fixed
@@ -143,9 +190,9 @@ export function staleOf(state, tickable, off = []) {
     return [...state.ticked.map((id) => ({ id, ticked: true })), ...state.unticked.map((id) => ({ id, ticked: false }))].filter((r) => !known.has(r.id));
 }
 
-/** The state without its stale ids (Forget them): the level is one the app has never seen. */
-export function forgetStale(state, tickable, off = []) {
-    const gone = new Set(staleOf(state, tickable, off).map((r) => r.id));
+/** The state without its stale ids (Forget them, or one with `only`): the level is one the app has never seen. */
+export function forgetStale(state, tickable, off = [], only = null) {
+    const gone = new Set(staleOf(state, tickable, off).map((r) => r.id).filter((id) => !only || only.includes(id)));
     return { fixed: state.fixed, ticked: state.ticked.filter((id) => !gone.has(id)), unticked: state.unticked.filter((id) => !gone.has(id)) };
 }
 
@@ -174,15 +221,16 @@ const MEMO = new WeakMap();
  * @param {?Object} ord - `orderOf`'s result
  * @param {Array<{key: string[], n: number}>} groups - the reply's groups
  * @param {?Object} axis - the cell axis (its stored choice)
+ * @param {{over: boolean}} [lim] - over the limit only `ticked` draws
  */
-export function plotOrd(ord, groups, axis) {
+export function plotOrd(ord, groups, axis, lim = UNDER) {
     const s = levelState(axis);
-    if (!Array.isArray(groups) || (!s.fixed && !s.unticked.length)) return ord;
-    const text = JSON.stringify(s.fixed ? [1, s.ticked] : [0, s.unticked]);      // what is drawn is the effective list; an inert set is not in it
+    if (!Array.isArray(groups) || (!lim.over && !s.fixed && !s.unticked.length)) return ord;
+    const text = JSON.stringify(lim.over || s.fixed ? [1, s.ticked] : [0, s.unticked]);      // what is drawn is the effective list; an inert set is not in it
     const anchor = ord || groups;
     const was = MEMO.get(anchor);
     if (was && was.text === text) return was.out;
-    const out = withOff(ord || plainOrd(groups), (id) => !isTicked(s, id));
+    const out = withOff(ord || plainOrd(groups), (id) => !isTicked(s, id, lim));
     MEMO.set(anchor, { text, out });
     return out;
 }

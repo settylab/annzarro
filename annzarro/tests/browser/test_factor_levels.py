@@ -4,7 +4,7 @@
     in the default mode. New levels start ticked.
 2.  New levels > Start unticked keeps the picture (the same groups), stores `fixed` and the ticked set, sends `levels`, and is one undo step;
     swapping back and Undo return what was.
-3.  A level the data lacks and the factor remembers is listed under "Not in this dataset (n)", greyed, makes no group; Forget removes it
+3.  A level the data lacks and the factor remembers is listed under "Not in this dataset", greyed, makes no group; Forget removes it
     (and Undo brings it back); a pre-0.9.1 link with `levels` opens as a fixed list, with Start unticked selected, and is not rewritten.
 
 Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWSER=1.
@@ -122,14 +122,15 @@ def test_levels_the_data_lacks_are_listed_greyed_make_no_group_and_can_be_forgot
     assert "2 unticked not in this dataset" in summary and "1 ticked not in this dataset" in summary, summary
     groups_before = _group_title(page)
     _open_editor(page)
-    assert page.inner_text(f"{LEVELS} .cgrp-levels__absent-title") == "Not in this dataset (3)"
-    rows = page.locator(f"{LEVELS} .cgrp-level--absent")
+    assert page.inner_text(f"{LEVELS} .cgrp-levels__absent-head") == "Not in this dataset"
+    rows = page.locator(f"{LEVELS} .cgrp-levels__absent-row")
     assert rows.count() == 3
-    assert page.locator(f"{LEVELS} .cgrp-level--absent input[type=checkbox]").evaluate_all("els => els.map(e => [e.checked, e.disabled])") == [[False, True], [False, True], [True, True]]
-    assert "plasmacytoid DC" in page.inner_text(f"{LEVELS} .cgrp-level--absent[data-id='{ID('pDC')}']")
+    assert page.locator(f"{LEVELS} .cgrp-levels__absent-row input[type=checkbox]").evaluate_all("els => els.map(e => [e.checked, e.disabled])") == [[False, True], [False, True], [True, True]]
+    assert "plasmacytoid DC" in page.inner_text(f"{LEVELS} .cgrp-levels__absent-row[data-id='{ID('pDC')}']")
+    assert "unticked, not in this dataset" in page.inner_text(f"{LEVELS} .cgrp-levels__absent-row[data-id='{ID('Plasma cell')}']")
     assert _group_title(page) == groups_before, "an absent level makes no group, not even an empty one"
     undo = _state(page)["undo"]
-    page.click(f"{LEVELS} .cgrp-level--absent[data-id='{ID('Plasma cell')}'] [data-action='forget']")
+    page.click(f"{LEVELS} .cgrp-levels__absent-row[data-id='{ID('Plasma cell')}'] .cgrp-levels__forget")
     until(page, "() => window.PanelManager.getPanel('cell-grouping-A').getRecipe().partitionings[0].unticked.length === 1")
     factor = _factor(page)
     assert factor["unticked"] == [ID("pDC")] and ID("Plasma cell") not in factor.get("colors", {}).get("overrides", {}), "Forget drops the tick and the color"
@@ -139,7 +140,7 @@ def test_levels_the_data_lacks_are_listed_greyed_make_no_group_and_can_be_forgot
     until(page, "() => window.PanelManager.getPanel('cell-grouping-A').getRecipe().partitionings[0].unticked.length === 2")
     assert _factor(page)["colors"]["overrides"][ID("Plasma cell")] == "#112233", "Undo brings the color back with the tick"
     _open_editor(page) if page.locator(LEVELS).count() == 0 else None
-    page.click(f"{LEVELS} [data-action='forget-all']")
+    page.click(f"{LEVELS} .cgrp-levels__forget-all")
     until(page, "() => { const p = window.PanelManager.getPanel('cell-grouping-A').getRecipe().partitionings[0]; return !p.unticked && !p.ticked && !p.labels; }")
 
 

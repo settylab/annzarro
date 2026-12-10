@@ -125,57 +125,56 @@ test('a fixed list pins its line above the list, naming the present levels that 
     assert.equal(out[0].className, 'ccnt-levels__pinned', 'before the list, so it is seen without scrolling to the control');
 });
 
-// ---- the levels the dataset lacks (Amendment 3, F4 and H6) ---------------------------------------------------------
+const OVER_MODE = (extra = {}) => ({ fixed: false, unticked: 0, onMode: () => { throw new Error('no swap over the limit'); }, over: { cap: 500, ticked: 3, reached: false }, ...extra });
 
-import { levelAbsentBlock, ABSENT_WORDS } from '../../../static/js/ui/level-list.js';
+test('over the limit: the pinned line says required, the counter shows, Tick all is off with its reason, and the control is disabled on Start unticked', () => {
+    const { root, out } = make([row('a', { ticked: false })], { mode: OVER_MODE() });
+    assert.equal(out[0].className, 'ccnt-levels__pinned');
+    assert.match(out[0].text, /Fixed list \(required\): more than 500 levels can't be drawn/);
+    assert.match(root.all((n) => n.className === 'ccnt-levels__counter')[0].text, /3 of at most 500 ticked/);
+    const buttons = root.all((n) => n.tag === 'button');
+    const all = buttons.find((b) => b.text === 'Tick all');
+    assert.equal(all.props.disabled, true);
+    assert.match(all.props.title, /Tick all is off/);
+    assert.notEqual(buttons.find((b) => b.text === 'Tick none').props.disabled, true, 'Tick none works');
+    const radios = root.all((n) => n.props.role === 'radio');
+    assert.deepEqual(radios.map((r) => r.props.aria.checked), ['false', 'true']);
+    assert.ok(radios.every((r) => r.props.disabled === true));
+    radios[0].fire('click'); radios[0].fire('keydown', { key: 'ArrowRight' });
+    assert.match(root.all((n) => n.className.includes('mode-help'))[0].text, /Over the limit only a fixed list can be kept/);
+});
 
-const gone = (id, over = {}) => ({ id, label: id.toUpperCase(), was: null, ticked: false, ...over });
-function absent(rows) {
-    const calls = [];
-    const block = levelAbsentBlock({ el, prefix: 'cgrp', rows, onForget: (r) => calls.push(['forget', r.id]), onForgetAll: (rs) => calls.push(['all', rs.map((r) => r.id)]) });
-    return { block, calls, root: el('div', {}, block) };
-}
-
-test('"Not in this dataset (n)": greyed rows with a disabled box, the remembered state in words, no count, and a Forget button per row', () => {
-    const { root, calls } = absent([gone('a'), gone('b', { ticked: true, was: 'bee' })]);
-    assert.equal(root.all((n) => n.className === 'cgrp-levels__absent-title')[0].text, ABSENT_WORDS.heading(2));
-    const rows = root.all((n) => n.className.startsWith('cgrp-level ') && n.className.includes('cgrp-level--absent'));
-    assert.equal(rows.length, 2);
+test('over the limit a box cannot be ticked once the cap is reached; the ticked ones stay enabled', () => {
+    const { root } = make([row('a'), row('b', { ticked: false })], { mode: OVER_MODE({ over: { cap: 1, ticked: 1, reached: true } }) });
     const boxes = root.all((n) => n.tag === 'input' && n.props.type === 'checkbox');
-    assert.deepEqual(boxes.map((b) => [b.checked, b.props.disabled]), [[false, true], [true, true]], 'the state is shown, and cannot be changed here');
-    assert.ok(boxes.every((b) => b.props.title === ABSENT_WORDS.disabledTitle && b.props.aria.disabled === 'true'));
-    assert.deepEqual(root.all((n) => n.className === 'cgrp-level__state').map((n) => n.text), ['unticked, not in this dataset', 'ticked, not in this dataset']);
-    assert.equal(root.all((n) => n.className === 'cgrp-level__n').length, 0, 'no count');
-    assert.equal(root.all((n) => n.className === 'cgrp-level__label')[1].props.title, 'Was: bee');
-    const buttons = root.all((n) => n.props.data && n.props.data.action === 'forget');
-    assert.deepEqual(buttons.map((b) => b.props.aria.label), ['Forget A', 'Forget B'], 'the accessible name says what is forgotten');
-    buttons[1].fire('click');
-    assert.deepEqual(calls, [['forget', 'b']]);
+    assert.deepEqual(boxes.map((b) => !!b.props.disabled), [false, true]);
+    assert.match(boxes[1].props.title, /At most 1 levels? can be ticked/);
 });
 
-test('Forget all is in the heading from two rows, and not for one', () => {
-    const two = absent([gone('a'), gone('b')]);
-    const all = two.root.all((n) => n.props.data && n.props.data.action === 'forget-all');
-    assert.equal(all.length, 1);
-    all[0].fire('click');
-    assert.deepEqual(two.calls, [['all', ['a', 'b']]]);
-    assert.equal(absent([gone('a')]).root.all((n) => n.props.data && n.props.data.action === 'forget-all').length, 0);
+test('over the limit with a long list the search field is marked to take the focus', () => {
+    const rows = Array.from({ length: 300 }, (_, i) => row(`l${i}`, { ticked: false }));
+    const { root } = make(rows.slice(0, 5), { rows, mode: OVER_MODE() });
+    assert.equal(root.all((n) => n.className.includes('levels__search'))[0].props.data.focus, 'first');
 });
 
-test('the block is open up to ten rows and a collapsed details above', () => {
-    const few = absent(Array.from({ length: 10 }, (_, i) => gone(`x${i}`)));
-    assert.equal(few.block.tag, 'div');
-    const many = absent(Array.from({ length: 11 }, (_, i) => gone(`x${i}`)));
-    assert.equal(many.block.tag, 'details');
-    assert.equal(many.root.all((n) => n.tag === 'summary').length, 1);
-    assert.equal(many.root.all((n) => n.props.data && n.props.data.action === 'forget').length, 11, 'every row is still there');
-});
-
-test('levelList draws the block after the list when it is given rows, and not when there are none', () => {
+test('the Not in this dataset block lists absent levels of both sets with their state, a Forget each and Forget all; it is the same in both modes', () => {
     const calls = [];
-    const absentOf = (rows) => ({ rows, onForget: (r) => calls.push(r.id), onForgetAll: () => {} });
-    const withRows = make([row('a')], { absent: absentOf([gone('z')]) });
-    assert.equal(withRows.root.all((n) => n.className === 'cgrp-levels__absent' || n.className === 'ccnt-levels__absent').length, 1);
-    const none = make([row('a')], { absent: absentOf([]) });
-    assert.equal(none.root.all((n) => n.className === 'ccnt-levels__absent').length, 0);
+    const absent = [{ id: 'c:old', label: 'Old', ticked: true }, { id: 'c:gone', ticked: false }];
+    const texts = [];
+    for (const fixed of [false, true]) {
+        const { root } = make([row('a')], { mode: { fixed, unticked: 0, onMode: () => {}, absent, onForget: (id) => calls.push(['forget', id]), onForgetAll: () => calls.push(['all']) } });
+        const rows = root.all((n) => n.className === 'ccnt-levels__absent-row');
+        texts.push(rows.map((r) => r.text));
+        assert.deepEqual(rows.map((r) => r.children[0].checked), [true, false]);
+        assert.ok(rows.every((r) => r.children[0].props.disabled));
+        if (fixed) {
+            rows[1].children[2].fire('click');
+            root.all((n) => n.className.includes('forget-all'))[0].fire('click');
+        }
+    }
+    assert.deepEqual(texts[0], texts[1]);
+    assert.match(texts[0][0], /Old: ticked, not in this dataset/);
+    assert.match(texts[0][1], /c:gone: unticked, not in this dataset/);
+    assert.deepEqual(calls, [['forget', 'c:gone'], ['all']]);
+    assert.equal(make([row('a')], { mode: { fixed: false, unticked: 0, onMode: () => {}, absent: [] } }).root.all((n) => n.className === 'ccnt-levels__absent').length, 0);
 });

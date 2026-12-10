@@ -16,13 +16,14 @@ import { absentRows, forgetLevels, levelRows, factorKind, swapFactorMode } from 
 export function levelParts({ el, i, p, info, defaults, commitFactor, swapMode }) {
     if (factorKind(p) !== 'categorical') return { top: [], absent: [], mode: [] };
     const state = levelState(p);
-    const mode = { fixed: state.fixed, unticked: levelRows(p, info, defaults).filter((r) => r.tickable && !r.ticked).length, onMode: (fixed) => swapMode(i, fixed) };
     const rows = absentRows(p, info, defaults);
+    const mode = { fixed: state.fixed, unticked: levelRows(p, info, defaults).filter((r) => r.tickable && !r.ticked).length, onMode: (fixed) => swapMode(i, fixed),
+        absent: rows.map((r) => ({ id: r.id, label: r.was ? `${r.label} (was ${r.was})` : r.label, ticked: r.ticked })),
+        onForget: (id) => { const r = rows.find((x) => x.id === id); commitFactor(i, forgetLevels(p, [id]), `forget ${r ? r.label : id}`); },
+        onForgetAll: () => commitFactor(i, forgetLevels(p, rows.map((r) => r.id)), `forget ${rows.length} levels not in this dataset`) };
     return {
         top: state.fixed ? [levelPinnedLine({ el, prefix: 'cgrp', mode })] : [],
-        absent: rows.length ? [levelAbsentBlock({ el, prefix: 'cgrp', rows,
-            onForget: (r) => commitFactor(i, forgetLevels(p, [r.id]), `forget ${r.label}`),
-            onForgetAll: (all) => commitFactor(i, forgetLevels(p, all.map((r) => r.id)), `forget ${all.length} levels not in this dataset`) })] : [],
+        absent: rows.length ? [levelAbsentBlock({ el, prefix: 'cgrp', mode })] : [],
         mode: [levelModeControl({ el, prefix: 'cgrp', mode })]
     };
 }

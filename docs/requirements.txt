@@ -1,3 +1,6 @@
+# The docs build also needs annzarro itself installed (pip install . ; Read the Docs does it from .readthedocs.yaml): the API
+# pages import it with autodoc, and a missing package (numpy and flask come with it) shows up as an autodoc warning that -W fails on.
+# Then fetch the screenshots: python scripts/docs_assets.py
 sphinx>=7.2
 furo>=2024.1.29
 myst-parser>=2.0
