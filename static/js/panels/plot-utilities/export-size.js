@@ -73,7 +73,7 @@ export function exportSizeActions({ el, ctx, panelId, config, style, write, limi
     const copyNow = ctx.copyImage ? register(panelId, onScreen) : null;
     const button = (text, id, title, click) => el('button', { type: 'button', class: 'btn btn-sm btn-outline-secondary az-pop-copy-btn', id: ctx.ids && id ? `${id}-${panelId}` : null, title, on: { click } }, text);
     const copyBtn = copyNow ? el('button', { type: 'button', class: 'btn btn-sm btn-outline-secondary az-pop-copy-btn', id: ctx.ids ? `copy-to-clipboard-${panelId}` : null,
-        title: hint.title, 'aria-keyshortcuts': hint.keys, on: { click: copyNow } }, 'Copy') : null;
+        title: hint.title, 'aria-keyshortcuts': hint.keys, on: { click: copyNow } }, 'Copy at size on screen') : null;
     const copyAtExportBtn = copyNow ? button('Copy at export size', 'copy-at-export-size', 'Copy the plot as an image at the Width and Height set below', copyNow.other(() => ctx.copyImage(style()))) : null;
     const clamp = (field, v) => { const l = limits(field) || {}; return Math.min(l.max ?? Infinity, Math.max(l.min ?? 0, v)); };
     const use = el('button', { type: 'button', class: 'btn btn-sm btn-outline-secondary az-pop-use-screen-size', id: ctx.ids ? `use-screen-size-${panelId}` : null,
