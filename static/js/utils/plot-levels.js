@@ -12,6 +12,7 @@
  */
 import { keyText, isSmallKey } from './order-schema.js';
 import { RESERVED, parseLevelId } from './level-id.js';
+import { offIndexes } from './group-shown-codes.js';
 
 /** The id of a group from its key (an array of level ids). */
 // export-unused-ok: a later commit of the Choose levels step reads it (the panel, the pop-over); the Node test pins it now
@@ -125,4 +126,21 @@ function withOff(ord, ids) {
     const all = ord.all.map((g) => (!g.small && ids.has(groupId(g.key)) && !g.off ? { ...g, off: true, offPlot: true } : g));
     const shown = all.filter((g) => !g.off);
     return { ...ord, all, drawn: shown, off: new Set(all.filter((g) => g.off).map((g) => keyText(g.key))) };
+}
+
+/**
+ * The keys of the groups in the order a plot draws them (its clustering or size sort over the grouping's order), the collected small group left
+ * out, and whether that differs from the grouping's own order. Groups that are off (in the grouping, or unticked in the plot) are in neither. Null
+ * before a drawing.
+ * @param {Object} reply - the reply's `groups`
+ * @param {Object} ord - `plotOrd`'s result
+ * @param {?{groups: ArrayLike<number>}} shown - the order of the figure drawn
+ */
+export function shownGroupOrder(reply, ord, shown) {
+    if (!reply || !ord || !shown || !Array.isArray(reply.groups)) return null;
+    const off = new Set(offIndexes(ord));
+    const keep = (g) => !isSmallKey(reply.groups[g].key) && !off.has(g);
+    const drawn = Array.from(shown.groups).filter((g) => !isSmallKey(reply.groups[g].key));
+    const own = Array.from(ord.groups).filter(keep);
+    return { keys: drawn.map((g) => reply.groups[g].key), differs: drawn.length > 0 && drawn.join() !== own.join() };
 }

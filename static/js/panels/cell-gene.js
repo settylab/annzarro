@@ -43,6 +43,7 @@ import { PanelManager } from '../panel-manager.js';
 import { DataManager } from '../data-manager.js';
 import { makeDom } from './gene-set-utilities/dom.js';
 import { drawnGroups, narrowMoments, narrowGroups } from '../utils/drawn-groups.js';
+import { plotOrd, shownGroupOrder } from '../utils/plot-levels.js';
 import { noDatasetScreenHtml } from '../utils/no-dataset-screen.js';
 import { setControlsVisible, syncControlsWithDataset } from '../utils/controls-visibility.js';
 import { setStatusTag, clearCoverageNotice } from '../utils/panel-surface.js';
@@ -69,7 +70,6 @@ import { cellsKind, splitBy } from './cell-gene/box-config.js';
 import { offIndexes } from '../utils/group-shown-codes.js';
 import { createCellGeneOrder } from '../utils/cell-gene-order.js';
 import { isAbort } from '../utils/load-scope.js';
-import { isSmallKey } from '../utils/grouping-order.js';
 import { buildFigure, colourBars } from './cell-gene/draw.js';
 import { mountSceneHost } from './plot-utilities/scene-host.js';
 import { view3dOptions } from './plot-utilities/option-groups.js';
@@ -450,21 +450,12 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
         }
 
         /** The grouping of the cell axis, when it is one, or null (an obs column, or none). */
+        /** The grouping's order with this plot's unticked groups (Choose levels) off too: what every drawing and request reads (utils/plot-levels.js). */
+        const plotOrderOf = (id, reply) => plotOrd(groupSources().sources.orderOf(id, reply), reply && reply.groups, _config.cellAxis && _config.cellAxis.unticked);
         /** The grouping's display order of a reply's groups (the reply's index at each position), or null for a column. */
         function groupOrderOf(reply) {
             const ord = groupSources().sources.orderOf(axisId(), reply);
             return ord ? ord.groups : null;
-        }
-
-        /**
-         * The keys of the groups in the order the plot draws them (its clustering or size sort over the grouping's order), the
-         * collected small group left out, and whether that differs from the grouping's own order. Null before a drawing.
-         */
-        function shownGroupOrder(reply, ord) {
-            if (!reply || !ord || !_shown || !_shown.order || !Array.isArray(reply.groups)) return null;
-            const drawn = Array.from(_shown.order.groups).filter((g) => !isSmallKey(reply.groups[g].key));
-            const own = Array.from(ord.groups).filter((g) => !isSmallKey(reply.groups[g].key));
-            return { keys: drawn.map((g) => reply.groups[g].key), differs: drawn.length > 0 && drawn.join() !== own.join() };
         }
 
         function axisGrouping() {
@@ -606,7 +597,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
         /** The keys of the groups turned off, as the grouping's reply gives them (left out of every box the server makes). */
         function offKeysOf(id) {
             const known = knownGroups(id);
-            return known && known.reply ? offIndexes(groupSources().sources.orderOf(id, known.reply)).map((i) => known.reply.groups[i].key) : [];
+            return known && known.reply ? offIndexes(plotOrderOf(id, known.reply)).map((i) => known.reply.groups[i].key) : [];
         }
 
         function groupBoxesOf(plan, id) {
@@ -711,7 +702,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
                 const reply = snap.state === 'ready' && snap.values ? snap.values.reply : null;
                 if (reply && Array.isArray(reply.groups)) {
                     // a Box or Violin leaves the groups that are off out of every statistic and of the limits' counts (the server does the same)
-                    const off = isDistributionMode(_config.mode) ? offIndexes(groupSources().sources.orderOf(id, reply)).length : 0;
+                    const off = isDistributionMode(_config.mode) ? offIndexes(plotOrderOf(id, reply)).length : 0;
                     return { count: reply.groups.length - off, groupsOf: groupsIdentity(id), reply };
                 }
             }
@@ -1087,7 +1078,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
                 pushOrder: () => {
                     const g = axisGrouping();
                     const reply = _shown && _shown.inputs && _shown.inputs[0] && _shown.inputs[0].reply;
-                    const shown = reply ? shownGroupOrder(reply, groupSources().sources.orderOf(axisId(), reply)) : null;
+                    const shown = reply ? shownGroupOrder(reply, plotOrderOf(axisId(), reply), _shown && _shown.order) : null;
                     if (!g || !shown || !shown.differs || typeof g.setOrderFromPlot !== 'function') return null;
                     const pushed = g.setOrderFromPlot(shown.keys, _title);
                     // every place of the grouping is in use: nothing was written, and the sentence says what frees one
@@ -1292,7 +1283,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
             // a group turned off or on changes the groups the boxes of a Box or Violin are made of: the server's request names them (A7b)
             if (isDistributionMode(_config.mode)) {
                 const known = knownGroups(axisId());
-                const sig = known && known.reply ? JSON.stringify(offIndexes(groupSources().sources.orderOf(axisId(), known.reply))) : null;
+                const sig = known && known.reply ? JSON.stringify(offIndexes(plotOrderOf(axisId(), known.reply))) : null;
                 if (_offSaid !== null && sig !== null && sig !== _offSaid) { _offSaid = sig; regate(); paint(); redraw(); return; }
                 if (sig !== null) _offSaid = sig;
             }
@@ -1325,7 +1316,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
                 && groupSources().sources.coloursOf(axisId(), snap.values.reply).factors !== _shown.colours) { redraw(); return; }
             // the grouping's order changed (a move, a sort): the rows and strips are ordered again, nothing asked of the server
             if (snap.state === 'ready' && snap.values && snap.values.reply && _shown && _shown.inputs[6] !== undefined
-                && groupSources().sources.orderOf(axisId(), snap.values.reply) !== _shown.inputs[6]) { redraw(); return; }
+                && plotOrderOf(axisId(), snap.values.reply) !== _shown.inputs[6]) { redraw(); return; }
             // a section added while the others are drawn: its placeholder rows, once per plan, not per progress frame (CXG-18)
             if (snap.state === 'updating' && snap.values && _plan && _pending.now !== _plan && _planOf.has(snap.values) && _planOf.get(snap.values) !== _plan) {
                 redraw();
@@ -1418,7 +1409,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
             // the colors of the groups are an input: a color changed in the grouping draws the strips again, asking nothing
             // and so is their order: a move in the grouping redraws the rows with no request
             const inputs = [values, shownPlan, _config, _kinds, currentTheme(), groupSources().sources.coloursOf(axisId(), values.reply).factors,
-                groupSources().sources.orderOf(axisId(), values.reply)];
+                plotOrderOf(axisId(), values.reply)];
             if (_shown && _shown.inputs.every((x, i) => x === inputs[i])) { paint(); return; }
             let figure;
             let order;
@@ -1471,7 +1462,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
             const vsRecipe = shownRecipe() || {};
             const vsGroup = axisGrouping();
             // the groups that are on (the plot's own width, utils/drawn-groups.js): a group that is off is in no rest
-            const vsOrd = groupSources().sources.orderOf(axisId(), values.reply);
+            const vsOrd = plotOrderOf(axisId(), values.reply);
             const vsMap = drawnGroups(vsOrd, values.reply.groups);
             _vsRest = vsRestNotes({ stats: [_config.color.stat, _config.height ? _config.height.stat : null], groups: drawn,
                 names: narrowGroups(groupSources().sources.namesOf(axisId(), values.reply), vsMap),
@@ -1529,7 +1520,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
             if (snap.state !== 'ready' && _shown) { paint(); return; }
             // the groups' colours and order are inputs of the server's boxes (a colour or a move in the grouping draws them again, asking nothing)
             const inputs = [values, plan, _config, _kinds, currentTheme(),
-                ...(server || byGroup ? [groupSources().sources.coloursOf(axisId(), values.reply).groups, groupSources().sources.orderOf(axisId(), values.reply), groupSources().sources.namesOf(axisId(), values.reply)] : [])];
+                ...(server || byGroup ? [groupSources().sources.coloursOf(axisId(), values.reply).groups, plotOrderOf(axisId(), values.reply), groupSources().sources.namesOf(axisId(), values.reply)] : [])];
             if (_shown && _shown.inputs.length === inputs.length && _shown.inputs.every((x, i) => x === inputs[i])) { paint(); return; }
             let made;
             try {
@@ -1627,7 +1618,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
             const reply = values.reply;
             // the groups that are turned off do not exist for this plot (group-off-rev3-082.md 3): the reply is narrowed once,
             // here, and everything below (the matrix, its scales, the order, the strips) is of the groups that are on
-            const ord = groupSources().sources.orderOf(axisId(), reply);
+            const ord = plotOrderOf(axisId(), reply);
             const map = drawnGroups(ord, reply.groups);
             if (map && map.count === 0) return { allOff: { title: titleOfPanel(axisGrouping() ? axisGrouping().getId() : '') } };
             const groups = narrowGroups(reply.groups || [], map);

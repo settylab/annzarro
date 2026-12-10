@@ -7,6 +7,7 @@ import { VOCABULARY } from '../../utils/vocabulary.js';
 import { PLOT_PALETTES, GAP_COLOUR } from '../../utils/plot-theme.js';
 import { currentTheme } from '../../utils/theme.js';
 import { boxesOf } from '../../utils/box-summary.js';
+import { plotOrd } from '../../utils/plot-levels.js';
 import { planBoxFeatures, boxesRecipe, readBoxes, readPoints, scaleBox } from '../../utils/box-cells.js';
 import { cellBoxItems, geneColours } from './cell-boxes.js';
 import { refLineOf } from './box-config.js';
@@ -124,7 +125,7 @@ export function createBoxViews({ config, dom, axisId, plan: currentPlan }) {
         const { reply } = values;
         const records = readBoxes(reply, values.boxes);
         const sources = groupSources().sources;
-        const ord = sources.orderOf(axisId(), reply);
+        const ord = plotOrd(sources.orderOf(axisId(), reply), reply.groups, (config().cellAxis || {}).unticked);
         const names = sources.namesOf(axisId(), reply);
         const colours = sources.coloursOf(axisId(), reply).groups;
         const byGroup = 'group' in (reply.boxes[0] || {});
@@ -218,7 +219,7 @@ export function createBoxViews({ config, dom, axisId, plan: currentPlan }) {
     function groupCellsFigure(values, plan) {
         const { reply } = values;
         const sources = groupSources().sources;
-        const ord = sources.orderOf(axisId(), reply);
+        const ord = plotOrd(sources.orderOf(axisId(), reply), reply.groups, (config().cellAxis || {}).unticked);
         const colours = sources.coloursOf(axisId(), reply).groups;
         const rank = new Map((ord && ord.groups ? Array.from(ord.groups) : reply.groups.map((_, g) => g)).map((g, k) => [g, k]));
         if (config().sortGroups === true) reply.groups.map((g, k) => k).sort((a, b) => reply.groups[b].n - reply.groups[a].n || a - b).forEach((g, k) => rank.set(g, k));
