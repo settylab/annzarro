@@ -28,6 +28,13 @@ const groupIds = (info) => {
     return info.order.filter((id) => id !== RESERVED.other && id !== RESERVED.na && id !== RESERVED.small && !off.has(id));
 };
 
+/** The ids of an input's axis that Choose levels can tick: a grouping's groups in its order (not the reserved levels, not the groups turned off), a column's categories. */
+export const tickableOf = (info) => (isGroupingAxis(info) ? groupIds(info)
+    : (Array.isArray(info.categories) ? info.categories : (info.levels || []).filter(isCategory)));
+
+/** The ids of the groups of a grouping axis that are turned off in it (listed apart; a remembered tick of one stays stored). */
+export const offOf = (info) => (isGroupingAxis(info) ? [...offIdsOf(info)] : []);
+
 const withLevels = (p, levels) => {
     const out = { ...p };
     if (levels === undefined) delete out.levels; else out.levels = levels;

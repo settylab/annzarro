@@ -111,3 +111,17 @@ function modeControl(el, p, mode) {
     return el('div', { class: p('levels__new') }, el('span', { class: p('levels__new-label'), text: MODE_WORDS.label }), group,
         el('small', { class: `${p('levels__mode-help')} az-pop-help`, text: mode.fixed ? MODE_WORDS.helpUnticked : MODE_WORDS.helpTicked }));
 }
+
+/**
+ * The remembered levels the source does not have now (Amendment 3c, H6): one help block with each level's remembered state as a disabled box, and
+ * Forget, which removes them all. Class names follow `prefix` (`cgene-levels__stale`, `ccnt-levels__forget`, ...).
+ * @param {{el: Function, prefix: string, stale: Array<{id: string, ticked: boolean}>, words: {text: (n: number) => string, ticked: string, unticked: string, forget: string}, onForget: () => void}} o
+ * @returns {HTMLElement[]} the block, or none when nothing is remembered
+ */
+export function staleBlock({ el, prefix, stale, words, onForget }) {
+    if (!stale.length) return [];
+    return [el('div', { class: `${prefix}-levels__stale az-pop-help`, role: 'status' }, el('span', { text: words.text(stale.length) }),
+        el('ul', { class: `${prefix}-levels__stale-list` }, stale.map((r) => el('li', { class: `${prefix}-levels__stale-row`, data: { id: r.id } },
+            el('input', { type: 'checkbox', disabled: true, checked: r.ticked, aria: { label: r.id } }), ` ${r.id}: ${r.ticked ? words.ticked : words.unticked}`))), ' ',
+        el('button', { type: 'button', class: `btn btn-sm btn-link ${prefix}-levels__forget`, on: { click: () => onForget() } }, words.forget))];
+}

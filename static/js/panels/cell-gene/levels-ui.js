@@ -8,7 +8,7 @@
  * grouping lacks stay through every change.
  */
 import { createPopover } from '../../ui/popover.js';
-import { levelList } from '../../ui/level-list.js';
+import { levelList, staleBlock } from '../../ui/level-list.js';
 import { orderSection } from '../../ui/order-section.js';
 import { VOCABULARY } from '../../utils/vocabulary.js';
 import { RESERVED } from '../../utils/level-id.js';
@@ -83,10 +83,8 @@ export function createChooseLevels({ D, model, on }) {
                 extra: [el('p', { class: 'cgene-levels__left az-pop-help', text: W.left })],
                 mode: { fixed: state.fixed, unticked: tickable.filter((id) => !keptOf(tickable, state).includes(id)).length,
                     onMode: (fixed) => on.set(swapTo(state, tickable, fixed), fixed ? W.swapFixed : W.swapDefault) } }),
-            ...(stale.length ? [el('div', { class: 'cgene-levels__stale az-pop-help', role: 'status' }, el('span', { text: W.stale(stale.length) }),
-                el('ul', { class: 'cgene-levels__stale-list' }, stale.map((r) => el('li', { class: 'cgene-levels__stale-row', data: { id: r.id } },
-                    el('input', { type: 'checkbox', disabled: true, checked: r.ticked, aria: { label: r.id } }), ` ${r.id}: ${r.ticked ? W.staleTicked : W.staleUnticked}`))), ' ',
-                el('button', { type: 'button', class: 'btn btn-sm btn-link cgene-levels__forget', on: { click: () => on.set(forgetStale(state, tickable, off), W.forgetStep) } }, W.forget))] : [])
+            ...staleBlock({ el, prefix: 'cgene', stale, onForget: () => on.set(forgetStale(state, tickable, off), W.forgetStep),
+                words: { text: W.stale, ticked: W.staleTicked, unticked: W.staleUnticked, forget: W.forget } })
         ];
     }
 

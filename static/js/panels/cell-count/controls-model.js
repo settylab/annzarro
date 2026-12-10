@@ -7,6 +7,7 @@
  */
 import { VOCABULARY } from '../../utils/vocabulary.js';
 import { sourceName } from '../../utils/cell-grouping.js';
+import { effectiveOf } from '../../utils/plot-levels.js';
 import { DEFAULT_BINS as GROUPING_DEFAULT_BINS, normalizeBinning } from '../../utils/binning.js';
 import {
     modeReads, keptForOtherModes, densityLayers, binsRange, shareBasesFor, levelLabelsOf, MEASURE_STATS, canonicalMeasureStat, splitUsed
@@ -696,20 +697,18 @@ export function isNumericSource(source, structure) {
     }
 }
 
-/**
- * How many levels a categorical input will have, when the page knows it before asking (`planGrid`'s `levelCount`): the
- * kept levels and the rest's one, a table's two, a boolean's two, an obs column's categories; null otherwise (the
- * engine then counts and refuses).
- */
+/** How many levels a categorical input will have when the page knows it before asking (`planGrid`'s `levelCount`): the kept list and the rest's one, a table's or a boolean's two,
+ *  an obs column's categories less the unticked ones (a lower bound: an unticked id the column lacks leaves nothing out); null otherwise (the engine then counts and refuses). */
 export function levelCountOf(p, structure) {
     if (!isObject(p) || !isObject(p.source)) return null;
-    if (Array.isArray(p.levels)) return p.levels.length + (p.rest === 'exclude' ? 0 : 1);
+    const { levels, unticked } = effectiveOf(p);
+    if (levels) return levels.length + (p.rest === 'exclude' ? 0 : 1);
     if (p.source.type === TABLE_SOURCE) return 2;
     if (p.source.type !== 'obs') return null;
     const info = obsInfo(structure, p.source.key);
     if (!info) return null;
     if (/^bool/.test(String(info.type || ''))) return 2;
-    return Number.isInteger(info.n_categories) ? info.n_categories : null;
+    return Number.isInteger(info.n_categories) ? info.n_categories - (unticked ? unticked.length - (p.rest === 'exclude' ? 0 : 1) : 0) : null;
 }
 
 /**

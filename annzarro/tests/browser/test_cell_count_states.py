@@ -93,10 +93,10 @@ def test_too_many_levels_on_x_is_refused_before_any_request_and_choose_levels_li
 
     # keep two levels: the rest is counted as one, and the plot is drawn from one grid request
     page.click(f"[data-popover='levels'] .ccnt-levels__actions button:has-text('Tick none')")
-    until(page, f"() => Array.isArray(window.PanelManager.getPanel('{CC}').getConfig().x.levels)")
+    until(page, f"() => Array.isArray(window.PanelManager.getPanel('{CC}').getConfig().x.unticked)")
     for name in ("m0001", "m0002"):
         page.check(f"[data-popover='levels'] .ccnt-level[data-id='c:{name}'] input[type=checkbox]")
-    _drawn(page, "bar", "c.x.levels && c.x.levels.length === 2")
+    _drawn(page, "bar", "c.x.ticked && c.x.ticked.length === 2")
     assert len(_grid_requests(page)) >= 1
     assert sum(sum(t["y"]) for t in _plot(page)["data"]) == N
 

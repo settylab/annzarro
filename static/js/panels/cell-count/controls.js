@@ -22,9 +22,9 @@ import { createAggregationButton } from '../../ui/aggregation-button.js';
 import { thresholdFields, openMethodsOf } from '../../utils/threshold-line.js';
 import { entryOptions } from '../../utils/definitions.js';
 import { cellGroupType } from '../../utils/cell-group-source.js';
-import { tickAll, tickNone, setRest, BINNING_SLOT, TABLE_SOURCE } from '../cell-grouping/factors.js';
-import { levelList } from '../../ui/level-list.js';
-import { countLevelRows, countTick, untickEmpty, emptyTicked, visibleLevelRows, isGroupingAxis, plotLine } from './levels.js';
+import { BINNING_SLOT, TABLE_SOURCE } from '../cell-grouping/factors.js';
+import { isGroupingAxis, plotLine } from './levels.js';
+import { createLevelChooser, chooseLinkText } from './levels-ui.js';
 import { orderSection, orderPush } from '../../ui/order-section.js';
 import { getSource } from '../../utils/source-registry.js';
 import { isAggregate, displayTypeIn, isGroupingSetting, groupingEntry, GROUPING_ENTRY, clearSetting, applyAfter, decodeSet, encodeSet, startSet, startItem } from '../../utils/axis-aggregate.js';
@@ -440,7 +440,7 @@ export function createControls({ D, id, model, on }) {
             return;
         }
         const entry = editorOf(row, kind, sourceName(p.source, m.titleOf));
-        const text = kind === 'binning' ? binningLine(p, m.config.mode) : C.buttons.chooseLevels;
+        const text = kind === 'binning' ? binningLine(p, m.config.mode) : chooseLinkText(p, C.buttons.chooseLevels);
         entry.btn.textContent = `${text} ▾`;
         // a cell table is two levels: the row names them in muted text, then Choose levels (UX 4.6)
         const isTable = p.source.type === TABLE_SOURCE;
@@ -547,6 +547,21 @@ export function createControls({ D, id, model, on }) {
         })];
     }
 
+    const chooseLevels = createLevelChooser({
+        el, id, search: levelSearch, long: LEVEL_ROWS_LONG, otherText: P.other,
+        set: (field, next, label) => commit({ ...model().config, [field]: next }, label),
+        refill: (field) => {
+            const entry = editors.get(field);
+            if (!entry) return;
+            fillEditor(entry);
+            const again = entry.body && entry.body.querySelector('.ccnt-levels__search');
+            if (again) { again.focus(); again.setSelectionRange(again.value.length, again.value.length); }
+        },
+        close: (field) => { const entry = editors.get(field); if (entry) entry.pop.close('button'); },
+        openGrouping: (source) => on.openGrouping(source.key),
+        nameOf: (source) => sourceName(source, model().titleOf)
+    });
+
     function levelChooser(field, p, info, m) {
         // the levels did not come (refused for their number, or failed): why, and the way out when there is one
         const said = !info && m.levelsSaid ? m.levelsSaid(field) : null;
@@ -557,36 +572,7 @@ export function createControls({ D, id, model, on }) {
                     on: { click: () => on.wayOut(action) } }, label)))];
         }
         if (!info) return [el('small', { class: 'ccnt-levels__wait az-pop-help', text: `${VOCABULARY.plural.level[0].toUpperCase()}${VOCABULARY.plural.level.slice(1)} follow once the cells are counted.` })];
-        const set = (next, label) => commit({ ...model().config, [field]: next }, label);
-        const rowsOfLevels = countLevelRows(p, info, m.labelsOf(field));
-        const name = sourceName(p.source, m.titleOf);
-        // only a grouping's list is cut (UX 4.2); a column lists every category as before
-        const isGroup = isGroupingAxis(info);
-        const shown = isGroup ? visibleLevelRows(rowsOfLevels, levelSearch.get(field) || '') : { rows: rowsOfLevels, total: rowsOfLevels.length, limited: false };
-        const restName = `ccnt-rest-${id}-${field}`;
-        const rest = (value, text) => el('label', { class: 'ccnt-rest-opt az-pop-check' },
-            el('input', { type: 'radio', class: 'ccnt-rest', name: restName, value, checked: (p.rest === 'exclude') === (value === 'exclude'),
-                on: { change: () => set(setRest(p, value), value === 'exclude' ? 'leave unticked levels out' : 'group unticked levels') } }), ` ${text}`);
-        const empties = isGroupingAxis(info) ? emptyTicked(rowsOfLevels) : 0;
-        // the list itself is the shared one (ui/level-list.js); the "Unticked levels" radio is this plot's own and goes in its slot
-        return levelList({ el, prefix: 'ccnt', label: VOCABULARY.plural.level, shown, rows: rowsOfLevels, searchable: isGroup, long: LEVEL_ROWS_LONG,
-            search: levelSearch.get(field) || '', empties,
-            onSearch: (text) => {
-                levelSearch.set(field, text);
-                const entry = editors.get(field);
-                if (!entry) return;
-                fillEditor(entry);
-                const again = entry.body && entry.body.querySelector('.ccnt-levels__search');
-                if (again) { again.focus(); again.setSelectionRange(again.value.length, again.value.length); }
-            },
-            words: { searchPlaceholder: O.searchLevels, showing: O.showing, offHeading: O.off.levelsHeading, openGrouping: O.off.openGrouping,
-                untickEmpty: O.untickEmpty, untickEmptyTitle: O.untickEmptyTitle },
-            onTick: (r, on) => set(countTick(p, info, r.id, on), `${on ? 'tick' : 'untick'} ${r.label}`),
-            onOpenGrouping: () => { const entry = editors.get(field); if (entry) entry.pop.close('button'); on.openGrouping(p.source.key); },
-            actions: { tickAll: () => set(tickAll(p), 'tick all levels'), tickNone: () => set(tickNone(p), 'tick no level'), untickEmpty: () => set(untickEmpty(p, info), O.untickEmptyStep) },
-            extra: [el('div', { class: 'ccnt-rest-row az-pop-field az-pop-field--block', role: 'radiogroup', aria: { label: 'Unticked levels' } },
-                el('span', { class: 'az-pop-field__label', text: 'Unticked levels' }),
-                el('span', { class: 'az-pop-field__control az-pop-field__control--stack' }, rest('other', `Count as '${P.other(name)}'`), rest('exclude', 'Leave out')))] });
+        return chooseLevels(field, p, info, m.labelsOf(field));
     }
 
     // ---------------------------------------------------------------- Color by's arrangement

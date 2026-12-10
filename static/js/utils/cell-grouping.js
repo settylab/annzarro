@@ -34,6 +34,7 @@ import { normalizeVisible, withMigratedOff } from './group-visible.js';
 import { isColourString } from './uns-palette.js';
 import { stableStringify } from './url-history.js';
 import { limit } from './limits.js';
+import { effectiveOf, normalizeLevelKeys } from './plot-levels.js';
 
 const P = VOCABULARY.phrase;
 
@@ -62,7 +63,7 @@ const SMALL_MODES = Object.freeze(['keep', 'collect', 'hide']);
 const DEFAULT_SMALL = Object.freeze({ threshold: 10, mode: 'keep' });
 const DEFAULT_SEPARATOR = ' | ';
 const SOURCE_FIELDS = ['type', 'key', 'column', 'layer'];
-const PARTITIONING_FIELDS = ['source', 'levels', 'rest', 'labels', 'binning', 'colors'];
+const PARTITIONING_FIELDS = ['source', 'levels', 'unticked', 'ticked', 'fixed', 'rest', 'labels', 'binning', 'colors'];
 const GROUPING_FIELDS = ['version', 'partitionings', 'separator', 'small', 'offered', 'layers', 'detect_above', 'clip', 'colors', 'groupOverrides', 'order', 'visible'];
 const GROUP_OVERRIDE_FIELDS = ['name', 'label', 'color', 'key', 'off', 'keep'];     // `keep` is known so it is never copied on: read, never written
 
@@ -187,15 +188,7 @@ export function normalizePartitioning(raw, binning) {
         return { partitioning: null, problems };
     }
     const out = { source };
-    if (raw.levels !== undefined) {
-        if (Array.isArray(raw.levels)) {
-            const ids = raw.levels.filter((id) => typeof id === 'string');
-            if (ids.length !== raw.levels.length) bad('levels', 'bad_levels');
-            out.levels = unique(ids);
-        } else {
-            bad('levels', 'bad_levels');
-        }
-    }
+    normalizeLevelKeys(raw, out, bad);
     if (raw.rest !== undefined) {
         if (raw.rest === 'exclude') out.rest = 'exclude';
         else if (raw.rest !== 'other') bad('rest', 'bad_rest');
@@ -343,7 +336,7 @@ export function effectiveSmall(recipe) {
 /** The part of a partitioning that decides what is computed, as the hash and the request see it. */
 function computed(partitioning) {
     const out = { source: partitioning.source, rest: partitioning.rest === 'exclude' ? 'exclude' : 'other' };
-    if (partitioning.levels) out.levels = partitioning.levels;
+    Object.assign(out, effectiveOf(partitioning));       // the list the server takes: `levels` of a fixed list, `unticked` otherwise
     if (partitioning.binning) out.binning = effectiveBinning(partitioning.binning);
     return out;
 }
@@ -614,6 +607,7 @@ function wirePartitions(recipe, ctx, depth, sets) {
         }
         const body = { source };
         if (wire.levels) body.levels = wire.levels;
+        if (wire.unticked) body.unticked = wire.unticked;
         if (p.rest === 'exclude') body.rest = 'exclude';
         if (wire.binning) body.binning = wire.binning;
         return body;

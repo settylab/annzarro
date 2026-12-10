@@ -61,6 +61,29 @@ export function axisWithLevels(axis, problems) {
     return out;
 }
 
+/**
+ * The level keys of a stored partitioning (a Count Plot input, a grouping's factor) read into `out`: `levels` (a kept list, as before), `unticked`
+ * and `ticked` (lists of ids, duplicates dropped, an empty one not written; an id in both stays unticked) and `fixed` (only `true`). A `levels`
+ * that comes with `ticked` or `fixed` is left out: the three keys say it. A malformed list is reported with `bad(field, 'bad_levels')`.
+ */
+export function normalizeLevelKeys(raw, out, bad) {
+    for (const key of ['levels', 'unticked', 'ticked']) {
+        if (raw[key] === undefined) continue;
+        if (!Array.isArray(raw[key])) { bad(key, 'bad_levels'); continue; }
+        const ids = raw[key].filter((id) => typeof id === 'string');
+        if (ids.length !== raw[key].length) bad(key, 'bad_levels');
+        const list = [...new Set(ids)];
+        if (key === 'levels' || list.length) out[key] = list;
+    }
+    if (raw.fixed === true) out.fixed = true;
+    if (out.ticked && out.unticked) {
+        const off = new Set(out.unticked);
+        out.ticked = out.ticked.filter((id) => !off.has(id));
+        if (!out.ticked.length) delete out.ticked;
+    }
+    if (out.ticked || out.fixed) delete out.levels;
+}
+
 /** The axis's keys of the choice: what carries over to another axis over the same ids. */
 export function levelFields(axis) {
     const out = {};
@@ -85,11 +108,19 @@ function isTicked(state, id) {
     return !state.fixed;
 }
 
+/** Whether an input holds only an older link's `levels`: it draws what it drew, a ticked id the source lacks included. */
+export const isLegacy = (axis) => !!axis && axis.ticked === undefined && axis.levels !== undefined;
+
+/** The ids of `ids` an input keeps drawing, as a Set; null when the choice leaves every one in (nothing unticked, no fixed list). */
+export function keptSet(axis, ids) {
+    const s = levelState(axis);   // a missing axis (no input) reads as nothing stored
+    return s.fixed || s.unticked.length ? new Set(keptOf(ids, s)) : null;
+}
+
 /**
  * What goes on the wire for the choice (H3): in the default mode the unticked set (left out when empty), in a fixed list the ticked set (always,
  * an empty list included). Never both. Two choices that draw the same give the same value, so an inert set never makes a request.
  */
-// export-unused-ok: the Node test pins the wire; the Cell-Gene Plot filters on the client today, a request that carries the list reads it
 export function effectiveOf(axis) {
     const s = levelState(axis);
     return s.fixed ? { levels: s.ticked } : (s.unticked.length ? { unticked: s.unticked } : {});

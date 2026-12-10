@@ -7,7 +7,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { levelList } from '../../../static/js/ui/level-list.js';
+import { levelList, staleBlock } from '../../../static/js/ui/level-list.js';
 
 class Node_ {
     constructor(tag, props = {}, kids = []) {
@@ -123,4 +123,18 @@ test('a fixed list pins its line above the list, naming the present levels that 
     assert.match(wording({ fixed: true, unticked: 1, onMode: () => {} })[0], /Fixed list: 1 level of this dataset is not ticked/);
     const { out } = make([row('a')], { mode: { fixed: true, unticked: 0, onMode: () => {} } });
     assert.equal(out[0].className, 'ccnt-levels__pinned', 'before the list, so it is seen without scrolling to the control');
+});
+
+test('the remembered levels the source lacks are one block with each state as a disabled box, and Forget acts once', () => {
+    const forgot = [];
+    const words = { text: (n) => `${n} remembered`, ticked: 'ticked, gone', unticked: 'unticked, gone', forget: 'Forget them' };
+    assert.deepEqual(staleBlock({ el, prefix: 'ccnt', stale: [], words, onForget: () => {} }), [], 'nothing remembered, nothing drawn');
+    const [block] = staleBlock({ el, prefix: 'ccnt', stale: [{ id: 'c:X', ticked: true }, { id: 'c:Y', ticked: false }], words, onForget: () => forgot.push(1) });
+    assert.equal(block.className, 'ccnt-levels__stale az-pop-help');
+    const rows = block.all((n) => n.className === 'ccnt-levels__stale-row');
+    assert.deepEqual(rows.map((r) => r.text.trim()), ['c:X: ticked, gone', 'c:Y: unticked, gone']);
+    assert.deepEqual(rows.map((r) => r.all((n) => n.tag === 'input')[0].props.disabled), [true, true]);
+    assert.deepEqual(rows.map((r) => r.all((n) => n.tag === 'input')[0].checked), [true, false]);
+    block.all((n) => n.className.includes('ccnt-levels__forget'))[0].fire('click');
+    assert.equal(forgot.length, 1);
 });

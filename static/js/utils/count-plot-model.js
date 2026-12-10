@@ -17,6 +17,7 @@
  * Pure, so Node tests cover it.
  */
 import { normalizePartitioning, serverRequest, defaultLabelMaps } from './cell-grouping.js';
+import { effectiveOf, keptSet, isLegacy } from './plot-levels.js';
 import { effectiveBinning } from './binning.js';
 import { groupNeed } from './group-store.js';
 import { csvField } from './csv-format.js';
@@ -729,7 +730,7 @@ function keyedSource(source, ctx) {
 function gridKey(request, partitionings, members, ctx) {
     return stableStringify({
         v: VERSION, mode: request.mode, density: !!request.density, members,
-        p: partitionings.map((p) => ({ source: keyedSource(p.source, ctx), levels: p.levels || null,
+        p: partitionings.map((p) => ({ source: keyedSource(p.source, ctx), levels: effectiveOf(p),
             rest: p.rest === 'exclude' ? 'exclude' : 'other', binning: p.binning ? effectiveBinning(p.binning) : null })),
         measures: (request.measures || []).map((m) => ({ ...m, source: keyedSource(m.source, ctx) })),
         // which groups are off is part of what is asked (a refusal by the level limit is lifted by hiding some)
@@ -888,7 +889,7 @@ export function countTable(config, grid, inputs) {
     const key = `${pie}|${wantTop}|${pad}|${inputs.map((i) => `${i.input}${i.set === undefined ? '' : i.set}`).join(',')}`;
     let table = grid.tables.get(key);
     if (!table) {
-        table = project(grid, inputs, pie, wantTop, pad ? (a) => paddingOf(config, grid, inputs, a) : () => null);
+        table = project(config, grid, inputs, pie, wantTop, pad ? (a) => paddingOf(config, grid, inputs, a) : () => null);
         grid.tables.set(key, table);
     }
     return table;
@@ -908,26 +909,25 @@ const PAD_MODES = Object.freeze(['bar', 'heatmap']);
 function paddingOf(config, grid, inputs, a) {
     const order = grid.axes[a].order;
     if (!Array.isArray(order) || inputs[a].input === 'factor') return null;
-    const p = inputOf(config, inputs[a]);
-    const kept = p && Array.isArray(p.levels) ? new Set(p.levels) : null;
+    const kept = keptSet(inputOf(config, inputs[a]), order);
     const have = new Set(grid.axes[a].levels);
-    // a group that is turned off is not padded as an empty group either (group-off-rev3-082.md 4)
-    const off = new Set(Array.isArray(grid.axes[a].off) ? grid.axes[a].off : []);
+    const off = new Set(Array.isArray(grid.axes[a].off) ? grid.axes[a].off : []);       // a group turned off is not padded as an empty group either
     return order.filter((id) => !have.has(id) && !off.has(id) && (!kept || kept.has(id)));
 }
 
-function levelMaps(grid, inputs, pie, padding) {
+function levelMaps(config, grid, inputs, pie, padding) {
     return inputs.map((input, a) => {
         if (input.input === 'factor') return null;
         const levels = grid.axes[a].levels;
         const dropNa = isBinnedAxis(levels);
         const map = new Int32Array(levels.length);
         const kept = [];
-        // the levels of groups that are turned off in the grouping this input is: not a level of the plot (-2), their cells are
-        // left out of every count (`project`)
+        // off in the grouping this input is: not a level of the plot (-2), cells left out of every count (`project`); absent: a remembered level the source lacks, no bar (-1)
         const off = new Set(Array.isArray(grid.axes[a].off) ? grid.axes[a].off : []);
+        const absent = new Set(grid.axes[a].absent && !isLegacy(inputOf(config, inputs[a])) ? grid.axes[a].absent : []);
         levels.forEach((id, i) => {
             if (off.has(id)) map[i] = -2;
+            else if (absent.has(id)) map[i] = -1;
             else if (dropNa && id === RESERVED.na) map[i] = -1;
             else { map[i] = kept.length; kept.push(id); }
         });
@@ -955,8 +955,8 @@ function collectSmallest(grid, axis, map, kept) {
     kept.push(...levels);
 }
 
-function project(grid, inputs, pie, wantTop, padding) {
-    const maps = levelMaps(grid, inputs, pie, padding);
+function project(config, grid, inputs, pie, wantTop, padding) {
+    const maps = levelMaps(config, grid, inputs, pie, padding);
     const kept = inputs.map((_, a) => a).filter((a) => maps[a]);
     const factor = inputs.findIndex((i) => i.input === 'factor');
     const dims = kept.map((a) => maps[a].levels.length);
