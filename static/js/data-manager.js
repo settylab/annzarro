@@ -507,6 +507,8 @@ const DataManager = (function() {
             if (_namesLoading === namesLoading) _namesLoading = null;
         };
         
+        const mine = { generation: _datasetGeneration };      // another load (or a switch) took over while this one was reading: nothing it read may be written over that dataset's state
+        const superseded = () => _currentDataset !== datasetPath || _datasetGeneration !== mine.generation;
         try {
             // Update the current dataset path (will be reverted on error if keepCurrentOnError is true)
             _currentDataset = datasetPath;
@@ -527,12 +529,13 @@ const DataManager = (function() {
             // Load dataset structure 
             const _datasetStructure = await getDatasetStructure(datasetPath, signal);
             
-            if (signal && signal.aborted) {
+            if ((signal && signal.aborted) || superseded()) {
                 throw new DOMException("Dataset loading aborted", "AbortError");
             }
             
             // Reset cells and genes before loading new ones
             _datasetGeneration++;
+            mine.generation = _datasetGeneration;
             _cells = null;
             _genes = null;
             // From here the panels' drawings are of a dataset that is being left (a large draw refuses to draw them): the
@@ -550,17 +553,16 @@ const DataManager = (function() {
             // Load cells and genes; the subset and its cells are set together (no read sees the new subset with no cells)
             const nShown = next ? next.n : (_datasetStructure && _datasetStructure.n_obs);
             const shown = await loadCells(datasetPath, signal, nShown, _datasetStructure && _datasetStructure.n_obs, next);
+            if (superseded()) throw abortError('Dataset load superseded');
             _subset = next; _cells = shown;
             
             if (signal && signal.aborted) {
                 throw new DOMException("Dataset loading aborted", "AbortError");
             }
             
-            _genes = await loadGenes(datasetPath, signal);
-            
-            if (signal && signal.aborted) {
-                throw new DOMException("Dataset loading aborted", "AbortError");
-            }
+            const genes = await loadGenes(datasetPath, signal);
+            if (superseded() || (signal && signal.aborted)) throw abortError('Dataset load superseded');
+            _genes = genes;
             // before datasetChanged: its listeners may draw at once
             settleNames();
             
@@ -583,8 +585,7 @@ const DataManager = (function() {
             if (!error || error.name !== 'AbortError') {
                 console.error('Error setting dataset:', error);
                 
-                // Revert to the previous dataset if keepCurrentOnError is true
-                if (keepCurrentOnError && previousDataset) {
+                if (superseded()) { /* another dataset is current now: its state is not ours to revert or clear */ } else if (keepCurrentOnError && previousDataset) {
                     console.log('Reverting to previous dataset due to error');
                     _currentDataset = previousDataset;
                     _cells = previousCells;
@@ -647,7 +648,7 @@ const DataManager = (function() {
                 // A server that cannot say (an older one without the route)
                 // serves every cell, as before subsets existed.
                 console.warn('No cell subset information; showing every cell:', error);
-                _subsetReply = null;
+                if (_currentDataset === datasetPath) _subsetReply = null;
                 return null;
             }
             // A link or panel set whose subset this dataset cannot apply (a
