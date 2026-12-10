@@ -49,9 +49,34 @@ export function groupBoxesRequest({ plan, color, threshold, clip = null, boxes, 
  * @param {Object} boxes - `groupBoxesRequest`'s answer
  */
 export function boxesOverGroups(grouping, boxes) {
+    if (boxes.over === 'group_cells') return cellsOverGroups(grouping, boxes);
     const body = { shape: 'boxes', over: 'groups', partitionings: grouping.partitionings, small: grouping.small, subset: grouping.subset,
         features: boxes.features, rows: boxes.rows, boxes: boxes.boxes, statistic: boxes.statistic, scaling: boxes.scaling,
         bins: boxes.bins, extremes: boxes.extremes, whisker: boxes.whisker };
+    if (boxes.groups_off && boxes.groups_off.length) body.groups_off = boxes.groups_off;
+    if (grouping.sets) body.sets = grouping.sets;
+    return body;
+}
+
+/** The most single cells the plot asks for in all its swarms (design 3.4); the server's `box_points` limit has the same default. */
+export const SWARM_POINTS = 200000;
+
+/**
+ * The request's own fields of the boxes of single cells in each group (`over: "group_cells"`): the plan's features (one per gene on the Value
+ * layer, planBoxFeatures), the groups turned off, and the sample of cells: all the swarms of the request share a `budget` of `SWARM_POINTS`, the server
+ * giving each box its share once it knows the boxes (so the request is a function of the plan alone, and a resize asks nothing).
+ * @param {{plan: {features: Array<{key: string, wire: Object}>}, off?: string[][]}} input
+ * @returns {Object} the fields, with `over` and `key` (the request without the grouping)
+ */
+export function groupCellsRequest({ plan, off = [] }) {
+    const features = plan.features.map((f, i) => ({ id: `f${i}`, ...f.wire }));
+    return { over: 'group_cells', features, groups_off: off, bins: BINS, extremes: EXTREMES, whisker: WHISKER, points: { max: SWARM_POINTS, budget: SWARM_POINTS, seed: 0 },
+        key: stableStringify(['boxes', 'group_cells', plan.features.map((f) => f.key), off]) };
+}
+
+function cellsOverGroups(grouping, boxes) {
+    const body = { shape: 'boxes', over: 'group_cells', partitionings: grouping.partitionings, small: grouping.small, subset: grouping.subset,
+        features: boxes.features, bins: boxes.bins, extremes: boxes.extremes, whisker: boxes.whisker, points: boxes.points };
     if (boxes.groups_off && boxes.groups_off.length) body.groups_off = boxes.groups_off;
     if (grouping.sets) body.sets = grouping.sets;
     return body;

@@ -474,7 +474,7 @@ def compute(plan_: Plan, rows: Optional[np.ndarray] = None, *, should_stop: Opti
     nf, bins, k = len(work.features), request.bins, request.extremes
     point_pos = point_rows = point_values = None
     if request.points is not None:                 # the sample, once for every gene (group_boxes_points.py)
-        point_pos, point_rows = gp.sample(n_shown, request.points, "cells", rows)
+        point_pos, point_rows = gp.sample(n_shown, gp.per_box(request.points, nf), "cells", rows)
         point_values = np.full((nf, point_pos.size), np.nan, dtype=np.float32)
     blank = empty_box(bins, k)
     stats = np.tile(blank.stats, (nf, 1))

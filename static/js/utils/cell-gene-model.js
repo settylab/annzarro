@@ -74,11 +74,8 @@ export const MODE_INFO = Object.freeze([
 export const isDistributionMode = (mode) => MODE_INFO.some((m) => m.value === mode && m.distribution === true);
 
 /** What one box holds (design A.2): the stored `boxes`; absent is the first. `available` is false while the server shape is not there (A6). */
-export const BOX_ARRANGEMENTS = Object.freeze([
-    Object.freeze({ value: 'gene_groups', label: 'Gene, over groups' }),
-    Object.freeze({ value: 'gene_cells', label: 'Gene, over cells' }),
-    Object.freeze({ value: 'group_genes', label: 'Group, over genes' })
-]);
+export const BOX_ARRANGEMENTS = Object.freeze([['gene_groups', 'Gene, over groups'], ['group_genes', 'Group, over genes'], ['gene_cells', 'Gene, over cells'], ['group_cells', 'Group, over cells']]
+    .map(([value, label]) => Object.freeze({ value, label })));
 export const DEFAULT_BOXES = 'gene_groups';
 
 /** The label a mode gives a channel (Box and Violin call Color "Value"), or `fallback`. */

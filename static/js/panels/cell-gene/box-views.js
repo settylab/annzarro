@@ -7,7 +7,8 @@ import { VOCABULARY } from '../../utils/vocabulary.js';
 import { PLOT_PALETTES, GAP_COLOUR } from '../../utils/plot-theme.js';
 import { currentTheme } from '../../utils/theme.js';
 import { boxesOf } from '../../utils/box-summary.js';
-import { readBoxes, scaleBox } from '../../utils/box-cells.js';
+import { planBoxFeatures, boxesRecipe, readBoxes, readPoints, scaleBox } from '../../utils/box-cells.js';
+import { cellBoxItems } from './cell-boxes.js';
 import { narrowGroups } from '../../utils/drawn-groups.js';
 import { groupSources } from '../../utils/group-host.js';
 import { planeKey } from '../../utils/plane-zoom.js';
@@ -20,11 +21,24 @@ import { figureExtras, barSettings } from './options.js';
 const TYPE = 'cell-gene';
 
 /**
- * @param {{config: function(): Object, dom: function(): {plot: HTMLElement}, axisId: function(): string}} host - the panel's
- *   current configuration, its DOM and its cell axis's source id
+ * @param {{config: function(): Object, dom: function(): {plot: HTMLElement}, axisId: function(): string, plan: function(): Object}} host - the panel's
+ *   current configuration, its DOM, its cell axis's source id and the plan it draws
  */
 // export-unused-ok: the panel (panels/cell-gene.js) is its one caller
-export function createBoxViews({ config, dom, axisId }) {
+export function createBoxViews({ config, dom, axisId, plan: currentPlan }) {
+    let _boxPlan = null;
+    /** What a plot over cells asks the server for: the plan's sections, one feature per gene on the Value layer. Made once per plan. */
+    function boxPlan() {
+        const plan = currentPlan();
+        if (!_boxPlan || _boxPlan.of !== plan) {
+            const made = planBoxFeatures({ sections: plan.entries, layer: (config().color && config().color.layer) || 'X' });
+            // the same recipe object while the request is the same: the sources memoize by it, and an edit that asks nothing new is none
+            const recipe = _boxPlan && _boxPlan.plan.key === made.key ? _boxPlan.recipe : boxesRecipe(made);
+            _boxPlan = { of: plan, plan: made, recipe };
+        }
+        return _boxPlan;
+    }
+
     /**
      * The figure of boxes made outside the matrix (single cells, or the server's boxes over the groups) and the model Plot Options, clicks
      * and the CSV read.
@@ -59,6 +73,7 @@ export function createBoxViews({ config, dom, axisId }) {
     /** The figure of a plot over cells. */
     function cellsFigure(values, plan) {
         const records = readBoxes(values.reply, values.boxes);
+        const points = readPoints(values.reply, values.boxes);
         const indexOf = new Map(plan.features.map((f, i) => [f.key, i]));
         const scaling = config().scale || 'none';
         const shown = Number(values.reply.n_shown) || 0;
@@ -66,9 +81,20 @@ export function createBoxViews({ config, dom, axisId }) {
         const rows = [];
         for (const row of plan.rows) {
             if (row.kind === 'empty') continue;
-            const record = scaleBox(records[indexOf.get(row.key)], scaling);
+            const f = indexOf.get(row.key);
+            const record = scaleBox(records[f], scaling);
             const section = { index: row.section, title: row.title };
-            items.push({ label: row.label, section, row: rows.length, group: null, count: shown, record, unit: 'cells' });
+            // the sample of cells (design 3.2): this feature's value in each, under the same Scale as the record
+            let held;
+            let at;
+            if (points) {
+                const raw = points.values.subarray(f * points.total, (f + 1) * points.total);
+                const was = records[f];
+                held = scaling === 'none' || scaling === 'group' || !(record.n > 0) || !(was.n > 0) ? Float64Array.from(raw)
+                    : Float64Array.from(raw, (v) => (record.max === record.min ? 0 : record.min + (v - was.min) * ((record.max - record.min) / (was.max - was.min || 1))));
+                at = (k) => `cell ${points.rows[k]}`;
+            }
+            items.push({ label: row.label, section, row: rows.length, group: null, count: shown, record, unit: 'cells', values: held, drawn: held ? held.length : 0, pointName: at });
             rows.push({ kind: row.kind, label: row.label, section });
         }
         const layer = (config().color && config().color.layer) || 'X';
@@ -168,5 +194,36 @@ export function createBoxViews({ config, dom, axisId }) {
         return view;
     }
 
-    return { boxesFigure, cellsFigure, serverBoxesFigure, boxModelOf };
+    /**
+     * The figure of the boxes of single cells in each group (`over: 'group_cells'`), in either orientation (cell-boxes.js): the reply's records and
+     * sample under the grouping's own order, names and colours, read from the page's group sources, so a colour or a move in the grouping draws again.
+     * @returns {{figure: Object, model: Object, perSlot: number}}
+     */
+    function groupCellsFigure(values, plan) {
+        const { reply } = values;
+        const sources = groupSources().sources;
+        const ord = sources.orderOf(axisId(), reply);
+        const colours = sources.coloursOf(axisId(), reply).groups;
+        const rank = new Map((ord && ord.groups ? Array.from(ord.groups) : reply.groups.map((_, g) => g)).map((g, k) => [g, k]));
+        if (config().sortGroups === true) reply.groups.map((g, k) => k).sort((a, b) => reply.groups[b].n - reply.groups[a].n || a - b).forEach((g, k) => rank.set(g, k));
+        const arrangement = config().boxes === 'group_cells' ? 'group_cells' : 'gene_cells';
+        const made = cellBoxItems({ reply, records: readBoxes(reply, values.boxes), points: readPoints(reply, values.boxes), plan, arrangement,
+            scaling: config().scale || 'none', groups: { names: sources.namesOf(axisId(), reply), colours, rank }, palette: (config().box || {}).palette });
+        const layer = (config().color && config().color.layer) || 'X';
+        const scaled = VOCABULARY.cellGene.box.cellsScaled[config().scale || 'none'];
+        const extras = figureExtras(config());
+        const labels = extras.annotations.labels || {};
+        const legend = config().legend || {};
+        const show = made.legend.kind === 'genes' ? legend.genes !== false : legend.groups !== false;
+        const title = made.legend.kind === 'genes' ? 'Genes' : (config().cellAxis ? (config().cellAxis.label || config().cellAxis.key) : '');
+        const out = boxesFigure(made.items, made.rows, { arrangement, labels: arrangement === 'group_cells' ? labels.genes !== false : labels.groups !== false,
+            valueTitle: [`${VOCABULARY.cellGene.box.valueTitle} \u00b7 ${layer}`, ...(scaled ? [scaled] : [])].join(' \u00b7 '),
+            groupLegend: show && made.legend.entries.length ? { title, entries: made.legend.entries } : null });
+        out.perSlot = made.perSlot;
+        out.figure.perSlot = made.perSlot;
+        out.figure.slotKind = made.legend.kind;
+        return out;
+    }
+
+    return { boxPlan, boxesFigure, cellsFigure, serverBoxesFigure, groupCellsFigure, boxModelOf };
 }

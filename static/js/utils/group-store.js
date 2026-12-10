@@ -251,7 +251,8 @@ export function createGroupStore({ api, budget = GROUP_BUDGET, limiter = null, c
         const info = asked.parts;
         const reply = readReply(out.header);
         parts.put(info.tableKey, { values: { reply, counts: out.values.counts || null, measures: out.values.measure_moments || null,
-            boxes: out.header.shape === 'boxes' ? { box_stats: out.values.box_stats, box_hist: out.values.box_hist, box_extremes: out.values.box_extremes } : null },
+            boxes: out.header.shape === 'boxes' ? { box_stats: out.values.box_stats, box_hist: out.values.box_hist, box_extremes: out.values.box_extremes,
+                ...(out.values.point_rows ? { point_offsets: out.values.point_offsets, point_rows: out.values.point_rows, point_values: out.values.point_values } : {}) } : null },
             header: out.header });
         const statuses = new Map((out.header.features || []).map((s) => [s.id, s]));
         const moments = out.values.feature_moments || null;

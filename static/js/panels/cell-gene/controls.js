@@ -20,6 +20,8 @@ import { VOCABULARY } from '../../utils/vocabulary.js';
 import { normalizeGrouping } from '../../utils/cell-grouping.js';
 import { CELL_COUNT, STATISTIC_INFO, statisticChoices, statisticLayerChoices, statisticPairAfter } from '../../utils/group-statistics.js';
 import { MODE_INFO, BOX_ARRANGEMENTS, DEFAULT_BOXES, isDistributionMode, channelLabelOf, modeShowsChannel, scalingGrade } from '../../utils/cell-gene-model.js';
+import { cellsKind } from './box-config.js';
+import { SWARM_WORDS } from '../../utils/vocabulary-swarm.js';
 import { loopReason } from '../../utils/panel-references.js';
 import { createAggregationButton } from '../../ui/aggregation-button.js';
 import { menuOptions, SAME_AS_COLOR_TEXT } from '../../utils/definitions.js';
@@ -31,6 +33,7 @@ import { GROUP_AXIS, SAME_AS_COLOR, needsThreshold } from './sections.js';
 const CG = VOCABULARY.cellGene;
 
 /** "New grouping…" in the Groups key list. */
+const ALL_CELLS = '__all';
 const NEW_GROUPING = '__new_grouping__';
 const NUMERIC = /^(u?int|float)\d*$/;
 
@@ -238,8 +241,9 @@ export function createControls({ D, model, on, sections, addGenes }) {
     let typeShown = null;          // the type select's value while no key of it is chosen yet
 
     const axisType = el('select', { class: 'form-select form-select-sm cgene-axis-type', aria: { label: 'Groups: source type' },
-        on: { change: () => { typeShown = axisType.value; paintKeys(); } } });
-    options(D, axisType, [{ value: 'obs', label: 'obs' }, { value: GROUP_AXIS, label: VOCABULARY.aggregation.groupingEntry.entry }]);
+        on: { change: () => { if (axisType.value === ALL_CELLS) { on.cells(true); return; } typeShown = axisType.value; paintKeys(); } } });
+    const axisTypes = [{ value: 'obs', label: 'obs' }, { value: GROUP_AXIS, label: VOCABULARY.aggregation.groupingEntry.entry }];
+    options(D, axisType, axisTypes);
     const axisKey = el('select', { class: 'form-select form-select-sm cgene-axis-key', aria: { label: `Groups: column or ${VOCABULARY.word.grouping}` },
         on: { change: onKey } });
 
@@ -305,7 +309,10 @@ export function createControls({ D, model, on, sections, addGenes }) {
     function paintKeys() {
         const m = model();
         const type = typeShown || (m.axis ? m.axis.type : 'obs');
-        axisType.value = type;
+        // Gene, over cells may use no groups at all: the first choice of the type select (design 2.2)
+        const noGroups = m.mode !== undefined && isDistributionMode(m.mode) && m.boxes === 'gene_cells';
+        options(D, axisType, noGroups ? [{ value: ALL_CELLS, label: SWARM_WORDS.allCells }, ...axisTypes] : axisTypes);
+        axisType.value = cellsKind(m) === 'all' && !typeShown ? ALL_CELLS : type;
         const chosen = m.axis && m.axis.type === type ? m.axis.key : '';
         const list = [];
         if (!chosen) list.push({ value: '', label: 'Choose…' });
@@ -339,12 +346,13 @@ export function createControls({ D, model, on, sections, addGenes }) {
             arrangementField.title = CG.box.arrangement.title(word);
             arrangement.value = m.boxes || DEFAULT_BOXES;
             for (const o of arrangement.options) {
-                // over cells needs the server's `boxes` shape (slice A6): listed, and disabled until then
-                o.disabled = o.value === 'gene_cells' && (!m.boxesOverCells || m.mode === 'swarm');
-                o.title = o.disabled ? CG.box.arrangement.needsServer : '';
+                // over cells needs the server's `boxes` shape (slice A6); one group per cell needs Groups chosen first
+                o.disabled = (o.value === 'gene_cells' && !m.boxesOverCells) || (o.value === 'group_cells' && !m.axis);
+                o.title = o.value === 'group_cells' && !m.axis ? SWARM_WORDS.chooseGroups : o.disabled ? CG.box.arrangement.needsServer : '';
             }
         }
-        const over = distribution && (m.boxes || DEFAULT_BOXES) === 'gene_cells';
+        const kind = cellsKind(m);          // 'all' cells in one box per gene, 'groups' one per gene in each group, or null
+        const over = kind !== null;
         color.label.textContent = channelLabelOf(m.mode, 'color', 'Color');
         color.paint(m.color);
         size.paint(m.size);
@@ -353,8 +361,9 @@ export function createControls({ D, model, on, sections, addGenes }) {
         height.element.hidden = !m.height || !m.view3d;
         paintScale(m.color.stat, m.scale, over);
         // Gene, over cells: the groups and the group statistic are not used (kept, and back with another entry), said where they are
-        for (const control of [axisType, axisKey, color.button]) control.disabled = over;
-        groupsField.title = over ? CG.box.cells.groups : '';
+        axisKey.disabled = kind === 'all' && !typeShown;
+        color.button.disabled = over;
+        groupsField.title = kind === 'all' ? CG.box.cells.groups : '';
         color.element.title = over ? CG.box.cells.stat : m.serverBoxes ? CG.box.cells.serverValue : '';      // the two z-scores are disabled under a z-score mean Color, with the reason
         swap.setAttribute('aria-pressed', m.swap ? 'true' : 'false');
         swap.classList.toggle('active', !!m.swap);

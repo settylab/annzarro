@@ -752,7 +752,7 @@ the same cells), in a fixed random order that the `seed` determines, never sorte
 n_shown}` and three more blocks: `point_offsets` (uint32, `[groups + 1]`, here `[0, drawn]`), `point_rows` (uint32, the
 dataset row of each sampled cell) and `point_values` (float32, `[features, drawn]`: each feature's value in those cells,
 a z-scored gene's z-score, a sparse gene's unstored cell 0, NaN where a cell or a whole feature has no value). The
-records are over every cell, never the sample. `max` times the boxes above `limits.box_points`
+records are over every cell, never the sample. An optional `budget` is the most points the whole request may hold: each box then gets at most `budget` divided by the boxes. `max` (after the budget) times the boxes above `limits.box_points`
 ({ref}`resource limits <cost-box-points>`, 200,000) is refused with `400 box_points`; a request with no `points`
 gets the reply above, unchanged.
 

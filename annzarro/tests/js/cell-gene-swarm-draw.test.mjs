@@ -102,3 +102,18 @@ test('the stored keys: written only off the default, bad ones dropped with a pro
     assert.equal(problems.length, 4);
     assert.ok(problems.every((p) => p.startsWith('box.') && p.endsWith('the default used')));
 });
+
+test('boxes of a cluster sit side by side in one tick, a tick per cluster, a gap between sections', () => {
+    const make = (k, m, cluster, label, section) => ({ ...swarmItem(k, 6), label: `${label}${k}`, cluster, clusterLabel: label, dodge: { k, m }, section: { index: section, title: '' } });
+    const its = [make(0, 2, 'A', 'A', 0), make(1, 2, 'A', 'A', 0), make(0, 2, 'B', 'B', 1), make(1, 2, 'B', 'B', 1)];
+    for (const mode of ['box', 'violin', 'swarm']) {
+        const fig = boxFigure(model({ mode, items: its, gap: 1 }));
+        assert.deepEqual(fig.layout.xaxis.tickvals, [0, 2], `${mode}: a tick per cluster, a gap before the second section`);
+        assert.deepEqual(fig.layout.xaxis.ticktext, ['A', 'B']);
+    }
+    const bars = boxFigure(model({ mode: 'box', items: its, gap: 1 })).data.find((t) => t.name === 'boxes');
+    assert.deepEqual(bars.x, [-0.2, 0.2, 1.8, 2.2], 'two boxes share 80 % of a slot');
+    assert.deepEqual(bars.width, [0.35, 0.35, 0.35, 0.35]);
+    const plain = boxFigure(model({ mode: 'box', items: items(3, 6) })).data.find((t) => t.name === 'boxes');
+    assert.equal(plain.width, 0.7, 'boxes with no cluster keep one width');
+});

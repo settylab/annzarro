@@ -24,13 +24,13 @@
  */
 import { VOCABULARY } from '../../utils/vocabulary.js';
 import { cleanLabels3d } from '../../utils/scene-3d.js';
-import { cleanBox } from './box-config.js';
+import { cleanBox, cleanArrangement } from './box-config.js';
 import {
     rowRule, combineRows, SCALINGS, statisticColumn,
     noExpressingCells, pooledReference, scale, scalingGrade
 } from '../../utils/cell-gene-model.js';
 import { STATISTIC_IDS, canonicalStatistic, isOldStatisticId } from '../../utils/cell-grouping.js';
-import { MODE_INFO, BOX_ARRANGEMENTS, DEFAULT_BOXES, isDistributionMode } from '../../utils/cell-gene-model.js';
+import { MODE_INFO, isDistributionMode } from '../../utils/cell-gene-model.js';
 import { stableStringify } from '../../utils/url-history.js';
 import { cellGroupType } from '../../utils/cell-group-source.js';
 import { limit } from '../../utils/limits.js';
@@ -213,10 +213,7 @@ export function normalizeCellGene(raw) {
         delete config.scale;
     }
     // Box and Violin (A.6): `boxes` and `box` are kept while the mode is Dots or Heatmap, so a mode round trip loses nothing; absent is the default
-    if (!BOX_ARRANGEMENTS.some((a) => a.value === src.boxes) || src.boxes === DEFAULT_BOXES) {
-        if ('boxes' in src && src.boxes !== undefined && src.boxes !== DEFAULT_BOXES) problems.push(`boxes ${JSON.stringify(src.boxes)} is not known, ${DEFAULT_BOXES} used`);
-        delete config.boxes;
-    }
+    cleanArrangement(src, config, problems);
     if ('box' in src) {
         const box = cleanBox(src.box, problems);
         if (box) config.box = box; else delete config.box;

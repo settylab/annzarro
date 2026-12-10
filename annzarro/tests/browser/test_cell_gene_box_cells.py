@@ -94,10 +94,9 @@ def test_scale_draws_the_scaled_numbers(page, served):
 
 def test_groups_and_the_statistic_are_disabled_with_their_titles_and_come_back(page, served):
     _open_cells(page, served)
-    groups = page.locator(f"{TP} .cgene-axis-type, {TP} .cgene-axis-key")
-    assert groups.count() > 0
-    for i in range(groups.count()):
-        assert groups.nth(i).is_disabled(), i
+    # Gene, over cells with no split (a 0.9.0 link): the Groups select reads "All cells (no groups)" and its key is not used
+    assert page.locator(f"{TP} .cgene-axis-key").first.is_disabled()
+    assert page.eval_on_selector(f"{TP} .cgene-axis-type", "(e) => e.options[e.selectedIndex].textContent") == "All cells (no groups)"
     assert page.locator(f"{TP} .cgene-field--groups").get_attribute("title") == "Not used: each box holds single cells."
     stat = page.locator(f"{TP} .cgene-color.cgene-agg")
     assert stat.is_disabled()
