@@ -5,6 +5,7 @@
  * The routes exist on the desktop app's own server only, and every use here is behind `desktop`. Two places use it: the notice of a
  * file that would not open (main.js) and the Save dialog's lock line (save-in-dataset.js). Nothing here runs on its own.
  */
+import { isDesktop } from './utils/host-words.js';
 import { csrfFetch } from './utils/csrf.js';
 import { readJson } from './utils/load-scope.js';
 import { storeName } from './utils/view-store.js';
@@ -13,9 +14,6 @@ import { staleNoticeText, flagOffer, confirmLines, clearedNotice, restoredNotice
 
 const BASE = '/api/v1/dataset/write-flag';
 const url = (route, path) => `${appUrl(BASE + route)}?dataset_path=${encodeURIComponent(path)}`;
-
-/** Whether this page is the desktop app's. */
-export const isDesktop = () => document.documentElement.hasAttribute('data-desktop');
 
 /**
  * @param {{notify: function, reopen: function(string): Promise<*>, changed?: function(string)}} env

@@ -1,0 +1,43 @@
+{
+  "_comment": "Words that differ between the web and the desktop app (design-091-desktop-words.md). Read by static/js/utils/host-words.js and by annzarro/server/host_words.py; the web column is the wording as it always was, the desktop column never says server, host, upload or remote about the app itself.",
+  "web": {
+    "here": "this server",
+    "onHere": "on this server",
+    "Here": "On this server",
+    "actor": "the server",
+    "Actor": "The server",
+    "actorPoss": "the server's",
+    "ActorPoss": "The server's",
+    "offSuffix": " on this server",
+    "dataFolder": "the data directory this server shares",
+    "unreachable": "The server could not be reached.",
+    "checkLog": "Check the server log.",
+    "pickFile": "upload",
+    "PickFile": "Upload",
+    "uploadFile": "Upload file",
+    "neverLeaves": "Files are read in this browser and never uploaded to the server.",
+    "remoteHint": ", or a remote store URL",
+    "browserOnly": "In this browser only",
+    "sendsTo": "sent to the server"
+  },
+  "desktop": {
+    "here": "this computer",
+    "onHere": "on this computer",
+    "Here": "On this computer",
+    "actor": "AnnZarro",
+    "Actor": "AnnZarro",
+    "actorPoss": "AnnZarro's",
+    "ActorPoss": "AnnZarro's",
+    "offSuffix": " in AnnZarro's settings",
+    "dataFolder": "AnnZarro's data folder",
+    "unreachable": "AnnZarro stopped responding. Restart the app if this stays.",
+    "checkLog": "Check the app log (Help > Show log).",
+    "pickFile": "open",
+    "PickFile": "Open",
+    "uploadFile": "Open file...",
+    "neverLeaves": "Files are read on this computer and are not sent anywhere.",
+    "remoteHint": "",
+    "browserOnly": "In this app only",
+    "sendsTo": "kept on this computer"
+  }
+}

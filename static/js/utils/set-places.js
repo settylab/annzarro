@@ -11,18 +11,20 @@
  * (login) and `restricted`, and `site.storage.persistent_convenience` (persistent).
  */
 
+import { wordsFor } from './host-words.js';
+
 /**
  * @param {{desktop?: boolean, login?: boolean, restricted?: boolean, persistent?: boolean, datasetLabel?: string}} [facts]
  * @returns {Object} the texts; see the keys below
  */
 // export-unused-ok: consumed by the Load and Save dialogs and the cards (P2 to P4)
 export function placeTexts({ desktop = false, login = false, restricted = false, persistent = true, datasetLabel = '' } = {}) {
-    const here = desktop ? 'this computer' : 'this server';
+    const here = wordsFor(desktop).here;
     const who = desktop ? 'only you'
         : login ? (restricted ? 'all users of this site who can open its dataset' : 'all users of this site')
             : 'anyone who can open this site';
     const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
-    const serverHeading = desktop ? 'On this computer' : 'On this server';
+    const serverHeading = wordsFor(desktop).Here;
     return {
         desktop, login, restricted, persistent, datasetLabel,
         /** "this server" / "this computer" */
