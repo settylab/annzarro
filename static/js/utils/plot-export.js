@@ -29,7 +29,8 @@ import { exportWithCoverage, settleGesturePreview } from './panel-surface.js';
 import { releasePlot } from './release-plot.js';
 import { syncSceneCamera } from './scene-camera.js';
 import { unclipLegend, legendIsClipped } from './legend-export.js';
-import { syncLegendColumns, shiftLegendTitles } from './legend-options.js';
+import { shiftLegendTitles } from './legend-options.js';
+import { settleExportFigure } from './export-figure.js';
 import { opaquePaper, transparentLayout, stripBackgroundRects, hasScene, TRANSPARENT_3D } from './export-background.js';
 import { currentTheme } from './theme.js';
 import { PLOT_PALETTES } from './plot-theme.js';
@@ -98,12 +99,11 @@ export async function fullImage(gd, { format = 'png', width = 1200, height = 800
     const clear = transparentApplies(gd, format, transparent);
     await fontsReady();      // the plot is drawn and measured with the font the image will hold
     const P = _plotly();
-    const S = P.Snapshot;
     const clone = document.createElement('div');
     clone.style.position = 'absolute';
     clone.style.left = '-5000px';
     document.body.appendChild(clone);
-    let svg, w, h;
+    let made;
     try {
         // a 3D plot: the camera on screen, which Plotly may not have recorded
         // in gd.layout yet (scene-camera.js)
@@ -113,36 +113,59 @@ export async function fullImage(gd, { format = 'png', width = 1200, height = 800
         const layout = { ...(clear ? transparentLayout(copyLayout(gd.layout)) : opaquePaper(copyLayout(gd.layout), themeBackground())), width, height };
         const config = { ...(gd._context || {}), _exportedPlot: true, staticPlot: true, setBackground: false };
         await P.newPlot(clone, data, layout, config);
-        // the scale bar is a share of the plot area: its length is worked out again for the export's own x range
-        if (typeof gd.__azExportScaleBar === 'function') {
-            try { await gd.__azExportScaleBar(clone); } catch (err) { console.warn('Export scale bar not updated:', err && err.message); }
-        }
-        // a legend in columns: placed for the export's own width (legend-options.js)
-        await syncLegendColumns(clone);
-        // automatic point size and opacity for the export's own plot area
-        // (the panel's hook, plot-make.js), so it is as dense as on screen
-        if (typeof gd.__azExportMarkers === 'function') {
-            try { await gd.__azExportMarkers(clone); } catch (err) { console.warn('Export point size/opacity not updated:', err && err.message); }
-        }
-        await S.getRedrawFunc(clone)();
-        await new Promise(resolve => setTimeout(resolve, S.getDelay(clone._fullLayout)));
-        shiftLegendTitles(clone);
-        w = clone._fullLayout.width;
-        h = clone._fullLayout.height;
-        svg = S.toSVG(clone, format, scale);
-        // a legend taller than the plot is whole in the image, which grows to hold it
-        const grown = wholeLegend(svg, clone._fullLayout);
-        if (grown) { svg = grown.svg; h += grown.extra; }
-        svg = stableSvgIds(svg, uidTokens(clone));
+        await settleExportFigure(clone, gd);       // the fixed order of utils/export-figure.js: legends, bounds, scale bar, point style
+        made = await finishFigure(clone, { format, scale });
     } finally {
         // before the image is encoded: the off-screen plot's points and GPU
         // buffers are not needed for it
         releasePlot(clone);
         clone.remove();
     }
-    svg = await embedFonts(svg);
+    return encodeImage(made, { format, scale, clear });
+}
+
+/**
+ * The tail of an export on a graph that is drawn and settled (settleExportFigure), the same code for the copy of a FULL export and for a
+ * staged graph: redraw, Plotly's delay, the legend title, then its SVG (the whole legend, stable ids).
+ * Plotly's toSVG changes the graph it is given (it moves the top layer and removes the drag layer), so it is the graph's last use.
+ * @param {HTMLElement} graph
+ * @param {{format: string, scale: number}} opts
+ * @returns {Promise<{svg: string, width: number, height: number}>}
+ */
+export async function finishFigure(graph, { format = 'png', scale = 1 } = {}) {
+    const S = _plotly().Snapshot;
+    await S.getRedrawFunc(graph)();
+    await new Promise(resolve => setTimeout(resolve, S.getDelay(graph._fullLayout)));
+    shiftLegendTitles(graph);
+    let svg = S.toSVG(graph, format, scale);
+    let height = graph._fullLayout.height;
+    // a legend taller than the plot is whole in the image, which grows to hold it
+    const grown = wholeLegend(svg, graph._fullLayout);
+    if (grown) { svg = grown.svg; height += grown.extra; }
+    return { svg: stableSvgIds(svg, uidTokens(graph)), width: graph._fullLayout.width, height };
+}
+
+/**
+ * The file of a figure `finishFigure` made: SVG text (fonts embedded, the background rectangles taken out when transparent) or the
+ * data URL of the bitmap.
+ * @param {{svg: string, width: number, height: number}} made
+ * @param {{format: string, scale: number, clear: boolean}} opts - `clear`: a transparent background
+ * @returns {Promise<string>}
+ */
+export async function encodeImage(made, { format = 'png', scale = 1, clear = false } = {}) {
+    const svg = await embedFonts(made.svg);
     if (format === 'svg') return clear ? stripBackgroundRects(svg) : svg;
-    return S.svgToImg({ format, width: w, height: h, scale, canvas: document.createElement('canvas'), svg, promise: true });
+    return _plotly().Snapshot.svgToImg({ format, width: made.width, height: made.height, scale, canvas: document.createElement('canvas'), svg, promise: true });
+}
+
+/**
+ * Both halves in one, for a graph the caller drew and settled (the headless export's staged graph): the image of `graph`.
+ * @param {HTMLElement} graph
+ * @param {{format: string, scale: number, clear: boolean}} opts
+ * @returns {Promise<string>}
+ */
+export async function finishImage(graph, opts = {}) { // export-unused-ok: the headless export's staged graph (app/headless.js, the next commit of s18)
+    return encodeImage(await finishFigure(graph, opts), opts);
 }
 
 /** SVG text with the whole legend and the extra height that took, or null when the legend was not clipped. */

@@ -288,6 +288,11 @@ test('over the limit only ticked applies: the recipe a request is made from carr
     assert.deepEqual(sent.partitionings[0].levels, ids('T', 'NK'), 'levels = the ticked set');
     for (const key of ['ticked', 'unticked', 'fixed']) assert.equal(sent.partitionings[0][key], undefined, `${key} does not go to the server`);
     assert.deepEqual(stored.partitionings[0].unticked, ids('B'), 'the stored recipe still has all three (crossing the limit writes nothing)');
+    assert.equal(sent.partitionings[0].rest, 'exclude', 'no rest group: N ticked levels plus an other group would be N + 1 groups, over a cap of N');
+    const full = recipeOf({ partitionings: [{ ...base, ticked: Array.from({ length: 2000 }, (_, i) => c(`x${i}`)) }] });
+    const body = serverRequest(computeRecipe(full, OVER), {}, { codes: false }).partitionings[0];
+    assert.equal(body.levels.length, 2000);
+    assert.equal(body.rest, 'exclude', 'a request for a kept list at the cap leaves the rest out, so it cannot exceed the cap');
     assert.equal(computeRecipe(stored, UNDER), stored, 'under the limit it is the same object: the stored mode applies again (I4)');
 });
 
@@ -319,4 +324,36 @@ test('a tick over the limit is an ordinary tick into ticked: it never writes fix
     assert.deepEqual(state.ticked, ids('A', 'B'), 'the cap is two');
     state = change(state, present, { off: present }, lim);
     assert.deepEqual([state.ticked, state.unticked], [[], []], 'Tick none writes nothing to unticked, so it never writes thousands of ids');
+});
+
+// ------------------------------------------------------------------------------------------- I4: over to under, said once
+
+const { createOverKnowledge } = await import('../../../static/js/utils/factor-limit.js');
+const { describeStatus } = await import('../../../static/js/panels/cell-grouping/status.js');
+
+test('a factor that was over in the last dataset and is not now is said once the grouping is ready, for as long as the recipe stands', () => {
+    const r = recipeOf({ partitionings: [{ ...base }] });
+    const lim = createOverKnowledge();
+    lim.learn({ reason: 'too_many_levels', partitioning: 0, count: 5000, limit: 2000 }, r);
+    assert.deepEqual(lim.underAgain(r, true), [], 'still over: nothing to say');
+    lim.clear();
+    assert.deepEqual(lim.underAgain(r, false), [], 'not before the grouping is ready');
+    assert.deepEqual(lim.underAgain(r, true), [{ index: 0, fixed: false }]);
+    assert.deepEqual(lim.underAgain(r, true), [{ index: 0, fixed: false }], 'the same line while the recipe is the same');
+    assert.deepEqual(lim.underAgain(recipeOf({ partitionings: [{ ...base }] }), true), [], 'an edit ends it');
+    const text = describeStatus({ recipe: r, snap: { state: 'ready', values: { reply: { n_shown: 5, n_grouped: 5, groups: [{ key: [], n: 5 }] } } },
+        cells: 5, nameOf: () => 'cell_type', missing: [], under: [{ index: 0, fixed: false }] }).text;
+    assert.equal(text, 'cell_type is under the limit again: new levels start ticked. 1 group · 5 of 5 cells in a group');
+});
+
+test('a factor the next dataset is over again is not said to be under, and a fixed list says "unticked"', () => {
+    const r = recipeOf({ partitionings: [{ ...base, fixed: true, ticked: ids('B') }] });
+    const lim = createOverKnowledge();
+    const refusal = { reason: 'too_many_levels', partitioning: 0, count: 5000, limit: 2000 };
+    lim.learn(refusal, r);
+    lim.clear();
+    lim.learn(refusal, r);
+    assert.deepEqual(lim.underAgain(r, true), []);
+    lim.clear();
+    assert.deepEqual(lim.underAgain(r, true), [{ index: 0, fixed: true }]);
 });

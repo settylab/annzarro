@@ -613,7 +613,7 @@ const countPlot = Object.freeze({
         densityRange: 'Density range', points: 'Cell points', pointSize: 'Point size (px)', pointOpacity: 'Point opacity', pointFade: 'Density as opacity',
         palette: 'Level palette', reset: 'Reset',
         problem: 'Enter a number, or leave it empty for automatic.',
-        centerNote: 'Center has no effect while both Min and Max are set.'
+        centerNote: 'Center has no effect while both Min and Max are set.', printHint: Object.freeze({ lead: 'Numbers in the cells:', link: 'Labels', tail: ', in the plot\'s controls.' })
     }),
     /** The inputs a mode does not read, still stored (CNT-6, UX 4.2). */
     kept: (items) => `Kept for other modes: ${items.join(' · ')}`,

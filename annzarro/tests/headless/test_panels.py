@@ -192,3 +192,26 @@ def test_no_clobber_refuses_before_anything_is_drawn_and_lists_the_files(tmp_pat
 def test_the_default_output_is_the_current_directory(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     assert P.plan_outputs([panel("cell-plot-1")], ["png"])[0][2].as_posix() == "cell-plot-1.png"
+
+
+def test_a_plot_lists_the_panels_of_the_set_it_reads_and_a_table_lists_nothing():
+    doc = layout_doc(["cell-table-1", "cell-plot-1", "cell-plot-2", "cell-gene-1"], closed=["cell-table-2", "gene-signature-S1"])
+    configs = doc["view"]["layout"]["panelConfigs"]
+    configs["cell-plot-1"].update(tableFilter="cell-table-1", title="Filtered")
+    configs["cell-plot-2"].update(tableFilter="cell-table-2",
+                                  color={"type": "cell-group", "key": "nothing-here", "history": {"x": {"key": "cell-table-1"}}})
+    configs["cell-gene-1"].update(sections=[{"source": "gene-signature-S1", "rows": "genes"}], tableFilter="cell-gene-1")
+    uses = {p.id: p.uses for p in P.list_panels(doc)}
+    assert uses["cell-plot-1"] == ("cell-table-1",)
+    assert uses["cell-plot-2"] == ("cell-table-2",), "a remembered earlier source (history) is no use"
+    assert uses["cell-gene-1"] == ("gene-signature-S1",), "a panel does not use itself"
+    assert uses["cell-table-1"] == () and uses["cell-table-2"] == ()
+    assert [p.as_dict()["uses"] for p in P.list_panels(doc)][1] == ["cell-table-1"]
+    assert "uses cell-table-1" in P.panels_sentence(P.list_panels(doc))
+
+
+def test_uses_are_read_from_a_set_saved_before_v040_too():
+    old = {"name": "Old", "panelConfigs": {
+        "cell-table-1": {"id": "cell-table-1", "type": "cell-table", "config": {"id": "cell-table-1"}},
+        "cell-plot-1": {"id": "cell-plot-1", "type": "cell-plot", "title": "P", "config": {"id": "cell-plot-1", "tableFilter": "cell-table-1"}}}}
+    assert {p.id: p.uses for p in P.list_panels(old)} == {"cell-plot-1": ("cell-table-1",), "cell-table-1": ()}

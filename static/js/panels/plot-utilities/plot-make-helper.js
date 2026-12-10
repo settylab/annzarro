@@ -11,10 +11,9 @@ import { categoricalColours } from '../../utils/categorical-colours.js';
 import { proxyMarkerSize } from '../../utils/legend-options.js';
 import { isProviderType, settingTitle } from '../../utils/source-registry.js';
 import { axisOrder } from './grouping-look.js';
-import { axisKind, fitKeys, fitExtents, sceneExtents, drawnSceneExtents, sceneFlatKeys, sceneAspectKeys, sceneAnchors, applySceneFlat, pendingBounds, loneRangeKeys } from './axis-fit.js';
+import { axisKind, fitKeys, fitExtents, sceneExtents, drawnSceneExtents, sceneFlatKeys, sceneAspectKeys, sceneAnchors, applySceneFlat, pendingBounds, loneRangeKeys, exportBounds } from './axis-fit.js';
 export { axisKind };
 import { grouped, frequencyRanks, groupOf, groupLegendName, colourGroupKey } from '../../utils/categories.js';
-
 import { takeAt, isList } from '../../utils/take-at.js';
 /**
  * Generates a Plotly layout configuration based on the provided settings.
@@ -811,6 +810,7 @@ export function attachViewportTracking(plotContainer, settings) {
   plotContainer.__azSettings = settings;
   // an image export at another size draws the plot again: its x range is not the one on screen, so the scale bar's length is worked out again for it (utils/plot-export.js)
   plotContainer.__azExportScaleBar = (copy) => refreshScaleBar(copy, settings);
+  plotContainer.__azExportBounds = (copy) => exportBounds(copy, plotContainer, drawKeys);
   // a 3D turn released outside the plot is recorded too (scene-camera.js)
   recordCameraOnRelease();
   forgetInitialRanges(plotContainer);

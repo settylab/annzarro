@@ -39,9 +39,11 @@ class PanelInfo:
     title: str
     open: bool
     exportable: bool
+    uses: Tuple[str, ...] = ()
 
     def as_dict(self) -> Dict[str, Any]:
-        return {"id": self.id, "type": self.type, "title": self.title, "open": self.open, "exportable": self.exportable}
+        return {"id": self.id, "type": self.type, "title": self.title, "open": self.open, "exportable": self.exportable,
+                "uses": list(self.uses)}
 
 
 def panel_type(tile_id: str) -> str:
@@ -68,6 +70,36 @@ def _text(value: Any) -> str:
     return value.strip() if isinstance(value, str) else ""
 
 
+#: Keys whose values name the panel itself or only label it; a remembered earlier source is not a use either.
+_NOT_REFERENCES = ("id", "title", "history")
+
+
+def _names_in(value: Any, ids: set, found: List[str]) -> None:
+    """Strings in a configuration that are the id of a panel of the set, in the order they are met, without recursion."""
+    stack = [value]
+    while stack:
+        node = stack.pop()
+        if isinstance(node, dict):
+            stack.extend(v for k, v in reversed(list(node.items())) if k not in _NOT_REFERENCES)
+        elif isinstance(node, list):
+            stack.extend(reversed(node))
+        elif isinstance(node, str) and node in ids and node not in found:
+            found.append(node)
+
+
+def _uses(configs: Dict[str, Any], all_ids: Sequence[str], plot_ids: Sequence[str]) -> Dict[str, Tuple[str, ...]]:
+    """What each plot reads from other panels of the set (a table's filter, a grouping or signature it names), from the
+    saved configurations alone. A string equal to another panel's id counts: it is how every reference is saved. The page
+    reports the same from its own reference graph (``--json``); a test holds the two equal on the test sets."""
+    ids = set(all_ids)
+    out: Dict[str, Tuple[str, ...]] = {}
+    for pid in plot_ids:
+        found: List[str] = []
+        _names_in(configs.get(pid), ids - {pid}, found)
+        out[pid] = tuple(found)
+    return out
+
+
 def list_panels(document: Dict[str, Any]) -> List[PanelInfo]:
     """The panels of a panel set document: open ones in layout order, then closed ones.
 
@@ -81,13 +113,19 @@ def list_panels(document: Dict[str, Any]) -> List[PanelInfo]:
         configs = layout.get("panelConfigs") if isinstance(layout.get("panelConfigs"), dict) else {}
         opened = _tile_ids(layout.get("hierarchy"))
         ordered = list(dict.fromkeys(opened + [i for i in configs if isinstance(i, str)]))
+        used = _uses(configs, ordered, [t for t in ordered if panel_type(t) in EXPORTABLE_TYPES])
         for tile in ordered:
             config = configs.get(tile) if isinstance(configs.get(tile), dict) else {}
             kind = panel_type(tile)
-            panels.append(PanelInfo(tile, kind, _text(config.get("title")), tile in opened, kind in EXPORTABLE_TYPES))
+            panels.append(PanelInfo(tile, kind, _text(config.get("title")), tile in opened, kind in EXPORTABLE_TYPES,
+                                    used.get(tile, ())))
         return panels
     legacy = document.get("panelConfigs") if isinstance(document, dict) else None
     if isinstance(legacy, dict):
+        inner = {t: (e.get("config") if isinstance(e, dict) and isinstance(e.get("config"), dict) else {})
+                 for t, e in legacy.items() if isinstance(t, str)}
+        used = _uses(inner, list(inner), [t for t, e in legacy.items() if isinstance(e, dict)
+                                          and (_text(e.get("type")) or panel_type(t)) in EXPORTABLE_TYPES])
         for tile, entry in legacy.items():
             if not isinstance(entry, dict) or entry.get("isSelectionTile") or not isinstance(tile, str):
                 continue
@@ -95,7 +133,7 @@ def list_panels(document: Dict[str, Any]) -> List[PanelInfo]:
             config = entry.get("config") if isinstance(entry.get("config"), dict) else {}
             title = _text(entry.get("title")) or _text(config.get("title"))
             panels.append(PanelInfo(tile, kind, "" if title == tile else title,
-                                    config.get("active") is not False, kind in EXPORTABLE_TYPES))
+                                    config.get("active") is not False, kind in EXPORTABLE_TYPES, used.get(tile, ())))
     return sorted(panels, key=lambda p: not p.open)         # stable: open first, saved order within each
 
 
@@ -106,6 +144,8 @@ def panels_sentence(panels: Sequence[PanelInfo]) -> str:
     lines = []
     for p in panels:
         label = f'  {p.id:<16} {p.type:<11} {"open" if p.open else "closed":<7}' + (f' "{p.title}"' if p.title else "")
+        if p.uses:
+            label += "  uses " + ", ".join(p.uses)
         if not p.exportable:
             label += "  (no image export)"
         lines.append(label.rstrip())

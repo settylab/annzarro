@@ -26,7 +26,8 @@ export function computeRecipe(recipe, known) {
         const lim = factorLimit(p, known);
         if (!lim.over) return p;
         changed = true;
-        const kept = { ...p, levels: effectiveOf(p, lim).levels };
+        // `rest: 'exclude'`: a kept list of N levels plus the rest group is N + 1 groups, over a cap of N (the server would refuse it); the unticked levels of an over-limit column are left out
+        const kept = { ...p, levels: effectiveOf(p, lim).levels, rest: 'exclude' };
         for (const key of ['ticked', 'unticked', 'fixed']) delete kept[key];
         return kept;
     });
@@ -52,7 +53,7 @@ export function needsLevels(recipe, known) {
 
 /** The gate of a grouping that waits for levels: a refusal the status and the notices read as "needs levels", never as a failure. */
 export function needsGate(need) {
-    return { state: 'refused', reason: 'too_many_levels', partitioning: need.index, count: need.count, limit: need.cap, ticked: need.ticked, tooMany: need.tooMany, message: 'needs levels' };
+    return { state: 'refused', reason: 'too_many_levels', partitioning: need.index, name: need.name, count: need.count, limit: need.cap, ticked: need.ticked, tooMany: need.tooMany, message: 'needs levels' };
 }
 
 /**
@@ -61,15 +62,33 @@ export function needsGate(need) {
  */
 export function createOverKnowledge() {
     const told = new Map();
+    let was = new Set();          // the columns that were over in the dataset before this one (clear)
+    let said = null;              // the under-again line of the recipe it was first shown for: {recipe, items}
     let memo = null;
     const known = (p) => told.get(p.source.key) || null;
     return {
         known,
-        clear: () => told.clear(),
+        clear() { was = new Set([...was, ...told.keys()]); told.clear(); },
+        /**
+         * I4, over to under: the factors that were over and are not now, said once the grouping is ready, for as long as the recipe is the one it was said for.
+         * @returns {{index: number, fixed: boolean}[]}
+         */
+        underAgain(recipe, ready) {
+            if (said && said.recipe !== recipe) said = null;
+            if (!said && ready && was.size) {
+                const items = [];
+                recipe.partitionings.forEach((p, index) => { if (isColumn(p) && was.has(p.source.key) && !told.has(p.source.key)) items.push({ index, fixed: levelState(p).fixed }); });
+                was = new Set();
+                said = items.length ? { recipe, items } : null;
+            }
+            return said ? said.items : [];
+        },
         learn(refused, recipe) {
             const p = refused && refused.reason === 'too_many_levels' && Number.isInteger(refused.partitioning) ? recipe.partitionings[refused.partitioning] : null;
             if (!p || told.has(p.source.key)) return false;
             told.set(p.source.key, { count: refused.count, cap: refused.limit });
+            was.delete(p.source.key);
+            said = null;
             return true;
         },
         /** `computeRecipe` of `recipe`, the same object while neither the recipe nor what is known changes. */

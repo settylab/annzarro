@@ -1,0 +1,82 @@
+/**
+ * The plan of a staged headless export: which plots a set has, and the set with those plots closed.
+ *
+ * A headless export draws one plot at a time. So the set is applied with every plot (Cell Plot, Gene Plot, Cell-Gene Plot, Cell
+ * Count Plot) on the closed list, where the app already keeps a panel by its id and its saved settings, and each plot is opened,
+ * drawn, exported and closed in turn (app/headless.js `stage`, `unstage`). Every other panel keeps the state the set saved: a
+ * table, a Gene Signature, a Cell Grouping or a Gene Set Analysis that was open is opened by the load itself and stays open, one
+ * saved closed is registered closed, as a normal load does. Nothing is pressed.
+ *
+ * Pure: no page, no DOM. `uses` is read from the saved configurations alone (utils/panel-references.js `referencesWithin`).
+ */
+
+import { collectTileIds, panelTypeFromTileId } from './deeplink.js';
+import { referencesWithin } from './panel-references.js';
+
+/** The panels that draw a Plotly graph and have an image export. */
+export const PLOT_TYPES = Object.freeze(['cell-plot', 'gene-plot', 'cell-gene', 'cell-count']); // export-unused-ok: the Node test pins the four plot types
+
+/**
+ * `hierarchy` without the tiles in `drop`: an emptied split goes, a split left with one child is that child, the sizes of the
+ * rest are scaled to fill the split again.
+ * @param {Array<Object>} nodes
+ * @param {Set<string>} drop - tile ids
+ * @returns {Array<Object>} a new forest; the input is not changed
+ */
+export function pruneHierarchy(nodes, drop) { // export-unused-ok: the Node test pins the layout the closed plots leave behind
+    const walk = (node) => {
+        if (!node || typeof node !== 'object') return null;
+        if (node.type === 'tile') return drop.has(node.id) ? null : node;
+        if (node.type !== 'split' || !Array.isArray(node.children)) return node;
+        const kept = [];
+        node.children.forEach((child, i) => {
+            const out = walk(child);
+            if (out) kept.push({ child: out, pane: Array.isArray(node.panes) ? node.panes[i] : null });
+        });
+        if (!kept.length) return null;
+        if (kept.length === 1) return kept[0].child;
+        const total = kept.reduce((sum, k) => sum + (k.pane && Number.isFinite(k.pane.percentage) ? k.pane.percentage : 0), 0);
+        const panes = kept.map((k) => (k.pane && total > 0 && Number.isFinite(k.pane.percentage)
+            ? { ...k.pane, percentage: Math.round((k.pane.percentage / total) * 1000) / 10 } : (k.pane || { percentage: 100 / kept.length })));
+        return { ...node, panes, children: kept.map((k) => k.child) };
+    };
+    return (Array.isArray(nodes) ? nodes : []).map(walk).filter(Boolean);
+}
+
+/**
+ * @param {{datasetPath: string|null, view: Object, closedPanels: Array, legacy: boolean}} plan - from panelSetToView
+ * @param {{plotTypes?: string[]}} [options]
+ * @returns {{plan: Object, plots: Array<{id: string, type: string, open: boolean, uses: string[]}>}}
+ *   `plan` is the set with its open plots moved to the closed list (the input is not changed); `plots` lists the plots
+ *   in layout order, open ones first and then the closed ones in the order the set lists them; `uses` names the panels
+ *   of the set (tables, groupings, signatures) that a plot reads.
+ */
+export function stagePlan(plan, { plotTypes = PLOT_TYPES } = {}) {
+    const view = (plan && plan.view) || {};
+    const layout = view.layout && typeof view.layout === 'object' ? view.layout : null;
+    const configs = layout && layout.panelConfigs && typeof layout.panelConfigs === 'object' ? layout.panelConfigs : {};
+    const openIds = layout ? collectTileIds(layout.hierarchy) : [];
+    const open = new Set(openIds);
+
+    /** every panel of the set: the layout's, then the closed ones a legacy set lists apart */
+    const panels = new Map();
+    const add = (id, type, config) => { if (id && !panels.has(id)) panels.set(id, { id, type: type || panelTypeFromTileId(id), config: config || {} }); };
+    openIds.forEach((id) => add(id, null, configs[id]));
+    Object.entries(configs).forEach(([id, config]) => add(id, null, config));
+    ((plan && plan.closedPanels) || []).forEach((p) => add(p.id, p.type, p.config));
+
+    const isPlot = (p) => plotTypes.includes(p.type);
+    const plotsOpen = openIds.filter((id) => panels.has(id) && isPlot(panels.get(id)));
+    const plotsClosed = [...panels.values()].filter((p) => isPlot(p) && !open.has(p.id)).map((p) => p.id);
+    const { uses } = referencesWithin([...panels.values()]);
+
+    const plots = [...plotsOpen.map((id) => [id, true]), ...plotsClosed.map((id) => [id, false])].map(([id, isOpen]) => ({
+        id, type: panels.get(id).type, open: isOpen, uses: uses.get(id) || []
+    }));
+
+    const dropped = new Set(plotsOpen);
+    if (!layout || !dropped.size) return { plan, plots };
+    const staged = { ...plan, view: { ...view, layout: { ...layout, hierarchy: pruneHierarchy(layout.hierarchy, dropped),
+        panelConfigs: { ...configs } } } };
+    return { plan: staged, plots };
+}

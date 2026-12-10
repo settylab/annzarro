@@ -8,6 +8,9 @@ with the release after it. Older releases are listed on
 
 ## Unreleased
 
+### Changed
+- **Count Plot: Values says where the numbers in the cells are.** In a heatmap or 2D histogram, **Values ▾** has a help line, "Numbers in the cells: Labels, in the plot's controls.", and **Labels** in it closes the pop-over and moves focus to the Labels control, which is where cell numbers (Count, Fraction, Percent, Statistic) have always been chosen. Nothing is stored.
+
 ### Added
 - **Count Plot: new levels start ticked, and the input remembers your choices.** **Choose levels** on a Count Plot input now remembers every tick and untick, and a level the data gains later (a new category, a group added to a grouping, another dataset) is drawn, instead of going into **Other** or being left out silently. **New levels ▸ Start unticked** keeps a fixed list instead, as plots saved before 0.9.1 are: the link then reads **Choose levels (fixed list) ▾**. Levels you chose that the data lacks stay remembered and are listed under **Not in this dataset** with **Forget them**. A link saved before 0.9.1 draws what it drew and is not rewritten until you change the choice; a 0.9.0 build draws every level of a link that has the new choices.
 - **Cell-Gene Plot: Choose levels.** **Choose levels ▾** on the Groups row picks which groups a plot draws, and **Edit names and order…** is one click away there. An unticked group is left out of the plot and of everything it computes across groups (**Mean difference vs. rest**, z-scores across groups, clustering, the swarm's budget of points), so a Swarm of a few groups reads better and draws more of each. The plot remembers every tick and untick; a group the grouping gains later is drawn, or with **New levels ▸ Start unticked** stays out until ticked (a fixed list). A link from 0.9.0 or earlier draws every group.

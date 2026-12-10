@@ -61,7 +61,7 @@ import {
     renameLevel, setRest, levelRows, withFactorRule, canSwitchToGrouping, groupingOfFactor, useGroupingFor,
     switchRefusal, SCORE_SOURCE, GROUP_SOURCE, TABLE_SOURCE
 } from './cell-grouping/factors.js';
-import { levelParts, swappedList, groupsOrderPatch, createOverEditor } from './cell-grouping/level-editor.js';
+import { levelParts, swappedList, groupsOrderPatch, createOverEditor, overLink } from './cell-grouping/level-editor.js';
 import { orderField as orderFieldOf } from './cell-grouping/order-field.js';
 import { describeStatus, smallLine, noGroupReasons } from './cell-grouping/status.js';
 import { progressBar, paintProgress, barAfterS } from '../utils/source-notices.js';
@@ -656,7 +656,7 @@ function createFactors({ D, id, model, on }) {
         const note = m.notes.get(i) || (missing ? 'Replace or remove it: nothing is computed until then.' : '');
         const made = createEntityCard({ el, index: i, kind, missing, note, dragType: 'text/x-cgrp-factor',
             title: factorTitle(p, m.titleOf, missing), summary: factorSummary(p, info), preview: levelPreview(info, mergedLabels(p, i)),
-            controls: open ? [open, edit.btn] : [edit.btn], onOpen: () => edit.btn.click(),
+            controls: [open, overLink({ el, p, known: m.overKnown, open: () => edit.btn.click() }), edit.btn].filter(Boolean), onOpen: () => edit.btn.click(),
             onMove: (from, to) => moveTo(from, to, factorTitle(model().recipe.partitionings[from], model().titleOf)),
             menu: { label: `More for ${name}`, items: cardMenuItems(i, n, kind, missing), onOp: (op) => runOp(op, i, name) } });
         cards.push(made);
@@ -1111,7 +1111,7 @@ function createSettings({ D, id, recipe, set, names, preview, endPreview, factor
         function getRecipe() { return _recipe; }
         const _lim = createOverKnowledge();       // the columns the server refused for their levels (3d): a request is made of their ticked subset
         /** The factor that makes this grouping wait for levels (over the limit, none ticked), or null. */
-        function getNeedsLevels() { return needsLevels(_recipe, _lim.known); }
+        function getNeedsLevels() { const n = needsLevels(_recipe, _lim.known); return n && { ...n, name: nameOf(n.index) }; }
 
         /** The saved configuration: the title, the recipe and the panel's own page state. */
         function getConfig() {
@@ -1376,7 +1376,7 @@ function createSettings({ D, id, recipe, set, names, preview, endPreview, factor
             return describeStatus({
                 recipe: _recipe, snap, header, cells: (DataManager.getCells() || []).length, nameOf, missing: _missing,
                 cycleIds: snap && snap.state === 'cycle' ? cycleIds(_id) || [] : [], self: _id,
-                loopUndo: !!(step && step.closesLoop),
+                loopUndo: !!(step && step.closesLoop), under: _lim.underAgain(_recipe, !!snap && snap.state === 'ready'),
                 obsmWidth: (key) => obsmWidth(structureRead(), key),
                 tableTitle: titleOfPanel, gateTable: snap && snap.table ? snap.table : null
             });
@@ -1590,6 +1590,8 @@ function createSettings({ D, id, recipe, set, names, preview, endPreview, factor
             getRecipe,
             getComputeRecipe: () => _lim.computeFor(_recipe),
             getNeedsLevels,
+            /** Open the list of the factor that makes this grouping wait (the way out of a plot's notice). */
+            chooseLevels() { const n = getNeedsLevels(); if (n) _factors.expand(n.index); },
             addFactor,
             undo,
             /** Focus Add factor: where "New grouping…" from a plot leaves the user, as an empty grouping groups nothing. */

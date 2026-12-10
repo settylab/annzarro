@@ -30,7 +30,7 @@ import { levelState } from '../../utils/plot-levels.js';
 import { orderSection, orderPush } from '../../ui/order-section.js';
 import { getSource } from '../../utils/source-registry.js';
 import { isAggregate, displayTypeIn, isGroupingSetting, groupingEntry, GROUPING_ENTRY, clearSetting, applyAfter, decodeSet, encodeSet, startSet, startItem } from '../../utils/axis-aggregate.js';
-import { createPopover } from '../../ui/popover.js';
+import { createPopover } from '../../ui/popover.js'; import { createValuesHint } from './values-hint.js';
 import { createPlotToolbar } from '../../ui/plot-toolbar.js';
 import { Config } from '../../config.js';
 import { scaleOptionLabel } from '../../utils/color-scales.js';
@@ -1038,8 +1038,7 @@ export function createControls({ D, id, model, on }) {
         // the range: Min, Max and Center of a colour scale, or Min and Max of a density
         v.problem = el('small', { class: 'ccnt-color__problem az-pop-error', role: 'alert' });
         v.centerNote = el('small', { class: 'az-pop-help', text: CL.centerNote });
-        v.rangeKind = null;
-        v.range = null;
+        v.rangeKind = null; v.range = null;
         v.rangeSection = section(CL.sectionRange);
         // the level palette
         v.palette = el('select', { class: 'form-select form-select-sm ccnt-color-palette', id: idOf('palette'),
@@ -1054,7 +1053,8 @@ export function createControls({ D, id, model, on }) {
         v.paletteSection = section(CL.palette, line(el('label', { for: `${idOf('palette')}-button`, text: VOCABULARY.palette.label }), v.paletteMenu.element), v.chips.element, v.chips.sentence, v.paletteNote);
         v.reset = el('button', { type: 'button', class: 'btn btn-sm btn-link az-pop-reset ccnt-color-reset',
             on: { click: () => { const next = { ...model().config }; delete next.color; commit(next, 'reset color'); } } }, CL.reset);
-        root.append(el('div', { class: 'az-pop-section__foot' }, v.reset));
+        v.hint = createValuesHint({ el, words: CL.printHint, open: () => { colorPop.close('api'); labelsSelect.focus(); } });
+        root.append(v.hint.element, el('div', { class: 'az-pop-section__foot' }, v.reset));
         v.idOf = idOf;
         return v;
     }
@@ -1114,7 +1114,7 @@ export function createControls({ D, id, model, on }) {
         const use = popoverUse(m.config, m.isNumeric);
         const c = m.config.color || {};
         const slices = sliceColourUse(m.config, m.isNumeric);
-        v.slices.details.hidden = !slices.offered;
+        v.hint.paint(m.config); v.slices.details.hidden = !slices.offered;
         if (slices.offered) {
             const bins = binSpacingOf(m.config, 'x') === 'even';
             v.continuous.input.checked = use.map;

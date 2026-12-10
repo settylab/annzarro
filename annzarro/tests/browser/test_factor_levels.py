@@ -122,7 +122,7 @@ def test_levels_the_data_lacks_are_listed_greyed_make_no_group_and_can_be_forgot
     assert "2 unticked not in this dataset" in summary and "1 ticked not in this dataset" in summary, summary
     groups_before = _group_title(page)
     _open_editor(page)
-    assert page.inner_text(f"{LEVELS} .cgrp-levels__absent-head") == "Not in this dataset"
+    assert page.inner_text(f"{LEVELS} .cgrp-levels__absent-head") == "Not in this dataset (3)"
     rows = page.locator(f"{LEVELS} .cgrp-levels__absent-row")
     assert rows.count() == 3
     assert page.locator(f"{LEVELS} .cgrp-levels__absent-row input[type=checkbox]").evaluate_all("els => els.map(e => [e.checked, e.disabled])") == [[False, True], [False, True], [True, True]]
@@ -198,6 +198,37 @@ def test_a_factor_over_the_limit_makes_the_grouping_wait_and_a_ticked_subset_wak
     factor = _factor(page)
     assert factor["ticked"] == [ID("B cell"), ID("T cell")] and "fixed" not in factor, "a tick over the limit writes ticked and never fixed"
     body = _first_factor_sent(page, "(p) => !!p.levels && p.levels.length === 2")
-    assert body["levels"] == [ID("B cell"), ID("T cell")] and "unticked" not in body, body
+    assert body["levels"] == [ID("B cell"), ID("T cell")] and "unticked" not in body and body.get("rest") == "exclude", body
     _ready(page)
-    assert _group_title(page) == "Groups 3", "the two ticked levels and the rest as one other group"
+    assert _group_title(page) == "Groups 2", "the two ticked levels; the rest is left out over the limit, so no other group can take the count past the cap"
+
+
+def test_an_over_limit_factor_card_shows_a_warning_link_that_opens_its_list_and_reads_fixed_list_once_ticked(page, served_low_limit):
+    _open(page, served_low_limit, {GA: _grouping(partitionings=[CELL_TYPE])})
+    until(page, "() => { const e = document.querySelector('.cgrp-status'); return !!e && e.dataset.state === 'refused'; }", None)
+    link = page.locator(f"{A} .az-card__over")
+    assert link.count() == 1
+    assert link.inner_text() == "⚠ Choose levels ▾", "a factor that needs levels is marked on its card"
+    assert page.locator(f"{A} .az-card__note").inner_text().strip(), "the card's own sentence stays beside the link"
+    link.click()
+    page.wait_for_selector(f"{LEVELS} .cgrp-level", timeout=15000)
+    page.check(f"{LEVELS} .cgrp-level[data-id='{ID('B cell')}'] input[type=checkbox]")
+    until(page, "() => (window.PanelManager.getPanel('cell-grouping-A').getRecipe().partitionings[0].ticked || []).length === 1")
+    _ready(page)
+    assert page.locator(f"{A} .az-card__over").inner_text() == "Choose levels (fixed list) ▾", "ticked: no warning, and the list is a fixed one"
+
+
+def test_a_plot_waiting_for_an_over_limit_grouping_offers_choose_levels_that_opens_the_factor_list(page, served_low_limit):
+    from annzarro.tests.browser.test_cell_group_plots import C as PLOT, P, _plot, _url, by
+    page.goto(_url(served_low_limit, [P, GA], {P: _plot(color=by(GA)), GA: _grouping(partitionings=[CELL_TYPE])}))
+    notice = f"{PLOT} .score-notice"
+    until(page, "(s) => { const n = document.querySelector(s); return !!n && n.dataset.state === 'refused'; }", notice, timeout=60)
+    text = page.inner_text(notice)
+    assert "cell_type has 6 levels. More than 5 can't be drawn; choose a subset." in text, text
+    way = page.locator(f"{notice} [data-ps-action='group-choose-levels']")
+    assert way.inner_text() == "Choose levels of cell_type"
+    way.click()
+    page.wait_for_selector(f"{LEVELS} .cgrp-level", timeout=15000)
+    page.check(f"{LEVELS} .cgrp-level[data-id='{ID('B cell')}'] input[type=checkbox]")
+    page.check(f"{LEVELS} .cgrp-level[data-id='{ID('T cell')}'] input[type=checkbox]")
+    until(page, "(s) => !document.querySelector(s)", notice, timeout=60)
