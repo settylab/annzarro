@@ -54,7 +54,7 @@ import { colourKind } from './utils/memory-guard.js';
 import { DEFAULT_LARGE_PLOT_POINTS, estimateLoad } from './utils/subset-presets.js';
 import { ASK_ABOVE_CELLS, growthVerdict, subsampleSize, primaryChoice, loadAllTries, growthLines, growthWords, heavyLink } from './utils/growth-guard.js';
 import { linkConfirmTicked, setLinkConfirm, siteConfirmsLinks, shouldConfirmLink, linkSize, sizeText, withSubsetSize } from './utils/link-confirm.js';
-import { carriedRequest, intentAfterChoice, loadSubsetIntent, saveSubsetIntent, preflightSpec, requestFromPreflight, noticeContext, carryNotice, lossSentences, dropSubsetSizes, halfSubset, subsetOfSize } from './utils/subset-carry.js';
+import { carriedRequest, intentAfterChoice, intentAfterView, loadSubsetIntent, saveSubsetIntent, preflightSpec, requestFromPreflight, noticeContext, carryNotice, lossSentences, dropSubsetSizes, halfSubset, subsetOfSize } from './utils/subset-carry.js';
 import { getFixedCells } from './panels/table-utilities/panel-tracker.js';
 import { NOT_SHOWN } from './panels/plot-utilities/panel-ui-update.js';
 import {
@@ -1093,6 +1093,8 @@ const App = (function() {
         //    and dataset info populate exactly as a manual selection would.
         await DatasetState.open(datasetPath, { source: 'view' });
         if (gone()) return _superseded;
+        // the filter this view shows is the one the next switch carries, as if it had been applied by hand
+        if (subset) _keepViewFilter(subset);
 
         if (view) {
             // 2. Restore the focused gene (drives highlighting + the gene selector), the cell, the species.
@@ -3061,6 +3063,13 @@ const App = (function() {
      */
     function _keepSubsetSize(spec, nTotal, effective = null) {
         const intent = intentAfterChoice({ intent: _keptIntent(), spec, nTotal, defaults: DataManager.getSubsetDefaults(), effective });
+        try { saveSubsetIntent(window.sessionStorage, window.location.origin, _recentsUserKey || 'local', intent); } catch { /* storage blocked */ }
+    }
+
+    /** Keep the filter and balance of the subset a view applied as the intent of the next switches (`intentAfterView`). @private */
+    function _keepViewFilter(spec) {
+        const intent = intentAfterView(_keptIntent(), spec);
+        if (!intent) return;
         try { saveSubsetIntent(window.sessionStorage, window.location.origin, _recentsUserKey || 'local', intent); } catch { /* storage blocked */ }
     }
 
